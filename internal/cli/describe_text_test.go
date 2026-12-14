@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// review describe's text without --json (openspec/changes/pr-edit design-ui.md 5 章): the
+// review describe's text without --json (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章): the
 // proposal put and what is next, the fields it changes, nothing sent; taken away.
 func TestWriteDescribed(t *testing.T) {
 	ch := readmodel.ChangeSummary{ID: "chg_1", Repo: termsafe.VisibleText("acme/api\x1b[2J"), Title: termsafe.TextOf("題"),

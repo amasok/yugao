@@ -827,7 +827,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 		}
 		return m.prepareMerge(), true
 	case "E":
-		// The rewrite of the pull request's title and body (openspec/changes/pr-edit
+		// The rewrite of the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
 		// design-ui.md 1.1): one's own published change only.
 		if m.opt.Publish == nil {
 			return nil, true

@@ -16,7 +16,7 @@ import (
 
 // ApprovalListSchemaVersion is the version of the form of `yugao approval list --json`
 // and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章)
-// written when none is asked for. Version 2 (openspec/changes/pr-edit design-ui.md 4 章)
+// written when none is asked for. Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章)
 // adds the kind edit_pr; version 1 leaves those items out, counted in Hidden.
 const ApprovalListSchemaVersion = ApprovalSchemaVersion
 

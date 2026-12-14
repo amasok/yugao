@@ -31,7 +31,7 @@ type ApprovalCandidate struct {
 	// one is being sent or is pending and next in its approval (approval show's readOps).
 	Unfinished int64
 	Blocking   bool
-	// The unfinished operations by approval kind (openspec/changes/pr-edit design.md 4.5):
+	// The unfinished operations by approval kind (openspec/changes/archive/2026-12-15-pr-edit design.md 4.5):
 	// of the rewrites (edit_pr) and of every other approval, how many are on the way
 	// (pending, sending) and how many stuck (held, failed).
 	EditOnTheWay, EditStuck   int64

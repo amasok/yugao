@@ -12,7 +12,7 @@ import (
 )
 
 // review.PRRead's RawTitle and RawBody are a pull request's title and body exactly as
-// GitHub gave them (#166, openspec/changes/pr-edit design.md 4.1): not made safe for a
+// GitHub gave them (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 4.1): not made safe for a
 // terminal. The read adapter (ghsync) fills them, the use cases (app) copy and compare
 // them through review's functions; the read models and the entry points never read them,
 // so that they are not shown without termsafe.

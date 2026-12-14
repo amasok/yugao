@@ -2,7 +2,7 @@ package app
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of rewriting a pull request's title and body (#166, openspec/changes/pr-edit
+// The texts of rewriting a pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit
 // design.md 4 章・6 章).
 var (
 	tEditBlocked         = i18n.New("題と本文の書き換えを開けません: %s", "cannot open the rewrite of the title and body: %s")

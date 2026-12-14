@@ -94,7 +94,7 @@ type Merger interface {
 }
 
 // Rewriter is the screen of rewriting a published pull request's title and body (edit.go,
-// openspec/changes/pr-edit design-ui.md 1.2).
+// openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.2).
 type Rewriter interface {
 	PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error)
 	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)

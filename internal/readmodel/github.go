@@ -90,7 +90,7 @@ type PRState struct {
 	// not sent (the line comments and the body, openspec/changes/archive/2026-12-06-review-others design-review.md 5 章).
 	Drafts int `json:"drafts,omitempty"`
 	// One's own pull request's title and body as the last sync copied them (#166,
-	// openspec/changes/pr-edit design.md 3.3; External): the body without yugao's markers
+	// openspec/changes/archive/2026-12-15-pr-edit design.md 3.3; External): the body without yugao's markers
 	// (CanonBody), Markers counting them; BodyTruncated when the copy was cut.
 	Markers       int  `json:"markers,omitempty"`
 	BodyTruncated bool `json:"body_truncated,omitempty"`

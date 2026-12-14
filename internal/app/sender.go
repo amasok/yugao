@@ -388,7 +388,7 @@ func newOpHandlers() map[opKey]opHandler {
 		{outbox.ApprovalMerge, outbox.KindMerge}: {send: (*sender).sendMerge, first: true, write: mergeWrite,
 			finish: finishMerge},
 
-		// openspec/changes/pr-edit design.md 6 章.
+		// openspec/changes/archive/2026-12-15-pr-edit design.md 6 章.
 		{outbox.ApprovalEdit, outbox.KindUpdatePR}: {send: (*sender).sendEdit, first: true, write: editWrite, finish: finishEdit},
 
 		{outbox.ApprovalReview, outbox.KindSubmitReview}: review(opHandler{collate: collateSubmit, first: true,

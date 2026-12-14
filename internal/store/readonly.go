@@ -414,7 +414,7 @@ WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, c.ID).S
 	if handed.Valid {
 		c.HandedOffAt = parseTime(handed.String)
 	}
-	// A proposal of rewriting the pull request's title and body (openspec/changes/pr-edit
+	// A proposal of rewriting the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
 	// design.md 9 章の 5: the row's ✎), of one's own published change only.
 	var edits int64
 	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pr_edits e JOIN changes c ON c.id = e.change_id

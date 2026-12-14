@@ -333,7 +333,7 @@ func (a *ApprovalShow) merge(ctx context.Context, tx ReadTx, l approvalLocal, c 
 }
 
 // edit is the screen of rewriting the pull request's title and body (PrepareEdit's local
-// stage, openspec/changes/pr-edit design-ui.md 3 章) on the store's copy of GitHub's title
+// stage, openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) on the store's copy of GitHub's title
 // and body: shown only when there is a proposal or a rewrite is held or failed.
 func (a *ApprovalShow) edit(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenEdit}

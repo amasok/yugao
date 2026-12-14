@@ -121,7 +121,7 @@ type CrossRow struct {
 
 	Mark string `json:"mark"`
 	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
-	// ✎, openspec/changes/pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
+	// ✎, openspec/changes/archive/2026-12-15-pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
 	Edit bool `json:"-"`
 }
 

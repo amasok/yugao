@@ -145,7 +145,7 @@ const (
 	// also chooses its kind (comment, approve, request changes).
 	OpApproveReview Op = "approve_review"
 	// OpApproveEdit opens the confirmation screen of rewriting a pull request's title and
-	// body after it is opened, and approves sending it (#166, openspec/changes/pr-edit
+	// body after it is opened, and approves sending it (#166, openspec/changes/archive/2026-12-15-pr-edit
 	// design.md 4.1・5.1): the user only (the TUI and the browser). An agent only puts the
 	// proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"

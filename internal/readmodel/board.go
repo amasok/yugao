@@ -46,7 +46,7 @@ type Overview struct {
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
 	// PREdit is the proposal of rewriting one's own published pull request's title and body
-	// (openspec/changes/pr-edit design-ui.md 1.1: the overview's line), nil when none.
+	// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.1: the overview's line), nil when none.
 	PREdit *PREditState `json:"pr_edit,omitempty"`
 }
 

@@ -7,7 +7,7 @@ import (
 )
 
 // EditPreview is the confirmation screen of rewriting a published change's pull request's
-// title and body (#166, openspec/changes/pr-edit design.md 4 章, design-ui.md 1.2): GitHub's
+// title and body (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 4 章, design-ui.md 1.2): GitHub's
 // title and body as the screen read them (before), what is sent (after), and the
 // proposal's writer. The befores were checked to be shown as they are (termsafe.Safe):
 // what is approved is what is shown.

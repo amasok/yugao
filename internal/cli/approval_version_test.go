@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// --schema-version (openspec/changes/pr-edit design-ui.md 4 章): 1 hides the rewrite's
+// --schema-version (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章): 1 hides the rewrite's
 // item and counts it; the text shows the rewrite's key E; anything but 1 and 2 is exit
 // code 2 before the list is opened.
 func TestApprovalListSchemaVersion(t *testing.T) {

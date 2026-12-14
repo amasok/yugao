@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen of a rewrite of the pull request's title and body (#166, openspec/changes/pr-edit
+// The screen of a rewrite of the pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit
 // design-ui.md 1 章), on fakes of the use cases: E opens it, e writes the proposal as the
 // user's, x discards it, y approves what it shows; when it does not open it says why and,
 // when GitHub changed after the proposal, e writes it again on GitHub's text.

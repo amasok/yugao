@@ -71,7 +71,7 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
 			k == KindReviewThread || k == KindReviewBody
 	case ApprovalEdit:
-		// openspec/changes/pr-edit design.md 5.1.
+		// openspec/changes/archive/2026-12-15-pr-edit design.md 5.1.
 		return k == KindUpdatePR
 	}
 	return false
@@ -673,7 +673,7 @@ type Report struct {
 	Dropped bool
 	// Edited: Sent by a rewrite's update, the pull request's title and body as GitHub
 	// answered (memory only, never in the operation's result: the sender copies them as the
-	// sync does, openspec/changes/pr-edit design.md 6.2). nil: no answer read.
+	// sync does, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2). nil: no answer read.
 	Edited *EditedText
 }
 

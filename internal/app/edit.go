@@ -16,7 +16,7 @@ import (
 )
 
 // Rewriting a published change's pull request's title and body (#166,
-// openspec/changes/pr-edit design.md 4〜6 章): the confirmation screen (PrepareEdit) reads
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4〜6 章): the confirmation screen (PrepareEdit) reads
 // GitHub's title and body (before) and makes the after from the proposal (pr_edits); the
 // user's approval (ApproveEdit) is checked against the proposal as it is in the
 // transaction; and the rewrite (sendEdit, from Send) reads the pull request again and is

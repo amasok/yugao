@@ -140,7 +140,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 }
 
 // approvalEdits reads the proposals of rewriting the pull requests of changes cs
-// (openspec/changes/pr-edit design-ui.md 4 章): their writer and time, and whether a field
+// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章): their writer and time, and whether a field
 // one changes moved on the copy since, compared in Go (TextDigest) on one copy's title
 // and body a candidate. A copy longer than the sync writes is not read: it counts as moved.
 func approvalEdits(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {

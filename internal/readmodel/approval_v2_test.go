@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The rewrite's screen of approval show (openspec/changes/pr-edit design-ui.md 3 章).
+// The rewrite's screen of approval show (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 func editIn() ApprovalScreenIn {
 	return ApprovalScreenIn{Kind: ScreenEdit, AsOf: approvalAt, Edit: &EditPreview{ChangeID: "chg_1", Repo: "acme/api", Number: 42,
 		ProposedBy: "agent:cli", ProposerKind: "agent", SetBody: true, BeforeTitle: "T", AfterTitle: "T",

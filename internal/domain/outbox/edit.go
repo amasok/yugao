@@ -14,7 +14,7 @@ import (
 )
 
 // The approval to rewrite a published change's pull request's title and body (#166,
-// openspec/changes/pr-edit design.md 4.4・5 章・6.1): one operation, updatePullRequest with
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4.4・5 章・6.1): one operation, updatePullRequest with
 // the fields that change. Its fingerprint has the pull request, what GitHub had (before),
 // what is sent (after), the proposal's writer and the viewer, so that a pull request
 // rewritten on GitHub after the approval is not overwritten.

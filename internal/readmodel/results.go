@@ -29,7 +29,7 @@ type ChangesResult struct {
 type DescribeResult struct {
 	Change ChangeSummary `json:"change"`
 	// Edit is the proposal of rewriting the pull request after it is opened (pr_edit's
-	// form; openspec/changes/pr-edit design-ui.md 5 章), NextAction what is next then.
+	// form; openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章), NextAction what is next then.
 	Edit       *PREditState `json:"edit,omitempty"`
 	NextAction string       `json:"next_action,omitempty"`
 }

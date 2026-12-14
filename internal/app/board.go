@@ -120,7 +120,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// One's own: GitHub's title and body as copied, and the proposal of rewriting
-			// them (openspec/changes/pr-edit design-ui.md 1.1・1.2).
+			// them (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.1・1.2).
 			snap, ok, err := tx.PRSnapshot(c.ID)
 			if err != nil {
 				return err

@@ -377,7 +377,7 @@ update_description).`,
 	return cmd
 }
 
-// The words of review describe without --json (openspec/changes/pr-edit design-ui.md 6 章).
+// The words of review describe without --json (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 6 章).
 var (
 	tDescribed        = i18n.New("題と説明を直しました: %s  %s", "the title and description are changed: %s  %s")
 	tEditPut          = i18n.New("書き換えの案を置きました (%s、%s)。GitHub にはまだ送っていません。", "the proposal of the rewrite is put (%s, %s). Nothing is sent to GitHub yet.")

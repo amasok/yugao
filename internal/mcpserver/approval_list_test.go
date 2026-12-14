@@ -90,7 +90,7 @@ func TestListApprovals(t *testing.T) {
 			continue
 		}
 		seen = true
-		// Only the schema's version, and it may be left out (openspec/changes/pr-edit
+		// Only the schema's version, and it may be left out (openspec/changes/archive/2026-12-15-pr-edit
 		// design-ui.md 5 章): no path, folder or repository.
 		in, _ := json.Marshal(tl.InputSchema)
 		var schema struct {
@@ -156,7 +156,7 @@ func TestListApprovalsNone(t *testing.T) {
 	}
 }
 
-// schema_version (openspec/changes/pr-edit design-ui.md 4 章): 1 is written as asked;
+// schema_version (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章): 1 is written as asked;
 // anything but 1 and 2 is an input error.
 func TestListApprovalsSchemaVersion(t *testing.T) {
 	t.Parallel()

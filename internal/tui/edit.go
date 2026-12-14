@@ -14,7 +14,7 @@ import (
 )
 
 // The screen to rewrite a published pull request's title and body (#166,
-// openspec/changes/pr-edit design-ui.md 1.2): it opens on what PrepareEdit read on GitHub
+// openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.2): it opens on what PrepareEdit read on GitHub
 // and the proposal; y approves and sends, e writes the proposal (the user's), d shows the
 // diff or the after whole, x discards the proposal. When it does not open, it says why
 // and, when the only reason is that GitHub changed after the proposal was made, e writes

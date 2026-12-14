@@ -440,7 +440,7 @@ CREATE TABLE web_approvals (
 	// Shown only, as owner:branch; the head branch and the signed link are as they were.
 	`ALTER TABLE changes ADD COLUMN head_repo TEXT NOT NULL DEFAULT '' CHECK (length(head_repo) <= 200);`,
 	// 13: the title and body of a pull request rewritten after it is opened (#166,
-	// openspec/changes/pr-edit design.md 2 章). pr_edits holds the proposal (one a change):
+	// openspec/changes/archive/2026-12-15-pr-edit design.md 2 章). pr_edits holds the proposal (one a change):
 	// a NULL field keeps GitHub's; seen_* is the SHA-256 (hex) of pr_snapshots' title / body
 	// the proposal was made on, only for the fields it changes. pr_snapshots gets GitHub's
 	// title and body as read (text_read = 0: a row from before 13, not read yet). The outbox

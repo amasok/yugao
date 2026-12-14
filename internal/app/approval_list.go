@@ -162,7 +162,7 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 // approvalItems are the screens of candidate cd the user is to approve (design.md 4.1):
 // one's own change on a row ●, ⏸ or ✗ of the cross-repo view, another person's open change
 // of the same marks; and the rewrite of one's own published change that has a proposal,
-// whatever its row (openspec/changes/pr-edit design-ui.md 4 章). None else.
+// whatever its row (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章). None else.
 func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmodel.ApprovalItem, error) {
 	id, err := review.ParseChangeID(cd.ID)
 	if err != nil {

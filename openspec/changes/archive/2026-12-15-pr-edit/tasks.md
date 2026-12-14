@@ -37,4 +37,4 @@
 - [x] c.7 `internal/webui`: 画面の種類 `edit_pr` の描画 (`textContent` の行の差分) と承認
 - [x] c.8 文書: design-ui.md 7 章 (日本語と英語)
 - [x] c.9 テスト: design-ui.md 8 章の「出力の形」「MCP」「TUI」
-- [ ] c.10 archive (`.claude/agents/yugao-coder.md` の 6)
+- [x] c.10 archive (`.claude/agents/yugao-coder.md` の 6)

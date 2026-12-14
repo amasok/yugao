@@ -197,7 +197,7 @@
   }
 
   // showEdit draws a rewrite of the pull request's title and body (edit_pr,
-  // openspec/changes/pr-edit design-ui.md 2 章): the title before and after, the body's
+  // openspec/changes/archive/2026-12-15-pr-edit design-ui.md 2 章): the title before and after, the body's
   // lines from before to after (g.body_diff, each line by textContent), and the after's
   // body whole. What came from GitHub (the before, a field not changed) is marked.
   function showEdit(d, e, g) {

@@ -165,7 +165,7 @@ func kindsOf(c review.Change, edit bool) []string {
 }
 
 // editScreenFor reports whether a rewrite's screen is made for c: its own published
-// change with a proposal, or a rewrite held or failed (openspec/changes/pr-edit
+// change with a proposal, or a rewrite held or failed (openspec/changes/archive/2026-12-15-pr-edit
 // design-ui.md 2・3 章). Without either, PrepareEdit is not called.
 func editScreenFor(tx ReadTx, c review.Change) (bool, error) {
 	if c.State != review.StatePublished || c.IsTheirs() {

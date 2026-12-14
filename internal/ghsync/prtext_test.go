@@ -8,7 +8,7 @@ import (
 )
 
 // The reading keeps the pull request's title and body exactly as GitHub gave them (#166,
-// openspec/changes/pr-edit design.md 3.3・4.1): not cut, not made safe, \r\n kept; the
+// openspec/changes/archive/2026-12-15-pr-edit design.md 3.3・4.1): not cut, not made safe, \r\n kept; the
 // sync copies them, the rewrite's screen compares them.
 func TestCheckReadKeepsTheRawTitleAndBody(t *testing.T) {
 	got := branchCases()[0]

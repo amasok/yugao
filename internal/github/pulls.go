@@ -392,7 +392,7 @@ func ValidPullURL(u, owner, name string, number int) bool {
 		parts[2] == "pull" && parts[3] == strconv.Itoa(number)
 }
 
-// Rewriting a pull request's title and body (#166, openspec/changes/pr-edit design.md 6 章):
+// Rewriting a pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 6 章):
 // the read again before a rewrite is sent, and the rewrite. Only internal/ghsync calls
 // UpdatePullRequest (archtest). The title and the body are GitHub's as they are: the caller
 // compares them and never shows them.
