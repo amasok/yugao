@@ -87,6 +87,8 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	if out, err := exec.Command("git", "init", "-q", "--bare", bare).CombinedOutput(); err != nil {
 		t.Fatalf("%v %s", err, out)
 	}
+	// GitHub has the base: an approval to publish binds a base GitHub has (ADR 0100).
+	r.Git("push", "-q", bare, "main:refs/heads/main")
 	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &fixture{t: t, repo: r, bare: bare, fake: fakegithub.New(t), now: &clock{t: time.Now()}}
 	f.pulls = f.fake.ServePulls("octo", "hello")
