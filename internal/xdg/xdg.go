@@ -35,6 +35,16 @@ func StateHome(e env.Env) string {
 	return base(e, "XDG_STATE_HOME", filepath.Join(".local", "state"))
 }
 
+// RuntimeDir is $XDG_RUNTIME_DIR when it is an absolute path, else "" (it has no default:
+// the caller checks the folder is its own before using it).
+func RuntimeDir(e env.Env) string {
+	d := env.Get(e, "XDG_RUNTIME_DIR")
+	if !filepath.IsAbs(d) {
+		return ""
+	}
+	return filepath.Clean(d)
+}
+
 // StateDir is $XDG_STATE_HOME/yugao or ~/.local/state/yugao (state kept across runs, such
 // as how many syncs the agents asked for).
 func StateDir(e env.Env) string { return filepath.Join(StateHome(e), AppName) }

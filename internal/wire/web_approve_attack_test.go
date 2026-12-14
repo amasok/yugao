@@ -241,7 +241,7 @@ func TestAttackTwoScreensOneProof(t *testing.T) {
 	t.Parallel()
 	for _, publishFirst := range []bool{true, false} {
 		w, _ := drafted(t)
-		w.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+		webCreds(w.s.Publish, &memCreds{counts: map[string]uint32{}})
 		id := w.reviewID(t)
 		pub, err := w.s.Publish.Prepare(ctx, web, w.change, false)
 		if err != nil {
@@ -305,7 +305,7 @@ func TestAttackTwoScreensOneProof(t *testing.T) {
 func TestAttackTwoScreensBothApproved(t *testing.T) {
 	t.Parallel()
 	w, _ := drafted(t)
-	w.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(w.s.Publish, &memCreds{counts: map[string]uint32{}})
 	id := w.reviewID(t)
 	pub, err := w.s.Publish.Prepare(ctx, web, w.change, false)
 	if err != nil {
@@ -348,7 +348,7 @@ func TestAttackTwoScreensBothApproved(t *testing.T) {
 func TestAttackWebApprovalRowIsInTheTransaction(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -375,7 +375,7 @@ func TestAttackWebApprovalRowIsInTheTransaction(t *testing.T) {
 func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.Prepare(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -389,7 +389,7 @@ func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 	}
 	// The same screens' repository with another case is the same repository.
 	f2 := newPubFixture(t)
-	f2.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f2.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv2, err := f2.s.Publish.Prepare(ctx, web, f2.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -405,7 +405,7 @@ func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 func TestAttackRespondChangedAfterTheProof(t *testing.T) {
 	t.Parallel()
 	f, line, _ := fixed(t)
-	f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	pv, err := f.s.Publish.PrepareRespond(ctx, web, f.change, false)
 	if err != nil {
 		t.Fatal(err)
@@ -441,7 +441,7 @@ func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
 	t.Parallel()
 	t.Run("respond", func(t *testing.T) {
 		f, _, _ := fixed(t)
-		f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+		webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 		pv, _ := f.s.Publish.PrepareRespond(ctx, web, f.change, false)
 		proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 		ops, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof)
@@ -460,7 +460,7 @@ func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
 	})
 	t.Run("merge", func(t *testing.T) {
 		f := mergeable(t)
-		f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+		webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 		pv, _ := f.s.Publish.PrepareMerge(ctx, web, f.change)
 		proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 		if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); err != nil {
@@ -473,7 +473,7 @@ func TestAttackWebApprovesRespondMergeReviewAndTheyAreSent(t *testing.T) {
 	})
 	t.Run("review", func(t *testing.T) {
 		w, _ := drafted(t)
-		w.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+		webCreds(w.s.Publish, &memCreds{counts: map[string]uint32{}})
 		id := w.reviewID(t)
 		pv, _ := w.s.Publish.PrepareReview(ctx, web, id, false)
 		pv.Lines[0].Selected = true
@@ -544,7 +544,7 @@ func TestAttackApprovedByIsTheSameOnCLIAndMCP(t *testing.T) {
 	}
 	t.Run("web", func(t *testing.T) {
 		f := newPubFixture(t)
-		f.s.Publish.WithWebCredentials(&memCreds{counts: map[string]uint32{}})
+		webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 		pv, _ := f.s.Publish.Prepare(ctx, web, f.change, false)
 		proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 		if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); err != nil {

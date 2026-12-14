@@ -23,7 +23,7 @@ import (
 // passkeys' file: not parallel.
 func TestOpenWeb(t *testing.T) {
 	t.Parallel()
-	if _, err := OpenWeb(ctx, t.TempDir(), WithEnv(tenv(t))); !errors.Is(err, ErrWebOutside) {
+	if _, err := OpenWeb(ctx, t.TempDir(), WithEnv(tenv(t))); !errors.Is(err, ErrWebCross) {
 		t.Errorf("outside = %v", err)
 	}
 	r := gitfixture.New(t)

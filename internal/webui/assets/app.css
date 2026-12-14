@@ -19,3 +19,6 @@ pre { white-space: pre-wrap; word-break: break-word; background: #f8f8f8; paddin
 #status { min-height: 1.2em; }
 .ok { color: #164; }
 .ng { color: #a33; }
+.scope { color: #335; min-width: 9em; }
+.screens li.target { outline: 2px solid #36c; }
+#sections-more { color: #666; }

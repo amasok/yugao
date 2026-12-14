@@ -141,13 +141,9 @@ type Publish struct {
 	linker LinkSigner // signs the link to a pull request a create made (nil: none)
 	home   string     // the user's home folder, shown as ~
 	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
-	// webCreds are the passkeys registered for approving in the browser (nil: none, and
-	// NewWebProof refuses).
-	webCreds WebCredentials
-	// webProved are the challenges NewWebProof made a proof of (memory only): one
-	// passkey's check makes one proof, even with a key whose sign count stays 0.
-	webMu     sync.Mutex
-	webProved map[string]bool
+	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
+	// (WithScope; "": the store's repo_meta).
+	scope string
 
 	// mine is, by change, the review threads (node ids) the viewer started as GitHub said
 	// when the screen to respond last opened: only those are resolved (design.md 6.2,

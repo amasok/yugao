@@ -4,22 +4,22 @@
 
 ## a. 横断の `yugao web`
 
-- [ ] a.1 `internal/app/webapprove.go`: `ChallengeInput` を v2 に (design.md 7.1): 部分 `part{nonce, scope, items}`・`JSON()` (T)・`Part(scope)`・`check()` (部分ごとに change の順・(scope, change) の重なり・全部で `MaxWebScreens`・`scope` の比べは `workspace` を使わず小文字で)。`WebProof.take(scope, change, kind)`
-- [ ] a.2 `internal/app/webprover.go` (新): `WebProver`・`NewWebProver(creds WebCredentials, rand io.Reader)`・`NewChallengeInput(parts map[string][]ChallengeItem)`・`NewWebProof(result, input)` (今の `Publish.NewWebProof` を移す。`webProved` もここへ)。`Publish` から `webProved`・`webMu`・`NewWebProof`・`NewChallengeInput` を外す
-- [ ] a.3 `internal/app/webapprove.go` の `ApproveVerified`: design.md 7.2 の 1〜3 (部分のハッシュが T にある・`repo_meta` と `scope`・指紋)。`Publish.WithScope(scope string)`。`InsertWebApproval` に入れる文を 7.3 の記録の形に
-- [ ] a.4 `internal/store/webapproval.go`: 変えない (列は TEXT のまま) ことをテストで固定 (`webapproval_test.go` に v2 の記録を入れて読む)
-- [ ] a.5 `internal/wire/web_cross.go` (新): `OpenCrossWeb(ctx, dir, opts...) (*CrossWeb, error)` (横断の web のロック `crossWebLock` (design-open.md 2.1 の候補すべて)・起動の条件・承認の鍵が登録のすべての外 `keyOutsideRegistry`)、`CrossWeb.Repos(ctx)` (段の一覧。`registryApprovals` を使う)、`CrossWeb.Open(ctx, scope) (*webRepo, error)` (design.md 3 章の 1〜6。`scope` ごとの mutex で冪等。`openExisting`: store を作らない・移さない開き方、`WithCommonDir`)、`webRepo{services, unlock, scope, 使っている数, 閉じ始めの印}`・`webRepo.Release` (design.md 5 章の外す手順)、`CrossWeb.Close`。同時に 20 まで、埋まれば承認中でない段を放す
-- [ ] a.6 `internal/wire/web.go`: `OpenWeb` の `place.Cross` で `ErrWebOutside` を返すのをやめ、`cmd/yugao` が `OpenCrossWeb` を呼べるよう `ErrWebCross` (sentinel) を返す。`ErrWebRunning` の文 (design.md 4 章)。中の web も `WebProver` をつなぐ。`wire/text.go` に組
-- [ ] a.7 `internal/webui/server.go`: `Options` に `Repos RepoSource` (段の一覧・開く・版。中の web は 1 つだけを返す実装) と `Prover`。`Publisher` から `NewChallengeInput`・`NewWebProof` を外す。`watchVersion` を開いた段ごとに (design.md 5 章)
-- [ ] a.8 `internal/webui/screens.go`: `screenSet` を段ごとに (`sections map[scope]*section`)。`bound` に `scope`。`GET /api/screens` に段の一覧と状態 (design.md 2.1)、`POST /api/repos/open`
-- [ ] a.9 `internal/webui/approve.go`: `postBegin` で `repoOf` の「1 リポジトリだけ」をやめ、`scope` ごとに部分を作る。`postFinish`・`approve` で項目ごとにその段の `Publisher` を引く。外した段の項目は「閉じました」。`send` を承認したリポジトリごとに
-- [ ] a.10 `internal/webui/guard.go`: `GET /c/<1 段>/<1 段>` で `index.html` を返す (cookie が要る)
-- [ ] a.11 `internal/webui/assets/app.js`・`index.html`・`app.css`: 段 (開く・閉じる・状態の文)、`/c/…` で来たときの段と画面、`<dialog>` と結果に `scope` (design.md 6 章)。`textContent` だけ
-- [ ] a.12 `cmd/yugao/web.go`: リポジトリの外で `wire.OpenCrossWeb` → `webui.Start`。起動の文 (design.md 2 章)。文を i18n の組に (`cmd/yugao/text.go`)
-- [ ] a.12s `internal/readmodel/approval_list.go`: `ParseWebPath(escaped string) (scope, change string, err error)` (design-open.md 1 章の段の切り方。クライアント・`gate`・`browser` が使う)
-- [ ] a.13 `internal/archtest`: `WebProver.NewWebProof` は webui だけ、`OpenCrossWeb` は `cmd/yugao` だけ、`webui` は `workspace`・`store` を import しない
-- [ ] a.14 テスト: design-open.md 7 章の段 a の行 (`wire/web_cross_test.go`・`web_cross_attack_test.go`、`app/webprover_test.go`、`webui/cross_test.go`)
-- [ ] a.15 文書: ADR `docs/design/adr/0114-web-anywhere.md` (0112 の 1 リポジトリ・0111 の段を開いたときの git)。`docs/web.md` (日本語と `docs/en/`) に横断の web と段の状態。CLAUDE.md の `internal/webui`・`internal/app` (`WebProver`)・`internal/wire` (`web_cross.go`) の行
+- [x] a.1 `internal/app/webapprove.go`: `ChallengeInput` を v2 に (design.md 7.1): 部分 `part{nonce, scope, items}`・`JSON()` (T)・`Part(scope)`・`check()` (部分ごとに change の順・(scope, change) の重なり・全部で `MaxWebScreens`・`scope` の比べは `workspace` を使わず小文字で)。`WebProof.take(scope, change, kind)`
+- [x] a.2 `internal/app/webprover.go` (新): `WebProver`・`NewWebProver(creds WebCredentials, rand io.Reader)`・`NewChallengeInput(parts map[string][]ChallengeItem)`・`NewWebProof(result, input)` (今の `Publish.NewWebProof` を移す。`webProved` もここへ)。`Publish` から `webProved`・`webMu`・`NewWebProof`・`NewChallengeInput` を外す
+- [x] a.3 `internal/app/webapprove.go` の `ApproveVerified`: design.md 7.2 の 1〜3 (部分のハッシュが T にある・`repo_meta` と `scope`・指紋)。`Publish.WithScope(scope string)`。`InsertWebApproval` に入れる文を 7.3 の記録の形に
+- [x] a.4 `internal/store/webapproval.go`: 変えない (列は TEXT のまま) ことをテストで固定 (`webapproval_test.go` に v2 の記録を入れて読む)
+- [x] a.5 `internal/wire/web_cross.go` (新): `OpenCrossWeb(ctx, dir, opts...) (*CrossWeb, error)` (横断の web のロック `crossWebLock` (design-open.md 2.1 の候補すべて)・起動の条件・承認の鍵が登録のすべての外 `keyOutsideRegistry`)、`CrossWeb.Repos(ctx)` (段の一覧。`registryApprovals` を使う)、`CrossWeb.Open(ctx, scope) (*webRepo, error)` (design.md 3 章の 1〜6。`scope` ごとの mutex で冪等。`openExisting`: store を作らない・移さない開き方、`WithCommonDir`)、`webRepo{services, unlock, scope, 使っている数, 閉じ始めの印}`・`webRepo.Release` (design.md 5 章の外す手順)、`CrossWeb.Close`。同時に 20 まで、埋まれば承認中でない段を放す
+- [x] a.6 `internal/wire/web.go`: `OpenWeb` の `place.Cross` で `ErrWebOutside` を返すのをやめ、`cmd/yugao` が `OpenCrossWeb` を呼べるよう `ErrWebCross` (sentinel) を返す。`ErrWebRunning` の文 (design.md 4 章)。中の web も `WebProver` をつなぐ。`wire/text.go` に組
+- [x] a.7 `internal/webui/server.go`: `Options` に `Repos RepoSource` (段の一覧・開く・版。中の web は 1 つだけを返す実装) と `Prover`。`Publisher` から `NewChallengeInput`・`NewWebProof` を外す。`watchVersion` を開いた段ごとに (design.md 5 章)
+- [x] a.8 `internal/webui/screens.go`: `screenSet` を段ごとに (`sections map[scope]*section`)。`bound` に `scope`。`GET /api/screens` に段の一覧と状態 (design.md 2.1)、`POST /api/repos/open`
+- [x] a.9 `internal/webui/approve.go`: `postBegin` で `repoOf` の「1 リポジトリだけ」をやめ、`scope` ごとに部分を作る。`postFinish`・`approve` で項目ごとにその段の `Publisher` を引く。外した段の項目は「閉じました」。`send` を承認したリポジトリごとに
+- [x] a.10 `internal/webui/guard.go`: `GET /c/<1 段>/<1 段>` で `index.html` を返す (cookie が要る)
+- [x] a.11 `internal/webui/assets/app.js`・`index.html`・`app.css`: 段 (開く・閉じる・状態の文)、`/c/…` で来たときの段と画面、`<dialog>` と結果に `scope` (design.md 6 章)。`textContent` だけ
+- [x] a.12 `cmd/yugao/web.go`: リポジトリの外で `wire.OpenCrossWeb` → `webui.Start`。起動の文 (design.md 2 章)。cmd/yugao は i18n の組に移していない (main は archtest の組の検査で import できない) ので、今の `yugao web` の文と同じく日本語のまま
+- [x] a.12s `internal/readmodel/approval_list.go`: `ParseWebPath(escaped string) (scope, change string, err error)` (design-open.md 1 章の段の切り方。クライアント・`gate`・`browser` が使う)
+- [x] a.13 `internal/archtest`: `WebProver.NewWebProof` は webui だけ、`OpenCrossWeb` は `cmd/yugao` だけ、`webui` は `workspace`・`store` を import しない
+- [x] a.14 テスト: design-open.md 7 章の段 a の行 (`wire/web_cross_test.go`・`web_cross_attack_test.go`、`app/webprover_test.go`、`webui/cross_test.go`)
+- [x] a.15 文書: ADR `docs/design/adr/0114-web-anywhere.md` (0112 の 1 リポジトリ・0111 の段を開いたときの git)。`docs/web.md` (日本語と `docs/en/`) に横断の web と段の状態。CLAUDE.md の `internal/webui`・`internal/app` (`WebProver`)・`internal/wire` (`web_cross.go`) の行
 
 ## b. 直リンク
 

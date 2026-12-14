@@ -16,7 +16,8 @@ import (
 // web is the browser's user: the only writer this package uses.
 var web = actor.UserWeb
 
-// screenSet is the list the browser was shown, kept in memory.
+// screenSet is the list the browser was shown, kept in memory: one section's, or every
+// open section's together (Server.set, what begin looks the screens' ids up in).
 type screenSet struct {
 	readAt      time.Time
 	repo        string
@@ -28,9 +29,11 @@ type screenSet struct {
 
 // bound is one screen as shown, with what its id is bound to (design.md 4.1): the whole
 // fingerprint of its approval, the SHA-256 of the JSON shown, and the change's latest
-// approval.
+// approval; and the section and repository it was made of.
 type bound struct {
 	id          string
+	sec         *section
+	repo        Repo
 	in          app.WebScreenIn
 	fingerprint string
 	shown       [32]byte
@@ -41,6 +44,7 @@ type bound struct {
 // screenJSON is one screen in GET /api/screens.
 type screenJSON struct {
 	ID            string              `json:"id"`
+	Scope         string              `json:"scope,omitempty"`
 	Change        string              `json:"change"`
 	Head          string              `json:"head"`
 	ApprovalFP    string              `json:"approval_fp,omitempty"`
@@ -50,29 +54,33 @@ type screenJSON struct {
 }
 
 type screensJSON struct {
-	ReadAt      time.Time    `json:"read_at"`
-	Repo        string       `json:"repo"`
-	Screens     []screenJSON `json:"screens"`
-	NotYourTurn []string     `json:"not_your_turn"`
-	More        int          `json:"more,omitempty"`
+	ReadAt      time.Time     `json:"read_at"`
+	Repo        string        `json:"repo"`
+	Cross       bool          `json:"cross"`
+	Screens     []screenJSON  `json:"screens"`
+	NotYourTurn []string      `json:"not_your_turn"`
+	More        int           `json:"more,omitempty"`
+	Sections    []sectionJSON `json:"sections"`
+	Unscoped    int           `json:"unscoped,omitempty"`
+	Note        string        `json:"note,omitempty"`
 }
 
 // fpLen is how much of a fingerprint the browser is shown.
 const fpLen = 12
 
 func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
-	s.mu.Lock()
-	set := s.set
-	s.mu.Unlock()
-	if set == nil {
-		var err error
-		if set, err = s.build(r.Context()); err != nil {
-			s.logf("yugao web: 画面を作れません: %v", err)
-			fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
-			return
-		}
+	if err := s.ensureSections(r.Context()); err != nil {
+		s.logf("yugao web: 一覧を読めません: %v", err)
+		fail(w, http.StatusInternalServerError, "一覧を読めません")
+		return
 	}
-	writeJSON(w, http.StatusOK, set.json())
+	set, err := s.build(r.Context(), false)
+	if err != nil {
+		s.logf("yugao web: 画面を作れません: %v", err)
+		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
+		return
+	}
+	writeJSON(w, http.StatusOK, s.screensJSON(set))
 }
 
 func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
@@ -90,20 +98,82 @@ func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lastRefresh = now
 	s.mu.Unlock()
-	set, err := s.build(r.Context())
+	if s.cross {
+		// The closed sections' counts read again (design.md 6.1).
+		if err := s.readSections(r.Context()); err != nil {
+			s.logf("yugao web: 一覧を読めません: %v", err)
+			fail(w, http.StatusInternalServerError, "一覧を読めません")
+			return
+		}
+	}
+	set, err := s.build(r.Context(), true)
 	if err != nil {
 		s.logf("yugao web: 画面を作れません: %v", err)
 		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
 		return
 	}
-	writeJSON(w, http.StatusOK, set.json())
+	writeJSON(w, http.StatusOK, s.screensJSON(set))
 }
 
-// build makes the screens again (the TUI's Prepare*, as user:web) and binds each.
-func (s *Server) build(ctx context.Context) (*screenSet, error) {
+// build makes the screens of the open sections (the TUI's Prepare*, as user:web) and binds
+// each: all of them again, or only those not made yet. It is the open sections' screens
+// together.
+func (s *Server) build(ctx context.Context, all bool) (*screenSet, error) {
 	s.buildMu.Lock()
 	defer s.buildMu.Unlock()
-	all, err := s.opt.Publish.WebScreens(ctx, web)
+	type todo struct {
+		sec  *section
+		repo Repo
+	}
+	s.mu.Lock()
+	var work []todo
+	for _, sec := range s.sections {
+		if sec.open() && (all || sec.set == nil) {
+			work = append(work, todo{sec, sec.repo})
+		}
+	}
+	s.mu.Unlock()
+	for _, t := range work {
+		set, err := s.buildSection(ctx, t.repo, t.sec)
+		if err != nil {
+			if ctx.Err() != nil {
+				return nil, ctx.Err()
+			}
+			if !s.cross {
+				return nil, err
+			}
+			// One section that does not make its screens does not stop the others.
+			s.logf("yugao web: %s の画面を作れません: %v", t.sec.scope, err)
+			s.mu.Lock()
+			if t.sec.repo == t.repo {
+				t.sec.status, t.sec.reason = readmodel.CrossUnreadable, "画面を作れません"
+				t.sec.repo, t.sec.set = nil, nil
+			}
+			s.mu.Unlock()
+			t.repo.Release("")
+			continue
+		}
+		s.mu.Lock()
+		if t.sec.repo == t.repo && set != nil {
+			t.sec.set = set
+		}
+		s.mu.Unlock()
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.dropClosedLocked()
+	return s.set, nil
+}
+
+// buildSection makes one section's screens (nil when its repository is being let go).
+func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*screenSet, error) {
+	release, ok := repo.Use()
+	if !ok {
+		return nil, nil
+	}
+	defer release()
+	pub := repo.Publisher()
+	all, err := pub.WebScreens(ctx, web)
 	if err != nil {
 		return nil, err
 	}
@@ -112,25 +182,62 @@ func (s *Server) build(ctx context.Context) (*screenSet, error) {
 		set.notYourTurn = []string{}
 	}
 	for _, in := range all.Screens {
-		b, err := s.bind(ctx, in)
+		b, err := s.bind(ctx, pub, in)
 		if err != nil {
 			return nil, err
 		}
-		b.id = random(16)
+		b.id, b.sec, b.repo = random(16), sec, repo
 		set.order = append(set.order, b)
 		set.byID[b.id] = b
 		if set.repo == "" && b.in.Screen.Repo != "" {
 			set.repo = b.in.Screen.Repo.String()
 		}
 	}
-	s.mu.Lock()
-	s.set = set
-	s.mu.Unlock()
 	return set, nil
 }
 
+// mergeLocked makes Server.set of the open sections' screens, in the sections' order. s.mu
+// is held.
+func (s *Server) mergeLocked() {
+	m := &screenSet{byID: map[string]*bound{}, notYourTurn: []string{}}
+	for _, sec := range s.sections {
+		if !sec.open() || sec.set == nil {
+			continue
+		}
+		if sec.set.readAt.After(m.readAt) {
+			m.readAt = sec.set.readAt
+		}
+		if m.repo == "" {
+			m.repo = sec.set.repo
+		}
+		m.order = append(m.order, sec.set.order...)
+		for id, b := range sec.set.byID {
+			m.byID[id] = b
+		}
+		m.notYourTurn = append(m.notYourTurn, sec.set.notYourTurn...)
+		m.more += sec.set.more
+	}
+	if m.readAt.IsZero() {
+		m.readAt = s.opt.Now().UTC()
+	}
+	if s.cross {
+		m.repo = ""
+	}
+	s.set = m
+}
+
+// stale drops every section's screens: they are made again at the next read.
+func (s *Server) stale() {
+	s.mu.Lock()
+	for _, sec := range s.sections {
+		sec.set = nil
+	}
+	s.mergeLocked()
+	s.mu.Unlock()
+}
+
 // bind is in with what it is bound to, and whether the browser may approve it.
-func (s *Server) bind(ctx context.Context, in app.WebScreenIn) (*bound, error) {
+func (s *Server) bind(ctx context.Context, pub Publisher, in app.WebScreenIn) (*bound, error) {
 	b := &bound{in: in}
 	shown, err := json.Marshal(in.Screen)
 	if err != nil {
@@ -139,7 +246,7 @@ func (s *Server) bind(ctx context.Context, in app.WebScreenIn) (*bound, error) {
 	b.shown = sha256.Sum256(shown)
 	b.whyNotWeb = whyNotWeb(in)
 	if in.Preview != nil && len(b.whyNotWeb) == 0 {
-		item, err := s.opt.Publish.ApprovalDigests(ctx, web, in.Preview)
+		item, err := pub.ApprovalDigests(ctx, web, in.Preview)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
@@ -208,15 +315,31 @@ func whyNotWeb(in app.WebScreenIn) []string {
 	return why
 }
 
-func (set *screenSet) json() screensJSON {
-	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Screens: []screenJSON{}, NotYourTurn: set.notYourTurn, More: set.more}
+// screensJSON is GET /api/screens's answer: set's screens and the sections.
+func (s *Server) screensJSON(set *screenSet) screensJSON {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if set == nil {
+		set = s.set
+	}
+	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, NotYourTurn: set.notYourTurn,
+		More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
 	for _, b := range set.order {
 		sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, WebApprovable: b.approvable, WhyNotWeb: b.whyNotWeb,
 			Screen: b.in.Screen}
+		if b.sec != nil {
+			sj.Scope = b.sec.scope
+		}
 		if len(b.fingerprint) >= fpLen {
 			sj.ApprovalFP = b.fingerprint[:fpLen]
 		}
 		out.Screens = append(out.Screens, sj)
+	}
+	if s.cross {
+		for _, sec := range s.sections {
+			out.Sections = append(out.Sections, sectionJSON{Scope: sec.scope, Status: sec.status, Reason: sec.reason,
+				Approvals: sec.approvals, Open: sec.open()})
+		}
 	}
 	return out
 }
