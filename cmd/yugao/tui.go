@@ -201,7 +201,7 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
 	}
-	// The registration screen's GitHub tab and ghq get (openspec/changes/ghq-anywhere
+	// The registration screen's GitHub tab and ghq get (openspec/changes/archive/2026-12-14-ghq-anywhere
 	// design-tui.md 1・2 章).
 	ropts := []wire.Option{wire.WithEnv(theme.env)}
 	if theme.ghq != nil {
@@ -212,7 +212,7 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 		opt.RunGet = getRunner(rs)
 	}
 	opt.Create = createFunc(cs, theme, extra...)
-	// A bare repository's worktrees, and the one started in (openspec/changes/ghq-anywhere
+	// A bare repository's worktrees, and the one started in (openspec/changes/archive/2026-12-14-ghq-anywhere
 	// design-tui.md 3 章).
 	opt.Worktrees = cs.Worktrees
 	opt.EnterWorktree = worktreeFunc(cs, theme, extra...)

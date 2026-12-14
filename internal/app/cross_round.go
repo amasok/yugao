@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The round of the others' pull requests (openspec/changes/ghq-anywhere/design.md 7 章): a
+// The round of the others' pull requests (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 7 章): a
 // reading reads at most othersRound repositories (othersRound/10 queries of their lists);
 // with more registered, those read longest ago (never read first) are read, and the
 // others keep what their last reading gave, in memory only.

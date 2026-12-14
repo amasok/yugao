@@ -18,7 +18,7 @@ var (
 	// ErrBare is why a bare repository is refused outside its worktrees.
 	ErrBare = i18n.Errorf(tBare)
 	// ErrBareRefused is git's safe.bareRepository refusing the bare repository dir is in
-	// (Locate; openspec/changes/ghq-anywhere design-tui.md 3.1).
+	// (Locate; openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3.1).
 	ErrBareRefused = i18n.Errorf(tBareRefused)
 	// ErrNotRepo is why a directory outside a git repository is refused.
 	ErrNotRepo = i18n.Errorf(tNotRepo)
@@ -68,7 +68,7 @@ func Open(ctx context.Context, e env.Env, dir string) (*Repo, error) {
 		return nil, err
 	}
 	r.bare = strings.TrimSpace(bare) == "true"
-	// A worktree attached to a bare repository opens (openspec/changes/ghq-anywhere
+	// A worktree attached to a bare repository opens (openspec/changes/archive/2026-12-14-ghq-anywhere
 	// design-bare.md 4.1): what is refused is the bare repository outside its worktrees.
 	// A plain repository is left to the callers' checks of its work tree as before
 	// (wire's checkOwnTree tells a borrowed .git from a missing work tree).

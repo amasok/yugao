@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts added for the global registration, startup routing, and repository forms
-// (openspec/changes/ghq-anywhere/design.md 6 章). Kept separate from cross_organize_text.go
+// (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 6 章). Kept separate from cross_organize_text.go
 // and i18n stage 10.
 var (
 	// Header and top-of-screen notices (design.md 1.3, 2.2).
@@ -30,7 +30,7 @@ var (
 )
 
 // The registration screen's GitHub tab, the fetch with ghq get and the enter on a status
-// row (openspec/changes/ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
+// row (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
 var (
 	tGhTabs        = i18n.New("リポジトリを登録する   [GitHub]  フォルダ", "Register repositories   [GitHub]  Folder")
 	tFolderTabs    = i18n.New("リポジトリを登録する   GitHub  [フォルダ] (%s の直下)", "Register repositories   GitHub  [Folder] (under %s)")

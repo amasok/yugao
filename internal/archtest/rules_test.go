@@ -55,7 +55,7 @@ var layers = map[string]layer{
 
 	"internal/approvalkey": layerAdapter,
 	"internal/workspace":   layerAdapter,
-	// ghq root --all (openspec/changes/ghq-anywhere design.md 5 章): only the wiring
+	// ghq root --all (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 5 章): only the wiring
 	// imports it.
 	"internal/ghq":      layerAdapter,
 	"internal/agentask": layerAdapter,

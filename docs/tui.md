@@ -8,7 +8,7 @@
 
 ## 横断の画面
 
-リポジトリの外のフォルダで `yugao` を開くと、ホストに登録したすべてのリポジトリの変更を 1 つの一覧に出す (全体の横断の画面。設計は `openspec/changes/archive/2026-12-05-cross-repo-view/`・`openspec/changes/ghq-anywhere/`、ADR 0111・ADR 0113)。
+リポジトリの外のフォルダで `yugao` を開くと、ホストに登録したすべてのリポジトリの変更を 1 つの一覧に出す (全体の横断の画面。設計は `openspec/changes/archive/2026-12-05-cross-repo-view/`・`openspec/changes/archive/2026-12-14-ghq-anywhere/`、ADR 0111・ADR 0113)。
 
 - **開き方**: リポジトリの外のどのフォルダで `yugao` を開いても全体の横断の画面になり、どこで開いても同じ登録が出ます。上のフォルダがリポジトリ (ホームが dotfiles のリポジトリなど) でも、今のフォルダの直下にリポジトリがあれば横断の画面を開き、そう書きます (上のリポジトリの `.git/yugao` は作りません)。直下にリポジトリがなければ、今までどおり上のリポジトリを開きます。bare につないだ worktree (形 4) の中ではそのリポジトリの画面を開き、store は bare の共通ディレクトリ (`G/yugao/yugao.db`) に置きます。bare の中 (作業ツリーなし。形 1・2 の入れ物、`.git`・`.bare`、形 3 の `name.git`) では全体の横断の画面を開いて、その bare の worktree を選ぶ画面を出します (下の「bare の worktree を選ぶ」。`esc` で横断の画面)。登録していない形 1・2 も、登録に何も書かずに出します。形 3 で登録していない・場所を決めていないときと、git の `safe.bareRepository` が bare の中を断ったときは、わけを出して横断の画面を開きます。git がない・`safe.directory` で断られたときは、わけを出して止まります。`yugao mcp` と CLI は作業ツリーの外では止まります (`yugao status` を除く)。
 - **登録 (`a`・`x`)**: 登録はこの PC の設定 (`$XDG_CONFIG_HOME/yugao/repos.toml`、1,000 件・1 MiB まで) に 1 つだけ持ち、フォルダとリポジトリには何も書きません。`repos.toml` が無い間は `folders.toml` を読むだけで使い (画面の上に件数を出します)、初めて書くときにロックの中で `repos.toml` に移します (`folders.toml` は書き換えず残すため、古い yugao と並行すると、`repos.toml` を作ったあとは互いの変更が見えなくなります)。読むときは登録に書かれた実体のパス `path` を `Lstat` で確かめるだけで、`ghq` や `GHQ_ROOT`・`PATH` は読みません (同じ共通ディレクトリを指す項目が 2 つあるときはどちらも読みません)。`a` で起動したフォルダ直下のリポジトリ (ふつう・bare の形 1・2・3) を選んで登録でき、`x` で選んだ行の登録を外します (データは消えません)。
@@ -51,7 +51,7 @@
 
 ### bare の worktree を選ぶ
 
-bare のリポジトリ (形 1: `P/.git` が bare、形 2: `P/.bare` と `gitdir: ./.bare` の `P/.git`、形 3: `name.git`) には作業ツリーが無いので、その worktree の 1 つで入ります (設計は `openspec/changes/ghq-anywhere/design-tui.md` の 3 章)。
+bare のリポジトリ (形 1: `P/.git` が bare、形 2: `P/.bare` と `gitdir: ./.bare` の `P/.git`、形 3: `name.git`) には作業ツリーが無いので、その worktree の 1 つで入ります (設計は `openspec/changes/archive/2026-12-14-ghq-anywhere/design-tui.md` の 3 章)。
 
 ```
  infra (acme/infra) の worktree を選ぶ                                    bare・データあり

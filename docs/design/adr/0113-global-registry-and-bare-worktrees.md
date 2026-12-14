@@ -1,6 +1,6 @@
 # ADR 0113: 横断の画面を全体の登録 (`repos.toml`) に広げ、bare の形と worktree を扱う
 
-- 状態: 採用 (Issue #114・#110、`openspec/changes/ghq-anywhere/`。設計は利用者が承認した)
+- 状態: 採用 (Issue #114・#110、`openspec/changes/archive/2026-12-14-ghq-anywhere/`。設計は利用者が承認した)
 - 日付: 2026-12-10
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0106](0106-local-store.md) (の 3 を決め直した)・[0110](0110-fast-forward-without-repo-commands.md)・[0111](0111-cross-repo-view.md) (の 1・2・3・8・9 を決め直した)
 

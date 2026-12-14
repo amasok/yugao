@@ -9,7 +9,7 @@ import (
 )
 
 // The points the cross-repo view's readings of the others' pull requests may use in an
-// hour (openspec/changes/ghq-anywhere/design.md 7 章).
+// hour (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 7 章).
 const (
 	othersHourPoints = 1500
 	othersHour       = time.Hour

@@ -46,7 +46,7 @@ var (
 	tNoBranch          = i18n.New("ブランチなし", "no branch")
 	tNotWorktree       = i18n.New("対象外", "not a worktree of it")
 
-	// forms.go, worktrees.go (openspec/changes/ghq-anywhere design-bare.md 1・2 章).
+	// forms.go, worktrees.go (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 1・2 章).
 	tCoreWorktree = i18n.New("core.worktree を使うリポジトリは扱いません", "a repository that uses core.worktree is not handled")
 	tRepoBare     = i18n.New("bare のリポジトリです", "a bare repository")
 	tGitConfig    = i18n.New("git の config を読めません (シンボリックリンク・普通のファイルでない・64 KiB を超える・core.bare の値)", "cannot read the git config (a symbolic link, not a regular file, over 64 KiB, or the value of core.bare)")

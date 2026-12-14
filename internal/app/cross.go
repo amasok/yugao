@@ -47,7 +47,7 @@ type RegisteredRepo struct {
 	Worktrees string
 	Duplicate bool
 	// NeedsPlace: a bare repository of form 3 (name.git), whose worktrees are looked for
-	// only where its entry's worktrees says (openspec/changes/ghq-anywhere design-bare.md
+	// only where its entry's worktrees says (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md
 	// 2.1). The bare forms 1 and 2 look right under the repository's folder by default.
 	NeedsPlace bool
 }
@@ -100,7 +100,7 @@ type Registration struct {
 
 // HasPlanned reports whether at least one registered repository has a worktrees place:
 // one set, or a bare repository of form 1 or 2, whose place is right under its folder by
-// default (openspec/changes/ghq-anywhere design-bare.md 3 章).
+// default (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 3 章).
 func (r Registration) HasPlanned() bool {
 	if r.Worktrees != "" {
 		return true

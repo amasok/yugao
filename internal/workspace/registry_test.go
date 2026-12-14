@@ -16,7 +16,7 @@ import (
 )
 
 // The host's registration repos.toml and its move from folders.toml
-// (openspec/changes/ghq-anywhere design.md 1 章). The settings and the folders are
+// (openspec/changes/archive/2026-12-14-ghq-anywhere design.md 1 章). The settings and the folders are
 // temporary folders.
 
 type regFixture struct {

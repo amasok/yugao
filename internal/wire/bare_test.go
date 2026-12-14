@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// In a worktree of a bare repository of every form (openspec/changes/ghq-anywhere
+// In a worktree of a bare repository of every form (openspec/changes/archive/2026-12-14-ghq-anywhere
 // design-bare.md 0 章), the repository opens (checkOwnTree passes for the linked
 // worktree), the store is made in the bare repository (G/yugao/yugao.db), and the two
 // worktrees read the same store (5 章「開く」).

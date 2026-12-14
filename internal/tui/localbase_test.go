@@ -4,7 +4,7 @@ import "testing"
 
 // A bare repository without remote-tracking refs: the notice is said on the status line
 // when the screen opens, and the overview marks the base as the local branch
-// (openspec/changes/ghq-anywhere design-bare.md 4.4).
+// (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4).
 func TestLocalBaseNotice(t *testing.T) {
 	t.Parallel()
 	q, _ := fakeFixture() // the notice is Options' text: the list and overview from the fakes

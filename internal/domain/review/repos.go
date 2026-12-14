@@ -7,7 +7,7 @@ import (
 )
 
 // OwnerRepo is a repository of an owner as ghsync read and checked it from GitHub
-// (openspec/changes/ghq-anywhere/design-github.md 1 章). It is kept in memory only.
+// (openspec/changes/archive/2026-12-14-ghq-anywhere/design-github.md 1 章). It is kept in memory only.
 type OwnerRepo struct {
 	GitHub        string // nameWithOwner: of the registration's github form, of the owner asked
 	Private       bool

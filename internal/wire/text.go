@@ -62,7 +62,7 @@ var (
 	tPlannedOlder         = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has data of an older yugao; migrate it with enter first")
 	tPlannedCannot        = i18n.New("%s で始められません: %s", "cannot start in %s: %s")
 
-	// bare_enter.go (openspec/changes/ghq-anywhere design-tui.md 3 章)
+	// bare_enter.go (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 3 章)
 	tNotBare        = i18n.New("bare のリポジトリではありません", "not a bare repository")
 	tBareUnknown    = i18n.New("bare のリポジトリの形が分かりません (.git・.bare・name.git のどれでもありません)", "the form of the bare repository is not known (none of .git, .bare, name.git)")
 	tBareNoPlace    = i18n.New("登録してから、横断の画面の p で worktree の場所を決めてください", "register it, then set the place of its worktrees with p in the cross-repo view")
