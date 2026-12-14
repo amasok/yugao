@@ -57,7 +57,9 @@ var dropped = []string{
 }
 
 // droppedPrefixes are the beginnings of the names taken out for every Policy.
-var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE"}
+// GIT_ATTR_ (GIT_ATTR_SOURCE, GIT_ATTR_NOSYSTEM) would choose the attributes that decide
+// how a file is shown (a text file as binary).
+var droppedPrefixes = []string{"GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_", "GIT_TRACE", "GIT_ATTR_"}
 
 // netKeeps are the names of dropped that Net keeps: the user's ssh key and https
 // credentials are used through them (as push always did).
@@ -84,11 +86,23 @@ var sameHistory = []string{"GIT_NO_REPLACE_OBJECTS=1", "GIT_GRAFT_FILE=" + noGra
 // one would show another tree than the one a push sends.
 var noReplaceArgs = []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false"}
 
-// objectsOnly is the extra variable (for runWith) of a Read git that reads its objects
-// from dir alone: the folder of checked copies Diff makes (ADR 0100), so that the
-// repository's objects folder, and any alternates, are not read (dropped already takes
-// the Env's GIT_ALTERNATE_OBJECT_DIRECTORIES out, and dir has no info/alternates).
-func objectsOnly(dir string) []string { return []string{"GIT_OBJECT_DIRECTORY=" + dir} }
+// noAttributes are the extra variables (for runWith) of the git that shows a diff (Diff):
+// no system gitattributes, and attributes read from the empty tree (emptyTree) instead of
+// a working tree, an index or attr.tree (git 2.40 and later; an older git ignores it, and
+// the repository Diff runs git in has none of those). With Diff's
+// core.attributesFile=/dev/null and a repository without info/attributes, no attribute
+// decides how a file is shown: a file is binary when git finds it so by its bytes.
+func noAttributes(sha256 bool) []string {
+	return []string{"GIT_ATTR_NOSYSTEM=1", "GIT_ATTR_SOURCE=" + emptyTree(sha256)}
+}
+
+// emptyTree is the id of the empty tree, which git knows without reading it.
+func emptyTree(sha256 bool) string {
+	if sha256 {
+		return "6ef19b41225c5369f1c104d45d8d85efa9b057b53b14b4b9b939dd74decc5321"
+	}
+	return "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
+}
 
 // adds are what each Policy puts after the Env's variables, in this order.
 var adds = map[Policy][]string{

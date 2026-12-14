@@ -142,6 +142,10 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 	case cr.Bare:
 		c.setStatus(tCrossBareEnter.In(c.lang))
 		return nil
+	case cr.Status == readmodel.CrossMissing && c.opt.Repos != nil && expect != "":
+		// Not here: fetched first, then started (design-tui.md 2 章).
+		pr := *it.mine
+		return c.enterMissing(it.repo, &fetchFollow{mine: &pr, expect: expect})
 	case cr.Status == readmodel.CrossOlder:
 		c.status, c.isErr = tMineOlder.F(c.lang, name), true
 		return nil

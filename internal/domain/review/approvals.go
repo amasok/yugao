@@ -1,0 +1,49 @@
+package review
+
+import "time"
+
+// MaxApprovalCandidates is how many changes of one store the list of approvals reads
+// (openspec/changes/archive/2026-12-14-approval-list design.md 4.4).
+const MaxApprovalCandidates = 200
+
+// MaxApprovalLatestOps is how many operations of a change's latest approval the list reads.
+const MaxApprovalLatestOps = 50
+
+// ApprovalCandidate is one live change (one's own or another person's) as the list of
+// approvals reads it from a store opened only to read (approval-list design.md 3 章). Its
+// values are as the store holds them (a sandbox may have written any of them): they are
+// checked when used, never trusted. No body, thread nor comment is read.
+type ApprovalCandidate struct {
+	ID, Role, State, Turn string
+	HeadOID               string
+	// Title is the change's title, else the first line of its body, cut in the SQL.
+	Title       string
+	CreatedBy   string
+	CreatedAt   time.Time
+	HandedOffAt time.Time // the open round's ("" when none is open)
+
+	// The latest approval: its kind, how many of its operations are on the way, held and
+	// failed, and the states of its operations (at most MaxApprovalLatestOps).
+	ApprovalKind                   string
+	OpsPending, OpsHeld, OpsFailed int64
+	LatestStates                   []string
+	// Of every approval of the change: how many operations are not finished, and whether
+	// one is being sent or is pending and next in its approval (approval show's readOps).
+	Unfinished int64
+	Blocking   bool
+
+	// The pull request as last synced (PRSynced false before the first sync).
+	PRSynced   bool
+	PRState    string
+	PRHeadOID  string
+	PRSyncedAt time.Time
+}
+
+// ApprovalCandidates is what the list of approvals reads of one store: at most
+// MaxApprovalCandidates live changes, the longest waiting first, how many more there are,
+// and the repository the store sends to (repo_meta; "" before it is known).
+type ApprovalCandidates struct {
+	Changes     []ApprovalCandidate
+	More        int64
+	Owner, Name string
+}

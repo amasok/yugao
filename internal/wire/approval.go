@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/repopath"
 	"github.com/amasok/yugao/internal/store"
+	"github.com/amasok/yugao/internal/workspace"
 )
 
 // The approval, only read (openspec/changes/archive/2026-12-07-approval-show design.md 2・6 章): the store is
@@ -126,3 +127,40 @@ var (
 	_ app.ApprovalStore = readOnly{}
 	_ app.ReadStore     = readOnlyView{}
 )
+
+// openRepoApprovalList is the list of approvals of the repository folder is in (the
+// part of approval_list.go's OpenApprovalList that runs git: as OpenStatus, Locate's and
+// checkOwnTree's only).
+func openRepoApprovalList(ctx context.Context, o options, folder string) (*app.ApprovalList, error) {
+	loc, err := gitrepo.Locate(ctx, o.env, folder)
+	if err != nil {
+		return nil, err
+	}
+	if loc.Bare {
+		return nil, gitrepo.ErrBare
+	}
+	if err := checkOwnTree(ctx, o.env, folder, loc.Top, loc.Common); err != nil {
+		return nil, err
+	}
+	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
+}
+
+// repoScope is the scope of the repository r is (approval-list design.md 2.1): the
+// owner/name of the one registered entry r matches (registeredRepo's matching), unless
+// another entry has the same owner/name. It is read again at every list.
+func repoScope(r registeredRepo) func(context.Context) repoScoped {
+	return func(ctx context.Context) repoScoped {
+		es, entry, ok := r.registration(ctx)
+		if !ok || entry.GitHub == "" || !workspace.ValidRepoGitHub(entry.GitHub) {
+			return repoScoped{note: say(tListUnregistered)}
+		}
+		if es.Scopes().IsDuplicated(entry.GitHub) {
+			return repoScoped{note: say(tListDuplicate)}
+		}
+		out := repoScoped{scope: entry.GitHub}
+		if f, err := workspace.FindRepo(entry.Path); err == nil {
+			out.bare = f.Form.Bare()
+		}
+		return out
+	}
+}

@@ -178,24 +178,49 @@ func (r *Repo) treesOf(ctx context.Context, s *oidSet, a, b string) error {
 }
 
 // checkedStore checks every object git diff base head reads (treesOf) and writes them to
-// a new objects folder of yugao's own (outside the repository), for the diff to read
-// alone (GIT_OBJECT_DIRECTORY, no alternates): what it shows is what was checked. done
-// removes the folder.
-func (r *Repo) checkedStore(ctx context.Context, base, head string) (store string, done func(), err error) {
+// the objects folder of a new bare repository of yugao's own (outside the repository,
+// checkedGitDir), for the diff to read alone: what it shows is what was checked, and
+// nothing the sandbox can write (the repository's settings, info/attributes, its index
+// and working tree) is read. done removes the folder.
+func (r *Repo) checkedStore(ctx context.Context, base, head string) (gitDir string, done func(), err error) {
 	var s oidSet
 	if err := r.treesOf(ctx, &s, base, head); err != nil {
 		return "", nil, err
 	}
-	store, err = os.MkdirTemp("", "yugao-objects-")
+	gitDir, err = os.MkdirTemp("", "yugao-objects-")
 	if err != nil {
 		return "", nil, err
 	}
-	done = func() { _ = os.RemoveAll(store) }
-	if err := r.checkInto(ctx, s.list, store); err != nil {
+	done = func() { _ = os.RemoveAll(gitDir) }
+	if err := checkedGitDir(gitDir, len(base) == 64); err != nil {
 		done()
 		return "", nil, err
 	}
-	return store, done, nil
+	if err := r.checkInto(ctx, s.list, filepath.Join(gitDir, "objects")); err != nil {
+		done()
+		return "", nil, err
+	}
+	return gitDir, done, nil
+}
+
+// checkedGitDir makes dir (new and empty) a bare repository with no settings of its own
+// but its object format, no info folder and an unborn HEAD: a git run with --git-dir=dir
+// reads no attributes from it (no info/attributes, no index, no working tree, no HEAD
+// tree), so the diff's binary files are the ones git finds by their bytes.
+func checkedGitDir(dir string, sha256 bool) error {
+	config := "[core]\n\trepositoryformatversion = 0\n\tbare = true\n"
+	if sha256 {
+		config = "[core]\n\trepositoryformatversion = 1\n\tbare = true\n[extensions]\n\tobjectformat = sha256\n"
+	}
+	for _, d := range []string{"objects", "refs"} {
+		if err := os.Mkdir(filepath.Join(dir, d), 0o700); err != nil {
+			return err
+		}
+	}
+	if err := os.WriteFile(filepath.Join(dir, "config"), []byte(config), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "HEAD"), []byte("ref: refs/heads/yugao-none\n"), 0o600)
 }
 
 // CheckObjects checks the objects an approval to publish head over the remote-tracking

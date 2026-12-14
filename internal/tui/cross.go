@@ -77,6 +77,16 @@ type CrossOptions struct {
 	// PlannedPoll is how often the planned branches are read again: 0 is every 30
 	// seconds, below 0 never.
 	PlannedPoll time.Duration
+	// Repos is the registration screen's GitHub tab and the fetch with ghq get
+	// (cross_register.go; nil: the folder tab alone, and no fetch).
+	Repos RepoRegistrar
+	// RunGet hands the terminal to ghq get of g (Repos.Fetched follows): done is given
+	// whether it ran and what running it (or building it, when it did not run) gave.
+	RunGet func(ctx context.Context, g app.RepoGet, done func(ran bool, err error) tea.Msg) tea.Cmd
+	// Create builds the screen of the registered repository name, which has no store,
+	// with its store made, after the user was shown there was none (design-tui.md 2 章).
+	// The error's text is shown as it is.
+	Create func(ctx context.Context, name string) (opt Options, close func() error, err error)
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -153,6 +163,14 @@ type CrossModel struct {
 	planAsk   *planAsk  // the confirmation to start a planned branch
 	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
 	place     *placeInput
+	// The registration's GitHub tab and the fetch (cross_register.go).
+	ghReg       *ghRegState
+	places      *placePick
+	getAsk      *getPlan
+	getUnmov    error
+	fetchQ      []app.RepoGet
+	fetchFollow *fetchFollow
+	fetchDone   []string
 
 	// The repository's screen gone into.
 	inner       *Model
@@ -182,6 +200,8 @@ type enterReq struct {
 	// in; expect is the registration's owner/name it was read of.
 	mine       int
 	head, base string
+	// fresh: the repository has no store; it is made (CrossOptions.Create).
+	fresh bool
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -572,9 +592,37 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			}
 		}
 		return c, c.next()
+	case ghOwnerMsg:
+		c.gotOwner(msg)
+		return c, nil
+	case ghSearchMsg:
+		c.gotSearch(msg)
+		return c, nil
+	case regLookMsg:
+		return c, c.gotRegLook(msg)
+	case regPlanMsg:
+		if msg.gen == c.gen && c.ghReg != nil {
+			c.ghReg.busy = false
+			c.askGet(msg.plan, msg.unmov)
+		}
+		return c, nil
+	case regWrittenMsg:
+		return c, c.gotRegWritten(msg)
+	case rowLookMsg:
+		return c, c.gotRowLook(msg)
+	case getRanMsg:
+		return c, c.gotGetRan(msg)
+	case fetchedMsg:
+		return c, c.gotFetched(msg)
+	case fetchPeekMsg:
+		return c, c.gotFetchPeek(msg)
 	case crossWriteMsg:
-		if msg.closePick {
-			c.pick = nil
+		switch {
+		case msg.closePick && c.ghReg != nil && len(c.ghReg.chosen) > 0:
+			// Registered from the folder tab: what the GitHub tab chose stays (design-tui.md 1.1).
+			c.pick, c.ghReg.away = nil, false
+		case msg.closePick:
+			c.closeRegister()
 		}
 		if msg.gen != c.gen || c.inner != nil {
 			// Gone into a repository meanwhile: coming back reads the registration again.
@@ -689,6 +737,19 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		}
 		return func() tea.Msg {
 			opt, closeFn, err := start(ctx, req.name, req.mine, req.head, req.base)
+			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
+		}
+	}
+	if req.fresh {
+		create := c.opt.Create
+		if create == nil {
+			c.opening = ""
+			c.resumeBG()
+			c.setStatus(tRowNoCreate.In(c.lang))
+			return nil
+		}
+		return func() tea.Msg {
+			opt, closeFn, err := create(ctx, req.name)
 			return enteredMsg{gen: gen, req: req, opt: opt, close: closeFn, err: err}
 		}
 	}

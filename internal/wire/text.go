@@ -62,3 +62,14 @@ var (
 	tPlannedOlder         = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has data of an older yugao; migrate it with enter first")
 	tPlannedCannot        = i18n.New("%s で始められません: %s", "cannot start in %s: %s")
 )
+
+// approval_list.go, approval.go (the list of approvals): the reasons of fixed words only
+// (openspec/changes/archive/2026-12-14-approval-list design-output.md 3 章). No path, no error text.
+var (
+	tListTooBig       = i18n.New("データが大きすぎて読めません。TUI で開いてください", "the data is too large to read; open it in the TUI")
+	tListBusy         = i18n.New("ほかの yugao が書いています。少し待って読み直してください", "another yugao is writing; wait a little and read again")
+	tListUnreadable   = i18n.New("読めませんでした。TUI で開いてください", "could not be read; open it in the TUI")
+	tListMismatch     = i18n.New("GitHub の名前が登録と違います。TUI で開いて確かめてください", "the GitHub name differs from the registration; open it in the TUI to check")
+	tListDuplicate    = i18n.New("登録が重なっています", "the registration is duplicated")
+	tListUnregistered = i18n.New("登録していないリポジトリです。登録すると web_path が付きます", "not a registered repository; registering it adds web_path")
+)

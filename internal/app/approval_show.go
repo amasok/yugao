@@ -128,12 +128,7 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	m review.RepoMeta, s opsState) ([]readmodel.ApprovalScreenIn, error) {
 	// The TUI opens a screen to approve again when the latest approval has a held or a
 	// failed operation.
-	again := false
-	for _, o := range s.latest {
-		if o.State == outbox.Held || o.State == outbox.Failed {
-			again = true
-		}
-	}
+	again := againOf(s)
 	var out []readmodel.ApprovalScreenIn
 	add := func(in readmodel.ApprovalScreenIn, err error) error {
 		if err != nil {
@@ -206,21 +201,26 @@ func (a *ApprovalShow) publish(ctx context.Context, l approvalLocal, hp *headPla
 // errNotRead is why a screen of the pull request does not open before the first sync.
 var errNotRead = i18n.Errorf(tNotReadYet)
 
-// storedRead is the pull request as the last sync wrote it (design-output.md 1.1): what
-// the GitHub stage reads from GitHub, from the store's copy. false before the first sync.
-func storedRead(tx ReadTx, c review.Change) (review.PRRead, time.Time, bool, error) {
-	var read review.PRRead
+// storedPR is the pull request as the last sync wrote it, and the gates' view of it.
+func storedPR(tx ReadTx, c review.Change) (review.PRSnapshot, prSeen, error) {
 	snap, ok, err := tx.PRSnapshot(c.ID)
-	if err != nil || !ok {
-		return read, time.Time{}, false, err
+	if err != nil {
+		return snap, prSeen{}, err
 	}
+	return snap, prSeenOf(snap, ok), nil
+}
+
+// storedRead is the pull request as the last sync wrote it (snap, design-output.md 1.1):
+// what the GitHub stage reads from GitHub, from the store's copy.
+func storedRead(tx ReadTx, c review.Change, snap review.PRSnapshot) (review.PRRead, time.Time, error) {
+	var read review.PRRead
 	read.Snapshot, read.ReadAt = snap, snap.ReadAt
 	if snap.Author != nil {
 		read.Theirs = &review.TheirsRead{Author: *snap.Author}
 	}
 	ths, err := tx.Threads(c.ID)
 	if err != nil {
-		return read, time.Time{}, false, err
+		return read, time.Time{}, err
 	}
 	for _, th := range ths {
 		if !th.IsGitHub() || th.GH.Gone || th.GH.NodeID == "" || th.GH.Subject == review.SubjectConversation {
@@ -228,7 +228,7 @@ func storedRead(tx ReadTx, c review.Change) (review.PRRead, time.Time, bool, err
 		}
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
-			return read, time.Time{}, false, err
+			return read, time.Time{}, err
 		}
 		gt := review.GHThreadRead{NodeID: th.GH.NodeID, Subject: th.GH.Subject, Anchor: th.Anchor, Path: th.GH.Path,
 			Resolved: th.State == review.ThreadResolved, Outdated: th.Outdated, CanReply: th.GH.CanReply,
@@ -244,7 +244,7 @@ func storedRead(tx ReadTx, c review.Change) (review.PRRead, time.Time, bool, err
 		}
 		read.Threads = append(read.Threads, gt)
 	}
-	return read, snap.SyncedAt, true, nil
+	return read, snap.SyncedAt, nil
 }
 
 // respond is the screen to respond (PrepareRespond's local stage) on the store's copy of
@@ -252,18 +252,16 @@ func storedRead(tx ReadTx, c review.Change) (review.PRRead, time.Time, bool, err
 func (a *ApprovalShow) respond(ctx context.Context, tx ReadTx, l approvalLocal, hp *headPlan, c review.Change,
 	m review.RepoMeta, s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenRespond}
-	if err := canRespond(c, s, again); err != nil {
-		return in, err
-	}
-	read, asOf, ok, err := storedRead(tx, c)
+	snap, pr, err := storedPR(tx, c)
 	if err != nil {
 		return in, err
 	}
-	if !ok {
-		return in, errNotRead
+	if err := respondGate(c, s, again, pr); err != nil {
+		return in, err
 	}
-	if read.Snapshot.State != review.PROpen {
-		return in, ErrPRNotOpen
+	read, asOf, err := storedRead(tx, c, snap)
+	if err != nil {
+		return in, err
 	}
 	tracking := func(ctx context.Context, _, branch string) (string, bool, error) {
 		return a.git.TrackingOID(ctx, m.Remote, branch)
@@ -296,18 +294,16 @@ func (a *ApprovalShow) respond(ctx context.Context, tx ReadTx, l approvalLocal, 
 func (a *ApprovalShow) merge(ctx context.Context, tx ReadTx, l approvalLocal, c review.Change, m review.RepoMeta,
 	s opsState) (readmodel.ApprovalScreenIn, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenMerge}
-	if err := canMergeChange(c); err != nil {
-		return in, err
-	}
-	read, asOf, ok, err := storedRead(tx, c)
+	snap, pr, err := storedPR(tx, c)
 	if err != nil {
 		return in, err
 	}
-	if !ok {
-		return in, errNotRead
+	if err := mergeGate(c, pr); err != nil {
+		return in, err
 	}
-	if read.Snapshot.State != review.PROpen {
-		return in, ErrPRNotOpen
+	read, asOf, err := storedRead(tx, c, snap)
+	if err != nil {
+		return in, err
 	}
 	pv, err := l.localMerge(ctx, c, m, s, read.Snapshot)
 	if err != nil {
@@ -322,21 +318,16 @@ func (a *ApprovalShow) merge(ctx context.Context, tx ReadTx, l approvalLocal, c 
 func (a *ApprovalShow) review(ctx context.Context, tx ReadTx, l approvalLocal, c review.Change, m review.RepoMeta,
 	s opsState, again bool) (readmodel.ApprovalScreenIn, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenReview}
-	if err := canReview(c, s, again); err != nil {
-		return in, err
-	}
-	read, asOf, ok, err := storedRead(tx, c)
+	snap, pr, err := storedPR(tx, c)
 	if err != nil {
 		return in, err
 	}
-	if !ok {
-		return in, errNotRead
+	if err := reviewGate(c, s, again, pr); err != nil {
+		return in, err
 	}
-	if read.Snapshot.State != review.PROpen {
-		return in, ErrPRNotOpen
-	}
-	if read.Snapshot.HeadOID != c.HeadOID {
-		return in, ErrTheirsPushed
+	read, asOf, err := storedRead(tx, c, snap)
+	if err != nil {
+		return in, err
 	}
 	pv, err := l.localReview(ctx, c, m, s, again, read, read.Snapshot.ViewerLogin)
 	if err != nil {

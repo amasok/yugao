@@ -13,6 +13,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/agentask"
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
@@ -70,6 +71,8 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	// The language the root decided (decideLang), the same on every screen.
 	lang := cli.Lang(cmd)
 	theme := screenOptions{env: e, lang: lang, theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
+	// [ghq] protocol and bare: the registration screen's ghq get (design-github.md 4 章).
+	theme.ghq = wire.WithGhq(cfg.Ghq.SSH(), cfg.Ghq.Bare)
 	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
 	// said when A is pressed.
 	theme.asker, theme.askerErr = wire.Asker(cfg, wire.WithEnv(e))
@@ -157,6 +160,7 @@ type screenOptions struct {
 	askerName     string
 	askerTimeout  time.Duration
 	web           tui.WebKeys // (without the passkeys' file: each screen gives its own)
+	ghq           wire.Option // [ghq] (nil: the defaults)
 }
 
 // agentName is what the screens call the agent of a: its command's name, or the shared
@@ -196,7 +200,46 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
 	}
+	// The registration screen's GitHub tab and ghq get (openspec/changes/ghq-anywhere
+	// design-tui.md 1・2 章).
+	ropts := []wire.Option{wire.WithEnv(theme.env)}
+	if theme.ghq != nil {
+		ropts = append(ropts, theme.ghq)
+	}
+	if rs, err := cs.Repos(ctx, ropts...); err == nil && rs != nil {
+		opt.Repos = rs
+		opt.RunGet = getRunner(rs)
+	}
+	opt.Create = createFunc(cs, theme, extra...)
 	return tui.RunCross(ctx, opt)
+}
+
+// getRunner hands the terminal to ghq get (tea.Exec: the TUI is suspended while it runs);
+// what ghq writes goes through termsafe (wire.GetRun).
+func getRunner(rs *wire.ReposServices) func(ctx context.Context, g app.RepoGet, done func(ran bool, err error) tea.Msg) tea.Cmd {
+	return func(ctx context.Context, g app.RepoGet, done func(ran bool, err error) tea.Msg) tea.Cmd {
+		// leave: what folders.toml cannot move was confirmed by the screen before.
+		run, err := rs.GetRunner(ctx, g, true)
+		if err != nil {
+			return func() tea.Msg { return done(false, err) }
+		}
+		return tea.Exec(run, func(err error) tea.Msg {
+			run.Cleanup() // (when the terminal could not be handed over, Run never ran)
+			return done(true, err)
+		})
+	}
+}
+
+// createFunc builds the screen of a registered repository without a store, its store
+// made after the user said yes (design-tui.md 2 章): git asked first.
+func createFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name string) (tui.Options, func() error, error) {
+		s, err := cs.OpenNew(ctx, name, extra...)
+		if err != nil {
+			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
+		}
+		return repoOptions(s, theme), s.Close, nil
+	}
 }
 
 // plannedFunc builds the screen of a registered repository to start a planned branch's

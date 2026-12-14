@@ -138,7 +138,7 @@ TUI で行に入り、P・S・M で開きます。中身は yugao approval show 
 
 - **鍵 (workspace)**: `Scopes` が、大文字と小文字だけ違う 2 項目を重なりにし、3 項目の重なりも 1 つの `duplicate` にし、`github` のない項目を数だけにする。`Entry.Duplicate` の 2 項目を `duplicate` にする。
 - **出さない**: 一時のホーム (`testenv`) の下に登録した 3 つのリポジトリ (ふつう・bare・重なり) で `approval list --json` と text を動かし、出力のどこにもホームのパス・登録のパス・共通ディレクトリ・フォルダの名前が出ない。store を読めない権限・壊れた store・パスに改行や制御文字を含むフォルダでも同じ。
-- **書かない・動かさない**: 動かす前後で各リポジトリの `.git` の下のファイルの一覧と中身 (`-shm`・`-wal` を除く) と、`$XDG_CONFIG_HOME/yugao`・state のフォルダが変わらない。store のないリポジトリに `.git/yugao` ができない。古い版の store を移さない。PATH の先頭に、呼ばれた cwd と引数を記録して本物の git に渡す包みを置き、外のときは起動したフォルダの `rev-parse` のほかに記録がなく、登録したパス・共通ディレクトリでは一度も呼ばれない。偽の `gh` は呼ばれない。`approval.key` のフォルダを読めない権限にしても動く。偽の GitHub に何も届かない。
+- **書かない・動かさない**: 動かす前後で各リポジトリの `.git` の下のファイルの一覧と中身 (`-shm`・`-wal` を除く) と、`$XDG_CONFIG_HOME/yugao`・state のフォルダが変わらない。store のないリポジトリに `.git/yugao` ができない。古い版の store を移さない。PATH の先頭に、呼ばれた cwd と引数を記録して本物の git に渡す包みを置き、外のときは起動したフォルダでの `Locate` の git (`rev-parse` と `config`) のほかに記録がなく、登録したパス・共通ディレクトリでは一度も呼ばれない。偽の `gh` は呼ばれない。`approval.key` のフォルダを読めない権限にしても動く。偽の GitHub に何も届かない。
 - **判定が `approval show` と合う**: 4 つの画面それぞれで、開かない場合 (保留のあとのエージェントの番・取り込み前・ほかの人が push した。一覧に出ない変更 (送り出し中など) は `gatesOf` を直接呼んで) と開く場合の store を作り、`opens` が偽なら `approval show` の同じ画面も偽で `why_not[0]` が同じ。一覧が真で `approval show` が偽になる例 (送るものがない) は、`approval show` の `why_not` が git の分の文であることを確かめる。
 - **変更の選び**: 自分の変更は ●・⏸・✗ の行だけが出て、⇡・◆・PR 閉じた・閉じた変更が出ない。ほかの人の変更は、開いていてユーザーの番か保留・失敗のあるものだけ。重なり・`owner/name` なし・`mismatch` のない登録で、自分の変更の `change_id` の数が `status --json` の `totals.needs_you` と同じ。`created_at` が `status --json` の同じ行の `handed_off_at` と同じ。
 - **読み誤りで止まらない**: 3 つの登録のうち 1 つの store の変更の id の形を崩す・列を消す・読めない権限にすると、その行が `unreadable` で、ほかの 2 つの件は出て、終了コード 0。理由の文にパスが出ない。

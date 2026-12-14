@@ -40,7 +40,7 @@ proposal.md の 1〜6 の作り。出力の形・文・例・テストは design
 - store: 各リポジトリで `store.OpenReadOnly`。作らない・移さない・直さない。無ければ `nodata`、版が違えば `older`/`newer`、大きすぎる値・形の崩れ・忙しい・時間切れは `unreadable`。どれも決まった文を添え、ほかのリポジトリは読み続ける。
 - **一覧のための読み口** (store に足す。マイグレーションなし): `ReadOnly.ApprovalCandidates(ctx, max)`。`CrossSummary` と同じ作りで、`CrossTimeout` (2 秒) の締め切り・列の確かめ (`ErrShape`) つき。読むのは `role IN ('mine','theirs') AND state IN ('open','published')` の変更を、待ちはじめた時刻 (4.3 の `created_at`) の古い順に `max` (200) 件と超えた数。1 件は、変更の判定に要る列 (本文を除く。題と本文の 1 行目は SQL で 256 文字に切る)・最後の承認の操作の状態 (1 変更 50 件まで)・取り込んだ PR の状態と head と時刻 (`pr_snapshots` の 1 行だけ。スレッドとコメントは読まない)・開いているラウンドの渡した時刻。`ReadTx.Changes()` (閉じた変更と本文も読む) は使わない。
 - 全体の時間: 1 回の呼び出しで 20 秒まで。超えたら残りのリポジトリを `unreadable` (時間切れ) にして返す。store は 1 つずつ開いてすぐ閉じる。
-- git: 起動したフォルダで場所を決める `Locate` の `rev-parse` (外かどうかを決めるのに要る) と、リポジトリの中の `checkOwnTree` (今の `status` と同じ) のほかに git を動かさない。登録したリポジトリ (外のとき) では git を一度も動かさない。`approval show` のような head の読み直し・push の設定の読みはしない。
+- git: 起動したフォルダで場所を決める `Locate` の git (`rev-parse` と `config`。外かどうかを決めるのに要る) と、リポジトリの中の `checkOwnTree` (今の `status` と同じ) のほかに git を動かさない。登録したリポジトリ (外のとき) では git を一度も動かさない。`approval show` のような head の読み直し・push の設定の読みはしない。
 - 理由の文: 一覧の store の adapter (wire の `listStore`) は、エラーの種類 (sentinel・型) から決まった文の組を選ぶ。今の `readOnly`・`storeState`・`unreadable(err)` はエラーの文 (パスを含みうる) を入れるので使わない。gate (4.2) の読みのエラーも `why_not` にせず、そのリポジトリの `unreadable` にする。
 - 触れないもの: GitHub (client を作らない)・`gh`・`approval.key`・`web-credentials.json`・`revoked-approvals`・state のフォルダ。書くファイルは無い (SQLite が既にある `.git/yugao` の中に作る `-shm`・`-wal` のほか)。`wire` の一覧の組み立て (`approval_list.go`) は `github`・`ghsync`・`approvalkey`・`gitrepo` と store の書く口を import しない (archtest)。リポジトリの中の分の `Locate` は `approval.go` 側に置く。
 
