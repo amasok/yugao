@@ -102,7 +102,7 @@ func (t *Tx) PutLinkProposal(p review.LinkProposal) error {
 // yet: its id, the user who approved it (user:tui or user:web), when, and the
 // confirmation screen's fingerprint. review.ErrNoLinkProposal when it has none waiting.
 func (t *Tx) ApproveLinkProposal(id review.ChangeID, approvalID string, by actor.Actor, at time.Time, fingerprint string) error {
-	if approvalID == "" || (by != actor.UserTUI && by != actor.UserWeb) || at.IsZero() || !review.ValidFingerprint(fingerprint) {
+	if approvalID == "" || !by.IsUser() || at.IsZero() || !review.ValidFingerprint(fingerprint) {
 		return fmt.Errorf("store: a link proposal's approval of %q by %q", approvalID, by)
 	}
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE link_proposals SET approval_id = ?, approved_by = ?, approved_at = ?, fingerprint = ?

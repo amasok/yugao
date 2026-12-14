@@ -4,14 +4,14 @@
 
 ## a. データ・ドメイン・GitHub の読み
 
-- [ ] a.1 `internal/store/schema.go`: マイグレーション 14 (design.md 2 章)。`link_proposals` と索引、`web_approvals` の `kind`・`fingerprint`。15 (#168) が先に入っていたら番号をリーダーに確かめる
-- [ ] a.2 `internal/domain/review/link.go` (新): `LinkProposal`・`(LinkProposal).Live(c)`・`NewLinkProposal`・`LinkRead`・`LinkSeen`・`LinkFingerprint`・エラー (`ErrLinkFork`・`ErrLinkSameBranch`・`ErrLinkNotYours`・`ErrLinkPRChanged`・`ErrLinkAwaiting`・`ErrLinkProposedElsewhere`・`ErrLinkHeadLinked`・`ErrLinkBaseDiffers`・`ErrLinkCannotStart`・`ErrNoLinkProposal`。i18n の組は `review/text.go`)
-- [ ] a.3 `internal/domain/actor/actor.go`: `OpProposeLink` (`KindAgent`)・`OpApproveLink` (`KindUser`)、`Ops`・`table`・`webOps` (`OpApproveLink` だけ)・`mineOnly` (design.md 5.1)
-- [ ] a.4 `internal/domain/outbox/webapproval.go`: `WebApproval` に `Kind`・`Fingerprint`。`internal/store/webapproval.go` の `InsertWebApproval`・読みに 2 列
-- [ ] a.5 `internal/store/link_proposal.go` (新): `ReadTx.LinkProposal(id)`・`ReadTx.LiveLinkProposalsOfPR(number)` (閉じていない変更の未承認の案)・`Tx.PutLinkProposal`・`Tx.ApproveLinkProposal(id, approvalID, by, at, fp)`・`Tx.DeleteLinkProposal(id)` (未承認だけ)。`internal/app/app.go` のポート `ReadTx`・`Tx` に足す
-- [ ] a.6 `internal/github/link.go` (新): `PullRequestForLink`・`LinkPull` (design.md 4.1)。`internal/testsupport/fakegithub` に query と、作者・head の oid・state・fork・コミットの数を変える口
-- [ ] a.7 `internal/ghsync`: `ReadLinkPR` の adapter (`review.LinkRead` へ、上限は今の読みと同じ扱い)。`internal/app/sync.go` のポート `PRReader` に `ReadLinkPR`
-- [ ] a.8 テスト: design-ui.md 6 章の「ドメイン」「マイグレーション」「GitHub の読み」と、store の読み書き
+- [x] a.1 `internal/store/schema.go`: マイグレーション 14 (design.md 2 章)。`link_proposals` と索引、`web_approvals` の `kind`・`fingerprint`。15 (#168) が先に入っていたら番号をリーダーに確かめる
+- [x] a.2 `internal/domain/review/link.go` (新): `LinkProposal`・`(LinkProposal).Live(c)`・`NewLinkProposal`・`LinkRead`・`LinkSeen`・`LinkFingerprint`・エラー (`ErrLinkFork`・`ErrLinkSameBranch`・`ErrLinkNotYours`・`ErrLinkPRChanged`・`ErrLinkAwaiting`・`ErrLinkProposedElsewhere`・`ErrLinkHeadLinked`・`ErrLinkBaseDiffers`・`ErrLinkCannotStart`・`ErrNoLinkProposal`。i18n の組は `review/text.go`)
+- [x] a.3 `internal/domain/actor/actor.go`: `OpProposeLink` (`KindAgent`)・`OpApproveLink` (`KindUser`)、`Ops`・`table`・`webOps` (`OpApproveLink` だけ)・`mineOnly` (design.md 5.1)
+- [x] a.4 `internal/domain/outbox/webapproval.go`: `WebApproval` に `Kind`・`Fingerprint`。`internal/store/webapproval.go` の `InsertWebApproval`・読みに 2 列
+- [x] a.5 `internal/store/link_proposal.go` (新): `ReadTx.LinkProposal(id)`・`ReadTx.LiveLinkProposalsOfPR(number)` (閉じていない変更の未承認の案)・`Tx.PutLinkProposal`・`Tx.ApproveLinkProposal(id, approvalID, by, at, fp)`・`Tx.DeleteLinkProposal(id)` (未承認だけ)。`internal/app/app.go` のポート `ReadTx`・`Tx` に足す
+- [x] a.6 `internal/github/link.go` (新): `PullRequestForLink`・`LinkPull` (design.md 4.1)。`internal/testsupport/fakegithub` に query と、作者・head の oid・state・fork・コミットの数を変える口
+- [x] a.7 `internal/ghsync`: `ReadLinkPR` の adapter (`review.LinkRead` へ、上限は今の読みと同じ扱い)。`internal/app/sync.go` のポート `PRReader` に `ReadLinkPR`
+- [x] a.8 テスト: design-ui.md 6 章の「ドメイン」「マイグレーション」「GitHub の読み」と、store の読み書き
 
 ## b. エージェントの案と、読む出力
 

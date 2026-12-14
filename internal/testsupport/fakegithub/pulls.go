@@ -100,6 +100,7 @@ func (s *Server) servePulls(p *Pulls) {
 	p.serveRespond(s)
 	p.serveMerge(s)
 	p.serveEdit(s)
+	p.serveLink(s)
 }
 
 // RepoID is the repository's node id.
