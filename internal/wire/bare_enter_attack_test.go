@@ -87,10 +87,12 @@ func TestAttackLocateTUIBareForms(t *testing.T) {
 }
 
 // git's safe.bareRepository=explicit: LocateTUI is the global view with a notice and no
-// Bare; Locate stays ErrBare. The setting is in the test's own global config.
+// Bare; Locate stays ErrBare. The setting is in the test's own global config. The form is
+// name.git: newer git (as on CI) lets a bare repository named .git pass explicit, so the
+// .git form is refused only by older git.
 func TestAttackLocateTUISafeBareRepositoryExplicit(t *testing.T) {
 	t.Parallel()
-	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
+	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	cfg := filepath.Join(t.TempDir(), "gitconfig")
 	if err := os.WriteFile(cfg, []byte("[safe]\n\tbareRepository = explicit\n"), 0o644); err != nil {
 		t.Fatal(err)
