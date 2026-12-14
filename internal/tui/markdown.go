@@ -2,6 +2,7 @@ package tui
 
 import (
 	"os"
+	"reflect"
 	"strings"
 	"time"
 
@@ -54,21 +55,23 @@ type (
 
 // mdState is what the TUI keeps for drawing Markdown.
 type mdState struct {
-	raw     map[screen]bool // the screens showing the raw Markdown (m)
-	want    []mdJob         // what the screen on show wants drawn
+	raw     map[reflect.Type]bool // the kinds of screen (rawMD's T) showing the raw Markdown (m)
+	want    []mdJob               // what the screen on show wants drawn
 	wantSet map[mdJob]bool
 	busy    bool // a drawing command runs (or waits to retry)
 	gen     int  // counts the drawing commands ended, so that the preview lays out again
 }
 
-// rawMD reports whether screen s shows the raw Markdown.
-func (m *Model) rawMD(s screen) bool { return m.md.raw[s] }
+// rawMD reports whether the screens of type T show the raw Markdown. The choice is the
+// kind of screen's, kept when a screen of that kind is closed and opened again.
+func rawMD[T view](m *Model) bool { return m.md.raw[reflect.TypeFor[T]()] }
 
-// toggleRaw switches screen s between the drawn and the raw Markdown (m).
-func (m *Model) toggleRaw(s screen) {
+// toggleRaw switches the screens of type T between the drawn and the raw Markdown (m).
+func toggleRaw[T view](m *Model) {
 	if m.md.raw == nil {
-		m.md.raw = map[screen]bool{}
+		m.md.raw = map[reflect.Type]bool{}
 	}
+	s := reflect.TypeFor[T]()
 	m.md.raw[s] = !m.md.raw[s]
 	if m.md.raw[s] {
 		m.setStatus("生の Markdown で出します (m で整形に戻る)")

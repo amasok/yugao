@@ -22,7 +22,7 @@ import (
 // Asking the agent of [agent] about a change, a range of its diff or a thread (Issue #35,
 // openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): A opens the question's input for what the
 // cursor is on (fixed then: the change, the thread, the lines and the head they were
-// picked on); ctrl+s asks, and a screen (scrAsk) waits for the answer (esc stops the
+// picked on); ctrl+s asks, and a screen (askView) waits for the answer (esc stops the
 // agent) and then shows it. The answer is only shown: d opens the reply's input with it,
 // which the user reads and saves (or not), never put anywhere without the user.
 
@@ -219,7 +219,7 @@ func (m *Model) startAsk(target app.AskTarget, label, question string) (tea.Cmd,
 		return nil, false
 	}
 	m.stopAsk()
-	if m.cur() == scrAsk {
+	if onTop[*askView](m) {
 		m.pop()
 	}
 	m.aq = askState{phase: askWaiting, seq: m.aq.seq + 1, target: target, label: label, question: q, started: m.opt.Now()}
@@ -326,21 +326,19 @@ func (m *Model) gotAsk(msg tea.Msg) tea.Cmd {
 // closeAsk closes the question's screen and forgets the answer.
 func (m *Model) closeAsk() {
 	m.stopAsk()
-	if m.cur() == scrAsk {
+	if onTop[*askView](m) {
 		m.pop()
 	}
 	m.aq = askState{seq: m.aq.seq}
 }
 
-// askView is the question's screen (a screenView and an mdView, view.go): the question
+// askView is the question's screen (a view and an mdView, view.go): the question
 // asked (m.aq) while waiting, then its answer. off is the answer's scroll. It takes every
 // key before the Model (? and ctrl+r included: Model.key), so that nothing but esc works
 // while waiting.
 type askView struct {
 	off int
 }
-
-func (*askView) id() screen { return scrAsk }
 
 func (*askView) title(m *Model) string {
 	name := m.askerName()
@@ -475,7 +473,7 @@ func (m *Model) draftAnswer() tea.Cmd {
 // askDrafted closes the answer of question seq once its reply to thread id was saved, and
 // shows the thread.
 func (m *Model) askDrafted(seq int, id string) tea.Cmd {
-	if m.cur() != scrAsk || m.aq.seq != seq {
+	if !onTop[*askView](m) || m.aq.seq != seq {
 		return nil
 	}
 	m.closeAsk()

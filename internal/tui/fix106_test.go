@@ -99,7 +99,7 @@ func TestPickKeysWhileFiltering(t *testing.T) {
 
 func boardModel(n int) *Model {
 	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
-	m := &Model{width: 120, height: 30, boardOK: true, stack: stackOf(scrList)}
+	m := &Model{width: 120, height: 30, boardOK: true, stack: []view{&listView{}}}
 	for i := range n {
 		m.board = append(m.board, readmodel.BoardItem{
 			ChangeSummary: readmodel.ChangeSummary{ID: "c" + itoa(i), Head: "feat/" + itoa(i), Base: "main", Title: "t", State: "open", Turn: "user"},

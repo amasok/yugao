@@ -18,7 +18,7 @@ import (
 // y approves what it shows. space puts a row in or out (only here: the store's choices stay
 // as they are); the bodies are raw text at first (m draws them).
 
-// sendView is the screen to send the replies (a screenView, an mdView and a draftView,
+// sendView is the screen to send the replies (a view, an mdView and a draftView,
 // view.go): its state goes with it when it closes.
 type sendView struct {
 	pv       readmodel.RespondPreview
@@ -58,8 +58,6 @@ type sendRow struct {
 	kind int // 0 reply, 1 resolve, 2 reviewer
 	i    int
 }
-
-func (*sendView) id() screen { return scrSend }
 
 func (s *sendView) rows() []sendRow {
 	var out []sendRow

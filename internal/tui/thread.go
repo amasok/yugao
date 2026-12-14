@@ -33,13 +33,11 @@ func (m *Model) openThread(id string) tea.Cmd {
 
 // Thread list.
 
-// threadsView is the open change's thread list (a screenView, view.go). cur is the thread
+// threadsView is the open change's thread list (a view, view.go). cur is the thread
 // under the cursor.
 type threadsView struct {
 	cur int
 }
-
-func (*threadsView) id() screen { return scrThreads }
 
 func (*threadsView) title(m *Model) string {
 	if m.ov == nil {
@@ -110,14 +108,14 @@ func (tv *threadsView) key(m *Model, s string) tea.Cmd {
 
 // Thread.
 
-// threadView is a local thread's screen (a screenView, an mdView and an underView, view.go):
+// threadView is a local thread's screen (a view, an mdView, an underView and an agentView, view.go):
 // the thread and the scroll.
 type threadView struct {
 	thread string
 	off    int
 }
 
-func (*threadView) id() screen { return scrThread }
+func (*threadView) asksAgent() {}
 
 func (*threadView) showsMD(*Model) bool { return true }
 
@@ -247,7 +245,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	}
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, m.mdLines(c.Body, "   ", w-1, m.rawMD(scrThread))...)
+		out = append(out, m.mdLines(c.Body, "   ", w-1, rawMD[*threadView](m))...)
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
@@ -257,7 +255,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 		if parts := review.HiddenParts(r.Body); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
-		out = append(out, m.mdLines(r.Body, "   ", w-1, m.rawMD(scrThread))...)
+		out = append(out, m.mdLines(r.Body, "   ", w-1, rawMD[*threadView](m))...)
 		if th.Draft() != nil {
 			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
 		}
@@ -318,7 +316,7 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		tv.off = max(tv.off-1, 0)
 		return nil
 	case "m":
-		m.toggleRaw(scrThread)
+		toggleRaw[*threadView](m)
 		return nil
 	}
 	if th == nil {

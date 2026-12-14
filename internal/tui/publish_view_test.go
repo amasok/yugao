@@ -135,7 +135,7 @@ func TestPubViewOnModel(t *testing.T) {
 	p := &fakePublisher{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
-	if m.cur() != scrPublish || !strings.Contains(m.render(), "PR を出す ─ octo/hello") {
+	if !onTop[*pubView](m) || !strings.Contains(m.render(), "PR を出す ─ octo/hello") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	if !strings.Contains(strings.Join(helpLines(m, m.top(), "A"), "\n"), "確認の画面 y 承認して送る") {
@@ -176,7 +176,7 @@ func TestPubViewOnModel(t *testing.T) {
 	if approve == nil || !m.sendingNow() {
 		t.Fatalf("y: nothing approved (status %q)", m.status)
 	}
-	if keyCmd(m, "y") != nil || keyCmd(m, "esc") != nil || m.cur() != scrPublish {
+	if keyCmd(m, "y") != nil || keyCmd(m, "esc") != nil || !onTop[*pubView](m) {
 		t.Fatal("a key went through while approving")
 	}
 	m.update(approve())
@@ -184,20 +184,20 @@ func TestPubViewOnModel(t *testing.T) {
 	if len(got) != 1 || !got[0].Draft || got[0].TaskLink != "" || got[0].Title != "題です" {
 		t.Fatalf("approved %+v", got)
 	}
-	if m.cur() != scrOverview || pubOf(m) != nil || m.status != "承認しました。送っています…" {
-		t.Fatalf("approved: screen %d status %q", m.cur(), m.status)
+	if !onTop[*overviewView](m) || pubOf(m) != nil || m.status != "承認しました。送っています…" {
+		t.Fatalf("approved: screen %T status %q", m.top(), m.status)
 	}
 
 	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
 	keyCmd(m, "esc")
-	if m.cur() != scrOverview || pubOf(m) != nil || m.status != "やめました" {
-		t.Fatalf("esc: screen %d status %q", m.cur(), m.status)
+	if !onTop[*overviewView](m) || pubOf(m) != nil || m.status != "やめました" {
+		t.Fatalf("esc: screen %T status %q", m.top(), m.status)
 	}
 
 	// A reading that fails closes the screen it would read again.
 	m.update(prepMsg{id: c.ov.ID, pv: pubPV(c.ov.ID)})
 	m.update(prepMsg{id: c.ov.ID, err: errors.New("読めません")})
-	if pubOf(m) != nil || m.cur() != scrOverview || !m.isErr || m.status != "読めません" {
+	if pubOf(m) != nil || !onTop[*overviewView](m) || !m.isErr || m.status != "読めません" {
 		t.Fatalf("failed reading: %v status %q", m.stack, m.status)
 	}
 }
@@ -213,7 +213,7 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 	approve := keyCmd(m, "y")
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(approve())
-	if pubOf(m) != nil || m.cur() != scrMerge || len(m.stack) != 3 {
+	if pubOf(m) != nil || !onTop[*mergeView](m) || len(m.stack) != 3 {
 		t.Fatalf("approved: %v", m.stack)
 	}
 	keyCmd(m, "esc")
@@ -234,7 +234,7 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 			pubs++
 		}
 	}
-	if pubs != 1 || m.cur() != scrPublish || len(m.stack) != 4 || pubOf(m).reads != 0 || !pubOf(m).draft {
+	if pubs != 1 || !onTop[*pubView](m) || len(m.stack) != 4 || pubOf(m).reads != 0 || !pubOf(m).draft {
 		t.Fatalf("read again under the merge: %v %+v", m.stack, pubOf(m))
 	}
 	p.fail = nil
@@ -242,7 +242,7 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 		t.Fatalf("y on the screen read again: status %q", m.status)
 	}
 	m.update(approve())
-	if pubOf(m) != nil || m.cur() != scrMerge {
+	if pubOf(m) != nil || !onTop[*mergeView](m) {
 		t.Fatalf("approved again: %v", m.stack)
 	}
 }

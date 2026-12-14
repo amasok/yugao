@@ -396,7 +396,7 @@ func TestAttackAskDraftedTransitions(t *testing.T) {
 	m.pushView(&askView{})
 	m.aq.seq = 3
 	n := len(m.stack)
-	if cmd := m.askDrafted(4, "th_first000001"); cmd != nil || len(m.stack) != n || m.cur() != scrAsk {
+	if cmd := m.askDrafted(4, "th_first000001"); cmd != nil || len(m.stack) != n || !onTop[*askView](m) {
 		t.Fatalf("wrong seq: stack %d", len(m.stack))
 	}
 
@@ -505,7 +505,7 @@ func TestAttackRawToggleIsPerScreen(t *testing.T) {
 	m := responseModel()
 	m.openThread("th_ghfirst0001")
 	keyCmd(m, "m")
-	if !m.rawMD(scrResponse) || m.rawMD(scrThread) {
-		t.Errorf("raw: response %v thread %v", m.rawMD(scrResponse), m.rawMD(scrThread))
+	if !rawMD[*responseView](m) || rawMD[*threadView](m) {
+		t.Errorf("raw: response %v thread %v", rawMD[*responseView](m), rawMD[*threadView](m))
 	}
 }

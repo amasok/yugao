@@ -42,7 +42,7 @@ type overviewView struct {
 
 func newOverviewView() *overviewView { return &overviewView{selLine: -1} }
 
-func (*overviewView) id() screen { return scrOverview }
+func (*overviewView) asksAgent() {}
 
 // showsMD: the overview draws the change's description and the agent's summary.
 func (*overviewView) showsMD(*Model) bool { return true }
@@ -228,7 +228,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 		body = append(body, m.ghLines(o, w)...)
 	}
-	raw := m.rawMD(scrOverview)
+	raw := rawMD[*overviewView](m)
 	if isTheirs(ov.BoardItem) {
 		body = append(body, m.theirsLines(w)...)
 	}
@@ -403,7 +403,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		o.off = max(o.off-1, 0)
 		return nil
 	case "m":
-		m.toggleRaw(scrOverview)
+		toggleRaw[*overviewView](m)
 		return nil
 	}
 	ov := m.ov

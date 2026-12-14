@@ -34,7 +34,7 @@ func TestThreadViewLines(t *testing.T) {
 	if !ok || v.thread != "th_first000001" || v.off != 0 {
 		t.Fatalf("top = %#v", m.top())
 	}
-	var sv screenView = v
+	var sv view = v
 	var uv underView = v
 	var mv mdView = v
 	if got := sv.title(m); !strings.Contains(got, "a.go:3-4 (RIGHT)") {
@@ -152,7 +152,7 @@ func TestResponseViewLines(t *testing.T) {
 	if !ok || v.thread != "th_ghfirst0001" || v.sec != secReply {
 		t.Fatalf("top = %#v", m.top())
 	}
-	var sv screenView = v
+	var sv view = v
 	var uv underView = v
 	var mv mdView = v
 	if got := sv.title(m); !strings.Contains(got, "a.go:3 (RIGHT)") || !strings.Contains(got, "1/2") {

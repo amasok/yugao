@@ -48,7 +48,7 @@ type diffState struct {
 	rowsDiff *readmodel.Diff
 }
 
-// diffView is the diff screen (a screenView and an underView, view.go): its place and the
+// diffView is the diff screen (a view, an underView and an agentView, view.go): its place and the
 // range it shows. The Model keeps the open change's one (Model.dview), so that d opens it
 // where it was left, and F from a thread screen puts it on top again.
 type diffView struct {
@@ -58,7 +58,7 @@ type diffView struct {
 
 func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
 
-func (*diffView) id() screen { return scrDiff }
+func (*diffView) asksAgent() {}
 
 // rowID is what a row is, apart from where it is: a line by its kind and numbers, a
 // thread by its id.
@@ -735,13 +735,11 @@ func (m *Model) inWholeDiff(path string, start, line int) bool {
 
 // Files.
 
-// filesView is the file list of the diff shown (a screenView, view.go). cur is the file
+// filesView is the file list of the diff shown (a view, view.go). cur is the file
 // under the cursor.
 type filesView struct {
 	cur int
 }
-
-func (*filesView) id() screen { return scrFiles }
 
 func (*filesView) title(m *Model) string {
 	sd := m.shown()
