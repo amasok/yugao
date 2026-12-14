@@ -388,11 +388,9 @@ func TestAskAttackNoAgentOnEveryScreen(t *testing.T) {
 			m.pop() // the overview
 			switch scr {
 			case scrThread:
-				m.threadID = th.ID
-				m.push(scrThread)
+				m.pushView(&threadView{thread: th.ID})
 			case scrResponse:
-				m.resp.id = th.ID
-				m.push(scrResponse)
+				m.pushView(&responseView{thread: th.ID})
 			}
 			m.Update(keyMsg("A"))
 			if m.input != nil || m.cur() == scrAsk || !strings.Contains(m.status, tc.want) || !m.isErr {

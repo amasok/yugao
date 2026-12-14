@@ -27,8 +27,7 @@ func (m *Model) openThread(id string) tea.Cmd {
 	if th := m.findThread(id); th != nil && th.IsGitHub() {
 		return m.openResponse(id)
 	}
-	m.threadID, m.threadOf = id, 0
-	m.push(scrThread)
+	m.pushView(&threadView{thread: id})
 	return nil
 }
 
@@ -110,6 +109,52 @@ func (tv *threadsView) key(m *Model, s string) tea.Cmd {
 }
 
 // Thread.
+
+// threadView is a local thread's screen (a screenView, an mdView and an underView, view.go):
+// the thread and the scroll.
+type threadView struct {
+	thread string
+	off    int
+}
+
+func (*threadView) id() screen { return scrThread }
+
+func (*threadView) showsMD(*Model) bool { return true }
+
+func (tv *threadView) keys(m *Model) string { return m.threadKeys(m.findThread(tv.thread)) }
+
+func (*threadView) help(*Model) []string {
+	return []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
+}
+
+func (tv *threadView) title(m *Model) string {
+	th := m.findThread(tv.thread)
+	if th == nil {
+		return short(tv.thread)
+	}
+	return m.threadHeader(*th)
+}
+
+func (tv *threadView) lines(m *Model, w, room int) []string {
+	th := m.findThread(tv.thread)
+	if th == nil {
+		return []string{" このスレッドはもうありません"}
+	}
+	return scrolled(m.threadLines(*th, w), &tv.off, room)
+}
+
+// under are the thread's last lines, shown above the input of r or e.
+func (tv *threadView) under(m *Model, w, room int) []string {
+	th := m.findThread(tv.thread)
+	if th == nil {
+		return nil
+	}
+	out := m.threadLines(*th, w)
+	if len(out) > room {
+		out = out[len(out)-room:]
+	}
+	return out
+}
 
 func (m *Model) threadKeys(th *readmodel.Thread) string {
 	if th == nil {
@@ -250,19 +295,6 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 	return spread(s, threadState(th), max(m.width, 20)-1)
 }
 
-func (m *Model) renderThread() string {
-	w := max(m.width, 20)
-	th := m.findThread(m.threadID)
-	keys := m.threadKeys(th)
-	if th == nil {
-		return m.frame(short(m.threadID), []string{" このスレッドはもうありません"}, keys)
-	}
-	lines := m.threadLines(*th, w)
-	room := m.room(keys)
-	m.threadOf = max(min(m.threadOf, len(lines)-room), 0)
-	return m.frame(m.threadHeader(*th), lines[m.threadOf:], keys)
-}
-
 // myDraft is the user's last draft in th.
 func myDraft(th readmodel.Thread) *readmodel.Comment {
 	for i := len(th.Comments) - 1; i >= 0; i-- {
@@ -273,17 +305,17 @@ func myDraft(th readmodel.Thread) *readmodel.Comment {
 	return nil
 }
 
-func (m *Model) threadKey(s string) tea.Cmd {
-	th := m.findThread(m.threadID)
+func (tv *threadView) key(m *Model, s string) tea.Cmd {
+	th := m.findThread(tv.thread)
 	switch s {
 	case "q", "esc":
 		m.pop()
 		return nil
 	case "j", "down":
-		m.threadOf++
+		tv.off++
 		return nil
 	case "k", "up":
-		m.threadOf = max(m.threadOf-1, 0)
+		tv.off = max(tv.off-1, 0)
 		return nil
 	case "m":
 		m.toggleRaw(scrThread)
@@ -321,7 +353,7 @@ func (m *Model) threadKey(s string) tea.Cmd {
 				gone, err = m.opt.Review.DeleteDraft(ctx, me, cm)
 				return err
 			}, func(m *Model) {
-				if gone && m.cur() == scrThread && m.threadID == id {
+				if t, ok := m.top().(*threadView); gone && ok && t.thread == id {
 					m.pop()
 				}
 			})

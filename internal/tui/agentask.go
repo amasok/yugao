@@ -479,8 +479,15 @@ func (m *Model) askDrafted(seq int, id string) tea.Cmd {
 		return nil
 	}
 	m.closeAsk()
-	if (m.cur() == scrThread && m.threadID == id) || (m.cur() == scrResponse && m.resp.id == id) {
-		return nil
+	switch v := m.top().(type) {
+	case *threadView:
+		if v.thread == id {
+			return nil
+		}
+	case *responseView:
+		if v.thread == id {
+			return nil
+		}
 	}
 	return m.openThread(id)
 }

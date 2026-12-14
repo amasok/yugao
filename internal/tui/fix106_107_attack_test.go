@@ -69,37 +69,37 @@ func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	th := lineThread("th_LONG0000001", "RIGHT", 3, 4, false,
 		readmodel.Comment{ID: "cm_1", AuthorKind: "user", Author: "user:tui", Body: manyThreadBody(120)})
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
-	m.resp.id = th.ID
-	m.push(scrResponse)
+	rv := &responseView{thread: th.ID}
+	m.pushView(rv)
 	_ = m.render()
 	room := m.room(m.respKeys(m.findThread(th.ID)))
-	lines := m.respLines(*m.findThread(th.ID), max(m.width, 20))
+	lines := rv.respLines(m, *m.findThread(th.ID), max(m.width, 20))
 	max0 := len(lines) - room
 	if max0 < 2*room {
 		t.Skipf("not enough lines (%d) for room %d", len(lines), room)
 	}
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off != 0 {
-		t.Fatalf("ctrl+b at the top: off %d", m.resp.off)
+	if rv.off != 0 {
+		t.Fatalf("ctrl+b at the top: off %d", rv.off)
 	}
 	press(m, "ctrl+f")
 	_ = m.render()
-	if m.resp.off != room {
-		t.Fatalf("ctrl+f: off %d, want %d", m.resp.off, room)
+	if rv.off != room {
+		t.Fatalf("ctrl+f: off %d, want %d", rv.off, room)
 	}
 	for range 50 {
 		press(m, "ctrl+f")
 		_ = m.render()
 	}
-	if m.resp.off != max0 {
-		t.Fatalf("ctrl+f at the end: off %d, want %d", m.resp.off, max0)
+	if rv.off != max0 {
+		t.Fatalf("ctrl+f at the end: off %d, want %d", rv.off, max0)
 	}
 	// One ctrl+b from the end goes back a full screen at once (no slack stored past the end).
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off != max0-room {
-		t.Fatalf("ctrl+b from the end: off %d, want %d", m.resp.off, max0-room)
+	if rv.off != max0-room {
+		t.Fatalf("ctrl+b from the end: off %d, want %d", rv.off, max0-room)
 	}
 	// Even without drawing between the keys, going past the end does not strand ctrl+b.
 	for range 50 {
@@ -107,8 +107,8 @@ func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	}
 	press(m, "ctrl+b")
 	_ = m.render()
-	if m.resp.off > max0 {
-		t.Fatalf("off %d past the end %d", m.resp.off, max0)
+	if rv.off > max0 {
+		t.Fatalf("off %d past the end %d", rv.off, max0)
 	}
 }
 

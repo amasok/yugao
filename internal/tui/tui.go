@@ -136,18 +136,15 @@ type Model struct {
 	// dview is the open change's diff screen (diff.go): d and F open this one, so that it
 	// is where it was left when it is opened again; opening another change clears it in
 	// place (the pointer stays, so that every diff screen on the stack is this one).
-	dview    *diffView
-	threadID string
-	threadOf int // the thread screen's scroll
-	ovOff    int // the overview's scroll
-	prev     *previewState
+	dview *diffView
+	ovOff int // the overview's scroll
+	prev  *previewState
 
 	mdr *mdrender.Renderer
 	md  mdState
 
 	gh      ghState           // the pull requests (github.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
-	resp    respState         // the response screen (response.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
 	// inflight counts the writes running (track): going back to the cross-repo view waits
@@ -690,12 +687,8 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		return m.listKey(s)
 	case scrOverview:
 		return m.overviewKey(s)
-	case scrThread:
-		return m.threadKey(s)
 	case scrPreview:
 		return m.previewKey(s)
-	case scrResponse:
-		return m.responseKey(s)
 	}
 	return nil
 }

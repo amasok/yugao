@@ -195,25 +195,9 @@ func (m *Model) renderInput() string {
 	if u, ok := m.top().(underView); ok {
 		under = u.under(m, w, max(m.height-in.ta.Height()-8, 1))
 	}
-	switch m.cur() {
-	case scrThread:
-		if th := m.findThread(m.threadID); th != nil {
-			under = m.threadLines(*th, w)
-			if room := max(m.height-in.ta.Height()-8, 1); len(under) > room {
-				under = under[len(under)-room:]
-			}
-		}
-	case scrPreview:
+	if m.cur() == scrPreview {
 		if p := m.prev; p != nil && p.doc != nil {
 			under = m.previewBody(max(m.height-in.ta.Height()-8, 1))
-		}
-	case scrResponse:
-		if th := m.findThread(m.resp.id); th != nil {
-			under = m.respLines(*th, w)
-			if room := max(m.height-in.ta.Height()-8, 1); len(under) > room {
-				start := min(m.resp.starts[m.resp.sec], len(under)-room)
-				under = under[start : start+room]
-			}
 		}
 	}
 	body := append(under, rule(in.title, w))
