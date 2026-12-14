@@ -1,6 +1,6 @@
 # ADR 0114: リポジトリの外の `yugao web` (横断の web) と、リポジトリをまたぐ 1 回の本人確認
 
-- 状態: 採用 (Issue #167 の後半の段 a、`openspec/changes/web-anywhere/`。設計は利用者が承認した)
+- 状態: 採用 (Issue #167 の後半の段 a、`openspec/changes/archive/2026-12-15-web-anywhere/`。設計は利用者が承認した)
 - 日付: 2026-12-15
 - 関係: [ADR 0111](0111-cross-repo-view.md) (の「利用者が開いていないリポジトリで git を動かさない」を、段を開いたときに限って緩めた)・[0112](0112-web-approval-with-user-verification.md) (の「対象は起動したリポジトリ 1 つ」と challenge の形を決め直した)・[0113](0113-global-registry-and-bare-worktrees.md)
 
@@ -27,4 +27,4 @@
 
 - 利用者はリポジトリの外から 1 つの `yugao web` で、登録したリポジトリの承認待ちを、1 回の Touch ID でまとめて承認できる。
 - 段を開いた利用者の操作で、そのリポジトリで読むだけの git が動く。
-- 残る弱さは ADR 0112 のまま (cookie は port で分かれない、1 回きりのトークンが `ps` に見える、同じ OS ユーザーのプロセスは防げない)。`yugao web open`・UNIX ソケット・MCP の `open_approval_page` は段 b。
+- 残る弱さは ADR 0112 のまま (cookie は port で分かれない、1 回きりのトークンが `ps` に見える、同じ OS ユーザーのプロセスは防げない)。段 b で、`yugao web open`・UNIX ソケット (`web.sock`、0600、相手の uid を確かめる)・1 回・60 秒・1 パスのトークンの表・MCP の `open_approval_page` (ブラウザを開くのは web のプロセスで、URL はエージェントに渡らない) を足した。同じ OS ユーザーのプロセスは `web open --print-url` でトークンを得られる (読めるのは画面まで。承認には passkey が要る)。

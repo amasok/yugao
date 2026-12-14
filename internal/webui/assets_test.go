@@ -32,7 +32,7 @@ func TestPageShowsWhatIsSigned(t *testing.T) {
 		t.Error("the page does not tell the server of a cancel")
 	}
 	// A section whose status was found when it was opened (held, the 20 full, no name yet)
-	// can be pressed again from the page and from /c/… (openspec/changes/web-anywhere
+	// can be pressed again from the page and from /c/… (openspec/changes/archive/2026-12-15-web-anywhere
 	// design.md 2.1): the server checks everything again.
 	for _, want := range []string{`const retryable = new Set(["held", "limit", "no_meta", "unreadable"])`,
 		`sec.status !== "ok" && retryable.has(sec.status)`, `sec.status !== "ok" && !retryable.has(sec.status)`} {

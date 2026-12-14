@@ -381,7 +381,8 @@ func TestAttackChallengeOfAnotherRepository(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof, _ := webApprove(t, f, newSoftKey(t), "evil/hello", pv)
-	if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); !errors.Is(err, app.ErrChangedSinceProof) {
+	// The proof has no part of this repository's scope: the screen is not one it covers.
+	if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); !errors.Is(err, app.ErrNotInChallenge) && !errors.Is(err, app.ErrChangedSinceProof) {
 		t.Fatalf("approve = %v", err)
 	}
 	if f.rows(t, "outbox") != 0 || f.rows(t, "web_approvals") != 0 {

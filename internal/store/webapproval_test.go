@@ -125,7 +125,7 @@ func TestWebApprovedOpRoundTrip(t *testing.T) {
 	}
 }
 
-// The challenge v2's record (openspec/changes/web-anywhere design.md 7.3) goes in the
+// The challenge v2's record (openspec/changes/archive/2026-12-15-web-anywhere design.md 7.3) goes in the
 // TEXT column as it is, with no migration: base64url of the JSON array
 // ["yugao-web-approval-record/v2", <T, base64url>, <P_s, base64url>], read back byte for byte.
 func TestWebApprovalKeepsTheV2Record(t *testing.T) {

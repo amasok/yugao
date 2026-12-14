@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The sections of the cross-repo `yugao web` (openspec/changes/web-anywhere design.md 2・3・5
+// The sections of the cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 2・3・5
 // 章): a section a registered repository, its state and count read from the stores only, its
 // repository opened (git, its web.lock) only when the user opens it. The `yugao web` of one
 // repository is one section, open from the start.

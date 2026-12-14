@@ -94,13 +94,42 @@ yugao web: ブラウザで開きました。登録した 12 のリポジトリ�
 - 開いたリポジトリの store の版をほかの yugao が移すと、その段だけを閉じる (サーバーは止まらない)。
 - 起動の条件は、リポジトリの中のものに 2 つ足したもの: ほかにリポジトリの外の `yugao web` が動いていない (`$XDG_RUNTIME_DIR/yugao` と `$XDG_STATE_HOME/yugao/run` の `web.lock`)、承認の鍵・鍵のファイル・ロックのフォルダが、登録したどのリポジトリの中にもない。
 - `http://localhost:<port>/c/<owner>%2F<name>/<change>` を開くと、その段と画面を開く (起動の URL で入ったあとのブラウザだけ)。
+- リポジトリの外の `yugao web` が動いているときに、もう一度リポジトリの外で `yugao web` を起動すると、動いているものを開く (`--print-url` なら、その URL を出す)。
+
+### 画面を直接開く (`yugao web open`)
+
+```
+$ yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+yugao web: 動いている yugao web で開きました
+
+$ yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+http://localhost:51234/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=Q2x5...
+
+$ yugao web open acme/infra:chg_01HYYYYYYYYYYYYYYYYYYYYYYY
+held: そのリポジトリは、ほかの yugao web が開いています。その yugao web の画面で開いてください
+```
+
+- 引数は `<owner/name>:<変更の id>` か、`yugao approval list` の `web_path` (`/c/…`)。引数なしは一覧 (`/`)。
+- リポジトリの外の `yugao web` が動いていれば、それに頼む (リポジトリの中で動かしても同じ。中の `yugao web` には頼まない)。動いていなければ、裏で起こしてから頼む (起こした web も 15 分なにもしなければ止まる。記録は `$XDG_STATE_HOME/yugao/web.log`)。
+- ブラウザを開くのは `yugao web` のプロセス (起動した利用者の環境の `open`・`xdg-open`)。`web open` はトークンを受け取らない。
+- `--print-url` はブラウザを開かず、URL を標準出力に 1 行だけ出す。URL のトークンは 1 回だけ・60 秒だけ・そのパスだけで使える。
+- 断られたときは、標準出力に何も出さず、標準エラーに `<コード>: <文>` を 1 行出す。コードは言語で変わらない (`bad_path`・`not_registered`・`no_change`・`held`・`older` などの段の状態・`busy`・`no_browser`・`disabled`・`no_passkey` など)。終了コードは 0 開いた (出した)、2 断られた、1 そのほか (`busy`・`no_browser`・起こせなかった)。
+- `yugao web` とのやりとりは、`$XDG_RUNTIME_DIR/yugao/web.sock` と `$XDG_STATE_HOME/yugao/run/web.sock` (自分の 0700 のフォルダ、0600、相手の uid を確かめる)。頼めるのは 1 分に 10 回まで (同じ利用者の呼び手は区別できないので、全体で数える)。トークンを作ることは 15 分の利用に数えないが、作ったあと 90 秒は止まらない。
+- Windows では使えない (`yugao web --print-url` を使う)。
+- MCP の `open_approval_page` も同じ口で開く ([mcp.md](mcp.md))。
+
+#### ダッシュボードから使うときの約束
+
+- `yugao web open --print-url` の URL (トークンつき) と、`yugao_<port>` の cookie を、ログに書かない・画面に出さない。
+- URL は、同じタブでそのまま開く。トークンを使うと、yugao は同じ origin の小さなページから画面に移り直す (ほかのサイトから来た移動では `SameSite=Strict` の cookie が付かないため)。
 
 ## 守り
 
 `yugao web` と、TUI の登録のサーバーは同じ守りを持つ。
 
 - **手元だけ**: `127.0.0.1` と `::1` だけで待つ (port は起動ごとに OS が選ぶ)。ほかのマシン・コンテナからは届かない。`Host` が `localhost:<port>` でない要求は断る (DNS rebinding)。
-- **トークン**: 起動ごとの乱数のトークンを URL で 1 回だけ渡し、cookie (`HttpOnly`・`SameSite=Strict`、名前に port) に移す。cookie のない要求は断る。
+- **トークン**: 起動ごとの乱数のトークンを URL で 1 回だけ渡し、cookie (`HttpOnly`・`SameSite=Strict`、名前に port) に移す。cookie のない要求は断る。`yugao web open` のトークンは、1 回・60 秒・1 つのパスだけで、メモリにだけ置く (16 まで)。
+- **トークンは同じ利用者のプロセスには秘密でない**: sandbox の外で同じ OS の利用者として動くプロセス (シェルを使えるエージェントを含む) は、`yugao web open --print-url` でトークンつきの URL を得られる。それで画面を読む・進行中の承認を邪魔することはできるが、承認はできない (passkey の確かめが要る)。
 - **ほかのサイトから呼ばせない**: 状態を変える要求は `POST` だけで、cookie・ページの CSRF のトークン・ちょうど同じ `Origin`・`Content-Type: application/json` をすべて求める。CORS のヘッダーは出さない。
 - **ページ**: HTML・JS・CSS は yugao に同梱し、外の URL を読まない。中身は文字としてだけ描く。CSP などのヘッダーを付ける。
 - **本人確認**: 承認のたびに、サーバーが作った一度きりの challenge (2 分) に、登録した鍵で、利用者の確かめ (UV) つきで署名させ、origin・rpId・署名・署名の回数を確かめる。challenge は選んだ画面の中身の指紋から作るので、確かめたあとに中身が変わると承認しない。

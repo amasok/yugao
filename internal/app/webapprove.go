@@ -20,7 +20,7 @@ import (
 )
 
 // Approving in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 4 章, ADR 0112,
-// and the challenge v2 of openspec/changes/web-anywhere design.md 7 章, ADR 0114): the
+// and the challenge v2 of openspec/changes/archive/2026-12-15-web-anywhere design.md 7 章, ADR 0114): the
 // screens the browser shows are bound to their whole fingerprints (ApprovalDigests, the
 // approval's own calculation); the passkey signs the SHA-256 of a ChallengeInput naming
 // them, a part for each repository; and ApproveVerified approves one screen only when that

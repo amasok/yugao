@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// Attacks on the cross-repo `yugao web` (openspec/changes/web-anywhere design.md 2〜7 章):
+// Attacks on the cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 2〜7 章):
 // a store whose repo_meta is not the registration's, a scope outside the registration, a
 // second cross-repo web, a part of one repository used for another's.
 

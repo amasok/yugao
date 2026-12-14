@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// A challenge of two repositories (openspec/changes/web-anywhere design.md 7.1): a part
+// A challenge of two repositories (openspec/changes/archive/2026-12-15-web-anywhere design.md 7.1): a part
 // each, the whole listing their SHA-256 in the hex's order and naming neither, each part
 // naming its own scope and items only.
 func TestChallengeInputOfTwoRepositories(t *testing.T) {

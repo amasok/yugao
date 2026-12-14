@@ -27,7 +27,7 @@ var (
 
 	// web.go, approval.go
 	tWebCross        = i18n.New("リポジトリの外です (横断の yugao web で開きます)", "outside a repository (the cross-repo yugao web opens it)")
-	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page")
+	tWebRunning      = i18n.New("ほかの yugao web (リポジトリの外で起動したものを含む) が、このリポジトリを開いています。その yugao web の画面で承認してください (yugao web open で開けます)", "another yugao web (one started outside a repository included) has this repository open; approve in that yugao web's page (yugao web open opens it)")
 	tNoKeyYet        = i18n.New("%w。TUI で一度承認すると作られます", "%w; it is made when you approve once in the TUI")
 	tKeyUnusable     = i18n.New("承認の鍵を使えません: %w", "cannot use the approval key: %w")
 	tApprovalOutside = i18n.New("リポジトリの中で動かしてください", "run it inside a repository")
@@ -35,7 +35,7 @@ var (
 	tOlderOpenYugao  = i18n.New("版が違います (古い yugao のデータ)。yugao で開くと移せます", "another version (data of an older yugao); opening it in yugao migrates it")
 	tNewer           = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
 
-	// web_cross.go (openspec/changes/web-anywhere design.md 2・3 章)
+	// web_cross.go (openspec/changes/archive/2026-12-15-web-anywhere design.md 2・3 章)
 	tCrossWebRunning = i18n.New("ほかの yugao web (リポジトリの外で起動したもの) が動いています。その画面を使ってください", "another yugao web (one started outside a repository) is running; use its page")
 	tNoRunDir        = i18n.New("yugao web のロックを置くフォルダがありません (XDG_STATE_HOME か XDG_RUNTIME_DIR を確かめてください)", "there is no folder for yugao web's lock (check XDG_STATE_HOME or XDG_RUNTIME_DIR)")
 	tRunDirUnsafe    = i18n.New("yugao web のロックを置くフォルダを使えません (シンボリックリンク・ほかの利用者のもの・0700 でない): %s", "cannot use the folder for yugao web's lock (a symbolic link, another user's, or not 0700): %s")

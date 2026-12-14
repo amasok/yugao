@@ -30,8 +30,9 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 | `propose_reviewers` | 書く | PR を出すとき (と返信を送るとき) に GitHub でレビューを頼みたい人・チームの案を置く (`reviewers`、15 まで。今の案を丸ごと置き換え、`[]` で消す)。GitHub には問い合わせも送りもしない。頼むのは、ユーザーが TUI の確認の画面で選んで承認したときだけ |
 | `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` だけ。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが人の入口 (TUI と `yugao web`) で行い、その画面が正。`recorded.approved_by` は `user:tui` か `user:web` |
 | `list_approvals` | 読む | このリポジトリの承認待ちの一覧 (確認の画面ごとに 1 件)。`yugao approval list --json` をリポジトリの中で動かしたときと同じ形 ([cli.md](cli.md#approval-list-読むだけ))。引数はない。ほかのリポジトリは出さない。登録とこのリポジトリの store だけを読み、git も GitHub も読まず (`checked_git: false`)、書き込みの回数に数えない。画面が開くかは、ユーザーが TUI か `yugao web` で開いたときの画面が正。中身は `get_approval` に `change_id` を渡して読む。承認はできない |
+| `open_approval_page` | 開く | このリポジトリの承認待ちの変更 (`list_approvals` に `web_path` があるもの) の承認の画面を、動いているリポジトリの外の `yugao web` に頼んで、利用者のブラウザで開く ([web.md](web.md#画面を直接開く-yugao-web-open))。引数は `change` だけ。ブラウザを開くのは `yugao web` のプロセスで、URL とトークンは MCP にも結果にも来ない (結果は `{"opened": true}` だけ)。`yugao web` を起こさない (動いていなければ、利用者に起動してもらう)。`[web_approval] enabled` が無いときは断る。1 分に 1 回まで。書き込みの回数に数えない。承認はできない (利用者が画面で押して Touch ID を通す) |
 
-道具は 16 あります。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
+道具は 17 あります。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
 `get_status` がサーバーのリポジトリだけを返し、MCP に登録・検索・取ってくる道具を持たないのは、ホストの権限で動く MCP サーバーから、ほかのリポジトリの情報やトークンを使った検索先をエージェントに広げさせないためです (登録と取ってくるのは利用者が行います)。sandbox の中で CLI の `yugao status` を動かせば、sandbox から見えるファイルは読めます。ほかのリポジトリをエージェントから隠すのは sandbox の役目 (どのフォルダと設定を見せるか) です。
 

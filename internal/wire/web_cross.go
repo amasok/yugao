@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"sync"
 	"time"
 
@@ -25,7 +26,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The cross-repo `yugao web` (openspec/changes/web-anywhere design.md 2〜5 章, ADR 0114):
+// The cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 2〜5 章, ADR 0114):
 // started outside a repository, it reads the registration's approvals only (as `approval
 // list` does: no git, no store made or migrated, no web.lock), and opens a repository
 // (its Services, its web.lock) only when the user opens its section. One cross-repo web
@@ -114,20 +115,9 @@ func OpenCrossWeb(ctx context.Context, opts ...Option) (*CrossWeb, error) {
 		c.letGoRun()
 		return nil, err
 	}
-	key := approvalkey.NewOutsideRepo(filepath.Join(c.configDir, approvalkey.FileName))
-	if err := key.Check(); err != nil {
-		if errors.Is(err, approvalkey.ErrNoKey) {
-			return fail(i18n.Errorf(tNoKeyYet, err))
-		}
-		return fail(i18n.Errorf(tKeyUnusable, err))
-	}
-	creds := approvalkey.NewWebCredentials(key)
-	list, err := creds.Load()
+	creds, err := c.passkeys()
 	if err != nil {
 		return fail(err)
-	}
-	if len(list) == 0 {
-		return fail(app.ErrNoWebCredentials)
 	}
 	c.Credentials = creds
 	c.Prover = app.NewWebProver(creds, rand.Reader)
@@ -143,13 +133,63 @@ func (c *CrossWeb) letGoRun() {
 }
 
 // runDirCandidates are the folders runDirs may use, as paths only (nothing made or
-// checked).
-func runDirCandidates(e env.Env) []string {
-	var out []string
-	if rt := xdg.RuntimeDir(e); rt != "" {
-		out = append(out, filepath.Join(rt, xdg.AppName))
+// checked): the socket's one rule (xdg.WebRunDirs, webui.SocketDirs).
+func runDirCandidates(e env.Env) []string { return xdg.WebRunDirs(e) }
+
+// RunDirs are the folders whose cross-repo web's lock this web holds: its sockets go
+// there (design-open.md 2.1).
+func (c *CrossWeb) RunDirs() []string { return slices.Clone(c.runDirs) }
+
+// CrossWebStarting reports whether a cross-repo web holds its lock in one of the folders
+// (design-open.md 4 章: it is running, or starting and not listening yet). A folder that
+// is not there, or not the user's own 0700 one, is not looked in (nothing is made).
+func CrossWebStarting(e env.Env) bool {
+	for _, d := range runDirCandidates(e) {
+		if fi, err := os.Lstat(d); err != nil || !privateDir(fi) {
+			continue
+		}
+		unlock, err := filelock.LockOr(filepath.Join(d, CrossWebLockFile), 0, ErrCrossWebRunning)
+		if err != nil {
+			return errors.Is(err, ErrCrossWebRunning)
+		}
+		unlock()
 	}
-	return append(out, filepath.Join(xdg.StateDir(e), "run"))
+	return false
+}
+
+// CheckCrossWeb does the light checks of the cross-repo web's start (design-open.md 4 章
+// の 2), before `yugao web open` starts one: the approval key and the passkeys' file
+// usable, outside every registered repository with the lock's folders, and a passkey
+// registered. Nothing is made, locked or opened.
+func CheckCrossWeb(ctx context.Context, opts ...Option) error {
+	o := newOptions(opts)
+	c := &CrossWeb{o: o, book: workspace.NewBook(o.registry(), nil), configDir: o.configDir(),
+		runDirs: runDirCandidates(o.env)}
+	if err := c.keyOutsideRegistry(); err != nil {
+		return err
+	}
+	_, err := c.passkeys()
+	return err
+}
+
+// passkeys checks the approval key and that a passkey is registered: the passkeys' file.
+func (c *CrossWeb) passkeys() (*approvalkey.WebCredentials, error) {
+	key := approvalkey.NewOutsideRepo(filepath.Join(c.configDir, approvalkey.FileName))
+	if err := key.Check(); err != nil {
+		if errors.Is(err, approvalkey.ErrNoKey) {
+			return nil, i18n.Errorf(tNoKeyYet, err)
+		}
+		return nil, i18n.Errorf(tKeyUnusable, err)
+	}
+	creds := approvalkey.NewWebCredentials(key)
+	list, err := creds.Load()
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, app.ErrNoWebCredentials
+	}
+	return creds, nil
 }
 
 // runDirs are the folders of the cross-repo web's lock (design-open.md 2.1): every one of

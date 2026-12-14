@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The cross-repo `yugao web` (openspec/changes/web-anywhere design.md 2・3 章).
+// The cross-repo `yugao web` (openspec/changes/archive/2026-12-15-web-anywhere design.md 2・3 章).
 
 // webKeyReady makes t's approval key and registers one passkey.
 func webKeyReady(t *testing.T) {

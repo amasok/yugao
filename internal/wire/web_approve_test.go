@@ -178,7 +178,7 @@ func TestWebApprovesPublishWithThePasskey(t *testing.T) {
 		t.Fatalf("web_approvals = %+v, %v", w, ok)
 	}
 	// The challenge kept is the one signed: the SHA-256 of T is clientDataJSON's challenge,
-	// and the part kept is in T (openspec/changes/web-anywhere design.md 7.3).
+	// and the part kept is in T (openspec/changes/archive/2026-12-15-web-anywhere design.md 7.3).
 	raw, part := webRecord(t, w.ChallengeInput)
 	if psum := sha256.Sum256(part); !strings.Contains(string(raw), hex.EncodeToString(psum[:])) {
 		t.Errorf("the part %s is not in the whole %s", part, raw)
