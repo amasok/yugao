@@ -21,16 +21,25 @@ var ErrDiffTooLarge = anchor.ErrDiffTooLarge
 // conversion whatever the repository's settings say, and the output's form is fixed on the
 // command line (prefixes, no colour, plain submodule lines). Every object the diff reads
 // (both commits, their trees, both sides of each path that differs) is first read and
-// hashed again (checkDiff, ADR 0100): one whose content is not its id's is
-// ErrObjectMismatch, and no diff.
+// hashed again and copied to an objects folder of yugao's own (checkedStore, ADR 0100),
+// and git diff reads only that folder: one whose content is not its id's is
+// ErrObjectMismatch, and no diff; a check past its limits is ErrDiffTooLarge (as a diff
+// too large to read).
 func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, i18n.Errorf(tBadOID)
 	}
-	if err := r.checkDiff(ctx, base, head); err != nil {
+	store, done, err := r.checkedStore(ctx, base, head)
+	if errors.Is(err, ErrCheckTooLarge) {
+		return nil, diffCheckTooLarge{}
+	}
+	if err != nil {
 		return nil, err
 	}
-	out, err := run(ctx, r.env, r.common, maxDiffOutput,
+	defer done()
+	// The repository's objects folder (and its alternates) are not read: only the checked
+	// copies are.
+	out, err := runWith(ctx, r.env, r.common, maxDiffOutput, []string{"GIT_OBJECT_DIRECTORY=" + store},
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
 		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and

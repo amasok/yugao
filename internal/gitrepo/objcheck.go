@@ -3,6 +3,7 @@ package gitrepo
 import (
 	"bufio"
 	"bytes"
+	"compress/zlib"
 	"context"
 	"crypto/sha1"
 	"crypto/sha256"
@@ -10,7 +11,9 @@ import (
 	"errors"
 	"hash"
 	"io"
+	"os"
 	"os/exec"
+	"path/filepath"
 	"strconv"
 	"strings"
 	"time"
@@ -56,7 +59,16 @@ var (
 	errNoSuchPath = i18n.Errorf(tNoSuchPath)
 )
 
-// oidSet is a list of object ids without repeats, at most maxCheckObjects.
+// diffCheckTooLarge is what Diff returns past the check's limits: ErrCheckTooLarge in
+// words, and also ErrDiffTooLarge, so that a caller that goes on past a diff too large to
+// read (refresh's threads made outdated) goes on past this one as well.
+type diffCheckTooLarge struct{}
+
+func (diffCheckTooLarge) Error() string               { return ErrCheckTooLarge.Error() }
+func (diffCheckTooLarge) Localize(l i18n.Lang) string { return i18n.Message(l, ErrCheckTooLarge) }
+func (diffCheckTooLarge) Unwrap() []error             { return []error{ErrCheckTooLarge, ErrDiffTooLarge} }
+
+// oidSet is a list of object ids without repeats, at most checkObjects.
 type oidSet struct {
 	seen map[string]bool
 	list []string
@@ -165,13 +177,25 @@ func (r *Repo) treesOf(ctx context.Context, s *oidSet, a, b string) error {
 	return nil
 }
 
-// checkDiff checks every object git diff base head reads (treesOf).
-func (r *Repo) checkDiff(ctx context.Context, base, head string) error {
+// checkedStore checks every object git diff base head reads (treesOf) and writes them to
+// a new objects folder of yugao's own (outside the repository), for the diff to read
+// alone (GIT_OBJECT_DIRECTORY, no alternates): what it shows is what was checked. done
+// removes the folder.
+func (r *Repo) checkedStore(ctx context.Context, base, head string) (store string, done func(), err error) {
 	var s oidSet
 	if err := r.treesOf(ctx, &s, base, head); err != nil {
-		return err
+		return "", nil, err
 	}
-	return r.checkAll(ctx, s.list)
+	store, err = os.MkdirTemp("", "yugao-objects-")
+	if err != nil {
+		return "", nil, err
+	}
+	done = func() { _ = os.RemoveAll(store) }
+	if err := r.checkInto(ctx, s.list, store); err != nil {
+		done()
+		return "", nil, err
+	}
+	return store, done, nil
 }
 
 // CheckObjects checks the objects an approval to publish head over the remote-tracking
@@ -348,6 +372,14 @@ func (b *catBatch) failed(err error) error {
 
 // checkAll reads every object of oids and checks each hashes to its id.
 func (r *Repo) checkAll(ctx context.Context, oids []string) error {
+	return r.checkInto(ctx, oids, "")
+}
+
+// checkInto is checkAll that, when store is not "", also writes each object it checked
+// as a loose object under store (an objects folder of yugao's own, outside the
+// repository): a git that reads only store reads the bytes that were checked, whatever
+// copies .git holds and in whatever order git would look for them.
+func (r *Repo) checkInto(ctx context.Context, oids []string, store string) error {
 	if len(oids) == 0 {
 		return nil
 	}
@@ -369,11 +401,50 @@ func (r *Repo) checkAll(ctx context.Context, oids []string) error {
 		_ = b.in.Close()
 	}()
 	for _, oid := range oids {
-		if _, err := b.next(oid, nil); err != nil {
-			return r.missing(ctx, err)
+		if store == "" {
+			if _, err := b.next(oid, nil); err != nil {
+				return r.missing(ctx, err)
+			}
+			continue
+		}
+		if err := r.storeNext(ctx, b, oid, store); err != nil {
+			return err
 		}
 	}
 	return nil
+}
+
+// storeNext reads the batch's answer for oid, checks it, and writes it as a loose object
+// under store (only once it is checked: a temporary file renamed into place).
+func (r *Repo) storeNext(ctx context.Context, b *catBatch, oid, store string) error {
+	dir := filepath.Join(store, oid[:2])
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	f, err := os.CreateTemp(dir, "tmp-")
+	if err != nil {
+		return err
+	}
+	defer func() {
+		_ = f.Close()
+		_ = os.Remove(f.Name())
+	}()
+	zw := zlib.NewWriter(f)
+	if _, err := b.next(oid, func(typ string, size int64) (io.Writer, error) {
+		if _, err := zw.Write([]byte(typ + " " + strconv.FormatInt(size, 10) + "\x00")); err != nil {
+			return nil, err
+		}
+		return zw, nil
+	}); err != nil {
+		return r.missing(ctx, err)
+	}
+	if err := zw.Close(); err != nil {
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	return os.Rename(f.Name(), filepath.Join(dir, oid[2:]))
 }
 
 // missing is err, or, for what is not there (an object, a path) or what git refused to
@@ -471,6 +542,64 @@ func (r *Repo) verifiedFile(ctx context.Context, oid, path string, limit int) ([
 	}
 	_, data, err = b.read(tree, "blob", int64(limit), ErrFileTooLarge)
 	return data, err
+}
+
+// verifiedSubjects are the subjects of commits oids (in their order), each commit read
+// and hashed again: the subject is taken from the bytes checked, as git's %s takes it
+// (the message's first paragraph, its lines joined by a space).
+func (r *Repo) verifiedSubjects(ctx context.Context, oids []string) ([]string, error) {
+	out := make([]string, 0, len(oids))
+	if len(oids) == 0 {
+		return out, nil
+	}
+	b, err := r.openBatch(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer b.close()
+	go func() {
+		w := bufio.NewWriter(b.in)
+		for _, oid := range oids {
+			if _, err := w.WriteString(oid + "\n"); err != nil {
+				break
+			}
+		}
+		_ = w.Flush()
+		_ = b.in.Close()
+	}()
+	for _, oid := range oids {
+		var buf bytes.Buffer
+		if _, err := b.next(oid, func(typ string, size int64) (io.Writer, error) {
+			if typ != "commit" || size > maxTreeObject {
+				return nil, i18n.Errorf(tCatFileLine)
+			}
+			return &buf, nil
+		}); err != nil {
+			return nil, err
+		}
+		out = append(out, commitSubject(buf.Bytes()))
+	}
+	return out, nil
+}
+
+// commitSubject is the subject of a commit's content: after the headers (up to the first
+// empty line), the lines up to the next empty one, joined by a space.
+func commitSubject(data []byte) string {
+	_, msg, ok := bytes.Cut(data, []byte("\n\n"))
+	if !ok {
+		return ""
+	}
+	var lines []string
+	for _, l := range strings.Split(string(msg), "\n") {
+		if strings.TrimSpace(l) == "" {
+			if len(lines) > 0 {
+				break
+			}
+			continue
+		}
+		lines = append(lines, strings.TrimSpace(l))
+	}
+	return strings.Join(lines, " ")
 }
 
 // commitTree is the tree a commit's content names on its first line.

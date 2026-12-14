@@ -10,6 +10,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -202,8 +203,12 @@ func TestCheckLimitsRefuse(t *testing.T) {
 	if err := o.repo.CheckObjects(ctx, o.base, o.head); !errors.Is(err, ErrCheckTooLarge) {
 		t.Errorf("CheckObjects over the objects' limit = %v, want ErrCheckTooLarge", err)
 	}
-	if _, err := o.repo.Diff(ctx, o.base, o.head); !errors.Is(err, ErrCheckTooLarge) {
-		t.Errorf("Diff over the objects' limit = %v, want ErrCheckTooLarge", err)
+	// Also a diff too large to read: refresh makes the threads outdated and goes on, as for
+	// a diff over its own limits (it must not stop the change for good).
+	if _, err := o.repo.Diff(ctx, o.base, o.head); !errors.Is(err, ErrCheckTooLarge) || !errors.Is(err, ErrDiffTooLarge) {
+		t.Errorf("Diff over the objects' limit = %v, want ErrCheckTooLarge and ErrDiffTooLarge", err)
+	} else if i18n.Message(i18n.En, err) != i18n.Message(i18n.En, ErrCheckTooLarge) {
+		t.Errorf("Diff over the limit says %q", i18n.Message(i18n.En, err))
 	}
 
 	checkObjects, checkBytes = maxCheckObjects, 64
