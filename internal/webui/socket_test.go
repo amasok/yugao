@@ -15,6 +15,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
@@ -270,6 +271,42 @@ func TestSocketRequestForm(t *testing.T) {
 	}
 }
 
+// At most maxSocketConns connections are served at once: one more, while they say
+// nothing, is closed at once (not after the read's wait).
+func TestSocketConnectionsBounded(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	c := newCross(t)
+	ss := serveSockets(t, c, se.dirs[:1])
+	var held []net.Conn
+	t.Cleanup(func() {
+		for _, h := range held {
+			h.Close()
+		}
+	})
+	for range 4 { // design-open.md 2.3: 4 at once
+		h, err := net.Dial("unix", ss.Paths()[0])
+		if err != nil {
+			t.Fatal(err)
+		}
+		held = append(held, h)
+	}
+	// The held ones are being served: the server reads their lines.
+	time.Sleep(200 * time.Millisecond)
+	extra, err := net.Dial("unix", ss.Paths()[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer extra.Close()
+	start := time.Now()
+	_ = extra.SetReadDeadline(time.Now().Add(socketReadWait + time.Second))
+	_, _ = extra.Write([]byte(`{"v":1,"op":"url","path":"/"}` + "\n"))
+	line, _ := bufio.NewReader(extra).ReadString('\n')
+	if line != "" || time.Since(start) > socketReadWait/2 {
+		t.Errorf("one past the bound was served: %q after %v", line, time.Since(start))
+	}
+}
+
 // The folder must be the user's own 0700 one, not a link: the server makes no socket in
 // one that is not, and the opener does not use it.
 func TestSocketFolderChecks(t *testing.T) {
@@ -363,6 +400,11 @@ func TestSocketPathTooLong(t *testing.T) {
 	_, err := ServeSockets(context.Background(), []string{long}, c.srv)
 	if ErrorCode(err) != CodeSocketTooLong {
 		t.Errorf("err %v", err)
+	}
+	// The opener with no folder short enough says so at once (not "not running").
+	e := env.Map(map[string]string{"HOME": se.base, "XDG_RUNTIME_DIR": long, "XDG_STATE_HOME": long})
+	if _, err := RequestURL(context.Background(), e, "/"); ErrorCode(err) != CodeSocketTooLong {
+		t.Errorf("opener: %v", err)
 	}
 }
 

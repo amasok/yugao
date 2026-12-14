@@ -108,8 +108,9 @@ func TestTokenExpires(t *testing.T) {
 func TestTokenTableBounded(t *testing.T) {
 	t.Parallel()
 	c := newCross(t)
+	const bound = 16 // design-open.md 3 章
 	var toks []string
-	for range maxTokens + 1 {
+	for range bound + 1 {
 		tok, err := c.srv.IssueToken(tokenTestPath)
 		if err != nil {
 			t.Fatal(err)
@@ -119,7 +120,7 @@ func TestTokenTableBounded(t *testing.T) {
 	if code, _, _ := getStatus(t, freshClient(t), c.srv, tokenTestPath+"?t="+toks[0]); code != http.StatusForbidden {
 		t.Errorf("the oldest = %d", code)
 	}
-	if code, _, _ := getStatus(t, freshClient(t), c.srv, tokenTestPath+"?t="+toks[maxTokens]); code != http.StatusOK {
+	if code, _, _ := getStatus(t, freshClient(t), c.srv, tokenTestPath+"?t="+toks[bound]); code != http.StatusOK {
 		t.Errorf("the newest = %d", code)
 	}
 }

@@ -102,5 +102,10 @@ func start(e env.Env, rawURL string) error {
 	if err != nil {
 		return err
 	}
-	return cmd.Start()
+	if err := cmd.Start(); err != nil {
+		return err
+	}
+	// Reap the opener (a long-running yugao web opens many).
+	go func() { _ = cmd.Wait() }()
+	return nil
 }

@@ -60,8 +60,12 @@ func RequestOpen(ctx context.Context, e env.Env, path string) error {
 // request asks op of path on the first socket that answers.
 func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, error) {
 	l := i18n.Default()
-	unsafe := false
+	unsafe, short := false, false
 	for _, d := range SocketDirs(e) {
+		if !socketPathOK(filepath.Join(d, SocketFile)) {
+			continue
+		}
+		short = true
 		if err := CheckSocketDir(d); err != nil {
 			if !errors.Is(err, fs.ErrNotExist) {
 				unsafe = true
@@ -73,7 +77,7 @@ func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, err
 		if err != nil {
 			continue
 		}
-		if !ownSocket(fi) || !socketPathOK(p) {
+		if !ownSocket(fi) {
 			unsafe = true
 			continue
 		}
@@ -92,6 +96,10 @@ func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, err
 	}
 	if unsafe {
 		return socketAnswer{}, socketError(l, CodeUnsafeSocket)
+	}
+	if !short {
+		// No folder can hold a socket: a web could never answer (design-open.md 2.1).
+		return socketAnswer{}, socketError(l, CodeSocketTooLong)
 	}
 	return socketAnswer{}, socketError(l, CodeNotRunning)
 }

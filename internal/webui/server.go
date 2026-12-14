@@ -141,6 +141,7 @@ type Server struct {
 	idle   stopTimer
 	idleMu sync.Mutex
 	idleAt time.Time // when the idle stop fires
+	usedAt time.Time // the last use (the start, a POST, a read, a token used)
 
 	// sockCalls are the socket's requests of the last minute (design-open.md 2.3).
 	sockMu    sync.Mutex
@@ -210,7 +211,8 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s.http = &http.Server{Handler: s.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
 		IdleTimeout: time.Minute, MaxHeaderBytes: 16 << 10,
 		BaseContext: func(net.Listener) context.Context { return s.ctx }}
-	s.idleAt = opt.Now().Add(opt.Idle)
+	s.usedAt = opt.Now()
+	s.idleAt = s.usedAt.Add(opt.Idle)
 	s.idle = afterFunc(opt.afterFunc, opt.Idle, s.stop)
 	switch {
 	case cross:
@@ -324,7 +326,8 @@ func tooSoon(last, now time.Time) bool {
 func (s *Server) touch() {
 	s.idleMu.Lock()
 	defer s.idleMu.Unlock()
-	s.idleAt = s.opt.Now().Add(s.opt.Idle)
+	s.usedAt = s.opt.Now()
+	s.idleAt = s.usedAt.Add(s.opt.Idle)
 	s.idle.Reset(s.opt.Idle)
 }
 
@@ -333,16 +336,21 @@ func (s *Server) touch() {
 const TokenKeep = 90 * time.Second
 
 // keepFor makes the idle stop come no sooner than d from now (it is never brought
-// forward).
+// forward), but never later than the last use + Idle + TokenKeep: making tokens again and
+// again does not keep an unused server running.
 func (s *Server) keepFor(d time.Duration) {
 	s.idleMu.Lock()
 	defer s.idleMu.Unlock()
 	now := s.opt.Now()
-	if s.idleAt.Sub(now) >= d {
+	at := now.Add(d)
+	if limit := s.usedAt.Add(s.opt.Idle + TokenKeep); at.After(limit) {
+		at = limit
+	}
+	if !at.After(s.idleAt) {
 		return
 	}
-	s.idleAt = now.Add(d)
-	s.idle.Reset(d)
+	s.idleAt = at
+	s.idle.Reset(at.Sub(now))
 }
 
 // IssueToken makes a one-time token of path (/ or a screen's /c/<scope>/<change>,

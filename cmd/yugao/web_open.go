@@ -119,7 +119,8 @@ func webOpenPath(arg string) (string, error) {
 // webOpenFail writes the one line of a refusal on the standard error, nothing on the
 // standard output, and ends with code.
 func webOpenFail(cmd *cobra.Command, code int, what, words string) error {
-	line := what + ": " + textfit.Clip(textfit.OneLine(termsafe.String(words)), 300)
+	// The code too may come from the started web's line: cleaned and cut like the words.
+	line := textfit.Clip(textfit.OneLine(termsafe.String(what)), 32) + ": " + textfit.Clip(textfit.OneLine(termsafe.String(words)), 300)
 	fmt.Fprintln(termsafe.Writer(cmd.ErrOrStderr()), line)
 	return &cli.ExitError{Code: code, Err: errors.New(line)}
 }
@@ -147,27 +148,33 @@ func (o webOpener) run(ctx context.Context, cmd *cobra.Command, e env.Env, path 
 	}
 	out, err := ask()
 	if webui.ErrorCode(err) == webui.CodeNotRunning {
-		if !wire.CrossWebStarting(e) {
-			if code, words, ok := webStartCheck(ctx, e); !ok {
-				return webOpenFail(cmd, 2, code, words)
-			}
-			line, serr := o.spawn(ctx, e)
-			if serr != nil {
-				return webOpenFail(cmd, 1, codeCannotStart, "yugao web を起動できません (web.log を見てください): "+serr.Error())
-			}
-			// "running": another web open started one meanwhile; it is waited for.
-			if code, words, _ := strings.Cut(line, ": "); line != "ok" && code != codeRunning {
-				return webOpenFail(cmd, 2, code, words)
-			}
-		}
+		started := false
 		deadline := time.Now().Add(o.wait)
 		for webui.ErrorCode(err) == webui.CodeNotRunning {
+			// None starts nor runs (or the one running stopped meanwhile): start one, once.
+			if !started && !wire.CrossWebStarting(e) {
+				started = true
+				if code, words, ok := webStartCheck(ctx, e); !ok {
+					return webOpenFail(cmd, 2, code, words)
+				}
+				line, serr := o.spawn(ctx, e)
+				if serr != nil {
+					return webOpenFail(cmd, 1, codeCannotStart, "yugao web を起動できません (web.log を見てください): "+serr.Error())
+				}
+				// "running": another web open started one meanwhile; it is waited for.
+				if code, words, _ := strings.Cut(line, ": "); line != "ok" && code != codeRunning {
+					return webOpenFail(cmd, 2, code, words)
+				}
+			}
 			if time.Now().After(deadline) {
+				if !started {
+					return webOpenFail(cmd, 1, codeCannotStart, "yugao web が動いていますが、頼む口 (ソケット) で待っていません。止めてから、もう一度試してください")
+				}
 				return webOpenFail(cmd, 1, codeCannotStart, "yugao web を起動できません (web.log を見てください)")
 			}
 			select {
 			case <-ctx.Done():
-				return ctx.Err()
+				return webOpenFail(cmd, 1, codeCannotStart, "中止しました")
 			case <-time.After(webStartPoll):
 			}
 			out, err = ask()

@@ -41,6 +41,12 @@ func startWebProcess(_ context.Context, e env.Env) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	return startServe(e, exe, "web", "--serve")
+}
+
+// startServe starts exe with args as the started web: a new session, the standard files
+// /dev/null, in the state folder, fd 3 the pipe of its start's line (said in readyVar).
+func startServe(e env.Env, exe string, args ...string) (string, error) {
 	state := xdg.StateDir(e)
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		return "", err
@@ -51,7 +57,7 @@ func startWebProcess(_ context.Context, e env.Env) (string, error) {
 	}
 	defer r.Close()
 	// Not stopped with the caller: the web outlives web open.
-	c, err := env.Command(context.Background(), e, exe, "web", "--serve")
+	c, err := env.Command(context.Background(), e, exe, args...)
 	if err != nil {
 		w.Close()
 		return "", err
