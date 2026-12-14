@@ -31,10 +31,10 @@
 - [x] 4.4 文書: ADR 0113 (ADR 0111 の 1・2・3・8・9 を変えた)、`docs/cli.md`・`docs/mcp.md`・`docs/tui.md` と英語版
 
 ## 5. owner のリポジトリを読む・GitHub の読みの上限 (PR 5、#114)
-- [ ] 5.1 `internal/github/repos.go` (新): G の 1 章の問い合わせ、ページ送り、`rateLimit`
-- [ ] 5.2 `internal/ghsync/repos.go` (新): 確かめ (`nameWithOwner`・owner・disabled・archived)。`others.go`・`internal/app/cross*.go`: 上限の休みを分け合う、ほかの人の PR の 1 巡 100 リポジトリと回し方、1 時間 1,500 点 (design.md 7 章)
-- [ ] 5.3 `internal/app/repos.go` (新): `RepoSearch` (同じ owner 60 秒、メモリ)、`internal/readmodel/repos.go` (新)
-- [ ] 5.4 テスト: G の 6 章の GitHub の分、250 リポジトリを登録して 1 巡の問い合わせが 10 回で、3 巡で全部を読む、点の上限
+- [x] 5.1 `internal/github/repos.go` (新): G の 1 章の問い合わせ、ページ送り、`rateLimit`
+- [x] 5.2 `internal/ghsync/repos.go` (新): 確かめ (`nameWithOwner`・owner・disabled・archived)。`others.go`・`internal/app/cross*.go`: 上限の休みを分け合う、ほかの人の PR の 1 巡 100 リポジトリと回し方、1 時間 1,500 点 (design.md 7 章)
+- [x] 5.3 `internal/app/repos.go` (新): `RepoSearch` (同じ owner 60 秒、メモリ)、`internal/readmodel/repos.go` (新)
+- [x] 5.4 テスト: G の 6 章の GitHub の分、250 リポジトリを登録して 1 巡の問い合わせが 10 回で、3 巡で全部を読む、点の上限
 
 ## 6. CLI の `yugao repos` と `ghq get` (PR 6、#114)
 - [ ] 6.1 `internal/ghq/get.go` (新): G の 4 章のコマンド (URL・`--no-recursive`・`--bare`・環境・一時の cwd)。`internal/settings`: `[ghq] protocol`・`bare`

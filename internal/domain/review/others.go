@@ -76,4 +76,8 @@ type OthersRead struct {
 	// MineErr says why the search for the viewer's own pull requests failed ("" when it
 	// did not).
 	MineErr string
+	// Spent is the points the reading's queries cost (1 for a query whose cost was not
+	// said), those of a reading stopped part way included
+	// (openspec/changes/ghq-anywhere/design.md 7 章).
+	Spent int
 }

@@ -201,16 +201,18 @@ type Cross struct {
 	mu         sync.Mutex
 	last       map[string]readmodel.CrossRepo // each repository's last reading that worked
 	peeking    map[string]bool
-	othersAt   time.Time            // when the others' pull requests were last read
-	othersKey  string               // the GitHub repositories (lower case, sorted) then read
-	until      time.Time            // GitHub's rate limit is waited out until then
-	backoff    time.Duration        // the last pause
-	rate       review.GitHubRate    // GitHub's points as last seen
-	orgRefused bool                 // organization teams were refused in this process
-	tried      map[string]time.Time // repository and change → when its sync was last tried
-	notes      map[string]readmodel.CrossSyncNote
-	syncing    bool
-	planning   bool // a reading of the planned branches runs (planned.go)
+	othersAt   time.Time   // when the others' pull requests were last read
+	othersKey  string      // the GitHub repositories (lower case, sorted) then read
+	gate       *GitHubGate // the pause after GitHub's rate limit, shared (cross_gate.go)
+	orgRefused bool        // organization teams were refused in this process
+	// The round of the others' pull requests (cross_round.go): when each GitHub repository
+	// (lower case) was last read, and what its reading gave.
+	othersReadAt map[string]time.Time
+	othersParts  map[string]othersPart
+	tried        map[string]time.Time // repository and change → when its sync was last tried
+	notes        map[string]readmodel.CrossSyncNote
+	syncing      bool
+	planning     bool // a reading of the planned branches runs (planned.go)
 	// plannedReads are the repositories whose planned branches are read, a reading given
 	// up on included.
 	plannedReads PlannedReads
@@ -233,7 +235,8 @@ const (
 // NewCross is the cross-repo view on reg, the stores (peeker, syncers) and GitHub
 // (others).
 func NewCross(reg Registry, peeker Peeker, others OthersPRs, syncers Syncers, clock Clock) *Cross {
-	return &Cross{reg: reg, peeker: peeker, others: others, syncers: syncers, clock: clock,
+	return &Cross{reg: reg, peeker: peeker, others: others, syncers: syncers, clock: clock, gate: NewGitHubGate(),
+		othersReadAt: map[string]time.Time{}, othersParts: map[string]othersPart{},
 		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
 		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait}
 }
@@ -422,63 +425,32 @@ func (c *Cross) Unregister(ctx context.Context, by actor.Actor, key string) erro
 
 // wait is why GitHub may not be asked now (nil when it may): the pause after its rate
 // limit, or less than a fifth of its points left (until they are reset, at most an hour).
-func (c *Cross) wait(now time.Time) *WaitError {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	if now.Before(c.until) {
-		return &WaitError{RetryAfter: c.until.Sub(now), Why: tGitHubPaused}
-	}
-	if c.rate.Low(now) {
-		return &WaitError{RetryAfter: c.rate.ResetAt.Sub(now), Why: tGitHubLow}
-	}
-	return nil
-}
+func (c *Cross) wait(now time.Time) *WaitError { return c.gate.wait(now) }
 
 // limited starts (or doubles) the pause after GitHub's rate limit: a minute, doubled on
 // each limit in a row, at most 15 minutes, or until GitHub's time when that is later
 // (within the same bound). It is shared by the sync and the others' pull requests.
 func (c *Cross) limited(now, githubUntil time.Time) *WaitError {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	d := minBackoff
-	if c.backoff > 0 && now.Before(c.until.Add(maxBackoff)) {
-		d = min(c.backoff*2, maxBackoff)
-	}
-	until := now.Add(d)
-	if githubUntil.After(until) {
-		until = min64(githubUntil, now.Add(maxBackoff))
-	}
-	c.backoff, c.until = d, until
-	return &WaitError{RetryAfter: until.Sub(now), Why: tGitHubPausing}
+	return c.gate.limited(now, githubUntil)
 }
 
 // seedPause starts c with the pause recorded elsewhere (the status's gap file), so that a
 // rate limit received now doubles it as limited does.
-func (c *Cross) seedPause(until time.Time, backoff time.Duration) {
-	c.mu.Lock()
-	c.until, c.backoff = until, backoff
-	c.mu.Unlock()
-}
+func (c *Cross) seedPause(until time.Time, backoff time.Duration) { c.gate.seed(until, backoff) }
 
 // pause is the pause after GitHub's rate limit and its length, and GitHub's points as
 // last seen: what the status's gap file keeps after a reading.
 func (c *Cross) pause() (until time.Time, backoff time.Duration, rate review.GitHubRate) {
-	c.mu.Lock()
-	defer c.mu.Unlock()
-	return c.until, c.backoff, c.rate
+	return c.gate.state()
 }
 
 // saw keeps GitHub's points as last seen, their reset at most an hour after they were
 // seen.
-func (c *Cross) saw(r review.GitHubRate) {
-	if !r.Known {
-		return
-	}
-	r.ResetAt = min64(r.ResetAt, c.clock.Now().Add(crossMaxRateReset))
-	c.mu.Lock()
-	c.rate = r
-	c.mu.Unlock()
-}
+func (c *Cross) saw(r review.GitHubRate) { c.gate.saw(c.clock.Now(), r) }
+
+// GitHubGate is the pause of c's readings of GitHub, to share with the search of an
+// owner's repositories (NewRepoSearch).
+func (c *Cross) GitHubGate() *GitHubGate { return c.gate }
 
 func (c *Cross) seedOrgRefused(refused bool) {
 	c.mu.Lock()
@@ -509,6 +481,9 @@ func (c *Cross) OthersTryOrg(ctx context.Context) (readmodel.Others, error) {
 func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, error) {
 	now := c.clock.Now()
 	if w := c.wait(now); w != nil {
+		return readmodel.Others{}, w
+	}
+	if w := c.gate.hourLeft(now); w != nil {
 		return readmodel.Others{}, w
 	}
 	reg, err := c.reg.Load(ctx)
@@ -551,7 +526,9 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	}
 	ctx, cancel := context.WithTimeout(ctx, othersTimeout)
 	defer cancel()
-	read, rate, err := c.others.Read(ctx, repos, withOrg)
+	round := c.round(repos)
+	read, rate, err := c.others.Read(ctx, round, withOrg)
+	c.gate.spend(now, read.Spent)
 	c.saw(rate)
 	var rl *review.RateLimitedError
 	if errors.As(err, &rl) {
@@ -560,6 +537,7 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	if err != nil {
 		return readmodel.Others{}, err
 	}
+	read = c.mergeRound(read, round, repos, now)
 	c.mu.Lock()
 	if read.OrgRefused {
 		c.orgRefused = true
