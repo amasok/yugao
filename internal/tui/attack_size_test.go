@@ -67,7 +67,7 @@ func smallTerminals(t *testing.T, fit bool) {
 						m.push(scrOverview)
 					}
 					if scr >= scrDiff {
-						m.push(scrDiff)
+						m.pushView(m.dview)
 					}
 					switch scr {
 					case scrFiles:
@@ -78,7 +78,7 @@ func smallTerminals(t *testing.T, fit bool) {
 						m.push(scr)
 					}
 					m.threadID = "th_RIGHT000004"
-					m.diffv.build(m)
+					m.dview.build(m)
 					switch mode {
 					case "help":
 						m.help = true
@@ -290,7 +290,7 @@ func TestLargeBoundary(t *testing.T) {
 		t.Error("a comment opened on the folded file")
 	}
 	press(m, "V")
-	if m.diffv.anchor >= 0 {
+	if m.dview.anchor >= 0 {
 		t.Error("a range started on the folded file")
 	}
 }

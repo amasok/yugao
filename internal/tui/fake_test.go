@@ -176,8 +176,8 @@ func fakeModel(q *fakeQuery, c *fakeChange) *Model {
 	d, _ := q.Diff(ctx, c.ov.ID, "")
 	m.diff = &d
 	m.push(scrOverview)
-	m.push(scrDiff)
-	m.diffv.clamp(m)
+	m.pushView(m.dview)
+	m.dview.clamp(m)
 	return m
 }
 

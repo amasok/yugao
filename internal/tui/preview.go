@@ -147,7 +147,7 @@ func (m *Model) openPreview() tea.Cmd {
 		return nil
 	}
 	line := 0
-	if d := &m.diffv; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
+	if d := m.dview; d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 		line = d.rows[d.cursor].line.New
 	}
 	var cmd tea.Cmd
@@ -751,12 +751,12 @@ func (m *Model) backToDiff() {
 		return
 	}
 	for i, f := range m.diff.Files {
-		if f.Path == p.path && i != m.diffv.file {
+		if f.Path == p.path && i != m.dview.file {
 			m.gotoFile(i)
 			break
 		}
 	}
-	d := &m.diffv
+	d := m.dview
 	d.build(m)
 	if p.thread != "" {
 		if i := d.find(rowID{kind: rowThread, thread: p.thread}); i >= 0 {

@@ -150,13 +150,13 @@ func (m *Model) askFromDiff() tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	if m.rng.mode == app.RangeThread {
-		return m.askThread(m.rng.thread)
+	if m.dview.rng.mode == app.RangeThread {
+		return m.askThread(m.dview.rng.thread)
 	}
 	if m.shown() != nil {
-		m.diffv.build(m)
+		m.dview.build(m)
 	}
-	d := &m.diffv
+	d := m.dview
 	if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
 		return m.askThread(d.rows[d.cursor].thread)
 	}
@@ -165,7 +165,7 @@ func (m *Model) askFromDiff() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
-	m.diffv.anchor = -1
+	m.dview.anchor = -1
 	return m.openAsk(target, label)
 }
 
@@ -176,7 +176,7 @@ func (m *Model) askTarget() (target app.AskTarget, label, bad string) {
 	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
 		return app.AskTarget{}, "", "差分を読み直しています。少し待ってから、もう一度押してください"
 	}
-	d := &m.diffv
+	d := m.dview
 	f := m.diffFile()
 	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
 		return app.AskTarget{}, "", "差分の行かスレッドの上で A を押してください (変更全体は概要で A)"
@@ -189,7 +189,7 @@ func (m *Model) askTarget() (target app.AskTarget, label, bad string) {
 		return app.AskTarget{}, "", "選んだ行が差分にありません"
 	}
 	mode := app.RangeAll
-	if m.rng.mode == app.RangeSinceReview {
+	if m.dview.rng.mode == app.RangeSinceReview {
 		mode = app.RangeSinceReview
 	}
 	r := &app.AskRange{Path: f.Path, Side: side, Line: line, HeadOID: sd.HeadOID, Mode: mode}

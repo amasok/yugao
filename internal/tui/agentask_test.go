@@ -159,11 +159,11 @@ func TestAskDiffTargets(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.opt.Asker = newFakeAsker("")
 	m.ov.HeadOID, m.diff.HeadOID = "h1", "h1"
-	m.diffv.build(m)
+	m.dview.build(m)
 	// the row of "three"
-	for i, r := range m.diffv.rows {
+	for i, r := range m.dview.rows {
 		if r.kind == rowLine && r.line.Text == "three" {
-			m.diffv.cursor = i
+			m.dview.cursor = i
 		}
 	}
 	press(m, "V", "j", "A")
@@ -175,9 +175,9 @@ func TestAskDiffTargets(t *testing.T) {
 		t.Fatalf("target = %+v %+v", m.input.ask, r)
 	}
 	m.input = nil
-	for i, r := range m.diffv.rows {
+	for i, r := range m.dview.rows {
 		if r.kind == rowThread && r.head {
-			m.diffv.cursor = i
+			m.dview.cursor = i
 			break
 		}
 	}
@@ -186,7 +186,7 @@ func TestAskDiffTargets(t *testing.T) {
 		t.Fatalf("thread row: %+v (%q)", m.input, m.status)
 	}
 	m.input = nil
-	m.rng.mode, m.rng.thread = app.RangeThread, "thr_000001"
+	m.dview.rng.mode, m.dview.rng.thread = app.RangeThread, "thr_000001"
 	press(m, "A")
 	if m.input == nil || m.input.ask.Thread != "thr_000001" {
 		t.Fatalf("fix commits: %+v (%q)", m.input, m.status)

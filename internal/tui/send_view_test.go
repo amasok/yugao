@@ -387,3 +387,53 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 		t.Fatalf("back from the merge: %v", m.stack)
 	}
 }
+
+// A screen to send read again while another screen opened on top carries over, to the new
+// one opened on top, the reads again still on their way (two asked, one in: still
+// loading, and one left) and the way to send chosen with p (#153 e).
+func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
+	t.Parallel()
+	p := &fakeSender{}
+	m, c := viewModel(t, func(o *Options) { o.Publish = p })
+	gone := func(old view) bool {
+		for _, v := range m.stack {
+			if v == old {
+				return false
+			}
+		}
+		return true
+	}
+
+	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+	old := sendOf(m)
+	if old == nil || respPV(c.ov.ID).SendMode == readmodel.SendPending {
+		t.Fatalf("replies: %v", m.stack)
+	}
+	old.pv.SendMode, old.reads = readmodel.SendPending, 2
+	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
+	ss, ok := m.top().(*sendView)
+	if !ok || !gone(old) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
+		t.Fatalf("replies read again: %v", m.stack)
+	}
+	if ss.reads != 1 || !ss.loading || ss.pv.SendMode != readmodel.SendPending {
+		t.Fatalf("replies carried reads %d loading %v mode %q", ss.reads, ss.loading, ss.pv.SendMode)
+	}
+	m.stack = m.stack[:2]
+
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	rold := reviewSendOf(m)
+	if rold == nil || reviewPV().SendMode == readmodel.SendPending {
+		t.Fatalf("review: %v", m.stack)
+	}
+	rold.pv.SendMode, rold.reads = readmodel.SendPending, 3
+	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	rs, ok := m.top().(*reviewSendView)
+	if !ok || !gone(rold) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
+		t.Fatalf("review read again: %v", m.stack)
+	}
+	if rs.reads != 2 || !rs.loading || rs.pv.SendMode != readmodel.SendPending {
+		t.Fatalf("review carried reads %d loading %v mode %q", rs.reads, rs.loading, rs.pv.SendMode)
+	}
+}
