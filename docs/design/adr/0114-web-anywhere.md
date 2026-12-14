@@ -27,4 +27,4 @@
 
 - 利用者はリポジトリの外から 1 つの `yugao web` で、登録したリポジトリの承認待ちを、1 回の Touch ID でまとめて承認できる。
 - 段を開いた利用者の操作で、そのリポジトリで読むだけの git が動く。
-- 残る弱さは ADR 0112 のまま (cookie は port で分かれない、1 回きりのトークンが `ps` に見える、同じ OS ユーザーのプロセスは防げない)。`yugao web open`・UNIX ソケット・MCP の `open_approval_page` は段 b。
+- 残る弱さは ADR 0112 のまま (cookie は port で分かれない、1 回きりのトークンが `ps` に見える、同じ OS ユーザーのプロセスは防げない)。段 b で、`yugao web open`・UNIX ソケット (`web.sock`、0600、相手の uid を確かめる)・1 回・60 秒・1 パスのトークンの表・MCP の `open_approval_page` (ブラウザを開くのは web のプロセスで、URL はエージェントに渡らない) を足した。同じ OS ユーザーのプロセスは `web open --print-url` でトークンを得られる (読めるのは画面まで。承認には passkey が要る)。

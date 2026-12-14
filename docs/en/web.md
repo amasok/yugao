@@ -99,13 +99,42 @@ yugao web: ブラウザで開きました。登録した 12 のリポジトリ�
 - When another yugao migrates the store of an open repository, only that section is closed (the server goes on).
 - It starts on the conditions inside a repository, and two more: no other `yugao web` outside a repository runs (the `web.lock` in `$XDG_RUNTIME_DIR/yugao` and `$XDG_STATE_HOME/yugao/run`), and the approval key, the keys' file and the lock's folders are inside no registered repository.
 - `http://localhost:<port>/c/<owner>%2F<name>/<change>` opens that section and screen (only in a browser that came in by the start's URL).
+- When a `yugao web` started outside a repository runs, running `yugao web` outside a repository again opens the running one (with `--print-url`, prints its URL).
+
+### Opening a screen directly (`yugao web open`)
+
+```
+$ yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+yugao web: 動いている yugao web で開きました
+
+$ yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+http://localhost:51234/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=Q2x5...
+
+$ yugao web open acme/infra:chg_01HYYYYYYYYYYYYYYYYYYYYYYY
+held: another yugao web has that repository open; open it in that yugao web's page
+```
+
+- The argument is `<owner/name>:<change id>` or a `web_path` of `yugao approval list` (`/c/…`). No argument opens the list (`/`).
+- When a `yugao web` started outside a repository runs, it is asked (also when run inside a repository; a `yugao web` started inside one is not asked). When none runs, one is started in the background first (it too stops after 15 minutes with nothing done; its log is `$XDG_STATE_HOME/yugao/web.log`).
+- The browser is opened by the `yugao web` process (`open` / `xdg-open` of the environment of the user who started it). `web open` never gets the token.
+- `--print-url` opens no browser and prints the URL as the only line of the standard output. Its token works once, for 60 seconds, on that path only.
+- On a refusal nothing is printed on the standard output and one line `<code>: <words>` on the standard error. The code does not change with the language (`bad_path`, `not_registered`, `no_change`, a section's state such as `held` or `older`, `busy`, `no_browser`, `disabled`, `no_passkey`, ...). Exit codes: 0 opened (printed), 2 refused, 1 otherwise (`busy`, `no_browser`, could not start one).
+- It talks to `yugao web` over `$XDG_RUNTIME_DIR/yugao/web.sock` and `$XDG_STATE_HOME/yugao/run/web.sock` (in a 0700 folder of the user's own, 0600, the peer's uid checked). At most 10 requests a minute (callers of the same user cannot be told apart, so they are counted together). Making a token does not count as using the server for its 15 minutes, but it does not stop within 90 seconds of one.
+- Not available on Windows (use `yugao web --print-url`).
+- The MCP tool `open_approval_page` opens screens the same way ([mcp.md](mcp.md)).
+
+#### Rules for a dashboard that uses it
+
+- Do not log or show the URL of `yugao web open --print-url` (it holds the token) or the `yugao_<port>` cookie.
+- Open the URL in the same tab as it is. When the token is used, yugao moves to the screen again from a small page of the same origin (a navigation that came from another site carries no `SameSite=Strict` cookie).
 
 ## Protections
 
 `yugao web` and the TUI's registration server have the same protections.
 
 - **Local only**: it listens on `127.0.0.1` and `::1` only (the OS picks the port at each start). Other machines and containers cannot reach it. A request whose `Host` is not `localhost:<port>` is refused (DNS rebinding).
-- **Token**: a random token made at each start is passed once in the URL and moved into a cookie (`HttpOnly`, `SameSite=Strict`, the port in its name). Requests without the cookie are refused.
+- **Token**: a random token made at each start is passed once in the URL and moved into a cookie (`HttpOnly`, `SameSite=Strict`, the port in its name). Requests without the cookie are refused. A token of `yugao web open` works once, for 60 seconds, on one path, and is kept in memory only (16 at most).
+- **The token is no secret to processes of the same user**: a process running outside a sandbox as the same OS user (an agent with a shell included) can get a URL with a token by `yugao web open --print-url`. With it, it can read the screens or disturb an approval going on, but it cannot approve (the passkey's check is needed).
 - **No calls from other sites**: requests that change state are `POST` only, and need the cookie, the page's CSRF token, exactly the same `Origin`, and `Content-Type: application/json`. No CORS headers are sent.
 - **The page**: the HTML, JS and CSS are built into yugao, and no outside URL is loaded. Contents are drawn as text only. CSP and other headers are set.
 - **User verification**: each approval has a one-time challenge (2 minutes) made by the server, signed by a registered key with user verification (UV); the origin, rpId, signature and sign count are checked. The challenge is made from the fingerprints of the chosen screens, so contents that change after the check are not approved.
