@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The store's stage of the confirmation screens (openspec/changes/approval-list design.md
+// The store's stage of the confirmation screens (openspec/changes/archive/2026-12-14-approval-list design.md
 // 4.2): what approval show and the list of approvals both judge before git is read, as
 // pure functions of the values read. They return sentinel errors only.
 

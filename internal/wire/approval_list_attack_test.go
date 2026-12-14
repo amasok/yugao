@@ -24,7 +24,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on `yugao approval list` (openspec/changes/approval-list design-output.md 5 章):
+// Attacks on `yugao approval list` (openspec/changes/archive/2026-12-14-approval-list design-output.md 5 章):
 // nothing written or run, the same judgement as approval show, no path out, and hostile or
 // large stores read within bounds.
 

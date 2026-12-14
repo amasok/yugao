@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The scope of a registered repository (openspec/changes/approval-list design.md 2.1).
+// The scope of a registered repository (openspec/changes/archive/2026-12-14-approval-list design.md 2.1).
 func TestScopes(t *testing.T) {
 	t.Parallel()
 	es := Entries{Repos: []Entry{

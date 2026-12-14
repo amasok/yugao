@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The list of approvals, only read (openspec/changes/approval-list design.md,
+// The list of approvals, only read (openspec/changes/archive/2026-12-14-approval-list design.md,
 // design-output.md 5 章).
 
 // listFixture is the published fixture registered as gh, with other registrations: a

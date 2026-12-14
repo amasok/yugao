@@ -91,7 +91,7 @@ func AddApprovalList(root *cobra.Command, open ApprovalListOpener) {
 }
 
 // ApprovalListOpener builds the list of approvals of where the command runs, opening
-// nothing to write (openspec/changes/approval-list design.md 1 章).
+// nothing to write (openspec/changes/archive/2026-12-14-approval-list design.md 1 章).
 type ApprovalListOpener func(ctx context.Context) (*app.ApprovalList, error)
 
 // ApprovalListCommand is `yugao approval list [--json] [--repo <key>]`: the confirmation

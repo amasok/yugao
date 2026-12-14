@@ -3,7 +3,7 @@ package review
 import "time"
 
 // MaxApprovalCandidates is how many changes of one store the list of approvals reads
-// (openspec/changes/approval-list design.md 4.4).
+// (openspec/changes/archive/2026-12-14-approval-list design.md 4.4).
 const MaxApprovalCandidates = 200
 
 // MaxApprovalLatestOps is how many operations of a change's latest approval the list reads.
