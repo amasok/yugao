@@ -21,8 +21,11 @@ import (
 // confirmation screens the TUI would open on a change, built from the local stage of the
 // same screens (store, git and settings only), and the approval last recorded
 // (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章). It is read only: nothing in it
-// is checked on GitHub, and the record's signature is not checked. While SchemaVersion
-// stays 1, no key is removed or renamed and no meaning or set of values changes.
+// is checked on GitHub, and the record's signature is not checked. Within one
+// SchemaVersion no key is removed or renamed and no meaning or set of values changes.
+// Version 2 (openspec/changes/pr-edit design-ui.md 3 章) adds the screen edit_pr, the
+// operation update_pr and left_to_tui pr_text; version 1 is still written on request,
+// without the edit_pr screens (counted in HiddenScreens).
 type Approval struct {
 	SchemaVersion int               `json:"schema_version"`
 	ReadAt        time.Time         `json:"read_at"`
@@ -31,10 +34,25 @@ type Approval struct {
 	Change        *ApprovalChange   `json:"change,omitempty"`
 	Screens       []ApprovalScreen  `json:"screens"`
 	Recorded      *ApprovalRecorded `json:"recorded,omitempty"`
+	// HiddenScreens counts the screens left out for being of a kind the version asked for
+	// does not have (version 1: edit_pr).
+	HiddenScreens int `json:"hidden_screens,omitempty"`
 }
 
-// ApprovalSchemaVersion is the version of Approval's shape.
-const ApprovalSchemaVersion = 1
+// ApprovalSchemaVersion is the version of Approval's shape (and of ApprovalList's) written
+// when none is asked for.
+const ApprovalSchemaVersion = 2
+
+// ErrSchemaVersion is a schema version asked for that is neither 1 nor 2.
+var ErrSchemaVersion = i18n.Errorf(tSchemaVersion)
+
+// CheckSchemaVersion is nil for a version approval show and approval list write (1 or 2).
+func CheckSchemaVersion(v int) error {
+	if v == 1 || v == 2 {
+		return nil
+	}
+	return ErrSchemaVersion
+}
 
 // The statuses of an approval's reading (the status's, but missing).
 const (
@@ -77,6 +95,8 @@ const (
 	LeftThreadsOnGitHub = "threads_on_github"
 	LeftMergeConditions = "merge_conditions"
 	LeftPendingReview   = "pending_review"
+	// LeftPRText: the TUI reads GitHub's title and body again (edit_pr, version 2).
+	LeftPRText = "pr_text"
 )
 
 // The bounds of an approval's output (design.md 4.3).
@@ -260,6 +280,8 @@ type ApprovalRecordedOp struct {
 	Draft       bool            `json:"draft,omitempty"`
 	Reviewers   []termsafe.Text `json:"reviewers,omitempty"`
 	Fingerprint string          `json:"fingerprint"`
+	// Edit is update_pr's rewrite as the payload approved it (version 2 only).
+	Edit *ApprovalEdit `json:"edit,omitempty"`
 }
 
 // ApprovalScreenIn is one screen of the change, made by the local stage: WhyNot when it
@@ -282,11 +304,13 @@ var (
 		string(outbox.KindComment), string(outbox.KindResolve), string(outbox.KindRequest), string(outbox.KindMerge),
 		string(outbox.KindSubmitReview), string(outbox.KindReviewThread), string(outbox.KindReviewBody),
 		string(outbox.KindPendingReview)}
+	// approvalOps and approvalKinds are version 1's sets; approvalOpsV2 and screenKinds
+	// version 2's.
+	approvalOpsV2  = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR))
 	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
-	// screenKinds are the kinds a screen may be of: approval show's (approvalKinds, whose
-	// schema c.2 of pr-edit moves on) and the browser's edit_pr.
+	// screenKinds are the kinds a screen may be of: version 2's (the browser's too).
 	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit}
 	authorKinds    = []string{"user", "agent", "github", "unknown"}
 	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
@@ -294,30 +318,61 @@ var (
 
 // ApprovalNotRead is the output when the store could not be read as it is (status
 // nodata, older, newer or unreadable, and why).
-func ApprovalNotRead(readAt time.Time, status, reason string) Approval {
-	return Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(),
+func ApprovalNotRead(readAt time.Time, status, reason string, version int) Approval {
+	return Approval{SchemaVersion: versionOf(version), ReadAt: readAt.UTC(),
 		Status: oneOf(status, false, ApprovalNoData, ApprovalOlder, ApprovalNewer, ApprovalUnreadable),
 		Reason: note(reason), Screens: []ApprovalScreen{}}
 }
 
+// versionOf is the version written for v asked for: 1, else the latest.
+func versionOf(v int) int {
+	if v == 1 {
+		return 1
+	}
+	return ApprovalSchemaVersion
+}
+
+// kindsAt and opsAt are the screens' kinds and the operations of version v.
+func kindsAt(v int) []string {
+	if v == 1 {
+		return approvalKinds
+	}
+	return screenKinds
+}
+
+func opsAt(v int) []string {
+	if v == 1 {
+		return approvalOps
+	}
+	return approvalOpsV2
+}
+
 // ApprovalOf writes change c's screens and its latest approval (recorded: its operations)
-// as the output, showing only the threads visible lists (those every agent may read,
-// design.md 4.1): an item or an operation of another thread is only counted. The whole
-// is kept within MaxApprovalOutput as JSON.
-func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op) Approval {
+// as the output of schema version (1 or 2; anything else is the latest), showing only the
+// threads visible lists (those every agent may read, design.md 4.1): an item or an
+// operation of another thread is only counted. A screen of a kind the version does not
+// have is only counted (HiddenScreens). The whole is kept within MaxApprovalOutput as
+// JSON.
+func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op,
+	version int) Approval {
+	version = versionOf(version)
 	role := "mine"
 	if c.IsTheirs() {
 		role = "theirs"
 	}
-	a := Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(), Status: ApprovalOK,
+	a := Approval{SchemaVersion: version, ReadAt: readAt.UTC(), Status: ApprovalOK,
 		Change: &ApprovalChange{ChangeID: code(c.ID), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
 			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
 			PRNumber: prNumber(int64(c.PRNumber))},
 		Screens: []ApprovalScreen{}}
 	for _, in := range screens {
+		if slices.Contains(screenKinds, in.Kind) && !slices.Contains(kindsAt(version), in.Kind) {
+			a.HiddenScreens++
+			continue
+		}
 		a.Screens = append(a.Screens, screenOf(in, visible))
 	}
-	a.Recorded = recordedOf(recorded, visible)
+	a.Recorded = recordedOf(recorded, visible, version)
 	fitApproval(&a, MaxApprovalOutput)
 	return a
 }
@@ -409,7 +464,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		// what is sent is the after; the writer is the store's, never the text's.
 		pv := in.Edit
 		s.Reapprove = new(pv.Reapprove)
-		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature}
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftPRText}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 		x := ApprovalSend{Op: string(outbox.KindUpdatePR),
 			Label: termsafe.TextOf(tLabelEdit.F(i18n.Default(), s.PRNumber)),
@@ -575,8 +630,8 @@ func runName(name string) string {
 
 // recordedOf is the approval of ops (the latest's), those of a thread not visible only
 // counted (their fingerprints and messages are left out: a digest of a short body can be
-// guessed). nil without one.
-func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
+// guessed), as schema version writes it. nil without one.
+func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *ApprovalRecorded {
 	if len(ops) == 0 {
 		return nil
 	}
@@ -584,7 +639,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 	if kind == "" {
 		kind = string(outbox.ApprovalPublish)
 	}
-	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
+	r := &ApprovalRecorded{Kind: oneOf(kind, false, kindsAt(version)...), ApprovedAt: ops[0].ApprovedAt.UTC(),
 		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
 	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
 		r.ApprovedBy = string(by)
@@ -594,7 +649,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 			r.HiddenOps++
 			continue
 		}
-		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, approvalOps...), State: oneOf(string(o.State), false, approvalStates...),
+		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: oneOf(string(o.State), false, approvalStates...),
 			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
 			Fingerprint: digestOf(o.Digest)}
 		if o.Create != nil {
@@ -603,6 +658,9 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		for _, n := range outbox.RequestNames(o) {
 			x.Reviewers = append(x.Reviewers, vis(n))
 		}
+		if p := o.Edit; p != nil && version >= 2 && o.Kind == outbox.KindUpdatePR {
+			x.Edit = recordedEdit(*p)
+		}
 		if len(r.Ops) == MaxApprovalItems {
 			r.MoreOps++
 			continue
@@ -610,6 +668,17 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		r.Ops = append(r.Ops, x)
 	}
 	return r
+}
+
+// recordedEdit is the rewrite a recorded update_pr approved: the before and the after of
+// the fields it sets (the others are not kept). The before is GitHub's (not trusted).
+func recordedEdit(p outbox.EditPayload) *ApprovalEdit {
+	e := &ApprovalEdit{SetTitle: p.SetTitle, SetBody: p.SetBody,
+		Before: textOf(p.BeforeTitle, p.BeforeBody, MaxApprovalPRBody), After: textOf(p.AfterTitle, p.AfterBody, MaxApprovalPRBody)}
+	if p.SetBody {
+		e.InheritedMarkers = len(review.OwnMarkers(p.BeforeBody))
+	}
+	return e
 }
 
 // recordedLang is the body language of ops ("" for English, "ja" for Japanese, "?" for an
@@ -764,16 +833,29 @@ func fitApproval(a *Approval, limit int) {
 	if fits() {
 		return
 	}
+	// omit leaves t's body out; it reports whether a fits then.
+	omit := func(t *ApprovalText) bool {
+		if t == nil || t.Body == "" && len(t.Hidden) == 0 {
+			return false
+		}
+		size -= jsonSize(t.Body) - 2 + jsonSize(t.Hidden)
+		t.Body, t.Hidden, t.BodyOmitted = "", nil, true
+		return fits()
+	}
 	for i := len(a.Screens) - 1; i >= 0; i-- {
 		sends := a.Screens[i].Sends
 		for j := len(sends) - 1; j >= 0; j-- {
-			t := sends[j].Text
-			if t == nil || t.Body == "" && len(t.Hidden) == 0 {
-				continue
+			if omit(sends[j].Text) {
+				return
 			}
-			size -= jsonSize(t.Body) - 2 + jsonSize(t.Hidden)
-			t.Body, t.Hidden, t.BodyOmitted = "", nil, true
-			if fits() {
+			if e := sends[j].Edit; e != nil && (omit(e.After) || omit(e.Before)) {
+				return
+			}
+		}
+	}
+	if r := a.Recorded; r != nil {
+		for i := len(r.Ops) - 1; i >= 0; i-- {
+			if e := r.Ops[i].Edit; e != nil && (omit(e.After) || omit(e.Before)) {
 				return
 			}
 		}

@@ -335,12 +335,63 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 				d.PR.Drafts = len(v.replies)
 			}
 		}
+		if err != nil || c.IsTheirs() {
+			return err
+		}
+		// One's own: GitHub's title and body as copied, and the proposal of rewriting them
+		// (openspec/changes/pr-edit design.md 3.3).
+		snap, ok, err := tx.PRSnapshot(c.ID)
+		if err != nil {
+			return err
+		}
+		if ok && d.PR != nil {
+			d.PR.WithMine(snap)
+		}
+		d.PREdit, err = editState(tx, c.ID, snap)
 		return err
 	})
 	if err == nil && c.IsTheirs() {
 		err = q.withTheirs(ctx, c, &d)
 	}
 	return d, err
+}
+
+// editState is change id's proposal of rewriting its pull request as shown on the copy snap
+// (nil when there is none).
+func editState(tx ReadTx, id review.ChangeID, snap review.PRSnapshot) (*readmodel.PREditState, error) {
+	e, ok, err := tx.PREdit(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	return readmodel.FromPREdit(e, snap), nil
+}
+
+// Describe is the result of changing a change's title and description (update_description,
+// review describe): the change as a list shows it and, for one's own published change, the
+// proposal of rewriting its pull request now in the store with what is next
+// (openspec/changes/pr-edit design-ui.md 5 章).
+func (q *Query) Describe(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.DescribeResult, error) {
+	v, err := q.view(ctx, changeRef)
+	if err != nil {
+		return readmodel.DescribeResult{}, err
+	}
+	c := v.change
+	out := readmodel.DescribeResult{Change: readmodel.FromChange(c, v.repo, v.counts(viewer))}
+	if c.IsTheirs() || c.State != review.StatePublished {
+		return out, nil
+	}
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		snap, _, err := tx.PRSnapshot(c.ID)
+		if err != nil {
+			return err
+		}
+		out.Edit, err = editState(tx, c.ID, snap)
+		return err
+	})
+	if out.Edit != nil {
+		out.NextAction = readmodel.EditNext()
+	}
+	return out, err
 }
 
 // withTheirs adds what another person's pull request shows to d (design-theirs.md 3.3):

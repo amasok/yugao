@@ -37,6 +37,18 @@ func (e *PREdit) CheckWriter(by actor.Actor) error {
 	return nil
 }
 
+// Stale tells, of each field e changes, whether the copy snap has changed since e was
+// made on it (design.md 4.2 の 1 on the store's copy): its TextDigest is not e's seen.
+// Nothing is stale on a copy whose text was not read.
+func (e PREdit) Stale(snap PRSnapshot) (title, body bool) {
+	if !snap.TextRead {
+		return false, false
+	}
+	title = e.Title != nil && TextDigest(snap.Title) != e.SeenTitle
+	body = e.Body != nil && TextDigest(snap.Body) != e.SeenBody
+	return title, body
+}
+
 // Empty reports whether e changes nothing (it is deleted then).
 func (e PREdit) Empty() bool { return e.Title == nil && e.Body == nil }
 

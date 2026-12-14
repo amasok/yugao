@@ -54,11 +54,14 @@ var (
 	tBadWebPath = i18n.New("画面のパスの形が違います", "not the path of a screen")
 
 	// approval.go
-	tCannotOpen     = i18n.New("開けません", "cannot be opened")
-	tLabelRequest   = i18n.New("レビューを頼む", "request reviews")
-	tLabelSubmit    = i18n.New("レビューを送る", "send the review")
-	tLabelEdit      = i18n.New("題と本文を書き換える (#%d)", "rewrite the title and body (#%d)")
-	tEditInTUI      = i18n.New("直すときは TUI の E で", "to change it, use E in the TUI")
+	tCannotOpen    = i18n.New("開けません", "cannot be opened")
+	tLabelRequest  = i18n.New("レビューを頼む", "request reviews")
+	tLabelSubmit   = i18n.New("レビューを送る", "send the review")
+	tLabelEdit     = i18n.New("題と本文を書き換える (#%d)", "rewrite the title and body (#%d)")
+	tEditInTUI     = i18n.New("直すときは TUI の E で", "to change it, use E in the TUI")
+	tSchemaVersion = i18n.New("schema_version は 1 か 2 です", "schema_version is 1 or 2")
+	tNextEdit      = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
+		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
 	tNoteUnresolved = i18n.NewN("未解決のスレッドが %d 件あります (ローカルにだけ残り、PR には載りません)", "%d thread is unresolved (it stays local and is not put on the PR)", "%d threads are unresolved (they stay local and are not put on the PR)")
 	tNoteUnreviewed = i18n.NewN("レビューしていないコミットが %d 件あります", "%d commit is not reviewed", "%d commits are not reviewed")
 	tPendingHasBody = i18n.New("GitHub の下書きのレビューに本文があります", "the pending review on GitHub has a body")

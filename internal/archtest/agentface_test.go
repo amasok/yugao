@@ -36,13 +36,13 @@ const appPkgPath = modulePath + "/internal/app"
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DraftReply", "DraftReplyAt", "MarkAddressed", "ProposeReviewers", "Reply",
 		"RequestReview", "StartReview", "UpdateDescription"},
-	"AgentQuery": {"AskPoint", "AskText", "Changes", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
+	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
 	"AgentSync":  {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
-	"ApprovalShow": {"Show"},
+	"ApprovalShow": {"Show", "ShowAt"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
-	"ApprovalList": {"List"},
+	"ApprovalList": {"List", "ListAt"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {

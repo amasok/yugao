@@ -116,7 +116,7 @@ func TestApprovalOfRespond(t *testing.T) {
 			Digest: strings.Repeat("3", 64), Result: outbox.Result{Message: "ユーザーの書きかけ"}},
 	}
 	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{respondIn(), {Kind: ScreenMerge, WhyNot: []string{"保留があります"}}},
-		map[string]bool{"t_seen": true}, ops)
+		map[string]bool{"t_seen": true}, ops, ApprovalSchemaVersion)
 	b, err := json.Marshal(a)
 	if err != nil {
 		t.Fatal(err)
@@ -171,7 +171,7 @@ func TestApprovalOfBounds(t *testing.T) {
 		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "weird_kind", Label: "l\x1b[31m", WrittenBy: "agent:cli",
 			AuthorKind: "boss", Body: big + "‮", CanSend: true, Selected: true})
 	}
-	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil)
+	a := ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil, ApprovalSchemaVersion)
 	s := a.Screens[0]
 	if len(s.Sends) != MaxApprovalItems || s.MoreItems != 302-MaxApprovalItems {
 		t.Fatalf("sends = %d, more %d", len(s.Sends), s.MoreItems)
@@ -189,7 +189,7 @@ func TestApprovalOfBounds(t *testing.T) {
 	for i := 0; i < 60; i++ {
 		pv.Replies = append(pv.Replies, RespondItem{ThreadID: "t", Kind: "reply_thread", Label: "x", Body: strings.Repeat("<", 4096)})
 	}
-	a = ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil)
+	a = ApprovalOf(approvalAt, mine(), []ApprovalScreenIn{in}, map[string]bool{"t": true}, nil, ApprovalSchemaVersion)
 	if n := ApprovalSize(a); n > MaxApprovalOutput {
 		t.Fatalf("size = %d", n)
 	}
@@ -224,7 +224,7 @@ func TestApprovalOfBoundsRecordAndWarnings(t *testing.T) {
 		}
 		screens = append(screens, in)
 	}
-	a := ApprovalOf(approvalAt, mine(), screens, map[string]bool{"t_seen": true}, ops)
+	a := ApprovalOf(approvalAt, mine(), screens, map[string]bool{"t_seen": true}, ops, ApprovalSchemaVersion)
 	if n := ApprovalSize(a); n > MaxApprovalOutput {
 		t.Fatalf("size = %d", n)
 	}
@@ -246,7 +246,7 @@ func TestApprovalKeys(t *testing.T) {
 		return strings.Join(out, ",")
 	}
 	for typ, want := range map[reflect.Type]string{
-		reflect.TypeFor[Approval]():       "change,read_at,reason,recorded,schema_version,screens,status",
+		reflect.TypeFor[Approval]():       "change,hidden_screens,read_at,reason,recorded,schema_version,screens,status",
 		reflect.TypeFor[ApprovalChange](): "base,change_id,head,pr_number,role,state,turn",
 		reflect.TypeFor[ApprovalScreen](): "as_of,changed,checked_on_github,hidden_items,kind,left_to_tui,more_items,opens,pr_number," +
 			"push,reapprove,repo,sends,tui_key,warnings,why_not",
@@ -259,7 +259,7 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalText]():       "body,body_omitted,bytes,hidden,title,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
 		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",
-		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,fingerprint,message,op,reviewers,state,verify,warning",
+		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,edit,fingerprint,message,op,reviewers,state,verify,warning",
 	} {
 		if got := keys(typ); got != want {
 			t.Errorf("%s keys = %s, want %s", typ.Name(), got, want)
@@ -268,12 +268,16 @@ func TestApprovalKeys(t *testing.T) {
 }
 
 func TestApprovalNotRead(t *testing.T) {
-	a := ApprovalNotRead(approvalAt, ApprovalNoData, "データなし")
+	a := ApprovalNotRead(approvalAt, ApprovalNoData, "データなし", 0)
 	b, _ := json.Marshal(a)
-	if a.Status != "nodata" || a.Screens == nil || a.Change != nil || !strings.Contains(string(b), `"screens":[]`) {
+	if a.Status != "nodata" || a.Screens == nil || a.Change != nil || !strings.Contains(string(b), `"screens":[]`) ||
+		a.SchemaVersion != 2 {
 		t.Errorf("approval = %s", b)
 	}
-	if ApprovalNotRead(approvalAt, "ok", "").Status != "?" {
+	if v := ApprovalNotRead(approvalAt, ApprovalNoData, "", 1).SchemaVersion; v != 1 {
+		t.Errorf("version 1 asked for, %d written", v)
+	}
+	if ApprovalNotRead(approvalAt, "ok", "", 2).Status != "?" {
 		t.Error("ok is not a status of a store not read")
 	}
 }
@@ -297,7 +301,7 @@ func TestApprovalRecordedLang(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, tc.ops)
+			a := ApprovalOf(approvalAt, mine(), nil, map[string]bool{}, tc.ops, ApprovalSchemaVersion)
 			if a.Recorded == nil || a.Recorded.Lang != tc.wantLang {
 				t.Fatalf("recorded = %+v, want lang %q", a.Recorded, tc.wantLang)
 			}

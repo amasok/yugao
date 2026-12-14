@@ -31,6 +31,21 @@ type ApprovalCandidate struct {
 	// one is being sent or is pending and next in its approval (approval show's readOps).
 	Unfinished int64
 	Blocking   bool
+	// The unfinished operations by approval kind (openspec/changes/pr-edit design.md 4.5):
+	// of the rewrites (edit_pr) and of every other approval, how many are on the way
+	// (pending, sending) and how many stuck (held, failed).
+	EditOnTheWay, EditStuck   int64
+	OtherOnTheWay, OtherStuck int64
+
+	// The proposal of rewriting the pull request's title and body (pr_edits; HasEdit false
+	// when there is none): its writer, when it was last written, and whether a field it
+	// changes moved on the copy since (EditStale*: a copy not read whole counts as moved),
+	// or it changes a body whose copy was cut (EditBodyCut).
+	HasEdit                       bool
+	EditBy                        string
+	EditAt                        time.Time
+	EditStaleTitle, EditStaleBody bool
+	EditBodyCut                   bool
 
 	// The pull request as last synced (PRSynced false before the first sync).
 	PRSynced   bool
