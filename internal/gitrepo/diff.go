@@ -39,7 +39,7 @@ func (r *Repo) Diff(ctx context.Context, base, head string) ([]anchor.File, erro
 	defer done()
 	// The repository's objects folder (and its alternates) are not read: only the checked
 	// copies are.
-	out, err := runWith(ctx, r.env, r.common, maxDiffOutput, []string{"GIT_OBJECT_DIRECTORY=" + store},
+	out, err := runWith(ctx, r.env, r.common, maxDiffOutput, objectsOnly(store),
 		"--git-dir="+r.common, "diff", "--no-color", "--no-ext-diff", "--no-textconv", "-M", "--unified=3",
 		"--src-prefix=a/", "--dst-prefix=b/", "--no-relative", "--submodule=short", "--ignore-submodules=none",
 		// The hunks as GitHub cuts them, whatever diff.interHunkContext, diff.algorithm and
