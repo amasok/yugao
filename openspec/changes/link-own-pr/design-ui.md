@@ -119,6 +119,6 @@ GitHub は `fakegithub` (`PullRequestForLink` の query を足し、作者・hea
 | Web の承認 (受け入れ 3) | 本人確認つきで承認すると署名が合い、`web_approvals` に `kind = 'link_pr'` と指紋の行、`recorded` が `link_pr`。outbox の行は増えない |
 | Web の取り込みの失敗 | 承認の後の取り込みが失敗しても、画面に「結びました」と出て、署名は残る |
 | 承認できない (受け入れ 4) | 開いたときに作者が自分でない → 開かない。開いた後に head の oid が変わる・viewer が変わる → `y` も Web も承認せず、署名も案の承認も書かない。Web は challenge の指紋と違えば `ErrChangedSinceProof` |
-| 信用しない (受け入れ 5) | DB に直に足した結び付き (署名なし) は取り込みに使われない (今のテストのまま通る)。DB で案の番号・head を書き換えると画面が開かない。承認の直前の読みと書き込みの間に案の番号を書き換えると結ばず、署名は読んだ PR のものにしかならない。`repo_meta` を登録と違うリポジトリに書き換えると、Web の一覧も `L` も GitHub を読まない。今の `L` で結ぶと、その変更の未承認の案が消えるDB に直に足した案 (エージェントの入口を通らない) でも、GitHub の値が合わなければ開かず、合えば人の承認を通るまで結ばれない |
+| 信用しない (受け入れ 5) | DB に直に足した結び付き (署名なし) は取り込みに使われない (今のテストのまま通る)。DB で案の番号・head を書き換えると画面が開かない。承認の直前の読みと書き込みの間に案の番号を書き換えると結ばず、署名は読んだ PR のものにしかならない。`repo_meta` を登録と違うリポジトリに書き換えると、Web の一覧も `L` も GitHub を読まない。今の `L` で結ぶと、その変更の未承認の案が消える。DB に直に足した案 (エージェントの入口を通らない) でも、GitHub の値が合わなければ開かず、合えば人の承認を通るまで結ばれない |
 | 書き手 | エージェント (`agent:mcp`・`agent:cli`) は `ApproveLink`・`PrepareLink`・`DiscardLinkProposal` を断られる。`user:web` は `FindLink`・`LinkPR`・`StartFromPR`・`StartMine`・`DiscardLinkProposal` を断られる。`agentface_test.go` の面に新しいメソッドが出ない |
 | 出力の形 | 版 1 で `link_pr` が `hidden_screens` に数えられる。`get_review` の `link_proposal` と `next_action`。題の制御文字が出力に残らない |

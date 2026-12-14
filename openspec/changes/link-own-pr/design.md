@@ -205,7 +205,7 @@ GitHub の段 (`ReadLinkPR` の値):
 - `opOf` は `OpApproveLink`。`planOf` (outbox の計画) には入れず、`ApprovalDigests` と `ApproveVerified` の先頭で `LinkPreview` を分けて `p.sync` に渡す (`p.sync` が nil なら画面を開かない)。
 - `ApprovalDigests`: store の段を確かめ、`ChallengeItem{Change, Kind: "link_pr", Fingerprint: pv.Fingerprint}` を返す (GitHub は画面を作るときに読んだ。読み直さない)。`screenKinds` に `link_pr` を足す。
 - `ApproveVerified`: 今と同じ順で、本人確認の結果・challenge・自分の部分・`repo_meta` の範囲を確かめ、`proof.take(scope, change, "link_pr")` の指紋を核の 1 の比べに使う (`pv.Fingerprint` ではなく challenge の値と比べる)。`record` で `web_approvals` に `kind = 'link_pr'`・`fingerprint`・`approval_id` (案の承認の id)・今と同じ本人確認の値と `challenge_input` を書く。返す outbox の操作は空。
-- 承認の後の取り込みは、webui が `ApproveVerified` の成功の後に、新しい口 `Publish.SyncLinked(ctx, user:web, change) (readmodel.SyncResult, error)` (中で `p.sync.syncPR`、`OpSync` は `webOps` にある) を呼ぶ。webui の `Publisher` interface に足す。失敗しても承認は済んだものとして出し、その画面に「結びました。取り込みに失敗しました: …」を出す。
+- 承認の後の取り込みは、webui が `ApproveVerified` の成功の後に、新しい口 `Publish.SyncLinked(ctx, user:web, change) (readmodel.SyncResult, error)` (中で `p.sync.syncPR`、`OpSync` は `webOps` にある。承認済みの案があり `published` の変更だけを受け、ほかは断る: Web の同期は承認とその準備だけ) を呼ぶ。webui の `Publisher` interface に足す。失敗しても承認は済んだものとして出し、その画面に「結びました。取り込みに失敗しました: …」を出す。
 - webui の `repoOf(preview)` (`internal/webui/approve.go`) に `LinkPreview` の分岐 (`pv.Repo`) を足す。無いと `begin` で画面が外れる。
 
 ### 5.5 記録 (`approval show` の `recorded`)
