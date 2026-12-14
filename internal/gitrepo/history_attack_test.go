@@ -81,16 +81,20 @@ func TestHistoryAttackCommitGraphShowsWhatIsPushed(t *testing.T) {
 
 // Every git gitCmd makes is given, before its own arguments, the settings that keep the
 // history it reads the one it sends: they are what git before 2.42 needs (the replace refs)
-// and what no variable does (the commit-graph).
+// and what no variable does (the commit-graph, the pack bitmaps a push's pack-objects
+// reads).
 func TestGitCmdPinsHistorySettings(t *testing.T) {
 	t.Parallel()
-	c, err := gitCmd(context.Background(), osEnv, Read, nil, "version")
-	if err != nil {
-		t.Fatal(err)
-	}
-	want := []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false", "version"}
-	if got := c.Args[1:]; !slices.Equal(got, want) {
-		t.Errorf("git %q, want %q", got, want)
+	want := []string{"-c", "core.useReplaceRefs=false", "-c", "core.commitGraph=false",
+		"-c", "pack.useBitmaps=false", "-c", "push.useBitmaps=false", "version"}
+	for _, p := range []Policy{Read, Net} {
+		c, err := gitCmd(context.Background(), osEnv, p, nil, "version")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := c.Args[1:]; !slices.Equal(got, want) {
+			t.Errorf("git %q, want %q", got, want)
+		}
 	}
 }
 

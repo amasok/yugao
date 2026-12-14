@@ -24,6 +24,33 @@ func TestSubjectsAttackDuplicateOID(t *testing.T) {
 	}
 }
 
+// A commit whose object was rewritten (it no longer hashes to its id) gives no subject; the
+// others keep theirs (ADR 0100: what is shown is checked against its id).
+func TestSubjectsAttackForgedCommit(t *testing.T) {
+	t.Parallel()
+	r := gitfixture.New(t)
+	r.Write("a", "a\n")
+	first := r.Commit("first")
+	r.Write("a", "b\n")
+	second := r.Commit("second")
+	repo, err := Open(ctx, osEnv, r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	msg := r.Git("cat-file", "commit", second)
+	forgeLoose(t, r.CommonDir(), second, "commit", strings.Replace(msg, "second", "forged", 1)+"\n")
+	got, err := repo.Subjects(ctx, []string{first, second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got[first] != "first" {
+		t.Errorf("Subjects[first] = %q", got[first])
+	}
+	if s, ok := got[second]; ok {
+		t.Errorf("Subjects[forged] = %q, want none", s)
+	}
+}
+
 // An annotated tag's oid (not a commit) beside a commit: the commit's subject is still given.
 func TestSubjectsAttackTagOIDBesideCommit(t *testing.T) {
 	t.Parallel()

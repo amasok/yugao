@@ -43,6 +43,7 @@ func newBareGH(t *testing.T) *bareGH {
 	g.pulls.Branches(func(head string) bool {
 		return gitErr(g.remote, "rev-parse", "-q", "--verify", "refs/heads/"+head) == nil
 	})
+	g.pulls.Commits(func(oid string) bool { return gitErr(g.remote, "cat-file", "-e", oid+"^{commit}") == nil })
 	return g
 }
 

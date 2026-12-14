@@ -56,6 +56,8 @@ func newPubFix(t *testing.T) *pubFix {
 	clock := newClock(time.Date(2031, 5, 5, 12, 0, 0, 0, time.UTC))
 	clock.tick = time.Millisecond
 	f := &pubFix{st: openStore(t), git: g, remote: newRemote(clock), clock: clock, signer: &fakeSigner{}, lock: &fakeLock{}}
+	f.remote.branches["main"] = base // GitHub's base is the remote-tracking one
+	f.remote.addCommit(base)
 	f.pubServices = f.on(f.st)
 	c, err := f.review.StartReview(context.Background(), pubAgent, StartInput{Head: "feat/x", Title: "二を英語に", Body: "a.go の 2 行目"})
 	if err != nil {
