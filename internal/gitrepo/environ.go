@@ -11,7 +11,7 @@ import (
 )
 
 // The one rule of the environment yugao's gits (and ghq) run with
-// (openspec/changes/test-env design-process.md 3.4): what is taken out of the Env's
+// (openspec/changes/archive/2026-12-14-test-env design-process.md 3.4): what is taken out of the Env's
 // variables, and what each kind of git adds.
 
 // Policy is the kind of git a command is, which decides what its environment adds.

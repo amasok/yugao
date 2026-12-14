@@ -140,7 +140,7 @@ func TestGuardStopsTheRealFolders(t *testing.T) {
 		wantPanic(t, "StateDir", ofOS(StateDir))
 	})
 	// The guard holds whatever Env is given: a Map pointing at the real folders is stopped
-	// too (openspec/changes/test-env design.md 2 章).
+	// too (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 	t.Run("Map", func(t *testing.T) {
 		m := env.Map(map[string]string{"HOME": home})
 		wantPanic(t, "ConfigDir(Map)", func() string { return ConfigDir(m) })

@@ -114,7 +114,7 @@ func SetDefault(l Lang) { current.Store(int32(l)) }
 
 // SetDefaultForTests sets the default language for the rest of the test and puts back
 // the one before it when the test ends. The default is the process's, so a test that
-// calls it is not parallel (archtest's serialTests, openspec/changes/test-env
+// calls it is not parallel (archtest's serialTests, openspec/changes/archive/2026-12-14-test-env
 // design-tests.md 4 章). It panics outside the tests.
 func SetDefaultForTests(tb testing.TB, l Lang) {
 	if !testing.Testing() {

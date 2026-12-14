@@ -7,7 +7,7 @@ import (
 )
 
 // opening is how a store is opened: whose files it trusts, and what the tests run between
-// its checks and the opening (openspec/changes/test-env design-tests.md 3 章). The
+// its checks and the opening (openspec/changes/archive/2026-12-14-test-env design-tests.md 3 章). The
 // exported Open functions use osOpening; the store opened keeps it (Store.o).
 type opening struct {
 	uid int // the user whose files are trusted

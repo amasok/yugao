@@ -14,7 +14,7 @@ import (
 )
 
 // Roots reads PATH, GHQ_ROOT and HOME from the Env it is given, not from the process: the
-// process holds other values, and the Env's win (openspec/changes/test-env tasks.md 1.10).
+// process holds other values, and the Env's win (openspec/changes/archive/2026-12-14-test-env tasks.md 1.10).
 func TestRootsReadsTheEnv(t *testing.T) {
 	t.Run("ghq in the Env's PATH", func(t *testing.T) {
 		mine := realDir(t, "mine")

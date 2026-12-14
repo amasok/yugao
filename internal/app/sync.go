@@ -507,7 +507,7 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 // WithBeforeApplyForTests makes s run f after GitHub was read and before each write
 // transaction: for a test to change the store from a sandbox meanwhile. It is s's own (not
 // the process's), so tests with syncs of their own run in parallel
-// (openspec/changes/test-env design-tests.md 5 章). It panics outside the tests.
+// (openspec/changes/archive/2026-12-14-test-env design-tests.md 5 章). It panics outside the tests.
 func (s *Sync) WithBeforeApplyForTests(f func()) *Sync {
 	if !testing.Testing() {
 		panic("app: WithBeforeApplyForTests outside the tests")

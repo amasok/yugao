@@ -33,7 +33,7 @@ var (
 
 func main() {
 	// The process's environment, made here once and passed down: nothing below reads it
-	// itself (openspec/changes/test-env design.md 2 章).
+	// itself (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 	e := env.OS()
 	if err := newRootEnv(os.Stdout, os.Stderr, e).Execute(); err != nil {
 		os.Exit(cli.ExitCode(err))

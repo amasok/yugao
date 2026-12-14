@@ -6,7 +6,7 @@ import (
 )
 
 // homeShort writes the home given (the Env's, from wire) as ~, and nothing without one:
-// the process's own home is not read (openspec/changes/test-env design.md 2.1).
+// the process's own home is not read (openspec/changes/archive/2026-12-14-test-env design.md 2.1).
 func TestHomeShortUsesTheHomeGiven(t *testing.T) {
 	home := t.TempDir()
 	t.Setenv("HOME", home)

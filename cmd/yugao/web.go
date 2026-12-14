@@ -20,7 +20,7 @@ import (
 
 // openLoopback opens the server's URL in the browser (the opener found from the
 // environment given); a test swaps it, so that the tests that run with the process's
-// environment open no real browser (openspec/changes/test-env design-tests.md 3 章).
+// environment open no real browser (openspec/changes/archive/2026-12-14-test-env design-tests.md 3 章).
 var openLoopback func(env.Env, string) error = browser.OpenLoopback
 
 // webStarted is called with the server once it listens (the tests).
