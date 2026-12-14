@@ -142,7 +142,7 @@ GitHub の画面で直した本文は `\r\n` を持つことが多い。termsafe
 
 承認を積む `queue` は、変更の `held`・`failed`・`pending` の操作を種類を問わず捨てる。今の `canRespond(c, s, again)` は呼ぶ側 (TUI の `S` は `m.stuck()`、Web の `webScreen`) が渡す `again` が真なら終わっていない操作を許すので、`edit_pr` が保留のときに `S` で承認すると、保留の `edit_pr` が黙って捨てられる。そこで:
 
-- `canRespond` の中で、`respond_pr` でない終わっていない操作があれば、`again` に関係なく断る (`mergeOps` と同じ形)。`edit_pr` のときの文は「書き換えの承認が終わっていません。E で承認し直すか、x で捨ててください」。`merge_pr` はもう `mergeOps` が止めている。
+- `canRespond` の中で、`edit_pr` の終わっていない操作があれば、`again` に関係なく断る。`publish_pr` の失敗した `request_reviews` などを返信の画面で承認し直して捨てる今の流れは変えない。`edit_pr` のときの文は「書き換えの承認が終わっていません。E で承認し直すか、x で捨ててください」。`merge_pr` はもう `mergeOps` が止めている。
 - `edit_pr` の画面と承認 (`editOps(s)`) は、ほかの種類の終わっていない操作があれば断り (4.2 の 4)、`edit_pr` の `pending`・`sending` があれば断る (4.2 の 6。TUI と Web が同時に承認したときも)。`again` は `edit_pr` の保留・失敗があるとき。
 - `approval_gate.go` の `againOf` は種類を受ける (`againOf(s, kind)`)。TUI・Web・`approval show`・`approval list` の `again` も種類ごとにする。
 - `edit_pr` の承認の `build` が返す `opsState` は、`edit_pr` の操作だけを持つ。`queue` が捨てるのは前の `edit_pr` の承認だけになる。
