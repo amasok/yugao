@@ -44,8 +44,9 @@ design.md の続き。文はすべて i18n の組 (`internal/i18n`) で書き、
 
 - `app.Publish.WebScreens` の `kindsOf`: `open` の自分の変更で未承認の案があれば `[link_pr]` だけ (`publish_pr` は作らない)。番がエージェントでも作る (決めること 2 の A。`NotYourTurn` に入れない)。
 - `WebScreenAgain` と `webScreen` の switch に `link_pr` (`p.sync.PrepareLink(ctx, user:web, change)`)。`readmodel.ApprovalScreenIn` に `Link *LinkPreview`、`WebScreen` に `link`。
+- `WebScreen.Link` には読むたびに変わる値 (読んだ時刻など) を入れない。`begin` は画面の JSON の hash を比べるので、入れると毎回外れる。
 - 画面 (`internal/webui/assets/app.js`、`textContent` だけ): 1.2 と同じ値の行と注記、「GitHub には何も送りません」。選び (#168) は持たない。承認は今の一覧の選びと本人確認でまとめてできる。
-- 承認の後、サーバーは同じ変更を取り込み (design.md 5.4)、一覧を作り直す。取り込みが失敗したら、その画面に「結びました。取り込みに失敗しました: …」を出す。
+- 承認の後、サーバーは `Publish.SyncLinked` で同じ変更を取り込み (design.md 5.4)、一覧を作り直す。取り込みが失敗したら、その画面に「結びました。取り込みに失敗しました: …」を出す。
 - 案を捨てる口は Web に作らない (TUI だけ)。
 
 ## 3. `approval show --json` と MCP の `get_approval` (版 2)
@@ -108,15 +109,16 @@ GitHub は `fakegithub` (`PullRequestForLink` の query を足し、作者・hea
 
 | まとまり | 確かめること |
 |---|---|
-| ドメイン | `NewLinkProposal` が形の違う値を断る。`LinkFingerprint` は 10 の値のどれが変わっても変わる |
+| ドメイン | `NewLinkProposal` が形の違う値を断る。`LinkFingerprint` は 9 つの値 (固定の印を除く) のどれが変わっても変わる |
 | マイグレーション | 13 の store を 14 に移すと、今の `web_approvals` の行は `kind = 'outbox'`・`fingerprint` NULL。CHECK が承認の欄の片方だけの行を断る |
 | GitHub の読み | `PullRequestForLink` が形の違う node id・ブランチ・oid・login を断り、題を 256 文字で切る。トークンは api.github.com だけ |
 | 案を作る (受け入れ 1) | MCP の `start_review {pr}` (自分の PR) で `open` の変更と案ができ、`approval show --json` に `link_pr` (`opens: true`) が出る。偽の GitHub に mutation が届かず、refs が増えない |
-| 案を作れない | fork・1,001 コミット・閉じた PR・手元にブランチなし・ほかの変更に結ばれている → 変更も案もできない。同じ head の `open` の変更には案が付く (質問 4)。2 回呼んでも 1 つ。TUI の書き手では今のまま `ErrOwnPR` |
+| 案を作れない | fork・fork が消えた PR・形の違う head・1,001 コミット・閉じた PR・手元にブランチなし・ほかの変更に結ばれている・同じ head の変更の base が違う → 変更も案もできない。同じ head の `open` の変更には案が付く (質問 4)。2 回呼んでも (同時でも) 1 つ。TUI の書き手では今のまま `ErrOwnPR` |
 | 承認の前 (受け入れ 2) | `publish_pr` が開かない (TUI の `P`・`approval show`・`approval list`・Web)。`sync_reviews` は `ErrLinkAwaiting` で、偽の GitHub に問い合わせが届かず回数も増えない |
 | TUI の承認 (受け入れ 3) | `L` → `y` で結び付きの署名が合い (`linkVerified`)、取り込まれ、エージェントの `request_review` の後に `respond_pr` が開き、承認すると `reply_thread` が偽の GitHub に届く (wire を通す 1 本) |
 | Web の承認 (受け入れ 3) | 本人確認つきで承認すると署名が合い、`web_approvals` に `kind = 'link_pr'` と指紋の行、`recorded` が `link_pr`。outbox の行は増えない |
+| Web の取り込みの失敗 | 承認の後の取り込みが失敗しても、画面に「結びました」と出て、署名は残る |
 | 承認できない (受け入れ 4) | 開いたときに作者が自分でない → 開かない。開いた後に head の oid が変わる・viewer が変わる → `y` も Web も承認せず、署名も案の承認も書かない。Web は challenge の指紋と違えば `ErrChangedSinceProof` |
-| 信用しない (受け入れ 5) | DB に直に足した結び付き (署名なし) は取り込みに使われない (今のテストのまま通る)。DB で案の番号・head を書き換えると画面が開かない。DB に直に足した案 (エージェントの入口を通らない) でも、GitHub の値が合わなければ開かず、合えば人の承認を通るまで結ばれない |
+| 信用しない (受け入れ 5) | DB に直に足した結び付き (署名なし) は取り込みに使われない (今のテストのまま通る)。DB で案の番号・head を書き換えると画面が開かない。承認の直前の読みと書き込みの間に案の番号を書き換えると結ばず、署名は読んだ PR のものにしかならない。`repo_meta` を登録と違うリポジトリに書き換えると、Web の一覧も `L` も GitHub を読まない。今の `L` で結ぶと、その変更の未承認の案が消えるDB に直に足した案 (エージェントの入口を通らない) でも、GitHub の値が合わなければ開かず、合えば人の承認を通るまで結ばれない |
 | 書き手 | エージェント (`agent:mcp`・`agent:cli`) は `ApproveLink`・`PrepareLink`・`DiscardLinkProposal` を断られる。`user:web` は `FindLink`・`LinkPR`・`StartFromPR`・`StartMine`・`DiscardLinkProposal` を断られる。`agentface_test.go` の面に新しいメソッドが出ない |
 | 出力の形 | 版 1 で `link_pr` が `hidden_screens` に数えられる。`get_review` の `link_proposal` と `next_action`。題の制御文字が出力に残らない |

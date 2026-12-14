@@ -55,6 +55,7 @@ ALTER TABLE web_approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'outbox' CHECK (
 ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64);
 ```
 
+- **生きている案** は「`open` の変更の、`approved_at` が NULL の行」と 1 か所 (`review.LinkProposal.Live(c)`) で決め、出力・`LiveLinkProposalsOfPR`・`kindsOf`・`gatesOf`・`opsState.linkAwaiting`・spec の文はこれを使う。今の `L`・`N` で変更が `published` になったときは、`s.link` が同じトランザクションでその変更の未承認の案を消す (`Tx.DeleteLinkProposal`)。
 - `pr_number` の一意は表で持たない。閉じた変更の案は数えず、「閉じていない変更の未承認の案と、閉じていない変更の結び付きに、同じ番号は 1 つ」を書き込みのトランザクションの中で app が確かめる (3.2)。
 - `web_approvals` の `link_pr` の行の `approval_id` は `link_proposals.approval_id` (今の承認の id と同じ作り方、`outbox.PrefixApproval`)。outbox の行は無い。
 - store の driver は読んだ TEXT を termsafe に通す。`title`・`author` は GitHub から来た文字列で、見せるだけ (比べるのは番号・node id・ブランチ・oid)。
@@ -78,18 +79,19 @@ MCP の `start_review` に `pr` を渡したときの道 (`app.Sync.StartTheirs`
 
 | 条件 | 振る舞い |
 |---|---|
-| head のリポジトリが登録の `owner/name` と違う (fork) | 断る `ErrLinkFork`「fork からの PR は取り込めません」 |
+| 読んだ値の形が違う (`NewLinkProposal` の確かめ: head・base は `ValidRef`、oid・node id・login の形。git に渡す前に確かめる) | 断る (何も書かない) |
+| head のリポジトリが空か、登録の `owner/name` と違う (`EqualFold`。fork、fork が消えた PR) | 断る `ErrLinkFork`「fork からの PR は取り込めません」 |
 | コミットが `MaxPRCommits` (1,000) を超える | 断る `review.ErrPRTooLarge` |
 | head と base が同じ | 断る `ErrLinkSameBranch` |
 | 手元に head のブランチが無い (`git.CheckBranch`・`BranchOID`) | 断る `MineStartError{MineNoBranch}` (今の `N` と同じ文、質問 3) |
 | 閉じていない変更がこの PR に結ばれている | その変更が同じ head の自分の変更で署名が合うなら、何もせずその変更を返す。違えば断る `ErrLinkedElswhere` |
 | 閉じていない変更の未承認の案がこの PR を指す | 同じ変更ならその案を返す (head の oid と題だけ読みの値に更新する)。違う変更なら断る `ErrLinkProposedElsewhere` |
-| 同じ head の閉じていない変更がある (質問 4) | `open` の自分の変更: 案を付ける (下)。ほかの PR を指す未承認の案があれば断る `ErrLinkProposedElsewhere`。`published` (署名が合う・合わない): 断る `ErrLinkHeadLinked`「この head は PR に結ばれています。結び直すのは TUI の L です」 |
+| 同じ head の閉じていない変更がある (質問 4) | `open` の自分の変更で base が PR と同じ: 案を付ける (下)。base が違えば断る `ErrLinkBaseDiffers`「変更の base は develop、PR の base は main です」。ほかの PR を指す未承認の案があれば断る `ErrLinkProposedElsewhere`。`published` (署名が合う・合わない): 断る `ErrLinkHeadLinked`「この head は PR に結ばれています。結び直すのは TUI の L です」 |
 | 無い | 変更を作り、案を付ける (下) |
 
-- 変更を作るのは今の `start_review {head, base}` と同じ組み立て (`prepareStart`・`insertStart`、書き手はエージェント、題は PR の題を `ValidateTitle` に通し、だめなら `PR #N`)。案の行と同じトランザクションで書く。
-- 書き込みのトランザクションの中で、`repo_meta` が登録と同じか・上の表の「結ばれている」「案がある」をもう一度確かめる (読みとの間にほかの書き込みがありうる)。
-- `review.NewLinkProposal` (新、`internal/domain/review/link.go`) が値の形 (番号の範囲・node id・ブランチは `ValidRef` の形・oid は 40 か 64 の 16 進・作者は login の形・題は `MaxPRTitle` で切る) を確かめる。形の違う値なら断り、何も書かない。
+- 変更を作るのは今の `start_review {head, base}` と同じ組み立て (`prepareStart`・`insertStart`、書き手はエージェント、題は PR の題を `ValidateTitle` に通し、だめなら `PR #N`)。案の行と同じトランザクションで書く。`prepareStart` の `inputErr("head"/"base")` と `ErrNoCommits` は、案の道では `pr` の引数のエラーに包み直す (`ErrLinkCannotStart`「PR #42 の head fix-cache から変更を作れません: …」)。
+- 書き込みのトランザクションの中で、`repo_meta` が登録と同じか・上の表の「結ばれている」「案がある」「同じ head の閉じていない変更」をもう一度確かめる (読みとの間にほかの書き込みや同時の呼び出しがありうる。同時に 2 回呼ばれて 2 回目が `ExistsError` になったときは、表の「同じ head」の行として扱い直す)。
+- `review.NewLinkProposal` (新、`internal/domain/review/link.go`) が値の形 (番号の範囲・node id・ブランチは `ValidRef` の形・oid は 40 か 64 の 16 進・作者は login の形・題は `MaxPRTitle` で切る) を確かめる。表の 1 行目で、git に渡す前に呼ぶ。
 - 返すのは `ChangeResult` (design-ui.md 4 章: `link_proposal` と `next_action`)。
 
 ### 3.3 案がある変更でできること (質問 2 の A)
@@ -127,15 +129,17 @@ query LinkPR($o: String!, $n: String!, $num: Int!) {
 ```
 
 - 値はすべて形を確かめる (`PullRequestHead` と同じ: node id・ブランチ・oid・login の形、題は 256 文字で切って termsafe)。PR が無いときは `*APIError`。
-- `internal/ghsync` の adapter が `review.LinkRead` (新) に写す。`app` のポート `SyncReader` に `ReadLinkPR(ctx, owner, name, number) (review.LinkRead, review.GitHubRate, error)` を足す。上限の休み (`paused`) は今の `readTheirs` と同じに扱う。
+- `internal/ghsync` の adapter が `review.LinkRead` (新) に写す。`app` のポート `PRReader` (`internal/app/sync.go`) に `ReadLinkPR(ctx, owner, name, number) (review.LinkRead, review.GitHubRate, error)` を足す。上限の休み (`paused`) は今の `readTheirs` と同じに扱う。
 
 ### 4.2 開く (`app.Sync.PrepareLink(ctx, by, changeRef) (readmodel.LinkPreview, error)`)
 
 書き手は `actor.OpApproveLink` (user だけ、5.1)。store を読む段 (純粋な関数 `linkGate`、`approval_gate.go`) と GitHub を読む段の 2 つ。開かないときは `LinkBlockedError{Reasons}` で、わけを全部並べる (`whyNot` が展開する)。
 
+**読む先** (GitHub を読む前): `repo_meta` の `owner/name` が、`user:web` で範囲 (`WithScope`) があればその範囲と、無ければ登録のリポジトリ (`Sync.WithRegisteredRepo`。TUI と web の `Sync` にも配線する) と同じときだけ読む。登録が無い・違うときは `ErrTheirsUnregistered` (今の文) で開かない。`repo_meta` と案の行は sandbox から書けるので、それだけで読む先を決めない。下の「登録」は、この確かめた `owner/name` を指す。
+
 store の段 (`approval show` と `approval list` も同じ判定):
 
-- 変更が `open` の自分の変更で、未承認の案がある (無ければ `ErrNoLinkProposal`)
+- 変更に生きている案がある (無ければ `ErrNoLinkProposal`)
 - `repo_meta` の `owner/name` が案の `repo` と同じ (大文字小文字を問わない)
 - 終わっていない送り出しが無い (`unfinishedOps`)
 - 案の head・base が変更の head・base と同じ
@@ -152,6 +156,7 @@ GitHub の段 (`ReadLinkPR` の値):
 | 手元に head のブランチが無い | `MineNoBranch` の文 |
 | ほかの閉じていない変更がこの PR に結ばれている | `ErrLinkedElswhere` |
 
+- Issue の受け入れ条件の「head が変わっていれば承認できない」は、head のブランチが違う (上の表) か、画面を開いた後に oid が変わった (4.3 の指紋) ときと読む。
 - head の oid が案のときと違うだけなら開く。画面に「案の後に push されています (案 abc1234 → 今 def5678)」の注記を出す (決めること 1)。
 - 返す `LinkPreview` (`internal/readmodel/link.go`、新): 変更の id・リポジトリ・番号・node id・題 (`termsafe.Text`)・head・base・head の oid・案のときの oid・作者の login・viewer の login と id・案の書き手と時刻・注記・指紋 (4.3)。
 
@@ -181,22 +186,27 @@ GitHub の段 (`ReadLinkPR` の値):
 - 案を捨てる (`DiscardLinkProposal`) は `user:tui` だけ (ADR 0112 の 2: 捨てるのは TUI)。中で `by != actor.UserTUI` を断る。
 - 両方とも `mineOnly` に入れる (ほかの人の PR の変更では `ErrTheirs`)。
 
-### 5.2 共通の核 (`app.Sync.approveLink(ctx, by, pv, record func(Tx, approvalID string, at time.Time) error)`)
+### 5.2 共通の核 (`app.Sync.approveLink(ctx, by, pv, want string, record func(Tx, approvalID string, at time.Time) error) error`)
 
-1. `ReadLinkPR` で読み直し、4.2 の GitHub の段をもう一度確かめ、指紋を作り直す。`pv.Fingerprint` と違えば `ErrChanged` (何も書かない)。
-2. 書き込みのトランザクションで: 変更・案・`repo_meta` を読み直して 4.2 の store の段を確かめ、閉じていない変更の結び付きをもう一度確かめ、今の `s.link(tx, c, m, pr)` (署名して `SetPRLink`、`published` に) を呼ぶ。案の行に承認の id・書き手・時刻・指紋を書く (`Tx.ApproveLinkProposal`)。`record` があれば同じトランザクションで呼ぶ。
-3. 書いた後に `syncPR` で取り込む (今の `LinkPR` と同じ)。取り込みが失敗しても結び付きは残し、エラーだけを返す。
+`want` は比べる指紋 (TUI は `pv.Fingerprint`、Web は challenge の値)。核は結ぶだけで、取り込みはしない。
+
+1. 読む先を 4.2 のとおり確かめ、`ReadLinkPR` で読み直し、4.2 の GitHub の段をもう一度確かめ、指紋を作り直す。`want` と違えば `ErrChanged` (何も書かない)。
+2. 署名する `review.OpenPR` (番号・node id・head・base・題) は、1 の GitHub の読み (指紋と同じ値) から作る。案の行の値からは作らない。
+3. 書き込みのトランザクションで: 変更・案・`repo_meta` を読み直し、変更の id・head・base と `repo_meta` が指紋の値と同じこと、生きている案があり、その番号・node id・head・base が指紋の値と同じこと (違えば `ErrChanged`)、閉じていない変更の結び付きを確かめ、今の `s.link(tx, c, m, pr)` (署名して `SetPRLink`、`published` に) を呼ぶ。案の行に承認の id・書き手・時刻・指紋を書く (`Tx.ApproveLinkProposal`)。`record` があれば同じトランザクションで呼ぶ。
+
+取り込み (`syncPR`) は核の外で呼ぶ (5.3・5.4)。取り込みが失敗しても結び付きは残る。
 
 ### 5.3 TUI (`app.Sync.ApproveLink(ctx, by, pv) (readmodel.SyncResult, error)`)
 
-- `by` は `user:tui` だけ (Web は 5.4 の口から)。核を `record` なしで呼ぶ。
+- `by` は `user:tui` だけ (Web は 5.4 の口から)。核を `record` なしで呼び、結べたら `syncPR` で取り込む (今の `LinkPR` と同じ)。取り込みのエラーは結べた後のものとして返す (TUI は今の `L` の後と同じに出す)。
 
 ### 5.4 Web (`Publish.ApprovalDigests`・`ApproveVerified` の `readmodel.LinkPreview`)
 
 - `opOf` は `OpApproveLink`。`planOf` (outbox の計画) には入れず、`ApprovalDigests` と `ApproveVerified` の先頭で `LinkPreview` を分けて `p.sync` に渡す (`p.sync` が nil なら画面を開かない)。
 - `ApprovalDigests`: store の段を確かめ、`ChallengeItem{Change, Kind: "link_pr", Fingerprint: pv.Fingerprint}` を返す (GitHub は画面を作るときに読んだ。読み直さない)。`screenKinds` に `link_pr` を足す。
 - `ApproveVerified`: 今と同じ順で、本人確認の結果・challenge・自分の部分・`repo_meta` の範囲を確かめ、`proof.take(scope, change, "link_pr")` の指紋を核の 1 の比べに使う (`pv.Fingerprint` ではなく challenge の値と比べる)。`record` で `web_approvals` に `kind = 'link_pr'`・`fingerprint`・`approval_id` (案の承認の id)・今と同じ本人確認の値と `challenge_input` を書く。返す outbox の操作は空。
-- 承認の後の取り込みは書き手 `user:web` の `syncPR` (`OpSync` は `webOps` にある)。
+- 承認の後の取り込みは、webui が `ApproveVerified` の成功の後に、新しい口 `Publish.SyncLinked(ctx, user:web, change) (readmodel.SyncResult, error)` (中で `p.sync.syncPR`、`OpSync` は `webOps` にある) を呼ぶ。webui の `Publisher` interface に足す。失敗しても承認は済んだものとして出し、その画面に「結びました。取り込みに失敗しました: …」を出す。
+- webui の `repoOf(preview)` (`internal/webui/approve.go`) に `LinkPreview` の分岐 (`pv.Repo`) を足す。無いと `begin` で画面が外れる。
 
 ### 5.5 記録 (`approval show` の `recorded`)
 
@@ -206,9 +216,10 @@ GitHub の段 (`ReadLinkPR` の値):
 ## 6. 上限と信用しないもの (セキュリティ)
 
 - **エージェントは結べない**: 署名を書く `s.link` を呼ぶのは `LinkPR`・`startFromPR`・`approveLink` だけ (`internal/archtest` に表を足す)。`approveLink` は `OpApproveLink` を確かめ、表でエージェントを断る。MCP・CLI の面 (`AgentSync`) に `PrepareLink`・`ApproveLink`・`DiscardLinkProposal` を出さない (`agentface_test.go`)。
-- **読む先**: エージェントの読みは登録の `owner/name` だけ (今の `startTheirs`)。承認の読みは `repo_meta` で、案の `repo` と同じときだけ読む。案の行の `repo` から読む先を決めない。
+- **読む先 (エージェント)**: エージェントの読みは登録の `owner/name` だけ (今の `startTheirs`)。案の行の `repo` から読む先を決めない。
 - **案の行は信用しない**: 2 章の最後。案を DB で書き換えても、画面は GitHub の値で作り、番号・node id・head・base が案と GitHub と変更の 3 つで同じときだけ開く。DB に直に足した結び付き (署名なし) は今と同じく使わない。
-- **人が見たものだけを承認**: 指紋に head の oid と viewer の id を含め、開くときと承認の直前の読みで比べる (Web は challenge の指紋と)。
+- **人が見たものだけを承認**: 指紋に head の oid と viewer の id を含め、開くときと承認の直前の読みで比べる (Web は challenge の指紋と)。署名する PR は承認の直前の GitHub の読みから作り、トランザクションの中で案の行を書き換えられても、指紋と違えば結ばない (5.2)。
+- **読む先**: 承認の画面の読みは、範囲か登録のリポジトリと `repo_meta` が同じときだけ (4.2)。Web が一覧を作るたびに読むので、sandbox が書いた `repo_meta` で読む先を変えさせない。
 - **GitHub の文字列**: 題と作者は termsafe を通し、題は 256 文字、作者は login の形。エラーの文に出す値も termsafe (`Visible`)。
 - **大きさ**: 読みは query 1 回、コミットは数だけを読む。案は変更ごとに 1 行、エージェントの読みの回数の上限で増え方が決まる。
 - **refs**: 承認の前も後も、エージェントの入口から refs を書かない。ブランチを動かすのは人 (質問 3)。
@@ -220,7 +231,7 @@ GitHub の段 (`ReadLinkPR` の値):
 
 - 決めたこと: (1) エージェントは自分の PR の取り込みの案を置ける。結び付きへの署名は人の承認だけ (5.1 の表で ADR 0101 の表に 2 行足す)。(2) ADR 0112 の表の「取り込み」を「本人確認つきの `link_pr` の承認だけ ○」に。今の `L`・`N` は TUI だけのまま。(3) ADR 0108 の 7 は変えない: 案の間は GitHub を読む取り込みをしない。エージェントの最初の読みは、ほかの人の PR を始めるときと同じ扱い。
 - 理由: 承認の場所を 1 つにする。読む先を人が承認した結び付きだけにする守りを崩さない。
-- 結果: 承認の記録の種類が 2 つになる (outbox・`link_pr`)。#168 の ADR 0116 (Web の選び) も ADR 0112 の表の別の行を改める。番号は先に入る方から。
+- 結果: 承認の記録の種類が 2 つになる (outbox・`link_pr`)。#168 の ADR 0116 (Web の選び) も ADR 0112 の表の別の行を改める。
 
 ## 8. ほかの設計との関係と順番
 

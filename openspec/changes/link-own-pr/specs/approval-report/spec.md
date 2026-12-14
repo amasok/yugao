@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 承認の中身に取り込みの案の画面を出す
-`approval show --json` と MCP の `get_approval` の版 2 は、未承認の取り込みの案がある変更に `kind: "link_pr"` (`tui_key` は `L`) の画面を、案の値を `link` に、`left_to_tui` に `viewer`・`pr_author`・`pr_head` を、`checked_on_github: false` で出し、その変更の `publish_pr` は開かず `why_not` に承認待ちを出す (MUST)。版 1 では `link_pr` を出さず `hidden_screens` に数える。`approval list` と `list_approvals` も同じ判定と版の扱いにする。GitHub に問い合わせない。
+`approval show --json` と MCP の `get_approval` の版 2 は、生きている取り込みの案 (`open` の変更の未承認の案) がある変更に `kind: "link_pr"` (`tui_key` は `L`) の画面を、案の値を `link` に、`left_to_tui` に `viewer`・`pr_author`・`pr_head` を、`checked_on_github: false` で出し、その変更の `publish_pr` は開かず `why_not` に承認待ちを出す (MUST)。版 1 では `link_pr` を出さず `hidden_screens` に数える。`approval list` と `list_approvals` も同じ判定と版の扱いにする。GitHub に問い合わせない。
 根拠: 実装で書く (link-own-pr の design-ui.md 3 章)
 
 #### Scenario: 案の画面

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: Web で取り込みの案を承認する
-`yugao web` は、未承認の取り込みの案がある変更に、番を問わず `link_pr` の画面を出し、ほかの画面と同じ本人確認でまとめて承認できる (MUST)。challenge には画面を作ったときの指紋を入れ、承認の直前に GitHub から読み直して作った指紋が challenge の指紋と違えば承認しない。承認すると TUI と同じ署名で結び、`web_approvals` に種類 `link_pr` と指紋の行を書き、outbox には何も積まず、その後に変更を取り込む。Web では今の `L`・`N` の取り込みと案を捨てることはできない。
+`yugao web` は、生きている取り込みの案 (`open` の変更の未承認の案) がある変更に、番を問わず `link_pr` の画面を出し、ほかの画面と同じ本人確認でまとめて承認できる (MUST)。challenge には画面を作ったときの指紋を入れ、承認の直前に GitHub から読み直して作った指紋が challenge の指紋と違えば承認しない。承認すると TUI と同じ署名で結び、`web_approvals` に種類 `link_pr` と指紋の行を書き、outbox には何も積まず、その後に変更を取り込む (取り込みが失敗しても承認と結び付きは残る)。Web では今の `L`・`N` の取り込みと案を捨てることはできない。
 根拠: 実装で書く (link-own-pr の design.md 5.4、design-ui.md 2 章、ADR 0117)
 
 #### Scenario: Web で承認して返信を送る
