@@ -94,7 +94,7 @@ type UpdateDescriptionInput struct {
 	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Title  *string `json:"title,omitempty" jsonschema:"新しい題 (1 行・256 字まで)"`
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
-	// Discard takes the proposal of rewriting the pull request away (openspec/changes/pr-edit
+	// Discard takes the proposal of rewriting the pull request away (openspec/changes/archive/2026-12-15-pr-edit
 	// design-ui.md 5 章): not with title or body.
 	Discard bool `json:"discard,omitempty" jsonschema:"true で、PR を出した後の書き換えの案を消す (title・body と一緒には渡せない)"`
 }
@@ -120,7 +120,7 @@ var ToolNames = []string{
 }
 
 // ListApprovalsInput is list_approvals's input: the schema version only (openspec/changes/
-// archive/2026-12-14-approval-list design.md 1 章, openspec/changes/pr-edit design-ui.md 4 章).
+// archive/2026-12-14-approval-list design.md 1 章, openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章).
 // It takes no path, folder or repository, so it reads no repository but the server's.
 type ListApprovalsInput struct {
 	SchemaVersion *int `json:"schema_version,omitempty" jsonschema:"出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える"`
@@ -130,7 +130,7 @@ type ListApprovalsInput struct {
 // design.md 1 章). It takes no writer, path or folder.
 type ApprovalInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリの今のブランチの変更"`
-	// SchemaVersion is the version of the output asked for (openspec/changes/pr-edit
+	// SchemaVersion is the version of the output asked for (openspec/changes/archive/2026-12-15-pr-edit
 	// design-ui.md 3 章): left out is the latest; 0 is refused.
 	SchemaVersion *int `json:"schema_version,omitempty" jsonschema:"出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の画面を出さず hidden_screens に数える"`
 }

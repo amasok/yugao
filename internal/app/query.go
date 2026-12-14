@@ -339,7 +339,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 			return err
 		}
 		// One's own: GitHub's title and body as copied, and the proposal of rewriting them
-		// (openspec/changes/pr-edit design.md 3.3).
+		// (openspec/changes/archive/2026-12-15-pr-edit design.md 3.3).
 		snap, ok, err := tx.PRSnapshot(c.ID)
 		if err != nil {
 			return err
@@ -369,7 +369,7 @@ func editState(tx ReadTx, id review.ChangeID, snap review.PRSnapshot) (*readmode
 // Describe is the result of changing a change's title and description (update_description,
 // review describe): the change as a list shows it and, for one's own published change, the
 // proposal of rewriting its pull request now in the store with what is next
-// (openspec/changes/pr-edit design-ui.md 5 章).
+// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章).
 func (q *Query) Describe(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.DescribeResult, error) {
 	v, err := q.view(ctx, changeRef)
 	if err != nil {

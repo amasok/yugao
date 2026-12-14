@@ -184,7 +184,7 @@ type ChangeDetail struct {
 	// PR is the pull request as the last sync read it (published changes, after a sync).
 	PR *PRState `json:"pr,omitempty"`
 	// PREdit is the proposal of rewriting the pull request's title and body (one's own
-	// published change, openspec/changes/pr-edit design.md 3.3): nothing is sent until the
+	// published change, openspec/changes/archive/2026-12-15-pr-edit design.md 3.3): nothing is sent until the
 	// user approves it.
 	PREdit *PREditState `json:"pr_edit,omitempty"`
 	// ProposedReviewers are the names the agent proposed to ask to review

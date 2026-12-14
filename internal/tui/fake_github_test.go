@@ -213,10 +213,17 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	gh.State, gh.ReviewDecision, gh.ChecksState, gh.MergeState = ps.State, ps.ReviewDecision, ps.Checks.State, ps.MergeState
 	gh.SyncedAt = &now
 	c.ov.GH, c.ov.PR = &gh, ps
+	cp := *ps
 	if pr.merged {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub
+	} else {
+		// The overview of a published change has GitHub's title and body as copied
+		// (readmodel.PRState.WithMine): the pull request was made with the change's, and
+		// yugao's one marker at the end of the body. The sync's result has not.
+		ov := *ps
+		ov.External, ov.Title, ov.Body, ov.Markers = true, c.ov.Title, termsafe.TextOf(review.CanonBody(c.ov.Body.String())), 1
+		c.ov.PR = &ov
 	}
-	cp := *ps
 	return &cp, nil
 }
 

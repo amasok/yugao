@@ -281,9 +281,6 @@ func whyNotWeb(in app.WebScreenIn) []string {
 			if (e.Before != nil && e.Before.Truncated) || (e.After != nil && e.After.Truncated) {
 				cut = true
 			}
-			// The page does not draw a rewrite's before, after and diff yet
-			// (openspec/changes/pr-edit tasks c.7): what would be signed is not shown.
-			add("書き換えの中身をブラウザでまだ出せません (edit)")
 		}
 	}
 	if g := in.Screen.GitHub; g != nil && g.BodyDiffCut {

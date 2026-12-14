@@ -7,7 +7,7 @@
 
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
-  const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る" };
+  const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る", edit_pr: "題と本文の書き換え" };
   const $ = (id) => document.getElementById(id);
   let screens = [];
   const opened = new Set();
@@ -196,6 +196,38 @@
     parent.appendChild(dd);
   }
 
+  // showEdit draws a rewrite of the pull request's title and body (edit_pr,
+  // openspec/changes/archive/2026-12-15-pr-edit design-ui.md 2 章): the title before and after, the body's
+  // lines from before to after (g.body_diff, each line by textContent), and the after's
+  // body whole. What came from GitHub (the before, a field not changed) is marked.
+  function showEdit(d, e, g) {
+    const before = e.before || {}, after = e.after || {};
+    dl(d, "直すとき", "案を直す・捨てるのは TUI の E で行います");
+    if (e.set_title) {
+      dl(d, "題 (前)", before.title, before.title_external);
+      dl(d, "題 (後)", after.title, after.title_external);
+    } else {
+      dl(d, "題 (変えない)", before.title, before.title_external);
+    }
+    if (!e.set_body) {
+      dl(d, "本文", "変えない");
+      return;
+    }
+    d.appendChild(el("dt", "本文の差分 (前 → 後)"));
+    const dd = el("dd");
+    const pre = el("pre", undefined, "diff");
+    for (const l of (g && g.body_diff) || []) {
+      const mark = l.op === "+" ? "+ " : l.op === "-" ? "- " : "  ";
+      const cls = l.op === "+" ? "add" : l.op === "-" ? "del" : "keep";
+      pre.appendChild(el("span", mark + l.text, cls));
+    }
+    dd.appendChild(pre);
+    d.appendChild(dd);
+    dl(d, "書き換えた後の本文 (全文、文字のまま、" + after.bytes + " バイト)", after.body + "\n", after.body_external);
+    if (e.inherited_markers) dl(d, "引き継ぐ yugao の印", e.inherited_markers + " つ");
+    if (e.stale) dl(d, "注意", "案を作った後に GitHub で変わりました");
+  }
+
   function show(sc) {
     current = sc;
     opened.add(sc.id);
@@ -235,6 +267,7 @@
       if (sd.send_mode) dl(d, "送り方", sd.send_mode);
       if (sd.method) dl(d, "merge の方法", sd.method);
       if (sd.path) dl(d, "場所", sd.path + ":" + (sd.line || ""));
+      if (sd.edit) showEdit(d, sd.edit, s.github);
     }
     const g = s.github;
     if (g) {
@@ -249,6 +282,8 @@
       dl(d, "承認した人", (g.approvers || []).join(", "));
       if (g.unshown) dl(d, "見せていないもの", g.unshown + " 件");
       if (g.pending_review) dl(d, "pending review", g.pending_review.comments + " 件");
+      dl(d, "PR の node id", g.pr_node_id);
+      if (g.read_at) dl(d, "GitHub を読んだ時刻", new Date(g.read_at).toLocaleString());
     }
     for (const w of s.warnings || []) dl(d, "注意", w);
     for (const c of s.changed || []) dl(d, "前の承認から変わったもの", c);

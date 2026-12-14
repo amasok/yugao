@@ -10,7 +10,7 @@ import (
 )
 
 // ReadOnly.ApprovalCandidates reads the rewrite's proposal and its unfinished operations
-// by kind (openspec/changes/pr-edit tasks c.3): the proposal's writer and time, whether
+// by kind (openspec/changes/archive/2026-12-15-pr-edit tasks c.3): the proposal's writer and time, whether
 // GitHub's copy moved since it was made, and edit_pr apart from the others.
 func TestApprovalCandidatesReadsTheRewrite(t *testing.T) {
 	t.Parallel()

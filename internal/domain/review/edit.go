@@ -13,7 +13,7 @@ import (
 )
 
 // The rewriting of a pull request's title and body after it is opened (#166,
-// openspec/changes/pr-edit design.md 3 章): a proposal (PREdit) is put by an agent or the
+// openspec/changes/archive/2026-12-15-pr-edit design.md 3 章): a proposal (PREdit) is put by an agent or the
 // user without sending anything; the user approves it on the confirmation screen.
 
 // PREdit is the proposal of rewriting a published change's pull request (pr_edits, one a

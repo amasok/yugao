@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The entry points' side of rewriting a pull request (#166, openspec/changes/pr-edit tasks
+// The entry points' side of rewriting a pull request (#166, openspec/changes/archive/2026-12-15-pr-edit tasks
 // c.1〜c.3): get_review's pr and pr_edit, update_description's result, and the store's stage
 // of the rewrite's screen shared by approval show and the list.
 

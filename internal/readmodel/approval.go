@@ -23,7 +23,7 @@ import (
 // (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章). It is read only: nothing in it
 // is checked on GitHub, and the record's signature is not checked. Within one
 // SchemaVersion no key is removed or renamed and no meaning or set of values changes.
-// Version 2 (openspec/changes/pr-edit design-ui.md 3 章) adds the screen edit_pr, the
+// Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) adds the screen edit_pr, the
 // operation update_pr and left_to_tui pr_text; version 1 is still written on request,
 // without the edit_pr screens (counted in HiddenScreens).
 type Approval struct {
@@ -69,7 +69,7 @@ const (
 	ScreenRespond = "respond_pr"
 	ScreenMerge   = "merge_pr"
 	ScreenReview  = "review_pr"
-	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/pr-edit).
+	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit).
 	ScreenEdit = "edit_pr"
 )
 
@@ -212,7 +212,7 @@ type ApprovalSend struct {
 	Side          string             `json:"side,omitempty"`
 	StartLine     int                `json:"start_line,omitempty"`
 	Line          int                `json:"line,omitempty"`
-	// Edit is update_pr's rewrite (openspec/changes/pr-edit design-ui.md 3 章).
+	// Edit is update_pr's rewrite (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
 }
 
@@ -477,7 +477,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
 		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
 	case in.Edit != nil:
-		// The rewrite of the title and body (openspec/changes/pr-edit design-ui.md 2・3 章):
+		// The rewrite of the title and body (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 2・3 章):
 		// what is sent is the after; the writer is the store's, never the text's.
 		pv := in.Edit
 		s.Reapprove = new(pv.Reapprove)

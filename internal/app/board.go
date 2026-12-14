@@ -118,6 +118,20 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			}
 			out.PR.WithTheirs(c, snap, 0)
 		}
+		if !c.IsTheirs() && c.State == review.StatePublished {
+			// One's own: GitHub's title and body as copied, and the proposal of rewriting
+			// them (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.1・1.2).
+			snap, ok, err := tx.PRSnapshot(c.ID)
+			if err != nil {
+				return err
+			}
+			if ok && out.PR != nil {
+				out.PR.WithMine(snap)
+			}
+			if out.PREdit, err = editState(tx, c.ID, snap); err != nil {
+				return err
+			}
+		}
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb, err = q.opsOf(tx, c.ID)
 		return err
 	})

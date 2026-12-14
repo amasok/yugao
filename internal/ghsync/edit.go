@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/github"
 )
 
-// Rewriting a pull request's title and body (#166, openspec/changes/pr-edit design.md 6 章):
+// Rewriting a pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 6 章):
 // the read again before a rewrite is sent, and the rewrite. GitHub's title and body are
 // compared here with the payload (NormalizeNL'd) and only what came of it is handed out, so
 // that the raw text is never shown without termsafe. Whether to send app.Publish decides;

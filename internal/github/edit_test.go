@@ -10,7 +10,7 @@ import (
 )
 
 // The read of a pull request's title and body, and their rewrite with only the fields
-// given (#166, openspec/changes/pr-edit design.md 6 章).
+// given (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 6 章).
 func TestPullRequestTextAndUpdate(t *testing.T) {
 	f, p, c := fakePulls(t)
 	ctx := context.Background()

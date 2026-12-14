@@ -120,6 +120,9 @@ type CrossRow struct {
 	HandedOffAt    time.Time `json:"handed_off_at,omitzero"`
 
 	Mark string `json:"mark"`
+	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
+	// ✎, openspec/changes/archive/2026-12-15-pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
+	Edit bool `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -154,6 +157,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Checks:         oneOf(c.Checks, true, "SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"),
 		SyncedAt:       c.SyncedAt,
 		HandedOffAt:    c.HandedOffAt,
+		Edit:           c.Edit,
 	}
 	r.Mark = MarkOf(c)
 	return r

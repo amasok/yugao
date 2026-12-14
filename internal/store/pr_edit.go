@@ -10,7 +10,7 @@ import (
 )
 
 // The proposal of rewriting a published change's pull request (pr_edits, #166,
-// openspec/changes/pr-edit design.md 2 章・3 章): one row a change. Anyone who can write
+// openspec/changes/archive/2026-12-15-pr-edit design.md 2 章・3 章): one row a change. Anyone who can write
 // the .git directory can write it: the writer is shown, never trusted, and what is sent is
 // what the user approved on the confirmation screen.
 

@@ -948,8 +948,9 @@ func (m *Model) atTop() bool {
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
 	snd, rsnd, pub := viewOf[*sendView](m), viewOf[*reviewSendView](m), viewOf[*pubView](m)
+	ed := viewOf[*editView](m)
 	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
-		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy)
+		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy) || (ed != nil && ed.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.

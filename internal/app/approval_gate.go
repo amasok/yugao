@@ -34,7 +34,7 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 // approval it would discard has a held or a failed operation. A rewrite's screen
 // (edit_pr) looks at the rewrites only, the others at every other approval: approving one
 // never discards a held rewrite (canRespond refuses while one is there,
-// openspec/changes/pr-edit design.md 4.5).
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4.5).
 func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	edit := kind == outbox.ApprovalEdit
 	var latest string
@@ -113,7 +113,7 @@ func reviewGate(c review.Change, s opsState, again bool, pr prSeen) error {
 }
 
 // editSeen is a change's proposal of rewriting its pull request as the gates look at it
-// (openspec/changes/pr-edit design-ui.md 3・4 章): whether there is one, whether a field it
+// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3・4 章): whether there is one, whether a field it
 // changes moved on the store's copy since (design.md 4.2 の 1), and whether it changes a
 // body whose copy was cut (4.2 の 3).
 type editSeen struct {

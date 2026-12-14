@@ -736,6 +736,8 @@ func (m *Model) overviewOutbox(w int) []string {
 		title, again = "レビューを送る", "S"
 	case m.merging():
 		title, again = "merge", "M"
+	case m.editing():
+		title, again = "題と本文を書き換える (#"+itoa(ov.PRNumber)+")", "E"
 	}
 	progress := " " + strings.Join(parts, " → ")
 	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
@@ -824,6 +826,21 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		return m.prepareMerge(), true
+	case "E":
+		// The rewrite of the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
+		// design-ui.md 1.1): one's own published change only.
+		if m.opt.Publish == nil {
+			return nil, true
+		}
+		if ov.State != "published" || isTheirs(ov.BoardItem) {
+			m.setStatus("PR を出した後の自分の変更だけ書き換えられます")
+			return nil, true
+		}
+		if m.unfinishedOutbox() && !m.stuck() {
+			m.setStatus("送っている途中です。終わってから開いてください")
+			return nil, true
+		}
+		return m.prepareEdit(), true
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true

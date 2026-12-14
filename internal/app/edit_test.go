@@ -13,7 +13,7 @@ import (
 )
 
 // Rewriting a published change's pull request's title and body (#166,
-// openspec/changes/pr-edit design.md 3〜6 章, design-ui.md 8 章「案を置く」「画面」「送り出し」
+// openspec/changes/archive/2026-12-15-pr-edit design.md 3〜6 章, design-ui.md 8 章「案を置く」「画面」「送り出し」
 // 「書き手」) on the hub's fake GitHub and the real store.
 
 // editable is a published change whose pull request's title and body were synced.

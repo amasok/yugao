@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 13 (#166, openspec/changes/pr-edit design.md 2 章): pr_edits, the title and
+// Migration 13 (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 2 章): pr_edits, the title and
 // body of pr_snapshots, and the outbox made again with ('edit_pr','update_pr').
 
 // rowsDump is every row query gives, each column formatted, one line a row.

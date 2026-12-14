@@ -74,7 +74,7 @@ func TestGetApproval(t *testing.T) {
 	if res := call(t, cs, "get_approval", map[string]any{"change": "no-such-branch"}, nil); !res.IsError {
 		t.Errorf("unknown change = %s", text(res))
 	}
-	// schema_version (openspec/changes/pr-edit design-ui.md 3 章): 1 is written as asked;
+	// schema_version (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章): 1 is written as asked;
 	// anything but 1 and 2 is an input error.
 	var v1 readmodel.Approval
 	mustCall(t, cs, "get_approval", map[string]any{"change": id, "schema_version": 1}, &v1)

@@ -57,7 +57,7 @@ var selectorRules = []selectorRule{
 	// openspec/changes/archive/2026-12-04-review-response design.md 5.5, 6.6.
 	{pkg: "", names: []string{"ApproveMerge"}, allowed: []string{"internal/tui", "internal/app"},
 		why: "only the TUI approves a merge (the user)"},
-	// openspec/changes/pr-edit design.md 4〜6 章: only the sender rewrites a pull request's
+	// openspec/changes/archive/2026-12-15-pr-edit design.md 4〜6 章: only the sender rewrites a pull request's
 	// title and body, only the user's entry points open its screen, and only the TUI
 	// approves it here (the browser through ApproveVerified).
 	{pkg: "internal/github", names: []string{"UpdatePullRequest", "PullRequestText"},

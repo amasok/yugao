@@ -42,6 +42,7 @@ type ChangeOps interface {
 	HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error)
 	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
 }
 
 // Threads is Options.Review (*app.Review).
@@ -92,12 +93,20 @@ type Merger interface {
 	ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) ([]outbox.Op, error)
 }
 
+// Rewriter is the screen of rewriting a published pull request's title and body (edit.go,
+// openspec/changes/archive/2026-12-15-pr-edit design-ui.md 1.2).
+type Rewriter interface {
+	PrepareEdit(ctx context.Context, by actor.Actor, changeRef string) (readmodel.EditPreview, error)
+	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)
+}
+
 // Publisher is Options.Publish (*app.Publish).
 type Publisher interface {
 	PRPublisher
 	ReviewSender
 	Responder
 	Merger
+	Rewriter
 }
 
 // PRSyncer syncs the change's pull request and links one to it (github.go, response.go).
