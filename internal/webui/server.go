@@ -87,6 +87,11 @@ type Options struct {
 	// (design-open.md 2.3): the web's process opens it, with its own environment. nil:
 	// open is refused (no_browser).
 	OpenURL func(url string) error
+	// HomeMark is HomeMark of the environment the web runs with: a request of the socket
+	// whose mark differs (an opener with other folders of the tool's own files) is
+	// refused (other_home). Set it whenever the sockets are served; "" (the tests) takes
+	// every mark.
+	HomeMark string
 
 	// afterFunc makes the idle stop's timer: time.AfterFunc unless a test sets its own,
 	// which it fires itself (so a loaded machine does not stop the server early, #149).

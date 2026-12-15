@@ -2,15 +2,19 @@ package webui
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The socket's exchange (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.3): one line of
@@ -51,12 +55,27 @@ const (
 	CodeBadAnswer     = "bad_answer"      // the opener's: the answer was not of the form
 	CodeUnopened      = "cannot_open"     // a section that does not open, for no state known
 	CodeSocketTooLong = "socket_too_long" // the server's: the socket's path is too long
+	CodeOtherHome     = "other_home"      // the server's: the opener's HomeMark is not the web's
 )
 
 type socketRequest struct {
 	V    int    `json:"v"`
 	Op   string `json:"op"`
 	Path string `json:"path"`
+	// Home is the opener's HomeMark: the web answers only an opener of its own folders.
+	Home string `json:"home,omitempty"`
+}
+
+// HomeMark is a mark of the folders of the tool's own files in e (xdg.OwnDirs: the
+// settings, which list the registered repositories, the data and the cache), not the
+// paths themselves: an opener asks only a web that runs with the same folders.
+func HomeMark(e env.Env) string {
+	h := sha256.New()
+	for _, d := range xdg.OwnDirs(e) {
+		h.Write([]byte(d))
+		h.Write([]byte{0})
+	}
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 type socketAnswer struct {
@@ -88,6 +107,7 @@ var (
 	tSockNewer         = i18n.New("この yugao より新しい store です", "the store is newer than this yugao")
 	tSockNoMeta        = i18n.New("GitHub の名前がまだありません。TUI で開いてください", "no GitHub name yet; open it in the TUI")
 	tSockBare          = i18n.New("bare の形は、まだ web で開けません。TUI で開いてください", "a bare form cannot be opened in the web yet; open it in the TUI")
+	tSockOtherHome     = i18n.New("動いている yugao web は、ほかの設定フォルダ (XDG_CONFIG_HOME など) で起動されたものなので使いません。その yugao web を止めてから (前で動かしたものは ctrl+c、裏で起こされた yugao web --serve はそのプロセスを止める。15 分なにもしなければ止まります)、もう一度試してください", "the running yugao web was started with other settings folders (XDG_CONFIG_HOME and the like), so it is not used; stop that yugao web (ctrl+c where it runs, or stop the process of yugao web --serve started in the background; it stops after 15 minutes unused) and try again")
 	tSockState         = i18n.New("そのリポジトリを開けません (%s)", "cannot open that repository (%s)")
 )
 
@@ -95,7 +115,7 @@ var codeTexts = map[string]i18n.Text{
 	CodeBadPath: tSockBadPath, CodeBadRequest: tSockBadRequest, CodeNoChange: tSockNoChange, CodeBusy: tSockBusy,
 	CodeNotRegistered: tSockNotRegistered, CodeNoBrowser: tSockNoBrowser, CodeNotRunning: tSockNotRunning,
 	CodeUnsafeSocket: tSockUnsafe, CodeUnsupported: tSockUnsupported, CodeNoSocket: tSockNoSocket,
-	CodeBadAnswer: tSockBadAnswer, CodeUnopened: tSockUnopened, CodeSocketTooLong: tSockTooLong,
+	CodeBadAnswer: tSockBadAnswer, CodeUnopened: tSockUnopened, CodeSocketTooLong: tSockTooLong, CodeOtherHome: tSockOtherHome,
 	readmodel.WebHeld: tSockHeld, readmodel.WebLimit: tSockLimit, readmodel.CrossOlder: tSockOlder,
 	readmodel.CrossNewer: tSockNewer, readmodel.WebNoMeta: tSockNoMeta, readmodel.WebBare: tSockBare,
 }

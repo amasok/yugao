@@ -92,7 +92,7 @@ func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, err
 			unsafe = true
 			continue
 		}
-		return exchange(ctx, conn, op, path)
+		return exchange(ctx, conn, socketRequest{V: 1, Op: op, Path: path, Home: HomeMark(e)})
 	}
 	if unsafe {
 		return socketAnswer{}, socketError(l, CodeUnsafeSocket)
@@ -105,7 +105,7 @@ func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, err
 }
 
 // exchange sends the one line of the request and reads the one line of the answer.
-func exchange(ctx context.Context, conn *net.UnixConn, op, path string) (socketAnswer, error) {
+func exchange(ctx context.Context, conn *net.UnixConn, req socketRequest) (socketAnswer, error) {
 	defer conn.Close()
 	l := i18n.Default()
 	deadline := time.Now().Add(socketAnswerWait)
@@ -115,7 +115,7 @@ func exchange(ctx context.Context, conn *net.UnixConn, op, path string) (socketA
 	_ = conn.SetDeadline(deadline)
 	stop := context.AfterFunc(ctx, func() { _ = conn.SetDeadline(time.Unix(1, 0)) })
 	defer stop()
-	b, err := json.Marshal(socketRequest{V: 1, Op: op, Path: path})
+	b, err := json.Marshal(req)
 	if err != nil || len(b) >= maxSocketRequest {
 		return socketAnswer{}, socketError(l, CodeBadPath)
 	}
@@ -134,6 +134,10 @@ func exchange(ctx context.Context, conn *net.UnixConn, op, path string) (socketA
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&a); err != nil || a.V != 1 {
 		return socketAnswer{}, socketError(l, CodeBadAnswer)
+	}
+	if a.Error == CodeOtherHome {
+		// The opener's own words: how to stop the web of other folders.
+		return socketAnswer{}, socketError(l, CodeOtherHome)
 	}
 	if a.Error != "" {
 		return socketAnswer{}, answerError(a.Error, a.Message)
