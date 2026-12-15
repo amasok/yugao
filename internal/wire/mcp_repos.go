@@ -76,6 +76,7 @@ type MCPRepos struct {
 	seats   map[string]*mcpSeat    // by ScopeKey: the open repository of each scope
 	opening map[string]*sync.Mutex // by ScopeKey: one opening at a time
 	logged  string                 // the lines last written
+	opened  map[string]string      // by ScopeKey: the line last written of not opening it
 	closed  bool
 }
 
@@ -93,7 +94,7 @@ type mcpSeat struct {
 func NewMCPRepos(ctx context.Context, home *Services, opts ...Option) *MCPRepos {
 	o := newOptions(opts)
 	m := &MCPRepos{o: o, opts: opts, registry: workspace.NewBook(o.registry(), nil), home: home,
-		seats: map[string]*mcpSeat{}, opening: map[string]*sync.Mutex{}}
+		seats: map[string]*mcpSeat{}, opening: map[string]*sync.Mutex{}, opened: map[string]string{}}
 	a := m.Allowed(ctx)
 	m.enabled = a.listed
 	return m
@@ -377,6 +378,7 @@ func (m *MCPRepos) open(ctx context.Context, e workspace.Entry, f workspace.Foun
 		}
 	}
 	m.seats[k] = st
+	delete(m.opened, k) // opened: the next failure is written again
 	m.mu.Unlock()
 	return s, m.releaser(st), nil
 }
@@ -418,9 +420,15 @@ func (m *MCPRepos) logOpen(scope string, err error) {
 	if m.o.mcpLog == nil {
 		return
 	}
+	line := tMCPLogOpen.F(i18n.Default(), termsafe.Visible(scope), reason(err))
+	key := workspace.ScopeKey(scope)
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	fmt.Fprintln(m.o.mcpLog, tMCPLogOpen.F(i18n.Default(), termsafe.Visible(scope), reason(err)))
+	if m.opened[key] == line { // once while it stays the same (design.md 8 章)
+		return
+	}
+	m.opened[key] = line
+	fmt.Fprintln(m.o.mcpLog, line)
 }
 
 // ReadOnly is get_status's and list_approvals's reading of the repository repo names
@@ -449,7 +457,7 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 			return readmodel.PlannedNotRead(app.ErrNoPlannedPlace.Error())
 		}
 		p := singlePlannedRepo{name: name, common: f.Common, entry: e, planned: es.Planned, reg: reg}
-		return reads.Of(ctx, p, p, name)
+		return reads.Of(ctx, p, fixedHeads{p}, name)
 	}))
 	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub} })
 	return st, list, nil
@@ -471,9 +479,9 @@ func (m *MCPRepos) List(ctx context.Context) (readmodel.MCPRepos, error) {
 		e := a.ByScope[k]
 		missing, bare := e.Path == "", false
 		if !missing {
-			if f, err := workspace.FindRepo(e.Path); err == nil {
-				bare = f.Form.Bare()
-			}
+			f, err := workspace.FindRepo(e.Path)
+			missing = errors.Is(err, workspace.ErrMissing) // as Lookup says ErrRepoMissing
+			bare = err == nil && f.Form.Bare()
 		}
 		out.Repos = append(out.Repos, readmodel.MCPRepoOf(e.GitHub, missing, bare))
 	}
@@ -489,7 +497,10 @@ func (m *MCPRepos) FolderStatus(ctx context.Context) (*app.Status, error) {
 	st := app.NewStatus(readmodel.StatusFolder, registryAdapter{book: book},
 		fixedPeeker{registryPeeker{book: book, clock: clock}}, clock)
 	st.WithReviews(registryReviews(m.o, book))
-	st.WithPlanned(registryPlanned(book))
+	reads := &app.PlannedReads{}
+	st.WithPlanned(app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
+		return reads.Read(ctx, registryAdapter{book: book}, fixedHeads{registryPeeker{book: book, clock: clock}})
+	}))
 	return st, nil
 }
 
@@ -557,6 +568,15 @@ func (f fixedPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo,
 	return fixedReason(ctx, r), err
 }
 
+// fixedHeads is a heads peeker (the planned branches') whose reasons are words of a
+// fixed set: the planned branches' notes show the reason as it is.
+type fixedHeads struct{ p app.HeadsPeeker }
+
+func (f fixedHeads) PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+	r, mine, err := f.p.PeekHeads(ctx, key, heads)
+	return fixedReason(ctx, r), mine, err
+}
+
 // fixedReason is r with the reason of a store or folder not read in fixed words
 // (listReason's set): the error's own words, which may hold a path, are dropped.
 func fixedReason(_ context.Context, r readmodel.CrossRepo) readmodel.CrossRepo {
@@ -570,5 +590,6 @@ func fixedReason(_ context.Context, r readmodel.CrossRepo) readmodel.CrossRepo {
 var (
 	_ workspace.Book  = allowedBook{}
 	_ app.Peeker      = fixedPeeker{}
+	_ app.HeadsPeeker = fixedHeads{}
 	_ app.StatusRepos = fixedRegistration{}
 )
