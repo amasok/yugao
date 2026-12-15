@@ -15,7 +15,7 @@ import (
 )
 
 // A repository registered in bare form, named by repo, is opened in the worktree of the
-// branch the tool names (openspec/changes/mcp-repos-bare design.md 4 章, design-mcp.md 5
+// branch the tool names (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4 章, design-mcp.md 5
 // 章の段 b).
 
 var bareForms = map[string]int{"P/.git": gitfixture.FormDotGit, "P/.bare": gitfixture.FormDotBare, "name.git": gitfixture.FormNameGit}

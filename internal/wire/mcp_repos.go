@@ -42,7 +42,7 @@ var (
 	ErrRepoNoData      = i18n.Errorf(tRepoNoData)
 	ErrRepoUnavailable = i18n.Errorf(tRepoUnavailable)
 
-	// The errors of a repository registered in bare form (openspec/changes/mcp-repos-bare
+	// The errors of a repository registered in bare form (openspec/changes/archive/2026-12-15-mcp-repos-bare
 	// design-mcp.md 2 章). ErrRepoNeedsBranch and ErrRepoBranchArg come as an argument's
 	// error (*app.InputError, of repo and of head).
 	ErrRepoNeedsBranch   = i18n.Errorf(tRepoNeedsBranch)
@@ -254,7 +254,7 @@ func (m *MCPRepos) homeDirs() []string {
 // entryDirs are the places of registered entry e that a sandbox may write (design.md 6 章
 // の 1): its folder, the common directory found there, and the places of its worktrees
 // (all its own, and planned, the registration's [planned] worktrees;
-// openspec/changes/mcp-repos-bare design.md 3.1). ok is false when a place is under ~/
+// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3.1). ok is false when a place is under ~/
 // and the home folder is not known: the place cannot be checked, so the caller allows
 // none.
 func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, ok bool) {
@@ -307,7 +307,7 @@ func (m *MCPRepos) homeScope(ctx context.Context) string {
 
 // entry is the entry repo names, checked in design.md 2 章's order (form, the settings
 // and registration read again, allowed, on this computer; a bare form is the caller's to
-// handle, openspec/changes/mcp-repos-bare design.md 4.1). home is set when repo
+// handle, openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.1). home is set when repo
 // is the server's own repository's scope.
 func (m *MCPRepos) entry(ctx context.Context, repo string) (e workspace.Entry, f workspace.Found, home bool, err error) {
 	if !validRepoArg(repo) {
@@ -341,7 +341,7 @@ func (m *MCPRepos) entry(ctx context.Context, repo string) (e workspace.Entry, f
 // (WithExistingOrNew), else only opened when it is there (WithExistingOnly); never
 // migrated. The server's own repository is home. A repository registered in bare form
 // is opened in the worktree of the branch t names (bareWorktree,
-// openspec/changes/mcp-repos-bare design.md 4 章); t is not looked at for the others.
+// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4 章); t is not looked at for the others.
 // release must be called when the call is done.
 func (m *MCPRepos) Lookup(ctx context.Context, repo string, t MCPTarget, write bool) (*Services, func(), error) {
 	e, f, home, err := m.entry(ctx, repo)
@@ -672,7 +672,7 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 		return reads.Of(ctx, p, fixedHeads{p}, name)
 	}))
 	// A bare form's rows have no web_path: the cross-repo web does not open its stages
-	// (openspec/changes/mcp-repos-bare design.md 4.1).
+	// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.1).
 	bare := f.Form.Bare()
 	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub, bare: bare} })
 	return st, list, nil

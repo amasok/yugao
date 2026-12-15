@@ -124,7 +124,7 @@ var (
 )
 
 // mcp_repos.go: a repository registered in bare form, opened in the worktree of the
-// branch a tool names (openspec/changes/mcp-repos-bare design-mcp.md 2 章). Neither the
+// branch a tool names (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 2 章). Neither the
 // agent's input nor a path nor a worktree's name.
 var (
 	tRepoNeedsBranch = i18n.New("bare の形で登録したリポジトリでは、head (start_review) か change・thread を渡してください。その枝を checkout している worktree で開きます",

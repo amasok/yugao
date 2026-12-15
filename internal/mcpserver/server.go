@@ -132,7 +132,7 @@ type RepoBook interface {
 	// Lookup is the face of the repository repo (owner/name) names, opened to write (its
 	// store made when there is none) or only to read (never made). A repository
 	// registered in bare form is opened in the worktree of the branch t names
-	// (openspec/changes/mcp-repos-bare design-mcp.md 1 章). release must be called when
+	// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 1 章). release must be called when
 	// the call is done.
 	Lookup(ctx context.Context, repo string, t Target, write bool) (f Face, release func(), err error)
 	// ReadOnly is the face of get_status and list_approvals of the repository repo names:
@@ -147,7 +147,7 @@ type RepoBook interface {
 
 // Target is what a tool's input names of the branch (wire.MCPTarget, the same fields): a
 // repository registered in bare form is opened in that branch's worktree
-// (openspec/changes/mcp-repos-bare design-mcp.md 1 章). Others do not look at it.
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 1 章). Others do not look at it.
 type Target struct {
 	Head   string // start_review's head
 	PR     int    // start_review's pr

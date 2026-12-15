@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// A repository registered in bare form, through the tools (openspec/changes/mcp-repos-bare
+// A repository registered in bare form, through the tools (openspec/changes/archive/2026-12-15-mcp-repos-bare
 // design-mcp.md 1 章 and 5 章の段 b): the branch is named by head, change or thread, and
 // the tools that run git refuse to guess it.
 func TestReposBareThroughTools(t *testing.T) {

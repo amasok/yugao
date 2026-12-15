@@ -229,7 +229,7 @@ func (a registryAdapter) SetWorktrees(_ context.Context, dir string) error {
 }
 
 // CheckRepoWorktrees checks places for the entry key as its folder is found now
-// (placeChecker; openspec/changes/mcp-repos-bare design.md 2 章).
+// (placeChecker; openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章).
 func (a registryAdapter) CheckRepoWorktrees(_ context.Context, key string, places []string) (app.PlaceCheck, error) {
 	e, ok := a.book.Lookup(key)
 	if !ok {

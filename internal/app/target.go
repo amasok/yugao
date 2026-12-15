@@ -9,7 +9,7 @@ import (
 )
 
 // TargetOf is the branch a tool names by change or thread, read from st only
-// (openspec/changes/mcp-repos-bare design.md 4.4): the MCP server opens a bare
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.4): the MCP server opens a bare
 // repository's worktree of that branch. change is read as every tool reads it (an id or
 // its last 6 characters, pr:<number>, a branch's name) but never as "the current branch":
 // git is not read. thread is a thread's id (or its last 6 characters), and its change is

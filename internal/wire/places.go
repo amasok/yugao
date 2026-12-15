@@ -11,7 +11,7 @@ import (
 )
 
 // The places of a registered repository's worktrees, checked before they are written by
-// the TUI's p and `yugao repos set-worktrees` (openspec/changes/mcp-repos-bare design.md
+// the TUI's p and `yugao repos set-worktrees` (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md
 // 2 章): the one check is workspace.CheckPlaces, on the form found again now.
 
 // placeChecker checks places for an entry with o's home, settings' and state folders.

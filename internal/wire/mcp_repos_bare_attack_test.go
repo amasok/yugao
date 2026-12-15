@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// Attacks on a repository registered in bare form over MCP repo (openspec/changes/mcp-repos-bare
+// Attacks on a repository registered in bare form over MCP repo (openspec/changes/archive/2026-12-15-mcp-repos-bare
 // design.md 4 章, design-mcp.md 5 章の段 b): a store rewritten, a worktree's .git moved to
 // another repository, seats used and retired at once, a worktree's folder replaced.
 

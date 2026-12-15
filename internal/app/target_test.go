@@ -9,7 +9,7 @@ import (
 )
 
 // TargetOf reads the branch a change or thread names from the store only
-// (openspec/changes/mcp-repos-bare design.md 4.4): it never reads git (it is given none).
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.4): it never reads git (it is given none).
 func TestTargetOf(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

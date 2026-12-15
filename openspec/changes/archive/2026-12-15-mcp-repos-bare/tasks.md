@@ -23,4 +23,4 @@
 - [x] b.5 `internal/mcpserver/server.go`: `RepoBook.Lookup(ctx, repo string, t Target, write bool)`・`mcpserver.Target` (`wire.MCPTarget` と同じ欄。adapter は `cmd/yugao/mcp.go`)・`Server.face(ctx, repo string, t Target, write bool)`。`tools.go`・`diffpage.go`・`prompt.go` の各ハンドラが design-mcp.md 1 章の表の `Target` を渡す。`jsonschema` の `head`・`change` の説明と、instructions の 1 文 (design-mcp.md 1 章)。`list_repos` の説明 (design.md 5 章)
 - [x] b.6 テスト: design-mcp.md 5 章の段 b。`internal/wire` (`mcp_repos_bare_test.go`・`mcp_repos_bare_attack_test.go`)・`internal/mcpserver` (`repos_bare_test.go`、`repos_off.golden.json` を直すときは説明の文だけ)・`internal/app` (`TargetOf`)
 - [x] b.7 文書: `docs/mcp.md` (design-mcp.md 3 章)、英語版、ADR 0115・0113 の追記、CLAUDE.md の `internal/wire` の行 (「`scope` ごとに 1 つ」→「`scope` と worktree ごと、bare は枝の worktree」)、`internal/workspace` の行 (置き場所は複数)
-- [ ] b.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive mcp-repos-bare -y`)、コードと文書の `openspec/changes/mcp-repos-bare` を archive のパスに直す、`npm run -s spec:validate`
+- [x] b.8 archive (`OPENSPEC_TELEMETRY=0 openspec archive mcp-repos-bare -y`)、コードと文書の `openspec/changes/mcp-repos-bare` を archive のパスに直す、`npm run -s spec:validate`

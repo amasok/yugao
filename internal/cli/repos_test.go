@@ -207,7 +207,7 @@ func TestReposGetAsksTwiceWhenBig(t *testing.T) {
 	}
 }
 
-// set-worktrees --repo takes several places (openspec/changes/mcp-repos-bare
+// set-worktrees --repo takes several places (openspec/changes/archive/2026-12-15-mcp-repos-bare
 // design-mcp.md 4.2): the confirmation shows the places now and after, whole, says an
 // older yugao cannot read 2 or more and when [mcp] repos stops, and writes what it showed.
 func TestReposSetWorktreesPlaces(t *testing.T) {

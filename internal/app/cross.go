@@ -137,7 +137,7 @@ type Registry interface {
 	Remove(ctx context.Context, key string) error
 	// Worktrees are the worktrees of the registered repository key in places, its
 	// worktrees' places (openspec/changes/cross-planned design.md 2 章,
-	// openspec/changes/mcp-repos-bare design.md 3 章), only read.
+	// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章), only read.
 	Worktrees(ctx context.Context, key string, places []string) (Worktrees, error)
 	// SetWorktrees sets the registration's worktrees' place ("" none), as Add writes.
 	SetWorktrees(ctx context.Context, dir string) error

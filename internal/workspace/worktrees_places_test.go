@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Looking for worktrees in several places (openspec/changes/mcp-repos-bare design.md
+// Looking for worktrees in several places (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md
 // 3 章): a bare repository of form 1 at P, its worktrees main and feat right under P, and
 // infra-wt-side in P's parent beside other repositories.
 

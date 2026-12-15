@@ -80,7 +80,7 @@ type PlannedNote struct {
 	NoBranch int    `json:"no_branch"`
 	More     int    `json:"more"`
 	// Unusable is how many places of the worktrees were left out (the TUI's note only;
-	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章 の 2).
 	Unusable int           `json:"-"`
 	Text     termsafe.Text `json:"text"`
 }

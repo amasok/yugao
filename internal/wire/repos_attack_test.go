@@ -305,7 +305,7 @@ func TestAttackReposJSONHasNoLocalPath(t *testing.T) {
 		t.Fatal(err)
 	}
 	// An absolute place written by hand (a normal repository may not take one from p or
-	// set-worktrees: openspec/changes/mcp-repos-bare design.md 2 章): still not given.
+	// set-worktrees: openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章): still not given.
 	if err := s.reg.SetWorktrees(p.Key, workspace.Places{abs}, true); err != nil {
 		t.Fatal(err)
 	}
