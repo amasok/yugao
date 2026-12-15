@@ -7,6 +7,7 @@ import (
 // The registration of one get_status outside a repository is read once (its rows look
 // entries up one by one), and read again for the next get_status.
 func TestMCPReposFolderBookReadOnce(t *testing.T) {
+	t.Parallel()
 	f := newMCPFix(t, `"acme/api", "acme/web"`)
 	m := f.repos(t)
 	book := allowedBook{m: m, snap: &allowedSnap{}}
