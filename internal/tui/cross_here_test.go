@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The TUI opened in a repository (openspec/changes/cross-repo-first design-inrepo.md): its
+// The TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md): its
 // screen 2, its own screen run behind it.
 
 const hereKeyAPI = "/r/api"

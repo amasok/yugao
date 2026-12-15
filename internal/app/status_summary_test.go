@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The status's summaries (openspec/changes/cross-repo-first design.md 6, tasks 5): screen
+// The status's summaries (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6, tasks 5): screen
 // 1's counts, by the same SummarizeRepos, of what was read and passed the filters.
 
 func summaryFixture(t *testing.T) (*fakeFolders, *fakePeeker, *stubReviews, *fakeClock) {

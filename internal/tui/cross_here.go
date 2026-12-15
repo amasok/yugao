@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The view of the TUI opened in a repository (openspec/changes/cross-repo-first
+// The view of the TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first
 // design-inrepo.md): the repository's screen 2, with the repository's own screen
 // (CrossOptions.Here) made once where the TUI started and run behind it. Its sending and
 // its syncs go on while screen 2 shows, its notices show on top of screen 2, and its rows

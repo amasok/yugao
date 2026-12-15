@@ -13,7 +13,7 @@ import (
 )
 
 // Screen 1 of the cross-repo view, the screen to choose a repository
-// (openspec/changes/cross-repo-first design.md 2 章): a row a registered repository, with
+// (openspec/changes/archive/2026-12-15-cross-repo-first design.md 2 章): a row a registered repository, with
 // its counts (readmodel.SummarizeRepos), in the order of what there is to do. The rows are
 // sorted again only on opening, on coming back from a repository's page, on ctrl+r and
 // once g's reading ended: the readings every 2 seconds change the counts only, so the rows

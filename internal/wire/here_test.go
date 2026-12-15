@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// The cross-repo view of the TUI opened in a repository (openspec/changes/cross-repo-first
+// The cross-repo view of the TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first
 // design-inrepo.md): the temporary entry, the gap's file, the syncs left to the screen.
 
 // openHere is the view of the TUI opened in dir, on s (opened in dir).

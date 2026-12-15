@@ -301,7 +301,7 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 }
 
 // summarize gives each of out's repositories its summary: the counts of screen 1 of the
-// cross-repo view, made by the same SummarizeRepos (openspec/changes/cross-repo-first
+// cross-repo view, made by the same SummarizeRepos (openspec/changes/archive/2026-12-15-cross-repo-first
 // design.md 6). others nil: GitHub not read; planned nil: the planned branches not read.
 func summarize(out *readmodel.Status, others *readmodel.Others, mine []readmodel.MinePR, planned *readmodel.StatusPlanned) {
 	attachSummaries(out, readmodel.SummarizeRepos(out.Repos, others, mine, planned))

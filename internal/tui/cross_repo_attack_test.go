@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attack tests of screen 2 (openspec/changes/cross-repo-first design.md 3 章).
+// Attack tests of screen 2 (openspec/changes/archive/2026-12-15-cross-repo-first design.md 3 章).
 
 // countCross counts what the view asks of the repositories and of GitHub.
 type countCross struct {

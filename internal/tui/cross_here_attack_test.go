@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the TUI opened in a repository (openspec/changes/cross-repo-first
+// Attacks on the TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first
 // design-inrepo.md): the keys of the list of all changes, GitHub's reads, a registration that
 // fails, the messages of the screen behind screen 2.
 

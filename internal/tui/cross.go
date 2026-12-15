@@ -96,7 +96,7 @@ type CrossOptions struct {
 	// error's text is shown as it is.
 	EnterWorktree func(ctx context.Context, name, wt string, how WorktreeEnter) (opt Options, close func() error, err error)
 	// StartRepo is the key of the repository the TUI started in (a bare repository's,
-	// openspec/changes/cross-repo-first design.md 2.2): the view opens on its screen 2,
+	// openspec/changes/archive/2026-12-15-cross-repo-first design.md 2.2): the view opens on its screen 2,
 	// esc going to screen 1. A key not registered (a bare repository of forms 1 and 2 looked
 	// up by this view only) opens screen 1 with its worktrees offered. "" none: screen 1.
 	StartRepo string
@@ -108,7 +108,7 @@ type CrossOptions struct {
 	Here *HereRepo
 }
 
-// HereRepo is the repository the TUI started in (openspec/changes/cross-repo-first
+// HereRepo is the repository the TUI started in (openspec/changes/archive/2026-12-15-cross-repo-first
 // design-inrepo.md).
 type HereRepo struct {
 	// Key is its key in the view's registration: its entry's, or its temporary entry's

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The TUI opened in a repository (openspec/changes/cross-repo-first design-inrepo.md): the
+// The TUI opened in a repository (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md): the
 // cross-repo view on that repository's screen 2, the repository's own screen (opened in
 // the folder the TUI started in, as before) run behind it. A repository not registered is
 // read by a temporary entry, found as the bare repository the TUI started in is

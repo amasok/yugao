@@ -6,7 +6,7 @@ import (
 )
 
 // The counts of a registered repository that screen 1 of the cross-repo view shows on
-// its row (openspec/changes/cross-repo-first design.md 2.1), and later the status's
+// its row (openspec/changes/archive/2026-12-15-cross-repo-first design.md 2.1), and later the status's
 // summary (tasks 5). They are made of what the cross-repo view already reads (the stores
 // read only to read, one reading of GitHub, the planned worktrees): nothing more is
 // asked of GitHub for them.

@@ -221,7 +221,7 @@ func (c *CrossModel) sections(w int) []*crossSection {
 
 // sectionsFor is the tree of the view's sections, of the rows that pass the filters. While
 // filtering, a section with no row that passes is not shown (design.md 1.2). With key, the
-// sections of screen 2 of that registered repository (openspec/changes/cross-repo-first
+// sections of screen 2 of that registered repository (openspec/changes/archive/2026-12-15-cross-repo-first
 // design.md 3.1): no section of the repositories' states (its state row is above them,
 // cross_repo.go), no column of the repositories' names, and the other people's pull
 // requests under review that GitHub's list does not have at the end of theirs.

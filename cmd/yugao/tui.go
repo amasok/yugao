@@ -105,7 +105,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 		return runCross(ctx, cs, place, theme, nil, settings...)
 	}
 	// Inside a repository: its screen made in dir as before, run behind its screen 2
-	// (openspec/changes/cross-repo-first design-inrepo.md 1 章).
+	// (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md 1 章).
 	s, err := wire.Open(ctx, dir, settings...)
 	if err != nil {
 		return err

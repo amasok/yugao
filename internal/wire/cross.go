@@ -147,7 +147,7 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 	}
 	if a.here != nil && !a.here.in(out) {
 		// The repository the TUI started in, not registered: its temporary entry alone
-		// (openspec/changes/cross-repo-first design-inrepo.md 1 章), written nowhere.
+		// (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md 1 章), written nowhere.
 		r := registeredOf(a.here.entry())
 		r.Key = a.here.key
 		out.Repos = []app.RegisteredRepo{r}

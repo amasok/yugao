@@ -69,7 +69,7 @@ type Options struct {
 	// BackFromOverview: the repository was gone into from a row of the cross-repo view's
 	// screen 2, and its overview opened; esc and q on that overview (with only the list
 	// under it) go back to screen 2 without showing the list (cross.go innerKey,
-	// openspec/changes/cross-repo-first design.md 4 章).
+	// openspec/changes/archive/2026-12-15-cross-repo-first design.md 4 章).
 	BackFromOverview bool
 	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
 	// nil: AskerErr says why there is none (nil: there is no [agent]).
