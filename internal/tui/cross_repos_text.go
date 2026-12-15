@@ -96,6 +96,8 @@ var (
 	tStateOlder      = i18n.New("版が違います (古い yugao のデータ) ─ enter で移す", "another version (data of an older yugao) ─ enter migrates it")
 	tStateNewer      = i18n.New("版が違います (新しい yugao のデータ)", "another version (data of a newer yugao)")
 	tStateUnreadable = i18n.New("読めません", "unreadable")
+	tMigStayTitle    = i18n.New("%s の store を新しい版に移します", "Migrate the store of %s to the new version")
+	tMigStayKeys     = i18n.New("y 移す   n・esc やめる", "y migrate   n/esc cancel")
 	tRepoMigrated    = i18n.New("%s を移しました", "%s was migrated")
 	// The last row (design.md 3.1).
 	tRepoAll     = i18n.New("すべての変更 (閉じたものも・N・O) を開く", "open every change (closed ones too, N, O)")

@@ -350,5 +350,9 @@ func (c *CrossModel) renderMig() string {
 		"  先にそちらを新しくしてください。",
 		"  移す前の写しを " + migBackups(n, mg.gitDir) + " に残します (yugao は消しません)。",
 	}
+	if mg.req != nil && mg.req.stay {
+		// From screen 2's state row: migrated only, not opened (design.md 3.2).
+		return c.frame(tMigStayTitle.F(c.lang, n), body, tMigStayKeys.In(c.lang))
+	}
 	return c.frame(n+" の store を新しい版に移してから開きます", body, "y 移して開く   n・esc やめる")
 }

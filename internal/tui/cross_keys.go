@@ -293,9 +293,10 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		if id := c.theirsOf(it.repo, p.Number); id != "" {
 			return c.enterVia(enterReq{name: it.repo, change: id})
 		}
-		if cr, ok := c.repos[it.repo]; ok && cr.Status == readmodel.CrossOlder {
+		if cr, ok := c.repos[it.repo]; ok && cr.Status == readmodel.CrossOlder && !cr.Bare {
 			// Its store is migrated first, as for one's own pull requests and the planned
-			// branches (design.md 3.2).
+			// branches (design.md 3.2). A bare repository's is migrated once its worktree
+			// is chosen (wtChosen), the pull request started after.
 			c.status, c.isErr = tMineOlder.F(c.lang, name), true
 			return nil
 		}

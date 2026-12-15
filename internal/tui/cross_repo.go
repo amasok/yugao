@@ -219,7 +219,15 @@ func (c *CrossModel) repoTop(key string, w int, add func(string, *crossItem)) {
 	switch {
 	case !read:
 		text = stDim.Render(tRowLoading.In(c.lang))
-	case cr.Bare || cr.Status == readmodel.CrossOK:
+	case cr.Status == readmodel.CrossOK:
+	case cr.Bare:
+		// No state row: the store is dealt with once the worktree is chosen (design.md
+		// 3.3); what it is, said above the sections.
+		why := oneLine(cr.Reason.String())
+		if why == "" {
+			why = tStateUnreadable.In(c.lang)
+		}
+		add(cut("  "+stDim.Render(c.bareMark(cr)+"  "+why), w), nil)
 	case cr.Status == readmodel.CrossNoData:
 		text = tStateNoData.In(c.lang)
 	case cr.Status == readmodel.CrossMissing:
@@ -251,7 +259,8 @@ func (c *CrossModel) repoTop(key string, w int, add func(string, *crossItem)) {
 // (design.md 3.1), with how many there are beyond those shown.
 func (c *CrossModel) repoBottom(key string, w int, add func(string, *crossItem)) {
 	cr, read := c.repos[key]
-	if !read || cr.Status != readmodel.CrossOK {
+	// A bare repository's whatever its store: the worktree chosen deals with it (3.3).
+	if !read || cr.Status != readmodel.CrossOK && !cr.Bare {
 		return
 	}
 	text := "  " + tRepoAll.In(c.lang)

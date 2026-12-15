@@ -510,3 +510,76 @@ func TestCrossRepoGoneWhileIn(t *testing.T) {
 		t.Errorf("page %v status %q", c.page, c.status)
 	}
 }
+
+// Back from the repository's list gone into from the last row: screen 2, its cursor on
+// that row.
+func TestCrossRepoBackFromList(t *testing.T) {
+	t.Parallel()
+	c := screen2(t, reposOpts(), 100, 30, nil)
+	toRow(t, c, "A\x00api")
+	c.gen++
+	c.inner, c.innerCancel, c.innerClose = New(context.Background(), Options{}), func() {}, nil
+	c.leave()
+	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
+	if c.page != pageRepo || c.pageKey != "api" || cursorKey(t, c) != "A\x00api" {
+		t.Errorf("page %v key %q cursor %q", c.page, c.pageKey, cursorKey(t, c))
+	}
+}
+
+// u and /@login on screen 2's own rows: one's own changes are "you", another's pull
+// request its login; the other repositories' rows stay out.
+func TestCrossRepoAuthorFilter(t *testing.T) {
+	t.Parallel()
+	mine := xrow("api", "c1", "user")
+	mine.Mark = readmodel.MarkUser
+	c := screen2(t, reposOpts(), 100, 30, map[string]readmodel.CrossRepo{"api": okRepo("api", mine)})
+	alice := otherPR("api", 41, "Fix parser", "direct")
+	alice.Author = "alice"
+	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		alice, otherPR("api", 42, "Other", "direct"), otherPR("web", 50, "Web", "direct")}}})
+	toRow(t, c, "o\x00api\x0041")
+	press2(c, "u")
+	if c.fAuthor != "alice" || !hasRow(c, "o\x00api\x0041") || hasRow(c, "o\x00api\x0042") || hasRow(c, "c\x00") {
+		t.Errorf("u on alice's:\n%s", crossScreen(c))
+	}
+	press2(c, "u")
+	toRow(t, c, "c\x00api\x00c1")
+	press2(c, "u")
+	if c.fAuthor != readmodel.AuthorMe || !hasRow(c, "c\x00api\x00c1") || hasRow(c, "o\x00") {
+		t.Errorf("u on one's own:\n%s", crossScreen(c))
+	}
+	press2(c, "esc")
+	c.filter = "@ali"
+	c.refilter()
+	if !hasRow(c, "o\x00api\x0041") || hasRow(c, "o\x00api\x0042") || hasRow(c, "o\x00web") {
+		t.Errorf("/@ali:\n%s", crossScreen(c))
+	}
+}
+
+// A bare repository of older data on screen 2: what it is above the sections, the last
+// row, and another person's pull request going on to the worktree (its store migrated
+// there), not refused.
+func TestCrossRepoBareOlder(t *testing.T) {
+	t.Parallel()
+	opt := reposOpts()
+	opt.Worktrees = func(context.Context, string) (readmodel.RepoWorktrees, error) {
+		return readmodel.RepoWorktrees{Name: "api", Store: readmodel.CrossRepo{Status: readmodel.CrossOlder, Version: 1}, Rows: []readmodel.WorktreeRow{
+			{Dir: "a", Branch: "a", Open: "a"}}}, nil
+	}
+	older := readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOlder, Version: 1, Reason: "版が違います (古い yugao のデータ)", Bare: true, Worktrees: 1}
+	c := screen2(t, opt, 100, 30, map[string]readmodel.CrossRepo{"api": older})
+	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{otherPR("api", 41, "Fix parser", "direct")}}})
+	s := crossScreen(c)
+	if !strings.Contains(s, "古い yugao のデータ") || !hasRow(c, "A\x00api") || hasRow(c, "S\x00") {
+		t.Errorf("bare older:\n%s", s)
+	}
+	toRow(t, c, "o\x00api\x0041")
+	press2(c, "enter")
+	if c.confirm == nil {
+		t.Fatalf("refused: %q", c.status)
+	}
+	press2(c, "y")
+	if c.mig == nil || c.mig.req == nil || c.mig.req.pr != 41 {
+		t.Errorf("no migration for the PR: %+v status %q", c.mig, c.status)
+	}
+}

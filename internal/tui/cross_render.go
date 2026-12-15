@@ -479,9 +479,14 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 	if p.Draft {
 		tags = append(tags, "下書き")
 	}
-	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
+	// Screen 2 has no column of names (nw 0): its tags take that room.
+	tagW := 24
+	if nw <= 0 {
+		tagW = 36
+	}
+	tw := max(w-2-(nw+1)-7-1-17-(tagW+1)-10, 12)
 	line := "  " + nameCol(labelOf(labels, rk, p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
+		fit(author, 16) + " " + fit(strings.Join(tags, " "), tagW) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
 
