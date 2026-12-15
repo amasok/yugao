@@ -218,16 +218,18 @@ func TestReviewProposalHostileRowsAttack(t *testing.T) {
 		"agent:cli sp":  `UPDATE review_proposals SET proposed_by = 'agent:cli '`,
 		"agent:mcp:ctl": `UPDATE review_proposals SET proposed_by = 'agent:mcp:a' || char(27) || 'b'`,
 		"agent:mcp:sp":  `UPDATE review_proposals SET proposed_by = 'agent:mcp:a b'`,
+		// What is left after the driver drops the hidden character would be another
+		// agent's clean name: read as none, never as that agent (#168 low).
+		"agent:mcp:bidi": `UPDATE review_proposals SET proposed_by = 'agent:mcp:clau' || char(8238) || 'de'`,
+		"agent:mcp:tag":  `UPDATE review_proposals SET proposed_by = 'agent:mcp:clau' || char(917569) || 'de'`,
+		"agent:cli C1":   `UPDATE review_proposals SET proposed_by = 'agent:c' || char(155) || 'li'`,
 	} {
 		put()
 		if _, err := s.db.Exec(q); err != nil {
 			t.Fatalf("%s: %v", name, err)
 		}
 		if got, ok := readReviewProposal(t, s, chg1); ok {
-			// The driver takes a control character out of the writer; what is left is a clean agent.
-			if name != "agent:mcp:ctl" || got.ProposedBy != "agent:mcp:ab" {
-				t.Errorf("%s: read %+v", name, got)
-			}
+			t.Errorf("%s: read %+v", name, got)
 		}
 	}
 	// What the table lets in as a reason, a NUL and bad UTF-8, is not handed on as it is.

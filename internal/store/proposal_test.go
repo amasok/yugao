@@ -52,6 +52,59 @@ func TestMigration15AddsReviewProposals(t *testing.T) {
 	}
 }
 
+// A store of an older version (12, before link_proposals and review_proposals) is moved
+// through 13 and 14 to the last in one Open, and review_proposals is there to use (#168 low).
+func TestMigrationFrom12AddsReviewProposals(t *testing.T) {
+	all := migrations
+	if len(all) < 15 {
+		t.Fatalf("%d migrations", len(all))
+	}
+	withMigrations(t, all[:12])
+	path := filepath.Join(t.TempDir(), "s.db")
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if userVersion(t, s) != 12 {
+		t.Fatalf("user_version = %d", userVersion(t, s))
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(theirsRow(chg1)) }); err != nil {
+		t.Fatal(err)
+	}
+	for _, table := range []string{"link_proposals", "review_proposals"} {
+		if _, err := s.db.Exec(`SELECT 1 FROM ` + table); err == nil {
+			t.Fatalf("%s before its migration", table)
+		}
+	}
+	s.Close()
+
+	migrations = all
+	s, err = Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
+	if userVersion(t, s) != len(all) {
+		t.Fatalf("user_version = %d", userVersion(t, s))
+	}
+	if got := rowsDump(t, s, `SELECT id FROM changes`); got != "id="+chg1+"|\n" {
+		t.Errorf("changes: %q", got)
+	}
+	p := sampleReviewProposal(t, chg1)
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.PutReviewProposal(p) }); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := readReviewProposal(t, s, chg1); !ok || got != p {
+		t.Errorf("%v %+v", ok, got)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.DeleteReviewProposal(review.ChangeID(chg1)) }); err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := readReviewProposal(t, s, chg1); ok {
+		t.Error("kept after delete")
+	}
+}
+
 func theirsRow(id string) review.Change {
 	c := sampleChange(id, "")
 	c.Role, c.HeadBranch, c.PRNumber = review.RoleTheirs, "", 42

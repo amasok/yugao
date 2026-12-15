@@ -36,7 +36,7 @@ type AgentReview interface {
 	// another person's pull request, and DiscardReviewProposal takes it away (#168): only
 	// the confirmation screen's first choice; nothing is sent.
 	ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error)
-	DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) error
+	DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) (review.ChangeID, error)
 }
 
 // AgentQuery are the reads an agent may make.
