@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"io/fs"
 	"net"
@@ -139,28 +140,79 @@ func listenSocket(d, p string) (*net.UnixListener, error) {
 // user's own: it is not removed.
 var errLiveSocket = errors.New("a socket that answers, or another file, is in the way")
 
+// staleTries is how many times removeStale knocks when the knock fails for a passing
+// reason (the system busy), staleWait the wait before the next knock (times the tries).
+const (
+	staleTries = 5
+	staleWait  = 20 * time.Millisecond
+)
+
+// knockSocket connects to the socket p and closes the connection at once: nil is a
+// socket that answers.
+func knockSocket(p string) error {
+	c, err := net.DialTimeout("unix", p, time.Second)
+	if err == nil {
+		_ = c.Close()
+	}
+	return err
+}
+
 // removeStale removes p when it is a socket of the user's own that refuses a connection
 // (a web killed without removing it); nothing there is fine.
-func removeStale(p string) error {
+func removeStale(p string) error { return removeStaleWith(p, knockSocket) }
+
+// removeStaleWith is removeStale with the knock given (a test gives the errors).
+// A knock that fails for a passing reason is tried again; any other failure than a refusal
+// is taken as live, and the error says why (the log shows it).
+func removeStaleWith(p string, knock func(string) error) error {
 	fi, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
 	}
-	if err != nil || !ownSocket(fi) {
-		return errLiveSocket
+	if err != nil {
+		return fmt.Errorf("%w: %w", errLiveSocket, err)
 	}
-	c, err := net.DialTimeout("unix", p, time.Second)
-	if err == nil {
-		_ = c.Close()
-		return errLiveSocket
+	if !ownSocket(fi) {
+		return fmt.Errorf("%w: not a socket of the user's own", errLiveSocket)
 	}
-	if !errors.Is(err, syscall.ECONNREFUSED) {
-		return errLiveSocket
+	for i := 1; ; i++ {
+		err = knock(p)
+		if err == nil || !passingKnockError(err) || i >= staleTries {
+			break
+		}
+		time.Sleep(time.Duration(i) * staleWait)
+	}
+	switch {
+	case err == nil:
+		return fmt.Errorf("%w: it answers", errLiveSocket)
+	case errors.Is(err, fs.ErrNotExist):
+		return nil // gone while knocking
+	case !errors.Is(err, syscall.ECONNREFUSED):
+		return fmt.Errorf("%w: %w", errLiveSocket, err)
+	}
+	// The same socket of the user's own is still there (not one put in its place).
+	now, err := os.Lstat(p)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil
+	}
+	if err != nil || !ownSocket(now) || !os.SameFile(fi, now) {
+		return fmt.Errorf("%w: another file was put in its place", errLiveSocket)
 	}
 	if err := os.Remove(p); err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return err
 	}
 	return nil
+}
+
+// passingKnockError is a knock that failed because the system is busy (no buffer, no file
+// left, interrupted, try again): it says nothing about the socket.
+func passingKnockError(err error) bool {
+	for _, e := range []syscall.Errno{syscall.EAGAIN, syscall.EINTR, syscall.ENOBUFS, syscall.ENOMEM, syscall.EMFILE, syscall.ENFILE} {
+		if errors.Is(err, e) {
+			return true
+		}
+	}
+	return false
 }
 
 // removeOwnSocket removes p when it is still a socket of the user's own (the listener's
