@@ -54,6 +54,45 @@ func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
 	report(t, bad, "the agents' entry points reach past the agents' side of the use cases (app/agent.go)")
 }
 
+// mcpFace are the fields of mcpserver.Face (openspec/changes/mcp-repos tasks.md a.9), what
+// the MCP server holds of another repository: the agents' side and its readers only. A
+// field added to it fails until it is written here.
+var mcpFace = map[string]string{
+	"Agent":        appPkgPath + ".Agent",
+	"Status":       "*" + appPkgPath + ".Status",
+	"Approval":     "*" + appPkgPath + ".ApprovalShow",
+	"ApprovalList": "*" + appPkgPath + ".ApprovalList",
+}
+
+func TestMCPServerFaceIsPinned(t *testing.T) {
+	l := loadAgentEntryPoints(t)
+	var face *types.Struct
+	for _, p := range l.pkgs {
+		for id, obj := range p.info.Defs {
+			tn, ok := obj.(*types.TypeName)
+			if !ok || id.Name != "Face" || tn.Pkg() == nil || tn.Pkg().Path() != modulePath+"/internal/mcpserver" {
+				continue
+			}
+			face, _ = tn.Type().Underlying().(*types.Struct)
+		}
+	}
+	if face == nil {
+		t.Fatal("mcpserver.Face: not a struct")
+	}
+	got := map[string]string{}
+	for f := range face.Fields() {
+		got[f.Name()] = f.Type().String()
+	}
+	if len(got) != len(mcpFace) {
+		t.Errorf("mcpserver.Face's fields = %v, want %v", got, mcpFace)
+	}
+	for name, want := range mcpFace {
+		if got[name] != want {
+			t.Errorf("mcpserver.Face.%s = %q, want %q", name, got[name], want)
+		}
+	}
+}
+
 func TestAgentFaceIsPinned(t *testing.T) {
 	l := loadAgentEntryPoints(t)
 	for name, want := range agentFace {

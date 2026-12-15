@@ -36,7 +36,29 @@ type Config struct {
 	// Ghq is [ghq]: how `ghq get` is run when yugao fetches a registered repository
 	// (openspec/changes/archive/2026-12-14-ghq-anywhere design-github.md 4 章).
 	Ghq GhqConfig `toml:"ghq"`
+	// MCP is [mcp]: the other repositories one `yugao mcp` may handle
+	// (openspec/changes/mcp-repos design.md 1 章).
+	MCP MCPConfig `toml:"mcp"`
+	// MCPReposRefused says why [mcp] repos is not used ("" when it is): internal/config
+	// sets it, and empties MCP.Repos, when there are more than MaxMCPRepos of them, when
+	// config.toml can be written by someone else, or when the way to it cannot be checked.
+	MCPReposRefused string `toml:"-"`
+	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
+	// link's own place, a file's or a folder's) and the real file at the end, in order.
+	// Set only when [mcp] repos is used.
+	ReadChain []string `toml:"-"`
 }
+
+// MCPConfig is [mcp]. Empty by default: the MCP server handles only the repository it
+// runs in.
+type MCPConfig struct {
+	// Repos are the GitHub owner/name of the registered repositories the MCP server may
+	// handle besides its own, at most MaxMCPRepos.
+	Repos []string `toml:"repos"`
+}
+
+// MaxMCPRepos is the most [mcp] repos may list: more is refused whole.
+const MaxMCPRepos = 100
 
 // GhqConfig is [ghq]. Neither is set by default.
 type GhqConfig struct {

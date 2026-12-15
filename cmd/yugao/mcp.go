@@ -3,12 +3,15 @@ package main
 import (
 	"context"
 	"errors"
+	"io"
 	"os"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/mcpserver"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/spf13/cobra"
@@ -55,16 +58,94 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 			if err != nil {
 				return err
 			}
-			s, err := wire.OpenMCP(cmd.Context(), dir, wire.WithEnv(e), sendModeSetting(e))
+			srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd)} // (decided once, at the start: design.md 4.2)
+			closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
 			if err != nil {
 				return err
 			}
-			defer s.Close()
-			srv := &mcpserver.Server{Agent: s.Agent(), Status: s.Status, Approval: s.Approval,
-				ApprovalList: s.ApprovalList,
-				Version:      versionString(), Lang: cli.Lang(cmd)} // (decided once, at the start: design.md 4.2)
+			defer closeAll()
 			srv.OpenPage = mcpOpenPage(e)
 			return srv.Run(cmd.Context())
 		},
 	}
 }
+
+// openMCP gives srv the repository dir is in and the other repositories the settings'
+// [mcp] repos allows (openspec/changes/mcp-repos design.md 4 章). With none listed, it is
+// the server of dir's repository only, as before, and where dir is is not looked at
+// apart from that. With some, the server starts outside a repository too (where git says
+// dir is in none), without one of its own. The lines for the user go to log.
+func openMCP(ctx context.Context, e env.Env, dir string, log io.Writer, srv *mcpserver.Server) (func(), error) {
+	opts := []wire.Option{wire.WithEnv(e), sendModeSetting(e)}
+	if cfg, err := config.Load(e); err != nil || len(cfg.MCP.Repos) == 0 && cfg.MCPReposRefused == "" {
+		s, err := wire.OpenMCP(ctx, dir, opts...)
+		if err != nil {
+			return nil, err
+		}
+		setHome(srv, s)
+		return func() { s.Close() }, nil
+	}
+	var home *wire.Services
+	if !wire.OutsideRepo(ctx, dir, opts...) {
+		s, err := wire.OpenMCP(ctx, dir, opts...)
+		if err != nil {
+			return nil, err
+		}
+		home = s
+		setHome(srv, s)
+	}
+	repos := wire.NewMCPRepos(ctx, home, append(opts, wire.WithMCPLog(log))...)
+	if home == nil && !repos.Enabled() {
+		// Outside a repository with nothing allowed: refused as before.
+		repos.Close()
+		_, err := wire.OpenMCP(ctx, dir, opts...)
+		if err == nil {
+			err = errNoRepo
+		}
+		return nil, err
+	}
+	srv.Repos = mcpRepoBook{repos}
+	return func() {
+		repos.Close()
+		if home != nil {
+			home.Close()
+		}
+	}, nil
+}
+
+// errNoRepo is a server that has neither a repository of its own nor another allowed.
+var errNoRepo = errors.New("yugao mcp: not in a repository")
+
+// setHome gives srv the faces of its own repository s.
+func setHome(srv *mcpserver.Server, s *wire.Services) {
+	srv.Agent, srv.Status, srv.Approval, srv.ApprovalList = s.Agent(), s.Status, s.Approval, s.ApprovalList
+}
+
+// mcpRepoBook makes wire.MCPRepos the server's mcpserver.RepoBook.
+type mcpRepoBook struct{ m *wire.MCPRepos }
+
+func (b mcpRepoBook) Enabled() bool { return b.m.Enabled() }
+
+func (b mcpRepoBook) Lookup(ctx context.Context, repo string, write bool) (mcpserver.Face, func(), error) {
+	s, release, err := b.m.Lookup(ctx, repo, write)
+	if err != nil {
+		return mcpserver.Face{}, nil, err
+	}
+	return mcpserver.Face{Agent: s.Agent(), Status: s.Status, Approval: s.Approval, ApprovalList: s.ApprovalList}, release, nil
+}
+
+func (b mcpRepoBook) ReadOnly(ctx context.Context, repo string) (mcpserver.Face, error) {
+	st, list, err := b.m.ReadOnly(ctx, repo)
+	if err != nil {
+		return mcpserver.Face{}, err
+	}
+	return mcpserver.Face{Status: st, ApprovalList: list}, nil
+}
+
+func (b mcpRepoBook) List(ctx context.Context) (readmodel.MCPRepos, error) { return b.m.List(ctx) }
+
+func (b mcpRepoBook) FolderStatus(ctx context.Context) (*app.Status, error) {
+	return b.m.FolderStatus(ctx)
+}
+
+var _ mcpserver.RepoBook = mcpRepoBook{}

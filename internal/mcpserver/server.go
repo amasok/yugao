@@ -92,10 +92,85 @@ type Server struct {
 	// user's browser (open_approval_page; the web's process opens it, no URL comes back).
 	// nil: the tool is refused ([web_approval] not enabled).
 	OpenPage func(ctx context.Context, webPath string) error
+	// Repos are the other repositories the user allowed ([mcp] repos,
+	// openspec/changes/mcp-repos): nil, or not Enabled, is a server of its own repository
+	// only, as before. When the server runs outside a repository, Agent, Status, Approval
+	// and ApprovalList are zero and every tool but list_repos and get_status needs repo.
+	Repos RepoBook
 
 	writes callWindow
 	busy   running
 	pages  pageGate
+}
+
+// Face is what the tools use of one repository: the agents' side of its use cases and
+// its readers (the same as Server's own). archtest/agentface_test.go pins its fields.
+type Face struct {
+	Agent        app.Agent
+	Status       *app.Status
+	Approval     *app.ApprovalShow
+	ApprovalList *app.ApprovalList
+}
+
+// RepoBook are the other repositories of the server (cmd/yugao adapts wire.MCPRepos).
+type RepoBook interface {
+	// Enabled is whether [mcp] repos was not empty when the server started: the tools take
+	// repo and list_repos is there. It does not change while the server runs.
+	Enabled() bool
+	// Lookup is the face of the repository repo (owner/name) names, opened to write (its
+	// store made when there is none) or only to read (never made). release must be called
+	// when the call is done.
+	Lookup(ctx context.Context, repo string, write bool) (f Face, release func(), err error)
+	// ReadOnly is the face of get_status and list_approvals of the repository repo names:
+	// Status and ApprovalList only, read from its store without git.
+	ReadOnly(ctx context.Context, repo string) (Face, error)
+	// List is list_repos's output.
+	List(ctx context.Context) (readmodel.MCPRepos, error)
+	// FolderStatus is get_status's status of every repository allowed (outside a
+	// repository, without repo).
+	FolderStatus(ctx context.Context) (*app.Status, error)
+}
+
+// reposOn reports whether the tools take repo.
+func (s *Server) reposOn() bool { return s.Repos != nil && s.Repos.Enabled() }
+
+// hasHome reports whether the server runs in a repository of its own.
+func (s *Server) hasHome() bool { return s.Query != nil }
+
+// home is the face of the server's own repository.
+func (s *Server) home() Face {
+	return Face{Agent: s.Agent, Status: s.Status, Approval: s.Approval, ApprovalList: s.ApprovalList}
+}
+
+// face is the face of the repository repo names, or the server's own when repo is ""
+// (design-mcp.md 1 章): ErrRepoRequired without one, ErrRepoArg when the tools take no
+// repo. write opens a store to write (made when there is none).
+func (s *Server) face(ctx context.Context, repo string, write bool) (Face, func(), error) {
+	if repo == "" {
+		if s.reposOn() && !s.hasHome() {
+			return Face{}, nil, ErrRepoRequired
+		}
+		return s.home(), func() {}, nil
+	}
+	if !s.reposOn() {
+		return Face{}, nil, ErrRepoArg
+	}
+	return s.Repos.Lookup(ctx, repo, write)
+}
+
+// readFace is face for get_status and list_approvals: another repository's is read
+// without git and without making its store.
+func (s *Server) readFace(ctx context.Context, repo string) (Face, error) {
+	if repo == "" {
+		if s.reposOn() && !s.hasHome() {
+			return Face{}, ErrRepoRequired
+		}
+		return s.home(), nil
+	}
+	if !s.reposOn() {
+		return Face{}, ErrRepoArg
+	}
+	return s.Repos.ReadOnly(ctx, repo)
 }
 
 // How many calls of the tools that hold the most may run at once: a wait holds a little
@@ -145,11 +220,20 @@ func (s *Server) New() *mcp.Server {
 		s.Now = time.Now
 	}
 	srv := mcp.NewServer(&mcp.Implementation{Name: "yugao", Title: "yugao (ローカルのレビュー)", Version: s.Version},
-		&mcp.ServerOptions{Instructions: instructions})
+		&mcp.ServerOptions{Instructions: s.instructions()})
 	srv.AddReceivingMiddleware(safeErrors)
 	s.addTools(srv)
 	s.addPrompts(srv)
 	return srv
+}
+
+// instructions are the server's instructions: with the paragraph on repo only when the
+// tools take it.
+func (s *Server) instructions() string {
+	if !s.reposOn() {
+		return instructions
+	}
+	return instructions + "\n" + tReposNote.In(s.Lang)
 }
 
 // safeErrors puts the errors the SDK words itself through termsafe: the validation of a
@@ -248,7 +332,29 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 	if reflect.TypeFor[Out]().Kind() != reflect.Struct {
 		panic("mcpserver: the result of " + t.Name + " is not an object")
 	}
+	// The input's schema, without repo when the tools take none (openspec/changes/mcp-repos
+	// design.md 4 章): then it is exactly what it was before repo, and repo passed is an
+	// argument the schema refuses.
+	in, err := jsonschema.For[In](&jsonschema.ForOptions{})
+	if err != nil {
+		panic("mcpserver: input schema of " + t.Name + ": " + err.Error())
+	}
+	if !s.reposOn() {
+		delete(in.Properties, "repo")
+		in.Required = slices.DeleteFunc(in.Required, func(n string) bool { return n == "repo" })
+		if len(in.Required) == 0 {
+			in.Required = nil
+		}
+	}
+	t.InputSchema = in
+	// A tool that takes no repo works on the server's own repository only: outside one
+	// it needs repo (list_repos and get_status's folder are not such tools).
+	_, takesRepo := in.Properties["repo"]
+	homeOnly := !takesRepo && t.Name != "list_repos"
 	mcp.AddTool(srv, t, func(ctx context.Context, req *mcp.CallToolRequest, in In) (*mcp.CallToolResult, any, error) {
+		if homeOnly && s.reposOn() && !s.hasHome() {
+			return nil, nil, toolError(s.Lang, ErrRepoRequired)
+		}
 		if write && !s.writes.take(s.Now(), writesPerHour) {
 			return nil, nil, errTooManyWrites
 		}
