@@ -31,6 +31,11 @@ const (
 	itemPlanned                 // a planned branch (a worktree with no change yet)
 	itemSection                 // a section's heading (cross_sections.go)
 	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
+	itemRepo                    // a repository of screen 1 (cross_repos.go)
+	itemFold                    // screen 1's line of the repositories with nothing to do, folded
+	itemState                   // screen 2's state row of its repository (cross_repo.go)
+	itemAll                     // screen 2's last row: every change of its repository (the list)
+	itemTheirs                  // screen 2: another person's pull request under review that GitHub's list does not have
 )
 
 // crossItem is a row the cursor can be on.
@@ -38,8 +43,9 @@ type crossItem struct {
 	kind itemKind
 	repo string // the registered name ("" for a heading)
 	row  *readmodel.CrossRow
-	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
+	cr   *readmodel.CrossRepo // itemStatus, itemMore, itemState: nil while it is being read
 	pr   *readmodel.OtherPR
+	th   *readmodel.TheirsRow // itemTheirs
 	plan *readmodel.PlannedRow
 	mine *readmodel.MinePR
 	sec  string   // itemSection: the section's id
@@ -65,6 +71,16 @@ func (it crossItem) key() string {
 		return "p\x00" + it.repo + "\x00" + it.plan.OpenDir().String()
 	case itemMine:
 		return fmt.Sprintf("n\x00%s\x00%d", it.repo, it.mine.Number)
+	case itemRepo:
+		return "R\x00" + it.repo
+	case itemFold:
+		return "F"
+	case itemState:
+		return "S\x00" + it.repo
+	case itemAll:
+		return "A\x00" + it.repo
+	case itemTheirs:
+		return fmt.Sprintf("t\x00%s\x00%d", it.repo, it.th.Number)
 	}
 	return "s\x00" + it.repo
 }
@@ -135,11 +151,21 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
+	if c.page == pageRepos {
+		c.repoRows(w, add)
+		return items, lines
+	}
+	if c.page == pageRepo {
+		c.repoTop(c.pageKey, w, add)
+	}
 	secs := c.sections(w)
-	if len(secs) == 0 && c.crossFilter().Active() {
+	if len(secs) == 0 && c.filterOn() {
 		add(tFilterNone.In(c.lang), nil)
 	}
 	c.putSections(secs, nil, add)
+	if c.page == pageRepo {
+		c.repoBottom(c.pageKey, w, add)
+	}
 	return items, lines
 }
 
@@ -403,7 +429,7 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 		cw = 50
 	}
 	bw := max(w-2-(nw+1)-15-(cw+1)-14, 12)
-	line := "  " + fit(labelOf(labels, rk, r.Repo), nw) + " " + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
+	line := "  " + nameCol(labelOf(labels, rk, r.Repo), nw) + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
 		fit(counts, cw) + " " + when + extra
 	return cut(line, w)
 }
@@ -425,6 +451,10 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 		// counted from the store only.
 		if n := c.theirsAwaiting(rk, p.Number); n > 0 {
 			tags = append(tags, "返事あり "+countWord(n))
+		}
+		// GitHub had a newer head of it when last synced (the list's 新しい push).
+		if c.theirsFetch(rk, p.Number) {
+			tags = append(tags, tTheirsNewPush.In(c.lang))
 		}
 	}
 	if includeTeams && len(p.Teams) > 0 {
@@ -449,14 +479,25 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 	if p.Draft {
 		tags = append(tags, "下書き")
 	}
-	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
-	line := "  " + fit(labelOf(labels, rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
+	// Screen 2 has no column of names (nw 0): its tags take that room.
+	tagW := 24
+	if nw <= 0 {
+		tagW = 36
+	}
+	tw := max(w-2-(nw+1)-7-1-17-(tagW+1)-10, 12)
+	line := "  " + nameCol(labelOf(labels, rk, p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
+		fit(author, 16) + " " + fit(strings.Join(tags, " "), tagW) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
 
 // header is the view's heading: the registration count and config path, plus summary counts.
 func (c *CrossModel) header(w int) string {
+	switch c.page {
+	case pageRepos:
+		return c.reposHeader(w)
+	case pageRepo:
+		return c.repoHeader(c.pageKey, w)
+	}
 	n := len(c.reg.Repos)
 	cfg := termsafe.Path(c.opt.ConfigFile)
 	var title string
@@ -536,8 +577,21 @@ func (c *CrossModel) render() string {
 		return c.frame(header, body, keys)
 	}
 	switch {
+	case c.help && c.page == pageRepos:
+		help := make([]string, 0, len(tReposHelp))
+		for _, t := range tReposHelp {
+			help = append(help, t.In(c.lang))
+		}
+		return c.frame(tReposHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
+	case c.help && c.page == pageRepo:
+		help := make([]string, 0, len(tRepoHelp))
+		for _, t := range tRepoHelp {
+			help = append(help, t.In(c.lang))
+		}
+		return c.frame(tRepoHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
 	case c.help:
 		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang), tCrossHelpFilter.In(c.lang))
+		help = append(help, tAllHelpBack.In(c.lang))
 		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
@@ -603,13 +657,29 @@ func (c *CrossModel) viewKeys() string {
 		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
+	case c.page == pageRepos:
+		return tReposKeys.In(c.lang)
+	case c.page == pageRepo:
+		return tRepoKeys.In(c.lang)
 	}
-	return tCrossKeys.In(c.lang)
+	return tAllKeys.In(c.lang)
 }
 
 // room is how many lines of body fit with keys.
 func (c *CrossModel) room(keys string) int {
-	return max(max(c.height, 6)-2-2-len(c.keyLines(keys)), 1)
+	base := max(c.height, 6) - 2 - 2 - len(c.keyLines(keys))
+	return max(base-len(c.fitHereLines(keys)), 1)
+}
+
+// fitHereLines are the notice lines that fit above the body: a small screen keeps a
+// line of body and drops the notice lines past it, so the screen grows no taller.
+func (c *CrossModel) fitHereLines(keys string) []string {
+	lines := c.hereLines(max(c.width, 20))
+	n := max(max(c.height, 6)-2-2-len(c.keyLines(keys))-1, 0)
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return lines
 }
 
 func (c *CrossModel) keyLines(keys string) []string {
@@ -619,7 +689,8 @@ func (c *CrossModel) keyLines(keys string) []string {
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.
 func (c *CrossModel) frame(header string, body []string, keys string) string {
 	w, h := max(c.width, 20), max(c.height, 6)
-	out := []string{stHeader.Render(cut(header, w)), rule("", w)}
+	out := append([]string{stHeader.Render(cut(header, w))}, c.fitHereLines(keys)...)
+	out = append(out, rule("", w))
 	var bottom []string
 	bottom = append(bottom, rule("", w))
 	switch {

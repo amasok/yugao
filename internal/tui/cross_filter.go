@@ -47,7 +47,7 @@ func (c *CrossModel) changeRows(m *readmodel.CrossMatch) []readmodel.CrossRow {
 // the text is on the line being typed.
 func (c *CrossModel) filterLine() string {
 	var parts []string
-	if c.fRepo != "" {
+	if c.fRepo != "" && c.page != pageRepo { // screen 2's repository is its crumb
 		name, gh := c.repoLabel(c.fRepo, ""), ""
 		for _, r := range c.reg.Repos {
 			if r.RepoKey() == c.fRepo {
@@ -107,6 +107,9 @@ func (c *CrossModel) filterBy(items []crossItem, repo bool) {
 			return
 		}
 		c.fAuthor = author // the filter's value: drawn through termsafe.Visible
+	case it.kind == itemTheirs:
+		c.status, c.isErr = tAuthorUnknown.In(c.lang), true
+		return
 	case it.kind == itemChange, it.kind == itemPlanned, it.kind == itemMine:
 		c.fAuthor = readmodel.AuthorMe
 	default:
@@ -118,7 +121,7 @@ func (c *CrossModel) filterBy(items []crossItem, repo bool) {
 
 // refilter puts the cursor on the first row after the filters changed (design.md 1.3).
 func (c *CrossModel) refilter() {
-	c.cursor, c.selKey = 0, ""
+	c.cursor, c.selKey, c.backPath = 0, "", nil
 	c.clamp()
 }
 

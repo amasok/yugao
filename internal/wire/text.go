@@ -84,6 +84,10 @@ var (
 	tBareNoPlace    = i18n.New("登録してから、横断の画面の p で worktree の場所を決めてください", "register it, then set the place of its worktrees with p in the cross-repo view")
 	tBareNoPlaceSet = i18n.New("worktree の場所が決まっていません (p で決めてください)", "the place of the worktrees is not set (set it with p)")
 	tWorktreeGone   = i18n.New("その worktree はもうありません (動いたか、確かめに通りません)", "that worktree is gone (moved, or it does not check out)")
+
+	// here.go (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md)
+	tHereUnknown = i18n.New("このリポジトリのフォルダが分かりません", "the folder of this repository is not known")
+	tHereChanged = i18n.New("このリポジトリのフォルダが開いたときと変わりました", "the folder of this repository changed since it was opened")
 )
 
 // approval_list.go, approval.go (the list of approvals): the reasons of fixed words only

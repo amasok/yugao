@@ -35,7 +35,45 @@ func FilterStatusRepos(repos []CrossRepo, m CrossMatch) []CrossRepo {
 			r.More = 0 // the rows beyond are not known to pass
 		}
 		r.Rows = rows
+		if m.byAuthor() {
+			// The other people's pull requests under review here are not the viewer's: no
+			// author filter that leaves a repository (its own rows) passes them.
+			r.TheirsOpen, r.TheirsAwaiting, r.TheirsFetch = nil, nil, nil
+		}
 		out = append(out, r)
+	}
+	return out
+}
+
+// FilterOthers is others with the other people's pull requests m passes and, while
+// filtering by repository, the notes of that repository (others is not changed).
+func FilterOthers(others Others, m CrossMatch) Others {
+	prs := []OtherPR{}
+	for _, p := range others.PRs {
+		if m.Other(p) {
+			prs = append(prs, p)
+		}
+	}
+	others.PRs = prs
+	if m.repo != "" {
+		var notes []RepoNote
+		for _, n := range others.Notes {
+			if n.RepoKey() == m.repo {
+				notes = append(notes, n)
+			}
+		}
+		others.Notes = notes
+	}
+	return others
+}
+
+// FilterMine are the viewer's own pull requests of mine m passes.
+func FilterMine(mine []MinePR, m CrossMatch) []MinePR {
+	var out []MinePR
+	for _, p := range mine {
+		if m.Mine(p) {
+			out = append(out, p)
+		}
 	}
 	return out
 }
@@ -95,7 +133,6 @@ func ReviewsFiltered(others Others, repos []CrossRepo, m CrossMatch) (StatusRevi
 func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mineNotes []RepoNote, m CrossMatch) (StatusReviews, ReviewCounts) {
 	var before ReviewCounts
 	before.Mine = len(mine)
-	prs := []OtherPR{}
 	for _, p := range others.PRs {
 		switch p.Ask {
 		case "direct":
@@ -105,26 +142,9 @@ func ReviewsFilteredWithMine(others Others, repos []CrossRepo, mine []MinePR, mi
 		default:
 			before.None++
 		}
-		if m.Other(p) {
-			prs = append(prs, p)
-		}
 	}
-	others.PRs = prs
-	if m.repo != "" {
-		var notes []RepoNote
-		for _, n := range others.Notes {
-			if n.RepoKey() == m.repo {
-				notes = append(notes, n)
-			}
-		}
-		others.Notes = notes
-	}
-	var keptMine []MinePR
-	for _, p := range mine {
-		if m.Mine(p) {
-			keptMine = append(keptMine, p)
-		}
-	}
+	others = FilterOthers(others, m)
+	keptMine := FilterMine(mine, m)
 	var keptMineNotes []RepoNote
 	if m.own() {
 		for _, n := range mineNotes {

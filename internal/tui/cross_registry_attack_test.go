@@ -109,7 +109,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 			plannedCalls.Store(0)
 			mineCalls.Store(0)
 			i18n.SetDefaultForTests(t, lang)
-			c := NewCross(context.Background(), CrossOptions{
+			c := newCrossAll(context.Background(), CrossOptions{
 				Lang:         lang,
 				Cross:        cs.Cross,
 				Folder:       cs.Folder,
@@ -123,6 +123,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				Auto:         -1,
 				PlannedPoll:  -1,
 			})
+
 			c.width, c.height = 120, 40
 			t.Cleanup(c.Close)
 			pump(c, c.loadReg(), 5*time.Second)
@@ -259,13 +260,14 @@ func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
 	evil := "\x1b[2J\x1b]52;c;aGk=\x07\x1b]8;;https://evil.example\x07\u009b\u0085\x00\r\n\t\u202e\u2066\u200f\U000e0041"
 
 	home := "/home/u\x1b[31mser\u202e"
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Home:       home,
 		ConfigFile: home + "/.config/yugao/repos\x1b]0;pwn\x07.toml\u202e" + long,
 		Now:        func() time.Time { return now },
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 80, 24
 	t.Cleanup(c.Close)
 
@@ -325,12 +327,13 @@ func TestCrossRegistryAttackHostileStringsAnd80x24Bounds(t *testing.T) {
 func TestCrossRegistryAttackFoldersMigrationNotices(t *testing.T) {
 	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		ConfigFile: "~/.config/yugao/repos.toml",
 		Now:        func() time.Time { return now },
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 80, 24
 	t.Cleanup(c.Close)
 
@@ -372,13 +375,14 @@ func TestCrossRegistryAttackDuplicateNamesAndRFilter(t *testing.T) {
 	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	home := "/home/me"
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Home:       home,
 		ConfigFile: "~/.config/yugao/repos.toml",
 		Now:        func() time.Time { return now },
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 140, 40
 	t.Cleanup(c.Close)
 
@@ -527,7 +531,7 @@ func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
 	wg.Wait()
 
 	// Exercise CrossModel Update/View + background tea.Cmd execution under -race.
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Cross:      cs.Cross,
 		Folder:     cs.Folder,
 		Home:       base,
@@ -537,6 +541,7 @@ func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 80, 24
 	t.Cleanup(c.Close)
 

@@ -244,9 +244,17 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 			pl = &updated
 		}
 	}
+	// The summaries are of what was read before the reviews and the planned branches are
+	// cut to their bounds, as screen 1's (the TUI's mineRows).
+	var sumOthers *readmodel.Others
+	if reviews != nil && got.ok {
+		sumOthers = &got.others
+	}
+	sumMine, sumPL := mine, pl
 	filter := readmodel.CrossFilter{Repo: repoKey, Author: author}
 	if !filter.Active() {
 		out := readmodel.StatusOf(s.mode, repos, s.clock.Now(), note)
+		summarize(&out, sumOthers, sumMine, sumPL)
 		if reviews != nil {
 			if got.ok {
 				r := readmodel.ReviewsWithMine(got.others, repos, mine, mineNotes)
@@ -268,12 +276,13 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 	m := readmodel.FilterCross(filter, got.others.Viewer)
 	out := readmodel.StatusOf(s.mode, readmodel.FilterStatusRepos(repos, m), s.clock.Now(), note)
 	out.Filter = &readmodel.StatusFilter{Repo: ask.Repo, Author: author}
+	mr := m
+	if rk := reviewsRepoKey(repoKey, reg); rk != repoKey {
+		mr = readmodel.FilterCross(readmodel.CrossFilter{Repo: rk, Author: author}, got.others.Viewer)
+	}
+	summarizeFiltered(&out, repos, sumOthers, sumMine, sumPL, m, mr)
 	if reviews != nil {
 		if got.ok {
-			mr := m
-			if rk := reviewsRepoKey(repoKey, reg); rk != repoKey {
-				mr = readmodel.FilterCross(readmodel.CrossFilter{Repo: rk, Author: author}, got.others.Viewer)
-			}
 			r, before := readmodel.ReviewsFilteredWithMine(got.others, repos, mine, mineNotes, mr)
 			out.Reviews, out.Filter.Before = &r, &before
 			if pl != nil && len(r.Mine) < len(matchedMine) {
@@ -289,6 +298,70 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 		out.Planned = &p
 	}
 	return out, nil
+}
+
+// summarize gives each of out's repositories its summary: the counts of screen 1 of the
+// cross-repo view, made by the same SummarizeRepos (openspec/changes/archive/2026-12-15-cross-repo-first
+// design.md 6). others nil: GitHub not read; planned nil: the planned branches not read.
+func summarize(out *readmodel.Status, others *readmodel.Others, mine []readmodel.MinePR, planned *readmodel.StatusPlanned) {
+	attachSummaries(out, readmodel.SummarizeRepos(out.Repos, others, mine, planned))
+}
+
+// summarizeFiltered is summarize of what passed the filters (m; mr for the reviews' rows).
+// A count not known of all that was read stays not known: a filter that leaves out the
+// unreadable clone of an owner/name does not make its own pull requests known (0).
+func summarizeFiltered(out *readmodel.Status, all []readmodel.CrossRepo, others *readmodel.Others, mine []readmodel.MinePR,
+	planned *readmodel.StatusPlanned, m, mr readmodel.CrossMatch) {
+	type notKnown struct{ asks, mine, planned bool }
+	unknown := map[string]notKnown{} // by key: the counts not known of an entry of it
+	for _, s := range readmodel.SummarizeRepos(all, others, mine, planned) {
+		u := unknown[s.Key]
+		u.asks = u.asks || s.Asks == nil || s.AsksYou == nil
+		u.mine = u.mine || s.Mine == nil
+		u.planned = u.planned || s.Planned == nil
+		unknown[s.Key] = u
+	}
+	var fo *readmodel.Others
+	if others != nil {
+		o := readmodel.FilterOthers(*others, mr)
+		fo = &o
+	}
+	var fp *readmodel.StatusPlanned
+	if planned != nil {
+		p := readmodel.FilterPlanned(*planned, m)
+		fp = &p
+	}
+	sums := readmodel.SummarizeRepos(out.Repos, fo, readmodel.FilterMine(mine, mr), fp)
+	for i := range sums {
+		s, u := &sums[i], unknown[sums[i].Key]
+		if u.asks {
+			s.Asks, s.AsksYou = nil, nil
+		}
+		if u.mine {
+			s.Mine = nil
+		}
+		if u.planned {
+			s.Planned = nil
+		}
+		s.Regroup()
+	}
+	attachSummaries(out, sums)
+}
+
+// attachSummaries puts sums on out's repositories by their keys.
+func attachSummaries(out *readmodel.Status, sums []readmodel.RepoSummary) {
+	// Keyed by registration; two entries of one key keep their order (the sort is stable).
+	by := make(map[string][]int, len(sums))
+	for i, x := range sums {
+		by[x.Key] = append(by[x.Key], i)
+	}
+	for i := range out.Repos {
+		k := out.Repos[i].RepoKey()
+		if q := by[k]; len(q) > 0 {
+			out.Repos[i].Summary = &sums[q[0]]
+			by[k] = q[1:]
+		}
+	}
 }
 
 // read reads repos, at most peekMax each and allMax in all: one not read in time is

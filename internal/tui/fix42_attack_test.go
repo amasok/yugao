@@ -88,7 +88,7 @@ func TestAttackOpNames(t *testing.T) {
 
 func newRegCross(t *testing.T) *CrossModel {
 	t.Helper()
-	c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
+	c := newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: time.Hour})
 	t.Cleanup(c.Close)
 	c.regOK = true
 	empty := readmodel.Others{PRs: []readmodel.OtherPR{}}
@@ -134,7 +134,7 @@ func TestAttackRegistrationNoReadWhenOff(t *testing.T) {
 	if c.othBusy {
 		t.Error("the first registration read the others")
 	}
-	c = NewCross(context.Background(), CrossOptions{Poll: -1, Auto: -1})
+	c = newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: -1})
 	t.Cleanup(c.Close)
 	c.regOK = true
 	c.Update(regMsg{gen: c.gen, reg: api})

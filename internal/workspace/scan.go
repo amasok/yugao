@@ -186,6 +186,16 @@ func configValue(v string) string {
 	return strings.TrimSpace(b.String())
 }
 
+// RepoGitHub is the GitHub owner/name the git config of the repository f found names, read
+// as Scan reads it for the folder tab of the registration (no git, no include followed,
+// the user's regular file only). "" when there is none.
+func RepoGitHub(f Found) string {
+	if f.Common.IsZero() {
+		return ""
+	}
+	return osProbe().readGitHub(filepath.Join(f.Common.String(), "config"))
+}
+
 var githubURL = regexp.MustCompile(`^(?:https://github\.com/|git@github\.com:|ssh://git@github\.com/)([^/]+)/([^/]+?)(?:\.git)?/?$`)
 
 // GitHubOf is the owner/name of a remote's url on github.com (https, scp-like or ssh), ""

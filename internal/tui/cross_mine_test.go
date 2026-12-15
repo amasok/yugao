@@ -35,7 +35,7 @@ func mineModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	opt.Now = func() time.Time { return now }
 	opt.Poll, opt.Auto, opt.PlannedPoll = -1, -1, -1
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	c.width, c.height = 120, 40
 	c.regOK = true
 	c.reg.Repos = []app.RegisteredRepo{
@@ -620,7 +620,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		pr := e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Linked later"})
 		e.pulls.EditReview(pr.Number, func(d *fakegithub.ReviewData) { d.HeadOID = e.repo.OID("feat/y") })
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -658,7 +658,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Closed later"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -683,7 +683,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Replaced later"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -708,7 +708,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 5, Head: "remote-only", Base: "main", Title: "Remote only"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -730,7 +730,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 5, Head: "remote-only", Base: "main", Title: "Remote only"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -753,7 +753,7 @@ func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Other repo"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -789,7 +789,7 @@ func TestCrossMineEndToEndOldPRWhen60Open(t *testing.T) {
 	}
 	e.others.Repo("octo", "hello", othersPRs...)
 
-	c := NewCross(context.Background(), e.mineOptions())
+	c := newCrossAll(context.Background(), e.mineOptions())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
@@ -853,7 +853,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		return Options{Review: s.Review, Query: s.Query, DataVersion: s.DataVersion, Sync: s.Sync, Poll: -1, SyncPoll: -1}, s.Close, nil
 	}
 
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)
@@ -902,9 +902,10 @@ func TestCrossMineMultipleClonesUnionAndFilterWithNotes(t *testing.T) {
 	// 1. Two clones sharing the same owner/name (c.repos leaves GitHub empty as Cross.Peek does):
 	//    one linked to #7, the other unlinked -> union hides #7 and keeps #9.
 	makeTwo := func(second readmodel.CrossRepo) *CrossModel {
-		c := NewCross(context.Background(), CrossOptions{
+		c := newCrossAll(context.Background(), CrossOptions{
 			Now: func() time.Time { return now }, Poll: -1, Auto: -1, PlannedPoll: -1,
 		})
+
 		c.width, c.height = 120, 40
 		c.regOK = true
 		c.reg.Repos = []app.RegisteredRepo{
@@ -1029,7 +1030,7 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 		fakegithub.OtherPR{Number: 3, Title: "Unlinked PR", Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC().Add(-time.Hour)},
 	)
 
-	c := NewCross(context.Background(), e.mineOptions())
+	c := newCrossAll(context.Background(), e.mineOptions())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	pump(c, c.readOthers(true), 5*time.Second)

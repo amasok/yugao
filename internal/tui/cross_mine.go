@@ -92,7 +92,7 @@ func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.Repo
 		}
 		text := oneLine(n.Text)
 		if hasRepo {
-			text = fit(labelOf(labels, n.RepoKey(), n.Repo), nw) + " " + text
+			text = nameCol(labelOf(labels, n.RepoKey(), n.Repo), nw) + text
 		}
 		s.addTail(stDim.Render("  "+text), nil)
 	}
@@ -120,7 +120,7 @@ func (c *CrossModel) mineLineWith(p readmodel.MinePR, now time.Time, nw, w int, 
 	}
 	branch := oneLine(p.Head) + " → " + oneLine(p.Base)
 	tw := max(w-2-(nw+1)-7-1-27-9-10-extra, 12)
-	line := "  " + fit(labelOf(labels, p.RepoKey(), p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
+	line := "  " + nameCol(labelOf(labels, p.RepoKey(), p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
 		fit(branch, 26) + " " + fit(strings.Join(tags, " "), 8) + " " + ago(now, p.UpdatedAt) + wt
 	return cut(line, w)
 }
@@ -155,7 +155,7 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 		return nil
 	}
 	a := &mineAsk{repo: it.repo, pr: *it.mine, expect: expect, create: cr.Status == readmodel.CrossNoData}
-	if cr.Bare {
+	if cr.Bare && !c.isHere(it.repo) {
 		// Started in the worktree of its head, else the one chosen (design-tui.md 3 章).
 		return c.toWorktree(it.repo, wtFollow{branch: it.mine.Head.String(), mine: a})
 	}

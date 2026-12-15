@@ -155,7 +155,7 @@ func (c *CrossServices) lookup(key string) (workspace.Entry, bool) {
 	if c.started != nil && key == c.started.Key() {
 		return *c.started, true
 	}
-	return workspace.Entry{}, false
+	return c.here.lookup(key)
 }
 
 func (c *CrossServices) displayName(key string) string {

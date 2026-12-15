@@ -19,7 +19,7 @@ import (
 func teamModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	opt.Now = func() time.Time { return now }
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	c.width, c.height = 120, 30
 	c.regOK = true
 	c.reg.Repos = []app.RegisteredRepo{

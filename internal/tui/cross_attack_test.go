@@ -95,7 +95,7 @@ func timerMsg(msg tea.Msg) bool {
 func readyCross(t *testing.T, cf *crossFolder) *CrossModel {
 	t.Helper()
 	cf.register(t, "repo", "web")
-	c := NewCross(context.Background(), cf.options())
+	c := newCrossAll(context.Background(), cf.options())
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	if c.repos[cf.f.repo.Dir].Status != readmodel.CrossOK {
@@ -125,7 +125,7 @@ func TestCrossPumpWaitsForSlowEnter(t *testing.T) {
 		return enter(ctx, name, migrate, from)
 	}
 	cf.register(t, "repo", "web")
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	crossPress(c, "home", "enter")
@@ -279,7 +279,7 @@ func TestCrossAttackMigrateAfterVersionMoved(t *testing.T) {
 		cf.setVersion(t, want-1)
 		os.RemoveAll(filepath.Join(cf.f.repo.Dir, ".git", "yugao", "backups"))
 		cf.register(t, "repo")
-		c := NewCross(context.Background(), cf.options())
+		c := newCrossAll(context.Background(), cf.options())
 		pump(c, c.loadReg(), 5*time.Second)
 		crossPress(c, "enter")
 		if c.mig == nil {

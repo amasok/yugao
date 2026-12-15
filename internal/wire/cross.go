@@ -44,32 +44,54 @@ type CrossServices struct {
 	// started is the bare repository (forms 1 and 2) the TUI started in, not registered
 	// (StartBare): looked up by key as an entry, never written.
 	started *workspace.Entry
+	// Here is the view of the TUI opened in a repository (OpenCrossHere; nil otherwise).
+	Here *HereCross
+	// here is the repository the TUI started in (OpenCrossHere; nil otherwise).
+	here *hereEntry
 }
 
 // OpenCross builds the global cross-repo view (launched from folder), using repos.toml
 // (or read-only from folders.toml while repos.toml does not exist). It never runs ghq.
 func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServices, error) {
-	o := newOptions(opts)
+	return openCross(folder, newOptions(opts), nil)
+}
+
+// openCross is OpenCross, with the repository the TUI started in when here is not nil:
+// found in the registration as its key, or by its temporary entry (here.go).
+func openCross(folder string, o options, here *Services) (*CrossServices, error) {
 	cfg := o.configDir()
 	f, err := workspace.New(cfg, folder)
 	if err != nil {
 		return nil, err
 	}
 	book := workspace.NewBook(o.registry(), f)
+	var h *hereEntry
+	if here != nil {
+		if h, err = findHere(book, here.common); err != nil {
+			return nil, err
+		}
+	}
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	clock := app.SystemClock{}
-	cross := app.NewCross(
-		registryAdapter{book: book, places: &placeChecker{o: o}},
-		registryPeeker{book: book, clock: clock},
-		othersReader{reader},
-		registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply},
-		clock,
-	)
+	reg := registryAdapter{book: book, places: &placeChecker{o: o}, here: h}
+	peeker := registryPeeker{book: book, clock: clock, here: h}
+	syncers := registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply}
+	cross := app.NewCross(reg, peeker, othersReader{reader}, syncers, clock)
 	// The search of an owner's repositories (the registration screen) shares the view's
 	// pause after GitHub's rate limit (design-github.md 1 章).
 	search := app.NewRepoSearch(reader, clock, cross.GitHubGate())
-	return &CrossServices{Cross: cross, Search: search, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
-		env: o.env}, nil
+	cs := &CrossServices{Cross: cross, Search: search, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
+		env: o.env, here: h}
+	if h != nil {
+		cs.Here = &HereCross{hereView: hereView{cross}, key: h.key,
+			// The syncs of the user's own pull requests leave this repository to its screen
+			// (design-inrepo.md 2 章).
+			hereSyncs: app.NewCross(withoutHere{reg}, peeker, othersReader{reader}, syncers, clock),
+			reviews: func(r app.RegisteredRepo) app.StatusReviewsReader {
+				return app.NewRepoReviews(r, othersReader{reader}, hereGate{o: o, book: book, here: h}, clock)
+			}}
+	}
+	return cs, nil
 }
 
 var (
@@ -98,6 +120,9 @@ type registryAdapter struct {
 	// places checks places of worktrees before they are written (nil: none are, the
 	// registration is only read here).
 	places *placeChecker
+	// here is the repository the TUI started in (nil: none): while it is not registered,
+	// the registration is its temporary entry alone.
+	here *hereEntry
 }
 
 func (a registryAdapter) Load(context.Context) (app.Registration, error) {
@@ -118,40 +143,52 @@ func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 		},
 	}
 	for _, e := range es.Repos {
-		var form app.RepoForm
-		var common string
-		needsPlace := false
-		switch {
-		case e.Duplicate:
-			form = app.FormNormal
-		case e.Path == "":
-			form = app.FormMissing
-		default:
-			if f, ferr := workspace.FindRepo(e.Path); ferr == nil {
-				common = f.Common.String()
-				if f.Form.Bare() {
-					form = app.FormBare
-					needsPlace = f.Form == workspace.FormNameGit
-				} else {
-					form = app.FormNormal
-				}
+		out.Repos = append(out.Repos, registeredOf(e))
+	}
+	if a.here != nil && !a.here.in(out) {
+		// The repository the TUI started in, not registered: its temporary entry alone
+		// (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md 1 章), written nowhere.
+		r := registeredOf(a.here.entry())
+		r.Key = a.here.key
+		out.Repos = []app.RegisteredRepo{r}
+	}
+	return out, nil
+}
+
+// registeredOf is the entry e as app's.
+func registeredOf(e workspace.Entry) app.RegisteredRepo {
+	var form app.RepoForm
+	var common string
+	needsPlace := false
+	switch {
+	case e.Duplicate:
+		form = app.FormNormal
+	case e.Path == "":
+		form = app.FormMissing
+	default:
+		if f, ferr := workspace.FindRepo(e.Path); ferr == nil {
+			common = f.Common.String()
+			if f.Form.Bare() {
+				form = app.FormBare
+				needsPlace = f.Form == workspace.FormNameGit
 			} else {
 				form = app.FormNormal
 			}
+		} else {
+			form = app.FormNormal
 		}
-		out.Repos = append(out.Repos, app.RegisteredRepo{
-			Key:        e.Key(),
-			Name:       entryName(e),
-			GitHub:     e.GitHub,
-			Path:       e.Path,
-			Form:       form,
-			Common:     common,
-			Worktrees:  e.Worktrees,
-			Duplicate:  e.Duplicate,
-			NeedsPlace: needsPlace,
-		})
 	}
-	return out, nil
+	return app.RegisteredRepo{
+		Key:        e.Key(),
+		Name:       entryName(e),
+		GitHub:     e.GitHub,
+		Path:       e.Path,
+		Form:       form,
+		Common:     common,
+		Worktrees:  e.Worktrees,
+		Duplicate:  e.Duplicate,
+		NeedsPlace: needsPlace,
+	}
 }
 
 func (a registryAdapter) Scan(context.Context) (app.Candidates, error) {
@@ -174,6 +211,12 @@ func (a registryAdapter) Scan(context.Context) (app.Candidates, error) {
 func (a registryAdapter) Add(_ context.Context, repos []app.RegisteredRepo) error {
 	folder := a.book.Folder()
 	for _, r := range repos {
+		if a.here != nil && r.Path != "" && r.Path == a.here.path {
+			// The repository the TUI started in: checked again as it was when it opened.
+			if err := a.here.check(); err != nil {
+				return err
+			}
+		}
 		path := r.Path
 		if path == "" && r.Key == "" && r.Form != app.FormMissing && r.Name != "" && folder != "" {
 			path = filepath.Join(folder, r.Name)
@@ -196,6 +239,9 @@ func (a registryAdapter) Remove(_ context.Context, key string) error {
 
 func (a registryAdapter) Worktrees(_ context.Context, key string, dir []string) (app.Worktrees, error) {
 	e, ok := a.book.Lookup(key)
+	if !ok {
+		e, ok = a.here.lookup(key)
+	}
 	if !ok {
 		return app.Worktrees{}, errMissing
 	}
@@ -251,6 +297,9 @@ func (a registryAdapter) SetRepoWorktrees(ctx context.Context, key string, place
 type registryPeeker struct {
 	book  workspace.Book
 	clock app.Clock // the rows' ReadAt
+	// here is the repository the TUI started in (nil: none), read by its temporary entry
+	// while it is not registered.
+	here *hereEntry
 }
 
 func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
@@ -263,6 +312,9 @@ func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRe
 // (openspec/changes/cross-planned design.md 3 章, app.HeadsPeeker).
 func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
 	e, ok := a.book.Lookup(key)
+	if !ok {
+		e, ok = a.here.lookup(key)
+	}
 	if !ok {
 		name := key
 		if filepath.IsAbs(key) {
@@ -278,7 +330,7 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 		}, nil, nil
 	}
 	out := readmodel.CrossRepo{
-		Key:       e.Key(),
+		Key:       key,
 		Name:      termsafe.Visible(entryName(e)),
 		Scope:     entryScope(a.book, e),
 		ReadAt:    a.clock.Now(),
@@ -406,6 +458,7 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 		}
 		out.TheirsAwaiting[n] = int(min(k, readmodel.MaxCount+1))
 	}
+	out.TheirsOpen, out.TheirsFetch = readmodel.TheirsOpenOf(sum.TheirsOpen)
 	if len(sum.Linked) > 0 {
 		out.Linked = sum.Linked
 	}

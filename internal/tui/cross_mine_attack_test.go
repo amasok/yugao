@@ -71,13 +71,14 @@ func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
 	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
 		i18n.SetDefaultForTests(t, lang)
 		for _, create := range []bool{false, true} {
-			c := NewCross(context.Background(), CrossOptions{
+			c := newCrossAll(context.Background(), CrossOptions{
 				Lang:        lang,
 				Now:         func() time.Time { return now },
 				Poll:        -1,
 				Auto:        -1,
 				PlannedPoll: -1,
 			})
+
 			c.width, c.height = 80, 24
 			c.regOK = true
 			c.reg.Repos = []app.RegisteredRepo{
@@ -235,7 +236,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		// Tamper .git/config remote after store has repo_meta ("octo/hello").
 		e.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -265,7 +266,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		attackMineExecSQL(t, db, `DELETE FROM repo_meta`)
 		e.repo.Git("remote", "set-url", "origin", "https://github.com/attacker/evil.git")
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -295,7 +296,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		db := filepath.Join(e.repo.Dir, ".git", "yugao", "yugao.db")
 		attackMineExecSQL(t, db, `UPDATE repo_meta SET owner = 'attacker', name = 'evil'`)
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -323,7 +324,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Fork PR", Cross: true})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -347,7 +348,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "Stolen PR", AuthorID: "U_alice", AuthorLogin: "alice"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -371,7 +372,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "PR 2"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -399,7 +400,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "PR 2"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -426,7 +427,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		})
 		e.pulls.Add(fakegithub.PR{Number: 2, Head: "feat/y", Base: "main", Title: "PR 2"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -476,7 +477,7 @@ func TestCrossMineAttackRefusalsNeverStartOrWriteGitHub(t *testing.T) {
 		e.pulls.Add(fakegithub.PR{Number: 41, Head: "feat/only-main", Base: "no-such-base", Title: "Missing base"})
 		e.pulls.Add(fakegithub.PR{Number: 42, Head: "feat/only-main", Base: "develop", Title: "No commits over develop"})
 
-		c := NewCross(context.Background(), e.mineOptions())
+		c := newCrossAll(context.Background(), e.mineOptions())
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -520,7 +521,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 			return origEnter(ctx, name, migrate, from)
 		}
 
-		c := NewCross(context.Background(), opt)
+		c := newCrossAll(context.Background(), opt)
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -605,7 +606,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 			return Options{Review: s.Review, Query: s.Query, DataVersion: s.DataVersion, Sync: s.Sync, Poll: -1, SyncPoll: -1}, s.Close, nil
 		}
 
-		c := NewCross(context.Background(), opt)
+		c := newCrossAll(context.Background(), opt)
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
 		pump(c, c.readOthers(true), 5*time.Second)
@@ -836,7 +837,7 @@ func TestCrossMineAttackFoldSurvivesEnterAndFakeGitHubTitles80x24(t *testing.T) 
 		Number: 2, Title: nastyTitle, Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC(),
 	})
 
-	c := NewCross(context.Background(), e.mineOptions())
+	c := newCrossAll(context.Background(), e.mineOptions())
 	t.Cleanup(c.Close)
 	c.width, c.height = 80, 24
 	pump(c, c.loadReg(), 5*time.Second)

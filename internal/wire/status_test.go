@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"reflect"
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
@@ -171,6 +172,11 @@ func TestMCPStatusIsTheRepositorysOnly(t *testing.T) {
 	cli := readStatus(t, f.repo.Dir)
 	got.ReadAt = cli.ReadAt
 	got.Repos[0].ReadAt = cli.Repos[0].ReadAt
+	// The summaries are pointers: compared by their values, then left out.
+	if g, c := got.Repos[0].Summary, cli.Repos[0].Summary; g == nil || c == nil || !reflect.DeepEqual(*g, *c) {
+		t.Errorf("mcp summary = %+v\ncli summary = %+v", g, c)
+	}
+	got.Repos[0].Summary, cli.Repos[0].Summary = nil, nil
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", cli) {
 		t.Errorf("mcp = %+v\ncli = %+v", got, cli)
 	}

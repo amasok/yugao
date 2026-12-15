@@ -59,6 +59,13 @@ type CrossRepo struct {
 	// TheirsAwaiting are, by the pull request's number, how many threads of the viewer's
 	// someone answered there (design-review.md 4.1: 返事あり n).
 	TheirsAwaiting map[int]int `json:"-"`
+	// TheirsOpen are the same open changes of other people's pull requests, the newest
+	// first (at most review.MaxOpenTheirs, one per number), with their titles: screen 2
+	// shows those GitHub's list does not have (openspec/changes/archive/2026-12-15-cross-repo-first design.md
+	// 3.1). TheirsFetch are the numbers of them whose pull request GitHub had a newer head
+	// of when last synced (新しい push, as the list's fetch_needed).
+	TheirsOpen  []TheirsRow  `json:"-"`
+	TheirsFetch map[int]bool `json:"-"`
 	// Linked are the pull request numbers linked to an unclosed change here (at most
 	// 1000), and LinkedFull is whether there were more than 1000
 	// (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 2.2).
@@ -67,6 +74,9 @@ type CrossRepo struct {
 	// GitHub is the registered owner/name when known (""): clones of the same
 	// repository share their Linked in UnlinkedMine.
 	GitHub string `json:"-"`
+	// Summary is the counts of screen 1 of the cross-repo view (SummarizeRepos), there only
+	// in a status (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6).
+	Summary *RepoSummary `json:"summary,omitempty"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.
@@ -75,6 +85,48 @@ func (r CrossRepo) RepoKey() string {
 		return r.Key
 	}
 	return r.Name
+}
+
+// TheirsRow is an open change of another person's pull request in a registered
+// repository, as screen 2 of the cross-repo view shows it.
+type TheirsRow struct {
+	Number   int           `json:"number"`
+	ChangeID string        `json:"change_id"`
+	Title    termsafe.Text `json:"title"`
+	Turn     string        `json:"turn"` // user, agent or "?"
+}
+
+// TheirsOpenOf are the open changes of other people's pull requests ts, their values
+// checked, at most review.MaxOpenTheirs and one per number (the first), and the numbers
+// of those GitHub had a newer head of (nil when none).
+func TheirsOpenOf(ts []review.CrossTheirs) ([]TheirsRow, map[int]bool) {
+	var rows []TheirsRow
+	var fetch map[int]bool
+	seen := map[int]bool{}
+	for _, t := range ts {
+		if len(rows) >= review.MaxOpenTheirs {
+			break
+		}
+		n := prNumber(t.Number)
+		id := termsafe.Visible(t.ID)
+		if n == 0 || seen[n] || !review.ValidID(review.PrefixChange, id) {
+			continue
+		}
+		seen[n] = true
+		rows = append(rows, TheirsRow{
+			Number:   n,
+			ChangeID: id,
+			Title:    termsafe.VisibleText(t.Title).Clip(review.MaxCrossText),
+			Turn:     oneOf(t.Turn, false, "user", "agent"),
+		})
+		if review.FetchNeeded(t.PRState, t.PRHead, t.Head) {
+			if fetch == nil {
+				fetch = map[int]bool{}
+			}
+			fetch[n] = true
+		}
+	}
+	return rows, fetch
 }
 
 // The marks of a row of the cross-repo view, in the order they are shown (8.1).
@@ -370,12 +422,17 @@ type Others struct {
 	TeamNote   string `json:"team_note,omitempty"`
 	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there
 	// (NoteScopes or NoteFailed; "" when the note is not there).
-	DirectNoteKind string    `json:"direct_note_kind,omitempty"`
-	TeamNoteKind   string    `json:"team_note_kind,omitempty"`
-	DirectMore     int       `json:"direct_more,omitempty"`
-	TeamMore       int       `json:"team_more,omitempty"`
-	MoreRepos      int       `json:"-"`
-	ReadAt         time.Time `json:"read_at"`
+	DirectNoteKind string `json:"direct_note_kind,omitempty"`
+	TeamNoteKind   string `json:"team_note_kind,omitempty"`
+	DirectMore     int    `json:"direct_more,omitempty"`
+	TeamMore       int    `json:"team_more,omitempty"`
+	MoreRepos      int    `json:"-"`
+	// ReadRepos are the GitHub owner/names (lower case) of the repositories this reading
+	// (or one before it, kept) read; nil when every repository it was asked of was read.
+	// A registration of an owner/name not in it has unknown counts (cross-repo-first
+	// design.md 2.1).
+	ReadRepos map[string]bool `json:"-"`
+	ReadAt    time.Time       `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`

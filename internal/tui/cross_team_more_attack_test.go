@@ -50,7 +50,7 @@ func TestAttackCrossTUIFailedGTryOrgDoesNotClearRefusal(t *testing.T) {
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},
 		tuiEmptyPeeker{}, others, nil, clock)
 
-	m := NewCross(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
+	m := newCrossAll(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
 	t.Cleanup(m.Close)
 
 	// 1. Initial read gets orgRefused=true.
@@ -94,7 +94,7 @@ func TestAttackCrossTUIOrgReadsConcurrentRace(t *testing.T) {
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},
 		tuiEmptyPeeker{}, others, nil, clock)
 
-	m := NewCross(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
+	m := newCrossAll(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
 	t.Cleanup(m.Close)
 
 	// Trigger auto read, overlapping manual g, and registration-triggered readOthersAgain.

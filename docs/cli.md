@@ -98,9 +98,11 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `note` | 登録がない・登録を使えないときのわけ (なければ `""`) |
 | `totals` | `changes` (行の数。`more` を含まない)・`needs_you` (`user` + `held` + `failed`: TUI で開いて承認などをするもの)・`user`・`agent`・`sending`・`held`・`failed`・`pr_closed`・`awaiting` (返事がまだの GitHub のスレッドの数の和)・`more` (50 件を超えて行にしなかった変更の数)・`repos_unread` (`status` が `ok` でないリポジトリの数) |
 | `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
+| `repos[].summary` | TUI の横断の画面 (リポジトリを選ぶ画面) の行と同じ数 (同じ関数で作る)。`state` (`status` と同じ値。読めていないときは `loading`)・自分の変更の印ごとの数 `failed`・`held`・`sending`・`user`・`agent`・`pr_closed`・`awaiting` (返事がまだ)・ほかの人の PR の `theirs_user` (あなたの番)・`answered` (返事あり)・`new_push` (新しい push)・`asks` (あなたかチームに頼まれた PR の数)・`asks_you` (そのうちあなたに頼まれたもの)・`mine` (まだ yugao にない自分の PR)・`planned` (PR 予定)・`attention` (やることの組: `act` 失敗・保留・送り中 → `you` あなたの番・依頼・返事あり・新しい push・返事がまだ → `later` エージェントの番・チームへの依頼・自分の PR・PR 予定 → `state` 状態の行だけ → `nothing` やることなし。この順に急ぐ) |
 | `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`) |
 
 - 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`)。
+- `summary` の `asks`・`asks_you`・`mine` は `--reviews` で読めたときだけ、`planned` は `--planned` で読めたときだけ出ます。読んでいない・そのリポジトリを読めなかった・上限を超えて数が分からないときは、キーがありません (0 とは違います)。集計のために GitHub に問い合わせを足すことはありません。
 - `--json` なしでは、手元にない登録 (`status: "missing"`) は「手元にありません」、bare のリポジトリには `bare` を出します。
 - 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
 - PR の URL・説明・コメントの本文・差分は出しません。
@@ -196,7 +198,7 @@ PR 予定 (worktree・yugao の変更なし)
 - `--repo` は、登録の鍵 (`path` または `owner/name`) か、ほかと重ならない登録の名前 (100 文字まで) です。同じ名前のリポジトリが複数あるときに名前だけを渡すと止まります (登録の鍵を指定してください)。リポジトリの外で動かしたときだけ使え、リポジトリの中では何も読まずに「--repo はフォルダで使います」で止まります (終了コード 2)。登録にない名前・鍵も、何も読まずに止まります (終了コード 2)。
 - `--author @me` は自分の変更・PR 予定・まだ yugao にない自分の PR (`reviews.mine`) だけを、`--author alice` は alice の PR だけを出します (自分の変更・PR 予定・自分の PR とリポジトリの行は出しません)。login は大文字小文字を区別しません。`--reviews` で読んだ GitHub の自分の login を渡したときは `@me` と同じです。`@me` か GitHub の login の形 (英数字と `-`、39 文字まで) でなければ、何も読まずに止まります (終了コード 2)。
 
-`--json` では、絞り込みのときだけ外側に `filter` が足されます。`repos`・`totals`・`reviews`・`planned` は絞ったあとのもので、上限 (`reviews` 合計 200 件 (うち `mine` は 100 件まで)、`planned` の 200 行) で切る前に絞ります。
+`--json` では、絞り込みのときだけ外側に `filter` が足されます。`repos` (`repos[].summary` を含む)・`totals`・`reviews`・`planned` は絞ったあとのもので、上限 (`reviews` 合計 200 件 (うち `mine` は 100 件まで)、`planned` の 200 行) で切る前に絞ります。 作者で絞ると、絞ったあとの自分の変更が無いリポジトリは `repos` から外れ、その `summary` も出ません。
 
 | キー | 値 |
 |---|---|
