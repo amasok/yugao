@@ -174,6 +174,13 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			HasBody: pr.HasBody}
 	}
 	err = p.store.View(ctx, func(tx ReadTx) error {
+		prop, ok, err := tx.ReviewProposal(c.ID)
+		if err != nil {
+			return err
+		}
+		if ok {
+			out.Proposal = proposalView(prop, c, s)
+		}
 		ths, err := tx.Threads(c.ID)
 		if err != nil {
 			return err
@@ -232,6 +239,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 	if err := p.reviewThreadItems(ctx, c, read, viewer, &out); err != nil {
 		return out, err
 	}
+	applyProposal(&out)
 	if n := len(out.Lines); n > outbox.MaxReviewLines {
 		out.Warnings = append(out.Warnings, tTooManyLines.F(i18n.Default(), outbox.MaxReviewLines, n))
 	}
@@ -240,6 +248,38 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 		out.Warnings = append(out.Warnings, tPendingWarn.N(i18n.Default(), n, n))
 	}
 	return out, nil
+}
+
+// proposalView is change c's review proposal p as the screen shows it (#168,
+// openspec/changes/review-proposal-web-picks design.md 4 章): whether it is of c's head,
+// and whether a review of c was approved after it was put (decision 1 C: the outbox's
+// review_pr approvals' times, read only).
+func proposalView(p review.ReviewProposal, c review.Change, s opsState) *readmodel.ReviewProposalView {
+	v := &readmodel.ReviewProposalView{Event: p.Event, SendMode: p.SendMode, Reason: termsafe.String(p.Reason),
+		By: termsafe.String(string(p.ProposedBy)), At: p.ProposedAt, Current: p.Current(c)}
+	for _, o := range s.all {
+		if o.ApprovalKind == outbox.ApprovalReview && o.ApprovedAt.After(p.ProposedAt) {
+			v.SentAfter = true
+			break
+		}
+	}
+	return v
+}
+
+// applyProposal makes the screen's first choice the proposal's when it is used
+// (ReviewProposalView.Used): its way of sending, and its kind but APPROVE, which the user
+// picks alone (question 1 B). Then what cannot be stacked on the pending review as it is
+// is put out, as the TUI does, so that the TUI, approval show and the browser begin alike.
+func applyProposal(out *readmodel.ReviewPreview) {
+	if v := out.Proposal; v.Used() {
+		if v.SendMode != "" {
+			out.SendMode = v.SendMode
+		}
+		if v.Event == review.EventComment || v.Event == review.EventRequestChanges {
+			out.Event = v.Event
+		}
+	}
+	out.UnpickBlocked()
 }
 
 // reviewThreadItems are the screen's replies to GitHub review threads and its resolves

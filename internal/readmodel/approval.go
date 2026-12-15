@@ -239,6 +239,14 @@ type ApprovalSend struct {
 	Line          int                `json:"line,omitempty"`
 	// Edit is update_pr's rewrite (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
+	// The proposal of an agent the submit_review's first choice came from (#168,
+	// openspec/changes/review-proposal-web-picks design.md 6 章): only while it is used
+	// (ReviewProposalView.Used). ProposedEvent may be APPROVE, which Event never is from
+	// it. ProposedBy is the store's column; ProposedReason the agent's text.
+	ProposedEvent    string        `json:"proposed_event,omitempty"`
+	ProposedSendMode string        `json:"proposed_send_mode,omitempty"`
+	ProposedBy       termsafe.Text `json:"proposed_by,omitempty"`
+	ProposedReason   termsafe.Text `json:"proposed_reason,omitempty"`
 }
 
 // ApprovalEdit is a rewrite of a pull request's title and body: GitHub's as the screen
@@ -588,6 +596,12 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			author = "github:" + pv.Author
 		}
 		trust(&submit, author, "github", true, false)
+		if v := pv.Proposal; v.Used() {
+			submit.ProposedEvent = oneOf(v.Event, true, ReviewComment, ReviewApprove, ReviewRequestChanges)
+			submit.ProposedSendMode = oneOf(v.SendMode, true, SendSubmit, SendPending)
+			submit.ProposedBy = vis(v.By)
+			submit.ProposedReason = clipText(termsafe.TextOf(v.Reason), MaxApprovalBody)
+		}
 		s.Sends = append(s.Sends, submit)
 		warnings = slices.Clone(pv.Warnings)
 	}

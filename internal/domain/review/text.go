@@ -100,6 +100,13 @@ var (
 	tLinkCannotStart       = i18n.New("PR の head から変更を作れません", "a change cannot be made from the PR's head")
 	tLinkCannotStartAt     = i18n.New("%w (PR #%d の head %s): %w", "%w (PR #%d, head %s): %w")
 	tNoLinkProposal        = i18n.New("取り込みの案がありません", "there is no proposal to link a PR")
+
+	// proposal.go (#168)
+	tProposalEmpty    = i18n.New("種類 (event) か送り方 (send_mode) のどちらかを渡してください", "give a kind (event) or a way of sending (send_mode)")
+	tProposalReason   = i18n.New("理由は %d バイトまでの UTF-8 の文で、NUL を含めません", "the reason is UTF-8 text of at most %d bytes, without NUL")
+	tProposalEvent    = i18n.New("種類は COMMENT・APPROVE・REQUEST_CHANGES のどれかです", "the kind is one of COMMENT, APPROVE and REQUEST_CHANGES")
+	tProposalSendMode = i18n.New("送り方は submit か pending です", "the way of sending is submit or pending")
+	tProposalNoHead   = i18n.New("変更の head がないので、レビューの案を置けません", "the change has no head, so a review cannot be proposed")
 )
 
 // Why a name looked up on GitHub cannot be asked (design.md 3 章 of request-reviewers).
