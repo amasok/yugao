@@ -42,13 +42,15 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 		// Only when [mcp] repos is not empty (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1 章).
 		args = append(args, arg("repo", "利用者が許したリポジトリの owner/name (list_repos で見る)。省くとサーバーを起動したリポジトリ", false))
 	}
-	srv.AddPrompt(&mcp.Prompt{
+	p := &mcp.Prompt{
 		Name:  askPromptName,
 		Title: "レビューについてエージェントに聞く",
 		Description: "変更・スレッド・差分の範囲について質問する。材料は入れず、道具 (get_review・list_threads・get_diff) で読ませる。" +
 			"thread と path は一緒に渡さない。どちらもなければ変更全体",
 		Arguments: args,
-	}, s.askReview)
+	}
+	srv.AddPrompt(p, s.askReview)
+	s.publicPrompt(p)
 }
 
 // askReview is ask_review's message: the question, what it is about (checked as the client

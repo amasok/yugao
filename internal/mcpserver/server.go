@@ -97,6 +97,14 @@ type Server struct {
 	// only, as before. When the server runs outside a repository, Agent, Status, Approval
 	// and ApprovalList are zero and every tool but list_repos and get_status needs repo.
 	Repos RepoBook
+	// ToolPrefix is --tool-prefix (openspec/changes/mcp-tool-prefix): the names a client
+	// sees and calls are P + the inner names. The zero value is none, as before.
+	ToolPrefix ToolPrefix
+
+	// publicTools and publicPrompts are what a client sees of each tool and prompt
+	// registered, by inner name: made by New, only read after it.
+	publicTools   map[string]*mcp.Tool
+	publicPrompts map[string]*mcp.Prompt
 
 	writes callWindow
 	busy   running
@@ -222,6 +230,13 @@ func (s *Server) New() *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "yugao", Title: "yugao (ローカルのレビュー)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: s.instructions()})
 	srv.AddReceivingMiddleware(safeErrors)
+	if s.ToolPrefix.on() {
+		// Called after safeErrors, it is the outermost: the names are taken back before
+		// anything else sees them (go-sdk wraps the later calls around the earlier).
+		srv.AddReceivingMiddleware(s.publicNames)
+	}
+	s.publicTools = map[string]*mcp.Tool{}
+	s.publicPrompts = map[string]*mcp.Prompt{}
 	s.addTools(srv)
 	s.addPrompts(srv)
 	return srv
@@ -371,6 +386,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 		}
 		return &mcp.CallToolResult{StructuredContent: json.RawMessage(b), Content: []mcp.Content{&mcp.TextContent{Text: string(b)}}}, nil, nil
 	})
+	s.publicTool(t)
 }
 
 // outputLimit is the most the result of the tool may be.

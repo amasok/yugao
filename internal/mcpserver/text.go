@@ -25,3 +25,16 @@ var (
 	// empty): the schema refuses it first, this is the second guard.
 	ErrRepoArg = i18n.Errorf(tRepoArg)
 )
+
+// The texts of --tool-prefix (openspec/changes/mcp-tool-prefix design.md 1 章). The value
+// is put through termsafe before it is quoted.
+var (
+	tBadToolPrefix = i18n.New("--tool-prefix %q: 使えるのは a-z・0-9・_ だけで、16 文字までです",
+		"--tool-prefix %q: use only a-z, 0-9 and _, at most 16 characters")
+	// tToolPrefixCollides takes P (quoted), P, the name and P + the name.
+	tToolPrefixCollides = i18n.New("--tool-prefix %[1]q: %[2]s + %[3]s が別の道具の名前 (%[4]s) になります。別の接頭辞にしてください",
+		"--tool-prefix %[1]q: %[4]s would also be the name of %[2]s + %[3]s; choose another prefix")
+	// tToolPrefixNotice is the line on standard error when the server starts with P.
+	tToolPrefixNotice = i18n.New("yugao mcp: 道具名は %[1]s<道具> です (例: %[1]sstart_review)。許可 (allow・deny・ask) とフックの matcher を、この名前に書き直してください。",
+		"yugao mcp: tool names are %[1]s<tool> (e.g. %[1]sstart_review). Rewrite the permission rules (allow, deny, ask) and the hooks' matchers for them.")
+)

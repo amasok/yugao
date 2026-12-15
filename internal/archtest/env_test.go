@@ -624,6 +624,7 @@ var serialTests = map[string]map[string]string{
 		"TestWaitTimeout":                    "a time measured: a 1 s timeout ends within 1 to 3 s",
 		"TestWaitSeesHandOff":                "a time measured: 2 seconds",
 		"TestWaitsAtOnce":                    "a time measured: the waits counted within 5 s",
+		"TestPrefixedWaitsAtOnce":            "a time measured: the waits counted within 5 s",
 		"TestWaitStopsWhenTheClientGoesAway": "a time measured: 3 seconds",
 		"TestAttackWaitAlreadyYourTurn":      "a time measured: 900 ms",
 		"TestAttackWaitBadTimeouts":          "a time measured: 2 seconds",

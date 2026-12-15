@@ -4,11 +4,11 @@
 
 ## a. フラグと名前の付け外し
 
-- [ ] a.1 `internal/mcpserver/testdata/names_off.golden.json` と `internal/mcpserver/names_golden_test.go` (新): 今の `tools/list`・`prompts/list`・instructions を ja・en × `[mcp] repos` ありとなしで書き出して比べる。最初のコミットで今の出力のまま作る (design.md 3.4-7)
-- [ ] a.2 `internal/mcpserver/toolnames.go` (新): `ToolPrefix`・`ParseToolPrefix` (形と「別の道具になる値」)・`Public`・`Internal`・`PromptNames`・`names()`。組 `tBadToolPrefix`・`tToolPrefixCollides`・`tToolPrefixNotice` を `internal/mcpserver/text.go` に (design.md 1 章)
-- [ ] a.3 `internal/mcpserver/server.go`: `Server.ToolPrefix`、`addTool`・`addPrompts` で登録した名前と見える形 (`s.publicTools`・`s.publicPrompts`。登録したものは書き換えない) を覚える、`New` で P があるときだけ `safeErrors` の後に `srv.AddReceivingMiddleware(s.publicNames)`。`toolnames.go` の `publicNames`: `tools/list`・`prompts/list` を見える形に差し替え、`tools/call`・`prompts/get` の名前を戻す・戻らない・登録に無ければ来た名前で `unknown tool`/`unknown prompt` (`safeError` を通す) (design.md 2 章)
-- [ ] a.4 `cmd/yugao/mcp.go` の `mcpCommand`: `--tool-prefix`、`openMCP` の前に `ParseToolPrefix`、`srv.ToolPrefix`、付けたときの標準エラーの 1 行
-- [ ] a.5 テスト (`internal/mcpserver/toolnames_test.go`・`cmd/yugao/mcp_test.go`): design.md 3.4 の 1・7 と「あわせて」の全部
+- [x] a.1 `internal/mcpserver/testdata/names_off.golden.json` と `internal/mcpserver/names_golden_test.go` (新): 今の `tools/list`・`prompts/list`・instructions を ja・en × `[mcp] repos` ありとなしで書き出して比べる。最初のコミットで今の出力のまま作る (design.md 3.4-7)
+- [x] a.2 `internal/mcpserver/toolnames.go` (新): `ToolPrefix`・`ParseToolPrefix` (形と「別の道具になる値」)・`Public`・`Internal`・`PromptNames`・`names()`。組 `tBadToolPrefix`・`tToolPrefixCollides`・`tToolPrefixNotice` を `internal/mcpserver/text.go` に (design.md 1 章)
+- [x] a.3 `internal/mcpserver/server.go`: `Server.ToolPrefix`、`addTool`・`addPrompts` で登録した名前と見える形 (`s.publicTools`・`s.publicPrompts`。登録したものは書き換えない) を覚える、`New` で P があるときだけ `safeErrors` の後に `srv.AddReceivingMiddleware(s.publicNames)`。`toolnames.go` の `publicNames`: `tools/list`・`prompts/list` を見える形に差し替え、`tools/call`・`prompts/get` の名前を戻す・戻らない・登録に無ければ来た名前で `unknown tool`/`unknown prompt` (`safeError` を通す) (design.md 2 章)
+- [x] a.4 `cmd/yugao/mcp.go` の `mcpCommand`: `--tool-prefix`、`openMCP` の前に `ParseToolPrefix`、`srv.ToolPrefix`、付けたときの標準エラーの 1 行
+- [x] a.5 テスト (`internal/mcpserver/toolnames_test.go`・`cmd/yugao/mcp_test.go`): design.md 3.4 の 1・7 と「あわせて」の全部
 
 ## b. 案内の文の置き換え
 

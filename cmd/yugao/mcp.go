@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -41,7 +42,8 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 // mcpCommand is `yugao mcp`: the MCP server on stdio, on the repository of the current
 // directory (design.md 6 章).
 func mcpCommand(e env.Env) *cobra.Command {
-	return &cobra.Command{
+	var toolPrefix string
+	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the MCP server for agents (stdio)",
 		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
@@ -57,20 +59,41 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 		Example: `  claude mcp add yugao -- yugao mcp`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// The prefix is checked before anything is opened (openspec/changes/
+			// mcp-tool-prefix design.md 1 章).
+			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
+			if err != nil {
+				return err
+			}
 			dir, err := os.Getwd()
 			if err != nil {
 				return err
 			}
-			srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd)} // (decided once, at the start: design.md 4.2)
-			closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
+			srv, closeAll, err := prepareMCP(cmd, e, dir, prefix)
 			if err != nil {
 				return err
 			}
 			defer closeAll()
-			srv.OpenPage = mcpOpenPage(e)
 			return srv.Run(cmd.Context())
 		},
 	}
+	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
+	return cmd
+}
+
+// prepareMCP is the server of `yugao mcp` in dir, with the prefix prefix, ready to run.
+// With a prefix, it says the names on standard error first.
+func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.ToolPrefix) (*mcpserver.Server, func(), error) {
+	srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd), ToolPrefix: prefix} // (decided once, at the start: design.md 4.2)
+	if n := prefix.Notice(srv.Lang); n != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), n)
+	}
+	closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
+	if err != nil {
+		return nil, nil, err
+	}
+	srv.OpenPage = mcpOpenPage(e)
+	return srv, closeAll, nil
 }
 
 // openMCP gives srv the repository dir is in and the other repositories the settings'
