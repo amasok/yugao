@@ -10,7 +10,7 @@ import (
 )
 
 // The proposals of the review of another person's pull request (review_proposals,
-// migration 15, #168, openspec/changes/review-proposal-web-picks design.md 2・3.4 章): one
+// migration 15, #168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 2・3.4 章): one
 // row a change. Anyone who can write the .git directory can write it, so a row that is not
 // of a proposal's form (review.ReviewProposal.Valid: a kind or way out of the table, a time
 // that does not read, a writer that is no agent, a head that is no oid) is read as none:

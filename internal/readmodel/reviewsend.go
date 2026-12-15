@@ -37,7 +37,7 @@ type ReviewPreview struct {
 	Warnings  []string      `json:"warnings"`
 	Reapprove bool          `json:"reapprove"`
 	// Proposal is an agent's proposal of the kind and the way of sending (#168,
-	// openspec/changes/review-proposal-web-picks design.md 4 章), nil when there is none. It
+	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 4 章), nil when there is none. It
 	// made SendMode and Event at first only when Used.
 	Proposal *ReviewProposalView `json:"proposal,omitempty"`
 }

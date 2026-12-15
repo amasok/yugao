@@ -126,7 +126,11 @@ func (s *Server) readSections(ctx context.Context) error {
 		if o := old[strings.ToLower(in.Scope)]; o != nil {
 			delete(old, strings.ToLower(in.Scope))
 			if o.open() {
-				sec.status, sec.reason, sec.repo, sec.set = readmodel.CrossOK, "", o.repo, o.set
+				// The same section, its counts read again: its screens' bounds point at it
+				// (b.sec), and a pick puts its new bound in its set (#168 d).
+				o.status, o.reason, o.approvals = readmodel.CrossOK, "", in.Approvals
+				out = append(out, o)
+				continue
 			} else if o.status != readmodel.CrossOK && in.Status == readmodel.CrossOK && keepsStatus(o.status) {
 				// A state only opening finds (held, no_meta, ...) stays until it opens.
 				sec.status, sec.reason = o.status, o.reason

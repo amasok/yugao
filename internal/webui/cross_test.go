@@ -48,6 +48,7 @@ type fakePub struct {
 	link     bool         // the one screen is link_pr (a LinkPreview), not publish_pr
 	syncErr  error        // what SyncLinked answers (nil: ok)
 	synced   int          // SyncLinked's calls
+	draft    bool         // publish_pr's screen lets the draft be picked
 }
 
 func (p *fakePub) fp() string {
@@ -65,9 +66,14 @@ func (p *fakePub) screen() app.WebScreenIn {
 				Repo: termsafe.TextOf(p.scope)}}}
 	}
 	pv := readmodel.PublishPreview{ChangeID: crossChange, Repo: termsafe.TextOf(p.scope)}
-	return app.WebScreenIn{Change: crossChange, Head: "feat/" + strings.ReplaceAll(p.scope, "/", "-"), Kind: readmodel.ScreenPublish,
+	in := app.WebScreenIn{Change: crossChange, Head: "feat/" + strings.ReplaceAll(p.scope, "/", "-"), Kind: readmodel.ScreenPublish,
 		Preview: pv, Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenPublish, Opens: true,
 			Repo: termsafe.TextOf(p.scope)}}}
+	if p.draft {
+		in.Base = pv
+		in.Screen.Choices = &readmodel.WebChoices{Draft: new(false)}
+	}
+	return in
 }
 
 func (p *fakePub) WebScreens(context.Context, actor.Actor) (app.WebScreenSet, error) {
@@ -75,6 +81,9 @@ func (p *fakePub) WebScreens(context.Context, actor.Actor) (app.WebScreenSet, er
 }
 func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind string, _ app.WebPicks) (app.WebScreenIn, error) {
 	return p.screen(), nil
+}
+func (p *fakePub) WebScreenPicked(_ context.Context, _ actor.Actor, base app.WebScreenIn, _ app.WebPicks) (app.WebScreenIn, error) {
+	return base, nil
 }
 func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.ChallengeItem, error) {
 	kind := readmodel.ScreenPublish

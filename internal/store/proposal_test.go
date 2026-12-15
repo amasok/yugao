@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 15 (#168, openspec/changes/review-proposal-web-picks design.md 2・3.4 章):
+// Migration 15 (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 2・3.4 章):
 // review_proposals.
 
 func TestMigration15AddsReviewProposals(t *testing.T) {

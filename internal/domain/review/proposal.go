@@ -10,7 +10,7 @@ import (
 )
 
 // An agent's proposal of the kind and the way of sending the review of another person's
-// pull request (#168, openspec/changes/review-proposal-web-picks design.md 2・3.2 章):
+// pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 2・3.2 章):
 // one a change, put by an agent (actor.OpProposeReview). Nothing is sent: it is only the
 // confirmation screen's first choice, while it is of the change's head; the user picks
 // and approves (actor.OpApproveReview). The row is not trusted (it can be written from

@@ -14,7 +14,7 @@ import (
 )
 
 // Attack tests of migration 15 and the review proposals' store (#168 a,
-// openspec/changes/review-proposal-web-picks design.md 2・3.4・11 章).
+// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 2・3.4・11 章).
 
 // dumpAll is every row of every table the store has (but those in skip), one block a table.
 func dumpAll(t *testing.T, s *Store, skip ...string) string {

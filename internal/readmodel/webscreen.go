@@ -20,7 +20,7 @@ type WebScreen struct {
 	// 章), in place of approval show's link (the proposal's row). It holds nothing that
 	// changes at every read (no time read): begin compares the screen's JSON.
 	Link *WebLink `json:"link,omitempty"`
-	// Choices is what the user may pick on the screen (#168, openspec/changes/review-proposal-web-picks
+	// Choices is what the user may pick on the screen (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 	// design-web.md 4 章): of a screen that opens only, never approval show's. The values
 	// picked now are sends[]' own fields.
 	Choices *WebChoices `json:"choices,omitempty"`
