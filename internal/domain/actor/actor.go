@@ -157,6 +157,11 @@ const (
 	// request as an agent proposed, approves it, and discards the proposal (#169, design.md
 	// 4.2・5.1): the user only (the TUI and the browser; discarding is the TUI's).
 	OpApproveLink Op = "approve_link"
+	// OpProposeReview puts an agent's proposal of the kind and the way of sending the review
+	// of another person's pull request (#168, openspec/changes/review-proposal-web-picks
+	// design.md 3.1): nothing is sent; it is only the confirmation screen's first choice,
+	// and the user approves (OpApproveReview).
+	OpProposeReview Op = "propose_review"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -165,7 +170,7 @@ var Ops = []Op{
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
-	OpProposeLink, OpApproveLink,
+	OpProposeLink, OpApproveLink, OpProposeReview,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -200,6 +205,7 @@ var table = map[Op][]Kind{
 	OpApproveEdit:       {KindUser},
 	OpProposeLink:       {KindAgent},
 	OpApproveLink:       {KindUser},
+	OpProposeReview:     {KindAgent},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -239,6 +245,18 @@ var mineOnly = map[Op]bool{
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's
 // Change.CheckOp refuses it on another person's).
 func MineOnly(op Op) bool { return mineOnly[op] }
+
+// theirsOnly are mineOnly's other side: the operations of another person's pull request
+// only (the review sent to it and an agent's proposal of that review's kind, #168
+// design.md 3.1). They are refused on one's own, whoever the writer is.
+var theirsOnly = map[Op]bool{
+	OpApproveReview: true,
+	OpProposeReview: true,
+}
+
+// TheirsOnly reports whether op is an operation of another person's pull request only (the
+// domain's Change.CheckOp refuses it on one's own).
+func TheirsOnly(op Op) bool { return theirsOnly[op] }
 
 // ErrNoSyncFromCLI is why the CLI may not sync: it runs inside the sandbox, without a token.
 var ErrNoSyncFromCLI = i18n.Errorf(tNoSyncFromCLI)

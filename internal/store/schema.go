@@ -528,6 +528,21 @@ CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 CREATE INDEX link_proposals_pr ON link_proposals(pr_number);
 ALTER TABLE web_approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'outbox' CHECK (kind IN ('outbox','link_pr'));
 ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64);`,
+	// 15: an agent's proposal of the kind and the way of sending the review of another
+	// person's pull request (#168, openspec/changes/review-proposal-web-picks design.md 2 章).
+	// One row a change, replaced when put again. Only the confirmation screen's first
+	// choice; not trusted (a row read back out of the table is none). proposed_by's CHECK
+	// backs actor.Check: no row of a user's.
+	`CREATE TABLE review_proposals (
+  change_id   TEXT PRIMARY KEY REFERENCES changes(id),
+  event       TEXT NOT NULL DEFAULT '' CHECK (event IN ('', 'COMMENT', 'APPROVE', 'REQUEST_CHANGES')),
+  send_mode   TEXT NOT NULL DEFAULT '' CHECK (send_mode IN ('', 'submit', 'pending')),
+  reason      TEXT NOT NULL DEFAULT '' CHECK (length(CAST(reason AS BLOB)) <= 1024),
+  head_oid    TEXT NOT NULL,
+  proposed_by TEXT NOT NULL CHECK (substr(proposed_by, 1, 6) = 'agent:'),
+  proposed_at TEXT NOT NULL,
+  CHECK (event <> '' OR send_mode <> '')
+);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -6,14 +6,14 @@
 
 ### a. ドメイン・store・use case
 
-- [ ] a.1 `internal/store/schema.go`: マイグレーション 15 (design.md 2 章)。表 `review_proposals` だけ。13・14 がまだなら番号をリーダーに確かめる
-- [ ] a.2 `internal/domain/actor/actor.go`: `OpProposeReview` (表は `KindAgent` だけ、`Ops` に足す)・`theirsOnly` の表と `TheirsOnly(op)`。`internal/domain/review/theirs.go` の `CheckOp` を表で (design.md 3.1)
-- [ ] a.3 `internal/domain/review/proposal.go` (新): `ReviewProposal`・`MaxProposalReason`・`NewReviewProposal`・`Current`・エラー (i18n の組は `review/text.go`)
-- [ ] a.4 `internal/store/proposal.go` (新): `ReadTx.ReviewProposal`・`Tx.PutReviewProposal`・`Tx.DeleteReviewProposal`。表の外の値は無いものとして返す。`internal/app/app.go` のポート `ReadTx`・`Tx` に足す
-- [ ] a.5 `internal/app/review_proposal.go` (新): `ProposeReview`・`DiscardReviewProposal`・`ProposeReviewInput` (design.md 3.3)。`internal/app/agent.go` の `AgentReview` に 2 つ、`internal/archtest/agentface_test.go` の表
-- [ ] a.6 `internal/app/review_send.go` の `approvalLocal.localReview`: 案を読んで初めの値と `Proposal` (design.md 4 章。決めること 1 の答えに合わせる)。`internal/readmodel/reviewsend.go` に `ReviewPreview.Proposal`・`ReviewProposalView` と `(*ReviewPreview).UnpickBlocked` (今の `internal/tui/review_send.go` の `unpickReviewBlocked` を移し、`localReview` が案を当てた後に呼ぶ。TUI もこれを呼ぶ)
-- [ ] a.7 `internal/readmodel/approval.go` の `screenOf` (review の `submit` の行): `ApprovalSend` に `ProposedEvent`・`ProposedSendMode`・`ProposedBy`・`ProposedReason` (design.md 6 章)。`approval_test.go` の欄の表
-- [ ] a.8 テスト: design.md 11 章の「ドメイン」「store」「use case」「初めの値」と、`approval show` に案が出る
+- [x] a.1 `internal/store/schema.go`: マイグレーション 15 (design.md 2 章)。表 `review_proposals` だけ。13・14 がまだなら番号をリーダーに確かめる
+- [x] a.2 `internal/domain/actor/actor.go`: `OpProposeReview` (表は `KindAgent` だけ、`Ops` に足す)・`theirsOnly` の表と `TheirsOnly(op)`。`internal/domain/review/theirs.go` の `CheckOp` を表で (design.md 3.1)
+- [x] a.3 `internal/domain/review/proposal.go` (新): `ReviewProposal`・`MaxProposalReason`・`NewReviewProposal`・`Current`・エラー (i18n の組は `review/text.go`)
+- [x] a.4 `internal/store/proposal.go` (新): `ReadTx.ReviewProposal`・`Tx.PutReviewProposal`・`Tx.DeleteReviewProposal`。表の外の値は無いものとして返す。`internal/app/app.go` のポート `ReadTx`・`Tx` に足す
+- [x] a.5 `internal/app/review_proposal.go` (新): `ProposeReview`・`DiscardReviewProposal`・`ProposeReviewInput` (design.md 3.3)。`internal/app/agent.go` の `AgentReview` に 2 つ、`internal/archtest/agentface_test.go` の表
+- [x] a.6 `internal/app/review_send.go` の `approvalLocal.localReview`: 案を読んで初めの値と `Proposal` (design.md 4 章。決めること 1 の答えに合わせる)。`internal/readmodel/reviewsend.go` に `ReviewPreview.Proposal`・`ReviewProposalView` と `(*ReviewPreview).UnpickBlocked` (今の `internal/tui/review_send.go` の `unpickReviewBlocked` を移し、`localReview` が案を当てた後に呼ぶ。TUI もこれを呼ぶ)
+- [x] a.7 `internal/readmodel/approval.go` の `screenOf` (review の `submit` の行): `ApprovalSend` に `ProposedEvent`・`ProposedSendMode`・`ProposedBy`・`ProposedReason` (design.md 6 章)。`approval_test.go` の欄の表
+- [x] a.8 テスト: design.md 11 章の「ドメイン」「store」「use case」「初めの値」と、`approval show` に案が出る
 
 ### b. 入り口と文書
 

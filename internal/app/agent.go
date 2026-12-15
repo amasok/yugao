@@ -32,6 +32,11 @@ type AgentReview interface {
 	// DiscardEdit takes away the proposal of rewriting the pull request's title and body
 	// (openspec/changes/archive/2026-12-15-pr-edit design.md 3.2): it sends nothing.
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
+	// ProposeReview puts the proposal of the kind and the way of sending the review of
+	// another person's pull request, and DiscardReviewProposal takes it away (#168): only
+	// the confirmation screen's first choice; nothing is sent.
+	ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error)
+	DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) error
 }
 
 // AgentQuery are the reads an agent may make.

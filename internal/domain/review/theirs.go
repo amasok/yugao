@@ -51,13 +51,14 @@ func ValidPRNumber(n int) bool { return n >= 1 && n <= MaxPRNumber }
 func (c *Change) IsTheirs() bool { return c.Role == RoleTheirs }
 
 // CheckOp is nil when op may be done on c: on a theirs change the operations of one's own
-// pull request (actor.MineOnly) are refused with ErrTheirs. The writer is checked apart
+// pull request (actor.MineOnly) are refused with ErrTheirs, and on one's own those of
+// another person's (actor.TheirsOnly) with ErrNotTheirs. The writer is checked apart
 // (actor.Check).
 func (c *Change) CheckOp(op actor.Op) error {
 	if c.IsTheirs() && actor.MineOnly(op) {
 		return ErrTheirs
 	}
-	if !c.IsTheirs() && op == actor.OpApproveReview {
+	if !c.IsTheirs() && actor.TheirsOnly(op) {
 		return ErrNotTheirs
 	}
 	return nil

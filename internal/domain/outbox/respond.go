@@ -11,6 +11,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -86,7 +87,7 @@ func (p RespondPayload) whole(viewerID string) []any {
 }
 
 // ModePending is RespondPayload.Mode stacking the replies on the viewer's pending review.
-const ModePending = "pending"
+const ModePending = review.SendModePending
 
 // IsPending reports whether the approval stacks its replies on the pending review.
 func (p RespondPayload) IsPending() bool { return p.Mode == ModePending }

@@ -127,7 +127,7 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 			pv.Event = old.pv.Event
 		}
 	}
-	unpickReviewBlocked(&pv)
+	pv.UnpickBlocked()
 	reads := 0
 	if old != nil {
 		reads = max(old.reads-1, 0) // another read again still on its way (#43)
@@ -140,18 +140,6 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		m.status = ""
 	}
 	return m.reload()
-}
-
-// unpickReviewBlocked puts out what cannot be stacked on the pending review as it is.
-func unpickReviewBlocked(pv *readmodel.ReviewPreview) {
-	if pv.LinesBlocked() {
-		for i := range pv.Lines {
-			pv.Lines[i].Selected = false
-		}
-	}
-	if pv.BodyBlocked() && pv.Body != nil {
-		pv.Body.Selected = false
-	}
 }
 
 func eventText(e string) string {
@@ -370,7 +358,7 @@ func (ss *reviewSendView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		ss.pv.SendMode = readmodel.SendPending
-		unpickReviewBlocked(&ss.pv)
+		ss.pv.UnpickBlocked()
 		m.setStatus("GitHub の下書きのレビューに積みます")
 	case "v":
 		// Only the user picks the kind of the review (design-review.md 2 章).

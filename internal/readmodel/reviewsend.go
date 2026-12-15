@@ -1,5 +1,7 @@
 package readmodel
 
+import "time"
+
 // ReviewPreview is what the confirmation screen to send the review of another person's pull
 // request shows (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章): GitHub's values as
 // the sync made when it opened read them (kept in memory), the body and the line comments
@@ -34,6 +36,43 @@ type ReviewPreview struct {
 	Resolves  []RespondItem `json:"resolves"`
 	Warnings  []string      `json:"warnings"`
 	Reapprove bool          `json:"reapprove"`
+	// Proposal is an agent's proposal of the kind and the way of sending (#168,
+	// openspec/changes/review-proposal-web-picks design.md 4 章), nil when there is none. It
+	// made SendMode and Event at first only when Used.
+	Proposal *ReviewProposalView `json:"proposal,omitempty"`
+}
+
+// ReviewProposalView is an agent's proposal of the review as the screen shows it. Its
+// values are the agent's (not trusted): Reason went through termsafe.
+type ReviewProposalView struct {
+	Event    string    `json:"event,omitempty"`     // "" | ReviewComment | ReviewApprove | ReviewRequestChanges
+	SendMode string    `json:"send_mode,omitempty"` // "" | SendSubmit | SendPending
+	Reason   string    `json:"reason,omitempty"`
+	By       string    `json:"by"` // agent:cli, agent:mcp:<name>: the store's column
+	At       time.Time `json:"at"`
+	// Current is set when it is of the change's head (an author's push makes it old).
+	Current bool `json:"current"`
+	// SentAfter is set when a review of the change was approved after it was put (decision
+	// 1 C): it is no longer the first choice.
+	SentAfter bool `json:"sent_after"`
+}
+
+// Used reports whether the proposal is the screen's first choice: of the head, and no
+// review was approved after it.
+func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.SentAfter }
+
+// UnpickBlocked puts out what cannot be stacked on the pending review as it is (the lines
+// when the viewer's pending review is of another commit, the body when there is one). The
+// screen's first choice and the TUI's p call it; calling it again changes nothing.
+func (p *ReviewPreview) UnpickBlocked() {
+	if p.LinesBlocked() {
+		for i := range p.Lines {
+			p.Lines[i].Selected = false
+		}
+	}
+	if p.BodyBlocked() && p.Body != nil {
+		p.Body.Selected = false
+	}
 }
 
 // The kinds of a submitted review (GitHub's events).

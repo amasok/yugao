@@ -57,7 +57,7 @@ func TestCan(t *testing.T) {
 		OpFastForward: true, OpPickReply: true, OpApproveRespond: true, OpApproveMerge: true, OpRegisterRepo: true,
 		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
-		OpProposeLink: true}
+		OpProposeLink: true, OpProposeReview: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
 			want := false
@@ -106,5 +106,29 @@ func TestLinkOps(t *testing.T) {
 	}
 	if !MineOnly(OpProposeLink) || !MineOnly(OpApproveLink) {
 		t.Error("the link ops are not mine only")
+	}
+}
+
+// The review's proposal (#168, design.md 3.1): only an agent proposes; the users (the
+// TUI's and the browser's) never do. It and the review's approval are of another
+// person's pull request only, and no op is both mine only and theirs only.
+func TestProposeReviewOps(t *testing.T) {
+	for _, a := range []Actor{AgentCLI, AgentMCP("claude-code")} {
+		if err := Check(a, OpProposeReview); err != nil {
+			t.Errorf("%q: %v", a, err)
+		}
+	}
+	for _, a := range []Actor{UserTUI, UserWeb, "github:octocat", "AGENT:x", ""} {
+		if a.Can(OpProposeReview) || Check(a, OpProposeReview) == nil {
+			t.Errorf("%q may propose a review", a)
+		}
+	}
+	if !TheirsOnly(OpProposeReview) || !TheirsOnly(OpApproveReview) || MineOnly(OpProposeReview) {
+		t.Error("the review ops are not theirs only")
+	}
+	for _, op := range Ops {
+		if MineOnly(op) && TheirsOnly(op) {
+			t.Errorf("%s is both mine only and theirs only", op)
+		}
 	}
 }
