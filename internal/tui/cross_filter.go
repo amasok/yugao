@@ -121,7 +121,7 @@ func (c *CrossModel) filterBy(items []crossItem, repo bool) {
 
 // refilter puts the cursor on the first row after the filters changed (design.md 1.3).
 func (c *CrossModel) refilter() {
-	c.cursor, c.selKey = 0, ""
+	c.cursor, c.selKey, c.backPath = 0, "", nil
 	c.clamp()
 }
 

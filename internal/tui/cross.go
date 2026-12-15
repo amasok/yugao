@@ -176,8 +176,12 @@ type CrossModel struct {
 	// The screen's state.
 	cursor int
 	selKey string
-	picked bool            // the user moved the cursor: till then it is on the first row
-	folded map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
+	picked bool // the user moved the cursor: till then it is on the first row
+	// backPath is the sections of screen 2's row gone into (outermost first): once the
+	// row is gone, the cursor goes to the start of its section (design.md 4 章). nil
+	// once the user moves the cursor.
+	backPath []string
+	folded   map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
 	// foldedRepo is screen 2's: one for every repository (cross-repo-first design.md 1 章).
 	foldedRepo map[string]bool
 	off        int
@@ -915,6 +919,14 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	ictx, cancel := context.WithCancel(c.ctx)
 	opt := msg.opt
 	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
+	// From a row of screen 2 that opens an overview, its esc comes back here; the cursor
+	// stays on the row, or goes to the start of its section once it is gone (design.md 4 章).
+	req := msg.req
+	opt.BackFromOverview = c.page == pageRepo && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	c.backPath = nil
+	if opt.BackFromOverview {
+		c.picked, c.backPath = true, c.pathOf(c.selKey)
+	}
 	in := New(ictx, opt)
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
@@ -1015,6 +1027,17 @@ func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 func (m *Model) atTop() bool {
 	l, ok := m.top().(*listView)
 	return ok && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil && l.atTop()
+}
+
+// atOverview reports whether the list and the overview are the only screens, with nothing
+// over the overview (cross-repo-first design.md 4 章).
+func (m *Model) atOverview() bool {
+	if len(m.stack) != 2 {
+		return false
+	}
+	_, list := m.stack[0].(*listView)
+	_, ov := m.stack[1].(*overviewView)
+	return list && ov && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil
 }
 
 // sendingNow reports whether something is being sent to GitHub (the outbox, a merge, an

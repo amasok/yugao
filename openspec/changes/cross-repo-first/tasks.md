@@ -29,9 +29,9 @@
 
 ## 3b. 概要から画面 2 に戻る (TUI、決めること 7)
 
-- [ ] 3b.1 `internal/tui/tui.go` の `Options` に `BackFromOverview bool`。`CrossModel.entered` (`cross.go`) が画面 2 の行から入ったときに立てる
-- [ ] 3b.2 `CrossModel.innerKey` (`cross_keys.go`): 内の積み上げが「一覧 + 概要」だけで、概要の上に重なるもの (confirm・`wk`・input・help・`gh.pick`・`others`) が無いときの `esc` と `q` を、一覧を見せずに `leave` に回す (送り出し・merge・早送りの間は今と同じく断り、裏の取り込みは待つ)。戻ったら `pageKey` の画面 2 で、入った行にカーソル
-- [ ] 3b.3 テスト: 概要の `esc`・`q` で画面 2 (一覧を見せない)、差分から `esc` で概要、送っている間は戻らない、戻ったカーソル (行が無くなったら同じ段の初め)、まとめの画面から入ったときは今のまま、「すべての変更」から入ったときは一覧を経る
+- [x] 3b.1 `internal/tui/tui.go` の `Options` に `BackFromOverview bool`。`CrossModel.entered` (`cross.go`) が画面 2 の行から入ったときに立てる
+- [x] 3b.2 `CrossModel.innerKey` (`cross_keys.go`): 内の積み上げが「一覧 + 概要」だけで、概要の上に重なるもの (confirm・`wk`・input・help・`gh.pick`・`others`) が無いときの `esc` と `q` を、一覧を見せずに `leave` に回す (送り出し・merge・早送りの間は今と同じく断り、裏の取り込みは待つ)。戻ったら `pageKey` の画面 2 で、入った行にカーソル
+- [x] 3b.3 テスト: 概要の `esc`・`q` で画面 2 (一覧を見せない)、差分から `esc` で概要、送っている間は戻らない、戻ったカーソル (行が無くなったら同じ段の初め)、まとめの画面から入ったときは今のまま、「すべての変更」から入ったときは一覧を経る
 
 ## 3c. データなし・手元にないリポジトリのほかの人の PR (TUI、決めること 5)
 
