@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # example for Claude Code
+claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # with a prefix before the tool names (see "Putting a prefix before the tool names" below)
 ```
 
 How to hand work to agents (the block to paste into CLAUDE.md), and the permission settings that skip confirming every call, are in [agents.md](agents.md).
@@ -135,6 +136,23 @@ To change the title or body after the PR is opened (adding a task's URL, for exa
 
 There are no tools to open PRs, send replies, resolve threads, request reviews or merge. GitHub is written to only when the user approves on a confirmation screen in the TUI ([github.md](github.md)). Replies go only as far as drafts with `draft_reply`, reviewers only as far as proposals with `propose_reviewers`, and the kind and way of sending of another person's PR's review only as far as proposals with `propose_review`.
 
+## Putting a prefix before the tool names (`--tool-prefix`)
+
+```sh
+yugao mcp --tool-prefix yugao_
+```
+
+Shows the tools' and prompts' names with a prefix before them (`yugao_start_review`, `yugao_ask_review` and so on). Without it, the names stay as they are. Use it when putting yugao into the MCP gateway of [Docker Sandboxes](#using-it-from-claude-code-inside-docker-sandboxes-sbx) (`sbx`) together with other MCP servers. The gateway lists tool names without separating them by server, so together with asagao, for example, `add_comment`, `get_approval` and `list_approvals` collide and are refused.
+
+- **When you set it, rewrite your permissions and hooks.** In Claude Code's `permissions`, `deny` and `ask` rules written per tool, and the `matcher` of `PreToolUse` hooks, **silently stop working** if they keep the names without the prefix (yugao does not read the client's settings). Rewrite the `deny` rules first. A per-tool `allow` only stops matching, so you are asked again. The `mcp__<server>` form, which covers all of the server's tools (the form [agents.md](agents.md#permission-settings-claude-code) recommends), does not change with the prefix. When the prefix is set, the server writes one line saying so to standard error when it starts (it stays in the MCP client's log).
+- **Form**: only `a-z`, `0-9` and `_`, 1 to 16 characters. A form that starts with a lowercase letter and ends with `_` (such as `yugao_`) is recommended. Empty (`--tool-prefix ""`) is the same as not setting it. It cannot be set in the settings file or an environment variable.
+- **Refused values**: a value not in the form, and a value that would make another tool's name (`draft_`: `draft_` + `reply` is `draft_reply`), are refused with exit code 1 before the repository or the store is opened.
+- **Name length**: the longest name is `open_approval_page`, 18 characters; with the prefix it is at most 34. It fits in Claude Code's 64 characters for `mcp__<server>__<tool>` when the server name is at most 23 characters.
+- **Only the prefixed names can be called.** Calling a name without the prefix (`start_review`) is refused with `unknown tool "start_review"` (`unknown prompt` for a prompt). In sbx, the gateway may refuse it first.
+- **The guiding text uses the prefixed names too.** Tool names in the tools' and arguments' descriptions, the instructions, the fixed parts of `ask_review`'s text, the tools' errors and the guide fields of results such as `next_action` are written with the prefix. A name with `_` is replaced where it is exactly a word, and `reply` only where it is in backquotes (`` `reply` ``). `yugao <command>`, a name right next to a quote or a path's separator (such as `/`), and text inside 「」 are not replaced (a word inside a quoted text with spaces can be). Values from the agent or GitHub (the question, `repo`, comment bodies, commit messages, `propose_review`'s reason) are not replaced. However, when an outside value embedded in one of yugao's fixed texts (an error or a guide field) contains, bare and not right next to a quote or a path's separator, a word that is exactly a tool name with `_`, that word is replaced too.
+- **What does not change**: the author (`agent:mcp:<client name>`), the write count and the number of concurrent calls, the result limit, and the audit and approval records count and record the names without the prefix. The server name, the tools' argument names and the JSON keys do not change either. The CLI, the TUI and `yugao web` keep the names without the prefix (for example `wait_for_review` in the TUI's overview), so read them with the prefix.
+- **Permissions in sbx**: through the gateway, the server name that Claude Code inside the sandbox sees may be the gateway's. Write the permissions with the names that Claude Code inside the sandbox sees.
+
 ## Using it from Claude Code inside Docker Sandboxes (sbx)
 
 It can also be used from an agent inside a [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) sandbox (the diagram, permissions and what is protected are in [agents.md](agents.md#using-it-in-docker-sandboxes-sbx)). yugao is not put inside the sandbox; **it runs on the host and is shown to the sandbox through the sandbox's MCP gateway** (stdio servers registered with `sbx mcp add --command` run on the host).
@@ -142,6 +160,8 @@ It can also be used from an agent inside a [Docker Sandboxes](https://docs.docke
 ```sh
 # 1. Register on the host (use an absolute path for the command; --dir is the repository to review)
 sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir ~/src/myrepo
+#    When putting it in the same sandbox as other MCP servers, put a prefix before the tool names ("Putting a prefix before the tool names" above)
+# sbx mcp add yugao --command "$(command -v yugao)" --args "mcp,--tool-prefix,yugao_" --dir ~/src/myrepo
 
 # 2. Add it when creating the sandbox
 sbx run claude --static-mcp yugao ~/src/myrepo

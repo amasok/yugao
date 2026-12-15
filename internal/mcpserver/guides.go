@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The guide fields of the tools' results (openspec/changes/mcp-tool-prefix design.md
+// The guide fields of the tools' results (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md
 // 3.3): the fields where yugao tells the agent what to call next. With --tool-prefix,
 // their strings go through Text; nothing else of a result changes. Which fields they are
 // is decided by the type and the Go field, not by the JSON key alone: a "reason" may be

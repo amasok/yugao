@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// --tool-prefix (openspec/changes/mcp-tool-prefix design.md 1・2 章, 3.4 の 1・7 と「あわせて」).
+// --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1・2 章, 3.4 の 1・7 と「あわせて」).
 
 func mustPrefix(t *testing.T, s string) ToolPrefix {
 	t.Helper()

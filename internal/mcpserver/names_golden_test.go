@@ -13,7 +13,7 @@ import (
 )
 
 // What a client sees of a server started without --tool-prefix (openspec/changes/
-// mcp-tool-prefix design.md 3.4-7): tools/list, prompts/list and the instructions, in
+// archive/2026-12-15-mcp-tool-prefix design.md 3.4-7): tools/list, prompts/list and the instructions, in
 // Japanese and English, with [mcp] repos empty and not. testdata/names_off.golden.json was
 // written by the server before --tool-prefix was added (go test -run TestNamesOffGolden
 // -update).

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// `yugao mcp --tool-prefix` (openspec/changes/mcp-tool-prefix design.md 1 章).
+// `yugao mcp --tool-prefix` (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1 章).
 
 // mcpRepo is a repository to start yugao mcp in, made the current directory, with the
 // settings in a temporary folder.

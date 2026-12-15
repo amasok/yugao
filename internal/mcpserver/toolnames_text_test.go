@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The guides' texts with --tool-prefix (openspec/changes/mcp-tool-prefix design.md 3 章,
+// The guides' texts with --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 3 章,
 // 3.4 の 2〜6).
 
 func TestText(t *testing.T) {

@@ -55,12 +55,21 @@ add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and re
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
 sends anything to GitHub without the user's approval in the TUI.
 
+With --tool-prefix P, every tool's and prompt's name is shown and called as P + name
+(e.g. yugao_start_review), and the tool names in descriptions, instructions, errors and
+results' guides follow; a name without P is refused as an unknown tool. Use it when a
+gateway lists the tools of several servers together (Docker Sandboxes: sbx mcp add
+yugao --command <path to yugao> --args "mcp,--tool-prefix,yugao_" ...). Rewrite the
+client's per-tool permission rules (deny first) and hooks' matchers for the new names.
+The author, the limits and the records keep the names without P.
+
 Register it with the agent's MCP client; it is not meant to be run by hand.`,
-		Example: `  claude mcp add yugao -- yugao mcp`,
-		Args:    cobra.NoArgs,
+		Example: `  claude mcp add yugao -- yugao mcp
+  claude mcp add yugao -- yugao mcp --tool-prefix yugao_`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The prefix is checked before anything is opened (openspec/changes/
-			// mcp-tool-prefix design.md 1 章).
+			// archive/2026-12-15-mcp-tool-prefix design.md 1 章).
 			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
 			if err != nil {
 				return err

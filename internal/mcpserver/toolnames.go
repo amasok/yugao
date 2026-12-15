@@ -17,7 +17,7 @@ import (
 )
 
 // The names a client sees with `yugao mcp --tool-prefix P` (openspec/changes/
-// mcp-tool-prefix design.md 1・2 章): each tool's and prompt's name with P in front. The
+// archive/2026-12-15-mcp-tool-prefix design.md 1・2 章): each tool's and prompt's name with P in front. The
 // server works with the names it registered (the inner names) only; publicNames, the
 // outermost middleware, is the one place that puts P on and takes it off.
 
