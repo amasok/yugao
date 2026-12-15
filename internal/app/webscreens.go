@@ -82,7 +82,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 	}
 	for _, c := range cs {
 		// The agent's turn opens no screen but the merge of a published change, and
-		// link_pr whoever's turn it is (openspec/changes/link-own-pr design-ui.md 2 章:
+		// link_pr whoever's turn it is (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章:
 		// nothing is sent, no code is touched).
 		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) && !links[c.ID] {
 			out.NotYourTurn = append(out.NotYourTurn, headOf(c))
@@ -157,7 +157,7 @@ func headOf(c review.Change) string {
 // kindsOf are the screens the TUI may open on c (approval show's, design.md 3.3), and the
 // rewrite's (edit_pr) when edit (editScreenFor). An open change with a live link proposal
 // (link) has link_pr only: publish_pr does not open until it is approved
-// (openspec/changes/link-own-pr design-ui.md 2 章).
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章).
 func kindsOf(c review.Change, edit, link bool) []string {
 	switch {
 	case c.State == review.StateClosed:

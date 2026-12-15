@@ -147,7 +147,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 }
 
 // approvalLinks reads the link proposals of changes cs that are not approved
-// (openspec/changes/link-own-pr design-ui.md 3 章): the values the store's stage of link_pr
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): the values the store's stage of link_pr
 // compares, each text cut in the SQL.
 func approvalLinks(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
 	if len(cs) == 0 {

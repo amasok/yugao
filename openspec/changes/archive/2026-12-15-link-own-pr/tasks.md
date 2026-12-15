@@ -41,4 +41,4 @@
 - [x] d.4 `internal/readmodel/approval.go` の `recordedOf`: 案の承認が最後なら `link_pr` の記録 (版 2 だけ、design.md 5.5)。`internal/app/approval_show.go` で案の行を渡す
 - [x] d.5 文書: design-ui.md 5 章 (日本語と英語)、`docs/design/adr/0117-agent-proposed-pr-link.md` (新、design.md 7 章)、ADR 0101・0108・0112 の状態の行、`CLAUDE.md` の 2 行
 - [x] d.6 テスト: design-ui.md 6 章の「Web の承認」「承認できない」(Web)・「信用しない」と、偽の GitHub を通す受け入れの 1 本 (`internal/wire`: `start_review {pr}` → Web の承認 → 取り込み → `respond_pr` → `reply_thread`)
-- [ ] d.7 archive (`.claude/agents/yugao-coder.md` の 6)
+- [x] d.7 archive (`.claude/agents/yugao-coder.md` の 6)

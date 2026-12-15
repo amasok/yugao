@@ -166,7 +166,7 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 		return err
 	}
 	// The change is published now: a proposal of linking it that was not approved is
-	// taken away (openspec/changes/link-own-pr design.md 2 章). An approval writes its
+	// taken away (openspec/changes/archive/2026-12-15-link-own-pr design.md 2 章). An approval writes its
 	// proposal approved before it links, and that record stays.
 	return tx.DeleteLinkProposal(c.ID)
 }

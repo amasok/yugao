@@ -72,7 +72,7 @@ const (
 	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit).
 	ScreenEdit = "edit_pr"
 	// ScreenLink links one's own change to the user's own pull request an agent proposed
-	// (openspec/changes/link-own-pr design-ui.md 3 章, version 2).
+	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章, version 2).
 	ScreenLink = "link_pr"
 )
 
@@ -158,7 +158,7 @@ type ApprovalScreen struct {
 }
 
 // ApprovalLink is a link proposal as link_pr shows it before the TUI reads GitHub again
-// (openspec/changes/link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
 // proposed.
 type ApprovalLink struct {
 	Title      termsafe.Text `json:"title"`
@@ -407,7 +407,7 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 
 // ApprovalOfLinked is ApprovalOf with the change's link proposal (nil for none): when it
 // was approved after the latest approval of recorded, recorded is it (link_pr, version 2
-// only: openspec/changes/link-own-pr design.md 5.5).
+// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5).
 func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool,
 	recorded []outbox.Op, link *review.LinkProposal, version int) Approval {
 	version = versionOf(version)
@@ -537,7 +537,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Sends = append(s.Sends, x)
 		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
 	case in.Link != nil:
-		// The proposal's row (openspec/changes/link-own-pr design-ui.md 3 章): what the
+		// The proposal's row (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): what the
 		// screen reads again on GitHub is left to the TUI.
 		p := in.Link
 		s.LeftToTUI = []string{LeftViewer, LeftPRAuthor, LeftPRHead}

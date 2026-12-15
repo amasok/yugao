@@ -15,7 +15,7 @@ import (
 type WebScreen struct {
 	ApprovalScreen
 	GitHub *WebGitHub `json:"github,omitempty"`
-	// Link is link_pr as GitHub was read again (openspec/changes/link-own-pr design-ui.md 2
+	// Link is link_pr as GitHub was read again (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2
 	// 章), in place of approval show's link (the proposal's row). It holds nothing that
 	// changes at every read (no time read): begin compares the screen's JSON.
 	Link *WebLink `json:"link,omitempty"`

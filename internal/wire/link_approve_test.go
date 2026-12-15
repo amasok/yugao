@@ -12,7 +12,7 @@ import (
 )
 
 // The screen link_pr and its approval in the TUI, through wire (#169,
-// openspec/changes/link-own-pr design-ui.md 6 章「TUI の承認」「承認できない」「書き手」):
+// openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 6 章「TUI の承認」「承認できない」「書き手」):
 // an agent's proposal opens only on GitHub read again, of the registered repository; y
 // signs the link of the pull request read, and nothing is linked when GitHub changed since
 // the screen opened.

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// link_pr in the browser, through wire (#169, openspec/changes/link-own-pr design-ui.md 6
+// link_pr in the browser, through wire (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 6
 // 章「Web の承認」「承認できない」): the screen is listed whoever's turn it is, made from
 // GitHub read again; the passkey's approval signs the link, records web_approvals of kind
 // link_pr and its fingerprint, queues nothing, and the change is synced right after.

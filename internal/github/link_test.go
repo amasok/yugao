@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// PullRequestForLink (#169, openspec/changes/link-own-pr design.md 4.1).
+// PullRequestForLink (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1).
 
 func linkAnswer(t *testing.T, mod func(d, repo, pr map[string]any)) string {
 	t.Helper()

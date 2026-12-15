@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// link_pr in the browser (#169 d, openspec/changes/link-own-pr design.md 5.4): the screen is
+// link_pr in the browser (#169 d, openspec/changes/archive/2026-12-15-link-own-pr design.md 5.4): the screen is
 // approved and synced, never sent; whatever the sync does, the link stands and the result
 // says it in words.
 

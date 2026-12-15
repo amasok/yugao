@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The browser's approval of link_pr (#169, openspec/changes/link-own-pr design.md 5.4): no
+// The browser's approval of link_pr (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 5.4): no
 // operation goes in the outbox; the link is signed by link_pr's core (Sync.approveLink) on
 // the fingerprint the passkey's challenge names, and the passkey's result goes in
 // web_approvals (kind link_pr) in the same transaction.

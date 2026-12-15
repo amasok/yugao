@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The screen link_pr (#169, openspec/changes/link-own-pr design-ui.md 1 章), on the fakes:
+// The screen link_pr (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章), on the fakes:
 // the overview's line of an agent's proposal, P closed while it waits, L opening the
 // screen on GitHub's reading, y linking, d discarding, and the screen that does not open.
 

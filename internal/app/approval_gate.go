@@ -175,7 +175,7 @@ func editStoreGate(c review.Change, s opsState, pr prSeen, es editSeen) error {
 	return nil
 }
 
-// linkSeen is a change's link proposal as the gates look at it (openspec/changes/link-own-pr
+// linkSeen is a change's link proposal as the gates look at it (openspec/changes/archive/2026-12-15-link-own-pr
 // design.md 4.2): whether it is live (review.LinkProposal.Live), and its values the store's
 // stage compares with the change and the repository. Not trusted: they only choose whether
 // the screen, which reads GitHub again, opens.

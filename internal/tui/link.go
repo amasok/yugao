@@ -12,7 +12,7 @@ import (
 )
 
 // The confirmation screen of an agent's proposal of linking the change to the user's own
-// pull request (#169, openspec/changes/link-own-pr design-ui.md 1 章): L opens it on what
+// pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章): L opens it on what
 // PrepareLink read on GitHub again; y approves (the link is signed and the change synced),
 // d discards the proposal, esc goes back. When it does not open, it says why, and d still
 // discards the proposal (the way out of a proposal that can never be approved).

@@ -29,7 +29,7 @@ type parityRow struct {
 var parity = []parityRow{
 	// start_review's pr is MCP only: it reads GitHub with the user's token, which the CLI
 	// has not. On the user's own pull request it proposes a link the user approves with L
-	// (openspec/changes/link-own-pr design-ui.md 4 章).
+	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	{useCase: "start a review (pr: another's PR, or a proposed link to one's own PR: MCP only, it needs the token)",
 		cli: "review start", mcp: "start_review",
 		tui: "N / O (list), enter (planned PR on the cross screen), L (overview: approve a proposed link)"},

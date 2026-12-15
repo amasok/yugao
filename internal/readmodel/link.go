@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// LinkPreview is the confirmation screen link_pr (#169, openspec/changes/link-own-pr
+// LinkPreview is the confirmation screen link_pr (#169, openspec/changes/archive/2026-12-15-link-own-pr
 // design.md 4.2): the pull request an agent proposed to link the change to, as GitHub was
 // read again when the screen opened (never the proposal's row), and the fingerprint the
 // approval is made on (4.3).

@@ -190,7 +190,7 @@ func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandi
 	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
 	// a proposal, or with a rewrite held or failed (editShown).
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
-	// The link's item shows whatever the turn (openspec/changes/link-own-pr design.md 10 章
+	// The link's item shows whatever the turn (openspec/changes/archive/2026-12-15-link-own-pr design.md 10 章
 	// の 2): nothing is sent, no code is touched.
 	var ls linkSeen
 	if cd.HasLink && c.Role == review.RoleMine {

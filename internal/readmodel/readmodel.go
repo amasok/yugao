@@ -158,7 +158,7 @@ type ChangeSummary struct {
 	PRNumber int    `json:"pr_number,omitempty"` // theirs only
 	External bool   `json:"external,omitempty"`
 	// LinkProposal is the change's proposal of linking it to the user's own pull request,
-	// while it waits for the user's approval (openspec/changes/link-own-pr design-ui.md 4 章).
+	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
 }
 

@@ -11,7 +11,7 @@ import (
 )
 
 // approval show's text and approval list's text name the screen link_pr and show the
-// proposal on one line (openspec/changes/link-own-pr design-ui.md 3 章).
+// proposal on one line (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章).
 func TestApprovalTextShowsTheLinkScreen(t *testing.T) {
 	at := time.Date(2026, 12, 15, 1, 2, 3, 0, time.UTC)
 	a := readmodel.Approval{Status: readmodel.ApprovalOK,

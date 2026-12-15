@@ -190,7 +190,7 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 }
 
 // link is the screen to approve change c's live link proposal (link_pr: the store's stage
-// only, openspec/changes/link-own-pr design-ui.md 3 章), shown false when it has none.
+// only, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章), shown false when it has none.
 // Its values are the proposal's row; the TUI reads GitHub again when it opens.
 func (a *ApprovalShow) link(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink}

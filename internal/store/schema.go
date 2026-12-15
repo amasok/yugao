@@ -501,7 +501,7 @@ ALTER TABLE outbox_v7 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
 	// 14: an agent's proposal to link a change to the user's own pull request (#169,
-	// openspec/changes/link-own-pr design.md 2 章). One row a change: approved_* NULL is a
+	// openspec/changes/archive/2026-12-15-link-own-pr design.md 2 章). One row a change: approved_* NULL is a
 	// proposal waiting for the user; once approved the row stays as the record. Not
 	// trusted (the screen reads GitHub again). web_approvals gets the kind of what was
 	// approved and, for link_pr, the fingerprint (the rows before 14 are outbox approvals).

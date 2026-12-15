@@ -229,7 +229,7 @@
     if (e.stale) dl(d, "注意", "案を作った後に GitHub で変わりました");
   }
 
-  // showLink draws link_pr (openspec/changes/link-own-pr design-ui.md 2 章): the pull
+  // showLink draws link_pr (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章): the pull
   // request as GitHub has it now, each value by textContent; the title and the author came
   // from GitHub.
   function showLink(d, l) {

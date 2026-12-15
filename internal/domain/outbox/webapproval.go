@@ -7,7 +7,7 @@ const (
 	// WebKindOutbox is an approval of operations to send (every approval before #169).
 	WebKindOutbox = "outbox"
 	// WebKindLinkPR is an approval of linking a change to the user's own pull request as an
-	// agent proposed (#169, openspec/changes/link-own-pr design.md 5.4): it has no
+	// agent proposed (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 5.4): it has no
 	// operation in the outbox; Fingerprint is the confirmation screen's.
 	WebKindLinkPR = "link_pr"
 )

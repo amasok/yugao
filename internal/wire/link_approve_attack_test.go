@@ -19,7 +19,7 @@ import (
 )
 
 // The attacks on the TUI's approval of an agent's link_pr proposal (#169 c,
-// openspec/changes/link-own-pr design.md 4.2・4.3・5.1〜5.3・6 章): the link is signed only of
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 4.2・4.3・5.1〜5.3・6 章): the link is signed only of
 // the pull request read just before the write, and only after a person said y.
 
 // hookTransport runs after (once, when the response of the operation op was read) in

@@ -1,6 +1,6 @@
 # ADR 0117: エージェントは自分の PR の取り込みの案を置け、結ぶのは人の承認だけ
 
-- 状態: 採用 (Issue #169、`openspec/changes/link-own-pr/`。設計は利用者が承認した)
+- 状態: 採用 (Issue #169、`openspec/changes/archive/2026-12-15-link-own-pr/`。設計は利用者が承認した)
 - 日付: 2026-12-15
 - 関係: [ADR 0101](0101-actor-by-entry-point.md) (書き手の表に 2 行足す)・[0108](0108-pr-sync-ownership.md) (7 は変えない)・[0112](0112-web-approval-with-user-verification.md) (表の「取り込み」を決め直す)。#168 の ADR 0116 (Web の選び) も ADR 0112 の表の別の行を改める
 

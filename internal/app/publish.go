@@ -238,7 +238,7 @@ type opsState struct {
 	// reading it into all (the list of approvals: approval-list design.md 3 章).
 	counted bool
 	// linkAwaiting is set when the change has a live proposal of linking it to the user's
-	// own pull request (openspec/changes/link-own-pr design.md 3.3): it is not published
+	// own pull request (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.3): it is not published
 	// until the link is approved.
 	linkAwaiting bool
 }

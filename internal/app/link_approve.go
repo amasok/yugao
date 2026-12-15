@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The confirmation screen link_pr and its approval (#169, openspec/changes/link-own-pr
+// The confirmation screen link_pr and its approval (#169, openspec/changes/archive/2026-12-15-link-own-pr
 // design.md 4・5 章): an agent's proposal of linking a change to the user's own pull
 // request opens only on GitHub read again, and the link is signed only on the pull request
 // read again just before it is written, whose fingerprint must be the one the user saw.

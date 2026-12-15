@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Attacks on link_pr in the browser (#169 d, openspec/changes/link-own-pr design.md 5.4・
+// Attacks on link_pr in the browser (#169 d, openspec/changes/archive/2026-12-15-link-own-pr design.md 5.4・
 // 5.5, design-ui.md 2 章・6 章): the whole way from the MCP server's start_review to a reply
 // sent, and what must not be approved or read.
 

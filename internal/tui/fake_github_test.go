@@ -263,7 +263,7 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 }
 
 // fakeLink is an agent's proposal of linking a change to the user's pull request, as the
-// screen link_pr reads it on GitHub (openspec/changes/link-own-pr design-ui.md 1 章).
+// screen link_pr reads it on GitHub (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章).
 type fakeLink struct {
 	pv  readmodel.LinkPreview
 	why []string // the screen does not open: why
