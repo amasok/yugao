@@ -252,6 +252,17 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 		s.answer(conn, socketAnswer{V: 1, Error: CodeBadRequest, Message: codeMessage(s.opt.Lang, CodeBadRequest)})
 		return
 	}
+	if s.opt.HomeMark != "" && req.Home != s.opt.HomeMark {
+		// An opener of other folders (or an older one, without the mark): nothing opened,
+		// no token made.
+		code := CodeOtherHome
+		if req.Home == "" {
+			code = CodeOldOpener
+		}
+		s.logf("yugao web: ほかの設定フォルダの呼び手を断りました")
+		s.answer(conn, socketAnswer{V: 1, Error: code, Message: codeMessage(s.opt.Lang, code)})
+		return
+	}
 	u, err := s.SocketRequest(ctx, req.Op, req.Path)
 	var se *SocketError
 	switch {

@@ -61,7 +61,8 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 	}
 	defer cw.Close()
 	srv, err := webui.Start(ctx, webui.Options{Lang: cli.Lang(cmd), Repos: crossRepos{cw}, Prover: cw.Prover,
-		Credentials: cw.Credentials, Log: logw, NoStartToken: true, OpenURL: func(u string) error { return openLoopback(e, u) }})
+		Credentials: cw.Credentials, Log: logw, NoStartToken: true, OpenURL: func(u string) error { return openLoopback(e, u) },
+		HomeMark: webui.HomeMark(e)})
 	if err != nil {
 		return refuse(codeRefused, err)
 	}

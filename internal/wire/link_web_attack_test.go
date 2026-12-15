@@ -2,6 +2,7 @@ package wire
 
 import (
 	"errors"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -255,6 +256,54 @@ func TestLinkCrossWebScreenReadsTheScope(t *testing.T) {
 	for _, q := range w.fake.Queries() {
 		if strings.Contains(q.Query, "octo/other") {
 			t.Errorf("another repository was asked: %s", q.Operation)
+		}
+	}
+}
+
+// The section's Sync reads of the scope it was opened for, not of the registration the
+// store's folder is found under now: with the folder registered as another repository
+// after the section opened, link_pr still reads octo/hello (web_cross.go's
+// s.Sync.WithScope; without it the screen would read octo/other).
+func TestLinkCrossWebSyncIsWiredToTheScope(t *testing.T) {
+	t.Parallel()
+	w, id := proposed(t)
+	f := w.pubFixture
+	f.quiesce(t)
+	webKeyReady(t)
+	cw, err := OpenCrossWeb(ctx, WithEnv(tenv(t)), f.client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(cw.Close)
+	r, err := cw.Open(ctx, "octo/hello")
+	if err != nil {
+		t.Fatal(err)
+	}
+	fo := registration(t, filepath.Dir(f.repo.Dir))
+	if err := fo.Remove(filepath.Base(f.repo.Dir)); err != nil {
+		t.Fatal(err)
+	}
+	f.register(t, "octo/other")
+	n := len(w.fake.Queries())
+	set, err := r.Publish().WebScreens(ctx, web)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var link []app.WebScreenIn
+	for _, s := range set.Screens {
+		if s.Kind == readmodel.ScreenLink {
+			link = append(link, s)
+		}
+	}
+	if len(link) != 1 || link[0].Change != string(id) || !link[0].Screen.Opens {
+		t.Fatalf("link_pr screens = %+v", set.Screens)
+	}
+	if pv, ok := link[0].Preview.(readmodel.LinkPreview); !ok || pv.Repo != "octo/hello" {
+		t.Errorf("preview = %+v", link[0].Preview)
+	}
+	for _, q := range w.fake.Queries()[n:] {
+		if strings.Contains(q.Query, "octo/other") {
+			t.Errorf("the registration's repository was asked: %s", q.Operation)
 		}
 	}
 }

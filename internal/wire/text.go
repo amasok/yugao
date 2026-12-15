@@ -116,6 +116,7 @@ var (
 	tMCPLogDuplicated   = i18n.New("yugao mcp: [mcp] repos: 登録が重なっているので使いません: %s", "yugao mcp: [mcp] repos: registered twice, so not used: %s")
 	tMCPLogConfigInRepo = i18n.New("yugao mcp: [mcp] repos を使いません: config.toml が登録したリポジトリの中にあります", "yugao mcp: [mcp] repos is not used: config.toml is inside a registered repository")
 	tMCPLogStateInRepo  = i18n.New("yugao mcp: [mcp] repos を使いません: 設定か state のフォルダが、許したリポジトリの中にあります", "yugao mcp: [mcp] repos is not used: the settings' or the state's folder is inside an allowed repository")
+	tMCPLogNoHome       = i18n.New("yugao mcp: [mcp] repos を使いません: 登録の worktrees が ~/ で始まりますが、ホームのフォルダが分かりません (HOME を確かめてください)", "yugao mcp: [mcp] repos is not used: a registration's worktrees begins with ~/ but the home folder is not known (check HOME)")
 	tMCPLogRefused      = i18n.New("yugao mcp: [mcp] repos を使いません: %s", "yugao mcp: [mcp] repos is not used: %s")
 	tMCPLogBadName      = i18n.New("yugao mcp: [mcp] repos を使いません: 名前の形が違います (%d つ目)", "yugao mcp: [mcp] repos is not used: a name is not of the form owner/name (number %d)")
 	tMCPLogUnreadable   = i18n.New("yugao mcp: [mcp] repos を使いません: config.toml を読めません", "yugao mcp: [mcp] repos is not used: config.toml cannot be read")

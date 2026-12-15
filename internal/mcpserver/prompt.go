@@ -31,7 +31,7 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 	}
 	args := []*mcp.PromptArgument{
 		arg("question", fmt.Sprintf("質問 (%d 文字まで)", app.MaxAskQuestion), true),
-		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更)", false),
+		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ)", false),
 		arg("thread", "スレッドについて聞く: スレッドの id", false),
 		arg("path", "差分の範囲について聞く: ファイルのパス", false),
 		arg("line", "行 (範囲の最後の行)", false),

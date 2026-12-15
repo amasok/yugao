@@ -79,7 +79,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			_, err := rv.ProposeReview(ctx, by, "c", ProposeReviewInput{Event: "COMMENT"})
 			return err
 		},
-		"DiscardReviewProposal": func() error { return rv.DiscardReviewProposal(ctx, by, "c") },
+		"DiscardReviewProposal": func() error { _, err := rv.DiscardReviewProposal(ctx, by, "c"); return err },
 	}
 	for name, call := range calls {
 		err := call()

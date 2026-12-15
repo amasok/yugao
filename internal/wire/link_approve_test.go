@@ -101,6 +101,49 @@ func TestLinkApproveRefusesAPush(t *testing.T) {
 	}
 }
 
+// The head approved must be the head read again and the proposal's head the one shown:
+// a screen whose head's oid is not GitHub's (the fingerprint alone the same), or whose
+// proposal was put again of another oid since, links nothing.
+func TestLinkApproveChecksTheHeadsOID(t *testing.T) {
+	t.Parallel()
+	t.Run("the screen's head", func(t *testing.T) {
+		t.Parallel()
+		w, id := proposed(t)
+		pv, err := w.s.Sync.PrepareLink(ctx, user, string(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		pv.HeadOID = w.repo.OID("main")
+		if _, err := w.s.Sync.ApproveLink(ctx, user, pv); !errors.Is(err, app.ErrChanged) {
+			t.Fatalf("err = %v, want ErrChanged", err)
+		}
+		p, c := w.proposalOf(t, id)
+		if c.State != review.StateOpen || p.Approved() {
+			t.Fatalf("change %+v, proposal %+v", c, p)
+		}
+	})
+	t.Run("the proposal's head", func(t *testing.T) {
+		t.Parallel()
+		w, id := proposed(t)
+		pv, err := w.s.Sync.PrepareLink(ctx, user, string(id))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, _ := w.proposalOf(t, id)
+		p.HeadOID = w.repo.OID("main")
+		if err := w.s.store.Update(ctx, func(tx *store.Tx) error { return tx.PutLinkProposal(p) }); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := w.s.Sync.ApproveLink(ctx, user, pv); !errors.Is(err, app.ErrChanged) {
+			t.Fatalf("err = %v, want ErrChanged", err)
+		}
+		p, c := w.proposalOf(t, id)
+		if c.State != review.StateOpen || p.Approved() {
+			t.Fatalf("change %+v, proposal %+v", c, p)
+		}
+	})
+}
+
 // The pull request is no longer the user's: the screen does not open.
 func TestLinkPrepareRefusesAnotherAuthor(t *testing.T) {
 	t.Parallel()
