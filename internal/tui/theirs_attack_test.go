@@ -33,7 +33,7 @@ func crossWithStub(t *testing.T) (*CrossModel, *enterCalls) {
 		calls.last.Store(name)
 		return cf.enter(ctx, name, migrate, from)
 	}
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	t.Cleanup(c.Close)
 	// The registration the pull requests were read of.
 	c.reg.Repos = []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}, {Name: "web", GitHub: "octo/web"}}

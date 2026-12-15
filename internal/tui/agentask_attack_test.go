@@ -461,7 +461,7 @@ func askInCross(t *testing.T, a *returningAsker) (*CrossModel, *Model) {
 		return o, closer, err
 	}
 	cf.register(t, "repo", "web")
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
 	crossPress(c, "home", "enter")

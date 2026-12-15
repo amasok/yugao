@@ -20,11 +20,12 @@ func TestBareWorktreeChoiceKeepsTheRequest(t *testing.T) {
 		Open: termsafe.VisibleText("/w/main")}
 	for _, st := range []string{readmodel.CrossOlder, readmodel.CrossNoData} {
 		var how WorktreeEnter
-		c := NewCross(context.Background(), CrossOptions{
+		c := newCrossAll(context.Background(), CrossOptions{
 			EnterWorktree: func(_ context.Context, _, _ string, h WorktreeEnter) (Options, func() error, error) {
 				how = h
 				return Options{}, nil, nil
 			}})
+
 		l := readmodel.RepoWorktrees{Rows: []readmodel.WorktreeRow{row}, GitDir: termsafe.VisibleText(".git"),
 			Store: readmodel.CrossRepo{Status: st, Version: 1}}
 		_ = c.wtChosen("k", l, row, wtFollow{req: asked})

@@ -31,6 +31,8 @@ const (
 	itemPlanned                 // a planned branch (a worktree with no change yet)
 	itemSection                 // a section's heading (cross_sections.go)
 	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
+	itemRepo                    // a repository of screen 1 (cross_repos.go)
+	itemFold                    // screen 1's line of the repositories with nothing to do, folded
 )
 
 // crossItem is a row the cursor can be on.
@@ -65,6 +67,10 @@ func (it crossItem) key() string {
 		return "p\x00" + it.repo + "\x00" + it.plan.OpenDir().String()
 	case itemMine:
 		return fmt.Sprintf("n\x00%s\x00%d", it.repo, it.mine.Number)
+	case itemRepo:
+		return "R\x00" + it.repo
+	case itemFold:
+		return "F"
 	}
 	return "s\x00" + it.repo
 }
@@ -135,6 +141,10 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
+	if c.page == pageRepos {
+		c.repoRows(w, add)
+		return items, lines
+	}
 	secs := c.sections(w)
 	if len(secs) == 0 && c.crossFilter().Active() {
 		add(tFilterNone.In(c.lang), nil)
@@ -457,6 +467,9 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 
 // header is the view's heading: the registration count and config path, plus summary counts.
 func (c *CrossModel) header(w int) string {
+	if c.page == pageRepos {
+		return c.reposHeader(w)
+	}
 	n := len(c.reg.Repos)
 	cfg := termsafe.Path(c.opt.ConfigFile)
 	var title string
@@ -536,8 +549,19 @@ func (c *CrossModel) render() string {
 		return c.frame(header, body, keys)
 	}
 	switch {
+	case c.help && c.page == pageRepos:
+		help := make([]string, 0, len(tReposHelp))
+		for _, t := range tReposHelp {
+			help = append(help, t.In(c.lang))
+		}
+		return c.frame(tReposHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
 	case c.help:
 		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang), tCrossHelpFilter.In(c.lang))
+		if c.page == pageRepo {
+			help = append(help, tRepoHelpBack.In(c.lang))
+		} else {
+			help = append(help, tAllHelpBack.In(c.lang))
+		}
 		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()
@@ -603,8 +627,12 @@ func (c *CrossModel) viewKeys() string {
 		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
+	case c.page == pageRepos:
+		return tReposKeys.In(c.lang)
+	case c.page == pageRepo:
+		return tRepoKeys.In(c.lang)
 	}
-	return tCrossKeys.In(c.lang)
+	return tAllKeys.In(c.lang)
 }
 
 // room is how many lines of body fit with keys.

@@ -527,7 +527,7 @@ func TestAttackRowLookLateAnswerDropped(t *testing.T) {
 // the folder tab only.
 func TestAttackNoReposOpensFolderTab(t *testing.T) {
 	t.Parallel()
-	c := NewCross(t.Context(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})
+	c := newCrossAll(t.Context(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})
 	c.regOK = true
 	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{
 		{Key: "acme/web", Name: "web", GitHub: "acme/web", Form: app.FormMissing}}}})

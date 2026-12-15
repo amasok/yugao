@@ -95,9 +95,11 @@ type CrossOptions struct {
 	// WorktreeRow's Open), looking for it again first, its store opened as how says. The
 	// error's text is shown as it is.
 	EnterWorktree func(ctx context.Context, name, wt string, how WorktreeEnter) (opt Options, close func() error, err error)
-	// StartBare is the key of the bare repository the TUI started in: its worktrees are
-	// offered when the view opens (design-tui.md 3.1). "" none.
-	StartBare string
+	// StartRepo is the key of the repository the TUI started in (a bare repository's,
+	// openspec/changes/cross-repo-first design.md 2.2): the view opens on its screen 2,
+	// esc going to screen 1. A key not registered (a bare repository of forms 1 and 2 looked
+	// up by this view only) opens screen 1 with its worktrees offered. "" none: screen 1.
+	StartRepo string
 	// StartNotice is why the view opened instead of what the folder asked for (shown as
 	// an error when it opens). "" none.
 	StartNotice string
@@ -153,6 +155,20 @@ type CrossModel struct {
 	planned   *readmodel.StatusPlanned
 	planBusy  bool
 	planAgain bool // asked for while a reading ran: read once more after it
+
+	// The page shown (cross_repos.go): screen 1, screen 2 of pageKey, or the summary, and
+	// each page's state while another is shown. The fields below (cursor … fAuthor) are the
+	// page shown's.
+	page    crossPage
+	pageKey string
+	pages   map[crossPage]pageState
+	// Screen 1's rows: their order (registration keys), whether it waits to be sorted
+	// again, and whether the repositories with nothing to do were unfolded.
+	repoOrder   []string
+	sortPending bool
+	reposOpen   bool
+	// startPending: the first registration was not read yet (StartRepo is looked for in it).
+	startPending bool
 
 	// The screen's state.
 	cursor    int
@@ -250,7 +266,12 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		}
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), lastWT: map[string]string{}}
+		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), lastWT: map[string]string{},
+		pages: map[crossPage]pageState{}, sortPending: true}
+	if opt.StartRepo != "" {
+		// Started in a repository: its screen 2 (design.md 2.2).
+		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.StartRepo, opt.StartRepo, true
+	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
 }
@@ -338,11 +359,6 @@ func (c *CrossModel) Init() tea.Cmd {
 	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
 	if c.opt.StartNotice != "" {
 		c.status, c.isErr = c.opt.StartNotice, true
-	}
-	if c.opt.StartBare != "" {
-		// Started in a bare repository: its worktrees first; esc shows the view
-		// (design-tui.md 3.1).
-		cmds = append(cmds, c.toWorktree(c.opt.StartBare, wtFollow{}))
 	}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
@@ -496,6 +512,17 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.ErrorText(
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	cmd := c.update(msg)
+	c.afterUpdate()
+	return c, cmd
+}
+
+func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
+	_, cmd := c.updateMsg(msg)
+	return cmd
+}
+
+func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		c.width, c.height = msg.Width, msg.Height
@@ -542,13 +569,30 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				delete(c.stamps, k)
 			}
 		}
+		var startWT tea.Cmd
+		if c.startPending {
+			c.startPending = false
+			if c.page == pageRepo && !keys[c.pageKey] && c.pageKey == c.opt.StartRepo {
+				// A bare repository not registered (forms 1 and 2): screen 1, with its
+				// worktrees offered as before (design-tui.md 3.1).
+				c.fRepo = ""
+				c.toPage(pageRepos, "")
+				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
+			}
+		}
+		if c.page == pageRepo && !keys[c.pageKey] {
+			// Screen 2's registration is gone: screen 1, and why.
+			c.fRepo = ""
+			c.toPage(pageRepos, "")
+			c.setStatus(tRepoGone.F(c.lang, goneLabel))
+		}
 		if c.fRepo != "" && !keys[c.fRepo] {
 			// Its registration is gone: the filter of it goes too (design.md 2.2).
 			c.setStatus(tRepoFilterGone.F(c.lang, goneLabel))
 			c.fRepo, c.selKey = "", ""
 		}
 		c.clamp()
-		return c, tea.Batch(c.readAll(), again, c.readPlanned())
+		return c, tea.Batch(c.readAll(), again, c.readPlanned(), startWT)
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		var plan tea.Cmd

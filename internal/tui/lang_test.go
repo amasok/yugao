@@ -17,7 +17,7 @@ func TestModelLanguage(t *testing.T) {
 	if m := New(context.Background(), Options{Poll: -1}); m.lang != i18n.Ja {
 		t.Errorf("Options{}: %v, want ja", m.lang)
 	}
-	c := NewCross(context.Background(), CrossOptions{Lang: i18n.En, Poll: -1, Auto: -1, PlannedPoll: -1})
+	c := newCrossAll(context.Background(), CrossOptions{Lang: i18n.En, Poll: -1, Auto: -1, PlannedPoll: -1})
 	defer c.Close()
 	if c.lang != i18n.En {
 		t.Errorf("CrossOptions{Lang: en}: %v", c.lang)

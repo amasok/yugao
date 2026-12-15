@@ -88,11 +88,12 @@ func (f *fakeRepoReg) Fetched(_ context.Context, _ app.RepoGet, runErr error) (s
 
 // regModel is a cross-repo view with the GitHub tab on f; ran counts ghq get's runs.
 func regModel(f *fakeRepoReg, ran *[]string, runErr error) *CrossModel {
-	c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1, Repos: f,
+	c := newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1, Repos: f,
 		RunGet: func(_ context.Context, g app.RepoGet, done func(bool, error) tea.Msg) tea.Cmd {
 			*ran = append(*ran, g.GitHub)
 			return func() tea.Msg { return done(true, runErr) }
 		}})
+
 	c.regOK = true
 	return c
 }
@@ -308,11 +309,12 @@ func TestCrossNoDataRowAsksBeforeMaking(t *testing.T) {
 	t.Parallel()
 	for _, yes := range []bool{true, false} {
 		made := 0
-		c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1,
+		c := newCrossAll(context.Background(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1,
 			Create: func(context.Context, string) (Options, func() error, error) {
 				made++
 				return Options{}, nil, errors.New("stop")
 			}})
+
 		c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: []app.RegisteredRepo{{Key: "/r/api", Name: "api", Path: "/r/api"}}}})
 		c.Update(peekMsg{gen: c.gen, name: "/r/api", repo: readmodel.CrossRepo{Key: "/r/api", Name: "api", Status: readmodel.CrossNoData}})
 		c.clamp()
