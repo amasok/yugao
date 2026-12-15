@@ -92,6 +92,7 @@ MCP には、設定 `[agent]` のコマンドを動かす道具はありませ�
 - 結ぶ (PR の結び付きに署名する) のはユーザーの承認だけです。ユーザーが TUI の概要の `L` か `yugao web` の `link_pr` の画面で、GitHub から読み直した PR を確かめて承認すると、結んですぐ取り込みます。
 - 承認されるまで: 手元の差分・スレッド・相談は使えます。`sync_reviews` は断り (「取り込みの承認待ちです」)、GitHub に問い合わせず回数にも数えません。PR を出す画面 (`publish_pr`) は開きません。`get_review` の `link_proposal` (`pr_number`・`head`・`base`・`proposed_by`・`proposed_at`・`state: awaiting_approval`) と `next_action` で分かります。`get_approval` (版 2) には `link_pr` の画面 (`tui_key` は `L`) が出ます。
 - 断るとき (変更も案も作らない): fork の PR・閉じた PR・1,000 コミットを超える PR・手元に head のブランチが無い・ほかの変更に結ばれている PR・同じ head の開いた変更の base が違う。始められる条件 (登録・上限) は「ほかの人の PR」と同じです。
+- 案を置いたあとに GitHub で PR の base を変えたときも、同じ head の開いた変更の base と違えば、前の案を返さずに断ります (古い base の案は承認の画面で必ず止まるため)。
 
 ## PR を出したあとに足した欄
 

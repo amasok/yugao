@@ -94,6 +94,7 @@ Given the number of a PR the user opened outside yugao (in the browser or with `
 - Only the user's approval links it (signs the link to the PR). When the user checks the PR, read again from GitHub, and approves it with `L` on the TUI's overview or on the `link_pr` screen of `yugao web`, the change is linked and synced at once.
 - Until it is approved: the local diff, threads and consultation can be used. `sync_reviews` is refused ("waiting for the link's approval") without asking GitHub or being counted. The screen to open a PR (`publish_pr`) does not open. `link_proposal` in `get_review` (`pr_number`, `head`, `base`, `proposed_by`, `proposed_at`, `state: awaiting_approval`) and `next_action` say so. `get_approval` (version 2) shows the `link_pr` screen (`tui_key` `L`).
 - Refused (neither a change nor a proposal is made): a PR from a fork, a closed PR, a PR with more than 1,000 commits, no local head branch, a PR linked to another change, an open change of the same head with another base. When it can be started (registration, limits) is as for other people's PRs.
+- When the PR's base is changed on GitHub after the proposal and no longer matches the base of the open change of the same head, it is refused rather than returning the earlier proposal (a proposal of the old base would always stop on the approval screen).
 
 ## Fields added after opening a PR
 
