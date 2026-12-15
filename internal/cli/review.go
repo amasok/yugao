@@ -115,14 +115,11 @@ the MCP tool propose_review.`,
 				ref := argOr(args)
 				var res readmodel.ReviewProposalResult
 				if discard {
-					if err := s.Review.DiscardReviewProposal(cmd.Context(), by, ref); err != nil {
-						return err
-					}
-					sum, err := s.Query.Summary(cmd.Context(), by, ref)
+					id, err := s.Review.DiscardReviewProposal(cmd.Context(), by, ref)
 					if err != nil {
 						return err
 					}
-					res = readmodel.ReviewProposalDiscarded(sum.ID)
+					res = readmodel.ReviewProposalDiscarded(string(id))
 				} else {
 					p, err := s.Review.ProposeReview(cmd.Context(), by, ref,
 						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason})

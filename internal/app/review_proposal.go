@@ -44,21 +44,27 @@ func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef st
 	return p, nil
 }
 
-// DiscardReviewProposal takes the change's proposal away (nothing when it has none).
-func (r *Review) DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) error {
+// DiscardReviewProposal takes the change's proposal away (nothing when it has none) and
+// returns the change's id, so that the entry points need not read the change again after
+// the proposal is gone (a failed read would show a done discard as failed).
+func (r *Review) DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) (review.ChangeID, error) {
 	if err := actor.Check(by, actor.OpProposeReview); err != nil {
-		return err
+		return "", err
 	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
-		return err
+		return "", err
 	}
-	return r.store.Update(ctx, func(tx Tx) error {
+	err = r.store.Update(ctx, func(tx Tx) error {
 		if _, err := r.proposableChange(tx, id); err != nil {
 			return err
 		}
 		return tx.DeleteReviewProposal(id)
 	})
+	if err != nil {
+		return "", err
+	}
+	return id, nil
 }
 
 // proposableChange is change id when a review may be proposed on it: not closed, another

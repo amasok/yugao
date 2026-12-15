@@ -379,14 +379,11 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 	}
 	defer release()
 	if in.Discard {
-		if err := f.Agent.Review.DiscardReviewProposal(ctx, by, in.Change); err != nil {
-			return readmodel.ReviewProposalResult{}, err
-		}
-		c, err := f.Agent.Query.Summary(ctx, by, in.Change)
+		id, err := f.Agent.Review.DiscardReviewProposal(ctx, by, in.Change)
 		if err != nil {
 			return readmodel.ReviewProposalResult{}, err
 		}
-		return readmodel.ReviewProposalDiscarded(c.ID), nil
+		return readmodel.ReviewProposalDiscarded(string(id)), nil
 	}
 	p, err := f.Agent.Review.ProposeReview(ctx, by, in.Change,
 		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason})

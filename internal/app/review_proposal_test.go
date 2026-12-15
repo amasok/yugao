@@ -178,7 +178,7 @@ func TestProposeReviewRefused(t *testing.T) {
 		if _, err := w.review.ProposeReview(ctx, by, id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, actor.ErrAgentOnly) {
 			t.Errorf("%s: %v", by, err)
 		}
-		if err := w.review.DiscardReviewProposal(ctx, by, id); !errors.Is(err, actor.ErrAgentOnly) {
+		if _, err := w.review.DiscardReviewProposal(ctx, by, id); !errors.Is(err, actor.ErrAgentOnly) {
 			t.Errorf("%s discard: %v", by, err)
 		}
 	}
@@ -206,7 +206,7 @@ func TestProposeReviewRefused(t *testing.T) {
 	if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("closed: %v", err)
 	}
-	if err := w.review.DiscardReviewProposal(ctx, pubAgent, id); !errors.Is(err, review.ErrChangeClosed) {
+	if _, err := w.review.DiscardReviewProposal(ctx, pubAgent, id); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("closed discard: %v", err)
 	}
 	if _, ok := w.storedProposal(t, id); ok {
@@ -218,12 +218,14 @@ func TestDiscardReviewProposal(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	w, id, _ := drafted(t)
-	if err := w.review.DiscardReviewProposal(ctx, pubAgent, id); err != nil {
-		t.Fatalf("none: %v", err)
+	if got, err := w.review.DiscardReviewProposal(ctx, pubAgent, id); err != nil || string(got) != id {
+		t.Fatalf("none: %q, %v", got, err)
 	}
 	w.propose(t, id, ProposeReviewInput{Event: review.EventRequestChanges})
-	if err := w.review.DiscardReviewProposal(ctx, actor.AgentMCP("other"), id); err != nil {
-		t.Fatal(err)
+	// The change's id comes back from the discard itself: the entry points do not read the
+	// change again after the proposal is gone (#168 low).
+	if got, err := w.review.DiscardReviewProposal(ctx, actor.AgentMCP("other"), id); err != nil || string(got) != id {
+		t.Fatalf("%q, %v", got, err)
 	}
 	if _, ok := w.storedProposal(t, id); ok {
 		t.Error("kept")

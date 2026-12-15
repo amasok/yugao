@@ -257,7 +257,7 @@ func TestWebPicksOverTheProposalAgain(t *testing.T) {
 		}
 		check("again after "+in.Event+in.SendMode, again)
 	}
-	if err := w.s.Review.DiscardReviewProposal(ctx, agent, id); err != nil {
+	if _, err := w.s.Review.DiscardReviewProposal(ctx, agent, id); err != nil {
 		t.Fatal(err)
 	}
 	again, err := w.s.Publish.WebScreenAgain(ctx, web, id, readmodel.ScreenReview, picks)
