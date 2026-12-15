@@ -60,7 +60,7 @@ func TestCrossRepoAttackNoExtraQueries(t *testing.T) {
 	if c.page != pageRepo {
 		t.Fatalf("enter on screen 1: page %v", c.page)
 	}
-	press2(c, "j", "k", "G", "g"[:0]+"j", "z", "Z", "z", "/", "x", "esc", "esc"[:0] + "?", "q", "r", "a", "P")
+	press2(c, "j", "k", "G", "g"[:0]+"j", "z", "Z", "z", "/", "x", "esc", "esc"[:0]+"?", "q", "r", "a", "P")
 	if c.page != pageRepo {
 		t.Fatalf("page %v", c.page)
 	}
