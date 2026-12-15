@@ -149,6 +149,14 @@ const (
 	// design.md 4.1・5.1): the user only (the TUI and the browser). An agent only puts the
 	// proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"
+	// OpProposeLink puts an agent's proposal to link a change to the user's own pull request
+	// (#169, openspec/changes/link-own-pr design.md 3 章): nothing is linked until the user
+	// approves it (OpApproveLink).
+	OpProposeLink Op = "propose_link"
+	// OpApproveLink opens the confirmation screen of linking a change to the user's own pull
+	// request as an agent proposed, approves it, and discards the proposal (#169, design.md
+	// 4.2・5.1): the user only (the TUI and the browser; discarding is the TUI's).
+	OpApproveLink Op = "approve_link"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -157,6 +165,7 @@ var Ops = []Op{
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
+	OpProposeLink, OpApproveLink,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -189,6 +198,8 @@ var table = map[Op][]Kind{
 	OpProposeReviewers:  {KindAgent},
 	OpApproveReview:     {KindUser},
 	OpApproveEdit:       {KindUser},
+	OpProposeLink:       {KindAgent},
+	OpApproveLink:       {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -202,6 +213,7 @@ var webOps = map[Op]bool{
 	OpApproveMerge:   true,
 	OpApproveReview:  true,
 	OpApproveEdit:    true,
+	OpApproveLink:    true, // not OpLinkPR: the TUI's L and N stay the TUI's (#169)
 	OpRefresh:        true,
 	OpSync:           true,
 }
@@ -220,6 +232,8 @@ var mineOnly = map[Op]bool{
 	OpLinkPR:            true,
 	OpApproveRespond:    true,
 	OpApproveEdit:       true,
+	OpProposeLink:       true,
+	OpApproveLink:       true,
 }
 
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's

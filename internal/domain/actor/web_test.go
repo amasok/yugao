@@ -13,8 +13,9 @@ func TestWebCan(t *testing.T) {
 		t.Fatalf("user:web is of kind %s", UserWeb.Kind())
 	}
 	web := map[Op]bool{OpApprove: true, OpApproveRespond: true, OpApproveMerge: true, OpApproveReview: true,
-		OpApproveEdit: true, OpRefresh: true, OpSync: true}
-	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true}
+		OpApproveEdit: true, OpApproveLink: true, OpRefresh: true, OpSync: true}
+	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
+		OpProposeLink: true}
 	for _, op := range Ops {
 		if got := UserWeb.Can(op); got != web[op] {
 			t.Errorf("user:web Can(%s) = %v, want %v", op, got, web[op])

@@ -55,8 +55,9 @@ func TestCan(t *testing.T) {
 	userOnly := map[Op]bool{OpEditDraft: true, OpDeleteDraft: true, OpHandOff: true, OpTakeBack: true,
 		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpLinkPR: true, OpMarkSeen: true,
 		OpFastForward: true, OpPickReply: true, OpApproveRespond: true, OpApproveMerge: true, OpRegisterRepo: true,
-		OpApproveReview: true, OpApproveEdit: true}
-	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true}
+		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true}
+	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
+		OpProposeLink: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
 			want := false
@@ -84,5 +85,26 @@ func TestCan(t *testing.T) {
 				t.Errorf("Check(%q, %s) = %v, want ErrAgentOnly", a, op, err)
 			}
 		}
+	}
+}
+
+// The link proposal (#169, design.md 5.1): only an agent proposes, only the user approves
+// (the browser too), and both are of one's own pull request only.
+func TestLinkOps(t *testing.T) {
+	for _, a := range []Actor{AgentCLI, AgentMCP("claude-code")} {
+		if !a.Can(OpProposeLink) || a.Can(OpApproveLink) {
+			t.Errorf("%q: propose %v, approve %v", a, a.Can(OpProposeLink), a.Can(OpApproveLink))
+		}
+	}
+	for _, a := range []Actor{UserTUI, UserWeb} {
+		if a.Can(OpProposeLink) || !a.Can(OpApproveLink) {
+			t.Errorf("%q: propose %v, approve %v", a, a.Can(OpProposeLink), a.Can(OpApproveLink))
+		}
+	}
+	if UserWeb.Can(OpLinkPR) {
+		t.Error("user:web may link_pr")
+	}
+	if !MineOnly(OpProposeLink) || !MineOnly(OpApproveLink) {
+		t.Error("the link ops are not mine only")
 	}
 }

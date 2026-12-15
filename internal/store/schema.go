@@ -500,6 +500,34 @@ DROP TABLE outbox;
 ALTER TABLE outbox_v7 RENAME TO outbox;
 CREATE INDEX outbox_change ON outbox(change_id, state);
 CREATE INDEX outbox_target ON outbox(target) WHERE target IS NOT NULL;`,
+	// 14: an agent's proposal to link a change to the user's own pull request (#169,
+	// openspec/changes/link-own-pr design.md 2 章). One row a change: approved_* NULL is a
+	// proposal waiting for the user; once approved the row stays as the record. Not
+	// trusted (the screen reads GitHub again). web_approvals gets the kind of what was
+	// approved and, for link_pr, the fingerprint (the rows before 14 are outbox approvals).
+	`CREATE TABLE link_proposals (
+  change_id   TEXT PRIMARY KEY REFERENCES changes(id),
+  repo        TEXT NOT NULL CHECK (length(repo) BETWEEN 3 AND 200),
+  pr_number   INTEGER NOT NULL CHECK (pr_number BETWEEN 1 AND 1000000000),
+  pr_node_id  TEXT NOT NULL CHECK (length(pr_node_id) BETWEEN 1 AND 200),
+  head_branch TEXT NOT NULL CHECK (length(head_branch) BETWEEN 1 AND 255),
+  base_branch TEXT NOT NULL CHECK (length(base_branch) BETWEEN 1 AND 255),
+  head_oid    TEXT NOT NULL CHECK (length(head_oid) IN (40, 64)),
+  author      TEXT NOT NULL CHECK (length(author) BETWEEN 1 AND 39),
+  title       TEXT NOT NULL CHECK (length(title) <= 256),
+  proposed_by TEXT NOT NULL CHECK (length(proposed_by) BETWEEN 1 AND 200),
+  proposed_at TEXT NOT NULL,
+  approval_id TEXT,
+  approved_by TEXT CHECK (approved_by IS NULL OR approved_by IN ('user:tui','user:web')),
+  approved_at TEXT,
+  fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64),
+  CHECK ((approved_by IS NULL) = (approved_at IS NULL)
+     AND (approved_by IS NULL) = (fingerprint IS NULL)
+     AND (approved_by IS NULL) = (approval_id IS NULL))
+);
+CREATE INDEX link_proposals_pr ON link_proposals(pr_number);
+ALTER TABLE web_approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'outbox' CHECK (kind IN ('outbox','link_pr'));
+ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

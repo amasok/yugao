@@ -28,6 +28,10 @@ type PRReader interface {
 	ReadPR(ctx context.Context, link review.PRLink) (review.PRRead, review.GitHubRate, error)
 	FindOpenPRs(ctx context.Context, owner, name, head, base string) ([]review.OpenPR, error)
 	OpenPRs(ctx context.Context, owner, name string) ([]review.OpenPR, error)
+	// ReadLinkPR reads a pull request for the confirmation screen of linking a change to the
+	// user's own pull request (#169, openspec/changes/link-own-pr design.md 4.1): one query,
+	// every value checked for its form; whether it may be linked is the caller's to check.
+	ReadLinkPR(ctx context.Context, owner, name string, number int) (review.LinkRead, review.GitHubRate, error)
 	// Now is GitHub's time now.
 	Now() time.Time
 }
