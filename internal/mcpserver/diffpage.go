@@ -102,7 +102,7 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 // diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
 // the thread (hashed, so that the cursor stays short). The fix commits shown are the
 // diff's base and head, which the cursor keeps itself. The repository's scope is in it
-// too (openspec/changes/mcp-repos design.md 5 章): a cursor of one repo is refused in
+// too (openspec/changes/archive/2026-12-15-mcp-repos design.md 5 章): a cursor of one repo is refused in
 // another.
 func diffKey(in GetDiffInput, d readmodel.Diff) string {
 	k := d.Range + "\x00" + in.Thread

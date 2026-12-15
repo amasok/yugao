@@ -1,6 +1,6 @@
 # ADR 0115: MCP サーバーは、利用者が設定で 1 つずつ許した登録済みのリポジトリも扱う
 
-- 状態: 採用 (Issue #170、`openspec/changes/mcp-repos/`。Issue のコメントで質問 1〜8 は利用者が答え、設計は 2026-12-15 に承認された)
+- 状態: 採用 (Issue #170、`openspec/changes/archive/2026-12-15-mcp-repos/`。Issue のコメントで質問 1〜8 は利用者が答え、設計は 2026-12-15 に承認された)
 - 日付: 2026-12-15
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0101](0101-actor-by-entry-point.md)・[0104](0104-agent-interface.md)・[0106](0106-local-store.md)・[0111](0111-cross-repo-view.md) (の 2 と「理由」の MCP の段落を決め直す)・[0113](0113-global-registry-and-bare-worktrees.md) (の 3 を決め直す)
 - 番号: web-anywhere の変更が 0114 を使う予定なので 0115 にした。取り込む順で入れ替えてよい。

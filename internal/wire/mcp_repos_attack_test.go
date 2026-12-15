@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on the other repositories of one yugao mcp (openspec/changes/mcp-repos
+// Attacks on the other repositories of one yugao mcp (openspec/changes/archive/2026-12-15-mcp-repos
 // design.md 6 章, design-mcp.md 4 章): the settings' way into a registered repository,
 // stores of other versions, a .git moved to another repository, services kept open.
 

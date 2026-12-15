@@ -64,7 +64,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 // RepoStatus is the status of the one repository whose common directory is common: the
 // MCP server's get_status, which reads no registration but what scope reads
 // (design.md 6a 章). scope is the row's owner/name (readmodel.CrossRepo.Scope, "" for
-// none; nil: none is read), openspec/changes/mcp-repos design-mcp.md 2.2.
+// none; nil: none is read), openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2.
 func RepoStatus(common repopath.Common, scope func(context.Context) string) *app.Status {
 	one := oneRepo{name: repoName(common.String()), common: common, scope: scope}
 	return app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})

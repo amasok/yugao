@@ -21,7 +21,7 @@ var (
 
 	tAgentRefused  = i18n.New("設定ファイルをほかの人が書けるので [agent] command を使いません", "others can write the settings file, so [agent] command is not used")
 	tEditorRefused = i18n.New("設定ファイルをほかの人が書けるので [ui] editor を使いません ($VISUAL・$EDITOR を使います)", "others can write the settings file, so [ui] editor is not used ($VISUAL or $EDITOR is used)")
-	// [mcp] repos (openspec/changes/mcp-repos design.md 1 章, 8 章): no path in them.
+	// [mcp] repos (openspec/changes/archive/2026-12-15-mcp-repos design.md 1 章, 8 章): no path in them.
 	tMCPReposTooMany  = i18n.New("[mcp] repos が 100 件を超えています", "[mcp] repos lists more than 100")
 	tMCPReposWritable = i18n.New("config.toml をほかの人が書けます", "others can write config.toml")
 	tMCPReposChain    = i18n.New("config.toml までのリンクをたどれません", "the links to config.toml cannot be followed")

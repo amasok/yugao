@@ -45,6 +45,9 @@ func mcpCommand(e env.Env) *cobra.Command {
 		Use:   "mcp",
 		Short: "Run the MCP server for agents (stdio)",
 		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
+With [mcp] repos in config.toml (owner/name of registered repositories, one by one), its
+tools also take repo, to work on those repositories, and list_repos shows them; it then
+starts outside a repository too. Adding [mcp] repos needs the server to be restarted.
 Its tools do what the CLI does (start_review, get_review, list_threads, get_diff,
 add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and return
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
@@ -71,7 +74,7 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 }
 
 // openMCP gives srv the repository dir is in and the other repositories the settings'
-// [mcp] repos allows (openspec/changes/mcp-repos design.md 4 章). With none listed, it is
+// [mcp] repos allows (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章). With none listed, it is
 // the server of dir's repository only, as before, and where dir is is not looked at
 // apart from that. With some, the server starts outside a repository too (where git says
 // dir is in none), without one of its own. The lines for the user go to log.

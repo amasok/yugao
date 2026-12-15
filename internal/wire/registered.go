@@ -41,7 +41,7 @@ func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
 }
 
 // registeredScope is the scope of a status's row of r's repository
-// (readmodel.CrossRepo.Scope, openspec/changes/mcp-repos design-mcp.md 2.2): its
+// (readmodel.CrossRepo.Scope, openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2): its
 // registration's owner/name when that is the one entry's alone, else "".
 func registeredScope(r registeredRepo) func(context.Context) string {
 	return func(ctx context.Context) string {

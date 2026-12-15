@@ -32,7 +32,7 @@ const (
 type CrossRepo struct {
 	Name string `json:"name"` // the registered name (not a value of its store)
 	// Scope is the registration's GitHub owner/name, the repo the MCP server takes
-	// (openspec/changes/mcp-repos design-mcp.md 2.2): only when it is one entry's alone
+	// (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2): only when it is one entry's alone
 	// (workspace.Scopes), "" otherwise.
 	Scope   string        `json:"scope,omitempty"`
 	Status  string        `json:"status"`

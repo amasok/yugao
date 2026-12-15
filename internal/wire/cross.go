@@ -292,7 +292,7 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 }
 
 // entryScope is e's scope (its owner/name) when it is e's alone in book's registration
-// (Scopes().ByKey), else "" (openspec/changes/mcp-repos design-mcp.md 2.2).
+// (Scopes().ByKey), else "" (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2).
 func entryScope(book workspace.Book, e workspace.Entry) string {
 	if e.GitHub == "" || !workspace.ValidRepoGitHub(e.GitHub) {
 		return ""

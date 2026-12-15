@@ -15,7 +15,7 @@ import (
 
 // The planned branches of an allowed repository whose store is not read (its .git/yugao
 // made a link by the sandbox) carry the reason in fixed words, as the rows do: the
-// store's own words, which may hold a path, are not shown (openspec/changes/mcp-repos
+// store's own words, which may hold a path, are not shown (openspec/changes/archive/2026-12-15-mcp-repos
 // design.md 8 章, design-mcp.md 2.2).
 func TestMCPReposPlannedReasonIsFixed(t *testing.T) {
 	t.Parallel()

@@ -18,9 +18,9 @@
 
 ## b. 書く道具・待つ道具・prompt・文書 (`fix-170-b`)
 
-- [ ] b.1 `internal/mcpserver/tools.go`: `RepoArg` を `StartReviewInput`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`update_description`・`draft_reply`・`propose_reviewers`・`sync_reviews`・`wait_for_review` の入力に埋め込み、各ハンドラを `s.face(ctx, in.Repo)` から呼ぶ。書き込みの回数 (`s.writes`)・同時の数 (`s.busy`) は今の 1 つのまま
-- [ ] b.2 `internal/mcpserver/prompt.go`: `ask_review` に引数 `repo` (`Repos` が有効なときだけ)、`s.face` の `Agent.Query.AskPoint` を使う
-- [ ] b.3 テスト: design-mcp.md 4 章の残り (扱える (書く道具)・上限の書き込みと `wait_for_review`・GitHub の読みの `sync_reviews`・書き手)
-- [ ] b.4 文書: `cmd/yugao/mcp.go` の `Long` (「on the repository of the current directory」に `repo` と `[mcp] repos` を足す)、ADR 0104 に「0115 で変えた」。`docs/mcp.md` (道具 17 個、見分けられないもの (design.md 6 章の終わり)、`repo` と `list_repos`、`[mcp] repos` の書き方と守り (`config.toml` をサンドボックスから書ける場所に置かない。守りが見るのは登録したリポジトリの中かだけ、#170 のコメント)、空から足したら起動し直す、外で起動したとき、36 行目の理由の段落を「許したものだけ」に)、`docs/cli.md` (`status --json` の `repos[].scope`)、`docs/README.md` の道具の数、英語版 (`docs/en/`)。CLAUDE.md の `internal/mcpserver`・`internal/wire` の行
-- [ ] b.5 web-anywhere・pr-edit のどちらかが先に main に入っていれば、design.md 9 章のとおり道具の数・`open_approval_page` の `repo`・spec の文を合わせる
-- [ ] b.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive mcp-repos -y`)、コードと文書の `openspec/changes/mcp-repos` を archive のパスに直す、`npm run -s spec:validate`
+- [x] b.1 `internal/mcpserver/tools.go`: `RepoArg` を `StartReviewInput`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`update_description`・`draft_reply`・`propose_reviewers`・`sync_reviews`・`wait_for_review` の入力に埋め込み、各ハンドラを `s.face(ctx, in.Repo)` から呼ぶ。書き込みの回数 (`s.writes`)・同時の数 (`s.busy`) は今の 1 つのまま
+- [x] b.2 `internal/mcpserver/prompt.go`: `ask_review` に引数 `repo` (`Repos` が有効なときだけ)、`s.face` の `Agent.Query.AskPoint` を使う
+- [x] b.3 テスト: design-mcp.md 4 章の残り (扱える (書く道具)・上限の書き込みと `wait_for_review`・GitHub の読みの `sync_reviews`・書き手)
+- [x] b.4 文書: `cmd/yugao/mcp.go` の `Long` (「on the repository of the current directory」に `repo` と `[mcp] repos` を足す)、ADR 0104 に「0115 で変えた」。`docs/mcp.md` (道具 17 個、見分けられないもの (design.md 6 章の終わり)、`repo` と `list_repos`、`[mcp] repos` の書き方と守り (`config.toml` をサンドボックスから書ける場所に置かない。守りが見るのは登録したリポジトリの中かだけ、#170 のコメント)、空から足したら起動し直す、外で起動したとき、36 行目の理由の段落を「許したものだけ」に)、`docs/cli.md` (`status --json` の `repos[].scope`)、`docs/README.md` の道具の数、英語版 (`docs/en/`)。CLAUDE.md の `internal/mcpserver`・`internal/wire` の行
+- [x] b.5 web-anywhere・pr-edit のどちらかが先に main に入っていれば、design.md 9 章のとおり道具の数・`open_approval_page` の `repo`・spec の文を合わせる
+- [x] b.6 archive (`OPENSPEC_TELEMETRY=0 openspec archive mcp-repos -y`)、コードと文書の `openspec/changes/mcp-repos` を archive のパスに直す、`npm run -s spec:validate`

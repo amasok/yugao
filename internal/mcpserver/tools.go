@@ -19,6 +19,7 @@ import (
 // The inputs of the tools. None has a writer: the server decides it.
 
 type StartReviewInput struct {
+	RepoArg
 	Head  string `json:"head,omitempty" jsonschema:"レビューするブランチ (既定は起動したディレクトリの今のブランチ)"`
 	Base  string `json:"base,omitempty" jsonschema:"base のブランチ (既定はリポジトリの既定のブランチ)"`
 	Title string `json:"title,omitempty" jsonschema:"題 (1 行・256 字まで。pr のときは渡さない)"`
@@ -26,7 +27,7 @@ type StartReviewInput struct {
 	PR    int    `json:"pr,omitempty" jsonschema:"ほかの人の PR の番号。渡すと、その PR を GitHub から取ってきて (チェックアウトしない) レビューを始める。自分が出した PR なら、取り込みの案を作る (結ぶのはユーザーの承認の後)。ほかの入力とは一緒に渡せない。取り込みの上限を sync_reviews と分け合う"`
 }
 
-// RepoArg is the repository a tool works on (openspec/changes/mcp-repos design-mcp.md 1
+// RepoArg is the repository a tool works on (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1
 // 章): one the user allowed, by owner/name. Left out, the server's own. The schema has it
 // only when [mcp] repos is not empty (addTool).
 type RepoArg struct {
@@ -38,9 +39,10 @@ type ChangeInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 }
 
-// SyncInput is sync_reviews's input: the change only, of the server's own repository
-// (repo comes with the writing tools, openspec/changes/mcp-repos tasks.md b.1).
+// SyncInput is sync_reviews's input: the change, of the server's own repository or of one
+// the user allowed (repo).
 type SyncInput struct {
+	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 }
 
@@ -62,6 +64,7 @@ type GetDiffInput struct {
 }
 
 type AddCommentInput struct {
+	RepoArg
 	Change    string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Body      string `json:"body" jsonschema:"本文 (Markdown・64 KiB まで)"`
 	Path      string `json:"path,omitempty" jsonschema:"行に付けるときのファイルのパス (省くと変更の全体に付ける)"`
@@ -71,22 +74,26 @@ type AddCommentInput struct {
 }
 
 type ReplyInput struct {
+	RepoArg
 	Thread string `json:"thread" jsonschema:"スレッドの id"`
 	Body   string `json:"body" jsonschema:"本文 (Markdown・64 KiB まで)"`
 }
 
 type MarkAddressedInput struct {
+	RepoArg
 	Thread  string   `json:"thread" jsonschema:"スレッドの id"`
 	Commits []string `json:"commits,omitempty" jsonschema:"直したコミットの oid (16 進の 7〜64 字、50 個まで)。trailer Yugao-Thread を書いたコミットは要らない"`
 	Body    string   `json:"body,omitempty" jsonschema:"直したことの説明 (Markdown・64 KiB まで)"`
 }
 
 type RequestReviewInput struct {
+	RepoArg
 	Change  string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Message string `json:"message,omitempty" jsonschema:"直したことのまとめ"`
 }
 
 type WaitInput struct {
+	RepoArg
 	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"待つ秒数 (既定 300、1〜1800)"`
 	// AfterPublish waits on a published change too (design.md 7.1).
@@ -94,6 +101,7 @@ type WaitInput struct {
 }
 
 type DraftReplyInput struct {
+	RepoArg
 	Thread string `json:"thread,omitempty" jsonschema:"GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。位置 (path・line) とは一緒に渡さない"`
 	Body   string `json:"body" jsonschema:"GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない"`
 	// The place of a line comment of the review of another person's pull request
@@ -108,6 +116,7 @@ type DraftReplyInput struct {
 var errThreadAndPlace = errors.New("thread と位置 (path・line) は一緒に渡せません。どちらか 1 つにしてください")
 
 type UpdateDescriptionInput struct {
+	RepoArg
 	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Title  *string `json:"title,omitempty" jsonschema:"新しい題 (1 行・256 字まで)"`
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
@@ -125,6 +134,7 @@ var (
 // ProposeReviewersInput is propose_reviewers' input (openspec/changes/archive/2026-12-05-request-reviewers
 // design.md 7 章).
 type ProposeReviewersInput struct {
+	RepoArg
 	Change    string   `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリの今のブランチの変更 (PR を出したものを含む)"`
 	Reviewers []string `json:"reviewers" jsonschema:"GitHub でレビューを頼みたいユーザーのログイン名か、リポジトリの持ち主の組織のチーム (<組織>/<チーム>)。15 まで。今の案を丸ごと置き換え、[] で消す"`
 }
@@ -137,7 +147,7 @@ var ToolNames = []string{
 }
 
 // ToolNamesFor are the tools when [mcp] repos is empty (enabled false) or not: list_repos
-// comes last when it is not (openspec/changes/mcp-repos design.md 4 章).
+// comes last when it is not (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章).
 func ToolNamesFor(enabled bool) []string {
 	names := slices.Clone(ToolNames)
 	if enabled {
@@ -176,7 +186,7 @@ func versionOf(v *int) int {
 // change, path or folder: it reads the server's repository, or one the user allowed
 // (repo), or all of those when the server runs outside a repository
 // (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章, openspec/changes/archive/2026-12-08-status-reviews design.md 1 章,
-// openspec/changes/mcp-repos design-mcp.md 2.2).
+// openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2).
 type StatusInput struct {
 	RepoArg
 	Reviews bool   `json:"reviews,omitempty" jsonschema:"真なら、このリポジトリのレビューを頼まれた PR・ほかの人の開いた PR・まだ yugao にない自分の PR を GitHub から読んで reviews に足す (読むだけ。60 秒に 1 回まで)"`
@@ -317,15 +327,20 @@ func (s *Server) listRepos(ctx context.Context, _ actor.Actor, _ ListReposInput)
 }
 
 func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in ProposeReviewersInput) (readmodel.ProposeResult, error) {
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.ProposeResult{}, err
+	}
+	defer release()
 	names := in.Reviewers
 	if names == nil {
 		names = []string{}
 	}
-	c, err := s.Review.ProposeReviewers(ctx, by, in.Change, names)
+	c, err := f.Agent.Review.ProposeReviewers(ctx, by, in.Change, names)
 	if err != nil {
 		return readmodel.ProposeResult{}, err
 	}
-	d, err := s.Query.Detail(ctx, by, string(c.ID))
+	d, err := f.Agent.Query.Detail(ctx, by, string(c.ID))
 	return readmodel.ProposeResult{Change: d}, err
 }
 
@@ -360,10 +375,15 @@ func (s *Server) getStatus(ctx context.Context, _ actor.Actor, in StatusInput) (
 var errNoSync = errors.New("このサーバーでは取り込めません")
 
 func (s *Server) syncReviews(ctx context.Context, by actor.Actor, in SyncInput) (readmodel.SyncResult, error) {
-	if s.Sync == nil {
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	defer release()
+	if f.Agent.Sync == nil {
 		return readmodel.SyncResult{}, errNoSync
 	}
-	res, err := s.Sync.SyncPR(ctx, by, in.Change, app.SyncOptions{})
+	res, err := f.Agent.Sync.SyncPR(ctx, by, in.Change, app.SyncOptions{})
 	var lim *app.AgentLimitError
 	if errors.As(err, &lim) && lim.RetryAfter > 0 {
 		return readmodel.SyncResult{}, fmt.Errorf("%s (retry_after_sec: %d)", lim.Message, int(lim.RetryAfter.Seconds()+0.999))
@@ -377,23 +397,29 @@ func nextAction(c readmodel.ChangeSummary) string {
 
 func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
 	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
+	if placed && in.Thread != "" {
+		return readmodel.ThreadResult{}, errThreadAndPlace
+	}
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.ThreadResult{}, err
+	}
+	defer release()
 	thread := in.Thread
 	switch {
-	case placed && in.Thread != "":
-		return readmodel.ThreadResult{}, errThreadAndPlace
 	case placed:
-		th, _, err := s.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
+		th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
 			StartLine: in.StartLine, Side: in.Side, Body: in.Body})
 		if err != nil {
 			return readmodel.ThreadResult{}, err
 		}
 		thread = string(th.ID)
 	default:
-		if _, err := s.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
+		if _, err := f.Agent.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
 			return readmodel.ThreadResult{}, err
 		}
 	}
-	view, err := s.Query.Thread(ctx, by, thread)
+	view, err := f.Agent.Query.Thread(ctx, by, thread)
 	return readmodel.ThreadResult{Thread: view}, err
 }
 
@@ -403,27 +429,34 @@ var (
 )
 
 func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReviewInput) (readmodel.ChangeResult, error) {
-	var c review.Change
-	var err error
+	// The input is checked before the repository is opened (its store made).
 	switch {
-	case in.PR != 0:
+	case in.PR != 0 && (in.Head != "" || in.Base != "" || in.Title != "" || in.Body != ""):
+		return readmodel.ChangeResult{}, errPRAlone
+	case in.PR == 0 && in.Title == "":
+		return readmodel.ChangeResult{}, errNeedTitle
+	case in.PR != 0 && !review.ValidPRNumber(in.PR):
+		return readmodel.ChangeResult{}, &app.InputError{Field: "pr", Err: review.ErrBadPRNumber}
+	}
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.ChangeResult{}, err
+	}
+	defer release()
+	var c review.Change
+	if in.PR != 0 {
 		// Another person's pull request (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
-		if in.Head != "" || in.Base != "" || in.Title != "" || in.Body != "" {
-			return readmodel.ChangeResult{}, errPRAlone
-		}
-		if s.Sync == nil {
+		if f.Agent.Sync == nil {
 			return readmodel.ChangeResult{}, errNoSync
 		}
-		c, _, err = s.Sync.StartTheirs(ctx, by, in.PR, nil)
-	case in.Title == "":
-		return readmodel.ChangeResult{}, errNeedTitle
-	default:
-		c, err = s.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
+		c, _, err = f.Agent.Sync.StartTheirs(ctx, by, in.PR, nil)
+	} else {
+		c, err = f.Agent.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
 	}
 	if err != nil {
 		return readmodel.ChangeResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, string(c.ID))
+	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
 }
 
@@ -448,17 +481,27 @@ func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreads
 }
 
 func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentInput) (readmodel.ThreadResult, error) {
-	th, err := s.Review.AddComment(ctx, by, app.CommentInput{Change: in.Change, Body: in.Body, Path: in.Path, Side: in.Side,
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.ThreadResult{}, err
+	}
+	defer release()
+	th, err := f.Agent.Review.AddComment(ctx, by, app.CommentInput{Change: in.Change, Body: in.Body, Path: in.Path, Side: in.Side,
 		StartLine: in.StartLine, Line: in.Line})
 	if err != nil {
 		return readmodel.ThreadResult{}, err
 	}
-	view, err := s.Query.Thread(ctx, by, string(th.ID))
+	view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
 	return readmodel.ThreadResult{Thread: view}, err
 }
 
 func (s *Server) reply(ctx context.Context, by actor.Actor, in ReplyInput) (readmodel.CommentResult, error) {
-	cm, err := s.Review.Reply(ctx, by, in.Thread, in.Body)
+	f, release, err := s.face(ctx, in.Repo, true)
+	if err != nil {
+		return readmodel.CommentResult{}, err
+	}
+	defer release()
+	cm, err := f.Agent.Review.Reply(ctx, by, in.Thread, in.Body)
 	if err != nil {
 		return readmodel.CommentResult{}, err
 	}
@@ -466,24 +509,34 @@ func (s *Server) reply(ctx context.Context, by actor.Actor, in ReplyInput) (read
 }
 
 func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddressedInput) (readmodel.AddressedResult, error) {
-	th, err := s.Review.MarkAddressed(ctx, by, in.Thread, in.Commits, in.Body)
+	f, release, err := s.face(ctx, in.Repo, true)
 	if err != nil {
 		return readmodel.AddressedResult{}, err
 	}
-	view, err := s.Query.Thread(ctx, by, string(th.ID))
+	defer release()
+	th, err := f.Agent.Review.MarkAddressed(ctx, by, in.Thread, in.Commits, in.Body)
 	if err != nil {
 		return readmodel.AddressedResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, string(th.ChangeID))
+	view, err := f.Agent.Query.Thread(ctx, by, string(th.ID))
+	if err != nil {
+		return readmodel.AddressedResult{}, err
+	}
+	sum, err := f.Agent.Query.Summary(ctx, by, string(th.ChangeID))
 	return readmodel.AddressedResult{Thread: view, NextAction: nextAction(sum)}, err
 }
 
 func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (readmodel.RequestResult, error) {
-	c, warnings, err := s.Review.RequestReview(ctx, by, in.Change, in.Message)
+	f, release, err := s.face(ctx, in.Repo, true)
 	if err != nil {
 		return readmodel.RequestResult{}, err
 	}
-	sum, err := s.Query.Summary(ctx, by, string(c.ID))
+	defer release()
+	c, warnings, err := f.Agent.Review.RequestReview(ctx, by, in.Change, in.Message)
+	if err != nil {
+		return readmodel.RequestResult{}, err
+	}
+	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)}, err
 }
 
@@ -503,7 +556,13 @@ func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput
 		return readmodel.WaitResult{}, errTooManyWaits
 	}
 	defer leave()
-	res, err := s.Query.Wait(ctx, by, in.Change, timeout, app.WaitOptions{AfterPublish: in.AfterPublish})
+	// Another repository's store is waited on as it is: none is made (design.md 3 章).
+	f, release, err := s.face(ctx, in.Repo, false)
+	if err != nil {
+		return readmodel.WaitResult{}, err
+	}
+	defer release()
+	res, err := f.Agent.Query.Wait(ctx, by, in.Change, timeout, app.WaitOptions{AfterPublish: in.AfterPublish})
 	if err != nil {
 		return res, err
 	}
@@ -533,18 +592,23 @@ func fitWait(res readmodel.WaitResult) readmodel.WaitResult {
 }
 
 func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in UpdateDescriptionInput) (readmodel.DescribeResult, error) {
-	if in.Discard {
-		if in.Title != nil || in.Body != nil {
-			return readmodel.DescribeResult{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
-		}
-		if err := s.Review.DiscardEdit(ctx, by, in.Change); err != nil {
-			return readmodel.DescribeResult{}, err
-		}
-		return s.Query.Describe(ctx, by, in.Change)
+	if in.Discard && (in.Title != nil || in.Body != nil) {
+		return readmodel.DescribeResult{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
 	}
-	c, err := s.Review.UpdateDescription(ctx, by, in.Change, in.Title, in.Body)
+	f, release, err := s.face(ctx, in.Repo, true)
 	if err != nil {
 		return readmodel.DescribeResult{}, err
 	}
-	return s.Query.Describe(ctx, by, string(c.ID))
+	defer release()
+	if in.Discard {
+		if err := f.Agent.Review.DiscardEdit(ctx, by, in.Change); err != nil {
+			return readmodel.DescribeResult{}, err
+		}
+		return f.Agent.Query.Describe(ctx, by, in.Change)
+	}
+	c, err := f.Agent.Review.UpdateDescription(ctx, by, in.Change, in.Title, in.Body)
+	if err != nil {
+		return readmodel.DescribeResult{}, err
+	}
+	return f.Agent.Query.Describe(ctx, by, string(c.ID))
 }

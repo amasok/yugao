@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The other repositories of one yugao mcp (openspec/changes/mcp-repos design.md,
+// The other repositories of one yugao mcp (openspec/changes/archive/2026-12-15-mcp-repos design.md,
 // design-mcp.md 4 章).
 
 // syncBuffer is a log written from several calls at once.

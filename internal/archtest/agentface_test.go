@@ -54,7 +54,7 @@ func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
 	report(t, bad, "the agents' entry points reach past the agents' side of the use cases (app/agent.go)")
 }
 
-// mcpFace are the fields of mcpserver.Face (openspec/changes/mcp-repos tasks.md a.9), what
+// mcpFace are the fields of mcpserver.Face (openspec/changes/archive/2026-12-15-mcp-repos tasks.md a.9), what
 // the MCP server holds of another repository: the agents' side and its readers only. A
 // field added to it fails until it is written here.
 var mcpFace = map[string]string{
