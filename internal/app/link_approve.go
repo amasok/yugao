@@ -297,11 +297,16 @@ func (s *Sync) approveLink(ctx context.Context, by actor.Actor, pv readmodel.Lin
 	if err != nil {
 		return err
 	}
-	if o.pv.Fingerprint != want {
+	// The head approved is the one read again (the fingerprint holds its oid; pv's shown
+	// oids are compared too), and the proposal's head is the one the screen showed.
+	if o.pv.Fingerprint != want || o.pv.HeadOID != pv.HeadOID || o.pv.ProposedOID != pv.ProposedOID {
 		return ErrChanged
 	}
 	read := o.read
 	seen := read.Seen(id)
+	if review.LinkFingerprint(seen) != want {
+		return ErrChanged
+	}
 	pr := review.OpenPR{NodeID: read.NodeID, Number: read.Number, Title: read.Title, Head: read.HeadBranch, Base: read.BaseBranch,
 		AuthorLogin: read.AuthorLogin, ByViewer: read.ViewerDidAuthor}
 	approvalID, err := s.newID(outbox.PrefixApproval)
@@ -326,7 +331,10 @@ func (s *Sync) approveLink(ctx context.Context, by actor.Actor, pv readmodel.Lin
 			c.HeadBranch != seen.HeadBranch, c.BaseBranch != seen.BaseBranch,
 			!strings.EqualFold(m.Repo(), o.target), !strings.EqualFold(m.Repo(), seen.Repo),
 			!strings.EqualFold(p.Repo, seen.Repo), p.Number != seen.Number, p.NodeID != seen.NodeID,
-			p.HeadBranch != seen.HeadBranch, p.BaseBranch != seen.BaseBranch:
+			p.HeadBranch != seen.HeadBranch, p.BaseBranch != seen.BaseBranch,
+			// The proposal's head is still the one the screen showed (an agent's proposal
+			// put again since, of another oid, is not what was approved).
+			p.HeadOID != pv.ProposedOID:
 			return ErrChanged
 		}
 		at := s.now()
