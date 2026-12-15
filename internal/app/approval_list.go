@@ -5,6 +5,7 @@ import (
 	"errors"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -149,8 +150,12 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 		return out, err
 	}
 	out.more = int(min(max(cands.More, 0), 1<<31-1))
+	metaRepo := ""
+	if cands.Owner != "" && cands.Name != "" {
+		metaRepo = cands.Owner + "/" + cands.Name
+	}
 	for _, cd := range cands.Changes {
-		its, err := approvalItems(e, cd)
+		its, err := approvalItems(e, metaRepo, cd)
 		if err != nil {
 			return listed{}, err
 		}
@@ -163,7 +168,8 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 // one's own change on a row ●, ⏸ or ✗ of the cross-repo view, another person's open change
 // of the same marks; and the rewrite of one's own published change that has a proposal,
 // whatever its row (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章). None else.
-func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmodel.ApprovalItem, error) {
+// metaRepo is the store's repo_meta owner/name ("" before it is known).
+func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandidate) ([]readmodel.ApprovalItem, error) {
 	id, err := review.ParseChangeID(cd.ID)
 	if err != nil {
 		return nil, err
@@ -184,7 +190,16 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmode
 	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
 	// a proposal, or with a rewrite held or failed (editShown).
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
-	if !needs && !edited {
+	// The link's item shows whatever the turn (openspec/changes/link-own-pr design.md 10 章
+	// の 2): nothing is sent, no code is touched.
+	var ls linkSeen
+	if cd.HasLink && c.Role == review.RoleMine {
+		p := review.LinkProposal{ChangeID: id, Repo: cd.LinkRepo, Number: cd.LinkNumber, HeadBranch: cd.LinkHead,
+			BaseBranch: cd.LinkBase, ProposedBy: actor.Actor(cd.LinkBy), ProposedAt: cd.LinkAt}
+		c.HeadBranch, c.BaseBranch = cd.HeadBranch, cd.BaseBranch
+		ls = linkSeenOf(c, p, true, metaRepo)
+	}
+	if !needs && !edited && !ls.live {
 		return nil, nil
 	}
 	pr := prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}
@@ -193,15 +208,20 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate) ([]readmode
 		since = cd.CreatedAt
 	}
 	var out []readmodel.ApprovalItem
-	for _, g := range gatesOf(c, s, pr, es) {
-		if !needs && g.kind != readmodel.ScreenEdit {
+	for _, g := range gatesOf(c, s, pr, es, ls) {
+		if !needs && g.kind != readmodel.ScreenEdit && g.kind != readmodel.ScreenLink {
 			continue
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
 			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
-		if g.kind == readmodel.ScreenEdit && cd.HasEdit {
+		switch {
+		case g.kind == readmodel.ScreenEdit && cd.HasEdit:
 			// The proposal's writer and when it was last written (the store's columns).
 			in.CreatedBy, in.CreatedAt = cd.EditBy, cd.EditAt
+		case g.kind == readmodel.ScreenLink:
+			// "PR #42 を取り込む", by the proposal's writer when it was proposed.
+			in.Summary = tLinkItem.F(i18n.Default(), ls.number)
+			in.CreatedBy, in.CreatedAt = ls.by, ls.at
 		}
 		if g.err != nil {
 			why, err := whyNot(g.err)

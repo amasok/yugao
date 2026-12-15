@@ -237,6 +237,10 @@ type opsState struct {
 	// counted is set when the store counted an unfinished operation of the change without
 	// reading it into all (the list of approvals: approval-list design.md 3 章).
 	counted bool
+	// linkAwaiting is set when the change has a live proposal of linking it to the user's
+	// own pull request (openspec/changes/link-own-pr design.md 3.3): it is not published
+	// until the link is approved.
+	linkAwaiting bool
 }
 
 func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
@@ -244,7 +248,24 @@ func readOps(tx ReadTx, changeID review.ChangeID) (opsState, error) {
 	if err != nil {
 		return opsState{}, err
 	}
-	return opsStateOf(all), nil
+	s := opsStateOf(all)
+	if s.linkAwaiting, err = linkAwaiting(tx, changeID); err != nil {
+		return opsState{}, err
+	}
+	return s, nil
+}
+
+// linkAwaiting reports whether change id has a live link proposal (review.LinkProposal.Live).
+func linkAwaiting(tx ReadTx, id review.ChangeID) (bool, error) {
+	p, ok, err := tx.LinkProposal(id)
+	if err != nil || !ok || p.Approved() {
+		return false, err
+	}
+	c, err := tx.Change(id)
+	if err != nil {
+		return false, err
+	}
+	return p.Live(c), nil
 }
 
 // opsStateOf is the state of a change's operations all (in the order they were approved).
@@ -392,6 +413,9 @@ func canApprove(c review.Change, s opsState, again bool) error {
 		return review.ErrChangePublished
 	case review.StateClosed:
 		return review.ErrChangeClosed
+	}
+	if s.linkAwaiting {
+		return review.ErrLinkAwaiting
 	}
 	if c.Turn != review.TurnUser {
 		return ErrAgentTurnPublish

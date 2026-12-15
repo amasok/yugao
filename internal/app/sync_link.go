@@ -162,7 +162,13 @@ func (s *Sync) link(tx Tx, c review.Change, m review.RepoMeta, pr review.OpenPR)
 	if err != nil {
 		return err
 	}
-	return tx.SetPRLink(review.SignedPRLink{ChangeID: c.ID, Number: pr.Number, NodeID: pr.NodeID, URL: c.PRURL, Sig: sig}, s.now())
+	if err := tx.SetPRLink(review.SignedPRLink{ChangeID: c.ID, Number: pr.Number, NodeID: pr.NodeID, URL: c.PRURL, Sig: sig}, s.now()); err != nil {
+		return err
+	}
+	// The change is published now: a proposal of linking it that was not approved is
+	// taken away (openspec/changes/link-own-pr design.md 2 章). An approval writes its
+	// proposal approved before it links, and that record stays.
+	return tx.DeleteLinkProposal(c.ID)
 }
 
 // StartCandidates are the open pull requests N may start from (design.md 2.5): the

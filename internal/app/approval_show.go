@@ -156,7 +156,14 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	case c.IsTheirs():
 		err = add(a.review(ctx, tx, l, c, m, s, again))
 	case c.State == review.StateOpen:
-		err = add(a.publish(ctx, l, hp, c, m, s, again))
+		var shown bool
+		var in readmodel.ApprovalScreenIn
+		if in, shown, err = a.link(tx, c, m, s); err == nil && shown {
+			err = add(in, nil)
+		}
+		if err == nil {
+			err = add(a.publish(ctx, l, hp, c, m, s, again))
+		}
 	default:
 		if err = add(a.respond(ctx, tx, l, hp, c, m, s, again)); err == nil {
 			err = add(a.merge(ctx, tx, l, c, m, s))
@@ -175,15 +182,42 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	return out, nil
 }
 
+// link is the screen to approve change c's live link proposal (link_pr: the store's stage
+// only, openspec/changes/link-own-pr design-ui.md 3 章), shown false when it has none.
+// Its values are the proposal's row; the TUI reads GitHub again when it opens.
+func (a *ApprovalShow) link(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink}
+	p, ok, err := tx.LinkProposal(c.ID)
+	if err != nil {
+		return in, false, err
+	}
+	ls := linkSeenOf(c, p, ok, m.Repo())
+	if !ls.live {
+		return in, false, nil
+	}
+	if err := linkGate(c, s, ls); err != nil {
+		why, err := whyNot(err)
+		if err != nil {
+			return in, false, err
+		}
+		return readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink, WhyNot: why}, true, nil
+	}
+	in.AsOf, in.Link = p.ProposedAt, &p
+	return in, true, nil
+}
+
 // whyNot is why a screen does not open, in the TUI's words: err from its local stage. An
 // error of the reading itself (the store, the context) is returned instead.
 func whyNot(err error) ([]string, error) {
 	var se *StoreStateError
 	var mb *MergeBlockedError
 	var eb *EditBlockedError
+	var lb *LinkBlockedError
 	switch {
 	case errors.As(err, &se), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, err
+	case errors.As(err, &lb):
+		return lb.Reasons, nil
 	case errors.As(err, &mb):
 		return mb.Reasons, nil
 	case errors.As(err, &eb):
