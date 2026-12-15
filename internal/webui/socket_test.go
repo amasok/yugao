@@ -482,7 +482,11 @@ func TestRemoveStaleKnock(t *testing.T) {
 		deadSocket(t, p)
 		var ln *net.UnixListener
 		err := removeStaleWith(p, func(string) error {
-			_ = os.Remove(p)
+			// Moved aside, not removed: a removed socket's inode number may be given at
+			// once to the new one (Linux), and the two would be the same file by number.
+			if err := os.Rename(p, p+".old"); err != nil {
+				t.Fatal(err)
+			}
 			var err error
 			ln, err = net.ListenUnix("unix", &net.UnixAddr{Name: p, Net: "unix"})
 			if err != nil {

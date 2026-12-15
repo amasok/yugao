@@ -190,7 +190,10 @@ func removeStaleWith(p string, knock func(string) error) error {
 	case !errors.Is(err, syscall.ECONNREFUSED):
 		return fmt.Errorf("%w: %w", errLiveSocket, err)
 	}
-	// The same socket of the user's own is still there (not one put in its place).
+	// The same socket of the user's own is still there (not one put in its place). By
+	// device and inode only: a socket made after the old one was removed may get its inode
+	// number again (Linux) and pass; the folder (0700, the user's own) and the web's lock
+	// are the guard against that, this is the second look.
 	now, err := os.Lstat(p)
 	if errors.Is(err, fs.ErrNotExist) {
 		return nil
