@@ -33,6 +33,9 @@ const (
 	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
 	itemRepo                    // a repository of screen 1 (cross_repos.go)
 	itemFold                    // screen 1's line of the repositories with nothing to do, folded
+	itemState                   // screen 2's state row of its repository (cross_repo.go)
+	itemAll                     // screen 2's last row: every change of its repository (the list)
+	itemTheirs                  // screen 2: another person's pull request under review that GitHub's list does not have
 )
 
 // crossItem is a row the cursor can be on.
@@ -40,8 +43,9 @@ type crossItem struct {
 	kind itemKind
 	repo string // the registered name ("" for a heading)
 	row  *readmodel.CrossRow
-	cr   *readmodel.CrossRepo // itemStatus, itemMore: nil while it is being read
+	cr   *readmodel.CrossRepo // itemStatus, itemMore, itemState: nil while it is being read
 	pr   *readmodel.OtherPR
+	th   *readmodel.TheirsRow // itemTheirs
 	plan *readmodel.PlannedRow
 	mine *readmodel.MinePR
 	sec  string   // itemSection: the section's id
@@ -71,6 +75,12 @@ func (it crossItem) key() string {
 		return "R\x00" + it.repo
 	case itemFold:
 		return "F"
+	case itemState:
+		return "S\x00" + it.repo
+	case itemAll:
+		return "A\x00" + it.repo
+	case itemTheirs:
+		return fmt.Sprintf("t\x00%s\x00%d", it.repo, it.th.Number)
 	}
 	return "s\x00" + it.repo
 }
@@ -145,11 +155,17 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		c.repoRows(w, add)
 		return items, lines
 	}
+	if c.page == pageRepo {
+		c.repoTop(c.pageKey, w, add)
+	}
 	secs := c.sections(w)
-	if len(secs) == 0 && c.crossFilter().Active() {
+	if len(secs) == 0 && c.filterOn() {
 		add(tFilterNone.In(c.lang), nil)
 	}
 	c.putSections(secs, nil, add)
+	if c.page == pageRepo {
+		c.repoBottom(c.pageKey, w, add)
+	}
 	return items, lines
 }
 
@@ -413,7 +429,7 @@ func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, 
 		cw = 50
 	}
 	bw := max(w-2-(nw+1)-15-(cw+1)-14, 12)
-	line := "  " + fit(labelOf(labels, rk, r.Repo), nw) + " " + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
+	line := "  " + nameCol(labelOf(labels, rk, r.Repo), nw) + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
 		fit(counts, cw) + " " + when + extra
 	return cut(line, w)
 }
@@ -435,6 +451,10 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 		// counted from the store only.
 		if n := c.theirsAwaiting(rk, p.Number); n > 0 {
 			tags = append(tags, "返事あり "+countWord(n))
+		}
+		// GitHub had a newer head of it when last synced (the list's 新しい push).
+		if c.theirsFetch(rk, p.Number) {
+			tags = append(tags, tTheirsNewPush.In(c.lang))
 		}
 	}
 	if includeTeams && len(p.Teams) > 0 {
@@ -460,15 +480,18 @@ func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, in
 		tags = append(tags, "下書き")
 	}
 	tw := max(w-2-(nw+1)-7-1-17-25-10, 12)
-	line := "  " + fit(labelOf(labels, rk, p.Repo), nw) + " " + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
+	line := "  " + nameCol(labelOf(labels, rk, p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
 		fit(author, 16) + " " + fit(strings.Join(tags, " "), 24) + " " + ago(now, p.UpdatedAt)
 	return cut(line, w)
 }
 
 // header is the view's heading: the registration count and config path, plus summary counts.
 func (c *CrossModel) header(w int) string {
-	if c.page == pageRepos {
+	switch c.page {
+	case pageRepos:
 		return c.reposHeader(w)
+	case pageRepo:
+		return c.repoHeader(c.pageKey, w)
 	}
 	n := len(c.reg.Repos)
 	cfg := termsafe.Path(c.opt.ConfigFile)
@@ -555,13 +578,15 @@ func (c *CrossModel) render() string {
 			help = append(help, t.In(c.lang))
 		}
 		return c.frame(tReposHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
+	case c.help && c.page == pageRepo:
+		help := make([]string, 0, len(tRepoHelp))
+		for _, t := range tRepoHelp {
+			help = append(help, t.In(c.lang))
+		}
+		return c.frame(tRepoHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
 	case c.help:
 		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang), tCrossHelpFilter.In(c.lang))
-		if c.page == pageRepo {
-			help = append(help, tRepoHelpBack.In(c.lang))
-		} else {
-			help = append(help, tAllHelpBack.In(c.lang))
-		}
+		help = append(help, tAllHelpBack.In(c.lang))
 		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
 	case c.mig != nil:
 		return c.renderMig()

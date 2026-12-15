@@ -295,6 +295,10 @@ func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
 	switch {
 	case msg.repo.Status == readmodel.CrossOlder:
 		c.mig = &migState{name: msg.name, have: msg.repo.Version}
+		if c.page == pageRepo && c.pageKey == msg.name {
+			// From screen 2's state row: migrated, the view stays there (design.md 3.2).
+			c.mig.req = &enterReq{name: msg.name, stay: true}
+		}
 	case msg.repo.Status == readmodel.CrossOK:
 		c.setStatus(n + " は移さずに開けるようになりました")
 	default:

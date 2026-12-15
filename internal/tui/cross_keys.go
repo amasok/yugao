@@ -81,22 +81,13 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if c.page == pageRepos {
 		return c.reposKey(s, items)
 	}
+	if c.page == pageRepo {
+		if cmd, ok := c.repoPageKey(s); ok {
+			return cmd
+		}
+	}
 	onHeading := c.cursor >= 0 && c.cursor < len(items) && items[c.cursor].kind == itemSection
 	switch {
-	case s == "r" && c.page == pageRepo:
-		// Screen 2 is one repository (tasks 2.3).
-		c.setStatus(tRepoNoR.In(c.lang))
-		return nil
-	case s == "esc" && c.page == pageRepo:
-		// The filters typed and u go first; the repository's stays, and esc goes back to
-		// screen 1 (tasks 2.3).
-		if c.filter != "" || c.fAuthor != "" {
-			c.filter, c.fAuthor = "", ""
-			c.refilter()
-			return nil
-		}
-		c.toPage(pageRepos, "")
-		return nil
 	case s == "esc" && !c.crossFilter().Active():
 		// The summary with no filter: back to screen 1 (design.md 6 章).
 		c.toPage(pageRepos, "")
@@ -273,7 +264,7 @@ func (c *CrossModel) askUnregister(key string) tea.Cmd {
 		ctx := c.ctx
 		return func() tea.Msg {
 			err := cross.Unregister(ctx, me, key)
-			return crossWriteMsg{gen: gen, status: n + " の登録を外しました", err: err}
+			return crossWriteMsg{gen: gen, status: n + " の登録を外しました", err: err, gone: key}
 		}
 	}}
 	return nil
@@ -288,7 +279,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	// worktree already; the viewer's pull request asks first (askMine).
 	if cr, ok := c.repos[it.repo]; ok && cr.Bare {
 		switch it.kind {
-		case itemStatus, itemMore:
+		case itemStatus, itemMore, itemAll:
 			return c.toWorktree(it.repo, wtFollow{})
 		case itemChange:
 			return c.toWorktree(it.repo, wtFollow{req: enterReq{change: it.row.ChangeID}, branch: it.row.Head.String()})
@@ -301,6 +292,12 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		p := *it.pr
 		if id := c.theirsOf(it.repo, p.Number); id != "" {
 			return c.enterVia(enterReq{name: it.repo, change: id})
+		}
+		if cr, ok := c.repos[it.repo]; ok && cr.Status == readmodel.CrossOlder {
+			// Its store is migrated first, as for one's own pull requests and the planned
+			// branches (design.md 3.2).
+			c.status, c.isErr = tMineOlder.F(c.lang, name), true
+			return nil
 		}
 		label := theirsLabel(p.Number, p.Author, p.Title)
 		repo := it.repo
@@ -323,38 +320,18 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
-	case itemMore:
+	case itemMore, itemAll:
 		return c.enter(enterReq{name: it.repo})
+	case itemTheirs:
+		// Under review, though GitHub's list does not have it: its change (design.md 3.1).
+		return c.enterVia(enterReq{name: it.repo, change: it.th.ChangeID})
 	case itemPlanned:
 		return c.askPlanned(it)
 	case itemMine:
 		return c.askMine(it)
 	}
-	cr := it.cr
-	if cr == nil {
-		c.setStatus(name + " を読んでいます")
-		return nil
-	}
-	switch cr.Status {
-	case readmodel.CrossOK:
-		return c.enter(enterReq{name: it.repo})
-	case readmodel.CrossMissing:
-		// Once fetched, the confirmation of "no data" follows (design-tui.md 2 章).
-		return c.enterMissing(it.repo, &fetchFollow{})
-	case readmodel.CrossNoData:
-		if c.opt.Create != nil {
-			c.askNoData(it.repo, name)
-			return nil
-		}
-		c.setStatus(name + " にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)")
-	case readmodel.CrossNewer:
-		c.status, c.isErr = name+" は新しい yugao のデータです。新しい yugao で開いてください", true
-	case readmodel.CrossOlder:
-		return c.migPeek(it.repo)
-	default:
-		c.status, c.isErr = name+": "+cr.Reason.String(), true
-	}
-	return nil
+	// The summary's row of a repository's state, and screen 2's state row (design.md 3.2).
+	return c.enterState(it.repo, it.cr)
 }
 
 // theirsOf is the open change of pull request number of the registered repository key,

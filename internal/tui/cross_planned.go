@@ -322,7 +322,7 @@ func (c *CrossModel) plannedSection(p *readmodel.StatusPlanned, m readmodel.Cros
 	}
 	for _, n := range p.Notes {
 		if s2 := plannedNoteText(n); s2 != "" && (!on || m.Planned(readmodel.PlannedRow{Key: n.Key, Repo: n.Repo})) {
-			s.add("  "+fit(labelOf(labels, n.RepoKey(), n.Repo), nw)+" "+stDim.Render(s2), nil)
+			s.add("  "+nameCol(labelOf(labels, n.RepoKey(), n.Repo), nw)+stDim.Render(s2), nil)
 		}
 	}
 	return s
@@ -334,7 +334,7 @@ func (c *CrossModel) plannedLine(r readmodel.PlannedRow, nw, w int, labels map[s
 	if w >= 120 {
 		bw = 50
 	}
-	return cut("  "+fit(labelOf(labels, r.RepoKey(), r.Repo), nw)+" "+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
+	return cut("  "+nameCol(labelOf(labels, r.RepoKey(), r.Repo), nw)+fit(oneLine(r.Branch), bw)+" "+oneLine(r.Worktree), w)
 }
 
 // plannedNoteText is what of a repository is not a row: why it was not read, or its counts.
