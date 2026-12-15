@@ -155,7 +155,11 @@ type PRDetail struct {
 	Checks           []Check
 	// The values another person's pull request is reviewed with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1). Title and Body are its author's: not trusted.
+	// BaseRefOID is baseRefOid: the base's oid when the pull request was last pushed to,
+	// not the base branch's head now (#191). BaseHeadOID is the base branch's head now
+	// (baseRef's target; "" when the branch is gone).
 	BaseRefOID        string
+	BaseHeadOID       string
 	Author            *Author // nil: a deleted account
 	AuthorAssociation string
 	ViewerDidAuthor   bool
@@ -196,7 +200,7 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
     owner { __typename }
     mergeCommitAllowed squashMergeAllowed rebaseMergeAllowed
     pullRequest(number: $number) {
-      id number url state isDraft headRefName headRefOid baseRefName baseRefOid
+      id number url state isDraft headRefName headRefOid baseRefName baseRefOid baseRef { target { oid } }
       author { __typename login } authorAssociation viewerDidAuthor title body
       changedFiles additions deletions commitCount: commits { totalCount }
       headRepository { nameWithOwner } baseRepository { nameWithOwner }
@@ -243,15 +247,20 @@ type prPage struct {
 		SquashMergeAllowed bool `json:"squashMergeAllowed"`
 		RebaseMergeAllowed bool `json:"rebaseMergeAllowed"`
 		PR                 *struct {
-			ID          string  `json:"id"`
-			Number      int     `json:"number"`
-			URL         string  `json:"url"`
-			State       string  `json:"state"`
-			IsDraft     bool    `json:"isDraft"`
-			HeadRefName string  `json:"headRefName"`
-			HeadRefOID  string  `json:"headRefOid"`
-			BaseRefName string  `json:"baseRefName"`
-			BaseRefOID  string  `json:"baseRefOid"`
+			ID          string `json:"id"`
+			Number      int    `json:"number"`
+			URL         string `json:"url"`
+			State       string `json:"state"`
+			IsDraft     bool   `json:"isDraft"`
+			HeadRefName string `json:"headRefName"`
+			HeadRefOID  string `json:"headRefOid"`
+			BaseRefName string `json:"baseRefName"`
+			BaseRefOID  string `json:"baseRefOid"`
+			BaseRef     *struct {
+				Target *struct {
+					OID string `json:"oid"`
+				} `json:"target"`
+			} `json:"baseRef"`
 			Author      *Author `json:"author"`
 			AuthorAssoc string  `json:"authorAssociation"`
 			ViewerDid   bool    `json:"viewerDidAuthor"`
@@ -444,6 +453,9 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 				BaseRefOID: pr.BaseRefOID, AuthorAssociation: pr.AuthorAssoc, ViewerDidAuthor: pr.ViewerDid,
 				Title: pr.Title, Body: pr.Body, ChangedFiles: pr.Changed, Additions: pr.Additions, Deletions: pr.Deletions,
 				Commits: pr.CommitCount.Total}
+			if pr.BaseRef != nil && pr.BaseRef.Target != nil {
+				out.PR.BaseHeadOID = pr.BaseRef.Target.OID
+			}
 			if pr.Author != nil {
 				out.PR.Author = &Author{Typename: pr.Author.Typename, Login: pr.Author.Login}
 			}

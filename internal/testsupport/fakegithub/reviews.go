@@ -22,8 +22,10 @@ import (
 // review threads, its reviews and its comments.
 type ReviewData struct {
 	HeadOID string
-	// BaseOID is the base branch's head (baseRefOid).
-	BaseOID string
+	// BaseOID is the base branch's head now (baseRef { target { oid } }; baseRef is null
+	// when it is ""). BaseRefOID is baseRefOid, the base's oid when the pull request was
+	// last pushed to (#191): BaseOID when "".
+	BaseOID, BaseRefOID string
 	// AuthorType is the PR's author's __typename (User by default), AuthorAssociation its
 	// authorAssociation (NONE by default).
 	AuthorType, AuthorAssociation string
@@ -352,7 +354,11 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 	}
 	// What another person's pull request is read with (openspec/changes/archive/2026-12-06-review-others
 	// design-theirs.md 2 の 1).
-	prData["baseRefOid"] = r.BaseOID
+	prData["baseRefOid"] = or(r.BaseRefOID, r.BaseOID)
+	prData["baseRef"] = nil
+	if r.BaseOID != "" {
+		prData["baseRef"] = map[string]any{"target": map[string]any{"oid": r.BaseOID}}
+	}
 	prData["author"] = authorOf(pr.AuthorLogin, r.AuthorType)
 	prData["authorAssociation"] = or(r.AuthorAssociation, "NONE")
 	prData["viewerDidAuthor"] = pr.AuthorLogin != "" && pr.AuthorLogin == p.viewerLogin
