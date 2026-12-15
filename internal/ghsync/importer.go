@@ -302,14 +302,22 @@ func checkRead(got github.PRReview, link review.PRLink) (review.PRRead, error) {
 }
 
 // theirsOf checks what another person's pull request is reviewed with
-// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 1): the base's oid, the author (a
+// (openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 1): the base branch's head, the author (a
 // login of its form, else none), the title (at most review.MaxPRTitle characters) and the
 // body (cut at review.MaxImportedBody), the counts. viewer is the viewer's login.
 func theirsOf(pr github.PRDetail, viewer string) (*review.TheirsRead, error) {
-	if !review.ValidOID(pr.BaseRefOID) {
+	// The base is the base branch's head now (#191): the fetch takes refs/heads/<base> and
+	// compares it with this, and the diff is against its merge-base with the head, as on
+	// GitHub's page. baseRefOid is the base when the pull request was last pushed to; it is
+	// taken only when the branch is gone (a closed pull request's), where nothing is fetched.
+	base := pr.BaseHeadOID
+	if base == "" {
+		base = pr.BaseRefOID
+	}
+	if !review.ValidOID(base) {
 		return nil, i18n.Errorf(tBadPRBase)
 	}
-	t := &review.TheirsRead{BaseOID: pr.BaseRefOID, HeadRef: pr.HeadRefName, HeadRepo: clip(termsafe.Visible(pr.HeadRepository)),
+	t := &review.TheirsRead{BaseOID: base, HeadRef: pr.HeadRefName, HeadRepo: clip(termsafe.Visible(pr.HeadRepository)),
 		ViewerDidAuthor: pr.ViewerDidAuthor, ChangedFiles: bound(pr.ChangedFiles), Additions: bound(pr.Additions),
 		Deletions: bound(pr.Deletions), Commits: bound(pr.Commits)}
 	if a := pr.Author; a != nil {

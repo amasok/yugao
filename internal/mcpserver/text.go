@@ -12,8 +12,8 @@ var (
 
 	// tReposNote is the instructions' paragraph when [mcp] repos is not empty
 	// (design-mcp.md 1 章).
-	tReposNote = i18n.New("- repo (owner/name) を渡すと、利用者が許したほかのリポジトリを扱えます。許したものは list_repos で見ます。同じ変更には、いつも同じ repo を渡してください。",
-		"- Passing repo (owner/name) lets you work on another repository the user allowed. list_repos shows the ones allowed. Always pass the same repo for the same change.")
+	tReposNote = i18n.New("- repo (owner/name) を渡すと、利用者が許したほかのリポジトリを扱えます。許したものは list_repos で見ます。同じ変更には、いつも同じ repo を渡してください。list_repos で bare: true のリポジトリは、head (start_review) か change・thread で枝を渡してください。その枝を checkout している worktree で開きます。",
+		"- Passing repo (owner/name) lets you work on another repository the user allowed. list_repos shows the ones allowed. Always pass the same repo for the same change. For a repository with bare: true in list_repos, pass the branch with head (start_review), change or thread. It is opened in the worktree that has that branch checked out.")
 )
 
 // The errors of repo.
@@ -24,4 +24,17 @@ var (
 	// ErrRepoArg is repo passed to a server whose tools do not take it ([mcp] repos is
 	// empty): the schema refuses it first, this is the second guard.
 	ErrRepoArg = i18n.Errorf(tRepoArg)
+)
+
+// The texts of --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1 章). The value
+// is put through termsafe before it is quoted.
+var (
+	tBadToolPrefix = i18n.New("--tool-prefix %q: 使えるのは a-z・0-9・_ だけで、16 文字までです",
+		"--tool-prefix %q: use only a-z, 0-9 and _, at most 16 characters")
+	// tToolPrefixCollides takes P (quoted), P, the name and P + the name.
+	tToolPrefixCollides = i18n.New("--tool-prefix %[1]q: %[2]s + %[3]s が別の道具の名前 (%[4]s) になります。別の接頭辞にしてください",
+		"--tool-prefix %[1]q: %[4]s would also be the name of %[2]s + %[3]s; choose another prefix")
+	// tToolPrefixNotice is the line on standard error when the server starts with P.
+	tToolPrefixNotice = i18n.New("yugao mcp: 道具名は %[1]s<道具> です (例: %[1]sstart_review)。許可 (allow・deny・ask) とフックの matcher を、この名前に書き直してください。",
+		"yugao mcp: tool names are %[1]s<tool> (e.g. %[1]sstart_review). Rewrite the permission rules (allow, deny, ask) and the hooks' matchers for them.")
 )

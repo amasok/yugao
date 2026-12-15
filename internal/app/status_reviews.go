@@ -527,6 +527,6 @@ func (fixedRepos) Scan(context.Context) (Candidates, error)    { return Candidat
 func (fixedRepos) Add(context.Context, []RegisteredRepo) error { return errOneRepo }
 func (fixedRepos) Remove(context.Context, string) error        { return errOneRepo }
 func (fixedRepos) SetWorktrees(context.Context, string) error  { return errOneRepo }
-func (fixedRepos) Worktrees(context.Context, string, string) (Worktrees, error) {
+func (fixedRepos) Worktrees(context.Context, string, []string) (Worktrees, error) {
 	return Worktrees{}, errOneRepo
 }

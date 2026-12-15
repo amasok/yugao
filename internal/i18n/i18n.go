@@ -78,6 +78,25 @@ func NewN(ja, enOne, enOther string) Text {
 	return register(newTextN(ja, enOne, enOther))
 }
 
+// Each calls f with every pair registered so far, in the order they were made: the
+// Japanese and the English (both forms of a NewN, singular first). Only for the tests
+// (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 3.4-3); it panics outside them.
+func Each(f func(ja string, en ...string)) {
+	if !testing.Testing() {
+		panic("i18n: Each outside the tests")
+	}
+	registryMu.Lock()
+	all := append([]Text(nil), registry...)
+	registryMu.Unlock()
+	for _, t := range all {
+		if t.plural {
+			f(t.ja, t.enOne, t.en)
+		} else {
+			f(t.ja, t.en)
+		}
+	}
+}
+
 // In returns the text in l as it is.
 func (t Text) In(l Lang) string {
 	if l == En {

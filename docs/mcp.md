@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # Claude Code の例
+claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭辞を付ける (下の「道具名に接頭辞を付ける」)
 ```
 
 エージェントに渡す進め方 (CLAUDE.md に貼るブロック) と、毎回の確認を省く許可の設定は [agents.md](agents.md) にあります。
@@ -32,7 +33,7 @@ claude mcp add yugao -- yugao mcp     # Claude Code の例
 | `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` と `schema_version` (1 か 2、省くと 2。1 では PR の題と本文の書き換え (`edit_pr`) の画面を出さず `hidden_screens` に数える)。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが人の入口 (TUI と `yugao web`) で行い、その画面が正。`recorded.approved_by` は `user:tui` か `user:web` |
 | `list_approvals` | 読む | このリポジトリの承認待ちの一覧 (確認の画面ごとに 1 件)。`yugao approval list --json` をリポジトリの中で動かしたときと同じ形 ([cli.md](cli.md#approval-list-読むだけ))。引数は `schema_version` (1 か 2、省くと 2。1 では `edit_pr` の件を出さず `hidden` に数える) と、`[mcp] repos` があるときの `repo` だけ。ほかのリポジトリは、`repo` で選んだときだけ出す。登録とこのリポジトリの store だけを読み、git も GitHub も読まず (`checked_git: false`)、書き込みの回数に数えない。画面が開くかは、ユーザーが TUI か `yugao web` で開いたときの画面が正。中身は `get_approval` に `change_id` を渡して読む。承認はできない |
 | `open_approval_page` | 開く | このリポジトリの承認待ちの変更 (`list_approvals` に `web_path` があるもの) の承認の画面を、動いているリポジトリの外の `yugao web` に頼んで、利用者のブラウザで開く ([web.md](web.md#画面を直接開く-yugao-web-open))。引数は `change` (と、`[mcp] repos` があるときの `repo`。そのリポジトリの画面を開く) だけ。ブラウザを開くのは `yugao web` のプロセスで、URL とトークンは MCP にも結果にも来ない (結果は `{"opened": true}` だけ)。`yugao web` を起こさない (動いていなければ、利用者に起動してもらう)。`[web_approval] enabled` が無いときは断る。1 分に 1 回まで。書き込みの回数に数えない。承認はできない (利用者が画面で押して Touch ID を通す) |
-| `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では扱えない)。パスは出さない。書き込みの回数に数えない |
+| `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では、git を動かす道具に `head` (`start_review`)・`change`・`thread` のどれかが要る。[bare の形の登録](#bare-の形の登録))。パスは出さない。書き込みの回数に数えない |
 
 道具は 18 あります (`[mcp] repos` があるときは `list_repos` を足して 19)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
@@ -51,11 +52,37 @@ repos = ["acme/api", "acme/web"]   # 100 まで。* や owner だけの指定は
 
 - 許すと、道具とプロンプト `ask_review` に引数 `repo` (`owner/name`。大文字と小文字は区別しない) が付き、`list_repos` が増えます。`repo` を省くと、サーバーを起動したリポジトリです。
 - `repo` を渡すと、そのリポジトリで `yugao mcp` を起動したときと同じことをします (git を動かし、書く道具はそのリポジトリの store に書く。store が無ければ作る)。読む道具 (`get_review`・`list_threads`・`get_diff`・`get_approval`・`wait_for_review`・`ask_review`) は store を作らず、無ければ「まだ yugao の変更がありません」と返します。`get_status`・`list_approvals` は git も動かしません。結果の形は、そのリポジトリで起動したときと同じです。
-- 同じ変更には、いつも同じ `repo` を渡してください。変更とスレッドの id は、リポジトリごとの store の中のものです。`change` や `head` を省いたときの「今のブランチ」は、登録の `path` の作業ツリーのブランチです。
-- 断るもの: `repos` に無い・登録に無い・登録が重なっている名前は、どれも同じ文で断ります (どれに当たったかは返しません)。手元に無いもの (`missing`) と bare の形の登録も断ります。store が古い版・新しい版のものは、移さずに断ります (移すのは、利用者が TUI で開いたとき)。開けないときのわけ (パスを含む) はエージェントに返さず、MCP のクライアントのログ (サーバーの標準エラー) にだけ 1 行出します。
+- 同じ変更には、いつも同じ `repo` を渡してください。変更とスレッドの id は、リポジトリごとの store の中のものです。`change` や `head` を省いたときの「今のブランチ」は、登録の `path` の作業ツリーのブランチです (bare の形の登録には無いので、省けません)。
+- 断るもの: `repos` に無い・登録に無い・登録が重なっている名前は、どれも同じ文で断ります (どれに当たったかは返しません)。手元に無いもの (`missing`) も断ります。bare の形の登録で、枝が決まらない・その枝の worktree が無い・2 つある・置き場所が無いときも断ります ([bare の形の登録](#bare-の形の登録))。store が古い版・新しい版のものは、移さずに断ります (移すのは、利用者が TUI で開いたとき)。開けないときのわけ (パスを含む) はエージェントに返さず、MCP のクライアントのログ (サーバーの標準エラー) にだけ 1 行出します。
 - 道具の一覧と引数の形は、起動したときに決まります。`repos` を空から書き足したときは、MCP のクライアントでサーバーを起動し直してください。空でないまま足す・外すのは、次の呼び出しから効きます (設定は呼び出しのたびに読み直します)。
 - 起動したディレクトリがリポジトリの外でも、`repos` があれば起動します。そのとき `get_status` は、`repo` を省くと許したもの全部を `mode: "folder"` で読みます (`repos[].scope` 付き)。ほかの道具とプロンプトは `repo` が要ります。`repos` が無ければ、今までどおり起動を断ります。
 - 書き手は、どのリポジトリでも `agent:mcp:<クライアントの名前>` です。GitHub に送るのは、今までどおり利用者が承認したものだけです。
+
+### bare の形の登録
+
+`list_repos` で `bare: true` のリポジトリ (`P/.git`・`P/.bare`・`name.git` の形で登録したもの) は、作業ツリーが worktree にしかありません。`repo` を渡すときは、git を動かす道具に枝を渡します。yugao はその枝を checkout している worktree を探し、そこで開きます (store は bare のフォルダの下の 1 つで、どの worktree から開いても同じです)。
+
+| 道具 | 枝の渡し方 |
+|---|---|
+| `get_status`・`list_approvals`・`open_approval_page`・`list_repos` | 要らない (git を動かさない。`open_approval_page` は bare の登録を断る: 横断の web は bare の段を開かないため) |
+| `start_review` | `head` (その枝)。`pr` (ほかの人の PR) だけなら、`G/HEAD` の枝の worktree、無ければ見つけた順で最初の worktree |
+| `get_review`・`list_threads`・`add_comment`・`request_review`・`wait_for_review`・`update_description`・`sync_reviews`・`propose_reviewers`・`get_approval`・`propose_review` | `change` (id・ブランチの名前・`pr:<番号>`。ほかの人の PR の変更は `start_review` の `pr` と同じ選び方) |
+| `get_diff` | `change`、または `range: "thread"` の `thread` |
+| `reply`・`mark_addressed` | `thread` (スレッドの変更の枝) |
+| `draft_reply`・プロンプト `ask_review` | `thread` か `change` |
+
+```text
+list_repos → {"schema_version":1,"repos":[{"scope":"acme/infra","bare":true}]}
+start_review {repo:"acme/infra", head:"fix-dns", title:"DNS を直す"}   → fix-dns の worktree で始める
+get_review {repo:"acme/infra", change:"chg_…"}                       → 変更の head の worktree で読む
+get_review {repo:"acme/infra"}                                        → 引数のエラー (枝を渡してください)
+```
+
+- 断るとき (エラーの文に、渡した枝・パス・worktree の名前は入れません): 枝を渡さない (引数のエラー)・`head` がブランチの名前の形でない (引数のエラー)・その枝の worktree が登録した置き場所に無い (worktree を作るのは利用者)・同じ枝の worktree が 2 つある・`name.git` の形で worktree の置き場所が決まっていない。detached HEAD の worktree は相手にしません。worktree を探しきれなかったとき (数か時間の上限) と開けないときは「今使えません」で、わけはログにだけ出します。
+- 探すのは、登録した置き場所 (`yugao repos set-worktrees`・横断の画面の `p`) と `P` の直下だけです。git の記録 (`git worktree list`・`G/worktrees/*/gitdir`) からは探しません。sandbox は `G` を書けるので、記録を書き換えて登録の外の場所を worktree に見せないためです。見つけた worktree は、同じ `G` を互いに指していることを確かめてから、その `G` で開きます (探してから開くまでに付け替えられたら断ります)。
+- `P` の親フォルダを置き場所にすると、その下の `config.toml` は登録の中にあると見なされ、`[mcp] repos` を使いません (「設定の守り」)。
+- サーバーが bare の worktree の中で動いていて、`repo` がサーバー自身の `scope` のときは、今までどおりそのリポジトリ (サーバーを起動した worktree) を使い、`head`・`change` で worktree を選びません。
+- 開いた worktree は、1 つのリポジトリにつき 4 つまで使い回します (5 つ目を開くと、一番前に使ったものを閉じます)。
 
 ### 設定の守り
 
@@ -133,6 +160,23 @@ PR を出したあとに題や本文を直したいとき (タスクの URL を�
 
 PR を出す道具も、返信を送る・スレッドを解決する・レビューを頼む・merge する道具もありません。GitHub に書くのは、ユーザーが TUI の確認の画面で承認したときだけです ([github.md](github.md))。返信は `draft_reply` で下書きまで、レビュアーは `propose_reviewers` で、ほかの人の PR のレビューの種類と送り方は `propose_review` で案を置くまでです。
 
+## 道具名に接頭辞を付ける (`--tool-prefix`)
+
+```sh
+yugao mcp --tool-prefix yugao_
+```
+
+道具と prompt の名前の前に接頭辞を付けて見せます (`yugao_start_review`・`yugao_ask_review` など)。付けなければ今の名前のままです。使う場面は、[Docker Sandboxes](#docker-sandboxes-sbx-の中の-claude-code-から使う) (`sbx`) の MCP gateway に、ほかの MCP サーバーと一緒に入れるときです。gateway は道具名をサーバーごとに分けずに並べるので、たとえば asagao と一緒に入れると `add_comment`・`get_approval`・`list_approvals` がぶつかって断られます。
+
+- **付けたら、許可とフックを書き直してください。** Claude Code の `permissions` で道具ごとに書いた `deny`・`ask` と、`PreToolUse` のフックの `matcher` は、付けない名前のままだと**黙って効かなくなります** (yugao はクライアントの設定を読みません)。書き直すときは `deny` を先にします。道具ごとの `allow` は当たらなくなって聞かれるようになるだけです。サーバーの道具すべてを指す `mcp__<サーバー>` の形 ([agents.md](agents.md#許可の設定-claude-code) が勧める形) は、接頭辞で変わりません。付けたときは、起動のときに標準エラーに 1 行、このことを出します (MCP のクライアントのログに残ります)。
+- **形**: 使えるのは `a-z`・`0-9`・`_` だけで、1〜16 文字です。英小文字で始まり `_` で終わる形 (`yugao_` など) を勧めます。空 (`--tool-prefix ""`) は付けないのと同じです。設定ファイルや環境変数では指定できません。
+- **断る値**: 形に合わない値と、付けると別の道具の名前になる値 (`draft_`。`draft_` + `reply` が `draft_reply` になる) は、リポジトリも store も開かずに終了コード 1 で断ります。
+- **名前の長さ**: 一番長い名前は `open_approval_page` の 18 文字で、接頭辞を足しても 34 文字です。Claude Code の `mcp__<サーバー>__<道具>` の 64 文字に収まるのは、サーバー名が 23 文字までのときです。
+- **呼べるのは付けた名前だけです。** 付けない名前 (`start_review`) で呼ぶと `unknown tool "start_review"` (prompt は `unknown prompt`) で断られます。sbx では gateway が先に断ることもあります。
+- **案内の文も付けた名前になります。** 道具と引数の説明、instructions、`ask_review` の本文の決まった部分、道具のエラー、結果の `next_action` などの案内の欄の中の道具名は、付けた名前で書かれます。`_` を含む名前は語としてちょうど当たる所を替え、`reply` はバッククォートで囲んだ `` `reply` `` だけを替えます。`yugao <コマンド>`、引用符やパスの区切り (`/` など) のすぐ隣、「」の中は替えません (空白を含む引用の中の語は替わることがあります)。エージェントや GitHub から来た値 (質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えません。ただし、yugao の決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの区切りに接さずにそのまま含むときは、その語も替わります。
+- **変わらないもの**: 書き手 (`agent:mcp:<クライアントの名前>`)・書き込みの回数と同時の数・結果の上限・監査と承認の記録は、付けない名前で数え、記録します。サーバー名・道具の引数名・JSON のキーも変わりません。CLI・TUI・`yugao web` の文 (TUI の概要の `wait_for_review` など) は付けない名前のままなので、読み替えてください。
+- **sbx の許可**: gateway を通すと、sandbox の中の Claude Code に見えるサーバー名が gateway のものになることがあります。許可は、sandbox の中の Claude Code に見える名前で書いてください。
+
 ## Docker Sandboxes (sbx) の中の Claude Code から使う
 
 [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) の sandbox の中のエージェントからも使えます (しくみの図・許可・守ることは [agents.md](agents.md#docker-sandboxes-sbx-で使う) にあります)。yugao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます** (`sbx mcp add --command` で登録した stdio のサーバーは、ホストで動きます)。
@@ -140,6 +184,8 @@ PR を出す道具も、返信を送る・スレッドを解決する・レビ�
 ```sh
 # 1. ホストで登録する (コマンドは絶対パスで。--dir はレビューするリポジトリ)
 sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir ~/src/myrepo
+#    ほかの MCP サーバーと同じ sandbox に入れるときは、道具名に接頭辞を付ける (上の「道具名に接頭辞を付ける」)
+# sbx mcp add yugao --command "$(command -v yugao)" --args "mcp,--tool-prefix,yugao_" --dir ~/src/myrepo
 
 # 2. sandbox を作るときに入れる
 sbx run claude --static-mcp yugao ~/src/myrepo

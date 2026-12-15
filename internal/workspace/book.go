@@ -26,14 +26,14 @@ type Book interface {
 	Add(e Entry) error
 	// Remove takes the entries whose key is key out.
 	Remove(key string) error
-	// Worktrees are the worktrees of the repository whose folder is path, under place
+	// Worktrees are the worktrees of the repository whose folder is path, in places
 	// (Registry.RepoWorktrees).
-	Worktrees(path, place string) (Worktrees, error)
+	Worktrees(path string, places Places) (Worktrees, error)
 	// SetWorktrees sets [planned] worktrees (Registry.SetPlanned).
 	SetWorktrees(dir string) error
 	// SetRepoWorktrees sets the worktrees of the entries whose key is key
-	// (Registry.SetWorktrees; "" for the default).
-	SetRepoWorktrees(key, dir string) error
+	// (Registry.SetWorktrees; none for the default).
+	SetRepoWorktrees(key string, places Places) error
 }
 
 // NewBook is reg as a Book, launched from folder (nil when none). Load is kept between
@@ -209,8 +209,8 @@ func (b *CachedBook) Remove(key string) error {
 	return b.reg.Remove(key, false)
 }
 
-func (b *CachedBook) Worktrees(path, place string) (Worktrees, error) {
-	return b.reg.RepoWorktrees(path, place)
+func (b *CachedBook) Worktrees(path string, places Places) (Worktrees, error) {
+	return b.reg.RepoWorktrees(path, places)
 }
 
 func (b *CachedBook) SetWorktrees(dir string) error {
@@ -218,7 +218,7 @@ func (b *CachedBook) SetWorktrees(dir string) error {
 	return b.reg.SetPlanned(dir, false)
 }
 
-func (b *CachedBook) SetRepoWorktrees(key, dir string) error {
+func (b *CachedBook) SetRepoWorktrees(key string, places Places) error {
 	defer b.invalidate()
-	return b.reg.SetWorktrees(key, dir, false)
+	return b.reg.SetWorktrees(key, places, false)
 }

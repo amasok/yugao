@@ -31,7 +31,7 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 	}
 	args := []*mcp.PromptArgument{
 		arg("question", fmt.Sprintf("質問 (%d 文字まで)", app.MaxAskQuestion), true),
-		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ)", false),
+		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ。bare の形の repo では change か thread を省けない)", false),
 		arg("thread", "スレッドについて聞く: スレッドの id", false),
 		arg("path", "差分の範囲について聞く: ファイルのパス", false),
 		arg("line", "行 (範囲の最後の行)", false),
@@ -42,13 +42,15 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 		// Only when [mcp] repos is not empty (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1 章).
 		args = append(args, arg("repo", "利用者が許したリポジトリの owner/name (list_repos で見る)。省くとサーバーを起動したリポジトリ", false))
 	}
-	srv.AddPrompt(&mcp.Prompt{
+	p := &mcp.Prompt{
 		Name:  askPromptName,
 		Title: "レビューについてエージェントに聞く",
 		Description: "変更・スレッド・差分の範囲について質問する。材料は入れず、道具 (get_review・list_threads・get_diff) で読ませる。" +
 			"thread と path は一緒に渡さない。どちらもなければ変更全体",
 		Arguments: args,
-	}, s.askReview)
+	}
+	srv.AddPrompt(p, s.askReview)
+	s.publicPrompt(p)
 }
 
 // askReview is ask_review's message: the question, what it is about (checked as the client
@@ -80,7 +82,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	// The repository asked about: the server's own, or the one the user allowed that repo
 	// names, opened only to read (its store is not made).
-	f, release, err := s.face(ctx, args["repo"], false)
+	f, release, err := s.face(ctx, args["repo"], Target{Change: args["change"], Thread: args["thread"]}, false)
 	if err != nil {
 		return nil, toolError(s.Lang, err)
 	}
@@ -91,7 +93,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	return &mcp.GetPromptResult{
 		Description: "レビューについての質問",
-		Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: askPromptTextIn(question, args["repo"], p)}}},
+		Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: askPromptTextIn(s.ToolPrefix, question, args["repo"], p)}}},
 	}, nil
 }
 
@@ -113,14 +115,17 @@ func promptNumber(args map[string]string, name string) (int, error) {
 
 // askPromptText is the prompt's words: the question, the ids and the place yugao found,
 // and how to read the material.
-func askPromptText(question string, p app.AskPoint) string { return askPromptTextIn(question, "", p) }
+func askPromptText(question string, p app.AskPoint) string {
+	return askPromptTextIn(ToolPrefix{}, question, "", p)
+}
 
 // askPromptTextIn is askPromptText of a change of the repository repo names (owner/name,
 // already checked by the lookup; "" for the server's own): the tools are to be given the
-// same repo.
-func askPromptTextIn(question, repo string, p app.AskPoint) string {
+// same repo. Only the fixed words go through tp's Text, before the values are put in
+// (design.md 3.2): the question, repo, the path and the ids are as they came.
+func askPromptTextIn(tp ToolPrefix, question, repo string, p app.AskPoint) string {
 	var b strings.Builder
-	b.WriteString("yugao のローカルのレビューについて、次の質問に答えてください。\n\n## 質問\n")
+	b.WriteString(tp.Text(askPromptHead))
 	b.WriteString(question + "\n\n## 何について\n")
 	if repo != "" {
 		fmt.Fprintf(&b, "- リポジトリ: %s (道具には repo にこれを渡す)\n", termsafe.Visible(repo))
@@ -139,9 +144,11 @@ func askPromptTextIn(question, repo string, p app.AskPoint) string {
 	default:
 		b.WriteString("- 変更の全体\n")
 	}
-	b.WriteString(askPromptHow)
+	b.WriteString(tp.Text(askPromptHow))
 	return b.String()
 }
+
+const askPromptHead = "yugao のローカルのレビューについて、次の質問に答えてください。\n\n## 質問\n"
 
 const askPromptHow = `
 ## 答え方

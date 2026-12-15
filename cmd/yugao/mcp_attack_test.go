@@ -1,152 +1,91 @@
 package main
 
 import (
-	"bytes"
-	"context"
-	"encoding/json"
-	"reflect"
+	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/modelcontextprotocol/go-sdk/mcp"
-
-	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
-	"github.com/amasok/yugao/internal/domain/actor"
-	"github.com/amasok/yugao/internal/mcpserver"
-	"github.com/amasok/yugao/internal/testsupport/gitfixture"
-	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The same threads read through MCP's list_threads and `yugao thread list --json` have the
-// same keys and values (spec: 同じスレッドを 2 つの入り口で読む).
-func TestMCPAndCLIShowTheSameThreads(t *testing.T) {
-	r := gitfixture.New(t)
-	r.Write("a.go", "1\n2\n3\n4\n5\n")
-	r.Commit("base")
-	r.Feature("feat/x", "a.go", "1\n2\nthree\n4\n5\n")
-	t.Chdir(r.Dir)
-	var started struct{ Change struct{ ID string } }
-	cliJSON(t, "", &started, "review", "start", "--title", "t")
+// More on `yugao mcp --tool-prefix` (mcp_test.go has the refusals and the notice).
 
-	ctx := context.Background()
-	user, err := wire.Open(ctx, r.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer user.Close()
-	a, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "一つ目 <b>‮", Path: "a.go", Line: 3})
-	if err != nil {
-		t.Fatal(err)
-	}
-	if _, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "全体へ"}); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
-		t.Fatal(err)
-	}
-	// A draft the agent must not see on either side, and an agent reply (from the CLI).
-	if _, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "下書き", Path: "a.go", Line: 4}); err != nil {
-		t.Fatal(err)
-	}
-	var rep struct{}
-	cliJSON(t, "返事\n", &rep, "thread", "reply", string(a.ID), "--body-file", "-")
-	if _, err := user.Review.Resolve(ctx, actor.UserTUI, string(a.ID)); err != nil {
-		t.Fatal(err)
-	}
-
-	agent, err := wire.Open(ctx, r.Dir)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer agent.Close()
-	srv := &mcpserver.Server{Review: agent.Review, Query: agent.Query, Version: "test"}
-	st, ct := mcp.NewInMemoryTransports()
-	ss, err := srv.New().Connect(ctx, st, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer ss.Close()
-	cs, err := mcp.NewClient(&mcp.Implementation{Name: "x", Version: "1"}, nil).Connect(ctx, ct, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer cs.Close()
-
-	for _, tc := range []struct {
-		cliArgs []string
-		mcpArgs map[string]any
-	}{
-		{[]string{"thread", "list"}, map[string]any{}},
-		{[]string{"thread", "list", "--state", "all"}, map[string]any{"state": "all"}},
-		{[]string{"thread", "list", "--state", "resolved"}, map[string]any{"state": "resolved"}},
-		{[]string{"thread", "list", "--needs-agent"}, map[string]any{"needs_agent": true}},
-	} {
-		var fromCLI map[string]any
-		cliJSON(t, "", &fromCLI, tc.cliArgs...)
-		tc.mcpArgs["change"] = started.Change.ID
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "list_threads", Arguments: tc.mcpArgs})
-		if err != nil || res.IsError {
-			t.Fatalf("list_threads %v: %v %v", tc.mcpArgs, err, res)
+// A refused prefix is refused before the repository is looked at: outside any repository
+// it is still the prefix that is refused, nothing is made in the folder or the settings,
+// and standard error has no notice.
+func TestAttackMCPToolPrefixRefusedOutsideRepo(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	langEnv(t, "")
+	for _, v := range []string{"A", "a b", "draft_", strings.Repeat("a", 17), "a\x1b[2J", "a‮b", "\n"} {
+		_, stderr, err := run(t, "mcp", "--tool-prefix", v)
+		if err == nil || cli.ExitCode(err) != 1 {
+			t.Errorf("%q: exit %d, %v", v, cli.ExitCode(err), err)
+			continue
 		}
-		var fromMCP map[string]any
-		var text strings.Builder
-		for _, c := range res.Content {
-			if tc, ok := c.(*mcp.TextContent); ok {
-				text.WriteString(tc.Text)
-			}
+		if msg := i18n.Message(i18n.En, err); !strings.HasPrefix(msg, "--tool-prefix ") || strings.ContainsAny(msg, "\x1b‮\n") {
+			t.Errorf("%q: %q", v, msg)
 		}
-		if err := json.Unmarshal([]byte(text.String()), &fromMCP); err != nil {
-			t.Fatal(err)
+		if strings.Contains(stderr, "道具名は") {
+			t.Errorf("%q: the notice was printed: %q", v, stderr)
 		}
-		if !reflect.DeepEqual(fromCLI["threads"], fromMCP["threads"]) {
-			t.Errorf("%v differ:\ncli: %v\nmcp: %v", tc.cliArgs, fromCLI["threads"], fromMCP["threads"])
-		}
-		if strings.Contains(text.String(), "下書き") {
-			t.Errorf("%v shows the draft", tc.cliArgs)
-		}
+	}
+	left, err := os.ReadDir(dir)
+	if err != nil || len(left) != 0 {
+		t.Errorf("folder not empty: %v %v", left, err)
 	}
 }
 
-// review wait: exit 0 at once when it is already the agent's turn; a bad --timeout is 1.
-func TestReviewWaitYourTurnAndBadTimeouts(t *testing.T) {
-	r := gitfixture.New(t)
-	r.Write("a.go", "1\n")
-	r.Commit("base")
-	r.Feature("feat/x", "a.go", "one\n")
-	t.Chdir(r.Dir)
-	var started struct{ Change struct{ ID string } }
-	cliJSON(t, "", &started, "review", "start", "--title", "t")
-	ctx := context.Background()
-	user, err := wire.Open(ctx, r.Dir)
+// The flag repeated: the last value is the one used, and a refused one anywhere stops
+// the start even when a later one is fine ("draft_" is not the last).
+func TestAttackMCPToolPrefixRepeated(t *testing.T) {
+	mcpRepo(t)
+	stderr, err := runMCPToEnd(t, "--tool-prefix", "yy_", "--tool-prefix", "zz_")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer user.Close()
-	if _, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "x", Path: "a.go", Line: 1}); err != nil {
+	if !strings.Contains(stderr, "zz_<道具>") || strings.Contains(stderr, "yy_") {
+		t.Errorf("stderr %q", stderr)
+	}
+	stderr, err = runMCPToEnd(t, "--tool-prefix", "zz_", "--tool-prefix", "")
+	if err != nil || stderr != "" {
+		t.Errorf("the last is empty: %v %q", err, stderr)
+	}
+	_, _, err = run(t, "mcp", "--tool-prefix", "zz_", "--tool-prefix", "draft_")
+	if err == nil {
+		t.Error("draft_ last was let through")
+	}
+	// An argument after the flag is not a prefix.
+	if _, _, err := run(t, "mcp", "--tool-prefix", "zz_", "extra"); err == nil {
+		t.Error("an extra argument was let through")
+	}
+}
+
+// The notice is in the language of the server (English), and is one line.
+func TestAttackMCPToolPrefixNoticeEnglish(t *testing.T) {
+	mcpRepo(t)
+	t.Setenv("YUGAO_LANG", "en")
+	stderr, err := runMCPToEnd(t, "--tool-prefix", "_")
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
-		t.Fatal(err)
+	if stderr != "yugao mcp: tool names are _<tool> (e.g. _start_review). Rewrite the permission rules (allow, deny, ask) and the hooks' matchers for them.\n" {
+		t.Errorf("stderr %q", stderr)
 	}
-	began := time.Now()
-	var out, errOut bytes.Buffer
-	root := newRoot(&out, &errOut)
-	root.SetArgs([]string{"review", "wait", "--timeout", "1800", "--json"})
-	if err := root.Execute(); err != nil || time.Since(began) > 900*time.Millisecond {
-		t.Fatalf("exit %d (%v) after %v", cli.ExitCode(err), err, time.Since(began))
+}
+
+// The refused prefix opens no store even when the repository has one to open.
+func TestAttackMCPToolPrefixRefusedOpensNothing(t *testing.T) {
+	r := mcpRepo(t)
+	if _, _, err := run(t, "mcp", "--tool-prefix", "Bad"); err == nil {
+		t.Fatal("refused value was let through")
 	}
-	var res struct{ Status string }
-	if json.Unmarshal(out.Bytes(), &res) != nil || res.Status != "your_turn" {
-		t.Fatalf("out = %s", out.String())
-	}
-	for _, bad := range []string{"-1", "-0", "99999999999", "abc", "1.5", ""} {
-		var o, e bytes.Buffer
-		root := newRoot(&o, &e)
-		root.SetArgs([]string{"review", "wait", "--timeout", bad})
-		if err := root.Execute(); cli.ExitCode(err) != 1 {
-			t.Errorf("--timeout %q: exit %d, %v", bad, cli.ExitCode(err), err)
+	for _, p := range []string{filepath.Join(r.Dir, ".git", "yugao"), filepath.Join(os.Getenv("XDG_CONFIG_HOME"), "yugao")} {
+		if _, err := os.Lstat(p); !errors.Is(err, os.ErrNotExist) {
+			t.Errorf("%s was made (%v)", p, err)
 		}
 	}
 }

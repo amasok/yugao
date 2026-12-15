@@ -88,7 +88,7 @@ func (c *CrossServices) StartBare(p string) (string, error) {
 				if e.Duplicate || e.Path == "" || !sameDir(e.Path, p) {
 					continue
 				}
-				if f.Form == workspace.FormNameGit && e.Worktrees == "" {
+				if f.Form == workspace.FormNameGit && len(e.Worktrees) == 0 {
 					return "", errBareNoPlace
 				}
 				return e.Key(), nil
@@ -142,14 +142,14 @@ func (c *CrossServices) Worktrees(ctx context.Context, key string) (readmodel.Re
 	}
 	out := readmodel.RepoWorktrees{Name: termsafe.Visible(c.displayName(key)),
 		GitDir: termsafe.VisibleText(filepath.Base(f.Common.String()))}
-	if f.Form == workspace.FormNameGit && e.Worktrees == "" {
+	if f.Form == workspace.FormNameGit && len(e.Worktrees) == 0 {
 		out.Note = say(tBareNoPlaceSet)
 	} else {
 		w, werr := c.book.Worktrees(e.Path, e.Worktrees)
 		if werr != nil {
 			out.Note = termsafe.TextOf(reason(werr))
 		}
-		out.Excluded, out.More = w.Excluded+w.NoBranch, w.More
+		out.Excluded, out.More, out.Unusable = w.Excluded+w.NoBranch, w.More, w.Unusable
 		out.Head = termsafe.VisibleText(w.Head)
 		for _, t := range w.List {
 			out.Rows = append(out.Rows, readmodel.WorktreeRow{Dir: termsafe.VisibleText(shownDir(t.Dir)),
@@ -168,7 +168,7 @@ func (c *CrossServices) worktreeAt(key, wt string) (string, repopath.Common, err
 	if err != nil {
 		return "", repopath.Common{}, err
 	}
-	if f.Form == workspace.FormNameGit && e.Worktrees == "" {
+	if f.Form == workspace.FormNameGit && len(e.Worktrees) == 0 {
 		return "", repopath.Common{}, errBareNoPlaceSet
 	}
 	w, err := c.book.Worktrees(e.Path, e.Worktrees)

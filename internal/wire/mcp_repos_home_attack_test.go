@@ -25,7 +25,7 @@ func TestMCPReposAttackHomelessPlannedAndOthers(t *testing.T) {
 			}
 		}, false},
 		{"other repo ~/ with no home", func(t *testing.T, reg *workspace.Registry, f *mcpFix) {
-			if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/api", Path: f.api}).Key(), "~/wt", false); err != nil {
+			if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/api", Path: f.api}).Key(), workspace.Places{"~/wt"}, false); err != nil {
 				t.Fatal(err)
 			}
 		}, false},
@@ -35,7 +35,7 @@ func TestMCPReposAttackHomelessPlannedAndOthers(t *testing.T) {
 			}
 		}, true},
 		{"relative worktrees with no home", func(t *testing.T, reg *workspace.Registry, f *mcpFix) {
-			if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/web", Path: f.web}).Key(), ".wt", false); err != nil {
+			if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/web", Path: f.web}).Key(), workspace.Places{".wt"}, false); err != nil {
 				t.Fatal(err)
 			}
 		}, true},

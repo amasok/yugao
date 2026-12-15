@@ -163,7 +163,8 @@ type CrossRegistry interface {
 	Register(ctx context.Context, by actor.Actor, repos []app.RegisteredRepo) error
 	Unregister(ctx context.Context, by actor.Actor, key string) error
 	SetWorktrees(ctx context.Context, by actor.Actor, dir string) error
-	SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir string) error
+	CheckRepoWorktrees(ctx context.Context, by actor.Actor, key string, places []string) (app.PlaceCheck, error)
+	SetRepoWorktrees(ctx context.Context, by actor.Actor, key string, places []string) error
 }
 
 // CrossReads reads the registered repositories and the pull requests (cross.go,

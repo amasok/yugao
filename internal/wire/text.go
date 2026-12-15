@@ -103,7 +103,6 @@ var (
 	tRepoArg         = i18n.New("repo は owner/name の形で渡してください", "Pass repo as owner/name")
 	tRepoNotAllowed  = i18n.New("このリポジトリは MCP で使えません。使えるものは list_repos で見られます (許すのは利用者です)", "This repository is not available over MCP. See list_repos for the ones that are (the user allows them)")
 	tRepoMissing     = i18n.New("このリポジトリは手元にありません。取ってくるのは利用者です", "This repository is not on this machine. The user fetches it")
-	tRepoBare        = i18n.New("bare の形で登録したリポジトリは、MCP の repo では扱えません。worktree の中で yugao mcp を起動してください", "A repository registered in bare form cannot be used with repo. Start yugao mcp in one of its worktrees")
 	tRepoOldStore    = i18n.New("このリポジトリのデータは古い版の yugao のものです。利用者が TUI で開いて移すまで使えません", "This repository's data is from an older yugao. It can be used after the user opens it in the TUI and migrates it")
 	tRepoNewStore    = i18n.New("このリポジトリのデータは新しい版の yugao のものです", "This repository's data is from a newer yugao")
 	tRepoNoData      = i18n.New("このリポジトリにはまだ yugao の変更がありません。start_review で始めます", "This repository has no yugao changes yet. Start one with start_review")
@@ -122,4 +121,22 @@ var (
 	tMCPLogUnreadable   = i18n.New("yugao mcp: [mcp] repos を使いません: config.toml を読めません", "yugao mcp: [mcp] repos is not used: config.toml cannot be read")
 	tMCPLogNoRegistry   = i18n.New("yugao mcp: [mcp] repos を使いません: 登録を読めません", "yugao mcp: [mcp] repos is not used: the registration cannot be read")
 	tMCPLogOpen         = i18n.New("yugao mcp: %s を開けません: %s", "yugao mcp: cannot open %s: %s")
+)
+
+// mcp_repos.go: a repository registered in bare form, opened in the worktree of the
+// branch a tool names (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 2 章). Neither the
+// agent's input nor a path nor a worktree's name.
+var (
+	tRepoNeedsBranch = i18n.New("bare の形で登録したリポジトリでは、head (start_review) か change・thread を渡してください。その枝を checkout している worktree で開きます",
+		"For a repository registered in bare form, pass head (start_review), change or thread. It is opened in the worktree that has that branch checked out")
+	tRepoBranchArg  = i18n.New("head はブランチの名前で渡してください", "Pass head as a branch name")
+	tRepoNoWorktree = i18n.New("この枝を checkout している worktree が、登録した置き場所にありません。登録した置き場所に worktree を作ってから呼び直してください (置き場所は利用者に聞きます。足すのは利用者で、yugao repos set-worktrees・横断の画面の p)",
+		"No worktree in the registered places has this branch checked out. Make the worktree in a registered place and call again (ask the user where; the user adds places with yugao repos set-worktrees or p in the cross-repo view)")
+	tRepoWorktreeTwice = i18n.New("この枝を checkout している worktree が 2 つあり、どちらで開くか決められません。利用者が片方を外します",
+		"Two worktrees have this branch checked out, so yugao cannot choose one. The user removes one of them")
+	tRepoNoPlace = i18n.New("このリポジトリは worktree の置き場所が決まっていません。決めるのは利用者です (yugao repos set-worktrees・横断の画面の p)",
+		"No place is set for this repository's worktrees. The user sets one (yugao repos set-worktrees, p in the cross-repo view)")
+	// tMCPLogWorktreesMore is the user's line when the worktrees could not all be looked
+	// at (their limit or time) and none of the branch was found.
+	tMCPLogWorktreesMore = i18n.New("yugao mcp: %s: worktree を探しきれませんでした (上限か時間)", "yugao mcp: %s: not every worktree could be looked at (the limit or the time)")
 )

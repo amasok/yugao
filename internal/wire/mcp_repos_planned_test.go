@@ -88,7 +88,7 @@ func TestMCPReposListGoneIsMissing(t *testing.T) {
 	if len(l.Repos) != 1 || !l.Repos[0].Missing {
 		t.Errorf("list = %+v, want acme/web missing", l.Repos)
 	}
-	if _, _, err := m.Lookup(ctx, "acme/web", false); err != ErrRepoMissing {
+	if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); err != ErrRepoMissing {
 		t.Errorf("lookup = %v, want ErrRepoMissing", err)
 	}
 }
@@ -105,7 +105,7 @@ func TestMCPReposOpenLoggedOnce(t *testing.T) {
 	}
 	m := f.repos(t)
 	for range 3 {
-		if _, _, err := m.Lookup(ctx, "acme/web", false); err == nil {
+		if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); err == nil {
 			t.Fatal("opened")
 		}
 	}

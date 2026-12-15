@@ -5,6 +5,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"slices"
 	"strings"
 	"testing"
 
@@ -22,6 +23,10 @@ type fakeRepos struct {
 	added   bool
 	leave   bool
 	fetched bool
+	// now are the places PlanPlace says are set, mcpOff what it says of [mcp] repos; set
+	// are those SetPlace was given.
+	now, set []string
+	mcpOff   bool
 }
 
 func (f *fakeRepos) List(context.Context) (readmodel.RegisteredRepos, error) {
@@ -51,8 +56,17 @@ func (f *fakeRepos) UnregisterRepo(context.Context, app.RepoPick, bool) error {
 	f.calls = append(f.calls, "remove")
 	return nil
 }
-func (f *fakeRepos) SetPlace(context.Context, *app.RepoPick, string, bool) error {
+func (f *fakeRepos) PlanPlace(_ context.Context, _ app.RepoPick, places []string, add bool) (app.PlacePlan, error) {
+	f.calls = append(f.calls, "planplace")
+	next := slices.Clone(places)
+	if add {
+		next = append(slices.Clone(f.now), places...)
+	}
+	return app.PlacePlan{Now: f.now, Next: next, PlaceCheck: app.PlaceCheck{MCPOff: f.mcpOff}}, nil
+}
+func (f *fakeRepos) SetPlace(_ context.Context, _ *app.RepoPick, places []string, _ bool) error {
 	f.calls = append(f.calls, "setworktrees")
+	f.set = places
 	return nil
 }
 func (f *fakeRepos) PlanGet(context.Context, string) (app.RepoGet, error) {
@@ -190,6 +204,49 @@ func TestReposGetAsksTwiceWhenBig(t *testing.T) {
 	f = &fakeRepos{get: app.RepoGet{GitHub: "acme/web", Command: "ghq get"}}
 	if out, err := runRepos(t, f, true, "y\n", "get", "acme/web"); err != nil || !f.fetched || !strings.Contains(out, "大きさは分かりません") {
 		t.Fatalf("small: fetched %v, %v\n%s", f.fetched, err, out)
+	}
+}
+
+// set-worktrees --repo takes several places (openspec/changes/archive/2026-12-15-mcp-repos-bare
+// design-mcp.md 4.2): the confirmation shows the places now and after, whole, says an
+// older yugao cannot read 2 or more and when [mcp] repos stops, and writes what it showed.
+func TestReposSetWorktreesPlaces(t *testing.T) {
+	f := &fakeRepos{now: []string{"."}, mcpOff: true}
+	out, err := runRepos(t, f, true, "y\n", "set-worktrees", "--repo", "acme/infra", "--add", "/u/ghq/acme")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{"今: .", "次: . , /u/ghq/acme", "古い yugao", "[mcp] repos"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in:\n%s", want, out)
+		}
+	}
+	if !slices.Equal(f.set, []string{".", "/u/ghq/acme"}) {
+		t.Errorf("set %q", f.set)
+	}
+	// One place: no line of the older yugao nor of [mcp] repos.
+	f = &fakeRepos{}
+	out, err = runRepos(t, f, true, "n\n", "set-worktrees", "--repo", "acme/api", ".wt")
+	if err != nil || strings.Contains(out, "古い yugao") || strings.Contains(out, "[mcp]") || f.set != nil {
+		t.Errorf("one place: %v, set %q\n%s", err, f.set, out)
+	}
+}
+
+// Without --repo, one place only, and no --add: a usage error, nothing opened.
+func TestReposSetWorktreesUsage(t *testing.T) {
+	for _, args := range [][]string{
+		{"set-worktrees", ".a", ".b"},
+		{"set-worktrees", "--add", ".a"},
+	} {
+		f := &fakeRepos{}
+		_, err := runRepos(t, f, true, "y\n", args...)
+		if ExitCode(err) != ExitUsage || len(f.calls) != 0 {
+			t.Errorf("%v: exit %d, calls %v (%v)", args, ExitCode(err), f.calls, err)
+		}
+	}
+	f := &fakeRepos{}
+	if _, err := runRepos(t, f, true, "y\n", "set-worktrees", ".wt"); err != nil || !slices.Equal(f.set, []string{".wt"}) {
+		t.Errorf("the default: %v, set %q", err, f.set)
 	}
 }
 

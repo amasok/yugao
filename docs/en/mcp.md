@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # example for Claude Code
+claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # with a prefix before the tool names (see "Putting a prefix before the tool names" below)
 ```
 
 How to hand work to agents (the block to paste into CLAUDE.md), and the permission settings that skip confirming every call, are in [agents.md](agents.md).
@@ -34,7 +35,7 @@ The tool and field names are in English. The tools' descriptions and the message
 | `get_approval` | Read | What the confirmation screen shows when the user approves in the TUI, and the latest recorded approval. The same shape as `yugao approval show --json` ([cli.md](cli.md#approval-show-read-only)). Its arguments are `change` and `schema_version` (1 or 2, 2 when left out; 1 leaves out the screen of rewriting the PR's title and body (`edit_pr`) and counts it in `hidden_screens`). It does not ask GitHub and is not counted as a write. The user approves in a person's way in (the TUI or `yugao web`), and that screen is the one that counts. `recorded.approved_by` is `user:tui` or `user:web` |
 | `list_approvals` | Read | The list of this repository's approvals waiting (one item per confirmation screen). The same shape as `yugao approval list --json` run inside the repository ([cli.md](cli.md#approval-list-read-only)). Its arguments are `schema_version` (1 or 2, 2 when left out; 1 leaves out the `edit_pr` items and counts them in `hidden`) and, with `[mcp] repos`, `repo`. It shows another repository only when `repo` chooses it. It reads the registration and this repository's store only, neither git nor GitHub (`checked_git: false`), and is not counted as a write. Whether a screen opens is decided by the screen the user opens in the TUI or `yugao web`. Read one with `get_approval` and its `change_id`. It cannot approve |
 | `open_approval_page` | Open | Opens, in the user's browser, the approval screen of a change of this repository that waits (one with a `web_path` in `list_approvals`), by asking the running `yugao web` started outside a repository ([web.md](web.md#opening-a-screen-directly-yugao-web-open)). It takes `change` only (and, with `[mcp] repos`, `repo`: the screen of that repository's change). The `yugao web` process opens the browser: the URL and its token reach neither the MCP server nor the result (the result is `{"opened": true}` only). It does not start a `yugao web` (when none runs, ask the user to start one). Refused unless `[web_approval] enabled`. Once a minute at most. Not counted as a write. It cannot approve (the user presses in the page and passes Touch ID) |
-| `list_repos` | Read | Only with `[mcp] repos`. The repositories the user allowed (`scope`: `owner/name`), to pass as the other tools' `repo`. `missing: true` is one not on this machine, `bare: true` one registered in bare form (not usable with `repo`). No paths. Not counted as a write |
+| `list_repos` | Read | Only with `[mcp] repos`. The repositories the user allowed (`scope`: `owner/name`), to pass as the other tools' `repo`. `missing: true` is one not on this machine, `bare: true` one registered in bare form (with `repo`, the tools that run git need `head` (`start_review`), `change` or `thread`; see [Registrations in bare form](#registrations-in-bare-form)). No paths. Not counted as a write |
 
 There are 18 tools (19 with `[mcp] repos`, adding `list_repos`). Only `sync_reviews`, `start_review` with `pr` and `get_status` with `reviews: true` ask GitHub; the other tools only read and write the local store.
 
@@ -53,11 +54,37 @@ repos = ["acme/api", "acme/web"]   # up to 100; * or an owner alone is not accep
 
 - Then the tools and the `ask_review` prompt take a `repo` argument (`owner/name`, case-insensitive), and `list_repos` is added. Without `repo`, it is the repository the server was started in.
 - With `repo`, the server does what `yugao mcp` started in that repository would do (it runs git, and the writing tools write that repository's store, made when there is none). The reading tools (`get_review`, `list_threads`, `get_diff`, `get_approval`, `wait_for_review`, `ask_review`) make no store and answer 「まだ yugao の変更がありません」 (no yugao changes yet) when there is none. `get_status` and `list_approvals` do not run git either. The results have the same shapes as from a server started in that repository.
-- Always pass the same `repo` for the same change: change and thread ids belong to each repository's store. The "current branch" used when `change` or `head` is left out is the branch of the working tree at the registration's `path`.
-- Refused: a name not in `repos`, not registered, or registered more than once is refused with the same words (which one is not said). A repository not on this machine (`missing`) and a registration in bare form are refused. A store of an older or newer version is refused without migrating it (the user migrates it by opening it in the TUI). Why a repository could not be opened (which may include paths) is not returned to the agent; one line goes only to the MCP client's log (the server's standard error).
+- Always pass the same `repo` for the same change: change and thread ids belong to each repository's store. The "current branch" used when `change` or `head` is left out is the branch of the working tree at the registration's `path` (a registration in bare form has none, so they cannot be left out).
+- Refused: a name not in `repos`, not registered, or registered more than once is refused with the same words (which one is not said). A repository not on this machine (`missing`) is refused. For a registration in bare form, it is also refused when the branch is not given, when no worktree or two worktrees have that branch, or when there is no place for its worktrees ([Registrations in bare form](#registrations-in-bare-form)). A store of an older or newer version is refused without migrating it (the user migrates it by opening it in the TUI). Why a repository could not be opened (which may include paths) is not returned to the agent; one line goes only to the MCP client's log (the server's standard error).
 - The tools and their arguments are decided when the server starts. After adding `repos` where there were none, restart the server from the MCP client. Adding or removing names while `repos` stays non-empty takes effect from the next call (the settings are read again at every call).
 - Outside a repository, the server starts if `repos` is set. Then `get_status` without `repo` reads every repository allowed, as `mode: "folder"` (with `repos[].scope`), and the other tools and the prompt need `repo`. Without `repos`, it refuses to start, as before.
 - The author is `agent:mcp:<client name>` in every repository. Only what the user approves is sent to GitHub, as before.
+
+### Registrations in bare form
+
+A repository with `bare: true` in `list_repos` (registered in the form `P/.git`, `P/.bare` or `name.git`) has working trees only in its worktrees. With `repo`, pass the branch to the tools that run git. yugao looks for the worktree that has that branch checked out and opens the repository there (the store is the one under the bare folder, the same whichever worktree it is opened from).
+
+| Tools | How the branch is given |
+|---|---|
+| `get_status`, `list_approvals`, `open_approval_page`, `list_repos` | Not needed (they run no git; `open_approval_page` refuses a registration in bare form, as the cross-repository web does not open its stages) |
+| `start_review` | `head` (that branch). With `pr` alone (another person's pull request), the worktree of `G/HEAD`'s branch, else the first worktree found |
+| `get_review`, `list_threads`, `add_comment`, `request_review`, `wait_for_review`, `update_description`, `sync_reviews`, `propose_reviewers`, `get_approval`, `propose_review` | `change` (an id, a branch name or `pr:<number>`; a change of another person's pull request is chosen as `start_review`'s `pr`) |
+| `get_diff` | `change`, or `thread` with `range: "thread"` |
+| `reply`, `mark_addressed` | `thread` (the branch of the thread's change) |
+| `draft_reply`, the `ask_review` prompt | `thread` or `change` |
+
+```text
+list_repos → {"schema_version":1,"repos":[{"scope":"acme/infra","bare":true}]}
+start_review {repo:"acme/infra", head:"fix-dns", title:"Fix DNS"}   → started in fix-dns's worktree
+get_review {repo:"acme/infra", change:"chg_…"}                     → read in the worktree of the change's head
+get_review {repo:"acme/infra"}                                      → an argument error (pass the branch)
+```
+
+- Refused (the errors hold neither the branch passed, nor a path, nor a worktree's name): no branch given (an argument error); `head` not of a branch name's form (an argument error); no worktree in the registered places has that branch checked out (the user makes the worktree); two worktrees have that branch; the `name.git` form has no place for its worktrees. Worktrees on a detached HEAD are not considered. When not every worktree could be looked at (the count or time limit) or the repository cannot be opened, it is "cannot be used now", and why goes only to the log.
+- Only the registered places (`yugao repos set-worktrees`, `p` on the cross-repository screen) and the folders right under `P` are looked in. git's records (`git worktree list`, `G/worktrees/*/gitdir`) are not: a sandbox can write `G`, and rewriting them must not make a place outside the registration look like a worktree. A worktree found is checked to point at the same `G` and back, and opened with that `G` (if it is repointed between the look and the opening, it is refused).
+- With `P`'s parent folder as a place, a `config.toml` under it counts as inside the registration, and `[mcp] repos` is not used ("Protecting the settings").
+- When the server runs in a bare repository's worktree and `repo` is the server's own `scope`, that repository (the worktree the server started in) is used as before; `head` and `change` do not choose a worktree.
+- Up to 4 opened worktrees are kept per repository (opening a fifth closes the one used least recently).
 
 ### Protecting the settings
 
@@ -135,6 +162,23 @@ To change the title or body after the PR is opened (adding a task's URL, for exa
 
 There are no tools to open PRs, send replies, resolve threads, request reviews or merge. GitHub is written to only when the user approves on a confirmation screen in the TUI ([github.md](github.md)). Replies go only as far as drafts with `draft_reply`, reviewers only as far as proposals with `propose_reviewers`, and the kind and way of sending of another person's PR's review only as far as proposals with `propose_review`.
 
+## Putting a prefix before the tool names (`--tool-prefix`)
+
+```sh
+yugao mcp --tool-prefix yugao_
+```
+
+Shows the tools' and prompts' names with a prefix before them (`yugao_start_review`, `yugao_ask_review` and so on). Without it, the names stay as they are. Use it when putting yugao into the MCP gateway of [Docker Sandboxes](#using-it-from-claude-code-inside-docker-sandboxes-sbx) (`sbx`) together with other MCP servers. The gateway lists tool names without separating them by server, so together with asagao, for example, `add_comment`, `get_approval` and `list_approvals` collide and are refused.
+
+- **When you set it, rewrite your permissions and hooks.** In Claude Code's `permissions`, `deny` and `ask` rules written per tool, and the `matcher` of `PreToolUse` hooks, **silently stop working** if they keep the names without the prefix (yugao does not read the client's settings). Rewrite the `deny` rules first. A per-tool `allow` only stops matching, so you are asked again. The `mcp__<server>` form, which covers all of the server's tools (the form [agents.md](agents.md#permission-settings-claude-code) recommends), does not change with the prefix. When the prefix is set, the server writes one line saying so to standard error when it starts (it stays in the MCP client's log).
+- **Form**: only `a-z`, `0-9` and `_`, 1 to 16 characters. A form that starts with a lowercase letter and ends with `_` (such as `yugao_`) is recommended. Empty (`--tool-prefix ""`) is the same as not setting it. It cannot be set in the settings file or an environment variable.
+- **Refused values**: a value not in the form, and a value that would make another tool's name (`draft_`: `draft_` + `reply` is `draft_reply`), are refused with exit code 1 before the repository or the store is opened.
+- **Name length**: the longest name is `open_approval_page`, 18 characters; with the prefix it is at most 34. It fits in Claude Code's 64 characters for `mcp__<server>__<tool>` when the server name is at most 23 characters.
+- **Only the prefixed names can be called.** Calling a name without the prefix (`start_review`) is refused with `unknown tool "start_review"` (`unknown prompt` for a prompt). In sbx, the gateway may refuse it first.
+- **The guiding text uses the prefixed names too.** Tool names in the tools' and arguments' descriptions, the instructions, the fixed parts of `ask_review`'s text, the tools' errors and the guide fields of results such as `next_action` are written with the prefix. A name with `_` is replaced where it is exactly a word, and `reply` only where it is in backquotes (`` `reply` ``). `yugao <command>`, a name right next to a quote or a path's separator (such as `/`), and text inside 「」 are not replaced (a word inside a quoted text with spaces can be). Values from the agent or GitHub (the question, `repo`, comment bodies, commit messages, `propose_review`'s reason) are not replaced. However, when an outside value embedded in one of yugao's fixed texts (an error or a guide field) contains, bare and not right next to a quote or a path's separator, a word that is exactly a tool name with `_`, that word is replaced too.
+- **What does not change**: the author (`agent:mcp:<client name>`), the write count and the number of concurrent calls, the result limit, and the audit and approval records count and record the names without the prefix. The server name, the tools' argument names and the JSON keys do not change either. The CLI, the TUI and `yugao web` keep the names without the prefix (for example `wait_for_review` in the TUI's overview), so read them with the prefix.
+- **Permissions in sbx**: through the gateway, the server name that Claude Code inside the sandbox sees may be the gateway's. Write the permissions with the names that Claude Code inside the sandbox sees.
+
 ## Using it from Claude Code inside Docker Sandboxes (sbx)
 
 It can also be used from an agent inside a [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) sandbox (the diagram, permissions and what is protected are in [agents.md](agents.md#using-it-in-docker-sandboxes-sbx)). yugao is not put inside the sandbox; **it runs on the host and is shown to the sandbox through the sandbox's MCP gateway** (stdio servers registered with `sbx mcp add --command` run on the host).
@@ -142,6 +186,8 @@ It can also be used from an agent inside a [Docker Sandboxes](https://docs.docke
 ```sh
 # 1. Register on the host (use an absolute path for the command; --dir is the repository to review)
 sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir ~/src/myrepo
+#    When putting it in the same sandbox as other MCP servers, put a prefix before the tool names ("Putting a prefix before the tool names" above)
+# sbx mcp add yugao --command "$(command -v yugao)" --args "mcp,--tool-prefix,yugao_" --dir ~/src/myrepo
 
 # 2. Add it when creating the sandbox
 sbx run claude --static-mcp yugao ~/src/myrepo

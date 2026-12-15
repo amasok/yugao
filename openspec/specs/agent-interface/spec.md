@@ -322,8 +322,8 @@ MCP の `start_review` に `pr` を渡し、その PR が viewer の作った、
 - **THEN** 「取り込みの承認待ちです」で断り、偽の GitHub に問い合わせは届かず、`agent-sync.json` の数は変わらない
 
 ### Requirement: 設定で許したリポジトリを repo で扱う
-`[mcp] repos` (`config.toml`、`owner/name` の一覧) が起動のときに空でなければ、すべての道具と prompt `ask_review` は引数 `repo` (spec `repo-scope` の `scope`) を持つ (MUST)。省けばサーバーのリポジトリ。渡すと、`repos` にあり登録で 1 項目に決まるもの (かサーバーのリポジトリ自身) だけを扱い、その store に書く。`repos` と登録は呼び出しのたびに読み直す。使えない名前は、store も git も読まずにどれも同じ文で断り、形の違う値は引数のエラーにして値を文に入れない。書き手は `agent:mcp:<名前>` のまま。
-根拠: 実装で書く (mcp-repos の design.md 2・3 章、ADR 0115)
+`[mcp] repos` (`config.toml`、`owner/name` の一覧) が起動のときに空でなければ、すべての道具と prompt `ask_review` は引数 `repo` (spec `repo-scope` の `scope`) を持つ (MUST)。省けばサーバーのリポジトリ。渡すと、`repos` にあり登録で 1 項目に決まるもの (かサーバーのリポジトリ自身) だけを扱い、その store に書く。`repos` と登録は呼び出しのたびに読み直す。使えない名前は、store も git も読まずにどれも同じ文で断り、形の違う値は引数のエラーにして値を文に入れない。書き手は `agent:mcp:<名前>` のまま。bare の形の登録は、枝の worktree で開く (要件「bare の形の登録は枝の worktree で開く」)。
+根拠: 実装で書く (mcp-repos の design.md 2・3 章、ADR 0115、mcp-repos-bare の design.md 4 章)
 
 #### Scenario: 許したリポジトリに書く
 - **WHEN** `acme/api` と `acme/web` を登録して `[mcp] repos = ["acme/api", "acme/web"]` とし、`acme/api` の中で起動した MCP サーバーで `repo: "ACME/Web"` を付けて `start_review` と `reply` を呼ぶ
@@ -338,16 +338,20 @@ MCP の `start_review` に `pr` を渡し、その PR が viewer の作った、
 - **THEN** 同じ文で断られる
 
 #### Scenario: bare と手元に無いもの
-- **WHEN** `repos` に bare の形で登録した `acme/infra` と、`path` の無い `acme/new` を書き、それぞれを `repo` に渡して `get_review` を呼ぶ
-- **THEN** `acme/infra` は「bare の形で登録したリポジトリは扱えない」、`acme/new` は「手元にない」で断られる
+- **WHEN** `repos` に bare の形で登録した `acme/infra` と、`path` の無い `acme/new` を書き、それぞれを `repo` に渡して、`get_review` を `change` なしで呼ぶ
+- **THEN** `acme/infra` は「head・change・thread を渡してください」の引数のエラー、`acme/new` は「手元にない」で断られる
 
 ### Requirement: 許したリポジトリの一覧の道具
-`[mcp] repos` があるとき、MCP サーバーは読むだけの道具 `list_repos` (引数なし) を持ち、`repos` のうち使えるリポジトリの `scope` と、`missing` (手元に無い)・`bare` (bare の形の登録) だけを `schema_version` 1 で返す (MUST)。パス・登録の数・許していない登録があるか・`repos` に書いたのに使えない名前は返さない。store も git も GitHub も読まず、書き込みの回数に数えない。
-根拠: 実装で書く (mcp-repos の design-mcp.md 2.1、Issue #170 の質問 8)
+`[mcp] repos` があるとき、MCP サーバーは読むだけの道具 `list_repos` (引数なし) を持ち、`repos` のうち使えるリポジトリの `scope` と、`missing` (手元に無い)・`bare` (bare の形の登録。`repo` では、git を動かす道具に `head`・`change`・`thread` のどれかが要る) だけを `schema_version` 1 で返す (MUST)。パス・登録の数・許していない登録があるか・`repos` に書いたのに使えない名前・枝や worktree は返さない。store も git も GitHub も読まず、書き込みの回数に数えない。
+根拠: 実装で書く (mcp-repos の design-mcp.md 2.1、Issue #170 の質問 8、mcp-repos-bare の design.md 5 章)
 
 #### Scenario: 使えるものだけ
 - **WHEN** `repos = ["acme/api", "acme/old", "acme/dup"]` で、`acme/old` は登録が無く、`acme/dup` は 2 つの項目で登録している状態で `list_repos` を呼ぶ
 - **THEN** `repos` は `[{"scope":"acme/api"}]` だけで、出力のどこにも `acme/old`・`acme/dup`・パスが出ず、標準エラーに `acme/old` と `acme/dup` を使わない旨が 1 回ずつ出る
+
+#### Scenario: bare の登録
+- **WHEN** `repos = ["acme/infra"]` で、`acme/infra` を形 1 (`infra/.git` が bare) で登録し worktree が 2 つある状態で `list_repos` を呼ぶ
+- **THEN** `repos` は `[{"scope":"acme/infra","bare":true}]` で、worktree の名前・枝・パスは出ない
 
 ### Requirement: 許す設定を確かめられるときだけ使う
 yugao は、次のどれかのとき `[mcp] repos` を空と同じにし、標準エラーにだけわけを 1 回出す (MUST): `config.toml` を自分のほかが書ける (読んだファイルの持ち主と権限)、`config.toml` を読むまでに通ったリンクの場所か実体のどれかが、登録したリポジトリの作業ツリー・共通ディレクトリ・worktree の場所の中にある、設定のフォルダか state のフォルダが許したリポジトリ (とサーバーのリポジトリ) のどれかの中にある、101 件以上、形の違う名前 (`*`・owner だけ・パターンを含む) が 1 つでもある。
@@ -424,3 +428,115 @@ MCP の `propose_review` (`change`・`event`・`send_mode`・`reason`・`discard
 #### Scenario: 人の書き手
 - **WHEN** 書き手 `user:tui` で案を置く use case を呼ぶ
 - **THEN** 断られ、案は置かれない
+
+### Requirement: MCP の道具名に接頭辞を付ける
+`yugao mcp --tool-prefix <P>` を付けたときだけ、`tools/list` と `prompts/list` に出す名前を `<P><中の名前>` にし、その名前でだけ呼べる (MUST)。付け外しは受け取りの一番外の middleware の 1 か所でする。付けない名前の呼び出しは `unknown tool` (prompt は `unknown prompt`) で、来た名前を添えて断り、何も読み書きしない。付けない (または空の) ときは、名前・引数・動きが今と同じ。書き手・書き込みの回数・同時の数・結果の上限・監査と承認の記録・サーバーの中の道具の表は中の名前のまま。設定ファイルでは指定できない。
+根拠: Issue #189 (mcp-tool-prefix の design.md 1・2 章)
+
+#### Scenario: 付けない
+- **WHEN** `--tool-prefix` なしで起動して `tools/list` と `prompts/list` を呼ぶ
+- **THEN** 名前と引数が今と同じ
+
+#### Scenario: 付けて呼ぶ
+- **WHEN** `--tool-prefix yugao_` で起動し、`tools/list` を読んでから `yugao_start_review` を呼ぶ
+- **THEN** すべての道具と prompt の名前が `yugao_` で始まり、`start_review` として動き、書き手は `agent:mcp:<クライアントの名前>`
+
+#### Scenario: 付けない名前で呼ぶ
+- **WHEN** `--tool-prefix yugao_` で起動し、`start_review` の `tools/call` と `ask_review` の `prompts/get` を送る
+- **THEN** `unknown tool "start_review"`・`unknown prompt "ask_review"` で断り、store に何も書かない
+
+#### Scenario: 中の名前で数える
+- **WHEN** `--tool-prefix yugao_` で、`yugao_wait_for_review` を同時に 5 つ呼ぶ
+- **THEN** 接頭辞なしのときと同じく 5 つ目が断られる
+
+### Requirement: 接頭辞の形を起動のときに確かめる
+`--tool-prefix` の値は空か、`[a-z0-9_]` だけの 1〜16 文字で、付けた名前がほかの道具・prompt の中の名前にならないもの (MUST。今の一覧では `draft_` が `draft_reply` になるので断る)。違えば、リポジトリと store を開く前に、値を添えたエラーで起動しない。
+根拠: Issue #189 (mcp-tool-prefix の design.md 1 章)
+
+#### Scenario: 大文字と記号
+- **WHEN** `yugao mcp --tool-prefix 'Yugao-'` を実行する
+- **THEN** 使える文字と長さを書いたエラーで終わり、`.git/yugao` が作られない
+
+#### Scenario: 長すぎる・空白
+- **WHEN** 17 文字の値、または空白を含む値を渡す
+- **THEN** 起動しない
+
+#### Scenario: 別の道具の名前になる
+- **WHEN** `yugao mcp --tool-prefix draft_` を実行する
+- **THEN** `draft_reply` を挙げたエラーで起動しない
+
+### Requirement: 案内の文の道具名を見える名前に合わせる
+`--tool-prefix` を付けたとき、道具と引数の説明 (入力と出力の schema)・instructions・prompt の説明と本文の固定の部分・道具のエラー・返り値の案内の欄 (`next_action` など) の中で、道具・prompt の中の名前を見える名前に替える (MUST)。`_` を含む名前は語として、含まない名前 (`reply`) はバッククォートで囲んだ所だけを替える。`yugao <コマンド>`、引用符の中の値、パス、「」の中は替えない。テストで、すべての言語と `[mcp] repos` のありなしの見える文に接頭辞の付かない中の名前が残らないこと、名前の一覧が登録した道具・prompt と同じことを確かめる。
+根拠: Issue #189 (mcp-tool-prefix の design.md 3 章)
+
+#### Scenario: 説明とエラーの中の別の道具
+- **WHEN** `--tool-prefix zz_` で、`tools/list` を読み、`[mcp] repos` で許していない `repo` を渡して道具を呼ぶ
+- **THEN** 説明とエラーは `zz_list_repos` を案内し、素の `list_repos` は語として現れない
+
+#### Scenario: next_action
+- **WHEN** `--tool-prefix zz_` で、ユーザーのレビュー中の変更に `get_review` を呼ぶ
+- **THEN** `next_action` は `zz_wait_for_review` で待つよう案内する
+
+#### Scenario: 道具を足して一覧を忘れる
+- **WHEN** 新しい道具を登録し、名前の一覧に足さない
+- **THEN** テストが失敗する
+
+### Requirement: 利用者の値と結果の守りを変えない
+接頭辞を付けたときも、エージェントや GitHub から来た値だけを持つ欄と引数 (prompt の質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えず、結果の書き直しで termsafe のエスケープ・数・ほかの値を変えない (MUST)。例外として、サーバーの決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの外に裸で含むときは、その語も替わる。`request_review` の結果の `warnings` (`RequestResult.Warnings`) と、`get_approval` の確認の画面の `warnings` (`ApprovalScreen.Warnings`) は、yugao の案内の欄として通すが、外から来た語 (ブランチ名・GitHub の文など) が混じりうるので、この例外に当たる。
+根拠: Issue #189 (mcp-tool-prefix の design.md 3.3 章)
+
+#### Scenario: エージェントの質問は変えない
+- **WHEN** `--tool-prefix zz_` で、質問に `get_diff を読んで` と書いた `zz_ask_review` を呼ぶ
+- **THEN** 本文の質問の部分は `get_diff を読んで` のままで、答え方の部分は `zz_get_diff` と書く
+
+#### Scenario: 案内の欄に混じった外の語
+- **WHEN** `--tool-prefix zz_` で、確認の画面の `warnings` の 1 つに、外から来た語として裸の `get_diff` が埋め込まれている
+- **THEN** `get_approval` の結果のその語は `zz_get_diff` になる (例外として受け入れる)。引用符やパスの区切りのすぐ隣の `get_diff` (`"get_diff"`・`a/get_diff`) は替わらない
+
+#### Scenario: エージェントの理由は変えない
+- **WHEN** `--tool-prefix zz_` で、理由に `get_diff を見た` と書いて `zz_propose_review` を呼ぶ
+- **THEN** 結果の理由は `get_diff を見た` のまま
+
+### Requirement: bare の形の登録は枝の worktree で開く
+`repo` が bare の形 (形 1・2・3) で登録したリポジトリを指すとき、git を動かす道具は、`start_review` は `head`、ほかは `change` (スレッドを受ける道具は `thread`) で枝を決め、登録の置き場所 (形 1・2 は `P` の直下も) で見つけた worktree のうちその枝を checkout しているものを、共通ディレクトリを登録で見つけた bare に固定して開く (MUST)。枝を決める引数が無ければ引数のエラー、その枝の worktree が無い・2 つある・形 3 で置き場所が決まっていないときは断り、どの結果にもパスと worktree の名前を入れない。detached HEAD の worktree は相手にせず、bare の `worktrees/*/gitdir` や `git worktree list` からは探さない。
+根拠: 実装で書く (mcp-repos-bare の design.md 4 章、design-mcp.md 1・2 章、Issue #188)
+
+#### Scenario: 枝の worktree で始める
+- **WHEN** `[mcp] repos = ["acme/infra"]` で、形 1 の `infra` (`infra/.git` が bare) に worktree `infra/main` と、置き場所に書いた `infra` の親の下の `infra-wt-feat` (枝 `feat`) がある状態で、`start_review` を `repo: "acme/infra", head: "feat"` で呼ぶ
+- **THEN** `infra-wt-feat` で開いて `infra/.git/yugao/yugao.db` に変更が書かれ、続けて `get_review` を `change` にその id を渡して呼ぶと同じ変更が返る
+
+#### Scenario: 枝を渡さない
+- **WHEN** 同じ状態で `get_review` を `repo: "acme/infra"` だけで呼ぶ
+- **THEN** 引数のエラーで断られ、git は動かない
+
+#### Scenario: 枝の worktree が無い
+- **WHEN** 同じ状態で `start_review` を `repo: "acme/infra", head: "no-such"` で呼ぶ
+- **THEN** 「この枝を checkout している worktree が、登録した置き場所にありません」で断られ、結果に `infra` の親のパスも worktree の名前も入らない
+
+#### Scenario: 同じ枝の worktree が 2 つ
+- **WHEN** `git worktree add --force` で枝 `feat` の worktree を 2 つ作った状態で `start_review` を `repo: "acme/infra", head: "feat"` で呼ぶ
+- **THEN** どちらでも開かずに断られる
+
+#### Scenario: 記録が登録の外を指す
+- **WHEN** sandbox が `infra/.git/worktrees/x/gitdir` を、置き場所に書いていないフォルダの worktree を指すように書き、その worktree の枝を `head` に渡して `start_review` を呼ぶ
+- **THEN** その worktree は見つからず「worktree がありません」で断られる
+
+#### Scenario: 探したあとにすり替えた
+- **WHEN** 枝 `feat` の worktree を見つけてから開くまでのあいだに、その `.git` をほかのリポジトリの `worktrees/<id>` を指すように書き換える
+- **THEN** 開かずに「このリポジトリは今使えません」で断られ、ほかのリポジトリの store は開かれない
+
+#### Scenario: store を書き換えて別の枝を引かせる
+- **WHEN** sandbox が `infra` の store の変更の `head` を別の枝 `other` に書き換え、その変更の id を `change` に渡して `get_review` を呼ぶ
+- **THEN** 開くのは `infra` の `other` の worktree (無ければ断る) だけで、ほかのリポジトリの store も git も使わない
+
+### Requirement: bare の形の登録のほかの人の PR と読む道具
+`repo` が bare の形の登録を指すとき、ほかの人の PR (`start_review` の `pr` だけ、`role: theirs` の変更) は、bare の `HEAD` の枝の worktree、無ければ探した順で最初の worktree で開き、どれも無ければ断る (MUST)。`get_status`・`list_approvals` は枝を決めずに、git を動かさず store を読むだけで扱う (`list_approvals` の bare の行は `web_path` を持たない)。`open_approval_page` は今と同じく bare の登録を断る。
+根拠: 実装で書く (mcp-repos-bare の design.md 4.1・4.2、Issue #188 のコメントの 2)
+
+#### Scenario: ほかの人の PR
+- **WHEN** bare の `HEAD` が `main` で worktree `infra/main` がある状態で `start_review` を `repo: "acme/infra", pr: 42` で呼ぶ
+- **THEN** `infra/main` で開いて PR #42 を取り込み、`infra/main` が無ければ探した順で最初の worktree で開き、worktree が 1 つも無ければ断る
+
+#### Scenario: 読む道具は枝なしで読む
+- **WHEN** 形 1 で登録した `acme/infra` を許した状態で、`get_status` と `list_approvals` を `repo: "acme/infra"` だけで呼ぶ
+- **THEN** `infra/.git/yugao/yugao.db` を読んで返し、git は動かない

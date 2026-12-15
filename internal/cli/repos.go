@@ -26,7 +26,8 @@ type Repos interface {
 	RegisterRepos(ctx context.Context, adds []app.RepoAdd, leave bool) error
 	Pick(ctx context.Context, arg string) (app.RepoPick, error)
 	UnregisterRepo(ctx context.Context, p app.RepoPick, leave bool) error
-	SetPlace(ctx context.Context, p *app.RepoPick, dir string, leave bool) error
+	PlanPlace(ctx context.Context, p app.RepoPick, places []string, add bool) (app.PlacePlan, error)
+	SetPlace(ctx context.Context, p *app.RepoPick, places []string, leave bool) error
 	PlanGet(ctx context.Context, gh string) (app.RepoGet, error)
 	Get(ctx context.Context, g app.RepoGet, in io.Reader, out, errOut io.Writer, leave bool) error
 }
@@ -50,6 +51,13 @@ var (
 	tReposWTHead      = i18n.New("worktree の場所を %s にします:", "to set the place of the worktrees to %s:")
 	tReposWTDefault   = i18n.New("登録の既定 ([planned] worktrees)", "the registration's default ([planned] worktrees)")
 	tReposWTNone      = i18n.New("(なし)", "(none)")
+	tReposWTRepoHead  = i18n.New("worktree の置き場所を変えます:", "to change the places of the worktrees:")
+	tReposWTNow       = i18n.New("今: %s", "now:  %s")
+	tReposWTNext      = i18n.New("次: %s", "next: %s")
+	tReposWTOld       = i18n.New("2 か所以上を書くと、古い yugao では repos.toml を読めなくなります", "with 2 places or more, an older yugao cannot read repos.toml")
+	tReposWTMCPOff    = i18n.New("この置き場所では MCP の [mcp] repos が使えなくなります (config.toml への道筋が置き場所の中にあります)", "with these places the MCP server's [mcp] repos can no longer be used (the way to config.toml is inside one)")
+	tReposWTMany      = i18n.New("--repo が無いときは場所を 1 つだけ渡してください", "give one place only without --repo")
+	tReposWTAdd       = i18n.New("--add は --repo と一緒に使ってください", "use --add with --repo")
 	tReposGetHead     = i18n.New("登録して取ってきます:", "to register and fetch:")
 	tReposGetDest     = i18n.New("取ってくる先:  %s", "fetched to:    %s")
 	tReposGetCommand  = i18n.New("コマンド:      %s", "command:       %s")
@@ -390,42 +398,81 @@ shows what it would take out first; type y.`,
 
 func (r *reposCmd) setWorktrees() *cobra.Command {
 	var repo string
+	var add bool
 	cmd := &cobra.Command{
-		Use:   "set-worktrees <dir>",
+		Use:   "set-worktrees <dir>...",
 		Short: "Set where the planned worktrees are (on a terminal, after you confirm)",
 		Long: `Set where the worktrees of planned pull requests are, as p and P of the cross-repo
-view do: the registration's default ([planned] worktrees, a path relative to each
-repository such as .worktrees), or with --repo that repository's own (relative, ".",
-or an absolute folder for a name.git bare repository). "" sets none. It runs only on a
-terminal and shows what it would set first; type y.`,
+view do: the registration's default ([planned] worktrees, one path relative to each
+repository such as .worktrees), or with --repo that repository's own places. A normal
+repository takes one relative path; a bare repository with .git or .bare takes up to 8
+places (".", relative or absolute), looked in after the folder itself; a name.git bare
+repository takes up to 8 absolute folders. --add puts the places after those set now
+instead of replacing them. "" alone sets none. It runs only on a terminal and shows the
+places now and after first; type y.`,
 		Example: `  yugao repos set-worktrees .worktrees
-  yugao repos set-worktrees --repo acme/infra .`,
-		Args: cobra.ExactArgs(1),
+  yugao repos set-worktrees --repo acme/infra .
+  yugao repos set-worktrees --repo acme/infra --add /Users/u/ghq/github.com/acme`,
+		Args: cobra.MinimumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			lang := Lang(cmd)
+			switch {
+			case repo == "" && len(args) > 1:
+				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tReposWTMany)}
+			case repo == "" && add:
+				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tReposWTAdd)}
+			}
 			s, err := r.writing(cmd)
 			if err != nil {
 				return err
 			}
-			var p *app.RepoPick
-			what := tReposWTDefault.In(Lang(cmd))
-			if repo != "" {
-				got, err := s.Pick(cmd.Context(), repo)
-				if err != nil {
-					return usageCode(err)
+			if repo == "" {
+				dir := oneLine(args[0])
+				if dir == "" {
+					dir = tReposWTNone.In(lang)
 				}
-				p, what = &got, got.Shown
+				fmt.Fprintln(out(cmd), tReposWTHead.F(lang, dir))
+				fmt.Fprintf(out(cmd), "  %s\n", tReposWTDefault.In(lang))
+				return r.commit(cmd, s, func(leave bool) error { return s.SetPlace(cmd.Context(), nil, args[:1], leave) })
 			}
-			dir := oneLine(args[0])
-			if dir == "" {
-				dir = tReposWTNone.In(Lang(cmd))
+			p, err := s.Pick(cmd.Context(), repo)
+			if err != nil {
+				return usageCode(err)
 			}
-			fmt.Fprintln(out(cmd), tReposWTHead.F(Lang(cmd), dir))
-			fmt.Fprintf(out(cmd), "  %s\n", what)
-			return r.commit(cmd, s, func(leave bool) error { return s.SetPlace(cmd.Context(), p, args[0], leave) })
+			plan, err := s.PlanPlace(cmd.Context(), p, args, add)
+			if err != nil {
+				return usageCode(err)
+			}
+			w := out(cmd)
+			fmt.Fprintln(w, tReposWTRepoHead.In(lang))
+			fmt.Fprintf(w, "  %s\n", p.Shown)
+			fmt.Fprintln(w, "  "+tReposWTNow.F(lang, placesText(lang, plan.Now)))
+			fmt.Fprintln(w, "  "+tReposWTNext.F(lang, placesText(lang, plan.Next)))
+			if len(plan.Next) > 1 {
+				fmt.Fprintln(w, "  "+tReposWTOld.In(lang))
+			}
+			if plan.MCPOff {
+				fmt.Fprintln(w, "  "+tReposWTMCPOff.In(lang))
+			}
+			return r.commit(cmd, s, func(leave bool) error { return s.SetPlace(cmd.Context(), &p, plan.Next, leave) })
 		},
 	}
-	cmd.Flags().StringVar(&repo, "repo", "", "set the place of this registered repository (owner/name, name or path) instead of the default")
+	cmd.Flags().StringVar(&repo, "repo", "", "set the places of this registered repository (owner/name, name or path) instead of the default")
+	cmd.Flags().BoolVar(&add, "add", false, "with --repo: put the places after those set now")
 	return cmd
+}
+
+// placesText is places as the confirmation shows them, whole (absolute paths too) and
+// made safe: joined with " , ", or (none).
+func placesText(lang i18n.Lang, places []string) string {
+	if len(places) == 0 {
+		return tReposWTNone.In(lang)
+	}
+	shown := make([]string, len(places))
+	for i, p := range places {
+		shown[i] = oneLine(termsafe.Visible(p))
+	}
+	return strings.Join(shown, " , ")
 }
 
 func (r *reposCmd) get() *cobra.Command {

@@ -47,7 +47,7 @@ func register(t *testing.T, cs *CrossServices, b *gitfixture.Bare, place string)
 		t.Fatal(err)
 	}
 	if place != "" {
-		if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, place); err != nil {
+		if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{place}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -145,7 +145,7 @@ func TestAttackStartBare(t *testing.T) {
 				t.Errorf("StartBare(registered) = %q, %v", key, err)
 			}
 			if f.form == gitfixture.FormNameGit {
-				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, b.WorktreeDir); err != nil {
+				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{b.WorktreeDir}); err != nil {
 					t.Fatal(err)
 				}
 				if key, err := cs.StartBare(b.Dir); err != nil || key != b.Dir {
@@ -223,7 +223,10 @@ func TestAttackWorktreesRowsAndHostileFolders(t *testing.T) {
 			if !contains(dirs, "feat") || !contains(dirs, "main") {
 				t.Errorf("rows = %v, want feat and main", dirs)
 			}
-			if w.Excluded < 1 {
+			// Form 3's place is absolute: a gitfile that does not name this repository is
+			// not a candidate, so not counted (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md
+			// 3 章 の 5).
+			if f.form != gitfixture.FormNameGit && w.Excluded < 1 {
 				t.Errorf("Excluded = %d, the foreign gitfile was not counted", w.Excluded)
 			}
 			if w.Head.String() != "main" {
@@ -446,7 +449,7 @@ func TestAttackPlannedBareForms(t *testing.T) {
 				if got := branches(); len(got) != 0 {
 					t.Errorf("form 3 without a place: rows %v", got)
 				}
-				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, b.WorktreeDir); err != nil {
+				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{b.WorktreeDir}); err != nil {
 					t.Fatal(err)
 				}
 			}
@@ -465,9 +468,10 @@ func TestAttackPlannedBareForms(t *testing.T) {
 	}
 }
 
-// p's place: a relative place for forms 1 and 2, an absolute one for form 3, the wrong
-// shape is ErrRepoPlaceForm and writes nothing; "" takes the value away; only the user
-// writes it.
+// p's place: a relative (or absolute) place for forms 1 and 2, an absolute one for form 3;
+// form 3's relative place is ErrRepoPlaceForm, a place of the wrong form is refused for
+// every form, and neither writes anything; "" takes the value away; only the user writes
+// it.
 func TestAttackSetRepoWorktreesForms(t *testing.T) {
 	t.Parallel()
 	for _, f := range attackForms {
@@ -476,14 +480,15 @@ func TestAttackSetRepoWorktreesForms(t *testing.T) {
 			b := gitfixture.NewBare(t, f.form)
 			cs := crossFor(t, b)
 			register(t, cs, b, "")
-			right, wrong := "wt-place", "/abs/place"
+			right, wrong := "wt-place", "../place"
 			if f.form == gitfixture.FormNameGit {
 				right, wrong = b.WorktreeDir, "rel/place"
 			}
-			if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, wrong); !errors.Is(err, app.ErrRepoPlaceForm) {
+			err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{wrong})
+			if err == nil || (f.form == gitfixture.FormNameGit && !errors.Is(err, app.ErrRepoPlaceForm)) {
 				t.Errorf("wrong shape %q: %v", wrong, err)
 			}
-			if err := cs.Cross.SetRepoWorktrees(ctx, agent, b.Dir, right); err == nil {
+			if err := cs.Cross.SetRepoWorktrees(ctx, agent, b.Dir, []string{right}); err == nil {
 				t.Error("an agent set the place")
 			}
 			read := func() string {
@@ -493,13 +498,13 @@ func TestAttackSetRepoWorktreesForms(t *testing.T) {
 			if strings.Contains(read(), wrong) || strings.Contains(read(), right) {
 				t.Errorf("repos.toml holds a refused place:\n%s", read())
 			}
-			if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, right); err != nil {
+			if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{right}); err != nil {
 				t.Fatal(err)
 			}
 			if !strings.Contains(read(), right) {
 				t.Errorf("repos.toml lacks %s:\n%s", right, read())
 			}
-			if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, ""); err != nil {
+			if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir, []string{""}); err != nil {
 				t.Fatal(err)
 			}
 			if strings.Contains(read(), right) {
@@ -507,7 +512,7 @@ func TestAttackSetRepoWorktreesForms(t *testing.T) {
 			}
 			// A key not in the registration is refused, also with "" (nothing written).
 			for _, d := range []string{"", right} {
-				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir+"-gone", d); !errors.Is(err, app.ErrRepoPlaceGone) {
+				if err := cs.Cross.SetRepoWorktrees(ctx, user, b.Dir+"-gone", []string{d}); !errors.Is(err, app.ErrRepoPlaceGone) {
 					t.Errorf("unregistered key with %q: %v, want ErrRepoPlaceGone", d, err)
 				}
 			}

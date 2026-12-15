@@ -312,7 +312,7 @@ sequenceDiagram
 | `yugao repos search <owner\|owner/name> [--json] [--archived]` | owner (org か利用者) のリポジトリを GitHub から読みます (push の新しい順、1,000 件まで)。手元にあるか (ghq の root の下を引きます) と、登録済みかの印つき |
 | `yugao repos add <owner/name>... [--path <dir>]` | 登録します。ghq の root の下で場所を引き、あればそのフォルダを、無ければ場所なし (「手元にありません」) で書きます。2 か所にあるときは `--path` で選びます。GitHub は読みません |
 | `yugao repos remove <owner/name\|name\|path>` | 登録から外します。フォルダと store はそのままです |
-| `yugao repos set-worktrees [--repo <owner/name\|name\|path>] <dir>` | PR 予定の worktree の場所 (横断の画面の `p`・`P`)。`--repo` が無ければ登録の既定 (`[planned] worktrees`)。`""` で無しに |
+| `yugao repos set-worktrees [--repo <owner/name\|name\|path> [--add]] <dir>...` | PR 予定の worktree の場所 (横断の画面の `p`・`P`)。`--repo` が無ければ登録の既定 (`[planned] worktrees`、1 か所だけ)。`--repo` では、ふつうのリポジトリは相対 1 か所、bare の `.git`・`.bare` は `.`・相対・絶対を 8 か所まで (直下はいつも探す)、`name.git` は絶対パスを 8 か所まで。`--add` で今の場所の後ろに足す (無ければ全体を置き換える)。確認に今の場所 (`今:`) と書いたあとの場所 (`次:`) を全部出し、2 か所以上なら「古い yugao では repos.toml を読めなくなります」、`config.toml` への道筋を含めば「MCP の [mcp] repos が使えなくなります」も出す。`""` 1 つで無しに (ほかと一緒には渡せない) |
 | `yugao repos get <owner/name>` | 登録して `ghq get` で取ってきて、取ってきた場所を登録に書きます |
 
 - `search` は利用者のトークン (`gh auth token`) で GitHub を読むだけです。同じ owner は 60 秒あけ (時刻は `$XDG_STATE_HOME/yugao/repos-read.json` に、owner の名前 (小文字) と時刻だけを持ちます。読んだリポジトリは書きません)、GitHub の上限の休みの間は読みません。GraphQL の問い合わせ 1 回を、エージェントの GitHub の読み (1 時間 30 回、`agent-sync.json`) の 1 回に数えます。archived は `--archived` のときだけ出し (隠した数は `hidden_archived`)、disabled・locked は出しません。

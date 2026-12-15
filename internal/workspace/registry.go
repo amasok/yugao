@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"slices"
 	"sort"
 	"strings"
 
@@ -32,13 +33,21 @@ const (
 	reposVersion = 1
 )
 
+// MaxPlaces is how many places of worktrees an entry may have (openspec/changes/
+// mcp-repos-bare design.md 1 章), counted as written.
+const MaxPlaces = 8
+
+// Places are where a registered repository's worktrees are, in the order written (none
+// for the default): each "." , a relative ValidWorktrees, or an absolute path.
+type Places []string
+
 // Entry is a registered repository: its GitHub owner/name ("" when it is none) and the
 // real path of its folder P chosen when it was registered ("" when it is not here).
-// Worktrees is where its worktrees are ("" for the default).
+// Worktrees is where its worktrees are (none for the default).
 type Entry struct {
 	GitHub    string
 	Path      string
-	Worktrees string
+	Worktrees Places
 	// Duplicate is set by Load when another entry's path is the same repository (the same
 	// common directory): neither is read (design.md 1.1).
 	Duplicate bool
@@ -56,7 +65,17 @@ func (e Entry) Key() string {
 type Registry struct {
 	dir  string
 	home string // the user's home folder ("": none), refused as an entry's path
-	p    *probe // how its files and the entries' folders are looked at
+	// state is yugao's state folder ("": not known): an absolute place of worktrees that
+	// holds it is not looked in (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章).
+	state string
+	p     *probe // how its files and the entries' folders are looked at
+}
+
+// WithStateDir has r refuse also the places of worktrees that hold yugao's state folder
+// dir, and gives r.
+func (r *Registry) WithStateDir(dir string) *Registry {
+	r.state = dir
+	return r
 }
 
 // NewRegistry is the registration kept in dir ($XDG_CONFIG_HOME/yugao), for the user whose
@@ -108,9 +127,64 @@ type plannedDoc struct {
 }
 
 type reposEntry struct {
-	GitHub    string `toml:"github,omitempty"`
-	Path      string `toml:"path,omitempty"`
-	Worktrees string `toml:"worktrees,omitempty"`
+	GitHub string `toml:"github,omitempty"`
+	Path   string `toml:"path,omitempty"`
+	// Worktrees is a string (one place) or an array of strings (design.md 1 章): read
+	// with placesOf, written with placesValue.
+	Worktrees any `toml:"worktrees,omitempty"`
+}
+
+// placesOf are the places v (an entry's worktrees as read) holds: none for nothing or "",
+// one for a string, those of an array of at most MaxPlaces non-empty strings. Another type,
+// an empty string in an array or more than MaxPlaces is not of the form (false).
+func placesOf(v any) (Places, bool) {
+	var all []string
+	switch x := v.(type) {
+	case nil:
+		return nil, true
+	case string:
+		if x == "" {
+			return nil, true
+		}
+		return Places{x}, true
+	case []string:
+		all = x
+	case []any:
+		for _, it := range x {
+			s, ok := it.(string)
+			if !ok {
+				return nil, false
+			}
+			all = append(all, s)
+		}
+	default:
+		return nil, false
+	}
+	if len(all) > MaxPlaces {
+		return nil, false
+	}
+	var out Places
+	for _, s := range all {
+		if s == "" {
+			return nil, false
+		}
+		if !slices.ContainsFunc(out, func(o string) bool { return samePath(o, s) }) {
+			out = append(out, s)
+		}
+	}
+	return out, true
+}
+
+// placesValue is how ps is written (design.md 1 章): nothing for none, a string for one,
+// an array for more.
+func placesValue(ps Places) any {
+	switch len(ps) {
+	case 0:
+		return nil
+	case 1:
+		return ps[0]
+	}
+	return []string(slices.Clone(ps))
 }
 
 // ValidRepoGitHub reports whether s may be an entry's github (design.md 1.1): ValidGitHub,
@@ -264,7 +338,12 @@ func (r *Registry) entries(d reposDoc) Entries {
 
 // checkEntry is e as an Entry, and whether it is of the right form.
 func (r *Registry) checkEntry(e reposEntry) (Entry, bool) {
-	x := Entry{GitHub: e.GitHub, Path: e.Path, Worktrees: e.Worktrees}
+	x := Entry{GitHub: e.GitHub, Path: e.Path}
+	ps, ok := placesOf(e.Worktrees)
+	if !ok {
+		return x, false
+	}
+	x.Worktrees = ps
 	switch {
 	case x.GitHub == "" && x.Path == "":
 		return x, false
@@ -272,8 +351,11 @@ func (r *Registry) checkEntry(e reposEntry) (Entry, bool) {
 		return x, false
 	case x.Path != "" && !r.validPath(x.Path):
 		return x, false
-	case !r.validEntryWorktrees(x.Worktrees):
-		return x, false
+	}
+	for _, p := range ps {
+		if !r.validEntryWorktrees(p) {
+			return x, false
+		}
 	}
 	return x, true
 }
@@ -404,7 +486,10 @@ func (r *Registry) fromFolders() ([]Entry, Unmovable) {
 			}
 			names[k] = true
 			n++
-			x := Entry{GitHub: rd.GitHub, Path: filepath.Join(fd.Path, rd.Name), Worktrees: wt}
+			x := Entry{GitHub: rd.GitHub, Path: filepath.Join(fd.Path, rd.Name)}
+			if wt != "" {
+				x.Worktrees = Places{wt}
+			}
 			if x.GitHub != "" && !ValidRepoGitHub(x.GitHub) || !r.validPath(x.Path) || r.insideAny([]Entry{x}) != "" {
 				u.Bad++
 				continue
@@ -445,7 +530,10 @@ func (e *UnmovableError) Localize(l i18n.Lang) string {
 // another entry's is refused. leave says what of folders.toml cannot be moved may be left
 // when this is the first write (else that is an *UnmovableError).
 func (r *Registry) Add(e Entry, leave bool) error {
-	x, ok := r.checkEntry(reposEntry{GitHub: e.GitHub, Path: e.Path, Worktrees: e.Worktrees})
+	if len(e.Worktrees) > MaxPlaces {
+		return i18n.Errorf(tBadEntry, termsafe.Visible(e.Key()))
+	}
+	x, ok := r.checkEntry(reposEntry{GitHub: e.GitHub, Path: e.Path, Worktrees: placesValue(e.Worktrees)})
 	if !ok {
 		return i18n.Errorf(tBadEntry, termsafe.Visible(e.Key()))
 	}
@@ -477,7 +565,7 @@ func (r *Registry) Add(e Entry, leave bool) error {
 		if len(d.Repo) >= MaxRegistry {
 			return i18n.Errorf(tTooManyEntries, MaxRegistry)
 		}
-		d.Repo = append(d.Repo, reposEntry{GitHub: x.GitHub, Path: x.Path, Worktrees: x.Worktrees})
+		d.Repo = append(d.Repo, reposEntry{GitHub: x.GitHub, Path: x.Path, Worktrees: placesValue(x.Worktrees)})
 		return nil
 	})
 }
@@ -530,16 +618,26 @@ func (r *Registry) Remove(key string, leave bool) error {
 	})
 }
 
-// SetWorktrees sets where the worktrees of the entries whose key is key are
-// (ValidEntryWorktrees; "" for the default).
-func (r *Registry) SetWorktrees(key, dir string, leave bool) error {
-	if !r.validEntryWorktrees(dir) {
-		return i18n.Errorf(tBadWorktrees, termsafe.Visible(dir))
+// SetWorktrees sets where the worktrees of the entries whose key is key are: places, each
+// ValidEntryWorktrees and not "", at most MaxPlaces (none, or one "", for the default).
+// The places' fit to the repository's form is CheckPlaces's.
+func (r *Registry) SetWorktrees(key string, places Places, leave bool) error {
+	if len(places) == 1 && places[0] == "" {
+		places = nil
 	}
+	if len(places) > MaxPlaces {
+		return ErrPlaceMany
+	}
+	for _, p := range places {
+		if p == "" || !r.validEntryWorktrees(p) {
+			return i18n.Errorf(tBadWorktrees, termsafe.Visible(p))
+		}
+	}
+	ps, _ := placesOf([]string(places))
 	return r.change(leave, func(d *reposDoc) error {
 		for i, e := range d.Repo {
 			if (Entry{GitHub: e.GitHub, Path: e.Path}).Key() == key {
-				d.Repo[i].Worktrees = dir
+				d.Repo[i].Worktrees = placesValue(ps)
 			}
 		}
 		return nil
@@ -591,7 +689,7 @@ func (r *Registry) change(leave bool, fn func(*reposDoc) error) error {
 		}
 		d = reposDoc{}
 		for _, e := range es {
-			d.Repo = append(d.Repo, reposEntry{GitHub: e.GitHub, Path: e.Path, Worktrees: e.Worktrees})
+			d.Repo = append(d.Repo, reposEntry{GitHub: e.GitHub, Path: e.Path, Worktrees: placesValue(e.Worktrees)})
 		}
 	case err != nil:
 		return i18n.Errorf(tReposUnreadable, termsafe.ErrorText(err))

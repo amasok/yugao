@@ -216,7 +216,7 @@ func TestHostAttackNameGitPlaceInsideItself(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	for _, place := range []string{b.Dir, filepath.Join(b.Dir, "refs"), filepath.Join(b.Dir, "worktrees")} {
-		w, err := RepoWorktrees(b.Dir, place, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := RepoWorktrees(b.Dir, pl(place), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err == nil && (len(w.List) != 0 || len(w.Planned()) != 0) {
 			t.Errorf("place %s: %+v", place, w)
 		}
@@ -245,7 +245,7 @@ func TestHostAttackHeadSpellings(t *testing.T) {
 	for body, want := range cases {
 		b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 		os.WriteFile(filepath.Join(b.Common, "HEAD"), []byte(body), 0o644)
-		w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -272,7 +272,7 @@ func TestHostAttackHeadKinds(t *testing.T) {
 		os.Remove(p)
 		mk(p)
 		done := make(chan Worktrees, 1)
-		go func() { w, _ := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS())); done <- w }()
+		go func() { w, _ := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); done <- w }()
 		select {
 		case w := <-done:
 			if w.Head != "" {
@@ -290,7 +290,7 @@ func TestHostAttackBareWorktreeAliases(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	os.Symlink(filepath.Join(b.Dir, "feat"), filepath.Join(b.Dir, "alias"))
-	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -302,7 +302,7 @@ func TestHostAttackBareWorktreeAliases(t *testing.T) {
 	os.Mkdir(cp, 0o755)
 	g, _ := os.ReadFile(filepath.Join(b.Dir, "feat", ".git"))
 	os.WriteFile(filepath.Join(cp, ".git"), g, 0o644)
-	w, err = RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err = RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -452,7 +452,7 @@ func TestHostAttackChangeRefused(t *testing.T) {
 	if err := x.r.Remove("a/b", true); err == nil {
 		t.Error("Remove wrote over a broken registration")
 	}
-	if err := x.r.SetWorktrees("a/b", ".wt", true); err == nil {
+	if err := x.r.SetWorktrees("a/b", pl(".wt"), true); err == nil {
 		t.Error("SetWorktrees wrote over a broken registration")
 	}
 	if err := x.r.SetPlanned(".wt", true); err == nil {
@@ -463,7 +463,7 @@ func TestHostAttackChangeRefused(t *testing.T) {
 	}
 	y := newReg(t)
 	for _, bad := range []string{"../x", "/", "/a/../b", "a/", "/a/", "a\x1bb", ".git", ".git/x"} {
-		if err := y.r.SetWorktrees("a/b", bad, true); err == nil {
+		if err := y.r.SetWorktrees("a/b", pl(bad), true); err == nil {
 			t.Errorf("SetWorktrees accepted %q", bad)
 		}
 	}
@@ -625,7 +625,7 @@ func TestAttackHostSetWorktreesControl(t *testing.T) {
 	t.Parallel()
 	x := newReg(t)
 	for _, s := range []string{"/a\nb", "/a\rb", "/a\x1bb", "/a\x7fb"} {
-		if err := x.r.SetWorktrees("a/b", s, true); err == nil {
+		if err := x.r.SetWorktrees("a/b", pl(s), true); err == nil {
 			t.Errorf("SetWorktrees accepted %q", s)
 		}
 		if ValidEntryWorktrees(s, os.Getenv("HOME")) {

@@ -158,10 +158,15 @@ func (r *ReposServices) List(ctx context.Context) (readmodel.RegisteredRepos, er
 		if row.Key == "" {
 			row.Key = row.Name
 		}
-		if filepath.IsAbs(e.Worktrees) {
-			row.WorktreesAbsolute = true
-		} else {
-			row.Worktrees = termsafe.Visible(e.Worktrees)
+		// The first relative place, and whether one is absolute (design.md 7 章): the keys
+		// are as before, and no absolute path is given.
+		for _, p := range e.Worktrees {
+			switch {
+			case filepath.IsAbs(p):
+				row.WorktreesAbsolute = true
+			case row.Worktrees == "":
+				row.Worktrees = termsafe.Visible(p)
+			}
 		}
 		c, err := peek.Peek(ctx, e.Key())
 		if err != nil {
@@ -411,13 +416,54 @@ func (r *ReposServices) UnregisterRepo(_ context.Context, p app.RepoPick, leave 
 	return r.reg.Remove(p.Key, leave)
 }
 
-// SetPlace sets where the worktrees are: of p, or the default ([planned] worktrees)
-// when p is nil; dir "" for none.
-func (r *ReposServices) SetPlace(_ context.Context, p *app.RepoPick, dir string, leave bool) error {
-	if p == nil {
-		return r.reg.SetPlanned(dir, leave)
+// PlanPlace is what SetPlace would write for p's places of worktrees
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 4.2): places in place of those now, or
+// after them with add (those there already not added again), checked as they would be
+// written (placeChecker). One "" alone is none (the default again); "" among others is of
+// the wrong form.
+func (r *ReposServices) PlanPlace(_ context.Context, p app.RepoPick, places []string, add bool) (app.PlacePlan, error) {
+	e, ok := r.book.Lookup(p.Key)
+	if !ok {
+		return app.PlacePlan{}, app.ErrRepoPlaceGone
 	}
-	return r.reg.SetWorktrees(p.Key, dir, leave)
+	out := app.PlacePlan{Now: slices.Clone(e.Worktrees)}
+	if len(places) > 1 && slices.Contains(places, "") || add && slices.Contains(places, "") {
+		return app.PlacePlan{}, &app.UsageError{Err: app.ErrRepoPlaceMany}
+	}
+	if add {
+		out.Next = slices.Clone(out.Now)
+	}
+	for _, pl := range places {
+		if pl != "" && !slices.Contains(out.Next, pl) {
+			out.Next = append(out.Next, pl)
+		}
+	}
+	c, err := (&placeChecker{o: r.o}).check(e, out.Next)
+	if err != nil {
+		return app.PlacePlan{}, &app.UsageError{Err: err}
+	}
+	out.PlaceCheck = c
+	return out, nil
+}
+
+// SetPlace sets where the worktrees are: of p (places, checked again; none for the
+// default), or the default ([planned] worktrees, one relative place or "" for none) when
+// p is nil.
+func (r *ReposServices) SetPlace(_ context.Context, p *app.RepoPick, places []string, leave bool) error {
+	if p == nil {
+		if len(places) != 1 {
+			return &app.UsageError{Err: app.ErrRepoPlaceForm}
+		}
+		return r.reg.SetPlanned(places[0], leave)
+	}
+	e, ok := r.book.Lookup(p.Key)
+	if !ok {
+		return app.ErrRepoPlaceGone
+	}
+	if _, err := (&placeChecker{o: r.o}).check(e, places); err != nil {
+		return err
+	}
+	return r.reg.SetWorktrees(p.Key, places, leave)
 }
 
 // PlanGet is what `yugao repos get` would run for gh (design-github.md 3・4 章): where

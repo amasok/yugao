@@ -298,7 +298,7 @@ func TestRepoWorktreesBareForms(t *testing.T) {
 	t.Parallel()
 	for _, form := range []int{gitfixture.FormDotGit, gitfixture.FormDotBare} {
 		b := gitfixture.NewBare(t, form)
-		w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if got := listOf(t, w, err); got != "feat=feat/x,main=main" {
 			t.Errorf("form %d: %q", form, got)
 		}
@@ -308,15 +308,16 @@ func TestRepoWorktreesBareForms(t *testing.T) {
 		if p := w.Planned(); len(p) != 1 || p[0].Branch != "feat/x" {
 			t.Errorf("form %d: planned %+v", form, p)
 		}
-		w2, err := RepoWorktrees(b.Dir, ".", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		w2, err := RepoWorktrees(b.Dir, pl("."), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 		if listOf(t, w2, err) != "feat=feat/x,main=main" {
 			t.Errorf("form %d with .: %+v", form, w2)
 		}
-		// The entry's place wins: worktrees under P/wt only.
+		// The entry's place is looked in after P itself (openspec/changes/archive/2026-12-15-mcp-repos-bare
+		// design.md 1 章).
 		b.WorktreeDir = filepath.Join(b.Dir, "wt")
 		b.AddWorktree("third", "third", true)
-		w3, err := RepoWorktrees(b.Dir, "wt", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
-		if got := listOf(t, w3, err); got != "wt/third=third" {
+		w3, err := RepoWorktrees(b.Dir, pl("wt"), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+		if got := listOf(t, w3, err); got != "feat=feat/x,main=main,wt/third=third" {
 			t.Errorf("form %d with wt: %q", form, got)
 		}
 	}
@@ -330,7 +331,7 @@ func TestRepoWorktreesDotBareUndotted(t *testing.T) {
 		t.Fatal(err)
 	}
 	os.WriteFile(filepath.Join(b.Dir, ".git"), []byte("gitdir: bare\n"), 0o644)
-	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -344,10 +345,10 @@ func TestRepoWorktreesDotBareUndotted(t *testing.T) {
 func TestRepoWorktreesNameGit(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
-	if _, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS())); !strings.Contains(repoErr(t, err), "p で決めて") {
+	if _, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); !strings.Contains(repoErr(t, err), "p で決めて") {
 		t.Errorf("no place: %v", err)
 	}
-	w, err := RepoWorktrees(b.Dir, b.WorktreeDir, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, pl(b.WorktreeDir), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	want := filepath.Join(b.WorktreeDir, "feat") + "=feat/x," + filepath.Join(b.WorktreeDir, "main") + "=main"
 	if got := listOf(t, w, err); got != want {
 		t.Errorf("got %q, want %q", got, want)
@@ -356,18 +357,18 @@ func TestRepoWorktreesNameGit(t *testing.T) {
 		t.Errorf("head %q", w.Head)
 	}
 	for _, bad := range []string{"relative", "/", b.WorktreeDir + "/", b.WorktreeDir + "/../x"} {
-		if _, err := RepoWorktrees(b.Dir, bad, os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
+		if _, err := RepoWorktrees(b.Dir, pl(bad), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
 			t.Errorf("place %q accepted", bad)
 		}
 	}
 	// A place through a link is not used.
 	link := b.WorktreeDir + "-link"
 	os.Symlink(b.WorktreeDir, link)
-	if _, err := RepoWorktrees(b.Dir, link, os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
+	if _, err := RepoWorktrees(b.Dir, pl(link), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err == nil {
 		t.Error("a linked place accepted")
 	}
 	// A place not made yet is no worktree.
-	if w, err := RepoWorktrees(b.Dir, b.WorktreeDir+"-none", os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err != nil || len(w.List) != 0 {
+	if w, err := RepoWorktrees(b.Dir, pl(b.WorktreeDir+"-none"), os.Getenv("HOME"), xdg.ConfigDir(env.OS())); err != nil || len(w.List) != 0 {
 		t.Errorf("missing place: %+v, %v", w, err)
 	}
 }
@@ -390,7 +391,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 	b := gitfixture.NewBare(t, gitfixture.FormNameGit)
 	// Even before cfg exists on disk, cfg and cfg/wt are refused as *RepoError.
 	for _, bad := range []string{home, cfg, filepath.Join(cfg, "wt"), filepath.Join(base, "esc\x1b")} {
-		if _, err := RepoWorktrees(b.Dir, bad, home, cfg); err == nil {
+		if _, err := RepoWorktrees(b.Dir, pl(bad), home, cfg); err == nil {
 			t.Errorf("place %q accepted", bad)
 		} else {
 			repoErr(t, err)
@@ -413,7 +414,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 		badPlaces = append(badPlaces, strings.ToUpper(cfg), filepath.Join(strings.ToUpper(cfg), "wt"))
 	}
 	for _, bad := range badPlaces {
-		if _, err := RepoWorktrees(b.Dir, bad, home, cfg); err == nil {
+		if _, err := RepoWorktrees(b.Dir, pl(bad), home, cfg); err == nil {
 			t.Errorf("place %q accepted", bad)
 		} else {
 			repoErr(t, err)
@@ -423,7 +424,7 @@ func TestRepoWorktreesNameGitHomeAndSettings(t *testing.T) {
 	inHome := filepath.Join(home, "wt")
 	b.WorktreeDir = inHome
 	b.AddWorktree("topic", "topic", true)
-	w, err := RepoWorktrees(b.Dir, inHome, home, cfg)
+	w, err := RepoWorktrees(b.Dir, pl(inHome), home, cfg)
 	if got := listOf(t, w, err); got != filepath.Join(inHome, "topic")+"=topic" {
 		t.Errorf("inHome: %q", got)
 	}
@@ -442,7 +443,7 @@ func TestRepoWorktreesBareAttacks(t *testing.T) {
 	// A record in G for a worktree elsewhere (no folder right under P).
 	b.WorktreeDir = filepath.Join(filepath.Dir(b.Dir), "elsewhere")
 	b.AddWorktree("far", "far", true)
-	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if got := listOf(t, w, err); got != "feat=feat/x,main=main" {
 		t.Errorf("got %q", got)
 	}
@@ -456,7 +457,7 @@ func TestRepoWorktreesHeadUnreadable(t *testing.T) {
 	t.Parallel()
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
 	os.WriteFile(filepath.Join(b.Common, "HEAD"), []byte(strings.Repeat("x", 300)), 0o644)
-	w, err := RepoWorktrees(b.Dir, "", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err := RepoWorktrees(b.Dir, pl(""), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -465,7 +466,7 @@ func TestRepoWorktreesHeadUnreadable(t *testing.T) {
 	}
 	n := gitfixture.New(t)
 	n.Git("worktree", "add", "-q", "-b", "x", filepath.Join(".worktrees", "x"))
-	w, err = RepoWorktrees(n.Dir, ".worktrees", os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	w, err = RepoWorktrees(n.Dir, pl(".worktrees"), os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
 	if err != nil || w.Head != "" || len(w.Planned()) != 1 {
 		t.Errorf("normal: %+v, %v", w, err)
 	}

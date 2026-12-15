@@ -57,7 +57,7 @@ func (tuiFixedFolders) Scan(context.Context) (app.Candidates, error)    { return
 func (tuiFixedFolders) Add(context.Context, []app.RegisteredRepo) error { return nil }
 func (tuiFixedFolders) Remove(context.Context, string) error            { return nil }
 func (tuiFixedFolders) SetWorktrees(context.Context, string) error      { return nil }
-func (tuiFixedFolders) Worktrees(context.Context, string, string) (app.Worktrees, error) {
+func (tuiFixedFolders) Worktrees(context.Context, string, []string) (app.Worktrees, error) {
 	return app.Worktrees{}, nil
 }
 

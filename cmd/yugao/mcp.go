@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"os"
 
@@ -41,7 +42,8 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 // mcpCommand is `yugao mcp`: the MCP server on stdio, on the repository of the current
 // directory (design.md 6 章).
 func mcpCommand(e env.Env) *cobra.Command {
-	return &cobra.Command{
+	var toolPrefix string
+	cmd := &cobra.Command{
 		Use:   "mcp",
 		Short: "Run the MCP server for agents (stdio)",
 		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
@@ -53,24 +55,54 @@ add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and re
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
 sends anything to GitHub without the user's approval in the TUI.
 
+With --tool-prefix P, every tool's and prompt's name is shown and called as P + name
+(e.g. yugao_start_review), and the tool names in descriptions, instructions, errors and
+results' guides follow; a name without P is refused as an unknown tool. Use it when a
+gateway lists the tools of several servers together (Docker Sandboxes: sbx mcp add
+yugao --command <path to yugao> --args "mcp,--tool-prefix,yugao_" ...). Rewrite the
+client's per-tool permission rules (deny first) and hooks' matchers for the new names.
+The author, the limits and the records keep the names without P.
+
 Register it with the agent's MCP client; it is not meant to be run by hand.`,
-		Example: `  claude mcp add yugao -- yugao mcp`,
-		Args:    cobra.NoArgs,
+		Example: `  claude mcp add yugao -- yugao mcp
+  claude mcp add yugao -- yugao mcp --tool-prefix yugao_`,
+		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
+			// The prefix is checked before anything is opened (openspec/changes/
+			// archive/2026-12-15-mcp-tool-prefix design.md 1 章).
+			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
+			if err != nil {
+				return err
+			}
 			dir, err := os.Getwd()
 			if err != nil {
 				return err
 			}
-			srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd)} // (decided once, at the start: design.md 4.2)
-			closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
+			srv, closeAll, err := prepareMCP(cmd, e, dir, prefix)
 			if err != nil {
 				return err
 			}
 			defer closeAll()
-			srv.OpenPage = mcpOpenPage(e)
 			return srv.Run(cmd.Context())
 		},
 	}
+	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
+	return cmd
+}
+
+// prepareMCP is the server of `yugao mcp` in dir, with the prefix prefix, ready to run.
+// With a prefix, it says the names on standard error first.
+func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.ToolPrefix) (*mcpserver.Server, func(), error) {
+	srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd), ToolPrefix: prefix} // (decided once, at the start: design.md 4.2)
+	if n := prefix.Notice(srv.Lang); n != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), n)
+	}
+	closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
+	if err != nil {
+		return nil, nil, err
+	}
+	srv.OpenPage = mcpOpenPage(e)
+	return srv, closeAll, nil
 }
 
 // openMCP gives srv the repository dir is in and the other repositories the settings'
@@ -129,8 +161,8 @@ type mcpRepoBook struct{ m *wire.MCPRepos }
 
 func (b mcpRepoBook) Enabled() bool { return b.m.Enabled() }
 
-func (b mcpRepoBook) Lookup(ctx context.Context, repo string, write bool) (mcpserver.Face, func(), error) {
-	s, release, err := b.m.Lookup(ctx, repo, write)
+func (b mcpRepoBook) Lookup(ctx context.Context, repo string, t mcpserver.Target, write bool) (mcpserver.Face, func(), error) {
+	s, release, err := b.m.Lookup(ctx, repo, wire.MCPTarget(t), write)
 	if err != nil {
 		return mcpserver.Face{}, nil, err
 	}
