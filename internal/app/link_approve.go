@@ -286,10 +286,10 @@ func (s *Sync) approveLink(ctx context.Context, by actor.Actor, pv readmodel.Lin
 // when the pull request read again is the one pv shows, then the change is synced at once
 // (as L's). A sync's error comes after the link was made.
 func (s *Sync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error) {
-	if err := s.linkMay(by); err != nil {
+	if err := actor.Check(by, actor.OpApproveLink); err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	if by != actor.UserTUI {
+	if by != actor.UserTUI { // the browser approves with its passkey's proof only
 		return readmodel.SyncResult{}, actor.ErrTUIOnly
 	}
 	if err := s.approveLink(ctx, by, pv, pv.Fingerprint, nil); err != nil {
@@ -299,8 +299,24 @@ func (s *Sync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.Lin
 	if err != nil {
 		return readmodel.SyncResult{}, err
 	}
-	return s.syncPR(ctx, by, id)
+	res, err := s.syncPR(ctx, by, id)
+	if err != nil {
+		return res, &LinkedSyncError{Err: err}
+	}
+	return res, nil
 }
+
+// LinkedSyncError is ApproveLink's sync that failed after the link was made: the link
+// stays (an error that is no LinkedSyncError came before anything was written).
+type LinkedSyncError struct{ Err error }
+
+func (e *LinkedSyncError) Error() string { return e.Err.Error() }
+
+// Localize writes the sync's error in l.
+func (e *LinkedSyncError) Localize(l i18n.Lang) string { return i18n.Message(l, e.Err) }
+
+// Unwrap is the sync's error.
+func (e *LinkedSyncError) Unwrap() error { return e.Err }
 
 // DiscardLinkProposal takes away the live link proposal of the change changeRef names (the
 // TUI's d on link_pr, ADR 0112 の 2: discarding is the TUI's). The change stays open.

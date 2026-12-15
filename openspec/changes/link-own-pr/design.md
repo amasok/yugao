@@ -135,7 +135,7 @@ query LinkPR($o: String!, $n: String!, $num: Int!) {
 
 書き手は `actor.OpApproveLink` (user だけ、5.1)。store を読む段 (純粋な関数 `linkGate`、`approval_gate.go`) と GitHub を読む段の 2 つ。開かないときは `LinkBlockedError{Reasons}` で、わけを全部並べる (`whyNot` が展開する)。
 
-**読む先** (GitHub を読む前): `repo_meta` の `owner/name` が、`user:web` で範囲 (`WithScope`) があればその範囲と、無ければ登録のリポジトリ (`Sync.WithRegisteredRepo`。TUI と web の `Sync` にも配線する) と同じときだけ読む。登録が無い・違うときは `ErrTheirsUnregistered` (今の文) で開かない。`repo_meta` と案の行は sandbox から書けるので、それだけで読む先を決めない。下の「登録」は、この確かめた `owner/name` を指す。
+**読む先** (GitHub を読む前): `repo_meta` の `owner/name` が、`user:web` で範囲 (`WithScope`) があればその範囲と、無ければ登録のリポジトリ (`Sync.WithRegisteredRepo`。TUI と web の `Sync` にも配線する) と同じときだけ読む。登録が無いときは `ErrLinkUnregistered`、違うときは `LinkBlockedError` (このリポジトリは案の PR のリポジトリと違います) で開かない。`repo_meta` と案の行は sandbox から書けるので、それだけで読む先を決めない。下の「登録」は、この確かめた `owner/name` を指す。
 
 store の段 (`approval show` と `approval list` も同じ判定):
 

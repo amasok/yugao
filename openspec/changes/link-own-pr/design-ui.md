@@ -9,7 +9,7 @@ design.md の続き。文はすべて i18n の組 (`internal/i18n`) で書き、
 案がある変更の概要 (`internal/tui/overview.go`) に 1 行足す。
 
 ```
- 取り込みの案: PR #42「Fix cache eviction」(agent:mcp:claude-code・12/15 10:02)  L で確かめる
+ 取り込みの案: PR #42 (fix-cache → main・agent:mcp:claude-code・12/15 10:02)  L で確かめる
 ```
 
 - `L` は、案があれば確認の画面 (`linkView`、新 `internal/tui/link.go`) を開く。案が無ければ今の `FindLink` の道 (今のまま)。

@@ -77,11 +77,19 @@ func (m *Model) gotLinkPrep(msg linkPrepMsg) tea.Cmd {
 	case errors.As(msg.err, &lb):
 		reopen(m, old, &linkView{reasons: lb.Reasons})
 		m.status = ""
-	case errors.Is(msg.err, context.Canceled):
-		return nil
-	case msg.err != nil:
+	case errors.Is(msg.err, app.ErrLinkUnregistered):
+		// Not to be fixed by waiting: the screen says why, and d discards.
 		reopen(m, old, &linkView{reasons: []string{termsafe.ErrorText(msg.err).String()}})
 		m.status = ""
+	case errors.Is(msg.err, context.Canceled):
+		m.status = ""
+	case msg.err != nil:
+		// Offline, GitHub's limit, a proposal gone: said only, not a reason to discard.
+		if old != nil {
+			m.drop(old)
+		}
+		m.setErr(msg.err)
+		return m.reload()
 	default:
 		reopen(m, old, &linkView{pv: msg.pv})
 		m.status = ""
@@ -210,16 +218,19 @@ func (m *Model) gotLinkApproved(msg linkApprovedMsg) tea.Cmd {
 		lv.busy = false
 		m.drop(lv)
 	}
-	var lb *app.LinkBlockedError
+	var ls *app.LinkedSyncError
 	switch {
+	case msg.err == nil:
+	case errors.As(msg.err, &ls):
+		// Linked; the sync after it failed: as after L.
+		return tea.Batch(m.gotSync(syncMsg{id: msg.id, err: ls.Err, manual: true}), m.reload())
 	case errors.Is(msg.err, app.ErrChanged):
 		m.setErr(errors.New("PR が画面を開いた後に変わりました。L で開き直してください"))
 		return m.reload()
-	case errors.As(msg.err, &lb):
-		// Refused before anything was written (GitHub read again says no).
+	default:
+		// Refused before anything was written.
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	// Linked (or refused before): the sync's result as after L.
-	return tea.Batch(m.gotSync(syncMsg{id: msg.id, res: msg.res, err: msg.err, manual: true}), m.reload())
+	return tea.Batch(m.gotSync(syncMsg{id: msg.id, res: msg.res, manual: true}), m.reload())
 }

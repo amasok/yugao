@@ -267,6 +267,7 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 type fakeLink struct {
 	pv  readmodel.LinkPreview
 	why []string // the screen does not open: why
+	err error    // GitHub is not read (offline, its limit)
 	// moved: GitHub changed between the screen and y (y says ErrChanged).
 	moved bool
 }
@@ -301,6 +302,9 @@ func (s *fakeSync) PrepareLink(_ context.Context, by actor.Actor, id string) (re
 	}
 	if l.why != nil {
 		return readmodel.LinkPreview{}, &app.LinkBlockedError{Reasons: l.why}
+	}
+	if l.err != nil {
+		return readmodel.LinkPreview{}, l.err
 	}
 	return l.pv, nil
 }

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -110,6 +111,22 @@ func TestLinkBlockedDiscards(t *testing.T) {
 		t.Fatalf("after d: state %s, proposal %v", open, proposal)
 	}
 	r.waitUntil("the proposal's line gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "取り込みの案: PR #42") })
+}
+
+// GitHub not read (offline): said on the status only, no screen that offers to discard a
+// proposal that may be right.
+func TestLinkPrepareTransientSaysOnly(t *testing.T) {
+	t.Parallel()
+	r, h, _, l := proposedOnScreen(t)
+	h.q.mu.Lock()
+	l.err = errors.New("GitHub に届きません")
+	h.q.mu.Unlock()
+	r.key("L")
+	r.waitFor("GitHub に届きません")
+	r.waitFor("L で確かめる")
+	if s := r.screen(); strings.Contains(s, "PR を取り込めません") || strings.Contains(s, "d で案を捨てる") {
+		t.Fatalf("a transient failure opened the blocked screen:\n%s", s)
+	}
 }
 
 // Esc goes back to the overview, the proposal kept.
