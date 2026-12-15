@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attack tests of the back from the overview to screen 2 (openspec/changes/cross-repo-first
+// Attack tests of the back from the overview to screen 2 (openspec/changes/archive/2026-12-15-cross-repo-first
 // design.md 4 章, 決めること 7).
 
 // backModel is screen 2 of api (sectionsModel: 2 changes, the others' PRs of three asks).

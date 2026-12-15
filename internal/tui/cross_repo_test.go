@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Screen 2, one repository's pull requests and changes (openspec/changes/cross-repo-first
+// Screen 2, one repository's pull requests and changes (openspec/changes/archive/2026-12-15-cross-repo-first
 // design.md 3 章).
 
 // enterLog records what the view asked to go into; going in fails, so the view stays.

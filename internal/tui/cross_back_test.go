@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Back from the overview to screen 2 (openspec/changes/cross-repo-first design.md 4 章,
+// Back from the overview to screen 2 (openspec/changes/archive/2026-12-15-cross-repo-first design.md 4 章,
 // 決めること 7): the tests of tasks.md 3b.3.
 
 // screen2In is the real store's repository on screen 2, gone into from its change's row.

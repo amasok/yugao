@@ -61,7 +61,7 @@ type CrossRepo struct {
 	TheirsAwaiting map[int]int `json:"-"`
 	// TheirsOpen are the same open changes of other people's pull requests, the newest
 	// first (at most review.MaxOpenTheirs, one per number), with their titles: screen 2
-	// shows those GitHub's list does not have (openspec/changes/cross-repo-first design.md
+	// shows those GitHub's list does not have (openspec/changes/archive/2026-12-15-cross-repo-first design.md
 	// 3.1). TheirsFetch are the numbers of them whose pull request GitHub had a newer head
 	// of when last synced (新しい push, as the list's fetch_needed).
 	TheirsOpen  []TheirsRow  `json:"-"`
@@ -74,6 +74,9 @@ type CrossRepo struct {
 	// GitHub is the registered owner/name when known (""): clones of the same
 	// repository share their Linked in UnlinkedMine.
 	GitHub string `json:"-"`
+	// Summary is the counts of screen 1 of the cross-repo view (SummarizeRepos), there only
+	// in a status (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6).
+	Summary *RepoSummary `json:"summary,omitempty"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.

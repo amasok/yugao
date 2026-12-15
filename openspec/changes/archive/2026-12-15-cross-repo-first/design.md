@@ -148,7 +148,7 @@ design-inrepo.md に分けた (決めること 2 が A のとき)。
 ## 6. まとめの画面・CLI・MCP・web
 
 - **まとめの画面** (決めること 4): 画面 1 の `v` で今の横断の画面をそのまま開く。中身・キー・段・`r`・`u` は今のまま。`esc` (絞り込みが無いとき) で画面 1 に戻る。行の `enter` で入った画面の `esc` は、まとめの画面に戻る。
-- **CLI・MCP** (決めること 6): 画面 1 の数は今の `status --reviews --planned` から全部分かるが、エージェントが同じ「やることのある順」で読めるように、`yugao status --json` の `repos[]` と `get_status` に `summary` を足す (`mine` の印ごとの数・`others` の依頼の数・`awaiting`・`new_push`・`mine_prs`・`planned` と、組を表す `attention` (`failed`・`you`・`agent`・`state`・`none` の文字列。数で出さないのは、あとで組を足しても意味を変えないため))。GitHub の数は `--reviews`、PR 予定の数は `--planned` のときだけで、読んでいない数はキーを出さない。`--repo`・`--author` で絞ったときは、絞ったあとの行から数える (今の `counts` と同じ)。文の出力は変えない。
+- **CLI・MCP** (決めること 6): 画面 1 の数は今の `status --reviews --planned` から全部分かるが、エージェントが同じ「やることのある順」で読めるように、`yugao status --json` の `repos[]` と `get_status` に `summary` を足す (自分の変更の印ごとの数・ほかの人の PR の数 (`theirs_user`・`answered`・`new_push`)・`awaiting`・依頼の数 (`asks`・`asks_you`)・自分の PR (`mine`)・`planned` と、組を表す `attention` (`act`・`you`・`later`・`state`・`nothing` の文字列。数で出さないのは、あとで組を足しても意味を変えないため))。GitHub の数は `--reviews`、PR 予定の数は `--planned` のときだけで、読んでいない数はキーを出さない。`--repo`・`--author` で絞ったときは、絞ったあとの行から数える (今の `counts` と同じ)。文の出力は変えない。
 - **web**: 変えない。横断の `yugao web` は承認待ちの一覧で、既にリポジトリごとの段がある。
 
 ## 7. 決めること

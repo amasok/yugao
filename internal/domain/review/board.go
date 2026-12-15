@@ -37,7 +37,7 @@ type CrossSummary struct {
 	// 返事あり); a number with none is left out.
 	TheirsAwaiting map[int]int64
 	// TheirsOpen are the open changes of other people's pull requests here, the newest
-	// first (at most MaxOpenTheirs; openspec/changes/cross-repo-first tasks 1.1): what the
+	// first (at most MaxOpenTheirs; openspec/changes/archive/2026-12-15-cross-repo-first tasks 1.1): what the
 	// cross-repo view's screen 2 shows of those GitHub's list does not have, and which of
 	// them GitHub has a newer head of.
 	TheirsOpen []CrossTheirs

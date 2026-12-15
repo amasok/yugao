@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Screen 1's counts and order (openspec/changes/cross-repo-first design.md 2.1, tasks 1.2
+// Screen 1's counts and order (openspec/changes/archive/2026-12-15-cross-repo-first design.md 2.1, tasks 1.2
 // and 1.3).
 
 func names(ss []RepoSummary) string {

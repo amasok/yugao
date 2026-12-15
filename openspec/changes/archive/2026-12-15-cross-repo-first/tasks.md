@@ -52,7 +52,7 @@
 
 ## 5. CLI・MCP の集計 (決めること 6 が A のとき)
 
-- [ ] 5.1 `internal/app/status.go`: `SummarizeRepos` を呼んで、`status` の `repos[]` (`readmodel.CrossRepo`) に `summary` (`*RepoSummary`、`json:"summary,omitempty"`) を入れる。GitHub の数は `--reviews`、PR 予定の数は `--planned` のときだけで、読んでいない数はキーを出さない。`--repo`・`--author` で絞ったときは絞ったあとから数える。組は `attention` の文字列
-- [ ] 5.2 `internal/mcpserver`: `get_status` の出力の説明 (schema) に `summary`
-- [ ] 5.3 テスト: `status --json` と `get_status` の `summary` が同じ、TUI の画面 1 の数と同じ (`SummarizeRepos` を共に使う)、`--reviews` なしでは GitHub の数のキーが無い、`internal/readmodel/status_test.go` のキーの一覧
-- [ ] 5.4 文書: `docs/cli.md`・`docs/mcp.md` の `status`・`get_status`、英語版
+- [x] 5.1 `internal/app/status.go`: `SummarizeRepos` を呼んで、`status` の `repos[]` (`readmodel.CrossRepo`) に `summary` (`*RepoSummary`、`json:"summary,omitempty"`) を入れる。GitHub の数は `--reviews`、PR 予定の数は `--planned` のときだけで、読んでいない数はキーを出さない。`--repo`・`--author` で絞ったときは絞ったあとから数える。組は `attention` の文字列
+- [x] 5.2 `internal/mcpserver`: `get_status` の出力の説明 (schema) に `summary`
+- [x] 5.3 テスト: `status --json` と `get_status` の `summary` が同じ、TUI の画面 1 の数と同じ (`SummarizeRepos` を共に使う)、`--reviews` なしでは GitHub の数のキーが無い、`internal/readmodel/status_test.go` のキーの一覧
+- [x] 5.4 文書: `docs/cli.md`・`docs/mcp.md` の `status`・`get_status`、英語版

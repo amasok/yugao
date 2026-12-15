@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of screen 1, the screen to choose a repository, and of the pages around it
-// (openspec/changes/cross-repo-first design.md 2 章).
+// (openspec/changes/archive/2026-12-15-cross-repo-first design.md 2 章).
 
 var (
 	// The heading and the sums on its right (design.md 2.1).

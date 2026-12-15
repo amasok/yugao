@@ -10,7 +10,7 @@ import (
 )
 
 // Screen 2 of the cross-repo view, the screen of one repository's pull requests and
-// changes (openspec/changes/cross-repo-first design.md 3 章): the sections of the summary
+// changes (openspec/changes/archive/2026-12-15-cross-repo-first design.md 3 章): the sections of the summary
 // (sectionsFor with the repository's key: no column of the names, no section of the
 // repositories' states), a state row above them (3.2), the other people's pull requests
 // under review that GitHub's list does not have, and a last row that opens the
