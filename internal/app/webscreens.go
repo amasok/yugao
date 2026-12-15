@@ -363,6 +363,8 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 	case readmodel.ScreenRespond:
 		var pv readmodel.RespondPreview
 		if pv, perr = p.PrepareRespond(ctx, by, change, again); perr == nil {
+			// As the TUI opens it: what the way of sending cannot stack is put out (#168).
+			pv.UnpickBlocked()
 			in.Respond, out.Preview = &pv, pv
 		}
 	case readmodel.ScreenMerge:

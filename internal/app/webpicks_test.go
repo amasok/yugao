@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"reflect"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/readmodel"
@@ -66,11 +67,6 @@ func picks(t *testing.T, ps ...WebPick) WebPicks {
 // What cannot be put is ErrBadPick, and the screen given is not changed.
 func TestApplyWebPicksRefused(t *testing.T) {
 	t.Parallel()
-	pending := pickRespond()
-	pending.SendMode = readmodel.SendPending
-	reviewPending := pickReview()
-	reviewPending.SendMode = readmodel.SendPending
-	reviewPending.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: "h1"}
 	noLink := pickPublish()
 	noLink.TaskLink = ""
 	cases := map[string]struct {
@@ -87,16 +83,12 @@ func TestApplyWebPicksRefused(t *testing.T) {
 		"respond: a line's key":              {pickRespond(), WebPicks{Items: map[string]bool{"line:th_1": false}}},
 		"respond: resolve of the comment":    {pickRespond(), WebPicks{Resolve: map[string]bool{"reply:th_2": true}}},
 		"respond: requested reviewer":        {pickRespond(), WebPicks{Reviewers: map[string]bool{"rv:U_r": true}}},
-		"respond: the body stacked on one":   {pending, WebPicks{Items: map[string]bool{"reply:th_2": true}}},
-		"respond: picked pending, the body":  {pickRespond(), WebPicks{SendMode: readmodel.SendPending, Items: map[string]bool{"reply:th_2": true}}},
 		"respond: a send mode out of table":  {pickRespond(), WebPicks{SendMode: "later"}},
 		"respond: an event":                  {pickRespond(), WebPicks{Event: readmodel.ReviewApprove}},
 		"merge: a method not allowed":        {pickMerge(), WebPicks{Method: "REBASE"}},
 		"merge: a method out of the table":   {pickMerge(), WebPicks{Method: "FAST"}},
 		"merge: a draft":                     {pickMerge(), WebPicks{Draft: new(true)}},
 		"review: a line not sendable":        {pickReview(), WebPicks{Items: map[string]bool{"line:th_l2": true}}},
-		"review: a line stacked on another":  {reviewPending, WebPicks{Items: map[string]bool{"line:th_l1": true}}},
-		"review: the body stacked on one":    {reviewPending, WebPicks{Items: map[string]bool{"body:th_b": true}}},
 		"review: a body key of another":      {pickReview(), WebPicks{Items: map[string]bool{"body:th_l1": false}}},
 		"review: an event out of the table":  {pickReview(), WebPicks{Event: "MERGE"}},
 		"review: a reviewer":                 {pickReview(), WebPicks{Reviewers: map[string]bool{"rv:U_a": true}}},
@@ -295,5 +287,84 @@ func TestWebPicksWith(t *testing.T) {
 	}
 	if !errors.Is(err, ErrBadPick) {
 		t.Errorf("no bound: %d keys", len(w.Items))
+	}
+}
+
+// Put in, then pending picked: what cannot be stacked is put out, as the TUI's p does,
+// not refused. Picking it in again while pending is refused (CheckWebPick, the TUI's space).
+func TestWebPicksPendingAfterPutIn(t *testing.T) {
+	t.Parallel()
+	w := picks(t, WebPick{What: PickItem, Key: "reply:th_2"}, WebPick{What: PickItem, Key: "reply:th_2", On: true},
+		WebPick{What: PickSendMode, Value: readmodel.SendPending})
+	got, err := ApplyWebPicks(pickRespond(), w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	rp := got.(readmodel.RespondPreview)
+	if rp.Replies[1].Selected || !rp.Replies[0].Selected {
+		t.Errorf("replies = %+v", rp.Replies)
+	}
+	c := readmodel.WebScreenOf(readmodel.ApprovalScreenIn{Kind: readmodel.ScreenRespond, Respond: &rp},
+		map[string]bool{"th_1": true, "th_2": true, "th_3": true, "th_4": true}).Choices
+	if err := CheckWebPick(c, WebPick{What: PickItem, Key: "reply:th_2", On: true}); !errors.Is(err, ErrBadPick) {
+		t.Errorf("the body picked in while pending: %v", err)
+	}
+	if err := CheckWebPick(c, WebPick{What: PickItem, Key: "reply:th_2"}); err != nil {
+		t.Errorf("picked out: %v", err)
+	}
+
+	rv := pickReview()
+	rv.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: "h1"}
+	w = picks(t, WebPick{What: PickItem, Key: "line:th_l1", On: true}, WebPick{What: PickSendMode, Value: readmodel.SendPending})
+	got, err = ApplyWebPicks(rv, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pv := got.(readmodel.ReviewPreview)
+	if pv.Lines[0].Selected || pv.Body.Selected {
+		t.Errorf("stacked on another commit's pending review: %+v %+v", pv.Lines[0], pv.Body)
+	}
+	// Sent at once again: what pending put out comes back.
+	w, _ = w.With(WebPick{What: PickSendMode, Value: readmodel.SendSubmit})
+	got, err = ApplyWebPicks(rv, w)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if pv := got.(readmodel.ReviewPreview); !pv.Lines[0].Selected {
+		t.Errorf("lines = %+v", pv.Lines)
+	}
+}
+
+// CheckWebPick takes only what the screen offers now.
+func TestCheckWebPick(t *testing.T) {
+	t.Parallel()
+	rv := pickReview()
+	c := readmodel.WebScreenOf(readmodel.ApprovalScreenIn{Kind: readmodel.ScreenReview, Review: &rv},
+		map[string]bool{"th_b": true, "th_l1": true, "th_l2": true, "th_r": true, "th_s": true}).Choices
+	ok := []WebPick{
+		{What: PickItem, Key: "line:th_l1", On: true}, {What: PickItem, Key: "line:th_l2"},
+		{What: PickResolve, Key: "reply:th_r", On: true}, {What: PickEvent, Value: readmodel.ReviewApprove},
+		{What: PickSendMode, Value: readmodel.SendPending},
+	}
+	for _, p := range ok {
+		if err := CheckWebPick(c, p); err != nil {
+			t.Errorf("%+v: %v", p, err)
+		}
+	}
+	bad := []WebPick{
+		{What: PickItem, Key: "line:th_l2", On: true}, {What: PickItem, Key: "line:th_x"},
+		{What: PickResolve, Key: "resolve:th_s"}, {What: PickMethod, Value: "MERGE"}, {What: PickDraft, On: true},
+		{What: PickReviewer, Key: "rv:U_a"}, {What: PickEvent, Value: "MERGE"}, {What: "x"},
+	}
+	for _, p := range bad {
+		if err := CheckWebPick(c, p); !errors.Is(err, ErrBadPick) {
+			t.Errorf("%+v: %v", p, err)
+		}
+	}
+	if err := CheckWebPick(nil, WebPick{What: PickDraft}); !errors.Is(err, ErrBadPick) {
+		t.Errorf("no choices: %v", err)
+	}
+	if err := badPick("a\x1b[31mb"); err == nil || strings.Contains(err.Error(), "\x1b") {
+		t.Errorf("a control character in the message: %q", err)
 	}
 }

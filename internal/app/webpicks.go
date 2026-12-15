@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The browser's picks on a confirmation screen (#168, openspec/changes/review-proposal-web-picks
@@ -81,7 +82,73 @@ func badPick(what string) error {
 	if len(what) > maxPickKey {
 		what = what[:maxPickKey]
 	}
-	return i18n.Errorf(tWithDetail, ErrBadPick, strings.ToValidUTF8(what, "?"))
+	// The browser's: no terminal's control characters in the message.
+	return i18n.Errorf(tWithDetail, ErrBadPick, termsafe.String(strings.ToValidUTF8(what, "?")))
+}
+
+// CheckWebPick reports whether p may be picked on the screen as it is now (c, the
+// screen's choices with the picks so far put on it): one pick that would send what may
+// not be (not sendable, not stackable the way of sending now, a reviewer who cannot be
+// asked), or what the screen does not have, is ErrBadPick (the TUI's space refuses it
+// too). Picks put earlier that the way of sending picked later cannot stack are put out
+// by ApplyWebPicks, as the TUI's p puts them out.
+func CheckWebPick(c *readmodel.WebChoices, p WebPick) error {
+	if c == nil {
+		return badPick(p.What)
+	}
+	switch p.What {
+	case PickItem, PickResolve:
+		for _, it := range c.Items {
+			if it.Key != p.Key {
+				continue
+			}
+			switch {
+			case !p.On:
+				if p.What == PickResolve && !strings.HasPrefix(p.Key, KeyReply) {
+					return badPick(p.Key)
+				}
+				return nil
+			case p.What == PickItem && it.CanPick, p.What == PickResolve && it.CanResolve:
+				return nil
+			}
+			return badPick(p.Key)
+		}
+		return badPick(p.Key)
+	case PickReviewer:
+		for _, r := range c.Reviewers {
+			if r.Key == p.Key {
+				if p.On && !r.CanPick {
+					return badPick(p.Key)
+				}
+				return nil
+			}
+		}
+		return badPick(p.Key)
+	case PickEvent:
+		return oneOfPick(c.Events, p.Value)
+	case PickSendMode:
+		return oneOfPick(c.SendModes, p.Value)
+	case PickMethod:
+		return oneOfPick(c.Methods, p.Value)
+	case PickDraft:
+		if c.Draft == nil {
+			return badPick(p.What)
+		}
+		return nil
+	case PickTask:
+		if c.Task == nil {
+			return badPick(p.What)
+		}
+		return nil
+	}
+	return badPick(p.What)
+}
+
+func oneOfPick(values []string, v string) error {
+	if !slices.Contains(values, v) {
+		return badPick(v)
+	}
+	return nil
 }
 
 // With is a copy of w with p put on it. Only p's form is checked (its kind, its key's
@@ -163,8 +230,9 @@ func hasPrefix(key string, prefixes ...string) bool {
 // ReviewPreview, as a value) with w put on a copy of it (design-web.md 2.2). A pick that
 // cannot be put makes the whole an ErrBadPick, and nothing is put: preview is never
 // changed. Picks win over the screen's first values (an agent's proposal among them):
-// what the user touched is put as they picked it. A pick that would send what cannot be
-// stacked is refused, not dropped (the TUI's space does not let it in either).
+// what the user touched is put as they picked it. A pick of what the way of sending
+// cannot stack is put out, as the TUI's p puts it out; a new pick of it is refused before
+// (CheckWebPick), as the TUI's space refuses it.
 func ApplyWebPicks(preview any, w WebPicks) (any, error) {
 	if w.Empty() {
 		return preview, nil
@@ -221,16 +289,18 @@ func applyRespond(pv readmodel.RespondPreview, w WebPicks) (any, error) {
 	}
 	pv.Replies, pv.Resolves, pv.Reviewers = slices.Clone(pv.Replies), slices.Clone(pv.Resolves), slices.Clone(pv.Reviewers)
 	pv.Warnings = slices.Clone(pv.Warnings)
+	if err := applyThreads(pv.Replies, pv.Resolves, w, map[string]bool{KeyReply: true, KeyResolve: true}); err != nil {
+		return nil, err
+	}
 	if w.SendMode != "" {
 		if !review.ValidSendMode(w.SendMode) {
 			return nil, badPick(w.SendMode)
 		}
 		pv.SendMode = w.SendMode
-		pv.UnpickBlocked()
 	}
-	if err := applyThreads(pv.Replies, pv.Resolves, w, pv.BlockedBody, map[string]bool{KeyReply: true, KeyResolve: true}); err != nil {
-		return nil, err
-	}
+	// As the TUI's p (and its screen opening): what the way of sending cannot stack is put
+	// out, a pick of it before among them.
+	pv.UnpickBlocked()
 	for key, on := range w.Reviewers {
 		found := false
 		for i := range pv.Reviewers {
@@ -281,20 +351,9 @@ func applyReview(pv readmodel.ReviewPreview, w WebPicks) (any, error) {
 		}
 		pv.Event = w.Event
 	}
-	if w.SendMode != "" {
-		if !review.ValidSendMode(w.SendMode) {
-			return nil, badPick(w.SendMode)
-		}
-		// As the TUI's p on a screen made again: what the first choice put out comes back,
-		// and the way the user picked puts out again what it cannot stack.
-		pv.RestoreUnpicked()
-		pv.SendMode = w.SendMode
-		pv.UnpickBlocked()
-	}
 	// The lines and the body.
 	for key, on := range w.Items {
 		var it *readmodel.ReviewItem
-		blocked := false
 		switch {
 		case strings.HasPrefix(key, KeyLine):
 			for i := range pv.Lines {
@@ -303,34 +362,42 @@ func applyReview(pv readmodel.ReviewPreview, w WebPicks) (any, error) {
 					break
 				}
 			}
-			blocked = pv.LinesBlocked()
 		case strings.HasPrefix(key, KeyBody):
 			if pv.Body != nil && pv.Body.ThreadID != "" && KeyBody+pv.Body.ThreadID == key {
 				it = pv.Body
 			}
-			blocked = pv.BodyBlocked()
 		default:
 			continue // the threads', below
 		}
-		if it == nil || (on && (!it.CanSend || blocked)) {
+		if it == nil || (on && !it.CanSend) {
 			return nil, badPick(key)
 		}
+		// Touched by the user: not put back as the first choice's (RestoreUnpicked).
 		it.Selected, it.Unpicked = on, false
 	}
-	never := func(readmodel.RespondItem) bool { return false }
-	if err := applyThreads(pv.Replies, pv.Resolves, w, never,
+	if err := applyThreads(pv.Replies, pv.Resolves, w,
 		map[string]bool{KeyReply: true, KeyResolve: true, KeyLine: false, KeyBody: false}); err != nil {
 		return nil, err
 	}
+	if w.SendMode != "" {
+		if !review.ValidSendMode(w.SendMode) {
+			return nil, badPick(w.SendMode)
+		}
+		// As the TUI's p on a screen made again: what the first choice put out comes back,
+		// and the way the user picked puts out again what it cannot stack.
+		pv.RestoreUnpicked()
+		pv.SendMode = w.SendMode
+	}
+	// What the way of sending cannot stack is put out, a pick of it before among them (as
+	// the TUI's p). A new pick of it is refused by CheckWebPick.
+	pv.UnpickBlocked()
 	return pv, nil
 }
 
 // applyThreads puts the picks of the replies and the resolves of GitHub threads on
-// replies and resolves (copies). blocked reports a reply that cannot be stacked. ours are
-// the items' prefixes: true for the threads' (put here), false for another's (put by the
-// caller); a key of none is refused.
-func applyThreads(replies, resolves []readmodel.RespondItem, w WebPicks, blocked func(readmodel.RespondItem) bool,
-	ours map[string]bool) error {
+// replies and resolves (copies). ours are the items' prefixes: true for the threads' (put
+// here), false for another's (put by the caller); a key of none is refused.
+func applyThreads(replies, resolves []readmodel.RespondItem, w WebPicks, ours map[string]bool) error {
 	for key, on := range w.Items {
 		prefix := ""
 		for p := range ours {
@@ -354,7 +421,7 @@ func applyThreads(replies, resolves []readmodel.RespondItem, w WebPicks, blocked
 			if it.ThreadID == "" || prefix+it.ThreadID != key {
 				continue
 			}
-			if on && (!it.CanSend || blocked(*it)) {
+			if on && !it.CanSend {
 				return badPick(key)
 			}
 			it.Selected, found = on, true
