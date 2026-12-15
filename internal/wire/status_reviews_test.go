@@ -57,6 +57,16 @@ func TestStatusAndGetStatusMineMatch(t *testing.T) {
 	if string(a) != string(b) {
 		t.Errorf("cli mine = %s\nmcp mine = %s", a, b)
 	}
+	// The summaries of screen 1 (cross-repo-first design.md 6) are the same, the viewer's
+	// unlinked pull request counted.
+	if len(stCLI.Repos) != 1 || stCLI.Repos[0].Summary == nil || stCLI.Repos[0].Summary.Mine == nil || *stCLI.Repos[0].Summary.Mine != 1 {
+		t.Fatalf("cli summary = %+v", stCLI.Repos)
+	}
+	a, _ = json.Marshal(stCLI.Repos[0].Summary)
+	b, _ = json.Marshal(stMCP.Repos[0].Summary)
+	if string(a) != string(b) {
+		t.Errorf("cli summary = %s\nmcp summary = %s", a, b)
+	}
 }
 
 func TestStatusReviewsPlannedOverlap(t *testing.T) {

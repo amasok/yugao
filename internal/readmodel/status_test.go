@@ -27,6 +27,10 @@ var statusKeys = []string{
 	"repos.rows.ops_pending", "repos.rows.pr_number", "repos.rows.pr_state", "repos.rows.repo", "repos.rows.review_decision",
 	"repos.rows.round", "repos.rows.state", "repos.rows.synced_at", "repos.rows.title", "repos.rows.turn",
 	"repos.rows.unresolved", "repos.rows.updated_at",
+	"repos.summary", "repos.summary.agent", "repos.summary.answered", "repos.summary.asks", "repos.summary.asks_you",
+	"repos.summary.attention", "repos.summary.awaiting", "repos.summary.failed", "repos.summary.held", "repos.summary.mine",
+	"repos.summary.new_push", "repos.summary.planned", "repos.summary.pr_closed", "repos.summary.sending", "repos.summary.state",
+	"repos.summary.theirs_user", "repos.summary.user",
 	"totals.agent", "totals.awaiting", "totals.changes", "totals.failed", "totals.held", "totals.more", "totals.needs_you",
 	"totals.pr_closed", "totals.repos_unread", "totals.sending", "totals.user",
 }
@@ -68,6 +72,8 @@ func TestStatusKeys(t *testing.T) {
 		Round: 2, PRNumber: 41, UpdatedAt: now, Unresolved: 1, Awaiting: 2, ApprovalKind: "respond_pr", OpsHeld: 1,
 		PRState: "OPEN", ReviewDecision: "APPROVED", Checks: "SUCCESS", SyncedAt: now, HandedOffAt: now})
 	st := StatusOf(StatusFolder, []CrossRepo{{Name: "api", Scope: "acme/api", Status: CrossOlder, Reason: "r", Version: 3, Bare: true, Rows: []CrossRow{row}, More: 1, ReadAt: now, Stale: true}}, now, "n")
+	one := 1
+	st.Repos[0].Summary = &RepoSummary{State: CrossOlder, Asks: &one, AsksYou: &one, Mine: &one, Planned: &one, Group: "you"}
 	b, err := json.Marshal(st)
 	if err != nil {
 		t.Fatal(err)

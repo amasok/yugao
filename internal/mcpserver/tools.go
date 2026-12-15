@@ -276,7 +276,10 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"planned: true のときだけ、ユーザーが横断の画面の p で設定した場所の worktree のうち、yugao の変更がまだ無いブランチを planned に足す (yugao status --json --planned と同じ形。読むだけで GitHub には問い合わせない。設定が無ければ state: unavailable)。" +
 			"reviews: true と一緒に使うと、reviews.mine の head と同じブランチの PR 予定は planned から外れて mine[].worktree に入る。PR 予定は start_review に head を渡して始めます。" +
 			"author を渡すと、読んだものを作者で絞る (@me はユーザーの変更・PR 予定・reviews.mine だけ、ログイン名はその人の PR だけ。形の違う値は断る。自分の行には @me を使う: 自分のログイン名が @me と同じになるのは reviews を読めたときだけ)。" +
-			"そのときは filter: {repo, author, before} が付き、totals・reviews の counts は絞ったあとの数、filter.before は絞る前の reviews の数 ({direct, team, none, mine})。"}, false, s.getStatus)
+			"そのときは filter: {repo, author, before} が付き、totals・reviews の counts は絞ったあとの数、filter.before は絞る前の reviews の数 ({direct, team, none, mine})。" +
+			"repos[].summary は TUI の横断の画面 (リポジトリを選ぶ画面) と同じ数: state、自分の変更の印ごとの数 (failed・held・sending・user・agent・pr_closed)、返事がまだ (awaiting)、ほかの人の PR のあなたの番 (theirs_user)・返事あり (answered)・新しい push (new_push)、" +
+			"依頼 (asks・asks_you)・自分の PR (mine) は reviews: true で読めたときだけ、PR 予定 (planned) は planned: true で読めたときだけ (読んでいない数はキーが無い)。" +
+			"attention はやることの組 (act・you・later・state・nothing の順に急ぐ)。絞ったときは絞ったあとから数える。"}, false, s.getStatus)
 	addTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Annotations: write,
 		Description: "GitHub でレビューを頼みたいユーザー・チームの案を変更に置く (今の案を丸ごと置き換える。[] で消す)。" +
 			"GitHub には問い合わせも送りもしない: ユーザーが TUI の確認の画面で選んで承認したときだけ頼む。" +
