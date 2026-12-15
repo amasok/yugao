@@ -24,7 +24,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The tools' repo (openspec/changes/mcp-repos design-mcp.md 1・4 章), the reading tools
+// The tools' repo (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1・4 章), the reading tools
 // (段 a).
 
 // testBook makes wire.MCPRepos a RepoBook, as cmd/yugao's mcpRepoBook does.

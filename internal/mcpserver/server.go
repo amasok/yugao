@@ -93,7 +93,7 @@ type Server struct {
 	// nil: the tool is refused ([web_approval] not enabled).
 	OpenPage func(ctx context.Context, webPath string) error
 	// Repos are the other repositories the user allowed ([mcp] repos,
-	// openspec/changes/mcp-repos): nil, or not Enabled, is a server of its own repository
+	// openspec/changes/archive/2026-12-15-mcp-repos): nil, or not Enabled, is a server of its own repository
 	// only, as before. When the server runs outside a repository, Agent, Status, Approval
 	// and ApprovalList are zero and every tool but list_repos and get_status needs repo.
 	Repos RepoBook
@@ -332,7 +332,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 	if reflect.TypeFor[Out]().Kind() != reflect.Struct {
 		panic("mcpserver: the result of " + t.Name + " is not an object")
 	}
-	// The input's schema, without repo when the tools take none (openspec/changes/mcp-repos
+	// The input's schema, without repo when the tools take none (openspec/changes/archive/2026-12-15-mcp-repos
 	// design.md 4 章): then it is exactly what it was before repo, and repo passed is an
 	// argument the schema refuses.
 	in, err := jsonschema.For[In](&jsonschema.ForOptions{})

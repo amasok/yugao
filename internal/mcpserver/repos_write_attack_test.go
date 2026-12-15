@@ -27,7 +27,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on the tools' repo, the writing and waiting tools (openspec/changes/mcp-repos
+// Attacks on the tools' repo, the writing and waiting tools (openspec/changes/archive/2026-12-15-mcp-repos
 // design-mcp.md 4 章, 段 b): the limits are the server's, a refused repo makes no store,
 // a thread of one repository is not another's, nothing of this computer in an error.
 

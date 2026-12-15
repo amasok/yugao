@@ -97,7 +97,7 @@ var (
 	tListUnregistered = i18n.New("登録していないリポジトリです。登録すると web_path が付きます", "not a registered repository; registering it adds web_path")
 )
 
-// mcp_repos.go (openspec/changes/mcp-repos design-mcp.md 3 章): the agent's words, with
+// mcp_repos.go (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 3 章): the agent's words, with
 // neither its input nor a path.
 var (
 	tRepoArg         = i18n.New("repo は owner/name の形で渡してください", "Pass repo as owner/name")

@@ -39,7 +39,7 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 		arg("side", "RIGHT (head の行、既定) か LEFT (base の行)", false),
 	}
 	if s.reposOn() {
-		// Only when [mcp] repos is not empty (openspec/changes/mcp-repos design-mcp.md 1 章).
+		// Only when [mcp] repos is not empty (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1 章).
 		args = append(args, arg("repo", "利用者が許したリポジトリの owner/name (list_repos で見る)。省くとサーバーを起動したリポジトリ", false))
 	}
 	srv.AddPrompt(&mcp.Prompt{

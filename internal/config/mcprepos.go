@@ -19,7 +19,7 @@ const maxChainLinks = 40
 var errChain = errors.New("config: the way to the settings file cannot be followed")
 
 // checkMCPRepos keeps [mcp] repos of cfg, read from path (the open file fi), only when
-// they may be used (openspec/changes/mcp-repos design.md 1 章, 6 章): at most
+// they may be used (openspec/changes/archive/2026-12-15-mcp-repos design.md 1 章, 6 章): at most
 // MaxMCPRepos, from a file no one else can write, whose way from path (ReadChain) is
 // known and ends at the file that was read. Otherwise Repos is emptied and
 // MCPReposRefused says why. The names' form and where the file is are the MCP server's to

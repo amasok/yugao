@@ -27,7 +27,7 @@ type StartReviewInput struct {
 	PR    int    `json:"pr,omitempty" jsonschema:"ほかの人の PR の番号。渡すと、その PR を GitHub から取ってきて (チェックアウトしない) レビューを始める。自分が出した PR なら、取り込みの案を作る (結ぶのはユーザーの承認の後)。ほかの入力とは一緒に渡せない。取り込みの上限を sync_reviews と分け合う"`
 }
 
-// RepoArg is the repository a tool works on (openspec/changes/mcp-repos design-mcp.md 1
+// RepoArg is the repository a tool works on (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1
 // 章): one the user allowed, by owner/name. Left out, the server's own. The schema has it
 // only when [mcp] repos is not empty (addTool).
 type RepoArg struct {
@@ -147,7 +147,7 @@ var ToolNames = []string{
 }
 
 // ToolNamesFor are the tools when [mcp] repos is empty (enabled false) or not: list_repos
-// comes last when it is not (openspec/changes/mcp-repos design.md 4 章).
+// comes last when it is not (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章).
 func ToolNamesFor(enabled bool) []string {
 	names := slices.Clone(ToolNames)
 	if enabled {
@@ -186,7 +186,7 @@ func versionOf(v *int) int {
 // change, path or folder: it reads the server's repository, or one the user allowed
 // (repo), or all of those when the server runs outside a repository
 // (openspec/changes/archive/2026-12-05-status-jsondesign.md 6a 章, openspec/changes/archive/2026-12-08-status-reviews design.md 1 章,
-// openspec/changes/mcp-repos design-mcp.md 2.2).
+// openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2).
 type StatusInput struct {
 	RepoArg
 	Reviews bool   `json:"reviews,omitempty" jsonschema:"真なら、このリポジトリのレビューを頼まれた PR・ほかの人の開いた PR・まだ yugao にない自分の PR を GitHub から読んで reviews に足す (読むだけ。60 秒に 1 回まで)"`

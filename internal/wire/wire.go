@@ -205,11 +205,11 @@ func WithoutMigrate() Option {
 }
 
 // WithExistingOnly is WithoutMigrate under the name the MCP server's other repositories
-// use (openspec/changes/mcp-repos design.md 3 章): the reading tools never make a store.
+// use (openspec/changes/archive/2026-12-15-mcp-repos design.md 3 章): the reading tools never make a store.
 func WithExistingOnly() Option { return WithoutMigrate() }
 
 // WithExistingOrNew opens the store when it is there and of this version, makes it when
-// there is none at all, and neither migrates nor mends it (openspec/changes/mcp-repos
+// there is none at all, and neither migrates nor mends it (openspec/changes/archive/2026-12-15-mcp-repos
 // design.md 3 章): the writing tools of the MCP server's other repositories.
 func WithExistingOrNew() Option {
 	return func(o *options) { o.existingOrNew = true }

@@ -38,6 +38,10 @@ MCP の `propose_review` (`change`・`event`・`send_mode`・`reason`・`discard
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
 - **THEN** 17 の道具だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` だけ
 
+#### Scenario: repos が空なら今のまま
+- **WHEN** `config.toml` に `[mcp]` が無い状態で、リポジトリの中で起動した MCP サーバーの `tools/list` を呼ぶ
+- **THEN** `list_repos` の無い道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
+
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ
 - **THEN** `next_action` が第 1 段階の design 6 章の表の「open・user」の文 (`wait_for_review` で待つ、push も PR の作成もしない) を返し、偽の GitHub には何も届かない

@@ -58,7 +58,7 @@ var parity = []parityRow{
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
 	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and
-	// only when there are some (openspec/changes/mcp-repos design-mcp.md 2.1): the rest of
+	// only when there are some (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.1): the rest of
 	// the registration is not shown to agents (ADR 0111, 0115).
 	{useCase: "list the global registration (MCP: the repositories allowed only)", cli: "repos list", mcp: "list_repos", tui: "the cross screen"},
 	{useCase: "search an owner's repositories", cli: "repos search", tui: "a (cross screen, GitHub tab)",

@@ -5,7 +5,7 @@ import "github.com/amasok/yugao/internal/termsafe"
 // MCPReposSchemaVersion is the version of list_repos's output.
 const MCPReposSchemaVersion = 1
 
-// MCPRepos is list_repos's output (openspec/changes/mcp-repos design-mcp.md 2.1): the
+// MCPRepos is list_repos's output (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.1): the
 // repositories the user allowed the MCP server, by scope only. No path, no count of the
 // registration, nothing about what is not allowed.
 type MCPRepos struct {

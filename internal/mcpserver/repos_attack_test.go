@@ -22,7 +22,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Attacks on the tools' repo, the reading tools (openspec/changes/mcp-repos design-mcp.md
+// Attacks on the tools' repo, the reading tools (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md
 // 4 章): no store made by a reading tool, nothing of this computer in a result, a cursor
 // of one repository used on another.
 

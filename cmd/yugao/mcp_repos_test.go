@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// Where `yugao mcp` starts with [mcp] repos (openspec/changes/mcp-repos design.md 4 章).
+// Where `yugao mcp` starts with [mcp] repos (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章).
 
 func writeMCPRepos(t *testing.T, e env.Env, repos string) {
 	t.Helper()

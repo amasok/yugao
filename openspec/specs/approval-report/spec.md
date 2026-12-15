@@ -99,8 +99,8 @@ yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPrevi
 - **THEN** どちらも `recorded.approved_by` が `user:web` で、`recorded.signature_checked` は偽
 
 ### Requirement: 承認待ちの一覧を読むだけのコマンドと道具
-yugao は `yugao approval list [--json] [--repo <鍵>] [--schema-version 1|2]` と MCP の道具 `list_approvals` を持ち、TUI で承認が要る変更 (自分の変更は横断の画面の「あなたの番」「保留」「失敗」の行と同じもの、ほかの人の変更は開いていてユーザーの番か保留・失敗のあるもの) について、確認の画面ごとに 1 件を出す (MUST)。ただし `edit_pr` の件は「承認待ちの一覧の書き換えの案と版」に従う。リポジトリの外では全体の登録のすべてを、リポジトリの中と MCP ではそのリポジトリだけを読む。出力は `schema_version`・`read_at`・`approvals` を持ち、CLI の `--json` と MCP は同じ型を返す。
-根拠: 実装で書く (approval-list の design.md 1・4 章、pr-edit の design-ui.md 4 章)
+yugao は `yugao approval list [--json] [--repo <鍵>] [--schema-version 1|2]` と MCP の道具 `list_approvals` (`schema_version`、`[mcp] repos` があれば `repo` も) を持ち、TUI で承認が要る変更 (横断の画面の「あなたの番」「保留」「失敗」の行と、開いていてユーザーの番か保留・失敗のあるほかの人の変更) について、確認の画面ごとに 1 件を出す (MUST)。`edit_pr` の件は「承認待ちの一覧の書き換えの案と版」に従う。リポジトリの外では全体の登録のすべてを、中と MCP ではそのリポジトリ (MCP の `repo` では許したもの) だけを読む。出力は `schema_version`・`read_at`・`approvals` を持ち、CLI と MCP で同じ型。
+根拠: 実装で書く (approval-list の design.md 1・4 章、pr-edit の design-ui.md 4 章、mcp-repos)
 
 #### Scenario: 2 つのリポジトリの承認待ち
 - **WHEN** 登録した `acme/api` にユーザーの番の `open` の変更、`acme/web` に取り込み済みのほかの人の PR のユーザーの番の変更がある状態で、リポジトリの外で `yugao approval list --json` を動かす
@@ -113,6 +113,10 @@ yugao は `yugao approval list [--json] [--repo <鍵>] [--schema-version 1|2]` �
 #### Scenario: CLI と MCP で同じ
 - **WHEN** 同じリポジトリで、同じ表示の言語で、MCP の `list_approvals` とその中の `yugao approval list --json` を呼ぶ
 - **THEN** 2 つの出力は `read_at` のほかは同じキーと同じ値を持つ
+
+#### Scenario: 許したリポジトリの承認待ち
+- **WHEN** `acme/api` の中で起動し `acme/web` を `[mcp] repos` で許した MCP サーバーで、`list_approvals` を `repo: "acme/web"` で呼ぶ
+- **THEN** 出力は `acme/web` の中で `yugao approval list --json` を動かしたときと `read_at` のほかは同じで、`acme/api` の件は出ない
 
 ### Requirement: 承認待ちの 1 件の形は asagao の一覧とそろえる
 `approval list` の 1 件は、asagao の承認待ちの一覧と共通の `tool` (`yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind`・`summary`・`created_by`・`created_at`・`state` (`awaiting_approval` か `blocked`)・`web_path` と、yugao だけの `change_id`・`opens`・`why_not`・`as_of`・`checked_git` を持ち、`fingerprint` を持たない (MUST)。

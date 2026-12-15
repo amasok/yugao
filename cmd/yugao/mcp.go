@@ -74,7 +74,7 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 }
 
 // openMCP gives srv the repository dir is in and the other repositories the settings'
-// [mcp] repos allows (openspec/changes/mcp-repos design.md 4 章). With none listed, it is
+// [mcp] repos allows (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章). With none listed, it is
 // the server of dir's repository only, as before, and where dir is is not looked at
 // apart from that. With some, the server starts outside a repository too (where git says
 // dir is in none), without one of its own. The lines for the user go to log.

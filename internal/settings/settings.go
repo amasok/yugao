@@ -37,7 +37,7 @@ type Config struct {
 	// (openspec/changes/archive/2026-12-14-ghq-anywhere design-github.md 4 章).
 	Ghq GhqConfig `toml:"ghq"`
 	// MCP is [mcp]: the other repositories one `yugao mcp` may handle
-	// (openspec/changes/mcp-repos design.md 1 章).
+	// (openspec/changes/archive/2026-12-15-mcp-repos design.md 1 章).
 	MCP MCPConfig `toml:"mcp"`
 	// MCPReposRefused says why [mcp] repos is not used ("" when it is): internal/config
 	// sets it, and empties MCP.Repos, when there are more than MaxMCPRepos of them, when

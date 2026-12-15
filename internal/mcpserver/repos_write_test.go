@@ -20,7 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The tools' repo (openspec/changes/mcp-repos design-mcp.md 1・4 章), the writing and
+// The tools' repo (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 1・4 章), the writing and
 // waiting tools and the prompt (段 b).
 
 // allowMore registers dir as scope and writes [mcp] repos = repos again.

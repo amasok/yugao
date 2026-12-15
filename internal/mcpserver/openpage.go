@@ -66,7 +66,7 @@ func (s *Server) addOpenPage(srv *mcp.Server) {
 
 // openApprovalPage looks the change up among the approvals waiting of the server's
 // repository, or of the one the user allowed that repo names (its web_path, of the
-// registration's scope: openspec/changes/mcp-repos design.md 9 章), then asks the web to
+// registration's scope: openspec/changes/archive/2026-12-15-mcp-repos design.md 9 章), then asks the web to
 // open it.
 func (s *Server) openApprovalPage(ctx context.Context, _ actor.Actor, in OpenPageInput) (OpenPageResult, error) {
 	if s.OpenPage == nil {

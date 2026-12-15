@@ -68,7 +68,7 @@ func LoadFile(path string) (Config, error) {
 	if cfg.UI.Editor != "" && writableByOthers(fi) {
 		cfg.UI.Editor, cfg.EditorRefused = "", tEditorRefused.In(i18n.Default())
 	}
-	// [mcp] repos lets an agent reach other repositories (openspec/changes/mcp-repos
+	// [mcp] repos lets an agent reach other repositories (openspec/changes/archive/2026-12-15-mcp-repos
 	// design.md 1 章, 6 章): only from a config.toml no one else can have written, whose
 	// way from its place is known (the MCP server checks it is not inside a registered
 	// repository).

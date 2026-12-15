@@ -10,7 +10,7 @@ import (
 	"testing"
 )
 
-// The tools and the prompt as they were before [mcp] repos (openspec/changes/mcp-repos
+// The tools and the prompt as they were before [mcp] repos (openspec/changes/archive/2026-12-15-mcp-repos
 // design.md 4 章): with repos empty, their names and inputs are exactly those of
 // testdata/repos_off.golden.json, made by the server before repo was added.
 

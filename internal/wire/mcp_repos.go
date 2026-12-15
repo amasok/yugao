@@ -23,7 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The other repositories of one `yugao mcp` (openspec/changes/mcp-repos design.md): the
+// The other repositories of one `yugao mcp` (openspec/changes/archive/2026-12-15-mcp-repos design.md): the
 // settings' [mcp] repos, read again on every call, kept only when the guards of design.md
 // 6 章 pass, and matched with the global registration by scope (owner/name). What an agent
 // names is looked at before anything is opened or read; a repository allowed is opened as
@@ -54,7 +54,7 @@ func WithMCPLog(w io.Writer) Option {
 
 // OutsideRepo reports whether git says dir is in no repository (gitrepo.Locate's
 // Outside): the only place the MCP server starts without a repository of its own
-// (openspec/changes/mcp-repos design.md 4 章). A bare repository and any error of git are
+// (openspec/changes/archive/2026-12-15-mcp-repos design.md 4 章). A bare repository and any error of git are
 // not outside: OpenMCP refuses them as before.
 func OutsideRepo(ctx context.Context, dir string, opts ...Option) bool {
 	o := newOptions(opts)
