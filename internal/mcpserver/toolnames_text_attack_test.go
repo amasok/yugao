@@ -187,6 +187,9 @@ func TestRewriteGuidesAttack(t *testing.T) {
 				t.Errorf("raw %U in %q", r, out)
 			}
 		}
+		if o2, err := rewriteGuides([]byte(`{"note":"get_diff <a&b>"}`), plan, zz); err != nil || string(o2) != `{"note":"zz_get_diff <a&b>"}` {
+			t.Errorf("html in a guide: %s %v", o2, err)
+		}
 		for _, w := range []string{`"keep":"\u007f\u0085` + rlo + `"`, `"n":1e400`, `123456789012345678901234567890`, `"h":"<>&"`, `"x":-0.0`, `zz_get_diff`} {
 			if !strings.Contains(string(out), w) {
 				t.Errorf("missing %s in %s", w, out)
