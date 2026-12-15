@@ -108,6 +108,30 @@ func TestLinkWebChangedSinceProof(t *testing.T) {
 	}
 }
 
+// The approval's transaction compares repo_meta with the scope of the proof's part
+// (approveLinkVerified's record): a Publish of another scope than the one link_pr read
+// (here the Sync reads the registered octo/hello, the proof's part is octo/other's) passes
+// the core's checks, and only that comparison refuses it.
+func TestLinkWebRefusesRepoMetaOfAnotherScope(t *testing.T) {
+	t.Parallel()
+	w, id := proposed(t)
+	f := w.pubFixture
+	_, pv := webLinkScreen(t, f, id)
+	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
+	f.s.Publish.WithScope("octo/other")
+	proof, _ := webApprove(t, f, newSoftKey(t), "octo/other", pv)
+	if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); !errors.Is(err, app.ErrChangedSinceProof) {
+		t.Fatalf("err = %v, want ErrChangedSinceProof", err)
+	}
+	p, c := f.proposalOf(t, id)
+	if c.State != review.StateOpen || p.Approved() {
+		t.Fatalf("change %+v proposal %+v", c, p)
+	}
+	if n := f.webApprovalCount(t); n != 0 {
+		t.Errorf("web_approvals = %d", n)
+	}
+}
+
 // SyncLinked syncs only a change linked by an approved proposal.
 func TestLinkWebSyncLinkedRefusesOthers(t *testing.T) {
 	t.Parallel()
