@@ -13,7 +13,7 @@ func TestCloneCopiesEveryField(t *testing.T) {
 	for typ, want := range map[reflect.Type]int{
 		reflect.TypeOf(Pulls{}):       31,
 		reflect.TypeOf(Update{}):      3,
-		reflect.TypeOf(ReviewData{}):  29,
+		reflect.TypeOf(ReviewData{}):  30,
 		reflect.TypeOf(Thread{}):      14,
 		reflect.TypeOf(Write{}):       6,
 		reflect.TypeOf(ReviewWrite{}): 6,
