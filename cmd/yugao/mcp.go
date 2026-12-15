@@ -45,6 +45,9 @@ func mcpCommand(e env.Env) *cobra.Command {
 		Use:   "mcp",
 		Short: "Run the MCP server for agents (stdio)",
 		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
+With [mcp] repos in config.toml (owner/name of registered repositories, one by one), its
+tools also take repo, to work on those repositories, and list_repos shows them; it then
+starts outside a repository too. Adding [mcp] repos needs the server to be restarted.
 Its tools do what the CLI does (start_review, get_review, list_threads, get_diff,
 add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and return
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never

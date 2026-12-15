@@ -96,7 +96,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `read_at` | 読んだ時刻 (RFC 3339、UTC) |
 | `note` | 登録がない・登録を使えないときのわけ (なければ `""`) |
 | `totals` | `changes` (行の数。`more` を含まない)・`needs_you` (`user` + `held` + `failed`: TUI で開いて承認などをするもの)・`user`・`agent`・`sending`・`held`・`failed`・`pr_closed`・`awaiting` (返事がまだの GitHub のスレッドの数の和)・`more` (50 件を超えて行にしなかった変更の数)・`repos_unread` (`status` が `ok` でないリポジトリの数) |
-| `repos[]` | `name`・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
+| `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
 | `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`) |
 
 - 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`)。
