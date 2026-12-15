@@ -564,6 +564,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, tea.Batch(plan, c.next())
 	case plannedMsg:
 		return c, c.gotPlanned(msg)
+	case placeCheckedMsg:
+		return c, c.gotPlaceChecked(msg)
 	case plannedTickMsg:
 		return c, tea.Batch(c.readPlanned(), c.plannedTick())
 	case othersMsg:

@@ -71,7 +71,8 @@ var (
 	tCannotReadOf   = i18n.New("読めません: %s", "cannot read: %s")
 	tBranchChanged  = i18n.New("ブランチが変わりました", "the branch changed")
 	tRepoPlaceGone  = i18n.New("そのリポジトリは登録にありません (読み直してください)", "that repository is not in the registration (read it again)")
-	tRepoPlaceForm  = i18n.New("絶対パスは name.git の形の bare だけに使えます (ほかは リポジトリの中の相対パス)", "an absolute path is only for a bare name.git (others take a path relative to the repository)")
+	tRepoPlaceForm  = i18n.New("この形のリポジトリには使えない置き場所です (ふつうのリポジトリは中の相対パス 1 か所、name.git の bare は絶対パスだけ、.git・.bare の bare は相対・絶対を 8 か所まで)", "a place this repository cannot take (a normal repository takes one path relative to it, a bare name.git absolute paths only, a bare .git or .bare relative or absolute ones, up to 8)")
+	tRepoPlaceMany  = i18n.New("置き場所は %d か所までで、空のものは入れられません", "up to %d places, none of them empty")
 
 	// sync.go
 	tRepoMismatch     = i18n.New("GitHub の名前が登録と違います", "the GitHub name differs from the registered one")

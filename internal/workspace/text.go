@@ -50,6 +50,8 @@ var (
 	tCoreWorktree = i18n.New("core.worktree を使うリポジトリは扱いません", "a repository that uses core.worktree is not handled")
 	tRepoBare     = i18n.New("bare のリポジトリです", "a bare repository")
 	tGitConfig    = i18n.New("git の config を読めません (シンボリックリンク・普通のファイルでない・64 KiB を超える・core.bare の値)", "cannot read the git config (a symbolic link, not a regular file, over 64 KiB, or the value of core.bare)")
+	tPlaceMany    = i18n.New("worktree の置き場所は %d か所までです", "up to %d places of worktrees")
+	tPlaceForm    = i18n.New("この形のリポジトリには使えない置き場所です", "a place this form of repository cannot take")
 	tNoPlace      = i18n.New("worktree の場所が決まっていません (p で決めてください)", "the place of the worktrees is not set (set it with p)")
 
 	// registry.go (design.md 1 章).

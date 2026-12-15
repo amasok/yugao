@@ -43,7 +43,7 @@ func newBareView(t *testing.T, form int) *bareView {
 		t.Fatal(err)
 	}
 	if form == gitfixture.FormNameGit {
-		if err := v.cs.Cross.SetRepoWorktrees(context.Background(), me, v.b.Dir, v.b.WorktreeDir); err != nil {
+		if err := v.cs.Cross.SetRepoWorktrees(context.Background(), me, v.b.Dir, []string{v.b.WorktreeDir}); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -348,7 +348,7 @@ func TestBareWorktreeOneAndNone(t *testing.T) {
 	t.Run("form 3 without a place", func(t *testing.T) {
 		t.Parallel()
 		v := newBareView(t, gitfixture.FormNameGit)
-		if err := v.cs.Cross.SetRepoWorktrees(context.Background(), me, v.b.Dir, ""); err != nil {
+		if err := v.cs.Cross.SetRepoWorktrees(context.Background(), me, v.b.Dir, []string{""}); err != nil {
 			t.Fatal(err)
 		}
 		r := startCross(t, v.options())

@@ -264,8 +264,11 @@ func (c *CrossModel) renderWtPick() string {
 		}
 		body = append(body, line)
 	}
-	if p.list.Excluded > 0 || p.list.More > 0 {
+	if p.list.Excluded > 0 || p.list.More > 0 || p.list.Unusable > 0 {
 		body = append(body, "")
+	}
+	if p.list.Unusable > 0 {
+		body = append(body, stDim.Render("  "+tPlacesUnusable.F(c.lang, p.list.Unusable)))
 	}
 	if p.list.Excluded > 0 {
 		body = append(body, stDim.Render(tWtExcluded.N(c.lang, p.list.Excluded, p.list.Excluded)))

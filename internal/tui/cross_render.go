@@ -3,6 +3,7 @@ package tui
 import (
 	"fmt"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"time"
@@ -142,10 +143,14 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 	return items, lines
 }
 
+// sameRegistered reports whether a and b are the same registered repository, field by
+// field.
+func sameRegistered(a, b app.RegisteredRepo) bool { return reflect.DeepEqual(a, b) }
+
 // repoLabels returns the cached display name per registration key, recomputing when
 // c.reg.Repos changes.
 func (c *CrossModel) repoLabels() map[string]string {
-	if c.labels != nil && slices.Equal(c.labelsFor, c.reg.Repos) {
+	if c.labels != nil && slices.EqualFunc(c.labelsFor, c.reg.Repos, sameRegistered) {
 		return c.labels
 	}
 	c.labels = c.computeRepoLabels()

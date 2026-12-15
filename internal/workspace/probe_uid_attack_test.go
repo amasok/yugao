@@ -94,10 +94,10 @@ func TestProbeUIDRegistryDoors(t *testing.T) {
 		"Remove": func(x *regFixture, repo string) error {
 			return x.r.Remove(repo, false)
 		},
-		"SetWorktrees": func(x *regFixture, repo string) error { return x.r.SetWorktrees(repo, ".w", false) },
+		"SetWorktrees": func(x *regFixture, repo string) error { return x.r.SetWorktrees(repo, pl(".w"), false) },
 		"SetPlanned":   func(x *regFixture, repo string) error { return x.r.SetPlanned(".p", false) },
 		"RepoWorktrees": func(x *regFixture, repo string) error {
-			_, err := x.r.RepoWorktrees(repo, ".worktrees")
+			_, err := x.r.RepoWorktrees(repo, pl(".worktrees"))
 			return err
 		},
 	}
@@ -167,7 +167,7 @@ func TestProbeUIDOsProbeIsTheUser(t *testing.T) {
 	if got := Locate([]string{base}, "acme/api"); len(got) != 1 || got[0].Err != nil {
 		t.Errorf("Locate = %+v", got)
 	}
-	if _, err := RepoWorktrees(p, ".worktrees", os.Getenv("HOME"), ""); err != nil {
+	if _, err := RepoWorktrees(p, pl(".worktrees"), os.Getenv("HOME"), ""); err != nil {
 		t.Errorf("RepoWorktrees: %v", err)
 	}
 
@@ -179,7 +179,7 @@ func TestProbeUIDOsProbeIsTheUser(t *testing.T) {
 	if got := other.locate([]string{base}, "acme/api"); len(got) != 0 {
 		t.Errorf("locate with another uid = %+v", got)
 	}
-	if _, err := other.findWorktrees(p, ".worktrees", os.Getenv("HOME"), ""); err == nil {
+	if _, err := other.findWorktrees(p, pl(".worktrees"), os.Getenv("HOME"), "", ""); err == nil {
 		t.Error("findWorktrees: another user's repository was read")
 	}
 }

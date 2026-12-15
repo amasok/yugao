@@ -23,7 +23,7 @@ func (f *fakeFolders) Scan(context.Context) (Candidates, error)    { return Cand
 func (f *fakeFolders) Add(context.Context, []RegisteredRepo) error { return nil }
 func (f *fakeFolders) Remove(context.Context, string) error        { return nil }
 func (f *fakeFolders) SetWorktrees(context.Context, string) error  { return nil }
-func (f *fakeFolders) Worktrees(context.Context, string, string) (Worktrees, error) {
+func (f *fakeFolders) Worktrees(context.Context, string, []string) (Worktrees, error) {
 	return Worktrees{}, nil
 }
 

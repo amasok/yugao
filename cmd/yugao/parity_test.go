@@ -71,7 +71,7 @@ var parity = []parityRow{
 	{useCase: "take a repository out of the registration", cli: "repos remove", tui: "x (cross screen)",
 		why: "MCP: only the user changes the registration (design-cli.md 1.1)"},
 	{useCase: "set where the planned worktrees are", cli: "repos set-worktrees", tui: "p / P (cross screen)",
-		why: "MCP: only the user changes the registration (design-cli.md 1.1)"},
+		why: "MCP: only the user changes the registration (design-cli.md 1.1); the places of the worktrees (several for a bare repository) are written by the TUI and the CLI only, never by MCP, whose guard trusts them (openspec/changes/mcp-repos-bare design.md 2 章)"},
 	{useCase: "fetch a repository with ghq get", cli: "repos get", tui: "enter on a row not on this computer (cross screen)",
 		why: "MCP: only the user fetches (design-cli.md 1.1)"},
 	{useCase: "ask an agent about a change", cli: "review ask", tui: "A (overview, diff, thread)",

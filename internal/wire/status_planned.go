@@ -76,7 +76,7 @@ func (s singlePlannedRepo) Load(context.Context) (app.Registration, error) {
 	}, nil
 }
 
-func (s singlePlannedRepo) Worktrees(_ context.Context, _, dir string) (app.Worktrees, error) {
+func (s singlePlannedRepo) Worktrees(_ context.Context, _ string, dir []string) (app.Worktrees, error) {
 	return worktreesOf(s.reg.RepoWorktrees(s.entry.Path, dir))
 }
 

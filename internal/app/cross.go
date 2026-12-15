@@ -44,7 +44,7 @@ type RegisteredRepo struct {
 	Path      string
 	Form      RepoForm
 	Common    string
-	Worktrees string
+	Worktrees []string // the entry's places of worktrees (none for the default)
 	Duplicate bool
 	// NeedsPlace: a bare repository of form 3 (name.git), whose worktrees are looked for
 	// only where its entry's worktrees says (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md
@@ -106,7 +106,7 @@ func (r Registration) HasPlanned() bool {
 		return true
 	}
 	for _, repo := range r.Repos {
-		if repo.Worktrees != "" || (repo.Form == FormBare && !repo.NeedsPlace && !repo.Duplicate) {
+		if len(repo.Worktrees) > 0 || (repo.Form == FormBare && !repo.NeedsPlace && !repo.Duplicate) {
 			return true
 		}
 	}
@@ -135,9 +135,10 @@ type Registry interface {
 	Scan(ctx context.Context) (Candidates, error)
 	Add(ctx context.Context, repos []RegisteredRepo) error
 	Remove(ctx context.Context, key string) error
-	// Worktrees are the worktrees of the registered repository key under dir, its
-	// worktrees' place (openspec/changes/cross-planned design.md 2 章), only read.
-	Worktrees(ctx context.Context, key, dir string) (Worktrees, error)
+	// Worktrees are the worktrees of the registered repository key in places, its
+	// worktrees' places (openspec/changes/cross-planned design.md 2 章,
+	// openspec/changes/mcp-repos-bare design.md 3 章), only read.
+	Worktrees(ctx context.Context, key string, places []string) (Worktrees, error)
 	// SetWorktrees sets the registration's worktrees' place ("" none), as Add writes.
 	SetWorktrees(ctx context.Context, dir string) error
 }
@@ -925,6 +926,6 @@ func (oneRepo) Scan(context.Context) (Candidates, error)    { return Candidates{
 func (oneRepo) Add(context.Context, []RegisteredRepo) error { return errOneRepo }
 func (oneRepo) Remove(context.Context, string) error        { return errOneRepo }
 func (oneRepo) SetWorktrees(context.Context, string) error  { return errOneRepo }
-func (oneRepo) Worktrees(context.Context, string, string) (Worktrees, error) {
+func (oneRepo) Worktrees(context.Context, string, []string) (Worktrees, error) {
 	return Worktrees{}, errOneRepo
 }

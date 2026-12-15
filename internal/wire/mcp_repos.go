@@ -226,9 +226,10 @@ func (m *MCPRepos) homeDirs() []string {
 
 // entryDirs are the places of registered entry e that a sandbox may write (design.md 6 章
 // の 1): its folder, the common directory found there, and the places of its worktrees
-// (its own, else planned, the registration's [planned] worktrees). ok is false when a
-// place is under ~/ and the home folder is not known: the place cannot be checked, so the
-// caller allows none.
+// (all its own, and planned, the registration's [planned] worktrees;
+// openspec/changes/mcp-repos-bare design.md 3.1). ok is false when a place is under ~/
+// and the home folder is not known: the place cannot be checked, so the caller allows
+// none.
 func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, ok bool) {
 	if e.Path == "" {
 		return nil, true
@@ -237,21 +238,11 @@ func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, 
 	if f, err := workspace.FindRepo(e.Path); err == nil {
 		dirs = append(dirs, f.Common.String())
 	}
-	for _, rel := range []string{e.Worktrees, planned} {
-		switch {
-		case rel == "" || rel == ".":
-		case strings.HasPrefix(rel, "~/"):
-			if m.o.home == "" {
-				return nil, false
-			}
-			dirs = append(dirs, filepath.Join(m.o.home, rel[2:]))
-		case filepath.IsAbs(rel):
-			dirs = append(dirs, rel)
-		default:
-			dirs = append(dirs, filepath.Join(e.Path, filepath.FromSlash(rel)))
-		}
+	more, ok := placeDirs(e.Path, append(slices.Clone(e.Worktrees), planned), m.o.home)
+	if !ok {
+		return nil, false
 	}
-	return dirs, true
+	return append(dirs, more...), true
 }
 
 // pathInside reports whether p (a link's own place, or a file or folder) is one of dirs
@@ -582,15 +573,15 @@ func (b allowedBook) Lookup(key string) (workspace.Entry, bool) {
 	return workspace.Entry{}, false
 }
 
-func (allowedBook) Folder() string                     { return "" }
-func (allowedBook) Scan() (workspace.Scan, error)      { return workspace.Scan{}, errReadOnlyBook }
-func (allowedBook) Add(workspace.Entry) error          { return errReadOnlyBook }
-func (allowedBook) Remove(string) error                { return errReadOnlyBook }
-func (allowedBook) SetWorktrees(string) error          { return errReadOnlyBook }
-func (allowedBook) SetRepoWorktrees(_, _ string) error { return errReadOnlyBook }
+func (allowedBook) Folder() string                                  { return "" }
+func (allowedBook) Scan() (workspace.Scan, error)                   { return workspace.Scan{}, errReadOnlyBook }
+func (allowedBook) Add(workspace.Entry) error                       { return errReadOnlyBook }
+func (allowedBook) Remove(string) error                             { return errReadOnlyBook }
+func (allowedBook) SetWorktrees(string) error                       { return errReadOnlyBook }
+func (allowedBook) SetRepoWorktrees(string, workspace.Places) error { return errReadOnlyBook }
 
-func (b allowedBook) Worktrees(path, place string) (workspace.Worktrees, error) {
-	return b.m.registry.Worktrees(path, place)
+func (b allowedBook) Worktrees(path string, places workspace.Places) (workspace.Worktrees, error) {
+	return b.m.registry.Worktrees(path, places)
 }
 
 // fixedPeeker is a registry's peeker whose rows' reasons are words of a fixed set.

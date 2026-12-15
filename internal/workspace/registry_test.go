@@ -72,8 +72,8 @@ func keys(es Entries) string {
 	var out []string
 	for _, e := range es.Repos {
 		s := e.GitHub + "@" + e.Path
-		if e.Worktrees != "" {
-			s += "#" + e.Worktrees
+		if len(e.Worktrees) > 0 {
+			s += "#" + strings.Join(e.Worktrees, "|")
 		}
 		out = append(out, s)
 	}
@@ -250,7 +250,7 @@ func TestRegistryAddRemove(t *testing.T) {
 		{func() error { return x.r.Add(Entry{GitHub: "acme/api"}, false) }, "acme/api@" + p + ",acme/api@"},
 		{func() error { return x.r.Add(Entry{GitHub: "ACME/API"}, false) }, "acme/api@" + p + ",acme/api@"},
 		{func() error { return x.r.Add(Entry{Path: p + "2"}, false) }, "acme/api@" + p + ",acme/api@,@" + p + "2"},
-		{func() error { return x.r.SetWorktrees(p, ".", false) }, "acme/api@" + p + "#.,acme/api@,@" + p + "2"},
+		{func() error { return x.r.SetWorktrees(p, pl("."), false) }, "acme/api@" + p + "#.,acme/api@,@" + p + "2"},
 		{func() error { return x.r.Remove("acme/api", false) }, "acme/api@" + p + "#.,@" + p + "2"},
 		{func() error { return x.r.Remove(p, false) }, "@" + p + "2"},
 	}
@@ -262,13 +262,13 @@ func TestRegistryAddRemove(t *testing.T) {
 			t.Fatalf("step %d: %q, want %q", i, got, s.want)
 		}
 	}
-	for _, bad := range []Entry{{}, {GitHub: "acme/api.git"}, {GitHub: "acme/API.GIT"}, {Path: "relative"}, {Path: "/"}, {GitHub: "a/b", Worktrees: "../x"}} {
+	for _, bad := range []Entry{{}, {GitHub: "acme/api.git"}, {GitHub: "acme/API.GIT"}, {Path: "relative"}, {Path: "/"}, {GitHub: "a/b", Worktrees: pl("../x")}} {
 		if err := x.r.Add(bad, false); err == nil {
 			t.Errorf("Add(%+v) accepted", bad)
 		}
 	}
 	for _, bad := range []string{"../x", ".git", "a/b/c/d", "/"} {
-		if err := x.r.SetWorktrees(p+"2", bad, false); err == nil {
+		if err := x.r.SetWorktrees(p+"2", pl(bad), false); err == nil {
 			t.Errorf("SetWorktrees(%q) accepted", bad)
 		}
 	}
@@ -551,7 +551,7 @@ func TestRegistryRefusedRegistrations(t *testing.T) {
 			if err := x.r.Remove("acme/api", true); err == nil {
 				t.Error("Remove wrote over a registration it may not use")
 			}
-			if err := x.r.SetWorktrees("acme/api", ".wt", true); err == nil {
+			if err := x.r.SetWorktrees("acme/api", pl(".wt"), true); err == nil {
 				t.Error("SetWorktrees wrote over a registration it may not use")
 			}
 			if err := x.r.SetPlanned(".wt", true); err == nil {
@@ -599,7 +599,7 @@ func TestRegistrySettingsInsideRepo(t *testing.T) {
 	for name, fn := range map[string]func() error{
 		"Add":          func() error { return r.Add(Entry{GitHub: "acme/other"}, true) },
 		"Remove":       func() error { return r.Remove(repo, true) },
-		"SetWorktrees": func() error { return r.SetWorktrees(repo, ".wt", true) },
+		"SetWorktrees": func() error { return r.SetWorktrees(repo, pl(".wt"), true) },
 		"SetPlanned":   func() error { return r.SetPlanned(".wt", true) },
 	} {
 		if err := fn(); err == nil {
@@ -648,7 +648,7 @@ func TestRegistryAbsoluteWorktrees(t *testing.T) {
 	}
 	repo := filepath.Join(x.base, "api.git")
 	okAbs := filepath.Join(x.base, "api-worktrees")
-	if err := x.r.Add(Entry{Path: repo, Worktrees: okAbs}, false); err != nil {
+	if err := x.r.Add(Entry{Path: repo, Worktrees: pl(okAbs)}, false); err != nil {
 		t.Fatalf("valid absolute worktrees: %v", err)
 	}
 	badPlaces := []string{
@@ -668,10 +668,10 @@ func TestRegistryAbsoluteWorktrees(t *testing.T) {
 		badPlaces = append(badPlaces, strings.ToUpper(x.cfg), filepath.Join(strings.ToUpper(x.cfg), "wt"))
 	}
 	for _, bad := range badPlaces {
-		if err := x.r.Add(Entry{Path: filepath.Join(x.base, "other.git"), Worktrees: bad}, false); err == nil {
+		if err := x.r.Add(Entry{Path: filepath.Join(x.base, "other.git"), Worktrees: pl(bad)}, false); err == nil {
 			t.Errorf("Add accepted worktrees %q", bad)
 		}
-		if err := x.r.SetWorktrees(repo, bad, false); err == nil {
+		if err := x.r.SetWorktrees(repo, pl(bad), false); err == nil {
 			t.Errorf("SetWorktrees accepted %q", bad)
 		}
 	}
@@ -685,7 +685,7 @@ func TestRegistryAbsoluteWorktrees(t *testing.T) {
 	if !ValidEntryWorktrees(inHome, os.Getenv("HOME")) {
 		t.Errorf("ValidEntryWorktrees(%q) = false", inHome)
 	}
-	if err := x.r.SetWorktrees(repo, inHome, false); err != nil {
+	if err := x.r.SetWorktrees(repo, pl(inHome), false); err != nil {
 		t.Errorf("SetWorktrees(%q): %v", inHome, err)
 	}
 	// Hand-written bad worktrees in repos.toml are skipped on Load.

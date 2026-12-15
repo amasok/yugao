@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -46,6 +47,9 @@ type Worktree struct {
 type Worktrees struct {
 	List                     []Worktree
 	Excluded, NoBranch, More int
+	// Unusable is how many places written were left out (a link, another's, unreadable;
+	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	Unusable int
 	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or
 	// when it could not be read): its worktree stands for the main work tree and is not a
 	// planned PR (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 3 章).
@@ -56,7 +60,7 @@ type Worktrees struct {
 // registered repository (workspace).
 type PlannedRegistry interface {
 	Load(ctx context.Context) (Registration, error)
-	Worktrees(ctx context.Context, key, dir string) (Worktrees, error)
+	Worktrees(ctx context.Context, key string, places []string) (Worktrees, error)
 }
 
 // HeadsPeeker reads a registered repository's store only to read, as Peeker does, and in
@@ -151,7 +155,7 @@ func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 	type todo struct {
 		idx  int
 		repo RegisteredRepo
-		dir  string
+		dir  []string
 	}
 	var todos []todo
 	out := make([]readmodel.PlannedRepo, len(reg.Repos))
@@ -160,8 +164,8 @@ func readPlanned(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 		if r.Duplicate || r.Form == FormMissing {
 			continue
 		}
-		dir := plannedWorktreesDir(reg, r)
-		if dir == "" {
+		dir := plannedPlaces(reg, r)
+		if len(dir) == 0 {
 			continue
 		}
 		todos = append(todos, todo{idx: i, repo: r, dir: dir})
@@ -200,8 +204,8 @@ func plannedOf(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry
 			if r.Duplicate || r.Form == FormMissing {
 				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
 			}
-			dir := plannedWorktreesDir(reg, r)
-			if dir == "" {
+			dir := plannedPlaces(reg, r)
+			if len(dir) == 0 {
 				return readmodel.PlannedNotRead(ErrNoPlannedPlace.Error())
 			}
 			return readmodel.StatusPlannedOf([]readmodel.PlannedRepo{plannedRepo(ctx, reads, regPort, peeker, r, dir)})
@@ -221,25 +225,27 @@ func plannedRefused(reg Registration) string {
 	return ""
 }
 
-// plannedWorktreesDir is where r's worktrees are looked for: its entry's place; else, for
-// the bare forms 1 and 2, right under its folder ("."; [planned] is not theirs), none for
-// form 3; else the registration's [planned] (openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md
-// 2・3 章).
-func plannedWorktreesDir(reg Registration, r RegisteredRepo) string {
+// plannedPlaces are where r's worktrees are looked for (openspec/changes/mcp-repos-bare
+// design.md 3.1): its entry's places; else, for the bare forms 1 and 2, right under its
+// folder ("."; [planned] is not theirs; they look there with places set too), none for
+// form 3; else the registration's [planned] (none when it is not set).
+func plannedPlaces(reg Registration, r RegisteredRepo) []string {
 	switch {
-	case r.Worktrees != "":
+	case len(r.Worktrees) > 0:
 		return r.Worktrees
 	case r.Form == FormBare && r.NeedsPlace:
-		return ""
+		return nil
 	case r.Form == FormBare:
-		return "."
+		return []string{"."}
+	case reg.Worktrees == "":
+		return nil
 	}
-	return reg.Worktrees
+	return []string{reg.Worktrees}
 }
 
-// plannedRepo reads the planned branches of r under dir, at most reads.repoWait(), not
+// plannedRepo reads the planned branches of r in places dir, at most reads.repoWait(), not
 // beside a reading of r (reads) given up on that still runs.
-func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir string) readmodel.PlannedRepo {
+func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir []string) readmodel.PlannedRepo {
 	rk := r.RepoKey()
 	if !reads.begin(rk) {
 		return readmodel.PlannedRepo{Key: rk, Name: r.Name, Text: plannedRepoRunning()}
@@ -259,7 +265,7 @@ func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 	}
 }
 
-func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir string) readmodel.PlannedRepo {
+func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsPeeker, r RegisteredRepo, dir []string) readmodel.PlannedRepo {
 	rk := r.RepoKey()
 	out := readmodel.PlannedRepo{Key: rk, Name: r.Name}
 	w, err := regPort.Worktrees(ctx, rk, dir)
@@ -267,7 +273,7 @@ func readPlannedRepo(ctx context.Context, regPort PlannedRegistry, peeker HeadsP
 		out.Text = tCannotReadOf.F(i18n.Default(), i18n.Message(i18n.Default(), err))
 		return out
 	}
-	out.Excluded, out.NoBranch, out.More = w.Excluded, w.NoBranch, w.More
+	out.Excluded, out.NoBranch, out.More, out.Unusable = w.Excluded, w.NoBranch, w.More, w.Unusable
 	if len(w.List) == 0 {
 		return out
 	}
@@ -353,8 +359,8 @@ func (c *Cross) CheckPlanned(ctx context.Context, key, dir, branch string) error
 	if target == nil || target.Duplicate || target.Form == FormMissing {
 		return ErrNoPlannedPlace
 	}
-	wtDir := plannedWorktreesDir(reg, *target)
-	if wtDir == "" {
+	wtDir := plannedPlaces(reg, *target)
+	if len(wtDir) == 0 {
 		return ErrNoPlannedPlace
 	}
 	w, err := c.reg.Worktrees(ctx, target.RepoKey(), wtDir)
@@ -384,26 +390,59 @@ func (c *Cross) SetWorktrees(ctx context.Context, by actor.Actor, dir string) er
 // RepoWorktreesSetter sets one registered repository's worktrees' place (the entry's
 // worktrees). A Registry that has it lets the TUI's p set it.
 type RepoWorktreesSetter interface {
-	SetRepoWorktrees(ctx context.Context, key, dir string) error
+	// CheckRepoWorktrees checks places for the repository key as it is found now
+	// (workspace.CheckPlaces, openspec/changes/mcp-repos-bare design.md 2 章), and says
+	// what saving them would change besides.
+	CheckRepoWorktrees(ctx context.Context, key string, places []string) (PlaceCheck, error)
+	SetRepoWorktrees(ctx context.Context, key string, places []string) error
 }
+
+// PlaceCheck is what saving places of worktrees would change besides them (design.md 2 章).
+type PlaceCheck struct {
+	// MCPOff: a place holds the way to config.toml, so the MCP server's [mcp] repos would no
+	// longer be used.
+	MCPOff bool
+}
+
+// MaxRepoPlaces is how many places of worktrees a repository may have
+// (workspace.MaxPlaces).
+const MaxRepoPlaces = 8
 
 // ErrRepoPlaceForm is a place of the wrong kind for the repository: an absolute path is
 // form 3's (name.git) only, and form 3 takes nothing else (design-bare.md 2.1,
 // design-tui.md 4 章).
 var ErrRepoPlaceForm = i18n.Errorf(tRepoPlaceForm)
 
+// ErrRepoPlaceMany is more places than MaxRepoPlaces, or an empty one among them
+// (openspec/changes/mcp-repos-bare design.md 2 章).
+var ErrRepoPlaceMany = i18n.Errorf(tRepoPlaceMany, MaxRepoPlaces)
+
 // ErrRepoPlaceGone is a place set for a repository no longer registered.
 var ErrRepoPlaceGone = i18n.Errorf(tRepoPlaceGone)
 
-// SetRepoWorktrees sets where the worktrees of the registered repository key are (the user
-// only, the TUI's p): "" takes the entry's value away (the default again).
-func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir string) error {
+// CheckRepoWorktrees checks places for the registered repository key before they are
+// saved (the user only, the TUI's p): the same refusals as SetRepoWorktrees, and what
+// saving them would change besides.
+func (c *Cross) CheckRepoWorktrees(ctx context.Context, by actor.Actor, key string, places []string) (PlaceCheck, error) {
 	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
-		return err
+		return PlaceCheck{}, err
 	}
 	s, ok := c.reg.(RepoWorktreesSetter)
 	if !ok {
-		return errOneRepo
+		return PlaceCheck{}, errOneRepo
+	}
+	if err := c.checkRepoPlaces(ctx, key, places); err != nil {
+		return PlaceCheck{}, err
+	}
+	return s.CheckRepoWorktrees(ctx, key, places)
+}
+
+// checkRepoPlaces refuses places that do not fit the registered repository key as the
+// registration says it is (design.md 1 章 の表): the repository's own place is checked
+// again where it is written (RepoWorktreesSetter).
+func (c *Cross) checkRepoPlaces(ctx context.Context, key string, places []string) error {
+	if len(places) > MaxRepoPlaces || (len(places) > 1 && slices.Contains(places, "")) {
+		return ErrRepoPlaceMany
 	}
 	reg, err := c.reg.Load(ctx)
 	if err != nil {
@@ -415,14 +454,43 @@ func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key, dir s
 			continue
 		}
 		found = true
-		if dir != "" && filepath.IsAbs(dir) != (r.Form == FormBare && r.NeedsPlace) {
-			return ErrRepoPlaceForm
+		for _, p := range places {
+			switch {
+			case p == "":
+			case r.Form == FormBare && r.NeedsPlace && !filepath.IsAbs(p):
+				return ErrRepoPlaceForm
+			case r.Form != FormBare && (len(places) > 1 || filepath.IsAbs(p)):
+				return ErrRepoPlaceForm
+			}
 		}
 	}
 	if !found {
 		return ErrRepoPlaceGone // (taken out meanwhile: nothing would be written)
 	}
-	return s.SetRepoWorktrees(ctx, key, dir)
+	return nil
+}
+
+// SetRepoWorktrees sets where the worktrees of the registered repository key are (the user
+// only, the TUI's p): places in order, none (or one "") taking the entry's value away (the
+// default again). They are checked (CheckRepoWorktrees) before they are written.
+func (c *Cross) SetRepoWorktrees(ctx context.Context, by actor.Actor, key string, places []string) error {
+	if err := actor.Check(by, actor.OpRegisterRepo); err != nil {
+		return err
+	}
+	s, ok := c.reg.(RepoWorktreesSetter)
+	if !ok {
+		return errOneRepo
+	}
+	if len(places) == 1 && places[0] == "" {
+		places = nil
+	}
+	if err := c.checkRepoPlaces(ctx, key, places); err != nil {
+		return err
+	}
+	if _, err := s.CheckRepoWorktrees(ctx, key, places); err != nil {
+		return err
+	}
+	return s.SetRepoWorktrees(ctx, key, places)
 }
 
 // StatusPlannedReader reads the planned branches of a status.
