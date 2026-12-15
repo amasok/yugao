@@ -104,10 +104,10 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes":      {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at"},
+	"changes":      {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid"},
 	"threads":      {"change_id", "origin", "state", "gh_awaiting", "hold"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
-	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at"},
+	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
 }
@@ -214,9 +214,14 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	// With each, how many of the viewer's threads someone answered (design-review.md 4.1:
 	// the sync writes gh_awaiting only on those), not those kept from the agent, as one's own
 	// pull request counts them.
+	// With each, its title, turn and head, and the pull request's state and head as last
+	// synced (cross-repo-first tasks 1.1: screen 2's rows and 新しい push), the texts cut
+	// in the SQL.
 	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
-  (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold')
-FROM changes c WHERE c.role = 'theirs' AND c.state = 'open' LIMIT ?`, review.MaxOpenTheirs)
+  (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold'),
+  `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`
+FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
+WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
 	if err != nil {
 		return out, err
 	}
@@ -224,11 +229,14 @@ FROM changes c WHERE c.role = 'theirs' AND c.state = 'open' LIMIT ?`, review.Max
 		var n int
 		var id string
 		var awaiting int64
-		if err := trows.Scan(&n, &id, &awaiting); err != nil {
+		var t review.CrossTheirs
+		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead); err != nil {
 			trows.Close()
 			return out, err
 		}
 		if review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
+			t.Number, t.ID = int64(n), id
+			out.TheirsOpen = append(out.TheirsOpen, t)
 			if out.Theirs == nil {
 				out.Theirs = map[int]string{}
 			}

@@ -36,6 +36,11 @@ type CrossSummary struct {
 	// started there someone answered (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1:
 	// 返事あり); a number with none is left out.
 	TheirsAwaiting map[int]int64
+	// TheirsOpen are the open changes of other people's pull requests here, the newest
+	// first (at most MaxOpenTheirs; openspec/changes/cross-repo-first tasks 1.1): what the
+	// cross-repo view's screen 2 shows of those GitHub's list does not have, and which of
+	// them GitHub has a newer head of.
+	TheirsOpen []CrossTheirs
 	// MineHeads are those of the heads asked for that one's own changes (in any state)
 	// have as their head branch (openspec/changes/cross-planned design.md 3 章); nil when
 	// none was asked for or none has.
@@ -44,6 +49,25 @@ type CrossSummary struct {
 	// MaxCrossLinked); LinkedFull is whether there were more than MaxCrossLinked.
 	Linked     map[int]bool
 	LinkedFull bool
+}
+
+// CrossTheirs is an open change of another person's pull request as the cross-repo view
+// reads it from a store opened only to read. Its values are as the store holds them, cut
+// to their lengths in the SQL, and are checked when shown (readmodel), never trusted.
+type CrossTheirs struct {
+	Number    int64
+	ID, Title string
+	Turn      string
+	// Head is the change's head; PRState and PRHead are the pull request's state and
+	// head as last synced ("" before the first sync).
+	Head, PRState, PRHead string
+}
+
+// FetchNeeded reports whether GitHub's head of an open pull request, as last synced
+// (prState, prHead), is a valid one other than head, the one fetched: the list's
+// 新しい push (fetch_needed) and the cross-repo view's count of it.
+func FetchNeeded(prState, prHead, head string) bool {
+	return prState == PROpen && ValidOID(prHead) && prHead != head
 }
 
 // MaxCrossLinked is how many linked pull request numbers one reading of a store keeps.

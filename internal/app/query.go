@@ -488,7 +488,7 @@ func (q *Query) ghBoard(tx ReadTx, v *changeView) (*readmodel.GHBoard, error) {
 			if snap.Author != nil {
 				out.Author = termsafe.TextOf(snap.Author.Login)
 			}
-			out.FetchNeeded = snap.State == review.PROpen && review.ValidOID(snap.HeadOID) && snap.HeadOID != c.HeadOID
+			out.FetchNeeded = review.FetchNeeded(snap.State, snap.HeadOID, c.HeadOID)
 		}
 	}
 	for _, th := range v.threads {
