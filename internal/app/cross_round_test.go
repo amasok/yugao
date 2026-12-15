@@ -118,6 +118,14 @@ func TestOthersRoundOf250(t *testing.T) {
 		if len(got.PRs) != want {
 			t.Errorf("round %d: %d pull requests, want %d", round, len(got.PRs), want)
 		}
+		// Those read so far are known; those not yet come to their round are not
+		// (cross-repo-first design.md 2.1: 依頼 ?).
+		if len(got.ReadRepos) != want || !got.ReadRepos[strings.ToLower(last[0])] {
+			t.Errorf("round %d: ReadRepos has %d, want %d", round, len(got.ReadRepos), want)
+		}
+		if round == 0 && got.ReadRepos["acme/r100"] {
+			t.Errorf("round 0: acme/r100 is read before its round")
+		}
 		o = append(o, last[0])
 		clock.add(othersGap)
 	}

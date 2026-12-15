@@ -27,8 +27,8 @@ type ReadOnly struct {
 // The bounds of a reading of the cross-repo view (design.md 5.1, 5.2).
 const (
 	CrossTimeout   = 2 * time.Second
-	maxValueLength = 1 << 20 // SQLITE_LIMIT_LENGTH of the connection
-	maxCrossText   = 256     // characters of a branch or a title read
+	maxValueLength = 1 << 20             // SQLITE_LIMIT_LENGTH of the connection
+	maxCrossText   = review.MaxCrossText // characters of a branch or a title read
 )
 
 // OpenReadOnly opens the store of the repository whose git folder is common (a plain
@@ -234,7 +234,9 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 			trows.Close()
 			return out, err
 		}
-		if review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
+		// A number twice (a store whose unique index was dropped) keeps its first, the
+		// newest, as readmodel.TheirsOpenOf does.
+		if _, twice := out.Theirs[n]; !twice && review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
 			t.Number, t.ID = int64(n), id
 			out.TheirsOpen = append(out.TheirsOpen, t)
 			if out.Theirs == nil {

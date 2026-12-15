@@ -26,7 +26,9 @@ const (
 
 // RepoSummary is one registered repository's counts for screen 1. A count read from
 // GitHub or from the planned worktrees is nil when it is not known: GitHub was not read
-// (or not for this repository, or beyond the bounds), the planned worktrees were not.
+// at all, or not for this repository (registered since, not yet come to its round,
+// unreadable, beyond the bounds), or the planned worktrees were not. Both are nil alike:
+// whether GitHub was read at all is whether there is an Others.
 type RepoSummary struct {
 	Key   string `json:"-"`
 	Name  string `json:"-"`
@@ -57,8 +59,13 @@ type RepoSummary struct {
 	Mine    *int `json:"mine,omitempty"`
 	Planned *int `json:"planned,omitempty"`
 
-	Attention int `json:"attention"` // AttentionAct … AttentionNothing
+	// Attention is the group (AttentionAct … AttentionNothing) the rows are ordered by;
+	// Group is its name, the value of status's attention (act, you, later, state, nothing).
+	Attention int    `json:"-"`
+	Group     string `json:"attention"`
 }
+
+var attentionNames = map[int]string{AttentionAct: "act", AttentionYou: "you", AttentionLater: "later", AttentionState: "state", AttentionNothing: "nothing"}
 
 // SummarizeRepos are the summaries of repos, in the order of screen 1: by their attention
 // groups, then by their registered names. others is the last reading of GitHub (nil: not
@@ -67,18 +74,35 @@ type RepoSummary struct {
 func SummarizeRepos(repos []CrossRepo, others *Others, mine []MinePR, planned *StatusPlanned) []RepoSummary {
 	asks := asksByRepo(others)
 	unknownAsks := unknownAsksOf(others)
+	// One's own pull requests are known when the search worked and was not cut, of the
+	// repositories whose store could tell which are in yugao (UnlinkedMine's notes).
 	var mineBy map[string]int
-	if others != nil && others.MineNote == "" {
+	mineUnknown := map[string]bool{}
+	if others != nil && others.MineNote == "" && !others.MinePartial {
 		mineBy = map[string]int{}
 		for _, p := range mine {
 			mineBy[p.RepoKey()]++
 		}
+		_, notes := UnlinkedMine(*others, repos)
+		for _, n := range notes {
+			if n.Kind == NoteUnconfirmed {
+				mineUnknown[n.RepoKey()] = true
+			}
+		}
 	}
+	// The planned branches are known when none was beyond the bound, of the repositories
+	// whose worktrees could be read.
 	var plannedBy map[string]int
-	if planned != nil && planned.State == PlannedOK {
+	plannedUnknown := map[string]bool{}
+	if planned != nil && planned.State == PlannedOK && planned.More == 0 {
 		plannedBy = map[string]int{}
 		for _, r := range planned.Rows {
 			plannedBy[r.RepoKey()]++
+		}
+		for _, n := range planned.Notes {
+			if n.Text != "" || n.More > 0 {
+				plannedUnknown[n.RepoKey()] = true
+			}
 		}
 	}
 
@@ -115,17 +139,19 @@ func SummarizeRepos(repos []CrossRepo, others *Others, mine []MinePR, planned *S
 			}
 			s.Answered = addCount(s.Answered, r.TheirsAwaiting[t.Number])
 		}
-		if others != nil && !unknownAsks(r) {
+		unread := notRead(others, r)
+		if others != nil && !unread && !unknownAsks(r) {
 			a := asks[key]
 			s.Asks, s.AsksYou = ptr(a.all), ptr(a.you)
 		}
-		if mineBy != nil {
+		if mineBy != nil && !unread && !mineUnknown[key] {
 			s.Mine = ptr(mineBy[key])
 		}
-		if plannedBy != nil {
+		if plannedBy != nil && !plannedUnknown[key] {
 			s.Planned = ptr(plannedBy[key])
 		}
 		s.Attention = attentionOf(s)
+		s.Group = attentionNames[s.Attention]
 		out = append(out, s)
 	}
 	sort.SliceStable(out, func(i, j int) bool {
@@ -188,6 +214,12 @@ func asksByRepo(others *Others) map[string]askCount {
 		out[k.key] = c
 	}
 	return out
+}
+
+// notRead reports whether r's GitHub repository was not read by others (registered since,
+// or not yet come to its round): its counts of GitHub are not known.
+func notRead(others *Others, r CrossRepo) bool {
+	return others != nil && others.ReadRepos != nil && r.GitHub != "" && !others.ReadRepos[strings.ToLower(r.GitHub)]
 }
 
 // unknownAsksOf tells the repositories whose asks are not known though GitHub was read:

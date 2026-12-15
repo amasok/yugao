@@ -79,6 +79,10 @@ const MaxCrossHeads = 100
 // MaxCrossChanges is how many changes of one store the cross-repo view reads.
 const MaxCrossChanges = 50
 
+// MaxCrossText is how many characters of a branch or a title the cross-repo view reads
+// of a store and shows.
+const MaxCrossText = 256
+
 // The groups of the list of changes (the repository's list and the cross-repo view share
 // them: openspec/changes/archive/2026-12-05-cross-repo-view design.md 7 章).
 const (

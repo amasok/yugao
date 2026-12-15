@@ -70,3 +70,33 @@ func TestCrossSummaryTheirsOpen(t *testing.T) {
 		t.Errorf("T4 without a snapshot = %+v", t4)
 	}
 }
+
+// A number twice (the unique index dropped from a sandbox) keeps the newest in both
+// Theirs and TheirsOpen.
+func TestCrossSummaryTheirsSameNumber(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	id := func(tail string) string { return "chg_01M942345S9R3877DVM4VNZB" + tail }
+	row := func(tail, updated string) []string {
+		return []string{
+			change + `('` + id(tail) + `','theirs','main','b` + tail + `','o','o','o','user',0,'open','t','agent:cli','x','` + updated + `')`,
+			`UPDATE changes SET pr_number = 7 WHERE id = '` + id(tail) + `'`,
+		}
+	}
+	stmts := []string{`DROP INDEX changes_live_pr`}
+	stmts = append(stmts, row("T1", "2026-01-01T00:00:00Z")...)
+	stmts = append(stmts, row("T2", "2026-01-02T00:00:00Z")...)
+	rawExec(t, c, stmts...)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	s, err := r.CrossSummary(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(s.TheirsOpen) != 1 || s.TheirsOpen[0].ID != id("T2") || s.Theirs[7] != id("T2") {
+		t.Errorf("Theirs = %v, TheirsOpen = %+v, want the newest (T2) in both", s.Theirs, s.TheirsOpen)
+	}
+}

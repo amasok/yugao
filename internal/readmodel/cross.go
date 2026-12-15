@@ -113,7 +113,7 @@ func TheirsOpenOf(ts []review.CrossTheirs) ([]TheirsRow, map[int]bool) {
 		rows = append(rows, TheirsRow{
 			Number:   n,
 			ChangeID: id,
-			Title:    termsafe.VisibleText(t.Title).Clip(256),
+			Title:    termsafe.VisibleText(t.Title).Clip(review.MaxCrossText),
 			Turn:     oneOf(t.Turn, false, "user", "agent"),
 		})
 		if review.FetchNeeded(t.PRState, t.PRHead, t.Head) {
@@ -419,12 +419,17 @@ type Others struct {
 	TeamNote   string `json:"team_note,omitempty"`
 	// DirectNoteKind and TeamNoteKind are why DirectNote and TeamNote are there
 	// (NoteScopes or NoteFailed; "" when the note is not there).
-	DirectNoteKind string    `json:"direct_note_kind,omitempty"`
-	TeamNoteKind   string    `json:"team_note_kind,omitempty"`
-	DirectMore     int       `json:"direct_more,omitempty"`
-	TeamMore       int       `json:"team_more,omitempty"`
-	MoreRepos      int       `json:"-"`
-	ReadAt         time.Time `json:"read_at"`
+	DirectNoteKind string `json:"direct_note_kind,omitempty"`
+	TeamNoteKind   string `json:"team_note_kind,omitempty"`
+	DirectMore     int    `json:"direct_more,omitempty"`
+	TeamMore       int    `json:"team_more,omitempty"`
+	MoreRepos      int    `json:"-"`
+	// ReadRepos are the GitHub owner/names (lower case) of the repositories this reading
+	// (or one before it, kept) read; nil when every repository it was asked of was read.
+	// A registration of an owner/name not in it has unknown counts (cross-repo-first
+	// design.md 2.1).
+	ReadRepos map[string]bool `json:"-"`
+	ReadAt    time.Time       `json:"read_at"`
 	// Viewer is the token's login the reading was of ("" when not known): /@<it> is the
 	// viewer's own rows (openspec/changes/archive/2026-12-10-cross-organize/design-read.md 3 章).
 	Viewer string `json:"viewer,omitempty"`
