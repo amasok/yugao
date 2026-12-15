@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 
@@ -19,9 +20,9 @@ import (
 // ReviewProposal is change id's proposal of the review, if it has one of a proposal's form.
 func (t *ReadTx) ReviewProposal(id review.ChangeID) (review.ReviewProposal, bool, error) {
 	var p review.ReviewProposal
-	var chg, by, at string
-	err := t.tx.QueryRowContext(t.ctx, `SELECT change_id, event, send_mode, reason, head_oid, proposed_by, proposed_at
-  FROM review_proposals WHERE change_id = ?`, id).Scan(&chg, &p.Event, &p.SendMode, &p.Reason, &p.HeadOID, &by, &at)
+	var chg, by, byHex, at string
+	err := t.tx.QueryRowContext(t.ctx, `SELECT change_id, event, send_mode, reason, head_oid, proposed_by, hex(proposed_by), proposed_at
+  FROM review_proposals WHERE change_id = ?`, id).Scan(&chg, &p.Event, &p.SendMode, &p.Reason, &p.HeadOID, &by, &byHex, &at)
 	if errors.Is(err, sql.ErrNoRows) {
 		return review.ReviewProposal{}, false, nil
 	}
@@ -29,6 +30,12 @@ func (t *ReadTx) ReviewProposal(id review.ChangeID) (review.ReviewProposal, bool
 		return review.ReviewProposal{}, false, err
 	}
 	p.ChangeID, p.ProposedBy, p.ProposedAt = id, actor.Actor(by), parseTime(at)
+	// The driver drops control characters from the writer, which can leave another agent's
+	// name ("agent:mcp:clau\x1bde" reads "agent:mcp:claude"). The column's bytes as written
+	// (hex, which the driver leaves alone) must be the writer read: else the row is none.
+	if raw, err := hex.DecodeString(byHex); err != nil || string(raw) != by {
+		return review.ReviewProposal{}, false, nil
+	}
 	if chg != string(id) || !p.Valid() {
 		return review.ReviewProposal{}, false, nil
 	}

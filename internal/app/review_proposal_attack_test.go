@@ -60,7 +60,7 @@ func TestProposeReviewForgedWritersAttack(t *testing.T) {
 		if _, err := w.review.ProposeReview(ctx, by, id, ProposeReviewInput{Event: review.EventComment}); err == nil {
 			t.Errorf("%q proposed", by)
 		}
-		if err := w.review.DiscardReviewProposal(ctx, by, id); err == nil {
+		if _, err := w.review.DiscardReviewProposal(ctx, by, id); err == nil {
 			t.Errorf("%q discarded", by)
 		}
 	}
@@ -70,7 +70,7 @@ func TestProposeReviewForgedWritersAttack(t *testing.T) {
 	// A real agent's proposal is not taken away by a person.
 	w.propose(t, id, ProposeReviewInput{Event: review.EventRequestChanges})
 	for _, by := range []actor.Actor{actor.UserTUI, actor.UserWeb, "AGENT:cli"} {
-		if err := w.review.DiscardReviewProposal(ctx, by, id); err == nil {
+		if _, err := w.review.DiscardReviewProposal(ctx, by, id); err == nil {
 			t.Errorf("%q discarded the agent's", by)
 		}
 	}
@@ -440,7 +440,8 @@ func TestProposeReviewConcurrentAttack(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			if i%4 == 3 {
-				errs <- w.review.DiscardReviewProposal(ctx, pubAgent, id)
+				_, err := w.review.DiscardReviewProposal(ctx, pubAgent, id)
+				errs <- err
 			}
 		}()
 	}
