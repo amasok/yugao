@@ -96,7 +96,7 @@ type ProposeReviewInput struct{ Event, SendMode, Reason string }
    - `SendMode` が空でなければ `out.SendMode = 案`。
    - `Event` が `COMMENT` か `REQUEST_CHANGES` なら `out.Event = 案`。`APPROVE` なら初めの値にせず (`COMMENT` のまま、質問 1 の B)、注記を足す (5 章)。
 4. 案を当てたあと、TUI と同じ外しをする: `(*ReviewPreview).UnpickBlocked` (今の `internal/tui/review_send.go` の `unpickReviewBlocked` を readmodel に移したもの) を呼ぶ。案で pending になり、viewer の古いコミットの pending review に積めない行・本文があれば外す。これで TUI・`approval show`・Web の初めの値が同じになる (TUI からの呼び出しは残してよい。何度呼んでも同じ)。
-5. `again` (保留・失敗の承認し直し) のときも同じ。
+5. `again` (保留・失敗の承認し直し) のときも同じ。ただし again の画面では前の承認が案より後なので、案は初めの値にならない (決めること 1 の C。案を置き直せば、また初めの値になる)。
 
 - head が違う案 (作者が push した後の、古い案) は初めの値にせず、画面には「前の head への案 (使っていません)」とだけ出す。`approval show` には出さない (6 章)。
 - 画面を作り直すとき (TUI の `gotReviewPrep`) は、今のとおり画面で選んだ種類と送り方を持ち越す。開いている間にエージェントが案を変えても、画面の選びは変わらない。
