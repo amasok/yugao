@@ -285,7 +285,12 @@ func TestAttackListMatchesApprovalShow(t *testing.T) {
 func forbiddenIn(t *testing.T, lf listFixture, more ...string) []string {
 	t.Helper()
 	out := []string{tget(t, "HOME"), xdg.ConfigDir(tenv(t)), xdg.StateDir(tenv(t)), lf.f.repo.Dir, realPathOf(t, lf.f.repo.Dir),
-		lf.outside, ".git/yugao", "yugao.db", "dup1", "dup2", "plain", filepath.Base(filepath.Dir(lf.f.repo.Dir))}
+		lf.outside, ".git/yugao", "yugao.db", "dup1", "dup2", "plain"}
+	// t.TempDir names its folders 001, 002, ...: so short a name also turns up in a
+	// timestamp's fraction (#127). The full paths above already cover it.
+	if parent := filepath.Base(filepath.Dir(lf.f.repo.Dir)); len(parent) > 3 {
+		out = append(out, parent)
+	}
 	out = append(out, lf.others...)
 	return append(out, more...)
 }

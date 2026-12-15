@@ -118,6 +118,7 @@ held: そのリポジトリは、ほかの yugao web が開いています。そ
 - `--print-url` はブラウザを開かず、URL を標準出力に 1 行だけ出す。URL のトークンは 1 回だけ・60 秒だけ・そのパスだけで使える。
 - 断られたときは、標準出力に何も出さず、標準エラーに `<コード>: <文>` を 1 行出す。コードは言語で変わらない (`bad_path`・`not_registered`・`no_change`・`held`・`older` などの段の状態・`busy`・`no_browser`・`disabled`・`no_passkey` など)。終了コードは 0 開いた (出した)、2 断られた、1 そのほか (`busy`・`no_browser`・起こせなかった)。
 - `yugao web` とのやりとりは、`$XDG_RUNTIME_DIR/yugao/web.sock` と `$XDG_STATE_HOME/yugao/run/web.sock` (自分の 0700 のフォルダ、0600、相手の uid を確かめる)。頼めるのは 1 分に 10 回まで (同じ利用者の呼び手は区別できないので、全体で数える)。トークンを作ることは 15 分の利用に数えないが、作ったあと 90 秒は止まらない。
+- 動いている `yugao web` が、ほかの設定フォルダ (`XDG_CONFIG_HOME`・`XDG_DATA_HOME`・`XDG_CACHE_HOME`・`HOME` の違い) で起動されたものなら、使わずに `other_home` で断る (終了コード 2)。その web を止めてから (前で動かしたものは ctrl+c、裏で起こされた `yugao web --serve` はそのプロセスを止める。15 分なにもしなければ止まる)、もう一度試す。
 - Windows では使えない (`yugao web --print-url` を使う)。
 - MCP の `open_approval_page` も同じ口で開く ([mcp.md](mcp.md))。
 

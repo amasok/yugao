@@ -535,3 +535,42 @@ func TestSocketRemovedOnStop(t *testing.T) {
 		}
 	}
 }
+
+// A web started with other folders of the tool's own files (another XDG_CONFIG_HOME)
+// answers only an opener of the same folders: the others are refused (other_home), with
+// nothing opened and no token made.
+func TestSocketOtherHomeRefused(t *testing.T) {
+	t.Parallel()
+	se := newSockEnv(t)
+	o := &opened{}
+	other := env.Map(map[string]string{"HOME": filepath.Join(se.base, "h"), "XDG_RUNTIME_DIR": filepath.Join(se.base, "rt"),
+		"XDG_STATE_HOME": filepath.Join(se.base, "st"), "XDG_CONFIG_HOME": filepath.Join(se.base, "cfg")})
+	if HomeMark(other) == HomeMark(se.rtEnv) || HomeMark(se.stEnv) != HomeMark(se.rtEnv) {
+		t.Fatal("marks")
+	}
+	c := newCross(t, func(opt *Options) { opt.OpenURL = o.open; opt.HomeMark = HomeMark(other) })
+	ss := serveSockets(t, c, se.dirs)
+	before := tokenCount(c)
+	if err := RequestOpen(context.Background(), se.rtEnv, tokenTestPath); ErrorCode(err) != CodeOtherHome {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := RequestURL(context.Background(), se.stEnv, "/"); ErrorCode(err) != CodeOtherHome ||
+		!strings.Contains(err.Error(), "止め") {
+		t.Fatalf("url: %v", err)
+	}
+	if got := o.list(); len(got) != 0 || tokenCount(c) != before {
+		t.Fatalf("opened %q, tokens %d", got, tokenCount(c))
+	}
+	// A request without the mark (an older opener) is refused too, in its own words.
+	line, _ := rawAsk(t, ss.Paths()[0], []byte(`{"v":1,"op":"url","path":"/"}`+"\n"))
+	if a := answerOf(t, line); a.Error != CodeOldOpener || a.URL != "" {
+		t.Fatalf("no mark: %q", line)
+	}
+	// The opener of the same folders is answered.
+	if err := RequestOpen(context.Background(), other, tokenTestPath); err != nil {
+		t.Fatal(err)
+	}
+	if got := o.list(); len(got) != 1 {
+		t.Fatalf("opened %q", got)
+	}
+}

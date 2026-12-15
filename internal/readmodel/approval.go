@@ -143,7 +143,7 @@ type ApprovalScreen struct {
 	Changed   []termsafe.Text `json:"changed,omitempty"` // publish_pr approved again: what changed (the viewer not compared)
 	// AsOf is when the values last read from GitHub (the store's copy) were read.
 	AsOf            *time.Time      `json:"as_of,omitempty"`
-	CheckedOnGitHub *bool           `json:"checked_on_github,omitempty"` // always false
+	CheckedOnGitHub *bool           `json:"checked_on_github,omitempty"` // false but for the browser's link_pr (read on GitHub)
 	LeftToTUI       []string        `json:"left_to_tui,omitempty"`
 	Repo            termsafe.Text   `json:"repo,omitempty"`
 	PRNumber        int             `json:"pr_number,omitempty"`
@@ -554,8 +554,10 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			Base: vis(p.BaseBranch), HeadOID: code(p.HeadOID), Author: vis(p.Author), ProposedBy: code(string(p.ProposedBy)),
 			ProposedAt: p.ProposedAt.UTC()}
 	case in.LinkRead != nil:
-		// The browser's link_pr: its values are GitHub's, in WebScreen.Link.
+		// The browser's link_pr: its values are GitHub's (read again when the screen was
+		// made), in WebScreen.Link.
 		pv := in.LinkRead
+		s.CheckedOnGitHub = new(true)
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 	case in.Review != nil:
 		pv := in.Review
