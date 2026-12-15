@@ -167,6 +167,12 @@ func SummarizeRepos(repos []CrossRepo, others *Others, mine []MinePR, planned *S
 	return out
 }
 
+// Regroup sets s's Attention and Group again from its counts (after one was made not known).
+func (s *RepoSummary) Regroup() {
+	s.Attention = attentionOf(*s)
+	s.Group = attentionNames[s.Attention]
+}
+
 // attentionOf is s's attention group (design.md 2.1).
 func attentionOf(s RepoSummary) int {
 	you, all := deref(s.AsksYou), deref(s.Asks)

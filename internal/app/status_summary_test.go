@@ -94,6 +94,33 @@ func TestStatusSummaryWithReviewsIsScreenOnes(t *testing.T) {
 	}
 }
 
+// The other people's pull requests under review are counted without filters, and not by
+// an author filter (they are not the viewer's).
+func TestStatusSummaryTheirsByAuthor(t *testing.T) {
+	t.Parallel()
+	folders, _, r, clock := summaryFixture(t)
+	peeker := newStatusPeeker(map[string]readmodel.CrossRepo{
+		"api": {Name: "api", Status: readmodel.CrossOK, Rows: []readmodel.CrossRow{{Repo: "api", Head: "fix", Mark: readmodel.MarkAgent}},
+			TheirsOpen: []readmodel.TheirsRow{{Number: 5, ChangeID: "c5", Turn: "user"}}, TheirsFetch: map[int]bool{5: true}},
+		"web": {Name: "web", Status: readmodel.CrossOK},
+	})
+	st := NewStatus(readmodel.StatusFolder, folders, peeker, clock).WithReviews(r)
+	all, err := st.ReadWith(context.Background(), StatusAsk{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api := summaryOf(t, all, "api"); api.TheirsUser != 1 || api.NewPush != 1 || api.Group != "you" {
+		t.Errorf("no filter = %+v", api)
+	}
+	me, err := st.ReadWith(context.Background(), StatusAsk{Author: "@me"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if api := summaryOf(t, me, "api"); api.TheirsUser != 0 || api.NewPush != 0 || api.Group != "later" {
+		t.Errorf("--author @me = %+v", api)
+	}
+}
+
 // Filtered, the summaries count what passed: --repo only that repository's, --author @me
 // none of the other people's pull requests.
 func TestStatusSummaryFiltered(t *testing.T) {
