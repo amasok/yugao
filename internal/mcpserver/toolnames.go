@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"slices"
 	"strings"
-	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -87,11 +86,14 @@ func (p ToolPrefix) Internal(name string) (string, bool) {
 
 // textNames are the names Text looks for, the longest first: one match per place, so a
 // name that is the end of a longer one (reply of draft_reply) is not taken from it.
-var textNames = sync.OnceValue(func() []string {
-	all := slices.Clone(names())
+var textNames = longestFirst(names())
+
+// longestFirst is names sorted by length, the longest first.
+func longestFirst(names []string) []string {
+	all := slices.Clone(names)
 	slices.SortStableFunc(all, func(a, b string) int { return len(b) - len(a) })
 	return all
-})
+}
 
 // Text is s with each tool's and prompt's name in it written as the client sees it
 // (design.md 3.1). A name with _ is a word of its own: no [A-Za-z0-9_] just before or
@@ -143,7 +145,7 @@ func nameAt(s string, i int) (start, end int, ok bool) {
 	if i > 0 && wordByte(s[i-1]) {
 		return 0, 0, false
 	}
-	for _, n := range textNames() {
+	for _, n := range textNames {
 		if !strings.Contains(n, "_") {
 			if s[i] == '`' && strings.HasPrefix(s[i+1:], n+"`") {
 				return i + 1, i + 1 + len(n), true
