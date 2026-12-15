@@ -327,6 +327,47 @@ func TestAttackLinkProposalReadsSafe(t *testing.T) {
 	}
 }
 
+// A proposed_by with a hidden character is read as no proposal, never as the clean name
+// left after the driver drops the character (another agent's): by LinkProposal and by
+// the live reader (as review_proposals', #168).
+func TestAttackLinkProposalHiddenWriterIsNone(t *testing.T) {
+	t.Parallel()
+	for name, q := range map[string]string{
+		"ctl":  `UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(27) || 'de'`,
+		"bidi": `UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(8238) || 'de'`,
+		"tag":  `UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(917569) || 'de'`,
+		"C1":   `UPDATE link_proposals SET proposed_by = 'agent:c' || char(155) || 'li'`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+			seedLink(t, s, chg1)
+			if _, err := s.db.Exec(q); err != nil {
+				t.Fatal(err)
+			}
+			if got, ok := readLink(t, s, chg1); ok {
+				t.Errorf("read %+v", got)
+			}
+			var live []review.LinkProposal
+			if err := s.View(ctx, func(tx *Tx) (err error) { live, err = tx.LiveLinkProposalsOfPR(42); return }); err != nil {
+				t.Fatal(err)
+			}
+			if len(live) != 0 {
+				t.Errorf("live = %+v", live)
+			}
+		})
+	}
+	// A clean writer is read as it is.
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	seedLink(t, s, chg1)
+	if _, err := s.db.Exec(`UPDATE link_proposals SET proposed_by = 'agent:mcp:claude'`); err != nil {
+		t.Fatal(err)
+	}
+	if got, ok := readLink(t, s, chg1); !ok || got.ProposedBy != "agent:mcp:claude" {
+		t.Errorf("clean: %v %+v", ok, got)
+	}
+}
+
 // The CHECKs hold for the writes of the store too (the title in characters, not bytes).
 func TestAttackLinkProposalStoreWritesAtTheLimits(t *testing.T) {
 	t.Parallel()

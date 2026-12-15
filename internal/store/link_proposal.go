@@ -2,6 +2,7 @@ package store
 
 import (
 	"database/sql"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"time"
@@ -16,34 +17,44 @@ import (
 // GitHub again and only compares the row with it.
 
 const linkProposalCols = `lp.change_id, lp.repo, lp.pr_number, lp.pr_node_id, lp.head_branch, lp.base_branch, lp.head_oid,
-  lp.author, lp.title, lp.proposed_by, lp.proposed_at, lp.approval_id, lp.approved_by, lp.approved_at, lp.fingerprint`
+  lp.author, lp.title, lp.proposed_by, hex(lp.proposed_by), lp.proposed_at, lp.approval_id, lp.approved_by, lp.approved_at,
+  lp.fingerprint`
 
-func scanLinkProposal(sc interface{ Scan(...any) error }) (review.LinkProposal, error) {
+// scanLinkProposal reads a row of linkProposalCols; ok is false when the row is to be
+// read as none (its proposed_by is not as written).
+func scanLinkProposal(sc interface{ Scan(...any) error }) (review.LinkProposal, bool, error) {
 	var p review.LinkProposal
-	var chg, by, at string
+	var chg, by, byHex, at string
 	var apID, apBy, apAt, fp sql.NullString
 	if err := sc.Scan(&chg, &p.Repo, &p.Number, &p.NodeID, &p.HeadBranch, &p.BaseBranch, &p.HeadOID, &p.Author, &p.Title,
-		&by, &at, &apID, &apBy, &apAt, &fp); err != nil {
-		return review.LinkProposal{}, err
+		&by, &byHex, &at, &apID, &apBy, &apAt, &fp); err != nil {
+		return review.LinkProposal{}, false, err
 	}
 	var err error
 	if p.ChangeID, err = changeID(chg); err != nil {
-		return review.LinkProposal{}, err
+		return review.LinkProposal{}, false, err
+	}
+	// The driver drops control characters from the writer, which can leave another agent's
+	// name ("agent:mcp:clau\x1bde" reads "agent:mcp:claude"). The column's bytes as written
+	// (hex, which the driver leaves alone) must be the writer read: else the row is none
+	// (as ReviewProposal's, #168).
+	if raw, err := hex.DecodeString(byHex); err != nil || string(raw) != by {
+		return review.LinkProposal{}, false, nil
 	}
 	p.ProposedBy, p.ProposedAt = actor.Actor(by), parseTime(at)
 	if apBy.Valid {
 		p.ApprovalID, p.ApprovedBy, p.ApprovedAt, p.Fingerprint = apID.String, actor.Actor(apBy.String), parseTime(apAt.String), fp.String
 	}
-	return p, nil
+	return p, true, nil
 }
 
 // LinkProposal is change id's link proposal (approved or not), if it has one.
 func (t *ReadTx) LinkProposal(id review.ChangeID) (review.LinkProposal, bool, error) {
-	p, err := scanLinkProposal(t.tx.QueryRowContext(t.ctx, `SELECT `+linkProposalCols+` FROM link_proposals lp WHERE lp.change_id = ?`, id))
+	p, ok, err := scanLinkProposal(t.tx.QueryRowContext(t.ctx, `SELECT `+linkProposalCols+` FROM link_proposals lp WHERE lp.change_id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return review.LinkProposal{}, false, nil
 	}
-	if err != nil {
+	if err != nil || !ok {
 		return review.LinkProposal{}, false, err
 	}
 	return p, true, nil
@@ -61,11 +72,13 @@ func (t *ReadTx) LiveLinkProposalsOfPR(number int) ([]review.LinkProposal, error
 	defer rows.Close()
 	var out []review.LinkProposal
 	for rows.Next() {
-		p, err := scanLinkProposal(rows)
+		p, ok, err := scanLinkProposal(rows)
 		if err != nil {
 			return nil, err
 		}
-		out = append(out, p)
+		if ok {
+			out = append(out, p)
+		}
 	}
 	return out, rows.Err()
 }
