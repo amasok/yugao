@@ -265,7 +265,9 @@ func TestCrossBackOverviewOpenedFromListGoesToList(t *testing.T) {
 	if !onTop[*listView](c.inner) {
 		t.Fatalf("not on the list: %T", c.inner.top())
 	}
-	// The user opens a change from the list.
+	// The user opens a change from the list: enter on it (the screens have no store here,
+	// so the overview is put on by hand).
+	pressK(c, "enter")
 	withOverview(t, c)
 	pressK(c, "esc")
 	if c.inner == nil || !onTop[*listView](c.inner) {

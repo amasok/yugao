@@ -431,5 +431,10 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		return c.leave()
 	}
+	if in.atTop() {
+		// The list is on show (the start failed or was declined) and is used: an overview
+		// opened from it goes back to it, as from any list (design.md 4 章).
+		in.opt.BackFromOverview = false
+	}
 	return c.forward(k)
 }
