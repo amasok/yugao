@@ -250,6 +250,35 @@
       }
     },
     {
+      "name": "propose_review",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリの今のブランチの変更",
+            "type": "string"
+          },
+          "discard": {
+            "description": "true で案を消す (event・send_mode・reason と一緒には渡せない)",
+            "type": "boolean"
+          },
+          "event": {
+            "description": "レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)",
+            "type": "string"
+          },
+          "reason": {
+            "description": "案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
+            "type": "string"
+          },
+          "send_mode": {
+            "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event とどちらかは要る",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "propose_reviewers",
       "input": {
         "additionalProperties": false,

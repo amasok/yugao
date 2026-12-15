@@ -17,13 +17,13 @@
 
 ### b. 入り口と文書
 
-- [ ] b.1 `internal/readmodel`: `ReviewProposalResult` (design.md 5.3 の JSON)
-- [ ] b.2 `internal/mcpserver/tools.go`: `propose_review` (design.md 7 章。`write`、書き込みの回数)。`server.go` の instructions の道具の数
-- [ ] b.3 `internal/cli/review.go`: `review propose [<change>] [--event] [--send-mode] [--reason] | --discard` と `--json`。`cmd/yugao/parity_test.go` に行
-- [ ] b.4 `internal/tui/review_send.go`: 種類と送り方の行の「agent の案」の印、理由の行、`APPROVE` の案の注記、古い案の注記 (design.md 5.1)。文は i18n の組
-- [ ] b.5 `internal/webui/approve.go`: `beginItem` に `event`・`send_mode`・`proposed` (サーバーの値)。`internal/webui/assets/app.js`: `submit_review` の行の案の印・理由・`APPROVE` の注記、`<dialog>` の種類と送り方を `begin` の応答だけから (design.md 5.2)。`textContent` だけ
-- [ ] b.6 文書: `docs/mcp.md` (道具の数と `propose_review`、「種類は人だけが選ぶ」を改める)・`docs/cli.md` (`review propose`)・`docs/tui.md` (印と注記)・`docs/web.md` (案の印)・`docs/agents.md` と `docs/workflow.md` (「種類を決めるのはユーザーだけ」「種類を選ぶ道具はない」を改める)・`docs/README.md` の道具の数、英語版 (`docs/en/`) も。`CLAUDE.md` の `internal/mcpserver` の行 (道具の数)
-- [ ] b.7 テスト: design.md 11 章の「何も届かない」「入り口」「信用しない」
+- [x] b.1 `internal/readmodel`: `ReviewProposalResult` (design.md 5.3 の JSON)
+- [x] b.2 `internal/mcpserver/tools.go`: `propose_review` (design.md 7 章。`write`、書き込みの回数)。`server.go` の instructions の道具の数
+- [x] b.3 `internal/cli/review.go`: `review propose [<change>] [--event] [--send-mode] [--reason] | --discard` と `--json`。`cmd/yugao/parity_test.go` に行
+- [x] b.4 `internal/tui/review_send.go`: 種類と送り方の行の「agent の案」の印、理由の行、`APPROVE` の案の注記、古い案の注記 (design.md 5.1)。文は i18n の組
+- [x] b.5 `internal/webui/approve.go`: `beginItem` に `event`・`send_mode`・`proposed` (サーバーの値)。`internal/webui/assets/app.js`: `submit_review` の行の案の印・理由・`APPROVE` の注記、`<dialog>` の種類と送り方を `begin` の応答だけから (design.md 5.2)。`textContent` だけ
+- [x] b.6 文書: `docs/mcp.md` (道具の数と `propose_review`、「種類は人だけが選ぶ」を改める)・`docs/cli.md` (`review propose`)・`docs/tui.md` (印と注記)・`docs/web.md` (案の印)・`docs/agents.md` と `docs/workflow.md` (「種類を決めるのはユーザーだけ」「種類を選ぶ道具はない」を改める)・`docs/README.md` の道具の数、英語版 (`docs/en/`) も。`CLAUDE.md` の `internal/mcpserver` の行 (道具の数)
+- [x] b.7 テスト: design.md 11 章の「何も届かない」「入り口」「信用しない」
 
 ## 後半
 

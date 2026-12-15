@@ -181,8 +181,15 @@ func (ss *reviewSendView) all(m *Model, w int) []string {
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{label("GitHub", "@"+pv.Viewer+" として送る"),
 		label("PR", "#"+itoa(pv.Number)+" ("+pv.Author+") head "+shortOID(pv.HeadOID))}
+	// mark is the agent's proposal's mark after a choice that is it (design.md 5.1).
+	mark := func(s string, proposed bool) string {
+		if proposed {
+			return s + "   " + tProposalMark.In(m.lang)
+		}
+		return s
+	}
 	if pv.IsPending() {
-		out = append(out, label("送り方", "◉ 下書きのレビューに積む (pending)   ○ すぐ送る           p で切り替え"))
+		out = append(out, label("送り方", mark("◉ 下書きのレビューに積む (pending)   ○ すぐ送る           p で切り替え", sendModeProposed(pv))))
 		pr := "GitHub の下書きのレビュー: なし (作ります)"
 		if p := pv.PendingReview; p != nil {
 			pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
@@ -194,8 +201,16 @@ func (ss *reviewSendView) all(m *Model, w int) []string {
 		out = append(out, label("", pr))
 		out = append(out, label("種類", "GitHub で Submit するときに選びます"))
 	} else {
-		out = append(out, label("送り方", "○ 下書きのレビューに積む (pending)   ◉ すぐ送る           p で切り替え"))
-		out = append(out, label("種類", "◉ "+eventText(pv.Event)+"   v で切り替え (コメント → 承認 → 変更を求める)"))
+		out = append(out, label("送り方", mark("○ 下書きのレビューに積む (pending)   ◉ すぐ送る           p で切り替え", sendModeProposed(pv))))
+		// The mark right after the kind: the line's end may be cut on a narrow screen.
+		out = append(out, label("種類", mark("◉ "+eventText(pv.Event), eventProposed(pv))+"   v で切り替え (コメント → 承認 → 変更を求める)"))
+	}
+	warn, plain := proposalUnder(pv, m.lang)
+	for _, s := range warn {
+		out = append(out, label("", stWarn.Render(cut(s, max(w-12, 1)))))
+	}
+	for _, s := range plain {
+		out = append(out, label("", cut(s, max(w-12, 1))))
 	}
 	rows := ss.rows()
 	ss.sel = max(min(ss.sel, len(rows)-1), 0)
@@ -284,6 +299,9 @@ func (ss *reviewSendView) all(m *Model, w int) []string {
 		}
 	}
 	notes := append([]string{}, pv.Warnings...)
+	if n := proposalNote(pv, m.lang); n != "" {
+		notes = append(notes, n)
+	}
 	if pv.IsPending() && nx > 0 {
 		notes = append(notes, "解決は下書きのレビューに積まず、すぐ届きます")
 	}

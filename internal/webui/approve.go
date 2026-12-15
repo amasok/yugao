@@ -72,6 +72,35 @@ type beginItem struct {
 	Head       string `json:"head"`
 	Kind       string `json:"kind"`
 	ApprovalFP string `json:"approval_fp"`
+	// The review's kind and way of sending as the screen made again has them (review_pr
+	// only; #168, openspec/changes/review-proposal-web-picks design.md 5.2): the dialog
+	// before the check draws them from here, not from the page. Event is left out when it
+	// is stacked on the pending review (the kind is picked on GitHub). Proposed names those
+	// that are an agent's proposal ("event", "send_mode").
+	Event    string   `json:"event,omitempty"`
+	SendMode string   `json:"send_mode,omitempty"`
+	Proposed []string `json:"proposed,omitempty"`
+}
+
+// withReview is it with the review's kind and way of sending when preview is a review's.
+func (it beginItem) withReview(preview any) beginItem {
+	pv, ok := preview.(readmodel.ReviewPreview)
+	if !ok {
+		return it
+	}
+	it.SendMode = pv.SendMode
+	if !pv.IsPending() {
+		it.Event = pv.Event
+	}
+	if v := pv.Proposal; v.Used() {
+		if it.Event != "" && v.Event == it.Event {
+			it.Proposed = append(it.Proposed, "event")
+		}
+		if v.SendMode != "" && v.SendMode == it.SendMode {
+			it.Proposed = append(it.Proposed, "send_mode")
+		}
+	}
+	return it
 }
 
 type excluded struct {
@@ -196,7 +225,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		sitems = append(sitems, sessionItem{id: b.id, scope: scopeOf(b), repo: b.repo, change: again.Change, head: again.Head,
 			kind: again.Kind, preview: again.Preview})
 		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
-			ApprovalFP: nb.fingerprint[:fpLen]})
+			ApprovalFP: nb.fingerprint[:fpLen]}.withReview(again.Preview))
 		repos[b.repo] = true
 		if again.Kind == readmodel.ScreenMerge {
 			resp.Merge = true

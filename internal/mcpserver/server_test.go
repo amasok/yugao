@@ -160,7 +160,7 @@ func (f *fixture) handOff(t *testing.T, body string) string {
 	return string(th.ID)
 }
 
-// The seventeen tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
+// The eighteen tools and no more (sync_reviews the only one to reach GitHub, to read): none approves, publishes, resolves or hands off (spec: 道具の一覧に承認がない).
 func TestToolList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
@@ -207,10 +207,10 @@ func TestToolList(t *testing.T) {
 		t.Fatalf("tools = %v", names)
 	}
 	init := f.cs.InitializeResult()
-	if len(names) != 17 || !strings.Contains(strings.Join(names, ","), "open_approval_page") || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") ||
+	if len(names) != 18 || !strings.Contains(strings.Join(names, ","), "propose_review,") || !strings.Contains(strings.Join(names, ","), "open_approval_page") || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") ||
 		!strings.Contains(strings.Join(names, ","), "propose_reviewers") || !strings.Contains(strings.Join(names, ","), "get_approval") ||
 		!strings.Contains(strings.Join(names, ","), "list_approvals") {
-		t.Errorf("tools = %v, want the seventeen with draft_reply, get_status, propose_reviewers, get_approval, list_approvals and open_approval_page", names)
+		t.Errorf("tools = %v, want the eighteen with draft_reply, get_status, propose_reviewers, propose_review, get_approval, list_approvals and open_approval_page", names)
 	}
 	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") ||
 		!strings.Contains(init.Instructions, "draft_reply") || !strings.Contains(init.Instructions, "Co-Authored-By") {
