@@ -146,7 +146,7 @@ func (p *PRState) WithTheirs(c review.Change, s review.PRSnapshot, newPush int) 
 		p.Author = &PRAuthor{Login: termsafe.TextOf(a.Login), Insider: a.Insider, Bot: a.Bot}
 	}
 	p.NewPush = newPush
-	p.FetchNeeded = s.State == review.PROpen && review.ValidOID(s.HeadOID) && s.HeadOID != c.HeadOID
+	p.FetchNeeded = review.FetchNeeded(s.State, s.HeadOID, c.HeadOID)
 }
 
 // WithMine adds one's own pull request's title and body as the sync copied them (design.md

@@ -406,6 +406,7 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 		}
 		out.TheirsAwaiting[n] = int(min(k, readmodel.MaxCount+1))
 	}
+	out.TheirsOpen, out.TheirsFetch = readmodel.TheirsOpenOf(sum.TheirsOpen)
 	if len(sum.Linked) > 0 {
 		out.Linked = sum.Linked
 	}

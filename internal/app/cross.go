@@ -527,7 +527,7 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	withOrg := tryOrg || !c.orgRefused
 	c.mu.Unlock()
 
-	out := readmodel.Others{PRs: []readmodel.OtherPR{}, ReadAt: now}
+	out := readmodel.Others{PRs: []readmodel.OtherPR{}, ReadAt: now, ReadRepos: map[string]bool{}}
 	if len(repos) == 0 {
 		return out, nil
 	}
@@ -546,6 +546,15 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	}
 	read = c.mergeRound(read, round, repos, now)
 	c.mu.Lock()
+	// The repositories this reading or one before it read (those of the round and those
+	// kept): a repository registered since, or not yet come to its round, is not known
+	// (cross-repo-first design.md 2.1: 依頼 ?).
+	for _, r := range repos {
+		k := strings.ToLower(r)
+		if _, ok := c.othersParts[k]; ok {
+			out.ReadRepos[k] = true
+		}
+	}
 	if read.OrgRefused {
 		c.orgRefused = true
 	} else if withOrg {

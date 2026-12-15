@@ -6,9 +6,9 @@
 
 ## 1. 数の集計 (store・readmodel)
 
-- [ ] 1.1 `internal/store/readonly.go` の `crossSummary` と `crossColumns`: 開いた `theirs` の変更ごとに、PR の番号・題 (`maxCrossText` で切る)・最後に取り込んだ GitHub の head (`pr_snapshots`) と手元の head (`changes`) を読み、違うか (一覧の `GH.FetchNeeded` と同じ判定) を出す。`internal/domain/review` の `CrossSummary`、`internal/wire/cross.go` の変換 (`CrossRepo` を作るところ)、`internal/readmodel/cross.go` の `CrossRepo` に `TheirsOpen []TheirsRow` と `TheirsFetch map[int]bool` (`json:"-"`) を足す。件数の上限 (今の `Theirs` と同じ) と termsafe
-- [ ] 1.2 `internal/readmodel/cross_summary.go` (新): `RepoSummary` (印ごとの自分の変更の数・返事がまだ・レビュー中であなたの番・依頼 (あなた・チーム、同じ PR は 1 回、読めない・上限の外は「分からない」)・返事あり・新しい push・自分の PR・PR 予定・状態・組) と `SummarizeRepos(repos []CrossRepo, others *Others, mine []MinePR, planned *StatusPlanned) []RepoSummary` (design.md 2.1 の順)
-- [ ] 1.3 テスト: 組の決まり (失敗が 1 つでもあれば 1、PR 閉じたは 2、データなしでも依頼があれば 2、読んでいます…は 4、何もなければ 5)、同じ組は名前の順、同じ PR が直接とチームの両方にあるとき 1 回、GitHub を読む前と `RepoErrs`・`RepoMore` のときは「分からない」(0 と区別)、`TheirsFetch` の境 (head が同じ・GitHub の head が不正・PR が閉じた)、題の制御文字と長さ
+- [x] 1.1 `internal/store/readonly.go` の `crossSummary` と `crossColumns`: 開いた `theirs` の変更ごとに、PR の番号・題 (`maxCrossText` で切る)・最後に取り込んだ GitHub の head (`pr_snapshots`) と手元の head (`changes`) を読み、違うか (一覧の `GH.FetchNeeded` と同じ判定) を出す。`internal/domain/review` の `CrossSummary`、`internal/wire/cross.go` の変換 (`CrossRepo` を作るところ)、`internal/readmodel/cross.go` の `CrossRepo` に `TheirsOpen []TheirsRow` と `TheirsFetch map[int]bool` (`json:"-"`) を足す。件数の上限 (今の `Theirs` と同じ) と termsafe
+- [x] 1.2 `internal/readmodel/cross_summary.go` (新): `RepoSummary` (印ごとの自分の変更の数・返事がまだ・レビュー中であなたの番・依頼 (あなた・チーム、同じ PR は 1 回、読めない・上限の外は「分からない」)・返事あり・新しい push・自分の PR・PR 予定・状態・組) と `SummarizeRepos(repos []CrossRepo, others *Others, mine []MinePR, planned *StatusPlanned) []RepoSummary` (design.md 2.1 の順)
+- [x] 1.3 テスト: 組の決まり (失敗が 1 つでもあれば 1、PR 閉じたは 2、データなしでも依頼があれば 2、読んでいます…は 4、何もなければ 5)、同じ組は名前の順、同じ PR が直接とチームの両方にあるとき 1 回、GitHub を読む前と `RepoErrs`・`RepoMore` のときは「分からない」(0 と区別)、`TheirsFetch` の境 (head が同じ・GitHub の head が不正・PR が閉じた)、題の制御文字と長さ
 
 ## 2. 画面 1 (TUI)
 
