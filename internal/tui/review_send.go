@@ -120,6 +120,9 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	// The mode and the kind chosen hold while the screen is open (also when it is made again).
 	if old != nil {
 		drawn = old.drawn
+		// What the screen's first choice (an agent's proposal of pending, #168) put out is
+		// put back: the way the user chose decides again below.
+		pv.RestoreUnpicked()
 		if old.pv.SendMode != "" {
 			pv.SendMode = old.pv.SendMode
 		}

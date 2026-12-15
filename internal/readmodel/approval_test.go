@@ -68,7 +68,7 @@ var previewFields = map[string]map[string]string{
 		"Selected": fieldOut, "CanResolve": fieldScreen, "Resolve": fieldOut, "Mine": fieldScreen},
 	"ReviewItem": {"ThreadID": fieldScreen, "ReplyID": fieldScreen, "Label": fieldOut, "Path": fieldOut, "Side": fieldOut,
 		"StartLine": fieldOut, "Line": fieldOut, "WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut,
-		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut},
+		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen},
 }
 
 func TestApprovalFieldsAreSorted(t *testing.T) {

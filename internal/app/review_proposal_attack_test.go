@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -249,10 +250,17 @@ func TestProposeReviewPendingUnpicksInBothAttack(t *testing.T) {
 	if len(tui) != 1 || len(show) != 1 || tui[0] != show[0] {
 		t.Fatalf("without a proposal: %v %v", tui, show)
 	}
+	// The TUI's screen knows the viewer's pending review (read from GitHub) and puts the line
+	// out. approval show reads the store only: the pending review is memory only, so it is
+	// left to the TUI (left_to_tui: pending_review) and the line stays as the store has it.
 	w.propose(t, id, ProposeReviewInput{SendMode: review.SendModePending})
 	tui, show = selected()
-	if len(tui) != 1 || len(show) != 1 || tui[0] || show[0] {
+	if len(tui) != 1 || len(show) != 1 || tui[0] || !show[0] {
 		t.Errorf("with a pending proposal: TUI %v, approval show %v", tui, show)
+	}
+	a, _ := w.showAndList(t, readmodel.ApprovalSchemaVersion)
+	if s := screenOf(a, readmodel.ScreenReview); s == nil || !slices.Contains(s.LeftToTUI, readmodel.LeftPendingReview) {
+		t.Errorf("pending_review not left to the TUI: %+v", s)
 	}
 	// The proposal made the screens differ from the user's own p only by what was blocked.
 	w.propose(t, id, ProposeReviewInput{SendMode: review.SendModeSubmit})

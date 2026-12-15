@@ -65,13 +65,36 @@ func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.Se
 // when the viewer's pending review is of another commit, the body when there is one). The
 // screen's first choice and the TUI's p call it; calling it again changes nothing.
 func (p *ReviewPreview) UnpickBlocked() {
+	unpick := func(it *ReviewItem) {
+		if it.Selected {
+			it.Selected, it.Unpicked = false, true
+		}
+	}
 	if p.LinesBlocked() {
 		for i := range p.Lines {
-			p.Lines[i].Selected = false
+			unpick(&p.Lines[i])
 		}
 	}
 	if p.BodyBlocked() && p.Body != nil {
-		p.Body.Selected = false
+		unpick(p.Body)
+	}
+}
+
+// RestoreUnpicked puts back what UnpickBlocked put out. The TUI calls it on a screen made
+// again before it sets the way of sending the user chose and calls UnpickBlocked again, so
+// that an agent's proposal of pending, put while the screen is open, does not take the
+// user's picks away (#168 design.md 4・9 章).
+func (p *ReviewPreview) RestoreUnpicked() {
+	restore := func(it *ReviewItem) {
+		if it.Unpicked {
+			it.Selected, it.Unpicked = true, false
+		}
+	}
+	for i := range p.Lines {
+		restore(&p.Lines[i])
+	}
+	if p.Body != nil {
+		restore(p.Body)
 	}
 }
 
@@ -113,6 +136,9 @@ type ReviewItem struct {
 	CanSend  bool     `json:"can_send"`
 	Why      string   `json:"why,omitempty"` // why it cannot be sent
 	Selected bool     `json:"selected"`
+	// Unpicked is set when UnpickBlocked put it out (the screen's memory only): a screen
+	// made again whose way of sending the user kept puts it back (RestoreUnpicked).
+	Unpicked bool `json:"-"`
 }
 
 // IsPending reports whether the screen stacks the review on the pending review.
