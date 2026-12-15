@@ -8,6 +8,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -48,7 +49,12 @@ func crowd(t *testing.T, place string, b *gitfixture.Bare, fakePrefix string) {
 
 func findAbs(t *testing.T, b *gitfixture.Bare, place string) Worktrees {
 	t.Helper()
-	w, err := RepoWorktrees(b.Dir, Places{place}, os.Getenv("HOME"), xdg.ConfigDir(env.OS()))
+	// The count bound is what is checked here: a long budget keeps a loaded machine
+	// (go test -race ./...) from turning the rest into More by time.
+	pr := osProbe()
+	pr.budget = time.Minute
+	w, err := pr.findWorktrees(b.Dir, Places{place}, os.Getenv("HOME"), xdg.ConfigDir(env.OS()), "")
+	err = worktreesErr(err)
 	if err != nil {
 		t.Fatal(err)
 	}
