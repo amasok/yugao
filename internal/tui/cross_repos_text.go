@@ -13,6 +13,10 @@ var (
 	tReposSumAns  = i18n.New("返事あり %s", "answered %s")
 	tReposGHBusy  = i18n.New("GitHub を読んでいます…", "reading GitHub…")
 	tReposGHErr   = i18n.New("GitHub から読めません: %s", "cannot read GitHub: %s")
+	// tReposGHUnread is GitHub not read yet (g reads it).
+	tReposGHUnread  = i18n.New("GitHub はまだ読んでいません (g で読みます)", "GitHub not read yet (g reads it)")
+	tReposSyncing   = i18n.New("  取り込み中 (%d/%d)", "  syncing (%d/%d)")
+	tReposRereading = i18n.New("読み直しています", "Reading again")
 
 	// The counts of a row (design.md 2.1).
 	tRowFailed   = i18n.New("✗ 失敗 %s", "✗ failed %s")

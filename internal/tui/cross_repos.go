@@ -67,8 +67,10 @@ func (c *CrossModel) toPage(p crossPage, key string) {
 	c.cursor, c.selKey, c.off, c.picked = st.cursor, st.selKey, st.off, st.picked
 	c.filter, c.fRepo, c.fAuthor, c.filtering = st.filter, st.fRepo, st.fAuthor, false
 	if p == pageRepos {
-		c.sortPending = true
+		// Coming back sorts the rows; what is still being read sorts them once more when
+		// it ends.
 		c.sortRepos()
+		c.sortPending = !c.settled()
 	}
 	c.clamp()
 }
@@ -112,7 +114,7 @@ func (c *CrossModel) summaries() []readmodel.RepoSummary {
 // settled reports whether nothing the order of the rows waits for is being read: the
 // stores, GitHub, the sync and the planned branches.
 func (c *CrossModel) settled() bool {
-	if !c.regOK || len(c.queue) > 0 || len(c.peeking) > 0 || c.othBusy || c.syncBusy || c.planBusy {
+	if !c.regOK || c.regBusy > 0 || len(c.queue) > 0 || len(c.peeking) > 0 || c.othBusy || c.syncBusy || c.planBusy {
 		return false
 	}
 	for _, r := range c.reg.Repos {
@@ -132,17 +134,22 @@ func (c *CrossModel) sortRepos() {
 	}
 }
 
-// afterUpdate sorts the rows of screen 1 again while their order waits for what is read
-// (on opening, coming back, ctrl+r, g), and stops once all was read.
+// afterUpdate sorts the rows of screen 1 again once what their order waits for was read
+// (on opening, coming back, ctrl+r, g): once, when all of it ended, so that the rows do not
+// move under j/k meanwhile. Only on opening, till the cursor is moved, they are sorted as
+// the stores come in too (sortLive).
 func (c *CrossModel) afterUpdate() {
 	if !c.sortPending || c.page != pageRepos || c.inner != nil {
 		return
 	}
+	switch {
+	case c.settled():
+		c.sortPending, c.sortLive = false, false
+	case !c.sortLive || c.picked:
+		return
+	}
 	c.sortRepos()
 	c.clamp()
-	if c.settled() {
-		c.sortPending = false
-	}
 }
 
 // orderedSummaries are the summaries in the rows' order: a repository registered since the
@@ -294,13 +301,15 @@ func (c *CrossModel) ownWords(s readmodel.RepoSummary) string {
 	return strings.Join(parts, "  ")
 }
 
-// ghWords is the row's part read from GitHub and the planned worktrees: nothing before
-// GitHub was read, 依頼 ? when this repository's asks are not known (design.md 2.1).
+// ghWords is the row's part read from GitHub and the planned worktrees: nothing of GitHub
+// before it was read and while it cannot be (the reason is on the heading), 依頼 ? when
+// this repository's asks are not known (design.md 2.1).
 func (c *CrossModel) ghWords(s readmodel.RepoSummary) string {
 	var parts []string
 	l := c.lang
+	unread := c.others == nil || c.othErr != ""
 	switch {
-	case c.others == nil:
+	case unread:
 	case s.Asks == nil:
 		parts = append(parts, tRowAsksUnk.In(l))
 	case *s.Asks > 0 && s.AsksYou != nil && *s.AsksYou > 0:
@@ -314,7 +323,7 @@ func (c *CrossModel) ghWords(s readmodel.RepoSummary) string {
 	if s.NewPush > 0 {
 		parts = append(parts, tRowNewPush.F(l, countWord(s.NewPush)))
 	}
-	if s.Mine != nil && *s.Mine > 0 {
+	if !unread && s.Mine != nil && *s.Mine > 0 {
 		parts = append(parts, tRowMine.F(l, countWord(*s.Mine)))
 	}
 	if s.Planned != nil && *s.Planned > 0 {
@@ -329,13 +338,13 @@ func (c *CrossModel) reposHeader(w int) string {
 	n := len(c.reg.Repos)
 	title := tReposTitle.N(c.lang, n, n)
 	if done, total := c.syncProgress(); c.syncBusy {
-		title += "  取り込み中 (" + itoa(done) + "/" + itoa(total) + ")"
+		title += tReposSyncing.F(c.lang, done, total)
 	}
 	you, asks, ans := 0, 0, 0
 	for _, s := range c.summaries() {
 		you = addCount(you, s.User+s.TheirsUser)
 		ans = addCount(ans, s.Answered)
-		if s.Asks != nil {
+		if s.Asks != nil && c.othErr == "" {
 			asks = addCount(asks, *s.Asks)
 		}
 	}
@@ -350,10 +359,14 @@ func (c *CrossModel) reposHeader(w int) string {
 		parts = append(parts, tReposSumAns.F(c.lang, countWord(ans)))
 	}
 	switch {
-	case c.others == nil && c.othErr != "":
+	case c.othErr != "":
+		// GitHub could not be read (even after an earlier reading worked): why, and no
+		// count of it.
 		parts = append(parts, tReposGHErr.F(c.lang, c.othErr))
 	case c.others == nil && c.othBusy:
 		parts = append(parts, tReposGHBusy.In(c.lang))
+	case c.others == nil:
+		parts = append(parts, tReposGHUnread.In(c.lang))
 	}
 	right := strings.Join(parts, " ・ ")
 	if rw := ansi.StringWidth(right); w-1-rw-1 >= 24 && ansi.StringWidth(title)+rw+1 > w-1 {
@@ -446,7 +459,7 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 			c.refilter()
 		}
 	case "ctrl+r":
-		c.setStatus("読み直しています")
+		c.setStatus(tReposRereading.In(c.lang))
 		c.sortPending = true
 		return c.loadReg()
 	case "g":

@@ -137,6 +137,17 @@ func TestCrossReposSortOnlyWhenAsked(t *testing.T) {
 		t.Errorf("the count did not change:\n%s", crossScreen(c))
 	}
 	rpress(c, "ctrl+r")
+	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
+		t.Errorf("ctrl+r sorted before reading again: %s", got)
+	}
+	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web", "zz")}})
+	for _, n := range []string{"api", "web"} {
+		c.Update(peekMsg{name: n, repo: okRepo(n)})
+	}
+	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
+		t.Errorf("sorted before every store was read again: %s", got)
+	}
+	c.Update(peekMsg{name: "zz", repo: okRepo("zz", u)})
 	if got := strings.Join(rowOrder(t, c), ","); got != "zz,api,web" {
 		t.Errorf("ctrl+r did not sort: %s", got)
 	}
@@ -222,6 +233,48 @@ func TestCrossReposGitHubUnknown(t *testing.T) {
 	}
 	if head := strings.SplitN(s, "\n", 2)[0]; !strings.Contains(head, "依頼 1") || strings.Contains(head, "読めません") {
 		t.Errorf("heading %q", head)
+	}
+}
+
+// While g's reading runs, the readings of the stores do not move the rows; they are
+// sorted once it ended.
+func TestCrossReposGSortsOnceItEnded(t *testing.T) {
+	t.Parallel()
+	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web", "zz"), nil)
+	// As g leaves it: GitHub and the sync being read.
+	c.sortPending, c.othBusy, c.syncBusy = true, true, true
+	u := xrow("zz", "c1", "user")
+	u.Mark = readmodel.MarkUser
+	c.Update(peekMsg{name: "zz", repo: okRepo("zz", u)})
+	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
+		t.Errorf("a store's reading moved the rows during g: %s", got)
+	}
+	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow}, manual: true})
+	if got := strings.Join(rowOrder(t, c), ","); got != "api,web,zz" {
+		t.Errorf("sorted before the sync ended: %s", got)
+	}
+	c.Update(crossSyncMsg{manual: true})
+	if got := strings.Join(rowOrder(t, c), ","); got != "zz,api,web" {
+		t.Errorf("not sorted after g ended: %s", got)
+	}
+}
+
+// GitHub read once and then not: the reason on the heading, the old asks gone.
+func TestCrossReposGitHubFailsAfterRead(t *testing.T) {
+	t.Parallel()
+	c := reposModel(t, reposOpts(), 100, 30, regOf("api"), nil)
+	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow,
+		PRs: []readmodel.OtherPR{{Repo: "api", Number: 1, Title: "t", Author: "bob", Ask: "direct", UpdatedAt: reposNow}}}})
+	if !strings.Contains(crossScreen(c), "依頼 1 (あなた 1)") {
+		t.Fatalf("no asks:\n%s", crossScreen(c))
+	}
+	c.Update(othersMsg{err: errors.New("401 Bad credentials")})
+	s := crossScreen(c)
+	if head := strings.SplitN(s, "\n", 2)[0]; !strings.Contains(head, "GitHub から読めません: 401") || strings.Contains(head, "依頼") {
+		t.Errorf("heading %q", head)
+	}
+	if strings.Contains(s, "依頼 1") {
+		t.Errorf("old asks still shown:\n%s", s)
 	}
 }
 

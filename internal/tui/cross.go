@@ -166,7 +166,10 @@ type CrossModel struct {
 	// again, and whether the repositories with nothing to do were unfolded.
 	repoOrder   []string
 	sortPending bool
+	sortLive    bool // on opening: sorted as the stores come in, till the cursor is moved
 	reposOpen   bool
+	// regBusy is how many readings of the registration were started and not yet come back.
+	regBusy int
 	// startPending: the first registration was not read yet (StartRepo is looked for in it).
 	startPending bool
 
@@ -267,7 +270,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
 		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), lastWT: map[string]string{},
-		pages: map[crossPage]pageState{}, sortPending: true}
+		pages: map[crossPage]pageState{}, sortPending: true, sortLive: true}
 	if opt.StartRepo != "" {
 		// Started in a repository: its screen 2 (design.md 2.2).
 		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.StartRepo, opt.StartRepo, true
@@ -382,6 +385,7 @@ func (c *CrossModel) autoTick() tea.Cmd {
 
 func (c *CrossModel) loadReg() tea.Cmd {
 	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
+	c.regBusy++
 	return func() tea.Msg {
 		reg, err := cross.Registration(ctx)
 		return regMsg{gen: gen, reg: reg, err: err}
@@ -541,6 +545,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return c, tea.Batch(cmd, c.autoTick())
 	case regMsg:
+		c.regBusy = max(c.regBusy-1, 0)
 		if msg.gen != c.gen || c.inner != nil {
 			return c, nil
 		}
