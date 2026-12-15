@@ -85,7 +85,7 @@ MCP の `start_review` に `pr` を渡したときの道 (`app.Sync.StartTheirs`
 | head と base が同じ | 断る `ErrLinkSameBranch` |
 | 手元に head のブランチが無い (`git.CheckBranch`・`BranchOID`) | 断る `MineStartError{MineNoBranch}` (今の `N` と同じ文、質問 3) |
 | 閉じていない変更がこの PR に結ばれている | その変更が同じ head の自分の変更で署名が合うなら、何もせずその変更を返す。違えば断る `ErrLinkedElswhere` |
-| 閉じていない変更の未承認の案がこの PR を指す | 同じ変更ならその案を返す (head の oid と題だけ読みの値に更新する)。違う変更なら断る `ErrLinkProposedElsewhere` |
+| 閉じていない変更の未承認の案がこの PR を指す | 同じ変更なら次の行へ進み、同じ head の変更として確かめ直す (base が PR と同じなら、その案の head の oid と題だけ読みの値に更新して返す。GitHub で base が変わっていれば `ErrLinkBaseDiffers` で断る: 古い base の案を返すと承認の画面で必ず止まるため)。違う変更なら断る `ErrLinkProposedElsewhere` |
 | 同じ head の閉じていない変更がある (質問 4) | `open` の自分の変更で base が PR と同じ: 案を付ける (下)。base が違えば断る `ErrLinkBaseDiffers`「変更の base は develop、PR の base は main です」。ほかの PR を指す未承認の案があれば断る `ErrLinkProposedElsewhere`。`published` (署名が合う・合わない): 断る `ErrLinkHeadLinked`「この head は PR に結ばれています。結び直すのは TUI の L です」 |
 | 無い | 変更を作り、案を付ける (下) |
 
@@ -135,7 +135,7 @@ query LinkPR($o: String!, $n: String!, $num: Int!) {
 
 書き手は `actor.OpApproveLink` (user だけ、5.1)。store を読む段 (純粋な関数 `linkGate`、`approval_gate.go`) と GitHub を読む段の 2 つ。開かないときは `LinkBlockedError{Reasons}` で、わけを全部並べる (`whyNot` が展開する)。
 
-**読む先** (GitHub を読む前): `repo_meta` の `owner/name` が、`user:web` で範囲 (`WithScope`) があればその範囲と、無ければ登録のリポジトリ (`Sync.WithRegisteredRepo`。TUI と web の `Sync` にも配線する) と同じときだけ読む。登録が無い・違うときは `ErrTheirsUnregistered` (今の文) で開かない。`repo_meta` と案の行は sandbox から書けるので、それだけで読む先を決めない。下の「登録」は、この確かめた `owner/name` を指す。
+**読む先** (GitHub を読む前): `repo_meta` の `owner/name` が、`user:web` で範囲 (`WithScope`) があればその範囲と、無ければ登録のリポジトリ (`Sync.WithRegisteredRepo`。TUI と web の `Sync` にも配線する) と同じときだけ読む。登録が無いときは `ErrLinkUnregistered`、違うときは `LinkBlockedError` (このリポジトリは案の PR のリポジトリと違います) で開かない。`repo_meta` と案の行は sandbox から書けるので、それだけで読む先を決めない。下の「登録」は、この確かめた `owner/name` を指す。
 
 store の段 (`approval show` と `approval list` も同じ判定):
 

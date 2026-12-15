@@ -86,9 +86,11 @@ var (
 	tLinkBlocked      = i18n.New("取り込みの確認を開けません: %s", "cannot open the link's confirmation: %s")
 	tLinkItem         = i18n.New("PR #%d を取り込む", "Link PR #%d")
 	tLinkRepoDiffers  = i18n.New("このリポジトリは案の PR のリポジトリと違います", "this repository is not the proposed pull request's")
-	tNoSigner         = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
-	tNoOpenPROf       = i18n.New("%s → %s の%w", "%s → %s: %w")
-	tManyOpenPRs      = i18n.New("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", "%s → %s has %d open pull requests (%s); make it one on GitHub first")
+	tLinkUnregistered = i18n.New("このリポジトリの GitHub の名前を確かめられないので、取り込みの案の PR を読めません。横断の画面でこのリポジトリを GitHub の名前とともに登録してください",
+		"the GitHub name of this repository cannot be confirmed, so the proposed pull request is not read; register this repository with its GitHub name in the cross-repo view")
+	tNoSigner    = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
+	tNoOpenPROf  = i18n.New("%s → %s の%w", "%s → %s: %w")
+	tManyOpenPRs = i18n.New("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", "%s → %s has %d open pull requests (%s); make it one on GitHub first")
 
 	// theirs.go
 	tNoTheirs           = i18n.New("ほかの人の PR は TUI か MCP で始めてください", "start another person's pull request in the TUI or MCP")

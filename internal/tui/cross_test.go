@@ -240,14 +240,12 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (13, pr-edit) added, so
-// that one set to the version before migrates again: the proposals' table and the pull
-// request copy's title and body (its outbox, made again, is the same as before).
-const undoLastMigration = `DROP TABLE pr_edits;
-ALTER TABLE pr_snapshots DROP COLUMN title;
-ALTER TABLE pr_snapshots DROP COLUMN body;
-ALTER TABLE pr_snapshots DROP COLUMN body_cut;
-ALTER TABLE pr_snapshots DROP COLUMN text_read`
+// undoLastMigration takes out of a store what the last migration (14, link-own-pr) added,
+// so that one set to the version before migrates again: the link proposals' table and the
+// web approvals' kind and fingerprint.
+const undoLastMigration = `DROP TABLE link_proposals;
+ALTER TABLE web_approvals DROP COLUMN kind;
+ALTER TABLE web_approvals DROP COLUMN fingerprint`
 
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).

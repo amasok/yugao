@@ -235,6 +235,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 		body = append(body, m.ghLines(o, w)...)
 	}
+	if l := m.linkLine(w); l != "" {
+		body = append(body, l)
+	}
 	raw := rawMD[*overviewView](m)
 	if isTheirs(ov.BoardItem) {
 		body = append(body, m.theirsLines(w)...)

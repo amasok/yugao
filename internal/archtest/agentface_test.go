@@ -480,3 +480,21 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 	}
 	return l
 }
+
+// TestAgentFaceHasNoLinkApproval checks that the screen link_pr, its approval and the
+// discard of a proposal (#169, openspec/changes/link-own-pr design.md 6 章) are on no
+// agent's face, and are among the methods an entry point of an agent may not call.
+func TestAgentFaceHasNoLinkApproval(t *testing.T) {
+	l := loadAgentEntryPoints(t)
+	forbidden := forbiddenMethods(l.app)
+	for _, m := range []string{"PrepareLink", "ApproveLink", "DiscardLinkProposal"} {
+		for face, ms := range agentFace {
+			if slices.Contains(ms, m) {
+				t.Errorf("app.%s has %s: an agent would approve the link of the user's pull request", face, m)
+			}
+		}
+		if !forbidden[m] {
+			t.Errorf("%s is not forbidden to the agents' entry points", m)
+		}
+	}
+}

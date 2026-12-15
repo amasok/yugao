@@ -26,12 +26,12 @@
 
 ## c. 画面と承認の核、TUI
 
-- [ ] c.1 `internal/readmodel/link.go` (新): `LinkPreview`
-- [ ] c.0 `internal/wire`: TUI と web の `Sync` に `WithRegisteredRepo` を配線 (design.md 4.2 の読む先)
-- [ ] c.2 `internal/app/link_approve.go` (新): `LinkBlockedError`・`Sync.PrepareLink` (GitHub の段、design.md 4.2)・`approveLink` (核、5.2: 読む先の確かめ・GitHub の読みから署名する PR を作る・取り込みは外)・`Sync.ApproveLink` (5.3)・`Sync.DiscardLinkProposal` (`user:tui` だけ)。`approval_show.go` の `whyNot` に `LinkBlockedError`
-- [ ] c.3 `internal/archtest`: `Sync.link` (署名) を呼ぶ関数の表 (`LinkPR`・`startFromPR`・`approveLink`)。`agentface_test.go` に新しいメソッドが面に無いこと
-- [ ] c.4 `internal/tui/link.go` (新、`linkView`: 描画・`y`・`d`・`esc`、開かないときの問い)、`overview.go` の案の行と `L` の分け、`P` の文、`ports.go`・`fake_test.go` (design-ui.md 1 章)
-- [ ] c.5 テスト: design-ui.md 6 章の「TUI の承認」「承認できない」(TUI)・「書き手」
+- [x] c.1 `internal/readmodel/link.go` (新): `LinkPreview`
+- [x] c.0 `internal/wire`: TUI と web の `Sync` に `WithRegisteredRepo` を配線 (design.md 4.2 の読む先)
+- [x] c.2 `internal/app/link_approve.go` (新): `LinkBlockedError`・`Sync.PrepareLink` (GitHub の段、design.md 4.2)・`approveLink` (核、5.2: 読む先の確かめ・GitHub の読みから署名する PR を作る・取り込みは外)・`Sync.ApproveLink` (5.3)・`Sync.DiscardLinkProposal` (`user:tui` だけ)。`approval_show.go` の `whyNot` に `LinkBlockedError`
+- [x] c.3 `internal/archtest`: `Sync.link` (署名) を呼ぶ関数の表 (`LinkPR`・`startFromPR`・`approveLink`)。`agentface_test.go` に新しいメソッドが面に無いこと
+- [x] c.4 `internal/tui/link.go` (新、`linkView`: 描画・`y`・`d`・`esc`、開かないときの問い)、`overview.go` の案の行と `L` の分け、`P` の文、`ports.go`・`fake_test.go` (design-ui.md 1 章)
+- [x] c.5 テスト: design-ui.md 6 章の「TUI の承認」「承認できない」(TUI)・「書き手」
 
 ## d. Web・記録・文書
 

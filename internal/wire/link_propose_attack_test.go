@@ -459,7 +459,7 @@ func TestAttackLinkProposalInTheList(t *testing.T) {
 		if len(its) != 1 || its[0].Opens || len(its[0].WhyNot) == 0 {
 			t.Errorf("%s rewritten: %+v", tc.name, its)
 		}
-		a, err := OpenApprovalMust(t, f).Show(ctx, f.change)
+		a, err := approvalShowOf(t, f).Show(ctx, f.change)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -473,8 +473,8 @@ func TestAttackLinkProposalInTheList(t *testing.T) {
 	}
 }
 
-// OpenApprovalMust opens the approval reader of f's repository.
-func OpenApprovalMust(t *testing.T, f *pubFixture) *app.ApprovalShow {
+// approvalShowOf opens the approval reader of f's repository.
+func approvalShowOf(t *testing.T, f *pubFixture) *app.ApprovalShow {
 	t.Helper()
 	s, err := OpenApproval(ctx, f.repo.Dir, WithEnv(tenv(t)))
 	if err != nil {
@@ -506,7 +506,7 @@ func TestAttackLinkProposalTitleIsClean(t *testing.T) {
 		t.Fatalf("no proposal: %+v", d.ChangeSummary)
 	}
 	outs = append(outs, d, readmodel.NextActionOf(d.ChangeSummary), readmodel.NextActionOfCLI(d.ChangeSummary))
-	a, err := OpenApprovalMust(t, f).Show(ctx, string(c.ID))
+	a, err := approvalShowOf(t, f).Show(ctx, string(c.ID))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -544,6 +544,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotEditPrep(msg)
 	case editApprovedMsg:
 		return m, m.gotEditApproved(msg)
+	case linkPrepMsg:
+		return m, m.gotLinkPrep(msg)
+	case linkApprovedMsg:
+		return m, m.gotLinkApproved(msg)
 	case ffPrepMsg:
 		return m, m.gotFFPrep(msg)
 	case fixDiffMsg:

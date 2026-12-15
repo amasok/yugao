@@ -133,11 +133,20 @@ type TheirsSyncer interface {
 	StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *app.TheirsConfirm) (review.Change, readmodel.SyncResult, error)
 }
 
+// LinkApprover is the screen of an agent's proposal of linking the change to the user's own
+// pull request (link.go, openspec/changes/link-own-pr design-ui.md 1 章).
+type LinkApprover interface {
+	PrepareLink(ctx context.Context, by actor.Actor, changeRef string) (readmodel.LinkPreview, error)
+	ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error)
+	DiscardLinkProposal(ctx context.Context, by actor.Actor, changeRef string) error
+}
+
 // Syncer is Options.Sync (*app.Sync).
 type Syncer interface {
 	PRSyncer
 	PRStarter
 	TheirsSyncer
+	LinkApprover
 }
 
 // FastForwarder is Options.FastForward (*app.FastForward, fastforward.go).
