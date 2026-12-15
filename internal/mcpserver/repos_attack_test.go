@@ -9,6 +9,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/modelcontextprotocol/go-sdk/mcp"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
@@ -33,7 +35,16 @@ func readingTools(repo, change string) map[string]map[string]any {
 		"get_approval":   {"repo": repo, "change": change},
 		"get_status":     {"repo": repo},
 		"list_approvals": {"repo": repo},
+		// The waiting tool and the page opened read too (段 b).
+		"wait_for_review":    {"repo": repo, "change": change, "timeout_sec": 1},
+		"open_approval_page": {"repo": repo, "change": change},
 	}
+}
+
+// askAbout calls the prompt ask_review with repo and change (its error is not looked at).
+func askAbout(cs *mcp.ClientSession, repo, change string) {
+	_, _ = cs.GetPrompt(context.Background(), &mcp.GetPromptParams{Name: askPromptName,
+		Arguments: map[string]string{"question": "q", "repo": repo, "change": change}})
 }
 
 func notThere(t *testing.T, dir string) {
@@ -50,7 +61,9 @@ func TestReposAttackReadingToolsMakeNoStore(t *testing.T) {
 	if err := os.RemoveAll(filepath.Join(f.web.Dir, ".git", "yugao")); err != nil {
 		t.Fatal(err)
 	}
-	cs := connect(t, f.server(t, f.book(t, f.home)), "c")
+	srv := f.server(t, f.book(t, f.home))
+	srv.OpenPage = (&pageSpy{}).open
+	cs := connect(t, srv, "c")
 	for i := 0; i < 2; i++ {
 		for tool, args := range readingTools("acme/web", f.webID) {
 			call(t, cs, tool, args, nil)
@@ -59,12 +72,15 @@ func TestReposAttackReadingToolsMakeNoStore(t *testing.T) {
 				t.Fatalf("after %s", tool)
 			}
 		}
+		askAbout(cs, "acme/web", f.webID)
+		notThere(t, f.web.Dir)
 	}
 	// A server outside a repository too.
-	out := connect(t, &Server{Version: "test", Repos: f.book(t, nil)}, "c")
+	out := connect(t, &Server{Version: "test", Repos: f.book(t, nil), OpenPage: (&pageSpy{}).open}, "c")
 	for tool, args := range readingTools("acme/web", f.webID) {
 		call(t, out, tool, args, nil)
 	}
+	askAbout(out, "acme/web", f.webID)
 	call(t, out, "get_status", nil, nil)
 	call(t, out, "list_repos", nil, nil)
 	notThere(t, f.web.Dir)

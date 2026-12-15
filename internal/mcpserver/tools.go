@@ -435,6 +435,8 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 		return readmodel.ChangeResult{}, errPRAlone
 	case in.PR == 0 && in.Title == "":
 		return readmodel.ChangeResult{}, errNeedTitle
+	case in.PR != 0 && !review.ValidPRNumber(in.PR):
+		return readmodel.ChangeResult{}, &app.InputError{Field: "pr", Err: review.ErrBadPRNumber}
 	}
 	f, release, err := s.face(ctx, in.Repo, true)
 	if err != nil {
