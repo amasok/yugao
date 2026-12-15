@@ -62,7 +62,7 @@
 
 #### Scenario: 案内の欄に混じった外の語
 - **WHEN** `--tool-prefix zz_` で、確認の画面の `warnings` の 1 つに、外から来た語として裸の `get_diff` が埋め込まれている
-- **THEN** `get_approval` の結果のその語は `zz_get_diff` になる (例外として受け入れる)。引用符やパスの中の `get_diff` は替わらない
+- **THEN** `get_approval` の結果のその語は `zz_get_diff` になる (例外として受け入れる)。引用符やパスの区切りのすぐ隣の `get_diff` (`"get_diff"`・`a/get_diff`) は替わらない
 
 #### Scenario: エージェントの理由は変えない
 - **WHEN** `--tool-prefix zz_` で、理由に `get_diff を見た` と書いて `zz_propose_review` を呼ぶ
