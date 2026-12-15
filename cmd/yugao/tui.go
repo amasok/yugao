@@ -224,7 +224,9 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 		if err != nil {
 			opt.StartNotice = noticeText(theme.lang, err)
 		} else {
-			opt.StartBare = key
+			// Its screen 2 opens; the worktree is chosen on going in (cross-repo-first
+			// design.md 2.2).
+			opt.StartRepo = key
 		}
 	}
 	return tui.RunCross(ctx, opt)

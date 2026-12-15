@@ -76,9 +76,10 @@ func TestCrossTeamAttackUntrustedSlugsAndOwnersSanitized(t *testing.T) {
 	t.Parallel()
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
 	nastyOwner := "bad\x1b]52;c;QUFB\x07\x1b[31m\u202e\u200b\u2066\u009b31m\nowner" + strings.Repeat("X", 200)
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Now: func() time.Time { return now },
 	})
+
 	t.Cleanup(c.Close)
 	c.width, c.height = 80, 24
 	c.regOK = true

@@ -78,8 +78,29 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	c.status = ""
 	items, _ := c.layout(max(c.width, 20))
+	if c.page == pageRepos {
+		return c.reposKey(s, items)
+	}
 	onHeading := c.cursor >= 0 && c.cursor < len(items) && items[c.cursor].kind == itemSection
 	switch {
+	case s == "r" && c.page == pageRepo:
+		// Screen 2 is one repository (tasks 2.3).
+		c.setStatus(tRepoNoR.In(c.lang))
+		return nil
+	case s == "esc" && c.page == pageRepo:
+		// The filters typed and u go first; the repository's stays, and esc goes back to
+		// screen 1 (tasks 2.3).
+		if c.filter != "" || c.fAuthor != "" {
+			c.filter, c.fAuthor = "", ""
+			c.refilter()
+			return nil
+		}
+		c.toPage(pageRepos, "")
+		return nil
+	case s == "esc" && !c.crossFilter().Active():
+		// The summary with no filter: back to screen 1 (design.md 6 章).
+		c.toPage(pageRepos, "")
+		return nil
 	case s == "z", s == "Z", s == "enter" && onHeading:
 		// The sections fold and the rows move: fold puts the cursor (design.md 1.3).
 		c.picked = true
@@ -224,9 +245,12 @@ func (c *CrossModel) pageMove(key string) int {
 // the user moves it, and when no row was chosen (design.md 1.3).
 func (c *CrossModel) clamp() {
 	items, _ := c.layout(max(c.width, 20))
-	if !c.picked || c.selKey == "" {
+	switch {
+	case (!c.picked || c.selKey == "") && c.page == pageRepos:
+		c.cursor = c.startRow(items)
+	case !c.picked || c.selKey == "":
 		c.cursor = firstRow(items)
-	} else {
+	default:
 		for i, it := range items {
 			if it.key() == c.selKey {
 				c.cursor = i

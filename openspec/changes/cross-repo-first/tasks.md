@@ -12,11 +12,11 @@
 
 ## 2. 画面 1 (TUI)
 
-- [ ] 2.1 `internal/tui/cross.go`: `CrossModel` に今いる画面 `page` (`pageRepos`・`pageRepo`・`pageAll`) と、画面 2 のリポジトリの鍵 `pageKey` を足す。カーソル・`selKey`・`off` は画面ごとに持つ (`pageState`)。初めは `pageRepos`。`Update`・`View`・`key` を `page` で分ける
-- [ ] 2.2 `internal/tui/cross_repos.go` (新): 画面 1 の行 (`RepoSummary` から)・上の右の和・「やることのない」n 件の畳み (カーソルの行はいつも出す、`/` は畳んだ行も探す)・並べ直すのは開いたとき・戻ったとき・`ctrl+r`・`g` の読みのあとだけ。`internal/tui/cross_repos_text.go` (新): 文の組
-- [ ] 2.3 `internal/tui/cross_keys.go` の `key`: 画面 1 のキー (`enter`・`v`・`/`・`a`・`x`・`p`・`P`・`g`・`ctrl+r`・`W`・`?`・`q`)。この段階では、画面 1 の `enter` は今の横断の画面を `fRepo` にそのリポジトリを入れて開く (仮の画面 2)。仮の画面 2 では `r` を断り、`esc` は `fRepo` を外さずに画面 1 に戻る。上の右の数は全部の和のまま (段階 3a で直す)。`v` は絞り込みなしの今の横断の画面 (まとめの画面)、`esc` (絞り込みが無いとき) で画面 1。`?` は画面ごとのキー
-- [ ] 2.4 `cmd/yugao/tui.go` の `RunCross` を呼ぶところと `internal/tui/cross.go` の `NewCross`: bare の中で開いたときは、その bare の `pageRepo` で始める (`CrossOptions.StartRepo`)。worktree を選ぶ画面を初めに出すのをやめる
-- [ ] 2.5 テスト: 開くと画面 1、並び順、2 秒ごとの読みでは並びが変わらず `ctrl+r` で変わる、カーソルが同じリポジトリ、`enter` で仮の画面 2、`esc` で画面 1、`v` で今の画面、`x` で外す、GitHub を読めないときの上の右と `依頼 ?`、何も登録していないとき、bare の中で開く、幅 80 で `owner/name` の列が消える
+- [x] 2.1 `internal/tui/cross.go`: `CrossModel` に今いる画面 `page` (`pageRepos`・`pageRepo`・`pageAll`) と、画面 2 のリポジトリの鍵 `pageKey` を足す。カーソル・`selKey`・`off` は画面ごとに持つ (`pageState`)。初めは `pageRepos`。`Update`・`View`・`key` を `page` で分ける
+- [x] 2.2 `internal/tui/cross_repos.go` (新): 画面 1 の行 (`RepoSummary` から)・上の右の和・「やることのない」n 件の畳み (カーソルの行はいつも出す、`/` は畳んだ行も探す)・並べ直すのは開いたとき・戻ったとき・`ctrl+r`・`g` の読みのあとだけ。`internal/tui/cross_repos_text.go` (新): 文の組
+- [x] 2.3 `internal/tui/cross_keys.go` の `key`: 画面 1 のキー (`enter`・`v`・`/`・`a`・`x`・`p`・`P`・`g`・`ctrl+r`・`W`・`?`・`q`)。この段階では、画面 1 の `enter` は今の横断の画面を `fRepo` にそのリポジトリを入れて開く (仮の画面 2)。仮の画面 2 では `r` を断り、`esc` は `fRepo` を外さずに画面 1 に戻る。上の右の数は全部の和のまま (段階 3a で直す)。`v` は絞り込みなしの今の横断の画面 (まとめの画面)、`esc` (絞り込みが無いとき) で画面 1。`?` は画面ごとのキー
+- [x] 2.4 `cmd/yugao/tui.go` の `RunCross` を呼ぶところと `internal/tui/cross.go` の `NewCross`: bare の中で開いたときは、その bare の `pageRepo` で始める (`CrossOptions.StartRepo`)。worktree を選ぶ画面を初めに出すのをやめる
+- [x] 2.5 テスト: 開くと画面 1、並び順、2 秒ごとの読みでは並びが変わらず `ctrl+r` で変わる、カーソルが同じリポジトリ、`enter` で仮の画面 2、`esc` で画面 1、`v` で今の画面、`x` で外す、GitHub を読めないときの上の右と `依頼 ?`、何も登録していないとき、bare の中で開く、幅 80 で `owner/name` の列が消える
 
 ## 3a. 画面 2 (TUI)
 

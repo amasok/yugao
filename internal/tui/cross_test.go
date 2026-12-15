@@ -107,7 +107,7 @@ type crossRun struct {
 
 func startCross(t *testing.T, opt CrossOptions) *crossRun {
 	t.Helper()
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	p := crossProbe{c: c, screen: &atomic.Value{}}
 	p.screen.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(140, 40))
@@ -360,7 +360,7 @@ func TestCrossFailedEnterReadsAgain(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
-	c := NewCross(context.Background(), cf.options())
+	c := newCrossAll(context.Background(), cf.options())
 	c.opt.Poll = -1
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)

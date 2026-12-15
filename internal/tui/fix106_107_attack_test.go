@@ -442,7 +442,7 @@ func TestAttackPickPagesOnRegisteredAndEmpty(t *testing.T) {
 // repositories without changes (under a rule), then the others' PRs heading: lines that
 // are rows are mixed with lines that are not.
 func crossLayoutModel(nChange, nQuiet int) *CrossModel {
-	c := NewCross(context.Background(), CrossOptions{Now: func() time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC) }})
+	c := newCrossAll(context.Background(), CrossOptions{Now: func() time.Time { return time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC) }})
 	c.width, c.height = 120, 20
 	c.regOK = true
 	now := c.opt.Now()
@@ -577,7 +577,7 @@ func TestAttackCrossPagingKeysReachBothEnds(t *testing.T) {
 func TestAttackCrossPagingEmptyAndFiltered(t *testing.T) {
 	t.Parallel()
 	// Not read yet, and no repository: nothing to move, nothing breaks.
-	c := NewCross(context.Background(), CrossOptions{})
+	c := newCrossAll(context.Background(), CrossOptions{})
 	for _, k := range []string{"ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u"} {
 		c.key(keyMsg(k))
 		_ = c.View()

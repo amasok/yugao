@@ -18,7 +18,7 @@ import (
 func sectionsModel(opt CrossOptions) *CrossModel {
 	now := time.Date(2026, 12, 9, 0, 0, 0, 0, time.UTC)
 	opt.Now = func() time.Time { return now }
-	c := NewCross(context.Background(), opt)
+	c := newCrossAll(context.Background(), opt)
 	c.width, c.height = 80, 24
 	c.regOK = true
 	c.reg.Repos = []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}, {Name: "infra", GitHub: "acme/infra"}}

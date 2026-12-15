@@ -75,7 +75,7 @@ func TestAttackCrossTUIOrgAutoSkipsAndGTries(t *testing.T) {
 	cross := app.NewCross(tuiFixedFolders{repos: []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}},
 		tuiEmptyPeeker{}, others, nil, clock)
 
-	m := NewCross(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
+	m := newCrossAll(context.Background(), CrossOptions{Cross: cross, Folder: t.TempDir(), Auto: -1, Poll: -1, PlannedPoll: -1})
 	t.Cleanup(m.Close)
 
 	// 1st automatic read: asks org, gets refused.
@@ -155,7 +155,7 @@ func TestAttackCrossTUISymlinkOthersReadJSONStillReads(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	m := NewCross(context.Background(), CrossOptions{Cross: cs.Cross, Folder: cs.Folder, Auto: -1, Poll: -1, PlannedPoll: -1})
+	m := newCrossAll(context.Background(), CrossOptions{Cross: cs.Cross, Folder: cs.Folder, Auto: -1, Poll: -1, PlannedPoll: -1})
 	t.Cleanup(m.Close)
 	pump(m, m.readOthers(false), 5*time.Second)
 

@@ -129,7 +129,7 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		c := NewCross(context.Background(), CrossOptions{
+		c := newCrossAll(context.Background(), CrossOptions{
 			Cross:      cs.Cross,
 			Folder:     cs.Folder,
 			Home:       home,
@@ -140,6 +140,7 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 			Poll:       -1,
 			Auto:       -1,
 		})
+
 		c.width, c.height = 140, 40
 		t.Cleanup(c.Close)
 		pump(c, c.loadReg(), 5*time.Second)
@@ -230,7 +231,7 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Cross:      cs.Cross,
 		Folder:     cs.Folder,
 		Home:       home,
@@ -240,6 +241,7 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 140, 40
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
@@ -299,7 +301,7 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Cross:      cs.Cross,
 		Folder:     cs.Folder,
 		Home:       home,
@@ -308,6 +310,7 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 140, 40
 	t.Cleanup(c.Close)
 	pump(c, c.loadReg(), 5*time.Second)
@@ -338,13 +341,14 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 func TestCrossRegistryEnglish(t *testing.T) {
 	i18n.SetDefaultForTests(t, i18n.En)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Lang:       i18n.En,
 		ConfigFile: "~/.config/yugao/repos.toml",
 		Now:        func() time.Time { return now },
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 120, 30
 	t.Cleanup(c.Close)
 	c.regOK = true
@@ -390,7 +394,7 @@ func TestCrossRegistryEnglish(t *testing.T) {
 func TestCrossRegistrySingleLineSanitizationAndLabelCache(t *testing.T) {
 	t.Parallel() // (the view's own state: no environment, no wire)
 	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	c := NewCross(context.Background(), CrossOptions{
+	c := newCrossAll(context.Background(), CrossOptions{
 		Home:       "/home/me",
 		Upper:      "up\nper\tdir",
 		ConfigFile: "/home/me/.config/\nyugao\t/repos.toml",
@@ -398,6 +402,7 @@ func TestCrossRegistrySingleLineSanitizationAndLabelCache(t *testing.T) {
 		Poll:       -1,
 		Auto:       -1,
 	})
+
 	c.width, c.height = 140, 24
 	t.Cleanup(c.Close)
 
