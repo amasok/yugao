@@ -106,11 +106,13 @@ func CutLinkTitle(s string) string {
 // maxRef is the most bytes of a branch's name (internal/github's).
 const maxRef = 255
 
-// ValidRef reports whether s is a branch's name of the form yugao gives git (internal/github's
-// ValidRef, for the domain): 1-255 bytes of valid UTF-8, not starting with '-' or '/',
-// not "@", no "..", "@{", "//", no part starting with '.' or ending with ".lock", none of
-// space ~ ^ : ? * [ \, no control or format character (direction marks, tags), not ending
-// with '/' or '.'.
+// ValidRef reports whether s is a branch's name of the form yugao gives git: 1-255 bytes of
+// valid UTF-8, not starting with '-' or '/', not "@", no "..", "@{", "//", no part starting
+// with '.' or ending with ".lock", none of space ~ ^ : ? * [ \, not ending with '/' or '.',
+// and no character a terminal would not show as it is (hiddenRefRune). It is never wider
+// than internal/github's ValidRef (whose characters are termsafe's): a name it keeps reads
+// back from the store as written. A reader that gives the domain a branch checks it with
+// this too (ghsync), so the narrower rule here is the one that holds.
 func ValidRef(s string) bool {
 	if s == "" || len(s) > maxRef || s[0] == '-' || s == "@" || !utf8.ValidString(s) ||
 		strings.Contains(s, "..") || strings.Contains(s, "@{") || strings.Contains(s, "//") ||
@@ -118,8 +120,7 @@ func ValidRef(s string) bool {
 		return false
 	}
 	for _, r := range s {
-		if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) || unicode.IsControl(r) ||
-			unicode.Is(unicode.Cf, r) || r == 0x2028 || r == 0x2029 || r == utf8.RuneError {
+		if r <= ' ' || r == 0x7f || strings.ContainsRune("~^:?*[\\", r) || hiddenRefRune(r) {
 			return false
 		}
 	}
@@ -127,6 +128,31 @@ func ValidRef(s string) bool {
 		if strings.HasPrefix(part, ".") || strings.HasSuffix(part, ".lock") {
 			return false
 		}
+	}
+	return true
+}
+
+// hiddenRefRune: a character not kept in a branch's name: the controls (C0, DEL, C1), the
+// format characters (direction marks, zero width ones, ZWJ and ZWNJ too), the line and
+// paragraph separators, every variation selector, the tags and the blocks around them, the
+// Hangul fillers, the combining grapheme joiner, the Khmer inherent vowels, the Mongolian
+// selectors, the specials (U+FFF0-FFFF, U+FFFD included), the private use areas and the
+// noncharacters. A superset of what internal/termsafe drops (its hiddenRune and controls).
+func hiddenRefRune(r rune) bool {
+	switch {
+	case r < 0xa0:
+		return r < 0x20 || r >= 0x7f // ASCII's visible characters and space are the caller's
+	case unicode.IsControl(r), unicode.Is(unicode.Cf, r), unicode.Is(unicode.Co, r):
+	case r == 0x2028 || r == 0x2029:
+	case r >= 0xfe00 && r <= 0xfe0f, r >= 0xe0000 && r <= 0xe0fff: // selectors, tags and around them
+	case r >= 0x180b && r <= 0x180f:
+	case r == 0x115f || r == 0x1160 || r == 0x3164 || r == 0xffa0:
+	case r == 0x034f, r == 0x17b4 || r == 0x17b5:
+	case r >= 0x2060 && r <= 0x206f: // the invisible operators' block, unassigned ones too
+	case r >= 0xfff0 && r <= 0xffff:
+	case r >= 0xfdd0 && r <= 0xfdef, r&0xfffe == 0xfffe: // noncharacters
+	default:
+		return false
 	}
 	return true
 }

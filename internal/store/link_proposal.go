@@ -98,15 +98,17 @@ func (t *Tx) PutLinkProposal(p review.LinkProposal) error {
 	return nil
 }
 
-// ApproveLinkProposal writes the approval on change id's proposal that is not approved
-// yet: its id, the user who approved it (user:tui or user:web), when, and the
-// confirmation screen's fingerprint. review.ErrNoLinkProposal when it has none waiting.
+// ApproveLinkProposal writes the approval on change id's live proposal (not approved, of
+// an open change: review.LinkProposal.Live): its id, the user who approved it (user:tui
+// or user:web), when, and the confirmation screen's fingerprint. review.ErrNoLinkProposal
+// when it has none waiting.
 func (t *Tx) ApproveLinkProposal(id review.ChangeID, approvalID string, by actor.Actor, at time.Time, fingerprint string) error {
 	if approvalID == "" || !by.IsUser() || at.IsZero() || !review.ValidFingerprint(fingerprint) {
 		return fmt.Errorf("store: a link proposal's approval of %q by %q", approvalID, by)
 	}
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE link_proposals SET approval_id = ?, approved_by = ?, approved_at = ?, fingerprint = ?
-  WHERE change_id = ? AND approved_at IS NULL`, approvalID, string(by), fmtTime(at), fingerprint, id)
+  WHERE change_id = ? AND approved_at IS NULL AND change_id IN (SELECT id FROM changes WHERE state = ?)`,
+		approvalID, string(by), fmtTime(at), fingerprint, id, string(review.StateOpen))
 	if err != nil {
 		return err
 	}

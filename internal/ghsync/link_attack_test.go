@@ -2,6 +2,7 @@ package ghsync
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -26,13 +27,24 @@ func TestAttackLinkReaderFormsAreNotWiderThanTheDomain(t *testing.T) {
 		"a\U0001d173b", "a\xffb", "-a", "@", "a..b", "a//b", "a.lock", "", strings.Repeat("a", 255), strings.Repeat("a", 256),
 	}
 	for _, s := range cands {
-		if github.ValidRef(s) && !review.ValidRef(s) {
-			// The reader keeps what the domain refuses: NewLinkProposal / the screen would then
-			// refuse a branch the reader already showed.
-			t.Errorf("github.ValidRef(%q) is true, review.ValidRef is false", s)
-		}
 		if review.ValidRef(s) && !github.ValidRef(s) {
 			t.Errorf("review.ValidRef(%q) is true, github.ValidRef is false: a proposal is made that a reading refuses", s)
+		}
+		if !github.ValidRef(s) || review.ValidRef(s) {
+			continue
+		}
+		// internal/github keeps what the domain refuses (ZWJ, U+FFFD, …): the reader
+		// (ReadLinkPR) refuses it, so no screen shows a branch a proposal would refuse.
+		imp, f, _, _ := newImporter(t)
+		b, err := json.Marshal(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f.Answer("LinkPR", `{"viewer":{"id":"U_me","login":"me"},"repository":{"nameWithOwner":"octo/hello","pullRequest":{
+  "id":"PR_1","number":1,"state":"OPEN","title":"t","headRefName":`+string(b)+`,"baseRefName":"main",
+  "headRefOid":"`+goodOID+`","isCrossRepository":false,"viewerDidAuthor":true,"author":{"login":"me"},"commits":{"totalCount":1}}}}`)
+		if got, _, err := imp.ReadLinkPR(context.Background(), "octo", "hello", 1); err == nil {
+			t.Errorf("ReadLinkPR kept head %q, which review.ValidRef refuses: %+v", s, got)
 		}
 	}
 }

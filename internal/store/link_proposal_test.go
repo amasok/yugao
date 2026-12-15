@@ -192,6 +192,12 @@ func TestLinkProposalLiveAndDelete(t *testing.T) {
 	if len(l) != 1 || l[0].ChangeID != chg1 {
 		t.Errorf("live: %+v", l)
 	}
+	// A closed change's proposal is not live: it is not approved either.
+	if err := s.Update(ctx, func(tx *Tx) error {
+		return tx.ApproveLinkProposal(chg2, "apv_2", actor.UserTUI, t0, strings.Repeat("f", 64))
+	}); !errors.Is(err, review.ErrNoLinkProposal) {
+		t.Errorf("a closed change's proposal approved: %v", err)
+	}
 	if err := s.Update(ctx, func(tx *Tx) error { return tx.DeleteLinkProposal(chg1) }); err != nil {
 		t.Fatal(err)
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // ReadLinkPR reads pull request number of owner/name for the confirmation screen of
@@ -24,6 +25,11 @@ func (i *Importer) ReadLinkPR(ctx context.Context, owner, name string, number in
 	rate := rateOf(got.Rate)
 	if err != nil {
 		return review.LinkRead{}, rate, i.failed(err)
+	}
+	// The domain's rule of a branch is narrower than internal/github's (it keeps no ZWJ, no
+	// U+FFFD, …): a reading is not wider than what a proposal and the screen take.
+	if !review.ValidRef(got.HeadBranch) || !review.ValidRef(got.BaseBranch) {
+		return review.LinkRead{}, rate, i18n.Errorf(tBadPR)
 	}
 	return review.LinkRead{
 		ViewerID: got.ViewerID, ViewerLogin: got.ViewerLogin, Repo: got.Repo, Number: got.Number, NodeID: got.NodeID,

@@ -211,7 +211,10 @@ func TestValidRef(t *testing.T) {
 		}
 	}
 	for _, s := range []string{"", "-x", "@", "a..b", "a@{1}", "a//b", "a/", "a.", "/a", ".a", "a/.b",
-		"a.lock", "a b", "a~1", "a^", "a?", "a*", "a[", "a\\b", "a\x7f", "a​b", "a ", "\xff"} {
+		"a.lock", "a b", "a~1", "a^", "a?", "a*", "a[", "a\\b", "a\x7f", "a​b", "a ", "\xff",
+		// What a terminal would not show (internal/termsafe drops them; the reviewer's L1).
+		"aㅤb", "a︀b", "a͏b", "️x", "a\U000E0100b", "a‍b", "a�b", "a\u0085b",
+		"aᅟb", "a឴b", "a᠋b", "a⁥b", "a￰b", "ab", "a﷐b", "a\U0001fffeb"} {
 		if ValidRef(s) {
 			t.Errorf("%q kept", s)
 		}
