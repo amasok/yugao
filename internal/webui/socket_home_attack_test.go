@@ -72,13 +72,13 @@ func TestSocketAttackOtherHomeDoesNotUseTheRate(t *testing.T) {
 		}
 	}
 	// A wrong mark by hand, a bad op, and a bad path all stop at the mark.
-	for _, raw := range []string{
-		`{"v":1,"op":"url","path":"/","home":"zz"}`,
-		`{"v":1,"op":"nope","path":"/","home":"zz"}`,
-		`{"v":1,"op":"open","path":"/c/x","home":""}`,
+	for raw, want := range map[string]string{
+		`{"v":1,"op":"url","path":"/","home":"zz"}`:   CodeOtherHome,
+		`{"v":1,"op":"nope","path":"/","home":"zz"}`:  CodeOtherHome,
+		`{"v":1,"op":"open","path":"/c/x","home":""}`: CodeOldOpener,
 	} {
 		line, _ := rawAsk(t, ss.Paths()[0], []byte(raw+"\n"))
-		if a := answerOf(t, line); a.Error != CodeOtherHome || a.URL != "" || a.Opened {
+		if a := answerOf(t, line); a.Error != want || a.URL != "" || a.Opened {
 			t.Fatalf("%s: %q", raw, line)
 		}
 	}
@@ -126,5 +126,21 @@ func TestSocketAttackOtherHomeWordsAreTheOpeners(t *testing.T) {
 	}
 	if strings.Contains(err.Error(), "rm -rf") || strings.Contains(err.Error(), "\x1b") {
 		t.Fatalf("the web's words were shown: %q", err)
+	}
+}
+
+// A relative folder is marked as the absolute folder it is from the working folder: the
+// same relative name run from elsewhere (the started web runs in the state folder) is
+// another folder.
+func TestHomeMarkAttackRelativeIsAbsolute(t *testing.T) {
+	t.Parallel()
+	abs, err := filepath.Abs("cfg")
+	if err != nil {
+		t.Fatal(err)
+	}
+	h := t.TempDir()
+	rel := env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": "cfg"})
+	if HomeMark(rel) != HomeMark(env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": abs})) {
+		t.Error("a relative folder is not marked as its absolute one")
 	}
 }

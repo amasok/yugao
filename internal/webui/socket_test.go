@@ -561,9 +561,9 @@ func TestSocketOtherHomeRefused(t *testing.T) {
 	if got := o.list(); len(got) != 0 || tokenCount(c) != before {
 		t.Fatalf("opened %q, tokens %d", got, tokenCount(c))
 	}
-	// A request without the mark (an older opener) is refused too.
+	// A request without the mark (an older opener) is refused too, in its own words.
 	line, _ := rawAsk(t, ss.Paths()[0], []byte(`{"v":1,"op":"url","path":"/"}`+"\n"))
-	if a := answerOf(t, line); a.Error != CodeOtherHome || a.URL != "" {
+	if a := answerOf(t, line); a.Error != CodeOldOpener || a.URL != "" {
 		t.Fatalf("no mark: %q", line)
 	}
 	// The opener of the same folders is answered.

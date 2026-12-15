@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"path/filepath"
 	"slices"
 	"strings"
 	"time"
@@ -56,6 +57,7 @@ const (
 	CodeUnopened      = "cannot_open"     // a section that does not open, for no state known
 	CodeSocketTooLong = "socket_too_long" // the server's: the socket's path is too long
 	CodeOtherHome     = "other_home"      // the server's: the opener's HomeMark is not the web's
+	CodeOldOpener     = "old_opener"      // the server's: the opener sent no HomeMark (an older yugao)
 )
 
 type socketRequest struct {
@@ -68,10 +70,14 @@ type socketRequest struct {
 
 // HomeMark is a mark of the folders of the tool's own files in e (xdg.OwnDirs: the
 // settings, which list the registered repositories, the data and the cache), not the
-// paths themselves: an opener asks only a web that runs with the same folders.
+// paths themselves: an opener asks only a web that runs with the same folders. A relative
+// folder is made absolute from the working folder first (the started web runs elsewhere).
 func HomeMark(e env.Env) string {
 	h := sha256.New()
 	for _, d := range xdg.OwnDirs(e) {
+		if a, err := filepath.Abs(d); err == nil {
+			d = a
+		}
 		h.Write([]byte(d))
 		h.Write([]byte{0})
 	}
@@ -108,6 +114,7 @@ var (
 	tSockNoMeta        = i18n.New("GitHub の名前がまだありません。TUI で開いてください", "no GitHub name yet; open it in the TUI")
 	tSockBare          = i18n.New("bare の形は、まだ web で開けません。TUI で開いてください", "a bare form cannot be opened in the web yet; open it in the TUI")
 	tSockOtherHome     = i18n.New("動いている yugao web は、ほかの設定フォルダ (XDG_CONFIG_HOME など) で起動されたものなので使いません。その yugao web を止めてから (前で動かしたものは ctrl+c、裏で起こされた yugao web --serve はそのプロセスを止める。15 分なにもしなければ止まります)、もう一度試してください", "the running yugao web was started with other settings folders (XDG_CONFIG_HOME and the like), so it is not used; stop that yugao web (ctrl+c where it runs, or stop the process of yugao web --serve started in the background; it stops after 15 minutes unused) and try again")
+	tSockOldOpener     = i18n.New("呼び手の yugao (yugao mcp など) が古いです。起動し直してください", "the calling yugao (yugao mcp or the like) is older; start it again")
 	tSockState         = i18n.New("そのリポジトリを開けません (%s)", "cannot open that repository (%s)")
 )
 
@@ -116,6 +123,7 @@ var codeTexts = map[string]i18n.Text{
 	CodeNotRegistered: tSockNotRegistered, CodeNoBrowser: tSockNoBrowser, CodeNotRunning: tSockNotRunning,
 	CodeUnsafeSocket: tSockUnsafe, CodeUnsupported: tSockUnsupported, CodeNoSocket: tSockNoSocket,
 	CodeBadAnswer: tSockBadAnswer, CodeUnopened: tSockUnopened, CodeSocketTooLong: tSockTooLong, CodeOtherHome: tSockOtherHome,
+	CodeOldOpener:     tSockOldOpener,
 	readmodel.WebHeld: tSockHeld, readmodel.WebLimit: tSockLimit, readmodel.CrossOlder: tSockOlder,
 	readmodel.CrossNewer: tSockNewer, readmodel.WebNoMeta: tSockNoMeta, readmodel.WebBare: tSockBare,
 }
