@@ -39,18 +39,29 @@ type bound struct {
 	shown       [32]byte
 	approvable  bool
 	whyNotWeb   []string
+	// The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 3
+	// 章): base is the screen as it was made (before any pick), picks what the user picked
+	// on it, rev how many times they were changed. in, fingerprint and shown are of base
+	// with picks put on it. A bound is never changed: a pick makes a new one (rev+1).
+	base  app.WebScreenIn
+	picks app.WebPicks
+	rev   int
 }
 
 // screenJSON is one screen in GET /api/screens.
 type screenJSON struct {
-	ID            string              `json:"id"`
-	Scope         string              `json:"scope,omitempty"`
-	Change        string              `json:"change"`
-	Head          string              `json:"head"`
-	ApprovalFP    string              `json:"approval_fp,omitempty"`
-	WebApprovable bool                `json:"web_approvable"`
-	WhyNotWeb     []string            `json:"why_not_web,omitempty"`
-	Screen        readmodel.WebScreen `json:"screen"`
+	ID            string   `json:"id"`
+	Scope         string   `json:"scope,omitempty"`
+	Change        string   `json:"change"`
+	Head          string   `json:"head"`
+	Rev           int      `json:"rev"`
+	ApprovalFP    string   `json:"approval_fp,omitempty"`
+	WebApprovable bool     `json:"web_approvable"`
+	WhyNotWeb     []string `json:"why_not_web,omitempty"`
+	// Picked names the values the user picked (not the screen's first ones): "event",
+	// "send_mode". An agent's proposal is not marked on them.
+	Picked []string            `json:"picked,omitempty"`
+	Screen readmodel.WebScreen `json:"screen"`
 }
 
 type screensJSON struct {
@@ -97,6 +108,9 @@ func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.lastRefresh = now
+	// The screens are made again (new ids, the picks back to the first values): a
+	// challenge of the screens before is dropped (design-web.md 3 章).
+	s.setSessionLocked(nil)
 	s.mu.Unlock()
 	if s.cross {
 		// The closed sections' counts read again (design.md 6.1).
@@ -186,7 +200,7 @@ func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*sc
 		if err != nil {
 			return nil, err
 		}
-		b.id, b.sec, b.repo = random(16), sec, repo
+		b.id, b.sec, b.repo, b.base = random(16), sec, repo, in
 		set.order = append(set.order, b)
 		set.byID[b.id] = b
 		if set.repo == "" && b.in.Screen.Repo != "" {
@@ -335,21 +349,40 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, NotYourTurn: set.notYourTurn,
 		More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
 	for _, b := range set.order {
-		sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, WebApprovable: b.approvable, WhyNotWeb: b.whyNotWeb,
-			Screen: b.in.Screen}
-		if b.sec != nil {
-			sj.Scope = b.sec.scope
-		}
-		if len(b.fingerprint) >= fpLen {
-			sj.ApprovalFP = b.fingerprint[:fpLen]
-		}
-		out.Screens = append(out.Screens, sj)
+		out.Screens = append(out.Screens, screenJSONOf(b))
 	}
 	if s.cross {
 		for _, sec := range s.sections {
 			out.Sections = append(out.Sections, sectionJSON{Scope: sec.scope, Status: sec.status, Reason: sec.reason,
 				Approvals: sec.approvals, Open: sec.open()})
 		}
+	}
+	return out
+}
+
+// screenJSONOf is b as the browser is shown it. b is never changed (a pick makes a new
+// bound), and its section's scope is set once.
+func screenJSONOf(b *bound) screenJSON {
+	sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, Rev: b.rev, WebApprovable: b.approvable,
+		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks)}
+	if b.sec != nil {
+		sj.Scope = b.sec.scope
+	}
+	if len(b.fingerprint) >= fpLen {
+		sj.ApprovalFP = b.fingerprint[:fpLen]
+	}
+	return sj
+}
+
+// pickedOf names the values of picks an agent's proposal may have made: those the user
+// picked win over it, and are not marked as the agent's.
+func pickedOf(picks app.WebPicks) []string {
+	var out []string
+	if picks.Event != "" {
+		out = append(out, "event")
+	}
+	if picks.SendMode != "" {
+		out = append(out, "send_mode")
 	}
 	return out
 }

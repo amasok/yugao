@@ -118,6 +118,8 @@ func afterFunc(hook afterFuncHook, d time.Duration, f func()) stopTimer {
 type Publisher interface {
 	WebScreens(ctx context.Context, by actor.Actor) (app.WebScreenSet, error)
 	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks app.WebPicks) (app.WebScreenIn, error)
+	// WebScreenPicked is base with the browser's picks put on it, GitHub not read (#168).
+	WebScreenPicked(ctx context.Context, by actor.Actor, base app.WebScreenIn, picks app.WebPicks) (app.WebScreenIn, error)
 	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
 	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
@@ -160,14 +162,17 @@ type Server struct {
 	stopped      bool
 	set          *screenSet // the open sections' screens together
 	lastRefresh  time.Time
-	lastBegin    time.Time // the last begin that got past the choices' checks
-	lastFreed    time.Time // the last cancel that let the begin's gap go
+	lastBegin    time.Time   // the last begin that got past the choices' checks
+	lastFreed    time.Time   // the last cancel that let the begin's gap go
+	pickCalls    []time.Time // the picks of the last second (PickRate)
 	session      *session
 	busy         bool
 	results      map[string]*outcome
 	resultOrder  []string
 
-	buildMu sync.Mutex     // one making of the screens at a time
+	// buildMu: one making of the screens at a time; a pick, begin (until its session is
+	// set) and finish (until it is busy) hold it too. Always taken before mu.
+	buildMu sync.Mutex
 	work    sync.WaitGroup // the approvals and sends running on ctx
 }
 

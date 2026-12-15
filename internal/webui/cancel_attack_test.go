@@ -35,7 +35,7 @@ func cancelSpam(t *testing.T, step time.Duration) {
 	for i := 0; i < 60; i++ {
 		// try twice at each moment: a cancel then a begin, as a page that is pressed again would
 		for j := 0; j < 3; j++ {
-			code, body := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+			code, body := f.post("/api/approve/begin", beginIDs(id))
 			if code != http.StatusOK {
 				break
 			}
@@ -87,7 +87,7 @@ func TestAttackCancelOddInputsFreeNothing(t *testing.T) {
 			t.Errorf("cancel %v = %d", body, code)
 		}
 	}
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("an odd cancel freed the gap: begin = %d", code)
 	}
 }
@@ -115,7 +115,7 @@ func TestAttackCancelIsGated(t *testing.T) {
 	if c == http.StatusOK {
 		t.Errorf("cancel from another Origin = %d", c)
 	}
-	if c, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); c != http.StatusTooManyRequests {
+	if c, _ := f.post("/api/approve/begin", beginIDs(id)); c != http.StatusTooManyRequests {
 		t.Errorf("a refused cancel freed the gap: begin = %d", c)
 	}
 	if c, out := f.finish(b); c != http.StatusOK || !out.Done {
@@ -133,7 +133,7 @@ func TestAttackCancelAfterFinishFreesNothing(t *testing.T) {
 		t.Fatalf("finish %d %+v", c, out)
 	}
 	f.post("/api/approve/cancel", map[string]any{"session": b.Session})
-	if c, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); c == http.StatusOK {
+	if c, _ := f.post("/api/approve/begin", beginIDs(id)); c == http.StatusOK {
 		t.Errorf("begin after a cancel of a finished session = %d", c)
 	}
 }

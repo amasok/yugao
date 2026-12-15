@@ -48,7 +48,11 @@
       body: JSON.stringify(body),
     });
     const j = await r.json().catch(() => ({}));
-    if (!r.ok) throw new Error(j.error || ("失敗しました (" + r.status + ")"));
+    if (!r.ok) {
+      const err = new Error(j.error || ("失敗しました (" + r.status + ")"));
+      err.status = r.status;
+      throw err;
+    }
     return j;
   }
 
@@ -244,10 +248,187 @@
     dl(d, "直すとき", "案を捨てるのは TUI の L の画面の d で行います");
   }
 
+  // The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 6
+  // 章): the parts are made with the DOM, their words by textContent only. A change is sent
+  // to the server (POST /api/screens/pick) and the screen it returns is drawn; nothing is
+  // kept on the page but that screen.
+  const eventWords = { COMMENT: "コメント (Comment)", REQUEST_CHANGES: "変更を求める (Request changes)", APPROVE: "承認 (Approve)" };
+  const modeWords = { submit: "すぐ送る", pending: "下書きに積む" };
+  let approving = false;
+
+  function firstOf(s, key) {
+    for (const sd of s.sends || []) if (sd[key] !== undefined && sd[key] !== null && sd[key] !== "") return sd[key];
+    return undefined;
+  }
+  function eventOf(s) { return firstOf(s, "event"); }
+
+  // expectOf is what the page shows a screen sends, as the server's begin item has it
+  // (beginItem.withSends): the dialog is drawn from the server's, and a screen whose values
+  // differ from these is not approved from it.
+  function expectOf(sc) {
+    const s = sc.screen;
+    let sends = 0;
+    const reviewers = [];
+    for (const sd of s.sends || []) {
+      if (sd.selected === undefined || sd.selected === null || sd.selected) sends++;
+      for (const r of sd.reviewers || []) if (r.selected) reviewers.push(r.name);
+    }
+    const draft = firstOf(s, "draft");
+    const task = s.choices && s.choices.task !== undefined && s.choices.task !== null ? s.choices.task : null;
+    return { send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
+      task: task, sends: sends, reviewers: reviewers, event: eventOf(s) || "" };
+  }
+  function sameAsPage(it, sc) {
+    if (!sc || sc.rev !== it.rev) return false;
+    const e = expectOf(sc);
+    const v = (x) => (x === undefined ? null : x);
+    if (it.event && it.event !== e.event) return false;
+    return (it.send_mode || "") === e.send_mode && (it.method || "") === e.method && v(it.draft) === e.draft &&
+      v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers);
+  }
+
+  function replaceScreen(nsc) {
+    screens = screens.map((x) => (x.id === nsc.id ? nsc : x));
+    if (lastData) lastData.screens = (lastData.screens || []).map((x) => (x.id === nsc.id ? nsc : x));
+  }
+
+  async function choose(sc, p) {
+    if (approving) return;
+    status("選びを当てています…");
+    try {
+      const r = await post("/api/screens/pick", { screen_id: sc.id, rev: sc.rev, pick: p });
+      replaceScreen(r.screen);
+      status("");
+      if (current && current.id === sc.id) show(r.screen);
+      else reloadOthers();
+    } catch (e) {
+      // Put back as the server has it: the screen drawn again, and the list read again
+      // when the picks changed elsewhere.
+      if (current && current.id === sc.id) show(sc);
+      const msg = e.message;
+      if (e.status === 409) await load(false);
+      status(msg, true);
+    }
+  }
+
+  function row(parent, title) {
+    const p = el("div", undefined, "pick-row");
+    p.appendChild(el("span", title, "pick-title"));
+    parent.appendChild(p);
+    return p;
+  }
+  function checkbox(parent, text, checked, disabled, onChange) {
+    const lb = el("label");
+    const cb = el("input");
+    cb.type = "checkbox";
+    cb.checked = !!checked;
+    cb.disabled = approving || !!disabled;
+    cb.addEventListener("change", () => onChange(cb.checked));
+    lb.appendChild(cb);
+    lb.appendChild(el("span", " " + text));
+    parent.appendChild(lb);
+    return cb;
+  }
+
+  function picksBox(sc) {
+    const s = sc.screen, c = s.choices;
+    const box = el("div", undefined, "picks");
+    box.appendChild(el("h3", "選び (この画面の中だけ。保存しません)"));
+    const userPicked = new Set(sc.picked || []);
+    const agentMark = (what, v, p) => (p && v === p && !userPicked.has(what) ? "  [agent の案]" : "");
+    if ((c.send_modes || []).length) {
+      const r = row(box, "送り方");
+      const now = firstOf(s, "send_mode");
+      const name = "mode-" + sc.id;
+      for (const m of c.send_modes) {
+        const lb = el("label");
+        const rb = el("input");
+        rb.type = "radio";
+        rb.name = name;
+        rb.checked = m === now;
+        rb.disabled = approving;
+        rb.addEventListener("change", () => { if (rb.checked) choose(sc, { what: "send_mode", value: m }); });
+        lb.appendChild(rb);
+        lb.appendChild(el("span", " " + (modeWords[m] || m)));
+        r.appendChild(lb);
+      }
+      r.appendChild(el("span", agentMark("send_mode", now, firstOf(s, "proposed_send_mode")), "ext"));
+    }
+    if ((c.events || []).length) {
+      const r = row(box, "種類");
+      const now = eventOf(s);
+      const sel = el("select");
+      sel.disabled = approving;
+      for (const ev of c.events) {
+        const o = el("option", eventWords[ev] || ev);
+        o.value = ev;
+        o.selected = ev === now;
+        sel.appendChild(o);
+      }
+      sel.addEventListener("change", () => choose(sc, { what: "event", value: sel.value }));
+      r.appendChild(sel);
+      r.appendChild(el("span", agentMark("event", now, firstOf(s, "proposed_event")), "ext"));
+      if (now === "APPROVE") box.appendChild(el("p", "承認 (Approve) として送ります。送ったら取り消せません", "warn-note"));
+    }
+    if ((c.methods || []).length) {
+      const r = row(box, "merge の方法");
+      const sel = el("select");
+      sel.disabled = approving;
+      const now = firstOf(s, "method");
+      for (const m of c.methods) {
+        const o = el("option", m);
+        o.value = m;
+        o.selected = m === now;
+        sel.appendChild(o);
+      }
+      sel.addEventListener("change", () => choose(sc, { what: "method", value: sel.value }));
+      r.appendChild(sel);
+    }
+    if (c.draft !== undefined && c.draft !== null) {
+      checkbox(row(box, "draft"), "draft で出す", firstOf(s, "draft"), false, (on) => choose(sc, { what: "draft", on: on }));
+    }
+    if (c.task !== undefined && c.task !== null) {
+      checkbox(row(box, "タスク"), "Asana のリンクを本文の末尾に付ける", c.task, false, (on) => choose(sc, { what: "task", on: on }));
+    }
+    if ((c.items || []).length) {
+      const r = row(box, "送るもの");
+      const list = el("div", undefined, "pick-items");
+      for (const it of c.items) {
+        const sd = (s.sends || [])[it.send] || {};
+        const line = el("div");
+        const on = sd.selected === undefined || sd.selected === null || !!sd.selected;
+        checkbox(line, sd.label || it.key, on, !on && !it.can_pick, (v) => choose(sc, { what: "item", key: it.key, on: v }));
+        if (!it.can_pick && !on) line.appendChild(el("span", "  " + (sd.why || "送れません"), "why"));
+        if (it.key.indexOf("reply:") === 0) {
+          checkbox(line, "解決も", !!sd.resolve, !sd.resolve && !it.can_resolve, (v) => choose(sc, { what: "resolve", key: it.key, on: v }));
+        }
+        list.appendChild(line);
+      }
+      r.appendChild(list);
+    }
+    if ((c.reviewers || []).length) {
+      const r = row(box, "レビュアー");
+      const list = el("div", undefined, "pick-items");
+      for (const rv of c.reviewers) {
+        const line = el("div");
+        checkbox(line, rv.name + " (" + rv.source + ")", rv.selected, !rv.selected && !rv.can_pick,
+          (v) => choose(sc, { what: "reviewer", key: rv.key, on: v }));
+        if (rv.why) line.appendChild(el("span", "  " + rv.why, "why"));
+        list.appendChild(line);
+      }
+      list.appendChild(el("div", "名前で足すのは TUI の + で行います", "ext"));
+      r.appendChild(list);
+    }
+    box.appendChild(el("p", "本文を直すのは TUI で行います。選びを変えても GitHub は読み直しません (承認の直前に読み直します)", "ext"));
+    return box;
+  }
+
   function show(sc) {
     current = sc;
     opened.add(sc.id);
     const s = sc.screen;
+    // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
+    $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
     $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + (kinds[s.kind] || s.kind) +
       (sc.approval_fp ? "  fp " + sc.approval_fp : "");
     const body = $("detail-body");
@@ -293,11 +474,13 @@
       // An agent's proposal (#168): marked where the first choice is it; an APPROVE one is
       // never the first choice. The writer is the store's column, the reason the agent's
       // text (data, by textContent only).
-      const mark = (v, p) => v + (p && v === p ? "  [agent の案]" : "");
-      if (sd.event) dl(d, "判定", mark(sd.event, sd.proposed_event));
-      if (sd.send_mode) dl(d, "送り方", mark(sd.send_mode, sd.proposed_send_mode));
+      // A value the user picked (sc.picked) is theirs: not marked even when the same.
+      const userPicked = new Set(sc.picked || []);
+      const mark = (v, p, what) => v + (p && v === p && !userPicked.has(what) ? "  [agent の案]" : "");
+      if (sd.event) dl(d, "判定", mark(sd.event, sd.proposed_event, "event"));
+      if (sd.send_mode) dl(d, "送り方", mark(sd.send_mode, sd.proposed_send_mode, "send_mode"));
       if (sd.proposed_event === "APPROVE" && sd.event !== "APPROVE") {
-        dl(d, "agent の案", "agent (" + (sd.proposed_by || "?") + ") は承認を勧めています。承認するなら TUI で選んでください");
+        dl(d, "agent の案", "agent (" + (sd.proposed_by || "?") + ") は承認を勧めています。承認するなら、上の種類で自分で選んでください");
       }
       if (sd.proposed_reason) dl(d, "agent の案の理由 (" + (sd.proposed_by || "?") + ")", sd.proposed_reason + "\n");
       if (sd.method) dl(d, "merge の方法", sd.method);
@@ -322,7 +505,7 @@
     }
     for (const w of s.warnings || []) dl(d, "注意", w);
     for (const c of s.changed || []) dl(d, "前の承認から変わったもの", c);
-    dl(d, "選び", "merge の方法・判定・送る返信・draft・レビュアーは TUI の初めの選びのままです。変えるなら TUI で承認してください");
+    if (s.choices) body.appendChild(picksBox(sc));
     body.appendChild(d);
     const pickBox = $("detail-pick");
     pickBox.disabled = !sc.web_approvable;
@@ -342,6 +525,12 @@
       })();
       lastData = data;
       render(data);
+      // The screen open is drawn as the server has it now (its picks, or gone).
+      if (current) {
+        const n = screens.find((x) => x.id === current.id);
+        if (n) show(n);
+        else { $("detail").hidden = true; current = null; }
+      }
       status("");
       await toTarget(data);
     } catch (e) { status(e.message, true); }
@@ -369,7 +558,11 @@
   async function begin() {
     status("中身を確かめています…");
     let r;
-    try { r = await post("/api/approve/begin", { screen_ids: Array.from(picked.values()) }); } catch (e) { status(e.message, true); return; }
+    // Each screen with the rev of its picks the page draws: one whose picks changed
+    // elsewhere is left out by the server (design-web.md 3 章の 2).
+    const byID = new Map(screens.map((s) => [s.id, s]));
+    const chosen = Array.from(picked.values()).map((id) => ({ id: id, rev: byID.has(id) ? byID.get(id).rev : -1 }));
+    try { r = await post("/api/approve/begin", { screens: chosen }); } catch (e) { status(e.message, true); return; }
     status("");
     pending = r;
     $("confirm-title").textContent = "次の " + (r.items || []).length + " 件を承認します";
@@ -378,23 +571,38 @@
     $("confirm-repos").textContent = r.repos + " つのリポジトリにまたがります";
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
+    let differs = false;
     for (const it of r.items || []) {
-      // The review's kind and way of sending come from the begin's answer (the screen made
-      // again), never from the page (#168 design.md 5.2).
+      // What is sent comes from the begin's answer (the screen made again with the picks
+      // put on it), never from the page (#168 design-web.md 6 章).
       const prop = new Set(it.proposed || []);
       const rv = [];
-      if (it.event) rv.push("判定 " + it.event + (prop.has("event") ? " [agent の案]" : ""));
-      if (it.send_mode) rv.push("送り方 " + it.send_mode + (prop.has("send_mode") ? " [agent の案]" : ""));
-      list.appendChild(el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) +
-        (rv.length ? "  " + rv.join("  ") : "") + "  fp " + it.approval_fp));
+      if (it.event) rv.push("判定 " + (eventWords[it.event] || it.event) + (prop.has("event") ? " [agent の案]" : ""));
+      if (it.send_mode) rv.push("送り方 " + (modeWords[it.send_mode] || it.send_mode) + (prop.has("send_mode") ? " [agent の案]" : ""));
+      if (it.method) rv.push("方法 " + it.method);
+      if (it.draft !== undefined && it.draft !== null) rv.push("draft " + (it.draft ? "する" : "しない"));
+      if (it.task !== undefined && it.task !== null) rv.push("Asana のリンク " + (it.task ? "付ける" : "付けない"));
+      rv.push("送るもの " + it.sends + " 件");
+      if ((it.reviewers || []).length) rv.push("頼む人 " + it.reviewers.join(", "));
+      const li = el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) + "  " + rv.join("  ") +
+        "  fp " + it.approval_fp);
+      if (it.event === "APPROVE") li.appendChild(el("div", "承認 (Approve) として送ります。送ったら取り消せません", "warn-note"));
+      if (!sameAsPage(it, byID.get(it.id))) {
+        differs = true;
+        li.className = "ng";
+        li.appendChild(el("div", "ページの表示と違います。見直してください"));
+      }
+      list.appendChild(li);
     }
-    const byID = new Map(screens.map((s) => [s.id, s]));
     for (const x of r.excluded || []) {
       const sc = byID.get(x.id);
       ex.appendChild(el("li", "外しました: " + (sc ? (sc.scope ? sc.scope + " " : "") + sc.head : x.id) + "  " + x.message, "ng"));
     }
-    $("confirm-ok").disabled = !r.session;
+    $("confirm-ok").disabled = !r.session || differs;
     $("confirm").showModal();
+    // A screen left out (its picks changed elsewhere, or its content) is drawn again as the
+    // server has it.
+    if ((r.excluded || []).length || differs) load(false);
   }
 
   // giveUp tells the server the begin r was cancelled: its challenge is dropped, and the
@@ -416,6 +624,17 @@
     } catch (e) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
     if (!cred) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
     status("承認しています…");
+    setApproving(true);
+    try { await approveWith(r, cred); } finally { setApproving(false); }
+  }
+
+  // setApproving makes the picks' parts not pressable while an approval runs.
+  function setApproving(on) {
+    approving = on;
+    if (current && !$("detail").hidden) show(current);
+  }
+
+  async function approveWith(r, cred) {
     let res;
     try {
       res = await post("/api/approve/finish", {
@@ -450,7 +669,12 @@
 
   document.addEventListener("DOMContentLoaded", () => {
     if (navigator.webdriver) status("自動操作されているブラウザです。承認には自分のブラウザを使ってください", true);
-    $("refresh").addEventListener("click", () => load(true));
+    // Reading the list again makes every screen again: the picks go back to the first
+    // values, so the user is asked first (design-web.md 3 章).
+    $("refresh").addEventListener("click", () => {
+      if (screens.some((x) => x.rev > 0) && !window.confirm("選びは初めに戻ります。作り直しますか")) return;
+      load(true);
+    });
     $("approve").addEventListener("click", begin);
     $("confirm-cancel").addEventListener("click", () => { giveUp(pending); pending = null; $("confirm").close(); });
     // Esc closes the dialog without the button.

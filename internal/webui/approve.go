@@ -6,6 +6,7 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"slices"
 	"strings"
 	"time"
 
@@ -59,10 +60,21 @@ type sessionItem struct {
 	head    string
 	kind    string
 	preview any
+	// rev is the screen's picks' rev begin made it of: finish approves it only while the
+	// screen in the list is still of it (design-web.md 3 章の 3).
+	rev int
+	// stale: finish found the screen gone from the list, or its picks changed.
+	stale bool
 }
 
 type beginRequest struct {
-	ScreenIDs []string `json:"screen_ids"`
+	// Screens are the screens chosen, each with the rev of its picks the page drew.
+	Screens []beginScreen `json:"screens"`
+}
+
+type beginScreen struct {
+	ID  string `json:"id"`
+	Rev int    `json:"rev"`
 }
 
 type beginItem struct {
@@ -80,6 +92,16 @@ type beginItem struct {
 	Event    string   `json:"event,omitempty"`
 	SendMode string   `json:"send_mode,omitempty"`
 	Proposed []string `json:"proposed,omitempty"`
+	// What the screen made again with the picks sends (#168 design-web.md 3 章の 2・6 章):
+	// the dialog draws these, never the page's own state. Method is merge_pr's; Draft and
+	// Task (the Asana task's link at the body's end, nil without a link) publish_pr's;
+	// Sends how many of the screen's rows are sent; Reviewers those asked.
+	Rev       int      `json:"rev"`
+	Method    string   `json:"method,omitempty"`
+	Draft     *bool    `json:"draft,omitempty"`
+	Task      *bool    `json:"task,omitempty"`
+	Sends     int      `json:"sends"`
+	Reviewers []string `json:"reviewers"`
 }
 
 // withReview is it with the review's kind and way of sending when preview is a review's.
@@ -99,6 +121,45 @@ func (it beginItem) withReview(preview any) beginItem {
 		if v.SendMode != "" && v.SendMode == it.SendMode {
 			it.Proposed = append(it.Proposed, "send_mode")
 		}
+	}
+	return it
+}
+
+// unmarkPicked is it without the agent's marks on the values the user picked: a value
+// the user picked is theirs, even when the same as the proposal's.
+func (it beginItem) unmarkPicked(picks app.WebPicks) beginItem {
+	picked := pickedOf(picks)
+	it.Proposed = slices.DeleteFunc(slices.Clone(it.Proposed), func(p string) bool { return slices.Contains(picked, p) })
+	if len(it.Proposed) == 0 {
+		it.Proposed = nil
+	}
+	return it
+}
+
+// withSends is it with what the screen sc (made again, the picks put on it) sends.
+func (it beginItem) withSends(sc readmodel.WebScreen) beginItem {
+	it.Reviewers = []string{}
+	for _, sd := range sc.Sends {
+		if sd.Selected == nil || *sd.Selected {
+			it.Sends++
+		}
+		if sd.Method != "" && it.Method == "" {
+			it.Method = sd.Method
+		}
+		if sd.Draft != nil && it.Draft == nil {
+			it.Draft = new(*sd.Draft)
+		}
+		if sd.SendMode != "" && it.SendMode == "" {
+			it.SendMode = sd.SendMode // respond_pr's (review_pr's is withReview's)
+		}
+		for _, r := range sd.Reviewers {
+			if r.Selected {
+				it.Reviewers = append(it.Reviewers, r.Name.String())
+			}
+		}
+	}
+	if c := sc.Choices; c != nil && c.Task != nil {
+		it.Task = new(*c.Task)
 	}
 	return it
 }
@@ -134,10 +195,14 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "要求の形が違います")
 		return
 	}
-	if len(req.ScreenIDs) == 0 || len(req.ScreenIDs) > app.MaxWebScreens {
+	if len(req.Screens) == 0 || len(req.Screens) > app.MaxWebScreens {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("選べるのは 1〜%d 画面です", app.MaxWebScreens))
 		return
 	}
+	// buildMu until the session is set (design-web.md 3 章の 4): no pick changes the
+	// screens chosen meanwhile.
+	s.buildMu.Lock()
+	defer s.buildMu.Unlock()
 	s.mu.Lock()
 	if s.busy {
 		s.mu.Unlock()
@@ -151,8 +216,10 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var chosen []*bound
+	resp := beginResponse{Items: []beginItem{}, Excluded: []excluded{}}
 	seenID, seenChange := map[string]bool{}, map[string]bool{}
-	for _, id := range req.ScreenIDs {
+	for _, sr := range req.Screens {
+		id := sr.ID
 		b, ok := set.byID[id]
 		var change string
 		if ok {
@@ -168,12 +235,22 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		case seenChange[change]:
 			fail(w, http.StatusBadRequest, "1 つの変更から選べるのは 1 画面だけです")
 			return
+		case b.rev != sr.Rev:
+			// Its picks changed since the page drew it (another tab or process): the page
+			// draws it again and the user looks it over (design-web.md 3 章の 2).
+			seenID[id], seenChange[change] = true, true
+			resp.Excluded = append(resp.Excluded, excluded{ID: id, Message: msgPicked})
+			continue
 		case !b.approvable:
 			fail(w, http.StatusBadRequest, msgNotWebable)
 			return
 		}
 		seenID[id], seenChange[change] = true, true
 		chosen = append(chosen, b)
+	}
+	if len(chosen) == 0 {
+		writeJSON(w, http.StatusOK, resp) // nothing made again: the gap is not used
+		return
 	}
 	// Each begin makes its screens again and a challenge: once in RefreshGap, as the
 	// refresh (a choice refused above is not counted, so that it can be fixed at once).
@@ -188,7 +265,6 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	// 1: each screen made again in its own repository and compared with what its id is
 	// bound to.
-	resp := beginResponse{Items: []beginItem{}, Excluded: []excluded{}}
 	parts := map[string][]app.ChallengeItem{}
 	var sitems []sessionItem
 	repos := map[Repo]bool{}
@@ -223,9 +299,9 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		}
 		parts[part] = append(parts[part], app.ChallengeItem{Change: again.Change, Kind: again.Kind, Fingerprint: nb.fingerprint})
 		sitems = append(sitems, sessionItem{id: b.id, scope: scopeOf(b), repo: b.repo, change: again.Change, head: again.Head,
-			kind: again.Kind, preview: again.Preview})
+			kind: again.Kind, preview: again.Preview, rev: b.rev})
 		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
-			ApprovalFP: nb.fingerprint[:fpLen]}.withReview(again.Preview))
+			ApprovalFP: nb.fingerprint[:fpLen], Rev: b.rev}.withReview(again.Preview).unmarkPicked(b.picks).withSends(again.Screen))
 		repos[b.repo] = true
 		if again.Kind == readmodel.ScreenMerge {
 			resp.Merge = true
@@ -294,8 +370,9 @@ func (s *Server) again(ctx context.Context, b *bound) (app.WebScreenIn, *bound, 
 	}
 	defer release()
 	pub := b.repo.Publisher()
-	// No picks yet: the browser's picks (POST /api/screens/pick) are #168's stage d.
-	again, err := pub.WebScreenAgain(ctx, web, b.in.Change, b.in.Kind, app.WebPicks{})
+	// The screen as Prepare* makes it now, with the user's picks put on it again
+	// (design-web.md 3 章の 2): it is the same as b only while neither moved.
+	again, err := pub.WebScreenAgain(ctx, web, b.in.Change, b.in.Kind, b.picks)
 	if err != nil {
 		return again, nil, err
 	}
@@ -389,6 +466,15 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, "要求の形が違います")
 		return
 	}
+	// buildMu until busy (design-web.md 3 章の 4): no pick runs between the check of the
+	// screens' revs below and the approval being busy.
+	s.buildMu.Lock()
+	buildHeld := true
+	defer func() {
+		if buildHeld {
+			s.buildMu.Unlock()
+		}
+	}()
 	// The challenge is used once, whatever comes of it.
 	s.mu.Lock()
 	sess := s.session
@@ -410,8 +496,25 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusBadRequest, msgNoSession)
 		return
 	}
+	// Each screen is approved only while the list still has it with the picks begin made it
+	// of (design-web.md 3 章の 3): not after a refresh, an approval or a pick.
+	for i := range sess.items {
+		it := &sess.items[i]
+		cur := (*bound)(nil)
+		if s.set != nil {
+			cur = s.set.byID[it.id]
+		}
+		switch {
+		case cur == nil && (it.repo == nil || it.repo.Closed()):
+			// Its section was closed: approveOne says so (msgClosed), approving nothing.
+		case cur == nil, cur.rev != it.rev, cur.repo != it.repo:
+			it.stale = true
+		}
+	}
 	s.busy = true
 	s.mu.Unlock()
+	s.buildMu.Unlock()
+	buildHeld = false
 	release := func() {
 		sess.unpin()
 		s.mu.Lock()
@@ -514,7 +617,9 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 	linked := map[int]sessionItem{} // link_pr's approved: synced, not sent
 	for _, it := range sess.items {
 		rs := result{ID: it.id, Scope: it.scope, Head: it.head, Kind: it.kind}
-		if err := s.approveOne(ctx, it, proof); err != nil {
+		if it.stale {
+			rs.Message = "承認していません: " + msgChanged
+		} else if err := s.approveOne(ctx, it, proof); err != nil {
 			s.logf("yugao web: 承認していません (%s %s): %v", it.scope, it.head, err)
 			rs.Message = "承認していません: " + approveWords(err)
 			if errors.Is(err, errClosed) {

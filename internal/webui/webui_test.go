@@ -119,7 +119,7 @@ func TestGuards(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
-	body, _ := json.Marshal(map[string]any{"screen_ids": []string{id}})
+	body, _ := json.Marshal(beginIDs(id))
 	bare := &http.Client{Timeout: time.Minute}
 	port := f.srv.Port()
 	cases := []struct {
@@ -145,8 +145,10 @@ func TestGuards(t *testing.T) {
 		{"cross site", f.hc, http.MethodPost, body, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "cross-site") }, http.StatusForbidden},
 		{"same site", f.hc, http.MethodPost, body, func(r *http.Request) { r.Header.Set("Sec-Fetch-Site", "same-site") }, http.StatusForbidden},
 		{"get", f.hc, http.MethodGet, nil, nil, http.StatusMethodNotAllowed},
-		{"too big", f.hc, http.MethodPost, append(append([]byte(`{"screen_ids":["`), bytes.Repeat([]byte("a"), MaxBody)...), []byte(`"]}`)...), nil, http.StatusBadRequest},
-		{"unknown field", f.hc, http.MethodPost, []byte(`{"screen_ids":["` + id + `"],"fingerprint":"` + strings.Repeat("0", 64) + `"}`), nil, http.StatusBadRequest},
+		{"too big", f.hc, http.MethodPost, append(append([]byte(`{"screens":[{"id":"`), bytes.Repeat([]byte("a"), MaxBody)...), []byte(`"}]}`)...), nil, http.StatusBadRequest},
+		{"unknown field", f.hc, http.MethodPost, []byte(`{"screens":[{"id":"` + id + `","rev":0}],"fingerprint":"` + strings.Repeat("0", 64) + `"}`), nil, http.StatusBadRequest},
+		{"unknown field in a screen", f.hc, http.MethodPost, []byte(`{"screens":[{"id":"` + id + `","rev":0,"fingerprint":"x"}]}`), nil, http.StatusBadRequest},
+		{"old form", f.hc, http.MethodPost, []byte(`{"screen_ids":["` + id + `"]}`), nil, http.StatusBadRequest},
 		{"trailing", f.hc, http.MethodPost, append(append([]byte{}, body...), []byte(`{}`)...), nil, http.StatusBadRequest},
 	}
 	for _, tc := range cases {
@@ -304,23 +306,23 @@ func TestBeginGap(t *testing.T) {
 	if code, b := f.begin(id); code != http.StatusOK {
 		t.Fatalf("begin = %d %+v", code, b)
 	}
-	code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+	code, b := f.post("/api/approve/begin", beginIDs(id))
 	if code != http.StatusTooManyRequests || !bytes.Contains(b, []byte("5 秒に 1 回")) {
 		t.Errorf("second begin = %d %s", code, b)
 	}
 	f.now.add(RefreshGap - time.Nanosecond)
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("just before the gap = %d", code)
 	}
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{}}); code != http.StatusBadRequest {
+	if code, _ := f.post("/api/approve/begin", beginIDs()); code != http.StatusBadRequest {
 		t.Errorf("a refused choice = %d", code)
 	}
 	f.now.add(time.Nanosecond)
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusOK {
 		t.Errorf("at the gap = %d", code)
 	}
 	f.now.add(-time.Hour)
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusOK {
 		t.Errorf("after the clock went back = %d", code)
 	}
 }

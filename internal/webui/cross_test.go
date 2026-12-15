@@ -76,6 +76,9 @@ func (p *fakePub) WebScreens(context.Context, actor.Actor) (app.WebScreenSet, er
 func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind string, _ app.WebPicks) (app.WebScreenIn, error) {
 	return p.screen(), nil
 }
+func (p *fakePub) WebScreenPicked(_ context.Context, _ actor.Actor, base app.WebScreenIn, _ app.WebPicks) (app.WebScreenIn, error) {
+	return base, nil
+}
 func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.ChallengeItem, error) {
 	kind := readmodel.ScreenPublish
 	if p.link {

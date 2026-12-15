@@ -25,3 +25,10 @@ pre { white-space: pre-wrap; word-break: break-word; background: #f8f8f8; paddin
 .diff .add { color: #164; background: #e6ffec; display: block; }
 .diff .del { color: #a33; background: #ffebe9; display: block; }
 .diff .keep { display: block; }
+.picks { border: 1px dashed #bbb; padding: .25rem .75rem .5rem; margin: .5rem 0; }
+.picks h3 { font-size: .95rem; margin: .25rem 0; }
+.pick-row { display: flex; gap: .75rem; align-items: baseline; flex-wrap: wrap; margin: .3rem 0; }
+.pick-title { font-weight: bold; min-width: 6em; }
+.pick-items { display: flex; flex-direction: column; gap: .2rem; }
+#detail.warn { border: 2px solid #c60; background: #fff8ef; }
+.warn-note { color: #a40; font-weight: bold; }
