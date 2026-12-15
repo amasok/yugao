@@ -40,7 +40,7 @@ type pickResponse struct {
 	Screen screenJSON `json:"screen"`
 }
 
-// pickTooOften reports whether a pick now is past PickRate in the last second, and counts
+// pickTooOftenLocked reports whether a pick now is past PickRate in the last second, and counts
 // it. s.mu is held.
 func (s *Server) pickTooOftenLocked(now time.Time) bool {
 	keep := s.pickCalls[:0]

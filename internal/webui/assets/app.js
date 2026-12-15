@@ -12,6 +12,7 @@
   let screens = [];
   const opened = new Set();
   const picked = new Map(); // scope + change -> screen id
+  const knownRev = new Map(); // screen id -> the rev of its picks this page has drawn
   let current = null;
   let cross = false;
   // The statuses a section gets only when it is opened: pressing it opens it again (the
@@ -140,6 +141,17 @@
     const ok = $("ok-list"), tui = $("tui-list");
     clear(ok); clear(tui);
     const live = new Set(screens.map((s) => s.id));
+    // A screen whose picks changed elsewhere (another tab or process; not this page's own
+    // pick) is to be opened and chosen again: what it sends now is not what the user saw.
+    for (const sc of screens) {
+      if (knownRev.has(sc.id) && knownRev.get(sc.id) !== sc.rev) {
+        opened.delete(sc.id);
+        if (current && current.id === sc.id) { current = null; $("detail").hidden = true; }
+        for (const [c, id] of Array.from(picked)) if (id === sc.id) picked.delete(c);
+      }
+      knownRev.set(sc.id, sc.rev);
+    }
+    for (const id of Array.from(knownRev.keys())) if (!live.has(id)) knownRev.delete(id);
     for (const [c, id] of Array.from(picked)) if (!live.has(id)) picked.delete(c);
     let nOK = 0, nTUI = 0;
     for (const sc of screens) {
@@ -288,12 +300,15 @@
   }
 
   function replaceScreen(nsc) {
+    knownRev.set(nsc.id, nsc.rev); // this page's own pick
     screens = screens.map((x) => (x.id === nsc.id ? nsc : x));
     if (lastData) lastData.screens = (lastData.screens || []).map((x) => (x.id === nsc.id ? nsc : x));
   }
 
   async function choose(sc, p) {
     if (approving) return;
+    // One pick at a time: the parts wait for the screen the server returns.
+    for (const x of $("detail").querySelectorAll(".picks input, .picks select")) x.disabled = true;
     status("選びを当てています…");
     try {
       const r = await post("/api/screens/pick", { screen_id: sc.id, rev: sc.rev, pick: p });

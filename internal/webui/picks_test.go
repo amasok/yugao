@@ -108,7 +108,8 @@ func TestPickDropsTheSession(t *testing.T) {
 	if code, out := f.pick(id, 0, map[string]any{"what": "draft", "on": !*d}); code != http.StatusOK {
 		t.Fatalf("pick = %d %+v", code, out)
 	}
-	if code, out := f.finish(b); code == http.StatusOK && len(out.Results) > 0 && out.Results[0].Approved {
+	// The session itself is gone (not only refused by the rev's check at finish).
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
 		t.Fatalf("finish after a pick = %d %+v", code, out)
 	}
 	if len(f.pulls.Creates()) != 0 || len(f.ops()) != 0 {
@@ -173,7 +174,7 @@ func TestRefreshDropsTheSession(t *testing.T) {
 			t.Errorf("a pick survived the refresh: %+v", sc)
 		}
 	}
-	if code, out := f.finish(b); code == http.StatusOK && len(out.Results) > 0 && out.Results[0].Approved {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
 		t.Fatalf("finish after a refresh = %d %+v", code, out)
 	}
 	if len(f.pulls.Creates()) != 0 {
@@ -242,4 +243,44 @@ func TestPickRefusals(t *testing.T) {
 	f.srv.mu.Lock()
 	f.srv.busy = false
 	f.srv.mu.Unlock()
+}
+
+// The cross-repo web reads its sections again (yugao web open, open_approval_page): a pick
+// after it is kept by the server, and begin takes it at its new rev.
+func TestCrossPickAfterSectionsReadAgain(t *testing.T) {
+	t.Parallel()
+	c := newCross(t)
+	c.api.pub.draft = true
+	idAPI, _ := c.openBoth()
+	if err := c.srv.readSections(bg); err != nil {
+		t.Fatal(err)
+	}
+	code, out := c.pick(idAPI, 0, map[string]any{"what": "draft", "on": true})
+	if code != http.StatusOK || out.Screen.Rev != 1 {
+		t.Fatalf("pick = %d %+v", code, out)
+	}
+	if got := c.screenOf("acme/api"); got.ID != idAPI || got.Rev != 1 {
+		t.Fatalf("the list after the pick = %+v", got)
+	}
+	c.now.add(RefreshGap)
+	_, body := c.post("/api/approve/begin", beginRevs([]string{idAPI}, map[string]int{idAPI: 1}))
+	var b beginOut
+	_ = json.Unmarshal(body, &b)
+	if b.Session == "" || len(b.Items) != 1 || len(b.Excluded) != 0 {
+		t.Fatalf("begin at the new rev = %s", body)
+	}
+}
+
+// A screen with nothing to pick (link_pr; edit_pr is the same) refuses a pick.
+func TestPickOnLinkScreenIsRefused(t *testing.T) {
+	t.Parallel()
+	c := newCross(t)
+	c.api.pub.link = true
+	idAPI, _ := c.openBoth()
+	if code, out := c.pick(idAPI, 0, map[string]any{"what": "draft", "on": true}); code != http.StatusBadRequest {
+		t.Fatalf("pick on link_pr = %d %+v", code, out)
+	}
+	if got := c.screenOf("acme/api"); got.Rev != 0 {
+		t.Errorf("the refused pick moved the rev: %+v", got)
+	}
 }
