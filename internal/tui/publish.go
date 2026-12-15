@@ -799,6 +799,10 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus("この変更は開いていません")
 			return nil, true
 		}
+		if m.linkProposed() {
+			m.setStatus("取り込みの承認待ちです。L で確かめてください")
+			return nil, true
+		}
 		if ov.Turn == "agent" {
 			m.setErr(app.ErrAgentTurnPublish)
 			return nil, true

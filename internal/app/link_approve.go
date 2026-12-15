@@ -1,0 +1,332 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The confirmation screen link_pr and its approval (#169, openspec/changes/link-own-pr
+// design.md 4・5 章): an agent's proposal of linking a change to the user's own pull
+// request opens only on GitHub read again, and the link is signed only on the pull request
+// read again just before it is written, whose fingerprint must be the one the user saw.
+// The proposal's row (the store's, which a sandbox can write) only says which pull request
+// to read.
+
+// ErrLinkUnregistered is the screen link_pr asked in a repository whose owner/name the user
+// has not registered (or not this scope's): the store's repo_meta, which would name the
+// repository read with the user's token, can be written from a sandbox (design.md 4.2).
+var ErrLinkUnregistered = i18n.Errorf(tLinkUnregistered)
+
+// WithScope is the repository (its registration's owner/name) the cross-repo `yugao web`
+// opened this sync for: the browser's link_pr reads only of it (design.md 4.2).
+func (s *Sync) WithScope(scope string) *Sync {
+	s.scope = scope
+	return s
+}
+
+// linkTarget is the owner/name the screen link_pr reads of: the scope for the browser when
+// there is one, else the registered repository (ErrLinkUnregistered when there is none).
+func (s *Sync) linkTarget(ctx context.Context, by actor.Actor) (string, error) {
+	if by == actor.UserWeb && s.scope != "" {
+		return s.scope, nil
+	}
+	if s.registered == nil {
+		return "", ErrLinkUnregistered
+	}
+	reg, err := s.registered.RegisteredRepo(ctx)
+	if err != nil {
+		return "", err
+	}
+	if reg == "" {
+		return "", ErrLinkUnregistered
+	}
+	return reg, nil
+}
+
+// linkOpened is what opening the screen link_pr read: the preview and the reading it was
+// made of.
+type linkOpened struct {
+	pv     readmodel.LinkPreview
+	read   review.LinkRead
+	target string
+}
+
+// PrepareLink opens the confirmation screen link_pr of the change changeRef names
+// (design.md 4.2): the store's stage (linkGate), the repository read checked to be the
+// registered one (or the browser's scope), then GitHub read again and its stage. Every
+// reason it does not open is given (a *LinkBlockedError). Nothing is written.
+func (s *Sync) PrepareLink(ctx context.Context, by actor.Actor, changeRef string) (readmodel.LinkPreview, error) {
+	if err := s.linkMay(by); err != nil {
+		return readmodel.LinkPreview{}, err
+	}
+	id, err := s.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.LinkPreview{}, err
+	}
+	o, err := s.openLink(ctx, by, id)
+	return o.pv, err
+}
+
+// linkMay is nil when by may open, approve and discard a link proposal here.
+func (s *Sync) linkMay(by actor.Actor) error {
+	if err := actor.Check(by, actor.OpApproveLink); err != nil {
+		return err
+	}
+	if s.signer == nil {
+		return ErrNoSigner
+	}
+	return nil
+}
+
+// openLink is PrepareLink on change id (by already checked).
+func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID) (linkOpened, error) {
+	var c review.Change
+	var m review.RepoMeta
+	var p review.LinkProposal
+	var hasP bool
+	var ops opsState
+	var paused time.Duration
+	now := s.now()
+	if err := s.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if m, _, err = tx.RepoMeta(); err != nil {
+			return err
+		}
+		if p, hasP, err = tx.LinkProposal(id); err != nil {
+			return err
+		}
+		if ops, err = readOps(tx, id); err != nil {
+			return err
+		}
+		paused, err = s.pause(tx, now)
+		return err
+	}); err != nil {
+		return linkOpened{}, err
+	}
+	if c.IsTheirs() {
+		return linkOpened{}, review.ErrTheirs
+	}
+	if err := linkGate(c, ops, linkSeenOf(c, p, hasP, m.Repo())); err != nil {
+		return linkOpened{}, err
+	}
+	// The repository read: the registered one (or the scope), and the store's the same.
+	target, err := s.linkTarget(ctx, by)
+	if err != nil {
+		return linkOpened{}, err
+	}
+	if !strings.EqualFold(m.Repo(), target) || !strings.EqualFold(p.Repo, target) {
+		return linkOpened{}, linkBlocked([]error{whyLinkRepo})
+	}
+	if paused > 0 {
+		return linkOpened{}, &BackoffError{RetryAfter: paused}
+	}
+	owner, name, _ := strings.Cut(target, "/")
+	read, err := s.readLinkPR(ctx, owner, name, p.Number)
+	if err != nil {
+		return linkOpened{}, err
+	}
+	if why := s.linkGitHubGate(ctx, c, p, read, target); len(why) > 0 {
+		return linkOpened{}, linkBlocked(why)
+	}
+	seen := read.Seen(c.ID)
+	pv := readmodel.LinkPreview{
+		ChangeID: string(c.ID), Repo: termsafe.Visible(read.Repo), Number: read.Number, PRNodeID: termsafe.Visible(read.NodeID),
+		Title: termsafe.TextOf(review.CutLinkTitle(read.Title)), Head: termsafe.Visible(read.HeadBranch),
+		Base: termsafe.Visible(read.BaseBranch), HeadOID: termsafe.Visible(read.HeadOID), ProposedOID: termsafe.Visible(p.HeadOID),
+		Pushed: read.HeadOID != p.HeadOID, Author: termsafe.Visible(read.AuthorLogin), Viewer: termsafe.Visible(read.ViewerLogin),
+		ViewerID: termsafe.Visible(read.ViewerID), ProposedBy: termsafe.Visible(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(),
+		Fingerprint: review.LinkFingerprint(seen),
+	}
+	return linkOpened{pv: pv, read: read, target: target}, nil
+}
+
+// readLinkPR reads pull request number of owner/name for link_pr, keeping GitHub's points
+// and pausing on its rate limit as the other reads do.
+func (s *Sync) readLinkPR(ctx context.Context, owner, name string, number int) (review.LinkRead, error) {
+	read, rate, err := s.reader.ReadLinkPR(ctx, owner, name, number)
+	if rate.Known {
+		s.mu.Lock()
+		s.rate = rate
+		s.mu.Unlock()
+	}
+	var rl *review.RateLimitedError
+	if errors.As(err, &rl) {
+		return read, s.paused(ctx, rl.Until)
+	}
+	return read, err
+}
+
+// linkGitHubGate is GitHub's stage of link_pr (design.md 4.2): every reason the pull request
+// read is not the one proposed, or may not be linked to change c.
+func (s *Sync) linkGitHubGate(ctx context.Context, c review.Change, p review.LinkProposal, read review.LinkRead, target string) []error {
+	var why []error
+	if read.State != review.PROpen {
+		why = append(why, ErrPRClosed)
+	}
+	if read.CrossRepository || !strings.EqualFold(read.Repo, target) {
+		why = append(why, review.ErrLinkFork)
+	}
+	if !read.ViewerDidAuthor {
+		why = append(why, review.ErrLinkNotYours)
+	}
+	if read.Number != p.Number || read.NodeID != p.NodeID || read.HeadBranch != p.HeadBranch || read.BaseBranch != p.BaseBranch ||
+		read.HeadBranch != c.HeadBranch || read.BaseBranch != c.BaseBranch {
+		why = append(why, review.ErrLinkPRChanged)
+	}
+	if read.Commits > review.MaxPRCommits {
+		why = append(why, review.ErrPRTooLarge)
+	}
+	if !review.ValidRef(read.HeadBranch) || s.git.CheckBranch(ctx, read.HeadBranch) != nil {
+		why = append(why, &MineStartError{Reason: MineNoBranch, Number: read.Number, Head: read.HeadBranch})
+	}
+	var others []review.Change
+	if err := s.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		others, err = tx.LiveChangesOfPR(read.Number)
+		return err
+	}); err != nil {
+		why = append(why, err)
+	}
+	for _, o := range others {
+		if o.ID != c.ID {
+			why = append(why, ErrLinkedElswhere)
+			break
+		}
+	}
+	return why
+}
+
+// approveLink is the core of link_pr's approval (design.md 5.2): GitHub read again and its
+// fingerprint compared with want (ErrChanged when they differ: nothing is written), then,
+// in one transaction, the change, the proposal and repo_meta checked against what was read,
+// the proposal written approved, the change linked to the pull request read (signed, not
+// the proposal's values) and record called. It does not sync.
+func (s *Sync) approveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview, want string,
+	record func(tx Tx, approvalID string, at time.Time) error) error {
+	if err := s.linkMay(by); err != nil {
+		return err
+	}
+	id, err := review.ParseChangeID(pv.ChangeID)
+	if err != nil || !review.ValidFingerprint(want) {
+		return ErrChanged
+	}
+	o, err := s.openLink(ctx, by, id)
+	if err != nil {
+		return err
+	}
+	if o.pv.Fingerprint != want {
+		return ErrChanged
+	}
+	read := o.read
+	seen := read.Seen(id)
+	pr := review.OpenPR{NodeID: read.NodeID, Number: read.Number, Title: read.Title, Head: read.HeadBranch, Base: read.BaseBranch,
+		AuthorLogin: read.AuthorLogin, ByViewer: read.ViewerDidAuthor}
+	approvalID, err := s.newID(outbox.PrefixApproval)
+	if err != nil {
+		return err
+	}
+	err = s.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		p, ok, err := tx.LinkProposal(id)
+		if err != nil {
+			return err
+		}
+		switch {
+		case c.IsTheirs(), !ok, !p.Live(c),
+			c.HeadBranch != seen.HeadBranch, c.BaseBranch != seen.BaseBranch,
+			!strings.EqualFold(m.Repo(), o.target), !strings.EqualFold(m.Repo(), seen.Repo),
+			!strings.EqualFold(p.Repo, seen.Repo), p.Number != seen.Number, p.NodeID != seen.NodeID,
+			p.HeadBranch != seen.HeadBranch, p.BaseBranch != seen.BaseBranch:
+			return ErrChanged
+		}
+		at := s.now()
+		// Approved first: the proposal is approved only of an open change, and linking
+		// publishes it. Both in this transaction: no approved proposal is left on an open
+		// change.
+		if err := tx.ApproveLinkProposal(id, approvalID, by, at, want); err != nil {
+			return err
+		}
+		if err := s.link(tx, c, m, pr); err != nil {
+			return err
+		}
+		if record != nil {
+			return record(tx, approvalID, at)
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	s.mu.Lock()
+	delete(s.last, id)
+	s.mu.Unlock()
+	return nil
+}
+
+// ApproveLink approves the screen link_pr pv in the TUI (design.md 5.3): the link is signed
+// when the pull request read again is the one pv shows, then the change is synced at once
+// (as L's). A sync's error comes after the link was made.
+func (s *Sync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error) {
+	if err := s.linkMay(by); err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	if by != actor.UserTUI {
+		return readmodel.SyncResult{}, actor.ErrTUIOnly
+	}
+	if err := s.approveLink(ctx, by, pv, pv.Fingerprint, nil); err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	id, err := review.ParseChangeID(pv.ChangeID) // checked by approveLink
+	if err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	return s.syncPR(ctx, by, id)
+}
+
+// DiscardLinkProposal takes away the live link proposal of the change changeRef names (the
+// TUI's d on link_pr, ADR 0112 の 2: discarding is the TUI's). The change stays open.
+func (s *Sync) DiscardLinkProposal(ctx context.Context, by actor.Actor, changeRef string) error {
+	if err := actor.Check(by, actor.OpApproveLink); err != nil {
+		return err
+	}
+	if by != actor.UserTUI {
+		return actor.ErrTUIOnly
+	}
+	id, err := s.changeID(ctx, changeRef)
+	if err != nil {
+		return err
+	}
+	return s.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		p, ok, err := tx.LinkProposal(id)
+		if err != nil {
+			return err
+		}
+		if !ok || !p.Live(c) {
+			return review.ErrNoLinkProposal
+		}
+		return tx.DeleteLinkProposal(id)
+	})
+}

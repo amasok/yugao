@@ -195,6 +195,11 @@ func (s *Sync) decideLink(tx ReadTx, m review.RepoMeta, number int, head, base s
 		return linkDecision{}, err
 	} else if ok && p.Live(cur) && p.Number != number {
 		return linkDecision{}, review.ErrLinkProposedElsewhere
+	} else if ok && p.Approved() {
+		// An approved proposal is the record of a link (the approval links the change in
+		// the same transaction): on an open change it was not written by yugao's approval.
+		// It is never replaced (the store refuses), and said in words, not the store's.
+		return linkDecision{}, review.ErrLinkHeadLinked
 	}
 	return linkDecision{plan: linkAttach, change: cur}, nil
 }

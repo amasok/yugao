@@ -88,7 +88,10 @@ type Sync struct {
 	// registered is the repository's owner/name the user registered (nil: none, and an
 	// agent starts no other person's pull request).
 	registered RepoRegistry
-	others     OthersPRs // nil: no list of the others' pull requests (O)
+	// scope is the repository (owner/name) the cross-repo `yugao web` opened this sync for
+	// (WithScope; "": none, and link_pr reads the registered one).
+	scope  string
+	others OthersPRs // nil: no list of the others' pull requests (O)
 	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
 	repoOthers *Cross
 	othersRepo string
