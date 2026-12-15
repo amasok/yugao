@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -238,10 +239,51 @@ func TestPrefixedNewTwice(t *testing.T) {
 	refused(t, err, `unknown tool "zz_list_repos"`)
 }
 
+// asJSON is v as JSON read back into maps and slices.
+func asJSON(t *testing.T, v any) any {
+	t.Helper()
+	b, err := json.Marshal(v)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var out any
+	if err := json.Unmarshal(b, &out); err != nil {
+		t.Fatal(err)
+	}
+	return out
+}
+
+// describedJSON is asJSON of v with every "description" string through p's Text.
+func describedJSON(t *testing.T, p ToolPrefix, v any) any {
+	t.Helper()
+	doc := asJSON(t, v)
+	var walk func(any)
+	walk = func(x any) {
+		switch x := x.(type) {
+		case map[string]any:
+			for k, y := range x {
+				if s, ok := y.(string); ok && k == "description" {
+					x[k] = p.Text(s)
+					continue
+				}
+				walk(y)
+			}
+		case []any:
+			for _, y := range x {
+				walk(y)
+			}
+		}
+	}
+	walk(doc)
+	return doc
+}
+
 // What the client sees with zz_ is what it sees without, with zz_ before each tool's
-// and prompt's name, however many times it lists.
+// and prompt's name and the names in the descriptions and the instructions through Text,
+// however many times it lists.
 func TestPrefixedLists(t *testing.T) {
 	t.Parallel()
+	p := mustPrefix(t, "zz_")
 	for _, repos := range []RepoBook{nil, onBook{}} {
 		plain := connect(t, &Server{Version: "test", Repos: repos}, "c")
 		zz := connect(t, &Server{Version: "test", Repos: repos, ToolPrefix: mustPrefix(t, "zz_")}, "c")
@@ -265,22 +307,23 @@ func TestPrefixedLists(t *testing.T) {
 			for i, tl := range got.Tools {
 				w := *want.Tools[i]
 				w.Name = "zz_" + w.Name
-				a, _ := json.Marshal(tl)
-				b, _ := json.Marshal(&w)
-				if string(a) != string(b) {
-					t.Errorf("tool %s:\n%s\nwant\n%s", tl.Name, a, b)
+				w.Description = p.Text(w.Description)
+				a, b := asJSON(t, tl), describedJSON(t, p, &w)
+				if !reflect.DeepEqual(a, b) {
+					t.Errorf("tool %s:\n%v\nwant\n%v", tl.Name, a, b)
 				}
 			}
 			gotP, err := zz.ListPrompts(ctx, nil)
 			if err != nil {
 				t.Fatal(err)
 			}
-			if len(gotP.Prompts) != 1 || gotP.Prompts[0].Name != "zz_ask_review" || gotP.Prompts[0].Description != wantP.Prompts[0].Description ||
-				len(gotP.Prompts[0].Arguments) != len(wantP.Prompts[0].Arguments) {
-				t.Errorf("prompts %+v", gotP.Prompts)
+			w := *wantP.Prompts[0]
+			w.Name = "zz_ask_review"
+			if a, b := asJSON(t, gotP.Prompts), describedJSON(t, p, []*mcp.Prompt{&w}); !reflect.DeepEqual(a, b) {
+				t.Errorf("prompts %v\nwant %v", a, b)
 			}
 		}
-		if zz.InitializeResult().Instructions != plain.InitializeResult().Instructions {
+		if zz.InitializeResult().Instructions != p.Text(plain.InitializeResult().Instructions) {
 			t.Error("the instructions differ")
 		}
 	}

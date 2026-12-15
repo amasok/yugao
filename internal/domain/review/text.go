@@ -43,7 +43,7 @@ var (
 	tReplyTooLong         = i18n.New("返信が長すぎます (65,000 バイトまで)", "the reply is too long (up to 65,000 bytes)")
 	tNotGitHubThread      = i18n.New("GitHub のスレッドではありません", "not a GitHub thread")
 	tCannotReply          = i18n.New("このスレッドには GitHub で返信できません", "this thread cannot be replied to on GitHub")
-	tUserReply            = i18n.New("ユーザーが書いた返信の下書きがあります。reply でユーザーに伝えてください", "the user has written a draft reply; tell the user with reply")
+	tUserReply            = i18n.New("ユーザーが書いた返信の下書きがあります。`reply` でユーザーに伝えてください", "the user has written a draft reply; tell the user with `reply`")
 	tReplySending         = i18n.New("送っている途中です", "it is being sent")
 	tNoReply              = i18n.New("返信の下書きがありません", "there is no draft reply")
 	tCannotResolve        = i18n.New("このスレッドは GitHub で解決できません", "this thread cannot be resolved on GitHub")

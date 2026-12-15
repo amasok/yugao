@@ -256,7 +256,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"discard: true で案を消す。ユーザーが書いた案は置き換えられない。ほかの人の PR では使えない。"}, true, s.updateDescription)
 	addTool(s, srv, &mcp.Tool{Name: "draft_reply", Annotations: write,
 		Description: "ユーザーが渡した GitHub のスレッド (origin: github、会話を含む) に、GitHub への返信を下書きする (あれば置き換える)。" +
-			"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (reply でユーザーに伝える)。" +
+			"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (`reply` でユーザーに伝える)。" +
 			"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。" +
 			"ほかの人の PR (role: theirs) では、thread の代わりに位置 (path・line・start_line・side) を渡すと、その行にレビューの行のコメントの下書きを作る (差分の中の行だけ)。" +
 			"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。" + trustNote}, true, s.draftReply)
