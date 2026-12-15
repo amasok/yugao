@@ -329,7 +329,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	sender := ghsync.New(repo, append(sopts, o.sender...)...)
 	s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, key), o.beforeApply).WithSigner(key).WithTheirs(repo, reader, key, sa).
 		WithOthers(othersReader{reader}).
-		// link_pr reads only of the repository the user registered (openspec/changes/link-own-pr
+		// link_pr reads only of the repository the user registered (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 4.2): repo_meta and the proposal can be written from a sandbox.
 		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})
 	rv.WithPRRefs(repo, sa)

@@ -13,7 +13,7 @@ import (
 )
 
 // The confirmation screen of linking a change to the user's own pull request (#169,
-// openspec/changes/link-own-pr design.md 4.1) reads the pull request in one query: who the
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1) reads the pull request in one query: who the
 // viewer is, whose and of which repository the pull request is, its branches and head, and
 // how many commits it has (the count only).
 

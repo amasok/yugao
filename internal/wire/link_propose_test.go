@@ -12,7 +12,7 @@ import (
 )
 
 // start_review {pr} on the user's own pull request through the MCP server
-// (openspec/changes/link-own-pr design-ui.md 6 章「案を作る」「承認の前」「出力の形」): an
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 6 章「案を作る」「承認の前」「出力の形」): an
 // open change with a link proposal, nothing fetched nor written to GitHub; get_approval
 // has link_pr open and publish_pr closed; sync_reviews is refused without asking GitHub.
 func TestStartReviewOnOwnPRProposesALink(t *testing.T) {

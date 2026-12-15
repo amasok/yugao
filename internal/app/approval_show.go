@@ -125,7 +125,14 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 		if err != nil {
 			return err
 		}
-		out = readmodel.ApprovalOf(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, version)
+		// The link proposal's approval is recorded on its row (design.md 5.5).
+		var link *review.LinkProposal
+		if p, ok, err := tx.LinkProposal(c.ID); err != nil {
+			return err
+		} else if ok && p.Approved() {
+			link = &p
+		}
+		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, link, version)
 		return nil
 	})
 	return out, err
@@ -183,7 +190,7 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 }
 
 // link is the screen to approve change c's live link proposal (link_pr: the store's stage
-// only, openspec/changes/link-own-pr design-ui.md 3 章), shown false when it has none.
+// only, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章), shown false when it has none.
 // Its values are the proposal's row; the TUI reads GitHub again when it opens.
 func (a *ApprovalShow) link(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
 	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink}

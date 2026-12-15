@@ -18,7 +18,7 @@ import (
 )
 
 // The attacks on an agent's proposal of linking the user's own pull request (#169 b,
-// openspec/changes/link-own-pr design.md 3 章, design-ui.md 6 章): every refusal leaves
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 3 章, design-ui.md 6 章): every refusal leaves
 // no change and no proposal; before the approval publish_pr, sync_reviews and the
 // confirmation screens are closed.
 

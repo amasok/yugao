@@ -247,7 +247,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	}
 	// The user's start is never a link proposal (one's own pull request is ErrOwnPR): the
 	// limit is checked before GitHub is read. An agent's may be one, which the limit does
-	// not bound: it is checked after the reading (openspec/changes/link-own-pr design.md 3.1).
+	// not bound: it is checked after the reading (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.1).
 	if !agentStart && open >= review.MaxOpenTheirs {
 		return review.Change{}, res, review.ErrTooManyTheirs
 	}
@@ -300,7 +300,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 			return review.Change{}, res, ErrPRClosed
 		case t.ViewerDidAuthor && agentStart:
 			// The user's own pull request: an agent proposes to link a change to it, which
-			// the user approves (openspec/changes/link-own-pr design.md 3.1). Nothing is
+			// the user approves (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.1). Nothing is
 			// fetched.
 			c, err := s.proposeLink(ctx, by, m, read)
 			return c, res, err

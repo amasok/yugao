@@ -476,6 +476,9 @@ func (c *CrossWeb) open(ctx context.Context, scope string) (*WebRepo, error) {
 	}
 	// 6: the approvals go to the scope's part of a challenge.
 	s.Publish.WithScope(e.GitHub)
+	// link_pr reads of the scope only (openspec/changes/archive/2026-12-15-link-own-pr design.md 4.2), not of
+	// the registration the store's folder is found under.
+	s.Sync.WithScope(e.GitHub)
 	return &WebRepo{c: c, key: key, scope: e.GitHub, s: s, unlock: unlock}, nil
 }
 

@@ -150,7 +150,7 @@ const (
 	// proposal (OpUpdateDescription).
 	OpApproveEdit Op = "approve_edit"
 	// OpProposeLink puts an agent's proposal to link a change to the user's own pull request
-	// (#169, openspec/changes/link-own-pr design.md 3 章): nothing is linked until the user
+	// (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 3 章): nothing is linked until the user
 	// approves it (OpApproveLink).
 	OpProposeLink Op = "propose_link"
 	// OpApproveLink opens the confirmation screen of linking a change to the user's own pull

@@ -302,6 +302,16 @@ PRs created outside yugao (in the browser or with `gh pr create`) can be handled
 - Changes whose PR was opened by the stage-1 version have no link signature, so the overview shows 「PR の結び付きが確かめられません。L で結び直してください」 ("The PR link cannot be confirmed. Link it again with L"). They are not pulled in until you link them again with `L`.
 - `N` in the list: lists open PRs (the newest 50) that you created from branches of this repository and that are not linked yet (if there is only one, it asks y/N). Choosing one starts a change with the PR's title, links it, and pulls it in. No detour of asking the agent to `start_review` is needed. Pressing `enter` on a line in 「自分の PR (まだ yugao にない)」 (My PRs) on the cross-repository screen starts with the same flow (reading again by head and base, so it can also start older PRs in repositories with many open PRs).
 
+### An agent's link proposal (`L`)
+
+When an agent is given the number of your own PR opened outside yugao with `start_review`, it makes a link proposal ([mcp.md](mcp.md#your-own-pr-link-proposal)).
+
+- The overview shows 「取り込みの案: PR #42 (fix-cache → main・agent:mcp:claude-code・12/15 10:02)  L で確かめる」 ("link proposal: PR #42 ... check it with L"). While there is a proposal, `P` does not open a PR ("waiting for the link's approval; check it with L").
+- `L` opens the confirmation screen (`link_pr`). It reads the PR again from GitHub when it opens and shows the repository, the PR's number and title, the branches, the head (GitHub's now), the author, and who proposed it when. If the head was pushed after the proposal, it says so (「案の後に push されています (案 abc1234)」). Nothing is sent to GitHub.
+- `y` links it (signs the link) and pulls it in at once. If the PR changed after the screen opened (a push of the head, another author or token owner), it is not linked and you are asked to open it again with `L`. `d` discards the proposal (the change stays open). `esc` goes back.
+- When it does not open (the PR closed, a fork, the author is not you, the PR is not the proposed one, no local branch, linked to another change, this repository is not the registered GitHub name), the reasons are listed and you are asked whether to discard the proposal with `d` or go back with `esc`.
+- The proposal can also be approved in `yugao web` ([web.md](web.md)).
+
 ### Overview
 
 ```

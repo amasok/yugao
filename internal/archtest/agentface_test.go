@@ -482,7 +482,7 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 }
 
 // TestAgentFaceHasNoLinkApproval checks that the screen link_pr, its approval and the
-// discard of a proposal (#169, openspec/changes/link-own-pr design.md 6 章) are on no
+// discard of a proposal (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 6 章) are on no
 // agent's face, and are among the methods an entry point of an agent may not call.
 func TestAgentFaceHasNoLinkApproval(t *testing.T) {
 	l := loadAgentEntryPoints(t)

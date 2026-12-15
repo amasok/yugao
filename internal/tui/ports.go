@@ -134,7 +134,7 @@ type TheirsSyncer interface {
 }
 
 // LinkApprover is the screen of an agent's proposal of linking the change to the user's own
-// pull request (link.go, openspec/changes/link-own-pr design-ui.md 1 章).
+// pull request (link.go, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章).
 type LinkApprover interface {
 	PrepareLink(ctx context.Context, by actor.Actor, changeRef string) (readmodel.LinkPreview, error)
 	ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error)

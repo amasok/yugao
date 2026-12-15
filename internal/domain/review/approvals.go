@@ -50,7 +50,7 @@ type ApprovalCandidate struct {
 	EditBodyCut                   bool
 
 	// The proposal of linking the change to the user's own pull request that is not
-	// approved (link_proposals; HasLink false when there is none, openspec/changes/link-own-pr
+	// approved (link_proposals; HasLink false when there is none, openspec/changes/archive/2026-12-15-link-own-pr
 	// design-ui.md 3 章): the pull request's repository, number, head and base, its writer
 	// and when it was proposed.
 	HasLink            bool

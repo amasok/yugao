@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// ReadLinkPR (#169, openspec/changes/link-own-pr design.md 4.1): the reading of the
+// ReadLinkPR (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1): the reading of the
 // link_pr screen, as review.LinkRead.
 
 func TestReadLinkPR(t *testing.T) {

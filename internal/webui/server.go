@@ -121,6 +121,8 @@ type Publisher interface {
 	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
 	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
+	// SyncLinked syncs a change right after its link_pr was approved (#169).
+	SyncLinked(ctx context.Context, by actor.Actor, change string) (readmodel.SyncResult, error)
 }
 
 var _ Publisher = (*app.Publish)(nil)

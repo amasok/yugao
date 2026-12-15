@@ -8,7 +8,7 @@ import (
 )
 
 // ReadLinkPR reads pull request number of owner/name for the confirmation screen of
-// linking a change to the user's own pull request (#169, openspec/changes/link-own-pr
+// linking a change to the user's own pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr
 // design.md 4.1): one query, every value checked for its form by internal/github. Whether
 // it is open, the viewer's and of owner/name is the caller's to check. A rate limit or
 // GitHub's asking to wait is as for the other readings (failed: *review.RateLimitedError).

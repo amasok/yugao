@@ -1,6 +1,6 @@
 package fakegithub
 
-// The reading of the link_pr screen (#169, openspec/changes/link-own-pr design.md 4.1):
+// The reading of the link_pr screen (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1):
 // LinkPR answers a pull request by its number from the state. Its author is PR.AuthorLogin
 // (SetAuthor; viewerDidAuthor is whether it is the viewer's login, SetViewer changes the
 // viewer), its state PR.State (SetState), a fork PR.Cross (SetCross), and its head's oid,

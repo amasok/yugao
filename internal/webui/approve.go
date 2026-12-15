@@ -317,6 +317,8 @@ func repoOf(preview any) string {
 		return pv.Repo
 	case readmodel.ReviewPreview:
 		return pv.Repo
+	case readmodel.LinkPreview:
+		return pv.Repo
 	}
 	return ""
 }
@@ -479,6 +481,7 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 	var results []result
 	var sendOrder []Repo
 	approved := map[Repo][]int{}
+	linked := map[int]sessionItem{} // link_pr's approved: synced, not sent
 	for _, it := range sess.items {
 		rs := result{ID: it.id, Scope: it.scope, Head: it.head, Kind: it.kind}
 		if err := s.approveOne(ctx, it, proof); err != nil {
@@ -487,6 +490,9 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 			if errors.Is(err, errClosed) {
 				rs.Message = msgClosed
 			}
+		} else if it.kind == readmodel.ScreenLink {
+			rs.Approved = true
+			linked[len(results)] = it
 		} else {
 			rs.Approved = true
 			if approved[it.repo] == nil {
@@ -498,6 +504,9 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 	}
 	// What the browser showed is stale now.
 	s.stale()
+	for i, it := range linked {
+		results[i].Message = s.syncLinked(ctx, it)
+	}
 	for _, repo := range sendOrder {
 		state, msg := s.send(ctx, repo)
 		for _, i := range approved[repo] {
@@ -520,6 +529,28 @@ func (s *Server) approveOne(ctx context.Context, it sessionItem, proof *app.WebP
 	defer release()
 	_, err := it.repo.Publisher().ApproveVerified(ctx, web, it.preview, proof)
 	return err
+}
+
+// syncLinked syncs the change of link_pr it right after it was linked (design.md 5.4): how
+// it went, in words. The link stays whatever comes of the sync.
+func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
+	if it.repo == nil {
+		return "結びました。段を閉じたため取り込んでいません (TUI で取り込みます)"
+	}
+	release, ok := it.repo.Use()
+	if !ok {
+		return "結びました。段を閉じたため取り込んでいません (TUI で取り込みます)"
+	}
+	defer release()
+	if _, err := it.repo.Publisher().SyncLinked(ctx, web, it.change); err != nil {
+		s.logf("yugao web: 結んだ後に取り込めません (%s %s): %v", it.scope, it.head, err)
+		var ls *app.LinkedSyncError
+		if errors.As(err, &ls) {
+			return "結びました。取り込みに失敗しました: " + termsafe.ErrorText(ls.Err).String()
+		}
+		return "結びました。取り込んでいません: " + termsafe.ErrorText(err).String()
+	}
+	return "結びました → 取り込みました"
 }
 
 // send sends what is queued in repo: how it went, in words.

@@ -14,7 +14,7 @@ import (
 )
 
 // The proposal of linking a change to the user's own pull request (#169,
-// openspec/changes/link-own-pr design.md 2・3・4 章): an agent that is asked to review the
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 2・3・4 章): an agent that is asked to review the
 // user's own pull request (start_review {pr}) puts it; nothing is linked until the user
 // approves it on the confirmation screen link_pr, made from GitHub read again. The row is
 // not trusted (it can be written from the sandbox): it only says which pull request to

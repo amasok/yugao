@@ -72,7 +72,7 @@ const (
 	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit).
 	ScreenEdit = "edit_pr"
 	// ScreenLink links one's own change to the user's own pull request an agent proposed
-	// (openspec/changes/link-own-pr design-ui.md 3 章, version 2).
+	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章, version 2).
 	ScreenLink = "link_pr"
 )
 
@@ -158,7 +158,7 @@ type ApprovalScreen struct {
 }
 
 // ApprovalLink is a link proposal as link_pr shows it before the TUI reads GitHub again
-// (openspec/changes/link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
 // proposed.
 type ApprovalLink struct {
 	Title      termsafe.Text `json:"title"`
@@ -338,8 +338,11 @@ type ApprovalScreenIn struct {
 	Merge   *MergePreview
 	Review  *ReviewPreview
 	Edit    *EditPreview
-	// Link is the change's live link proposal (link_pr).
+	// Link is the change's live link proposal (link_pr, approval show's: the store's row).
 	Link *review.LinkProposal
+	// LinkRead is link_pr as the browser's screen opened it: GitHub read again
+	// (WebScreenOf writes it in WebScreen.Link; nothing is left to the TUI).
+	LinkRead *LinkPreview
 }
 
 // The values of the sets an approval says.
@@ -399,6 +402,14 @@ func opsAt(v int) []string {
 // JSON.
 func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op,
 	version int) Approval {
+	return ApprovalOfLinked(readAt, c, screens, visible, recorded, nil, version)
+}
+
+// ApprovalOfLinked is ApprovalOf with the change's link proposal (nil for none): when it
+// was approved after the latest approval of recorded, recorded is it (link_pr, version 2
+// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5).
+func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool,
+	recorded []outbox.Op, link *review.LinkProposal, version int) Approval {
 	version = versionOf(version)
 	role := "mine"
 	if c.IsTheirs() {
@@ -417,6 +428,9 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 		a.Screens = append(a.Screens, screenOf(in, visible))
 	}
 	a.Recorded = recordedOf(recorded, visible, version)
+	if r := recordedLink(c, link, recorded, version); r != nil {
+		a.Recorded = r
+	}
 	fitApproval(&a, MaxApprovalOutput)
 	return a
 }
@@ -425,7 +439,8 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	kind := oneOf(in.Kind, false, screenKinds...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
-	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil
+	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil ||
+		in.LinkRead != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -522,7 +537,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Sends = append(s.Sends, x)
 		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
 	case in.Link != nil:
-		// The proposal's row (openspec/changes/link-own-pr design-ui.md 3 章): what the
+		// The proposal's row (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): what the
 		// screen reads again on GitHub is left to the TUI.
 		p := in.Link
 		s.LeftToTUI = []string{LeftViewer, LeftPRAuthor, LeftPRHead}
@@ -530,6 +545,10 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Link = &ApprovalLink{Title: clipText(termsafe.TextOf(p.Title), maxApprovalText), Head: vis(p.HeadBranch),
 			Base: vis(p.BaseBranch), HeadOID: code(p.HeadOID), Author: vis(p.Author), ProposedBy: code(string(p.ProposedBy)),
 			ProposedAt: p.ProposedAt.UTC()}
+	case in.LinkRead != nil:
+		// The browser's link_pr: its values are GitHub's, in WebScreen.Link.
+		pv := in.LinkRead
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 	case in.Review != nil:
 		pv := in.Review
 		s.Reapprove = new(pv.Reapprove)
@@ -721,6 +740,24 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *Approval
 			continue
 		}
 		r.Ops = append(r.Ops, x)
+	}
+	return r
+}
+
+// recordedLink is the approval of link proposal p of change c when it is the change's
+// latest (approved after the latest approval of ops) and version has link_pr: nil
+// otherwise. The proposal's row is the store's, not checked (as recordedOf's).
+func recordedLink(c review.Change, p *review.LinkProposal, ops []outbox.Op, version int) *ApprovalRecorded {
+	if p == nil || !p.Approved() || p.ChangeID != c.ID || !slices.Contains(kindsAt(version), ScreenLink) {
+		return nil
+	}
+	if len(ops) > 0 && !p.ApprovedAt.After(ops[0].ApprovedAt) {
+		return nil
+	}
+	r := &ApprovalRecorded{Kind: ScreenLink, ApprovedAt: p.ApprovedAt.UTC(), ApprovedBy: "?",
+		Fingerprint: digestOf(p.Fingerprint), Ops: []ApprovalRecordedOp{}}
+	if p.ApprovedBy.IsUser() {
+		r.ApprovedBy = string(p.ApprovedBy)
 	}
 	return r
 }

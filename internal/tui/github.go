@@ -767,7 +767,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		// An agent's proposal waits: L is its confirmation screen (link_pr), not the
-		// search of the head's pull request (openspec/changes/link-own-pr design-ui.md 1.1).
+		// search of the head's pull request (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1.1).
 		if m.linkProposed() {
 			return m.prepareLink(), true
 		}

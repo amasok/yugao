@@ -35,10 +35,10 @@
 
 ## d. Web・記録・文書
 
-- [ ] d.1 `internal/app/webapprove.go`: `opOf` に `LinkPreview`、`screenKinds` に `link_pr`、`ApprovalDigests`・`ApproveVerified` の先頭で `LinkPreview` を `p.sync` に分ける (design.md 5.4。`web_approvals` に `kind`・`fingerprint`)
-- [ ] d.2 `internal/app/webscreens.go`: `kindsOf` (案があれば `link_pr` だけ)・`WebScreens` の番の分け・`WebScreenAgain` と `webScreen` の switch。`internal/readmodel/webscreen.go` の `WebScreen.Link`。`approval.go` の `ApprovalScreenIn.Link`
-- [ ] d.3 `internal/app`: `Publish.SyncLinked`。`internal/webui`: `server.go` の `Publisher` に `SyncLinked`、`approve.go` の `repoOf` に `LinkPreview`、承認の後の取り込みと、その失敗の注記。`assets/app.js` の `link_pr` の描画 (`textContent` だけ)
-- [ ] d.4 `internal/readmodel/approval.go` の `recordedOf`: 案の承認が最後なら `link_pr` の記録 (版 2 だけ、design.md 5.5)。`internal/app/approval_show.go` で案の行を渡す
-- [ ] d.5 文書: design-ui.md 5 章 (日本語と英語)、`docs/design/adr/0117-agent-proposed-pr-link.md` (新、design.md 7 章)、ADR 0101・0108・0112 の状態の行、`CLAUDE.md` の 2 行
-- [ ] d.6 テスト: design-ui.md 6 章の「Web の承認」「承認できない」(Web)・「信用しない」と、偽の GitHub を通す受け入れの 1 本 (`internal/wire`: `start_review {pr}` → Web の承認 → 取り込み → `respond_pr` → `reply_thread`)
-- [ ] d.7 archive (`.claude/agents/yugao-coder.md` の 6)
+- [x] d.1 `internal/app/webapprove.go`: `opOf` に `LinkPreview`、`screenKinds` に `link_pr`、`ApprovalDigests`・`ApproveVerified` の先頭で `LinkPreview` を `p.sync` に分ける (design.md 5.4。`web_approvals` に `kind`・`fingerprint`)
+- [x] d.2 `internal/app/webscreens.go`: `kindsOf` (案があれば `link_pr` だけ)・`WebScreens` の番の分け・`WebScreenAgain` と `webScreen` の switch。`internal/readmodel/webscreen.go` の `WebScreen.Link`。`approval.go` の `ApprovalScreenIn.Link`
+- [x] d.3 `internal/app`: `Publish.SyncLinked`。`internal/webui`: `server.go` の `Publisher` に `SyncLinked`、`approve.go` の `repoOf` に `LinkPreview`、承認の後の取り込みと、その失敗の注記。`assets/app.js` の `link_pr` の描画 (`textContent` だけ)
+- [x] d.4 `internal/readmodel/approval.go` の `recordedOf`: 案の承認が最後なら `link_pr` の記録 (版 2 だけ、design.md 5.5)。`internal/app/approval_show.go` で案の行を渡す
+- [x] d.5 文書: design-ui.md 5 章 (日本語と英語)、`docs/design/adr/0117-agent-proposed-pr-link.md` (新、design.md 7 章)、ADR 0101・0108・0112 の状態の行、`CLAUDE.md` の 2 行
+- [x] d.6 テスト: design-ui.md 6 章の「Web の承認」「承認できない」(Web)・「信用しない」と、偽の GitHub を通す受け入れの 1 本 (`internal/wire`: `start_review {pr}` → Web の承認 → 取り込み → `respond_pr` → `reply_thread`)
+- [x] d.7 archive (`.claude/agents/yugao-coder.md` の 6)

@@ -1,6 +1,6 @@
 # ADR 0108: 受けたレビューは読むだけで取り込み、GitHub が持ち主のものとローカルのものを分ける
 
-- 状態: 提案 (第 2 段階の設計のレビュー中)
+- 状態: 提案 (第 2 段階の設計のレビュー中)。一部を [ADR 0117](0117-agent-proposed-pr-link.md) で改めた (エージェントの取り込みの案。7 は変えない)
 - 日付: 2026-12-04
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0101](0101-actor-by-entry-point.md)・[0104](0104-agent-interface.md)・[0105](0105-anchor-and-outdated.md)、第 2 段階の design (`openspec/changes/archive/2026-12-04-review-response/design.md`) の 2・4・7 章
 

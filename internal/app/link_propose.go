@@ -11,7 +11,7 @@ import (
 )
 
 // An agent's proposal of linking a change to the user's own pull request (#169,
-// openspec/changes/link-own-pr design.md 3 章): start_review {pr} on a pull request the
+// openspec/changes/archive/2026-12-15-link-own-pr design.md 3 章): start_review {pr} on a pull request the
 // viewer wrote puts a proposal on an open change of its head (made when there is none).
 // Nothing is linked, fetched nor written to GitHub: the user approves the link on the
 // confirmation screen link_pr.

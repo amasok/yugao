@@ -11,7 +11,7 @@ import (
 )
 
 // The proposals of linking a change to the user's own pull request (link_proposals,
-// migration 14, #169, openspec/changes/link-own-pr design.md 2 章): one row a change.
+// migration 14, #169, openspec/changes/archive/2026-12-15-link-own-pr design.md 2 章): one row a change.
 // Anyone who can write the .git directory can write it: the confirmation screen reads
 // GitHub again and only compares the row with it.
 

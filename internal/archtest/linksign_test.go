@@ -15,7 +15,7 @@ import (
 // a sync, a fast-forward and the replies trust. It is called by the user's L (LinkPR), N
 // and the cross-repo view's start (startFromPR), and the approval of an agent's proposal
 // on link_pr (approveLink), and by no other function: an agent's way never reaches it
-// (#169, openspec/changes/link-own-pr design.md 6 章).
+// (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 6 章).
 var linkSigners = []string{"Sync.LinkPR", "Sync.startFromPR", "Sync.approveLink"}
 
 func TestOnlyTheTableSignsLinks(t *testing.T) {

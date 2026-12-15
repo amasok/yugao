@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 14 (#169, openspec/changes/link-own-pr design.md 2 章): link_proposals, and
+// Migration 14 (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 2 章): link_proposals, and
 // web_approvals' kind and fingerprint.
 
 func TestMigration14KeepsTheWebApprovals(t *testing.T) {
