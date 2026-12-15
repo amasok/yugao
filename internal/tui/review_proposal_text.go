@@ -7,7 +7,7 @@ import (
 )
 
 // The words of an agent's proposal on the review's confirmation screen (#168,
-// openspec/changes/review-proposal-web-picks design.md 5.1).
+// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 5.1).
 var (
 	tProposalMark      = i18n.New("[agent の案]", "[agent's proposal]")
 	tProposalReason    = i18n.New("%s の理由: %s", "%s's reason: %s")

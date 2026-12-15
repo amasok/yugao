@@ -3,6 +3,7 @@ package readmodel
 import (
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -19,7 +20,52 @@ type WebScreen struct {
 	// 章), in place of approval show's link (the proposal's row). It holds nothing that
 	// changes at every read (no time read): begin compares the screen's JSON.
 	Link *WebLink `json:"link,omitempty"`
+	// Choices is what the user may pick on the screen (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
+	// design-web.md 4 章): of a screen that opens only, never approval show's. The values
+	// picked now are sends[]' own fields.
+	Choices *WebChoices `json:"choices,omitempty"`
 }
+
+// WebChoices is what may be picked on a screen: the keys the browser's picks name.
+type WebChoices struct {
+	Items     []WebChoiceItem     `json:"items,omitempty"`      // the sends' rows that may be picked
+	Reviewers []WebChoiceReviewer `json:"reviewers,omitempty"`  // in the screen's order
+	Events    []string            `json:"events,omitempty"`     // review_pr
+	SendModes []string            `json:"send_modes,omitempty"` // respond_pr・review_pr
+	Methods   []string            `json:"methods,omitempty"`    // merge_pr: the allowed only
+	Draft     *bool               `json:"draft,omitempty"`      // publish_pr
+	Task      *bool               `json:"task,omitempty"`       // publish_pr, nil without a link
+}
+
+// WebChoiceItem is one row of sends[] that may be picked.
+type WebChoiceItem struct {
+	Send int    `json:"send"` // its place in sends[]
+	Key  string `json:"key"`
+	// CanPick: it may be sent (picking it off always may be).
+	CanPick bool `json:"can_pick"`
+	// CanResolve: a reply that may resolve its thread too.
+	CanResolve bool `json:"can_resolve,omitempty"`
+}
+
+// WebChoiceReviewer is one reviewer who may be asked (or not).
+type WebChoiceReviewer struct {
+	Key      string        `json:"key"`
+	Name     termsafe.Text `json:"name"`
+	Team     bool          `json:"team,omitempty"`
+	Source   string        `json:"source"`
+	Selected bool          `json:"selected"`
+	CanPick  bool          `json:"can_pick"`
+	Why      termsafe.Text `json:"why,omitempty"`
+}
+
+// The keys' prefixes of the picks (app.WebPicks).
+const (
+	ChoiceLine     = "line:"
+	ChoiceBody     = "body:"
+	ChoiceReply    = "reply:"
+	ChoiceResolve  = "resolve:"
+	ChoiceReviewer = "rv:"
+)
 
 // WebLink is the browser's screen link_pr: the pull request to link the change to, as
 // GitHub has it now.
@@ -90,6 +136,7 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 			ProposedAt: pv.ProposedAt.UTC()}
 		return w
 	}
+	w.Choices = choicesOf(in, visible, len(w.Sends))
 	g := &WebGitHub{}
 	switch {
 	case in.Respond != nil:
@@ -123,6 +170,87 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	}
 	w.GitHub = g
 	return w
+}
+
+// choicesOf is what may be picked on screen in: the rows of sends[] as screenOf writes
+// them (the same order, the threads not visible left out), of the first sent places only.
+func choicesOf(in ApprovalScreenIn, visible map[string]bool, sent int) *WebChoices {
+	c := &WebChoices{}
+	at := 0 // the place in sends[]
+	item := func(key, id string, canPick, canResolve bool) {
+		if at < sent && id != "" {
+			c.Items = append(c.Items, WebChoiceItem{Send: at, Key: key + code(id), CanPick: canPick, CanResolve: canResolve})
+		}
+		at++
+	}
+	threads := func(replies, resolves []RespondItem, blocked func(RespondItem) bool) {
+		for _, r := range replies {
+			if visible[r.ThreadID] {
+				item(ChoiceReply, r.ThreadID, r.CanSend && !blocked(r),
+					r.CanSend && r.CanResolve && r.Mine && r.Kind == string(outbox.KindReply))
+			}
+		}
+		for _, r := range resolves {
+			if visible[r.ThreadID] {
+				item(ChoiceResolve, r.ThreadID, r.CanSend, false)
+			}
+		}
+	}
+	switch {
+	case in.Publish != nil:
+		pv := in.Publish
+		c.Draft = new(pv.Draft)
+		if pv.TaskLink != "" {
+			c.Task = new(!pv.TaskOff)
+		}
+		for _, r := range pv.Reviewers {
+			if r.ID != "" {
+				c.Reviewers = append(c.Reviewers, WebChoiceReviewer{Key: ChoiceReviewer + code(r.ID), Name: vis(r.Name), Team: r.Team,
+					Source: oneOf(r.Source, false, reviewerSource...), Selected: r.Selected, CanPick: r.CanPick(),
+					Why: clipText(r.Why, maxApprovalNote)})
+			}
+		}
+	case in.Respond != nil:
+		pv := in.Respond
+		c.SendModes = []string{SendSubmit, SendPending}
+		if pv.Push {
+			at++
+		}
+		threads(pv.Replies, pv.Resolves, pv.BlockedBody)
+		for _, r := range pv.Reviewers {
+			if r.ID == "" {
+				continue
+			}
+			src := r.Source
+			if src == "" {
+				src = SourceReviewed
+			}
+			c.Reviewers = append(c.Reviewers, WebChoiceReviewer{Key: ChoiceReviewer + code(r.ID), Name: vis(r.Login), Team: r.Team,
+				Source: oneOf(src, false, reviewerSource...), Selected: r.Selected, CanPick: r.CanPick(), Why: note(r.Why)})
+		}
+	case in.Merge != nil:
+		for _, m := range []string{outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase} {
+			if in.Merge.Allows(m) {
+				c.Methods = append(c.Methods, m)
+			}
+		}
+	case in.Review != nil:
+		pv := in.Review
+		c.Events = []string{ReviewComment, ReviewRequestChanges, ReviewApprove}
+		c.SendModes = []string{SendSubmit, SendPending}
+		for _, l := range pv.Lines {
+			if visible[l.ThreadID] {
+				item(ChoiceLine, l.ThreadID, l.CanSend && !pv.LinesBlocked(), false)
+			}
+		}
+		if b := pv.Body; b != nil && visible[b.ThreadID] {
+			item(ChoiceBody, b.ThreadID, b.CanSend && !pv.BodyBlocked(), false)
+		}
+		threads(pv.Replies, pv.Resolves, func(RespondItem) bool { return false })
+	default:
+		return nil
+	}
+	return c
 }
 
 // maxWebEditLines bounds a rewrite's diff the browser is sent.

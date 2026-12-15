@@ -29,17 +29,17 @@
 
 ### c. Web の選び: app と readmodel
 
-- [ ] c.1 `internal/readmodel/respond.go`: `RespondPreview.BlockedBody`・`(*RespondPreview).UnpickBlocked` (今の `internal/tui/respond.go` の `blockedBody`・`unpickBlocked` を移す。TUI はこれを呼ぶ)
-- [ ] c.2 `internal/app/webpicks.go` (新): `WebPicks`・`WebPick`・`With`・`ApplyWebPicks`・`ErrBadPick` (design-web.md 2.1・2.2)
-- [ ] c.3 `internal/app/webscreens.go`: `WebScreenIn.Base`、`WebScreenPicked`、`WebScreenAgain` に `picks`、`webScreen` の後半を関数に分ける (design-web.md 2.3)。`internal/app/webapprove.go` の `ApproveInputOf` の説明
-- [ ] c.4 `internal/readmodel/webscreen.go`: `WebChoices`・`WebChoiceItem`・`WebChoiceReviewer` と `WebScreenOf` での組み立て (design-web.md 4 章)
-- [ ] c.5 テスト: design-web.md 9 章の `ApplyWebPicks` の行
+- [x] c.1 `internal/readmodel/respond.go`: `RespondPreview.BlockedBody`・`(*RespondPreview).UnpickBlocked` (今の `internal/tui/respond.go` の `blockedBody`・`unpickBlocked` を移す。TUI はこれを呼ぶ)
+- [x] c.2 `internal/app/webpicks.go` (新): `WebPicks`・`WebPick`・`With`・`ApplyWebPicks`・`ErrBadPick` (design-web.md 2.1・2.2)
+- [x] c.3 `internal/app/webscreens.go`: `WebScreenIn.Base`、`WebScreenPicked`、`WebScreenAgain` に `picks`、`webScreen` の後半を関数に分ける (design-web.md 2.3)。`internal/app/webapprove.go` の `ApproveInputOf` の説明
+- [x] c.4 `internal/readmodel/webscreen.go`: `WebChoices`・`WebChoiceItem`・`WebChoiceReviewer` と `WebScreenOf` での組み立て (design-web.md 4 章)
+- [x] c.5 テスト: design-web.md 9 章の `ApplyWebPicks` の行
 
 ### d. Web の選び: webui と文書
 
-- [ ] d.1 `internal/webui/screens.go`: `bound` に `base`・`picks`・`rev`、`screenJSON` に `rev`、`postPick` (design-web.md 3 章の 1・4、5 章。`screenSet` の写しを作って `s.set` を入れ替える、`buildMu` → `mu` の順)。回数の制限。`postRefresh` で session も捨てる
-- [ ] d.2 `internal/webui/guard.go`: `POST /api/screens/pick` を `POST` の道の表に
-- [ ] d.3 `internal/webui/approve.go`: `beginRequest` を `screens: [{id, rev}]` に (`rev` が違う画面は外す)、`WebScreenAgain` に `b.picks`、`sessionItem` に `rev`、`beginItem` に当てた後の値、`postFinish`・`approve` で今の `s.set` の `b` と `rev` を比べる。`buildMu` を持つ範囲 (design-web.md 3 章の 2〜4)
-- [ ] d.4 `internal/webui/assets/app.js`・`index.html`・`app.css`: 部品・`pick` の送り・描き直し・`APPROVE` の注意・`begin` に `rev`・`<dialog>` は `begin` の応答の値だけから描く・読み直しの確かめ (design-web.md 3・6 章)
-- [ ] d.5 `docs/design/adr/0116-web-picks.md` (新)、`docs/web.md`・`docs/en/web.md`、`CLAUDE.md` の `internal/webui` の行 (design-web.md 8 章)
-- [ ] d.6 テスト: design-web.md 9 章の受け入れ条件と守りの行 (`internal/webui/picks_test.go`・`picks_attack_test.go`、`internal/wire` の偽の GitHub を通す 1 本)
+- [x] d.1 `internal/webui/screens.go`: `bound` に `base`・`picks`・`rev`、`screenJSON` に `rev`、`postPick` (design-web.md 3 章の 1・4、5 章。`screenSet` の写しを作って `s.set` を入れ替える、`buildMu` → `mu` の順)。回数の制限。`postRefresh` で session も捨てる
+- [x] d.2 `internal/webui/guard.go`: `POST /api/screens/pick` を `POST` の道の表に
+- [x] d.3 `internal/webui/approve.go`: `beginRequest` を `screens: [{id, rev}]` に (`rev` が違う画面は外す)、`WebScreenAgain` に `b.picks`、`sessionItem` に `rev`、`beginItem` に当てた後の値、`postFinish`・`approve` で今の `s.set` の `b` と `rev` を比べる。`buildMu` を持つ範囲 (design-web.md 3 章の 2〜4)
+- [x] d.4 `internal/webui/assets/app.js`・`index.html`・`app.css`: 部品・`pick` の送り・描き直し・`APPROVE` の注意・`begin` に `rev`・`<dialog>` は `begin` の応答の値だけから描く・読み直しの確かめ (design-web.md 3・6 章)
+- [x] d.5 `docs/design/adr/0116-web-picks.md` (新)、`docs/web.md`・`docs/en/web.md`、`CLAUDE.md` の `internal/webui` の行 (design-web.md 8 章)
+- [x] d.6 テスト: design-web.md 9 章の受け入れ条件と守りの行 (`internal/webui/picks_test.go`・`picks_attack_test.go`、`internal/wire` の偽の GitHub を通す 1 本)

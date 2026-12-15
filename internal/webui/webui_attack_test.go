@@ -25,7 +25,7 @@ func (f *fixture) createsCount() int { return len(f.pulls.Creates()) }
 
 // beginBody is begin's valid body.
 func beginBody(ids ...string) []byte {
-	b, _ := json.Marshal(map[string]any{"screen_ids": ids})
+	b, _ := json.Marshal(beginIDs(ids...))
 	return b
 }
 
@@ -269,11 +269,12 @@ func TestAttackBodies(t *testing.T) {
 		t.Errorf("MaxBody+1 = %d", code)
 	}
 	for _, c := range []struct{ name, body string }{
-		{"empty", ``}, {"null", `null`}, {"array", `[]`}, {"string", `"x"`}, {"ids number", `{"screen_ids":5}`},
-		{"ids object", `{"screen_ids":{"a":1}}`}, {"ids has number", `{"screen_ids":[1]}`}, {"ids null item", `{"screen_ids":[null]}`},
-		{"empty ids", `{"screen_ids":[]}`}, {"no ids", `{}`}, {"upper-case key twice", `{"SCREEN_IDS":["a"],"x":1}`},
-		{"truncated", `{"screen_ids":["a"`}, {"two docs", `{"screen_ids":["a"]} {"screen_ids":["a"]}`}, {"garbage tail", `{"screen_ids":["a"]}x`},
-		{"nul", "{\"screen_ids\":[\"a\x00\"]}"},
+		{"empty", ``}, {"null", `null`}, {"array", `[]`}, {"string", `"x"`}, {"screens number", `{"screens":5}`},
+		{"screens object", `{"screens":{"a":1}}`}, {"screens has number", `{"screens":[1]}`}, {"screens null item", `{"screens":[null]}`},
+		{"empty screens", `{"screens":[]}`}, {"no screens", `{}`}, {"upper-case key twice", `{"SCREENS":[{"id":"a"}],"x":1}`},
+		{"truncated", `{"screens":[{"id":"a"`}, {"two docs", `{"screens":[{"id":"a"}]} {"screens":[{"id":"a"}]}`},
+		{"garbage tail", `{"screens":[{"id":"a"}]}x`}, {"nul", "{\"screens\":[{\"id\":\"a\x00\"}]}"}, {"rev string", `{"screens":[{"id":"a","rev":"0"}]}`},
+		{"old ids", `{"screen_ids":["a"]}`},
 	} {
 		code, b := f.req(f.hc, f.srv, http.MethodPost, "/api/approve/begin", []byte(c.body))
 		if code != 400 && code != 409 { // 409: an id not in the list

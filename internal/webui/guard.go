@@ -330,8 +330,8 @@ func (s *Server) handler() http.Handler {
 			}
 			s.touch()
 			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
-		case path == "/api/screens/refresh" || path == "/api/approve/begin" || path == "/api/approve/finish" ||
-			path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross):
+		case path == "/api/screens/refresh" || path == "/api/screens/pick" || path == "/api/approve/begin" ||
+			path == "/api/approve/finish" || path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross):
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)
 				return
@@ -343,6 +343,8 @@ func (s *Server) handler() http.Handler {
 			switch path {
 			case "/api/screens/refresh":
 				s.postRefresh(w, r)
+			case "/api/screens/pick":
+				s.postPick(w, r)
 			case "/api/approve/begin":
 				s.postBegin(w, r)
 			case "/api/approve/cancel":

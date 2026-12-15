@@ -251,10 +251,25 @@ type beginOut struct {
 func (f *fixture) begin(ids ...string) (int, beginOut) {
 	f.t.Helper()
 	f.now.add(RefreshGap) // past the gap after the last begin (TestBeginGap checks it)
-	code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": ids})
+	code, b := f.post("/api/approve/begin", beginIDs(ids...))
 	var out beginOut
 	_ = json.Unmarshal(b, &out)
 	return code, out
+}
+
+// beginIDs is begin's body choosing ids, each at the rev its screen was made with (0: no
+// pick yet).
+func beginIDs(ids ...string) map[string]any {
+	return beginRevs(ids, nil)
+}
+
+// beginRevs is begin's body choosing ids at revs (0 for an id revs does not have).
+func beginRevs(ids []string, revs map[string]int) map[string]any {
+	screens := []beginScreen{}
+	for _, id := range ids {
+		screens = append(screens, beginScreen{ID: id, Rev: revs[id]})
+	}
+	return map[string]any{"screens": screens}
 }
 
 type finishOut struct {

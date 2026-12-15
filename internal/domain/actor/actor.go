@@ -158,7 +158,7 @@ const (
 	// 4.2・5.1): the user only (the TUI and the browser; discarding is the TUI's).
 	OpApproveLink Op = "approve_link"
 	// OpProposeReview puts an agent's proposal of the kind and the way of sending the review
-	// of another person's pull request (#168, openspec/changes/review-proposal-web-picks
+	// of another person's pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 	// design.md 3.1): nothing is sent; it is only the confirmation screen's first choice,
 	// and the user approves (OpApproveReview).
 	OpProposeReview Op = "propose_review"

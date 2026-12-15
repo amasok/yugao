@@ -251,7 +251,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 }
 
 // proposalView is change c's review proposal p as the screen shows it (#168,
-// openspec/changes/review-proposal-web-picks design.md 4 章): whether it is of c's head,
+// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 4 章): whether it is of c's head,
 // and whether a review of c was approved after it was put (decision 1 C: the outbox's
 // review_pr approvals' times, read only).
 func proposalView(p review.ReviewProposal, c review.Change, s opsState) *readmodel.ReviewProposalView {

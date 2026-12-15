@@ -9,7 +9,7 @@ import (
 )
 
 // An agent's proposal of the kind and the way of sending the review of another person's
-// pull request (#168, openspec/changes/review-proposal-web-picks design.md 3.3): nothing
+// pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 3.3): nothing
 // is asked of GitHub and nothing is sent. The proposal is only the first choice of the
 // confirmation screen (approvalLocal.localReview); the user picks and approves.
 

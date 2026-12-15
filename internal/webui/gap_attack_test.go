@@ -129,7 +129,7 @@ func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
 	if code, _ := f.post("/api/approve/cancel", map[string]any{"session": "x"}); code != http.StatusOK {
 		t.Fatalf("cancel = %d", code)
 	}
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("begin after a wrong cancel = %d", code)
 	}
 	if code, _ := f.post("/api/approve/cancel", map[string]any{"session": b.Session}); code != http.StatusOK {
@@ -138,7 +138,7 @@ func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
 	if code, _ := f.finish(b); code == http.StatusOK {
 		t.Error("a cancelled session was finished")
 	}
-	code, body := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+	code, body := f.post("/api/approve/begin", beginIDs(id))
 	if code != http.StatusOK {
 		t.Fatalf("begin right after the cancel = %d %s", code, body)
 	}
@@ -146,7 +146,7 @@ func TestAttackCancelLetsTheGapGoOnce(t *testing.T) {
 	_ = json.Unmarshal(body, &again)
 	// A second cancel within the gap does not free it again.
 	f.post("/api/approve/cancel", map[string]any{"session": again.Session})
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("a third begin within the gap = %d", code)
 	}
 }
@@ -159,13 +159,13 @@ func TestAttackBeginAndRefreshGapsAreSeparate(t *testing.T) {
 		t.Fatalf("refresh = %d", code)
 	}
 	id := f.approvable(readmodel.ScreenPublish) // the ids are made again by the refresh
-	if code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+	if code, b := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusOK {
 		t.Fatalf("begin right after a refresh = %d %s", code, b)
 	}
 	if code, _ := f.post("/api/screens/refresh", struct{}{}); code != http.StatusTooManyRequests {
 		t.Errorf("a second refresh = %d", code)
 	}
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("a second begin = %d", code)
 	}
 }
@@ -185,7 +185,7 @@ func TestAttackBeginParallelOnePasses(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}})
+			code, _ := f.post("/api/approve/begin", beginIDs(id))
 			switch code {
 			case http.StatusOK:
 				ok.Add(1)
@@ -263,18 +263,18 @@ func TestAttackBeginClockBackAndRefusedChoices(t *testing.T) {
 	id := f.approvable(readmodel.ScreenPublish)
 	f.now.add(RefreshGap)
 	for _, bad := range [][]string{{}, {"nope"}, {id, id}} {
-		if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": bad}); code == http.StatusOK || code == http.StatusTooManyRequests {
+		if code, _ := f.post("/api/approve/begin", beginIDs(bad...)); code == http.StatusOK || code == http.StatusTooManyRequests {
 			t.Errorf("choices %v = %d", bad, code)
 		}
 	}
-	if code, b := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+	if code, b := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusOK {
 		t.Fatalf("begin after refused choices = %d %s", code, b)
 	}
 	f.now.add(-time.Second)
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusOK {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusOK {
 		t.Errorf("begin after the clock went back = %d", code)
 	}
-	if code, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); code != http.StatusTooManyRequests {
+	if code, _ := f.post("/api/approve/begin", beginIDs(id)); code != http.StatusTooManyRequests {
 		t.Errorf("begin right after that = %d", code)
 	}
 }
@@ -289,7 +289,7 @@ func TestAttackBeginRefusedByGapKeepsSession(t *testing.T) {
 	if code != http.StatusOK {
 		t.Fatalf("begin = %d", code)
 	}
-	if c, _ := f.post("/api/approve/begin", map[string]any{"screen_ids": []string{id}}); c != http.StatusTooManyRequests {
+	if c, _ := f.post("/api/approve/begin", beginIDs(id)); c != http.StatusTooManyRequests {
 		t.Fatalf("second begin = %d", c)
 	}
 	if c, out := f.finish(first); c != http.StatusOK || !out.Done {

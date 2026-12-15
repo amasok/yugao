@@ -146,10 +146,10 @@ func TestAttackWebEditProofBoundToFingerprint(t *testing.T) {
 func TestAttackWebEditAgentRefused(t *testing.T) {
 	t.Parallel()
 	f := editProposed(t)
-	if _, err := f.s.Publish.WebScreenAgain(ctx, agent, f.change, readmodel.ScreenEdit); err == nil {
+	if _, err := f.s.Publish.WebScreenAgain(ctx, agent, f.change, readmodel.ScreenEdit, app.WebPicks{}); err == nil {
 		t.Error("an agent read the edit screen")
 	}
-	if _, err := f.s.Publish.WebScreenAgain(ctx, web, f.change, "edit_pr_x"); err == nil || errors.Is(err, nil) {
+	if _, err := f.s.Publish.WebScreenAgain(ctx, web, f.change, "edit_pr_x", app.WebPicks{}); err == nil || errors.Is(err, nil) {
 		t.Error("a screen kind that is not one")
 	}
 	if _, err := f.s.Publish.WebScreens(ctx, agent); err == nil {

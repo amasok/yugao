@@ -240,7 +240,7 @@ type ApprovalSend struct {
 	// Edit is update_pr's rewrite (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
 	// The proposal of an agent the submit_review's first choice came from (#168,
-	// openspec/changes/review-proposal-web-picks design.md 6 章): only while it is used
+	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 6 章): only while it is used
 	// (ReviewProposalView.Used). ProposedEvent may be APPROVE, which Event never is from
 	// it. ProposedBy is the store's column; ProposedReason the agent's text.
 	ProposedEvent    string        `json:"proposed_event,omitempty"`
