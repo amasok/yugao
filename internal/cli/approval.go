@@ -184,7 +184,8 @@ var (
 	tListMore       = i18n.New("ほか %d 件 (出力の上限)", "%d more (the output's bound)")
 	tListNotRead    = i18n.New("読まなかった登録", "Registrations not read")
 	tListUnscoped   = i18n.New("owner/name のない登録 %d 件", "%d registrations without owner/name")
-	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M or E; yugao approval show <change_id> reads what is in it")
+	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E・L で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M, E or L; yugao approval show <change_id> reads what is in it")
+	tScreenLink     = i18n.New("PR の取り込み", "link PR")
 	tScreenPublish  = i18n.New("PR を出す", "publish PR")
 	tScreenRespond  = i18n.New("返信を送る", "send replies")
 	tScreenMerge    = i18n.New("merge", "merge")
@@ -206,6 +207,8 @@ func listScreenName(l i18n.Lang, kind string) string {
 		return tScreenReview.In(l)
 	case readmodel.ScreenEdit:
 		return tScreenEdit.In(l)
+	case readmodel.ScreenLink:
+		return tScreenLink.In(l)
 	}
 	return tScreenUnknownK.In(l)
 }
@@ -319,6 +322,7 @@ var screenNames = map[string]string{
 	readmodel.ScreenMerge:   "merge",
 	readmodel.ScreenReview:  "レビューを送る",
 	readmodel.ScreenEdit:    "題と本文の書き換え",
+	readmodel.ScreenLink:    "PR の取り込み",
 }
 
 // sendNames are the operations' names on the short lines.
@@ -373,7 +377,10 @@ func writeApproval(w io.Writer, a readmodel.Approval) {
 		if s.Reapprove != nil && *s.Reapprove {
 			notes = append(notes, "承認し直す")
 		}
-		if s.AsOf != nil {
+		switch {
+		case s.Link != nil && s.AsOf != nil:
+			notes = append(notes, s.AsOf.Local().Format("15:04")+" の案の値で")
+		case s.AsOf != nil:
 			notes = append(notes, s.AsOf.Local().Format("15:04")+" に取り込んだ値で")
 		}
 		line := s.TUIKey + " " + name
@@ -381,6 +388,11 @@ func writeApproval(w io.Writer, a readmodel.Approval) {
 			line += " (" + strings.Join(notes, "。") + ")"
 		}
 		fmt.Fprintln(w, line)
+		if k := s.Link; k != nil {
+			// The proposal's row: nothing is sent; the TUI reads GitHub again when it opens.
+			fmt.Fprintf(w, "  PR #%d %s → %s %s (%s、案: %s)\n", s.PRNumber, k.Head, k.Base, firstLine(k.Title, 80), k.Author,
+				k.ProposedBy)
+		}
 		for _, x := range s.Sends {
 			fmt.Fprintln(w, "  "+sendLine(x))
 		}

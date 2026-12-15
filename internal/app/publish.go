@@ -265,7 +265,8 @@ func linkAwaiting(tx ReadTx, id review.ChangeID) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	return p.Live(c), nil
+	// Another person's pull request never has one (a row put there is not looked at).
+	return !c.IsTheirs() && p.Live(c), nil
 }
 
 // opsStateOf is the state of a change's operations all (in the order they were approved).

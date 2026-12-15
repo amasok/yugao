@@ -74,7 +74,6 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 	}
 
 	var prepared *review.Change
-	var meta review.RepoMeta
 	for attempt := 0; ; attempt++ {
 		var out review.Change
 		err := s.store.Update(ctx, func(tx Tx) error {
@@ -97,7 +96,8 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 				if prepared == nil {
 					return errLinkNeedStart
 				}
-				if err := insertStart(tx, *prepared, meta); err != nil {
+				// The repository row is the registered one read (m), not what git says now.
+				if err := insertStart(tx, *prepared, m); err != nil {
 					return err
 				}
 				out = *prepared
@@ -120,11 +120,11 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 		var ee *ExistsError
 		switch {
 		case errors.Is(err, errLinkNeedStart) && attempt < maxLinkAttempts:
-			c, mt, err := s.prepareLinkStart(ctx, by, number, head, base, t.Title)
+			c, err := s.prepareLinkStart(ctx, by, number, head, base, t.Title)
 			if err != nil {
 				return review.Change{}, err
 			}
-			prepared, meta = &c, mt
+			prepared = &c
 			continue
 		case errors.As(err, &ee) && attempt < maxLinkAttempts:
 			// Started at the same time: the head's change is there now, decided on again.
@@ -141,17 +141,17 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 // prepareLinkStart prepares the change of pull request number's head on base, titled as
 // the pull request (else "PR #<number>"); git's refusals of the branches are the
 // pull request's (ErrLinkCannotStart).
-func (s *Sync) prepareLinkStart(ctx context.Context, by actor.Actor, number int, head, base, title string) (review.Change, review.RepoMeta, error) {
+func (s *Sync) prepareLinkStart(ctx context.Context, by actor.Actor, number int, head, base, title string) (review.Change, error) {
 	title = strings.TrimSpace(title)
 	if review.ValidateTitle(title) != nil {
 		title = fmt.Sprintf("PR #%d", number)
 	}
-	c, m, err := s.prepareStart(ctx, by, StartInput{Head: head, Base: base, Title: title})
+	c, _, err := s.prepareStart(ctx, by, StartInput{Head: head, Base: base, Title: title})
 	var ie *InputError
 	if errors.As(err, &ie) || errors.Is(err, review.ErrNoCommits) {
-		return c, m, review.LinkCannotStart(number, head, err)
+		return c, review.LinkCannotStart(number, head, err)
 	}
-	return c, m, err
+	return c, err
 }
 
 // decideLink decides what proposing to link pull request number (head into base) does to
