@@ -153,8 +153,8 @@ func (s *Sync) linkStillOpens(ctx context.Context, by actor.Actor, pv readmodel.
 // syncLinked syncs change id right after link_pr's approval in the browser
 // (Publish.SyncLinked): only a published change of its own whose proposal was approved,
 // and only of the repository link_pr reads (the scope, else the registered one). A sync's
-// error is a *LinkedSyncError (the link stays); any other error came before GitHub was
-// asked.
+// error (syncRead's, whether or not GitHub was asked) is a *LinkedSyncError: the link
+// stays. Any other error is this check's (the change was not one to sync here).
 func (s *Sync) syncLinked(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, error) {
 	if err := actor.Check(by, actor.OpSync); err != nil {
 		return readmodel.SyncResult{}, err

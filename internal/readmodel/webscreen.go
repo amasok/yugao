@@ -85,7 +85,7 @@ func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	}
 	if pv := in.LinkRead; pv != nil {
 		w.Link = &WebLink{Title: clipText(pv.Title, maxApprovalText), Head: vis(pv.Head), Base: vis(pv.Base),
-			HeadOID: code(pv.HeadOID), ProposedOID: code(pv.ProposedOID), Pushed: pv.HeadOID != pv.ProposedOID,
+			HeadOID: code(pv.HeadOID), ProposedOID: code(pv.ProposedOID), Pushed: pv.Pushed,
 			PRNodeID: code(pv.PRNodeID), Author: vis(pv.Author), Viewer: vis(pv.Viewer), ProposedBy: code(pv.ProposedBy),
 			ProposedAt: pv.ProposedAt.UTC()}
 		return w
