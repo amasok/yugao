@@ -52,6 +52,11 @@ func TestLinkCallsFinds(t *testing.T) {
 		`func sneak(s *Sync) { s.link(tx, c, m, pr) }`:                           {"sneak"},
 		`func (a *ApprovalShow) screens() { a.link(tx, c, m, s) }`:               nil, // its own method
 		`func (s *Sync) LinkPR() { link := 1; _ = link }`:                        nil,
+		`func (s *Sync) value() { f := s.link; f(tx, c, m, pr) }`:                {"Sync.value"},
+		`func expr() { (*Sync).link(s, tx, c, m, pr) }`:                          {"expr"},
+		`func pass(s *Sync) { run(s.link) }`:                                     {"pass"},
+		`func load() { v.link = &p }`:                                            nil, // a field written
+		`var signer = (*Sync).link`:                                              {"var"},
 	} {
 		f, err := parser.ParseFile(token.NewFileSet(), "x.go", "package app\n"+src, parser.SkipObjectResolution)
 		if err != nil {
@@ -63,13 +68,25 @@ func TestLinkCallsFinds(t *testing.T) {
 	}
 }
 
-// linkCalls are the functions of f (Type.Method, or a function's name) that call a method
-// link, but a type's (not Sync's) call of its own link on its receiver.
+// linkCalls are the functions of f (Type.Method, or a function's name) that name a method
+// link (a call, a method value such as f := s.link, or a method expression (*Sync).link),
+// but a type's (not Sync's) use of its own link on its receiver; a package-level
+// declaration that names it is "var" (a variable holding the method value). Every
+// selector .link counts, so a caller cannot hide behind a value.
 func linkCalls(f *ast.File) []string {
 	var out []string
 	for _, d := range f.Decls {
 		fd, ok := d.(*ast.FuncDecl)
-		if !ok || fd.Body == nil {
+		if !ok {
+			ast.Inspect(d, func(n ast.Node) bool {
+				if sel, ok := n.(*ast.SelectorExpr); ok && sel.Sel.Name == "link" {
+					out = append(out, "var")
+				}
+				return true
+			})
+			continue
+		}
+		if fd.Body == nil {
 			continue
 		}
 		name, recvType, recvName := fd.Name.Name, "", ""
@@ -86,13 +103,19 @@ func linkCalls(f *ast.File) []string {
 				recvName = fd.Recv.List[0].Names[0].Name
 			}
 		}
+		// A field link written to (v.link = …) is no method: a method value cannot be.
+		written := map[ast.Expr]bool{}
 		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok {
-				return true
+			if as, ok := n.(*ast.AssignStmt); ok {
+				for _, l := range as.Lhs {
+					written[l] = true
+				}
 			}
-			sel, ok := call.Fun.(*ast.SelectorExpr)
-			if !ok || sel.Sel.Name != "link" {
+			return true
+		})
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			sel, ok := n.(*ast.SelectorExpr)
+			if !ok || sel.Sel.Name != "link" || written[sel] {
 				return true
 			}
 			if x, ok := sel.X.(*ast.Ident); ok && recvType != "" && recvType != "Sync" && x.Name == recvName {
