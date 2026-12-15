@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -334,7 +335,8 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		if id := c.theirsOf(it.repo, p.Number); id != "" {
 			return c.enterVia(enterReq{name: it.repo, change: id})
 		}
-		if cr, ok := c.repos[it.repo]; ok && cr.Status == readmodel.CrossOlder && !cr.Bare {
+		cr, have := c.repos[it.repo]
+		if have && cr.Status == readmodel.CrossOlder && !cr.Bare {
 			// Its store is migrated first, as for one's own pull requests and the planned
 			// branches (design.md 3.2). A bare repository's is migrated once its worktree
 			// is chosen (wtChosen), the pull request started after.
@@ -355,10 +357,14 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 			c.status, c.isErr = name+" の GitHub のリポジトリが分かりません", true
 			return nil
 		}
-		c.confirm = &confirmState{text: label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
-			yes: func() tea.Cmd {
-				return c.enterVia(enterReq{name: repo, pr: p.Number, label: label, expect: expect})
-			}}
+		if have && cr.Status == readmodel.CrossMissing && c.opt.Repos != nil {
+			// Not here: fetched first, then started with its data made (cross-repo-first
+			// design.md 3.2).
+			return c.enterMissing(repo, &fetchFollow{pr: p.Number, label: label, expect: expect})
+		}
+		// A repository with no store has it made once the user says y (cross-repo-first
+		// design.md 7 の 5); a bare one's is asked of the worktree chosen (wtChosen).
+		c.askTheirs(repo, name, p.Number, label, expect, have && cr.Status == readmodel.CrossNoData && !cr.Bare)
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
@@ -374,6 +380,30 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	}
 	// The summary's row of a repository's state, and screen 2's state row (design.md 3.2).
 	return c.enterState(it.repo, it.cr)
+}
+
+var tTheirsAsk = i18n.New(
+	"%s のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+	"start reviewing %s. The head is fetched (not checked out)  y start  esc cancel")
+
+var tTheirsFresh = i18n.New(
+	"%s のレビューを始めます。%s に yugao のデータを作ります (.git/yugao)。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+	"start reviewing %s. yugao's data is made in %s (.git/yugao), and the head fetched (not checked out)  y start  esc cancel")
+
+// askTheirs asks before starting the review of another person's pull request number of
+// the registered repository key (label: how it is named; expect: the registration's
+// owner/name it was read of). fresh: the repository had no store as last read, and it is
+// made once the user says y (cross-repo-first design.md 7 の 5); when the store is there
+// by then, nothing is made and the start is refused (CrossOptions.Create).
+func (c *CrossModel) askTheirs(key, name string, number int, label, expect string, fresh bool) {
+	fresh = fresh && c.opt.Create != nil
+	text := tTheirsAsk.F(c.lang, label)
+	if fresh {
+		text = tTheirsFresh.F(c.lang, label, name)
+	}
+	c.confirm = &confirmState{text: text, yes: func() tea.Cmd {
+		return c.enterVia(enterReq{name: key, pr: number, label: label, expect: expect, fresh: fresh})
+	}}
 }
 
 // theirsOf is the open change of pull request number of the registered repository key,
