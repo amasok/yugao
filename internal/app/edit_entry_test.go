@@ -72,30 +72,30 @@ func TestGatesOfTheRewrite(t *testing.T) {
 		}
 		return nil
 	}
-	if g := edit(gatesOf(c, opsState{}, open, editSeen{})); g != nil {
+	if g := edit(gatesOf(c, opsState{}, open, editSeen{}, linkSeen{})); g != nil {
 		t.Errorf("no proposal: %+v", g)
 	}
-	if g := edit(gatesOf(c, opsState{}, open, editSeen{has: true})); g == nil || g.err != nil || !g.asOf.Equal(synced) {
+	if g := edit(gatesOf(c, opsState{}, open, editSeen{has: true}, linkSeen{})); g == nil || g.err != nil || !g.asOf.Equal(synced) {
 		t.Errorf("a proposal: %+v", g)
 	}
-	if g := edit(gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Held), open, editSeen{})); g == nil || g.err != nil {
+	if g := edit(gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Held), open, editSeen{}, linkSeen{})); g == nil || g.err != nil {
 		t.Errorf("a rewrite held: %+v", g)
 	}
-	g := edit(gatesOf(c, stuck(outbox.ApprovalRespond, outbox.Pending), open, editSeen{has: true, staleBody: true, bodyCut: true}))
+	g := edit(gatesOf(c, stuck(outbox.ApprovalRespond, outbox.Pending), open, editSeen{has: true, staleBody: true, bodyCut: true}, linkSeen{}))
 	var be *EditBlockedError
 	if g == nil || !errors.As(g.err, &be) || len(be.Reasons) != 3 {
 		t.Fatalf("blocked: %+v", g)
 	}
-	if g := edit(gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Sending), open, editSeen{has: true})); g == nil ||
+	if g := edit(gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Sending), open, editSeen{has: true}, linkSeen{})); g == nil ||
 		!errors.As(g.err, &be) || !errors.Is(be.why[0], review.ErrEditSending) {
 		t.Errorf("sending: %+v", g)
 	}
-	if g := edit(gatesOf(c, opsState{}, prSeen{synced: true, state: review.PRClosed}, editSeen{has: true})); g == nil ||
+	if g := edit(gatesOf(c, opsState{}, prSeen{synced: true, state: review.PRClosed}, editSeen{has: true}, linkSeen{})); g == nil ||
 		!errors.Is(g.err, ErrPRNotOpen) {
 		t.Errorf("closed: %+v", g)
 	}
 	// A rewrite held stops the screen to respond whatever "again" says (design.md 4.5).
-	for _, g := range gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Held), open, editSeen{}) {
+	for _, g := range gatesOf(c, stuck(outbox.ApprovalEdit, outbox.Held), open, editSeen{}, linkSeen{}) {
 		if g.kind == readmodel.ScreenRespond && !errors.Is(g.err, ErrUnfinished) && !errors.Is(g.err, ErrAgentTurnRespond) {
 			t.Errorf("respond = %v", g.err)
 		}

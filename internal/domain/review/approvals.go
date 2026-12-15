@@ -16,6 +16,8 @@ const MaxApprovalLatestOps = 50
 type ApprovalCandidate struct {
 	ID, Role, State, Turn string
 	HeadOID               string
+	// HeadBranch and BaseBranch are the change's branches (cut in the SQL).
+	HeadBranch, BaseBranch string
 	// Title is the change's title, else the first line of its body, cut in the SQL.
 	Title       string
 	CreatedBy   string
@@ -46,6 +48,17 @@ type ApprovalCandidate struct {
 	EditAt                        time.Time
 	EditStaleTitle, EditStaleBody bool
 	EditBodyCut                   bool
+
+	// The proposal of linking the change to the user's own pull request that is not
+	// approved (link_proposals; HasLink false when there is none, openspec/changes/link-own-pr
+	// design-ui.md 3 章): the pull request's repository, number, head and base, its writer
+	// and when it was proposed.
+	HasLink            bool
+	LinkRepo           string
+	LinkNumber         int
+	LinkHead, LinkBase string
+	LinkBy             string
+	LinkAt             time.Time
 
 	// The pull request as last synced (PRSynced false before the first sync).
 	PRSynced   bool

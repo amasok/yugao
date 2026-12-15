@@ -15,14 +15,14 @@
 
 ## b. エージェントの案と、読む出力
 
-- [ ] b.1 `internal/app/theirs.go` の `startTheirs`: 読みの後に `ViewerDidAuthor` でエージェントなら `proposeLink` へ。`MaxOpenTheirs` の判定を `theirs` の道へ移す (design.md 3.1)
-- [ ] b.2 `internal/app/link_propose.go` (新): `proposeLink` (design.md 3.2 の表。変更を作るのは `prepareStart`・`insertStart`、トランザクションの中で確かめ直す)。`internal/app/sync_link.go` の `link` で、その変更の未承認の案を消す (design.md 2 章)
-- [ ] b.3 `internal/app/publish.go`: `opsState.linkAwaiting`・`readOps` で埋める・`canApprove` で `ErrLinkAwaiting`。`internal/app/sync.go` の `syncPR` (`syncRead` の入口) で `ErrLinkAwaiting` (design.md 3.3)
-- [ ] b.4 `internal/app/approval_gate.go`: `linkGate` (store の段、design.md 4.2)、`gatesOf` に `link_pr`。`internal/app/approval_show.go` の `screens` に `link` (案から `ApprovalScreenIn.Link`)。`internal/store/readonly_approval.go` の `ApprovalCandidates` に案の列 (`approvalColumns` の表にも)、`internal/app/approval_list.go` の `candidateOps`
-- [ ] b.5 `internal/readmodel/approval.go`: `ScreenLink`・`ScreenKey` の `L`・`LeftPRAuthor`・`LeftPRHead`・`ApprovalLink`・`ApprovalScreen.Link`・版 1 で隠す (`kindsAt`・`HiddenScreens`)。`approval_list.go` も (design-ui.md 3 章)
-- [ ] b.6 `internal/readmodel`: `ChangeSummary.LinkProposal` (`LinkProposalView`)。`internal/app/query.go` の `Summary`・`Detail` で埋める。`internal/mcpserver` の `nextAction` と CLI の同じ文 (design-ui.md 4 章)
-- [ ] b.7 `internal/mcpserver/tools.go`: `start_review` の説明、`server.go` の instructions (道具の数は変えない)。`cmd/yugao/parity_test.go` の行
-- [ ] b.8 テスト: design-ui.md 6 章の「案を作る」「案を作れない」「承認の前」「出力の形」
+- [x] b.1 `internal/app/theirs.go` の `startTheirs`: 読みの後に `ViewerDidAuthor` でエージェントなら `proposeLink` へ。`MaxOpenTheirs` の判定を `theirs` の道へ移す (design.md 3.1)
+- [x] b.2 `internal/app/link_propose.go` (新): `proposeLink` (design.md 3.2 の表。変更を作るのは `prepareStart`・`insertStart`、トランザクションの中で確かめ直す)。`internal/app/sync_link.go` の `link` で、その変更の未承認の案を消す (design.md 2 章)
+- [x] b.3 `internal/app/publish.go`: `opsState.linkAwaiting`・`readOps` で埋める・`canApprove` で `ErrLinkAwaiting`。`internal/app/sync.go` の `syncPR` (`syncRead` の入口) で `ErrLinkAwaiting` (design.md 3.3)
+- [x] b.4 `internal/app/approval_gate.go`: `linkGate` (store の段、design.md 4.2)、`gatesOf` に `link_pr`。`internal/app/approval_show.go` の `screens` に `link` (案から `ApprovalScreenIn.Link`)。`internal/store/readonly_approval.go` の `ApprovalCandidates` に案の列 (`approvalColumns` の表にも)、`internal/app/approval_list.go` の `candidateOps`
+- [x] b.5 `internal/readmodel/approval.go`: `ScreenLink`・`ScreenKey` の `L`・`LeftPRAuthor`・`LeftPRHead`・`ApprovalLink`・`ApprovalScreen.Link`・版 1 で隠す (`kindsAt`・`HiddenScreens`)。`approval_list.go` も (design-ui.md 3 章)
+- [x] b.6 `internal/readmodel`: `ChangeSummary.LinkProposal` (`LinkProposalView`)。`internal/app/query.go` の `Summary`・`Detail` で埋める。`internal/mcpserver` の `nextAction` と CLI の同じ文 (design-ui.md 4 章)
+- [x] b.7 `internal/mcpserver/tools.go`: `start_review` の説明、`server.go` の instructions (道具の数は変えない)。`cmd/yugao/parity_test.go` の行
+- [x] b.8 テスト: design-ui.md 6 章の「案を作る」「案を作れない」「承認の前」「出力の形」
 
 ## c. 画面と承認の核、TUI
 

@@ -2,10 +2,12 @@ package app
 
 import (
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -173,6 +175,87 @@ func editStoreGate(c review.Change, s opsState, pr prSeen, es editSeen) error {
 	return nil
 }
 
+// linkSeen is a change's link proposal as the gates look at it (openspec/changes/link-own-pr
+// design.md 4.2): whether it is live (review.LinkProposal.Live), and its values the store's
+// stage compares with the change and the repository. Not trusted: they only choose whether
+// the screen, which reads GitHub again, opens.
+type linkSeen struct {
+	live       bool
+	repo       string // the proposal's owner/name
+	metaRepo   string // repo_meta's owner/name
+	head, base string
+	number     int
+	by         string
+	at         time.Time
+}
+
+// linkSeenOf is proposal p (ok false: none) of change c, in the repository m names.
+func linkSeenOf(c review.Change, p review.LinkProposal, ok bool, metaRepo string) linkSeen {
+	if !ok || !p.Live(c) {
+		return linkSeen{}
+	}
+	return linkSeen{live: true, repo: p.Repo, metaRepo: metaRepo, head: p.HeadBranch, base: p.BaseBranch, number: p.Number,
+		by: string(p.ProposedBy), at: p.ProposedAt}
+}
+
+// LinkBlockedError is the link's confirmation screen refused: every reason it does not
+// open, in words (as MergeBlockedError).
+type LinkBlockedError struct {
+	Reasons []string
+	why     []error
+}
+
+// linkBlocked is the LinkBlockedError of why.
+func linkBlocked(why []error) *LinkBlockedError {
+	e := &LinkBlockedError{why: why}
+	for _, w := range why {
+		e.Reasons = append(e.Reasons, i18n.Message(i18n.Default(), w))
+	}
+	return e
+}
+
+func (e *LinkBlockedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *LinkBlockedError) Localize(l i18n.Lang) string {
+	rs := make([]string, len(e.why))
+	for i, w := range e.why {
+		rs[i] = i18n.Message(l, w)
+	}
+	return tLinkBlocked.F(l, strings.Join(rs, tReasonsJoin.In(l)))
+}
+
+// Is lets errors.Is find each reason.
+func (e *LinkBlockedError) Is(target error) bool {
+	return slices.Contains(e.why, target)
+}
+
+// whyLinkRepo is a proposal of another repository than repo_meta's.
+var whyLinkRepo = i18n.Errorf(tLinkRepoDiffers)
+
+// linkGate is the store's stage of the link's confirmation screen (design.md 4.2): a live
+// proposal, of the repository repo_meta names, no operation unfinished, and of the
+// change's head and base. Every reason is given (a *LinkBlockedError).
+func linkGate(c review.Change, s opsState, ls linkSeen) error {
+	if !ls.live {
+		return review.ErrNoLinkProposal
+	}
+	var why []error
+	if ls.metaRepo == "" || !strings.EqualFold(ls.repo, ls.metaRepo) {
+		why = append(why, whyLinkRepo)
+	}
+	if s.unfinished() {
+		why = append(why, ErrUnfinished)
+	}
+	if ls.head != c.HeadBranch || ls.base != c.BaseBranch {
+		why = append(why, review.ErrLinkPRChanged)
+	}
+	if len(why) > 0 {
+		return linkBlocked(why)
+	}
+	return nil
+}
+
 // gate is one screen of a change as the store judges it: err is why it does not open
 // (nil when it may), asOf when the pull request it is judged on was synced (zero for
 // publish_pr).
@@ -184,8 +267,9 @@ type gate struct {
 
 // gatesOf are the screens the TUI may open on change c, as approval show's screens
 // chooses them, each judged on the store alone; es is the change's proposal of rewriting
-// its pull request.
-func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen) []gate {
+// its pull request, ls its proposal of linking it to the user's own pull request (the
+// screen link_pr comes first while it waits: publish_pr does not open meanwhile).
+func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen, ls linkSeen) []gate {
 	// The screens below are all of approvals other than a rewrite's: the same again.
 	again := againOf(s, outbox.ApprovalRespond)
 	var asOf time.Time
@@ -197,6 +281,10 @@ func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen) []gate {
 		return nil
 	case c.IsTheirs():
 		return []gate{{kind: readmodel.ScreenReview, err: reviewGate(c, s, again, pr), asOf: asOf}}
+	case c.State == review.StateOpen && ls.live:
+		s.linkAwaiting = true
+		return []gate{{kind: readmodel.ScreenLink, err: linkGate(c, s, ls), asOf: ls.at},
+			{kind: readmodel.ScreenPublish, err: canApprove(c, s, again)}}
 	case c.State == review.StateOpen:
 		return []gate{{kind: readmodel.ScreenPublish, err: canApprove(c, s, again)}}
 	}

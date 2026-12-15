@@ -27,7 +27,12 @@ type parityRow struct {
 }
 
 var parity = []parityRow{
-	{useCase: "start a review", cli: "review start", mcp: "start_review", tui: "N / O (list), enter (planned PR on the cross screen)"},
+	// start_review's pr is MCP only: it reads GitHub with the user's token, which the CLI
+	// has not. On the user's own pull request it proposes a link the user approves with L
+	// (openspec/changes/link-own-pr design-ui.md 4 章).
+	{useCase: "start a review (pr: another's PR, or a proposed link to one's own PR: MCP only, it needs the token)",
+		cli: "review start", mcp: "start_review",
+		tui: "N / O (list), enter (planned PR on the cross screen), L (overview: approve a proposed link)"},
 	{useCase: "show a change", cli: "review show", mcp: "get_review", tui: "enter (list → overview)"},
 	{useCase: "list the changes", cli: "review list", tui: "the list screen",
 		why: "MCP: get_status gives the server's repository's changes (totals and changes), so there is no list tool"},

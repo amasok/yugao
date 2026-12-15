@@ -71,6 +71,9 @@ const (
 	ScreenReview  = "review_pr"
 	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit).
 	ScreenEdit = "edit_pr"
+	// ScreenLink links one's own change to the user's own pull request an agent proposed
+	// (openspec/changes/link-own-pr design-ui.md 3 章, version 2).
+	ScreenLink = "link_pr"
 )
 
 // ScreenKey is the TUI's key of a screen.
@@ -82,6 +85,8 @@ func ScreenKey(kind string) string {
 		return "M"
 	case ScreenEdit:
 		return "E"
+	case ScreenLink:
+		return "L"
 	}
 	return "S"
 }
@@ -97,6 +102,10 @@ const (
 	LeftPendingReview   = "pending_review"
 	// LeftPRText: the TUI reads GitHub's title and body again (edit_pr, version 2).
 	LeftPRText = "pr_text"
+	// LeftPRAuthor and LeftPRHead: the TUI reads again whether the pull request is the
+	// viewer's, and its head (link_pr, version 2).
+	LeftPRAuthor = "pr_author"
+	LeftPRHead   = "pr_head"
 )
 
 // The bounds of an approval's output (design.md 4.3).
@@ -143,6 +152,22 @@ type ApprovalScreen struct {
 	MoreItems       int             `json:"more_items,omitempty"`
 	HiddenItems     *int            `json:"hidden_items,omitempty"`
 	Warnings        []termsafe.Text `json:"warnings,omitempty"`
+	// Link is the proposal of linking the change to the user's own pull request
+	// (link_pr): its values as the proposal's row holds them, not checked on GitHub.
+	Link *ApprovalLink `json:"link,omitempty"`
+}
+
+// ApprovalLink is a link proposal as link_pr shows it before the TUI reads GitHub again
+// (openspec/changes/link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
+// proposed.
+type ApprovalLink struct {
+	Title      termsafe.Text `json:"title"`
+	Head       termsafe.Text `json:"head"`
+	Base       termsafe.Text `json:"base"`
+	HeadOID    string        `json:"head_oid"`
+	Author     termsafe.Text `json:"author"`
+	ProposedBy string        `json:"proposed_by"`
+	ProposedAt time.Time     `json:"proposed_at"`
 }
 
 // ApprovalPush is what a screen pushes.
@@ -313,6 +338,8 @@ type ApprovalScreenIn struct {
 	Merge   *MergePreview
 	Review  *ReviewPreview
 	Edit    *EditPreview
+	// Link is the change's live link proposal (link_pr).
+	Link *review.LinkProposal
 }
 
 // The values of the sets an approval says.
@@ -328,7 +355,7 @@ var (
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
 	// screenKinds are the kinds a screen may be of: version 2's (the browser's too).
-	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit}
+	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit, ScreenLink}
 	authorKinds    = []string{"user", "agent", "github", "unknown"}
 	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
 )
@@ -398,7 +425,7 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	kind := oneOf(in.Kind, false, screenKinds...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
-	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil
+	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -494,6 +521,15 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
 		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
+	case in.Link != nil:
+		// The proposal's row (openspec/changes/link-own-pr design-ui.md 3 章): what the
+		// screen reads again on GitHub is left to the TUI.
+		p := in.Link
+		s.LeftToTUI = []string{LeftViewer, LeftPRAuthor, LeftPRHead}
+		s.Repo, s.PRNumber = vis(p.Repo), prNumber(int64(p.Number))
+		s.Link = &ApprovalLink{Title: clipText(termsafe.TextOf(p.Title), maxApprovalText), Head: vis(p.HeadBranch),
+			Base: vis(p.BaseBranch), HeadOID: code(p.HeadOID), Author: vis(p.Author), ProposedBy: code(string(p.ProposedBy)),
+			ProposedAt: p.ProposedAt.UTC()}
 	case in.Review != nil:
 		pv := in.Review
 		s.Reapprove = new(pv.Reapprove)

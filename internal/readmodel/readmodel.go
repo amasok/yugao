@@ -157,6 +157,28 @@ type ChangeSummary struct {
 	Role     string `json:"role"`
 	PRNumber int    `json:"pr_number,omitempty"` // theirs only
 	External bool   `json:"external,omitempty"`
+	// LinkProposal is the change's proposal of linking it to the user's own pull request,
+	// while it waits for the user's approval (openspec/changes/link-own-pr design-ui.md 4 章).
+	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
+}
+
+// LinkAwaitingApproval is the state of a link proposal that waits for the user's approval.
+const LinkAwaitingApproval = "awaiting_approval"
+
+// LinkProposalView is a live link proposal as a change's summary shows it.
+type LinkProposalView struct {
+	PRNumber   int           `json:"pr_number"`
+	Head       termsafe.Text `json:"head"`
+	Base       termsafe.Text `json:"base"`
+	ProposedBy string        `json:"proposed_by"`
+	ProposedAt time.Time     `json:"proposed_at"`
+	State      string        `json:"state"`
+}
+
+// FromLinkProposal is live proposal p as a summary shows it.
+func FromLinkProposal(p review.LinkProposal) *LinkProposalView {
+	return &LinkProposalView{PRNumber: p.Number, Head: termsafe.VisibleText(p.HeadBranch), Base: termsafe.VisibleText(p.BaseBranch),
+		ProposedBy: termsafe.Visible(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(), State: LinkAwaitingApproval}
 }
 
 // Commit is one commit of a change.
@@ -435,6 +457,9 @@ func NextAction(state review.State, turn review.Turn, closedBy string) string {
 // NextActionOf is NextAction for the change c shows: another person's pull request has its
 // own (openspec/changes/archive/2026-12-06-review-others design-theirs.md 3.3).
 func NextActionOf(c ChangeSummary) string {
+	if c.LinkProposal != nil {
+		return tNextLinkAwaiting.In(i18n.Default())
+	}
 	if c.Role == string(review.RoleTheirs) && c.State != string(review.StateClosed) {
 		l := i18n.Default()
 		if review.Turn(c.Turn) == review.TurnAgent {
@@ -447,6 +472,9 @@ func NextActionOf(c ChangeSummary) string {
 
 // NextActionOfCLI is NextActionOf with the CLI's commands.
 func NextActionOfCLI(c ChangeSummary) string {
+	if c.LinkProposal != nil {
+		return tNextLinkAwaiting.In(i18n.Default())
+	}
 	if c.Role == string(review.RoleTheirs) && c.State != string(review.StateClosed) {
 		l := i18n.Default()
 		if review.Turn(c.Turn) == review.TurnAgent {

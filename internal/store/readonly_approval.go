@@ -12,12 +12,15 @@ import (
 
 // approvalColumns are the tables and columns ApprovalCandidates reads.
 var approvalColumns = map[string][]string{
-	"repo_meta":    {"id", "owner", "name"},
-	"changes":      {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at"},
+	"repo_meta": {"id", "owner", "name"},
+	"changes": {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at", "head_branch",
+		"base_branch"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at"},
 	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
 	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
+	"link_proposals": {"change_id", "repo", "pr_number", "head_branch", "base_branch", "proposed_by", "proposed_at",
+		"approved_at"},
 }
 
 // ApprovalCandidates reads what the list of approvals needs of the store
@@ -85,7 +88,8 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
   `+txt("c.head_oid", "64")+`, `+title+`, `+txt("c.created_by", "256")+`, `+txt("c.created_at", "64")+`,
   ifnull((SELECT substr(CAST(r.handed_off_at AS TEXT), 1, 64) FROM rounds r
     WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed,
-  p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`
+  p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`,
+  `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`
 FROM changes c LEFT JOIN pr_snapshots p ON p.change_id = c.id
 WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
 ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` END, c.id LIMIT ?2`, maxCrossText, max+1)
@@ -96,7 +100,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 		var c review.ApprovalCandidate
 		var created, handed, synced string
 		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed,
-			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced); err != nil {
+			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch); err != nil {
 			rows.Close()
 			return out, err
 		}
@@ -136,7 +140,52 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	if err := approvalEdits(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
+	if err := approvalLinks(ctx, tx, out.Changes); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// approvalLinks reads the link proposals of changes cs that are not approved
+// (openspec/changes/link-own-pr design-ui.md 3 章): the values the store's stage of link_pr
+// compares, each text cut in the SQL.
+func approvalLinks(ctx context.Context, tx *sql.Tx, cs []review.ApprovalCandidate) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	at := make(map[string]int, len(cs))
+	args := make([]any, 0, len(cs))
+	marks := make([]string, 0, len(cs))
+	for i, c := range cs {
+		at[c.ID] = i
+		args = append(args, c.ID)
+		marks = append(marks, "?")
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("l.change_id", "64")+`, `+txt("l.repo", "256")+`, ifnull(CAST(l.pr_number AS INTEGER), 0),
+  `+txt("l.head_branch", "256")+`, `+txt("l.base_branch", "256")+`, `+txt("l.proposed_by", "256")+`, `+txt("l.proposed_at", "64")+`
+FROM link_proposals l WHERE l.approved_at IS NULL AND l.change_id IN (`+strings.Join(marks, ", ")+`)`, args...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, repo, head, base, by, proposed string
+		var number int64
+		if err := rows.Scan(&id, &repo, &number, &head, &base, &by, &proposed); err != nil {
+			return err
+		}
+		i, ok := at[id]
+		if !ok {
+			continue
+		}
+		c := &cs[i]
+		c.HasLink, c.LinkRepo, c.LinkHead, c.LinkBase, c.LinkBy = true, repo, head, base, by
+		if review.ValidPRNumber(int(min(max(number, 0), 1<<31-1))) {
+			c.LinkNumber = int(number)
+		}
+		c.LinkAt = parseTime(proposed)
+	}
+	return rows.Err()
 }
 
 // approvalEdits reads the proposals of rewriting the pull requests of changes cs

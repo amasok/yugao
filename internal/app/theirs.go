@@ -245,7 +245,10 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 	if exists {
 		return existing, res, nil
 	}
-	if open >= review.MaxOpenTheirs {
+	// The user's start is never a link proposal (one's own pull request is ErrOwnPR): the
+	// limit is checked before GitHub is read. An agent's may be one, which the limit does
+	// not bound: it is checked after the reading (openspec/changes/link-own-pr design.md 3.1).
+	if !agentStart && open >= review.MaxOpenTheirs {
 		return review.Change{}, res, review.ErrTooManyTheirs
 	}
 	if !hasMeta {
@@ -295,8 +298,17 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 		switch {
 		case read.Snapshot.State != review.PROpen:
 			return review.Change{}, res, ErrPRClosed
+		case t.ViewerDidAuthor && agentStart:
+			// The user's own pull request: an agent proposes to link a change to it, which
+			// the user approves (openspec/changes/link-own-pr design.md 3.1). Nothing is
+			// fetched.
+			c, err := s.proposeLink(ctx, by, m, read)
+			return c, res, err
 		case t.ViewerDidAuthor:
 			return review.Change{}, res, review.ErrOwnPR
+		case open >= review.MaxOpenTheirs:
+			// Another person's pull request only: one's own is no theirs change.
+			return review.Change{}, res, review.ErrTooManyTheirs
 		}
 		unlock, err = s.fetchTheirsHeld(ctx, m, number, read, confirm)
 		var fs *FetchStopError

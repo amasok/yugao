@@ -42,7 +42,7 @@ func TestGatesOf(t *testing.T) {
 		"theirs pushed":         {theirs, opsState{}, prSeen{synced: true, state: review.PROpen, headOID: "other"}, []string{readmodel.ScreenReview}, []error{ErrTheirsPushed}},
 		"closed has no screens": {mine(review.StateClosed, review.TurnUser), opsState{}, open, nil, nil},
 	} {
-		got := gatesOf(tc.c, tc.s, tc.pr, editSeen{})
+		got := gatesOf(tc.c, tc.s, tc.pr, editSeen{}, linkSeen{})
 		if len(got) != len(tc.kinds) {
 			t.Errorf("%s: %d gates, want %d", name, len(got), len(tc.kinds))
 			continue

@@ -271,10 +271,14 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	var snap review.PRSnapshot
 	var hasSnap bool
 	var paused time.Duration
+	var awaiting bool
 	now := s.now()
 	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if awaiting, err = linkAwaiting(tx, id); err != nil || awaiting {
 			return err
 		}
 		if m, _, err = tx.RepoMeta(); err != nil {
@@ -288,6 +292,11 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	})
 	if err != nil {
 		return readmodel.SyncResult{}, nil, err
+	}
+	// A link proposal waiting for the user's approval: GitHub is not asked, nor is the
+	// agent's reading counted (openspec/changes/link-own-pr design.md 3.3).
+	if awaiting {
+		return readmodel.SyncResult{}, nil, review.ErrLinkAwaiting
 	}
 	if err := c.CheckSyncable(); err != nil {
 		return readmodel.SyncResult{}, nil, err

@@ -31,6 +31,8 @@ var (
 		"If there are people or teams to ask for a review on GitHub, propose them with propose_reviewers (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
 	tProposeNoteCLI = i18n.New("GitHub でレビューを頼みたい人やチームがいれば yugao review reviewers --reviewer <名前> で案を置けます (置いても送られず、ユーザーが確認の画面で選んで承認したときに頼みます)",
 		"If there are people or teams to ask for a review on GitHub, propose them with yugao review reviewers --reviewer <name> (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
+	tNextLinkAwaiting = i18n.New("取り込みの承認待ちです。ユーザーが TUI の L か yugao web で承認するまで、GitHub の指摘は読めません。手元の差分は読めます",
+		"The link waits for approval. Until the user approves it with L in the TUI or in yugao web, GitHub's comments cannot be read. The local diff can be read")
 	tNextTheirsUser = i18n.New("ユーザーがほかの人の PR を読んでいます。wait_for_review で待ってください。%s",
 		"The user is reading another person's PR. Wait with wait_for_review. %s")
 	tNextTheirsUserCLI = i18n.New("ユーザーがほかの人の PR を読んでいます。yugao review wait で待ってください。%s",

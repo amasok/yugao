@@ -25,6 +25,16 @@ type changeView struct {
 	posted   map[review.ThreadID]*review.GHReply  // each thread's latest reply sent (a local line thread's: its line comment)
 	viewer   string                               // the pull request's viewer, as the last sync read it
 	prState  string                               // the pull request's state, as the last sync read it
+	link     *review.LinkProposal                 // the live proposal of linking the change (nil: none)
+}
+
+// summary is the change as a list shows it to viewer, with its live link proposal.
+func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
+	out := readmodel.FromChange(v.change, v.repo, v.counts(viewer))
+	if v.link != nil {
+		out.LinkProposal = readmodel.FromLinkProposal(*v.link)
+	}
+	return out
 }
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
@@ -198,6 +208,15 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	for _, l := range links {
 		v.links[l.ThreadID] = append(v.links[l.ThreadID], l)
 	}
+	if c.State == review.StateOpen && !c.IsTheirs() {
+		p, ok, err := tx.LinkProposal(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok && p.Live(c) {
+			v.link = &p
+		}
+	}
 	if c.PRNumber == 0 {
 		return v, nil
 	}
@@ -283,7 +302,7 @@ func (q *Query) Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.Ch
 			if err != nil {
 				return err
 			}
-			out = append(out, readmodel.FromChange(c, v.repo, v.counts(viewer)))
+			out = append(out, v.summary(viewer))
 		}
 		return nil
 	})
@@ -296,7 +315,7 @@ func (q *Query) Summary(ctx context.Context, viewer actor.Actor, changeRef strin
 	if err != nil {
 		return readmodel.ChangeSummary{}, err
 	}
-	return readmodel.FromChange(v.change, v.repo, v.counts(viewer)), nil
+	return v.summary(viewer), nil
 }
 
 // Detail is one change with its description, commits, files and the agent's last summary
@@ -307,7 +326,7 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		return readmodel.ChangeDetail{}, err
 	}
 	c := v.change
-	d := readmodel.ChangeDetail{ChangeSummary: readmodel.FromChange(c, v.repo, v.counts(viewer)), Body: termsafe.TextOf(c.Body)}
+	d := readmodel.ChangeDetail{ChangeSummary: v.summary(viewer), Body: termsafe.TextOf(c.Body)}
 	commits, err := q.git.Commits(ctx, c.BaseOID, c.HeadOID)
 	if err != nil {
 		return d, err
@@ -376,7 +395,7 @@ func (q *Query) Describe(ctx context.Context, viewer actor.Actor, changeRef stri
 		return readmodel.DescribeResult{}, err
 	}
 	c := v.change
-	out := readmodel.DescribeResult{Change: readmodel.FromChange(c, v.repo, v.counts(viewer))}
+	out := readmodel.DescribeResult{Change: v.summary(viewer)}
 	if c.IsTheirs() || c.State != review.StatePublished {
 		return out, nil
 	}
