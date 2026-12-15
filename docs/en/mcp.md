@@ -66,7 +66,7 @@ A repository with `bare: true` in `list_repos` (registered in the form `P/.git`,
 
 | Tools | How the branch is given |
 |---|---|
-| `get_status`, `list_approvals`, `open_approval_page`, `list_repos` | Not needed (they run no git) |
+| `get_status`, `list_approvals`, `open_approval_page`, `list_repos` | Not needed (they run no git; `open_approval_page` refuses a registration in bare form, as the cross-repository web does not open its stages) |
 | `start_review` | `head` (that branch). With `pr` alone (another person's pull request), the worktree of `G/HEAD`'s branch, else the first worktree found |
 | `get_review`, `list_threads`, `add_comment`, `request_review`, `wait_for_review`, `update_description`, `sync_reviews`, `propose_reviewers`, `get_approval`, `propose_review` | `change` (an id, a branch name or `pr:<number>`; a change of another person's pull request is chosen as `start_review`'s `pr`) |
 | `get_diff` | `change`, or `thread` with `range: "thread"` |

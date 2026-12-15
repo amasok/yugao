@@ -306,7 +306,8 @@ func (m *MCPRepos) homeScope(ctx context.Context) string {
 }
 
 // entry is the entry repo names, checked in design.md 2 章's order (form, the settings
-// and registration read again, allowed, on this computer, not bare). home is set when repo
+// and registration read again, allowed, on this computer; a bare form is the caller's to
+// handle, openspec/changes/mcp-repos-bare design.md 4.1). home is set when repo
 // is the server's own repository's scope.
 func (m *MCPRepos) entry(ctx context.Context, repo string) (e workspace.Entry, f workspace.Found, home bool, err error) {
 	if !validRepoArg(repo) {
@@ -366,6 +367,7 @@ func (m *MCPRepos) Lookup(ctx context.Context, repo string, t MCPTarget, write b
 // holds W, P or a worktree's name; why one cannot be looked for goes to the user's log.
 func (m *MCPRepos) bareWorktree(ctx context.Context, e workspace.Entry, f workspace.Found, t MCPTarget) (string, error) {
 	theirs, branch := false, ""
+	noPlace := f.Form == workspace.FormNameGit && len(e.Worktrees) == 0
 	switch {
 	case t.Head != "":
 		if !workspace.ValidBranch(t.Head) {
@@ -375,6 +377,9 @@ func (m *MCPRepos) bareWorktree(ctx context.Context, e workspace.Entry, f worksp
 	case t.PR != 0:
 		theirs = true
 	case t.Change != "" || t.Thread != "":
+		if noPlace { // no store is opened for a branch that could not be opened
+			return "", ErrRepoNoPlace
+		}
 		var err error
 		if theirs, branch, err = m.targetOf(ctx, e, f, t); err != nil {
 			return "", err
@@ -382,7 +387,7 @@ func (m *MCPRepos) bareWorktree(ctx context.Context, e workspace.Entry, f worksp
 	default:
 		return "", &app.InputError{Field: "repo", Err: ErrRepoNeedsBranch}
 	}
-	if f.Form == workspace.FormNameGit && len(e.Worktrees) == 0 {
+	if noPlace {
 		return "", ErrRepoNoPlace
 	}
 	w, err := m.registry.Worktrees(e.Path, e.Worktrees)

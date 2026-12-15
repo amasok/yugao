@@ -64,7 +64,7 @@ repos = ["acme/api", "acme/web"]   # 100 まで。* や owner だけの指定は
 
 | 道具 | 枝の渡し方 |
 |---|---|
-| `get_status`・`list_approvals`・`open_approval_page`・`list_repos` | 要らない (git を動かさない) |
+| `get_status`・`list_approvals`・`open_approval_page`・`list_repos` | 要らない (git を動かさない。`open_approval_page` は bare の登録を断る: 横断の web は bare の段を開かないため) |
 | `start_review` | `head` (その枝)。`pr` (ほかの人の PR) だけなら、`G/HEAD` の枝の worktree、無ければ見つけた順で最初の worktree |
 | `get_review`・`list_threads`・`add_comment`・`request_review`・`wait_for_review`・`update_description`・`sync_reviews`・`propose_reviewers`・`get_approval`・`propose_review` | `change` (id・ブランチの名前・`pr:<番号>`。ほかの人の PR の変更は `start_review` の `pr` と同じ選び方) |
 | `get_diff` | `change`、または `range: "thread"` の `thread` |
