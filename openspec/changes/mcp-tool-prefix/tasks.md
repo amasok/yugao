@@ -1,24 +1,26 @@
 # タスク
 
-設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。段ごとに 1 つのブランチ (`fix-189-a`・`fix-189-b`・`fix-189-c`) で、`go build ./... && go vet ./...` と、変えたパッケージの `go test -race` が通る単位にする。3 つの段で 1 つの PR。段 a・b は複数の層にまたがり、エージェントの入力を扱うので tester と reviewer の両方を呼ぶ (reviewer にセキュリティの観点: エージェントや GitHub から来た値を置き換えないこと、付けない名前で呼べないこと、形の検査を抜けられないこと)。段 c は文書だけ。
+設計のレビューと、利用者の確認 (`APPROVED`) の後に実装する。段ごとに 1 つのブランチ (`fix-189-a`・`fix-189-b`・`fix-189-c`) で、担当を替える。どの段も `--tool-prefix` を付けなければ今のテストがそのまま通り (段 b の `reply` のバッククォートの差を除く)、`go build ./... && go vet ./...` と、変えたパッケージの `go test -race` が通る単位にする。新しい文言は `internal/i18n` の組で書く。3 つの段で 1 つの PR。段 a・b はエージェントの入力を扱うので tester と reviewer の両方を呼ぶ (reviewer にセキュリティの観点: 付けない名前で呼べないこと、中の名前で数え・決めること、形と衝突の検査を抜けられないこと、エージェントや GitHub から来た値を置き換えないこと、`unknown tool` の来た名前が termsafe を通ること)。段 c は文書だけ。
 
-## a. 文の道具名を引数にする (出力は変わらない)
+## a. フラグと名前の付け外し
 
-- [ ] a.1 `internal/mcpserver/names_golden_test.go`・`testdata/names_off.golden.json` (新): 今の `tools/list`・`prompts/list`・`instructions` (日本語・英語、`[mcp] repos` ありとなし)・`next_action` の表を書き出して比べる (design.md 4.3)。最初のコミットで今のまま作る
-- [ ] a.2 `internal/i18n/tool.go` (新): `Tool`・`SetToolPrefix`・`ToolPrefix`・`SetToolPrefixForTests`。`internal/i18n/i18n.go`: `Each` (design.md 2.2)
-- [ ] a.3 組の道具名を `%s` と `i18n.Tool` に: `internal/readmodel/text.go`・`readmodel.go`・`fastforward.go`、`internal/domain/review/text.go` と使う所、`internal/wire/text.go` と使う所、`internal/mcpserver/text.go`。`internal/mcpserver` の `errors.New` (`server.go` の `errTooManyWaits`・`errTooManyDiffs`・`tooLargeText`、`openpage.go` の `errNotWaiting`、`tools.go` の `fitWait`) を組に (design.md 2.2 の表)
-- [ ] a.4 `internal/mcpserver/prefix.go` (新): `PromptNames`・`Names()`
-- [ ] a.5 `internal/archtest/toolnames_test.go` (新): design.md 4.1 の 1〜4。`serialTests` の表
-- [ ] a.6 確かめ: a.1 の golden が一致する
+- [ ] a.1 `internal/mcpserver/testdata/names_off.golden.json` と `internal/mcpserver/names_golden_test.go` (新): 今の `tools/list`・`prompts/list`・instructions を ja・en × `[mcp] repos` ありとなしで書き出して比べる。最初のコミットで今の出力のまま作る (design.md 3.4-7)
+- [ ] a.2 `internal/mcpserver/toolnames.go` (新): `ToolPrefix`・`ParseToolPrefix` (形と「別の道具になる値」)・`Public`・`Internal`・`PromptNames`・`names()`。組 `tBadToolPrefix`・`tToolPrefixCollides`・`tToolPrefixNotice` を `internal/mcpserver/text.go` に (design.md 1 章)
+- [ ] a.3 `internal/mcpserver/server.go`: `Server.ToolPrefix`、`addTool` で `s.registered` に覚える、`New` で P があるときだけ `safeErrors` の後に `srv.AddReceivingMiddleware(s.publicNames)`。`toolnames.go` の `publicNames`: `tools/list`・`prompts/list` の浅いコピーと名前、`tools/call`・`prompts/get` の名前を戻す・戻らなければ来た名前で `unknown tool`/`unknown prompt` (`safeError` を通す) (design.md 2 章)
+- [ ] a.4 `cmd/yugao/mcp.go` の `mcpCommand`: `--tool-prefix`、`openMCP` の前に `ParseToolPrefix`、`srv.ToolPrefix`、付けたときの標準エラーの 1 行
+- [ ] a.5 テスト (`internal/mcpserver/toolnames_test.go`・`cmd/yugao/mcp_test.go`): design.md 3.4 の 1・7 と「あわせて」の全部
 
-## b. フラグと登録
+## b. 案内の文の置き換え
 
-- [ ] b.1 `internal/mcpserver/prefix.go`: `ParseToolPrefix`・`rewriteNames`・`rewriteSchema`。`text.go` に `tBadToolPrefix` (design.md 1 章・2.1)
-- [ ] b.2 `internal/mcpserver/server.go`: `Server.ToolPrefix`、`New` で `i18n.ToolPrefix()` と比べる、`addTool` で写しの名前・説明・schema の説明、`instructions()`。`prompt.go`: `addPrompts`・`askPromptTextIn` の固定の部分だけ (design.md 3 章)
-- [ ] b.3 `cmd/yugao/mcp.go`: `--tool-prefix`、`openMCP` の前に `ParseToolPrefix`→`i18n.SetToolPrefix`→`srv.ToolPrefix`、起動のときの 1 行 (design.md 5 章)、`Long`
-- [ ] b.4 テスト: design.md 4.2 (`internal/mcpserver/prefix_test.go`・`prefix_attack_test.go`)、`cmd/yugao/mcp_test.go` の形の違う値、a.1 の golden がまだ一致する
+- [ ] b.1 `internal/mcpserver/toolnames.go`: `ToolPrefix.Text` (design.md 3.1)
+- [ ] b.2 道具の `reply` を名指しする決まった文をバッククォートに: `internal/mcpserver/server.go` の `instructions` (2 か所)・`tools.go` の `draft_reply` の説明・`internal/readmodel/text.go` の `tNextPublishedAgent`・`tNextAgent`・`internal/domain/review/text.go` の `tUserReply`。`names_off.golden.json` はこの差だけ直す。文書に写しがあれば合わせる
+- [ ] b.3 `publicNames`: `tools/list` の `Description`・`InputSchema`・`OutputSchema` の `description` (道具ごとに最初の変換を覚える)、`prompts/list` の説明、`tools/call` の `IsError` の `TextContent`、JSON-RPC の誤りの `Message`、成功の結果の案内の欄 (design.md 3.3)
+- [ ] b.4 `server.go` の `New`: instructions を `Text` に通す。`prompt.go` の `askPromptTextIn`: 固定の部分だけを通してから値を差し込む。`addTool`: `Out` の型を `s.outTypes` に覚える
+- [ ] b.5 `internal/i18n/i18n.go`: `Each(func(ja string, en ...string))` (テストからだけ使う)
+- [ ] b.6 テスト (`internal/mcpserver/toolnames_text_test.go`): design.md 3.4 の 2〜6。`Text` の単体 (日本語の隣・`yugao thread draft-reply`・パスの中・`%q` の中・「」の中・裸の `reply` は替えずバッククォートの中は替える・`reply` と `draft_reply`・P = `get_` で二重に付かない)
 
 ## c. 文書
 
-- [ ] c.1 `docs/mcp.md` に「道具名の接頭辞」の節、`docs/agents.md` の「許可の設定」「sbx で使う」「CLAUDE.md に貼るブロック」の注記 (design.md 5・6 章)。`docs/en/mcp.md`・`docs/en/agents.md` も
-- [ ] c.2 `CLAUDE.md` の `internal/mcpserver`・`internal/i18n` の行
+- [ ] c.1 `docs/mcp.md`・`docs/agents.md` (design.md 5 章) と `docs/en/mcp.md`・`docs/en/agents.md`
+- [ ] c.2 `CLAUDE.md` の `internal/mcpserver` の行、`cmd/yugao/mcp.go` の `Long`・`Example`
+- [ ] c.3 archive (yugao-coder の手順 6)
