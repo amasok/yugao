@@ -33,7 +33,7 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` と `schema_version` (1 か 2、省くと 2。1 では PR の題と本文の書き換え (`edit_pr`) の画面を出さず `hidden_screens` に数える)。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが人の入口 (TUI と `yugao web`) で行い、その画面が正。`recorded.approved_by` は `user:tui` か `user:web` |
 | `list_approvals` | 読む | このリポジトリの承認待ちの一覧 (確認の画面ごとに 1 件)。`yugao approval list --json` をリポジトリの中で動かしたときと同じ形 ([cli.md](cli.md#approval-list-読むだけ))。引数は `schema_version` (1 か 2、省くと 2。1 では `edit_pr` の件を出さず `hidden` に数える) と、`[mcp] repos` があるときの `repo` だけ。ほかのリポジトリは、`repo` で選んだときだけ出す。登録とこのリポジトリの store だけを読み、git も GitHub も読まず (`checked_git: false`)、書き込みの回数に数えない。画面が開くかは、ユーザーが TUI か `yugao web` で開いたときの画面が正。中身は `get_approval` に `change_id` を渡して読む。承認はできない |
 | `open_approval_page` | 開く | このリポジトリの承認待ちの変更 (`list_approvals` に `web_path` があるもの) の承認の画面を、動いているリポジトリの外の `yugao web` に頼んで、利用者のブラウザで開く ([web.md](web.md#画面を直接開く-yugao-web-open))。引数は `change` (と、`[mcp] repos` があるときの `repo`。そのリポジトリの画面を開く) だけ。ブラウザを開くのは `yugao web` のプロセスで、URL とトークンは MCP にも結果にも来ない (結果は `{"opened": true}` だけ)。`yugao web` を起こさない (動いていなければ、利用者に起動してもらう)。`[web_approval] enabled` が無いときは断る。1 分に 1 回まで。書き込みの回数に数えない。承認はできない (利用者が画面で押して Touch ID を通す) |
-| `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では扱えない)。パスは出さない。書き込みの回数に数えない |
+| `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では、git を動かす道具に `head` (`start_review`)・`change`・`thread` のどれかが要る。[bare の形の登録](#bare-の形の登録))。パスは出さない。書き込みの回数に数えない |
 
 道具は 18 あります (`[mcp] repos` があるときは `list_repos` を足して 19)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
@@ -52,11 +52,37 @@ repos = ["acme/api", "acme/web"]   # 100 まで。* や owner だけの指定は
 
 - 許すと、道具とプロンプト `ask_review` に引数 `repo` (`owner/name`。大文字と小文字は区別しない) が付き、`list_repos` が増えます。`repo` を省くと、サーバーを起動したリポジトリです。
 - `repo` を渡すと、そのリポジトリで `yugao mcp` を起動したときと同じことをします (git を動かし、書く道具はそのリポジトリの store に書く。store が無ければ作る)。読む道具 (`get_review`・`list_threads`・`get_diff`・`get_approval`・`wait_for_review`・`ask_review`) は store を作らず、無ければ「まだ yugao の変更がありません」と返します。`get_status`・`list_approvals` は git も動かしません。結果の形は、そのリポジトリで起動したときと同じです。
-- 同じ変更には、いつも同じ `repo` を渡してください。変更とスレッドの id は、リポジトリごとの store の中のものです。`change` や `head` を省いたときの「今のブランチ」は、登録の `path` の作業ツリーのブランチです。
-- 断るもの: `repos` に無い・登録に無い・登録が重なっている名前は、どれも同じ文で断ります (どれに当たったかは返しません)。手元に無いもの (`missing`) と bare の形の登録も断ります。store が古い版・新しい版のものは、移さずに断ります (移すのは、利用者が TUI で開いたとき)。開けないときのわけ (パスを含む) はエージェントに返さず、MCP のクライアントのログ (サーバーの標準エラー) にだけ 1 行出します。
+- 同じ変更には、いつも同じ `repo` を渡してください。変更とスレッドの id は、リポジトリごとの store の中のものです。`change` や `head` を省いたときの「今のブランチ」は、登録の `path` の作業ツリーのブランチです (bare の形の登録には無いので、省けません)。
+- 断るもの: `repos` に無い・登録に無い・登録が重なっている名前は、どれも同じ文で断ります (どれに当たったかは返しません)。手元に無いもの (`missing`) も断ります。bare の形の登録で、枝が決まらない・その枝の worktree が無い・2 つある・置き場所が無いときも断ります ([bare の形の登録](#bare-の形の登録))。store が古い版・新しい版のものは、移さずに断ります (移すのは、利用者が TUI で開いたとき)。開けないときのわけ (パスを含む) はエージェントに返さず、MCP のクライアントのログ (サーバーの標準エラー) にだけ 1 行出します。
 - 道具の一覧と引数の形は、起動したときに決まります。`repos` を空から書き足したときは、MCP のクライアントでサーバーを起動し直してください。空でないまま足す・外すのは、次の呼び出しから効きます (設定は呼び出しのたびに読み直します)。
 - 起動したディレクトリがリポジトリの外でも、`repos` があれば起動します。そのとき `get_status` は、`repo` を省くと許したもの全部を `mode: "folder"` で読みます (`repos[].scope` 付き)。ほかの道具とプロンプトは `repo` が要ります。`repos` が無ければ、今までどおり起動を断ります。
 - 書き手は、どのリポジトリでも `agent:mcp:<クライアントの名前>` です。GitHub に送るのは、今までどおり利用者が承認したものだけです。
+
+### bare の形の登録
+
+`list_repos` で `bare: true` のリポジトリ (`P/.git`・`P/.bare`・`name.git` の形で登録したもの) は、作業ツリーが worktree にしかありません。`repo` を渡すときは、git を動かす道具に枝を渡します。yugao はその枝を checkout している worktree を探し、そこで開きます (store は bare のフォルダの下の 1 つで、どの worktree から開いても同じです)。
+
+| 道具 | 枝の渡し方 |
+|---|---|
+| `get_status`・`list_approvals`・`open_approval_page`・`list_repos` | 要らない (git を動かさない。`open_approval_page` は bare の登録を断る: 横断の web は bare の段を開かないため) |
+| `start_review` | `head` (その枝)。`pr` (ほかの人の PR) だけなら、`G/HEAD` の枝の worktree、無ければ見つけた順で最初の worktree |
+| `get_review`・`list_threads`・`add_comment`・`request_review`・`wait_for_review`・`update_description`・`sync_reviews`・`propose_reviewers`・`get_approval`・`propose_review` | `change` (id・ブランチの名前・`pr:<番号>`。ほかの人の PR の変更は `start_review` の `pr` と同じ選び方) |
+| `get_diff` | `change`、または `range: "thread"` の `thread` |
+| `reply`・`mark_addressed` | `thread` (スレッドの変更の枝) |
+| `draft_reply`・プロンプト `ask_review` | `thread` か `change` |
+
+```text
+list_repos → {"schema_version":1,"repos":[{"scope":"acme/infra","bare":true}]}
+start_review {repo:"acme/infra", head:"fix-dns", title:"DNS を直す"}   → fix-dns の worktree で始める
+get_review {repo:"acme/infra", change:"chg_…"}                       → 変更の head の worktree で読む
+get_review {repo:"acme/infra"}                                        → 引数のエラー (枝を渡してください)
+```
+
+- 断るとき (エラーの文に、渡した枝・パス・worktree の名前は入れません): 枝を渡さない (引数のエラー)・`head` がブランチの名前の形でない (引数のエラー)・その枝の worktree が登録した置き場所に無い (worktree を作るのは利用者)・同じ枝の worktree が 2 つある・`name.git` の形で worktree の置き場所が決まっていない。detached HEAD の worktree は相手にしません。worktree を探しきれなかったとき (数か時間の上限) と開けないときは「今使えません」で、わけはログにだけ出します。
+- 探すのは、登録した置き場所 (`yugao repos set-worktrees`・横断の画面の `p`) と `P` の直下だけです。git の記録 (`git worktree list`・`G/worktrees/*/gitdir`) からは探しません。sandbox は `G` を書けるので、記録を書き換えて登録の外の場所を worktree に見せないためです。見つけた worktree は、同じ `G` を互いに指していることを確かめてから、その `G` で開きます (探してから開くまでに付け替えられたら断ります)。
+- `P` の親フォルダを置き場所にすると、その下の `config.toml` は登録の中にあると見なされ、`[mcp] repos` を使いません (「設定の守り」)。
+- サーバーが bare の worktree の中で動いていて、`repo` がサーバー自身の `scope` のときは、今までどおりそのリポジトリ (サーバーを起動した worktree) を使い、`head`・`change` で worktree を選びません。
+- 開いた worktree は、1 つのリポジトリにつき 4 つまで使い回します (5 つ目を開くと、一番前に使ったものを閉じます)。
 
 ### 設定の守り
 

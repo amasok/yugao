@@ -50,7 +50,7 @@ func refusedAsNone(t *testing.T, f *mcpFix, m *MCPRepos) {
 	}
 	for i := 0; i < 3; i++ {
 		for _, write := range []bool{false, true} {
-			if _, _, err := m.Lookup(ctx, "acme/web", write); !errors.Is(err, ErrRepoNotAllowed) {
+			if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, write); !errors.Is(err, ErrRepoNotAllowed) {
 				t.Errorf("lookup(write=%v): %v", write, err)
 			}
 		}
@@ -165,7 +165,7 @@ func TestMCPReposAttackGuardList(t *testing.T) {
 		if !m.Enabled() {
 			t.Fatalf("100 names refused: %q", f.log.String())
 		}
-		if _, _, err := m.Lookup(ctx, "acme/web", false); !errors.Is(err, ErrRepoNoData) {
+		if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); !errors.Is(err, ErrRepoNoData) {
 			t.Errorf("lookup: %v", err)
 		}
 	})
@@ -237,7 +237,7 @@ func TestMCPReposAttackStoreVersions(t *testing.T) {
 			before := withoutWAL(namesIn(t, filepath.Dir(db)))
 			m := f.repos(t)
 			for _, write := range []bool{false, true, false} {
-				_, _, err := m.Lookup(ctx, "acme/web", write)
+				_, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, write)
 				if !errors.Is(err, c.want) {
 					t.Errorf("lookup(write=%v) = %v", write, err)
 				}
@@ -294,7 +294,7 @@ func TestMCPReposAttackGitSwapped(t *testing.T) {
 			f := newMCPFix(t, `"acme/web"`)
 			m := f.repos(t)
 			// It is opened once as it was, then swapped.
-			if _, rel, err := m.Lookup(ctx, "acme/web", true); err != nil {
+			if _, rel, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true); err != nil {
 				t.Fatal(err)
 			} else {
 				rel()
@@ -306,7 +306,7 @@ func TestMCPReposAttackGitSwapped(t *testing.T) {
 			before := namesIn(t, filepath.Join(f.api, ".git"))
 			beforeYugao := namesIn(t, filepath.Join(f.api, ".git", "yugao"))
 			for _, write := range []bool{false, true} {
-				s, rel, err := m.Lookup(ctx, "acme/web", write)
+				s, rel, err := m.Lookup(ctx, "acme/web", MCPTarget{}, write)
 				if err == nil {
 					rel()
 					t.Errorf("write=%v: opened (home? %v)", write, s == f.home)
@@ -355,14 +355,14 @@ func TestMCPReposAttackReopenLoop(t *testing.T) {
 	m := f.repos(t)
 	var all []*Services
 	for i := 0; i < 12; i++ {
-		s, rel, err := m.Lookup(ctx, "acme/web", true)
+		s, rel, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true)
 		if err != nil {
 			t.Fatalf("round %d: %v", i, err)
 		}
 		all = append(all, s)
 		rel()
 		// The same .git is the same services.
-		if s2, rel2, err := m.Lookup(ctx, "acme/web", false); err != nil || s2 != s {
+		if s2, rel2, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); err != nil || s2 != s {
 			t.Fatalf("round %d: again: %v", i, err)
 		} else {
 			rel2()
@@ -417,7 +417,7 @@ func TestMCPReposAttackConcurrentReopen(t *testing.T) {
 					return
 				default:
 				}
-				s, rel, err := m.Lookup(ctx, "acme/web", true)
+				s, rel, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true)
 				if err != nil {
 					if !errors.Is(err, ErrRepoUnavailable) && !errors.Is(err, ErrRepoNoData) && !errors.Is(err, ErrRepoMissing) {
 						t.Errorf("lookup: %v", err)
@@ -464,7 +464,7 @@ func TestMCPReposAttackBrokenStore(t *testing.T) {
 	}
 	m := f.repos(t)
 	for _, write := range []bool{false, true} {
-		_, _, err := m.Lookup(ctx, "acme/web", write)
+		_, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, write)
 		if err == nil {
 			t.Fatalf("write=%v: opened", write)
 		}

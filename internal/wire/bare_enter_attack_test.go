@@ -224,7 +224,7 @@ func TestAttackWorktreesRowsAndHostileFolders(t *testing.T) {
 				t.Errorf("rows = %v, want feat and main", dirs)
 			}
 			// Form 3's place is absolute: a gitfile that does not name this repository is
-			// not a candidate, so not counted (openspec/changes/mcp-repos-bare design.md
+			// not a candidate, so not counted (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md
 			// 3 章 の 5).
 			if f.form != gitfixture.FormNameGit && w.Excluded < 1 {
 				t.Errorf("Excluded = %d, the foreign gitfile was not counted", w.Excluded)

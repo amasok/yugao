@@ -130,9 +130,11 @@ type RepoBook interface {
 	// repo and list_repos is there. It does not change while the server runs.
 	Enabled() bool
 	// Lookup is the face of the repository repo (owner/name) names, opened to write (its
-	// store made when there is none) or only to read (never made). release must be called
-	// when the call is done.
-	Lookup(ctx context.Context, repo string, write bool) (f Face, release func(), err error)
+	// store made when there is none) or only to read (never made). A repository
+	// registered in bare form is opened in the worktree of the branch t names
+	// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 1 章). release must be called when
+	// the call is done.
+	Lookup(ctx context.Context, repo string, t Target, write bool) (f Face, release func(), err error)
 	// ReadOnly is the face of get_status and list_approvals of the repository repo names:
 	// Status and ApprovalList only, read from its store without git.
 	ReadOnly(ctx context.Context, repo string) (Face, error)
@@ -141,6 +143,16 @@ type RepoBook interface {
 	// FolderStatus is get_status's status of every repository allowed (outside a
 	// repository, without repo).
 	FolderStatus(ctx context.Context) (*app.Status, error)
+}
+
+// Target is what a tool's input names of the branch (wire.MCPTarget, the same fields): a
+// repository registered in bare form is opened in that branch's worktree
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 1 章). Others do not look at it.
+type Target struct {
+	Head   string // start_review's head
+	PR     int    // start_review's pr
+	Change string // a change's id, a branch's name or pr:<number>
+	Thread string // a thread's id
 }
 
 // reposOn reports whether the tools take repo.
@@ -156,8 +168,9 @@ func (s *Server) home() Face {
 
 // face is the face of the repository repo names, or the server's own when repo is ""
 // (design-mcp.md 1 章): ErrRepoRequired without one, ErrRepoArg when the tools take no
-// repo. write opens a store to write (made when there is none).
-func (s *Server) face(ctx context.Context, repo string, write bool) (Face, func(), error) {
+// repo. write opens a store to write (made when there is none). t is the branch the
+// tool's input names (for a repository registered in bare form).
+func (s *Server) face(ctx context.Context, repo string, t Target, write bool) (Face, func(), error) {
 	if repo == "" {
 		if s.reposOn() && !s.hasHome() {
 			return Face{}, nil, ErrRepoRequired
@@ -167,7 +180,7 @@ func (s *Server) face(ctx context.Context, repo string, write bool) (Face, func(
 	if !s.reposOn() {
 		return Face{}, nil, ErrRepoArg
 	}
-	return s.Repos.Lookup(ctx, repo, write)
+	return s.Repos.Lookup(ctx, repo, t, write)
 }
 
 // readFace is face for get_status and list_approvals: another repository's is read

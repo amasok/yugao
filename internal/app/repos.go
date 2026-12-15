@@ -295,7 +295,7 @@ type RepoPick struct {
 }
 
 // PlacePlan is what `yugao repos set-worktrees --repo` would write
-// (openspec/changes/mcp-repos-bare design-mcp.md 4.2): the places now and after, both
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 4.2): the places now and after, both
 // whole, and what saving them would change besides.
 type PlacePlan struct {
 	Now, Next []string

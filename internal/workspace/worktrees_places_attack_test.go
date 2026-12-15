@@ -15,7 +15,7 @@ import (
 )
 
 // Attacks on an absolute place crowded with what is not this repository's worktrees
-// (openspec/changes/mcp-repos-bare design.md 3 章 の 5).
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章 の 5).
 
 func writeMk(t *testing.T, path, body string) {
 	t.Helper()

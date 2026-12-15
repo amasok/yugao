@@ -36,3 +36,10 @@
 - 1 つの MCP サーバーで書き込める上限 (1 時間 600 回) は、リポジトリの数だけサーバーを立てていたときより少なくなる。足りなければ数を見直す。
 - `docs/mcp.md` の「`get_status` がサーバーのリポジトリだけを返す理由」の段落を書き直す。
 - `status --json` の `repos[]` に `scope` が付く (CLI も)。
+
+## 追記: bare の形の登録を扱う (#188、2026-12-15)
+
+- 「bare の形の登録は断る」をやめ、`repo` で bare の形 (形 1・2・3) の登録も扱う。git を動かす道具は `head` (`start_review`)・`change`・`thread` で枝を受け、その枝を checkout している worktree `W` を `Open(W, WithCommonDir(G))` で開く。枝が無ければ引数のエラー、worktree が無い・2 つある・形 3 で置き場所が無いときは断る。どの文にも入力・パス・worktree の名前を入れない。`get_status`・`list_approvals` は枝なしで、今までどおり git を動かさずに読む (`list_approvals` の bare の行は `web_path` を持たない)。
+- `change`・`thread` からの枝は `G` の store から読む (`app.TargetOf`、git を読まない)。store は信用しないが、選べるのは同じ `G` を互いに指すと確かめた worktree だけなので、書き換えてもほかのリポジトリには届かない。ほかの人の PR の変更は `G/HEAD` の枝の worktree、無ければ見つけた順の最初で開く。
+- worktree は、利用者が登録に書いた置き場所と `P` の直下だけから探し、`git worktree list`・`G/worktrees/*/gitdir` (git の記録) からは探さない。sandbox は `G` を書けるので、記録を書き換えて登録の外の場所を worktree に見せる道を作らないため。
+- 開いた結果は「`scope` と `W`」ごとに使い回し、1 つの `scope` で 4 つまで (`maxBareSeats`。超えたら一番前に使ったものを閉じる)。設計は `openspec/changes/archive/2026-12-15-mcp-repos-bare/`。

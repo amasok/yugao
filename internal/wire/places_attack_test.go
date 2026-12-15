@@ -17,7 +17,7 @@ import (
 
 // A place that holds the way to config.toml (config.Load's ReadChain, through a link of
 // XDG_CONFIG_HOME) would have the MCP server no longer use [mcp] repos: the check says so
-// (openspec/changes/mcp-repos-bare design.md 2 章); a place beside it does not.
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章); a place beside it does not.
 func TestAttackPlacesMCPOffThroughLink(t *testing.T) {
 	t.Parallel()
 	base, err := filepath.EvalSymlinks(t.TempDir())

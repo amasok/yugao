@@ -15,7 +15,7 @@ type RepoWorktrees struct {
 	// beyond the bounds.
 	Excluded, More int
 	// Unusable are the places written that were left out (a link, another's, unreadable;
-	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章 の 2).
 	Unusable int
 	// Head is the branch the bare repository's HEAD names ("" when not read).
 	Head termsafe.Text

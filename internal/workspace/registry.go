@@ -66,7 +66,7 @@ type Registry struct {
 	dir  string
 	home string // the user's home folder ("": none), refused as an entry's path
 	// state is yugao's state folder ("": not known): an absolute place of worktrees that
-	// holds it is not looked in (openspec/changes/mcp-repos-bare design.md 2 章).
+	// holds it is not looked in (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章).
 	state string
 	p     *probe // how its files and the entries' folders are looked at
 }

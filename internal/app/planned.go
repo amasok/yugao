@@ -48,7 +48,7 @@ type Worktrees struct {
 	List                     []Worktree
 	Excluded, NoBranch, More int
 	// Unusable is how many places written were left out (a link, another's, unreadable;
-	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	// openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章 の 2).
 	Unusable int
 	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or
 	// when it could not be read): its worktree stands for the main work tree and is not a
@@ -225,7 +225,7 @@ func plannedRefused(reg Registration) string {
 	return ""
 }
 
-// plannedPlaces are where r's worktrees are looked for (openspec/changes/mcp-repos-bare
+// plannedPlaces are where r's worktrees are looked for (openspec/changes/archive/2026-12-15-mcp-repos-bare
 // design.md 3.1): its entry's places; else, for the bare forms 1 and 2, right under its
 // folder ("."; [planned] is not theirs; they look there with places set too), none for
 // form 3; else the registration's [planned] (none when it is not set).
@@ -391,7 +391,7 @@ func (c *Cross) SetWorktrees(ctx context.Context, by actor.Actor, dir string) er
 // worktrees). A Registry that has it lets the TUI's p set it.
 type RepoWorktreesSetter interface {
 	// CheckRepoWorktrees checks places for the repository key as it is found now
-	// (workspace.CheckPlaces, openspec/changes/mcp-repos-bare design.md 2 章), and says
+	// (workspace.CheckPlaces, openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章), and says
 	// what saving them would change besides.
 	CheckRepoWorktrees(ctx context.Context, key string, places []string) (PlaceCheck, error)
 	SetRepoWorktrees(ctx context.Context, key string, places []string) error
@@ -414,7 +414,7 @@ const MaxRepoPlaces = 8
 var ErrRepoPlaceForm = i18n.Errorf(tRepoPlaceForm)
 
 // ErrRepoPlaceMany is more places than MaxRepoPlaces, or an empty one among them
-// (openspec/changes/mcp-repos-bare design.md 2 章).
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 2 章).
 var ErrRepoPlaceMany = i18n.Errorf(tRepoPlaceMany, MaxRepoPlaces)
 
 // ErrRepoPlaceGone is a place set for a repository no longer registered.

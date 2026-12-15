@@ -53,7 +53,7 @@ type Worktrees struct {
 	// no branch (detached); More those beyond MaxWorktrees or the time.
 	Excluded, NoBranch, More int
 	// Unusable is how many places written were left out as of the wrong form, a link,
-	// another's or unreadable (openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	// another's or unreadable (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3 章 の 2).
 	Unusable int
 	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or when
 	// it cannot be read): its worktree is not a planned PR (Planned).
@@ -96,7 +96,7 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 
 // RepoWorktrees looks for the worktrees of the repository at dir (P, of any form, found
 // again as FindRepo finds it) in places, for at most a second in all
-// (openspec/changes/mcp-repos-bare design.md 1・3 章):
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 1・3 章):
 //   - the normal form: one place relative to P (ValidWorktrees), required;
 //   - forms 1 and 2: always right under P, then the places written ("." is right under P;
 //     relative to P, or absolute);

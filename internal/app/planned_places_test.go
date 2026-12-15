@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The places of a registered repository's worktrees (openspec/changes/mcp-repos-bare
+// The places of a registered repository's worktrees (openspec/changes/archive/2026-12-15-mcp-repos-bare
 // design.md 1・2 章・3.1).
 
 func TestPlannedPlaces(t *testing.T) {

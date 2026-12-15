@@ -417,7 +417,7 @@ func (r *ReposServices) UnregisterRepo(_ context.Context, p app.RepoPick, leave 
 }
 
 // PlanPlace is what SetPlace would write for p's places of worktrees
-// (openspec/changes/mcp-repos-bare design-mcp.md 4.2): places in place of those now, or
+// (openspec/changes/archive/2026-12-15-mcp-repos-bare design-mcp.md 4.2): places in place of those now, or
 // after them with add (those there already not added again), checked as they would be
 // written (placeChecker). One "" alone is none (the default again); "" among others is of
 // the wrong form.

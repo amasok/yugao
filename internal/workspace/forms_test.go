@@ -312,7 +312,7 @@ func TestRepoWorktreesBareForms(t *testing.T) {
 		if listOf(t, w2, err) != "feat=feat/x,main=main" {
 			t.Errorf("form %d with .: %+v", form, w2)
 		}
-		// The entry's place is looked in after P itself (openspec/changes/mcp-repos-bare
+		// The entry's place is looked in after P itself (openspec/changes/archive/2026-12-15-mcp-repos-bare
 		// design.md 1 章).
 		b.WorktreeDir = filepath.Join(b.Dir, "wt")
 		b.AddWorktree("third", "third", true)
