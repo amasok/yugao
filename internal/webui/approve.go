@@ -294,7 +294,8 @@ func (s *Server) again(ctx context.Context, b *bound) (app.WebScreenIn, *bound, 
 	}
 	defer release()
 	pub := b.repo.Publisher()
-	again, err := pub.WebScreenAgain(ctx, web, b.in.Change, b.in.Kind)
+	// No picks yet: the browser's picks (POST /api/screens/pick) are #168's stage d.
+	again, err := pub.WebScreenAgain(ctx, web, b.in.Change, b.in.Kind, app.WebPicks{})
 	if err != nil {
 		return again, nil, err
 	}

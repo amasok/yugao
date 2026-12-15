@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -36,9 +37,12 @@ type WebScreenIn struct {
 	Head   string // the change's branch (or pr:<number> of another person's)
 	Kind   string // readmodel.Screen*
 	// Preview is the screen's data (readmodel.PublishPreview, ... as a value) when it
-	// opens, nil when it does not.
+	// opens, nil when it does not: Base with the user's picks put on it (ApplyWebPicks).
 	Preview any
-	Screen  readmodel.WebScreen
+	// Base is Preview before the picks: the screen as Prepare* made it. The picks are
+	// always put on it again, never on Preview (#168 design-web.md 2.3).
+	Base   any
+	Screen readmodel.WebScreen
 	// LastApproval is the id of the change's latest approval ("" for none).
 	LastApproval string
 	// SignatureHeld: the latest approval has an operation held because its signature does
@@ -103,9 +107,98 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 	return out, nil
 }
 
-// WebScreenAgain makes the screen of kind on change again, for by (user:web): what the
-// browser's choice is compared with before its passkey's check (design.md 4.2 の 1).
-func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string) (WebScreenIn, error) {
+// WebScreenPicked is base (the screen as it opened) with picks put on its Base, for by
+// (user:web): the screen and its preview made again without reading GitHub (#168
+// design-web.md 2.3). A pick the screen does not show, or that may not be picked, is
+// ErrBadPick.
+func (p *Publish) WebScreenPicked(ctx context.Context, by actor.Actor, base WebScreenIn, picks WebPicks) (WebScreenIn, error) {
+	if err := actor.Check(by, actor.OpApprove); err != nil {
+		return WebScreenIn{}, err
+	}
+	if base.Base == nil || !base.Screen.Opens {
+		return WebScreenIn{}, badPick(base.Kind)
+	}
+	id, err := storedChange(base.Change)
+	if err != nil {
+		return WebScreenIn{}, err
+	}
+	pv, err := ApplyWebPicks(base.Base, picks)
+	if err != nil {
+		return WebScreenIn{}, err
+	}
+	in, ok := screenInOf(base.Kind, pv)
+	if !ok {
+		return WebScreenIn{}, badPick(base.Kind)
+	}
+	out := base
+	out.Preview = pv
+	if out.Screen, err = p.webScreenOf(ctx, id, in); err != nil {
+		return WebScreenIn{}, err
+	}
+	// Only what the screen shows may be picked: not a thread no agent may read, nor a row
+	// past the screen's sends.
+	if err := shownPicks(out.Screen.Choices, picks); err != nil {
+		return WebScreenIn{}, err
+	}
+	if !out.Screen.Opens {
+		out.Preview, out.Base = nil, nil
+	}
+	return out, nil
+}
+
+// shownPicks checks that every key of picks is among the screen's choices.
+func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
+	items, reviewers := map[string]bool{}, map[string]bool{}
+	resolves := map[string]bool{}
+	if c != nil {
+		for _, it := range c.Items {
+			items[it.Key] = true
+			if strings.HasPrefix(it.Key, KeyReply) {
+				resolves[it.Key] = true
+			}
+		}
+		for _, r := range c.Reviewers {
+			reviewers[r.Key] = true
+		}
+	}
+	for _, set := range []struct {
+		picks map[string]bool
+		shown map[string]bool
+	}{{picks.Items, items}, {picks.Resolve, resolves}, {picks.Reviewers, reviewers}} {
+		for k := range set.picks {
+			if !set.shown[k] {
+				return badPick(k)
+			}
+		}
+	}
+	return nil
+}
+
+// screenInOf is the screen of kind with preview pv.
+func screenInOf(kind string, pv any) (readmodel.ApprovalScreenIn, bool) {
+	in := readmodel.ApprovalScreenIn{Kind: kind}
+	var of string
+	switch x := pv.(type) {
+	case readmodel.PublishPreview:
+		in.Publish, of = &x, readmodel.ScreenPublish
+	case readmodel.RespondPreview:
+		in.Respond, of = &x, readmodel.ScreenRespond
+	case readmodel.MergePreview:
+		in.Merge, of = &x, readmodel.ScreenMerge
+	case readmodel.ReviewPreview:
+		in.Review, of = &x, readmodel.ScreenReview
+	case readmodel.EditPreview:
+		in.Edit, of = &x, readmodel.ScreenEdit
+	case readmodel.LinkPreview:
+		in.LinkRead, of = &x, readmodel.ScreenLink
+	}
+	return in, of != "" && of == kind
+}
+
+// WebScreenAgain makes the screen of kind on change again, for by (user:web), with picks
+// put on it: what the browser's choice is compared with before its passkey's check
+// (design.md 4.2 の 1). Picks that cannot be put now make a screen that does not open.
+func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks WebPicks) (WebScreenIn, error) {
 	if err := actor.Check(by, actor.OpApprove); err != nil {
 		return WebScreenIn{}, err
 	}
@@ -121,7 +214,20 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 	if err != nil {
 		return WebScreenIn{}, err
 	}
-	return p.webScreen(ctx, by, id, kind)
+	s, err := p.webScreen(ctx, by, id, kind)
+	if err != nil || picks.Empty() || !s.Screen.Opens {
+		return s, err
+	}
+	picked, err := p.WebScreenPicked(ctx, by, s, picks)
+	if errors.Is(err, ErrBadPick) {
+		// What was picked is not on the screen now: it is not approved (the page reads the
+		// list again).
+		s.Preview, s.Base = nil, nil
+		s.Screen = readmodel.WebScreenOf(readmodel.ApprovalScreenIn{Kind: kind,
+			WhyNot: []string{i18n.Message(i18n.Default(), err)}}, nil)
+		return s, nil
+	}
+	return picked, err
 }
 
 // signedHere reports whether every operation of an approval carries this host's signature
@@ -294,8 +400,21 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		}
 		in.WhyNot = why
 	}
+	if out.Screen, err = p.webScreenOf(ctx, id, in); err != nil {
+		return out, err
+	}
+	out.Base = out.Preview
+	if !out.Screen.Opens {
+		out.Preview, out.Base = nil, nil
+	}
+	return out, nil
+}
+
+// webScreenOf writes screen in of change id for the browser, showing the threads every
+// agent may read (approval show's).
+func (p *Publish) webScreenOf(ctx context.Context, id review.ChangeID, in readmodel.ApprovalScreenIn) (readmodel.WebScreen, error) {
 	var visible map[string]bool
-	err = p.store.View(ctx, func(tx ReadTx) error {
+	err := p.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -308,11 +427,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		return nil
 	})
 	if err != nil {
-		return out, err
+		return readmodel.WebScreen{}, err
 	}
-	out.Screen = readmodel.WebScreenOf(in, visible)
-	if !out.Screen.Opens {
-		out.Preview = nil
-	}
-	return out, nil
+	return readmodel.WebScreenOf(in, visible), nil
 }

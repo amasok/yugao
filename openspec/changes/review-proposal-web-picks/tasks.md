@@ -29,11 +29,11 @@
 
 ### c. Web の選び: app と readmodel
 
-- [ ] c.1 `internal/readmodel/respond.go`: `RespondPreview.BlockedBody`・`(*RespondPreview).UnpickBlocked` (今の `internal/tui/respond.go` の `blockedBody`・`unpickBlocked` を移す。TUI はこれを呼ぶ)
-- [ ] c.2 `internal/app/webpicks.go` (新): `WebPicks`・`WebPick`・`With`・`ApplyWebPicks`・`ErrBadPick` (design-web.md 2.1・2.2)
-- [ ] c.3 `internal/app/webscreens.go`: `WebScreenIn.Base`、`WebScreenPicked`、`WebScreenAgain` に `picks`、`webScreen` の後半を関数に分ける (design-web.md 2.3)。`internal/app/webapprove.go` の `ApproveInputOf` の説明
-- [ ] c.4 `internal/readmodel/webscreen.go`: `WebChoices`・`WebChoiceItem`・`WebChoiceReviewer` と `WebScreenOf` での組み立て (design-web.md 4 章)
-- [ ] c.5 テスト: design-web.md 9 章の `ApplyWebPicks` の行
+- [x] c.1 `internal/readmodel/respond.go`: `RespondPreview.BlockedBody`・`(*RespondPreview).UnpickBlocked` (今の `internal/tui/respond.go` の `blockedBody`・`unpickBlocked` を移す。TUI はこれを呼ぶ)
+- [x] c.2 `internal/app/webpicks.go` (新): `WebPicks`・`WebPick`・`With`・`ApplyWebPicks`・`ErrBadPick` (design-web.md 2.1・2.2)
+- [x] c.3 `internal/app/webscreens.go`: `WebScreenIn.Base`、`WebScreenPicked`、`WebScreenAgain` に `picks`、`webScreen` の後半を関数に分ける (design-web.md 2.3)。`internal/app/webapprove.go` の `ApproveInputOf` の説明
+- [x] c.4 `internal/readmodel/webscreen.go`: `WebChoices`・`WebChoiceItem`・`WebChoiceReviewer` と `WebScreenOf` での組み立て (design-web.md 4 章)
+- [x] c.5 テスト: design-web.md 9 章の `ApplyWebPicks` の行
 
 ### d. Web の選び: webui と文書
 

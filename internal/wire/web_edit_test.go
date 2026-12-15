@@ -73,7 +73,7 @@ func TestWebApprovesARewrite(t *testing.T) {
 	if sc.GitHub == nil || sc.GitHub.PRNodeID == "" || sc.GitHub.ReadAt == nil || len(sc.GitHub.BodyDiff) == 0 {
 		t.Errorf("github = %+v", sc.GitHub)
 	}
-	again, err := f.s.Publish.WebScreenAgain(ctx, web, f.change, readmodel.ScreenEdit)
+	again, err := f.s.Publish.WebScreenAgain(ctx, web, f.change, readmodel.ScreenEdit, app.WebPicks{})
 	if err != nil || !again.Screen.Opens {
 		t.Fatalf("again = %+v, %v", again, err)
 	}

@@ -67,6 +67,22 @@ func (p RespondPreview) BodyBlocked() bool {
 	return p.IsPending() && p.PendingReview != nil
 }
 
+// BlockedBody reports whether reply r is the conversation's, which cannot be stacked on a
+// pending review there already (BodyWhy says why). The TUI and the Web screen use it.
+func (p RespondPreview) BlockedBody(r RespondItem) bool {
+	return r.Kind == string(outbox.KindComment) && p.BodyBlocked()
+}
+
+// UnpickBlocked puts out the conversation's reply that cannot be stacked. Calling it again
+// changes nothing.
+func (p *RespondPreview) UnpickBlocked() {
+	for i := range p.Replies {
+		if p.BlockedBody(p.Replies[i]) {
+			p.Replies[i].Selected = false
+		}
+	}
+}
+
 // BodyWhy is why the body cannot be stacked ("" when it can).
 func (p RespondPreview) BodyWhy() string {
 	if !p.BodyBlocked() {

@@ -64,10 +64,10 @@ func (p *Publish) WithScope(scope string) *Publish {
 	return p
 }
 
-// ApproveInputOf is the approval to publish of screen pv with the TUI's first choices
-// (spec pr-publish「確認の画面の初めの選択と見せ方」): its draft, its task's link unless
-// left out to begin with, and its reviewers as picked to begin with. The browser approves
-// these, never values of its own.
+// ApproveInputOf is the approval to publish of screen pv with the screen's values: its
+// draft, its task's link unless left out, and its reviewers as picked. The browser's
+// screen is the TUI's first choices with the user's picks put on them (ApplyWebPicks,
+// #168 design-web.md 2.3); the browser approves these, never values sent with the approval.
 func ApproveInputOf(pv readmodel.PublishPreview) ApproveInput {
 	link := pv.TaskLink
 	if pv.TaskOff {
@@ -89,7 +89,8 @@ type screenPlan struct {
 }
 
 // planOf checks preview (a readmodel.PublishPreview, RespondPreview, MergePreview or
-// ReviewPreview, with the TUI's first choices) before the transaction.
+// ReviewPreview, with the screen's values: the TUI's first choices and the browser's
+// picks put on them) before the transaction.
 func (p *Publish) planOf(ctx context.Context, preview any) (screenPlan, error) {
 	switch pv := preview.(type) {
 	case readmodel.PublishPreview:
@@ -379,7 +380,7 @@ func partIn(whole, part []byte) bool {
 	return slices.Contains(sums, hex.EncodeToString(sum[:]))
 }
 
-// ApproveVerified approves preview (with the TUI's first choices, as ApprovalDigests made
+// ApproveVerified approves preview (with the screen's values, as ApprovalDigests made
 // its fingerprint) for the browser's user, with proof (design.md 7.2). It approves only
 // when (1) the part P_s of this repository's scope (WithScope's, else the store's
 // repo_meta) is in proof's challenge, its SHA-256 is one the whole T lists, and the

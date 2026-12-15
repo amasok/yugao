@@ -181,7 +181,7 @@ func TestLinkWebRefusesAnotherViewerOrAuthor(t *testing.T) {
 			}
 			f.notLinked(t, id)
 			// The screen is made again: it does not open.
-			if again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink); err == nil && again.Screen.Opens {
+			if again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink, app.WebPicks{}); err == nil && again.Screen.Opens {
 				t.Errorf("the screen still opens: %+v", again.Screen)
 			}
 			noMutation(t, w.fake)
@@ -208,9 +208,9 @@ func TestLinkWebListReadsOnlyTheRegistered(t *testing.T) {
 			t.Errorf("a screen opens on another repository: %+v", s)
 		}
 	}
-	if _, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink); err == nil {
+	if _, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink, app.WebPicks{}); err == nil {
 		// not an error: a screen that does not open
-		if again, _ := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink); again.Screen.Opens {
+		if again, _ := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink, app.WebPicks{}); again.Screen.Opens {
 			t.Errorf("opens: %+v", again.Screen)
 		}
 	}
@@ -286,7 +286,7 @@ func TestLinkWebRefusesARewrittenNumber(t *testing.T) {
 	if _, err := f.rawDB(t).Exec(`UPDATE link_proposals SET pr_number=4`); err != nil {
 		t.Fatal(err)
 	}
-	if again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink); err == nil && again.Screen.Opens {
+	if again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink, app.WebPicks{}); err == nil && again.Screen.Opens {
 		t.Errorf("the screen opens on a rewritten number: %+v", again.Screen)
 	}
 	if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); err == nil {

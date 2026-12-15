@@ -20,7 +20,7 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// screen, and approving with the passkey's proof (user:web only).
 		"ApprovalDigests": true, "ApproveVerified": true,
 		// The browser's list: the screens made by Prepare* (design.md 4.1).
-		"WebScreens": true, "WebScreenAgain": true,
+		"WebScreens": true, "WebScreenAgain": true, "WebScreenPicked": true,
 		// The screen link_pr, read for the browser's approval (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 5.1).
 		"PrepareLink": true,

@@ -117,7 +117,7 @@ func afterFunc(hook afterFuncHook, d time.Duration, f func()) stopTimer {
 // to a passkey's check, the approval and the send.
 type Publisher interface {
 	WebScreens(ctx context.Context, by actor.Actor) (app.WebScreenSet, error)
-	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string) (app.WebScreenIn, error)
+	WebScreenAgain(ctx context.Context, by actor.Actor, change, kind string, picks app.WebPicks) (app.WebScreenIn, error)
 	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
 	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)

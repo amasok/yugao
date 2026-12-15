@@ -95,13 +95,13 @@ func TestSendPendingBodyBlockedUnpicked(t *testing.T) {
 			{Kind: "reply_thread", Selected: true, CanSend: true},
 			{Kind: "comment_pr", Selected: true, CanSend: true},
 		}}
-	unpickBlocked(&pv)
+	pv.UnpickBlocked()
 	if !pv.Replies[0].Selected || pv.Replies[1].Selected {
 		t.Fatalf("selected = %v, %v", pv.Replies[0].Selected, pv.Replies[1].Selected)
 	}
 	pv.SendMode = readmodel.SendSubmit
 	pv.Replies[1].Selected = true
-	unpickBlocked(&pv)
+	pv.UnpickBlocked()
 	if !pv.Replies[1].Selected {
 		t.Error("sent at once, the conversation's reply was put out")
 	}
@@ -148,7 +148,7 @@ func TestSendPendingEmptyBodyBlocked(t *testing.T) {
 			{Kind: "reply_thread", Selected: true, CanSend: true},
 			{Kind: "comment_pr", Selected: true, CanSend: true},
 		}}
-	unpickBlocked(&pv)
+	pv.UnpickBlocked()
 	if !pv.Replies[0].Selected || pv.Replies[1].Selected {
 		t.Fatalf("selected = %v, %v", pv.Replies[0].Selected, pv.Replies[1].Selected)
 	}

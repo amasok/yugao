@@ -33,7 +33,7 @@ func TestWebScreenAgainIsTheSameScreen(t *testing.T) {
 			continue
 		}
 		opened++
-		again, err := f.s.Publish.WebScreenAgain(ctx, web, s.Change, s.Kind)
+		again, err := f.s.Publish.WebScreenAgain(ctx, web, s.Change, s.Kind, app.WebPicks{})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -62,7 +62,7 @@ func TestWebScreenAgainIsTheSameScreen(t *testing.T) {
 		t.Fatalf("the merge screen does not open: %+v (%d opened)", merge.Screen, opened)
 	}
 	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.ChecksState = "PENDING" })
-	again, err := f.s.Publish.WebScreenAgain(ctx, web, merge.Change, readmodel.ScreenMerge)
+	again, err := f.s.Publish.WebScreenAgain(ctx, web, merge.Change, readmodel.ScreenMerge, app.WebPicks{})
 	if err != nil {
 		t.Fatal(err)
 	}

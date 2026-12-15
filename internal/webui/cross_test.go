@@ -73,7 +73,7 @@ func (p *fakePub) screen() app.WebScreenIn {
 func (p *fakePub) WebScreens(context.Context, actor.Actor) (app.WebScreenSet, error) {
 	return app.WebScreenSet{Screens: []app.WebScreenIn{p.screen()}}, nil
 }
-func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind string) (app.WebScreenIn, error) {
+func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind string, _ app.WebPicks) (app.WebScreenIn, error) {
 	return p.screen(), nil
 }
 func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.ChallengeItem, error) {
