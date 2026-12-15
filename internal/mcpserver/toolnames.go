@@ -1,10 +1,14 @@
 package mcpserver
 
 import (
+	"bytes"
 	"context"
+	"encoding/json"
 	"fmt"
 	"regexp"
 	"slices"
+	"strings"
+	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/jsonrpc"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -81,19 +85,176 @@ func (p ToolPrefix) Internal(name string) (string, bool) {
 	return name[len(p.p):], true
 }
 
-// publicTool keeps what a client sees of the tool t just registered: a copy with the
-// public name. t itself, which the SDK hands out, is not changed.
-func (s *Server) publicTool(t *mcp.Tool) {
-	c := *t
-	c.Name = s.ToolPrefix.Public(t.Name)
-	s.publicTools[t.Name] = &c
+// textNames are the names Text looks for, the longest first: one match per place, so a
+// name that is the end of a longer one (reply of draft_reply) is not taken from it.
+var textNames = sync.OnceValue(func() []string {
+	all := slices.Clone(names())
+	slices.SortStableFunc(all, func(a, b string) int { return len(b) - len(a) })
+	return all
+})
+
+// Text is s with each tool's and prompt's name in it written as the client sees it
+// (design.md 3.1). A name with _ is a word of its own: no [A-Za-z0-9_] just before or
+// after it. A name without _ (reply) is an ordinary word as well, so only the one in
+// backquotes (`reply`) is the tool. A name is left as it is after "yugao " (a command),
+// after / \ ~ . - " = or before / \ - " = (a path, a quoted value, a field), and inside
+// 「」. s is read once from the start: what was put in is not read again, so P is never
+// put twice. With no prefix it is s.
+func (p ToolPrefix) Text(s string) string {
+	if !p.on() {
+		return s
+	}
+	var b strings.Builder
+	last, quoted, changed := 0, 0, false
+	for i := 0; i < len(s); {
+		switch {
+		case strings.HasPrefix(s[i:], "「"):
+			quoted++
+			i += len("「")
+			continue
+		case strings.HasPrefix(s[i:], "」"):
+			quoted = max(quoted-1, 0)
+			i += len("」")
+			continue
+		}
+		if quoted == 0 {
+			if start, end, ok := nameAt(s, i); ok {
+				if !keptName(s, start, end) {
+					b.WriteString(s[last:start])
+					b.WriteString(p.p)
+					last, changed = start, true
+				}
+				i = end
+				continue
+			}
+		}
+		i++
+	}
+	if !changed {
+		return s
+	}
+	b.WriteString(s[last:])
+	return b.String()
 }
 
-// publicPrompt is publicTool's for a prompt.
-func (s *Server) publicPrompt(p *mcp.Prompt) {
-	c := *p
-	c.Name = s.ToolPrefix.Public(p.Name)
-	s.publicPrompts[p.Name] = &c
+// nameAt is the name of the names that starts at i of s, as Text reads it: [start, end)
+// is the name itself (inside the backquotes of `reply`).
+func nameAt(s string, i int) (start, end int, ok bool) {
+	if i > 0 && wordByte(s[i-1]) {
+		return 0, 0, false
+	}
+	for _, n := range textNames() {
+		if !strings.Contains(n, "_") {
+			if s[i] == '`' && strings.HasPrefix(s[i+1:], n+"`") {
+				return i + 1, i + 1 + len(n), true
+			}
+			continue
+		}
+		if strings.HasPrefix(s[i:], n) && (i+len(n) == len(s) || !wordByte(s[i+len(n)])) {
+			return i, i + len(n), true
+		}
+	}
+	return 0, 0, false
+}
+
+// keptName reports whether the name at [start, end) of s is the user's or the CLI's
+// word, not the tool: after "yugao ", or with a path's, a quote's or a field's character
+// next to it.
+func keptName(s string, start, end int) bool {
+	if strings.HasSuffix(s[:start], "yugao ") {
+		return true
+	}
+	if start > 0 && strings.IndexByte(`/\~.-"=`, s[start-1]) >= 0 {
+		return true
+	}
+	return end < len(s) && strings.IndexByte(`/\-"=`, s[end]) >= 0
+}
+
+// wordByte reports whether c is [A-Za-z0-9_].
+func wordByte(c byte) bool {
+	return c == '_' || '0' <= c && c <= '9' || 'a' <= c && c <= 'z' || 'A' <= c && c <= 'Z'
+}
+
+// schemaText is the JSON schema v with every "description" string through Text, as
+// JSON; v itself when none changes.
+func (p ToolPrefix) schemaText(v any) any {
+	if !p.on() || v == nil {
+		return v
+	}
+	b, err := json.Marshal(v)
+	if err != nil {
+		panic("mcpserver: schema: " + err.Error())
+	}
+	d := json.NewDecoder(bytes.NewReader(b))
+	d.UseNumber()
+	var doc any
+	if err := d.Decode(&doc); err != nil {
+		panic("mcpserver: schema: " + err.Error())
+	}
+	changed := false
+	var walk func(x any)
+	walk = func(x any) {
+		switch x := x.(type) {
+		case map[string]any:
+			for k, y := range x {
+				if str, ok := y.(string); ok && k == "description" {
+					if t := p.Text(str); t != str {
+						x[k] = t
+						changed = true
+					}
+					continue
+				}
+				walk(y)
+			}
+		case []any:
+			for _, y := range x {
+				walk(y)
+			}
+		}
+	}
+	walk(doc)
+	if !changed {
+		return v
+	}
+	var out bytes.Buffer
+	e := json.NewEncoder(&out)
+	e.SetEscapeHTML(false)
+	if err := e.Encode(doc); err != nil {
+		panic("mcpserver: schema: " + err.Error())
+	}
+	return json.RawMessage(bytes.TrimSuffix(out.Bytes(), []byte("\n")))
+}
+
+// publicTool keeps what a client sees of the tool t just registered: a copy with the
+// public name, and its description and its schemas' descriptions through Text. t itself,
+// which the SDK hands out, is not changed. It also finds where the guide fields of the
+// tool's result are.
+func (s *Server) publicTool(t *mcp.Tool) {
+	p := s.ToolPrefix
+	c := *t
+	c.Name = p.Public(t.Name)
+	c.Description = p.Text(t.Description)
+	c.InputSchema = p.schemaText(t.InputSchema)
+	c.OutputSchema = p.schemaText(t.OutputSchema)
+	s.publicTools[t.Name] = &c
+	if p.on() {
+		s.guides[t.Name] = guidePlan(s.outTypes[t.Name])
+	}
+}
+
+// publicPrompt is publicTool's for a prompt: its description and its arguments'.
+func (s *Server) publicPrompt(pr *mcp.Prompt) {
+	p := s.ToolPrefix
+	c := *pr
+	c.Name = p.Public(pr.Name)
+	c.Description = p.Text(pr.Description)
+	c.Arguments = nil
+	for _, a := range pr.Arguments {
+		ca := *a
+		ca.Description = p.Text(a.Description)
+		c.Arguments = append(c.Arguments, &ca)
+	}
+	s.publicPrompts[pr.Name] = &c
 }
 
 // publicNames is the middleware of a server with a prefix: the lists show the public
@@ -102,8 +263,9 @@ func (s *Server) publicPrompt(p *mcp.Prompt) {
 // the SDK refuses an unknown one, quoting the name as it came. It reads the maps New made
 // for this server (a later New makes others).
 func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
-	prefix, tools, prompts := s.ToolPrefix, s.publicTools, s.publicPrompts
+	prefix, tools, prompts, guides := s.ToolPrefix, s.publicTools, s.publicPrompts, s.guides
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+		tool, named := "", false
 		switch r := req.(type) {
 		case *mcp.CallToolRequest:
 			if r.Params == nil {
@@ -116,6 +278,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			p := *r.Params
 			p.Name = name
 			r.Params = &p
+			tool, named = name, true
 		case *mcp.GetPromptRequest:
 			if r.Params == nil {
 				return nil, unknownName("unknown prompt %q", "")
@@ -127,12 +290,31 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			p := *r.Params
 			p.Name = name
 			r.Params = &p
+			named = true
 		}
 		res, err := next(ctx, method, req)
 		if err != nil {
+			if named {
+				return res, prefix.textError(err)
+			}
 			return res, err
 		}
 		switch r := res.(type) {
+		case *mcp.CallToolResult:
+			if r == nil {
+				break
+			}
+			if r.IsError {
+				for _, c := range r.Content {
+					if tc, ok := c.(*mcp.TextContent); ok {
+						tc.Text = prefix.Text(tc.Text)
+					}
+				}
+				break
+			}
+			if err := prefix.guideResult(r, guides[tool]); err != nil {
+				return nil, err
+			}
 		case *mcp.ListToolsResult:
 			if r == nil {
 				break
@@ -161,6 +343,27 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 		return res, nil
 	}
 }
+
+// textError is err of a call or a get with its message through Text: a JSON-RPC error
+// keeps its code, another is wrapped as wrappedSafe wraps it.
+func (p ToolPrefix) textError(err error) error {
+	if we, ok := err.(*jsonrpc.Error); ok {
+		c := *we
+		c.Message = p.Text(c.Message)
+		return &c
+	}
+	return prefixedError{err: err, p: p}
+}
+
+// prefixedError is an error whose message is through Text; errors.Is still sees the
+// error it wraps.
+type prefixedError struct {
+	err error
+	p   ToolPrefix
+}
+
+func (e prefixedError) Error() string { return e.p.Text(e.err.Error()) }
+func (e prefixedError) Unwrap() error { return e.err }
 
 // unknownName is the SDK's error for an unknown tool or prompt, made terminal-safe.
 func unknownName(format, name string) error {

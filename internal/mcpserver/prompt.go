@@ -93,7 +93,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	return &mcp.GetPromptResult{
 		Description: "レビューについての質問",
-		Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: askPromptTextIn(question, args["repo"], p)}}},
+		Messages:    []*mcp.PromptMessage{{Role: "user", Content: &mcp.TextContent{Text: askPromptTextIn(s.ToolPrefix, question, args["repo"], p)}}},
 	}, nil
 }
 
@@ -115,14 +115,17 @@ func promptNumber(args map[string]string, name string) (int, error) {
 
 // askPromptText is the prompt's words: the question, the ids and the place yugao found,
 // and how to read the material.
-func askPromptText(question string, p app.AskPoint) string { return askPromptTextIn(question, "", p) }
+func askPromptText(question string, p app.AskPoint) string {
+	return askPromptTextIn(ToolPrefix{}, question, "", p)
+}
 
 // askPromptTextIn is askPromptText of a change of the repository repo names (owner/name,
 // already checked by the lookup; "" for the server's own): the tools are to be given the
-// same repo.
-func askPromptTextIn(question, repo string, p app.AskPoint) string {
+// same repo. Only the fixed words go through tp's Text, before the values are put in
+// (design.md 3.2): the question, repo, the path and the ids are as they came.
+func askPromptTextIn(tp ToolPrefix, question, repo string, p app.AskPoint) string {
 	var b strings.Builder
-	b.WriteString("yugao のローカルのレビューについて、次の質問に答えてください。\n\n## 質問\n")
+	b.WriteString(tp.Text(askPromptHead))
 	b.WriteString(question + "\n\n## 何について\n")
 	if repo != "" {
 		fmt.Fprintf(&b, "- リポジトリ: %s (道具には repo にこれを渡す)\n", termsafe.Visible(repo))
@@ -141,9 +144,11 @@ func askPromptTextIn(question, repo string, p app.AskPoint) string {
 	default:
 		b.WriteString("- 変更の全体\n")
 	}
-	b.WriteString(askPromptHow)
+	b.WriteString(tp.Text(askPromptHow))
 	return b.String()
 }
+
+const askPromptHead = "yugao のローカルのレビューについて、次の質問に答えてください。\n\n## 質問\n"
 
 const askPromptHow = `
 ## 答え方
