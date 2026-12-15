@@ -314,9 +314,9 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 				}
 				break
 			}
-			if err := prefix.guideResult(r, guides[tool]); err != nil {
-				return nil, err
-			}
+			// A result that cannot be read again is given as it is: the call was done, and
+			// an error would make the agent call it again.
+			_ = prefix.guideResult(r, guides[tool])
 		case *mcp.ListToolsResult:
 			if r == nil {
 				break
