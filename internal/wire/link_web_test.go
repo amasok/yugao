@@ -49,6 +49,10 @@ func TestLinkWebApprove(t *testing.T) {
 		sc.Screen.Repo.String() != "octo/hello" || sc.Screen.PRNumber != 3 {
 		t.Fatalf("screen = %+v link %+v", sc.Screen, l)
 	}
+	// Made from GitHub read again.
+	if c := sc.Screen.CheckedOnGitHub; c == nil || !*c {
+		t.Errorf("checked_on_github = %v", c)
+	}
 	webCreds(f.s.Publish, &memCreds{counts: map[string]uint32{}})
 	proof, items := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 	if items[0].Kind != readmodel.ScreenLink || items[0].Change != string(id) || items[0].Fingerprint != pv.Fingerprint {
