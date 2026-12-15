@@ -96,3 +96,29 @@ var (
 	tListDuplicate    = i18n.New("登録が重なっています", "the registration is duplicated")
 	tListUnregistered = i18n.New("登録していないリポジトリです。登録すると web_path が付きます", "not a registered repository; registering it adds web_path")
 )
+
+// mcp_repos.go (openspec/changes/mcp-repos design-mcp.md 3 章): the agent's words, with
+// neither its input nor a path.
+var (
+	tRepoArg         = i18n.New("repo は owner/name の形で渡してください", "Pass repo as owner/name")
+	tRepoNotAllowed  = i18n.New("このリポジトリは MCP で使えません。使えるものは list_repos で見られます (許すのは利用者です)", "This repository is not available over MCP. See list_repos for the ones that are (the user allows them)")
+	tRepoMissing     = i18n.New("このリポジトリは手元にありません。取ってくるのは利用者です", "This repository is not on this machine. The user fetches it")
+	tRepoBare        = i18n.New("bare の形で登録したリポジトリは、MCP の repo では扱えません。worktree の中で yugao mcp を起動してください", "A repository registered in bare form cannot be used with repo. Start yugao mcp in one of its worktrees")
+	tRepoOldStore    = i18n.New("このリポジトリのデータは古い版の yugao のものです。利用者が TUI で開いて移すまで使えません", "This repository's data is from an older yugao. It can be used after the user opens it in the TUI and migrates it")
+	tRepoNewStore    = i18n.New("このリポジトリのデータは新しい版の yugao のものです", "This repository's data is from a newer yugao")
+	tRepoNoData      = i18n.New("このリポジトリにはまだ yugao の変更がありません。start_review で始めます", "This repository has no yugao changes yet. Start one with start_review")
+	tRepoUnavailable = i18n.New("このリポジトリは今使えません。利用者が TUI で開いて確かめてください", "This repository cannot be used now. The user can open it in the TUI to check")
+)
+
+// mcp_repos.go: the lines for the user in the MCP client's log (design.md 8 章). No path.
+var (
+	tMCPLogUnregistered = i18n.New("yugao mcp: [mcp] repos: 登録が無いので使いません: %s", "yugao mcp: [mcp] repos: not registered, so not used: %s")
+	tMCPLogDuplicated   = i18n.New("yugao mcp: [mcp] repos: 登録が重なっているので使いません: %s", "yugao mcp: [mcp] repos: registered twice, so not used: %s")
+	tMCPLogConfigInRepo = i18n.New("yugao mcp: [mcp] repos を使いません: config.toml が登録したリポジトリの中にあります", "yugao mcp: [mcp] repos is not used: config.toml is inside a registered repository")
+	tMCPLogStateInRepo  = i18n.New("yugao mcp: [mcp] repos を使いません: 設定か state のフォルダが、許したリポジトリの中にあります", "yugao mcp: [mcp] repos is not used: the settings' or the state's folder is inside an allowed repository")
+	tMCPLogRefused      = i18n.New("yugao mcp: [mcp] repos を使いません: %s", "yugao mcp: [mcp] repos is not used: %s")
+	tMCPLogBadName      = i18n.New("yugao mcp: [mcp] repos を使いません: 名前の形が違います (%d つ目)", "yugao mcp: [mcp] repos is not used: a name is not of the form owner/name (number %d)")
+	tMCPLogUnreadable   = i18n.New("yugao mcp: [mcp] repos を使いません: config.toml を読めません", "yugao mcp: [mcp] repos is not used: config.toml cannot be read")
+	tMCPLogNoRegistry   = i18n.New("yugao mcp: [mcp] repos を使いません: 登録を読めません", "yugao mcp: [mcp] repos is not used: the registration cannot be read")
+	tMCPLogOpen         = i18n.New("yugao mcp: %s を開けません: %s", "yugao mcp: cannot open %s: %s")
+)

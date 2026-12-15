@@ -49,6 +49,11 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 // askReview is ask_review's message: the question, what it is about (checked as the client
 // may read it) and how to answer.
 func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp.GetPromptResult, error) {
+	// The server's own repository only, until the prompt takes repo
+	// (openspec/changes/mcp-repos tasks.md b.2).
+	if s.reposOn() && !s.hasHome() {
+		return nil, toolError(s.Lang, ErrRepoRequired)
+	}
 	var args map[string]string
 	if req != nil && req.Params != nil {
 		args = req.Params.Arguments

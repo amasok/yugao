@@ -7,6 +7,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
@@ -57,9 +58,11 @@ type cursor struct {
 	V     int    `json:"v"`
 	Range string `json:"r"`
 	Key   string `json:"k,omitempty"`
-	Base  string `json:"b"`
-	Head  string `json:"o"`
-	Path  string `json:"p"`
+	// Repo is the repo the cursor was made on, hashed ("" for the server's own).
+	Repo string `json:"s,omitempty"`
+	Base string `json:"b"`
+	Head string `json:"o"`
+	Path string `json:"p"`
 	pos
 }
 
@@ -98,10 +101,20 @@ func (p pos) valid(files []readmodel.DiffFile) bool {
 
 // diffKey is what a cursor keeps of what else makes the diff it was made on: the range and
 // the thread (hashed, so that the cursor stays short). The fix commits shown are the
-// diff's base and head, which the cursor keeps itself.
+// diff's base and head, which the cursor keeps itself. The repository's scope is in it
+// too (openspec/changes/mcp-repos design.md 5 章): a cursor of one repo is refused in
+// another.
 func diffKey(in GetDiffInput, d readmodel.Diff) string {
-	return pathKey(d.Range + "\x00" + in.Thread)
+	k := d.Range + "\x00" + in.Thread
+	if in.Repo != "" {
+		k += "\x00" + strings.ToLower(in.Repo)
+	}
+	return pathKey(k)
 }
+
+// repoKey is what a cursor keeps of repo: its scope (GitHub's names do not tell the case
+// apart) hashed, "" for the server's own repository.
+func repoKey(repo string) string { return pathKey(strings.ToLower(repo)) }
 
 func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (readmodel.Diff, error) {
 	leave, ok := s.busy.enter("get_diff", maxDiffs)
@@ -116,8 +129,17 @@ func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (
 		if cur, err = decodeCursor(in.Cursor); err != nil {
 			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: err}
 		}
+		// A cursor made on another repository is not this one's (design.md 5 章).
+		if cur.Repo != repoKey(in.Repo) {
+			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: errBadCursor}
+		}
 	}
-	d, err := s.Query.DiffRange(ctx, by, app.DiffInput{Change: in.Change, Range: in.Range, Thread: in.Thread, Path: in.Path})
+	f, release, err := s.face(ctx, in.Repo, false)
+	if err != nil {
+		return readmodel.Diff{}, err
+	}
+	defer release()
+	d, err := f.Agent.Query.DiffRange(ctx, by, app.DiffInput{Change: in.Change, Range: in.Range, Thread: in.Thread, Path: in.Path})
 	if err != nil {
 		return readmodel.Diff{}, err
 	}
@@ -133,7 +155,8 @@ func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (
 	out := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Range: d.Range, Note: d.Note, Files: files}
 	if next != nil {
 		out.Truncated = true
-		out.Cursor = cursor{V: 1, Range: d.Range, Key: key, Base: d.BaseOID, Head: d.HeadOID, Path: pathKey(in.Path), pos: *next}.encode()
+		out.Cursor = cursor{V: 1, Range: d.Range, Key: key, Repo: repoKey(in.Repo), Base: d.BaseOID, Head: d.HeadOID, Path: pathKey(in.Path),
+			pos: *next}.encode()
 	}
 	return out, nil
 }

@@ -260,6 +260,7 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 	out := readmodel.CrossRepo{
 		Key:       e.Key(),
 		Name:      termsafe.Visible(entryName(e)),
+		Scope:     entryScope(a.book, e),
 		ReadAt:    a.clock.Now(),
 		Worktrees: -1,
 	}
@@ -288,6 +289,22 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 		}
 	}
 	return peekStoreHeads(ctx, out, f.Common, heads)
+}
+
+// entryScope is e's scope (its owner/name) when it is e's alone in book's registration
+// (Scopes().ByKey), else "" (openspec/changes/mcp-repos design-mcp.md 2.2).
+func entryScope(book workspace.Book, e workspace.Entry) string {
+	if e.GitHub == "" || !workspace.ValidRepoGitHub(e.GitHub) {
+		return ""
+	}
+	es, err := book.Load()
+	if err != nil || es.Refused != "" {
+		return ""
+	}
+	if s, ok := es.Scopes().ByKey[workspace.ScopeKey(e.GitHub)]; ok && s.Key() == e.Key() {
+		return termsafe.Visible(s.GitHub)
+	}
+	return ""
 }
 
 // registrySyncers opens a registered repository's store for the sync of the user's own

@@ -7,6 +7,7 @@ package wire
 import (
 	"context"
 	"errors"
+	"io"
 	"path/filepath"
 	"sync"
 	"time"
@@ -52,6 +53,10 @@ type Services struct {
 	store *store.Store
 	// approvalKey is the key that signs approvals (nil for the MCP server).
 	approvalKey *approvalkey.Key
+	// common and top are the repository's common directory and the work tree it was
+	// opened in (MCPRepos's guards and the server's own scope).
+	common repopath.Common
+	top    repopath.Top
 }
 
 // ErrOtherCommonDir is a repository whose common directory git finds is not the one
@@ -98,11 +103,14 @@ type options struct {
 
 	// The way in from the cross-repo view (openspec/changes/archive/2026-12-05-cross-repo-view design.md
 	// 8.4, 8.5).
-	common      repopath.Common // the common directory git must find (zero: any)
-	noMigrate   bool            // open the store only when it is there and of this version
-	createNew   bool            // make the store only when there is none at all (WithCreateNew)
-	migrate     bool            // migrate it from migrateFrom only
-	migrateFrom int
+	common    repopath.Common // the common directory git must find (zero: any)
+	noMigrate bool            // open the store only when it is there and of this version
+	createNew bool            // make the store only when there is none at all (WithCreateNew)
+	// existingOrNew opens the store there or makes one, never migrating it
+	// (WithExistingOrNew).
+	existingOrNew bool
+	migrate       bool // migrate it from migrateFrom only
+	migrateFrom   int
 
 	// stateDir is where the agents' syncs are counted ("": xdg.StateDir()). Only this
 	// package's tests set it, so that each counts its own while they run at once.
@@ -120,6 +128,9 @@ type options struct {
 
 	// ghq is the settings' [ghq] (WithGhq), how yugao repos get runs ghq get.
 	ghq ghq.GetOptions
+
+	// mcpLog is where MCPRepos writes its lines for the user (WithMCPLog; nil: nowhere).
+	mcpLog io.Writer
 }
 
 // hooked gives s the test's hook f (beforeApply), when there is one.
@@ -191,6 +202,31 @@ func WithCommonDir(common repopath.Common) Option {
 // another form is refused (design.md 8.4).
 func WithoutMigrate() Option {
 	return func(o *options) { o.noMigrate = true }
+}
+
+// WithExistingOnly is WithoutMigrate under the name the MCP server's other repositories
+// use (openspec/changes/mcp-repos design.md 3 章): the reading tools never make a store.
+func WithExistingOnly() Option { return WithoutMigrate() }
+
+// WithExistingOrNew opens the store when it is there and of this version, makes it when
+// there is none at all, and neither migrates nor mends it (openspec/changes/mcp-repos
+// design.md 3 章): the writing tools of the MCP server's other repositories.
+func WithExistingOrNew() Option {
+	return func(o *options) { o.existingOrNew = true }
+}
+
+// openExistingOrNew is store.OpenExisting, then store.OpenNew when there is no store,
+// then store.OpenExisting once more when another process made it meanwhile.
+func openExistingOrNew(ctx context.Context, common repopath.Common) (*store.Store, error) {
+	st, err := store.OpenExisting(ctx, common)
+	if !errors.Is(err, store.ErrNoData) {
+		return st, err
+	}
+	st, err = store.OpenNew(ctx, common)
+	if !errors.Is(err, store.ErrNotNew) {
+		return st, err
+	}
+	return store.OpenExisting(ctx, common)
 }
 
 // WithCreateNew makes the store and opens it, only when there is none at all
@@ -275,6 +311,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		st, err = store.OpenMigrateFrom(ctx, repo.CommonDir(), o.migrateFrom)
 	case o.createNew:
 		st, err = store.OpenNew(ctx, repo.CommonDir())
+	case o.existingOrNew:
+		st, err = openExistingOrNew(ctx, repo.CommonDir())
 	case o.noMigrate:
 		st, err = store.OpenExisting(ctx, repo.CommonDir())
 	default:
@@ -300,7 +338,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
-	s := &Services{Review: rv, Query: q, agent: app.Agent{Review: rv, Query: q}, store: st}
+	s := &Services{Review: rv, Query: q, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
 	if repo.Bare() {
 		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
 			s.localBase = remote
@@ -317,7 +355,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir().String()))
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
-		s.Status = RepoStatus(repo.CommonDir()).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
+		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
 			WithPlanned(repoPlanned(o, repo.CommonDir(), wt))
 		s.Approval = RepoApproval(repo, o.env, o.home)
 		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))

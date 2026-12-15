@@ -48,6 +48,7 @@ func LoadFile(path string) (Config, error) {
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
 		cfg.WebApproval.Enabled = false
+		cfg.MCP.Repos = nil // no other repository from settings that were refused
 		return cfg, err
 	}
 	// [agent] command is run by yugao: only from a config.toml that no one else can have
@@ -67,6 +68,11 @@ func LoadFile(path string) (Config, error) {
 	if cfg.UI.Editor != "" && writableByOthers(fi) {
 		cfg.UI.Editor, cfg.EditorRefused = "", tEditorRefused.In(i18n.Default())
 	}
+	// [mcp] repos lets an agent reach other repositories (openspec/changes/mcp-repos
+	// design.md 1 章, 6 章): only from a config.toml no one else can have written, whose
+	// way from its place is known (the MCP server checks it is not inside a registered
+	// repository).
+	checkMCPRepos(&cfg, path, fi)
 	return cfg, nil
 }
 

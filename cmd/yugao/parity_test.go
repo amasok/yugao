@@ -57,8 +57,10 @@ var parity = []parityRow{
 		why: "TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
-	{useCase: "list the global registration", cli: "repos list", tui: "the cross screen",
-		why: "MCP: get_status reads the server's repository only; agents are not shown the other repositories (ADR 0111, ghq-anywhere design-cli.md 1.1)"},
+	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and
+	// only when there are some (openspec/changes/mcp-repos design-mcp.md 2.1): the rest of
+	// the registration is not shown to agents (ADR 0111, 0115).
+	{useCase: "list the global registration (MCP: the repositories allowed only)", cli: "repos list", mcp: "list_repos", tui: "the cross screen"},
 	{useCase: "search an owner's repositories", cli: "repos search", tui: "a (cross screen, GitHub tab)",
 		why: "MCP: searching with the user's token would widen what an agent in a sandbox reads (design-cli.md 1.1)"},
 	{useCase: "register repositories", cli: "repos add", tui: "a (cross screen)",
@@ -103,12 +105,18 @@ func cliCommands(root *cobra.Command) []string {
 	return out
 }
 
-// mcpTools are the names of the tools the MCP server lists.
+// reposOn is a RepoBook of a server whose [mcp] repos is not empty: its tools are all
+// listed (list_repos too).
+type reposOn struct{ mcpserver.RepoBook }
+
+func (reposOn) Enabled() bool { return true }
+
+// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty.
 func mcpTools(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := (&mcpserver.Server{}).New().Connect(ctx, st, nil)
+	ss, err := (&mcpserver.Server{Repos: reposOn{}}).New().Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
