@@ -21,22 +21,18 @@ worktree の場所は `repos.toml` の項目ごとの `worktrees` と、その�
 - **THEN** `repos.toml` の `acme/infra` の項目に `worktrees = ["/Users/u/ghq/github.com/acme", ".worktrees"]` が入る
 
 #### Scenario: ふつうの形に 2 つ書く
-- **WHEN** ふつうの `api` に `yugao repos set-worktrees --repo acme/api .worktrees ../wt` を打つ
+- **WHEN** ふつうの `api` に `yugao repos set-worktrees --repo acme/api .worktrees /Users/u/wt` を打つ
 - **THEN** 断られ、`repos.toml` は変わらない
 
 ## ADDED Requirements
 
 ### Requirement: bare の worktree は直下と書いた置き場所から探す
-bare の形 1・2 の worktree は、`P` (登録の `path`) の直下と項目に書いた置き場所の直下から、形 3 は書いた置き場所の直下から、`Lstat` と小さなファイルの読みだけで探す (MUST)。絶対パスの置き場所は `/`・ホームそのもの・設定のフォルダとその中を断り、途中にシンボリックリンクがあれば使わない。使うのは、要件「worktree は読むだけで、確かめたものだけを使う」の確かめを通ったものだけ (`gitdir` はその置き場所のその worktree に戻る)。絶対パスの置き場所では、`.git` が通常のファイルの名前だけを候補にし、ほかのリポジトリやフォルダは対象外にも数えない。確かめる数は全部の置き場所で 50、時間は 1 秒まで。同じフォルダは 1 回だけ出す。TUI の選ぶ画面・PR 予定・MCP はこの探し方を使う。
+bare の形 1・2 の worktree は `P` (登録の `path`) と書いた置き場所の直下から、形 3 は書いた置き場所の直下から探す (MUST)。絶対パスの置き場所は `/`・ホーム・設定のフォルダ (とその中・それを含むもの) とリンクを通る道を使わない。使うのは要件「worktree は読むだけで、確かめたものだけを使う」を通ったものだけ。絶対パスの置き場所では、シンボリックリンクの子をたどらず、`.git` の gitfile がその bare の `worktrees/<id>` を指すと書いている名前だけを候補にし、ほかのリポジトリ・ほかの bare の worktree は対象外にも数えない。置き場所ごとの誤りは、その置き場所だけを外す。確かめる数は全部の置き場所で 50、時間は 1 秒まで。同じフォルダは 1 回だけ出す。TUI の選ぶ画面・PR 予定・MCP はこの探し方を使う。
 根拠: 実装で書く (mcp-repos-bare の design.md 3 章、Issue #188)
 
 #### Scenario: P の隣の worktree
 - **WHEN** 形 1 の `infra` (`acme/infra` の下) に worktree `infra/main` があり、`acme` の下に `infra-wt-feat` (infra の worktree) とふつうのリポジトリ 150 個があり、`infra` の置き場所に `acme` のフォルダを書いて、横断の画面で `infra` の行の `enter` を押す
 - **THEN** 選ぶ画面に `main` と `infra-wt-feat` が出て、ふつうのリポジトリは出ず対象外にも数えられない
-
-#### Scenario: ほかの bare の worktree
-- **WHEN** 同じ `acme` の下に、別の bare の `web` の worktree `web-wt-x` がある
-- **THEN** `web-wt-x` は `infra` の選ぶ画面に出ず、対象外に数えられ、`web` の store は開かれない
 
 #### Scenario: 置き場所をリンクにする
 - **WHEN** `infra` の置き場所に書いたフォルダを、ほかの場所へのシンボリックリンクに置き換えて横断の画面を開く
@@ -45,3 +41,12 @@ bare の形 1・2 の worktree は、`P` (登録の `path`) の直下と項目�
 #### Scenario: 直下と書いた場所が同じ
 - **WHEN** 形 1 の `infra` の置き場所に `.` と `infra` の絶対パスを書く
 - **THEN** `infra` の直下の worktree はそれぞれ 1 回だけ出る
+
+### Requirement: 絶対パスの置き場所では bare を指す名前だけを確かめる
+絶対パスの置き場所では、シンボリックリンクの子をたどらず、`.git` の gitfile がその bare の `worktrees/<id>` を指すと書いている名前だけを候補にして確かめ、ほかのリポジトリ・ほかの bare の worktree は対象外にも数えない (MUST)。確かめる数は全部の置き場所で 50、時間は 1 秒まで。
+根拠: 実装で書く (mcp-repos-bare の design.md 3 章の 5)
+
+#### Scenario: ほかの bare の worktree
+- **WHEN** `infra` の置き場所に書いた `acme` の下に、別の bare の `web` の worktree `web-wt-x` がある
+- **THEN** `web-wt-x` は `infra` の選ぶ画面に出ず、対象外にも数えられず、`web` の store は開かれない
+

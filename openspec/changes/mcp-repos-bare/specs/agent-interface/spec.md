@@ -1,21 +1,5 @@
 ## MODIFIED Requirements
 
-### Requirement: 承認の画面を利用者のブラウザで開く道具
-MCP の `open_approval_page` (`change`、`[mcp] repos` があれば `repo` も) は、サーバーのリポジトリ (か `repo` のリポジトリ) の承認待ちの変更の画面を、動いている横断の `yugao web` が利用者のブラウザで開くよう頼むだけにする (MUST)。トークンは MCP のプロセスに来ず、結果に URL・トークンを入れない。`yugao web` が動いていなければ起こさずに断る。`[web_approval] enabled` が無い・承認待ちでない変更・`scope` が決まらない (登録が無い・重なる) ときは断る。bare の形の登録も、git を動かさずに読むので枝を決めずに扱う。1 つのサーバーで 1 分に 1 回まで (リポジトリをまたいで数える)。書き込みの回数には数えない。
-根拠: 実装で書く (web-anywhere の design-open.md 5 章、mcp-repos の design.md 9 章、mcp-repos-bare の design.md 4.1)
-
-#### Scenario: URL をエージェントに渡さない
-- **WHEN** 横断の `yugao web` が動いている状態で、承認待ちの変更について `open_approval_page` を呼ぶ
-- **THEN** web のプロセスの差し替えたブラウザを開く処理に `/c/<scope>/<change>?t=` の URL が 1 回渡り、MCP のプロセスはソケットでトークンを受け取らず、道具の結果には `http` も `t=` も入らない
-
-#### Scenario: 動いていなければ起こさない
-- **WHEN** `yugao web` が動いていない状態で `open_approval_page` を呼ぶ
-- **THEN** 断られ、`yugao web` のプロセスは起こされず、ソケットも作られない
-
-#### Scenario: 許したリポジトリの画面
-- **WHEN** `acme/api` の中で起動し `acme/web` を `[mcp] repos` で許した MCP サーバーで、`acme/web` の承認待ちの変更について `open_approval_page` を `repo: "acme/web"` で呼ぶ
-- **THEN** 開くよう頼む画面は `/c/acme%2Fweb/<change>` で、`repo` なしで同じ変更を渡すと断られる
-
 ### Requirement: 設定で許したリポジトリを repo で扱う
 `[mcp] repos` (`config.toml`、`owner/name` の一覧) が起動のときに空でなければ、すべての道具と prompt `ask_review` は引数 `repo` (spec `repo-scope` の `scope`) を持つ (MUST)。省けばサーバーのリポジトリ。渡すと、`repos` にあり登録で 1 項目に決まるもの (かサーバーのリポジトリ自身) だけを扱い、その store に書く。`repos` と登録は呼び出しのたびに読み直す。使えない名前は、store も git も読まずにどれも同じ文で断り、形の違う値は引数のエラーにして値を文に入れない。書き手は `agent:mcp:<名前>` のまま。bare の形の登録は、枝の worktree で開く (要件「bare の形の登録は枝の worktree で開く」)。
 根拠: 実装で書く (mcp-repos の design.md 2・3 章、ADR 0115、mcp-repos-bare の design.md 4 章)
@@ -83,7 +67,7 @@ MCP の `open_approval_page` (`change`、`[mcp] repos` があれば `repo` も) 
 - **THEN** 開くのは `infra` の `other` の worktree (無ければ断る) だけで、ほかのリポジトリの store も git も使わない
 
 ### Requirement: bare の形の登録のほかの人の PR と読む道具
-`repo` が bare の形の登録を指すとき、ほかの人の PR (`start_review` の `pr` だけ、`role: theirs` の変更) は、bare の `HEAD` の枝の worktree、無ければ探した順で最初の worktree で開き、どれも無ければ断る (MUST)。`get_status`・`list_approvals`・`open_approval_page` は枝を決めずに、git を動かさず store を読むだけで扱う。
+`repo` が bare の形の登録を指すとき、ほかの人の PR (`start_review` の `pr` だけ、`role: theirs` の変更) は、bare の `HEAD` の枝の worktree、無ければ探した順で最初の worktree で開き、どれも無ければ断る (MUST)。`get_status`・`list_approvals` は枝を決めずに、git を動かさず store を読むだけで扱う (`list_approvals` の bare の行は `web_path` を持たない)。`open_approval_page` は今と同じく bare の登録を断る。
 根拠: 実装で書く (mcp-repos-bare の design.md 4.1・4.2、Issue #188 のコメントの 2)
 
 #### Scenario: ほかの人の PR
