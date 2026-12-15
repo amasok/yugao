@@ -83,29 +83,12 @@ func TestAttackPrefixedHostileNames(t *testing.T) {
 	}
 }
 
-// A request without params reaches the middleware without a panic, with the name never
-// taken (the SDK's own check refuses it).
+// A request without params is refused without a panic (TestPrefixedNoParams), and nil
+// results of a list are passed on as they are.
 func TestAttackPublicNamesWithoutParams(t *testing.T) {
 	t.Parallel()
 	s := &Server{Version: "test", ToolPrefix: mustPrefix(t, "zz_")}
 	s.New()
-	var seen []mcp.Request
-	next := func(_ context.Context, _ string, req mcp.Request) (mcp.Result, error) {
-		seen = append(seen, req)
-		return nil, nil
-	}
-	h := s.publicNames(next)
-	for _, req := range []mcp.Request{&mcp.CallToolRequest{}, &mcp.GetPromptRequest{}} {
-		if _, err := h(context.Background(), "x", req); err != nil {
-			t.Errorf("%T: %v", req, err)
-		}
-	}
-	if len(seen) != 2 {
-		t.Fatalf("next called %d times", len(seen))
-	}
-	if r := seen[0].(*mcp.CallToolRequest); r.Params != nil {
-		t.Errorf("params made: %+v", r.Params)
-	}
 	// Nil results of a list are passed on as they are.
 	for _, res := range []mcp.Result{(*mcp.ListToolsResult)(nil), (*mcp.ListPromptsResult)(nil)} {
 		got, err := s.publicNames(func(context.Context, string, mcp.Request) (mcp.Result, error) { return res, nil })(context.Background(), "x", &mcp.ListToolsRequest{})

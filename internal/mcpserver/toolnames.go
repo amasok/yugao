@@ -99,16 +99,18 @@ func (s *Server) publicPrompt(p *mcp.Prompt) {
 // publicNames is the middleware of a server with a prefix: the lists show the public
 // names, and a call's or get's name is taken back to the inner name before anything
 // else sees it. A name without P, or whose inner name was not registered, is refused as
-// the SDK refuses an unknown one, quoting the name as it came.
+// the SDK refuses an unknown one, quoting the name as it came. It reads the maps New made
+// for this server (a later New makes others).
 func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
+	prefix, tools, prompts := s.ToolPrefix, s.publicTools, s.publicPrompts
 	return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 		switch r := req.(type) {
 		case *mcp.CallToolRequest:
 			if r.Params == nil {
-				break
+				return nil, unknownName("unknown tool %q", "")
 			}
-			name, ok := s.ToolPrefix.Internal(r.Params.Name)
-			if _, known := s.publicTools[name]; !ok || !known {
+			name, ok := prefix.Internal(r.Params.Name)
+			if _, known := tools[name]; !ok || !known {
 				return nil, unknownName("unknown tool %q", r.Params.Name)
 			}
 			p := *r.Params
@@ -116,10 +118,10 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			r.Params = &p
 		case *mcp.GetPromptRequest:
 			if r.Params == nil {
-				break
+				return nil, unknownName("unknown prompt %q", "")
 			}
-			name, ok := s.ToolPrefix.Internal(r.Params.Name)
-			if _, known := s.publicPrompts[name]; !ok || !known {
+			name, ok := prefix.Internal(r.Params.Name)
+			if _, known := prompts[name]; !ok || !known {
 				return nil, unknownName("unknown prompt %q", r.Params.Name)
 			}
 			p := *r.Params
@@ -138,7 +140,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			c := *r
 			c.Tools = make([]*mcp.Tool, 0, len(r.Tools))
 			for _, t := range r.Tools {
-				if pub, ok := s.publicTools[t.Name]; ok {
+				if pub, ok := tools[t.Name]; ok {
 					c.Tools = append(c.Tools, pub)
 				}
 			}
@@ -150,7 +152,7 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 			c := *r
 			c.Prompts = make([]*mcp.Prompt, 0, len(r.Prompts))
 			for _, p := range r.Prompts {
-				if pub, ok := s.publicPrompts[p.Name]; ok {
+				if pub, ok := prompts[p.Name]; ok {
 					c.Prompts = append(c.Prompts, pub)
 				}
 			}

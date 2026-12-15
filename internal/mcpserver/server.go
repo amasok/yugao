@@ -230,13 +230,15 @@ func (s *Server) New() *mcp.Server {
 	srv := mcp.NewServer(&mcp.Implementation{Name: "yugao", Title: "yugao (ローカルのレビュー)", Version: s.Version},
 		&mcp.ServerOptions{Instructions: s.instructions()})
 	srv.AddReceivingMiddleware(safeErrors)
+	// Made before publicNames, which keeps these maps: a later New does not change what
+	// this server's middleware reads.
+	s.publicTools = map[string]*mcp.Tool{}
+	s.publicPrompts = map[string]*mcp.Prompt{}
 	if s.ToolPrefix.on() {
 		// Called after safeErrors, it is the outermost: the names are taken back before
 		// anything else sees them (go-sdk wraps the later calls around the earlier).
 		srv.AddReceivingMiddleware(s.publicNames)
 	}
-	s.publicTools = map[string]*mcp.Tool{}
-	s.publicPrompts = map[string]*mcp.Prompt{}
 	s.addTools(srv)
 	s.addPrompts(srv)
 	return srv

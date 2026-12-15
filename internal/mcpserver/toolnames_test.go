@@ -42,12 +42,27 @@ func TestNamesAreRegistered(t *testing.T) {
 	t.Parallel()
 	got := map[string]bool{}
 	for _, s := range []*Server{{Version: "test"}, {Version: "test", Repos: onBook{}}} {
-		s.New()
-		for n := range s.publicTools {
-			got[n] = true
+		// What the SDK holds, as a client without a prefix lists it.
+		cs := connect(t, s, "c")
+		tools, err := cs.ListTools(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
 		}
-		for n := range s.publicPrompts {
-			got[n] = true
+		prompts, err := cs.ListPrompts(context.Background(), nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, tl := range tools.Tools {
+			got[tl.Name] = true
+			if s.publicTools[tl.Name] == nil {
+				t.Errorf("%s: no public form", tl.Name)
+			}
+		}
+		for _, p := range prompts.Prompts {
+			got[p.Name] = true
+			if s.publicPrompts[p.Name] == nil {
+				t.Errorf("%s: no public form", p.Name)
+			}
 		}
 	}
 	var have []string
@@ -147,6 +162,80 @@ func TestNoPrefixKeepsNames(t *testing.T) {
 	if _, ok := p.Internal("zzget_diff"); ok {
 		t.Error("Internal without P")
 	}
+}
+
+// 3.4-7: New puts publicNames in only with a prefix. A middleware added outside it sees
+// the copies publicNames puts in tools/list with zz_, and the SDK's own tools without.
+func TestNoPrefixNoMiddleware(t *testing.T) {
+	t.Parallel()
+	for _, p := range []string{"", "zz_"} {
+		s := &Server{Version: "test", ToolPrefix: mustPrefix(t, p)}
+		srv := s.New()
+		var copies, others int
+		srv.AddReceivingMiddleware(func(next mcp.MethodHandler) mcp.MethodHandler {
+			return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
+				res, err := next(ctx, method, req)
+				if l, ok := res.(*mcp.ListToolsResult); ok && l != nil {
+					for _, tl := range l.Tools {
+						if s.publicTools[strings.TrimPrefix(tl.Name, p)] == tl {
+							copies++
+						} else {
+							others++
+						}
+					}
+				}
+				return res, err
+			}
+		})
+		st, ct := mcp.NewInMemoryTransports()
+		ss, err := srv.Connect(context.Background(), st, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { ss.Close() })
+		cs, err := mcp.NewClient(&mcp.Implementation{Name: "c", Version: "1"}, nil).Connect(context.Background(), ct, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { cs.Close() })
+		if _, err := cs.ListTools(context.Background(), nil); err != nil {
+			t.Fatal(err)
+		}
+		if p == "" && (copies != 0 || others != len(ToolNames)) || p != "" && (copies != len(ToolNames) || others != 0) {
+			t.Errorf("%q: %d copies, %d of the SDK's", p, copies, others)
+		}
+	}
+}
+
+// A request without params is refused as unknown, not passed on with its name as it is.
+func TestPrefixedNoParams(t *testing.T) {
+	t.Parallel()
+	s := &Server{Version: "test", ToolPrefix: mustPrefix(t, "zz_")}
+	s.New()
+	h := s.publicNames(func(context.Context, string, mcp.Request) (mcp.Result, error) {
+		t.Error("passed on")
+		return nil, nil
+	})
+	_, err := h(context.Background(), "tools/call", &mcp.CallToolRequest{})
+	refused(t, err, `unknown tool ""`)
+	_, err = h(context.Background(), "prompts/get", &mcp.GetPromptRequest{})
+	refused(t, err, `unknown prompt ""`)
+}
+
+// A second New of the same Server does not change what the first server's middleware
+// reads: its lists and calls still work.
+func TestPrefixedNewTwice(t *testing.T) {
+	t.Parallel()
+	s := &Server{Version: "test", ToolPrefix: mustPrefix(t, "zz_")}
+	first := connect(t, s, "c")
+	s.Repos = onBook{}
+	_ = s.New()
+	l, err := first.ListTools(context.Background(), nil)
+	if err != nil || len(l.Tools) != len(ToolNames) {
+		t.Fatalf("first server's tools after a second New: %v, %v", l, err)
+	}
+	_, err = first.CallTool(context.Background(), &mcp.CallToolParams{Name: "zz_list_repos"})
+	refused(t, err, `unknown tool "zz_list_repos"`)
 }
 
 // What the client sees with zz_ is what it sees without, with zz_ before each tool's
