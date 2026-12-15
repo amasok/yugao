@@ -53,12 +53,16 @@
 - **THEN** テストが失敗する
 
 ### Requirement: 利用者の値と結果の守りを変えない
-接頭辞を付けたときも、エージェントや GitHub から来た値だけを持つ欄と引数 (prompt の質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えず、結果の書き直しで termsafe のエスケープ・数・ほかの値を変えない (MUST)。例外として、サーバーの決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの外に裸で含むときは、その語も替わる。
+接頭辞を付けたときも、エージェントや GitHub から来た値だけを持つ欄と引数 (prompt の質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えず、結果の書き直しで termsafe のエスケープ・数・ほかの値を変えない (MUST)。例外として、サーバーの決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの外に裸で含むときは、その語も替わる。`request_review` の結果の `warnings` (`RequestResult.Warnings`) と、`get_approval` の確認の画面の `warnings` (`ApprovalScreen.Warnings`) は、yugao の案内の欄として通すが、外から来た語 (ブランチ名・GitHub の文など) が混じりうるので、この例外に当たる。
 根拠: Issue #189 (mcp-tool-prefix の design.md 3.3 章)
 
 #### Scenario: エージェントの質問は変えない
 - **WHEN** `--tool-prefix zz_` で、質問に `get_diff を読んで` と書いた `zz_ask_review` を呼ぶ
 - **THEN** 本文の質問の部分は `get_diff を読んで` のままで、答え方の部分は `zz_get_diff` と書く
+
+#### Scenario: 案内の欄に混じった外の語
+- **WHEN** `--tool-prefix zz_` で、確認の画面の `warnings` の 1 つに、外から来た語として裸の `get_diff` が埋め込まれている
+- **THEN** `get_approval` の結果のその語は `zz_get_diff` になる (例外として受け入れる)。引用符やパスの中の `get_diff` は替わらない
 
 #### Scenario: エージェントの理由は変えない
 - **WHEN** `--tool-prefix zz_` で、理由に `get_diff を見た` と書いて `zz_propose_review` を呼ぶ

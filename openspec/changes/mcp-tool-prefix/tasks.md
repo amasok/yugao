@@ -12,15 +12,15 @@
 
 ## b. 案内の文の置き換え
 
-- [ ] b.1 `internal/mcpserver/toolnames.go`: `ToolPrefix.Text` (design.md 3.1)
-- [ ] b.2 道具の `reply` を名指しする決まった文をバッククォートに: `internal/mcpserver/server.go` の `instructions` (3 か所)・`tools.go` の `draft_reply` の説明・`internal/readmodel/text.go` の `tNextPublishedAgent`・`tNextAgent`・`internal/domain/review/text.go` の `tUserReply`。`names_off.golden.json` はこの差だけ直す。文書に写しがあれば合わせる
-- [ ] b.3 見える形の `Description`・`InputSchema`・`OutputSchema` の `description`・prompt の説明に `Text` (登録のとき)。`publicNames`: `tools/call` の `IsError` の `TextContent`、JSON-RPC の誤りの `Message`、prompt の誤り (`wrappedSafe` と同じ形の包み)、成功の結果の案内の欄 (design.md 3.3: `guideFields`・`keepFields`、`Out` の型から作る JSON の道筋、元のバイトを写す書き直しと最後の `termsafe.JSON`)
-- [ ] b.4 `server.go` の `New`: instructions を `Text` に通す。`prompt.go` の `askPromptTextIn`: 固定の部分だけを通してから値を差し込む。`addTool`: `Out` の型を `s.outTypes` に覚え、案内の欄の道筋を作る
-- [ ] b.5 `internal/i18n/i18n.go`: `Each(func(ja string, en ...string))` (テストからだけ使う)
-- [ ] b.6 テスト (`internal/mcpserver/toolnames_text_test.go`): design.md 3.4 の 2〜6 (5b を含む)。`Text` の単体 (日本語の隣・`yugao thread draft-reply`・パスの中・`%q` の中・「」の中・裸の `reply` は替えずバッククォートの中は替える・`reply` と `draft_reply`・P = `get_` で二重に付かない)
+- [x] b.1 `internal/mcpserver/toolnames.go`: `ToolPrefix.Text` (design.md 3.1)
+- [x] b.2 道具の `reply` を名指しする決まった文をバッククォートに: `internal/mcpserver/server.go` の `instructions` (3 か所)・`tools.go` の `draft_reply` の説明・`internal/readmodel/text.go` の `tNextPublishedAgent`・`tNextAgent`・`internal/domain/review/text.go` の `tUserReply`。`names_off.golden.json` はこの差だけ直す。文書に写しがあれば合わせる
+- [x] b.3 見える形の `Description`・`InputSchema`・`OutputSchema` の `description`・prompt の説明に `Text` (登録のとき)。`publicNames`: `tools/call` の `IsError` の `TextContent`、JSON-RPC の誤りの `Message`、prompt の誤り (`wrappedSafe` と同じ形の包み)、成功の結果の案内の欄 (design.md 3.3: `guideFields`・`keepFields`、`Out` の型から作る JSON の道筋、元のバイトを写す書き直しと最後の `termsafe.JSON`)
+- [x] b.4 `server.go` の `New`: instructions を `Text` に通す。`prompt.go` の `askPromptTextIn`: 固定の部分だけを通してから値を差し込む。`addTool`: `Out` の型を `s.outTypes` に覚え、案内の欄の道筋を作る
+- [x] b.5 `internal/i18n/i18n.go`: `Each(func(ja string, en ...string))` (テストからだけ使う)
+- [x] b.6 テスト (`internal/mcpserver/toolnames_text_test.go`): design.md 3.4 の 2〜6 (5b を含む)。`Text` の単体 (日本語の隣・`yugao thread draft-reply`・パスの中・`%q` の中・「」の中・裸の `reply` は替えずバッククォートの中は替える・`reply` と `draft_reply`・P = `get_` で二重に付かない)
 
 ## c. 文書
 
-- [ ] c.1 `docs/mcp.md`・`docs/agents.md` (design.md 5 章) と `docs/en/mcp.md`・`docs/en/agents.md`。sbx の例は `sbx help mcp add` で複数の引数 (`mcp --tool-prefix yugao_`) の渡し方を確かめてから書く
-- [ ] c.2 `CLAUDE.md` の `internal/mcpserver` の行、`cmd/yugao/mcp.go` の `Long`・`Example`
+- [x] c.1 `docs/mcp.md`・`docs/agents.md` (design.md 5 章) と `docs/en/mcp.md`・`docs/en/agents.md`。sbx の例は `sbx help mcp add` で複数の引数 (`mcp --tool-prefix yugao_`) の渡し方を確かめてから書く
+- [x] c.2 `CLAUDE.md` の `internal/mcpserver` の行、`cmd/yugao/mcp.go` の `Long`・`Example`
 - [ ] c.3 archive (yugao-coder の手順 6)

@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # Claude Code の例
+claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭辞を付ける (下の「道具名に接頭辞を付ける」)
 ```
 
 エージェントに渡す進め方 (CLAUDE.md に貼るブロック) と、毎回の確認を省く許可の設定は [agents.md](agents.md) にあります。
@@ -133,6 +134,23 @@ PR を出したあとに題や本文を直したいとき (タスクの URL を�
 
 PR を出す道具も、返信を送る・スレッドを解決する・レビューを頼む・merge する道具もありません。GitHub に書くのは、ユーザーが TUI の確認の画面で承認したときだけです ([github.md](github.md))。返信は `draft_reply` で下書きまで、レビュアーは `propose_reviewers` で、ほかの人の PR のレビューの種類と送り方は `propose_review` で案を置くまでです。
 
+## 道具名に接頭辞を付ける (`--tool-prefix`)
+
+```sh
+yugao mcp --tool-prefix yugao_
+```
+
+道具と prompt の名前の前に接頭辞を付けて見せます (`yugao_start_review`・`yugao_ask_review` など)。付けなければ今の名前のままです。使う場面は、[Docker Sandboxes](#docker-sandboxes-sbx-の中の-claude-code-から使う) (`sbx`) の MCP gateway に、ほかの MCP サーバーと一緒に入れるときです。gateway は道具名をサーバーごとに分けずに並べるので、たとえば asagao と一緒に入れると `add_comment`・`get_approval`・`list_approvals` がぶつかって断られます。
+
+- **付けたら、許可とフックを書き直してください。** Claude Code の `permissions` で道具ごとに書いた `deny`・`ask` と、`PreToolUse` のフックの `matcher` は、付けない名前のままだと**黙って効かなくなります** (yugao はクライアントの設定を読みません)。書き直すときは `deny` を先にします。道具ごとの `allow` は当たらなくなって聞かれるようになるだけです。サーバーの道具すべてを指す `mcp__<サーバー>` の形 ([agents.md](agents.md#許可の設定-claude-code) が勧める形) は、接頭辞で変わりません。付けたときは、起動のときに標準エラーに 1 行、このことを出します (MCP のクライアントのログに残ります)。
+- **形**: 使えるのは `a-z`・`0-9`・`_` だけで、1〜16 文字です。英小文字で始まり `_` で終わる形 (`yugao_` など) を勧めます。空 (`--tool-prefix ""`) は付けないのと同じです。設定ファイルや環境変数では指定できません。
+- **断る値**: 形に合わない値と、付けると別の道具の名前になる値 (`draft_`。`draft_` + `reply` が `draft_reply` になる) は、リポジトリも store も開かずに終了コード 1 で断ります。
+- **名前の長さ**: 一番長い名前は `open_approval_page` の 18 文字で、接頭辞を足しても 34 文字です。Claude Code の `mcp__<サーバー>__<道具>` の 64 文字に収まるのは、サーバー名が 23 文字までのときです。
+- **呼べるのは付けた名前だけです。** 付けない名前 (`start_review`) で呼ぶと `unknown tool "start_review"` (prompt は `unknown prompt`) で断られます。sbx では gateway が先に断ることもあります。
+- **案内の文も付けた名前になります。** 道具と引数の説明、instructions、`ask_review` の本文の決まった部分、道具のエラー、結果の `next_action` などの案内の欄の中の道具名は、付けた名前で書かれます。`_` を含む名前は語としてちょうど当たる所を替え、`reply` はバッククォートで囲んだ `` `reply` `` だけを替えます。`yugao <コマンド>`・引用符の中・パス・「」の中は替えません。エージェントや GitHub から来た値 (質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えません。ただし、yugao の決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの外にそのまま含むときは、その語も替わります。
+- **変わらないもの**: 書き手 (`agent:mcp:<クライアントの名前>`)・書き込みの回数と同時の数・結果の上限・監査と承認の記録は、付けない名前で数え、記録します。サーバー名・道具の引数名・JSON のキーも変わりません。CLI・TUI・`yugao web` の文 (TUI の概要の `wait_for_review` など) は付けない名前のままなので、読み替えてください。
+- **sbx の許可**: gateway を通すと、sandbox の中の Claude Code に見えるサーバー名が gateway のものになることがあります。許可は、sandbox の中の Claude Code に見える名前で書いてください。
+
 ## Docker Sandboxes (sbx) の中の Claude Code から使う
 
 [Docker Sandboxes](https://docs.docker.com/ai/sandboxes/) (`sbx`) の sandbox の中のエージェントからも使えます (しくみの図・許可・守ることは [agents.md](agents.md#docker-sandboxes-sbx-で使う) にあります)。yugao は sandbox の中には入れず、**ホストで動かして、sandbox の MCP gateway 越しに見せます** (`sbx mcp add --command` で登録した stdio のサーバーは、ホストで動きます)。
@@ -140,6 +158,8 @@ PR を出す道具も、返信を送る・スレッドを解決する・レビ�
 ```sh
 # 1. ホストで登録する (コマンドは絶対パスで。--dir はレビューするリポジトリ)
 sbx mcp add yugao --command "$(command -v yugao)" --args mcp --dir ~/src/myrepo
+#    ほかの MCP サーバーと同じ sandbox に入れるときは、道具名に接頭辞を付ける (上の「道具名に接頭辞を付ける」)
+# sbx mcp add yugao --command "$(command -v yugao)" --args "mcp,--tool-prefix,yugao_" --dir ~/src/myrepo
 
 # 2. sandbox を作るときに入れる
 sbx run claude --static-mcp yugao ~/src/myrepo
