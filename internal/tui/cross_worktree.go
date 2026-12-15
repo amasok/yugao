@@ -92,7 +92,7 @@ func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
 // enterVia goes into req's repository: a bare one by one of its worktrees (the one chosen,
 // or the only one), others as they are.
 func (c *CrossModel) enterVia(req enterReq) tea.Cmd {
-	if cr, ok := c.repos[req.name]; ok && cr.Bare && req.wt == "" {
+	if cr, ok := c.repos[req.name]; ok && cr.Bare && req.wt == "" && !c.isHere(req.name) {
 		return c.toWorktree(req.name, wtFollow{req: req})
 	}
 	return c.enter(req)

@@ -79,7 +79,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if c.filtering {
 		return c.filterKey(k)
 	}
-	c.status = ""
+	c.status, c.hereNote = "", ""
 	items, _ := c.layout(max(c.width, 20))
 	if c.page == pageRepos {
 		return c.reposKey(s, items)
@@ -319,7 +319,10 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	// change's in the worktree of its branch when there is one, else the one chosen; the
 	// store's state is dealt with once the worktree is known. A planned branch has its
 	// worktree already; the viewer's pull request asks first (askMine).
-	if cr, ok := c.repos[it.repo]; ok && cr.Bare {
+	// The repository started in is gone into by its own screen, made where it started
+	// (design-inrepo.md 1 章).
+	here := c.isHere(it.repo)
+	if cr, ok := c.repos[it.repo]; ok && cr.Bare && !here {
 		switch it.kind {
 		case itemStatus, itemMore, itemAll:
 			return c.toWorktree(it.repo, wtFollow{})
@@ -336,6 +339,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 			return c.enterVia(enterReq{name: it.repo, change: id})
 		}
 		cr, have := c.repos[it.repo]
+		have = have && !here // (its store is the screen's, open already)
 		if have && cr.Status == readmodel.CrossOlder && !cr.Bare {
 			// Its store is migrated first, as for one's own pull requests and the planned
 			// branches (design.md 3.2). A bare repository's is migrated once its worktree
@@ -379,6 +383,9 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return c.askMine(it)
 	}
 	// The summary's row of a repository's state, and screen 2's state row (design.md 3.2).
+	if here {
+		return c.enter(enterReq{name: it.repo})
+	}
 	return c.enterState(it.repo, it.cr)
 }
 
@@ -450,6 +457,11 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if (s == "esc" && in.atTop()) || ((s == "esc" || s == "q") && in.opt.BackFromOverview && in.atOverview()) {
+		if in == c.here {
+			// Its screen goes on behind screen 2: nothing is closed, nothing waited for
+			// (design-inrepo.md 2 章).
+			return c.leave()
+		}
 		if in.sendingNow() {
 			in.setStatus("送っています。終わってから戻れます")
 			return nil

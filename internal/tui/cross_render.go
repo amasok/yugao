@@ -667,7 +667,7 @@ func (c *CrossModel) viewKeys() string {
 
 // room is how many lines of body fit with keys.
 func (c *CrossModel) room(keys string) int {
-	return max(max(c.height, 6)-2-2-len(c.keyLines(keys)), 1)
+	return max(max(c.height, 6)-2-2-len(c.keyLines(keys))-len(c.hereLines(max(c.width, 20))), 1)
 }
 
 func (c *CrossModel) keyLines(keys string) []string {
@@ -677,7 +677,8 @@ func (c *CrossModel) keyLines(keys string) []string {
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.
 func (c *CrossModel) frame(header string, body []string, keys string) string {
 	w, h := max(c.width, 20), max(c.height, 6)
-	out := []string{stHeader.Render(cut(header, w)), rule("", w)}
+	out := append([]string{stHeader.Render(cut(header, w))}, c.hereLines(w)...)
+	out = append(out, rule("", w))
 	var bottom []string
 	bottom = append(bottom, rule("", w))
 	switch {
