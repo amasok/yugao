@@ -20,7 +20,7 @@ type firstBlocked struct {
 	calls int
 }
 
-func (f *firstBlocked) Worktrees(ctx context.Context, name, dir string) (Worktrees, error) {
+func (f *firstBlocked) Worktrees(ctx context.Context, name string, dir []string) (Worktrees, error) {
 	f.mu.Lock()
 	f.calls++
 	first := f.calls == 1

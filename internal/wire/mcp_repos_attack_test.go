@@ -123,7 +123,7 @@ func TestMCPReposAttackGuardLinks(t *testing.T) {
 				t.Fatal(err)
 			}
 			reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
-			if err := reg.SetWorktrees(f.web, wts, false); err != nil {
+			if err := reg.SetWorktrees(f.web, workspace.Places{wts}, false); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -178,7 +178,7 @@ func TestMCPReposAttackHomelessWorktrees(t *testing.T) {
 	t.Parallel()
 	f := newMCPFix(t, `"acme/web"`)
 	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
-	if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/web", Path: f.web}).Key(), "~/wt", false); err != nil {
+	if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/web", Path: f.web}).Key(), workspace.Places{"~/wt"}, false); err != nil {
 		t.Fatal(err)
 	}
 	if m := f.repos(t); !m.Enabled() {

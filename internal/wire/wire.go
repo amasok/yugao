@@ -170,7 +170,7 @@ func (o options) configDir() string { return xdg.ConfigDir(o.env) }
 
 // registry is the global registration (repos.toml) of o's environment.
 func (o options) registry() *workspace.Registry {
-	return workspace.NewRegistry(o.configDir(), o.home)
+	return workspace.NewRegistry(o.configDir(), o.home).WithStateDir(stateDirOf(o))
 }
 
 // newClient is the GitHub client every Sender and Importer is given: WithGitHubClient's,

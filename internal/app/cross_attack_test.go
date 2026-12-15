@@ -431,7 +431,7 @@ func (errFolders) Remove(context.Context, string) error { return fmt.Errorf("boo
 func (errFolders) SetWorktrees(context.Context, string) error {
 	return fmt.Errorf("boom")
 }
-func (errFolders) Worktrees(context.Context, string, string) (Worktrees, error) {
+func (errFolders) Worktrees(context.Context, string, []string) (Worktrees, error) {
 	return Worktrees{}, fmt.Errorf("boom")
 }
 

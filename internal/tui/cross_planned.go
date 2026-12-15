@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -42,30 +43,54 @@ type planAsk struct {
 	create bool // the repository has no store: it is made
 }
 
+// placeForm is the form of the repository whose places p sets (openspec/changes/
+// mcp-repos-bare design-mcp.md 4.1).
+type placeForm int
+
+const (
+	placeNormal placeForm = iota // one place relative to the repository
+	placeBare12                  // a bare .git or .bare: right under it always, and places written
+	placeBare3                   // a bare name.git: absolute places only
+)
+
 // placeInput is p's entry of the worktrees' place.
 type placeInput struct {
 	text string
 	// key is the registered repository whose own place p sets (openspec/changes/
 	// ghq-anywhere design-tui.md 4 章); "" for P, the default of every repository.
 	key string
-	// abs: the repository is a bare name.git, whose place is an absolute path.
-	abs bool
+	// form is the repository's form (placeNormal for P).
+	form placeForm
+	// orig are the places when p was pressed: enter on them unchanged writes nothing.
+	orig []string
+	// mcpFor is the text whose saving was said to stop [mcp] repos: enter on it again saves.
+	mcpFor string
 }
 
-// The texts of p (design-tui.md 4 章).
+// The texts of p (design-tui.md 4 章, mcp-repos-bare design-mcp.md 4.1).
 var (
-	tRepoPlaceTitle = i18n.New(" %s の PR 予定の場所: worktree を置くフォルダ (リポジトリの中の相対パス)", " Planned PRs' place of %s: the folder of its worktrees (relative to the repository)")
-	tRepoPlaceAbs   = i18n.New(" %s の PR 予定の場所: worktree を置くフォルダ (絶対パス)", " Planned PRs' place of %s: the folder of its worktrees (an absolute path)")
-	tRepoPlaceEmpty = i18n.New(" 空にすると既定に戻します (P で決めた場所。bare の .git・.bare の形はリポジトリの直下)。", " Empty puts the default back (the place set with P; right under the repository for a bare .git or .bare).")
-	tRepoPlaceSaved = i18n.New(" 設定 (%s) に保存し、リポジトリと worktree には何も書きません。", " It is saved in the settings (%s); nothing is written to the repository or its worktrees.")
-	tRepoPlaceSet   = i18n.New("%s の PR 予定の場所を %s にしました", "the planned PRs' place of %s is now %s")
-	tRepoPlaceReset = i18n.New("%s の PR 予定の場所を既定に戻しました", "the planned PRs' place of %s is the default again")
-	tRepoPlaceKeys  = i18n.New("enter 保存  esc やめる", "enter save  esc cancel")
-	tRepoPlaceRow   = i18n.New("リポジトリの行の上で押してください (P は全体の既定)", "press it on a repository's row (P sets the default of all)")
+	tRepoPlaceTitle   = i18n.New(" %s の PR 予定の場所: worktree を置くフォルダ (リポジトリの中の相対パス)", " Planned PRs' place of %s: the folder of its worktrees (relative to the repository)")
+	tRepoPlaceAbs     = i18n.New(" %s の worktree の置き場所: worktree を置くフォルダ (絶対パス、, で区切って %d か所まで)", " Places of %s's worktrees: the folders of its worktrees (absolute paths, up to %d, separated by ,)")
+	tRepoPlaceBare    = i18n.New(" %[1]s の worktree の置き場所 (%[1]s の直下はいつも探します。足す場所を , で区切って書きます)", " Places of %[1]s's worktrees (right under %[1]s is always looked in; write the places to add, separated by ,)")
+	tRepoPlaceBareTip = i18n.New("   相対は %s の下、絶対パスも書けます (%d か所まで)", "   relative ones are under %s; absolute paths may be written too (up to %d)")
+	tRepoPlaceOld     = i18n.New(" 2 か所以上を保存すると、古い yugao では登録を読めなくなります", " With 2 places or more saved, an older yugao cannot read the registration")
+	tRepoPlaceMCPOff  = i18n.New(" この置き場所では MCP の [mcp] repos が使えなくなります (もう一度 enter で保存)", " With these places the MCP server's [mcp] repos can no longer be used (enter again saves)")
+	tRepoPlaceEmpty   = i18n.New(" 空にすると既定に戻します (P で決めた場所。bare の .git・.bare の形はリポジトリの直下)。", " Empty puts the default back (the place set with P; right under the repository for a bare .git or .bare).")
+	tRepoPlaceSaved   = i18n.New(" 設定 (%s) に保存し、リポジトリと worktree には何も書きません。", " It is saved in the settings (%s); nothing is written to the repository or its worktrees.")
+	tRepoPlaceSet     = i18n.New("%s の PR 予定の場所を %s にしました", "the planned PRs' place of %s is now %s")
+	tRepoPlaceReset   = i18n.New("%s の PR 予定の場所を既定に戻しました", "the planned PRs' place of %s is the default again")
+	tRepoPlaceSame    = i18n.New("置き場所は変わっていません", "the places are unchanged")
+	tRepoPlaceKeys    = i18n.New("enter 保存  esc やめる", "enter save  esc cancel")
+	tRepoPlaceRow     = i18n.New("リポジトリの行の上で押してください (P は全体の既定)", "press it on a repository's row (P sets the default of all)")
+	tRepoPlaceCLI     = i18n.New("この置き場所は CLI で直してください (yugao repos set-worktrees)", "fix these places with the CLI (yugao repos set-worktrees)")
+	tRepoPlaceBlank   = i18n.New("空の置き場所があります (, の間に場所を書いてください)", "a place is empty (write one between the commas)")
+	tRepoPlaceOne     = i18n.New("ふつうの形の置き場所は 1 か所です", "a normal repository has one place")
+	tPlacesUnusable   = i18n.New("使えない置き場所 %d", "%d unusable places")
 )
 
-// askRepoPlace is p: the entry of the place of the registered repository key's worktrees,
-// with its value now (design-tui.md 4 章).
+// askRepoPlace is p: the entry of the places of the registered repository key's
+// worktrees, with their value now joined with ", " (design-mcp.md 4.1). Places that ,
+// cannot give back as they are (holding , or spaces around) are left to the CLI.
 func (c *CrossModel) askRepoPlace(key string) tea.Cmd {
 	if c.reg.Refused != "" {
 		c.status, c.isErr = c.reg.Refused, true
@@ -75,26 +100,112 @@ func (c *CrossModel) askRepoPlace(key string) tea.Cmd {
 		return nil
 	}
 	for _, r := range c.reg.Repos {
-		if key != "" && r.RepoKey() == key {
-			c.place = &placeInput{key: key, text: r.Worktrees, abs: r.Form == app.FormBare && r.NeedsPlace}
-			return nil
+		if key == "" || r.RepoKey() != key {
+			continue
 		}
+		for _, p := range r.Worktrees {
+			if strings.Contains(p, ",") || strings.TrimSpace(p) != p {
+				c.status, c.isErr = tRepoPlaceCLI.In(c.lang), true
+				return nil
+			}
+		}
+		form := placeNormal
+		switch {
+		case r.Form == app.FormBare && r.NeedsPlace:
+			form = placeBare3
+		case r.Form == app.FormBare:
+			form = placeBare12
+		}
+		c.place = &placeInput{key: key, text: strings.Join(r.Worktrees, ", "), form: form, orig: slices.Clone(r.Worktrees)}
+		return nil
 	}
 	c.setStatus(tRepoPlaceRow.In(c.lang))
 	return nil
 }
 
-// writeRepoPlace writes the place of key's worktrees (dir, "" the default) and reads the
+// splitPlaces are the places written in text, separated by , with the spaces around
+// them taken (none for an empty text); ok is false when one is empty.
+func splitPlaces(text string) (places []string, ok bool) {
+	if strings.TrimSpace(text) == "" {
+		return nil, true
+	}
+	for _, p := range strings.Split(text, ",") {
+		p = strings.TrimSpace(p)
+		if p == "" {
+			return nil, false
+		}
+		places = append(places, p)
+	}
+	return places, true
+}
+
+// placeEnter is enter on a repository's places: they are checked (app.Cross.
+// CheckRepoWorktrees) and written, once more enter was pressed when saving them stops
+// [mcp] repos. Unchanged places write nothing.
+func (c *CrossModel) placeEnter(p *placeInput) tea.Cmd {
+	places, ok := splitPlaces(p.text)
+	switch {
+	case !ok:
+		c.status, c.isErr = tRepoPlaceBlank.In(c.lang), true
+		return nil
+	case p.form == placeNormal && len(places) > 1:
+		c.status, c.isErr = tRepoPlaceOne.In(c.lang), true
+		return nil
+	case slices.Equal(places, p.orig):
+		c.place = nil
+		c.setStatus(tRepoPlaceSame.In(c.lang))
+		return nil
+	case p.mcpFor != "" && p.mcpFor == p.text:
+		c.place = nil
+		return c.writeRepoPlace(p.key, places)
+	}
+	cross, gen, ctx, key, text := c.opt.Cross, c.gen, c.ctx, p.key, p.text
+	return func() tea.Msg {
+		chk, err := cross.CheckRepoWorktrees(ctx, me, key, places)
+		return placeCheckedMsg{gen: gen, key: key, text: text, places: places, check: chk, err: err}
+	}
+}
+
+// placeCheckedMsg is places checked before they are written.
+type placeCheckedMsg struct {
+	gen       int
+	key, text string
+	places    []string
+	check     app.PlaceCheck
+	err       error
+}
+
+// gotPlaceChecked writes the places checked, unless the entry changed meanwhile; saving
+// them stopping [mcp] repos is said first, for enter again.
+func (c *CrossModel) gotPlaceChecked(msg placeCheckedMsg) tea.Cmd {
+	p := c.place
+	if msg.gen != c.gen || p == nil || p.key != msg.key || p.text != msg.text {
+		return nil
+	}
+	switch {
+	case msg.err != nil:
+		c.status, c.isErr = i18n.Message(c.lang, msg.err), true
+		return nil
+	case msg.check.MCPOff:
+		p.mcpFor = p.text
+		c.status, c.isErr = strings.TrimSpace(tRepoPlaceMCPOff.In(c.lang)), true
+		return nil
+	}
+	c.place = nil
+	return c.writeRepoPlace(msg.key, msg.places)
+}
+
+// writeRepoPlace writes the places of key's worktrees (none: the default) and reads the
 // registration again.
-func (c *CrossModel) writeRepoPlace(key, dir string) tea.Cmd {
+func (c *CrossModel) writeRepoPlace(key string, places []string) tea.Cmd {
 	cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
 	name := c.repoLabel(key, "")
 	done := tRepoPlaceReset.F(c.lang, name)
-	if dir != "" {
-		done = tRepoPlaceSet.F(c.lang, name, termsafe.Visible(dir))
+	if len(places) > 0 {
+		done = tRepoPlaceSet.F(c.lang, name, termsafe.Visible(strings.Join(places, ", ")))
 	}
 	return func() tea.Msg {
-		err := cross.SetRepoWorktrees(ctx, me, key, dir)
+		err := cross.SetRepoWorktrees(ctx, me, key, places)
 		return crossWriteMsg{gen: gen, status: done, err: err}
 	}
 }
@@ -241,6 +352,9 @@ func plannedNoteText(n readmodel.PlannedNote) string {
 	if n.More > 0 {
 		s = append(s, "ほか "+countWord(n.More)+" 件")
 	}
+	if n.Unusable > 0 {
+		s = append(s, tPlacesUnusable.F(i18n.Default(), n.Unusable))
+	}
 	return strings.Join(s, "・")
 }
 
@@ -339,8 +453,7 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 	case "enter":
 		dir := strings.TrimSpace(p.text)
 		if p.key != "" {
-			c.place = nil
-			return c.writeRepoPlace(p.key, dir)
+			return c.placeEnter(p)
 		}
 		if dir == "" {
 			c.status, c.isErr = "場所を入れてください (P で出さないようにできます)", true
@@ -354,7 +467,7 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 	default:
 		limit := maxPlaceRunes
-		if p.abs {
+		if p.form != placeNormal {
 			limit = maxAbsPlaceRunes
 		}
 		if k.Text != "" && len([]rune(p.text)) < limit {
@@ -369,12 +482,23 @@ func (c *CrossModel) renderPlace() string {
 	if p := c.place; p.key != "" {
 		name := c.repoLabel(p.key, "")
 		title := tRepoPlaceTitle.F(c.lang, name)
-		if p.abs {
-			title = tRepoPlaceAbs.F(c.lang, name)
+		var tip []string
+		switch p.form {
+		case placeBare3:
+			title = tRepoPlaceAbs.F(c.lang, name, app.MaxRepoPlaces)
+		case placeBare12:
+			title = tRepoPlaceBare.F(c.lang, name)
+			tip = append(tip, tRepoPlaceBareTip.F(c.lang, name, app.MaxRepoPlaces))
 		}
-		body := []string{title, "", "   > " + p.text + "▏", "",
-			tRepoPlaceEmpty.In(c.lang),
-			tRepoPlaceSaved.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile)))}
+		body := append([]string{title, "", "   > " + p.text + "▏"}, tip...)
+		if places, _ := splitPlaces(p.text); len(places) > 1 && p.form != placeNormal {
+			body = append(body, stWarn.Render(tRepoPlaceOld.In(c.lang)))
+		}
+		if p.mcpFor != "" && p.mcpFor == p.text {
+			body = append(body, stWarn.Render(tRepoPlaceMCPOff.In(c.lang)))
+		}
+		body = append(body, "", tRepoPlaceEmpty.In(c.lang),
+			tRepoPlaceSaved.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile))))
 		return c.frame(c.header(max(c.width, 20)), body, tRepoPlaceKeys.In(c.lang))
 	}
 	body := []string{

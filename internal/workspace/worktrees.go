@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -51,6 +52,9 @@ type Worktrees struct {
 	// Excluded are the folders that did not check out; NoBranch those whose HEAD names
 	// no branch (detached); More those beyond MaxWorktrees or the time.
 	Excluded, NoBranch, More int
+	// Unusable is how many places written were left out as of the wrong form, a link,
+	// another's or unreadable (openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	Unusable int
 	// Head is the branch a bare repository's G/HEAD names ("" for the normal form, or when
 	// it cannot be read): its worktree is not a planned PR (Planned).
 	Head string
@@ -87,65 +91,127 @@ func (f *Folder) worktrees(name, dir string) (Worktrees, error) {
 	}
 	// dir is relative (ValidWorktrees), so it is never form 3's absolute place: the home and
 	// settings' folders are not needed to check it.
-	return f.p.findWorktrees(f.RepoDir(name), dir, "", "")
+	return f.p.findWorktrees(f.RepoDir(name), Places{dir}, "", "", "")
 }
 
 // RepoWorktrees looks for the worktrees of the repository at dir (P, of any form, found
-// again as FindRepo finds it) under place, for at most a second (design-bare.md 2 章):
-//   - the normal form: place relative to P (ValidWorktrees), required;
-//   - forms 1 and 2: "" or "." for right under P (the entry's place, when one is set, wins);
-//   - form 3: an absolute path (2.1), required.
+// again as FindRepo finds it) in places, for at most a second in all
+// (openspec/changes/mcp-repos-bare design.md 1・3 章):
+//   - the normal form: one place relative to P (ValidWorktrees), required;
+//   - forms 1 and 2: always right under P, then the places written ("." is right under P;
+//     relative to P, or absolute);
+//   - form 3: the absolute places written, at least one.
 //
-// For the bare forms Head is the branch G/HEAD names (design-bare.md 3 章). No place
-// there is no worktree, and no error. Its errors spell no path. home (the user's home
-// folder) and configDir (the settings' folder) are refused as form 3's place ("": none).
-func RepoWorktrees(dir, place, home, configDir string) (Worktrees, error) {
-	w, err := osProbe().findWorktrees(dir, place, home, configDir)
+// For the bare forms Head is the branch G/HEAD names (design-bare.md 3 章). A place not
+// there has no worktree, and is no error; one of the wrong form, a link, another's or
+// unreadable is left out and counted in Unusable. Its errors spell no path. home (the
+// user's home folder) and configDir (the settings' folder) are refused as an absolute
+// place, and so is one that holds them ("": none).
+func RepoWorktrees(dir string, places Places, home, configDir string) (Worktrees, error) {
+	w, err := osProbe().findWorktrees(dir, places, home, configDir, "")
 	return w, worktreesErr(err)
 }
 
-// RepoWorktrees is RepoWorktrees with r's home folder and settings' folder.
-func (r *Registry) RepoWorktrees(dir, place string) (Worktrees, error) {
-	w, err := r.p.findWorktrees(dir, place, r.home, r.dir)
+// RepoWorktrees is RepoWorktrees with r's home folder, settings' folder and state folder.
+func (r *Registry) RepoWorktrees(dir string, places Places) (Worktrees, error) {
+	w, err := r.p.findWorktrees(dir, places, r.home, r.dir, r.state)
 	return w, worktreesErr(err)
 }
 
-func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, error) {
+// wtPlace is a place worktrees are looked for in.
+type wtPlace struct {
+	dir string // as spelt (absolute)
+	rel string // as written when relative to P ("" right under P, or absolute)
+	abs bool   // written as an absolute path: read as design.md 3 章 の 5 says
+	fi  fs.FileInfo
+}
+
+// places are the places of repository r at dir to look in (design.md 3 章 の 2), in order,
+// the same folder once, and how many were left out (Unusable). A form the places do not
+// fit is an error.
+func (pr *probe) places(r Found, dir string, places Places, home string, refused []string) ([]wtPlace, int, error) {
+	switch {
+	case len(places) > MaxPlaces:
+		return nil, 0, &RepoError{tWorktreesUnusable}
+	case r.Form == FormNameGit && len(places) == 0:
+		return nil, 0, &RepoError{tNoPlace}
+	case !r.Form.Bare() && (len(places) != 1 || !ValidWorktrees(places[0])):
+		return nil, 0, &RepoError{tWorktreesUnusable}
+	}
+	var list []wtPlace
+	if r.Form.Bare() && r.Form != FormNameGit {
+		fi, err := os.Lstat(dir)
+		if err != nil {
+			return nil, 0, err
+		}
+		list = append(list, wtPlace{dir: dir, fi: fi})
+	}
+	unusable := 0
+	for _, p := range places {
+		pl, ok, err := pr.place(r, dir, p, home, refused)
+		if err != nil {
+			unusable++
+			continue
+		}
+		if !ok || slices.ContainsFunc(list, func(o wtPlace) bool { return os.SameFile(o.fi, pl.fi) }) {
+			continue
+		}
+		list = append(list, pl)
+	}
+	if r.Form == FormNameGit && len(list) == 0 && unusable > 0 {
+		return nil, unusable, &RepoError{tWorktreesUnusable}
+	}
+	return list, unusable, nil
+}
+
+// place is the place p written for repository r at dir: ok is false when it is not there,
+// or is not a place of the user's when relative (no worktree is looked for there, as
+// before); an error is a place left out (Unusable).
+func (pr *probe) place(r Found, dir, p, home string, refused []string) (wtPlace, bool, error) {
+	switch {
+	case p == ".":
+		if !r.Form.Bare() || r.Form == FormNameGit {
+			return wtPlace{}, false, &RepoError{tWorktreesUnusable}
+		}
+		return wtPlace{}, false, nil // right under P, looked in always
+	case filepath.IsAbs(p) || r.Form == FormNameGit:
+		fi, err := pr.absPlace(p, home, refused...)
+		if err != nil || fi == nil {
+			return wtPlace{}, false, err
+		}
+		return wtPlace{dir: p, abs: true, fi: fi}, true, nil
+	case !ValidWorktrees(p):
+		return wtPlace{}, false, &RepoError{tWorktreesUnusable}
+	}
+	place := dir
+	var fi fs.FileInfo
+	for _, e := range strings.Split(p, "/") {
+		place = filepath.Join(place, e)
+		var err error
+		fi, err = os.Lstat(place)
+		if errors.Is(err, fs.ErrNotExist) {
+			return wtPlace{}, false, nil
+		}
+		if err != nil {
+			return wtPlace{}, false, err
+		}
+		if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !pr.mine(fi) {
+			return wtPlace{}, false, nil // not a place of the user's: no worktree is looked for there
+		}
+	}
+	return wtPlace{dir: place, rel: p, fi: fi}, true, nil
+}
+
+func (pr *probe) findWorktrees(dir string, places Places, home, configDir, stateDir string) (Worktrees, error) {
 	var out Worktrees
 	r, err := pr.findRepo(dir)
 	if err != nil {
 		return out, err
 	}
-	var place string
-	switch {
-	case r.Form == FormNameGit:
-		if rel == "" {
-			return out, &RepoError{tNoPlace}
-		}
-		ok, err := pr.absPlace(rel, home, configDir)
-		if err != nil || !ok {
-			return out, err
-		}
-		place = rel
-	case r.Form.Bare() && (rel == "" || rel == "."):
-		place = dir
-	case !ValidWorktrees(rel):
-		return out, &RepoError{tWorktreesUnusable}
-	default:
-		place = dir
-		for _, p := range strings.Split(rel, "/") {
-			place = filepath.Join(place, p)
-			fi, err := os.Lstat(place)
-			if errors.Is(err, fs.ErrNotExist) {
-				return out, nil
-			}
-			if err != nil {
-				return out, err
-			}
-			if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() || !pr.mine(fi) {
-				return out, nil // not a place of the user's: no worktree is looked for there
-			}
-		}
+	list, unusable, err := pr.places(r, dir, places, home, []string{configDir, stateDir})
+	out.Unusable = unusable
+	if err != nil {
+		return out, err
 	}
 	if pr.resolved != nil {
 		pr.resolved()
@@ -173,52 +239,137 @@ func (pr *probe) findWorktrees(dir, rel, home, configDir string) (Worktrees, err
 	if r.Form.Bare() {
 		out.Head = pr.headBranch(g)
 	}
-	names, more, err := readNames(place)
-	if err != nil {
-		return out, err
-	}
-	out.More = more
-	b := wtBase{g: g, gfi: gfi, gits: []string{g, r.Common.String()}, places: []string{place}}
-	// Form 3's place is absolute with no link in it (absPlace): it is its real path.
-	if r.Form != FormNameGit {
-		rp := real
-		if place != dir {
-			rp = filepath.Join(real, filepath.FromSlash(rel))
-		}
-		if rp != place {
-			b.places = append(b.places, rp)
-		}
-	}
-	// The bare repository itself when it is right under the place (form 2's gitdir).
-	skip := ""
-	if filepath.Dir(r.Common.String()) == place {
-		skip = filepath.Base(r.Common.String())
-	}
+	gits := []string{g, r.Common.String()}
 	deadline := time.Now().Add(pr.budget)
-	for _, n := range names {
-		if n == skip || strings.EqualFold(n, ".git") {
-			continue
+	for i, pl := range list {
+		var names []string
+		var more int
+		if pl.abs {
+			names, more, err = pr.readCandidates(pl, gits, deadline)
+		} else {
+			names, more, err = readNames(pl.dir)
 		}
-		if len(out.List)+out.Excluded+out.NoBranch >= MaxWorktrees || time.Now().After(deadline) {
-			out.More++
-			continue
-		}
-		switch branch, err := pr.worktreeBranch(b, filepath.Join(place, n), n); {
-		case errors.Is(err, errNoBranch):
-			out.NoBranch++
-		case err != nil:
-			out.Excluded++
-		default:
-			d := path.Join(rel, n)
-			if r.Form == FormNameGit {
-				d = filepath.Join(place, n)
-			} else if rel == "" {
-				d = n
+		if err != nil {
+			if !r.Form.Bare() || (i == 0 && pl.rel == "" && !pl.abs) {
+				return out, err // the normal form's one place, or P itself
 			}
-			out.List = append(out.List, Worktree{Dir: d, Branch: branch})
+			out.Unusable++
+			continue
+		}
+		out.More += more
+		b := wtBase{g: g, gfi: gfi, gits: gits, places: []string{pl.dir}}
+		// An absolute place has no link in it (absPlace): it is its real path.
+		if !pl.abs {
+			rp := real
+			if pl.rel != "" {
+				rp = filepath.Join(real, filepath.FromSlash(pl.rel))
+			}
+			if rp != pl.dir {
+				b.places = append(b.places, rp)
+			}
+		}
+		// The bare repository itself when it is right under the place (form 2's gitdir).
+		skip := ""
+		if filepath.Dir(r.Common.String()) == pl.dir {
+			skip = filepath.Base(r.Common.String())
+		}
+		for _, n := range names {
+			if n == skip || strings.EqualFold(n, ".git") {
+				continue
+			}
+			if len(out.List)+out.Excluded+out.NoBranch >= MaxWorktrees || time.Now().After(deadline) {
+				out.More++
+				continue
+			}
+			switch branch, err := pr.worktreeBranch(b, filepath.Join(pl.dir, n), n); {
+			case errors.Is(err, errNoBranch):
+				out.NoBranch++
+			case err != nil:
+				out.Excluded++
+			default:
+				d := n
+				switch {
+				case pl.abs:
+					d = filepath.Join(pl.dir, n)
+				case pl.rel != "":
+					d = path.Join(pl.rel, n)
+				}
+				out.List = append(out.List, Worktree{Dir: d, Branch: branch})
+			}
 		}
 	}
 	return out, nil
+}
+
+// readCandidates are the names in the absolute place pl, sorted, of the folders (not
+// links) whose .git is a regular file whose gitdir line is spelt as a record of the git
+// folder gits name (design.md 3 章 の 5), of at most worktreesCounted entries read, and
+// how many more may be (1 when there are more entries, or the time ran out). Nothing
+// else is checked here, and nothing spelt in a file is looked at: those found are checked
+// as every worktree is (worktreeBranch).
+func (pr *probe) readCandidates(pl wtPlace, gits []string, deadline time.Time) ([]string, int, error) {
+	root, err := openRootAt(pl.dir, pl.fi)
+	if err != nil {
+		return nil, 0, err
+	}
+	defer root.Close()
+	d, err := root.Open(".")
+	if err != nil {
+		return nil, 0, err
+	}
+	defer d.Close()
+	var names []string
+	more, read := 0, 0
+	for read < worktreesCounted {
+		es, rerr := d.ReadDir(min(worktreesRead, worktreesCounted-read))
+		read += len(es)
+		for _, e := range es {
+			n := e.Name()
+			if strings.HasPrefix(n, ".") || e.Type()&fs.ModeSymlink != 0 || !e.IsDir() {
+				continue // a link is not followed (/net/<host>, /Volumes)
+			}
+			names = append(names, n)
+		}
+		if errors.Is(rerr, io.EOF) || (rerr == nil && len(es) == 0) {
+			break
+		}
+		if rerr != nil {
+			return nil, 0, rerr
+		}
+	}
+	if read >= worktreesCounted {
+		if extra, _ := d.ReadDir(1); len(extra) > 0 {
+			more = 1
+		}
+	}
+	sort.Strings(names)
+	var out []string
+	for _, n := range names {
+		if time.Now().After(deadline) {
+			return out, more + 1, nil
+		}
+		if !ValidName(n) {
+			continue
+		}
+		fi, err := root.Lstat(n)
+		if err != nil || fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
+			continue
+		}
+		b, _, err := pr.readSmallIn(root, filepath.Join(n, ".git"), maxGitfile)
+		if err != nil {
+			continue
+		}
+		p, ok := oneLine(b, "gitdir: ")
+		if !ok {
+			continue
+		}
+		p = resolveIn(filepath.Join(pl.dir, n), p)
+		if id := filepath.Base(p); !ValidName(id) || !spelt(p, gits, "worktrees", id) {
+			continue
+		}
+		out = append(out, n)
+	}
+	return out, more, nil
 }
 
 // realBelow is dir (checked with Lstat, not a link) as a real path: the links of the
@@ -235,35 +386,102 @@ func realBelow(dir string) (string, error) {
 	return filepath.Join(up, filepath.Base(abs)), nil
 }
 
-// absPlace checks form 3's place p (design-bare.md 2.1): absolute, as filepath.Clean
-// spells it, of visible characters, not /, the home folder, nor the settings' folder or
-// inside it, every element a folder that is not a link, the last one the user's. A place
-// not made yet is no place (false, no error); one of the wrong form is a *RepoError.
-// home is the user's home folder and configDir the settings' folder ("": none).
-func (pr *probe) absPlace(p, home, configDir string) (bool, error) {
-	if !validAbsPathSyntax(p) || isHome(p, home) || inDir(p, configDir) {
-		return false, &RepoError{tWorktreesUnusable}
+// absPlace checks an absolute place p (design-bare.md 2.1, openspec/changes/
+// mcp-repos-bare design.md 2・3 章): absolute, as filepath.Clean spells it, of visible
+// characters, not /, the home folder, nor one of the refused folders (the settings' and
+// the state's), inside one or holding one, every element a folder that is not a link, the
+// last one the user's. It gives the last element as looked at; a place not made yet is no
+// place (nil, no error); one of the wrong form is a *RepoError. home is the user's home
+// folder ("": none; so is a refused folder "").
+func (pr *probe) absPlace(p, home string, refused ...string) (fs.FileInfo, error) {
+	if !validAbsPlace(p, home, refused...) {
+		return nil, &RepoError{tWorktreesUnusable}
 	}
 	var elems []string
 	for q := p; filepath.Dir(q) != q; q = filepath.Dir(q) {
 		elems = append(elems, q)
 	}
+	var fi fs.FileInfo
 	for i := len(elems) - 1; i >= 0; i-- {
-		fi, err := os.Lstat(elems[i])
+		var err error
+		fi, err = os.Lstat(elems[i])
 		if errors.Is(err, fs.ErrNotExist) {
-			return false, nil
+			return nil, nil
 		}
 		if err != nil {
-			return false, err
+			return nil, err
 		}
 		if fi.Mode()&fs.ModeSymlink != 0 || !fi.IsDir() {
-			return false, &RepoError{tWorktreesUnusable}
+			return nil, &RepoError{tWorktreesUnusable}
 		}
 		if i == 0 && !pr.mine(fi) {
-			return false, &RepoError{tWorktreesUnusable}
+			return nil, &RepoError{tWorktreesUnusable}
 		}
 	}
-	return true, nil
+	return fi, nil
+}
+
+// validAbsPlace reports whether p is spelt as an absolute place may be: validAbsPathSyntax,
+// not the home folder, neither inside nor holding one of the refused folders.
+func validAbsPlace(p, home string, refused ...string) bool {
+	if !validAbsPathSyntax(p) || isHome(p, home) {
+		return false
+	}
+	for _, d := range refused {
+		if inDir(p, d) || holds(p, d) {
+			return false
+		}
+	}
+	return true
+}
+
+// holds reports whether the folder p (or its real path) holds dir (or its real path).
+func holds(p, dir string) bool {
+	if dir == "" {
+		return false
+	}
+	rp := realPath(p)
+	for _, d := range []string{dir, realPath(dir)} {
+		if within(d, p) || within(d, rp) {
+			return true
+		}
+	}
+	return false
+}
+
+// ErrPlaceMany is more places than MaxPlaces, ErrPlaceForm places that do not fit the
+// repository's form (design.md 1・2 章): the caller shows its own words for them.
+var (
+	ErrPlaceMany = i18n.Errorf(tPlaceMany, MaxPlaces)
+	ErrPlaceForm = i18n.Errorf(tPlaceForm)
+)
+
+// CheckPlaces checks places before they are written for a repository of form
+// (design.md 2 章): none is the default again; at most MaxPlaces (ErrPlaceMany), each of
+// the form ValidEntryWorktrees says and not "" (tBadWorktrees); the normal form takes one
+// relative place, form 3 absolute ones only (ErrPlaceForm); an absolute place may not be
+// the home folder nor be inside or hold the settings' or the state's folder
+// (tWorktreesUnusable). Nothing is looked at but the paths' spelling (and their links).
+func CheckPlaces(form Form, places Places, home, configDir, stateDir string) error {
+	if len(places) > MaxPlaces {
+		return ErrPlaceMany
+	}
+	for _, p := range places {
+		if p == "" || !ValidEntryWorktrees(p, home) {
+			return i18n.Errorf(tBadWorktrees, termsafe.Visible(p))
+		}
+	}
+	for _, p := range places {
+		switch {
+		case !form.Bare() && (len(places) > 1 || !ValidWorktrees(p)):
+			return ErrPlaceForm
+		case form == FormNameGit && !filepath.IsAbs(p):
+			return ErrPlaceForm
+		case filepath.IsAbs(p) && !validAbsPlace(p, home, configDir, stateDir):
+			return &RepoError{tWorktreesUnusable}
+		}
+	}
+	return nil
 }
 
 // headBranch is the branch G/HEAD names (at most 256 bytes, "ref: refs/heads/<b>"), ""

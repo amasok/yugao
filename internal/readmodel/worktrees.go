@@ -14,6 +14,9 @@ type RepoWorktrees struct {
 	// Excluded are the folders that did not check out or name no branch; More those
 	// beyond the bounds.
 	Excluded, More int
+	// Unusable are the places written that were left out (a link, another's, unreadable;
+	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	Unusable int
 	// Head is the branch the bare repository's HEAD names ("" when not read).
 	Head termsafe.Text
 	// Store is its store as read only to read: Status (CrossOK, CrossNoData, …), Version

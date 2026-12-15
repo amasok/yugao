@@ -29,10 +29,10 @@ type checkFolders struct {
 	asked []string // key + " " + dir
 }
 
-func (c *checkFolders) Worktrees(_ context.Context, key, dir string) (Worktrees, error) {
+func (c *checkFolders) Worktrees(_ context.Context, key string, dir []string) (Worktrees, error) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.asked = append(c.asked, key+" "+dir)
+	c.asked = append(c.asked, key+" "+strings.Join(dir, "|"))
 	return c.wts[key], nil
 }
 
@@ -184,7 +184,7 @@ func TestCheckPlannedAttackNoPlace(t *testing.T) {
 	if len(f.asked) != 0 {
 		t.Errorf("worktrees looked for: %v", f.asked)
 	}
-	f.reg.Repos[1] = RegisteredRepo{Name: "web", Worktrees: ".w"}
+	f.reg.Repos[1] = RegisteredRepo{Name: "web", Worktrees: []string{".w"}}
 	_ = c.CheckPlanned(ctx, "web", ".worktrees/search", "feat/search")
 	if len(f.asked) != 1 || f.asked[0] != "web .w" {
 		t.Errorf("asked = %v", f.asked)

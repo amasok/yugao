@@ -304,7 +304,9 @@ func TestAttackReposJSONHasNoLocalPath(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := s.SetPlace(ctx, &p, abs, true); err != nil {
+	// An absolute place written by hand (a normal repository may not take one from p or
+	// set-worktrees: openspec/changes/mcp-repos-bare design.md 2 章): still not given.
+	if err := s.reg.SetWorktrees(p.Key, workspace.Places{abs}, true); err != nil {
 		t.Fatal(err)
 	}
 	l, err := s.List(ctx)
@@ -374,7 +376,7 @@ func TestAttackReposPickAndPlaceBadArgs(t *testing.T) {
 		}
 	}
 	for _, dir := range []string{"..", "../x", "a/../../b", "a\nb", "/"} {
-		if err := s.SetPlace(ctx, nil, dir, true); err == nil {
+		if err := s.SetPlace(ctx, nil, []string{dir}, true); err == nil {
 			t.Errorf("SetPlace(%q) succeeded", dir)
 		}
 	}

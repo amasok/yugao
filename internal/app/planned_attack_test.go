@@ -26,7 +26,7 @@ type slowFolders struct {
 }
 
 func (s *slowFolders) Load(context.Context) (Registration, error) { return s.reg, nil }
-func (s *slowFolders) Worktrees(_ context.Context, name, _ string) (Worktrees, error) {
+func (s *slowFolders) Worktrees(_ context.Context, name string, _ []string) (Worktrees, error) {
 	s.calls.Add(1)
 	if s.wait != nil {
 		time.Sleep(s.wait(name))
@@ -175,7 +175,7 @@ type blockingNamed struct {
 	block chan struct{}
 }
 
-func (b *blockingNamed) Worktrees(ctx context.Context, name, dir string) (Worktrees, error) {
+func (b *blockingNamed) Worktrees(ctx context.Context, name string, dir []string) (Worktrees, error) {
 	if name == b.hang {
 		<-b.block
 	}

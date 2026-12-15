@@ -59,7 +59,7 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	clock := app.SystemClock{}
 	cross := app.NewCross(
-		registryAdapter{book: book},
+		registryAdapter{book: book, places: &placeChecker{o: o}},
 		registryPeeker{book: book, clock: clock},
 		othersReader{reader},
 		registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply},
@@ -73,13 +73,14 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 }
 
 var (
-	_ app.Registry    = registryAdapter{}
-	_ app.Peeker      = registryPeeker{}
-	_ app.HeadsPeeker = registryPeeker{}
-	_ app.OthersPRs   = othersReader{}
-	_ app.OthersReady = othersReader{}
-	_ app.Syncers     = registrySyncers{}
-	_ app.Git         = app.NoGit{}
+	_ app.Registry            = registryAdapter{}
+	_ app.RepoWorktreesSetter = registryAdapter{}
+	_ app.Peeker              = registryPeeker{}
+	_ app.HeadsPeeker         = registryPeeker{}
+	_ app.OthersPRs           = othersReader{}
+	_ app.OthersReady         = othersReader{}
+	_ app.Syncers             = registrySyncers{}
+	_ app.Git                 = app.NoGit{}
 )
 
 func entryName(e workspace.Entry) string {
@@ -92,7 +93,12 @@ func entryName(e workspace.Entry) string {
 
 // registryAdapter makes the registration (workspace.Book) an app.Registry: only the
 // mapping to app's types.
-type registryAdapter struct{ book workspace.Book }
+type registryAdapter struct {
+	book workspace.Book
+	// places checks places of worktrees before they are written (nil: none are, the
+	// registration is only read here).
+	places *placeChecker
+}
 
 func (a registryAdapter) Load(context.Context) (app.Registration, error) {
 	es, err := a.book.Load()
@@ -188,7 +194,7 @@ func (a registryAdapter) Remove(_ context.Context, key string) error {
 	return a.book.Remove(key)
 }
 
-func (a registryAdapter) Worktrees(_ context.Context, key, dir string) (app.Worktrees, error) {
+func (a registryAdapter) Worktrees(_ context.Context, key string, dir []string) (app.Worktrees, error) {
 	e, ok := a.book.Lookup(key)
 	if !ok {
 		return app.Worktrees{}, errMissing
@@ -211,7 +217,7 @@ func worktreesOf(w workspace.Worktrees, err error) (app.Worktrees, error) {
 	if err != nil {
 		return app.Worktrees{}, reasonError{err}
 	}
-	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More, Head: w.Head}
+	out := app.Worktrees{Excluded: w.Excluded, NoBranch: w.NoBranch, More: w.More, Unusable: w.Unusable, Head: w.Head}
 	for _, t := range w.List {
 		out.List = append(out.List, app.Worktree{Dir: t.Dir, Branch: t.Branch})
 	}
@@ -222,8 +228,22 @@ func (a registryAdapter) SetWorktrees(_ context.Context, dir string) error {
 	return a.book.SetWorktrees(dir)
 }
 
-func (a registryAdapter) SetRepoWorktrees(_ context.Context, key, dir string) error {
-	return a.book.SetRepoWorktrees(key, dir)
+// CheckRepoWorktrees checks places for the entry key as its folder is found now
+// (placeChecker; openspec/changes/mcp-repos-bare design.md 2 章).
+func (a registryAdapter) CheckRepoWorktrees(_ context.Context, key string, places []string) (app.PlaceCheck, error) {
+	e, ok := a.book.Lookup(key)
+	if !ok {
+		return app.PlaceCheck{}, app.ErrRepoPlaceGone
+	}
+	return a.places.check(e, places)
+}
+
+// SetRepoWorktrees writes places for the entry key, checked again first.
+func (a registryAdapter) SetRepoWorktrees(ctx context.Context, key string, places []string) error {
+	if _, err := a.CheckRepoWorktrees(ctx, key, places); err != nil {
+		return err
+	}
+	return a.book.SetRepoWorktrees(key, places)
 }
 
 // registryPeeker reads a registered repository's store only to read (design.md 5.1,

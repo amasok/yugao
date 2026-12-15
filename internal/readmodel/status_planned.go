@@ -74,11 +74,14 @@ func (r PlannedRow) RepoKey() string {
 // the worktrees with no branch, those beyond the bounds, and why the repository could not
 // be read (Text, "" when it could).
 type PlannedNote struct {
-	Key      string        `json:"-"`
-	Repo     string        `json:"repo"`
-	Excluded int           `json:"excluded"`
-	NoBranch int           `json:"no_branch"`
-	More     int           `json:"more"`
+	Key      string `json:"-"`
+	Repo     string `json:"repo"`
+	Excluded int    `json:"excluded"`
+	NoBranch int    `json:"no_branch"`
+	More     int    `json:"more"`
+	// Unusable is how many places of the worktrees were left out (the TUI's note only;
+	// openspec/changes/mcp-repos-bare design.md 3 章 の 2).
+	Unusable int           `json:"-"`
 	Text     termsafe.Text `json:"text"`
 }
 
@@ -97,7 +100,10 @@ type PlannedRepo struct {
 	Name                     string
 	Rows                     []PlannedRow
 	Excluded, NoBranch, More int
-	Text                     string
+	// Unusable is how many places of its worktrees were left out (openspec/changes/
+	// mcp-repos-bare design.md 3 章 の 2): only the TUI shows it.
+	Unusable int
+	Text     string
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.
@@ -128,8 +134,8 @@ func StatusPlannedOf(repos []PlannedRepo) StatusPlanned {
 				Worktree: termsafe.VisibleText(string(row.Worktree)), Head: head, Open: termsafe.VisibleText(string(row.Open))})
 		}
 		n := PlannedNote{Key: r.Key, Repo: name, Excluded: count(int64(r.Excluded)), NoBranch: count(int64(r.NoBranch)),
-			More: count(int64(r.More)), Text: plannedText(r.Text)}
-		if n.Excluded > 0 || n.NoBranch > 0 || n.More > 0 || n.Text != "" {
+			More: count(int64(r.More)), Unusable: count(int64(r.Unusable)), Text: plannedText(r.Text)}
+		if n.Excluded > 0 || n.NoBranch > 0 || n.More > 0 || n.Unusable > 0 || n.Text != "" {
 			out.Notes = append(out.Notes, n)
 		}
 	}

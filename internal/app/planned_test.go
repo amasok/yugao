@@ -20,7 +20,7 @@ type plannedFolders struct {
 }
 
 func (p *plannedFolders) Load(context.Context) (Registration, error) { return p.reg, nil }
-func (p *plannedFolders) Worktrees(_ context.Context, name, _ string) (Worktrees, error) {
+func (p *plannedFolders) Worktrees(_ context.Context, name string, _ []string) (Worktrees, error) {
 	return p.wts[name], p.err[name]
 }
 
@@ -168,7 +168,7 @@ type blockingFolders struct {
 	started chan struct{}
 }
 
-func (b *blockingFolders) Worktrees(context.Context, string, string) (Worktrees, error) {
+func (b *blockingFolders) Worktrees(context.Context, string, []string) (Worktrees, error) {
 	select {
 	case b.started <- struct{}{}:
 	default:
