@@ -337,6 +337,8 @@ func TestAttackLinkProposalHiddenWriterIsNone(t *testing.T) {
 		"bidi": `UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(8238) || 'de'`,
 		"tag":  `UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(917569) || 'de'`,
 		"C1":   `UPDATE link_proposals SET proposed_by = 'agent:c' || char(155) || 'li'`,
+		// Only an agent proposes: a user named as the writer is none too.
+		"user": `UPDATE link_proposals SET proposed_by = 'user:tui'`,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

@@ -41,6 +41,10 @@ func scanLinkProposal(sc interface{ Scan(...any) error }) (review.LinkProposal, 
 	if raw, err := hex.DecodeString(byHex); err != nil || string(raw) != by {
 		return review.LinkProposal{}, false, nil
 	}
+	// Only an agent proposes (a row naming a user is not one yugao wrote).
+	if !actor.Actor(by).IsAgent() {
+		return review.LinkProposal{}, false, nil
+	}
 	p.ProposedBy, p.ProposedAt = actor.Actor(by), parseTime(at)
 	if apBy.Valid {
 		p.ApprovalID, p.ApprovedBy, p.ApprovedAt, p.Fingerprint = apID.String, actor.Actor(apBy.String), parseTime(apAt.String), fp.String
@@ -83,8 +87,10 @@ func (t *ReadTx) LiveLinkProposalsOfPR(number int) ([]review.LinkProposal, error
 	return out, rows.Err()
 }
 
-// errLinkProposalApproved is a write of a proposal that was approved (a record only).
-var errLinkProposalApproved = errors.New("store: the link proposal is approved")
+// errLinkProposalApproved is a write of a proposal that was approved (a record only): the
+// change's link is recorded, said in words (a row read as none, its writer hidden, may
+// still be an approved one).
+var errLinkProposalApproved = review.ErrLinkHeadLinked
 
 // PutLinkProposal writes the change's proposal, not approved (one row a change, replaced
 // while it is not approved). An approved row is a record and is not replaced.

@@ -243,6 +243,37 @@ func TestAttackLinkProposalConflicts(t *testing.T) {
 			t.Errorf("message = %q", msg)
 		}
 	})
+	t.Run("an approved proposal with a hidden writer", func(t *testing.T) {
+		t.Parallel()
+		f := ownFixture(t)
+		f.own(t, 3, "feat/x", "main", nil)
+		if _, err := f.propose(t, 3); err != nil {
+			t.Fatal(err)
+		}
+		fp := strings.Repeat("a", 64)
+		if err := f.s.store.Update(ctx, func(tx *store.Tx) error {
+			return tx.ApproveLinkProposal(review.ChangeID(f.change), "apv_x", user, time.Now(), fp)
+		}); err != nil {
+			t.Fatal(err)
+		}
+		// The row is read as none now; the store still refuses to replace it, in words.
+		db, err := sql.Open("sqlite", "file:"+f.s.store.Path())
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = db.Exec(`UPDATE link_proposals SET proposed_by = 'agent:mcp:clau' || char(27) || 'de'`)
+		db.Close()
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, err = f.propose(t, 3)
+		if !errors.Is(err, review.ErrLinkHeadLinked) {
+			t.Fatalf("err = %v", err)
+		}
+		if msg := i18n.Message(i18n.En, err); msg != i18n.Message(i18n.En, review.ErrLinkHeadLinked) {
+			t.Errorf("message = %q", msg)
+		}
+	})
 	t.Run("the user's own start is still refused", func(t *testing.T) {
 		t.Parallel()
 		f := ownFixture(t)
