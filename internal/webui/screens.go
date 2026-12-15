@@ -39,7 +39,7 @@ type bound struct {
 	shown       [32]byte
 	approvable  bool
 	whyNotWeb   []string
-	// The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 3
+	// The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 3
 	// 章): base is the screen as it was made (before any pick), picks what the user picked
 	// on it, rev how many times they were changed. in, fingerprint and shown are of base
 	// with picks put on it. A bound is never changed: a pick makes a new one (rev+1).

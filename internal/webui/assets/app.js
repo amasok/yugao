@@ -260,7 +260,7 @@
     dl(d, "直すとき", "案を捨てるのは TUI の L の画面の d で行います");
   }
 
-  // The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 6
+  // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 6
   // 章): the parts are made with the DOM, their words by textContent only. A change is sent
   // to the server (POST /api/screens/pick) and the screen it returns is drawn; nothing is
   // kept on the page but that screen.

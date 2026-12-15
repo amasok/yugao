@@ -8,7 +8,7 @@ import (
 )
 
 // ReviewProposalResult is the result of propose_review (review propose), the same for the
-// CLI's --json and the MCP tool (#168, openspec/changes/review-proposal-web-picks design.md
+// CLI's --json and the MCP tool (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md
 // 5.3): the change and its proposal, null when it was taken away.
 type ReviewProposalResult struct {
 	ChangeID string              `json:"change_id"`

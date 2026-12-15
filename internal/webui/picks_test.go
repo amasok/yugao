@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 3・5・9
+// The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 3・5・9
 // 章), on the fixture's publish_pr screen: its draft is picked.
 
 type pickOut struct {

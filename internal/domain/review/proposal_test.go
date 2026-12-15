@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// The review's proposal (#168, openspec/changes/review-proposal-web-picks design.md 3.2・11 章).
+// The review's proposal (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 3.2・11 章).
 
 var proposalAt = time.Date(2026, 12, 15, 9, 0, 0, 0, time.UTC)
 

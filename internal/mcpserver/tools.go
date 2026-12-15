@@ -139,7 +139,7 @@ type ProposeReviewersInput struct {
 	Reviewers []string `json:"reviewers" jsonschema:"GitHub でレビューを頼みたいユーザーのログイン名か、リポジトリの持ち主の組織のチーム (<組織>/<チーム>)。15 まで。今の案を丸ごと置き換え、[] で消す"`
 }
 
-// ProposeReviewInput is propose_review's input (#168, openspec/changes/review-proposal-web-picks
+// ProposeReviewInput is propose_review's input (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 // design.md 7 章): only what is given is in the proposal ("" is left out); discard takes it
 // away and is not given with the others. It takes no writer.
 type ProposeReviewInput struct {

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The browser's picks (#168, openspec/changes/review-proposal-web-picks design-web.md 3・5
+// The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 3・5
 // 章): POST /api/screens/pick changes one pick of one screen. The picks are kept in the
 // server's memory only (never in the store); GitHub is not read for them.
 

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The browser's picks on a confirmation screen (#168, openspec/changes/review-proposal-web-picks
+// The browser's picks on a confirmation screen (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 // design-web.md 2 章): what the user changed on the screen, kept in the server's memory only
 // (never in the store), and put on the screen opened (its Prepare* read) again each time.
 // GitHub is not read for them; the approval reads it as it does now (begin).

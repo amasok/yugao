@@ -529,7 +529,7 @@ CREATE INDEX link_proposals_pr ON link_proposals(pr_number);
 ALTER TABLE web_approvals ADD COLUMN kind TEXT NOT NULL DEFAULT 'outbox' CHECK (kind IN ('outbox','link_pr'));
 ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL OR length(fingerprint) = 64);`,
 	// 15: an agent's proposal of the kind and the way of sending the review of another
-	// person's pull request (#168, openspec/changes/review-proposal-web-picks design.md 2 章).
+	// person's pull request (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 2 章).
 	// One row a change, replaced when put again. Only the confirmation screen's first
 	// choice; not trusted (a row read back out of the table is none). proposed_by's CHECK
 	// backs actor.Check: no row of a user's.

@@ -71,7 +71,7 @@ pushes, opens the pull request or writes to GitHub: the user approves that in th
 	return cmd
 }
 
-// The words of review propose without --json (#168, openspec/changes/review-proposal-web-picks
+// The words of review propose without --json (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 // design.md 5.3).
 var (
 	tProposalPut        = i18n.New("レビューの案を置きました: %s (%s)", "the review's proposal is put: %s (%s)")

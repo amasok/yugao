@@ -33,7 +33,7 @@ func (f *pubFixture) runReviewCLI(t *testing.T, args ...string) (string, error) 
 	return buf.String(), err
 }
 
-// propose_review and review propose (#168, openspec/changes/review-proposal-web-picks
+// propose_review and review propose (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks
 // design.md 5.3・7 章, 11 章「何も届かない」「入り口」「信用しない」): the proposal on
 // another person's pull request asks GitHub nothing and sends nothing; the MCP tool and the
 // CLI give the same keys and values but the writer and the time; the writer is the entry

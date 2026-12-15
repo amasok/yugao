@@ -13,7 +13,7 @@ import (
 )
 
 // An agent's proposal of the review's kind and way of sending (#168,
-// openspec/changes/review-proposal-web-picks design.md 3.3・4・11 章) on the ports' fakes.
+// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 3.3・4・11 章) on the ports' fakes.
 
 func (w *theirsFix) propose(t *testing.T, id string, in ProposeReviewInput) review.ReviewProposal {
 	t.Helper()

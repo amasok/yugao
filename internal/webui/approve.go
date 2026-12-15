@@ -85,7 +85,7 @@ type beginItem struct {
 	Kind       string `json:"kind"`
 	ApprovalFP string `json:"approval_fp"`
 	// The review's kind and way of sending as the screen made again has them (review_pr
-	// only; #168, openspec/changes/review-proposal-web-picks design.md 5.2): the dialog
+	// only; #168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 5.2): the dialog
 	// before the check draws them from here, not from the page. Event is left out when it
 	// is stacked on the pending review (the kind is picked on GitHub). Proposed names those
 	// that are an agent's proposal ("event", "send_mode").

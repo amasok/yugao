@@ -10,7 +10,7 @@ import (
 )
 
 // An agent's proposal of the review in approval show (#168,
-// openspec/changes/review-proposal-web-picks design.md 6 章).
+// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 6 章).
 
 func theirsOf() review.Change {
 	return review.Change{ID: "c_2", Role: review.RoleTheirs, State: review.StateOpen, PRNumber: 42}

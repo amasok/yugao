@@ -1,6 +1,6 @@
 # ADR 0116: Web の確認の画面の選び
 
-- 状態: 採用 (Issue #168、`openspec/changes/review-proposal-web-picks/` の design-web.md。設計は利用者が承認した)
+- 状態: 採用 (Issue #168、`openspec/changes/archive/2026-12-15-review-proposal-web-picks/` の design-web.md。設計は利用者が承認した)
 - 日付: 2026-12-15
 - 関係: [ADR 0112](0112-web-approval-with-user-verification.md) (表の「送るものの選び」を決め直す)・[0114](0114-web-anywhere.md) (段ごとの画面)・[0117](0117-agent-proposed-pr-link.md) (表の別の行を改める)
 
