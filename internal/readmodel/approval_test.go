@@ -59,7 +59,8 @@ var previewFields = map[string]map[string]string{
 	"ReviewPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,
-		"Lines": fieldOut, "Replies": fieldOut, "Resolves": fieldOut, "Warnings": fieldOut, "Reapprove": fieldOut},
+		"Lines": fieldOut, "Replies": fieldOut, "Resolves": fieldOut, "Warnings": fieldOut, "Reapprove": fieldOut,
+		"Proposal": fieldOut},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,
 		"Origin": fieldOut, "InRepo": fieldOut, "Usual": fieldOut, "Command": fieldOut},
 	"RespondItem": {"ThreadID": fieldScreen, "NodeID": fieldGitHub, "Kind": fieldOut, "Label": fieldOut, "ReplyID": fieldScreen,
@@ -67,7 +68,7 @@ var previewFields = map[string]map[string]string{
 		"Selected": fieldOut, "CanResolve": fieldScreen, "Resolve": fieldOut, "Mine": fieldScreen},
 	"ReviewItem": {"ThreadID": fieldScreen, "ReplyID": fieldScreen, "Label": fieldOut, "Path": fieldOut, "Side": fieldOut,
 		"StartLine": fieldOut, "Line": fieldOut, "WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut,
-		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut},
+		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen},
 }
 
 func TestApprovalFieldsAreSorted(t *testing.T) {
@@ -254,8 +255,8 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalPush](): "base,base_oid,base_ref,commits,estimated,head,head_oid,more_commits,more_push_runs," +
 			"push_runs,push_url,remote,unreviewed",
 		reflect.TypeFor[ApprovalPushRun](): "command,has_value,in_repo,kind,name,origin,path,scope,sha256,size,usual",
-		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path,resolve," +
-			"reviewers,selected,send_mode,side,start_line,task_link,text,why",
+		reflect.TypeFor[ApprovalSend](): "author,author_kind,can_send,draft,edit,event,external,label,label_external,line,method,op,path," +
+			"proposed_by,proposed_event,proposed_reason,proposed_send_mode,resolve,reviewers,selected,send_mode,side,start_line,task_link,text,why",
 		reflect.TypeFor[ApprovalEdit]():       "after,before,inherited_markers,set_body,set_title,stale",
 		reflect.TypeFor[ApprovalText]():       "body,body_external,body_omitted,bytes,hidden,title,title_external,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",

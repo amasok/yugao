@@ -1,5 +1,7 @@
 package readmodel
 
+import "time"
+
 // ReviewPreview is what the confirmation screen to send the review of another person's pull
 // request shows (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章): GitHub's values as
 // the sync made when it opened read them (kept in memory), the body and the line comments
@@ -34,6 +36,66 @@ type ReviewPreview struct {
 	Resolves  []RespondItem `json:"resolves"`
 	Warnings  []string      `json:"warnings"`
 	Reapprove bool          `json:"reapprove"`
+	// Proposal is an agent's proposal of the kind and the way of sending (#168,
+	// openspec/changes/review-proposal-web-picks design.md 4 章), nil when there is none. It
+	// made SendMode and Event at first only when Used.
+	Proposal *ReviewProposalView `json:"proposal,omitempty"`
+}
+
+// ReviewProposalView is an agent's proposal of the review as the screen shows it. Its
+// values are the agent's (not trusted): Reason went through termsafe.
+type ReviewProposalView struct {
+	Event    string    `json:"event,omitempty"`     // "" | ReviewComment | ReviewApprove | ReviewRequestChanges
+	SendMode string    `json:"send_mode,omitempty"` // "" | SendSubmit | SendPending
+	Reason   string    `json:"reason,omitempty"`
+	By       string    `json:"by"` // agent:cli, agent:mcp:<name>: the store's column
+	At       time.Time `json:"at"`
+	// Current is set when it is of the change's head (an author's push makes it old).
+	Current bool `json:"current"`
+	// SentAfter is set when a review of the change was approved after it was put (decision
+	// 1 C): it is no longer the first choice.
+	SentAfter bool `json:"sent_after"`
+}
+
+// Used reports whether the proposal is the screen's first choice: of the head, and no
+// review was approved after it.
+func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.SentAfter }
+
+// UnpickBlocked puts out what cannot be stacked on the pending review as it is (the lines
+// when the viewer's pending review is of another commit, the body when there is one). The
+// screen's first choice and the TUI's p call it; calling it again changes nothing.
+func (p *ReviewPreview) UnpickBlocked() {
+	unpick := func(it *ReviewItem) {
+		if it.Selected {
+			it.Selected, it.Unpicked = false, true
+		}
+	}
+	if p.LinesBlocked() {
+		for i := range p.Lines {
+			unpick(&p.Lines[i])
+		}
+	}
+	if p.BodyBlocked() && p.Body != nil {
+		unpick(p.Body)
+	}
+}
+
+// RestoreUnpicked puts back what UnpickBlocked put out. The TUI calls it on a screen made
+// again before it sets the way of sending the user chose and calls UnpickBlocked again, so
+// that an agent's proposal of pending, put while the screen is open, does not take the
+// user's picks away (#168 design.md 4・9 章).
+func (p *ReviewPreview) RestoreUnpicked() {
+	restore := func(it *ReviewItem) {
+		if it.Unpicked {
+			it.Selected, it.Unpicked = true, false
+		}
+	}
+	for i := range p.Lines {
+		restore(&p.Lines[i])
+	}
+	if p.Body != nil {
+		restore(p.Body)
+	}
 }
 
 // The kinds of a submitted review (GitHub's events).
@@ -74,6 +136,9 @@ type ReviewItem struct {
 	CanSend  bool     `json:"can_send"`
 	Why      string   `json:"why,omitempty"` // why it cannot be sent
 	Selected bool     `json:"selected"`
+	// Unpicked is set when UnpickBlocked put it out (the screen's memory only): a screen
+	// made again whose way of sending the user kept puts it back (RestoreUnpicked).
+	Unpicked bool `json:"-"`
 }
 
 // IsPending reports whether the screen stacks the review on the pending review.

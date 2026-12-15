@@ -15,7 +15,7 @@ func TestWebCan(t *testing.T) {
 	web := map[Op]bool{OpApprove: true, OpApproveRespond: true, OpApproveMerge: true, OpApproveReview: true,
 		OpApproveEdit: true, OpApproveLink: true, OpRefresh: true, OpSync: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
-		OpProposeLink: true}
+		OpProposeLink: true, OpProposeReview: true}
 	for _, op := range Ops {
 		if got := UserWeb.Can(op); got != web[op] {
 			t.Errorf("user:web Can(%s) = %v, want %v", op, got, web[op])

@@ -75,6 +75,11 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"UpdateDescription":   func() error { _, err := rv.UpdateDescription(ctx, by, "c", nil, nil); return err },
 		"ProposeReviewers":    func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
 		"DiscardEdit":         func() error { return rv.DiscardEdit(ctx, by, "c") },
+		"ProposeReview": func() error {
+			_, err := rv.ProposeReview(ctx, by, "c", ProposeReviewInput{Event: "COMMENT"})
+			return err
+		},
+		"DiscardReviewProposal": func() error { return rv.DiscardReviewProposal(ctx, by, "c") },
 	}
 	for name, call := range calls {
 		err := call()
@@ -83,7 +88,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}
-		case "MarkAddressed", "RequestReview", "ProposeReviewers":
+		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal":
 			if !errors.Is(err, actor.ErrAgentOnly) {
 				t.Errorf("%s: %v, want ErrAgentOnly", name, err)
 			}

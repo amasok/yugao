@@ -113,6 +113,10 @@ type ReadTx interface {
 	// (review.LinkProposal.Live) that point at the pull request. Not trusted.
 	LinkProposal(changeID review.ChangeID) (review.LinkProposal, bool, error)
 	LiveLinkProposalsOfPR(number int) ([]review.LinkProposal, error)
+	// ReviewProposal is an agent's proposal of the kind and the way of sending the review
+	// of another person's pull request (#168): only the screen's first choice. A row not of
+	// a proposal's form is none.
+	ReviewProposal(changeID review.ChangeID) (review.ReviewProposal, bool, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -173,6 +177,9 @@ type Tx interface {
 	PutLinkProposal(p review.LinkProposal) error
 	ApproveLinkProposal(changeID review.ChangeID, approvalID string, by actor.Actor, at time.Time, fingerprint string) error
 	DeleteLinkProposal(changeID review.ChangeID) error
+	// The review's proposal (#168): replaced when put again; deleting none is nothing.
+	PutReviewProposal(p review.ReviewProposal) error
+	DeleteReviewProposal(changeID review.ChangeID) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

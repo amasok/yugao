@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -30,20 +31,19 @@ const (
 	KindReviewThread Kind = "review_thread"
 )
 
-// The events of a submitted review (GitHub's PullRequestReviewEvent).
+// The events of a submitted review (GitHub's PullRequestReviewEvent): the domain's, which an
+// agent's proposal of the review's kind uses too (#168).
 const (
-	EventComment        = "COMMENT"
-	EventApprove        = "APPROVE"
-	EventRequestChanges = "REQUEST_CHANGES"
+	EventComment        = review.EventComment
+	EventApprove        = review.EventApprove
+	EventRequestChanges = review.EventRequestChanges
 )
 
 // ValidEvent reports whether e is an event a review may be submitted with.
-func ValidEvent(e string) bool {
-	return e == EventComment || e == EventApprove || e == EventRequestChanges
-}
+func ValidEvent(e string) bool { return review.ValidReviewEvent(e) }
 
 // ModeSubmit is ReviewPayload.Mode making and submitting the review at once.
-const ModeSubmit = "submit"
+const ModeSubmit = review.SendModeSubmit
 
 // The bounds of one approval to review (design-review.md 1 章, 3.1).
 const (

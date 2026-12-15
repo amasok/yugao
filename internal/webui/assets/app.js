@@ -290,8 +290,16 @@
       if (sd.draft !== undefined && sd.draft !== null) dl(d, "draft", sd.draft ? "する" : "しない");
       if (sd.task_link) dl(d, "タスク", sd.task_link);
       for (const r of sd.reviewers || []) if (r.selected) dl(d, "レビュアー", "@" + r.name + " (" + r.source + ")");
-      if (sd.event) dl(d, "判定", sd.event);
-      if (sd.send_mode) dl(d, "送り方", sd.send_mode);
+      // An agent's proposal (#168): marked where the first choice is it; an APPROVE one is
+      // never the first choice. The writer is the store's column, the reason the agent's
+      // text (data, by textContent only).
+      const mark = (v, p) => v + (p && v === p ? "  [agent の案]" : "");
+      if (sd.event) dl(d, "判定", mark(sd.event, sd.proposed_event));
+      if (sd.send_mode) dl(d, "送り方", mark(sd.send_mode, sd.proposed_send_mode));
+      if (sd.proposed_event === "APPROVE" && sd.event !== "APPROVE") {
+        dl(d, "agent の案", "agent (" + (sd.proposed_by || "?") + ") は承認を勧めています。承認するなら TUI で選んでください");
+      }
+      if (sd.proposed_reason) dl(d, "agent の案の理由 (" + (sd.proposed_by || "?") + ")", sd.proposed_reason + "\n");
       if (sd.method) dl(d, "merge の方法", sd.method);
       if (sd.path) dl(d, "場所", sd.path + ":" + (sd.line || ""));
       if (sd.edit) showEdit(d, sd.edit, s.github);
@@ -371,7 +379,14 @@
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
     for (const it of r.items || []) {
-      list.appendChild(el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) + "  fp " + it.approval_fp));
+      // The review's kind and way of sending come from the begin's answer (the screen made
+      // again), never from the page (#168 design.md 5.2).
+      const prop = new Set(it.proposed || []);
+      const rv = [];
+      if (it.event) rv.push("判定 " + it.event + (prop.has("event") ? " [agent の案]" : ""));
+      if (it.send_mode) rv.push("送り方 " + it.send_mode + (prop.has("send_mode") ? " [agent の案]" : ""));
+      list.appendChild(el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) +
+        (rv.length ? "  " + rv.join("  ") : "") + "  fp " + it.approval_fp));
     }
     const byID = new Map(screens.map((s) => [s.id, s]));
     for (const x of r.excluded || []) {
