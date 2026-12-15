@@ -382,6 +382,10 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	return c.enterState(it.repo, it.cr)
 }
 
+var tTheirsAsk = i18n.New(
+	"%s のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
+	"start reviewing %s. The head is fetched (not checked out)  y start  esc cancel")
+
 var tTheirsFresh = i18n.New(
 	"%s のレビューを始めます。%s に yugao のデータを作ります (.git/yugao)。head を取ってきます (チェックアウトしません)  y 始める  esc やめる",
 	"start reviewing %s. yugao's data is made in %s (.git/yugao), and the head fetched (not checked out)  y start  esc cancel")
@@ -393,7 +397,7 @@ var tTheirsFresh = i18n.New(
 // by then, nothing is made and the start is refused (CrossOptions.Create).
 func (c *CrossModel) askTheirs(key, name string, number int, label, expect string, fresh bool) {
 	fresh = fresh && c.opt.Create != nil
-	text := label + " のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる"
+	text := tTheirsAsk.F(c.lang, label)
 	if fresh {
 		text = tTheirsFresh.F(c.lang, label, name)
 	}

@@ -188,6 +188,7 @@ func TestCrossTheirsFreshEndToEndMakesStoreAndStarts(t *testing.T) {
 // (2) The head cannot be fetched: the store stays, and the next enter goes in by Enter,
 // not Create, fetching again.
 func TestCrossTheirsFreshFailedHeadKeepsStoreAndRetriesByEnter(t *testing.T) {
+	t.Parallel()
 	for name, tc := range map[string]struct{ pushHead, addPR bool }{
 		"no head ref": {false, true},
 		"no PR":       {true, false},

@@ -180,7 +180,8 @@ func TestCrossTheirsMissingFetchesThenAsks(t *testing.T) {
 	}
 }
 
-// A bare repository fetched: the pull request follows the worktree's choice.
+// A bare repository fetched: the start is asked first (n does nothing), then the pull
+// request follows the worktree's choice.
 func TestCrossTheirsMissingBareFollowsWorktree(t *testing.T) {
 	t.Parallel()
 	c, _ := freshModel(t, readmodel.CrossMissing, false)
@@ -189,8 +190,19 @@ func TestCrossTheirsMissingBareFollowsWorktree(t *testing.T) {
 		asked = name
 		return readmodel.RepoWorktrees{}, nil
 	}
-	cmd := c.gotFetchPeek(fetchPeekMsg{key: "/r/web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
-		follow: &fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"}})
+	peek := fetchPeekMsg{key: "/r/web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData, Bare: true},
+		follow: &fetchFollow{pr: 34, label: "PR #34", expect: "octo/web"}}
+	if cmd := c.gotFetchPeek(peek); cmd != nil {
+		t.Fatal("went on before the start was asked")
+	}
+	if c.confirm == nil || !strings.Contains(c.confirm.text, "PR #34 のレビューを始めます") {
+		t.Fatalf("confirmation = %+v", c.confirm)
+	}
+	if _, cmd := c.Update(keyMsg("n")); cmd != nil || asked != "" {
+		t.Fatalf("n went on (asked %q)", asked)
+	}
+	c.gotFetchPeek(peek)
+	_, cmd := c.Update(keyMsg("y"))
 	msg, ok := runTheirsCmd(cmd).(wtListMsg)
 	if !ok || asked != "/r/web" {
 		t.Fatalf("msg %#v asked %q", msg, asked)
