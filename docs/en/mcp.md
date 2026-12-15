@@ -35,7 +35,7 @@ The tool and field names are in English. The tools' descriptions and the message
 | `get_approval` | Read | What the confirmation screen shows when the user approves in the TUI, and the latest recorded approval. The same shape as `yugao approval show --json` ([cli.md](cli.md#approval-show-read-only)). Its arguments are `change` and `schema_version` (1 or 2, 2 when left out; 1 leaves out the screen of rewriting the PR's title and body (`edit_pr`) and counts it in `hidden_screens`). It does not ask GitHub and is not counted as a write. The user approves in a person's way in (the TUI or `yugao web`), and that screen is the one that counts. `recorded.approved_by` is `user:tui` or `user:web` |
 | `list_approvals` | Read | The list of this repository's approvals waiting (one item per confirmation screen). The same shape as `yugao approval list --json` run inside the repository ([cli.md](cli.md#approval-list-read-only)). Its arguments are `schema_version` (1 or 2, 2 when left out; 1 leaves out the `edit_pr` items and counts them in `hidden`) and, with `[mcp] repos`, `repo`. It shows another repository only when `repo` chooses it. It reads the registration and this repository's store only, neither git nor GitHub (`checked_git: false`), and is not counted as a write. Whether a screen opens is decided by the screen the user opens in the TUI or `yugao web`. Read one with `get_approval` and its `change_id`. It cannot approve |
 | `open_approval_page` | Open | Opens, in the user's browser, the approval screen of a change of this repository that waits (one with a `web_path` in `list_approvals`), by asking the running `yugao web` started outside a repository ([web.md](web.md#opening-a-screen-directly-yugao-web-open)). It takes `change` only (and, with `[mcp] repos`, `repo`: the screen of that repository's change). The `yugao web` process opens the browser: the URL and its token reach neither the MCP server nor the result (the result is `{"opened": true}` only). It does not start a `yugao web` (when none runs, ask the user to start one). Refused unless `[web_approval] enabled`. Once a minute at most. Not counted as a write. It cannot approve (the user presses in the page and passes Touch ID) |
-| `list_repos` | Read | Only with `[mcp] repos`. The repositories the user allowed (`scope`: `owner/name`), to pass as the other tools' `repo`. `missing: true` is one not on this machine, `bare: true` one registered in bare form (not usable with `repo`). No paths. Not counted as a write |
+| `list_repos` | Read | Only with `[mcp] repos`. The repositories the user allowed (`scope`: `owner/name`), to pass as the other tools' `repo`. `missing: true` is one not on this machine, `bare: true` one registered in bare form (with `repo`, the tools that run git need `head` (`start_review`), `change` or `thread`; see [Registrations in bare form](#registrations-in-bare-form)). No paths. Not counted as a write |
 
 There are 18 tools (19 with `[mcp] repos`, adding `list_repos`). Only `sync_reviews`, `start_review` with `pr` and `get_status` with `reviews: true` ask GitHub; the other tools only read and write the local store.
 
@@ -54,11 +54,37 @@ repos = ["acme/api", "acme/web"]   # up to 100; * or an owner alone is not accep
 
 - Then the tools and the `ask_review` prompt take a `repo` argument (`owner/name`, case-insensitive), and `list_repos` is added. Without `repo`, it is the repository the server was started in.
 - With `repo`, the server does what `yugao mcp` started in that repository would do (it runs git, and the writing tools write that repository's store, made when there is none). The reading tools (`get_review`, `list_threads`, `get_diff`, `get_approval`, `wait_for_review`, `ask_review`) make no store and answer 「まだ yugao の変更がありません」 (no yugao changes yet) when there is none. `get_status` and `list_approvals` do not run git either. The results have the same shapes as from a server started in that repository.
-- Always pass the same `repo` for the same change: change and thread ids belong to each repository's store. The "current branch" used when `change` or `head` is left out is the branch of the working tree at the registration's `path`.
-- Refused: a name not in `repos`, not registered, or registered more than once is refused with the same words (which one is not said). A repository not on this machine (`missing`) and a registration in bare form are refused. A store of an older or newer version is refused without migrating it (the user migrates it by opening it in the TUI). Why a repository could not be opened (which may include paths) is not returned to the agent; one line goes only to the MCP client's log (the server's standard error).
+- Always pass the same `repo` for the same change: change and thread ids belong to each repository's store. The "current branch" used when `change` or `head` is left out is the branch of the working tree at the registration's `path` (a registration in bare form has none, so they cannot be left out).
+- Refused: a name not in `repos`, not registered, or registered more than once is refused with the same words (which one is not said). A repository not on this machine (`missing`) is refused. For a registration in bare form, it is also refused when the branch is not given, when no worktree or two worktrees have that branch, or when there is no place for its worktrees ([Registrations in bare form](#registrations-in-bare-form)). A store of an older or newer version is refused without migrating it (the user migrates it by opening it in the TUI). Why a repository could not be opened (which may include paths) is not returned to the agent; one line goes only to the MCP client's log (the server's standard error).
 - The tools and their arguments are decided when the server starts. After adding `repos` where there were none, restart the server from the MCP client. Adding or removing names while `repos` stays non-empty takes effect from the next call (the settings are read again at every call).
 - Outside a repository, the server starts if `repos` is set. Then `get_status` without `repo` reads every repository allowed, as `mode: "folder"` (with `repos[].scope`), and the other tools and the prompt need `repo`. Without `repos`, it refuses to start, as before.
 - The author is `agent:mcp:<client name>` in every repository. Only what the user approves is sent to GitHub, as before.
+
+### Registrations in bare form
+
+A repository with `bare: true` in `list_repos` (registered in the form `P/.git`, `P/.bare` or `name.git`) has working trees only in its worktrees. With `repo`, pass the branch to the tools that run git. yugao looks for the worktree that has that branch checked out and opens the repository there (the store is the one under the bare folder, the same whichever worktree it is opened from).
+
+| Tools | How the branch is given |
+|---|---|
+| `get_status`, `list_approvals`, `open_approval_page`, `list_repos` | Not needed (they run no git) |
+| `start_review` | `head` (that branch). With `pr` alone (another person's pull request), the worktree of `G/HEAD`'s branch, else the first worktree found |
+| `get_review`, `list_threads`, `add_comment`, `request_review`, `wait_for_review`, `update_description`, `sync_reviews`, `propose_reviewers`, `get_approval`, `propose_review` | `change` (an id, a branch name or `pr:<number>`; a change of another person's pull request is chosen as `start_review`'s `pr`) |
+| `get_diff` | `change`, or `thread` with `range: "thread"` |
+| `reply`, `mark_addressed` | `thread` (the branch of the thread's change) |
+| `draft_reply`, the `ask_review` prompt | `thread` or `change` |
+
+```text
+list_repos → {"schema_version":1,"repos":[{"scope":"acme/infra","bare":true}]}
+start_review {repo:"acme/infra", head:"fix-dns", title:"Fix DNS"}   → started in fix-dns's worktree
+get_review {repo:"acme/infra", change:"chg_…"}                     → read in the worktree of the change's head
+get_review {repo:"acme/infra"}                                      → an argument error (pass the branch)
+```
+
+- Refused (the errors hold neither the branch passed, nor a path, nor a worktree's name): no branch given (an argument error); `head` not of a branch name's form (an argument error); no worktree in the registered places has that branch checked out (the user makes the worktree); two worktrees have that branch; the `name.git` form has no place for its worktrees. Worktrees on a detached HEAD are not considered. When not every worktree could be looked at (the count or time limit) or the repository cannot be opened, it is "cannot be used now", and why goes only to the log.
+- Only the registered places (`yugao repos set-worktrees`, `p` on the cross-repository screen) and the folders right under `P` are looked in. git's records (`git worktree list`, `G/worktrees/*/gitdir`) are not: a sandbox can write `G`, and rewriting them must not make a place outside the registration look like a worktree. A worktree found is checked to point at the same `G` and back, and opened with that `G` (if it is repointed between the look and the opening, it is refused).
+- With `P`'s parent folder as a place, a `config.toml` under it counts as inside the registration, and `[mcp] repos` is not used ("Protecting the settings").
+- When the server runs in a bare repository's worktree and `repo` is the server's own `scope`, that repository (the worktree the server started in) is used as before; `head` and `change` do not choose a worktree.
+- Up to 4 opened worktrees are kept per repository (opening a fifth closes the one used least recently).
 
 ### Protecting the settings
 
