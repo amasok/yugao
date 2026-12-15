@@ -793,10 +793,17 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			c.setErr(msg.err)
 		} else {
-			if msg.gone != "" && c.page == pageRepo && c.pageKey == msg.gone && !c.isHere(msg.gone) {
+			onIt := c.page == pageRepo && c.pageKey == msg.gone
+			switch {
+			case msg.gone != "" && onIt && !c.isHere(msg.gone):
 				// x on screen 2: its repository is gone, back to screen 1 (design.md 3.1).
 				c.fRepo = ""
 				c.toPage(pageRepos, "")
+			case msg.gone != "" && !onIt && c.isHere(msg.gone):
+				// x on screen 1's row of the repository started in: it is read by the
+				// temporary entry alone now, on its screen 2 (as x there leaves it).
+				c.toPage(pageRepo, msg.gone)
+				c.fRepo = msg.gone
 			}
 			c.setStatus(msg.status)
 		}

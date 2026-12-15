@@ -220,3 +220,29 @@ func TestHereReadsGitHubOnOpeningAndGOnly(t *testing.T) {
 		t.Errorf("status %q", c.status)
 	}
 }
+
+// Screen 1 of the view opened in a registered repository says the others' pull requests
+// are of it alone; x on its row there leaves it on its screen 2, read by the temporary
+// entry (not screen 1 with the other registered repositories gone).
+func TestHereScreen1NoteAndUnregister(t *testing.T) {
+	t.Parallel()
+	h := newHereAttack(t, true, -1, nil)
+	c := h.c
+	press2(c, "esc")
+	if c.page != pageRepos {
+		t.Fatalf("esc: page %v", c.page)
+	}
+	if s := c.render(); !strings.Contains(s, "開いたリポジトリの分だけ") {
+		t.Errorf("screen 1 without the note:\n%s", s)
+	}
+	press2(c, "x", "y")
+	if h.cross.unregisters.Load() != 1 {
+		t.Fatalf("unregistered %d times (status %q)", h.cross.unregisters.Load(), c.status)
+	}
+	if c.page != pageRepo || c.pageKey != hereKeyAPI || c.hereReg {
+		t.Errorf("page %v %q, registered %v", c.page, c.pageKey, c.hereReg)
+	}
+	if s := c.render(); strings.Contains(s, "開いたリポジトリの分だけ") {
+		t.Errorf("screen 2 with screen 1's note:\n%s", s)
+	}
+}

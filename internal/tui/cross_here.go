@@ -25,8 +25,11 @@ var (
 	tHereNotRegistered = i18n.New("登録していません", "not registered")
 	tHereRegistered    = i18n.New("%s を登録しました", "registered %s")
 	tHereReading       = i18n.New("読んでいます", "reading")
-	tHereNoPath        = i18n.New("このリポジトリは登録できません", "this repository cannot be registered")
-	tHereWait          = i18n.NewN(
+	tHereOthersOnly    = i18n.New(
+		"ほかの人の PR は、開いたリポジトリの分だけを読んでいます",
+		"other people's pull requests are read of the repository opened in only")
+	tHereNoPath = i18n.New("このリポジトリは登録できません", "this repository cannot be registered")
+	tHereWait   = i18n.NewN(
 		"ほかの人の PR は %d 秒後に g で読めます",
 		"the others' pull requests can be read with g in %d second",
 		"the others' pull requests can be read with g in %d seconds")
@@ -194,8 +197,13 @@ func (c *CrossModel) registerHere() tea.Cmd {
 // hereLines are the lines on top of screen 2 of the repository started in: what its
 // screen behind said last, and that it is not registered.
 func (c *CrossModel) hereLines(w int) []string {
-	if c.here == nil || c.page != pageRepo || !c.isHere(c.pageKey) {
+	if c.here == nil {
 		return nil
+	}
+	if c.page != pageRepo || !c.isHere(c.pageKey) {
+		// Away from its screen 2: the others' pull requests are still of this repository
+		// alone (design-inrepo.md 3 章), which the rows of the others do not say.
+		return []string{stDim.Render(cut(" "+tHereOthersOnly.In(c.lang), w))}
 	}
 	var out []string
 	if c.hereNote != "" {
