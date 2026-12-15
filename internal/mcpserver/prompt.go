@@ -31,7 +31,7 @@ func (s *Server) addPrompts(srv *mcp.Server) {
 	}
 	args := []*mcp.PromptArgument{
 		arg("question", fmt.Sprintf("質問 (%d 文字まで)", app.MaxAskQuestion), true),
-		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ)", false),
+		arg("change", "変更の id か pr:<番号> (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ。bare の形の repo では change か thread を省けない)", false),
 		arg("thread", "スレッドについて聞く: スレッドの id", false),
 		arg("path", "差分の範囲について聞く: ファイルのパス", false),
 		arg("line", "行 (範囲の最後の行)", false),
@@ -82,7 +82,7 @@ func (s *Server) askReview(ctx context.Context, req *mcp.GetPromptRequest) (*mcp
 	}
 	// The repository asked about: the server's own, or the one the user allowed that repo
 	// names, opened only to read (its store is not made).
-	f, release, err := s.face(ctx, args["repo"], false)
+	f, release, err := s.face(ctx, args["repo"], Target{Change: args["change"], Thread: args["thread"]}, false)
 	if err != nil {
 		return nil, toolError(s.Lang, err)
 	}

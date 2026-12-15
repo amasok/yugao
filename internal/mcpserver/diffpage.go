@@ -134,7 +134,12 @@ func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (
 			return readmodel.Diff{}, &app.InputError{Field: "cursor", Err: errBadCursor}
 		}
 	}
-	f, release, err := s.face(ctx, in.Repo, false)
+	// The branch of a bare repository: the change, or the thread of range: thread.
+	t := Target{Change: in.Change}
+	if in.Range == "thread" {
+		t.Thread = in.Thread
+	}
+	f, release, err := s.face(ctx, in.Repo, t, false)
 	if err != nil {
 		return readmodel.Diff{}, err
 	}

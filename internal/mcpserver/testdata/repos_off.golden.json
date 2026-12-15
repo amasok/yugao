@@ -10,7 +10,7 @@
             "type": "string"
           },
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "line": {
@@ -46,7 +46,7 @@
             "type": "string"
           },
           "change": {
-            "description": "位置を渡すときの変更の id (ほかの人の PR、role: theirs)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更",
+            "description": "位置を渡すときの変更の id (ほかの人の PR、role: theirs)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
           "line": {
@@ -82,7 +82,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更",
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
           "schema_version": {
@@ -102,7 +102,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "cursor": {
@@ -131,7 +131,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           }
         },
@@ -181,7 +181,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "needs_agent": {
@@ -255,7 +255,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更",
+            "description": "変更の id・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
           "discard": {
@@ -284,7 +284,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "reviewers": {
@@ -331,7 +331,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "message": {
@@ -356,7 +356,7 @@
             "type": "string"
           },
           "head": {
-            "description": "レビューするブランチ (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチ)",
+            "description": "レビューするブランチ (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチ)",
             "type": "string"
           },
           "pr": {
@@ -377,7 +377,7 @@
         "additionalProperties": false,
         "properties": {
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           }
         },
@@ -397,7 +397,7 @@
             ]
           },
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "discard": {
@@ -425,7 +425,7 @@
             "type": "boolean"
           },
           "change": {
-            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更 (PR を出したものを含む)",
+            "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
           "timeout_sec": {
@@ -451,7 +451,7 @@
         },
         {
           "name": "change",
-          "description": "変更の id か pr:\u003c番号\u003e (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ)"
+          "description": "変更の id か pr:\u003c番号\u003e (省くと今のブランチの変更。repo を渡したときは、そのリポジトリの登録の path の今のブランチ。bare の形の repo では change か thread を省けない)"
         },
         {
           "name": "thread",

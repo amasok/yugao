@@ -32,8 +32,8 @@ type testBook struct{ m *wire.MCPRepos }
 
 func (b testBook) Enabled() bool { return b.m.Enabled() }
 
-func (b testBook) Lookup(ctx context.Context, repo string, write bool) (Face, func(), error) {
-	s, rel, err := b.m.Lookup(ctx, repo, write)
+func (b testBook) Lookup(ctx context.Context, repo string, t Target, write bool) (Face, func(), error) {
+	s, rel, err := b.m.Lookup(ctx, repo, wire.MCPTarget(t), write)
 	if err != nil {
 		return Face{}, nil, err
 	}
@@ -167,7 +167,7 @@ func TestReposOffSchemaUnchanged(t *testing.T) {
 		}
 	}
 	// The second guard, behind the schema.
-	if _, _, err := off.face(context.Background(), "acme/web", false); err != ErrRepoArg {
+	if _, _, err := off.face(context.Background(), "acme/web", Target{}, false); err != ErrRepoArg {
 		t.Errorf("face = %v", err)
 	}
 }

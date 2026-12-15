@@ -12,8 +12,8 @@ var (
 
 	// tReposNote is the instructions' paragraph when [mcp] repos is not empty
 	// (design-mcp.md 1 章).
-	tReposNote = i18n.New("- repo (owner/name) を渡すと、利用者が許したほかのリポジトリを扱えます。許したものは list_repos で見ます。同じ変更には、いつも同じ repo を渡してください。",
-		"- Passing repo (owner/name) lets you work on another repository the user allowed. list_repos shows the ones allowed. Always pass the same repo for the same change.")
+	tReposNote = i18n.New("- repo (owner/name) を渡すと、利用者が許したほかのリポジトリを扱えます。許したものは list_repos で見ます。同じ変更には、いつも同じ repo を渡してください。list_repos で bare: true のリポジトリは、head (start_review) か change・thread で枝を渡してください。その枝を checkout している worktree で開きます。",
+		"- Passing repo (owner/name) lets you work on another repository the user allowed. list_repos shows the ones allowed. Always pass the same repo for the same change. For a repository with bare: true in list_repos, pass the branch with head (start_review), change or thread. It is opened in the worktree that has that branch checked out.")
 )
 
 // The errors of repo.

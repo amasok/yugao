@@ -129,7 +129,7 @@ func TestMCPReposLookup(t *testing.T) {
 	t.Parallel()
 	f := newMCPFix(t, `"acme/web"`)
 	m := f.repos(t)
-	if _, _, err := m.Lookup(ctx, "acme/web", false); !errors.Is(err, ErrRepoNoData) {
+	if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); !errors.Is(err, ErrRepoNoData) {
 		t.Fatalf("read without a store: %v", err)
 	}
 	st, list, err := m.ReadOnly(ctx, "acme/web")
@@ -145,7 +145,7 @@ func TestMCPReposLookup(t *testing.T) {
 	}
 	noStore(t, f.web)
 
-	s1, rel1, err := m.Lookup(ctx, "acme/web", true)
+	s1, rel1, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestMCPReposLookup(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(f.web, ".git", "yugao", "yugao.db")); err != nil {
 		t.Fatalf("no store made: %v", err)
 	}
-	s2, rel2, err := m.Lookup(ctx, "ACME/Web", false)
+	s2, rel2, err := m.Lookup(ctx, "ACME/Web", MCPTarget{}, false)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -162,7 +162,7 @@ func TestMCPReposLookup(t *testing.T) {
 		t.Error("not the same services")
 	}
 	// The server's own scope is its own, listed or not.
-	if h, rel, err := m.Lookup(ctx, "acme/api", true); err != nil || h != f.home {
+	if h, rel, err := m.Lookup(ctx, "acme/api", MCPTarget{}, true); err != nil || h != f.home {
 		t.Errorf("home: %v", err)
 	} else {
 		rel()
@@ -178,13 +178,13 @@ func TestMCPReposRefused(t *testing.T) {
 	registerMCP(t, workspace.Entry{GitHub: "acme/other", Path: other})
 	m := f.repos(t)
 	for _, repo := range []string{"acme/other", "acme/none", "nobody/web"} {
-		if _, _, err := m.Lookup(ctx, repo, true); !errors.Is(err, ErrRepoNotAllowed) {
+		if _, _, err := m.Lookup(ctx, repo, MCPTarget{}, true); !errors.Is(err, ErrRepoNotAllowed) {
 			t.Errorf("%s: %v", repo, err)
 		}
 	}
 	noStore(t, other)
 	for _, repo := range []string{"../x", "acme/*", "acme", strings.Repeat("a", 200) + "/" + strings.Repeat("b", 60), "acme/web\x1b", "acme/web.git"} {
-		_, _, err := m.Lookup(ctx, repo, false)
+		_, _, err := m.Lookup(ctx, repo, MCPTarget{}, false)
 		if !errors.Is(err, ErrRepoArg) {
 			t.Errorf("%q: %v", repo, err)
 		}
@@ -200,7 +200,7 @@ func TestMCPReposReadAgain(t *testing.T) {
 		t.Fatalf("list = %+v", l)
 	}
 	writeMCPConfig(t, `"acme/api"`)
-	if _, _, err := m.Lookup(ctx, "acme/web", true); !errors.Is(err, ErrRepoNotAllowed) {
+	if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true); !errors.Is(err, ErrRepoNotAllowed) {
 		t.Errorf("taken out: %v", err)
 	}
 	// Broken settings are as none.
@@ -226,7 +226,7 @@ func TestMCPReposGuards(t *testing.T) {
 		if m.Enabled() {
 			t.Error("enabled")
 		}
-		if _, _, err := m.Lookup(ctx, "acme/web", false); !errors.Is(err, ErrRepoNotAllowed) {
+		if _, _, err := m.Lookup(ctx, "acme/web", MCPTarget{}, false); !errors.Is(err, ErrRepoNotAllowed) {
 			t.Errorf("lookup: %v", err)
 		}
 		if log := f.log.String(); strings.Count(log, "\n") != 1 || strings.Contains(log, f.base) {
@@ -262,7 +262,7 @@ func TestMCPReposReopen(t *testing.T) {
 	t.Parallel()
 	f := newMCPFix(t, `"acme/web"`)
 	m := f.repos(t)
-	s1, rel1, err := m.Lookup(ctx, "acme/web", true)
+	s1, rel1, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -273,7 +273,7 @@ func TestMCPReposReopen(t *testing.T) {
 		t.Fatal(err)
 	}
 	registerMCP(t, workspace.Entry{GitHub: "acme/web", Path: web2})
-	s2, rel2, err := m.Lookup(ctx, "acme/web", true)
+	s2, rel2, err := m.Lookup(ctx, "acme/web", MCPTarget{}, true)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -313,7 +313,7 @@ func TestMCPReposFolderStatus(t *testing.T) {
 			t.Errorf("%s: no scope", r.Name)
 		}
 	}
-	if _, _, err := m.Lookup(ctx, "acme/api", false); err != nil {
+	if _, _, err := m.Lookup(ctx, "acme/api", MCPTarget{}, false); err != nil {
 		t.Errorf("api: %v", err)
 	}
 	noStore(t, f.web)

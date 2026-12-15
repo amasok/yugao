@@ -161,8 +161,8 @@ type mcpRepoBook struct{ m *wire.MCPRepos }
 
 func (b mcpRepoBook) Enabled() bool { return b.m.Enabled() }
 
-func (b mcpRepoBook) Lookup(ctx context.Context, repo string, write bool) (mcpserver.Face, func(), error) {
-	s, release, err := b.m.Lookup(ctx, repo, write)
+func (b mcpRepoBook) Lookup(ctx context.Context, repo string, t mcpserver.Target, write bool) (mcpserver.Face, func(), error) {
+	s, release, err := b.m.Lookup(ctx, repo, wire.MCPTarget(t), write)
 	if err != nil {
 		return mcpserver.Face{}, nil, err
 	}

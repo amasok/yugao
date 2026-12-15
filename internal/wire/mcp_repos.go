@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/config"
@@ -36,12 +37,34 @@ var (
 	ErrRepoArg         = i18n.Errorf(tRepoArg)
 	ErrRepoNotAllowed  = i18n.Errorf(tRepoNotAllowed)
 	ErrRepoMissing     = i18n.Errorf(tRepoMissing)
-	ErrRepoBare        = i18n.Errorf(tRepoBare)
 	ErrRepoOldStore    = i18n.Errorf(tRepoOldStore)
 	ErrRepoNewStore    = i18n.Errorf(tRepoNewStore)
 	ErrRepoNoData      = i18n.Errorf(tRepoNoData)
 	ErrRepoUnavailable = i18n.Errorf(tRepoUnavailable)
+
+	// The errors of a repository registered in bare form (openspec/changes/mcp-repos-bare
+	// design-mcp.md 2 章). ErrRepoNeedsBranch and ErrRepoBranchArg come as an argument's
+	// error (*app.InputError, of repo and of head).
+	ErrRepoNeedsBranch   = i18n.Errorf(tRepoNeedsBranch)
+	ErrRepoBranchArg     = i18n.Errorf(tRepoBranchArg)
+	ErrRepoNoWorktree    = i18n.Errorf(tRepoNoWorktree)
+	ErrRepoWorktreeTwice = i18n.Errorf(tRepoWorktreeTwice)
+	ErrRepoNoPlace       = i18n.Errorf(tRepoNoPlace)
 )
+
+// maxBareSeats is how many worktrees of one bare repository are kept open at once
+// (design.md 4.5): the one used least recently gives way to a fifth.
+const maxBareSeats = 4
+
+// MCPTarget is what a tool names of the branch whose worktree a repository registered in
+// bare form is opened in (design.md 4.1). A repository of the normal form does not look at
+// it.
+type MCPTarget struct {
+	Head   string // start_review's head
+	PR     int    // start_review's pr: another person's pull request, no branch decided
+	Change string // a change's id, a branch's name or pr:<number>
+	Thread string // a thread's id
+}
 
 // maxRepoArg is the longest repo an agent may pass (design.md 2 章).
 const maxRepoArg = 256
@@ -72,8 +95,10 @@ type MCPRepos struct {
 	home     *Services // nil: the server runs outside a repository
 	enabled  bool
 
-	mu      sync.Mutex
-	seats   map[string]*mcpSeat    // by ScopeKey: the open repository of each scope
+	mu sync.Mutex
+	// seats are the open repositories by ScopeKey + "\x00" + the worktree opened in (its
+	// links resolved; "" for the normal form).
+	seats   map[string]*mcpSeat
 	opening map[string]*sync.Mutex // by ScopeKey: one opening at a time
 	logged  string                 // the lines last written
 	opened  map[string]string      // by ScopeKey: the line last written of not opening it
@@ -84,6 +109,8 @@ type MCPRepos struct {
 type mcpSeat struct {
 	s       *Services
 	common  os.FileInfo // its common directory when it was opened
+	dir     os.FileInfo // the worktree it was opened in (nil for the normal form)
+	used    time.Time   // when a call last took it
 	users   int
 	retired bool // replaced: closed when no call uses it
 }
@@ -305,18 +332,17 @@ func (m *MCPRepos) entry(ctx context.Context, repo string) (e workspace.Entry, f
 		m.logOpen(e.GitHub, err)
 		return e, f, false, ErrRepoUnavailable
 	}
-	if f.Form.Bare() {
-		return e, f, false, ErrRepoBare
-	}
 	return e, f, false, nil
 }
 
 // Lookup is the use cases of the repository repo names (owner/name), opened as `yugao
 // mcp` started in it would open it: its store made when write and there is none
 // (WithExistingOrNew), else only opened when it is there (WithExistingOnly); never
-// migrated. The server's own repository is home. release must be called when the call is
-// done.
-func (m *MCPRepos) Lookup(ctx context.Context, repo string, write bool) (*Services, func(), error) {
+// migrated. The server's own repository is home. A repository registered in bare form
+// is opened in the worktree of the branch t names (bareWorktree,
+// openspec/changes/mcp-repos-bare design.md 4 章); t is not looked at for the others.
+// release must be called when the call is done.
+func (m *MCPRepos) Lookup(ctx context.Context, repo string, t MCPTarget, write bool) (*Services, func(), error) {
 	e, f, home, err := m.entry(ctx, repo)
 	if err != nil {
 		return nil, nil, err
@@ -324,22 +350,161 @@ func (m *MCPRepos) Lookup(ctx context.Context, repo string, write bool) (*Servic
 	if home {
 		return m.home, func() {}, nil
 	}
-	return m.open(ctx, e, f, write)
+	dir := ""
+	if f.Form.Bare() {
+		if dir, err = m.bareWorktree(ctx, e, f, t); err != nil {
+			return nil, nil, err
+		}
+	}
+	return m.open(ctx, e, f, dir, write)
 }
 
-func (m *MCPRepos) open(ctx context.Context, e workspace.Entry, f workspace.Found, write bool) (*Services, func(), error) {
-	k := workspace.ScopeKey(e.GitHub)
+// bareWorktree is the worktree W of the bare repository e (found f) to open for t
+// (design.md 4.2): the branch decided first (head, start_review's pr, or the change or
+// thread read from the store), then the worktrees found in the registered places (looked
+// for again on every call) chosen from. Neither the errors nor anything the agent sees
+// holds W, P or a worktree's name; why one cannot be looked for goes to the user's log.
+func (m *MCPRepos) bareWorktree(ctx context.Context, e workspace.Entry, f workspace.Found, t MCPTarget) (string, error) {
+	theirs, branch := false, ""
+	switch {
+	case t.Head != "":
+		if !workspace.ValidBranch(t.Head) {
+			return "", &app.InputError{Field: "head", Err: ErrRepoBranchArg}
+		}
+		branch = t.Head
+	case t.PR != 0:
+		theirs = true
+	case t.Change != "" || t.Thread != "":
+		var err error
+		if theirs, branch, err = m.targetOf(ctx, e, f, t); err != nil {
+			return "", err
+		}
+	default:
+		return "", &app.InputError{Field: "repo", Err: ErrRepoNeedsBranch}
+	}
+	if f.Form == workspace.FormNameGit && len(e.Worktrees) == 0 {
+		return "", ErrRepoNoPlace
+	}
+	w, err := m.registry.Worktrees(e.Path, e.Worktrees)
+	if err != nil {
+		m.logOpen(e.GitHub, err)
+		return "", ErrRepoUnavailable
+	}
+	dir, err := m.chooseWorktree(e.GitHub, w, theirs, branch)
+	if err != nil {
+		return "", err
+	}
+	if !filepath.IsAbs(dir) {
+		dir = filepath.Join(e.Path, filepath.FromSlash(dir))
+	}
+	return dir, nil
+}
+
+// chooseWorktree is the folder (as found) of the worktree of branch among w, or for
+// another person's pull request (theirs) the one of G/HEAD's branch, else the first found
+// (design.md 4.2 の 3). Worktrees not looked at (More) make "none" not certain: then the
+// repository is unavailable, and the user's log says why.
+func (m *MCPRepos) chooseWorktree(scope string, w workspace.Worktrees, theirs bool, branch string) (string, error) {
+	dir, n := "", 0
+	if theirs {
+		for _, x := range w.List {
+			if w.Head != "" && x.Branch == w.Head {
+				dir, n = x.Dir, 1
+				break
+			}
+		}
+		if n == 0 && len(w.List) > 0 {
+			dir, n = w.List[0].Dir, 1
+		}
+	} else if branch != "" {
+		for _, x := range w.List {
+			if x.Branch == branch {
+				dir = x.Dir
+				n++
+			}
+		}
+	}
+	switch {
+	case n == 0 && w.More > 0:
+		m.logLine(scope, tMCPLogWorktreesMore.F(i18n.Default(), termsafe.Visible(scope)))
+		return "", ErrRepoUnavailable
+	case n == 0:
+		return "", ErrRepoNoWorktree
+	case n > 1:
+		return "", ErrRepoWorktreeTwice
+	}
+	return dir, nil
+}
+
+// targetOf is the branch the change or thread of t names, read from the store of the bare
+// repository e (design.md 4.4): through a seat of its scope open on the same common
+// directory when there is one, else the store opened as it is (store.OpenExisting:
+// neither made nor migrated) and closed.
+func (m *MCPRepos) targetOf(ctx context.Context, e workspace.Entry, f workspace.Found, t MCPTarget) (bool, string, error) {
+	change, thread := t.Change, t.Thread
+	if change != "" {
+		thread = ""
+	}
+	if s, release := m.seatOf(e.GitHub, f.Common.String()); s != nil {
+		defer release()
+		return app.TargetOf(ctx, storeAdapter{s.store}, change, thread)
+	}
+	st, err := store.OpenExisting(ctx, f.Common)
+	if err != nil {
+		return false, "", m.openError(e.GitHub, err)
+	}
+	defer st.Close()
+	return app.TargetOf(ctx, storeAdapter{st}, change, thread)
+}
+
+// seatOf is an open seat of scope whose common directory is still common (nil when none),
+// taken until release is called.
+func (m *MCPRepos) seatOf(scope, common string) (*Services, func()) {
+	cfi, err := os.Stat(common)
+	if err != nil {
+		return nil, nil
+	}
+	prefix := workspace.ScopeKey(scope) + "\x00"
 	m.mu.Lock()
-	lock := m.opening[k]
+	defer m.mu.Unlock()
+	if m.closed {
+		return nil, nil
+	}
+	for k, st := range m.seats {
+		if strings.HasPrefix(k, prefix) && !st.retired && os.SameFile(st.common, cfi) {
+			st.users++
+			st.used = time.Now()
+			return st.s, m.releaser(st)
+		}
+	}
+	return nil, nil
+}
+
+// open is the services of e opened in dir (a bare repository's worktree W; "" for the
+// normal form, opened at its path): a seat of the same scope and W kept while its common
+// directory and W are the same folders (design.md 4.5).
+func (m *MCPRepos) open(ctx context.Context, e workspace.Entry, f workspace.Found, dir string, write bool) (*Services, func(), error) {
+	scope := workspace.ScopeKey(e.GitHub)
+	var dfi os.FileInfo
+	at, key := e.Path, scope+"\x00"
+	if dir != "" {
+		at = dir
+		key += realOrSelf(dir)
+	}
+	m.mu.Lock()
+	lock := m.opening[scope]
 	if lock == nil {
 		lock = &sync.Mutex{}
-		m.opening[k] = lock
+		m.opening[scope] = lock
 	}
 	m.mu.Unlock()
 	lock.Lock()
 	defer lock.Unlock()
 
 	cfi, err := os.Stat(f.Common.String())
+	if err == nil && dir != "" {
+		dfi, err = os.Stat(dir)
+	}
 	if err != nil {
 		m.logOpen(e.GitHub, err)
 		return nil, nil, ErrRepoUnavailable
@@ -349,8 +514,9 @@ func (m *MCPRepos) open(ctx context.Context, e workspace.Entry, f workspace.Foun
 		m.mu.Unlock()
 		return nil, nil, ErrRepoUnavailable
 	}
-	if st := m.seats[k]; st != nil && os.SameFile(st.common, cfi) {
+	if st := m.seats[key]; st != nil && os.SameFile(st.common, cfi) && (dfi == nil || st.dir != nil && os.SameFile(st.dir, dfi)) {
 		st.users++
+		st.used = time.Now()
 		m.mu.Unlock()
 		return st.s, m.releaser(st), nil
 	}
@@ -362,27 +528,58 @@ func (m *MCPRepos) open(ctx context.Context, e workspace.Entry, f workspace.Foun
 	}
 	opts := append([]Option{WithEnv(m.o.env)}, m.opts...)
 	opts = append(opts, WithCommonDir(f.Common), mode, func(o *options) { o.agent = true })
-	s, err := Open(ctx, e.Path, opts...)
+	s, err := Open(ctx, at, opts...)
 	if err != nil {
 		return nil, nil, m.openError(e.GitHub, err)
 	}
-	st := &mcpSeat{s: s, common: cfi, users: 1}
+	st := &mcpSeat{s: s, common: cfi, dir: dfi, used: time.Now(), users: 1}
 	m.mu.Lock()
 	if m.closed {
 		m.mu.Unlock()
 		s.Close()
 		return nil, nil, ErrRepoUnavailable
 	}
-	if old := m.seats[k]; old != nil {
-		old.retired = true
-		if old.users == 0 {
-			old.s.Close()
-		}
+	if old := m.seats[key]; old != nil {
+		m.retire(key, old)
 	}
-	m.seats[k] = st
-	delete(m.opened, k) // opened: the next failure is written again
+	if dir != "" {
+		m.makeRoom(scope + "\x00")
+	}
+	m.seats[key] = st
+	delete(m.opened, scope) // opened: the next failure is written again
 	m.mu.Unlock()
 	return s, m.releaser(st), nil
+}
+
+// makeRoom retires the seats of a scope (keys beginning with prefix) used least recently
+// until one more fits in maxBareSeats. m.mu is held.
+func (m *MCPRepos) makeRoom(prefix string) {
+	for {
+		oldest, n := "", 0
+		for k, st := range m.seats {
+			if !strings.HasPrefix(k, prefix) {
+				continue
+			}
+			n++
+			if oldest == "" || st.used.Before(m.seats[oldest].used) {
+				oldest = k
+			}
+		}
+		if n < maxBareSeats {
+			return
+		}
+		m.retire(oldest, m.seats[oldest])
+	}
+}
+
+// retire takes seat st (key) away: closed now when no call uses it, else by its last
+// call. m.mu is held.
+func (m *MCPRepos) retire(key string, st *mcpSeat) {
+	st.retired = true
+	if st.users == 0 {
+		st.s.Close()
+	}
+	delete(m.seats, key)
 }
 
 // releaser ends a call's use of st: a seat replaced meanwhile is closed by its last call.
@@ -422,7 +619,15 @@ func (m *MCPRepos) logOpen(scope string, err error) {
 	if m.o.mcpLog == nil {
 		return
 	}
-	line := tMCPLogOpen.F(i18n.Default(), termsafe.Visible(scope), reason(err))
+	m.logLine(scope, tMCPLogOpen.F(i18n.Default(), termsafe.Visible(scope), reason(err)))
+}
+
+// logLine writes line about repository scope to the user's log, once while it stays the
+// same.
+func (m *MCPRepos) logLine(scope, line string) {
+	if m.o.mcpLog == nil {
+		return
+	}
 	key := workspace.ScopeKey(scope)
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -461,7 +666,10 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 		p := singlePlannedRepo{name: name, common: f.Common, entry: e, planned: es.Planned, reg: reg}
 		return reads.Of(ctx, p, fixedHeads{p}, name)
 	}))
-	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub} })
+	// A bare form's rows have no web_path: the cross-repo web does not open its stages
+	// (openspec/changes/mcp-repos-bare design.md 4.1).
+	bare := f.Form.Bare()
+	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub, bare: bare} })
 	return st, list, nil
 }
 
