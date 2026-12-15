@@ -97,7 +97,7 @@ type Server struct {
 	// only, as before. When the server runs outside a repository, Agent, Status, Approval
 	// and ApprovalList are zero and every tool but list_repos and get_status needs repo.
 	Repos RepoBook
-	// ToolPrefix is --tool-prefix (openspec/changes/mcp-tool-prefix): the names a client
+	// ToolPrefix is --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix): the names a client
 	// sees and calls are P + the inner names. The zero value is none, as before.
 	ToolPrefix ToolPrefix
 

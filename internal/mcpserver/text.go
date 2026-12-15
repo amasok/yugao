@@ -26,7 +26,7 @@ var (
 	ErrRepoArg = i18n.Errorf(tRepoArg)
 )
 
-// The texts of --tool-prefix (openspec/changes/mcp-tool-prefix design.md 1 章). The value
+// The texts of --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1 章). The value
 // is put through termsafe before it is quoted.
 var (
 	tBadToolPrefix = i18n.New("--tool-prefix %q: 使えるのは a-z・0-9・_ だけで、16 文字までです",

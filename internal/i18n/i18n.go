@@ -80,7 +80,7 @@ func NewN(ja, enOne, enOther string) Text {
 
 // Each calls f with every pair registered so far, in the order they were made: the
 // Japanese and the English (both forms of a NewN, singular first). Only for the tests
-// (openspec/changes/mcp-tool-prefix design.md 3.4-3); it panics outside them.
+// (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 3.4-3); it panics outside them.
 func Each(f func(ja string, en ...string)) {
 	if !testing.Testing() {
 		panic("i18n: Each outside the tests")

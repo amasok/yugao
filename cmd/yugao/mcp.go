@@ -69,7 +69,7 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The prefix is checked before anything is opened (openspec/changes/
-			// mcp-tool-prefix design.md 1 章).
+			// archive/2026-12-15-mcp-tool-prefix design.md 1 章).
 			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
 			if err != nil {
 				return err

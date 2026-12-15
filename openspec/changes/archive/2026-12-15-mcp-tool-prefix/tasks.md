@@ -23,4 +23,4 @@
 
 - [x] c.1 `docs/mcp.md`・`docs/agents.md` (design.md 5 章) と `docs/en/mcp.md`・`docs/en/agents.md`。sbx の例は `sbx help mcp add` で複数の引数 (`mcp --tool-prefix yugao_`) の渡し方を確かめてから書く
 - [x] c.2 `CLAUDE.md` の `internal/mcpserver` の行、`cmd/yugao/mcp.go` の `Long`・`Example`
-- [ ] c.3 archive (yugao-coder の手順 6)
+- [x] c.3 archive (yugao-coder の手順 6)
