@@ -109,6 +109,7 @@ var crossColumns = map[string][]string{
 	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
+	"pr_edits":     {"change_id"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
@@ -413,5 +414,13 @@ WHERE change_id = ? AND closed_by IS NULL ORDER BY number DESC LIMIT 1`, c.ID).S
 	if handed.Valid {
 		c.HandedOffAt = parseTime(handed.String)
 	}
+	// A proposal of rewriting the pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit
+	// design.md 9 章の 5: the row's ✎), of one's own published change only.
+	var edits int64
+	if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM pr_edits e JOIN changes c ON c.id = e.change_id
+WHERE e.change_id = ? AND c.state = 'published'`, c.ID).Scan(&edits); err != nil {
+		return err
+	}
+	c.Edit = edits > 0
 	return nil
 }

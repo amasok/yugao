@@ -57,22 +57,31 @@ func NewApprovalShow(open ApprovalStore, git PublishGit, clock Clock, home strin
 // current branch's when ""), and its latest approval. A store not read as it is gives the
 // output with its status; a change not found, or git failing, is the error.
 func (a *ApprovalShow) Show(ctx context.Context, changeRef string) (readmodel.Approval, error) {
+	return a.ShowAt(ctx, changeRef, readmodel.ApprovalSchemaVersion)
+}
+
+// ShowAt is Show of schema version (1 or 2: readmodel.CheckSchemaVersion; anything else is
+// refused before the store is opened).
+func (a *ApprovalShow) ShowAt(ctx context.Context, changeRef string, version int) (readmodel.Approval, error) {
+	if err := readmodel.CheckSchemaVersion(version); err != nil {
+		return readmodel.Approval{}, &InputError{Field: "schema_version", Err: err}
+	}
 	st, closeStore, err := a.open.OpenRead(ctx)
 	if err != nil {
-		return a.notRead(err)
+		return a.notRead(err, version)
 	}
 	defer closeStore()
-	out, err := a.show(ctx, st, changeRef)
+	out, err := a.show(ctx, st, changeRef, version)
 	if err != nil {
-		return a.notRead(err)
+		return a.notRead(err, version)
 	}
 	return out, nil
 }
 
-func (a *ApprovalShow) notRead(err error) (readmodel.Approval, error) {
+func (a *ApprovalShow) notRead(err error, version int) (readmodel.Approval, error) {
 	var se *StoreStateError
 	if errors.As(err, &se) {
-		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason.String()), nil
+		return readmodel.ApprovalNotRead(a.clock.Now(), se.Status, se.Reason.String(), version), nil
 	}
 	return readmodel.Approval{}, err
 }
@@ -84,7 +93,7 @@ type oneTx struct{ tx ReadTx }
 
 func (o oneTx) View(_ context.Context, fn func(ReadTx) error) error { return fn(o.tx) }
 
-func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string) (readmodel.Approval, error) {
+func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string, version int) (readmodel.Approval, error) {
 	var out readmodel.Approval
 	id, err := changeIDOf(ctx, st, a.git, changeRef)
 	if err != nil {
@@ -116,7 +125,14 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string)
 		if err != nil {
 			return err
 		}
-		out = readmodel.ApprovalOf(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest)
+		// The link proposal's approval is recorded on its row (design.md 5.5).
+		var link *review.LinkProposal
+		if p, ok, err := tx.LinkProposal(c.ID); err != nil {
+			return err
+		} else if ok && p.Approved() {
+			link = &p
+		}
+		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, link, version)
 		return nil
 	})
 	return out, err
@@ -147,10 +163,24 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	case c.IsTheirs():
 		err = add(a.review(ctx, tx, l, c, m, s, again))
 	case c.State == review.StateOpen:
-		err = add(a.publish(ctx, l, hp, c, m, s, again))
+		var shown bool
+		var in readmodel.ApprovalScreenIn
+		if in, shown, err = a.link(tx, c, m, s); err == nil && shown {
+			err = add(in, nil)
+		}
+		if err == nil {
+			err = add(a.publish(ctx, l, hp, c, m, s, again))
+		}
 	default:
 		if err = add(a.respond(ctx, tx, l, hp, c, m, s, again)); err == nil {
 			err = add(a.merge(ctx, tx, l, c, m, s))
+		}
+		if err == nil {
+			var in readmodel.ApprovalScreenIn
+			var shown bool
+			if in, shown, err = a.edit(tx, c, m, s); err != nil || shown {
+				err = add(in, err)
+			}
 		}
 	}
 	if err != nil {
@@ -159,15 +189,42 @@ func (a *ApprovalShow) screens(ctx context.Context, tx ReadTx, l approvalLocal, 
 	return out, nil
 }
 
+// link is the screen to approve change c's live link proposal (link_pr: the store's stage
+// only, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章), shown false when it has none.
+// Its values are the proposal's row; the TUI reads GitHub again when it opens.
+func (a *ApprovalShow) link(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink}
+	p, ok, err := tx.LinkProposal(c.ID)
+	if err != nil {
+		return in, false, err
+	}
+	ls := linkSeenOf(c, p, ok, m.Repo())
+	if !ls.live {
+		return in, false, nil
+	}
+	if err := linkGate(c, s, ls); err != nil {
+		why, err := whyNot(err)
+		if err != nil {
+			return in, false, err
+		}
+		return readmodel.ApprovalScreenIn{Kind: readmodel.ScreenLink, WhyNot: why}, true, nil
+	}
+	in.AsOf, in.Link = p.ProposedAt, &p
+	return in, true, nil
+}
+
 // whyNot is why a screen does not open, in the TUI's words: err from its local stage. An
 // error of the reading itself (the store, the context) is returned instead.
 func whyNot(err error) ([]string, error) {
 	var se *StoreStateError
 	var mb *MergeBlockedError
 	var eb *EditBlockedError
+	var lb *LinkBlockedError
 	switch {
 	case errors.As(err, &se), errors.Is(err, context.Canceled), errors.Is(err, context.DeadlineExceeded):
 		return nil, err
+	case errors.As(err, &lb):
+		return lb.Reasons, nil
 	case errors.As(err, &mb):
 		return mb.Reasons, nil
 	case errors.As(err, &eb):
@@ -314,6 +371,38 @@ func (a *ApprovalShow) merge(ctx context.Context, tx ReadTx, l approvalLocal, c 
 	}
 	in.Merge, in.AsOf = &pv, asOf
 	return in, nil
+}
+
+// edit is the screen of rewriting the pull request's title and body (PrepareEdit's local
+// stage, openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) on the store's copy of GitHub's title
+// and body: shown only when there is a proposal or a rewrite is held or failed.
+func (a *ApprovalShow) edit(tx ReadTx, c review.Change, m review.RepoMeta, s opsState) (readmodel.ApprovalScreenIn, bool, error) {
+	in := readmodel.ApprovalScreenIn{Kind: readmodel.ScreenEdit}
+	snap, pr, err := storedPR(tx, c)
+	if err != nil {
+		return in, false, err
+	}
+	var e *review.PREdit
+	got, ok, err := tx.PREdit(c.ID)
+	if err != nil {
+		return in, false, err
+	}
+	if ok {
+		e = &got
+	}
+	es := editSeenOf(e, snap, pr.synced)
+	if !editShown(es, s) {
+		return in, false, nil
+	}
+	if err := editStoreGate(c, s, pr, es); err != nil {
+		return in, true, err
+	}
+	pv, err := editPreview(c, m, s, e, snap.Title, snap.Body, snap.ReadAt)
+	if err != nil {
+		return in, true, err
+	}
+	in.Edit, in.AsOf = &pv, snap.SyncedAt
+	return in, true, nil
 }
 
 // review is the screen to send the review of another person's pull request

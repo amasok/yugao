@@ -230,16 +230,16 @@ yugao は、渡す GitHub のスレッドの中でも、関係者でない人と
 - **THEN** エージェントの出力のそのスレッドには octocat のコメントだけが出て、bot と外部の人のコメントは出ない。ユーザーがそのスレッドを `n` で「渡す」にしてから渡すと、すべて出る
 
 ### Requirement: PR を出したあとの往復
-yugao は、PR が開いている `published` の変更で、ローカルのコメントと返信・渡す・取り戻す・レビューを頼む・対応済みにする・返信の下書き・渡さないの選びを使えるようにする (MUST)。説明を直す (`UpdateDescription`) は断り、GitHub のスレッドの解決と開き直しはローカルではせず、送り出しで解決する。変更を閉じるのは、PR が閉じているときだけ。`closed` の変更では、第 1 段階のとおりどれも断る。
-根拠: 実装で書く (第 2 段階の design 4.1)
+yugao は、PR が開いている `published` の変更で、ローカルのコメントと返信・渡す・取り戻す・レビューを頼む・対応済みにする・返信の下書き・渡さないの選びを使えるようにする (MUST)。説明を直す (`UpdateDescription`) は、自分の変更では変更の題と本文を書き換えずに、GitHub に送らない書き換えの案を置き (spec agent-interface)、ほかの人の PR では断る。GitHub のスレッドの解決と開き直しはローカルではせず、送り出しで解決する。変更を閉じるのは、PR が閉じているときだけ。`closed` の変更では、第 1 段階のとおりどれも断る。
+根拠: 実装で書く (第 2 段階の design 4.1、pr-edit の design.md 3.2)
 
 #### Scenario: PR を出したあとに対応済みにする
 - **WHEN** 番がエージェントの `published` の変更で、エージェントが GitHub のスレッドに修正コミットを付けて `mark_addressed` を呼ぶ
 - **THEN** スレッドが `addressed` になり、修正コミットが結ばれる
 
 #### Scenario: PR を出したあとに説明を直す
-- **WHEN** `published` の変更で、エージェントが `update_description` を呼ぶ
-- **THEN** 「PR を出したあとは説明を直せません」で断る
+- **WHEN** `published` の自分の変更で、エージェントが `update_description` を呼ぶ
+- **THEN** 変更の題と本文は変わらず、書き換えの案が置かれ、偽の GitHub には何も届かない
 
 ### Requirement: 渡さない
 yugao は、GitHub のスレッドと会話のスレッドに「渡さない」の選び (`auto`・`hold`・`give`) を持ち、`auto` では viewer 以外のコメントがどれも関係者でない人か bot のもののときに渡さず、`hold` は渡さず、`give` は渡す (MUST)。選びを変えられるのは `user:tui` だけで、取り込みで viewer 以外の新しいコメントが入ったら `hold` を `auto` に戻す。
@@ -282,11 +282,15 @@ yugao は、GitHub のスレッドと会話のスレッドに、送っていな�
 - **THEN** 「GitHub のスレッドではありません」で断る
 
 ### Requirement: ほかの人の PR の変更
-yugao は、ほかの人の PR を `role = theirs` の変更として持ち、1 つの PR に開いた変更を 1 つにし、PR の作者が viewer の PR では作らない (MUST)。`theirs` の変更では、説明の更新・レビュアーの案・PR を出す・merge・早送り・結び付け直しを「ほかの人の PR では使えません」で断り、ローカルのコメント・返信・渡す・頼む・閉じるは第 1 段階のまま使える。差分は `merge-base(base, head)...head` で、第 1 段階の差分の作り方と位置の決まりのまま。根拠: 実装で書く (design-theirs.md 1 章)
+yugao は、ほかの人の PR を `role = theirs` の変更として持ち、1 つの PR に開いた変更を 1 つにし、PR の作者が viewer の PR では `theirs` の変更を作らない (MUST)。作者が viewer の PR は、エージェントの `start_review` では取り込みの案 (自分の変更と未承認の案) にし、TUI では「自分の PR は、自分の変更として扱います」で断る。`theirs` の変更では、説明の更新・レビュアーの案・PR を出す・merge・早送り・結び付け直し・取り込みの案と承認を「ほかの人の PR では使えません」で断り、ローカルのコメント・返信・渡す・頼む・閉じるは第 1 段階のまま使える。差分は `merge-base(base, head)...head` で、第 1 段階の差分の作り方と位置の決まりのまま。根拠: 実装で書く (design-theirs.md 1 章、link-own-pr の design.md 3 章)
 
 #### Scenario: 自分の PR を始めようとする
-- **WHEN** 作者が viewer の PR の番号で始めようとする
+- **WHEN** TUI のほかの人の PR の道で、作者が viewer の PR の番号で始めようとする
 - **THEN** 変更は作られず「自分の PR は、自分の変更として扱います」と出る
+
+#### Scenario: 自分の PR をエージェントが始める
+- **WHEN** エージェントが MCP の `start_review` に、作者が viewer の PR の番号を渡す
+- **THEN** `theirs` の変更はできず、`role = mine` の `open` の変更と未承認の取り込みの案ができる
 
 #### Scenario: 説明を直そうとする
 - **WHEN** `theirs` の変更で `update_description` を呼ぶ

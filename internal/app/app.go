@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -107,6 +108,11 @@ type ReadTx interface {
 	Backoff() (until time.Time, sec int, ok bool, err error)
 	// PREdit is the proposal of rewriting the pull request's title and body (#166).
 	PREdit(changeID review.ChangeID) (review.PREdit, bool, error)
+	// LinkProposal is the change's proposal of linking it to the user's own pull request
+	// (#169), approved or not; LiveLinkProposalsOfPR are the ones waiting for approval
+	// (review.LinkProposal.Live) that point at the pull request. Not trusted.
+	LinkProposal(changeID review.ChangeID) (review.LinkProposal, bool, error)
+	LiveLinkProposalsOfPR(number int) ([]review.LinkProposal, error)
 
 	// The round trip after the pull request (design.md 3.2, 4 章).
 	LiveReply(threadID review.ThreadID) (review.GHReply, bool, error)
@@ -162,6 +168,11 @@ type Tx interface {
 	PutPRSnapshot(s review.PRSnapshot) error
 	PutPREdit(e review.PREdit) error
 	DeletePREdit(changeID review.ChangeID) error
+	// The link proposal (#169): put while not approved, approved once, deleted only while
+	// not approved.
+	PutLinkProposal(p review.LinkProposal) error
+	ApproveLinkProposal(changeID review.ChangeID, approvalID string, by actor.Actor, at time.Time, fingerprint string) error
+	DeleteLinkProposal(changeID review.ChangeID) error
 	SetBackoff(until time.Time, sec int) error
 	ClearBackoff() error
 

@@ -8,7 +8,7 @@ import (
 )
 
 // The sync copies the pull request's title and body to its snapshot (#166,
-// openspec/changes/pr-edit design.md 3.3): NormalizeNL only (not made one line), the body
+// openspec/changes/archive/2026-12-15-pr-edit design.md 3.3): NormalizeNL only (not made one line), the body
 // cut at 65,536 bytes, text_read; one's own and another person's alike.
 
 func snapshotOfPlan(t *testing.T, c review.Change, read review.PRRead) review.PRSnapshot {

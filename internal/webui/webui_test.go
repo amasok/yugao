@@ -448,12 +448,17 @@ func TestWhyNotWeb(t *testing.T) {
 		"runs":      open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{MorePushRuns: 1}}),
 		"in repo":   open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{PushRuns: []readmodel.ApprovalPushRun{{InRepo: true}}}}),
 	}
-	// A rewrite: the page does not draw it yet (pr-edit c.7), and a cut before, after or
-	// diff is not all shown.
+	// A rewrite: the page draws it (pr-edit c.7), but a cut before, after or diff is not
+	// all shown.
 	edit := func(e readmodel.ApprovalEdit) []readmodel.ApprovalSend {
 		return []readmodel.ApprovalSend{{Op: "update_pr", Edit: &e}}
 	}
-	cases["edit"] = open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{}, After: &readmodel.ApprovalText{}})})
+	whole := open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{SetBody: true, Before: &readmodel.ApprovalText{},
+		After: &readmodel.ApprovalText{}})})
+	whole.Screen.GitHub = &readmodel.WebGitHub{BodyDiff: []readmodel.EditLine{{Op: "+", Text: "Refs: x"}}}
+	if why := whyNotWeb(whole); len(why) != 0 {
+		t.Errorf("a rewrite shown whole: %v", why)
+	}
 	cut := func(why []string, word string) bool {
 		for _, w := range why {
 			if strings.Contains(w, word) {

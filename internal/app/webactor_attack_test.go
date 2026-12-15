@@ -21,6 +21,12 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		"ApprovalDigests": true, "ApproveVerified": true,
 		// The browser's list: the screens made by Prepare* (design.md 4.1).
 		"WebScreens": true, "WebScreenAgain": true,
+		// The screen link_pr, read for the browser's approval (openspec/changes/archive/2026-12-15-link-own-pr
+		// design.md 5.1).
+		"PrepareLink": true,
+		// The browser's sync right after its link_pr approval (design.md 5.4): user:web only,
+		// of a change linked by an approved proposal only.
+		"SyncLinked": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {

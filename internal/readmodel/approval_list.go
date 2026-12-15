@@ -3,6 +3,7 @@ package readmodel
 import (
 	"net/url"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 	"time"
@@ -14,8 +15,10 @@ import (
 )
 
 // ApprovalListSchemaVersion is the version of the form of `yugao approval list --json`
-// and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章).
-const ApprovalListSchemaVersion = 1
+// and MCP list_approvals (openspec/changes/archive/2026-12-14-approval-list design-output.md 1 章)
+// written when none is asked for. Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章)
+// adds the kind edit_pr; version 1 leaves those items out, counted in Hidden.
+const ApprovalListSchemaVersion = ApprovalSchemaVersion
 
 // The states of an item and the statuses of a repository the list adds to the cross-repo
 // view's (CrossOK...).
@@ -55,6 +58,9 @@ type ApprovalList struct {
 	More          int                `json:"more"` // items beyond the bounds
 	Repos         []ApprovalListRepo `json:"repos"`
 	Unscoped      int                `json:"unscoped"`
+	// Hidden counts the items left out for being of a kind the version asked for does not
+	// have (version 1: edit_pr).
+	Hidden int `json:"hidden,omitempty"`
 }
 
 // ApprovalItem is one confirmation screen of a change (design.md 4.3).
@@ -149,7 +155,7 @@ type ApprovalItemIn struct {
 // set ("?" else).
 func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 	id := textfit.Clip(termsafe.Visible(in.ChangeID), maxListChangeIDChars)
-	kind := oneOf(in.Kind, false, approvalKinds...)
+	kind := oneOf(in.Kind, false, screenKinds...)
 	scope := termsafe.Visible(in.Scope)
 	it := ApprovalItem{
 		Tool:      "yugao",
@@ -193,7 +199,33 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 // repositories by scope.
 func ApprovalListOf(mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem, repos []ApprovalListRepo,
 	unscoped int) ApprovalList {
-	items = append([]ApprovalItem(nil), items...)
+	return ApprovalListAt(ApprovalListSchemaVersion, mode, readAt, note, items, repos, unscoped)
+}
+
+// ApprovalListAt is ApprovalListOf of schema version (1 or 2; anything else is the
+// latest): an item of a kind the version does not have is left out before the bounds,
+// counted in Hidden and not in its repository's approvals.
+func ApprovalListAt(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
+	repos []ApprovalListRepo, unscoped int) ApprovalList {
+	version = versionOf(version)
+	kinds := kindsAt(version)
+	repos = append([]ApprovalListRepo(nil), repos...)
+	hidden := 0
+	var kept []ApprovalItem
+	for _, it := range items {
+		if slices.Contains(screenKinds, it.Kind) && !slices.Contains(kinds, it.Kind) {
+			hidden++
+			for i := range repos {
+				if repos[i].Scope == it.Scope && repos[i].Approvals > 0 {
+					repos[i].Approvals--
+					break
+				}
+			}
+			continue
+		}
+		kept = append(kept, it)
+	}
+	items = kept
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if (a.State == ApprovalAwaiting) != (b.State == ApprovalAwaiting) {
@@ -207,7 +239,6 @@ func ApprovalListOf(mode string, readAt time.Time, note termsafe.Text, items []A
 		}
 		return a.ID < b.ID
 	})
-	repos = append([]ApprovalListRepo(nil), repos...)
 	sort.SliceStable(repos, func(i, j int) bool {
 		return strings.ToLower(repos[i].Scope) < strings.ToLower(repos[j].Scope)
 	})
@@ -217,8 +248,8 @@ func ApprovalListOf(mode string, readAt time.Time, note termsafe.Text, items []A
 	if repos == nil {
 		repos = []ApprovalListRepo{}
 	}
-	out := ApprovalList{SchemaVersion: ApprovalListSchemaVersion, Mode: oneOf(mode, false, StatusRepo, StatusFolder),
-		ReadAt: readAt.UTC(), Note: note, Approvals: items, Repos: repos, Unscoped: max(unscoped, 0)}
+	out := ApprovalList{SchemaVersion: version, Mode: oneOf(mode, false, StatusRepo, StatusFolder),
+		ReadAt: readAt.UTC(), Note: note, Approvals: items, Repos: repos, Unscoped: max(unscoped, 0), Hidden: hidden}
 	if len(out.Approvals) > MaxApprovalListItems {
 		out.More = len(out.Approvals) - MaxApprovalListItems
 		out.Approvals = out.Approvals[:MaxApprovalListItems]

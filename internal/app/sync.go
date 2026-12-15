@@ -28,6 +28,10 @@ type PRReader interface {
 	ReadPR(ctx context.Context, link review.PRLink) (review.PRRead, review.GitHubRate, error)
 	FindOpenPRs(ctx context.Context, owner, name, head, base string) ([]review.OpenPR, error)
 	OpenPRs(ctx context.Context, owner, name string) ([]review.OpenPR, error)
+	// ReadLinkPR reads a pull request for the confirmation screen of linking a change to the
+	// user's own pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 4.1): one query,
+	// every value checked for its form; whether it may be linked is the caller's to check.
+	ReadLinkPR(ctx context.Context, owner, name string, number int) (review.LinkRead, review.GitHubRate, error)
 	// Now is GitHub's time now.
 	Now() time.Time
 }
@@ -84,7 +88,10 @@ type Sync struct {
 	// registered is the repository's owner/name the user registered (nil: none, and an
 	// agent starts no other person's pull request).
 	registered RepoRegistry
-	others     OthersPRs // nil: no list of the others' pull requests (O)
+	// scope is the repository (owner/name) the cross-repo `yugao web` opened this sync for
+	// (WithScope; "": none, and link_pr reads the registered one).
+	scope  string
+	others OthersPRs // nil: no list of the others' pull requests (O)
 	// repoOthers reads others for this repository (othersRepo), with Cross's bounds.
 	repoOthers *Cross
 	othersRepo string
@@ -267,10 +274,14 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	var snap review.PRSnapshot
 	var hasSnap bool
 	var paused time.Duration
+	var awaiting bool
 	now := s.now()
 	err := s.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		if awaiting, err = linkAwaiting(tx, id); err != nil || awaiting {
 			return err
 		}
 		if m, _, err = tx.RepoMeta(); err != nil {
@@ -284,6 +295,11 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	})
 	if err != nil {
 		return readmodel.SyncResult{}, nil, err
+	}
+	// A link proposal waiting for the user's approval: GitHub is not asked, nor is the
+	// agent's reading counted (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.3).
+	if awaiting {
+		return readmodel.SyncResult{}, nil, review.ErrLinkAwaiting
 	}
 	if err := c.CheckSyncable(); err != nil {
 		return readmodel.SyncResult{}, nil, err

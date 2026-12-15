@@ -42,7 +42,7 @@ func TestListApprovals(t *testing.T) {
 
 	var l readmodel.ApprovalList
 	mustCall(t, cs, "list_approvals", map[string]any{}, &l)
-	if l.SchemaVersion != 1 || l.Mode != readmodel.StatusRepo || len(l.Repos) != 1 || l.Repos[0].Scope != "acme/api" ||
+	if l.SchemaVersion != 2 || l.Mode != readmodel.StatusRepo || len(l.Repos) != 1 || l.Repos[0].Scope != "acme/api" ||
 		l.Repos[0].Status != readmodel.CrossOK || l.Note != "" || len(l.Approvals) == 0 {
 		t.Fatalf("list = %+v", l)
 	}
@@ -90,9 +90,16 @@ func TestListApprovals(t *testing.T) {
 			continue
 		}
 		seen = true
+		// Only the schema's version, and it may be left out (openspec/changes/archive/2026-12-15-pr-edit
+		// design-ui.md 5 章): no path, folder or repository.
 		in, _ := json.Marshal(tl.InputSchema)
+		var schema struct {
+			Properties map[string]any `json:"properties"`
+			Required   []string       `json:"required"`
+		}
+		_ = json.Unmarshal(in, &schema)
 		if !strings.Contains(tl.Description, "読むだけ") || tl.Annotations == nil || !tl.Annotations.ReadOnlyHint ||
-			strings.Contains(string(in), "\"properties\":{\"") {
+			len(schema.Properties) != 1 || schema.Properties["schema_version"] == nil || len(schema.Required) != 0 {
 			t.Errorf("list_approvals = %+v, input %s", tl, in)
 		}
 	}
@@ -146,5 +153,49 @@ func TestListApprovalsNone(t *testing.T) {
 	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
 	if res := call(t, f.cs, "list_approvals", map[string]any{}, nil); !res.IsError {
 		t.Errorf("no list = %s", text(res))
+	}
+}
+
+// schema_version (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章): 1 is written as asked;
+// anything but 1 and 2 is an input error.
+func TestListApprovalsSchemaVersion(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	f.start(t)
+	s, err := wire.OpenMCP(context.Background(), f.repo.Dir, wire.WithEnv(f.env))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+	f.srv.ApprovalList = s.ApprovalList
+	cs := connect(t, f.srv, "claude-code")
+	var l readmodel.ApprovalList
+	mustCall(t, cs, "list_approvals", map[string]any{"schema_version": 1}, &l)
+	if l.SchemaVersion != 1 || len(l.Approvals) != 1 {
+		t.Errorf("v1 = %+v", l)
+	}
+	if res := call(t, cs, "list_approvals", map[string]any{"schema_version": 7}, nil); !res.IsError ||
+		!strings.Contains(text(res), "schema_version") {
+		t.Errorf("schema_version 7 = %s", text(res))
+	}
+}
+
+// update_description's discard is not given with title or body (design-ui.md 5 章), and
+// before the pull request is made there is no proposal to take away.
+func TestUpdateDescriptionDiscard(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	id := f.start(t)
+	if res := call(t, f.cs, "update_description", map[string]any{"change": id, "discard": true, "title": "x"}, nil); !res.IsError ||
+		!strings.Contains(text(res), "discard") {
+		t.Errorf("discard with title = %s", text(res))
+	}
+	if res := call(t, f.cs, "update_description", map[string]any{"change": id, "discard": true}, nil); !res.IsError {
+		t.Errorf("discard before the PR = %s", text(res))
+	}
+	var r readmodel.DescribeResult
+	mustCall(t, f.cs, "update_description", map[string]any{"change": id, "title": "新しい題"}, &r)
+	if r.Change.Title != "新しい題" || r.Edit != nil || r.NextAction != "" {
+		t.Errorf("before the PR = %+v", r)
 	}
 }

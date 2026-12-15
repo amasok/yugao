@@ -85,6 +85,21 @@ var (
 		"the PR's title and body are not read yet; a proposal can be put after the user opens this change in the TUI or an agent calls sync_reviews")
 	tEditTooLong = i18n.New("GitHub の PR の本文が 65,536 バイトを超えていて、元の本文を読めないので、本文の案は置けません",
 		"the PR's body on GitHub is over 65,536 bytes and cannot be read whole, so a body cannot be proposed")
+
+	// link.go (#169)
+	tLinkBadValue          = i18n.New("GitHub から読んだ PR の値の形が違います", "the PR's values read from GitHub are not of their form")
+	tLinkFork              = i18n.New("fork からの PR は取り込めません", "a PR from a fork cannot be taken in")
+	tLinkSameBranch        = i18n.New("PR の head と base が同じブランチです", "the PR's head and base are the same branch")
+	tLinkNotYours          = i18n.New("PR の作者があなたではありません", "you are not the PR's author")
+	tLinkPRChanged         = i18n.New("PR が案のときと違います。エージェントに start_review をやり直してもらってください", "the PR is not as it was proposed; ask the agent to call start_review again")
+	tLinkAwaiting          = i18n.New("取り込みの承認待ちです。TUI の L か yugao web で承認してください", "the link to the PR awaits approval; approve it with L in the TUI or in yugao web")
+	tLinkProposedElsewhere = i18n.New("ほかの変更に、この PR の取り込みの案があります", "another change has a proposal to link this PR")
+	tLinkHeadLinked        = i18n.New("この head は PR に結ばれています。結び直すのは TUI の L です", "this head is linked to a PR; link it again with L in the TUI")
+	tLinkBaseDiffers       = i18n.New("変更と PR の base が違います", "the change's base and the PR's base differ")
+	tLinkBaseDiffersAt     = i18n.New("%w: 変更の base は %s、PR の base は %s です", "%w: the change's base is %s, the PR's base is %s")
+	tLinkCannotStart       = i18n.New("PR の head から変更を作れません", "a change cannot be made from the PR's head")
+	tLinkCannotStartAt     = i18n.New("%w (PR #%d の head %s): %w", "%w (PR #%d, head %s): %w")
+	tNoLinkProposal        = i18n.New("取り込みの案がありません", "there is no proposal to link a PR")
 )
 
 // Why a name looked up on GitHub cannot be asked (design.md 3 章 of request-reviewers).

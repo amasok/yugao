@@ -1,10 +1,13 @@
 package app
 
 import (
+	"slices"
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -33,19 +36,9 @@ func prSeenOf(snap review.PRSnapshot, ok bool) prSeen {
 // approval it would discard has a held or a failed operation. A rewrite's screen
 // (edit_pr) looks at the rewrites only, the others at every other approval: approving one
 // never discards a held rewrite (canRespond refuses while one is there,
-// openspec/changes/pr-edit design.md 4.5).
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4.5).
 func againOf(s opsState, kind outbox.ApprovalKind) bool {
 	edit := kind == outbox.ApprovalEdit
-	if len(s.all) == 0 {
-		// The list of approvals counts the latest approval's states only, without the
-		// operations (candidateOps): as it is, until it counts them by kind (tasks c.3).
-		for _, o := range s.latest {
-			if o.State == outbox.Held || o.State == outbox.Failed {
-				return true
-			}
-		}
-		return false
-	}
 	var latest string
 	for _, o := range s.all {
 		if (o.ApprovalKind == outbox.ApprovalEdit) == edit {
@@ -90,6 +83,22 @@ func mergeGate(c review.Change, pr prSeen) error {
 	return prOpen(pr)
 }
 
+// mergeListGate is mergeGate with the operations the list can tell apart: one blocking, or
+// a rewrite unfinished, keeps the screen to merge closed as the local stage does
+// (mergeOps). The others' kinds are not told apart in the list's counts, so a merge held
+// again is not judged here.
+func mergeListGate(c review.Change, s opsState, pr prSeen) error {
+	if err := mergeGate(c, pr); err != nil {
+		return err
+	}
+	if s.blocking || slices.ContainsFunc(s.all, func(o outbox.Op) bool {
+		return o.ApprovalKind == outbox.ApprovalEdit && o.State.Unfinished()
+	}) {
+		return mergeBlocked([]error{whyUnfinished})
+	}
+	return nil
+}
+
 // reviewGate is the store's stage of the screen to send the review of another person's
 // pull request: its head must still be the one synced.
 func reviewGate(c review.Change, s opsState, again bool, pr prSeen) error {
@@ -105,6 +114,148 @@ func reviewGate(c review.Change, s opsState, again bool, pr prSeen) error {
 	return nil
 }
 
+// editSeen is a change's proposal of rewriting its pull request as the gates look at it
+// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3・4 章): whether there is one, whether a field it
+// changes moved on the store's copy since (design.md 4.2 の 1), and whether it changes a
+// body whose copy was cut (4.2 の 3).
+type editSeen struct {
+	has                   bool
+	staleTitle, staleBody bool
+	bodyCut               bool
+}
+
+// editSeenOf is proposal e (nil: none) on the copy snap (ok false before the first sync):
+// a field changed on a copy whose text was not read counts as moved.
+func editSeenOf(e *review.PREdit, snap review.PRSnapshot, ok bool) editSeen {
+	if e == nil {
+		return editSeen{}
+	}
+	read := ok && snap.TextRead
+	title, body := e.Stale(snap)
+	return editSeen{has: true, staleTitle: title || e.Title != nil && !read, staleBody: body || e.Body != nil && !read,
+		bodyCut: e.Body != nil && snap.BodyCut}
+}
+
+// editShown reports whether the screen of a rewrite is listed: there is a proposal, or a
+// rewrite is held or failed (approval show and the list, design-ui.md 3 章).
+func editShown(es editSeen, s opsState) bool {
+	again, _, _ := editOps(s)
+	return es.has || again
+}
+
+// editStoreGate is the store's stage of the screen of a rewrite (design.md 4.2 の 1・3〜6 on
+// the store's copy): every reason it does not open, as PrepareEdit gives them.
+func editStoreGate(c review.Change, s opsState, pr prSeen, es editSeen) error {
+	if err := c.CheckEditable(); err != nil {
+		return err
+	}
+	if err := prOpen(pr); err != nil {
+		return err
+	}
+	var why []error
+	if es.staleTitle {
+		why = append(why, whyEditMovedTitle)
+	}
+	if es.staleBody {
+		why = append(why, whyEditMovedBody)
+	}
+	if es.bodyCut {
+		why = append(why, whyEditTooLong)
+	}
+	_, others, sending := editOps(s)
+	if others {
+		why = append(why, whyEditOthers)
+	}
+	if sending {
+		why = append(why, review.ErrEditSending)
+	}
+	if len(why) > 0 {
+		return editBlocked(why)
+	}
+	return nil
+}
+
+// linkSeen is a change's link proposal as the gates look at it (openspec/changes/archive/2026-12-15-link-own-pr
+// design.md 4.2): whether it is live (review.LinkProposal.Live), and its values the store's
+// stage compares with the change and the repository. Not trusted: they only choose whether
+// the screen, which reads GitHub again, opens.
+type linkSeen struct {
+	live       bool
+	repo       string // the proposal's owner/name
+	metaRepo   string // repo_meta's owner/name
+	head, base string
+	number     int
+	by         string
+	at         time.Time
+}
+
+// linkSeenOf is proposal p (ok false: none) of change c, in the repository m names.
+func linkSeenOf(c review.Change, p review.LinkProposal, ok bool, metaRepo string) linkSeen {
+	if !ok || !p.Live(c) {
+		return linkSeen{}
+	}
+	return linkSeen{live: true, repo: p.Repo, metaRepo: metaRepo, head: p.HeadBranch, base: p.BaseBranch, number: p.Number,
+		by: string(p.ProposedBy), at: p.ProposedAt}
+}
+
+// LinkBlockedError is the link's confirmation screen refused: every reason it does not
+// open, in words (as MergeBlockedError).
+type LinkBlockedError struct {
+	Reasons []string
+	why     []error
+}
+
+// linkBlocked is the LinkBlockedError of why.
+func linkBlocked(why []error) *LinkBlockedError {
+	e := &LinkBlockedError{why: why}
+	for _, w := range why {
+		e.Reasons = append(e.Reasons, i18n.Message(i18n.Default(), w))
+	}
+	return e
+}
+
+func (e *LinkBlockedError) Error() string { return e.Localize(i18n.Default()) }
+
+// Localize writes the error in l.
+func (e *LinkBlockedError) Localize(l i18n.Lang) string {
+	rs := make([]string, len(e.why))
+	for i, w := range e.why {
+		rs[i] = i18n.Message(l, w)
+	}
+	return tLinkBlocked.F(l, strings.Join(rs, tReasonsJoin.In(l)))
+}
+
+// Is lets errors.Is find each reason.
+func (e *LinkBlockedError) Is(target error) bool {
+	return slices.Contains(e.why, target)
+}
+
+// whyLinkRepo is a proposal of another repository than repo_meta's.
+var whyLinkRepo = i18n.Errorf(tLinkRepoDiffers)
+
+// linkGate is the store's stage of the link's confirmation screen (design.md 4.2): a live
+// proposal, of the repository repo_meta names, no operation unfinished, and of the
+// change's head and base. Every reason is given (a *LinkBlockedError).
+func linkGate(c review.Change, s opsState, ls linkSeen) error {
+	if !ls.live {
+		return review.ErrNoLinkProposal
+	}
+	var why []error
+	if ls.metaRepo == "" || !strings.EqualFold(ls.repo, ls.metaRepo) {
+		why = append(why, whyLinkRepo)
+	}
+	if s.unfinished() {
+		why = append(why, ErrUnfinished)
+	}
+	if ls.head != c.HeadBranch || ls.base != c.BaseBranch {
+		why = append(why, review.ErrLinkPRChanged)
+	}
+	if len(why) > 0 {
+		return linkBlocked(why)
+	}
+	return nil
+}
+
 // gate is one screen of a change as the store judges it: err is why it does not open
 // (nil when it may), asOf when the pull request it is judged on was synced (zero for
 // publish_pr).
@@ -115,8 +266,10 @@ type gate struct {
 }
 
 // gatesOf are the screens the TUI may open on change c, as approval show's screens
-// chooses them, each judged on the store alone.
-func gatesOf(c review.Change, s opsState, pr prSeen) []gate {
+// chooses them, each judged on the store alone; es is the change's proposal of rewriting
+// its pull request, ls its proposal of linking it to the user's own pull request (the
+// screen link_pr comes first while it waits: publish_pr does not open meanwhile).
+func gatesOf(c review.Change, s opsState, pr prSeen, es editSeen, ls linkSeen) []gate {
 	// The screens below are all of approvals other than a rewrite's: the same again.
 	again := againOf(s, outbox.ApprovalRespond)
 	var asOf time.Time
@@ -128,11 +281,19 @@ func gatesOf(c review.Change, s opsState, pr prSeen) []gate {
 		return nil
 	case c.IsTheirs():
 		return []gate{{kind: readmodel.ScreenReview, err: reviewGate(c, s, again, pr), asOf: asOf}}
+	case c.State == review.StateOpen && ls.live:
+		s.linkAwaiting = true
+		return []gate{{kind: readmodel.ScreenLink, err: linkGate(c, s, ls), asOf: ls.at},
+			{kind: readmodel.ScreenPublish, err: canApprove(c, s, again)}}
 	case c.State == review.StateOpen:
 		return []gate{{kind: readmodel.ScreenPublish, err: canApprove(c, s, again)}}
 	}
-	return []gate{
+	out := []gate{
 		{kind: readmodel.ScreenRespond, err: respondGate(c, s, again, pr), asOf: asOf},
-		{kind: readmodel.ScreenMerge, err: mergeGate(c, pr), asOf: asOf},
+		{kind: readmodel.ScreenMerge, err: mergeListGate(c, s, pr), asOf: asOf},
 	}
+	if editShown(es, s) {
+		out = append(out, gate{kind: readmodel.ScreenEdit, err: editStoreGate(c, s, pr, es), asOf: asOf})
+	}
+	return out
 }

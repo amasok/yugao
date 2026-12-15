@@ -83,9 +83,17 @@ var (
 	tMergedUnfinished = i18n.New("PR は merge されました。終わっていない送り出しを捨てると閉じます", "the pull request was merged; discarding the unfinished operations closes it")
 	tNoOpenPR         = i18n.New("開いた PR がありません", "there is no open pull request")
 	tLinkedElsewhere  = i18n.New("この PR はほかの変更に結ばれています", "this pull request is linked to another change")
-	tNoSigner         = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
-	tNoOpenPROf       = i18n.New("%s → %s の%w", "%s → %s: %w")
-	tManyOpenPRs      = i18n.New("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", "%s → %s has %d open pull requests (%s); make it one on GitHub first")
+	tLinkBlocked      = i18n.New("取り込みの確認を開けません: %s", "cannot open the link's confirmation: %s")
+	tLinkItem         = i18n.New("PR #%d を取り込む", "Link PR #%d")
+	tLinkRepoDiffers  = i18n.New("このリポジトリは案の PR のリポジトリと違います", "this repository is not the proposed pull request's")
+	tLinkUnregistered = i18n.New("このリポジトリの GitHub の名前を確かめられないので、取り込みの案の PR を読めません。横断の画面でこのリポジトリを GitHub の名前とともに登録してください",
+		"the GitHub name of this repository cannot be confirmed, so the proposed pull request is not read; register this repository with its GitHub name in the cross-repo view")
+	tLinkNoReader = i18n.New("この入り口では取り込みの案の PR を読めません。TUI の L で確かめてください",
+		"the proposed pull request is not read from this entry point; check it with L in the TUI")
+	tNotLinkedByProposal = i18n.New("承認した取り込みの案で結んだ変更ではありません", "the change was not linked by an approved link proposal")
+	tNoSigner            = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
+	tNoOpenPROf          = i18n.New("%s → %s の%w", "%s → %s: %w")
+	tManyOpenPRs         = i18n.New("%s → %s の開いた PR が %d つあります (%s)。GitHub で 1 つにしてから", "%s → %s has %d open pull requests (%s); make it one on GitHub first")
 
 	// theirs.go
 	tNoTheirs           = i18n.New("ほかの人の PR は TUI か MCP で始めてください", "start another person's pull request in the TUI or MCP")

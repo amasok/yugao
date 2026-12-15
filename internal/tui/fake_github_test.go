@@ -56,6 +56,7 @@ type fakeHub struct {
 	merges   []fakegithub.Merge // the merges asked (refused ones too), in order
 	worktree string             // where the head branches are checked out (FFPreview.Worktree)
 	pending  map[string]outbox.Op
+	links    map[string]*fakeLink // change id → an agent's proposal of linking it
 }
 
 // fakePR is one change's pull request.
@@ -75,7 +76,8 @@ func (q *fakeQuery) hub() *fakeHub {
 	for _, c := range q.changes {
 		c.ov.Repo = fakeRepo
 	}
-	return &fakeHub{q: q, prs: map[string]*fakePR{}, worktree: "/work/repo", pending: map[string]outbox.Op{}}
+	return &fakeHub{q: q, prs: map[string]*fakePR{}, worktree: "/work/repo", pending: map[string]outbox.Op{},
+		links: map[string]*fakeLink{}}
 }
 
 // options are the TUI's options on the fakes, with the hub's Publish, Sync and
@@ -213,10 +215,17 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	gh.State, gh.ReviewDecision, gh.ChecksState, gh.MergeState = ps.State, ps.ReviewDecision, ps.Checks.State, ps.MergeState
 	gh.SyncedAt = &now
 	c.ov.GH, c.ov.PR = &gh, ps
+	cp := *ps
 	if pr.merged {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub
+	} else {
+		// The overview of a published change has GitHub's title and body as copied
+		// (readmodel.PRState.WithMine): the pull request was made with the change's, and
+		// yugao's one marker at the end of the body. The sync's result has not.
+		ov := *ps
+		ov.External, ov.Title, ov.Body, ov.Markers = true, c.ov.Title, termsafe.TextOf(review.CanonBody(c.ov.Body.String())), 1
+		c.ov.PR = &ov
 	}
-	cp := *ps
 	return &cp, nil
 }
 
@@ -251,6 +260,95 @@ func (s *fakeSync) SyncPR(_ context.Context, by actor.Actor, id string, _ app.Sy
 		return nil
 	})
 	return res, err
+}
+
+// fakeLink is an agent's proposal of linking a change to the user's pull request, as the
+// screen link_pr reads it on GitHub (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章).
+type fakeLink struct {
+	pv  readmodel.LinkPreview
+	why []string // the screen does not open: why
+	err error    // GitHub is not read (offline, its limit)
+	// moved: GitHub changed between the screen and y (y says ErrChanged).
+	moved bool
+}
+
+// propose puts an agent's proposal of linking the open change id to pull request number.
+func (h *fakeHub) propose(id string, number int) *fakeLink {
+	at := time.Date(2026, 12, 15, 10, 2, 0, 0, time.UTC)
+	l := &fakeLink{pv: readmodel.LinkPreview{ChangeID: id, Repo: fakeRepo, Number: number, PRNodeID: "PR_n", Title: "Fix cache eviction",
+		Head: "feat/x", Base: "main", HeadOID: fakeHeadOID, ProposedOID: fakeHeadOID, Author: "me", Viewer: "me", ViewerID: "U_me",
+		ProposedBy: "agent:mcp:claude-code", ProposedAt: at, Fingerprint: strings.Repeat("a", 64)}}
+	h.q.write(id, func(c *fakeChange) {
+		h.links[id] = l
+		c.ov.LinkProposal = &readmodel.LinkProposalView{PRNumber: number, Head: "feat/x", Base: "main",
+			ProposedBy: "agent:mcp:claude-code", ProposedAt: at, State: readmodel.LinkAwaitingApproval}
+	})
+	return l
+}
+
+func (s *fakeSync) PrepareLink(_ context.Context, by actor.Actor, id string) (readmodel.LinkPreview, error) {
+	if by != me {
+		return readmodel.LinkPreview{}, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	defer s.h.q.mu.Unlock()
+	c, err := s.h.q.find(id)
+	if err != nil {
+		return readmodel.LinkPreview{}, err
+	}
+	l := s.h.links[id]
+	if c.ov.LinkProposal == nil || l == nil {
+		return readmodel.LinkPreview{}, review.ErrNoLinkProposal
+	}
+	if l.why != nil {
+		return readmodel.LinkPreview{}, &app.LinkBlockedError{Reasons: l.why}
+	}
+	if l.err != nil {
+		return readmodel.LinkPreview{}, l.err
+	}
+	return l.pv, nil
+}
+
+// ApproveLink links the change as wire's does when GitHub is still what the screen showed:
+// published with its pull request, the proposal approved, then synced.
+func (s *fakeSync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) (readmodel.SyncResult, error) {
+	if by != me {
+		return readmodel.SyncResult{}, actor.ErrUserOnly
+	}
+	s.h.q.mu.Lock()
+	l := s.h.links[pv.ChangeID]
+	if l == nil || l.moved || l.pv.Fingerprint != pv.Fingerprint {
+		s.h.q.mu.Unlock()
+		return readmodel.SyncResult{}, app.ErrChanged
+	}
+	delete(s.h.links, pv.ChangeID)
+	s.h.q.mu.Unlock()
+	s.h.q.write(pv.ChangeID, func(c *fakeChange) {
+		s.h.prs[pv.ChangeID] = &fakePR{number: pv.Number, data: fakegithub.ReviewData{HeadOID: pv.HeadOID}}
+		c.change().State = review.StatePublished
+		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), pv.Number, termsafe.Text(prURL(pv.Number))
+		c.ov.LinkProposal = nil
+		c.ov.GH = &readmodel.GHBoard{}
+	})
+	return s.SyncPR(ctx, by, pv.ChangeID, app.SyncOptions{})
+}
+
+func (s *fakeSync) DiscardLinkProposal(_ context.Context, by actor.Actor, id string) error {
+	if by != me {
+		return actor.ErrUserOnly
+	}
+	return s.h.q.writes().update(by, actor.OpApproveLink, func() error {
+		c, err := s.h.q.find(id)
+		if err != nil {
+			return err
+		}
+		if c.ov.LinkProposal == nil {
+			return review.ErrNoLinkProposal
+		}
+		c.ov.LinkProposal = nil
+		delete(s.h.links, id)
+		return nil
+	})
 }
 
 // HeadRelation is the heads of the change id: the same on GitHub and here, or GitHub ahead

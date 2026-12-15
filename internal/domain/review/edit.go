@@ -13,7 +13,7 @@ import (
 )
 
 // The rewriting of a pull request's title and body after it is opened (#166,
-// openspec/changes/pr-edit design.md 3 章): a proposal (PREdit) is put by an agent or the
+// openspec/changes/archive/2026-12-15-pr-edit design.md 3 章): a proposal (PREdit) is put by an agent or the
 // user without sending anything; the user approves it on the confirmation screen.
 
 // PREdit is the proposal of rewriting a published change's pull request (pr_edits, one a
@@ -35,6 +35,18 @@ func (e *PREdit) CheckWriter(by actor.Actor) error {
 		return ErrEditByUser
 	}
 	return nil
+}
+
+// Stale tells, of each field e changes, whether the copy snap has changed since e was
+// made on it (design.md 4.2 の 1 on the store's copy): its TextDigest is not e's seen.
+// Nothing is stale on a copy whose text was not read.
+func (e PREdit) Stale(snap PRSnapshot) (title, body bool) {
+	if !snap.TextRead {
+		return false, false
+	}
+	title = e.Title != nil && TextDigest(snap.Title) != e.SeenTitle
+	body = e.Body != nil && TextDigest(snap.Body) != e.SeenBody
+	return title, body
 }
 
 // Empty reports whether e changes nothing (it is deleted then).

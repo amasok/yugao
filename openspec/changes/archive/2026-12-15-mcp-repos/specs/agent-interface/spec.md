@@ -1,16 +1,16 @@
 ## MODIFIED Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals` の 16 の道具を出し、起動のときに `[mcp] repos` が空でなければ `list_repos` を足す (MUST)。出さない道具は「MCP に承認と送り出しの道具を出さない」に書く。
-根拠: 実装で書く (ADR 0104・0108・0115、各段の design、mcp-repos の design.md 4 章)
+`yugao mcp` は stdio の MCP サーバーとして、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page` の 17 の道具を出し、起動のときに `[mcp] repos` が空でなければ `list_repos` を足す (MUST)。出さない道具は「MCP に承認と送り出しの道具を出さない」に書く。
+根拠: 実装で書く (ADR 0104・0108・0115、各段の design、web-anywhere の design-open.md 5 章、mcp-repos の design.md 4・9 章)
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
-- **THEN** 16 の道具 (`repos` があれば 17) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` だけ
+- **THEN** 17 の道具 (`repos` があれば 18) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` と、画面を開くだけの `open_approval_page` だけ
 
 #### Scenario: repos が空なら今のまま
 - **WHEN** `config.toml` に `[mcp]` が無い状態で、リポジトリの中で起動した MCP サーバーの `tools/list` を呼ぶ
-- **THEN** 16 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
+- **THEN** 17 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
 
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ
@@ -49,11 +49,11 @@ MCP の `get_status` は引数 `reviews`・`planned`・`author` (`[mcp] repos` �
 - **THEN** どれも書き込みの回数の上限に当たらずに返り、そのあいだ store の `data_version`・`user_version` と `yugao.db` の中身は変わらず、偽の GitHub には何も届かない
 
 ### Requirement: MCP に承認と送り出しの道具を出さない
-`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers` の案も承認まで届かない。`get_approval` と `list_approvals` は読むだけで、その出力を承認・却下・編集に使う道具はない。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
-根拠: 実装で書く (ADR 0104・0108・0115、request-reviewers の design 7 章、approval-show の design 6 章、status-reviews の design.md 6 章、approval-list の design.md 7 章)
+`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers` の案も承認まで届かない。`get_approval`・`list_approvals` は読むだけ、`open_approval_page` は画面を開くだけで、承認・却下・編集の道具はない。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
+根拠: 実装で書く (ADR 0104・0108・0115、request-reviewers・approval-show・status-reviews・approval-list・web-anywhere の design)
 
 #### Scenario: どの道具を呼んでも GitHub に書かない
-- **WHEN** エージェントが `propose_reviewers` と `get_approval` と `list_approvals` と `reviews: true` の `get_status` を含む 16 のすべての道具を呼び、ユーザーは確認の画面を開かない
+- **WHEN** エージェントが `propose_reviewers` と `get_approval` と `list_approvals` と `open_approval_page` と `reviews: true` の `get_status` を含む 17 のすべての道具を呼び、ユーザーは確認の画面で承認しない
 - **THEN** 偽の GitHub に mutation は届かない
 
 #### Scenario: 承認待ちの一覧にほかのリポジトリが出ない
@@ -67,6 +67,22 @@ MCP サーバーは、全体の登録を読む・書く道具、GitHub の owner
 #### Scenario: 道具の一覧
 - **WHEN** MCP の `tools/list` を呼ぶ
 - **THEN** 登録・検索・取ってくる道具はなく、`get_status` の説明に「登録と取ってくるのは利用者が行います」が出る
+
+### Requirement: 承認の画面を利用者のブラウザで開く道具
+MCP の `open_approval_page` (`change`、`[mcp] repos` があれば `repo` も) は、サーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の承認待ちの変更の画面を、動いている横断の `yugao web` に頼み、web のプロセスが利用者のブラウザで開くだけにする (MUST)。トークンは MCP のプロセスに来ず、結果に URL・トークンを入れない。`yugao web` が動いていなければ起こさずに断る。`[web_approval] enabled` が無い・承認待ちでない変更・そのリポジトリの `scope` が決まらない (登録が無い・重なる・bare) ときは断る。1 つのサーバーで 1 分に 1 回まで (リポジトリをまたいで数える)。書き込みの回数には数えない。
+根拠: 実装で書く (web-anywhere の design-open.md 5 章、mcp-repos の design.md 9 章)
+
+#### Scenario: URL をエージェントに渡さない
+- **WHEN** 横断の `yugao web` が動いている状態で、承認待ちの変更について `open_approval_page` を呼ぶ
+- **THEN** web のプロセスの差し替えたブラウザを開く処理に `/c/<scope>/<change>?t=` の URL が 1 回渡り、MCP のプロセスはソケットでトークンを受け取らず、道具の結果には `http` も `t=` も入らない
+
+#### Scenario: 動いていなければ起こさない
+- **WHEN** `yugao web` が動いていない状態で `open_approval_page` を呼ぶ
+- **THEN** 断られ、`yugao web` のプロセスは起こされず、ソケットも作られない
+
+#### Scenario: 許したリポジトリの画面
+- **WHEN** `acme/api` の中で起動し `acme/web` を `[mcp] repos` で許した MCP サーバーで、`acme/web` の承認待ちの変更について `open_approval_page` を `repo: "acme/web"` で呼ぶ
+- **THEN** 開くよう頼む画面は `/c/acme%2Fweb/<change>` で、`repo` なしで同じ変更を渡すと断られる
 
 ## ADDED Requirements
 

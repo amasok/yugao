@@ -30,7 +30,11 @@ const (
 
 // CrossRepo is one registered repository of the cross-repo view.
 type CrossRepo struct {
-	Name    string        `json:"name"` // the registered name (not a value of its store)
+	Name string `json:"name"` // the registered name (not a value of its store)
+	// Scope is the registration's GitHub owner/name, the repo the MCP server takes
+	// (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2): only when it is one entry's alone
+	// (workspace.Scopes), "" otherwise.
+	Scope   string        `json:"scope,omitempty"`
 	Status  string        `json:"status"`
 	Reason  termsafe.Text `json:"reason,omitempty"`  // the status row's text, when not ok
 	Version int           `json:"version,omitempty"` // older, newer: the store's version
@@ -120,6 +124,9 @@ type CrossRow struct {
 	HandedOffAt    time.Time `json:"handed_off_at,omitzero"`
 
 	Mark string `json:"mark"`
+	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
+	// ✎, openspec/changes/archive/2026-12-15-pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
+	Edit bool `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -154,6 +161,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Checks:         oneOf(c.Checks, true, "SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED"),
 		SyncedAt:       c.SyncedAt,
 		HandedOffAt:    c.HandedOffAt,
+		Edit:           c.Edit,
 	}
 	r.Mark = MarkOf(c)
 	return r

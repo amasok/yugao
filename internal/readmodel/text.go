@@ -31,6 +31,8 @@ var (
 		"If there are people or teams to ask for a review on GitHub, propose them with propose_reviewers (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
 	tProposeNoteCLI = i18n.New("GitHub でレビューを頼みたい人やチームがいれば yugao review reviewers --reviewer <名前> で案を置けます (置いても送られず、ユーザーが確認の画面で選んで承認したときに頼みます)",
 		"If there are people or teams to ask for a review on GitHub, propose them with yugao review reviewers --reviewer <name> (nothing is sent; they are asked when the user picks them on the confirmation screen and approves)")
+	tNextLinkAwaiting = i18n.New("取り込みの承認待ちです。ユーザーが TUI の L か yugao web で承認するまで、GitHub の指摘は読めません。手元の差分は読めます",
+		"The link waits for approval. Until the user approves it with L in the TUI or in yugao web, GitHub's comments cannot be read. The local diff can be read")
 	tNextTheirsUser = i18n.New("ユーザーがほかの人の PR を読んでいます。wait_for_review で待ってください。%s",
 		"The user is reading another person's PR. Wait with wait_for_review. %s")
 	tNextTheirsUserCLI = i18n.New("ユーザーがほかの人の PR を読んでいます。yugao review wait で待ってください。%s",
@@ -54,11 +56,14 @@ var (
 	tBadWebPath = i18n.New("画面のパスの形が違います", "not the path of a screen")
 
 	// approval.go
-	tCannotOpen     = i18n.New("開けません", "cannot be opened")
-	tLabelRequest   = i18n.New("レビューを頼む", "request reviews")
-	tLabelSubmit    = i18n.New("レビューを送る", "send the review")
-	tLabelEdit      = i18n.New("題と本文を書き換える (#%d)", "rewrite the title and body (#%d)")
-	tEditInTUI      = i18n.New("直すときは TUI の E で", "to change it, use E in the TUI")
+	tCannotOpen    = i18n.New("開けません", "cannot be opened")
+	tLabelRequest  = i18n.New("レビューを頼む", "request reviews")
+	tLabelSubmit   = i18n.New("レビューを送る", "send the review")
+	tLabelEdit     = i18n.New("題と本文を書き換える (#%d)", "rewrite the title and body (#%d)")
+	tEditInTUI     = i18n.New("直すときは TUI の E で", "to change it, use E in the TUI")
+	tSchemaVersion = i18n.New("schema_version は 1 か 2 です", "schema_version is 1 or 2")
+	tNextEdit      = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
+		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
 	tNoteUnresolved = i18n.NewN("未解決のスレッドが %d 件あります (ローカルにだけ残り、PR には載りません)", "%d thread is unresolved (it stays local and is not put on the PR)", "%d threads are unresolved (they stay local and are not put on the PR)")
 	tNoteUnreviewed = i18n.NewN("レビューしていないコミットが %d 件あります", "%d commit is not reviewed", "%d commits are not reviewed")
 	tPendingHasBody = i18n.New("GitHub の下書きのレビューに本文があります", "the pending review on GitHub has a body")

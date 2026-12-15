@@ -766,6 +766,11 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		if m.opt.Sync == nil {
 			return nil, true
 		}
+		// An agent's proposal waits: L is its confirmation screen (link_pr), not the
+		// search of the head's pull request (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1.1).
+		if m.linkProposed() {
+			return m.prepareLink(), true
+		}
 		if !(ov.State == "open" || (published && ov.GH != nil && ov.GH.LinkUnverified)) {
 			m.setStatus("PR を結べるのは、開いた変更と、結び付きの確かめられない PR を出した変更だけです")
 			return nil, true

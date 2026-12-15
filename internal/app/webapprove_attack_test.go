@@ -123,7 +123,8 @@ func TestAttackChallengeInputJSON(t *testing.T) {
 	if want := `["yugao-web-approval/v2","` + a.nonce + `",["` + hex.EncodeToString(sum[:]) + `"]]`; string(whole) != want {
 		t.Errorf("whole = %s, want %s", whole, want)
 	}
-	if strings.Contains(string(whole), "o/n") || strings.Contains(string(whole), "c1") {
+	// As JSON strings: the digest's hex may have "c1" in it by chance.
+	if strings.Contains(string(whole), `"o/n"`) || strings.Contains(string(whole), `"c1"`) {
 		t.Errorf("the whole names the repository or a change: %s", whole)
 	}
 	c, _ := challengeInput("o/n", items)

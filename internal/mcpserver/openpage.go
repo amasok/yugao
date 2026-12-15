@@ -17,9 +17,10 @@ import (
 // token; the agent cannot approve (the user's Touch ID is needed). It does not start a
 // web, and is not counted as a write.
 
-// OpenPageInput is open_approval_page's input: the change only. It takes no path, scope
-// or URL.
+// OpenPageInput is open_approval_page's input: the change, and the repository the user
+// allowed (repo). It takes no path, scope or URL.
 type OpenPageInput struct {
+	RepoArg
 	Change string `json:"change" jsonschema:"変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ"`
 }
 
@@ -63,13 +64,22 @@ func (s *Server) addOpenPage(srv *mcp.Server) {
 		false, s.openApprovalPage)
 }
 
-// openApprovalPage looks the change up among the server's repository's approvals waiting
-// (its web_path, of the registration's scope), then asks the web to open it.
+// openApprovalPage looks the change up among the approvals waiting of the server's
+// repository, or of the one the user allowed that repo names (its web_path, of the
+// registration's scope: openspec/changes/archive/2026-12-15-mcp-repos design.md 9 章), then asks the web to
+// open it.
 func (s *Server) openApprovalPage(ctx context.Context, _ actor.Actor, in OpenPageInput) (OpenPageResult, error) {
-	if s.OpenPage == nil || s.ApprovalList == nil {
+	if s.OpenPage == nil {
 		return OpenPageResult{}, errNoOpenPage
 	}
-	list, err := s.ApprovalList.List(ctx, "")
+	f, err := s.readFace(ctx, in.Repo)
+	if err != nil {
+		return OpenPageResult{}, err
+	}
+	if f.ApprovalList == nil {
+		return OpenPageResult{}, errNoOpenPage
+	}
+	list, err := f.ApprovalList.List(ctx, "")
 	if err != nil {
 		return OpenPageResult{}, err
 	}

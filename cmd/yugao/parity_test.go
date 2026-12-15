@@ -27,7 +27,12 @@ type parityRow struct {
 }
 
 var parity = []parityRow{
-	{useCase: "start a review", cli: "review start", mcp: "start_review", tui: "N / O (list), enter (planned PR on the cross screen)"},
+	// start_review's pr is MCP only: it reads GitHub with the user's token, which the CLI
+	// has not. On the user's own pull request it proposes a link the user approves with L
+	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
+	{useCase: "start a review (pr: another's PR, or a proposed link to one's own PR: MCP only, it needs the token)",
+		cli: "review start", mcp: "start_review",
+		tui: "N / O (list), enter (planned PR on the cross screen), L (overview: approve a proposed link)"},
 	{useCase: "show a change", cli: "review show", mcp: "get_review", tui: "enter (list → overview)"},
 	{useCase: "list the changes", cli: "review list", tui: "the list screen",
 		why: "MCP: get_status gives the server's repository's changes (totals and changes), so there is no list tool"},
@@ -41,18 +46,21 @@ var parity = []parityRow{
 		why: "TUI: the agent hands back; the user hands over with s (overview), its other side"},
 	{useCase: "wait for the agent's turn", cli: "review wait", mcp: "wait_for_review",
 		why: "TUI: the user does not wait; the TUI shows other processes' writes by watching data_version"},
-	{useCase: "change the title and description", cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen)"},
+	{useCase: "change the title and description (after the PR is made: propose a rewrite, --discard / discard to take it away)",
+		cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen)"},
 	{useCase: "draft a reply to GitHub", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
 	{useCase: "propose reviewers", cli: "review reviewers", mcp: "propose_reviewers", tui: "+ (confirmation screen)"},
 	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
-	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M (overview: the confirmation screens)"},
-	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ rows and the list"},
+	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M / E (overview: the confirmation screens)"},
+	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ / ✎ rows and the list"},
 	{useCase: "open an approval's screen in the browser", cli: "web open", mcp: "open_approval_page",
-		why: "TUI: it shows the confirmation screens itself (P / S / M); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
+		why: "TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
-	{useCase: "list the global registration", cli: "repos list", tui: "the cross screen",
-		why: "MCP: get_status reads the server's repository only; agents are not shown the other repositories (ADR 0111, ghq-anywhere design-cli.md 1.1)"},
+	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and
+	// only when there are some (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.1): the rest of
+	// the registration is not shown to agents (ADR 0111, 0115).
+	{useCase: "list the global registration (MCP: the repositories allowed only)", cli: "repos list", mcp: "list_repos", tui: "the cross screen"},
 	{useCase: "search an owner's repositories", cli: "repos search", tui: "a (cross screen, GitHub tab)",
 		why: "MCP: searching with the user's token would widen what an agent in a sandbox reads (design-cli.md 1.1)"},
 	{useCase: "register repositories", cli: "repos add", tui: "a (cross screen)",
@@ -97,12 +105,18 @@ func cliCommands(root *cobra.Command) []string {
 	return out
 }
 
-// mcpTools are the names of the tools the MCP server lists.
+// reposOn is a RepoBook of a server whose [mcp] repos is not empty: its tools are all
+// listed (list_repos too).
+type reposOn struct{ mcpserver.RepoBook }
+
+func (reposOn) Enabled() bool { return true }
+
+// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty.
 func mcpTools(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := (&mcpserver.Server{}).New().Connect(ctx, st, nil)
+	ss, err := (&mcpserver.Server{Repos: reposOn{}}).New().Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

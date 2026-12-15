@@ -51,7 +51,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	if err := checkOwnTree(ctx, o.env, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	st := RepoStatus(loc.Common)
+	st := RepoStatus(loc.Common, registeredScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env}))
 	if o.reviews {
 		st.WithReviews(repoReviews(o, loc.Common, loc.Top))
 	}
@@ -62,9 +62,11 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 }
 
 // RepoStatus is the status of the one repository whose common directory is common: the
-// MCP server's get_status, which reads no registration (design.md 6a 章).
-func RepoStatus(common repopath.Common) *app.Status {
-	one := oneRepo{name: repoName(common.String()), common: common}
+// MCP server's get_status, which reads no registration but what scope reads
+// (design.md 6a 章). scope is the row's owner/name (readmodel.CrossRepo.Scope, "" for
+// none; nil: none is read), openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2.
+func RepoStatus(common repopath.Common, scope func(context.Context) string) *app.Status {
+	one := oneRepo{name: repoName(common.String()), common: common, scope: scope}
 	return app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})
 }
 
@@ -72,6 +74,10 @@ func RepoStatus(common repopath.Common) *app.Status {
 type oneRepo struct {
 	name   string
 	common repopath.Common
+	scope  func(context.Context) string
+	// fixed makes the reasons of a store not read words of a fixed set (listReason): the
+	// MCP server's rows of another repository (mcp_repos.go) hold no path.
+	fixed bool
 }
 
 func (o oneRepo) Load(context.Context) (app.Registration, error) {
@@ -79,7 +85,15 @@ func (o oneRepo) Load(context.Context) (app.Registration, error) {
 }
 
 func (o oneRepo) Peek(ctx context.Context, _ string) (readmodel.CrossRepo, error) {
-	return peekStore(ctx, readmodel.CrossRepo{Name: o.name, ReadAt: time.Now()}, o.common)
+	out := readmodel.CrossRepo{Name: o.name, ReadAt: time.Now()}
+	if o.scope != nil {
+		out.Scope = o.scope(ctx)
+	}
+	r, err := peekStore(ctx, out, o.common)
+	if o.fixed {
+		r = fixedReason(ctx, r)
+	}
+	return r, err
 }
 
 var (

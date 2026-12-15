@@ -31,8 +31,8 @@ yugao は `yugao status [--json]` を持ち、起動した場所のリポジト�
 - **THEN** `repos` が空で、`note` に登録がないことが出て、終了コード 0 になる
 
 ### Requirement: 約束した JSON の形
-`yugao status --json` は、`schema_version` (今は 1)・`mode` (`repo` / `folder`)・`read_at`・`note`・`totals`・`repos` を持つ JSON を出し、`repos` の要素と `rows` の要素は横断の画面の行と同じキーと値の集合にする (MUST)。`schema_version` が同じあいだは、キーを消さない・名前を変えない・意味と値の集合を変えない。`totals.needs_you` は、印が「あなたの番」「保留」「失敗」の行の数の和にする。
-根拠: 実装で書く (design.md 4 章)
+`yugao status --json` は、`schema_version` (今は 1)・`mode` (`repo` / `folder`)・`read_at`・`note`・`totals`・`repos` を持つ JSON を出し、`repos` の要素と `rows` の要素は横断の画面の行と同じキーと値の集合にする (MUST)。`repos` の要素には、登録の `owner/name` が `scope` として 1 つに決まるとき (spec `repo-scope`) だけ `scope` を付ける。`schema_version` が同じあいだは、キーを消さない・名前を変えない・意味と値の集合を変えない。`totals.needs_you` は、印が「あなたの番」「保留」「失敗」の行の数の和にする。
+根拠: 実装で書く (design.md 4 章、mcp-repos の design-mcp.md 2.2)
 
 #### Scenario: 承認待ちの数
 - **WHEN** あなたの番が 1 件、保留が 1 件、エージェントの番が 1 件の store で `yugao status --json` を動かす
@@ -41,6 +41,10 @@ yugao は `yugao status [--json]` を持ち、起動した場所のリポジト�
 #### Scenario: 形の版
 - **WHEN** `yugao status --json` を動かす
 - **THEN** 出力の `schema_version` が 1 で、キーの集合 (入れ子を含む) と `status`・`turn`・`state`・`mark` などの値の集合が、テストで固定した表とちょうど同じ
+
+#### Scenario: 行の scope
+- **WHEN** `acme/api` と、`owner/name` の無いパスだけの項目を登録して、リポジトリの外で `yugao status --json` を動かす
+- **THEN** `api` の行に `scope: "acme/api"` が付き、パスだけの項目の行には `scope` が無い
 
 ### Requirement: 状態の出力でも store の中身を信用しない
 `yugao status` は、各 store の中身を sandbox から書き換えられたものとして扱い、横断の画面と同じ確かめ (開く前後の種類・持ち主・権限・すり替え・大きさ) を通ったものだけを読み、文字列を termsafe で洗って 256 文字で切り、数を 0〜9,999 (超えたら 10,000) に収め、決まった集合にない値を `"?"` にして出す (MUST)。PR の URL・説明・コメントの本文・差分は出さない。1 つのリポジトリが読めなくても、ほかのリポジトリは出す。

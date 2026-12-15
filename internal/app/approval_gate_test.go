@@ -21,7 +21,8 @@ func TestGatesOf(t *testing.T) {
 		return review.Change{ID: "chg_1", Role: review.RoleMine, State: st, Turn: turn, HeadOID: "h"}
 	}
 	theirs := review.Change{ID: "chg_2", Role: review.RoleTheirs, State: review.StateOpen, Turn: review.TurnUser, HeadOID: "h"}
-	held := opsState{latest: []outbox.Op{{State: outbox.Held}}, counted: true}
+	held := opsStateOf([]outbox.Op{{ApprovalID: "apv_1", State: outbox.Held}})
+	held.counted = true
 	for name, tc := range map[string]struct {
 		c     review.Change
 		s     opsState
@@ -41,7 +42,7 @@ func TestGatesOf(t *testing.T) {
 		"theirs pushed":         {theirs, opsState{}, prSeen{synced: true, state: review.PROpen, headOID: "other"}, []string{readmodel.ScreenReview}, []error{ErrTheirsPushed}},
 		"closed has no screens": {mine(review.StateClosed, review.TurnUser), opsState{}, open, nil, nil},
 	} {
-		got := gatesOf(tc.c, tc.s, tc.pr)
+		got := gatesOf(tc.c, tc.s, tc.pr, editSeen{}, linkSeen{})
 		if len(got) != len(tc.kinds) {
 			t.Errorf("%s: %d gates, want %d", name, len(got), len(tc.kinds))
 			continue

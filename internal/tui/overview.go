@@ -58,6 +58,7 @@ func (*overviewView) help(*Model) []string {
 		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
 		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
+		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)",
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
 		" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 	}
@@ -91,10 +92,12 @@ func (m *Model) overviewKeysBase() string {
 				switch {
 				case m.stuck() && m.merging():
 					s += "  M 承認し直す  r もう一度  x 捨てる"
+				case m.stuck() && m.editing():
+					s += "  E 承認し直す  r もう一度  x 捨てる"
 				case m.stuck():
 					s += "  S 承認し直す  r もう一度  x 捨てる"
 				case !m.unfinishedOutbox():
-					s += "  S 返信を送る  M merge"
+					s += "  S 返信を送る  M merge  E 題と本文の書き換え"
 				}
 			}
 		}
@@ -227,7 +230,13 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		if ov.PRURL != "" {
 			body = append(body, cut("   ⟨"+oneLine(ov.PRURL)+"⟩", w))
 		}
+		if l := m.editLine(w); l != "" {
+			body = append(body, l)
+		}
 		body = append(body, m.ghLines(o, w)...)
+	}
+	if l := m.linkLine(w); l != "" {
+		body = append(body, l)
 	}
 	raw := rawMD[*overviewView](m)
 	if isTheirs(ov.BoardItem) {
@@ -443,6 +452,9 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 			if cmd, ok := m.publishOverviewKey(s); ok {
 				return cmd
 			}
+			return nil
+		case "E":
+			m.setStatus("PR を出した後の自分の変更だけ書き換えられます")
 			return nil
 		case "P", "L", "M":
 			m.setStatus("ほかの人の PR では使えません")

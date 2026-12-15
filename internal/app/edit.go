@@ -16,7 +16,7 @@ import (
 )
 
 // Rewriting a published change's pull request's title and body (#166,
-// openspec/changes/pr-edit design.md 4〜6 章): the confirmation screen (PrepareEdit) reads
+// openspec/changes/archive/2026-12-15-pr-edit design.md 4〜6 章): the confirmation screen (PrepareEdit) reads
 // GitHub's title and body (before) and makes the after from the proposal (pr_edits); the
 // user's approval (ApproveEdit) is checked against the proposal as it is in the
 // transaction; and the rewrite (sendEdit, from Send) reads the pull request again and is
@@ -164,6 +164,13 @@ func editMatches(e *review.PREdit, p outbox.EditPayload) bool {
 // maxDiffCells bounds the table of a body's line diff; past it the lines between the
 // common start and end are shown removed, then added.
 const maxDiffCells = 1 << 20
+
+// EditDiff is the lines of before to after as a rewrite's screen shows them (the TUI's
+// writing again on GitHub's text, design-ui.md 1.2): kept, removed and added, with their
+// counts.
+func EditDiff(before, after string) (lines []readmodel.EditLine, added, removed int) {
+	return lineDiff(before, after)
+}
 
 // lineDiff is the lines of before to after: kept, removed and added, with their counts.
 func lineDiff(before, after string) (out []readmodel.EditLine, added, removed int) {

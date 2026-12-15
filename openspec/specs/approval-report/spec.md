@@ -99,20 +99,24 @@ yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPrevi
 - **THEN** どちらも `recorded.approved_by` が `user:web` で、`recorded.signature_checked` は偽
 
 ### Requirement: 承認待ちの一覧を読むだけのコマンドと道具
-yugao は `yugao approval list [--json] [--repo <鍵>]` と MCP の道具 `list_approvals` (引数なし) を持ち、TUI で承認が要る変更 (自分の変更は横断の画面の「あなたの番」「保留」「失敗」の行と同じもの、ほかの人の変更は開いていてユーザーの番か保留・失敗のあるもの) について、確認の画面ごとに 1 件を出す (MUST)。リポジトリの外では全体の登録のすべてを、リポジトリの中と MCP ではそのリポジトリだけを読む。出力は `schema_version` 1・`read_at`・`approvals` を持ち、CLI の `--json` と MCP は同じ型を返す。`approval show` の出力 (`schema_version` 1) は変えない。
-根拠: 実装で書く (approval-list の design.md 1・4 章)
+yugao は `yugao approval list [--json] [--repo <鍵>] [--schema-version 1|2]` と MCP の道具 `list_approvals` (`schema_version`、`[mcp] repos` があれば `repo` も) を持ち、TUI で承認が要る変更 (横断の画面の「あなたの番」「保留」「失敗」の行と、開いていてユーザーの番か保留・失敗のあるほかの人の変更) について、確認の画面ごとに 1 件を出す (MUST)。`edit_pr` の件は「承認待ちの一覧の書き換えの案と版」に従う。リポジトリの外では全体の登録のすべてを、中と MCP ではそのリポジトリ (MCP の `repo` では許したもの) だけを読む。出力は `schema_version`・`read_at`・`approvals` を持ち、CLI と MCP で同じ型。
+根拠: 実装で書く (approval-list の design.md 1・4 章、pr-edit の design-ui.md 4 章、mcp-repos)
 
 #### Scenario: 2 つのリポジトリの承認待ち
 - **WHEN** 登録した `acme/api` にユーザーの番の `open` の変更、`acme/web` に取り込み済みのほかの人の PR のユーザーの番の変更がある状態で、リポジトリの外で `yugao approval list --json` を動かす
 - **THEN** `approvals` に `acme/api` の `publish_pr` と `acme/web` の `review_pr` が `state: "awaiting_approval"`・`opens: true`・`checked_git: false` で出る
 
 #### Scenario: エージェントの番の変更は出ない
-- **WHEN** エージェントの番の変更と送り出し中の変更だけがあるリポジトリで `yugao approval list --json` を動かす
+- **WHEN** エージェントの番の変更と送り出し中の変更だけがあり、書き換えの案がないリポジトリで `yugao approval list --json` を動かす
 - **THEN** `approvals` は空
 
 #### Scenario: CLI と MCP で同じ
 - **WHEN** 同じリポジトリで、同じ表示の言語で、MCP の `list_approvals` とその中の `yugao approval list --json` を呼ぶ
 - **THEN** 2 つの出力は `read_at` のほかは同じキーと同じ値を持つ
+
+#### Scenario: 許したリポジトリの承認待ち
+- **WHEN** `acme/api` の中で起動し `acme/web` を `[mcp] repos` で許した MCP サーバーで、`list_approvals` を `repo: "acme/web"` で呼ぶ
+- **THEN** 出力は `acme/web` の中で `yugao approval list --json` を動かしたときと `read_at` のほかは同じで、`acme/api` の件は出ない
 
 ### Requirement: 承認待ちの 1 件の形は asagao の一覧とそろえる
 `approval list` の 1 件は、asagao の承認待ちの一覧と共通の `tool` (`yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind`・`summary`・`created_by`・`created_at`・`state` (`awaiting_approval` か `blocked`)・`web_path` と、yugao だけの `change_id`・`opens`・`why_not`・`as_of`・`checked_git` を持ち、`fingerprint` を持たない (MUST)。
@@ -157,3 +161,47 @@ yugao は `yugao approval list [--json] [--repo <鍵>]` と MCP の道具 `list_
 #### Scenario: 多すぎる変更
 - **WHEN** 承認待ちの変更を 300 件書いた store を登録して `yugao approval list --json` を動かす
 - **THEN** そのリポジトリの行の `more` が 100 で、JSON の全体が 512 KiB 以下
+
+### Requirement: 承認待ちの一覧の書き換えの案と版
+`approval list` と `list_approvals` は、書き換えの案のある PR を出した後の自分の変更を、番を問わず `edit_pr` の件として出す (MUST)。出力の `schema_version` は既定で 2 とし、1 を求められたら `edit_pr` の件を出さずに、その数を `hidden` に出す。MCP の `list_approvals` の `schema_version` は省いて呼べる。
+根拠: 実装で書く (pr-edit の design-ui.md 4 章)
+
+#### Scenario: エージェントの番の変更の書き換えの案
+- **WHEN** エージェントの番の `published` の変更に CLI で書き換えの案を置き、`yugao approval list --json` を動かす
+- **THEN** その変更の `edit_pr` の件が出て、`created_by` が `agent:cli`
+
+#### Scenario: 版 1 を求める受け手
+- **WHEN** 書き換えの案のある変更があるリポジトリで `yugao approval list --json --schema-version 1` を動かす
+- **THEN** `schema_version` が 1 で、`edit_pr` の件は出ず、`hidden` が 1
+
+### Requirement: 承認の中身の出力の版 2 と書き換えの画面
+`approval show --json` と MCP の `get_approval` の出力は `schema_version` 2 とし、`screens[].kind` に `edit_pr` (`tui_key` は `E`)、`sends[].op` に `update_pr` を持つ (MUST)。`edit_pr` の画面は、書き換えの案があるか、書き換えの操作が保留・失敗のときだけ出し、送る 1 件に before (store の写し、`external: true`)・after・変える欄・案の書き手を出す。`--schema-version 1` (MCP の `schema_version: 1`) では `edit_pr` の画面を出さず、外した数を `hidden_screens` に出す。1 と 2 のほかは断る。
+根拠: 実装で書く (pr-edit の design-ui.md 3 章)
+
+#### Scenario: 書き換えの画面
+- **WHEN** PR を出した後の自分の変更に本文の書き換えの案を置き、`yugao approval show --json` を動かす
+- **THEN** `schema_version` が 2 で、`screens` に `kind: "edit_pr"`・`tui_key: "E"` の画面があり、`sends[0].op` が `update_pr`、`sends[0].edit.set_body` が真
+
+#### Scenario: 版 1 では出さない
+- **WHEN** 同じ変更で `yugao approval show --json --schema-version 1` を動かす
+- **THEN** `schema_version` が 1 で、`screens` に `edit_pr` がなく、`hidden_screens` が 1
+
+### Requirement: 承認の中身に取り込みの案の画面を出す
+`approval show --json` と MCP の `get_approval` の版 2 は、生きている取り込みの案 (`open` の変更の未承認の案) がある変更に `kind: "link_pr"` (`tui_key` は `L`) の画面を、案の値を `link` に、`left_to_tui` に `viewer`・`pr_author`・`pr_head` を、`checked_on_github: false` で出し、その変更の `publish_pr` は開かず `why_not` に承認待ちを出す (MUST)。版 1 では `link_pr` を出さず `hidden_screens` に数える。`approval list` と `list_approvals` も同じ判定と版の扱いにする。GitHub に問い合わせない。
+根拠: 実装で書く (link-own-pr の design-ui.md 3 章)
+
+#### Scenario: 案の画面
+- **WHEN** エージェントが自分の PR #42 の取り込みの案を作り、`yugao approval show --json` を動かす
+- **THEN** `screens` に `kind: "link_pr"`・`opens: true`・`pr_number: 42` の画面があり、`publish_pr` は `opens: false`
+
+#### Scenario: 版 1 では出さない
+- **WHEN** 同じ変更で `yugao approval show --json --schema-version 1` を動かす
+- **THEN** `screens` に `link_pr` がなく、`hidden_screens` が 1
+
+### Requirement: 取り込みの案の承認の記録を出す
+`approval show --json` と MCP の `get_approval` の版 2 は、変更の最後の承認が取り込みの案の承認なら `recorded` を `kind: "link_pr"` (書き手・時刻・指紋、`ops` は空) にし、版 1 では今のまま outbox の最後の承認を出す (MUST)。
+根拠: 実装で書く (link-own-pr の design.md 5.5)
+
+#### Scenario: 承認の記録
+- **WHEN** 案を Web で承認した後に `yugao approval show --json` を動かす
+- **THEN** `recorded.kind` が `link_pr`、`recorded.approved_by` が `user:web`、`recorded.ops` が空

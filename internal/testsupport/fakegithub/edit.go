@@ -1,6 +1,6 @@
 package fakegithub
 
-// Rewriting a pull request's title and body (#166, openspec/changes/pr-edit design.md 6 章):
+// Rewriting a pull request's title and body (#166, openspec/changes/archive/2026-12-15-pr-edit design.md 6 章):
 // PullRequestText reads a pull request's title and body by its number, and
 // UpdatePullRequest sets the fields given. SetText changes them as if on GitHub's screen;
 // OnUpdate changes what an update leaves (GitHub, or someone at the same time, rewriting

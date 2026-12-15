@@ -607,6 +607,8 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 		return "行のコメント"
 	case "push_branch":
 		return "push"
+	case "update_pr":
+		return "題と本文の書き換え"
 	}
 	return o.Kind
 }

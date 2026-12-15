@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"syscall"
 	"testing"
 	"time"
 
@@ -369,8 +370,8 @@ func TestSocketStaleAndLive(t *testing.T) {
 		t.Fatalf("the live socket was removed: %v", err)
 	}
 	// Killed: the file stays, nothing answers.
-	ln.SetUnlinkOnClose(false)
 	ln.Close()
+	deadSocket(t, p)
 	ss := serveSockets(t, c, se.dirs[:1])
 	if _, err := RequestURL(context.Background(), se.rtEnv, "/"); err != nil {
 		t.Errorf("after the stale one: %v", err)
@@ -386,6 +387,118 @@ func TestSocketStaleAndLive(t *testing.T) {
 	if b, err := os.ReadFile(p); err != nil || string(b) != "x" {
 		t.Errorf("the file was touched: %q %v", b, err)
 	}
+}
+
+// deadSocket leaves a socket of the user's own at p that nothing listens on (a killed web's).
+// It is bound and never listens (#184): a listener closed here may still answer for a
+// moment when another test forks (git) and the child holds its descriptor until exec.
+func deadSocket(t *testing.T, p string) {
+	t.Helper()
+	fd, err := syscall.Socket(syscall.AF_UNIX, syscall.SOCK_STREAM, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer syscall.Close(fd)
+	if err := syscall.Bind(fd, &syscall.SockaddrUnix{Name: p}); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// knockErr is the error a dial to the socket p returns with errno e.
+func knockErr(p string, e syscall.Errno) error {
+	return &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: p, Net: "unix"}, Err: os.NewSyscallError("connect", e)}
+}
+
+// The knock on a socket left (#184): a refusal after passing errors removes it; any other
+// error, or a socket put in its place, leaves it, and the error says why.
+func TestRemoveStaleKnock(t *testing.T) {
+	t.Parallel()
+	exists := func(p string) bool { _, err := os.Lstat(p); return err == nil }
+	t.Run("busy then refused", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		var n int
+		err := removeStaleWith(p, func(string) error {
+			n++
+			if n < 3 {
+				return knockErr(p, syscall.EAGAIN)
+			}
+			return knockErr(p, syscall.ECONNREFUSED)
+		})
+		if err != nil || n != 3 || exists(p) {
+			t.Errorf("err %v, knocks %d, left %v", err, n, exists(p))
+		}
+	})
+	t.Run("always busy", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		var n int
+		err := removeStaleWith(p, func(string) error { n++; return knockErr(p, syscall.ENOBUFS) })
+		if !errors.Is(err, errLiveSocket) || n != staleTries || !exists(p) {
+			t.Errorf("err %v, knocks %d, left %v", err, n, exists(p))
+		}
+		if !strings.Contains(err.Error(), syscall.ENOBUFS.Error()) {
+			t.Errorf("the reason is not said: %v", err)
+		}
+	})
+	t.Run("another error", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		var n int
+		err := removeStaleWith(p, func(string) error { n++; return knockErr(p, syscall.EPERM) })
+		if !errors.Is(err, errLiveSocket) || n != 1 || !exists(p) {
+			t.Errorf("err %v, knocks %d, left %v", err, n, exists(p))
+		}
+		if !strings.Contains(err.Error(), syscall.EPERM.Error()) {
+			t.Errorf("the reason is not said: %v", err)
+		}
+	})
+	t.Run("answers", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		if err := removeStaleWith(p, func(string) error { return nil }); !errors.Is(err, errLiveSocket) || !exists(p) {
+			t.Errorf("err %v, left %v", err, exists(p))
+		}
+	})
+	t.Run("gone while knocking", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		err := removeStaleWith(p, func(string) error {
+			_ = os.Remove(p)
+			return knockErr(p, syscall.ENOENT)
+		})
+		if err != nil {
+			t.Errorf("err %v", err)
+		}
+	})
+	t.Run("replaced while knocking", func(t *testing.T) {
+		t.Parallel()
+		p := filepath.Join(newSockEnv(t).dirs[0], SocketFile)
+		deadSocket(t, p)
+		var ln *net.UnixListener
+		err := removeStaleWith(p, func(string) error {
+			// Moved aside, not removed: a removed socket's inode number may be given at
+			// once to the new one (Linux), and the two would be the same file by number.
+			if err := os.Rename(p, p+".old"); err != nil {
+				t.Fatal(err)
+			}
+			var err error
+			ln, err = net.ListenUnix("unix", &net.UnixAddr{Name: p, Net: "unix"})
+			if err != nil {
+				t.Fatal(err)
+			}
+			return knockErr(p, syscall.ECONNREFUSED)
+		})
+		defer ln.Close()
+		if !errors.Is(err, errLiveSocket) || !exists(p) {
+			t.Errorf("a socket put in its place was removed: err %v, left %v", err, exists(p))
+		}
+	})
 }
 
 // A path longer than a socket's address makes no socket there.

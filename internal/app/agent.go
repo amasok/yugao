@@ -30,7 +30,7 @@ type AgentReview interface {
 	RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
 	// DiscardEdit takes away the proposal of rewriting the pull request's title and body
-	// (openspec/changes/pr-edit design.md 3.2): it sends nothing.
+	// (openspec/changes/archive/2026-12-15-pr-edit design.md 3.2): it sends nothing.
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
 }
 
@@ -39,6 +39,9 @@ type AgentQuery interface {
 	Changes(ctx context.Context, viewer actor.Actor) ([]readmodel.ChangeSummary, error)
 	Summary(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeSummary, error)
 	Detail(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.ChangeDetail, error)
+	// Describe is update_description's result: the change and the proposal of rewriting its
+	// pull request (openspec/changes/archive/2026-12-15-pr-edit).
+	Describe(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.DescribeResult, error)
 	Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error)
 	Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error)
 	DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput) (readmodel.Diff, error)

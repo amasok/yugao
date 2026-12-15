@@ -1,6 +1,9 @@
 package readmodel
 
-import "github.com/amasok/yugao/internal/termsafe"
+import (
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
+)
 
 // The results of the operations, the same for the CLI's --json and the MCP tools of the
 // same names (design.md 6 章).
@@ -25,7 +28,14 @@ type ChangesResult struct {
 // DescribeResult is the result of update_description (review describe).
 type DescribeResult struct {
 	Change ChangeSummary `json:"change"`
+	// Edit is the proposal of rewriting the pull request after it is opened (pr_edit's
+	// form; openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章), NextAction what is next then.
+	Edit       *PREditState `json:"edit,omitempty"`
+	NextAction string       `json:"next_action,omitempty"`
 }
+
+// EditNext is DescribeResult's next action when a proposal is put.
+func EditNext() string { return tNextEdit.In(i18n.Default()) }
 
 // ProposeResult is the result of propose_reviewers (review reviewers): the change as
 // get_review shows it, the same for the CLI and the MCP tool.

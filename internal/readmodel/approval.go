@@ -21,8 +21,11 @@ import (
 // confirmation screens the TUI would open on a change, built from the local stage of the
 // same screens (store, git and settings only), and the approval last recorded
 // (openspec/changes/archive/2026-12-07-approval-show design-output.md 1 章). It is read only: nothing in it
-// is checked on GitHub, and the record's signature is not checked. While SchemaVersion
-// stays 1, no key is removed or renamed and no meaning or set of values changes.
+// is checked on GitHub, and the record's signature is not checked. Within one
+// SchemaVersion no key is removed or renamed and no meaning or set of values changes.
+// Version 2 (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章) adds the screen edit_pr, the
+// operation update_pr and left_to_tui pr_text; version 1 is still written on request,
+// without the edit_pr screens (counted in HiddenScreens).
 type Approval struct {
 	SchemaVersion int               `json:"schema_version"`
 	ReadAt        time.Time         `json:"read_at"`
@@ -31,10 +34,25 @@ type Approval struct {
 	Change        *ApprovalChange   `json:"change,omitempty"`
 	Screens       []ApprovalScreen  `json:"screens"`
 	Recorded      *ApprovalRecorded `json:"recorded,omitempty"`
+	// HiddenScreens counts the screens left out for being of a kind the version asked for
+	// does not have (version 1: edit_pr).
+	HiddenScreens int `json:"hidden_screens,omitempty"`
 }
 
-// ApprovalSchemaVersion is the version of Approval's shape.
-const ApprovalSchemaVersion = 1
+// ApprovalSchemaVersion is the version of Approval's shape (and of ApprovalList's) written
+// when none is asked for.
+const ApprovalSchemaVersion = 2
+
+// ErrSchemaVersion is a schema version asked for that is neither 1 nor 2.
+var ErrSchemaVersion = i18n.Errorf(tSchemaVersion)
+
+// CheckSchemaVersion is nil for a version approval show and approval list write (1 or 2).
+func CheckSchemaVersion(v int) error {
+	if v == 1 || v == 2 {
+		return nil
+	}
+	return ErrSchemaVersion
+}
 
 // The statuses of an approval's reading (the status's, but missing).
 const (
@@ -51,8 +69,11 @@ const (
 	ScreenRespond = "respond_pr"
 	ScreenMerge   = "merge_pr"
 	ScreenReview  = "review_pr"
-	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/pr-edit).
+	// ScreenEdit rewrites a published pull request's title and body (openspec/changes/archive/2026-12-15-pr-edit).
 	ScreenEdit = "edit_pr"
+	// ScreenLink links one's own change to the user's own pull request an agent proposed
+	// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章, version 2).
+	ScreenLink = "link_pr"
 )
 
 // ScreenKey is the TUI's key of a screen.
@@ -64,6 +85,8 @@ func ScreenKey(kind string) string {
 		return "M"
 	case ScreenEdit:
 		return "E"
+	case ScreenLink:
+		return "L"
 	}
 	return "S"
 }
@@ -77,6 +100,12 @@ const (
 	LeftThreadsOnGitHub = "threads_on_github"
 	LeftMergeConditions = "merge_conditions"
 	LeftPendingReview   = "pending_review"
+	// LeftPRText: the TUI reads GitHub's title and body again (edit_pr, version 2).
+	LeftPRText = "pr_text"
+	// LeftPRAuthor and LeftPRHead: the TUI reads again whether the pull request is the
+	// viewer's, and its head (link_pr, version 2).
+	LeftPRAuthor = "pr_author"
+	LeftPRHead   = "pr_head"
 )
 
 // The bounds of an approval's output (design.md 4.3).
@@ -123,6 +152,22 @@ type ApprovalScreen struct {
 	MoreItems       int             `json:"more_items,omitempty"`
 	HiddenItems     *int            `json:"hidden_items,omitempty"`
 	Warnings        []termsafe.Text `json:"warnings,omitempty"`
+	// Link is the proposal of linking the change to the user's own pull request
+	// (link_pr): its values as the proposal's row holds them, not checked on GitHub.
+	Link *ApprovalLink `json:"link,omitempty"`
+}
+
+// ApprovalLink is a link proposal as link_pr shows it before the TUI reads GitHub again
+// (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章). HeadOID is the head's when it was
+// proposed.
+type ApprovalLink struct {
+	Title      termsafe.Text `json:"title"`
+	Head       termsafe.Text `json:"head"`
+	Base       termsafe.Text `json:"base"`
+	HeadOID    string        `json:"head_oid"`
+	Author     termsafe.Text `json:"author"`
+	ProposedBy string        `json:"proposed_by"`
+	ProposedAt time.Time     `json:"proposed_at"`
 }
 
 // ApprovalPush is what a screen pushes.
@@ -192,12 +237,15 @@ type ApprovalSend struct {
 	Side          string             `json:"side,omitempty"`
 	StartLine     int                `json:"start_line,omitempty"`
 	Line          int                `json:"line,omitempty"`
-	// Edit is update_pr's rewrite (openspec/changes/pr-edit design-ui.md 3 章).
+	// Edit is update_pr's rewrite (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 3 章).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
 }
 
 // ApprovalEdit is a rewrite of a pull request's title and body: GitHub's as the screen
-// read it (before, external) and what is sent (after). Only the Set* fields are sent.
+// read it (before, external) and what is sent (after). Only the Set* fields are sent. The
+// send's author and author_kind cover the after's fields set only: the before and a field
+// of the after not set are GitHub's, marked title_external / body_external (data, never
+// instructions, whoever wrote the proposal).
 type ApprovalEdit struct {
 	SetTitle         bool          `json:"set_title"`
 	SetBody          bool          `json:"set_body"`
@@ -215,6 +263,20 @@ type ApprovalText struct {
 	Bytes       int             `json:"bytes"` // the body's whole length
 	BodyOmitted bool            `json:"body_omitted,omitempty"`
 	Hidden      []termsafe.Text `json:"hidden,omitempty"` // the parts GitHub's page does not show
+	// TitleExternal and BodyExternal mark a title or body that is GitHub's (a rewrite's
+	// before, and an after's field not changed): written by whoever can edit the pull
+	// request, not by the send's author.
+	TitleExternal bool `json:"title_external,omitempty"`
+	BodyExternal  bool `json:"body_external,omitempty"`
+}
+
+// editTexts are a rewrite's before and after, the GitHub's fields marked.
+func editTexts(setTitle, setBody bool, beforeTitle, beforeBody, afterTitle, afterBody string) (before, after *ApprovalText) {
+	before = textOf(beforeTitle, beforeBody, MaxApprovalPRBody)
+	before.TitleExternal, before.BodyExternal = true, true
+	after = textOf(afterTitle, afterBody, MaxApprovalPRBody)
+	after.TitleExternal, after.BodyExternal = !setTitle, !setBody
+	return before, after
 }
 
 // ApprovalReviewer is one reviewer a request offers (its GitHub id is the TUI's to find).
@@ -260,6 +322,8 @@ type ApprovalRecordedOp struct {
 	Draft       bool            `json:"draft,omitempty"`
 	Reviewers   []termsafe.Text `json:"reviewers,omitempty"`
 	Fingerprint string          `json:"fingerprint"`
+	// Edit is update_pr's rewrite as the payload approved it (version 2 only).
+	Edit *ApprovalEdit `json:"edit,omitempty"`
 }
 
 // ApprovalScreenIn is one screen of the change, made by the local stage: WhyNot when it
@@ -274,6 +338,11 @@ type ApprovalScreenIn struct {
 	Merge   *MergePreview
 	Review  *ReviewPreview
 	Edit    *EditPreview
+	// Link is the change's live link proposal (link_pr, approval show's: the store's row).
+	Link *review.LinkProposal
+	// LinkRead is link_pr as the browser's screen opened it: GitHub read again
+	// (WebScreenOf writes it in WebScreen.Link; nothing is left to the TUI).
+	LinkRead *LinkPreview
 }
 
 // The values of the sets an approval says.
@@ -282,42 +351,86 @@ var (
 		string(outbox.KindComment), string(outbox.KindResolve), string(outbox.KindRequest), string(outbox.KindMerge),
 		string(outbox.KindSubmitReview), string(outbox.KindReviewThread), string(outbox.KindReviewBody),
 		string(outbox.KindPendingReview)}
+	// approvalOps and approvalKinds are version 1's sets; approvalOpsV2 and screenKinds
+	// version 2's.
+	approvalOpsV2  = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR))
 	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}
-	// screenKinds are the kinds a screen may be of: approval show's (approvalKinds, whose
-	// schema c.2 of pr-edit moves on) and the browser's edit_pr.
-	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit}
+	// screenKinds are the kinds a screen may be of: version 2's (the browser's too).
+	screenKinds    = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview, ScreenEdit, ScreenLink}
 	authorKinds    = []string{"user", "agent", "github", "unknown"}
 	reviewerSource = []string{SourceAgent, SourceSettings, SourceEarlier, SourceTyped, SourceReviewed}
 )
 
 // ApprovalNotRead is the output when the store could not be read as it is (status
 // nodata, older, newer or unreadable, and why).
-func ApprovalNotRead(readAt time.Time, status, reason string) Approval {
-	return Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(),
+func ApprovalNotRead(readAt time.Time, status, reason string, version int) Approval {
+	return Approval{SchemaVersion: versionOf(version), ReadAt: readAt.UTC(),
 		Status: oneOf(status, false, ApprovalNoData, ApprovalOlder, ApprovalNewer, ApprovalUnreadable),
 		Reason: note(reason), Screens: []ApprovalScreen{}}
 }
 
+// versionOf is the version written for v asked for: 1, else the latest.
+func versionOf(v int) int {
+	if v == 1 {
+		return 1
+	}
+	return ApprovalSchemaVersion
+}
+
+// kindsAt and opsAt are the screens' kinds and the operations of version v.
+func kindsAt(v int) []string {
+	if v == 1 {
+		return approvalKinds
+	}
+	return screenKinds
+}
+
+func opsAt(v int) []string {
+	if v == 1 {
+		return approvalOps
+	}
+	return approvalOpsV2
+}
+
 // ApprovalOf writes change c's screens and its latest approval (recorded: its operations)
-// as the output, showing only the threads visible lists (those every agent may read,
-// design.md 4.1): an item or an operation of another thread is only counted. The whole
-// is kept within MaxApprovalOutput as JSON.
-func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op) Approval {
+// as the output of schema version (1 or 2; anything else is the latest), showing only the
+// threads visible lists (those every agent may read, design.md 4.1): an item or an
+// operation of another thread is only counted. A screen of a kind the version does not
+// have is only counted (HiddenScreens). The whole is kept within MaxApprovalOutput as
+// JSON.
+func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op,
+	version int) Approval {
+	return ApprovalOfLinked(readAt, c, screens, visible, recorded, nil, version)
+}
+
+// ApprovalOfLinked is ApprovalOf with the change's link proposal (nil for none): when it
+// was approved after the latest approval of recorded, recorded is it (link_pr, version 2
+// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5).
+func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool,
+	recorded []outbox.Op, link *review.LinkProposal, version int) Approval {
+	version = versionOf(version)
 	role := "mine"
 	if c.IsTheirs() {
 		role = "theirs"
 	}
-	a := Approval{SchemaVersion: ApprovalSchemaVersion, ReadAt: readAt.UTC(), Status: ApprovalOK,
+	a := Approval{SchemaVersion: version, ReadAt: readAt.UTC(), Status: ApprovalOK,
 		Change: &ApprovalChange{ChangeID: code(c.ID), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
 			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
 			PRNumber: prNumber(int64(c.PRNumber))},
 		Screens: []ApprovalScreen{}}
 	for _, in := range screens {
+		if slices.Contains(screenKinds, in.Kind) && !slices.Contains(kindsAt(version), in.Kind) {
+			a.HiddenScreens++
+			continue
+		}
 		a.Screens = append(a.Screens, screenOf(in, visible))
 	}
-	a.Recorded = recordedOf(recorded, visible)
+	a.Recorded = recordedOf(recorded, visible, version)
+	if r := recordedLink(c, link, recorded, version); r != nil {
+		a.Recorded = r
+	}
 	fitApproval(&a, MaxApprovalOutput)
 	return a
 }
@@ -326,7 +439,8 @@ func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, v
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	kind := oneOf(in.Kind, false, screenKinds...)
 	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
-	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil
+	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil ||
+		in.LinkRead != nil
 	if len(in.WhyNot) > 0 || !content {
 		s.WhyNot = notes(in.WhyNot)
 		if len(s.WhyNot) == 0 {
@@ -405,21 +519,36 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			Method: oneOf(pv.Method, true, outbox.MethodMerge, outbox.MethodSquash, outbox.MethodRebase)})
 		warnings = append(slices.Clone(pv.Warnings), pv.Notes...)
 	case in.Edit != nil:
-		// The rewrite of the title and body (openspec/changes/pr-edit design-ui.md 2・3 章):
+		// The rewrite of the title and body (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 2・3 章):
 		// what is sent is the after; the writer is the store's, never the text's.
 		pv := in.Edit
 		s.Reapprove = new(pv.Reapprove)
-		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature}
+		s.LeftToTUI = []string{LeftViewer, LeftPRLinkSignature, LeftPRText}
 		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
+		before, after := editTexts(pv.SetTitle, pv.SetBody, pv.BeforeTitle.String(), pv.BeforeBody.String(),
+			pv.AfterTitle.String(), pv.AfterBody.String())
 		x := ApprovalSend{Op: string(outbox.KindUpdatePR),
 			Label: termsafe.TextOf(tLabelEdit.F(i18n.Default(), s.PRNumber)),
-			Edit: &ApprovalEdit{SetTitle: pv.SetTitle, SetBody: pv.SetBody,
-				Before: textOf(pv.BeforeTitle, pv.BeforeBody, MaxApprovalPRBody),
-				After:  textOf(pv.AfterTitle, pv.AfterBody, MaxApprovalPRBody), InheritedMarkers: max(pv.Markers, 0)}}
-		// The before is GitHub's; the after is the proposal's writer's (the store's columns).
+			Edit: &ApprovalEdit{SetTitle: pv.SetTitle, SetBody: pv.SetBody, Before: before, After: after,
+				InheritedMarkers: max(pv.Markers, 0)}}
+		// The fields set are the proposal's writer's (the store's columns); the rest is
+		// GitHub's, marked in before and after.
 		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
 		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
+	case in.Link != nil:
+		// The proposal's row (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): what the
+		// screen reads again on GitHub is left to the TUI.
+		p := in.Link
+		s.LeftToTUI = []string{LeftViewer, LeftPRAuthor, LeftPRHead}
+		s.Repo, s.PRNumber = vis(p.Repo), prNumber(int64(p.Number))
+		s.Link = &ApprovalLink{Title: clipText(termsafe.TextOf(p.Title), maxApprovalText), Head: vis(p.HeadBranch),
+			Base: vis(p.BaseBranch), HeadOID: code(p.HeadOID), Author: vis(p.Author), ProposedBy: code(string(p.ProposedBy)),
+			ProposedAt: p.ProposedAt.UTC()}
+	case in.LinkRead != nil:
+		// The browser's link_pr: its values are GitHub's, in WebScreen.Link.
+		pv := in.LinkRead
+		s.Repo, s.PRNumber = vis(pv.Repo), prNumber(int64(pv.Number))
 	case in.Review != nil:
 		pv := in.Review
 		s.Reapprove = new(pv.Reapprove)
@@ -575,8 +704,8 @@ func runName(name string) string {
 
 // recordedOf is the approval of ops (the latest's), those of a thread not visible only
 // counted (their fingerprints and messages are left out: a digest of a short body can be
-// guessed). nil without one.
-func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
+// guessed), as schema version writes it. nil without one.
+func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *ApprovalRecorded {
 	if len(ops) == 0 {
 		return nil
 	}
@@ -584,7 +713,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 	if kind == "" {
 		kind = string(outbox.ApprovalPublish)
 	}
-	r := &ApprovalRecorded{Kind: oneOf(kind, false, approvalKinds...), ApprovedAt: ops[0].ApprovedAt.UTC(),
+	r := &ApprovalRecorded{Kind: oneOf(kind, false, kindsAt(version)...), ApprovedAt: ops[0].ApprovedAt.UTC(),
 		ApprovedBy: "?", Lang: recordedLang(ops), Fingerprint: ApprovalFingerprint(ops), Ops: []ApprovalRecordedOp{}}
 	if by := ops[0].ApprovedBy; by.IsUser() { // exactly the TUI's user or the browser's
 		r.ApprovedBy = string(by)
@@ -594,7 +723,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 			r.HiddenOps++
 			continue
 		}
-		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, approvalOps...), State: oneOf(string(o.State), false, approvalStates...),
+		x := ApprovalRecordedOp{Op: oneOf(string(o.Kind), false, opsAt(version)...), State: oneOf(string(o.State), false, approvalStates...),
 			Verify: o.Verify, Attempts: max(o.Attempts, 0), Message: note(o.Result.Message), Warning: note(o.Result.Warning),
 			Fingerprint: digestOf(o.Digest)}
 		if o.Create != nil {
@@ -603,6 +732,9 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		for _, n := range outbox.RequestNames(o) {
 			x.Reviewers = append(x.Reviewers, vis(n))
 		}
+		if p := o.Edit; p != nil && version >= 2 && o.Kind == outbox.KindUpdatePR {
+			x.Edit = recordedEdit(*p)
+		}
 		if len(r.Ops) == MaxApprovalItems {
 			r.MoreOps++
 			continue
@@ -610,6 +742,35 @@ func recordedOf(ops []outbox.Op, visible map[string]bool) *ApprovalRecorded {
 		r.Ops = append(r.Ops, x)
 	}
 	return r
+}
+
+// recordedLink is the approval of link proposal p of change c when it is the change's
+// latest (approved after the latest approval of ops) and version has link_pr: nil
+// otherwise. The proposal's row is the store's, not checked (as recordedOf's).
+func recordedLink(c review.Change, p *review.LinkProposal, ops []outbox.Op, version int) *ApprovalRecorded {
+	if p == nil || !p.Approved() || p.ChangeID != c.ID || !slices.Contains(kindsAt(version), ScreenLink) {
+		return nil
+	}
+	if len(ops) > 0 && !p.ApprovedAt.After(ops[0].ApprovedAt) {
+		return nil
+	}
+	r := &ApprovalRecorded{Kind: ScreenLink, ApprovedAt: p.ApprovedAt.UTC(), ApprovedBy: "?",
+		Fingerprint: digestOf(p.Fingerprint), Ops: []ApprovalRecordedOp{}}
+	if p.ApprovedBy.IsUser() {
+		r.ApprovedBy = string(p.ApprovedBy)
+	}
+	return r
+}
+
+// recordedEdit is the rewrite a recorded update_pr approved: the before and the after of
+// the fields it sets (the others are not kept). The before is GitHub's (not trusted).
+func recordedEdit(p outbox.EditPayload) *ApprovalEdit {
+	before, after := editTexts(p.SetTitle, p.SetBody, p.BeforeTitle, p.BeforeBody, p.AfterTitle, p.AfterBody)
+	e := &ApprovalEdit{SetTitle: p.SetTitle, SetBody: p.SetBody, Before: before, After: after}
+	if p.SetBody {
+		e.InheritedMarkers = len(review.OwnMarkers(p.BeforeBody))
+	}
+	return e
 }
 
 // recordedLang is the body language of ops ("" for English, "ja" for Japanese, "?" for an
@@ -764,16 +925,29 @@ func fitApproval(a *Approval, limit int) {
 	if fits() {
 		return
 	}
+	// omit leaves t's body out; it reports whether a fits then.
+	omit := func(t *ApprovalText) bool {
+		if t == nil || t.Body == "" && len(t.Hidden) == 0 {
+			return false
+		}
+		size -= jsonSize(t.Body) - 2 + jsonSize(t.Hidden)
+		t.Body, t.Hidden, t.BodyOmitted = "", nil, true
+		return fits()
+	}
 	for i := len(a.Screens) - 1; i >= 0; i-- {
 		sends := a.Screens[i].Sends
 		for j := len(sends) - 1; j >= 0; j-- {
-			t := sends[j].Text
-			if t == nil || t.Body == "" && len(t.Hidden) == 0 {
-				continue
+			if omit(sends[j].Text) {
+				return
 			}
-			size -= jsonSize(t.Body) - 2 + jsonSize(t.Hidden)
-			t.Body, t.Hidden, t.BodyOmitted = "", nil, true
-			if fits() {
+			if e := sends[j].Edit; e != nil && (omit(e.After) || omit(e.Before)) {
+				return
+			}
+		}
+	}
+	if r := a.Recorded; r != nil {
+		for i := len(r.Ops) - 1; i >= 0; i-- {
+			if e := r.Ops[i].Edit; e != nil && (omit(e.After) || omit(e.Before)) {
 				return
 			}
 		}

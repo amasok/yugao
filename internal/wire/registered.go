@@ -8,6 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/repopath"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/workspace"
 )
 
@@ -37,6 +38,15 @@ func (r registeredRepo) RegisteredRepo(ctx context.Context) (string, error) {
 		return "", nil
 	}
 	return entry.GitHub, nil
+}
+
+// registeredScope is the scope of a status's row of r's repository
+// (readmodel.CrossRepo.Scope, openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2): its
+// registration's owner/name when that is the one entry's alone, else "".
+func registeredScope(r registeredRepo) func(context.Context) string {
+	return func(ctx context.Context) string {
+		return termsafe.Visible(repoScope(r)(ctx).scope)
+	}
 }
 
 // registration returns the loaded entries and the single entry whose path's common

@@ -36,13 +36,13 @@ const appPkgPath = modulePath + "/internal/app"
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DraftReply", "DraftReplyAt", "MarkAddressed", "ProposeReviewers", "Reply",
 		"RequestReview", "StartReview", "UpdateDescription"},
-	"AgentQuery": {"AskPoint", "AskText", "Changes", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
+	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
 	"AgentSync":  {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
-	"ApprovalShow": {"Show"},
+	"ApprovalShow": {"Show", "ShowAt"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
-	"ApprovalList": {"List"},
+	"ApprovalList": {"List", "ListAt"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
@@ -52,6 +52,45 @@ func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
 		bad = append(bad, agentFaceProblems(l.fset, p.files, p.info, l.app)...)
 	}
 	report(t, bad, "the agents' entry points reach past the agents' side of the use cases (app/agent.go)")
+}
+
+// mcpFace are the fields of mcpserver.Face (openspec/changes/archive/2026-12-15-mcp-repos tasks.md a.9), what
+// the MCP server holds of another repository: the agents' side and its readers only. A
+// field added to it fails until it is written here.
+var mcpFace = map[string]string{
+	"Agent":        appPkgPath + ".Agent",
+	"Status":       "*" + appPkgPath + ".Status",
+	"Approval":     "*" + appPkgPath + ".ApprovalShow",
+	"ApprovalList": "*" + appPkgPath + ".ApprovalList",
+}
+
+func TestMCPServerFaceIsPinned(t *testing.T) {
+	l := loadAgentEntryPoints(t)
+	var face *types.Struct
+	for _, p := range l.pkgs {
+		for id, obj := range p.info.Defs {
+			tn, ok := obj.(*types.TypeName)
+			if !ok || id.Name != "Face" || tn.Pkg() == nil || tn.Pkg().Path() != modulePath+"/internal/mcpserver" {
+				continue
+			}
+			face, _ = tn.Type().Underlying().(*types.Struct)
+		}
+	}
+	if face == nil {
+		t.Fatal("mcpserver.Face: not a struct")
+	}
+	got := map[string]string{}
+	for f := range face.Fields() {
+		got[f.Name()] = f.Type().String()
+	}
+	if len(got) != len(mcpFace) {
+		t.Errorf("mcpserver.Face's fields = %v, want %v", got, mcpFace)
+	}
+	for name, want := range mcpFace {
+		if got[name] != want {
+			t.Errorf("mcpserver.Face.%s = %q, want %q", name, got[name], want)
+		}
+	}
 }
 
 func TestAgentFaceIsPinned(t *testing.T) {
@@ -479,4 +518,22 @@ func loadAgentEntryPoints(t *testing.T) agentEntryLoad {
 		l.pkgs = append(l.pkgs, checkedPkg{files: files, info: info})
 	}
 	return l
+}
+
+// TestAgentFaceHasNoLinkApproval checks that the screen link_pr, its approval and the
+// discard of a proposal (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 6 章) are on no
+// agent's face, and are among the methods an entry point of an agent may not call.
+func TestAgentFaceHasNoLinkApproval(t *testing.T) {
+	l := loadAgentEntryPoints(t)
+	forbidden := forbiddenMethods(l.app)
+	for _, m := range []string{"PrepareLink", "ApproveLink", "DiscardLinkProposal"} {
+		for face, ms := range agentFace {
+			if slices.Contains(ms, m) {
+				t.Errorf("app.%s has %s: an agent would approve the link of the user's pull request", face, m)
+			}
+		}
+		if !forbidden[m] {
+			t.Errorf("%s is not forbidden to the agents' entry points", m)
+		}
+	}
 }

@@ -82,7 +82,7 @@ func TestApprovalListFolder(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if l.SchemaVersion != 1 || l.Mode != readmodel.StatusFolder || l.Unscoped != 1 || len(l.Repos) != 3 {
+	if l.SchemaVersion != 2 || l.Mode != readmodel.StatusFolder || l.Unscoped != 1 || len(l.Repos) != 3 {
 		t.Fatalf("list = %+v", l)
 	}
 	if r, _ := repoRow(l, "octo/hello"); r.Status != readmodel.CrossOK || r.Bare {

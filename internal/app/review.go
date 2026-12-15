@@ -785,7 +785,7 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 			return err
 		}
 		if !c.IsTheirs() && c.State == review.StatePublished {
-			// After the pull request is opened, a proposal (openspec/changes/pr-edit
+			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
 			return proposeEdit(tx, c, by, title, body, r.now())
 		}
