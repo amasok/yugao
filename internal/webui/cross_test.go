@@ -45,6 +45,9 @@ type fakePub struct {
 	proofs   []*app.WebProof
 	sends    int
 	approve  func() error // what ApproveVerified answers (nil: ok)
+	link     bool         // the one screen is link_pr (a LinkPreview), not publish_pr
+	syncErr  error        // what SyncLinked answers (nil: ok)
+	synced   int          // SyncLinked's calls
 }
 
 func (p *fakePub) fp() string {
@@ -55,6 +58,12 @@ func (p *fakePub) fp() string {
 }
 
 func (p *fakePub) screen() app.WebScreenIn {
+	if p.link {
+		pv := readmodel.LinkPreview{ChangeID: crossChange, Repo: p.scope, Number: 3, Fingerprint: p.fp()}
+		return app.WebScreenIn{Change: crossChange, Head: "feat/x", Kind: readmodel.ScreenLink, Preview: pv,
+			Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenLink, Opens: true,
+				Repo: termsafe.TextOf(p.scope)}}}
+	}
 	pv := readmodel.PublishPreview{ChangeID: crossChange, Repo: termsafe.TextOf(p.scope)}
 	return app.WebScreenIn{Change: crossChange, Head: "feat/" + strings.ReplaceAll(p.scope, "/", "-"), Kind: readmodel.ScreenPublish,
 		Preview: pv, Screen: readmodel.WebScreen{ApprovalScreen: readmodel.ApprovalScreen{Kind: readmodel.ScreenPublish, Opens: true,
@@ -68,7 +77,11 @@ func (p *fakePub) WebScreenAgain(_ context.Context, _ actor.Actor, change, kind 
 	return p.screen(), nil
 }
 func (p *fakePub) ApprovalDigests(context.Context, actor.Actor, any) (app.ChallengeItem, error) {
-	return app.ChallengeItem{Change: crossChange, Kind: readmodel.ScreenPublish, Fingerprint: p.fp()}, nil
+	kind := readmodel.ScreenPublish
+	if p.link {
+		kind = readmodel.ScreenLink
+	}
+	return app.ChallengeItem{Change: crossChange, Kind: kind, Fingerprint: p.fp()}, nil
 }
 func (p *fakePub) ApproveVerified(_ context.Context, _ actor.Actor, pv any, proof *app.WebProof) ([]outbox.Op, error) {
 	p.mu.Lock()
@@ -92,7 +105,10 @@ func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {
 	return readmodel.SendResult{Sent: 1, PRNumber: 7}, nil
 }
 func (p *fakePub) SyncLinked(context.Context, actor.Actor, string) (readmodel.SyncResult, error) {
-	return readmodel.SyncResult{}, nil
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.synced++
+	return readmodel.SyncResult{}, p.syncErr
 }
 
 func (p *fakePub) approvedN() int {
