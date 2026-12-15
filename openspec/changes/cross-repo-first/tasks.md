@@ -42,13 +42,13 @@
 
 ## 4. リポジトリの中で開く (TUI、決めること 2 が A のとき。design-inrepo.md)
 
-- [ ] 4.1 `cmd/yugao/tui.go` (`tui.Run` を呼ぶところ): 起動した dir で今と同じく `wire.Open` で Services と Model を作り、`RunCross` を `CrossOptions.Here` (その Model と、登録の鍵か仮の項目) で始める。`internal/tui/cross.go` の `NewCross` は `Here` のとき `pageRepo` で始め、画面 2 の行の `enter` は登録の `path` ではなく `Here` の Model を使う
-- [ ] 4.2 裏の送り出しと取り込み: `Here` の Model の `Init` (送り出し・取り込みの tick) を画面 2 の裏で動かし、知らせを画面 2 の上の段に出す。横断の自分の PR の取り込みからこのリポジトリを外す
-- [ ] 4.3 仮の項目: `internal/wire/cross.go`・`enter.go` (Peek・Stamp・Planned・Syncers・Enter を鍵で引くところ) に、登録に書かない項目を足す (bare の中の `StartBare` のやり方)。登録と同じ確かめ (Lstat・持ち主・同じ共通ディレクトリの重複)
-- [ ] 4.4 GitHub の読み: 開いたときと `g` だけ。60 秒の間隔は `approvalkey.OthersGate` (`others-read.json`、入り口 `tui-repo`)。読むのはこのリポジトリの分だけ
-- [ ] 4.5 キー: 登録していれば `esc` で画面 1、していなければ `esc` は何もせず、`a` でこのリポジトリを確かめて登録、`x` は断る
-- [ ] 4.6 テスト: 中で開くと画面 2、`.worktrees/feat-x` で開いて入ると `feat-x` の上の Model、保留の操作があるリポジトリを中で開くと入らずに送られる、登録していれば `esc` で画面 1・していなければ何もしない・`a` で登録、別のプロセスが 60 秒以内に読んでいれば読まない、問い合わせの数が横断の画面で 1 リポジトリを読んだときと同じ (`Spent`)、`O`・`N` が「すべての変更」の一覧で今のまま使える、仮の項目がシンボリックリンク・ほかの人のものなら使わない
-- [ ] 4.7 文書: `docs/tui.md` の初めの節と「ほかの人の PR をレビューする」の始め方、`docs/getting-started.md`、英語版
+- [x] 4.1 `cmd/yugao/tui.go` (`tui.Run` を呼ぶところ): 起動した dir で今と同じく `wire.Open` で Services と Model を作り、`RunCross` を `CrossOptions.Here` (その Model と、登録の鍵か仮の項目) で始める。`internal/tui/cross.go` の `NewCross` は `Here` のとき `pageRepo` で始め、画面 2 の行の `enter` は登録の `path` ではなく `Here` の Model を使う
+- [x] 4.2 裏の送り出しと取り込み: `Here` の Model の `Init` (送り出し・取り込みの tick) を画面 2 の裏で動かし、知らせを画面 2 の上の段に出す。横断の自分の PR の取り込みからこのリポジトリを外す
+- [x] 4.3 仮の項目: `internal/wire/cross.go`・`enter.go` (Peek・Stamp・Planned・Syncers・Enter を鍵で引くところ) に、登録に書かない項目を足す (bare の中の `StartBare` のやり方)。登録と同じ確かめ (Lstat・持ち主・同じ共通ディレクトリの重複)
+- [x] 4.4 GitHub の読み: 開いたときと `g` だけ。60 秒の間隔は `approvalkey.OthersGate` (`others-read.json`、入り口 `tui-repo`)。読むのはこのリポジトリの分だけ
+- [x] 4.5 キー: 登録していれば `esc` で画面 1、していなければ `esc` は何もせず、`a` でこのリポジトリを確かめて登録、`x` は断る
+- [x] 4.6 テスト: 中で開くと画面 2、`.worktrees/feat-x` で開いて入ると `feat-x` の上の Model、保留の操作があるリポジトリを中で開くと入らずに送られる、登録していれば `esc` で画面 1・していなければ何もしない・`a` で登録、別のプロセスが 60 秒以内に読んでいれば読まない、問い合わせの数が横断の画面で 1 リポジトリを読んだときと同じ (`Spent`)、`O`・`N` が「すべての変更」の一覧で今のまま使える、仮の項目がシンボリックリンク・ほかの人のものなら使わない
+- [x] 4.7 文書: `docs/tui.md` の初めの節と「ほかの人の PR をレビューする」の始め方、`docs/getting-started.md`、英語版
 
 ## 5. CLI・MCP の集計 (決めること 6 が A のとき)
 

@@ -155,7 +155,7 @@ func (c *CrossModel) askMine(it crossItem) tea.Cmd {
 		return nil
 	}
 	a := &mineAsk{repo: it.repo, pr: *it.mine, expect: expect, create: cr.Status == readmodel.CrossNoData}
-	if cr.Bare {
+	if cr.Bare && !c.isHere(it.repo) {
 		// Started in the worktree of its head, else the one chosen (design-tui.md 3 章).
 		return c.toWorktree(it.repo, wtFollow{branch: it.mine.Head.String(), mine: a})
 	}

@@ -319,6 +319,11 @@ func (c *CrossModel) repoHeader(key string, w int) string {
 // repoPageKey is a key screen 2 has its own way with (design.md 3.1); ok false for the
 // keys it shares with the summary.
 func (c *CrossModel) repoPageKey(s string) (cmd tea.Cmd, ok bool) {
+	if c.isHere(c.pageKey) && !c.hereReg {
+		if cmd, ok := c.hereKey(s); ok {
+			return cmd, true
+		}
+	}
 	switch s {
 	case "r":
 		c.setStatus(tRepoNoR.In(c.lang))

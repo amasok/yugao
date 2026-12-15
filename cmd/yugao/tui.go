@@ -98,14 +98,27 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	// design-pending.md 1 章).
 	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
 	if place.Cross {
-		return runCross(ctx, place, theme, settings...)
+		cs, err := wire.OpenCross(ctx, place.Folder, wire.WithEnv(e))
+		if err != nil {
+			return err
+		}
+		return runCross(ctx, cs, place, theme, nil, settings...)
 	}
+	// Inside a repository: its screen made in dir as before, run behind its screen 2
+	// (openspec/changes/cross-repo-first design-inrepo.md 1 章).
 	s, err := wire.Open(ctx, dir, settings...)
 	if err != nil {
 		return err
 	}
 	defer s.Close()
-	return tui.Run(ctx, repoOptions(s, theme))
+	cs, err := wire.OpenCrossHere(ctx, place.Folder, s, wire.WithEnv(e))
+	if err != nil {
+		// Its folder may not be read as an entry (a link, another user's, a form not
+		// known): its screen as before.
+		return tui.Run(ctx, repoOptions(s, theme))
+	}
+	here := &tui.HereRepo{Key: cs.HereKey(), Options: repoOptions(s, theme), Registered: cs.HereRegistered}
+	return runCross(ctx, cs, place, theme, here, settings...)
 }
 
 // repoOptions are the TUI's options on a repository's services.
@@ -176,13 +189,10 @@ func agentName(a settings.AgentConfig) string {
 	return ""
 }
 
-// runCross runs the cross-repo view of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
-// design.md 2 章), with the way into one of its repositories (8.4, 8.5).
-func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra ...wire.Option) error {
-	cs, err := wire.OpenCross(ctx, place.Folder, wire.WithEnv(theme.env))
-	if err != nil {
-		return err
-	}
+// runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
+// design.md 2 章), with the way into one of its repositories (8.4, 8.5); here is the
+// repository the TUI started in (nil: none; cross-repo-first design-inrepo.md).
+func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, extra ...wire.Option) error {
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	opt := tui.CrossOptions{
@@ -200,6 +210,9 @@ func runCross(ctx context.Context, place wire.Place, theme screenOptions, extra 
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
+	}
+	if here != nil && cs.Here != nil {
+		opt.Cross, opt.Here = cs.Here, here
 	}
 	// The registration screen's GitHub tab and ghq get (openspec/changes/archive/2026-12-14-ghq-anywhere
 	// design-tui.md 1・2 章).
