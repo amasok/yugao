@@ -492,7 +492,7 @@ func (m *MCPRepos) List(ctx context.Context) (readmodel.MCPRepos, error) {
 // status`'s outside one, on the repositories allowed only, the reasons of the rows in
 // fixed words. The caller reads it with what the agent asked (ReadWith).
 func (m *MCPRepos) FolderStatus(ctx context.Context) (*app.Status, error) {
-	book := allowedBook{m: m}
+	book := allowedBook{m: m, snap: &allowedSnap{}}
 	clock := app.SystemClock{}
 	st := app.NewStatus(readmodel.StatusFolder, registryAdapter{book: book},
 		fixedPeeker{registryPeeker{book: book, clock: clock}}, clock)
@@ -517,13 +517,35 @@ func (m *MCPRepos) Close() {
 	}
 }
 
-// allowedBook is the registration cut to the repositories allowed now, read again at
-// every Load. It writes nothing.
-type allowedBook struct{ m *MCPRepos }
+// allowedBook is the registration cut to the repositories allowed now. With snap, it is
+// read once and kept for the one get_status it serves (its rows look entries up one by
+// one: config.toml and its guards are not read again for each); without, again at every
+// Load. It writes nothing.
+type allowedBook struct {
+	m    *MCPRepos
+	snap *allowedSnap
+}
+
+// allowedSnap is the registration allowedBook read the first time.
+type allowedSnap struct {
+	once sync.Once
+	es   workspace.Entries
+	err  error
+}
 
 var errReadOnlyBook = errors.New("wire: the MCP server's registration is read only")
 
 func (b allowedBook) Load() (workspace.Entries, error) {
+	if b.snap == nil {
+		return b.load()
+	}
+	b.snap.once.Do(func() { b.snap.es, b.snap.err = b.load() })
+	es := b.snap.es
+	es.Repos = slices.Clone(es.Repos)
+	return es, b.snap.err
+}
+
+func (b allowedBook) load() (workspace.Entries, error) {
 	a := b.m.Allowed(context.Background())
 	es, err := b.m.registry.Load()
 	if err != nil {
