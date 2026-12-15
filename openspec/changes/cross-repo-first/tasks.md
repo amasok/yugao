@@ -35,10 +35,10 @@
 
 ## 3c. データなし・手元にないリポジトリのほかの人の PR (TUI、決めること 5)
 
-- [ ] 3c.1 `cross_keys.go` の `enterItem` の `itemOther`: データなしのリポジトリでは確かめに「データを作ります」を足し、`enterReq` に `fresh` を立てて `doEnter` の `opt.Create` の道を通す (`entered` は `req.pr` があれば `startTheirs` を呼ぶので `cmd/yugao` は変えない)。head の取得に失敗したら、作った空の store は残す
-- [ ] 3c.2 手元にないリポジトリ: `enterMissing` の `fetchFollow` に `pr` (番号・題・`expect`) を持たせ、取ってきたあと 3c.1 の確かめに進む
-- [ ] 3c.3 テスト: データなしで `y` で作って始める、`n` で何も作らない、確かめのあとに store ができていたら作らない、手元にないリポジトリから取ってきて始める、head の取得の失敗で空の store が残り次の `enter` で取ってき直せる
-- [ ] 3c.4 文書 (日本語と英語)
+- [x] 3c.1 `cross_keys.go` の `enterItem` の `itemOther`: データなしのリポジトリでは確かめに「データを作ります」を足し、`enterReq` に `fresh` を立てて `doEnter` の `opt.Create` の道を通す (`entered` は `req.pr` があれば `startTheirs` を呼ぶので `cmd/yugao` は変えない)。head の取得に失敗したら、作った空の store は残す
+- [x] 3c.2 手元にないリポジトリ: `enterMissing` の `fetchFollow` に `pr` (番号・題・`expect`) を持たせ、取ってきたあと 3c.1 の確かめに進む
+- [x] 3c.3 テスト: データなしで `y` で作って始める、`n` で何も作らない、確かめのあとに store ができていたら作らない、手元にないリポジトリから取ってきて始める、head の取得の失敗で空の store が残り次の `enter` で取ってき直せる
+- [x] 3c.4 文書 (日本語と英語)
 
 ## 4. リポジトリの中で開く (TUI、決めること 2 が A のとき。design-inrepo.md)
 

@@ -135,9 +135,14 @@ type getRow struct {
 }
 
 // fetchFollow is what follows the fetch of one registered repository: the confirmation
-// to make its data, or the start of the viewer's pull request mine.
+// to make its data, the start of the viewer's pull request mine, or the start of another
+// person's pull request pr (label: how its confirmation names it) with the data made
+// (cross-repo-first design.md 3.2). expect is the registration's owner/name either was
+// read of.
 type fetchFollow struct {
 	mine   *readmodel.MinePR
+	pr     int
+	label  string
 	expect string
 }
 
@@ -695,10 +700,18 @@ func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
 			a := &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
 			return c.toWorktree(msg.key, wtFollow{branch: f.mine.Head.String(), mine: a})
 		}
+		if f := msg.follow; f.pr > 0 {
+			// The worktree chosen asks for the data, then the pull request is started.
+			return c.toWorktree(msg.key, wtFollow{req: enterReq{pr: f.pr, label: f.label, expect: f.expect}})
+		}
 		return c.toWorktree(msg.key, wtFollow{})
 	}
 	if f := msg.follow; f.mine != nil {
 		c.mineAsk = &mineAsk{repo: msg.key, pr: *f.mine, expect: f.expect, create: true}
+		return nil
+	}
+	if f := msg.follow; f.pr > 0 {
+		c.askTheirs(msg.key, c.repoLabel(msg.key, termsafe.Visible(msg.repo.Name)), f.pr, f.label, f.expect, true)
 		return nil
 	}
 	c.askNoData(msg.key, c.repoLabel(msg.key, termsafe.Visible(msg.repo.Name)))
