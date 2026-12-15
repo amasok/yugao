@@ -78,10 +78,11 @@ func sectionKey(id string) string { return "h\x00" + id }
 // putSections adds the headings of secs and, of those open, their lines and kids. path is
 // the ids of the sections secs are in.
 func (c *CrossModel) putSections(secs []*crossSection, path []string, add func(string, *crossItem)) {
-	on := c.crossFilter().Active()
+	on := c.filterOn()
+	folded := c.foldState()
 	for _, s := range secs {
 		mark := "▾"
-		if c.folded[s.id] {
+		if folded[s.id] {
 			mark = "▸"
 		}
 		title := s.title
@@ -96,7 +97,7 @@ func (c *CrossModel) putSections(secs []*crossSection, path []string, add func(s
 			head += " " + itoa(s.count)
 		}
 		add(head+s.extra, &crossItem{kind: itemSection, sec: s.id, path: slices.Clone(path)})
-		if c.folded[s.id] {
+		if folded[s.id] {
 			continue
 		}
 		in := append(slices.Clone(path), s.id)
@@ -157,6 +158,7 @@ func (c *CrossModel) fold(items []crossItem, all bool) {
 	if c.cursor >= 0 && c.cursor < len(items) {
 		it = &items[c.cursor]
 	}
+	folded := c.foldState()
 	switch {
 	case all:
 		// Whether one is open is of the sections shown; all of them fold or open, those not
@@ -164,24 +166,24 @@ func (c *CrossModel) fold(items []crossItem, all bool) {
 		ids := sectionIDs(c.sections(max(c.width, 20)))
 		open := false
 		for _, id := range ids {
-			open = open || !c.folded[id]
+			open = open || !folded[id]
 		}
 		for _, id := range append(ids, allSections...) {
-			c.folded[id] = open
+			folded[id] = open
 		}
 	case it == nil:
 		return
 	case it.kind == itemSection:
-		c.folded[it.sec] = !c.folded[it.sec]
+		folded[it.sec] = !folded[it.sec]
 	case len(it.path) > 0:
-		c.folded[it.path[len(it.path)-1]] = true
+		folded[it.path[len(it.path)-1]] = true
 	default:
 		return
 	}
 	if it != nil {
 		c.selKey = it.key()
 		for _, id := range it.path {
-			if c.folded[id] {
+			if folded[id] {
 				c.selKey = sectionKey(id)
 				break
 			}
@@ -208,19 +210,45 @@ func (c *CrossModel) matcher() readmodel.CrossMatch {
 	return readmodel.FilterCross(c.crossFilter(), c.viewer())
 }
 
-// sections is the tree of the view's sections, of the rows that pass the filters. While
-// filtering, a section with no row that passes is not shown (design.md 1.2).
+// sections is the tree of the sections of the page shown (sectionsFor).
 func (c *CrossModel) sections(w int) []*crossSection {
+	key := ""
+	if c.page == pageRepo {
+		key = c.pageKey
+	}
+	return c.sectionsFor(key, w)
+}
+
+// sectionsFor is the tree of the view's sections, of the rows that pass the filters. While
+// filtering, a section with no row that passes is not shown (design.md 1.2). With key, the
+// sections of screen 2 of that registered repository (openspec/changes/cross-repo-first
+// design.md 3.1): no section of the repositories' states (its state row is above them,
+// cross_repo.go), no column of the repositories' names, and the other people's pull
+// requests under review that GitHub's list does not have at the end of theirs.
+func (c *CrossModel) sectionsFor(key string, w int) []*crossSection {
 	m := c.matcher()
-	on := c.crossFilter().Active()
+	if key != "" {
+		f := c.crossFilter()
+		f.Repo = key
+		m = readmodel.FilterCross(f, c.viewer())
+	}
+	on := c.filterOn()
 	now := c.opt.Now()
 	labels := c.repoLabels()
 	nw := c.nameWidth(labels, w)
+	if key != "" {
+		nw = 0
+	}
 	notes := c.syncNotes()
 	var out []*crossSection
 
 	// The own changes.
-	ch := &crossSection{id: secChanges, total: len(c.changeRows(nil))}
+	var all *readmodel.CrossMatch // the rows without the filters: of key's repository only on screen 2
+	if key != "" {
+		only := readmodel.FilterCross(readmodel.CrossFilter{Repo: key, Labels: labels}, c.viewer())
+		all = &only
+	}
+	ch := &crossSection{id: secChanges, total: len(c.changeRows(all))}
 	for _, row := range c.changeRows(&m) {
 		row := row
 		ch.add(c.changeLine(row, now, nw, w, notes, labels), &crossItem{kind: itemChange, repo: row.RepoKey(), row: &row})
@@ -230,9 +258,12 @@ func (c *CrossModel) sections(w int) []*crossSection {
 		out = append(out, ch)
 	}
 
-	// The repositories without changes shown, and those with more.
+	// The repositories without changes shown, and those with more (not on screen 2).
 	rs := &crossSection{id: secRepos}
 	for _, r := range c.reg.Repos {
+		if key != "" {
+			break
+		}
 		rk := r.RepoKey()
 		label := labels[rk]
 		if label == "" {
@@ -292,13 +323,22 @@ func (c *CrossModel) sections(w int) []*crossSection {
 	}
 
 	mineRows, mineNotes, planned := c.mineRows()
+	others := c.others
+	if key != "" {
+		// Screen 2's sections count only its repository's rows, with the filters or not.
+		mineRows, mineNotes, planned, others = scopeMine(mineRows, key), scopeNotes(mineNotes, key), scopePlanned(planned, key), scopeOthers(others, key)
+	}
 	if ms := c.mineSection(mineRows, mineNotes, m, on, now, nw, w, labels); ms != nil {
 		out = append(out, ms)
 	}
 	if p := c.plannedSection(planned, m, on, nw, w, labels); p != nil {
 		out = append(out, p)
 	}
-	if o := c.othersSection(m, on, now, nw, w, labels); o != nil {
+	o := c.othersSection(others, m, on, now, nw, w, labels)
+	if key != "" {
+		o = c.withTheirs(o, key, m, w)
+	}
+	if o != nil {
 		out = append(out, o)
 	}
 	return out
@@ -307,18 +347,17 @@ func (c *CrossModel) sections(w int) []*crossSection {
 // othersSection is the section of the other people's open pull requests (#15 design.md
 // 6 章): shown even with no rows, to tell why; while filtering (on), only with rows that
 // pass (nil when none).
-func (c *CrossModel) othersSection(m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
+func (c *CrossModel) othersSection(o *readmodel.Others, m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
 	s := &crossSection{id: secOthers, count: -1}
 	switch {
 	case c.othBusy:
 		s.extra = "  (読んでいます…)"
-	case c.others != nil:
-		s.extra = "  (GitHub から " + ago(now, c.others.ReadAt) + ")"
+	case o != nil:
+		s.extra = "  (GitHub から " + ago(now, o.ReadAt) + ")"
 	}
 	if c.othErr != "" {
 		s.add(stWarn.Render(" GitHub から読めません: "+c.othErr), nil)
 	}
-	o := c.others
 	if o == nil {
 		if on {
 			return nil
@@ -480,9 +519,11 @@ func teamSubheadingIDs(o *readmodel.Others) map[string]bool {
 func (c *CrossModel) pruneFoldedTeams(o *readmodel.Others) {
 	keep := teamSubheadingIDs(o)
 	prefix := secTeam + "/"
-	for id := range c.folded {
-		if strings.HasPrefix(id, prefix) && !keep[id] {
-			delete(c.folded, id)
+	for _, folded := range []map[string]bool{c.folded, c.foldedRepo} {
+		for id := range folded {
+			if strings.HasPrefix(id, prefix) && !keep[id] {
+				delete(folded, id)
+			}
 		}
 	}
 }

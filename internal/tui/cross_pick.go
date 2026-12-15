@@ -295,6 +295,10 @@ func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
 	switch {
 	case msg.repo.Status == readmodel.CrossOlder:
 		c.mig = &migState{name: msg.name, have: msg.repo.Version}
+		if c.page == pageRepo && c.pageKey == msg.name {
+			// From screen 2's state row: migrated, the view stays there (design.md 3.2).
+			c.mig.req = &enterReq{name: msg.name, stay: true}
+		}
 	case msg.repo.Status == readmodel.CrossOK:
 		c.setStatus(n + " は移さずに開けるようになりました")
 	default:
@@ -345,6 +349,10 @@ func (c *CrossModel) renderMig() string {
 		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
 		"  先にそちらを新しくしてください。",
 		"  移す前の写しを " + migBackups(n, mg.gitDir) + " に残します (yugao は消しません)。",
+	}
+	if mg.req != nil && mg.req.stay {
+		// From screen 2's state row: migrated only, not opened (design.md 3.2).
+		return c.frame(tMigStayTitle.F(c.lang, n), body, tMigStayKeys.In(c.lang))
 	}
 	return c.frame(n+" の store を新しい版に移してから開きます", body, "y 移して開く   n・esc やめる")
 }

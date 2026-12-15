@@ -174,28 +174,30 @@ type CrossModel struct {
 	startPending bool
 
 	// The screen's state.
-	cursor    int
-	selKey    string
-	picked    bool            // the user moved the cursor: till then it is on the first row
-	folded    map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
-	off       int
-	filter    string
-	filtering bool
-	fRepo     string // r: the registered name the rows are filtered by ("" none; design.md 2.2)
-	fAuthor   string // u: the login, or readmodel.AuthorMe ("" none; design.md 2.3)
-	status    string
-	isErr     bool
-	confirm   *confirmState
-	wk        *webKeys // the key screen of the browser's approvals (W)
-	help      bool
-	pick      *regPickState
-	mig       *migState
-	opening   string    // "api を開いています…" while going in
-	migrating bool      // going in migrates: no key is taken, not even q
-	waitIn    *enterReq // going in once the view's work stopped
-	planAsk   *planAsk  // the confirmation to start a planned branch
-	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
-	place     *placeInput
+	cursor int
+	selKey string
+	picked bool            // the user moved the cursor: till then it is on the first row
+	folded map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
+	// foldedRepo is screen 2's: one for every repository (cross-repo-first design.md 1 章).
+	foldedRepo map[string]bool
+	off        int
+	filter     string
+	filtering  bool
+	fRepo      string // r: the registered name the rows are filtered by ("" none; design.md 2.2)
+	fAuthor    string // u: the login, or readmodel.AuthorMe ("" none; design.md 2.3)
+	status     string
+	isErr      bool
+	confirm    *confirmState
+	wk         *webKeys // the key screen of the browser's approvals (W)
+	help       bool
+	pick       *regPickState
+	mig        *migState
+	opening    string    // "api を開いています…" while going in
+	migrating  bool      // going in migrates: no key is taken, not even q
+	waitIn     *enterReq // going in once the view's work stopped
+	planAsk    *planAsk  // the confirmation to start a planned branch
+	mineAsk    *mineAsk  // the confirmation to start one of the viewer's pull requests
+	place      *placeInput
 	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
 	// worktree last gone into of each bare repository in this process.
 	wtPick *wtPick
@@ -242,6 +244,9 @@ type enterReq struct {
 	// wt is the worktree of a bare repository to go in by (CrossOptions.EnterWorktree):
 	// "" for a repository with a work tree of its own.
 	wt string
+	// stay: the store is only migrated, and the view stays on screen 2 (the state row,
+	// cross-repo-first design.md 3.2).
+	stay bool
 }
 
 // NewCross makes the cross-repo view on opt.
@@ -269,7 +274,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		}
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), lastWT: map[string]string{},
+		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), foldedRepo: foldedAtFirst(), lastWT: map[string]string{},
 		pages: map[crossPage]pageState{}, sortPending: true, sortLive: true}
 	if opt.StartRepo != "" {
 		// Started in a repository: its screen 2 (design.md 2.2).
@@ -327,7 +332,8 @@ type (
 		gen       int
 		status    string
 		err       error
-		closePick bool // the registration of the screen to choose
+		closePick bool   // the registration of the screen to choose
+		gone      string // the key of the repository unregistered ("" none)
 	}
 	pickMsg struct {
 		gen int
@@ -711,6 +717,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			c.setErr(msg.err)
 		} else {
+			if msg.gone != "" && c.page == pageRepo && c.pageKey == msg.gone {
+				// x on screen 2: its repository is gone, back to screen 1 (design.md 3.1).
+				c.fRepo = ""
+				c.toPage(pageRepos, "")
+			}
 			c.setStatus(msg.status)
 		}
 		return c, c.loadReg()
@@ -883,6 +894,18 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		c.resumeBG()
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
+		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
+	}
+	if msg.req.stay {
+		// Migrated from screen 2's state row: its store closed again, and screen 2 read again.
+		c.resumeBG()
+		if msg.close != nil {
+			if err := msg.close(); err != nil {
+				c.setErr(err)
+			} else {
+				c.setStatus(tRepoMigrated.F(c.lang, c.repoLabel(msg.req.name, "")))
+			}
+		}
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
 	}
 	c.gen++
