@@ -139,6 +139,8 @@ func opOf(preview any) (actor.Op, error) {
 		return actor.OpApproveReview, nil
 	case readmodel.EditPreview:
 		return actor.OpApproveEdit, nil
+	case readmodel.LinkPreview:
+		return actor.OpApproveLink, nil
 	}
 	return "", i18n.Errorf(tBadScreen, preview)
 }
@@ -155,6 +157,17 @@ func (p *Publish) ApprovalDigests(ctx context.Context, by actor.Actor, preview a
 	}
 	if err := actor.Check(by, op); err != nil {
 		return ChallengeItem{}, err
+	}
+	// link_pr has no outbox plan (design.md 5.4): its store stage checked again, and the
+	// fingerprint of GitHub as read when the screen was made (the approval reads it again).
+	if pv, ok := preview.(readmodel.LinkPreview); ok {
+		if p.sync == nil {
+			return ChallengeItem{}, ErrLinkNoReader
+		}
+		if err := p.sync.linkStillOpens(ctx, by, pv); err != nil {
+			return ChallengeItem{}, err
+		}
+		return ChallengeItem{Change: pv.ChangeID, Kind: readmodel.ScreenLink, Fingerprint: pv.Fingerprint}, nil
 	}
 	sp, err := p.planOf(ctx, preview)
 	if err != nil {
@@ -214,7 +227,7 @@ var fingerprintRE = regexp.MustCompile(`^[0-9a-f]{64}$`)
 
 // screenKinds are the kinds a challenge's item may be of.
 var screenKinds = []string{readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
-	readmodel.ScreenEdit}
+	readmodel.ScreenEdit, readmodel.ScreenLink}
 
 // check reports whether in is well formed: a part at least, each of a scope no other part's
 // is the same as without case, of one screen a change in the change's order, MaxWebScreens
@@ -409,6 +422,9 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 		if scope == "" {
 			return nil, ErrChangedSinceProof
 		}
+	}
+	if pv, ok := preview.(readmodel.LinkPreview); ok {
+		return nil, p.approveLinkVerified(ctx, by, pv, proof, whole, scope)
 	}
 	sp, err := p.planOf(ctx, preview)
 	if err != nil {

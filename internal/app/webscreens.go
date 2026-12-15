@@ -57,6 +57,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 	}
 	var cs []review.Change
 	edits := map[review.ChangeID]bool{} // the changes a rewrite's screen is made for
+	links := map[review.ChangeID]bool{} // the changes with a live link proposal
 	err := p.store.View(ctx, func(tx ReadTx) error {
 		all, err := tx.Changes()
 		if err != nil {
@@ -70,6 +71,9 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			if edits[c.ID], err = editScreenFor(tx, c); err != nil {
 				return err
 			}
+			if links[c.ID], err = linkAwaiting(tx, c.ID); err != nil {
+				return err
+			}
 		}
 		return nil
 	})
@@ -77,8 +81,10 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 		return out, err
 	}
 	for _, c := range cs {
-		// The agent's turn opens no screen but the merge of a published change.
-		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) {
+		// The agent's turn opens no screen but the merge of a published change, and
+		// link_pr whoever's turn it is (openspec/changes/link-own-pr design-ui.md 2 章:
+		// nothing is sent, no code is touched).
+		if c.Turn != review.TurnUser && (c.State == review.StateOpen || c.IsTheirs()) && !links[c.ID] {
 			out.NotYourTurn = append(out.NotYourTurn, headOf(c))
 			continue
 		}
@@ -86,7 +92,7 @@ func (p *Publish) WebScreens(ctx context.Context, by actor.Actor) (WebScreenSet,
 			out.More++
 			continue
 		}
-		for _, kind := range kindsOf(c, edits[c.ID]) {
+		for _, kind := range kindsOf(c, edits[c.ID], links[c.ID]) {
 			s, err := p.webScreen(ctx, by, c.ID, kind)
 			if err != nil {
 				return out, err
@@ -104,7 +110,8 @@ func (p *Publish) WebScreenAgain(ctx context.Context, by actor.Actor, change, ki
 		return WebScreenIn{}, err
 	}
 	switch kind {
-	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview, readmodel.ScreenEdit:
+	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview, readmodel.ScreenEdit,
+		readmodel.ScreenLink:
 	default:
 		return WebScreenIn{}, i18n.Errorf(tBadScreenQ, kind)
 	}
@@ -148,13 +155,17 @@ func headOf(c review.Change) string {
 }
 
 // kindsOf are the screens the TUI may open on c (approval show's, design.md 3.3), and the
-// rewrite's (edit_pr) when edit (editScreenFor).
-func kindsOf(c review.Change, edit bool) []string {
+// rewrite's (edit_pr) when edit (editScreenFor). An open change with a live link proposal
+// (link) has link_pr only: publish_pr does not open until it is approved
+// (openspec/changes/link-own-pr design-ui.md 2 章).
+func kindsOf(c review.Change, edit, link bool) []string {
 	switch {
 	case c.State == review.StateClosed:
 		return nil
 	case c.IsTheirs():
 		return []string{readmodel.ScreenReview}
+	case c.State == review.StateOpen && link:
+		return []string{readmodel.ScreenLink}
 	case c.State == review.StateOpen:
 		return []string{readmodel.ScreenPublish}
 	}
@@ -262,6 +273,15 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		var pv readmodel.EditPreview
 		if pv, perr = p.PrepareEdit(ctx, by, change); perr == nil {
 			in.Edit, out.Preview = &pv, pv
+		}
+	case readmodel.ScreenLink:
+		// GitHub read again as the TUI's L reads it (design.md 4.2): of the scope, else the
+		// registered repository, never repo_meta alone.
+		var pv readmodel.LinkPreview
+		if p.sync == nil {
+			perr = ErrLinkNoReader
+		} else if pv, perr = p.sync.PrepareLink(ctx, by, change); perr == nil {
+			in.LinkRead, out.Preview = &pv, pv
 		}
 	}
 	if perr != nil {

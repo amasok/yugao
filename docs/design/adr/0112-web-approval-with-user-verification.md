@@ -1,6 +1,6 @@
 # ADR 0112: 人の入口に、本人確認 (WebAuthn) つきの手元の Web の承認 (`user:web`) を足す
 
-- 状態: 採用 (Issue #57 の案 B。`openspec/changes/archive/2026-12-07-web-approval/`。設計は利用者が承認した。段 1 で書き手 `user:web` と store を入れた)
+- 状態: 採用 (Issue #57 の案 B。`openspec/changes/archive/2026-12-07-web-approval/`。設計は利用者が承認した。段 1 で書き手 `user:web` と store を入れた)。一部を [ADR 0117](0117-agent-proposed-pr-link.md) で改めた (表の「取り込み」を本人確認つきの `link_pr` の承認だけ ○ に)
 - 日付: 2026-12-07
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)・[0101](0101-actor-by-entry-point.md) (の「結果」の Web UI の行を決め直す)
 

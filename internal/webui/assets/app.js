@@ -7,7 +7,7 @@
 
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
-  const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る", edit_pr: "題と本文の書き換え" };
+  const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る", edit_pr: "題と本文の書き換え", link_pr: "PR を取り込む" };
   const $ = (id) => document.getElementById(id);
   let screens = [];
   const opened = new Set();
@@ -68,6 +68,7 @@
   function summary(sc) {
     const s = sc.screen;
     const parts = [];
+    if (s.link) parts.push("PR #" + (s.pr_number || "?") + " (" + s.link.head + " → " + s.link.base + ") と結ぶ");
     if (s.push) parts.push("push " + (s.push.commits || []).length + " コミット → " + (s.push.base || ""));
     for (const sd of s.sends || []) parts.push(sd.label);
     return parts.slice(0, 4).join("・");
@@ -228,6 +229,21 @@
     if (e.stale) dl(d, "注意", "案を作った後に GitHub で変わりました");
   }
 
+  // showLink draws link_pr (openspec/changes/link-own-pr design-ui.md 2 章): the pull
+  // request as GitHub has it now, each value by textContent; the title and the author came
+  // from GitHub.
+  function showLink(d, l) {
+    dl(d, "PR の題", l.title, true);
+    dl(d, "ブランチ", l.head + " → " + l.base);
+    dl(d, "head", (l.head_oid || "").slice(0, 7) + " (GitHub の今)");
+    if (l.pushed) dl(d, "注意", "案の後に push されています (案 " + (l.proposed_oid || "").slice(0, 7) + ")");
+    dl(d, "作った人", l.author + (l.author && l.author === l.viewer ? " (あなた)" : ""), true);
+    dl(d, "案", l.proposed_by + "・" + (l.proposed_at ? new Date(l.proposed_at).toLocaleString() : ""));
+    dl(d, "PR の node id", l.pr_node_id);
+    dl(d, "送るもの", "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます");
+    dl(d, "直すとき", "案を捨てるのは TUI の L の画面の d で行います");
+  }
+
   function show(sc) {
     current = sc;
     opened.add(sc.id);
@@ -238,6 +254,17 @@
     clear(body);
     const d = el("dl");
     dl(d, "宛先", s.repo + (s.pr_number ? " #" + s.pr_number : ""));
+    if (s.link) {
+      showLink(d, s.link);
+      for (const w of s.warnings || []) dl(d, "注意", w);
+      body.appendChild(d);
+      const box = $("detail-pick");
+      box.disabled = !sc.web_approvable;
+      box.checked = picked.get(pickKey(sc)) === sc.id;
+      $("detail").hidden = false;
+      reloadOthers();
+      return;
+    }
     if (s.push) {
       const p = s.push;
       dl(d, "push", p.remote + " " + p.head + " (head " + (p.head_oid || "").slice(0, 7) + ") → " + (p.base || ""));

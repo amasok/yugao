@@ -54,6 +54,8 @@ After the PR is opened, the local threads and comments stay only on your machine
 
 A change with an opened PR stays in the list with the PR number, the verdict (`変更の依頼` changes requested, `承認済み` approved, `レビュー待ち` review pending), the number of open items, and the CI result. PRs created outside yugao (in the browser or with `gh pr create`) can be handled the same way with `L` on the overview (link to the open change) or `N` in the list (start from a PR).
 
+To ask an agent to handle the reviews of a PR you opened outside yugao, give the agent the PR's number for `start_review`. The agent cannot link it, so a link proposal is made. When you check the PR, read again from GitHub, and approve it with `L` on the overview (or in `yugao web`), the change is linked and pulled in, and you go on from step 2 below ([tui.md](tui.md#an-agents-link-proposal-l)).
+
 1. **Pull in.** The TUI reads the PR's state, reviews, threads and CI results from GitHub at startup, when you open the overview, every 5 minutes while it is open, and on `g` (reading only). When new comments from others come in, the top of the screen shows something like 「PR #12 に新しい指摘が 2 件」 (2 new comments on PR #12).
 2. **Choose the threads to hand over.** In the overview's "GitHub threads" (`GitHub のスレッド`), choose the ones you want the agent to fix. `n` cycles auto → don't hand over → hand over. Threads from bots, outside people, and approvals with no body start as "don't hand over".
 3. **Hand it over.** On the overview, `s`. The top of the screen shows one line to paste to the agent (`c` copies it). Paste it to an agent in a new session.

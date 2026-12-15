@@ -15,6 +15,28 @@ import (
 type WebScreen struct {
 	ApprovalScreen
 	GitHub *WebGitHub `json:"github,omitempty"`
+	// Link is link_pr as GitHub was read again (openspec/changes/link-own-pr design-ui.md 2
+	// 章), in place of approval show's link (the proposal's row). It holds nothing that
+	// changes at every read (no time read): begin compares the screen's JSON.
+	Link *WebLink `json:"link,omitempty"`
+}
+
+// WebLink is the browser's screen link_pr: the pull request to link the change to, as
+// GitHub has it now.
+type WebLink struct {
+	Title termsafe.Text `json:"title"`
+	Head  termsafe.Text `json:"head"`
+	Base  termsafe.Text `json:"base"`
+	// HeadOID is the head GitHub has now; ProposedOID the proposal's; Pushed when they
+	// differ (the head was pushed since it was proposed).
+	HeadOID     string        `json:"head_oid"`
+	ProposedOID string        `json:"proposed_oid"`
+	Pushed      bool          `json:"pushed,omitempty"`
+	PRNodeID    string        `json:"pr_node_id"`
+	Author      termsafe.Text `json:"author"`
+	Viewer      termsafe.Text `json:"viewer"`
+	ProposedBy  string        `json:"proposed_by"`
+	ProposedAt  time.Time     `json:"proposed_at"`
 }
 
 // WebGitHub are a screen's values read on GitHub when it was made.
@@ -59,6 +81,13 @@ type WebPending struct {
 func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	w := WebScreen{ApprovalScreen: screenOf(in, visible)}
 	if !w.Opens {
+		return w
+	}
+	if pv := in.LinkRead; pv != nil {
+		w.Link = &WebLink{Title: clipText(pv.Title, maxApprovalText), Head: vis(pv.Head), Base: vis(pv.Base),
+			HeadOID: code(pv.HeadOID), ProposedOID: code(pv.ProposedOID), Pushed: pv.HeadOID != pv.ProposedOID,
+			PRNodeID: code(pv.PRNodeID), Author: vis(pv.Author), Viewer: vis(pv.Viewer), ProposedBy: code(pv.ProposedBy),
+			ProposedAt: pv.ProposedAt.UTC()}
 		return w
 	}
 	g := &WebGitHub{}

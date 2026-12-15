@@ -91,6 +91,9 @@ func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {
 	p.mu.Unlock()
 	return readmodel.SendResult{Sent: 1, PRNumber: 7}, nil
 }
+func (p *fakePub) SyncLinked(context.Context, actor.Actor, string) (readmodel.SyncResult, error) {
+	return readmodel.SyncResult{}, nil
+}
 
 func (p *fakePub) approvedN() int {
 	p.mu.Lock()

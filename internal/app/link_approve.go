@@ -26,6 +26,15 @@ import (
 // repository read with the user's token, can be written from a sandbox (design.md 4.2).
 var ErrLinkUnregistered = i18n.Errorf(tLinkUnregistered)
 
+var (
+	// ErrLinkNoReader: the browser's link_pr asked of a Publish with no Sync to read
+	// GitHub with (design.md 5.4: the screen does not open).
+	ErrLinkNoReader = i18n.Errorf(tLinkNoReader)
+	// ErrNotLinkedByProposal: Publish.SyncLinked asked of a change that is not published by
+	// an approved link proposal (the browser syncs only right after link_pr's approval).
+	ErrNotLinkedByProposal = i18n.Errorf(tNotLinkedByProposal)
+)
+
 // WithScope is the repository (its registration's owner/name) the cross-repo `yugao web`
 // opened this sync for: the browser's link_pr reads only of it (design.md 4.2).
 func (s *Sync) WithScope(scope string) *Sync {
@@ -87,8 +96,9 @@ func (s *Sync) linkMay(by actor.Actor) error {
 	return nil
 }
 
-// openLink is PrepareLink on change id (by already checked).
-func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID) (linkOpened, error) {
+// linkLocal is link_pr's store stage on change id (linkGate): the change, repo_meta, its
+// live proposal and how long GitHub's reads are paused, or why the screen does not open.
+func (s *Sync) linkLocal(ctx context.Context, id review.ChangeID) (review.Change, review.RepoMeta, review.LinkProposal, time.Duration, error) {
 	var c review.Change
 	var m review.RepoMeta
 	var p review.LinkProposal
@@ -113,12 +123,73 @@ func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID)
 		paused, err = s.pause(tx, now)
 		return err
 	}); err != nil {
-		return linkOpened{}, err
+		return c, m, p, 0, err
 	}
 	if c.IsTheirs() {
-		return linkOpened{}, review.ErrTheirs
+		return c, m, p, 0, review.ErrTheirs
 	}
 	if err := linkGate(c, ops, linkSeenOf(c, p, hasP, m.Repo())); err != nil {
+		return c, m, p, 0, err
+	}
+	return c, m, p, paused, nil
+}
+
+// linkStillOpens checks the browser's screen link_pr pv again by the store's stage only
+// (Publish.ApprovalDigests, design.md 5.4: GitHub was read when the screen was made): by
+// may approve it, its change's proposal is live and the store's stage passes. pv's
+// fingerprint is what the challenge binds; the approval reads GitHub again and compares it.
+func (s *Sync) linkStillOpens(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview) error {
+	if err := s.linkMay(by); err != nil {
+		return err
+	}
+	id, err := review.ParseChangeID(pv.ChangeID)
+	if err != nil || !review.ValidFingerprint(pv.Fingerprint) {
+		return ErrChanged
+	}
+	_, _, _, _, err = s.linkLocal(ctx, id)
+	return err
+}
+
+// syncLinked syncs change id right after link_pr's approval in the browser
+// (Publish.SyncLinked): only a published change of its own whose proposal was approved,
+// and only of the repository link_pr reads (the scope, else the registered one). A sync's
+// error is a *LinkedSyncError (the link stays); any other error came before GitHub was
+// asked.
+func (s *Sync) syncLinked(ctx context.Context, by actor.Actor, id review.ChangeID) (readmodel.SyncResult, error) {
+	if err := actor.Check(by, actor.OpSync); err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	var c review.Change
+	var p review.LinkProposal
+	var ok bool
+	if err := s.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		p, ok, err = tx.LinkProposal(id)
+		return err
+	}); err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	if c.IsTheirs() || c.State != review.StatePublished || !ok || !p.Approved() || p.ChangeID != c.ID || p.Number != c.PRNumber {
+		return readmodel.SyncResult{}, ErrNotLinkedByProposal
+	}
+	target, err := s.linkTarget(ctx, by)
+	if err != nil {
+		return readmodel.SyncResult{}, err
+	}
+	res, _, err := s.syncRead(ctx, by, id, syncRun{expect: target})
+	if err != nil {
+		return res, &LinkedSyncError{Err: err}
+	}
+	return res, nil
+}
+
+// openLink is PrepareLink on change id (by already checked).
+func (s *Sync) openLink(ctx context.Context, by actor.Actor, id review.ChangeID) (linkOpened, error) {
+	c, m, p, paused, err := s.linkLocal(ctx, id)
+	if err != nil {
 		return linkOpened{}, err
 	}
 	// The repository read: the registered one (or the scope), and the store's the same.

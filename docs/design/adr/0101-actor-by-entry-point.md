@@ -1,6 +1,6 @@
 # ADR 0101: 書き手は入り口が決め、承認・解決・送り出しはユーザー (TUI) だけができる
 
-- 状態: 採用
+- 状態: 採用。一部を [ADR 0117](0117-agent-proposed-pr-link.md) で改めた (書き手の表に `propose_link`・`approve_link` の 2 行)
 - 日付: 2026-12-04
 - 関係: [ADR 0100](0100-local-first-approval-gate.md)、[用語集](../glossary.md) の「書き手」
 
