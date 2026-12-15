@@ -171,6 +171,35 @@ func TestMCPReposAttackGuardList(t *testing.T) {
 	})
 }
 
+// A registration whose worktrees are under ~/ cannot be checked without a home folder:
+// [mcp] repos is then used for none (closed), in fixed words without a path. With the home
+// folder known, the same registration is allowed.
+func TestMCPReposAttackHomelessWorktrees(t *testing.T) {
+	t.Parallel()
+	f := newMCPFix(t, `"acme/web"`)
+	reg := workspace.NewRegistry(xdg.ConfigDir(tenv(t)), tget(t, "HOME"))
+	if err := reg.SetWorktrees((workspace.Entry{GitHub: "acme/web", Path: f.web}).Key(), "~/wt", false); err != nil {
+		t.Fatal(err)
+	}
+	if m := f.repos(t); !m.Enabled() {
+		t.Fatalf("with a home folder: refused: %q", f.log.String())
+	}
+	t.Run("no home", func(t *testing.T) {
+		f.log = &syncBuffer{}
+		setVar(t, "HOME", "")
+		setVar(t, "USERPROFILE", "")
+		m := NewMCPRepos(ctx, f.home, WithEnv(tenv(t)), WithMCPLog(f.log))
+		t.Cleanup(m.Close)
+		if m.o.home != "" {
+			t.Fatalf("home %q", m.o.home)
+		}
+		refusedAsNone(t, f, m)
+		if got, want := f.log.String(), tMCPLogNoHome.In(i18n.Default())+"\n"; got != want {
+			t.Errorf("log = %q, want %q", got, want)
+		}
+	})
+}
+
 // withoutWAL drops SQLite's own -wal and -shm files (opening a database makes them).
 func withoutWAL(names []string) []string {
 	return slices.DeleteFunc(slices.Clone(names), func(n string) bool {

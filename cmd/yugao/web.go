@@ -147,7 +147,7 @@ func runCrossWeb(ctx context.Context, cmd *cobra.Command, e env.Env, printURL bo
 	defer cw.Close()
 	errOut := termsafe.Writer(cmd.ErrOrStderr())
 	srv, err := webui.Start(ctx, webui.Options{Lang: cli.Lang(cmd), Repos: crossRepos{cw}, Prover: cw.Prover, Credentials: cw.Credentials,
-		Log: errOut, OpenURL: func(u string) error { return openLoopback(e, u) }})
+		Log: errOut, OpenURL: func(u string) error { return openLoopback(e, u) }, HomeMark: webui.HomeMark(e)})
 	if err != nil {
 		return refuseWeb(err)
 	}

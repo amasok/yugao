@@ -156,7 +156,11 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	// server's own.
 	var dirs []string
 	for _, e := range es.Repos {
-		dirs = append(dirs, m.entryDirs(e, es.Planned)...)
+		d, ok := m.entryDirs(e, es.Planned)
+		if !ok {
+			return none, []string{tMCPLogNoHome.In(l)}
+		}
+		dirs = append(dirs, d...)
 	}
 	dirs = append(dirs, m.homeDirs()...)
 	for _, p := range cfg.ReadChain {
@@ -183,7 +187,11 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	// allowed (nor the server's own).
 	dirs = m.homeDirs()
 	for _, e := range out.ByScope {
-		dirs = append(dirs, m.entryDirs(e, "")...)
+		d, ok := m.entryDirs(e, "")
+		if !ok {
+			return none, []string{tMCPLogNoHome.In(l)}
+		}
+		dirs = append(dirs, d...)
 	}
 	for _, p := range []string{m.o.configDir(), stateDirOf(m.o)} {
 		if pathInside(p, dirs) {
@@ -218,12 +226,14 @@ func (m *MCPRepos) homeDirs() []string {
 
 // entryDirs are the places of registered entry e that a sandbox may write (design.md 6 章
 // の 1): its folder, the common directory found there, and the places of its worktrees
-// (its own, else planned, the registration's [planned] worktrees).
-func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) []string {
+// (its own, else planned, the registration's [planned] worktrees). ok is false when a
+// place is under ~/ and the home folder is not known: the place cannot be checked, so the
+// caller allows none.
+func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, ok bool) {
 	if e.Path == "" {
-		return nil
+		return nil, true
 	}
-	dirs := []string{e.Path}
+	dirs = []string{e.Path}
 	if f, err := workspace.FindRepo(e.Path); err == nil {
 		dirs = append(dirs, f.Common.String())
 	}
@@ -231,16 +241,17 @@ func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) []string {
 		switch {
 		case rel == "" || rel == ".":
 		case strings.HasPrefix(rel, "~/"):
-			if m.o.home != "" {
-				dirs = append(dirs, filepath.Join(m.o.home, rel[2:]))
+			if m.o.home == "" {
+				return nil, false
 			}
+			dirs = append(dirs, filepath.Join(m.o.home, rel[2:]))
 		case filepath.IsAbs(rel):
 			dirs = append(dirs, rel)
 		default:
 			dirs = append(dirs, filepath.Join(e.Path, filepath.FromSlash(rel)))
 		}
 	}
-	return dirs
+	return dirs, true
 }
 
 // pathInside reports whether p (a link's own place, or a file or folder) is one of dirs
