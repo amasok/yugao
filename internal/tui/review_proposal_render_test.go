@@ -53,6 +53,19 @@ func TestReviewProposalApproveIsANote(t *testing.T) {
 	}
 }
 
+// Stacking on the pending review, the kind is picked on GitHub: the recommendation to
+// approve is still noted, as the browser notes it.
+func TestReviewProposalApproveNotedWhenPending(t *testing.T) {
+	t.Parallel()
+	pv := reviewPV()
+	pv.SendMode = readmodel.SendPending
+	pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewApprove, SendMode: readmodel.SendPending, By: "agent:cli", Current: true}
+	m := reviewModel(pv)
+	if out := m.renderView(reviewSendOf(m)); !strings.Contains(out, "agent は承認を勧めています") {
+		t.Errorf("screen = %s", out)
+	}
+}
+
 func TestReviewProposalNotUsedIsANote(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

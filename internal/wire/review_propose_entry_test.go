@@ -73,7 +73,7 @@ func TestProposeReviewThroughTheEntries(t *testing.T) {
 	if !ok {
 		t.Fatalf("propose_review: %s", raw)
 	}
-	if strings.Contains(raw, "\x1b") || strings.Contains(raw, "‮") || strings.Contains(raw, `\u001b`) || strings.Contains(raw, `‮`) {
+	if strings.Contains(raw, "\x1b") || strings.Contains(raw, "‮") || strings.Contains(raw, "\\u001b") || strings.Contains(raw, "\\u202e") {
 		t.Errorf("controls came out: %s", raw)
 	}
 	p, _ := got["proposal"].(map[string]any)

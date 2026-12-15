@@ -46,7 +46,9 @@ func proposalUnder(pv readmodel.ReviewPreview, l i18n.Lang) (warn, plain []strin
 		return nil, nil
 	}
 	reason := proposalReason(v)
-	if v.Event == readmodel.ReviewApprove && pv.Event != readmodel.ReviewApprove && !pv.IsPending() {
+	// Also when stacking on the pending review: the kind is then picked on GitHub, where
+	// the recommendation still matters (as the browser shows it).
+	if v.Event == readmodel.ReviewApprove && (pv.Event != readmodel.ReviewApprove || pv.IsPending()) {
 		warn = append(warn, tProposalApprove.F(l, v.By))
 		if reason != "" {
 			plain = append(plain, tProposalReasonBy.F(l, reason))

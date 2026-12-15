@@ -30,7 +30,7 @@ type ReviewProposalItem struct {
 func ReviewProposalResultOf(p review.ReviewProposal) ReviewProposalResult {
 	return ReviewProposalResult{ChangeID: string(p.ChangeID), Proposal: &ReviewProposalItem{
 		Event: p.Event, SendMode: p.SendMode, Reason: termsafe.TextOf(p.Reason),
-		ProposedBy: termsafe.TextOf(string(p.ProposedBy)), ProposedAt: p.ProposedAt, HeadOID: p.HeadOID}}
+		ProposedBy: termsafe.TextOf(string(p.ProposedBy)), ProposedAt: p.ProposedAt.UTC(), HeadOID: p.HeadOID}}
 }
 
 // ReviewProposalDiscarded is the result of taking change id's proposal away.
