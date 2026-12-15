@@ -60,7 +60,7 @@ func (c *CrossModel) toPage(p crossPage, key string) {
 	if st.fRepo != "" && !c.registered(st.fRepo) {
 		st.fRepo, st.selKey, st.picked = "", "", false
 	}
-	c.page, c.pageKey = p, ""
+	c.page, c.pageKey, c.backPath = p, "", nil
 	if p == pageRepo {
 		c.pageKey = key
 	}

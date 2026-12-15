@@ -1,6 +1,8 @@
 package tui
 
 import (
+	"slices"
+
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
@@ -114,7 +116,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	switch s {
 	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":
-		c.picked = true
+		c.picked, c.backPath = true, nil
 	}
 	defer func() {
 		c.cursor = max(min(c.cursor, len(items)-1), 0)
@@ -248,11 +250,50 @@ func (c *CrossModel) clamp() {
 				return
 			}
 		}
-		c.cursor = max(min(c.cursor, len(items)-1), 0)
+		if i, ok := sectionStart(items, c.backPath); ok {
+			c.cursor = i
+		} else {
+			c.cursor = max(min(c.cursor, len(items)-1), 0)
+		}
 	}
 	if c.cursor < len(items) {
 		c.selKey = items[c.cursor].key()
 	}
+}
+
+// sectionStart is the first row of the innermost of path's sections that has one on show
+// (its heading when it is folded); false when none of them is shown.
+func sectionStart(items []crossItem, path []string) (int, bool) {
+	for d := len(path) - 1; d >= 0; d-- {
+		id := path[d]
+		head := -1
+		for i, it := range items {
+			if it.kind == itemSection {
+				if it.sec == id && head < 0 {
+					head = i
+				}
+				continue
+			}
+			if slices.Contains(it.path, id) {
+				return i, true
+			}
+		}
+		if head >= 0 {
+			return head, true
+		}
+	}
+	return 0, false
+}
+
+// pathOf is the sections of the row named key on show (nil: no such row).
+func (c *CrossModel) pathOf(key string) []string {
+	items, _ := c.layout(max(c.width, 20))
+	for _, it := range items {
+		if it.key() == key {
+			return slices.Clone(it.path)
+		}
+	}
+	return nil
 }
 
 // askUnregister asks before taking key out of the registration (its store is not
@@ -366,16 +407,19 @@ func (c *CrossModel) migPeek(key string) tea.Cmd {
 }
 
 // innerKey gives a key to the screen gone into; esc on its list (with no filter) goes
-// back to the view, once nothing is being sent and its syncs ended (design.md 8.4).
+// back to the view, once nothing is being sent and its syncs ended (design.md 8.4). Gone
+// into from screen 2's row, esc and q on the overview go back too, without the list
+// (cross-repo-first design.md 4 章).
 func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 	in := c.inner
+	s := k.String()
 	if c.leaving {
-		if s := k.String(); s == "ctrl+c" || s == "q" {
+		if s == "ctrl+c" || s == "q" {
 			return tea.Quit
 		}
 		return nil
 	}
-	if k.String() == "esc" && in.atTop() {
+	if (s == "esc" && in.atTop()) || ((s == "esc" || s == "q") && in.opt.BackFromOverview && in.atOverview()) {
 		if in.sendingNow() {
 			in.setStatus("送っています。終わってから戻れます")
 			return nil
@@ -386,6 +430,11 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		return c.leave()
+	}
+	if in.atTop() {
+		// The list is on show (the start failed or was declined) and is used: an overview
+		// opened from it goes back to it, as from any list (design.md 4 章).
+		in.opt.BackFromOverview = false
 	}
 	return c.forward(k)
 }
