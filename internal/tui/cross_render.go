@@ -667,7 +667,19 @@ func (c *CrossModel) viewKeys() string {
 
 // room is how many lines of body fit with keys.
 func (c *CrossModel) room(keys string) int {
-	return max(max(c.height, 6)-2-2-len(c.keyLines(keys))-len(c.hereLines(max(c.width, 20))), 1)
+	base := max(c.height, 6) - 2 - 2 - len(c.keyLines(keys))
+	return max(base-len(c.fitHereLines(keys)), 1)
+}
+
+// fitHereLines are the notice lines that fit above the body: a small screen keeps a
+// line of body and drops the notice lines past it, so the screen grows no taller.
+func (c *CrossModel) fitHereLines(keys string) []string {
+	lines := c.hereLines(max(c.width, 20))
+	n := max(max(c.height, 6)-2-2-len(c.keyLines(keys))-1, 0)
+	if len(lines) > n {
+		lines = lines[:n]
+	}
+	return lines
 }
 
 func (c *CrossModel) keyLines(keys string) []string {
@@ -677,7 +689,7 @@ func (c *CrossModel) keyLines(keys string) []string {
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.
 func (c *CrossModel) frame(header string, body []string, keys string) string {
 	w, h := max(c.width, 20), max(c.height, 6)
-	out := append([]string{stHeader.Render(cut(header, w))}, c.hereLines(w)...)
+	out := append([]string{stHeader.Render(cut(header, w))}, c.fitHereLines(keys)...)
 	out = append(out, rule("", w))
 	var bottom []string
 	bottom = append(bottom, rule("", w))
