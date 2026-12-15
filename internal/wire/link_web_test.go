@@ -28,7 +28,7 @@ func webLinkScreen(t *testing.T, f *pubFixture, id review.ChangeID) (app.WebScre
 			t.Fatalf("publish_pr listed with a live proposal: %+v", s)
 		}
 	}
-	again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink)
+	again, err := f.s.Publish.WebScreenAgain(ctx, web, string(id), readmodel.ScreenLink, app.WebPicks{})
 	if err != nil || !again.Screen.Opens {
 		t.Fatalf("again = %+v, %v", again, err)
 	}

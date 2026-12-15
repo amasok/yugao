@@ -111,7 +111,7 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	if old != nil && old.pv.SendMode != "" {
 		pv.SendMode = old.pv.SendMode
 	}
-	unpickBlocked(&pv)
+	pv.UnpickBlocked()
 	reads := 0
 	if old != nil {
 		reads = max(old.reads-1, 0) // another read again still on its way (#43)
@@ -236,7 +236,7 @@ func (ss *sendView) all(m *Model, w int) []string {
 		switch {
 		case !r.CanSend:
 			line = stDim.Render(cut(" [-] "+r.Label+"  "+r.Why, w))
-		case blockedBody(pv, r):
+		case pv.BlockedBody(r):
 			line = stDim.Render(cut(" [-] "+r.Label+"  "+pv.BodyWhy(), w))
 		}
 		out = append(out, cursor(sendRow{0, i}, line))
@@ -410,7 +410,7 @@ func (ss *sendView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		ss.pv.SendMode = readmodel.SendPending
-		unpickBlocked(&ss.pv)
+		ss.pv.UnpickBlocked()
 		m.setStatus("GitHub の下書きのレビューに積みます")
 	case "space", " ":
 		if len(rows) == 0 {
@@ -423,7 +423,7 @@ func (ss *sendView) key(m *Model, s string) tea.Cmd {
 				m.setStatus(it.Why)
 				return nil
 			}
-			if !it.Selected && blockedBody(ss.pv, *it) {
+			if !it.Selected && ss.pv.BlockedBody(*it) {
 				m.setStatus(ss.pv.BodyWhy())
 				return nil
 			}
@@ -548,21 +548,6 @@ func hasConversation(pv readmodel.RespondPreview) bool {
 		}
 	}
 	return false
-}
-
-// blockedBody reports whether reply r is the conversation's, which cannot be stacked on a
-// pending review there already (pv.BodyWhy says why).
-func blockedBody(pv readmodel.RespondPreview, r readmodel.RespondItem) bool {
-	return r.Kind == string(outbox.KindComment) && pv.BodyBlocked()
-}
-
-// unpickBlocked puts out the conversation's reply that cannot be stacked.
-func unpickBlocked(pv *readmodel.RespondPreview) {
-	for i := range pv.Replies {
-		if blockedBody(*pv, pv.Replies[i]) {
-			pv.Replies[i].Selected = false
-		}
-	}
 }
 
 // opName is an operation's name in the progress (design.md 5.4).
