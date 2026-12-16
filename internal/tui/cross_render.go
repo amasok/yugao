@@ -577,6 +577,8 @@ func (c *CrossModel) render() string {
 		return c.frame(header, body, keys)
 	}
 	switch {
+	case c.help && c.page == pageDash && c.dash != nil:
+		return c.renderDashHelp()
 	case c.help && c.page == pageRepos:
 		help := make([]string, 0, len(tReposHelp))
 		for _, t := range tReposHelp {
@@ -611,6 +613,8 @@ func (c *CrossModel) render() string {
 		return c.renderGh()
 	case c.pick != nil:
 		return c.renderPick()
+	case c.page == pageDash && c.dash != nil:
+		return c.renderDash()
 	}
 	keys := c.viewKeys()
 	items, lines := c.layout(w)

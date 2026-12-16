@@ -1,0 +1,586 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The dashboard (openspec/changes/tui-redesign design-dashboard.md 1, 2, 6 章; stage 7a):
+// the table of sections 1 to 3 made of what the cross-repo view reads already
+// (readmodel.DashRows), with its counts of the stores only, and a preview of the row (the
+// summary only). For now it is opened by d on screen 1, which stays as it is; enter opens
+// the row's review screen (tabsView) as screen 2's rows do, and esc there comes back here.
+//
+// The rows do not move under the cursor: they are put in order on opening, on ctrl+r, on
+// changing the section and on s, and the readings every 2 seconds change their values only
+// (a row new to the section goes at its end). After opening and ctrl+r, till what their
+// order waits for was read (settled) or the cursor is moved, they are sorted as the stores
+// come in.
+
+// pageDash is the dashboard's page of the cross-repo view.
+const pageDash crossPage = pageAll + 1
+
+// DashModel is the dashboard's own state, kept while another page is shown.
+type DashModel struct {
+	sec   readmodel.DashSection
+	order map[readmodel.DashSection][]string // the rows' IDs in the order shown
+	sel   map[readmodel.DashSection]string   // the ID of the row the cursor is on
+	alt   map[readmodel.DashSection]bool     // s: the other order
+	live  bool                               // sorted at each reading, till settled or the cursor is moved
+	off   int
+	// preview: p shows or hides it; till then, it is shown on a screen 100 wide or more.
+	preview, previewSet bool
+	pending             string // "]" or "[" waiting for u or r
+}
+
+func newDash() *DashModel {
+	return &DashModel{sec: readmodel.DashReview, order: map[readmodel.DashSection][]string{},
+		sel: map[readmodel.DashSection]string{}, alt: map[readmodel.DashSection]bool{}, live: true}
+}
+
+var (
+	tDashTitle    = i18n.New("yugao ─ ダッシュボード", "yugao ─ dashboard")
+	tDashGHAgo    = i18n.New("GitHub: %sに読んだ", "GitHub: read %s")
+	tDashGHNot    = i18n.New("GitHub: まだ読んでいません", "GitHub: not read yet")
+	tDashGHBusy   = i18n.New("GitHub: 読んでいます", "GitHub: reading")
+	tDashSec1     = i18n.New("レビュー待ち", "to review")
+	tDashSec2     = i18n.New("自分の PR", "my PRs")
+	tDashSec3     = i18n.New("ローカルの変更", "local changes")
+	tDashColRepo  = i18n.New("リポジトリ", "repo")
+	tDashColTitle = i18n.New("題", "title")
+	tDashColWho   = i18n.New("作成者", "author")
+	tDashColWhen  = i18n.New("更新", "updated")
+	tDashColTalk  = i18n.New("やりとり", "threads")
+	tDashColLocal = i18n.New("ロ", "lo")
+	tDashCount    = i18n.NewN("%d 件 ・ 並び: %s", "%d row, order: %s", "%d rows, order: %s")
+	tDashByUpdate = i18n.New("更新の新しい順", "newest update")
+	tDashByReply  = i18n.New("返事待ちの多い順", "most awaiting your reply")
+	tDashByTurn   = i18n.New("あなたの番が上", "your turn first")
+	tDashLegend   = i18n.New("●新しい返事 !自分の返事待ち …相手の返事待ち +修正が入った ✓解決 ✎下書き ◆提案",
+		"●new reply !awaiting you …awaiting them +fixed ✓resolved ✎draft ◆proposal")
+	tDashEmpty   = i18n.New("  このセクションに行はありません", "  nothing in this section")
+	tDashMany    = i18n.New("多数", "many")
+	tDashOthers  = i18n.New("ほか%d", "others %d")
+	tDashPlanned = i18n.New("PR 予定", "planned")
+	tDashKeys    = i18n.New("j/k 動く  1-3・h/l セクション  ]u/]r 新しい返事・未返信の PR  s 並び  p プレビュー  enter 開く  ctrl+r 並べ直す  esc 戻る  ? キー",
+		"j/k move  1-3/h/l section  ]u/]r new reply/unreplied PR  s order  p preview  enter open  ctrl+r sort  esc back  ? keys")
+	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
+	tDashHelp1     = i18n.New(" ダッシュボード  j/k 動く  home・G 初め・終わり  1・2・3 セクション  h/l 前・次のセクション",
+		" Dashboard  j/k move  home/G first/last  1/2/3 section  h/l previous/next section")
+	tDashHelp2 = i18n.New("             ]u・[u 新しい返事のある次・前の PR  ]r・[r 自分の返事待ちのある次・前の PR",
+		"             ]u/[u next/previous PR with a new reply  ]r/[r next/previous PR awaiting your reply")
+	tDashHelp3 = i18n.New("             s 並びを替える  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す  esc 戻る",
+		"             s change the order  p show/hide the preview  enter open the review screen  ctrl+r read and sort again  esc back")
+	tDashHelp4 = i18n.New(" 並べ直すのは、開いたとき・セクションを替えたとき・s・ctrl+r だけです。数は store だけから作ります。",
+		" Rows are sorted only on opening, on changing the section, on s and on ctrl+r. The counts are the stores' only.")
+	tDashNoNew       = i18n.New("新しい返事のある PR はほかにありません", "no other PR has a new reply")
+	tDashNoUnreplied = i18n.New("自分の返事待ちのある PR はほかにありません", "no other PR awaits your reply")
+	tDashPrevNotIn   = i18n.New("まだ取り込んでいません。enter でレビューを始めると取り込みます", "not imported yet: enter starts the review and imports it")
+	tDashPrevPlanned = i18n.New("PR 予定のブランチ。enter でレビューを始めます", "a planned branch: enter starts a review")
+	tDashPrevLocal   = i18n.New("下書き %d ・ 提案 %d", "drafts %d, proposals %d")
+	tDashPrevBranch  = i18n.New("ブランチ %s", "branch %s")
+	tDashPrevWhen    = i18n.New("更新 %s", "updated %s")
+	tDashPrevCI      = i18n.New("CI %s", "CI %s")
+	tDashPrevTalk    = i18n.New("やりとり %s", "threads %s")
+	tDashPrevEnter   = i18n.New("enter 開く", "enter open")
+	tDashGHDraft     = i18n.New("下書きの PR", "draft PR")
+	tDashHelpBack    = i18n.New("何かキーを押すと戻る", "press any key to go back")
+)
+
+// sectionName is section s's name.
+func (d *DashModel) sectionName(l i18n.Lang, s readmodel.DashSection) string {
+	switch s {
+	case readmodel.DashMine:
+		return tDashSec2.In(l)
+	case readmodel.DashLocal:
+		return tDashSec3.In(l)
+	}
+	return tDashSec1.In(l)
+}
+
+// openDash shows the dashboard, its rows put in order.
+func (c *CrossModel) openDash() tea.Cmd {
+	if c.dash == nil {
+		c.dash = newDash()
+	}
+	c.dash.live = true
+	c.toPage(pageDash, "")
+	c.dashSort(c.dash.sec)
+	return nil
+}
+
+// dashAll are the dashboard's rows of every section as last read, in no order.
+func (c *CrossModel) dashAll() map[readmodel.DashSection][]readmodel.DashRow {
+	mine, _, planned := c.mineRows()
+	var prows []readmodel.PlannedRow
+	if planned != nil && planned.State == readmodel.PlannedOK && c.reg.HasPlanned() && c.reg.Refused == "" {
+		prows = planned.Rows
+	}
+	return readmodel.DashRows(c.crossRepos(), c.others, mine, prows)
+}
+
+// dashSort puts the rows of section sec in their order (readmodel.SortDash).
+func (c *CrossModel) dashSort(sec readmodel.DashSection) {
+	rows := c.dashAll()[sec]
+	readmodel.SortDash(rows, sec, c.dash.alt[sec])
+	ids := make([]string, len(rows))
+	for i, r := range rows {
+		ids[i] = r.ID()
+	}
+	c.dash.order[sec] = ids
+}
+
+// dashRows are the rows of the section shown in the order kept: those read since go at
+// the end in their own order, those gone are left out.
+func (c *CrossModel) dashRows() []readmodel.DashRow {
+	d := c.dash
+	if d.live {
+		c.dashSort(d.sec)
+	}
+	rows := c.dashAll()[d.sec]
+	readmodel.SortDash(rows, d.sec, d.alt[d.sec])
+	place := make(map[string]int, len(d.order[d.sec]))
+	for i, id := range d.order[d.sec] {
+		place[id] = i
+	}
+	slices.SortStableFunc(rows, func(a, b readmodel.DashRow) int {
+		pa, oka := place[a.ID()]
+		pb, okb := place[b.ID()]
+		switch {
+		case oka && okb:
+			return pa - pb
+		case oka:
+			return -1
+		case okb:
+			return 1
+		}
+		return 0
+	})
+	return rows
+}
+
+// dashCursor is the index of the row the cursor is on among rows (0 when it is gone).
+func (d *DashModel) cursor(rows []readmodel.DashRow) int {
+	for i, r := range rows {
+		if r.ID() == d.sel[d.sec] {
+			return i
+		}
+	}
+	return 0
+}
+
+// dashKey handles a key of the dashboard.
+func (c *CrossModel) dashKey(s string) tea.Cmd {
+	d := c.dash
+	rows := c.dashRows()
+	cur := d.cursor(rows)
+	if p := d.pending; p != "" {
+		d.pending = ""
+		switch s {
+		case "u", "r":
+			c.dashJump(rows, cur, p == "]", s == "u")
+			return nil
+		}
+	}
+	move := func(i int) {
+		d.live = false
+		if len(rows) > 0 {
+			d.sel[d.sec] = rows[max(min(i, len(rows)-1), 0)].ID()
+		}
+	}
+	switch s {
+	case "q":
+		return tea.Quit
+	case "?":
+		c.help = true
+	case "esc":
+		c.toPage(pageRepos, "")
+	case "j", "down":
+		move(cur + 1)
+	case "k", "up":
+		move(cur - 1)
+	case "home":
+		move(0)
+	case "g":
+		// GitHub read again (60 seconds apart), as on the other pages.
+		return tea.Batch(c.readOthers(true), c.syncOwn(true))
+	case "G", "end":
+		move(len(rows) - 1)
+	case "ctrl+d", "ctrl+f":
+		move(cur + max(c.dashRoom()/2, 1))
+	case "ctrl+u", "ctrl+b":
+		move(cur - max(c.dashRoom()/2, 1))
+	case "1", "2", "3":
+		c.dashTo(readmodel.DashSection(s[0] - '0'))
+	case "l", "right", "tab":
+		c.dashTo(d.sec%3 + 1)
+	case "h", "left", "shift+tab":
+		c.dashTo((d.sec+1)%3 + 1)
+	case "s":
+		d.alt[d.sec] = !d.alt[d.sec]
+		c.dashSort(d.sec)
+	case "p":
+		d.preview, d.previewSet = !c.dashPreviewOn(), true
+	case "]", "[":
+		d.pending = s
+	case "ctrl+r":
+		c.setStatus(tReposRereading.In(c.lang))
+		c.dashSort(d.sec)
+		d.live = true
+		return c.loadReg()
+	case "enter":
+		if len(rows) == 0 {
+			return nil
+		}
+		return c.dashEnter(rows[cur])
+	}
+	return nil
+}
+
+// dashTo shows section sec, its rows put in order again.
+func (c *CrossModel) dashTo(sec readmodel.DashSection) {
+	c.dash.sec, c.dash.off = sec, 0
+	c.dashSort(sec)
+}
+
+// dashJump puts the cursor on the next (or, back, the previous) row from cur with a new
+// reply (isNew) or a thread awaiting your reply.
+func (c *CrossModel) dashJump(rows []readmodel.DashRow, cur int, fwd, isNew bool) {
+	has := func(r readmodel.DashRow) bool {
+		if r.Many {
+			return false
+		}
+		if isNew {
+			return r.States.New > 0
+		}
+		return r.States.Unreplied > 0
+	}
+	step := 1
+	if !fwd {
+		step = -1
+	}
+	for i := cur + step; i >= 0 && i < len(rows); i += step {
+		if has(rows[i]) {
+			c.dash.live = false
+			c.dash.sel[c.dash.sec] = rows[i].ID()
+			return
+		}
+	}
+	if isNew {
+		c.setStatus(tDashNoNew.In(c.lang))
+	} else {
+		c.setStatus(tDashNoUnreplied.In(c.lang))
+	}
+}
+
+// dashEnter opens row r as the row of screen 2 it is made of would be (enterItem): a
+// change's review screen, or the start of a review asked first.
+func (c *CrossModel) dashEnter(r readmodel.DashRow) tea.Cmd {
+	it := crossItem{repo: r.Key}
+	switch r.Kind {
+	case readmodel.DashOther:
+		it.kind, it.pr = itemOther, r.Other
+	case readmodel.DashTheirs:
+		it.kind, it.th = itemTheirs, r.Theirs
+	case readmodel.DashChange:
+		it.kind, it.row = itemChange, r.Change
+	case readmodel.DashMinePR:
+		it.kind, it.mine = itemMine, r.Mine
+	case readmodel.DashPlanned:
+		it.kind, it.plan = itemPlanned, r.Plan
+	default:
+		return nil
+	}
+	c.dash.live = false
+	c.dash.sel[c.dash.sec] = r.ID()
+	return c.enterItem(it)
+}
+
+// dashPreviewOn reports whether the preview is shown.
+func (c *CrossModel) dashPreviewOn() bool {
+	if c.dash.previewSet {
+		return c.dash.preview
+	}
+	return max(c.width, 20) >= 100
+}
+
+// dashRoom is how many rows of the table fit.
+func (c *CrossModel) dashRoom() int {
+	// The body's room less the sections' line, the columns' line and the 2 lines below.
+	return max(c.room(tDashKeys.In(c.lang))-4, 1)
+}
+
+// dashHeader is the dashboard's heading: when GitHub was read.
+func (c *CrossModel) dashHeader(w int) string {
+	right := tDashGHNot.In(c.lang)
+	switch {
+	case c.othBusy:
+		right = tDashGHBusy.In(c.lang)
+	case c.others != nil:
+		right = tDashGHAgo.F(c.lang, ago(c.opt.Now(), c.others.ReadAt))
+	}
+	return spread(tDashTitle.In(c.lang), right, w-1)
+}
+
+// renderDash draws the dashboard.
+func (c *CrossModel) renderDash() string {
+	d := c.dash
+	w := max(c.width, 20)
+	all := c.dashAll()
+	rows := c.dashRows()
+	cur := d.cursor(rows)
+	if len(rows) > 0 {
+		d.sel[d.sec] = rows[cur].ID()
+	}
+	lw, pw := w, 0
+	if c.dashPreviewOn() && w >= 60 {
+		pw = min(max(w*2/5, 30), 56)
+		lw = w - pw - 1
+	}
+	var left []string
+	var tabs []string
+	for _, s := range readmodel.DashSections {
+		t := itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(all[s]))
+		if s == d.sec {
+			t = stCursor.Render(t)
+		}
+		tabs = append(tabs, t)
+	}
+	left = append(left, " "+strings.Join(tabs, " │ "))
+	cols := c.dashColumns(rows, lw)
+	left = append(left, stDim.Render(cols.header(c.lang)))
+	room := c.dashRoom()
+	d.off = scrollTo(d.off, cur, room, len(rows))
+	if len(rows) == 0 {
+		left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
+	}
+	now := c.opt.Now()
+	for i := d.off; i < len(rows) && i < d.off+room; i++ {
+		l := cols.line(c, rows[i], now)
+		if i == cur {
+			l = cursorLine(l, lw)
+		}
+		left = append(left, l)
+	}
+	for len(left) < room+2 {
+		left = append(left, "")
+	}
+	order := tDashByUpdate
+	switch {
+	case d.sec == readmodel.DashMine && !d.alt[d.sec], d.sec == readmodel.DashReview && d.alt[d.sec]:
+		order = tDashByReply
+	case d.sec == readmodel.DashLocal && !d.alt[d.sec]:
+		order = tDashByTurn
+	}
+	left = append(left, " "+tDashCount.N(c.lang, len(rows), len(rows), order.In(c.lang)), stDim.Render(" "+tDashLegend.In(c.lang)))
+	body := left
+	if pw > 0 {
+		var prev []string
+		if len(rows) > 0 {
+			prev = c.dashPreview(rows[cur], pw, now)
+		}
+		body = make([]string, len(left))
+		for i, l := range left {
+			p := ""
+			if i < len(prev) {
+				p = prev[i]
+			}
+			body[i] = fitStyled(l, lw) + stDim.Render("│") + cut(p, pw)
+		}
+	}
+	return c.frame(c.dashHeader(w), body, tDashKeys.In(c.lang))
+}
+
+// dashCols are the widths of the table's columns (0: not shown).
+type dashCols struct {
+	repo, num, title, who, when, ci, talk, local int
+}
+
+// dashColumns fits the columns to w cells: the author goes first on a narrow screen,
+// then the repository's name; the title takes what is left.
+func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
+	k := dashCols{repo: ansi.StringWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
+	for _, r := range rows {
+		k.repo = max(k.repo, ansi.StringWidth(c.repoLabel(r.Key, r.Repo)))
+	}
+	k.repo = min(k.repo, 12)
+	fixed := func() int {
+		n := 2 + k.num + 1 + k.when + 1 + k.ci + 1 + k.talk + 1 + k.local
+		if k.repo > 0 {
+			n += k.repo + 1
+		}
+		if k.who > 0 {
+			n += k.who + 1
+		}
+		return n
+	}
+	if w-fixed() < 24 {
+		k.who = 0
+	}
+	if w-fixed() < 16 {
+		k.repo = 0
+	}
+	k.title = max(w-fixed()-1, 8)
+	return k
+}
+
+func (k dashCols) header(l i18n.Lang) string {
+	s := "  "
+	if k.repo > 0 {
+		s += fit(tDashColRepo.In(l), k.repo) + " "
+	}
+	s += fit("#", k.num) + " " + fit(tDashColTitle.In(l), k.title) + " "
+	if k.who > 0 {
+		s += fit(tDashColWho.In(l), k.who) + " "
+	}
+	return s + fit(tDashColWhen.In(l), k.when) + " " + fit("CI", k.ci) + " " + fit(tDashColTalk.In(l), k.talk) + " " +
+		fit(tDashColLocal.In(l), k.local)
+}
+
+// line is row r of the table.
+func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string {
+	s := "  "
+	if k.repo > 0 {
+		s += fit(c.repoLabel(r.Key, r.Repo), k.repo) + " "
+	}
+	num := "-"
+	if r.Number > 0 {
+		num = itoa(r.Number)
+	}
+	s += fit(num, k.num) + " " + fit(r.Title, k.title) + " "
+	if k.who > 0 {
+		s += fit(r.Author, k.who) + " "
+	}
+	return s + fit(ago(now, r.Updated), k.when) + " " + fit(dashCI(r.Checks), k.ci) + " " +
+		fit(dashTalk(c.lang, r), k.talk) + " " + fit(dashLocal(r), k.local)
+}
+
+// dashCI is the CI column of checks (○ for pending: … is a thread awaiting them).
+func dashCI(checks string) string {
+	switch checks {
+	case "SUCCESS":
+		return "✓"
+	case "FAILURE", "ERROR":
+		return "✗"
+	case "PENDING", "EXPECTED":
+		return "○"
+	}
+	return ""
+}
+
+// dashTalk is the column of the threads by their state as you see them
+// (design-dashboard.md 1 章): - for a pull request not imported yet.
+func dashTalk(l i18n.Lang, r readmodel.DashRow) string {
+	if r.Kind == readmodel.DashPlanned {
+		return tDashPlanned.In(l)
+	}
+	if !r.Imported() {
+		return "-"
+	}
+	if r.Many {
+		return tDashMany.In(l)
+	}
+	n := r.States
+	var parts []string
+	if n.New > 0 {
+		parts = append(parts, "●"+itoa(n.New))
+	}
+	if n.Unreplied > 0 {
+		parts = append(parts, "!"+itoa(n.Unreplied))
+	}
+	if n.Waiting > 0 {
+		parts = append(parts, "…"+itoa(n.Waiting))
+	}
+	if n.Fixed > 0 {
+		parts = append(parts, "+")
+	}
+	switch {
+	case len(parts) > 0:
+	case n.Resolved > 0:
+		parts = append(parts, "✓"+itoa(n.Resolved))
+	case n.Others > 0:
+		parts = append(parts, tDashOthers.F(l, n.Others))
+	}
+	return strings.Join(parts, " ")
+}
+
+// dashLocal is the column of the drafts (✎) and the agent's proposals (◆).
+func dashLocal(r readmodel.DashRow) string {
+	if r.Many {
+		return "-"
+	}
+	var parts []string
+	if r.Drafts > 0 {
+		parts = append(parts, "✎"+itoa(r.Drafts))
+	}
+	if r.Proposals > 0 {
+		parts = append(parts, "◆"+itoa(r.Proposals))
+	}
+	if len(parts) == 0 {
+		return "-"
+	}
+	return strings.Join(parts, "")
+}
+
+// dashPreview is the preview of row r, w cells wide: its summary only (the tabs come in
+// stage 8).
+func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []string {
+	l := c.lang
+	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
+	head := c.repoLabel(r.Key, r.Repo)
+	if r.Number > 0 {
+		head += " #" + itoa(r.Number)
+	}
+	if r.Author != "" {
+		head += " ・ " + oneLine(r.Author)
+	}
+	out = append(out, " "+cut(head, w-1))
+	if r.Head != "" {
+		out = append(out, " "+cut(tDashPrevBranch.F(l, oneLine(r.Head)), w-1))
+	}
+	var when []string
+	if a := ago(now, r.Updated); a != "" {
+		when = append(when, tDashPrevWhen.F(l, a))
+	}
+	if m := dashCI(r.Checks); m != "" {
+		when = append(when, tDashPrevCI.F(l, m))
+	}
+	if r.GHDraft {
+		when = append(when, tDashGHDraft.In(l))
+	}
+	if len(when) > 0 {
+		out = append(out, " "+cut(strings.Join(when, " ・ "), w-1))
+	}
+	out = append(out, "")
+	switch {
+	case r.Kind == readmodel.DashPlanned:
+		out = append(out, " "+cut(tDashPrevPlanned.In(l), w-1))
+	case !r.Imported():
+		out = append(out, " "+cut(tDashPrevNotIn.In(l), w-1))
+	default:
+		if t := dashTalk(l, r); t != "" {
+			out = append(out, " "+cut(tDashPrevTalk.F(l, t), w-1))
+		}
+		if !r.Many && (r.Drafts > 0 || r.Proposals > 0) {
+			out = append(out, " "+cut(tDashPrevLocal.F(l, r.Drafts, r.Proposals), w-1))
+		}
+	}
+	out = append(out, "", stDim.Render(" "+cut(tDashPrevEnter.In(l), w-1)))
+	return out
+}
+
+// renderDashHelp is the dashboard's keys.
+func (c *CrossModel) renderDashHelp() string {
+	var help []string
+	for _, t := range []i18n.Text{tDashHelp1, tDashHelp2, tDashHelp3, tDashHelp4} {
+		help = append(help, t.In(c.lang))
+	}
+	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
+}

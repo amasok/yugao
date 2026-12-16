@@ -210,7 +210,8 @@ type CrossModel struct {
 	status     string
 	isErr      bool
 	confirm    *confirmState
-	wk         *webKeys // the key screen of the browser's approvals (W)
+	wk         *webKeys   // the key screen of the browser's approvals (W)
+	dash       *DashModel // the dashboard (dash.go): nil till d opens it
 	help       bool
 	pick       *regPickState
 	mig        *migState
@@ -1008,7 +1009,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	// From a row of screen 2 that opens an overview, its esc comes back here; the cursor
 	// stays on the row, or goes to the start of its section once it is gone (design.md 4 章).
 	req := msg.req
-	opt.BackFromOverview = c.page == pageRepo && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	opt.BackFromOverview = (c.page == pageRepo || c.page == pageDash) && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	c.backPath = nil
 	if opt.BackFromOverview {
 		c.picked, c.backPath = true, c.pathOf(c.selKey)

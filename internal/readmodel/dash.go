@@ -1,0 +1,221 @@
+package readmodel
+
+import (
+	"cmp"
+	"fmt"
+	"slices"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The dashboard's rows (openspec/changes/tui-redesign design-dashboard.md 2 章): each of
+// sections 1 to 3 made of what the cross-repo view reads already, the stores
+// (CrossRepo) and GitHub's search of the pull requests (Others), with nothing read
+// anew. Their counts are the stores' only (review.DashCount): no git, no GitHub.
+
+// DashSection is a section of the dashboard.
+type DashSection int
+
+const (
+	DashReview DashSection = 1 // レビュー待ち: other people's pull requests asked of you, and those under review
+	DashMine   DashSection = 2 // 自分の PR: your open pull requests, in yugao or not
+	DashLocal  DashSection = 3 // ローカルの変更: your changes before a pull request, and the planned branches
+)
+
+// DashSections are the sections of DashRows, in their order.
+var DashSections = []DashSection{DashReview, DashMine, DashLocal}
+
+// DashKind is what a row of the dashboard is made of (what enter does on it).
+type DashKind string
+
+const (
+	DashOther   DashKind = "other"   // another person's pull request of GitHub's search (Other)
+	DashTheirs  DashKind = "theirs"  // another person's pull request under review that the search has not (Theirs)
+	DashChange  DashKind = "change"  // one of your changes (Change)
+	DashMinePR  DashKind = "mine"    // one of your pull requests yugao has no change of (Mine)
+	DashPlanned DashKind = "planned" // a planned branch (Plan)
+)
+
+// DashRow is a row of the dashboard. The texts are those of the rows it is made of,
+// made safe there (termsafe).
+type DashRow struct {
+	Section DashSection
+	Kind    DashKind
+	Key     string // the registration's key
+	Repo    string // the registered name
+	Number  int    // the pull request's (0: none)
+	Title   termsafe.Text
+	Author  termsafe.Text // a login ("" when not known)
+	Head    termsafe.Text // the branch, of a change or a planned branch
+	Updated time.Time
+	Checks  string // CrossRow.Checks: "", SUCCESS, FAILURE, ERROR, PENDING, EXPECTED or "?"
+	Turn    string // a change's: user, agent or "?" ("" for none)
+	GHDraft bool   // a draft pull request on GitHub
+
+	// ChangeID is yugao's change of the row ("" when there is none yet: まだ取り込んでいない).
+	ChangeID string
+	// The counts of the change, of its store only (none when ChangeID is "").
+	States            ThreadStateCounts
+	Drafts, Proposals int
+	// Many: the store has too many threads to count (多数).
+	Many bool
+
+	// The row it is made of: one of them, by Kind.
+	Other  *OtherPR
+	Theirs *TheirsRow
+	Change *CrossRow
+	Mine   *MinePR
+	Plan   *PlannedRow
+}
+
+// ID names the row among the dashboard's: the same row read again has the same ID.
+func (r DashRow) ID() string {
+	switch r.Kind {
+	case DashChange, DashTheirs:
+		return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.ChangeID)
+	case DashPlanned:
+		if r.Plan != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Plan.OpenDir())
+		}
+	}
+	return fmt.Sprintf("%s\x00%s\x00%d", r.Kind, r.Key, r.Number)
+}
+
+// Imported reports whether yugao has a change of the row (its counts are the store's).
+func (r DashRow) Imported() bool { return r.ChangeID != "" }
+
+// DashRows are the rows of the dashboard's sections 1 to 3 (by DashSections, in no
+// particular order: SortDash puts them in order) made of the stores as last read (repos),
+// GitHub's search of the pull requests (others, nil when not read), your pull requests
+// yugao has no change of (mine, UnlinkedMine's) and the planned branches (planned).
+//
+//   - 1 レビュー待ち: others' PRs, once each (a pull request asked of you and of a team is
+//     one row), with the open change of its store when there is one; then the open changes
+//     of other people's pull requests the search has not (under review).
+//   - 2 自分の PR: your published changes, then mine.
+//   - 3 ローカルの変更: your open changes (no pull request yet), then planned.
+func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []PlannedRow) map[DashSection][]DashRow {
+	out := map[DashSection][]DashRow{}
+	byKey := make(map[string]*CrossRepo, len(repos))
+	for i := range repos {
+		byKey[repos[i].RepoKey()] = &repos[i]
+	}
+	theirsOf := func(cr *CrossRepo, n int) *TheirsRow {
+		for i := range cr.TheirsOpen {
+			if cr.TheirsOpen[i].Number == n {
+				return &cr.TheirsOpen[i]
+			}
+		}
+		return nil
+	}
+	listed := map[string]bool{}
+	if others != nil {
+		for i := range others.PRs {
+			p := others.PRs[i]
+			k := p.RepoKey()
+			id := fmt.Sprintf("%s\x00%d", k, p.Number)
+			if listed[id] {
+				continue
+			}
+			listed[id] = true
+			r := DashRow{Section: DashReview, Kind: DashOther, Key: k, Repo: p.Repo, Number: p.Number, Title: p.Title,
+				Author: p.Author, Updated: p.UpdatedAt, GHDraft: p.Draft, Other: &p}
+			if cr := byKey[k]; cr != nil {
+				if t := theirsOf(cr, p.Number); t != nil {
+					r.ChangeID, r.Turn = t.ChangeID, t.Turn
+					r.States, r.Drafts, r.Proposals, r.Many = t.ThreadStates, t.Drafts, t.Proposals, cr.DashMany
+				}
+			}
+			out[DashReview] = append(out[DashReview], r)
+		}
+	}
+	for i := range repos {
+		cr := &repos[i]
+		k := cr.RepoKey()
+		for j := range cr.TheirsOpen {
+			t := cr.TheirsOpen[j]
+			if listed[fmt.Sprintf("%s\x00%d", k, t.Number)] {
+				continue
+			}
+			out[DashReview] = append(out[DashReview], DashRow{Section: DashReview, Kind: DashTheirs, Key: k, Repo: cr.Name,
+				Number: t.Number, Title: t.Title, Updated: t.Updated, ChangeID: t.ChangeID, Turn: t.Turn,
+				States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Theirs: &t})
+		}
+		for j := range cr.Rows {
+			c := cr.Rows[j]
+			sec := DashLocal
+			if c.State == "published" {
+				// Section 2 is your open pull requests: one closed or merged is left out.
+				if c.PRState != "" && c.PRState != review.PROpen {
+					continue
+				}
+				sec = DashMine
+			}
+			author := termsafe.Text("")
+			if others != nil && sec == DashMine {
+				author = termsafe.VisibleText(ViewerLogin(others.Viewer))
+			}
+			out[sec] = append(out[sec], DashRow{Section: sec, Kind: DashChange, Key: k, Repo: cr.Name, Number: c.PRNumber,
+				Title: c.Title, Author: author, Head: c.Head, Updated: c.Updated, Checks: c.Checks, Turn: c.Turn,
+				ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals, Many: cr.DashMany,
+				Change: &c})
+		}
+	}
+	for i := range mine {
+		p := mine[i]
+		author := termsafe.Text("")
+		if others != nil {
+			author = termsafe.VisibleText(ViewerLogin(others.Viewer))
+		}
+		out[DashMine] = append(out[DashMine], DashRow{Section: DashMine, Kind: DashMinePR, Key: p.RepoKey(), Repo: p.Repo,
+			Number: p.Number, Title: p.Title, Author: author, Head: p.Head, Updated: p.UpdatedAt, GHDraft: p.Draft, Mine: &p})
+	}
+	for i := range planned {
+		p := planned[i]
+		out[DashLocal] = append(out[DashLocal], DashRow{Section: DashLocal, Kind: DashPlanned, Key: p.RepoKey(), Repo: p.Repo,
+			Title: p.Branch, Head: p.Branch, Plan: &p})
+	}
+	return out
+}
+
+// SortDash puts the rows of section sec in their order (design-dashboard.md 2 章): 1 the
+// newest update first, 2 the most threads waiting for your reply first, 3 your turn
+// first; alt (the key s) swaps the update's order and the replies' (for 3, the update's).
+// Rows alike keep the order of their IDs.
+func SortDash(rows []DashRow, sec DashSection, alt bool) {
+	byUpdate := func(a, b DashRow) int { return b.Updated.Compare(a.Updated) }
+	byReplies := func(a, b DashRow) int {
+		return cmp.Or(cmp.Compare(b.States.Unreplied, a.States.Unreplied), cmp.Compare(b.States.New, a.States.New))
+	}
+	byTurn := func(a, b DashRow) int { return cmp.Compare(turnRank(a), turnRank(b)) }
+	var keys []func(a, b DashRow) int
+	switch {
+	case sec == DashReview && !alt, sec == DashMine && alt, sec == DashLocal && alt:
+		keys = []func(a, b DashRow) int{byUpdate}
+	case sec == DashLocal:
+		keys = []func(a, b DashRow) int{byTurn, byUpdate}
+	default:
+		keys = []func(a, b DashRow) int{byReplies, byUpdate}
+	}
+	slices.SortStableFunc(rows, func(a, b DashRow) int {
+		for _, k := range keys {
+			if c := k(a, b); c != 0 {
+				return c
+			}
+		}
+		return cmp.Compare(a.ID(), b.ID())
+	})
+}
+
+// turnRank is a row's place by whose turn it is: yours, the agent's, then the rest.
+func turnRank(r DashRow) int {
+	switch r.Turn {
+	case "user":
+		return 0
+	case "agent":
+		return 1
+	}
+	return 2
+}

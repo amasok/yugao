@@ -107,7 +107,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in := c.here
 	c.opening, c.migrating, c.waitIn = "", false, nil
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
-	in.opt.BackFromOverview = c.page == pageRepo && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	in.opt.BackFromOverview = (c.page == pageRepo || c.page == pageDash) && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	c.backPath = nil
 	if in.opt.BackFromOverview {
 		c.picked, c.backPath = true, c.pathOf(c.selKey)

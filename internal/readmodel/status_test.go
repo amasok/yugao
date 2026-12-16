@@ -226,6 +226,29 @@ func TestStatusValues(t *testing.T) {
 	}
 }
 
+// A store with too many threads to count (DashMany) has no threads in a status: not
+// counted, not 0.
+func TestStatusThreadsNotCounted(t *testing.T) {
+	t.Parallel()
+	st := StatusOf(StatusRepo, []CrossRepo{
+		{Name: "many", Status: CrossOK, DashMany: true, Rows: []CrossRow{{ChangeID: "chg_a"}}},
+		{Name: "none", Status: CrossOK},
+	}, time.Now(), "")
+	if st.Repos[0].Threads != nil {
+		t.Errorf("many: threads = %+v, want none", *st.Repos[0].Threads)
+	}
+	if st.Repos[1].Threads == nil {
+		t.Errorf("none: no threads, want 0")
+	}
+	b, err := json.Marshal(st.Repos[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(b), `"threads"`) {
+		t.Errorf("many: %s has threads", b)
+	}
+}
+
 // The totals count the rows by their marks; needs_you is user, held and failed.
 func TestStatusTotals(t *testing.T) {
 	rows := []CrossRow{

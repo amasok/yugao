@@ -24,7 +24,24 @@ type CrossChange struct {
 	Edit bool
 	// States are the change's threads by their state as the user sees them.
 	States StatusCounts
+	// Drafts and Proposals are the change's drafts and the agent's proposals waiting to
+	// be taken (DashCount).
+	Drafts, Proposals int64
 }
+
+// DashCount is what the dashboard counts of one change from its store alone
+// (openspec/changes/tui-redesign design-dashboard.md 6 章): its threads by their state,
+// the user's drafts (a reply's draft not a local memo, and a local comment not handed
+// off yet) and the agent's replies not taken yet (GHReply.IsProposal). A local memo is
+// counted as neither.
+type DashCount struct {
+	States            StatusCounts
+	Drafts, Proposals int64
+}
+
+// MaxDashThreads is how many threads of one store the dashboard counts; past it, the
+// counts are not made (多数).
+const MaxDashThreads = 5000
 
 // CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges
 // live changes, the newest first, and how many more there are.
@@ -51,6 +68,9 @@ type CrossSummary struct {
 	// MaxCrossLinked); LinkedFull is whether there were more than MaxCrossLinked.
 	Linked     map[int]bool
 	LinkedFull bool
+	// DashMany: the changes read have more than MaxDashThreads threads, and none of them
+	// has its counts (States, Drafts, Proposals) made.
+	DashMany bool
 }
 
 // CrossTheirs is an open change of another person's pull request as the cross-repo view
@@ -63,8 +83,11 @@ type CrossTheirs struct {
 	// Head is the change's head; PRState and PRHead are the pull request's state and
 	// head as last synced ("" before the first sync).
 	Head, PRState, PRHead string
+	UpdatedAt             time.Time // the change's
 	// States are the change's threads by their state as the user sees them.
 	States StatusCounts
+	// Drafts and Proposals are as CrossChange's.
+	Drafts, Proposals int64
 }
 
 // FetchNeeded reports whether GitHub's head of an open pull request, as last synced

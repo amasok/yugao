@@ -41,13 +41,15 @@ var (
 
 	// The keys and the help of screen 1 (design.md 2.1).
 	tReposKeys = i18n.New(
-		"enter 開く  v まとめて見る  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  g GitHub  ? ヘルプ  q 終わる",
-		"enter open  v see all  / filter by name  a register  x unregister  p/P planned place  g GitHub  ? help  q quit")
+		"enter 開く  v まとめて見る  d ダッシュボード  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  g GitHub  ? ヘルプ  q 終わる",
+		"enter open  v see all  d dashboard  / filter by name  a register  x unregister  p/P planned place  g GitHub  ? help  q quit")
 	tReposHelpTitle = i18n.New("yugao ─ キー (リポジトリを選ぶ画面)", "yugao ─ keys (choose a repository)")
 	tReposHelp1     = i18n.New(" リポジトリを選ぶ画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  home・G 初め・終わり",
 		" Repositories  j/k move  ctrl+f/ctrl+b a screen  ctrl+d/ctrl+u half a screen  home/G first/last")
 	tReposHelp2 = i18n.New("             enter そのリポジトリを開く (畳んだ行では、畳んだリポジトリを出す)  v まとめの画面 (全部のリポジトリを 1 つの一覧で)",
 		"             enter open the repository (on the folded line, show the folded ones)  v the summary (every repository in one list)")
+	tReposHelpDash = i18n.New("             d ダッシュボード (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)",
+		"             d the dashboard (to review, my PRs and local changes in one table)")
 	tReposHelp3 = i18n.New("             / 名前と owner/name で絞る (esc で外す)  a 登録  x 行の登録を外す (データは消えません)",
 		"             / filter by name and owner/name (esc clears)  a register  x unregister the row (its data stays)")
 	tReposHelp4 = i18n.New("             p 行のリポジトリの PR 予定の場所  P PR 予定の場所の既定",
@@ -56,7 +58,7 @@ var (
 		"             g read GitHub again (once in 60 seconds)  ctrl+r read again  W the browser approvals' keys  q quit")
 	tReposHelp6 = i18n.New(" 行はやることのある順です。並べ直すのは、開いたとき・戻ったとき・ctrl+r・g のあとだけです。",
 		" Rows are in the order of what there is to do; they are sorted again only on opening, coming back, ctrl+r and after g.")
-	tReposHelp = []i18n.Text{tReposHelp1, tReposHelp2, tReposHelp3, tReposHelp4, tReposHelp5, tReposHelp6}
+	tReposHelp = []i18n.Text{tReposHelp1, tReposHelp2, tReposHelpDash, tReposHelp3, tReposHelp4, tReposHelp5, tReposHelp6}
 
 	// The keys of the summary and of screen 2 for now (tasks 2.3).
 	tAllKeys = i18n.New(

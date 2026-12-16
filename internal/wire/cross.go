@@ -463,6 +463,7 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 		out.Linked = sum.Linked
 	}
 	out.LinkedFull = sum.LinkedFull
+	out.DashMany = sum.DashMany
 	return out, sum.MineHeads, nil
 }
 
