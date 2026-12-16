@@ -36,8 +36,9 @@ const appPkgPath = modulePath + "/internal/app"
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "MarkAddressed",
 		"ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "StartReview", "UpdateDescription"},
-	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Summary", "Thread", "Threads", "Wait"},
-	"AgentSync":  {"StartTheirs", "SyncPR"},
+	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "FindOpenspec", "OpenspecFile",
+		"Summary", "Thread", "Threads", "Wait"},
+	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
 	"ApprovalShow": {"Show", "ShowAt"},

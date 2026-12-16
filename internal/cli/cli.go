@@ -40,7 +40,7 @@ type Opener func(ctx context.Context) (*Services, error)
 // Commands are the CLI's commands (review, thread, diff), to add to the root.
 func Commands(open Opener) []*cobra.Command {
 	c := &commands{open: open}
-	return []*cobra.Command{c.review(), c.thread(), c.diff()}
+	return []*cobra.Command{c.review(), c.thread(), c.diff(), c.openspec()}
 }
 
 type commands struct{ open Opener }

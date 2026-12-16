@@ -126,6 +126,27 @@
       }
     },
     {
+      "name": "get_openspec",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          },
+          "file": {
+            "description": "読むファイル (変更のフォルダの下のパス。files の path。例: tasks.md)。name が要る",
+            "type": "string"
+          },
+          "name": {
+            "description": "openspec の変更の名前 (changes の name)。省くと見つけた変更の一覧",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "get_review",
       "input": {
         "additionalProperties": false,

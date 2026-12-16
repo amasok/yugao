@@ -7,6 +7,13 @@ import "github.com/amasok/yugao/internal/i18n"
 // read model or a sync's result are written in i18n.Default() as they are made
 // (openspec/changes/i18n/design.md 4.3, 4.4).
 var (
+	// openspec.go
+	tSpecBadName   = i18n.New("openspec の変更の名前の形が違います (a-z・0-9・. _ - の 100 字まで)", "not the form of an openspec change's name (a-z, 0-9, . _ -, up to 100 characters)")
+	tSpecNotFound  = i18n.New("その openspec の変更は、PR の説明とコメントから見つかりません", "that openspec change is not found in the PR's description and comments")
+	tSpecNeedsName = i18n.New("file には name (openspec の変更の名前) が要ります", "file needs name (the openspec change's name)")
+	tSpecNoFile    = i18n.New("その変更にないファイルです", "a file the change does not have")
+	tSpecKind      = i18n.New("読めない種類のファイルです (シンボリックリンクか submodule)", "a kind of file that is not read (a symbolic link or a submodule)")
+
 	// diff.go
 	tBadRange          = i18n.New("range は all・since_review・thread のどれかです", "range is one of all, since_review, thread")
 	tThreadOnlyRange   = i18n.New("thread は range: thread のときだけ指定します", "thread is given only with range: thread")

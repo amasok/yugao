@@ -78,6 +78,16 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `since_review`: ユーザーが前回見た head から
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
 
+## openspec (読むだけ)
+
+`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>/` (`archive/` の下を含む) と、バッククォートの中の変更名 (リポジトリにあるものだけ) から見つけた openspec の変更を出します。何も書きません。
+
+- `list` は見つけた変更 (8 件まで) と、それぞれのファイル (`.md` だけ、深さ 4・64 ファイルまで) です。ファイルごとに、どのコミットから読むか (`from`: 差分にあれば `head`、差分で消したものは `base`、ほかは既定のブランチ `default`)・差分の状態・種類 (`file`・`symlink`・`submodule`)・`tasks.md` のチェックの数を出します。
+- `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
+- 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
+- ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
+- `--json` は MCP の `get_openspec` と同じ形です。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
+
 ## status (読むだけ)
 
 `yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、`--reviews` なしでは GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。
