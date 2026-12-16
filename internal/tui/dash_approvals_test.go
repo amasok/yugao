@@ -25,7 +25,7 @@ const (
 func approvalsModel(t *testing.T, w, h int) *CrossModel {
 	t.Helper()
 	pub := xrow("api", dashPubID, "user")
-	pub.State, pub.PRNumber, pub.Title, pub.OpsFailed = "published", 7, "Mine published", 1
+	pub.State, pub.PRNumber, pub.Title, pub.OpsFailed, pub.Mark = "published", 7, "Mine published", 1, readmodel.MarkFailed
 	api := okRepo("api", pub)
 	api.Requests = []readmodel.CrossRequest{
 		{ID: dashStuckRQ, ChangeID: dashPubID, PR: 7, Title: "Mine published", Kind: "reply", State: "taken", Threads: 2,
@@ -50,7 +50,7 @@ func TestDashApprovalsSection(t *testing.T) {
 	rpress(c, "p") // the table alone, its columns wide
 	s := crossScreen(c)
 	for _, want := range []string{"4 承認待ち 3", "◆ 返信案 Mine published", "⚠ agent が作業中", "◆ レビュー Mine published", "終わった",
-		"◆2", "送り出し Mine published", "✗ 失敗した", "c 取り消す"} {
+		"◆2", "承認 Mine published", "✗ 失敗した", "c 取り消す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
@@ -144,10 +144,10 @@ func TestDashApprovalsEnterAndAsk(t *testing.T) {
 	if c.dash.sel[c.dash.sec] != sel {
 		t.Errorf("the cursor moved off the request's row")
 	}
+	// No way in here (no Enter): nothing opened, nothing left asked of the next change.
 	c = approvalsModel(t, 120, 30)
-	c.dashKey("@")
-	if !c.enterAsk {
-		t.Errorf("@ did not ask for the screen of asking: %q", c.status)
+	if cmd := c.dashKey("@"); cmd != nil || c.enterAsk {
+		t.Errorf("@ with no way in: cmd %v, enterAsk %v (%q)", cmd != nil, c.enterAsk, c.status)
 	}
 }
 
@@ -168,5 +168,39 @@ func TestDashApprovalsSizes(t *testing.T) {
 		if !strings.Contains(strings.Join(lines, "\n"), "◆ 返信案") {
 			t.Errorf("%dx%d: no request row:\n%s", sz[0], sz[1], strings.Join(lines, "\n"))
 		}
+	}
+}
+
+// @ on a row of the repository opened in: its screen is entered at once, and the screen of
+// asking is on top of the change's; nothing is left asked of the next change opened.
+func TestHereDashAskOpensTheScreen(t *testing.T) {
+	t.Parallel()
+	h := newHere(t, true)
+	c := h.c
+	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: "c1", Title: "題", Role: "mine", State: "published", PRNumber: 61}})
+	c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
+		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "published", PRNumber: 61, Updated: reposNow}}}})
+	press2(c, "2")
+	if len(c.dashRows()) != 1 {
+		t.Fatalf("rows %v:\n%s", dashOrder(c), crossScreen(c))
+	}
+	press2(c, "@")
+	if c.inner != c.here {
+		t.Fatalf("went into %p, not its screen %p (status %q)", c.inner, c.here, c.status)
+	}
+	if _, ok := c.here.top().(*askView); !ok {
+		t.Errorf("top %T, want the screen of asking", c.here.top())
+	}
+	if c.enterAsk {
+		t.Error("the ask is left for the next change opened")
+	}
+}
+
+// A refusal leaves nothing asked of the next change opened.
+func TestDashAskRefusedLeavesNothing(t *testing.T) {
+	t.Parallel()
+	c := approvalsModel(t, 120, 30)
+	if cmd := c.dashAsk(readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashPlanned}); cmd != nil || c.enterAsk {
+		t.Errorf("a planned branch: cmd %v, enterAsk %v", cmd != nil, c.enterAsk)
 	}
 }

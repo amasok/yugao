@@ -27,9 +27,12 @@ func TestDashRowsApprovals(t *testing.T) {
 			rq("rq_cancel", "canceled", 0, now.Add(-time.Minute)),
 		},
 		Rows: []CrossRow{
-			{ChangeID: "chg_01J0000000000000000000000B", State: "published", PRNumber: 7, OpsFailed: 1, Updated: now},
-			{ChangeID: "chg_01J0000000000000000000000C", State: "published", PRNumber: 8, Edit: true, Updated: now},
-			{ChangeID: "chg_01J0000000000000000000000D", State: "published", PRNumber: 9, Updated: now},
+			// The rows of approval list: failed, your turn (held is alike). Sending and the
+			// agent's turn are not.
+			{ChangeID: "chg_01J0000000000000000000000B", State: "published", PRNumber: 7, OpsFailed: 1, Mark: MarkFailed, Updated: now},
+			{ChangeID: "chg_01J0000000000000000000000C", State: "published", PRNumber: 8, Mark: MarkUser, Updated: now},
+			{ChangeID: "chg_01J0000000000000000000000D", State: "published", PRNumber: 9, Mark: MarkAgent, Updated: now},
+			{ChangeID: "chg_01J0000000000000000000000E", State: "published", PRNumber: 10, OpsPending: 1, Mark: MarkSending, Updated: now},
 		}}
 	rows := DashRows([]CrossRepo{api}, nil, nil, nil)[DashApprovals]
 	SortDash(rows, DashApprovals, false)

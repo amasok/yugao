@@ -1023,6 +1023,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		c.resumeBG()
+		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
+		c.enterTab, c.enterAsk = tabOverview, false
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())

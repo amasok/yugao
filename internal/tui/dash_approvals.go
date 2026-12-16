@@ -28,24 +28,23 @@ var (
 		"j/k move  1-4/h/l section  a accept  e edit  x throw away  ]p/[p proposal  c cancel  enter open  f filter  p preview  ? keys  q quit")
 	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段 (a/e/x はプレビューの提案に効く・c 取り消す) と、送っている・止まった送り出し",
 		"             4 approvals: the requests to the agents (a/e/x act on the preview's proposals, c cancels) and the approvals sending or stuck")
-	tDashReqWaiting  = i18n.New("受け入れ待ち %d", "%d waiting")
-	tDashReqThreads  = i18n.New("スレッド %d", "threads %d")
-	tDashReqNote     = i18n.New("一言「%s」", "note: %s")
-	tDashReqResult   = i18n.New("agent の申告「%s」(確かめていません)", "the agent says: %s (not checked)")
-	tDashReqAsked    = i18n.New("頼んだ %s ・ %s", "asked %s: %s")
-	tDashReqNoGH     = i18n.New("まだ GitHub には何も送っていません", "nothing is sent to GitHub yet")
-	tDashSendPrefix  = i18n.New("送り出し", "sending")
-	tDashSendFailed  = i18n.New("失敗した", "failed")
-	tDashSendHeld    = i18n.New("保留", "held")
-	tDashSendPending = i18n.New("送っている", "sending")
-	tDashSendEdit    = i18n.New("書き換えの案", "a rewrite proposed")
-	tDashNotRequest  = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
-	tDashCanceled    = i18n.New("頼みごとを取り消しました", "canceled the request")
-	tDashCanceling   = i18n.New("取り消しています…", "canceling…")
-	tDashNoCancel    = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
-	tDashAskNotIn    = i18n.New("取り込んでから頼めます (enter で取り込む)", "import it first to ask (enter imports it)")
-	tDashAskNotHere  = i18n.New("この行では頼めません (自分の PR か、レビューを頼まれた PR の行で)", "nothing to ask on this row (on your PR or on a PR to review)")
-	errDashNoCancel  = i18n.Errorf(tDashNoCancel)
+	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
+	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
+	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
+	tDashReqResult  = i18n.New("agent の申告「%s」(確かめていません)", "the agent says: %s (not checked)")
+	tDashReqAsked   = i18n.New("頼んだ %s ・ %s", "asked %s: %s")
+	tDashReqNoGH    = i18n.New("まだ GitHub には何も送っていません", "nothing is sent to GitHub yet")
+	tDashSendPrefix = i18n.New("承認", "approval")
+	tDashSendFailed = i18n.New("失敗した", "failed")
+	tDashSendHeld   = i18n.New("保留", "held")
+	tDashSendYours  = i18n.New("あなたの番", "your turn")
+	tDashNotRequest = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
+	tDashCanceled   = i18n.New("頼みごとを取り消しました", "canceled the request")
+	tDashCanceling  = i18n.New("取り消しています…", "canceling…")
+	tDashNoCancel   = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
+	tDashAskNotIn   = i18n.New("取り込んでから頼めます (enter で取り込む)", "import it first to ask (enter imports it)")
+	tDashAskNotHere = i18n.New("この行では頼めません (自分の PR か、レビューを頼まれた PR の行で)", "nothing to ask on this row (on your PR or on a PR to review)")
+	errDashNoCancel = i18n.Errorf(tDashNoCancel)
 )
 
 // dashCanceledMsg is the end of c on a request's row.
@@ -92,14 +91,12 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 	}
 	switch ch := r.Change; {
 	case ch == nil:
-	case ch.OpsFailed > 0:
+	case ch.Mark == readmodel.MarkFailed:
 		talk = "✗ " + tDashSendFailed.In(l)
-	case ch.OpsHeld > 0:
+	case ch.Mark == readmodel.MarkHeld:
 		talk = "⏸ " + tDashSendHeld.In(l)
-	case ch.OpsPending > 0:
-		talk = tDashSendPending.In(l)
-	case ch.Edit:
-		talk = "✎ " + tDashSendEdit.In(l)
+	case ch.Mark == readmodel.MarkUser:
+		talk = "● " + tDashSendYours.In(l)
 	}
 	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk
 }
@@ -169,9 +166,16 @@ func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
 		return nil
 	}
 	sel := c.dash.sel[c.dash.sec]
+	// Set before entering: the repository opened in is entered at once (enterHere →
+	// openAt takes it); another is opened by a command, and openAt takes it then.
+	c.enterAsk = true
 	cmd := c.dashEnterOn(r, tabOverview)
 	c.dash.sel[c.dash.sec] = sel
-	c.enterAsk = true
+	if cmd == nil {
+		// Nothing opened (refused, or a confirmation asked): the next change opened does
+		// not get the screen.
+		c.enterAsk = false
+	}
 	return cmd
 }
 

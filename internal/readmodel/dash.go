@@ -195,7 +195,9 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				Proposals: q.Waiting, Request: &q})
 		}
 		for _, c := range cr.Rows {
-			if c.OpsFailed == 0 && c.OpsHeld == 0 && c.OpsPending == 0 && !c.Edit {
+			// The rows of approval list (openspec/changes/archive/2026-12-14-approval-list
+			// design.md 4 章): your turn, held, failed.
+			if !NeedsYou(c.Mark) {
 				continue
 			}
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,
