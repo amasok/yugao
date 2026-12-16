@@ -32,8 +32,9 @@ type FixGit interface {
 	// at another commit. branchMade: the branch was not there and was made now.
 	AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) (branchMade bool, err error)
 	// RemoveFixWorktree removes the worktree yugao made at path and, unless keepBranch,
-	// the branch.
-	RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool) error
+	// the branch; madeAt (when not ""): only while the branch is still at the commit it was
+	// made at.
+	RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool, madeAt string) error
 	// FixDirty reports whether the worktree has changes not committed.
 	FixDirty(ctx context.Context, path string) (bool, error)
 	// FixState checks commit, where branch is, over head (design-agent.md 5.2).
@@ -355,7 +356,7 @@ func (r *Review) DiscardFix(ctx context.Context, by actor.Actor, reqID string) e
 	if req.Worktree != path {
 		return review.ErrFixNoWorktree
 	}
-	if err := r.fix.RemoveFixWorktree(ctx, path, branch, false); err != nil {
+	if err := r.fix.RemoveFixWorktree(ctx, path, branch, false, ""); err != nil {
 		return err
 	}
 	return r.store.Update(ctx, func(tx Tx) error { return tx.DropFixWorktree(c.ID, path, r.now()) })

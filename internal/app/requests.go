@@ -135,10 +135,11 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 	})
 	if err != nil && made.tree {
 		// Not asked: the worktree made for it goes (nothing records it), and its branch only
-		// when it was made now: a branch there before stays.
+		// when it was made now and is still where it was made: a branch there before, or
+		// moved meanwhile, stays.
 		if c, m, ok := r.changeAndMeta(ctx, id); ok {
 			if path, branch, perr := fixPlace(r.fix, c, m); perr == nil && path == worktree {
-				_ = r.fix.RemoveFixWorktree(ctx, path, branch, !made.branch)
+				_ = r.fix.RemoveFixWorktree(ctx, path, branch, !made.branch, fixHead)
 			}
 		}
 	}

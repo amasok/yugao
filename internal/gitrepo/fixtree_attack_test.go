@@ -69,7 +69,7 @@ func TestFixAttackNoHookRuns(t *testing.T) {
 	if _, err := f.repo.FixState(ctx, f.head, oid, review.FixBranch(61)); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err != nil {
+	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err != nil {
 		t.Fatal(err)
 	}
 	noMark(t, mark)
@@ -153,7 +153,7 @@ func TestFixAttackCommandSettings(t *testing.T) {
 		if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
 			t.Fatal("made with a hook of the settings")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("git ran on the common directory with a hook of the settings")
 		}
 	})
@@ -184,7 +184,7 @@ func TestFixAttackPointersMoved(t *testing.T) {
 		if _, err := f.repo.FixDirty(ctx, f.path); err == nil {
 			t.Fatal("git ran in a worktree that names another git directory")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("removed a folder that is not yugao's worktree")
 		}
 		if _, err := os.Lstat(f.path); err != nil {
@@ -231,7 +231,7 @@ func TestFixAttackPointersMoved(t *testing.T) {
 		if err := os.Rename(other, f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("removed another worktree")
 		}
 		if _, err := os.Lstat(f.path); err != nil {
@@ -259,7 +259,7 @@ func TestFixAttackPlaces(t *testing.T) {
 		if _, err := f.repo.BranchOID(ctx, b); err == nil {
 			t.Fatal("a branch was made")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, ""); err == nil {
 			t.Fatal("removed through a link")
 		}
 	})
@@ -288,7 +288,7 @@ func TestFixAttackPlaces(t *testing.T) {
 		if _, err := f.repo.FixDirty(ctx, f.path); err == nil {
 			t.Fatal("looked into a link")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, ""); err == nil {
 			t.Fatal("removed a link")
 		}
 		if _, err := os.Stat(filepath.Join(mine, "keep.txt")); err != nil {
@@ -318,7 +318,7 @@ func TestFixAttackPlaces(t *testing.T) {
 		if err := os.Symlink(other, f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, ""); err == nil {
 			t.Fatal("removed through a link")
 		}
 		if _, err := os.Stat(filepath.Join(other, "a.txt")); err != nil {
@@ -331,7 +331,7 @@ func TestFixAttackPlaces(t *testing.T) {
 		gitIn(t, f.work, "worktree", "add", "-q", "-b", "mine", mine)
 		writeFile(t, filepath.Join(mine, "wip.txt"), "wip\n")
 		f.add(t)
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false); err != nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Stat(filepath.Join(mine, "wip.txt")); err != nil {
@@ -355,7 +355,7 @@ func TestFixAttackPlaces(t *testing.T) {
 			t.Fatal(err)
 		}
 		f.add(t)
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false); err != nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, ""); err != nil {
 			t.Fatal(err)
 		}
 		if !strings.Contains(gitIn(t, f.work, "worktree", "list"), "usb") {
@@ -377,7 +377,7 @@ func TestFixAttackInvalidArguments(t *testing.T) {
 		filepath.Join(f.work, ".git"), f.work + "/.worktrees/../.worktrees/" + review.FixDirPrefix + "a",
 	}
 	for _, p := range paths {
-		if err := f.repo.RemoveFixWorktree(ctx, p, good, false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, p, good, false, ""); err == nil {
 			t.Errorf("Remove(%q) went", p)
 		}
 		if _, err := f.repo.AddFixWorktree(ctx, p, good, f.head, false, false); err == nil {
@@ -387,7 +387,7 @@ func TestFixAttackInvalidArguments(t *testing.T) {
 	branches := []string{"", "main", "master", "yugao/fix-1/../../main", "yugao/fix-1 x", "-d", "--delete",
 		"yugao/fix-1\x1b[2J", "yugao/fix-1.lock", "yugao/fix-1\n", "refs/heads/yugao/fix-1", "Yugao/fix-1"}
 	for _, br := range branches {
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, br, false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, br, false, ""); err == nil {
 			t.Errorf("Remove branch %q went", br)
 		}
 		if _, err := f.repo.AddFixWorktree(ctx, f.path, br, f.head, false, false); err == nil {

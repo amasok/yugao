@@ -98,7 +98,7 @@ func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
 	if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
 		t.Fatal("a place not recorded was used")
 	}
-	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err != nil {
+	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
@@ -132,7 +132,7 @@ func TestFixWorktreeBranchMadeAndKept(t *testing.T) {
 		if err != nil || made {
 			t.Fatalf("made %v, %v", made, err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, true); err != nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, true, ""); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
@@ -143,6 +143,41 @@ func TestFixWorktreeBranchMadeAndKept(t *testing.T) {
 		}
 		if out := gitIn(t, f.work, "worktree", "list"); strings.Contains(out, "yugao-fix") {
 			t.Fatalf("worktree left: %s", out)
+		}
+	})
+	// madeAt: the branch made goes only while it is still at the commit it was made at.
+	t.Run("made, still there", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, f.head); err != nil {
+			t.Fatal(err)
+		}
+		if oid, err := f.repo.BranchOID(ctx, b); err == nil {
+			t.Fatalf("the branch stayed at %s", oid)
+		}
+	})
+	t.Run("made, moved meanwhile", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		writeFile(t, filepath.Join(f.path, "moved.txt"), "moved\n")
+		gitIn(t, f.path, "add", "moved.txt")
+		gitIn(t, f.path, "-c", "user.name=t", "-c", "user.email=t@example.com", "commit", "-q", "-m", "moved")
+		moved, err := f.repo.BranchOID(ctx, b)
+		if err != nil || moved == f.head {
+			t.Fatalf("the branch did not move: %s %v", moved, err)
+		}
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, f.head); err != nil {
+			t.Fatal(err)
+		}
+		if oid, err := f.repo.BranchOID(ctx, b); err != nil || oid != moved {
+			t.Fatalf("the moved branch went: %q %v", oid, err)
+		}
+	})
+	t.Run("madeAt not a commit", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, false, "--all"); err == nil {
+			t.Fatal("a madeAt that is no oid was used")
 		}
 	})
 }
@@ -203,7 +238,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err == nil {
 			t.Fatal("a folder yugao did not make was used")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("a folder yugao did not make was removed")
 		}
 		if _, err := os.Lstat(f.path); err != nil {
@@ -216,7 +251,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if err := os.Rename(filepath.Join(f.work, ".worktrees", "other"), f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("another worktree was removed")
 		}
 	})
@@ -232,7 +267,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if err := os.Symlink(moved, f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false, ""); err == nil {
 			t.Fatal("a link was followed")
 		}
 		if _, err := os.Lstat(filepath.Join(moved, "a.txt")); err != nil {

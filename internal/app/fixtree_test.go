@@ -18,16 +18,17 @@ import (
 // fakeFixGit is FixGit over g's history: a worktree is a path recorded made, its branch
 // one of g's branches.
 type fakeFixGit struct {
-	g        *fakeGit
-	top      string
-	made     map[string]string // path → branch
-	addErr   error
-	dirty    bool
-	dirtyErr error
-	removed  []string
-	adds     int
-	warns    []review.FixWarn
-	afterAdd func() // runs once a worktree is made (another process meanwhile)
+	g         *fakeGit
+	top       string
+	made      map[string]string // path → branch
+	addErr    error
+	dirty     bool
+	dirtyErr  error
+	removed   []string
+	removedAt []string // the madeAt of each removal
+	adds      int
+	warns     []review.FixWarn
+	afterAdd  func() // runs once a worktree is made (another process meanwhile)
 }
 
 func newFakeFixGit(g *fakeGit) *fakeFixGit {
@@ -62,15 +63,18 @@ func (f *fakeFixGit) AddFixWorktree(_ context.Context, path, branch, oid string,
 	return made, nil
 }
 
-func (f *fakeFixGit) RemoveFixWorktree(_ context.Context, path, branch string, keepBranch bool) error {
+func (f *fakeFixGit) RemoveFixWorktree(_ context.Context, path, branch string, keepBranch bool, madeAt string) error {
 	if _, ok := f.made[path]; !ok {
 		return review.ErrFixPlaceTaken(path)
 	}
 	delete(f.made, path)
 	f.removed = append(f.removed, path)
+	f.removedAt = append(f.removedAt, madeAt)
 	if !keepBranch {
 		f.g.mu.Lock()
-		delete(f.g.branches, branch)
+		if madeAt == "" || f.g.branches[branch] == madeAt {
+			delete(f.g.branches, branch)
+		}
 		f.g.mu.Unlock()
 	}
 	return nil
@@ -149,6 +153,10 @@ func TestFixNotAskedKeepsABranchThereBefore(t *testing.T) {
 		}
 		if got := f.git.oid("yugao/fix-1") != ""; got != before {
 			t.Fatalf("before %v: the branch is there: %v", before, got)
+		}
+		// The branch made goes only while it is at the head it was made at.
+		if len(fg.removedAt) != 1 || fg.removedAt[0] != f.git.oid("feat/x") {
+			t.Fatalf("before %v: removed at %v, head %s", before, fg.removedAt, f.git.oid("feat/x"))
 		}
 	}
 }

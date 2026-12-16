@@ -247,9 +247,14 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 // then, with no hook and no setting that runs a command in the configuration, git worktree
 // prune and the branch's removal run on the common directory. A path not there removes
 // the branch only. keepBranch: the branch was there before yugao used it (it stays).
-func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool) error {
+// madeAt, when not "": the commit the branch was made at just now; the branch goes only
+// while it is still there (update-ref -d with the old value), one moved meanwhile stays.
+func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool, madeAt string) error {
 	if !validRef(branch) || !review.IsFixBranch(branch) {
 		return fmt.Errorf("%w: the fix's branch", ErrInvalid)
+	}
+	if madeAt != "" && !validOID(madeAt) {
+		return fmt.Errorf("%w: the fix's branch's commit", ErrInvalid)
 	}
 	if err := r.fixPath(path); err != nil {
 		return err
@@ -281,10 +286,18 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepB
 		return err
 	}
 	defer done()
-	if _, err := r.BranchOID(ctx, branch); err != nil {
+	cur, err := r.BranchOID(ctx, branch)
+	if err != nil {
 		return nil // gone already
 	}
-	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
+	if madeAt == "" {
+		_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
+		return err
+	}
+	if cur != madeAt {
+		return nil // moved since it was made: not yugao's alone any more, it stays
+	}
+	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, madeAt)
 	return err
 }
 
