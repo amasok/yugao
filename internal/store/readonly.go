@@ -113,6 +113,7 @@ var crossColumns = map[string][]string{
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
+	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
@@ -223,7 +224,8 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	// in the SQL.
 	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
   (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold'),
-  `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`
+  `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`,
+  `+txt("c.updated_at", "64")+`
 FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
 WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
 	if err != nil {
@@ -234,10 +236,12 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		var id string
 		var awaiting int64
 		var t review.CrossTheirs
-		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead); err != nil {
+		var updated string
+		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated); err != nil {
 			trows.Close()
 			return out, err
 		}
+		t.UpdatedAt = parseTime(updated)
 		// A number twice (a store whose unique index was dropped) keeps its first, the
 		// newest, as readmodel.TheirsOpenOf does.
 		if _, twice := out.Theirs[n]; !twice && review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
@@ -260,18 +264,30 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		return out, err
 	}
 	trows.Close()
+	ids := make([]string, 0, len(out.Changes)+len(out.TheirsOpen))
 	for i := range out.Changes {
 		if err := crossCounts(ctx, tx, &out.Changes[i]); err != nil {
 			return out, err
 		}
-		if out.Changes[i].States, err = threadStates(ctx, tx, out.Changes[i].ID); err != nil {
-			return out, err
-		}
+		ids = append(ids, out.Changes[i].ID)
+	}
+	for _, t := range out.TheirsOpen {
+		ids = append(ids, t.ID)
+	}
+	// The threads' states, drafts and proposals of every change read, in one query
+	// (tui-redesign design-dashboard.md 6 章).
+	counts, many, err := dashCounts(ctx, tx, ids)
+	if err != nil {
+		return out, err
+	}
+	out.DashMany = many
+	for i := range out.Changes {
+		n := counts[out.Changes[i].ID]
+		out.Changes[i].States, out.Changes[i].Drafts, out.Changes[i].Proposals = n.States, n.Drafts, n.Proposals
 	}
 	for i := range out.TheirsOpen {
-		if out.TheirsOpen[i].States, err = threadStates(ctx, tx, out.TheirsOpen[i].ID); err != nil {
-			return out, err
-		}
+		n := counts[out.TheirsOpen[i].ID]
+		out.TheirsOpen[i].States, out.TheirsOpen[i].Drafts, out.TheirsOpen[i].Proposals = n.States, n.Drafts, n.Proposals
 	}
 	mine, err := mineHeads(ctx, tx, heads)
 	if err != nil {

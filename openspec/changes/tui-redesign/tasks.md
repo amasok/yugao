@@ -63,9 +63,9 @@
 
 ## 7a. ダッシュボード: 読みと表 (store・readmodel・TUI)
 
-- [ ] 7a.1 `internal/store/readonly.go`: `dashCounts(changeIDs)` (状態ごとの数・下書き・提案、1 回の問い合わせ)。`internal/readmodel/dash.go` (新): 行の型とセクション分け `DashRows(...)`
-- [ ] 7a.2 `internal/tui/dash.go` (新): `DashModel` の表・セクション 1〜3・並び・`]u`/`]r` (PR)・プレビュー (概要だけ)・`enter` で `tabsView`。この段階では今の画面 1 の `d` で開く (今の画面はそのまま)
-- [ ] 7a.3 テスト: セクションの行の元 (GitHub の検索・store)、数が store だけから (git・GitHub を動かさない)、2 秒の読みで並びが変わらない、幅 80
+- [x] 7a.1 `internal/store/readonly.go`: `dashCounts(changeIDs)` (状態ごとの数・下書き・提案、1 回の問い合わせ)。`internal/readmodel/dash.go` (新): 行の型とセクション分け `DashRows(...)`
+- [x] 7a.2 `internal/tui/dash.go` (新): `DashModel` の表・セクション 1〜3・並び・`]u`/`]r` (PR)・プレビュー (概要だけ)・`enter` で `tabsView`。この段階では今の画面 1 の `d` で開く (今の画面はそのまま)
+- [x] 7a.3 テスト: セクションの行の元 (GitHub の検索・store)、数が store だけから (git・GitHub を動かさない)、2 秒の読みで並びが変わらない、幅 80
 
 ## 7b. ダッシュボードを初めの画面にする (TUI・cmd)
 

@@ -420,6 +420,9 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	case s == "v":
 		c.toPage(pageAll, "")
 		return nil
+	case s == "d":
+		// The dashboard (tui-redesign stage 7a): screen 1 stays as it is.
+		return c.openDash()
 	case s == "enter" && rowRepo != "":
 		// Screen 2 for now: the view filtered by the repository (tasks 2.3).
 		c.toPage(pageRepo, rowRepo)
