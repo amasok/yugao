@@ -411,7 +411,26 @@ func folderOwner(folder string) string {
 	return parts[i+1]
 }
 
-// reposKey is a key of screen 1 (design.md 2.1), with nothing on top of it.
+// enterRepo goes into the registered repository key from its row of the repositories'
+// management: a bare one by one of its worktrees, the one started in by its own screen,
+// another as its store was last read (enterState: opened, made, fetched or migrated once
+// the user says yes).
+func (c *CrossModel) enterRepo(key string) tea.Cmd {
+	if c.isHere(key) {
+		return c.enter(enterReq{name: key})
+	}
+	cr, ok := c.repos[key]
+	if !ok {
+		return c.enterState(key, nil)
+	}
+	if cr.Bare {
+		return c.toWorktree(key, wtFollow{})
+	}
+	return c.enterState(key, &cr)
+}
+
+// reposKey is a key of screen 1, now R's management of the repositories (design.md 2.1;
+// tui-redesign design.md 8 の 2 A), with nothing on top of it.
 func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	var it *crossItem
 	if c.cursor >= 0 && c.cursor < len(items) {
@@ -423,16 +442,13 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	}
 	// The keys that show another page: the page's own cursor is given back.
 	switch {
-	case s == "v":
-		c.toPage(pageAll, "")
+	case s == "esc" && c.filter == "", s == "d", s == "R":
+		// Back to the dashboard, the first screen (tui-redesign stage 7b).
+		c.toPage(pageDash, "")
 		return nil
-	case s == "d":
-		// The dashboard (tui-redesign stage 7a): screen 1 stays as it is.
-		return c.openDash()
 	case s == "enter" && rowRepo != "":
-		// Screen 2 for now: the view filtered by the repository (tasks 2.3).
-		c.toPage(pageRepo, rowRepo)
-		return nil
+		// Into the repository, its state confirmed first (screen 2's state row's way).
+		return c.enterRepo(rowRepo)
 	}
 	switch s {
 	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":

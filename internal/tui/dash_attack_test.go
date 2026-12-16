@@ -253,10 +253,14 @@ func TestDashAttackEscFromOverviewBackToDashboard(t *testing.T) {
 			}
 		}
 	}
-	// esc on the dashboard itself goes to screen 1.
+	// esc on the dashboard itself stays (it is the first screen); R is screen 1.
 	crossPress(c, "esc")
+	if c.page != pageDash {
+		t.Errorf("esc on the dashboard: page %v, want the dashboard", c.page)
+	}
+	crossPress(c, "R")
 	if c.page != pageRepos {
-		t.Errorf("esc on the dashboard: page %v, want screen 1", c.page)
+		t.Errorf("R on the dashboard: page %v, want screen 1", c.page)
 	}
 }
 

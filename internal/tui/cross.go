@@ -307,16 +307,19 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
 		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), foldedRepo: foldedAtFirst(), lastWT: map[string]string{},
 		pages: map[crossPage]pageState{}, sortPending: true, sortLive: true}
+	// The first screen is the dashboard (tui-redesign stage 7b); screen 1 is R's
+	// management of the repositories.
+	c.page, c.dash = pageDash, newDash()
 	if opt.StartRepo != "" {
-		// Started in a repository: its screen 2 (design.md 2.2).
-		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.StartRepo, opt.StartRepo, true
+		// Started in a bare repository: the dashboard of it alone (design.md 2.2).
+		c.dash.repo, c.startPending = opt.StartRepo, true
 	}
 	if opt.Here != nil {
-		// Started inside a repository: its screen 2, its own screen behind it
-		// (design-inrepo.md 1 章).
+		// Started inside a repository: the dashboard of it alone, its own screen behind
+		// it (design-inrepo.md 1 章; fixed till the filters of stage 8).
 		hctx, cancel := context.WithCancel(ctx)
 		c.here, c.hereCancel = New(hctx, opt.Here.Options), cancel
-		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.Here.Key, opt.Here.Key, false
+		c.dash.repo, c.startPending = opt.Here.Key, false
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -639,6 +642,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
 		goneLabel := c.repoLabel(c.fRepo, "")
+		goneDash := ""
+		if c.dash != nil && c.dash.repo != "" {
+			goneDash = c.repoLabel(c.dash.repo, "")
+		}
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
 		c.hereReg = msg.hereReg
 		c.labels = c.computeRepoLabels()
@@ -656,13 +663,17 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var startWT tea.Cmd
 		if c.startPending {
 			c.startPending = false
-			if c.page == pageRepo && !keys[c.pageKey] && c.pageKey == c.opt.StartRepo {
-				// A bare repository not registered (forms 1 and 2): screen 1, with its
-				// worktrees offered as before (design-tui.md 3.1).
-				c.fRepo = ""
-				c.toPage(pageRepos, "")
+			if c.dash != nil && c.dash.repo != "" && c.dash.repo == c.opt.StartRepo && !keys[c.opt.StartRepo] {
+				// A bare repository not registered (forms 1 and 2): the dashboard of every
+				// repository, with its worktrees offered as before (design-tui.md 3.1).
+				c.dash.repo = ""
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
 			}
+		}
+		if d := c.dash; d != nil && d.repo != "" && !keys[d.repo] && !c.isHere(d.repo) {
+			// The registration of the one repository is gone: every repository's.
+			d.repo = ""
+			c.setStatus(tDashRepoGone.F(c.lang, goneDash))
 		}
 		if c.page == pageRepo && !keys[c.pageKey] {
 			// Screen 2's registration is gone: screen 1, and why.
@@ -801,10 +812,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				c.fRepo = ""
 				c.toPage(pageRepos, "")
 			case msg.gone != "" && !onIt && c.isHere(msg.gone):
-				// x on screen 1's row of the repository started in: it is read by the
-				// temporary entry alone now, on its screen 2 (as x there leaves it).
-				c.toPage(pageRepo, msg.gone)
-				c.fRepo = msg.gone
+				// x on R's row of the repository started in: it is read by the temporary
+				// entry alone now, back on its dashboard (a registers it again).
+				c.toPage(pageDash, "")
 			}
 			c.setStatus(msg.status)
 		}

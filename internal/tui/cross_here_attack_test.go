@@ -141,6 +141,7 @@ func TestHereAttackAllListOAndN(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, true, -1, nil)
 	c := h.c
+	c.toPage(pageRepo, hereKeyAPI)
 	items, _ := c.layout(max(c.width, 20))
 	found := false
 	for i, it := range items {
@@ -180,6 +181,7 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, false, time.Hour, nil)
 	c := h.c
+	c.toPage(pageRepo, hereKeyAPI)
 	if o, _ := h.cross.counts(); o != 1 {
 		t.Fatalf("opening read others %d times", o)
 	}
@@ -213,6 +215,7 @@ func TestHereAttackRegisterFails(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, false, -1, nil)
 	c := h.c
+	c.toPage(pageRepo, hereKeyAPI)
 	h.cross.failRegister = errors.New("disk full")
 	press2(c, "a")
 	if !c.isErr || !strings.Contains(c.status, "disk full") {
@@ -246,6 +249,7 @@ func TestHereAttackAfterRegisteredKeys(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, false, -1, nil)
 	c := h.c
+	c.toPage(pageRepo, hereKeyAPI)
 	press2(c, "a")
 	if !c.hereReg {
 		t.Fatal("not registered")
@@ -274,6 +278,7 @@ func TestHereAttackMessagesBehind(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, true, -1, nil)
 	c := h.c
+	c.toPage(pageRepo, hereKeyAPI)
 	if _, cmd := c.Update(hereMsg{msg: tea.QuitMsg{}}); cmd != nil {
 		t.Errorf("a quit of the screen behind quit the program: %v", cmd())
 	}

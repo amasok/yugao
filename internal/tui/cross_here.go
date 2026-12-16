@@ -200,7 +200,7 @@ func (c *CrossModel) hereLines(w int) []string {
 	if c.here == nil {
 		return nil
 	}
-	if c.page != pageRepo || !c.isHere(c.pageKey) {
+	if !c.onDashOf(c.opt.Here.Key) && (c.page != pageRepo || !c.isHere(c.pageKey)) {
 		// Away from its screen 2: the others' pull requests are still of this repository
 		// alone (design-inrepo.md 3 章), which the rows of the others do not say.
 		return []string{stDim.Render(cut(" "+tHereOthersOnly.In(c.lang), w))}
