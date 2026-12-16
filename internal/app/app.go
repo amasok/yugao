@@ -101,6 +101,9 @@ type ReadTx interface {
 	WebApproval(approvalID string) (outbox.WebApproval, bool, error)
 	FixLinks(threadID review.ThreadID) ([]review.FixLink, error)
 	FixLinksOfChange(changeID review.ChangeID) ([]review.FixLink, error)
+	// ThreadMarks are the marks of the change's threads (openspec/changes/tui-redesign
+	// design-store.md 1 章), by thread.
+	ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadMark, error)
 
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
@@ -145,6 +148,10 @@ type Tx interface {
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
 	DeleteThread(id review.ThreadID) error
+	// PutSeen records that the user opened the thread; PutTouched that its commits were
+	// checked up to checked, touched ("" keeps it) the newest that changed its lines.
+	PutSeen(id review.ThreadID, at time.Time) error
+	PutTouched(id review.ThreadID, touched, checked string) error
 
 	InsertComment(c review.Comment) error
 	UpdateComment(c review.Comment) error

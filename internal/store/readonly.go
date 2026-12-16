@@ -104,10 +104,13 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes":      {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid"},
-	"threads":      {"change_id", "origin", "state", "gh_awaiting", "hold"},
+	"changes": {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid"},
+	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by"},
+	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
+		"created_at", "updated_at", "body"},
+	"thread_marks": {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
-	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid"},
+	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
 }
@@ -118,8 +121,9 @@ var crossColumns = map[string][]string{
 // triggers and the tables and columns it reads (else ErrShape; these are skipped for a
 // schema of the same digest as one checked before, checkedSchemas), then the live changes,
 // the newest first, at most review.MaxCrossChanges of them with their counts, and how
-// many more there are. Texts are cut in the SQL; nothing else is read (no bodies, no
-// comments, no URLs).
+// many more there are, and their threads' states (readonly_states.go: the comments' authors,
+// kinds and times, whether a body is blank, never a body). Texts are cut in the SQL;
+// nothing else is read (no bodies, no URLs).
 //
 // With heads (the branches of the worktrees, openspec/changes/cross-planned design.md 3
 // 章), it also reads in the same transaction which of them one's own changes, in any
@@ -258,6 +262,14 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 	trows.Close()
 	for i := range out.Changes {
 		if err := crossCounts(ctx, tx, &out.Changes[i]); err != nil {
+			return out, err
+		}
+		if out.Changes[i].States, err = threadStates(ctx, tx, out.Changes[i].ID); err != nil {
+			return out, err
+		}
+	}
+	for i := range out.TheirsOpen {
+		if out.TheirsOpen[i].States, err = threadStates(ctx, tx, out.TheirsOpen[i].ID); err != nil {
 			return out, err
 		}
 	}

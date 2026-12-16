@@ -49,7 +49,7 @@ type SyncInput struct {
 type ListThreadsInput struct {
 	RepoArg
 	Change     string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)"`
-	State      string `json:"state,omitempty" jsonschema:"open (既定: 未解決と対応済み)・addressed・resolved・all"`
+	State      string `json:"state,omitempty" jsonschema:"open (既定: 未解決と対応済み)・addressed・resolved・all のどれか、またはユーザーから見た状態 new・unreplied・waiting・fixed・resolved・others を , で並べたもの (どれかを持つスレッドを出す)"`
 	NeedsAgent *bool  `json:"needs_agent,omitempty" jsonschema:"true: あなたの対応を待つスレッドだけ。false: それ以外だけ"`
 	Origin     string `json:"origin,omitempty" jsonschema:"all (既定)・local (yugao の中のスレッド)・github (GitHub のレビューの写し。ユーザーが渡したものだけ)"`
 }
@@ -226,7 +226,8 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "list_threads", Annotations: read,
 		Description: "変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。" +
 			"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。" +
-			"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。" + trustNote},
+			"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。" +
+			"status はユーザーから見たスレッドの状態 (new: ユーザーが前に開いたあとに返事が来た、unreplied: ユーザーの返事待ち、waiting: 相手の返事待ち、fixed: あとのコミットが行を変えた (touched_oid)、resolved、others: ユーザーが関わっていない)。あなたに渡されたコメントだけから決める。role はスレッドを始めた人 (author・you・reviewer・bot・agent)。" + trustNote},
 		false, s.listThreads)
 	addTool(s, srv, &mcp.Tool{Name: "get_diff", Annotations: read,
 		Description: "変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: " +
@@ -277,6 +278,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"reviews: true と一緒に使うと、reviews.mine の head と同じブランチの PR 予定は planned から外れて mine[].worktree に入る。PR 予定は start_review に head を渡して始めます。" +
 			"author を渡すと、読んだものを作者で絞る (@me はユーザーの変更・PR 予定・reviews.mine だけ、ログイン名はその人の PR だけ。形の違う値は断る。自分の行には @me を使う: 自分のログイン名が @me と同じになるのは reviews を読めたときだけ)。" +
 			"そのときは filter: {repo, author, before} が付き、totals・reviews の counts は絞ったあとの数、filter.before は絞る前の reviews の数 ({direct, team, none, mine})。" +
+			"repos[].threads は、読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの ({new, unreplied, waiting, fixed, resolved, others}。1 つのスレッドが複数に入る)。" +
 			"repos[].summary は TUI の横断の画面 (リポジトリを選ぶ画面) と同じ数: state、自分の変更の印ごとの数 (failed・held・sending・user・agent・pr_closed)、返事がまだ (awaiting)、ほかの人の PR のあなたの番 (theirs_user)・返事あり (answered)・新しい push (new_push)、" +
 			"依頼 (asks・asks_you)・自分の PR (mine) は reviews: true で読めたときだけ、PR 予定 (planned) は planned: true で読めたときだけ (読んでいない数はキーが無い)。" +
 			"attention はやることの組 (act・you・later・state・nothing の順に急ぐ)。絞ったときは絞ったあとから数える。"}, false, s.getStatus)

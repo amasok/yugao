@@ -570,6 +570,8 @@ var serialTests = map[string]map[string]string{
 		"TestMigration15AddsReviewProposals":                       storeMigrations,
 		"TestMigrationFrom12AddsReviewProposals":                   storeMigrations,
 		"TestMigration15KeepsEveryRowAttack":                       storeMigrations,
+		"TestMigration16MarksAndKeepsTheRows":                      storeMigrations,
+		"TestAttackMigration16SeenAtRules":                         storeMigrations,
 		"TestOpenCreatesAndMigrates":                               storeMigrations,
 		"TestOpenAppliesOnlyNewMigrations":                         storeMigrations,
 		"TestOpenNewerSchemaFails":                                 storeMigrations,

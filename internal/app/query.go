@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"slices"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -17,20 +19,23 @@ type changeView struct {
 	change   review.Change
 	repo     string
 	threads  []review.Thread
-	comments map[review.ThreadID][]review.Comment // all of each thread's, oldest first
-	links    map[review.ThreadID][]review.FixLink // each thread's fix commits, in the order linked
-	replies  map[review.ThreadID]*review.GHReply  // each GitHub thread's reply draft not sent
-	stacked  map[review.ThreadID]*review.GHReply  // each GitHub thread's latest reply stacked on the pending review
-	lost     map[review.ThreadID]*review.GHReply  // each GitHub thread's latest reply stacked and gone with the pending review
-	posted   map[review.ThreadID]*review.GHReply  // each thread's latest reply sent (a local line thread's: its line comment)
-	viewer   string                               // the pull request's viewer, as the last sync read it
-	prState  string                               // the pull request's state, as the last sync read it
-	link     *review.LinkProposal                 // the live proposal of linking the change (nil: none)
+	comments map[review.ThreadID][]review.Comment  // all of each thread's, oldest first
+	links    map[review.ThreadID][]review.FixLink  // each thread's fix commits, in the order linked
+	replies  map[review.ThreadID]*review.GHReply   // each GitHub thread's reply draft not sent
+	stacked  map[review.ThreadID]*review.GHReply   // each GitHub thread's latest reply stacked on the pending review
+	lost     map[review.ThreadID]*review.GHReply   // each GitHub thread's latest reply stacked and gone with the pending review
+	posted   map[review.ThreadID]*review.GHReply   // each thread's latest reply sent (a local line thread's: its line comment)
+	viewer   string                                // the pull request's viewer, as the last sync read it
+	prState  string                                // the pull request's state, as the last sync read it
+	link     *review.LinkProposal                  // the live proposal of linking the change (nil: none)
+	marks    map[review.ThreadID]review.ThreadMark // each thread's marks of the viewer
+	prAuthor string                                // the pull request's author (the viewer, on one's own)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
 func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 	out := readmodel.FromChange(v.change, v.repo, v.counts(viewer))
+	out.ThreadStates = v.states(viewer)
 	if v.link != nil {
 		out.LinkProposal = readmodel.FromLinkProposal(*v.link)
 	}
@@ -39,7 +44,8 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id review.ThreadID) review.GHSide {
-	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id]}
+	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id],
+		Mark: v.marks[id], PRAuthor: v.prAuthor}
 	if v.change.IsTheirs() {
 		s.Head = v.change.HeadOID
 	}
@@ -94,6 +100,11 @@ func stackedOf(rps []review.GHReply) (stacked, lost map[review.ThreadID]*review.
 // local thread).
 func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error) {
 	var side review.GHSide
+	marks, err := tx.ThreadMarks(c.ID)
+	if err != nil {
+		return side, err
+	}
+	side.Mark = marks[th.ID]
 	if !th.IsGitHub() && !th.IsLineDraftThread(c) {
 		return side, nil
 	}
@@ -115,9 +126,21 @@ func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error)
 		return side, err
 	}
 	if ok {
-		side.Viewer = snap.ViewerLogin
+		side.Viewer, side.PRAuthor = snap.ViewerLogin, prAuthorOf(c, snap)
 	}
 	return side, nil
+}
+
+// prAuthorOf is the login of the author of change c's pull request as snap read it: the
+// viewer on one's own, the author kept on another person's ("" when not known).
+func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
+	if !c.IsTheirs() {
+		return snap.ViewerLogin
+	}
+	if snap.Author != nil {
+		return snap.Author.Login
+	}
+	return ""
 }
 
 // thread shows th as viewer sees it.
@@ -183,6 +206,22 @@ func (v *changeView) counts(viewer actor.Actor) readmodel.ThreadCounts {
 	return n
 }
 
+// states are the threads viewer may read (local and GitHub's) counted by their state as
+// the user sees it, worked out from the comments viewer may read.
+func (v *changeView) states(viewer actor.Actor) readmodel.ThreadStateCounts {
+	var n review.StatusCounts
+	for _, th := range v.visible(viewer) {
+		var readable []review.Comment
+		for _, c := range v.comments[th.ID] {
+			if c.VisibleTo(viewer) {
+				readable = append(readable, c)
+			}
+		}
+		n.Add(v.side(th.ID).StatusOf(th, readable))
+	}
+	return readmodel.FromStatusCounts(n)
+}
+
 func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	m, _, err := tx.RepoMeta()
 	if err != nil {
@@ -207,6 +246,9 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	for _, l := range links {
 		v.links[l.ThreadID] = append(v.links[l.ThreadID], l)
+	}
+	if v.marks, err = tx.ThreadMarks(c.ID); err != nil {
+		return nil, err
 	}
 	if c.State == review.StateOpen && !c.IsTheirs() {
 		p, ok, err := tx.LinkProposal(c.ID)
@@ -236,7 +278,7 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 		return nil, err
 	}
 	if ok {
-		v.viewer, v.prState = snap.ViewerLogin, snap.State
+		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
 	}
 	return v, nil
 }
@@ -540,19 +582,58 @@ var (
 	errBadOrigin = i18n.Errorf(tBadOrigin)
 )
 
-func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side review.GHSide) (bool, error) {
-	switch f.State {
-	case "", "open":
+// maxStateList is the most bytes of a list of states (thread list --state).
+const maxStateList = 128
+
+// statesOf reads a comma-separated list of the states as the user sees them
+// (review.StatusMarks, openspec/changes/tui-redesign design.md 6 章): nil for one of the
+// threads' own states (open, addressed, resolved, all, ""), which keep the old meaning.
+func statesOf(s string) ([]review.StatusMark, error) {
+	switch s {
+	case "", "open", "addressed", "resolved", "all":
+		return nil, nil
+	}
+	if len(s) > maxStateList {
+		return nil, inputErr("state", errBadState)
+	}
+	var out []review.StatusMark
+	for _, p := range strings.Split(s, ",") {
+		p = strings.TrimSpace(p)
+		if !review.ValidStatusMark(p) {
+			return nil, inputErr("state", errBadState)
+		}
+		out = append(out, review.StatusMark(p))
+	}
+	return out, nil
+}
+
+// keep reports whether f keeps th (of comments, all of the thread's) for viewer.
+func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side review.GHSide, viewer actor.Actor) (bool, error) {
+	marks, err := statesOf(f.State)
+	if err != nil {
+		return false, err
+	}
+	switch {
+	case marks != nil:
+		// The state as the user sees it, of the comments viewer may read (as its status).
+		var readable []review.Comment
+		for _, c := range comments {
+			if c.VisibleTo(viewer) {
+				readable = append(readable, c)
+			}
+		}
+		st := side.StatusOf(th, readable)
+		if !slices.ContainsFunc(marks, st.Has) {
+			return false, nil
+		}
+	case f.State == "" || f.State == "open":
 		if th.State == review.ThreadResolved {
 			return false, nil
 		}
-	case "addressed", "resolved":
+	case f.State == "addressed" || f.State == "resolved":
 		if string(th.State) != f.State {
 			return false, nil
 		}
-	case "all":
-	default:
-		return false, inputErr("state", errBadState)
 	}
 	if f.NeedsAgent != nil && review.NeedsAgent(th, comments, side) != *f.NeedsAgent {
 		return false, nil
@@ -563,7 +644,7 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side rev
 // Threads are a change's threads that viewer may read and f keeps, in the order they
 // were made. An agent never sees the user's drafts.
 func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
-	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}); err != nil {
+	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}, viewer); err != nil {
 		return nil, err
 	}
 	switch f.Origin {
@@ -577,7 +658,7 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 	}
 	out := []readmodel.Thread{}
 	for _, th := range v.visible(viewer) {
-		ok, err := f.keep(th, v.comments[th.ID], v.side(th.ID))
+		ok, err := f.keep(th, v.comments[th.ID], v.side(th.ID), viewer)
 		if err != nil {
 			return nil, err
 		}

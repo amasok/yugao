@@ -62,6 +62,16 @@ type GHSide struct {
 	// marked against (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1): "" for one's
 	// own.
 	Head string
+	// Mark is the thread's row of thread_marks (zero: none), for a local thread too, and
+	// PRAuthor the pull request's author's login (the viewer's on one's own): what the
+	// thread's state as the viewer sees it is read from (ThreadStatus).
+	Mark     ThreadMark
+	PRAuthor string
+}
+
+// StatusOf is thread th's state as side's viewer sees it.
+func (s GHSide) StatusOf(th Thread, comments []Comment) Status {
+	return ThreadStatus(th, comments, s.Mark, s.Viewer, s.PRAuthor)
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }

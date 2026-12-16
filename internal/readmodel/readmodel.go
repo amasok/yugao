@@ -80,6 +80,35 @@ type Thread struct {
 	// none): an agent sees the user's too, so that it does not write over it (design.md
 	// 7.2).
 	ReplyDraft *ReplyDraft `json:"reply_draft"`
+	// Status is the thread's state as the user sees it (openspec/changes/tui-redesign
+	// design-review.md 3 章): new, unreplied, waiting, fixed, resolved, others (never
+	// null). Role is the part of who started it: author, you, reviewer, bot or agent.
+	Status []string `json:"status"`
+	Role   string   `json:"role"`
+	// Touched is the newest commit that changed the thread's lines (fixed), "" for none.
+	Touched string `json:"touched_oid,omitempty"`
+}
+
+// ThreadStateCounts are how many threads have each state as the user sees it (a thread
+// may have several). Fixed counts the fixes not looked at yet.
+type ThreadStateCounts struct {
+	New       int `json:"new"`
+	Unreplied int `json:"unreplied"`
+	Waiting   int `json:"waiting"`
+	Fixed     int `json:"fixed"`
+	Resolved  int `json:"resolved"`
+	Others    int `json:"others"`
+}
+
+// FromStatusCounts shows n.
+func FromStatusCounts(n review.StatusCounts) ThreadStateCounts {
+	return ThreadStateCounts{New: n.New, Unreplied: n.Unreplied, Waiting: n.Waiting, Fixed: n.Fixed, Resolved: n.Resolved, Others: n.Others}
+}
+
+// Plus is n and o added.
+func (n ThreadStateCounts) Plus(o ThreadStateCounts) ThreadStateCounts {
+	return ThreadStateCounts{New: n.New + o.New, Unreplied: n.Unreplied + o.Unreplied, Waiting: n.Waiting + o.Waiting,
+		Fixed: n.Fixed + o.Fixed, Resolved: n.Resolved + o.Resolved, Others: n.Others + o.Others}
 }
 
 // ReplyDraft is a reply to a GitHub thread drafted here, which only the user sends.
@@ -147,6 +176,8 @@ type ChangeSummary struct {
 	State       string        `json:"state"`
 	Title       termsafe.Text `json:"title"`
 	Threads     ThreadCounts  `json:"threads"`
+	// ThreadStates are the threads (local and GitHub's) by their state as the user sees it.
+	ThreadStates ThreadStateCounts `json:"thread_counts"`
 	// ClosedBy is who closed a closed change: user:tui, or github when the sync copied a
 	// merge ("" while not closed, or not known).
 	ClosedBy string `json:"closed_by,omitempty"`
@@ -304,6 +335,20 @@ func FromComment(c review.Comment) Comment {
 // a GitHub thread's reply draft and the viewer's login.
 func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor, side review.GHSide) Thread {
 	out := Thread{ID: string(th.ID), State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal)}
+	// The state is worked out from the comments viewer may read only: an agent learns
+	// nothing (not even that one came in) of a comment the user did not hand it.
+	var readable []review.Comment
+	for _, c := range comments {
+		if c.VisibleTo(viewer) {
+			readable = append(readable, c)
+		}
+	}
+	st := side.StatusOf(th, readable)
+	out.Status = make([]string, 0, len(review.StatusMarks))
+	for _, m := range st.Marks() {
+		out.Status = append(out.Status, string(m))
+	}
+	out.Role, out.Touched = string(review.ThreadRoleOf(th, readable, side.Viewer, side.PRAuthor)), st.TouchedOID
 	if th.IsGitHub() {
 		out.Origin = string(review.OriginGitHub)
 		hold := th.Hold

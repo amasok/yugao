@@ -209,7 +209,55 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 		}
 	}
 	ov.Unresolved = ov.ChangeSummary.Threads.Open + ov.ChangeSummary.Threads.Addressed
+	ov.ChangeSummary.ThreadStates = readmodel.ThreadStateCounts{}
+	for i, th := range ov.Threads {
+		if th.Status == nil {
+			th.Status, th.Role = fakeStatus(th)
+			ov.Threads[i] = th
+		}
+		for _, s := range th.Status {
+			switch review.StatusMark(s) {
+			case review.StatusNew:
+				ov.ChangeSummary.ThreadStates.New++
+			case review.StatusUnreplied:
+				ov.ChangeSummary.ThreadStates.Unreplied++
+			case review.StatusWaiting:
+				ov.ChangeSummary.ThreadStates.Waiting++
+			case review.StatusFixed:
+				ov.ChangeSummary.ThreadStates.Fixed++
+			case review.StatusResolved:
+				ov.ChangeSummary.ThreadStates.Resolved++
+			case review.StatusOthers:
+				ov.ChangeSummary.ThreadStates.Others++
+			}
+		}
+	}
 	return ov
+}
+
+// fakeStatus is a fake local thread's status and role as review.ThreadStatus and
+// ThreadRoleOf make them with no marks: resolved; else unreplied when its last comment
+// sent is an agent's, waiting when the user's. The role is its first comment's author.
+func fakeStatus(th readmodel.Thread) ([]string, string) {
+	status, role := []string{}, ""
+	if len(th.Comments) > 0 {
+		role = string(review.RoleAgent)
+		if th.Comments[0].AuthorKind == string(actor.KindUser) {
+			role = string(review.RoleYou)
+		}
+	}
+	if th.State == string(review.ThreadResolved) {
+		return append(status, string(review.StatusResolved)), role
+	}
+	for i := len(th.Comments) - 1; i >= 0; i-- {
+		if c := th.Comments[i]; !c.Draft {
+			if c.AuthorKind == string(actor.KindUser) {
+				return append(status, string(review.StatusWaiting)), role
+			}
+			return append(status, string(review.StatusUnreplied)), role
+		}
+	}
+	return status, role
 }
 
 // fakeComment is a comment by by as the store gives it back (readmodel.FromComment: the

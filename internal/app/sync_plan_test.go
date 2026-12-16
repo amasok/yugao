@@ -76,6 +76,8 @@ func describe(ops []syncOp) []string {
 			s = "head-repo " + op.headRepo
 		case syncUpdateChange:
 			s = fmt.Sprintf("update-change %s", op.change.State)
+		case syncPutTouched:
+			s = fmt.Sprintf("touched %s %s %s", short(op.thread.ID), op.touched, op.checked)
 		default:
 			s = fmt.Sprintf("? %d", op.kind)
 		}

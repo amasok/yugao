@@ -13,6 +13,7 @@ import (
 func (q *Query) boardItem(tx ReadTx, v *changeView, viewer actor.Actor) (readmodel.BoardItem, error) {
 	c := v.change
 	it := readmodel.FromBoard(c, v.repo, v.counts(viewer))
+	it.ThreadStates = v.states(viewer)
 	for _, th := range v.visible(viewer) {
 		cms := v.comments[th.ID]
 		it.Drafts += readmodel.CountDrafts(cms, viewer)
