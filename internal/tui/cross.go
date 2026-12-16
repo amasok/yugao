@@ -663,7 +663,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var startWT tea.Cmd
 		if c.startPending {
 			c.startPending = false
-			if c.onDashOf(c.opt.StartRepo) && !keys[c.opt.StartRepo] {
+			if c.dash != nil && c.dash.repo != "" && c.dash.repo == c.opt.StartRepo && !keys[c.opt.StartRepo] {
 				// A bare repository not registered (forms 1 and 2): the dashboard of every
 				// repository, with its worktrees offered as before (design-tui.md 3.1).
 				c.dash.repo = ""
@@ -812,10 +812,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				c.fRepo = ""
 				c.toPage(pageRepos, "")
 			case msg.gone != "" && !onIt && c.isHere(msg.gone):
-				// x on screen 1's row of the repository started in: it is read by the
-				// temporary entry alone now, on its screen 2 (as x there leaves it).
-				c.toPage(pageRepo, msg.gone)
-				c.fRepo = msg.gone
+				// x on R's row of the repository started in: it is read by the temporary
+				// entry alone now, back on its dashboard (a registers it again).
+				c.toPage(pageDash, "")
 			}
 			c.setStatus(msg.status)
 		}
