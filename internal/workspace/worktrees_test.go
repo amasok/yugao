@@ -197,6 +197,21 @@ func TestWorktreesFound(t *testing.T) {
 	}
 }
 
+// A fix's worktree (yugao/fix-<PR>, tui-redesign design-agent.md 5.1) is no planned PR.
+func TestWorktreesLeaveFixesOut(t *testing.T) {
+	t.Parallel()
+	x := newWT(t)
+	x.add(t, "a", "feat/a")
+	x.add(t, "yugao-fix-octo-hello-61", "yugao/fix-61")
+	w := x.scan(t)
+	if got := branches(w); got != ".worktrees/a=feat/a" {
+		t.Errorf("list = %s", got)
+	}
+	if w.NoBranch != 0 || w.Excluded != 0 {
+		t.Errorf("counts = %+v", w)
+	}
+}
+
 // A relative gitdir (git's worktree.useRelativePaths) checks out too.
 func TestWorktreesRelativePaths(t *testing.T) {
 	t.Parallel()

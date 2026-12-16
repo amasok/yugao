@@ -1,0 +1,278 @@
+package gitrepo
+
+import (
+	"context"
+	"errors"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// fixRepo is a repository with one commit on main (the PR's head), opened with e (osEnv
+// when nil).
+type fixRepo struct {
+	work, head string
+	repo       *Repo
+	path       string // where the fix's worktree goes
+}
+
+func newFixRepo(t *testing.T, e env.Env) *fixRepo {
+	t.Helper()
+	isolate(t)
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &fixRepo{work: filepath.Join(root, "work")}
+	gitIn(t, root, "init", "-q", f.work)
+	writeFile(t, filepath.Join(f.work, "a.txt"), "a\n")
+	gitIn(t, f.work, "add", "a.txt")
+	f.head = commit(t, f.work, "first")
+	if e == nil {
+		e = osEnv
+	}
+	if f.repo, err = Open(context.Background(), e, f.work); err != nil {
+		t.Fatal(err)
+	}
+	f.path = filepath.Join(f.work, ".worktrees", review.FixDirName("Octo", "Hello.World", 61))
+	return f
+}
+
+func (f *fixRepo) add(t *testing.T) {
+	t.Helper()
+	if err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// commitIn writes files in the worktree and commits them; it returns the commit.
+func (f *fixRepo) commitIn(t *testing.T, files map[string]string, msg string) string {
+	t.Helper()
+	for p, s := range files {
+		writeFile(t, filepath.Join(f.path, p), s)
+		gitIn(t, f.path, "add", "--", p)
+	}
+	return commit(t, f.path, msg)
+}
+
+func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
+	f := newFixRepo(t, nil)
+	ctx := context.Background()
+	if !strings.HasSuffix(f.path, "yugao-fix-octo-hello-world-61") {
+		t.Fatalf("path = %s", f.path)
+	}
+	f.add(t)
+	if got := gitIn(t, f.path, "rev-parse", "--abbrev-ref", "HEAD"); got != "yugao/fix-61" {
+		t.Fatalf("branch = %s", got)
+	}
+	dirty, err := f.repo.FixDirty(ctx, f.path)
+	if err != nil || dirty {
+		t.Fatalf("clean: %v %v", dirty, err)
+	}
+	oid := f.commitIn(t, map[string]string{"a.txt": "b\n", ".github/w.yml": "x\n"}, "Fix it")
+	info, err := f.repo.FixState(ctx, f.head, oid, review.FixBranch(61))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Commits) != 1 || info.Commits[0].OID != oid || info.Commits[0].Subject != "Fix it" || len(info.Files) != 2 {
+		t.Fatalf("info = %+v", info)
+	}
+	if len(info.Warns) != 1 || info.Warns[0].Why != review.FixWhyGitHub {
+		t.Fatalf("warns = %+v", info.Warns)
+	}
+	writeFile(t, filepath.Join(f.path, "new.txt"), "x\n")
+	if dirty, err := f.repo.FixDirty(ctx, f.path); err != nil || !dirty {
+		t.Fatalf("dirty: %v %v", dirty, err)
+	}
+	// Used again when the store knows it; refused when it does not.
+	if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
+		t.Fatal("a place not recorded was used")
+	}
+	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("still there: %v", err)
+	}
+	if _, err := f.repo.BranchOID(ctx, review.FixBranch(61)); err == nil {
+		t.Fatal("the branch is left")
+	}
+	if out := gitIn(t, f.work, "worktree", "list"); strings.Contains(out, "yugao-fix") {
+		t.Fatalf("worktree left: %s", out)
+	}
+}
+
+func TestFixWorktreeRefusedWithFilterSettings(t *testing.T) {
+	t.Run("repository", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		gitIn(t, f.work, "config", "filter.x.smudge", "touch /tmp/never")
+		err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
+		if err == nil || !strings.Contains(i18n.Message(i18n.En, err), "filter.x.smudge") {
+			t.Fatalf("err = %v", err)
+		}
+		if _, err := os.Lstat(f.path); err == nil {
+			t.Fatal("made")
+		}
+	})
+	t.Run("global", func(t *testing.T) {
+		cfg := filepath.Join(t.TempDir(), "gitconfig")
+		if out, err := exec.Command("git", "config", "--file", cfg, "filter.lfs.process", "git-lfs filter-process").CombinedOutput(); err != nil {
+			t.Fatalf("%v %s", err, out)
+		}
+		f := newFixRepo(t, mapEnv(t, map[string]string{"GIT_CONFIG_GLOBAL": cfg}))
+		err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
+		if err == nil || !strings.Contains(i18n.Message(i18n.En, err), "filter.lfs.process") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+}
+
+func TestFixDirtyRunsNoGitAfterCleanFilterAdded(t *testing.T) {
+	f := newFixRepo(t, nil)
+	ctx := context.Background()
+	f.add(t)
+	mark := filepath.Join(t.TempDir(), "ran")
+	gitIn(t, f.work, "config", "extensions.worktreeConfig", "true")
+	gitIn(t, f.path, "config", "--worktree", "filter.x.clean", "touch "+mark+"; cat")
+	writeFile(t, filepath.Join(f.path, ".gitattributes"), "* filter=x\n")
+	writeFile(t, filepath.Join(f.path, "a.txt"), "changed\n")
+	_, err := f.repo.FixDirty(ctx, f.path)
+	if err == nil || !strings.Contains(i18n.Message(i18n.En, err), "settings changed") {
+		t.Fatalf("err = %v", err)
+	}
+	if _, err := os.Lstat(mark); err == nil {
+		t.Fatal("the filter ran")
+	}
+}
+
+func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
+	ctx := context.Background()
+	t.Run("a folder there", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		if err := os.MkdirAll(f.path, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err == nil {
+			t.Fatal("a folder yugao did not make was used")
+		}
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+			t.Fatal("a folder yugao did not make was removed")
+		}
+		if _, err := os.Lstat(f.path); err != nil {
+			t.Fatal("removed")
+		}
+	})
+	t.Run("another worktree there", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		gitIn(t, f.work, "worktree", "add", "-q", "-b", "other", filepath.Join(f.work, ".worktrees", "other"))
+		if err := os.Rename(filepath.Join(f.work, ".worktrees", "other"), f.path); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+			t.Fatal("another worktree was removed")
+		}
+	})
+	t.Run("a link", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		elsewhere := filepath.Join(t.TempDir(), "keep")
+		writeFile(t, filepath.Join(elsewhere, "k.txt"), "k\n")
+		moved := f.path + "-moved"
+		if err := os.Rename(f.path, moved); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(moved, f.path); err != nil {
+			t.Fatal(err)
+		}
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+			t.Fatal("a link was followed")
+		}
+		if _, err := os.Lstat(filepath.Join(moved, "a.txt")); err != nil {
+			t.Fatal("what the link names was removed")
+		}
+	})
+	t.Run("a branch elsewhere", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		commit(t, f.work, "second")
+		gitIn(t, f.work, "branch", review.FixBranch(61))
+		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
+			t.Fatal("a branch at another commit was used")
+		}
+		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, true); err != nil {
+			t.Fatalf("asked again: %v", err)
+		}
+	})
+}
+
+func TestFixStateLimits(t *testing.T) {
+	ctx := context.Background()
+	t.Run("not after the head", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		gitIn(t, f.path, "checkout", "-q", "--orphan", "tmp")
+		other := commit(t, f.path, "elsewhere")
+		gitIn(t, f.path, "branch", "-f", review.FixBranch(61), other)
+		gitIn(t, f.path, "checkout", "-q", review.FixBranch(61))
+		if _, err := f.repo.FixState(ctx, f.head, other, review.FixBranch(61)); !errors.Is(err, review.ErrFixNotDescendant) {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("21 commits", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		var oid string
+		for i := 0; i < review.MaxFixTreeCommits+1; i++ {
+			oid = commit(t, f.path, "c")
+		}
+		if _, err := f.repo.FixState(ctx, f.head, oid, review.FixBranch(61)); err == nil ||
+			!strings.Contains(i18n.Message(i18n.En, err), "at most 20 commits") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("2 MiB", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		big := strings.Repeat("0123456789abcdef\n", (review.MaxFixDiffBytes/17)+10)
+		oid := f.commitIn(t, map[string]string{"big.txt": big}, "big")
+		if _, err := f.repo.FixState(ctx, f.head, oid, review.FixBranch(61)); err == nil ||
+			!strings.Contains(i18n.Message(i18n.En, err), "diff is at most") {
+			t.Fatalf("err = %v", err)
+		}
+	})
+	t.Run("not the branch", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		f.add(t)
+		oid := commit(t, f.path, "c")
+		commit(t, f.path, "d")
+		if _, err := f.repo.FixState(ctx, f.head, oid, review.FixBranch(61)); err == nil {
+			t.Fatal("a commit not at the branch was taken")
+		}
+	})
+}
+
+func TestFixWarnings(t *testing.T) {
+	ws := review.FixWarnings([]review.FixFile{
+		{Path: ".gitmodules", OldMode: "100644", NewMode: "100644"},
+		{Path: "run.sh", OldMode: "100644", NewMode: "100755"},
+		{Path: "l", NewMode: "120000"},
+		{Path: "b.bin", NewMode: "100644", Binary: true, Size: review.MaxFixFileBytes + 1},
+		{Path: "ok.go", OldMode: "100644", NewMode: "100644"},
+	})
+	var got []string
+	for _, w := range ws {
+		got = append(got, w.Path+":"+string(w.Why))
+	}
+	want := "[.gitmodules:gitmodules run.sh:exec l:symlink b.bin:binary b.bin:large]"
+	if s := "[" + strings.Join(got, " ") + "]"; s != want {
+		t.Fatalf("got %s", s)
+	}
+}

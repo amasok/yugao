@@ -1,0 +1,444 @@
+package gitrepo
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// A fix's worktree (@f, openspec/changes/tui-redesign design-agent.md 5 章, design.md 7.4).
+// The agent writes in the worktree yugao makes, and may write its settings
+// (config.worktree) and anything else it reaches, so:
+//
+//   - git runs in the worktree only to make it and to see whether it has changes not
+//     committed, each time after the settings that would run a command (filters, lfs, the
+//     hooks of the configuration; the same keys as the fast-forward's, global and system
+//     included) are read again: with one of them, git is not run.
+//   - No hook runs (core.hooksPath is an empty folder of yugao's) and ffFixed is given.
+//   - The fix's commits are checked from the common directory's objects only: that they
+//     come after the head asked on, how many and how large, the marks (⚠), and that each
+//     object hashes to its id (CheckObjects).
+//   - Thrown away, the folder is removed only when it is the worktree yugao made (not a
+//     link, its .git naming <common>/worktrees/<its name> back), and the prune and the
+//     branch's removal run on the common directory, never in the worktree.
+
+const fixAddTimeout = 120 * time.Second
+
+// fixConfig are the settings read before git runs on a fix's worktree: ffConfig's and
+// core.fsmonitor.
+const fixConfig = `^(` + ffKeys + `|core\.fsmonitor)$`
+
+// fixStop is the first setting of out (git config --show-scope -z --get-regexp fixConfig)
+// that runs a command in a work tree, wherever it is set: a filter, lfs, a hook of the
+// configuration, or an fsmonitor that is a command. "" when none.
+func fixStop(out string) (string, error) {
+	f := strings.Split(out, "\x00")
+	if n := len(f); n > 0 && f[n-1] == "" {
+		f = f[:n-1]
+	}
+	if len(f)%2 != 0 {
+		return "", errors.New("cannot read the output of git config")
+	}
+	for i := 0; i < len(f); i += 2 {
+		key, value, _ := strings.Cut(f[i+1], "\n")
+		k := strings.ToLower(key)
+		switch {
+		case strings.HasPrefix(k, "filter."), strings.HasPrefix(k, "lfs."), strings.HasPrefix(k, "hook."):
+			return key, nil
+		case k == "core.fsmonitor":
+			if _, err := strconv.ParseBool(strings.TrimSpace(value)); err != nil && value != "" &&
+				!slicesHas([]string{"yes", "no", "on", "off"}, strings.ToLower(strings.TrimSpace(value))) {
+				return key, nil
+			}
+		}
+	}
+	return "", nil
+}
+
+func slicesHas(xs []string, s string) bool {
+	for _, x := range xs {
+		if x == s {
+			return true
+		}
+	}
+	return false
+}
+
+// fixSettings is the first setting read for git directory gitDir (the common directory, or
+// a worktree's, whose config.worktree is read too) that keeps git from running there.
+func (r *Repo) fixSettings(ctx context.Context, gitDir string) (string, error) {
+	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "-z", "--get-regexp", fixConfig)
+	var ge *Error
+	switch {
+	case errors.As(err, &ge) && ge.Exit == 1:
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return fixStop(string(out))
+}
+
+// FixTop is the main work tree, under which the fixes' worktrees are made
+// (<top>/.worktrees/): review.ErrFixBare for a bare repository, or a common directory not
+// named .git.
+func (r *Repo) FixTop() (string, error) {
+	if r.bare || filepath.Base(r.common) != ".git" {
+		return "", review.ErrFixBare
+	}
+	return filepath.Dir(r.common), nil
+}
+
+// FixIgnored reports whether .worktrees/ is ignored in the main work tree (git
+// check-ignore; false when it cannot tell).
+func (r *Repo) FixIgnored(ctx context.Context) bool {
+	top, err := r.FixTop()
+	if err != nil {
+		return false
+	}
+	_, err = run(ctx, r.env, top, maxOutput, "check-ignore", "-q", "--no-index", "--", ".worktrees/"+review.FixDirPrefix+"x/")
+	return err == nil
+}
+
+// checkFixPlace checks that path is a worktree of the repository yugao made: the place is
+// as the fast-forward checks one (checkWorktree: absolute, no link, the user's, its .git
+// and gitdir naming each other), not the main work tree, and its git directory is
+// <common>/worktrees/<path's name>.
+func (r *Repo) checkFixPlace(path string) (string, error) {
+	wt, err := r.checkWorktree(path)
+	if err != nil {
+		return "", review.ErrFixPlaceTaken(path)
+	}
+	if wt.Main || wt.GitDir != filepath.Join(r.common, "worktrees", filepath.Base(path)) {
+		return "", review.ErrFixPlaceTaken(path)
+	}
+	return wt.GitDir, nil
+}
+
+// fixPath checks that path is <top>/.worktrees/yugao-fix-…, <top>/.worktrees a plain
+// folder of the user's when it is there.
+func (r *Repo) fixPath(path string) error {
+	top, err := r.FixTop()
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(top, ".worktrees")
+	if filepath.Clean(path) != path || filepath.Dir(path) != dir || !strings.HasPrefix(filepath.Base(path), review.FixDirPrefix) {
+		return fmt.Errorf("%w: the fix's place", ErrInvalid)
+	}
+	if real, err := filepath.EvalSymlinks(top); err != nil || real != top {
+		return review.ErrFixPlaceTaken(path)
+	}
+	if fi, err := os.Lstat(dir); err == nil && !plainDir(dir) {
+		_ = fi
+		return review.ErrFixPlaceTaken(dir)
+	} else if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// AddFixWorktree makes the worktree path on a new branch at oid (git worktree add -b),
+// with no hook and none of the settings that run a command in a work tree anywhere in
+// git's configuration (review.ErrFixSettings). known: the store records path as the
+// fix's worktree; then a worktree yugao made there is used again (its branch as it is).
+// Anything else at path is refused (review.ErrFixPlaceTaken). A branch already there at
+// another commit is refused (review.ErrFixBranchMoved) unless again (asked again).
+func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) error {
+	if !validOID(oid) || !validRef(branch) || !review.IsFixBranch(branch) {
+		return fmt.Errorf("%w: the fix's worktree", ErrInvalid)
+	}
+	if err := r.fixPath(path); err != nil {
+		return err
+	}
+	if key, err := r.fixSettings(ctx, r.common); err != nil {
+		return err
+	} else if key != "" {
+		return review.ErrFixSettings(key)
+	}
+	if _, err := os.Lstat(path); err == nil {
+		if !known {
+			return review.ErrFixPlaceTaken(path)
+		}
+		_, err := r.checkFixPlace(path)
+		return err
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if ok, err := r.HasCommit(ctx, oid); err != nil {
+		return err
+	} else if !ok {
+		return review.ErrFixNoHead(oid)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return err
+	}
+	defer done()
+	// A stale record of a worktree once there would make git name the new one otherwise.
+	if _, err := f.local(ctx, r.common, "worktree", "prune"); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(filepath.Join(r.common, "worktrees", filepath.Base(path))); err == nil {
+		return review.ErrFixPlaceTaken(path)
+	}
+	args := []string{"worktree", "add", "--quiet", "-b", branch, "--", path, oid}
+	if cur, err := r.BranchOID(ctx, branch); err == nil {
+		if cur != oid && !again {
+			return review.ErrFixBranchMoved(branch)
+		}
+		args = []string{"worktree", "add", "--quiet", "--", path, branch}
+	}
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return err
+	}
+	if err := r.fixPath(path); err != nil {
+		return err
+	}
+	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
+		return err
+	}
+	_, err = r.checkFixPlace(path)
+	return err
+}
+
+// RemoveFixWorktree throws away the fix's worktree path and its branch: the folder is
+// removed only when it is the worktree yugao made (checkFixPlace; never following a link),
+// then, with no hook and no setting that runs a command in the configuration, git worktree
+// prune and the branch's removal run on the common directory. A path not there removes
+// the branch only.
+func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string) error {
+	if !validRef(branch) || !review.IsFixBranch(branch) {
+		return fmt.Errorf("%w: the fix's branch", ErrInvalid)
+	}
+	if err := r.fixPath(path); err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		if _, err := r.checkFixPlace(path); err != nil {
+			return err
+		}
+		// os.RemoveAll removes a link it meets, never what the link names.
+		if err := os.RemoveAll(path); err != nil {
+			return err
+		}
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if key, err := r.fixSettings(ctx, r.common); err != nil {
+		return err
+	} else if key != "" {
+		return review.ErrFixSettings(key)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return err
+	}
+	defer done()
+	if _, err := f.local(ctx, r.common, "worktree", "prune"); err != nil {
+		return err
+	}
+	if _, err := r.BranchOID(ctx, branch); err != nil {
+		return nil // gone already
+	}
+	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
+	return err
+}
+
+// FixDirty reports whether the fix's worktree path has changes not committed. git runs
+// there only after the place and the settings (the worktree's own included) are checked
+// again: a setting that runs a command is review.ErrFixSettingsMoved, and git is not run.
+func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
+	if err := r.fixPath(path); err != nil {
+		return false, err
+	}
+	g, err := r.checkFixPlace(path)
+	if err != nil {
+		return false, err
+	}
+	if key, err := r.fixSettings(ctx, g); err != nil {
+		return false, err
+	} else if key != "" {
+		return false, review.ErrFixSettingsMoved(key)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return false, err
+	}
+	defer done()
+	// The place once more, right before git opens it.
+	if again, err := r.checkFixPlace(path); err != nil || again != g {
+		return false, review.ErrFixPlaceTaken(path)
+	}
+	st, err := f.git(ctx, ffLocalTimeout, g, path, true, nil, "-c", "credential.helper=",
+		"status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=all")
+	if err != nil {
+		return false, err
+	}
+	return st != "", nil
+}
+
+// FixState checks the fix's commit (design-agent.md 5.2) from the common directory's
+// objects only: commit is where branch is, comes after head, has 1 to review.MaxFixCommits
+// commits over it and a diff within the limits, and each new object hashes to its id. It
+// gives the commits, the files and the marks.
+func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (review.FixInfo, error) {
+	info := review.FixInfo{Head: head, OID: commit}
+	if !validOID(head) || !validOID(commit) || !validRef(branch) {
+		return info, fmt.Errorf("%w: the fix's commit", ErrInvalid)
+	}
+	if tip, err := r.BranchOID(ctx, branch); err != nil || tip != commit {
+		return info, review.ErrFixNotBranch(branch)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return info, err
+	}
+	defer done()
+	if _, err := f.local(ctx, r.common, "cat-file", "-e", "--end-of-options", commit+"^{commit}"); err != nil {
+		return info, review.ErrFixNotDescendant
+	}
+	if _, err := f.local(ctx, r.common, "merge-base", "--is-ancestor", "--end-of-options", head, commit); err != nil {
+		return info, review.ErrFixNotDescendant
+	}
+	n, err := f.local(ctx, r.common, "rev-list", "--count", "--end-of-options", commit, "^"+head, "--")
+	if err != nil {
+		return info, err
+	}
+	count, err := strconv.Atoi(strings.TrimSpace(n))
+	if err != nil {
+		return info, err
+	}
+	if err := review.CheckFixSize(count, 0, 0); err != nil {
+		return info, err
+	}
+	if err := r.CheckObjects(ctx, head, commit); err != nil {
+		return info, err
+	}
+	log, err := f.local(ctx, r.common, "log", "--reverse", "--no-show-signature", "-z", "--format=%H%x1f%s",
+		"--end-of-options", commit, "^"+head, "--")
+	if err != nil {
+		return info, err
+	}
+	for _, rec := range strings.Split(log, "\x00") {
+		rec = strings.TrimPrefix(rec, "\n")
+		if rec == "" {
+			continue
+		}
+		oid, subj, _ := strings.Cut(rec, "\x1f")
+		info.Commits = append(info.Commits, review.Commit{OID: oid, Subject: subj})
+	}
+	diffArgs := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"}
+	raw, err := f.local(ctx, r.common, append(diffArgs, "--raw", "-z", "--end-of-options", head, commit, "--")...)
+	if err != nil {
+		return info, err
+	}
+	if info.Files, err = parseFixRaw(raw); err != nil {
+		return info, err
+	}
+	if err := review.CheckFixSize(count, len(info.Files), 0); err != nil {
+		return info, err
+	}
+	num, err := f.local(ctx, r.common, append(diffArgs, "--numstat", "-z", "--end-of-options", head, commit, "--")...)
+	if err != nil {
+		return info, err
+	}
+	stats := parseFixNumstat(num)
+	full, err := f.local(ctx, r.common, append(diffArgs, "--binary", "--end-of-options", head, commit, "--")...)
+	if err != nil {
+		var ge *gitErr
+		if errors.As(err, &ge) && strings.Contains(ge.msg, "more than") {
+			return info, review.CheckFixSize(count, len(info.Files), review.MaxFixDiffBytes+1)
+		}
+		return info, err
+	}
+	info.DiffBytes = len(full)
+	if err := review.CheckFixSize(count, len(info.Files), info.DiffBytes); err != nil {
+		return info, err
+	}
+	var blobs []string
+	for i := range info.Files {
+		x := &info.Files[i]
+		if s, ok := stats[x.Path]; ok {
+			x.Added, x.Deleted, x.Binary = s.added, s.deleted, s.binary
+		}
+		if x.NewMode != "" && x.NewMode != "160000" {
+			blobs = append(blobs, x.NewOID)
+		}
+	}
+	if len(blobs) > 0 {
+		out, err := f.git(ctx, ffLocalTimeout, r.common, "", true, strings.NewReader(strings.Join(blobs, "\n")+"\n"),
+			"cat-file", "--batch-check=%(objectname) %(objectsize)")
+		if err != nil {
+			return info, err
+		}
+		sizes := map[string]int64{}
+		for _, line := range strings.Split(out, "\n") {
+			oid, s, ok := strings.Cut(line, " ")
+			if n, err := strconv.ParseInt(s, 10, 64); ok && err == nil {
+				sizes[oid] = n
+			}
+		}
+		for i := range info.Files {
+			info.Files[i].Size = sizes[info.Files[i].NewOID]
+		}
+	}
+	info.Warns = review.FixWarnings(info.Files)
+	return info, nil
+}
+
+// parseFixRaw reads git diff --raw -z: ":old new oldoid newoid status NUL path NUL".
+func parseFixRaw(s string) ([]review.FixFile, error) {
+	f := strings.Split(s, "\x00")
+	var out []review.FixFile
+	for i := 0; i+1 < len(f); i += 2 {
+		head := strings.TrimPrefix(f[i], "\n")
+		if head == "" {
+			break
+		}
+		p := strings.Fields(strings.TrimPrefix(head, ":"))
+		if len(p) != 5 {
+			return nil, errors.New("cannot read the output of git diff --raw")
+		}
+		x := review.FixFile{Path: f[i+1], Status: p[4][:1], OldMode: p[0], NewMode: p[1], NewOID: p[3]}
+		if x.OldMode == "000000" {
+			x.OldMode = ""
+		}
+		if x.NewMode == "000000" {
+			x.NewMode = ""
+		}
+		out = append(out, x)
+	}
+	return out, nil
+}
+
+type fixStat struct {
+	added, deleted int
+	binary         bool
+}
+
+// parseFixNumstat reads git diff --numstat -z --no-renames: "added TAB deleted TAB path NUL".
+func parseFixNumstat(s string) map[string]fixStat {
+	out := map[string]fixStat{}
+	for _, rec := range strings.Split(s, "\x00") {
+		rec = strings.TrimPrefix(rec, "\n")
+		p := strings.SplitN(rec, "\t", 3)
+		if len(p) != 3 {
+			continue
+		}
+		if p[0] == "-" && p[1] == "-" {
+			out[p[2]] = fixStat{binary: true}
+			continue
+		}
+		a, _ := strconv.Atoi(p[0])
+		d, _ := strconv.Atoi(p[1])
+		out[p[2]] = fixStat{added: a, deleted: d}
+	}
+	return out
+}

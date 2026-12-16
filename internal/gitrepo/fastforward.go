@@ -59,7 +59,10 @@ const (
 // ffConfig matches the settings the confirmation screen shows (lowercase): those of the
 // connection, the filters and lfs (commands run when files are written), the hooks set in
 // the configuration, and the sparse checkout.
-const ffConfig = `^(core\.(sshcommand|askpass|sparsecheckout|sparsecheckoutcone)|credential\..*|url\..*\.insteadof|http\..*|ssh\..*|protocol\..*|filter\..*|lfs\..*|hook\..*)$`
+const ffConfig = `^(` + ffKeys + `)$`
+
+// ffKeys are ffConfig's keys, shared with a fix's worktree (fixtree.go).
+const ffKeys = `core\.(sshcommand|askpass|sparsecheckout|sparsecheckoutcone)|credential\..*|url\..*\.insteadof|http\..*|ssh\..*|protocol\..*|filter\..*|lfs\..*|hook\..*`
 
 // ffFixed are given to every git a fast-forward runs (after core.hooksPath): what would
 // run a command of the repository's, or reach out, is turned off.
