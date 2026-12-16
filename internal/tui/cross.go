@@ -1121,14 +1121,22 @@ func (m *Model) atTop() bool {
 	return ok && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil && l.atTop()
 }
 
-// atOverview reports whether the list and the overview are the only screens, with nothing
-// over the overview (cross-repo-first design.md 4 章).
+// atOverview reports whether the list and the review screen are the only screens, with
+// nothing over it (cross-repo-first design.md 4 章): on its overview's tab, or on its diff's
+// where esc and q leave the review screen (no range begun, not the fix commits' diff).
 func (m *Model) atOverview() bool {
 	if len(m.stack) != 2 {
 		return false
 	}
 	_, list := m.stack[0].(*listView)
-	_, ov := m.stack[1].(*overviewView)
+	ov := false
+	switch v := m.stack[1].(type) {
+	case *overviewView:
+		ov = true
+	case *tabsView:
+		d := v.diff
+		ov = v.cur == tabOverview || (v.cur == tabDiff && d.anchor < 0 && d.rng.mode != app.RangeThread)
+	}
 	return list && ov && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil
 }
 

@@ -94,7 +94,8 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 			t.Fatalf("since the last hand-off shows %q, which did not change since:\n%s", gone, s)
 		}
 	}
-	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " outdated ・"} {
+	// The thread's heading: its id, who started it, its marks and its state.
+	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " あなた", "outdated ・"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("since the last hand-off does not show %q:\n%s", want, s)
 		}

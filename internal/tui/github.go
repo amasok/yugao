@@ -594,9 +594,9 @@ func (m *Model) headWords() (string, string) {
 	return s + " (" + itoa(h.Ahead) + " コミット先、未 push)", ""
 }
 
-// ghLines are the published overview's GitHub part and its two thread lists, o's selected
-// thread marked.
-func (m *Model) ghLines(o *overviewView, w int) []string {
+// ghLines are the published overview's GitHub part: the pull request's state, CI, the
+// reviewers and the head (its thread lists are ghThreadLines).
+func (m *Model) ghLines(w int) []string {
 	ov := m.ov
 	var body []string
 	now := m.opt.Now()
@@ -651,6 +651,14 @@ func (m *Model) ghLines(o *overviewView, w int) []string {
 			body = append(body, stWarn.Render(cut("   PR は閉じられています (X で変更を閉じる)", w)))
 		}
 	}
+	return body
+}
+
+// ghThreadLines are the published overview's two thread lists, GitHub's and the local
+// ones, o's selected thread marked (selLine is its line in what is returned). They stay on
+// the overview until the comments' tab has them (tasks.md 3.5, stage 4).
+func (m *Model) ghThreadLines(o *overviewView, w int) []string {
+	var body []string
 	sel := o.sel
 	o.selLine = -1
 	gh := m.ghThreads()

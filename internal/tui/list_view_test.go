@@ -152,14 +152,15 @@ func TestOverviewViewLines(t *testing.T) {
 	}
 }
 
-// Opening a change pushes the Model's overview; another change clears it in place, the same
-// change keeps where it was; q goes back to the list and clears the change.
+// Opening a change pushes its review screen on the Model's overview; another change clears
+// it in place, the same change keeps where it was; q goes back to the list and clears the
+// change.
 func TestOverviewViewOpen(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	o := m.oview
 	m.open("chg_a")
-	if m.top() != view(o) || !onTop[*overviewView](m) {
+	if tabs, ok := m.top().(*tabsView); !ok || tabs.inner() != view(o) || !onTop[*overviewView](m) {
 		t.Fatalf("opened %v", m.top())
 	}
 	o.off, o.sel = 5, 2
@@ -174,7 +175,7 @@ func TestOverviewViewOpen(t *testing.T) {
 	}
 	o.off, o.sel = 5, 2
 	m.open("chg_b")
-	if o.off != 0 || o.sel != 0 || m.oview != o || m.top() != view(o) {
+	if tabs, ok := m.top().(*tabsView); o.off != 0 || o.sel != 0 || m.oview != o || !ok || tabs.ov != o {
 		t.Fatalf("another change: off %d sel %d", o.off, o.sel)
 	}
 	press(m, "q")

@@ -58,7 +58,7 @@ func TestMainFlow(t *testing.T) {
 		}
 	}
 
-	r.key("q")
+	r.key("1") // the overview's tab
 	r.waitFor("s エージェントに渡す (下書き 1)")
 	r.key("s")
 	r.waitFor("下書き 1 件を渡します。よろしいですか (y/N)")

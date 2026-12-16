@@ -39,15 +39,17 @@ func TestThreadMarkdownToggle(t *testing.T) {
 	if strings.Contains(r.screen(), "• a") {
 		t.Fatalf("still drawn after m:\n%s", r.screen())
 	}
-	// The overview remembers its own choice: still drawn there.
+	// One choice in the process (design-review.md 8 章): the overview is raw too, and m there
+	// draws the thread again.
 	r.key("q", "q")
 	r.waitFor("d 差分")
+	r.waitFor("原文 (m で整えた表示)")
 	r.key("m")
-	r.waitFor("生の Markdown で出します")
+	r.waitFor("Markdown を整えて出します")
 	r.key("t", "enter")
-	r.waitFor("- a") // the thread screen stays raw
-	r.key("m")
 	r.waitFor("• a")
+	r.key("m")
+	r.waitFor("- a")
 }
 
 // The input's ctrl+p shows the body drawn, and again goes back to writing it; keys do not

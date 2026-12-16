@@ -139,7 +139,7 @@ func TestThreadsInDiff(t *testing.T) {
 		t.Fatalf("the LEFT thread is not under removed line 3:\n%s", strings.Join(lines, "\n"))
 	}
 	four := index("+ four")
-	if !strings.Contains(lines[four+1], "◆ agent:mcp:x") || !strings.Contains(lines[four+2], "┃   ● あなた") {
+	if !strings.Contains(lines[four+1], "◆ agent:mcp:x") || !strings.Contains(lines[four+2], "│   ● あなた") {
 		t.Fatalf("the agent's comment is not under line 4 with its body indented:\n%s", strings.Join(lines, "\n"))
 	}
 	// z folds every thread to one row.

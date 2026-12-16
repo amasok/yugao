@@ -246,6 +246,20 @@ func fakeStatus(th readmodel.Thread) ([]string, string) {
 			role = string(review.RoleYou)
 		}
 	}
+	// Never opened (no marks): the agent's word after the user's last one is new
+	// (review.agentAfterUser; the fake's comments are in the order they were sent).
+	userAt := -1
+	for i, c := range th.Comments {
+		if !c.Draft && c.AuthorKind == string(actor.KindUser) {
+			userAt = i
+		}
+	}
+	for i, c := range th.Comments {
+		if i > userAt && !c.Draft && c.AuthorKind == string(actor.KindAgent) {
+			status = append(status, string(review.StatusNew))
+			break
+		}
+	}
 	if th.State == string(review.ThreadResolved) {
 		return append(status, string(review.StatusResolved)), role
 	}

@@ -356,7 +356,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, stDim.Render("   (本文なし)"))
 	} else {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
-		out = append(out, mdLines(m, body, "   ", w, rawMD[*pubView](m))...)
+		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
 	}
 	// The same words approval show prints (readmodel.ApprovalOf).
 	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
@@ -567,7 +567,9 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 			ps.taskOff = !ps.taskOff
 		}
 	case "m":
-		toggleRaw[*pubView](m)
+		// The confirmation keeps its own choice (design-review.md 8 章), not Model.raw.
+		m.pubRaw = !m.pubRaw
+		m.setStatus(rawWord(m, m.pubRaw))
 	case "d":
 		if ps.pv.Unreviewed == 0 && !ps.showDiff {
 			m.setStatus("レビューしていないコミットはありません")

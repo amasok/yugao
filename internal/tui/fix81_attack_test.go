@@ -35,7 +35,7 @@ func agentDraft(body string) *readmodel.ReplyDraft {
 func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
 	t.Parallel()
 	th := localDraftThread(agentDraft("first line\nsecond line"))
-	rows := threadRows(th, true, 100)
+	rows := threadRows(0, th, true, 100)
 	if len(rows) != 1 || !rows[0].head {
 		t.Fatalf("folded: %d rows", len(rows))
 	}
@@ -44,7 +44,7 @@ func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
 		t.Fatalf("folded text %q", s)
 	}
 	// Unfolded: a head and the body, all rows tied to the thread.
-	rows = threadRows(th, false, 100)
+	rows = threadRows(0, th, false, 100)
 	s = rowsText(rows)
 	if !rows[0].head || !strings.Contains(s, "◆ claude") || !strings.Contains(s, "second line") {
 		t.Fatalf("unfolded %q", s)
@@ -59,7 +59,7 @@ func TestFix81AttackFoldedLineDraftIsOneRow(t *testing.T) {
 func TestFix81AttackUserDraftMark(t *testing.T) {
 	t.Parallel()
 	d := &readmodel.ReplyDraft{ID: "rd_2", Body: "mine", WrittenBy: "me", AuthorKind: "user", State: "draft", Picked: true}
-	s := rowsText(threadRows(localDraftThread(d), false, 200))
+	s := rowsText(threadRows(0, localDraftThread(d), false, 200))
 	if !strings.Contains(s, "● あなた") || !strings.Contains(s, "未送信") || !strings.Contains(s, "送るに入れた") || strings.Contains(s, "◆") {
 		t.Fatalf("user draft %q", s)
 	}
@@ -71,16 +71,16 @@ func TestFix81AttackStackedLostPosted(t *testing.T) {
 	lost := &readmodel.ReplyDraft{Body: "lst", WrittenBy: "claude", AuthorKind: "agent", State: "posted", PendingGone: true}
 	posted := &readmodel.ReplyDraft{Body: "sent-body", WrittenBy: "claude", AuthorKind: "agent", State: "posted"}
 
-	s := rowsText(threadRows(localDraftThread(stacked), false, 200))
+	s := rowsText(threadRows(0, localDraftThread(stacked), false, 200))
 	if !strings.Contains(s, "積んだ") || !strings.Contains(s, "stk") {
 		t.Errorf("stacked %q", s)
 	}
-	s = rowsText(threadRows(localDraftThread(lost), false, 200))
+	s = rowsText(threadRows(0, localDraftThread(lost), false, 200))
 	if !strings.Contains(s, "消えました") || !strings.Contains(s, "lst") {
 		t.Errorf("lost %q", s)
 	}
 	// Sent: nothing says not sent, and the body is not shown as a draft.
-	s = rowsText(threadRows(localDraftThread(posted), false, 100))
+	s = rowsText(threadRows(0, localDraftThread(posted), false, 100))
 	if strings.Contains(s, "未送信") || strings.Contains(s, "sent-body") {
 		t.Errorf("posted shows as a draft: %q", s)
 	}
@@ -101,7 +101,7 @@ func TestFix81AttackMineGitHubReplyDraft(t *testing.T) {
 		Comments:   []readmodel.Comment{{ID: "c1", Author: "octocat", Body: "please fix\nmore"}},
 		ReplyDraft: agentDraft("done\nx")}
 	for _, fold := range []bool{false, true} {
-		s := rowsText(threadRows(th, fold, 120))
+		s := rowsText(threadRows(0, th, fold, 120))
 		if !strings.Contains(s, "please fix") {
 			t.Errorf("fold %v lost the comment: %q", fold, s)
 		}
@@ -133,7 +133,7 @@ func TestFix81AttackLongAndManyLinesStayInWidth(t *testing.T) {
 			} {
 				th := localDraftThread(d)
 				for _, fold := range []bool{true, false} {
-					rows := threadRows(th, fold, w)
+					rows := threadRows(0, th, fold, w)
 					if len(rows) == 0 {
 						t.Fatalf("w %d fold %v: no rows", w, fold)
 					}
@@ -168,7 +168,7 @@ func TestFix81AttackLongAndManyLinesStayInWidth(t *testing.T) {
 func TestFix81AttackLostWarningNotCutAt100(t *testing.T) {
 	t.Parallel()
 	lost := &readmodel.ReplyDraft{Body: "lst", WrittenBy: "claude", AuthorKind: "agent", State: "posted", PendingGone: true}
-	s := rowsText(threadRows(localDraftThread(lost), false, 100))
+	s := rowsText(threadRows(0, localDraftThread(lost), false, 100))
 	if !strings.Contains(s, "届いていません") {
 		t.Fatalf("the lost warning is cut: %q", s)
 	}
@@ -178,7 +178,7 @@ func TestFix81AttackLostWarningNotCutAt100(t *testing.T) {
 func TestFix81AttackNoDraftNoComments(t *testing.T) {
 	t.Parallel()
 	th := localDraftThread(nil)
-	if rows := threadRows(th, false, 80); len(rows) == 0 {
+	if rows := threadRows(0, th, false, 80); len(rows) == 0 {
 		t.Fatal("a thread without anything has no row")
 	}
 	if firstLine(th) != "" || onlyGHDraft(th) {

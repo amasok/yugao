@@ -214,21 +214,22 @@ func TestPreviewViewInputAndHelp(t *testing.T) {
 	}
 }
 
-// m switches the preview between drawn and raw, and back; the diff's own switch is apart.
+// m switches the preview between drawn and raw, and back: one choice in the process
+// (design-review.md 8 章), the PR's confirmation's apart.
 func TestPreviewViewRawToggle(t *testing.T) {
 	t.Parallel()
 	m := fakePreview(t, "base\n", "# Title\n\n**bold**\n")
 	drawn := screenOf(m)
 	press(m, "m")
-	if !rawMD[*previewView](m) || rawMD[*diffView](m) {
-		t.Fatal("m did not switch the preview alone")
+	if !m.raw || m.pubRaw {
+		t.Fatal("m did not switch the process's choice alone")
 	}
 	raw := screenOf(m)
 	if raw == drawn || !strings.Contains(raw, "**bold**") {
 		t.Errorf("raw screen:\n%s", raw)
 	}
 	press(m, "m")
-	if rawMD[*previewView](m) {
+	if m.raw {
 		t.Errorf("m twice left the preview raw (first drawing:\n%s)", drawn)
 	}
 }

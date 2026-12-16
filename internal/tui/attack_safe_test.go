@@ -159,7 +159,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	r.key("f")
 	r.waitFor("ファイル (2)")
 	r.key("enter")
-	r.key("q")
+	r.key("1") // the overview's tab
 	r.key("t")
 	r.waitFor("スレッド (2)")
 	r.key("enter")
@@ -252,8 +252,10 @@ func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
 	r.waitFor("◆ agent:mcp:claude-code")
 	n := 0
 	for _, l := range strings.Split(r.screen(), "\n") {
-		if strings.Contains(l, "● あなた") && strings.Contains(l, "┃") {
-			if !strings.HasPrefix(strings.TrimSpace(l), "┃   ● あなた") {
+		// The diff is right of the file tree (after its │): the comment's line is the next │.
+		_, body, _ := strings.Cut(l, "│")
+		if strings.Contains(body, "● あなた") && strings.Contains(body, "│") {
+			if !strings.HasPrefix(strings.TrimSpace(body), "│   ● あなた") {
 				t.Errorf("a body line is a heading: %q", l)
 			}
 			n++

@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -221,10 +222,168 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 	return 0, false
 }
 
+// overviewLines are the overview's tab (openspec/changes/tui-redesign design-review.md 2 章):
+// on the left the PR's description, on the right the rest (GitHub, CI, the reviewers, the
+// approval, the files), folded to its width. Under a width of 100 the right comes below the
+// left. Below both, the whole width: a published change's thread lists, which stay here
+// until the comments' tab has them (tasks.md 3.5), and the commits. o's selected thread
+// line (selLine) is where it is in what is returned.
 func (m *Model) overviewLines(o *overviewView, w int) []string {
+	var body []string
+	if w < navWide {
+		body = append(m.overviewLeft(w), m.overviewRight(w)...)
+	} else {
+		// The right has the longer lines (what to do next, what was sent): it is the wider.
+		lw := w * 2 / 5
+		rw := w - lw - 1
+		left := m.overviewLeft(lw)
+		right := reflow(m.overviewRight(reflowWidth), rw)
+		for i := 0; i < max(len(left), len(right)); i++ {
+			var l, r string
+			if i < len(left) {
+				l = left[i]
+			}
+			if i < len(right) {
+				r = right[i]
+			}
+			body = append(body, fit(l, lw)+stDim.Render("│")+cut(r, rw))
+		}
+	}
+	o.selLine = -1
+	if m.ov.State == "published" {
+		at := len(body)
+		body = append(body, m.ghThreadLines(o, w)...)
+		if o.selLine >= 0 {
+			o.selLine += at
+		}
+	}
+	// The commits are as wide as the screen: a fix commit names its thread after it.
+	return append(body, m.commitLines(w)...)
+}
+
+// prDescription is the PR's title and description to show on the overview: the PR's as the
+// last sync copied them (pr_snapshots), the change's own before it has a PR. read is false
+// for a PR not read yet; from names who wrote it ("" for the user, or for no PR).
+func (m *Model) prDescription() (title, body termsafe.Text, from string, fromPR, read bool) {
+	ov := m.ov
+	hasPR := ov.State == "published" || isTheirs(ov.BoardItem)
+	if !hasPR {
+		return ov.Title, ov.Body, "", false, true
+	}
+	pr := ov.PR
+	if pr == nil {
+		return ov.Title, "", "", true, false
+	}
+	title, body = pr.Title, pr.Body
+	if title == "" {
+		title = ov.Title
+	}
+	if body == "" && pr.Title == "" {
+		body = ov.Body // a sync before the copy of the title and body (#166)
+	}
+	if pr.Author != nil {
+		from = oneLine(pr.Author.Login)
+	}
+	return title, body, from, true, true
+}
+
+// overviewLeft is the overview's left column of w cells: the title, the branches, the PR's
+// description (drawn, or raw with m) and the agent's summary.
+func (m *Model) overviewLeft(w int) []string {
+	ov := m.ov
+	title, desc, from, fromPR, read := m.prDescription()
+	add, del := 0, 0
+	for _, s := range m.stats {
+		add, del = add+s[0], del+s[1]
+	}
+	state := " " + oneLine(ov.Head) + " → " + oneLine(ov.Base)
+	if m.diff != nil {
+		state += " ・ +" + itoa(add) + " −" + itoa(del)
+	}
+	body := reflow([]string{stHeader.Render(" " + oneLine(title)), " " + whoMade(ov.BoardItem), state}, w-1)
+	head := tOvChangeBody.In(m.lang)
+	if fromPR {
+		head = tOvDescription.In(m.lang)
+		if from != "" {
+			head = tOvDescOf.F(m.lang, from)
+		}
+	}
+	if m.raw {
+		head += tOvRawHint.In(m.lang)
+	} else {
+		head += tOvDrawnHint.In(m.lang)
+	}
+	body = append(body, rule(head, w-1))
+	switch {
+	case !read:
+		body = append(body, stDim.Render(cut(tOvNotRead.In(m.lang), w-1)))
+	case desc == "":
+		body = append(body, stDim.Render(cut(tOvNoBody.In(m.lang), w-1)))
+	default:
+		body = append(body, mdLines(m, desc, "  ", w-1, m.raw)...)
+	}
+	if ov.LastRoundMessage != "" {
+		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
+		lines := mdLines(m, ov.LastRoundMessage, "   ", w-1, m.raw)
+		if len(lines) > 4 {
+			lines = append(lines[:4], "   …")
+		}
+		body = append(body, lines...)
+	}
+	return body
+}
+
+// reflowWidth is the width the lines of a column are made at before reflow folds them to
+// the column: wide enough that nothing of them is cut.
+const reflowWidth = 400
+
+// reflow is lines folded to w cells: a rule made again across w (its title kept), a longer
+// line wrapped, its next lines put in by three spaces; the spaces at a line's end dropped.
+// The lines are the screens' own (their text terminal-safe already, their colors yugao's).
+func reflow(lines []string, w int) []string {
+	var out []string
+	for _, l := range lines {
+		plain := ansi.Strip(l)
+		if strings.HasPrefix(plain, "─") {
+			title := strings.TrimSpace(strings.TrimRight(plain, "─ "))
+			title = strings.TrimSpace(strings.TrimPrefix(title, "─"))
+			out = append(out, rule(title, w))
+			continue
+		}
+		if strings.TrimSpace(plain) == "" {
+			out = append(out, "")
+			continue
+		}
+		if ansi.StringWidth(l) <= w {
+			out = append(out, l)
+			continue
+		}
+		l = strings.TrimRight(l, " ")
+		if ansi.StringWidth(l) <= w {
+			out = append(out, l)
+			continue
+		}
+		wrapped := ansi.Hardwrap(ansi.Wrap(l, w, ""), w, true)
+		for i, p := range strings.Split(wrapped, "\n") {
+			if i > 0 {
+				p = "   " + strings.TrimLeft(p, " ")
+				for _, q := range strings.Split(ansi.Hardwrap(p, w, true), "\n") {
+					out = append(out, q)
+				}
+				continue
+			}
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// overviewRight is the overview's right column of w cells: the pull request on GitHub (its
+// state, CI, the reviewers), the approval and what was sent, the files and, before the PR,
+// the local threads.
+func (m *Model) overviewRight(w int) []string {
 	ov := m.ov
 	var body []string
-	body = append(body, spread(" "+oneLine(ov.Title), whoMade(ov.BoardItem), w-1))
 	published := ov.State == "published"
 	if published {
 		if ov.PRURL != "" {
@@ -233,29 +392,13 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		if l := m.editLine(w); l != "" {
 			body = append(body, l)
 		}
-		body = append(body, m.ghLines(o, w)...)
+		body = append(body, m.ghLines(w)...)
 	}
 	if l := m.linkLine(w); l != "" {
 		body = append(body, l)
 	}
-	raw := rawMD[*overviewView](m)
 	if isTheirs(ov.BoardItem) {
 		body = append(body, m.theirsLines(w)...)
-	}
-	if ov.Body != "" {
-		lines := mdLines(m, ov.Body, "   ", w, raw)
-		if len(lines) > 6 {
-			lines = append(lines[:6], "   …")
-		}
-		body = append(body, lines...)
-	}
-	if ov.LastRoundMessage != "" {
-		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
-		lines := mdLines(m, ov.LastRoundMessage, "   ", w, raw)
-		if len(lines) > 4 {
-			lines = append(lines[:4], "   …")
-		}
-		body = append(body, lines...)
 	}
 	body = append(body, m.overviewOutbox(w)...)
 	switch {
@@ -264,6 +407,12 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 	case m.diff == nil:
 		body = append(body, " コミットと差分を読み込み中…")
 	}
+	return append(body, m.filesAndThreads(w)...)
+}
+
+// commitLines are the overview's commits, each fix commit with its threads.
+func (m *Model) commitLines(w int) []string {
+	var body []string
 	title := "コミット (" + itoa(len(m.commits))
 	if n, ok := m.commitsSinceReview(); ok {
 		title += "、前回から " + itoa(n) // design.md 3.2
@@ -285,8 +434,15 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 		body = append(body, cut(line, w))
 	}
+	return body
+}
 
-	var files, threads []string
+// filesAndThreads are the overview's files (whose heading names the diff's tab) and, before
+// the PR, the local threads (a published change lists them in the GitHub part).
+func (m *Model) filesAndThreads(w int) []string {
+	ov := m.ov
+	published := ov.State == "published"
+	var body, files, threads []string
 	nfiles := 0
 	if m.diff != nil {
 		nfiles = len(m.diff.Files)
@@ -314,7 +470,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th))
 	}
-	ftitle := "ファイル (" + itoa(nfiles) + ")"
+	ftitle := tOvFilesTab.F(m.lang, nfiles)
 	ttitle := "スレッド (未解決 " + itoa(unresolved)
 	if addressed > 0 {
 		ttitle += "・対応済み " + itoa(addressed)
@@ -325,21 +481,6 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		body = append(body, rule(ftitle, w))
 		for _, f := range files {
 			body = append(body, cut(f, w))
-		}
-		return body
-	}
-	if w >= 100 {
-		lw := w / 2
-		body = append(body, rule(ftitle, lw)+stDim.Render("┬")+rule(ttitle, w-lw-1))
-		for i := 0; i < max(len(files), len(threads)); i++ {
-			var l, r string
-			if i < len(files) {
-				l = files[i]
-			}
-			if i < len(threads) {
-				r = threads[i]
-			}
-			body = append(body, fit(l, lw)+stDim.Render("│")+cut(r, w-lw-1))
 		}
 		return body
 	}
@@ -422,7 +563,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		o.off, o.selMoved = 1<<30, false
 		return nil
 	case "m":
-		toggleRaw[*overviewView](m)
+		toggleRaw(m)
 		return nil
 	}
 	ov := m.ov
@@ -476,6 +617,10 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	}
 	switch s {
 	case "d":
+		// The diff's tab of the review screen (tabs.go): the stack does not grow.
+		if t, ok := m.top().(*tabsView); ok {
+			return t.switchTo(m, tabDiff)
+		}
 		m.pushView(m.dview)
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":

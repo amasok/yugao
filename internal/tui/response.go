@@ -415,7 +415,7 @@ func box(on bool) string {
 // respLines are the response screen's body; it notes where each section starts.
 func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string {
 	var out []string
-	raw := rawMD[*responseView](m)
+	raw := m.raw
 	head := func(sec int, title string) {
 		rv.starts[sec] = len(out)
 		mark := "─"
@@ -704,7 +704,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		rv.off = 1 << 30
 		return nil
 	case "m":
-		toggleRaw[*responseView](m)
+		toggleRaw(m)
 		return nil
 	// ]u・]r: the next GitHub thread, as ] was (the new replies and the ones awaiting the
 	// user come with the comments' tab, tasks.md 2.5).

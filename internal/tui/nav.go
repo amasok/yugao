@@ -82,7 +82,11 @@ func (n *navStack) keep(p navPlace) {
 // on it are not), false when there is none.
 func (m *Model) here() (navPlace, bool) {
 	for i := len(m.stack) - 1; i >= 0; i-- {
-		switch v := m.stack[i].(type) {
+		at := m.stack[i]
+		if t, ok := at.(*tabsView); ok {
+			at = t.inner() // the review screen is the place of its tab
+		}
+		switch v := at.(type) {
 		case *listView:
 			return navPlace{kind: navList, cursor: v.cursor, scroll: v.off, sel: v.sel, filter: v.filter}, true
 		case *overviewView:
@@ -199,9 +203,10 @@ func (m *Model) navTo(i int) tea.Cmd {
 	return m.restore(n.places[i])
 }
 
-// restore makes the stack show p again: the list at the bottom, then the change's overview
-// (the Model's oview), then the screen p is on (the Model's dview and pview for the diff and
-// the preview), with the cursor and the scroll it had. A row gone since is the screen's
+// restore makes the stack show p again: the list at the bottom, then the change's review
+// screen (tabs.go) on the overview's tab (the Model's oview) or the diff's (its dview), then
+// the screen p is on (the Model's pview for the preview), with the cursor and the scroll it
+// had. A row gone since is the screen's
 // first.
 func (m *Model) restore(p navPlace) tea.Cmd {
 	m.stack = m.stack[:1]
@@ -225,7 +230,8 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	case m.ov == nil:
 		cmds = append(cmds, m.loadOverview())
 	}
-	m.pushView(m.oview)
+	tabs := m.newTabs(tabOverview)
+	m.pushView(tabs)
 	switch p.kind {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
@@ -246,7 +252,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 			m.pushView(&threadView{thread: p.thread, off: p.scroll})
 		}
 	case navDiff, navPreview:
-		m.pushView(m.dview)
+		tabs.cur = tabDiff
 		d := m.dview
 		if p.kind == navDiff {
 			d.want = &p

@@ -104,6 +104,12 @@ func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 		m.syncNav()
 		m.pushView(&historyView{cur: m.nav.pos})
 		return nil, true
+	case "gt", "gT":
+		// The next and the previous tab of the review screen (tabs.go); nothing elsewhere.
+		if _, ok := m.top().(*tabsView); ok {
+			return m.screenKey(s), true
+		}
+		return nil, true
 	case "]u", "[u", "]r", "[r":
 		return m.screenKey(s), true
 	}
@@ -119,7 +125,7 @@ func (m *Model) colonKey(s string) tea.Cmd {
 		if err != nil || n <= 0 {
 			return nil
 		}
-		if d, ok := m.top().(*diffView); ok {
+		if d, ok := topAs[*diffView](m); ok {
 			d.gotoLine(m, n)
 		}
 	case s == "backspace":

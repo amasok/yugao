@@ -2,7 +2,6 @@ package tui
 
 import (
 	"os"
-	"reflect"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // Drawing Markdown (design.md 3.9). The screens never wait for glamour: they show what the
@@ -54,29 +54,65 @@ type (
 
 // mdState is what the TUI keeps for drawing Markdown.
 type mdState struct {
-	raw     map[reflect.Type]bool // the kinds of screen (rawMD's T) showing the raw Markdown (m)
-	want    []mdJob               // what the screen on show wants drawn
+	want    []mdJob // what the screen on show wants drawn
 	wantSet map[mdJob]bool
 	busy    bool // a drawing command runs (or waits to retry)
 	gen     int  // counts the drawing commands ended, so that the preview lays out again
 }
 
-// rawMD reports whether the screens of type T show the raw Markdown. The choice is the
-// kind of screen's, kept when a screen of that kind is closed and opened again.
-func rawMD[T view](m *Model) bool { return m.md.raw[reflect.TypeFor[T]()] }
+// toggleRaw switches the screens between the drawn and the raw Markdown (m). The choice is
+// one in the process (Model.raw, openspec/changes/tui-redesign design-review.md 8 章): every
+// tab and preview shows the same. The confirmations before sending keep their own
+// (raw first, design.md 7.1) and do not come here.
+func toggleRaw(m *Model) {
+	m.raw = !m.raw
+	m.setStatus(rawWord(m, m.raw))
+}
 
-// toggleRaw switches the screens of type T between the drawn and the raw Markdown (m).
-func toggleRaw[T view](m *Model) {
-	if m.md.raw == nil {
-		m.md.raw = map[reflect.Type]bool{}
+// rawWord is what the status line says once m switched to raw (or back).
+func rawWord(m *Model, raw bool) string {
+	if raw {
+		return tRawOn.In(m.lang)
 	}
-	s := reflect.TypeFor[T]()
-	m.md.raw[s] = !m.md.raw[s]
-	if m.md.raw[s] {
-		m.setStatus("生の Markdown で出します (m で整形に戻る)")
-	} else {
-		m.setStatus("Markdown を整形して出します (m で生に戻る)")
+	return tRawOff.In(m.lang)
+}
+
+// rawMarks are the Markdown's marks the raw text shows grey (design.md 7.1).
+const rawMarks = ">|-`#*"
+
+// rawStyle is t, raw Markdown, as lines of at most width cells after indent, with its marks
+// grey. It takes only a termsafe.Text: the text has no escape of its own left, so that the
+// only colors in the lines are the SGR yugao puts around the marks.
+func rawStyle(t termsafe.Text, indent string, width int) []string {
+	lines := wrap(t, indent, width)
+	for i, l := range lines {
+		lines[i] = indent + greyMarks(strings.TrimPrefix(l, indent))
 	}
+	return lines
+}
+
+// greyMarks is s with each run of rawMarks in the dim style.
+func greyMarks(s string) string {
+	if !strings.ContainsAny(s, rawMarks) {
+		return s
+	}
+	var b, run strings.Builder
+	flush := func() {
+		if run.Len() > 0 {
+			b.WriteString(stDim.Render(run.String()))
+			run.Reset()
+		}
+	}
+	for _, r := range s {
+		if strings.ContainsRune(rawMarks, r) {
+			run.WriteRune(r)
+			continue
+		}
+		flush()
+		b.WriteRune(r)
+	}
+	flush()
+	return b.String()
 }
 
 // mdWant asks for body to be drawn at width.
@@ -110,6 +146,9 @@ func mdText[S ~string](m *Model, body S, width int, raw bool) (text string, draw
 // blank lines around it) or raw and wrapped. body is a termsafe.Text of readmodel, or the
 // app's own text.
 func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []string {
+	if raw {
+		return rawStyle(textOf(body), indent, width)
+	}
 	inner := max(width-ansi.StringWidth(indent), 10)
 	text, drawn := mdText(m, body, inner, raw)
 	if !drawn {
@@ -120,6 +159,14 @@ func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []
 		lines[i] = indent + l
 	}
 	return lines
+}
+
+// textOf is s as a termsafe.Text: a Text as it is, anything else through termsafe.
+func textOf[S ~string](s S) termsafe.Text {
+	if t, ok := any(s).(termsafe.Text); ok {
+		return t
+	}
+	return termsafe.TextOf(string(s))
 }
 
 // trimBlank is lines without the blank ones at their start and end.

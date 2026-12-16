@@ -21,7 +21,7 @@ func TestNavAttackHundredBoundary(t *testing.T) {
 	m, _ := navModel(t, q)
 	typ(m, "enter")
 	for i := 0; i < 130; i++ {
-		typ(m, "d", "esc")
+		typ(m, "d", "1") // the diff's tab and back to the overview's
 		if n := len(m.nav.places); n > navMax || m.nav.pos != n-1 {
 			t.Fatalf("round %d: places %d pos %d", i, n, m.nav.pos)
 		}

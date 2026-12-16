@@ -247,7 +247,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	}
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, mdLines(m, c.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, mdLines(m, c.Body, "   ", w-1, m.raw)...)
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
@@ -257,7 +257,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
-		out = append(out, mdLines(m, r.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, mdLines(m, r.Body, "   ", w-1, m.raw)...)
 		if th.Draft() != nil {
 			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
 		}
@@ -327,7 +327,7 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		tv.off = 1 << 30
 		return nil
 	case "m":
-		toggleRaw[*threadView](m)
+		toggleRaw(m)
 		return nil
 	}
 	if th == nil {
