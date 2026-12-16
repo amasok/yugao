@@ -29,10 +29,11 @@ type FixGit interface {
 	FixIgnored(ctx context.Context) bool
 	// AddFixWorktree makes the worktree path on branch at oid, or uses again the one yugao
 	// made there when known (the store records it); again: asked again, the branch may be
-	// at another commit.
-	AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) error
-	// RemoveFixWorktree removes the worktree yugao made at path and the branch.
-	RemoveFixWorktree(ctx context.Context, path, branch string) error
+	// at another commit. branchMade: the branch was not there and was made now.
+	AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) (branchMade bool, err error)
+	// RemoveFixWorktree removes the worktree yugao made at path and, unless keepBranch,
+	// the branch.
+	RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool) error
 	// FixDirty reports whether the worktree has changes not committed.
 	FixDirty(ctx context.Context, path string) (bool, error)
 	// FixState checks commit, where branch is, over head (design-agent.md 5.2).
@@ -134,12 +135,12 @@ func checkFixChange(c review.Change, m review.RepoMeta) error {
 
 // makeFixWorktree makes (or uses again) the worktree of a fix asked on change id, before
 // the request is written (design-agent.md 3 章: not made, not asked). It gives the path and
-// whether it was made now (to be removed should the request not be written), and the
-// head it was made at.
+// what was made now (to be removed should the request not be written), and the head it
+// was made at.
 func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.ChangeID, ths []review.ThreadID,
-	note string) (path string, made bool, head string, err error) {
+	note string) (path string, made fixMade, head string, err error) {
 	if r.fix == nil {
-		return "", false, "", errFixNoGit
+		return "", fixMade{}, "", errFixNoGit
 	}
 	var c review.Change
 	var m review.RepoMeta
@@ -166,14 +167,14 @@ func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.
 		return err
 	})
 	if err != nil {
-		return "", false, "", err
+		return "", fixMade{}, "", err
 	}
 	if err := checkFixChange(c, m); err != nil {
-		return "", false, "", err
+		return "", fixMade{}, "", err
 	}
 	path, branch, err := fixPlace(r.fix, c, m)
 	if err != nil {
-		return "", false, "", err
+		return "", fixMade{}, "", err
 	}
 	known, again := false, false
 	for _, q := range have {
@@ -183,13 +184,18 @@ func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.
 		}
 	}
 	if !review.ValidOID(c.HeadOID) {
-		return "", false, "", review.ErrFixNoHead(c.HeadOID)
+		return "", fixMade{}, "", review.ErrFixNoHead(c.HeadOID)
 	}
-	if err := r.fix.AddFixWorktree(ctx, path, branch, c.HeadOID, known, again); err != nil {
-		return "", false, "", err
+	branchMade, err := r.fix.AddFixWorktree(ctx, path, branch, c.HeadOID, known, again)
+	if err != nil {
+		return "", fixMade{}, "", err
 	}
-	return path, !known, c.HeadOID, nil
+	return path, fixMade{tree: !known, branch: !known && branchMade}, c.HeadOID, nil
 }
+
+// fixMade is what makeFixWorktree made now: the worktree, and its branch. A branch there
+// before (one the user made, or one of a fix asked before) is never removed with it.
+type fixMade struct{ tree, branch bool }
 
 // FixNotIgnored reports whether the fixes' folder .worktrees/ is not ignored by the
 // repository (the screen to ask says to add it: git add -A would take the worktree in).
@@ -349,7 +355,7 @@ func (r *Review) DiscardFix(ctx context.Context, by actor.Actor, reqID string) e
 	if req.Worktree != path {
 		return review.ErrFixNoWorktree
 	}
-	if err := r.fix.RemoveFixWorktree(ctx, path, branch); err != nil {
+	if err := r.fix.RemoveFixWorktree(ctx, path, branch, false); err != nil {
 		return err
 	}
 	return r.store.Update(ctx, func(tx Tx) error { return tx.DropFixWorktree(c.ID, path, r.now()) })

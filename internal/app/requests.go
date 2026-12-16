@@ -75,7 +75,7 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		return review.Request{}, err
 	}
 	// A fix asks in a worktree yugao makes first: not made, not asked (design-agent.md 3 章).
-	worktree, made, fixHead := "", false, ""
+	worktree, made, fixHead := "", fixMade{}, ""
 	if kind == review.RequestFix {
 		if worktree, made, fixHead, err = r.makeFixWorktree(ctx, by, id, ths, in.Note); err != nil {
 			return review.Request{}, err
@@ -133,11 +133,12 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		out = req
 		return nil
 	})
-	if err != nil && made {
-		// Not asked: the worktree made for it goes (nothing records it).
+	if err != nil && made.tree {
+		// Not asked: the worktree made for it goes (nothing records it), and its branch only
+		// when it was made now: a branch there before stays.
 		if c, m, ok := r.changeAndMeta(ctx, id); ok {
 			if path, branch, perr := fixPlace(r.fix, c, m); perr == nil && path == worktree {
-				_ = r.fix.RemoveFixWorktree(ctx, path, branch)
+				_ = r.fix.RemoveFixWorktree(ctx, path, branch, !made.branch)
 			}
 		}
 	}

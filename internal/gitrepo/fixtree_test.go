@@ -46,7 +46,7 @@ func newFixRepo(t *testing.T, e env.Env) *fixRepo {
 
 func (f *fixRepo) add(t *testing.T) {
 	t.Helper()
-	if err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false); err != nil {
+	if _, err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -92,13 +92,13 @@ func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
 		t.Fatalf("dirty: %v %v", dirty, err)
 	}
 	// Used again when the store knows it; refused when it does not.
-	if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err != nil {
+	if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
+	if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
 		t.Fatal("a place not recorded was used")
 	}
-	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err != nil {
+	if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
@@ -112,12 +112,47 @@ func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
 	}
 }
 
+// AddFixWorktree says whether it made the branch, and RemoveFixWorktree with keepBranch
+// removes the worktree only: a fix branch there before yugao used it stays.
+func TestFixWorktreeBranchMadeAndKept(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	b := review.FixBranch(61)
+	t.Run("made", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		made, err := f.repo.AddFixWorktree(ctx, f.path, b, f.head, false, false)
+		if err != nil || !made {
+			t.Fatalf("made %v, %v", made, err)
+		}
+	})
+	t.Run("there before", func(t *testing.T) {
+		f := newFixRepo(t, nil)
+		gitIn(t, f.work, "branch", b, f.head)
+		made, err := f.repo.AddFixWorktree(ctx, f.path, b, f.head, false, false)
+		if err != nil || made {
+			t.Fatalf("made %v, %v", made, err)
+		}
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, b, true); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
+			t.Fatalf("still there: %v", err)
+		}
+		if oid, err := f.repo.BranchOID(ctx, b); err != nil || oid != f.head {
+			t.Fatalf("the branch went: %q %v", oid, err)
+		}
+		if out := gitIn(t, f.work, "worktree", "list"); strings.Contains(out, "yugao-fix") {
+			t.Fatalf("worktree left: %s", out)
+		}
+	})
+}
+
 func TestFixWorktreeRefusedWithFilterSettings(t *testing.T) {
 	t.Parallel()
 	t.Run("repository", func(t *testing.T) {
 		f := newFixRepo(t, nil)
 		gitIn(t, f.work, "config", "filter.x.smudge", "touch /tmp/never")
-		err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
+		_, err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
 		if err == nil || !strings.Contains(i18n.Message(i18n.En, err), "filter.x.smudge") {
 			t.Fatalf("err = %v", err)
 		}
@@ -131,7 +166,7 @@ func TestFixWorktreeRefusedWithFilterSettings(t *testing.T) {
 			t.Fatalf("%v %s", err, out)
 		}
 		f := newFixRepo(t, mapEnv(t, map[string]string{"GIT_CONFIG_GLOBAL": cfg}))
-		err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
+		_, err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
 		if err == nil || !strings.Contains(i18n.Message(i18n.En, err), "filter.lfs.process") {
 			t.Fatalf("err = %v", err)
 		}
@@ -165,10 +200,10 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if err := os.MkdirAll(f.path, 0o755); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err == nil {
+		if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, true, false); err == nil {
 			t.Fatal("a folder yugao did not make was used")
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
 			t.Fatal("a folder yugao did not make was removed")
 		}
 		if _, err := os.Lstat(f.path); err != nil {
@@ -181,7 +216,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if err := os.Rename(filepath.Join(f.work, ".worktrees", "other"), f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
 			t.Fatal("another worktree was removed")
 		}
 	})
@@ -197,7 +232,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		if err := os.Symlink(moved, f.path); err != nil {
 			t.Fatal(err)
 		}
-		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61)); err == nil {
+		if err := f.repo.RemoveFixWorktree(ctx, f.path, review.FixBranch(61), false); err == nil {
 			t.Fatal("a link was followed")
 		}
 		if _, err := os.Lstat(filepath.Join(moved, "a.txt")); err != nil {
@@ -208,10 +243,10 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 		f := newFixRepo(t, nil)
 		commit(t, f.work, "second")
 		gitIn(t, f.work, "branch", review.FixBranch(61))
-		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
+		if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, false); err == nil {
 			t.Fatal("a branch at another commit was used")
 		}
-		if err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, true); err != nil {
+		if _, err := f.repo.AddFixWorktree(ctx, f.path, review.FixBranch(61), f.head, false, true); err != nil {
 			t.Fatalf("asked again: %v", err)
 		}
 	})
