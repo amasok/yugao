@@ -51,6 +51,26 @@ func (t *ReadTx) ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]revi
 	return out, rows.Err()
 }
 
+// SeenHead is the head of change id the user last opened its review screen on ("" for
+// none, or a value not of an oid's form).
+func (t *ReadTx) SeenHead(id review.ChangeID) (string, error) {
+	var oid sql.NullString
+	err := t.tx.QueryRowContext(t.ctx, `SELECT CAST(seen_head_oid AS TEXT) FROM changes WHERE id = ?`, id).Scan(&oid)
+	if err == sql.ErrNoRows {
+		return "", nil
+	}
+	if err != nil || !review.ValidOID(oid.String) {
+		return "", err
+	}
+	return oid.String, nil
+}
+
+// PutSeenHead records that the user opened change id's review screen on head oid.
+func (t *Tx) PutSeenHead(id review.ChangeID, oid string) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET seen_head_oid = ? WHERE id = ?`, nullStr(oid), id)
+	return err
+}
+
 // PutSeen records that the user opened thread id at at: its fix, if any, is looked at too.
 func (t *Tx) PutSeen(id review.ThreadID, at time.Time) error {
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO thread_marks (thread_id, seen_at, touched_seen) VALUES (?, ?, 1)

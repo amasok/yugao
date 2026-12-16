@@ -104,6 +104,8 @@ type ReadTx interface {
 	// ThreadMarks are the marks of the change's threads (openspec/changes/tui-redesign
 	// design-store.md 1 章), by thread.
 	ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadMark, error)
+	// SeenHead is the head the user last opened the change's review screen on ("" for none).
+	SeenHead(changeID review.ChangeID) (string, error)
 
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
@@ -152,6 +154,8 @@ type Tx interface {
 	// checked up to checked, touched ("" keeps it) the newest that changed its lines.
 	PutSeen(id review.ThreadID, at time.Time) error
 	PutTouched(id review.ThreadID, touched, checked string) error
+	// PutSeenHead records the head the user opened the change's review screen on.
+	PutSeenHead(id review.ChangeID, oid string) error
 
 	InsertComment(c review.Comment) error
 	UpdateComment(c review.Comment) error

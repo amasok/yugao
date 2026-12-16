@@ -162,6 +162,9 @@ const (
 	// design.md 3.1): nothing is sent; it is only the confirmation screen's first choice,
 	// and the user approves (OpApproveReview).
 	OpProposeReview Op = "propose_review"
+	// OpMarkHeadSeen records the head the user opened a change's review screen on
+	// (openspec/changes/tui-redesign design-review.md 3.3): the user's state, the TUI's only.
+	OpMarkHeadSeen Op = "mark_head_seen"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -170,7 +173,7 @@ var Ops = []Op{
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
-	OpProposeLink, OpApproveLink, OpProposeReview,
+	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -206,6 +209,7 @@ var table = map[Op][]Kind{
 	OpProposeLink:       {KindAgent},
 	OpApproveLink:       {KindUser},
 	OpProposeReview:     {KindAgent},
+	OpMarkHeadSeen:      {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

@@ -298,6 +298,18 @@ type Diff struct {
 	Cursor     string     `json:"cursor,omitempty"`
 }
 
+// TouchedDiff is the commit that changed a thread's lines (its touched_oid,
+// openspec/changes/tui-redesign design-review.md 5 章): that commit's diff of the thread's
+// file (Diff: BaseOID its first parent, HeadOID the commit; a Note and no files when it
+// cannot be shown), its subject, and how many commits there are from the thread's commit to
+// the head (After, 0 when not known).
+type TouchedDiff struct {
+	OID     string        `json:"oid"`
+	Subject termsafe.Text `json:"subject"`
+	After   int           `json:"after"`
+	Diff    Diff          `json:"diff"`
+}
+
 // timeText is a time as the outputs write it.
 func timeText(t time.Time) string { return t.UTC().Format(time.RFC3339) }
 
