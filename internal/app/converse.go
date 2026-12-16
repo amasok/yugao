@@ -112,7 +112,8 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 }
 
 // keepProposal copies the proposal cur of thread th into the conversation as kind, by its
-// agent and with its text (a discarded or an edited one).
+// agent and with its text (a discarded or an edited one), tied to the request cur was
+// tied to (the dashboard's section 4 shows it under that request, design-agent.md 2・4 章).
 func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind review.MessageKind, now time.Time) error {
 	id, err := r.newID(review.PrefixMessage)
 	if err != nil {
@@ -120,6 +121,9 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 	}
 	m, err := review.NewMessage(id, cur.ChangeID, cur.WrittenBy, kind, cur.Body, now)
 	if err != nil {
+		return err
+	}
+	if m.RequestID, err = tx.ReplyRequest(cur.ID); err != nil {
 		return err
 	}
 	m.ThreadID = th.ID
@@ -282,7 +286,31 @@ func listedBytes(body, path string) int {
 // the threads handed to it, the conversation and the line drafts' threads); the others are
 // only counted.
 func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error) {
-	v, err := q.view(ctx, changeRef)
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.Drafts{}, err
+	}
+	// The change and the requests its drafts answer (design-agent.md 3.1), in one reading.
+	var v *changeView
+	reqs := map[string]string{}
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if v, err = loadView(tx, c); err != nil {
+			return err
+		}
+		for _, rp := range v.replies {
+			if rp == nil {
+				continue
+			}
+			if reqs[rp.ID], err = tx.ReplyRequest(rp.ID); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
 	if err != nil {
 		return readmodel.Drafts{}, err
 	}
@@ -299,7 +327,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		}
 		it := readmodel.DraftItem{Thread: string(th.ID), ReplyID: rp.ID, Body: termsafe.TextOf(rp.Body),
 			WrittenBy: termsafe.TextOf(string(rp.WrittenBy)), AuthorKind: string(rp.WrittenBy.Kind()),
-			Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo}
+			Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo, Request: reqs[rp.ID]}
 		switch {
 		case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
 			it.Kind = "review_body"

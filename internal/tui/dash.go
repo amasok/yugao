@@ -50,12 +50,18 @@ type DashModel struct {
 	input  string
 	bad    []int
 	tab    tabKind // the preview's tab (dash_preview.go)
+	// res are the requests' results read, by repository and change (dash_results.go);
+	// canceled the requests c canceled here, till they are read so.
+	res      map[string]*dashRes
+	resStamp map[string]string // by repository, its store's stamp last read for res
+	canceled map[string]bool
 }
 
 func newDash() *DashModel {
 	return &DashModel{sec: readmodel.DashReview, order: map[readmodel.DashSection][]string{},
 		sel: map[readmodel.DashSection]string{}, alt: map[readmodel.DashSection]bool{}, live: true,
-		filters: map[readmodel.DashSection]dashFilter{}}
+		filters: map[readmodel.DashSection]dashFilter{}, res: map[string]*dashRes{}, resStamp: map[string]string{},
+		canceled: map[string]bool{}}
 }
 
 // onDashOf reports whether the dashboard is shown narrowed to the one repository key.
@@ -197,14 +203,27 @@ func (c *CrossModel) dashRows() []readmodel.DashRow {
 		}
 		return 0
 	})
+	if d.sec == readmodel.DashApprovals {
+		// Each request's results under its row (dash_results.go).
+		rows = c.dashWithResults(rows)
+	}
 	return rows
 }
 
-// dashCursor is the index of the row the cursor is on among rows (0 when it is gone).
+// dashCursor is the index of the row the cursor is on among rows (0 when it is gone; a
+// result gone, its request's row).
 func (d *DashModel) cursor(rows []readmodel.DashRow) int {
+	sel := d.sel[d.sec]
 	for i, r := range rows {
-		if r.ID() == d.sel[d.sec] {
+		if r.ID() == sel {
 			return i
+		}
+	}
+	if req, ok := resultRequestID(sel); ok {
+		for i, r := range rows {
+			if r.ID() == req {
+				return i
+			}
 		}
 	}
 	return 0
@@ -224,7 +243,7 @@ func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
-	c.enterTab, c.enterAsk = tabOverview, false
+	c.enterTab, c.enterAsk, c.enterThen = tabOverview, false, nil
 	rows := c.dashRows()
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {
@@ -244,6 +263,10 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 			// g alone: GitHub read again, then the key as it is.
 			return tea.Batch(c.dashReadGitHub(), c.dashKey(s))
 		}
+	}
+	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 && rows[cur].Kind == readmodel.DashResult {
+		// On a request's result of section 4 (dash_results.go).
+		return c.dashResultKey(rows[cur], s)
 	}
 	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 {
 		// On the preview's agent tab: the proposal accepted, edited or thrown away, as on
@@ -316,6 +339,15 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "@":
 		if len(rows) > 0 {
 			return c.dashAsk(rows[cur])
+		}
+	case "}", "{":
+		// The next or previous request of section 4 (dash_results.go).
+		if d.sec == readmodel.DashApprovals {
+			c.dashNextRequest(rows, cur, s == "}")
+		}
+	case "S":
+		if d.sec == readmodel.DashApprovals && len(rows) > 0 {
+			return c.dashSend(rows[cur])
 		}
 	case "s":
 		d.alt[d.sec] = !d.alt[d.sec]
@@ -407,6 +439,9 @@ func (c *CrossModel) dashEnterOn(r readmodel.DashRow, want tabKind) tea.Cmd {
 		it.kind, it.pr = itemOther, r.Other
 	case readmodel.DashTheirs:
 		it.kind, it.th = itemTheirs, r.Theirs
+	case readmodel.DashResult:
+		// The change's own row, with the result's thread open (the PR's place of it).
+		return c.dashEnterResult(r)
 	case readmodel.DashRequest:
 		// The change's own row (of section 1 or 2), on the agent tab.
 		under, ok := c.dashRowOf(r)
@@ -543,26 +578,32 @@ func (c *CrossModel) renderDash() string {
 				of++
 			}
 		}
-		left = append(left, c.filterBar(len(rows), of, lw))
+		left = append(left, c.filterBar(dashShown(rows), of, lw))
 	}
 	cols := c.dashColumns(rows, lw)
-	left = append(left, stDim.Render(cols.header(c.lang)))
 	room := c.dashRoom()
-	d.off = scrollTo(d.off, cur, room, len(rows))
-	switch {
-	case len(rows) > 0:
-	case c.regOK && len(c.reg.Repos) == 0:
-		left = append(left, stDim.Render(tDashNoRepos.In(c.lang)))
-	default:
-		left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
-	}
 	now := c.opt.Now()
-	for i := d.off; i < len(rows) && i < d.off+room; i++ {
-		l := cols.line(c, rows[i], now)
-		if i == cur {
-			l = cursorLine(l, lw)
+	shown := dashShown(rows)
+	if d.sec == readmodel.DashApprovals && len(rows) > 0 {
+		// The requests' 段 with their results, and approval list's rows (dash_results.go).
+		left = append(left, c.dashApprovalBody(rows, cur, lw, room, now)...)
+	} else {
+		left = append(left, stDim.Render(cols.header(c.lang)))
+		d.off = scrollTo(d.off, cur, room, len(rows))
+		switch {
+		case len(rows) > 0:
+		case c.regOK && len(c.reg.Repos) == 0:
+			left = append(left, stDim.Render(tDashNoRepos.In(c.lang)))
+		default:
+			left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
 		}
-		left = append(left, l)
+		for i := d.off; i < len(rows) && i < d.off+room; i++ {
+			l := cols.line(c, rows[i], now)
+			if i == cur {
+				l = cursorLine(l, lw)
+			}
+			left = append(left, l)
+		}
 	}
 	for len(left) < room+3 {
 		left = append(left, "")
@@ -576,7 +617,7 @@ func (c *CrossModel) renderDash() string {
 	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
 		order = tDashByAsked
 	}
-	left = append(left, " "+tDashCount.N(c.lang, len(rows), len(rows), order.In(c.lang)), stDim.Render(" "+tDashLegend.In(c.lang)))
+	left = append(left, " "+tDashCount.N(c.lang, shown, shown, order.In(c.lang)), stDim.Render(" "+tDashLegend.In(c.lang)))
 	body := left
 	if pw > 0 {
 		var prev []string

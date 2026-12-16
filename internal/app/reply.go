@@ -319,6 +319,11 @@ func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body
 		if request != "" {
 			return r.tieToRequest(tx, by, request, c.ID, out.ID)
 		}
+		if !by.IsUser() {
+			// An agent's rewrite with no request answers none: it is no longer shown as a
+			// request's result (the user's edit keeps the tie: edited and accepted).
+			return tx.SetReplyRequest(out.ID, "")
+		}
 		return nil
 	})
 	return out, err

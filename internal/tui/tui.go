@@ -97,6 +97,13 @@ type Model struct {
 	// it back as it was (nav.go's navSend).
 	sendKept *sendAllView
 	mo       motionState // a key of two letters begun, or the line after : (motion.go)
+	// reqFilter is the request whose results the agent tab shows alone ("" all): the
+	// dashboard's preview of a request's row (dash_results.go).
+	reqFilter string
+	// afterOv is run once when change afterOvID's overview is read (the dashboard's enter
+	// on a request's result, S: dash_results.go).
+	afterOv   func(*Model) tea.Cmd
+	afterOvID string
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -450,6 +457,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ovSeq = msg.seq
 		if msg.err != nil {
+			// What was to be done once it is read is dropped: a later reading of it is no
+			// longer what the dashboard asked for.
+			m.afterOv, m.afterOvID = nil, ""
 			m.setErr(msg.err)
 			return m, nil
 		}
@@ -465,7 +475,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv())
+		var then tea.Cmd
+		if f := m.afterOv; f != nil && m.afterOvID == msg.id {
+			m.afterOv, m.afterOvID = nil, ""
+			then = f(m)
+		}
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), then)
 	case specMsg:
 		return m, m.gotSpec(msg)
 	case specFileMsg:

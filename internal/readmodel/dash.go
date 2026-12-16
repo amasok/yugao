@@ -43,7 +43,29 @@ const (
 	// DashApproval is one of your changes whose approval is being sent, held or failed, or
 	// with a rewrite of the PR proposed (Change), section 4: approval list's row.
 	DashApproval DashKind = "approval"
+	// DashResult is a result of a request (Request and Result), shown under the request's
+	// row of section 4 (design-agent.md 4 章): a proposal tied to it, or one thrown away.
+	DashResult DashKind = "result"
 )
+
+// DashResultItem is a result of a request to the agents: an agent's draft tied to it, or
+// the text of one the user threw away (from the conversation).
+type DashResultItem struct {
+	// ID names it among the request's results: its thread, or "m" and the message's id
+	// for one thrown away.
+	ID     string
+	Thread string
+	// Kind is the draft's (DraftItem.Kind), "" for one thrown away.
+	Kind string
+	Path termsafe.Text
+	Line int
+	// Author and Said are the thread's first comment's writer and text ("" none).
+	Author, Said termsafe.Text
+	Body         termsafe.Text
+	// State is waiting (for the user to accept), accepted, edited (the user's now) or
+	// discarded.
+	State string
+}
 
 // requestShownFor is how long an ended request (done, failed, withdrawn) stays in section
 // 4 with nothing waiting in it.
@@ -83,11 +105,17 @@ type DashRow struct {
 	Mine    *MinePR
 	Plan    *PlannedRow
 	Request *CrossRequest
+	// Result is a request's result (DashResult, its Request the request's).
+	Result *DashResultItem
 }
 
 // ID names the row among the dashboard's: the same row read again has the same ID.
 func (r DashRow) ID() string {
 	switch r.Kind {
+	case DashResult:
+		if r.Request != nil && r.Result != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID, r.Result.ID)
+		}
 	case DashRequest:
 		if r.Request != nil {
 			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID)
