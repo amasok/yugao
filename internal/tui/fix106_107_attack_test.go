@@ -153,7 +153,7 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	for i := range 60 {
 		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: fmt.Sprintf("rev%02d", i), Selected: false})
 	}
-	ss := &sendView{pv: pv}
+	ss := respSend(pv)
 	m.pushView(ss)
 	_ = m.render()
 	room := m.room(ss.keys(m))
@@ -168,15 +168,22 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	if bottom == 0 {
 		t.Fatalf("the screen did not scroll to the last row (room %d)", room)
 	}
-	press(m, "ctrl+b")
+	// ctrl+b / ctrl+f scroll the whole text on the right (sendall.go), not the list: the
+	// list keeps the cursor's row.
+	ss.sel = 0
+	ss.resp.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:1", Kind: "reply", CanSend: true,
+		Body: strings.Repeat("line\n", 200)}}
 	_ = m.render()
-	if ss.off >= bottom {
-		t.Fatalf("ctrl+b did not scroll up: off %d (was %d)", ss.off, bottom)
-	}
 	press(m, "ctrl+f")
 	_ = m.render()
-	if ss.off > bottom || ss.off < 0 {
-		t.Fatalf("ctrl+f: off %d, bottom %d", ss.off, bottom)
+	if ss.toff == 0 || ss.sel != 0 {
+		t.Fatalf("ctrl+f: text off %d, row %d", ss.toff, ss.sel)
+	}
+	down := ss.toff
+	press(m, "ctrl+b")
+	_ = m.render()
+	if ss.toff >= down {
+		t.Fatalf("ctrl+b did not scroll the text up: %d (was %d)", ss.toff, down)
 	}
 }
 

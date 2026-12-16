@@ -54,7 +54,7 @@ func checkLineDrafts(tx ReadTx, c review.Change) error {
 	}
 	line := map[review.ThreadID]bool{}
 	for _, th := range ths {
-		line[th.ID] = th.IsLineDraftThread(c)
+		line[th.ID] = th.IsLineDraftThread(c) || th.IsOwnLineThread(c) // the memos count too (design-store.md 2 章)
 	}
 	n := 0
 	for _, r := range rps {
@@ -120,7 +120,9 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
-		if !c.IsTheirs() {
+		// On one's own pull request a new line comment is the user's local memo, which this
+		// change cannot send (openspec/changes/tui-redesign design-send.md 1.2, decision 7 A).
+		if !c.IsTheirs() && (!by.IsUser() || c.State != review.StatePublished) {
 			return review.ErrNotTheirs
 		}
 		if err := c.CheckOp(actor.OpDraftReply); err != nil {
@@ -179,7 +181,11 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		if err := checkLineDrafts(tx, cur); err != nil {
 			return err
 		}
-		if out, err = review.WriteDraft(&th, cur, nil, by, in.Body, false, rpID, now); err != nil {
+		write := review.WriteDraft
+		if !cur.IsTheirs() {
+			write = review.WriteLineMemo
+		}
+		if out, err = write(&th, cur, nil, by, in.Body, false, rpID, now); err != nil {
 			return err
 		}
 		if err := tx.InsertThread(th); err != nil {
@@ -215,6 +221,17 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 		}
 	}
 	switch {
+	case !th.IsGitHub() && th.IsOwnLineThread(c):
+		// A local memo of one's own pull request (decision 7 A): only the user's, and only
+		// on a thread that has one (the local threads of the rounds before have none).
+		if by != actor.UserTUI {
+			return th, c, inputErr("thread", ErrThreadNotFound)
+		}
+		if _, ok, err := tx.LiveReply(th.ID); err != nil {
+			return th, c, err
+		} else if !ok {
+			return th, c, inputErr("thread", review.ErrNotGitHubThread)
+		}
 	case !th.IsGitHub() && !th.IsLineDraftThread(c):
 		return th, c, inputErr("thread", review.ErrNotGitHubThread)
 	}
@@ -273,7 +290,11 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 			}
 		}
 		before := th
-		if out, err = review.WriteDraft(&th, c, curp, by, body, busy, id, r.now()); err != nil {
+		write := review.WriteDraft
+		if !th.IsGitHub() && th.IsOwnLineThread(c) {
+			write = review.WriteLineMemo
+		}
+		if out, err = write(&th, c, curp, by, body, busy, id, r.now()); err != nil {
 			return err
 		}
 		if ok {

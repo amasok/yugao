@@ -208,7 +208,11 @@ type GHReply struct {
 	Body      string
 	WrittenBy actor.Actor // who wrote it last
 	Picked    bool        // the user put it in what to send
-	State     ReplyState
+	// Memo: a local memo (openspec/changes/tui-redesign design-send.md 1.2): a draft the
+	// user took out on the screen to send and approved without, kept and never sent until
+	// put back (Picked is then false); also a new line comment of one's own pull request.
+	Memo  bool
+	State ReplyState
 	// PostedNodeID and PostedURL are GitHub's comment, once sent (a review body's: the
 	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
@@ -311,6 +315,28 @@ func (t Thread) IsLineDraftThread(c Change) bool {
 	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID
 }
 
+// IsOwnLineThread reports whether t is a local line thread of change c, one's own published
+// pull request: its draft is a local memo that is never sent (openspec/changes/tui-redesign
+// design-send.md 1.2, decision 7 A). The local threads of the rounds before the pull request
+// are such threads too: only one that carries a draft (made by WriteLineMemo) is a memo's.
+func (t Thread) IsOwnLineThread(c Change) bool {
+	return !c.IsTheirs() && c.State == StatePublished && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID
+}
+
+// WriteLineMemo writes body as the local memo of thread t of change c (IsOwnLineThread), by
+// the user only: a new line comment of one's own pull request, which this change cannot
+// send (decision 7 A). It stays a memo (Memo, not Picked) when written again.
+func WriteLineMemo(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
+	if !by.IsUser() || !t.IsOwnLineThread(c) || t.State == ThreadResolved {
+		return GHReply{}, ErrNotDraftable
+	}
+	state := t.State
+	r, err := writeDraft(t, cur, by, body, inFlight, id, now)
+	t.State = state
+	r.Picked, r.Memo = false, true
+	return r, err
+}
+
 // CheckDraftable is nil when a draft to GitHub may be written on t, a thread of change c:
 // a GitHub thread that takes a reply (CheckReplyable; on another person's pull request the
 // conversation's draft is the review's body, and a review thread's a reply, design-review.md
@@ -367,9 +393,14 @@ func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	}
 	changed := cur == nil || cur.Body != body
 	r.Body, r.WrittenBy, r.UpdatedAt = body, by, now
+	if by.IsUser() {
+		// The user's draft goes in what to send at first; a memo written again is a draft
+		// again (openspec/changes/tui-redesign design-send.md 1.2, design-store.md 2 章).
+		r.Picked, r.Memo = true, false
+	}
 	if !by.IsUser() {
 		if changed {
-			r.Picked = false
+			r.Picked, r.Memo = false, false
 			if t.ResolveOnSend {
 				t.ResolveOnSend, t.UpdatedAt = false, now
 			}
@@ -392,6 +423,9 @@ func (r *GHReply) SetPicked(t Thread, on, inFlight bool, now time.Time) error {
 		}
 	}
 	r.Picked, r.UpdatedAt = on, now
+	if on {
+		r.Memo = false
+	}
 	return nil
 }
 
@@ -406,7 +440,34 @@ func (r *GHReply) SetPickedDraft(t Thread, c Change, on, inFlight bool, now time
 		}
 	}
 	r.Picked, r.UpdatedAt = on, now
+	if on {
+		r.Memo = false
+	}
 	return nil
+}
+
+// IsProposal reports whether draft r is an agent's waiting to be taken: written last by an
+// agent, not put in what to send and not a memo (design-send.md 2.1; until stage 9 an agent's
+// draft is taken by putting it in).
+func (r GHReply) IsProposal() bool { return !r.WrittenBy.IsUser() && !r.Picked && !r.Memo }
+
+// Settle is what approving a screen to send makes of draft r, which the screen showed
+// (design-send.md 2.1): kept in, it is in what to send and no memo (an agent's proposal so
+// taken); taken out, the user's draft (or one taken) becomes a local memo, and an agent's
+// proposal stays as it is. It reports whether r changed.
+func (r *GHReply) Settle(in bool, now time.Time) bool {
+	switch {
+	case in && (!r.Picked || r.Memo):
+		r.Picked, r.Memo = true, false
+	case !in && !r.IsProposal() && !r.Memo:
+		r.Picked, r.Memo = false, true
+	case !in && r.Memo && r.Picked:
+		r.Picked = false
+	default:
+		return false
+	}
+	r.UpdatedAt = now
+	return true
 }
 
 // CheckDeletable is nil when the draft may be removed: not while it is being sent.

@@ -225,8 +225,8 @@ func TestHelpAskLineByScreen(t *testing.T) {
 	}{
 		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
 		{&commentsTab{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
-		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, false}, {&mergeView{}, false},
-		{&reviewSendView{}, false}, {&askView{}, false},
+		{&pubView{}, false}, {&ffView{}, false}, {respSend(readmodel.RespondPreview{}), false}, {&mergeView{}, false},
+		{reviewSend(readmodel.ReviewPreview{}), false}, {&askView{}, false},
 	} {
 		m := &Model{width: 100, height: 30, opt: Options{Now: time.Now}, stack: []view{&listView{}, tc.v}}
 		help := strings.Join(helpLines(m, tc.v, "A 相談"), "\n")

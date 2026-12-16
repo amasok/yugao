@@ -41,6 +41,9 @@ type RespondPreview struct {
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
+	// LineMemos counts the new line comments of one's own pull request: local memos this
+	// change cannot send (openspec/changes/tui-redesign design-send.md 1.2, decision 7 A).
+	LineMemos int `json:"line_memos,omitempty"`
 	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
 	// pending review. The settings' at first; the screen's p changes it.
@@ -150,6 +153,10 @@ type RespondItem struct {
 	// Mine: the viewer started the thread, as GitHub's reading says (only then is it
 	// resolved; the others' are resolved by who started them).
 	Mine bool `json:"mine"`
+	// Memo: a reply's draft is a local memo (left out at a past approval, design-send.md
+	// 1.2); Proposal: an agent's draft not taken yet. Neither is selected at first.
+	Memo     bool `json:"memo,omitempty"`
+	Proposal bool `json:"proposal,omitempty"`
 }
 
 // RespondReviewer is one user or team who may be asked to review (again): the pull

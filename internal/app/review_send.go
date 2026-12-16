@@ -203,7 +203,8 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			}
 			body := draftBody(r)
 			item := readmodel.ReviewItem{ThreadID: string(th.ID), ReplyID: r.ID, WrittenBy: termsafe.String(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Body: body, Hidden: review.HiddenParts(body), CanSend: true}
+				AuthorKind: string(r.WrittenBy.Kind()), Body: body, Hidden: review.HiddenParts(body), CanSend: true,
+				Memo: r.Memo, Proposal: r.IsProposal()}
 			if outbox.CheckSent(body) != nil {
 				item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 			}
@@ -225,6 +226,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 					item.CanSend, item.Why = false, why
 				}
 				item.Selected = item.CanSend && r.Picked && picked < outbox.MaxReviewLines
+				item.Capped = item.CanSend && r.Picked && !item.Selected
 				if item.Selected {
 					picked++
 				}
@@ -313,9 +315,10 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			if !th.IsGitHub() || th.GH.Gone || th.GH.Subject == review.SubjectConversation {
 				continue
 			}
+			// Every draft is on the screen, selected at first only when it is in what to send
+			// (openspec/changes/tui-redesign design-send.md 2.1).
 			r, hasReply := live[th.ID]
-			picked := hasReply && r.Picked
-			if !picked && !th.ResolveOnSend {
+			if !hasReply && !th.ResolveOnSend {
 				continue
 			}
 			gt, ok := byNode[th.GH.NodeID]
@@ -335,7 +338,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(shown, review.LoginOf(gt.Starter)),
 				CanResolve: gt.CanResolve && !gt.Resolved && mine, Mine: mine}
-			if picked {
+			if hasReply {
 				body := draftBody(r)
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
 				item.WrittenBy, item.AuthorKind = termsafe.String(string(r.WrittenBy)), string(r.WrittenBy.Kind())
@@ -349,14 +352,16 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 				}
-				item.Selected = item.CanSend
-				if item.CanSend {
+				item.Memo, item.Proposal = r.Memo, r.IsProposal()
+				item.Selected = item.CanSend && r.Picked
+				if item.Selected {
 					item.Resolve = th.ResolveOnSend && item.CanResolve
 					out.Replies = append(out.Replies, item)
 					continue
 				}
-				// A reply that cannot go is shown as it is, and its thread's resolve, when
-				// chosen, as a resolve of its own row (shown, and put out with space).
+				// A reply that cannot go, or not in what to send, is shown as it is, and its
+				// thread's resolve, when chosen, as a resolve of its own row (shown, and put out
+				// with space).
 				out.Replies = append(out.Replies, item)
 				if !th.ResolveOnSend {
 					continue

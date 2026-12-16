@@ -14,8 +14,8 @@ func TestReviewProposalAttackDoesNotMoveThePick(t *testing.T) {
 	t.Parallel()
 	m := reviewModel43()
 	reviewSendOf(m).key(m, "v") // COMMENT -> APPROVE (the user's pick)
-	if reviewSendOf(m).pv.Event != readmodel.ReviewApprove {
-		t.Fatalf("event = %q", reviewSendOf(m).pv.Event)
+	if reviewSendOf(m).rev.Event != readmodel.ReviewApprove {
+		t.Fatalf("event = %q", reviewSendOf(m).rev.Event)
 	}
 	for _, v := range []*readmodel.ReviewProposalView{
 		{Event: readmodel.ReviewRequestChanges, SendMode: readmodel.SendPending, Reason: "変わった", By: "agent:cli", Current: true},
@@ -31,7 +31,7 @@ func TestReviewProposalAttackDoesNotMoveThePick(t *testing.T) {
 			fresh.SendMode = readmodel.SendPending
 		}
 		m.gotReviewPrep(reviewPrepMsg{id: "c1", pv: fresh})
-		pv := reviewSendOf(m).pv
+		pv := *reviewSendOf(m).rev
 		if pv.Event != readmodel.ReviewApprove || pv.SendMode != readmodel.SendSubmit {
 			t.Errorf("proposal %+v moved the pick: %s %s", v, pv.Event, pv.SendMode)
 		}

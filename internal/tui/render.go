@@ -24,9 +24,11 @@ var (
 	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
-	stWarn   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-	stBanner = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
+	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
+	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
+	stWarn     = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
+	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
 )
 
 func itoa(n int) string { return strconv.Itoa(n) }

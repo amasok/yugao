@@ -53,13 +53,13 @@
 
 ## 6. 下書きの一本化と送る前の確認 (app・TUI)
 
-- [ ] 6.1 `internal/store/schema.go`: マイグレーション (design-store.md 2 章: `gh_replies.memo`)。`internal/app/reply.go`: 人が書いた下書きは `picked = 1`、メモを `r` で直すと `memo = 0`。自分の PR の新しい行のコメントは `memo = 1` で作る (決めること 7 が A のとき)
-- [ ] 6.2 `internal/app/drafts.go` (新) の `settleDrafts(tx, change, picked)` (design-send.md 2.1 の決まり: 入れた提案は `accepted_at` (段階 9 まではエージェントの下書きの今の扱い)、入れたメモは `memo = 0`、外した人の下書きは `memo = 1`)。`internal/app/respond.go`・review send の承認の Tx と、`internal/app/webapprove.go` の `ApproveVerified` (web の選びから) の両方で呼ぶ
-- [ ] 6.3 `internal/tui/sendall.go` (新): `sendAllView` (R6・R6-1b)。今の `sendView`・`reviewSendView` の組み立てを使い、一覧と全文 (原文が初め・見えない部分の印・スクロールの棒・`ctrl+d/u`・`m`)、`space`・`+` (提案は入れない)・`-` (画面のメモリだけ)・`e`・`v`・`p`・`y`、送らないものの段、幅 100 未満は `tab` で替える
-- [ ] 6.4 `enter` で差分へ (R6-2): 履歴に残し、差分のタブの行を青い地に、`}`/`{` を送るコメントだけに。戻ると一覧のカーソルと全文のスクロール
-- [ ] 6.5 `internal/tui/input.go`: 入力欄を行の下に (`underView`)。頭に呼び名、`ctrl+g` (この段階では今の相談を開く)。`diff.go` の `W` を消し、`c` を下書きに
-- [ ] 6.6 `respond.go`・`review_send.go` の今の画面を `sendAllView` に置き換え、`S` で開く
-- [ ] 6.7 テスト: 初めの選び・`+`/`-` (DB が変わらない・提案が入らない)・外して承認するとメモ・メモを入れ直す・web で外して承認してもメモ・指紋が今と同じ組み立て・見えない部分を含む全文が原文で出る・送ったあとの状態・`enter` と `H`
+- [x] 6.1 `internal/store/schema.go`: マイグレーション (design-store.md 2 章: `gh_replies.memo`)。`internal/app/reply.go`: 人が書いた下書きは `picked = 1`、メモを `r` で直すと `memo = 0`。自分の PR の新しい行のコメントは `memo = 1` で作る (決めること 7 が A のとき)
+- [x] 6.2 `internal/app/drafts.go` (新) の `settleDrafts(tx, change, picked)` (design-send.md 2.1 の決まり: 入れた提案は `accepted_at` (段階 9 まではエージェントの下書きの今の扱い)、入れたメモは `memo = 0`、外した人の下書きは `memo = 1`)。`internal/app/respond.go`・review send の承認の Tx と、`internal/app/webapprove.go` の `ApproveVerified` (web の選びから) の両方で呼ぶ
+- [x] 6.3 `internal/tui/sendall.go` (新): `sendAllView` (R6・R6-1b)。今の `sendView`・`reviewSendView` の組み立てを使い、一覧と全文 (原文が初め・見えない部分の印・スクロールの棒・`ctrl+d/u`・`m`)、`space`・`+` (提案は入れない)・`-` (画面のメモリだけ)・`e`・`v`・`p`・`y`、送らないものの段、幅 100 未満は `tab` で替える
+- [x] 6.4 `enter` で差分へ (R6-2): 履歴に残し、差分のタブの行を青い地に、`}`/`{` を送るコメントだけに。戻ると一覧のカーソルと全文のスクロール
+- [x] 6.5 `internal/tui/input.go`: 入力欄を行の下に (`underView`)。頭に呼び名、`ctrl+g` (この段階では今の相談を開く)。`diff.go` の `W` を消し、`c` を下書きに
+- [x] 6.6 `respond.go`・`review_send.go` の今の画面を `sendAllView` に置き換え、`S` で開く
+- [x] 6.7 テスト: 初めの選び・`+`/`-` (DB が変わらない・提案が入らない)・外して承認するとメモ・メモを入れ直す・web で外して承認してもメモ・指紋が今と同じ組み立て・見えない部分を含む全文が原文で出る・送ったあとの状態・`enter` と `H`
 
 ## 7a. ダッシュボード: 読みと表 (store・readmodel・TUI)
 

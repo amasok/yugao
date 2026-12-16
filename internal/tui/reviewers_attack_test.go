@@ -406,7 +406,7 @@ func respondWithReviewers(t *testing.T, f *pubFixture, r *run, proposals ...stri
 		d.Requested = []string{"bob"}
 	})
 	r.key("S")
-	r.waitFor("返信を送る ─ octo/hello PR #1")
+	r.waitFor("送る前の確認 ─ octo/hello PR #1")
 	r.waitFor("レビューを頼む (")
 }
 
@@ -465,17 +465,17 @@ func TestSendReviewersRequestedAndTyped(t *testing.T) {
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
 		t.Error("bob was picked")
 	}
-	// + bob: said, not picked.
-	r.key("+")
+	// a bob: said, not picked.
+	r.key("a")
 	r.typeText("bob")
 	r.key("enter")
 	r.waitUntil("said", screenWait, func(s string) bool { return strings.Count(s, "頼み済みです: bob") >= 1 })
 	r.key("esc")
 	if strings.Contains(sendRowOf(r.screen(), "bob"), "[✓]") {
-		t.Error("bob was picked by +")
+		t.Error("bob was picked by a")
 	}
-	// + a team.
-	r.key("+")
+	// a, a team.
+	r.key("a")
 	r.typeText("octo/core")
 	r.key("enter")
 	r.waitFor("足しました: octo/core")
@@ -516,7 +516,7 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 	r.key("ctrl+r")
 	r.waitFor("取り込みました")
 	r.key("S")
-	r.waitFor("返信を送る ─ octo/hello PR #1")
+	r.waitFor("送る前の確認 ─ octo/hello PR #1")
 	r.waitFor("レビューを頼む (")
 	// Put every row out.
 	for i := 0; i < 5; i++ {

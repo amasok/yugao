@@ -36,7 +36,7 @@ func TestReviewSendYWaitsWhileReadAgain(t *testing.T) {
 func TestSendRepliesYWaitsWhileReadAgain(t *testing.T) {
 	t.Parallel()
 	pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-	m := &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
+	m := &Model{width: 100, height: 40, stack: []view{newOverviewView(), respSend(pv)}}
 	m.opt.Publish = &app.Publish{}
 	m.ov = &readmodel.Overview{ID: "c1"}
 	m.changeID = "c1"
@@ -84,15 +84,15 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*reviewSendView](m) || reviewSendOf(m) == nil {
+		if cmd := m.gotReviewApproved(reviewApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendAllView](m) || reviewSendOf(m) == nil {
 			t.Errorf("%v: the review screen closed", err)
 		}
 		pv := readmodel.RespondPreview{ChangeID: "c1", Push: true}
-		m = &Model{width: 100, height: 40, stack: []view{newOverviewView(), &sendView{pv: pv}}}
+		m = &Model{width: 100, height: 40, stack: []view{newOverviewView(), respSend(pv)}}
 		m.opt.Publish = &app.Publish{}
 		m.ov = &readmodel.Overview{ID: "c1"}
 		m.changeID = "c1"
-		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendView](m) || sendOf(m) == nil {
+		if cmd := m.gotRespApproved(respApprovedMsg{id: "c1", err: err}); cmd == nil || !onTop[*sendAllView](m) || sendOf(m) == nil {
 			t.Errorf("%v: the reply screen closed", err)
 		}
 		if !strings.Contains(m.status, "GitHub から取り込んでいます") {
@@ -115,9 +115,9 @@ func TestSendRepliesEditThenApprove(t *testing.T) {
 	})
 	r.key("S")
 	r.waitFor("@me として送る")
-	r.waitFor("[✓] a.go:3 (rev)")
+	r.waitFor("[✓] スレッドへの返事  a.go:3 (rev)")
 	r.key("e")
-	r.waitFor("返信の下書き (")
+	r.waitFor("スレッドへの返事 (")
 	r.typeText("NAOSHITA")
 	r.key("ctrl+s")
 	r.waitUntil("the screen read again", screenWait, func(s string) bool {

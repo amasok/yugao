@@ -62,6 +62,9 @@ type diffView struct {
 	// want is the place the history went back to, put on once the diff is read
 	// (Model.applyDiffWant; nil: none).
 	want *navPlace
+	// fromSend: the diff opened from the screen to send (R6-2): its threads sent are marked
+	// and } / { go over them only.
+	fromSend *sendJump
 }
 
 func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
@@ -394,8 +397,8 @@ func (m *Model) diffKeysBase() string {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
 	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
-	if m.ov != nil && isTheirs(m.ov.BoardItem) {
-		keys += "  W GitHub に送る行の下書き"
+	if m.dview.fromSend != nil {
+		keys = "H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"
 	}
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
 		keys += "  p プレビュー"
@@ -409,6 +412,9 @@ func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
 		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
+	}
+	if j := d.fromSend; j != nil {
+		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
 	}
 	f := m.diffFile()
 	if f == nil {
@@ -447,7 +453,12 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	dw := m.diffWidth(w)
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		body = append(body, renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, dw))
+		s := renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, dw)
+		if d.sentRow(d.rows[i]) {
+			// A comment the screen to send had selected (R6-2): on a blue ground.
+			s = stSendMark.Render(fitStyled(ansi.Strip(s), dw))
+		}
+		body = append(body, s)
 	}
 	if tw := m.treeWidth(w); tw > 0 {
 		return m.besideTree(body, tw, room)
@@ -467,6 +478,31 @@ func (d *diffView) under(m *Model, w, room int) []string {
 		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
 	}
 	return out
+}
+
+// underAt is the diff around the input written under the cursor's line (c, design-send.md
+// 1.3): the rows to the cursor's (above the input) and a few after it (below), room in all.
+func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
+	if m.diffFile() == nil {
+		return nil, nil
+	}
+	d.build(m)
+	n := min(3, room/3)
+	top := max(room-n, 1)
+	from := max(d.cursor-top+1, 0)
+	for i := from; i <= d.cursor && i < len(d.rows); i++ {
+		above = append(above, renderRow(d.rows[i], i == d.cursor, false, w))
+	}
+	for i := d.cursor + 1; i < len(d.rows) && i <= d.cursor+n; i++ {
+		below = append(below, renderRow(d.rows[i], false, false, w))
+	}
+	return above, below
+}
+
+// sentRow reports whether r is a row of a thread the screen to send had selected, the
+// diff opened from it (R6-2).
+func (d *diffView) sentRow(r row) bool {
+	return d.fromSend != nil && r.kind == rowThread && d.fromSend.threads[r.thread]
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {
@@ -572,6 +608,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			d.anchor = -1
 			return nil
 		}
+		if d.fromSend != nil {
+			return m.navBack() // back to the screen to send (R6-2)
+		}
 		m.pop()
 	case "F":
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
@@ -615,10 +654,15 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			step = -1
 		}
 		for i := d.cursor + step; i >= 0 && i < len(d.rows); i += step {
-			if d.rows[i].kind == rowThread && d.rows[i].head {
+			// From the screen to send, only the comments it sends (R6-2).
+			if d.rows[i].kind == rowThread && d.rows[i].head && (d.fromSend == nil || d.sentRow(d.rows[i])) {
 				d.cursor, d.anchor = i, -1
 				return nil
 			}
+		}
+		if d.fromSend != nil {
+			m.setStatus(tSendNoMore.In(m.lang))
+			return nil
 		}
 		m.setStatus("この先にスレッドはありません")
 	case "z":
@@ -656,9 +700,13 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			m.setStatus("差分の行の上で V を押してください")
 		}
 	case "c":
+		// A pull request's line comment is a draft (design-send.md 1.2): another person's
+		// goes with the review, one's own's is a local memo. Before the pull request it is a
+		// local comment for the agent.
+		if m.ov != nil && (isTheirs(m.ov.BoardItem) || m.ov.State == "published") {
+			return m.openLineDraft()
+		}
 		return m.openLineComment()
-	case "W":
-		return m.openLineDraft()
 	case "C":
 		return m.openWholeComment()
 	case "p":

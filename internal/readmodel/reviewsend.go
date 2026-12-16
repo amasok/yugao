@@ -136,6 +136,13 @@ type ReviewItem struct {
 	CanSend  bool     `json:"can_send"`
 	Why      string   `json:"why,omitempty"` // why it cannot be sent
 	Selected bool     `json:"selected"`
+	// Memo and Proposal are as RespondItem's.
+	Memo     bool `json:"memo,omitempty"`
+	Proposal bool `json:"proposal,omitempty"`
+	// Capped: a picked line left out to begin with only because a review takes
+	// outbox.MaxReviewLines at most. Left so, it is not the user's leaving out: the
+	// approval keeps it picked (it does not become a memo).
+	Capped bool `json:"-"`
 	// Unpicked is set when UnpickBlocked put it out (the screen's memory only): a screen
 	// made again whose way of sending the user kept puts it back (RestoreUnpicked).
 	Unpicked bool `json:"-"`
