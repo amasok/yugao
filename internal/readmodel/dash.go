@@ -6,6 +6,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -146,6 +147,10 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			c := cr.Rows[j]
 			sec := DashLocal
 			if c.State == "published" {
+				// Section 2 is your open pull requests: one closed or merged is left out.
+				if c.PRState != "" && c.PRState != review.PROpen {
+					continue
+				}
 				sec = DashMine
 			}
 			author := termsafe.Text("")

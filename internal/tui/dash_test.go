@@ -95,6 +95,53 @@ func TestDashOrderStaysOnReading(t *testing.T) {
 	}
 }
 
+// newer52 is GitHub's search read again with #52 now newer than #318.
+func newer52(c *CrossModel) othersMsg {
+	return othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow},
+		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow.Add(-time.Hour)},
+	}}}
+}
+
+// Once all was read, the rows do not move on the 2-second readings even before the cursor
+// is moved: on opening and after ctrl+r.
+func TestDashOrderStaysOnceSettled(t *testing.T) {
+	t.Parallel()
+	c := dashModel(t, 120, 30)
+	if !c.settled() {
+		t.Fatalf("the model is not settled")
+	}
+	before := strings.Join(dashOrder(c), ",")
+	c.Update(newer52(c))
+	if got := strings.Join(dashOrder(c), ","); got != before {
+		t.Errorf("order moved on reading after opening: %s, was %s", got, before)
+	}
+
+	// ctrl+r sorts again, and as the stores come in; once they were read, no more.
+	rpress(c, "ctrl+r")
+	if c.settled() {
+		t.Fatalf("settled while reading again")
+	}
+	c.Update(regMsg{gen: c.gen, reg: c.reg})
+	for _, r := range c.reg.Repos {
+		c.Update(peekMsg{gen: c.gen, name: r.RepoKey(), repo: c.repos[r.RepoKey()]})
+	}
+	if !c.settled() {
+		t.Fatalf("not settled after reading again (queue %d, peeking %d)", len(c.queue), len(c.peeking))
+	}
+	after := strings.Join(dashOrder(c), ",")
+	if after != "other:52:Add rate limiter,other:318:Fix header layout" {
+		t.Fatalf("after ctrl+r = %s", after)
+	}
+	c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
+		{Key: "api", Repo: "api", Number: 52, Title: "Add rate limiter", Author: "alice", Ask: "direct", UpdatedAt: reposNow.Add(-2 * time.Hour)},
+		{Key: "web", Repo: "web", Number: 318, Title: "Fix header layout", Author: "bob", Ask: "direct", UpdatedAt: reposNow},
+	}}})
+	if got := strings.Join(dashOrder(c), ","); got != after {
+		t.Errorf("order moved on reading after ctrl+r: %s, was %s", got, after)
+	}
+}
+
 func TestDashJumpsToNewReply(t *testing.T) {
 	t.Parallel()
 	c := dashModel(t, 120, 30)

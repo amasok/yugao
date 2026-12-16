@@ -1,9 +1,12 @@
 package readmodel
 
 import (
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/domain/review"
 )
 
 // The dashboard's sections (tui-redesign design-dashboard.md 2 章) are made of the stores
@@ -66,6 +69,29 @@ func TestDashRowsSections(t *testing.T) {
 	none := DashRows([]CrossRepo{api}, nil, nil, nil)
 	if len(none[DashReview]) != 2 || len(none[DashMine]) != 1 || len(none[DashLocal]) != 2 {
 		t.Errorf("without GitHub = %d %d %d", len(none[DashReview]), len(none[DashMine]), len(none[DashLocal]))
+	}
+}
+
+// Section 2 is your open pull requests: a published change whose pull request is closed
+// or merged is in no section.
+func TestDashRowsLeaveClosedPRs(t *testing.T) {
+	t.Parallel()
+	api := CrossRepo{Key: "api", Name: "api", Status: CrossOK, Rows: []CrossRow{
+		{Repo: "api", ChangeID: "chg_open", State: "published", PRNumber: 1, PRState: review.PROpen},
+		{Repo: "api", ChangeID: "chg_unsynced", State: "published", PRNumber: 2},
+		{Repo: "api", ChangeID: "chg_closed", State: "published", PRNumber: 3, PRState: review.PRClosed},
+		{Repo: "api", ChangeID: "chg_merged", State: "published", PRNumber: 4, PRState: review.PRMerged},
+	}}
+	got := DashRows([]CrossRepo{api}, nil, nil, nil)
+	var ids []string
+	for _, sec := range DashSections {
+		for _, r := range got[sec] {
+			ids = append(ids, r.ChangeID)
+		}
+	}
+	slices.Sort(ids)
+	if s := strings.Join(ids, ","); s != "chg_open,chg_unsynced" {
+		t.Errorf("rows = %s", s)
 	}
 }
 

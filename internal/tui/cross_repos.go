@@ -139,6 +139,12 @@ func (c *CrossModel) sortRepos() {
 // move under j/k meanwhile. Only on opening, till the cursor is moved, they are sorted as
 // the stores come in too (sortLive).
 func (c *CrossModel) afterUpdate() {
+	// The dashboard is sorted as the stores come in (live) only till all of them were
+	// read: then once more, and the 2-second readings no longer move its rows.
+	if d := c.dash; d != nil && d.live && c.page == pageDash && c.settled() {
+		c.dashSort(d.sec)
+		d.live = false
+	}
 	if !c.sortPending || c.page != pageRepos || c.inner != nil {
 		return
 	}

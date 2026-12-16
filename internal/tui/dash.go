@@ -20,8 +20,9 @@ import (
 //
 // The rows do not move under the cursor: they are put in order on opening, on ctrl+r, on
 // changing the section and on s, and the readings every 2 seconds change their values only
-// (a row new to the section goes at its end). Till the cursor is moved after opening, they
-// are sorted as the stores come in.
+// (a row new to the section goes at its end). After opening and ctrl+r, till what their
+// order waits for was read (settled) or the cursor is moved, they are sorted as the stores
+// come in.
 
 // pageDash is the dashboard's page of the cross-repo view.
 const pageDash crossPage = pageAll + 1
@@ -32,7 +33,7 @@ type DashModel struct {
 	order map[readmodel.DashSection][]string // the rows' IDs in the order shown
 	sel   map[readmodel.DashSection]string   // the ID of the row the cursor is on
 	alt   map[readmodel.DashSection]bool     // s: the other order
-	live  bool                               // sorted at each reading, till the cursor is moved
+	live  bool                               // sorted at each reading, till settled or the cursor is moved
 	off   int
 	// preview: p shows or hides it; till then, it is shown on a screen 100 wide or more.
 	preview, previewSet bool
