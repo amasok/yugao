@@ -14,7 +14,7 @@
 - [x] 1.4 `internal/app/query.go` の `changeView.counts` に状態ごとの数。`internal/readmodel` の `Thread` に `status` (印の配列)・`role`、`Change` に `thread_counts`
 - [x] 1.5 CLI: `internal/cli/thread.go` の `thread list` に `--state` (`new,unreplied,waiting,fixed,resolved,others`)。`internal/cli/status.go` の `repos[].threads`
 - [x] 1.6 MCP: `internal/mcpserver/tools.go` の `list_threads` に `state`、`get_status` の説明 (schema) に `threads`。`testdata/repos_off.golden.json` を直す
-- [x] 1.7 テスト: 印の組の表 (最後の発言・書き手・解決・自分の PR・ほかの人・ローカル)、新しい返事は取り込んだ時刻で比べる (GitHub の時刻が `seen_at` より前でも、開いたあとに取り込んだものは ●)、`touched_oid` (範囲に重なる・重ならない・見たあとの 2 回目の修正・51 コミット・コミットが手元に無い)、印の付いたローカルのスレッドの最後の下書きを消せる、移行 (前の版の store の行が変わらない・`seen_at` の埋め方・`foreign_key_check`)、CLI と MCP の出力が同じ
+- [x] 1.7 テスト: 印の組の表 (最後の発言・書き手・解決・自分の PR・ほかの人・ローカル)、新しい返事は取り込んだ時刻で比べる (GitHub の時刻が `seen_at` より前でも、開いたあとに取り込んだものは ●)、`touched_oid` (範囲に重なる・重ならない・見たあとの 2 回目の修正・51 コミット・コミットが手元に無い)、印の付いたローカルのスレッドの最後の下書きを消せる、移行 (前の版の store の行が変わらない・`seen_at` の埋め方・`foreign_key_check`)、CLI と MCP の出力が同じ。追記: 印の行 (`seen_at`) が無いローカルのスレッドの `●` は、あなたの最後のコメントより後の agent のコメントで決める (design-review.md 3.1、レビューの M3)
 
 ## 2. 移動 (TUI)
 

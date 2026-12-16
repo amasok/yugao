@@ -122,6 +122,42 @@ func TestThreadStatusLocal(t *testing.T) {
 	}
 }
 
+// A local thread never opened (no seen_at): its comments' seen is 1 from the start, so
+// the agent's word after the user's last one is the new reply (the same time is not after).
+func TestThreadStatusLocalNewWithoutMark(t *testing.T) {
+	th := Thread{ID: "th_l", State: ThreadOpen, CreatedBy: actor.UserTUI}
+	at := func(a actor.Actor, st CommentState, d time.Duration) Comment {
+		return Comment{Author: a, State: st, Seen: true, CreatedAt: r0.Add(d), UpdatedAt: r0.Add(d)}
+	}
+	user := at(actor.UserTUI, SentLocal, 0)
+	agent := at(actor.AgentCLI, SentLocal, time.Minute)
+	for _, tc := range []struct {
+		name     string
+		comments []Comment
+		want     bool
+	}{
+		{"agent after the user", []Comment{user, agent}, true},
+		{"no user comment", []Comment{agent}, true},
+		{"user only", []Comment{user}, false},
+		{"agent at the user's time", []Comment{user, at(actor.AgentMCP("c"), SentLocal, 0)}, false},
+		{"user wrote again after the agent", []Comment{user, agent, at(actor.UserTUI, SentLocal, 2*time.Minute)}, false},
+		{"user's draft after the agent is no word", []Comment{user, agent, at(actor.UserTUI, Draft, 2*time.Minute)}, true},
+		{"user's draft started before the agent, sent after", []Comment{agent, {Author: actor.UserTUI, State: SentLocal, Seen: true, CreatedAt: r0, UpdatedAt: r0.Add(2 * time.Minute)}}, false},
+	} {
+		if s := ThreadStatus(th, tc.comments, ThreadMark{}, "", ""); s.New != tc.want {
+			t.Errorf("%s: New = %v, want %v", tc.name, s.New, tc.want)
+		}
+	}
+	// A row with seen_at keeps comparing by it: the agent's word before the look is not new.
+	if s := ThreadStatus(th, []Comment{user, agent}, ThreadMark{SeenAt: r0.Add(2 * time.Minute)}, "", ""); s.New {
+		t.Errorf("seen_at after the agent: %+v", s)
+	}
+	// A row without seen_at (only touched) is still the user's last word against the agent's.
+	if s := ThreadStatus(th, []Comment{user, agent}, ThreadMark{TouchedOID: oidA}, "", ""); !s.New {
+		t.Errorf("touched only: %+v", s)
+	}
+}
+
 func TestStatusCountsFixedSeen(t *testing.T) {
 	var n StatusCounts
 	n.Add(Status{Fixed: true})
