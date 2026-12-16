@@ -1,6 +1,6 @@
 package tui
 
-// The openspec tab of the review screen (openspec/changes/tui-redesign design-review.md 7.2):
+// The openspec tab of the review screen (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7.2):
 // the changes the description and the GitHub comments name (app.Query.FindOpenspec), their
 // files as a tree with where each is read from, the file opened beside it (drawn through
 // mdrender, or raw with m), and where each change was found. d goes to the file in the

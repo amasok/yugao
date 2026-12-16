@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// A thread's state as the viewer sees it (openspec/changes/tui-redesign design-review.md
+// A thread's state as the viewer sees it (openspec/changes/archive/2026-12-17-tui-redesign design-review.md
 // 3 章): marks that come together (a new reply, the viewer's turn to answer, …), worked
 // out from the rows alone. Pure: no store, no git, no clock.
 

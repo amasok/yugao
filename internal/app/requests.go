@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What the user asks an agent (openspec/changes/tui-redesign design-agent.md 3 章, decision
+// What the user asks an agent (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3 章, decision
 // 1 A): the user asks (Request) and cancels (Cancel); an agent connected over MCP or the
 // CLI waits for one (Query.WaitRequests), takes one queued (Take: one agent only) and ends
 // the one it took (Finish). The threads asked about are handed to the agent as a hand-off

@@ -37,7 +37,7 @@ type AgentReview interface {
 	// the confirmation screen's first choice; nothing is sent.
 	ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error)
 	DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) (review.ChangeID, error)
-	// Say writes in the conversation with the user (openspec/changes/tui-redesign
+	// Say writes in the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1 章). Accepting and discarding proposals are not here: the user's.
 	Say(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error)
 	// DraftReplyFor is DraftReply tied to a request the agent took; Take and Finish take a
@@ -63,7 +63,7 @@ type AgentQuery interface {
 	AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (AskPoint, error)
 	Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (readmodel.WaitResult, error)
 	// FindOpenspec and OpenspecFile read the openspec changes the review names
-	// (get_openspec, yugao openspec; openspec/changes/tui-redesign design-review.md 7 章).
+	// (get_openspec, yugao openspec; openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7 章).
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 	// Messages and Drafts read the conversation and the drafts (without what is not the

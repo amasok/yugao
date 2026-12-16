@@ -1,6 +1,6 @@
 package tui
 
-// The comments' tab of the review screen (openspec/changes/tui-redesign design-review.md 4
+// The comments' tab of the review screen (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 4
 // 章): the open change's threads by their state (R3-2c) or by time (R3-2), with the marks
 // of their state (review.ThreadStatus, as the overview's Thread.Status carries it).
 //

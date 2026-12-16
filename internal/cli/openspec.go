@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The texts of yugao openspec (openspec/changes/tui-redesign design.md 6 章).
+// The texts of yugao openspec (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章).
 var (
 	tSpecNone      = i18n.New("openspec の変更は見つかりません (PR の説明とコメントに openspec/changes/<名前>/ がありません)", "no openspec change found (the PR's description and comments have no openspec/changes/<name>/)")
 	tSpecNotInTree = i18n.New("見つかりません (どちらの木にもありません)", "not found (in neither tree)")

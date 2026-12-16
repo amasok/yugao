@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The dashboard's rows (openspec/changes/tui-redesign design-dashboard.md 2 章): each of
+// The dashboard's rows (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 2 章): each of
 // sections 1 to 3 made of what the cross-repo view reads already, the stores
 // (CrossRepo) and GitHub's search of the pull requests (Others), with nothing read
 // anew. Their counts are the stores' only (review.DashCount): no git, no GitHub.

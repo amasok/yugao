@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// A fix (@f, openspec/changes/tui-redesign design-agent.md 5 章) on the ports' fakes: the
+// A fix (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章) on the ports' fakes: the
 // worktree's git is fakeFixGit over the fake repository's history.
 
 // fakeFixGit is FixGit over g's history: a worktree is a path recorded made, its branch

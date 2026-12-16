@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The conversation with the agent and the drafts and proposals (openspec/changes/tui-redesign
+// The conversation with the agent and the drafts and proposals (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 1・2 章, design.md 6 章): yugao agent messages|say, yugao draft list and the
 // MCP tools list_messages・post_message・list_drafts show these.
 

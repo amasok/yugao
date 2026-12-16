@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The dashboard's section 4, 承認待ち (openspec/changes/tui-redesign design-agent.md 4 章,
+// The dashboard's section 4, 承認待ち (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 4 章,
 // R8-2): a row for each request to the agents (its state, the proposals it brought back
 // waiting for the user, maybe stuck when taken and still for 30 minutes) and the rows of
 // the approvals being sent, held or failed. Nothing here was sent to GitHub. On a

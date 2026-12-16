@@ -3,7 +3,7 @@ package approvalkey
 import "time"
 
 // AgentSeenFile is the file, of an OthersGate's form, that keeps when an MCP server last
-// took a tool call (openspec/changes/tui-redesign design-store.md 5 章): whether an agent
+// took a tool call (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 5 章): whether an agent
 // is connected, for the screens. It is in yugao's state folder, not in the store (the
 // reading tools write nothing to the store), and keeps a time only.
 const AgentSeenFile = "agent-seen.json"

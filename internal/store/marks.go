@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The threads' marks of the viewer (thread_marks, migration 16, openspec/changes/tui-redesign
+// The threads' marks of the viewer (thread_marks, migration 16, openspec/changes/archive/2026-12-17-tui-redesign
 // design-store.md 1 章). Anyone who can write the .git directory can write the table, so a
 // value not of its form (an oid that is not one, a time that does not read) is read as
 // none: it only changes what marks a thread shows.

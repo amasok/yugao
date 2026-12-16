@@ -123,7 +123,7 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 			return err
 		}
 		// On one's own pull request a new line comment is the user's local memo, which this
-		// change cannot send (openspec/changes/tui-redesign design-send.md 1.2, decision 7 A).
+		// change cannot send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2, decision 7 A).
 		if !c.IsTheirs() && (!by.IsUser() || c.State != review.StatePublished) {
 			return review.ErrNotTheirs
 		}
@@ -282,7 +282,7 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 	return r.draftReply(ctx, by, threadRef, body, false, "")
 }
 
-// DraftReplyFor is DraftReply of a draft that answers request (openspec/changes/tui-redesign
+// DraftReplyFor is DraftReply of a draft that answers request (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): the request must be of the thread's change and taken by `by`, and
 // the draft is tied to it.
 func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, request string) (review.GHReply, error) {
@@ -331,7 +331,7 @@ func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body
 
 // writeDraftTx writes body as by's draft of thread th of change c in tx (DraftReply's
 // write). The user's edit of an agent's proposal accepts it and keeps the agent's text in
-// the conversation (openspec/changes/tui-redesign design-agent.md 2 章 e).
+// the conversation (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 2 章 e).
 func (r *Review) writeDraftTx(tx Tx, by actor.Actor, th review.Thread, c review.Change, body string) (review.GHReply, error) {
 	id, err := r.newID(review.PrefixReply)
 	if err != nil {

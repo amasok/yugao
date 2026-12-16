@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screen to send (sendall.go, openspec/changes/tui-redesign design-send.md 2 章).
+// The screen to send (sendall.go, openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章).
 
 // sendAllPV is another person's pull request with the user's draft (in), an agent's
 // proposal (out) and a memo left out before (not sent).

@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Migration 17 (openspec/changes/tui-redesign design-store.md 2 章) gives the drafts there
+// Migration 17 (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 2 章) gives the drafts there
 // memo 0 and keeps every other column; the column takes 0 and 1 only, and a reply's memo is
 // read and written back.
 func TestMigration17Memo(t *testing.T) {

@@ -65,7 +65,7 @@ type RespondPayload struct {
 	// openspec/changes/i18n/design-github.md 2 章). Left out in English so approvals without
 	// it stay as before.
 	Lang string `json:"lang,omitempty"`
-	// FixRequest is the accepted fix (@f) whose commit HeadOID is (openspec/changes/tui-redesign
+	// FixRequest is the accepted fix (@f) whose commit HeadOID is (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-send.md 2.3), and FixCommits its commits over GitHub's head, oldest first:
 	// approved with the whole. Left out without a fix, so that such an approval is the bytes
 	// it was before.

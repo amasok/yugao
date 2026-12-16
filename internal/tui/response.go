@@ -55,7 +55,7 @@ type responseView struct {
 	// waitOv: gone back to (nav.go) before its change's overview was read; the reads above
 	// start once it is (Model.responseReads).
 	waitOv bool
-	// The fix's side (openspec/changes/tui-redesign design-review.md 5 章): since shows
+	// The fix's side (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 5 章): since shows
 	// what changed since the comment (v), else the commit that changed the lines
 	// (touched, read for touchedKey); roff is its scroll beside the thread.
 	since       bool

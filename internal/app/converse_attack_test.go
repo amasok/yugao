@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attack tests of the conversation and the proposals (stage 9, openspec/changes/tui-redesign
+// Attack tests of the conversation and the proposals (stage 9, openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 1・2 章): the writer is the entry point's, the limits hold at their edges,
 // accepting is the user's, an accepted draft is not rewritten, and an agent reads only what
 // it was handed.

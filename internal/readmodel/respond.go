@@ -44,7 +44,7 @@ type RespondPreview struct {
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
 	// LineMemos counts the new line comments of one's own pull request: local memos this
-	// change cannot send (openspec/changes/tui-redesign design-send.md 1.2, decision 7 A).
+	// change cannot send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2, decision 7 A).
 	LineMemos int `json:"line_memos,omitempty"`
 	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
@@ -53,7 +53,7 @@ type RespondPreview struct {
 	// PendingReview is the viewer's pending review GitHub had when the screen opened (nil:
 	// none, one is made).
 	PendingReview *RespondPending `json:"pending_review,omitempty"`
-	// Fix is the accepted fix (@f) the push sends (openspec/changes/tui-redesign
+	// Fix is the accepted fix (@f) the push sends (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-send.md 2.3, R6-1c): LocalOID is then its commit, not the local branch's.
 	Fix *RespondFix `json:"fix,omitempty"`
 }

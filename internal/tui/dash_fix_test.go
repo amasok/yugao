@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A fix's (@f) result in the dashboard's section 4 (openspec/changes/tui-redesign
+// A fix's (@f) result in the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 4 章): its commit and worktree under its request, a (accept), x (throw
 // away) and e (ask @f again).
 

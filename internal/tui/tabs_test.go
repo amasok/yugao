@@ -13,7 +13,7 @@ import (
 
 // The review screen is one view with its tabs: 1 to 5 and gt/gT change the tab without
 // growing the stack, a grey tab is not gone to, and the history records each tab (H back, L
-// forward) (openspec/changes/tui-redesign design-review.md 1 章, tasks.md 3.1・3.6).
+// forward) (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 1 章, tasks.md 3.1・3.6).
 func TestTabsSwitchAndHistory(t *testing.T) {
 	t.Parallel()
 	q, _ := fakeFixture()

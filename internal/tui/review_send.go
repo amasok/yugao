@@ -8,7 +8,7 @@ import (
 
 // Sending the review of another person's pull request (openspec/changes/archive/
 // 2026-12-06-review-others design-review.md 2 章): S on its overview reads it (the sync it
-// runs when it opens) into the screen to send (sendall.go, openspec/changes/tui-redesign
+// runs when it opens) into the screen to send (sendall.go, openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 2.1); only the user picks the kind of the review (v) and approves it (y).
 
 // readingAgain is what y says while the screen to send is read again.

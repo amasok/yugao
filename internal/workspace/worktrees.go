@@ -521,7 +521,7 @@ func (w Worktrees) Planned() []Worktree {
 }
 
 // fixBranchPrefix is review.FixBranchPrefix (workspace reads no domain package): the
-// worktrees of the fixes yugao makes (openspec/changes/tui-redesign design-agent.md 5.1)
+// worktrees of the fixes yugao makes (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5.1)
 // are never planned PRs, so they are not listed.
 const fixBranchPrefix = "yugao/fix-"
 

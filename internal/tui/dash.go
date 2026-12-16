@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The dashboard (openspec/changes/tui-redesign design-dashboard.md 1, 2, 6 章; stage 7a):
+// The dashboard (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 1, 2, 6 章; stage 7a):
 // the table of sections 1 to 3 made of what the cross-repo view reads already
 // (readmodel.DashRows), with its counts of the stores only, and a preview of the row (the
 // summary only). It is the view's first screen (stage 7b; of the repository started in

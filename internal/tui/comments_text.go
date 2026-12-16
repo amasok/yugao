@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the comments' tab (comments.go) and of the thread opened (response.go,
-// openspec/changes/tui-redesign design-review.md 4・5 章).
+// openspec/changes/archive/2026-12-17-tui-redesign design-review.md 4・5 章).
 var (
 	tComTitle      = i18n.New("スレッド (%d)", "Threads (%d)")
 	tComTitleBare  = i18n.New("スレッド", "Threads")

@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The conversation with the agent of a change (openspec/changes/tui-redesign design-agent.md
+// The conversation with the agent of a change (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md
 // 1 章, design-store.md 3 章): what the user and the agents say, in the order said, never
 // sent to GitHub. The writer is the entry point's (user:tui, agent:mcp:<name>, agent:cli),
 // never an argument. A message may point at a line of the diff (checked by the caller with

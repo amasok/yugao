@@ -1,6 +1,6 @@
 package tui
 
-// The review screen's tabs (openspec/changes/tui-redesign design-review.md 1 章): one view on
+// The review screen's tabs (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 1 章): one view on
 // the stack, which shows the view of its tab. Changing the tab does not grow the stack; the
 // history (nav.go) records it, as the place on show changes. The overview's tab shows the
 // Model's oview, the diff's its dview; the comments', openspec's and agent's are grey until

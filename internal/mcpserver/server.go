@@ -101,7 +101,7 @@ type Server struct {
 	// sees and calls are P + the inner names. The zero value is none, as before.
 	ToolPrefix ToolPrefix
 	// Seen writes the time an agent was last seen (wire.AgentSeen, the state folder's
-	// agent-seen.json; openspec/changes/tui-redesign design-store.md 5 章): called when a
+	// agent-seen.json; openspec/changes/archive/2026-12-17-tui-redesign design-store.md 5 章): called when a
 	// tool is called, at most once a minute (seen). nil: not written.
 	Seen func(now time.Time) error
 

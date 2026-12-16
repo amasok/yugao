@@ -1,6 +1,6 @@
 package tui
 
-// The history of the places moved to (openspec/changes/tui-redesign design.md 3.1): H and
+// The history of the places moved to (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.1): H and
 // ctrl+o go back, L goes forward, gh lists them (history.go). A place is recorded when the
 // screen, the change, the file or the thread on show changes; j/k and the scroll only
 // rewrite the place's cursor. The history lives in the process: it is not saved.

@@ -214,7 +214,7 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 	return 0, false
 }
 
-// overviewLines are the overview's tab (openspec/changes/tui-redesign design-review.md 2 章):
+// overviewLines are the overview's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 2 章):
 // on the left the PR's description, on the right the rest (GitHub, CI, the reviewers, the
 // approval, the files), folded to its width. Under a width of 100 the right comes below the
 // left. Below both, the whole width: a published change's thread lists, which stay here

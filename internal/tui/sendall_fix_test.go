@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The accepted fix (@f) on the confirmation to send (openspec/changes/tui-redesign
+// The accepted fix (@f) on the confirmation to send (openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 2.3, R6-1c): under the push, its worktree, files, changes not committed
 // and the agent's word; its marks first among the warnings; d shows its diff.
 

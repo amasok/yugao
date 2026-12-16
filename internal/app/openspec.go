@@ -1,6 +1,6 @@
 package app
 
-// The openspec changes of a review (openspec/changes/tui-redesign design-review.md 7.1,
+// The openspec changes of a review (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7.1,
 // design.md 7.2): found by name in the pull request's description and its GitHub comments,
 // read from git's objects only (never the working tree), from the two commits yugao
 // decides: the head (the files of the diff) and the default branch's remote-tracking ref

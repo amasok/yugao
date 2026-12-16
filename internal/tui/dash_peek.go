@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The dashboard's preview reads the change of the row picked (openspec/changes/tui-redesign
+// The dashboard's preview reads the change of the row picked (openspec/changes/archive/2026-12-17-tui-redesign
 // design-dashboard.md 5 章, tasks.md 9b): a screen of the row's repository (a Model, never
 // shown whole) opened by CrossOptions.Peek — its store only when it is there and of this
 // version, never made nor migrated, with Review and Query only — and kept while rows of

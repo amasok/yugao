@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The conversation with the agent and its proposals (openspec/changes/tui-redesign
+// The conversation with the agent and its proposals (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 1・2 章): the agent tab (5, R3-5) and the diff's side pane (A, R5). What
 // is said is kept in the store (agent_messages) and read by the agent with list_messages; it
 // is never sent to GitHub. Accepting, editing and throwing a proposal away are the user's.

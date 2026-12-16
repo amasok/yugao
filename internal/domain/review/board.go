@@ -30,7 +30,7 @@ type CrossChange struct {
 }
 
 // DashCount is what the dashboard counts of one change from its store alone
-// (openspec/changes/tui-redesign design-dashboard.md 6 章): its threads by their state,
+// (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 6 章): its threads by their state,
 // the user's drafts (a reply's draft not a local memo, and a local comment not handed
 // off yet) and the agent's replies not taken yet (GHReply.IsProposal). A local memo is
 // counted as neither.
@@ -75,7 +75,7 @@ type CrossSummary struct {
 	// has its counts (States, Drafts, Proposals) made.
 	DashMany bool
 	// Requests are the requests to the agents, the newest first (at most
-	// MaxCrossRequests): the dashboard's section 4 (openspec/changes/tui-redesign
+	// MaxCrossRequests): the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 4 章).
 	Requests []CrossRequest
 }
@@ -134,7 +134,7 @@ const MaxCrossHeads = 100
 const MaxCrossChanges = 50
 
 // MaxCrossClosed is how many closed changes of one store the dashboard reads, the newest
-// (openspec/changes/tui-redesign design-dashboard.md 2 章: is:closed).
+// (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 2 章: is:closed).
 const MaxCrossClosed = 20
 
 // MaxCrossText is how many characters of a branch or a title the cross-repo view reads

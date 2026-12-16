@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The dashboard's filters (openspec/changes/tui-redesign design-dashboard.md 3 章; stage
+// The dashboard's filters (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 3 章; stage
 // 8): one condition (dashFilter) per section, kept in the process only, made by f (three
 // columns with their counts) or by / (the words repo:, to:, author:, is: and the rest),
 // both shown on the line on top in the same words; F takes it off.

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// yugao agent messages|say and yugao draft list (openspec/changes/tui-redesign design.md 6
+// yugao agent messages|say and yugao draft list (openspec/changes/archive/2026-12-17-tui-redesign design.md 6
 // 章, design-agent.md 3.1): the conversation with the user and the drafts, as the MCP
 // tools list_messages, post_message and list_drafts show them. The writer is agent:cli.
 

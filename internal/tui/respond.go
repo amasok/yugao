@@ -13,7 +13,7 @@ import (
 // Sending the replies, the resolves and the review request of one's own pull request
 // (openspec/changes/archive/2026-12-04-review-response design.md 5.4): S on the overview
 // reads it (the sync it runs when it opens) into the screen to send (sendall.go,
-// openspec/changes/tui-redesign design-send.md 2.3), whose y approves what it shows.
+// openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.3), whose y approves what it shows.
 
 type (
 	respPrepMsg struct {

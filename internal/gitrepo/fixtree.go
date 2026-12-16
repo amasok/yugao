@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// A fix's worktree (@f, openspec/changes/tui-redesign design-agent.md 5 章, design.md 7.4).
+// A fix's worktree (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章, design.md 7.4).
 // The agent writes in the worktree yugao makes, and may write its settings
 // (config.worktree) and anything else it reaches, so:
 //

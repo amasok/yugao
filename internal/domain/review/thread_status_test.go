@@ -15,7 +15,7 @@ func seenC(c Comment, seen bool, imported time.Time) Comment {
 	return c
 }
 
-// The marks of a GitHub thread as the viewer sees it (openspec/changes/tui-redesign
+// The marks of a GitHub thread as the viewer sees it (openspec/changes/archive/2026-12-17-tui-redesign
 // design-review.md 3.1): last word, who wrote, resolved, one's own pull request, others.
 func TestThreadStatusTable(t *testing.T) {
 	bot := func(g *GHComment) { g.AuthorType = "Bot" }

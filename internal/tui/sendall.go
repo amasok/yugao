@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to send (openspec/changes/tui-redesign design-send.md 2 章, R6・R6-1b・R6-1c):
+// The screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章, R6・R6-1b・R6-1c):
 // one screen for another person's pull request (the review, PrepareReview) and one's own
 // (the replies, PrepareRespond). On the left the list of what is sent, on the right the
 // whole text of the row under the cursor, raw at first (m draws it): what an agent hid in a

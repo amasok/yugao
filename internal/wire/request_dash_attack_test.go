@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The requests to the agents on the dashboard's section 4 (openspec/changes/tui-redesign
+// The requests to the agents on the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3・4 章), through the real store and the cross-repo reading: the fake
 // GitHub only, the user's own folders never.
 

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A fix (@f, openspec/changes/tui-redesign design-agent.md 5 章, design.md 7.4): asking for
+// A fix (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章, design.md 7.4): asking for
 // one makes the worktree <top>/.worktrees/yugao-fix-<owner>-<name>-<PR> on yugao/fix-<PR>
 // at the pull request's head (Request); the agent finishes it with the commit, which yugao
 // checks from the common directory's objects before recording it (Finish); the user

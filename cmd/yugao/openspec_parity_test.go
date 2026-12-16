@@ -15,7 +15,7 @@ import (
 )
 
 // `yugao openspec list|show --json` and MCP's get_openspec give the same output
-// (openspec/changes/tui-redesign specs/agent-interface: CLI と MCP が同じ形).
+// (openspec/changes/archive/2026-12-17-tui-redesign specs/agent-interface: CLI と MCP が同じ形).
 func TestOpenspecCLIAndMCPAreTheSame(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("openspec/changes/add-x/proposal.md", "# p\n")
