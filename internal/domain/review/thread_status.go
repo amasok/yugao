@@ -220,13 +220,10 @@ func agentAfterUser(comments []Comment) bool {
 	return false
 }
 
-// writtenAt is when comment c was written (its update time for a row without one).
-func writtenAt(c Comment) time.Time {
-	if c.CreatedAt.IsZero() {
-		return c.UpdatedAt
-	}
-	return c.CreatedAt
-}
+// writtenAt is when local comment c was sent: Send writes UpdatedAt, and a sent comment
+// is not edited (only a draft is), so it is the send time, as newSince uses. CreatedAt
+// would be when a draft was started, before the agent's word it answers.
+func writtenAt(c Comment) time.Time { return c.UpdatedAt }
 
 // lastLocal is a local thread's last comment sent (a draft of the user's is not a word yet).
 func lastLocal(comments []Comment) (Comment, bool) {

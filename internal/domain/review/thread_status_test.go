@@ -142,7 +142,7 @@ func TestThreadStatusLocalNewWithoutMark(t *testing.T) {
 		{"agent at the user's time", []Comment{user, at(actor.AgentMCP("c"), SentLocal, 0)}, false},
 		{"user wrote again after the agent", []Comment{user, agent, at(actor.UserTUI, SentLocal, 2*time.Minute)}, false},
 		{"user's draft after the agent is no word", []Comment{user, agent, at(actor.UserTUI, Draft, 2*time.Minute)}, true},
-		{"agent's edit time does not count, its writing does", []Comment{user, {Author: actor.AgentCLI, State: SentLocal, Seen: true, CreatedAt: r0.Add(-time.Minute), UpdatedAt: r0.Add(time.Hour)}}, false},
+		{"user's draft started before the agent, sent after", []Comment{agent, {Author: actor.UserTUI, State: SentLocal, Seen: true, CreatedAt: r0, UpdatedAt: r0.Add(2 * time.Minute)}}, false},
 	} {
 		if s := ThreadStatus(th, tc.comments, ThreadMark{}, "", ""); s.New != tc.want {
 			t.Errorf("%s: New = %v, want %v", tc.name, s.New, tc.want)
