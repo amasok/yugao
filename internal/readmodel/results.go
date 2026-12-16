@@ -87,6 +87,9 @@ const (
 	WaitTimeout   = "timeout"
 	WaitPublished = "published"
 	WaitClosed    = "closed"
+	// WaitRequest: the user queued a request (to the agents) since the wait began; take it
+	// with take_request (wait_for_request lists it).
+	WaitRequest = "request"
 )
 
 // WaitResult is the result of wait_for_review (review wait). With your_turn, Round is the

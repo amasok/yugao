@@ -212,9 +212,9 @@ func (r *Review) Take(ctx context.Context, by actor.Actor, id string) (review.Re
 			return nil
 		case out.State == review.RequestCanceled:
 			return review.ErrRequestCanceled
-		case out.State == review.RequestTaken && out.TakenBy == by:
-			return nil // taken again by the one who has it: as it is
 		}
+		// Taken already, even by a writer of the same name (two sessions of one client
+		// are one writer): only the first take gets it.
 		return review.ErrRequestTaken
 	})
 	return out, err
@@ -461,15 +461,15 @@ func pollUntil[T any](ctx context.Context, q *Query, timeout time.Duration, look
 	}
 }
 
-// queuedRequests counts change id's requests waiting to be taken (wait_for_review's
+// queuedRequests are the ids of change id's requests waiting to be taken (wait_for_review's
 // requests).
-func queuedRequests(tx ReadTx, id review.ChangeID) (int, error) {
+func queuedRequests(tx ReadTx, id review.ChangeID) ([]string, error) {
 	rs, err := tx.Requests(id)
-	n := 0
+	var out []string
 	for _, r := range rs {
 		if r.State == review.RequestQueued {
-			n++
+			out = append(out, r.ID)
 		}
 	}
-	return n, err
+	return out, err
 }

@@ -23,7 +23,11 @@ const (
 	DefaultWait = 300 * time.Second
 )
 
-var errWaitRange = i18n.Errorf(tWaitRange)
+var (
+	errWaitRange     = i18n.Errorf(tWaitRange)
+	tWaitRequestNext = i18n.New("ユーザーが agent に頼みました。wait_for_request で読み、take_request で受け取ってください",
+		"the user asked the agents something: read it with wait_for_request and take it with take_request")
+)
 
 // WaitOptions change Wait.
 type WaitOptions struct {
@@ -56,6 +60,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	dv, _ := q.store.(DataVersioner)
 	var last int64
 	seen := false
+	known := &queuedSeen{ids: map[string]bool{}}
 	for {
 		look := true
 		if dv != nil {
@@ -65,7 +70,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 			}
 		}
 		if look {
-			res, done, err := q.waitLook(ctx, viewer, id, opt)
+			res, done, err := q.waitLook(ctx, viewer, id, opt, known)
 			if err != nil || done {
 				return res, err
 			}
@@ -75,7 +80,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 			return readmodel.WaitResult{}, ctx.Err()
 		case <-deadline.C:
 			// Read once more, so that a hand-off in the last second is not missed.
-			res, done, err := q.waitLook(ctx, viewer, id, opt)
+			res, done, err := q.waitLook(ctx, viewer, id, opt, known)
 			if err != nil || done {
 				return res, err
 			}
@@ -86,8 +91,14 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	}
 }
 
+// queuedSeen are the requests queued that a wait has seen since it began.
+type queuedSeen struct {
+	ids     map[string]bool
+	started bool
+}
+
 // waitLook reads the change once: done when Wait has its answer.
-func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.ChangeID, opt WaitOptions) (readmodel.WaitResult, bool, error) {
+func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.ChangeID, opt WaitOptions, known *queuedSeen) (readmodel.WaitResult, bool, error) {
 	// Threads is an empty list, not null, with every status (#42): a timeout, published or
 	// closed result has no threads to read.
 	res := readmodel.WaitResult{Threads: []readmodel.Thread{}}
@@ -101,9 +112,21 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.Chan
 		res.NextAction = readmodel.NextActionOf(readmodel.FromChange(c, "", readmodel.ThreadCounts{}))
 		res.External = c.IsTheirs()
 		res.ChangeState, res.Turn, res.ClosedBy = string(c.State), string(c.Turn), c.ClosedBy
-		if res.Requests, err = queuedRequests(tx, id); err != nil {
+		queued, err := queuedRequests(tx, id)
+		if err != nil {
 			return err
 		}
+		res.Requests = len(queued)
+		// A request queued since the wait began ends it (those queued before do not, or a
+		// wait would end at once forever).
+		fresh := false
+		for _, r := range queued {
+			if known.started && !known.ids[r] {
+				fresh = true
+			}
+			known.ids[r] = true
+		}
+		known.started = true
 		switch {
 		case c.State == review.StatePublished && c.Turn == review.TurnUser && !opt.AfterPublish:
 			res.Status, done = readmodel.WaitPublished, true
@@ -123,6 +146,9 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.Chan
 					res.Threads = append(res.Threads, v.thread(th, viewer))
 				}
 			}
+		case fresh:
+			res.Status, done = readmodel.WaitRequest, true
+			res.NextAction = tWaitRequestNext.In(i18n.Default())
 		}
 		return nil
 	})

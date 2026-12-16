@@ -262,8 +262,9 @@ func TestRequestAttackWritersAndOrder(t *testing.T) {
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	// Taking again by the same writer is as it is; another is refused.
-	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
+	// Taking again is refused, by the same writer too (two sessions of one client are one
+	// writer); so is another.
+	if _, err := f.review.Take(ctx, pubMCP, req.ID); !errors.Is(err, review.ErrRequestTaken) {
 		t.Errorf("take again: %v", err)
 	}
 	if _, err := f.review.Take(ctx, actor.AgentMCP("other"), req.ID); !errors.Is(err, review.ErrRequestTaken) {

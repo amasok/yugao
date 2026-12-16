@@ -27,6 +27,10 @@ var (
 	tThreadsOmitted  = i18n.New("(スレッドは多すぎて省きました: yugao thread show で読みます)", "(threads left out: read them with yugao thread show)")
 	tAgentSaid       = i18n.New("agent の申告:", "the agent says:")
 	tMoreRequests    = i18n.New("ほかにもあります (省きました)", "there are more (left out)")
+	tWaitRequestNext = i18n.New("yugao agent wait で頼みごとを読み、yugao agent take で受け取ります",
+		"read the request with yugao agent wait and take it with yugao agent take")
+	tWaitRequest = i18n.New("ユーザーが agent に頼みました (yugao agent wait で読み、yugao agent take で受け取ります)",
+		"the user asked the agents something (read it with yugao agent wait, take it with yugao agent take)")
 )
 
 var errRequestWaitTimeout = i18n.Errorf(tRequestTimeout)

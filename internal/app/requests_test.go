@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The round of a request (openspec/changes/tui-redesign design-agent.md 3 章, tasks 10.5):
@@ -167,5 +168,93 @@ func TestCheckOpenRequests(t *testing.T) {
 	three := append(open[:2:2], review.Request{Kind: "x", State: review.RequestQueued})
 	if err := review.CheckOpenRequests(three, review.RequestReview); !errors.Is(err, review.ErrTooManyRequests) {
 		t.Errorf("a fourth: %v", err)
+	}
+}
+
+// Two sessions of one client are one writer: when both take a request at once, only one
+// gets it (a second take by the same writer is refused, not taken again).
+func TestRequestTakeSameWriterOnce(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	line := f.lineThread(t)
+	req, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "reply", Threads: []string{line.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var wg sync.WaitGroup
+	errs := make([]error, 2)
+	for i := range errs {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			_, errs[i] = f.review.Take(ctx, pubMCP, req.ID)
+		}()
+	}
+	wg.Wait()
+	ok, taken := 0, 0
+	for _, err := range errs {
+		switch {
+		case err == nil:
+			ok++
+		case errors.Is(err, review.ErrRequestTaken):
+			taken++
+		}
+	}
+	if ok != 1 || taken != 1 {
+		t.Fatalf("two takes by one writer: %v, %v", errs[0], errs[1])
+	}
+	if _, err := f.review.Take(ctx, pubMCP, req.ID); !errors.Is(err, review.ErrRequestTaken) {
+		t.Errorf("a take after the take: %v", err)
+	}
+}
+
+// wait_for_review ends with "request" when the user asks while it waits, and not for a
+// request that was queued before it began.
+func TestWaitEndsOnRequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	line := f.lineThread(t)
+	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "reply", Threads: []string{line.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	res, err := f.query.Wait(ctx, pubMCP, f.change, time.Second, WaitOptions{AfterPublish: true})
+	if err != nil || res.Status != readmodel.WaitTimeout || res.Requests != 1 {
+		t.Fatalf("a request queued before the wait: %+v %v", res, err)
+	}
+	done := make(chan readmodel.WaitResult, 1)
+	go func() {
+		res, err := f.query.Wait(ctx, pubMCP, f.change, 20*time.Second, WaitOptions{AfterPublish: true})
+		if err != nil {
+			t.Error(err)
+		}
+		done <- res
+	}()
+	time.Sleep(300 * time.Millisecond)
+	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "review_note_unused"}); err == nil {
+		t.Fatal("an unknown kind was asked")
+	}
+	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "fix", Threads: []string{line.ID}}); err == nil {
+		t.Fatal("fix was asked before stage 11")
+	}
+	// Cancel the first and ask again: a new id while waiting.
+	rs, err := f.query.Requests(ctx, pubUser, f.change)
+	if err != nil || len(rs.Requests) != 1 {
+		t.Fatalf("requests: %+v %v", rs, err)
+	}
+	if _, err := f.review.Cancel(ctx, pubUser, rs.Requests[0].ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "reply", Threads: []string{line.ID}}); err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case res := <-done:
+		if res.Status != readmodel.WaitRequest || res.Requests != 1 || res.NextAction == "" {
+			t.Errorf("the wait = %+v", res)
+		}
+	case <-time.After(15 * time.Second):
+		t.Fatal("the wait did not end on the request")
 	}
 }

@@ -34,6 +34,9 @@ func waitNextAction(status string) string {
 // waitNextActionOf is the CLI's next action after the wait res, by the change's state when
 // it ended.
 func waitNextActionOf(res readmodel.WaitResult) string {
+	if res.Status == readmodel.WaitRequest {
+		return tWaitRequestNext.In(i18n.Default())
+	}
 	if res.External && res.ChangeState != string(review.StateClosed) {
 		return readmodel.NextActionOfCLI(readmodel.ChangeSummary{Role: string(review.RoleTheirs), State: res.ChangeState, Turn: res.Turn})
 	}

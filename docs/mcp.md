@@ -23,7 +23,7 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `reply` | 書く | 返信する |
 | `mark_addressed` | 書く | 対応済みにする (`commits` か `body` が要る) |
 | `request_review` | 書く | 直し終えて、ユーザーにレビューを頼む。コミットの trailer `Yugao-Thread: <id>` から修正コミットを結ぶ (trailer は `Co-Authored-By` と同じ最後の段落にまとめるとよい。別の段落でも、行の頭からその行だけなら読む) |
-| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800)。PR を出した変更では、`after_publish: true` でユーザーが指摘を渡すまで待つ |
+| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800)。どの結果にもその変更の待っている頼みごとの数 `requests` が付き、待っている間にユーザーが頼みごとを積むと `status: "request"` で返る (`wait_for_request` で読む)。PR を出した変更では、`after_publish: true` でユーザーが指摘を渡すまで待つ |
 | `draft_reply` | 書く | PR を出した変更の GitHub のスレッドに、返信を下書きする。ほかの人の PR では、位置を渡して差分の行にレビューの行のコメントも下書きする (下の「ほかの人の PR」)。GitHub に送るのは、ユーザーが TUI で選んで承認したときだけ。ユーザーが書いた返信の下書きは置き換えられない (`reply` でユーザーに伝える) |
 | `update_description` | 書く | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの**案を置くだけ**で、送らない (`discard: true` で案を消す。下の「[PR の題と本文の書き換え](#pr-の題と本文の書き換え)」) |
 | `sync_reviews` | 読む | PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub を読むだけで、書かない)。返すのは数と PR の様子だけで、他者の文は出さない。番は変えない |
