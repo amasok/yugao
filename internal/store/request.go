@@ -20,7 +20,8 @@ const requestCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT
   ifnull(CAST(note AS TEXT), ''), ifnull(CAST(threads AS TEXT), ''), ifnull(CAST(head_oid AS TEXT), ''),
   ifnull(CAST(state AS TEXT), ''), ifnull(CAST(taken_by AS TEXT), ''), ifnull(CAST(taken_at AS TEXT), ''),
   ifnull(CAST(worktree AS TEXT), ''), ifnull(CAST(result_oid AS TEXT), ''), ifnull(CAST(result_note AS TEXT), ''),
-  ifnull(CAST(created_by AS TEXT), ''), ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(updated_at AS TEXT), '')`
+  ifnull(CAST(created_by AS TEXT), ''), ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(updated_at AS TEXT), ''),
+  ifnull(CAST(accepted_oid AS TEXT), '')`
 
 // InsertRequest adds request r. Past review.MaxRequests in the store, the oldest ended
 // ones (done, failed, withdrawn, canceled) go.
@@ -75,8 +76,16 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 		var r review.Request
 		var chg, kind, ths, state, takenBy, takenAt, createdBy, createdAt, updatedAt string
 		if err := rows.Scan(&r.ID, &chg, &kind, &r.Note, &ths, &r.HeadOID, &state, &takenBy, &takenAt,
-			&r.Worktree, &r.ResultOID, &r.ResultNote, &createdBy, &createdAt, &updatedAt); err != nil {
+			&r.Worktree, &r.ResultOID, &r.ResultNote, &createdBy, &createdAt, &updatedAt, &r.AcceptedOID); err != nil {
 			return nil, err
+		}
+		// The oids and the path are an agent's to write (the .git directory): one not of its
+		// form is none.
+		if !review.ValidOID(r.ResultOID) {
+			r.ResultOID = ""
+		}
+		if !review.ValidOID(r.AcceptedOID) || r.AcceptedOID != r.ResultOID {
+			r.AcceptedOID = ""
 		}
 		r.Kind, r.State = review.RequestKind(kind), review.RequestState(state)
 		r.CreatedBy = actor.Actor(createdBy)
@@ -113,11 +122,32 @@ func (t *Tx) TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
   WHERE id = ? AND state = 'queued'`, string(by), fmtTime(now), fmtTime(now), id)
 }
 
-// FinishRequest ends request id with state and the agent's note when it is taken by `by`:
-// false when it is not.
-func (t *Tx) FinishRequest(id string, by actor.Actor, state review.RequestState, note string, now time.Time) (bool, error) {
-	return t.moveRequest(`UPDATE agent_requests SET state = ?, result_note = ?, updated_at = ?
-  WHERE id = ? AND state = 'taken' AND taken_by = ?`, string(state), nullString(note), fmtTime(now), id, string(by))
+// FinishRequest ends request id with state, the agent's note and, for a fix, the commit
+// yugao checked (resultOID, "" none) when it is taken by `by`: false when it is not.
+func (t *Tx) FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error) {
+	return t.moveRequest(`UPDATE agent_requests SET state = ?, result_note = ?, result_oid = ?, updated_at = ?
+  WHERE id = ? AND state = 'taken' AND taken_by = ?`, string(state), nullString(note), nullString(resultOID), fmtTime(now), id, string(by))
+}
+
+// SetRequestWorktree records the worktree yugao made for fix request id.
+func (t *Tx) SetRequestWorktree(id, path string) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE agent_requests SET worktree = ? WHERE id = ? AND kind = 'fix'`, nullString(path), id)
+	return err
+}
+
+// AcceptFix marks fix request id's commit oid accepted (the user's a) when it is done with
+// that commit: false when it is not.
+func (t *Tx) AcceptFix(id, oid string, now time.Time) (bool, error) {
+	return t.moveRequest(`UPDATE agent_requests SET accepted_oid = ?, updated_at = ?
+  WHERE id = ? AND kind = 'fix' AND state = 'done' AND result_oid = ? AND worktree IS NOT NULL`, oid, fmtTime(now), id, oid)
+}
+
+// DropFixWorktree forgets worktree path of change changeID's fix requests (thrown away):
+// their commits are no longer accepted.
+func (t *Tx) DropFixWorktree(changeID review.ChangeID, path string, now time.Time) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE agent_requests SET worktree = NULL, accepted_oid = NULL, updated_at = ?
+  WHERE change_id = ? AND kind = 'fix' AND worktree = ?`, fmtTime(now), changeID, path)
+	return err
 }
 
 // CancelRequest cancels request id when it is open (queued or taken): false when it is not.

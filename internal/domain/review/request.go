@@ -123,6 +123,8 @@ type Request struct {
 	TakenAt   time.Time
 	Worktree  string
 	ResultOID string
+	// AcceptedOID is the fix's commit the user accepted ("" none; only ResultOID).
+	AcceptedOID string
 	// ResultNote is the agent's own word on how it went (not checked by yugao).
 	ResultNote string
 	CreatedBy  actor.Actor

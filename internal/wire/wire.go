@@ -339,6 +339,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		verify = &verifiedLinks{v: keyAdapter{ak}, seen: map[string]bool{}}
 	}
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
+	rv.WithFixTrees(repo)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	s := &Services{Review: rv, Query: q, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
@@ -379,7 +380,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})
 	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
-		WithReviewers(o.reviewers).WithSendMode(o.sendMode)
+		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo)
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {

@@ -248,6 +248,19 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	if cur.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
 		return cur, changedAfterErr(err), nil
 	}
+	if ap.FixRequest != "" || len(ap.FixCommits) > 0 {
+		// The accepted fix (@f), read again from the store and checked again from the
+		// objects: its commit is what was approved, never another (design-agent.md 5.3).
+		fx, err := fixToPush(ctx, p.loc.fix, p.store, c, m)
+		switch {
+		case err != nil:
+			return cur, changedAfterErr(err), nil
+		case fx == nil:
+			cur.FixRequest, cur.FixCommits, cur.HeadOID = "", nil, ""
+		default:
+			cur.FixRequest, cur.FixCommits, cur.HeadOID = fx.req.ID, fx.info.CommitOIDs(), fx.info.OID
+		}
+	}
 	pushed := !ap.Push
 	for _, x := range approval {
 		if x.Kind == outbox.KindPush && x.State == outbox.Done {
@@ -268,6 +281,9 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	case pushed && gh == ap.HeadOID:
 		cur.GitHubOID = ap.GitHubOID
 	case !pushed && gh == ap.GitHubOID:
+	case ap.FixRequest != "" && !pushed:
+		// The pull request moved on from the head the fix was asked on.
+		return cur, review.ErrFixPRMoved.Error(), nil
 	default:
 		cur.GitHubOID = gh
 	}

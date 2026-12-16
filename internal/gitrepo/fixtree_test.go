@@ -62,6 +62,7 @@ func (f *fixRepo) commitIn(t *testing.T, files map[string]string, msg string) st
 }
 
 func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
+	t.Parallel()
 	f := newFixRepo(t, nil)
 	ctx := context.Background()
 	if !strings.HasSuffix(f.path, "yugao-fix-octo-hello-world-61") {
@@ -112,6 +113,7 @@ func TestFixWorktreeMadeCheckedAndRemoved(t *testing.T) {
 }
 
 func TestFixWorktreeRefusedWithFilterSettings(t *testing.T) {
+	t.Parallel()
 	t.Run("repository", func(t *testing.T) {
 		f := newFixRepo(t, nil)
 		gitIn(t, f.work, "config", "filter.x.smudge", "touch /tmp/never")
@@ -137,6 +139,7 @@ func TestFixWorktreeRefusedWithFilterSettings(t *testing.T) {
 }
 
 func TestFixDirtyRunsNoGitAfterCleanFilterAdded(t *testing.T) {
+	t.Parallel()
 	f := newFixRepo(t, nil)
 	ctx := context.Background()
 	f.add(t)
@@ -155,6 +158,7 @@ func TestFixDirtyRunsNoGitAfterCleanFilterAdded(t *testing.T) {
 }
 
 func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("a folder there", func(t *testing.T) {
 		f := newFixRepo(t, nil)
@@ -214,6 +218,7 @@ func TestFixWorktreeRefusesOtherPlaces(t *testing.T) {
 }
 
 func TestFixStateLimits(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	t.Run("not after the head", func(t *testing.T) {
 		f := newFixRepo(t, nil)
@@ -260,6 +265,7 @@ func TestFixStateLimits(t *testing.T) {
 }
 
 func TestFixWarnings(t *testing.T) {
+	t.Parallel()
 	ws := review.FixWarnings([]review.FixFile{
 		{Path: ".gitmodules", OldMode: "100644", NewMode: "100644"},
 		{Path: "run.sh", OldMode: "100644", NewMode: "100755"},

@@ -86,7 +86,7 @@
         "additionalProperties": false,
         "properties": {
           "commit": {
-            "description": "修正 (fix) の頼みごとのコミット。今はまだ使えない",
+            "description": "修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
             "type": "string"
           },
           "note": {

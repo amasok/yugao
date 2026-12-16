@@ -65,6 +65,12 @@ type RespondPayload struct {
 	// openspec/changes/i18n/design-github.md 2 章). Left out in English so approvals without
 	// it stay as before.
 	Lang string `json:"lang,omitempty"`
+	// FixRequest is the accepted fix (@f) whose commit HeadOID is (openspec/changes/tui-redesign
+	// design-send.md 2.3), and FixCommits its commits over GitHub's head, oldest first:
+	// approved with the whole. Left out without a fix, so that such an approval is the bytes
+	// it was before.
+	FixRequest string   `json:"fix_request,omitempty"`
+	FixCommits []string `json:"fix_commits,omitempty"`
 }
 
 // PushPayload is the push of an approval to respond.
@@ -82,6 +88,9 @@ func (p RespondPayload) whole(viewerID string) []any {
 		p.Branch, p.HeadOID, p.GitHubOID, p.Push, runs, viewerID}
 	if p.Mode != "" { // as it was before there was a send mode, when sent at once
 		w = append(w, "send_mode", p.Mode, p.PendingCommit)
+	}
+	if p.FixRequest != "" || len(p.FixCommits) > 0 { // as it was before there were fixes
+		w = append(w, "fix", p.FixRequest, p.FixCommits)
 	}
 	return w
 }
@@ -157,6 +166,9 @@ func RespondChangesIn(l i18n.Lang, k Kind, a, b RespondPayload) []string {
 	}
 	if a.Mode != b.Mode {
 		out = append(out, tChMode.In(l))
+	}
+	if a.FixRequest != b.FixRequest || fmt.Sprint(a.FixCommits) != fmt.Sprint(b.FixCommits) {
+		out = append(out, tChFix.In(l))
 	}
 	if a.PendingCommit != b.PendingCommit {
 		out = append(out, tChPendingReview.In(l))
@@ -340,6 +352,9 @@ func NewRespondApproval(a RespondApproval) ([]Op, error) {
 	}
 	if !whole.Push {
 		whole.PushRuns = ""
+	}
+	if (whole.FixRequest != "") != (len(whole.FixCommits) > 0) || (whole.FixRequest != "" && !whole.Push) {
+		return nil, fmt.Errorf("outbox: a fix without its push or its commits")
 	}
 	pending := whole.IsPending()
 	switch {

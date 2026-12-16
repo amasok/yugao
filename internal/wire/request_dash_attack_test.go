@@ -2,6 +2,8 @@ package wire
 
 import (
 	"errors"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -136,8 +138,21 @@ func TestAttackRequestWritersAndCancel(t *testing.T) {
 	if _, err := f.s.Review.Request(ctx, user, app.RequestInput{Change: f.change, Kind: "review"}); err == nil {
 		t.Error("a review of one's own PR was queued")
 	}
-	if _, err := f.s.Review.Request(ctx, user, app.RequestInput{Change: f.change, Kind: "fix", Threads: []string{line.ID}}); err == nil {
-		t.Error("a fix was queued (stage 11)")
+	// A fix makes its worktree in the repository's .worktrees/ (stage 11); canceled, the
+	// worktree stays till it is thrown away, which an open one refuses.
+	fix, err := f.s.Review.Request(ctx, user, app.RequestInput{Change: f.change, Kind: "fix", Threads: []string{line.ID}})
+	if err != nil {
+		t.Fatalf("a fix: %v", err)
+	}
+	sep := string(filepath.Separator)
+	if !strings.Contains(fix.Worktree, sep+".worktrees"+sep+"yugao-fix-octo-hello-") {
+		t.Fatalf("the fix's worktree = %q", fix.Worktree)
+	}
+	if fi, err := os.Lstat(filepath.Join(fix.Worktree, ".git")); err != nil || !fi.Mode().IsRegular() {
+		t.Fatalf("the fix's worktree is not made: %v", err)
+	}
+	if err := f.s.Review.DiscardFix(ctx, user, fix.ID); !errors.Is(err, review.ErrFixStillOpen) {
+		t.Errorf("an open fix thrown away: %v", err)
 	}
 	cs := f.openCross(t)
 	if err := cs.Cross.Register(ctx, user, []app.RegisteredRepo{{Name: "repo", GitHub: "octo/hello"}}); err != nil {
@@ -145,6 +160,18 @@ func TestAttackRequestWritersAndCancel(t *testing.T) {
 	}
 	if _, err := f.s.Review.Cancel(ctx, user, req.ID); err != nil {
 		t.Fatalf("cancel: %v", err)
+	}
+	if _, err := f.s.Review.Cancel(ctx, user, fix.ID); err != nil {
+		t.Fatalf("cancel the fix: %v", err)
+	}
+	if _, err := os.Lstat(fix.Worktree); err != nil {
+		t.Errorf("the canceled fix's worktree is gone: %v", err)
+	}
+	if err := f.s.Review.DiscardFix(ctx, user, fix.ID); err != nil {
+		t.Errorf("throw the fix away: %v", err)
+	}
+	if _, err := os.Lstat(fix.Worktree); !os.IsNotExist(err) {
+		t.Errorf("the fix's worktree stays after x: %v", err)
 	}
 	if rows := reqRows(f.crossRepos(t, cs), time.Now()); len(rows) != 0 {
 		t.Errorf("a canceled request is on the dashboard: %+v", rows)

@@ -606,6 +606,9 @@ WHERE substr(written_by, 1, 5) <> 'user:' AND (picked = 1 OR memo = 1);`,
 CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
 ALTER TABLE agent_messages ADD COLUMN request_id TEXT;
 ALTER TABLE gh_replies ADD COLUMN request_id TEXT;`,
+	// 20: the fix's commit the user accepted (@f, openspec/changes/tui-redesign
+	// design-agent.md 5.3): the push of the confirmation to respond is made of it.
+	`ALTER TABLE agent_requests ADD COLUMN accepted_oid TEXT;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

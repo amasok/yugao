@@ -202,7 +202,7 @@ type FinishRequestInput struct {
 	Request string `json:"request" jsonschema:"あなたが受け取った頼みごとの id"`
 	Result  string `json:"result" jsonschema:"done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか"`
 	Note    string `json:"note,omitempty" jsonschema:"ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る"`
-	Commit  string `json:"commit,omitempty" jsonschema:"修正 (fix) の頼みごとのコミット。今はまだ使えない"`
+	Commit  string `json:"commit,omitempty" jsonschema:"修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする"`
 }
 
 // ToolNames are the tools, in the order they are added, when [mcp] repos is empty.
@@ -389,13 +389,14 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"ユーザーが渡したスレッドと会話・行の下書きだけを出し、ほかは hidden に数だけ。受け入れ・捨てるのはユーザーだけ。" + trustNote},
 		false, s.listDrafts)
 	addTool(s, srv, &mcp.Tool{Name: "wait_for_request", Annotations: read,
-		Description: "ユーザーが TUI であなたたち agent に頼んだこと (スレッドへの返信案・PR のレビュー) が来るまで待つ (timeout_sec、既定 300、1〜600)。" +
+		Description: "ユーザーが TUI であなたたち agent に頼んだこと (スレッドへの返信案・指摘の修正・PR のレビュー) が来るまで待つ (timeout_sec、既定 300、1〜600)。" +
 			"来たら status: queued と、待っている頼みごとの一覧 (id・kind (種類)・pr・note (ユーザーの一言)・threads) を返す。時間切れは timeout。" +
 			"受け取るのは take_request で。返事は draft_reply・propose_review に request を付けて置き、終わったら finish_request。"},
 		false, s.waitForRequest)
 	addTool(s, srv, &mcp.Tool{Name: "take_request", Annotations: write,
 		Description: "待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る (1 つだけが受け取る)。" +
-			"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ)。書き手はこのサーバーで、引数では選べない。" + trustNote},
+			"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ)。書き手はこのサーバーで、引数では選べない。" +
+			"修正 (kind: fix) は yugao が作った worktree (worktree) とブランチ (branch) で直してコミットし、finish_request の commit に渡す (push はしない。push するのはユーザーの承認のあと yugao)。" + trustNote},
 		true, s.takeRequest)
 	addTool(s, srv, &mcp.Tool{Name: "finish_request", Annotations: write,
 		Description: "受け取った頼みごとを終える: result は done・failed・withdraw (取り下げる)。note (4 KiB まで) はユーザーに見せる一言。" +

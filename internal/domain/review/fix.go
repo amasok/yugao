@@ -54,6 +54,8 @@ var (
 	ErrFixNotAcceptable   = i18n.Errorf(tFixNotAcceptable)
 	tFixDirty             = i18n.New("書きかけがあります (コミットしたものだけを使います)", "there are changes not committed (only what is committed is used)")
 	ErrFixDirty           = i18n.Errorf(tFixDirty)
+	tFixStillOpen         = i18n.New("agent が作業中の修正の worktree は捨てられません (先に c で取り消す)", "the worktree of a fix the agent is on is not thrown away (c cancels it first)")
+	ErrFixStillOpen       = i18n.Errorf(tFixStillOpen)
 	tFixNotFix            = i18n.New("修正 (@f) の頼みごとではありません", "not a fix request (@f)")
 	ErrFixNotFix          = i18n.Errorf(tFixNotFix)
 	tFixWorktreeUntracked = i18n.New(".worktrees/ を .gitignore に足してください (git add -A で巻き込みます)", "add .worktrees/ to .gitignore (git add -A would take it in)")

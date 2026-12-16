@@ -44,9 +44,6 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 	if !review.ValidRequestKind(kind) {
 		return review.Request{}, inputErr("kind", review.ErrRequestKind)
 	}
-	if kind == review.RequestFix {
-		return review.Request{}, inputErr("kind", review.ErrRequestFixNotYet)
-	}
 	if err := review.ValidateRequestNote(in.Note); err != nil {
 		return review.Request{}, inputErr("note", err)
 	}
@@ -77,6 +74,13 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 	if err != nil {
 		return review.Request{}, err
 	}
+	// A fix asks in a worktree yugao makes first: not made, not asked (design-agent.md 3 章).
+	worktree, made, fixHead := "", false, ""
+	if kind == review.RequestFix {
+		if worktree, made, fixHead, err = r.makeFixWorktree(ctx, by, id, ths, in.Note); err != nil {
+			return review.Request{}, err
+		}
+	}
 	var out review.Request
 	err = r.store.Update(ctx, func(tx Tx) error {
 		c, err := tx.Change(id)
@@ -104,6 +108,16 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		if err := tx.InsertRequest(req); err != nil {
 			return err
 		}
+		if worktree != "" {
+			// The head the worktree was made at is the one asked on (the change read again).
+			if req.HeadOID != fixHead {
+				return ErrChanged
+			}
+			if err := tx.SetRequestWorktree(reqID, worktree); err != nil {
+				return err
+			}
+			req.Worktree = worktree
+		}
 		body := in.Note
 		if body == "" {
 			body = "@" + string(kind)
@@ -119,7 +133,30 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		out = req
 		return nil
 	})
+	if err != nil && made {
+		// Not asked: the worktree made for it goes (nothing records it).
+		if c, m, ok := r.changeAndMeta(ctx, id); ok {
+			if path, branch, perr := fixPlace(r.fix, c, m); perr == nil && path == worktree {
+				_ = r.fix.RemoveFixWorktree(ctx, path, branch)
+			}
+		}
+	}
 	return out, err
+}
+
+// changeAndMeta reads change id and the repository (false when they cannot be read).
+func (r *Review) changeAndMeta(ctx context.Context, id review.ChangeID) (review.Change, review.RepoMeta, bool) {
+	var c review.Change
+	var m review.RepoMeta
+	err := r.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		if c, err = tx.Change(id); err != nil {
+			return err
+		}
+		m, _, err = tx.RepoMeta()
+		return err
+	})
+	return c, m, err == nil
 }
 
 // handRequestThreads shows the agent the GitHub comments of threads ths of change c, as a
@@ -245,6 +282,37 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 	if err := review.ValidateRequestResult(in.Note); err != nil {
 		return review.Request{}, inputErr("note", err)
 	}
+	// A fix's commit is checked before the transaction (git reads the objects): the request
+	// as read then, and read again in the transaction.
+	var before review.Request
+	if err := r.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		before, err = requestOf(tx, in.Request)
+		return err
+	}); err != nil {
+		return review.Request{}, err
+	}
+	if err := before.CheckFinish(by); err != nil {
+		return review.Request{}, err
+	}
+	commit, note, refused := "", in.Note, ""
+	if in.Commit != "" {
+		if before.Kind != review.RequestFix {
+			return review.Request{}, inputErr("commit", review.ErrRequestCommit)
+		}
+		if state == review.RequestDone {
+			why, err := r.checkFinishFix(ctx, before, in.Commit)
+			if err != nil {
+				return review.Request{}, err
+			}
+			if why != "" {
+				// Not checked out: the request fails, with why (design-agent.md 5.2).
+				state, note, refused = review.RequestFailed, fixFailNote(why, in.Note), why
+			} else {
+				commit = in.Commit
+			}
+		}
+	}
 	var out review.Request
 	err := r.store.Update(ctx, func(tx Tx) error {
 		cur, err := requestOf(tx, in.Request)
@@ -254,13 +322,10 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 		if err := cur.CheckFinish(by); err != nil {
 			return err
 		}
-		if in.Commit != "" {
-			if cur.Kind != review.RequestFix {
-				return inputErr("commit", review.ErrRequestCommit)
-			}
-			return inputErr("commit", review.ErrRequestFixNotYet)
+		if cur.Worktree != before.Worktree || cur.HeadOID != before.HeadOID {
+			return ErrChanged
 		}
-		ok, err := tx.FinishRequest(in.Request, by, state, in.Note, r.now())
+		ok, err := tx.FinishRequest(in.Request, by, state, note, commit, r.now())
 		if err != nil {
 			return err
 		}
@@ -270,6 +335,9 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 		out, err = requestOf(tx, in.Request)
 		return err
 	})
+	if err == nil && refused != "" {
+		return out, inputErr("commit", i18n.Errorf(tFixRefused, refused))
+	}
 	return out, err
 }
 
