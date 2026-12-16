@@ -57,6 +57,8 @@ type fakeChange struct {
 	// msgs and drafts are the conversation and the drafts (agent.go's agent tab).
 	msgs   []readmodel.Message
 	drafts []readmodel.DraftItem
+	// reqs are the change's requests to the agents (ask_agent.go).
+	reqs []readmodel.Request
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -172,6 +174,19 @@ func (q *fakeQuery) Drafts(_ context.Context, viewer actor.Actor, ref string) (r
 		return readmodel.Drafts{}, err
 	}
 	return readmodel.Drafts{SchemaVersion: 1, ChangeID: ref, Drafts: append([]readmodel.DraftItem{}, c.drafts...)}, nil
+}
+
+func (q *fakeQuery) Requests(_ context.Context, viewer actor.Actor, ref string) (readmodel.Requests, error) {
+	if viewer != me {
+		return readmodel.Requests{}, fmt.Errorf("requests read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Requests{}, err
+	}
+	return readmodel.Requests{SchemaVersion: 1, Requests: append([]readmodel.Request{}, c.reqs...)}, nil
 }
 
 func (q *fakeQuery) OpenspecFile(_ context.Context, viewer actor.Actor, ref, name, file string) (readmodel.OpenspecContent, error) {

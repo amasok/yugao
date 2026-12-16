@@ -74,7 +74,31 @@ type CrossSummary struct {
 	// DashMany: the changes read have more than MaxDashThreads threads, and none of them
 	// has its counts (States, Drafts, Proposals) made.
 	DashMany bool
+	// Requests are the requests to the agents, the newest first (at most
+	// MaxCrossRequests): the dashboard's section 4 (openspec/changes/tui-redesign
+	// design-agent.md 4 章).
+	Requests []CrossRequest
 }
+
+// CrossRequest is a request to the agents as the dashboard reads it from a store opened
+// only to read: its values are as the store holds them, cut in the SQL, and are checked
+// when shown (readmodel), never trusted.
+type CrossRequest struct {
+	ID, ChangeID string
+	PRNumber     int64
+	Title        string // the change's
+	Kind, State  string
+	// Note is the user's note, ResultNote the agent's word on how it went (cut to
+	// MaxCrossText characters).
+	Note, ResultNote     string
+	Threads              int64
+	CreatedAt, UpdatedAt time.Time
+	// Waiting is how many proposals tied to it wait for the user to accept them.
+	Waiting int64
+}
+
+// MaxCrossRequests is how many requests of one store the dashboard reads, the newest.
+const MaxCrossRequests = 30
 
 // CrossTheirs is an open change of another person's pull request as the cross-repo view
 // reads it from a store opened only to read. Its values are as the store holds them, cut

@@ -22,10 +22,13 @@ const (
 	DashReview DashSection = 1 // レビュー待ち: other people's pull requests asked of you, and those under review
 	DashMine   DashSection = 2 // 自分の PR: your open pull requests, in yugao or not
 	DashLocal  DashSection = 3 // ローカルの変更: your changes before a pull request, and the planned branches
+	// 承認待ち: what the agents were asked and what they brought back, and the approvals
+	// sending or stuck (design-agent.md 4 章).
+	DashApprovals DashSection = 4
 )
 
 // DashSections are the sections of DashRows, in their order.
-var DashSections = []DashSection{DashReview, DashMine, DashLocal}
+var DashSections = []DashSection{DashReview, DashMine, DashLocal, DashApprovals}
 
 // DashKind is what a row of the dashboard is made of (what enter does on it).
 type DashKind string
@@ -36,7 +39,15 @@ const (
 	DashChange  DashKind = "change"  // one of your changes (Change)
 	DashMinePR  DashKind = "mine"    // one of your pull requests yugao has no change of (Mine)
 	DashPlanned DashKind = "planned" // a planned branch (Plan)
+	DashRequest DashKind = "request" // a request to the agents (Request), section 4
+	// DashApproval is one of your changes whose approval is being sent, held or failed, or
+	// with a rewrite of the PR proposed (Change), section 4: approval list's row.
+	DashApproval DashKind = "approval"
 )
+
+// requestShownFor is how long an ended request (done, failed, withdrawn) stays in section
+// 4 with nothing waiting in it.
+const requestShownFor = 24 * time.Hour
 
 // DashRow is a row of the dashboard. The texts are those of the rows it is made of,
 // made safe there (termsafe).
@@ -66,17 +77,22 @@ type DashRow struct {
 	Many bool
 
 	// The row it is made of: one of them, by Kind.
-	Other  *OtherPR
-	Theirs *TheirsRow
-	Change *CrossRow
-	Mine   *MinePR
-	Plan   *PlannedRow
+	Other   *OtherPR
+	Theirs  *TheirsRow
+	Change  *CrossRow
+	Mine    *MinePR
+	Plan    *PlannedRow
+	Request *CrossRequest
 }
 
 // ID names the row among the dashboard's: the same row read again has the same ID.
 func (r DashRow) ID() string {
 	switch r.Kind {
-	case DashChange, DashTheirs:
+	case DashRequest:
+		if r.Request != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID)
+		}
+	case DashChange, DashTheirs, DashApproval:
 		return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.ChangeID)
 	case DashPlanned:
 		if r.Plan != nil {
@@ -168,6 +184,25 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 		for _, c := range cr.Closed {
 			add(c, true)
 		}
+		for j := range cr.Requests {
+			q := cr.Requests[j]
+			if !q.Open() && q.Waiting == 0 &&
+				(q.State == string(review.RequestCanceled) || cr.ReadAt.Sub(q.UpdatedAt) >= requestShownFor) {
+				continue
+			}
+			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashRequest, Key: k,
+				Repo: cr.Name, Number: q.PR, Title: q.Title, Updated: q.UpdatedAt, ChangeID: q.ChangeID,
+				Proposals: q.Waiting, Request: &q})
+		}
+		for _, c := range cr.Rows {
+			if c.OpsFailed == 0 && c.OpsHeld == 0 && c.OpsPending == 0 && !c.Edit {
+				continue
+			}
+			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,
+				Repo: cr.Name, Number: c.PRNumber, Title: c.Title, Head: c.Head, Updated: c.Updated, Checks: c.Checks,
+				Turn: c.Turn, ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals,
+				Many: cr.DashMany, Change: &c})
+		}
 	}
 	for i := range mine {
 		p := mine[i]
@@ -196,8 +231,13 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		return cmp.Or(cmp.Compare(b.States.Unreplied, a.States.Unreplied), cmp.Compare(b.States.New, a.States.New))
 	}
 	byTurn := func(a, b DashRow) int { return cmp.Compare(turnRank(a), turnRank(b)) }
+	byKind := func(a, b DashRow) int { return cmp.Compare(approvalRank(a), approvalRank(b)) }
 	var keys []func(a, b DashRow) int
 	switch {
+	case sec == DashApprovals && !alt:
+		keys = []func(a, b DashRow) int{byKind, byUpdate}
+	case sec == DashApprovals:
+		keys = []func(a, b DashRow) int{byUpdate}
 	case sec == DashReview && !alt, sec == DashMine && alt, sec == DashLocal && alt:
 		keys = []func(a, b DashRow) int{byUpdate}
 	case sec == DashLocal:
@@ -213,6 +253,21 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		}
 		return cmp.Compare(a.ID(), b.ID())
 	})
+}
+
+// approvalRank is a row's place in section 4: a request open, one with proposals waiting,
+// one ended, then the approvals.
+func approvalRank(r DashRow) int {
+	q := r.Request
+	switch {
+	case q == nil:
+		return 3
+	case q.Open():
+		return 0
+	case q.Waiting > 0:
+		return 1
+	}
+	return 2
 }
 
 // turnRank is a row's place by whose turn it is: yours, the agent's, then the rest.

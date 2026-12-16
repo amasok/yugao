@@ -218,7 +218,9 @@ type CrossModel struct {
 	wk         *webKeys   // the key screen of the browser's approvals (W)
 	dash       *DashModel // the dashboard (dash.go): nil till d opens it
 	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
-	enterTab  tabKind
+	enterTab tabKind
+	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
+	enterAsk  bool
 	help      bool
 	pick      *regPickState
 	mig       *migState
@@ -628,6 +630,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.peekTick(msg)
 	case peekOpenedMsg:
 		return c, c.peekOpened(msg)
+	case dashCanceledMsg:
+		return c, c.dashCanceled(msg)
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:

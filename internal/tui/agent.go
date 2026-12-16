@@ -29,6 +29,7 @@ var (
 	tConvPoints     = i18n.New("%s:%d を指す", "points at %s:%d")
 	tConvDiscarded  = i18n.New("✗ 捨てた提案", "✗ a proposal thrown away")
 	tConvEdited     = i18n.New("直して受け入れた提案 (もとの文)", "a proposal edited and accepted (the agent's text)")
+	tConvRequested  = i18n.New("@ agent に頼んだ", "@ asked the agent")
 	tConvWaiting    = i18n.New("受け入れ待ち", "waiting")
 	tConvAccepted   = i18n.New("✓ 受け入れた", "✓ accepted")
 	tConvWhole      = i18n.New("レビュー全体のコメント", "the review's body")
@@ -60,6 +61,7 @@ type convState struct {
 	change    string // the change it is of: another's is not shown
 	msgs      []readmodel.Message
 	drafts    []readmodel.DraftItem
+	reqs      []readmodel.Request // the change's requests to the agents, in the order asked
 	err       string
 }
 
@@ -67,6 +69,7 @@ type convMsg struct {
 	key    string
 	msgs   readmodel.Messages
 	drafts readmodel.Drafts
+	reqs   readmodel.Requests
 	err    error
 }
 
@@ -92,7 +95,11 @@ func (m *Model) loadConv() tea.Cmd {
 			return convMsg{key: key, err: err}
 		}
 		ds, err := q.Drafts(m.ctx, me, id)
-		return convMsg{key: key, msgs: ms, drafts: ds, err: err}
+		if err != nil {
+			return convMsg{key: key, err: err}
+		}
+		rs, err := q.Requests(m.ctx, me, id)
+		return convMsg{key: key, msgs: ms, drafts: ds, reqs: rs, err: err}
 	}
 }
 
@@ -109,7 +116,7 @@ func (m *Model) gotConv(msg convMsg) tea.Cmd {
 		m.conv.err = errText(msg.err)
 		return nil
 	}
-	m.conv.msgs, m.conv.drafts = msg.msgs.Messages, msg.drafts.Drafts
+	m.conv.msgs, m.conv.drafts, m.conv.reqs = msg.msgs.Messages, msg.drafts.Drafts, msg.reqs.Requests
 	return nil
 }
 
@@ -230,6 +237,8 @@ func (m *Model) messageLines(msg readmodel.Message, w int) []string {
 		head += "  " + tConvDiscarded.In(m.lang)
 	case "edited":
 		head += "  " + tConvEdited.In(m.lang)
+	case "request":
+		head += "  " + tConvRequested.In(m.lang)
 	}
 	out := []string{stHeader.Render(cut(head, w))}
 	if msg.Path != "" && msg.Line > 0 {

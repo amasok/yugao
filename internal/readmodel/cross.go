@@ -87,6 +87,9 @@ type CrossRepo struct {
 	// Closed are one's own closed changes, the newest first (review.MaxCrossClosed), their
 	// State "closed" and no counts: the dashboard's is:closed (tui-redesign stage 8).
 	Closed []CrossRow `json:"-"`
+	// Requests are the requests to the agents, the newest first (CrossRequestsOf): the
+	// dashboard's section 4 (tui-redesign stage 10).
+	Requests []CrossRequest `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.

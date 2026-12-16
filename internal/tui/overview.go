@@ -76,7 +76,11 @@ func (m *Model) overviewKeys() string {
 	if m.ov == nil {
 		return m.overviewKeysBase()
 	}
-	return m.withAsk(m.overviewKeysBase())
+	keys := m.overviewKeysBase()
+	if askable(m.lang, m.ov) == "" && m.opt.Review != nil {
+		keys += "  " + tAskKey.In(m.lang)
+	}
+	return m.withAsk(keys)
 }
 
 func (m *Model) overviewKeysBase() string {
@@ -383,7 +387,7 @@ func reflow(lines []string, w int) []string {
 // the local threads.
 func (m *Model) overviewRight(w int) []string {
 	ov := m.ov
-	var body []string
+	body := m.askBox(w, m.opt.Now())
 	published := ov.State == "published"
 	if published {
 		if ov.PRURL != "" {
@@ -540,6 +544,8 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "A":
 		return m.askChange()
+	case "@":
+		return m.openAsk("")
 	}
 	if m.ov != nil {
 		if cmd, ok := m.ghOverviewKey(o, s); ok {
