@@ -282,3 +282,27 @@ func TestFixWarnings(t *testing.T) {
 		t.Fatalf("got %s", s)
 	}
 }
+
+// Attributes the agent may write (the common directory's info/attributes) do not hide a
+// binary file's mark.
+func TestFixStateBinaryDespiteAttributes(t *testing.T) {
+	t.Parallel()
+	f := newFixRepo(t, nil)
+	f.add(t)
+	oid := f.commitIn(t, map[string]string{"blob.bin": "a\x00b\x00c\n"}, "binary")
+	writeFile(t, filepath.Join(f.work, ".git", "info", "attributes"), "* diff\n")
+	info, err := f.repo.FixState(context.Background(), f.head, oid, review.FixBranch(61))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(info.Files) != 1 || !info.Files[0].Binary {
+		t.Fatalf("files = %+v", info.Files)
+	}
+	found := false
+	for _, w := range info.Warns {
+		found = found || w.Why == review.FixWhyBinary
+	}
+	if !found {
+		t.Fatalf("warns = %+v", info.Warns)
+	}
+}

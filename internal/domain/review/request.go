@@ -123,6 +123,8 @@ type Request struct {
 	ResultOID string
 	// AcceptedOID is the fix's commit the user accepted ("" none; only ResultOID).
 	AcceptedOID string
+	// PushedOID is the accepted commit once pushed ("" not yet; only AcceptedOID).
+	PushedOID string
 	// ResultNote is the agent's own word on how it went (not checked by yugao).
 	ResultNote string
 	CreatedBy  actor.Actor

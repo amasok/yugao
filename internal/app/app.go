@@ -226,6 +226,7 @@ type Tx interface {
 	// The fixes' (@f): the worktree made, the commit accepted, the worktree thrown away.
 	SetRequestWorktree(id, path string) error
 	AcceptFix(id, oid string, now time.Time) (bool, error)
+	FixPushed(id, oid string, now time.Time) error
 	DropFixWorktree(changeID review.ChangeID, path string, now time.Time) error
 	CancelRequest(id string, now time.Time) (bool, error)
 	TouchRequest(id string, by actor.Actor, now time.Time) error

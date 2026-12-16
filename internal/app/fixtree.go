@@ -406,7 +406,8 @@ func fixToPushOf(ctx context.Context, g FixGit, rs []review.Request, c review.Ch
 			break
 		}
 	}
-	if req == nil || req.AcceptedOID == "" || req.State != review.RequestDone {
+	if req == nil || req.AcceptedOID == "" || req.State != review.RequestDone || req.PushedOID != "" {
+		// None accepted, or pushed already: nothing to push (nor to check again).
 		return nil, nil
 	}
 	if err := checkFixChange(c, m); err != nil {
@@ -426,6 +427,24 @@ func fixToPushOf(ctx context.Context, g FixGit, rs []review.Request, c review.Ch
 	f := &fixPush{req: *req, info: info, path: path}
 	f.dirty, f.dirtyErr = g.FixDirty(ctx, path)
 	return f, nil
+}
+
+// fixWasPushed reports whether change c's fix request id was pushed with commit oid.
+func fixWasPushed(ctx context.Context, store ReadStore, c review.Change, id, oid string) (bool, error) {
+	if id == "" || oid == "" {
+		return false, nil
+	}
+	var done bool
+	err := store.View(ctx, func(tx ReadTx) error {
+		rs, err := tx.Requests(c.ID)
+		for _, r := range rs {
+			if r.ID == id && r.PushedOID == oid {
+				done = true
+			}
+		}
+		return err
+	})
+	return done, err
 }
 
 // fixPushed reports whether GitHub's head gh has fix oid already (pushed, and maybe more

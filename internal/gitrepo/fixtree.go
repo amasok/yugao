@@ -121,6 +121,33 @@ func (r *Repo) checkFixPlace(path string) (string, error) {
 	return wt.GitDir, nil
 }
 
+// forgetFix removes git's record of the fix's worktree path (<common>/worktrees/<its
+// name>) when path is not there and the record is of path: only that one, never another
+// worktree's (git worktree prune would forget every worktree whose folder is away, a
+// disk unplugged say). The record is refused (review.ErrFixPlaceTaken) when it is of
+// another place.
+func (r *Repo) forgetFix(path string) error {
+	adm := filepath.Join(r.common, "worktrees", filepath.Base(path))
+	if _, err := os.Lstat(adm); errors.Is(err, os.ErrNotExist) {
+		return nil
+	} else if err != nil {
+		return err
+	}
+	if _, err := os.Lstat(path); err == nil {
+		return nil // there: checkFixPlace looks at it
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	if !plainDir(adm) {
+		return review.ErrFixPlaceTaken(path)
+	}
+	b, err := readSmall(filepath.Join(adm, "gitdir"))
+	if err != nil || strings.TrimSpace(string(b)) != filepath.Join(path, ".git") {
+		return review.ErrFixPlaceTaken(path)
+	}
+	return os.RemoveAll(adm)
+}
+
 // fixPath checks that path is <top>/.worktrees/yugao-fix-…, <top>/.worktrees a plain
 // folder of the user's when it is there.
 func (r *Repo) fixPath(path string) error {
@@ -181,8 +208,9 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 		return err
 	}
 	defer done()
-	// A stale record of a worktree once there would make git name the new one otherwise.
-	if _, err := f.local(ctx, r.common, "worktree", "prune"); err != nil {
+	// A stale record of the worktree once there would make git name the new one otherwise:
+	// that one record only is forgotten.
+	if err := r.forgetFix(path); err != nil {
 		return err
 	}
 	if _, err := os.Lstat(filepath.Join(r.common, "worktrees", filepath.Base(path))); err == nil {
@@ -236,14 +264,14 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string) error
 	} else if key != "" {
 		return review.ErrFixSettings(key)
 	}
+	if err := r.forgetFix(path); err != nil {
+		return err
+	}
 	f, done, err := r.newFFRun()
 	if err != nil {
 		return err
 	}
 	defer done()
-	if _, err := f.local(ctx, r.common, "worktree", "prune"); err != nil {
-		return err
-	}
 	if _, err := r.BranchOID(ctx, branch); err != nil {
 		return nil // gone already
 	}
@@ -335,7 +363,8 @@ func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (revie
 		info.Commits = append(info.Commits, review.Commit{OID: oid, Subject: subj})
 	}
 	diffArgs := []string{"diff", "--no-ext-diff", "--no-textconv", "--no-renames", "--no-color"}
-	raw, err := f.local(ctx, r.common, append(diffArgs, "--raw", "-z", "--end-of-options", head, commit, "--")...)
+	// Whole oids: the sizes read below are by whole oid.
+	raw, err := f.local(ctx, r.common, append(diffArgs, "--raw", "--no-abbrev", "-z", "--end-of-options", head, commit, "--")...)
 	if err != nil {
 		return info, err
 	}
@@ -362,12 +391,26 @@ func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (revie
 	if err := review.CheckFixSize(count, len(info.Files), info.DiffBytes); err != nil {
 		return info, err
 	}
+	// Binary as Diff finds it too: the common directory's info/attributes and
+	// core.attributesFile (which an agent may write) could make a binary file's numstat look
+	// like text; Diff reads no attribute at all.
+	shown, err := r.Diff(ctx, head, commit)
+	if err != nil {
+		return info, err
+	}
+	binary := map[string]bool{}
+	for _, x := range shown {
+		if x.Binary {
+			binary[x.Path] = true
+		}
+	}
 	var blobs []string
 	for i := range info.Files {
 		x := &info.Files[i]
 		if s, ok := stats[x.Path]; ok {
 			x.Added, x.Deleted, x.Binary = s.added, s.deleted, s.binary
 		}
+		x.Binary = x.Binary || binary[x.Path]
 		if x.NewMode != "" && x.NewMode != "160000" {
 			blobs = append(blobs, x.NewOID)
 		}

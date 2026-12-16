@@ -242,7 +242,7 @@ func sumFile(t *testing.T, path string) string {
 
 // undoLastMigration takes out of a store what the last migration (20, the fix accepted,
 // tui-redesign stage 11) added, so that one set to the version before migrates again.
-const undoLastMigration = `ALTER TABLE agent_requests DROP COLUMN accepted_oid`
+const undoLastMigration = `ALTER TABLE agent_requests DROP COLUMN accepted_oid; ALTER TABLE agent_requests DROP COLUMN pushed_oid`
 
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).

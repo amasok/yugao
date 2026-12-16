@@ -35,6 +35,8 @@ type Request struct {
 	// accepted it (it is pushed from the confirmation to send).
 	ResultOID string `json:"result_oid,omitempty"`
 	Accepted  bool   `json:"accepted,omitempty"`
+	// Pushed: the accepted commit was pushed.
+	Pushed bool `json:"pushed,omitempty"`
 	// ResultNote is the agent's own word on how it went: not checked by yugao.
 	ResultNote termsafe.Text `json:"result_note,omitempty"`
 	// Stale: taken, and nothing moved for 30 minutes (maybe stuck: the user may cancel it).
@@ -61,6 +63,7 @@ func RequestOf(r review.Request, pr int, now time.Time) Request {
 	if review.ValidOID(r.ResultOID) {
 		out.ResultOID = r.ResultOID
 		out.Accepted = r.AcceptedOID == r.ResultOID
+		out.Pushed = out.Accepted && r.PushedOID == r.ResultOID
 	}
 	if !r.TakenAt.IsZero() {
 		at := r.TakenAt.UTC()

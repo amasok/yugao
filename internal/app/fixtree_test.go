@@ -284,6 +284,20 @@ func TestFixPushedFromTheConfirmation(t *testing.T) {
 	if f.git.oid("feat/x") != head || f.git.oid("yugao/fix-1") != oid {
 		t.Fatalf("local %s fix %s", f.git.oid("feat/x"), f.git.oid("yugao/fix-1"))
 	}
+	// Pushed, it is so recorded: its branch moving on, or the pull request rebased, does
+	// not stop the next confirmation, and it is not pushed again.
+	rs, err := f.query.Requests(ctx, pubUser, f.change)
+	if err != nil || len(rs.Requests) != 1 || !rs.Requests[0].Pushed {
+		t.Fatalf("requests = %+v %v", rs, err)
+	}
+	f.git.commit("yugao/fix-1", "more on the fix's branch")
+	f.git.setBranch("rebased", f.git.oid("main"))
+	rebased := f.git.commit("rebased", "rebased")
+	f.git.setBranch("feat/x", rebased)
+	f.remote.setBranch("feat/x", rebased)
+	if pv := f.prepareRespond(t); pv.Fix != nil || pv.Push {
+		t.Fatalf("after the push: fix %+v push %v", pv.Fix, pv.Push)
+	}
 }
 
 // The marks (⚠) and the changes not committed are the confirmation's first warnings.

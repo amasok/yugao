@@ -48,11 +48,12 @@ var (
 	tDashResNoStore   = i18n.New("このリポジトリの store を開けません", "this repository's store cannot be opened")
 	errDashResNoRead  = i18n.Errorf(tDashResNoStore)
 
-	tDashResFix       = i18n.New("修正のコミット", "the fix's commit")
-	tDashResFixWord   = i18n.New("agent の申告「%s」", "the agent's word: %s")
-	tDashResFixPushed = i18n.New("受け入れた (送る前の確認で push)", "accepted (pushed from the confirmation to send)")
-	tFixAcceptedOK    = i18n.New("修正を受け入れました (S の送る前の確認で push します)", "the fix is accepted: S's confirmation pushes it")
-	tFixAcceptedDirty = i18n.New("修正を受け入れました。worktree に書きかけがあります (コミットしたものだけを使います)",
+	tDashResFix         = i18n.New("修正のコミット", "the fix's commit")
+	tDashResFixWord     = i18n.New("agent の申告「%s」", "the agent's word: %s")
+	tDashResFixAccepted = i18n.New("受け入れた (送る前の確認で push)", "accepted (pushed from the confirmation to send)")
+	tDashResFixPushed   = i18n.New("push した", "pushed")
+	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送る前の確認で push します)", "the fix is accepted: S's confirmation pushes it")
+	tFixAcceptedDirty   = i18n.New("修正を受け入れました。worktree に書きかけがあります (コミットしたものだけを使います)",
 		"the fix is accepted: its worktree has changes not committed (only what is committed is used)")
 	tFixDiscardedOK = i18n.New("修正の worktree とブランチを捨てました", "the fix's worktree and branch are thrown away")
 )
@@ -258,7 +259,10 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 			continue
 		}
 		st := "waiting"
-		if r.Accepted {
+		switch {
+		case r.Pushed:
+			st = "pushed"
+		case r.Accepted:
 			st = "accepted"
 		}
 		add(r.ID, readmodel.DashResultItem{ID: "f" + r.ID, Kind: "fix", Path: r.Worktree, Body: r.ResultNote, State: st,
@@ -383,7 +387,7 @@ func (c *CrossModel) dashFixKey(r readmodel.DashRow, s string) tea.Cmd {
 		c.setStatus(tDashResReading.In(c.lang))
 		return nil
 	}
-	return c.peekWrapStatus(pm.actOnFix(s, r.Request.ID, r.Result.State == "accepted"))
+	return c.peekWrapStatus(pm.actOnFix(s, r.Request.ID, r.Result.State == "accepted" || r.Result.State == "pushed"))
 }
 
 // actOnFix is a (accept) or x (throw away) on fix request id's result (accepted: the user
@@ -591,7 +595,10 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 	}
 	if it.Kind == "fix" {
 		st := tDashResWaiting.In(l)
-		if it.State == "accepted" {
+		switch it.State {
+		case "accepted":
+			st = tDashResFixAccepted.In(l)
+		case "pushed":
 			st = tDashResFixPushed.In(l)
 		}
 		head := "   ◆ " + tDashResFix.In(l) + " " + shortOID(it.OID) + " ・ " + oneLine(it.Path)

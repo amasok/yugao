@@ -21,7 +21,7 @@ const requestCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT
   ifnull(CAST(state AS TEXT), ''), ifnull(CAST(taken_by AS TEXT), ''), ifnull(CAST(taken_at AS TEXT), ''),
   ifnull(CAST(worktree AS TEXT), ''), ifnull(CAST(result_oid AS TEXT), ''), ifnull(CAST(result_note AS TEXT), ''),
   ifnull(CAST(created_by AS TEXT), ''), ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(updated_at AS TEXT), ''),
-  ifnull(CAST(accepted_oid AS TEXT), '')`
+  ifnull(CAST(accepted_oid AS TEXT), ''), ifnull(CAST(pushed_oid AS TEXT), '')`
 
 // InsertRequest adds request r. Past review.MaxRequests in the store, the oldest ended
 // ones (done, failed, withdrawn, canceled) go.
@@ -76,7 +76,7 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 		var r review.Request
 		var chg, kind, ths, state, takenBy, takenAt, createdBy, createdAt, updatedAt string
 		if err := rows.Scan(&r.ID, &chg, &kind, &r.Note, &ths, &r.HeadOID, &state, &takenBy, &takenAt,
-			&r.Worktree, &r.ResultOID, &r.ResultNote, &createdBy, &createdAt, &updatedAt, &r.AcceptedOID); err != nil {
+			&r.Worktree, &r.ResultOID, &r.ResultNote, &createdBy, &createdAt, &updatedAt, &r.AcceptedOID, &r.PushedOID); err != nil {
 			return nil, err
 		}
 		// The oids and the path are an agent's to write (the .git directory): one not of its
@@ -86,6 +86,9 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 		}
 		if !review.ValidOID(r.AcceptedOID) || r.AcceptedOID != r.ResultOID {
 			r.AcceptedOID = ""
+		}
+		if !review.ValidOID(r.PushedOID) || r.PushedOID != r.AcceptedOID {
+			r.PushedOID = ""
 		}
 		r.Kind, r.State = review.RequestKind(kind), review.RequestState(state)
 		r.CreatedBy = actor.Actor(createdBy)
@@ -140,6 +143,14 @@ func (t *Tx) SetRequestWorktree(id, path string) error {
 func (t *Tx) AcceptFix(id, oid string, now time.Time) (bool, error) {
 	return t.moveRequest(`UPDATE agent_requests SET accepted_oid = ?, updated_at = ?
   WHERE id = ? AND kind = 'fix' AND state = 'done' AND result_oid = ? AND worktree IS NOT NULL`, oid, fmtTime(now), id, oid)
+}
+
+// FixPushed records that fix request id's accepted commit oid was pushed (in the
+// transaction that records the push done): it is not pushed nor checked again.
+func (t *Tx) FixPushed(id, oid string, now time.Time) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE agent_requests SET pushed_oid = ?, updated_at = ?
+  WHERE id = ? AND kind = 'fix' AND accepted_oid = ?`, oid, fmtTime(now), id, oid)
+	return err
 }
 
 // DropFixWorktree forgets worktree path of change changeID's fix requests (thrown away):
