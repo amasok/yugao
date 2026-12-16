@@ -118,7 +118,7 @@ func TestNavMovesDropTheWayAhead(t *testing.T) {
 		t.Fatalf("places %d pos %d last %v", n, pos, m.nav.places[n-1].kind)
 	}
 	typ(m, "L")
-	if !onTop[*threadsView](m) || !strings.Contains(m.status, "これより先") {
+	if !onTop[*commentsTab](m) || !strings.Contains(m.status, "これより先") {
 		t.Errorf("L after a new move: top %T status %q", m.top(), m.status)
 	}
 }

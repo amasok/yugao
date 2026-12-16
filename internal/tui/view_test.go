@@ -476,27 +476,24 @@ func threadsModel(t *testing.T) *Model {
 func TestThreadsViewLines(t *testing.T) {
 	t.Parallel()
 	m := threadsModel(t)
-	v := &threadsView{cur: 1}
+	m.ov.Threads[1].Status = []string{"unreplied"}
+	v := &commentsTab{cur: 1}
 	if got := v.title(m); got != "feat/x → main  スレッド (2)" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "j/k 動く  enter 開く  C 全体のコメント  q 戻る" {
-		t.Errorf("keys = %q", got)
-	}
 	ls := v.lines(m, 100, 10)
-	if len(ls) != 2 || strings.Contains(ls[0], "▶") || !strings.Contains(ls[1], "▶") ||
-		!strings.Contains(ls[1], "返事あり") || strings.Contains(ls[0], "返事あり") || !strings.Contains(ls[0], "a.go:3") {
+	// The filter's line, the group of the thread awaiting the user first, then the rest.
+	if len(ls) != 5 || !strings.Contains(ls[1], "!自分の返事待ち (1)") || strings.Contains(ls[2], "▶") ||
+		!strings.Contains(ls[2], "!") || !strings.Contains(ls[3], "そのほか (1)") || !strings.Contains(ls[4], "▶") ||
+		!strings.Contains(ls[4], "a.go:3") {
 		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
 	}
-	if ls := v.lines(m, 100, 1); len(ls) != 1 || !strings.Contains(ls[0], "返事あり") {
-		t.Errorf("room 1 at the last thread: %q", ls)
-	}
 	m.ov.Threads = nil
-	if ls := v.lines(m, 100, 10); len(ls) != 1 || !strings.Contains(ls[0], "スレッドはありません") {
+	if ls := v.lines(m, 100, 10); len(ls) != 2 || !strings.Contains(ls[1], "コメントはありません") {
 		t.Errorf("no thread: %q", ls)
 	}
 	m.ov = nil
-	if v.title(m) != "スレッド" || strings.Join(v.lines(m, 100, 10), "") != " 読み込み中…" {
+	if v.title(m) != "スレッド" || strings.Join(v.lines(m, 100, 10), "") != "    読み込み中…" {
 		t.Errorf("not read: %q %q", v.title(m), v.lines(m, 100, 10))
 	}
 }
@@ -507,15 +504,15 @@ func TestThreadsViewOnModel(t *testing.T) {
 	t.Parallel()
 	m := threadsModel(t)
 	keyCmd(m, "t")
-	v := viewOf[*threadsView](m)
-	if !onTop[*threadsView](m) || v == nil || v.cur != 0 {
+	v := viewOf[*commentsTab](m)
+	if !onTop[*commentsTab](m) || v == nil || v.cur != 0 {
 		t.Fatalf("t: %v", m.stack)
 	}
-	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "C 全体のコメント") {
+	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "c 全体のコメント") {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
-	if out := m.render(); !strings.Contains(out, " スレッド   j/k 動く  enter 開く") {
+	if out := m.render(); !strings.Contains(out, " コメント   j/k 動く  enter 開く") {
 		t.Errorf("help:\n%s", out)
 	}
 	m.help = false
@@ -526,7 +523,7 @@ func TestThreadsViewOnModel(t *testing.T) {
 	}
 	keyCmd(m, "q")
 	keyCmd(m, "t")
-	if v = viewOf[*threadsView](m); v == nil || v.cur != 0 {
+	if v = viewOf[*commentsTab](m); v == nil || v.cur != 0 {
 		t.Fatalf("t again: %v", m.stack)
 	}
 	m.ov.Threads[1].GitHub = nil // a local thread: enter opens the thread's screen
@@ -536,12 +533,12 @@ func TestThreadsViewOnModel(t *testing.T) {
 		t.Fatalf("enter: screen %T top %#v", m.top(), m.top())
 	}
 	keyCmd(m, "q")
-	if !onTop[*threadsView](m) || viewOf[*threadsView](m).cur != 1 {
+	if !onTop[*commentsTab](m) || viewOf[*commentsTab](m).cur != 1 {
 		t.Fatalf("back: %v", m.stack)
 	}
-	keyCmd(m, "C")
+	keyCmd(m, "c")
 	if m.input == nil {
-		t.Fatal("C opened no input")
+		t.Fatal("c opened no input")
 	}
 }
 
@@ -666,7 +663,7 @@ func TestListViewsEmpty(t *testing.T) {
 	keyCmd(m, "t")
 	keyCmd(m, "j")
 	keyCmd(m, "enter")
-	if v := viewOf[*threadsView](m); !onTop[*threadsView](m) || v == nil || v.cur != 0 {
+	if v := viewOf[*commentsTab](m); !onTop[*commentsTab](m) || v == nil || v.cur != 0 {
 		t.Fatalf("threads j enter: screen %T %v", m.top(), m.stack)
 	}
 

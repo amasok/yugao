@@ -1135,7 +1135,7 @@ func (m *Model) atOverview() bool {
 		ov = true
 	case *tabsView:
 		d := v.diff
-		ov = v.cur == tabOverview || (v.cur == tabDiff && d.anchor < 0 && d.rng.mode != app.RangeThread)
+		ov = v.cur == tabOverview || v.cur == tabComments || (v.cur == tabDiff && d.anchor < 0 && d.rng.mode != app.RangeThread)
 	}
 	return list && ov && m.confirm == nil && m.wk == nil && m.input == nil && !m.help && m.gh.pick == nil && m.others == nil
 }

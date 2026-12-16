@@ -144,7 +144,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
 	if s.Review != nil {
-		o.Review = s.Review
+		o.Review, o.Seen = s.Review, s.Review
 	}
 	if s.Query != nil {
 		o.Query = s.Query

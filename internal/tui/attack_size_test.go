@@ -75,7 +75,7 @@ func smallTerminals(t *testing.T, fit bool) {
 					case "files":
 						m.pushView(&filesView{})
 					case "threads":
-						m.pushView(&threadsView{})
+						m.pushView(&commentsTab{})
 					case "thread":
 						m.pushView(&threadView{thread: "th_RIGHT000004"})
 					}
@@ -243,7 +243,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		// The overview and the file list, with 2,001 files and 2,000 threads.
 		{"the overview", func(*Model) []view { return []view{&listView{}, newOverviewView()} }, []string{"j"}, 16 << 20},
 		{"the file list", func(m *Model) []view { return []view{&listView{}, newOverviewView(), m.dview, &filesView{}} }, []string{"j"}, 256 << 10},
-		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &threadsView{}} }, []string{"j"}, 256 << 10},
+		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &commentsTab{}} }, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
 			big.stack, small.stack = sc.stack(big), sc.stack(small)

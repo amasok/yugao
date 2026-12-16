@@ -91,8 +91,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navList, cursor: v.cursor, scroll: v.off, sel: v.sel, filter: v.filter}, true
 		case *overviewView:
 			return navPlace{kind: navOverview, change: m.changeID, cursor: v.sel, scroll: v.off}, true
-		case *threadsView:
-			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur}, true
+		case *commentsTab:
+			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur, sel: v.sel}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -236,17 +236,19 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
 	case navThreads:
-		m.pushView(&threadsView{cur: p.cursor})
+		tabs.cur = tabComments
+		tabs.com.cur, tabs.com.sel = p.cursor, p.sel
 	case navThread:
 		if p.github {
-			rv := &responseView{thread: p.thread, sec: secReply, off: p.scroll}
+			rv := m.newResponse(p.thread)
+			rv.off = p.scroll
 			m.pushView(rv)
 			if m.ov == nil {
 				// Another change: its thread is known once the overview is read
 				// (responseReads).
 				rv.waitOv = true
 			} else {
-				cmds = append(cmds, m.markSeen(p.thread), rv.loadFix(m), rv.loadOrigin(m))
+				cmds = append(cmds, rv.reads(m))
 			}
 		} else {
 			m.pushView(&threadView{thread: p.thread, off: p.scroll})
@@ -283,7 +285,12 @@ func (m *Model) responseReads() tea.Cmd {
 	for _, v := range m.stack {
 		if rv, ok := v.(*responseView); ok && rv.waitOv && m.findThread(rv.thread) != nil {
 			rv.waitOv = false
-			cmds = append(cmds, m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m))
+			rv.since = m.newResponse(rv.thread).since
+			cmds = append(cmds, rv.reads(m))
+		} else if ok && !rv.waitOv {
+			// The thread read again: its fix's diff and the commit that changed its lines
+			// when they moved (each is read once for what it is read for).
+			cmds = append(cmds, rv.loadFix(m), rv.loadTouched(m))
 		}
 	}
 	return tea.Batch(cmds...)
@@ -310,6 +317,12 @@ func (m *Model) applyDiffWant() {
 	}
 	m.gotoFile(file)
 	if !found {
+		return
+	}
+	if p.line > 0 {
+		// A thread's line (the comments' tab's d, comments.go): the head's line, or the
+		// nearest the diff shows.
+		d.gotoLine(m, p.line)
 		return
 	}
 	if p.cursor < len(d.rows) {

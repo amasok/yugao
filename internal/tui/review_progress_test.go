@@ -3,6 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -47,8 +48,9 @@ func TestThreadListSideAndAnswered(t *testing.T) {
 	answered := right
 	answered.ID = "th_answered"
 	answered.GitHub = &readmodel.ThreadGitHub{Subject: "line", Theirs: true, Awaiting: true}
-	m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{left, answered}}}
-	if s := m.renderView(&threadsView{}); !strings.Contains(s, "返事あり") || !strings.Contains(s, "calc.go:7 (LEFT)") {
+	answered.Status = []string{"unreplied"}
+	m := &Model{width: 120, height: 20, opt: Options{Now: time.Now}, ov: &readmodel.Overview{Threads: []readmodel.Thread{left, answered}}}
+	if s := m.renderView(&commentsTab{}); !strings.Contains(s, "!自分の返事待ち (1)") || !strings.Contains(s, "calc.go:7 (LEFT)") {
 		t.Errorf("threads:\n%s", s)
 	}
 }

@@ -45,7 +45,7 @@ func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
 	// The overview's own line, not the list's row or the "読み込み中…" frame (which shows
 	// the keys too): t before the overview is read does nothing.
 	r.waitFor("PR #2  作った人 octocat")
-	r.waitFor("t スレッド一覧")
+	r.waitFor("t コメント")
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
@@ -58,8 +58,8 @@ func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
 	r.waitFor("下書きを保存しました")
 	r.key("q")
 	r.waitFor("スレッド (1)")
-	r.key("q")
-	r.waitFor("t スレッド一覧")
+	r.key("1") // the overview's tab (q on the comments' tab leaves the review screen)
+	r.waitFor("t コメント")
 	r.key("S")
 	r.waitFor("本文 ─")
 	r.waitFor("全体として良いと思います")

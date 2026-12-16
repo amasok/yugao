@@ -27,7 +27,7 @@ func TestTabsSwitchAndHistory(t *testing.T) {
 	if tabs.cur != tabDiff || !onTop[*diffView](m) || len(m.stack) != 2 {
 		t.Fatalf("3: tab %d top %v, %d views", tabs.cur, onTop[*diffView](m), len(m.stack))
 	}
-	for _, k := range []string{"2", "4", "5"} {
+	for _, k := range []string{"4", "5"} {
 		m.status = ""
 		typ(m, k)
 		if tabs.cur != tabDiff || m.status != tTabLater.In(m.lang) {
@@ -82,14 +82,14 @@ func TestTabsDiffKeyAndPreviewOnTop(t *testing.T) {
 	if p, ok := m.here(); !ok || p.kind != navDiff {
 		t.Errorf("here: %v %v", p.kind, ok)
 	}
-	// The screens opened from the tab go on top of it.
+	// t is the comments' tab now (tasks.md 4.4): the stack does not grow.
 	typ(m, "1", "t")
-	if !onTop[*threadsView](m) || len(m.stack) != 3 {
+	if !onTop[*commentsTab](m) || len(m.stack) != 2 {
 		t.Fatalf("t: top %T, %d views", m.top(), len(m.stack))
 	}
-	typ(m, "q")
+	typ(m, "1")
 	if !onTop[*overviewView](m) {
-		t.Errorf("q on the threads: top %T", m.top())
+		t.Errorf("1 on the comments: top %T", m.top())
 	}
 }
 

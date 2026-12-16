@@ -87,7 +87,7 @@ func TestNavAttackGoneTargets(t *testing.T) {
 	if !onTop[*threadView](m) {
 		t.Fatalf("thread: top %T", m.top())
 	}
-	typ(m, "esc", "esc", "d", "G")
+	typ(m, "esc", "1", "d", "G") // esc on the comments' tab would leave the review screen
 	if !onTop[*diffView](m) {
 		t.Fatalf("diff: top %T", m.top())
 	}

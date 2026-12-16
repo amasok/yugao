@@ -28,7 +28,7 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 	r.key("j")
 	r.key("enter")
 	r.waitFor("PR #2  作った人 octocat")
-	r.waitFor("t スレッド一覧")
+	r.waitFor("t コメント")
 
 	// The diff: the draft under line 3, marked as not sent, with who wrote it.
 	r.key("d")
@@ -37,14 +37,13 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 	r.waitFor("ここは nil を見ていません")
 	assertNoControls(t, r.raw())
 	r.key("1") // the overview's tab
-	r.waitFor("t スレッド一覧")
+	r.waitFor("t コメント")
 
 	// The thread list shows its first line; the thread screen shows the body.
 	r.key("t")
 	r.waitFor("ここは nil を見ていません")
 	r.waitFor("スレッド (2)")
-	r.key("j") // past the conversation thread
-	r.key("enter")
+	r.key("enter") // the line thread: the conversation (on no line) is last
 	r.waitFor("行のコメントの下書き (未送信)")
 	r.waitFor("(S のレビューの確認の画面で、送るに入れて送ります)")
 	r.waitFor("ここは nil を見ていません")

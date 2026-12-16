@@ -10,7 +10,7 @@ var (
 
 	tPlaceList     = i18n.New("一覧", "list")
 	tPlaceOverview = i18n.New("概要", "overview")
-	tPlaceThreads  = i18n.New("スレッド一覧", "threads")
+	tPlaceThreads  = i18n.New("コメント", "comments")
 	tPlaceThread   = i18n.New("スレッド", "thread")
 	tPlaceDiff     = i18n.New("差分", "diff")
 	tPlacePreview  = i18n.New("プレビュー", "preview")

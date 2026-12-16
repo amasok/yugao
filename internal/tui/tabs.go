@@ -33,25 +33,29 @@ var (
 )
 
 // tabOpen reports whether tab k has its content: the others are grey and are not gone to.
-func tabOpen(k tabKind) bool { return k == tabOverview || k == tabDiff }
+func tabOpen(k tabKind) bool { return k == tabOverview || k == tabComments || k == tabDiff }
 
 // tabsView is the review screen (a view, an mdView, an underView and an agentView, view.go):
 // the tab on show and the views of the tabs.
 type tabsView struct {
 	cur  tabKind
 	ov   *overviewView
+	com  *commentsTab
 	diff *diffView
 }
 
 // newTabs is the open change's review screen on tab cur.
 func (m *Model) newTabs(cur tabKind) *tabsView {
-	return &tabsView{cur: cur, ov: m.oview, diff: m.dview}
+	return &tabsView{cur: cur, ov: m.oview, com: &commentsTab{}, diff: m.dview}
 }
 
 // inner is the view of the tab on show.
 func (t *tabsView) inner() view {
-	if t.cur == tabDiff {
+	switch t.cur {
+	case tabDiff:
 		return t.diff
+	case tabComments:
+		return t.com
 	}
 	return t.ov
 }
@@ -185,6 +189,10 @@ func (t *tabsView) bar(m *Model, w int) []string {
 	hint := tTabsHintTiny.In(m.lang)
 	if wide {
 		hint = tTabsHint.In(m.lang)
+		if s := m.seenHead; s.change == m.changeID && s.oid != "" && m.ov != nil && s.oid != m.ov.HeadOID {
+			// The head the user saw last, when it has moved since (design-review.md 3.3).
+			hint = tSeenBefore.F(m.lang, shortOID(s.oid)) + "  " + hint
+		}
 	}
 	return []string{spread(left, stDim.Render(hint), w-1), rule("", w-1)}
 }

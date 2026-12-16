@@ -680,6 +680,63 @@ func (r *Review) Reopen(ctx context.Context, by actor.Actor, threadRef string) (
 	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Reopen(now) })
 }
 
+// MarkSeen records that the user opened thread threadRef (openspec/changes/tui-redesign
+// design-review.md 3.3): its seen_at is now, its fix (touched_oid) is looked at, and its
+// GitHub comments not seen yet are seen. The user's state: only user:* (Can), never an agent.
+func (r *Review) MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error {
+	if err := actor.Check(by, actor.OpMarkSeen); err != nil {
+		return err
+	}
+	now := r.now()
+	return r.store.Update(ctx, func(tx Tx) error {
+		th, _, err := loadThread(tx, threadRef)
+		if err != nil {
+			return err
+		}
+		cms, err := tx.Comments(th.ID)
+		if err != nil {
+			return err
+		}
+		for _, c := range cms {
+			if !c.IsGitHub() || c.Seen {
+				continue
+			}
+			c.Seen = true
+			if err := tx.UpdateGHComment(c); err != nil {
+				return err
+			}
+		}
+		return tx.PutSeen(th.ID, now)
+	})
+}
+
+// MarkHeadSeen records that the user opened change changeRef's review screen on its head
+// now (design-review.md 3.3), and returns the head recorded before ("" for none): what the
+// screen shows as the head the user saw last. Only user:* (Can).
+func (r *Review) MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (prev string, err error) {
+	if err := actor.Check(by, actor.OpMarkHeadSeen); err != nil {
+		return "", err
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return "", err
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		if prev, err = tx.SeenHead(id); err != nil {
+			return err
+		}
+		if prev == c.HeadOID || !review.ValidOID(c.HeadOID) {
+			return nil
+		}
+		return tx.PutSeenHead(id, c.HeadOID)
+	})
+	return prev, err
+}
+
 // Close closes a change (the user's). Its threads stay, no longer to change, and the
 // branch may start a new review.
 func (r *Review) Close(ctx context.Context, by actor.Actor, changeRef string) error {
