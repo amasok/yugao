@@ -119,7 +119,7 @@ func TestAttackTabKeysNeverLandOnGrey(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		for _, k := range keys {
 			typ(m, k)
-			if !tabOpen(tabs.cur) {
+			if tabs.cur != tabOverview && tabs.cur != tabDiff {
 				t.Fatalf("a grey tab on show after %q: %d", k, tabs.cur)
 			}
 			if len(m.stack) != 2 {
