@@ -211,8 +211,11 @@ type GHReply struct {
 	// Memo: a local memo (openspec/changes/tui-redesign design-send.md 1.2): a draft the
 	// user took out on the screen to send and approved without, kept and never sent until
 	// put back (Picked is then false); also a new line comment of one's own pull request.
-	Memo  bool
-	State ReplyState
+	Memo bool
+	// AcceptedAt is when the user took an agent's proposal (openspec/changes/tui-redesign
+	// design-agent.md 2 章, draft_proposal.go): zero while it waits, and for the user's own.
+	AcceptedAt time.Time
+	State      ReplyState
 	// PostedNodeID and PostedURL are GitHub's comment, once sent (a review body's: the
 	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
@@ -387,7 +390,14 @@ func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 		if !by.IsUser() && cur.WrittenBy.IsUser() {
 			return GHReply{}, ErrUserReply
 		}
+		if !by.IsUser() && !cur.AcceptedAt.IsZero() {
+			return GHReply{}, ErrAcceptedReply
+		}
 		r = *cur
+		if by.IsUser() && cur.IsProposal() {
+			// The user's edit of an agent's proposal takes it (design-agent.md 2 章 e).
+			r.AcceptedAt = now
+		}
 	} else {
 		r = GHReply{ID: id, ChangeID: t.ChangeID, ThreadID: t.ID, State: ReplyDraft, CreatedAt: now}
 	}
@@ -422,11 +432,20 @@ func (r *GHReply) SetPicked(t Thread, on, inFlight bool, now time.Time) error {
 			return err
 		}
 	}
+	r.pick(on, now)
+	return nil
+}
+
+// pick puts r in what to send, or takes it out. Putting an agent's proposal in takes it
+// (design-agent.md 2 章: the user's a is accepting it).
+func (r *GHReply) pick(on bool, now time.Time) {
+	if on && r.IsProposal() {
+		r.AcceptedAt = now
+	}
 	r.Picked, r.UpdatedAt = on, now
 	if on {
 		r.Memo = false
 	}
-	return nil
 }
 
 // SetPickedDraft is SetPicked for the draft of thread t of change c (CheckDraftable).
@@ -439,17 +458,15 @@ func (r *GHReply) SetPickedDraft(t Thread, c Change, on, inFlight bool, now time
 			return err
 		}
 	}
-	r.Picked, r.UpdatedAt = on, now
-	if on {
-		r.Memo = false
-	}
+	r.pick(on, now)
 	return nil
 }
 
-// IsProposal reports whether draft r is an agent's waiting to be taken: written last by an
-// agent, not put in what to send and not a memo (design-send.md 2.1; until stage 9 an agent's
-// draft is taken by putting it in).
-func (r GHReply) IsProposal() bool { return !r.WrittenBy.IsUser() && !r.Picked && !r.Memo }
+// IsProposal reports whether draft r is an agent's waiting to be taken (design-agent.md 2
+// 章): written last by an agent, not accepted, not put in what to send and not a memo.
+func (r GHReply) IsProposal() bool {
+	return !r.WrittenBy.IsUser() && r.AcceptedAt.IsZero() && !r.Picked && !r.Memo
+}
 
 // Settle is what approving a screen to send makes of draft r, which the screen showed
 // (design-send.md 2.1): kept in, it is in what to send and no memo (an agent's proposal so
@@ -458,6 +475,9 @@ func (r GHReply) IsProposal() bool { return !r.WrittenBy.IsUser() && !r.Picked &
 func (r *GHReply) Settle(in bool, now time.Time) bool {
 	switch {
 	case in && (!r.Picked || r.Memo):
+		if r.IsProposal() {
+			r.AcceptedAt = now // kept in and approved, the proposal is taken (decision 5 A)
+		}
 		r.Picked, r.Memo = true, false
 	case !in && !r.IsProposal() && !r.Memo:
 		r.Picked, r.Memo = false, true

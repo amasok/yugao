@@ -165,6 +165,15 @@ const (
 	// OpMarkHeadSeen records the head the user opened a change's review screen on
 	// (openspec/changes/tui-redesign design-review.md 3.3): the user's state, the TUI's only.
 	OpMarkHeadSeen Op = "mark_head_seen"
+	// OpSay writes in the conversation with the agent of a change (openspec/changes/tui-redesign
+	// design-agent.md 1 章): the user and the agents, each as its entry point records it.
+	OpSay Op = "say"
+	// OpAcceptProposal takes an agent's proposal (a draft to GitHub) as the user's, as it is
+	// or edited (design-agent.md 2 章): the user's only.
+	OpAcceptProposal Op = "accept_proposal"
+	// OpDiscardProposal throws an agent's proposal away, kept in the conversation only
+	// (design-agent.md 2 章): the user's only (an agent withdraws its own by other means).
+	OpDiscardProposal Op = "discard_proposal"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -173,7 +182,8 @@ var Ops = []Op{
 	OpHandOff, OpTakeBack, OpRequestReview, OpResolve, OpReopen, OpClose, OpApprove, OpRefresh,
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
-	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen,
+	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
+	OpDiscardProposal,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -210,6 +220,9 @@ var table = map[Op][]Kind{
 	OpApproveLink:       {KindUser},
 	OpProposeReview:     {KindAgent},
 	OpMarkHeadSeen:      {KindUser},
+	OpSay:               {KindUser, KindAgent},
+	OpAcceptProposal:    {KindUser},
+	OpDiscardProposal:   {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

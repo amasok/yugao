@@ -83,6 +83,10 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			return err
 		},
 		"DiscardReviewProposal": func() error { _, err := rv.DiscardReviewProposal(ctx, by, "c"); return err },
+		"Say":                   func() error { _, err := rv.Say(ctx, by, SayInput{Change: "c", Body: "b"}); return err },
+		"Accept":                func() error { _, err := rv.Accept(ctx, by, "t"); return err },
+		"EditAccept":            func() error { _, err := rv.EditAccept(ctx, by, "t", "b"); return err },
+		"DiscardProposal":       func() error { return rv.Discard(ctx, by, "t") },
 	}
 	for name, call := range calls {
 		err := call()

@@ -1,0 +1,103 @@
+package store
+
+import (
+	"database/sql"
+	"errors"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// The conversation with the agent (agent_messages, migration 18, openspec/changes/tui-redesign
+// design-store.md 3 章). Anyone who can write the .git directory can write the table, so a
+// row is not trusted: one of no known kind, or whose id or change does not read, is left out;
+// a line that is no positive integer is none. The callers decide what of the rest to show
+// (an agent sees no writer of an unknown kind, app.Query.Messages).
+
+const messageCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
+  ifnull(CAST(kind AS TEXT), ''), ifnull(CAST(body AS TEXT), ''), ifnull(CAST(path AS TEXT), ''),
+  CASE WHEN typeof(line) = 'integer' AND line > 0 THEN line ELSE 0 END, ifnull(CAST(thread_id AS TEXT), ''),
+  ifnull(CAST(created_at AS TEXT), '')`
+
+// InsertMessage adds message m. Past review.MaxMessagesPerChange of its change, the oldest
+// an agent said goes first (review.Message.Removable); when there is none, it is refused
+// with review.ErrTooManyMessages.
+func (t *Tx) InsertMessage(m review.Message) error {
+	var n int
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT count(*) FROM agent_messages WHERE change_id = ?`, m.ChangeID).Scan(&n); err != nil {
+		return err
+	}
+	for ; n >= review.MaxMessagesPerChange; n-- {
+		res, err := t.tx.ExecContext(t.ctx, `DELETE FROM agent_messages WHERE rowid = (SELECT rowid FROM agent_messages
+  WHERE change_id = ? AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 5) <> 'user:' ORDER BY rowid LIMIT 1)`, m.ChangeID)
+		if err != nil {
+			return err
+		}
+		if k, err := res.RowsAffected(); err != nil {
+			return err
+		} else if k == 0 {
+			return review.ErrTooManyMessages
+		}
+	}
+	var line any
+	if m.Line > 0 {
+		line = m.Line
+	}
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO agent_messages (id, change_id, author, kind, body, path, line, thread_id, created_at)
+  VALUES (?,?,?,?,?,?,?,?,?)`, m.ID, m.ChangeID, string(m.Author), string(m.Kind), m.Body, nullString(m.Path), line,
+		nullString(string(m.ThreadID)), fmtTime(m.CreatedAt))
+	return err
+}
+
+// Messages are change changeID's messages in the order said; with after, only those said
+// after the message of that id (review.ErrNoMessage when the change has none of it).
+func (t *ReadTx) Messages(changeID review.ChangeID, after string) ([]review.Message, error) {
+	q := `SELECT ` + messageCols + ` FROM agent_messages WHERE change_id = ?`
+	args := []any{changeID}
+	if after != "" {
+		var r int64
+		err := t.tx.QueryRowContext(t.ctx, `SELECT rowid FROM agent_messages WHERE change_id = ? AND id = ?`, changeID, after).Scan(&r)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, review.ErrNoMessage
+		}
+		if err != nil {
+			return nil, err
+		}
+		q += ` AND rowid > ?`
+		args = append(args, r)
+	}
+	rows, err := t.tx.QueryContext(t.ctx, q+` ORDER BY rowid`, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.Message
+	for rows.Next() {
+		var m review.Message
+		var chg, author, kind, th, created string
+		if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created); err != nil {
+			return nil, err
+		}
+		m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
+		if !review.ValidID(review.PrefixMessage, m.ID) || chg != string(changeID) || !review.ValidMessageKind(m.Kind) {
+			continue
+		}
+		m.ChangeID = changeID
+		if id, err := threadID(th); err == nil {
+			m.ThreadID = id
+		}
+		if m.Path == "" {
+			m.Line = 0
+		}
+		m.CreatedAt = parseTime(created)
+		out = append(out, m)
+	}
+	return out, rows.Err()
+}
+
+func nullString(s string) any {
+	if s == "" {
+		return nil
+	}
+	return s
+}

@@ -120,6 +120,9 @@ type ReplyDraft struct {
 	Picked     bool          `json:"picked"`
 	// Memo: a local memo (openspec/changes/tui-redesign design-send.md 1.2), not sent.
 	Memo bool `json:"memo,omitempty"`
+	// Proposal is an agent's draft's state as a proposal: waiting (for the user to accept
+	// it) or accepted (openspec/changes/tui-redesign design-agent.md 2 章); "" for the user's.
+	Proposal string `json:"proposal,omitempty"`
 	// State is draft (not sent) or posted: stacked on GitHub's pending review of the user's
 	// and not submitted (OnPending, openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 	State     string `json:"state"`
@@ -380,7 +383,8 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			Theirs:  side.Head != ""}
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft)}
+				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
+				Proposal: string(r.ProposalState())}
 		} else if r := side.Stacked; r != nil {
 			// Stacked on the viewer's pending review, not submitted (openspec/changes/archive/2026-12-06-review-others
 			// design-pending.md 5 章): the agent sees it is answered.
@@ -397,7 +401,8 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		// openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): its line comment of the review.
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft)}
+				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
+				Proposal: string(r.ProposalState())}
 		} else if r := side.Posted; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: r.OnPending == review.StackedPending,

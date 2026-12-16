@@ -565,6 +565,24 @@ WHERE NOT EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = t.id AND c.seen =
 	// rows there are no memos. An older yugao reads the column not, and shows a memo as a
 	// draft not picked (it refuses a newer store anyway, VersionError).
 	`ALTER TABLE gh_replies ADD COLUMN memo INTEGER NOT NULL DEFAULT 0 CHECK (memo IN (0,1));`,
+	// 18: the conversation with the agent and the proposals (openspec/changes/tui-redesign
+	// design-store.md 3 章). An agent's draft the user had put in what to send (or made a
+	// memo) before is taken as accepted then: until now putting it in was taking it.
+	`CREATE TABLE agent_messages (
+  id         TEXT PRIMARY KEY,
+  change_id  TEXT NOT NULL REFERENCES changes(id),
+  author     TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'say' CHECK (kind IN ('say','discarded','accepted','edited','request')),
+  body       TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 65536),
+  path       TEXT,
+  line       INTEGER,
+  thread_id  TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX agent_messages_change ON agent_messages(change_id, created_at);
+ALTER TABLE gh_replies ADD COLUMN accepted_at TEXT;
+UPDATE gh_replies SET accepted_at = updated_at
+WHERE substr(written_by, 1, 5) <> 'user:' AND (picked = 1 OR memo = 1);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

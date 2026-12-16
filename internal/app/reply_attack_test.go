@@ -68,9 +68,6 @@ func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "一つ目"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.PickReply(ctx, pubUser, line.ID, true); err != nil {
-		t.Fatal(err)
-	}
 	if _, err := f.review.SetResolveOnSend(ctx, pubUser, line.ID, true); err != nil {
 		t.Fatal(err)
 	}
@@ -78,7 +75,7 @@ func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubAgent, line.ID, "一つ目"); err != nil {
 		t.Fatal(err)
 	}
-	if got := f.thread(t, line.ID); got.ReplyDraft == nil || !got.ReplyDraft.Picked || !got.GitHub.ResolveOnSend {
+	if got := f.thread(t, line.ID); got.ReplyDraft == nil || !got.GitHub.ResolveOnSend {
 		t.Errorf("the same body took the choices back: %+v", got.ReplyDraft)
 	}
 	if _, err := f.review.DraftReply(ctx, pubAgent, line.ID, "二つ目"); err != nil {
@@ -87,6 +84,15 @@ func TestAttackReplyRewriteTakesChoicesBack(t *testing.T) {
 	got := f.thread(t, line.ID)
 	if got.ReplyDraft == nil || got.ReplyDraft.Body != "二つ目" || got.ReplyDraft.Picked || got.GitHub.ResolveOnSend {
 		t.Errorf("after the rewrite: %+v resolve=%v", got.ReplyDraft, got.GitHub.ResolveOnSend)
+	}
+	// Once the user picks (accepts) it, no agent rewrites it, even with the same body.
+	if _, err := f.review.PickReply(ctx, pubUser, line.ID, true); err != nil {
+		t.Fatal(err)
+	}
+	for _, body := range []string{"二つ目", "三つ目"} {
+		if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, body); !errors.Is(err, review.ErrAcceptedReply) {
+			t.Errorf("rewrite %q of an accepted draft: %v", body, err)
+		}
 	}
 	// Only one live draft for the thread, whoever writes.
 	if n := f.countRows(t, `SELECT count(*) FROM gh_replies WHERE thread_id = ? AND state = 'draft'`, line.ID); n != 1 {

@@ -39,9 +39,10 @@ SELECT `+txt("th.change_id", "64")+`, `+txt("c.role", "16")+`, `+txt("s.viewer_l
   CAST(m.seen_at AS TEXT), CAST(m.touched_oid AS TEXT),
   CASE WHEN typeof(m.touched_seen) = 'integer' AND m.touched_seen = 1 THEN 1 ELSE 0 END, CAST(m.checked_oid AS TEXT),
   (SELECT count(*) FROM gh_replies g WHERE g.thread_id = th.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
-    AND (substr(CAST(g.written_by AS TEXT), 1, 5) = 'user:' OR ifnull(g.picked = 1, 0) = 1)),
+    AND (substr(CAST(g.written_by AS TEXT), 1, 5) = 'user:' OR ifnull(g.picked = 1, 0) = 1 OR g.accepted_at IS NOT NULL)),
   (SELECT count(*) FROM gh_replies g WHERE g.thread_id = th.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
-    AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0),
+    AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
+    AND g.accepted_at IS NULL),
   cm.rowid IS NOT NULL, `+txt("cm.id", "64")+`, `+txt("cm.author", "128")+`, `+txt("cm.origin", "16")+`,
   `+txt("cm.state", "16")+`, `+txt("cm.gh_kind", "32")+`, `+txt("cm.gh_review_state", "32")+`, `+txt("cm.gh_author_type", "32")+`,
   ifnull(cm.seen = 1, 0), `+txt("cm.imported_at", "64")+`, `+txt("cm.created_at", "64")+`, `+txt("cm.updated_at", "64")+`,
