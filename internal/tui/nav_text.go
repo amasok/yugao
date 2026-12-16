@@ -14,6 +14,7 @@ var (
 	tPlaceThread   = i18n.New("スレッド", "thread")
 	tPlaceDiff     = i18n.New("差分", "diff")
 	tPlacePreview  = i18n.New("プレビュー", "preview")
+	tPlaceSend     = i18n.New("送る前の確認", "before sending")
 
 	tHistoryTitle = i18n.New("移動の履歴 (%d)", "history (%d)")
 	tHistoryKeys  = i18n.New("j/k 動く  enter 移る  gg/G 先頭/最後  esc 閉じる", "j/k move  enter go  gg/G first/last  esc close")

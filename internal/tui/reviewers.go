@@ -156,9 +156,9 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 		return
 	}
 	var in *nameInput
-	snd, ps := viewOf[*sendView](m), viewOf[*pubView](m)
+	snd, ps := viewOf[*sendAllView](m), viewOf[*pubView](m)
 	switch {
-	case msg.send && snd != nil && snd.pv.ChangeID == msg.id:
+	case msg.send && snd != nil && snd.resp != nil && snd.resp.ChangeID == msg.id:
 		in = snd.add
 	case !msg.send && ps != nil && ps.pv.ChangeID == msg.id:
 		in = ps.add
@@ -175,8 +175,8 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 	if msg.send {
 		ss := snd
 		ss.add = nil
-		for i := range ss.pv.Reviewers {
-			x := &ss.pv.Reviewers[i]
+		for i := range ss.resp.Reviewers {
+			x := &ss.resp.Reviewers[i]
 			if x.Team == r.Team && strings.EqualFold(x.Login, r.Name.String()) {
 				if x.CanPick() {
 					x.Selected = true
@@ -185,7 +185,7 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 				return
 			}
 		}
-		ss.pv.Reviewers = append(ss.pv.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
+		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
 			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
 		m.setStatus("足しました: " + oneLine(r.Name))
 		return

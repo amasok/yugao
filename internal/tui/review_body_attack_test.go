@@ -61,10 +61,9 @@ func TestTheirsEmptyConversationBodyOnScreen(t *testing.T) {
 	r.key("1") // the overview's tab (q on the comments' tab leaves the review screen)
 	r.waitFor("t コメント")
 	r.key("S")
-	r.waitFor("本文 ─")
+	// The user's draft is in to begin with (design-send.md 2.2).
+	r.waitFor("[✓] レビュー全体のコメント")
 	r.waitFor("全体として良いと思います")
-	r.key("space")
-	r.waitFor("[✓] 本文")
 	r.key("y")
 	r.waitFor("送りました")
 	ws := f.pulls.ReviewWrites()

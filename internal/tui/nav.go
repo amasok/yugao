@@ -26,6 +26,7 @@ const (
 	navDiff                    // a change's diff, on a file
 	navPreview                 // a Markdown file's preview
 	navSpec                    // a change's openspec tab, on a file
+	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
 )
 
 // navPlace is a place in the history: the screen, what it shows, and where its cursor and
@@ -96,6 +97,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur, sel: v.sel}, true
 		case *openspecTab:
 			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
+		case *sendAllView:
+			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -213,6 +216,7 @@ func (m *Model) navTo(i int) tea.Cmd {
 // first.
 func (m *Model) restore(p navPlace) tea.Cmd {
 	m.stack = m.stack[:1]
+	m.dview.fromSend = nil // the marks of the screen to send are its jump's only (sendall.go)
 	if p.kind == navList {
 		m.changeID, m.ov = "", nil
 		if l, ok := m.stack[0].(*listView); ok {
@@ -238,6 +242,15 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch p.kind {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
+	case navSend:
+		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
+		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
+		// them (sendAllView.carry).
+		if ss := m.sendKept; ss != nil && ss.changeID() == p.change {
+			ss.sel, ss.toff = p.cursor, p.scroll
+			m.pushView(ss)
+			cmds = append(cmds, ss.again(m, ""))
+		}
 	case navThreads:
 		tabs.cur = tabComments
 		tabs.com.cur, tabs.com.sel = p.cursor, p.sel
@@ -368,6 +381,8 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 		if !brief && p.file != "" {
 			return word + " " + oneLine(p.file)
 		}
+	case navSend:
+		word = tPlaceSend.In(m.lang)
 	case navSpec:
 		word = tTabSpec.In(m.lang)
 		if !brief && p.sel != "" {

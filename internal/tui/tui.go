@@ -100,9 +100,12 @@ type Model struct {
 	ctx    context.Context
 	width  int
 	height int
-	stack  []view      // the screens open, the one on show last (view.go)
-	nav    navStack    // the places moved to (nav.go)
-	mo     motionState // a key of two letters begun, or the line after : (motion.go)
+	stack  []view   // the screens open, the one on show last (view.go)
+	nav    navStack // the places moved to (nav.go)
+	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
+	// it back as it was (nav.go's navSend).
+	sendKept *sendAllView
+	mo       motionState // a key of two letters begun, or the line after : (motion.go)
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -152,8 +155,9 @@ type Model struct {
 	// for them.
 	inflight int
 	input    *inputState
-	aq       askState // the question to the agent (agentask.go; m.ask is the footer's y/N)
-	asks     *askRuns // the questions not returned yet
+	held     *inputState // the input ctrl+g kept while the agent is asked (input.go)
+	aq       askState    // the question to the agent (agentask.go; m.ask is the footer's y/N)
+	asks     *askRuns    // the questions not returned yet
 	confirm  *confirmState
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
@@ -649,7 +653,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
-		return m, m.key(msg)
+		cmd := m.key(msg)
+		return m, tea.Batch(cmd, m.unhold())
 	}
 	if m.input != nil {
 		return m, m.input.update(msg)
