@@ -24,16 +24,12 @@ type itemKind int
 
 const (
 	itemChange  itemKind = iota // a change of a repository
-	itemStatus                  // a repository without changes shown: its status, or 変更なし
-	itemMore                    // a repository's changes beyond those read
 	itemOther                   // another person's pull request
 	itemPlanned                 // a planned branch (a worktree with no change yet)
 	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
-	itemRepo                    // a repository of screen 1 (cross_repos.go)
-	itemFold                    // screen 1's line of the repositories with nothing to do, folded
-	itemState                   // screen 2's state row of its repository (cross_repo.go)
-	itemAll                     // screen 2's last row: every change of its repository (the list)
-	itemTheirs                  // screen 2: another person's pull request under review that GitHub's list does not have
+	itemRepo                    // a repository of R, the repositories (cross_repos.go)
+	itemFold                    // R's line of the repositories with nothing to do, folded
+	itemTheirs                  // another person's pull request under review that GitHub's list does not have
 )
 
 // crossItem is a row the cursor can be on.
@@ -41,7 +37,6 @@ type crossItem struct {
 	kind itemKind
 	repo string // the registered name ("" for a heading)
 	row  *readmodel.CrossRow
-	cr   *readmodel.CrossRepo // itemStatus, itemMore, itemState: nil while it is being read
 	pr   *readmodel.OtherPR
 	th   *readmodel.TheirsRow // itemTheirs
 	plan *readmodel.PlannedRow
@@ -55,8 +50,6 @@ func (it crossItem) key() string {
 		return "c\x00" + it.repo + "\x00" + it.row.ChangeID
 	case itemOther:
 		return fmt.Sprintf("o\x00%s\x00%d", it.repo, it.pr.Number)
-	case itemMore:
-		return "m\x00" + it.repo
 	case itemPlanned:
 		return "p\x00" + it.repo + "\x00" + it.plan.OpenDir().String()
 	case itemMine:
@@ -65,10 +58,6 @@ func (it crossItem) key() string {
 		return "R\x00" + it.repo
 	case itemFold:
 		return "F"
-	case itemState:
-		return "S\x00" + it.repo
-	case itemAll:
-		return "A\x00" + it.repo
 	case itemTheirs:
 		return fmt.Sprintf("t\x00%s\x00%d", it.repo, it.th.Number)
 	}

@@ -188,8 +188,6 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	here := c.isHere(it.repo)
 	if cr, ok := c.repos[it.repo]; ok && cr.Bare && !here {
 		switch it.kind {
-		case itemStatus, itemMore, itemAll:
-			return c.toWorktree(it.repo, wtFollow{})
 		case itemChange:
 			return c.toWorktree(it.repo, wtFollow{req: enterReq{change: it.row.ChangeID}, branch: it.row.Head.String()})
 		}
@@ -236,8 +234,6 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
-	case itemMore, itemAll:
-		return c.enter(enterReq{name: it.repo})
 	case itemTheirs:
 		// Under review, though GitHub's list does not have it: its change (design.md 3.1).
 		return c.enterVia(enterReq{name: it.repo, change: it.th.ChangeID})
@@ -246,11 +242,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	case itemMine:
 		return c.askMine(it)
 	}
-	// The summary's row of a repository's state, and screen 2's state row (design.md 3.2).
-	if here {
-		return c.enter(enterReq{name: it.repo})
-	}
-	return c.enterState(it.repo, it.cr)
+	return nil
 }
 
 var tTheirsAsk = i18n.New(

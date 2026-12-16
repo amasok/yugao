@@ -222,6 +222,30 @@ func TestHereAttackSendErrorShowsAndClears(t *testing.T) {
 	}
 }
 
+// The registration of the dashboard's a fails: the error shows, still not registered, and
+// a may be tried again.
+func TestHereAttackRegisterFails(t *testing.T) {
+	t.Parallel()
+	h := newHereAttack(t, false, -1, nil)
+	c := h.c
+	if c.page != pageDash {
+		t.Fatalf("opened on %v", c.page)
+	}
+	h.cross.failRegister = errors.New("disk full")
+	press2(c, "a")
+	if !c.isErr || !strings.Contains(c.status, "disk full") {
+		t.Errorf("status %q, err %v", c.status, c.isErr)
+	}
+	if c.hereReg || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+		t.Errorf("registered after a failure:\n%s", c.render())
+	}
+	h.cross.failRegister = nil
+	press2(c, "a")
+	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+		t.Errorf("not registered by a second a:\n%s", c.render())
+	}
+}
+
 // The notice lines do not make the screen taller than the registered one's, on the
 // smallest terminals either (the room for the body is already 1 line there: the lines of
 // hereLines must be taken from the header's room too).
