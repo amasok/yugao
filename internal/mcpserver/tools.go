@@ -111,6 +111,7 @@ type DraftReplyInput struct {
 	Line      int    `json:"line,omitempty" jsonschema:"行のコメントの行 (範囲の最後)。差分の hunk の中の行だけ"`
 	StartLine int    `json:"start_line,omitempty" jsonschema:"範囲の最初の行 (省くと line の 1 行)。同じ hunk の中"`
 	Side      string `json:"side,omitempty" jsonschema:"RIGHT (新しい側、既定) か LEFT (消した行)"`
+	Request   string `json:"request,omitempty" jsonschema:"この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)"`
 }
 
 var errThreadAndPlace = errors.New("thread と位置 (path・line) は一緒に渡せません。どちらか 1 つにしてください")
@@ -150,6 +151,7 @@ type ProposeReviewInput struct {
 	Reason   string `json:"reason,omitempty" jsonschema:"案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる"`
 	Body     string `json:"body,omitempty" jsonschema:"レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない"`
 	Discard  bool   `json:"discard,omitempty" jsonschema:"true で案を消す (event・send_mode・reason・body と一緒には渡せない)"`
+	Request  string `json:"request,omitempty" jsonschema:"この案が答えるレビューの頼みごとの id (あなたが take_request で受け取ったもの)"`
 }
 
 var (
@@ -181,12 +183,34 @@ type ListDraftsInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
 }
 
+// WaitRequestInput is wait_for_request's input (openspec/changes/tui-redesign
+// design-agent.md 3.1): how long to wait.
+type WaitRequestInput struct {
+	RepoArg
+	TimeoutSec *int `json:"timeout_sec,omitempty" jsonschema:"待つ秒数 (既定 300、1〜600)"`
+}
+
+// TakeRequestInput is take_request's input: the request. It takes no writer.
+type TakeRequestInput struct {
+	RepoArg
+	Request string `json:"request" jsonschema:"受け取る頼みごとの id (wait_for_request が返したもの)"`
+}
+
+// FinishRequestInput is finish_request's input: the request taken, how it went and a note.
+type FinishRequestInput struct {
+	RepoArg
+	Request string `json:"request" jsonschema:"あなたが受け取った頼みごとの id"`
+	Result  string `json:"result" jsonschema:"done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか"`
+	Note    string `json:"note,omitempty" jsonschema:"ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る"`
+	Commit  string `json:"commit,omitempty" jsonschema:"修正 (fix) の頼みごとのコミット。今はまだ使えない"`
+}
+
 // ToolNames are the tools, in the order they are added, when [mcp] repos is empty.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
-	"get_openspec", "list_messages", "post_message", "list_drafts",
+	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/tui-redesign design.md 6 章):
@@ -364,6 +388,19 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"kind は thread_reply (GitHub のスレッドへの返信)・line (ほかの人の PR の行のコメント)・review_body (レビューの本文)・memo。" +
 			"ユーザーが渡したスレッドと会話・行の下書きだけを出し、ほかは hidden に数だけ。受け入れ・捨てるのはユーザーだけ。" + trustNote},
 		false, s.listDrafts)
+	addTool(s, srv, &mcp.Tool{Name: "wait_for_request", Annotations: read,
+		Description: "ユーザーが TUI であなたたち agent に頼んだこと (スレッドへの返信案・PR のレビュー) が来るまで待つ (timeout_sec、既定 300、1〜600)。" +
+			"来たら status: queued と、待っている頼みごとの一覧 (id・kind (種類)・pr・note (ユーザーの一言)・threads) を返す。時間切れは timeout。" +
+			"受け取るのは take_request で。返事は draft_reply・propose_review に request を付けて置き、終わったら finish_request。"},
+		false, s.waitForRequest)
+	addTool(s, srv, &mcp.Tool{Name: "take_request", Annotations: write,
+		Description: "待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る (1 つだけが受け取る)。" +
+			"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ)。書き手はこのサーバーで、引数では選べない。" + trustNote},
+		true, s.takeRequest)
+	addTool(s, srv, &mcp.Tool{Name: "finish_request", Annotations: write,
+		Description: "受け取った頼みごとを終える: result は done・failed・withdraw (取り下げる)。note (4 KiB まで) はユーザーに見せる一言。" +
+			"受け取ったあなただけが、作業中の間だけ終えられる。ユーザーが取り消した頼みごとは断る。受け入れ・承認・送るのはユーザーだけ。"},
+		true, s.finishRequest)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
@@ -431,7 +468,7 @@ func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in Propos
 // proposeReview puts or takes away the agent's proposal of the review (design.md 7 章):
 // nothing is asked of GitHub. The writer is the server's (by), never the input's.
 func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeReviewInput) (readmodel.ReviewProposalResult, error) {
-	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "" || in.Body != "") {
+	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "" || in.Body != "" || in.Request != "") {
 		return readmodel.ReviewProposalResult{}, &app.InputError{Field: "discard", Err: errDiscardWithProposal}
 	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
@@ -447,7 +484,7 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 		return readmodel.ReviewProposalDiscarded(string(id)), nil
 	}
 	p, err := f.Agent.Review.ProposeReview(ctx, by, in.Change,
-		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body})
+		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body, Request: in.Request})
 	if err != nil {
 		return readmodel.ReviewProposalResult{}, err
 	}
@@ -495,6 +532,67 @@ func (s *Server) listDrafts(ctx context.Context, by actor.Actor, in ListDraftsIn
 	}
 	defer release()
 	return f.Agent.Query.Drafts(ctx, by, in.Change)
+}
+
+var errRequestTimeoutRange = errors.New("1〜600 です")
+
+// waitForRequest waits for a request the user queued (design-agent.md 3.1). It is not a
+// write: it is not counted.
+func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequestInput) (readmodel.RequestWait, error) {
+	timeout := app.DefaultWait
+	if in.TimeoutSec != nil {
+		sec := *in.TimeoutSec
+		if sec < 1 || sec > int(app.MaxRequestWait/time.Second) {
+			return readmodel.RequestWait{}, &app.InputError{Field: "timeout_sec", Err: errRequestTimeoutRange}
+		}
+		timeout = time.Duration(sec) * time.Second
+	}
+	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	if !ok {
+		return readmodel.RequestWait{}, errTooManyWaits
+	}
+	defer leave()
+	f, release, err := s.face(ctx, in.Repo, Target{}, false)
+	if err != nil {
+		return readmodel.RequestWait{}, err
+	}
+	defer release()
+	return f.Agent.Query.WaitRequests(ctx, by, timeout)
+}
+
+// takeRequest takes a queued request as the server's writer and answers it with its
+// threads as the agent may read them; when they do not fit, without them.
+func (s *Server) takeRequest(ctx context.Context, by actor.Actor, in TakeRequestInput) (readmodel.RequestTaken, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{}, true)
+	if err != nil {
+		return readmodel.RequestTaken{}, err
+	}
+	defer release()
+	if _, err := f.Agent.Review.Take(ctx, by, in.Request); err != nil {
+		return readmodel.RequestTaken{}, err
+	}
+	out, err := f.Agent.Query.RequestTaken(ctx, by, in.Request)
+	if err != nil {
+		return out, err
+	}
+	if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+		out.Threads, out.ThreadsOmitted = []readmodel.Thread{}, true
+	}
+	return out, nil
+}
+
+// finishRequest ends the request the server's writer took.
+func (s *Server) finishRequest(ctx context.Context, by actor.Actor, in FinishRequestInput) (readmodel.RequestUpdate, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{}, true)
+	if err != nil {
+		return readmodel.RequestUpdate{}, err
+	}
+	defer release()
+	r, err := f.Agent.Review.Finish(ctx, by, app.FinishInput{Request: in.Request, Result: in.Result, Note: in.Note, Commit: in.Commit})
+	if err != nil {
+		return readmodel.RequestUpdate{}, err
+	}
+	return readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, s.Now())}, nil
 }
 
 var errNoStatus = errors.New("このサーバーでは状態を読めません")
@@ -562,11 +660,15 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 	switch {
 	case placed:
 		th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
-			StartLine: in.StartLine, Side: in.Side, Body: in.Body})
+			StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
 		if err != nil {
 			return readmodel.ThreadResult{}, err
 		}
 		thread = string(th.ID)
+	case in.Request != "":
+		if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Request); err != nil {
+			return readmodel.ThreadResult{}, err
+		}
 	default:
 		if _, err := f.Agent.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
 			return readmodel.ThreadResult{}, err

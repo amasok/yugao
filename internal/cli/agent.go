@@ -47,7 +47,7 @@ order said. It is never sent to GitHub. The user reads it in the TUI's agent tab
 		Example: `  yugao agent messages --json
   yugao agent say "The limiter fails open; see limiter.go:30" --path limiter.go --line 30`,
 	}
-	cmd.AddCommand(c.agentMessages(), c.agentSay())
+	cmd.AddCommand(c.agentMessages(), c.agentSay(), c.agentWait(), c.agentRequests(), c.agentTake(), c.agentFinish())
 	return cmd
 }
 

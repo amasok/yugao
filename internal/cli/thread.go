@@ -288,8 +288,11 @@ in reply_draft.`,
 						return err
 					}
 					thread = string(th.ID)
+				} else if thread = args[0]; at.Request != "" {
+					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, at.Request); err != nil {
+						return err
+					}
 				} else {
-					thread = args[0]
 					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
 						return err
 					}
@@ -312,6 +315,7 @@ in reply_draft.`,
 	cmd.Flags().IntVar(&at.Line, "line", 0, "the last line of the range (a line inside a hunk of the diff)")
 	cmd.Flags().IntVar(&at.StartLine, "start-line", 0, "the first line of the range (default: --line, one line)")
 	cmd.Flags().StringVar(&at.Side, "side", "", "RIGHT (the new side, the default) or LEFT (removed lines)")
+	cmd.Flags().StringVar(&at.Request, "request", "", "the request (taken with yugao agent take) the draft answers")
 	return cmd
 }
 

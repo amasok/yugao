@@ -89,6 +89,19 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `messages` does not show a configured command's answers (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
 - `--after` with the id of the last message read reads only what came after it.
 
+## agent (requests)
+
+Take and end what the user asked the agents in the TUI (answers to threads, `reply`, or a review of another person's pull request, `review`) (the writer is `agent:cli`; MCP's `wait_for_request`, `take_request` and `finish_request`). Only the user asks and cancels.
+
+| Command | What it does |
+|---|---|
+| `yugao agent wait [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
+| `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
+| `yugao agent finish <request> --result done\|failed\|withdraw [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word |
+
+Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
+
 ## draft (drafts and proposals)
 
 `yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. In a long list the later drafts' bodies are left out (`body_omitted`; `yugao thread show` has them). Only the user accepts, edits or throws a proposal away (the TUI's agent tab).

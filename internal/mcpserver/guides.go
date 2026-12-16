@@ -64,6 +64,9 @@ var keepFields = map[fieldKey]bool{
 	// The conversation (the user's and the agents' words).
 	field[readmodel.Messages]("Messages"):     true,
 	field[readmodel.MessageResult]("Message"): true,
+	// The user's note on a request and the agent's own word on how it went.
+	field[readmodel.Request]("Note"):       true,
+	field[readmodel.Request]("ResultNote"): true,
 	// What is sent to GitHub, the code, the round's message.
 	field[readmodel.ApprovalSend]("Text"):             true,
 	field[readmodel.DiffLine]("Text"):                 true,

@@ -57,6 +57,10 @@
             "description": "ほかの人の PR の行のコメント: 差分のファイルのパス",
             "type": "string"
           },
+          "request": {
+            "description": "この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)",
+            "type": "string"
+          },
           "side": {
             "description": "RIGHT (新しい側、既定) か LEFT (消した行)",
             "type": "string"
@@ -72,6 +76,35 @@
         },
         "required": [
           "body"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "finish_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "修正 (fix) の頼みごとのコミット。今はまだ使えない",
+            "type": "string"
+          },
+          "note": {
+            "description": "ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る",
+            "type": "string"
+          },
+          "request": {
+            "description": "あなたが受け取った頼みごとの id",
+            "type": "string"
+          },
+          "result": {
+            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request",
+          "result"
         ],
         "type": "object"
       }
@@ -353,6 +386,10 @@
             "description": "案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
             "type": "string"
           },
+          "request": {
+            "description": "この案が答えるレビューの頼みごとの id (あなたが take_request で受け取ったもの)",
+            "type": "string"
+          },
           "send_mode": {
             "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
             "type": "string"
@@ -468,6 +505,22 @@
       }
     },
     {
+      "name": "take_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "description": "受け取る頼みごとの id (wait_for_request が返したもの)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "update_description",
       "input": {
         "additionalProperties": false,
@@ -492,6 +545,22 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "wait_for_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "timeout_sec": {
+            "description": "待つ秒数 (既定 300、1〜600)",
+            "type": [
+              "null",
+              "integer"
             ]
           }
         },

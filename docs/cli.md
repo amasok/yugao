@@ -87,6 +87,19 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `messages` は、設定のコマンドの答え (`agent:ask`) を出しません。`kind` は `say`・`discarded` (ユーザーが捨てた提案の文)・`edited` (ユーザーが直して受け入れた提案の、もとの文)・`accepted`・`request`。
 - `--after` に前に読んだ最後の発言の id を渡すと、その後だけを読みます。
 
+## agent (頼みごと)
+
+ユーザーが TUI で agent に頼んだこと (スレッドへの返信案 `reply`・ほかの人の PR のレビュー `review`) を受け取って終えます (書き手は `agent:cli`。MCP の `wait_for_request`・`take_request`・`finish_request`)。頼む・取り消すのはユーザーだけです。
+
+| コマンド | すること |
+|---|---|
+| `yugao agent wait [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true` |
+| `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
+| `yugao agent finish <request> --result done\|failed\|withdraw [--note <文>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる |
+
+返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。
+
 ## draft (下書きと提案)
 
 `yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread show`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
