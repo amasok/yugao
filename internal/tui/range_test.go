@@ -94,14 +94,15 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 			t.Fatalf("since the last hand-off shows %q, which did not change since:\n%s", gone, s)
 		}
 	}
-	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " outdated ・"} {
+	// The thread's heading: its id, who started it, its marks and its state.
+	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " あなた", "outdated ・"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("since the last hand-off does not show %q:\n%s", want, s)
 		}
 	}
 
 	// F on the outdated thread: the fix commit's own diff, then back with esc.
-	r.key("]", "F")
+	r.key("}", "F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
 	r.key("esc")
@@ -160,8 +161,41 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 		t.Fatalf("esc did not go back to the thread screen:\n%s", r.screen())
 	}
 	// The diff screen opens on the whole change again.
-	r.key("q", "q", "d")
+	r.key("q", "3") // the comments' tab, then the diff's
 	r.waitFor("範囲: [全体]")
+}
+
+// The fix commits' diff seen again in the review screen's diff tab (F, then H back, esc,
+// 3): esc leaves the range and stays in the tabs, not back to the list.
+func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
+	t.Parallel()
+	f := newRangeFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.key("enter")
+	r.waitFor("M a.go")
+	r.key("ctrl+r")
+	r.waitFor("fix fifteen")
+	r.key("t")
+	r.waitFor("スレッド (2)")
+	r.key("j", "enter")
+	r.waitFor("F 修正コミットの差分")
+	r.key("F")
+	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	// H after the fix commits' diff is read (the place F recorded had no file then):
+	// it still goes back to the thread, not to the same diff once more.
+	r.waitFor("+ FIFTEEN")
+	r.key("H")
+	r.waitFor("F 修正コミットの差分")
+	r.key("esc")
+	r.waitFor("1 概要")
+	r.key("3")
+	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.key("esc")
+	r.waitFor("範囲: [全体]")
+	if s := r.screen(); !strings.Contains(s, "1 概要") {
+		t.Fatalf("esc on the fix commits in the diff tab left the review screen:\n%s", s)
+	}
 }
 
 // The fix commit's subject shows on the fix commits' diff when the commits are read after

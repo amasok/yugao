@@ -31,7 +31,7 @@ func TestListViewLines(t *testing.T) {
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, sv, "A 相談"), "\n")
-	if !strings.Contains(help, " 一覧       j/k 動く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
+	if !strings.Contains(help, " 一覧       enter 開く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
 		t.Errorf("help:\n%s", help)
 	}
 
@@ -131,7 +131,7 @@ func TestOverviewViewLines(t *testing.T) {
 		t.Error("the overview draws Markdown")
 	}
 	help := strings.Join(helpLines(m, o, "A 相談"), "\n")
-	if !strings.Contains(help, " 概要       d 差分") || !strings.Contains(help, " ほかの人の PR  g 取り込む") || !strings.Contains(help, " 相談       A 相談") {
+	if !strings.Contains(help, " 概要       d 差分") || !strings.Contains(help, " ほかの人の PR  ctrl+r 取り込む") || !strings.Contains(help, " 相談       A 相談") {
 		t.Errorf("help:\n%s", help)
 	}
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", Title: "直す", State: "open", Turn: "user", Repo: "octo/hello"}}}
@@ -152,14 +152,15 @@ func TestOverviewViewLines(t *testing.T) {
 	}
 }
 
-// Opening a change pushes the Model's overview; another change clears it in place, the same
-// change keeps where it was; q goes back to the list and clears the change.
+// Opening a change pushes its review screen on the Model's overview; another change clears
+// it in place, the same change keeps where it was; q goes back to the list and clears the
+// change.
 func TestOverviewViewOpen(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
 	o := m.oview
 	m.open("chg_a")
-	if m.top() != view(o) || !onTop[*overviewView](m) {
+	if tabs, ok := m.top().(*tabsView); !ok || tabs.inner() != view(o) || !onTop[*overviewView](m) {
 		t.Fatalf("opened %v", m.top())
 	}
 	o.off, o.sel = 5, 2
@@ -174,7 +175,7 @@ func TestOverviewViewOpen(t *testing.T) {
 	}
 	o.off, o.sel = 5, 2
 	m.open("chg_b")
-	if o.off != 0 || o.sel != 0 || m.oview != o || m.top() != view(o) {
+	if tabs, ok := m.top().(*tabsView); o.off != 0 || o.sel != 0 || m.oview != o || !ok || tabs.ov != o {
 		t.Fatalf("another change: off %d sel %d", o.off, o.sel)
 	}
 	press(m, "q")
@@ -223,9 +224,9 @@ func TestHelpAskLineByScreen(t *testing.T) {
 		asks bool
 	}{
 		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
-		{&threadsView{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
-		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, false}, {&mergeView{}, false},
-		{&reviewSendView{}, false}, {&askView{}, false},
+		{&commentsTab{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
+		{&pubView{}, false}, {&ffView{}, false}, {respSend(readmodel.RespondPreview{}), false}, {&mergeView{}, false},
+		{reviewSend(readmodel.ReviewPreview{}), false}, {&agentTab{}, false},
 	} {
 		m := &Model{width: 100, height: 30, opt: Options{Now: time.Now}, stack: []view{&listView{}, tc.v}}
 		help := strings.Join(helpLines(m, tc.v, "A 相談"), "\n")

@@ -58,6 +58,20 @@ func touches(h Hunk, start, end int) bool {
 	return false
 }
 
+// Shift moves the lines a.StartLine..a.Line through hunks as Map does, but also when
+// hunks changed them (Map's outdated): each end goes where it is on the new side (a line
+// changed or removed, below the lines added and removed above it). It is where to look
+// for the same lines in the next diff, not a place to show the thread at.
+func Shift(a Anchor, hunks []Hunk) Anchor {
+	if a.StartLine < 1 || a.Line < a.StartLine {
+		return a
+	}
+	out := a
+	out.StartLine = moveLine(a.StartLine, hunks)
+	out.Line = max(moveLine(a.Line, hunks), out.StartLine)
+	return out
+}
+
 // moveLine is where the old line l, which no hunk changed, is on the new side.
 func moveLine(l int, hunks []Hunk) int {
 	delta := 0

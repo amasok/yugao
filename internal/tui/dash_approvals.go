@@ -1,0 +1,248 @@
+package tui
+
+import (
+	"errors"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The dashboard's section 4, 承認待ち (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 4 章,
+// R8-2): a row for each request to the agents (its state, the proposals it brought back
+// waiting for the user, maybe stuck when taken and still for 30 minutes) and the rows of
+// the approvals being sent, held or failed. Nothing here was sent to GitHub. On a
+// request's row the preview is its change's agent tab, where a, e and x accept, edit and
+// throw away the proposals; c cancels the request; enter opens the change on that tab.
+
+// dashSectionCount is how many sections the dashboard has (1-4, h/l go round them).
+const dashSectionCount = 4
+
+var (
+	tDashSec4     = i18n.New("承認待ち", "approvals")
+	tDashByAsked  = i18n.New("頼んだことが上", "requests first")
+	tDashReqNoRow = i18n.New("この頼みごとの変更が見つかりません (読み直してください)", "the request's change is not found (read again)")
+	tDashKeys4    = i18n.New("j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す  ? キー",
+		"j/k pick  }/{ next/previous request  a accept  e edit  x throw away  enter its place in the PR  S confirm to send  c cancel  ? keys")
+	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)、}/{ 次・前の頼んだこと、S 送る前の確認、c 取り消す。下に approval list の承認待ち",
+		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR), }/{ next/previous request, S confirm to send, c cancel; below, the approvals waiting as in approval list")
+	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
+	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
+	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
+	tDashReqResult  = i18n.New("agent の申告「%s」(確かめていません)", "the agent says: %s (not checked)")
+	tDashReqAsked   = i18n.New("頼んだ %s ・ %s", "asked %s: %s")
+	tDashReqNoGH    = i18n.New("まだ GitHub には何も送っていません", "nothing is sent to GitHub yet")
+	tDashSendPrefix = i18n.New("承認", "approval")
+	tDashSendFailed = i18n.New("失敗した", "failed")
+	tDashSendHeld   = i18n.New("保留", "held")
+	tDashSendYours  = i18n.New("あなたの番", "your turn")
+	tDashNotRequest = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
+	tDashCanceled   = i18n.New("頼みごとを取り消しました", "canceled the request")
+	tDashCanceling  = i18n.New("取り消しています…", "canceling…")
+	// tDashCanceledAlready is c again on a request canceled here.
+	tDashCanceledAlready = i18n.New("この頼みごとは取り消し済みです", "this request is canceled already")
+	tDashNoCancel        = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
+	tDashAskNotIn        = i18n.New("取り込んでから頼めます (enter で取り込む)", "import it first to ask (enter imports it)")
+	tDashAskNotHere      = i18n.New("この行では頼めません (自分の PR か、レビューを頼まれた PR の行で)", "nothing to ask on this row (on your PR or on a PR to review)")
+	errDashNoCancel      = i18n.Errorf(tDashNoCancel)
+)
+
+// dashCanceledMsg is the end of c on a request's row.
+type dashCanceledMsg struct {
+	id  string
+	err error
+}
+
+// dashKeys is the dashboard's line of keys (section 4 has its own).
+func (c *CrossModel) dashKeys() string {
+	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
+		return tDashKeys4.In(c.lang)
+	}
+	return tDashKeys.In(c.lang)
+}
+
+// dashTabFor is the preview's tab of row r: a request's row shows its change's agent tab.
+func (c *CrossModel) dashTabFor(r readmodel.DashRow) tabKind {
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult {
+		return tabAgent
+	}
+	return c.dash.tab
+}
+
+// dashRowOf is the row of section 1 or 2 of request row r's change (what enter opens).
+func (c *CrossModel) dashRowOf(r readmodel.DashRow) (readmodel.DashRow, bool) {
+	all := c.dashAll()
+	for _, s := range []readmodel.DashSection{readmodel.DashMine, readmodel.DashReview, readmodel.DashLocal} {
+		for _, o := range all[s] {
+			if o.Key == r.Key && o.ChangeID == r.ChangeID && o.ChangeID != "" {
+				return o, true
+			}
+		}
+	}
+	return readmodel.DashRow{}, false
+}
+
+// dashApprovalCols are the title and the threads' column of a row of section 4.
+func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title, talk string) {
+	l := c.lang
+	if q := r.Request; q != nil {
+		talk = reqStateWord(l, q.State)
+		if q.Stale(now) {
+			talk = "⚠ " + talk
+		}
+		return "◆ " + reqKindWord(l, q.Kind) + " " + oneLine(r.Title), talk
+	}
+	switch ch := r.Change; {
+	case ch == nil:
+	case ch.Mark == readmodel.MarkFailed:
+		talk = "✗ " + tDashSendFailed.In(l)
+	case ch.Mark == readmodel.MarkHeld:
+		talk = "⏸ " + tDashSendHeld.In(l)
+	case ch.Mark == readmodel.MarkUser:
+		talk = "● " + tDashSendYours.In(l)
+	}
+	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk
+}
+
+// dashRequestLines are the lines of request row r's preview above its tabs: when it was
+// asked and its state, the note, the agent's word (shown as its own, not checked) and the
+// mark of maybe stuck.
+func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time) []string {
+	q := r.Request
+	if q == nil {
+		return nil
+	}
+	l := c.lang
+	line := func(s string) string { return " " + cut(s, w-1) }
+	head := tDashReqAsked.F(l, ago(now, q.CreatedAt), reqKindWord(l, q.Kind)) + " ・ " + reqStateWord(l, q.State)
+	if q.Threads > 0 {
+		head += " ・ " + tDashReqThreads.F(l, q.Threads)
+	}
+	if q.Waiting > 0 {
+		head += " ・ " + tDashReqWaiting.F(l, q.Waiting)
+	}
+	out := []string{line(head)}
+	if q.Note != "" {
+		out = append(out, stDim.Render(line(tDashReqNote.F(l, oneLine(q.Note)))))
+	}
+	if q.ResultNote != "" {
+		out = append(out, line(tDashReqResult.F(l, oneLine(q.ResultNote))))
+	}
+	if q.Stale(now) {
+		out = append(out, stWarn.Render(line("⚠ "+tReqStale.In(l))))
+	}
+	return append(out, stDim.Render(line(tDashReqNoGH.In(l))))
+}
+
+// dashAskBox is the preview's field of asking the agent (design-dashboard.md 4 章) of row
+// r of section 1 or 2, made of its counts.
+func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
+	l := c.lang
+	var body string
+	switch {
+	case r.Kind == readmodel.DashOther || r.Kind == readmodel.DashTheirs:
+		body = tAskBoxReview.In(l)
+	case r.Section == readmodel.DashMine:
+		body = tAskBoxReply.F(l, r.States.Unreplied, r.States.New)
+	default:
+		return nil
+	}
+	return []string{" " + stHeader.Render(cut(tAskBoxTitle.In(l), w-1)), " " + cut(body, w-1), ""}
+}
+
+// dashAsk is @ on row r: its change opened with the screen of asking the agent on top.
+func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
+	switch {
+	case r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult:
+		under, ok := c.dashRowOf(r)
+		if !ok {
+			c.setStatus(tDashReqNoRow.In(c.lang))
+			return nil
+		}
+		r = under
+	case r.Kind == readmodel.DashPlanned || r.Number <= 0 || r.Closed ||
+		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashApprovals):
+		c.setStatus(tDashAskNotHere.In(c.lang))
+		return nil
+	case !r.Imported():
+		c.setStatus(tDashAskNotIn.In(c.lang))
+		return nil
+	}
+	sel := c.dash.sel[c.dash.sec]
+	// Set before entering: the repository opened in is entered at once (enterHere →
+	// openAt takes it); another is opened by a command, and openAt takes it then.
+	c.enterAsk = true
+	cmd := c.dashEnterOn(r, tabOverview)
+	c.dash.sel[c.dash.sec] = sel
+	if cmd == nil {
+		// Nothing opened (refused, or a confirmation asked): the next change opened does
+		// not get the screen.
+		c.enterAsk = false
+	}
+	return cmd
+}
+
+// dashCancel is c on row r: the request canceled as the user's (its agent may not finish
+// it then), through the store of its repository.
+func (c *CrossModel) dashCancel(r readmodel.DashRow) tea.Cmd {
+	q := r.Request
+	if q == nil {
+		c.setStatus(tDashNotRequest.In(c.lang))
+		return nil
+	}
+	if !q.Open() {
+		c.setStatus(i18n.Message(c.lang, review.ErrRequestNotOpen))
+		return nil
+	}
+	if c.dash.canceled[q.ID] {
+		// Canceled here already, not read so yet: c again does nothing.
+		c.setStatus(tDashCanceledAlready.In(c.lang))
+		return nil
+	}
+	var rv Threads
+	if c.isHere(r.Key) {
+		rv = c.opt.Here.Options.Review
+	}
+	peek, ctx, id, key := c.opt.Peek, c.ctx, q.ID, r.Key
+	if rv == nil && (peek == nil || !c.peekable(key)) {
+		c.setStatus(tDashNoCancel.In(c.lang))
+		return nil
+	}
+	c.setStatus(tDashCanceling.In(c.lang))
+	return func() tea.Msg {
+		if rv == nil {
+			opt, closeFn, err := peek(ctx, key)
+			if err != nil {
+				return dashCanceledMsg{err: err}
+			}
+			if closeFn != nil {
+				defer closeFn()
+			}
+			if rv = opt.Review; rv == nil {
+				return dashCanceledMsg{err: errDashNoCancel}
+			}
+		}
+		_, err := rv.Cancel(ctx, me, id)
+		return dashCanceledMsg{id: id, err: err}
+	}
+}
+
+// dashCanceled tells how c went, and reads the stores again. A request ended before c
+// reached it (canceled by an earlier c, or finished) is said so, not as an error.
+func (c *CrossModel) dashCanceled(msg dashCanceledMsg) tea.Cmd {
+	switch {
+	case errors.Is(msg.err, review.ErrRequestNotOpen):
+		c.dash.canceled[msg.id] = true
+		c.setStatus(i18n.Message(c.lang, msg.err))
+		return c.loadReg()
+	case msg.err != nil:
+		c.setErr(msg.err)
+		return nil
+	}
+	c.dash.canceled[msg.id] = true
+	c.setStatus(tDashCanceled.In(c.lang))
+	return c.loadReg()
+}

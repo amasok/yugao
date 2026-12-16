@@ -139,7 +139,7 @@ func TestThreadsInDiff(t *testing.T) {
 		t.Fatalf("the LEFT thread is not under removed line 3:\n%s", strings.Join(lines, "\n"))
 	}
 	four := index("+ four")
-	if !strings.Contains(lines[four+1], "◆ agent:mcp:x") || !strings.Contains(lines[four+2], "┃   ● あなた") {
+	if !strings.Contains(lines[four+1], "◆ agent:mcp:x") || !strings.Contains(lines[four+2], "│   ● あなた") {
 		t.Fatalf("the agent's comment is not under line 4 with its body indented:\n%s", strings.Join(lines, "\n"))
 	}
 	// z folds every thread to one row.
@@ -148,7 +148,7 @@ func TestThreadsInDiff(t *testing.T) {
 		t.Fatalf("z did not fold:\n%s", s)
 	}
 	// ] goes to the next thread and enter opens it.
-	press(m, "g", "]", "]", "enter")
+	press(m, "g", "g", "}", "}", "enter")
 	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_LEFT0000003" {
 		t.Fatalf("top %#v", m.top())
 	}

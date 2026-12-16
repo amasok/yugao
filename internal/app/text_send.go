@@ -55,7 +55,7 @@ var (
 	tNotThisPR         = i18n.New("送り先のスレッドがこの PR のものではありません", "the thread it goes to is not this pull request's")
 	tCannotReplyNow    = i18n.New("GitHub でこのスレッドに返信できなくなりました", "this thread can no longer be replied to on GitHub")
 	tThreadGone        = i18n.New("GitHub にこのスレッドがありません", "GitHub does not have this thread")
-	tLinkChanged       = i18n.New("PR の結び付きの署名が合いません (L で結び直してください)", "the signature of the link to the pull request does not match (link it again with L)")
+	tLinkChanged       = i18n.New("PR の結び付きの署名が合いません (B で結び直してください)", "the signature of the link to the pull request does not match (link it again with B)")
 	tNoRespondPayload  = i18n.New("返信の中身がありません", "the response has no contents")
 	tNoReviewPayload   = i18n.New("レビューの中身がありません", "the review has no contents")
 	tNoMergePayload    = i18n.New("merge の中身がありません", "the merge has no contents")
@@ -124,7 +124,7 @@ var (
 	tOpenLocalThreads = i18n.NewN("未解決のローカルのスレッドが %d 件あります (ローカルにだけ残ります)", "%d local thread is not resolved (it stays here only)", "%d local threads are not resolved (they stay here only)")
 
 	// fastforward.go
-	tNoPRLink         = i18n.New("PR との結び付きの署名を確かめられません (L で結び直してください)", "the signature of the link to the pull request cannot be checked (link it again with L)")
+	tNoPRLink         = i18n.New("PR との結び付きの署名を確かめられません (B で結び直してください)", "the signature of the link to the pull request cannot be checked (link it again with B)")
 	tPRClosed         = i18n.New("PR は閉じられています", "the pull request is closed")
 	tNothingToFF      = i18n.New("GitHub のブランチに手元にないコミットはありません", "GitHub's branch has no commit that is not here")
 	tHeadBranchDiffer = i18n.New("PR の head のブランチが変更のブランチと違います", "the pull request's head branch is not the change's branch")

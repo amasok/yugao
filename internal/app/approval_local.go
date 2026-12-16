@@ -31,11 +31,13 @@ type approvalLocal struct {
 	// screen reads the change and its fix links as the plan would leave them. nil when
 	// the plan was written first (the TUI).
 	plan *headPlan
+	// fix reads the accepted fix the screen to respond pushes (nil: none is read).
+	fix FixGit
 }
 
 // local is p's local stage.
 func (p *Publish) local() approvalLocal {
-	return approvalLocal{store: p.store, git: p.git, home: p.home, settings: p.settings, sendMode: p.sendMode}
+	return approvalLocal{store: p.store, git: p.git, home: p.home, settings: p.settings, sendMode: p.sendMode, fix: p.fix}
 }
 
 // publishLocal is the local stage of the confirmation screen to publish: the screen but
@@ -200,6 +202,25 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	if !found {
 		return l, ErrNoRemoteBranch
 	}
+	// An accepted fix (@f) is what is pushed, over the head it was asked on: GitHub's head
+	// must still be that one (design-agent.md 5.3).
+	fx, err := fixToPush(ctx, p.fix, p.store, c, m)
+	if err != nil {
+		return l, err
+	}
+	if fx != nil && ghOID != fx.req.HeadOID {
+		pushed, err := fixPushed(ctx, p.git, fx.info.OID, ghOID)
+		if err != nil {
+			return l, err
+		}
+		if !pushed {
+			return l, review.ErrFixPRMoved
+		}
+		fx = nil // pushed already: it is not shown nor pushed again
+	}
+	if fx != nil {
+		local = fx.info.OID
+	}
 	push := ghOID != local
 	if push {
 		ok, err := p.git.HasCommit(ctx, ghOID)
@@ -228,6 +249,12 @@ func (p approvalLocal) localRespond(ctx context.Context, c review.Change, m revi
 	if pr := read.Pending; pr != nil {
 		out.PendingReview = &readmodel.RespondPending{NodeID: pr.NodeID, CommitOID: pr.CommitOID, Comments: pr.Comments,
 			HasBody: pr.HasBody}
+	}
+	if fx != nil {
+		out.Fix = readmodel.FixOf(fx.req, fx.info, fx.path, fx.dirty, fx.dirtyErr)
+		out.Fix.Branch = review.FixBranch(c.PRNumber)
+		// The marks first, where approval show and the web print them too.
+		out.Warnings = append(fixWarnings(fx), out.Warnings...)
 	}
 	if push {
 		runs, err := p.git.PushRuns(ctx, m.Remote)

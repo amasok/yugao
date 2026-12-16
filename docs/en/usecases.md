@@ -54,7 +54,7 @@ Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the 
 
 | # | You (TUI) | Agent (CLI / MCP) |
 |---|---|---|
-| 1 | `g` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
+| 1 | `ctrl+r` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
 | 2 | Choose what to hand over under "GitHub のスレッド" (GitHub threads; `n` cycles auto → don't hand over → hand over) → `s` | |
 | 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
 | 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` or `yugao review request` |
@@ -122,11 +122,11 @@ Do not run yugao (the CLI included) inside the sandbox; have the agent use the M
 
 | Way in | What it does | Writes |
 |---|---|---|
-| TUI | `A` on the overview, the diff (a `V` range) or a thread. Shows the answer of the `[agent]` agent of your settings. `d` puts it into the reply input | The answer is only shown; you decide whether to save it |
+| TUI | `A` and `5` open the agent's tab (beside the diff, its pane): the conversation with the agent connected over MCP. Its proposals are accepted, edited or thrown away there | The conversation is kept in the local store only, never sent to GitHub |
 | CLI | `yugao review ask --thread …` / `--path … --line …` / `-q …` prints the text to ask with | Runs nothing |
 | MCP | The prompt `ask_review` (chosen by the user in the client). It returns where the material is, and the agent reads it with the tools and answers | Read only |
 
-The settings are in [Asking an agent about a review](agents.md#asking-an-agent-about-a-review-agent), the screen in [Asking an agent](tui.md#asking-an-agent-a).
+The screen is in [The conversation with the agent](tui.md#the-conversation-with-the-agent-5-a).
 
 ## 6. See many repositories at once
 

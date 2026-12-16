@@ -38,10 +38,8 @@ func (l *listView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return l.filterKey(m, k), true
 }
 
-func (*listView) help(*Model) []string {
-	return []string{" 一覧       j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  enter 開く  / 絞り込み (入力中も ↑/↓ で動く)",
-		"            g PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
-		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
+func (*listView) help(m *Model) []string {
+	return helpOf(m, tListHelp)
 }
 
 // listRow is one row of the list: a change, or the folded "閉じた" row.
@@ -151,7 +149,7 @@ func (l *listView) key(m *Model, s string) tea.Cmd {
 		l.cursor = pageMove(l.cursor, len(rows), l.room(m), s)
 	case "home":
 		l.cursor = 0
-	case "g":
+	case "r": // g before g began gg (design.md 3.2)
 		return m.syncAll()
 	case "N":
 		return m.startFromPR()
@@ -242,7 +240,7 @@ func (l *listView) keys(m *Model) string {
 	}
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	if m.opt.Sync != nil {
-		keys = "enter 開く  N PR から始める  O ほかの人の PR  g 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+		keys = "enter 開く  N PR から始める  O ほかの人の PR  r 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	}
 	if m.opt.Crumb != "" {
 		keys = "esc 横断に戻る  " + keys

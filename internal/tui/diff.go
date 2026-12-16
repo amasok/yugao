@@ -4,8 +4,10 @@ import (
 	"fmt"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -29,10 +31,11 @@ type row struct {
 	kind   rowKind
 	hunk   int // the hunk of a line row
 	line   readmodel.DiffLine
-	thread string // the thread of a thread row
-	head   bool   // the first row of a thread
-	text   string // what an info, hunk or thread row says
-	warn   bool   // an info row to stand out
+	thread string    // the thread of a thread row
+	head   bool      // the first row of a thread
+	shape  lineShape // a thread row's line (diff_tree.go)
+	text   string    // what an info, hunk or thread row says
+	warn   bool      // an info row to stand out
 }
 
 // diffState is the diff screen's place.
@@ -42,6 +45,7 @@ type diffState struct {
 	off      int
 	anchor   int // where the range V started (-1: no range)
 	fold     bool
+	tree     bool            // t: the file tree shown under a width of 100 (diff_tree.go)
 	open     map[string]bool // big files opened
 	rows     []row
 	built    string // what rows were made for
@@ -55,6 +59,12 @@ type diffState struct {
 type diffView struct {
 	diffState
 	rng rangeState
+	// want is the place the history went back to, put on once the diff is read
+	// (Model.applyDiffWant; nil: none).
+	want *navPlace
+	// fromSend: the diff opened from the screen to send (R6-2): its threads sent are marked
+	// and } / { go over them only.
+	fromSend *sendJump
 }
 
 func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
@@ -145,7 +155,7 @@ func (d *diffState) build(m *Model) {
 		d.rows, d.built = nil, ""
 		return
 	}
-	w := max(m.width, 20)
+	w := m.diffWidth(max(m.width, 20))
 	sd := m.shown()
 	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.fold, d.open[m.rowsKey(f)], w)
 	if key == d.built {
@@ -229,7 +239,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
-		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows(m.lang, "このファイルのスレッド", ths, w)...)
 		return
 	}
 	n := 0
@@ -238,7 +248,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if n > largeLines && !d.open[m.rowsKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
-		d.rows = append(rows, groupRows("このファイルのスレッド", ths, w)...)
+		d.rows = append(rows, groupRows(m.lang, "このファイルのスレッド", ths, w)...)
 		return
 	}
 
@@ -275,7 +285,7 @@ func (d *diffState) build(m *Model) {
 			for _, th := range here {
 				if !placed[th.ID] {
 					placed[th.ID] = true
-					body = append(body, threadRows(th, d.fold, w)...)
+					body = append(body, threadRows(m.lang, th, d.fold, w)...)
 				}
 			}
 		}
@@ -286,31 +296,37 @@ func (d *diffState) build(m *Model) {
 			lost = append(lost, th)
 		}
 	}
-	rows = append(rows, groupRows("outdated のスレッド", outdated, w)...)
-	rows = append(rows, groupRows("差分の中にない行のスレッド", lost, w)...)
+	rows = append(rows, groupRows(m.lang, "outdated のスレッド", outdated, w)...)
+	rows = append(rows, groupRows(m.lang, "差分の中にない行のスレッド", lost, w)...)
 	d.rows = append(rows, body...)
 }
 
 // groupRows is a title and ths folded to one row each.
-func groupRows(title string, ths []readmodel.Thread, w int) []row {
+func groupRows(l i18n.Lang, title string, ths []readmodel.Thread, w int) []row {
 	if len(ths) == 0 {
 		return nil
 	}
 	rows := []row{{kind: rowInfo, text: title + " (" + itoa(len(ths)) + ")"}}
 	for _, th := range ths {
-		rows = append(rows, threadRows(th, true, w)...)
+		rows = append(rows, threadRows(l, th, true, w)...)
 	}
 	return rows
 }
 
 // threadRows are the rows of a thread under its line: every comment with its writer's
 // mark (from the author column) on a line of its own and the body indented below it, or
-// one row when folded.
-func threadRows(th readmodel.Thread, fold bool, w int) []row {
-	const bar = "    ┃ "
-	right := short(th.ID) + " " + threadState(th)
+// one row when folded. Each comment's rows have its line's shape (diff_tree.go): a draft
+// ┃ and "未送信", a sent one │, the agent's draft ◆. The first row names who started the
+// thread and its state (threadHead).
+func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
+	right := threadHead(l, th)
 	draft := ghDraftHead(th)
+	add := func(rows []row, shape lineShape, head bool, text string) []row {
+		return append(rows, row{kind: rowThread, thread: th.ID, head: head, shape: shape, text: text})
+	}
 	if fold || (len(th.Comments) == 0 && draft == "") {
+		shape := threadShape(th)
+		bar := threadIndent + shape.bar()
 		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
 		if onlyGHDraft(th) {
 			what := "  (下書き・未送信)"
@@ -319,57 +335,67 @@ func threadRows(th readmodel.Thread, fold bool, w int) []row {
 			}
 			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
-		return []row{{kind: rowThread, thread: th.ID, head: true, text: spread(cut(text, w-len(right)-2), right, w-1)}}
+		return add(nil, shape, true, spread(cut(text, w-ansi.StringWidth(right)-2), right, w-1))
 	}
 	var rows []row
 	for i, c := range th.Comments {
+		shape := shapeSent
+		if c.Draft {
+			shape = shapeDraft
+		}
+		bar := threadIndent + shape.bar()
 		head := bar + who(c)
 		if c.Round != nil {
 			head += " (ラウンド " + itoa(*c.Round) + ")"
 		}
+		if c.Draft {
+			head += " ・ " + tUnsent.In(l)
+		}
 		if i == 0 {
 			head = spread(head, right, w-1)
 		}
-		rows = append(rows, row{kind: rowThread, thread: th.ID, head: i == 0, text: head})
-		for _, l := range wrap(c.Body, bar+"  ", w-1) {
-			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
+		rows = add(rows, shape, i == 0, head)
+		for _, line := range wrap(c.Body, bar+"  ", w-1) {
+			rows = add(rows, shape, false, line)
 		}
 	}
 	if draft != "" {
-		// The draft to GitHub, under the comments, marked as not sent (#81).
+		// The draft to GitHub, under the comments, marked as not sent (#81); the agent's is
+		// its proposal.
+		r := ghDraft(th)
+		shape := draftShape(r)
+		bar := threadIndent + shape.bar()
 		head := bar + draft
 		if len(rows) == 0 {
-			head = spread(cut(head, w-len(right)-2), right, w-1)
+			head = spread(cut(head, w-ansi.StringWidth(right)-2), right, w-1)
 		}
-		rows = append(rows, row{kind: rowThread, thread: th.ID, head: len(rows) == 0, text: head})
-		for _, l := range wrap(ghDraft(th).Body, bar+"  ", w-1) {
-			rows = append(rows, row{kind: rowThread, thread: th.ID, text: l})
+		rows = add(rows, shape, len(rows) == 0, head)
+		for _, line := range wrap(r.Body, bar+"  ", w-1) {
+			rows = add(rows, shape, false, line)
 		}
 	}
 	for _, fc := range th.FixCommits {
-		rows = append(rows, row{kind: rowThread, thread: th.ID, text: bar + fixLine(fc) + "  (F で差分)"})
+		rows = add(rows, shapeSent, false, threadIndent+shapeSent.bar()+fixLine(fc)+"  (F で差分)")
 	}
 	return rows
 }
 
-func (*diffView) keys(m *Model) string { return m.withAsk(m.diffKeysBase()) }
-
-func (*diffView) help(*Model) []string {
-	return []string{
-		" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
-		"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
-		"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
-		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
+func (*diffView) keys(m *Model) string {
+	if m.convPane {
+		return m.withAsk(tConvPaneKeys.In(m.lang) + "  " + m.diffKeysBase())
 	}
+	return m.withAsk(m.diffKeysBase())
 }
+
+func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
 func (m *Model) diffKeysBase() string {
 	if m.dview.rng.mode == app.RangeThread {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
-	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
-	if m.ov != nil && isTheirs(m.ov.BoardItem) {
-		keys += "  W GitHub に送る行の下書き"
+	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	if m.dview.fromSend != nil {
+		keys = "H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"
 	}
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
 		keys += "  p プレビュー"
@@ -383,6 +409,9 @@ func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
 		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
+	}
+	if j := d.fromSend; j != nil {
+		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
 	}
 	f := m.diffFile()
 	if f == nil {
@@ -407,6 +436,9 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		case sd != nil:
 			msg = " 差分がありません"
 		}
+		if tw := m.treeWidth(w); tw > 0 {
+			return m.besideTree([]string{msg}, tw, room)
+		}
 		return []string{msg}
 	}
 	d.build(m)
@@ -415,9 +447,28 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	if d.anchor >= 0 {
 		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
 	}
+	dw := m.diffWidth(w)
+	var pointed map[int]bool
+	if !m.inRange() { // (the lines are the head's in the whole change's diff only)
+		pointed = m.agentPointed(m.diffFile().Path)
+	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		body = append(body, renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, w))
+		r := d.rows[i]
+		sel := d.anchor >= 0 && i >= lo && i <= hi
+		s := renderRow(r, i == d.cursor, sel, dw)
+		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
+			// A line an agent pointed at (design-agent.md): on a purple ground.
+			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
+		}
+		if d.sentRow(d.rows[i]) {
+			// A comment the screen to send had selected (R6-2): on a blue ground.
+			s = stSendMark.Render(fitStyled(ansi.Strip(s), dw))
+		}
+		body = append(body, s)
+	}
+	if tw := m.treeWidth(w); tw > 0 {
+		return m.besideTree(body, tw, room)
 	}
 	return body
 }
@@ -434,6 +485,31 @@ func (d *diffView) under(m *Model, w, room int) []string {
 		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
 	}
 	return out
+}
+
+// underAt is the diff around the input written under the cursor's line (c, design-send.md
+// 1.3): the rows to the cursor's (above the input) and a few after it (below), room in all.
+func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
+	if m.diffFile() == nil {
+		return nil, nil
+	}
+	d.build(m)
+	n := min(3, room/3)
+	top := max(room-n, 1)
+	from := max(d.cursor-top+1, 0)
+	for i := from; i <= d.cursor && i < len(d.rows); i++ {
+		above = append(above, renderRow(d.rows[i], i == d.cursor, false, w))
+	}
+	for i := d.cursor + 1; i < len(d.rows) && i <= d.cursor+n; i++ {
+		below = append(below, renderRow(d.rows[i], false, false, w))
+	}
+	return above, below
+}
+
+// sentRow reports whether r is a row of a thread the screen to send had selected, the
+// diff opened from it (R6-2).
+func (d *diffView) sentRow(r row) bool {
+	return d.fromSend != nil && r.kind == rowThread && d.fromSend.threads[r.thread]
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {
@@ -470,7 +546,7 @@ func renderRow(r row, cursor, selected bool, w int) string {
 	case rowHunk:
 		s = stHunk.Render(cut(" "+r.text, w-1))
 	case rowThread:
-		s = stThread.Render(cut(r.text, w-1))
+		s = threadRowText(r, w)
 	default:
 		t := cut(" "+r.text, w-1)
 		if r.warn {
@@ -523,6 +599,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	if s == "A" {
 		return m.askFromDiff()
 	}
+	if cmd, took := m.paneKey(s); took {
+		return cmd
+	}
 	if sd == nil {
 		if s == "q" || s == "esc" {
 			m.pop()
@@ -538,6 +617,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		if d.anchor >= 0 {
 			d.anchor = -1
 			return nil
+		}
+		if d.fromSend != nil {
+			return m.navBack() // back to the screen to send (R6-2)
 		}
 		m.pop()
 	case "F":
@@ -561,7 +643,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.cursor = d.moveTo(room)
 	case "ctrl+b":
 		d.cursor = d.moveTo(-room)
-	case "g", "home":
+	case "home":
 		d.cursor = d.moveTo(-len(d.rows))
 	case "G", "end":
 		d.cursor = d.moveTo(len(d.rows))
@@ -576,16 +658,21 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		m.gotoFile(next)
-	case "]", "[":
+	case "}", "{":
 		step := 1
-		if s == "[" {
+		if s == "{" {
 			step = -1
 		}
 		for i := d.cursor + step; i >= 0 && i < len(d.rows); i += step {
-			if d.rows[i].kind == rowThread && d.rows[i].head {
+			// From the screen to send, only the comments it sends (R6-2).
+			if d.rows[i].kind == rowThread && d.rows[i].head && (d.fromSend == nil || d.sentRow(d.rows[i])) {
 				d.cursor, d.anchor = i, -1
 				return nil
 			}
+		}
+		if d.fromSend != nil {
+			m.setStatus(tSendNoMore.In(m.lang))
+			return nil
 		}
 		m.setStatus("この先にスレッドはありません")
 	case "z":
@@ -595,6 +682,18 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
 	case "f":
 		m.pushView(&filesView{cur: d.file})
+	case "t":
+		// The file tree (diff_tree.go): always from a width of 100, shown or hidden under it.
+		if max(m.width, 20) >= navWide {
+			m.setStatus(tTreeWide.In(m.lang))
+			return nil
+		}
+		d.tree = !d.tree
+		if d.tree {
+			m.setStatus(tTreeShown.In(m.lang))
+		} else {
+			m.setStatus(tTreeHidden.In(m.lang))
+		}
 	case "V":
 		if d.anchor >= 0 {
 			d.anchor = -1
@@ -611,9 +710,13 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			m.setStatus("差分の行の上で V を押してください")
 		}
 	case "c":
+		// A pull request's line comment is a draft (design-send.md 1.2): another person's
+		// goes with the review, one's own's is a local memo. Before the pull request it is a
+		// local comment for the agent.
+		if m.ov != nil && (isTheirs(m.ov.BoardItem) || m.ov.State == "published") {
+			return m.openLineDraft()
+		}
 		return m.openLineComment()
-	case "W":
-		return m.openLineDraft()
 	case "C":
 		return m.openWholeComment()
 	case "p":
@@ -639,7 +742,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 
 // gotoFile shows file i of the diff from its top.
 func (m *Model) gotoFile(i int) {
-	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor = i, 0, 0, -1
+	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor, m.dview.want = i, 0, 0, -1, nil
 	m.dview.build(m)
 }
 
@@ -752,9 +855,7 @@ func (*filesView) title(m *Model) string {
 
 func (*filesView) keys(*Model) string { return "j/k 動く  enter そのファイルへ  q 戻る" }
 
-func (*filesView) help(*Model) []string {
-	return []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
-}
+func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 
 func (fv *filesView) lines(m *Model, w, room int) []string {
 	sd := m.shown()
@@ -801,7 +902,9 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 		fv.cur = min(fv.cur+1, max(n-1, 0))
 	case "k", "up":
 		fv.cur = max(fv.cur-1, 0)
-	case "g":
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		fv.cur = pageMove(fv.cur, n, m.room(fv.keys(m)), s)
+	case "home":
 		fv.cur = 0
 	case "G":
 		fv.cur = max(n-1, 0)

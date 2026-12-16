@@ -48,9 +48,8 @@ func TestCrossPlannedAttackLongBranch(t *testing.T) {
 	g.Write("long.txt", "long\n")
 	g.Commit("long")
 
-	r := startCross(t, opt)
-	r.waitFor(".worktrees/long")
-	r.cursorTo(".worktrees/long", "end", "k")
+	r := startDash(t, opt)
+	r.toPlanned("feat/yyyy")
 	r.key("enter")
 	r.waitFor("y で始めて repo の画面に入る")
 	if strings.Contains(r.screen(), long) {
@@ -62,9 +61,7 @@ func TestCrossPlannedAttackLongBranch(t *testing.T) {
 		t.Errorf("created_by of the whole branch = %s", by)
 	}
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 // Another process starts the branch's review after the confirmation: opened as it was
@@ -72,9 +69,8 @@ func TestCrossPlannedAttackLongBranch(t *testing.T) {
 func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
 	t.Parallel()
 	cf, opt := plannedWithPlace(t)
-	r := startCross(t, opt)
-	r.waitFor(".worktrees/add-cache")
-	r.cursorTo(".worktrees/add-cache", "end", "k")
+	r := startDash(t, opt)
+	r.toPlanned("add-cache")
 	r.key("enter")
 	r.waitFor("repo の add-cache のレビューを始めますか")
 	s, err := wire.Open(context.Background(), cf.f.repo.Dir, wire.WithEnv(cf.f.env))
@@ -95,9 +91,7 @@ func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
 		t.Errorf("changes = %d, %v", n, err)
 	}
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 // A yugao/ put in place in the repository shown to have none, after the confirmation:
@@ -105,9 +99,8 @@ func TestCrossPlannedAttackExistsMeanwhile(t *testing.T) {
 func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
 	t.Parallel()
 	cf, opt := plannedWithPlace(t)
-	r := startCross(t, opt)
-	r.waitFor(".worktrees/search")
-	r.cursorTo(".worktrees/search", "end")
+	r := startDash(t, opt)
+	r.toPlanned("feat/search")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります")
 	// A yugao/ alone holds no store (#99): a yugao.db is put in it.
@@ -121,7 +114,7 @@ func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
 	}
 	r.key("y")
 	r.waitFor("web にデータができました")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	if ents, _ := os.ReadDir(dir); len(ents) != 1 {
 		t.Errorf("yugao/ = %v", ents)
 	}
@@ -135,9 +128,8 @@ func TestCrossPlannedAttackStorePutMeanwhile(t *testing.T) {
 func TestCrossPlannedAttackWorktreeSwapped(t *testing.T) {
 	t.Parallel()
 	cf, opt := plannedWithPlace(t)
-	r := startCross(t, opt)
-	r.waitFor(".worktrees/add-cache")
-	r.cursorTo(".worktrees/add-cache", "end", "k")
+	r := startDash(t, opt)
+	r.toPlanned("add-cache")
 	r.key("enter")
 	r.waitFor("repo の add-cache のレビューを始めますか")
 	wt := filepath.Join(cf.f.repo.Dir, ".worktrees", "add-cache")
@@ -149,7 +141,7 @@ func TestCrossPlannedAttackWorktreeSwapped(t *testing.T) {
 	}
 	r.key("y")
 	r.waitFor("ブランチが変わりました")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	if by := createdBy(t, cf.dbPath(), "add-cache"); !strings.HasPrefix(by, "none") {
 		t.Errorf("a change was made: %s", by)
 	}

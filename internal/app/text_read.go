@@ -7,6 +7,13 @@ import "github.com/amasok/yugao/internal/i18n"
 // read model or a sync's result are written in i18n.Default() as they are made
 // (openspec/changes/i18n/design.md 4.3, 4.4).
 var (
+	// openspec.go
+	tSpecBadName   = i18n.New("openspec の変更の名前の形が違います (a-z・0-9・. _ - の 100 字まで)", "not the form of an openspec change's name (a-z, 0-9, . _ -, up to 100 characters)")
+	tSpecNotFound  = i18n.New("その openspec の変更は、PR の説明とコメントから見つかりません", "that openspec change is not found in the PR's description and comments")
+	tSpecNeedsName = i18n.New("file には name (openspec の変更の名前) が要ります", "file needs name (the openspec change's name)")
+	tSpecNoFile    = i18n.New("その変更にないファイルです", "a file the change does not have")
+	tSpecKind      = i18n.New("読めない種類のファイルです (シンボリックリンクか submodule)", "a kind of file that is not read (a symbolic link or a submodule)")
+
 	// diff.go
 	tBadRange          = i18n.New("range は all・since_review・thread のどれかです", "range is one of all, since_review, thread")
 	tThreadOnlyRange   = i18n.New("thread は range: thread のときだけ指定します", "thread is given only with range: thread")
@@ -19,6 +26,9 @@ var (
 	tNoteFileSame      = i18n.New("スレッドを立てたあと、このファイルは変わっていません", "this file has not changed since the thread was made")
 	tNoteNotHandedYet  = i18n.New("まだエージェントに渡していないので、全体の差分を出します", "not handed to the agent yet, so the whole diff is shown")
 	tNoteRewritten     = i18n.New("前回見た head (%s) が今の head の履歴にないので、全体の差分を出します", "the head seen last time (%s) is not in the history of the head now, so the whole diff is shown")
+	tNoteNotTouched    = i18n.New("このスレッドの行を変えたコミットはありません", "no commit changed this thread's lines")
+	tNoteTouchedGone   = i18n.New("この行を変えたコミット (%s) が手元の履歴にありません (force push で消えたかもしれません)", "the commit that changed these lines (%s) is not in the history here (a force push may have removed it)")
+	tNoteTouchedOther  = i18n.New("この行を変えたコミットに、このファイルの差分がありません (名前が変わったかもしれません)", "the commit that changed these lines has no diff of this file (it may have been renamed)")
 	tNoteNoFixes       = i18n.New("このスレッドには修正コミットがありません", "this thread has no fix commits")
 	tNoteFixesMissing  = i18n.NewN("変更の範囲にない (履歴の書き換えで見失った) 修正コミット %d 個は出していません", "%d fix commit not in the change's range (lost by a rewritten history) is not shown", "%d fix commits not in the change's range (lost by a rewritten history) are not shown")
 	tNoteOtherCommits  = i18n.NewN("修正コミットのあいだにある、ほかのコミット %d 個の変更も含みます", "it also has the changes of %d other commit between the fix commits", "it also has the changes of %d other commits between the fix commits")
@@ -43,7 +53,7 @@ var (
 	tSyncCannot       = i18n.New("取り込めません: %s", "cannot sync: %s")
 	tSyncTimedOut     = i18n.New("取り込めませんでした: 時間切れ", "could not sync: out of time")
 	tSyncRateLimited  = i18n.New("取り込めませんでした: GitHub の上限に達しました", "could not sync: GitHub's rate limit was reached")
-	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて L で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with L")
+	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて B で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with B")
 	tSyncFailed       = i18n.New("取り込めませんでした: %s", "could not sync: %s")
 	tOneRepo          = i18n.New("1 つのリポジトリの画面では登録しません", "the view of one repository registers nothing")
 	tMissingLocal     = i18n.New("手元にありません", "not found locally")
@@ -89,8 +99,8 @@ var (
 	tLinkRepoDiffers  = i18n.New("このリポジトリは案の PR のリポジトリと違います", "this repository is not the proposed pull request's")
 	tLinkUnregistered = i18n.New("このリポジトリの GitHub の名前を確かめられないので、取り込みの案の PR を読めません。横断の画面でこのリポジトリを GitHub の名前とともに登録してください",
 		"the GitHub name of this repository cannot be confirmed, so the proposed pull request is not read; register this repository with its GitHub name in the cross-repo view")
-	tLinkNoReader = i18n.New("この入り口では取り込みの案の PR を読めません。TUI の L で確かめてください",
-		"the proposed pull request is not read from this entry point; check it with L in the TUI")
+	tLinkNoReader = i18n.New("この入り口では取り込みの案の PR を読めません。TUI の B で確かめてください",
+		"the proposed pull request is not read from this entry point; check it with B in the TUI")
 	tNotLinkedByProposal = i18n.New("承認した取り込みの案で結んだ変更ではありません", "the change was not linked by an approved link proposal")
 	tNoSigner            = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
 	tNoOpenPROf          = i18n.New("%s → %s の%w", "%s → %s: %w")

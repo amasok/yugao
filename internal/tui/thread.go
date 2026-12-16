@@ -28,83 +28,11 @@ func (m *Model) openThread(id string) tea.Cmd {
 		return m.openResponse(id)
 	}
 	m.pushView(&threadView{thread: id})
-	return nil
+	return m.markSeen(id)
 }
 
-// Thread list.
-
-// threadsView is the open change's thread list (a view, view.go). cur is the thread
-// under the cursor.
-type threadsView struct {
-	cur int
-}
-
-func (*threadsView) title(m *Model) string {
-	if m.ov == nil {
-		return "スレッド"
-	}
-	return oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  スレッド (" + itoa(len(m.ov.Threads)) + ")"
-}
-
-func (*threadsView) keys(*Model) string {
-	return "j/k 動く  enter 開く  C 全体のコメント  q 戻る"
-}
-
-func (*threadsView) help(*Model) []string {
-	return []string{" スレッド   j/k 動く  enter 開く"}
-}
-
-func (tv *threadsView) lines(m *Model, w, room int) []string {
-	if m.ov == nil {
-		return []string{" 読み込み中…"}
-	}
-	ths := m.ov.Threads
-	off := scrollTo(0, tv.cur, room, len(ths))
-	var body []string
-	if len(ths) == 0 {
-		body = append(body, " スレッドはありません (差分の行で c、全体には C でコメントできます)")
-	}
-	for i := off; i < len(ths) && i < off+room; i++ {
-		th := ths[i]
-		state := threadState(th)
-		if g := th.GitHub; g != nil && g.Theirs && g.Awaiting && !g.Resolved && !g.Gone {
-			// Someone answered the viewer's thread, as the overview tells it (#42).
-			state = "返事あり ・ " + state
-		}
-		line := spread("  "+threadMark(th)+" "+short(th.ID)+"  "+fit(where(th), 24)+" "+firstLine(th), state, w-1)
-		if i == tv.cur {
-			line = cursorLine(line, w-1)
-		}
-		body = append(body, line)
-	}
-	return body
-}
-
-func (tv *threadsView) key(m *Model, s string) tea.Cmd {
-	n := 0
-	if m.ov != nil {
-		n = len(m.ov.Threads)
-	}
-	switch s {
-	case "q", "esc":
-		m.pop()
-	case "j", "down":
-		tv.cur = min(tv.cur+1, max(n-1, 0))
-	case "k", "up":
-		tv.cur = max(tv.cur-1, 0)
-	case "g":
-		tv.cur = 0
-	case "G":
-		tv.cur = max(n-1, 0)
-	case "C":
-		return m.openWholeComment()
-	case "enter":
-		if tv.cur < n {
-			return m.openThread(m.ov.Threads[tv.cur].ID)
-		}
-	}
-	return nil
-}
+// The list of the threads is the comments' tab of the review screen (comments.go,
+// tasks.md 4.4).
 
 // Thread.
 
@@ -121,9 +49,7 @@ func (*threadView) showsMD(*Model) bool { return true }
 
 func (tv *threadView) keys(m *Model) string { return m.threadKeys(m.findThread(tv.thread)) }
 
-func (*threadView) help(*Model) []string {
-	return []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
-}
+func (*threadView) help(m *Model) []string { return helpOf(m, tThreadHelp) }
 
 func (tv *threadView) title(m *Model) string {
 	th := m.findThread(tv.thread)
@@ -245,7 +171,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	}
 	for _, c := range th.Comments {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, mdLines(m, c.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, commentLines(m, c.Body, "   ", w-1)...)
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
@@ -255,7 +181,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
 		}
-		out = append(out, mdLines(m, r.Body, "   ", w-1, rawMD[*threadView](m))...)
+		out = append(out, mdLines(m, r.Body, "   ", w-1, m.raw)...)
 		if th.Draft() != nil {
 			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
 		}
@@ -315,8 +241,17 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 	case "k", "up":
 		tv.off = max(tv.off-1, 0)
 		return nil
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		tv.off = max(tv.off+pageStep(m.room(tv.keys(m)), s), 0)
+		return nil
+	case "home":
+		tv.off = 0
+		return nil
+	case "G", "end":
+		tv.off = 1 << 30
+		return nil
 	case "m":
-		toggleRaw[*threadView](m)
+		toggleRaw(m)
 		return nil
 	}
 	if th == nil {

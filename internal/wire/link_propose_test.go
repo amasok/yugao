@@ -58,7 +58,7 @@ func TestStartReviewOnOwnPRProposesALink(t *testing.T) {
 		lp.Base.String() != "main" || lp.State != readmodel.LinkAwaitingApproval || !strings.HasPrefix(lp.ProposedBy, "agent:mcp:") {
 		t.Fatalf("change = %+v, proposal %+v", r.Change, lp)
 	}
-	if !strings.Contains(r.NextAction, "L") || strings.Contains(r.Change.Title.String(), "\x1b") {
+	if !strings.Contains(r.NextAction, "TUI の B") || strings.Contains(r.Change.Title.String(), "\x1b") {
 		t.Errorf("next_action = %q, title %q", r.NextAction, r.Change.Title)
 	}
 	id := r.Change.ID
@@ -72,7 +72,7 @@ func TestStartReviewOnOwnPRProposesALink(t *testing.T) {
 	var a2, a1 readmodel.Approval
 	call("get_approval", map[string]any{"change": id}, &a2)
 	if len(a2.Screens) != 2 || a2.Screens[0].Kind != readmodel.ScreenLink || !a2.Screens[0].Opens ||
-		a2.Screens[0].TUIKey != "L" || a2.Screens[0].Link == nil || a2.Screens[0].PRNumber != 3 ||
+		a2.Screens[0].TUIKey != "B" || a2.Screens[0].Link == nil || a2.Screens[0].PRNumber != 3 ||
 		a2.Screens[1].Kind != readmodel.ScreenPublish || a2.Screens[1].Opens {
 		t.Fatalf("v2 = %+v", a2.Screens)
 	}

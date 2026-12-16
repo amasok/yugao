@@ -385,7 +385,14 @@ func (p *previewView) blockLines(i int, raw bool) []string {
 	if t, ok := p.text[i]; ok {
 		return t.lines
 	}
-	lines := wrap(strings.Join(p.doc.Raw(i), "\n"), "", p.bw)
+	src := strings.Join(p.doc.Raw(i), "\n")
+	var lines []string
+	if raw {
+		// The raw text (m): its marks grey (rawStyle).
+		lines = rawStyle(termsafe.TextOf(src), "", p.bw)
+	} else {
+		lines = wrap(src, "", p.bw)
+	}
 	p.text[i] = blockText{lines: lines, done: raw}
 	return lines
 }
@@ -418,7 +425,7 @@ func (p *previewView) build(m *Model) {
 		return
 	}
 	w := max(m.width, 20)
-	raw := rawMD[*previewView](m)
+	raw := m.raw
 	p.bw = max(w-5, 10)
 	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
@@ -478,7 +485,7 @@ func (p *previewView) build(m *Model) {
 	addRun := func(i int) {
 		rows = append(rows, prow{kind: prDeleted, block: -1, text: "─── 消えた " + itoa(runs[i].n) + " 行 (差分で見る: p) ───"})
 		for _, th := range underRun[i] {
-			add(threadRows(th, false, w))
+			add(threadRows(m.lang, th, false, w))
 		}
 	}
 	if m.diff != nil && p.headOID != m.diff.HeadOID {
@@ -487,7 +494,7 @@ func (p *previewView) build(m *Model) {
 	if m.previewFile() == nil {
 		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "このファイルは今の差分にありません (コメントは付けられません)"})
 	}
-	for _, g := range [][]row{groupRows("outdated のスレッド", outdated, w), groupRows("差分の中にない行のスレッド", lost, w)} {
+	for _, g := range [][]row{groupRows(m.lang, "outdated のスレッド", outdated, w), groupRows(m.lang, "差分の中にない行のスレッド", lost, w)} {
 		for _, r := range g {
 			k := prThread
 			if r.kind != rowThread {
@@ -516,7 +523,7 @@ func (p *previewView) build(m *Model) {
 			rows = append(rows, prow{kind: prBlock, block: bi, text: l, mark: marks[bi].mark})
 		}
 		for _, th := range underBlock[bi] {
-			add(threadRows(th, false, w))
+			add(threadRows(m.lang, th, false, w))
 		}
 		for ri < len(runs) && (bi == len(blocks)-1 || runs[ri].after < blocks[bi+1].StartLine) {
 			addRun(ri)
@@ -552,16 +559,10 @@ func (p *previewView) cursorRows() (lo, hi int) {
 }
 
 func (*previewView) keys(*Model) string {
-	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
+	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
 }
 
-func (*previewView) help(*Model) []string {
-	return []string{
-		" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
-		"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
-		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
-	}
-}
+func (*previewView) help(m *Model) []string { return helpOf(m, tPreviewHelp) }
 
 // title is the change's branches, and the file with the head it was read at.
 func (p *previewView) title(m *Model) string {
@@ -684,7 +685,7 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 		p.backToDiff(m)
 		return nil
 	case "m":
-		toggleRaw[*previewView](m)
+		toggleRaw(m)
 		return nil
 	case "C":
 		return m.openWholeComment()
@@ -728,13 +729,13 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 		if !blockFrom(max(lo-room, 0), -1) {
 			blockFrom(0, 1)
 		}
-	case "g", "home":
+	case "home":
 		blockFrom(0, 1)
 	case "G", "end":
 		blockFrom(len(p.rows)-1, -1)
-	case "]", "[":
+	case "}", "{":
 		from, dir := hi+1, 1
-		if s == "[" {
+		if s == "{" {
 			from, dir = lo-1, -1
 		}
 		for i := from; i >= 0 && i < len(p.rows); i += dir {

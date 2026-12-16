@@ -30,6 +30,9 @@ type syncState struct {
 	// unfinished: the change has an operation still to be sent (read only when the pull
 	// request was read merged and the change is the viewer's own).
 	unfinished bool
+	// touch is what the check of the threads' commits found (scanTouched), by node id; nil
+	// when it was not run.
+	touch map[string]touchResult
 }
 
 // syncOpKind is a write of the sync's plan: each is one call of Tx.
@@ -49,6 +52,7 @@ const (
 	syncSetDescription                         // Tx.SetDescription(id, &title, &body, at)
 	syncSetHeadRepo                            // Tx.SetHeadRepo(id, headRepo)
 	syncUpdateChange                           // Tx.UpdateChange(change)
+	syncPutTouched                             // Tx.PutTouched(thread.ID, touched, checked)
 )
 
 // syncOp is one write of the sync's plan: kind says which of its fields are used.
@@ -66,6 +70,8 @@ type syncOp struct {
 	body     string
 	headRepo string
 	change   review.Change
+	touched  string // the newest commit that changed the thread's lines ("" keeps the one written)
+	checked  string // the head the thread's commits were checked up to
 }
 
 // syncPlan is what a sync writes: before, then the marks of the threads that wait for an
@@ -185,6 +191,9 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 			th.UpdatedAt = now
 			p.write(syncOp{kind: syncUpdateGHThread, thread: *th})
 			p.unhold(th, newOthers)
+		}
+		if r, ok := st.touch[t.NodeID]; ok && r.checked != "" {
+			p.write(syncOp{kind: syncPutTouched, thread: *th, touched: r.touched, checked: r.checked})
 		}
 		byNode[t.NodeID] = th
 	}
@@ -330,7 +339,7 @@ func (p *syncPlan) planComments(threadID review.ThreadID, have []review.Comment,
 			if err != nil {
 				return false, err
 			}
-			next.ID, next.Seen, next.AgentVisible = id, mine, false
+			next.ID, next.Seen, next.AgentVisible, next.ImportedAt = id, mine, false, now
 			p.write(syncOp{kind: syncInsertComment, comment: next})
 			if !mine {
 				p.res.NewComments++
@@ -339,12 +348,13 @@ func (p *syncPlan) planComments(threadID review.ThreadID, have []review.Comment,
 			continue
 		}
 		next.ID, next.GH.LocalAt = cur.ID, cur.GH.LocalAt
-		next.Seen, next.AgentVisible, next.GH.Edited = cur.Seen, cur.AgentVisible, cur.GH.Edited
+		next.Seen, next.AgentVisible, next.GH.Edited, next.ImportedAt = cur.Seen, cur.AgentVisible, cur.GH.Edited, cur.ImportedAt
 		if !r.Version().Equal(cur.UpdatedAt) {
 			// Edited on GitHub: what the user has not read is not shown to the agent
 			// until it is handed off again.
 			// The viewer's own one too: someone with write access may have edited it.
-			next.GH.Edited, next.Seen, next.AgentVisible = true, false, false
+			// The edit came in now: a new reply to whoever looked before (imported_at).
+			next.GH.Edited, next.Seen, next.AgentVisible, next.ImportedAt = true, false, false, now
 		} else if sameGH(cur, next) {
 			continue
 		}

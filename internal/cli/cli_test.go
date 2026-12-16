@@ -119,4 +119,12 @@ func TestNextActionNamesCommands(t *testing.T) {
 	if !strings.Contains(b.String(), "次に: ユーザーがレビューしています。yugao review wait で待ってください") {
 		t.Errorf("wrote %q", b.String())
 	}
+	// A request asked while waiting: the CLI's own commands, not the MCP tools'.
+	b.Reset()
+	res := readmodel.WaitResult{Status: readmodel.WaitRequest, ChangeState: "open", NextAction: "wait_for_request"}
+	res.NextAction = waitNextActionOf(res)
+	writeWait(cmd, res)
+	if s := b.String(); !strings.Contains(s, "ユーザーが agent に頼みました") || !strings.Contains(s, "次に: yugao agent wait") || strings.Contains(s, "take_request") {
+		t.Errorf("request wrote %q", s)
+	}
 }

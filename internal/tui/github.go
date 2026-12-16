@@ -594,9 +594,9 @@ func (m *Model) headWords() (string, string) {
 	return s + " (" + itoa(h.Ahead) + " コミット先、未 push)", ""
 }
 
-// ghLines are the published overview's GitHub part and its two thread lists, o's selected
-// thread marked.
-func (m *Model) ghLines(o *overviewView, w int) []string {
+// ghLines are the published overview's GitHub part: the pull request's state, CI, the
+// reviewers and the head (its thread lists are ghThreadLines).
+func (m *Model) ghLines(w int) []string {
 	ov := m.ov
 	var body []string
 	now := m.opt.Now()
@@ -614,7 +614,7 @@ func (m *Model) ghLines(o *overviewView, w int) []string {
 		body = append(body, wrap(line, "     ", w)...)
 	}
 	if ov.GH != nil && ov.GH.LinkUnverified {
-		body = append(body, stWarn.Render(cut("   PR の結び付きが確かめられません。L で結び直してください", w)))
+		body = append(body, stWarn.Render(cut("   PR の結び付きが確かめられません。B で結び直してください", w)))
 	}
 	if f, ok := m.gh.fail[ov.ID]; ok {
 		s := "   取り込めませんでした"
@@ -624,7 +624,7 @@ func (m *Model) ghLines(o *overviewView, w int) []string {
 		body = append(body, stErr.Render(cut(s+": "+f.text, w)))
 	}
 	if ov.PR == nil {
-		body = append(body, "   まだ取り込んでいません (g で取り込む)")
+		body = append(body, "   まだ取り込んでいません (ctrl+r で取り込む)")
 	} else {
 		pr := ov.PR
 		state := "   状態     " + prStateWord(pr)
@@ -651,6 +651,14 @@ func (m *Model) ghLines(o *overviewView, w int) []string {
 			body = append(body, stWarn.Render(cut("   PR は閉じられています (X で変更を閉じる)", w)))
 		}
 	}
+	return body
+}
+
+// ghThreadLines are the published overview's two thread lists, GitHub's and the local
+// ones, o's selected thread marked (selLine is its line in what is returned). They stay on
+// the overview until the comments' tab has them (tasks.md 3.5, stage 4).
+func (m *Model) ghThreadLines(o *overviewView, w int) []string {
+	var body []string
 	sel := o.sel
 	o.selLine = -1
 	gh := m.ghThreads()
@@ -752,21 +760,11 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		}
 		m.setStatus("貼る 1 行を写しました")
 		return tea.SetClipboard(line), true
-	case "g":
-		if !published {
-			return nil, false
-		}
-		if ov.GH != nil && ov.GH.LinkUnverified {
-			m.setErr(review.ErrLinkUnverified)
-			return nil, true
-		}
-		m.setStatus("取り込んでいます…")
-		return m.syncChange(ov.ID, true), true
-	case "L":
+	case "B":
 		if m.opt.Sync == nil {
 			return nil, true
 		}
-		// An agent's proposal waits: L is its confirmation screen (link_pr), not the
+		// An agent's proposal waits: B is its confirmation screen (link_pr), not the
 		// search of the head's pull request (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1.1).
 		if m.linkProposed() {
 			return m.prepareLink(), true
@@ -983,7 +981,7 @@ func listGH(it readmodel.BoardItem) string {
 		return s
 	}
 	if g.LinkUnverified {
-		return s + "  結び付きを確かめられません (L)"
+		return s + "  結び付きを確かめられません (B)"
 	}
 	if d := decisionWord(g.ReviewDecision); d != "" {
 		s += "  " + d

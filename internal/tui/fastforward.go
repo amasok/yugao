@@ -127,9 +127,7 @@ func (fs *ffView) keys(*Model) string {
 	return "y 取り込む  j/k スクロール  esc やめる"
 }
 
-func (*ffView) help(*Model) []string {
-	return []string{" 早送り     y 取り込む  j/k スクロール  esc やめる"}
-}
+func (*ffView) help(m *Model) []string { return helpOf(m, tFFHelp) }
 
 func (fs *ffView) key(m *Model, s string) tea.Cmd {
 	if fs.busy {

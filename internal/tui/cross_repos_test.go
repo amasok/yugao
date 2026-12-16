@@ -12,14 +12,12 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// newCrossAll is the view on its summary page (the view as it was before screen 1): the
-// tests of the summary's sections, filters and ways in start there.
+// newCrossAll is the view on R's screen 1, whose rows and notes the tests of the
+// registration, its notes and the ways in read (the summary they started on once is gone,
+// tui-redesign stage 12).
 func newCrossAll(ctx context.Context, opt CrossOptions) *CrossModel {
 	c := NewCross(ctx, opt)
-	c.page = pageAll
-	if opt.StartRepo != "" {
-		c.page = pageRepo
-	}
+	c.page = pageRepos
 	return c
 }
 
@@ -31,10 +29,27 @@ func reposOpts() CrossOptions {
 	return CrossOptions{Now: func() time.Time { return reposNow }, Auto: -1, Poll: -1, PlannedPoll: -1}
 }
 
-// reposModel is screen 1 of repos (name: owner/name), each read as given, at w x h.
+// reposModel is screen 1 (R's management of the repositories) of repos (name:
+// owner/name), each read as given, at w x h.
 func reposModel(t *testing.T, opt CrossOptions, w, h int, repos []app.RegisteredRepo, read map[string]readmodel.CrossRepo) *CrossModel {
 	t.Helper()
+	return readModel(t, opt, w, h, repos, read, true)
+}
+
+// startModel is the view as it opens (the dashboard) on repos, each read as given.
+func startModel(t *testing.T, opt CrossOptions, w, h int, repos []app.RegisteredRepo, read map[string]readmodel.CrossRepo) *CrossModel {
+	t.Helper()
+	return readModel(t, opt, w, h, repos, read, false)
+}
+
+// readModel is the view on repos, each read as given, on screen 1 from the start (onRepos)
+// or on the dashboard it opens on.
+func readModel(t *testing.T, opt CrossOptions, w, h int, repos []app.RegisteredRepo, read map[string]readmodel.CrossRepo, onRepos bool) *CrossModel {
+	t.Helper()
 	c := NewCross(context.Background(), opt)
+	if onRepos {
+		c.toPage(pageRepos)
+	}
 	c.width, c.height = w, h
 	c.Update(regMsg{reg: app.Registration{Repos: repos}})
 	for _, r := range repos {
@@ -105,7 +120,7 @@ func TestCrossReposOpensOnScreen1InOrder(t *testing.T) {
 		t.Errorf("order = %s, want %s", got, want)
 	}
 	s := crossScreen(c)
-	for _, want := range []string{"リポジトリ (登録 6)", "あなたの番 1", "✗ 失敗 1", "● 1", "◆ 1", "データなし", "変更なし", "acme/api", "enter 開く  v まとめて見る"} {
+	for _, want := range []string{"リポジトリの管理 (登録 6)", "あなたの番 1", "✗ 失敗 1", "● 1", "◆ 1", "データなし", "変更なし", "acme/api", "enter 開く  / 名前で絞る"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
@@ -156,46 +171,39 @@ func TestCrossReposSortOnlyWhenAsked(t *testing.T) {
 	}
 }
 
-// enter opens screen 2 for now (the view filtered by the repository), where r is refused
-// and esc goes back to screen 1 with the cursor where it was; v is the summary, esc back.
+// R's management of the repositories (tui-redesign stage 7b): v no longer opens the
+// summary, esc goes back to the dashboard and R there comes back with the cursor where it
+// was; enter goes into the row's repository (no screen 2).
 func TestCrossReposEnterVAndEsc(t *testing.T) {
 	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
+	opt := reposOpts()
+	opt.Enter = func(context.Context, string, bool, int) (Options, func() error, error) {
+		return Options{}, nil, context.Canceled
+	}
+	c := reposModel(t, opt, 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
 		"api": okRepo("api", xrow("api", "c1", "user")),
 		"web": okRepo("web", xrow("web", "c2", "user")),
 	})
 	rpress(c, "j")
 	want := cursorKey(t, c)
-	rpress(c, "enter")
-	if c.page != pageRepo || c.pageKey != want[2:] || c.fRepo != want[2:] {
-		t.Fatalf("page %v key %q fRepo %q", c.page, c.pageKey, c.fRepo)
-	}
-	s := crossScreen(c)
-	if strings.Contains(s, "feat/c1") && strings.Contains(s, "feat/c2") {
-		t.Errorf("screen 2 shows both repositories:\n%s", s)
-	}
-	rpress(c, "r")
-	if c.fRepo == "" || !strings.Contains(c.status, "v のまとめの画面") {
-		t.Errorf("r on screen 2: fRepo %q status %q", c.fRepo, c.status)
+	rpress(c, "v")
+	if c.page != pageRepos {
+		t.Fatalf("v: page %v (the summary is gone)", c.page)
 	}
 	rpress(c, "esc")
+	if c.page != pageDash {
+		t.Fatalf("esc: page %v, want the dashboard", c.page)
+	}
+	rpress(c, "R")
 	if c.page != pageRepos {
-		t.Fatalf("esc: page %v", c.page)
+		t.Fatalf("R: page %v", c.page)
 	}
 	if k := cursorKey(t, c); k != want {
 		t.Errorf("cursor %q, want %q", k, want)
 	}
-	rpress(c, "v")
-	if c.page != pageAll || c.fRepo != "" {
-		t.Fatalf("v: page %v fRepo %q", c.page, c.fRepo)
-	}
-	s = crossScreen(c)
-	if !strings.Contains(s, "feat/c1") || !strings.Contains(s, "feat/c2") {
-		t.Errorf("the summary does not show every change:\n%s", s)
-	}
-	rpress(c, "esc")
-	if c.page != pageRepos {
-		t.Errorf("esc on the summary: page %v", c.page)
+	rpress(c, "enter")
+	if c.page != pageRepos || !strings.Contains(c.opening, want[2:]) {
+		t.Errorf("enter: page %v opening %q, want going into %s", c.page, c.opening, want[2:])
 	}
 }
 
@@ -333,41 +341,43 @@ func TestCrossReposFold(t *testing.T) {
 	}
 }
 
-// Started in a registered bare repository: its screen 2, no worktree to choose first; esc
-// goes to screen 1. Not registered: screen 1 with its worktrees offered as before.
+// Started in a registered bare repository: the dashboard of it alone, no worktree to
+// choose first; esc keeps it. Not registered: every repository's dashboard, its worktrees
+// offered as before.
 func TestCrossReposStartRepo(t *testing.T) {
 	t.Parallel()
 	opt := reposOpts()
 	opt.StartRepo = "infra"
-	c := reposModel(t, opt, 100, 30, regOf("api", "infra"), map[string]readmodel.CrossRepo{
+	c := startModel(t, opt, 100, 30, regOf("api", "infra"), map[string]readmodel.CrossRepo{
 		"infra": {Name: "infra", Status: readmodel.CrossOK, ReadAt: reposNow, Bare: true, Worktrees: 2},
 	})
-	if c.page != pageRepo || c.pageKey != "infra" || c.wtPick != nil {
-		t.Fatalf("page %v key %q wtPick %v", c.page, c.pageKey, c.wtPick != nil)
+	if c.page != pageDash || c.dash.oneRepo() != "infra" || c.wtPick != nil {
+		t.Fatalf("page %v dash of %q wtPick %v", c.page, c.dash.oneRepo(), c.wtPick != nil)
 	}
 	rpress(c, "esc")
-	if c.page != pageRepos {
-		t.Errorf("esc: page %v", c.page)
+	if c.page != pageDash || c.dash.oneRepo() != "infra" {
+		t.Errorf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 
 	opt.StartRepo = "/somewhere/infra.git"
-	c = reposModel(t, opt, 100, 30, regOf("api"), nil)
-	if c.page != pageRepos {
-		t.Errorf("unregistered start: page %v", c.page)
+	c = startModel(t, opt, 100, 30, regOf("api"), nil)
+	if c.page != pageDash || c.dash.oneRepo() != "" {
+		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 }
 
-// Screen 2's registration gone: screen 1, and why.
+// The registration of the dashboard's one repository gone: every repository's, and why.
 func TestCrossReposScreen2Gone(t *testing.T) {
 	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), nil)
-	rpress(c, "enter")
-	if c.page != pageRepo {
-		t.Fatal("not on screen 2")
+	opt := reposOpts()
+	opt.StartRepo = "api"
+	c := startModel(t, opt, 100, 30, regOf("api", "web"), nil)
+	if !c.onDashOf("api") {
+		t.Fatal("not on the dashboard of api")
 	}
 	c.Update(regMsg{reg: app.Registration{Repos: regOf("web")}})
-	if c.page != pageRepos || !strings.Contains(c.status, "api の登録がなくなった") {
-		t.Errorf("page %v status %q", c.page, c.status)
+	if c.page != pageDash || c.dash.oneRepo() != "" || !strings.Contains(c.status, "api の登録がなくなった") {
+		t.Errorf("page %v dash of %q status %q", c.page, c.dash.oneRepo(), c.status)
 	}
 }
 

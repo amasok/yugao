@@ -489,15 +489,10 @@ var serialTests = map[string]map[string]string{
 		// The default language, changed to see that a model does not follow it (its
 		// language is Options.Lang): without the change there is nothing to see.
 		"TestModelLanguage": "i18n.SetDefaultForTests: a model does not follow the default",
-		"TestCrossMineAttackUntrustedInputsSanitizedAnd80x24": "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		// The cross-repo view in English (i18n.SetDefaultForTests: app's texts).
-		"TestCrossSectionsEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossRegistryEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossRegistryAttackMissingAndBareEnterNoStore":     "i18n.SetDefaultForTests: the cross-repo view in both languages",
-		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestCrossRegistryEnglish":                          "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryAttackMissingAndBareEnterNoStore": "i18n.SetDefaultForTests: the cross-repo view in both languages",
+		"TestModelKeepsItsLang":                             "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
 		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
@@ -505,7 +500,6 @@ var serialTests = map[string]map[string]string{
 		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
-		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
 	},
 	"internal/mdrender": {
 		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
@@ -532,13 +526,14 @@ var serialTests = map[string]map[string]string{
 	},
 	"internal/store": {
 		// The default language (i18n.SetDefaultForTests: the reasons and errors in it).
-		"TestErrorsInEnglish":                       langDefault,
-		"TestPlaceErrByValue":                       langDefault,
-		"TestSymlinkFolderRefusedInEnglish":         langDefault,
-		"TestAttackPlaceReasonsSameInBothLanguages": langDefault,
-		"TestAttackCommonDirReasonsInEnglish":       langDefault,
-		"TestAttackPlaceErrorLocalizeBothWays":      langDefault,
-		"TestAttackCrossSummaryTimeout":             "a time measured: a deadline of 20 ms ends within 900 ms",
+		"TestErrorsInEnglish":                           langDefault,
+		"TestPlaceErrByValue":                           langDefault,
+		"TestSymlinkFolderRefusedInEnglish":             langDefault,
+		"TestAttackPlaceReasonsSameInBothLanguages":     langDefault,
+		"TestAttackCommonDirReasonsInEnglish":           langDefault,
+		"TestAttackPlaceErrorLocalizeBothWays":          langDefault,
+		"TestAttackCrossSummaryTimeout":                 "a time measured: a deadline of 20 ms ends within 900 ms",
+		"TestMigration18AcceptsPickedAgentDraftsAttack": storeMigrations,
 		// Opens at once, each waiting for the others' migration within busyTimeout (5 s):
 		// with the package's other tests at once, they fail as busy (-race -count=2).
 		"TestAttackBackupConcurrentOpens":                          "opens at once within busyTimeout",
@@ -570,6 +565,9 @@ var serialTests = map[string]map[string]string{
 		"TestMigration15AddsReviewProposals":                       storeMigrations,
 		"TestMigrationFrom12AddsReviewProposals":                   storeMigrations,
 		"TestMigration15KeepsEveryRowAttack":                       storeMigrations,
+		"TestMigration16MarksAndKeepsTheRows":                      storeMigrations,
+		"TestAttackMigration16SeenAtRules":                         storeMigrations,
+		"TestMigration17Memo":                                      storeMigrations,
 		"TestOpenCreatesAndMigrates":                               storeMigrations,
 		"TestOpenAppliesOnlyNewMigrations":                         storeMigrations,
 		"TestOpenNewerSchemaFails":                                 storeMigrations,

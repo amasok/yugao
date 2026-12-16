@@ -15,8 +15,8 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -42,6 +42,9 @@ type Options struct {
 	SyncPoll time.Duration
 	// FastForward takes in the commits only GitHub's branch has (nil: no F).
 	FastForward FastForwarder
+	// Seen records the threads opened and the head a review screen was opened on (nil:
+	// nothing is recorded; the response screen marks the GitHub comments through Sync).
+	Seen SeenMarker
 	// OpenURL opens a pull request's page in the browser (cmd/yugao gives it; nil: nothing
 	// is opened, and the user is told it cannot be).
 	OpenURL func(url string) error
@@ -71,14 +74,6 @@ type Options struct {
 	// under it) go back to screen 2 without showing the list (cross.go innerKey,
 	// openspec/changes/archive/2026-12-15-cross-repo-first design.md 4 章).
 	BackFromOverview bool
-	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
-	// nil: AskerErr says why there is none (nil: there is no [agent]).
-	Asker    agentask.Asker
-	AskerErr error
-	// AskerName is what the screens call the agent (its command's name).
-	AskerName string
-	// AskerTimeout is how long an answer is waited for (shown while waiting; 0: not shown).
-	AskerTimeout time.Duration
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// LocalBase is said once on the status line when the screen opens, and
@@ -96,7 +91,19 @@ type Model struct {
 	ctx    context.Context
 	width  int
 	height int
-	stack  []view // the screens open, the one on show last (view.go)
+	stack  []view   // the screens open, the one on show last (view.go)
+	nav    navStack // the places moved to (nav.go)
+	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
+	// it back as it was (nav.go's navSend).
+	sendKept *sendAllView
+	mo       motionState // a key of two letters begun, or the line after : (motion.go)
+	// reqFilter is the request whose results the agent tab shows alone ("" all): the
+	// dashboard's preview of a request's row (dash_results.go).
+	reqFilter string
+	// afterOv is run once when change afterOvID's overview is read (the dashboard's enter
+	// on a request's result, S: dash_results.go).
+	afterOv   func(*Model) tea.Cmd
+	afterOvID string
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -109,6 +116,11 @@ type Model struct {
 	gitKey   string // base…head the commits and the diff were read for
 	gitBusy  string // base…head being read
 	gitErr   string
+	// seenHead is the head the user had seen the open change's review screen on before it
+	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
+	seenHead struct{ change, oid string }
+	// spec is the open change's openspec changes and the file opened (openspec.go).
+	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
@@ -127,6 +139,11 @@ type Model struct {
 
 	mdr *mdrender.Renderer
 	md  mdState
+	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
+	// and preview (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 8 章). pubRaw is the PR's
+	// confirmation's own (a confirmation keeps its own choice).
+	raw    bool
+	pubRaw bool
 
 	gh      ghState           // the pull requests (github.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
@@ -136,8 +153,8 @@ type Model struct {
 	// for them.
 	inflight int
 	input    *inputState
-	aq       askState // the question to the agent (agentask.go; m.ask is the footer's y/N)
-	asks     *askRuns // the questions not returned yet
+	conv     convState // the conversation with the agent and the drafts (agent.go)
+	convPane bool      // the conversation is shown beside the diff (A, agent.go)
 	confirm  *confirmState
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
@@ -186,11 +203,9 @@ func New(ctx context.Context, opt Options) *Model {
 }
 
 // Run runs the TUI on the terminal until the user quits.
-// The questions still being asked are stopped then, waited for at most askStopWait.
 func Run(ctx context.Context, opt Options) error {
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	m.stopAsks(askStopWait)
 	m.closeWebKeys()
 	return err
 }
@@ -333,8 +348,31 @@ func (m *Model) reload() tea.Cmd {
 	return tea.Batch(m.loadBoard(), m.loadOverview())
 }
 
-// open opens the change id's overview.
+// open opens the change id's review screen (tabs.go) on its overview's tab.
 func (m *Model) open(id string) tea.Cmd {
+	cmd := m.enter(id)
+	m.pushView(m.newTabs(tabOverview))
+	return tea.Batch(cmd, m.markHeadSeen(id))
+}
+
+// markHeadSeen records the head the user opened change id's review screen on, keeping the
+// one seen before for the tabs' heading (design-review.md 3.3).
+func (m *Model) markHeadSeen(id string) tea.Cmd {
+	if m.opt.Seen == nil {
+		return nil
+	}
+	sn := m.opt.Seen
+	var prev string
+	return m.write("", func(ctx context.Context) error {
+		var err error
+		prev, err = sn.MarkHeadSeen(ctx, me, id)
+		return err
+	}, func(m *Model) { m.seenHead.change, m.seenHead.oid = id, prev })
+}
+
+// enter makes id the open change and reads it, the screens of another change cleared (the
+// stack is the caller's: open puts the overview on it, restore the place gone back to).
+func (m *Model) enter(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
@@ -342,18 +380,30 @@ func (m *Model) open(id string) tea.Cmd {
 		*m.dview = *newDiffView()
 		m.oview.off, m.oview.sel = 0, 0
 		m.pview.clear()
+		m.spec = specState{}
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
 	}
 	m.changeID = id
-	m.pushView(m.oview)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
-func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.ErrorText(err).String(), true }
+func (m *Model) setErr(err error) {
+	// The domain's words for linking say "the TUI's B": on the TUI, the screen B is on is named.
+	switch {
+	case errors.Is(err, review.ErrLinkUnverified):
+		m.status, m.isErr = tErrLinkUnverified.In(m.lang), true
+	case errors.Is(err, review.ErrLinkAwaiting):
+		m.status, m.isErr = tErrLinkAwaiting.In(m.lang), true
+	case errors.Is(err, review.ErrLinkHeadLinked):
+		m.status, m.isErr = tErrLinkHeadLinked.In(m.lang), true
+	default:
+		m.status, m.isErr = termsafe.ErrorText(err).String(), true
+	}
+}
 
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -376,6 +426,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case previewMsg:
 		return m, m.gotPreview(msg)
+	case motionExpiredMsg:
+		m.expired(msg)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
@@ -404,6 +457,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ovSeq = msg.seq
 		if msg.err != nil {
+			// What was to be done once it is read is dropped: a later reading of it is no
+			// longer what the dashboard asked for.
+			m.afterOv, m.afterOvID = nil, ""
 			m.setErr(msg.err)
 			return m, nil
 		}
@@ -419,7 +475,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
+		var then tea.Cmd
+		if f := m.afterOv; f != nil && m.afterOvID == msg.id {
+			m.afterOv, m.afterOvID = nil, ""
+			then = f(m)
+		}
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), then)
+	case specMsg:
+		return m, m.gotSpec(msg)
+	case specFileMsg:
+		m.gotSpecFile(msg)
+		return m, nil
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:
@@ -477,6 +543,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			add, del := fileStats(f)
 			m.stats[i] = [2]int{add, del}
 		}
+		m.applyDiffWant()
 		m.dview.clamp(m)
 		return m, m.previewHeadMoved()
 	case tickMsg:
@@ -559,6 +626,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotFixDiff(msg)
 	case originMsg:
 		return m, m.gotOrigin(msg)
+	case touchedMsg:
+		return m, m.gotTouched(msg)
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:
@@ -573,8 +642,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
-	case askDoneMsg, askTickMsg:
+	case convMsg:
+		return m, m.gotConv(msg)
+	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askIgnoredMsg:
+		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
+		return m, nil
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
@@ -584,6 +658,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
+		}
+		if v, ok := m.top().(*askView); ok && v.field == askNote {
+			msg.Content = termsafe.String(msg.Content)
+			var cmd tea.Cmd
+			v.ta, cmd = v.ta.Update(msg)
+			return m, cmd
 		}
 		return m, nil
 	case tea.KeyPressMsg:
@@ -629,6 +709,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
 		return tea.Quit
 	}
+	if m.wk != nil || m.confirm != nil || m.input != nil || m.help || m.gh.pick != nil || m.others != nil {
+		// A dialog takes the key: a first letter begun under it does not wait past it.
+		m.mo.prefix, m.mo.colon = "", false
+	}
 	if m.wk != nil {
 		cmd, closed := m.wk.key(s)
 		if closed {
@@ -659,9 +743,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	// The question's screen takes ? and ctrl+r too: nothing but esc works while waiting.
-	if v, ok := m.top().(*askView); ok {
-		return v.key(m, s)
+	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
+	if cmd, took := m.motion(k); took {
+		return cmd
 	}
 	switch s {
 	case "?":
@@ -670,13 +754,36 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+r":
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
-		var sync tea.Cmd
-		if m.ov != nil && !onTop[*listView](m) && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
-			sync = m.syncChange(m.ov.ID, false)
+		// It pulls the pull request in as g did (g begins gg now, design.md 3.2), once the
+		// change is read again: what the pull says comes after "読み直しました".
+		pull := m.ov != nil && !onTop[*listView](m) && (isTheirs(m.ov.BoardItem) || (m.ov.State == "published" && m.ov.GH != nil))
+		id := ""
+		if pull {
+			id = m.ov.ID
 		}
-		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
+		return m.refreshThen(func(m *Model) tea.Cmd {
+			if !pull || m.ov == nil || m.ov.ID != id {
+				return m.send()
+			}
+			if !isTheirs(m.ov.BoardItem) && m.ov.GH != nil && m.ov.GH.LinkUnverified {
+				m.setErr(review.ErrLinkUnverified)
+				return m.send()
+			}
+			if !m.isErr { // (a warning of the read stays)
+				m.setStatus("取り込んでいます…")
+			}
+			return tea.Batch(m.send(), m.syncChange(id, true))
+		})
 	}
-	return m.top().key(m, s)
+	return m.screenKey(s)
+}
+
+// screenKey hands s to the screen on show, and records in the history the place it moved to.
+func (m *Model) screenKey(s string) tea.Cmd {
+	before, had := m.here()
+	cmd := m.top().key(m, s)
+	m.noteNav(before, had)
+	return cmd
 }
 
 // confirmState is a yes/no question in the footer.

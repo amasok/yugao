@@ -50,3 +50,11 @@ func (NoGit) Log(context.Context, string, string) ([]review.LogCommit, error) {
 func (NoGit) Subjects(context.Context, []string) (map[string]string, error) {
 	return nil, ErrNoGit
 }
+
+func (NoGit) Tree(context.Context, string, string, int, int) ([]review.TreeEntry, bool, error) {
+	return nil, false, ErrNoGit
+}
+
+func (NoGit) TrackingOID(context.Context, string, string) (string, bool, error) {
+	return "", false, ErrNoGit
+}

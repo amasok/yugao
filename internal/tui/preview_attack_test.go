@@ -139,7 +139,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	}
 	r.key("m")
 	assertTermSafe(t, "overview raw", r.raw())
-	const threadsKeys, threadKeys = "enter 開く  C 全体のコメント  q 戻る", "r 返信"
+	const threadsKeys, threadKeys = "enter 開く  d 差分へ", "r 返信"
 	r.key("t")
 	r.waitFor(threadsKeys)
 	for i := 0; i < 2; i++ {
@@ -153,7 +153,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 		r.waitFor(threadsKeys)
 		r.key("j")
 	}
-	r.key("q")
+	r.key("1") // the overview's tab
 	r.waitFor("d 差分")
 	r.key("C")
 	r.waitFor("全体のコメント")
@@ -251,7 +251,7 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 	}
 	r.key("G")
 	r.waitFor("block 2999")
-	r.key("g")
+	r.key("g", "g")
 	r.waitFor("round 3")
 	if after := goroutines(); after > before+10 {
 		t.Errorf("goroutines went from %d to %d", before, after)
@@ -273,7 +273,7 @@ func TestPreviewStaysResponsive(t *testing.T) {
 	r.openPreview("docs/d.md")
 	start := time.Now()
 	r.key("m")
-	r.waitFor("生の Markdown")
+	r.waitFor("原文で出します")
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("m took %v", d)
 	}
@@ -395,7 +395,7 @@ func TestPreviewSmallAndEmpty(t *testing.T) {
 				}()
 				m := fakePreview(t, "base\n", head)
 				m.Update(winSize(sz[0], sz[1]))
-				for _, k := range []string{"j", "k", "g", "G", "ctrl+d", "ctrl+u", "]", "[", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
+				for _, k := range []string{"j", "k", "g", "g", "G", "ctrl+d", "ctrl+u", "}", "{", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
 					press(m, k)
 					_ = screenOf(m)
 					if onTop[*previewView](m) || onTop[*diffView](m) {
@@ -540,7 +540,7 @@ func TestPreviewLeftThreads(t *testing.T) {
 func TestPreviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	m := loadedPreview(t, "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n", "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n\nadded\n")
-	press(m, "g", "c")
+	press(m, "g", "g", "c")
 	if m.input != nil || !strings.Contains(m.status, "差分と重ならない") {
 		t.Fatalf("input %v status %q", m.input, m.status)
 	}

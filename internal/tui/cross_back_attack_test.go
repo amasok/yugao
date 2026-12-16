@@ -1,31 +1,35 @@
 package tui
 
 import (
-	"slices"
-	"strings"
+	"context"
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attack tests of the back from the overview to screen 2 (openspec/changes/archive/2026-12-15-cross-repo-first
+// Attack tests of the back from the overview to the dashboard (openspec/changes/archive/2026-12-15-cross-repo-first
 // design.md 4 章, 決めること 7).
 
-// backModel is screen 2 of api (sectionsModel: 2 changes, the others' PRs of three asks).
+// backModel is the dashboard with api registered.
 func backModel(t *testing.T) *CrossModel {
 	t.Helper()
-	c := sectionsModel(CrossOptions{})
-	c.toPage(pageRepo, "api")
+	c := NewCross(context.Background(), CrossOptions{})
+	c.width, c.height = 80, 24
+	c.regOK = true
+	c.reg.Repos = []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}
+	c.repos["api"] = readmodel.CrossRepo{Name: "api", Status: readmodel.CrossOK}
 	return c
 }
 
-// goIn goes into the repository as the row asked (the screen is made without a store).
+// goIn goes into the repository as a dashboard's row (named row) asked (the screen is made
+// without a store).
 func goIn(t *testing.T, c *CrossModel, row string, req enterReq) {
 	t.Helper()
-	toRow(t, c, row)
+	_ = row
 	req.name = "api"
 	c.gen++
 	c.entered(enteredMsg{gen: c.gen, req: req})
@@ -85,31 +89,17 @@ func TestCrossBackFlagByRow(t *testing.T) {
 	}
 }
 
-// From the summary or any page but screen 2 the flag is never set, whatever the request.
+// From any page but the dashboard (R's screen 1) the flag is never set, whatever the request.
 func TestCrossBackFlagNotOffScreen2(t *testing.T) {
 	t.Parallel()
-	for _, p := range []crossPage{pageAll, pageRepos} {
-		c := sectionsModel(CrossOptions{})
+	for _, p := range []crossPage{pageRepos} {
+		c := backModel(t)
 		c.page = p
 		c.gen++
 		c.entered(enteredMsg{gen: c.gen, req: enterReq{name: "api", change: "c1"}})
 		if c.inner == nil || c.inner.opt.BackFromOverview {
 			t.Errorf("page %v: inner %v", p, c.inner)
 		}
-	}
-}
-
-// Nothing is entered over a repository already gone into (the flag is not set twice, and
-// backPath is not made by the dropped message).
-func TestCrossBackEnteredIgnoredLeavesBackPath(t *testing.T) {
-	t.Parallel()
-	c := backModel(t)
-	goIn(t, c, "c\x00api\x00c1", enterReq{change: "c1"})
-	want := slices.Clone(c.backPath)
-	c.selKey = "o\x00api\x0052"
-	c.entered(enteredMsg{gen: c.gen, req: enterReq{name: "api", pr: 52}})
-	if !slices.Equal(c.backPath, want) {
-		t.Errorf("backPath %v, want %v", c.backPath, want)
 	}
 }
 
@@ -272,194 +262,5 @@ func TestCrossBackOverviewOpenedFromListGoesToList(t *testing.T) {
 	pressK(c, "esc")
 	if c.inner == nil || !onTop[*listView](c.inner) {
 		t.Fatalf("esc on an overview opened from the list skipped the list: inner %v", c.inner)
-	}
-}
-
-// The user's cursor movement on screen 2 drops backPath, whatever the key.
-func TestCrossBackPathDroppedByMoves(t *testing.T) {
-	t.Parallel()
-	for _, k := range []string{"j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end"} {
-		t.Run(k, func(t *testing.T) {
-			t.Parallel()
-			c := backModel(t)
-			goIn(t, c, "o\x00api\x0052", enterReq{change: "c9"})
-			if c.backPath == nil {
-				t.Fatal("no backPath on entering")
-			}
-			c.leave()
-			if c.backPath == nil {
-				t.Fatal("backPath lost on leaving")
-			}
-			pressK(c, k)
-			if c.backPath != nil {
-				t.Errorf("%s left backPath %v", k, c.backPath)
-			}
-		})
-	}
-}
-
-// Other ways the rows change drop it too: a filter, a page change.
-func TestCrossBackPathDroppedByFilterAndPage(t *testing.T) {
-	t.Parallel()
-	c := backModel(t)
-	goIn(t, c, "c\x00api\x00c1", enterReq{change: "c1"})
-	c.leave()
-	c.refilter()
-	if c.backPath != nil {
-		t.Errorf("refilter left %v", c.backPath)
-	}
-	goIn(t, c, "c\x00api\x00c1", enterReq{change: "c1"})
-	c.leave()
-	c.toPage(pageAll, "")
-	c.toPage(pageRepo, "api")
-	if c.backPath != nil {
-		t.Errorf("a page change left %v", c.backPath)
-	}
-}
-
-// Entering a repository from "every change" after a back clears the old backPath.
-func TestCrossBackPathClearedByLaterEntry(t *testing.T) {
-	t.Parallel()
-	c := backModel(t)
-	goIn(t, c, "c\x00api\x00c1", enterReq{change: "c1"})
-	c.leave()
-	if c.backPath == nil {
-		t.Fatal("no backPath")
-	}
-	c.gen++
-	c.entered(enteredMsg{gen: c.gen, req: enterReq{name: "api"}})
-	if c.inner == nil || c.inner.opt.BackFromOverview || c.backPath != nil {
-		t.Errorf("inner %v backPath %v", c.inner, c.backPath)
-	}
-}
-
-// The row gone but its section still shows the other rows: the cursor is on the section's
-// first row; the whole section gone: a row still there; the section folded: its heading.
-func TestCrossBackCursorSections(t *testing.T) {
-	t.Parallel()
-	t.Run("section stays", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		goIn(t, c, "c\x00api\x00c2", enterReq{change: "c2"})
-		c.leave()
-		c.repos["api"] = okRepo("api", xrow("api", "c1", "user"))
-		c.clamp()
-		if k := cursorKey(t, c); k != "c\x00api\x00c1" {
-			t.Errorf("cursor %q", k)
-		}
-	})
-	t.Run("all rows of the section gone", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		goIn(t, c, "o\x00api\x0052", enterReq{change: "c9"})
-		c.leave()
-		c.others = &readmodel.Others{ReadAt: c.others.ReadAt}
-		c.clamp()
-		items, _ := c.layout(max(c.width, 20))
-		if c.cursor < 0 || c.cursor >= len(items) {
-			t.Fatalf("cursor %d of %d", c.cursor, len(items))
-		}
-		if c.selKey != items[c.cursor].key() {
-			t.Errorf("selKey %q is not the cursor's row %q", c.selKey, items[c.cursor].key())
-		}
-	})
-	t.Run("only the inner section gone", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		goIn(t, c, "o\x00api\x0052", enterReq{change: "c9"})
-		path := slices.Clone(c.backPath)
-		if len(path) < 2 {
-			t.Skipf("path %v is not nested", path)
-		}
-		c.leave()
-		prs := c.others.PRs[:0:0]
-		for _, p := range c.others.PRs {
-			if p.Number != 52 {
-				prs = append(prs, p)
-			}
-		}
-		c.others = &readmodel.Others{ReadAt: c.others.ReadAt, PRs: prs}
-		c.clamp()
-		items, _ := c.layout(max(c.width, 20))
-		it := items[c.cursor]
-		if it.kind == itemSection || !slices.Contains(it.path, path[0]) {
-			t.Errorf("cursor %q is not a row of %q", it.key(), path[0])
-		}
-	})
-	t.Run("innermost section wins", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		goIn(t, c, "o\x00api\x0077", enterReq{change: "c9"})
-		path := slices.Clone(c.backPath)
-		c.leave()
-		prs := slices.Clone(c.others.PRs)
-		prs = slices.DeleteFunc(prs, func(p readmodel.OtherPR) bool { return p.Number == 77 })
-		prs = append(prs, readmodel.OtherPR{Repo: "api", Number: 78, Title: "Other", Author: "bob", Ask: "team", UpdatedAt: c.others.ReadAt})
-		c.others = &readmodel.Others{ReadAt: c.others.ReadAt, PRs: prs}
-		c.clamp()
-		if k := cursorKey(t, c); !strings.HasPrefix(k, "o\x00api\x0078") {
-			t.Errorf("cursor %q (path %v), want PR 78 (the section's first row), not another section's", k, path)
-		}
-	})
-	t.Run("section folded", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		goIn(t, c, "c\x00api\x00c2", enterReq{change: "c2"})
-		inner := c.backPath[len(c.backPath)-1]
-		c.leave()
-		c.foldState()[inner] = true
-		c.clamp()
-		items, _ := c.layout(max(c.width, 20))
-		it := items[c.cursor]
-		if it.kind != itemSection || it.sec != inner {
-			t.Errorf("cursor %q, want the heading of %q", it.key(), inner)
-		}
-	})
-	t.Run("no path (row not on show)", func(t *testing.T) {
-		t.Parallel()
-		c := backModel(t)
-		c.selKey = "c\x00api\x00nothing"
-		c.picked = true
-		c.gen++
-		c.entered(enteredMsg{gen: c.gen, req: enterReq{name: "api", change: "c1"}})
-		if c.backPath != nil {
-			t.Errorf("backPath %v for a row not shown", c.backPath)
-		}
-		c.leave()
-		c.clamp()
-		items, _ := c.layout(max(c.width, 20))
-		if c.cursor < 0 || c.cursor >= len(items) {
-			t.Errorf("cursor %d of %d", c.cursor, len(items))
-		}
-	})
-}
-
-// sectionStart on odd input: no items, no path, a path of ids not shown.
-func TestSectionStartEdges(t *testing.T) {
-	t.Parallel()
-	if i, ok := sectionStart(nil, []string{"x"}); ok || i != 0 {
-		t.Errorf("no items: %d %v", i, ok)
-	}
-	items := []crossItem{{kind: itemSection, sec: "a"}, {kind: itemChange, path: []string{"a"}}}
-	if _, ok := sectionStart(items, nil); ok {
-		t.Error("no path found a section")
-	}
-	if _, ok := sectionStart(items, []string{"zz"}); ok {
-		t.Error("an unknown section was found")
-	}
-	if i, ok := sectionStart(items, []string{"a"}); !ok || i != 1 {
-		t.Errorf("a: %d %v, want the first row (1)", i, ok)
-	}
-	// Folded: only its heading.
-	if i, ok := sectionStart(items[:1], []string{"a"}); !ok || i != 0 {
-		t.Errorf("folded: %d %v", i, ok)
-	}
-	// Nested path: the innermost shown wins; an inner one gone falls to the outer.
-	nested := []crossItem{{kind: itemSection, sec: "o"}, {kind: itemChange, path: []string{"o", "i"}}}
-	if i, ok := sectionStart(nested, []string{"o", "i"}); !ok || i != 1 {
-		t.Errorf("nested: %d %v", i, ok)
-	}
-	if i, ok := sectionStart(nested[:1], []string{"o", "i"}); !ok || i != 0 {
-		t.Errorf("outer only: %d %v", i, ok)
 	}
 }

@@ -106,7 +106,9 @@ type headPlan struct {
 	refs     []review.TrailerRef
 	complete bool // all the trailers were read
 	moved    map[review.ThreadID]placement
-	w        review.Warnings
+	// touch is what the check of the local line threads' commits found (scanTouched).
+	touch map[review.ThreadID]touchResult
+	w     review.Warnings
 	// links is what the refresh would change of the fix links (one's own change, when
 	// write): the TUI writes it again in its write transaction, a screen that writes
 	// nothing lays it over the links it reads (linkPlan.overlay).
@@ -194,6 +196,9 @@ func refreshPlan(ctx context.Context, st ReadStore, git Git, remote string, id r
 		return nil, err
 	}
 	p.moved, p.write = moved, true
+	if p.touch, err = touchLocal(ctx, st, git, id, ths, p.head); err != nil {
+		return nil, err
+	}
 	if !p.theirs {
 		// What the links would become (its warnings are the write's, not said twice).
 		var w review.Warnings
@@ -244,6 +249,11 @@ func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) er
 			if !ok {
 				return errRetry // made while git was read
 			}
+			if r, ok := p.touch[th.ID]; ok && r.checked != "" {
+				if err := tx.PutTouched(th.ID, r.touched, r.checked); err != nil {
+					return err
+				}
+			}
 			if !pl.place(&th) {
 				continue
 			}
@@ -256,6 +266,33 @@ func (d *deps) writeRefresh(ctx context.Context, by actor.Actor, p *headPlan) er
 		}
 		return syncLinks(tx, by, id, p.commits, p.refs, p.complete, &p.w, now)
 	})
+}
+
+// touchLocal checks the commits of change id's local line threads (ths) that are not
+// resolved nor outdated against head (scanTouched), from the head each was checked up to.
+func touchLocal(ctx context.Context, st ReadStore, git Git, id review.ChangeID, ths []review.Thread, head string) (map[review.ThreadID]touchResult, error) {
+	targets := map[review.ThreadID]touchTarget{}
+	for _, th := range ths {
+		if !th.IsGitHub() && !th.Outdated && th.State != review.ThreadResolved && touchable(th.Anchor) {
+			targets[th.ID] = touchTarget{anchor: *th.Anchor}
+		}
+	}
+	if len(targets) == 0 {
+		return nil, nil
+	}
+	if err := st.View(ctx, func(tx ReadTx) error {
+		marks, err := tx.ThreadMarks(id)
+		for tid, m := range marks {
+			if t, ok := targets[tid]; ok {
+				t.checked = m.CheckedOID
+				targets[tid] = t
+			}
+		}
+		return err
+	}); err != nil {
+		return nil, err
+	}
+	return scanTouched(ctx, git, targets, head)
 }
 
 // placement is where a line thread points on the new head, or that it is outdated.

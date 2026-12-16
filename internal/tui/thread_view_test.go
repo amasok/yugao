@@ -115,20 +115,6 @@ func TestThreadViewsKeepTheirThread(t *testing.T) {
 	}
 }
 
-// A reply saved from the answer of a question goes back to the thread screen under it, not
-// opening the same thread again.
-func TestThreadViewAskDraftedKeepsTheScreen(t *testing.T) {
-	t.Parallel()
-	m := localThreadModel()
-	m.openThread("th_first000001")
-	tv := m.top().(*threadView)
-	m.pushView(&askView{})
-	m.aq.seq = 7
-	if cmd := m.askDrafted(7, "th_first000001"); cmd != nil || m.top() != view(tv) {
-		t.Fatalf("askDrafted on the same thread: top %#v", m.top())
-	}
-}
-
 func ghThread(id string, line int, body string) readmodel.Thread {
 	th := lineThread(id, "RIGHT", line, line, false, readmodel.Comment{ID: "cm_" + id, Author: "github:rev", AuthorKind: "github",
 		Body: termsafe.Text(body), GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})
@@ -199,10 +185,12 @@ func TestResponseViewLines(t *testing.T) {
 	sec := v.sec
 	n := len(m.stack)
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	if m.top() != view(v) || len(m.stack) != n || v.thread != "th_ghsecond002" || v.sec != sec || v.origin != nil || v.fixKey != "" {
 		t.Fatalf("]: top %#v", m.top())
 	}
 	keyCmd(m, "]")
+	keyCmd(m, "r")
 	if v.thread != "th_ghsecond002" || !strings.Contains(m.status, "ここが端です") {
 		t.Errorf("] at the end: thread %q status %q", v.thread, m.status)
 	}
@@ -257,6 +245,7 @@ func TestResponseViewReadsReachTheScreenThatAsked(t *testing.T) {
 	v := m.top().(*responseView)
 	v.fixBusy = "kOld"
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	m.gotFixDiff(fixDiffMsg{key: "kOld", err: errors.New("old")})
 	if v.fixKey == "kOld" || v.fixErr != "" {
 		t.Errorf("]: key %q err %q", v.fixKey, v.fixErr)

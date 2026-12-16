@@ -22,10 +22,9 @@ var (
 	tHereUnregistered = i18n.New(
 		"登録していません (a で登録すると、リポジトリの外でも出ます)",
 		"not registered (register it with a to see it outside the repository too)")
-	tHereNotRegistered = i18n.New("登録していません", "not registered")
-	tHereRegistered    = i18n.New("%s を登録しました", "registered %s")
-	tHereReading       = i18n.New("読んでいます", "reading")
-	tHereOthersOnly    = i18n.New(
+	tHereRegistered = i18n.New("%s を登録しました", "registered %s")
+	tHereReading    = i18n.New("読んでいます", "reading")
+	tHereOthersOnly = i18n.New(
 		"ほかの人の PR は、開いたリポジトリの分だけを読んでいます",
 		"other people's pull requests are read of the repository opened in only")
 	tHereNoPath = i18n.New("このリポジトリは登録できません", "this repository cannot be registered")
@@ -107,18 +106,14 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in := c.here
 	c.opening, c.migrating, c.waitIn = "", false, nil
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
-	in.opt.BackFromOverview = c.page == pageRepo && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
-	c.backPath = nil
-	if in.opt.BackFromOverview {
-		c.picked, c.backPath = true, c.pathOf(c.selKey)
-	}
+	in.opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
 	c.status, c.hereNote = "", ""
 	cmds := []tea.Cmd{in.reload()}
 	switch {
 	case req.change != "":
-		cmds = append(cmds, in.open(req.change))
+		cmds = append(cmds, c.openAt(in, req.change))
 	case req.pr > 0:
 		cmds = append(cmds, in.startTheirs(req.pr, req.label, req.expect))
 	case req.plan != nil:
@@ -137,29 +132,12 @@ func (c *CrossModel) leaveHere() tea.Cmd {
 		in.pop()
 	}
 	in.opt.BackFromOverview = false
+	// What the dashboard asked of the change once read is not done after leaving it.
+	in.afterOv, in.afterOvID = nil, ""
 	c.inner, c.innerClose, c.leaving = nil, nil, false
 	c.gen++
 	c.resumeBG()
 	return c.loadReg()
-}
-
-// hereKey is a key of screen 2 of the repository started in while it is not registered
-// (design-inrepo.md 4 章): esc stays (q quits), a registers it, x and p are refused. ok
-// false for the keys screen 2 has as ever.
-func (c *CrossModel) hereKey(s string) (tea.Cmd, bool) {
-	switch s {
-	case "esc":
-		if c.filter != "" || c.fAuthor != "" {
-			return nil, false // (the filters go first, as ever)
-		}
-		return nil, true
-	case "a":
-		return c.registerHere(), true
-	case "x", "p":
-		c.status, c.isErr = tHereNotRegistered.In(c.lang), true
-		return nil, true
-	}
-	return nil, false
 }
 
 // registerHere registers the repository started in, by its temporary entry: checked again
@@ -200,8 +178,8 @@ func (c *CrossModel) hereLines(w int) []string {
 	if c.here == nil {
 		return nil
 	}
-	if c.page != pageRepo || !c.isHere(c.pageKey) {
-		// Away from its screen 2: the others' pull requests are still of this repository
+	if !c.onDashOf(c.opt.Here.Key) {
+		// Away from its dashboard: the others' pull requests are still of this repository
 		// alone (design-inrepo.md 3 章), which the rows of the others do not say.
 		return []string{stDim.Render(cut(" "+tHereOthersOnly.In(c.lang), w))}
 	}

@@ -24,7 +24,7 @@ func proposedOnScreen(t *testing.T) (*run, *fakeHub, string, *fakeLink) {
 	r.waitFor("P PR を出す")
 	l := h.propose(id, 42)
 	r.waitFor("取り込みの案: PR #42 (feat/x → main・agent:mcp:claude-code")
-	r.waitFor("L で確かめる")
+	r.waitFor("B で確かめる")
 	return r, h, id, l
 }
 
@@ -32,13 +32,13 @@ func TestLinkProposalClosesP(t *testing.T) {
 	t.Parallel()
 	r, _, _, _ := proposedOnScreen(t)
 	r.key("P")
-	r.waitFor("取り込みの承認待ちです。L で確かめてください")
+	r.waitFor("取り込みの承認待ちです。B で確かめてください")
 }
 
 func TestLinkApproveOnScreen(t *testing.T) {
 	t.Parallel()
 	r, h, id, _ := proposedOnScreen(t)
-	r.key("L")
+	r.key("B")
 	r.waitFor("PR を取り込む (link_pr) ─ octo/hello #42")
 	r.waitFor("#42「Fix cache eviction」")
 	r.waitFor("feat/x → main")
@@ -61,7 +61,7 @@ func TestLinkScreenSaysPushed(t *testing.T) {
 	h.q.mu.Lock()
 	l.pv.ProposedOID, l.pv.Pushed = "1111111111111111111111111111111111111111", true
 	h.q.mu.Unlock()
-	r.key("L")
+	r.key("B")
 	r.waitFor("! 案の後に push されています (案 1111111)")
 }
 
@@ -69,13 +69,13 @@ func TestLinkScreenSaysPushed(t *testing.T) {
 func TestLinkApproveChanged(t *testing.T) {
 	t.Parallel()
 	r, h, id, l := proposedOnScreen(t)
-	r.key("L")
+	r.key("B")
 	r.waitFor("y 承認して結ぶ")
 	h.q.mu.Lock()
 	l.moved = true
 	h.q.mu.Unlock()
 	r.key("y")
-	r.waitFor("PR が画面を開いた後に変わりました。L で開き直してください")
+	r.waitFor("PR が画面を開いた後に変わりました。B で開き直してください")
 	h.q.mu.Lock()
 	defer h.q.mu.Unlock()
 	c, _ := h.q.find(id)
@@ -92,7 +92,7 @@ func TestLinkBlockedDiscards(t *testing.T) {
 	h.q.mu.Lock()
 	l.why = []string{"送り出しの途中の操作があります", "PR の作者があなたではありません"}
 	h.q.mu.Unlock()
-	r.key("L")
+	r.key("B")
 	r.waitFor("PR を取り込めません (link_pr) ─ PR #42")
 	r.waitFor("・送り出しの途中の操作があります")
 	r.waitFor("・PR の作者があなたではありません")
@@ -121,9 +121,9 @@ func TestLinkPrepareTransientSaysOnly(t *testing.T) {
 	h.q.mu.Lock()
 	l.err = errors.New("GitHub に届きません")
 	h.q.mu.Unlock()
-	r.key("L")
+	r.key("B")
 	r.waitFor("GitHub に届きません")
-	r.waitFor("L で確かめる")
+	r.waitFor("B で確かめる")
 	if s := r.screen(); strings.Contains(s, "PR を取り込めません") || strings.Contains(s, "d で案を捨てる") {
 		t.Fatalf("a transient failure opened the blocked screen:\n%s", s)
 	}
@@ -133,8 +133,8 @@ func TestLinkPrepareTransientSaysOnly(t *testing.T) {
 func TestLinkScreenEsc(t *testing.T) {
 	t.Parallel()
 	r, _, _, _ := proposedOnScreen(t)
-	r.key("L")
+	r.key("B")
 	r.waitFor("y 承認して結ぶ")
 	r.key("esc")
-	r.waitFor("L で確かめる")
+	r.waitFor("B で確かめる")
 }

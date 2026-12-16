@@ -37,8 +37,8 @@ func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *
 			edit(d)
 		}
 	})
-	r.waitFor("まだ取り込んでいません (g で取り込む)")
-	r.key("g")
+	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
+	r.key("ctrl+r")
 	r.waitFor("取り込みました")
 	r.waitFor("M merge")
 	return r, h, id

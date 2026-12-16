@@ -75,7 +75,7 @@ func smallTerminals(t *testing.T, fit bool) {
 					case "files":
 						m.pushView(&filesView{})
 					case "threads":
-						m.pushView(&threadsView{})
+						m.pushView(&commentsTab{})
 					case "thread":
 						m.pushView(&threadView{thread: "th_RIGHT000004"})
 					}
@@ -112,7 +112,7 @@ func smallTerminals(t *testing.T, fit bool) {
 						t.Errorf("%s: %d lines on a terminal of %d", name, len(lines), sz[1])
 					}
 					// And keys on it.
-					for _, k := range []string{"j", "k", "G", "g", "enter", "ctrl+d", "ctrl+u", "n", "N", "]", "[", "z", "V", "esc", "q"} {
+					for _, k := range []string{"j", "k", "G", "g", "g", "enter", "ctrl+d", "ctrl+u", "n", "N", "}", "{", "z", "V", "esc", "q"} {
 						m.Update(keyMsg(k))
 						_ = m.render()
 					}
@@ -243,7 +243,7 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		// The overview and the file list, with 2,001 files and 2,000 threads.
 		{"the overview", func(*Model) []view { return []view{&listView{}, newOverviewView()} }, []string{"j"}, 16 << 20},
 		{"the file list", func(m *Model) []view { return []view{&listView{}, newOverviewView(), m.dview, &filesView{}} }, []string{"j"}, 256 << 10},
-		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &threadsView{}} }, []string{"j"}, 256 << 10},
+		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &commentsTab{}} }, []string{"j"}, 256 << 10},
 	} {
 		if sc.stack != nil {
 			big.stack, small.stack = sc.stack(big), sc.stack(small)

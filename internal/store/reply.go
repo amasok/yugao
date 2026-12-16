@@ -12,14 +12,17 @@ import (
 // The replies to GitHub drafted here (openspec/changes/archive/2026-12-04-review-response design.md 3.2, 4.4):
 // one draft not sent per thread.
 
-const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, on_pending, created_at, updated_at`
+const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, on_pending, created_at, updated_at, memo, accepted_at`
 
 func scanReply(sc interface{ Scan(...any) error }) (review.GHReply, error) {
 	var r review.GHReply
 	var chg, th, by, state, created, updated string
-	var nodeID, url sql.NullString
+	var nodeID, url, accepted sql.NullString
 	var onPending int
-	err := sc.Scan(&r.ID, &chg, &th, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated)
+	err := sc.Scan(&r.ID, &chg, &th, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated, &r.Memo, &accepted)
+	if err == nil && accepted.Valid {
+		r.AcceptedAt = parseTime(accepted.String)
+	}
 	if err != nil {
 		return r, err
 	}
@@ -66,15 +69,18 @@ func (t *ReadTx) RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, er
 // unique index of the live drafts).
 func (t *Tx) InsertReply(r review.GHReply) error {
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO gh_replies (id, change_id, thread_id, body, written_by, picked, state,
-  created_at, updated_at) VALUES (?,?,?,?,?,?,'draft',?,?)`,
-		r.ID, r.ChangeID, r.ThreadID, r.Body, string(r.WrittenBy), r.Picked, fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt))
+  created_at, updated_at, memo, accepted_at) VALUES (?,?,?,?,?,?,'draft',?,?,?,?)`,
+		r.ID, r.ChangeID, r.ThreadID, r.Body, string(r.WrittenBy), r.Picked, fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt), r.Memo,
+		nullTime(r.AcceptedAt))
 	return err
 }
 
-// UpdateReply writes a draft's body, writer and pick (only while it is a draft).
+// UpdateReply writes a draft's body, writer, pick, memo and acceptance (only while it is a
+// draft).
 func (t *Tx) UpdateReply(r review.GHReply) error {
-	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET body = ?, written_by = ?, picked = ?, updated_at = ?
-  WHERE id = ? AND state = 'draft'`, r.Body, string(r.WrittenBy), r.Picked, fmtTime(r.UpdatedAt), r.ID)
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET body = ?, written_by = ?, picked = ?, memo = ?, updated_at = ?,
+  accepted_at = ? WHERE id = ? AND state = 'draft'`, r.Body, string(r.WrittenBy), r.Picked, r.Memo, fmtTime(r.UpdatedAt),
+		nullTime(r.AcceptedAt), r.ID)
 	return affectedOne(res, err)
 }
 
@@ -129,7 +135,7 @@ func (t *ReadTx) Reply(id string) (review.GHReply, bool, error) {
 // whether one was. onPending: it was stacked on the viewer's pending review
 // (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 func (t *Tx) PostReply(p review.PostedReply, now time.Time) (bool, error) {
-	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET state = 'posted', body = ?, picked = 0, posted_node_id = ?,
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET state = 'posted', body = ?, picked = 0, memo = 0, posted_node_id = ?,
   posted_url = ?, on_pending = ?, updated_at = ? WHERE id = ? AND thread_id = ? AND state = 'draft'`,
 		p.Body, nullStr(p.NodeID), nullStr(p.URL), boolInt(p.OnPending), fmtTime(now), p.ID, p.ThreadID)
 	if err != nil {
@@ -156,8 +162,8 @@ func (t *Tx) AddPostedComment(c review.Comment) error {
 	args := append([]any{c.ID, c.ThreadID, string(c.Author), c.Body, fmtTime(c.CreatedAt), fmtTime(c.UpdatedAt)}, ghCommentArgs(c)...)
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO comments (id, thread_id, author, state, body, created_at, updated_at, origin,
   gh_node_id, gh_url, gh_kind, gh_review_state, gh_author_type, gh_insider, gh_edited, gh_local_at, hidden_html, truncated,
-  seen, agent_visible)
-  VALUES (?,?,?,'sent_local',?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?)
+  seen, agent_visible, imported_at)
+  VALUES (?,?,?,'sent_local',?,?,?,'github',?,?,?,?,?,?,?,?,?,?,?,?,?)
   ON CONFLICT DO NOTHING`, args...)
 	return err
 }

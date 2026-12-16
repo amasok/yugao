@@ -257,7 +257,7 @@
     dl(d, "案", l.proposed_by + "・" + (l.proposed_at ? new Date(l.proposed_at).toLocaleString() : ""));
     dl(d, "PR の node id", l.pr_node_id);
     dl(d, "送るもの", "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます");
-    dl(d, "直すとき", "案を捨てるのは TUI の L の画面の d で行います");
+    dl(d, "直すとき", "案を捨てるのは TUI の B の画面の d で行います");
   }
 
   // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 6

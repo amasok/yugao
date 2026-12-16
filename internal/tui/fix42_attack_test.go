@@ -33,24 +33,25 @@ func TestAttackWhereSides(t *testing.T) {
 func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
 	t.Parallel()
 	base := readmodel.Thread{State: "open", Anchor: &readmodel.Anchor{Path: "a.go", Side: "RIGHT", StartLine: 1, Line: 1}}
+	// The comments' tab (tasks.md 4.4) draws the mark from the thread's status alone
+	// (review.ThreadStatus decides it): the GitHub columns do not put it.
 	for _, tc := range []struct {
-		name string
-		g    *readmodel.ThreadGitHub
-		want bool
+		name   string
+		g      *readmodel.ThreadGitHub
+		status []string
+		want   bool
 	}{
-		{"waiting", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true}, true},
-		{"not mine", &readmodel.ThreadGitHub{Theirs: false, Awaiting: true}, false},
-		{"not awaiting", &readmodel.ThreadGitHub{Theirs: true}, false},
-		{"resolved", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true, Resolved: true}, false},
-		{"gone", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true, Gone: true}, false},
-		{"no github", nil, false},
+		{"waiting", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true}, []string{"unreplied"}, true},
+		{"awaiting, no status", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true}, nil, false},
+		{"resolved", &readmodel.ThreadGitHub{Theirs: true, Awaiting: true, Resolved: true}, []string{"resolved"}, false},
+		{"no github", nil, nil, false},
 	} {
 		th := base
 		th.ID = "th_x"
-		th.GitHub = tc.g
-		m := &Model{width: 120, height: 20, ov: &readmodel.Overview{Threads: []readmodel.Thread{th}}}
-		if got := strings.Contains(m.renderView(&threadsView{}), "返事あり"); got != tc.want {
-			t.Errorf("%s: 返事あり = %v", tc.name, got)
+		th.GitHub, th.Status = tc.g, tc.status
+		m := &Model{width: 120, height: 20, opt: Options{Now: time.Now}, ov: &readmodel.Overview{Threads: []readmodel.Thread{th}}}
+		if got := strings.Contains(m.renderView(&commentsTab{}), "!自分の返事待ち (1)"); got != tc.want {
+			t.Errorf("%s: awaiting = %v", tc.name, got)
 		}
 	}
 }

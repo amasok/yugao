@@ -24,9 +24,11 @@ var (
 	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
-	stWarn   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-	stBanner = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
+	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
+	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
+	stWarn     = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
+	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
 )
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -424,16 +426,34 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	}
 	var bottom []string
 	bottom = append(bottom, rule("", w))
+	// The right side says where H and L go (design.md 3.1), apart from a question.
+	hint := ""
+	if m.confirm == nil {
+		hint = m.navHint(w)
+	}
+	hw := ansi.StringWidth(hint)
+	if hw > 0 && hw+2 > w {
+		hint, hw = "", 0
+	}
+	lw := w
+	if hw > 0 {
+		lw = w - hw - 1
+	}
+	var left string
 	switch {
 	case m.confirm != nil:
-		bottom = append(bottom, stWarn.Render(cut(" "+m.confirm.text, w)))
+		left = stWarn.Render(cut(" "+m.confirm.text, w))
+	case m.motionLine() != "":
+		left = stWarn.Render(cut(" "+m.motionLine(), lw))
 	case m.status != "" && m.isErr:
-		bottom = append(bottom, stErr.Render(cut(" "+m.status, w)))
+		left = stErr.Render(cut(" "+m.status, lw))
 	case m.status != "":
-		bottom = append(bottom, cut(" "+m.status, w))
-	default:
-		bottom = append(bottom, "")
+		left = cut(" "+m.status, lw)
 	}
+	if hw > 0 {
+		left += strings.Repeat(" ", max(w-ansi.StringWidth(left)-hw, 1)) + stDim.Render(hint)
+	}
+	bottom = append(bottom, left)
 	bottom = append(bottom, m.keyLines(keys)...)
 	room := max(h-len(top)-len(bottom), 0)
 	if len(body) > room {
@@ -498,7 +518,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m, m.top(), m.askKey()), "何かキーを押すと戻る")
+		return m.frame(tHelpTitle.In(m.lang), helpLines(m, m.top(), m.askKey()), tDashHelpBack.In(m.lang))
 	}
 	if m.input != nil {
 		return m.renderInput()
@@ -514,11 +534,12 @@ func (m *Model) render() string {
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
-	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
-	lines := v.help(m)
+	// R7: the keys that work anywhere, the vim motions, then the screen's keys and marks.
+	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.In(m.lang))
+	vim := texts(m.lang, tHelpVimMove, tHelpVimJump, tHelpVimDiff)
+	screen := v.help(m)
 	if _, ok := v.(agentView); ok {
-		lines = append(lines, " 相談       "+ask+": 変更全体 (概要)・差分の行や V の範囲・スレッドについてエージェントに聞く (答えは画面に出すだけ)")
+		screen = append(screen, tHelpAsk.F(m.lang, ask))
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存 (相談では送る)  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
-	return append(common, lines...)
+	return helpSections(m.lang, anywhere, vim, screen)
 }

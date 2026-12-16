@@ -62,7 +62,7 @@ func TestSyncOnScreen(t *testing.T) {
 		d.Threads = append(d.Threads, fakegithub.Thread{Path: "a.go", Line: 4, Resolved: true,
 			Comments: []fakegithub.Comment{{Author: "rev", Body: "four も"}}})
 	})
-	r.key("g")
+	r.key("ctrl+r")
 	r.waitFor("取り込みました (新しいスレッド 1")
 	r.waitFor("変更の依頼")
 	r.waitFor("✗ 失敗 1: test (ubuntu)")
@@ -100,10 +100,12 @@ func TestHeadBehindOnScreen(t *testing.T) {
 	h.publish(c.ov.ID)
 	h.editReview(c.ov.ID, func(d *fakegithub.ReviewData) { d.HeadOID = strings.Repeat("ab", 20) })
 	// g only works once the overview knows the change is published.
-	r.waitFor("まだ取り込んでいません (g で取り込む)")
-	r.key("g")
+	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
+	r.key("ctrl+r")
 	r.waitFor("(GitHub が先)")
-	r.waitFor("GitHub に手元にないコミットがあります。git pull --ff-only を次の場所で:")
+	// The overview's right column folds the line (overviewLines).
+	r.waitFor("GitHub に手元にないコミットがあります。git pull")
+	r.waitFor("を次の場所で:")
 	r.waitFor("/repo\n")
 }
 
@@ -118,15 +120,15 @@ func TestHeadBehindSaysF(t *testing.T) {
 	publishOnScreen(r)
 	remote := f.suggest(t, f.repo.OID("feat/x"), false)
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) { d.HeadOID = remote })
-	r.waitFor("まだ取り込んでいません (g で取り込む)")
-	r.key("g")
+	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
+	r.key("ctrl+r")
 	r.waitFor("GitHub に手元にないコミットがあります (F で取り込む)")
 	if strings.Contains(r.screen(), "git pull") {
 		t.Errorf("the head line tells to pull by hand though F can:\n%s", r.screen())
 	}
 	// GitHub's head brought here (not on the branch): the commits are counted.
 	gitOut(t, "-C", f.repo.Dir, "fetch", "-q", f.bare, "feat/x")
-	r.key("g")
+	r.key("ctrl+r")
 	r.waitFor("GitHub に手元にないコミットが 1 つあります (F で取り込む)")
 }
 
@@ -140,8 +142,8 @@ func TestLinkOnScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("L PR を結ぶ")
-	r.key("L")
+	r.waitFor("B PR を結ぶ")
+	r.key("B")
 	r.waitFor("made in the browser")
 	r.waitFor("octo/hello の PR #1") // the repository it signs a link to (design.md 2.5)
 	r.key("y")

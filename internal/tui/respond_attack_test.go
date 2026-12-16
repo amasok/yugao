@@ -22,7 +22,7 @@ func TestSendRepliesChangedAfterOpening(t *testing.T) {
 		d.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "CHANGES_REQUESTED"}}
 	})
 	r.key("S")
-	r.waitFor("返信を送る ─ octo/hello PR #1")
+	r.waitFor("送る前の確認 ─ octo/hello PR #1")
 	r.waitFor("[//]: # (secret)")
 	ths, err := f.other.Query.Threads(context.Background(), actor.UserTUI, "feat/x", app.ThreadFilter{State: "all", Origin: "github"})
 	if err != nil {

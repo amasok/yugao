@@ -27,9 +27,12 @@ const (
 	// on lines of the diff (W, openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): sent only
 	// once the user approves the review.
 	inLineDraft
-	// inAsk is a question to the agent of [agent] (A, openspec/changes/archive/2026-12-06-ask-agent design.md
-	// 6 章): ctrl+s asks it (agentask.go), nothing is saved.
-	inAsk
+	// inSay is what the user says to the agent (i on the agent tab and the diff's side pane,
+	// agent.go): kept in the conversation, never sent to GitHub.
+	inSay
+	// inAcceptEdit is an agent's proposal edited by the user (e on the agent tab): saving
+	// accepts it, written as the user's.
+	inAcceptEdit
 	// inPREdit is the proposal of rewriting a published pull request's title and body (e on
 	// the screen of a rewrite, edit.go): written as the user's, sent only once approved.
 	inPREdit
@@ -44,13 +47,14 @@ type inputState struct {
 	comment string // inEdit: the draft
 	thread  string // inReply: the thread
 	target  app.CommentInput
-	change  string        // inDescription, inPREdit: the change
-	edit    editBase      // inPREdit: what saving compares with
-	header  string        // where it is written ("" for a comment)
-	ask     app.AskTarget // inAsk: what is asked about (title says it)
-	// fromAsk is the question whose answer the reply was opened with (d on the answer's screen; 0: none):
-	// once saved, the answer's screen closes.
-	fromAsk int
+	change  string   // inDescription, inPREdit: the change
+	edit    editBase // inPREdit: what saving compares with
+	header  string   // where it is written ("" for a comment)
+	// under: the input is drawn under its line of the diff, this its head line (the name of
+	// what is written, design-send.md 1.3); "" draws it at the bottom.
+	under   string
+	memo    bool         // inLineDraft: a local memo of one's own pull request (not sent, decision 7)
+	say     app.SayInput // inSay: the change and the line it is said on
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -145,15 +149,20 @@ func (m *Model) openWholeComment() tea.Cmd {
 	return m.openInput(inputState{kind: inWhole, title: "全体のコメント", target: app.CommentInput{Change: m.ov.ID}})
 }
 
-// openLineDraft opens the textarea for a line comment of the review of another person's
-// pull request on the line (or range) the cursor is on (W): a local thread with the draft is
-// made when it is saved; GitHub gets it only when the user approves the review (S).
+// openLineDraft opens the textarea, under the line (or range) the cursor is on, for a line
+// comment of a pull request (c, openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2・1.3): on
+// another person's a draft of the review, which GitHub gets only when the user approves it
+// (S); on one's own a local memo, which this change cannot send (decision 7 A). A local
+// thread with the draft is made when it is saved.
 func (m *Model) openLineDraft() tea.Cmd {
-	if m.ov == nil || !isTheirs(m.ov.BoardItem) {
-		m.setStatus("GitHub に送る行の下書きは、ほかの人の PR で書きます (自分の変更は c)")
+	if m.ov == nil {
 		return nil
 	}
-	if m.ov.State != "open" {
+	theirs := isTheirs(m.ov.BoardItem)
+	if !theirs && m.ov.State != "published" {
+		return m.openLineComment()
+	}
+	if theirs && m.ov.State != "open" {
 		m.setStatus("この変更は開いていないので、書けません")
 		return nil
 	}
@@ -176,15 +185,20 @@ func (m *Model) openLineDraft() tea.Cmd {
 		where = itoa(start) + "〜" + itoa(line) + " 行"
 	}
 	m.dview.anchor = -1
-	return m.openInput(inputState{kind: inLineDraft, title: path + " の " + where + " (" + side + ")",
-		header: "GitHub に送る行のコメントの下書き (S で承認するまで送りません)",
+	place := path + ":" + itoa(line)
+	if start != line {
+		place = path + ":" + itoa(start) + "-" + itoa(line)
+	}
+	head, header := tInputDraft.F(m.lang, tKindLine.In(m.lang), place), "GitHub に送る行のコメントの下書き (S で承認するまで送りません)"
+	if !theirs {
+		head, header = tInputMemo.F(m.lang, place), tInputMemoHead.In(m.lang)
+	}
+	return m.openInput(inputState{kind: inLineDraft, title: path + " の " + where + " (" + side + ")", under: head,
+		header: header, memo: !theirs,
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
 func (m *Model) inputKeys() string {
-	if m.input != nil && m.input.kind == inAsk {
-		return "ctrl+s 送る  esc やめる   (コマンド: " + m.askerName() + ")"
-	}
 	if m.input != nil && m.input.preview {
 		return "ctrl+p 入力に戻る  ctrl+s 下書きとして保存  esc やめる"
 	}
@@ -199,11 +213,20 @@ func (m *Model) renderInput() string {
 	in := m.input
 	w := max(m.width, 20)
 	// The screen under the textarea stays: the diff, the preview or the thread being answered.
-	var under []string
-	if u, ok := m.top().(underView); ok {
-		under = u.under(m, w, max(m.height-in.ta.Height()-8, 1))
+	var under, after []string
+	room := max(m.height-in.ta.Height()-8, 1)
+	if d := viewOf[*diffView](m); in.under != "" && d != nil && onTop[*diffView](m) {
+		// Under the line it is written on (design-send.md 1.3): the diff's rows to the
+		// cursor above, the rest below.
+		under, after = d.underAt(m, w, room)
+	} else if u, ok := m.top().(underView); ok {
+		under = u.under(m, w, room)
 	}
-	body := append(under, rule(in.title, w))
+	head := rule(in.title, w)
+	if in.under != "" {
+		head = rule(in.under, w)
+	}
+	body := append(under, head)
 	if in.preview {
 		lines := mdLines(m, in.body(), "  ", w-1, false)
 		if len(lines) > in.ta.Height() {
@@ -212,6 +235,9 @@ func (m *Model) renderInput() string {
 		body = append(body, lines...)
 	} else {
 		body = append(body, splitLines(in.ta.View())...)
+	}
+	if len(after) > 0 {
+		body = append(append(body, rule("", w)), after...)
 	}
 	header, where := "コメントを書く (Markdown のまま保存します)", "コメントを書く"
 	switch {
@@ -299,15 +325,8 @@ func (m *Model) save() tea.Cmd {
 	if in.kind == inPREdit {
 		return m.savePREdit(body)
 	}
-	if in.kind == inAsk {
-		cmd, ok := m.startAsk(in.ask, in.title, body)
-		if ok {
-			m.input = nil
-		}
-		return cmd
-	}
 	validate := review.ValidateCommentBody
-	if in.kind == inGHReply || in.kind == inLineDraft {
+	if in.kind == inGHReply || in.kind == inLineDraft || in.kind == inAcceptEdit {
 		validate = review.ValidateReplyBody
 	}
 	if err := validate(body); err != nil {
@@ -316,7 +335,9 @@ func (m *Model) save() tea.Cmd {
 	}
 	in.saving = true
 	rv := m.opt.Review
-	kind, target, thread, comment, fromAsk := in.kind, in.target, in.thread, in.comment, in.fromAsk
+	kind, target, thread, comment, memo, say := in.kind, in.target, in.thread, in.comment, in.memo, in.say
+	say.Body = body
+	lang := m.lang
 	target.Body = body
 	return func() tea.Msg {
 		ctx := m.ctx
@@ -336,7 +357,16 @@ func (m *Model) save() tea.Cmd {
 		case inLineDraft:
 			_, _, err = rv.DraftReplyAt(ctx, me, app.DraftAtInput{Change: target.Change, Path: target.Path, Side: target.Side,
 				StartLine: target.StartLine, Line: target.Line, Body: body, HeadOID: target.HeadOID})
-			status = "行の下書きを保存しました (GitHub に送るのは、S で確かめて承認したときだけです)"
+			status = tLineDraftSave.In(lang)
+			if memo {
+				status = tLineMemoSave.In(lang)
+			}
+		case inSay:
+			_, err = rv.Say(ctx, me, say)
+			status = tConvSaid.In(lang)
+		case inAcceptEdit:
+			_, err = rv.EditAccept(ctx, me, thread, body)
+			status = tConvEditOK.In(lang)
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
 		if kind == inGHReply {
@@ -347,10 +377,6 @@ func (m *Model) save() tea.Cmd {
 				}
 				return nil
 			}
-		}
-		if fromAsk != 0 {
-			// Opened with an agent's answer (d): its screen closes, the thread shows.
-			done.then = func(m *Model) tea.Cmd { return m.askDrafted(fromAsk, thread) }
 		}
 		return done
 	}

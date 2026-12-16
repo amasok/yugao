@@ -127,6 +127,9 @@ type Comment struct {
 	// AgentVisible: the agent's entry points may show it (design.md 4.3). A GitHub comment
 	// comes in hidden and is shown once the user hands its thread off.
 	AgentVisible bool
+	// ImportedAt is when the sync copied the comment here, or copied its edit (this
+	// computer's clock; zero for a local comment and a row copied before it was kept).
+	ImportedAt time.Time
 }
 
 // IsGitHub reports whether the comment was copied from GitHub.

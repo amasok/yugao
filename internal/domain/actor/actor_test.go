@@ -55,9 +55,10 @@ func TestCan(t *testing.T) {
 	userOnly := map[Op]bool{OpEditDraft: true, OpDeleteDraft: true, OpHandOff: true, OpTakeBack: true,
 		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpLinkPR: true, OpMarkSeen: true,
 		OpFastForward: true, OpPickReply: true, OpApproveRespond: true, OpApproveMerge: true, OpRegisterRepo: true,
-		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true}
+		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true, OpMarkHeadSeen: true,
+		OpAcceptProposal: true, OpDiscardProposal: true, OpRequest: true, OpCancelRequest: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
-		OpProposeLink: true, OpProposeReview: true}
+		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
 			want := false

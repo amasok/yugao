@@ -119,7 +119,7 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	all := rv.respLines(m, *m.findThread(rv.thread), max(m.width, 20))
 	room := m.room(rv.keys(m))
 	// Above the top.
-	for _, k := range []string{"k", "up", "ctrl+u", "ctrl+b", "g"} {
+	for _, k := range []string{"k", "up", "ctrl+u", "ctrl+b", "home"} {
 		keyCmd(m, k)
 		if rv.off != 0 {
 			t.Fatalf("%s at the top: off %d", k, rv.off)
@@ -152,6 +152,7 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	if rv.off != len(all)-room {
 		t.Errorf("j past the end: off %d", rv.off)
 	}
+	keyCmd(m, "g")
 	keyCmd(m, "g")
 	if rv.off != 0 {
 		t.Errorf("g: off %d", rv.off)
@@ -203,7 +204,7 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 	t.Parallel()
 	over := map[string]func(m *Model){
 		"diff":  func(m *Model) { m.pushView(m.dview) },
-		"ask":   func(m *Model) { m.pushView(&askView{}) },
+		"ask":   func(m *Model) { m.pushView(&filesView{}) },
 		"input": func(m *Model) { keyCmd(m, "r") },
 	}
 	for name, open := range over {
@@ -260,10 +261,12 @@ func TestAttackStackedResponsesKeepTheirOwn(t *testing.T) {
 	}
 	// ] on the top screen moves it in place and leaves the other thread of the stack.
 	keyCmd(m, "[")
+	keyCmd(m, "u")
 	if b.thread != "th_ghfirst0001" || a.thread != "th_ghfirst0001" {
 		t.Errorf("[: a %q b %q", a.thread, b.thread)
 	}
 	keyCmd(m, "[")
+	keyCmd(m, "r")
 	if !strings.Contains(m.status, "ここが端です") {
 		t.Errorf("[ at the start: status %q", m.status)
 	}
@@ -278,13 +281,16 @@ func TestAttackResponseStepAndTabEdges(t *testing.T) {
 	rv.sec = secLocal
 	rv.off = 5
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	if rv.thread != "th_ghsecond002" || rv.sec != secLocal || rv.off != 0 {
 		t.Errorf("]: thread %q sec %d off %d", rv.thread, rv.sec, rv.off)
 	}
 	// The thread has vanished: ] and [ do nothing and do not panic.
 	m.ov.Threads = nil
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	keyCmd(m, "[")
+	keyCmd(m, "u")
 	keyCmd(m, "tab")
 	keyCmd(m, "e")
 	keyCmd(m, "r")
@@ -357,7 +363,7 @@ func TestAttackThreadDeleteClosesOnlyItsOwnScreen(t *testing.T) {
 	m, _, id = setup()
 	m.openThread(id)
 	n = len(m.stack)
-	run(m, func(m *Model) { m.pushView(&askView{}) })
+	run(m, func(m *Model) { m.pushView(&filesView{}) })
 	if len(m.stack) != n+1 {
 		t.Errorf("ask on top: stack %d, want %d", len(m.stack), n+1)
 	}
@@ -384,70 +390,6 @@ func TestAttackThreadDeleteClosesOnlyItsOwnScreen(t *testing.T) {
 	run(m, nil)
 	if got := len(m.stack); got != n && got != n-1 {
 		t.Errorf("stack %d", got)
-	}
-}
-
-// askDrafted: the answer's screen closes and the thread shows, unless it is already the one
-// on top.
-func TestAttackAskDraftedTransitions(t *testing.T) {
-	t.Parallel()
-	// A wrong sequence number changes nothing.
-	m := localThreadModel()
-	m.openThread("th_first000001")
-	m.pushView(&askView{})
-	m.aq.seq = 3
-	n := len(m.stack)
-	if cmd := m.askDrafted(4, "th_first000001"); cmd != nil || len(m.stack) != n || !onTop[*askView](m) {
-		t.Fatalf("wrong seq: stack %d", len(m.stack))
-	}
-
-	// Under the ask is another thread's screen: the thread is opened on top.
-	m = localThreadModel()
-	m.openThread("th_second00002")
-	m.pushView(&askView{})
-	m.aq.seq = 5
-	n = len(m.stack)
-	m.askDrafted(5, "th_first000001")
-	tv, ok := m.top().(*threadView)
-	if !ok || tv.thread != "th_first000001" || len(m.stack) != n {
-		t.Errorf("other thread under: top %#v, stack %d (was %d)", m.top(), len(m.stack), n)
-	}
-
-	// Under the ask is the diff: the thread is opened on top of it.
-	m = localThreadModel()
-	m.pushView(m.dview)
-	m.pushView(&askView{})
-	m.aq.seq = 6
-	n = len(m.stack)
-	m.askDrafted(6, "th_first000001")
-	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_first000001" || len(m.stack) != n {
-		t.Errorf("diff under: top %#v, stack %d (was %d)", m.top(), len(m.stack), n)
-	}
-
-	// A GitHub thread opens the response screen, and one already shown stays.
-	m = responseModel()
-	m.openThread("th_ghfirst0001")
-	rv := m.top().(*responseView)
-	m.pushView(&askView{})
-	m.aq.seq = 8
-	n = len(m.stack)
-	if cmd := m.askDrafted(8, "th_ghfirst0001"); cmd != nil || m.top() != view(rv) || len(m.stack) != n-1 {
-		t.Errorf("same response under: top %#v stack %d", m.top(), len(m.stack))
-	}
-	m.pushView(&askView{})
-	m.aq.seq = 9
-	m.askDrafted(9, "th_ghsecond002")
-	if r, ok := m.top().(*responseView); !ok || r.thread != "th_ghsecond002" {
-		t.Errorf("other response: top %#v", m.top())
-	}
-	// A thread screen under an ask for a GitHub thread of the response: opens the response.
-	m = responseModel()
-	m.pushView(&threadView{thread: "th_ghfirst0001"})
-	m.pushView(&askView{})
-	m.aq.seq = 10
-	m.askDrafted(10, "th_ghfirst0001")
-	if _, ok := m.top().(*threadView); !ok {
-		t.Errorf("thread screen of the same id under the ask: top %#v", m.top())
 	}
 }
 
@@ -484,7 +426,7 @@ func TestAttackShowsMDUnderInput(t *testing.T) {
 	m.input = nil
 
 	m = localThreadModel()
-	m.pushView(&askView{})
+	m.pushView(&filesView{})
 	m.openInput(inputState{kind: inReply, thread: "th_first000001"})
 	if m.showsMD() {
 		t.Error("ask: true")
@@ -500,13 +442,18 @@ func TestAttackShowsMDUnderInput(t *testing.T) {
 	}
 }
 
-// Raw/drawn Markdown is per screen: m on the response screen does not change the thread screen.
-func TestAttackRawToggleIsPerScreen(t *testing.T) {
+// Raw/drawn Markdown is one choice in the process (design-review.md 8 章): m on the response
+// screen is the thread screen's and the overview's too; the PR's confirmation keeps its own.
+func TestAttackRawToggleIsOneInTheProcess(t *testing.T) {
 	t.Parallel()
 	m := responseModel()
 	m.openThread("th_ghfirst0001")
 	keyCmd(m, "m")
-	if !rawMD[*responseView](m) || rawMD[*threadView](m) {
-		t.Errorf("raw: response %v thread %v", rawMD[*responseView](m), rawMD[*threadView](m))
+	if !m.raw || m.pubRaw {
+		t.Errorf("raw %v, the confirmation's %v", m.raw, m.pubRaw)
+	}
+	keyCmd(m, "m")
+	if m.raw {
+		t.Error("m twice left it raw")
 	}
 }

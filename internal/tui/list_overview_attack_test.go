@@ -78,11 +78,10 @@ func TestAttackCrossEscWithFilter(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	crossPress(c, "home", "enter")
+	crossPress(c, "home", "enter") // R's row of the repository: its list
 	if c.inner == nil {
 		t.Fatal("did not go in")
 	}
-	crossPress(c, "esc") // the overview to the list
 	if _, ok := c.inner.top().(*listView); !ok {
 		t.Fatalf("not on the list: %T", c.inner.top())
 	}
@@ -175,7 +174,7 @@ func TestAttackOverviewSelection(t *testing.T) {
 	t.Parallel()
 	m := ovAttackModel(2)
 	o := m.oview
-	if m.top() != view(o) {
+	if tabs, ok := m.top().(*tabsView); !ok || tabs.inner() != view(o) {
 		t.Fatalf("top = %T", m.top())
 	}
 	press(m, "k")
@@ -389,7 +388,7 @@ func TestAttackOverviewShowsMD(t *testing.T) {
 	// m toggles the raw drawing of the overview, and stays on after a re-open.
 	m2 := ovAttackModel(1)
 	press(m2, "m")
-	if !rawMD[*overviewView](m2) {
+	if !m2.raw {
 		t.Error("m did not switch to raw")
 	}
 }
@@ -407,7 +406,7 @@ func TestAttackLoadingOverviewKeys(t *testing.T) {
 	if !strings.Contains(out, "読み込み中") {
 		t.Errorf("loading frame:\n%s", out)
 	}
-	for _, k := range []string{"j", "k", "enter", "n", "d", "t", "C", "s", "T", "X", "P", "S", "M", "F", "L", "g", "A", "x", "r", "o", "c", "m"} {
+	for _, k := range []string{"j", "k", "enter", "n", "d", "t", "C", "s", "T", "X", "P", "S", "M", "F", "B", "ctrl+r", "A", "x", "r", "o", "c", "m"} {
 		m.key(keyMsg(k)) // no panic on a nil overview
 		if !onTop[*overviewView](m) && k != "d" && k != "t" && k != "A" {
 			t.Errorf("%s left the overview: %T", k, m.top())

@@ -7,8 +7,8 @@ This page follows the life of one change in yugao from start to finish. The deta
 | Stage | What you do | Main screens and keys |
 |---|---|---|
 | [Stage 1](#stage-1-self-review-and-open-a-pr) | Review your own agent's change locally, approve it and open a PR | diff `c`, overview `s` and `P` |
-| [Stage 2](#stage-2-respond-to-incoming-reviews-and-merge) | Pull in the reviews that arrived on the PR, have the agent fix things, send replies, merge | overview `g` and `s`, the response screen, `S`, `M` |
-| [Stage 3](#stage-3-review-other-peoples-prs) | Fetch someone else's PR, read it locally and send a review | list `O`, diff `W`, overview `S` |
+| [Stage 2](#stage-2-respond-to-incoming-reviews-and-merge) | Pull in the reviews that arrived on the PR, have the agent fix things, send replies, merge | overview `ctrl+r` and `s`, the response screen, `S`, `M` |
+| [Stage 3](#stage-3-review-other-peoples-prs) | Fetch someone else's PR, read it locally and send a review | list `O`, diff `c`, overview `S` |
 
 ## Turns, and what is written to GitHub
 
@@ -48,15 +48,15 @@ After the PR is opened, the local threads and comments stay only on your machine
 
 - The people to ask for review appear as candidates on the confirmation screen if the agent proposed them with `propose_reviewers` or you listed them under `[review] reviewers` in the settings ([Reviewer settings](tui.md#reviewer-settings)).
 - If the top of the worktree you worked in has asagao's `.asana.json`, the confirmation screen shows the body with the Asana task URL at the end (`t` removes it).
-- When unsure, press `A` to ask the agent set in `[agent]` about the whole change, a diff line or a thread (the answer is only shown on screen; [Asking an agent](tui.md#asking-an-agent-a)).
+- When unsure, `A` (the agent's tab) is the conversation with the agent connected over MCP. Its proposals are accepted, edited or thrown away there ([The conversation with the agent](tui.md#the-conversation-with-the-agent-5-a)).
 
 ## Stage 2: respond to incoming reviews and merge
 
-A change with an opened PR stays in the list with the PR number, the verdict (`変更の依頼` changes requested, `承認済み` approved, `レビュー待ち` review pending), the number of open items, and the CI result. PRs created outside yugao (in the browser or with `gh pr create`) can be handled the same way with `L` on the overview (link to the open change) or `N` in the list (start from a PR).
+A change with an opened PR stays in the list with the PR number, the verdict (`変更の依頼` changes requested, `承認済み` approved, `レビュー待ち` review pending), the number of open items, and the CI result. PRs created outside yugao (in the browser or with `gh pr create`) can be handled the same way with `B` on the overview (link to the open change) or `N` in the list (start from a PR).
 
-To ask an agent to handle the reviews of a PR you opened outside yugao, give the agent the PR's number for `start_review`. The agent cannot link it, so a link proposal is made. When you check the PR, read again from GitHub, and approve it with `L` on the overview (or in `yugao web`), the change is linked and pulled in, and you go on from step 2 below ([tui.md](tui.md#an-agents-link-proposal-l)).
+To ask an agent to handle the reviews of a PR you opened outside yugao, give the agent the PR's number for `start_review`. The agent cannot link it, so a link proposal is made. When you check the PR, read again from GitHub, and approve it with `B` on the overview (or in `yugao web`), the change is linked and pulled in, and you go on from step 2 below ([tui.md](tui.md#an-agents-link-proposal-b)).
 
-1. **Pull in.** The TUI reads the PR's state, reviews, threads and CI results from GitHub at startup, when you open the overview, every 5 minutes while it is open, and on `g` (reading only). When new comments from others come in, the top of the screen shows something like 「PR #12 に新しい指摘が 2 件」 (2 new comments on PR #12).
+1. **Pull in.** The TUI reads the PR's state, reviews, threads and CI results from GitHub at startup, when you open the overview, every 5 minutes while it is open, and on `ctrl+r` (reading only). When new comments from others come in, the top of the screen shows something like 「PR #12 に新しい指摘が 2 件」 (2 new comments on PR #12).
 2. **Choose the threads to hand over.** In the overview's "GitHub threads" (`GitHub のスレッド`), choose the ones you want the agent to fix. `n` cycles auto → don't hand over → hand over. Threads from bots, outside people, and approvals with no body start as "don't hand over".
 3. **Hand it over.** On the overview, `s`. The top of the screen shows one line to paste to the agent (`c` copies it). Paste it to an agent in a new session.
 
@@ -79,10 +79,10 @@ When the PR is closed on GitHub, the list shows `✗ PR 閉じた` (PR closed). 
 Fetch a PR someone else opened to your machine without checking it out, read it, and send a review.
 
 1. **Start.** Press `O` in a repository's list; the open PRs by other people in this repository are listed, split into "requested from you" (`あなたに依頼`), "requested from your team" (`チームに依頼`) and "no request, view only" (`指定なし・見るだけ`). Choose one and press `enter` → `y`; the PR's head and base are fetched to `refs/yugao/pr/<number>/` and a change is created. Branches, the working tree and the index are not touched. You can also start from a line on the [cross-repository screen](tui.md#cross-repository-screen) opened in a folder that is not a repository. To have an agent do it, it passes `pr` (the number) to `start_review` (this cannot be started from the CLI).
-2. **Read.** The overview shows the PR's author (a member of the repository, an outside person, or a bot) and the 「⚠ 外部」 (external) mark. The title, body, code and commit messages were written by the PR's author. Read it on the diff screen; you can also ask the agent with `A`.
-3. **Draft.** On the diff screen, `W` drafts a line comment to send to GitHub on the cursor's line (or the `V` range). Your overall opinion goes into a reply draft to the "conversation" (`会話`) thread in the thread list (the review body). What you write with `c` and `C` becomes local threads and are not sent to GitHub. To have the agent read them, hand them over with `s`. The agent can also draft line comments and the body with `draft_reply`, but it cannot send them.
+2. **Read.** The overview shows the PR's author (a member of the repository, an outside person, or a bot) and the 「⚠ 外部」 (external) mark. The title, body, code and commit messages were written by the PR's author. Read it on the diff screen; `A` there shows the conversation with the agent beside it.
+3. **Draft.** On the diff screen, `c` opens an input under the cursor's line (or the `V` range) to draft a line comment to send to GitHub. Your overall opinion goes into a reply draft to the "conversation" (`会話`) thread in the comments' tab (the review body). What you write with `C` becomes a local thread and is not sent to GitHub. To have the agent read them, hand them over with `s`. The agent can also draft line comments and the body with `draft_reply`, but it cannot send them.
 4. **Send the review.** On the overview, `S`. It pulls in from GitHub again, then opens the confirmation screen. `v` chooses the type (comment → approve → request changes), `p` the way to send (right away, or add to your pending review), `space` includes or excludes line comments and the body, and `y` sends. If the agent proposed with `propose_review`, its proposal is the first choice, marked `[agent's proposal]` with its reason (an approve proposal is not). Only you pick and send.
-5. **When the author pushes.** If pulling in (`g`, every 5 minutes) finds that the head on GitHub has changed, the new head is fetched and the threads' positions are moved onto it (if the repository's own network settings are needed, fetch it with `F`). When the author replies to a thread you started, it gets a "replied" (`返事あり`) mark. Check whether it was fixed in the "diff of the fix" on the response screen, and send replies and resolutions with `S`.
+5. **When the author pushes.** If pulling in (`ctrl+r`, every 5 minutes) finds that the head on GitHub has changed, the new head is fetched and the threads' positions are moved onto it (if the repository's own network settings are needed, fetch it with `F`). When the author replies to a thread you started, it gets a "replied" (`返事あり`) mark. Check whether it was fixed in the "diff of the fix" on the response screen, and send replies and resolutions with `S`.
 6. **Close.** When the PR is merged or closed, pulling in closes the change and deletes `refs/yugao/pr/<number>/`. `X` closes it at any time.
 
 More is in [Reviewing other people's PRs](tui.md#reviewing-other-peoples-prs) and, on the agent's side, [Reading other people's PRs](agents.md#reading-other-peoples-prs).

@@ -52,6 +52,12 @@ type Git interface {
 	ResolveCommit(ctx context.Context, rev string) (string, error)
 	// Subjects are the subjects of the commits the repository has (a gone one is left out).
 	Subjects(ctx context.Context, oids []string) (map[string]string, error)
+	// Tree is what commit oid has under dir, from git's objects (the openspec tab): at
+	// most depth levels down, limit entries (more: there were more).
+	Tree(ctx context.Context, oid, dir string, depth, limit int) (entries []review.TreeEntry, more bool, err error)
+	// TrackingOID is refs/remotes/<remote>/<branch> (refs/heads/<branch> in a bare
+	// repository with no remote-tracking refs), and whether there is one.
+	TrackingOID(ctx context.Context, remote, branch string) (string, bool, error)
 }
 
 // ReadStore runs read transactions on the local store (store.Store, and store.ReadOnly
@@ -101,6 +107,11 @@ type ReadTx interface {
 	WebApproval(approvalID string) (outbox.WebApproval, bool, error)
 	FixLinks(threadID review.ThreadID) ([]review.FixLink, error)
 	FixLinksOfChange(changeID review.ChangeID) ([]review.FixLink, error)
+	// ThreadMarks are the marks of the change's threads (openspec/changes/archive/2026-12-17-tui-redesign
+	// design-store.md 1 章), by thread.
+	ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadMark, error)
+	// SeenHead is the head the user last opened the change's review screen on ("" for none).
+	SeenHead(changeID review.ChangeID) (string, error)
 
 	// The pull request's side (openspec/changes/archive/2026-12-04-review-response design.md 3.1).
 	LiveChangesOfPR(number int) ([]review.Change, error)
@@ -124,6 +135,17 @@ type ReadTx interface {
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
+	// Messages are the change's conversation with the agent in the order said (after: only
+	// those after the message of that id; review.ErrNoMessage when there is none of it).
+	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
+
+	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
+	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
+	// asked, and the request a reply draft is tied to ("" for none).
+	Request(id string) (review.Request, error)
+	Requests(changeID review.ChangeID) ([]review.Request, error)
+	ReplyRequest(replyID string) (string, error)
+
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
 	ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error)
@@ -145,6 +167,12 @@ type Tx interface {
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
 	DeleteThread(id review.ThreadID) error
+	// PutSeen records that the user opened the thread; PutTouched that its commits were
+	// checked up to checked, touched ("" keeps it) the newest that changed its lines.
+	PutSeen(id review.ThreadID, at time.Time) error
+	PutTouched(id review.ThreadID, touched, checked string) error
+	// PutSeenHead records the head the user opened the change's review screen on.
+	PutSeenHead(id review.ChangeID, oid string) error
 
 	InsertComment(c review.Comment) error
 	UpdateComment(c review.Comment) error
@@ -187,6 +215,22 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
+	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
+	// the limit; review.ErrTooManyMessages when none can).
+	InsertMessage(m review.Message) error
+	// The requests' writes: each move is a conditional update, false when the request was
+	// not in the state expected (taken by another agent, canceled, ended).
+	InsertRequest(r review.Request) error
+	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
+	FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error)
+	// The fixes' (@f): the worktree made, the commit accepted, the worktree thrown away.
+	SetRequestWorktree(id, path string) error
+	AcceptFix(id, oid string, now time.Time) (bool, error)
+	FixPushed(id, oid string, now time.Time) error
+	DropFixWorktree(changeID review.ChangeID, path string, now time.Time) error
+	CancelRequest(id string, now time.Time) (bool, error)
+	TouchRequest(id string, by actor.Actor, now time.Time) error
+	SetReplyRequest(replyID, requestID string) error
 	ShowGitHubComments(threadID review.ThreadID, ids []review.CommentID) error
 	PostReply(p review.PostedReply, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error
@@ -252,6 +296,8 @@ type Review struct {
 	// prLock is the send lock, held while the refs are removed: a fetch of the pull
 	// request (which holds it too) does not run meanwhile (#43). Set with prRefs.
 	prLock SendLock
+	// fix makes and checks the fixes' worktrees (@f; nil: a fix is refused).
+	fix FixGit
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

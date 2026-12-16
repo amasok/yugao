@@ -100,7 +100,7 @@ func (c *commands) threadList() *cobra.Command {
 	var needsAgent bool
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "list [<change>] [--state open|addressed|resolved|all] [--needs-agent] [--origin all|local|github]",
+		Use:   "list [<change>] [--state open|addressed|resolved|all|new,unreplied,waiting,fixed,resolved,others] [--needs-agent] [--origin all|local|github]",
 		Short: "List the threads of a change (open and addressed by default)",
 		Long: `List the threads of a change with their comments, where they are (path:line and side,
 "outdated" when the lines are gone, or where they are now after the head moved) and their
@@ -112,9 +112,19 @@ the user hands them over.
 --json prints {"threads": [...]}. Each thread has id, state, anchor (null for the whole
 change; else path, side, start_line, line, commit_oid, outdated and current), comments
 ([{id, author, author_kind, body, round, created_at, external, github}]), fix_commits,
-needs_agent, origin ("local" or "github"), github and reply_draft.`,
+needs_agent, origin ("local" or "github"), github, reply_draft, status, role and
+touched_oid.
+
+status is the thread's state as the user sees it, worked out from the comments you may
+read: new (a reply came in since the user last opened it), unreplied (the user's turn to
+answer), waiting (waiting for the other side), fixed (a commit after it changed its lines,
+touched_oid), resolved, others (a thread the user has no part in). role is who started
+it: author (of the pull request), you (the user), reviewer, bot or agent. --state takes
+one of open, addressed, resolved and all, or a comma-separated list of the states above
+(a thread with any of them is listed).`,
 		Example: `  yugao thread list --needs-agent --json
   yugao thread list feature/retry --state all
+  yugao thread list pr:123 --state new,unreplied --json
   yugao thread list pr:123 --origin github --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -140,7 +150,7 @@ needs_agent, origin ("local" or "github"), github and reply_draft.`,
 			})
 		},
 	}
-	cmd.Flags().StringVar(&f.State, "state", "open", "open (open and addressed), addressed, resolved or all")
+	cmd.Flags().StringVar(&f.State, "state", "open", "open (open and addressed), addressed, resolved or all; or a list of new,unreplied,waiting,fixed,resolved,others")
 	cmd.Flags().BoolVar(&needsAgent, "needs-agent", false, "only the threads waiting for the agent (needs_agent: true)")
 	cmd.Flags().StringVar(&f.Origin, "origin", "all", "all, local (threads made in yugao) or github (copies of GitHub review threads the user handed over)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
@@ -278,8 +288,11 @@ in reply_draft.`,
 						return err
 					}
 					thread = string(th.ID)
+				} else if thread = args[0]; at.Request != "" {
+					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, at.Request); err != nil {
+						return err
+					}
 				} else {
-					thread = args[0]
 					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
 						return err
 					}
@@ -302,6 +315,7 @@ in reply_draft.`,
 	cmd.Flags().IntVar(&at.Line, "line", 0, "the last line of the range (a line inside a hunk of the diff)")
 	cmd.Flags().IntVar(&at.StartLine, "start-line", 0, "the first line of the range (default: --line, one line)")
 	cmd.Flags().StringVar(&at.Side, "side", "", "RIGHT (the new side, the default) or LEFT (removed lines)")
+	cmd.Flags().StringVar(&at.Request, "request", "", "the request (taken with yugao agent take) the draft answers")
 	return cmd
 }
 

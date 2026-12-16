@@ -16,14 +16,14 @@ func TestApprovalTextShowsTheLinkScreen(t *testing.T) {
 	at := time.Date(2026, 12, 15, 1, 2, 3, 0, time.UTC)
 	a := readmodel.Approval{Status: readmodel.ApprovalOK,
 		Change: &readmodel.ApprovalChange{Head: termsafe.TextOf("fix-cache"), Base: termsafe.TextOf("main")},
-		Screens: []readmodel.ApprovalScreen{{Kind: readmodel.ScreenLink, TUIKey: "L", Opens: true, AsOf: &at,
+		Screens: []readmodel.ApprovalScreen{{Kind: readmodel.ScreenLink, TUIKey: "B", Opens: true, AsOf: &at,
 			Repo: termsafe.TextOf("acme/api"), PRNumber: 42,
 			Link: &readmodel.ApprovalLink{Title: termsafe.TextOf("Fix cache"), Head: termsafe.TextOf("fix-cache"),
 				Base: termsafe.TextOf("main"), Author: termsafe.TextOf("octocat"), ProposedBy: "agent:mcp:claude-code"}}}}
 	var b strings.Builder
 	writeApproval(&b, a)
 	out := b.String()
-	for _, want := range []string{"L PR の取り込み", "の案の値で", "PR #42 fix-cache → main Fix cache (octocat、案: agent:mcp:claude-code)"} {
+	for _, want := range []string{"B PR の取り込み", "の案の値で", "PR #42 fix-cache → main Fix cache (octocat、案: agent:mcp:claude-code)"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q in\n%s", want, out)
 		}

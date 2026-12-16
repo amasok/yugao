@@ -45,8 +45,12 @@ status says so); 1 only when git fails; 2 when --repo or --author is refused (no
 is read).
 
 --json prints {"schema_version": 1, "mode", "read_at", "note", "totals": {...},
-"repos": [{name, status, reason, version, bare, rows: [...], more}]}. totals.needs_you
-counts the changes waiting for the user (user + held + failed). Each row has repo,
+"repos": [{name, status, reason, version, bare, rows: [...], more, threads}]}.
+totals.needs_you counts the changes waiting for the user (user + held + failed). threads
+(a repository read only) counts the threads of its changes and of the other people's pull
+requests under review there by their state as the user sees them: {new, unreplied,
+waiting, fixed, resolved, others} (a thread may count in several); a repository with
+too many threads to count has no threads (not 0). Each row has repo,
 change_id, head, base, title, turn, state, round, pr_number, unresolved, awaiting,
 pr_state, checks and mark, among others. bare is true (omitted otherwise) when the
 registered repository is bare; status is "missing" when a registered GitHub repository

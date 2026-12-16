@@ -279,9 +279,7 @@ func (ps *pubView) keys(*Model) string {
 	return s + "  m 整形 / 生  j/k スクロール  esc やめる"
 }
 
-func (*pubView) help(*Model) []string {
-	return []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b スクロール  esc やめる"}
-}
+func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
 
 // showsMD: the body, drawn or raw (m), and not the unreviewed diff in its place.
 func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
@@ -356,7 +354,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, stDim.Render("   (本文なし)"))
 	} else {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
-		out = append(out, mdLines(m, body, "   ", w, rawMD[*pubView](m))...)
+		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
 	}
 	// The same words approval show prints (readmodel.ApprovalOf).
 	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
@@ -525,6 +523,15 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 	return out
 }
 
+// grab takes the keys while a name is typed on the + line: its letters are not the keys
+// that move (H, L, g, motion.go).
+func (ps *pubView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if ps.add == nil || ps.busy {
+		return nil, false
+	}
+	return ps.key(m, k.String()), true
+}
+
 func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	if ps.busy {
 		return nil // approving: what comes of it closes the screen
@@ -558,7 +565,9 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 			ps.taskOff = !ps.taskOff
 		}
 	case "m":
-		toggleRaw[*pubView](m)
+		// The confirmation keeps its own choice (design-review.md 8 章), not Model.raw.
+		m.pubRaw = !m.pubRaw
+		m.setStatus(rawWord(m, m.pubRaw))
 	case "d":
 		if ps.pv.Unreviewed == 0 && !ps.showDiff {
 			m.setStatus("レビューしていないコミットはありません")
@@ -800,7 +809,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if m.linkProposed() {
-			m.setStatus("取り込みの承認待ちです。L で確かめてください")
+			m.setStatus("取り込みの承認待ちです。B で確かめてください")
 			return nil, true
 		}
 		if ov.Turn == "agent" {
