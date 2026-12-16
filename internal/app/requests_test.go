@@ -154,6 +154,55 @@ func TestRequestCancelAndStale(t *testing.T) {
 	}
 }
 
+// A draft tied to a request says so in the drafts read (the dashboard's section 4 puts it
+// under the request), and one thrown away is kept in the conversation tied to the request.
+func TestRequestResultsTied(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	line := f.lineThread(t)
+	req, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: "reply", Threads: []string{line.ID}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "上限を 5 分に", req.ID); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := f.query.Drafts(ctx, pubUser, f.change)
+	if err != nil || len(ds.Drafts) != 1 || ds.Drafts[0].Request != req.ID || ds.Drafts[0].Proposal != "waiting" {
+		t.Fatalf("drafts = %+v %v", ds, err)
+	}
+	if err := f.review.Discard(ctx, pubUser, line.ID); err != nil {
+		t.Fatal(err)
+	}
+	ms, err := f.query.Messages(ctx, pubUser, f.change, "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var found bool
+	for _, m := range ms.Messages {
+		if m.Kind == "discarded" {
+			found = true
+			if m.Request != req.ID || m.Body.String() != "上限を 5 分に" {
+				t.Errorf("discarded = %+v", m)
+			}
+		}
+	}
+	if !found {
+		t.Errorf("no discarded message: %+v", ms.Messages)
+	}
+	// A draft of the user's own is tied to nothing.
+	if _, err := f.review.DraftReply(ctx, pubUser, line.ID, "自分で書く"); err != nil {
+		t.Fatal(err)
+	}
+	if ds, err := f.query.Drafts(ctx, pubUser, f.change); err != nil || len(ds.Drafts) != 1 || ds.Drafts[0].Request != "" {
+		t.Errorf("the user's draft = %+v %v", ds, err)
+	}
+}
+
 // The open requests of a change are at most 3, one of a kind.
 func TestCheckOpenRequests(t *testing.T) {
 	t.Parallel()

@@ -72,6 +72,8 @@ type DraftItem struct {
 	Proposal string `json:"proposal,omitempty"`
 	Picked   bool   `json:"picked"`
 	Memo     bool   `json:"memo,omitempty"`
+	// Request is the request to the agents the draft answers ("" none).
+	Request string `json:"request,omitempty"`
 }
 
 // Drafts are a change's drafts. Hidden counts the drafts of threads an agent was not handed,

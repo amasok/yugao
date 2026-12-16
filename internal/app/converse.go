@@ -112,7 +112,8 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 }
 
 // keepProposal copies the proposal cur of thread th into the conversation as kind, by its
-// agent and with its text (a discarded or an edited one).
+// agent and with its text (a discarded or an edited one), tied to the request cur was
+// tied to (the dashboard's section 4 shows it under that request, design-agent.md 2・4 章).
 func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind review.MessageKind, now time.Time) error {
 	id, err := r.newID(review.PrefixMessage)
 	if err != nil {
@@ -120,6 +121,9 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 	}
 	m, err := review.NewMessage(id, cur.ChangeID, cur.WrittenBy, kind, cur.Body, now)
 	if err != nil {
+		return err
+	}
+	if m.RequestID, err = tx.ReplyRequest(cur.ID); err != nil {
 		return err
 	}
 	m.ThreadID = th.ID
@@ -321,6 +325,20 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
+	}
+	// The request each draft is tied to (an agent's answer to it, design-agent.md 3.1).
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		for i := range out.Drafts {
+			req, err := tx.ReplyRequest(out.Drafts[i].ReplyID)
+			if err != nil {
+				return err
+			}
+			out.Drafts[i].Request = req
+		}
+		return nil
+	})
+	if err != nil {
+		return readmodel.Drafts{}, err
 	}
 	return out, nil
 }
