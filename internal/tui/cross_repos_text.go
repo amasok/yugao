@@ -7,7 +7,7 @@ import "github.com/amasok/yugao/internal/i18n"
 
 var (
 	// The heading and the sums on its right (design.md 2.1).
-	tReposTitle   = i18n.NewN("yugao ─ リポジトリ (登録 %d)", "yugao ─ repositories (%d registered)", "yugao ─ repositories (%d registered)")
+	tReposTitle   = i18n.NewN("yugao ─ リポジトリの管理 (登録 %d)", "yugao ─ repositories (%d registered)", "yugao ─ repositories (%d registered)")
 	tReposSumYou  = i18n.New("あなたの番 %s", "your turn %s")
 	tReposSumAsks = i18n.New("依頼 %s", "asked %s")
 	tReposSumAns  = i18n.New("返事あり %s", "answered %s")
@@ -41,15 +41,15 @@ var (
 
 	// The keys and the help of screen 1 (design.md 2.1).
 	tReposKeys = i18n.New(
-		"enter 開く  v まとめて見る  d ダッシュボード  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  g GitHub  ? ヘルプ  q 終わる",
-		"enter open  v see all  d dashboard  / filter by name  a register  x unregister  p/P planned place  g GitHub  ? help  q quit")
-	tReposHelpTitle = i18n.New("yugao ─ キー (リポジトリを選ぶ画面)", "yugao ─ keys (choose a repository)")
-	tReposHelp1     = i18n.New(" リポジトリを選ぶ画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  home・G 初め・終わり",
+		"enter 開く  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  W Web の鍵  g GitHub  esc ダッシュボード  ? ヘルプ  q 終わる",
+		"enter open  / filter by name  a register  x unregister  p/P planned place  W web keys  g GitHub  esc dashboard  ? help  q quit")
+	tReposHelpTitle = i18n.New("yugao ─ キー (リポジトリの管理)", "yugao ─ keys (repositories)")
+	tReposHelp1     = i18n.New(" リポジトリの管理  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  home・G 初め・終わり",
 		" Repositories  j/k move  ctrl+f/ctrl+b a screen  ctrl+d/ctrl+u half a screen  home/G first/last")
-	tReposHelp2 = i18n.New("             enter そのリポジトリを開く (畳んだ行では、畳んだリポジトリを出す)  v まとめの画面 (全部のリポジトリを 1 つの一覧で)",
-		"             enter open the repository (on the folded line, show the folded ones)  v the summary (every repository in one list)")
-	tReposHelpDash = i18n.New("             d ダッシュボード (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)",
-		"             d the dashboard (to review, my PRs and local changes in one table)")
+	tReposHelp2 = i18n.New("             enter そのリポジトリの画面を開く (データなし・手元にない・版が違うときは、先に確かめる。畳んだ行では、畳んだリポジトリを出す)",
+		"             enter open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones)")
+	tReposHelpDash = i18n.New("             esc・d・R ダッシュボードに戻る (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)",
+		"             esc/d/R back to the dashboard (to review, my PRs and local changes in one table)")
 	tReposHelp3 = i18n.New("             / 名前と owner/name で絞る (esc で外す)  a 登録  x 行の登録を外す (データは消えません)",
 		"             / filter by name and owner/name (esc clears)  a register  x unregister the row (its data stays)")
 	tReposHelp4 = i18n.New("             p 行のリポジトリの PR 予定の場所  P PR 予定の場所の既定",
