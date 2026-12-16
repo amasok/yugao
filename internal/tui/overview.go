@@ -412,6 +412,9 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	case "k", "up":
 		o.off = max(o.off-1, 0)
 		return nil
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		o.off = max(o.off+pageStep(m.room(o.keys(m)), s), 0)
+		return nil
 	case "home":
 		o.off, o.selMoved = 0, false
 		return nil

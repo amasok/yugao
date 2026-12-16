@@ -53,12 +53,19 @@ func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
 	if m.mo.colon {
 		return m.colonKey(s), true
 	}
+	if m.approvingOnTop() {
+		// What was approved closes the screen: nothing moves the stack from under it.
+		m.mo.prefix = ""
+		return nil, false
+	}
 	if p := m.mo.prefix; p != "" {
 		m.mo.prefix = ""
 		if m.opt.Now().Sub(m.mo.at) <= motionWait {
-			return m.twoKeys(p + s), true
+			if cmd, ok := m.twoKeys(p + s); ok {
+				return cmd, true
+			}
 		}
-		// Waited too long: the key is one of its own.
+		// Waited too long, or no key of two (g then ?): the key is one of its own.
 	}
 	switch s {
 	case "g", "]", "[":
@@ -87,19 +94,20 @@ func (m *Model) expired(msg motionExpiredMsg) {
 }
 
 // twoKeys does a key of two letters: one the screen knows is handed to it (gg as home, the
-// returns' ]u [u ]r [r as they are); one that is no key does nothing.
-func (m *Model) twoKeys(s string) tea.Cmd {
+// returns' ]u [u ]r [r as they are). ok is false for two letters that are no key: the
+// second is then a key of its own.
+func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 	switch s {
 	case "gg":
-		return m.screenKey("home")
+		return m.screenKey("home"), true
 	case "gh":
 		m.syncNav()
 		m.pushView(&historyView{cur: m.nav.pos})
-		return nil
+		return nil, true
 	case "]u", "[u", "]r", "[r":
-		return m.screenKey(s)
+		return m.screenKey(s), true
 	}
-	return nil
+	return nil, false
 }
 
 // colonKey types the line after : and goes to it on enter.

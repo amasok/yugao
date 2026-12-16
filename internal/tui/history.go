@@ -56,6 +56,8 @@ func (h *historyView) key(m *Model, s string) tea.Cmd {
 		h.cur = min(h.cur+1, max(n-1, 0))
 	case "k", "up":
 		h.cur = max(h.cur-1, 0)
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		h.cur = pageMove(h.cur, n, m.room(h.keys(m)), s)
 	case "home":
 		h.cur = 0
 	case "G", "end":

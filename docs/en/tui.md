@@ -176,7 +176,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 | Fast-forward | `y` pull in, `j`/`k` scroll, `esc` cancel |
 | Agent's answer | `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`g` scroll, `d` turn it into a reply draft (when you asked about a thread), `a` ask again with the same material, `esc` close (while waiting, `esc` cancels) |
 
-- `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the list, the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. They do nothing inside an input (a comment, a filter and so on).
+- `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the overview and a thread they scroll; on the list, the thread list, the file list, the history list (`gh`), the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. They do nothing inside an input (a comment, a filter and so on).
 
 ## Moving
 

@@ -770,7 +770,7 @@ func (p *sender) checkViewer(ctx context.Context, o outbox.Op, res *readmodel.Se
 // signLink signs the link of the change to the pull request its create just made, in the
 // transaction that records the create done (openspec/changes/archive/2026-12-04-review-response design.md
 // 2.5: the user approved it). A key that cannot sign leaves the link unsigned: the user
-// links it again with L.
+// links it again with B.
 func (p *sender) signLink(tx Tx, changeID review.ChangeID) error {
 	if p.linker == nil {
 		return nil

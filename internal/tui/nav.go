@@ -94,6 +94,10 @@ func (m *Model) here() (navPlace, bool) {
 		case *responseView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, github: true, scroll: v.off}, true
 		case *diffView:
+			if v.want != nil {
+				// Gone back to, the diff not read yet: the place is the one it will show.
+				return *v.want, true
+			}
 			p := navPlace{kind: navDiff, change: m.changeID, fileIdx: v.file, cursor: v.cursor, scroll: v.off}
 			if f := m.diffFile(); f != nil {
 				p.file = f.Path
@@ -231,7 +235,13 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 		if p.github {
 			rv := &responseView{thread: p.thread, sec: secReply, off: p.scroll}
 			m.pushView(rv)
-			cmds = append(cmds, m.markSeen(p.thread), rv.loadFix(m), rv.loadOrigin(m))
+			if m.ov == nil {
+				// Another change: its thread is known once the overview is read
+				// (responseReads).
+				rv.waitOv = true
+			} else {
+				cmds = append(cmds, m.markSeen(p.thread), rv.loadFix(m), rv.loadOrigin(m))
+			}
 		} else {
 			m.pushView(&threadView{thread: p.thread, off: p.scroll})
 		}
@@ -255,6 +265,19 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 			}
 			pv.off = p.scroll
 			m.pushView(pv)
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// responseReads starts, once the overview is read, the reads of the response screens gone
+// back to before it was (their fix's diff, the code the thread was made on, the seen mark).
+func (m *Model) responseReads() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, v := range m.stack {
+		if rv, ok := v.(*responseView); ok && rv.waitOv && m.findThread(rv.thread) != nil {
+			rv.waitOv = false
+			cmds = append(cmds, m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m))
 		}
 	}
 	return tea.Batch(cmds...)

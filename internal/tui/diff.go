@@ -804,6 +804,8 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 		fv.cur = min(fv.cur+1, max(n-1, 0))
 	case "k", "up":
 		fv.cur = max(fv.cur-1, 0)
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		fv.cur = pageMove(fv.cur, n, m.room(fv.keys(m)), s)
 	case "home":
 		fv.cur = 0
 	case "G":

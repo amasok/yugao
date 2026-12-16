@@ -363,7 +363,19 @@ func (m *Model) enter(id string) tea.Cmd {
 
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
-func (m *Model) setErr(err error) { m.status, m.isErr = termsafe.ErrorText(err).String(), true }
+func (m *Model) setErr(err error) {
+	// The domain's words for linking name the old key (L): the TUI's key is B now.
+	switch {
+	case errors.Is(err, review.ErrLinkUnverified):
+		m.status, m.isErr = tErrLinkUnverified.In(m.lang), true
+	case errors.Is(err, review.ErrLinkAwaiting):
+		m.status, m.isErr = tErrLinkAwaiting.In(m.lang), true
+	case errors.Is(err, review.ErrLinkHeadLinked):
+		m.status, m.isErr = tErrLinkHeadLinked.In(m.lang), true
+	default:
+		m.status, m.isErr = termsafe.ErrorText(err).String(), true
+	}
+}
 
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
@@ -432,7 +444,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false))
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads())
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:
@@ -642,6 +654,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	s := k.String()
 	if s == "ctrl+c" && m.input == nil { // with the input open, it asks first
 		return tea.Quit
+	}
+	if m.wk != nil || m.confirm != nil || m.input != nil || m.help || m.gh.pick != nil || m.others != nil {
+		// A dialog takes the key: a first letter begun under it does not wait past it.
+		m.mo.prefix, m.mo.colon = "", false
 	}
 	if m.wk != nil {
 		cmd, closed := m.wk.key(s)

@@ -52,6 +52,9 @@ type responseView struct {
 	fixBusy string
 	fixErr  string
 	origin  *readmodel.OriginCode // the code the thread was made on (nil while it is read)
+	// waitOv: gone back to (nav.go) before its change's overview was read; the reads above
+	// start once it is (Model.responseReads).
+	waitOv bool
 }
 
 func (*responseView) asksAgent() {}
