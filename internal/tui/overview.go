@@ -54,13 +54,13 @@ func (*overviewView) help(*Model) []string {
 	return []string{
 		" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
-		"            L 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
-		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  g 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
+		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
+		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
 		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)",
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
-		" ほかの人の PR  g 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
+		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 	}
 }
 
@@ -81,7 +81,7 @@ func (m *Model) overviewKeys() string {
 func (m *Model) overviewKeysBase() string {
 	ov := m.ov
 	if ov != nil && ov.State == "published" {
-		s := "j/k 選ぶ  enter 開く  n 渡さない  g 取り込む"
+		s := "j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む"
 		switch {
 		case m.prClosed():
 		case ov.Turn == "agent":
@@ -110,7 +110,7 @@ func (m *Model) overviewKeysBase() string {
 		}
 		s += "  o PR を開く"
 		if ov.GH != nil && ov.GH.LinkUnverified {
-			s += "  L 結び直す"
+			s += "  B 結び直す"
 		}
 		if m.prClosed() || (ov.GH != nil && ov.GH.LinkUnverified) {
 			s += "  X 閉じる"
@@ -128,13 +128,13 @@ func (m *Model) overviewKeysBase() string {
 			s += "  s エージェントに渡す"
 		}
 		if m.opt.Sync != nil {
-			s += "  g 取り込む  F 新しい push を取ってくる"
+			s += "  ctrl+r 取り込む  F 新しい push を取ってくる"
 		}
 		return s + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	link := ""
 	if m.opt.Sync != nil {
-		link = "  L PR を結ぶ"
+		link = "  B PR を結ぶ"
 	}
 	if ov.Turn == "agent" {
 		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す" + link + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
@@ -412,6 +412,12 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	case "k", "up":
 		o.off = max(o.off-1, 0)
 		return nil
+	case "home":
+		o.off, o.selMoved = 0, false
+		return nil
+	case "G", "end":
+		o.off, o.selMoved = 1<<30, false
+		return nil
 	case "m":
 		toggleRaw[*overviewView](m)
 		return nil
@@ -430,8 +436,6 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 				return nil
 			}
 			return m.fetchTheirs(ov.ID)
-		case "g":
-			return m.syncChange(ov.ID, true)
 		case "S":
 			// The review to send (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章).
 			switch {
@@ -456,7 +460,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		case "E":
 			m.setStatus("PR を出した後の自分の変更だけ書き換えられます")
 			return nil
-		case "P", "L", "M":
+		case "P", "B", "M":
 			m.setStatus("ほかの人の PR では使えません")
 			return nil
 		}

@@ -131,7 +131,7 @@ func TestOverviewViewLines(t *testing.T) {
 		t.Error("the overview draws Markdown")
 	}
 	help := strings.Join(helpLines(m, o, "A 相談"), "\n")
-	if !strings.Contains(help, " 概要       d 差分") || !strings.Contains(help, " ほかの人の PR  g 取り込む") || !strings.Contains(help, " 相談       A 相談") {
+	if !strings.Contains(help, " 概要       d 差分") || !strings.Contains(help, " ほかの人の PR  ctrl+r 取り込む") || !strings.Contains(help, " 相談       A 相談") {
 		t.Errorf("help:\n%s", help)
 	}
 	m.ov = &readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_x", Head: "feat/x", Base: "main", Title: "直す", State: "open", Turn: "user", Repo: "octo/hello"}}}

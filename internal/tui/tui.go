@@ -17,6 +17,7 @@ import (
 
 	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -96,7 +97,9 @@ type Model struct {
 	ctx    context.Context
 	width  int
 	height int
-	stack  []view // the screens open, the one on show last (view.go)
+	stack  []view      // the screens open, the one on show last (view.go)
+	nav    navStack    // the places moved to (nav.go)
+	mo     motionState // a key of two letters begun, or the line after : (motion.go)
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -335,6 +338,14 @@ func (m *Model) reload() tea.Cmd {
 
 // open opens the change id's overview.
 func (m *Model) open(id string) tea.Cmd {
+	cmd := m.enter(id)
+	m.pushView(m.oview)
+	return cmd
+}
+
+// enter makes id the open change and reads it, the screens of another change cleared (the
+// stack is the caller's: open puts the overview on it, restore the place gone back to).
+func (m *Model) enter(id string) tea.Cmd {
 	if m.changeID != id {
 		m.ov, m.commits, m.diff, m.stats, m.gitKey, m.gitBusy, m.gitErr = nil, nil, nil, nil, "", "", ""
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
@@ -347,7 +358,6 @@ func (m *Model) open(id string) tea.Cmd {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
 	}
 	m.changeID = id
-	m.pushView(m.oview)
 	return tea.Batch(m.loadOverview(), m.syncOnOpen(id))
 }
 
@@ -376,6 +386,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case previewMsg:
 		return m, m.gotPreview(msg)
+	case motionExpiredMsg:
+		m.expired(msg)
+		return m, nil
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		if m.input != nil {
@@ -477,6 +490,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			add, del := fileStats(f)
 			m.stats[i] = [2]int{add, del}
 		}
+		m.applyDiffWant()
 		m.dview.clamp(m)
 		return m, m.previewHeadMoved()
 	case tickMsg:
@@ -663,6 +677,10 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	if v, ok := m.top().(*askView); ok {
 		return v.key(m, s)
 	}
+	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
+	if cmd, took := m.motion(k); took {
+		return cmd
+	}
 	switch s {
 	case "?":
 		m.help = true
@@ -670,13 +688,36 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+r":
 		// The approved operations are sent after the change is read again (design.md 7.3).
 		// A published change's pull request is read again too.
-		var sync tea.Cmd
-		if m.ov != nil && !onTop[*listView](m) && m.ov.State == "published" && m.ov.GH != nil && !m.ov.GH.LinkUnverified {
-			sync = m.syncChange(m.ov.ID, false)
+		// It pulls the pull request in as g did (g begins gg now, design.md 3.2), once the
+		// change is read again: what the pull says comes after "読み直しました".
+		pull := m.ov != nil && !onTop[*listView](m) && (isTheirs(m.ov.BoardItem) || (m.ov.State == "published" && m.ov.GH != nil))
+		id := ""
+		if pull {
+			id = m.ov.ID
 		}
-		return tea.Batch(m.refreshThen(func(m *Model) tea.Cmd { return m.send() }), sync)
+		return m.refreshThen(func(m *Model) tea.Cmd {
+			if !pull || m.ov == nil || m.ov.ID != id {
+				return m.send()
+			}
+			if !isTheirs(m.ov.BoardItem) && m.ov.GH != nil && m.ov.GH.LinkUnverified {
+				m.setErr(review.ErrLinkUnverified)
+				return m.send()
+			}
+			if !m.isErr { // (a warning of the read stays)
+				m.setStatus("取り込んでいます…")
+			}
+			return tea.Batch(m.send(), m.syncChange(id, true))
+		})
 	}
-	return m.top().key(m, s)
+	return m.screenKey(s)
+}
+
+// screenKey hands s to the screen on show, and records in the history the place it moved to.
+func (m *Model) screenKey(s string) tea.Cmd {
+	before, had := m.here()
+	cmd := m.top().key(m, s)
+	m.noteNav(before, had)
+	return cmd
 }
 
 // confirmState is a yes/no question in the footer.

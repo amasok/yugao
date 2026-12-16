@@ -1,0 +1,158 @@
+package tui
+
+// The keys that move like vim's (openspec/changes/tui-redesign design.md 3.2), taken by
+// Model.key before the screen's own: the keys of two letters (gg, gh, ]u, [u, ]r, [r), whose
+// first letter waits a second for the second; :<line> on the diff; H, ctrl+o and L of the
+// history (nav.go). The input and a screen that grabs the keys (the list's filter) get them
+// as letters: Model.key hands those keys over before.
+
+import (
+	"strconv"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// motionWait is how long the first letter of a key of two waits for the second.
+const motionWait = time.Second
+
+// motionState is a key of two letters begun, or a line typed after :.
+type motionState struct {
+	prefix string    // the first letter ("": none)
+	at     time.Time // when it was pressed
+	seq    int       // numbers the first letters, so that an older one's end is dropped
+	colon  bool      // a line is typed after : (the diff)
+	digits string
+}
+
+// motionExpiredMsg ends the first letter seq once its second has waited enough.
+type motionExpiredMsg struct{ seq int }
+
+// motionHints are the keys a first letter begins, shown in the footer while it waits.
+var motionHints = map[string]i18n.Text{"g": tHintG, "]": tHintBracket, "[": tHintBack}
+
+// colonMax is how many digits a line after : takes.
+const colonMax = 7
+
+// motionLine is the footer's line of a key being typed ("": none).
+func (m *Model) motionLine() string {
+	switch {
+	case m.mo.colon:
+		return ":" + m.mo.digits + tHintColon.In(m.lang)
+	case m.mo.prefix != "":
+		return m.mo.prefix + "…  " + motionHints[m.mo.prefix].In(m.lang)
+	}
+	return ""
+}
+
+// motion takes the keys that move: took is false for a key it leaves to the screen.
+func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
+	s := k.String()
+	if m.mo.colon {
+		return m.colonKey(s), true
+	}
+	if p := m.mo.prefix; p != "" {
+		m.mo.prefix = ""
+		if m.opt.Now().Sub(m.mo.at) <= motionWait {
+			return m.twoKeys(p + s), true
+		}
+		// Waited too long: the key is one of its own.
+	}
+	switch s {
+	case "g", "]", "[":
+		m.mo.prefix, m.mo.at = s, m.opt.Now()
+		m.mo.seq++
+		seq := m.mo.seq
+		return tea.Tick(motionWait, func(time.Time) tea.Msg { return motionExpiredMsg{seq: seq} }), true
+	case ":":
+		if onTop[*diffView](m) {
+			m.mo.colon, m.mo.digits = true, ""
+			return nil, true
+		}
+	case "H", "ctrl+o":
+		return m.navBack(), true
+	case "L":
+		return m.navForward(), true
+	}
+	return nil, false
+}
+
+// expired ends the first letter seq when it still waits.
+func (m *Model) expired(msg motionExpiredMsg) {
+	if msg.seq == m.mo.seq {
+		m.mo.prefix = ""
+	}
+}
+
+// twoKeys does a key of two letters: one the screen knows is handed to it (gg as home, the
+// returns' ]u [u ]r [r as they are); one that is no key does nothing.
+func (m *Model) twoKeys(s string) tea.Cmd {
+	switch s {
+	case "gg":
+		return m.screenKey("home")
+	case "gh":
+		m.syncNav()
+		m.pushView(&historyView{cur: m.nav.pos})
+		return nil
+	case "]u", "[u", "]r", "[r":
+		return m.screenKey(s)
+	}
+	return nil
+}
+
+// colonKey types the line after : and goes to it on enter.
+func (m *Model) colonKey(s string) tea.Cmd {
+	switch {
+	case s == "enter":
+		m.mo.colon = false
+		n, err := strconv.Atoi(m.mo.digits)
+		if err != nil || n <= 0 {
+			return nil
+		}
+		if d, ok := m.top().(*diffView); ok {
+			d.gotoLine(m, n)
+		}
+	case s == "backspace":
+		if m.mo.digits == "" {
+			m.mo.colon = false
+		} else {
+			m.mo.digits = m.mo.digits[:len(m.mo.digits)-1]
+		}
+	case len(s) == 1 && s[0] >= '0' && s[0] <= '9':
+		if len(m.mo.digits) < colonMax {
+			m.mo.digits += s
+		}
+	default: // esc, or a key that is no digit
+		m.mo.colon = false
+	}
+	return nil
+}
+
+// gotoLine puts the cursor on the head's line n of the file (the right side's number), or on
+// the nearest line the diff shows.
+func (d *diffView) gotoLine(m *Model, n int) {
+	d.build(m)
+	best, dist := -1, 0
+	for i, r := range d.rows {
+		if r.kind != rowLine || r.line.New <= 0 {
+			continue
+		}
+		dd := r.line.New - n
+		if dd < 0 {
+			dd = -dd
+		}
+		if best < 0 || dd < dist {
+			best, dist = i, dd
+		}
+	}
+	if best < 0 {
+		m.setStatus(tLineNone.In(m.lang))
+		return
+	}
+	d.cursor, d.anchor = best, -1
+	if dist != 0 {
+		m.setStatus(tLineNear.F(m.lang, n, d.rows[best].line.New))
+	}
+}

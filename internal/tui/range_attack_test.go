@@ -31,7 +31,7 @@ func toThread15(r *run) {
 	r.waitFor("範囲: [全体]")
 	r.waitFor("outdated のスレッド")
 	r.waitFor("+ FIFTEEN")
-	r.key("]", "[")
+	r.key("}", "{")
 }
 
 // Two fix commits of one thread change the same file: they show as one diff, from the

@@ -92,7 +92,7 @@ func (tv *threadsView) key(m *Model, s string) tea.Cmd {
 		tv.cur = min(tv.cur+1, max(n-1, 0))
 	case "k", "up":
 		tv.cur = max(tv.cur-1, 0)
-	case "g":
+	case "home":
 		tv.cur = 0
 	case "G":
 		tv.cur = max(n-1, 0)
@@ -314,6 +314,12 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "k", "up":
 		tv.off = max(tv.off-1, 0)
+		return nil
+	case "home":
+		tv.off = 0
+		return nil
+	case "G", "end":
+		tv.off = 1 << 30
 		return nil
 	case "m":
 		toggleRaw[*threadView](m)

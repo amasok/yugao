@@ -317,6 +317,12 @@ func (w *fakeReview) Reopen(_ context.Context, by actor.Actor, ref string) (revi
 	return w.threadOp(by, actor.OpReopen, ref, func(th *review.Thread) error { return th.Reopen(time.Now()) })
 }
 
+// Refresh (ctrl+r) reads the head again: the fakes' head moves only by moveHead, so it
+// reads nothing new.
+func (w *fakeReview) Refresh(context.Context, actor.Actor, string) ([]string, error) {
+	return nil, nil
+}
+
 func (w *fakeReview) HandOff(_ context.Context, by actor.Actor, ref string) (round review.Round, err error) {
 	err = w.update(by, actor.OpHandOff, func() error {
 		c, err := w.q.find(ref)

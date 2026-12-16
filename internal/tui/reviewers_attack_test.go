@@ -513,7 +513,7 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 		d.Latest = []fakegithub.Review{{Author: "rev", Association: "MEMBER", State: "COMMENTED"}}
 	})
 	r.waitFor("まだ取り込んでいません")
-	r.key("g")
+	r.key("ctrl+r")
 	r.waitFor("取り込みました")
 	r.key("S")
 	r.waitFor("返信を送る ─ octo/hello PR #1")

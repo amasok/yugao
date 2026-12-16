@@ -18,12 +18,12 @@
 
 ## 2. 移動 (TUI)
 
-- [ ] 2.1 `internal/tui/nav.go` (新): `place`・`navStack` (100 まで)・`Model.nav`・`record(m)`・`back`・`forward`。今の積み上げ (`stack`) を場所から作り直す `restore(m, place)` (画面の種類ごとに、今の `oview`・`dview`・`pview` を使う)
-- [ ] 2.2 `internal/tui/motion.go` (新): 2 文字のキーの `pending` (1 秒)、`gg`・`G`・`ctrl+d/u`・`ctrl+f/b`・`:42` (差分)・`gh`。`tui.go` の `Model.key` の先頭で受ける (入力欄・`grabView` のときは受けない)
-- [ ] 2.3 `internal/tui/history.go` (新): 履歴の一覧 (R9) の `view`
-- [ ] 2.4 `internal/tui/render.go`: 下の帯の右に `H ← … ・ L → …`。幅 80 の短い形
-- [ ] 2.5 今の `]`/`[` を移す: `diff.go` のファイル送りを `n`/`N`、`response.go` の前後のスレッドを `]u`/`]r` に (この段階では「次の GitHub のスレッド」のまま)、`preview.go` のブロックを `}`/`{`
-- [ ] 2.6 テスト: 戻る・進む・戻ってから移ると先を捨てる・カーソルとスクロールが戻る・閉じた変更の場所は飛ばない・入力欄では字として入る・`gg` の 1 秒・`:42` が無い行で近い行
+- [x] 2.1 `internal/tui/nav.go` (新): `place`・`navStack` (100 まで)・`Model.nav`・`record(m)`・`back`・`forward`。今の積み上げ (`stack`) を場所から作り直す `restore(m, place)` (画面の種類ごとに、今の `oview`・`dview`・`pview` を使う)
+- [x] 2.2 `internal/tui/motion.go` (新): 2 文字のキーの `pending` (1 秒)、`gg`・`G`・`ctrl+d/u`・`ctrl+f/b`・`:42` (差分)・`gh`。`tui.go` の `Model.key` の先頭で受ける (入力欄・`grabView` のときは受けない)
+- [x] 2.3 `internal/tui/history.go` (新): 履歴の一覧 (R9) の `view`
+- [x] 2.4 `internal/tui/render.go`: 下の帯の右に `H ← … ・ L → …`。幅 80 の短い形
+- [x] 2.5 今の `]`/`[` を移す: `diff.go` のファイル送りを `n`/`N`、`response.go` の前後のスレッドを `]u`/`]r` に (この段階では「次の GitHub のスレッド」のまま)、`preview.go` のブロックを `}`/`{`
+- [x] 2.6 テスト: 戻る・進む・戻ってから移ると先を捨てる・カーソルとスクロールが戻る・閉じた変更の場所は飛ばない・入力欄では字として入る・`gg` の 1 秒・`:42` が無い行で近い行
 
 ## 3. タブの枠と概要・差分 (TUI)
 
@@ -32,7 +32,7 @@
 - [ ] 3.3 `internal/tui/diff.go`: ファイルの木を常に出す (幅 100 未満は `t`)、コメントの線の形 (下書き `┃`・GitHub `│`・提案 `◆`)、スレッドの見出しに役と状態
 - [ ] 3.4 `internal/tui/markdown.go`: `m` をプロセスで 1 つの設定にする (`rawMD[T]` を `Model.raw` に)。原文の記号を灰色にする `rawStyle` (termsafe を通した文だけを受ける)
 - [ ] 3.5 `internal/tui/list.go`・`cross_keys.go` の「概要を開く」所を `tabsView` を積むように。概要の GitHub のスレッドの一覧 (`j`/`k` → `enter` で対応の画面) と返信・レビューを送る画面への道は、段階 4 でコメントのタブができるまで今のまま残す
-- [ ] 3.5b 概要の結び付けのキー `L` を `B` に移す (`overview.go`・`github.go`。`L` は「進む」)。ヘルプと `docs/tui.md`
+- [x] 3.5b 概要の結び付けのキー `L` を `B` に移す (`overview.go`・`github.go`。`L` は「進む」)。ヘルプと `docs/tui.md` (段階 2 で `L` が「進む」になったので、そこで済ませた)
 - [ ] 3.6 テスト: タブの切り替えと履歴、見出しの数、狭い幅、原文の色が元の文のエスケープを含まない (`ESC` を含むコメント)
 
 ## 4. コメントのタブとスレッドを開いた画面 (TUI)

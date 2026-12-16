@@ -44,7 +44,7 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	r.waitFor("足した段落の一行目。")
 
 	// A block the diff does not reach takes no line comment.
-	r.key("g", "j")
+	r.key("g", "g", "j")
 	r.key("c")
 	r.waitFor(noLineComment)
 

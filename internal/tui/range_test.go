@@ -101,7 +101,7 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 	}
 
 	// F on the outdated thread: the fix commit's own diff, then back with esc.
-	r.key("]", "F")
+	r.key("}", "F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
 	r.key("esc")
