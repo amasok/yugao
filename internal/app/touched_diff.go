@@ -39,8 +39,11 @@ func (q *Query) TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef s
 		return out, nil
 	}
 	out.OID = touched
-	from := th.Anchor.CommitOID
-	for _, o := range []string{touched, from, c.HeadOID} {
+	gone := func() (readmodel.TouchedDiff, error) {
+		out.Diff.Note = termsafe.TextOf(tNoteTouchedGone.F(i18n.Default(), review.Short(touched)))
+		return out, nil
+	}
+	for _, o := range []string{touched, c.HeadOID} {
 		ok := review.ValidOID(o)
 		if ok {
 			if ok, err = q.git.HasCommit(ctx, o); err != nil {
@@ -48,13 +51,40 @@ func (q *Query) TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef s
 			}
 		}
 		if !ok {
-			out.Diff.Note = termsafe.TextOf(tNoteTouchedGone.F(i18n.Default(), review.Short(touched)))
-			return out, nil
+			return gone()
 		}
 	}
-	if ok, err := q.git.IsAncestor(ctx, from, c.HeadOID); err != nil || !ok {
-		out.Diff.Note = termsafe.TextOf(tNoteTouchedGone.F(i18n.Default(), review.Short(touched)))
-		return out, err
+	// The touched commit must be in the head's history. After a force push the thread's
+	// commit may not be (the scan goes on from the new head), so the commits are read from
+	// it when it is an ancestor of the head, else from the change's merge-base; the commits
+	// after it are counted only from the thread's commit.
+	if ok, err := q.git.IsAncestor(ctx, touched, c.HeadOID); err != nil || !ok {
+		if err != nil {
+			return out, err
+		}
+		return gone()
+	}
+	from, counted := "", false
+	for _, o := range []string{th.Anchor.CommitOID, c.BaseOID} {
+		if !review.ValidOID(o) || o == touched {
+			continue
+		}
+		if ok, err := q.git.HasCommit(ctx, o); err != nil {
+			return out, err
+		} else if !ok {
+			continue
+		}
+		ok, err := q.git.IsAncestor(ctx, o, touched)
+		if err != nil {
+			return out, err
+		}
+		if ok {
+			from, counted = o, o == th.Anchor.CommitOID
+			break
+		}
+	}
+	if from == "" {
+		return gone()
 	}
 	log, err := q.git.Log(ctx, from, c.HeadOID)
 	if err != nil {
@@ -67,10 +97,12 @@ func (q *Query) TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef s
 		}
 	}
 	if at == nil || len(at.Parents) == 0 {
-		out.Diff.Note = termsafe.TextOf(tNoteTouchedGone.F(i18n.Default(), review.Short(touched)))
-		return out, nil
+		return gone()
 	}
-	out.After, out.Subject = len(log), termsafe.TextOf(at.Subject)
+	if counted {
+		out.After = len(log)
+	}
+	out.Subject = termsafe.TextOf(at.Subject)
 	out.Diff.BaseOID, out.Diff.HeadOID, out.Diff.FixCommits = at.Parents[0], touched, []string{touched}
 	all, err := q.git.Diff(ctx, at.Parents[0], touched)
 	if err != nil {

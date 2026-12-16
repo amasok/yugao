@@ -21,7 +21,7 @@ func TestMarkSeenTakesNewOff(t *testing.T) {
 		t.Fatalf("not new before it is opened: %v", line.Status)
 	}
 	for _, by := range []actor.Actor{pubAgent, actor.AgentCLI, actor.UserWeb} {
-		if err := f.review.MarkSeen(ctx, by, line.ID); !errors.Is(err, actor.ErrUserOnly) && err == nil {
+		if err := f.review.MarkSeen(ctx, by, line.ID); err == nil {
 			t.Errorf("%s marked the thread seen", by)
 		}
 	}
