@@ -332,6 +332,11 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		return m.openInput(inputState{kind: inAcceptEdit, thread: p.Thread, initial: p.Body.String(),
 			title: proposalWhere(m, p), header: tConvEditHead.In(m.lang)})
 	case "x":
+		if p.Proposal == "accepted" {
+			// (an accepted one is the user's draft now: D on its thread deletes it)
+			m.setStatus(tConvAlready.In(m.lang))
+			return nil
+		}
 		return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
 			return rv.Discard(ctx, me, p.Thread)
 		}, nil)

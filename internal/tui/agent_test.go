@@ -116,6 +116,10 @@ func TestAgentTabKeysWriteAsTheUser(t *testing.T) {
 	if got := w.got(); got != "accept user:tui th_wait" || m.status != tConvAlready.In(m.lang) {
 		t.Fatalf("a on the accepted one: %q status %q", got, m.status)
 	}
+	typ(m, "x")
+	if got := w.got(); got != "accept user:tui th_wait" {
+		t.Fatalf("x on the accepted one: %q", got)
+	}
 	typ(m, "[", "p", "x")
 	if got := w.got(); !strings.HasSuffix(got, ";discard user:tui th_wait") {
 		t.Fatalf("x: %q", got)
