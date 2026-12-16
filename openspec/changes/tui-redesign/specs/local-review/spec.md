@@ -1,3 +1,33 @@
+## MODIFIED Requirements
+
+### Requirement: GitHub への返信の下書き
+yugao は、GitHub のスレッドと会話のスレッドに、送っていない返信の下書きを 1 つだけ持たせ、`DraftReply` でなければ作り、あれば本文を置き換える (MUST)。本文は 1〜65,000 バイトにする。エージェントが書くと、`open` のスレッドを `addressed` にし、`picked` と「送るときに解決」を外す。ユーザーが書き直したときは外さない。エージェントが書いた下書きは受け入れ待ちの提案で、人が受け入れる (`accepted_at`) まで送るの選びの初めに入らず、受け入れたあとはエージェントが書き換えられない。ユーザーが書いた下書きは初めから送るに入れる (`picked = 1`)。返信できない (GitHub で返信が許されていない・消えた) スレッド、ローカルのスレッド、エージェントに渡していないスレッド (エージェントが書くとき) には作れない。下書きを送る操作が送れていない (`pending`・`sending`・照合待ち) 間は、直すことも消すこともできない。
+根拠: 実装で書く (第 2 段階の design 4.4)
+
+#### Scenario: エージェントが返信を下書きする
+- **WHEN** エージェントが、渡された `open` の GitHub のスレッドに `draft_reply` で「直しました」を書く
+- **THEN** 返信の下書きができ、スレッドは `addressed` になり、偽の GitHub には何も届かない
+
+#### Scenario: ユーザーが書いた下書きは置き換えない
+- **WHEN** ユーザーが TUI で書き直した返信の下書きに、エージェントが `draft_reply` を呼ぶ
+- **THEN** 「ユーザーが書いた返信の下書きがあります」で断り、本文は変わらない
+
+#### Scenario: 選んだあとにエージェントが書き換えた
+- **WHEN** ユーザーが `a` で送るに入れ `x` で解決も選んだ返信の下書きを、エージェントが `draft_reply` で書き換える
+- **THEN** `picked` と「送るときに解決」が両方外れる
+
+#### Scenario: ユーザーが直しても選びは残る
+- **WHEN** ユーザーが送るに入れた返信の下書きを、対応の画面の `e` で直して保存する
+- **THEN** `picked` は外れない
+
+#### Scenario: 送っている途中
+- **WHEN** 返信の操作が照合待ち (`pending` と `verify`) の間に、エージェントがその下書きに `draft_reply` を呼ぶ
+- **THEN** 「送っている途中です」で断り、本文は変わらない
+
+#### Scenario: ローカルのスレッドには作れない
+- **WHEN** エージェントが `origin = local` のスレッドに `draft_reply` を呼ぶ
+- **THEN** 「GitHub のスレッドではありません」で断る
+
 ## ADDED Requirements
 
 ### Requirement: PR のある変更では書いたものをすべて下書きにする
@@ -37,7 +67,7 @@ yugao は、変更ごとの agent との会話を `agent_messages` に持ち、�
 - **THEN** 問いと答えが agent のタブの会話に残っている
 
 ### Requirement: agent に頼みごとをする
-yugao は、人が自分の PR では返信案 (`reply`)・指摘を直す (`fix`)、他人の PR では PR 全体のレビュー (`review`) を、対象のスレッドと 2 KiB までの一言を添えて頼めるようにし、`agent_requests` に積む (MUST)。頼めるのは書き手 `user:*` だけで、1 つの変更に開いた頼みごと (`queued`・`taken`) は 3 つまで。対象のスレッドは agent に渡したことにする。agent は頼みごとを受け取り (`taken`)、終えたこと (`done`・`failed`・`withdraw`) と 4 KiB までの申告を書けるが、頼みごとを作れない。結果の文は agent の申告として出す。
+yugao は、人が自分の PR では返信案 (`reply`)・指摘を直す (`fix`)、他人の PR では PR 全体のレビュー (`review`) を、対象のスレッドと 2 KiB までの一言を添えて頼めるようにし、`agent_requests` に積む (MUST)。頼めるのは書き手 `user:*` だけで、1 つの変更に開いた頼みごと (`queued`・`taken`) は 3 つまで。対象のスレッドは agent に渡したことにする。agent は頼みごとを受け取り (`taken`)、終えたこと (`done`・`failed`・取り下げた `withdrawn`) と 4 KiB までの申告を書けるが、頼みごとを作れない。結果の文は agent の申告として出す。
 根拠: 実装で書く (design-agent.md 3・4 章)
 
 #### Scenario: 返信案を頼んで受け取る
@@ -49,17 +79,25 @@ yugao は、人が自分の PR では返信案 (`reply`)・指摘を直す (`fix
 - **THEN** そのような命令は無く、`agent_requests` に行は増えない
 
 ### Requirement: 指摘を直す worktree
-yugao は、`fix` の頼みごとで、自分の PR (head のリポジトリが同じもの) の今の head から、メインの作業ツリーの下の `.worktrees/yugao-fix-<PR>` にブランチ `yugao/fix-<PR>` の worktree を、フックを動かさず、外のコマンドを動かす設定 (filter・fsmonitor など) があれば作らずに作る (MUST)。agent が終えたとき、ブランチの先が頼んだときの head の子孫で、コミットが 20 まで、差分が 200 ファイル・2 MiB までであることを git のオブジェクトで確かめてから結果にする。yugao が作った印のない worktree・シンボリックリンクは使わず、消さない。
+yugao は、`fix` の頼みごとで、自分の PR (head のリポジトリが同じもの) の今の head から、メインの作業ツリーの下の `.worktrees/yugao-fix-<owner>-<name>-<PR>` にブランチ `yugao/fix-<PR>` の worktree を、フックを動かさず、global・system・リポジトリ・worktree の設定のどこかに外のコマンドを動かす設定 (filter・fsmonitor など) があれば作らずに断って作る (MUST)。作ったあとにその worktree で git を動かすとき (書きかけの確かめ) は、毎回その設定を確かめ直し、消すときは worktree の中で git を動かさない。yugao が作った印のない worktree・シンボリックリンクは使わず、消さない。
 根拠: 実装で書く (design-agent.md 5 章、design.md 7.4)
 
 #### Scenario: fork の PR
 - **WHEN** head のリポジトリが fork の自分の PR で `@f` を頼む
 - **THEN** 「fork の PR は直せません」で断り、worktree を作らない
 
-#### Scenario: 子孫でないコミット
-- **WHEN** agent が、頼んだときの head の子孫でないコミットで `finish_request` を呼ぶ
-- **THEN** 頼みごとは `failed` になり、そのコミットは送る前の確認に出ない
+#### Scenario: 作ったあとに worktree の設定を足す
+- **WHEN** agent が worktree の `config.worktree` に `filter.x.clean` を足したあとで、人が受け入れる
+- **THEN** yugao はその worktree で git を動かさず、「worktree の設定が変わりました」と出す
 
 #### Scenario: フィルターの設定がある
 - **WHEN** リポジトリの設定に `filter.lfs.smudge` がある状態で `@f` を頼む
 - **THEN** worktree を作らずに断り、わけを出す
+
+### Requirement: 指摘を直した結果を確かめる
+yugao は、`fix` の頼みごとを agent が終えたとき、ブランチの先が頼んだときの head の子孫で、コミットが 20 まで、差分が 200 ファイル・2 MiB までであることを、メインの共通ディレクトリの git のオブジェクトで確かめてから結果にし、合わなければ `failed` にする (MUST)。
+根拠: 実装で書く (design-agent.md 5.2)
+
+#### Scenario: 子孫でないコミット
+- **WHEN** agent が、頼んだときの head の子孫でないコミットで `finish_request` を呼ぶ
+- **THEN** 頼みごとは `failed` になり、そのコミットは送る前の確認に出ない

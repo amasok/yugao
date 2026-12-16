@@ -41,7 +41,7 @@
 ## 影響
 
 - 仕様: 新しい `review-dashboard`。`review-tui`・`local-review`・`pr-publish`・`agent-interface` に足し、`cross-repo-view` の画面 1・画面 2・まとめ・概要から戻る、`review-tui` の `W` の下書きを外す。
-- store: マイグレーション 1 つ (16)。表 `agent_requests`・`agent_messages`・`thread_marks` と、`gh_replies`・`threads` の列。
+- store: 段階 1・6・9・10 でマイグレーションを 1 つずつ (design-store.md)。表 `thread_marks`・`agent_messages`・`agent_requests` と、`gh_replies`・`changes` の列。
 - MCP: 道具 7 つを足す。`draft_reply` の結果は「受け入れ待ちの提案」になる (書く場所は今と同じ `gh_replies`)。
 - CLI: `yugao openspec`・`yugao agent`・`yugao draft` と、`thread list` の状態の欄。
 - 文書: `docs/tui.md`・`docs/mcp.md`・`docs/cli.md`・`docs/workflow.md` ほか (日本語と英語)。

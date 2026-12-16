@@ -28,7 +28,7 @@
 ```
 
 - 左は会話、右は提案の一覧と選んだ提案の全文と指す行。
-- `i` で聞く (入力欄)。送り先は決めること 1 (A なら store に置き、MCP の agent が `list_messages`・`wait_for_request` で読む。B なら今の `agentask` を動かし、答えを `agent:ask` の発言として残す)。
+- `i` で聞く (入力欄)。送り先は決めること 1 (A なら store に置き、MCP の agent が `list_messages`・`wait_for_request` で読む。B なら今の `agentask` を動かし、答えを `agent:ask` の発言として残す)。`agent:ask` の答えは、渡していない他者の文を含みうるので、MCP・CLI の `list_messages` には出さない (TUI にだけ出す)。
 - 今の相談 (`A` の `askView`) は、この会話に置き換える。答えは閉じても残る。
 
 ### 1.3 差分の横の欄 (R5)
@@ -46,10 +46,10 @@
 | レビューの種類・送り方 | `review_proposals` (今のまま。APPROVE は初めの値にしない) | 今の `propose_review` |
 | 修正 (`@f`) | `agent_requests.result_oid` と worktree | `finish_request` (5 章) |
 
-- 受け入れ待ち = agent が書き、`accepted_at` も `discarded_at` も無い。
+- 受け入れ待ち = agent が書き、`accepted_at` が無い。人がそのスレッドで `r` を押すと、`e` と同じく直して受け入れることになる。
 - `a` 受け入れる: `accepted_at` を今にし、`picked = 1`。書き手の記録 (`written_by`) は agent のまま残し、画面では「◆ agent → あなた」と出す。
 - `e` 直す: 入力欄で直して保存すると受け入れたことにし、`written_by` を人に替える (前の書き手は会話に「提案を直して受け入れた」として残す)。
-- `x` 捨てる: `discarded_at` を今にし、`picked = 0`。会話と承認待ちに「捨てた」として残し、送る前の確認には出さない。
+- `x` 捨てる: 文を会話 (`agent_messages` の `kind = discarded`) に写してから `gh_replies` の行を消す (スレッドの下書きの枠を空ける。design-store.md 3 章)。承認待ちには「捨てた」として会話から出し、送る前の確認には出さない。
 - 今の決まり (agent はユーザーの下書きを置き換えない、agent が書き換えると選びを外す) はそのまま。受け入れたあとに agent が書き換えようとすると「受け入れた下書きは書き換えられません」で断る。
 
 ## 3. agent に頼む (R8、`@`)
@@ -83,14 +83,14 @@
 | 道具 | 入力 | すること |
 |---|---|---|
 | `wait_for_request` | `timeout` (秒、600 まで) | `queued` の頼みごとが来るまで待ち、一覧 (id・種類・PR・一言・対象のスレッドの数) を返す |
-| `take_request` | `request` | `taken` にし、材料 (一言・対象のスレッドと渡したコメント・`@f` は worktree のパスとブランチ・頼んだときの head) を返す |
-| `finish_request` | `request`・`result` (`done`・`failed`・`withdraw`)・`note` (4 KiB)・`commit` (`@f` だけ) | 終わったことを書く。`@f` は 5.2 の確かめをしてから `result_oid` に書く |
+| `take_request` | `request` | `queued` のときだけ `taken` にし (2 つの agent が同時に呼んでも 1 つだけが受け取る)、材料 (一言・対象のスレッドと渡したコメント・`@f` は worktree のパスとブランチ・頼んだときの head) を返す |
+| `finish_request` | `request`・`result` (`done`・`failed`・`withdraw`)・`note` (4 KiB)・`commit` (`@f` だけ) | 受け取った書き手だけが、`taken` のときだけ終わったことを書く (`withdraw` は `withdrawn`、取り消したあとは断る)。`@f` は 5.2 の確かめをしてから `result_oid` に書く |
 | `post_message` | `change`・`body`・`path`・`line`・`request` | 会話に発言する |
 | `list_messages` | `change`・`after` | 会話を読む (渡していない他者の文は含まない) |
 | `list_drafts` | `change` | 下書きと提案と状態を読む |
 
 - 返信案・レビューの提案は、今の `draft_reply`・`propose_review` で置き、`request` を付けると `gh_replies.request_id` に結ぶ (引数 `request` を足す)。
-- CLI は同じものを `yugao agent requests|take|finish|messages|say` と `yugao draft list` で出す (書き手 `agent:cli`)。
+- CLI は同じものを `yugao agent wait|requests|take|finish|messages|say` と `yugao draft list` で出す (書き手 `agent:cli`。`agent wait` は `wait_for_request` と同じ待ち方で、終了コードは `review wait` と同じ)。
 
 ## 4. 承認待ち (R8-2、ダッシュボードの 4)
 
@@ -107,7 +107,7 @@
  j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認
 ```
 
-- 頼みごとごとに段を作り、中に結果を並べる。段の状態: 待っている (`queued`)・agent が作業中 (`taken`)・終わった・できなかった (`failed`、agent の `note`)・取り下げた。
+- 頼みごとごとに段を作り、中に結果を並べる。段の状態: 待っている (`queued`)・agent が作業中 (`taken`)・終わった・できなかった (`failed`、agent の `note`)・取り下げた (`withdrawn`)・取り消した (`canceled`)。
 - `taken` のまま 30 分動きがなければ「止まっているかもしれません (c で取り消す)」と出す。取り消すと `canceled` にし、`@f` の worktree は残す (消すのは `x`)。
 - 今の承認待ちの一覧 (`approval list` の行) も同じセクションの下に並べ、`enter` で今の確認の画面を開く。
 - `a`・`e`・`x` は 2 章と同じ。修正の `a` は「受け入れた」の印を付けるだけ (push は送る前の確認で)。修正の `e` は一言を足して `@f` を頼み直す。
@@ -117,10 +117,11 @@
 ### 5.1 作る
 
 1. 対象: 自分の PR (`mine` の `published`) で、PR の head のリポジトリがこのリポジトリと同じ (`changes.head_repo` が空か同じ)。fork なら「fork の PR は直せません」。
-2. 場所: `<メインの作業ツリー>/.worktrees/yugao-fix-<PR 番号>`。bare の形の登録では、登録の worktree の置き場所 (`Places`) の先頭。ブランチは `yugao/fix-<PR 番号>`、始まりは PR の今の head の oid (手元に無ければ取り込みを先に勧めて断る)。
-3. 作り方 (`gitrepo.AddFixWorktree`、新): `git worktree add -b <ブランチ> <場所> <oid>` を、`core.hooksPath` を空の一時フォルダにして動かす。リポジトリの設定 (`.git/config`・`config.worktree`) に、外のコマンドを動かす設定 (`filter.*.smudge`・`filter.*.process`・`core.fsmonitor` など。早送りと同じ表) があれば作らずに断る。`.gitattributes` の filter は、設定に filter が無ければ動かない。
+2. 場所: `<メインの作業ツリー>/.worktrees/yugao-fix-<owner>-<name>-<PR 番号>` (`owner`・`name` は `repo_meta` の値を `[a-z0-9-]` に直したもの)。bare の形の登録では、登録の worktree の置き場所 (`Places`) の先頭 (ほかのリポジトリと共有していてもぶつからないよう、名前にリポジトリを入れる)。ブランチは `yugao/fix-<PR 番号>`。このブランチは「PR 予定」(セクション 3) に出さない (`yugao/fix-` で始まるブランチを PR 予定の読みから外す)、始まりは PR の今の head の oid (手元に無ければ取り込みを先に勧めて断る)。
+3. 作り方 (`gitrepo.AddFixWorktree`、新): `git worktree add -b <ブランチ> <場所> <oid>` を、`core.hooksPath` を空の一時フォルダにして動かす。global・system・リポジトリ (`.git/config`)・`config.worktree` の設定のどこかに、外のコマンドを動かす設定 (`filter.*.smudge`・`filter.*.process`・`core.fsmonitor` など。早送りの `ffConfig` と同じ表と範囲。`git lfs install` で global に入る `filter.lfs.*` も含む) があれば作らずに断る。`.gitattributes` の filter は、設定に filter が無ければ動かない。
 4. 既に場所があるとき: yugao が作ったもの (`agent_requests.worktree` に記録があり、`.git` のファイルの gitdir がこのリポジトリの `worktrees/yugao-fix-<PR>` で、シンボリックリンクでない) なら使い回す。違えば断る。ブランチ `yugao/fix-<PR>` が別の oid を指していれば、頼み直しのときだけ使い回し、そうでなければ断る。
-5. 記録: `agent_requests.worktree` (メインの作業ツリーからの相対パス) と `head_oid`。
+5. 記録: `agent_requests.worktree` (絶対パス) と `head_oid`。
+6. `.worktrees/` が利用者の `.gitignore` に無ければ、頼む画面に「.worktrees/ を .gitignore に足してください (git add -A で巻き込みます)」と出す (足すのは利用者)。
 
 ### 5.2 agent が終えたとき (`finish_request` の `commit`)
 
@@ -129,14 +130,14 @@ yugao が確かめてから `result_oid` に書く。確かめられなければ
 - `commit` がブランチ `yugao/fix-<PR>` の先と同じ。
 - `head_oid` (頼んだときの head) の子孫で、間のコミットは 20 まで。
 - 差分 (`head_oid..commit`) は 200 ファイル・2 MiB まで。git のオブジェクトを読むだけ (作業ツリーを信用しない)。
-- worktree に書きかけがあれば、受け入れのときに「書きかけがあります」と出す (確かめは `git status --porcelain` を読むだけの git で)。
+- worktree に書きかけがあれば、受け入れのときに「書きかけがあります (コミットしたものだけを使います)」と出す。確かめの `git status --porcelain` は worktree で動かすので、その前に毎回 5.1 の 3 の設定の確かめをし直し、合わなければ動かさずに「worktree の設定が変わりました」と出す。
 
 ### 5.3 受け入れて push する
 
 - 承認待ちで `a` (受け入れる) すると、送る前の確認 (R6-1c) に push の行が出る。
 - push の前に、もう一度 5.2 を確かめ、PR の head が `head_oid` から動いていないことを GitHub から読み直して確かめる (動いていれば「PR が先に進みました。@f を頼み直してください」で止める)。
 - push は今の `push_branch`: 承認した oid を、`refs/heads/<PR の head のブランチ>` へ fast-forward だけで。force はしない。push のときに動くもの (pre-push のフックなど) を見せて承認に含める今の決まり (`PushRuns`) もそのまま。
-- 送ったあと、worktree とブランチは残す (次の `@f` で使い回す)。`x` で捨てると、worktree を消し (`git worktree remove --force`、5.1 の 4 の確かめのあと)、ブランチを消す。
+- 送ったあと、worktree とブランチは残す (次の `@f` で使い回す)。`x` で捨てると、5.1 の 4 の確かめのあとでディレクトリを yugao が消し (シンボリックリンクをたどらない)、メインの共通ディレクトリで `git worktree prune` とブランチの削除をする (worktree の中で git を動かさない)。
 
 ### 5.4 ⚠ の印 (確認の画面の先頭に出す)
 

@@ -8,6 +8,7 @@
 | design-review.md | レビューの画面のタブ (概要・コメント・差分・openspec)・スレッドの状態・スレッドを開いた画面・markdown |
 | design-send.md | 下書きの一本化・送る前の確認 (R6・R6-1b・R6-1c・R6-2) |
 | design-agent.md | agent の会話と提案 (R3-5・R5)・agent に頼む (R8)・承認待ち (R8-2)・`@f` の worktree |
+| design-store.md | store に足す表と列・段階ごとのマイグレーション |
 
 画面の番号 (R1〜R9) は、利用者と作った案の番号。モックは幅 100 の文字の図で、案 (幅 160) から列を減らしたもの。名前は架空 (acme/*・alice・bob)。
 
@@ -25,7 +26,7 @@
 | 確認の画面 `sendView`・`reviewSendView` | 組み立て (`app` の respond・review send)・指紋・署名・照合・web と同じ中身 | 1 つの「送る前の確認」(`sendAllView`、新) にまとめ、全文・`+`/`-`・`enter` で差分へ・push を足す。PR を出す・merge・書き換え・早送り・結び付けの確認の画面は今のまま |
 | `internal/app` | `Review`・`Query`・`Publish`・`Sync`・承認の核・sender・`planSync` | スレッドの状態 (`thread_status.go`)・openspec の見つけ方 (`openspec.go`)・下書き (`drafts.go`)・会話 (`converse.go`)・頼みごと (`requests.go`)・`@f` の worktree (`fixtree.go`) |
 | `internal/domain/review` | スレッド・コメント・`AwaitingOf`・`StartedBy` | 状態の計算 `ThreadStatus` (純粋な関数)。提案と頼みごとの決まり (`proposal.go`・`request.go`) |
-| store | 表は全部残す | マイグレーション 16 (5 章) |
+| store | 表は全部残す | 段階ごとのマイグレーション (design-store.md) |
 | MCP・CLI | 道具と命令は全部残す | 6 章 |
 
 ## 2. 画面の地図
@@ -45,7 +46,7 @@
 
 - 起動: リポジトリの外ではダッシュボード。リポジトリの中でも同じダッシュボードを、絞り込み `repo:<そのリポジトリ>` で開く (登録していなければ、その 1 つだけを仮の項目として出す。今の cross-repo-first 段階 4 の `Here` を使う)。
 - 自分の変更 (PR を出す前) は「ローカルの変更」の行から同じレビューの画面を開く。タブは概要・コメント・差分・agent (openspec は見つかれば出す)。今の第 1 段階のローカルのレビュー (番・渡す・ラウンド) はそのまま。
-- 今の画面のうち、PR を出す (`P`)・merge・書き換え (`E`)・早送り (`F`)・結び付け (`L`)・レビュアー・web の鍵 (`W`) は、レビューの画面の概要のタブから今のキーで開く (中身は変えない)。
+- 今の画面のうち、PR を出す (`P`)・merge・書き換え (`E`)・早送り (`F`)・レビュアーは、レビューの画面の概要のタブから今のキーで開く (中身は変えない)。結び付け (今の `L`) は `L` が「進む」になるので `B` に移す。web の鍵 (`W`) は「リポジトリの管理」に移す。
 
 ## 3. 移動
 
@@ -89,51 +90,9 @@
 
 「本文」はどの画面・文書・CLI の出力の見出しでも使わない (コメントの中身は「文」「全文」)。今の組 (`i18n.New`) の「本文」は、段階ごとに触る画面で直す。JSON のキー (`body`) は変えない。
 
-## 5. store (マイグレーション 16)
+## 5. store
 
-1 つのマイグレーションで足す。既にある行は書き換えない (足す列は既定値で埋まる)。
-
-```sql
--- 頼みごと (@r・@f・@v と、agent に聞く)
-CREATE TABLE agent_requests (
-  id TEXT PRIMARY KEY,                       -- req_…
-  change_id TEXT NOT NULL REFERENCES changes(id),
-  kind TEXT NOT NULL CHECK (kind IN ('reply','fix','review','ask')),
-  note TEXT NOT NULL DEFAULT '' CHECK (length(CAST(note AS BLOB)) <= 2048),
-  threads TEXT NOT NULL DEFAULT '[]',        -- 対象のスレッドの id (JSON、50 まで)
-  head_oid TEXT NOT NULL,                    -- 頼んだときの head
-  state TEXT NOT NULL CHECK (state IN ('queued','taken','done','failed','canceled')),
-  taken_by TEXT, worktree TEXT, result_oid TEXT, result_note TEXT,
-  created_by TEXT NOT NULL CHECK (substr(created_by,1,5) = 'user:'),
-  created_at TEXT NOT NULL, updated_at TEXT NOT NULL
-);
--- agent との会話
-CREATE TABLE agent_messages (
-  id TEXT PRIMARY KEY, change_id TEXT NOT NULL REFERENCES changes(id),
-  request_id TEXT REFERENCES agent_requests(id),
-  author TEXT NOT NULL,                      -- user:tui / agent:mcp:<名前> / agent:cli / agent:ask
-  body TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 65536),
-  path TEXT, line INTEGER,                   -- 行を指すとき (差分の中だけ)
-  created_at TEXT NOT NULL
-);
--- スレッドを最後に見た時刻と、修正が入ったコミット
-CREATE TABLE thread_marks (
-  thread_id TEXT PRIMARY KEY REFERENCES threads(id),
-  seen_at TEXT,                              -- あなたが最後に開いた時刻
-  touched_oid TEXT, touched_checked_oid TEXT -- 行を変えた最初のコミット / 調べ終えた head
-);
-ALTER TABLE gh_replies ADD COLUMN request_id TEXT;      -- どの頼みごとの結果か
-ALTER TABLE gh_replies ADD COLUMN accepted_at TEXT;    -- agent の提案を人が受け入れた時刻
-ALTER TABLE gh_replies ADD COLUMN discarded_at TEXT;   -- 捨てた提案 (会話に残す)
-ALTER TABLE gh_replies ADD COLUMN memo INTEGER NOT NULL DEFAULT 0; -- 送る前の確認で外して残した
-ALTER TABLE changes ADD COLUMN seen_head_oid TEXT;     -- あなたが前に見た head
-CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
-CREATE INDEX agent_messages_change ON agent_messages(change_id, created_at);
-```
-
-- 上限: 会話は 1 つの変更に 2,000 件、頼みごとは 1 つの変更に開いたもの (`queued`・`taken`) 3 つ、全体で 200 件 (古い `done` から消してよい)。
-- 今の `comments.seen` (新しいコメントの印) はそのまま使う。`thread_marks.seen_at` は、`seen` を 1 つずつ立てずに「最後に見たあと」を時刻で比べるため (GitHub の編集も拾う)。移行のとき、`seen = 1` のコメントだけのスレッドは `seen_at` を移行の時刻にする (初めに全部が「新しい返事」にならないように)。
-- 移行の前の写し (`backups/`) は今の仕組みのまま。
+design-store.md に書く。段階ごとにマイグレーションを分け、その段階で要る表と列だけを足す: 段階 1 はスレッドの印 (`thread_marks`・`changes.seen_head_oid`)、段階 6 はローカルのメモ (`gh_replies.memo`)、段階 9 は会話と提案 (`agent_messages`・`gh_replies.accepted_at`)、段階 10 は頼みごと (`agent_requests` と `request_id` の列)。送る前の確認の入れ外し・移動の履歴・絞り込みは store に持たない。
 
 ## 6. CLI と MCP
 
@@ -148,7 +107,7 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
 | 行・返事の提案を置く | — | `thread draft-reply` (今のまま。結果は提案) | `draft_reply` (今のまま。結果は提案) |
 | レビュー全体のコメントの案 | — | `review propose --body` (足す) | `propose_review` に `body` (足す) |
 | 会話を読む・書く | agent のタブ・R5 | `yugao agent messages` / `say <文> [--path --line]` | `list_messages`・`post_message` (新) |
-| 頼みごとを受け取る | (頼む側) | `yugao agent requests` / `take <id>` / `finish <id>` | `wait_for_request`・`take_request`・`finish_request` (新) |
+| 頼みごとを受け取る | (頼む側) | `yugao agent wait` / `requests` / `take <id>` / `finish <id>` | `wait_for_request`・`take_request`・`finish_request` (新) |
 | 頼む | `@r`・`@f`・`@v` | 出さない (人の操作) | 出さない |
 | 受け入れる・直す・捨てる | `a`・`e`・`x` | 出さない | 出さない (agent は自分の提案を取り下げるだけ: `finish_request` の `withdraw`) |
 | 承認・送る・push | 送る前の確認 (と web) | 出さない | 出さない |
@@ -156,6 +115,7 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
 - 新しい道具は 7 つ: `get_openspec` (`name` を省くと見つけた変更の一覧)・`list_drafts`・`list_messages`・`post_message`・`wait_for_request`・`take_request`・`finish_request`。`[mcp] repos` のときは今と同じく `repo` が付く。`--tool-prefix` の表・`guides.go` の案内・`testdata/repos_off.golden.json` も足す。
 - `wait_for_request` は今の `wait_for_review` と同じ待ち方 (store の `data_version` を見る、長くて 10 分)。頼みごとと番の両方を待てるよう、`wait_for_review` の結果に `requests` (待っている頼みごとの数) を足す。
 - 出力は今と同じく readmodel の型を termsafe の JSON で、CLI の `--json` と MCP は同じ形 (今の「出力の形をそろえる」)。
+- 渡していない他者の文を agent に出さない (今の「エージェントに見せる他者の文はユーザーが渡したものだけ」): `list_messages` は設定のコマンドの答え (`agent:ask`。材料に渡していない文を含みうる) を出さない。`get_openspec` の「見つけた所」は PR の説明と渡したスレッドのコメントだけを出し、渡していないコメントから拾った変更は名前と数だけ (誰の何行目かは出さない)。`list_drafts` は渡したスレッドと会話のスレッドの下書き・提案だけを出し、ほかは数だけ。
 
 ## 7. セキュリティ
 
@@ -164,6 +124,7 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
 - 整える道は今の `mdrender` だけ (描く前と後の termsafe、SGR 以外のエスケープの除去、リンクは `文字 ⟨URL⟩`、上限、同時に 1 つ)。新しく描くもの (コメントのタブ・送る前の確認の全文・openspec のファイル・agent の会話・PR の説明) も、`mdrender.Render` か `Cached` を通す。自分で ANSI を組まない。
 - 原文 (`m`) は termsafe を通した文 (`termsafe.Text`) に、記号 (`>` `|` `-` `` ` `` `#`) を灰色にする色だけを yugao が付ける。色は yugao の組んだ SGR だけで、元の文の `ESC` は残らない。
 - OSC 8 (端末のリンク)・画像・HTML は出さない。HTML のコメント (`<!-- -->`) は今と同じく「隠した文があります」の印 (`hidden_html`) にして中身を出さない。
+- 送る前の確認の全文は、`m` の設定に関わらず原文を初めにする (今の pr-publish の「確認の画面の初めの選択と見せ方」のまま)。GitHub の画面で見えない部分 (リンクの参照の定義・HTML のコメント・`<details>`) と github.com でない画像の URL には印を付ける。承認する人が、agent の文に隠した部分を見落とさないため (決めること 6)。
 - 1 つのコメントを描くのは 64 KiB まで、超えたら切って「続きは o でブラウザで」を出す。描く幅は欄の幅で、表は欄に収まらなければ原文にする。
 - 書いた人の名前・ファイル名・ブランチ名・コミットの題も termsafe を通し、1 行に畳む (`textfit.OneLine`)。「● あなた:」のような印をまねた文は、印の列 (yugao が描く) と文の列を分けて見分ける (今の「他者の文の示し方」)。
 
@@ -190,13 +151,14 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
 詳細は design-agent.md 5 章。要点:
 
 - 対象は自分の PR で、head のリポジトリが同じもの (fork の PR は断る)。
-- yugao が `<メインの作業ツリー>/.worktrees/yugao-fix-<PR>` を、ブランチ `yugao/fix-<PR>` (PR の head の oid から) で作る。作るときはフック・フィルター (smudge)・LFS を動かさない (早送り `fastforward.go` と同じ確かめ: `core.hooksPath` を空のフォルダに、リポジトリの設定に filter・`core.fsmonitor` などがあれば作らずに断る)。既に同じパスがあり yugao が作ったものでない (印のファイル `.git` の gitdir が違う・シンボリックリンク) なら断る。
+- yugao が `<メインの作業ツリー>/.worktrees/yugao-fix-<PR>` を、ブランチ `yugao/fix-<PR>` (PR の head の oid から) で作る。作るときはフック・フィルター (smudge)・LFS を動かさない (早送り `fastforward.go` と同じ確かめ: `core.hooksPath` を空のフォルダに、global・system・リポジトリ・`config.worktree` の設定のどこかに filter・`core.fsmonitor` など外のコマンドを動かす設定があれば作らずに断る)。既に同じパスがあり yugao が作ったものでない (印のファイル `.git` の gitdir が違う・シンボリックリンク) なら断る。
 - agent に渡すのはパスだけ。agent がその外を書くことは yugao には止められないので、yugao が使うもの (push するもの) をこの worktree のブランチのコミットだけに限る:
   - ブランチの先が、頼んだときの head の子孫であること (早送りだけ)。コミットは 20 まで、差分は 2 MiB・200 ファイルまで。
   - 作業ツリーに書きかけ (コミットしていない変更) があれば「書きかけがあります」と出し、受け入れられない。
   - `.github/`・`.gitmodules`・`.gitattributes`・シンボリックリンク・実行の印の変化は、確認の画面で別の印 (⚠) を付けて先頭に出す。
+- agent はこの worktree の中の設定 (`config.worktree`・`extensions.worktreeConfig`) を書き換えられる。yugao がこの worktree で git を動かすのは、作るときと、書きかけの確かめだけで、どちらの前にも毎回、上の設定の確かめをし直す (合わなければ動かさず「worktree の設定が変わりました」と出す)。コミットの確かめ・差分・push はメインの共通ディレクトリのオブジェクトだけを読む (作業ツリーを使わない)。
 - push は今の `push_branch` (承認した oid を fast-forward だけで、PR の head のブランチへ) を使う。承認は送る前の確認で人がしたときだけ。
-- 捨てる (`x`) と、worktree とブランチを消す (`git worktree remove --force` と `branch -D`。yugao が作った印があるものだけ)。
+- 捨てる (`x`) と、yugao が作った印を確かめたディレクトリを yugao が消し (シンボリックリンクをたどらない)、`git worktree prune` とブランチの削除をメインの共通ディレクトリで動かす。worktree の中で git を動かさない。
 
 ## 8. 決めること
 
@@ -214,5 +176,11 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
    - A (おすすめ): 流さない。yugao はリポジトリのコードを動かさない (今の決まり)。テストは agent の申告として出し、もう一度流すのは「@f に一言を足して頼み直す」で。
    - B: 設定に書いたコマンドを worktree で動かす (シェルなし・環境を外す)。
 5. **送る前の確認で、agent の受け入れ待ちの提案を `space` で入れたとき**
-   - A (おすすめ): 入れると同時に受け入れたことにする (書き手の記録は「agent → あなた」)。案の R6 のとおり。
+   - A (おすすめ): 入れて承認すると、承認と同時に受け入れたことにする (書き手の記録は「agent → あなた」)。案の R6 のとおり。`+` (全部入れる) は提案を入れない (1 つずつ `space` で)。
    - B: 入れられない。先に承認待ちか agent のタブで受け入れる。
+6. **送る前の確認の全文の初めの見せ方** (要件「初めは整えた表示」と、今の決まり「確認の画面は原文が初め」がぶつかる)
+   - A (おすすめ): 送る前の確認だけは原文が初め、`m` で整えた表示。ほかの画面は整えた表示が初め。agent が文に隠した部分 (HTML のコメントなど) を承認の前に見落とさないため。
+   - B: 整えた表示が初め。見えない部分を含む項目だけ、原文に固定して印を付ける。
+7. **自分の PR の差分の新しい行のコメント**
+   - A (おすすめ): この変更では送れない。書いたものはローカルのメモになり、そう出す (今の自分の PR の送り出しに行のコメントの操作がないため)。送れるようにするのは別の Issue。
+   - B: この変更で送れるようにする (自分の PR へのレビュー (COMMENT) の操作を足す。段階が 1 つ増える)。
