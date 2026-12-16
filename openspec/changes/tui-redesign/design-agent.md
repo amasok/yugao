@@ -99,7 +99,7 @@
  ── ◆ 返信案 acme/api #61 ・ 10:20 ・ 一言「上限は 5 分で…」 ・ 終わった ・ スレッド 2 ──
   ▶ webhook/sender.go:42 bob「backoff の上限がありません…」
     ┃ ✎ 返信案 上限を 5 分にしました (a1c9e02)…                受け入れ待ち
- ── ◆ 修正 acme/api #61 ・ 10:22 ・ .worktrees/yugao-fix-61 ・ まだ push していない ・ +15 −2 ──
+ ── ◆ 修正 acme/api #61 ・ 10:22 ・ .worktrees/yugao-fix-acme-api-61 ・ まだ push していない ・ +15 −2 ──
     コミットの案 a1c9e02 Cap webhook retry backoff ・ テスト: agent の申告「通った」  受け入れ待ち
  ── ◆ レビュー acme/api #52 (alice) ・ 10:00 ・ 行の提案 3 ・ 種類の案 COMMENT ──
     ▸ 提案 3 limiter.go:30-32 store のエラーのときは…           受け入れ待ち
@@ -119,7 +119,7 @@
 1. 対象: 自分の PR (`mine` の `published`) で、PR の head のリポジトリがこのリポジトリと同じ (`changes.head_repo` が空か同じ)。fork なら「fork の PR は直せません」。
 2. 場所: `<メインの作業ツリー>/.worktrees/yugao-fix-<owner>-<name>-<PR 番号>` (`owner`・`name` は `repo_meta` の値を `[a-z0-9-]` に直したもの)。bare の形の登録では、登録の worktree の置き場所 (`Places`) の先頭 (ほかのリポジトリと共有していてもぶつからないよう、名前にリポジトリを入れる)。ブランチは `yugao/fix-<PR 番号>`。このブランチは「PR 予定」(セクション 3) に出さない (`yugao/fix-` で始まるブランチを PR 予定の読みから外す)、始まりは PR の今の head の oid (手元に無ければ取り込みを先に勧めて断る)。
 3. 作り方 (`gitrepo.AddFixWorktree`、新): `git worktree add -b <ブランチ> <場所> <oid>` を、`core.hooksPath` を空の一時フォルダにして動かす。global・system・リポジトリ (`.git/config`)・`config.worktree` の設定のどこかに、外のコマンドを動かす設定 (`filter.*.smudge`・`filter.*.process`・`core.fsmonitor` など。早送りの `ffConfig` と同じ表と範囲。`git lfs install` で global に入る `filter.lfs.*` も含む) があれば作らずに断る。`.gitattributes` の filter は、設定に filter が無ければ動かない。
-4. 既に場所があるとき: yugao が作ったもの (`agent_requests.worktree` に記録があり、`.git` のファイルの gitdir がこのリポジトリの `worktrees/yugao-fix-<PR>` で、シンボリックリンクでない) なら使い回す。違えば断る。ブランチ `yugao/fix-<PR>` が別の oid を指していれば、頼み直しのときだけ使い回し、そうでなければ断る。
+4. 既に場所があるとき: yugao が作ったもの (`agent_requests.worktree` に記録があり、`.git` のファイルの gitdir がこのリポジトリの `worktrees/<worktree のフォルダ名>` で、シンボリックリンクでない) なら使い回す。違えば断る。ブランチ `yugao/fix-<PR>` が別の oid を指していれば、頼み直しのときだけ使い回し、そうでなければ断る。
 5. 記録: `agent_requests.worktree` (絶対パス) と `head_oid`。
 6. `.worktrees/` が利用者の `.gitignore` に無ければ、頼む画面に「.worktrees/ を .gitignore に足してください (git add -A で巻き込みます)」と出す (足すのは利用者)。
 
@@ -137,7 +137,7 @@ yugao が確かめてから `result_oid` に書く。確かめられなければ
 - 承認待ちで `a` (受け入れる) すると、送る前の確認 (R6-1c) に push の行が出る。
 - push の前に、もう一度 5.2 を確かめ、PR の head が `head_oid` から動いていないことを GitHub から読み直して確かめる (動いていれば「PR が先に進みました。@f を頼み直してください」で止める)。
 - push は今の `push_branch`: 承認した oid を、`refs/heads/<PR の head のブランチ>` へ fast-forward だけで。force はしない。push のときに動くもの (pre-push のフックなど) を見せて承認に含める今の決まり (`PushRuns`) もそのまま。
-- 送ったあと、worktree とブランチは残す (次の `@f` で使い回す)。`x` で捨てると、5.1 の 4 の確かめのあとでディレクトリを yugao が消し (シンボリックリンクをたどらない)、メインの共通ディレクトリで `git worktree prune` とブランチの削除をする (worktree の中で git を動かさない)。
+- 送ったあと、worktree とブランチは残す (次の `@f` で使い回す)。`x` で捨てると、5.1 の 4 の確かめのあとでディレクトリを yugao が消し (シンボリックリンクをたどらない)、`core.hooksPath` を空のフォルダにし、共通ディレクトリの設定を 5.1 の 3 と同じ表で確かめてから、メインの共通ディレクトリで `git worktree prune` とブランチの削除をする (worktree の中で git を動かさない)。
 
 ### 5.4 ⚠ の印 (確認の画面の先頭に出す)
 

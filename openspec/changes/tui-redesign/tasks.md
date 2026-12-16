@@ -8,7 +8,7 @@
 
 ## 1. スレッドの状態の土台 (store・domain・CLI・MCP)
 
-- [ ] 1.1 `internal/store/schema.go`: マイグレーション (design-store.md 1 章: `thread_marks`・`changes.seen_head_oid` だけ)。移行の時刻で `seen_at` を埋める (`comments.seen = 0` のコメントが無いスレッドだけ)。`internal/store/marks.go` (新): `ThreadMarks(changeID)`・`PutSeen`・`PutTouched`。`internal/store/review.go` のスレッドを消す所 (`DELETE FROM threads` のすべて) で、先に `thread_marks` の行を消す
+- [ ] 1.1 `internal/store/schema.go`: マイグレーション (design-store.md 1 章: `thread_marks`・`changes.seen_head_oid`・`comments.imported_at` だけ)。`internal/app/sync_plan.go` の `planComments` で、新しく入れたときと編集を取り込んだときに `imported_at` を手元の時計で書く。移行の時刻で `seen_at` を埋める (`comments.seen = 0` のコメントが無いスレッドだけ)。`internal/store/marks.go` (新): `ThreadMarks(changeID)`・`PutSeen`・`PutTouched`。`internal/store/review.go` のスレッドを消す所 (`DELETE FROM threads` のすべて) で、先に `thread_marks` の行を消す
 - [ ] 1.2 `internal/domain/review/thread_status.go` (新): `Status` (印の組)・`ThreadStatus(th, comments, mark, viewer, prAuthor)`・役 `RoleOf`。今の `AwaitingOf`・`StartedBy` を使う。ローカルのスレッドの写し
 - [ ] 1.3 `internal/app/sync.go` の `place` (と `refresh.go` の当て直し): head が進んだとき、`checked_oid..head` を `gitrepo.Log` で読み、スレッドのあるファイルを変えたコミットだけ `gitrepo.Diff` で範囲に重なるかを見て、いちばん新しいものを `touched_oid` に (50 コミットまで、`checked_oid`・`touched_seen`)。`planSync` に op `putTouched` を足し、`writeOps` で書く
 - [ ] 1.4 `internal/app/query.go` の `changeView.counts` に状態ごとの数。`internal/readmodel` の `Thread` に `status` (印の配列)・`role`、`Change` に `thread_counts`
@@ -99,7 +99,7 @@
 
 ## 11. `@f` の worktree と push (gitrepo・app・TUI)
 
-- [ ] 11.1 `internal/gitrepo/fixtree.go` (新): `AddFixWorktree`・`RemoveFixWorktree` (確かめたディレクトリを消して `worktree prune`)・`FixState` (子孫・数と大きさ・⚠ の印はメインの共通ディレクトリのオブジェクトだけで、書きかけは設定を確かめ直してから)。フックとフィルターの確かめは `fastforward.go` の `ffConfig` を共有 (global・system を含む)。`internal/workspace` の PR 予定の読みから `yugao/fix-` のブランチを外す
+- [ ] 11.1 `internal/gitrepo/fixtree.go` (新): `AddFixWorktree`・`RemoveFixWorktree` (確かめたディレクトリを消し、`core.hooksPath` を空にして設定を確かめてから `worktree prune` とブランチの削除)・`FixState` (子孫・数と大きさ・⚠ の印はメインの共通ディレクトリのオブジェクトだけで、書きかけは設定を確かめ直してから)。フックとフィルターの確かめは `fastforward.go` の `ffConfig` を共有 (global・system を含む)。`internal/workspace` の PR 予定の読みから `yugao/fix-` のブランチを外す
 - [ ] 11.2 `internal/app/fixtree.go` (新): `@f` の頼みごとで worktree を作る、`Finish` の確かめ (design-agent.md 5.2)、受け入れ、捨てる
 - [ ] 11.3 respond の承認に `push_branch` を足す: `internal/domain/outbox` の指紋、`internal/app/sender.go` の `opHandlers` に (respond, push_branch)、送る順 (push → 返事 → 解決)、push のあとの head の照合
 - [ ] 11.4 `sendall.go` の push の行と右の欄 (R6-1c)。`@f` を R8 に足す

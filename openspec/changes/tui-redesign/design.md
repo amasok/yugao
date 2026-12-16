@@ -151,14 +151,14 @@ TUI でできることを、書き手の決まりの中で CLI と MCP にも置
 詳細は design-agent.md 5 章。要点:
 
 - 対象は自分の PR で、head のリポジトリが同じもの (fork の PR は断る)。
-- yugao が `<メインの作業ツリー>/.worktrees/yugao-fix-<PR>` を、ブランチ `yugao/fix-<PR>` (PR の head の oid から) で作る。作るときはフック・フィルター (smudge)・LFS を動かさない (早送り `fastforward.go` と同じ確かめ: `core.hooksPath` を空のフォルダに、global・system・リポジトリ・`config.worktree` の設定のどこかに filter・`core.fsmonitor` など外のコマンドを動かす設定があれば作らずに断る)。既に同じパスがあり yugao が作ったものでない (印のファイル `.git` の gitdir が違う・シンボリックリンク) なら断る。
+- yugao が `<メインの作業ツリー>/.worktrees/yugao-fix-<owner>-<name>-<PR>` を、ブランチ `yugao/fix-<PR>` (PR の head の oid から) で作る。作るときはフック・フィルター (smudge)・LFS を動かさない (早送り `fastforward.go` と同じ確かめ: `core.hooksPath` を空のフォルダに、global・system・リポジトリ・`config.worktree` の設定のどこかに filter・`core.fsmonitor` など外のコマンドを動かす設定があれば作らずに断る)。既に同じパスがあり yugao が作ったものでない (印のファイル `.git` の gitdir が違う・シンボリックリンク) なら断る。
 - agent に渡すのはパスだけ。agent がその外を書くことは yugao には止められないので、yugao が使うもの (push するもの) をこの worktree のブランチのコミットだけに限る:
   - ブランチの先が、頼んだときの head の子孫であること (早送りだけ)。コミットは 20 まで、差分は 2 MiB・200 ファイルまで。
   - 作業ツリーに書きかけ (コミットしていない変更) があれば「書きかけがあります」と出し、受け入れられない。
   - `.github/`・`.gitmodules`・`.gitattributes`・シンボリックリンク・実行の印の変化は、確認の画面で別の印 (⚠) を付けて先頭に出す。
 - agent はこの worktree の中の設定 (`config.worktree`・`extensions.worktreeConfig`) を書き換えられる。yugao がこの worktree で git を動かすのは、作るときと、書きかけの確かめだけで、どちらの前にも毎回、上の設定の確かめをし直す (合わなければ動かさず「worktree の設定が変わりました」と出す)。コミットの確かめ・差分・push はメインの共通ディレクトリのオブジェクトだけを読む (作業ツリーを使わない)。
 - push は今の `push_branch` (承認した oid を fast-forward だけで、PR の head のブランチへ) を使う。承認は送る前の確認で人がしたときだけ。
-- 捨てる (`x`) と、yugao が作った印を確かめたディレクトリを yugao が消し (シンボリックリンクをたどらない)、`git worktree prune` とブランチの削除をメインの共通ディレクトリで動かす。worktree の中で git を動かさない。
+- 捨てる (`x`) と、yugao が作った印を確かめたディレクトリを yugao が消し (シンボリックリンクをたどらない)、`git worktree prune` とブランチの削除をメインの共通ディレクトリで、`core.hooksPath` を空のフォルダにし (reference-transaction などのフックを動かさない)、共通ディレクトリの設定を作るときと同じ表で確かめてから動かす。worktree の中で git を動かさない。
 
 ## 8. 決めること
 

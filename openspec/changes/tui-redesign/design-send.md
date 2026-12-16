@@ -87,7 +87,7 @@ PR のある変更 (`theirs` と、`mine` の `published`) では、人が書く
 ```
  yugao ─ 送る前の確認 ─ acme/api #61 Retry webhook delivery (あなたの PR)
  ── 送るもの (4/5)                                       │ push fix/webhook-retry ・ 4/5
- [✓] スレッドへの返事 sender.go:42 bob   ◆→あなた 3 行   │ worktree .worktrees/yugao-fix-61 ・ まだ push していません
+ [✓] スレッドへの返事 sender.go:42 bob   ◆→あなた 3 行   │ worktree .worktrees/yugao-fix-acme-api-61 ・ まだ push していません
  [✓] スレッドへの返事 sender_test.go:12  ◆→あなた 2 行   │ コミット 1 (7f3e2d1 の上)
  [✓] 解決にする       README.md:8 carol  あなた   -      │  a1c9e02 Cap webhook retry backoff at 5 minutes
 ▶[✓] push            fix/webhook-retry  ◆→あなた 1 件   │ 変わるファイル  M sender.go +6 −2  M sender_test.go +9

@@ -13,10 +13,11 @@ CREATE TABLE thread_marks (
   checked_oid TEXT          -- 調べ終えた head
 );
 ALTER TABLE changes ADD COLUMN seen_head_oid TEXT;  -- あなたが前に見た head
+ALTER TABLE comments ADD COLUMN imported_at TEXT;   -- 手元に取り込んだ時刻 (新しく入れた・編集を取り込んだ)
 ```
 
 - 移行のとき、`comments.seen = 0` のコメントが無いスレッドだけ、`seen_at` を移行の時刻にする (初めに全部が「新しい返事」にならないように)。
-- 新しい返事の比べ方: `seen_at` と比べるのは、コメントを手元に取り込んだ時刻 (`comments.gh_local_at`。編集を取り込んだときも更新される) で、GitHub のコメントの時刻ではない。取り込みの前に開いていても、手元の時計がずれていても外れない。`seen_at` が無いスレッドは今の `comments.seen = 0` で決める。
+- 新しい返事の比べ方: `seen_at` と比べるのは、コメントを手元に取り込んだ時刻 (`comments.imported_at`) で、GitHub のコメントの時刻ではない。取り込み (`planComments`) が、新しく入れたときと編集を取り込んだときに手元の時計で書く (今の `gh_local_at` は outbox が足したときの GitHub の時刻で、編集でも変わらないので使わない)。移行の前の行は `imported_at` が空で、`comments.seen` で決める。取り込みの前に開いていても、手元の時計がずれていても外れない。`seen_at` が無いスレッドは今の `comments.seen = 0` で決める。
 - 外部キー: 今の `store/review.go` の、最後の下書きを消すとスレッドも消す所 (コメントのないローカルのスレッド) で、先に `thread_marks` の行を消す。スレッドを消すほかの所も同じにする (`grep -n 'DELETE FROM threads'`)。
 
 ## 2. 段階 6 (マイグレーション 17): ローカルのメモ
