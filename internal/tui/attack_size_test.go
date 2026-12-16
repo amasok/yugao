@@ -112,7 +112,7 @@ func smallTerminals(t *testing.T, fit bool) {
 						t.Errorf("%s: %d lines on a terminal of %d", name, len(lines), sz[1])
 					}
 					// And keys on it.
-					for _, k := range []string{"j", "k", "G", "g", "enter", "ctrl+d", "ctrl+u", "n", "N", "]", "[", "z", "V", "esc", "q"} {
+					for _, k := range []string{"j", "k", "G", "g", "g", "enter", "ctrl+d", "ctrl+u", "n", "N", "}", "{", "z", "V", "esc", "q"} {
 						m.Update(keyMsg(k))
 						_ = m.render()
 					}

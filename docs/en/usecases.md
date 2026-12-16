@@ -54,7 +54,7 @@ Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the 
 
 | # | You (TUI) | Agent (CLI / MCP) |
 |---|---|---|
-| 1 | `g` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
+| 1 | `ctrl+r` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
 | 2 | Choose what to hand over under "GitHub のスレッド" (GitHub threads; `n` cycles auto → don't hand over → hand over) → `s` | |
 | 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
 | 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` or `yugao review request` |

@@ -199,10 +199,12 @@ func TestResponseViewLines(t *testing.T) {
 	sec := v.sec
 	n := len(m.stack)
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	if m.top() != view(v) || len(m.stack) != n || v.thread != "th_ghsecond002" || v.sec != sec || v.origin != nil || v.fixKey != "" {
 		t.Fatalf("]: top %#v", m.top())
 	}
 	keyCmd(m, "]")
+	keyCmd(m, "r")
 	if v.thread != "th_ghsecond002" || !strings.Contains(m.status, "ここが端です") {
 		t.Errorf("] at the end: thread %q status %q", v.thread, m.status)
 	}
@@ -257,6 +259,7 @@ func TestResponseViewReadsReachTheScreenThatAsked(t *testing.T) {
 	v := m.top().(*responseView)
 	v.fixBusy = "kOld"
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	m.gotFixDiff(fixDiffMsg{key: "kOld", err: errors.New("old")})
 	if v.fixKey == "kOld" || v.fixErr != "" {
 		t.Errorf("]: key %q err %q", v.fixKey, v.fixErr)

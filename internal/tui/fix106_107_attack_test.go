@@ -32,7 +32,7 @@ func TestAttackDiffCtrlFBStopsAtTheEnds(t *testing.T) {
 	if room < 2 {
 		t.Fatalf("room = %d", room)
 	}
-	press(m, "g")
+	press(m, "g", "g")
 	if d.cursor != 0 {
 		t.Fatalf("g: cursor %d", d.cursor)
 	}

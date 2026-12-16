@@ -407,7 +407,7 @@ func TestAttackLoadingOverviewKeys(t *testing.T) {
 	if !strings.Contains(out, "読み込み中") {
 		t.Errorf("loading frame:\n%s", out)
 	}
-	for _, k := range []string{"j", "k", "enter", "n", "d", "t", "C", "s", "T", "X", "P", "S", "M", "F", "L", "g", "A", "x", "r", "o", "c", "m"} {
+	for _, k := range []string{"j", "k", "enter", "n", "d", "t", "C", "s", "T", "X", "P", "S", "M", "F", "B", "ctrl+r", "A", "x", "r", "o", "c", "m"} {
 		m.key(keyMsg(k)) // no panic on a nil overview
 		if !onTop[*overviewView](m) && k != "d" && k != "t" && k != "A" {
 			t.Errorf("%s left the overview: %T", k, m.top())

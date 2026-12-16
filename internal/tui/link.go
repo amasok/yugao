@@ -12,7 +12,7 @@ import (
 )
 
 // The confirmation screen of an agent's proposal of linking the change to the user's own
-// pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章): L opens it on what
+// pull request (#169, openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 1 章): B (L before L went forward in the history) opens it on what
 // PrepareLink read on GitHub again; y approves (the link is signed and the change synced),
 // d discards the proposal, esc goes back. When it does not open, it says why, and d still
 // discards the proposal (the way out of a proposal that can never be approved).
@@ -51,7 +51,7 @@ func (m *Model) linkLine(w int) string {
 	}
 	p := m.ov.LinkProposal
 	return cut(" 取り込みの案: PR #"+itoa(p.PRNumber)+" ("+oneLine(p.Head)+" → "+oneLine(p.Base)+"・"+oneLine(p.ProposedBy)+"・"+
-		p.ProposedAt.Local().Format("01/02 15:04")+")  L で確かめる", w)
+		p.ProposedAt.Local().Format("01/02 15:04")+")  B で確かめる", w)
 }
 
 // prepareLink opens the screen link_pr of the open change.
@@ -165,7 +165,7 @@ func (lv *linkView) blockedLines(m *Model, w int) []string {
 	out = append(out, "")
 	// The way out of a proposal that does not open (a send held or failed, a pull request
 	// changed or closed): while it waits, neither P nor L's search opens.
-	out = append(out, wrap(" d で案を捨てると、この変更は開いたまま残り、P で PR を出す・L で PR を探して結ぶ画面に戻れます。", "  ", w)...)
+	out = append(out, wrap(" d で案を捨てると、この変更は開いたまま残り、P で PR を出す・B で PR を探して結ぶ画面に戻れます。", "  ", w)...)
 	return out
 }
 
@@ -225,7 +225,7 @@ func (m *Model) gotLinkApproved(msg linkApprovedMsg) tea.Cmd {
 		// Linked; the sync after it failed: as after L.
 		return tea.Batch(m.gotSync(syncMsg{id: msg.id, err: ls.Err, manual: true}), m.reload())
 	case errors.Is(msg.err, app.ErrChanged):
-		m.setErr(errors.New("PR が画面を開いた後に変わりました。L で開き直してください"))
+		m.setErr(errors.New("PR が画面を開いた後に変わりました。B で開き直してください"))
 		return m.reload()
 	default:
 		// Refused before anything was written.

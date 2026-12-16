@@ -424,16 +424,34 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	}
 	var bottom []string
 	bottom = append(bottom, rule("", w))
+	// The right side says where H and L go (design.md 3.1), apart from a question.
+	hint := ""
+	if m.confirm == nil {
+		hint = m.navHint(w)
+	}
+	hw := ansi.StringWidth(hint)
+	if hw > 0 && hw+2 > w {
+		hint, hw = "", 0
+	}
+	lw := w
+	if hw > 0 {
+		lw = w - hw - 1
+	}
+	var left string
 	switch {
 	case m.confirm != nil:
-		bottom = append(bottom, stWarn.Render(cut(" "+m.confirm.text, w)))
+		left = stWarn.Render(cut(" "+m.confirm.text, w))
+	case m.motionLine() != "":
+		left = stWarn.Render(cut(" "+m.motionLine(), lw))
 	case m.status != "" && m.isErr:
-		bottom = append(bottom, stErr.Render(cut(" "+m.status, w)))
+		left = stErr.Render(cut(" "+m.status, lw))
 	case m.status != "":
-		bottom = append(bottom, cut(" "+m.status, w))
-	default:
-		bottom = append(bottom, "")
+		left = cut(" "+m.status, lw)
 	}
+	if hw > 0 {
+		left += strings.Repeat(" ", max(w-ansi.StringWidth(left)-hw, 1)) + stDim.Render(hint)
+	}
+	bottom = append(bottom, left)
 	bottom = append(bottom, m.keyLines(keys)...)
 	room := max(h-len(top)-len(bottom), 0)
 	if len(body) > room {

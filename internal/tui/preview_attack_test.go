@@ -251,7 +251,7 @@ func TestPreviewNoGoroutineGrowth(t *testing.T) {
 	}
 	r.key("G")
 	r.waitFor("block 2999")
-	r.key("g")
+	r.key("g", "g")
 	r.waitFor("round 3")
 	if after := goroutines(); after > before+10 {
 		t.Errorf("goroutines went from %d to %d", before, after)
@@ -395,7 +395,7 @@ func TestPreviewSmallAndEmpty(t *testing.T) {
 				}()
 				m := fakePreview(t, "base\n", head)
 				m.Update(winSize(sz[0], sz[1]))
-				for _, k := range []string{"j", "k", "g", "G", "ctrl+d", "ctrl+u", "]", "[", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
+				for _, k := range []string{"j", "k", "g", "g", "G", "ctrl+d", "ctrl+u", "}", "{", "enter", "m", "m", "c", "esc", "C", "esc", "q", "p", "q"} {
 					press(m, k)
 					_ = screenOf(m)
 					if onTop[*previewView](m) || onTop[*diffView](m) {
@@ -540,7 +540,7 @@ func TestPreviewLeftThreads(t *testing.T) {
 func TestPreviewCommentRefusals(t *testing.T) {
 	t.Parallel()
 	m := loadedPreview(t, "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n", "one\n\ntwo\n\nthree\n\nfour\n\nfive\n\nsix\n\nseven\n\nadded\n")
-	press(m, "g", "c")
+	press(m, "g", "g", "c")
 	if m.input != nil || !strings.Contains(m.status, "差分と重ならない") {
 		t.Fatalf("input %v status %q", m.input, m.status)
 	}

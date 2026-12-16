@@ -552,12 +552,12 @@ func (p *previewView) cursorRows() (lo, hi int) {
 }
 
 func (*previewView) keys(*Model) string {
-	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
+	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
 }
 
 func (*previewView) help(*Model) []string {
 	return []string{
-		" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  ]/[ スレッド  enter スレッド",
+		" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  gg/G 先頭/末尾  }/{ スレッド  enter スレッド",
 		"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
 	}
@@ -728,13 +728,13 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 		if !blockFrom(max(lo-room, 0), -1) {
 			blockFrom(0, 1)
 		}
-	case "g", "home":
+	case "home":
 		blockFrom(0, 1)
 	case "G", "end":
 		blockFrom(len(p.rows)-1, -1)
-	case "]", "[":
+	case "}", "{":
 		from, dir := hi+1, 1
-		if s == "[" {
+		if s == "{" {
 			from, dir = lo-1, -1
 		}
 		for i := from; i >= 0 && i < len(p.rows); i += dir {

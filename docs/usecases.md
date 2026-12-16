@@ -52,7 +52,7 @@ sequenceDiagram
 
 | 順 | あなた (TUI) | エージェント (CLI / MCP) |
 |---|---|---|
-| 1 | 概要で `g` (起動時と 5 分ごとにも取り込む)。「PR #12 に新しい指摘が 2 件」と出る | |
+| 1 | 概要で `ctrl+r` (起動時と 5 分ごとにも取り込む)。「PR #12 に新しい指摘が 2 件」と出る | |
 | 2 | 「GitHub のスレッド」で渡すものを選ぶ (`n` で 自動 → 渡さない → 渡す) → `s` | |
 | 3 | 画面の上に出る 1 行を `c` で写し、エージェントに貼る | `wait_for_review` (`after_publish: true`)・`yugao review wait --after-publish` で受け取る |
 | 4 | | 1 指摘 1 コミットで直し (push はしない)、返す文を `draft_reply`・`yugao thread draft-reply` で下書き → `request_review`・`yugao review request` |

@@ -148,7 +148,7 @@ func TestThreadsInDiff(t *testing.T) {
 		t.Fatalf("z did not fold:\n%s", s)
 	}
 	// ] goes to the next thread and enter opens it.
-	press(m, "g", "]", "]", "enter")
+	press(m, "g", "g", "}", "}", "enter")
 	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_LEFT0000003" {
 		t.Fatalf("top %#v", m.top())
 	}

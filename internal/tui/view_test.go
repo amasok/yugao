@@ -440,7 +440,7 @@ func TestFilesViewOnModel(t *testing.T) {
 	for _, step := range []struct {
 		key  string
 		want int
-	}{{"j", 2}, {"j", 2}, {"g", 0}, {"k", 0}, {"G", 2}, {"k", 1}, {"g", 0}} {
+	}{{"j", 2}, {"j", 2}, {"home", 0}, {"k", 0}, {"G", 2}, {"k", 1}, {"home", 0}} {
 		keyCmd(m, step.key)
 		if v.cur != step.want {
 			t.Fatalf("%s: cursor %d, want %d", step.key, v.cur, step.want)

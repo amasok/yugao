@@ -184,7 +184,7 @@ var (
 	tListMore       = i18n.New("ほか %d 件 (出力の上限)", "%d more (the output's bound)")
 	tListNotRead    = i18n.New("読まなかった登録", "Registrations not read")
 	tListUnscoped   = i18n.New("owner/name のない登録 %d 件", "%d registrations without owner/name")
-	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E・L で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M, E or L; yugao approval show <change_id> reads what is in it")
+	tListFoot       = i18n.New("TUI で行に入り、P・S・M・E・B で開きます。中身は yugao approval show <change_id> で読めます", "Open a row in the TUI and press P, S, M, E or B; yugao approval show <change_id> reads what is in it")
 	tScreenLink     = i18n.New("PR の取り込み", "link PR")
 	tScreenPublish  = i18n.New("PR を出す", "publish PR")
 	tScreenRespond  = i18n.New("返信を送る", "send replies")

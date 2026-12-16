@@ -1,0 +1,392 @@
+package tui
+
+// The history of the places moved to (openspec/changes/tui-redesign design.md 3.1): H and
+// ctrl+o go back, L goes forward, gh lists them (history.go). A place is recorded when the
+// screen, the change, the file or the thread on show changes; j/k and the scroll only
+// rewrite the place's cursor. The history lives in the process: it is not saved.
+
+import (
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// navMax is how many places the history keeps (the oldest go first).
+const navMax = 100
+
+// navKind is the kind of screen a place is on.
+type navKind int
+
+const (
+	navList     navKind = iota // the list of changes (the bottom of the stack)
+	navOverview                // a change's overview
+	navThreads                 // a change's list of threads
+	navThread                  // a thread (a local one, or a GitHub one's response screen)
+	navDiff                    // a change's diff, on a file
+	navPreview                 // a Markdown file's preview
+)
+
+// navPlace is a place in the history: the screen, what it shows, and where its cursor and
+// scroll were.
+type navPlace struct {
+	kind    navKind
+	change  string        // the change ("" on the list)
+	file    termsafe.Text // the diff's or the preview's file
+	fileIdx int           // the file's number in the diff (when the path is not found)
+	thread  string        // the thread
+	github  bool          // the thread is a GitHub one (its response screen)
+	line    int           // the preview's head line under the cursor
+	cursor  int           // the row under the cursor (the list, the threads, the diff), or the overview's thread
+	scroll  int
+	sel     string // the list's change under the cursor
+	filter  string // the list's filter
+}
+
+// sameSpot reports whether a and b are the same place, apart from the cursor and the scroll.
+func sameSpot(a, b navPlace) bool {
+	return a.kind == b.kind && a.change == b.change && a.file == b.file && a.thread == b.thread
+}
+
+// navStack is the history: the places, and the one on show.
+type navStack struct {
+	places []navPlace
+	pos    int
+}
+
+// visit records p as the place on show: a new place drops the ones gone back over (as a
+// browser does), the same place only rewrites the cursor and the scroll.
+func (n *navStack) visit(p navPlace) {
+	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+		n.places[n.pos] = p
+		return
+	}
+	if len(n.places) > 0 {
+		n.places = n.places[:n.pos+1]
+	}
+	n.places = append(n.places, p)
+	if over := len(n.places) - navMax; over > 0 {
+		n.places = append(n.places[:0], n.places[over:]...)
+	}
+	n.pos = len(n.places) - 1
+}
+
+// keep rewrites the cursor and the scroll of the place on show, when p is it.
+func (n *navStack) keep(p navPlace) {
+	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+		n.places[n.pos] = p
+	}
+}
+
+// here is the place on show: the topmost screen on the stack that is a place (the dialogs
+// on it are not), false when there is none.
+func (m *Model) here() (navPlace, bool) {
+	for i := len(m.stack) - 1; i >= 0; i-- {
+		switch v := m.stack[i].(type) {
+		case *listView:
+			return navPlace{kind: navList, cursor: v.cursor, scroll: v.off, sel: v.sel, filter: v.filter}, true
+		case *overviewView:
+			return navPlace{kind: navOverview, change: m.changeID, cursor: v.sel, scroll: v.off}, true
+		case *threadsView:
+			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur}, true
+		case *threadView:
+			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
+		case *responseView:
+			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, github: true, scroll: v.off}, true
+		case *diffView:
+			if v.want != nil {
+				// Gone back to, the diff not read yet: the place is the one it will show.
+				return *v.want, true
+			}
+			p := navPlace{kind: navDiff, change: m.changeID, fileIdx: v.file, cursor: v.cursor, scroll: v.off}
+			if f := m.diffFile(); f != nil {
+				p.file = f.Path
+			}
+			return p, true
+		case *previewView:
+			p := navPlace{kind: navPreview, change: m.changeID, file: v.path, scroll: v.off, line: v.wantLine}
+			if v.doc != nil && v.block < len(v.doc.Blocks) {
+				p.line = v.doc.Blocks[v.block].StartLine
+			}
+			return p, true
+		}
+	}
+	return navPlace{}, false
+}
+
+// noteNav records the place on show after a key: before is the place before it (its cursor
+// and scroll are kept, as the screen may be gone now).
+func (m *Model) noteNav(before navPlace, hadBefore bool) {
+	if hadBefore {
+		if len(m.nav.places) == 0 {
+			m.nav.visit(before)
+		}
+		m.nav.keep(before)
+	}
+	if after, ok := m.here(); ok {
+		m.nav.visit(after)
+	}
+}
+
+// syncNav makes the place on show the history's own before moving in it: its cursor and
+// scroll, or the place itself when it was reached without a key (a read that opened it).
+func (m *Model) syncNav() {
+	if p, ok := m.here(); ok {
+		m.nav.visit(p)
+	}
+}
+
+// canGo reports whether p can be gone back to: its change is still in the list and not
+// closed (before the list is read, any is).
+func (m *Model) canGo(p navPlace) bool {
+	if p.change == "" || !m.boardOK {
+		return true
+	}
+	for _, it := range m.board {
+		if it.ID == p.change {
+			return it.State != "closed"
+		}
+	}
+	return false
+}
+
+// navBack goes back to the place before (H, ctrl+o), over the places that cannot be
+// opened any more.
+func (m *Model) navBack() tea.Cmd { return m.navStep(-1) }
+
+// navForward goes forward to the place gone back from (L).
+func (m *Model) navForward() tea.Cmd { return m.navStep(1) }
+
+func (m *Model) navStep(dir int) tea.Cmd {
+	m.syncNav()
+	n := &m.nav
+	skipped := false
+	for i := n.pos + dir; i >= 0 && i < len(n.places); i += dir {
+		if !m.canGo(n.places[i]) {
+			skipped = true
+			continue
+		}
+		n.pos = i
+		cmd := m.restore(n.places[i])
+		if skipped {
+			m.setStatus(tNavGone.In(m.lang))
+		}
+		return cmd
+	}
+	switch {
+	case skipped:
+		m.setStatus(tNavGone.In(m.lang))
+	case dir < 0:
+		m.setStatus(tNavFirst.In(m.lang))
+	default:
+		m.setStatus(tNavLatest.In(m.lang))
+	}
+	return nil
+}
+
+// navTo goes to the history's place i (enter on gh's list), staying when its change cannot
+// be opened any more.
+func (m *Model) navTo(i int) tea.Cmd {
+	n := &m.nav
+	if i < 0 || i >= len(n.places) {
+		return nil
+	}
+	if !m.canGo(n.places[i]) {
+		m.setStatus(tNavGone.In(m.lang))
+		return nil
+	}
+	n.pos = i
+	return m.restore(n.places[i])
+}
+
+// restore makes the stack show p again: the list at the bottom, then the change's overview
+// (the Model's oview), then the screen p is on (the Model's dview and pview for the diff and
+// the preview), with the cursor and the scroll it had. A row gone since is the screen's
+// first.
+func (m *Model) restore(p navPlace) tea.Cmd {
+	m.stack = m.stack[:1]
+	if p.kind == navList {
+		m.changeID, m.ov = "", nil
+		if l, ok := m.stack[0].(*listView); ok {
+			l.filter, l.filtering, l.sel, l.off = p.filter, false, p.sel, p.scroll
+			l.cursor = 0
+			l.clamp(m)
+			if rows := l.rows(m); l.cursor >= len(rows) || rows[l.cursor].item == nil || rows[l.cursor].item.ID != p.sel {
+				l.cursor, l.sel = 0, ""
+				l.clamp(m)
+			}
+		}
+		return nil
+	}
+	var cmds []tea.Cmd
+	switch {
+	case m.changeID != p.change:
+		cmds = append(cmds, m.enter(p.change))
+	case m.ov == nil:
+		cmds = append(cmds, m.loadOverview())
+	}
+	m.pushView(m.oview)
+	switch p.kind {
+	case navOverview:
+		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
+	case navThreads:
+		m.pushView(&threadsView{cur: p.cursor})
+	case navThread:
+		if p.github {
+			rv := &responseView{thread: p.thread, sec: secReply, off: p.scroll}
+			m.pushView(rv)
+			if m.ov == nil {
+				// Another change: its thread is known once the overview is read
+				// (responseReads).
+				rv.waitOv = true
+			} else {
+				cmds = append(cmds, m.markSeen(p.thread), rv.loadFix(m), rv.loadOrigin(m))
+			}
+		} else {
+			m.pushView(&threadView{thread: p.thread, off: p.scroll})
+		}
+	case navDiff, navPreview:
+		m.pushView(m.dview)
+		d := m.dview
+		if p.kind == navDiff {
+			d.want = &p
+			m.applyDiffWant()
+		}
+		cmds = append(cmds, m.loadGit(false), m.loadRange(false))
+		if p.kind == navPreview {
+			pv := m.pview
+			if pv.path != p.file {
+				pv.clear()
+				pv.path = p.file
+				pv.wantLine = p.line
+				cmds = append(cmds, m.loadPreview())
+			} else if pv.doc != nil && p.line > 0 {
+				pv.block, pv.thread = max(blockAt(pv.doc.Blocks, p.line), 0), ""
+			}
+			pv.off = p.scroll
+			m.pushView(pv)
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// responseReads starts, once the overview is read, the reads of the response screens gone
+// back to before it was (their fix's diff, the code the thread was made on, the seen mark).
+func (m *Model) responseReads() tea.Cmd {
+	var cmds []tea.Cmd
+	for _, v := range m.stack {
+		if rv, ok := v.(*responseView); ok && rv.waitOv && m.findThread(rv.thread) != nil {
+			rv.waitOv = false
+			cmds = append(cmds, m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m))
+		}
+	}
+	return tea.Batch(cmds...)
+}
+
+// applyDiffWant puts the diff on the file, the row and the scroll restore asked for, once
+// the diff is read: the file by its path (the first when it is gone), the row by its number
+// (the file's first when it is gone).
+func (m *Model) applyDiffWant() {
+	d := m.dview
+	p := d.want
+	sd := m.shown()
+	if p == nil || sd == nil {
+		return
+	}
+	d.want = nil
+	file := 0
+	found := false
+	for i := range sd.Files {
+		if sd.Files[i].Path == p.file {
+			file, found = i, true
+			break
+		}
+	}
+	m.gotoFile(file)
+	if !found {
+		return
+	}
+	if p.cursor < len(d.rows) {
+		d.cursor = p.cursor
+	}
+	d.off = p.scroll
+}
+
+// navLabel is how a place is named in the footer and in gh's list: brief is the kind
+// alone.
+func (m *Model) navLabel(p navPlace, brief bool) string {
+	word := ""
+	switch p.kind {
+	case navList:
+		word = tPlaceList.In(m.lang)
+		if !brief && p.filter != "" {
+			return word + " /" + oneLine(p.filter)
+		}
+		return word
+	case navOverview:
+		word = tPlaceOverview.In(m.lang)
+	case navThreads:
+		word = tPlaceThreads.In(m.lang)
+	case navThread:
+		word = tPlaceThread.In(m.lang)
+		if !brief {
+			return word + " " + short(p.thread)
+		}
+	case navDiff:
+		word = tPlaceDiff.In(m.lang)
+		if !brief && p.file != "" {
+			return word + " " + oneLine(p.file)
+		}
+	case navPreview:
+		word = tPlacePreview.In(m.lang)
+		if !brief && p.file != "" {
+			return word + " " + oneLine(p.file)
+		}
+	}
+	if brief {
+		return word
+	}
+	for _, it := range m.board {
+		if it.ID == p.change {
+			return word + " " + oneLine(it.Head)
+		}
+	}
+	return word
+}
+
+// navWide is the width from which the footer names the places in full.
+const navWide = 100
+
+// navHint is the footer's right side: where H and L go ("" when neither goes anywhere).
+func (m *Model) navHint(w int) string {
+	if w >= navWide {
+		if h := m.navHintOf(false); ansi.StringWidth(h) <= w/2 {
+			return h
+		}
+	}
+	return m.navHintOf(true)
+}
+
+func (m *Model) navHintOf(brief bool) string {
+	n := &m.nav
+	var back, fwd string
+	for i := n.pos - 1; i >= 0 && i < len(n.places); i-- {
+		if m.canGo(n.places[i]) {
+			back = "H ← " + m.navLabel(n.places[i], brief)
+			break
+		}
+	}
+	for i := n.pos + 1; i < len(n.places); i++ {
+		if m.canGo(n.places[i]) {
+			fwd = "L → " + m.navLabel(n.places[i], brief)
+			break
+		}
+	}
+	switch {
+	case back != "" && fwd != "":
+		return back + " ・ " + fwd
+	case back != "":
+		return back
+	}
+	return fwd
+}

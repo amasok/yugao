@@ -52,6 +52,9 @@ type responseView struct {
 	fixBusy string
 	fixErr  string
 	origin  *readmodel.OriginCode // the code the thread was made on (nil while it is read)
+	// waitOv: gone back to (nav.go) before its change's overview was read; the reads above
+	// start once it is (Model.responseReads).
+	waitOv bool
 }
 
 func (*responseView) asksAgent() {}
@@ -63,8 +66,8 @@ func (rv *responseView) keys(m *Model) string { return m.respKeys(m.findThread(r
 func (*responseView) help(*Model) []string {
 	return []string{
 		" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
-		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]/[ 次・前のスレッド",
-		"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・g/G スクロール",
+		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]u/[u・]r/[r 次・前のスレッド",
+		"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・gg/G スクロール",
 	}
 }
 
@@ -646,7 +649,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
 		s += "  F 修正の差分を全部"
 	}
-	return s + "  ]/[ 次・前  m 整形 / 生  o GitHub で開く  " + m.askKey() + "  q 戻る"
+	return s + "  ]u/[u 次・前  m 整形 / 生  o GitHub で開く  " + m.askKey() + "  q 戻る"
 }
 
 // step moves to the next (d 1) or the previous (d -1) GitHub thread, in place.
@@ -694,7 +697,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	case "ctrl+b":
 		rv.off = max(rv.off-page, 0)
 		return nil
-	case "g":
+	case "home":
 		rv.off = 0
 		return nil
 	case "G":
@@ -703,9 +706,11 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	case "m":
 		toggleRaw[*responseView](m)
 		return nil
-	case "]":
+	// ]u・]r: the next GitHub thread, as ] was (the new replies and the ones awaiting the
+	// user come with the comments' tab, tasks.md 2.5).
+	case "]u", "]r":
 		return rv.step(m, 1)
-	case "[":
+	case "[u", "[r":
 		return rv.step(m, -1)
 	}
 	if th == nil {

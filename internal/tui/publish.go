@@ -525,6 +525,15 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 	return out
 }
 
+// grab takes the keys while a name is typed on the + line: its letters are not the keys
+// that move (H, L, g, motion.go).
+func (ps *pubView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if ps.add == nil || ps.busy {
+		return nil, false
+	}
+	return ps.key(m, k.String()), true
+}
+
 func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	if ps.busy {
 		return nil // approving: what comes of it closes the screen
@@ -800,7 +809,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if m.linkProposed() {
-			m.setStatus("取り込みの承認待ちです。L で確かめてください")
+			m.setStatus("取り込みの承認待ちです。B で確かめてください")
 			return nil, true
 		}
 		if ov.Turn == "agent" {

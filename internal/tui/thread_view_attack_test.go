@@ -119,7 +119,7 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	all := rv.respLines(m, *m.findThread(rv.thread), max(m.width, 20))
 	room := m.room(rv.keys(m))
 	// Above the top.
-	for _, k := range []string{"k", "up", "ctrl+u", "ctrl+b", "g"} {
+	for _, k := range []string{"k", "up", "ctrl+u", "ctrl+b", "home"} {
 		keyCmd(m, k)
 		if rv.off != 0 {
 			t.Fatalf("%s at the top: off %d", k, rv.off)
@@ -152,6 +152,7 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	if rv.off != len(all)-room {
 		t.Errorf("j past the end: off %d", rv.off)
 	}
+	keyCmd(m, "g")
 	keyCmd(m, "g")
 	if rv.off != 0 {
 		t.Errorf("g: off %d", rv.off)
@@ -260,10 +261,12 @@ func TestAttackStackedResponsesKeepTheirOwn(t *testing.T) {
 	}
 	// ] on the top screen moves it in place and leaves the other thread of the stack.
 	keyCmd(m, "[")
+	keyCmd(m, "u")
 	if b.thread != "th_ghfirst0001" || a.thread != "th_ghfirst0001" {
 		t.Errorf("[: a %q b %q", a.thread, b.thread)
 	}
 	keyCmd(m, "[")
+	keyCmd(m, "r")
 	if !strings.Contains(m.status, "ここが端です") {
 		t.Errorf("[ at the start: status %q", m.status)
 	}
@@ -278,13 +281,16 @@ func TestAttackResponseStepAndTabEdges(t *testing.T) {
 	rv.sec = secLocal
 	rv.off = 5
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	if rv.thread != "th_ghsecond002" || rv.sec != secLocal || rv.off != 0 {
 		t.Errorf("]: thread %q sec %d off %d", rv.thread, rv.sec, rv.off)
 	}
 	// The thread has vanished: ] and [ do nothing and do not panic.
 	m.ov.Threads = nil
 	keyCmd(m, "]")
+	keyCmd(m, "u")
 	keyCmd(m, "[")
+	keyCmd(m, "u")
 	keyCmd(m, "tab")
 	keyCmd(m, "e")
 	keyCmd(m, "r")

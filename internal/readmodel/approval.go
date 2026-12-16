@@ -86,7 +86,7 @@ func ScreenKey(kind string) string {
 	case ScreenEdit:
 		return "E"
 	case ScreenLink:
-		return "L"
+		return "B"
 	}
 	return "S"
 }

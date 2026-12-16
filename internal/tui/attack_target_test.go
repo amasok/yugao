@@ -47,7 +47,7 @@ func realModel(t *testing.T, f *fixture) *Model {
 
 // cursorTo puts the cursor on the line of code with text (by the keys j and k).
 func cursorTo(m *Model, text string) {
-	press(m, "g")
+	press(m, "g", "g")
 	for i := 0; i < 100; i++ {
 		d := m.dview
 		if r := d.rows[d.cursor]; r.kind == rowLine && string(r.line.Text) == text {
@@ -123,7 +123,7 @@ func TestEveryTargetIsAccepted(t *testing.T) {
 			if _, _, _, _, bad := m.lineTarget(); bad == "" {
 				t.Errorf("%s: a line target on the folded file", file.Path)
 			}
-			press(m, "g", "enter")
+			press(m, "g", "g", "enter")
 		}
 		rows := m.dview.rows
 		for i := range rows {
@@ -264,7 +264,7 @@ func TestEmptyDiff(t *testing.T) {
 	rr.waitFor("差分がありません")
 	rr.key("c")
 	rr.waitFor("差分の行の上で c")
-	rr.key("n", "N", "V", "j", "k", "G", "g", "enter", "z", "]", "[", "f", "j", "k", "G", "g", "enter", "q")
+	rr.key("n", "N", "V", "j", "k", "G", "g", "g", "enter", "z", "}", "{", "f", "j", "k", "G", "g", "g", "enter", "q")
 	rr.key("C")
 	rr.waitFor("全体のコメント")
 	rr.typeText("全体")

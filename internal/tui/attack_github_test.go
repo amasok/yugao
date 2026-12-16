@@ -84,7 +84,7 @@ func TestAttackRateLimitRest(t *testing.T) {
 		return n
 	}
 	before := asked()
-	r.key("g")
+	r.key("r")
 	time.Sleep(300 * time.Millisecond)
 	if after := asked(); after != before {
 		t.Errorf("GitHub was asked %d more times while resting", after-before)

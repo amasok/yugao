@@ -43,7 +43,7 @@ var (
 	tSyncCannot       = i18n.New("取り込めません: %s", "cannot sync: %s")
 	tSyncTimedOut     = i18n.New("取り込めませんでした: 時間切れ", "could not sync: out of time")
 	tSyncRateLimited  = i18n.New("取り込めませんでした: GitHub の上限に達しました", "could not sync: GitHub's rate limit was reached")
-	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて L で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with L")
+	tSyncUnlinked     = i18n.New("取り込めません: PR の結び付きが確かめられません。%s で開いて B で結び直してください", "cannot sync: the link to the pull request cannot be confirmed; open %s and link it again with B")
 	tSyncFailed       = i18n.New("取り込めませんでした: %s", "could not sync: %s")
 	tOneRepo          = i18n.New("1 つのリポジトリの画面では登録しません", "the view of one repository registers nothing")
 	tMissingLocal     = i18n.New("手元にありません", "not found locally")
@@ -89,8 +89,8 @@ var (
 	tLinkRepoDiffers  = i18n.New("このリポジトリは案の PR のリポジトリと違います", "this repository is not the proposed pull request's")
 	tLinkUnregistered = i18n.New("このリポジトリの GitHub の名前を確かめられないので、取り込みの案の PR を読めません。横断の画面でこのリポジトリを GitHub の名前とともに登録してください",
 		"the GitHub name of this repository cannot be confirmed, so the proposed pull request is not read; register this repository with its GitHub name in the cross-repo view")
-	tLinkNoReader = i18n.New("この入り口では取り込みの案の PR を読めません。TUI の L で確かめてください",
-		"the proposed pull request is not read from this entry point; check it with L in the TUI")
+	tLinkNoReader = i18n.New("この入り口では取り込みの案の PR を読めません。TUI の B で確かめてください",
+		"the proposed pull request is not read from this entry point; check it with B in the TUI")
 	tNotLinkedByProposal = i18n.New("承認した取り込みの案で結んだ変更ではありません", "the change was not linked by an approved link proposal")
 	tNoSigner            = i18n.New("この入り口からは PR を結べません", "pull requests cannot be linked from this entry point")
 	tNoOpenPROf          = i18n.New("%s → %s の%w", "%s → %s: %w")

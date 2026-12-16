@@ -344,6 +344,15 @@ func (ss *sendView) lines(m *Model, w, room int) []string {
 // j/k past the rows scroll).
 func (s *sendView) selMoved() bool { return !s.showDiff }
 
+// grab takes the keys while a name is typed on the + line: its letters are not the keys
+// that move (H, L, g, motion.go).
+func (ss *sendView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
+	if ss.add == nil || ss.busy {
+		return nil, false
+	}
+	return ss.key(m, k.String()), true
+}
+
 func (ss *sendView) key(m *Model, s string) tea.Cmd {
 	if ss.busy {
 		return nil

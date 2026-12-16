@@ -55,6 +55,9 @@ type diffState struct {
 type diffView struct {
 	diffState
 	rng rangeState
+	// want is the place the history went back to, put on once the diff is read
+	// (Model.applyDiffWant; nil: none).
+	want *navPlace
 }
 
 func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
@@ -356,7 +359,7 @@ func (*diffView) keys(m *Model) string { return m.withAsk(m.diffKeysBase()) }
 
 func (*diffView) help(*Model) []string {
 	return []string{
-		" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  g/G 先頭/末尾  n/N ファイル  ]/[ スレッド",
+		" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  gg/G 先頭/末尾  :42 右の 42 行  n/N ファイル  }/{ スレッド",
 		"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
 		"            f ファイル一覧  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
@@ -367,7 +370,7 @@ func (m *Model) diffKeysBase() string {
 	if m.dview.rng.mode == app.RangeThread {
 		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
 	}
-	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  ]/[ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
 	if m.ov != nil && isTheirs(m.ov.BoardItem) {
 		keys += "  W GitHub に送る行の下書き"
 	}
@@ -561,7 +564,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.cursor = d.moveTo(room)
 	case "ctrl+b":
 		d.cursor = d.moveTo(-room)
-	case "g", "home":
+	case "home":
 		d.cursor = d.moveTo(-len(d.rows))
 	case "G", "end":
 		d.cursor = d.moveTo(len(d.rows))
@@ -576,9 +579,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		m.gotoFile(next)
-	case "]", "[":
+	case "}", "{":
 		step := 1
-		if s == "[" {
+		if s == "{" {
 			step = -1
 		}
 		for i := d.cursor + step; i >= 0 && i < len(d.rows); i += step {
@@ -639,7 +642,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 
 // gotoFile shows file i of the diff from its top.
 func (m *Model) gotoFile(i int) {
-	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor = i, 0, 0, -1
+	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor, m.dview.want = i, 0, 0, -1, nil
 	m.dview.build(m)
 }
 
@@ -801,7 +804,9 @@ func (fv *filesView) key(m *Model, s string) tea.Cmd {
 		fv.cur = min(fv.cur+1, max(n-1, 0))
 	case "k", "up":
 		fv.cur = max(fv.cur-1, 0)
-	case "g":
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		fv.cur = pageMove(fv.cur, n, m.room(fv.keys(m)), s)
+	case "home":
 		fv.cur = 0
 	case "G":
 		fv.cur = max(n-1, 0)

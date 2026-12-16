@@ -57,12 +57,12 @@ The message is 「GitHub のリポジトリではありません」. A PR cannot
 
 ### "The PR link cannot be confirmed"
 
-The message is 「PR の結び付きが確かめられません。概要の L で結び直してください」 ("The PR link cannot be confirmed. Link it again with L on the overview"). The signature on the link between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes linked on another computer, and changes whose DB was rewritten. `L` on the overview looks for an open PR with the same head and base branches and links it again ([Linking an existing PR](tui.md#linking-an-existing-pr-l-and-starting-from-a-pr-n)).
+The message is 「PR の結び付きが確かめられません。概要の B で結び直してください」 ("The PR link cannot be confirmed. Link it again with B on the overview"). The signature on the link between the local change and its PR does not match. This happens for changes whose PR was opened by the stage-1 version, changes linked on another computer, and changes whose DB was rewritten. `B` on the overview looks for an open PR with the same head and base branches and links it again ([Linking an existing PR](tui.md#linking-an-existing-pr-b-and-starting-from-a-pr-n)).
 
 ### Pulling in pauses or is refused
 
-- 「GitHub の上限のため n 分休みます」 ("pausing n minutes for GitHub's limits"): GitHub returned a rate limit (429, secondary limits). Automatic pull-ins, `g` and `sync_reviews` pause, starting at 1 minute and doubling up to 15 minutes. It recovers if you wait.
-- 「取り込みの上限です。n 分後に」 ("pull-in limit reached; try in n minutes"): the agent's `sync_reviews` is limited to 30 an hour across all repositories. The TUI's `g` is not counted.
+- 「GitHub の上限のため n 分休みます」 ("pausing n minutes for GitHub's limits"): GitHub returned a rate limit (429, secondary limits). Automatic pull-ins, manual ones (`r`, `ctrl+r`) and `sync_reviews` pause, starting at 1 minute and doubling up to 15 minutes. It recovers if you wait.
+- 「取り込みの上限です。n 分後に」 ("pull-in limit reached; try in n minutes"): the agent's `sync_reviews` is limited to 30 an hour across all repositories. The TUI's `r` and `ctrl+r` are not counted.
 - 「大きいので一部だけ取り込みました」 ("it was large, so only part was pulled in"): a limit of one pull-in (2,000 threads and so on) was hit. What could be read has been copied.
 
 More is in [Pulling in](github.md#pulling-in-reading-github) and [sync_reviews](mcp.md#sync_reviews).
@@ -189,7 +189,7 @@ git for-each-ref --format='delete %(refname)' refs/yugao/ | git update-ref --std
 ```
 
 - Approved operations that have not been sent are deleted too. PRs and replies already on GitHub stay as they are.
-- If you start reviewing again after this, changes with opened PRs are no longer visible to yugao. To continue, link the PR again with `N` in the list (start from a PR) or `L` on the overview of a newly started change.
+- If you start reviewing again after this, changes with opened PRs are no longer visible to yugao. To continue, link the PR again with `N` in the list (start from a PR) or `B` on the overview of a newly started change.
 
 ### Going back to an earlier version
 
@@ -197,7 +197,7 @@ Once the store format has been migrated, an older yugao cannot open it. Stop eve
 
 ### Recreating the approval key
 
-If you delete `approval.key`, a new one is created at the next approval. Approvals signed with the previous key that have not been sent are held with 「承認の署名が合いません」 (the approval signature does not match), and PR links can no longer be confirmed either (link them again with `L` on the overview). Keep the key outside the repository (a key inside the repository is not used).
+If you delete `approval.key`, a new one is created at the next approval. Approvals signed with the previous key that have not been sent are held with 「承認の署名が合いません」 (the approval signature does not match), and PR links can no longer be confirmed either (link them again with `B` on the overview). Keep the key outside the repository (a key inside the repository is not used).
 
 ### Redoing the cross-repository screen registrations
 
