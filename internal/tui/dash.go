@@ -53,13 +53,15 @@ type DashModel struct {
 	// res are the requests' results read, by repository and change (dash_results.go);
 	// canceled the requests c canceled here, till they are read so.
 	res      map[string]*dashRes
+	resStamp map[string]string // by repository, its store's stamp last read for res
 	canceled map[string]bool
 }
 
 func newDash() *DashModel {
 	return &DashModel{sec: readmodel.DashReview, order: map[readmodel.DashSection][]string{},
 		sel: map[readmodel.DashSection]string{}, alt: map[readmodel.DashSection]bool{}, live: true,
-		filters: map[readmodel.DashSection]dashFilter{}, res: map[string]*dashRes{}, canceled: map[string]bool{}}
+		filters: map[readmodel.DashSection]dashFilter{}, res: map[string]*dashRes{}, resStamp: map[string]string{},
+		canceled: map[string]bool{}}
 }
 
 // onDashOf reports whether the dashboard is shown narrowed to the one repository key.

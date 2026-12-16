@@ -125,7 +125,7 @@ func TestAttackResultsEndedRowsNeverWrite(t *testing.T) {
 			cr.Requests[i].Waiting = 0
 		}
 		c.repos[hereKeyAPI] = cr
-		runAll(c, c.dashResSync())
+		runAll(c, c.dashResSync(false))
 		resCursorOn(t, c, "th_a")
 		for _, k := range []string{"a", "x"} {
 			press2(c, k)
@@ -153,7 +153,7 @@ func TestAttackResultsCursorBackOnRequest(t *testing.T) {
 		cr.Requests[i].UpdatedAt = cr.Requests[i].UpdatedAt.Add(1)
 	}
 	c.repos[hereKeyAPI] = cr
-	runAll(c, c.dashResSync())
+	runAll(c, c.dashResSync(false))
 	rows := c.dashRows()
 	r := rows[c.dash.cursor(rows)]
 	if r.Kind != readmodel.DashRequest || r.Request.ID != resReqA {
@@ -185,7 +185,7 @@ func TestAttackResultsManyAndHostile(t *testing.T) {
 			cr.Requests[i].UpdatedAt = cr.Requests[i].UpdatedAt.Add(1)
 		}
 		c.repos[hereKeyAPI] = cr
-		runAll(c, c.dashResSync())
+		runAll(c, c.dashResSync(false))
 		n := 0
 		for _, r := range c.dashRows() {
 			if r.Kind == readmodel.DashResult && r.Request.ID == resReqA {
@@ -244,12 +244,12 @@ func TestAttackResultsNotReadAgainWhileUnchanged(t *testing.T) {
 	// (the preview reads its own screen too: only the results' read counts, so count at
 	// the dashResSync's command)
 	for range 5 {
-		if cmd := c.dashResSync(); cmd != nil {
+		if cmd := c.dashResSync(false); cmd != nil {
 			t.Fatalf("results read again with the requests unchanged")
 		}
 	}
 	press2(c, "s")
-	if cmd := c.dashResSync(); cmd != nil {
+	if cmd := c.dashResSync(false); cmd != nil {
 		t.Errorf("results read again after the sort changed (the marks follow the order)")
 	}
 }

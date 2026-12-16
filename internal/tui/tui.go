@@ -457,6 +457,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ovSeq = msg.seq
 		if msg.err != nil {
+			// What was to be done once it is read is dropped: a later reading of it is no
+			// longer what the dashboard asked for.
+			m.afterOv, m.afterOvID = nil, ""
 			m.setErr(msg.err)
 			return m, nil
 		}

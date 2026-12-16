@@ -604,7 +604,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync())
+	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick))
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {

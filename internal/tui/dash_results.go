@@ -43,6 +43,9 @@ var (
 	tDashNoRequest    = i18n.New("ほかに頼んだことはありません", "no other request")
 	tDashNoSend       = i18n.New("この行には送る前の確認がありません", "this row has no confirmation to send")
 	tDashSendSection  = i18n.New("送り出し", "sending")
+	tDashResMore      = i18n.NewN("ほか %d は出していません", "%d more not shown", "%d more not shown")
+	tDashResNoStore   = i18n.New("このリポジトリの store を開けません", "this repository's store cannot be opened")
+	errDashResNoRead  = i18n.Errorf(tDashResNoStore)
 )
 
 // dashResultsMax is how many results of one request are shown.
@@ -52,14 +55,17 @@ const dashResultsMax = 50
 type dashRes struct {
 	mark, busy string // the requests' reading the results are of, and the one being read
 	items      map[string][]readmodel.DashResultItem
+	more       map[string]int // by request, the results past dashResultsMax not shown
 	err        string
 	notOpen    bool // the repository's store is not to be opened (peekable)
 }
 
 // dashResMsg is the end of reading a change's results.
 type dashResMsg struct {
+	gen     int
 	k, mark string
 	items   map[string][]readmodel.DashResultItem
+	more    map[string]int
 	err     error
 }
 
@@ -85,7 +91,10 @@ func resultRequestID(id string) (string, bool) {
 
 // dashResSync reads again the results of the changes whose requests the stores' reading
 // changed, while section 4 is shown.
-func (c *CrossModel) dashResSync() tea.Cmd {
+// A write that moves none of the requests (a draft sent, deleted or rewritten) is seen by
+// the store's stamp, read every 2 seconds (tick) as the preview's (peekSync), or by the
+// data version the screen of the repository started in reads.
+func (c *CrossModel) dashResSync(tick bool) tea.Cmd {
 	d := c.dash
 	if d == nil || c.page != pageDash || c.inner != nil || d.sec != readmodel.DashApprovals {
 		return nil
@@ -98,6 +107,9 @@ func (c *CrossModel) dashResSync() tea.Cmd {
 			continue
 		}
 		k := resKey(r.Key, r.ChangeID)
+		if _, ok := where[k]; !ok {
+			marks[k] = c.dashResStamp(r.Key, tick)
+		}
 		marks[k] += fmt.Sprint(q.ID, q.State, q.Waiting, q.UpdatedAt.UnixNano(), ";")
 		where[k] = [2]string{r.Key, r.ChangeID}
 	}
@@ -123,19 +135,39 @@ func (c *CrossModel) dashResSync() tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
+// dashResStamp is what tells a write to repository key's store: the data version its
+// screen read (the repository started in), else its store's stamp, read again on tick.
+func (c *CrossModel) dashResStamp(key string, tick bool) string {
+	if c.isHere(key) {
+		if c.here != nil {
+			return fmt.Sprint("dv", c.here.dv, ";")
+		}
+		return ""
+	}
+	if c.opt.Stamp == nil {
+		return ""
+	}
+	if s, ok := c.dash.resStamp[key]; ok && !tick {
+		return s
+	}
+	s := c.opt.Stamp(key) + ";"
+	c.dash.resStamp[key] = s
+	return s
+}
+
 // dashResLoad reads the results of change id of repository key (its store opened only for
-// it, as the preview's).
+// it, as the preview's), stopped as the other readings are when a repository is gone into.
 func (c *CrossModel) dashResLoad(key, id, mark string) tea.Cmd {
 	var q Reads
 	if c.isHere(key) && c.opt.Here.Options.Query != nil {
 		q = c.opt.Here.Options.Query
 	}
-	peek, ctx := c.opt.Peek, c.ctx
+	peek, ctx, gen := c.opt.Peek, c.bg, c.gen
 	return func() tea.Msg {
-		msg := dashResMsg{k: resKey(key, id), mark: mark}
+		msg := dashResMsg{gen: gen, k: resKey(key, id), mark: mark}
 		if q == nil {
 			if peek == nil {
-				msg.err = errDashNoCancel
+				msg.err = errDashResNoRead
 				return msg
 			}
 			opt, closeFn, err := peek(ctx, key)
@@ -147,28 +179,29 @@ func (c *CrossModel) dashResLoad(key, id, mark string) tea.Cmd {
 				defer closeFn()
 			}
 			if q = opt.Query; q == nil {
-				msg.err = errDashNoCancel
+				msg.err = errDashResNoRead
 				return msg
 			}
 		}
-		msg.items, msg.err = dashReadResults(ctx, q, id)
+		msg.items, msg.more, msg.err = dashReadResults(ctx, q, id)
 		return msg
 	}
 }
 
-// dashReadResults are the results of change id's requests, by request.
-func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]readmodel.DashResultItem, error) {
+// dashReadResults are the results of change id's requests, by request, and how many of
+// each are past dashResultsMax.
+func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]readmodel.DashResultItem, map[string]int, error) {
 	ov, err := q.Overview(ctx, me, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ds, err := q.Drafts(ctx, me, id)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	ms, err := q.Messages(ctx, me, id, "")
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	first := map[string]readmodel.Comment{}
 	for _, th := range ov.Threads {
@@ -176,11 +209,13 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 			first[th.ID] = th.Comments[0]
 		}
 	}
-	out := map[string][]readmodel.DashResultItem{}
+	out, more := map[string][]readmodel.DashResultItem{}, map[string]int{}
 	add := func(req string, it readmodel.DashResultItem) {
 		if len(out[req]) < dashResultsMax {
 			out[req] = append(out[req], it)
+			return
 		}
+		more[req]++
 	}
 	for _, d := range ds.Drafts {
 		if d.Request == "" {
@@ -204,7 +239,7 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		add(m.Request, readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
 			State: "discarded"})
 	}
-	return out, nil
+	return out, more, nil
 }
 
 // gotDashRes keeps the results read, when they are of the reading wanted.
@@ -216,9 +251,14 @@ func (c *CrossModel) gotDashRes(msg dashResMsg) {
 	if s == nil || s.busy != msg.mark {
 		return
 	}
-	s.busy, s.mark, s.items, s.err = "", msg.mark, msg.items, ""
+	s.busy = ""
+	if msg.gen != c.gen {
+		// Read before a repository was gone into (and stopped): read again when wanted.
+		return
+	}
+	s.mark, s.items, s.more, s.err = msg.mark, msg.items, msg.more, ""
 	if msg.err != nil {
-		s.items, s.err = nil, termsafe.ErrorText(msg.err).String()
+		s.items, s.more, s.err = nil, nil, termsafe.ErrorText(msg.err).String()
 	}
 }
 
@@ -424,6 +464,8 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		}
 		switch s := c.dash.res[resKey(r.Key, r.ChangeID)]; {
 		case s == nil:
+		case s.more[q.ID] > 0:
+			parts = append(parts, tDashResMore.N(l, s.more[q.ID], s.more[q.ID]))
 		case s.notOpen:
 			parts = append(parts, tDashResNotOpen.In(l))
 		case s.err != "":
