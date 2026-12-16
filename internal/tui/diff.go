@@ -456,9 +456,19 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
 	}
 	dw := m.diffWidth(w)
+	var pointed map[int]bool
+	if !m.inRange() { // (the lines are the head's in the whole change's diff only)
+		pointed = m.agentPointed(m.diffFile().Path)
+	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		s := renderRow(d.rows[i], i == d.cursor, d.anchor >= 0 && i >= lo && i <= hi, dw)
+		r := d.rows[i]
+		sel := d.anchor >= 0 && i >= lo && i <= hi
+		s := renderRow(r, i == d.cursor, sel, dw)
+		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
+			// A line an agent pointed at (design-agent.md): on a purple ground.
+			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
+		}
 		if d.sentRow(d.rows[i]) {
 			// A comment the screen to send had selected (R6-2): on a blue ground.
 			s = stSendMark.Render(fitStyled(ansi.Strip(s), dw))

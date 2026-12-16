@@ -131,6 +131,9 @@ type options struct {
 
 	// mcpLog is where MCPRepos writes its lines for the user (WithMCPLog; nil: nowhere).
 	mcpLog io.Writer
+
+	// peek: OpenPeek's services, the reads and the answers to the proposals only.
+	peek bool
 }
 
 // hooked gives s the test's hook f (beforeApply), when there is one.
@@ -344,6 +347,10 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			s.localBase = remote
 		}
 	}
+	if o.peek {
+		// The dashboard's preview: no sync, no publishing, no fast-forward.
+		return s, nil
+	}
 	if o.agent {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
@@ -380,6 +387,18 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
 	return s, nil
+}
+
+// OpenPeek is Open for the dashboard's preview (openspec/changes/tui-redesign
+// design-dashboard.md 5 章): the store only when it is there and of this build's version
+// (store.OpenExisting: never made nor migrated; another version is store.ErrVersion), and
+// only Review and Query: the preview reads the change and git, and writes nothing but the
+// user's answers to the agents' proposals (accept, edit, throw away). No Sync, Publish nor
+// FastForward: nothing is read from GitHub nor sent to it.
+func OpenPeek(ctx context.Context, dir string, opts ...Option) (*Services, error) {
+	return Open(ctx, dir, append(opts, WithoutMigrate(), func(o *options) {
+		o.peek, o.agent, o.migrate, o.createNew, o.existingOrNew = true, false, false, false, false
+	})...)
 }
 
 // OpenMCP is Open for the MCP server (an agent's entry point): Publish is nil, and Sync

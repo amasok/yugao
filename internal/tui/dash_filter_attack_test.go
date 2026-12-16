@@ -430,8 +430,9 @@ func TestDashPreviewTabs(t *testing.T) {
 	}
 	c.dash.tab = tabOverview
 	rpress(c, "g", "T")
-	if c.dash.tab != tabSpec {
-		t.Errorf("gT from overview = %v, want openspec", c.dash.tab)
+	// The agent tab is previewed too (stage 9b).
+	if c.dash.tab != tabAgent {
+		t.Errorf("gT from overview = %v, want agent", c.dash.tab)
 	}
 	// Not imported: the other tabs say so, enter opens the overview.
 	c.dash.sec, c.dash.tab = readmodel.DashReview, tabComments

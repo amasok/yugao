@@ -173,6 +173,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		ConfigFile:   homeShort(cs.ConfigFile(), cs.Home),
 		Version:      wire.StoreVersion(),
 		Enter:        enterFunc(cs, theme, extra...),
+		Peek:         peekFunc(cs, theme, extra...),
 		StartPlanned: plannedFunc(cs, theme, extra...),
 		StartMine:    mineFunc(cs, theme, extra...),
 		Stamp:        cs.Stamp,
@@ -314,6 +315,33 @@ func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option
 			return fail(err)
 		}
 		return repoOptions(s, theme), s.Close, nil
+	}
+}
+
+// peekFunc opens a registered repository for the dashboard's preview (wire.OpenPeek):
+// its store only when it is there and of this version, the reads and the answers to the
+// agents' proposals only.
+func peekFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name string) (tui.Options, func() error, error) {
+		fail := func(err error) (tui.Options, func() error, error) {
+			return tui.Options{}, nil, errors.New(cs.EnterError(name, false, err))
+		}
+		dir, common, err := cs.Repo(name)
+		if err != nil {
+			return fail(err)
+		}
+		s, err := wire.OpenPeek(ctx, dir, append([]wire.Option{wire.WithCommonDir(common)}, extra...)...)
+		if err != nil {
+			return fail(err)
+		}
+		o := tui.Options{Lang: theme.lang, Theme: theme.theme, RunEditor: editorRunner(theme.editor, theme.env), EditorRefused: theme.editorRefused}
+		if s.Review != nil {
+			o.Review = s.Review
+		}
+		if s.Query != nil {
+			o.Query = s.Query
+		}
+		return o, s.Close, nil
 	}
 }
 

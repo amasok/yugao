@@ -12,9 +12,10 @@ import (
 
 // The dashboard's preview (openspec/changes/tui-redesign design-dashboard.md 5 章; stage
 // 8): its tabs, as the review screen's (tabs.go), changed by gt and gT, and enter opens the
-// review screen on the tab shown. The dashboard reads the stores' counts only (6 章), so
-// a tab shows what the row has of it; a pull request not imported yet has its summary only,
-// the other tabs saying enter imports it.
+// review screen on the tab shown. The tabs other than the overview show the change read by
+// dash_peek.go (stage 9b); when its store is not to be opened (another version, a bare
+// repository), a tab shows the counts of the stores' reading (6 章). A pull request not imported yet has its summary
+// only, the other tabs saying enter imports it.
 
 var (
 	tDashPrevNotInTab = i18n.New("開くと取り込みます (enter)", "enter imports it to show this")
@@ -45,9 +46,8 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	return cmd
 }
 
-// dashTabOpen reports whether the preview shows tab k: the agent tab is not previewed yet
-// (tasks.md stage 9b).
-func dashTabOpen(k tabKind) bool { return tabOpen(k) && k != tabAgent }
+// dashTabOpen reports whether the preview shows tab k.
+func dashTabOpen(k tabKind) bool { return tabOpen(k) }
 
 // dashTabStep is gt (next) and gT: the preview's next tab with content, round.
 func (c *CrossModel) dashTabStep(next bool) {
@@ -82,6 +82,9 @@ func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
 				t += " " + itoa(n)
 			}
 		}
+		if k == tabAgent && r.Imported() && !r.Many && r.Proposals > 0 {
+			t += " " + itoa(r.Proposals)
+		}
 		if k == c.dash.tab {
 			t = stCursor.Render(t)
 		} else if !r.Imported() && k != tabOverview {
@@ -111,6 +114,12 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	out = append(out, " "+cut(head, w-1), c.dashTabBar(r, w), "")
 	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
 	tab := c.dash.tab
+	// The tab's body as the review screen's (dash_peek.go), when the change can be read:
+	// the room left less the 2 lines of enter's.
+	if body := c.peekBody(r, tab, w, max(c.dashRoom()-1, 3)); body != nil {
+		out = append(out, body...)
+		return append(out, "", stDim.Render(" "+cut(tDashPrevOpenTab.In(l), w-1)))
+	}
 	switch {
 	case tab == tabOverview:
 		if r.Head != "" {
@@ -169,6 +178,8 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		line(tDashPrevBase.F(l, oneLine(r.Head)))
 	case tab == tabSpec:
 		line(tDashPrevSpec.In(l))
+	case tab == tabAgent && !r.Many:
+		line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
 	}
 	enter := tDashPrevEnter.In(l)
 	if tab != tabOverview && r.Imported() {

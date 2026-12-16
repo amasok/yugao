@@ -234,9 +234,20 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		case p == "g" && (s == "t" || s == "T"):
 			c.dashTabStep(s == "t")
 			return nil
+		case (p == "]" || p == "[") && s == "p" && len(rows) > 0:
+			// The agent tab's next and previous proposal.
+			cmd, _ := c.peekKey(rows[cur], p+s)
+			return cmd
 		case p == "g":
 			// g alone: GitHub read again, then the key as it is.
 			return tea.Batch(c.dashReadGitHub(), c.dashKey(s))
+		}
+	}
+	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 {
+		// On the preview's agent tab: the proposal accepted, edited or thrown away, as on
+		// the review screen's (design-dashboard.md 5 章).
+		if cmd, ok := c.peekKey(rows[cur], s); ok {
+			return cmd
 		}
 	}
 	move := func(i int) {
@@ -467,6 +478,12 @@ func (c *CrossModel) renderDash() string {
 	d := c.dash
 	if d.pick != nil {
 		return c.renderDashPick()
+	}
+	if c.peekTyping() {
+		// The input of e on the preview's agent tab, as the review screen draws it.
+		pm := c.peek.m
+		pm.width, pm.height = max(c.width, 20), max(c.height, 5)
+		return pm.render()
 	}
 	w := max(c.width, 20)
 	all := c.dashAll()
