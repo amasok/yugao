@@ -872,10 +872,10 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 		r.set(!r.selected())
 	case "+":
-		// Everything that may go in, but an agent's proposal (one at a time with space,
-		// decision 5) and a memo left out before (space puts one back).
+		// Everything that may go in, the memos too, but an agent's proposal (one at a time
+		// with space, decision 5; design-send.md 2.1).
 		for _, r := range rows {
-			if r.who == nil && !r.proposal() && !r.memo() && ss.blocked(r) == "" {
+			if r.who == nil && !r.proposal() && ss.blocked(r) == "" {
 				r.set(true)
 			}
 		}
@@ -1007,6 +1007,12 @@ func (nv *sendAllView) carry(old *sendAllView) {
 // jump goes to row r's line on the diff (R6-2): the screen is kept (Model.sendKept) and the
 // history has it, so that H comes back to it as it was.
 func (ss *sendAllView) jump(m *Model, r sendRow) tea.Cmd {
+	if ss.loading {
+		// The screen read again would come back on the diff: wait for it (its choices
+		// are carried over to it).
+		m.setStatus(readingAgain)
+		return nil
+	}
 	path, line := "", 0
 	switch {
 	case r.item != nil && r.kind == sendLine:
@@ -1046,12 +1052,37 @@ type sendJump struct {
 	nth, of int
 }
 
-// gotRespPrep and gotReviewPrep put the screen read in place of the one on show (or open it).
+// sendShown is the screen to send on the stack, or the one left for the diff (R6-2) of
+// change id: the one a read again replaces.
+func (m *Model) sendShown(id string) *sendAllView {
+	if v := viewOf[*sendAllView](m); v != nil {
+		return v
+	}
+	if k := m.sendKept; k != nil && k.changeID() == id {
+		return k
+	}
+	return nil
+}
+
+// gotSendPrep puts the screen read in place of the one on show (or open it).
 func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) tea.Cmd {
 	if id != m.changeID {
 		return nil
 	}
 	old := viewOf[*sendAllView](m)
+	if kept := m.sendKept; old == nil && kept != nil && kept.changeID() == id {
+		// A read that comes in while the screen is left for the diff (R6-2): it stays left,
+		// as read now, with the choices made on it; H brings it back.
+		if err != nil {
+			kept.loading, kept.reads = false, 0
+			return nil
+		}
+		nv.reads = max(kept.reads-1, 0)
+		nv.loading = nv.reads > 0
+		nv.carry(kept)
+		m.sendKept = nv
+		return nil
+	}
 	if err != nil {
 		if old != nil {
 			m.drop(old)

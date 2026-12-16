@@ -226,6 +226,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 					item.CanSend, item.Why = false, why
 				}
 				item.Selected = item.CanSend && r.Picked && picked < outbox.MaxReviewLines
+				item.Capped = item.CanSend && r.Picked && !item.Selected
 				if item.Selected {
 					picked++
 				}

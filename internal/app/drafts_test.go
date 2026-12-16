@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -84,6 +85,35 @@ func TestDraftsSettleOnReview(t *testing.T) {
 	}
 	if d := w.draftOf(t, ths["a4"]); d == nil || d.Picked || d.Memo {
 		t.Errorf("the proposal left out again: %+v", d)
+	}
+}
+
+// A line left out to begin with only because a review takes 50 lines at most is not the
+// user's leaving out: approving without touching it keeps it picked, not a memo.
+func TestDraftsOverTheLimitStayPicked(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	n := outbox.MaxReviewLines + 1
+	w, id := bigTheirs(t, n)
+	var last string
+	for i := range n {
+		th, _, err := w.review.DraftReplyAt(ctx, pubUser, DraftAtInput{Change: id, Path: "b.go", Line: i + 1, Body: "x"})
+		if err != nil {
+			t.Fatalf("%d: %v", i, err)
+		}
+		last = string(th.ID)
+	}
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+		t.Fatal(err)
+	}
+	pv := w.prepareReview(t, id)
+	it := lineItem(pv, last)
+	if it == nil || it.Selected || !it.Capped {
+		t.Fatalf("the line over the limit: %+v", it)
+	}
+	w.approve(t, pv)
+	if d := w.draftOf(t, last); d == nil || !d.Picked || d.Memo {
+		t.Errorf("the line over the limit after the approval: %+v", d)
 	}
 }
 

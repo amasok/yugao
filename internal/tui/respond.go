@@ -53,7 +53,7 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	pv := msg.pv
 	// The mode chosen with p holds while the screen is open, also when it is made again
 	// (e, a change seen at the approval) (design-pending.md 1 章).
-	if old := viewOf[*sendAllView](m); old != nil && old.resp != nil && old.resp.SendMode != "" {
+	if old := m.sendShown(msg.id); old != nil && old.resp != nil && old.resp.SendMode != "" {
 		pv.SendMode = old.resp.SendMode
 	}
 	pv.UnpickBlocked()

@@ -23,7 +23,7 @@ func sendAllPV(id string) readmodel.ReviewPreview {
 	return pv
 }
 
-// The rows to begin with, + (not the proposal, not the memo) and - (all out), on the
+// The rows to begin with, + (the memo too, not the proposal) and - (all out), on the
 // screen only: nothing is written (the Model has no Review to write with).
 func TestSendAllPicks(t *testing.T) {
 	t.Parallel()
@@ -37,7 +37,7 @@ func TestSendAllPicks(t *testing.T) {
 		}
 	}
 	ss.key(m, "+")
-	if l := ss.rev.Lines; !l[0].Selected || l[1].Selected || l[2].Selected {
+	if l := ss.rev.Lines; !l[0].Selected || l[1].Selected || !l[2].Selected {
 		t.Errorf("+: %v %v %v", l[0].Selected, l[1].Selected, l[2].Selected)
 	}
 	ss.key(m, "-")
@@ -131,5 +131,32 @@ func TestSendAllEnterAndBack(t *testing.T) {
 	}
 	if m.dview.fromSend != nil {
 		t.Error("the diff kept the marks of the screen to send")
+	}
+}
+
+// While the screen is read again, enter waits; a read that comes in while the screen is
+// left for the diff stays left, with the choices made on it, and the diff stays on top.
+func TestSendAllReadWhileOnTheDiff(t *testing.T) {
+	t.Parallel()
+	p := &fakeSender{}
+	m, c := viewModel(t, func(o *Options) { o.Publish = p })
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+	ss := reviewSendOf(m)
+	ss.key(m, "-")
+	ss.loading = true
+	if cmd := ss.key(m, "enter"); cmd != nil || !onTop[*sendAllView](m) || !strings.Contains(m.status, "読み直しています") {
+		t.Fatalf("enter while read again: %T status %q", m.top(), m.status)
+	}
+	ss.loading = false
+	typ(m, "enter")
+	if !onTop[*diffView](m) || m.sendKept != ss {
+		t.Fatalf("enter: %T", m.top())
+	}
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+	if !onTop[*diffView](m) || viewOf[*sendAllView](m) != nil {
+		t.Fatalf("the read opened the screen on the diff: %T", m.top())
+	}
+	if k := m.sendKept; k == nil || k == ss || k.rev.Lines[0].Selected {
+		t.Fatalf("the screen kept: %+v", k)
 	}
 }

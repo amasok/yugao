@@ -63,8 +63,8 @@ func respondPicks(pv readmodel.RespondPreview) map[string]bool {
 func reviewPicks(pv readmodel.ReviewPreview) map[string]bool {
 	out := map[string]bool{}
 	add := func(it readmodel.ReviewItem, blocked bool) {
-		if it.ReplyID == "" || !it.CanSend || blocked {
-			return
+		if it.ReplyID == "" || !it.CanSend || blocked || (it.Capped && !it.Selected) {
+			return // a line over the review's limit, not left out by the user, stays as it is
 		}
 		out[it.ReplyID] = it.Selected
 	}

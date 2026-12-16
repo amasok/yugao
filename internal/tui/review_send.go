@@ -47,7 +47,7 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	pv := msg.pv
 	// The mode and the kind chosen hold while the screen is open (also when it is made again).
-	if old := viewOf[*sendAllView](m); old != nil && old.rev != nil {
+	if old := m.sendShown(msg.id); old != nil && old.rev != nil {
 		// What the screen's first choice (an agent's proposal of pending, #168) put out is
 		// put back: the way the user chose decides again below.
 		pv.RestoreUnpicked()
