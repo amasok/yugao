@@ -161,6 +161,17 @@ var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
+	"get_openspec",
+}
+
+// GetOpenspecInput is get_openspec's input (openspec/changes/tui-redesign design.md 6 章):
+// the review's change, and the openspec change and its file to read. It takes no oid or
+// path outside the change's folder: yugao decides what is read.
+type GetOpenspecInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+	Name   string `json:"name,omitempty" jsonschema:"openspec の変更の名前 (changes の name)。省くと見つけた変更の一覧"`
+	File   string `json:"file,omitempty" jsonschema:"読むファイル (変更のフォルダの下のパス。files の path。例: tasks.md)。name が要る"`
 }
 
 // ToolNamesFor are the tools when [mcp] repos is empty (enabled false) or not: list_repos
@@ -308,6 +319,12 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"案は今の head に結ばれ、作者が push したら使われない。案のあとにユーザーがレビューを承認しても使われない (置き直せばまた使われる)。" +
 			"自分の PR と閉じた変更では使えない。discard: true で消す。返すのは {change_id, proposal} (消したときは proposal: null)。"},
 		true, s.proposeReview)
+	addTool(s, srv, &mcp.Tool{Name: "get_openspec", Annotations: read,
+		Description: "PR の説明と GitHub のコメントに書かれた openspec の変更 (openspec/changes/<名前>/・archive/<名前>/・バッククォートの中の名前でリポジトリにあるもの。8 件まで) を読む。" +
+			"name を省くと一覧 (変更ごとのファイル・読んだコミット (from: head は PR の差分にあるもの、default は既定のブランチ、base は差分で消したもの)・tasks.md の数・見つけた所)。" +
+			"name と file で、そのファイルの中身 (256 KiB まで。tasks.md はこの PR で付けたチェック ticked_here も)。シンボリックリンクと submodule は読まない。" +
+			"渡していないコメントで見つけた変更は、名前と数 (hidden_places) だけで、どこにあったかは出さない。" + trustNote},
+		false, s.getOpenspec)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
@@ -512,6 +529,17 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 	}
 	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)}, err
+}
+
+// getOpenspec reads the openspec changes the review names, as `yugao openspec --json`
+// does (app.ReadOpenspec): read only, counted in no write limit.
+func (s *Server) getOpenspec(ctx context.Context, by actor.Actor, in GetOpenspecInput) (readmodel.OpenspecResult, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
+	if err != nil {
+		return readmodel.OpenspecResult{}, err
+	}
+	defer release()
+	return app.ReadOpenspec(ctx, f.Agent.Query, by, app.OpenspecInput{Change: in.Change, Name: in.Name, File: in.File})
 }
 
 func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) (readmodel.DetailResult, error) {

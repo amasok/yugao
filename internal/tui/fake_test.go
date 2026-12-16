@@ -51,6 +51,9 @@ type fakeChange struct {
 	commits []readmodel.Commit
 	diff    readmodel.Diff
 	files   map[string]string // path in the head → its content
+	// The openspec changes found and their files' contents (name/path → content).
+	spec      readmodel.Openspec
+	specFiles map[string]readmodel.OpenspecContent
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -123,6 +126,40 @@ func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, e
 		d.Files = []readmodel.DiffFile{}
 	}
 	return d, nil
+}
+
+func (q *fakeQuery) FindOpenspec(_ context.Context, viewer actor.Actor, ref string) (readmodel.Openspec, error) {
+	if viewer != me {
+		return readmodel.Openspec{}, fmt.Errorf("openspec read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Openspec{}, err
+	}
+	out := c.spec
+	if out.Changes == nil {
+		out.Changes = []readmodel.OpenspecEntry{}
+	}
+	return out, nil
+}
+
+func (q *fakeQuery) OpenspecFile(_ context.Context, viewer actor.Actor, ref, name, file string) (readmodel.OpenspecContent, error) {
+	if viewer != me {
+		return readmodel.OpenspecContent{}, fmt.Errorf("openspec read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.OpenspecContent{}, err
+	}
+	f, ok := c.specFiles[name+"/"+file]
+	if !ok {
+		return readmodel.OpenspecContent{}, fmt.Errorf("no %s/%s", name, file)
+	}
+	return f, nil
 }
 
 func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.FileContent, error) {

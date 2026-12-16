@@ -25,6 +25,7 @@ const (
 	navThread                  // a thread (a local one, or a GitHub one's response screen)
 	navDiff                    // a change's diff, on a file
 	navPreview                 // a Markdown file's preview
+	navSpec                    // a change's openspec tab, on a file
 )
 
 // navPlace is a place in the history: the screen, what it shows, and where its cursor and
@@ -93,6 +94,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navOverview, change: m.changeID, cursor: v.sel, scroll: v.off}, true
 		case *commentsTab:
 			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur, sel: v.sel}, true
+		case *openspecTab:
+			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -238,6 +241,10 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	case navThreads:
 		tabs.cur = tabComments
 		tabs.com.cur, tabs.com.sel = p.cursor, p.sel
+	case navSpec:
+		tabs.cur = tabSpec
+		tabs.spec.cur, tabs.spec.sel, tabs.spec.coff = p.cursor, p.sel, p.scroll
+		cmds = append(cmds, m.loadSpec())
 	case navThread:
 		if p.github {
 			rv := m.newResponse(p.thread)
@@ -360,6 +367,11 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 		word = tPlacePreview.In(m.lang)
 		if !brief && p.file != "" {
 			return word + " " + oneLine(p.file)
+		}
+	case navSpec:
+		word = tTabSpec.In(m.lang)
+		if !brief && p.sel != "" {
+			return word + " " + oneLine(p.sel)
 		}
 	}
 	if brief {

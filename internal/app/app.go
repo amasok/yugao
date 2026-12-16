@@ -52,6 +52,12 @@ type Git interface {
 	ResolveCommit(ctx context.Context, rev string) (string, error)
 	// Subjects are the subjects of the commits the repository has (a gone one is left out).
 	Subjects(ctx context.Context, oids []string) (map[string]string, error)
+	// Tree is what commit oid has under dir, from git's objects (the openspec tab): at
+	// most depth levels down, limit entries (more: there were more).
+	Tree(ctx context.Context, oid, dir string, depth, limit int) (entries []review.TreeEntry, more bool, err error)
+	// TrackingOID is refs/remotes/<remote>/<branch> (refs/heads/<branch> in a bare
+	// repository with no remote-tracking refs), and whether there is one.
+	TrackingOID(ctx context.Context, remote, branch string) (string, bool, error)
 }
 
 // ReadStore runs read transactions on the local store (store.Store, and store.ReadOnly

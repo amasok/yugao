@@ -80,6 +80,16 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `since_review`: from the head the user last looked at
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
 
+## openspec (read-only)
+
+`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>/` paths (including those under `archive/`) written in the PR's description and GitHub comments (the newest 200), and from change names in backquotes (only those in the repository). They write nothing.
+
+- `list` prints the changes found (up to 8) and their files (`.md` only, depth 4, up to 64 files). For each file it prints the commit it is read from (`from`: `head` when in the diff, `base` when deleted in the diff, otherwise `default`, the default branch), the diff's status, its kind (`file`, `symlink`, `submodule`) and the counts of the boxes in `tasks.md`.
+- `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
+- A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
+- Files are read from git's objects, not from the work tree, and what is not here is not fetched.
+- `--json` has the same shape as MCP's `get_openspec`. The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
+
 ## status (read-only)
 
 `yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub without `--reviews`, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).

@@ -64,6 +64,7 @@ var keepFields = map[fieldKey]bool{
 	// What is sent to GitHub, the code, the round's message.
 	field[readmodel.ApprovalSend]("Text"):             true,
 	field[readmodel.DiffLine]("Text"):                 true,
+	field[readmodel.OpenspecContent]("Text"):          true, // a file of the repository
 	field[readmodel.ChangeDetail]("LastRoundMessage"): true,
 	// What the sending recorded (GitHub's answers among them).
 	field[readmodel.ApprovalRecordedOp]("Message"): true,

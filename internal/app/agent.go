@@ -53,6 +53,10 @@ type AgentQuery interface {
 	AskText(ctx context.Context, viewer actor.Actor, in AskInput) (string, error)
 	AskPoint(ctx context.Context, viewer actor.Actor, t AskTarget) (AskPoint, error)
 	Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (readmodel.WaitResult, error)
+	// FindOpenspec and OpenspecFile read the openspec changes the review names
+	// (get_openspec, yugao openspec; openspec/changes/tui-redesign design-review.md 7 章).
+	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
+	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

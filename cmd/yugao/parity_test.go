@@ -58,6 +58,10 @@ var parity = []parityRow{
 	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ / ✎ rows and the list"},
 	{useCase: "open an approval's screen in the browser", cli: "web open", mcp: "open_approval_page",
 		why: "TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
+	{useCase: "list the openspec changes the review names", cli: "openspec list", tui: "4 (review screen: openspec tab)",
+		why: "MCP: get_openspec without name is the list (the row below)"},
+	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
+		tui: "4 → enter (review screen: openspec tab)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
 	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and

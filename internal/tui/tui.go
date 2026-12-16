@@ -118,6 +118,8 @@ type Model struct {
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
+	// spec is the open change's openspec changes and the file opened (openspec.go).
+	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
@@ -379,6 +381,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		*m.dview = *newDiffView()
 		m.oview.off, m.oview.sel = 0, 0
 		m.pview.clear()
+		m.spec = specState{}
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
@@ -470,7 +473,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads())
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec())
+	case specMsg:
+		return m, m.gotSpec(msg)
+	case specFileMsg:
+		m.gotSpecFile(msg)
+		return m, nil
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:
