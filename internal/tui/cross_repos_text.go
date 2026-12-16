@@ -44,9 +44,8 @@ var (
 		"enter 開く  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  W Web の鍵  g GitHub  esc ダッシュボード  ? ヘルプ  q 終わる",
 		"enter open  / filter by name  a register  x unregister  p/P planned place  W web keys  g GitHub  esc dashboard  ? help  q quit")
 	tReposHelpTitle = i18n.New("yugao ─ キー (リポジトリの管理)", "yugao ─ keys (repositories)")
-	tReposHelp1     = i18n.New(" リポジトリの管理  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  home・G 初め・終わり",
-		" Repositories  j/k move  ctrl+f/ctrl+b a screen  ctrl+d/ctrl+u half a screen  home/G first/last")
-	tReposHelp2 = i18n.New("             enter そのリポジトリの画面を開く (データなし・手元にない・版が違うときは、先に確かめる。畳んだ行では、畳んだリポジトリを出す)",
+	tReposHelp1     = i18n.New(" リポジトリの管理", " Repositories")
+	tReposHelp2     = i18n.New("             enter そのリポジトリの画面を開く (データなし・手元にない・版が違うときは、先に確かめる。畳んだ行では、畳んだリポジトリを出す)",
 		"             enter open the repository's screen (with no data, not here or another version, asked first; on the folded line, show the folded ones)")
 	tReposHelpDash = i18n.New("             esc・d・R ダッシュボードに戻る (レビュー待ち・自分の PR・ローカルの変更を 1 つの表で)",
 		"             esc/d/R back to the dashboard (to review, my PRs and local changes in one table)")

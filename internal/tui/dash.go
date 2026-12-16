@@ -102,10 +102,8 @@ var (
 	tDashHelp6 = i18n.New(" ロの列の印: ? データなし  ↓ 手元にない  !v 版が違う (enter で、作る・取ってくる・移すかを確かめます)",
 		" Marks of the lo column: ? no data  ↓ not here  !v another version (enter asks to make, fetch or migrate it)")
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
-	tDashHelp1     = i18n.New(" ダッシュボード  j/k 動く  home・G 初め・終わり  1・2・3・4 セクション  h/l 前・次のセクション  @ agent に頼む",
-		" Dashboard  j/k move  home/G first/last  1/2/3/4 section  h/l previous/next section  @ ask the agent")
-	tDashHelp2 = i18n.New("             ]u・[u 新しい返事のある次・前の PR  ]r・[r 自分の返事待ちのある次・前の PR",
-		"             ]u/[u next/previous PR with a new reply  ]r/[r next/previous PR awaiting your reply")
+	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
+		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
 	tDashHelp3 = i18n.New("             s 並びを替える  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す",
 		"             s change the order  p show/hide the preview  enter open the review screen  ctrl+r read and sort again")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
@@ -771,9 +769,7 @@ func dashLocal(r readmodel.DashRow) string {
 
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
-	var help []string
-	for _, t := range []i18n.Text{tDashHelp1, tDashHelp2, tDashHelp3, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelp5, tDashHelp4, tDashHelp6} {
-		help = append(help, t.In(c.lang))
-	}
+	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
+		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelp5, tDashHelp4, tDashHelp6))
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }
