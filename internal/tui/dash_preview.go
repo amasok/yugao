@@ -39,6 +39,12 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	c.enterTab = tabOverview
 	ask := c.enterAsk
 	c.enterAsk = false
+	if then := c.enterThen; then != nil {
+		// What the dashboard's row asked for once the change is read (a result's thread,
+		// S: dash_results.go).
+		in.afterOv, in.afterOvID = then, id
+	}
+	c.enterThen = nil
 	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
 		cmd = tea.Batch(cmd, t.switchTo(in, k))
 	}

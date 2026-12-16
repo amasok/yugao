@@ -71,8 +71,7 @@ type (
 // a tab other than the overview, of a change in a store that can be opened.
 func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	d := c.dash
-	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || !c.dashPreviewOn() || max(c.width, 20) < 60 ||
-		d.pick != nil {
+	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || d.pick != nil {
 		return readmodel.DashRow{}, false
 	}
 	rows := c.dashRows()
@@ -80,6 +79,11 @@ func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 		return readmodel.DashRow{}, false
 	}
 	r := rows[d.cursor(rows)]
+	// A request's result is read with the preview hidden too: its a, e and x are the
+	// preview's screen's (dash_results.go).
+	if r.Kind != readmodel.DashResult && (!c.dashPreviewOn() || max(c.width, 20) < 60) {
+		return readmodel.DashRow{}, false
+	}
 	if c.dashTabFor(r) == tabOverview || !r.Imported() || !c.peekable(r.Key) {
 		return readmodel.DashRow{}, false
 	}
@@ -344,6 +348,7 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 	if !ok {
 		return nil, true
 	}
+	pm.reqFilter = rowRequest(r)
 	return c.peekWrapStatus(t.agent.key(pm, s)), true
 }
 
@@ -381,6 +386,12 @@ func (c *CrossModel) peekBody(r readmodel.DashRow, k tabKind, w, room int) []str
 		return nil
 	}
 	t.cur = k
+	// A request's row shows that request's results only (design-agent.md 4 章), its
+	// result's row that proposal picked.
+	pm.reqFilter = rowRequest(r)
+	if r.Kind == readmodel.DashResult && r.Result != nil && r.Result.State == "waiting" {
+		t.agent.sel = r.Result.Thread
+	}
 	var out []string
 	switch k {
 	case tabComments:

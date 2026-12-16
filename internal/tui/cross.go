@@ -220,7 +220,9 @@ type CrossModel struct {
 	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
 	enterTab tabKind
 	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
-	enterAsk  bool
+	enterAsk bool
+	// enterThen is run on the change opened next once its overview is read (dash_results.go).
+	enterThen func(*Model) tea.Cmd
 	help      bool
 	pick      *regPickState
 	mig       *migState
@@ -602,7 +604,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick))
+	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync())
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -632,6 +634,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.peekOpened(msg)
 	case dashCanceledMsg:
 		return c, c.dashCanceled(msg)
+	case dashResMsg:
+		c.gotDashRes(msg)
+		return c, nil
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:
@@ -1024,7 +1029,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	if msg.err != nil {
 		c.resumeBG()
 		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
-		c.enterTab, c.enterAsk = tabOverview, false
+		c.enterTab, c.enterAsk, c.enterThen = tabOverview, false, nil
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())

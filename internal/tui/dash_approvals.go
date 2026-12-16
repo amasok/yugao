@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -24,10 +25,10 @@ var (
 	tDashSec4     = i18n.New("承認待ち", "approvals")
 	tDashByAsked  = i18n.New("頼んだことが上", "requests first")
 	tDashReqNoRow = i18n.New("この頼みごとの変更が見つかりません (読み直してください)", "the request's change is not found (read again)")
-	tDashKeys4    = i18n.New("j/k 動く  1-4・h/l セクション  a 受け入れる  e 直す  x 捨てる  ]p/[p 提案  c 取り消す  enter 開く  f 絞る  p プレビュー  ? キー  q 終わる",
-		"j/k move  1-4/h/l section  a accept  e edit  x throw away  ]p/[p proposal  c cancel  enter open  f filter  p preview  ? keys  q quit")
-	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段 (a/e/x はプレビューの提案に効く・c 取り消す) と、approval list の承認待ち",
-		"             4 approvals: the requests to the agents (a/e/x act on the preview's proposals, c cancels) and the approvals waiting as in approval list")
+	tDashKeys4    = i18n.New("j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す  ? キー",
+		"j/k pick  }/{ next/previous request  a accept  e edit  x throw away  enter its place in the PR  S confirm to send  c cancel  ? keys")
+	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)、}/{ 次・前の頼んだこと、S 送る前の確認、c 取り消す。下に approval list の承認待ち",
+		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR), }/{ next/previous request, S confirm to send, c cancel; below, the approvals waiting as in approval list")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
 	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
 	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
@@ -41,14 +42,19 @@ var (
 	tDashNotRequest = i18n.New("取り消せるのは頼みごとの行だけです", "only a request's row can be canceled")
 	tDashCanceled   = i18n.New("頼みごとを取り消しました", "canceled the request")
 	tDashCanceling  = i18n.New("取り消しています…", "canceling…")
-	tDashNoCancel   = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
-	tDashAskNotIn   = i18n.New("取り込んでから頼めます (enter で取り込む)", "import it first to ask (enter imports it)")
-	tDashAskNotHere = i18n.New("この行では頼めません (自分の PR か、レビューを頼まれた PR の行で)", "nothing to ask on this row (on your PR or on a PR to review)")
-	errDashNoCancel = i18n.Errorf(tDashNoCancel)
+	// tDashCanceledAlready is c again on a request canceled here.
+	tDashCanceledAlready = i18n.New("この頼みごとは取り消し済みです", "this request is canceled already")
+	tDashNoCancel        = i18n.New("このリポジトリは開けないので、取り消せません", "this repository cannot be opened: the request cannot be canceled")
+	tDashAskNotIn        = i18n.New("取り込んでから頼めます (enter で取り込む)", "import it first to ask (enter imports it)")
+	tDashAskNotHere      = i18n.New("この行では頼めません (自分の PR か、レビューを頼まれた PR の行で)", "nothing to ask on this row (on your PR or on a PR to review)")
+	errDashNoCancel      = i18n.Errorf(tDashNoCancel)
 )
 
 // dashCanceledMsg is the end of c on a request's row.
-type dashCanceledMsg struct{ err error }
+type dashCanceledMsg struct {
+	id  string
+	err error
+}
 
 // dashKeys is the dashboard's line of keys (section 4 has its own).
 func (c *CrossModel) dashKeys() string {
@@ -60,7 +66,7 @@ func (c *CrossModel) dashKeys() string {
 
 // dashTabFor is the preview's tab of row r: a request's row shows its change's agent tab.
 func (c *CrossModel) dashTabFor(r readmodel.DashRow) tabKind {
-	if r.Kind == readmodel.DashRequest {
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult {
 		return tabAgent
 	}
 	return c.dash.tab
@@ -150,7 +156,7 @@ func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
 // dashAsk is @ on row r: its change opened with the screen of asking the agent on top.
 func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
 	switch {
-	case r.Kind == readmodel.DashRequest:
+	case r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult:
 		under, ok := c.dashRowOf(r)
 		if !ok {
 			c.setStatus(tDashReqNoRow.In(c.lang))
@@ -191,6 +197,11 @@ func (c *CrossModel) dashCancel(r readmodel.DashRow) tea.Cmd {
 		c.setStatus(i18n.Message(c.lang, review.ErrRequestNotOpen))
 		return nil
 	}
+	if c.dash.canceled[q.ID] {
+		// Canceled here already, not read so yet: c again does nothing.
+		c.setStatus(tDashCanceledAlready.In(c.lang))
+		return nil
+	}
 	var rv Threads
 	if c.isHere(r.Key) {
 		rv = c.opt.Here.Options.Review
@@ -215,16 +226,23 @@ func (c *CrossModel) dashCancel(r readmodel.DashRow) tea.Cmd {
 			}
 		}
 		_, err := rv.Cancel(ctx, me, id)
-		return dashCanceledMsg{err: err}
+		return dashCanceledMsg{id: id, err: err}
 	}
 }
 
-// dashCanceled tells how c went, and reads the stores again.
+// dashCanceled tells how c went, and reads the stores again. A request ended before c
+// reached it (canceled by an earlier c, or finished) is said so, not as an error.
 func (c *CrossModel) dashCanceled(msg dashCanceledMsg) tea.Cmd {
-	if msg.err != nil {
+	switch {
+	case errors.Is(msg.err, review.ErrRequestNotOpen):
+		c.dash.canceled[msg.id] = true
+		c.setStatus(i18n.Message(c.lang, msg.err))
+		return c.loadReg()
+	case msg.err != nil:
 		c.setErr(msg.err)
 		return nil
 	}
+	c.dash.canceled[msg.id] = true
 	c.setStatus(tDashCanceled.In(c.lang))
 	return c.loadReg()
 }

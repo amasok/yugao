@@ -34,6 +34,8 @@ var (
 	tAskThreads    = i18n.New("対象のスレッド (space で入れる / 外す)", "the threads (space puts in / takes out)")
 	tAskNoThreads  = i18n.New("  頼めるスレッドはありません (GitHub の、解決していない、渡さない印のないもの)",
 		"  no thread to ask about (GitHub's, not resolved, not held back)")
+	tAskCut = i18n.NewN("  1 回に頼めるのは %d スレッドまでなので、ほか %d を出していません",
+		"  one request takes %d threads at most: %d more is left out", "  one request takes %d threads at most: %d more are left out")
 	tAskConv  = i18n.New("PR の会話", "the PR's conversation")
 	tAskNote  = i18n.New("一言 (なくてもよい、2 KiB まで)", "a note (may be empty, up to 2 KiB)")
 	tAskWhere = i18n.New("結果は 4 承認待ちと agent のタブに出ます。agent は GitHub に送れません。",
@@ -125,6 +127,7 @@ type askView struct {
 	cur    int
 	ta     textarea.Model
 	busy   bool // the request is on its way
+	cut    int  // the threads left out past review.MaxRequestThreads
 }
 
 // askDoneMsg is the end of a request.
@@ -202,6 +205,8 @@ func (v *askView) fill(m *Model) {
 			on: slices.Contains(th.Status, "unreplied")})
 	}
 	if len(v.ths) > review.MaxRequestThreads {
+		// One request takes MaxRequestThreads at most: the rest are left out, and said so.
+		v.cut = len(v.ths) - review.MaxRequestThreads
 		v.ths = v.ths[:review.MaxRequestThreads]
 	}
 }
@@ -263,6 +268,9 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		head(tAskThreads, askThreads)
 		if len(v.ths) == 0 {
 			out = append(out, stDim.Render(cut(tAskNoThreads.In(l), w)))
+		}
+		if v.cut > 0 {
+			out = append(out, stWarn.Render(cut(tAskCut.N(l, v.cut, review.MaxRequestThreads, v.cut), w)))
 		}
 		v.cur = max(min(v.cur, len(v.ths)-1), 0)
 		// The threads take what is left above the note (5 lines) and the line below (2).

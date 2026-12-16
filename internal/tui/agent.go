@@ -130,7 +130,7 @@ func (m *Model) proposals() []readmodel.DraftItem {
 	}
 	var out []readmodel.DraftItem
 	for _, d := range m.conv.drafts {
-		if d.Proposal != "" {
+		if d.Proposal != "" && (m.reqFilter == "" || d.Request == m.reqFilter) {
 			out = append(out, d)
 		}
 	}
@@ -206,6 +206,16 @@ func (m *Model) agentPointed(path termsafe.Text) map[int]bool {
 func (m *Model) convLines(w, room, back int) []string {
 	if !m.convHere() {
 		return m.msgLines(nil, w, room, back)
+	}
+	if m.reqFilter != "" {
+		// The request's messages only (the dashboard's preview of a request).
+		var msgs []readmodel.Message
+		for _, msg := range m.conv.msgs {
+			if msg.Request == m.reqFilter {
+				msgs = append(msgs, msg)
+			}
+		}
+		return m.msgLines(msgs, w, room, back)
 	}
 	return m.msgLines(m.conv.msgs, w, room, back)
 }

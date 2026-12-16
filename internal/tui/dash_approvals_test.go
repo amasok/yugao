@@ -49,8 +49,8 @@ func TestDashApprovalsSection(t *testing.T) {
 	c := approvalsModel(t, 160, 30)
 	rpress(c, "p") // the table alone, its columns wide
 	s := crossScreen(c)
-	for _, want := range []string{"4 承認待ち 3", "◆ 返信案 Mine published", "⚠ agent が作業中", "◆ レビュー Mine published", "終わった",
-		"◆2", "承認 Mine published", "✗ 失敗した", "c 取り消す"} {
+	for _, want := range []string{"4 承認待ち 3", "── ◆ 返信案 api #7", "⚠ agent が作業中", "── ◆ レビュー api #7", "終わった",
+		"受け入れ待ち 2", "── 送り出し api #7 Mine published", "✗ 失敗した", "c 取り消す"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
