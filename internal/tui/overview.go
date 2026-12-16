@@ -51,19 +51,7 @@ func (*overviewView) showsMD(*Model) bool { return true }
 
 func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
-func (*overviewView) help(*Model) []string {
-	return []string{
-		" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
-		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
-		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
-		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
-		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)",
-		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)",
-		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)",
-		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)",
-		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
-	}
-}
+func (*overviewView) help(m *Model) []string { return helpOf(m, tOverviewHelp) }
 
 // clampSel keeps the selected thread among n (o nil: none).
 func (o *overviewView) clampSel(n int) {

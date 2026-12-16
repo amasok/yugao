@@ -387,15 +387,7 @@ func (*diffView) keys(m *Model) string {
 	return m.withAsk(m.diffKeysBase())
 }
 
-func (*diffView) help(*Model) []string {
-	return []string{
-		" 差分       j/k 行  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  gg/G 先頭/末尾  :42 右の 42 行  n/N ファイル  }/{ スレッド",
-		"            V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く",
-		"            f ファイル一覧  t ファイルの木 (幅 100 未満)  z スレッドを畳む  esc 範囲をやめる  p Markdown のプレビュー (.md のとき)",
-		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
-		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)",
-	}
-}
+func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
 func (m *Model) diffKeysBase() string {
 	if m.dview.rng.mode == app.RangeThread {
@@ -863,9 +855,7 @@ func (*filesView) title(m *Model) string {
 
 func (*filesView) keys(*Model) string { return "j/k 動く  enter そのファイルへ  q 戻る" }
 
-func (*filesView) help(*Model) []string {
-	return []string{" ファイル   j/k 動く  enter そのファイルの差分へ"}
-}
+func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 
 func (fv *filesView) lines(m *Model, w, room int) []string {
 	sd := m.shown()

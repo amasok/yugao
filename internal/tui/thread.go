@@ -49,9 +49,7 @@ func (*threadView) showsMD(*Model) bool { return true }
 
 func (tv *threadView) keys(m *Model) string { return m.threadKeys(m.findThread(tv.thread)) }
 
-func (*threadView) help(*Model) []string {
-	return []string{" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール"}
-}
+func (*threadView) help(m *Model) []string { return helpOf(m, tThreadHelp) }
 
 func (tv *threadView) title(m *Model) string {
 	th := m.findThread(tv.thread)

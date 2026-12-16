@@ -518,7 +518,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m, m.top(), m.askKey()), "何かキーを押すと戻る")
+		return m.frame(tHelpTitle.In(m.lang), helpLines(m, m.top(), m.askKey()), tDashHelpBack.In(m.lang))
 	}
 	if m.input != nil {
 		return m.renderInput()

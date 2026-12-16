@@ -242,7 +242,7 @@ func (*commentsTab) keys(m *Model) string {
 	return tComKeys.In(m.lang)
 }
 
-func (*commentsTab) help(m *Model) []string { return []string{tComHelp.In(m.lang)} }
+func (*commentsTab) help(m *Model) []string { return helpOf(m, tComHelp) }
 
 // comSideWide is the width from which the selected thread is told on the right.
 const comSideWide = 120
