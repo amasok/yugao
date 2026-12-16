@@ -27,28 +27,32 @@ func TestTabsSwitchAndHistory(t *testing.T) {
 	if tabs.cur != tabDiff || !onTop[*diffView](m) || len(m.stack) != 2 {
 		t.Fatalf("3: tab %d top %v, %d views", tabs.cur, onTop[*diffView](m), len(m.stack))
 	}
-	m.status = ""
+	// 5 is the agent tab (stage 9): the conversation.
 	typ(m, "5")
-	if tabs.cur != tabDiff || m.status != tTabLater.In(m.lang) {
-		t.Errorf("5: tab %d status %q", tabs.cur, m.status)
+	if tabs.cur != tabAgent || !onTop[*agentTab](m) || !strings.Contains(m.render(), tConvTitle.In(m.lang)) {
+		t.Errorf("5: tab %d", tabs.cur)
 	}
+	typ(m, "3")
 	// 4 opens openspec even when grey (no change found: it says so), then 3 goes back.
 	typ(m, "4")
 	if tabs.cur != tabSpec || !strings.Contains(m.render(), tSpecNone.In(m.lang)) {
 		t.Errorf("4: tab %d", tabs.cur)
 	}
 	typ(m, "3")
-	typ(m, "g", "t") // the next tab with content, round: the overview
+	typ(m, "g", "t") // the next tab with content: agent (the grey openspec passed over)
+	if tabs.cur != tabAgent {
+		t.Fatalf("gt: tab %d", tabs.cur)
+	}
+	typ(m, "g", "t") // round: the overview
 	if tabs.cur != tabOverview || !onTop[*overviewView](m) {
 		t.Fatalf("gt: tab %d", tabs.cur)
 	}
-	typ(m, "g", "T")
+	typ(m, "g", "T", "g", "T")
 	if tabs.cur != tabDiff {
 		t.Fatalf("gT: tab %d", tabs.cur)
 	}
-	// list, overview, diff, openspec, diff, overview, diff: each tab is a place (gt and gT
-	// pass over the grey openspec).
-	kinds := []navKind{navList, navOverview, navDiff, navSpec, navDiff, navOverview, navDiff}
+	// Each tab is a place (gt and gT pass over the grey openspec).
+	kinds := []navKind{navList, navOverview, navDiff, navAgent, navDiff, navSpec, navDiff, navAgent, navOverview, navAgent, navDiff}
 	if len(m.nav.places) != len(kinds) {
 		t.Fatalf("places %d, want %d", len(m.nav.places), len(kinds))
 	}
@@ -59,7 +63,7 @@ func TestTabsSwitchAndHistory(t *testing.T) {
 	}
 	typ(m, "H")
 	tabs, ok = m.top().(*tabsView)
-	if !ok || tabs.cur != tabOverview || len(m.stack) != 2 {
+	if !ok || tabs.cur != tabAgent || len(m.stack) != 2 {
 		t.Fatalf("H: top %T, %d views", m.top(), len(m.stack))
 	}
 	typ(m, "L")

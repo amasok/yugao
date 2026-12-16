@@ -57,10 +57,7 @@ var (
 	// The input under the line (design-send.md 1.3).
 	tInputDraft    = i18n.New("✎ %s (下書き) ・ %s ・ あなた", "✎ %s (draft) · %s · you")
 	tInputMemo     = i18n.New("✎ ローカルのメモ ・ %s ・ あなた (自分の PR の新しい行のコメントは送れません)", "✎ local memo · %s · you (new line comments on your own pull request cannot be sent)")
-	tInputKeys     = i18n.New("ctrl+s 下書きとして保存  ctrl+g agent に聞く  ctrl+p 整形の確認  esc やめる", "ctrl+s save the draft  ctrl+g ask the agent  ctrl+p preview  esc cancel")
-	tInputKeysEd   = i18n.New("ctrl+s 下書きとして保存  ctrl+g agent に聞く  ctrl+e エディターで  ctrl+p 整形の確認  esc やめる", "ctrl+s save the draft  ctrl+g ask the agent  ctrl+e editor  ctrl+p preview  esc cancel")
 	tInputMemoHead = i18n.New("ローカルのメモ (GitHub には送りません)", "a local memo (not sent to GitHub)")
-	tInputAskKeep  = i18n.New("書きかけは残しています。相談を閉じると戻ります", "the draft is kept: it comes back once the question is closed")
 	tLineDraftSave = i18n.New("行の下書きを保存しました (GitHub に送るのは、S で確かめて承認したときだけです)", "line draft saved (it goes to GitHub only once you approve it on S)")
 	tLineMemoSave  = i18n.New("ローカルのメモを保存しました (自分の PR の新しい行のコメントは送れません)", "local memo saved (new line comments on your own pull request cannot be sent)")
 )

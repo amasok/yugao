@@ -152,28 +152,6 @@ func TestPickPagesAndStopsAtTheEnds(t *testing.T) {
 	}
 }
 
-func TestAskAnswerPages(t *testing.T) {
-	t.Parallel()
-	v := &askView{}
-	m := &Model{width: 100, height: 30, stack: []view{&listView{}, v}}
-	m.aq.phase = askAnswered
-	room := m.room(v.keys(m))
-	v.key(m, "ctrl+f")
-	if v.off != room {
-		t.Fatalf("ctrl+f: off %d, want %d", v.off, room)
-	}
-	v.key(m, "ctrl+f")
-	v.key(m, "ctrl+b")
-	if v.off != room {
-		t.Fatalf("ctrl+b: off %d, want %d", v.off, room)
-	}
-	v.key(m, "ctrl+b")
-	v.key(m, "ctrl+b")
-	if v.off != 0 {
-		t.Fatalf("ctrl+b at the top: off %d", v.off)
-	}
-}
-
 func TestCrossPagesToTheEnds(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)

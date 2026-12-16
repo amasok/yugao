@@ -148,12 +148,6 @@ yugao のフォルダ (`$XDG_CONFIG_HOME/yugao`・`$XDG_STATE_HOME/yugao`) が�
 
 [横断の画面の状態の行](tui.md#横断の画面) の表を見てください。「版が違います (古い yugao のデータ)」は、`enter` → `y` で移してから入れます ([版の古い store を移して入る](tui.md#版の古い-store-を移して入る))。
 
-## エージェントに聞く (`A`)
-
-### 「[agent] がありません」と出る
-
-設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) に `[agent]` の `command` か `exchange_dir` を書きます ([設定](agents.md#設定))。設定は起動のときに読むので、変えたら TUI を起動し直してください。設定ファイルをほかの人が書ける (持ち主が自分でない・`g+w`・`o+w`) ときは、`command` を使いません。
-
 ## データの置き場所
 
 | もの | 場所 | 中身 |

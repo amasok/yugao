@@ -27,9 +27,12 @@ const (
 	// on lines of the diff (W, openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): sent only
 	// once the user approves the review.
 	inLineDraft
-	// inAsk is a question to the agent of [agent] (A, openspec/changes/archive/2026-12-06-ask-agent design.md
-	// 6 章): ctrl+s asks it (agentask.go), nothing is saved.
-	inAsk
+	// inSay is what the user says to the agent (i on the agent tab and the diff's side pane,
+	// agent.go): kept in the conversation, never sent to GitHub.
+	inSay
+	// inAcceptEdit is an agent's proposal edited by the user (e on the agent tab): saving
+	// accepts it, written as the user's.
+	inAcceptEdit
 	// inPREdit is the proposal of rewriting a published pull request's title and body (e on
 	// the screen of a rewrite, edit.go): written as the user's, sent only once approved.
 	inPREdit
@@ -49,12 +52,9 @@ type inputState struct {
 	header  string   // where it is written ("" for a comment)
 	// under: the input is drawn under its line of the diff, this its head line (the name of
 	// what is written, design-send.md 1.3); "" draws it at the bottom.
-	under string
-	memo  bool          // inLineDraft: a local memo of one's own pull request (not sent, decision 7)
-	ask   app.AskTarget // inAsk: what is asked about (title says it)
-	// fromAsk is the question whose answer the reply was opened with (d on the answer's screen; 0: none):
-	// once saved, the answer's screen closes.
-	fromAsk int
+	under   string
+	memo    bool         // inLineDraft: a local memo of one's own pull request (not sent, decision 7)
+	say     app.SayInput // inSay: the change and the line it is said on
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -84,9 +84,6 @@ func (in *inputState) body() string {
 // describes reports whether the input is a title and a body (the first line, a blank line,
 // the body).
 func (in *inputState) describes() bool { return in.kind == inDescription || in.kind == inPREdit }
-
-// canAsk reports whether ctrl+g asks the agent about what the input is written on.
-func (in *inputState) canAsk() bool { return in.kind != inAsk && !in.describes() }
 
 // changed reports whether something was written since the input opened.
 func (in *inputState) changed() bool { return in.body() != in.initial }
@@ -201,64 +198,9 @@ func (m *Model) openLineDraft() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
-// askFromInput asks the agent about what the input is written on (ctrl+g, design-send.md
-// 1.3): its lines or its thread. The input is kept (Model.held) as written and comes back
-// once the question and its answer's screen are closed.
-func (m *Model) askFromInput() tea.Cmd {
-	in := m.input
-	if !in.canAsk() || m.ov == nil {
-		return nil
-	}
-	if _, err := m.asker(); err != nil {
-		m.setErr(err)
-		return nil
-	}
-	target := app.AskTarget{Change: m.ov.ID}
-	switch {
-	case in.thread != "":
-		target.Thread = in.thread
-	case in.target.Path != "":
-		r := &app.AskRange{Path: in.target.Path, Side: in.target.Side, Line: in.target.Line, HeadOID: in.target.HeadOID,
-			Mode: app.RangeAll}
-		if in.target.StartLine != in.target.Line {
-			r.StartLine = in.target.StartLine
-		}
-		target.Range = r
-	}
-	held := in
-	m.input = nil
-	cmd := m.openAsk(target, in.title)
-	if m.input == nil {
-		m.input = held // it could not open: the input stays
-		return nil
-	}
-	m.held = held
-	m.setStatus(tInputAskKeep.In(m.lang))
-	return cmd
-}
-
-// unhold puts back the input ctrl+g kept, once the question's input and its screen are
-// closed.
-func (m *Model) unhold() tea.Cmd {
-	if m.held == nil || m.input != nil || viewOf[*askView](m) != nil {
-		return nil
-	}
-	m.input, m.held = m.held, nil
-	return m.input.ta.Focus()
-}
-
 func (m *Model) inputKeys() string {
-	if m.input != nil && m.input.kind == inAsk {
-		return "ctrl+s 送る  esc やめる   (コマンド: " + m.askerName() + ")"
-	}
 	if m.input != nil && m.input.preview {
 		return "ctrl+p 入力に戻る  ctrl+s 下書きとして保存  esc やめる"
-	}
-	if m.input != nil && m.input.canAsk() && m.opt.Asker != nil {
-		if m.opt.RunEditor != nil {
-			return tInputKeysEd.In(m.lang)
-		}
-		return tInputKeys.In(m.lang)
 	}
 	keys := "ctrl+s 下書きとして保存  ctrl+p 整形の確認  esc やめる"
 	if m.opt.RunEditor != nil {
@@ -366,8 +308,6 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 	case "ctrl+p":
 		in.preview = !in.preview
 		return nil
-	case "ctrl+g":
-		return m.askFromInput()
 	}
 	if in.preview {
 		return nil // the textarea is not on the screen: nothing is written blind
@@ -385,15 +325,8 @@ func (m *Model) save() tea.Cmd {
 	if in.kind == inPREdit {
 		return m.savePREdit(body)
 	}
-	if in.kind == inAsk {
-		cmd, ok := m.startAsk(in.ask, in.title, body)
-		if ok {
-			m.input = nil
-		}
-		return cmd
-	}
 	validate := review.ValidateCommentBody
-	if in.kind == inGHReply || in.kind == inLineDraft {
+	if in.kind == inGHReply || in.kind == inLineDraft || in.kind == inAcceptEdit {
 		validate = review.ValidateReplyBody
 	}
 	if err := validate(body); err != nil {
@@ -402,7 +335,8 @@ func (m *Model) save() tea.Cmd {
 	}
 	in.saving = true
 	rv := m.opt.Review
-	kind, target, thread, comment, fromAsk, memo := in.kind, in.target, in.thread, in.comment, in.fromAsk, in.memo
+	kind, target, thread, comment, memo, say := in.kind, in.target, in.thread, in.comment, in.memo, in.say
+	say.Body = body
 	lang := m.lang
 	target.Body = body
 	return func() tea.Msg {
@@ -427,6 +361,12 @@ func (m *Model) save() tea.Cmd {
 			if memo {
 				status = tLineMemoSave.In(lang)
 			}
+		case inSay:
+			_, err = rv.Say(ctx, me, say)
+			status = tConvSaid.In(lang)
+		case inAcceptEdit:
+			_, err = rv.EditAccept(ctx, me, thread, body)
+			status = tConvEditOK.In(lang)
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
 		if kind == inGHReply {
@@ -437,10 +377,6 @@ func (m *Model) save() tea.Cmd {
 				}
 				return nil
 			}
-		}
-		if fromAsk != 0 {
-			// Opened with an agent's answer (d): its screen closes, the thread shows.
-			done.then = func(m *Model) tea.Cmd { return m.askDrafted(fromAsk, thread) }
 		}
 		return done
 	}

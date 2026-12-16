@@ -31,6 +31,12 @@ type ThreadOps interface {
 	SetHold(ctx context.Context, by actor.Actor, threadRef string, hold review.Hold) (review.Thread, error)
 	SetResolveOnSend(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.Thread, error)
 	PickReply(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.GHReply, error)
+	// The conversation with the agent and its proposals (agent.go, openspec/changes/tui-redesign
+	// design-agent.md 1・2 章).
+	Say(ctx context.Context, by actor.Actor, in app.SayInput) (review.Message, error)
+	Accept(ctx context.Context, by actor.Actor, threadRef string) (review.GHReply, error)
+	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
+	Discard(ctx context.Context, by actor.Actor, threadRef string) error
 }
 
 // ChangeOps writes a change itself (the overview, the range view, the publish screen's
@@ -71,6 +77,8 @@ type Reads interface {
 	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
+	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
+	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

@@ -45,6 +45,10 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	return cmd
 }
 
+// dashTabOpen reports whether the preview shows tab k: the agent tab is not previewed yet
+// (tasks.md stage 9b).
+func dashTabOpen(k tabKind) bool { return tabOpen(k) && k != tabAgent }
+
 // dashTabStep is gt (next) and gT: the preview's next tab with content, round.
 func (c *CrossModel) dashTabStep(next bool) {
 	d := c.dash
@@ -55,7 +59,7 @@ func (c *CrossModel) dashTabStep(next bool) {
 	k := d.tab
 	for range tabCount {
 		k = (k + dir) % tabCount
-		if tabOpen(k) {
+		if dashTabOpen(k) {
 			break
 		}
 	}
@@ -69,7 +73,7 @@ func (c *CrossModel) dashTabStep(next bool) {
 func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
 	var parts []string
 	for k := range tabCount {
-		if !tabOpen(k) {
+		if !dashTabOpen(k) {
 			continue
 		}
 		t := tabShort[k].In(c.lang)

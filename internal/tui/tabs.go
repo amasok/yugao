@@ -35,7 +35,7 @@ var (
 // tabOpen reports whether tab k has its content: the others are not gone to. The openspec
 // tab opens even when grey (no change found: it says so, design-review.md 7.2).
 func tabOpen(k tabKind) bool {
-	return k == tabOverview || k == tabComments || k == tabDiff || k == tabSpec
+	return k >= tabOverview && k < tabCount
 }
 
 // tabGrey reports whether tab k is drawn grey: one with no content yet, and openspec when
@@ -50,16 +50,17 @@ func (m *Model) tabGrey(k tabKind) bool {
 // tabsView is the review screen (a view, an mdView, an underView and an agentView, view.go):
 // the tab on show and the views of the tabs.
 type tabsView struct {
-	cur  tabKind
-	ov   *overviewView
-	com  *commentsTab
-	diff *diffView
-	spec *openspecTab
+	cur   tabKind
+	ov    *overviewView
+	com   *commentsTab
+	diff  *diffView
+	spec  *openspecTab
+	agent *agentTab
 }
 
 // newTabs is the open change's review screen on tab cur.
 func (m *Model) newTabs(cur tabKind) *tabsView {
-	return &tabsView{cur: cur, ov: m.oview, com: &commentsTab{}, diff: m.dview, spec: &openspecTab{}}
+	return &tabsView{cur: cur, ov: m.oview, com: &commentsTab{}, diff: m.dview, spec: &openspecTab{}, agent: &agentTab{}}
 }
 
 // inner is the view of the tab on show.
@@ -71,6 +72,8 @@ func (t *tabsView) inner() view {
 		return t.com
 	case tabSpec:
 		return t.spec
+	case tabAgent:
+		return t.agent
 	}
 	return t.ov
 }
@@ -89,6 +92,9 @@ func (t *tabsView) help(m *Model) []string {
 const tabsHead = 2
 
 func (t *tabsView) lines(m *Model, w, room int) []string {
+	if t.cur == tabDiff && m.convPane {
+		return append(t.bar(m, w), m.withConvPane(t.diff, w, max(room-tabsHead, 1))...)
+	}
 	return append(t.bar(m, w), t.inner().lines(m, w, max(room-tabsHead, 1))...)
 }
 
@@ -143,6 +149,8 @@ func (t *tabsView) switchTo(m *Model, k tabKind) tea.Cmd {
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case tabSpec:
 		return m.loadSpec()
+	case tabAgent:
+		return m.loadConv()
 	}
 	return nil
 }
@@ -171,6 +179,9 @@ func (m *Model) tabCounts() [tabCount]int {
 		c[tabDiff] = len(m.diff.Files)
 	}
 	c[tabSpec] = m.specFound()
+	if m.convHere() {
+		c[tabAgent] = len(m.proposals())
+	}
 	return c
 }
 

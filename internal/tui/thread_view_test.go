@@ -115,20 +115,6 @@ func TestThreadViewsKeepTheirThread(t *testing.T) {
 	}
 }
 
-// A reply saved from the answer of a question goes back to the thread screen under it, not
-// opening the same thread again.
-func TestThreadViewAskDraftedKeepsTheScreen(t *testing.T) {
-	t.Parallel()
-	m := localThreadModel()
-	m.openThread("th_first000001")
-	tv := m.top().(*threadView)
-	m.pushView(&askView{})
-	m.aq.seq = 7
-	if cmd := m.askDrafted(7, "th_first000001"); cmd != nil || m.top() != view(tv) {
-		t.Fatalf("askDrafted on the same thread: top %#v", m.top())
-	}
-}
-
 func ghThread(id string, line int, body string) readmodel.Thread {
 	th := lineThread(id, "RIGHT", line, line, false, readmodel.Comment{ID: "cm_" + id, Author: "github:rev", AuthorKind: "github",
 		Body: termsafe.Text(body), GitHub: &readmodel.CommentGitHub{Kind: "review_comment", Insider: true}})

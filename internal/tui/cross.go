@@ -336,7 +336,6 @@ func (c *CrossModel) Close() {
 	defer c.mu.Unlock()
 	if c.inner != nil && c.inner != c.here {
 		c.innerCancel()
-		c.inner.stopAsks(askStopWait) // (before its store is closed)
 		if c.innerClose != nil {
 			c.innerClose()
 		}
@@ -344,7 +343,6 @@ func (c *CrossModel) Close() {
 	c.inner = nil
 	if c.here != nil {
 		c.hereCancel()
-		c.here.stopAsks(askStopWait)
 		c.here.closeWebKeys()
 	}
 	if c.wk != nil {
@@ -1058,7 +1056,6 @@ func (c *CrossModel) leave() tea.Cmd {
 		return c.leaveHere()
 	}
 	c.innerCancel()
-	c.inner.stopAsks(askStopWait) // (before its store is closed)
 	if c.innerClose != nil {
 		if err := c.innerClose(); err != nil {
 			c.setErr(err)

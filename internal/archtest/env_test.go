@@ -505,7 +505,6 @@ var serialTests = map[string]map[string]string{
 		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
-		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
 	},
 	"internal/mdrender": {
 		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).

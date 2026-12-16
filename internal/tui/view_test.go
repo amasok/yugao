@@ -6,11 +6,9 @@ import (
 	"strings"
 	"sync"
 	"testing"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -539,117 +537,6 @@ func TestThreadsViewOnModel(t *testing.T) {
 	keyCmd(m, "c")
 	if m.input == nil {
 		t.Fatal("c opened no input")
-	}
-}
-
-// The question's view alone: waiting (its heading, the question, no Markdown), answered
-// (the answer below the question, Markdown, d only about a thread) and failed (the
-// failure, no Markdown); the answer scrolls within its lines.
-func TestAskViewLines(t *testing.T) {
-	t.Parallel()
-	m, _ := viewModel(t, func(o *Options) { o.AskerName = "claude" })
-	now := m.opt.Now()
-	m.aq = askState{phase: askWaiting, seq: 1, label: "変更全体", question: "なぜ?", started: now.Add(-3 * time.Second)}
-	v := &askView{}
-	if got := v.title(m); got != "エージェントに相談中 (claude)" {
-		t.Errorf("waiting title = %q", got)
-	}
-	if got := v.keys(m); got != "esc やめる" {
-		t.Errorf("waiting keys = %q", got)
-	}
-	if ls := strings.Join(v.lines(m, 80, 10), "\n"); !strings.Contains(ls, "変更全体") || !strings.Contains(ls, "「なぜ?」") || !strings.Contains(ls, "待っています… 3 秒") {
-		t.Errorf("waiting lines:\n%s", ls)
-	}
-	if v.showsMD(m) {
-		t.Error("waiting shows Markdown")
-	}
-
-	m.aq.phase, m.aq.answer = askAnswered, agentask.Answer{Text: "答え 1\n\n答え 2", Took: 90 * time.Second}
-	if got := v.title(m); got != "エージェントの答え (claude, 1 分 30 秒)" {
-		t.Errorf("answered title = %q", got)
-	}
-	if got := v.keys(m); got != "j/k 動く  a もう一度聞く  esc 閉じる" {
-		t.Errorf("answered keys = %q", got)
-	}
-	ls := v.lines(m, 80, 30)
-	if all := strings.Join(ls, "\n"); !strings.Contains(ls[0], "Q: なぜ?") || !strings.Contains(all, "対象: 変更全体") || !strings.Contains(all, "エージェントの答えです") {
-		t.Errorf("answered lines:\n%s", all)
-	}
-	if !v.showsMD(m) {
-		t.Error("the answer shows no Markdown")
-	}
-	v.off = 1 << 20
-	if got := v.lines(m, 80, 2); len(got) != 2 || v.off != len(ls)-2 {
-		t.Errorf("scrolled past the end: off %d, %d lines of %d", v.off, len(got), len(ls))
-	}
-	m.aq.target.Thread = "th_first000001"
-	if got := v.keys(m); !strings.Contains(got, "d 返信の下書きにする") {
-		t.Errorf("thread keys = %q", got)
-	}
-
-	m.aq.err = errors.New("動きませんでした")
-	if got := v.title(m); got != "エージェントに聞けませんでした (claude)" {
-		t.Errorf("failed title = %q", got)
-	}
-	if all := strings.Join(v.lines(m, 80, 30), "\n"); !strings.Contains(all, "動きませんでした") || strings.Contains(all, "エージェントの答えです") {
-		t.Errorf("failed lines:\n%s", all)
-	}
-	if v.showsMD(m) || strings.Contains(v.keys(m), "d 返信") {
-		t.Error("a failure shows Markdown or d")
-	}
-}
-
-// The question's view on a Model: while waiting it takes every key (? and ctrl+r do
-// nothing) and esc stops; the answer comes in at the top, the Model asks for its Markdown
-// (not under the input), j scrolls, ? shows its help and esc closes it.
-func TestAskViewOnModel(t *testing.T) {
-	t.Parallel()
-	m, _ := viewModel(t, nil)
-	m.aq = askState{phase: askWaiting, seq: 1, label: "L", question: "Q", started: m.opt.Now()}
-	m.pushView(&askView{})
-	for _, k := range []string{"?", "ctrl+r", "j", "q"} {
-		if cmd := keyCmd(m, k); cmd != nil || m.help || !onTop[*askView](m) {
-			t.Fatalf("%s while waiting: help %v screen %T", k, m.help, m.top())
-		}
-	}
-	if m.showsMD() {
-		t.Error("waiting shows Markdown")
-	}
-	keyCmd(m, "esc")
-	if !onTop[*overviewView](m) || viewOf[*askView](m) != nil || m.aq.phase != 0 || !strings.Contains(m.status, "相談をやめました") {
-		t.Fatalf("esc while waiting: screen %T phase %d status %q", m.top(), m.aq.phase, m.status)
-	}
-
-	m.aq = askState{phase: askWaiting, seq: 2, label: "L", question: "Q", started: m.opt.Now()}
-	v := &askView{off: 5}
-	m.pushView(v)
-	m.Update(askDoneMsg{seq: 2, answer: agentask.Answer{Text: strings.Repeat("行\n\n", 40)}})
-	if m.aq.phase != askAnswered || v.off != 0 {
-		t.Fatalf("answered: phase %d off %d", m.aq.phase, v.off)
-	}
-	if !m.showsMD() {
-		t.Error("the answer shows no Markdown")
-	}
-	if out := screenOf(m); !strings.Contains(out, "エージェントの答え") || !strings.Contains(out, "Q: Q") {
-		t.Fatalf("screen:\n%s", out)
-	}
-	keyCmd(m, "j")
-	if v.off != 1 {
-		t.Fatalf("j: off %d", v.off)
-	}
-	keyCmd(m, "?")
-	if out := m.render(); !m.help || !strings.Contains(out, " 相談の答え j/k") {
-		t.Errorf("help:\n%s", out)
-	}
-	m.help = false
-	m.input = &inputState{kind: inReply}
-	if m.showsMD() {
-		t.Error("the answer under the input shows Markdown")
-	}
-	m.input = nil
-	keyCmd(m, "esc")
-	if !onTop[*overviewView](m) || viewOf[*askView](m) != nil || m.aq.seq != 2 || m.aq.phase != 0 {
-		t.Fatalf("esc: screen %T seq %d phase %d", m.top(), m.aq.seq, m.aq.phase)
 	}
 }
 
