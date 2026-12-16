@@ -380,7 +380,12 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (*diffView) keys(m *Model) string { return m.withAsk(m.diffKeysBase()) }
+func (*diffView) keys(m *Model) string {
+	if m.convPane {
+		return m.withAsk(tConvPaneKeys.In(m.lang) + "  " + m.diffKeysBase())
+	}
+	return m.withAsk(m.diffKeysBase())
+}
 
 func (*diffView) help(*Model) []string {
 	return []string{
@@ -591,6 +596,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	}
 	if s == "A" {
 		return m.askFromDiff()
+	}
+	if cmd, took := m.paneKey(s); took {
+		return cmd
 	}
 	if sd == nil {
 		if s == "q" || s == "esc" {

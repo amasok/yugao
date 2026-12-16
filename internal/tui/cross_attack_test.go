@@ -86,7 +86,7 @@ func timerMsg(msg tea.Msg) bool {
 	switch msg := msg.(type) {
 	case innerMsg:
 		return timerMsg(msg.msg)
-	case crossTickMsg, crossAutoMsg, plannedTickMsg, askTickMsg, syncTickMsg, mdRetryMsg, tickMsg:
+	case crossTickMsg, crossAutoMsg, plannedTickMsg, syncTickMsg, mdRetryMsg, tickMsg:
 		return true
 	}
 	return false

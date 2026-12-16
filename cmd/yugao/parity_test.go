@@ -62,6 +62,12 @@ var parity = []parityRow{
 		why: "MCP: get_openspec without name is the list (the row below)"},
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
 		tui: "4 → enter (review screen: openspec tab)"},
+	{useCase: "read the conversation with the agent", cli: "agent messages", mcp: "list_messages",
+		tui: "5 (review screen: agent tab), A (diff: the conversation beside it)"},
+	{useCase: "say something in the conversation", cli: "agent say", mcp: "post_message",
+		tui: "i (agent tab, or the diff's conversation: pointing at the line)"},
+	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
+		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
 	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and

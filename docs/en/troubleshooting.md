@@ -150,12 +150,6 @@ The Japanese message is 「… のファイルシステムではファイルの�
 
 These are 「データなし」, 「版が違います」 and 「読めません」. See the table of [state lines on the cross-repository screen](tui.md#cross-repository-screen). For 「版が違います (古い yugao のデータ)」 (data from an older yugao), you can migrate and enter with `enter` → `y` ([Migrating an old-version store and entering](tui.md#migrating-an-old-version-store-and-entering)).
 
-## Asking an agent (`A`)
-
-### "There is no [agent]"
-
-The message is 「[agent] がありません」. Write `command` or `exchange_dir` under `[agent]` in the settings file (`$XDG_CONFIG_HOME/yugao/config.toml`) ([Settings](agents.md#settings)). The settings are read at startup, so restart the TUI after changing them. If the settings file can be written by others (its owner is not you, or `g+w`, `o+w`), `command` is not used.
-
 ## Where data is kept
 
 | What | Where | Content |

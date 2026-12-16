@@ -412,8 +412,9 @@ func TestAttackRespondChangedAfterTheProof(t *testing.T) {
 		t.Fatal(err)
 	}
 	proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
-	// The agent's draft is rewritten after the check.
-	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "やっぱり 3 にしました"); err != nil {
+	// The draft is rewritten after the check (by the user: an agent may not rewrite a draft
+	// the user accepted, tui-redesign design-agent.md 2 章).
+	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, "やっぱり 3 にしました"); err != nil {
 		t.Fatal(err)
 	}
 	before := f.rows(t, "outbox")

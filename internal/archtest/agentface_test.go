@@ -35,9 +35,9 @@ const appPkgPath = modulePath + "/internal/app"
 // fails TestAgentFaceIsPinned until it is written here, where the review sees it.
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "MarkAddressed",
-		"ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "StartReview", "UpdateDescription"},
-	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "FindOpenspec", "OpenspecFile",
-		"Summary", "Thread", "Threads", "Wait"},
+		"ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "StartReview", "UpdateDescription"},
+	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
+		"Messages", "OpenspecFile", "Summary", "Thread", "Threads", "Wait"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},

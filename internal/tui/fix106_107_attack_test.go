@@ -187,36 +187,6 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	}
 }
 
-func TestAttackAskCtrlFBStopsAtTheEnds(t *testing.T) {
-	t.Parallel()
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
-	m.Update(winSize(100, 30))
-	v := &askView{}
-	m.pushView(v)
-	m.aq.phase = askAnswered
-	m.aq.answer.Text = manyThreadBody(200)
-	_ = m.render()
-	room := m.room(v.keys(m))
-	for range 100 {
-		v.key(m, "ctrl+f")
-		_ = m.render()
-	}
-	end := v.off
-	if end <= room {
-		t.Fatalf("end %d, room %d", end, room)
-	}
-	v.key(m, "ctrl+f")
-	_ = m.render()
-	if v.off != end {
-		t.Fatalf("ctrl+f past the end moved: %d -> %d", end, v.off)
-	}
-	v.key(m, "ctrl+b")
-	_ = m.render()
-	if v.off != end-room {
-		t.Fatalf("ctrl+b: off %d, want %d", v.off, end-room)
-	}
-}
-
 func TestAttackPreviewCtrlFBStopsAtTheEnds(t *testing.T) {
 	t.Parallel()
 	var b strings.Builder

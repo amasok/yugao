@@ -113,7 +113,7 @@ var crossColumns = map[string][]string{
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
-	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by"},
+	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one

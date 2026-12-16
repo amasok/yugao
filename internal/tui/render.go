@@ -537,8 +537,8 @@ func helpLines(m *Model, v view, ask string) []string {
 	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
 	lines := v.help(m)
 	if _, ok := v.(agentView); ok {
-		lines = append(lines, " 相談       "+ask+": 変更全体 (概要)・差分の行や V の範囲・スレッドについてエージェントに聞く (答えは画面に出すだけ)")
+		lines = append(lines, " 相談       "+ask+": agent のタブ (5) を開く。差分では横に会話の欄を出し、i で今の行について書く")
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存 (相談では送る)  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
+	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
 	return append(common, lines...)
 }

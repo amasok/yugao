@@ -135,6 +135,10 @@ type ReadTx interface {
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
+	// Messages are the change's conversation with the agent in the order said (after: only
+	// those after the message of that id; review.ErrNoMessage when there is none of it).
+	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
+
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
 	ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error)
@@ -204,6 +208,9 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
+	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
+	// the limit; review.ErrTooManyMessages when none can).
+	InsertMessage(m review.Message) error
 	ShowGitHubComments(threadID review.ThreadID, ids []review.CommentID) error
 	PostReply(p review.PostedReply, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error

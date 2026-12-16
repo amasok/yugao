@@ -207,16 +207,12 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 	if err != nil {
 		return th, c, err
 	}
-	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
 	if by != actor.UserTUI { // user:web drafts nothing: it reaches no more than an agent
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
 			return th, c, err
 		}
-		switch {
-		case c.IsTheirs() && conv:
-		case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0: // a line draft's thread
-		case !anyVisible(cms, by), th.IsGitHub() && !handed(cms):
+		if !draftReachable(th, c, cms, by) {
 			return th, c, inputErr("thread", ErrThreadNotFound)
 		}
 	}
@@ -241,6 +237,21 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 	return th, c, checkLocal(tx, c)
 }
 
+// draftReachable reports whether by, a writer other than user:tui, reaches the drafts of
+// thread th of change c (with its comments cms): on another person's pull request the
+// conversation and a line draft's thread, else a thread with a comment by sees (a GitHub
+// one only once handed to the agent).
+func draftReachable(th review.Thread, c review.Change, cms []review.Comment, by actor.Actor) bool {
+	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
+	switch {
+	case c.IsTheirs() && conv:
+	case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0: // a line draft's thread
+	case !anyVisible(cms, by), th.IsGitHub() && !handed(cms):
+		return false
+	}
+	return true
+}
+
 // handed reports whether a GitHub comment of the thread was handed to the agent.
 func handed(cms []review.Comment) bool {
 	for _, c := range cms {
@@ -260,62 +271,94 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 	if err := actor.Check(by, actor.OpDraftReply); err != nil {
 		return review.GHReply{}, err
 	}
+	return r.draftReply(ctx, by, threadRef, body, false)
+}
+
+// draftReply is DraftReply; with proposal, the thread's draft must be an agent's proposal
+// waiting (EditAccept).
+func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body string, proposal bool) (review.GHReply, error) {
 	if err := review.ValidateReplyBody(body); err != nil {
 		return review.GHReply{}, inputErr("body", err)
 	}
-	id, err := r.newID(review.PrefixReply)
-	if err != nil {
-		return review.GHReply{}, err
-	}
 	var out review.GHReply
-	err = r.store.Update(ctx, func(tx Tx) error {
+	err := r.store.Update(ctx, func(tx Tx) error {
 		th, c, err := draftThread(tx, by, threadRef)
 		if err != nil {
 			return err
 		}
-		cur, ok, err := tx.LiveReply(th.ID)
-		if err != nil {
-			return err
-		}
-		var curp *review.GHReply
-		busy := false
-		if ok {
-			curp = &cur
-			if busy, err = replyInFlight(tx, cur); err != nil {
+		if proposal {
+			cur, busy, err := liveReply(tx, th)
+			if err != nil {
 				return err
 			}
-		} else if th.IsLineDraftThread(c) {
-			if err := checkLineDrafts(tx, c); err != nil {
+			if err := cur.CheckEditable(busy); err != nil {
 				return err
 			}
 		}
-		before := th
-		write := review.WriteDraft
-		if !th.IsGitHub() && th.IsOwnLineThread(c) {
-			write = review.WriteLineMemo
-		}
-		if out, err = write(&th, c, curp, by, body, busy, id, r.now()); err != nil {
-			return err
-		}
-		if ok {
-			err = tx.UpdateReply(out)
-		} else {
-			err = tx.InsertReply(out)
-		}
-		if err != nil {
-			return err
-		}
-		if th.State != before.State {
-			if err := tx.UpdateThread(th); err != nil {
-				return err
-			}
-		}
-		if th.ResolveOnSend != before.ResolveOnSend {
-			return tx.SetThreadChoices(th)
-		}
-		return nil
+		out, err = r.writeDraftTx(tx, by, th, c, body)
+		return err
 	})
 	return out, err
+}
+
+// writeDraftTx writes body as by's draft of thread th of change c in tx (DraftReply's
+// write). The user's edit of an agent's proposal accepts it and keeps the agent's text in
+// the conversation (openspec/changes/tui-redesign design-agent.md 2 章 e).
+func (r *Review) writeDraftTx(tx Tx, by actor.Actor, th review.Thread, c review.Change, body string) (review.GHReply, error) {
+	id, err := r.newID(review.PrefixReply)
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	cur, ok, err := tx.LiveReply(th.ID)
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	var curp *review.GHReply
+	busy := false
+	if ok {
+		curp = &cur
+		if busy, err = replyInFlight(tx, cur); err != nil {
+			return review.GHReply{}, err
+		}
+	} else if th.IsLineDraftThread(c) {
+		if err := checkLineDrafts(tx, c); err != nil {
+			return review.GHReply{}, err
+		}
+	}
+	before := th
+	write := review.WriteDraft
+	if !th.IsGitHub() && th.IsOwnLineThread(c) {
+		write = review.WriteLineMemo
+	}
+	now := r.now()
+	out, err := write(&th, c, curp, by, body, busy, id, now)
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	if ok && by.IsUser() && cur.IsProposal() {
+		if err := r.keepProposal(tx, cur, th, review.MessageEdited, now); err != nil {
+			return review.GHReply{}, err
+		}
+	}
+	if ok {
+		err = tx.UpdateReply(out)
+	} else {
+		err = tx.InsertReply(out)
+	}
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	if th.State != before.State {
+		if err := tx.UpdateThread(th); err != nil {
+			return review.GHReply{}, err
+		}
+	}
+	if th.ResolveOnSend != before.ResolveOnSend {
+		if err := tx.SetThreadChoices(th); err != nil {
+			return review.GHReply{}, err
+		}
+	}
+	return out, nil
 }
 
 // liveReply is the reply draft of the thread (review.ErrNoReply when there is none) and

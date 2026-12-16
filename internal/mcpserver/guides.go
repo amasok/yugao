@@ -61,6 +61,9 @@ var keepFields = map[fieldKey]bool{
 	// The agent's words.
 	field[readmodel.ReviewProposalItem]("Reason"):   true,
 	field[readmodel.ApprovalSend]("ProposedReason"): true,
+	// The conversation (the user's and the agents' words).
+	field[readmodel.Messages]("Messages"):     true,
+	field[readmodel.MessageResult]("Message"): true,
 	// What is sent to GitHub, the code, the round's message.
 	field[readmodel.ApprovalSend]("Text"):             true,
 	field[readmodel.DiffLine]("Text"):                 true,

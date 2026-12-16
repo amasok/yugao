@@ -15,7 +15,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -75,14 +74,6 @@ type Options struct {
 	// under it) go back to screen 2 without showing the list (cross.go innerKey,
 	// openspec/changes/archive/2026-12-15-cross-repo-first design.md 4 章).
 	BackFromOverview bool
-	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
-	// nil: AskerErr says why there is none (nil: there is no [agent]).
-	Asker    agentask.Asker
-	AskerErr error
-	// AskerName is what the screens call the agent (its command's name).
-	AskerName string
-	// AskerTimeout is how long an answer is waited for (shown while waiting; 0: not shown).
-	AskerTimeout time.Duration
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// LocalBase is said once on the status line when the screen opens, and
@@ -155,9 +146,8 @@ type Model struct {
 	// for them.
 	inflight int
 	input    *inputState
-	held     *inputState // the input ctrl+g kept while the agent is asked (input.go)
-	aq       askState    // the question to the agent (agentask.go; m.ask is the footer's y/N)
-	asks     *askRuns    // the questions not returned yet
+	conv     convState // the conversation with the agent and the drafts (agent.go)
+	convPane bool      // the conversation is shown beside the diff (A, agent.go)
 	confirm  *confirmState
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
@@ -206,11 +196,9 @@ func New(ctx context.Context, opt Options) *Model {
 }
 
 // Run runs the TUI on the terminal until the user quits.
-// The questions still being asked are stopped then, waited for at most askStopWait.
 func Run(ctx context.Context, opt Options) error {
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	m.stopAsks(askStopWait)
 	m.closeWebKeys()
 	return err
 }
@@ -477,7 +465,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec())
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv())
 	case specMsg:
 		return m, m.gotSpec(msg)
 	case specFileMsg:
@@ -639,8 +627,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
-	case askDoneMsg, askTickMsg:
-		return m, m.gotAsk(msg)
+	case convMsg:
+		return m, m.gotConv(msg)
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
@@ -653,8 +641,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
-		cmd := m.key(msg)
-		return m, tea.Batch(cmd, m.unhold())
+		return m, m.key(msg)
 	}
 	if m.input != nil {
 		return m, m.input.update(msg)
@@ -730,10 +717,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	// The question's screen takes ? and ctrl+r too: nothing but esc works while waiting.
-	if v, ok := m.top().(*askView); ok {
-		return v.key(m, s)
-	}
 	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
 	if cmd, took := m.motion(k); took {
 		return cmd

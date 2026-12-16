@@ -54,6 +54,9 @@ type fakeChange struct {
 	// The openspec changes found and their files' contents (name/path → content).
 	spec      readmodel.Openspec
 	specFiles map[string]readmodel.OpenspecContent
+	// msgs and drafts are the conversation and the drafts (agent.go's agent tab).
+	msgs   []readmodel.Message
+	drafts []readmodel.DraftItem
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -143,6 +146,32 @@ func (q *fakeQuery) FindOpenspec(_ context.Context, viewer actor.Actor, ref stri
 		out.Changes = []readmodel.OpenspecEntry{}
 	}
 	return out, nil
+}
+
+func (q *fakeQuery) Messages(_ context.Context, viewer actor.Actor, ref, after string) (readmodel.Messages, error) {
+	if viewer != me {
+		return readmodel.Messages{}, fmt.Errorf("messages read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Messages{}, err
+	}
+	return readmodel.Messages{SchemaVersion: 1, ChangeID: ref, Messages: append([]readmodel.Message{}, c.msgs...)}, nil
+}
+
+func (q *fakeQuery) Drafts(_ context.Context, viewer actor.Actor, ref string) (readmodel.Drafts, error) {
+	if viewer != me {
+		return readmodel.Drafts{}, fmt.Errorf("drafts read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Drafts{}, err
+	}
+	return readmodel.Drafts{SchemaVersion: 1, ChangeID: ref, Drafts: append([]readmodel.DraftItem{}, c.drafts...)}, nil
 }
 
 func (q *fakeQuery) OpenspecFile(_ context.Context, viewer actor.Actor, ref, name, file string) (readmodel.OpenspecContent, error) {

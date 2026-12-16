@@ -204,7 +204,7 @@ func TestAttackResponseReadsReachScreenUnder(t *testing.T) {
 	t.Parallel()
 	over := map[string]func(m *Model){
 		"diff":  func(m *Model) { m.pushView(m.dview) },
-		"ask":   func(m *Model) { m.pushView(&askView{}) },
+		"ask":   func(m *Model) { m.pushView(&filesView{}) },
 		"input": func(m *Model) { keyCmd(m, "r") },
 	}
 	for name, open := range over {
@@ -363,7 +363,7 @@ func TestAttackThreadDeleteClosesOnlyItsOwnScreen(t *testing.T) {
 	m, _, id = setup()
 	m.openThread(id)
 	n = len(m.stack)
-	run(m, func(m *Model) { m.pushView(&askView{}) })
+	run(m, func(m *Model) { m.pushView(&filesView{}) })
 	if len(m.stack) != n+1 {
 		t.Errorf("ask on top: stack %d, want %d", len(m.stack), n+1)
 	}
@@ -390,70 +390,6 @@ func TestAttackThreadDeleteClosesOnlyItsOwnScreen(t *testing.T) {
 	run(m, nil)
 	if got := len(m.stack); got != n && got != n-1 {
 		t.Errorf("stack %d", got)
-	}
-}
-
-// askDrafted: the answer's screen closes and the thread shows, unless it is already the one
-// on top.
-func TestAttackAskDraftedTransitions(t *testing.T) {
-	t.Parallel()
-	// A wrong sequence number changes nothing.
-	m := localThreadModel()
-	m.openThread("th_first000001")
-	m.pushView(&askView{})
-	m.aq.seq = 3
-	n := len(m.stack)
-	if cmd := m.askDrafted(4, "th_first000001"); cmd != nil || len(m.stack) != n || !onTop[*askView](m) {
-		t.Fatalf("wrong seq: stack %d", len(m.stack))
-	}
-
-	// Under the ask is another thread's screen: the thread is opened on top.
-	m = localThreadModel()
-	m.openThread("th_second00002")
-	m.pushView(&askView{})
-	m.aq.seq = 5
-	n = len(m.stack)
-	m.askDrafted(5, "th_first000001")
-	tv, ok := m.top().(*threadView)
-	if !ok || tv.thread != "th_first000001" || len(m.stack) != n {
-		t.Errorf("other thread under: top %#v, stack %d (was %d)", m.top(), len(m.stack), n)
-	}
-
-	// Under the ask is the diff: the thread is opened on top of it.
-	m = localThreadModel()
-	m.pushView(m.dview)
-	m.pushView(&askView{})
-	m.aq.seq = 6
-	n = len(m.stack)
-	m.askDrafted(6, "th_first000001")
-	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_first000001" || len(m.stack) != n {
-		t.Errorf("diff under: top %#v, stack %d (was %d)", m.top(), len(m.stack), n)
-	}
-
-	// A GitHub thread opens the response screen, and one already shown stays.
-	m = responseModel()
-	m.openThread("th_ghfirst0001")
-	rv := m.top().(*responseView)
-	m.pushView(&askView{})
-	m.aq.seq = 8
-	n = len(m.stack)
-	if cmd := m.askDrafted(8, "th_ghfirst0001"); cmd != nil || m.top() != view(rv) || len(m.stack) != n-1 {
-		t.Errorf("same response under: top %#v stack %d", m.top(), len(m.stack))
-	}
-	m.pushView(&askView{})
-	m.aq.seq = 9
-	m.askDrafted(9, "th_ghsecond002")
-	if r, ok := m.top().(*responseView); !ok || r.thread != "th_ghsecond002" {
-		t.Errorf("other response: top %#v", m.top())
-	}
-	// A thread screen under an ask for a GitHub thread of the response: opens the response.
-	m = responseModel()
-	m.pushView(&threadView{thread: "th_ghfirst0001"})
-	m.pushView(&askView{})
-	m.aq.seq = 10
-	m.askDrafted(10, "th_ghfirst0001")
-	if _, ok := m.top().(*threadView); !ok {
-		t.Errorf("thread screen of the same id under the ask: top %#v", m.top())
 	}
 }
 
@@ -490,7 +426,7 @@ func TestAttackShowsMDUnderInput(t *testing.T) {
 	m.input = nil
 
 	m = localThreadModel()
-	m.pushView(&askView{})
+	m.pushView(&filesView{})
 	m.openInput(inputState{kind: inReply, thread: "th_first000001"})
 	if m.showsMD() {
 		t.Error("ask: true")

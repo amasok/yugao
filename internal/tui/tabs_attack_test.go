@@ -119,9 +119,9 @@ func TestAttackTabKeysNeverLandOnGrey(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		for _, k := range keys {
 			typ(m, k)
-			// 4 opens openspec even when grey (it says no change was found), and 5 leaves it
-			// there; gt and gT never land on it, and nothing on agent.
-			if tabs.cur == tabAgent || tabs.cur == tabSpec && (k == "t" || k == "T") {
+			// 4 opens openspec even when grey (it says no change was found); gt and gT never
+			// land on it.
+			if tabs.cur == tabSpec && (k == "t" || k == "T") {
 				t.Fatalf("a grey tab on show after %q: %d", k, tabs.cur)
 			}
 			if len(m.stack) != 2 {

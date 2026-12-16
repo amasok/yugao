@@ -110,7 +110,7 @@ func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 			return m.screenKey(s), true
 		}
 		return nil, true
-	case "]u", "[u", "]r", "[r":
+	case "]u", "[u", "]r", "[r", "]p", "[p":
 		return m.screenKey(s), true
 	}
 	return nil, false

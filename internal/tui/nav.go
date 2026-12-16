@@ -27,6 +27,7 @@ const (
 	navPreview                 // a Markdown file's preview
 	navSpec                    // a change's openspec tab, on a file
 	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
+	navAgent                   // a change's agent tab (agent.go), on a proposal
 )
 
 // navPlace is a place in the history: the screen, what it shows, and where its cursor and
@@ -97,6 +98,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur, sel: v.sel}, true
 		case *openspecTab:
 			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
+		case *agentTab:
+			return navPlace{kind: navAgent, change: m.changeID, sel: v.sel, scroll: v.back}, true
 		case *sendAllView:
 			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
 		case *threadView:
@@ -258,6 +261,10 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 		tabs.cur = tabSpec
 		tabs.spec.cur, tabs.spec.sel, tabs.spec.coff = p.cursor, p.sel, p.scroll
 		cmds = append(cmds, m.loadSpec())
+	case navAgent:
+		tabs.cur = tabAgent
+		tabs.agent.sel, tabs.agent.back = p.sel, p.scroll
+		cmds = append(cmds, m.loadConv())
 	case navThread:
 		if p.github {
 			rv := m.newResponse(p.thread)
@@ -383,6 +390,8 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 		}
 	case navSend:
 		word = tPlaceSend.In(m.lang)
+	case navAgent:
+		word = tTabAgent.In(m.lang)
 	case navSpec:
 		word = tTabSpec.In(m.lang)
 		if !brief && p.sel != "" {

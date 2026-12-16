@@ -505,7 +505,6 @@ var serialTests = map[string]map[string]string{
 		"TestContinuousWrites":                     "a time measured: reads of data_version in a time",
 		"TestPreviewMakesSourcesNearTheScreenOnly": "a time measured: 3 seconds",
 		"TestPreviewStaysResponsive":               "a time measured: 2 seconds",
-		"TestAskAttackHugeAnswer":                  "a time measured: 10 seconds of the process's CPU time",
 	},
 	"internal/mdrender": {
 		// The default language (i18n.SetDefault: the image mark is in i18n.Default()).
@@ -532,13 +531,14 @@ var serialTests = map[string]map[string]string{
 	},
 	"internal/store": {
 		// The default language (i18n.SetDefaultForTests: the reasons and errors in it).
-		"TestErrorsInEnglish":                       langDefault,
-		"TestPlaceErrByValue":                       langDefault,
-		"TestSymlinkFolderRefusedInEnglish":         langDefault,
-		"TestAttackPlaceReasonsSameInBothLanguages": langDefault,
-		"TestAttackCommonDirReasonsInEnglish":       langDefault,
-		"TestAttackPlaceErrorLocalizeBothWays":      langDefault,
-		"TestAttackCrossSummaryTimeout":             "a time measured: a deadline of 20 ms ends within 900 ms",
+		"TestErrorsInEnglish":                           langDefault,
+		"TestPlaceErrByValue":                           langDefault,
+		"TestSymlinkFolderRefusedInEnglish":             langDefault,
+		"TestAttackPlaceReasonsSameInBothLanguages":     langDefault,
+		"TestAttackCommonDirReasonsInEnglish":           langDefault,
+		"TestAttackPlaceErrorLocalizeBothWays":          langDefault,
+		"TestAttackCrossSummaryTimeout":                 "a time measured: a deadline of 20 ms ends within 900 ms",
+		"TestMigration18AcceptsPickedAgentDraftsAttack": storeMigrations,
 		// Opens at once, each waiting for the others' migration within busyTimeout (5 s):
 		// with the package's other tests at once, they fail as busy (-race -count=2).
 		"TestAttackBackupConcurrentOpens":                          "opens at once within busyTimeout",

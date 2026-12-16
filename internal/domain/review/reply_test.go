@@ -102,13 +102,19 @@ func TestWriteReply(t *testing.T) {
 	if err != nil || r.Body != "直しました" || th.State != ThreadAddressed || r.State != ReplyDraft {
 		t.Fatalf("write = %+v, %v (thread %s)", r, err, th.State)
 	}
-	if err := r.SetPicked(th, true, false, r0); err != nil || !r.Picked {
-		t.Fatalf("pick: %v", err)
-	}
 	th.ResolveOnSend = true
 	r2, err := WriteReply(&th, &r, actor.AgentCLI, "直しました (2)", false, "rp_2", r0)
 	if err != nil || r2.Picked || th.ResolveOnSend || r2.ID != "rp_1" {
 		t.Errorf("rewrite = %+v, %v (resolve %v)", r2, err, th.ResolveOnSend)
+	}
+	// Putting the proposal in accepts it (tui-redesign design-agent.md 2 章): the agent may
+	// no longer rewrite it.
+	picked := r2
+	if err := picked.SetPicked(th, true, false, r0); err != nil || !picked.Picked || picked.AcceptedAt.IsZero() {
+		t.Fatalf("pick: %v", err)
+	}
+	if _, err := WriteReply(&th, &picked, actor.AgentCLI, "直しました (3)", false, "", r0); !errors.Is(err, ErrAcceptedReply) {
+		t.Errorf("agent over an accepted draft: %v", err)
 	}
 	user, err := WriteReply(&th, &r2, actor.UserTUI, "ユーザー", false, "", r0)
 	if err != nil {
