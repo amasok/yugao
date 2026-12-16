@@ -175,7 +175,7 @@ func (r *Review) EditAccept(ctx context.Context, by actor.Actor, threadRef, body
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, true)
+	return r.draftReply(ctx, by, threadRef, body, true, "")
 }
 
 // Discard throws the agent's proposal on the thread threadRef names away (the user's x):

@@ -174,6 +174,14 @@ const (
 	// OpDiscardProposal throws an agent's proposal away, kept in the conversation only
 	// (design-agent.md 2 章): the user's only (an agent withdraws its own by other means).
 	OpDiscardProposal Op = "discard_proposal"
+	// OpRequest asks an agent for a reply, a fix or a review, and OpCancelRequest takes the
+	// request back (design-agent.md 3 章): the user's only (the TUI's @, c).
+	OpRequest       Op = "request"
+	OpCancelRequest Op = "cancel_request"
+	// OpTakeRequest takes a queued request and OpFinishRequest ends the one taken
+	// (design-agent.md 3.1): the agents' only.
+	OpTakeRequest   Op = "take_request"
+	OpFinishRequest Op = "finish_request"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -183,7 +191,7 @@ var Ops = []Op{
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
-	OpDiscardProposal,
+	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -223,6 +231,10 @@ var table = map[Op][]Kind{
 	OpSay:               {KindUser, KindAgent},
 	OpAcceptProposal:    {KindUser},
 	OpDiscardProposal:   {KindUser},
+	OpRequest:           {KindUser},
+	OpCancelRequest:     {KindUser},
+	OpTakeRequest:       {KindAgent},
+	OpFinishRequest:     {KindAgent},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

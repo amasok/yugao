@@ -80,6 +80,8 @@ type DraftAtInput struct {
 	Line      int
 	Body      string
 	HeadOID   string
+	// Request is the request (taken by the writer) the draft answers ("" for none).
+	Request string
 }
 
 // DraftReplyAt makes a local thread with no comment on the lines in (checked to be in the
@@ -191,7 +193,13 @@ func (r *Review) DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInp
 		if err := tx.InsertThread(th); err != nil {
 			return err
 		}
-		return tx.InsertReply(out)
+		if err := tx.InsertReply(out); err != nil {
+			return err
+		}
+		if in.Request != "" {
+			return r.tieToRequest(tx, by, in.Request, id, out.ID)
+		}
+		return nil
 	})
 	return th, out, err
 }
@@ -271,12 +279,22 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 	if err := actor.Check(by, actor.OpDraftReply); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, false)
+	return r.draftReply(ctx, by, threadRef, body, false, "")
+}
+
+// DraftReplyFor is DraftReply of a draft that answers request (openspec/changes/tui-redesign
+// design-agent.md 3.1): the request must be of the thread's change and taken by `by`, and
+// the draft is tied to it.
+func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, request string) (review.GHReply, error) {
+	if err := actor.Check(by, actor.OpDraftReply); err != nil {
+		return review.GHReply{}, err
+	}
+	return r.draftReply(ctx, by, threadRef, body, false, request)
 }
 
 // draftReply is DraftReply; with proposal, the thread's draft must be an agent's proposal
-// waiting (EditAccept).
-func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body string, proposal bool) (review.GHReply, error) {
+// waiting (EditAccept); with request, the draft is tied to it (DraftReplyFor).
+func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body string, proposal bool, request string) (review.GHReply, error) {
 	if err := review.ValidateReplyBody(body); err != nil {
 		return review.GHReply{}, inputErr("body", err)
 	}
@@ -295,8 +313,13 @@ func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body
 				return err
 			}
 		}
-		out, err = r.writeDraftTx(tx, by, th, c, body)
-		return err
+		if out, err = r.writeDraftTx(tx, by, th, c, body); err != nil {
+			return err
+		}
+		if request != "" {
+			return r.tieToRequest(tx, by, request, c.ID, out.ID)
+		}
+		return nil
 	})
 	return out, err
 }

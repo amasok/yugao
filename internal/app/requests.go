@@ -1,0 +1,475 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"time"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// What the user asks an agent (openspec/changes/tui-redesign design-agent.md 3 章, decision
+// 1 A): the user asks (Request) and cancels (Cancel); an agent connected over MCP or the
+// CLI waits for one (Query.WaitRequests), takes one queued (Take: one agent only) and ends
+// the one it took (Finish). The threads asked about are handed to the agent as a hand-off
+// hands them: their comments of the repository's people (a bot's or an outsider's only
+// when the user gave the thread), never a thread the user holds back.
+
+var (
+	tRequestThreadHeld        = i18n.New("agent に渡さない印のスレッドは頼めません", "a thread held back from the agent cannot be asked about")
+	errRequestThreadHeld      = i18n.Errorf(tRequestThreadHeld)
+	tRequestThreadNotGitHub   = i18n.New("対象にできるのは GitHub のスレッドだけです", "only GitHub threads can be asked about")
+	errRequestThreadNotGitHub = i18n.Errorf(tRequestThreadNotGitHub)
+)
+
+// RequestInput is what the user asks: the change, the kind (reply, fix, review), the
+// threads (ids, none for a review) and a note (up to 2 KiB).
+type RequestInput struct {
+	Change  string
+	Kind    string
+	Threads []string
+	Note    string
+}
+
+// Request asks an agent: the request is queued, the threads are handed to the agent, and
+// the request is kept in the conversation as the user's message.
+func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (review.Request, error) {
+	if err := actor.Check(by, actor.OpRequest); err != nil {
+		return review.Request{}, err
+	}
+	kind := review.RequestKind(in.Kind)
+	if !review.ValidRequestKind(kind) {
+		return review.Request{}, inputErr("kind", review.ErrRequestKind)
+	}
+	if kind == review.RequestFix {
+		return review.Request{}, inputErr("kind", review.ErrRequestFixNotYet)
+	}
+	if err := review.ValidateRequestNote(in.Note); err != nil {
+		return review.Request{}, inputErr("note", err)
+	}
+	if len(in.Threads) > review.MaxRequestThreads {
+		return review.Request{}, inputErr("threads", review.ErrRequestThreads)
+	}
+	var ths []review.ThreadID
+	seen := map[review.ThreadID]bool{}
+	for _, s := range in.Threads {
+		id, err := review.ParseThreadID(s)
+		if err != nil {
+			return review.Request{}, inputErr("threads", ErrThreadNotFound)
+		}
+		if !seen[id] {
+			seen[id] = true
+			ths = append(ths, id)
+		}
+	}
+	id, err := r.changeID(ctx, in.Change)
+	if err != nil {
+		return review.Request{}, err
+	}
+	reqID, err := r.newID(review.PrefixRequest)
+	if err != nil {
+		return review.Request{}, err
+	}
+	msgID, err := r.newID(review.PrefixMessage)
+	if err != nil {
+		return review.Request{}, err
+	}
+	var out review.Request
+	err = r.store.Update(ctx, func(tx Tx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		now := r.now()
+		req, err := review.NewRequest(reqID, c, by, kind, ths, in.Note, now)
+		if err != nil {
+			return err
+		}
+		if err := checkLocal(tx, c); err != nil {
+			return err
+		}
+		have, err := tx.Requests(id)
+		if err != nil {
+			return err
+		}
+		if err := review.CheckOpenRequests(have, kind); err != nil {
+			return err
+		}
+		if err := handRequestThreads(tx, c, ths); err != nil {
+			return err
+		}
+		if err := tx.InsertRequest(req); err != nil {
+			return err
+		}
+		body := in.Note
+		if body == "" {
+			body = "@" + string(kind)
+		}
+		m, err := review.NewMessage(msgID, id, by, review.MessageRequest, body, now)
+		if err != nil {
+			return err
+		}
+		m.RequestID = reqID
+		if err := tx.InsertMessage(m); err != nil {
+			return err
+		}
+		out = req
+		return nil
+	})
+	return out, err
+}
+
+// handRequestThreads shows the agent the GitHub comments of threads ths of change c, as a
+// hand-off would (review.HandedComments). Each must be a GitHub thread of c, not held back.
+func handRequestThreads(tx Tx, c review.Change, ths []review.ThreadID) error {
+	if len(ths) == 0 {
+		return nil
+	}
+	v, err := loadView(tx, c)
+	if err != nil {
+		return err
+	}
+	byID := map[review.ThreadID]review.Thread{}
+	for _, th := range v.threads {
+		byID[th.ID] = th
+	}
+	for _, id := range ths {
+		th, ok := byID[id]
+		switch {
+		case !ok:
+			return inputErr("threads", ErrThreadNotFound)
+		case !th.IsGitHub():
+			return inputErr("threads", errRequestThreadNotGitHub)
+		case th.Hold == review.HoldHold:
+			return inputErr("threads", errRequestThreadHeld)
+		}
+		if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, v.comments[th.ID], v.viewer)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// Cancel takes the request id back (the user's c): a queued or taken one is canceled, and
+// its agent may not finish it then.
+func (r *Review) Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error) {
+	if err := actor.Check(by, actor.OpCancelRequest); err != nil {
+		return review.Request{}, err
+	}
+	if !review.ValidID(review.PrefixRequest, id) {
+		return review.Request{}, inputErr("request", review.ErrNoRequest)
+	}
+	var out review.Request
+	err := r.store.Update(ctx, func(tx Tx) error {
+		now := r.now()
+		ok, err := tx.CancelRequest(id, now)
+		if err != nil {
+			return err
+		}
+		if out, err = requestOf(tx, id); err != nil {
+			return err
+		}
+		if !ok {
+			return review.ErrRequestNotOpen
+		}
+		return nil
+	})
+	return out, err
+}
+
+// requestOf is request id, an input error when there is none.
+func requestOf(tx ReadTx, id string) (review.Request, error) {
+	req, err := tx.Request(id)
+	if errors.Is(err, review.ErrNoRequest) {
+		return req, inputErr("request", err)
+	}
+	return req, err
+}
+
+// Take takes the queued request id as by's: when two agents take it at once, only one
+// does (review.ErrRequestTaken to the other).
+func (r *Review) Take(ctx context.Context, by actor.Actor, id string) (review.Request, error) {
+	if err := actor.Check(by, actor.OpTakeRequest); err != nil {
+		return review.Request{}, err
+	}
+	if !review.ValidID(review.PrefixRequest, id) {
+		return review.Request{}, inputErr("request", review.ErrNoRequest)
+	}
+	var out review.Request
+	err := r.store.Update(ctx, func(tx Tx) error {
+		ok, err := tx.TakeRequest(id, by, r.now())
+		if err != nil {
+			return err
+		}
+		if out, err = requestOf(tx, id); err != nil {
+			return err
+		}
+		switch {
+		case ok:
+			return nil
+		case out.State == review.RequestCanceled:
+			return review.ErrRequestCanceled
+		case out.State == review.RequestTaken && out.TakenBy == by:
+			return nil // taken again by the one who has it: as it is
+		}
+		return review.ErrRequestTaken
+	})
+	return out, err
+}
+
+// FinishInput is how an agent ends a request it took: done, failed or withdraw, its own
+// note (up to 4 KiB) and, for a fix, the commit (stage 11).
+type FinishInput struct {
+	Request string
+	Result  string
+	Note    string
+	Commit  string
+}
+
+// Finish ends the request by took: only by, only while it is taken (after the user canceled
+// it, review.ErrRequestCanceled).
+func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error) {
+	if err := actor.Check(by, actor.OpFinishRequest); err != nil {
+		return review.Request{}, err
+	}
+	if !review.ValidID(review.PrefixRequest, in.Request) {
+		return review.Request{}, inputErr("request", review.ErrNoRequest)
+	}
+	state := review.FinishResult(in.Result).State()
+	if state == "" {
+		return review.Request{}, inputErr("result", review.ErrRequestResultKind)
+	}
+	if err := review.ValidateRequestResult(in.Note); err != nil {
+		return review.Request{}, inputErr("note", err)
+	}
+	var out review.Request
+	err := r.store.Update(ctx, func(tx Tx) error {
+		cur, err := requestOf(tx, in.Request)
+		if err != nil {
+			return err
+		}
+		if err := cur.CheckFinish(by); err != nil {
+			return err
+		}
+		if in.Commit != "" {
+			if cur.Kind != review.RequestFix {
+				return inputErr("commit", review.ErrRequestCommit)
+			}
+			return inputErr("commit", review.ErrRequestFixNotYet)
+		}
+		ok, err := tx.FinishRequest(in.Request, by, state, in.Note, r.now())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return review.ErrRequestEnded
+		}
+		out, err = requestOf(tx, in.Request)
+		return err
+	})
+	return out, err
+}
+
+// tieToRequest checks that by took request id of change c and is still on it, ties reply
+// draft replyID to it and records the move.
+func (r *Review) tieToRequest(tx Tx, by actor.Actor, id string, c review.ChangeID, replyID string) error {
+	if err := r.touchRequest(tx, by, id, c); err != nil {
+		return err
+	}
+	return tx.SetReplyRequest(replyID, id)
+}
+
+// touchRequest checks that by took request id of change c and is still on it, and records
+// the move (it is not stuck).
+func (r *Review) touchRequest(tx Tx, by actor.Actor, id string, c review.ChangeID) error {
+	if !review.ValidID(review.PrefixRequest, id) {
+		return inputErr("request", review.ErrNoRequest)
+	}
+	req, err := requestOf(tx, id)
+	if err != nil {
+		return err
+	}
+	if err := req.CheckLink(by, c); err != nil {
+		return inputErr("request", err)
+	}
+	return tx.TouchRequest(id, by, r.now())
+}
+
+// listRequests are the requests as shown, within the MCP tool's limit (More past it).
+func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Request) bool) ([]readmodel.Request, bool, error) {
+	out := []readmodel.Request{}
+	prs := map[review.ChangeID]int{}
+	size := 0
+	now := q.now()
+	for _, r := range rs {
+		if !keep(r) {
+			continue
+		}
+		pr, ok := prs[r.ChangeID]
+		if !ok {
+			c, err := tx.Change(r.ChangeID)
+			if errors.Is(err, review.ErrNotFound) {
+				continue
+			}
+			if err != nil {
+				return nil, false, err
+			}
+			pr = c.PRNumber
+			prs[r.ChangeID] = pr
+		}
+		if size += listedBytes(r.Note, r.ResultNote); size > listBodyBudget && len(out) > 0 {
+			return out, true, nil
+		}
+		out = append(out, readmodel.RequestOf(r, pr, now))
+	}
+	return out, false, nil
+}
+
+// Requests are the requests in the order asked: change changeRef's, or all of the
+// repository's when changeRef is "".
+func (q *Query) Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error) {
+	var id review.ChangeID
+	if changeRef != "" {
+		var err error
+		if id, err = q.changeID(ctx, changeRef); err != nil {
+			return readmodel.Requests{}, err
+		}
+	}
+	out := readmodel.Requests{SchemaVersion: 1, Requests: []readmodel.Request{}}
+	err := q.store.View(ctx, func(tx ReadTx) error {
+		rs, err := tx.Requests(id)
+		if err != nil {
+			return err
+		}
+		out.Requests, out.More, err = q.listRequests(tx, rs, func(review.Request) bool { return true })
+		return err
+	})
+	return out, err
+}
+
+// RequestTaken is request id with the threads it names as viewer may read them (take's
+// answer): only the comments handed to the agent.
+func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string) (readmodel.RequestTaken, error) {
+	if !review.ValidID(review.PrefixRequest, id) {
+		return readmodel.RequestTaken{}, inputErr("request", review.ErrNoRequest)
+	}
+	var req review.Request
+	pr := 0
+	err := q.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		if req, err = requestOf(tx, id); err != nil {
+			return err
+		}
+		c, err := tx.Change(req.ChangeID)
+		if err != nil {
+			return err
+		}
+		pr = c.PRNumber
+		return nil
+	})
+	if err != nil {
+		return readmodel.RequestTaken{}, err
+	}
+	out := readmodel.RequestTaken{Request: readmodel.RequestOf(req, pr, q.now()), Threads: []readmodel.Thread{}}
+	for _, th := range req.Threads {
+		t, err := q.Thread(ctx, viewer, string(th))
+		var ie *InputError
+		if errors.As(err, &ie) {
+			continue // gone, or not the agent's to see
+		}
+		if err != nil {
+			return readmodel.RequestTaken{}, err
+		}
+		out.Threads = append(out.Threads, t)
+	}
+	return out, nil
+}
+
+// WaitRequests waits, at most timeout (1 second to 10 minutes), until a request is queued
+// in the repository, and returns those queued; timeout when none came. It holds no
+// transaction while it waits and stops when ctx is done.
+func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, timeout time.Duration) (readmodel.RequestWait, error) {
+	if timeout < MinWait || timeout > MaxRequestWait {
+		return readmodel.RequestWait{}, inputErr("timeout", errRequestWaitRange)
+	}
+	look := func() (readmodel.RequestWait, bool, error) {
+		res := readmodel.RequestWait{Status: readmodel.RequestWaitTimeout, Requests: []readmodel.Request{}}
+		err := q.store.View(ctx, func(tx ReadTx) error {
+			rs, err := tx.Requests("")
+			if err != nil {
+				return err
+			}
+			res.Requests, res.More, err = q.listRequests(tx, rs, func(r review.Request) bool { return r.State == review.RequestQueued })
+			return err
+		})
+		if len(res.Requests) > 0 {
+			res.Status = readmodel.RequestWaitQueued
+		}
+		return res, err == nil && len(res.Requests) > 0, err
+	}
+	return pollUntil(ctx, q, timeout, look)
+}
+
+// MaxRequestWait is the longest WaitRequests waits (wait_for_request's timeout).
+const MaxRequestWait = 600 * time.Second
+
+var (
+	tRequestWaitRange   = i18n.New("1〜600 秒です", "1 to 600 seconds")
+	errRequestWaitRange = i18n.Errorf(tRequestWaitRange)
+)
+
+// pollUntil calls look when the store changed (and at the start and the end), until it is
+// done, timeout passes or ctx is done: Wait's way of waiting.
+func pollUntil[T any](ctx context.Context, q *Query, timeout time.Duration, look func() (T, bool, error)) (T, error) {
+	deadline := time.NewTimer(timeout)
+	defer deadline.Stop()
+	poll := q.waitPoll
+	if poll <= 0 {
+		poll = time.Second
+	}
+	tick := time.NewTicker(poll)
+	defer tick.Stop()
+	dv, _ := q.store.(DataVersioner)
+	var last int64
+	seen := false
+	for {
+		again := true
+		if dv != nil {
+			if v, err := dv.DataVersion(ctx); err == nil {
+				again = !seen || v != last
+				last, seen = v, true
+			}
+		}
+		if again {
+			res, done, err := look()
+			if err != nil || done {
+				return res, err
+			}
+		}
+		select {
+		case <-ctx.Done():
+			var zero T
+			return zero, ctx.Err()
+		case <-deadline.C:
+			res, _, err := look()
+			return res, err
+		case <-tick.C:
+		}
+	}
+}
+
+// queuedRequests counts change id's requests waiting to be taken (wait_for_review's
+// requests).
+func queuedRequests(tx ReadTx, id review.ChangeID) (int, error) {
+	rs, err := tx.Requests(id)
+	n := 0
+	for _, r := range rs {
+		if r.State == review.RequestQueued {
+			n++
+		}
+	}
+	return n, err
+}

@@ -67,7 +67,7 @@ func TestMigration7KeepsOutboxAndReplies(t *testing.T) {
 	if got := rowsOf(t, s.db, `SELECT name FROM sqlite_master WHERE type='index' AND tbl_name='outbox' AND name NOT LIKE 'sqlite_%' ORDER BY name`); !reflect.DeepEqual(idx, got) {
 		t.Errorf("indexes = %v, was %v", got, idx)
 	}
-	if after := rowsOf(t, s.db, `SELECT * FROM gh_replies ORDER BY id`); len(after) != 1 || after[0] != replies[0]+"|on_pending=0|memo=0|accepted_at=NULL" {
+	if after := rowsOf(t, s.db, `SELECT * FROM gh_replies ORDER BY id`); len(after) != 1 || after[0] != replies[0]+"|on_pending=0|memo=0|accepted_at=NULL|request_id=NULL" {
 		t.Errorf("replies = %v", after)
 	}
 	if err := s.View(ctx, func(tx *Tx) error {

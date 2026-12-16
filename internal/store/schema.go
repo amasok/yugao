@@ -583,6 +583,29 @@ CREATE INDEX agent_messages_change ON agent_messages(change_id, created_at);
 ALTER TABLE gh_replies ADD COLUMN accepted_at TEXT;
 UPDATE gh_replies SET accepted_at = updated_at
 WHERE substr(written_by, 1, 5) <> 'user:' AND (picked = 1 OR memo = 1);`,
+	// 19: what the user asks an agent (openspec/changes/tui-redesign design-store.md 4 章).
+	// The messages and drafts tied to a request refer to it by id only, not as a foreign
+	// key, so that old requests may go and the conversation stays.
+	`CREATE TABLE agent_requests (
+  id          TEXT PRIMARY KEY,
+  change_id   TEXT NOT NULL REFERENCES changes(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('reply','fix','review')),
+  note        TEXT NOT NULL DEFAULT '' CHECK (length(CAST(note AS BLOB)) <= 2048),
+  threads     TEXT NOT NULL DEFAULT '[]',
+  head_oid    TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('queued','taken','done','failed','withdrawn','canceled')),
+  taken_by    TEXT,
+  taken_at    TEXT,
+  worktree    TEXT,
+  result_oid  TEXT,
+  result_note TEXT CHECK (result_note IS NULL OR length(CAST(result_note AS BLOB)) <= 4096),
+  created_by  TEXT NOT NULL CHECK (substr(created_by, 1, 5) = 'user:'),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
+ALTER TABLE agent_messages ADD COLUMN request_id TEXT;
+ALTER TABLE gh_replies ADD COLUMN request_id TEXT;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

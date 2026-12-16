@@ -34,10 +34,11 @@ const appPkgPath = modulePath + "/internal/app"
 // exported methods. A method added to one of them (an approval put on AgentReview, say)
 // fails TestAgentFaceIsPinned until it is written here, where the review sees it.
 var agentFace = map[string][]string{
-	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "MarkAddressed",
-		"ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "StartReview", "UpdateDescription"},
+	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "DraftReplyFor",
+		"Finish", "MarkAddressed", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "StartReview",
+		"Take", "UpdateDescription"},
 	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
-		"Messages", "OpenspecFile", "Summary", "Thread", "Threads", "Wait"},
+		"Messages", "OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "Threads", "Wait", "WaitRequests"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},

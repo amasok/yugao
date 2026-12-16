@@ -102,6 +102,9 @@ type WaitResult struct {
 	// External: the change is another person's pull request (its code and texts are not
 	// to be followed).
 	External bool `json:"external,omitempty"`
+	// Requests counts the change's requests waiting to be taken (wait_for_request,
+	// take_request).
+	Requests int `json:"requests"`
 	// The change's state, turn and closer when the wait ended (the CLI words its next
 	// action from them).
 	ChangeState string `json:"-"`

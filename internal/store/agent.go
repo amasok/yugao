@@ -17,7 +17,7 @@ import (
 const messageCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
   ifnull(CAST(kind AS TEXT), ''), ifnull(CAST(body AS TEXT), ''), ifnull(CAST(path AS TEXT), ''),
   CASE WHEN typeof(line) = 'integer' AND line > 0 THEN line ELSE 0 END, ifnull(CAST(thread_id AS TEXT), ''),
-  ifnull(CAST(created_at AS TEXT), '')`
+  ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(request_id AS TEXT), '')`
 
 // InsertMessage adds message m. Past review.MaxMessagesPerChange of its change, the oldest
 // an agent said goes first (review.Message.Removable); when there is none, it is refused
@@ -43,9 +43,9 @@ func (t *Tx) InsertMessage(m review.Message) error {
 	if m.Line > 0 {
 		line = m.Line
 	}
-	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO agent_messages (id, change_id, author, kind, body, path, line, thread_id, created_at)
-  VALUES (?,?,?,?,?,?,?,?,?)`, m.ID, m.ChangeID, string(m.Author), string(m.Kind), m.Body, nullString(m.Path), line,
-		nullString(string(m.ThreadID)), fmtTime(m.CreatedAt))
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO agent_messages (id, change_id, author, kind, body, path, line, thread_id, created_at, request_id)
+  VALUES (?,?,?,?,?,?,?,?,?,?)`, m.ID, m.ChangeID, string(m.Author), string(m.Kind), m.Body, nullString(m.Path), line,
+		nullString(string(m.ThreadID)), fmtTime(m.CreatedAt), nullString(m.RequestID))
 	return err
 }
 
@@ -74,8 +74,8 @@ func (t *ReadTx) Messages(changeID review.ChangeID, after string) ([]review.Mess
 	var out []review.Message
 	for rows.Next() {
 		var m review.Message
-		var chg, author, kind, th, created string
-		if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created); err != nil {
+		var chg, author, kind, th, created, req string
+		if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created, &req); err != nil {
 			return nil, err
 		}
 		m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
@@ -85,6 +85,9 @@ func (t *ReadTx) Messages(changeID review.ChangeID, after string) ([]review.Mess
 		m.ChangeID = changeID
 		if id, err := threadID(th); err == nil {
 			m.ThreadID = id
+		}
+		if review.ValidID(review.PrefixRequest, req) {
+			m.RequestID = req
 		}
 		if m.Path == "" {
 			m.Line = 0

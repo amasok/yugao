@@ -101,6 +101,9 @@ func (q *Query) waitLook(ctx context.Context, viewer actor.Actor, id review.Chan
 		res.NextAction = readmodel.NextActionOf(readmodel.FromChange(c, "", readmodel.ThreadCounts{}))
 		res.External = c.IsTheirs()
 		res.ChangeState, res.Turn, res.ClosedBy = string(c.State), string(c.Turn), c.ClosedBy
+		if res.Requests, err = queuedRequests(tx, id); err != nil {
+			return err
+		}
 		switch {
 		case c.State == review.StatePublished && c.Turn == review.TurnUser && !opt.AfterPublish:
 			res.Status, done = readmodel.WaitPublished, true
