@@ -143,3 +143,16 @@ func TestBranchChangedReasonLocalized(t *testing.T) {
 		t.Errorf("Localize(Ja) = %q", got)
 	}
 }
+
+// The words for linking name the TUI's key B (L goes forward in the history since
+// tui-redesign stage 2), in both languages.
+func TestLinkWordsNameB(t *testing.T) {
+	for _, err := range []error{ErrLinkUnverified, ErrLinkAwaiting, ErrLinkHeadLinked} {
+		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+			s := i18n.Message(l, err)
+			if !strings.Contains(s, " B ") || strings.Contains(s, " L ") {
+				t.Errorf("%v: %q", l, s)
+			}
+		}
+	}
+}

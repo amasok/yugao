@@ -364,7 +364,7 @@ func (m *Model) enter(id string) tea.Cmd {
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
 func (m *Model) setErr(err error) {
-	// The domain's words for linking name the old key (L): the TUI's key is B now.
+	// The domain's words for linking say "the TUI's B": on the TUI, the screen B is on is named.
 	switch {
 	case errors.Is(err, review.ErrLinkUnverified):
 		m.status, m.isErr = tErrLinkUnverified.In(m.lang), true
