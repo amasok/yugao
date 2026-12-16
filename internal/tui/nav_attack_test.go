@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
@@ -259,6 +260,38 @@ func TestNavAttackStaleTimer(t *testing.T) {
 	m.update(motionExpiredMsg{seq: m.mo.seq})
 	if m.mo.prefix != "" {
 		t.Errorf("the right timer did not clear it")
+	}
+}
+
+// g then ? opens the help: an unknown pair hands its second key over as a key of its own.
+func TestNavAttackUnknownSecondKeyIsItsOwn(t *testing.T) {
+	t.Parallel()
+	q, _ := fakeFixture()
+	m, _ := navModel(t, q)
+	typ(m, "enter", "d")
+	keyCmd(m, "g")
+	typ(m, "?")
+	if !m.help || m.mo.prefix != "" {
+		t.Errorf("g ?: help %v prefix %q", m.help, m.mo.prefix)
+	}
+}
+
+// A first letter does not outlive a confirmation: g, y, h is not gh.
+func TestNavAttackPrefixAcrossConfirm(t *testing.T) {
+	t.Parallel()
+	q, _ := fakeFixture()
+	m, _ := navModel(t, q)
+	typ(m, "enter", "d")
+	keyCmd(m, "g")
+	answered := false
+	m.confirm = &confirmState{text: "ok? y/n", yes: func() tea.Cmd { answered = true; return nil }}
+	typ(m, "y")
+	if !answered {
+		t.Fatal("y did not answer")
+	}
+	typ(m, "h")
+	if onTop[*historyView](m) {
+		t.Errorf("g, y(confirm), h opened the history")
 	}
 }
 
