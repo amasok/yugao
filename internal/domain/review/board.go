@@ -48,6 +48,9 @@ const MaxDashThreads = 5000
 type CrossSummary struct {
 	Changes []CrossChange // one's own changes only
 	More    int64
+	// Closed are one's own closed changes, the newest first (at most MaxCrossClosed), with
+	// their values of the changes table only (no counts): the dashboard's is:closed.
+	Closed []CrossChange
 	// Theirs are the pull requests of other people with an open change here, by number
 	// (at most MaxOpenTheirs): the cross-repo view marks their rows.
 	Theirs map[int]string
@@ -105,6 +108,10 @@ const MaxCrossHeads = 100
 
 // MaxCrossChanges is how many changes of one store the cross-repo view reads.
 const MaxCrossChanges = 50
+
+// MaxCrossClosed is how many closed changes of one store the dashboard reads, the newest
+// (openspec/changes/tui-redesign design-dashboard.md 2 章: is:closed).
+const MaxCrossClosed = 20
 
 // MaxCrossText is how many characters of a branch or a title the cross-repo view reads
 // of a store and shows.

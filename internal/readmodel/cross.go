@@ -84,6 +84,9 @@ type CrossRepo struct {
 	// DashMany: the store has too many threads to count (review.MaxDashThreads), and its
 	// rows have no counts (the dashboard's 多数).
 	DashMany bool `json:"-"`
+	// Closed are one's own closed changes, the newest first (review.MaxCrossClosed), their
+	// State "closed" and no counts: the dashboard's is:closed (tui-redesign stage 8).
+	Closed []CrossRow `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.

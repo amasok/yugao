@@ -464,6 +464,11 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 	}
 	out.LinkedFull = sum.LinkedFull
 	out.DashMany = sum.DashMany
+	for _, c := range sum.Closed {
+		row := readmodel.CrossRowOf(out.Name, c)
+		row.Key, row.State = out.Key, "closed"
+		out.Closed = append(out.Closed, row)
+	}
 	return out, sum.MineHeads, nil
 }
 

@@ -72,9 +72,9 @@ func TestDashRowsSections(t *testing.T) {
 	}
 }
 
-// Section 2 is your open pull requests: a published change whose pull request is closed
-// or merged is in no section.
-func TestDashRowsLeaveClosedPRs(t *testing.T) {
+// A published change whose pull request is closed or merged, and a closed change, are
+// marked Closed (shown with is:closed only): one with a pull request in section 2.
+func TestDashRowsMarkClosed(t *testing.T) {
 	t.Parallel()
 	api := CrossRepo{Key: "api", Name: "api", Status: CrossOK, Rows: []CrossRow{
 		{Repo: "api", ChangeID: "chg_open", State: "published", PRNumber: 1, PRState: review.PROpen},
@@ -82,15 +82,20 @@ func TestDashRowsLeaveClosedPRs(t *testing.T) {
 		{Repo: "api", ChangeID: "chg_closed", State: "published", PRNumber: 3, PRState: review.PRClosed},
 		{Repo: "api", ChangeID: "chg_merged", State: "published", PRNumber: 4, PRState: review.PRMerged},
 	}}
+	api.Closed = []CrossRow{
+		{Repo: "api", ChangeID: "chg_gone", State: "closed"},
+		{Repo: "api", ChangeID: "chg_gone_pr", State: "closed", PRNumber: 5},
+	}
 	got := DashRows([]CrossRepo{api}, nil, nil, nil)
 	var ids []string
 	for _, sec := range DashSections {
 		for _, r := range got[sec] {
-			ids = append(ids, r.ChangeID)
+			ids = append(ids, itoaTest(int(sec))+":"+r.ChangeID+map[bool]string{true: "(closed)"}[r.Closed])
 		}
 	}
 	slices.Sort(ids)
-	if s := strings.Join(ids, ","); s != "chg_open,chg_unsynced" {
+	want := "2:chg_closed(closed),2:chg_gone_pr(closed),2:chg_merged(closed),2:chg_open,2:chg_unsynced,3:chg_gone(closed)"
+	if s := strings.Join(ids, ","); s != want {
 		t.Errorf("rows = %s", s)
 	}
 }

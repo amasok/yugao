@@ -81,7 +81,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	c.status, c.hereNote = "", ""
 	if c.page == pageDash && c.dash != nil {
-		return c.dashKey(s)
+		return c.dashKeyMsg(k)
 	}
 	items, _ := c.layout(max(c.width, 20))
 	if c.page == pageRepos {

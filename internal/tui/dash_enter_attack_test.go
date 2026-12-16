@@ -175,8 +175,8 @@ func TestDashHereAttackOnlyItsRows(t *testing.T) {
 		otherPR(hereKeyAPI, 5, "mine here", "direct"),
 		otherPR("elsewhere", 6, "not here", "direct"),
 	}}})
-	if c.page != pageDash || c.dash.repo != hereKeyAPI {
-		t.Fatalf("page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Fatalf("page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 	for _, r := range c.dashRows() {
 		if r.Key != hereKeyAPI {

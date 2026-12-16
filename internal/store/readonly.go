@@ -214,6 +214,30 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 		}
 		out.More = max(n-review.MaxCrossChanges, 0)
 	}
+	// One's own closed changes, the newest (tui-redesign design-dashboard.md 2 章: is:closed),
+	// with no counts.
+	crows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
+  `+txt("title", "?1")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END,
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, id LIMIT ?2`, maxCrossText, review.MaxCrossClosed)
+	if err != nil {
+		return out, err
+	}
+	for crows.Next() {
+		c := review.CrossChange{State: "closed"}
+		var updated string
+		if err := crows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Round, &c.PRNumber, &updated); err != nil {
+			crows.Close()
+			return out, err
+		}
+		c.UpdatedAt = parseTime(updated)
+		out.Closed = append(out.Closed, c)
+	}
+	if err := crows.Err(); err != nil {
+		crows.Close()
+		return out, err
+	}
+	crows.Close()
 	// Other people's pull requests under review here (design-theirs.md 3.1: their rows
 	// in the cross-repo view are marked).
 	// With each, how many of the viewer's threads someone answered (design-review.md 4.1:

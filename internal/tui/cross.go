@@ -212,15 +212,17 @@ type CrossModel struct {
 	confirm    *confirmState
 	wk         *webKeys   // the key screen of the browser's approvals (W)
 	dash       *DashModel // the dashboard (dash.go): nil till d opens it
-	help       bool
-	pick       *regPickState
-	mig        *migState
-	opening    string    // "api を開いています…" while going in
-	migrating  bool      // going in migrates: no key is taken, not even q
-	waitIn     *enterReq // going in once the view's work stopped
-	planAsk    *planAsk  // the confirmation to start a planned branch
-	mineAsk    *mineAsk  // the confirmation to start one of the viewer's pull requests
-	place      *placeInput
+	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
+	enterTab  tabKind
+	help      bool
+	pick      *regPickState
+	mig       *migState
+	opening   string    // "api を開いています…" while going in
+	migrating bool      // going in migrates: no key is taken, not even q
+	waitIn    *enterReq // going in once the view's work stopped
+	planAsk   *planAsk  // the confirmation to start a planned branch
+	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
+	place     *placeInput
 	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
 	// worktree last gone into of each bare repository in this process.
 	wtPick *wtPick
@@ -312,14 +314,16 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	c.page, c.dash = pageDash, newDash()
 	if opt.StartRepo != "" {
 		// Started in a bare repository: the dashboard of it alone (design.md 2.2).
-		c.dash.repo, c.startPending = opt.StartRepo, true
+		c.dash.setRepoAll(opt.StartRepo)
+		c.startPending = true
 	}
 	if opt.Here != nil {
 		// Started inside a repository: the dashboard of it alone, its own screen behind
-		// it (design-inrepo.md 1 章; fixed till the filters of stage 8).
+		// it (design-inrepo.md 1 章): repo:<it> in each section, which f, / and F change.
 		hctx, cancel := context.WithCancel(ctx)
 		c.here, c.hereCancel = New(hctx, opt.Here.Options), cancel
-		c.dash.repo, c.startPending = opt.Here.Key, false
+		c.dash.setRepoAll(opt.Here.Key)
+		c.startPending = false
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -642,9 +646,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
 		goneLabel := c.repoLabel(c.fRepo, "")
-		goneDash := ""
-		if c.dash != nil && c.dash.repo != "" {
-			goneDash = c.repoLabel(c.dash.repo, "")
+		goneDash := map[string]string{}
+		if c.dash != nil {
+			for _, k := range c.dash.filterRepos() {
+				goneDash[k] = c.repoLabel(k, "")
+			}
 		}
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
 		c.hereReg = msg.hereReg
@@ -663,17 +669,19 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var startWT tea.Cmd
 		if c.startPending {
 			c.startPending = false
-			if c.dash != nil && c.dash.repo != "" && c.dash.repo == c.opt.StartRepo && !keys[c.opt.StartRepo] {
+			if c.dash != nil && c.opt.StartRepo != "" && !keys[c.opt.StartRepo] {
 				// A bare repository not registered (forms 1 and 2): the dashboard of every
 				// repository, with its worktrees offered as before (design-tui.md 3.1).
-				c.dash.repo = ""
+				c.dash.dropRepos(func(k string) bool { return k != c.opt.StartRepo })
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
 			}
 		}
-		if d := c.dash; d != nil && d.repo != "" && !keys[d.repo] && !c.isHere(d.repo) {
-			// The registration of the one repository is gone: every repository's.
-			d.repo = ""
-			c.setStatus(tDashRepoGone.F(c.lang, goneDash))
+		if d := c.dash; d != nil {
+			if gone := d.dropRepos(func(k string) bool { return keys[k] || c.isHere(k) }); gone != "" {
+				// The registration of the repositories a section was narrowed to is gone:
+				// every repository's.
+				c.setStatus(tDashRepoGone.F(c.lang, goneDash[gone]))
+			}
 		}
 		if c.page == pageRepo && !keys[c.pageKey] {
 			// Screen 2's registration is gone: screen 1, and why.
@@ -688,6 +696,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		c.clamp()
 		return c, tea.Batch(c.readAll(), again, c.readPlanned(), startWT)
+	case dashGMsg:
+		return c, c.dashGDone(msg)
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		var plan tea.Cmd
@@ -1031,7 +1041,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	cmds := []tea.Cmd{in.Init()}
 	switch {
 	case msg.req.change != "":
-		cmds = append(cmds, in.open(msg.req.change))
+		cmds = append(cmds, c.openAt(in, msg.req.change))
 	case msg.req.pr > 0:
 		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	case msg.req.plan != nil:
