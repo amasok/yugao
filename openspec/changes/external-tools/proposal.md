@@ -15,7 +15,7 @@
    - `yugao events --jsonl`: 今のカーソルを 1 行だけ出して終わる (過去の分は出さない)。
    - `yugao events --since <カーソル> --jsonl`: そのカーソルより後の出来事を出して終わる。
    - `yugao events [--since <カーソル>] --follow --jsonl`: 出し続ける (Ctrl-C・プロセスを止める・出力先が閉じるまで)。
-   - `--follow --reviews` を付けると、GitHub の新着 (`review_requested`・`pr_opened`・`my_pr_activity`) も既定 5 分の間隔で見回る。上限に当たると `kind: "wait"` の行を出して待つ。
+   - `--follow --reviews` を付けると、GitHub の新着 (`review_requested`・`pr_opened`・`my_pr_activity`) も既定 5 分の間隔で見回る (エージェントの GitHub の読みの上限を食い尽くさないよう、登録の数によっては間隔を延ばす。design.md の決めること 5)。詳細は design-reviews.md。上限に当たると `kind: "wait"` の行を出して待つ。
    - store の出来事: `thread_handed`・`approval_queued`・`approval_sent`・`approval_rejected`・`approval_failed`・`agent_request`。store に新しい表 `events` を足し、その操作と同じ Tx で 1 行書く。
    - カーソルは時刻ではない。store ごとの通し番号を組にした、中を読まない前提の文字列。
    - 本文は出さない。`summary` は yugao が決めた文だけで作り、外から来た文字列を入れない。`my_pr_activity` は件数だけ。

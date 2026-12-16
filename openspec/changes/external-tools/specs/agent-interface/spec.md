@@ -24,7 +24,7 @@
 ## ADDED Requirements
 
 ### Requirement: 出来事を読む道具
-`list_events` は、サーバーが扱うリポジトリ (`[mcp] repos` では許したもの、`repo` を渡せばその 1 つ) の store の出来事を、`yugao events` と同じ行の形とカーソルで返す (MUST)。`since` を省けば今のカーソルだけを返し、`wait_sec` (0〜600) が 0 より大きければ、出来事が 1 つ来るまでその秒数まで待つ。1 回で返すのは `limit` (1〜500、既定 200) 行と 512 KiB までで、残りがあれば `more: true`。store に書かず、書き込みの回数に数えない。GitHub の新着 (`review_requested`・`pr_opened`・`my_pr_activity`) は返さない。
+`list_events` は、サーバーが扱うリポジトリ (`[mcp] repos` では許したもの、`repo` を渡せばその 1 つ) の store の出来事を、`yugao events` と同じ行の形とカーソルで返す (MUST)。`since` を省けば「今」からで、`wait_sec` が 0 なら今のカーソルだけを返す。`wait_sec` (0〜600) が 0 より大きければ、出来事が 1 つ来るまでその秒数まで待つ。1 回で返すのは `limit` (1〜500、既定 200) 行と 512 KiB までで、残りがあれば `more: true`。store に書かず、書き込みの回数に数えない。GitHub の新着 (`review_requested`・`pr_opened`・`my_pr_activity`) は返さない。
 根拠: Issue #197 (external-tools の design.md 4 章)
 
 #### Scenario: カーソルの続きを読む
