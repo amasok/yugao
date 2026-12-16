@@ -224,7 +224,7 @@ func TestHelpAskLineByScreen(t *testing.T) {
 		asks bool
 	}{
 		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
-		{&threadsView{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
+		{&commentsTab{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
 		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, false}, {&mergeView{}, false},
 		{&reviewSendView{}, false}, {&askView{}, false},
 	} {

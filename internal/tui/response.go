@@ -55,6 +55,83 @@ type responseView struct {
 	// waitOv: gone back to (nav.go) before its change's overview was read; the reads above
 	// start once it is (Model.responseReads).
 	waitOv bool
+	// The fix's side (openspec/changes/tui-redesign design-review.md 5 章): since shows
+	// what changed since the comment (v), else the commit that changed the lines
+	// (touched, read for touchedKey); roff is its scroll beside the thread.
+	since       bool
+	touched     *readmodel.TouchedDiff
+	touchedKey  string
+	touchedBusy string
+	touchedErr  string
+	roff        int
+}
+
+// respWide is the width from which the fix is put beside the thread (under it below).
+const respWide = 120
+
+// newResponse is the response screen of thread id: the fix's side on the commit that
+// changed its lines when there is one, else on what changed since the comment.
+func (m *Model) newResponse(id string) *responseView {
+	rv := &responseView{thread: id, sec: secReply, since: true}
+	if th := m.findThread(id); th != nil && th.Touched != "" {
+		rv.since = false
+	}
+	return rv
+}
+
+type touchedMsg struct {
+	key string
+	d   readmodel.TouchedDiff
+	err error
+}
+
+// touchedKeyOf is what the commit that changed th's lines is read for ("" none).
+func (m *Model) touchedKeyOf(th readmodel.Thread) string {
+	if th.Touched == "" || m.ov == nil {
+		return ""
+	}
+	return th.ID + "|" + th.Touched + "|" + m.ov.HeadOID
+}
+
+// loadTouched reads the commit that changed the open thread's lines, when it has one not
+// read yet (Query.TouchedDiff).
+func (rv *responseView) loadTouched(m *Model) tea.Cmd {
+	th := m.findThread(rv.thread)
+	if th == nil || m.opt.Query == nil {
+		return nil
+	}
+	key := m.touchedKeyOf(*th)
+	if key == "" || key == rv.touchedKey || key == rv.touchedBusy {
+		return nil
+	}
+	rv.touchedBusy = key
+	id, q := th.ID, m.opt.Query
+	return func() tea.Msg {
+		d, err := q.TouchedDiff(m.ctx, me, id)
+		return touchedMsg{key: key, d: d, err: err}
+	}
+}
+
+// gotTouched keeps what was read on the response screens that asked for it.
+func (m *Model) gotTouched(msg touchedMsg) tea.Cmd {
+	for _, rv := range m.responseViews() {
+		if rv.touchedBusy != msg.key {
+			continue
+		}
+		rv.touchedBusy, rv.touchedKey = "", msg.key
+		if msg.err != nil {
+			rv.touched, rv.touchedErr = nil, termsafe.ErrorText(msg.err).String()
+			continue
+		}
+		d := msg.d
+		rv.touched, rv.touchedErr = &d, ""
+	}
+	return nil
+}
+
+// reads are what the response screen reads for its thread, and the mark that it was seen.
+func (rv *responseView) reads(m *Model) tea.Cmd {
+	return tea.Batch(m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m), rv.loadTouched(m))
 }
 
 func (*responseView) asksAgent() {}
@@ -65,8 +142,9 @@ func (rv *responseView) keys(m *Model) string { return m.respKeys(m.findThread(r
 
 func (*responseView) help(*Model) []string {
 	return []string{
-		" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r エージェントに質問 (ローカル)  D 消す",
-		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段  F 修正の差分を全部  ]u/[u・]r/[r 次・前のスレッド",
+		" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  Q エージェントに質問 (ローカル)  D 消す",
+		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ",
+		"            F 修正の差分を全部  ]u/[u・]r/[r 次・前のスレッド",
 		"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・gg/G スクロール",
 	}
 }
@@ -84,7 +162,22 @@ func (rv *responseView) lines(m *Model, w, room int) []string {
 	if th == nil {
 		return []string{" このスレッドはもうありません"}
 	}
-	return scrolled(rv.respLines(m, *th, w), &rv.off, room)
+	// The conversation has no fix: it takes the whole width.
+	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
+	if w < respWide || conv {
+		return scrolled(rv.respLines(m, *th, w), &rv.off, room)
+	}
+	// Wide: the thread on the left, the fix on the right, each scrolled on its own.
+	rw := (w - 3) * 2 / 5
+	lw := w - 3 - rw
+	left := scrolled(rv.threadSide(m, *th, lw+1, false), &rv.off, room)
+	title, pane := rv.fixPane(m, *th, rw+1)
+	head := rule(title, rw)
+	if rv.sec == secFix {
+		head = stHeader.Render("▶" + strings.TrimPrefix(ansi.Strip(head), "─"))
+	}
+	right := append([]string{head}, scrolled(pane, &rv.roff, max(room-1, 1))...)
+	return sideBySide(left, right, lw, rw, room)
 }
 
 // under are the lines of the section e and D act on, shown above the input of e or r.
@@ -110,9 +203,9 @@ type fixDiffMsg struct {
 // openResponse opens the response screen of the GitHub thread id, marking its comments
 // seen.
 func (m *Model) openResponse(id string) tea.Cmd {
-	rv := &responseView{thread: id, sec: secReply}
+	rv := m.newResponse(id)
 	m.pushView(rv)
-	return tea.Batch(m.markSeen(id), rv.loadFix(m), rv.loadOrigin(m))
+	return rv.reads(m)
 }
 
 type originMsg struct {
@@ -194,10 +287,17 @@ func (rv *responseView) originLines(w int) []string {
 	return out
 }
 
-// markSeen marks a GitHub thread's new comments seen (opening its response screen).
+// markSeen records that the user opened thread id (design-review.md 3.3): its seen_at and
+// its GitHub comments (Seen); without Seen, a GitHub thread's new comments through Sync.
 func (m *Model) markSeen(id string) tea.Cmd {
 	th := m.findThread(id)
-	if th == nil || !ghNew(*th) || m.opt.Sync == nil {
+	if th == nil {
+		return nil
+	}
+	if sn := m.opt.Seen; sn != nil {
+		return m.write("", func(ctx context.Context) error { return sn.MarkSeen(ctx, me, id) }, nil)
+	}
+	if !ghNew(*th) || m.opt.Sync == nil {
 		return nil
 	}
 	sy := m.opt.Sync
@@ -414,6 +514,12 @@ func box(on bool) string {
 
 // respLines are the response screen's body; it notes where each section starts.
 func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string {
+	return rv.threadSide(m, th, w, true)
+}
+
+// threadSide is the thread's side of the response screen (the review, the local exchange,
+// the reply), with the fix's side under it when withFix.
+func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix bool) []string {
 	var out []string
 	raw := m.raw
 	head := func(sec int, title string) {
@@ -422,12 +528,23 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 		if rv.sec == sec {
 			mark = "▶"
 		}
+		// A title wider than the side (the reply's, with who wrote it and the boxes, on the
+		// wide screen's left) goes on two lines, so that the boxes are not cut off.
+		var rest string
+		if ansi.StringWidth(title) > w-4 {
+			if a, b, ok := strings.Cut(title, " ─ "); ok {
+				title, rest = a, b
+			}
+		}
 		line := rule(title, w-1)
 		line = mark + strings.TrimPrefix(line, "─")
 		if rv.sec == sec {
 			line = stHeader.Render(line)
 		}
 		out = append(out, line)
+		if rest != "" {
+			out = append(out, cut("   "+rest, w-1))
+		}
 	}
 	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
 	gh, local := ghComments(th)
@@ -455,7 +572,7 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 		if (c.GitHub != nil && c.GitHub.HiddenHTML) || hiddenHTML(c.Body) {
 			out = append(out, stWarn.Render(cut("   "+hiddenWarn, w-1)))
 		}
-		out = append(out, mdLines(m, suggestions(c.Body), "   ", w-1, raw)...)
+		out = append(out, commentLines(m, suggestions(c.Body), "   ", w-1)...)
 		if c.GitHub != nil && c.GitHub.Truncated {
 			out = append(out, stDim.Render("   (長いので途中まで取り込みました)"))
 		}
@@ -468,10 +585,10 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	head(secLocal, "ローカルのやりとり (GitHub には送りません)")
 	for _, c := range local {
 		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, mdLines(m, c.Body, "   ", w-1, raw)...)
+		out = append(out, commentLines(m, c.Body, "   ", w-1)...)
 	}
 	if len(local) == 0 {
-		out = append(out, stDim.Render("   (なし。r でエージェントに質問できます)"))
+		out = append(out, stDim.Render("   (なし。Q でエージェントに質問できます)"))
 	}
 
 	title := "返信の下書き (GitHub に送るもの)"
@@ -512,34 +629,75 @@ func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string
 	if th.GitHub != nil {
 		out = append(out, stDim.Render(cut("   エージェントに渡す: "+holdWord(th.GitHub)+" (n で変える)", w-1)))
 	}
-
-	if !conv && theirsThread(th) {
-		title := "修正の差分"
-		if th.Anchor != nil && th.Anchor.CommitOID != "" && m.ov != nil {
-			title += " (スレッドを立てた " + shortOID(th.Anchor.CommitOID) + " → 今の head " + shortOID(m.ov.HeadOID) + "、このファイルだけ)"
-		}
-		head(secFix, title)
-		out = append(out, rv.sinceLines(m, th, w)...)
-	} else if !conv {
-		title := "修正"
-		var fixes []string
-		for _, f := range th.FixCommits {
-			s := shortOID(f.OID)
-			if f.Subject != "" {
-				s += " " + oneLine(f.Subject)
-			}
-			if f.Lost {
-				s += " (見つからない)"
-			}
-			fixes = append(fixes, s+"、"+f.Source)
-		}
-		if len(fixes) > 0 {
-			title += " (" + strings.Join(fixes, " ・ ") + ")"
-		}
-		head(secFix, title)
-		out = append(out, rv.fixLines(m, th, w)...)
-	} else {
+	if !withFix {
+		return out
+	}
+	if conv {
 		rv.starts[secFix] = len(out)
+		return out
+	}
+	title, pane := rv.fixPane(m, th, w)
+	head(secFix, title)
+	return append(out, pane...)
+}
+
+// fixPane is the fix's side (design-review.md 5 章): its heading and lines. The commit that
+// changed the thread's lines (touched_oid), or with v what changed since the comment (on
+// another person's pull request the thread's file from its commit to the head; on one's
+// own the fix commits).
+func (rv *responseView) fixPane(m *Model, th readmodel.Thread, w int) (string, []string) {
+	if !rv.since {
+		return tFixPaneTouched.In(m.lang), rv.touchedLines(m, th, w)
+	}
+	if theirsThread(th) {
+		title := tFixPaneSince.In(m.lang)
+		var out []string
+		if th.Anchor != nil && th.Anchor.CommitOID != "" && m.ov != nil {
+			out = append(out, stDim.Render(cut("   スレッドを立てた "+shortOID(th.Anchor.CommitOID)+" → 今の head "+shortOID(m.ov.HeadOID)+"、このファイルだけ", w-1)))
+		}
+		return title, append(out, rv.sinceLines(m, th, w)...)
+	}
+	var out []string
+	for _, f := range th.FixCommits {
+		s := shortOID(f.OID)
+		if f.Subject != "" {
+			s += " " + oneLine(f.Subject)
+		}
+		if f.Lost {
+			s += " (見つからない)"
+		}
+		out = append(out, stDim.Render(cut("   修正: "+s+"、"+f.Source, w-1)))
+	}
+	return tFixPaneSince.In(m.lang), append(out, rv.fixLines(m, th, w)...)
+}
+
+// touchedLines are the diff of the commit that changed the thread's lines, up to
+// maxSinceBytes, or why there is none.
+func (rv *responseView) touchedLines(m *Model, th readmodel.Thread, w int) []string {
+	key := m.touchedKeyOf(th)
+	switch {
+	case key == "":
+		return []string{stDim.Render(cut(tFixNoTouched.In(m.lang), w-1))}
+	case rv.touchedKey != key || (rv.touched == nil && rv.touchedErr == ""):
+		return []string{stDim.Render(tFixLoading.In(m.lang))}
+	case rv.touchedErr != "":
+		return []string{stErr.Render(cut("   "+rv.touchedErr, w-1))}
+	}
+	t := rv.touched
+	var out []string
+	if t.OID != "" {
+		out = append(out, cut("   "+shortOID(t.OID)+" "+oneLine(t.Subject), w-1))
+	}
+	if t.After > 0 {
+		out = append(out, stDim.Render(cut(tFixTouchedAfter.N(m.lang, t.After, t.After), w-1)))
+	}
+	if n := t.Diff.Note; n != "" {
+		out = append(out, stDim.Render(cut("   ("+n.String()+")", w-1)))
+	}
+	body, more := diffLines(t.Diff.Files, w, 0, maxSinceBytes)
+	out = append(out, body...)
+	if more {
+		out = append(out, stDim.Render(tFixMore.In(m.lang)))
 	}
 	return out
 }
@@ -645,7 +803,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 	if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) && th.GitHub.Mine {
 		s += "  x 解決も"
 	}
-	s += "  e 直す (なければ書く)  r エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段"
+	s += "  r 返事  e 直す (なければ書く)  Q エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段  v 修正の見方  enter 差分へ"
 	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
 		s += "  F 修正の差分を全部"
 	}
@@ -665,8 +823,9 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 			return nil
 		}
 		sec := rv.sec
-		*rv = responseView{thread: gh[j].ID, sec: sec}
-		return tea.Batch(m.markSeen(gh[j].ID), rv.loadFix(m), rv.loadOrigin(m))
+		*rv = *m.newResponse(gh[j].ID)
+		rv.sec = sec
+		return rv.reads(m)
 	}
 	return nil
 }
@@ -675,34 +834,45 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(rv.thread)
 	page := m.room(m.respKeys(th))
 	half := max(page/2, 1)
+	// Side by side, the fix's side scrolls on its own when it is the section chosen.
+	wide := max(m.width, 20) >= respWide
+	off := &rv.off
+	if wide && rv.sec == secFix {
+		off = &rv.roff
+	}
 	switch s {
 	case "q", "esc":
 		m.pop()
 		return nil
 	case "j", "down":
-		rv.off++
+		*off++
 		return nil
 	case "k", "up":
-		rv.off = max(rv.off-1, 0)
+		*off = max(*off-1, 0)
 		return nil
 	case "ctrl+d":
-		rv.off += half
+		*off += half
 		return nil
 	case "ctrl+u":
-		rv.off = max(rv.off-half, 0)
+		*off = max(*off-half, 0)
 		return nil
 	case "ctrl+f":
-		rv.off += page
+		*off += page
 		return nil
 	case "ctrl+b":
-		rv.off = max(rv.off-page, 0)
+		*off = max(*off-page, 0)
 		return nil
 	case "home":
-		rv.off = 0
+		*off = 0
 		return nil
 	case "G":
-		rv.off = 1 << 30
+		*off = 1 << 30
 		return nil
+	case "v":
+		// The fix's side: the commit that changed the lines ↔ what changed since the
+		// comment (design-review.md 5 章).
+		rv.since, rv.roff = !rv.since, 0
+		return tea.Batch(rv.loadTouched(m), rv.loadFix(m))
 	case "m":
 		toggleRaw(m)
 		return nil
@@ -732,8 +902,15 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 				break
 			}
 		}
-		rv.off = rv.starts[rv.sec]
+		if !(wide && rv.sec == secFix) {
+			rv.off = rv.starts[rv.sec]
+		}
 		return nil
+	case "enter":
+		// The diff's tab on the thread's line.
+		return m.diffAtThread(*th)
+	case "X":
+		return m.resolveThread(*th)
 	case "a":
 		r := th.Draft()
 		if r == nil {
@@ -787,6 +964,10 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return err
 		}, nil)
 	case "r":
+		// The reply to send (design-review.md 5 章); the question to the agent is Q.
+		rv.sec = secReply
+		return m.replyTo(*th)
+	case "Q":
 		return m.openInput(inputState{kind: inReply, thread: id, title: "エージェントへの質問 (" + short(id) + ")",
 			header: "エージェントへの質問 (ローカル。GitHub には送りません)"})
 	case "e":

@@ -161,7 +161,7 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 		t.Fatalf("esc did not go back to the thread screen:\n%s", r.screen())
 	}
 	// The diff screen opens on the whole change again.
-	r.key("q", "q", "d")
+	r.key("q", "3") // the comments' tab, then the diff's
 	r.waitFor("範囲: [全体]")
 }
 

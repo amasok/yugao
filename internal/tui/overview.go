@@ -53,7 +53,7 @@ func (*overviewView) keys(m *Model) string { return m.overviewKeys() }
 
 func (*overviewView) help(*Model) []string {
 	return []string{
-		" 概要       d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
+		" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生  j/k スクロール",
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く",
 		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)",
 		" PR を出した変更  j/k スレッドを選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す",
@@ -105,7 +105,7 @@ func (m *Model) overviewKeysBase() string {
 		if m.paste[ov.ID] != "" {
 			s += "  c 貼る 1 行を写す"
 		}
-		s += "  d 差分  t スレッド一覧"
+		s += "  d 差分  t コメント"
 		if m.opt.FastForward != nil {
 			s += "  F 早送り"
 		}
@@ -119,10 +119,10 @@ func (m *Model) overviewKeysBase() string {
 		return s + "  q 戻る"
 	}
 	if ov == nil || ov.State != "open" {
-		return "d 差分  t スレッド一覧  m 整形 / 生  j/k スクロール  q 戻る"
+		return "d 差分  t コメント  m 整形 / 生  j/k スクロール  q 戻る"
 	}
 	if isTheirs(ov.BoardItem) {
-		s := "d 差分  t スレッド一覧  C 全体のコメント"
+		s := "d 差分  t コメント  C 全体のコメント"
 		if ov.Turn == "agent" {
 			s += "  T 取り戻す"
 		} else {
@@ -138,9 +138,9 @@ func (m *Model) overviewKeysBase() string {
 		link = "  B PR を結ぶ"
 	}
 	if ov.Turn == "agent" {
-		return "d 差分  t スレッド一覧  C 全体のコメント  T 取り戻す" + link + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
+		return "d 差分  t コメント  C 全体のコメント  T 取り戻す" + link + "  X 閉じる  m 整形 / 生  j/k スクロール  q 戻る"
 	}
-	s := "d 差分  t スレッド一覧  C 全体のコメント  s エージェントに渡す" + link
+	s := "d 差分  t コメント  C 全体のコメント  s エージェントに渡す" + link
 	if ov.Drafts > 0 {
 		s += " (下書き " + itoa(ov.Drafts) + ")"
 	}
@@ -624,7 +624,12 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		m.pushView(m.dview)
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
 	case "t":
-		m.pushView(&threadsView{})
+		// The threads are the comments' tab now (tasks.md 4.4).
+		if t, ok := m.top().(*tabsView); ok {
+			return t.switchTo(m, tabComments)
+		}
+		tabs := m.newTabs(tabComments)
+		m.pushView(tabs)
 	case "C":
 		return m.openWholeComment()
 	case "s":

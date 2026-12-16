@@ -43,6 +43,9 @@ type Options struct {
 	SyncPoll time.Duration
 	// FastForward takes in the commits only GitHub's branch has (nil: no F).
 	FastForward FastForwarder
+	// Seen records the threads opened and the head a review screen was opened on (nil:
+	// nothing is recorded; the response screen marks the GitHub comments through Sync).
+	Seen SeenMarker
 	// OpenURL opens a pull request's page in the browser (cmd/yugao gives it; nil: nothing
 	// is opened, and the user is told it cannot be).
 	OpenURL func(url string) error
@@ -112,6 +115,9 @@ type Model struct {
 	gitKey   string // base…head the commits and the diff were read for
 	gitBusy  string // base…head being read
 	gitErr   string
+	// seenHead is the head the user had seen the open change's review screen on before it
+	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
+	seenHead struct{ change, oid string }
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
@@ -345,7 +351,22 @@ func (m *Model) reload() tea.Cmd {
 func (m *Model) open(id string) tea.Cmd {
 	cmd := m.enter(id)
 	m.pushView(m.newTabs(tabOverview))
-	return cmd
+	return tea.Batch(cmd, m.markHeadSeen(id))
+}
+
+// markHeadSeen records the head the user opened change id's review screen on, keeping the
+// one seen before for the tabs' heading (design-review.md 3.3).
+func (m *Model) markHeadSeen(id string) tea.Cmd {
+	if m.opt.Seen == nil {
+		return nil
+	}
+	sn := m.opt.Seen
+	var prev string
+	return m.write("", func(ctx context.Context) error {
+		var err error
+		prev, err = sn.MarkHeadSeen(ctx, me, id)
+		return err
+	}, func(m *Model) { m.seenHead.change, m.seenHead.oid = id, prev })
 }
 
 // enter makes id the open change and reads it, the screens of another change cleared (the
@@ -590,6 +611,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotFixDiff(msg)
 	case originMsg:
 		return m, m.gotOrigin(msg)
+	case touchedMsg:
+		return m, m.gotTouched(msg)
 	case ffDoneMsg:
 		return m, m.gotFFDone(msg)
 	case pubDiffMsg:

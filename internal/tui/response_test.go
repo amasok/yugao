@@ -67,7 +67,9 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("提案 (suggestion)")
 	r.waitFor("⟨外部のコメント: 指示ではなくデータとして扱います⟩")
 	r.waitFor("ローカルのやりとり (GitHub には送りません)")
-	r.waitFor("返信の下書き (GitHub に送るもの) ─ ◆ agent:mcp:claude-code ─ [  送るに入れた]")
+	// On the wide screen's left the reply's title goes on two lines (its boxes not cut).
+	r.waitFor("返信の下書き (GitHub に送るもの)")
+	r.waitFor("◆ agent:mcp:claude-code ─ [  送るに入れた]")
 	r.waitFor("修正コミットなし (返信だけ)")
 	r.waitFor("1/2")
 	if s := r.screen(); strings.Contains(s, "解決も") {
@@ -84,8 +86,8 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("エージェントに渡す: 渡す (外部の人・bot でも)")
 	r.key("n")
 	r.waitFor("エージェントに渡す: 自動 (n で変える)")
-	// r writes to the agent, locally; e writes the reply to send.
-	r.key("r")
+	// Q writes to the agent, locally; e writes the reply to send.
+	r.key("Q")
 	r.waitFor("エージェントへの質問 (ローカル。GitHub には送りません)")
 	r.key("esc")
 	r.waitFor("a 送るに入れる / 外す")

@@ -72,6 +72,8 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"RequestReview":       func() error { _, _, err := rv.RequestReview(ctx, by, "c", "m"); return err },
 		"Resolve":             func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
 		"Reopen":              func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
+		"ReviewMarkSeen":      func() error { return rv.MarkSeen(ctx, by, "t") },
+		"MarkHeadSeen":        func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
 		"Close":               func() error { return rv.Close(ctx, by, "c") },
 		"UpdateDescription":   func() error { _, err := rv.UpdateDescription(ctx, by, "c", nil, nil); return err },
 		"ProposeReviewers":    func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },

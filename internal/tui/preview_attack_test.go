@@ -139,7 +139,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	}
 	r.key("m")
 	assertTermSafe(t, "overview raw", r.raw())
-	const threadsKeys, threadKeys = "enter 開く  C 全体のコメント  q 戻る", "r 返信"
+	const threadsKeys, threadKeys = "enter 開く  d 差分へ", "r 返信"
 	r.key("t")
 	r.waitFor(threadsKeys)
 	for i := 0; i < 2; i++ {
@@ -153,7 +153,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 		r.waitFor(threadsKeys)
 		r.key("j")
 	}
-	r.key("q")
+	r.key("1") // the overview's tab
 	r.waitFor("d 差分")
 	r.key("C")
 	r.waitFor("全体のコメント")

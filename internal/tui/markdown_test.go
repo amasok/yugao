@@ -41,7 +41,7 @@ func TestThreadMarkdownToggle(t *testing.T) {
 	}
 	// One choice in the process (design-review.md 8 章): the overview is raw too, and m there
 	// draws the thread again.
-	r.key("q", "q")
+	r.key("q", "1") // the comments' tab, then the overview's
 	r.waitFor("d 差分")
 	r.waitFor("原文 (m で整えた表示)")
 	r.key("m")

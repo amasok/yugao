@@ -51,6 +51,13 @@ type Threads interface {
 	ChangeOps
 }
 
+// SeenMarker is Options.Seen (*app.Review): what the user looked at (openspec/changes/
+// tui-redesign design-review.md 3.3): a thread opened, the head a review screen was opened on.
+type SeenMarker interface {
+	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
+	MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (string, error)
+}
+
 // Reads is Options.Query (*app.Query): what every screen reads.
 type Reads interface {
 	Board(ctx context.Context, viewer actor.Actor) ([]readmodel.BoardItem, error)
@@ -60,6 +67,7 @@ type Reads interface {
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
 }
 
@@ -206,6 +214,7 @@ type RepoRegistrar interface {
 var (
 	_ Threads       = (*app.Review)(nil)
 	_ Reads         = (*app.Query)(nil)
+	_ SeenMarker    = (*app.Review)(nil)
 	_ Publisher     = (*app.Publish)(nil)
 	_ Syncer        = (*app.Sync)(nil)
 	_ FastForwarder = (*app.FastForward)(nil)
