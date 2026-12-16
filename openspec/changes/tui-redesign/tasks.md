@@ -76,8 +76,8 @@
 ## 8. ダッシュボード: 絞り込みとプレビューのタブ (TUI)
 
 - [ ] 8.1 `internal/tui/dash_filter.go` (新): 条件の型 `dashFilter`、`f` の画面 (R1-2、3 つの欄と件数)、`/` の語 (`repo:`・`to:`・`author:`・`is:`)、`F`、セクションごとに覚える。`is:closed` で閉じた変更と閉じた PR を「ローカルの変更」と「自分の PR」に出す (7b.2 の残り。それまで閉じた変更は `R` のリポジトリの行の `enter` で開く今の一覧で見る)
-- [ ] 8.2 `internal/tui/dash_preview.go` (新): `gt`/`gT` のタブ (`tabs.go` の `tabBody` を狭い幅で)、`enter` でそのタブのまま開く、まだ取り込んでいない PR
-- [ ] 8.3 今の横断の画面の絞り込み (`cross_filter.go` の `r`・`u`・`/@`) と段の描画 (`cross_render.go`・`cross_sections.go`) を消す。読み・登録・入る所・チームの読みは残す
+- [ ] 8.2 `internal/tui/dash_preview.go` (新): `gt`/`gT` のタブ、`enter` でそのタブのまま開く、まだ取り込んでいない PR。この段階のタブの中身は store から読んだ数だけ (タブの本文は 9b)
+- [ ] 8.3 (12.2 に移した)
 - [ ] 8.4 テスト: 欄ごとの件数・0 件の並び・`/` の分からない語・`f` と `/` が同じ条件になる・`F`・プレビューのタブ
 
 ## 9. agent の会話と提案 (store・app・TUI・CLI・MCP)
@@ -88,6 +88,12 @@
 - [ ] 9.4 `internal/tui/agent.go` (新): `agentTab` (R3-5) と差分の横の欄 (R5、`A`)。今の `agentask.go` の `askView` を会話に置き換える (決めること 1 が B・C なら答えを `agent:ask` で残す)
 - [ ] 9.5 MCP: `list_messages` (`agent:ask` を出さない)・`post_message`・`list_drafts` (渡したスレッドだけ)。`internal/mcpserver/server.go` の `addTool` で `agent-seen.json` に時刻を書く (`internal/approvalkey`、1 分に 1 回)。`propose_review` に `body`。CLI: `yugao agent messages|say`・`yugao draft list`・`review propose --body`。`app.AgentReview`・`AgentQuery` と `agentface_test.go`
 - [ ] 9.6 テスト: 上限 (64 KiB・2,000 件)、行の検証、書き手の詐称 (引数で書き手を渡せない)、agent が受け入れ・捨てを呼べない、受け入れたあとの書き換えを断る、渡していない他者の文が `list_messages` に出ない、制御文字
+
+## 9b. プレビューのタブの中身 (wire・TUI)
+
+- [ ] 9b.1 ダッシュボードから、選んだ行の変更の store と git を読むだけで開く道 (`wire` の読みの口。版が違えば開かない)。行を替えるたびに開き直さず、選んだ行だけを読む
+- [ ] 9b.2 `internal/tui/dash_preview.go`: タブの中身をレビューの画面の各タブと同じ組み立てで狭い幅に描く (design-dashboard.md 5 章: 差分はファイルの一覧と最初の hunk だけ)。agent のタブは会話の最後の数件と受け入れ待ちの提案、`a`・`e`・`x`
+- [ ] 9b.3 テスト: 各タブの中身・幅 80 で隠れる・store が無い / 版が違う行・agent のタブの受け入れ
 
 ## 10. agent に頼む と 承認待ち (store・app・TUI・CLI・MCP)
 
@@ -108,6 +114,6 @@
 ## 12. 片付けとキーの一覧 (TUI・文書)
 
 - [ ] 12.1 キーの一覧 (R7): 各画面の `help(*Model)` と、ヘルプの枠 (`tui.go` の `help`) を、どこでも・vim の動き・画面ごとの段と印の意味で作り直す
-- [ ] 12.2 使われなくなったものを消す: `listView`・`threadsView`・`askView`・`cross_render.go` の残り・まとめの画面・`]`/`[`・`W` の差分のキー。`docs/design/tui-views.md` を直す
+- [ ] 12.2 使われなくなったものを消す: 今の横断の画面の絞り込み (`cross_filter.go` の `r`・`u`・`/@`) と段の描画 (`cross_render.go`・`cross_sections.go`。画面 1 (`R`) が共有する `layout()` は残す。読み・登録・入る所・チームの読みも残す)・`listView`・`threadsView`・`askView`・まとめの画面・`]`/`[`・`W` の差分のキー。`docs/design/tui-views.md` を直す
 - [ ] 12.3 `CLAUDE.md` の `internal/tui`・`internal/mcpserver` (道具の数)・`internal/cli` の行
 - [ ] 12.4 archive (`yugao-coder.md` の 6.)
