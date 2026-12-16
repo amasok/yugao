@@ -39,7 +39,7 @@ FROM changes c JOIN pr_snapshots s ON s.change_id = c.id WHERE c.id = ?`, id).Sc
 	var order []string
 	byID := map[string]*thread{}
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("state", "16")+`, `+txt("origin", "16")+`,
-  `+txt("gh_subject", "16")+`, gh_gone = 1, `+txt("created_by", "128")+`
+  `+txt("gh_subject", "16")+`, ifnull(gh_gone = 1, 0),`+txt("created_by", "128")+`
 FROM threads WHERE change_id = ? ORDER BY rowid LIMIT ?`, id, review.MaxThreadsPerChange)
 	if err != nil {
 		return n, err
@@ -71,8 +71,8 @@ FROM threads WHERE change_id = ? ORDER BY rowid LIMIT ?`, id, review.MaxThreadsP
 	}
 	crows, err := tx.QueryContext(ctx, `SELECT `+txt("c.thread_id", "64")+`, `+txt("c.author", "128")+`, `+txt("c.origin", "16")+`,
   `+txt("c.state", "16")+`, `+txt("c.gh_kind", "32")+`, `+txt("c.gh_review_state", "32")+`, `+txt("c.gh_author_type", "32")+`,
-  c.seen = 1, `+txt("c.imported_at", "64")+`, `+txt("c.created_at", "64")+`, `+txt("c.updated_at", "64")+`,
-  length(trim(CAST(c.body AS TEXT), ' '||char(9,10,11,12,13))) = 0
+  ifnull(c.seen = 1, 0), `+txt("c.imported_at", "64")+`, `+txt("c.created_at", "64")+`, `+txt("c.updated_at", "64")+`,
+  ifnull(length(trim(CAST(c.body AS TEXT), ' '||char(9,10,11,12,13))) = 0, 1)
 FROM comments c JOIN threads t ON t.id = c.thread_id WHERE t.change_id = ? ORDER BY c.rowid LIMIT ?`,
 		id, review.MaxThreadsPerChange*review.MaxCommentsPerThread)
 	if err != nil {

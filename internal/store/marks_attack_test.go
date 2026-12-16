@@ -171,12 +171,11 @@ func TestAttackCrossStatesBrokenRows(t *testing.T) {
 	}
 }
 
-// The count of a thread that an agent was not handed. The cross-repo reading (status,
-// get_status) is read by agents: a GitHub thread whose comments are not agent_visible must
-// not be counted in repos[].threads (the change summary's thread_counts leave it out).
-// NOTE: status already counts such threads' "awaiting"; this asks whether the new
-// counts should follow the agents' rule too.
-func TestAttackCrossStatesLeaveOutUnhandedThreads(t *testing.T) {
+// The count of a thread that an agent was not handed. The cross-repo reading is the
+// user's dashboard (the TUI's rows) as much as status / get_status's, and gives numbers
+// only, as it does for "awaiting" (design.md 6 章): a GitHub thread whose comments are not
+// agent_visible is counted as the user sees it. Its comments' bodies are never read here.
+func TestAttackCrossStatesCountUnhandedThreads(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
 	id := "chg_01M942345S9R3877DVM4VNZBBB"
@@ -196,7 +195,7 @@ func TestAttackCrossStatesLeaveOutUnhandedThreads(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if st := s.Changes[0].States; st != (review.StatusCounts{}) {
-		t.Errorf("a thread not handed to the agent is counted: %+v", st)
+	if st := s.Changes[0].States; st != (review.StatusCounts{New: 1, Others: 1}) {
+		t.Errorf("a thread not handed to the agent: %+v, want counted as the user sees it", st)
 	}
 }

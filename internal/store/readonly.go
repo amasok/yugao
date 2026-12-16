@@ -121,8 +121,9 @@ var crossColumns = map[string][]string{
 // triggers and the tables and columns it reads (else ErrShape; these are skipped for a
 // schema of the same digest as one checked before, checkedSchemas), then the live changes,
 // the newest first, at most review.MaxCrossChanges of them with their counts, and how
-// many more there are. Texts are cut in the SQL; nothing else is read (no bodies, no
-// comments, no URLs).
+// many more there are, and their threads' states (readonly_states.go: the comments' authors,
+// kinds and times, whether a body is blank, never a body). Texts are cut in the SQL;
+// nothing else is read (no bodies, no URLs).
 //
 // With heads (the branches of the worktrees, openspec/changes/cross-planned design.md 3
 // 章), it also reads in the same transaction which of them one's own changes, in any

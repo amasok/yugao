@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/review"
 )
 
 // touchGit is fakeGit with a diff for each pair of commits (none: the file is unchanged).
@@ -165,3 +166,96 @@ func TestScanTouchedWithoutCommits(t *testing.T) {
 }
 
 var _ Git = (*touchGit)(nil)
+
+// countGit is touchGit counting every git it runs.
+type countGit struct {
+	*touchGit
+	runs int
+}
+
+func (g *countGit) Diff(ctx context.Context, from, to string) ([]anchor.File, error) {
+	g.runs++
+	return g.touchGit.Diff(ctx, from, to)
+}
+
+func (g *countGit) HasCommit(ctx context.Context, oid string) (bool, error) {
+	g.runs++
+	return g.touchGit.HasCommit(ctx, oid)
+}
+
+func (g *countGit) IsAncestor(ctx context.Context, a, b string) (bool, error) {
+	g.runs++
+	return g.touchGit.IsAncestor(ctx, a, b)
+}
+
+func (g *countGit) Log(ctx context.Context, base, head string) ([]review.LogCommit, error) {
+	g.runs++
+	return g.touchGit.Log(ctx, base, head)
+}
+
+// One check runs git at most maxTouchGit times, however many threads start from different
+// commits; the threads it did not reach are left as they were and checked by the next.
+func TestScanTouchedGitBudget(t *testing.T) {
+	t.Parallel()
+	const n = 60
+	hunks := map[int][]anchor.Hunk{}
+	for i := 1; i <= n; i++ {
+		hunks[i] = []anchor.Hunk{{OldStart: 500 + i, OldLines: 1, NewStart: 500 + i, NewLines: 1}}
+	}
+	targets := map[int]touchTarget{}
+	for i := 0; i < n; i++ {
+		targets[i] = touchTarget{anchor: at(10), checked: toid(i)}
+	}
+	g := &countGit{touchGit: chain(n, hunks)}
+	got, err := scanTouched(context.Background(), g, targets, toid(n))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if g.runs > maxTouchGit {
+		t.Errorf("git ran %d times, more than %d", g.runs, maxTouchGit)
+	}
+	if len(got) == 0 || len(got) == n {
+		t.Fatalf("%d of %d threads checked, want some left for the next check", len(got), n)
+	}
+	for k, r := range got {
+		// Each walks 50 commits at most from where it was checked up to.
+		if r.checked != toid(min(k+maxTouchCommits, n)) || r.touched != "" {
+			t.Errorf("thread %d: %+v", k, r)
+		}
+	}
+	// The next checks reach the rest.
+	for round := 0; len(got) < n && round < n; round++ {
+		rest := map[int]touchTarget{}
+		for k, t := range targets {
+			if _, done := got[k]; !done {
+				rest[k] = t
+			}
+		}
+		more, err := scanTouched(context.Background(), g, rest, toid(n))
+		if err != nil {
+			t.Fatal(err)
+		}
+		for k, r := range more {
+			got[k] = r
+		}
+	}
+	if len(got) != n {
+		t.Errorf("%d of %d threads checked after the next checks", len(got), n)
+	}
+}
+
+// After a commit touched the lines, lines put above them still move them: a second fix
+// of the same lines further down is found by the next check.
+func TestFollowLinesAfterTouched(t *testing.T) {
+	t.Parallel()
+	a := at(10) // lines 10..11
+	touched := []anchor.File{{Path: "a.go", Status: anchor.Modified,
+		Hunks: []anchor.Hunk{{OldStart: 10, OldLines: 1, NewStart: 10, NewLines: 1}}}}
+	a = followLines(a, touched)
+	above := []anchor.File{{Path: "a.go", Status: anchor.Modified,
+		Hunks: []anchor.Hunk{{OldStart: 1, OldLines: 0, NewStart: 2, NewLines: 5}}}}
+	a = followLines(a, above)
+	if a.StartLine != 15 || a.Line != 16 {
+		t.Fatalf("lines %d..%d, want 15..16", a.StartLine, a.Line)
+	}
+}

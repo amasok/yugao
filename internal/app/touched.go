@@ -16,6 +16,10 @@ import (
 // maxTouchCommits is the most commits one check walks; the rest are left to the next.
 const maxTouchCommits = 50
 
+// maxTouchGit is the most times one check (a sync's, a refresh's, of all the threads)
+// runs git; the threads not reached are left to the next check.
+const maxTouchGit = 300
+
 // touchTarget is a line thread to check: its original lines (RIGHT, on the commit it was
 // made on) and the head its commits were checked up to ("" before the first check).
 type touchTarget struct {
@@ -45,10 +49,24 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 	if !review.ValidOID(head) || len(targets) == 0 {
 		return out, nil
 	}
+	// spent says the check ran git maxTouchGit times: what it would read next is not read,
+	// and the thread being checked is left as it was, for the next check.
+	runs, spent := 0, false
+	spend := func() bool {
+		if runs >= maxTouchGit {
+			spent = true
+			return false
+		}
+		runs++
+		return true
+	}
 	have := map[string]bool{}
 	exists := func(oid string) bool {
 		if ok, seen := have[oid]; seen {
 			return ok
+		}
+		if !spend() {
+			return false
 		}
 		ok, err := git.HasCommit(ctx, oid)
 		have[oid] = err == nil && ok
@@ -64,6 +82,9 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 		if d, seen := diffs[k]; seen {
 			return d.files, d.ok
 		}
+		if !spend() {
+			return nil, false
+		}
 		files, err := git.Diff(ctx, from, to)
 		diffs[k] = diffed{files, err == nil}
 		return files, err == nil
@@ -77,6 +98,9 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 		if l, seen := logs[start]; seen {
 			return l.commits, l.ok
 		}
+		if !spend() || !spend() {
+			return nil, false
+		}
 		ok, err := git.IsAncestor(ctx, start, head)
 		var cs []review.LogCommit
 		if err == nil && ok {
@@ -85,42 +109,34 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 		logs[start] = logged{cs, err == nil && ok}
 		return cs, err == nil && ok
 	}
-	for k, t := range targets {
-		if err := ctx.Err(); err != nil {
-			return nil, err
-		}
-		if !touchable(&t.anchor) {
-			continue
-		}
+	check := func(t touchTarget) (touchResult, bool) {
 		start := t.checked
 		if !review.ValidOID(start) {
 			start = t.anchor.CommitOID
 		}
 		if start == head || !exists(start) || !exists(head) {
-			continue
+			return touchResult{}, false
 		}
 		cur := t.anchor
 		if start != t.anchor.CommitOID {
 			// The lines on the commit checked last.
 			if !exists(t.anchor.CommitOID) {
-				continue
+				return touchResult{}, false
 			}
 			files, ok := diff(t.anchor.CommitOID, start)
 			if !ok {
-				continue
+				return touchResult{}, false
 			}
 			cur = followLines(cur, files)
 		}
 		commits, ok := log(start)
 		if !ok {
-			out[k] = touchResult{checked: head}
-			continue
+			return touchResult{checked: head}, true
 		}
 		res := touchResult{checked: head}
 		// Only when the file changed from start to head are the commits read one by one.
 		if whole, ok := diff(start, head); !ok || anchor.NewSide(cur.Path, whole) == nil {
-			out[k] = res
-			continue
+			return res, true
 		}
 		if len(commits) > maxTouchCommits {
 			commits = commits[:maxTouchCommits]
@@ -139,7 +155,22 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 			}
 			cur = followLines(cur, files)
 		}
-		out[k] = res
+		return res, true
+	}
+	for k, t := range targets {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
+		if !touchable(&t.anchor) {
+			continue
+		}
+		res, ok := check(t)
+		if spent {
+			break // what git did not read is not known: this thread waits for the next check
+		}
+		if ok {
+			out[k] = res
+		}
 	}
 	return out, nil
 }
@@ -153,6 +184,9 @@ func followLines(a anchor.Anchor, files []anchor.File) anchor.Anchor {
 	}
 	if f := anchor.NewSide(a.Path, files); f != nil {
 		a.Path = f.Path
+		if f.Status != anchor.Deleted && !f.Binary {
+			a = anchor.Shift(a, f.Hunks) // lines put above them move them down
+		}
 	}
 	return a
 }

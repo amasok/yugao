@@ -134,6 +134,20 @@ func TestThreadMarksPutAndDelete(t *testing.T) {
 	if m := read(); !m.SeenAt.Equal(t0) || !m.TouchedSeen {
 		t.Errorf("after PutSeen: %+v", m)
 	}
+	// A second check that found the same commit (two syncs racing) keeps the look; a new
+	// commit is not looked at.
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.PutTouched(th1, oid("c"), oid("f")) }); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); !m.TouchedSeen || m.CheckedOID != oid("f") {
+		t.Errorf("the same touched again: %+v", m)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.PutTouched(th1, oid("a"), oid("a")) }); err != nil {
+		t.Fatal(err)
+	}
+	if m := read(); m.TouchedSeen || m.TouchedOID != oid("a") {
+		t.Errorf("a new touched: %+v", m)
+	}
 	if _, err := s.db.Exec(`UPDATE thread_marks SET touched_oid = 'not-an-oid', checked_oid = 'x'`); err != nil {
 		t.Fatal(err)
 	}

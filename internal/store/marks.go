@@ -14,7 +14,11 @@ import (
 
 // ThreadMarks are the marks of change changeID's threads, by thread.
 func (t *ReadTx) ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadMark, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT m.thread_id, m.seen_at, m.touched_oid, m.touched_seen, m.checked_oid
+	// touched_seen is read as 1 or 0 whatever was written there (a text, a NULL), and the
+	// other columns as text: a value of no form is none, never an error that stops the list.
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT ifnull(CAST(m.thread_id AS TEXT), ''), CAST(m.seen_at AS TEXT),
+  CAST(m.touched_oid AS TEXT), CASE WHEN typeof(m.touched_seen) = 'integer' AND m.touched_seen = 1 THEN 1 ELSE 0 END,
+  CAST(m.checked_oid AS TEXT)
   FROM thread_marks m JOIN threads th ON th.id = m.thread_id WHERE th.change_id = ?`, changeID)
 	if err != nil {
 		return nil, err
@@ -55,7 +59,8 @@ func (t *Tx) PutSeen(id review.ThreadID, at time.Time) error {
 }
 
 // PutTouched records that thread id's commits were checked up to checked: touched, when
-// not "", is the newest commit that changed its lines among them (not looked at yet); ""
+// not "", is the newest commit that changed its lines among them (not looked at yet, unless
+// it is the one recorded and looked at: two checks racing do not take back a look); ""
 // keeps the one recorded.
 func (t *Tx) PutTouched(id review.ThreadID, touched, checked string) error {
 	if touched == "" {
@@ -64,7 +69,9 @@ func (t *Tx) PutTouched(id review.ThreadID, touched, checked string) error {
 		return err
 	}
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO thread_marks (thread_id, touched_oid, touched_seen, checked_oid) VALUES (?, ?, 0, ?)
-  ON CONFLICT (thread_id) DO UPDATE SET touched_oid = excluded.touched_oid, touched_seen = 0, checked_oid = excluded.checked_oid`,
+  ON CONFLICT (thread_id) DO UPDATE SET touched_oid = excluded.touched_oid,
+  touched_seen = CASE WHEN thread_marks.touched_oid IS excluded.touched_oid THEN thread_marks.touched_seen ELSE 0 END,
+  checked_oid = excluded.checked_oid`,
 		id, touched, nullStr(checked))
 	return err
 }
