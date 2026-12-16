@@ -146,22 +146,47 @@ type ProposeReviewInput struct {
 	RepoArg
 	Change   string `json:"change,omitempty" jsonschema:"変更の id・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
 	Event    string `json:"event,omitempty" jsonschema:"レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)"`
-	SendMode string `json:"send_mode,omitempty" jsonschema:"送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event とどちらかは要る"`
+	SendMode string `json:"send_mode,omitempty" jsonschema:"送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る"`
 	Reason   string `json:"reason,omitempty" jsonschema:"案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる"`
-	Discard  bool   `json:"discard,omitempty" jsonschema:"true で案を消す (event・send_mode・reason と一緒には渡せない)"`
+	Body     string `json:"body,omitempty" jsonschema:"レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない"`
+	Discard  bool   `json:"discard,omitempty" jsonschema:"true で案を消す (event・send_mode・reason・body と一緒には渡せない)"`
 }
 
 var (
-	tDiscardWithProposal   = i18n.New("discard と event・send_mode・reason は一緒に渡せません", "discard cannot be given with event, send_mode or reason")
+	tDiscardWithProposal   = i18n.New("discard と event・send_mode・reason・body は一緒に渡せません", "discard cannot be given with event, send_mode, reason or body")
 	errDiscardWithProposal = i18n.Errorf(tDiscardWithProposal)
 )
+
+// ListMessagesInput is list_messages' input (openspec/changes/tui-redesign design-agent.md
+// 3.1): the change and, to read on, the id of the last message read.
+type ListMessagesInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+	After  string `json:"after,omitempty" jsonschema:"この id の発言より後だけを読む (前に読んだ最後の発言の id)"`
+}
+
+// PostMessageInput is post_message's input: the change, what to say and the line of the
+// diff it points at. It takes no writer: the server's is agent:mcp:<the client's name>.
+type PostMessageInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+	Body   string `json:"body" jsonschema:"言うこと (Markdown・64 KiB まで)"`
+	Path   string `json:"path,omitempty" jsonschema:"行を指すときの、差分のファイルのパス (line と一緒に)"`
+	Line   int    `json:"line,omitempty" jsonschema:"行を指すときの行 (今の head の側、差分の hunk の中の行だけ)"`
+}
+
+// ListDraftsInput is list_drafts' input: the change.
+type ListDraftsInput struct {
+	RepoArg
+	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+}
 
 // ToolNames are the tools, in the order they are added, when [mcp] repos is empty.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
-	"get_openspec",
+	"get_openspec", "list_messages", "post_message", "list_drafts",
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/tui-redesign design.md 6 章):
@@ -325,6 +350,20 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"name と file で、そのファイルの中身 (256 KiB まで。tasks.md はこの PR で付けたチェック ticked_here も)。シンボリックリンクと submodule は読まない。" +
 			"渡していないコメントで見つけた変更は、名前と数 (hidden_places) だけで、どこにあったかは出さない。" + trustNote},
 		false, s.getOpenspec)
+	addTool(s, srv, &mcp.Tool{Name: "list_messages", Annotations: read,
+		Description: "ユーザーとの会話 (変更ごと、言った順) を読む。after に前に読んだ最後の発言の id を渡すと、その後だけ。" +
+			"author_kind は user (ユーザー) か agent。kind は say (発言)・discarded (ユーザーが捨てた提案の文)・edited (ユーザーが直して受け入れた提案の、もとの文)・accepted・request。" +
+			"path・line があれば差分のその行を指した発言。会話は GitHub には送らない。" + trustNote},
+		false, s.listMessages)
+	addTool(s, srv, &mcp.Tool{Name: "post_message", Annotations: write,
+		Description: "ユーザーとの会話に発言する (GitHub には送らない)。path と line で差分の行を指せる (今の head の側の、差分の hunk の中の行だけ)。" +
+			"書き手はこのサーバー (agent:mcp:<クライアントの名前>) で、引数では選べない。1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消える。"},
+		true, s.postMessage)
+	addTool(s, srv, &mcp.Tool{Name: "list_drafts", Annotations: read,
+		Description: "GitHub に送る前の下書きと、あなたたち agent の提案の状態を読む (proposal: waiting はユーザーの受け入れ待ち、accepted は受け入れ済みで書き換えられない、空はユーザーの下書き)。" +
+			"kind は thread_reply (GitHub のスレッドへの返信)・line (ほかの人の PR の行のコメント)・review_body (レビューの本文)・memo。" +
+			"ユーザーが渡したスレッドと会話・行の下書きだけを出し、ほかは hidden に数だけ。受け入れ・捨てるのはユーザーだけ。" + trustNote},
+		false, s.listDrafts)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
@@ -392,7 +431,7 @@ func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in Propos
 // proposeReview puts or takes away the agent's proposal of the review (design.md 7 章):
 // nothing is asked of GitHub. The writer is the server's (by), never the input's.
 func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeReviewInput) (readmodel.ReviewProposalResult, error) {
-	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "") {
+	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "" || in.Body != "") {
 		return readmodel.ReviewProposalResult{}, &app.InputError{Field: "discard", Err: errDiscardWithProposal}
 	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
@@ -408,11 +447,54 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 		return readmodel.ReviewProposalDiscarded(string(id)), nil
 	}
 	p, err := f.Agent.Review.ProposeReview(ctx, by, in.Change,
-		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason})
+		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body})
 	if err != nil {
 		return readmodel.ReviewProposalResult{}, err
 	}
-	return readmodel.ReviewProposalResultOf(p), nil
+	if p.ProposedBy == "" { // only a body: the kind's proposal is as it was
+		return readmodel.ReviewProposalResult{ChangeID: string(p.ChangeID), BodyDrafted: true}, nil
+	}
+	out := readmodel.ReviewProposalResultOf(p)
+	out.BodyDrafted = in.Body != ""
+	return out, nil
+}
+
+// listMessages reads the conversation with the user (openspec/changes/tui-redesign
+// design-agent.md 3.1): without a configured command's answer (agent:ask), which may carry
+// text not handed to the agent (app.Query.Messages).
+func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (readmodel.Messages, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
+	if err != nil {
+		return readmodel.Messages{}, err
+	}
+	defer release()
+	return f.Agent.Query.Messages(ctx, by, in.Change, in.After)
+}
+
+// postMessage says something in the conversation, as the server's writer (by), never the
+// input's.
+func (s *Server) postMessage(ctx context.Context, by actor.Actor, in PostMessageInput) (readmodel.MessageResult, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
+	if err != nil {
+		return readmodel.MessageResult{}, err
+	}
+	defer release()
+	m, err := f.Agent.Review.Say(ctx, by, app.SayInput{Change: in.Change, Body: in.Body, Path: in.Path, Line: in.Line})
+	if err != nil {
+		return readmodel.MessageResult{}, err
+	}
+	return readmodel.MessageResult{ChangeID: string(m.ChangeID), Message: readmodel.MessageOf(m)}, nil
+}
+
+// listDrafts reads the drafts and proposals of the threads handed to the agent (the others
+// are counted only, app.Query.Drafts).
+func (s *Server) listDrafts(ctx context.Context, by actor.Actor, in ListDraftsInput) (readmodel.Drafts, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
+	if err != nil {
+		return readmodel.Drafts{}, err
+	}
+	defer release()
+	return f.Agent.Query.Drafts(ctx, by, in.Change)
 }
 
 var errNoStatus = errors.New("このサーバーでは状態を読めません")

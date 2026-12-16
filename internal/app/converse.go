@@ -261,7 +261,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
 			it.Kind = "review_body"
 		case th.IsGitHub():
-			it.Kind = "reply"
+			it.Kind = "thread_reply"
 			it.Path = termsafe.PathText(th.GH.Path)
 		case th.IsOwnLineThread(v.change):
 			it.Kind = "memo"

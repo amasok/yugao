@@ -14,7 +14,7 @@
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」) |
-| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event` と `--send-mode` のどちらかは要る。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
+| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ |
@@ -77,6 +77,19 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `all`: merge-base から head まで (既定)
 - `since_review`: ユーザーが前回見た head から
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
+
+## agent (会話)
+
+`yugao agent messages [<change>] [--after <id>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。会話は GitHub に送りません。
+
+- 発言は 64 KiB まで。`--path`・`--line` は差分の行を指すとき (今の head の側の、hunk の中の行だけ)。
+- 1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消えます (ユーザーの発言は消えません)。
+- `messages` は、設定のコマンドの答え (`agent:ask`) を出しません。`kind` は `say`・`discarded` (ユーザーが捨てた提案の文)・`edited` (ユーザーが直して受け入れた提案の、もとの文)・`accepted`・`request`。
+- `--after` に前に読んだ最後の発言の id を渡すと、その後だけを読みます。
+
+## draft (下書きと提案)
+
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
 
 ## openspec (読むだけ)
 

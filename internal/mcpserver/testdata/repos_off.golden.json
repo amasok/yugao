@@ -197,6 +197,36 @@
       }
     },
     {
+      "name": "list_drafts",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_messages",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id)",
+            "type": "string"
+          },
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "list_threads",
       "input": {
         "additionalProperties": false,
@@ -271,16 +301,48 @@
       }
     },
     {
+      "name": "post_message",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "言うこと (Markdown・64 KiB まで)",
+            "type": "string"
+          },
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          },
+          "line": {
+            "description": "行を指すときの行 (今の head の側、差分の hunk の中の行だけ)",
+            "type": "integer"
+          },
+          "path": {
+            "description": "行を指すときの、差分のファイルのパス (line と一緒に)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "propose_review",
       "input": {
         "additionalProperties": false,
         "properties": {
+          "body": {
+            "description": "レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない",
+            "type": "string"
+          },
           "change": {
             "description": "変更の id・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
           "discard": {
-            "description": "true で案を消す (event・send_mode・reason と一緒には渡せない)",
+            "description": "true で案を消す (event・send_mode・reason・body と一緒には渡せない)",
             "type": "boolean"
           },
           "event": {
@@ -292,7 +354,7 @@
             "type": "string"
           },
           "send_mode": {
-            "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event とどちらかは要る",
+            "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
             "type": "string"
           }
         },

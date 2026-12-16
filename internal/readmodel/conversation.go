@@ -51,7 +51,7 @@ type MessageResult struct {
 type DraftItem struct {
 	Thread  string `json:"thread"`
 	ReplyID string `json:"reply_id"`
-	// Kind is reply (to a GitHub thread), line (a line comment of the review of another
+	// Kind is thread_reply (to a GitHub thread), line (a line comment of the review of another
 	// person's pull request), review_body (the conversation's: the review's body) or memo
 	// (a line memo of one's own pull request).
 	Kind       string        `json:"kind"`

@@ -22,7 +22,7 @@ type ProposeReviewInput struct{ Event, SendMode, Reason, Body string }
 
 // ProposeReview puts by's proposal on the change, replacing the one it had: only what is
 // given is in it. Any turn; refused on a closed change and on one's own pull request. With
-// only a body, the proposal returned is none (zero).
+// only a body, the proposal returned is none: only its ChangeID is set (ProposedBy is "").
 func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error) {
 	if err := actor.Check(by, actor.OpProposeReview); err != nil {
 		return review.ReviewProposal{}, err
@@ -52,6 +52,9 @@ func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef st
 		}
 		if in.Body == "" {
 			return nil
+		}
+		if p.ProposedBy == "" {
+			p.ChangeID = id // none put: only the change it is of
 		}
 		th, err := conversationThread(tx, id)
 		if err != nil {

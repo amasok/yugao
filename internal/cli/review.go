@@ -77,19 +77,22 @@ var (
 	tProposalPut        = i18n.New("レビューの案を置きました: %s (%s)", "the review's proposal is put: %s (%s)")
 	tProposalPutNext    = i18n.New("ユーザーが確認の画面 (TUI の S・yugao web) で選んで承認すると送られます。", "It is sent when the user picks and approves it on the confirmation screen (S in the TUI, yugao web).")
 	tProposalDiscarded  = i18n.New("レビューの案を消しました: %s", "the review's proposal is taken away: %s")
-	tDiscardWithPropose = i18n.New("--discard と --event・--send-mode・--reason は一緒に使えません", "--discard cannot be used with --event, --send-mode or --reason")
+	tDiscardWithPropose = i18n.New("--discard と --event・--send-mode・--reason・--body は一緒に使えません", "--discard cannot be used with --event, --send-mode, --reason or --body")
+	tProposalBody       = i18n.New("レビューの本文の案を会話のスレッドの下書きにしました (ユーザーの受け入れ待ち): %s", "the review's body is put as the conversation's draft (waiting for the user to accept it): %s")
 )
 
 // reviewPropose puts the agent's proposal of the kind and the way of sending the review of
 // another person's pull request (#168, design.md 7 章): nothing is sent or asked of GitHub.
 func (c *commands) reviewPropose() *cobra.Command {
-	var event, sendMode, reason string
+	var event, sendMode, reason, body string
 	var discard, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] | --discard",
+		Use:   "propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] | --discard",
 		Short: "Propose the kind and the way of sending of another person's PR's review (nothing is sent)",
 		Long: `Propose the kind of the review of another person's pull request (--event COMMENT,
 APPROVE or REQUEST_CHANGES) and the way of sending it (--send-mode submit or pending),
+and its body (--body: written as the conversation's draft, a proposal the user accepts;
+then --event and --send-mode may be left out),
 with why (--reason, up to 1,024 bytes). Give at least one of --event and --send-mode.
 Nothing is sent and nothing is asked of GitHub: the proposal is only the first choice of
 the review's confirmation screen (S in the TUI, yugao web), where the user picks and
@@ -108,7 +111,7 @@ the MCP tool propose_review.`,
   yugao review propose pr:42 --discard --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if discard && (event != "" || sendMode != "" || reason != "") {
+			if discard && (event != "" || sendMode != "" || reason != "" || body != "") {
 				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tDiscardWithPropose)}
 			}
 			return c.run(cmd, func(s *Services) error {
@@ -122,16 +125,27 @@ the MCP tool propose_review.`,
 					res = readmodel.ReviewProposalDiscarded(string(id))
 				} else {
 					p, err := s.Review.ProposeReview(cmd.Context(), by, ref,
-						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason})
+						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason, Body: body})
 					if err != nil {
 						return err
 					}
-					res = readmodel.ReviewProposalResultOf(p)
+					if p.ProposedBy == "" { // only a body
+						res = readmodel.ReviewProposalResult{ChangeID: string(p.ChangeID)}
+					} else {
+						res = readmodel.ReviewProposalResultOf(p)
+					}
+					res.BodyDrafted = body != ""
 				}
 				if asJSON {
 					return writeJSON(cmd, res)
 				}
 				w, l := out(cmd), Lang(cmd)
+				if res.BodyDrafted {
+					fmt.Fprintln(w, tProposalBody.F(l, res.ChangeID))
+					if res.Proposal == nil {
+						return nil
+					}
+				}
 				if res.Proposal == nil {
 					fmt.Fprintln(w, tProposalDiscarded.F(l, res.ChangeID))
 					return nil
@@ -151,7 +165,8 @@ the MCP tool propose_review.`,
 	cmd.Flags().StringVar(&event, "event", "", "the kind: COMMENT, APPROVE or REQUEST_CHANGES")
 	cmd.Flags().StringVar(&sendMode, "send-mode", "", "the way of sending: submit or pending")
 	cmd.Flags().StringVar(&reason, "reason", "", "why (up to 1,024 bytes), shown to the user")
-	cmd.Flags().BoolVar(&discard, "discard", false, "take the proposal away (not with --event, --send-mode or --reason)")
+	cmd.Flags().StringVar(&body, "body", "", "the review's body proposed (up to 65,000 bytes): a draft of the conversation the user accepts")
+	cmd.Flags().BoolVar(&discard, "discard", false, "take the proposal away (not with --event, --send-mode, --reason or --body)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }

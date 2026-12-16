@@ -16,7 +16,7 @@ The CLI's help is in English; its other messages are in Japanese for now.
 | `yugao review list` | List this repository's changes |
 | `yugao review show [<change>]` | The change's overview, and what to do next |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below) |
-| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event` and `--send-mode`. Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` never is. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
+| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` never is. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
 | `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on a confirmation screen in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review request [<change>]` | Done fixing; ask the user to review (only on the agent's turn) |
 | `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments |
@@ -79,6 +79,19 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `all`: from merge-base to head (the default)
 - `since_review`: from the head the user last looked at
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
+
+## agent (the conversation)
+
+`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). The conversation is never sent to GitHub.
+
+- A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
+- A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
+- `messages` does not show a configured command's answers (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
+- `--after` with the id of the last message read reads only what came after it.
+
+## draft (drafts and proposals)
+
+`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
 
 ## openspec (read-only)
 
