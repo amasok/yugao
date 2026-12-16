@@ -136,6 +136,9 @@ type ReviewItem struct {
 	CanSend  bool     `json:"can_send"`
 	Why      string   `json:"why,omitempty"` // why it cannot be sent
 	Selected bool     `json:"selected"`
+	// Memo and Proposal are as RespondItem's.
+	Memo     bool `json:"memo,omitempty"`
+	Proposal bool `json:"proposal,omitempty"`
 	// Unpicked is set when UnpickBlocked put it out (the screen's memory only): a screen
 	// made again whose way of sending the user kept puts it back (RestoreUnpicked).
 	Unpicked bool `json:"-"`

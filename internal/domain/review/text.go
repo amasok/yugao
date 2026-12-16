@@ -49,7 +49,7 @@ var (
 	tCannotResolve        = i18n.New("このスレッドは GitHub で解決できません", "this thread cannot be resolved on GitHub")
 	tNotStarter           = i18n.New("解決はスレッドを立てた人が行います", "only the person who started the thread resolves it")
 	tStarterUnknown       = i18n.New("スレッドの最初のコメントが、前に読んだときと違うか記録がないため、解決しません", "not resolved: the thread's first comment differs from when it was read, or was not recorded")
-	tTooManyLineDrafts    = i18n.New("GitHub に送る行の下書きは 1 つの変更に 100 までです", "a change can have up to 100 line drafts to send to GitHub")
+	tTooManyLineDrafts    = i18n.New("行の下書きは 1 つの変更に 100 までです (ローカルのメモも数えます。要らないメモを D で消してください)", "a change can have up to 100 line drafts, local memos included (delete the memos you no longer need with D)")
 	tNotDraftable         = i18n.New("このスレッドには GitHub に送る下書きを書けません", "this thread cannot take a draft to send to GitHub")
 	tBadHold              = i18n.New("渡さないの選びは auto・hold・give のどれかです", "the hold choice is one of auto, hold and give")
 	tBodyEmpty            = i18n.New("本文が空です", "the body is empty")

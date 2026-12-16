@@ -50,7 +50,7 @@ var previewFields = map[string]map[string]string{
 		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,
 		"Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
 		"PushRunsOf": fieldSecret, "Replies": fieldOut, "Resolves": fieldOut, "Reviewers": fieldOut, "Warnings": fieldOut,
-		"Reapprove": fieldOut, "Unshown": fieldWeb, "SendMode": fieldScreen, "PendingReview": fieldWeb},
+		"Reapprove": fieldOut, "Unshown": fieldWeb, "LineMemos": fieldScreen, "SendMode": fieldScreen, "PendingReview": fieldWeb},
 	"MergePreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Head": fieldWeb, "HeadOID": fieldWeb,
 		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,
@@ -65,10 +65,12 @@ var previewFields = map[string]map[string]string{
 		"Origin": fieldOut, "InRepo": fieldOut, "Usual": fieldOut, "Command": fieldOut},
 	"RespondItem": {"ThreadID": fieldScreen, "NodeID": fieldGitHub, "Kind": fieldOut, "Label": fieldOut, "ReplyID": fieldScreen,
 		"WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut, "Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut,
-		"Selected": fieldOut, "CanResolve": fieldScreen, "Resolve": fieldOut, "Mine": fieldScreen},
+		"Selected": fieldOut, "CanResolve": fieldScreen, "Resolve": fieldOut, "Mine": fieldScreen,
+		"Memo": fieldScreen, "Proposal": fieldScreen},
 	"ReviewItem": {"ThreadID": fieldScreen, "ReplyID": fieldScreen, "Label": fieldOut, "Path": fieldOut, "Side": fieldOut,
 		"StartLine": fieldOut, "Line": fieldOut, "WrittenBy": fieldOut, "AuthorKind": fieldOut, "Body": fieldOut,
-		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen},
+		"Hidden": fieldOut, "CanSend": fieldOut, "Why": fieldOut, "Selected": fieldOut, "Unpicked": fieldScreen,
+		"Memo": fieldScreen, "Proposal": fieldScreen},
 }
 
 func TestApprovalFieldsAreSorted(t *testing.T) {

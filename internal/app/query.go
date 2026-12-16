@@ -105,7 +105,7 @@ func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error)
 		return side, err
 	}
 	side.Mark = marks[th.ID]
-	if !th.IsGitHub() && !th.IsLineDraftThread(c) {
+	if !th.IsGitHub() && !th.IsLineDraftThread(c) && !th.IsOwnLineThread(c) {
 		return side, nil
 	}
 	r, ok, err := tx.LiveReply(th.ID)

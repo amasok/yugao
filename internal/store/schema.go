@@ -560,6 +560,11 @@ ALTER TABLE comments ADD COLUMN imported_at TEXT;
 INSERT INTO thread_marks (thread_id, seen_at)
 SELECT t.id, strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000000Z' FROM threads t
 WHERE NOT EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = t.id AND c.seen = 0);`,
+	// 17: the local memos (openspec/changes/tui-redesign design-store.md 2 章): a draft the
+	// user took out on the screen to send and approved without stays a draft, marked. The
+	// rows there are no memos. An older yugao reads the column not, and shows a memo as a
+	// draft not picked (it refuses a newer store anyway, VersionError).
+	`ALTER TABLE gh_replies ADD COLUMN memo INTEGER NOT NULL DEFAULT 0 CHECK (memo IN (0,1));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

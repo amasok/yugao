@@ -240,11 +240,10 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (16, the threads' marks,
-// openspec/changes/tui-redesign) added, so that one set to the version before migrates
-// again.
-const undoLastMigration = `DROP TABLE thread_marks; ALTER TABLE changes DROP COLUMN seen_head_oid;
-ALTER TABLE comments DROP COLUMN imported_at`
+// undoLastMigration takes out of a store what the last migration (17, the drafts' local
+// memos, openspec/changes/tui-redesign design-send.md) added, so that one set to the
+// version before migrates again.
+const undoLastMigration = `ALTER TABLE gh_replies DROP COLUMN memo`
 
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).
