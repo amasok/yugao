@@ -55,11 +55,7 @@ func TestCrossRepoAttackNoExtraQueries(t *testing.T) {
 		"api": okRepo("api", xrow("api", "c1", "user"), xrow("api", "c2", "user")),
 	})
 	c.Update(othersMsg{others: readmodel.Others{ReadAt: reposNow, PRs: []readmodel.OtherPR{otherPR("api", 41, "Fix parser", "direct")}}})
-	toRow(t, c, "R\x00api")
-	press2(c, "enter")
-	if c.page != pageRepo {
-		t.Fatalf("enter on screen 1: page %v", c.page)
-	}
+	c.toPage(pageRepo, "api") // screen 2 is not opened by a key any more
 	press2(c, "j", "k", "G", "g"[:0]+"j", "z", "Z", "z", "/", "x", "esc", "esc"[:0]+"?", "q", "r", "a", "P")
 	if c.page != pageRepo {
 		t.Fatalf("page %v", c.page)
