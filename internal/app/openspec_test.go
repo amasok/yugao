@@ -258,6 +258,90 @@ func TestFindOpenspecWithoutDefaultBranch(t *testing.T) {
 	}
 }
 
+// With the head's commit not here (the branch deleted and its objects pruned), the tab says
+// so (HeadMissing) and every file is read from the default branch as it is now: no diff is
+// read, so no file is from the head or the merge-base, and the head's own file is not listed.
+func TestFindOpenspecHeadMissing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := newSpecRepo(t, "main", "openspec/changes/add-x/\n")
+	s.r.Git("switch", "-q", "main")
+	s.r.Git("branch", "-q", "-D", "feature")
+	s.r.Git("reflog", "expire", "--expire=now", "--all")
+	s.r.Git("gc", "-q", "--prune=now")
+	if out, err := s.r.TryGit("cat-file", "-e", s.change.HeadOID+"^{commit}"); err == nil {
+		t.Fatalf("the head is still here: %s", out)
+	}
+
+	o, err := s.q.FindOpenspec(ctx, actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.HeadMissing || o.NoDefault || o.DefaultOID != s.mainV2 {
+		t.Fatalf("head missing %v, no default %v, default %s; want true, false, %s", o.HeadMissing, o.NoDefault, o.DefaultOID, s.mainV2)
+	}
+	x := specEntry(t, o, "add-x")
+	if !x.Found {
+		t.Errorf("add-x = %+v", x)
+	}
+	var paths []string
+	for _, f := range x.Files {
+		paths = append(paths, f.Path)
+		if f.From != readmodel.SpecFromDefault || f.OID != s.mainV2 || f.Diff != "" {
+			t.Errorf("%s = %+v; want main's now, not in a diff", f.Path, f)
+		}
+	}
+	if slices.Contains(paths, "new.md") {
+		t.Errorf("the head's own file was listed: %v", paths)
+	}
+	if !slices.Contains(paths, "old.md") || !slices.Contains(paths, "tasks.md") {
+		t.Errorf("files = %v; want main's", paths)
+	}
+	c, err := s.q.OpenspecFile(ctx, actor.UserTUI, string(s.change.ID), "add-x", "tasks.md")
+	if err != nil || c.From != readmodel.SpecFromDefault || c.Text.String() != "# Tasks\n- [ ] 1.1 a\n- [ ] 1.2 b\n- [x] 1.3 c\n" {
+		t.Errorf("tasks.md = %+v, %v; want main's", c, err)
+	}
+}
+
+// The default branch is read from its remote-tracking ref before the local branch: with
+// origin/main and main on different commits, the files are origin/main's.
+func TestFindOpenspecDefaultFromRemote(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	s := atkRepo(t, "openspec/changes/add-x/\n", func(r *gitfixture.Repo) {
+		r.Git("remote", "add", "origin", "https://github.com/octo/web.git")
+		r.Write("openspec/changes/add-x/design.md", "design v1\n")
+	}, nil)
+	var meta review.RepoMeta
+	if err := s.st.View(ctx, func(tx *store.Tx) error {
+		var err error
+		meta, _, err = tx.RepoMeta()
+		return err
+	}); err != nil || meta.Remote != "origin" {
+		t.Fatalf("the remote = %+v, %v", meta, err)
+	}
+	s.r.Git("switch", "-q", "main")
+	s.r.Write("openspec/changes/add-x/design.md", "design origin\n")
+	origin := s.r.Commit("origin's main")
+	s.r.Git("update-ref", "refs/remotes/origin/main", origin)
+	s.r.Git("reset", "-q", "--hard", "HEAD~1")
+	s.r.Write("openspec/changes/add-x/design.md", "design local\n")
+	local := s.r.Commit("local main")
+	s.r.Git("switch", "-q", "feature")
+
+	o, err := s.q.FindOpenspec(ctx, actor.UserTUI, string(s.change.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.DefaultBranch != "main" || o.DefaultOID != origin {
+		t.Errorf("default = %s %s; want main %s (origin/main), not %s (main)", o.DefaultBranch, o.DefaultOID, origin, local)
+	}
+	c, err := s.q.OpenspecFile(ctx, actor.UserTUI, string(s.change.ID), "add-x", "design.md")
+	if err != nil || c.Text.String() != "design origin\n" || c.OID != origin {
+		t.Errorf("design.md = %q from %s, %v; want origin/main's", c.Text, c.OID, err)
+	}
+}
+
 // A name not in any tree is named, not found; nothing else is looked for.
 func TestFindOpenspecNameNotInTree(t *testing.T) {
 	t.Parallel()

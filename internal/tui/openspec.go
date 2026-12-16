@@ -7,6 +7,8 @@ package tui
 // diff's tab when the diff has it.
 
 import (
+	"hash/fnv"
+	"strconv"
 	"strings"
 	"time"
 
@@ -43,16 +45,28 @@ type (
 )
 
 // specKey is what the changes found are read again on: the change, its base and head,
-// and the threads and comments the names are found in.
+// and the threads and comments the names are found in, with a hash of the description's
+// and the comments' text (an edited one names other changes).
 func (m *Model) specKey() string {
 	if m.ov == nil {
 		return ""
 	}
+	h := fnv.New64a()
+	text := func(s string) {
+		h.Write([]byte(itoa(len(s))))
+		h.Write([]byte{0})
+		h.Write([]byte(s))
+	}
+	text(m.ov.Body.String())
 	n := 0
 	for _, th := range m.ov.Threads {
 		n += len(th.Comments)
+		for _, c := range th.Comments {
+			text(c.Body.String())
+		}
 	}
-	return m.changeID + "|" + m.ov.BaseOID + "|" + m.ov.HeadOID + "|" + itoa(len(m.ov.Threads)) + "|" + itoa(n)
+	return m.changeID + "|" + m.ov.BaseOID + "|" + m.ov.HeadOID + "|" + itoa(len(m.ov.Threads)) + "|" + itoa(n) +
+		"|" + strconv.FormatUint(h.Sum64(), 16)
 }
 
 // loadSpec reads the openspec changes of the open change when what they are found from

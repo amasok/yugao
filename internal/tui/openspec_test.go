@@ -153,6 +153,46 @@ func TestOpenspecTabLinkAndDiff(t *testing.T) {
 	}
 }
 
+// An edited description or comment (the same number of threads and comments) names other
+// changes: the changes found are read again, and the old ones are not shown as the new.
+func TestOpenspecTabReadAgainOnEditedText(t *testing.T) {
+	t.Parallel()
+	m, _ := specModel(t, 160, 44)
+	m.ov.Threads = []readmodel.Thread{fakeWholeThread("th_1", readmodel.Comment{ID: "cm_1", Body: "see openspec/changes/add-x/"})}
+	settle := func(step string) {
+		t.Helper()
+		cmd := m.loadSpec()
+		if cmd == nil {
+			t.Fatalf("%s: not read again", step)
+		}
+		m.gotSpec(cmd().(specMsg))
+		if m.specFound() != 1 {
+			t.Fatalf("%s: found %d after reading", step, m.specFound())
+		}
+		if m.loadSpec() != nil {
+			t.Fatalf("%s: read again with nothing changed", step)
+		}
+	}
+	settle("a thread added")
+	for _, c := range []struct {
+		step string
+		edit func()
+	}{
+		{"the description edited", func() { m.ov.Body = "see openspec/changes/add-y/" }},
+		{"a comment edited", func() { m.ov.Threads[0].Comments[0].Body = "see openspec/changes/add-z/" }},
+		// The same text moved between the description and a comment is another key.
+		{"text moved", func() {
+			m.ov.Body, m.ov.Threads[0].Comments[0].Body = m.ov.Threads[0].Comments[0].Body, m.ov.Body
+		}},
+	} {
+		c.edit()
+		if m.specFound() != -1 {
+			t.Errorf("%s: the changes read before are shown as the new text's", c.step)
+		}
+		settle(c.step)
+	}
+}
+
 // With no change found the tab is grey, says so, and gt passes it over.
 func TestOpenspecTabNone(t *testing.T) {
 	t.Parallel()
