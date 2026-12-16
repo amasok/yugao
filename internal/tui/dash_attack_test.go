@@ -218,7 +218,7 @@ func TestDashAttackEscFromOverviewBackToDashboard(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	c.toPage(pageRepos, "")
+	c.toPage(pageRepos)
 	crossPress(c, "d")
 	if c.page != pageDash {
 		t.Fatalf("page %v\n%s", c.page, crossScreen(c))

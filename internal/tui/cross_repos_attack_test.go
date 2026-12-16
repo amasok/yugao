@@ -1,12 +1,13 @@
 package tui
 
 import (
-	tea "charm.land/bubbletea/v2"
 	"context"
 	"errors"
 	"strings"
 	"sync"
 	"testing"
+
+	tea "charm.land/bubbletea/v2"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -111,49 +112,6 @@ func TestCrossReposAttackBackFromDashboardSorts(t *testing.T) {
 	}
 }
 
-// The / text of screen 1 and of the summary are kept apart, in both directions.
-func TestCrossReposAttackFiltersDoNotMix(t *testing.T) {
-	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
-		"api": okRepo("api", xrow("api", "c1", "user")),
-		"web": okRepo("web", xrow("web", "c2", "user")),
-	})
-	rpress(c, "/", "w", "e", "enter")
-	if c.filter != "we" || c.filtering {
-		t.Fatalf("filter %q filtering %v", c.filter, c.filtering)
-	}
-	c.toPage(pageAll, "") // the summary is not opened by a key any more
-	if c.filter != "" || c.filtering {
-		t.Fatalf("summary inherited screen 1's filter %q (filtering %v)", c.filter, c.filtering)
-	}
-	rpress(c, "/", "a", "p", "i")
-	if c.filter != "api" {
-		t.Fatalf("summary filter %q", c.filter)
-	}
-	// Typing is on: leaving it with esc clears the text only, still on the summary.
-	rpress(c, "esc")
-	if c.page != pageAll || c.filter != "" {
-		t.Fatalf("esc while typing: page %v filter %q", c.page, c.filter)
-	}
-	rpress(c, "/", "a", "p", "i", "enter", "esc")
-	if c.page != pageAll || c.filter != "" {
-		t.Fatalf("esc with a filter: page %v filter %q", c.page, c.filter)
-	}
-	rpress(c, "/", "a", "p", "i", "enter")
-	rpress(c, "ctrl+c")
-	rpress(c, "esc", "esc")
-	if c.page != pageRepos {
-		t.Fatalf("page %v", c.page)
-	}
-	if c.filter != "we" {
-		t.Errorf("screen 1's filter was lost: %q", c.filter)
-	}
-	c.toPage(pageAll, "")
-	if c.filter != "" {
-		t.Errorf("the summary's cleared filter came back: %q", c.filter)
-	}
-}
-
 // v does nothing on screen 1 (the summary is gone), and a filter's text is not lost by it.
 func TestCrossReposAttackVOpensNothing(t *testing.T) {
 	t.Parallel()
@@ -161,34 +119,6 @@ func TestCrossReposAttackVOpensNothing(t *testing.T) {
 	rpress(c, "v")
 	if c.page != pageRepos {
 		t.Errorf("v: page %v", c.page)
-	}
-}
-
-// The filter typed on screen 2 is not carried to another repository's screen 2, nor
-// to screen 1.
-func TestCrossReposAttackScreen2StateIsPerRepository(t *testing.T) {
-	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
-		"api": okRepo("api", xrow("api", "c1", "user"), xrow("api", "c2", "user")),
-		"web": okRepo("web", xrow("web", "c3", "user")),
-	})
-	c.toPage(pageRepo, "api") // screen 2 is not opened by a key any more
-	rpress(c, "/", "c", "2", "enter")
-	if c.filter != "c2" {
-		t.Fatalf("filter %q", c.filter)
-	}
-	rpress(c, "esc") // clears the filter first
-	if c.page != pageRepo || c.filter != "" || c.fRepo != "api" {
-		t.Fatalf("esc: page %v filter %q fRepo %q", c.page, c.filter, c.fRepo)
-	}
-	rpress(c, "/", "c", "2", "enter", "ctrl+c")
-	rpress(c, "esc", "esc")
-	if c.page != pageRepos || c.filter != "" {
-		t.Fatalf("screen 1: page %v filter %q", c.page, c.filter)
-	}
-	c.toPage(pageRepo, "web")
-	if c.page != pageRepo || c.fRepo != "web" || c.filter != "" {
-		t.Errorf("web's screen 2: page %v fRepo %q filter %q", c.page, c.fRepo, c.filter)
 	}
 }
 
@@ -321,12 +251,7 @@ func TestCrossReposAttackControlCharacters(t *testing.T) {
 	check("screen 1")
 	rpress(c, "esc")
 	check("dashboard")
-	rpress(c, "R")
-	c.toPage(pageAll, "")
-	check("summary")
-	c.toPage(pageRepo, repos[1].RepoKey())
-	check("screen 2")
-	rpress(c, "esc", "/", "a", "p", "i")
+	rpress(c, "R", "/", "a", "p", "i")
 	check("filtering")
 	rpress(c, "enter", "?")
 	check("help")
@@ -393,48 +318,22 @@ func TestCrossReposAttackEmpty(t *testing.T) {
 	}
 }
 
-// Overlays over screen 2 take esc first; screen 2 stays.
+// Overlays over screen 1 take esc first; screen 1 stays.
 func TestCrossReposAttackEscUnderOverlays(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), nil)
-	c.toPage(pageRepo, "api")
-	c.confirm = &confirmState{text: "ok? y/n", yes: func() tea.Cmd { return nil }}
-	rpress(c, "esc")
-	if c.confirm != nil || c.page != pageRepo || c.fRepo != "api" {
-		t.Errorf("esc over confirm: confirm %v page %v fRepo %q", c.confirm != nil, c.page, c.fRepo)
-	}
-	rpress(c, "?")
-	rpress(c, "esc")
-	if c.help || c.page != pageRepo {
-		t.Errorf("esc over help: help %v page %v", c.help, c.page)
-	}
-	rpress(c, "a")
-	if c.ghReg == nil && c.pick == nil {
-		t.Skip("the registration screen did not open without a Cross")
-	}
-	rpress(c, "esc")
-	if c.page != pageRepo {
-		t.Errorf("esc over the registration: page %v", c.page)
-	}
-	// The same on screen 1 and on the summary.
-	rpress(c, "esc")
-	if c.page != pageRepos {
-		t.Fatalf("page %v", c.page)
-	}
 	c.confirm = &confirmState{text: "ok? y/n", yes: func() tea.Cmd { return nil }}
 	rpress(c, "esc")
 	if c.confirm != nil || c.page != pageRepos {
-		t.Errorf("screen 1: confirm %v page %v", c.confirm != nil, c.page)
+		t.Errorf("esc over confirm: confirm %v page %v", c.confirm != nil, c.page)
 	}
-	c.toPage(pageAll, "")
-	c.confirm = &confirmState{text: "ok? y/n", yes: func() tea.Cmd { return nil }}
+	rpress(c, "?")
 	rpress(c, "esc")
-	if c.confirm != nil || c.page != pageAll {
-		t.Errorf("summary: confirm %v page %v", c.confirm != nil, c.page)
+	if c.help || c.page != pageRepos {
+		t.Errorf("esc over help: help %v page %v", c.help, c.page)
 	}
 	// Screen 1's esc goes to the dashboard only once nothing is over it; the dashboard's
 	// help takes esc first and stays on it.
-	c.toPage(pageRepos, "")
 	rpress(c, "esc")
 	if c.page != pageDash {
 		t.Fatalf("esc on screen 1: page %v", c.page)
@@ -444,62 +343,11 @@ func TestCrossReposAttackEscUnderOverlays(t *testing.T) {
 	if c.help || c.page != pageDash {
 		t.Errorf("esc over the dashboard's help: help %v page %v", c.help, c.page)
 	}
-	c.toPage(pageRepos, "")
+	c.toPage(pageRepos)
 	rpress(c, "/", "a")
 	rpress(c, "esc")
 	if c.page != pageRepos {
 		t.Errorf("esc while typing a filter left screen 1: page %v", c.page)
-	}
-}
-
-// The summary after r (repository filter) esc: the filter goes first, a second esc leaves.
-func TestCrossReposAttackSummaryEscOrder(t *testing.T) {
-	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), map[string]readmodel.CrossRepo{
-		"api": okRepo("api", xrow("api", "c1", "user")),
-		"web": okRepo("web", xrow("web", "c2", "user")),
-	})
-	c.toPage(pageAll, "")
-	rpress(c, "r")
-	if c.fRepo == "" {
-		t.Fatalf("r did not set a repository filter on this row")
-	}
-	rpress(c, "esc")
-	if c.page != pageAll || c.fRepo != "" {
-		t.Errorf("esc with r filter: page %v fRepo %q", c.page, c.fRepo)
-	}
-	rpress(c, "esc")
-	if c.page != pageRepos {
-		t.Errorf("page %v", c.page)
-	}
-}
-
-// Screen 2's repository unregistered while a filter and a confirm are open on it; the
-// summary's repository filter on a gone repository is removed.
-func TestCrossReposAttackGoneWhileOpen(t *testing.T) {
-	t.Parallel()
-	c := reposModel(t, reposOpts(), 100, 30, regOf("api", "web"), nil)
-	c.toPage(pageRepo, "api")
-	rpress(c, "/", "x")
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("web")}})
-	if c.page != pageRepos || c.filtering || c.fRepo != "" {
-		t.Errorf("page %v filtering %v fRepo %q", c.page, c.filtering, c.fRepo)
-	}
-	if got := joined(t, c); got != "web" {
-		t.Errorf("rows %s", got)
-	}
-	// Registered again: its screen 2 starts fresh, not with the old filter.
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
-	c.toPage(pageRepo, "api")
-	if c.filter != "" {
-		t.Errorf("old filter came back: %q", c.filter)
-	}
-	// The registration gone while the summary is shown with its repository filter.
-	c.toPage(pageAll, "")
-	c.fRepo = "web"
-	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api")}})
-	if c.fRepo != "" {
-		t.Errorf("fRepo %q on the summary", c.fRepo)
 	}
 }
 

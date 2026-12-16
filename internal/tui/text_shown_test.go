@@ -3,9 +3,7 @@ package tui
 import (
 	"strings"
 	"testing"
-	"time"
 
-	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -59,25 +57,6 @@ func TestDrawHelpersTakeText(t *testing.T) {
 	}
 	if !isMarkdown(termsafe.PathText("docs/x.MD")) || isMarkdown(termsafe.PathText("x.go")) {
 		t.Error("isMarkdown")
-	}
-}
-
-// The one-line fields of readmodel keep a line break (the JSON is as before); the rows of the
-// cross-repo view fold it, so a branch or a title never draws a second line.
-func TestOneLineFieldsFoldBreaks(t *testing.T) {
-	t.Parallel()
-	evil := "a\x1b[2J‮b\nforged\r\nline"
-	c := &CrossModel{width: 120, height: 30}
-	now := time.Now()
-	row := readmodel.CrossRow{Repo: "r", Head: termsafe.VisibleText(evil), Title: termsafe.VisibleText(evil)}
-	other := readmodel.OtherPR{Repo: "r", Number: 1, Title: termsafe.VisibleText(evil), Author: termsafe.VisibleText(evil)}
-	for name, line := range map[string]string{
-		"changeLine": c.changeLine(row, now, 10, 200, nil, nil),
-		"otherLine":  c.otherLine(other, now, 10, 200, false, nil, nil),
-	} {
-		if strings.ContainsAny(line, "\n\r\x1b‮") || !strings.Contains(line, "forged") {
-			t.Errorf("%s = %q", name, line)
-		}
 	}
 }
 

@@ -12,14 +12,12 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// newCrossAll is the view on its summary page (the view as it was before screen 1): the
-// tests of the summary's sections, filters and ways in start there.
+// newCrossAll is the view on R's screen 1, whose rows and notes the tests of the
+// registration, its notes and the ways in read (the summary they started on once is gone,
+// tui-redesign stage 12).
 func newCrossAll(ctx context.Context, opt CrossOptions) *CrossModel {
 	c := NewCross(ctx, opt)
-	c.page = pageAll
-	if opt.StartRepo != "" {
-		c.page = pageRepo
-	}
+	c.page = pageRepos
 	return c
 }
 
@@ -50,7 +48,7 @@ func readModel(t *testing.T, opt CrossOptions, w, h int, repos []app.RegisteredR
 	t.Helper()
 	c := NewCross(context.Background(), opt)
 	if onRepos {
-		c.toPage(pageRepos, "")
+		c.toPage(pageRepos)
 	}
 	c.width, c.height = w, h
 	c.Update(regMsg{reg: app.Registration{Repos: repos}})

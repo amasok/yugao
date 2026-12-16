@@ -215,8 +215,8 @@ func TestAttackHistoryAcrossTabsAndList(t *testing.T) {
 	}
 }
 
-// Entering from screen 2, switching the tabs, and going back: esc leaves for screen 2 from
-// the overview's tab and from the diff's, and gt/gT do not strand the user in the review screen.
+// Entering from the dashboard, switching the tabs, and going back: esc leaves for the
+// dashboard from the diff's tab, and gt/gT do not strand the user in the review screen.
 func TestAttackCrossTabsAndBack(t *testing.T) {
 	t.Parallel()
 	c, row := screen2In(t)
@@ -225,7 +225,7 @@ func TestAttackCrossTabsAndBack(t *testing.T) {
 		t.Fatalf("not on the diff's tab: %v", c.inner)
 	}
 	crossPress(c, "esc")
-	if c.inner != nil || c.page != pageRepo || cursorKey(t, c) != row {
-		t.Fatalf("esc from the diff's tab: inner %v page %v cursor %q", c.inner != nil, c.page, cursorKey(t, c))
+	if c.inner != nil || c.page != pageDash || dashCurID(c) != row {
+		t.Fatalf("esc from the diff's tab: inner %v page %v row %q", c.inner != nil, c.page, dashCurID(c))
 	}
 }

@@ -26,9 +26,6 @@ import (
 // order waits for was read (settled) or the cursor is moved, they are sorted as the stores
 // come in.
 
-// pageDash is the dashboard's page of the cross-repo view.
-const pageDash crossPage = pageAll + 1
-
 // DashModel is the dashboard's own state, kept while another page is shown.
 type DashModel struct {
 	sec   readmodel.DashSection
@@ -142,17 +139,6 @@ func (d *DashModel) sectionName(l i18n.Lang, s readmodel.DashSection) string {
 		return tDashSec4.In(l)
 	}
 	return tDashSec1.In(l)
-}
-
-// openDash shows the dashboard, its rows put in order.
-func (c *CrossModel) openDash() tea.Cmd {
-	if c.dash == nil {
-		c.dash = newDash()
-	}
-	c.dash.live = true
-	c.toPage(pageDash, "")
-	c.dashSort(c.dash.sec)
-	return nil
 }
 
 // dashAll are the dashboard's rows of every section as last read, in no order.
@@ -288,7 +274,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		c.help = true
 	case "R":
 		// The repositories' management (design.md 8 の 2 A): screen 1 as it was.
-		c.toPage(pageRepos, "")
+		c.toPage(pageRepos)
 	case "a":
 		// The repository started in, not registered yet, is registered here as on its
 		// screen 2 (design-inrepo.md 4 章); the others are registered on R.

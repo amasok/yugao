@@ -329,11 +329,10 @@ func TestCrossEscWaitsForAWrite(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	crossPress(c, "home", "enter")
+	crossPress(c, "home", "enter") // R's row of the repository: its list
 	if c.inner == nil {
 		t.Fatal("did not go in")
 	}
-	crossPress(c, "esc") // the overview to the list
 	release := make(chan struct{})
 	write := c.inner.write("書きました", func(context.Context) error { <-release; return nil }, nil)
 	crossPress(c, "esc")

@@ -9,9 +9,8 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cross-repo view's filters (design.md 2.1): the typed text, r (repository) and u
-// (author), and the line that shows them. Which rows pass is crossFilter
-// (cross_sections.go).
+// The filter of R's screen 1 (/): the typed text and the line that shows it. The
+// dashboard's filters are dash_filter.go's.
 
 // match reports whether the filter (lower case) is in any of s.
 func match(f string, s ...string) bool {
@@ -43,85 +42,18 @@ func (c *CrossModel) changeRows(m *readmodel.CrossMatch) []readmodel.CrossRow {
 	return rows
 }
 
-// filterLine is the line of the filters on (design.md 2.1), "" with none; while typing,
-// the text is on the line being typed.
+// filterLine is the line of the filter on, "" with none; while typing, the text is on the
+// line being typed.
 func (c *CrossModel) filterLine() string {
-	var parts []string
-	if c.fRepo != "" && c.page != pageRepo { // screen 2's repository is its crumb
-		name, gh := c.repoLabel(c.fRepo, ""), ""
-		for _, r := range c.reg.Repos {
-			if r.RepoKey() == c.fRepo {
-				gh = termsafe.Visible(r.GitHub)
-			}
-		}
-		if gh != "" {
-			parts = append(parts, tFilterRepoGH.F(c.lang, name, gh))
-		} else {
-			parts = append(parts, tFilterRepo.F(c.lang, name))
-		}
-	}
-	switch c.fAuthor {
-	case "":
-	case readmodel.AuthorMe:
-		parts = append(parts, tFilterAuthorMe.In(c.lang))
-	default:
-		parts = append(parts, tFilterAuthor.F(c.lang, termsafe.Visible(c.fAuthor)))
-	}
-	if c.filter != "" && !c.filtering {
-		parts = append(parts, tFilterText.F(c.lang, c.filter))
-	}
-	if len(parts) == 0 {
+	if c.filter == "" || c.filtering {
 		return ""
 	}
-	return " " + tFilterLine.F(c.lang, strings.Join(parts, tFilterSep.In(c.lang)))
+	return " " + tFilterLine.F(c.lang, tFilterText.F(c.lang, c.filter))
 }
 
-// filterBy is r (repo) and u: the filter on is taken off, on any row; else the cursor's
-// row gives its value (design.md 2.1).
-func (c *CrossModel) filterBy(items []crossItem, repo bool) {
-	cur := &c.fAuthor
-	if repo {
-		cur = &c.fRepo
-	}
-	if *cur != "" {
-		*cur = ""
-		c.refilter()
-		return
-	}
-	if c.cursor < 0 || c.cursor >= len(items) || items[c.cursor].kind == itemSection {
-		c.setStatus(tFilterOnRow.In(c.lang))
-		return
-	}
-	it := items[c.cursor]
-	switch {
-	case repo:
-		if it.repo == "" {
-			c.setStatus(tFilterOnRow.In(c.lang))
-			return
-		}
-		c.fRepo = it.repo
-	case it.kind == itemOther:
-		author := it.pr.Author.String()
-		if author == "" || author == "?" {
-			c.status, c.isErr = tAuthorUnknown.In(c.lang), true
-			return
-		}
-		c.fAuthor = author // the filter's value: drawn through termsafe.Visible
-	case it.kind == itemTheirs:
-		c.status, c.isErr = tAuthorUnknown.In(c.lang), true
-		return
-	case it.kind == itemChange, it.kind == itemPlanned, it.kind == itemMine:
-		c.fAuthor = readmodel.AuthorMe
-	default:
-		c.setStatus(tAuthorNone.In(c.lang))
-		return
-	}
-	c.refilter()
-}
-
-// refilter puts the cursor on the first row after the filters changed (design.md 1.3).
+// refilter puts the cursor on the first row after the filter changed (design.md 1.3).
 func (c *CrossModel) refilter() {
-	c.cursor, c.selKey, c.backPath = 0, "", nil
+	c.cursor, c.selKey = 0, ""
 	c.clamp()
 }
 

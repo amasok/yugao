@@ -179,12 +179,10 @@ type CrossModel struct {
 	planBusy  bool
 	planAgain bool // asked for while a reading ran: read once more after it
 
-	// The page shown (cross_repos.go): screen 1, screen 2 of pageKey, or the summary, and
-	// each page's state while another is shown. The fields below (cursor … fAuthor) are the
-	// page shown's.
-	page    crossPage
-	pageKey string
-	pages   map[crossPage]pageState
+	// The page shown (cross_repos.go): the dashboard or R's screen 1, and each page's state
+	// while another is shown. The fields below (cursor … filter) are the page shown's.
+	page  crossPage
+	pages map[crossPage]pageState
 	// Screen 1's rows: their order (registration keys), whether it waits to be sorted
 	// again, and whether the repositories with nothing to do were unfolded.
 	repoOrder   []string
@@ -197,26 +195,17 @@ type CrossModel struct {
 	startPending bool
 
 	// The screen's state.
-	cursor int
-	selKey string
-	picked bool // the user moved the cursor: till then it is on the first row
-	// backPath is the sections of screen 2's row gone into (outermost first): once the
-	// row is gone, the cursor goes to the start of its section (design.md 4 章). nil
-	// once the user moves the cursor.
-	backPath []string
-	folded   map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
-	// foldedRepo is screen 2's: one for every repository (cross-repo-first design.md 1 章).
-	foldedRepo map[string]bool
-	off        int
-	filter     string
-	filtering  bool
-	fRepo      string // r: the registered name the rows are filtered by ("" none; design.md 2.2)
-	fAuthor    string // u: the login, or readmodel.AuthorMe ("" none; design.md 2.3)
-	status     string
-	isErr      bool
-	confirm    *confirmState
-	wk         *webKeys   // the key screen of the browser's approvals (W)
-	dash       *DashModel // the dashboard (dash.go): nil till d opens it
+	cursor    int
+	selKey    string
+	picked    bool // the user moved the cursor: till then it is on the first row
+	off       int
+	filter    string
+	filtering bool
+	status    string
+	isErr     bool
+	confirm   *confirmState
+	wk        *webKeys   // the key screen of the browser's approvals (W)
+	dash      *DashModel // the dashboard (dash.go): nil till d opens it
 	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
 	enterTab tabKind
 	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
@@ -319,7 +308,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		}
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), foldedRepo: foldedAtFirst(), lastWT: map[string]string{},
+		stamps: map[string]string{}, peeking: map[string]bool{}, lastWT: map[string]string{},
 		pages: map[crossPage]pageState{}, sortPending: true, sortLive: true}
 	// The first screen is the dashboard (tui-redesign stage 7b); screen 1 is R's
 	// management of the repositories.
@@ -668,7 +657,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			again = c.readOthersAgain()
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
-		goneLabel := c.repoLabel(c.fRepo, "")
 		goneDash := map[string]string{}
 		if c.dash != nil {
 			for _, k := range c.dash.filterRepos() {
@@ -706,17 +694,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				c.setStatus(tDashRepoGone.F(c.lang, goneDash[gone]))
 			}
 		}
-		if c.page == pageRepo && !keys[c.pageKey] {
-			// Screen 2's registration is gone: screen 1, and why.
-			c.fRepo = ""
-			c.toPage(pageRepos, "")
-			c.setStatus(tRepoGone.F(c.lang, goneLabel))
-		}
-		if c.fRepo != "" && !keys[c.fRepo] {
-			// Its registration is gone: the filter of it goes too (design.md 2.2).
-			c.setStatus(tRepoFilterGone.F(c.lang, goneLabel))
-			c.fRepo, c.selKey = "", ""
-		}
 		c.clamp()
 		return c, tea.Batch(c.readAll(), again, c.readPlanned(), startWT)
 	case dashGMsg:
@@ -750,7 +727,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.err == nil {
 				o := msg.others
 				c.others, c.othErr = &o, ""
-				c.pruneFoldedTeams(&o)
 				c.clamp()
 			}
 			return c, tea.Batch(c.readOthers(false), c.next())
@@ -774,7 +750,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			o := msg.others
 			c.others, c.othErr = &o, ""
-			c.pruneFoldedTeams(&o)
 			c.clamp()
 		}
 		return c, c.next()
@@ -838,16 +813,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			c.setErr(msg.err)
 		} else {
-			onIt := c.page == pageRepo && c.pageKey == msg.gone
-			switch {
-			case msg.gone != "" && onIt && !c.isHere(msg.gone):
-				// x on screen 2: its repository is gone, back to screen 1 (design.md 3.1).
-				c.fRepo = ""
-				c.toPage(pageRepos, "")
-			case msg.gone != "" && !onIt && c.isHere(msg.gone):
+			if msg.gone != "" && c.isHere(msg.gone) {
 				// x on R's row of the repository started in: it is read by the temporary
 				// entry alone now, back on its dashboard (a registers it again).
-				c.toPage(pageDash, "")
+				c.toPage(pageDash)
 			}
 			c.setStatus(msg.status)
 		}
@@ -1053,14 +1022,10 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	ictx, cancel := context.WithCancel(c.ctx)
 	opt := msg.opt
 	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
-	// From a row of screen 2 that opens an overview, its esc comes back here; the cursor
-	// stays on the row, or goes to the start of its section once it is gone (design.md 4 章).
+	// From a row of the dashboard that opens an overview, its esc comes back here
+	// (design.md 4 章).
 	req := msg.req
-	opt.BackFromOverview = (c.page == pageRepo || c.page == pageDash) && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
-	c.backPath = nil
-	if opt.BackFromOverview {
-		c.picked, c.backPath = true, c.pathOf(c.selKey)
-	}
+	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	in := New(ictx, opt)
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false

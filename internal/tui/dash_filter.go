@@ -76,9 +76,6 @@ var (
 
 var stUnder = lipgloss.NewStyle().Underline(true)
 
-// filterOf is the condition of section sec.
-func (d *DashModel) filterOf(sec readmodel.DashSection) dashFilter { return d.filters[sec] }
-
 // oneRepo is the one repository the section shown is narrowed to ("" none or more).
 func (d *DashModel) oneRepo() string {
 	if f := d.filters[d.sec]; len(f.repos) == 1 {
