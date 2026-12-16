@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -432,11 +433,58 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			out = append(out, cut("     "+shortOID(c.OID)+"  "+oneLine(c.Subject), w))
 		}
 		out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
+		out = append(out, m.fixLines(pv.Fix, w)...)
 	} else {
 		out = append(out, label("push", "なし (GitHub と手元が同じ "+shortOID(pv.LocalOID)+")"))
 	}
 	return out
 }
+
+// fixLines are the accepted fix's (@f) lines under the push (design-send.md 2.3, R6-1c):
+// its worktree and branch, the files it changes, the changes not committed, and the agent's
+// word (not checked). The marks (⚠) are the first warnings; d shows its diff.
+func (m *Model) fixLines(f *readmodel.RespondFix, w int) []string {
+	if f == nil {
+		return nil
+	}
+	l := m.lang
+	out := []string{cut("   "+tSendFixFrom.F(l, oneLine(f.Worktree), f.Branch, shortOID(f.HeadOID), shortOID(f.OID)), w)}
+	n := 0
+	for _, x := range f.Files {
+		if n == sendFixFilesShown {
+			out = append(out, stDim.Render(cut("     "+tSendFixMoreFiles.N(l, len(f.Files)-n, len(f.Files)-n), w)))
+			break
+		}
+		n++
+		s := "     " + fit(termsafe.Visible(x.Status), 2) + " " + oneLine(x.Path) + "  +" + itoa(x.Added) + " −" + itoa(x.Deleted)
+		if x.Binary {
+			s = "     " + fit(termsafe.Visible(x.Status), 2) + " " + oneLine(x.Path) + "  " + tSendFixBinary.In(l)
+		}
+		out = append(out, cut(s, w))
+	}
+	if f.Dirty {
+		out = append(out, stWarn.Render(cut("   ⚠ "+i18n.Message(l, review.ErrFixDirty), w)))
+	}
+	if f.Unchecked != "" {
+		out = append(out, stWarn.Render(cut("   ⚠ "+oneLine(f.Unchecked), w)))
+	}
+	if f.Note != "" {
+		out = append(out, cut("   "+tSendFixWord.F(l, oneLine(f.Note)), w))
+	}
+	return append(out, stDim.Render(cut("   "+tSendFixDiff.In(l), w)))
+}
+
+// sendFixFilesShown is how many of a fix's files the header lists.
+const sendFixFilesShown = 8
+
+var (
+	tSendFixFrom = i18n.New("@f の修正: %s (%s) ・ %s → %s ・ 手元のブランチは動かしません",
+		"the fix (@f): %s (%s), %s → %s; the local branch is not moved")
+	tSendFixMoreFiles = i18n.NewN("ほか %d ファイル", "%d more file", "%d more files")
+	tSendFixBinary    = i18n.New("2 進", "binary")
+	tSendFixWord      = i18n.New("agent の申告 (yugao は確かめていません)「%s」", "the agent's word (not checked by yugao): %s")
+	tSendFixDiff      = i18n.New("d で修正の差分の全文", "d shows the fix's whole diff")
+)
 
 // who is the row's writer as the list says it.
 func (m *Model) sendWho(r sendRow) string {
@@ -705,7 +753,11 @@ func fitStyled(s string, w int) string {
 func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	head := ss.header(m, w)
 	if ss.showDiff && ss.resp != nil {
-		return scrolled(append(head, unreviewedLines(ss.resp.UnreviewedOf, ss.diff, ss.diffErr, w)...), &ss.off, room)
+		from := ss.resp.UnreviewedOf
+		if ss.resp.Fix != nil {
+			from = ss.resp.Fix.HeadOID // the fix's diff, over the head it was asked on
+		}
+		return scrolled(append(head, unreviewedLines(from, ss.diff, ss.diffErr, w)...), &ss.off, room)
 	}
 	notes := ss.noteLines(m, w)
 	if len(notes) > room/3 {
@@ -893,6 +945,18 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 	case "d":
 		if ss.resp == nil {
+			return nil
+		}
+		if ss.resp.Fix != nil {
+			// The accepted fix's diff (what the push sends over the head it was asked on).
+			ss.showDiff, ss.off = !ss.showDiff, 0
+			if ss.showDiff && ss.diff == nil {
+				id, p := ss.resp.ChangeID, m.opt.Publish
+				return func() tea.Msg {
+					d, err := p.FixDiff(m.ctx, id)
+					return respDiffMsg{d: d, err: err}
+				}
+			}
 			return nil
 		}
 		if ss.resp.Unreviewed == 0 && !ss.showDiff {

@@ -65,6 +65,9 @@ type DashResultItem struct {
 	// State is waiting (for the user to accept), accepted, edited (the user's now) or
 	// discarded.
 	State string
+	// OID is a fix's (Kind "fix") commit yugao checked; Path is then its worktree and Body
+	// the agent's own word on it.
+	OID string
 }
 
 // requestShownFor is how long an ended request (done, failed, withdrawn) stays in section

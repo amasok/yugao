@@ -646,6 +646,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotConv(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askIgnoredMsg:
+		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
+		return m, nil
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
