@@ -75,7 +75,7 @@
 
 ## 8. ダッシュボード: 絞り込みとプレビューのタブ (TUI)
 
-- [ ] 8.1 `internal/tui/dash_filter.go` (新): 条件の型 `dashFilter`、`f` の画面 (R1-2、3 つの欄と件数)、`/` の語 (`repo:`・`to:`・`author:`・`is:`)、`F`、セクションごとに覚える
+- [ ] 8.1 `internal/tui/dash_filter.go` (新): 条件の型 `dashFilter`、`f` の画面 (R1-2、3 つの欄と件数)、`/` の語 (`repo:`・`to:`・`author:`・`is:`)、`F`、セクションごとに覚える。`is:closed` で閉じた変更と閉じた PR を「ローカルの変更」と「自分の PR」に出す (7b.2 の残り。それまで閉じた変更は `R` のリポジトリの行の `enter` で開く今の一覧で見る)
 - [ ] 8.2 `internal/tui/dash_preview.go` (新): `gt`/`gT` のタブ (`tabs.go` の `tabBody` を狭い幅で)、`enter` でそのタブのまま開く、まだ取り込んでいない PR
 - [ ] 8.3 今の横断の画面の絞り込み (`cross_filter.go` の `r`・`u`・`/@`) と段の描画 (`cross_render.go`・`cross_sections.go`) を消す。読み・登録・入る所・チームの読みは残す
 - [ ] 8.4 テスト: 欄ごとの件数・0 件の並び・`/` の分からない語・`f` と `/` が同じ条件になる・`F`・プレビューのタブ
