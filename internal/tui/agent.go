@@ -321,7 +321,8 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			return nil
 		}
 		return m.write(tConvAcceptedOK.In(m.lang), func(ctx context.Context) error {
-			_, err := rv.Accept(ctx, me, p.Thread)
+			// As it was read: a proposal rewritten since is refused (the screen reads it again).
+			_, err := rv.AcceptSeen(ctx, me, p.Thread, p.Body.String())
 			return err
 		}, nil)
 	case "e":

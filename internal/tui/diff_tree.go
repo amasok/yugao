@@ -53,9 +53,10 @@ func (s lineShape) style() lipgloss.Style {
 	return stThread
 }
 
-// draftShape is the shape of a draft to GitHub: the agent's is its proposal.
+// draftShape is the shape of a draft to GitHub: the agent's waiting for the user is its
+// proposal (accepted, it is a draft like the user's).
 func draftShape(r *readmodel.ReplyDraft) lineShape {
-	if r != nil && r.AuthorKind == "agent" {
+	if r != nil && r.Proposal == "waiting" {
 		return shapeProposal
 	}
 	return shapeDraft

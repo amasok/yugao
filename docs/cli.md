@@ -80,7 +80,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## agent (会話)
 
-`yugao agent messages [<change>] [--after <id>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。会話は GitHub に送りません。
+`yugao agent messages [<change>] [--after <id>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。長い会話は途中で切って `more` を付けるので、最後の id を `--after` に渡して続きを読みます。会話は GitHub に送りません。
 
 - 発言は 64 KiB まで。`--path`・`--line` は差分の行を指すとき (今の head の側の、hunk の中の行だけ)。
 - 1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消えます (ユーザーの発言は消えません)。
@@ -89,7 +89,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## draft (下書きと提案)
 
-`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread show`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
 
 ## openspec (読むだけ)
 

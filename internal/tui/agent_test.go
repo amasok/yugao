@@ -21,6 +21,7 @@ type convWrites struct {
 	mu    sync.Mutex
 	calls []string
 	says  []app.SayInput
+	seen  []string // the bodies AcceptSeen was given (the proposal as read)
 }
 
 func (w *convWrites) rec(s string) {
@@ -43,7 +44,10 @@ func (w *convWrites) Say(_ context.Context, by actor.Actor, in app.SayInput) (re
 	return review.Message{}, nil
 }
 
-func (w *convWrites) Accept(_ context.Context, by actor.Actor, th string) (review.GHReply, error) {
+func (w *convWrites) AcceptSeen(_ context.Context, by actor.Actor, th, seen string) (review.GHReply, error) {
+	w.mu.Lock()
+	w.seen = append(w.seen, seen)
+	w.mu.Unlock()
 	w.rec("accept " + string(by) + " " + th)
 	return review.GHReply{}, nil
 }
@@ -111,6 +115,13 @@ func TestAgentTabKeysWriteAsTheUser(t *testing.T) {
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_wait" {
 		t.Fatalf("a: %q", got)
+	}
+	// The proposal is accepted as it was read (a rewrite since is refused by the app).
+	w.mu.Lock()
+	seen := strings.Join(w.seen, "|")
+	w.mu.Unlock()
+	if seen != "止める側に倒す" {
+		t.Fatalf("a accepts the body read: %q", seen)
 	}
 	typ(m, "]", "p", "a")
 	if got := w.got(); got != "accept user:tui th_wait" || m.status != tConvAlready.In(m.lang) {

@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 	"testing"
@@ -158,7 +159,14 @@ func TestProposalsAreTheUsers(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "提案です"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.Accept(ctx, pubUser, line.ID); err != nil {
+	// Accepted as read: the agent's rewrite since the user read it is not taken.
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "前の版"); !errors.Is(err, review.ErrProposalChanged) {
+		t.Errorf("accept a rewritten proposal: %v", err)
+	}
+	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Proposal != "waiting" {
+		t.Errorf("after refusing: %+v", got)
+	}
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "提案です"); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "書き換え"); !errors.Is(err, review.ErrAcceptedReply) {
@@ -169,5 +177,75 @@ func TestProposalsAreTheUsers(t *testing.T) {
 	}
 	if err := f.review.Discard(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("discard an accepted one: %v", err)
+	}
+}
+
+// An agent's list of messages or drafts stays within the MCP tool's 512 KiB however long
+// the bodies (and however they grow in JSON): the messages past it are read with after
+// (More), the drafts past it are listed without their bodies (BodyOmitted). The user's
+// screen reads them all.
+func TestAgentListsFitTheTool(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	big := strings.Repeat("<", 60000) // 6 bytes each in JSON
+	for i := 0; i < 3; i++ {
+		if _, err := f.review.Say(ctx, pubMCP, SayInput{Change: f.change, Body: big}); err != nil {
+			t.Fatal(err)
+		}
+	}
+	fits := func(what string, v any) {
+		t.Helper()
+		b, err := json.Marshal(v)
+		if err != nil || len(b) > 512<<10 {
+			t.Errorf("%s: %d bytes %v", what, len(b), err)
+		}
+	}
+	after, read := "", 0
+	for page := 0; ; page++ {
+		ms, err := f.query.Messages(ctx, pubMCP, f.change, after)
+		if err != nil || len(ms.Messages) == 0 || page > 3 {
+			t.Fatalf("page %d: %d %v", page, len(ms.Messages), err)
+		}
+		fits("messages", ms)
+		read += len(ms.Messages)
+		after = ms.Messages[len(ms.Messages)-1].ID
+		if !ms.More {
+			break
+		}
+	}
+	if read != 3 {
+		t.Errorf("read %d of 3 page by page", read)
+	}
+	if ms, err := f.query.Messages(ctx, pubUser, f.change, ""); err != nil || len(ms.Messages) != 3 || ms.More {
+		t.Errorf("the user's screen: %d more=%v %v", len(ms.Messages), ms.More, err)
+	}
+	// A draft as big as a reply may be (65,000 bytes, 6 times that in JSON) is shown whole
+	// when it is the first: one is within the tool's limit.
+	huge := strings.Repeat("<", review.MaxReplyBytes)
+	if _, err := f.review.DraftReply(ctx, pubMCP, f.lineThread(t).ID, huge); err != nil {
+		t.Fatal(err)
+	}
+	ds, err := f.query.Drafts(ctx, pubMCP, f.change)
+	if err != nil || len(ds.Drafts) != 1 {
+		t.Fatalf("drafts: %d %v", len(ds.Drafts), err)
+	}
+	fits("drafts", ds)
+	if d := ds.Drafts[0]; d.BodyOmitted || d.Body.String() != huge {
+		t.Errorf("the first draft is not whole: omitted=%v", d.BodyOmitted)
+	}
+}
+
+// Past the budget, a draft is listed without its body, which the thread has.
+func TestDraftsPastTheBudget(t *testing.T) {
+	t.Parallel()
+	if n := listedBytes(strings.Repeat("<", 1000), "a.go"); n < 6000 {
+		t.Errorf("listedBytes counts the body as written, not as escaped: %d", n)
+	}
+	if n := listedBytes("", strings.Repeat("&", 1000)); n < 6000 {
+		t.Errorf("listedBytes leaves out the path: %d", n)
 	}
 }

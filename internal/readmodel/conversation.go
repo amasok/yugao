@@ -39,6 +39,9 @@ type Messages struct {
 	SchemaVersion int       `json:"schema_version"`
 	ChangeID      string    `json:"change_id"`
 	Messages      []Message `json:"messages"`
+	// More: there are more after the last one, left out to keep the answer small; read them
+	// with after = the last one's id.
+	More bool `json:"more,omitempty"`
 }
 
 // MessageResult is what saying something wrote.
@@ -54,12 +57,15 @@ type DraftItem struct {
 	// Kind is thread_reply (to a GitHub thread), line (a line comment of the review of another
 	// person's pull request), review_body (the conversation's: the review's body) or memo
 	// (a line memo of one's own pull request).
-	Kind       string        `json:"kind"`
-	Path       termsafe.Text `json:"path,omitempty"`
-	Line       int           `json:"line,omitempty"`
-	Body       termsafe.Text `json:"body"`
-	WrittenBy  termsafe.Text `json:"written_by"`
-	AuthorKind string        `json:"author_kind"`
+	Kind string        `json:"kind"`
+	Path termsafe.Text `json:"path,omitempty"`
+	Line int           `json:"line,omitempty"`
+	Body termsafe.Text `json:"body"`
+	// BodyOmitted: the body is left out to keep the answer small; the thread's reply_draft
+	// (get_thread, yugao thread show) has it.
+	BodyOmitted bool          `json:"body_omitted,omitempty"`
+	WrittenBy   termsafe.Text `json:"written_by"`
+	AuthorKind  string        `json:"author_kind"`
 	// Proposal is waiting (an agent's, for the user to accept), accepted, or "" (the
 	// user's own).
 	Proposal string `json:"proposal,omitempty"`

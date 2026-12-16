@@ -34,7 +34,7 @@ type ThreadOps interface {
 	// The conversation with the agent and its proposals (agent.go, openspec/changes/tui-redesign
 	// design-agent.md 1・2 章).
 	Say(ctx context.Context, by actor.Actor, in app.SayInput) (review.Message, error)
-	Accept(ctx context.Context, by actor.Actor, threadRef string) (review.GHReply, error)
+	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error)
 	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
 	Discard(ctx context.Context, by actor.Actor, threadRef string) error
 }

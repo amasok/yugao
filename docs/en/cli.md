@@ -82,7 +82,7 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## agent (the conversation)
 
-`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). The conversation is never sent to GitHub.
+`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. The conversation is never sent to GitHub.
 
 - A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
 - A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
@@ -91,7 +91,7 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## draft (drafts and proposals)
 
-`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
+`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. In a long list the later drafts' bodies are left out (`body_omitted`; `yugao thread show` has them). Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
 
 ## openspec (read-only)
 

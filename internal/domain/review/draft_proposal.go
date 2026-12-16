@@ -27,13 +27,16 @@ const (
 )
 
 var (
-	tAcceptedReply = i18n.New("受け入れた下書きは書き換えられません", "an accepted draft cannot be rewritten")
-	tNotProposal   = i18n.New("agent の受け入れ待ちの提案ではありません", "it is not an agent's proposal waiting to be accepted")
+	tAcceptedReply   = i18n.New("受け入れた下書きは書き換えられません", "an accepted draft cannot be rewritten")
+	tNotProposal     = i18n.New("agent の受け入れ待ちの提案ではありません", "it is not an agent's proposal waiting to be accepted")
+	tProposalChanged = i18n.New("提案が書き換えられました。読み直してから受け入れてください", "the proposal was rewritten: read it again before accepting it")
 
 	// ErrAcceptedReply is an agent's rewrite of a draft the user accepted.
 	ErrAcceptedReply = i18n.Errorf(tAcceptedReply)
 	// ErrNotProposal is accepting or discarding a draft that is no proposal waiting.
 	ErrNotProposal = i18n.Errorf(tNotProposal)
+	// ErrProposalChanged is accepting a proposal the agent rewrote since the user saw it.
+	ErrProposalChanged = i18n.Errorf(tProposalChanged)
 )
 
 // ProposalState is r's state as a proposal: waiting, accepted or none.

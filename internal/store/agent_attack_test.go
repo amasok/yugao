@@ -139,6 +139,7 @@ func newMsg(n int, c review.ChangeID, by actor.Actor, kind review.MessageKind) r
 // and never one by a user, a discarded or edited proposal or a request; the order of the
 // rest is kept.
 func TestInsertMessageEvictionAttack(t *testing.T) {
+	t.Parallel()
 	s := openAgentStore(t)
 	agent, user := actor.AgentMCP("claude"), actor.UserTUI
 	err := s.Update(ctx, func(tx *Tx) error {
@@ -211,6 +212,7 @@ func TestInsertMessageEvictionAttack(t *testing.T) {
 
 // Past the limit with none an agent said: refused, and the transaction leaves what was there.
 func TestInsertMessageRefusedWhenFullOfKeptAttack(t *testing.T) {
+	t.Parallel()
 	s := openAgentStore(t)
 	err := s.Update(ctx, func(tx *Tx) error {
 		for i := 0; i < review.MaxMessagesPerChange; i++ {
@@ -239,6 +241,7 @@ func TestInsertMessageRefusedWhenFullOfKeptAttack(t *testing.T) {
 // The table's own limits hold for what bypasses the use cases: a body of 0 or 64 KiB + 1
 // bytes, a kind that is none, a change that is not there.
 func TestAgentMessagesTableChecksAttack(t *testing.T) {
+	t.Parallel()
 	s := openAgentStore(t)
 	ins := func(id, chg, kind, body string) error {
 		_, err := s.db.Exec(`INSERT INTO agent_messages (id, change_id, author, kind, body, created_at) VALUES (?,?,?,?,?,?)`,
@@ -269,6 +272,7 @@ func TestAgentMessagesTableChecksAttack(t *testing.T) {
 // row of another change or of an id that is none is left out, a line that is no positive
 // integer is none, a thread id that is none is dropped, and a line without a path is none.
 func TestMessagesRowTrustAttack(t *testing.T) {
+	t.Parallel()
 	s := openAgentStore(t)
 	ins := func(id, chg string, path, line, thread any) {
 		t.Helper()

@@ -47,8 +47,9 @@ func TestPostMessageWriterIsTheServers(t *testing.T) {
 	}
 }
 
-// list_drafts shows the drafts of the threads handed over only, and counts the others.
-func TestListDraftsHandedOnly(t *testing.T) {
+// list_drafts answers the change's drafts as the server's agent reads them (which drafts an
+// agent is shown, the handed threads' only, is app's: TestDraftsHandedOnlyAttack).
+func TestListDraftsShape(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "claude", "1\n2\nthree\n4\n5\n")
 	id := f.start(t)

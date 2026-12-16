@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"strings"
 
@@ -131,6 +132,17 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 // Accept takes the agent's proposal on the thread threadRef names as it is: accepted and
 // put in what to send, its writer kept (the user's a).
 func (r *Review) Accept(ctx context.Context, by actor.Actor, threadRef string) (review.GHReply, error) {
+	return r.accept(ctx, by, threadRef, nil)
+}
+
+// AcceptSeen is Accept of the proposal only as the user saw it: when the agent rewrote it
+// since (its body is not seen), it is refused (review.ErrProposalChanged) and nothing is
+// accepted, so that what the user did not read is never taken (the TUI's a).
+func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error) {
+	return r.accept(ctx, by, threadRef, &seen)
+}
+
+func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, seen *string) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
@@ -143,6 +155,9 @@ func (r *Review) Accept(ctx context.Context, by actor.Actor, threadRef string) (
 		cur, busy, err := liveReply(tx, th)
 		if err != nil {
 			return err
+		}
+		if seen != nil && cur.Body != *seen {
+			return review.ErrProposalChanged
 		}
 		if err := cur.Accept(th, c, busy, r.now()); err != nil {
 			return err
@@ -226,13 +241,40 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 		return readmodel.Messages{}, err
 	}
 	out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{}}
+	size := 0
 	for _, m := range ms {
 		if !viewer.IsUser() && !m.Author.IsUser() && !m.Author.IsAgent() {
 			continue
 		}
+		// An agent's answer is kept within the MCP tool's limit: the rest is read with after.
+		// The user's screen reads them all (it shows the last ones).
+		size += listedBytes(m.Body, m.Path)
+		if !viewer.IsUser() && size > listBodyBudget && len(out.Messages) > 0 {
+			out.More = true
+			break
+		}
 		out.Messages = append(out.Messages, readmodel.MessageOf(m))
 	}
 	return out, nil
+}
+
+// listBodyBudget is the most body bytes an agent's list of messages or drafts carries, well
+// within the MCP tool's 512 KiB result: past it, messages are left for a next read (More)
+// and drafts are listed without their bodies (BodyOmitted).
+const listBodyBudget = 384 << 10
+
+// listedBytes is about what an item of body and path takes in the JSON answer: the strings
+// as escaped (a "<" is 6 bytes) and room for the item's other fields.
+func listedBytes(body, path string) int {
+	n := 256
+	for _, s := range []string{body, path} {
+		b, err := json.Marshal(s)
+		if err != nil {
+			return n + 6*len(s)
+		}
+		n += len(b)
+	}
+	return n
 }
 
 // Drafts are the change's drafts to GitHub not sent, with their states as proposals. An
@@ -245,6 +287,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		return readmodel.Drafts{}, err
 	}
 	out := readmodel.Drafts{SchemaVersion: 1, ChangeID: string(v.change.ID), Drafts: []readmodel.DraftItem{}}
+	size := 0
 	for _, th := range v.threads {
 		rp := v.replies[th.ID]
 		if rp == nil {
@@ -270,6 +313,12 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		}
 		if th.Anchor != nil {
 			it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
+		}
+		if viewer != actor.UserTUI {
+			// The first is shown whole (one draft is within the tool's limit).
+			if size += listedBytes(rp.Body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
+				it.Body, it.BodyOmitted = termsafe.TextOf(""), true
+			}
 		}
 		out.Drafts = append(out.Drafts, it)
 	}

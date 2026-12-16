@@ -257,8 +257,11 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 	draft := lineThread("th_DRFT", "RIGHT", 4, 4, false, readmodel.Comment{ID: "cm_2", AuthorKind: "user", Author: "user:tui", Draft: true, Body: "まだ"})
 	draft.Role = "you"
 	prop := lineThread("th_PROP", "RIGHT", 5, 5, false)
-	prop.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "案です", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft"}
-	m := diffModel([]readmodel.DiffFile{sampleFile()}, sent, draft, prop)
+	prop.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "案です", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft", Proposal: "waiting"}
+	// The agent's draft the user accepted is a draft like the user's, no longer a proposal.
+	took := lineThread("th_TOOK", "RIGHT", 1, 1, false)
+	took.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_2", Body: "受けた案", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft", Proposal: "accepted", Picked: true}
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, sent, draft, prop, took)
 	m.width = 120
 	rowsOf := func(id string) []row {
 		var out []row
@@ -279,6 +282,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		{"th_SENT", shapeSent, "│ ", []string{"th_SENT agent ●!"}},
 		{"th_DRFT", shapeDraft, "┃ ", []string{"未送信", "あなた"}},
 		{"th_PROP", shapeProposal, "◆ ", []string{"案です"}},
+		{"th_TOOK", shapeDraft, "┃ ", []string{"受けた案"}},
 	} {
 		rows := rowsOf(c.id)
 		if len(rows) == 0 {
@@ -302,7 +306,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		t.Errorf("the lines' colors:\n%q", s)
 	}
 	// The tree marks the file's threads: a draft, a proposal.
-	if tree := ansi.Strip(strings.Join(m.treeLines(30, 10), "\n")); !strings.Contains(tree, "✎1") || !strings.Contains(tree, "◆1") {
+	if tree := ansi.Strip(strings.Join(m.treeLines(30, 10), "\n")); !strings.Contains(tree, "✎2") || !strings.Contains(tree, "◆1") {
 		t.Errorf("tree:\n%s", tree)
 	}
 }

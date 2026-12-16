@@ -2,6 +2,8 @@ package cli
 
 import (
 	"fmt"
+	"io"
+	"strings"
 	"time"
 
 	"github.com/spf13/cobra"
@@ -23,7 +25,18 @@ var (
 	tProposalWaiting  = i18n.New("受け入れ待ち", "waiting")
 	tProposalAccepted = i18n.New("受け入れ済み", "accepted")
 	tDraftUsers       = i18n.New("ユーザー", "the user's")
+	tMoreMessages     = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
+	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread show %s で読みます)", "(body left out: read it with yugao thread show %s)")
 )
+
+// writeBody writes a message's or draft's body indented under its header, so that no line
+// of it passes for a header.
+func writeBody(w io.Writer, body string) {
+	for _, line := range strings.Split(strings.TrimRight(body, "\n"), "\n") {
+		fmt.Fprintf(w, "    %s\n", line)
+	}
+	fmt.Fprintln(w)
+}
 
 func (c *commands) agent() *cobra.Command {
 	cmd := &cobra.Command{
@@ -72,7 +85,11 @@ came after that message (the last one read).
 					if m.Path != "" {
 						where = fmt.Sprintf(" %s:%d", m.Path, m.Line)
 					}
-					fmt.Fprintf(w, "%s %s %s [%s]%s\n%s\n\n", m.ID, m.CreatedAt.Local().Format(time.DateTime), m.Author, m.Kind, where, m.Body)
+					fmt.Fprintf(w, "%s %s %s [%s]%s\n", m.ID, m.CreatedAt.Local().Format(time.DateTime), m.Author, m.Kind, where)
+					writeBody(w, m.Body.String())
+				}
+				if res.More {
+					fmt.Fprintln(w, tMoreMessages.F(l, res.Messages[len(res.Messages)-1].ID))
 				}
 				return nil
 			})
@@ -177,7 +194,12 @@ others are counted. Accepting and throwing away are the user's.
 					if d.Path != "" {
 						where = fmt.Sprintf(" %s:%d", d.Path, d.Line)
 					}
-					fmt.Fprintf(w, "%s %s [%s] %s%s\n%s\n\n", d.Thread, d.Kind, state, d.WrittenBy, where, d.Body)
+					fmt.Fprintf(w, "%s %s [%s] %s%s\n", d.Thread, d.Kind, state, d.WrittenBy, where)
+					body := d.Body.String()
+					if d.BodyOmitted {
+						body = tBodyOmitted.F(l, d.Thread)
+					}
+					writeBody(w, body)
 				}
 				if res.Hidden > 0 {
 					fmt.Fprintln(w, tDraftHidden.N(l, res.Hidden, res.Hidden))
