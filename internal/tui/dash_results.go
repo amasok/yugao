@@ -283,8 +283,9 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 	}
 	pm.reqFilter, t.agent.sel = r.Request.ID, it.Thread
 	p, _, ok := t.agent.picked(pm)
-	if !ok || p.Thread != it.Thread {
-		// Not read so on the preview's screen yet (or gone since).
+	if !ok || p.Thread != it.Thread || p.Body != it.Body {
+		// Not read so on the preview's screen yet (or gone since), or rewritten since the
+		// row was read: what the row shows is what is acted on, never another text.
 		c.setStatus(tDashResReading.In(c.lang))
 		return nil
 	}

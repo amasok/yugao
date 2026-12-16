@@ -143,9 +143,9 @@ func (t *Tx) moveRequest(q string, args ...any) (bool, error) {
 	return n == 1, err
 }
 
-// SetReplyRequest ties reply draft replyID to request requestID.
+// SetReplyRequest ties reply draft replyID to request requestID ("" unties it).
 func (t *Tx) SetReplyRequest(replyID, requestID string) error {
-	_, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET request_id = ? WHERE id = ?`, requestID, replyID)
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET request_id = ? WHERE id = ?`, nullString(requestID), replyID)
 	return err
 }
 

@@ -72,8 +72,12 @@ func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef st
 			return err
 		}
 		rp, err := r.writeDraftTx(tx, by, th, c, in.Body)
-		if err != nil || in.Request == "" {
+		if err != nil {
 			return err
+		}
+		if in.Request == "" {
+			// A rewrite with no request answers none (as draftReply's).
+			return tx.SetReplyRequest(rp.ID, "")
 		}
 		return r.tieToRequest(tx, by, in.Request, id, rp.ID)
 	})
