@@ -50,7 +50,10 @@ var previewFields = map[string]map[string]string{
 		"Head": fieldOut, "LocalOID": fieldOut, "GitHubOID": fieldWeb, "Push": fieldOut, "Commits": fieldOut,
 		"Unreviewed": fieldOut, "UnreviewedOf": fieldScreen, "PushRuns": fieldOut, "MorePushRuns": fieldOut,
 		"PushRunsOf": fieldSecret, "Replies": fieldOut, "Resolves": fieldOut, "Reviewers": fieldOut, "Warnings": fieldOut,
-		"Reapprove": fieldOut, "Unshown": fieldWeb, "LineMemos": fieldScreen, "SendMode": fieldScreen, "PendingReview": fieldWeb},
+		"Reapprove": fieldOut, "Unshown": fieldWeb, "LineMemos": fieldScreen, "SendMode": fieldScreen, "PendingReview": fieldWeb,
+		// The fix's (@f) commits are printed as the push's (Commits) and its marks among the
+		// warnings; its worktree is a local path, not printed.
+		"Fix": fieldScreen},
 	"MergePreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Head": fieldWeb, "HeadOID": fieldWeb,
 		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,

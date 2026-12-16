@@ -25,7 +25,11 @@ type askWrites struct {
 	by      []actor.Actor
 	cancels []string
 	err     error
+	// notIgnored is what FixNotIgnored says.
+	notIgnored bool
 }
+
+func (w *askWrites) FixNotIgnored(context.Context) bool { return w.notIgnored }
 
 func (w *askWrites) Request(_ context.Context, by actor.Actor, in app.RequestInput) (review.Request, error) {
 	w.mu.Lock()
@@ -98,7 +102,7 @@ func askRun(m *Model, cmd tea.Cmd) {
 			return
 		}
 		switch msg.(type) {
-		case trackedMsg, askDoneMsg, doneMsg:
+		case trackedMsg, askDoneMsg, doneMsg, askIgnoredMsg:
 			_, next := m.update(msg)
 			_ = next // the rereads are not followed
 		}
@@ -150,6 +154,38 @@ func TestAskReplyOnOwnPR(t *testing.T) {
 	}
 }
 
+// @f on one's own PR asks for a fix with the threads picked; the screen says to put
+// .worktrees/ in .gitignore when it is not there.
+func TestAskFixOnOwnPR(t *testing.T) {
+	t.Parallel()
+	m, w, _ := askModel(t, false)
+	w.notIgnored = true
+	keyCmd(m, "@")
+	askRun(m, keyCmd(m, "f"))
+	s := screenOf(m)
+	for _, want := range []string{"(●) f 指摘を直す", "( ) r 返信案を作る", "[✓] a.go:3", ".worktrees/ を .gitignore に足してください"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("screen lacks %q:\n%s", want, s)
+		}
+	}
+	askRun(m, keyCmd(m, "ctrl+s"))
+	if len(w.asked) != 1 || w.asked[0].Kind != "fix" || strings.Join(w.asked[0].Threads, ",") != "th_unrep" {
+		t.Fatalf("requests = %+v", w.asked)
+	}
+	// Back to the replies: r.
+	m2, w2, _ := askModel(t, false)
+	keyCmd(m2, "@")
+	askRun(m2, keyCmd(m2, "f"))
+	keyCmd(m2, "r")
+	if s := screenOf(m2); strings.Contains(s, ".gitignore") || !strings.Contains(s, "(●) r 返信案を作る") {
+		t.Errorf("screen after r:\n%s", s)
+	}
+	askRun(m2, keyCmd(m2, "ctrl+s"))
+	if len(w2.asked) != 1 || w2.asked[0].Kind != "reply" {
+		t.Fatalf("requests = %+v", w2.asked)
+	}
+}
+
 // @v on another person's PR asks for the review of the whole: no threads.
 func TestAskReviewOnTheirs(t *testing.T) {
 	t.Parallel()
@@ -182,13 +218,17 @@ func TestAskRefusals(t *testing.T) {
 			t.Error("asked")
 		}
 	})
-	t.Run("@f", func(t *testing.T) {
+	t.Run("@f on another person's PR", func(t *testing.T) {
 		t.Parallel()
-		m, w, _ := askModel(t, false)
+		m, w, _ := askModel(t, true)
 		keyCmd(m, "@")
 		keyCmd(m, "f")
-		if !strings.Contains(m.status, "@f") || len(w.asked) != 0 {
-			t.Errorf("status %q, asked %+v", m.status, w.asked)
+		if !strings.Contains(m.status, "ほかの人の PR") {
+			t.Errorf("status %q", m.status)
+		}
+		askRun(m, keyCmd(m, "ctrl+s"))
+		if len(w.asked) != 1 || w.asked[0].Kind != "review" {
+			t.Errorf("asked %+v", w.asked)
 		}
 	})
 	t.Run("no thread", func(t *testing.T) {

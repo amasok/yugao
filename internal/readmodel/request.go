@@ -27,6 +27,16 @@ type Request struct {
 	TakenBy termsafe.Text `json:"taken_by,omitempty"`
 	// TakenAt is when it was taken (nil before).
 	TakenAt *time.Time `json:"taken_at,omitempty"`
+	// Worktree and Branch are where a fix (@f) is made: the worktree yugao made at HeadOID,
+	// and its branch. The agent commits there; only the branch's commits are used.
+	Worktree termsafe.Text `json:"worktree,omitempty"`
+	Branch   string        `json:"branch,omitempty"`
+	// ResultOID is a fix's commit yugao checked when it was finished; Accepted: the user
+	// accepted it (it is pushed from the confirmation to send).
+	ResultOID string `json:"result_oid,omitempty"`
+	Accepted  bool   `json:"accepted,omitempty"`
+	// Pushed: the accepted commit was pushed.
+	Pushed bool `json:"pushed,omitempty"`
 	// ResultNote is the agent's own word on how it went: not checked by yugao.
 	ResultNote termsafe.Text `json:"result_note,omitempty"`
 	// Stale: taken, and nothing moved for 30 minutes (maybe stuck: the user may cancel it).
@@ -43,6 +53,17 @@ func RequestOf(r review.Request, pr int, now time.Time) Request {
 		Stale: r.Stale(now), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
 	for _, id := range r.Threads {
 		out.Threads = append(out.Threads, string(id))
+	}
+	if r.Kind == review.RequestFix && r.Worktree != "" {
+		out.Worktree = termsafe.PathText(r.Worktree)
+		if pr > 0 {
+			out.Branch = review.FixBranch(pr)
+		}
+	}
+	if review.ValidOID(r.ResultOID) {
+		out.ResultOID = r.ResultOID
+		out.Accepted = r.AcceptedOID == r.ResultOID
+		out.Pushed = out.Accepted && r.PushedOID == r.ResultOID
 	}
 	if !r.TakenAt.IsZero() {
 		at := r.TakenAt.UTC()

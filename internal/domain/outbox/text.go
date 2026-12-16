@@ -35,6 +35,7 @@ var (
 	tChBody          = i18n.New("本文", "body")
 	tChViewer        = i18n.New("GitHub のアカウント", "GitHub account")
 	tChPushRuns      = i18n.New("push のときに動くもの", "what runs on push")
+	tChFix           = i18n.New("@f の修正のコミット", "the fix's commits (@f)")
 	tChTask          = i18n.New("Asana のタスク", "Asana task")
 	tChBodyLang      = i18n.New("本文の言語", "language of the body")
 	tChMode          = i18n.New("送り方", "how it is sent")

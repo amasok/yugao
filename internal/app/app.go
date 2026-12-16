@@ -222,7 +222,12 @@ type Tx interface {
 	// not in the state expected (taken by another agent, canceled, ended).
 	InsertRequest(r review.Request) error
 	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
-	FinishRequest(id string, by actor.Actor, state review.RequestState, note string, now time.Time) (bool, error)
+	FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error)
+	// The fixes' (@f): the worktree made, the commit accepted, the worktree thrown away.
+	SetRequestWorktree(id, path string) error
+	AcceptFix(id, oid string, now time.Time) (bool, error)
+	FixPushed(id, oid string, now time.Time) error
+	DropFixWorktree(changeID review.ChangeID, path string, now time.Time) error
 	CancelRequest(id string, now time.Time) (bool, error)
 	TouchRequest(id string, by actor.Actor, now time.Time) error
 	SetReplyRequest(replyID, requestID string) error
@@ -291,6 +296,8 @@ type Review struct {
 	// prLock is the send lock, held while the refs are removed: a fetch of the pull
 	// request (which holds it too) does not run meanwhile (#43). Set with prRefs.
 	prLock SendLock
+	// fix makes and checks the fixes' worktrees (@f; nil: a fix is refused).
+	fix FixGit
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

@@ -100,8 +100,6 @@ var (
 	ErrRequestResultKind   = i18n.Errorf(tRequestResultKind)
 	tRequestCommit         = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
 	ErrRequestCommit       = i18n.Errorf(tRequestCommit)
-	tRequestFixNotYet      = i18n.New("修正 (@f) の頼みごとはまだできません", "a fix request (@f) is not available yet")
-	ErrRequestFixNotYet    = i18n.Errorf(tRequestFixNotYet)
 	tRequestNoPR           = i18n.New("PR の前の変更には頼めません (渡すを使う)", "a change with no pull request cannot be asked (hand it over instead)")
 	ErrRequestNoPR         = i18n.Errorf(tRequestNoPR)
 	tRequestKindRole       = i18n.New("自分の PR では返信案・修正、ほかの人の PR ではレビューだけを頼めます", "one's own pull request takes answers and fixes, another person's a review")
@@ -123,6 +121,10 @@ type Request struct {
 	TakenAt   time.Time
 	Worktree  string
 	ResultOID string
+	// AcceptedOID is the fix's commit the user accepted ("" none; only ResultOID).
+	AcceptedOID string
+	// PushedOID is the accepted commit once pushed ("" not yet; only AcceptedOID).
+	PushedOID string
 	// ResultNote is the agent's own word on how it went (not checked by yugao).
 	ResultNote string
 	CreatedBy  actor.Actor

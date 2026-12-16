@@ -17,17 +17,22 @@ import (
 // Asking the agents (openspec/changes/tui-redesign design-agent.md 3 章, R8): @ on the
 // overview (and on the dashboard's row) opens the screen; @r and @v open it with the kind
 // picked. One's own pull request takes answers (r), another person's a review of the
-// whole (v). A fix (@f) comes with the worktrees (stage 11): it is refused here. The
-// request is queued in the store (agent_requests) as the user's; an agent connected over
-// MCP or the CLI takes it. The threads asked about are handed to the agent.
+// whole (v); one's own also takes a fix (f, @f): asking it makes the worktree the agent
+// commits the fix in (design-agent.md 5 章, app's makeFixWorktree), and the screen says to
+// put .worktrees/ in .gitignore when it is not. The request is queued in the store
+// (agent_requests) as the user's; an agent connected over MCP or the CLI takes it. The
+// threads asked about are handed to the agent.
 
 var (
-	tAskTitle      = i18n.New("agent に頼む", "ask the agent")
-	tAskHead       = i18n.New("agent に頼む ・ #%d (%s)", "ask the agent: #%d (%s)")
-	tAskMine       = i18n.New("あなたの PR", "your PR")
-	tAskTheirs     = i18n.New("他人の PR", "another person's PR")
-	tAskWhat       = i18n.New("何を頼むか", "what to ask")
-	tAskReply      = i18n.New("r 返信案を作る", "r draft the replies")
+	tAskTitle   = i18n.New("agent に頼む", "ask the agent")
+	tAskHead    = i18n.New("agent に頼む ・ #%d (%s)", "ask the agent: #%d (%s)")
+	tAskMine    = i18n.New("あなたの PR", "your PR")
+	tAskTheirs  = i18n.New("他人の PR", "another person's PR")
+	tAskWhat    = i18n.New("何を頼むか", "what to ask")
+	tAskReply   = i18n.New("r 返信案を作る", "r draft the replies")
+	tAskFix     = i18n.New("f 指摘を直す", "f fix what was pointed out")
+	tAskFixNote = i18n.New("yugao が worktree を作り、agent がそこでコミットします。push は送る前の確認で",
+		"yugao makes a worktree where the agent commits: it is pushed from the confirmation to send")
 	tAskReview     = i18n.New("v PR 全体のレビュー", "v review the whole PR")
 	tAskReplyCount = i18n.New("未返信 %d ・ 新しい返事 %d", "unreplied %d, new replies %d")
 	tAskReviewNote = i18n.New("PR の説明と差分と、渡したスレッドだけを見せます", "shows the description, the diff and the threads handed over only")
@@ -40,8 +45,8 @@ var (
 	tAskNote  = i18n.New("一言 (なくてもよい、2 KiB まで)", "a note (may be empty, up to 2 KiB)")
 	tAskWhere = i18n.New("結果は 4 承認待ちと agent のタブに出ます。agent は GitHub に送れません。",
 		"the result shows in 4 approvals and on the agent tab: the agent cannot send to GitHub.")
-	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/v 何を頼むか  space 入れる/外す  ctrl+s 頼む  esc やめる",
-		"tab field  j/k move  r/v what to ask  space put in/out  ctrl+s ask  esc cancel")
+	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v 何を頼むか  space 入れる/外す  ctrl+s 頼む  esc やめる",
+		"tab field  j/k move  r/f/v what to ask  space put in/out  ctrl+s ask  esc cancel")
 	tAskLoading   = i18n.New("  読み込み中…", "  reading…")
 	tAskNoPR      = i18n.New("PR の前の変更には頼めません (s で渡す)", "a change with no PR cannot be asked (s hands it over)")
 	tAskClosed    = i18n.New("閉じた変更には頼めません", "a closed change cannot be asked")
@@ -52,11 +57,11 @@ var (
 	tAskSending   = i18n.New("頼んでいます…", "asking…")
 	tAskBoxTitle  = i18n.New("┌ agent に頼む (@) ", "┌ ask the agent (@) ")
 	tAskBoxReply  = i18n.New("│ @r 返信案を作る (未返信 %d・新しい返事 %d)", "│ @r draft the replies (unreplied %d, new %d)")
+	tAskBoxFix    = i18n.New("│ @f 指摘を直す (worktree で修正のコミット)", "│ @f fix what was pointed out (a commit in a worktree)")
 	tAskBoxReview = i18n.New("│ @v PR 全体のレビュー ・ 一言を添えて", "│ @v review the whole PR, with a note")
 	tAskBoxLast   = i18n.New("│ 前回 %s %s → %s", "│ last %s %s → %s")
 	tAskBoxStale  = i18n.New("│ 止まっているかもしれません (4 承認待ちの c で取り消す)", "│ maybe stuck (c on 4 approvals cancels it)")
 	tAskKey       = i18n.New("@ agent に頼む", "@ ask the agent")
-	tAskFixLater  = i18n.New("指摘を直す (@f) はまだできません", "a fix (@f) is not available yet")
 
 	tReqKindReply  = i18n.New("返信案", "replies")
 	tReqKindFix    = i18n.New("修正", "fix")
@@ -128,12 +133,40 @@ type askView struct {
 	ta     textarea.Model
 	busy   bool // the request is on its way
 	cut    int  // the threads left out past review.MaxRequestThreads
+	// notIgnored: .worktrees/ is not ignored by the repository (read once a fix is picked,
+	// ignoreRead then).
+	notIgnored, ignoreRead, ignoreAsked bool
 }
 
 // askDoneMsg is the end of a request.
 type askDoneMsg struct {
 	v   *askView
 	err error
+}
+
+// askIgnoredMsg is whether .worktrees/ is not ignored, read for the screen v.
+type askIgnoredMsg struct {
+	v   *askView
+	not bool
+}
+
+// pick makes kind the request's kind: a fix reads once whether .worktrees/ is ignored.
+func (v *askView) pick(m *Model, kind review.RequestKind) tea.Cmd {
+	v.kind = kind
+	if kind != review.RequestFix {
+		return nil
+	}
+	return v.readIgnored(m)
+}
+
+// readIgnored reads once whether .worktrees/ is ignored (for a fix).
+func (v *askView) readIgnored(m *Model) tea.Cmd {
+	if v.ignoreAsked || m.opt.Review == nil {
+		return nil
+	}
+	v.ignoreAsked = true
+	rv, ctx := m.opt.Review, m.ctx
+	return func() tea.Msg { return askIgnoredMsg{v: v, not: rv.FixNotIgnored(ctx)} }
 }
 
 // askable is "" when change ov can be asked about, else why not.
@@ -184,6 +217,9 @@ func (v *askView) fill(m *Model) {
 	if isTheirs(m.ov.BoardItem) {
 		v.kind = review.RequestReview
 		return
+	}
+	if v.want == review.RequestFix {
+		v.kind = review.RequestFix
 	}
 	for _, th := range m.ov.Threads {
 		gh := th.GitHub
@@ -263,7 +299,17 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		out = append(out, cut(" ▶ (●) "+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w))
 	} else {
 		u, n := m.askCounts()
-		out = append(out, cut(" ▶ (●) "+tAskReply.In(l)+"   "+tAskReplyCount.F(l, u, n), w))
+		dot := func(k review.RequestKind) string {
+			if v.kind == k {
+				return " ▶ (●) "
+			}
+			return "   ( ) "
+		}
+		out = append(out, cut(dot(review.RequestReply)+tAskReply.In(l)+"   "+tAskReplyCount.F(l, u, n), w))
+		out = append(out, cut(dot(review.RequestFix)+tAskFix.In(l)+"   "+tAskFixNote.In(l), w))
+		if v.kind == review.RequestFix && v.notIgnored {
+			out = append(out, stWarn.Render(cut("   ⚠ "+i18n.Message(l, review.WarnFixNotIgnored), w)))
+		}
 		out = append(out, "")
 		head(tAskThreads, askThreads)
 		if len(v.ths) == 0 {
@@ -325,16 +371,23 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 	switch s {
-	case "r":
+	case "r", "f":
 		if v.kind == review.RequestReview {
 			m.setStatus(i18n.Message(m.lang, review.ErrRequestKindRole))
+			return nil
 		}
+		if v.kind == "" {
+			return nil
+		}
+		k := review.RequestReply
+		if s == "f" {
+			k = review.RequestFix
+		}
+		return v.pick(m, k)
 	case "v":
-		if v.kind == review.RequestReply {
+		if v.kind != review.RequestReview && v.kind != "" {
 			m.setStatus(i18n.Message(m.lang, review.ErrRequestKindRole))
 		}
-	case "f":
-		m.setStatus(tAskFixLater.In(m.lang))
 	case "j", "down":
 		if v.field == askThreads {
 			v.cur = min(v.cur+1, max(len(v.ths)-1, 0))
@@ -358,7 +411,7 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 // step moves to the next field (or the previous): the threads only for answers.
 func (v *askView) step(next bool) {
 	fields := []askField{askKinds, askNote}
-	if v.kind == review.RequestReply {
+	if v.kind == review.RequestReply || v.kind == review.RequestFix {
 		fields = []askField{askKinds, askThreads, askNote}
 	}
 	i := slices.Index(fields, v.field)
@@ -389,7 +442,7 @@ func (v *askView) submit(m *Model) tea.Cmd {
 		m.setStatus(tAskTooLong.In(m.lang))
 		return nil
 	}
-	if v.kind == review.RequestReply {
+	if v.kind == review.RequestReply || v.kind == review.RequestFix {
 		for _, t := range v.ths {
 			if t.on {
 				in.Threads = append(in.Threads, t.id)
@@ -435,7 +488,7 @@ func (m *Model) askBox(w int, now time.Time) []string {
 		out = append(out, cut(tAskBoxReview.In(l), w))
 	} else {
 		u, n := m.askCounts()
-		out = append(out, cut(tAskBoxReply.F(l, u, n), w))
+		out = append(out, cut(tAskBoxReply.F(l, u, n), w), cut(tAskBoxFix.In(l), w))
 	}
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]

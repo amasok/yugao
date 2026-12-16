@@ -93,6 +93,8 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"Cancel":                func() error { _, err := rv.Cancel(ctx, by, "r"); return err },
 		"Take":                  func() error { _, err := rv.Take(ctx, by, "r"); return err },
 		"Finish":                func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
+		"AcceptFix":             func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
+		"DiscardFix":            func() error { return rv.DiscardFix(ctx, by, "r") },
 	}
 	for name, call := range calls {
 		err := call()

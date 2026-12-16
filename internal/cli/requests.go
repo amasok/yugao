@@ -214,7 +214,7 @@ it, and only while it is taken: a request the user canceled is refused.
 	}
 	cmd.Flags().StringVar(&result, "result", "", "done, failed or withdraw")
 	cmd.Flags().StringVar(&note, "note", "", "a word to the user (up to 4 KiB)")
-	cmd.Flags().StringVar(&commit, "commit", "", "the fix's commit (fix requests only; not yet)")
+	cmd.Flags().StringVar(&commit, "commit", "", "the fix's commit on the request's branch (fix requests only)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }

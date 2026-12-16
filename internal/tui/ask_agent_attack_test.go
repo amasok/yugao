@@ -97,7 +97,8 @@ func TestAttackAskRefusalsKeepScreen(t *testing.T) {
 		{review.ErrTooManyRequests, "3 つまで"},
 		{review.ErrRequestKindOpen, "終わっていません"},
 		{review.ErrRequestKindRole, "ほかの人の PR"},
-		{review.ErrRequestFixNotYet, "まだできません"},
+		{review.ErrFixFork, "fork の PR は直せません"},
+		{review.ErrFixSettings("filter.lfs.process"), "filter.lfs.process"},
 	} {
 		m, w, _ := askModel(t, false)
 		w.err = tc.err

@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -46,6 +47,15 @@ var (
 	tDashResMore      = i18n.NewN("ほか %d は出していません", "%d more not shown", "%d more not shown")
 	tDashResNoStore   = i18n.New("このリポジトリの store を開けません", "this repository's store cannot be opened")
 	errDashResNoRead  = i18n.Errorf(tDashResNoStore)
+
+	tDashResFix         = i18n.New("修正のコミット", "the fix's commit")
+	tDashResFixWord     = i18n.New("agent の申告「%s」", "the agent's word: %s")
+	tDashResFixAccepted = i18n.New("受け入れた (送る前の確認で push)", "accepted (pushed from the confirmation to send)")
+	tDashResFixPushed   = i18n.New("push した", "pushed")
+	tFixAcceptedOK      = i18n.New("修正を受け入れました (S の送る前の確認で push します)", "the fix is accepted: S's confirmation pushes it")
+	tFixAcceptedDirty   = i18n.New("修正を受け入れました。worktree に書きかけがあります (コミットしたものだけを使います)",
+		"the fix is accepted: its worktree has changes not committed (only what is committed is used)")
+	tFixDiscardedOK = i18n.New("修正の worktree とブランチを捨てました", "the fix's worktree and branch are thrown away")
 )
 
 // dashResultsMax is how many results of one request are shown.
@@ -239,6 +249,25 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		add(m.Request, readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
 			State: "discarded"})
 	}
+	// A fix's commit yugao checked, while its worktree is there (thrown away, it goes).
+	rs, err := q.Requests(ctx, me, id)
+	if err != nil {
+		return nil, nil, err
+	}
+	for _, r := range rs.Requests {
+		if r.Kind != string(review.RequestFix) || r.ResultOID == "" || r.Worktree == "" {
+			continue
+		}
+		st := "waiting"
+		switch {
+		case r.Pushed:
+			st = "pushed"
+		case r.Accepted:
+			st = "accepted"
+		}
+		add(r.ID, readmodel.DashResultItem{ID: "f" + r.ID, Kind: "fix", Path: r.Worktree, Body: r.ResultNote, State: st,
+			OID: r.ResultOID})
+	}
 	return out, more, nil
 }
 
@@ -304,6 +333,9 @@ func (c *CrossModel) dashNextRequest(rows []readmodel.DashRow, cur int, fwd bool
 // agent tab's, on the preview's screen of its change, with its proposal picked.
 func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 	it := r.Result
+	if it.Kind == "fix" {
+		return c.dashFixKey(r, s)
+	}
 	switch it.State {
 	case "discarded":
 		c.setStatus(tDashResGone.In(c.lang))
@@ -330,6 +362,73 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		return nil
 	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
+}
+
+// dashFixKey is a (accept: a mark, pushed from the confirmation to send), x (throw the
+// worktree away) or e (ask @f again, with a note) on fix result r (design-agent.md 4 章).
+func (c *CrossModel) dashFixKey(r readmodel.DashRow, s string) tea.Cmd {
+	if s == "e" {
+		under, ok := c.dashRowOf(r)
+		if !ok {
+			c.setStatus(tDashReqNoRow.In(c.lang))
+			return nil
+		}
+		c.enterThen = func(m *Model) tea.Cmd { return m.openAskFix() }
+		sel := c.dash.sel[c.dash.sec]
+		cmd := c.dashEnterOn(under, tabOverview)
+		c.dash.sel[c.dash.sec] = sel
+		if cmd == nil {
+			c.enterThen = nil
+		}
+		return cmd
+	}
+	pm := c.peekShown(r)
+	if pm == nil {
+		c.setStatus(tDashResReading.In(c.lang))
+		return nil
+	}
+	return c.peekWrapStatus(pm.actOnFix(s, r.Request.ID, r.Result.State == "accepted" || r.Result.State == "pushed"))
+}
+
+// actOnFix is a (accept) or x (throw away) on fix request id's result (accepted: the user
+// accepted it already).
+func (m *Model) actOnFix(s, id string, accepted bool) tea.Cmd {
+	rv := m.opt.Review
+	if rv == nil {
+		return nil
+	}
+	switch s {
+	case "a":
+		if accepted {
+			m.setStatus(tConvAlready.In(m.lang))
+			return nil
+		}
+		var dirty bool
+		return m.write(tFixAcceptedOK.In(m.lang), func(ctx context.Context) error {
+			var err error
+			dirty, err = rv.AcceptFix(ctx, me, id)
+			return err
+		}, func(m *Model) {
+			if dirty {
+				m.setStatus(tFixAcceptedDirty.In(m.lang))
+			}
+		})
+	case "x":
+		return m.write(tFixDiscardedOK.In(m.lang), func(ctx context.Context) error {
+			return rv.DiscardFix(ctx, me, id)
+		}, nil)
+	}
+	return nil
+}
+
+// openAskFix opens the screen to ask the agents with a fix (@f) picked.
+func (m *Model) openAskFix() tea.Cmd {
+	cmd := m.openAsk(review.RequestFix)
+	v, ok := m.top().(*askView)
+	if !ok {
+		return cmd
+	}
+	return tea.Batch(cmd, v.readIgnored(m))
 }
 
 // dashEnterResult is enter on result r: its change opened with its thread on top (the
@@ -493,6 +592,21 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 	l := c.lang
 	if it == nil {
 		return []string{" ?"}
+	}
+	if it.Kind == "fix" {
+		st := tDashResWaiting.In(l)
+		switch it.State {
+		case "accepted":
+			st = tDashResFixAccepted.In(l)
+		case "pushed":
+			st = tDashResFixPushed.In(l)
+		}
+		head := "   ◆ " + tDashResFix.In(l) + " " + shortOID(it.OID) + " ・ " + oneLine(it.Path)
+		lines := []string{spreadCut(head, st, w)}
+		if it.Body != "" {
+			lines = append(lines, cut("     "+tDashResFixWord.F(l, oneLine(it.Body)), w))
+		}
+		return lines
 	}
 	place := ""
 	switch {

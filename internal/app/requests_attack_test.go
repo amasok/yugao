@@ -61,8 +61,9 @@ func TestRequestAttackInputLimits(t *testing.T) {
 			t.Errorf("kind %q was taken", k)
 		}
 	}
-	if err := ask(RequestInput{Kind: "fix", Threads: []string{line.ID}}); !errors.Is(err, review.ErrRequestFixNotYet) {
-		t.Errorf("a fix: %v", err)
+	// A fix is asked only with a worktree made (stage 11): without git for it, none.
+	if err := ask(RequestInput{Kind: "fix", Threads: []string{line.ID}}); !errors.Is(err, errFixNoGit) {
+		t.Errorf("a fix with no worktree: %v", err)
 	}
 	many := make([]string, review.MaxRequestThreads+1)
 	for i := range many {

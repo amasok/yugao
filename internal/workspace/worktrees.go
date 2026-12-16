@@ -286,6 +286,8 @@ func (pr *probe) findWorktrees(dir string, places Places, home, configDir, state
 				out.NoBranch++
 			case err != nil:
 				out.Excluded++
+			case strings.HasPrefix(branch, fixBranchPrefix):
+				// A fix's worktree (yugao's own): not a planned PR, and not counted.
 			default:
 				d := n
 				switch {
@@ -517,6 +519,11 @@ func (w Worktrees) Planned() []Worktree {
 	}
 	return out
 }
+
+// fixBranchPrefix is review.FixBranchPrefix (workspace reads no domain package): the
+// worktrees of the fixes yugao makes (openspec/changes/tui-redesign design-agent.md 5.1)
+// are never planned PRs, so they are not listed.
+const fixBranchPrefix = "yugao/fix-"
 
 // readNames are the names of at most worktreesRead entries of dir (not a link), sorted,
 // those beginning with a dot left out, and how many more there are (those beyond, not

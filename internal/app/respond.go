@@ -643,12 +643,40 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			return ErrChanged
 		}
 		local, err := p.git.BranchOID(ctx, c.HeadBranch)
-		if err != nil || local != pv.LocalOID || pv.Push != (pv.GitHubOID != local) {
+		if err != nil {
+			return ErrChanged
+		}
+		// The accepted fix (@f) is what is pushed: the one the screen showed, checked again.
+		fx, err := fixToPushTx(ctx, p.fix, tx, c, m)
+		if err != nil {
+			return err
+		}
+		if fx != nil && pv.Fix == nil && fx.req.HeadOID != pv.GitHubOID {
+			// Pushed already, as the screen found it (else the screen was of another state).
+			pushed, err := fixPushed(ctx, p.git, fx.info.OID, pv.GitHubOID)
+			if err != nil {
+				return err
+			}
+			if pushed {
+				fx = nil
+			}
+		}
+		if (fx == nil) != (pv.Fix == nil) || (fx != nil && (fx.req.ID != pv.Fix.Request || fx.info.OID != pv.Fix.OID ||
+			fx.req.HeadOID != pv.GitHubOID)) {
+			return ErrChanged
+		}
+		if fx != nil {
+			local = fx.info.OID
+		}
+		if local != pv.LocalOID || pv.Push != (pv.GitHubOID != local) {
 			return ErrChanged
 		}
 		whole := outbox.RespondPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push,
 			Lang: outbox.BodyLang(i18n.Default())}
+		if fx != nil {
+			whole.FixRequest, whole.FixCommits = fx.req.ID, fx.info.CommitOIDs()
+		}
 		if pending {
 			whole.Mode = outbox.ModePending
 			if pv.PendingReview != nil {
