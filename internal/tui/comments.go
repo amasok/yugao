@@ -683,17 +683,22 @@ func (m *Model) diffAtThread(th readmodel.Thread) tea.Cmd {
 	if a.Side == "LEFT" || isOutdated(th) {
 		line = 0
 	}
-	var tabs *tabsView
-	for len(m.stack) > 1 {
-		if t, ok := m.top().(*tabsView); ok {
-			tabs = t
+	// The review screen under what is on top: nothing is closed when there is none.
+	at := -1
+	for i := len(m.stack) - 1; i >= 0; i-- {
+		if _, ok := m.stack[i].(*tabsView); ok {
+			at = i
 			break
 		}
-		m.pop()
 	}
-	if tabs == nil {
+	if at < 0 {
+		m.setStatus(tComNoLineDiff.In(m.lang))
 		return nil
 	}
+	for len(m.stack) > at+1 {
+		m.pop()
+	}
+	tabs := m.stack[at].(*tabsView)
 	cmd := tabs.switchTo(m, tabDiff)
 	d := m.dview
 	d.want = &navPlace{kind: navDiff, change: m.changeID, file: path, line: line}

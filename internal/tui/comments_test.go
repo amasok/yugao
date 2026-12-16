@@ -263,7 +263,7 @@ func TestResponseTouchedDiffAndV(t *testing.T) {
 				}
 			}
 			if sz[0] >= respWide {
-				if l := lineWith(comScreen(m), "[この行を変えたコミット]"); !strings.Contains(l, "please fix") && !strings.Contains(l, "│") {
+				if l := lineWith(comScreen(m), "[この行を変えたコミット]"); !strings.Contains(l, "指摘 (GitHub)") || !strings.Contains(l, "│") {
 					t.Errorf("not side by side: %q", l)
 				}
 			}
