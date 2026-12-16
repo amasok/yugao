@@ -652,6 +652,7 @@ func TestFixAttackFixStateFiles(t *testing.T) {
 // Push to the PR's branch is never forced: the commit approved is not a rewind of the
 // remote branch either.
 func TestFixAttackPushNeverRewinds(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	work, bare := repos(t)
 	a := commit(t, work, "a")

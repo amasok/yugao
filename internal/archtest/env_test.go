@@ -489,15 +489,10 @@ var serialTests = map[string]map[string]string{
 		// The default language, changed to see that a model does not follow it (its
 		// language is Options.Lang): without the change there is nothing to see.
 		"TestModelLanguage": "i18n.SetDefaultForTests: a model does not follow the default",
-		"TestCrossMineAttackUntrustedInputsSanitizedAnd80x24": "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		// The cross-repo view in English (i18n.SetDefaultForTests: app's texts).
-		"TestCrossSectionsEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossSectionsAttackEnglishKeys":                    "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossTeamSubheadings80x24AndEnglish":               "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossTeamAttackMixedKnownUnknownOwnersAndFallback": "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossRegistryEnglish":                              "i18n.SetDefaultForTests: the cross-repo view in English",
-		"TestCrossRegistryAttackMissingAndBareEnterNoStore":     "i18n.SetDefaultForTests: the cross-repo view in both languages",
-		"TestModelKeepsItsLang":                                 "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestCrossRegistryEnglish":                          "i18n.SetDefaultForTests: the cross-repo view in English",
+		"TestCrossRegistryAttackMissingAndBareEnterNoStore": "i18n.SetDefaultForTests: the cross-repo view in both languages",
+		"TestModelKeepsItsLang":                             "i18n.SetDefaultForTests: a model does not follow the default",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
 		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",
