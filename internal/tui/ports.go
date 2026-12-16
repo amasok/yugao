@@ -37,6 +37,9 @@ type ThreadOps interface {
 	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error)
 	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
 	Discard(ctx context.Context, by actor.Actor, threadRef string) error
+	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).
+	Request(ctx context.Context, by actor.Actor, in app.RequestInput) (review.Request, error)
+	Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error)
 }
 
 // ChangeOps writes a change itself (the overview, the range view, the publish screen's
@@ -79,6 +82,7 @@ type Reads interface {
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
+	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

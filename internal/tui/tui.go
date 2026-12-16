@@ -629,6 +629,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editorDone(msg)
 	case convMsg:
 		return m, m.gotConv(msg)
+	case askDoneMsg:
+		return m, m.gotAsk(msg)
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
@@ -638,6 +640,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
+		}
+		if v, ok := m.top().(*askView); ok && v.field == askNote {
+			msg.Content = termsafe.String(msg.Content)
+			var cmd tea.Cmd
+			v.ta, cmd = v.ta.Update(msg)
+			return m, cmd
 		}
 		return m, nil
 	case tea.KeyPressMsg:

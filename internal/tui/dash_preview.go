@@ -37,11 +37,15 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	cmd := in.open(id)
 	k := c.enterTab
 	c.enterTab = tabOverview
-	if k == tabOverview {
-		return cmd
+	ask := c.enterAsk
+	c.enterAsk = false
+	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
+		cmd = tea.Batch(cmd, t.switchTo(in, k))
 	}
-	if t, ok := in.top().(*tabsView); ok {
-		return tea.Batch(cmd, t.switchTo(in, k))
+	if ask {
+		// @ on the dashboard's row (design-dashboard.md 1 章): the screen of asking the
+		// agent, on top of the change's.
+		cmd = tea.Batch(cmd, in.openAsk(""))
 	}
 	return cmd
 }
@@ -85,7 +89,7 @@ func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
 		if k == tabAgent && r.Imported() && !r.Many && r.Proposals > 0 {
 			t += " " + itoa(r.Proposals)
 		}
-		if k == c.dash.tab {
+		if k == c.dashTabFor(r) {
 			t = stCursor.Render(t)
 		} else if !r.Imported() && k != tabOverview {
 			t = stDim.Render(t)
@@ -111,9 +115,14 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	if r.Author != "" {
 		head += " ・ " + oneLine(r.Author)
 	}
-	out = append(out, " "+cut(head, w-1), c.dashTabBar(r, w), "")
+	out = append(out, " "+cut(head, w-1))
+	out = append(out, c.dashRequestLines(r, w, now)...)
+	out = append(out, c.dashTabBar(r, w), "")
 	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
-	tab := c.dash.tab
+	tab := c.dashTabFor(r)
+	if tab == tabOverview && r.Imported() && !r.Closed && r.Number > 0 && r.Section != readmodel.DashApprovals {
+		out = append(out, c.dashAskBox(r, w)...)
+	}
 	// The tab's body as the review screen's (dash_peek.go), when the change can be read:
 	// the room left less the 2 lines of enter's.
 	if body := c.peekBody(r, tab, w, max(c.dashRoom()-1, 3)); body != nil {

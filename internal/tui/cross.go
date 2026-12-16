@@ -218,7 +218,9 @@ type CrossModel struct {
 	wk         *webKeys   // the key screen of the browser's approvals (W)
 	dash       *DashModel // the dashboard (dash.go): nil till d opens it
 	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
-	enterTab  tabKind
+	enterTab tabKind
+	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
+	enterAsk  bool
 	help      bool
 	pick      *regPickState
 	mig       *migState
@@ -628,6 +630,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.peekTick(msg)
 	case peekOpenedMsg:
 		return c, c.peekOpened(msg)
+	case dashCanceledMsg:
+		return c, c.dashCanceled(msg)
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:
@@ -1019,6 +1023,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		c.resumeBG()
+		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
+		c.enterTab, c.enterAsk = tabOverview, false
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())

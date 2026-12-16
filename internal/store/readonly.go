@@ -113,7 +113,9 @@ var crossColumns = map[string][]string{
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
-	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at"},
+	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
+	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
+		"updated_at"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
@@ -323,7 +325,44 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		return out, err
 	}
 	out.Linked, out.LinkedFull = linked, full
+	reqs, err := crossRequests(ctx, tx)
+	if err != nil {
+		return out, err
+	}
+	out.Requests = reqs
 	return out, nil
+}
+
+// crossRequests are the newest requests to the agents (at most review.MaxCrossRequests),
+// each with its change's number and title and how many proposals tied to it wait for the
+// user (tui-redesign design-agent.md 4 章: the dashboard's section 4). The notes are cut
+// in the SQL; no proposal's body is read.
+func crossRequests(ctx context.Context, tx *sql.Tx) ([]review.CrossRequest, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("r.id", "64")+`, `+txt("r.change_id", "64")+`,
+  CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.title", "?1")+`,
+  `+txt("r.kind", "16")+`, `+txt("r.state", "16")+`, `+txt("r.note", "?1")+`, `+txt("r.result_note", "?1")+`,
+  CASE WHEN json_valid(r.threads) AND json_type(r.threads) = 'array' THEN json_array_length(r.threads) ELSE 0 END,
+  `+txt("r.created_at", "64")+`, `+txt("r.updated_at", "64")+`,
+  (SELECT count(*) FROM gh_replies g WHERE g.request_id = r.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
+    AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
+    AND g.accepted_at IS NULL)
+FROM agent_requests r JOIN changes c ON c.id = r.change_id ORDER BY r.rowid DESC LIMIT ?2`, maxCrossText, review.MaxCrossRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.CrossRequest
+	for rows.Next() {
+		var r review.CrossRequest
+		var created, updated string
+		if err := rows.Scan(&r.ID, &r.ChangeID, &r.PRNumber, &r.Title, &r.Kind, &r.State, &r.Note, &r.ResultNote,
+			&r.Threads, &created, &updated, &r.Waiting); err != nil {
+			return nil, err
+		}
+		r.CreatedAt, r.UpdatedAt = parseTime(created), parseTime(updated)
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // linkedPRs are the pull request numbers linked to an unclosed change (at most

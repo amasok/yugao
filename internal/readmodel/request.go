@@ -82,6 +82,57 @@ type RequestTaken struct {
 	ThreadsOmitted bool     `json:"threads_omitted,omitempty"`
 }
 
+// CrossRequest is a request to the agents as the dashboard shows it (section 4, design-agent.md
+// 4 章), made of a store's reading only to read (review.CrossRequest): its values checked.
+type CrossRequest struct {
+	ID, ChangeID string
+	PR           int
+	Title        termsafe.Text // the change's
+	// Kind is reply, fix, review or "?"; State queued, taken, done, failed, withdrawn,
+	// canceled or "?".
+	Kind, State string
+	// Note is the user's note, ResultNote the agent's own word (not checked by yugao).
+	Note, ResultNote     termsafe.Text
+	Threads              int
+	CreatedAt, UpdatedAt time.Time
+	// Waiting is how many proposals tied to it wait for the user.
+	Waiting int
+}
+
+// Open reports whether r is not ended (queued or taken).
+func (r CrossRequest) Open() bool {
+	return review.RequestState(r.State).Open()
+}
+
+// Stale reports whether r is taken and nothing moved for review.RequestStaleAfter at now
+// (maybe stuck: c cancels it).
+func (r CrossRequest) Stale(now time.Time) bool {
+	return review.Request{State: review.RequestState(r.State), UpdatedAt: r.UpdatedAt}.Stale(now)
+}
+
+// CrossRequestsOf are rs as shown: those of an id or a change not valid are left out.
+func CrossRequestsOf(rs []review.CrossRequest) []CrossRequest {
+	var out []CrossRequest
+	for _, r := range rs {
+		if len(out) >= review.MaxCrossRequests {
+			break
+		}
+		id, ch := termsafe.Visible(r.ID), termsafe.Visible(r.ChangeID)
+		if !review.ValidID(review.PrefixRequest, id) || !review.ValidID(review.PrefixChange, ch) {
+			continue
+		}
+		out = append(out, CrossRequest{ID: id, ChangeID: ch, PR: prNumber(r.PRNumber),
+			Title: termsafe.VisibleText(r.Title).Clip(review.MaxCrossText),
+			Kind:  oneOf(r.Kind, false, string(review.RequestReply), string(review.RequestFix), string(review.RequestReview)),
+			State: oneOf(r.State, false, string(review.RequestQueued), string(review.RequestTaken), string(review.RequestDone),
+				string(review.RequestFailed), string(review.RequestWithdrawn), string(review.RequestCanceled)),
+			Note:       termsafe.TextOf(r.Note).Clip(review.MaxCrossText),
+			ResultNote: termsafe.TextOf(r.ResultNote).Clip(review.MaxCrossText),
+			Threads:    count(r.Threads), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Waiting: count(r.Waiting)})
+	}
+	return out
+}
+
 // RequestUpdate is a request after it moved (finished or canceled).
 type RequestUpdate struct {
 	Request Request `json:"request"`

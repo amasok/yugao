@@ -72,7 +72,7 @@ type (
 func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	d := c.dash
 	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || !c.dashPreviewOn() || max(c.width, 20) < 60 ||
-		d.tab == tabOverview || d.pick != nil {
+		d.pick != nil {
 		return readmodel.DashRow{}, false
 	}
 	rows := c.dashRows()
@@ -80,7 +80,7 @@ func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 		return readmodel.DashRow{}, false
 	}
 	r := rows[d.cursor(rows)]
-	if !r.Imported() || !c.peekable(r.Key) {
+	if c.dashTabFor(r) == tabOverview || !r.Imported() || !c.peekable(r.Key) {
 		return readmodel.DashRow{}, false
 	}
 	return r, true
@@ -331,7 +331,7 @@ func (c *CrossModel) peekTyping() bool {
 func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 	// Only on the agent tab drawn, of a change the preview reads: else the keys are the
 	// dashboard's (a registers the repository started in).
-	if pr, ok := c.peekRow(); !ok || c.dash.tab != tabAgent || pr.ID() != r.ID() {
+	if pr, ok := c.peekRow(); !ok || c.dashTabFor(r) != tabAgent || pr.ID() != r.ID() {
 		return nil, false
 	}
 	pm := c.peekShown(r)
