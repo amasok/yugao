@@ -85,7 +85,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl   # GitHub の新着も�
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"review_requested","repo":"acme/web","number":318,"title":"Fix header layout","author":"bob","to":"team","team":"acme/frontend","summary":"レビューを頼まれました (チーム)"}
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"my_pr_activity","repo":"acme/api","number":61,"title":"Cap webhook retry","reviews":1,"comments":2,"summary":"自分の PR にレビュー 1・コメント 2"}
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"wait","retry_after_sec":1800,"summary":"GitHub の読みの上限です。1800 秒待ちます"}
-{"v":1,"cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.0_c0ffee12.7a7b7c7d7e7f.9","at":"2026-12-16T09:05:00Z","kind":"gap","repo":"acme/api","summary":"古い出来事は消えています。status を読み直してください"}
+{"v":1,"cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.4870_c0ffee12.7a7b7c7d7e7f.9","at":"2026-12-16T09:05:00Z","kind":"gap","repo":"acme/api","summary":"古い出来事は消えています。status を読み直してください"}
 ```
 
 - 欄は種類ごとに決まり、無い欄は出さない。`v` は行の形の版 (今は 1)。
@@ -96,7 +96,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl   # GitHub の新着も�
 
 ### 3.3 カーソル
 
-- 中を読まない前提の文字列。形は `e1_` のあとに、store ごとの `<鍵>.<epoch>.<seq>` を `_` でつないだもの (鍵の順)。`<鍵>` は登録の `scope` の sha256 の先頭 8 字 (16 進)。字は `[a-z0-9._]` だけ、8 KiB まで。合わない `--since` は「カーソルの形が違います」で終わる (終了コード 2)。
+- 中を読まない前提の文字列。形は `e1_` のあとに、store ごとの `<鍵>.<epoch>.<seq>` を `_` でつないだもの (鍵の順)。`<鍵>` は登録の `scope` を小文字にそろえてから sha256 にかけた先頭 8 字 (16 進)。字は `[a-z0-9._]` だけ、8 KiB まで。合わない `--since` は「カーソルの形が違います」で終わる (終了コード 2)。
 - 鍵でどのリポジトリの位置かを決め、epoch でその store が同じものかを決める。scope の名前そのものは入れない。
 - 行の `cursor` は「その行までを読んだ」位置。ほかの store の位置は、それまでに読んだ所のまま入る。最後の行の `cursor` を残せば、次はその続きから読める (同じ秒の出来事や時計のずれで取りこぼさない)。
 - 並べ方: store ごとの列は `seq` の順のまま崩さない。いくつかの store の列を、各列の先頭の `at` (同じなら鍵) で比べて 1 本に合わせる (k 本のマージ)。時計が戻って同じ store の中で `at` が逆になっても、`seq` の順は崩れず、途中でやめても取りこぼさない。
