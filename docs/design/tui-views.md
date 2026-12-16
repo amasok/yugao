@@ -32,13 +32,16 @@ TUI の画面は、列挙 `screen` と、`render`・`key`・`helpLines`・`shows
 
 ## 横断の画面のファイル
 
-`CrossModel` (横断の画面) は `view` の積み上げを使わず、次のファイルに分ける。
+`CrossModel` (横断の画面) は `view` の積み上げを使わない。ページはダッシュボード (`pageDash`、初めの画面) と、`R` のリポジトリの管理 (`pageRepos`、画面 1) の 2 つ。まとめの画面・1 つのリポジトリの画面 (画面 2) と、その段・畳み・`r`・`u` の絞り込みは tui-redesign 段階 12 で消した。
 
 | ファイル | 置くもの |
 |---|---|
 | `cross.go` | 型・作り方・読み込みと同期・`Update`・リポジトリの画面に入る・戻る・入った画面へのメッセージの受け渡し |
-| `cross_render.go` | 行 (`crossItem`・`layout`)・リポジトリの名前・行の文字・見出し・`render`・`frame`・`View` |
-| `cross_keys.go` | 画面のキー (`key`)・ページ送り・カーソルの保ち方 (`clamp`)・行の `enter`・登録を外す確認・入った画面へのキー (`innerKey`) |
-| `cross_filter.go` | 絞り込み (`/`・`r`・`u`) のキーと上の行、変更の行を絞る `changeRows`。行が合うかは `cross_sections.go` の `crossFilter` |
+| `cross_render.go` | 行 (`crossItem`・リポジトリの管理の行を並べる `layout`)・リポジトリの名前・見出し・`render`・`frame`・`View` |
+| `cross_keys.go` | 画面のキー (`key`)・ページ送り・カーソルの保ち方 (`clamp`)・行の `enter` (`enterItem`。ダッシュボードの行も使う)・登録を外す確認・入った画面へのキー (`innerKey`) |
+| `cross_filter.go` | リポジトリの管理の絞り込み (`/`) のキーと上の行、変更の行を集める `changeRows` |
+| `cross_repos.go` | リポジトリの管理 (画面 1) の行・キーと、ページの切り替え (`toPage`) |
+| `cross_repo.go` | 状態の行の確かめ (`enterState`: データなし・手元にない・版が違う) |
+| `dash*.go` | ダッシュボード (段・絞り込み・のぞき・承認・結果) |
 
-段・PR 予定・自分の PR・登録の選び方は、今までどおり `cross_sections.go`・`cross_planned.go`・`cross_mine.go`・`cross_pick.go` にある。
+PR 予定・自分の PR・登録の選び方は、今までどおり `cross_planned.go`・`cross_mine.go`・`cross_pick.go`・`cross_register.go` にある。
