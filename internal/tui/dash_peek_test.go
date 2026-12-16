@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"os"
 	"reflect"
 	"strings"
 	"sync/atomic"
@@ -167,5 +168,86 @@ func TestDashPeekOtherVersionAndRefused(t *testing.T) {
 	peekPress(c2, "k", "j")
 	if s := crossScreen(c2); !strings.Contains(s, "store の版が違います") {
 		t.Errorf("refused: no reason:\n%s", s)
+	}
+}
+
+// ctrl+e in e's input runs the editor; its end comes back to the preview's screen: the
+// text written is read back and the input takes keys again.
+func TestDashPeekEditorComesBack(t *testing.T) {
+	t.Parallel()
+	c, _, _ := peekDash(t, 120, 40)
+	peek := c.opt.Peek
+	tmp := t.TempDir()
+	var ended func(error) tea.Msg
+	c.opt.Peek = func(ctx context.Context, name string) (Options, func() error, error) {
+		o, cl, err := peek(ctx, name)
+		o.TempDir = tmp
+		o.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+			// As tea.ExecProcess: the program runs the editor and gives done's message to
+			// the view itself, not as one of the preview's screen.
+			if err := os.WriteFile(path, []byte("エディターで直した"), 0o600); err != nil {
+				t.Error(err)
+			}
+			ended = done
+			return nil
+		}
+		return o, cl, err
+	}
+	c.dash.tab = tabAgent
+	peekPress(c, "k", "j", "e", "ctrl+e")
+	if ended == nil {
+		t.Fatal("the editor was not run")
+	}
+	_, cmd := c.Update(ended(nil))
+	peekPump(c, cmd, 0)
+	in := c.peek.m.input
+	if in == nil || in.editing || in.body() != "エディターで直した" {
+		t.Fatalf("after the editor: input %+v", in)
+	}
+	if !c.peekTyping() {
+		t.Fatal("the input was closed")
+	}
+	if es, _ := os.ReadDir(tmp); len(es) != 0 {
+		t.Errorf("the editor's folder is left: %v", es)
+	}
+}
+
+// A row whose counts changed (a new proposal) is read again on the preview.
+func TestDashPeekReadsAgainOnNewCounts(t *testing.T) {
+	t.Parallel()
+	c, _, _ := peekDash(t, 120, 40)
+	c.dash.tab = tabAgent
+	peekPress(c, "k", "j")
+	pm := c.peek.m
+	if pm == nil || !strings.Contains(crossScreen(c), "止める側に倒す") {
+		t.Fatalf("not read:\n%s", crossScreen(c))
+	}
+	fq := pm.opt.Query.(*fakeQuery)
+	fq.write(theirID, func(ch *fakeChange) {
+		ch.drafts = append(ch.drafts, readmodel.DraftItem{Thread: "th_new", Kind: "line", Path: "a.go", Line: 4, Body: "新しい提案",
+			WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting"})
+	})
+	api := c.repos["api"]
+	api.TheirsOpen[0].Proposals = 2
+	c.repos["api"] = api
+	_, cmd := c.Update(crossAutoMsg{}) // any message: the row's counts are looked at
+	peekPump(c, cmd, 0)
+	if s := crossScreen(c); !strings.Contains(s, "新しい提案") {
+		t.Errorf("not read again:\n%s", s)
+	}
+}
+
+// The agent tab's keys work only on the preview drawn: narrowed under 60 columns, a
+// writes nothing.
+func TestDashPeekKeysOnlyWhenDrawn(t *testing.T) {
+	t.Parallel()
+	c, wr, _ := peekDash(t, 120, 40)
+	c.dash.tab = tabAgent
+	peekPress(c, "k", "j")
+	c.dash.preview, c.dash.previewSet = true, true
+	c.width = 59
+	peekPress(c, "a", "x")
+	if got := wr.got(); got != "" {
+		t.Errorf("wrote on a preview not drawn: %q", got)
 	}
 }

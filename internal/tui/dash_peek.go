@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"os"
 	"reflect"
 	"time"
 
@@ -47,6 +48,7 @@ type dashPeek struct {
 	opening     string
 	err, errKey string
 	stamp       string // the store's stamp when the change was read
+	rowMark     string // the row's counts then (peekRowMark)
 }
 
 type (
@@ -94,12 +96,14 @@ func (c *CrossModel) peekable(key string) bool {
 	return ok && cr.Status == readmodel.CrossOK && !cr.Bare && c.opt.Peek != nil
 }
 
-// peekSync is run after every message: the change of the row picked is read once the
-// cursor rested on it, and read again when its store changed.
-func (c *CrossModel) peekSync() tea.Cmd {
+// peekSync is run after every message (tick: the view's 2-second one): the change of the
+// row picked is read once the cursor rested on it, and read again when it changed.
+func (c *CrossModel) peekSync(tick bool) tea.Cmd {
 	p := &c.peek
 	r, ok := c.peekRow()
 	if !ok {
+		// Read again when the cursor comes back to a row (its wait may have been spent).
+		p.want = ""
 		return nil
 	}
 	want := r.Key + "\x00" + r.ChangeID
@@ -109,13 +113,30 @@ func (c *CrossModel) peekSync() tea.Cmd {
 		seq := p.seq
 		return tea.Tick(peekWait, func(time.Time) tea.Msg { return peekTickMsg{seq: seq} })
 	}
-	if pm := c.peekShown(r); pm != nil && c.opt.Stamp != nil && !c.isHere(r.Key) {
+	pm := c.peekShown(r)
+	if pm == nil {
+		return nil
+	}
+	// Read again when the row's counts changed (the repository started in is read by its
+	// own screen), or, every 2 seconds, when the store's stamp did (a message counts nothing).
+	again := false
+	if m := peekRowMark(r); m != p.rowMark {
+		p.rowMark, again = m, true
+	}
+	if tick && c.opt.Stamp != nil && !c.isHere(r.Key) {
 		if s := c.opt.Stamp(r.Key); s != p.stamp {
-			p.stamp = s
-			return c.peekWrap(pm.reload())
+			p.stamp, again = s, true
 		}
 	}
+	if again {
+		return c.peekWrap(pm.reload())
+	}
 	return nil
+}
+
+// peekRowMark is what row r counts of its change: read again when it changes.
+func peekRowMark(r readmodel.DashRow) string {
+	return fmt.Sprint(r.States, r.Drafts, r.Proposals, r.Many, r.Turn, r.Updated.UnixNano())
 }
 
 // peekTick reads the row picked when the cursor is still on it.
@@ -155,6 +176,14 @@ func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 	p := &c.peek
 	ctx, cancel := context.WithCancel(c.ctx)
+	if run := opt.RunEditor; run != nil {
+		// The editor's end (e's input, ctrl+e) comes back to this screen: Bubble Tea gives
+		// done's message to the program, not as a message of the preview's screen.
+		gen := p.gen
+		opt.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+			return run(path, func(err error) tea.Msg { return prevMsg{gen: gen, msg: done(err)} })
+		}
+	}
 	m := New(ctx, opt)
 	m.stack = []view{&listView{}, m.newTabs(tabOverview)}
 	p.key, p.m, p.cancel, p.close = key, m, cancel, closeFn
@@ -190,6 +219,9 @@ func (c *CrossModel) peekLoad(id string) tea.Cmd {
 	}
 	if c.opt.Stamp != nil && !c.isHere(p.key) {
 		p.stamp = c.opt.Stamp(p.key)
+	}
+	if r, ok := c.peekRow(); ok && r.Key == p.key && r.ChangeID == id {
+		p.rowMark = peekRowMark(r)
 	}
 	p.m.status, p.m.isErr = "", false
 	if t, ok := p.m.stack[len(p.m.stack)-1].(*tabsView); ok {
@@ -238,7 +270,13 @@ func (c *CrossModel) peekWrap(cmd tea.Cmd) tea.Cmd {
 func (c *CrossModel) gotPeek(msg prevMsg) tea.Cmd {
 	p := &c.peek
 	if msg.msg == nil || p.m == nil || msg.gen != p.gen {
+		if d, ok := msg.msg.(editorDoneMsg); ok {
+			os.RemoveAll(d.dir) // the editor's folder of a screen closed since
+		}
 		return nil
+	}
+	if in, ok := msg.msg.(prevMsg); ok { // (the editor's end, wrapped by peekStart)
+		return c.gotPeek(in)
 	}
 	if b, ok := msg.msg.(tea.BatchMsg); ok {
 		cmds := make([]tea.Cmd, len(b))
@@ -291,7 +329,9 @@ func (c *CrossModel) peekTyping() bool {
 
 // peekKey takes the agent tab's keys (a, e, x, ]p, [p) on the preview of the row picked.
 func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
-	if c.dash.tab != tabAgent || !c.dashPreviewOn() {
+	// Only on the agent tab drawn, of a change the preview reads: else the keys are the
+	// dashboard's (a registers the repository started in).
+	if pr, ok := c.peekRow(); !ok || c.dash.tab != tabAgent || pr.ID() != r.ID() {
 		return nil, false
 	}
 	pm := c.peekShown(r)

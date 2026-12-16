@@ -599,7 +599,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer c.mu.Unlock()
 	cmd := c.update(msg)
 	c.afterUpdate()
-	return c, tea.Batch(cmd, c.peekSync())
+	_, tick := msg.(crossTickMsg)
+	return c, tea.Batch(cmd, c.peekSync(tick))
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
