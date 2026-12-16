@@ -22,7 +22,7 @@ var (
 	tHistoryEmpty = i18n.New(" まだ移動していません", " no moves yet")
 	tHistoryGone  = i18n.New("  (もう開けません)", "  (cannot be opened any more)")
 
-	tHintG       = i18n.New("gg 先頭  gh 移動の履歴", "gg first  gh history")
+	tHintG       = i18n.New("gg 先頭  gh 移動の履歴  gt/gT 次・前のタブ", "gg first  gh history  gt/gT next/previous tab")
 	tHintBracket = i18n.New("]u 次の新しい返事  ]r 次の自分の返事待ち", "]u next new reply  ]r next awaiting you")
 	tHintBack    = i18n.New("[u 前の新しい返事  [r 前の自分の返事待ち", "[u previous new reply  [r previous awaiting you")
 	tHintColon   = i18n.New("  (enter で差分のその行へ・esc でやめる)", "  (enter goes to the diff's line, esc stops)")

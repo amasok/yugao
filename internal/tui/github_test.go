@@ -103,7 +103,9 @@ func TestHeadBehindOnScreen(t *testing.T) {
 	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
 	r.key("ctrl+r")
 	r.waitFor("(GitHub が先)")
-	r.waitFor("GitHub に手元にないコミットがあります。git pull --ff-only を次の場所で:")
+	// The overview's right column folds the line (overviewLines).
+	r.waitFor("GitHub に手元にないコミットがあります。git pull")
+	r.waitFor("を次の場所で:")
 	r.waitFor("/repo\n")
 }
 

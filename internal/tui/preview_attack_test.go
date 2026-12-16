@@ -273,7 +273,7 @@ func TestPreviewStaysResponsive(t *testing.T) {
 	r.openPreview("docs/d.md")
 	start := time.Now()
 	r.key("m")
-	r.waitFor("生の Markdown")
+	r.waitFor("原文で出します")
 	if d := time.Since(start); d > 2*time.Second {
 		t.Errorf("m took %v", d)
 	}

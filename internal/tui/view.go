@@ -69,10 +69,30 @@ type agentView interface {
 // top is the view on show.
 func (m *Model) top() view { return m.stack[len(m.stack)-1] }
 
-// onTop reports whether the view on show is a T.
+// onTop reports whether the view on show is a T: the review screen's tabs (tabs.go) show
+// the view of their tab, which is on show as well.
 func onTop[T view](m *Model) bool {
-	_, ok := m.top().(T)
+	_, ok := topAs[T](m)
 	return ok
+}
+
+// topAs is the view on show as a T (seen through the tabs, as onTop), ok false when it is
+// not one.
+func topAs[T view](m *Model) (T, bool) {
+	return asView[T](m.top())
+}
+
+// asView is v as a T, or the view of v's tab as a T when v is the tabs.
+func asView[T view](v view) (T, bool) {
+	if t, ok := v.(T); ok {
+		return t, true
+	}
+	if tabs, ok := v.(*tabsView); ok {
+		t, ok := tabs.inner().(T)
+		return t, ok
+	}
+	var zero T
+	return zero, false
 }
 
 // pushView opens v on top.
@@ -81,7 +101,7 @@ func (m *Model) pushView(v view) { m.stack = append(m.stack, v) }
 // viewOf is the topmost view of type T on the stack (the zero T: none).
 func viewOf[T view](m *Model) T {
 	for i := len(m.stack) - 1; i >= 0; i-- {
-		if v, ok := m.stack[i].(T); ok {
+		if v, ok := asView[T](m.stack[i]); ok {
 			return v
 		}
 	}

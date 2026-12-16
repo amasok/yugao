@@ -205,15 +205,16 @@ func TestRefreshError(t *testing.T) {
 	})
 	r.key("d")
 	time.Sleep(200 * time.Millisecond)
-	r.key("R", "q", "q")
+	r.key("R", "q") // q on the diff's tab leaves the review screen
 	r.waitFor("yugao ─ レビュー")
 }
 
 func cursorLines(s string) string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if strings.HasPrefix(l, "▌") {
-			out = append(out, strings.TrimSpace(l))
+		// The diff's rows are right of the file tree's │ (diff_tree.go).
+		if i := strings.Index(l, "▌"); i == 0 || (i > 0 && strings.HasSuffix(l[:i], "│")) {
+			out = append(out, strings.TrimSpace(l[i:]))
 		}
 	}
 	return strings.Join(out, "\n")
@@ -276,7 +277,7 @@ func TestRangeNotKeptAcrossChanges(t *testing.T) {
 	} else {
 		r.waitFor("まだエージェントに渡していない")
 	}
-	r.key("q", "q")
+	r.key("q") // q on the diff's tab leaves the review screen
 	r.waitFor("yugao ─ レビュー")
 	move := "k"
 	if first == "feat/y" {

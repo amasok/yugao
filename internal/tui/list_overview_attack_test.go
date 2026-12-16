@@ -175,7 +175,7 @@ func TestAttackOverviewSelection(t *testing.T) {
 	t.Parallel()
 	m := ovAttackModel(2)
 	o := m.oview
-	if m.top() != view(o) {
+	if tabs, ok := m.top().(*tabsView); !ok || tabs.inner() != view(o) {
 		t.Fatalf("top = %T", m.top())
 	}
 	press(m, "k")
@@ -389,7 +389,7 @@ func TestAttackOverviewShowsMD(t *testing.T) {
 	// m toggles the raw drawing of the overview, and stays on after a re-open.
 	m2 := ovAttackModel(1)
 	press(m2, "m")
-	if !rawMD[*overviewView](m2) {
+	if !m2.raw {
 		t.Error("m did not switch to raw")
 	}
 }

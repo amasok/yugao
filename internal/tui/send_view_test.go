@@ -99,7 +99,8 @@ func TestSendViewLines(t *testing.T) {
 	if got := v.keys(m); got != "y 承認して送る  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す  m 整形 / 生  j/k  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
-	all := strings.Join(v.lines(m, 100, 100), "\n")
+	// The raw text's marks are grey (rawStyle): the words are compared without the colors.
+	all := ansiStrip(strings.Join(v.lines(m, 100, 100), "\n"))
 	for _, want := range []string{"@me として送る", "[✓] a.go:3", "**直しました**", "生の文字で表示 (m で整形)", "レビューを頼む (0)"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("lines lack %q:\n%s", want, all)

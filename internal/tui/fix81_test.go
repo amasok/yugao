@@ -36,7 +36,7 @@ func TestTheirsAgentLineDraftOnDiffAndThread(t *testing.T) {
 	r.waitFor("◆ " + string(agent))
 	r.waitFor("ここは nil を見ていません")
 	assertNoControls(t, r.raw())
-	r.key("q")
+	r.key("1") // the overview's tab
 	r.waitFor("t スレッド一覧")
 
 	// The thread list shows its first line; the thread screen shows the body.
@@ -64,7 +64,7 @@ func TestTheirsLostLineDraftMarkedNotReached(t *testing.T) {
 	if threadMark(th) != "!" || stateWord(th) != "(届いていません)" {
 		t.Errorf("mark %q, state %q", threadMark(th), stateWord(th))
 	}
-	if s := rowsText(threadRows(th, true, 100)); !strings.Contains(s, "届いていません") || strings.Contains(s, "未送信") {
+	if s := rowsText(threadRows(0, th, true, 100)); !strings.Contains(s, "届いていません") || strings.Contains(s, "未送信") {
 		t.Errorf("folded row %q", s)
 	}
 }

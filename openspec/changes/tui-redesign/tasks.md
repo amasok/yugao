@@ -27,13 +27,13 @@
 
 ## 3. タブの枠と概要・差分 (TUI)
 
-- [ ] 3.1 `internal/tui/tabs.go` (新): `tabsView` (`view`・`mdView`・`underView`)。中に `overviewView`・`diffView`/`filesView` を包むタブと、灰色のタブ (コメント・openspec・agent は段階 4・5・9 で中身)。`1`〜`5`・`gt`/`gT`・見出しの数
-- [ ] 3.2 `internal/tui/overview.go`: 概要のタブの左右の配置 (design-review.md 2 章)。PR の説明は `pr_snapshots` の題と説明を `mdrender` で
-- [ ] 3.3 `internal/tui/diff.go`: ファイルの木を常に出す (幅 100 未満は `t`)、コメントの線の形 (下書き `┃`・GitHub `│`・提案 `◆`)、スレッドの見出しに役と状態
-- [ ] 3.4 `internal/tui/markdown.go`: `m` をプロセスで 1 つの設定にする (`rawMD[T]` を `Model.raw` に)。原文の記号を灰色にする `rawStyle` (termsafe を通した文だけを受ける)
-- [ ] 3.5 `internal/tui/list.go`・`cross_keys.go` の「概要を開く」所を `tabsView` を積むように。概要の GitHub のスレッドの一覧 (`j`/`k` → `enter` で対応の画面) と返信・レビューを送る画面への道は、段階 4 でコメントのタブができるまで今のまま残す
+- [x] 3.1 `internal/tui/tabs.go` (新): `tabsView` (`view`・`mdView`・`underView`)。中に `overviewView`・`diffView`/`filesView` を包むタブと、灰色のタブ (コメント・openspec・agent は段階 4・5・9 で中身)。`1`〜`5`・`gt`/`gT`・見出しの数
+- [x] 3.2 `internal/tui/overview.go`: 概要のタブの左右の配置 (design-review.md 2 章)。PR の説明は `pr_snapshots` の題と説明を `mdrender` で
+- [x] 3.3 `internal/tui/diff.go`: ファイルの木を常に出す (幅 100 未満は `t`)、コメントの線の形 (下書き `┃`・GitHub `│`・提案 `◆`)、スレッドの見出しに役と状態
+- [x] 3.4 `internal/tui/markdown.go`: `m` をプロセスで 1 つの設定にする (`rawMD[T]` を `Model.raw` に)。原文の記号を灰色にする `rawStyle` (termsafe を通した文だけを受ける)
+- [x] 3.5 `internal/tui/list.go`・`cross_keys.go` の「概要を開く」所を `tabsView` を積むように。概要の GitHub のスレッドの一覧 (`j`/`k` → `enter` で対応の画面) と返信・レビューを送る画面への道は、段階 4 でコメントのタブができるまで今のまま残す
 - [x] 3.5b 概要の結び付けのキー `L` を `B` に移す (`overview.go`・`github.go`。`L` は「進む」)。ヘルプと `docs/tui.md` (段階 2 で `L` が「進む」になったので、そこで済ませた)
-- [ ] 3.6 テスト: タブの切り替えと履歴、見出しの数、狭い幅、原文の色が元の文のエスケープを含まない (`ESC` を含むコメント)
+- [x] 3.6 テスト: タブの切り替えと履歴、見出しの数、狭い幅、原文の色が元の文のエスケープを含まない (`ESC` を含むコメント)
 
 ## 4. コメントのタブとスレッドを開いた画面 (TUI)
 

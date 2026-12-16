@@ -19,5 +19,7 @@ func TestAttackBigDiffTold(t *testing.T) {
 	r := start(t, f.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("git を読めません: 差分が大きすぎるので読みません (16 MiB・20 万行まで)。git diff で見てください")
+	// The overview's right column folds the line (overviewLines).
+	r.waitFor("git を読めません: 差分が大きすぎるので読みません (16 MiB・20")
+	r.waitFor("git diff で見てください")
 }

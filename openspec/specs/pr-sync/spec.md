@@ -51,7 +51,7 @@ yugao は、ローカルの変更と PR の結び付き (`owner/name`・PR の�
 
 #### Scenario: DB の PR の番号が書き換えられた
 - **WHEN** `published` の変更の `pr_number` と `repo_meta` を、別のリポジトリの PR を指すように DB で直に書き換えてから TUI を起動する
-- **THEN** その変更は取り込まれず、偽の GitHub にその PR の問い合わせは届かず、「PR の結び付きが確かめられません。概要の L で結び直してください」と出る
+- **THEN** その変更は取り込まれず、偽の GitHub にその PR の問い合わせは届かず、「PR の結び付きが確かめられません。概要の B で結び直してください」と出る
 
 #### Scenario: 第 1 段階で出した PR
 - **WHEN** 第 1 段階で PR を出した変更のある store を移行して TUI を起動する

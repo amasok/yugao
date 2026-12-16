@@ -130,6 +130,11 @@ type Model struct {
 
 	mdr *mdrender.Renderer
 	md  mdState
+	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
+	// and preview (openspec/changes/tui-redesign design-review.md 8 章). pubRaw is the PR's
+	// confirmation's own (a confirmation keeps its own choice).
+	raw    bool
+	pubRaw bool
 
 	gh      ghState           // the pull requests (github.go)
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
@@ -336,10 +341,10 @@ func (m *Model) reload() tea.Cmd {
 	return tea.Batch(m.loadBoard(), m.loadOverview())
 }
 
-// open opens the change id's overview.
+// open opens the change id's review screen (tabs.go) on its overview's tab.
 func (m *Model) open(id string) tea.Cmd {
 	cmd := m.enter(id)
-	m.pushView(m.oview)
+	m.pushView(m.newTabs(tabOverview))
 	return cmd
 }
 
@@ -364,7 +369,7 @@ func (m *Model) enter(id string) tea.Cmd {
 func (m *Model) setStatus(s string) { m.status, m.isErr = s, false }
 
 func (m *Model) setErr(err error) {
-	// The domain's words for linking name the old key (L): the TUI's key is B now.
+	// The domain's words for linking say "the TUI's B": on the TUI, the screen B is on is named.
 	switch {
 	case errors.Is(err, review.ErrLinkUnverified):
 		m.status, m.isErr = tErrLinkUnverified.In(m.lang), true

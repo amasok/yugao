@@ -1,0 +1,190 @@
+package tui
+
+// The review screen's tabs (openspec/changes/tui-redesign design-review.md 1 章): one view on
+// the stack, which shows the view of its tab. Changing the tab does not grow the stack; the
+// history (nav.go) records it, as the place on show changes. The overview's tab shows the
+// Model's oview, the diff's its dview; the comments', openspec's and agent's are grey until
+// they have their content (tasks.md stages 4, 5 and 9).
+
+import (
+	"strings"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// tabKind is a tab of the review screen, in the order of their keys 1 to 5.
+type tabKind int
+
+const (
+	tabOverview tabKind = iota
+	tabComments
+	tabDiff
+	tabSpec
+	tabAgent
+	tabCount
+)
+
+// tabNames are the tabs' headings, and tabShort the short ones of a width under 100.
+var (
+	tabNames = [tabCount]i18n.Text{tTabOverview, tTabComments, tTabDiff, tTabSpec, tTabAgent}
+	tabShort = [tabCount]i18n.Text{tTabOverviewShort, tTabCommentsShort, tTabDiffShort, tTabSpecShort, tTabAgentShort}
+)
+
+// tabOpen reports whether tab k has its content: the others are grey and are not gone to.
+func tabOpen(k tabKind) bool { return k == tabOverview || k == tabDiff }
+
+// tabsView is the review screen (a view, an mdView, an underView and an agentView, view.go):
+// the tab on show and the views of the tabs.
+type tabsView struct {
+	cur  tabKind
+	ov   *overviewView
+	diff *diffView
+}
+
+// newTabs is the open change's review screen on tab cur.
+func (m *Model) newTabs(cur tabKind) *tabsView {
+	return &tabsView{cur: cur, ov: m.oview, diff: m.dview}
+}
+
+// inner is the view of the tab on show.
+func (t *tabsView) inner() view {
+	if t.cur == tabDiff {
+		return t.diff
+	}
+	return t.ov
+}
+
+func (*tabsView) asksAgent() {}
+
+func (t *tabsView) title(m *Model) string { return t.inner().title(m) }
+
+func (t *tabsView) keys(m *Model) string { return t.inner().keys(m) }
+
+func (t *tabsView) help(m *Model) []string {
+	return append([]string{tTabsHelp.In(m.lang)}, t.inner().help(m)...)
+}
+
+// tabsHead is how many lines the tabs' heading takes above the tab's view.
+const tabsHead = 2
+
+func (t *tabsView) lines(m *Model, w, room int) []string {
+	return append(t.bar(m, w), t.inner().lines(m, w, max(room-tabsHead, 1))...)
+}
+
+// under is the diff's rows kept in sight under the input (none on the overview's tab).
+func (t *tabsView) under(m *Model, w, room int) []string {
+	if u, ok := t.inner().(underView); ok {
+		return u.under(m, w, room)
+	}
+	return nil
+}
+
+// showsMD: the tab's view draws Markdown, and with the input open only the one kept in
+// sight under it (as Model.showsMD asks of the screen on show).
+func (t *tabsView) showsMD(m *Model) bool {
+	in := t.inner()
+	if m.input != nil {
+		if _, ok := in.(underView); !ok {
+			return false
+		}
+	}
+	if v, ok := in.(mdView); ok {
+		return v.showsMD(m)
+	}
+	return false
+}
+
+func (t *tabsView) key(m *Model, s string) tea.Cmd {
+	switch s {
+	case "1", "2", "3", "4", "5":
+		return t.switchTo(m, tabKind(s[0]-'1'))
+	case "gt":
+		return t.step(m, 1)
+	case "gT":
+		return t.step(m, -1)
+	}
+	return t.inner().key(m, s)
+}
+
+// switchTo shows tab k: a grey one is not gone to. The diff is read when its tab opens (as
+// d did).
+func (t *tabsView) switchTo(m *Model, k tabKind) tea.Cmd {
+	if !tabOpen(k) {
+		m.setStatus(tTabLater.In(m.lang))
+		return nil
+	}
+	if k == t.cur {
+		return nil
+	}
+	t.cur = k
+	if k == tabDiff {
+		return tea.Batch(m.loadGit(false), m.loadRange(false))
+	}
+	return nil
+}
+
+// step goes to the next tab with content in the direction dir, round.
+func (t *tabsView) step(m *Model, dir int) tea.Cmd {
+	k := t.cur
+	for range tabCount {
+		k = (k + tabKind(dir) + tabCount) % tabCount
+		if tabOpen(k) {
+			return t.switchTo(m, k)
+		}
+	}
+	return nil
+}
+
+// tabCounts are the numbers by the headings (-1: none): the comments' are the threads and
+// the comments on no line, the diff's its files (design-review.md 1 章).
+func (m *Model) tabCounts() [tabCount]int {
+	c := [tabCount]int{-1, -1, -1, -1, -1}
+	if m.ov != nil {
+		c[tabComments] = len(m.ov.Threads)
+	}
+	if m.diff != nil {
+		c[tabDiff] = len(m.diff.Files)
+	}
+	return c
+}
+
+// bar is the tabs' heading and the rule under it: the tab on show reversed, the grey tabs
+// dim; under a width of 100 the short headings.
+func (t *tabsView) bar(m *Model, w int) []string {
+	wide := w >= navWide
+	counts := m.tabCounts()
+	var parts []string
+	for k := range tabCount {
+		var label string
+		if wide {
+			label = itoa(int(k)+1) + " " + tabNames[k].In(m.lang)
+			if counts[k] >= 0 {
+				label += " " + itoa(counts[k])
+			}
+		} else {
+			label = itoa(int(k)+1) + tabShort[k].In(m.lang)
+			if counts[k] >= 0 {
+				label += itoa(counts[k])
+			}
+		}
+		switch {
+		case k == t.cur:
+			label = stCursor.Render(label)
+		case !tabOpen(k):
+			label = stDim.Render(label)
+		}
+		parts = append(parts, label)
+	}
+	sep := " "
+	if wide {
+		sep = stDim.Render(" │ ")
+	}
+	left := " " + strings.Join(parts, sep)
+	hint := tTabsHintTiny.In(m.lang)
+	if wide {
+		hint = tTabsHint.In(m.lang)
+	}
+	return []string{spread(left, stDim.Render(hint), w-1), rule("", w-1)}
+}

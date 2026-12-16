@@ -130,7 +130,7 @@ func TestNavKeepsAHundred(t *testing.T) {
 	m, _ := navModel(t, q)
 	typ(m, "enter")
 	for i := 0; i < 80; i++ {
-		typ(m, "d", "esc")
+		typ(m, "d", "1") // the diff's tab and back to the overview's
 	}
 	if n := len(m.nav.places); n != navMax || m.nav.pos != navMax-1 {
 		t.Fatalf("places %d pos %d", n, m.nav.pos)

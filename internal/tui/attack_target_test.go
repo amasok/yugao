@@ -307,6 +307,6 @@ func TestHeadBranchDeleted(t *testing.T) {
 	r.key("d")
 	// The diff is read by oid, so a deleted branch name does not stop it.
 	r.waitFor("a.go (1/1)")
-	r.key("j", "V", "j", "esc", "q", "C")
+	r.key("j", "V", "j", "esc", "1", "C") // 1: the overview's tab
 	r.waitFor("全体のコメント")
 }

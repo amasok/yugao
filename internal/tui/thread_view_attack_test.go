@@ -506,13 +506,18 @@ func TestAttackShowsMDUnderInput(t *testing.T) {
 	}
 }
 
-// Raw/drawn Markdown is per screen: m on the response screen does not change the thread screen.
-func TestAttackRawToggleIsPerScreen(t *testing.T) {
+// Raw/drawn Markdown is one choice in the process (design-review.md 8 章): m on the response
+// screen is the thread screen's and the overview's too; the PR's confirmation keeps its own.
+func TestAttackRawToggleIsOneInTheProcess(t *testing.T) {
 	t.Parallel()
 	m := responseModel()
 	m.openThread("th_ghfirst0001")
 	keyCmd(m, "m")
-	if !rawMD[*responseView](m) || rawMD[*threadView](m) {
-		t.Errorf("raw: response %v thread %v", rawMD[*responseView](m), rawMD[*threadView](m))
+	if !m.raw || m.pubRaw {
+		t.Errorf("raw %v, the confirmation's %v", m.raw, m.pubRaw)
+	}
+	keyCmd(m, "m")
+	if m.raw {
+		t.Error("m twice left it raw")
 	}
 }

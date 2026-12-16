@@ -48,21 +48,28 @@ func TestCrossBackFromOverviewToScreen2(t *testing.T) {
 	}
 }
 
-// From the diff, esc goes back to the overview (one at a time); from there to screen 2.
-func TestCrossBackFromDiffToOverview(t *testing.T) {
+// The diff is a tab of the review screen: esc on it leaves the review screen, back to screen
+// 2 (design.md 3.1); a range begun is ended first, and 1 goes back to the overview's tab.
+func TestCrossBackFromDiffTab(t *testing.T) {
 	t.Parallel()
 	c, _ := screen2In(t)
 	crossPress(c, "d")
 	if c.inner == nil || !onTop[*diffView](c.inner) {
 		t.Fatalf("d did not open the diff: %T", c.inner.top())
 	}
-	crossPress(c, "esc")
+	crossPress(c, "1")
 	if c.inner == nil || !onTop[*overviewView](c.inner) {
-		t.Fatalf("esc on the diff: inner %v", c.inner)
+		t.Fatalf("1 on the diff: inner %v", c.inner)
+	}
+	crossPress(c, "d")
+	c.inner.dview.anchor = 0 // a range begun
+	crossPress(c, "esc")
+	if c.inner == nil || !onTop[*diffView](c.inner) || c.inner.dview.anchor >= 0 {
+		t.Fatalf("esc with a range left the diff")
 	}
 	crossPress(c, "esc")
 	if c.inner != nil {
-		t.Error("esc on the overview did not go back")
+		t.Error("esc on the diff's tab did not go back")
 	}
 }
 
