@@ -143,6 +143,9 @@ func (r *crossRun) toOther() {
 	r.key("g")
 	r.key("1") // section 1: the others' pull requests
 	r.waitFor("Fix parser")
+	// enter on a row whose repository has not been read only says it is being read: the
+	// dashboard shows no mark of that, so the view is asked.
+	r.waitRead()
 }
 
 // (1) No data: y makes .git/yugao/yugao.db and the change is theirs; n makes nothing.
