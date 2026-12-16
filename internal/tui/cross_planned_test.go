@@ -51,10 +51,11 @@ func plannedFolder(t *testing.T) (*crossFolder, CrossOptions) {
 // them is on the same row) and waits until its row has want. It first waits until nothing
 // on the view is being read: enter on a planned branch whose repository has not been read
 // yet only says it is being read (askPlanned), and the planned rows can show before the
-// repository's reading comes back on a busy machine (#149).
+// repository's reading comes back on a busy machine (#149). The dashboard shows no mark
+// of a reading, so the view itself is asked (waitRead).
 func (r *crossRun) cursorTo(want string, keys ...string) {
 	r.t.Helper()
-	r.waitUntil("every reading back", screenWait, func(s string) bool { return !strings.Contains(s, "読んでいます…") })
+	r.waitRead()
 	r.key(keys...)
 	r.waitUntil("the cursor on "+want, screenWait, func(s string) bool {
 		for _, l := range strings.Split(s, "\n") {
@@ -64,6 +65,39 @@ func (r *crossRun) cursorTo(want string, keys ...string) {
 		}
 		return false
 	})
+}
+
+// waitRead waits until the registration and every registered repository have been read at
+// least once (a reading again may run: what the view shows of it is the last one).
+func (r *crossRun) waitRead() {
+	r.t.Helper()
+	r.waitModel("every repository read", func(c *CrossModel) bool {
+		if !c.regOK {
+			return false
+		}
+		for _, x := range c.reg.Repos {
+			if _, ok := c.repos[x.RepoKey()]; !ok {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// waitModel waits until ok holds of the view (under its lock), or fails.
+func (r *crossRun) waitModel(what string, ok func(*CrossModel) bool) {
+	r.t.Helper()
+	deadline := time.Now().Add(screenWait)
+	for time.Now().Before(deadline) {
+		r.c.mu.Lock()
+		done := ok(r.c)
+		r.c.mu.Unlock()
+		if done {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("the view did not come to %s in %v:\n%s", what, screenWait, r.screen())
 }
 
 // toPlanned opens the dashboard's section 3 and puts the cursor on the planned branch row

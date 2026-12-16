@@ -17,6 +17,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/github"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
@@ -543,7 +544,17 @@ func TestCrossMineAttackConcurrentRace(t *testing.T) {
 	opt.PlannedPoll = 15 * time.Millisecond
 	r := startDash(t, opt)
 	r.waitFor("yugao ─ ダッシュボード")
+	// g reads GitHub (Auto is off), then both readings are waited for: 自分の PR shows a
+	// pull request only once its repository's store says it is not linked (UnlinkedMine).
 	r.key("g")
+	r.waitModel("GitHub and the repository read", func(c *CrossModel) bool {
+		for _, x := range c.repos {
+			if x.Status == readmodel.CrossOK {
+				return c.others != nil
+			}
+		}
+		return false
+	})
 	r.key("2")
 	r.waitFor("Concurrent PR")
 
