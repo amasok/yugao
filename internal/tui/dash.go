@@ -39,7 +39,8 @@ type DashModel struct {
 	off   int
 	// preview: p shows or hides it; till then, it is shown on a screen 100 wide or more.
 	preview, previewSet bool
-	pending             string // "]" or "[" waiting for u or r or for t or T
+	pending             string // "]" or "[" waiting for u or r, "g" for t or T
+	gSeq                int    // which g is waited after (dashGMsg)
 	// filters are each section's condition (dash_filter.go), kept in the process only; the
 	// repository the TUI started in is repo:<it> in each at first.
 	filters map[readmodel.DashSection]dashFilter
@@ -221,6 +222,7 @@ func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
+	c.enterTab = tabOverview
 	rows := c.dashRows()
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {
@@ -232,6 +234,9 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		case p == "g" && (s == "t" || s == "T"):
 			c.dashTabStep(s == "t")
 			return nil
+		case p == "g":
+			// g alone: GitHub read again, then the key as it is.
+			return tea.Batch(c.dashReadGitHub(), c.dashKey(s))
 		}
 	}
 	move := func(i int) {
@@ -273,10 +278,12 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "home":
 		move(0)
 	case "g":
-		// GitHub read again (60 seconds apart), as on the other pages; t or T next changes
-		// the preview's tab (gt, gT).
+		// GitHub read again (60 seconds apart), as on the other pages, unless t or T comes
+		// next, changing the preview's tab (gt, gT): the next key, or a moment after.
 		d.pending = "g"
-		return tea.Batch(c.readOthers(true), c.syncOwn(true))
+		d.gSeq++
+		seq := d.gSeq
+		return tea.Tick(dashGWait, func(time.Time) tea.Msg { return dashGMsg{seq: seq} })
 	case "G", "end":
 		move(len(rows) - 1)
 	case "ctrl+d", "ctrl+f":
@@ -308,6 +315,27 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		return c.dashEnter(rows[cur])
 	}
 	return nil
+}
+
+// dashGWait is how long g waits for t or T before reading GitHub again.
+const dashGWait = 300 * time.Millisecond
+
+// dashGMsg is the end of g's wait (seq: which g's).
+type dashGMsg struct{ seq int }
+
+// dashReadGitHub reads GitHub again (60 seconds apart), as on the other pages.
+func (c *CrossModel) dashReadGitHub() tea.Cmd {
+	return tea.Batch(c.readOthers(true), c.syncOwn(true))
+}
+
+// dashGDone is g's wait over: GitHub read again when no key came since.
+func (c *CrossModel) dashGDone(msg dashGMsg) tea.Cmd {
+	d := c.dash
+	if d == nil || d.pending != "g" || d.gSeq != msg.seq {
+		return nil
+	}
+	d.pending = ""
+	return c.dashReadGitHub()
 }
 
 // dashTo shows section sec, its rows put in order again.

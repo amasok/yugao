@@ -33,7 +33,7 @@ var dashIs = []string{"new", "unreplied", "waiting", "fixed", "draft", "closed"}
 
 // dashLoginRe is a GitHub login; dashTeamRe a team as @org/team.
 var (
-	dashLoginRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38})$`)
+	dashLoginRe = regexp.MustCompile(`^[a-z0-9](?:[a-z0-9-]{0,38})(?:\[bot\])?$`)
 	dashTeamRe  = regexp.MustCompile(`^@[a-z0-9][a-z0-9-]{0,38}/[a-z0-9._-]{1,100}$`)
 	dashKeyRe   = regexp.MustCompile(`^[a-z]+$`) // a word's key: repo, to, author, is or not known
 )
@@ -96,16 +96,35 @@ func (d *DashModel) setRepoAll(key string) {
 	}
 }
 
-// dropRepos takes the repositories not kept off every section's condition; it reports
-// whether a section was narrowed to one of them alone (now every repository).
-func (d *DashModel) dropRepos(keep func(string) bool) bool {
-	gone := false
+// filterRepos are the repositories of every section's condition.
+func (d *DashModel) filterRepos() []string {
+	var out []string
+	for _, s := range readmodel.DashSections {
+		for _, k := range d.filters[s].repos {
+			if !slices.Contains(out, k) {
+				out = append(out, k)
+			}
+		}
+	}
+	return out
+}
+
+// dropRepos takes the repositories not kept off every section's condition; gone is the
+// first one a section was narrowed to alone (now every repository's), "" none.
+func (d *DashModel) dropRepos(keep func(string) bool) (gone string) {
 	for _, s := range readmodel.DashSections {
 		f := d.filters[s].clone()
 		n := len(f.repos)
-		f.repos = slices.DeleteFunc(f.repos, func(k string) bool { return !keep(k) })
-		if n > 0 && len(f.repos) == 0 {
-			gone = true
+		var dropped []string
+		f.repos = slices.DeleteFunc(f.repos, func(k string) bool {
+			if !keep(k) {
+				dropped = append(dropped, k)
+				return true
+			}
+			return false
+		})
+		if n > 0 && len(f.repos) == 0 && gone == "" {
+			gone = dropped[0]
 		}
 		d.filters[s] = f
 	}
@@ -269,9 +288,8 @@ func (c *CrossModel) filterWords(f dashFilter) string {
 // owner/name or a key (case ignored).
 func (c *CrossModel) reposNamed(word string) []string {
 	var out []string
-	for _, r := range c.reg.Repos {
-		k := r.RepoKey()
-		if strings.EqualFold(c.repoLabel(k, ""), word) && !slices.Contains(out, k) {
+	for _, k := range c.pickRepoKeys() {
+		if (strings.EqualFold(c.repoWord(k), word) || strings.EqualFold(c.repoLabel(k, ""), word)) && !slices.Contains(out, k) {
 			out = append(out, k)
 		}
 	}
@@ -281,6 +299,21 @@ func (c *CrossModel) reposNamed(word string) []string {
 	for _, r := range c.reg.Repos {
 		k := r.RepoKey()
 		if (strings.EqualFold(r.Name, word) || strings.EqualFold(r.GitHub, word) || k == word) && !slices.Contains(out, k) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// pickRepoKeys are the repositories a condition can name: the registered ones, and the one
+// started in when it is not registered.
+func (c *CrossModel) pickRepoKeys() []string {
+	var out []string
+	if c.opt.Here != nil && c.opt.Here.Key != "" {
+		out = append(out, c.opt.Here.Key)
+	}
+	for _, r := range c.reg.Repos {
+		if k := r.RepoKey(); !slices.Contains(out, k) {
 			out = append(out, k)
 		}
 	}
@@ -468,13 +501,7 @@ func (c *CrossModel) pickOpts(p *dashPick, col int, base []readmodel.DashRow) []
 	}
 	switch col {
 	case 0:
-		seen := map[string]bool{}
-		for _, r := range c.reg.Repos {
-			k := r.RepoKey()
-			if seen[k] {
-				continue
-			}
-			seen[k] = true
+		for _, k := range c.pickRepoKeys() {
 			g := p.f.clone()
 			g.repos = []string{k}
 			opts = append(opts, pickOpt{val: k, label: c.repoWord(k), n: count(g)})

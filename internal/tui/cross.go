@@ -646,9 +646,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
 		goneLabel := c.repoLabel(c.fRepo, "")
-		goneDash := ""
+		goneDash := map[string]string{}
 		if c.dash != nil {
-			goneDash = c.repoLabel(c.dash.oneRepo(), "")
+			for _, k := range c.dash.filterRepos() {
+				goneDash[k] = c.repoLabel(k, "")
+			}
 		}
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
 		c.hereReg = msg.hereReg
@@ -674,10 +676,12 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
 			}
 		}
-		if d := c.dash; d != nil && d.dropRepos(func(k string) bool { return keys[k] || c.isHere(k) }) {
-			// The registration of the repositories a section was narrowed to is gone: every
-			// repository's.
-			c.setStatus(tDashRepoGone.F(c.lang, goneDash))
+		if d := c.dash; d != nil {
+			if gone := d.dropRepos(func(k string) bool { return keys[k] || c.isHere(k) }); gone != "" {
+				// The registration of the repositories a section was narrowed to is gone:
+				// every repository's.
+				c.setStatus(tDashRepoGone.F(c.lang, goneDash[gone]))
+			}
 		}
 		if c.page == pageRepo && !keys[c.pageKey] {
 			// Screen 2's registration is gone: screen 1, and why.
@@ -692,6 +696,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		c.clamp()
 		return c, tea.Batch(c.readAll(), again, c.readPlanned(), startWT)
+	case dashGMsg:
+		return c, c.dashGDone(msg)
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		var plan tea.Cmd
