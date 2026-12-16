@@ -165,6 +165,36 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 	r.waitFor("範囲: [全体]")
 }
 
+// The fix commits' diff seen again in the review screen's diff tab (F, then H back, esc,
+// 3): esc leaves the range and stays in the tabs, not back to the list.
+func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
+	t.Parallel()
+	f := newRangeFixture(t)
+	r := start(t, f.options())
+	r.waitFor("feat/x")
+	r.key("enter")
+	r.waitFor("M a.go")
+	r.key("ctrl+r")
+	r.waitFor("fix fifteen")
+	r.key("t")
+	r.waitFor("スレッド (2)")
+	r.key("j", "enter")
+	r.waitFor("F 修正コミットの差分")
+	r.key("F")
+	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.key("H")
+	r.waitFor("F 修正コミットの差分")
+	r.key("esc")
+	r.waitFor("1 概要")
+	r.key("3")
+	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.key("esc")
+	r.waitFor("範囲: [全体]")
+	if s := r.screen(); !strings.Contains(s, "1 概要") {
+		t.Fatalf("esc on the fix commits in the diff tab left the review screen:\n%s", s)
+	}
+}
+
 // The fix commit's subject shows on the fix commits' diff when the commits are read after
 // that diff (review L1): the rows are made again then.
 func TestFixSubjectAfterCommitsRead(t *testing.T) {

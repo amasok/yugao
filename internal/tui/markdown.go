@@ -62,8 +62,8 @@ type mdState struct {
 
 // toggleRaw switches the screens between the drawn and the raw Markdown (m). The choice is
 // one in the process (Model.raw, openspec/changes/tui-redesign design-review.md 8 章): every
-// tab and preview shows the same. The confirmations before sending keep their own
-// (raw first, design.md 7.1) and do not come here.
+// tab and preview shows the same. The confirmations before sending keep their own choice
+// (pubView's pubRaw, the send screens' drawn; stage 6 remakes them) and do not come here.
 func toggleRaw(m *Model) {
 	m.raw = !m.raw
 	m.setStatus(rawWord(m, m.raw))

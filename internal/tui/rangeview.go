@@ -215,7 +215,9 @@ func (m *Model) leaveFixes() tea.Cmd {
 	m.dview.rng = rangeState{mode: b.mode, diff: b.diff, key: b.key}
 	m.dview.file, m.dview.cursor, m.dview.off, m.dview.anchor = b.file, b.cursor, b.off, -1
 	m.dview.clamp(m)
-	if b.pop {
+	// Only the diff F pushed on its own goes away: the same diff seen again in the review
+	// screen's tab (the history) keeps the tabs.
+	if b.pop && m.top() == view(m.dview) {
 		m.pop()
 	}
 	return m.loadRange(false)

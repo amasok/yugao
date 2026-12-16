@@ -209,6 +209,10 @@ func TestRawStyleHasNoEscapeOfTheText(t *testing.T) {
 		if rest := sgr.ReplaceAllString(s, ""); strings.ContainsAny(rest, "\x1b\u009b\x07") {
 			t.Errorf("%s: an escape of the text's own: %q", what, rest)
 		}
+		// The text's own SGR (red) is not left either: yugao's grey is the only color.
+		if strings.Contains(s, "\x1b[31m") {
+			t.Errorf("%s: the text's own color is left: %q", what, s)
+		}
 		if !strings.Contains(s, stDim.Render("#")) || !strings.Contains(s, stDim.Render(">")) || !strings.Contains(s, stDim.Render("`")) {
 			t.Errorf("%s: the marks are not grey: %q", what, s)
 		}
