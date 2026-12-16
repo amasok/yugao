@@ -16,7 +16,8 @@ import (
 type ThreadMark struct {
 	ThreadID ThreadID
 	// SeenAt is when the user last opened the thread (this computer's clock; zero: never
-	// recorded, so the comments' seen decides).
+	// recorded, so the comments' seen decides; on a local thread, the agent's word after
+	// the user's last one).
 	SeenAt time.Time
 	// TouchedOID is the newest commit that changed the thread's lines ("" for none), and
 	// TouchedSeen whether the user looked at it since.
@@ -138,12 +139,18 @@ func ThreadStatus(th Thread, comments []Comment, mark ThreadMark, viewer, prAuth
 		s.Fixed, s.FixedSeen, s.TouchedOID = true, mark.TouchedSeen, mark.TouchedOID
 	}
 	if !th.IsGitHub() {
-		for _, c := range comments {
-			if c.State == Draft || !c.Author.IsAgent() {
-				continue
-			}
-			if newSince(c, mark) {
-				s.New = true
+		if mark.SeenAt.IsZero() {
+			// Never opened: a local comment's seen is 1 from the start, so it cannot tell.
+			// The agent's word after the user's last one is the new reply.
+			s.New = agentAfterUser(comments)
+		} else {
+			for _, c := range comments {
+				if c.State == Draft || !c.Author.IsAgent() {
+					continue
+				}
+				if newSince(c, mark) {
+					s.New = true
+				}
 			}
 		}
 		if !resolved {
@@ -191,6 +198,34 @@ func newSince(c Comment, mark ThreadMark) bool {
 		return !c.Seen
 	}
 	return at.After(mark.SeenAt)
+}
+
+// agentAfterUser reports whether a local thread has a comment of the agent's written
+// after the user's last one (any of the agent's when the user wrote none; the same time
+// is not after). Drafts are not words.
+func agentAfterUser(comments []Comment) bool {
+	var userAt time.Time
+	for _, c := range comments {
+		if c.State != Draft && c.Author.IsUser() {
+			if at := writtenAt(c); at.After(userAt) {
+				userAt = at
+			}
+		}
+	}
+	for _, c := range comments {
+		if c.State != Draft && c.Author.IsAgent() && writtenAt(c).After(userAt) {
+			return true
+		}
+	}
+	return false
+}
+
+// writtenAt is when comment c was written (its update time for a row without one).
+func writtenAt(c Comment) time.Time {
+	if c.CreatedAt.IsZero() {
+		return c.UpdatedAt
+	}
+	return c.CreatedAt
 }
 
 // lastLocal is a local thread's last comment sent (a draft of the user's is not a word yet).
