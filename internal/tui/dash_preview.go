@@ -1,0 +1,175 @@
+package tui
+
+import (
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The dashboard's preview (openspec/changes/tui-redesign design-dashboard.md 5 章; stage
+// 8): its tabs, as the review screen's (tabs.go), changed by gt and gT, and enter opens the
+// review screen on the tab shown. The dashboard reads the stores' counts only (6 章), so
+// a tab shows what the row has of it; a pull request not imported yet has its summary only,
+// the other tabs saying enter imports it.
+
+var (
+	tDashPrevNotInTab = i18n.New("開くと取り込みます (enter)", "enter imports it to show this")
+	tDashPrevOpenTab  = i18n.New("enter でこのタブのまま開きます", "enter opens it on this tab")
+	tDashPrevNew      = i18n.New("● 新しい返事 %d", "● new replies %d")
+	tDashPrevUnrep    = i18n.New("! 自分の返事待ち %d", "! awaiting you %d")
+	tDashPrevWait     = i18n.New("… 相手の返事待ち %d", "… awaiting them %d")
+	tDashPrevFixed    = i18n.New("+ 修正が入った %d", "+ fixed %d")
+	tDashPrevResolved = i18n.New("✓ 解決 %d", "✓ resolved %d")
+	tDashPrevOthers   = i18n.New("ほかの人のスレッド %d", "others' threads %d")
+	tDashPrevNoThread = i18n.New("スレッドはありません", "no threads")
+	tDashPrevBase     = i18n.New("ブランチ %s ・ 差分は開いて読みます", "branch %s: the diff is read when opened")
+	tDashPrevSpec     = i18n.New("openspec の変更は開いて探します", "the openspec change is looked for when opened")
+)
+
+// openAt opens change id on screen in, on the tab the dashboard's enter asked for
+// (c.enterTab, taken).
+func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
+	cmd := in.open(id)
+	k := c.enterTab
+	c.enterTab = tabOverview
+	if k == tabOverview {
+		return cmd
+	}
+	if t, ok := in.top().(*tabsView); ok {
+		return tea.Batch(cmd, t.switchTo(in, k))
+	}
+	return cmd
+}
+
+// dashTabStep is gt (next) and gT: the preview's next tab with content, round.
+func (c *CrossModel) dashTabStep(next bool) {
+	d := c.dash
+	dir := tabKind(1)
+	if !next {
+		dir = tabCount - 1
+	}
+	k := d.tab
+	for range tabCount {
+		k = (k + dir) % tabCount
+		if tabOpen(k) {
+			break
+		}
+	}
+	d.tab = k
+	if !c.dashPreviewOn() {
+		d.preview, d.previewSet = true, true
+	}
+}
+
+// dashTabBar is the preview's line of tabs, w cells wide.
+func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
+	var parts []string
+	for k := range tabCount {
+		if !tabOpen(k) {
+			continue
+		}
+		t := tabShort[k].In(c.lang)
+		if k == tabComments && r.Imported() && !r.Many {
+			if n := dashThreads(r.States); n > 0 {
+				t += " " + itoa(n)
+			}
+		}
+		if k == c.dash.tab {
+			t = stCursor.Render(t)
+		} else if !r.Imported() && k != tabOverview {
+			t = stDim.Render(t)
+		}
+		parts = append(parts, t)
+	}
+	return " " + fitStyled(strings.Join(parts, "│"), w-1)
+}
+
+// dashThreads is how many threads n counts.
+func dashThreads(n readmodel.ThreadStateCounts) int {
+	return n.New + n.Unreplied + n.Waiting + n.Resolved + n.Others
+}
+
+// dashPreview is the preview of row r, w cells wide: its heading, the tabs and the tab shown.
+func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []string {
+	l := c.lang
+	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
+	head := c.repoLabel(r.Key, r.Repo)
+	if r.Number > 0 {
+		head += " #" + itoa(r.Number)
+	}
+	if r.Author != "" {
+		head += " ・ " + oneLine(r.Author)
+	}
+	out = append(out, " "+cut(head, w-1), c.dashTabBar(r, w), "")
+	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
+	tab := c.dash.tab
+	switch {
+	case tab == tabOverview:
+		if r.Head != "" {
+			line(tDashPrevBranch.F(l, oneLine(r.Head)))
+		}
+		var when []string
+		if a := ago(now, r.Updated); a != "" {
+			when = append(when, tDashPrevWhen.F(l, a))
+		}
+		if m := dashCI(r.Checks); m != "" {
+			when = append(when, tDashPrevCI.F(l, m))
+		}
+		if r.GHDraft {
+			when = append(when, tDashGHDraft.In(l))
+		}
+		if len(when) > 0 {
+			line(strings.Join(when, " ・ "))
+		}
+		out = append(out, "")
+		switch {
+		case r.Kind == readmodel.DashPlanned:
+			line(tDashPrevPlanned.In(l))
+		case !r.Imported():
+			line(tDashPrevNotIn.In(l))
+		default:
+			if t := dashTalk(l, r); t != "" {
+				line(tDashPrevTalk.F(l, t))
+			}
+			if !r.Many && (r.Drafts > 0 || r.Proposals > 0) {
+				line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
+			}
+		}
+	case !r.Imported():
+		line(tDashPrevNotInTab.In(l))
+	case tab == tabComments:
+		switch n := r.States; {
+		case r.Many:
+			line(tDashPrevTalk.F(l, tDashMany.In(l)))
+		case dashThreads(n) == 0:
+			line(tDashPrevNoThread.In(l))
+		default:
+			for _, p := range []struct {
+				t i18n.Text
+				n int
+			}{{tDashPrevNew, n.New}, {tDashPrevUnrep, n.Unreplied}, {tDashPrevWait, n.Waiting}, {tDashPrevFixed, n.Fixed},
+				{tDashPrevResolved, n.Resolved}, {tDashPrevOthers, n.Others}} {
+				if p.n > 0 {
+					line(p.t.F(l, p.n))
+				}
+			}
+		}
+		if !r.Many && r.Drafts > 0 {
+			line(tDashPrevLocal.F(l, r.Drafts, r.Proposals))
+		}
+	case tab == tabDiff:
+		line(tDashPrevBase.F(l, oneLine(r.Head)))
+	case tab == tabSpec:
+		line(tDashPrevSpec.In(l))
+	}
+	enter := tDashPrevEnter.In(l)
+	if tab != tabOverview && r.Imported() {
+		enter = tDashPrevOpenTab.In(l)
+	}
+	out = append(out, "", stDim.Render(" "+cut(enter, w-1)))
+	return out
+}

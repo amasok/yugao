@@ -353,18 +353,18 @@ func TestCrossReposStartRepo(t *testing.T) {
 	c := startModel(t, opt, 100, 30, regOf("api", "infra"), map[string]readmodel.CrossRepo{
 		"infra": {Name: "infra", Status: readmodel.CrossOK, ReadAt: reposNow, Bare: true, Worktrees: 2},
 	})
-	if c.page != pageDash || c.dash.repo != "infra" || c.wtPick != nil {
-		t.Fatalf("page %v dash of %q wtPick %v", c.page, c.dash.repo, c.wtPick != nil)
+	if c.page != pageDash || c.dash.oneRepo() != "infra" || c.wtPick != nil {
+		t.Fatalf("page %v dash of %q wtPick %v", c.page, c.dash.oneRepo(), c.wtPick != nil)
 	}
 	rpress(c, "esc")
-	if c.page != pageDash || c.dash.repo != "infra" {
-		t.Errorf("esc: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != "infra" {
+		t.Errorf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 
 	opt.StartRepo = "/somewhere/infra.git"
 	c = startModel(t, opt, 100, 30, regOf("api"), nil)
-	if c.page != pageDash || c.dash.repo != "" {
-		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != "" {
+		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 }
 
@@ -378,8 +378,8 @@ func TestCrossReposScreen2Gone(t *testing.T) {
 		t.Fatal("not on the dashboard of api")
 	}
 	c.Update(regMsg{reg: app.Registration{Repos: regOf("web")}})
-	if c.page != pageDash || c.dash.repo != "" || !strings.Contains(c.status, "api の登録がなくなった") {
-		t.Errorf("page %v dash of %q status %q", c.page, c.dash.repo, c.status)
+	if c.page != pageDash || c.dash.oneRepo() != "" || !strings.Contains(c.status, "api の登録がなくなった") {
+		t.Errorf("page %v dash of %q status %q", c.page, c.dash.oneRepo(), c.status)
 	}
 }
 

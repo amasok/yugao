@@ -39,20 +39,27 @@ type DashModel struct {
 	off   int
 	// preview: p shows or hides it; till then, it is shown on a screen 100 wide or more.
 	preview, previewSet bool
-	pending             string // "]" or "[" waiting for u or r
-	// repo is the key of the one repository the rows are of ("" every one): the
-	// repository the TUI started in, fixed till the filters come (stage 8).
-	repo string
+	pending             string // "]" or "[" waiting for u or r or for t or T
+	// filters are each section's condition (dash_filter.go), kept in the process only; the
+	// repository the TUI started in is repo:<it> in each at first.
+	filters map[readmodel.DashSection]dashFilter
+	pick    *dashPick // the f screen, while open
+	// typing: / is open on the line on top, with input; bad are its words not known.
+	typing bool
+	input  string
+	bad    []int
+	tab    tabKind // the preview's tab (dash_preview.go)
 }
 
 func newDash() *DashModel {
 	return &DashModel{sec: readmodel.DashReview, order: map[readmodel.DashSection][]string{},
-		sel: map[readmodel.DashSection]string{}, alt: map[readmodel.DashSection]bool{}, live: true}
+		sel: map[readmodel.DashSection]string{}, alt: map[readmodel.DashSection]bool{}, live: true,
+		filters: map[readmodel.DashSection]dashFilter{}}
 }
 
-// onDashOf reports whether the dashboard of the one repository key is shown.
+// onDashOf reports whether the dashboard is shown narrowed to the one repository key.
 func (c *CrossModel) onDashOf(key string) bool {
-	return c.page == pageDash && c.dash != nil && key != "" && c.dash.repo == key
+	return c.page == pageDash && c.dash != nil && key != "" && c.dash.oneRepo() == key
 }
 
 var (
@@ -79,8 +86,8 @@ var (
 	tDashMany    = i18n.New("多数", "many")
 	tDashOthers  = i18n.New("ほか%d", "others %d")
 	tDashPlanned = i18n.New("PR 予定", "planned")
-	tDashKeys    = i18n.New("j/k 動く  1-3・h/l セクション  ]u/]r 新しい返事・未返信の PR  s 並び  p プレビュー  enter 開く  R リポジトリの管理  g GitHub  ? キー  q 終わる",
-		"j/k move  1-3/h/l section  ]u/]r new reply/unreplied PR  s order  p preview  enter open  R repositories  g GitHub  ? keys  q quit")
+	tDashKeys    = i18n.New("j/k 動く  1-3・h/l セクション  ]u/]r 新しい返事・未返信の PR  f 絞る  / 文字で  F 外す  s 並び  p プレビュー  gt/gT タブ  enter 開く  R リポジトリの管理  g GitHub  ? キー  q 終わる",
+		"j/k move  1-3/h/l section  ]u/]r new reply/unreplied PR  f filter  / type  F off  s order  p preview  gt/gT tab  enter open  R repositories  g GitHub  ? keys  q quit")
 	tDashTitleOf = i18n.New("yugao ─ ダッシュボード (%s だけ)", "yugao ─ dashboard (%s only)")
 	tDashNoRepos = i18n.New("  まだ登録したリポジトリがありません。R のリポジトリの管理で a を押して登録します",
 		"  no repository registered yet: press a on R, the repositories, to register one")
@@ -97,6 +104,10 @@ var (
 		"             ]u/[u next/previous PR with a new reply  ]r/[r next/previous PR awaiting your reply")
 	tDashHelp3 = i18n.New("             s 並びを替える  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す",
 		"             s change the order  p show/hide the preview  enter open the review screen  ctrl+r read and sort again")
+	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
+		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
+	tDashHelpTabs = i18n.New("             gt・gT プレビューのタブを替える (enter はそのタブで開く)",
+		"             gt/gT change the preview's tab (enter opens on it)")
 	tDashHelp4 = i18n.New(" 並べ直すのは、開いたとき・セクションを替えたとき・s・ctrl+r だけです。数は store だけから作ります。",
 		" Rows are sorted only on opening, on changing the section, on s and on ctrl+r. The counts are the stores' only.")
 	tDashNoNew       = i18n.New("新しい返事のある PR はほかにありません", "no other PR has a new reply")
@@ -142,18 +153,13 @@ func (c *CrossModel) dashAll() map[readmodel.DashSection][]readmodel.DashRow {
 	if planned != nil && planned.State == readmodel.PlannedOK && c.reg.HasPlanned() && c.reg.Refused == "" {
 		prows = planned.Rows
 	}
-	all := readmodel.DashRows(c.crossRepos(), c.others, mine, prows)
-	if c.dash != nil && c.dash.repo != "" {
-		for sec, rows := range all {
-			all[sec] = slices.DeleteFunc(rows, func(r readmodel.DashRow) bool { return r.Key != c.dash.repo })
-		}
-	}
-	return all
+	return readmodel.DashRows(c.crossRepos(), c.others, mine, prows)
 }
 
-// dashSort puts the rows of section sec in their order (readmodel.SortDash).
+// dashSort puts the rows of section sec its condition passes in their order
+// (readmodel.SortDash).
 func (c *CrossModel) dashSort(sec readmodel.DashSection) {
-	rows := c.dashAll()[sec]
+	rows := c.dashFiltered(c.dashAll(), sec)
 	readmodel.SortDash(rows, sec, c.dash.alt[sec])
 	ids := make([]string, len(rows))
 	for i, r := range rows {
@@ -169,7 +175,7 @@ func (c *CrossModel) dashRows() []readmodel.DashRow {
 	if d.live {
 		c.dashSort(d.sec)
 	}
-	rows := c.dashAll()[d.sec]
+	rows := c.dashFiltered(c.dashAll(), d.sec)
 	readmodel.SortDash(rows, d.sec, d.alt[d.sec])
 	place := make(map[string]int, len(d.order[d.sec]))
 	for i, id := range d.order[d.sec] {
@@ -201,6 +207,17 @@ func (d *DashModel) cursor(rows []readmodel.DashRow) int {
 	return 0
 }
 
+// dashKeyMsg handles a key of the dashboard: of the f screen or of / while open.
+func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
+	switch {
+	case c.dash.pick != nil:
+		return c.dashPickKey(k)
+	case c.dash.typing:
+		return c.dashTypeKey(k)
+	}
+	return c.dashKey(k.String())
+}
+
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
@@ -208,9 +225,12 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {
 		d.pending = ""
-		switch s {
-		case "u", "r":
+		switch {
+		case (p == "]" || p == "[") && (s == "u" || s == "r"):
 			c.dashJump(rows, cur, p == "]", s == "u")
+			return nil
+		case p == "g" && (s == "t" || s == "T"):
+			c.dashTabStep(s == "t")
 			return nil
 		}
 	}
@@ -231,10 +251,21 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "a":
 		// The repository started in, not registered yet, is registered here as on its
 		// screen 2 (design-inrepo.md 4 章); the others are registered on R.
-		if c.isHere(d.repo) && !c.hereReg {
+		if c.opt.Here != nil && c.isHere(d.oneRepo()) && !c.hereReg {
 			return c.registerHere()
 		}
 		c.setStatus(tDashUseR.In(c.lang))
+	case "f":
+		c.openDashPick()
+	case "/":
+		d.typing, d.bad = true, nil
+		d.input = c.filterWords(d.filters[d.sec])
+		if d.input != "" {
+			d.input += " "
+		}
+		c.setStatus(tDashTypeHelp.In(c.lang))
+	case "F":
+		c.dashFilterOff()
 	case "j", "down":
 		move(cur + 1)
 	case "k", "up":
@@ -242,7 +273,9 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "home":
 		move(0)
 	case "g":
-		// GitHub read again (60 seconds apart), as on the other pages.
+		// GitHub read again (60 seconds apart), as on the other pages; t or T next changes
+		// the preview's tab (gt, gT).
+		d.pending = "g"
 		return tea.Batch(c.readOthers(true), c.syncOwn(true))
 	case "G", "end":
 		move(len(rows) - 1)
@@ -333,6 +366,12 @@ func (c *CrossModel) dashEnter(r readmodel.DashRow) tea.Cmd {
 	}
 	c.dash.live = false
 	c.dash.sel[c.dash.sec] = r.ID()
+	// The preview's tab is the review screen's at first (design-dashboard.md 5 章), when the
+	// preview is shown; a change gone into another way opens on its overview.
+	c.enterTab = tabOverview
+	if c.dashPreviewOn() && r.Imported() {
+		c.enterTab = c.dash.tab
+	}
 	if cr, ok := c.repos[r.Key]; ok && !cr.Bare && !c.isHere(r.Key) {
 		switch cr.Status {
 		case readmodel.CrossOK, readmodel.CrossMissing, readmodel.CrossNoData:
@@ -374,8 +413,9 @@ func (c *CrossModel) dashPreviewOn() bool {
 
 // dashRoom is how many rows of the table fit.
 func (c *CrossModel) dashRoom() int {
-	// The body's room less the sections' line, the columns' line and the 2 lines below.
-	return max(c.room(tDashKeys.In(c.lang))-4, 1)
+	// The body's room less the sections' line, the filter's, the columns' line and the 2
+	// lines below.
+	return max(c.room(tDashKeys.In(c.lang))-5, 1)
 }
 
 // dashHeader is the dashboard's heading: when GitHub was read.
@@ -388,8 +428,8 @@ func (c *CrossModel) dashHeader(w int) string {
 		right = tDashGHAgo.F(c.lang, ago(c.opt.Now(), c.others.ReadAt))
 	}
 	title := tDashTitle.In(c.lang)
-	if c.dash != nil && c.dash.repo != "" {
-		title = tDashTitleOf.F(c.lang, oneLine(c.repoLabel(c.dash.repo, "")))
+	if c.dash != nil && c.dash.oneRepo() != "" {
+		title = tDashTitleOf.F(c.lang, oneLine(c.repoLabel(c.dash.oneRepo(), "")))
 	}
 	return spread(title, right, w-1)
 }
@@ -397,6 +437,9 @@ func (c *CrossModel) dashHeader(w int) string {
 // renderDash draws the dashboard.
 func (c *CrossModel) renderDash() string {
 	d := c.dash
+	if d.pick != nil {
+		return c.renderDashPick()
+	}
 	w := max(c.width, 20)
 	all := c.dashAll()
 	rows := c.dashRows()
@@ -412,13 +455,25 @@ func (c *CrossModel) renderDash() string {
 	var left []string
 	var tabs []string
 	for _, s := range readmodel.DashSections {
-		t := itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(all[s]))
+		// The counts are those the sections' conditions pass (design-dashboard.md 2 章).
+		t := itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(c.dashFiltered(all, s)))
 		if s == d.sec {
 			t = stCursor.Render(t)
 		}
 		tabs = append(tabs, t)
 	}
 	left = append(left, " "+strings.Join(tabs, " │ "))
+	if d.typing {
+		left = append(left, c.typedLine(lw))
+	} else {
+		of := 0
+		for _, r := range all[d.sec] {
+			if r.Closed == d.filters[d.sec].has("closed") {
+				of++
+			}
+		}
+		left = append(left, c.filterBar(len(rows), of, lw))
+	}
 	cols := c.dashColumns(rows, lw)
 	left = append(left, stDim.Render(cols.header(c.lang)))
 	room := c.dashRoom()
@@ -438,7 +493,7 @@ func (c *CrossModel) renderDash() string {
 		}
 		left = append(left, l)
 	}
-	for len(left) < room+2 {
+	for len(left) < room+3 {
 		left = append(left, "")
 	}
 	order := tDashByUpdate
@@ -480,7 +535,7 @@ func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
 		k.repo = max(k.repo, ansi.StringWidth(c.repoLabel(r.Key, r.Repo)))
 	}
 	k.repo = min(k.repo, 12)
-	if c.dash != nil && c.dash.repo != "" {
+	if c.dash != nil && c.dash.oneRepo() != "" {
 		// One repository: its name is in the heading (design-dashboard.md 1 章).
 		k.repo = 0
 	}
@@ -606,57 +661,10 @@ func dashLocal(r readmodel.DashRow) string {
 	return strings.Join(parts, "")
 }
 
-// dashPreview is the preview of row r, w cells wide: its summary only (the tabs come in
-// stage 8).
-func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []string {
-	l := c.lang
-	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
-	head := c.repoLabel(r.Key, r.Repo)
-	if r.Number > 0 {
-		head += " #" + itoa(r.Number)
-	}
-	if r.Author != "" {
-		head += " ・ " + oneLine(r.Author)
-	}
-	out = append(out, " "+cut(head, w-1))
-	if r.Head != "" {
-		out = append(out, " "+cut(tDashPrevBranch.F(l, oneLine(r.Head)), w-1))
-	}
-	var when []string
-	if a := ago(now, r.Updated); a != "" {
-		when = append(when, tDashPrevWhen.F(l, a))
-	}
-	if m := dashCI(r.Checks); m != "" {
-		when = append(when, tDashPrevCI.F(l, m))
-	}
-	if r.GHDraft {
-		when = append(when, tDashGHDraft.In(l))
-	}
-	if len(when) > 0 {
-		out = append(out, " "+cut(strings.Join(when, " ・ "), w-1))
-	}
-	out = append(out, "")
-	switch {
-	case r.Kind == readmodel.DashPlanned:
-		out = append(out, " "+cut(tDashPrevPlanned.In(l), w-1))
-	case !r.Imported():
-		out = append(out, " "+cut(tDashPrevNotIn.In(l), w-1))
-	default:
-		if t := dashTalk(l, r); t != "" {
-			out = append(out, " "+cut(tDashPrevTalk.F(l, t), w-1))
-		}
-		if !r.Many && (r.Drafts > 0 || r.Proposals > 0) {
-			out = append(out, " "+cut(tDashPrevLocal.F(l, r.Drafts, r.Proposals), w-1))
-		}
-	}
-	out = append(out, "", stDim.Render(" "+cut(tDashPrevEnter.In(l), w-1)))
-	return out
-}
-
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
 	var help []string
-	for _, t := range []i18n.Text{tDashHelp1, tDashHelp2, tDashHelp3, tDashHelp5, tDashHelp4, tDashHelp6} {
+	for _, t := range []i18n.Text{tDashHelp1, tDashHelp2, tDashHelp3, tDashHelpFilter, tDashHelpTabs, tDashHelp5, tDashHelp4, tDashHelp6} {
 		help = append(help, t.In(c.lang))
 	}
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))

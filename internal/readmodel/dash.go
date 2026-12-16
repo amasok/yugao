@@ -53,6 +53,9 @@ type DashRow struct {
 	Checks  string // CrossRow.Checks: "", SUCCESS, FAILURE, ERROR, PENDING, EXPECTED or "?"
 	Turn    string // a change's: user, agent or "?" ("" for none)
 	GHDraft bool   // a draft pull request on GitHub
+	// Closed: a closed change, or one whose pull request was closed or merged; shown only
+	// with is:closed (design-dashboard.md 2 章).
+	Closed bool
 
 	// ChangeID is yugao's change of the row ("" when there is none yet: まだ取り込んでいない).
 	ChangeID string
@@ -143,14 +146,11 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				Number: t.Number, Title: t.Title, Updated: t.Updated, ChangeID: t.ChangeID, Turn: t.Turn,
 				States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Theirs: &t})
 		}
-		for j := range cr.Rows {
-			c := cr.Rows[j]
+		add := func(c CrossRow, closed bool) {
 			sec := DashLocal
-			if c.State == "published" {
-				// Section 2 is your open pull requests: one closed or merged is left out.
-				if c.PRState != "" && c.PRState != review.PROpen {
-					continue
-				}
+			if c.State == "published" || (closed && c.PRNumber > 0) {
+				// Section 2 is your pull requests: one closed or merged, or of a closed
+				// change, is there with is:closed only.
 				sec = DashMine
 			}
 			author := termsafe.Text("")
@@ -160,7 +160,13 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			out[sec] = append(out[sec], DashRow{Section: sec, Kind: DashChange, Key: k, Repo: cr.Name, Number: c.PRNumber,
 				Title: c.Title, Author: author, Head: c.Head, Updated: c.Updated, Checks: c.Checks, Turn: c.Turn,
 				ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals, Many: cr.DashMany,
-				Change: &c})
+				Closed: closed, Change: &c})
+		}
+		for _, c := range cr.Rows {
+			add(c, c.State == "published" && c.PRState != "" && c.PRState != review.PROpen)
+		}
+		for _, c := range cr.Closed {
+			add(c, true)
 		}
 	}
 	for i := range mine {

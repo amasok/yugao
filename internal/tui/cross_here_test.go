@@ -119,8 +119,8 @@ func TestHereOpensOnItsDashboardAndSendsBehind(t *testing.T) {
 	t.Parallel()
 	h := newHere(t, false)
 	c := h.c
-	if c.page != pageDash || c.dash.repo != hereKeyAPI || c.inner != nil {
-		t.Fatalf("page %v dash of %q, inner %v", c.page, c.dash.repo, c.inner != nil)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI || c.inner != nil {
+		t.Fatalf("page %v dash of %q, inner %v", c.page, c.dash.oneRepo(), c.inner != nil)
 	}
 	// The outbox of its screen was sent without going in, and said on top of the dashboard.
 	if n := h.send.sends.Load(); n != 1 {
@@ -147,8 +147,8 @@ func TestHereDashKeysNotRegistered(t *testing.T) {
 	h := newHere(t, false)
 	c := h.c
 	press2(c, "esc")
-	if c.page != pageDash || c.dash.repo != hereKeyAPI {
-		t.Fatalf("esc went to %v (dash of %q)", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Fatalf("esc went to %v (dash of %q)", c.page, c.dash.oneRepo())
 	}
 	press2(c, "a")
 	h.cross.mu.Lock()
@@ -187,7 +187,7 @@ func TestHereDashEnterUsesItsScreen(t *testing.T) {
 		t.Errorf("top %T, back %v", c.here.top(), c.here.opt.BackFromOverview)
 	}
 	press2(c, "esc")
-	if c.inner != nil || c.page != pageDash || c.dash.repo != hereKeyAPI || len(c.here.stack) != 1 || c.here.ctx.Err() != nil {
+	if c.inner != nil || c.page != pageDash || c.dash.oneRepo() != hereKeyAPI || len(c.here.stack) != 1 || c.here.ctx.Err() != nil {
 		t.Fatalf("back: inner %v, page %v, stack %d, ctx %v", c.inner != nil, c.page, len(c.here.stack), c.here.ctx.Err())
 	}
 }
@@ -295,8 +295,8 @@ func TestHereScreen1Note(t *testing.T) {
 		t.Errorf("screen 1 without the note:\n%s", s)
 	}
 	press2(c, "esc")
-	if c.page != pageDash || c.dash.repo != hereKeyAPI {
-		t.Fatalf("esc: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Fatalf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 	if s := c.render(); strings.Contains(s, "開いたリポジトリの分だけ") {
 		t.Errorf("the dashboard of it with screen 1's note:\n%s", s)
@@ -321,8 +321,8 @@ func TestHereScreen1UnregisterLeavesItsDashboard(t *testing.T) {
 		t.Errorf("x on its row on R opened page %v, which is not opened any more", c.page)
 	}
 	press2(c, "esc")
-	if c.page != pageDash || c.dash.repo != hereKeyAPI {
-		t.Errorf("esc: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Errorf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 	if !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("not said that it is not registered:\n%s", c.render())

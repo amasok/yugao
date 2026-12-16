@@ -118,7 +118,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	cmds := []tea.Cmd{in.reload()}
 	switch {
 	case req.change != "":
-		cmds = append(cmds, in.open(req.change))
+		cmds = append(cmds, c.openAt(in, req.change))
 	case req.pr > 0:
 		cmds = append(cmds, in.startTheirs(req.pr, req.label, req.expect))
 	case req.plan != nil:

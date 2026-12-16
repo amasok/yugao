@@ -511,14 +511,14 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 	opt := reposOpts()
 	opt.StartRepo = "api"
 	c := NewCross(context.Background(), opt)
-	if c.page != pageDash || c.dash.repo != "api" {
-		t.Fatalf("before the registration: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != "api" {
+		t.Fatalf("before the registration: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 	c.width, c.height = 100, 30
 	_ = crossScreen(c) // must render before the registration was read
 	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
-	if c.page != pageDash || c.wtPick != nil || c.dash.repo != "api" {
-		t.Fatalf("page %v wtPick %v dash of %q", c.page, c.wtPick != nil, c.dash.repo)
+	if c.page != pageDash || c.wtPick != nil || c.dash.oneRepo() != "api" {
+		t.Fatalf("page %v wtPick %v dash of %q", c.page, c.wtPick != nil, c.dash.oneRepo())
 	}
 	rpress(c, "esc", "R")
 	if c.page != pageRepos {
@@ -526,8 +526,8 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 	}
 	rpress(c, "esc", "ctrl+r")
 	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("api", "web")}})
-	if c.page != pageDash || c.dash.repo != "api" || c.wtPick != nil {
-		t.Errorf("after ctrl+r: page %v dash of %q wtPick %v", c.page, c.dash.repo, c.wtPick != nil)
+	if c.page != pageDash || c.dash.oneRepo() != "api" || c.wtPick != nil {
+		t.Errorf("after ctrl+r: page %v dash of %q wtPick %v", c.page, c.dash.oneRepo(), c.wtPick != nil)
 	}
 
 	// Not registered, and the registration read fails first: still no crash, the
@@ -538,8 +538,8 @@ func TestCrossReposAttackStartRepo(t *testing.T) {
 	c.Update(regMsg{gen: c.gen, err: errors.New("boom")})
 	_ = crossScreen(c)
 	c.Update(regMsg{gen: c.gen, reg: app.Registration{Repos: regOf("web")}})
-	if c.page != pageDash || c.dash.repo != "" {
-		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.repo)
+	if c.page != pageDash || c.dash.oneRepo() != "" {
+		t.Errorf("unregistered start: page %v dash of %q", c.page, c.dash.oneRepo())
 	}
 	_ = crossScreen(c)
 	rpress(c, "esc")
