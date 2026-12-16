@@ -77,7 +77,7 @@ func TestMigration15KeepsEveryRowAttack(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all
+	migrations = all[:15] // 15 alone: the later ones add columns of their own
 	s, err = Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)

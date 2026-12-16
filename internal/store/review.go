@@ -463,9 +463,10 @@ func (t *Tx) SetThreadChoices(th review.Thread) error {
 	return affectedOne(res, err)
 }
 
-// DeleteThread removes the thread and its comments and fix links.
+// DeleteThread removes the thread and its comments, fix links and marks.
 func (t *Tx) DeleteThread(id review.ThreadID) error {
-	for _, q := range []string{`DELETE FROM comments WHERE thread_id = ?`, `DELETE FROM fix_links WHERE thread_id = ?`} {
+	for _, q := range []string{`DELETE FROM comments WHERE thread_id = ?`, `DELETE FROM fix_links WHERE thread_id = ?`,
+		`DELETE FROM thread_marks WHERE thread_id = ?`} {
 		if _, err := t.tx.ExecContext(t.ctx, q, id); err != nil {
 			return err
 		}
@@ -476,16 +477,16 @@ func (t *Tx) DeleteThread(id review.ThreadID) error {
 
 const commentCols = `c.id, c.thread_id, c.author, c.state, c.body, c.round, c.created_at, c.updated_at,
   c.origin, c.gh_node_id, c.gh_url, c.gh_kind, c.gh_review_state, c.gh_author_type, c.gh_insider, c.gh_edited, c.gh_local_at,
-  c.hidden_html, c.truncated, c.seen, c.agent_visible`
+  c.hidden_html, c.truncated, c.seen, c.agent_visible, c.imported_at`
 
 func scanComment(sc interface{ Scan(...any) error }) (review.Comment, error) {
 	var c review.Comment
 	var round sql.NullInt64
-	var origin, nodeID, url, kind, reviewState, authorType, localAt sql.NullString
+	var origin, nodeID, url, kind, reviewState, authorType, localAt, imported sql.NullString
 	var id, th, author, state, created, updated string
 	err := sc.Scan(&id, &th, &author, &state, &c.Body, &round, &created, &updated,
 		&origin, &nodeID, &url, &kind, &reviewState, &authorType, &c.GH.Insider, &c.GH.Edited, &localAt,
-		&c.GH.HiddenHTML, &c.GH.Truncated, &c.Seen, &c.AgentVisible)
+		&c.GH.HiddenHTML, &c.GH.Truncated, &c.Seen, &c.AgentVisible, &imported)
 	if err != nil {
 		return c, err
 	}
@@ -502,6 +503,9 @@ func scanComment(sc interface{ Scan(...any) error }) (review.Comment, error) {
 		nodeID.String, url.String, kind.String, reviewState.String, authorType.String
 	if localAt.Valid {
 		c.GH.LocalAt = parseTime(localAt.String)
+	}
+	if imported.Valid {
+		c.ImportedAt = parseTime(imported.String)
 	}
 	return c, nil
 }

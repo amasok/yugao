@@ -29,7 +29,8 @@ var (
 	tTooManyProposeArgs = i18n.New("%w (%d 件まで)", "%w (at most %d)")
 
 	// query.go
-	tBadState    = i18n.New("state は open・addressed・resolved・all のどれかです", "state is one of open, addressed, resolved, all")
+	tBadState = i18n.New("state は open・addressed・resolved・all のどれか、または new・unreplied・waiting・fixed・resolved・others を , で並べたものです",
+		"state is one of open, addressed, resolved, all, or a comma-separated list of new, unreplied, waiting, fixed, resolved, others")
 	tBadOrigin   = i18n.New("origin は local・github・all のどれかです", "origin is one of local, github, all")
 	tFileTooBig  = i18n.New("ファイルが大きすぎます", "the file is too large")
 	tWaitRange   = i18n.New("timeout_sec は 1〜1800 です", "timeout_sec is 1 to 1800")

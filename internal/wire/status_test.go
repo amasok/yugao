@@ -177,6 +177,10 @@ func TestMCPStatusIsTheRepositorysOnly(t *testing.T) {
 		t.Errorf("mcp summary = %+v\ncli summary = %+v", g, c)
 	}
 	got.Repos[0].Summary, cli.Repos[0].Summary = nil, nil
+	if g, c := got.Repos[0].Threads, cli.Repos[0].Threads; g == nil || c == nil || *g != *c {
+		t.Errorf("mcp threads = %+v\ncli threads = %+v", g, c)
+	}
+	got.Repos[0].Threads, cli.Repos[0].Threads = nil, nil
 	if fmt.Sprintf("%+v", got) != fmt.Sprintf("%+v", cli) {
 		t.Errorf("mcp = %+v\ncli = %+v", got, cli)
 	}

@@ -543,6 +543,23 @@ ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL
   proposed_at TEXT NOT NULL,
   CHECK (event <> '' OR send_mode <> '')
 );`,
+	// 16: the threads' marks of the viewer (openspec/changes/tui-redesign design-store.md 1
+	// 章): when the user last opened a thread, the newest commit that changed its lines and
+	// the head checked up to; the head the user last saw of a change; when the sync copied a
+	// comment (or its edit) here. A thread with no unseen comment is taken as seen at the
+	// migration, so that the old threads do not all come in as new.
+	`CREATE TABLE thread_marks (
+  thread_id    TEXT PRIMARY KEY REFERENCES threads(id),
+  seen_at      TEXT,
+  touched_oid  TEXT,
+  touched_seen INTEGER NOT NULL DEFAULT 0,
+  checked_oid  TEXT
+);
+ALTER TABLE changes ADD COLUMN seen_head_oid TEXT;
+ALTER TABLE comments ADD COLUMN imported_at TEXT;
+INSERT INTO thread_marks (thread_id, seen_at)
+SELECT t.id, strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000000Z' FROM threads t
+WHERE NOT EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = t.id AND c.seen = 0);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

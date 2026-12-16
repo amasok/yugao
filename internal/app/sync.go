@@ -482,6 +482,42 @@ func (s *Sync) place(ctx context.Context, read review.PRRead, head string, noPla
 	return out, nil
 }
 
+// touched checks the commits of GitHub's line threads that are not resolved against the
+// change's head (scanTouched), by node id: from the head each was checked up to, read from
+// the store. With noPlace it runs no git.
+func (s *Sync) touched(ctx context.Context, c review.Change, read review.PRRead, noPlace bool) (map[string]touchResult, error) {
+	if noPlace {
+		return nil, nil
+	}
+	checked := map[string]string{} // node id → checked_oid
+	if err := s.store.View(ctx, func(tx ReadTx) error {
+		ths, err := tx.Threads(c.ID)
+		if err != nil {
+			return err
+		}
+		marks, err := tx.ThreadMarks(c.ID)
+		if err != nil {
+			return err
+		}
+		for _, th := range ths {
+			if th.IsGitHub() && th.GH.NodeID != "" {
+				checked[th.GH.NodeID] = marks[th.ID].CheckedOID
+			}
+		}
+		return nil
+	}); err != nil {
+		return nil, err
+	}
+	targets := map[string]touchTarget{}
+	for _, t := range read.Threads {
+		if t.Resolved || !touchable(t.Anchor) {
+			continue
+		}
+		targets[t.NodeID] = touchTarget{anchor: *t.Anchor, checked: checked[t.NodeID]}
+	}
+	return scanTouched(ctx, s.git, targets, c.HeadOID)
+}
+
 // maxReadAtAhead is how far a stored reading's read_at may be ahead of a new reading's
 // and still count as newer: more than any reading takes.
 const maxReadAtAhead = 10 * time.Minute
@@ -496,13 +532,17 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 		if err != nil {
 			return readmodel.SyncResult{}, err
 		}
+		touch, err := s.touched(ctx, c, read, run.noPlace)
+		if err != nil {
+			return readmodel.SyncResult{}, err
+		}
 		if s.beforeApply != nil {
 			s.beforeApply()
 		}
 		var res readmodel.SyncResult
 		err = s.store.Update(ctx, func(tx Tx) error {
 			var err error
-			res, err = s.apply(tx, c, link, read, pos, run.expect)
+			res, err = s.apply(tx, c, link, read, pos, touch, run.expect)
 			return err
 		})
 		if errors.Is(err, errStaleHead) {
@@ -534,7 +574,8 @@ func (s *Sync) WithBeforeApplyForTests(f func()) *Sync {
 
 // apply is the transaction of a sync (design.md 2.4 の 3-12). expect is the repository
 // the change must be of ("" for any).
-func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PRRead, pos map[string]placed, expect string) (readmodel.SyncResult, error) {
+func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PRRead, pos map[string]placed,
+	touch map[string]touchResult, expect string) (readmodel.SyncResult, error) {
 	res := readmodel.SyncResult{Fresh: true, Complete: read.Complete, Dropped: read.Dropped}
 	now := s.now()
 	c, err := tx.Change(c0.ID)
@@ -558,6 +599,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
+	st.touch = touch
 	plan, err := planSync(st, read, pos, now, s.newID)
 	if err != nil {
 		return plan.res, err
@@ -643,6 +685,8 @@ func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
 			err = tx.SetHeadRepo(op.changeID, op.headRepo)
 		case syncUpdateChange:
 			err = tx.UpdateChange(op.change)
+		case syncPutTouched:
+			err = tx.PutTouched(op.thread.ID, op.touched, op.checked)
 		default:
 			err = fmt.Errorf("sync: unknown write %d", op.kind)
 		}

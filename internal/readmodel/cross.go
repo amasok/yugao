@@ -77,6 +77,10 @@ type CrossRepo struct {
 	// Summary is the counts of screen 1 of the cross-repo view (SummarizeRepos), there only
 	// in a status (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6).
 	Summary *RepoSummary `json:"summary,omitempty"`
+	// Threads are the threads of the repository's changes read (Rows and TheirsOpen) by
+	// their state as the user sees them (openspec/changes/tui-redesign design.md 6 章), there
+	// only in a status of a repository read.
+	Threads *ThreadStateCounts `json:"threads,omitempty"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.
@@ -94,6 +98,8 @@ type TheirsRow struct {
 	ChangeID string        `json:"change_id"`
 	Title    termsafe.Text `json:"title"`
 	Turn     string        `json:"turn"` // user, agent or "?"
+	// ThreadStates are its threads by their state as the user sees them.
+	ThreadStates ThreadStateCounts `json:"-"`
 }
 
 // TheirsOpenOf are the open changes of other people's pull requests ts, their values
@@ -118,6 +124,8 @@ func TheirsOpenOf(ts []review.CrossTheirs) ([]TheirsRow, map[int]bool) {
 			ChangeID: id,
 			Title:    termsafe.VisibleText(t.Title).Clip(review.MaxCrossText),
 			Turn:     oneOf(t.Turn, false, "user", "agent"),
+
+			ThreadStates: FromStatusCounts(t.States),
 		})
 		if review.FetchNeeded(t.PRState, t.PRHead, t.Head) {
 			if fetch == nil {
@@ -179,6 +187,9 @@ type CrossRow struct {
 	// Edit: a proposal of rewriting the pull request's title and body is there (the TUI's
 	// ✎, openspec/changes/archive/2026-12-15-pr-edit design.md 9 章の 5). Out of JSON: status v1 is kept.
 	Edit bool `json:"-"`
+	// ThreadStates are the change's threads by their state as the user sees them (summed
+	// into the repository's threads in a status).
+	ThreadStates ThreadStateCounts `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -216,6 +227,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		Edit:           c.Edit,
 	}
 	r.Mark = MarkOf(c)
+	r.ThreadStates = FromStatusCounts(c.States)
 	return r
 }
 

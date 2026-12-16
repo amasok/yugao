@@ -8,13 +8,13 @@
 
 ## 1. スレッドの状態の土台 (store・domain・CLI・MCP)
 
-- [ ] 1.1 `internal/store/schema.go`: マイグレーション (design-store.md 1 章: `thread_marks`・`changes.seen_head_oid`・`comments.imported_at` だけ)。`internal/app/sync_plan.go` の `planComments` で、新しく入れたときと編集を取り込んだときに `imported_at` を手元の時計で書く。移行の時刻で `seen_at` を埋める (`comments.seen = 0` のコメントが無いスレッドだけ)。`internal/store/marks.go` (新): `ThreadMarks(changeID)`・`PutSeen`・`PutTouched`。`internal/store/review.go` のスレッドを消す所 (`DELETE FROM threads` のすべて) で、先に `thread_marks` の行を消す
-- [ ] 1.2 `internal/domain/review/thread_status.go` (新): `Status` (印の組)・`ThreadStatus(th, comments, mark, viewer, prAuthor)`・役 `RoleOf`。今の `AwaitingOf`・`StartedBy` を使う。ローカルのスレッドの写し
-- [ ] 1.3 `internal/app/sync.go` の `place` (と `refresh.go` の当て直し): head が進んだとき、`checked_oid..head` を `gitrepo.Log` で読み、スレッドのあるファイルを変えたコミットだけ `gitrepo.Diff` で範囲に重なるかを見て、いちばん新しいものを `touched_oid` に (50 コミットまで、`checked_oid`・`touched_seen`)。`planSync` に op `putTouched` を足し、`writeOps` で書く
-- [ ] 1.4 `internal/app/query.go` の `changeView.counts` に状態ごとの数。`internal/readmodel` の `Thread` に `status` (印の配列)・`role`、`Change` に `thread_counts`
-- [ ] 1.5 CLI: `internal/cli/thread.go` の `thread list` に `--state` (`new,unreplied,waiting,fixed,resolved,others`)。`internal/cli/status.go` の `repos[].threads`
-- [ ] 1.6 MCP: `internal/mcpserver/tools.go` の `list_threads` に `state`、`get_status` の説明 (schema) に `threads`。`testdata/repos_off.golden.json` を直す
-- [ ] 1.7 テスト: 印の組の表 (最後の発言・書き手・解決・自分の PR・ほかの人・ローカル)、新しい返事は取り込んだ時刻で比べる (GitHub の時刻が `seen_at` より前でも、開いたあとに取り込んだものは ●)、`touched_oid` (範囲に重なる・重ならない・見たあとの 2 回目の修正・51 コミット・コミットが手元に無い)、印の付いたローカルのスレッドの最後の下書きを消せる、移行 (前の版の store の行が変わらない・`seen_at` の埋め方・`foreign_key_check`)、CLI と MCP の出力が同じ
+- [x] 1.1 `internal/store/schema.go`: マイグレーション (design-store.md 1 章: `thread_marks`・`changes.seen_head_oid`・`comments.imported_at` だけ)。`internal/app/sync_plan.go` の `planComments` で、新しく入れたときと編集を取り込んだときに `imported_at` を手元の時計で書く。移行の時刻で `seen_at` を埋める (`comments.seen = 0` のコメントが無いスレッドだけ)。`internal/store/marks.go` (新): `ThreadMarks(changeID)`・`PutSeen`・`PutTouched`。`internal/store/review.go` のスレッドを消す所 (`DELETE FROM threads` のすべて) で、先に `thread_marks` の行を消す
+- [x] 1.2 `internal/domain/review/thread_status.go` (新): `Status` (印の組)・`ThreadStatus(th, comments, mark, viewer, prAuthor)`・役 `RoleOf`。今の `AwaitingOf`・`StartedBy` を使う。ローカルのスレッドの写し
+- [x] 1.3 `internal/app/sync.go` の `place` (と `refresh.go` の当て直し): head が進んだとき、`checked_oid..head` を `gitrepo.Log` で読み、スレッドのあるファイルを変えたコミットだけ `gitrepo.Diff` で範囲に重なるかを見て、いちばん新しいものを `touched_oid` に (50 コミットまで、`checked_oid`・`touched_seen`)。`planSync` に op `putTouched` を足し、`writeOps` で書く
+- [x] 1.4 `internal/app/query.go` の `changeView.counts` に状態ごとの数。`internal/readmodel` の `Thread` に `status` (印の配列)・`role`、`Change` に `thread_counts`
+- [x] 1.5 CLI: `internal/cli/thread.go` の `thread list` に `--state` (`new,unreplied,waiting,fixed,resolved,others`)。`internal/cli/status.go` の `repos[].threads`
+- [x] 1.6 MCP: `internal/mcpserver/tools.go` の `list_threads` に `state`、`get_status` の説明 (schema) に `threads`。`testdata/repos_off.golden.json` を直す
+- [x] 1.7 テスト: 印の組の表 (最後の発言・書き手・解決・自分の PR・ほかの人・ローカル)、新しい返事は取り込んだ時刻で比べる (GitHub の時刻が `seen_at` より前でも、開いたあとに取り込んだものは ●)、`touched_oid` (範囲に重なる・重ならない・見たあとの 2 回目の修正・51 コミット・コミットが手元に無い)、印の付いたローカルのスレッドの最後の下書きを消せる、移行 (前の版の store の行が変わらない・`seen_at` の埋め方・`foreign_key_check`)、CLI と MCP の出力が同じ
 
 ## 2. 移動 (TUI)
 

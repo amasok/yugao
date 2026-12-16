@@ -70,6 +70,15 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 		}
 		if r.Status != CrossOK {
 			t.ReposUnread++
+		} else {
+			var n ThreadStateCounts
+			for _, row := range r.Rows {
+				n = n.Plus(row.ThreadStates)
+			}
+			for _, th := range r.TheirsOpen {
+				n = n.Plus(th.ThreadStates)
+			}
+			r.Threads = &n
 		}
 		t.More += r.More
 		for _, row := range r.Rows {

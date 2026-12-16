@@ -65,7 +65,15 @@ func (c *fakeChange) current() readmodel.Overview {
 	ov := c.ov
 	ov.Threads = append([]readmodel.Thread{}, c.ov.Threads...)
 	for _, ft := range c.dom {
-		ov.Threads = append(ov.Threads, readmodel.FromThread(ft.th, ft.cms, me, review.GHSide{}))
+		// The store reads a local comment as seen (comments.seen is 1 unless a sync of
+		// GitHub's writes 0), which the thread's new mark goes by while it has no marks.
+		cms := append([]review.Comment{}, ft.cms...)
+		for i := range cms {
+			if !cms[i].IsGitHub() {
+				cms[i].Seen = true
+			}
+		}
+		ov.Threads = append(ov.Threads, readmodel.FromThread(ft.th, cms, me, review.GHSide{}))
 	}
 	if ch := c.chg; ch != nil {
 		ov.Turn, ov.Round, ov.ReviewedOID, ov.UpdatedAt = string(ch.Turn), ch.Round, ch.ReviewedOID, ch.UpdatedAt.UTC()

@@ -22,6 +22,8 @@ type CrossChange struct {
 	HandedOffAt                     time.Time // the open round's
 	// Edit: a proposal of rewriting the pull request's title and body is there.
 	Edit bool
+	// States are the change's threads by their state as the user sees them.
+	States StatusCounts
 }
 
 // CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges
@@ -61,6 +63,8 @@ type CrossTheirs struct {
 	// Head is the change's head; PRState and PRHead are the pull request's state and
 	// head as last synced ("" before the first sync).
 	Head, PRState, PRHead string
+	// States are the change's threads by their state as the user sees them.
+	States StatusCounts
 }
 
 // FetchNeeded reports whether GitHub's head of an open pull request, as last synced
