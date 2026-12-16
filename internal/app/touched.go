@@ -98,8 +98,11 @@ func scanTouched[K comparable](ctx context.Context, git Git, targets map[K]touch
 		if l, seen := logs[start]; seen {
 			return l.commits, l.ok
 		}
-		if !spend() || !spend() {
-			return nil, false
+		// IsAncestor runs git once and Log three times.
+		for range 4 {
+			if !spend() {
+				return nil, false
+			}
 		}
 		ok, err := git.IsAncestor(ctx, start, head)
 		var cs []review.LogCommit
