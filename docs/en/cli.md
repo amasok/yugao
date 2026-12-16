@@ -19,7 +19,7 @@ The CLI's help is in English; its other messages are in Japanese for now.
 | `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` never is. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
 | `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on a confirmation screen in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review request [<change>]` | Done fixing; ask the user to review (only on the agent's turn) |
-| `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments |
+| `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments. When the user asks the agents something while it waits, it ends with `status: "request"` (exit code 0; `--json`'s `requests` counts the requests waiting) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | Print the text to ask an agent (the question and the material). Does not run the command in the settings ("review ask" below) |
 
 ### review describe (after a PR is opened)
@@ -88,6 +88,19 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
 - `messages` does not show a configured command's answers (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
 - `--after` with the id of the last message read reads only what came after it.
+
+## agent (requests)
+
+Take and end what the user asked the agents in the TUI (answers to threads, `reply`, or a review of another person's pull request, `review`) (the writer is `agent:cli`; MCP's `wait_for_request`, `take_request` and `finish_request`). Only the user asks and cancels.
+
+| Command | What it does |
+|---|---|
+| `yugao agent wait [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
+| `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
+| `yugao agent finish <request> --result done\|failed\|withdraw [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word |
+
+Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
 
 ## draft (drafts and proposals)
 

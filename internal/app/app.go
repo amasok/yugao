@@ -139,6 +139,13 @@ type ReadTx interface {
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
 
+	// What the user asked the agents (openspec/changes/tui-redesign design-store.md 4 章):
+	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
+	// asked, and the request a reply draft is tied to ("" for none).
+	Request(id string) (review.Request, error)
+	Requests(changeID review.ChangeID) ([]review.Request, error)
+	ReplyRequest(replyID string) (string, error)
+
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
 	ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error)
@@ -211,6 +218,14 @@ type Tx interface {
 	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
 	// the limit; review.ErrTooManyMessages when none can).
 	InsertMessage(m review.Message) error
+	// The requests' writes: each move is a conditional update, false when the request was
+	// not in the state expected (taken by another agent, canceled, ended).
+	InsertRequest(r review.Request) error
+	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
+	FinishRequest(id string, by actor.Actor, state review.RequestState, note string, now time.Time) (bool, error)
+	CancelRequest(id string, now time.Time) (bool, error)
+	TouchRequest(id string, by actor.Actor, now time.Time) error
+	SetReplyRequest(replyID, requestID string) error
 	ShowGitHubComments(threadID review.ThreadID, ids []review.CommentID) error
 	PostReply(p review.PostedReply, now time.Time) (bool, error)
 	SetReplyPending(id string, s review.PendingState, now time.Time) error

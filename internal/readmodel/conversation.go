@@ -24,6 +24,7 @@ type Message struct {
 	Path      termsafe.Text `json:"path,omitempty"`
 	Line      int           `json:"line,omitempty"`
 	Thread    string        `json:"thread,omitempty"`
+	Request   string        `json:"request,omitempty"`
 	CreatedAt time.Time     `json:"created_at"`
 }
 
@@ -31,7 +32,7 @@ type Message struct {
 func MessageOf(m review.Message) Message {
 	return Message{ID: m.ID, Author: termsafe.TextOf(string(m.Author)), AuthorKind: string(m.Author.Kind()),
 		Kind: string(m.Kind), Body: termsafe.TextOf(m.Body), Path: termsafe.PathText(m.Path), Line: m.Line,
-		Thread: string(m.ThreadID), CreatedAt: m.CreatedAt.UTC()}
+		Thread: string(m.ThreadID), Request: m.RequestID, CreatedAt: m.CreatedAt.UTC()}
 }
 
 // Messages is a change's conversation in the order said.

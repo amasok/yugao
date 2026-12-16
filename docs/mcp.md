@@ -23,7 +23,7 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `reply` | 書く | 返信する |
 | `mark_addressed` | 書く | 対応済みにする (`commits` か `body` が要る) |
 | `request_review` | 書く | 直し終えて、ユーザーにレビューを頼む。コミットの trailer `Yugao-Thread: <id>` から修正コミットを結ぶ (trailer は `Co-Authored-By` と同じ最後の段落にまとめるとよい。別の段落でも、行の頭からその行だけなら読む) |
-| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800)。PR を出した変更では、`after_publish: true` でユーザーが指摘を渡すまで待つ |
+| `wait_for_review` | 読む | あなたの番になるまで待つ (`timeout_sec`、既定 300、1〜1800)。どの結果にもその変更の待っている頼みごとの数 `requests` が付き、待っている間にユーザーが頼みごとを積むと `status: "request"` で返る (`wait_for_request` で読む)。PR を出した変更では、`after_publish: true` でユーザーが指摘を渡すまで待つ |
 | `draft_reply` | 書く | PR を出した変更の GitHub のスレッドに、返信を下書きする。ほかの人の PR では、位置を渡して差分の行にレビューの行のコメントも下書きする (下の「ほかの人の PR」)。GitHub に送るのは、ユーザーが TUI で選んで承認したときだけ。ユーザーが書いた返信の下書きは置き換えられない (`reply` でユーザーに伝える) |
 | `update_description` | 書く | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの**案を置くだけ**で、送らない (`discard: true` で案を消す。下の「[PR の題と本文の書き換え](#pr-の題と本文の書き換え)」) |
 | `sync_reviews` | 読む | PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub を読むだけで、書かない)。返すのは数と PR の様子だけで、他者の文は出さない。番は変えない |
@@ -34,12 +34,15 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `list_messages` | 読む | ユーザーとの会話 (変更ごと、言った順) を読む。`after` に前に読んだ最後の発言の id を渡すとその後だけ。長いときは途中で切って `more: true` を付けるので、最後の id を `after` に渡して続きを読む。設定のコマンドの答え (`agent:ask`) は出さない。`yugao agent messages --json` と同じ形。書き込みの回数に数えない |
 | `post_message` | 書く | ユーザーとの会話に発言する (64 KiB まで。`path`・`line` で差分の行を指せる: 今の head の側、hunk の中だけ)。GitHub には送らない。書き手はこのサーバーで、引数では選べない。1 つの変更に 2,000 件までで、超えると agent の古い発言から消える。`yugao agent say --json` と同じ形 |
 | `list_drafts` | 読む | GitHub に送る前の下書きと、agent の提案の状態 (`proposal`: `waiting` 受け入れ待ち・`accepted` 受け入れ済みで書き換えられない・空はユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ。長いときは後ろの下書きの本文を省き `body_omitted: true` を付ける (本文は `get_thread` の `reply_draft`)。受け入れる・直す・捨てるのはユーザーだけ (TUI の agent のタブ)。`yugao draft list --json` と同じ形 |
+| `wait_for_request` | 読む | ユーザーが TUI で agent に頼んだこと (スレッドへの返信案・ほかの人の PR のレビュー) が来るまで待つ (`timeout_sec`、既定 300、1〜600)。来たら `status: "queued"` と待っている頼みごと (`id`・`kind` (`reply`・`review`)・`pr`・`note` (ユーザーの一言)・`threads`) を、時間切れは `status: "timeout"` を返す。`yugao agent wait --json` と同じ形。書き込みの回数に数えない |
+| `take_request` | 書く | 待っている頼みごと (`request`) を受け取る。2 つの agent が同時に呼んでも受け取るのは 1 つだけで、ほかは断る。返すのは頼みごとと対象のスレッド (ユーザーが渡したコメントだけ。多すぎれば `threads_omitted: true` で省く)。返信案は `draft_reply` に、レビューの案は `propose_review` に `request` を付けて置く (受け取ったあなただけが付けられる)。`yugao agent take --json` と同じ形 |
+| `finish_request` | 書く | 受け取った頼みごとを終える (`result`: `done`・`failed`・`withdraw`、`note` は 4 KiB まで)。終えられるのは受け取った書き手だけで、作業中の間だけ。ユーザーが取り消した頼みごとは断る。`note` はユーザーに「agent の申告」として見せる (yugao は確かめない)。`yugao agent finish --json` と同じ形 |
 | `get_approval` | 読む | ユーザーが TUI で承認するときの確認の画面の中身と、記録された最後の承認。`yugao approval show --json` と同じ形 ([cli.md](cli.md#approval-show-読むだけ))。引数は `change` と `schema_version` (1 か 2、省くと 2。1 では PR の題と本文の書き換え (`edit_pr`) の画面を出さず `hidden_screens` に数える)。GitHub に問い合わせず、書き込みの回数に数えない。承認はユーザーが人の入口 (TUI と `yugao web`) で行い、その画面が正。`recorded.approved_by` は `user:tui` か `user:web` |
 | `list_approvals` | 読む | このリポジトリの承認待ちの一覧 (確認の画面ごとに 1 件)。`yugao approval list --json` をリポジトリの中で動かしたときと同じ形 ([cli.md](cli.md#approval-list-読むだけ))。引数は `schema_version` (1 か 2、省くと 2。1 では `edit_pr` の件を出さず `hidden` に数える) と、`[mcp] repos` があるときの `repo` だけ。ほかのリポジトリは、`repo` で選んだときだけ出す。登録とこのリポジトリの store だけを読み、git も GitHub も読まず (`checked_git: false`)、書き込みの回数に数えない。画面が開くかは、ユーザーが TUI か `yugao web` で開いたときの画面が正。中身は `get_approval` に `change_id` を渡して読む。承認はできない |
 | `open_approval_page` | 開く | このリポジトリの承認待ちの変更 (`list_approvals` に `web_path` があるもの) の承認の画面を、動いているリポジトリの外の `yugao web` に頼んで、利用者のブラウザで開く ([web.md](web.md#画面を直接開く-yugao-web-open))。引数は `change` (と、`[mcp] repos` があるときの `repo`。そのリポジトリの画面を開く) だけ。ブラウザを開くのは `yugao web` のプロセスで、URL とトークンは MCP にも結果にも来ない (結果は `{"opened": true}` だけ)。`yugao web` を起こさない (動いていなければ、利用者に起動してもらう)。`[web_approval] enabled` が無いときは断る。1 分に 1 回まで。書き込みの回数に数えない。承認はできない (利用者が画面で押して Touch ID を通す) |
 | `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では、git を動かす道具に `head` (`start_review`)・`change`・`thread` のどれかが要る。[bare の形の登録](#bare-の形の登録))。パスは出さない。書き込みの回数に数えない |
 
-道具は 22 あります (`[mcp] repos` があるときは `list_repos` を足して 23)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
+道具は 25 あります (`[mcp] repos` があるときは `list_repos` を足して 26)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と `get_status` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
 MCP に登録・検索・取ってくる道具を持たず、ほかのリポジトリは利用者が `[mcp] repos` で 1 つずつ許したものだけを扱うのは、ホストの権限で動く MCP サーバーから、ほかのリポジトリの情報やトークンを使った検索先をエージェントに広げさせないためです (許す・登録する・取ってくるのは利用者が行います)。sandbox の中で CLI の `yugao status` を動かせば、sandbox から見えるファイルは読めます。ほかのリポジトリをエージェントから隠すのは sandbox の役目 (どのフォルダと設定を見せるか) です。
 
@@ -68,6 +71,7 @@ repos = ["acme/api", "acme/web"]   # 100 まで。* や owner だけの指定は
 
 | 道具 | 枝の渡し方 |
 |---|---|
+| `wait_for_request`・`take_request`・`finish_request` | 使えない (変更を名指さないので、bare の形の登録では断る) |
 | `get_status`・`list_approvals`・`open_approval_page`・`list_repos` | 要らない (git を動かさない。`open_approval_page` は bare の登録を断る: 横断の web は bare の段を開かないため) |
 | `start_review` | `head` (その枝)。`pr` (ほかの人の PR) だけなら、`G/HEAD` の枝の worktree、無ければ見つけた順で最初の worktree |
 | `get_review`・`list_threads`・`add_comment`・`request_review`・`wait_for_review`・`update_description`・`sync_reviews`・`propose_reviewers`・`get_approval`・`propose_review`・`get_openspec`・`list_messages`・`post_message`・`list_drafts` | `change` (id・ブランチの名前・`pr:<番号>`。ほかの人の PR の変更は `start_review` の `pr` と同じ選び方) |

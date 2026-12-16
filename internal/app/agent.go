@@ -40,6 +40,12 @@ type AgentReview interface {
 	// Say writes in the conversation with the user (openspec/changes/tui-redesign
 	// design-agent.md 1 章). Accepting and discarding proposals are not here: the user's.
 	Say(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error)
+	// DraftReplyFor is DraftReply tied to a request the agent took; Take and Finish take a
+	// request the user queued and end it (design-agent.md 3.1). Asking and canceling are
+	// not here: the user's.
+	DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, request string) (review.GHReply, error)
+	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)
+	Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error)
 }
 
 // AgentQuery are the reads an agent may make.
@@ -64,6 +70,10 @@ type AgentQuery interface {
 	// agent's to see, converse.go).
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
+	// Requests, RequestTaken and WaitRequests read what the user asked (requests.go).
+	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
+	RequestTaken(ctx context.Context, viewer actor.Actor, id string) (readmodel.RequestTaken, error)
+	WaitRequests(ctx context.Context, viewer actor.Actor, timeout time.Duration) (readmodel.RequestWait, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

@@ -73,7 +73,10 @@ type Message struct {
 	Line int
 	// ThreadID is the thread it is about ("" for none). Not a foreign key: a message
 	// stays when its thread is removed.
-	ThreadID  ThreadID
+	ThreadID ThreadID
+	// RequestID is the request it is about ("" for none). Not a foreign key either: a
+	// message stays when its request goes.
+	RequestID string
 	CreatedAt time.Time
 }
 

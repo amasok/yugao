@@ -53,7 +53,9 @@ On a published change whose turn is the user's, it answers "published" at once, 
 
 The exit code is 0 when the wait ended, and 3 when the time was up (the output is still
 printed). --json prints {"status": "...", "round": N, "threads": [...],
-"next_action": "..."}. status is "your_turn", "timeout", "published" or "closed";
+"next_action": "...", "requests": N}. status is "your_turn", "timeout", "published",
+"closed" or "request" (the user asked the agents something while it waited: read it with
+yugao agent wait); requests counts the change's requests waiting to be taken;
 threads (on "your_turn") are the open and addressed threads, as thread list --json has
 them: work on those with needs_agent: true.`,
 		Example: `  yugao review wait --json
@@ -111,6 +113,8 @@ func writeWait(cmd *cobra.Command, res readmodel.WaitResult) {
 		fmt.Fprintln(w, "PR を出しました")
 	case readmodel.WaitClosed:
 		fmt.Fprintln(w, "閉じられました")
+	case readmodel.WaitRequest:
+		fmt.Fprintln(w, tWaitRequest.In(Lang(cmd)))
 	}
 	fmt.Fprintf(w, "次に: %s\n", res.NextAction)
 }

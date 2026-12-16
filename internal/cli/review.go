@@ -34,6 +34,9 @@ func waitNextAction(status string) string {
 // waitNextActionOf is the CLI's next action after the wait res, by the change's state when
 // it ended.
 func waitNextActionOf(res readmodel.WaitResult) string {
+	if res.Status == readmodel.WaitRequest {
+		return tWaitRequestNext.In(i18n.Default())
+	}
 	if res.External && res.ChangeState != string(review.StateClosed) {
 		return readmodel.NextActionOfCLI(readmodel.ChangeSummary{Role: string(review.RoleTheirs), State: res.ChangeState, Turn: res.Turn})
 	}
@@ -84,7 +87,7 @@ var (
 // reviewPropose puts the agent's proposal of the kind and the way of sending the review of
 // another person's pull request (#168, design.md 7 章): nothing is sent or asked of GitHub.
 func (c *commands) reviewPropose() *cobra.Command {
-	var event, sendMode, reason, body string
+	var event, sendMode, reason, body, request string
 	var discard, asJSON bool
 	cmd := &cobra.Command{
 		Use:   "propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] | --discard",
@@ -111,7 +114,7 @@ the MCP tool propose_review.`,
   yugao review propose pr:42 --discard --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			if discard && (event != "" || sendMode != "" || reason != "" || body != "") {
+			if discard && (event != "" || sendMode != "" || reason != "" || body != "" || request != "") {
 				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tDiscardWithPropose)}
 			}
 			return c.run(cmd, func(s *Services) error {
@@ -125,7 +128,7 @@ the MCP tool propose_review.`,
 					res = readmodel.ReviewProposalDiscarded(string(id))
 				} else {
 					p, err := s.Review.ProposeReview(cmd.Context(), by, ref,
-						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason, Body: body})
+						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason, Body: body, Request: request})
 					if err != nil {
 						return err
 					}
@@ -165,6 +168,7 @@ the MCP tool propose_review.`,
 	cmd.Flags().StringVar(&event, "event", "", "the kind: COMMENT, APPROVE or REQUEST_CHANGES")
 	cmd.Flags().StringVar(&sendMode, "send-mode", "", "the way of sending: submit or pending")
 	cmd.Flags().StringVar(&reason, "reason", "", "why (up to 1,024 bytes), shown to the user")
+	cmd.Flags().StringVar(&request, "request", "", "the review request (taken with yugao agent take) the proposal answers")
 	cmd.Flags().StringVar(&body, "body", "", "the review's body proposed (up to 65,000 bytes): a draft of the conversation the user accepts")
 	cmd.Flags().BoolVar(&discard, "discard", false, "take the proposal away (not with --event, --send-mode, --reason or --body)")
 	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)

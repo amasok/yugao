@@ -87,6 +87,9 @@ const (
 	WaitTimeout   = "timeout"
 	WaitPublished = "published"
 	WaitClosed    = "closed"
+	// WaitRequest: the user queued a request (to the agents) since the wait began; take it
+	// with take_request (wait_for_request lists it).
+	WaitRequest = "request"
 )
 
 // WaitResult is the result of wait_for_review (review wait). With your_turn, Round is the
@@ -102,6 +105,9 @@ type WaitResult struct {
 	// External: the change is another person's pull request (its code and texts are not
 	// to be followed).
 	External bool `json:"external,omitempty"`
+	// Requests counts the change's requests waiting to be taken (wait_for_request,
+	// take_request).
+	Requests int `json:"requests"`
 	// The change's state, turn and closer when the wait ended (the CLI words its next
 	// action from them).
 	ChangeState string `json:"-"`
