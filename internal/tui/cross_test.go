@@ -107,7 +107,17 @@ type crossRun struct {
 
 func startCross(t *testing.T, opt CrossOptions) *crossRun {
 	t.Helper()
-	c := newCrossAll(context.Background(), opt)
+	return startOn(t, newCrossAll(context.Background(), opt))
+}
+
+// startDash is startCross on the dashboard, the first screen as it opens.
+func startDash(t *testing.T, opt CrossOptions) *crossRun {
+	t.Helper()
+	return startOn(t, NewCross(context.Background(), opt))
+}
+
+func startOn(t *testing.T, c *CrossModel) *crossRun {
+	t.Helper()
 	p := crossProbe{c: c, screen: &atomic.Value{}}
 	p.screen.Store("")
 	tm := teatest.NewTestModel(t, p, teatest.WithInitialTermSize(140, 40))
@@ -133,7 +143,7 @@ func TestCrossRegisterEnterAndBack(t *testing.T) {
 	r.key(" ", "j", " ")
 	r.waitFor("選んだもの 2")
 	r.key("enter")
-	r.waitFor("feat/x → main")
+	r.waitFor("yugao ─ リポジトリの管理")
 	r.waitFor("データなし")
 	// Nothing was made in the repository without data.
 	if after := listDir(t, filepath.Join(cf.folder, "web", ".git")); after != gitBefore {
@@ -147,15 +157,14 @@ func TestCrossRegisterEnterAndBack(t *testing.T) {
 		t.Errorf("repos.toml mode = %v, %v", fi, err)
 	}
 
-	// The change's row: into its overview.
+	// The repository's row: into its list.
+	r.waitFor("● 1")
 	r.key("home", "enter")
-	r.waitFor("三と四を英語に")
+	r.waitFor("yugao ─ レビュー")
+	r.waitFor("feat/x → main")
 	r.waitFor(filepath.Base(cf.folder) + " ›")
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitFor("feat/x → main")
+	r.waitFor("yugao ─ リポジトリの管理")
 
 	// The row without data does not go in.
 	r.key("end")
@@ -171,7 +180,7 @@ func TestCrossRegisterEnterAndBack(t *testing.T) {
 	if _, err := cf.f.other.Review.StartReview(context.Background(), agent, app.StartInput{Head: "feat/y", Title: "ほかの変更"}); err != nil {
 		t.Fatal(err)
 	}
-	r.waitFor("feat/y → main")
+	r.waitFor("● 2") // screen 1's count of the repository's turns
 }
 
 // setVersion writes the store's user_version (a store of an older or newer yugao).
@@ -282,8 +291,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 		t.Errorf("backups/ = %v, %v", es, err)
 	}
 	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitFor("feat/x → main")
+	r.waitFor("yugao ─ リポジトリの管理")
 }
 
 // The row of a newer store does not go in, nor asks to migrate.
@@ -312,7 +320,8 @@ func TestCrossDoesNotGoIntoAStoreThatChanged(t *testing.T) {
 	cf := newCrossFolder(t)
 	cf.register(t, "repo")
 	r := startCross(t, cf.options())
-	r.waitFor("feat/x → main")
+	r.waitFor("yugao ─ リポジトリの管理")
+	r.waitFor("● 1")
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)
 	r.key("home", "enter")
@@ -348,7 +357,7 @@ func TestCrossEscWaitsForAWrite(t *testing.T) {
 		t.Error("did not go back once the write ended")
 	}
 	pump(c, cmd, 2*time.Second)
-	if !strings.Contains(crossScreen(c), "yugao ─ 横断") {
+	if !strings.Contains(crossScreen(c), "yugao ─ リポジトリの管理") {
 		t.Errorf("not the view:\n%s", crossScreen(c))
 	}
 }

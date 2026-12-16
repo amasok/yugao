@@ -14,7 +14,7 @@ func screen2In(t *testing.T) (*CrossModel, string) {
 	t.Helper()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	crossPress(c, "3")
+	crossPress(c, "esc", "3") // R's screen 1 to the dashboard, its section 3
 	if len(c.dashRows()) == 0 {
 		t.Fatalf("no row in section 3:\n%s", crossScreen(c))
 	}

@@ -358,13 +358,12 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 		d.BaseOID = e.repo.OID("main")
 	})
 
-	r := startCross(t, e.mineOptions())
-	r.waitFor("feat/x → main")
+	r := startDash(t, e.mineOptions())
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
+	r.key("2") // section 2: my pull requests
 	r.waitFor("Start from cross")
 
-	r.stepTo("#2")
 	r.key("enter")
 	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	if strings.Contains(r.screen(), "データを作ります") {
@@ -384,7 +383,6 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	}
 
 	// enter then y starts as user:tui, opens overview, and esc back hides it from 自分の PR.
-	r.stepTo("#2")
 	r.key("enter")
 	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	r.key("y")
@@ -396,13 +394,9 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	}
 	noGitHubMutations(t, e.fake)
 
+	// esc on the overview gone into from the dashboard goes straight back to it.
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitUntil("PR #2 moved to 自分の変更", screenWait, func(s string) bool {
-		return strings.Contains(s, "feat/y → main") && !strings.Contains(s, "▾ 自分の PR (まだ yugao にない)")
-	})
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
@@ -427,13 +421,12 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 		d.BaseOID = e.repo.OID("develop")
 	})
 
-	r := startCross(t, e.mineOptions())
-	r.waitFor("データなし")
+	r := startDash(t, e.mineOptions())
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
-	r.waitFor("fix-sync → develop")
+	r.key("2") // section 2: my pull requests
+	r.waitFor("Fix sync retry")
 
-	r.stepTo("#41")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります (.git/yugao)")
 	r.waitFor("base  develop")
@@ -447,7 +440,6 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 	}
 
 	// y checks develop, creates store, starts PR #41 on develop.
-	r.stepTo("#41")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります (.git/yugao)")
 	r.key("y")
@@ -474,12 +466,7 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 	noGitHubMutations(t, e.fake)
 
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitUntil("PR #41 no longer unlinked", screenWait, func(s string) bool {
-		return strings.Contains(s, "fix-sync → develop") && !strings.Contains(s, "▾ 自分の PR (まだ yugao にない)")
-	})
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
@@ -824,8 +811,11 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 	if c.repos[e.repo.Dir].GitHub != "" || c.repos[api2Dir].GitHub != "" {
 		t.Fatalf("expected Cross.Peek to leave GitHub empty, got api1=%q api2=%q", c.repos[e.repo.Dir].GitHub, c.repos[api2Dir].GitHub)
 	}
+	crossPress(c, "esc", "2") // the dashboard's section 2
 	s := crossScreen(c)
-	if strings.Contains(s, "Linked in api1") || !strings.Contains(s, "Unlinked PR") || !strings.Contains(s, "自分の PR 1") {
+	// Each pull request is one row of the dashboard, though both clones are the same GitHub
+	// repository: PR 2, linked in api1, is not a second row of api2's.
+	if strings.Count(s, "Linked in api1") != 1 || strings.Count(s, "Unlinked PR") != 1 || !strings.Contains(s, "自分の PR 2") {
 		t.Errorf("real wire/peek two-clone union failed:\n%s", s)
 	}
 	noGitHubMutations(t, e.fake)

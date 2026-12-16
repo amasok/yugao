@@ -220,15 +220,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				}
 			}
 
-			// Missing repo's own PR is unconfirmed (not selectable as itemMine), and askMine on
-			// a missing status also refuses without calling StartMine.
-			wantUnconfirmed := "確かめられない自分の PR 1 件"
-			if lang == i18n.En {
-				wantUnconfirmed = "1 own pull request cannot be confirmed"
-			}
-			if !strings.Contains(crossScreen(c), wantUnconfirmed) {
-				t.Errorf("missing unconfirmed note:\n%s", crossScreen(c))
-			}
+			// askMine on a missing status refuses without calling StartMine.
 			_ = c.askMine(crossItem{kind: itemMine, repo: "acme/ghost", mine: &c.others.Mine[1]})
 			if c.inner != nil || c.mineAsk != nil {
 				t.Fatalf("missing mine enter opened confirmation")

@@ -23,7 +23,7 @@ func TestCrossPlacesPickBesideAbsolute(t *testing.T) {
 		t.Fatal(err)
 	}
 	r := startCross(t, v.options())
-	r.waitFor("gone/x → main")
+	r.waitFor("● 1")
 	r.firstRowEnter(v.b.Dir)
 	r.waitFor("worktree を選ぶ")
 	r.waitFor("proj-wt-side")
@@ -42,7 +42,7 @@ func TestCrossPlacesNormalCommaNotSaved(t *testing.T) {
 	t.Parallel()
 	cf, opt := plannedFolder(t)
 	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	before, _ := os.ReadFile(cf.cs.ConfigFile())
 	r.key("home", "p")
 	r.typeText(".a, .b")

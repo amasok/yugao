@@ -541,14 +541,15 @@ func TestCrossMineAttackConcurrentRace(t *testing.T) {
 	opt := e.mineOptions()
 	opt.Poll = 15 * time.Millisecond
 	opt.PlannedPoll = 15 * time.Millisecond
-	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r := startDash(t, opt)
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
+	r.key("2")
+	r.waitFor("Concurrent PR")
 
 	for _, k := range []string{"j", "r", "u", "/", "c", "o", "n", "esc", "z", "Z", "Z", "g", "j", "enter", "n", "esc"} {
 		r.key(k)
 	}
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	noGitHubMutations(t, e.fake)
 }
