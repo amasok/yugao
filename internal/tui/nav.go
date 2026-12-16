@@ -51,6 +51,18 @@ func sameSpot(a, b navPlace) bool {
 	return a.kind == b.kind && a.change == b.change && a.file == b.file && a.thread == b.thread
 }
 
+// samePlace reports whether p is the place cur recorded: the same spot, or the diff cur
+// recorded before it was read (no file yet, as F's range is read after the key) now on a
+// file. Without it, H once the diff is read would record the file as a new place and go
+// back to the same diff.
+func samePlace(cur, p navPlace) bool {
+	if sameSpot(cur, p) {
+		return true
+	}
+	return cur.kind == navDiff && p.kind == navDiff && cur.file == "" &&
+		cur.change == p.change && cur.thread == p.thread
+}
+
 // navStack is the history: the places, and the one on show.
 type navStack struct {
 	places []navPlace
@@ -60,7 +72,7 @@ type navStack struct {
 // visit records p as the place on show: a new place drops the ones gone back over (as a
 // browser does), the same place only rewrites the cursor and the scroll.
 func (n *navStack) visit(p navPlace) {
-	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+	if len(n.places) > 0 && samePlace(n.places[n.pos], p) {
 		n.places[n.pos] = p
 		return
 	}
@@ -76,7 +88,7 @@ func (n *navStack) visit(p navPlace) {
 
 // keep rewrites the cursor and the scroll of the place on show, when p is it.
 func (n *navStack) keep(p navPlace) {
-	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+	if len(n.places) > 0 && samePlace(n.places[n.pos], p) {
 		n.places[n.pos] = p
 	}
 }

@@ -123,6 +123,34 @@ func TestNavMovesDropTheWayAhead(t *testing.T) {
 	}
 }
 
+// A diff recorded before it was read (no file: F's range is read after the key) is the same
+// place once it is read on a file, so H then goes back to the place before it; a diff on
+// another file is still a new place.
+func TestNavDiffReadAfterTheKey(t *testing.T) {
+	t.Parallel()
+	var n navStack
+	thread := navPlace{kind: navThread, change: "chg_1", thread: "th_1"}
+	n.visit(thread)
+	n.visit(navPlace{kind: navDiff, change: "chg_1"})
+	n.visit(navPlace{kind: navDiff, change: "chg_1", file: "a.go", cursor: 2})
+	if len(n.places) != 2 || n.pos != 1 || n.places[1].file != "a.go" || n.places[1].cursor != 2 {
+		t.Fatalf("places %+v pos %d, want the thread and the diff on a.go", n.places, n.pos)
+	}
+	n.visit(navPlace{kind: navDiff, change: "chg_1", file: "b.go"})
+	if len(n.places) != 3 || n.pos != 2 {
+		t.Fatalf("another file: places %+v pos %d", n.places, n.pos)
+	}
+	n.keep(navPlace{kind: navDiff, change: "chg_1", file: "b.go", cursor: 5})
+	if n.places[2].cursor != 5 {
+		t.Errorf("keep on the same file: %+v", n.places[2])
+	}
+	// A file is never forgotten: the diff on a.go then one not read yet are two places.
+	n.visit(navPlace{kind: navDiff, change: "chg_1"})
+	if len(n.places) != 4 {
+		t.Errorf("a diff not read after one on a file: places %+v", n.places)
+	}
+}
+
 // The history keeps the last 100 places.
 func TestNavKeepsAHundred(t *testing.T) {
 	t.Parallel()
