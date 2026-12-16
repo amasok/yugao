@@ -26,8 +26,8 @@ var (
 	tDashReqNoRow = i18n.New("この頼みごとの変更が見つかりません (読み直してください)", "the request's change is not found (read again)")
 	tDashKeys4    = i18n.New("j/k 動く  1-4・h/l セクション  a 受け入れる  e 直す  x 捨てる  ]p/[p 提案  c 取り消す  enter 開く  f 絞る  p プレビュー  ? キー  q 終わる",
 		"j/k move  1-4/h/l section  a accept  e edit  x throw away  ]p/[p proposal  c cancel  enter open  f filter  p preview  ? keys  q quit")
-	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段 (a/e/x はプレビューの提案に効く・c 取り消す) と、送っている・止まった送り出し",
-		"             4 approvals: the requests to the agents (a/e/x act on the preview's proposals, c cancels) and the approvals sending or stuck")
+	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段 (a/e/x はプレビューの提案に効く・c 取り消す) と、approval list の承認待ち",
+		"             4 approvals: the requests to the agents (a/e/x act on the preview's proposals, c cancels) and the approvals waiting as in approval list")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
 	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
 	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
