@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The drafts made one and the local memos (openspec/changes/tui-redesign design-send.md 1.2,
+// The drafts made one and the local memos (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2,
 // 2.1, tasks 6.1・6.2).
 
 func (w *theirsFix) draftOf(t *testing.T, thread string) *readmodel.ReplyDraft {

@@ -21,7 +21,7 @@ func TestCrossPlacesBareSeveral(t *testing.T) {
 	v.b.AddWorktree("proj-wt-side", "side", true)
 	v.b.WorktreeDir = v.b.Dir
 	r := startCross(t, v.options())
-	r.waitFor("gone/x → main")
+	r.waitFor("● 1")
 
 	r.key("home", "p")
 	r.waitFor("の直下はいつも探します")
@@ -54,7 +54,7 @@ func TestCrossPlacesBareSeveral(t *testing.T) {
 		}
 	}
 	r.key("esc")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ リポジトリの管理")
 
 	// The initial value is the places joined with ", ".
 	r.key("home", "p")

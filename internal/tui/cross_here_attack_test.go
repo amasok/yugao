@@ -136,52 +136,12 @@ type atomicBool struct{ v atomic.Bool }
 func (a *atomicBool) Store(x bool)    { a.v.Store(x) }
 func (a *atomicBool) b() *atomic.Bool { return &a.v }
 
-// O and N are the screen's own on the list of all the changes, as when started outside.
-func TestHereAttackAllListOAndN(t *testing.T) {
-	t.Parallel()
-	h := newHereAttack(t, true, -1, nil)
-	c := h.c
-	c.toPage(pageRepo, hereKeyAPI)
-	items, _ := c.layout(max(c.width, 20))
-	found := false
-	for i, it := range items {
-		if it.kind == itemAll {
-			c.cursor, found = i, true
-		}
-	}
-	if !found {
-		t.Fatalf("no row of all the changes:\n%s", c.render())
-	}
-	press2(c, "enter")
-	if c.inner != c.here || !onTop[*listView](c.here) {
-		t.Fatalf("not in its list: inner %v", c.inner == c.here)
-	}
-	press2(c, "N")
-	if n := h.sync.candidates.Load(); n != 1 {
-		t.Errorf("N read candidates %d times", n)
-	}
-	press2(c, "O")
-	if n := h.sync.others.Load(); n != 1 {
-		t.Errorf("O read others %d times", n)
-	}
-	if c.here.others == nil {
-		t.Errorf("O showed nothing: %q", c.here.status)
-	}
-	// Leaving the picker and the list goes back to screen 2 without closing the screen.
-	press2(c, "esc")
-	press2(c, "esc")
-	if c.inner != nil || c.here.ctx.Err() != nil {
-		t.Errorf("inner %v, ctx %v", c.inner != nil, c.here.ctx.Err())
-	}
-}
-
 // Auto > 0: GitHub's list of the others' is read once on opening, and not again by the
 // registration changing, the five minutes, going into the screen and back.
 func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, false, time.Hour, nil)
 	c := h.c
-	c.toPage(pageRepo, hereKeyAPI)
 	if o, _ := h.cross.counts(); o != 1 {
 		t.Fatalf("opening read others %d times", o)
 	}
@@ -195,12 +155,8 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	_, cmd = c.Update(crossAutoMsg{})
 	runBounded(c, cmd)
 	c.Update(regMsg{gen: c.gen, reg: c.reg, hereReg: true})
-	items, _ := c.layout(max(c.width, 20))
-	for i, it := range items {
-		if it.kind == itemAll {
-			c.cursor = i
-		}
-	}
+	c.toPage(pageRepos)
+	toRow(t, c, "R\x00")
 	for _, k := range []string{"enter", "esc"} {
 		_, cmd = c.Update(keyMsg(k))
 		runBounded(c, cmd)
@@ -210,75 +166,12 @@ func TestHereAttackAutoReadsOthersOnce(t *testing.T) {
 	}
 }
 
-// The registration fails: still not registered, esc stays, x is refused, a may be tried again.
-func TestHereAttackRegisterFails(t *testing.T) {
-	t.Parallel()
-	h := newHereAttack(t, false, -1, nil)
-	c := h.c
-	c.toPage(pageRepo, hereKeyAPI)
-	h.cross.failRegister = errors.New("disk full")
-	press2(c, "a")
-	if !c.isErr || !strings.Contains(c.status, "disk full") {
-		t.Errorf("status %q, err %v", c.status, c.isErr)
-	}
-	if c.hereReg || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
-		t.Errorf("registered after a failure:\n%s", c.render())
-	}
-	press2(c, "esc")
-	if c.page != pageRepo {
-		t.Errorf("esc went to %v", c.page)
-	}
-	press2(c, "x")
-	if c.status != tHereNotRegistered.In(c.lang) || len(h.cross.adds) != 0 || h.cross.unregisters.Load() != 0 {
-		t.Errorf("x: %q", c.status)
-	}
-	press2(c, "p")
-	if c.status != tHereNotRegistered.In(c.lang) {
-		t.Errorf("p: %q", c.status)
-	}
-	h.cross.failRegister = nil
-	press2(c, "a")
-	if !c.hereReg {
-		t.Errorf("not registered by a second a")
-	}
-}
-
-// a is pressed twice quickly: the second one is registered again by nothing worse than
-// the same entry, and a registered repository's a is screen 1's (it says so).
-func TestHereAttackAfterRegisteredKeys(t *testing.T) {
-	t.Parallel()
-	h := newHereAttack(t, false, -1, nil)
-	c := h.c
-	c.toPage(pageRepo, hereKeyAPI)
-	press2(c, "a")
-	if !c.hereReg {
-		t.Fatal("not registered")
-	}
-	press2(c, "a")
-	if len(h.cross.adds) != 1 {
-		t.Errorf("registered %d times", len(h.cross.adds))
-	}
-	// x takes it off: the screen stays where it is, and goes back to the unregistered keys.
-	press2(c, "x", "y")
-	if h.cross.unregisters.Load() != 1 {
-		t.Fatalf("unregistered %d times (confirm %v, status %q)", h.cross.unregisters.Load(), c.confirm != nil, c.status)
-	}
-	if c.page != pageRepo || c.pageKey != hereKeyAPI || c.hereReg {
-		t.Errorf("page %v %q, registered %v", c.page, c.pageKey, c.hereReg)
-	}
-	press2(c, "esc")
-	if c.page != pageRepo {
-		t.Errorf("esc left screen 2 of an unregistered repository: %v", c.page)
-	}
-}
-
-// The messages of the screen behind screen 2: what quits or runs on the terminal is not
-// run while it is behind; a nil and a batch of nils are harmless; the size is forwarded.
+// The messages of the screen behind the dashboard: what quits or runs on the terminal is
+// not run while it is behind; a nil and a batch of nils are harmless; the size is forwarded.
 func TestHereAttackMessagesBehind(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, true, -1, nil)
 	c := h.c
-	c.toPage(pageRepo, hereKeyAPI)
 	if _, cmd := c.Update(hereMsg{msg: tea.QuitMsg{}}); cmd != nil {
 		t.Errorf("a quit of the screen behind quit the program: %v", cmd())
 	}
@@ -292,13 +185,9 @@ func TestHereAttackMessagesBehind(t *testing.T) {
 	if c.here.width != 77 || c.here.height != 22 {
 		t.Errorf("the screen behind is %dx%d", c.here.width, c.here.height)
 	}
-	// Into the screen, a quit of it is the program's.
-	items, _ := c.layout(max(c.width, 20))
-	for i, it := range items {
-		if it.kind == itemAll {
-			c.cursor = i
-		}
-	}
+	// Into the screen (by its row on R), a quit of it is the program's.
+	c.toPage(pageRepos)
+	toRow(t, c, "R\x00")
 	press2(c, "enter")
 	if c.inner != c.here {
 		t.Fatal("not in")
@@ -330,6 +219,30 @@ func TestHereAttackSendErrorShowsAndClears(t *testing.T) {
 	press2(c, "j")
 	if c.hereNote != "" || strings.Contains(c.render(), "503") {
 		t.Errorf("not cleared by a key: %q", c.hereNote)
+	}
+}
+
+// The registration of the dashboard's a fails: the error shows, still not registered, and
+// a may be tried again.
+func TestHereAttackRegisterFails(t *testing.T) {
+	t.Parallel()
+	h := newHereAttack(t, false, -1, nil)
+	c := h.c
+	if c.page != pageDash {
+		t.Fatalf("opened on %v", c.page)
+	}
+	h.cross.failRegister = errors.New("disk full")
+	press2(c, "a")
+	if !c.isErr || !strings.Contains(c.status, "disk full") {
+		t.Errorf("status %q, err %v", c.status, c.isErr)
+	}
+	if c.hereReg || !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+		t.Errorf("registered after a failure:\n%s", c.render())
+	}
+	h.cross.failRegister = nil
+	press2(c, "a")
+	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+		t.Errorf("not registered by a second a:\n%s", c.render())
 	}
 }
 

@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// The conversation with the agent and the proposals (openspec/changes/tui-redesign
+// The conversation with the agent and the proposals (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 1・2 章, design.md 6 章・7.3). The writer is always the entry point's:
 // user:tui, agent:mcp:<name>, agent:cli; no argument names one. Accepting, editing and
 // discarding a proposal are the user's (actor.OpAcceptProposal, actor.OpDiscardProposal).

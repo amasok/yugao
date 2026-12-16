@@ -680,7 +680,7 @@ func (r *Review) Reopen(ctx context.Context, by actor.Actor, threadRef string) (
 	return r.threadOp(ctx, threadRef, func(th *review.Thread) error { return th.Reopen(now) })
 }
 
-// MarkSeen records that the user opened thread threadRef (openspec/changes/tui-redesign
+// MarkSeen records that the user opened thread threadRef (openspec/changes/archive/2026-12-17-tui-redesign
 // design-review.md 3.3): its seen_at is now, its fix (touched_oid) is looked at, and its
 // GitHub comments not seen yet are seen. The user's state: only user:* (Can), never an agent.
 func (r *Review) MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error {

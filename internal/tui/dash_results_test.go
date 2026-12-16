@@ -17,7 +17,7 @@ import (
 )
 
 // The results of the requests under their rows in the dashboard's section 4
-// (openspec/changes/tui-redesign design-agent.md 4 章, dash_results.go).
+// (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 4 章, dash_results.go).
 
 const (
 	resReqA = "req_01J0000000000000000000000A" // done, its results: a reply waiting and one thrown away

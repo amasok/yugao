@@ -16,12 +16,8 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
-	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
-	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/wire"
@@ -56,137 +52,6 @@ func assertSafe80x24(t *testing.T, label, raw string) {
 	for i, l := range lines {
 		if w := ansi.StringWidth(l); w > 80 {
 			t.Errorf("%s: line %d width %d > 80: %q", label, i+1, w, l)
-		}
-	}
-}
-
-// GitHub-sourced PR title, head, base, repo name, worktree, notes, and error messages with
-// control characters, ANSI escapes, zero-width, bidi, and extreme length are sanitized
-// with termsafe and stay within 80x24 in both Japanese and English.
-func TestCrossMineAttackUntrustedInputsSanitizedAnd80x24(t *testing.T) {
-	nasty := "x\x1b]52;c;aGk=\x07\x1b[2J\x1b_Ga=1\x1b\\\x00\x7f\u009b\r\n\t\u202e\u202a\u2066\u2069\u200f\u061c\u200b\u00ad\ufeff\u2060\U000e0041\u2028\u2029" + strings.Repeat("あ", 280)
-	longName := strings.Repeat("r", 90)
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-
-	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
-		i18n.SetDefaultForTests(t, lang)
-		for _, create := range []bool{false, true} {
-			c := newCrossAll(context.Background(), CrossOptions{
-				Lang:        lang,
-				Now:         func() time.Time { return now },
-				Poll:        -1,
-				Auto:        -1,
-				PlannedPoll: -1,
-			})
-
-			c.width, c.height = 80, 24
-			c.regOK = true
-			c.reg.Repos = []app.RegisteredRepo{
-				{Name: longName, GitHub: "octo/" + longName},
-				{Name: "api", GitHub: "octo/api"},
-			}
-			st := readmodel.CrossOK
-			if create {
-				st = readmodel.CrossNoData
-			}
-			c.repos[longName] = readmodel.CrossRepo{Name: longName, GitHub: "octo/" + longName, Status: st, ReadAt: now}
-			c.repos["api"] = readmodel.CrossRepo{Name: "api", GitHub: "octo/api", Status: readmodel.CrossOK, ReadAt: now}
-			c.others = &readmodel.Others{
-				ReadAt: now.Add(-2 * time.Minute),
-				Viewer: "me",
-				Mine: []readmodel.MinePR{
-					{
-						Repo:      longName,
-						Number:    98,
-						Title:     termsafe.Text(nasty),
-						Head:      termsafe.Text("head-" + nasty),
-						Base:      termsafe.Text("base-" + nasty),
-						Draft:     true,
-						UpdatedAt: now.Add(-time.Hour),
-						Worktree:  termsafe.Text(".worktrees/" + nasty),
-					},
-					{
-						Repo:      "api",
-						Number:    99,
-						Title:     termsafe.Text(nasty),
-						Head:      termsafe.Text("h2-" + nasty),
-						Base:      termsafe.Text("b2-" + nasty),
-						UpdatedAt: now.Add(-2 * time.Hour),
-					},
-				},
-				MineNote: "partial " + nasty,
-				MineFork: map[string]int{"api": 3},
-			}
-			c.clamp()
-
-			// 1. Cross-repo list view.
-			assertSafe80x24(t, lang.String()+"-cross-list", c.View().Content)
-
-			// 2. With repo, author, and 100-rune text filters showing long/nasty values.
-			moveTo(t, c, "n\x00"+longName+"\x0098")
-			crossPress(c, "u")
-			moveTo(t, c, "n\x00"+longName+"\x0098")
-			crossPress(c, "r")
-			typeFilter(c, "head"+strings.Repeat("x", 96))
-			assertSafe80x24(t, lang.String()+"-cross-filtered-long", c.View().Content)
-			crossPress(c, "esc")
-			moveTo(t, c, "n\x00"+longName+"\x0098")
-			crossPress(c, "r")
-			typeFilter(c, "head")
-			assertSafe80x24(t, lang.String()+"-cross-filtered", c.View().Content)
-			crossPress(c, "esc")
-
-			// 3. Confirmation screen (both with existing store and create=true).
-			moveTo(t, c, "n\x00"+longName+"\x0098")
-			crossPress(c, "enter")
-			if c.mineAsk == nil {
-				t.Fatalf("mineAsk did not open (create=%v)", create)
-			}
-			assertSafe80x24(t, lang.String()+"-mine-ask", c.View().Content)
-			crossPress(c, "n")
-
-			// 4. Error bar on CrossModel (enteredMsg failing with nasty MineError / error).
-			_, _ = c.Update(enteredMsg{
-				gen: c.gen,
-				err: errors.New((&app.MineStartError{Reason: app.MineNoBranch, Number: 98, Head: nasty}).Localize(lang)),
-			})
-			assertSafe80x24(t, lang.String()+"-cross-err", c.View().Content)
-			// 5b. Direct checks on mineLine and renderMineAsk with a MinePR as readmodel.MinePROf
-			// makes it, not through UnlinkedMine's safeMinePR (#155 段 b: the TUI draws a Text as
-			// it is, and a Text is made only by termsafe).
-			rawPR := readmodel.MinePROf(longName, review.MinePR{
-				Repo:      longName,
-				Number:    98,
-				Title:     nasty,
-				Head:      "head-" + nasty,
-				Base:      "base-" + nasty,
-				Draft:     true,
-				UpdatedAt: now.Add(-time.Hour),
-			})
-			rawPR.Worktree = termsafe.VisibleText(".worktrees/" + nasty)
-			line := c.mineLine(rawPR, now, 14, 80)
-			if strings.ContainsAny(ansi.Strip(line), "\x1b\x00\x07\x7f\r\n\t\u202e\u2066\u200f\u200b\u00ad\ufeff\U000e0041\u2028") || ansi.StringWidth(ansi.Strip(line)) > 80 {
-				t.Errorf("%s direct mineLine unsafe or >80: %q", lang, line)
-			}
-			c.mineAsk = &mineAsk{repo: longName, pr: rawPR, expect: "octo/" + longName, create: create}
-			assertSafe80x24(t, lang.String()+"-direct-mine-ask", c.View().Content)
-			c.mineAsk = nil
-			c.Close()
-		}
-
-		// 5. Error bar inside repository screen (Model.gotMineStarted at 80x24).
-		m := New(context.Background(), Options{Lang: lang, Poll: -1, SyncPoll: -1, Now: func() time.Time { return now }})
-		m.width, m.height = 80, 24
-		m.boardOK = true
-		for _, ms := range []*app.MineStartError{
-			{Reason: app.MineNoBranch, Number: 98, Head: nasty},
-			{Reason: app.MineOtherRepo, Number: 98, Repo: nasty},
-		} {
-			_, _ = m.Update(mineStartedMsg{number: 98, err: ms})
-			assertSafe80x24(t, lang.String()+"-repo-err", m.View().Content)
-			if !termsafe.Safe(m.status) {
-				t.Errorf("%s repo status not termsafe: %q", lang, m.status)
-			}
 		}
 	}
 }
@@ -651,225 +516,6 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 	})
 }
 
-// Composite interactions: minepr + planned overlap (header counts, section counts),
-// r/u///@me/@prefix/esc (typing vs non-typing, registration change clearing r), z/Z folding
-// and cursor stability across enter+back and rereads, and complete cancellation on n/esc.
-func TestCrossMineAttackFiltersOverlapFoldCursorAndCancel(t *testing.T) {
-	t.Parallel()
-	var enterCalls, startMineCalls int
-	c := mineModel(CrossOptions{
-		Enter: func(context.Context, string, bool, int) (Options, func() error, error) {
-			enterCalls++
-			return Options{}, nil, errors.New("unexpected Enter")
-		},
-		StartMine: func(context.Context, string, int, string, string) (Options, func() error, error) {
-			startMineCalls++
-			return Options{}, nil, errors.New("unexpected StartMine")
-		},
-	})
-	c.others.Viewer = "MeUser"
-	c.reg.Worktrees = ".worktrees"
-	// Planned branches: fix-sync overlaps #41 in web; linked overlaps linked #7 in api (so it
-	// stays in planned since #7 is not unlinked mine); extra stays in planned.
-	c.planned = &readmodel.StatusPlanned{
-		State: readmodel.PlannedOK,
-		Rows: []readmodel.PlannedRow{
-			{Repo: "web", Branch: "fix-sync", Head: "fix-sync", Worktree: ".worktrees/fix-sync"},
-			{Repo: "api", Branch: "linked", Head: "linked", Worktree: ".worktrees/linked"},
-			{Repo: "api", Branch: "extra", Head: "extra", Worktree: ".worktrees/extra"},
-		},
-	}
-	c.clamp()
-
-	// 1. Header & overlap counts: 自分の PR 2 ・ PR 予定 2 (fix-sync moved to minepr,
-	// linked stayed in planned because #7 is linked in api).
-	hdr := headerLine(c)
-	if !strings.Contains(hdr, "自分の PR 2 ・ PR 予定 2") {
-		t.Fatalf("header = %q", hdr)
-	}
-	s := crossScreen(c)
-	if !strings.Contains(s, "▾ 自分の PR (まだ yugao にない) 2") || !strings.Contains(s, "worktree .worktrees/fix-sync") ||
-		!strings.Contains(s, "▾ PR 予定 2") || strings.Contains(s, "  fix-sync        .worktrees/fix-sync") {
-		t.Errorf("overlap screen:\n%s", s)
-	}
-
-	// 2. When all remaining planned branches overlap minepr, PR 予定 vanishes from header.
-	c.planned = &readmodel.StatusPlanned{
-		State: readmodel.PlannedOK,
-		Rows:  []readmodel.PlannedRow{{Repo: "web", Branch: "fix-sync", Head: "fix-sync", Worktree: ".worktrees/fix-sync"}},
-	}
-	if strings.Contains(headerLine(c), "PR 予定") {
-		t.Errorf("header still mentions PR 予定 when 0 left: %q", headerLine(c))
-	}
-	// Restore 2 planned rows for filter & fold tests.
-	c.planned = &readmodel.StatusPlanned{
-		State: readmodel.PlannedOK,
-		Rows: []readmodel.PlannedRow{
-			{Repo: "web", Branch: "fix-sync", Head: "fix-sync", Worktree: ".worktrees/fix-sync"},
-			{Repo: "api", Branch: "extra", Head: "extra", Worktree: ".worktrees/extra"},
-		},
-	}
-	c.clamp()
-	hdrBefore := headerLine(c)
-
-	// 3. r + u + /@me + /@prefix + typing esc vs outer esc.
-	moveTo(t, c, "n\x00web\x0041")
-	crossPress(c, "u") // fAuthor = AuthorMe
-	moveTo(t, c, "n\x00web\x0041")
-	crossPress(c, "r") // fRepo = web
-	crossPress(c, "/", "r", "e", "t", "r", "y", "enter")
-	s = crossScreen(c)
-	if headerLine(c) != hdrBefore {
-		t.Errorf("header changed under filters: %q vs %q", headerLine(c), hdrBefore)
-	}
-	if !strings.Contains(s, "▾ 自分の PR (まだ yugao にない) 1 / 2") || strings.Contains(s, "First import") ||
-		strings.Contains(s, "Add rate limiter") || strings.Contains(s, "▾ PR 予定") {
-		t.Errorf("3-way filter:\n%s", s)
-	}
-	// esc while typing clears ONLY the typing text, leaving r and u intact.
-	crossPress(c, "/", "x", "esc")
-	if c.filtering || c.filter != "" || c.fRepo != "web" || c.fAuthor != readmodel.AuthorMe {
-		t.Errorf("typing esc broke filters: filtering=%v text=%q repo=%q author=%q", c.filtering, c.filter, c.fRepo, c.fAuthor)
-	}
-	// esc outside typing clears all filters.
-	crossPress(c, "esc")
-	if c.fRepo != "" || c.fAuthor != "" || c.filter != "" {
-		t.Errorf("outer esc left filters: %q %q %q", c.fRepo, c.fAuthor, c.filter)
-	}
-
-	// 4. Case-insensitive /@ prefix matches viewer "MeUser", and u + /@alice yields empty.
-	typeFilter(c, "@meu")
-	s = crossScreen(c)
-	if !strings.Contains(s, "First import") || !strings.Contains(s, "Fix sync retry") || strings.Contains(s, "Add rate limiter") {
-		t.Errorf("/@meu:\n%s", s)
-	}
-	crossPress(c, "esc")
-	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "u") // AuthorMe
-	typeFilter(c, "@alice")
-	if !strings.Contains(crossScreen(c), "絞り込みに合う行はありません") {
-		t.Errorf("AuthorMe + @alice should match nothing:\n%s", crossScreen(c))
-	}
-	crossPress(c, "esc")
-
-	// 5. z on minepr row folds secMine and puts cursor on heading; filtering keeps it folded.
-	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "z")
-	if !c.folded[secMine] || cursorKey(t, c) != sectionKey(secMine) {
-		t.Fatalf("z on minepr: folded=%v cursor=%q", c.folded[secMine], cursorKey(t, c))
-	}
-	typeFilter(c, "retry")
-	s = crossScreen(c)
-	if !c.folded[secMine] || !strings.Contains(s, "▸ 自分の PR (まだ yugao にない) 1 / 2") || strings.Contains(s, "Fix sync retry") {
-		t.Errorf("filter while minepr folded:\n%s", s)
-	}
-	crossPress(c, "esc")
-	if !c.folded[secMine] {
-		t.Error("esc unfolded secMine")
-	}
-
-	// 6. Z folds all from minepr row -> cursor on secMine heading; Z opens all -> stays on heading.
-	moveTo(t, c, sectionKey(secMine))
-	crossPress(c, "enter") // opens secMine
-	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "Z")
-	if !c.folded[secMine] || !c.folded[secPlanned] || !c.folded[secOthers] || cursorKey(t, c) != sectionKey(secMine) {
-		t.Fatalf("Z fold all from minepr: folded=%v cursor=%q", c.folded, cursorKey(t, c))
-	}
-	crossPress(c, "Z")
-	if c.folded[secMine] || c.folded[secNone] || cursorKey(t, c) != sectionKey(secMine) {
-		t.Fatalf("Z open all: folded=%v cursor=%q", c.folded, cursorKey(t, c))
-	}
-
-	// 7. Rereading others/planned keeps cursor on n\x00web\x0041.
-	moveTo(t, c, "n\x00web\x0041")
-	o := *c.others
-	o.Mine = append([]readmodel.MinePR{{Repo: "api", Number: 100, Title: "Newer", Head: "n100", Base: "main", UpdatedAt: c.opt.Now()}}, o.Mine...)
-	_, _ = c.Update(othersMsg{gen: c.gen, others: o})
-	if cursorKey(t, c) != "n\x00web\x0041" {
-		t.Errorf("cursor moved after othersMsg: %q", cursorKey(t, c))
-	}
-
-	// 8. Complete cancel via esc and n on mineAsk keeps filters, folded state, and cursor.
-	crossPress(c, "r") // fRepo = web
-	c.folded[secPlanned] = true
-	moveTo(t, c, "n\x00web\x0041")
-	crossPress(c, "enter")
-	if c.mineAsk == nil || !c.mineAsk.create {
-		t.Fatalf("mineAsk = %+v", c.mineAsk)
-	}
-	crossPress(c, "esc")
-	if c.mineAsk != nil || c.opening != "" || c.waitIn != nil || c.status != "やめました" || enterCalls != 0 || startMineCalls != 0 || c.fRepo != "web" || !c.folded[secPlanned] || cursorKey(t, c) != "n\x00web\x0041" {
-		t.Errorf("incomplete cancel via esc: ask=%v opening=%q wait=%v status=%q enter=%d start=%d fRepo=%q folded=%v cursor=%q",
-			c.mineAsk, c.opening, c.waitIn, c.status, enterCalls, startMineCalls, c.fRepo, c.folded[secPlanned], cursorKey(t, c))
-	}
-	crossPress(c, "enter", "n")
-	if c.mineAsk != nil || c.opening != "" || c.waitIn != nil || c.status != "やめました" || enterCalls != 0 || startMineCalls != 0 || c.fRepo != "web" || !c.folded[secPlanned] || cursorKey(t, c) != "n\x00web\x0041" {
-		t.Errorf("incomplete cancel via n: ask=%v opening=%q wait=%v status=%q enter=%d start=%d fRepo=%q folded=%v cursor=%q",
-			c.mineAsk, c.opening, c.waitIn, c.status, enterCalls, startMineCalls, c.fRepo, c.folded[secPlanned], cursorKey(t, c))
-	}
-
-	// 9. Registration update removing fRepo clears fRepo and keeps remaining state.
-	reg := c.reg
-	reg.Repos = []app.RegisteredRepo{{Name: "api", GitHub: "acme/api"}}
-	_, _ = c.Update(regMsg{gen: c.gen, reg: reg})
-	if c.fRepo != "" || !strings.Contains(c.status, "web の登録がなくなった") {
-		t.Errorf("reg removal: fRepo=%q status=%q", c.fRepo, c.status)
-	}
-
-	// 10. Before others is read, /@me does not show minepr.
-	c.others = nil
-	typeFilter(c, "@me")
-	if strings.Contains(crossScreen(c), "自分の PR") {
-		t.Errorf("minepr shown with others==nil:\n%s", crossScreen(c))
-	}
-}
-
-// Folding secMine survives entering a repository change and pressing esc back; GitHub-sourced
-// malicious titles from fakegithub Others flow stay sanitized at 80x24.
-func TestCrossMineAttackFoldSurvivesEnterAndFakeGitHubTitles80x24(t *testing.T) {
-	t.Parallel()
-	e := newMineEnv(t, "repo", "octo", "hello", true)
-	e.repo.Feature("feat/y", "b.go", "b\n")
-	e.register(t, "repo", "octo/hello")
-	nastyTitle := "Bug \x1b]52;c;aGk=\x07\x1b[31m\u202e\u200b\U000e0041" + strings.Repeat("漢", 260)
-	e.others.Repo("octo", "hello", fakegithub.OtherPR{
-		Number: 2, Title: nastyTitle, Head: "feat/y", Base: "main", Author: "me", UpdatedAt: time.Now().UTC(),
-	})
-
-	c := newCrossAll(context.Background(), e.mineOptions())
-	t.Cleanup(c.Close)
-	c.width, c.height = 80, 24
-	pump(c, c.loadReg(), 5*time.Second)
-	pump(c, c.readOthers(true), 5*time.Second)
-
-	assertSafe80x24(t, "fakegithub-mine-list", c.View().Content)
-	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-	crossPress(c, "enter")
-	assertSafe80x24(t, "fakegithub-mine-ask", c.View().Content)
-	crossPress(c, "n")
-
-	// Fold secMine, enter feat/x, come back via esc: secMine remains folded.
-	moveTo(t, c, "n\x00"+e.repo.Dir+"\x002")
-	crossPress(c, "z")
-	if !c.folded[secMine] {
-		t.Fatal("z did not fold secMine")
-	}
-	crossPress(c, "home", "enter")
-	if c.inner == nil {
-		t.Fatalf("did not enter feat/x:\n%s", crossScreen(c))
-	}
-	crossPress(c, "esc", "esc")
-	if c.inner != nil {
-		t.Fatalf("did not return to cross view:\n%s", crossScreen(c))
-	}
-	pump(c, c.loadReg(), 5*time.Second)
-	if !c.folded[secMine] || !strings.Contains(crossScreen(c), "▸ 自分の PR (まだ yugao にない) 1") {
-		t.Errorf("secMine did not stay folded after enter+esc:\n%s", crossScreen(c))
-	}
-	noGitHubMutations(t, e.fake)
-}
-
 // Concurrent teatest run driving background peeks, others, planned, sync, and rapid
 // filter/fold/enter/cancel keys under -race.
 func TestCrossMineAttackConcurrentRace(t *testing.T) {
@@ -896,14 +542,25 @@ func TestCrossMineAttackConcurrentRace(t *testing.T) {
 	opt := e.mineOptions()
 	opt.Poll = 15 * time.Millisecond
 	opt.PlannedPoll = 15 * time.Millisecond
-	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r := startDash(t, opt)
+	r.waitFor("yugao ─ ダッシュボード")
+	// g reads GitHub (Auto is off), then both readings are waited for: 自分の PR shows a
+	// pull request only once its repository's store says it is not linked (UnlinkedMine).
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
+	r.waitModel("GitHub and the repository read", func(c *CrossModel) bool {
+		for _, x := range c.repos {
+			if x.Status == readmodel.CrossOK {
+				return c.others != nil
+			}
+		}
+		return false
+	})
+	r.key("2")
+	r.waitFor("Concurrent PR")
 
 	for _, k := range []string{"j", "r", "u", "/", "c", "o", "n", "esc", "z", "Z", "Z", "g", "j", "enter", "n", "esc"} {
 		r.key(k)
 	}
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	noGitHubMutations(t, e.fake)
 }

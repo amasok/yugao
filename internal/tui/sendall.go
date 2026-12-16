@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The screen to send (openspec/changes/tui-redesign design-send.md 2 章, R6・R6-1b・R6-1c):
+// The screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章, R6・R6-1b・R6-1c):
 // one screen for another person's pull request (the review, PrepareReview) and one's own
 // (the replies, PrepareRespond). On the left the list of what is sent, on the right the
 // whole text of the row under the cursor, raw at first (m draws it): what an agent hid in a
@@ -365,11 +365,7 @@ func (ss *sendAllView) keys(m *Model) string {
 	return s + tab + "  enter 差分のその行へ  e 直す  m 原文/整形  ctrl+d/u 全文  esc やめる"
 }
 
-func (*sendAllView) help(*Model) []string {
-	return []string{" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  x 解決も",
-		"            enter 差分のその行へ (H で戻る)  e 文を直す  a レビュアーを足す  d 未レビューの差分  m 原文 / 整形  tab 一覧と全文 (幅 100 未満)",
-		"            j/k 一覧  ctrl+d/ctrl+u 全文のスクロール  esc やめる"}
-}
+func (*sendAllView) help(m *Model) []string { return helpOf(m, tSendAllHelp) }
 
 // header are the lines above the list and the text: the lead, the way of sending, the kind,
 // the push.

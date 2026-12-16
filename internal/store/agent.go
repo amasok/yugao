@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The conversation with the agent (agent_messages, migration 18, openspec/changes/tui-redesign
+// The conversation with the agent (agent_messages, migration 18, openspec/changes/archive/2026-12-17-tui-redesign
 // design-store.md 3 章). Anyone who can write the .git directory can write the table, so a
 // row is not trusted: one of no known kind, or whose id or change does not read, is left out;
 // a line that is no positive integer is none. The callers decide what of the rest to show

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The openspec tab (openspec/changes/tui-redesign design-review.md 7.2, tasks.md 5.3), on
+// The openspec tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7.2, tasks.md 5.3), on
 // the fakes at the three sizes.
 
 // specFixture is fakeFixture with one openspec change found: tasks.md in the diff (read

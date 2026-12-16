@@ -31,7 +31,7 @@ func TestListViewLines(t *testing.T) {
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, sv, "A 相談"), "\n")
-	if !strings.Contains(help, " 一覧       j/k 動く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
+	if !strings.Contains(help, " 一覧       enter 開く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
 		t.Errorf("help:\n%s", help)
 	}
 

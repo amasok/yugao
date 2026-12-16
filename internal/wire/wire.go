@@ -390,7 +390,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	return s, nil
 }
 
-// OpenPeek is Open for the dashboard's preview (openspec/changes/tui-redesign
+// OpenPeek is Open for the dashboard's preview (openspec/changes/archive/2026-12-17-tui-redesign
 // design-dashboard.md 5 章): the store only when it is there and of this build's version
 // (store.OpenExisting: never made nor migrated; another version is store.ErrVersion), and
 // only Review and Query: the preview reads the change and git, and writes nothing but the

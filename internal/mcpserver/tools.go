@@ -159,7 +159,7 @@ var (
 	errDiscardWithProposal = i18n.Errorf(tDiscardWithProposal)
 )
 
-// ListMessagesInput is list_messages' input (openspec/changes/tui-redesign design-agent.md
+// ListMessagesInput is list_messages' input (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md
 // 3.1): the change and, to read on, the id of the last message read.
 type ListMessagesInput struct {
 	RepoArg
@@ -183,7 +183,7 @@ type ListDraftsInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
 }
 
-// WaitRequestInput is wait_for_request's input (openspec/changes/tui-redesign
+// WaitRequestInput is wait_for_request's input (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): how long to wait.
 type WaitRequestInput struct {
 	RepoArg
@@ -213,7 +213,7 @@ var ToolNames = []string{
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 }
 
-// GetOpenspecInput is get_openspec's input (openspec/changes/tui-redesign design.md 6 章):
+// GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):
 // the review's change, and the openspec change and its file to read. It takes no oid or
 // path outside the change's folder: yugao decides what is read.
 type GetOpenspecInput struct {
@@ -497,7 +497,7 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 	return out, nil
 }
 
-// listMessages reads the conversation with the user (openspec/changes/tui-redesign
+// listMessages reads the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): without a configured command's answer (agent:ask), which may carry
 // text not handed to the agent (app.Query.Messages).
 func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (readmodel.Messages, error) {

@@ -2,7 +2,7 @@ package readmodel
 
 import "github.com/amasok/yugao/internal/termsafe"
 
-// The openspec changes a review found (openspec/changes/tui-redesign design-review.md 7
+// The openspec changes a review found (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7
 // 章): what the TUI's openspec tab, `yugao openspec` and get_openspec show alike.
 
 // Where a file of an openspec change was read from.

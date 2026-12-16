@@ -1,6 +1,6 @@
 package tui
 
-// The keys that move like vim's (openspec/changes/tui-redesign design.md 3.2), taken by
+// The keys that move like vim's (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.2), taken by
 // Model.key before the screen's own: the keys of two letters (gg, gh, ]u, [u, ]r, [r), whose
 // first letter waits a second for the second; :<line> on the diff; H, ctrl+o and L of the
 // history (nav.go). The input and a screen that grabs the keys (the list's filter) get them

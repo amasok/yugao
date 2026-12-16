@@ -1,6 +1,6 @@
 package tui
 
-// The list of the history's places (gh, R9 in openspec/changes/tui-redesign design.md 2
+// The list of the history's places (gh, R9 in openspec/changes/archive/2026-12-17-tui-redesign design.md 2
 // 章): enter goes to one; a place whose change is closed or gone is grey and is not gone to.
 
 import tea "charm.land/bubbletea/v2"

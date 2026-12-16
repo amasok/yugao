@@ -13,7 +13,7 @@ func TestCrossCloseWhileDrawingTheScreenGoneInto(t *testing.T) {
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	r.key("home", "enter")
 	r.waitFor(filepath.Base(cf.folder) + " ›")
 
@@ -34,5 +34,5 @@ func TestCrossCloseWhileDrawingTheScreenGoneInto(t *testing.T) {
 	r.c.Close()
 	close(stop)
 	wg.Wait()
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ リポジトリの管理")
 }

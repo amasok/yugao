@@ -51,10 +51,11 @@ func plannedFolder(t *testing.T) (*crossFolder, CrossOptions) {
 // them is on the same row) and waits until its row has want. It first waits until nothing
 // on the view is being read: enter on a planned branch whose repository has not been read
 // yet only says it is being read (askPlanned), and the planned rows can show before the
-// repository's reading comes back on a busy machine (#149).
+// repository's reading comes back on a busy machine (#149). The dashboard shows no mark
+// of a reading, so the view itself is asked (waitRead).
 func (r *crossRun) cursorTo(want string, keys ...string) {
 	r.t.Helper()
-	r.waitUntil("every reading back", screenWait, func(s string) bool { return !strings.Contains(s, "読んでいます…") })
+	r.waitRead()
 	r.key(keys...)
 	r.waitUntil("the cursor on "+want, screenWait, func(s string) bool {
 		for _, l := range strings.Split(s, "\n") {
@@ -64,6 +65,62 @@ func (r *crossRun) cursorTo(want string, keys ...string) {
 		}
 		return false
 	})
+}
+
+// waitRead waits until the registration and every registered repository have been read at
+// least once (a reading again may run: what the view shows of it is the last one).
+func (r *crossRun) waitRead() {
+	r.t.Helper()
+	r.waitModel("every repository read", func(c *CrossModel) bool {
+		if !c.regOK {
+			return false
+		}
+		for _, x := range c.reg.Repos {
+			if _, ok := c.repos[x.RepoKey()]; !ok {
+				return false
+			}
+		}
+		return true
+	})
+}
+
+// waitModel waits until ok holds of the view (under its lock), or fails.
+func (r *crossRun) waitModel(what string, ok func(*CrossModel) bool) {
+	r.t.Helper()
+	deadline := time.Now().Add(screenWait)
+	for time.Now().Before(deadline) {
+		r.c.mu.Lock()
+		done := ok(r.c)
+		r.c.mu.Unlock()
+		if done {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	r.t.Fatalf("the view did not come to %s in %v:\n%s", what, screenWait, r.screen())
+}
+
+// toPlanned opens the dashboard's section 3 and puts the cursor on the planned branch row
+// that has want, once nothing is being read (enter on a planned branch whose repository
+// has not been read only says it is being read).
+func (r *crossRun) toPlanned(want string) {
+	r.t.Helper()
+	r.waitFor("yugao ─ ダッシュボード")
+	r.key("3")
+	r.waitFor(want)
+	r.stepTo(want)
+	r.cursorTo(want)
+}
+
+// plannedRowOf reports whether a row of the dashboard on screen s is a planned branch (the
+// "PR 予定" in its column) whose line has branch ("" for any).
+func plannedRowOf(s, branch string) bool {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, "PR 予定") && strings.Contains(l, branch) && !strings.Contains(l, "PR 予定の場所") {
+			return true
+		}
+	}
+	return false
 }
 
 func createdBy(t *testing.T, db, head string) string {
@@ -89,7 +146,7 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	// The place p sets is taken away again even when the test stops on the way (#97).
 	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
 	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	if strings.Contains(r.screen(), "PR 予定") && !strings.Contains(r.screen(), "p・P PR 予定の場所") {
 		t.Fatalf("the section shows without a place:\n%s", r.screen())
 	}
@@ -99,17 +156,16 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	r.waitFor("PR 予定の場所: worktree を置くフォルダ")
 	r.key("enter")
 	r.waitFor("PR 予定の場所を .worktrees にしました")
-	r.waitFor(".worktrees/add-cache")
-	r.waitFor(".worktrees/search")
-	r.waitFor("PR 予定 2")
 	b, err := os.ReadFile(cf.cs.ConfigFile())
 	if err != nil || !strings.Contains(string(b), "worktrees = '.worktrees'") || !strings.Contains(string(b), "web") {
 		t.Fatalf("repos.toml = %s, %v", b, err)
 	}
 
-	// Start add-cache in repo (a store there). The planned rows are the last (the others'
-	// pull requests are not read).
-	r.cursorTo(".worktrees/add-cache", "end", "k")
+	// Start add-cache in repo (a store there), from its row of the dashboard's section 3.
+	r.key("esc", "3")
+	r.waitFor("add-cache")
+	r.waitFor("search")
+	r.stepTo("add-cache")
 	r.key("enter")
 	r.waitFor("repo の add-cache のレビューを始めますか")
 	if strings.Contains(r.screen(), "データを作ります") {
@@ -120,17 +176,16 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	if by := createdBy(t, cf.dbPath(), "add-cache"); by != "user:tui" {
 		t.Errorf("created_by = %s", by)
 	}
+	// esc on the overview gone into from the dashboard goes straight back to it.
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	r.waitUntil("add-cache no longer planned", screenWait, func(s string) bool {
-		return strings.Contains(s, ".worktrees/search") && !strings.Contains(s, ".worktrees/add-cache")
+		return strings.Contains(s, "feat/search") && !plannedRowOf(s, "add-cache")
 	})
 
 	// Start feat/search in web (no store): made once the user said y.
 	webDB := filepath.Join(cf.folder, "web", ".git", "yugao", "yugao.db")
-	r.cursorTo(".worktrees/search", "end")
+	r.stepTo("feat/search")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります")
 	r.key("n")
@@ -138,7 +193,7 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(cf.folder, "web", ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("web/.git/yugao after n: %v", err)
 	}
-	r.cursorTo(".worktrees/search", "end")
+	r.stepTo("feat/search")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります")
 	r.key("y")
@@ -147,17 +202,16 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 		t.Errorf("web created_by = %s", by)
 	}
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitFor("PR 予定のブランチはありません")
+	r.waitFor("yugao ─ ダッシュボード")
+	r.waitUntil("no planned row left", screenWait, func(s string) bool { return !plannedRowOf(s, "") })
 
-	// P y: the place taken away, the registration kept.
+	// R then P y: the place taken away, the registration kept.
+	r.key("R")
+	r.waitFor("yugao ─ リポジトリの管理")
 	r.key("P")
 	r.waitFor("PR 予定を出さないようにしますか")
 	r.key("y")
 	r.waitFor("PR 予定を出さないようにしました")
-	r.waitUntil("the section gone", screenWait, func(s string) bool { return !strings.Contains(s, "PR 予定のブランチはありません") })
 	b, err = os.ReadFile(cf.cs.ConfigFile())
 	if err != nil || strings.Contains(string(b), "worktrees") || !strings.Contains(string(b), "repo") || !strings.Contains(string(b), "web") {
 		t.Fatalf("repos.toml = %s, %v", b, err)
@@ -173,16 +227,15 @@ func TestCrossPlannedBranchChanged(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
-	r := startCross(t, opt)
-	r.waitFor(".worktrees/add-cache")
-	r.cursorTo(".worktrees/add-cache", "end", "k")
+	r := startDash(t, opt)
+	r.toPlanned("add-cache")
 	r.key("enter")
 	r.waitFor("repo の add-cache のレビューを始めますか")
 	gitfixture.At(t, filepath.Join(cf.f.repo.Dir, ".worktrees", "add-cache")).Git("checkout", "-q", "-b", "renamed")
 	r.key("y")
 	r.waitFor("ブランチが変わりました")
 	r.waitFor("renamed")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ ダッシュボード")
 	if by := createdBy(t, cf.dbPath(), "add-cache"); !strings.HasPrefix(by, "none") {
 		t.Errorf("a change was made: %s", by)
 	}

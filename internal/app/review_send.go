@@ -316,7 +316,7 @@ func (p approvalLocal) reviewThreadItems(ctx context.Context, c review.Change, r
 				continue
 			}
 			// Every draft is on the screen, selected at first only when it is in what to send
-			// (openspec/changes/tui-redesign design-send.md 2.1).
+			// (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.1).
 			r, hasReply := live[th.ID]
 			if !hasReply && !th.ResolveOnSend {
 				continue

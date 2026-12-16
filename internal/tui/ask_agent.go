@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Asking the agents (openspec/changes/tui-redesign design-agent.md 3 章, R8): @ on the
+// Asking the agents (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3 章, R8): @ on the
 // overview (and on the dashboard's row) opens the screen; @r and @v open it with the kind
 // picked. One's own pull request takes answers (r), another person's a review of the
 // whole (v); one's own also takes a fix (f, @f): asking it makes the worktree the agent

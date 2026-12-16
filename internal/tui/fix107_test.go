@@ -164,9 +164,8 @@ func TestCrossPagesToTheEnds(t *testing.T) {
 	r.key("enter")
 	r.waitFor("データなし")
 	r.key("home", "ctrl+f")
-	// The last row is the others' heading: the headings are rows too (cross-organize
-	// design.md 3 章).
-	r.waitUntil("the last row", screenWait, func(s string) bool { return strings.Contains(s, "▶▾ ほかの人の PR") })
+	// Screen 1's last row is web.
+	r.waitUntil("the last row", screenWait, func(s string) bool { return strings.Contains(s, "▶ web") })
 	r.key("ctrl+b")
-	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▶ web") && strings.Contains(s, "▶") })
+	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▶ web") && strings.Contains(s, "▶ repo") })
 }

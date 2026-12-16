@@ -208,7 +208,6 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 
 			for _, key := range []string{
 				"c\x00" + bare.Dir + "\x00chg_1",
-				"m\x00" + bare.Dir,
 				"n\x00" + bare.Dir + "\x0010",
 			} {
 				moveTo(t, c, key)
@@ -221,15 +220,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 				}
 			}
 
-			// Missing repo's own PR is unconfirmed (not selectable as itemMine), and askMine on
-			// a missing status also refuses without calling StartMine.
-			wantUnconfirmed := "確かめられない自分の PR 1 件"
-			if lang == i18n.En {
-				wantUnconfirmed = "1 own pull request cannot be confirmed"
-			}
-			if !strings.Contains(crossScreen(c), wantUnconfirmed) {
-				t.Errorf("missing unconfirmed note:\n%s", crossScreen(c))
-			}
+			// askMine on a missing status refuses without calling StartMine.
 			_ = c.askMine(crossItem{kind: itemMine, repo: "acme/ghost", mine: &c.others.Mine[1]})
 			if c.inner != nil || c.mineAsk != nil {
 				t.Fatalf("missing mine enter opened confirmation")
@@ -368,116 +359,6 @@ func TestCrossRegistryAttackFoldersMigrationNotices(t *testing.T) {
 	plain = crossScreen(c)
 	if !strings.Contains(plain, "folders.toml の登録 1 件を使っています") || !strings.Contains(plain, "folders.toml の 8 件を移せません") {
 		t.Errorf("missing fromFolders + unmovable notices:\n%s", plain)
-	}
-}
-
-func TestCrossRegistryAttackDuplicateNamesAndRFilter(t *testing.T) {
-	t.Parallel() // (the view's own state: no environment, no wire)
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-	home := "/home/me"
-	c := newCrossAll(context.Background(), CrossOptions{
-		Home:       home,
-		ConfigFile: "~/.config/yugao/repos.toml",
-		Now:        func() time.Time { return now },
-		Poll:       -1,
-		Auto:       -1,
-	})
-
-	c.width, c.height = 140, 40
-	t.Cleanup(c.Close)
-
-	kAcmeGHQ := home + "/ghq/github.com/acme/api"
-	kAcmeWork := home + "/work/api"
-	kOtherAPI := "/opt/other/api"
-	kNotesA := home + "/a/notes"
-	kNotesB := home + "/b/notes"
-
-	c.regOK = true
-	c.reg = app.Registration{
-		Worktrees: ".worktrees",
-		Repos: []app.RegisteredRepo{
-			{Key: kAcmeGHQ, Name: "api", GitHub: "acme/api", Path: kAcmeGHQ, Form: app.FormNormal},
-			{Key: kAcmeWork, Name: "api", GitHub: "acme/api", Path: kAcmeWork, Form: app.FormNormal},
-			{Key: kOtherAPI, Name: "api", GitHub: "other/api", Path: kOtherAPI, Form: app.FormNormal},
-			{Key: kNotesA, Name: "notes", Path: kNotesA, Form: app.FormNormal},
-			{Key: kNotesB, Name: "notes", Path: kNotesB, Form: app.FormNormal},
-		},
-	}
-	c.repos[kAcmeGHQ] = readmodel.CrossRepo{
-		Key: kAcmeGHQ, Name: "api", GitHub: "acme/api", Status: readmodel.CrossOK, ReadAt: now,
-		Rows: []readmodel.CrossRow{{Key: kAcmeGHQ, Repo: "api", ChangeID: "chg_ghq", Head: "feat/ghq-only", Base: "main", Title: "GHQ", Turn: "user", State: "open", Mark: readmodel.MarkUser, Updated: now}},
-	}
-	c.repos[kAcmeWork] = readmodel.CrossRepo{
-		Key: kAcmeWork, Name: "api", GitHub: "acme/api", Status: readmodel.CrossOK, ReadAt: now,
-		Rows: []readmodel.CrossRow{{Key: kAcmeWork, Repo: "api", ChangeID: "chg_work", Head: "feat/work-only", Base: "main", Title: "WORK", Turn: "user", State: "open", Mark: readmodel.MarkUser, Updated: now}},
-	}
-	c.repos[kOtherAPI] = readmodel.CrossRepo{
-		Key: kOtherAPI, Name: "api", GitHub: "other/api", Status: readmodel.CrossNoData, ReadAt: now,
-	}
-	c.repos[kNotesA] = readmodel.CrossRepo{Key: kNotesA, Name: "notes", Status: readmodel.CrossNoData, ReadAt: now}
-	c.repos[kNotesB] = readmodel.CrossRepo{Key: kNotesB, Name: "notes", Status: readmodel.CrossNoData, ReadAt: now}
-
-	c.planned = &readmodel.StatusPlanned{
-		State: readmodel.PlannedOK,
-		Rows: []readmodel.PlannedRow{
-			{Key: kAcmeGHQ, Repo: "api", Branch: "plan-ghq", Worktree: "wt-ghq"},
-			{Key: kAcmeWork, Repo: "api", Branch: "plan-work", Worktree: "wt-work"},
-		},
-	}
-	c.others = &readmodel.Others{
-		ReadAt: now,
-		Viewer: "me",
-		PRs: []readmodel.OtherPR{
-			{Key: kAcmeGHQ, Repo: "api", Number: 101, Title: "OtherGHQ", Author: "alice", Ask: "direct", UpdatedAt: now},
-			{Key: kAcmeWork, Repo: "api", Number: 102, Title: "OtherWork", Author: "alice", Ask: "direct", UpdatedAt: now},
-		},
-		Mine: []readmodel.MinePR{
-			{Key: kAcmeGHQ, Repo: "api", Number: 201, Title: "MineGHQ", Head: "m1", Base: "main", UpdatedAt: now},
-			{Key: kAcmeWork, Repo: "api", Number: 202, Title: "MineWork", Head: "m2", Base: "main", UpdatedAt: now},
-		},
-	}
-	c.clamp()
-
-	all := crossScreen(c)
-	for _, want := range []string{
-		"acme/api (~/ghq/github.com/acme/api)",
-		"acme/api (~/work/api)",
-		"other/api",
-		"notes (~/a/notes)",
-		"notes (~/b/notes)",
-	} {
-		if !strings.Contains(all, want) {
-			t.Errorf("missing disambiguated label %q in:\n%s", want, all)
-		}
-	}
-
-	// Filter by r on kAcmeWork's change row: only kAcmeWork rows remain across all sections.
-	moveTo(t, c, "c\x00"+kAcmeWork+"\x00chg_work")
-	crossPress(c, "r")
-	filtered := crossScreen(c)
-	for _, want := range []string{"feat/work-only", "plan-work", "OtherWork", "MineWork"} {
-		if !strings.Contains(filtered, want) {
-			t.Errorf("r filter missing %q in:\n%s", want, filtered)
-		}
-	}
-	for _, forbid := range []string{"feat/ghq-only", "plan-ghq", "OtherGHQ", "MineGHQ", "other/api", "notes"} {
-		if strings.Contains(filtered, forbid) {
-			t.Errorf("r filter leaked %q in:\n%s", forbid, filtered)
-		}
-	}
-
-	// Removing the filtered key via regMsg drops the filter and sets tRepoFilterGone.
-	c.Update(regMsg{
-		gen: c.gen,
-		reg: app.Registration{Repos: []app.RegisteredRepo{
-			{Key: kAcmeGHQ, Name: "api", GitHub: "acme/api", Path: kAcmeGHQ, Form: app.FormNormal},
-		}},
-	})
-	if c.fRepo != "" {
-		t.Errorf("fRepo = %q after key removed, want empty", c.fRepo)
-	}
-	if !strings.Contains(crossScreen(c), "の登録がなくなったので、絞り込みを戻しました") {
-		t.Errorf("missing filter-gone status:\n%s", crossScreen(c))
 	}
 }
 

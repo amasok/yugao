@@ -163,9 +163,9 @@ const (
 	// and the user approves (OpApproveReview).
 	OpProposeReview Op = "propose_review"
 	// OpMarkHeadSeen records the head the user opened a change's review screen on
-	// (openspec/changes/tui-redesign design-review.md 3.3): the user's state, the TUI's only.
+	// (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3.3): the user's state, the TUI's only.
 	OpMarkHeadSeen Op = "mark_head_seen"
-	// OpSay writes in the conversation with the agent of a change (openspec/changes/tui-redesign
+	// OpSay writes in the conversation with the agent of a change (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1 章): the user and the agents, each as its entry point records it.
 	OpSay Op = "say"
 	// OpAcceptProposal takes an agent's proposal (a draft to GitHub) as the user's, as it is

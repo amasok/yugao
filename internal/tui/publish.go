@@ -279,9 +279,7 @@ func (ps *pubView) keys(*Model) string {
 	return s + "  m 整形 / 生  j/k スクロール  esc やめる"
 }
 
-func (*pubView) help(*Model) []string {
-	return []string{" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す  d 未レビューの差分  m 本文の整形 / 生  j/k・ctrl+d/ctrl+u・ctrl+f/ctrl+b スクロール  esc やめる"}
-}
+func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
 
 // showsMD: the body, drawn or raw (m), and not the unreviewed diff in its place.
 func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }

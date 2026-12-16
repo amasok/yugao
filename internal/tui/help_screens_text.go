@@ -1,0 +1,90 @@
+package tui
+
+import (
+	"strings"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// The key list's frame and each screen's own keys and marks (R7 of openspec tui-redesign).
+// The vim motions (j/k, gg/G, ctrl+d/u, }/{, n/N, :42) are in their own section
+// (help_text.go) and are not repeated here.
+var (
+	tHelpTitle = i18n.New("yugao ─ キー", "yugao ─ keys")
+
+	tListHelp = i18n.New(" 一覧       enter 開く  / 絞り込み (入力中も ↑/↓ で動く)  r PR を取り込む  N 既にある PR から始める  O ほかの人の PR\n"+
+		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
+		" List       enter open  / filter (↑/↓ move while typing)  r take in a PR  N start from an existing PR  O others' PRs\n"+
+			"            W the web approval keys (register and remove the passkeys yugao web uses)")
+
+	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
+		"            f ファイル一覧  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
+		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
+		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
+		" Diff       V range  c comment  C whole-review comment  enter thread / open a folded file  esc drop the range\n"+
+			"            f file list  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
+			"            R range (all / since last time)  F a thread's fix commits' diff (esc goes back)\n"+
+			"            Bars: ┃ draft (not sent)  │ sent / GitHub  ◆ the agent's proposal")
+
+	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ", " Files      enter to the file's diff")
+
+	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
+		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
+		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)\n"+
+		" PR を出した変更  enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
+		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)\n"+
+		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
+		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
+		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
+		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
+		" Overview   d diff  t comments  C whole-review comment  s hand to the agent  T take back  X close the change  m description formatted / raw\n"+
+			"            P open the PR (approve again when held or failed)  r send / again  x drop what is held or failed  o open the PR in the browser\n"+
+			"            B link an existing PR (an open change, a PR whose link cannot be checked)\n"+
+			" A change with a PR  enter open the thread  n do not hand  ctrl+r take in  s hand  T take back  c copy the line to paste\n"+
+			"            S send the replies (approve again when held or failed)  M merge (when it may)\n"+
+			"            o open the PR  X close the change (when the PR was closed)\n"+
+			"            E rewrite the title and body (check the proposal and approve; approve again when held or failed)\n"+
+			"            F fast-forward (take in the commits only on GitHub's branch)\n"+
+			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
+
+	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生",
+		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw")
+
+	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
+		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
+		" Preview    enter thread  c comment on the block (on a line it shares with the diff)  C whole-review comment  m formatted / raw  p back to the diff\n"+
+			"            ┃+ has added lines  ┃~ has changed lines  ┃ only lines around the diff (a block without a mark takes no line comment)")
+
+	tEditHelp = i18n.New(" 書き換え   y 承認して送る  e 題と本文を直す (あなたの案になります)  d 差分 / 全文  x 案を捨てる  esc 戻る\n"+
+		"            開けないとき (案の後に GitHub で変わった): e 今の GitHub の題と本文で書き直す",
+		" Rewrite    y approve and send  e edit the title and body (it becomes your proposal)  d diff / whole text  x drop the proposal  esc back\n"+
+			"            When it cannot open (GitHub changed after the proposal): e write it again from GitHub's title and body")
+
+	tFFHelp = i18n.New(" 早送り     y 取り込む  esc やめる", " Fast-forward  y take in  esc cancel")
+
+	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  esc 戻る",
+		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  esc back")
+
+	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  esc やめる",
+		" Merge      y approve and merge  1/2/3 how (merge commit, squash, rebase)  esc cancel")
+
+	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す\n"+
+		"            d 未レビューの差分  m 本文の整形 / 生  esc やめる",
+		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r reviewers (space add / remove)  + add\n"+
+			"            d the diff not reviewed  m body formatted / raw  esc cancel")
+
+	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  Q エージェントに質問 (ローカル)  D 消す\n"+
+		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ\n"+
+		"            F 修正の差分を全部  m 整形 / 生  o GitHub で開く",
+		" Responses  a put in / take out of the send  x resolve as well on sending (threads you started)  e edit (or write)  r reply  Q ask the agent (local)  D delete\n"+
+			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve  enter to the line in the diff\n"+
+			"            F all the fix diffs  m formatted / raw  o open on GitHub")
+
+	tSendAllHelp = i18n.New(" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  x 解決も\n"+
+		"            enter 差分のその行へ (H で戻る)  e 文を直す  a レビュアーを足す  d 未レビューの差分  m 原文 / 整形  tab 一覧と全文 (幅 100 未満)  esc やめる",
+		" Before sending  y approve and send (queued)  p how to send  v kind  space put in / take out  + all (not the proposals)  - take all out  x resolve as well\n"+
+			"            enter to the line in the diff (H goes back)  e edit the text  a add reviewers  d the diff not reviewed  m raw / formatted  tab list and whole text (narrower than 100)  esc cancel")
+)
+
+// helpOf is t in m's language, a line each.
+func helpOf(m *Model, t i18n.Text) []string { return strings.Split(t.In(m.lang), "\n") }

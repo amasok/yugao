@@ -1,6 +1,6 @@
 package tui
 
-// The diff's tab (openspec/changes/tui-redesign design-review.md 6 章): the file tree left of
+// The diff's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 6 章): the file tree left of
 // the diff (always from a width of 100, t under it), and the shapes of the lines of the
 // comments put in the diff: a draft's thick yellow ┃ ("未送信"), a sent comment's thin grey
 // │, the agent's proposal's purple ◆ (until stage 9 the agent's drafts are its proposals,

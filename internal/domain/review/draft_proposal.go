@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// An agent's proposals (openspec/changes/tui-redesign design-agent.md 2 章): a draft to
+// An agent's proposals (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 2 章): a draft to
 // GitHub an agent wrote (a line comment, a reply, the review's body) waits for the user,
 // who accepts it as it is (a), edits and so accepts it (e, or r on its thread), or throws it
 // away (x: its text is kept in the conversation and the row is removed, so that the

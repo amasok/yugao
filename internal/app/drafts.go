@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The drafts an approval of the screen to send leaves behind (openspec/changes/tui-redesign
+// The drafts an approval of the screen to send leaves behind (openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 2.1): what the user kept in is in what to send (an agent's proposal so
 // taken), what the user took out becomes a local memo, an agent's proposal left out stays a
 // proposal. The screen's choices are its memory only (the TUI's and the browser's, ADR

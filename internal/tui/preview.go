@@ -562,13 +562,7 @@ func (*previewView) keys(*Model) string {
 	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
 }
 
-func (*previewView) help(*Model) []string {
-	return []string{
-		" プレビュー j/k ブロック  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面  gg/G 先頭/末尾  }/{ スレッド  enter スレッド",
-		"            c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る",
-		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
-	}
-}
+func (*previewView) help(m *Model) []string { return helpOf(m, tPreviewHelp) }
 
 // title is the change's branches, and the file with the head it was read at.
 func (p *previewView) title(m *Model) string {

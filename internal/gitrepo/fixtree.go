@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// A fix's worktree (@f, openspec/changes/tui-redesign design-agent.md 5 章, design.md 7.4).
+// A fix's worktree (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章, design.md 7.4).
 // The agent writes in the worktree yugao makes, and may write its settings
 // (config.worktree) and anything else it reaches, so:
 //
@@ -177,73 +177,84 @@ func (r *Repo) fixPath(path string) error {
 // fix's worktree; then a worktree yugao made there is used again (its branch as it is).
 // Anything else at path is refused (review.ErrFixPlaceTaken). A branch already there at
 // another commit is refused (review.ErrFixBranchMoved) unless again (asked again).
-func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) error {
+// branchMade reports whether the branch was made now (it was not there before): only such
+// a branch may go with the worktree should the request not be written.
+func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, known, again bool) (branchMade bool, err error) {
 	if !validOID(oid) || !validRef(branch) || !review.IsFixBranch(branch) {
-		return fmt.Errorf("%w: the fix's worktree", ErrInvalid)
+		return false, fmt.Errorf("%w: the fix's worktree", ErrInvalid)
 	}
 	if err := r.fixPath(path); err != nil {
-		return err
+		return false, err
 	}
 	if key, err := r.fixSettings(ctx, r.common); err != nil {
-		return err
+		return false, err
 	} else if key != "" {
-		return review.ErrFixSettings(key)
+		return false, review.ErrFixSettings(key)
 	}
 	if _, err := os.Lstat(path); err == nil {
 		if !known {
-			return review.ErrFixPlaceTaken(path)
+			return false, review.ErrFixPlaceTaken(path)
 		}
 		_, err := r.checkFixPlace(path)
-		return err
+		return false, err
 	} else if !errors.Is(err, os.ErrNotExist) {
-		return err
+		return false, err
 	}
 	if ok, err := r.HasCommit(ctx, oid); err != nil {
-		return err
+		return false, err
 	} else if !ok {
-		return review.ErrFixNoHead(oid)
+		return false, review.ErrFixNoHead(oid)
 	}
 	f, done, err := r.newFFRun()
 	if err != nil {
-		return err
+		return false, err
 	}
 	defer done()
 	// A stale record of the worktree once there would make git name the new one otherwise:
 	// that one record only is forgotten.
 	if err := r.forgetFix(path); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := os.Lstat(filepath.Join(r.common, "worktrees", filepath.Base(path))); err == nil {
-		return review.ErrFixPlaceTaken(path)
+		return false, review.ErrFixPlaceTaken(path)
 	}
-	args := []string{"worktree", "add", "--quiet", "-b", branch, "--", path, oid}
+	// git worktree add -b refuses a branch already there: made is true only when git made it.
+	args, made := []string{"worktree", "add", "--quiet", "-b", branch, "--", path, oid}, true
 	if cur, err := r.BranchOID(ctx, branch); err == nil {
 		if cur != oid && !again {
-			return review.ErrFixBranchMoved(branch)
+			return false, review.ErrFixBranchMoved(branch)
 		}
-		args = []string{"worktree", "add", "--quiet", "--", path, branch}
+		args, made = []string{"worktree", "add", "--quiet", "--", path, branch}, false
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
+		return false, err
 	}
 	if err := r.fixPath(path); err != nil {
-		return err
+		return false, err
 	}
 	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
-		return err
+		return false, err
 	}
-	_, err = r.checkFixPlace(path)
-	return err
+	if _, err := r.checkFixPlace(path); err != nil {
+		return made, err
+	}
+	return made, nil
 }
 
-// RemoveFixWorktree throws away the fix's worktree path and its branch: the folder is
+// RemoveFixWorktree throws away the fix's worktree path and, unless keepBranch, its
+// branch: the folder is
 // removed only when it is the worktree yugao made (checkFixPlace; never following a link),
 // then, with no hook and no setting that runs a command in the configuration, git worktree
 // prune and the branch's removal run on the common directory. A path not there removes
-// the branch only.
-func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string) error {
+// the branch only. keepBranch: the branch was there before yugao used it (it stays).
+// madeAt, when not "": the commit the branch was made at just now; the branch goes only
+// while it is still there (update-ref -d with the old value), one moved meanwhile stays.
+func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepBranch bool, madeAt string) error {
 	if !validRef(branch) || !review.IsFixBranch(branch) {
 		return fmt.Errorf("%w: the fix's branch", ErrInvalid)
+	}
+	if madeAt != "" && !validOID(madeAt) {
+		return fmt.Errorf("%w: the fix's branch's commit", ErrInvalid)
 	}
 	if err := r.fixPath(path); err != nil {
 		return err
@@ -267,15 +278,26 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string) error
 	if err := r.forgetFix(path); err != nil {
 		return err
 	}
+	if keepBranch {
+		return nil // the folder and its record (forgetFix) are gone; the branch stays
+	}
 	f, done, err := r.newFFRun()
 	if err != nil {
 		return err
 	}
 	defer done()
-	if _, err := r.BranchOID(ctx, branch); err != nil {
+	cur, err := r.BranchOID(ctx, branch)
+	if err != nil {
 		return nil // gone already
 	}
-	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
+	if madeAt == "" {
+		_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
+		return err
+	}
+	if cur != madeAt {
+		return nil // moved since it was made: not yugao's alone any more, it stays
+	}
+	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, madeAt)
 	return err
 }
 

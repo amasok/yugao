@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// What the user asks an agent (openspec/changes/tui-redesign design-agent.md 3 章,
+// What the user asks an agent (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3 章,
 // design-store.md 4 章): a reply to threads (@r), a fix (@f) or a review (@v). Only the user
 // asks and cancels; an agent connected over MCP (or the CLI) takes one that is queued and
 // finishes the one it took. The request's states:

@@ -518,7 +518,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m, m.top(), m.askKey()), "何かキーを押すと戻る")
+		return m.frame(tHelpTitle.In(m.lang), helpLines(m, m.top(), m.askKey()), tDashHelpBack.In(m.lang))
 	}
 	if m.input != nil {
 		return m.renderInput()
@@ -534,11 +534,12 @@ func (m *Model) render() string {
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
-	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
-	lines := v.help(m)
+	// R7: the keys that work anywhere, the vim motions, then the screen's keys and marks.
+	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.In(m.lang))
+	vim := texts(m.lang, tHelpVimMove, tHelpVimJump, tHelpVimDiff)
+	screen := v.help(m)
 	if _, ok := v.(agentView); ok {
-		lines = append(lines, " 相談       "+ask+": agent のタブ (5) を開く。差分では横に会話の欄を出し、i で今の行について書く")
+		screen = append(screen, tHelpAsk.F(m.lang, ask))
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
-	return append(common, lines...)
+	return helpSections(m.lang, anywhere, vim, screen)
 }

@@ -120,12 +120,7 @@ func (ev *editView) keys(*Model) string {
 	return "y 承認して送る  e 直す  d 差分/全文  x 案を捨てる  j/k スクロール  esc 戻る"
 }
 
-func (*editView) help(*Model) []string {
-	return []string{
-		" 書き換え   y 承認して送る  e 題と本文を直す (あなたの案になります)  d 差分 / 全文  x 案を捨てる  j/k スクロール  esc 戻る",
-		"            開けないとき (案の後に GitHub で変わった): e 今の GitHub の題と本文で書き直す",
-	}
-}
+func (*editView) help(m *Model) []string { return helpOf(m, tEditHelp) }
 
 func (ev *editView) lines(m *Model, w, room int) []string {
 	return scrolled(ev.all(m, w), &ev.off, room)

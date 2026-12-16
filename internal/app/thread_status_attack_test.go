@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The threads' states (openspec/changes/tui-redesign design-review.md 3 章), attacked on
+// The threads' states (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3 章), attacked on
 // the fakes and the real store: what an agent learns of a comment it was not handed, a
 // bad --state, the marks of a store written from the sandbox, and the marks of a thread
 // that goes away.

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// yugao agent wait|requests|take|finish (openspec/changes/tui-redesign design-agent.md 3.1):
+// yugao agent wait|requests|take|finish (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1):
 // what the user asked the agents, as the MCP tools wait_for_request, take_request and
 // finish_request show it. The writer is agent:cli. Asking and canceling are the user's.
 

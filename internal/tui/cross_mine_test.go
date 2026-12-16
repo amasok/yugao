@@ -20,7 +20,6 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/github"
-	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -63,34 +62,6 @@ func mineModel(opt CrossOptions) *CrossModel {
 	return c
 }
 
-func TestCrossMineSectionRowsHeaderAndOrder(t *testing.T) {
-	t.Parallel()
-	c := mineModel(CrossOptions{})
-	s := crossScreen(c)
-	for _, want := range []string{
-		"▾ 自分の PR (まだ yugao にない) 2  (GitHub から 2 分前)",
-		"#9", "First import", "import → main",
-		"#41", "Fix sync retry", "fix-sync → develop", "下書き",
-		"自分の PR 2",
-		"確かめられない自分の PR 1 件",
-		"fork からの PR 1 件は出していません",
-	} {
-		if !strings.Contains(s, want) {
-			t.Errorf("no %q:\n%s", want, s)
-		}
-	}
-	// A pull request a change is linked to is not shown; nor one of a store that cannot say.
-	if strings.Contains(s, "Already in yugao") || strings.Contains(s, "Old store") {
-		t.Errorf("a linked or unconfirmable pull request is shown:\n%s", s)
-	}
-	// The section is after the repositories' states and before the planned branches and the
-	// others' pull requests.
-	i := func(w string) int { return strings.Index(s, w) }
-	if !(i("▾ リポジトリの状態") < i("▾ 自分の PR") && i("▾ 自分の PR") < i("▾ ほかの人の PR")) {
-		t.Errorf("order:\n%s", s)
-	}
-}
-
 func TestCrossMineSectionNotShownBeforeOthersRead(t *testing.T) {
 	t.Parallel()
 	c := mineModel(CrossOptions{})
@@ -98,68 +69,6 @@ func TestCrossMineSectionNotShownBeforeOthersRead(t *testing.T) {
 	c.clamp()
 	if s := crossScreen(c); strings.Contains(s, "自分の PR") {
 		t.Errorf("shown without a reading:\n%s", s)
-	}
-}
-
-func TestCrossMineOverlapsPlannedByBranch(t *testing.T) {
-	t.Parallel()
-	c := mineModel(CrossOptions{})
-	p := readmodel.StatusPlannedOf([]readmodel.PlannedRepo{{Name: "web", Rows: []readmodel.PlannedRow{
-		{Branch: "fix-sync", Worktree: ".worktrees/fix-sync"}, {Branch: "other", Worktree: ".worktrees/other"}}}})
-	c.planned = &p
-	c.reg.Worktrees = ".worktrees"
-	c.clamp()
-	s := crossScreen(c)
-	if !strings.Contains(s, "worktree .worktrees/fix-sync") {
-		t.Errorf("the worktree is not on the pull request's row:\n%s", s)
-	}
-	if !strings.Contains(s, "自分の PR 2 ・ PR 予定 1") || !strings.Contains(s, "▾ PR 予定 1") {
-		t.Errorf("header or section count mismatch:\n%s", s)
-	}
-	if strings.Contains(s, "  fix-sync        .worktrees/fix-sync") || !strings.Contains(s, ".worktrees/other") {
-		t.Errorf("the planned branch with a pull request is still planned (or the other is gone):\n%s", s)
-	}
-}
-
-func TestCrossMineFiltersAndFold(t *testing.T) {
-	t.Parallel()
-	c := mineModel(CrossOptions{})
-	// u on a row of mine: the viewer's rows only (the others' pull requests are gone).
-	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "u")
-	s := crossScreen(c)
-	if c.fAuthor != readmodel.AuthorMe || !strings.Contains(s, "作者 自分") || strings.Contains(s, "Add rate limiter") || !strings.Contains(s, "First import") {
-		t.Errorf("u:\n%s", s)
-	}
-	crossPress(c, "esc")
-	// r: the row's repository.
-	moveTo(t, c, "n\x00web\x0041")
-	crossPress(c, "r")
-	s = crossScreen(c)
-	if c.fRepo != "web" || strings.Contains(s, "First import") || !strings.Contains(s, "Fix sync retry") {
-		t.Errorf("r:\n%s", s)
-	}
-	crossPress(c, "esc")
-	// /@me and the viewer's login are the same; another login hides them.
-	typeFilter(c, "@me")
-	if s = crossScreen(c); !strings.Contains(s, "First import") || strings.Contains(s, "Add rate limiter") {
-		t.Errorf("/@me:\n%s", s)
-	}
-	crossPress(c, "esc")
-	typeFilter(c, "@alice")
-	if s = crossScreen(c); strings.Contains(s, "First import") || !strings.Contains(s, "Add rate limiter") {
-		t.Errorf("/@alice:\n%s", s)
-	}
-	crossPress(c, "esc")
-	// A heading folds and opens.
-	moveTo(t, c, sectionKey(secMine))
-	crossPress(c, "enter")
-	if s = crossScreen(c); !strings.Contains(s, "▸ 自分の PR (まだ yugao にない) 2") || strings.Contains(s, "First import") {
-		t.Errorf("folded:\n%s", s)
-	}
-	crossPress(c, "enter")
-	if s = crossScreen(c); !strings.Contains(s, "First import") {
-		t.Errorf("opened:\n%s", s)
 	}
 }
 
@@ -264,41 +173,6 @@ func TestCrossMineEnterWhileSyncing(t *testing.T) {
 	}
 	if c.waitIn != nil || c.opening != "" || !strings.Contains(c.status, "入れません") {
 		t.Errorf("after the sync: waitIn=%v opening=%q status=%q", c.waitIn, c.opening, c.status)
-	}
-}
-
-func TestCrossMineEnglishAnd80x24(t *testing.T) {
-	t.Parallel()
-	c := mineModel(CrossOptions{Lang: i18n.En})
-	c.width, c.height = 80, 24
-	c.others.Mine[1].Title = "long \x1b]52;c;aGk=\x07 title with 日本語 and more words that do not fit in the line at all, really"
-	c.clamp()
-	raw := c.View().Content
-	if strings.Contains(raw, "\x1b]") || strings.Contains(raw, "\x07") {
-		t.Errorf("a control string reached the screen: %q", raw)
-	}
-	s := ansi.Strip(raw)
-	if !strings.Contains(s, "▾ My PRs (not in yugao yet) 2") {
-		t.Errorf("English heading:\n%s", s)
-	}
-	for _, l := range strings.Split(s, "\n") {
-		if w := ansi.StringWidth(l); w > 80 {
-			t.Errorf("line of %d cells: %q", w, l)
-		}
-	}
-	moveTo(t, c, "n\x00api\x009")
-	crossPress(c, "enter")
-	s = crossScreen(c)
-	if !strings.Contains(s, "start the review of PR #9") || !strings.Contains(s, "y start and go into api") {
-		t.Errorf("English confirmation:\n%s", s)
-	}
-	if n := len(strings.Split(s, "\n")); n > 24 {
-		t.Errorf("the confirmation is %d lines:\n%s", n, s)
-	}
-	for _, l := range strings.Split(s, "\n") {
-		if w := ansi.StringWidth(l); w > 80 {
-			t.Errorf("line of %d cells: %q", w, l)
-		}
 	}
 }
 
@@ -484,13 +358,12 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 		d.BaseOID = e.repo.OID("main")
 	})
 
-	r := startCross(t, e.mineOptions())
-	r.waitFor("feat/x → main")
+	r := startDash(t, e.mineOptions())
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
+	r.key("2") // section 2: my pull requests
 	r.waitFor("Start from cross")
 
-	r.stepTo("#2")
 	r.key("enter")
 	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	if strings.Contains(r.screen(), "データを作ります") {
@@ -510,7 +383,6 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	}
 
 	// enter then y starts as user:tui, opens overview, and esc back hides it from 自分の PR.
-	r.stepTo("#2")
 	r.key("enter")
 	r.waitFor("hello の PR #2「Start from cross」のレビューを始めますか")
 	r.key("y")
@@ -522,13 +394,9 @@ func TestCrossMineEndToEndStartsExistingRepoAndReturns(t *testing.T) {
 	}
 	noGitHubMutations(t, e.fake)
 
+	// esc on the overview gone into from the dashboard goes straight back to it.
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitUntil("PR #2 moved to 自分の変更", screenWait, func(s string) bool {
-		return strings.Contains(s, "feat/y → main") && !strings.Contains(s, "▾ 自分の PR (まだ yugao にない)")
-	})
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
@@ -553,13 +421,12 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 		d.BaseOID = e.repo.OID("develop")
 	})
 
-	r := startCross(t, e.mineOptions())
-	r.waitFor("データなし")
+	r := startDash(t, e.mineOptions())
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("▾ 自分の PR (まだ yugao にない) 1")
-	r.waitFor("fix-sync → develop")
+	r.key("2") // section 2: my pull requests
+	r.waitFor("Fix sync retry")
 
-	r.stepTo("#41")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります (.git/yugao)")
 	r.waitFor("base  develop")
@@ -573,7 +440,6 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 	}
 
 	// y checks develop, creates store, starts PR #41 on develop.
-	r.stepTo("#41")
 	r.key("enter")
 	r.waitFor("web に yugao のデータを作ります (.git/yugao)")
 	r.key("y")
@@ -600,12 +466,7 @@ func TestCrossMineEndToEndCreatesStoreOnNonDefaultBase(t *testing.T) {
 	noGitHubMutations(t, e.fake)
 
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
-	r.waitUntil("PR #41 no longer unlinked", screenWait, func(s string) bool {
-		return strings.Contains(s, "fix-sync → develop") && !strings.Contains(s, "▾ 自分の PR (まだ yugao にない)")
-	})
+	r.waitFor("yugao ─ ダッシュボード")
 }
 
 func TestCrossMineEndToEndAfterConfirmOutcomes(t *testing.T) {
@@ -895,93 +756,6 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 	}
 }
 
-func TestCrossMineMultipleClonesUnionAndFilterWithNotes(t *testing.T) {
-	t.Parallel()
-	now := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
-
-	// 1. Two clones sharing the same owner/name (c.repos leaves GitHub empty as Cross.Peek does):
-	//    one linked to #7, the other unlinked -> union hides #7 and keeps #9.
-	makeTwo := func(second readmodel.CrossRepo) *CrossModel {
-		c := newCrossAll(context.Background(), CrossOptions{
-			Now: func() time.Time { return now }, Poll: -1, Auto: -1, PlannedPoll: -1,
-		})
-
-		c.width, c.height = 120, 40
-		c.regOK = true
-		c.reg.Repos = []app.RegisteredRepo{
-			{Name: "api1", GitHub: "acme/api"},
-			{Name: "api2", GitHub: "ACME/API"},
-			{Name: "infra", GitHub: "acme/infra"},
-		}
-		c.repos["api1"] = readmodel.CrossRepo{Name: "api1", Status: readmodel.CrossOK, ReadAt: now, Linked: map[int]bool{7: true}}
-		c.repos["api2"] = second
-		c.repos["infra"] = readmodel.CrossRepo{Name: "infra", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now}
-		c.others = &readmodel.Others{
-			ReadAt: now.Add(-2 * time.Minute),
-			Viewer: "me",
-			Mine: []readmodel.MinePR{
-				{Repo: "api1", Number: 7, Title: "Linked in clone1", Head: "h7", Base: "main", UpdatedAt: now},
-				{Repo: "api2", Number: 9, Title: "Open in clone2", Head: "h9", Base: "main", UpdatedAt: now.Add(-time.Hour)},
-				{Repo: "infra", Number: 11, Title: "Older store PR", Head: "h11", Base: "main", UpdatedAt: now.Add(-2 * time.Hour)},
-			},
-			MineFork: map[string]int{"api1": 2},
-		}
-		c.clamp()
-		return c
-	}
-
-	c := makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossOK, ReadAt: now})
-	s := crossScreen(c)
-	if strings.Contains(s, "Linked in clone1") || !strings.Contains(s, "Open in clone2") || !strings.Contains(s, "自分の PR 1") {
-		t.Errorf("OK+OK union:\n%s", s)
-	}
-
-	// Second clone with no data still uses first clone's Linked union.
-	c = makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossNoData, Reason: "データなし", ReadAt: now})
-	s = crossScreen(c)
-	if strings.Contains(s, "Linked in clone1") || !strings.Contains(s, "Open in clone2") || !strings.Contains(s, "自分の PR 1") {
-		t.Errorf("OK+NoData union:\n%s", s)
-	}
-
-	// Second clone older -> neither PR of acme/api can be confirmed; unconfirmed notes appear for both clones.
-	c = makeTwo(readmodel.CrossRepo{Name: "api2", Status: readmodel.CrossOlder, Reason: "古い", ReadAt: now})
-	s = crossScreen(c)
-	if strings.Contains(s, "Linked in clone1") || strings.Contains(s, "Open in clone2") ||
-		!strings.Contains(s, "api1  確かめられない自分の PR 1 件") || !strings.Contains(s, "api2  確かめられない自分の PR 1 件") {
-		t.Errorf("OK+Older union:\n%s", s)
-	}
-
-	// 2. While filtering, when 0 MinePR rows match, mineSection is hidden even if notes
-	//    (MineFork / unconfirmed) exist for the filtered repository.
-	c = mineModel(CrossOptions{})
-	// Remove unlinked MinePRs for api and infra; keep MineFork["api"]=1 and unconfirmed note for infra.
-	c.others.Mine = []readmodel.MinePR{
-		{Repo: "api", Number: 7, Title: "Already in yugao", Head: "linked", Base: "main", UpdatedAt: now},
-		{Repo: "web", Number: 41, Title: "Fix sync retry", Head: "fix-sync", Base: "develop", UpdatedAt: now},
-		{Repo: "infra", Number: 3, Title: "Old store", Head: "old", Base: "main", UpdatedAt: now},
-	}
-	c.clamp()
-	// Filter r by api (has MineFork note, 0 unlinked MinePR rows).
-	c.fRepo = "api"
-	s = crossScreen(c)
-	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || strings.Contains(s, "0 /") || strings.Contains(s, "fork からの PR") {
-		t.Errorf("filtered by api with only MineFork note must hide mine section:\n%s", s)
-	}
-	// Filter r by infra (has unconfirmed note, 0 MinePR rows shown).
-	c.fRepo = "infra"
-	s = crossScreen(c)
-	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || strings.Contains(s, "0 /") || strings.Contains(s, "確かめられない自分の PR") {
-		t.Errorf("filtered by infra with only unconfirmed note must hide mine section:\n%s", s)
-	}
-	// Filter text matching nothing across all sections when notes exist must show tFilterNone.
-	c.fRepo = ""
-	typeFilter(c, "nomatch-anywhere")
-	s = crossScreen(c)
-	if strings.Contains(s, "▾ 自分の PR") || strings.Contains(s, "▸ 自分の PR") || !strings.Contains(s, "絞り込みに合う行はありません") {
-		t.Errorf("no-match filter with MineFork/unconfirmed notes must show tFilterNone:\n%s", s)
-	}
-}
-
 func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 	t.Parallel()
 	e := newMineEnv(t, "api1", "octo", "hello", true)
@@ -1037,8 +811,11 @@ func TestCrossMineEndToEndTwoClonesUnion(t *testing.T) {
 	if c.repos[e.repo.Dir].GitHub != "" || c.repos[api2Dir].GitHub != "" {
 		t.Fatalf("expected Cross.Peek to leave GitHub empty, got api1=%q api2=%q", c.repos[e.repo.Dir].GitHub, c.repos[api2Dir].GitHub)
 	}
+	crossPress(c, "esc", "2") // the dashboard's section 2
 	s := crossScreen(c)
-	if strings.Contains(s, "Linked in api1") || !strings.Contains(s, "Unlinked PR") || !strings.Contains(s, "自分の PR 1") {
+	// Each pull request is one row of the dashboard, though both clones are the same GitHub
+	// repository: PR 2, linked in api1, is not a second row of api2's.
+	if strings.Count(s, "Linked in api1") != 1 || strings.Count(s, "Unlinked PR") != 1 || !strings.Contains(s, "自分の PR 2") {
 		t.Errorf("real wire/peek two-clone union failed:\n%s", s)
 	}
 	noGitHubMutations(t, e.fake)

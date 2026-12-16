@@ -14,7 +14,7 @@ import (
 const maxDashRows = 200_000
 
 // dashCounts counts the threads of changes ids by their state as the user sees them
-// (review.ThreadStatus, openspec/changes/tui-redesign design-review.md 3 章), with their
+// (review.ThreadStatus, openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3 章), with their
 // drafts and the agent's proposals (review.DashCount, design-dashboard.md 6 章), for the
 // cross-repo reading and the dashboard: of the store alone (no git, no GitHub), in one
 // query, reading only what the counts need, cut in the SQL (no bodies: only whether one

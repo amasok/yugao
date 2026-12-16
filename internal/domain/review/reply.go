@@ -208,11 +208,11 @@ type GHReply struct {
 	Body      string
 	WrittenBy actor.Actor // who wrote it last
 	Picked    bool        // the user put it in what to send
-	// Memo: a local memo (openspec/changes/tui-redesign design-send.md 1.2): a draft the
+	// Memo: a local memo (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2): a draft the
 	// user took out on the screen to send and approved without, kept and never sent until
 	// put back (Picked is then false); also a new line comment of one's own pull request.
 	Memo bool
-	// AcceptedAt is when the user took an agent's proposal (openspec/changes/tui-redesign
+	// AcceptedAt is when the user took an agent's proposal (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 2 章, draft_proposal.go): zero while it waits, and for the user's own.
 	AcceptedAt time.Time
 	State      ReplyState
@@ -319,7 +319,7 @@ func (t Thread) IsLineDraftThread(c Change) bool {
 }
 
 // IsOwnLineThread reports whether t is a local line thread of change c, one's own published
-// pull request: its draft is a local memo that is never sent (openspec/changes/tui-redesign
+// pull request: its draft is a local memo that is never sent (openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 1.2, decision 7 A). The local threads of the rounds before the pull request
 // are such threads too: only one that carries a draft (made by WriteLineMemo) is a memo's.
 func (t Thread) IsOwnLineThread(c Change) bool {
@@ -405,7 +405,7 @@ func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight b
 	r.Body, r.WrittenBy, r.UpdatedAt = body, by, now
 	if by.IsUser() {
 		// The user's draft goes in what to send at first; a memo written again is a draft
-		// again (openspec/changes/tui-redesign design-send.md 1.2, design-store.md 2 章).
+		// again (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2, design-store.md 2 章).
 		r.Picked, r.Memo = true, false
 	}
 	if !by.IsUser() {

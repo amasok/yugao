@@ -586,7 +586,7 @@ var (
 const maxStateList = 128
 
 // statesOf reads a comma-separated list of the states as the user sees them
-// (review.StatusMarks, openspec/changes/tui-redesign design.md 6 章): nil for one of the
+// (review.StatusMarks, openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章): nil for one of the
 // threads' own states (open, addressed, resolved, all, ""), which keep the old meaning.
 func statesOf(s string) ([]review.StatusMark, error) {
 	switch s {

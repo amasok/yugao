@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 16 and the marks, attacked (openspec/changes/tui-redesign design-store.md 1 章).
+// Migration 16 and the marks, attacked (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 1 章).
 
 // Which threads get seen_at at the migration: exactly those with no comment of seen = 0
 // (a thread with no comment at all included); and the other rows are not touched, a

@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What the user asked the agents (openspec/changes/tui-redesign design-agent.md 3・4 章):
+// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3・4 章):
 // yugao agent wait|requests|take|finish and the MCP tools wait_for_request, take_request and
 // finish_request show these.
 

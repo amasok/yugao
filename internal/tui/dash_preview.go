@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The dashboard's preview (openspec/changes/tui-redesign design-dashboard.md 5 章; stage
+// The dashboard's preview (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 5 章; stage
 // 8): its tabs, as the review screen's (tabs.go), changed by gt and gT, and enter opens the
 // review screen on the tab shown. The tabs other than the overview show the change read by
 // dash_peek.go (stage 9b); when its store is not to be opened (another version, a bare

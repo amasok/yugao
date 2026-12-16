@@ -107,7 +107,7 @@ type ReadTx interface {
 	WebApproval(approvalID string) (outbox.WebApproval, bool, error)
 	FixLinks(threadID review.ThreadID) ([]review.FixLink, error)
 	FixLinksOfChange(changeID review.ChangeID) ([]review.FixLink, error)
-	// ThreadMarks are the marks of the change's threads (openspec/changes/tui-redesign
+	// ThreadMarks are the marks of the change's threads (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-store.md 1 章), by thread.
 	ThreadMarks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadMark, error)
 	// SeenHead is the head the user last opened the change's review screen on ("" for none).
@@ -139,7 +139,7 @@ type ReadTx interface {
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
 
-	// What the user asked the agents (openspec/changes/tui-redesign design-store.md 4 章):
+	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
 	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
 	// asked, and the request a reply draft is tied to ("" for none).
 	Request(id string) (review.Request, error)

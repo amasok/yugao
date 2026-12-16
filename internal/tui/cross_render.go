@@ -6,7 +6,6 @@ import (
 	"reflect"
 	"slices"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -25,17 +24,12 @@ type itemKind int
 
 const (
 	itemChange  itemKind = iota // a change of a repository
-	itemStatus                  // a repository without changes shown: its status, or 変更なし
-	itemMore                    // a repository's changes beyond those read
 	itemOther                   // another person's pull request
 	itemPlanned                 // a planned branch (a worktree with no change yet)
-	itemSection                 // a section's heading (cross_sections.go)
 	itemMine                    // one of the viewer's pull requests yugao has no change of (cross_mine.go)
-	itemRepo                    // a repository of screen 1 (cross_repos.go)
-	itemFold                    // screen 1's line of the repositories with nothing to do, folded
-	itemState                   // screen 2's state row of its repository (cross_repo.go)
-	itemAll                     // screen 2's last row: every change of its repository (the list)
-	itemTheirs                  // screen 2: another person's pull request under review that GitHub's list does not have
+	itemRepo                    // a repository of R, the repositories (cross_repos.go)
+	itemFold                    // R's line of the repositories with nothing to do, folded
+	itemTheirs                  // another person's pull request under review that GitHub's list does not have
 )
 
 // crossItem is a row the cursor can be on.
@@ -43,30 +37,19 @@ type crossItem struct {
 	kind itemKind
 	repo string // the registered name ("" for a heading)
 	row  *readmodel.CrossRow
-	cr   *readmodel.CrossRepo // itemStatus, itemMore, itemState: nil while it is being read
 	pr   *readmodel.OtherPR
 	th   *readmodel.TheirsRow // itemTheirs
 	plan *readmodel.PlannedRow
 	mine *readmodel.MinePR
-	sec  string   // itemSection: the section's id
-	team string   // itemOther under a team subheading: owner/slug ("" otherwise)
-	path []string // the ids of the sections the row is in, outermost first
 }
 
 // key names the row, to keep the cursor on it when the rows are read again.
 func (it crossItem) key() string {
 	switch it.kind {
-	case itemSection:
-		return sectionKey(it.sec)
 	case itemChange:
 		return "c\x00" + it.repo + "\x00" + it.row.ChangeID
 	case itemOther:
-		if it.team != "" {
-			return fmt.Sprintf("o\x00%s\x00%d\x00%s", it.repo, it.pr.Number, it.team)
-		}
 		return fmt.Sprintf("o\x00%s\x00%d", it.repo, it.pr.Number)
-	case itemMore:
-		return "m\x00" + it.repo
 	case itemPlanned:
 		return "p\x00" + it.repo + "\x00" + it.plan.OpenDir().String()
 	case itemMine:
@@ -75,10 +58,6 @@ func (it crossItem) key() string {
 		return "R\x00" + it.repo
 	case itemFold:
 		return "F"
-	case itemState:
-		return "S\x00" + it.repo
-	case itemAll:
-		return "A\x00" + it.repo
 	case itemTheirs:
 		return fmt.Sprintf("t\x00%s\x00%d", it.repo, it.th.Number)
 	}
@@ -151,21 +130,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
-	if c.page == pageRepos {
-		c.repoRows(w, add)
-		return items, lines
-	}
-	if c.page == pageRepo {
-		c.repoTop(c.pageKey, w, add)
-	}
-	secs := c.sections(w)
-	if len(secs) == 0 && c.filterOn() {
-		add(tFilterNone.In(c.lang), nil)
-	}
-	c.putSections(secs, nil, add)
-	if c.page == pageRepo {
-		c.repoBottom(c.pageKey, w, add)
-	}
+	c.repoRows(w, add)
 	return items, lines
 }
 
@@ -293,39 +258,6 @@ func (c *CrossModel) nameWidth(labels map[string]string, w int) int {
 	return min(nw, max(w/3, 14))
 }
 
-// syncNotes are the sync's notes by repository key and change ("" for the repository).
-func (c *CrossModel) syncNotes() map[string]readmodel.CrossSyncNote {
-	out := map[string]readmodel.CrossSyncNote{}
-	if c.opt.Cross == nil {
-		return out
-	}
-	for _, n := range c.opt.Cross.SyncNotes() {
-		out[n.RepoKey()+"\x00"+n.ChangeID] = n
-	}
-	return out
-}
-
-// noteText is a sync's note shown right of a row ("" none).
-func (c *CrossModel) noteText(n readmodel.CrossSyncNote, now time.Time) string {
-	if n.Text == "" {
-		return ""
-	}
-	t := n.Text.String()
-	if rest, ok := strings.CutPrefix(t, "取り込めませんでした: "); ok {
-		t = "取り込めませんでした (前回 " + ago(now, n.At) + "): " + rest
-	}
-	return "  " + stWarn.Render(t)
-}
-
-// stale is "(前回 n 秒前)" for a repository whose last reading failed.
-func (c *CrossModel) stale(cr readmodel.CrossRepo, now time.Time) string {
-	if !cr.Stale {
-		return ""
-	}
-	s := int(max(now.Sub(cr.ReadAt), 0) / time.Second)
-	return stDim.Render(" (前回 " + itoa(s) + " 秒前)")
-}
-
 // countWord is a count as shown: 9999+ beyond the bound.
 func countWord(n int) string {
 	if n > readmodel.MaxCount {
@@ -334,169 +266,10 @@ func countWord(n int) string {
 	return itoa(n)
 }
 
-// markWord is a change's mark, drawn from its record's values only (design.md 8.1).
-func markWord(mark string) string {
-	switch mark {
-	case readmodel.MarkFailed:
-		return "✗ 失敗"
-	case readmodel.MarkHeld:
-		return "⏸ 保留"
-	case readmodel.MarkSending:
-		return "⇡ 送り出し中"
-	case readmodel.MarkUser:
-		return "● あなたの番"
-	case readmodel.MarkAgent:
-		return "◆ エージェント"
-	case readmodel.MarkPRClosed:
-		return "✗ PR 閉じた"
-	}
-	return "?"
-}
-
-// approvalWord is what an approval was for.
-func approvalWord(kind string) string {
-	switch kind {
-	case "publish_pr":
-		return "PR を出す"
-	case "respond_pr":
-		return "返信を送る"
-	case "merge_pr":
-		return "merge"
-	case "review_pr":
-		return "レビューを送る"
-	}
-	return "?"
-}
-
-// changeLine is a change's row: "  api    ● あなたの番    feat/login → main    ラウンド 2  未解決 3    3 分前".
-func (c *CrossModel) changeLine(r readmodel.CrossRow, now time.Time, nw, w int, notes map[string]readmodel.CrossSyncNote, labels map[string]string) string {
-	var counts string
-	switch r.Mark {
-	case readmodel.MarkFailed:
-		counts = approvalWord(r.Approval) + ": 失敗しました"
-	case readmodel.MarkHeld:
-		counts = approvalWord(r.Approval) + ": 承認し直してください"
-	case readmodel.MarkSending:
-		counts = approvalWord(r.Approval)
-	default:
-		if r.PRNumber > 0 && r.State == "published" {
-			counts = "PR #" + itoa(r.PRNumber)
-			switch d := decisionWord(r.ReviewDecision); {
-			case d != "":
-				counts += " " + d
-			case r.ReviewDecision == "?":
-				counts += " ?"
-			}
-			if r.Awaiting > 0 {
-				counts += "  返事がまだ " + countWord(r.Awaiting)
-			}
-			switch m := ciMark(r.Checks); {
-			case m != "":
-				counts += "  CI " + m
-			case r.Checks == "?":
-				counts += "  CI ?"
-			}
-			if !r.SyncedAt.IsZero() {
-				counts += "  取り込み " + ago(now, r.SyncedAt)
-			}
-		} else {
-			counts = "ラウンド " + countWord(r.Round)
-			if r.Unresolved > 0 {
-				counts += "  未解決 " + countWord(r.Unresolved)
-			}
-		}
-	}
-	when := ago(now, r.Updated)
-	if r.Mark == readmodel.MarkAgent {
-		when = ""
-		if !r.HandedOffAt.IsZero() {
-			when = ago(now, r.HandedOffAt) + "に渡した"
-		}
-	}
-	rk := r.RepoKey()
-	extra := ""
-	if cr, ok := c.repos[rk]; ok {
-		extra = c.stale(cr, now)
-	}
-	extra += c.noteText(notes[rk+"\x00"+r.ChangeID], now)
-	branch := oneLine(r.Head) + " → " + oneLine(r.Base)
-	if r.Edit {
-		// A proposal of rewriting the pull request's title and body (E on the overview).
-		branch = "✎ " + branch
-	}
-	cw := 30
-	if w >= 120 {
-		cw = 50
-	}
-	bw := max(w-2-(nw+1)-15-(cw+1)-14, 12)
-	line := "  " + nameCol(labelOf(labels, rk, r.Repo), nw) + fit(markWord(r.Mark), 15) + fit(branch, bw) + " " +
-		fit(counts, cw) + " " + when + extra
-	return cut(line, w)
-}
-
-// otherLine is another person's pull request: "  api    #52  Add rate limiter    @alice    3 時間前".
-func (c *CrossModel) otherLine(p readmodel.OtherPR, now time.Time, nw, w int, includeTeams bool, extraTeams []string, labels map[string]string) string {
-	author := oneLine(p.Author)
-	if author == "" {
-		author = "?"
-	}
-	if author != "?" {
-		author = "@" + author
-	}
-	var tags []string
-	rk := p.RepoKey()
-	if c.theirsOf(rk, p.Number) != "" {
-		tags = append(tags, "▸ レビュー中")
-		// Someone answered the threads the viewer started there (design-review.md 4.1),
-		// counted from the store only.
-		if n := c.theirsAwaiting(rk, p.Number); n > 0 {
-			tags = append(tags, "返事あり "+countWord(n))
-		}
-		// GitHub had a newer head of it when last synced (the list's 新しい push).
-		if c.theirsFetch(rk, p.Number) {
-			tags = append(tags, tTheirsNewPush.In(c.lang))
-		}
-	}
-	if includeTeams && len(p.Teams) > 0 {
-		safe := make([]string, 0, len(p.Teams))
-		for _, t := range p.Teams {
-			if s := oneLine(t); s != "" {
-				safe = append(safe, s)
-			}
-		}
-		if len(safe) > 0 {
-			tags = append(tags, strings.Join(safe, ","))
-		}
-	}
-	for _, t := range extraTeams {
-		if s := termsafe.Visible(oneLine(t)); s != "" {
-			tags = append(tags, s)
-		}
-	}
-	if p.TeamUnsure {
-		tags = append(tags, "チーム?")
-	}
-	if p.Draft {
-		tags = append(tags, "下書き")
-	}
-	// Screen 2 has no column of names (nw 0): its tags take that room.
-	tagW := 24
-	if nw <= 0 {
-		tagW = 36
-	}
-	tw := max(w-2-(nw+1)-7-1-17-(tagW+1)-10, 12)
-	line := "  " + nameCol(labelOf(labels, rk, p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(author, 16) + " " + fit(strings.Join(tags, " "), tagW) + " " + ago(now, p.UpdatedAt)
-	return cut(line, w)
-}
-
 // header is the view's heading: the registration count and config path, plus summary counts.
 func (c *CrossModel) header(w int) string {
-	switch c.page {
-	case pageRepos:
+	if c.page == pageRepos {
 		return c.reposHeader(w)
-	case pageRepo:
-		return c.repoHeader(c.pageKey, w)
 	}
 	n := len(c.reg.Repos)
 	cfg := termsafe.Path(c.opt.ConfigFile)
@@ -579,22 +352,9 @@ func (c *CrossModel) render() string {
 	switch {
 	case c.help && c.page == pageDash && c.dash != nil:
 		return c.renderDashHelp()
-	case c.help && c.page == pageRepos:
-		help := make([]string, 0, len(tReposHelp))
-		for _, t := range tReposHelp {
-			help = append(help, t.In(c.lang))
-		}
-		return c.frame(tReposHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
-	case c.help && c.page == pageRepo:
-		help := make([]string, 0, len(tRepoHelp))
-		for _, t := range tRepoHelp {
-			help = append(help, t.In(c.lang))
-		}
-		return c.frame(tRepoHelpTitle.In(c.lang), help, "何かキーを押すと戻る")
 	case c.help:
-		help := slices.Insert(slices.Clone(crossHelp), 2, tCrossHelpFold.In(c.lang), tCrossHelpFilter.In(c.lang))
-		help = append(help, tAllHelpBack.In(c.lang))
-		return c.frame("yugao ─ キー (横断の画面)", help, "何かキーを押すと戻る")
+		help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tReposHelpVim), texts(c.lang, tReposHelp...))
+		return c.frame(tReposHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 	case c.mig != nil:
 		return c.renderMig()
 	case c.wtPick != nil:
@@ -642,18 +402,6 @@ func (c *CrossModel) render() string {
 	return c.frame(c.header(w), body, keys)
 }
 
-var crossHelp = []string{
-	" 横断の画面  j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面",
-	"             enter 開く (変更の行は概要、状態の行は一覧、ほかの人の PR と PR 予定と自分の PR はレビューを始める)  a 登録  x 登録を外す (データは消えません)",
-	"             p 行のリポジトリの PR 予定の場所 (空にすると既定。name.git の形の bare は絶対パス)",
-	"             P PR 予定の場所の既定 (worktree を置くフォルダ。リポジトリの中の相対パス。bare の .git・.bare の形は決めなくても直下を見る)",
-	"             g GitHub から読み直す (ほかの人の PR と自分の PR の取り込み。60 秒に 1 回)",
-	"             / 絞り込み (入力中も ↑/↓ で動く)  ctrl+r store を読み直す (GitHub には問い合わせない)  q 終わる",
-	"             W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
-	" 入ったリポジトリの一覧で esc を押すと、この画面に戻ります。",
-	" ほかの人の PR のレビューは第 3 段階 (#26) で入れます。ブラウザで開くキーはありません。",
-}
-
 // viewKeys are the view's keys; while typing the filter, the ones that work there.
 func (c *CrossModel) viewKeys() string {
 	switch {
@@ -661,12 +409,8 @@ func (c *CrossModel) viewKeys() string {
 		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
-	case c.page == pageRepos:
-		return tReposKeys.In(c.lang)
-	case c.page == pageRepo:
-		return tRepoKeys.In(c.lang)
 	}
-	return tAllKeys.In(c.lang)
+	return tReposKeys.In(c.lang)
 }
 
 // room is how many lines of body fit with keys.

@@ -139,20 +139,20 @@ func (e *tfEnv) hasRef(name string) bool {
 
 func (r *crossRun) toOther() {
 	r.t.Helper()
-	r.waitFor("データなし")
+	r.waitFor("yugao ─ ダッシュボード")
 	r.key("g")
-	r.waitFor("指定なし・見るだけ")
-	r.stepTo("指定なし・見るだけ")
-	r.key("enter")
+	r.key("1") // section 1: the others' pull requests
 	r.waitFor("Fix parser")
-	r.stepTo("#2")
+	// enter on a row whose repository has not been read only says it is being read: the
+	// dashboard shows no mark of that, so the view is asked.
+	r.waitRead()
 }
 
 // (1) No data: y makes .git/yugao/yugao.db and the change is theirs; n makes nothing.
 func TestCrossTheirsFreshEndToEndMakesStoreAndStarts(t *testing.T) {
 	t.Parallel()
 	e := newTfEnv(t, false, true, true)
-	r := startCross(t, e.options())
+	r := startDash(t, e.options())
 	r.toOther()
 	r.key("enter")
 	r.waitFor("データを作ります (.git/yugao)")
@@ -165,7 +165,6 @@ func TestCrossTheirsFreshEndToEndMakesStoreAndStarts(t *testing.T) {
 		t.Fatalf("creates %d enters %d after n", e.creates.Load(), e.enters.Load())
 	}
 
-	r.stepTo("#2")
 	r.key("enter")
 	r.waitFor("データを作ります (.git/yugao)")
 	r.key("y")
@@ -196,7 +195,7 @@ func TestCrossTheirsFreshFailedHeadKeepsStoreAndRetriesByEnter(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			e := newTfEnv(t, false, tc.pushHead, tc.addPR)
-			r := startCross(t, e.options())
+			r := startDash(t, e.options())
 			r.toOther()
 			r.key("enter")
 			r.waitFor("データを作ります (.git/yugao)")
@@ -219,7 +218,7 @@ func TestCrossTheirsFreshFailedHeadKeepsStoreAndRetriesByEnter(t *testing.T) {
 			if strings.Contains(r.screen(), "yugao ─ レビュー") {
 				r.key("esc")
 			}
-			r.waitFor("yugao ─ 横断")
+			r.waitFor("yugao ─ ダッシュボード")
 			// The failure is mended.
 			if !tc.pushHead {
 				e.pushHead()
@@ -235,8 +234,11 @@ func TestCrossTheirsFreshFailedHeadKeepsStoreAndRetriesByEnter(t *testing.T) {
 					d.ChangedFiles, d.Additions, d.Commits = 1, 1, 1
 				})
 			}
-			r.waitUntil("the store is read", screenWait, func(s string) bool { return !strings.Contains(s, "データなし") })
-			r.stepTo("#2")
+			// The row's "?" mark (no data) is gone once the store is read.
+			r.waitUntil("the store is read", screenWait, func(s string) bool {
+				l := selectedLine(s)
+				return strings.Contains(l, "Fix parser") && !strings.Contains(l, "?")
+			})
 			r.key("enter")
 			r.waitFor("のレビューを始めます")
 			if strings.Contains(r.screen(), "データを作ります") {
@@ -259,7 +261,7 @@ func TestCrossTheirsFreshFailedHeadKeepsStoreAndRetriesByEnter(t *testing.T) {
 func TestCrossTheirsFreshStoreMadeBetweenConfirmAndY(t *testing.T) {
 	t.Parallel()
 	e := newTfEnv(t, false, true, true)
-	r := startCross(t, e.options())
+	r := startDash(t, e.options())
 	r.toOther()
 	r.key("enter")
 	r.waitFor("データを作ります (.git/yugao)")

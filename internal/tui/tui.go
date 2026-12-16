@@ -140,7 +140,7 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
-	// and preview (openspec/changes/tui-redesign design-review.md 8 章). pubRaw is the PR's
+	// and preview (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 8 章). pubRaw is the PR's
 	// confirmation's own (a confirmation keeps its own choice).
 	raw    bool
 	pubRaw bool

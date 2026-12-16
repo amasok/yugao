@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The round of a request (openspec/changes/tui-redesign design-agent.md 3 章, tasks 10.5):
+// The round of a request (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3 章, tasks 10.5):
 // the user asks, an agent waits for it and takes it (one of two at once), drafts a reply
 // tied to it, the user accepts the proposal (it is then in what to send), and the agent
 // finishes. Only the user asks; only the taker drafts for it and finishes it.

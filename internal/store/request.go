@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What the user asks an agent (agent_requests, migration 19, openspec/changes/tui-redesign
+// What the user asks an agent (agent_requests, migration 19, openspec/changes/archive/2026-12-17-tui-redesign
 // design-store.md 4 章). Anyone who can write the .git directory can write the table, so a
 // row is not trusted: one whose id, change, kind or state does not read is left out, and so
 // is a thread id that is no thread's. The moves between the states are conditional updates

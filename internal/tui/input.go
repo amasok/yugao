@@ -150,7 +150,7 @@ func (m *Model) openWholeComment() tea.Cmd {
 }
 
 // openLineDraft opens the textarea, under the line (or range) the cursor is on, for a line
-// comment of a pull request (c, openspec/changes/tui-redesign design-send.md 1.2・1.3): on
+// comment of a pull request (c, openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2・1.3): on
 // another person's a draft of the review, which GitHub gets only when the user approves it
 // (S); on one's own a local memo, which this change cannot send (decision 7 A). A local
 // thread with the draft is made when it is saved.

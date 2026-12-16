@@ -38,10 +38,8 @@ func (l *listView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return l.filterKey(m, k), true
 }
 
-func (*listView) help(*Model) []string {
-	return []string{" 一覧       j/k 動く  ctrl+f/ctrl+b 1 画面  ctrl+d/ctrl+u 半画面  enter 開く  / 絞り込み (入力中も ↑/↓ で動く)",
-		"            gg/G 先頭/最後  r PR を取り込む  N 既にある PR から始める  O ほかの人の PR",
-		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)"}
+func (*listView) help(m *Model) []string {
+	return helpOf(m, tListHelp)
 }
 
 // listRow is one row of the list: a change, or the folded "閉じた" row.

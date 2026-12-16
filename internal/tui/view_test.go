@@ -128,7 +128,7 @@ func TestFFViewOnModel(t *testing.T) {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
-	if out := m.render(); !strings.Contains(out, " 早送り     y 取り込む  j/k スクロール  esc やめる") {
+	if out := m.render(); !strings.Contains(out, " 早送り     y 取り込む  esc やめる") {
 		t.Errorf("help:\n%s", out)
 	}
 	m.help = false
@@ -331,7 +331,7 @@ func TestDiffViewLines(t *testing.T) {
 		t.Errorf("under:\n%s", strings.Join(ls, "\n"))
 	}
 	help := strings.Join(helpLines(m, v, "A 相談"), "\n")
-	if !strings.Contains(help, " 差分       j/k 行") || !strings.Contains(help, " 相談       A 相談") {
+	if !strings.Contains(help, " 差分       V 範囲") || !strings.Contains(help, " 相談       A 相談") {
 		t.Errorf("help:\n%s", help)
 	}
 
@@ -431,7 +431,7 @@ func TestFilesViewOnModel(t *testing.T) {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
-	if out := m.render(); !strings.Contains(out, " ファイル   j/k 動く  enter そのファイルの差分へ") {
+	if out := m.render(); !strings.Contains(out, " ファイル   enter そのファイルの差分へ") {
 		t.Errorf("help:\n%s", out)
 	}
 	m.help = false
@@ -510,7 +510,7 @@ func TestThreadsViewOnModel(t *testing.T) {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
-	if out := m.render(); !strings.Contains(out, " コメント   j/k 動く  enter 開く") {
+	if out := m.render(); !strings.Contains(out, " コメント   enter 開く") {
 		t.Errorf("help:\n%s", out)
 	}
 	m.help = false

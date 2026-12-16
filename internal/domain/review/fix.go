@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// A fix (@f, openspec/changes/tui-redesign design-agent.md 5 章, design.md 7.4): yugao makes
+// A fix (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章, design.md 7.4): yugao makes
 // a worktree of one's own pull request's head on the branch yugao/fix-<PR>, the agent
 // commits there, and what is pushed is only that branch's commits, checked from the common
 // directory's objects (never the work tree). The rules here read no files and run no git.

@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The words of the screen to send (openspec/changes/tui-redesign design-send.md 2 章, the
+// The words of the screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章, the
 // names of design.md 4 章).
 var (
 	tSendTitleReview  = i18n.New("送る前の確認 ─ %s", "Before sending ─ %s")

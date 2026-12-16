@@ -321,7 +321,7 @@ func TestCrossNoDataRowAsksBeforeMaking(t *testing.T) {
 		items, _ := c.layout(80)
 		var cmd tea.Cmd
 		for i, it := range items {
-			if it.kind == itemStatus {
+			if it.kind == itemRepo {
 				c.cursor = i
 				_, cmd = c.Update(keyMsg("enter"))
 			}
@@ -394,7 +394,7 @@ func enterRow(t *testing.T, c *CrossModel, key string) {
 	t.Helper()
 	items, _ := c.layout(80)
 	for i, it := range items {
-		if it.kind == itemStatus && it.repo == key {
+		if it.kind == itemRepo && it.repo == key {
 			c.cursor = i
 			_, cmd := c.Update(keyMsg("enter"))
 			drive(c, cmd)

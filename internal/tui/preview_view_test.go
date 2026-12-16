@@ -36,7 +36,7 @@ func TestPreviewViewLines(t *testing.T) {
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, &none, "A 相談"), "\n")
-	if !strings.Contains(help, " プレビュー j/k ブロック") || !strings.Contains(help, "┃+ 足した行がある") || strings.Contains(help, " 相談 ") {
+	if !strings.Contains(help, " プレビュー enter スレッド") || !strings.Contains(help, "┃+ 足した行がある") || strings.Contains(help, " 相談 ") {
 		t.Errorf("help:\n%s", help)
 	}
 

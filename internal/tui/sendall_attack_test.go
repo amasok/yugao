@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the screen to send (openspec/changes/tui-redesign design-send.md 2 章): sizes,
+// Attacks on the screen to send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2 章): sizes,
 // strings from GitHub and the way back from the diff.
 
 // sendHostile is wide and long, not unsafe: the strings reach the screen from the store

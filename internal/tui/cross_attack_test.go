@@ -144,7 +144,7 @@ func TestCrossAttackStaleMessagesAfterBack(t *testing.T) {
 	}
 	inGen := c.gen
 	oldInner := c.inner
-	crossPress(c, "esc", "esc")
+	crossPress(c, "esc")
 	if c.inner != nil {
 		t.Fatalf("did not come back:\n%s", crossScreen(c))
 	}
@@ -191,7 +191,6 @@ func TestCrossAttackEscWhileSending(t *testing.T) {
 	if c.inner == nil {
 		t.Fatal("did not go in")
 	}
-	crossPress(c, "esc") // the overview to the list
 	c.inner.sending = true
 	crossPress(c, "esc")
 	if c.inner == nil {

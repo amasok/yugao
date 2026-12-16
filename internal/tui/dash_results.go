@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The results of the requests in the dashboard's section 4 (openspec/changes/tui-redesign
+// The results of the requests in the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 4 章, R8-2): under each request's row (its 段), a row for each result
 // tied to it: the agent's drafts (reply drafts, line proposals) waiting for the user or
 // accepted, and those thrown away (from the conversation). They are read from the

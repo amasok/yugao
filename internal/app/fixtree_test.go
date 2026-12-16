@@ -12,21 +12,23 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// A fix (@f, openspec/changes/tui-redesign design-agent.md 5 章) on the ports' fakes: the
+// A fix (@f, openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 5 章) on the ports' fakes: the
 // worktree's git is fakeFixGit over the fake repository's history.
 
 // fakeFixGit is FixGit over g's history: a worktree is a path recorded made, its branch
 // one of g's branches.
 type fakeFixGit struct {
-	g        *fakeGit
-	top      string
-	made     map[string]string // path → branch
-	addErr   error
-	dirty    bool
-	dirtyErr error
-	removed  []string
-	adds     int
-	warns    []review.FixWarn
+	g         *fakeGit
+	top       string
+	made      map[string]string // path → branch
+	addErr    error
+	dirty     bool
+	dirtyErr  error
+	removed   []string
+	removedAt []string // the madeAt of each removal
+	adds      int
+	warns     []review.FixWarn
+	afterAdd  func() // runs once a worktree is made (another process meanwhile)
 }
 
 func newFakeFixGit(g *fakeGit) *fakeFixGit {
@@ -36,36 +38,45 @@ func newFakeFixGit(g *fakeGit) *fakeFixGit {
 func (f *fakeFixGit) FixTop() (string, error)         { return f.top, nil }
 func (f *fakeFixGit) FixIgnored(context.Context) bool { return true }
 
-func (f *fakeFixGit) AddFixWorktree(_ context.Context, path, branch, oid string, known, again bool) error {
+func (f *fakeFixGit) AddFixWorktree(_ context.Context, path, branch, oid string, known, again bool) (bool, error) {
 	f.adds++
 	if f.addErr != nil {
-		return f.addErr
+		return false, f.addErr
 	}
 	if _, ok := f.made[path]; ok {
 		if !known {
-			return review.ErrFixPlaceTaken(path)
+			return false, review.ErrFixPlaceTaken(path)
 		}
-		return nil
+		return false, nil
 	}
 	if cur := f.g.oid(branch); cur != "" && cur != oid && !again {
-		return review.ErrFixBranchMoved(branch)
+		return false, review.ErrFixBranchMoved(branch)
 	}
-	if f.g.oid(branch) == "" {
+	made := f.g.oid(branch) == ""
+	if made {
 		f.g.setBranch(branch, oid)
 	}
 	f.made[path] = branch
-	return nil
+	if f.afterAdd != nil {
+		f.afterAdd()
+	}
+	return made, nil
 }
 
-func (f *fakeFixGit) RemoveFixWorktree(_ context.Context, path, branch string) error {
+func (f *fakeFixGit) RemoveFixWorktree(_ context.Context, path, branch string, keepBranch bool, madeAt string) error {
 	if _, ok := f.made[path]; !ok {
 		return review.ErrFixPlaceTaken(path)
 	}
 	delete(f.made, path)
 	f.removed = append(f.removed, path)
-	f.g.mu.Lock()
-	delete(f.g.branches, branch)
-	f.g.mu.Unlock()
+	f.removedAt = append(f.removedAt, madeAt)
+	if !keepBranch {
+		f.g.mu.Lock()
+		if madeAt == "" || f.g.branches[branch] == madeAt {
+			delete(f.g.branches, branch)
+		}
+		f.g.mu.Unlock()
+	}
 	return nil
 }
 
@@ -115,6 +126,40 @@ func fixAsked(t *testing.T) (*sendFix, *fakeFixGit, review.Request) {
 }
 
 const fixPath = "/work/hello/.worktrees/yugao-fix-octo-hello-1"
+
+// A fix not asked after all (the change moved while its worktree was made) removes the
+// worktree it made, and the branch only when it was made then: a fix branch there before
+// (the user's, or one left) stays.
+func TestFixNotAskedKeepsABranchThereBefore(t *testing.T) {
+	t.Parallel()
+	for _, before := range []bool{false, true} {
+		f := handedOff(t, true)
+		fg := newFakeFixGit(f.git)
+		f.review.WithFixTrees(fg)
+		if before {
+			f.git.setBranch("yugao/fix-1", f.git.oid("feat/x"))
+		}
+		fg.afterAdd = func() {
+			fg.afterAdd = nil
+			f.exec(t, "UPDATE changes SET head_oid = '"+strings.Repeat("e", 40)+"'")
+		}
+		line := f.lineThread(t)
+		_, err := f.review.Request(context.Background(), pubUser, RequestInput{Change: f.change, Kind: "fix", Threads: []string{line.ID}})
+		if err == nil {
+			t.Fatalf("before %v: asked on a change that moved", before)
+		}
+		if len(fg.removed) != 1 || fg.removed[0] != fixPath {
+			t.Fatalf("before %v: removed %v", before, fg.removed)
+		}
+		if got := f.git.oid("yugao/fix-1") != ""; got != before {
+			t.Fatalf("before %v: the branch is there: %v", before, got)
+		}
+		// The branch made goes only while it is at the head it was made at.
+		if len(fg.removedAt) != 1 || fg.removedAt[0] != f.git.oid("feat/x") {
+			t.Fatalf("before %v: removed at %v, head %s", before, fg.removedAt, f.git.oid("feat/x"))
+		}
+	}
+}
 
 func TestFixAskMakesTheWorktree(t *testing.T) {
 	t.Parallel()

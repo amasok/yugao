@@ -1,8 +1,6 @@
 package tui
 
 import (
-	"slices"
-
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/i18n"
@@ -87,111 +85,9 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 	if c.page == pageDash && c.dash != nil {
 		return c.dashKeyMsg(k)
 	}
+	// The dashboard is shown, or R's management of the repositories (screen 1).
 	items, _ := c.layout(max(c.width, 20))
-	if c.page == pageRepos {
-		return c.reposKey(s, items)
-	}
-	if c.page == pageRepo {
-		if cmd, ok := c.repoPageKey(s); ok {
-			return cmd
-		}
-	}
-	onHeading := c.cursor >= 0 && c.cursor < len(items) && items[c.cursor].kind == itemSection
-	switch {
-	case s == "esc" && !c.crossFilter().Active():
-		// The summary with no filter: back to screen 1 (design.md 6 章).
-		c.toPage(pageRepos, "")
-		return nil
-	case s == "z", s == "Z", s == "enter" && onHeading:
-		// The sections fold and the rows move: fold puts the cursor (design.md 1.3).
-		c.picked = true
-		c.fold(items, s == "Z")
-		return nil
-	case s == "x" && onHeading:
-		c.setStatus(tXOnHeading.In(c.lang))
-		return nil
-	case s == "r", s == "u":
-		// The rows change: refilter puts the cursor (design.md 1.3).
-		c.filterBy(items, s == "r")
-		return nil
-	case s == "esc":
-		// Every filter goes; the folded sections stay (design.md 2.1).
-		if c.crossFilter().Active() {
-			c.filter, c.fRepo, c.fAuthor = "", "", ""
-			c.refilter()
-		}
-		return nil
-	}
-	switch s {
-	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":
-		c.picked, c.backPath = true, nil
-	}
-	defer func() {
-		c.cursor = max(min(c.cursor, len(items)-1), 0)
-		if c.cursor < len(items) {
-			c.selKey = items[c.cursor].key()
-		}
-	}()
-	switch s {
-	case "q":
-		return tea.Quit
-	case "?":
-		c.help = true
-	case "j", "down":
-		c.cursor = min(c.cursor+1, len(items)-1)
-	case "k", "up":
-		c.cursor = max(c.cursor-1, 0)
-	case "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u":
-		c.cursor = c.pageMove(s)
-	case "home":
-		c.cursor = firstRow(items)
-	case "G", "end":
-		c.cursor = lastRow(items)
-	case "/":
-		c.filtering = true
-	case "ctrl+r":
-		c.setStatus("読み直しています")
-		return tea.Batch(c.loadReg())
-	case "g":
-		return tea.Batch(c.readOthers(true), c.syncOwn(true))
-	case "W":
-		w, cmd, why := openWebKeys(c.ctx, c.opt.WebKeys, c.opt.Now)
-		if w == nil {
-			c.status, c.isErr = why, true
-			return nil
-		}
-		c.wk = w
-		return cmd
-	case "a":
-		if c.reg.Refused != "" {
-			c.status, c.isErr = c.reg.Refused, true
-			return nil
-		}
-		return c.openRegister()
-	case "x":
-		if c.cursor >= len(items) {
-			return nil
-		}
-		if c.reg.Refused != "" {
-			c.status, c.isErr = c.reg.Refused, true
-			return nil
-		}
-		return c.askUnregister(items[c.cursor].repo)
-	case "p":
-		key := ""
-		if c.cursor < len(items) {
-			key = items[c.cursor].repo
-		}
-		return c.askRepoPlace(key)
-	case "P":
-		return c.askPlace()
-	case "enter":
-		if c.cursor >= len(items) {
-			return nil
-		}
-		return c.enterItem(items[c.cursor])
-	}
-	return nil
+	return c.reposKey(s, items)
 }
 
 // pageMove is the row the cursor goes to on a paging key (#107): the row about a screen
@@ -242,8 +138,8 @@ func (c *CrossModel) pageMove(key string) int {
 	return c.cursor
 }
 
-// clamp keeps the cursor on the row it was on; on the first row that is not a heading till
-// the user moves it, and when no row was chosen (design.md 1.3).
+// clamp keeps the cursor on the row it was on; on the row to start at till the user moves
+// it, and when no row was chosen (design.md 1.3).
 func (c *CrossModel) clamp() {
 	items, _ := c.layout(max(c.width, 20))
 	switch {
@@ -258,50 +154,11 @@ func (c *CrossModel) clamp() {
 				return
 			}
 		}
-		if i, ok := sectionStart(items, c.backPath); ok {
-			c.cursor = i
-		} else {
-			c.cursor = max(min(c.cursor, len(items)-1), 0)
-		}
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
 	}
 	if c.cursor < len(items) {
 		c.selKey = items[c.cursor].key()
 	}
-}
-
-// sectionStart is the first row of the innermost of path's sections that has one on show
-// (its heading when it is folded); false when none of them is shown.
-func sectionStart(items []crossItem, path []string) (int, bool) {
-	for d := len(path) - 1; d >= 0; d-- {
-		id := path[d]
-		head := -1
-		for i, it := range items {
-			if it.kind == itemSection {
-				if it.sec == id && head < 0 {
-					head = i
-				}
-				continue
-			}
-			if slices.Contains(it.path, id) {
-				return i, true
-			}
-		}
-		if head >= 0 {
-			return head, true
-		}
-	}
-	return 0, false
-}
-
-// pathOf is the sections of the row named key on show (nil: no such row).
-func (c *CrossModel) pathOf(key string) []string {
-	items, _ := c.layout(max(c.width, 20))
-	for _, it := range items {
-		if it.key() == key {
-			return slices.Clone(it.path)
-		}
-	}
-	return nil
 }
 
 // askUnregister asks before taking key out of the registration (its store is not
@@ -331,8 +188,6 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	here := c.isHere(it.repo)
 	if cr, ok := c.repos[it.repo]; ok && cr.Bare && !here {
 		switch it.kind {
-		case itemStatus, itemMore, itemAll:
-			return c.toWorktree(it.repo, wtFollow{})
 		case itemChange:
 			return c.toWorktree(it.repo, wtFollow{req: enterReq{change: it.row.ChangeID}, branch: it.row.Head.String()})
 		}
@@ -379,8 +234,6 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 		return nil
 	case itemChange:
 		return c.enter(enterReq{name: it.repo, change: it.row.ChangeID})
-	case itemMore, itemAll:
-		return c.enter(enterReq{name: it.repo})
 	case itemTheirs:
 		// Under review, though GitHub's list does not have it: its change (design.md 3.1).
 		return c.enterVia(enterReq{name: it.repo, change: it.th.ChangeID})
@@ -389,11 +242,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 	case itemMine:
 		return c.askMine(it)
 	}
-	// The summary's row of a repository's state, and screen 2's state row (design.md 3.2).
-	if here {
-		return c.enter(enterReq{name: it.repo})
-	}
-	return c.enterState(it.repo, it.cr)
+	return nil
 }
 
 var tTheirsAsk = i18n.New(
@@ -427,15 +276,6 @@ func (c *CrossModel) theirsOf(key string, number int) string {
 		return r.Theirs[number]
 	}
 	return ""
-}
-
-// theirsAwaiting is how many threads of the viewer's someone answered on pull request
-// number of the registered repository key, as its store was last read.
-func (c *CrossModel) theirsAwaiting(key string, number int) int {
-	if r, ok := c.repos[key]; ok {
-		return r.TheirsAwaiting[number]
-	}
-	return 0
 }
 
 // migPeek reads the store again (only to read) before the migration's confirmation
@@ -487,3 +327,9 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	return c.forward(k)
 }
+
+// firstRow is the row home goes to on R's screen 1: the first.
+func firstRow([]crossItem) int { return 0 }
+
+// lastRow is the row G and end go to: the last.
+func lastRow(items []crossItem) int { return len(items) - 1 }

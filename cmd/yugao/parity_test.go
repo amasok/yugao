@@ -69,7 +69,7 @@ var parity = []parityRow{
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
 		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
 	{useCase: "wait for what the user asked the agents", cli: "agent wait", mcp: "wait_for_request",
-		why: "TUI: the user asks (@); waiting for it is the agents' (openspec/changes/tui-redesign design-agent.md 3.1)"},
+		why: "TUI: the user asks (@); waiting for it is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1)"},
 	{useCase: "list what the user asked the agents", cli: "agent requests",
 		why: "MCP: wait_for_request lists those waiting, take_request and finish_request answer the one moved; TUI: the dashboard's 4 (stage 10)"},
 	{useCase: "take a request the user queued", cli: "agent take", mcp: "take_request",

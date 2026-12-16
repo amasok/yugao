@@ -78,7 +78,7 @@ type CrossRepo struct {
 	// in a status (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6).
 	Summary *RepoSummary `json:"summary,omitempty"`
 	// Threads are the threads of the repository's changes read (Rows and TheirsOpen) by
-	// their state as the user sees them (openspec/changes/tui-redesign design.md 6 章), there
+	// their state as the user sees them (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章), there
 	// only in a status of a repository read.
 	Threads *ThreadStateCounts `json:"threads,omitempty"`
 	// DashMany: the store has too many threads to count (review.MaxDashThreads), and its

@@ -15,7 +15,7 @@ import (
 
 // ProposeReviewInput is what an agent proposes: the kind (event) and the way of sending
 // (send_mode), either may be "" but not both, and why (reason). Body is the review's body
-// it proposes (openspec/changes/tui-redesign design-agent.md 2 章): written as its draft on
+// it proposes (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 2 章): written as its draft on
 // the conversation (a proposal, as draft_reply writes it); with a body, event and send_mode
 // may both be "" (then the kind's proposal is left as it is). Request is the review request
 // (taken by the writer) it answers: the body's draft is tied to it.

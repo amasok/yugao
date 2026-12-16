@@ -339,7 +339,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			if !th.IsGitHub() || th.GH.Gone {
 				continue
 			}
-			// Every draft is on the screen (openspec/changes/tui-redesign design-send.md 2.1):
+			// Every draft is on the screen (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.1):
 			// selected at first only when it is in what to send (the user's, or one taken);
 			// a memo or an agent's proposal is shown out.
 			r, hasReply := live[th.ID]

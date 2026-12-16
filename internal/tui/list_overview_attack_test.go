@@ -78,11 +78,10 @@ func TestAttackCrossEscWithFilter(t *testing.T) {
 	t.Parallel()
 	cf := newCrossFolder(t)
 	c := readyCross(t, cf)
-	crossPress(c, "home", "enter")
+	crossPress(c, "home", "enter") // R's row of the repository: its list
 	if c.inner == nil {
 		t.Fatal("did not go in")
 	}
-	crossPress(c, "esc") // the overview to the list
 	if _, ok := c.inner.top().(*listView); !ok {
 		t.Fatalf("not on the list: %T", c.inner.top())
 	}

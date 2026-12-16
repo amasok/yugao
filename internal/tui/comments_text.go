@@ -3,7 +3,7 @@ package tui
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the comments' tab (comments.go) and of the thread opened (response.go,
-// openspec/changes/tui-redesign design-review.md 4・5 章).
+// openspec/changes/archive/2026-12-17-tui-redesign design-review.md 4・5 章).
 var (
 	tComTitle      = i18n.New("スレッド (%d)", "Threads (%d)")
 	tComTitleBare  = i18n.New("スレッド", "Threads")
@@ -11,8 +11,6 @@ var (
 	tComAll        = i18n.New("全部 %d", "all %d")
 	tComSortState  = i18n.New("s 並び: 状態ごと", "s order: by state")
 	tComSortTime   = i18n.New("s 並び: 時刻の順", "s order: by time")
-	tComHead       = i18n.New("新 返 修  場所", "nw rp fx  place")
-	tComHeadRest   = i18n.New("始めた人 → 最後", "started → last")
 	tComNoThreads  = i18n.New(" コメントはありません (差分の行で c、全体には c でコメントできます)", " no comments (c on a line of the diff, c here for the whole change)")
 	tComNoneFilter = i18n.New(" この札のスレッドはありません (F で外す)", " no thread has this mark (F takes the filter off)")
 	tComNoLine     = i18n.New("行に付かないコメント", "Comments on no line")
@@ -22,8 +20,10 @@ var (
 	tComCount      = i18n.NewN("%d 件", "%d comment", "%d comments")
 	tComKeys       = i18n.New("j/k 動く  enter 開く  d 差分へ  r 返事  X 解決  c 全体のコメント  f/F 絞る・外す  s 並び  ]u/]r 次の新しい返事・返事待ち  }/{ 次・前", "j/k move  enter open  d to the diff  r reply  X resolve  c whole comment  f/F filter/clear  s order  ]u/]r next new/unreplied  }/{ next/previous")
 	tComKeysShort  = i18n.New("enter 開く d 差分 r 返事 X 解決 f/F 絞る s 並び", "enter open d diff r reply X resolve f/F filter s order")
-	tComHelp       = i18n.New(" コメント   j/k 動く  enter 開く  d 差分のその行へ  r 返事  X 解決にする  c レビュー全体のコメント  f 状態の札で絞る  F 外す  s 状態ごと / 時刻の順  ]u/[u 新しい返事  ]r/[r 自分の返事待ち  }/{ 次・前",
-		" comments   j/k move  enter open  d to its line in the diff  r reply  X resolve  c whole-review comment  f filter by a mark  F clear  s by state / by time  ]u/[u new replies  ]r/[r awaiting you  }/{ next/previous")
+	tComHelp       = i18n.New(" コメント   enter 開く  d 差分のその行へ  r 返事  X 解決にする  c レビュー全体のコメント  f 状態の札で絞る  F 外す  s 状態ごと / 時刻の順\n"+
+		"            印: ●新しい返事  !自分の返事待ち  …相手の返事待ち  ✓解決  +修正が入った",
+		" Comments   enter open  d to its line in the diff  r reply  X resolve  c whole-review comment  f filter by a mark  F clear  s by state / by time\n"+
+			"            Marks: ●new reply  !awaiting you  …awaiting them  ✓resolved  +fixed")
 	tComFiltered    = i18n.New("絞り込み: %s", "filter: %s")
 	tComUnfiltered  = i18n.New("絞り込みを外しました", "the filter is off")
 	tComNoNext      = i18n.New("この先にはありません", "none further")
@@ -47,5 +47,4 @@ var (
 	tFixLoading      = i18n.New("   読み込み中…", "   reading…")
 	tBodyCut         = i18n.New("   … (64 KiB で切りました。続きは o でブラウザで)", "   … (cut at 64 KiB; o shows the rest in the browser)")
 	tSeenBefore      = i18n.New("前に見た: %s", "seen last: %s")
-	tAskLocal        = i18n.New("Q エージェントに質問", "Q ask the agent")
 )
