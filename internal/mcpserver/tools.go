@@ -289,7 +289,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"reviews: true と一緒に使うと、reviews.mine の head と同じブランチの PR 予定は planned から外れて mine[].worktree に入る。PR 予定は start_review に head を渡して始めます。" +
 			"author を渡すと、読んだものを作者で絞る (@me はユーザーの変更・PR 予定・reviews.mine だけ、ログイン名はその人の PR だけ。形の違う値は断る。自分の行には @me を使う: 自分のログイン名が @me と同じになるのは reviews を読めたときだけ)。" +
 			"そのときは filter: {repo, author, before} が付き、totals・reviews の counts は絞ったあとの数、filter.before は絞る前の reviews の数 ({direct, team, none, mine})。" +
-			"repos[].threads は、読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの ({new, unreplied, waiting, fixed, resolved, others}。1 つのスレッドが複数に入る)。" +
+			"repos[].threads は、読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの ({new, unreplied, waiting, fixed, resolved, others}。1 つのスレッドが複数に入る。スレッドが多すぎて数えないリポジトリには threads が無い (0 ではない))。" +
 			"repos[].summary は TUI の横断の画面 (リポジトリを選ぶ画面) と同じ数: state、自分の変更の印ごとの数 (failed・held・sending・user・agent・pr_closed)、返事がまだ (awaiting)、ほかの人の PR のあなたの番 (theirs_user)・返事あり (answered)・新しい push (new_push)、" +
 			"依頼 (asks・asks_you)・自分の PR (mine) は reviews: true で読めたときだけ、PR 予定 (planned) は planned: true で読めたときだけ (読んでいない数はキーが無い)。" +
 			"attention はやることの組 (act・you・later・state・nothing の順に急ぐ)。絞ったときは絞ったあとから数える。"}, false, s.getStatus)
