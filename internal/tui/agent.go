@@ -175,15 +175,41 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 	return sideBySide(m.convLines(lw, room, t.back), t.proposalLines(m, rw, room), lw, rw, room)
 }
 
+// agentPointed are the lines (of the head's side) of file path the agents' messages and
+// waiting proposals point at, as read (none before the conversation is).
+func (m *Model) agentPointed(path termsafe.Text) map[int]bool {
+	if !m.convHere() || path == "" {
+		return nil
+	}
+	out := map[int]bool{}
+	for _, msg := range m.conv.msgs {
+		if msg.AuthorKind != "user" && msg.Path == path && msg.Line > 0 {
+			out[msg.Line] = true
+		}
+	}
+	for _, p := range m.proposals() {
+		if p.Proposal == "waiting" && p.Path == path && p.Line > 0 {
+			out[p.Line] = true
+		}
+	}
+	return out
+}
+
 // convLines are the conversation's last lines that fit room (back lines up from its end).
 func (m *Model) convLines(w, room, back int) []string {
+	if !m.convHere() {
+		return m.msgLines(nil, w, room, back)
+	}
+	return m.msgLines(m.conv.msgs, w, room, back)
+}
+
+// msgLines are the last lines of msgs that fit room (back lines up from their end).
+func (m *Model) msgLines(msgs []readmodel.Message, w, room, back int) []string {
 	// From the end, only the messages that can be on show (2,000 of 64 KiB are not all
 	// wrapped on every frame).
 	var all []string
-	if m.convHere() {
-		for i := len(m.conv.msgs) - 1; i >= 0 && len(all) < room+back; i-- {
-			all = append(m.messageLines(m.conv.msgs[i], w), all...)
-		}
+	for i := len(msgs) - 1; i >= 0 && len(all) < room+back; i-- {
+		all = append(m.messageLines(msgs[i], w), all...)
 	}
 	if len(all) == 0 {
 		return []string{" " + stDim.Render(tConvEmpty.In(m.lang))}
@@ -458,7 +484,27 @@ func (m *Model) paneLines(w, room int) []string {
 		}
 		out = append(out, body...)
 	}
-	return append(out, m.convLines(w, max(room-len(out), 1), 0)...)
+	// The messages of the file on show first (design-agent.md), then the others' end.
+	var file termsafe.Text
+	if f := m.diffFile(); f != nil {
+		file = f.Path
+	}
+	var here, rest []readmodel.Message
+	for _, msg := range m.conv.msgs {
+		if file != "" && msg.Path == file {
+			here = append(here, msg)
+		} else {
+			rest = append(rest, msg)
+		}
+	}
+	if len(here) > 0 {
+		out = append(out, m.msgLines(here, w, max((room-len(out))/2, 2), 0)...)
+		if len(rest) == 0 {
+			return out
+		}
+		out = append(out, stDim.Render(strings.Repeat("─", max(w-1, 1))))
+	}
+	return append(out, m.msgLines(rest, w, max(room-len(out), 1), 0)...)
 }
 
 // paneKey takes the side pane's keys on the diff: i writes on the line under the cursor,

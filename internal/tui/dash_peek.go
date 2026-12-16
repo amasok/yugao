@@ -1,0 +1,414 @@
+package tui
+
+import (
+	"context"
+	"fmt"
+	"reflect"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The dashboard's preview reads the change of the row picked (openspec/changes/tui-redesign
+// design-dashboard.md 5 章, tasks.md 9b): a screen of the row's repository (a Model, never
+// shown whole) opened by CrossOptions.Peek — its store only when it is there and of this
+// version, never made nor migrated, with Review and Query only — and kept while rows of
+// the same repository are picked. The change is read once the cursor rests on a row
+// (peekWait), the row picked only. Its tabs are drawn as the review screen's are, narrow;
+// the agent tab's a, e and x answer the proposals with the review screen's use cases.
+
+var (
+	tPeekLoading = i18n.New("読み込み中…", "reading…")
+	tPeekFiles   = i18n.NewN("ほか %d ファイル", "%d more file", "%d more files")
+	tPeekNoDiff  = i18n.New("差分がありません", "no diff")
+	tPeekAgent   = i18n.New("a 受け入れる ・ e 直して受け入れる ・ x 捨てる ・ ]p/[p 選ぶ", "a accept, e edit and accept, x throw away, ]p/[p pick")
+)
+
+// peekWait is how long the cursor rests on a row before its change is read.
+const peekWait = 150 * time.Millisecond
+
+// dashPeek is the preview's screen of a repository.
+type dashPeek struct {
+	gen    int // changes when the screen is closed or another is opened
+	key    string
+	m      *Model // nil: none open
+	cancel context.CancelFunc
+	close  func() error // nil for the screen of the repository started in
+	// want is the repository and change the cursor is on (key NUL change), seq which
+	// wait is the last.
+	want string
+	seq  int
+	// opening is the repository being opened, err why key could not be (errKey).
+	opening     string
+	err, errKey string
+	stamp       string // the store's stamp when the change was read
+}
+
+type (
+	peekTickMsg   struct{ seq int }
+	peekOpenedMsg struct {
+		gen   int
+		key   string
+		opt   Options
+		close func() error
+		err   error
+	}
+	// prevMsg is a message of the preview's screen of time gen.
+	prevMsg struct {
+		gen int
+		msg tea.Msg
+	}
+)
+
+// peekRow is the row whose change the preview reads: the cursor's, when the preview shows
+// a tab other than the overview, of a change in a store that can be opened.
+func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
+	d := c.dash
+	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || !c.dashPreviewOn() || max(c.width, 20) < 60 ||
+		d.tab == tabOverview || d.pick != nil {
+		return readmodel.DashRow{}, false
+	}
+	rows := c.dashRows()
+	if len(rows) == 0 {
+		return readmodel.DashRow{}, false
+	}
+	r := rows[d.cursor(rows)]
+	if !r.Imported() || !c.peekable(r.Key) {
+		return readmodel.DashRow{}, false
+	}
+	return r, true
+}
+
+// peekable reports whether the preview may open repository key: the one started in, or
+// one whose store was read as of this version (a bare one is gone into by its worktrees).
+func (c *CrossModel) peekable(key string) bool {
+	if c.isHere(key) {
+		return true
+	}
+	cr, ok := c.repos[key]
+	return ok && cr.Status == readmodel.CrossOK && !cr.Bare && c.opt.Peek != nil
+}
+
+// peekSync is run after every message: the change of the row picked is read once the
+// cursor rested on it, and read again when its store changed.
+func (c *CrossModel) peekSync() tea.Cmd {
+	p := &c.peek
+	r, ok := c.peekRow()
+	if !ok {
+		return nil
+	}
+	want := r.Key + "\x00" + r.ChangeID
+	if want != p.want {
+		p.want = want
+		p.seq++
+		seq := p.seq
+		return tea.Tick(peekWait, func(time.Time) tea.Msg { return peekTickMsg{seq: seq} })
+	}
+	if pm := c.peekShown(r); pm != nil && c.opt.Stamp != nil && !c.isHere(r.Key) {
+		if s := c.opt.Stamp(r.Key); s != p.stamp {
+			p.stamp = s
+			return c.peekWrap(pm.reload())
+		}
+	}
+	return nil
+}
+
+// peekTick reads the row picked when the cursor is still on it.
+func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
+	p := &c.peek
+	if msg.seq != p.seq {
+		return nil
+	}
+	r, ok := c.peekRow()
+	if !ok || r.Key+"\x00"+r.ChangeID != p.want {
+		return nil
+	}
+	if p.m != nil && p.key == r.Key {
+		return c.peekLoad(r.ChangeID)
+	}
+	if p.opening == r.Key {
+		return nil
+	}
+	closeCmd := c.peekClose()
+	p.err, p.errKey = "", ""
+	if c.isHere(r.Key) {
+		// Its screen's use cases, without what syncs, sends or marks seen.
+		o := c.opt.Here.Options
+		c.peekStart(r.Key, Options{Lang: o.Lang, Review: o.Review, Query: o.Query, Theme: o.Theme, Markdown: o.Markdown,
+			RunEditor: o.RunEditor, EditorRefused: o.EditorRefused, TempDir: o.TempDir, Now: o.Now}, nil)
+		return tea.Batch(closeCmd, c.peekLoad(r.ChangeID))
+	}
+	p.opening = r.Key
+	gen, key, peek, ctx := p.gen, r.Key, c.opt.Peek, c.ctx
+	return tea.Batch(closeCmd, func() tea.Msg {
+		opt, closeFn, err := peek(ctx, key)
+		return peekOpenedMsg{gen: gen, key: key, opt: opt, close: closeFn, err: err}
+	})
+}
+
+// peekStart makes the preview's screen of repository key.
+func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
+	p := &c.peek
+	ctx, cancel := context.WithCancel(c.ctx)
+	m := New(ctx, opt)
+	m.stack = []view{&listView{}, m.newTabs(tabOverview)}
+	p.key, p.m, p.cancel, p.close = key, m, cancel, closeFn
+}
+
+// peekOpened keeps the screen opened, when it is still wanted.
+func (c *CrossModel) peekOpened(msg peekOpenedMsg) tea.Cmd {
+	p := &c.peek
+	if msg.gen != p.gen || p.m != nil {
+		if msg.err == nil && msg.close != nil {
+			return func() tea.Msg { msg.close(); return nil }
+		}
+		return nil
+	}
+	p.opening = ""
+	if msg.err != nil {
+		p.err, p.errKey = termsafe.ErrorText(msg.err).String(), msg.key
+		return nil
+	}
+	c.peekStart(msg.key, msg.opt, msg.close)
+	r, ok := c.peekRow()
+	if !ok || r.Key != msg.key {
+		return nil
+	}
+	return c.peekLoad(r.ChangeID)
+}
+
+// peekLoad reads change id on the preview's screen.
+func (c *CrossModel) peekLoad(id string) tea.Cmd {
+	p := &c.peek
+	if p.m.changeID == id {
+		return nil
+	}
+	if c.opt.Stamp != nil && !c.isHere(p.key) {
+		p.stamp = c.opt.Stamp(p.key)
+	}
+	p.m.status, p.m.isErr = "", false
+	if t, ok := p.m.stack[len(p.m.stack)-1].(*tabsView); ok {
+		t.agent.sel, t.agent.back = "", 0
+	}
+	return c.peekWrap(p.m.enter(id))
+}
+
+// peekClose closes the preview's screen: what it still brings back is dropped. Its store
+// is closed by the command returned (database/sql waits for what runs on it).
+func (c *CrossModel) peekClose() tea.Cmd {
+	p := &c.peek
+	p.gen++
+	p.opening = ""
+	if p.m == nil {
+		return nil
+	}
+	p.cancel()
+	closeFn := p.close
+	p.m, p.key, p.cancel, p.close = nil, "", nil, nil
+	if closeFn == nil {
+		return nil
+	}
+	return func() tea.Msg { closeFn(); return nil }
+}
+
+// peekCloseNow closes the preview's screen at once (going into a repository, the view
+// stopping): the row is read again once the dashboard is back.
+func (c *CrossModel) peekCloseNow() {
+	c.peek.want, c.peek.err, c.peek.errKey = "", "", ""
+	if cmd := c.peekClose(); cmd != nil {
+		cmd()
+	}
+}
+
+// peekWrap makes cmd's message one of the preview's screen.
+func (c *CrossModel) peekWrap(cmd tea.Cmd) tea.Cmd {
+	if cmd == nil {
+		return nil
+	}
+	gen := c.peek.gen
+	return func() tea.Msg { return prevMsg{gen: gen, msg: cmd()} }
+}
+
+// gotPeek hands a message to the preview's screen, as gotInner does.
+func (c *CrossModel) gotPeek(msg prevMsg) tea.Cmd {
+	p := &c.peek
+	if msg.msg == nil || p.m == nil || msg.gen != p.gen {
+		return nil
+	}
+	if b, ok := msg.msg.(tea.BatchMsg); ok {
+		cmds := make([]tea.Cmd, len(b))
+		for i, cmd := range b {
+			cmds[i] = c.peekWrap(cmd)
+		}
+		return tea.Batch(cmds...)
+	}
+	v := reflect.ValueOf(msg.msg)
+	if v.Kind() == reflect.Slice && v.Type().Elem() == cmdType {
+		cmds := make([]tea.Cmd, v.Len())
+		for i := range cmds {
+			cmds[i] = c.peekWrap(v.Index(i).Interface().(tea.Cmd))
+		}
+		return tea.Sequence(cmds...)
+	}
+	if t := reflect.TypeOf(msg.msg); t.PkgPath() == teaPkg || (t.Kind() == reflect.Pointer && t.Elem().PkgPath() == teaPkg) {
+		m := msg.msg
+		return func() tea.Msg { return m }
+	}
+	return c.peekForward(msg.msg)
+}
+
+// peekForward runs msg on the preview's screen; what it says goes to the dashboard's line.
+func (c *CrossModel) peekForward(msg tea.Msg) tea.Cmd {
+	pm := c.peek.m
+	pm.width, pm.height = max(c.width, 20), max(c.height, 5)
+	_, cmd := pm.Update(msg)
+	if pm.status != "" {
+		c.status, c.isErr = pm.status, pm.isErr
+		pm.status, pm.isErr = "", false
+	}
+	return c.peekWrap(cmd)
+}
+
+// peekShown is the preview's screen when it has row r's change open.
+func (c *CrossModel) peekShown(r readmodel.DashRow) *Model {
+	p := c.peek
+	if p.m == nil || p.key != r.Key || p.m.changeID != r.ChangeID || !r.Imported() {
+		return nil
+	}
+	return p.m
+}
+
+// peekTyping reports whether the preview's screen has its input open (e): the screen is
+// drawn whole and takes the keys till it is closed.
+func (c *CrossModel) peekTyping() bool {
+	return c.peek.m != nil && c.peek.m.input != nil && c.page == pageDash && c.inner == nil
+}
+
+// peekKey takes the agent tab's keys (a, e, x, ]p, [p) on the preview of the row picked.
+func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
+	if c.dash.tab != tabAgent || !c.dashPreviewOn() {
+		return nil, false
+	}
+	pm := c.peekShown(r)
+	if pm == nil || !pm.convHere() {
+		// Not read yet (or not to be read): the keys do nothing else here.
+		c.setStatus(tConvNoneHere.In(c.lang))
+		return nil, true
+	}
+	t, ok := pm.stack[len(pm.stack)-1].(*tabsView)
+	if !ok {
+		return nil, true
+	}
+	return c.peekWrapStatus(t.agent.key(pm, s)), true
+}
+
+// peekWrapStatus is peekWrap, with what the screen said put on the dashboard's line.
+func (c *CrossModel) peekWrapStatus(cmd tea.Cmd) tea.Cmd {
+	pm := c.peek.m
+	if pm.status != "" {
+		c.status, c.isErr = pm.status, pm.isErr
+		pm.status, pm.isErr = "", false
+	}
+	return c.peekWrap(cmd)
+}
+
+// peekBody is the body of tab k of row r's preview, w cells wide and room lines high (nil:
+// the counts are shown, the store not open).
+func (c *CrossModel) peekBody(r readmodel.DashRow, k tabKind, w, room int) []string {
+	if k == tabOverview || !r.Imported() {
+		return nil
+	}
+	l := c.lang
+	if !c.peekable(r.Key) {
+		// Not opened (another version, a bare repository): the counts of the stores' reading.
+		return nil
+	}
+	if c.peek.errKey == r.Key && c.peek.m == nil {
+		return []string{" " + stWarn.Render(cut(c.peek.err, w-1))}
+	}
+	pm := c.peekShown(r)
+	if pm == nil || pm.ov == nil {
+		return []string{" " + stDim.Render(tPeekLoading.In(l))}
+	}
+	pm.width, pm.height = w, room
+	t, ok := pm.stack[len(pm.stack)-1].(*tabsView)
+	if !ok {
+		return nil
+	}
+	t.cur = k
+	var out []string
+	switch k {
+	case tabComments:
+		out = t.com.lines(pm, w, room)
+	case tabDiff:
+		out = pm.peekDiff(w, room)
+	case tabSpec:
+		out = t.spec.lines(pm, w, room)
+	case tabAgent:
+		out = append(t.agent.lines(pm, w, max(room-1, 3)), stDim.Render(" "+cut(tPeekAgent.In(l), w-1)))
+	}
+	if len(out) > room {
+		out = out[:room]
+	}
+	return out
+}
+
+// peekDiff is the diff's preview: its files, then the first hunk (design-dashboard.md 5 章).
+func (m *Model) peekDiff(w, room int) []string {
+	d := m.diff
+	switch {
+	case d == nil && m.gitErr != "":
+		return []string{" " + stWarn.Render(cut(m.gitErr, w-1))}
+	case d == nil:
+		return []string{" " + stDim.Render(tPeekLoading.In(m.lang))}
+	case len(d.Files) == 0:
+		return []string{" " + stDim.Render(tPeekNoDiff.In(m.lang))}
+	}
+	var out []string
+	most := max(room/3, 2)
+	for i, f := range d.Files {
+		if i == most && len(d.Files) > most+1 {
+			out = append(out, stDim.Render(cut(" "+tPeekFiles.N(m.lang, len(d.Files)-i, len(d.Files)-i), w-1)))
+			break
+		}
+		add, del := 0, 0
+		for _, h := range f.Hunks {
+			for _, ln := range h.Lines {
+				switch ln.Kind {
+				case "add":
+					add++
+				case "del":
+					del++
+				}
+			}
+		}
+		out = append(out, spread(" "+cut(oneLine(f.Path), max(w-14, 4)), fmt.Sprintf("+%d −%d", add, del), w-1))
+	}
+	for i := range d.Files {
+		f := &d.Files[i]
+		if len(f.Hunks) == 0 {
+			continue
+		}
+		h := f.Hunks[0]
+		pointed := m.agentPointed(f.Path)
+		out = append(out, rule(oneLine(f.Path), w-1),
+			renderRow(row{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}, false, false, w))
+		for _, ln := range h.Lines {
+			if len(out) >= room {
+				break
+			}
+			s := renderRow(row{kind: rowLine, line: ln}, false, false, w)
+			if ln.New > 0 && ln.Kind != "del" && pointed[ln.New] {
+				s = stAgentLine.Render(fitStyled(ansi.Strip(s), w))
+			}
+			out = append(out, s)
+		}
+		break
+	}
+	return out
+}

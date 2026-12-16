@@ -80,6 +80,10 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		return c.filterKey(k)
 	}
 	c.status, c.hereNote = "", ""
+	if c.peekTyping() {
+		// The input of e on the preview's agent tab takes the keys till it is closed.
+		return c.peekForward(k)
+	}
 	if c.page == pageDash && c.dash != nil {
 		return c.dashKeyMsg(k)
 	}

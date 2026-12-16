@@ -19,6 +19,9 @@ import (
 // stProposal is the agent's proposal's color.
 var stProposal = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
 
+// stAgentLine is the ground of a diff's line an agent pointed at (design-agent.md).
+var stAgentLine = lipgloss.NewStyle().Background(lipgloss.Color("5")).Foreground(lipgloss.Color("15"))
+
 // lineShape is the shape of a comment's line in the diff.
 type lineShape int
 

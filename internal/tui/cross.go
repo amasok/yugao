@@ -50,6 +50,11 @@ type CrossOptions struct {
 	// version from only (design.md 8.4, 8.5). close closes its store. The error's text is
 	// shown as it is.
 	Enter func(ctx context.Context, name string, migrate bool, from int) (opt Options, close func() error, err error)
+	// Peek opens the registered repository name for the dashboard's preview
+	// (dash_peek.go, design-dashboard.md 5 章): its store only when it is there and of this
+	// version, never made nor migrated, with Review and Query only (nil: the preview shows
+	// the counts only). close closes its store.
+	Peek func(ctx context.Context, name string) (opt Options, close func() error, err error)
 	// Stamp is a repository's store's size and time (by Lstat): a store is read again
 	// when its stamp changed (nil: never).
 	Stamp func(name string) string
@@ -250,6 +255,9 @@ type CrossModel struct {
 	hereNote    string
 	hereNoteErr bool
 
+	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
+	peek dashPeek
+
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
 	mu sync.Mutex
@@ -334,6 +342,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 func (c *CrossModel) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.peekCloseNow()
 	if c.inner != nil && c.inner != c.here {
 		c.innerCancel()
 		if c.innerClose != nil {
@@ -590,7 +599,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer c.mu.Unlock()
 	cmd := c.update(msg)
 	c.afterUpdate()
-	return c, cmd
+	return c, tea.Batch(cmd, c.peekSync())
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -612,6 +621,12 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, behind
 	case innerMsg:
 		return c, c.gotInner(msg)
+	case prevMsg:
+		return c, c.gotPeek(msg)
+	case peekTickMsg:
+		return c, c.peekTick(msg)
+	case peekOpenedMsg:
+		return c, c.peekOpened(msg)
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:
@@ -888,6 +903,8 @@ func (c *CrossModel) watch() tea.Cmd {
 // (design.md 5.4 の「同じプロセス」): the readings and the sync are stopped first, and
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
+	// The preview's screen is closed first: the screen gone into opens its own store.
+	c.peekCloseNow()
 	if c.isHere(req.name) {
 		// Its screen is there already: gone into at once (design-inrepo.md 1 章).
 		c.bgCancel()
