@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // #208 段 2: the ASCII set puts only yugao's own glyphs in ASCII. What it shows from outside
@@ -193,6 +194,83 @@ func TestBigDiffDrawsFastASCII(t *testing.T) {
 		t.Logf("a line of %d pieces: a frame allocates %d bytes with the current set, %d with the ASCII set", long, cost[0], cost[1])
 		if cost[1] > cost[0]*3/2+256<<10 {
 			t.Errorf("a line of %d pieces: a frame allocates %d bytes with the ASCII set, %d with the current set", long, cost[1], cost[0])
+		}
+	}
+}
+
+// The preview of a Markdown file keeps a paragraph of glyphs of ambiguous width whole: it is
+// broken at the screen's count, not cut behind an ellipsis.
+func TestGlyphsPreviewWrapsNotCuts(t *testing.T) {
+	inASCII(t)
+	const n = 60
+	src := strings.TrimSpace(strings.Repeat("●→… ", n)) + "\n"
+	f := readmodel.DiffFile{Path: "a.md", Status: "added", Hunks: []readmodel.DiffHunk{{NewStart: 1, NewLines: 1,
+		Lines: []readmodel.DiffLine{{Kind: "add", New: 1, Text: termsafe.Text(strings.TrimSpace(src))}}}}}
+	for _, w := range []int{40, 80, 120} {
+		m, _ := previewOf(t, src, f)
+		m.width, m.height, m.raw = w, 60, false
+		m.render()
+		if !drawMD(m) {
+			t.Fatalf("w=%d: the Markdown was not drawn", w)
+		}
+		s := m.render()
+		checkContentScreen(t, fmt.Sprintf("preview w=%d", w), true, s, w)
+		for _, g := range []string{"●"} { // (→ is also in the heading: head → base)
+			if got := strings.Count(ansi.Strip(s), g); got != n {
+				t.Errorf("w=%d: %d of %q shown, want %d:\n%s", w, got, g, n, ansi.Strip(s))
+			}
+		}
+	}
+}
+
+// The marks and rules glamour draws (a list's bullet, a table's lines, a quote's bar, a
+// rule) are the ASCII set's while it is in use, and the table's lines are whole: no line is
+// broken. The text in the cells keeps its glyphs.
+func TestGlyphsMarkdownMarks(t *testing.T) {
+	defer useASCIIGlyphs(false)
+	body := "- one\n- two ●\n\n| a | b |\n|---|---|\n| x … | y |\n\n> quoted\n\n---\n\nend"
+	for _, ascii := range []bool{true, false} {
+		useASCIIGlyphs(ascii)
+		at := contentThreads()
+		at[0].Comments[0].Body = termsafe.Text(body)
+		m, _, _ := comModel(t, 80, 60, at...)
+		m.raw = false
+		if !drawMD(m) {
+			t.Fatal("the Markdown was not drawn")
+		}
+		s := m.render()
+		plain := ansi.Strip(s)
+		checkContentScreen(t, fmt.Sprintf("ascii=%v", ascii), ascii, s, 80, "two ●", "x …")
+		frameEdges(t, fmt.Sprintf("ascii=%v", ascii), ascii, s)
+		if !ascii {
+			if !strings.Contains(plain, "•") || !strings.Contains(plain, "┼") {
+				t.Errorf("the current set's marks are gone:\n%s", plain)
+			}
+			continue
+		}
+		for _, g := range []string{"•", "┼", "│ quoted", "──"} {
+			if strings.Contains(plain, g) {
+				t.Errorf("glamour's %q is drawn with the ASCII set:\n%s", g, plain)
+			}
+		}
+		if !strings.Contains(plain, "* one") || !strings.Contains(plain, "-+-") {
+			t.Errorf("the ASCII marks are not drawn:\n%s", plain)
+		}
+		// The table's rule is on one line: one line in the frame holds it, none holds a piece
+		// of it broken off.
+		rules := 0
+		for _, l := range strings.Split(plain, "\n") {
+			in, ok := strings.CutPrefix(strings.TrimSpace(l), gl().Heavy.Left+" ")
+			if !ok {
+				continue
+			}
+			in = strings.TrimSpace(strings.TrimSuffix(in, gl().Heavy.Right))
+			if in != "" && strings.Trim(in, "-+") == "" && strings.Contains(in, "-") {
+				rules++
+			}
+		}
+		if rules != 2 { // the table's and the rule (---)
+			t.Errorf("%d lines of rules, want 2:\n%s", rules, plain)
 		}
 	}
 }

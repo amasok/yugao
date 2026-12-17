@@ -405,7 +405,7 @@ func (p *previewView) refresh(m *Model, i int) bool {
 		return false
 	}
 	src := p.srcOf(i)
-	res, drawn := m.mdr.Cached(src, p.bw, m.opt.Theme)
+	res, drawn := m.mdr.Cached(src, p.bw, m.mdTheme())
 	if !drawn {
 		m.mdWant(src, p.bw)
 		return false
@@ -414,7 +414,9 @@ func (p *previewView) refresh(m *Model, i int) bool {
 		p.text[i] = blockText{lines: p.blockLines(i, true), done: true}
 		return false
 	}
-	p.text[i] = blockText{lines: trimBlank(strings.Split(res.Text, "\n")), done: true}
+	// glamour counts a glyph of ambiguous width one cell: kept to the width as the screen
+	// counts it, broken rather than cut (#208).
+	p.text[i] = blockText{lines: fitLines(trimBlank(strings.Split(res.Text, "\n")), p.bw), done: true}
 	return true
 }
 
@@ -427,7 +429,7 @@ func (p *previewView) build(m *Model) {
 	w := max(m.width, 20)
 	raw := m.raw
 	p.bw = max(w-5, 10)
-	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
+	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.mdTheme()); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
 		p.textVer++
 	}

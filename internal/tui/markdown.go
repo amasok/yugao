@@ -128,13 +128,17 @@ func (m *Model) mdWant(body string, width int) {
 	m.md.want = append(m.md.want, j)
 }
 
+// mdTheme is the theme the Markdown is drawn with: the setting's, its marks and rules in
+// ASCII while the ASCII set is in use (#208).
+func (m *Model) mdTheme() mdrender.Theme { return m.opt.Theme.WithASCII(gl().ascii) }
+
 // mdText is body drawn to width cells, or its raw text when raw is set, when it is not drawn
 // yet (then it is asked for), or when it is not to be drawn. drawn reports which.
 func mdText[S ~string](m *Model, body S, width int, raw bool) (text string, drawn bool) {
 	if raw {
 		return shown(body), false
 	}
-	res, ok := m.mdr.Cached(string(body), width, m.opt.Theme)
+	res, ok := m.mdr.Cached(string(body), width, m.mdTheme())
 	if !ok {
 		m.mdWant(string(body), width)
 		return shown(body), false
@@ -217,7 +221,7 @@ func (m *Model) mdCmd() tea.Cmd {
 	jobs := append([]mdJob(nil), m.md.want...)
 	m.md.want, m.md.wantSet = m.md.want[:0], nil
 	m.md.busy = true
-	r, theme, ctx := m.mdr, m.opt.Theme, m.ctx
+	r, theme, ctx := m.mdr, m.mdTheme(), m.ctx
 	return func() tea.Msg {
 		drew := false
 		for _, j := range jobs {

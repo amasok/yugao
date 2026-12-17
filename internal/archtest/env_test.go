@@ -506,6 +506,8 @@ var serialTests = map[string]map[string]string{
 		"TestGlyphsKeepTheContent":            "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphWidths":                     "useASCIIGlyphs: the process's set of glyphs",
 		"TestBigDiffDrawsFastASCII":           "useASCIIGlyphs and runtime.MemStats: the bytes a frame allocates",
+		"TestGlyphsPreviewWrapsNotCuts":       "useASCIIGlyphs: the process's set of glyphs",
+		"TestGlyphsMarkdownMarks":             "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
 		// glyph_content_attack_test.go: the same.
 		"TestGlyphContentWidthTable":                          "useASCIIGlyphs: the process's set of glyphs",

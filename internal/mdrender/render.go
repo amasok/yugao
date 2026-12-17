@@ -76,6 +76,28 @@ const (
 	Light              // for a light background
 )
 
+// asciiTheme marks a theme whose own marks and rules (the list's bullet, the table's and
+// the quote's lines, the rule) are ASCII: for a terminal that draws the glyphs of ambiguous
+// width two cells wide (#208). The text drawn keeps its glyphs.
+const asciiTheme Theme = 2
+
+// WithASCII is t with its marks and rules in ASCII (on) or as they are (off).
+func (t Theme) WithASCII(on bool) Theme {
+	if on {
+		return t | asciiTheme
+	}
+	return t &^ asciiTheme
+}
+
+// normal is t as one of the four themes: Dark or Light, with ASCII marks or not.
+func (t Theme) normal() Theme {
+	base := t &^ asciiTheme
+	if base != Light {
+		base = Dark
+	}
+	return base | t&asciiTheme
+}
+
 // Reason says why a Result is raw (Rendered when it is not).
 type Reason int
 
@@ -199,9 +221,7 @@ func (r *Renderer) prepare(body string, width int, theme Theme) (clean string, k
 	if len(body) > MaxBodyBytes {
 		return clean, key, Result{Text: clean, Reason: TooLarge}, true
 	}
-	if theme != Light {
-		theme = Dark
-	}
+	theme = theme.normal()
 	key = cacheKey{sum: sha256.Sum256([]byte(clean)), width: clampWidth(width), theme: theme}
 	return clean, key, Result{}, false
 }
