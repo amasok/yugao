@@ -469,7 +469,7 @@ func (m *Model) keyLines(keys string) []string {
 	h := max(m.height, 6)
 	// The keys styled before they are wrapped (#209): a key and its words keep their
 	// styles on whichever line they go.
-	lines := wrap(keyStyled(keys), " ", max(m.width, 20))
+	lines := closeStyles(wrap(keyStyled(keys), " ", max(m.width, 20)))
 	if n := max(h-m.topLines()-3, 1); len(lines) > n {
 		lines = lines[:n]
 	}

@@ -131,8 +131,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		out = append(out, c.dashAskBox(r, w)...)
 	}
 	// The tab's body as the review screen's (dash_peek.go), when the change can be read:
-	// the room left less the 2 lines of enter's.
-	if body := c.peekBody(r, tab, w, max(c.dashRoom()-1, 3)); body != nil {
+	// the room left less the 2 lines of enter's, in the preview's panel (#209: its frame
+	// takes 2 lines more).
+	if body := c.peekBody(r, tab, w, max(c.dashRoom()-3, 3)); body != nil {
 		out = append(out, body...)
 		return append(out, "", stDim.Render(" "+cut(tDashPrevOpenTab.In(l), w-1)))
 	}

@@ -53,7 +53,8 @@ func panel(title string, body []string, w, h int, focus bool) []string {
 		if i < len(body) {
 			l = body[i]
 		}
-		out = append(out, left+t.onPanel(" "+padCells(l, inner)+" ")+right)
+		// (On one line: a tab or a line break would push the right side out.)
+		out = append(out, left+t.onPanel(" "+padCells(oneLine(l), inner)+" ")+right)
 	}
 	return append(out, edge.Render(e.BottomLeft+strings.Repeat(e.Bottom, w-2)+e.BottomRight))
 }

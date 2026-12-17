@@ -133,7 +133,8 @@ func th() *theme { return themeNow.Load() }
 
 // useColors puts the colours of c in use: the theme and the styles of the screens made
 // from it. It is called once before the program runs (Run, RunCross), never while a screen
-// is drawn.
+// is drawn: it writes package variables, so a test that calls it is in archtest's
+// serialTests.
 func useColors(c Colors) {
 	t := makeTheme(c)
 	themeNow.Store(t)
@@ -178,6 +179,40 @@ func keyStyled(keys string) string {
 	out := t.styleKeys(keys)
 	lastKeys.Store(&styledKeys{t: t, keys: keys, out: out})
 	return out
+}
+
+// closeStyles is lines (a styled text wrapped) each with its styles closed at its end and
+// opened again at the next line's start: a line does not leave its style on for what the
+// terminal draws after it, and a key cut onto the next line keeps its style.
+func closeStyles(lines []string) []string {
+	carry := ""
+	for i, l := range lines {
+		open := carry
+		for rest := l; ; {
+			j := strings.Index(rest, "\x1b[")
+			if j < 0 {
+				break
+			}
+			seq, _, n, _ := ansi.DecodeSequence(rest[j:], 0, nil)
+			if n <= 0 {
+				break
+			}
+			if strings.HasSuffix(seq, "m") {
+				if seq == "\x1b[m" || seq == "\x1b[0m" {
+					open = ""
+				} else {
+					open += seq
+				}
+			}
+			rest = rest[j+n:]
+		}
+		l = carry + l
+		if open != "" {
+			l += "\x1b[m"
+		}
+		lines[i], carry = l, open
+	}
+	return lines
 }
 
 // styledKeys is a line of keys styled by keyStyled.

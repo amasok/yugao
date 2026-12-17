@@ -9,6 +9,8 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // unframed is a line drawn in a panel without the panel's left side and its padding (#209):
@@ -144,6 +146,28 @@ func TestDashPanelsAlign(t *testing.T) {
 					t.Errorf("%s: the rows are not in the panel:\n%s", name, ansi.Strip(strings.Join(framed, "\n")))
 				}
 			}
+		}
+	}
+}
+
+// The preview's panel keeps its last lines (enter's) under a tab whose body fills the room:
+// the body is given the room inside the frame, 2 lines less than before #209.
+func TestDashPreviewKeepsItsLastLines(t *testing.T) {
+	t.Parallel()
+	for _, h := range []int{24, 30, 40} {
+		r := peekRigOn(t, 120, h, func(ch *fakeChange) {
+			for i := range 40 {
+				ch.diff.Files = append(ch.diff.Files, readmodel.DiffFile{Path: termsafe.Text(fmt.Sprintf("dir/f%02d.go", i)), Status: "modified"})
+			}
+		})
+		r.c.dash.tab = tabDiff
+		peekPress(r.c, "k", "j")
+		s := crossScreen(r.c)
+		if !strings.Contains(s, "dir/f00.go") {
+			t.Fatalf("h=%d: the diff tab is not previewed:\n%s", h, s)
+		}
+		if !strings.Contains(s, tDashPrevOpenTab.In(r.c.lang)) {
+			t.Errorf("h=%d: enter's line is cut off the preview:\n%s", h, s)
 		}
 	}
 }
