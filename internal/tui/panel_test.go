@@ -142,6 +142,15 @@ func TestPanelGround(t *testing.T) {
 	if ansi.Strip(got) != "a b" {
 		t.Errorf("onPanel changed the text: %q", ansi.Strip(got))
 	}
+	// The ground comes with the table's text colour: plain text on a panel is not left in
+	// the terminal's colour (unreadable on the other table's ground).
+	for _, light := range []bool{false, true} {
+		k := makeTheme(Colors{Light: light})
+		fg := (ansi.Style{}).ForegroundColor(k.pal.Fg).String()
+		if !strings.Contains(k.panelOn, strings.TrimSuffix(strings.TrimPrefix(fg, "\x1b["), "m")) {
+			t.Errorf("light=%v: the panel's ground %q has no text colour %q", light, k.panelOn, fg)
+		}
+	}
 	none := makeTheme(Colors{NoColor: true})
 	if s := none.onPanel("x"); s != "x" || none.panelOn != "" {
 		t.Errorf("NO_COLOR: %q", s)

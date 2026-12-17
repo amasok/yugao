@@ -168,14 +168,14 @@ func TestPagingAttackCrossPickers(t *testing.T) {
 						continue
 					}
 					V := len(vis)
-					// Rows of 1 line: a screen is the rows that show (the room inside the panel).
-					if !tallRows(tc.room()) {
-						rpress(tc.c, "home", "ctrl+f")
-						if got := tc.cursor(); got != V {
-							t.Errorf("%s: ctrl+f from the top moved %d, %d rows show (room %d)", name, got, V, tc.room())
-						}
-						rpress(tc.c, "home")
+					// A screen is the rows that show (the room inside the panel), rows of 1 line
+					// or of 2 (#206: pickRoom and ghRoom count a row of 2 lines as 2).
+					// V counts a row whose first line only shows under the whole ones.
+					rpress(tc.c, "home", "ctrl+f")
+					if got := tc.cursor(); got != tc.room() || (got != V && got != V-1) {
+						t.Errorf("%s: ctrl+f from the top moved %d, %d rows show (room %d)", name, got, V, tc.room())
 					}
+					rpress(tc.c, "home")
 					for _, k := range []string{"ctrl+f", "ctrl+d", "ctrl+f", "ctrl+b", "ctrl+u", "G", "ctrl+b", "ctrl+d", "home", "ctrl+f"} {
 						before := tc.cursor()
 						rpress(tc.c, k)
@@ -185,10 +185,6 @@ func TestPagingAttackCrossPickers(t *testing.T) {
 							t.Errorf("%s: after %s (cursor %d -> %d) the cursor's row is not on the screen:\n%s", name, k, before, after, ansi.Strip(screen))
 							break
 						}
-						// (Not asserted: a page is the room's lines, not the rows that show, when the
-						// rows take 2 lines each: pickRoom and ghRoom are not halved as the list's
-						// is, so ctrl+f skips rows. Not a part of #209.)
-						_ = V
 					}
 				}
 			}

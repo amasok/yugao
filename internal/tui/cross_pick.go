@@ -26,6 +26,7 @@ type regPickState struct {
 	filter    string
 	filtering bool
 	saving    bool
+	page      int // the rows the last drawing had room for (0 before one)
 }
 
 func (c *CrossModel) openPick() tea.Cmd {
@@ -172,6 +173,9 @@ func (p *regPickState) toggle(rows []app.Candidate) {
 // pickRoom is how many rows of candidates show (renderPick's room when there are rows).
 func (c *CrossModel) pickRoom() int {
 	p := c.pick
+	if p.page > 0 {
+		return p.page // as drawn: the lines of the head and the notes at this width
+	}
 	used := 1 // the line kept free above the tail
 	if p.filtering || p.filter != "" {
 		used++
@@ -182,7 +186,11 @@ func (c *CrossModel) pickRoom() int {
 	if p.truncated {
 		used++
 	}
-	return max(c.panelRoom(p.pickKeys())-used, 1)
+	room := max(c.panelRoom(p.pickKeys())-used, 1)
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206), as pickLines draws them
+	}
+	return max(room, 1)
 }
 
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
@@ -255,6 +263,7 @@ func (c *CrossModel) pickLines(p *regPickState, rows []app.Candidate, head, tail
 	if tall {
 		h = 2
 	}
+	p.page = max(room/h, 1) // what the paging keys move (pickRoom)
 	list := uniformView(len(rows), h, &p.off, p.cursor, room, w, true, func(i int) []string {
 		cd := rows[i]
 		box := "[ ]"

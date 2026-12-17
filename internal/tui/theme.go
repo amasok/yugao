@@ -121,7 +121,10 @@ func makeTheme(c Colors) *theme {
 		t.borderFocus = t.borderFocus.Bold(true)
 		return t
 	}
-	t.panelOn = ansi.Style{}.BackgroundColor(p.Panel).String()
+	// The panel's text colour with its ground: text with no style of its own is not left
+	// in the terminal's colour (unreadable when the table is not the terminal's, as with
+	// ui.theme set the other way).
+	t.panelOn = ansi.Style{}.BackgroundColor(p.Panel).ForegroundColor(p.Fg).String()
 	t.border = t.border.Background(p.Panel)
 	t.borderFocus = t.borderFocus.Background(p.Panel)
 	t.title = t.title.Background(p.Panel)

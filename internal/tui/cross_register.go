@@ -39,6 +39,7 @@ type ghRegState struct {
 	looks    map[string]app.RepoLook // lower-case owner/name → where it is
 	// chosen are kept across owners (design-tui.md 1.1) until the screen is left.
 	chosen    map[string]ghChoice
+	page      int // the rows the last drawing had room for (0 before one)
 	filter    string
 	filtering bool
 	cursor    int
@@ -855,7 +856,14 @@ func oneDecimal(tenths int64) string {
 
 // ghRoom is how many rows of the list show.
 func (c *CrossModel) ghRoom() int {
-	return max(c.panelRoom(c.ghKeys())-4, 1)
+	if c.ghReg.page > 0 {
+		return c.ghReg.page // as drawn
+	}
+	room := max(c.panelRoom(c.ghKeys())-4, 1)
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206), as ghLines draws them
+	}
+	return max(room, 1)
 }
 
 func (c *CrossModel) ghKeys() string {
@@ -970,6 +978,7 @@ func (c *CrossModel) ghLines(w, room int) []string {
 	if tall {
 		h = 2
 	}
+	g.page = max(room/h, 1) // what the paging keys move (ghRoom)
 	list := uniformView(len(rows), h, &g.off, g.cursor, room, w, g.list, func(i int) []string {
 		r := rows[i]
 		k := strings.ToLower(string(r.GitHub))

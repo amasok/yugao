@@ -311,8 +311,11 @@ The parts of a screen (the dashboard's table and preview, the lists, the diff an
 | Hunk headings | `#7FB4FF` | `#2F6FD0` |
 | The author's comments' frames | `#C79BFF` | `#8A4FD0` |
 | The agent's comments' frames and proposals | `#6FD3E0` | `#16808E` |
+| Other people's comments' frames | `#C8C3D6` | `#4A4560` |
+| The ground of a line the agent points at | `#3A2A4A` | `#EBDDF7` |
+| The ground of the comment picked on the screen to send | `#1F2F4F` | `#DCE8FA` |
 
-- When the environment variable `NO_COLOR` is set and not empty, no colour is shown (https://no-color.org). What a colour alone told apart is shown another way: the tab and the section on show are reversed, the frame the keys are on is bold, and a bot's comment frame is dim. Frames, titles, the bar `▌` and the marks stay.
+- When the environment variable `NO_COLOR` is set and not empty, no colour is shown (https://no-color.org). What a colour alone told apart is shown another way: the tab and the section on show are reversed, the frame the keys are on is bold, and a bot's comment frame is dim. The grounds of a line the agent points at and of the comment picked on the screen to send are not shown. Frames, titles, the bar `▌` and the marks stay.
 - A part too narrow (under 24 columns) or too low (under 4 lines) is drawn without a frame.
 
 ## Frame and mark glyphs (ambiguous width)
