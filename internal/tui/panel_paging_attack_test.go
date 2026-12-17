@@ -60,6 +60,16 @@ func TestPagingAttackListDiffPickers(t *testing.T) {
 					t.Fatalf("%s: no row on the screen:\n%s", name, ansi.Strip(m.render()))
 				}
 				V := len(vis)
+				// From the top: a screen is the rows that show, half a screen half of them.
+				press(m, "ctrl+f")
+				if got := m.top().(*listView).cursor; got != V {
+					t.Errorf("%s: ctrl+f from the top moved %d, %d rows show", name, got, V)
+				}
+				press(m, "home", "ctrl+d")
+				if got := m.top().(*listView).cursor; got != max(V/2, 1) {
+					t.Errorf("%s: ctrl+d from the top moved %d, %d rows show", name, got, V)
+				}
+				press(m, "home")
 				for _, k := range []string{"ctrl+f", "ctrl+d", "ctrl+f", "ctrl+b", "ctrl+u", "ctrl+u", "G", "ctrl+b", "ctrl+d"} {
 					before := m.top().(*listView).cursor
 					press(m, k)
@@ -146,9 +156,10 @@ func TestPagingAttackCrossPickers(t *testing.T) {
 					c      *CrossModel
 					re     *regexp.Regexp
 					cursor func() int
+					room   func() int
 				}{
-					{"repos-pick", pick, candTokenRe, func() int { return pick.pick.cursor }},
-					{"gh-register", gh, repoTokenRe, func() int { return gh.ghReg.cursor }},
+					{"repos-pick", pick, candTokenRe, func() int { return pick.pick.cursor }, pick.pickRoom},
+					{"gh-register", gh, repoTokenRe, func() int { return gh.ghReg.cursor }, gh.ghRoom},
 				} {
 					name := fmt.Sprintf("%s ascii=%v %dx%d", tc.name, ascii, w, h)
 					vis := tokensOn(tc.re, tc.c.View().Content)
@@ -157,6 +168,14 @@ func TestPagingAttackCrossPickers(t *testing.T) {
 						continue
 					}
 					V := len(vis)
+					// Rows of 1 line: a screen is the rows that show (the room inside the panel).
+					if !tallRows(tc.room()) {
+						rpress(tc.c, "home", "ctrl+f")
+						if got := tc.cursor(); got != V {
+							t.Errorf("%s: ctrl+f from the top moved %d, %d rows show (room %d)", name, got, V, tc.room())
+						}
+						rpress(tc.c, "home")
+					}
 					for _, k := range []string{"ctrl+f", "ctrl+d", "ctrl+f", "ctrl+b", "ctrl+u", "G", "ctrl+b", "ctrl+d", "home", "ctrl+f"} {
 						before := tc.cursor()
 						rpress(tc.c, k)

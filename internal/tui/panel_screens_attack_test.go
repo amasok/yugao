@@ -211,6 +211,17 @@ func TestPanelAttackLeastEdge(t *testing.T) {
 	}
 }
 
+// The diff's part is put in a panel from panelLeastW cells: at the edge, whatever the tree's
+// width is.
+func TestDiffAttackFramedEdge(t *testing.T) {
+	t.Parallel()
+	for _, tw := range []int{0, 1, 20, 30, 59} {
+		if !diffFramed(panelLeastW+tw, tw) || diffFramed(panelLeastW-1+tw, tw) {
+			t.Errorf("tree %d: the edge is not at %d cells", tw, panelLeastW)
+		}
+	}
+}
+
 // The diff's panels fall back to the tree beside the rows when the screen is too narrow
 // (the diff's part below panelLeastW) or too low: no frame, every line in the width, and the
 // diff's room is the whole room then.
