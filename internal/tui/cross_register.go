@@ -701,12 +701,13 @@ func (c *CrossModel) gotFetchPeek(msg fetchPeekMsg) tea.Cmd {
 			return c.toWorktree(msg.key, wtFollow{branch: f.mine.Head.String(), mine: a})
 		}
 		if f := msg.follow; f.pr > 0 {
-			// The start is asked first, as of a bare repository here; then the worktree
-			// chosen asks for the data, and the pull request is started. Not by enterVia:
-			// the key fetched may not be read yet, so not known to be bare.
+			// The start is asked first, as of a bare repository here; then a worktree is
+			// chosen without the screen (#203), asks for the data, and the pull request is
+			// started. Not by enterVia: the key fetched may not be read yet, so not known
+			// to be bare.
 			key := msg.key
 			c.confirm = &confirmState{text: tTheirsAsk.F(c.lang, f.label), yes: func() tea.Cmd {
-				return c.toWorktree(key, wtFollow{req: enterReq{pr: f.pr, label: f.label, expect: f.expect}})
+				return c.toWorktree(key, wtFollow{req: enterReq{pr: f.pr, label: f.label, expect: f.expect}, auto: true})
 			}}
 			return nil
 		}
