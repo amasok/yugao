@@ -106,6 +106,8 @@ var (
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
 	tDashHelp3 = i18n.New("             s 並びを替える  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す",
 		"             s change the order  p show/hide the preview  enter open the review screen  ctrl+r read and sort again")
+	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す",
+		"             y copy the row's PR (acme/api#52)  Y copy its URL")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
 	tDashHelpTabs = i18n.New("             gt・gT プレビューのタブを替える (enter はそのタブで開く)",
@@ -323,6 +325,12 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "@":
 		if len(rows) > 0 {
 			return c.dashAsk(rows[cur])
+		}
+	case "y", "Y":
+		// The row's pull request copied (copyref.go): the confirmations in the footer took
+		// y before this (CrossModel.key), and the inputs take it as a letter.
+		if len(rows) > 0 {
+			return c.dashCopy(rows[cur], s == "Y")
 		}
 	case "}", "{":
 		// The next or previous request of section 4 (dash_results.go).
@@ -770,6 +778,6 @@ func dashLocal(r readmodel.DashRow) string {
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
 	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
-		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelp5, tDashHelp4, tDashHelp6))
+		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelp5, tDashHelp4, tDashHelp6))
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }

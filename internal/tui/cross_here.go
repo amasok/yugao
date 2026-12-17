@@ -112,6 +112,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in := c.here
 	c.opening, c.migrating, c.waitIn = "", false, nil
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
+	in.opt.Scope = c.scopeOf(c.opt.Here.Key)
 	in.opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	if in.opt.BackFromOverview {
 		// A new way in from the dashboard, as another repository's screen is made anew: the
