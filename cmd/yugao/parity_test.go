@@ -56,6 +56,7 @@ var parity = []parityRow{
 	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
 	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M / E (overview: the confirmation screens)"},
 	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ / ✎ rows and the list"},
+	{useCase: "read the stores' events with a cursor", cli: "events", mcp: "list_events", tui: "none: the dashboard's approvals and the agent tab show the same (#197 design.md 5 章)"},
 	{useCase: "open an approval's screen in the browser", cli: "web open", mcp: "open_approval_page",
 		why: "TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
 	{useCase: "list the openspec changes the review names", cli: "openspec list", tui: "4 (review screen: openspec tab)",

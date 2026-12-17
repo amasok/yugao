@@ -12,6 +12,7 @@ For each scene where yugao is used, this page gives "who wants to do what" → "
 | [4. Leave it to an agent in a sandbox](#4-leave-it-to-an-agent-in-a-sandbox) | People who run the agent isolated in Docker Sandboxes (sbx) | TUI (host), MCP |
 | [5. Ask an agent where you are unsure](#5-ask-an-agent-where-you-are-unsure) | People who want to check what a diff or a thread means | TUI, CLI, MCP |
 | [6. See many repositories at once](#6-see-many-repositories-at-once) | People running several at once under an org's folder | TUI, CLI, MCP |
+| [7. Tell other tools what yugao does](#7-tell-other-tools-what-yugao-does) | People who want notifications or scripts to follow yugao | CLI, MCP |
 
 ## 1. Read the agent's change before the PR
 
@@ -139,3 +140,33 @@ The screen is in [The conversation with the agent](tui.md#the-conversation-with-
 | MCP | `get_status`: the server's repository only (so that the agent is not given other repositories' information) |
 
 `yugao status` is meant to be read from a shell prompt or a dashboard ([status](cli.md#status-read-only)). Registering repositories is described in [Cross-repository screen](tui.md#cross-repository-screen).
+
+## 7. Tell other tools what yugao does
+
+**Who wants what**: you want a notification or a script to know when something waits for approval, failed to send, or a request came. You want an agent to pick up requests while the TUI is not open, too.
+
+| Entry point | What to do |
+|---|---|
+| CLI | `yugao events --follow --jsonl`. Prints the stores' events, one JSON object a line, as they happen (read-only, [events](cli.md#events-read-only)) |
+| MCP | `list_events`. Reads on from the `cursor` returned; `wait_sec` waits until one comes |
+| TUI | There is no screen of events. The same shows on the dashboard's approvals and the agent tab |
+
+An example that tails the events' file and hands requests to an agent. **Do not put the events' file inside a repository** (`git add -A` would take it).
+
+```sh
+# 1. Outside a repository (every registered one), keep writing the events to a file
+mkdir -p ~/.local/state/yugao-events
+cd ~/src && yugao events --follow --jsonl >> ~/.local/state/yugao-events/events.jsonl &
+
+# 2. Pick the requests' lines and have the agent take them in that repository
+tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
+  jq -r --unbuffered 'select(.kind == "agent_request") | "\(.repo) \(.request)"' |
+  while read -r repo req; do
+    dir=$(ghq list -p -e "github.com/$repo") || continue
+    (cd "$dir" && yugao agent take "$req" --json)   # the note and the threads are read when taken
+  done
+```
+
+- A line holds neither a body nor the request's note. Read what is in them the way of taking (`agent take`, `take_request`).
+- To stop and start again, pass the `cursor` of the file's last line to `--since`: it goes on from there (nothing is lost).
+- When a `kind: "gap"` line comes, older events are gone: read `yugao status --json` again.

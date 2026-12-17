@@ -45,6 +45,9 @@ type Services struct {
 	// ApprovalList is the MCP server's list_approvals: this repository only, read as
 	// `yugao approval list` reads it inside one (nil but for the MCP server).
 	ApprovalList *app.ApprovalList
+	// Events is the MCP server's list_events: this repository only, read as `yugao events`
+	// reads it inside one (nil but for the MCP server).
+	Events *app.Events
 	// localBase is the remote of a bare repository without a fetch refspec, whose base is
 	// read from the local branch ("" otherwise: design-bare.md 4.4).
 	localBase string
@@ -367,6 +370,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 			WithPlanned(repoPlanned(o, repo.CommonDir(), wt))
 		s.Approval = RepoApproval(repo, o.env, o.home)
 		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
+		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
 		return s, nil
 	}
 	s.approvalKey = ak

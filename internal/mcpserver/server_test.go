@@ -170,7 +170,7 @@ func TestToolList(t *testing.T) {
 	}
 	var names []string
 	readOnly := map[string]bool{"get_review": true, "list_threads": true, "get_diff": true, "wait_for_review": true, "get_status": true,
-		"get_approval": true, "list_approvals": true, "get_openspec": true, "list_messages": true, "list_drafts": true, "wait_for_request": true}
+		"get_approval": true, "list_approvals": true, "get_openspec": true, "list_messages": true, "list_drafts": true, "wait_for_request": true, "list_events": true}
 	for _, tool := range res.Tools {
 		names = append(names, tool.Name)
 		for _, bad := range []string{"approve", "publish", "resolve", "hand_off", "reopen", "take_back", "send", "merge", "fast_forward", "pick", "hold"} {
@@ -207,14 +207,14 @@ func TestToolList(t *testing.T) {
 		t.Fatalf("tools = %v", names)
 	}
 	init := f.cs.InitializeResult()
-	if len(names) != 25 || !strings.Contains(strings.Join(names, ","), "wait_for_request") ||
+	if len(names) != 26 || !strings.Contains(strings.Join(names, ","), "list_events") || !strings.Contains(strings.Join(names, ","), "wait_for_request") ||
 		!strings.Contains(strings.Join(names, ","), "take_request") || !strings.Contains(strings.Join(names, ","), "finish_request") ||
 		!strings.Contains(strings.Join(names, ","), "list_messages") ||
 		!strings.Contains(strings.Join(names, ","), "post_message") || !strings.Contains(strings.Join(names, ","), "list_drafts") ||
 		!strings.Contains(strings.Join(names, ","), "get_openspec") || !strings.Contains(strings.Join(names, ","), "propose_review,") || !strings.Contains(strings.Join(names, ","), "open_approval_page") || !strings.Contains(strings.Join(names, ","), "draft_reply") || !strings.Contains(strings.Join(names, ","), "get_status") ||
 		!strings.Contains(strings.Join(names, ","), "propose_reviewers") || !strings.Contains(strings.Join(names, ","), "get_approval") ||
 		!strings.Contains(strings.Join(names, ","), "list_approvals") {
-		t.Errorf("tools = %v, want the twenty-five with wait_for_request, take_request, finish_request, list_messages, post_message, list_drafts, get_openspec, draft_reply, get_status, propose_reviewers, propose_review, get_approval, list_approvals and open_approval_page", names)
+		t.Errorf("tools = %v, want the twenty-six with list_events, wait_for_request, take_request, finish_request, list_messages, post_message, list_drafts, get_openspec, draft_reply, get_status, propose_reviewers, propose_review, get_approval, list_approvals and open_approval_page", names)
 	}
 	if !strings.Contains(init.Instructions, "author_kind") || !strings.Contains(init.Instructions, "wait_for_review") ||
 		!strings.Contains(init.Instructions, "draft_reply") || !strings.Contains(init.Instructions, "Co-Authored-By") {

@@ -45,6 +45,7 @@ type repoScoped struct {
 	scope string        // its registration's owner/name ("" when none may be shown)
 	bare  bool          // the registration is of a bare form
 	note  termsafe.Text // why scope is "" (not registered, registered twice)
+	dup   bool          // scope is "" for being registered twice
 }
 
 // RepoApprovalList is the list of the one repository whose common directory is common,

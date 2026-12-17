@@ -343,6 +343,50 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 - It shares with asagao's list of approvals the top level (`schema_version`, `read_at`, `approvals`) and an item's `tool`, `scope`, `id`, `kind`, `summary`, `created_by`, `created_at`, `state` and `web_path`. The differences: asagao's `scope` is a workspace gid, yugao's is `owner/name`. There is nothing like asagao's `reason` (why it is held or failed); yugao gives `why_not` (why a screen does not open), and a held or failed change is listed as `awaiting_approval`, as the screen that approves it again. There is no `fingerprint` (a fingerprint before approval includes git's and GitHub's values, which are not known here).
 - `summary`, `created_by` and `why_not` have terminal control characters removed, but are not escaped for HTML. The titles of other people's PRs come from GitHub. Escape them in the outside screen when you put them in HTML.
 
+## events (read-only)
+
+`yugao events --jsonl [--since <cursor>] [--follow]` prints what happened in the stores (events), one JSON object a line. It is the way for other tools (notifications, dashboards, starting an agent) to follow what yugao does.
+
+```sh
+yugao events --jsonl                                # print the cursor of now in one line and end
+yugao events --since <cursor> --jsonl               # print what happened after the cursor and end
+yugao events [--since <cursor>] --follow --jsonl    # go on printing (ends on SIGINT, SIGTERM or when the output closes)
+```
+
+| Item | Behavior |
+|---|---|
+| Range | As `approval list`: outside a repository, every repository of the global registration; inside one, that repository only. A repository is known by its registration's `owner/name`. One registered twice, one without `owner/name` and a repository not registered are not read; a line on standard error says so |
+| What it reads | Each repository's store, opened only to read: never made, migrated or written. git only to find where it runs. It does not ask GitHub. A store of another version is not read (a line on standard error; with `--follow`, it is read from the next look once its version fits) |
+| `--follow` | Looks at the stores every second and prints the events added. A store made again is opened again and followed. The registration is read again every 10 seconds |
+| Output | Each line is written out at once |
+| Exit code | 2 without `--jsonl` or with a `--since` not of the form (nothing is read). 0 otherwise (when stopped and when the output closes too) |
+
+The kinds of events (`kind`):
+
+| `kind` | When | Fields |
+|---|---|---|
+| `thread_handed` | You handed threads to the agent | `count` (the threads handed) |
+| `approval_queued` | A confirmation screen began waiting for approval | `approval` |
+| `approval_sent` | All the operations of one approval were sent | `approval`, `count` (the operations sent) |
+| `approval_rejected` | You discarded what waited for approval | `approval` |
+| `approval_failed` | Sending failed or was held | `approval`, `reason` (`failed`, `held`) |
+| `agent_request` | You asked the agents something | `request` (`req_…`), `request_kind` (`reply`, `fix`, `review`), `count` (the threads it is about) |
+| `gap` | Events were lost (the store was made again, old ones deleted, or restored from a copy) | `repo`. Read status again |
+| `cursor` | A position only (no event) | `cursor` |
+
+The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` (UTC), `kind`, `repo` (`owner/name`), `change` (a name `<change>` takes), `number` (the pull request's number; left out when none), `approval` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`, `link_pr`), `reason`, `request`, `request_kind`, `count`, `by` (`user`, `agent`) and `summary` (fixed words with the counts and kinds put in). A field a kind does not have is left out.
+
+```json
+{"v":1,"kind":"cursor","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.120"}
+{"v":1,"kind":"approval_sent","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.123","at":"2026-12-16T09:00:00Z","repo":"acme/api","change":"add-limiter","number":42,"approval":"respond_pr","count":3,"by":"user","summary":"sent the 3 operations approved (send replies)"}
+```
+
+**The cursor**: a string to pass to the next `--since` as it is, without reading into it. **Always keep the `cursor` of the last line printed.** Passed back, nothing is lost or printed twice, even with events of the same second or a clock that went back. A repository registered later is read from its end at that time (its past is not printed). No repository name or path is in a cursor.
+
+**Not printed**: the bodies of comments, replies, drafts and proposals, the note of a request, the agent's own report, error texts, the approval key, signatures, URLs and tokens, the MCP client's name, local paths. Read what is in them the usual way (a request with `yugao agent take`, threads with `yugao thread`).
+
+**Do not put the output inside a repository** (`git add -A` would take it). An example is in [usecases.md](usecases.md).
+
 ## repos (the global registration)
 
 Reads and changes, from the CLI, the global registration that the cross-repository screen and `status` outside a repository read (`$XDG_CONFIG_HOME/yugao/repos.toml`; while it does not exist, `folders.toml` is only read). The commands that only read (`list`, `search`) run anywhere. Those that change the registration or fetch (`add`, `remove`, `set-worktrees`, `get`) run only when the standard input and output are a terminal: they print what they would change and wait for `y`. Elsewhere they print "run it on a terminal" and stop with exit code 2, changing nothing. No flag skips the confirmation (this keeps an agent's shell from changing the registration or fetching something large by mistake; it is not a boundary). MCP has no such tools ([mcp.md](mcp.md)).
@@ -397,7 +441,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl` or a `--since` not of the form (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs

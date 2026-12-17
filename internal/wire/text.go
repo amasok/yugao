@@ -101,6 +101,14 @@ var (
 	tListUnregistered = i18n.New("登録していないリポジトリです。登録すると web_path が付きます", "not a registered repository; registering it adds web_path")
 )
 
+// events.go (#197 design.md 3.1): the lines about the registrations whose events are not read.
+var (
+	tEventsUnregistered  = i18n.New("このリポジトリは登録していないので、出来事を読みません (yugao repos で登録してください)", "this repository is not registered: its events are not read (register it with yugao repos)")
+	tEventsDuplicateHere = i18n.New("このリポジトリは登録が重なっているので、出来事を読みません", "this repository is registered twice: its events are not read")
+	tEventsDuplicate     = i18n.New("%s: 登録が重なっているので、出来事を読みません", "%s: registered twice, its events are not read")
+	tEventsUnscoped      = i18n.NewN("owner/name のない登録 %d 件の出来事は読みません", "the events of %d registration without owner/name are not read", "the events of %d registrations without owner/name are not read")
+)
+
 // mcp_repos.go (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 3 章): the agent's words, with
 // neither its input nor a path.
 var (

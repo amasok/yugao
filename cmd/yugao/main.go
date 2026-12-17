@@ -185,6 +185,19 @@ func openApprovalList(e env.Env) func(ctx context.Context) (*app.ApprovalList, e
 	}
 }
 
+// openEvents is the events of the current directory: the registered repositories outside
+// a repository, the one repository inside; their stores only read (#197,
+// openspec/changes/external-tools design.md 3.1).
+func openEvents(e env.Env) func(ctx context.Context) (*app.Events, error) {
+	return func(ctx context.Context) (*app.Events, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		return wire.OpenEvents(ctx, dir, wire.WithEnv(e))
+	}
+}
+
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
@@ -241,6 +254,7 @@ out of time.`,
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
 	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
 	cli.AddApprovalList(root, openApprovalList(e))
+	root.AddCommand(cli.EventsCommand(openEvents(e)))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))

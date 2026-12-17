@@ -211,6 +211,7 @@ var ToolNames = []string{
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
+	"list_events",
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):
@@ -402,6 +403,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 		Description: "受け取った頼みごとを終える: result は done・failed・withdraw (取り下げる)。note (4 KiB まで) はユーザーに見せる一言。" +
 			"受け取ったあなただけが、作業中の間だけ終えられる。ユーザーが取り消した頼みごとは断る。受け入れ・承認・送るのはユーザーだけ。"},
 		true, s.finishRequest)
+	s.addEvents(srv)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
