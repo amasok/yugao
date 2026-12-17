@@ -1,0 +1,162 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+	"fmt"
+
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// The events for the tools outside (events and event_meta, migration 21, #197,
+// openspec/changes/external-tools design.md 2 章). The table has no column of text: a value
+// is one of its kind's (the CHECKs, and review.ValidEvent before writing). Anyone who can
+// write the .git directory can write the table, so a row read is not trusted: one that
+// does not read as an event is left out.
+
+// Event is one event (review.Event): kinds, counts and the change's id, no text.
+type Event = review.Event
+
+// The bounds of the table: past maxEvents rows, the oldest dropEvents go (in the same
+// transaction as the write).
+const (
+	maxEvents  = 10000
+	dropEvents = 1000
+)
+
+// MaxEventsRead bounds one reading of Events.
+const MaxEventsRead = maxEvents
+
+// AddEvent writes e (its Seq is the table's). e must be of its kind's fields
+// (review.ValidEvent). Past 10,000 rows, the oldest 1,000 go.
+func (t *Tx) AddEvent(e Event) error {
+	if !review.ValidEvent(e) {
+		return fmt.Errorf("store: an event of kind %q not of its fields", e.Kind)
+	}
+	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO events (at, kind, change_id, approval, reason, request, request_kind, count, by)
+  VALUES (?,?,?,?,?,?,?,?,?)`, fmtTime(e.At), string(e.Kind), string(e.ChangeID), nullStr(string(e.Approval)),
+		nullStr(string(e.Reason)), nullStr(e.Request), nullStr(string(e.RequestKind)), e.Count, string(e.By)); err != nil {
+		return err
+	}
+	var n int
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT count(*) FROM events`).Scan(&n); err != nil {
+		return err
+	}
+	if n <= maxEvents {
+		return nil
+	}
+	_, err := t.tx.ExecContext(t.ctx, `DELETE FROM events WHERE seq IN (SELECT seq FROM events ORDER BY seq LIMIT ?)`, dropEvents)
+	return err
+}
+
+// Events are the events after seq afterSeq, in the order of seq, at most limit (1 to
+// MaxEventsRead). A row that does not read as an event is left out (its seq is skipped).
+func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, error) {
+	if limit < 1 || limit > MaxEventsRead {
+		return nil, fmt.Errorf("store: events read %d at once", limit)
+	}
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT seq, ifnull(CAST(at AS TEXT), ''), ifnull(CAST(kind AS TEXT), ''),
+  ifnull(CAST(change_id AS TEXT), ''), ifnull(CAST(approval AS TEXT), ''), ifnull(CAST(reason AS TEXT), ''),
+  ifnull(CAST(request AS TEXT), ''), ifnull(CAST(request_kind AS TEXT), ''), count, ifnull(CAST(by AS TEXT), '')
+  FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, afterSeq, limit)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Event
+	for rows.Next() {
+		var e Event
+		var at, kind, chg, approval, reason, rkind, by string
+		var count sql.NullInt64
+		if err := rows.Scan(&e.Seq, &at, &kind, &chg, &approval, &reason, &e.Request, &rkind, &count, &by); err != nil {
+			return nil, err
+		}
+		e.At = parseTime(at)
+		e.Kind = review.EventKind(kind)
+		cid, err := changeID(chg)
+		if err != nil {
+			continue
+		}
+		e.ChangeID = cid
+		e.Approval = review.EventApproval(approval)
+		e.Reason = review.EventReason(reason)
+		e.RequestKind = review.RequestKind(rkind)
+		e.By = review.EventBy(by)
+		if !count.Valid || count.Int64 < 0 || count.Int64 > review.MaxEventCount {
+			continue
+		}
+		e.Count = int(count.Int64)
+		if e.At.IsZero() || !review.ValidEvent(e) {
+			continue
+		}
+		out = append(out, e)
+	}
+	return out, rows.Err()
+}
+
+// ErrNoEpoch is a store whose event_meta has no epoch that reads (12 hexadecimal digits).
+var ErrNoEpoch = errors.New("store: no epoch of the events")
+
+// EventEpoch is the store's epoch: 12 hexadecimal digits made when the table was. A store
+// made again has another.
+func (t *ReadTx) EventEpoch() (string, error) {
+	var s string
+	err := t.tx.QueryRowContext(t.ctx, `SELECT ifnull(CAST(epoch AS TEXT), '') FROM event_meta WHERE id = 1`).Scan(&s)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNoEpoch
+	}
+	if err != nil {
+		return "", err
+	}
+	if !isEpoch(s) {
+		return "", ErrNoEpoch
+	}
+	return s, nil
+}
+
+func isEpoch(s string) bool {
+	if len(s) != 12 {
+		return false
+	}
+	for _, c := range s {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
+}
+
+// OldestEventSeq is the seq of the oldest event kept; 0 when there is none.
+func (t *ReadTx) OldestEventSeq() (int64, error) {
+	var s sql.NullInt64
+	if err := t.tx.QueryRowContext(t.ctx, `SELECT min(seq) FROM events`).Scan(&s); err != nil {
+		return 0, err
+	}
+	return s.Int64, nil
+}
+
+// MaxEventSeq is the greatest seq ever given (sqlite_sequence: an event deleted keeps
+// it); 0 when none was written.
+func (t *ReadTx) MaxEventSeq() (int64, error) {
+	var s sql.NullInt64
+	err := t.tx.QueryRowContext(t.ctx, `SELECT seq FROM sqlite_sequence WHERE name = 'events'`).Scan(&s)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, nil
+	}
+	if err != nil {
+		return 0, err
+	}
+	if s.Int64 < 0 {
+		return 0, nil
+	}
+	return s.Int64, nil
+}
+
+// DataVersion is SQLite's data_version on the store's one connection: it changes when
+// another connection (another process too) commits, so that a reader can poll it cheaply.
+func (r *ReadOnly) DataVersion(ctx context.Context) (int64, error) {
+	var v int64
+	err := r.conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&v)
+	return v, openErr(err)
+}

@@ -47,6 +47,9 @@ func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef st
 		if err != nil {
 			return err
 		}
+		if err := approvalQueued(tx, by, r.now(), id, review.EventReviewPR); err != nil {
+			return err
+		}
 		if in.Body == "" || in.Event != "" || in.SendMode != "" || in.Reason != "" {
 			if p, err = review.NewReviewProposal(c, by, in.Event, in.SendMode, in.Reason, r.now()); err != nil {
 				return proposalInputErr(err)

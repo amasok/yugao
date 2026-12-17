@@ -263,7 +263,7 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 			}
 		}
 		o = cur
-		return nil
+		return sendEvent(tx, now, cur)
 	})
 	if err != nil {
 		return false, "", err

@@ -611,6 +611,29 @@ ALTER TABLE gh_replies ADD COLUMN request_id TEXT;`,
 	// one pushed (it is not pushed again, nor checked again).
 	`ALTER TABLE agent_requests ADD COLUMN accepted_oid TEXT;
 ALTER TABLE agent_requests ADD COLUMN pushed_oid TEXT;`,
+	// 21: the events for the tools outside (#197, openspec/changes/external-tools design.md
+	// 2.2). No column of text: kinds, counts and the change's id only. seq is AUTOINCREMENT
+	// so that a deleted one is never used again (the cursors). The epoch names the store:
+	// made again, it is another.
+	`CREATE TABLE events (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK (kind IN ('thread_handed','approval_queued','approval_sent',
+                                     'approval_rejected','approval_failed','agent_request')),
+  change_id TEXT NOT NULL,
+  approval TEXT CHECK (approval IS NULL OR approval IN
+    ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr')),
+  reason TEXT CHECK (reason IS NULL OR reason IN ('failed','held')),
+  request TEXT CHECK (request IS NULL OR (length(request) <= 64 AND substr(request,1,4) = 'req_')),
+  request_kind TEXT CHECK (request_kind IS NULL OR request_kind IN ('reply','fix','review')),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count BETWEEN 0 AND 100000),
+  by TEXT NOT NULL CHECK (by IN ('user','agent'))
+);
+CREATE TABLE event_meta (
+  id INTEGER PRIMARY KEY CHECK (id = 1),
+  epoch TEXT NOT NULL CHECK (length(epoch) = 12)
+);
+INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

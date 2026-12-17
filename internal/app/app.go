@@ -237,6 +237,10 @@ type Tx interface {
 	AddPostedComment(c review.Comment) error
 
 	SetProposedReviewers(id review.ChangeID, names []string, now time.Time) error
+
+	// AddEvent writes an event for the tools outside (#197, events.go): in the transaction
+	// of the move it tells, so that a move rolled back leaves none.
+	AddEvent(e review.Event) error
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
