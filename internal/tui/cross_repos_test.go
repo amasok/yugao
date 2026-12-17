@@ -295,13 +295,14 @@ func TestCrossReposNoneRegistered(t *testing.T) {
 	}
 }
 
-// Width 80 drops the owner/name column; 100 shows it.
+// Width 80 drops the owner/name column of the rows of 1 line; 100 shows it. A row of 2
+// lines has it on its second line (#206).
 func TestCrossReposWidth(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
 		w, h int
 		gh   bool
-	}{{80, 24, false}, {100, 30, true}} {
+	}{{80, 10, false}, {100, 10, true}, {80, 24, true}, {100, 30, true}} {
 		c := reposModel(t, reposOpts(), tc.w, tc.h, regOf("api"), nil)
 		s := crossScreen(c)
 		if got := strings.Contains(s, "acme/api"); got != tc.gh {

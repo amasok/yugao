@@ -151,7 +151,7 @@ func TestCrossArrowsMoveWhileFiltering(t *testing.T) {
 	r.waitFor("↑/↓ 動く")
 	cursorLine := func(s string) string {
 		for _, l := range strings.Split(s, "\n") {
-			if strings.HasPrefix(l, "▶") {
+			if strings.HasPrefix(l, "▌") {
 				return l
 			}
 		}

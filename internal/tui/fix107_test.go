@@ -96,7 +96,7 @@ func TestListPagesAndStopsAtTheEnds(t *testing.T) {
 	m.opt.Now = time.Now
 	m.key(keyMsg("ctrl+f"))
 	m.key(keyMsg("ctrl+f"))
-	if s := m.renderView(m.theList()); !strings.Contains(s, "▶") {
+	if s := m.renderView(m.theList()); !strings.Contains(s, "▌") {
 		t.Fatalf("cursor not shown after paging:\n%s", s)
 	}
 }
@@ -165,7 +165,7 @@ func TestCrossPagesToTheEnds(t *testing.T) {
 	r.waitFor("データなし")
 	r.key("home", "ctrl+f")
 	// Screen 1's last row is web.
-	r.waitUntil("the last row", screenWait, func(s string) bool { return strings.Contains(s, "▶ web") })
+	r.waitUntil("the last row", screenWait, func(s string) bool { return strings.Contains(s, "▌ web") })
 	r.key("ctrl+b")
-	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▶ web") && strings.Contains(s, "▶ repo") })
+	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▌ web") && strings.Contains(s, "▌ repo") })
 }

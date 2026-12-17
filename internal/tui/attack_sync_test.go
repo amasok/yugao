@@ -112,7 +112,7 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	r := start(t, opt)
 	r.waitFor("● あなたの番")
 	r.key("enter")
-	r.waitFor("三と四を英語に")
+	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
 	r.key("C")
 	r.waitFor("全体のコメント")
 	r.typeText("書いている最中")

@@ -15,7 +15,9 @@ import (
 // noMark fails when an escape or the mark is left in what the screen shows.
 func noMark(t *testing.T, v tea.View) {
 	t.Helper()
-	if strings.Contains(v.Content, "\x1b_") || strings.Contains(v.Content, "yugao-caret") {
+	// The letters of the mark may show as plain text (a title from GitHub, its escape taken
+	// out by termsafe, is drawn in the list since #206); only the escape itself must not be.
+	if strings.Contains(v.Content, "\x1b_") || strings.Contains(v.Content, caretMark) {
 		t.Fatalf("the mark is left in the screen: %q", v.Content)
 	}
 }

@@ -58,12 +58,7 @@ func (r *crossRun) cursorTo(want string, keys ...string) {
 	r.waitRead()
 	r.key(keys...)
 	r.waitUntil("the cursor on "+want, screenWait, func(s string) bool {
-		for _, l := range strings.Split(s, "\n") {
-			if strings.HasPrefix(l, "▶") && strings.Contains(l, want) {
-				return true
-			}
-		}
-		return false
+		return strings.Contains(selectedLine(s), want)
 	})
 }
 
