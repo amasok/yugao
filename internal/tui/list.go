@@ -278,7 +278,7 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	if l.filtering || l.filter != "" {
 		cursor := ""
 		if l.filtering {
-			cursor = "▏"
+			cursor = caretBar
 		}
 		body = append(body, " / "+l.filter+cursor)
 	}

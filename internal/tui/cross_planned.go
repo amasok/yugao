@@ -414,7 +414,7 @@ func (c *CrossModel) renderPlace() string {
 			title = tRepoPlaceBare.F(c.lang, name)
 			tip = append(tip, tRepoPlaceBareTip.F(c.lang, name, app.MaxRepoPlaces))
 		}
-		body := append([]string{title, "", "   > " + p.text + "▏"}, tip...)
+		body := append([]string{title, "", "   > " + p.text + caretBar}, tip...)
 		if places, _ := splitPlaces(p.text); len(places) > 1 && p.form != placeNormal {
 			body = append(body, stWarn.Render(tRepoPlaceOld.In(c.lang)))
 		}
@@ -428,7 +428,7 @@ func (c *CrossModel) renderPlace() string {
 	body := []string{
 		" PR 予定の場所: worktree を置くフォルダ (登録したリポジトリの中の相対パス)",
 		"",
-		"   > " + c.place.text + "▏",
+		"   > " + c.place.text + caretBar,
 		"",
 		" このフォルダ (" + c.folderName() + ") の登録したリポジトリすべてに使います。",
 		" 設定 (" + termsafe.Visible(termsafe.String(c.opt.ConfigFile)) + ") に保存し、リポジトリと worktree には何も書きません。",

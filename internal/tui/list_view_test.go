@@ -37,7 +37,7 @@ func TestListViewLines(t *testing.T) {
 
 	l := &listView{filter: "1", filtering: true}
 	ls = l.lines(m, 100, 10)
-	if len(ls) != 2 || ls[0] != " / 1▏" || !strings.Contains(ls[1], "feat/1") {
+	if len(ls) != 2 || ls[0] != " / 1"+caretBar || !strings.Contains(ls[1], "feat/1") {
 		t.Errorf("filtered lines = %q", ls)
 	}
 	if got := l.keys(m); !strings.HasPrefix(got, "文字 絞り込む") {

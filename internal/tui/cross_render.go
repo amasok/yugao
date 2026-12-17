@@ -88,7 +88,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
 	if c.filtering {
-		add(" / "+c.filter+"▏", nil)
+		add(" / "+c.filter+caretBar, nil)
 	}
 	if l := c.filterLine(); l != "" {
 		add(l, nil)
@@ -474,7 +474,5 @@ func (c *CrossModel) View() tea.View {
 	if c.inner != nil {
 		return c.inner.View()
 	}
-	v := tea.NewView(c.render())
-	v.AltScreen = true
-	return v
+	return screenView(c.render())
 }

@@ -209,7 +209,7 @@ func (c *CrossModel) renderPick() string {
 	if p.filtering || p.filter != "" {
 		cursor := ""
 		if p.filtering {
-			cursor = "▏"
+			cursor = caretBar
 		}
 		body = append(body, " / "+p.filter+cursor)
 	}
