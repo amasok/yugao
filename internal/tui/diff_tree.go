@@ -301,6 +301,9 @@ func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
 	n := len(sd.Files)
 	switch s {
 	case "q", "t", "R", "A":
+		// The diff's own keys: the keys go back to it first, so that the diff left (q) and
+		// opened again does not come back with them on the tree.
+		d.treeFocus = false
 		return nil, false
 	case "j", "down":
 		d.treeCur = min(d.treeCur+1, n-1)

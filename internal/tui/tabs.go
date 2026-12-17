@@ -148,6 +148,7 @@ func (t *tabsView) switchTo(m *Model, k tabKind) tea.Cmd {
 		return nil
 	}
 	t.cur = k
+	m.dview.treeFocus = false // the diff's tab comes back with the keys on its lines (#205)
 	switch k {
 	case tabDiff:
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
