@@ -419,7 +419,7 @@ PR 予定の行の `enter` は head・base・題を出す確かめの画面を�
 - **THEN** 「ghq get が失敗しました」と出て、登録は残り、取ってくる先にできたものは消されない
 
 ### Requirement: bare のリポジトリに入るときは worktree を選ぶ
-画面 2 の bare のリポジトリの行から入るときは、その行のブランチの worktree (変更・自分の PR は head のブランチ、PR 予定はその worktree) があればそこで入り、無いときと、ほかの人の PR・「すべての変更」の行では、worktree (gitfile と記録が bare と互いに指し合うものだけ) を選ぶ画面を出す (MUST)。選んだ worktree を確かめ直し、共通ディレクトリが見せた bare と同じときだけ、その worktree で開いたのと同じ組み立てで入る。store はいつも bare の共通ディレクトリの下から開き、作る・移すのは確かめのあとだけ。worktree が 1 つならそのまま入り、無ければわけを出す。選ぶ画面の `esc` は画面 2 に戻る。
+画面 2 の bare のリポジトリの行から入るときは、その行のブランチの worktree (変更・自分の PR は head のブランチ、PR 予定はその worktree) があればそこで入り、無いときと、「すべての変更」の行では、worktree (gitfile と記録が bare と互いに指し合うものだけ) を選ぶ画面を出す (MUST)。ほかの人の PR は次の Requirement による。選んだ worktree を確かめ直し、共通ディレクトリが見せた bare と同じときだけ、その worktree で開いたのと同じ組み立てで入る。store はいつも bare の共通ディレクトリの下から開き、作る・移すのは確かめのあとだけ。worktree が 1 つならそのまま入り、無ければわけを出す。選ぶ画面の `esc` は画面 2 に戻る。
 根拠: 実装で書く (ghq-anywhere の design-tui.md 3 章、design-bare.md 2・4 章、cross-repo-first の design.md 3.3)
 
 #### Scenario: 選んで入る
@@ -437,6 +437,14 @@ PR 予定の行の `enter` は head・base・題を出す確かめの画面を�
 #### Scenario: worktree がない
 - **WHEN** worktree の無い bare の画面 2 で「すべての変更」の行で `enter` を押す
 - **THEN** 入らずに「worktree がありません (git worktree add で作ってください)」と出る
+
+### Requirement: ほかの人の PR では bare の worktree を選ばせない
+bare のリポジトリのほかの人の PR (始めるとき・開いた変更に入るとき) は、レビューに要るのが共通ディレクトリに取ってくる head と base だけなので、worktree を選ぶ画面を出さず、前に入った worktree → bare の HEAD のブランチの worktree → 1 つ目、の順で選んで入る (MUST)。worktree が無ければ、前の Requirement と同じくわけを出して入らない。
+根拠: #203
+
+#### Scenario: ほかの人の PR は選ばずに入る
+- **WHEN** HEAD が `main` で worktree `feat`・`main` を持つ bare の `infra` で、ほかの人の PR の行で `enter`、`y` を押す
+- **THEN** worktree を選ぶ画面は出ず、`main` の worktree で入ってその PR のレビューを始める
 
 ### Requirement: 今のフォルダごとの登録から移す
 yugao は、`repos.toml` が無い間は `folders.toml` のフォルダごとの登録から全体の登録を読むだけで作って使い (各リポジトリの `owner/name`・フォルダの下の場所・フォルダの PR 予定の場所を写す)、初めて登録を書くときに、ロックの中で `repos.toml` がまだ無いことを確かめ、`folders.toml` を読み直してから書き出す (MUST)。`folders.toml` を使えない・移せない項目があるときは、その数とわけを見せて利用者が確かめたときだけ書く。`folders.toml` は書き換えず消さない。`repos.toml` ができたあとは `folders.toml` を読まない。
