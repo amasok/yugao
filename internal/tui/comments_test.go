@@ -150,10 +150,19 @@ func TestCommentsTabOrderAndFilter(t *testing.T) {
 				t.Errorf("by state: %v", got)
 			}
 			s := comScreen(m)
-			for _, h := range []string{"!自分の返事待ち (1)", "●新しい返事 (1)", "…相手の返事待ち (1)", "+修正 (1)", "そのほか (1)"} {
-				if !strings.Contains(s, h) {
-					t.Errorf("no group %q:\n%s", h, s)
+			// The comments are drawn whole (#204): the groups are below the screen's room, so
+			// they are read off the list's entries.
+			var heads []string
+			for _, e := range v.entries(m) {
+				if e.th == nil {
+					heads = append(heads, e.head)
 				}
+			}
+			if want := []string{"!自分の返事待ち (1)", "●新しい返事 (1)", "…相手の返事待ち (1)", "+修正 (1)", "そのほか (1)"}; !slices.Equal(heads, want) {
+				t.Errorf("groups %q, want %q", heads, want)
+			}
+			if !strings.Contains(s, "!自分の返事待ち (1)") {
+				t.Errorf("no first group:\n%s", s)
 			}
 			for _, l := range strings.Split(s, "\n") {
 				if w := ansi.StringWidth(l); w > sz[0] {
@@ -325,8 +334,14 @@ func TestCommentsOver64KiB(t *testing.T) {
 				t.Error("the body's escape reached the screen")
 			}
 			l := lineWith(s, "a.go:3")
-			if !strings.Contains(l, "「head") || ansi.StringWidth(l) > sz[0] {
+			if l == "" || ansi.StringWidth(l) > sz[0] {
 				t.Errorf("row: %q", l)
+			}
+			// The tab draws the comment whole too, cut with the note (#204).
+			tab := viewOf[*commentsTab](m)
+			tl, _ := tab.entryLines(m, comEntry{th: m.findThread(th.ID)}, sz[0], true)
+			if all := ansi.Strip(strings.Join(tl, "\n")); strings.Contains(all, "TAILMARK") || !strings.Contains(all, "64 KiB で切りました") {
+				t.Errorf("the tab: tail %v, note %v", strings.Contains(all, "TAILMARK"), strings.Contains(all, "64 KiB で切りました"))
 			}
 			typ(m, "enter")
 			if _, ok := m.top().(*threadView); !ok {

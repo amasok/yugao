@@ -47,8 +47,8 @@ var (
 			"            F fast-forward (take in the commits only on GitHub's branch)\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
 
-	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生",
-		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw")
+	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント",
+		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw  n/p next/previous comment")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
