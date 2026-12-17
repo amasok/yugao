@@ -44,7 +44,7 @@ func (s *Server) addEvents(srv *mcp.Server) {
 			"since を省くと今の cursor だけを返す (wait_sec を渡すと今より後を待つ)。返った cursor を残して次の since に渡すと、取りこぼさず 2 度も返さない。" +
 			"events の 1 つは yugao events --jsonl の 1 行と同じ形 ({v, cursor, at, kind, repo, change, number, approval, reason, request, request_kind, count, by, summary}。無い欄は出さない)。kind: gap は出来事が消えた (store を作り直した・古いものを消した) ことで、get_status を読み直す。" +
 			"more: true なら cursor から続きを読む。中身 (本文・頼みごとの一言・エラーの文) は出さない: 頼みごとは wait_for_request と take_request で、スレッドは list_threads で読む。" +
-			"範囲はこのサーバーのリポジトリ ([mcp] repos では repo、省くと許したもの全部)。GitHub の新着は出さない (get_status の reviews)。"},
+			"範囲はこのサーバーのリポジトリ ([mcp] repos では repo。省くとサーバーのリポジトリ、リポジトリの外では許したもの全部)。GitHub の新着は出さない (get_status の reviews)。"},
 		false, s.listEvents)
 }
 

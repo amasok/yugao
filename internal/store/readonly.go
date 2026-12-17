@@ -49,6 +49,10 @@ func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*Re
 	if err != nil {
 		return nil, err
 	}
+	// What file the connection reads, taken before opening: a store put in its place while
+	// opening then differs from it, and Replaced tells it (taken after, the new one would
+	// be remembered and never told).
+	fi, _ := os.Stat(p.path)
 	db := openChecked(p, "mode=ro", "_pragma=query_only(1)", "_pragma=trusted_schema(0)", "_pragma=busy_timeout(500)")
 	db.SetMaxOpenConns(1)
 	conn, err := db.Conn(ctx)
@@ -64,9 +68,6 @@ func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*Re
 			return nil, err
 		}
 	}
-	// What file the connection reads: the one there now that it has opened it (a store put
-	// in its place after this is told by Replaced).
-	fi, _ := os.Stat(p.path)
 	return &ReadOnly{db: db, conn: conn, path: p.path, o: o, fi: fi}, nil
 }
 

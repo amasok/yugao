@@ -148,7 +148,11 @@ func (t *ReadTx) OldestEventSeq() (int64, error) {
 // it); 0 when none was written.
 func (t *ReadTx) MaxEventSeq() (int64, error) {
 	var s sql.NullInt64
-	err := t.tx.QueryRowContext(t.ctx, `SELECT seq FROM sqlite_sequence WHERE name = 'events'`).Scan(&s)
+	// The greater of sqlite_sequence and the rows: a sandbox may lower or delete the
+	// sequence's row, and a position read past it would look like a restored store (a gap
+	// and the events from its beginning again, every time).
+	err := t.tx.QueryRowContext(t.ctx, `SELECT max(coalesce((SELECT seq FROM sqlite_sequence WHERE name = 'events'), 0),
+		coalesce((SELECT max(seq) FROM events), 0))`).Scan(&s)
 	if errors.Is(err, sql.ErrNoRows) {
 		return 0, nil
 	}

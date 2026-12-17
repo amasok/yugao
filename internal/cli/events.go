@@ -126,8 +126,11 @@ func readEvents(ctx context.Context, ev *app.Events, since string, w *eventsWrit
 			}
 			last = l.Cursor
 		}
+		// A page that does not move on ends it too: a store that says more but gives
+		// nothing new would otherwise be read for ever.
+		moved := p.Cursor != cur
 		cur = p.Cursor
-		if since == "" || !p.More {
+		if since == "" || !p.More || !moved {
 			break
 		}
 	}
