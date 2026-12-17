@@ -51,11 +51,14 @@ var (
 
 // wtFollow is what is done once a worktree is known: req (its change, pull request, …)
 // gone into there, or the confirmation to start the viewer's pull request asked (mine).
-// branch's worktree is gone into without the screen when there is one.
+// branch's worktree is gone into without the screen when there is one. auto: another
+// person's pull request (#203), whose review needs only its head and base fetched into the
+// common directory, so any worktree does: it is chosen without the screen (wtDefault).
 type wtFollow struct {
 	req    enterReq
 	branch string
 	mine   *mineAsk
+	auto   bool
 }
 
 // wtPick is the screen to choose a worktree of the bare repository key.
@@ -89,11 +92,12 @@ func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
 	}
 }
 
-// enterVia goes into req's repository: a bare one by one of its worktrees (the one chosen,
-// or the only one), others as they are.
+// enterVia goes into req's repository for another person's pull request (starting it, or
+// its open change): a bare one by one of its worktrees chosen without the screen (#203),
+// others as they are.
 func (c *CrossModel) enterVia(req enterReq) tea.Cmd {
 	if cr, ok := c.repos[req.name]; ok && cr.Bare && req.wt == "" && !c.isHere(req.name) {
-		return c.toWorktree(req.name, wtFollow{req: req})
+		return c.toWorktree(req.name, wtFollow{req: req, auto: true})
 	}
 	return c.enter(req)
 }
@@ -131,25 +135,33 @@ func (c *CrossModel) gotWorktrees(msg wtListMsg) tea.Cmd {
 	case 1:
 		return c.wtChosen(msg.key, l, l.Rows[0], msg.follow)
 	}
-	p := &wtPick{key: msg.key, list: l, follow: msg.follow, cursor: -1}
-	// The worktree opened before in this process, else the one on the bare repository's
-	// HEAD, else the first (design-tui.md 3 章).
-	for i, r := range l.Rows {
-		if last := c.lastWT[msg.key]; last != "" && r.Open.String() == last {
-			p.cursor = i
-		}
+	i := c.wtDefault(msg.key, l)
+	if msg.follow.auto {
+		return c.wtChosen(msg.key, l, l.Rows[i], msg.follow)
 	}
-	if p.cursor < 0 && l.Head != "" {
+	c.wtPick = &wtPick{key: msg.key, list: l, follow: msg.follow, cursor: i}
+	return nil
+}
+
+// wtDefault is the index of the worktree of key to offer first (l has one at least): the
+// one opened before in this process, else the one on the bare repository's HEAD, else the
+// first (design-tui.md 3 章).
+func (c *CrossModel) wtDefault(key string, l readmodel.RepoWorktrees) int {
+	if last := c.lastWT[key]; last != "" {
 		for i, r := range l.Rows {
-			if r.Branch == l.Head {
-				p.cursor = i
-				break
+			if r.Open.String() == last {
+				return i
 			}
 		}
 	}
-	p.cursor = max(p.cursor, 0)
-	c.wtPick = p
-	return nil
+	if l.Head != "" {
+		for i, r := range l.Rows {
+			if r.Branch == l.Head {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 // wtName is the bare repository key's name to show.
