@@ -57,6 +57,12 @@ func (c *CrossModel) gotHere(m hereMsg) tea.Cmd {
 	if m.msg == nil || c.here == nil {
 		return nil
 	}
+	if _, ok := m.msg.(navOutMsg); ok {
+		if c.inner == c.here {
+			return c.backOut()
+		}
+		return nil
+	}
 	if b, ok := m.msg.(tea.BatchMsg); ok {
 		cmds := make([]tea.Cmd, len(b))
 		for i, cmd := range b {
@@ -107,6 +113,12 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	c.opening, c.migrating, c.waitIn = "", false, nil
 	in.opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
 	in.opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	if in.opt.BackFromOverview {
+		// A new way in from the dashboard, as another repository's screen is made anew: the
+		// place before is the dashboard (H, external-tools design-tui.md 1.2), not the
+		// places of a former visit.
+		in.nav = navStack{}
+	}
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
 	c.status, c.hereNote = "", ""

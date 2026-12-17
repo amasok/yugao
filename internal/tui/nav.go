@@ -175,6 +175,10 @@ func (m *Model) canGo(p navPlace) bool {
 	return false
 }
 
+// navOutMsg asks the cross-repo view to go back to its dashboard (H with no place before
+// on a screen gone into from the dashboard's row): it does as esc there does.
+type navOutMsg struct{}
+
 // navBack goes back to the place before (H, ctrl+o), over the places that cannot be
 // opened any more.
 func (m *Model) navBack() tea.Cmd { return m.navStep(-1) }
@@ -199,6 +203,10 @@ func (m *Model) navStep(dir int) tea.Cmd {
 		return cmd
 	}
 	switch {
+	case dir < 0 && m.opt.BackFromOverview:
+		// Gone into from the dashboard's row: the place before is the dashboard, on that
+		// row (external-tools design-tui.md 1.2); the cross-repo view goes back to it.
+		return func() tea.Msg { return navOutMsg{} }
 	case skipped:
 		m.setStatus(tNavGone.In(m.lang))
 	case dir < 0:
@@ -442,6 +450,9 @@ func (m *Model) navHintOf(brief bool) string {
 			back = "H ← " + m.navLabel(n.places[i], brief)
 			break
 		}
+	}
+	if back == "" && m.opt.BackFromOverview {
+		back = "H ← " + tPlaceDash.In(m.lang)
 	}
 	for i := n.pos + 1; i < len(n.places); i++ {
 		if m.canGo(n.places[i]) {

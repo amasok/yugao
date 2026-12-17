@@ -465,13 +465,17 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 `yugao web` is not for agents: it is for a person approving in the browser. It shows the confirmation screens of the repository it started in, in your own browser, and approves them with a user verification such as Touch ID (the author is `user:web`). It is off by default, and needs `[web_approval] enabled = true` in the settings and a key registered with the TUI's `W`. `--print-url` prints the URL instead of opening the browser. See [web.md](web.md). It exits with code 2 when it cannot start. An agent can run it, but without the user verification nothing can be approved.
 
+## tui (for people)
+
+`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens.
+
 ## Exit codes
 
 | Code | Meaning |
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository (the TUI did not open) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs
