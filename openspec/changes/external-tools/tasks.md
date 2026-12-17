@@ -32,11 +32,11 @@
 
 ## 4. `yugao tui <どこ>`・`--approvals` (cmd・TUI)
 
-- [ ] 4.1 `cmd/yugao/tui.go`: `Args: cobra.MaximumNArgs(1)`・`--approvals`・`parseTUITarget` (design-tui.md 1.1。`webOpenPath` の分け方と、`internal/readmodel/approval_list.go` に足す `ValidScope(s) bool` (`scopeRE` を外から使う口) を共有、番号の範囲、変更の名前の確かめ、リポジトリの外の `<変更>` を断る)。`tui.Options.Start` (新しい型 `tui.StartAt`) で渡す。`Long`・`Example`
-- [ ] 4.2 `internal/tui/start.go` (新): `resolveStart(m, StartAt)` (design-tui.md 1.2 の表: store の変更 → PR の変更 (いくつもあれば開いたもの、同じなら新しいもの) → ダッシュボードの GitHub の一覧 (絞り込みで隠れた行も)。行の `enter` と同じものを積み、移動の履歴にダッシュボードの場所を残す。最初の読みのあとに 1 回だけ)。`internal/tui/dash.go` の最初の読みの終わりで呼ぶ
-- [ ] 4.3 見つからないときの 1 行 (design-tui.md 1.3 の表)。打った文字列は termsafe・80 字
-- [ ] 4.4 文書: `docs/tui.md`・`docs/cli.md` と英語版
-- [ ] 4.5 テスト: 4 つの指し方・`H` で戻ると行にカーソル・ほかの人の PR は確かめが出て `y` まで取ってこない・見つからない各わけ・GitHub の読みが `wait` / ほかの誤り・形の誤りで TUI を開かない・リポジトリの中から別の登録のリポジトリ・問い合わせの数が引数なしと同じ (`Spent`)
+- [x] 4.1 `cmd/yugao/tui.go`: `Args: cobra.MaximumNArgs(1)`・`--approvals`・`parseTUITarget` (design-tui.md 1.1。`webOpenPath` の分け方と、`internal/readmodel/approval_list.go` に足す `ValidScope(s) bool` (`scopeRE` を外から使う口) を共有、番号の範囲、変更の名前の確かめ、リポジトリの外の `<変更>` を断る)。`tui.Options.Start` (新しい型 `tui.StartAt`) で渡す。`Long`・`Example`
+- [x] 4.2 `internal/tui/start.go` (新): `resolveStart(m, StartAt)` (design-tui.md 1.2 の表: store の変更 → PR の変更 (いくつもあれば開いたもの、同じなら新しいもの) → ダッシュボードの GitHub の一覧 (絞り込みで隠れた行も)。行の `enter` と同じものを積み、移動の履歴にダッシュボードの場所を残す。最初の読みのあとに 1 回だけ)。`internal/tui/dash.go` の最初の読みの終わりで呼ぶ
+- [x] 4.3 見つからないときの 1 行 (design-tui.md 1.3 の表)。打った文字列は termsafe・80 字
+- [x] 4.4 文書: `docs/tui.md`・`docs/cli.md` と英語版
+- [x] 4.5 テスト: 4 つの指し方・`H` で戻ると行にカーソル・ほかの人の PR は確かめが出て `y` まで取ってこない・見つからない各わけ・GitHub の読みが `wait` / ほかの誤り・形の誤りで TUI を開かない・リポジトリの中から別の登録のリポジトリ・問い合わせの数が引数なしと同じ (`Spent`)
 
 ## 5. PR を写す `y`・`Y` (TUI)
 

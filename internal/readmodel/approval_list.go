@@ -107,6 +107,17 @@ var ErrBadWebPath = i18n.Errorf(tBadWebPath)
 // repeated here: readmodel does not import workspace).
 var scopeRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
 
+// ValidScope reports whether s is an owner/name as a registration's scope is: of scopeRE,
+// its name not . or .. nor ending .git (any case). `yugao tui <scope>…` and ParseWebPath
+// check a scope with it.
+func ValidScope(s string) bool {
+	if !scopeRE.MatchString(s) {
+		return false
+	}
+	_, name, _ := strings.Cut(s, "/")
+	return name != "." && name != ".." && !strings.HasSuffix(strings.ToLower(name), ".git")
+}
+
 // ParseWebPath is the scope and the change's id of a screen's path as WebPath makes it,
 // given escaped (URL.EscapedPath, never the decoded URL.Path): exactly /c/<scope>/<change>
 // (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 1 章). The scope's element may hold one
@@ -129,7 +140,7 @@ func ParseWebPath(escaped string) (scope, change string, err error) {
 		return "", "", ErrBadWebPath
 	}
 	scope = owner + "/" + name
-	if !scopeRE.MatchString(scope) || name == "." || name == ".." || strings.HasSuffix(strings.ToLower(name), ".git") {
+	if !ValidScope(scope) {
 		return "", "", ErrBadWebPath
 	}
 	if _, err := review.ParseChangeID(change); err != nil {

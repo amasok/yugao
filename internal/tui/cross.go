@@ -111,6 +111,8 @@ type CrossOptions struct {
 	// Here is the repository the TUI started in (cross-repo-first design-inrepo.md; nil:
 	// none): the view opens on its screen 2, its own screen run behind it (cross_here.go).
 	Here *HereRepo
+	// Start is what `yugao tui` was pointed at (start.go; the zero value: nothing).
+	Start StartAt
 }
 
 // HereRepo is the repository the TUI started in (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -171,6 +173,7 @@ type CrossModel struct {
 	others    *readmodel.Others
 	othErr    string
 	othBusy   bool
+	othWait   bool // the last reading of the others' pull requests met GitHub's limit
 	othAgain  bool // the registration changed while the others' pull requests were read
 	syncBusy  bool
 	// The planned branches (cross_planned.go): nil before the first reading and when the
@@ -251,6 +254,9 @@ type CrossModel struct {
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek
 
+	// start is what `yugao tui` was pointed at, till it is opened once (start.go).
+	start *StartAt
+
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
 	mu sync.Mutex
@@ -325,6 +331,14 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		c.here, c.hereCancel = New(hctx, opt.Here.Options), cancel
 		c.dash.setRepoAll(opt.Here.Key)
 		c.startPending = false
+	}
+	switch {
+	case opt.Start.Approvals:
+		// --approvals: section 4 (external-tools design-tui.md 1.2).
+		c.dash.sec = readmodel.DashApprovals
+	case opt.Start.pointed():
+		s := opt.Start
+		c.start = &s
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -593,7 +607,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick))
+	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -735,6 +749,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return c, c.next()
 		}
 		var w *app.WaitError
+		c.othWait = errors.As(msg.err, &w)
 		switch {
 		case errors.As(msg.err, &w) && c.opt.Here != nil:
 			// Inside a repository it is read on opening and g only: when it may be read
@@ -1103,6 +1118,9 @@ func (c *CrossModel) wrap(gen int, cmd tea.Cmd) tea.Cmd {
 func (c *CrossModel) gotInner(m innerMsg) tea.Cmd {
 	if m.msg == nil || c.inner == nil || m.gen != c.gen {
 		return nil
+	}
+	if _, ok := m.msg.(navOutMsg); ok {
+		return c.backOut()
 	}
 	if b, ok := m.msg.(tea.BatchMsg); ok {
 		cmds := make([]tea.Cmd, len(b))

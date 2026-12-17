@@ -16,6 +16,21 @@ Opened inside a repository, it starts on the [dashboard](#cross-repository-scree
 
 Opened in a folder that is not a repository (an org folder such as ghq's `github.com/acme`), it shows the [cross-repository screen](#cross-repository-screen).
 
+## Opening what you point at (`yugao tui <where>`)
+
+```sh
+yugao tui add-limiter            # inside a repository, open that change (its id or its branch)
+yugao tui acme/api:add-limiter   # from anywhere, open that change of a registered repository
+yugao tui acme/api#42            # open a PR by its number (other people's PRs too)
+yugao tui --approvals            # open the dashboard's section "4 approvals"
+```
+
+- The dashboard opens as always and, once its first reading is done, what you pointed at is opened as `enter` on its row would. It is opened once, at start only. `H` or `esc` goes back to the dashboard with the cursor on that row (on the section's first row when a filter hides it).
+- `#<number>` first opens yugao's change of that PR (the open one when there are several, then the newest). Without one, it opens the PR's row of the GitHub list the dashboard read. Another person's PR asks "head を取ってきます (チェックアウトしません)" first and fetches nothing until you press `y`. Nothing new is asked of GitHub to open it.
+- Inside a repository you can point at another registered repository with `<owner/name>:` and `<owner/name>#`. The dashboard's filter is not changed.
+- When it is not found, the dashboard stays and its bottom line says why (no such change, not registered, the repository's state (`?`, `!v`, `↓`), the PR is not in the list, GitHub could not be read yet (the limit or another error)). What you typed is shown with the terminal's control characters taken out, cut to 80 characters.
+- A wrong form (`acme/api#4x` and so on), `--approvals` together with a place, or a `<change>` without `<owner/name>:` outside a repository ends with exit code 2 without opening the TUI. `yugao` (no command) takes no argument.
+
 ## Cross-repository screen
 
 Run `yugao` in a folder outside a repository, and the changes of all repositories registered on this computer are shown in one list (the global cross-repository screen; the design is in `openspec/changes/archive/2026-12-05-cross-repo-view/` and `openspec/changes/archive/2026-12-14-ghq-anywhere/`, ADR 0111 and ADR 0113).
