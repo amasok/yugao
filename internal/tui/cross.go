@@ -35,7 +35,9 @@ type CrossOptions struct {
 	Lang i18n.Lang
 	// AmbiguousWidth is Options.AmbiguousWidth for the view (#208).
 	AmbiguousWidth int
-	Cross          CrossRepos
+	// Colors is Options.Colors for the view (#209), put in use by RunCross.
+	Colors Colors
+	Cross  CrossRepos
 	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
 	// Home is the user's home folder for shortening disambiguated paths ("": none, nothing
@@ -134,6 +136,7 @@ type HereRepo struct {
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
 func RunCross(ctx context.Context, opt CrossOptions) error {
+	useColors(opt.Colors)
 	c := NewCross(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(c, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	c.Close()

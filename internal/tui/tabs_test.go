@@ -118,7 +118,7 @@ func TestTabsHeadingNumbers(t *testing.T) {
 			t.Errorf("wide heading lacks %q: %q", want, plain)
 		}
 	}
-	if !strings.Contains(wide[0], stCursor.Render("1 概要")) || !strings.Contains(wide[0], stDim.Render("4 openspec")) {
+	if !strings.Contains(wide[0], th().pillOn.Render(" 1 概要 ")) || !strings.Contains(wide[0], th().pillOff.Render(" 4 openspec ")) {
 		t.Errorf("the styles of the tabs: %q", wide[0])
 	}
 	narrow := ansi.Strip(tabs.bar(m, 80)[0])

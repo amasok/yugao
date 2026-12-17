@@ -127,6 +127,9 @@ func TestDashApprovalsKeepOneLine(t *testing.T) {
 	c := approvalsModel(t, 160, 40)
 	rpress(c, "p")
 	lines := strings.Split(crossScreen(c), "\n")
+	for i, l := range lines {
+		lines[i] = unframed(l) // the table is in a panel (#209)
+	}
 	at := -1
 	for i, l := range lines {
 		if strings.HasPrefix(l, "▌") {

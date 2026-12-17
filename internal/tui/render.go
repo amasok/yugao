@@ -12,23 +12,25 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Styles. The text they wrap is terminal-safe already; they only add colors.
+// Styles. The text they wrap is terminal-safe already; they only add colors. Those with a
+// colour are made from the theme's table (theme.go, #209): the dark one here, the one the
+// TUI starts with by setStyles.
 var (
 	stHeader = lipgloss.NewStyle().Bold(true)
 	stDim    = lipgloss.NewStyle().Faint(true)
-	stAdd    = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	stDel    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	stHunk   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	stAdd    = lipgloss.NewStyle().Foreground(darkPalette.Add)
+	stDel    = lipgloss.NewStyle().Foreground(darkPalette.Del)
+	stHunk   = lipgloss.NewStyle().Foreground(darkPalette.Hunk)
+	stThread = lipgloss.NewStyle().Foreground(darkPalette.Warn)
 	// stCursor marks a single mark or label, not a list's item: the tab shown, the diff's
 	// cursor mark, the preview's line. A list's item under the cursor is marked by selLine
 	// (rowlist.go, #206).
 	stCursor = lipgloss.NewStyle().Reverse(true)
-	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
+	stSelect = lipgloss.NewStyle().Background(darkPalette.Select)
 	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
 	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
-	stWarn     = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stWarn     = lipgloss.NewStyle().Foreground(darkPalette.Warn).Bold(true)
+	stErr      = lipgloss.NewStyle().Foreground(darkPalette.Del).Bold(true)
 	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
 )
 
@@ -465,7 +467,9 @@ func (m *Model) topLines() int {
 // small terminal.
 func (m *Model) keyLines(keys string) []string {
 	h := max(m.height, 6)
-	lines := wrap(keys, " ", max(m.width, 20))
+	// The keys styled before they are wrapped (#209): a key and its words keep their
+	// styles on whichever line they go.
+	lines := wrap(keyStyled(keys), " ", max(m.width, 20))
 	if n := max(h-m.topLines()-3, 1); len(lines) > n {
 		lines = lines[:n]
 	}

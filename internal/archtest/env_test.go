@@ -509,6 +509,8 @@ var serialTests = map[string]map[string]string{
 		"TestGlyphsPreviewWrapsNotCuts":       "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphsMarkdownMarks":             "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
+		"TestPanelLinesAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestDashPanelsAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
 		// glyph_content_attack_test.go: the same.
 		"TestGlyphContentWidthTable":                          "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentCurrentSetIsAnsi":                    "useASCIIGlyphs: the process's set of glyphs",

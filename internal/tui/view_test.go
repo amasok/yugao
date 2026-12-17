@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -124,7 +125,7 @@ func TestFFViewOnModel(t *testing.T) {
 	if !onTop[*ffView](m) || len(m.stack) != 3 {
 		t.Fatalf("not opened: %v", m.stack)
 	}
-	if out := m.render(); !strings.Contains(out, "(早送り) ─ feat/x") || !strings.Contains(out, "y 取り込む") {
+	if out := ansi.Strip(m.render()); !strings.Contains(out, "(早送り) ─ feat/x") || !strings.Contains(out, "y 取り込む") {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
@@ -204,7 +205,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	if !onTop[*mergeView](m) || !strings.Contains(m.render(), "y 承認して merge する  1/2/3 方法  esc やめる") {
+	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge する  1/2/3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "3")

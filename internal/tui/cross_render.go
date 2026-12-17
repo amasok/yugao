@@ -438,7 +438,7 @@ func (c *CrossModel) fitHereLines(keys string) []string {
 }
 
 func (c *CrossModel) keyLines(keys string) []string {
-	return wrap(keys, " ", max(c.width, 20))
+	return wrap(keyStyled(keys), " ", max(c.width, 20)) // styled as Model.keyLines (#209)
 }
 
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.

@@ -269,7 +269,7 @@ func TestAttackResultsReadFails(t *testing.T) {
 	}
 	c.dash.res[key].busy = "m"
 	c.gotDashRes(dashResMsg{k: key, mark: "m", err: context.DeadlineExceeded})
-	if !strings.Contains(crossScreen(c), "結果を読めません") {
+	if !strings.Contains(crossScreen(c), "結果を読め") { // (the end cut off in the panel, #209)
 		t.Errorf("no word of the failure:\n%s", crossScreen(c))
 	}
 	if wr.got() != "" {
