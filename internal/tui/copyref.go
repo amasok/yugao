@@ -40,7 +40,7 @@ func prURL(scope string, number int) (string, bool) {
 
 // copyPR is what y (url false) or Y (url true) does with the pull request number of the
 // repository scope: the footer's text, and the clipboard's command (nil when nothing is
-// copied; isErr then tells a refusal).
+// copied).
 func copyPR(l i18n.Lang, scope string, number int, url bool) (status string, cmd tea.Cmd) {
 	if number <= 0 {
 		return tCopyNoPR.In(l), nil
@@ -79,16 +79,13 @@ func (c *CrossModel) dashCopy(r readmodel.DashRow, url bool) tea.Cmd {
 }
 
 // copyKey is y or Y on the review screen: the change's pull request, of the registration's
-// owner/name the screen was opened for (Options.Scope), or else of the store's.
+// owner/name the screen was opened for (Options.Scope) only, as the dashboard's rows: not
+// of the store's, which may name another repository (a fork's remote).
 func (m *Model) copyKey(url bool) tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	scope := m.opt.Scope
-	if scope == "" {
-		scope = m.ov.Repo.String()
-	}
-	status, cmd := copyPR(m.lang, scope, m.ov.PRNumber, url)
+	status, cmd := copyPR(m.lang, m.opt.Scope, m.ov.PRNumber, url)
 	m.setStatus(status)
 	return cmd
 }

@@ -247,15 +247,11 @@ func TestReviewScreenCopyNoPRAndNoScope(t *testing.T) {
 	if got, ok := clipOf(t, keyCmd(m, "y")); ok || m.status != tCopyNoPR.In(m.lang) {
 		t.Errorf("no PR: copied %q, status %q", got, m.status)
 	}
-	// No registration's owner/name: the store's is used, "local" here, not one.
-	m = copyModel(t, "")
-	if got, ok := clipOf(t, keyCmd(m, "Y")); ok || m.status != tCopyNoRef.In(m.lang) {
-		t.Errorf("no scope: copied %q, status %q", got, m.status)
-	}
+	// No registration's owner/name: nothing, not even the store's own (it may be a fork's).
 	m = copyModel(t, "")
 	m.ov.Repo = "octo/hello"
-	if got, _ := clipOf(t, keyCmd(m, "y")); got != "octo/hello#12" {
-		t.Errorf("the store's: copied %q", got)
+	if got, ok := clipOf(t, keyCmd(m, "Y")); ok || m.status != tCopyNoRef.In(m.lang) {
+		t.Errorf("no scope: copied %q, status %q", got, m.status)
 	}
 }
 
