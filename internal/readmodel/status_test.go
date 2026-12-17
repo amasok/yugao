@@ -108,7 +108,7 @@ var reviewsKeys = []string{
 	"reviews.retry_after_sec", "reviews.state", "reviews.team_more", "reviews.team_note", "reviews.team_note_kind", "reviews.viewer_teams_known",
 	"reviews.counts.direct", "reviews.counts.mine", "reviews.counts.none", "reviews.counts.team",
 	"reviews.mine.base", "reviews.mine.draft", "reviews.mine.head", "reviews.mine.number", "reviews.mine.repo",
-	"reviews.mine.title", "reviews.mine.updated_at", "reviews.mine.worktree",
+	"reviews.mine.title", "reviews.mine.updated_at", "reviews.mine.worktree", "reviews.mine.reviews", "reviews.mine.comments",
 	"reviews.mine_notes.kind", "reviews.mine_notes.repo", "reviews.mine_notes.text",
 	"reviews.notes.kind", "reviews.notes.repo", "reviews.notes.text",
 	"reviews.prs.answered", "reviews.prs.ask", "reviews.prs.author", "reviews.prs.draft", "reviews.prs.number",

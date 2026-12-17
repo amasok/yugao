@@ -70,7 +70,7 @@ func statusAgentSyncs(o options, insideFn func() ([]string, error)) (*approvalke
 // agents' readings): the queries the reading needs are taken at once before GitHub is
 // asked (app.QueryBudget); a query beyond them (a search tried again without the
 // organization teams) is taken alone.
-func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]string, error)) app.StatusReviewsReader {
+func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]string, error)) *app.GatedOthers {
 	var mu sync.Mutex
 	free := 0 // the queries taken and not yet sent
 	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
@@ -134,7 +134,7 @@ func registryInside(book workspace.Book) ([]string, error) {
 }
 
 // registryReviews is the reader of the reviews of the global registration's repositories.
-func registryReviews(o options, book workspace.Book) app.StatusReviewsReader {
+func registryReviews(o options, book workspace.Book) *app.GatedOthers {
 	insideFn := func() ([]string, error) { return registryInside(book) }
 	return countedReviews(o, registryAdapter{book: book}, registryGate{o: o, book: book}, insideFn)
 }
@@ -156,7 +156,7 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
-func repoReviews(o options, common repopath.Common, top repopath.Top) app.StatusReviewsReader {
+func repoReviews(o options, common repopath.Common, top repopath.Top) *app.GatedOthers {
 	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common.String())}
 	insideFn := func() ([]string, error) { return []string{top.String(), common.String()}, nil }
 	return countedReviews(o, reg, othersGateOf(o, top.String(), common.String()), insideFn)

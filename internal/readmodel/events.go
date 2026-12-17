@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 )
 
 // The lines of `yugao events --jsonl` and MCP list_events (#197,
@@ -30,20 +31,111 @@ const (
 
 // EventLine is one line. A field a kind does not have is left out.
 type EventLine struct {
-	V           int           `json:"v"`
-	Kind        string        `json:"kind"`
-	Cursor      string        `json:"cursor,omitempty"`
-	At          string        `json:"at,omitempty"`
-	Repo        string        `json:"repo,omitempty"`
-	Change      string        `json:"change,omitempty"`
-	Number      int           `json:"number,omitempty"`
-	Approval    string        `json:"approval,omitempty"`
-	Reason      string        `json:"reason,omitempty"`
-	Request     string        `json:"request,omitempty"`
-	RequestKind string        `json:"request_kind,omitempty"`
-	Count       *int          `json:"count,omitempty"`
-	By          string        `json:"by,omitempty"`
-	Summary     termsafe.Text `json:"summary,omitempty"`
+	V           int    `json:"v"`
+	Kind        string `json:"kind"`
+	Cursor      string `json:"cursor,omitempty"`
+	At          string `json:"at,omitempty"`
+	Repo        string `json:"repo,omitempty"`
+	Change      string `json:"change,omitempty"`
+	Number      int    `json:"number,omitempty"`
+	Approval    string `json:"approval,omitempty"`
+	Reason      string `json:"reason,omitempty"`
+	Request     string `json:"request,omitempty"`
+	RequestKind string `json:"request_kind,omitempty"`
+	Count       *int   `json:"count,omitempty"`
+	By          string `json:"by,omitempty"`
+	// Of GitHub's lines only (design-reviews.md): the pull request's title, author and the
+	// team asked (from GitHub: one line, cut), to whom it was asked (me, team), how many
+	// more reviews and comments, how long to wait, the reading's interval.
+	Title         termsafe.Text `json:"title,omitempty"`
+	Author        termsafe.Text `json:"author,omitempty"`
+	To            string        `json:"to,omitempty"`
+	Team          termsafe.Text `json:"team,omitempty"`
+	Reviews       *int          `json:"reviews,omitempty"`
+	Comments      *int          `json:"comments,omitempty"`
+	RetryAfterSec int           `json:"retry_after_sec,omitempty"`
+	IntervalSec   int           `json:"interval_sec,omitempty"`
+	RequestedSec  int           `json:"requested_sec,omitempty"`
+	Summary       termsafe.Text `json:"summary,omitempty"`
+}
+
+// The kinds of GitHub's lines (events --follow --reviews, design-reviews.md): no cursor,
+// nothing kept in a store.
+const (
+	EventKindReviewRequested = "review_requested" // a review asked of the viewer or a team of theirs
+	EventKindPROpened        = "pr_opened"        // another person's pull request opened
+	EventKindMyPRActivity    = "my_pr_activity"   // more reviews or comments on the viewer's own
+	EventKindWait            = "wait"             // GitHub's reading limit: waiting
+	EventKindInterval        = "interval"         // the reading's interval made longer
+	EventKindMore            = "more"             // lines beyond those printed of one reading
+)
+
+// To whom a review was asked (EventLine.To).
+const (
+	EventToMe   = "me"
+	EventToTeam = "team"
+)
+
+// The bounds of GitHub's texts in a line (design.md 3.2).
+const (
+	eventTitleBytes = 200
+	eventNameBytes  = 100
+)
+
+// eventGitHubText is s from GitHub as a line holds it: terminal-safe, one line, at most n
+// bytes.
+func eventGitHubText(s string, n int) termsafe.Text {
+	t, _ := termsafe.TextOf(textfit.OneLine(termsafe.String(s))).CutBytes(n)
+	return t
+}
+
+// EventReviewRequestedLine is the line of repo#number, by author, asked at at of the
+// viewer or (toTeam) of a team of theirs, team when it is known ("" leaves it out).
+func EventReviewRequestedLine(at time.Time, repo string, number int, title, author string, toTeam bool, team string) EventLine {
+	l := EventLine{V: EventLineVersion, Kind: EventKindReviewRequested, At: eventAt(at), Repo: termsafe.Visible(repo),
+		Number: max(number, 0), Title: eventGitHubText(title, eventTitleBytes), Author: eventGitHubText(author, eventNameBytes), To: EventToMe}
+	l.Summary = termsafe.TextOf(tEventAskedMe.In(i18n.Default()))
+	if toTeam {
+		l.To, l.Team = EventToTeam, eventGitHubText(team, eventNameBytes)
+		l.Summary = termsafe.TextOf(tEventAskedTeam.In(i18n.Default()))
+	}
+	return l
+}
+
+// EventPROpenedLine is the line of another person's repo#number, seen first at at.
+func EventPROpenedLine(at time.Time, repo string, number int, title, author string) EventLine {
+	return EventLine{V: EventLineVersion, Kind: EventKindPROpened, At: eventAt(at), Repo: termsafe.Visible(repo),
+		Number: max(number, 0), Title: eventGitHubText(title, eventTitleBytes), Author: eventGitHubText(author, eventNameBytes),
+		Summary: termsafe.TextOf(tEventOpened.In(i18n.Default()))}
+}
+
+// EventMyPRActivityLine is the line of the viewer's repo#number with reviews more reviews
+// and comments more comments.
+func EventMyPRActivityLine(at time.Time, repo string, number int, title string, reviews, comments int) EventLine {
+	r, c := max(reviews, 0), max(comments, 0)
+	return EventLine{V: EventLineVersion, Kind: EventKindMyPRActivity, At: eventAt(at), Repo: termsafe.Visible(repo),
+		Number: max(number, 0), Title: eventGitHubText(title, eventTitleBytes), Reviews: &r, Comments: &c,
+		Summary: termsafe.TextOf(tEventActivity.F(i18n.Default(), r, c))}
+}
+
+// EventWaitLine is the line of GitHub's reading limit, waiting retry (at least a second).
+func EventWaitLine(at time.Time, retry time.Duration) EventLine {
+	sec := max(int((retry+time.Second-1)/time.Second), 1)
+	return EventLine{V: EventLineVersion, Kind: EventKindWait, At: eventAt(at), RetryAfterSec: sec,
+		Summary: termsafe.TextOf(tEventWait.N(i18n.Default(), sec, sec))}
+}
+
+// EventIntervalLine is the line of the reading's interval, made interval from requested.
+func EventIntervalLine(at time.Time, interval, requested time.Duration) EventLine {
+	mins := int(interval / time.Minute)
+	return EventLine{V: EventLineVersion, Kind: EventKindInterval, At: eventAt(at), IntervalSec: int(interval / time.Second),
+		RequestedSec: int(requested / time.Second), Summary: termsafe.TextOf(tEventInterval.N(i18n.Default(), mins, mins))}
+}
+
+// EventMoreLine is the line of n lines of one reading not printed.
+func EventMoreLine(at time.Time, n int) EventLine {
+	return EventLine{V: EventLineVersion, Kind: EventKindMore, At: eventAt(at), Count: &n,
+		Summary: termsafe.TextOf(tEventMore.N(i18n.Default(), n, n))}
 }
 
 // EventList is MCP list_events's result (design.md 4 章): the lines, the position after
