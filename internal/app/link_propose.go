@@ -120,7 +120,8 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 			}
 			// Also when the change was prepared here (prepareLinkStart): the proposal is
 			// put only in this transaction.
-			return approvalQueued(tx, by, put.At, out.ID, review.EventLinkPR)
+			// At now, not when the proposal was first put (put.At keeps it).
+			return approvalQueued(tx, by, s.now(), out.ID, review.EventLinkPR)
 		})
 		var ee *ExistsError
 		switch {

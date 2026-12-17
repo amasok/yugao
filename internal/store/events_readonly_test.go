@@ -34,7 +34,7 @@ func TestReadOnlyEvents(t *testing.T) {
 	var maxSeq int64
 	if err := r.View(bg, func(tx *ReadTx) error {
 		var err error
-		if got, err = tx.Events(0, 10); err != nil {
+		if got, _, err = tx.Events(0, 10); err != nil {
 			return err
 		}
 		if epoch, err = tx.EventEpoch(); err != nil {

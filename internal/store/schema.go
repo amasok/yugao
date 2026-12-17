@@ -617,10 +617,10 @@ ALTER TABLE agent_requests ADD COLUMN pushed_oid TEXT;`,
 	// made again, it is another.
 	`CREATE TABLE events (
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
-  at TEXT NOT NULL,
+  at TEXT NOT NULL CHECK (length(at) <= 40),
   kind TEXT NOT NULL CHECK (kind IN ('thread_handed','approval_queued','approval_sent',
                                      'approval_rejected','approval_failed','agent_request')),
-  change_id TEXT NOT NULL,
+  change_id TEXT NOT NULL CHECK (length(change_id) <= 40),
   approval TEXT CHECK (approval IS NULL OR approval IN
     ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr')),
   reason TEXT CHECK (reason IS NULL OR reason IN ('failed','held')),

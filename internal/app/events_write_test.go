@@ -20,7 +20,7 @@ func (f *pubFix) events(t *testing.T) []string {
 	var es []review.Event
 	if err := f.st.View(context.Background(), func(tx *store.Tx) error {
 		var err error
-		es, err = tx.Events(0, store.MaxEventsRead)
+		es, _, err = tx.Events(0, store.MaxEventsRead)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -136,7 +136,7 @@ func (f *pubFix) noText(t *testing.T, w string) {
 	var es []review.Event
 	if err := f.st.View(context.Background(), func(tx *store.Tx) error {
 		var err error
-		es, err = tx.Events(0, store.MaxEventsRead)
+		es, _, err = tx.Events(0, store.MaxEventsRead)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -165,7 +165,7 @@ func TestEventsOfARequest(t *testing.T) {
 	}
 	var last review.Event
 	if err := f.st.View(ctx, func(tx *store.Tx) error {
-		es, err := tx.Events(0, store.MaxEventsRead)
+		es, _, err := tx.Events(0, store.MaxEventsRead)
 		last = es[len(es)-1]
 		return err
 	}); err != nil {

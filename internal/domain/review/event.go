@@ -89,7 +89,8 @@ func ValidEvent(e Event) bool {
 		return false
 	}
 	approval := validEventApproval(e.Approval)
-	request := len(e.Request) > 4 && len(e.Request) <= 64 && e.Request[:4] == "req_" && ValidRequestKind(e.RequestKind)
+	// The request's id is one yugao makes (no text a sandbox may write in the row).
+	request := len(e.Request) <= 64 && ValidID(PrefixRequest, e.Request) && ValidRequestKind(e.RequestKind)
 	switch e.Kind {
 	case EventThreadHanded:
 		return e.Approval == "" && e.Reason == "" && e.Request == "" && e.RequestKind == ""

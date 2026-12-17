@@ -46,22 +46,28 @@ func (t *Tx) AddEvent(e Event) error {
 	if n <= maxEvents {
 		return nil
 	}
-	_, err := t.tx.ExecContext(t.ctx, `DELETE FROM events WHERE seq IN (SELECT seq FROM events ORDER BY seq LIMIT ?)`, dropEvents)
+	// The oldest 1,000, or as many more as bring the table back within 10,000 (rows a
+	// sandbox added).
+	_, err := t.tx.ExecContext(t.ctx, `DELETE FROM events WHERE seq IN (SELECT seq FROM events ORDER BY seq LIMIT ?)`,
+		max(dropEvents, n-maxEvents))
 	return err
 }
 
 // Events are the events after seq afterSeq, in the order of seq, at most limit (1 to
-// MaxEventsRead). A row that does not read as an event is left out (its seq is skipped).
-func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, error) {
+// MaxEventsRead), and the seq of the last row read (afterSeq when none): a row that does
+// not read as an event is left out, and the reader goes on after it from last. Each text
+// is cut in SQL to what an event's value may be.
+func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, int64, error) {
+	last := afterSeq
 	if limit < 1 || limit > MaxEventsRead {
-		return nil, fmt.Errorf("store: events read %d at once", limit)
+		return nil, last, fmt.Errorf("store: events read %d at once", limit)
 	}
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT seq, ifnull(CAST(at AS TEXT), ''), ifnull(CAST(kind AS TEXT), ''),
-  ifnull(CAST(change_id AS TEXT), ''), ifnull(CAST(approval AS TEXT), ''), ifnull(CAST(reason AS TEXT), ''),
-  ifnull(CAST(request AS TEXT), ''), ifnull(CAST(request_kind AS TEXT), ''), count, ifnull(CAST(by AS TEXT), '')
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT seq, `+txt("at", "40")+`, `+txt("kind", "32")+`, `+txt("change_id", "40")+`,
+  `+txt("approval", "16")+`, `+txt("reason", "16")+`, `+txt("request", "65")+`, `+txt("request_kind", "16")+`,
+  CASE WHEN typeof(count) = 'integer' THEN count END, `+txt("by", "8")+`
   FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, afterSeq, limit)
 	if err != nil {
-		return nil, err
+		return nil, last, err
 	}
 	defer rows.Close()
 	var out []Event
@@ -70,8 +76,9 @@ func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, error) {
 		var at, kind, chg, approval, reason, rkind, by string
 		var count sql.NullInt64
 		if err := rows.Scan(&e.Seq, &at, &kind, &chg, &approval, &reason, &e.Request, &rkind, &count, &by); err != nil {
-			return nil, err
+			return nil, last, err
 		}
+		last = e.Seq
 		e.At = parseTime(at)
 		e.Kind = review.EventKind(kind)
 		cid, err := changeID(chg)
@@ -92,7 +99,7 @@ func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, error) {
 		}
 		out = append(out, e)
 	}
-	return out, rows.Err()
+	return out, last, rows.Err()
 }
 
 // ErrNoEpoch is a store whose event_meta has no epoch that reads (12 hexadecimal digits).

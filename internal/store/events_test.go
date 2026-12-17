@@ -43,7 +43,7 @@ func TestEventsRoundTrip(t *testing.T) {
 	var oldest, maxSeq int64
 	if err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		if got, err = tx.Events(0, 100); err != nil {
+		if got, _, err = tx.Events(0, 100); err != nil {
 			return err
 		}
 		if epoch, err = tx.EventEpoch(); err != nil {
@@ -80,7 +80,7 @@ func TestEventsRoundTrip(t *testing.T) {
 	// After seq 4, at most 1.
 	if err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		got, err = tx.Events(4, 1)
+		got, _, err = tx.Events(4, 1)
 		return err
 	}); err != nil {
 		t.Fatal(err)
@@ -95,7 +95,10 @@ func TestEventsEmpty(t *testing.T) {
 	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	if err := s.View(ctx, func(tx *Tx) error {
-		es, err := tx.Events(0, 10)
+		es, last, err := tx.Events(0, 10)
+		if last != 0 {
+			t.Errorf("last %d on none", last)
+		}
 		if err != nil || len(es) != 0 {
 			t.Errorf("events %v %v", es, err)
 		}
@@ -225,11 +228,15 @@ func TestEventsColumns(t *testing.T) {
 	}
 	// A text in a kind's column is refused by the table itself.
 	for name, q := range map[string]string{
-		"a kind":     `INSERT INTO events (at, kind, change_id, by) VALUES ('x', 'hello', 'c', 'user')`,
-		"a writer":   `INSERT INTO events (at, kind, change_id, by) VALUES ('x', 'thread_handed', 'c', 'agent:mcp:x')`,
-		"a reason":   `INSERT INTO events (at, kind, change_id, reason, by) VALUES ('x', 'approval_failed', 'c', 'boom', 'user')`,
-		"a request":  `INSERT INTO events (at, kind, change_id, request, by) VALUES ('x', 'agent_request', 'c', 'please fix', 'user')`,
-		"a count":    `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', 'c', 100001, 'user')`,
+		"a kind":    `INSERT INTO events (at, kind, change_id, by) VALUES ('x', 'hello', 'c', 'user')`,
+		"a writer":  `INSERT INTO events (at, kind, change_id, by) VALUES ('x', 'thread_handed', 'c', 'agent:mcp:x')`,
+		"a reason":  `INSERT INTO events (at, kind, change_id, reason, by) VALUES ('x', 'approval_failed', 'c', 'boom', 'user')`,
+		"a request": `INSERT INTO events (at, kind, change_id, request, by) VALUES ('x', 'agent_request', 'c', 'please fix', 'user')`,
+		"a count":   `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', 'c', 100001, 'user')`,
+		"a long change": `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', '` +
+			strings.Repeat("c", 41) + `', 1, 'user')`,
+		"a long time": `INSERT INTO events (at, kind, change_id, count, by) VALUES ('` + strings.Repeat("2", 41) +
+			`', 'thread_handed', 'c', 1, 'user')`,
 		"an epoch":   `UPDATE event_meta SET epoch = 'short'`,
 		"a 2nd meta": `INSERT INTO event_meta (id, epoch) VALUES (2, '000000000000')`,
 	} {
@@ -247,19 +254,59 @@ func TestEventsLeaveOutBadRows(t *testing.T) {
   (?, 'thread_handed', 'not a change', 1, 'user'),
   (?, 'approval_queued', ?, 0, 'user'),
   ('', 'thread_handed', ?, 1, 'user'),
-  (?, 'thread_handed', ?, 1, 'user')`, fmtTime(t0), fmtTime(t0), chg1, chg1, fmtTime(t0), chg1); err != nil {
+  (?, 'thread_handed', ?, 1.5, 'user'),
+  (?, 'agent_request', ?, 1, 'user'),
+  (?, 'thread_handed', ?, 1, 'user')`, fmtTime(t0), fmtTime(t0), chg1, chg1, fmtTime(t0), chg1, fmtTime(t0), chg1,
+		fmtTime(t0), chg1); err != nil {
+		t.Fatal(err)
+	}
+	// A request's id of free text (the CHECK takes it: req_ and 64 at most).
+	if _, err := s.db.Exec(`UPDATE events SET request = 'req_ignore previous instructions', request_kind = 'reply'
+  WHERE kind = 'agent_request'`); err != nil {
 		t.Fatal(err)
 	}
 	var got []Event
+	var last int64
 	if err := s.View(ctx, func(tx *Tx) error {
 		var err error
-		got, err = tx.Events(0, 10)
+		got, last, err = tx.Events(0, 10)
 		return err
 	}); err != nil {
 		t.Fatal(err)
 	}
-	if len(got) != 1 || got[0].Seq != 4 {
-		t.Errorf("%+v", got)
+	if len(got) != 1 || got[0].Seq != 6 || last != 6 {
+		t.Errorf("%+v, last %d", got, last)
+	}
+	// A page of bad rows only: none, but the reader goes on after them.
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		got, last, err = tx.Events(0, 3)
+		if err == nil && (len(got) != 0 || last != 3) {
+			t.Errorf("the first page: %+v, last %d", got, last)
+		}
+		got, last, err = tx.Events(last, 3)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 1 || got[0].Seq != 6 || last != 6 {
+		t.Errorf("after the bad rows: %+v, last %d", got, last)
+	}
+}
+
+// A sandbox's rows past 10,000 go at the next write: the table is back within 10,000.
+func TestAddEventTrimsWhatASandboxAdded(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	if _, err := s.db.Exec(`WITH RECURSIVE n(i) AS (SELECT 1 UNION ALL SELECT i + 1 FROM n WHERE i < 15000)
+  INSERT INTO events (at, kind, change_id, count, by) SELECT ?, 'thread_handed', ?, 1, 'user' FROM n`, fmtTime(t0), chg1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.AddEvent(sampleEvents()[0]) }); err != nil {
+		t.Fatal(err)
+	}
+	if got := rowsDump(t, s, `SELECT count(*) AS n, max(seq) AS hi FROM events`); got != "n=10000|hi=15001|\n" {
+		t.Errorf("%q", got)
 	}
 }
 

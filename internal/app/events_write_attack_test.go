@@ -21,7 +21,7 @@ func eventLines(t *testing.T, st *store.Store) []string {
 	var es []review.Event
 	if err := st.View(context.Background(), func(tx *store.Tx) error {
 		var err error
-		es, err = tx.Events(0, store.MaxEventsRead)
+		es, _, err = tx.Events(0, store.MaxEventsRead)
 		return err
 	}); err != nil {
 		t.Fatal(err)
