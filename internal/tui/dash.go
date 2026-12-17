@@ -757,7 +757,8 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		line1 += "  " + right
 	}
 	var meta []string
-	if k.repo > 0 {
+	if c.dash != nil && c.dash.oneRepo() == "" {
+		// The second line has room for the repository the narrow table leaves out.
 		meta = append(meta, c.repoLabel(r.Key, r.Repo))
 	}
 	if r.Author != "" {

@@ -83,6 +83,31 @@ func TestItemLinesViewMarksTheCursorsLines(t *testing.T) {
 	}
 }
 
+// The top line is an item's first, not the second line of one cut off above, with items
+// of 1 and 2 lines and an odd room.
+func TestItemLinesViewStartsOnAnItem(t *testing.T) {
+	t.Parallel()
+	var items itemLines
+	items.add("  a")
+	items.add("  b1", "  b2")
+	items.add("  c1", "  c2")
+	items.add("  d")
+	off := 0
+	got := items.view(&off, 2, 3, 20)
+	if off != 3 || !strings.Contains(ansi.Strip(got[0]), "c1") {
+		t.Errorf("off = %d, lines %q: want the top at item 2's first line", off, got)
+	}
+	var two itemLines
+	for i := range 6 {
+		two.add("  h"+itoa(i), "  m"+itoa(i))
+	}
+	off = 0
+	got = two.view(&off, 3, 7, 20)
+	if off%2 != 0 || !strings.Contains(ansi.Strip(got[0]), "h") {
+		t.Errorf("room 7: off = %d, top %q", off, ansi.Strip(got[0]))
+	}
+}
+
 func TestListRowsTakeTwoLinesWithRoom(t *testing.T) {
 	t.Parallel()
 	m := boardModel(3)

@@ -396,6 +396,10 @@ func (c *CrossModel) render() string {
 	}
 	if sel >= 0 {
 		c.off = scrollSpan(c.off, sel, end, room, len(lines))
+		// The top line is a row's first: not the rest of the row above cut off.
+		for c.off > 0 && c.off < sel && lines[c.off].item >= 0 && lines[c.off].item == lines[c.off-1].item {
+			c.off++
+		}
 	} else {
 		c.off = max(min(c.off, len(lines)-room), 0)
 	}
