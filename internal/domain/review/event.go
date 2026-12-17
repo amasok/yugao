@@ -106,6 +106,15 @@ func ValidEvent(e Event) bool {
 	return false
 }
 
+// EventChange is what a line of an event names of its change (read when the event is):
+// its role and state, its head branch and its pull request's number (0 none).
+type EventChange struct {
+	Role       Role
+	State      State
+	HeadBranch string
+	PRNumber   int
+}
+
 func validEventApproval(a EventApproval) bool {
 	switch a {
 	case EventPublishPR, EventRespondPR, EventMergePR, EventReviewPR, EventEditPR, EventLinkPR:

@@ -76,6 +76,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.ApprovalRecordedOp]("Message"): true,
 	field[readmodel.ApprovalRecordedOp]("Warning"): true,
 	// Fixed values.
+	field[readmodel.EventLine]("Reason"):             true, // failed or held
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
 	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
 	// Arrays of objects, whose fields are above.

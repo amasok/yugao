@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"os"
 
 	"github.com/amasok/yugao/internal/domain/review"
 )
@@ -158,6 +159,69 @@ func (t *ReadTx) MaxEventSeq() (int64, error) {
 		return 0, nil
 	}
 	return s.Int64, nil
+}
+
+// maxEventBranch bounds a head branch read for an event's line (a ref's name).
+const maxEventBranch = 255
+
+// EventChanges are what the lines of events name of the changes ids (those there are):
+// role, state, head branch (cut at 255 characters) and pull request's number. Only those
+// columns are read: no title, body or path.
+func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review.EventChange, error) {
+	out := map[review.ChangeID]review.EventChange{}
+	const batch = 200
+	for start := 0; start < len(ids); start += batch {
+		part := ids[start:min(start+batch, len(ids))]
+		args := make([]any, len(part))
+		marks := make([]byte, 0, 2*len(part))
+		for i, id := range part {
+			args[i] = string(id)
+			if i > 0 {
+				marks = append(marks, ',')
+			}
+			marks = append(marks, '?')
+		}
+		rows, err := t.tx.QueryContext(t.ctx, `SELECT `+txt("id", "40")+`, `+txt("role", "16")+`, `+txt("state", "16")+`, `+
+			txt("head_branch", "256")+`, CASE WHEN typeof(pr_number) = 'integer' THEN pr_number END
+  FROM changes WHERE id IN (`+string(marks)+`)`, args...)
+		if err != nil {
+			return nil, err
+		}
+		for rows.Next() {
+			var id, role, state, head string
+			var pr sql.NullInt64
+			if err := rows.Scan(&id, &role, &state, &head, &pr); err != nil {
+				rows.Close()
+				return nil, err
+			}
+			cid, err := changeID(id)
+			if err != nil {
+				continue
+			}
+			c := review.EventChange{Role: review.Role(role), State: review.State(state)}
+			if len(head) <= maxEventBranch {
+				c.HeadBranch = head
+			}
+			if pr.Valid && pr.Int64 > 0 && pr.Int64 <= 1<<31-1 {
+				c.PRNumber = int(pr.Int64)
+			}
+			out[cid] = c
+		}
+		err = rows.Err()
+		rows.Close()
+		if err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+// Replaced reports whether the store's file is no longer the one opened (removed, or
+// another in its place: a store made again or restored), which this connection would not
+// read.
+func (r *ReadOnly) Replaced() bool {
+	fi, err := os.Stat(r.path)
+	return err != nil || r.fi == nil || !os.SameFile(fi, r.fi)
 }
 
 // DataVersion is SQLite's data_version on the store's one connection: it changes when

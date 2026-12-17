@@ -155,6 +155,7 @@ var errNoRepo = errors.New("yugao mcp: not in a repository")
 // setHome gives srv the faces of its own repository s.
 func setHome(srv *mcpserver.Server, s *wire.Services) {
 	srv.Agent, srv.Status, srv.Approval, srv.ApprovalList = s.Agent(), s.Status, s.Approval, s.ApprovalList
+	srv.Events = s.Events
 }
 
 // mcpRepoBook makes wire.MCPRepos the server's mcpserver.RepoBook.
@@ -182,6 +183,10 @@ func (b mcpRepoBook) List(ctx context.Context) (readmodel.MCPRepos, error) { ret
 
 func (b mcpRepoBook) FolderStatus(ctx context.Context) (*app.Status, error) {
 	return b.m.FolderStatus(ctx)
+}
+
+func (b mcpRepoBook) Events(ctx context.Context, repo string) (*app.Events, error) {
+	return b.m.Events(ctx, repo)
 }
 
 var _ mcpserver.RepoBook = mcpRepoBook{}

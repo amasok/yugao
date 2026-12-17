@@ -29,6 +29,22 @@ func TestOpenApprovalListOnlyReads(t *testing.T) {
 	report(t, approvalListWireProblems(f), "wire.OpenApprovalList reaches past reading the stores")
 }
 
+// eventsWireFile is where wire.OpenEvents and what it builds live (#197): read as the
+// list's.
+const eventsWireFile = "internal/wire/events.go"
+
+func TestOpenEventsOnlyReads(t *testing.T) {
+	root, err := filepath.Abs(filepath.Join("..", ".."))
+	if err != nil {
+		t.Fatal(err)
+	}
+	f, err := parser.ParseFile(token.NewFileSet(), filepath.Join(root, eventsWireFile), nil, parser.SkipObjectResolution)
+	if err != nil {
+		t.Fatal(err)
+	}
+	report(t, approvalListWireProblems(f), "wire.OpenEvents reaches past reading the stores")
+}
+
 // approvalListWireProblems are approvalWireProblems and an import of gitrepo.
 func approvalListWireProblems(f *ast.File) []string {
 	bad := approvalWireProblems(f)

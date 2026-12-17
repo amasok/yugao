@@ -678,6 +678,31 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 	return st, list, nil
 }
 
+// Events is list_events's reader (#197 design.md 4 章): of the repository repo names
+// (the server's own is its own reader), or, with repo "", of every repository allowed.
+// Positions of repositories out of that range are carried, never dropped. No store is
+// made and no git runs.
+func (m *MCPRepos) Events(ctx context.Context, repo string) (*app.Events, error) {
+	if repo == "" {
+		return app.NewEvents(registryEvents{book: allowedBook{m: m}}, app.SystemClock{}), nil
+	}
+	e, f, home, err := m.entry(ctx, repo)
+	if err != nil {
+		return nil, err
+	}
+	if home {
+		return m.home.Events, nil
+	}
+	return app.NewEvents(fixedEvents{entry: eventEntry(e.GitHub, f.Common)}, app.SystemClock{}), nil
+}
+
+// fixedEvents is one store as the events' range.
+type fixedEvents struct{ entry app.EventEntry }
+
+func (f fixedEvents) Load(context.Context) (app.EventStoreSet, error) {
+	return app.EventStoreSet{Entries: []app.EventEntry{f.entry}}, nil
+}
+
 // fixedRegistration is one repository of a known owner/name as the reviews' registration.
 type fixedRegistration struct{ name, github string }
 

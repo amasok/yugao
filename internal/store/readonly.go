@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+	"os"
 	"strings"
 	"time"
 
@@ -21,7 +22,8 @@ type ReadOnly struct {
 	db   *sql.DB
 	conn *sql.Conn // the one connection, its length limit lowered
 	path string
-	o    *opening // how it was opened (the deadline of CrossSummary)
+	o    *opening    // how it was opened (the deadline of CrossSummary)
+	fi   os.FileInfo // the file opened (Replaced); nil when it could not be told
 }
 
 // The bounds of a reading of the cross-repo view (design.md 5.1, 5.2).
@@ -62,7 +64,10 @@ func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*Re
 			return nil, err
 		}
 	}
-	return &ReadOnly{db: db, conn: conn, path: p.path, o: o}, nil
+	// What file the connection reads: the one there now that it has opened it (a store put
+	// in its place after this is told by Replaced).
+	fi, _ := os.Stat(p.path)
+	return &ReadOnly{db: db, conn: conn, path: p.path, o: o, fi: fi}, nil
 }
 
 // Close closes the store.
