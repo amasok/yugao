@@ -99,7 +99,7 @@ func (c *CrossModel) pageMove(key string) int {
 	if len(items) == 0 {
 		return 0
 	}
-	step := pageStep(c.room(c.viewKeys()), key)
+	step := pageStep(c.panelRoom(c.viewKeys()), key)
 	sel := -1
 	for i, l := range lines {
 		if l.item == c.cursor {

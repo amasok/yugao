@@ -272,26 +272,29 @@ func (c *CrossModel) renderWtPick() string {
 	if p.list.More > 0 {
 		tail = append(tail, stDim.Render(tWtMore.N(c.lang, p.list.More, p.list.More)))
 	}
-	room := max(c.room(tWtKeys.In(c.lang))-len(tail), 1)
-	// On a screen with room, a worktree takes 2 lines (#206): its folder, then dim its
-	// branch and what goes with it.
-	tall := tallRows(room)
-	var items itemLines
-	for _, r := range p.list.Rows {
-		var notes []string
-		if p.list.Head != "" && r.Branch == p.list.Head {
-			notes = append(notes, tWtDefault.In(c.lang))
+	// The worktrees in a panel (#209).
+	body := c.inPanel("", tWtKeys.In(c.lang), func(w, room int) []string {
+		room = max(room-len(tail), 1)
+		// On a screen with room, a worktree takes 2 lines (#206): its folder, then dim its
+		// branch and what goes with it.
+		tall := tallRows(room)
+		var items itemLines
+		for _, r := range p.list.Rows {
+			var notes []string
+			if p.list.Head != "" && r.Branch == p.list.Head {
+				notes = append(notes, tWtDefault.In(c.lang))
+			}
+			if n := changes[r.Branch.String()]; n > 0 {
+				notes = append(notes, tWtChanges.N(c.lang, n, n))
+			}
+			if tall {
+				items.add(cut("   "+oneLine(r.Dir.String()), w), metaLine("     ", w, append([]string{oneLine(r.Branch.String())}, notes...)...))
+				continue
+			}
+			items.add(cut("   "+fit(oneLine(r.Dir.String()), 24)+" "+fit(oneLine(r.Branch.String()), 30)+" "+strings.Join(notes, "  "), w))
 		}
-		if n := changes[r.Branch.String()]; n > 0 {
-			notes = append(notes, tWtChanges.N(c.lang, n, n))
-		}
-		if tall {
-			items.add(cut("   "+oneLine(r.Dir.String()), w), metaLine("     ", w, append([]string{oneLine(r.Branch.String())}, notes...)...))
-			continue
-		}
-		items.add(cut("   "+fit(oneLine(r.Dir.String()), 24)+" "+fit(oneLine(r.Branch.String()), 30)+" "+strings.Join(notes, "  "), w))
-	}
-	body := append(items.view(&p.off, p.cursor, room, w), tail...)
+		return append(items.view(&p.off, p.cursor, room, w), tail...)
+	})
 	return c.frame(header, body, tWtKeys.In(c.lang))
 }
 

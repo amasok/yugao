@@ -27,15 +27,9 @@ var (
 // boxMin is the narrowest frame drawn: below it the comments go without one.
 const boxMin = 24
 
-// The tones of a frame, by who wrote the comment.
-var (
-	toneYou    = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	toneAuthor = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
-	toneAgent  = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	toneDraft  = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
-	toneBot    = lipgloss.NewStyle().Faint(true)
-	toneOther  = lipgloss.NewStyle()
-)
+// The tones of a frame, by who wrote the comment: made from the theme's table by setStyles
+// (theme.go, #209), on the panel's ground.
+var toneYou, toneAuthor, toneAgent, toneDraft, toneBot, toneOther lipgloss.Style
 
 // commentBlock is one comment of a thread to draw: its heading, its tone, and its body at
 // a width after an indent.
@@ -55,7 +49,8 @@ type boxKey struct {
 	src   termsafe.Text
 	inner int
 	raw   bool
-	ascii bool // drawn in the ASCII set (#208)
+	ascii bool   // drawn in the ASCII set (#208)
+	theme *theme // on the ground of the theme in use (#209)
 }
 
 // boxCache keeps the framed bodies of the comments drawn lately.
@@ -67,12 +62,14 @@ type boxCache struct {
 // boxCacheLines is how many lines boxCache keeps before it starts again.
 const boxCacheLines = 200_000
 
-// framedBody is b's body padded to inner cells, from the cache when it was drawn (a body
-// raw for want of the Markdown drawn yet is not kept).
-func (m *Model) framedBody(b commentBlock, inner int) []string {
+// framedBody is b's body as the lines inside a box of w cells (panelRow: on the panel's
+// ground, padded), from the cache when it was drawn (a body raw for want of the Markdown
+// drawn yet is not kept).
+func (m *Model) framedBody(b commentBlock, w int) []string {
+	inner := boxInner(w)
 	var key boxKey
 	if b.keep {
-		key = boxKey{src: b.src, inner: inner, raw: m.raw, ascii: gl().ascii}
+		key = boxKey{src: b.src, inner: inner, raw: m.raw, ascii: gl().ascii, theme: th()}
 		if ls, ok := m.boxes.lines[key]; ok {
 			return ls
 		}
@@ -80,7 +77,7 @@ func (m *Model) framedBody(b commentBlock, inner int) []string {
 	body := b.body("", inner)
 	out := make([]string, len(body))
 	for i, l := range body {
-		out[i] = padCells(l, inner)
+		out[i] = panelRow(l, w, true)
 	}
 	if !b.keep {
 		return out
@@ -195,26 +192,17 @@ func (m *Model) blockLines(b commentBlock, w int, selected bool) []string {
 	return m.drawBox(b, w, selected)
 }
 
-// drawBox is b framed in w cells (w >= boxMin): the heading in the top border, the body
-// one cell in from the sides.
+// drawBox is b framed in w cells (w >= boxMin) as a panel (frameLines, #209): the heading
+// in the top border, the body one cell in from the sides on the panel's ground, the frame
+// in the tone of who wrote it.
 func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 	// The frame's border: rounded, or heavy for the comment selected.
 	e, tone := gl().Round, b.tone
 	if selected {
 		e, tone = gl().Heavy, tone.Bold(true)
 	}
-	inner := w - 4
-	head := " " + cut(b.head, w-6) + " "
-	top := tone.Render(e.TopLeft+e.Top) + stHeader.Inherit(b.tone).Render(head) +
-		tone.Render(strings.Repeat(e.Top, max(w-3-cellWidth(head), 0))+e.TopRight)
-	body := m.framedBody(b, inner)
-	out := make([]string, 0, len(body)+2)
-	out = append(out, top)
-	left, right := tone.Render(e.Left), tone.Render(e.Right)
-	for _, l := range body {
-		out = append(out, left+" "+l+" "+right)
-	}
-	return append(out, tone.Render(e.BottomLeft+strings.Repeat(e.Bottom, w-2)+e.BottomRight))
+	rows := m.framedBody(b, w)
+	return frameRows(e, tone, stHeader.Inherit(b.tone), b.head, rows, w, len(rows)+2, true)
 }
 
 // boxHead is a comment's heading: its writer's mark and name (@login for GitHub's) from the

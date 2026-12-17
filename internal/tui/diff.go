@@ -373,7 +373,14 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 		bar := threadIndent + shape.bar()
 		head := bar + draft
 		if len(rows) == 0 {
-			head = spread(cut(head, w-cellWidth(right)-2), right, w-1)
+			// The thread's id and state on the right give way to the mark of the draft
+			// (who wrote it, not sent) when both do not fit (#209: the diff's panel is
+			// narrower than the screen).
+			r := right
+			if cellWidth(head)+cellWidth(right)+2 > w-1 {
+				r = ""
+			}
+			head = spread(cut(head, w-cellWidth(r)-2), r, w-1)
 		}
 		rows = add(rows, shape, len(rows) == 0, head)
 		for _, line := range wrap(r.Body, bar+"  ", w-1) {
@@ -451,12 +458,11 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 			msg = " 差分がありません"
 		}
 		d.noteTree(m.treeWidth(w))
-		if d.treeW > 0 {
-			return m.besideTree([]string{msg}, d.treeW, room)
-		}
-		return []string{msg}
+		return m.diffPanels([]string{msg}, w, room)
 	}
 	d.noteTree(m.treeWidth(w))
+	rows := room
+	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
 	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
@@ -484,10 +490,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		}
 		body = append(body, s)
 	}
-	if d.treeW > 0 {
-		return m.besideTree(body, d.treeW, room)
-	}
-	return body
+	return m.diffPanels(body, w, rows)
 }
 
 // under are the rows around the cursor, shown above the input of c or C.
@@ -635,7 +638,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	d.build(m)
-	room := m.room(d.keys(m))
+	room := m.diffRoom(max(m.width, 20), m.frameRoom(d.keys(m)))
 	switch s {
 	case "q":
 		m.pop()

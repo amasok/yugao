@@ -829,7 +829,7 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 
 func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(rv.thread)
-	page := m.room(m.respKeys(th))
+	page := m.frameRoom(m.respKeys(th))
 	half := max(page/2, 1)
 	// Side by side, the fix's side scrolls on its own when it is the section chosen.
 	wide := max(m.width, 20) >= respWide

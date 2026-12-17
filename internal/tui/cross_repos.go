@@ -227,7 +227,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 			add("  "+stDim.Render(tRowFolded.N(c.lang, hidden, hidden)), &crossItem{kind: itemFold})
 		}
 	}
-	if tallRows(c.room(c.viewKeys())) {
+	if tallRows(c.panelRoom(c.viewKeys())) {
 		for _, s := range rows {
 			add(cut("  "+fit(labelOf(labels, s.Key, s.Name), nw)+"  "+c.ownWords(s), w), &crossItem{kind: itemRepo, repo: s.Key})
 			var meta []string

@@ -92,10 +92,20 @@ func (t *tabsView) help(m *Model) []string {
 const tabsHead = 2
 
 func (t *tabsView) lines(m *Model, w, room int) []string {
-	if t.cur == tabDiff && m.convPane {
-		return append(t.bar(m, w), m.withConvPane(t.diff, w, max(room-tabsHead, 1))...)
+	room = max(room-tabsHead, 1)
+	switch t.cur {
+	case tabDiff:
+		if m.convPane {
+			return append(t.bar(m, w), m.withConvPane(t.diff, w, room)...)
+		}
+	case tabOverview, tabSpec, tabAgent:
+		// The tab's view in a panel titled with the tab's name (#209); the diff and the
+		// comments draw their panels themselves.
+		return append(t.bar(m, w), inPanel(tabNames[t.cur].In(m.lang), w, room, true, func(w, room int) []string {
+			return t.inner().lines(m, w, room)
+		})...)
 	}
-	return append(t.bar(m, w), t.inner().lines(m, w, max(room-tabsHead, 1))...)
+	return append(t.bar(m, w), t.inner().lines(m, w, room)...)
 }
 
 // under is the diff's rows kept in sight under the input (none on the overview's tab).

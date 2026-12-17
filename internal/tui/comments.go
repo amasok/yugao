@@ -673,7 +673,7 @@ func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 func (c *commentsTab) pageTarget(m *Model, key string) int {
 	room := c.room
 	if room <= 0 {
-		room = m.room(c.keys(m))
+		room = m.frameRoom(c.keys(m))
 	}
 	step := pageStep(room, key)
 	entries := c.entries(m)

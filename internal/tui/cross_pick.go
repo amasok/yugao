@@ -26,6 +26,7 @@ type regPickState struct {
 	filter    string
 	filtering bool
 	saving    bool
+	page      int // the rows the last drawing had room for (0 before one)
 }
 
 func (c *CrossModel) openPick() tea.Cmd {
@@ -172,6 +173,9 @@ func (p *regPickState) toggle(rows []app.Candidate) {
 // pickRoom is how many rows of candidates show (renderPick's room when there are rows).
 func (c *CrossModel) pickRoom() int {
 	p := c.pick
+	if p.page > 0 {
+		return p.page // as drawn: the lines of the head and the notes at this width
+	}
 	used := 1 // the line kept free above the tail
 	if p.filtering || p.filter != "" {
 		used++
@@ -182,7 +186,11 @@ func (c *CrossModel) pickRoom() int {
 	if p.truncated {
 		used++
 	}
-	return max(c.room(p.pickKeys())-used, 1)
+	room := max(c.panelRoom(p.pickKeys())-used, 1)
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206), as pickLines draws them
+	}
+	return max(room, 1)
 }
 
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
@@ -234,7 +242,19 @@ func (c *CrossModel) renderPick() string {
 	if p.truncated {
 		tail = append(tail, stDim.Render("   直下が多いので 2,000 件だけ見ました"))
 	}
-	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
+	// The candidates in a panel (#209), the lines above them and the notes below in it.
+	head := body
+	return c.frame(header, c.inPanel("", keys, func(w, room int) []string {
+		return c.pickLines(p, rows, head, tail, nw, w, room)
+	}), keys)
+}
+
+// pickLines are the lines of the screen to register: head (the filter, what is going on),
+// the candidates in rows from p.off with the cursor's whole, then tail (notes) under a
+// rule, in room lines of w cells.
+func (c *CrossModel) pickLines(p *regPickState, rows []app.Candidate, head, tail []string, nw, w, room int) []string {
+	body := head
+	room = max(room-len(body)-len(tail)-1, 1)
 	p.cursor = max(min(p.cursor, len(rows)-1), 0)
 	// On a screen with room, a candidate takes 2 lines (#206): the box and its folder, then
 	// dim its GitHub repository and what is known of it.
@@ -243,6 +263,7 @@ func (c *CrossModel) renderPick() string {
 	if tall {
 		h = 2
 	}
+	p.page = max(room/h, 1) // what the paging keys move (pickRoom)
 	list := uniformView(len(rows), h, &p.off, p.cursor, room, w, true, func(i int) []string {
 		cd := rows[i]
 		box := "[ ]"
@@ -278,7 +299,7 @@ func (c *CrossModel) renderPick() string {
 		body = append(body, rule("", w))
 		body = append(body, tail...)
 	}
-	return c.frame(header, body, keys)
+	return body
 }
 
 // migState is the confirmation before migrating the store of name from version have.

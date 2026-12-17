@@ -28,7 +28,7 @@ var (
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(darkPalette.Select)
 	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
-	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
+	stSendMark = lipgloss.NewStyle().Background(darkPalette.Sent)
 	stWarn     = lipgloss.NewStyle().Foreground(darkPalette.Warn).Bold(true)
 	stErr      = lipgloss.NewStyle().Foreground(darkPalette.Del).Bold(true)
 	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
@@ -476,14 +476,21 @@ func (m *Model) keyLines(keys string) []string {
 	return lines
 }
 
-// room is how many body lines frame has room for with keys.
-func (m *Model) room(keys string) int {
+// frameRoom is how many body lines frame has room for with keys.
+func (m *Model) frameRoom(keys string) int {
 	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
+}
+
+// room is how many lines a screen's lines have with keys: those inside the panel the body
+// is put in (#209, renderView). The screens that are not in one (the diff, the comments'
+// list, a thread, a response) take frameRoom.
+func (m *Model) room(keys string) int {
+	return panelRoom(max(m.width, 20), m.frameRoom(keys))
 }
 
 func (m *Model) render() string {
 	if m.wk != nil {
-		header, body, keys, st, bad := m.wk.view(max(m.width, 20), m.room)
+		header, body, keys, st, bad := m.wk.view(max(m.width, 20), m.frameRoom)
 		status, isErr, confirm := m.status, m.isErr, m.confirm
 		m.status, m.isErr, m.confirm = st, bad, nil
 		defer func() { m.status, m.isErr, m.confirm = status, isErr, confirm }()

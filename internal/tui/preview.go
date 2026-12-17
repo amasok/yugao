@@ -427,7 +427,7 @@ func (p *previewView) build(m *Model) {
 		p.rows = nil
 		return
 	}
-	w := max(m.width, 20)
+	w := panelInner(max(m.width, 20)) // the preview is drawn in a panel (#209)
 	raw := m.raw
 	p.bw = max(w-5, 10)
 	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.mdTheme()); tk != p.textKey || p.text == nil {

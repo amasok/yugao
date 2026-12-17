@@ -117,7 +117,7 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	m.openThread("th_ghlong00001")
 	rv := m.top().(*responseView)
 	all := rv.respLines(m, *m.findThread(rv.thread), max(m.width, 20))
-	room := m.room(rv.keys(m))
+	room := m.frameRoom(rv.keys(m)) // (not in a panel, #209)
 	// Above the top.
 	for _, k := range []string{"k", "up", "ctrl+u", "ctrl+b", "home"} {
 		keyCmd(m, k)
@@ -188,7 +188,7 @@ func TestAttackThreadScrollEdges(t *testing.T) {
 	}
 	s := screenOf(m)
 	all := m.threadLines(*m.findThread(tv.thread), max(m.width, 20))
-	room := m.room(tv.keys(m))
+	room := m.frameRoom(tv.keys(m)) // (not in a panel, #209)
 	if tv.off != len(all)-room || !strings.Contains(s, "line-59") {
 		t.Errorf("j x500: off %d want %d:\n%s", tv.off, len(all)-room, s)
 	}
