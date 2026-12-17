@@ -360,6 +360,10 @@ func TestDashAttackPagingMovesByPage(t *testing.T) {
 		rpress(c, "2")
 		rows := c.dashRows()
 		page := c.dashPage()
+		// Half of the room at most (a row of 2 lines is 2): two pages never skip a screen.
+		if room := c.dashRoom(); page < 1 || page*2 > max(room, 2) {
+			t.Errorf("h=%d: a page is %d rows in a room of %d", h, page, room)
+		}
 		rpress(c, "home")
 		first := c.dash.cursor(rows)
 		rpress(c, "ctrl+d")
@@ -407,6 +411,10 @@ func TestDashAttackPanelsBottomOnScreen(t *testing.T) {
 					}
 					if bottoms != 1 {
 						t.Errorf("ascii=%v h=%d preview=%v sec %s: %d bottom lines:\n%s", ascii, h, prev, sec, bottoms, plain)
+					}
+					// The legend is the table panel's last line: not cut off by the frame's height.
+					if lg := string([]rune(tDashLegend.In(c.lang))[:5]); !strings.Contains(plain, lg) {
+						t.Errorf("ascii=%v h=%d preview=%v sec %s: the legend %q is not on the screen:\n%s", ascii, h, prev, sec, lg, plain)
 					}
 					if len(lines) > h {
 						t.Errorf("ascii=%v h=%d sec %s: %d lines", ascii, h, sec, len(lines))
