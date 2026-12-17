@@ -60,7 +60,7 @@ func TestAttackRegisterEvilTextsNeverReachScreen(t *testing.T) {
 	c := regModel(f, &ran, nil)
 	typeKeys(c, "a")
 	typeText(c, "acme"+evil)
-	noEscape(t, "input", c.render())
+	noEscape(t, "input", c.View().Content)
 	if strings.ContainsAny(c.ghReg.input, "\x1b\x07‮") {
 		t.Fatalf("the input holds a control character: %q", c.ghReg.input)
 	}
@@ -68,16 +68,16 @@ func TestAttackRegisterEvilTextsNeverReachScreen(t *testing.T) {
 	typeText(c, "")
 	c.ghReg.input = "acme"
 	typeKeys(c, "enter")
-	noEscape(t, "list", c.render())
+	noEscape(t, "list", c.View().Content)
 	typeKeys(c, " ", "j", " ", "enter")
-	noEscape(t, "after enter", c.render())
+	noEscape(t, "after enter", c.View().Content)
 	// A failing search whose message is hostile.
 	f.searchErr = errors.New("boom" + evil)
 	c2 := regModel(f, &ran, nil)
 	typeKeys(c2, "a")
 	typeText(c2, "acme")
 	typeKeys(c2, "enter")
-	noEscape(t, "search error", c2.render())
+	noEscape(t, "search error", c2.View().Content)
 	noEscape(t, "search error status", c2.status)
 	// A plan error and a ghq failure that are hostile.
 	f2 := &fakeRepoReg{repos: []readmodel.OwnerRepo{{GitHub: termsafe.VisibleText("acme/web")}},
@@ -86,9 +86,9 @@ func TestAttackRegisterEvilTextsNeverReachScreen(t *testing.T) {
 	typeKeys(c3, "a")
 	typeText(c3, "acme")
 	typeKeys(c3, "enter", " ", "enter")
-	noEscape(t, "plan error", c3.render())
+	noEscape(t, "plan error", c3.View().Content)
 	typeKeys(c3, "y")
-	noEscape(t, "refused", c3.render()+c3.status)
+	noEscape(t, "refused", c3.View().Content+c3.status)
 }
 
 // The owner's input takes at most maxOwnerInput characters, whatever is pasted.
@@ -253,7 +253,7 @@ func TestAttackRegisterTwoPlacesAsksAndEscWritesNothing(t *testing.T) {
 	typeText(c, "acme")
 	typeKeys(c, "enter", " ", "enter")
 	if c.places == nil {
-		t.Fatalf("no choice of places:\n%s", c.render())
+		t.Fatalf("no choice of places:\n%s", c.View().Content)
 	}
 	typeKeys(c, "esc")
 	if len(f.written) != 0 || c.places != nil {
@@ -410,7 +410,7 @@ func enterOnStatus(t *testing.T, c *CrossModel) {
 			return
 		}
 	}
-	t.Fatalf("no status row:\n%s", c.render())
+	t.Fatalf("no status row:\n%s", c.View().Content)
 }
 
 // Found in one place: asked; n writes nothing, y writes the place.
@@ -454,7 +454,7 @@ func TestAttackRowNotFoundAsksGet(t *testing.T) {
 	c := missingRowModel(t, f, &ran)
 	enterOnStatus(t, c)
 	if c.getAsk == nil || !c.getAsk.row {
-		t.Fatalf("no confirmation:\n%s", c.render())
+		t.Fatalf("no confirmation:\n%s", c.View().Content)
 	}
 	typeKeys(c, "r")
 	if c.getAsk == nil || len(f.written) != 0 || len(ran) != 0 {
@@ -496,7 +496,7 @@ func TestAttackRowTwoPlacesAndUnreadable(t *testing.T) {
 	c := missingRowModel(t, f, &ran)
 	enterOnStatus(t, c)
 	if c.places == nil {
-		t.Fatalf("no choice:\n%s", c.render())
+		t.Fatalf("no choice:\n%s", c.View().Content)
 	}
 	typeKeys(c, "esc")
 	if len(f.found) != 0 {
@@ -508,7 +508,7 @@ func TestAttackRowTwoPlacesAndUnreadable(t *testing.T) {
 	if c2.confirm != nil || c2.getAsk != nil || !c2.isErr {
 		t.Fatalf("unreadable: confirm %v getAsk %v isErr %v", c2.confirm, c2.getAsk, c2.isErr)
 	}
-	noEscape(t, "status", c2.status+c2.render())
+	noEscape(t, "status", c2.status+c2.View().Content)
 }
 
 // A late answer of the row's lookup after the repository's screen was entered is dropped.
@@ -576,7 +576,7 @@ func TestAttackRegisterScreensFit80x24Long(t *testing.T) {
 	typeKeys(c, "enter")
 	typeKeys(c, "enter")
 	if c.getAsk == nil {
-		t.Fatalf("no confirmation:\n%s", c.render())
+		t.Fatalf("no confirmation:\n%s", c.View().Content)
 	}
 	check("confirmation of 30")
 	typeKeys(c, "n")

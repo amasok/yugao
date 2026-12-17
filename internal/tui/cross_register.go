@@ -897,7 +897,7 @@ func (c *CrossModel) renderGh() string {
 	keys := c.ghKeys()
 	cursor := ""
 	if !g.list {
-		cursor = "▏"
+		cursor = caretBar
 	}
 	owner := tGhOwner.F(c.lang, g.input+cursor)
 	if g.got != nil && g.loading == "" {
@@ -912,7 +912,7 @@ func (c *CrossModel) renderGh() string {
 	if g.filtering || g.filter != "" {
 		fc := ""
 		if g.filtering {
-			fc = "▏"
+			fc = caretBar
 		}
 		body = append(body, " / "+g.filter+fc)
 	}

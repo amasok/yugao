@@ -827,7 +827,5 @@ func (m *Model) track(cmd tea.Cmd) tea.Cmd {
 
 // View draws the screen.
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
-	v.AltScreen = true
-	return v
+	return screenView(m.render())
 }

@@ -193,12 +193,7 @@ func (m *Model) openAsk(want review.RequestKind) tea.Cmd {
 			return nil
 		}
 	}
-	ta := textarea.New()
-	ta.ShowLineNumbers = false
-	ta.Prompt = "┃ "
-	ta.MaxHeight = 0
-	ta.MaxWidth = 0
-	ta.CharLimit = 0
+	ta := newTextarea()
 	ta.SetHeight(3)
 	ta.SetWidth(max(m.width-4, 10))
 	ta.Blur()
@@ -340,7 +335,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	out = append(out, "")
 	head(tAskNote, askNote)
 	v.ta.SetWidth(max(w-4, 10))
-	out = append(out, strings.Split(v.ta.View(), "\n")...)
+	out = append(out, strings.Split(taView(&v.ta), "\n")...)
 	return append(out, "", stDim.Render(cut(" "+tAskWhere.In(l), w)))
 }
 
