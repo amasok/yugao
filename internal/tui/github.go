@@ -223,7 +223,7 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 				s += " (新しいスレッド " + itoa(res.NewThreads) + "・コメント " + itoa(res.NewComments) + ")"
 			}
 			for _, w := range res.Warnings {
-				s += " ─ " + termsafe.String(w)
+				s += " " + gl().Rule + " " + termsafe.String(w)
 			}
 			m.setStatus(s)
 		}
@@ -408,7 +408,7 @@ func ghMark(th readmodel.Thread) string {
 	case th.State == "resolved":
 		return "✓"
 	}
-	return "○"
+	return gl().Other
 }
 
 // ghThreadLine is one GitHub thread in the overview's list.
@@ -446,9 +446,9 @@ func ghResponseWords(th readmodel.Thread) string {
 		parts = append(parts, "GitHub の下書きのレビューから消えました")
 	}
 	if r := th.Draft(); r != nil {
-		s := "● あなたの下書き"
+		s := gl().New + " あなたの下書き"
 		if r.AuthorKind == "agent" {
-			s = "◆ 返信の下書き"
+			s = gl().Agent + " 返信の下書き"
 		}
 		if r.Picked {
 			s += " ✓送る"
@@ -604,10 +604,10 @@ func (m *Model) ghLines(w int) []string {
 	m.gh.init()
 	title := "GitHub"
 	if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-		title += " ─ 取り込んだ " + ago(now, ov.PR.SyncedAt)
+		title += " " + gl().Rule + " 取り込んだ " + ago(now, ov.PR.SyncedAt)
 	}
 	if m.gh.syncing[ov.ID] {
-		title += " ─ 取り込み中…"
+		title += " " + gl().Rule + " 取り込み中" + gl().Ellipsis
 	}
 	body = append(body, rule(title, w))
 	if line := m.paste[ov.ID]; line != "" {

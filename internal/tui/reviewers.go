@@ -99,7 +99,7 @@ func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
 func sourceMark(source string) string {
 	switch source {
 	case readmodel.SourceAgent:
-		return "◆ agent の案"
+		return gl().Agent + " agent の案"
 	case readmodel.SourceSettings:
 		return "設定"
 	case readmodel.SourceEarlier:

@@ -101,7 +101,7 @@ func (lv *linkView) title(m *Model) string {
 	if lv.reasons != nil {
 		where := ""
 		if m.ov != nil && m.ov.LinkProposal != nil {
-			where = " ─ PR #" + itoa(m.ov.LinkProposal.PRNumber)
+			where = " " + gl().Rule + " PR #" + itoa(m.ov.LinkProposal.PRNumber)
 		}
 		return "PR を取り込めません (link_pr)" + where
 	}

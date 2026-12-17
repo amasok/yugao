@@ -254,7 +254,7 @@ func (t *openspecTab) treeLines(m *Model, w, room int) []string {
 	for i, r := range rows {
 		line := t.rowLine(m, r, w)
 		if i == t.cur && t.focus {
-			line = stDim.Render(cut("▌"+strings.TrimPrefix(ansi.Strip(line), " "), w))
+			line = stDim.Render(cut(gl().Bar+strings.TrimPrefix(ansi.Strip(line), " "), w))
 		}
 		items.add(line)
 	}
@@ -372,7 +372,7 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 			body = append(body, stDim.Render(cut(" "+tSpecCut.In(m.lang), w)))
 		}
 	}
-	head = append(head, stDim.Render(strings.Repeat("─", max(w, 1))))
+	head = append(head, stDim.Render(strings.Repeat(gl().Rule, max(w, 1))))
 	bodyRoom := max(room-len(head), 1)
 	t.coff = max(min(t.coff, len(body)-bodyRoom), 0)
 	end := min(t.coff+bodyRoom, len(body))

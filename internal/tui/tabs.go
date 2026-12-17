@@ -219,7 +219,7 @@ func (t *tabsView) bar(m *Model, w int) []string {
 	}
 	sep := " "
 	if wide {
-		sep = stDim.Render(" │ ")
+		sep = stDim.Render(" " + gl().Sep + " ")
 	}
 	left := " " + strings.Join(parts, sep)
 	hint := tTabsHintTiny.In(m.lang)

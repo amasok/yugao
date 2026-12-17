@@ -505,8 +505,8 @@ func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int
 func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) []string {
 	l := c.lang
 	band := func(s string) string {
-		t := cut(" ── "+s+" ", w)
-		return t + strings.Repeat("─", max(w-ansi.StringWidth(t), 0))
+		t := cut(" "+gl().Rule+gl().Rule+" "+s+" ", w)
+		return t + strings.Repeat(gl().Rule, max(w-ansi.StringWidth(t), 0))
 	}
 	where := c.repoLabel(r.Key, r.Repo)
 	if r.Number > 0 {
@@ -518,7 +518,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		if q == nil {
 			return []string{" ?"}
 		}
-		parts := []string{"◆ " + reqKindWord(l, q.Kind) + " " + where}
+		parts := []string{gl().Agent + " " + reqKindWord(l, q.Kind) + " " + where}
 		if a := ago(now, q.CreatedAt); a != "" {
 			parts = append(parts, a)
 		}
@@ -576,7 +576,7 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 		case "pushed":
 			st = tDashResFixPushed.In(l)
 		}
-		head := "   ◆ " + tDashResFix.In(l) + " " + shortOID(it.OID) + " ・ " + oneLine(it.Path)
+		head := "   " + gl().Agent + " " + tDashResFix.In(l) + " " + shortOID(it.OID) + " ・ " + oneLine(it.Path)
 		lines := []string{spreadCut(head, st, w)}
 		if it.Body != "" {
 			lines = append(lines, cut("     "+tDashResFixWord.F(l, oneLine(it.Body)), w))
@@ -620,7 +620,7 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 			head += " " + oneLine(it.Author)
 		}
 		head += "「" + oneLine(it.Said) + "」"
-		body := "     ┃ " + mark + " " + what + " " + oneLine(it.Body)
+		body := "     " + gl().SepFocus + " " + mark + " " + what + " " + oneLine(it.Body)
 		return []string{cut(head, w), spreadCut(body, st, w)}
 	}
 	s := "   " + mark + " " + what

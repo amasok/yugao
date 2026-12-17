@@ -129,7 +129,7 @@ func (m *Model) theirsLines(w int) []string {
 			who = " (外の人)"
 		}
 	}
-	out := []string{cut(" ○ PR #"+itoa(ov.PRNumber)+"  作った人 "+author+who, w)}
+	out := []string{cut(" "+gl().Other+" PR #"+itoa(ov.PRNumber)+"  作った人 "+author+who, w)}
 	if ov.PRURL != "" {
 		out = append(out, cut("   ⟨"+oneLine(ov.PRURL)+"⟩", w))
 	}

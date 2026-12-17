@@ -731,7 +731,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	room := max(h-len(head)-2, 1)
 	ss.toff = max(min(ss.toff, len(body)-room), 0)
 	end := min(ss.toff+room, len(body))
-	head = append(head, rule(tSendText.In(m.lang)+" ─ "+shown+" ─ "+tSendTextRange.F(m.lang, min(ss.toff+1, len(body)), end, len(body)), w))
+	head = append(head, rule(tSendText.In(m.lang)+" "+gl().Rule+" "+shown+" "+gl().Rule+" "+tSendTextRange.F(m.lang, min(ss.toff+1, len(body)), end, len(body)), w))
 	// The bar: where the lines on show are among all of them.
 	thumbFrom, thumbTo := 0, room
 	if len(body) > room {

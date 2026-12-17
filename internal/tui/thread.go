@@ -144,7 +144,7 @@ func (m *Model) codeLines(th readmodel.Thread, w int) []string {
 				}
 				mark := "  "
 				if n >= a.Current.StartLine {
-					mark = "▌ "
+					mark = gl().Bar + " "
 				}
 				sign := " "
 				switch l.Kind {

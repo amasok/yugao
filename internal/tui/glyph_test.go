@@ -99,6 +99,63 @@ func TestASCIIGlyphsMainScreens(t *testing.T) {
 	}
 }
 
+// noCurrentGlyph fails when s has a glyph of the current set: the parts below are looked at
+// as they come out, before the frame's cut or screenView would put them in the set.
+func noCurrentGlyph(t *testing.T, name string, s string) {
+	t.Helper()
+	for u := range glyphASCII {
+		if strings.Contains(s, u) {
+			t.Errorf("%s has %q: %q", name, u, ansi.Strip(s))
+		}
+	}
+}
+
+// The parts that draw the frames, the rules, the bars and the marks take them from the set
+// in use.
+func TestASCIIGlyphsParts(t *testing.T) {
+	inASCII(t)
+	ths := glyphThreads()
+	m, _, _ := comModel(t, 80, 40, ths...)
+	m.raw = true
+	b := m.commentBlocks(ths[0])[0]
+	heavy := strings.Join(m.drawBox(b, 60, true), "\n")
+	round := strings.Join(m.drawBox(b, 60, false), "\n")
+	if !strings.HasPrefix(ansi.Strip(heavy), "+=") || !strings.HasPrefix(ansi.Strip(round), ".-") {
+		t.Errorf("frames:\n%s\n%s", ansi.Strip(heavy), ansi.Strip(round))
+	}
+	noCurrentGlyph(t, "the selected frame", heavy)
+	noCurrentGlyph(t, "a frame", round)
+
+	d := diffModel(treeFiles(), ths...)
+	noCurrentGlyph(t, "the tree's edge", strings.Join(d.besideTree([]string{"x", "y"}, 20, 4), "\n"))
+	d.dview.treeFocus = true
+	noCurrentGlyph(t, "the tree's edge with the keys", strings.Join(d.besideTree([]string{"x"}, 20, 4), "\n"))
+
+	text := "a … → ● ─ │ ◆"
+	for name, s := range map[string]string{
+		"fit":          fit(text, 40),
+		"fit cut":      fit(text, 6),
+		"cut":          cut(text, 6),
+		"padCells":     padCells(text, 40),
+		"padCells cut": padCells(text, 6),
+		"fitStyled":    fitStyled(text, 6),
+		"spread":       spread(text, text, 60),
+		"rule":         rule(text, 40),
+		"selLine":      selLine("  "+text, 40, true),
+		"sideBySide":   strings.Join(sideBySide([]string{text}, []string{text}, 20, 20, 2), "\n"),
+		"statusMarks":  statusMarks(readmodel.Thread{Status: []string{"new", "waiting", "fixed"}}),
+		"dashTalk":     dashTalk(i18n.Ja, readmodel.DashRow{Kind: readmodel.DashTheirs, ChangeID: "chg_x", States: readmodel.ThreadStateCounts{New: 1, Waiting: 2}, Proposals: 1}),
+		"bars":         shapeDraft.bar() + shapeSent.bar() + shapeProposal.bar(),
+		"renderRow":    renderRow(row{kind: rowInfo, text: text}, true, false, 40),
+		"renderPRow":   renderPRow(prow{kind: prBlock, mark: markAdd, text: text}, true, 40),
+		"bar":          bar(1, 3, 6),
+		"askPicked":    askPicked(),
+		"who":          who(ths[0].Comments[0]) + who(ths[1].Comments[0]) + who(ths[1].Comments[1]),
+	} {
+		noCurrentGlyph(t, name, s)
+	}
+}
+
 // Text that is cut keeps to its width in the ASCII set, its … become "..." first.
 func TestASCIIGlyphsCut(t *testing.T) {
 	inASCII(t)

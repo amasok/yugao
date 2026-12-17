@@ -496,6 +496,7 @@ var serialTests = map[string]map[string]string{
 		// The glyphs in use are the process's (one terminal, #208).
 		"TestASCIIGlyphsMainScreens":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsCut":                  "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsParts":                "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphProbe":                      "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsMoreScreens":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsFrameEdgesAlign":      "useASCIIGlyphs: the process's set of glyphs",
