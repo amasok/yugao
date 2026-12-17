@@ -34,6 +34,7 @@ func lineKinds(ls []readmodel.EventLine) []string {
 }
 
 func TestDiffReviewsFirstReadingIsTheBase(t *testing.T) {
+	t.Parallel()
 	cur := othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "direct"), otherPR("acme/api", 2, "none")},
 		[]readmodel.MinePR{{Scope: "acme/api", Number: 3, Reviews: 1}}, "acme/api")
 	lines, _ := diffReviews(newSeenSet(), cur)
@@ -43,6 +44,7 @@ func TestDiffReviewsFirstReadingIsTheBase(t *testing.T) {
 }
 
 func TestDiffReviewsNewOnes(t *testing.T) {
+	t.Parallel()
 	base := othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "none")},
 		[]readmodel.MinePR{{Scope: "acme/api", Number: 3, Reviews: 1, Comments: 1}}, "acme/api")
 	_, seen := diffReviews(newSeenSet(), base)
@@ -68,6 +70,7 @@ func TestDiffReviewsNewOnes(t *testing.T) {
 }
 
 func TestDiffReviewsPartialReadingsCarry(t *testing.T) {
+	t.Parallel()
 	base := othersOf([]readmodel.OtherPR{otherPR("acme/api", 7, "direct")}, nil, "acme/api")
 	_, seen := diffReviews(newSeenSet(), base)
 	partials := map[string]readmodel.Others{
@@ -102,6 +105,7 @@ func TestDiffReviewsPartialReadingsCarry(t *testing.T) {
 }
 
 func TestDiffReviewsBoundsLinesAndTexts(t *testing.T) {
+	t.Parallel()
 	_, seen := diffReviews(newSeenSet(), othersOf(nil, nil, "acme/api"))
 	var prs []readmodel.OtherPR
 	for i := 1; i <= 130; i++ {
@@ -120,6 +124,7 @@ func TestDiffReviewsBoundsLinesAndTexts(t *testing.T) {
 }
 
 func TestReviewsInterval(t *testing.T) {
+	t.Parallel()
 	if got := reviewsInterval(5*time.Minute, 3); got != 12*time.Minute {
 		t.Errorf("3 queries: %v", got)
 	}
@@ -180,6 +185,7 @@ type fixedClock struct{ t time.Time }
 func (c fixedClock) Now() time.Time { return c.t }
 
 func TestReviewsWatchIntervalLine(t *testing.T) {
+	t.Parallel()
 	ok := func() (readmodel.Others, error) { return othersOf(nil, nil, "acme/api"), nil }
 	src := &fakeReviewsSource{queries: []int{3, 3, 3, 4}, reads: []func() (readmodel.Others, error){ok}}
 	lines, slept := runWatch(t, src, 4)
@@ -195,6 +201,7 @@ func TestReviewsWatchIntervalLine(t *testing.T) {
 }
 
 func TestReviewsWatchWaitsOnce(t *testing.T) {
+	t.Parallel()
 	limited := func() (readmodel.Others, error) {
 		return readmodel.Others{}, &AgentLimitError{RetryAfter: 30 * time.Minute}
 	}
@@ -209,6 +216,7 @@ func TestReviewsWatchWaitsOnce(t *testing.T) {
 }
 
 func TestReviewsWatchOtherErrorsWarn(t *testing.T) {
+	t.Parallel()
 	bad := func() (readmodel.Others, error) { return readmodel.Others{}, errors.New("bad credentials") }
 	src := &fakeReviewsSource{queries: []int{1}, reads: []func() (readmodel.Others, error){bad}}
 	ctx, cancel := context.WithCancel(context.Background())
@@ -227,5 +235,66 @@ func TestReviewsWatchOtherErrorsWarn(t *testing.T) {
 	_ = w.Run(ctx, func(l readmodel.EventLine) error { lines = append(lines, l); return nil }, func(t termsafe.Text) { warned = append(warned, t) })
 	if len(lines) != 0 || len(warned) != 1 {
 		t.Fatalf("lines %v, warned %v", lineKinds(lines), warned)
+	}
+}
+
+// PRs cut at the reading's bound (500) are not taken out: an old one coming back into
+// the reading is not "opened" again.
+func TestDiffReviewsCutAtTheBoundCarries(t *testing.T) {
+	t.Parallel()
+	_, seen := diffReviews(newSeenSet(), othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "none"), otherPR("acme/api", 2, "none")}, nil, "acme/api"))
+	cut := othersOf([]readmodel.OtherPR{otherPR("acme/api", 2, "none")}, nil, "acme/api")
+	cut.PRsCut = true
+	_, seen = diffReviews(seen, cut)
+	back := othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "none"), otherPR("acme/api", 2, "none")}, nil, "acme/api")
+	if lines, _ := diffReviews(seen, back); len(lines) != 0 {
+		t.Fatalf("came back as %v", lineKinds(lines))
+	}
+}
+
+// One owner's searches failing do not stop the requests of another owner's pull requests
+// already open; an owner whose searches were never read whole is only taken in.
+func TestDiffReviewsSearchesByOwner(t *testing.T) {
+	t.Parallel()
+	read := func(failing string, prs ...readmodel.OtherPR) readmodel.Others {
+		o := othersOf(prs, nil, "acme/api", "octo/web")
+		if failing != "" {
+			o.DirectNote = "x"
+			o.SearchPartial = map[string]bool{failing: true}
+		}
+		return o
+	}
+	// octo's searches fail from the start; acme's are read whole.
+	_, seen := diffReviews(newSeenSet(), read("octo", otherPR("acme/api", 5, "none"), otherPR("octo/web", 7, "direct")))
+	lines, seen := diffReviews(seen, read("octo", otherPR("acme/api", 5, "direct"), otherPR("octo/web", 7, "direct")))
+	if got := strings.Join(lineKinds(lines), ","); got != "review_requested" || lines[0].Repo != "acme/api" {
+		t.Fatalf("lines = %s %+v", got, lines)
+	}
+	// octo's searches read whole at last: its request seen before is the base, not new.
+	if lines, _ := diffReviews(seen, read("", otherPR("acme/api", 5, "direct"), otherPR("octo/web", 7, "direct"))); len(lines) != 0 {
+		t.Fatalf("octo's base printed: %v", lineKinds(lines))
+	}
+}
+
+// A team asked whose name is not known: to "team" without a team.
+func TestDiffReviewsTeamUnknown(t *testing.T) {
+	t.Parallel()
+	_, seen := diffReviews(newSeenSet(), othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "none")}, nil, "acme/api"))
+	p := otherPR("acme/api", 1, "team")
+	p.Teams = []termsafe.Text{"acme/someone-elses"}
+	lines, _ := diffReviews(seen, othersOf([]readmodel.OtherPR{p}, nil, "acme/api"))
+	if len(lines) != 1 || lines[0].To != "team" || lines[0].Team != "" {
+		t.Fatalf("lines = %+v", lines)
+	}
+}
+
+// A repository no longer registered is forgotten.
+func TestDiffReviewsForgetsRepositoriesGone(t *testing.T) {
+	t.Parallel()
+	_, seen := diffReviews(newSeenSet(), othersOf([]readmodel.OtherPR{otherPR("acme/api", 1, "direct")},
+		[]readmodel.MinePR{{Scope: "acme/api", Number: 2}}, "acme/api", "acme/web"))
+	_, seen = diffReviews(seen, othersOf(nil, nil, "acme/web"))
+	if len(seen.opened)+len(seen.asked)+len(seen.mine) != 0 || seen.repos["acme/api"] {
+		t.Fatalf("seen = %+v", seen)
 	}
 }

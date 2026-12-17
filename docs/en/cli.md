@@ -357,7 +357,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # also watch GitHub's n
 | Item | Behavior |
 |---|---|
 | Range | As `approval list`: outside a repository, every repository of the global registration; inside one, that repository only. A repository is known by its registration's `owner/name`. One registered twice, one without `owner/name` and a repository not registered are not read; a line on standard error says so |
-| What it reads | Each repository's store, opened only to read: never made, migrated or written. git only to find where it runs. It does not ask GitHub. A store of another version is not read (a line on standard error; with `--follow`, it is read from the next look once its version fits) |
+| What it reads | Each repository's store, opened only to read: never made, migrated or written. git only to find where it runs. It does not ask GitHub (but with `--reviews`). A store of another version is not read (a line on standard error; with `--follow`, it is read from the next look once its version fits) |
 | `--follow` | Looks at the stores every second and prints the events added. A store made again is opened again and followed. The registration is read again every 10 seconds |
 | Output | Each line is written out at once |
 | `--reviews` | Only with `--follow`. Also watches GitHub's news ("Watching GitHub" below) |
@@ -408,7 +408,9 @@ The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` 
 {"v":1,"kind":"my_pr_activity","at":"2026-12-16T09:12:00Z","repo":"acme/api","number":61,"title":"Cap webhook retry","reviews":1,"comments":2,"summary":"your pull request: 1 more reviews, 2 more comments"}
 ```
 
-- The limits are `status --reviews`'s: the same range once a minute, and 30 queries an hour together with the agents' readings. The watch takes at most half of them (15) an hour. A reading takes `1 + (the repositories / 10, rounded up) + the owners` queries, so with one repository of one owner the interval is made 12 minutes (an `interval` line says so).
+- The limits are `status --reviews`'s: the same range once a minute, and 30 queries an hour together with the agents' readings. The watch takes at most half of them (15) an hour. A reading takes `1 + (the repositories / 10, rounded up) + the owners` queries, so with one repository of one owner the interval is made 12 minutes (an `interval` line says so). Two `--follow --reviews` running at once take the whole limit between them: run only one.
+- `wait`'s `retry_after_sec` is the seconds until GitHub is read again (the limit's wait or the interval, the longer).
+- `review_requested`'s `team` is there only when the team asked that you are in is known.
 - GitHub's lines have no cursor and are kept in no store. What was seen is kept only in the process's memory, so **stopped and started again, it does not print GitHub's news of the time between**. To have the list of now when you start again, read `yugao status --reviews --json` once.
 - A pull request that comes back after a reading that read only part (an owner cut for the queries, a search that failed, more than 100 results) is not printed again.
 - `title`, `author` and `team` come from GitHub: terminal controls are removed, they are folded into one line and cut to 200 bytes (title) and 100 bytes (names). The bodies of pull requests and what reviews and comments say are never read (the counts only).

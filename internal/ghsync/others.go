@@ -236,6 +236,19 @@ func (i *Importer) readSearches(ctx context.Context, c *github.Client, rd *other
 		rd.takeSearch(d, rd.direct, &rd.directOK, &rd.out.DirectErr, &rd.out.DirectScopes, &rd.out.DirectMore)
 		rd.takeSearch(a, rd.anyAsked, &rd.anyOK, &rd.out.TeamErr, &rd.out.TeamScopes, &rd.out.TeamMore)
 		rd.takeMineSearch(m)
+		lo := strings.ToLower(owner)
+		if d.Err != "" || a.Err != "" || d.Count > len(d.Pulls) || a.Count > len(a.Pulls) {
+			if rd.out.SearchPartial == nil {
+				rd.out.SearchPartial = map[string]bool{}
+			}
+			rd.out.SearchPartial[lo] = true
+		}
+		if m.Err != "" || m.Count > len(m.Pulls) {
+			if rd.out.MinePartialOf == nil {
+				rd.out.MinePartialOf = map[string]bool{}
+			}
+			rd.out.MinePartialOf[lo] = true
+		}
 	}
 	return nil
 }
@@ -252,6 +265,11 @@ func (rd *othersReading) addMine(repo string, p github.OtherPull) {
 	}
 	k := prKey{repo, p.Number}
 	if rd.mineSeen[k] {
+		// The repository's list has no counts: the search's (read after it) are kept.
+		if m, ok := rd.mine[k]; ok {
+			m.Reviews, m.Comments = max(m.Reviews, p.Reviews), max(m.Comments, p.Comments)
+			rd.mine[k] = m
+		}
 		return
 	}
 	rd.mineSeen[k] = true
@@ -502,6 +520,7 @@ func (rd *othersReading) finish() {
 		})
 		for _, pr := range part {
 			if len(out.PRs) >= maxOthers {
+				out.PRsCut = true
 				break
 			}
 			out.PRs = append(out.PRs, pr)
@@ -523,7 +542,7 @@ func (rd *othersReading) finish() {
 		})
 		if len(mineList) > maxMine {
 			mineList = mineList[:maxMine]
-			out.MinePartial = true
+			out.MinePartial, out.MineCut = true, true
 		}
 		out.Mine = mineList
 	}

@@ -298,7 +298,8 @@ func TestAttackReviewsWatchShortWaitKeepsInterval(t *testing.T) {
 	limited := func() (readmodel.Others, error) { return readmodel.Others{}, &WaitError{RetryAfter: time.Second} }
 	src := &fakeReviewsSource{queries: []int{1}, reads: []func() (readmodel.Others, error){limited}}
 	lines, slept := runWatch(t, src, 2)
-	if len(lines) != 1 || lines[0].RetryAfterSec != 1 || slept[0] != ReviewsIntervalDefault {
+	// The line says when GitHub is read again: the interval, longer than the wait.
+	if len(lines) != 1 || lines[0].RetryAfterSec != int(ReviewsIntervalDefault/time.Second) || slept[0] != ReviewsIntervalDefault {
 		t.Fatalf("lines %+v, slept %v", lines, slept)
 	}
 }

@@ -90,12 +90,12 @@ func eventGitHubText(s string, n int) termsafe.Text {
 }
 
 // EventReviewRequestedLine is the line of repo#number, by author, asked at at of the
-// viewer (team "") or of team.
-func EventReviewRequestedLine(at time.Time, repo string, number int, title, author, team string) EventLine {
+// viewer or (toTeam) of a team of theirs, team when it is known ("" leaves it out).
+func EventReviewRequestedLine(at time.Time, repo string, number int, title, author string, toTeam bool, team string) EventLine {
 	l := EventLine{V: EventLineVersion, Kind: EventKindReviewRequested, At: eventAt(at), Repo: termsafe.Visible(repo),
 		Number: max(number, 0), Title: eventGitHubText(title, eventTitleBytes), Author: eventGitHubText(author, eventNameBytes), To: EventToMe}
 	l.Summary = termsafe.TextOf(tEventAskedMe.In(i18n.Default()))
-	if team != "" {
+	if toTeam {
 		l.To, l.Team = EventToTeam, eventGitHubText(team, eventNameBytes)
 		l.Summary = termsafe.TextOf(tEventAskedTeam.In(i18n.Default()))
 	}

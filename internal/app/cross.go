@@ -621,6 +621,8 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 		}
 	}
 	out.MinePartial = read.MinePartial
+	out.PRsCut, out.MineCut = read.PRsCut, read.MineCut
+	out.SearchPartial, out.MinePartialOf = read.SearchPartial, read.MinePartialOf
 	if read.MineErr != "" {
 		out.MineNote = tMineUnknown.F(i18n.Default(), clipReason(read.MineErr))
 	}

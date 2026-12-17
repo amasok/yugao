@@ -146,6 +146,7 @@ func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now ti
 	})
 	if len(out.PRs) > maxCrossOthers {
 		out.PRs = out.PRs[:maxCrossOthers]
+		out.PRsCut = true
 	}
 	sort.SliceStable(out.Mine, func(a, b int) bool {
 		ma, mb := out.Mine[a], out.Mine[b]
@@ -159,7 +160,7 @@ func (c *Cross) mergeRound(read review.OthersRead, round, repos []string, now ti
 	})
 	if len(out.Mine) > maxCrossMine {
 		out.Mine = out.Mine[:maxCrossMine]
-		out.MinePartial = true
+		out.MinePartial, out.MineCut = true, true
 	}
 	return out
 }

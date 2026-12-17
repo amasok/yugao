@@ -78,6 +78,11 @@ type OthersRead struct {
 	// MineErr says why the search for the viewer's own pull requests failed ("" when it
 	// did not).
 	MineErr string
+	// PRsCut is whether PRs was cut at its bound (the reading's), MineCut whether Mine was.
+	PRsCut, MineCut bool
+	// SearchPartial are the owners (lower case) whose searches of the requests failed or
+	// had more than they gave; MinePartialOf those whose search of the viewer's own did.
+	SearchPartial, MinePartialOf map[string]bool
 	// Spent is the points the reading's queries cost (1 for a query whose cost was not
 	// said), those of a reading stopped part way included
 	// (openspec/changes/archive/2026-12-14-ghq-anywhere/design.md 7 章).

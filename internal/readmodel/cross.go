@@ -494,6 +494,14 @@ type Others struct {
 	MineForkKeys map[string]int `json:"-"`
 	MinePartial  bool           `json:"mine_partial,omitempty"`
 	MineNote     string         `json:"mine_note,omitempty"`
+	// PRsCut and MineCut are whether PRs and Mine were cut at the reading's bound;
+	// SearchPartial the owners (lower case) whose searches of the requests failed or had
+	// more than they gave, MinePartialOf those whose search of the viewer's own did (not
+	// printed: what `events --reviews` compares, #197).
+	PRsCut        bool            `json:"-"`
+	MineCut       bool            `json:"-"`
+	SearchPartial map[string]bool `json:"-"`
+	MinePartialOf map[string]bool `json:"-"`
 }
 
 // UnlinkedMine filters others.Mine against repos (design-read.md 2.2): pull requests of

@@ -56,11 +56,14 @@ type seenSet struct {
 	mine   map[prKey]mineCounts
 	repos  map[string]bool
 	maxNum map[string]int
+	// searched are the owners whose searches of the requests were once read whole: until
+	// then their requests are only taken in (the base).
+	searched map[string]bool
 }
 
 func newSeenSet() seenSet {
 	return seenSet{opened: map[prKey]bool{}, asked: map[prKey]bool{}, mine: map[prKey]mineCounts{},
-		repos: map[string]bool{}, maxNum: map[string]int{}}
+		repos: map[string]bool{}, maxNum: map[string]int{}, searched: map[string]bool{}}
 }
 
 func (s seenSet) clone() seenSet {
@@ -80,7 +83,54 @@ func (s seenSet) clone() seenSet {
 	for k, v := range s.maxNum {
 		out.maxNum[k] = v
 	}
+	for k, v := range s.searched {
+		out.searched[k] = v
+	}
 	return out
+}
+
+// dropGone forgets the repositories cur says are no longer registered: when every
+// repository registered was asked (none beyond the bound, no owner cut), those not in
+// cur.ReadRepos are gone. What is seen does not grow with the repositories once read.
+func (s seenSet) dropGone(cur readmodel.Others, rg readRanges) {
+	if cur.ReadRepos == nil || cur.MoreRepos > 0 || len(rg.cut) > 0 {
+		return
+	}
+	gone := func(repo string) bool { return !cur.ReadRepos[repo] }
+	for k := range s.opened {
+		if gone(k.repo) {
+			delete(s.opened, k)
+		}
+	}
+	for k := range s.asked {
+		if gone(k.repo) {
+			delete(s.asked, k)
+		}
+	}
+	for k := range s.mine {
+		if gone(k.repo) {
+			delete(s.mine, k)
+		}
+	}
+	for r := range s.repos {
+		if gone(r) {
+			delete(s.repos, r)
+		}
+	}
+	for r := range s.maxNum {
+		if gone(r) {
+			delete(s.maxNum, r)
+		}
+	}
+	owners := map[string]bool{}
+	for r := range cur.ReadRepos {
+		owners[ownerOfScope(r)] = true
+	}
+	for o := range s.searched {
+		if !owners[o] {
+			delete(s.searched, o)
+		}
+	}
 }
 
 // readRanges is what a reading read in full, by repository (lower case owner/name): its
@@ -108,10 +158,15 @@ func rangesOf(cur readmodel.Others) readRanges {
 	return r
 }
 
+// ownerOfScope is the owner of an owner/name (lower case as given).
+func ownerOfScope(repo string) string {
+	owner, _, _ := strings.Cut(repo, "/")
+	return owner
+}
+
 // asked is whether the reading asked GitHub of repo at all.
 func (r readRanges) asked(repo string) bool {
-	owner, _, _ := strings.Cut(repo, "/")
-	if repo == "" || r.cut[owner] {
+	if repo == "" || r.cut[ownerOfScope(repo)] {
 		return false
 	}
 	if r.cur.ReadRepos == nil {
@@ -123,18 +178,45 @@ func (r readRanges) asked(repo string) bool {
 // listed is whether repo's list was read (perhaps only its newest).
 func (r readRanges) listed(repo string) bool { return r.asked(repo) && !r.bad[repo] }
 
-// openedFull is whether every open pull request of repo was read.
-func (r readRanges) openedFull(repo string) bool { return r.listed(repo) && !r.more[repo] }
+// openedFull is whether every open pull request of repo was read: none cut at the
+// reading's bound either.
+func (r readRanges) openedFull(repo string) bool {
+	return r.listed(repo) && !r.more[repo] && !r.cur.PRsCut
+}
 
-// askedFull is whether every request of repo was read.
+// askedFull is whether every request of repo was read: its owner's searches whole, and
+// none of the requests cut at the reading's bound (they come first: a pull request asked
+// of no one kept means all the requests were).
 func (r readRanges) askedFull(repo string) bool {
 	c := r.cur
-	return r.asked(repo) && c.DirectNote == "" && c.TeamNote == "" && c.DirectMore == 0 && c.TeamMore == 0
+	if !r.asked(repo) {
+		return false
+	}
+	if c.PRsCut {
+		none := false
+		for _, p := range c.PRs {
+			none = none || p.Ask == "none"
+		}
+		if !none {
+			return false
+		}
+	}
+	if c.SearchPartial != nil {
+		return !c.SearchPartial[ownerOfScope(repo)]
+	}
+	return c.DirectNote == "" && c.TeamNote == "" && c.DirectMore == 0 && c.TeamMore == 0
 }
 
 // mineFull is whether every open pull request of the viewer's in repo was read.
 func (r readRanges) mineFull(repo string) bool {
-	return r.asked(repo) && r.cur.MineNote == "" && !r.cur.MinePartial
+	c := r.cur
+	if !r.asked(repo) || c.MineCut {
+		return false
+	}
+	if c.MinePartialOf != nil {
+		return !c.MinePartialOf[ownerOfScope(repo)]
+	}
+	return c.MineNote == "" && !c.MinePartial
 }
 
 // diffReviews compares cur with what was seen (design-reviews.md): the lines of the
@@ -168,17 +250,12 @@ func diffReviews(seen seenSet, cur readmodel.Others) ([]readmodel.EventLine, see
 		}
 		switch {
 		case !known:
-		case ask && !seen.asked[k] && (rg.askedFull(k.repo) || newer):
+		case ask && !seen.asked[k] && seen.searched[ownerOfScope(k.repo)] && (rg.askedFull(k.repo) || newer):
 			team := ""
-			if p.Ask == "team" {
-				team = "?"
-				if len(p.ViewerTeams) > 0 {
-					team = string(p.ViewerTeams[0])
-				} else if len(p.Teams) > 0 {
-					team = string(p.Teams[0])
-				}
+			if p.Ask == "team" && len(p.ViewerTeams) > 0 {
+				team = string(p.ViewerTeams[0]) // the viewer's team asked; left out when not known
 			}
-			lines = append(lines, readmodel.EventReviewRequestedLine(at, p.Scope, p.Number, string(p.Title), string(p.Author), team))
+			lines = append(lines, readmodel.EventReviewRequestedLine(at, p.Scope, p.Number, string(p.Title), string(p.Author), p.Ask == "team", team))
 		case !seen.opened[k] && (rg.openedFull(k.repo) || newer):
 			lines = append(lines, readmodel.EventPROpenedLine(at, p.Scope, p.Number, string(p.Title), string(p.Author)))
 		}
@@ -228,7 +305,12 @@ func diffReviews(seen seenSet, cur readmodel.Others) ([]readmodel.EventLine, see
 		if rg.listed(repo) {
 			next.repos[repo] = true
 		}
+		// The owner's requests are known once its searches were read whole.
+		if rg.askedFull(repo) {
+			next.searched[ownerOfScope(repo)] = true
+		}
 	}
+	next.dropGone(cur, rg)
 	if len(lines) > maxReviewLines {
 		more := len(lines) - maxReviewLines
 		lines = append(lines[:maxReviewLines:maxReviewLines], readmodel.EventMoreLine(at, more))
@@ -292,7 +374,8 @@ func (w *ReviewsWatch) Run(ctx context.Context, emit func(readmodel.EventLine) e
 	waiting := false
 	var warned termsafe.Text
 	for {
-		interval := w.requested
+		// A registration that cannot be read now keeps the interval it had.
+		interval := max(announced, w.requested)
 		if q, err := w.src.Queries(ctx); err == nil {
 			interval = reviewsInterval(w.requested, q)
 		}
@@ -308,13 +391,15 @@ func (w *ReviewsWatch) Run(ctx context.Context, emit func(readmodel.EventLine) e
 			return nil
 		}
 		if retry, ok := retryAfter(err); ok {
+			// GitHub is read again after the wait, or the interval when it is longer: the
+			// line says when.
+			pause = max(pause, retry)
 			if !waiting {
-				if err := emit(readmodel.EventWaitLine(w.clock.Now(), retry)); err != nil {
+				if err := emit(readmodel.EventWaitLine(w.clock.Now(), pause)); err != nil {
 					return err
 				}
 				waiting = true
 			}
-			pause = max(pause, retry)
 		} else if err != nil {
 			waiting = false
 			if t := termsafe.ErrorText(err).Clip(300); t != warned {
