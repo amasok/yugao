@@ -9,7 +9,7 @@ import (
 )
 
 // The sync writes when it copied a comment (imported_at, this computer's clock) for a new
-// one and for an edit, and keeps it for one unchanged (openspec/changes/tui-redesign
+// one and for an edit, and keeps it for one unchanged (openspec/changes/archive/2026-12-17-tui-redesign
 // design-store.md 1 章).
 func TestPlanSyncImportedAt(t *testing.T) {
 	t.Parallel()

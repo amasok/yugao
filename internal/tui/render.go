@@ -24,9 +24,11 @@ var (
 	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
-	stWarn   = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	stErr    = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
-	stBanner = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
+	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
+	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
+	stWarn     = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
+	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
 )
 
 func itoa(n int) string { return strconv.Itoa(n) }
@@ -516,7 +518,7 @@ func (m *Model) render() string {
 		return m.frame(header, body, keys)
 	}
 	if m.help {
-		return m.frame("yugao ─ キー", helpLines(m, m.top(), m.askKey()), "何かキーを押すと戻る")
+		return m.frame(tHelpTitle.In(m.lang), helpLines(m, m.top(), m.askKey()), tDashHelpBack.In(m.lang))
 	}
 	if m.input != nil {
 		return m.renderInput()
@@ -532,11 +534,12 @@ func (m *Model) render() string {
 
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
-	common := []string{" どこでも   ? ヘルプ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる", ""}
-	lines := v.help(m)
+	// R7: the keys that work anywhere, the vim motions, then the screen's keys and marks.
+	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.In(m.lang))
+	vim := texts(m.lang, tHelpVimMove, tHelpVimJump, tHelpVimDiff)
+	screen := v.help(m)
 	if _, ok := v.(agentView); ok {
-		lines = append(lines, " 相談       "+ask+": 変更全体 (概要)・差分の行や V の範囲・スレッドについてエージェントに聞く (答えは画面に出すだけ)")
+		screen = append(screen, tHelpAsk.F(m.lang, ask))
 	}
-	lines = append(lines, " 入力欄     ctrl+s 保存 (相談では送る)  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる")
-	return append(common, lines...)
+	return helpSections(m.lang, anywhere, vim, screen)
 }

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 16 (openspec/changes/tui-redesign design-store.md 1 章): thread_marks,
+// Migration 16 (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 1 章): thread_marks,
 // changes.seen_head_oid and comments.imported_at. The rows before it stay as they were;
 // a thread with no unseen comment is taken as seen at the migration; the foreign keys hold.
 func TestMigration16MarksAndKeepsTheRows(t *testing.T) {

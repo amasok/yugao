@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The fix of a thread (openspec/changes/tui-redesign design-review.md 3.2): when the head
+// The fix of a thread (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3.2): when the head
 // moves, the commits from the head checked last (or the thread's own commit) to the new
 // head are walked oldest first, the thread's lines followed through each commit's diff;
 // the newest commit whose diff touches them is the thread's touched_oid. It runs git

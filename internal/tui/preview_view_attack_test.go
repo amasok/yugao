@@ -202,7 +202,7 @@ func TestPreviewViewInputAndHelp(t *testing.T) {
 		t.Error("help draws Markdown")
 	}
 	scr := screenOf(m)
-	if !strings.Contains(scr, "プレビュー j/k ブロック") || !strings.Contains(scr, "┃+ 足した行がある") {
+	if !strings.Contains(scr, "プレビュー enter スレッド") || !strings.Contains(scr, "┃+ 足した行がある") {
 		t.Errorf("help:\n%s", scr)
 	}
 	press(m, "esc")

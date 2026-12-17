@@ -44,7 +44,7 @@ func TestCrossCloseAttackHammer(t *testing.T) {
 		return o, func() error { closed.Add(1); return c() }, nil
 	}
 	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	r.key("home", "enter")
 	r.waitFor("›")
 
@@ -83,7 +83,7 @@ func TestCrossCloseAttackKeysAfterClose(t *testing.T) {
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	r.key("home", "enter")
 	r.waitFor("›")
 	r.c.Close()
@@ -114,7 +114,7 @@ func TestCrossCloseAttackLateEntered(t *testing.T) {
 		return o, func() error { closed.Add(1); return c() }, nil
 	}
 	r := startCross(t, opt)
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	r.key("home", "enter")
 	<-opening
 	r.c.Close()
@@ -136,14 +136,12 @@ func TestCrossCloseAttackEnterAndBackDoesNotHang(t *testing.T) {
 	cf := newCrossFolder(t)
 	cf.register(t, "repo", "web")
 	r := startCross(t, cf.options())
-	r.waitFor("feat/x → main")
+	r.waitFor("● 1")
 	for range 5 {
 		r.key("home", "enter")
 		r.waitFor("›")
 		r.key("esc")
-		r.waitFor("yugao ─ レビュー")
-		r.key("esc")
-		r.waitFor("yugao ─ 横断")
+		r.waitFor("yugao ─ リポジトリの管理")
 	}
 	within(t, 10*time.Second, "Close after going in and back", r.c.Close)
 }

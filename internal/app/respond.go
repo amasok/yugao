@@ -333,12 +333,17 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 		}
 		answered := map[review.ThreadID]bool{} // the threads this approval answers
 		for _, th := range v.threads {
+			if _, ok := live[th.ID]; ok && !th.IsGitHub() && th.IsOwnLineThread(c) {
+				out.LineMemos++
+			}
 			if !th.IsGitHub() || th.GH.Gone {
 				continue
 			}
+			// Every draft is on the screen (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 2.1):
+			// selected at first only when it is in what to send (the user's, or one taken);
+			// a memo or an agent's proposal is shown out.
 			r, hasReply := live[th.ID]
-			picked := hasReply && r.Picked
-			if !picked && !th.ResolveOnSend {
+			if !hasReply && !th.ResolveOnSend {
 				continue
 			}
 			conv := th.GH.Subject == review.SubjectConversation
@@ -367,7 +372,7 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 			mine := started && recorded
 			item := readmodel.RespondItem{ThreadID: string(th.ID), NodeID: gt.NodeID, Label: threadLabel(th, first),
 				CanResolve: !conv && gt.CanResolve && !gt.Resolved && mine, Mine: mine}
-			if picked {
+			if hasReply {
 				item.Kind, item.ReplyID = string(outbox.KindReply), r.ID
 				if conv {
 					item.Kind = string(outbox.KindComment)
@@ -385,13 +390,22 @@ func (p approvalLocal) respondItems(ctx context.Context, c review.Change, link r
 				case outbox.CheckSent(body) != nil:
 					item.CanSend, item.Why = false, outbox.ErrBodyTooLong.Error()
 				}
-				item.Selected = item.CanSend
-				item.Resolve = th.ResolveOnSend && item.CanResolve
+				item.Memo, item.Proposal = r.Memo, r.IsProposal()
+				item.Selected = item.CanSend && r.Picked
+				if r.Picked {
+					item.Resolve = th.ResolveOnSend && item.CanResolve
+				}
 				out.Replies = append(out.Replies, item)
 				if item.Selected {
 					answered[th.ID] = true
 				}
-				continue
+				if r.Picked || !th.ResolveOnSend {
+					continue
+				}
+				// A draft not in what to send leaves the thread's resolve a row of its own, as
+				// before (put the reply in with space; the resolve goes all the same).
+				item = readmodel.RespondItem{ThreadID: item.ThreadID, NodeID: item.NodeID, Label: item.Label,
+					CanResolve: item.CanResolve, Mine: item.Mine}
 			}
 			item.Kind = string(outbox.KindResolve)
 			item.CanSend = item.CanResolve
@@ -629,12 +643,40 @@ func (pl *respondPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 			return ErrChanged
 		}
 		local, err := p.git.BranchOID(ctx, c.HeadBranch)
-		if err != nil || local != pv.LocalOID || pv.Push != (pv.GitHubOID != local) {
+		if err != nil {
+			return ErrChanged
+		}
+		// The accepted fix (@f) is what is pushed: the one the screen showed, checked again.
+		fx, err := fixToPushTx(ctx, p.fix, tx, c, m)
+		if err != nil {
+			return err
+		}
+		if fx != nil && pv.Fix == nil && fx.req.HeadOID != pv.GitHubOID {
+			// Pushed already, as the screen found it (else the screen was of another state).
+			pushed, err := fixPushed(ctx, p.git, fx.info.OID, pv.GitHubOID)
+			if err != nil {
+				return err
+			}
+			if pushed {
+				fx = nil
+			}
+		}
+		if (fx == nil) != (pv.Fix == nil) || (fx != nil && (fx.req.ID != pv.Fix.Request || fx.info.OID != pv.Fix.OID ||
+			fx.req.HeadOID != pv.GitHubOID)) {
+			return ErrChanged
+		}
+		if fx != nil {
+			local = fx.info.OID
+		}
+		if local != pv.LocalOID || pv.Push != (pv.GitHubOID != local) {
 			return ErrChanged
 		}
 		whole := outbox.RespondPayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			PushURL: pushURL, Remote: m.Remote, Branch: c.HeadBranch, HeadOID: local, GitHubOID: pv.GitHubOID, Push: pv.Push,
 			Lang: outbox.BodyLang(i18n.Default())}
+		if fx != nil {
+			whole.FixRequest, whole.FixCommits = fx.req.ID, fx.info.CommitOIDs()
+		}
 		if pending {
 			whole.Mode = outbox.ModePending
 			if pv.PendingReview != nil {

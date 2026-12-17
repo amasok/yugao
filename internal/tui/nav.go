@@ -1,6 +1,6 @@
 package tui
 
-// The history of the places moved to (openspec/changes/tui-redesign design.md 3.1): H and
+// The history of the places moved to (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.1): H and
 // ctrl+o go back, L goes forward, gh lists them (history.go). A place is recorded when the
 // screen, the change, the file or the thread on show changes; j/k and the scroll only
 // rewrite the place's cursor. The history lives in the process: it is not saved.
@@ -25,6 +25,9 @@ const (
 	navThread                  // a thread (a local one, or a GitHub one's response screen)
 	navDiff                    // a change's diff, on a file
 	navPreview                 // a Markdown file's preview
+	navSpec                    // a change's openspec tab, on a file
+	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
+	navAgent                   // a change's agent tab (agent.go), on a proposal
 )
 
 // navPlace is a place in the history: the screen, what it shows, and where its cursor and
@@ -48,6 +51,18 @@ func sameSpot(a, b navPlace) bool {
 	return a.kind == b.kind && a.change == b.change && a.file == b.file && a.thread == b.thread
 }
 
+// samePlace reports whether p is the place cur recorded: the same spot, or the diff cur
+// recorded before it was read (no file yet, as F's range is read after the key) now on a
+// file. Without it, H once the diff is read would record the file as a new place and go
+// back to the same diff.
+func samePlace(cur, p navPlace) bool {
+	if sameSpot(cur, p) {
+		return true
+	}
+	return cur.kind == navDiff && p.kind == navDiff && cur.file == "" &&
+		cur.change == p.change && cur.thread == p.thread
+}
+
 // navStack is the history: the places, and the one on show.
 type navStack struct {
 	places []navPlace
@@ -57,7 +72,7 @@ type navStack struct {
 // visit records p as the place on show: a new place drops the ones gone back over (as a
 // browser does), the same place only rewrites the cursor and the scroll.
 func (n *navStack) visit(p navPlace) {
-	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+	if len(n.places) > 0 && samePlace(n.places[n.pos], p) {
 		n.places[n.pos] = p
 		return
 	}
@@ -73,7 +88,7 @@ func (n *navStack) visit(p navPlace) {
 
 // keep rewrites the cursor and the scroll of the place on show, when p is it.
 func (n *navStack) keep(p navPlace) {
-	if len(n.places) > 0 && sameSpot(n.places[n.pos], p) {
+	if len(n.places) > 0 && samePlace(n.places[n.pos], p) {
 		n.places[n.pos] = p
 	}
 }
@@ -93,6 +108,12 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navOverview, change: m.changeID, cursor: v.sel, scroll: v.off}, true
 		case *commentsTab:
 			return navPlace{kind: navThreads, change: m.changeID, cursor: v.cur, sel: v.sel}, true
+		case *openspecTab:
+			return navPlace{kind: navSpec, change: m.changeID, cursor: v.cur, sel: v.sel, scroll: v.coff}, true
+		case *agentTab:
+			return navPlace{kind: navAgent, change: m.changeID, sel: v.sel, scroll: v.back}, true
+		case *sendAllView:
+			return navPlace{kind: navSend, change: m.changeID, cursor: v.sel, scroll: v.toff}, true
 		case *threadView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
@@ -210,6 +231,7 @@ func (m *Model) navTo(i int) tea.Cmd {
 // first.
 func (m *Model) restore(p navPlace) tea.Cmd {
 	m.stack = m.stack[:1]
+	m.dview.fromSend = nil // the marks of the screen to send are its jump's only (sendall.go)
 	if p.kind == navList {
 		m.changeID, m.ov = "", nil
 		if l, ok := m.stack[0].(*listView); ok {
@@ -235,9 +257,26 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	switch p.kind {
 	case navOverview:
 		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
+	case navSend:
+		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
+		// and the text's scroll; it is read again for the drafts written meanwhile, keeping
+		// them (sendAllView.carry).
+		if ss := m.sendKept; ss != nil && ss.changeID() == p.change {
+			ss.sel, ss.toff = p.cursor, p.scroll
+			m.pushView(ss)
+			cmds = append(cmds, ss.again(m, ""))
+		}
 	case navThreads:
 		tabs.cur = tabComments
 		tabs.com.cur, tabs.com.sel = p.cursor, p.sel
+	case navSpec:
+		tabs.cur = tabSpec
+		tabs.spec.cur, tabs.spec.sel, tabs.spec.coff = p.cursor, p.sel, p.scroll
+		cmds = append(cmds, m.loadSpec())
+	case navAgent:
+		tabs.cur = tabAgent
+		tabs.agent.sel, tabs.agent.back = p.sel, p.scroll
+		cmds = append(cmds, m.loadConv())
 	case navThread:
 		if p.github {
 			rv := m.newResponse(p.thread)
@@ -360,6 +399,15 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 		word = tPlacePreview.In(m.lang)
 		if !brief && p.file != "" {
 			return word + " " + oneLine(p.file)
+		}
+	case navSend:
+		word = tPlaceSend.In(m.lang)
+	case navAgent:
+		word = tTabAgent.In(m.lang)
+	case navSpec:
+		word = tTabSpec.In(m.lang)
+		if !brief && p.sel != "" {
+			return word + " " + oneLine(p.sel)
 		}
 	}
 	if brief {

@@ -55,7 +55,7 @@ type responseView struct {
 	// waitOv: gone back to (nav.go) before its change's overview was read; the reads above
 	// start once it is (Model.responseReads).
 	waitOv bool
-	// The fix's side (openspec/changes/tui-redesign design-review.md 5 章): since shows
+	// The fix's side (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 5 章): since shows
 	// what changed since the comment (v), else the commit that changed the lines
 	// (touched, read for touchedKey); roff is its scroll beside the thread.
 	since       bool
@@ -140,14 +140,7 @@ func (*responseView) showsMD(*Model) bool { return true }
 
 func (rv *responseView) keys(m *Model) string { return m.respKeys(m.findThread(rv.thread)) }
 
-func (*responseView) help(*Model) []string {
-	return []string{
-		" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  Q エージェントに質問 (ローカル)  D 消す",
-		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ",
-		"            F 修正の差分を全部  ]u/[u・]r/[r 次・前のスレッド",
-		"            m 整形 / 生  o GitHub で開く  j/k・ctrl+d/ctrl+u 半画面・ctrl+f/ctrl+b 1 画面・gg/G スクロール",
-	}
-}
+func (*responseView) help(m *Model) []string { return helpOf(m, tResponseHelp) }
 
 func (rv *responseView) title(m *Model) string {
 	th := m.findThread(rv.thread)

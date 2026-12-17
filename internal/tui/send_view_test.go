@@ -14,12 +14,28 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screens to send the replies and the review as views (#153 d), alone and on a Model
-// of the fakes (fake_test.go).
+// The screen to send (sendall.go) as a view (#153 d), alone and on a Model of the fakes
+// (fake_test.go): of one's own pull request (the replies) and of another person's (the
+// review).
 
-// sendOf and reviewSendOf are the screens to send on m's stack (nil: none).
-func sendOf(m *Model) *sendView             { return viewOf[*sendView](m) }
-func reviewSendOf(m *Model) *reviewSendView { return viewOf[*reviewSendView](m) }
+// sendOf and reviewSendOf are the screen to send on m's stack (nil: none), of one's own
+// pull request and of another person's.
+func sendOf(m *Model) *sendAllView {
+	if v := viewOf[*sendAllView](m); v != nil && v.resp != nil {
+		return v
+	}
+	return nil
+}
+
+func reviewSendOf(m *Model) *sendAllView {
+	if v := viewOf[*sendAllView](m); v != nil && v.rev != nil {
+		return v
+	}
+	return nil
+}
+
+func respSend(pv readmodel.RespondPreview) *sendAllView  { return &sendAllView{resp: &pv} }
+func reviewSend(pv readmodel.ReviewPreview) *sendAllView { return &sendAllView{rev: &pv} }
 
 // fakeSender is Options.Publish with only the screens to send (anything else panics): it
 // records the again of each reading and what was approved.
@@ -92,16 +108,17 @@ func respPV(id string) readmodel.RespondPreview {
 func TestSendViewLines(t *testing.T) {
 	t.Parallel()
 	m, _ := viewModel(t, nil)
-	v := &sendView{pv: respPV("chg_x")}
-	if got := v.title(m); got != "返信を送る ─ octo/hello PR #7" {
+	v := respSend(respPV("chg_x"))
+	if got := v.title(m); got != "送る前の確認 ─ octo/hello PR #7" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "y 承認して送る  p 送り方  space 入れる / 外す  + レビュアーを足す  e 本文を直す  m 整形 / 生  j/k  esc やめる" {
+	if got := v.keys(m); !strings.HasPrefix(got, "y 承認して送る  p 送り方  space 入れる/外す  + 全部  - 全部外す  a レビュアーを足す") ||
+		!strings.Contains(got, "enter 差分のその行へ") {
 		t.Errorf("keys = %q", got)
 	}
 	// The raw text's marks are grey (rawStyle): the words are compared without the colors.
-	all := ansiStrip(strings.Join(v.lines(m, 100, 100), "\n"))
-	for _, want := range []string{"@me として送る", "[✓] a.go:3", "**直しました**", "生の文字で表示 (m で整形)", "レビューを頼む (0)"} {
+	all := ansiStrip(strings.Join(v.lines(m, 100, 30), "\n"))
+	for _, want := range []string{"@me として送る", "[✓] スレッドへの返事  a.go:3", "**直しました**", "原文 (m で整形)", "送るもの (1/1)", "送らないもの"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("lines lack %q:\n%s", want, all)
 		}
@@ -113,19 +130,19 @@ func TestSendViewLines(t *testing.T) {
 	if !v.showsMD(m) {
 		t.Error("m: no Markdown drawn")
 	}
-	v.pv.Unreviewed, v.showDiff = 1, true
+	v.resp.Unreviewed, v.showDiff = 1, true
 	if v.showsMD(m) || v.keys(m) != "d 戻る  j/k スクロール  esc やめる" {
 		t.Errorf("the unreviewed diff: showsMD %v keys %q", v.showsMD(m), v.keys(m))
 	}
 	v.showDiff, v.add = false, &nameInput{}
 	if v.keys(m) != addNameKeys {
-		t.Errorf("+: keys %q", v.keys(m))
+		t.Errorf("a: keys %q", v.keys(m))
 	}
-	v.pv.Reapprove = true
+	v.resp.Reapprove = true
 	if got := v.title(m); got != "承認し直す ─ octo/hello PR #7" {
 		t.Errorf("title again = %q", got)
 	}
-	if h := strings.Join(v.help(m), "\n"); !strings.Contains(h, "返信を送る y 承認して送る") {
+	if h := strings.Join(v.help(m), "\n"); !strings.Contains(h, "送る前の確認 y 承認して送る") {
 		t.Errorf("help = %q", h)
 	}
 }
@@ -138,10 +155,10 @@ func TestSendViewOnModel(t *testing.T) {
 	p, rv := &fakeSender{}, &draftsSaved{}
 	m, c := viewModel(t, func(o *Options) { o.Publish, o.Review = p, rv })
 	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
-	if !onTop[*sendView](m) || !strings.Contains(m.render(), "返信を送る ─ octo/hello PR #7") {
+	if !onTop[*sendAllView](m) || !strings.Contains(m.render(), "送る前の確認 ─ octo/hello PR #7") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
-	if !strings.Contains(strings.Join(helpLines(m, m.top(), "A"), "\n"), "返信を送る y 承認して送る") {
+	if !strings.Contains(strings.Join(helpLines(m, m.top(), "A"), "\n"), "送る前の確認 y 承認して送る") {
 		t.Error("the help lacks the screen's keys")
 	}
 	keyCmd(m, "m")
@@ -177,7 +194,7 @@ func TestSendViewOnModel(t *testing.T) {
 		t.Fatal("the screen to send is no draftView")
 	}
 	m.update(dv.drafted(m)())
-	sendOf(m).pv.Reapprove = true
+	sendOf(m).resp.Reapprove = true
 	m.update(m.top().(draftView).drafted(m)())
 	if got := p.agains(); len(got) != 2 || got[0] || !got[1] {
 		t.Errorf("read again with again %v", got)
@@ -187,7 +204,7 @@ func TestSendViewOnModel(t *testing.T) {
 	if cmd == nil || !m.sendingNow() {
 		t.Fatalf("y: nothing approved (status %q)", m.status)
 	}
-	if keyCmd(m, "y") != nil || keyCmd(m, "esc") != nil || !onTop[*sendView](m) {
+	if keyCmd(m, "y") != nil || keyCmd(m, "esc") != nil || !onTop[*sendAllView](m) {
 		t.Fatal("a key went through while approving")
 	}
 	m.update(cmd())
@@ -208,15 +225,15 @@ func TestReviewSendViewLines(t *testing.T) {
 	m, _ := viewModel(t, nil)
 	pv := reviewPV()
 	pv.Author, pv.Title = "octocat", "題"
-	v := &reviewSendView{pv: pv}
-	if got := v.title(m); !strings.HasPrefix(got, "レビューを送る ─ octo/hello ") || !strings.Contains(got, "#2") {
+	v := reviewSend(pv)
+	if got := v.title(m); !strings.HasPrefix(got, "送る前の確認 ─ octo/hello ") || !strings.Contains(got, "#2") {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "y 承認して送る  p 送り方  v 種類  space 入れる / 外す  e 本文を直す  m 整形 / 生  j/k  esc やめる" {
+	if got := v.keys(m); !strings.HasPrefix(got, "y 承認して送る  p 送り方  v 種類  space 入れる/外す  + 全部  - 全部外す") {
 		t.Errorf("keys = %q", got)
 	}
-	all := strings.Join(v.lines(m, 100, 100), "\n")
-	for _, want := range []string{"PR         #2 (octocat)", "◉ コメント (Comment)", "行のコメント (1/1)", "[✓] b.go:1 (RIGHT)"} {
+	all := ansiStrip(strings.Join(v.lines(m, 100, 30), "\n"))
+	for _, want := range []string{"◉ コメント (Comment)", "送るもの (1/1)", "[✓] 行のコメント  b.go:1 (RIGHT)", "GitHub では行の review comment"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("lines lack %q:\n%s", want, all)
 		}
@@ -228,11 +245,11 @@ func TestReviewSendViewLines(t *testing.T) {
 	if !v.showsMD(m) {
 		t.Error("m: no Markdown drawn")
 	}
-	v.pv.Reapprove = true
+	v.rev.Reapprove = true
 	if got := v.title(m); !strings.HasPrefix(got, "承認し直す ─ octo/hello ") {
 		t.Errorf("title again = %q", got)
 	}
-	if h := strings.Join(v.help(m), "\n"); !strings.Contains(h, "レビューを送る y 承認して送る (積む)") {
+	if h := strings.Join(v.help(m), "\n"); !strings.Contains(h, "送る前の確認 y 承認して送る (積む)") {
 		t.Errorf("help = %q", h)
 	}
 }
@@ -244,13 +261,13 @@ func TestReviewSendViewOnModel(t *testing.T) {
 	p, rv := &fakeSender{}, &draftsSaved{}
 	m, c := viewModel(t, func(o *Options) { o.Publish, o.Review = p, rv })
 	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
-	if !onTop[*reviewSendView](m) || !strings.Contains(m.render(), "レビューを送る ─ octo/hello") {
+	if !onTop[*sendAllView](m) || !strings.Contains(m.render(), "送る前の確認 ─ octo/hello") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "v")
 	keyCmd(m, "m")
-	if !m.showsMD() || reviewSendOf(m).pv.Event != readmodel.ReviewApprove {
-		t.Fatalf("v m: showsMD %v event %q", m.showsMD(), reviewSendOf(m).pv.Event)
+	if !m.showsMD() || reviewSendOf(m).rev.Event != readmodel.ReviewApprove {
+		t.Fatalf("v m: showsMD %v event %q", m.showsMD(), reviewSendOf(m).rev.Event)
 	}
 	keyCmd(m, "e")
 	keyCmd(m, "x")
@@ -263,7 +280,7 @@ func TestReviewSendViewOnModel(t *testing.T) {
 		t.Fatalf("not read again: saved %q, %+v", rv.bodies, rs)
 	}
 	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
-	if rs := reviewSendOf(m); rs == nil || rs.loading || !rs.drawn || rs.pv.Event != readmodel.ReviewApprove || len(m.stack) != 3 {
+	if rs := reviewSendOf(m); rs == nil || rs.loading || !rs.drawn || rs.rev.Event != readmodel.ReviewApprove || len(m.stack) != 3 {
 		t.Fatalf("read again: %v %+v", m.stack, rs)
 	}
 
@@ -351,8 +368,8 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 		t.Fatal("replies refused for a change: not read again")
 	}
 	m.update(read())
-	sends := count(m, func(v view) bool { _, ok := v.(*sendView); return ok })
-	if sends != 1 || !onTop[*sendView](m) || sendOf(m).loading || len(m.stack) != 4 {
+	sends := count(m, func(v view) bool { _, ok := v.(*sendAllView); return ok })
+	if sends != 1 || !onTop[*sendAllView](m) || sendOf(m).loading || len(m.stack) != 4 {
 		t.Fatalf("replies read again under the merge: %v (%d screens to send)", m.stack, sends)
 	}
 	p.fail = nil
@@ -374,8 +391,8 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 		t.Fatal("review refused for a change: not read again")
 	}
 	m.update(read())
-	reviews := count(m, func(v view) bool { _, ok := v.(*reviewSendView); return ok })
-	if reviews != 1 || !onTop[*reviewSendView](m) || reviewSendOf(m).loading || len(m.stack) != 4 {
+	reviews := count(m, func(v view) bool { _, ok := v.(*sendAllView); return ok })
+	if reviews != 1 || !onTop[*sendAllView](m) || reviewSendOf(m).loading || len(m.stack) != 4 {
 		t.Fatalf("review read again under the merge: %v (%d screens to send)", m.stack, reviews)
 	}
 	p.fail = nil
@@ -410,15 +427,15 @@ func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
 	if old == nil || respPV(c.ov.ID).SendMode == readmodel.SendPending {
 		t.Fatalf("replies: %v", m.stack)
 	}
-	old.pv.SendMode, old.reads = readmodel.SendPending, 2
+	old.resp.SendMode, old.reads = readmodel.SendPending, 2
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
-	ss, ok := m.top().(*sendView)
+	ss, ok := m.top().(*sendAllView)
 	if !ok || !gone(old) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
 		t.Fatalf("replies read again: %v", m.stack)
 	}
-	if ss.reads != 1 || !ss.loading || ss.pv.SendMode != readmodel.SendPending {
-		t.Fatalf("replies carried reads %d loading %v mode %q", ss.reads, ss.loading, ss.pv.SendMode)
+	if ss.reads != 1 || !ss.loading || ss.resp.SendMode != readmodel.SendPending {
+		t.Fatalf("replies carried reads %d loading %v mode %q", ss.reads, ss.loading, ss.resp.SendMode)
 	}
 	m.stack = m.stack[:2]
 
@@ -427,14 +444,14 @@ func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
 	if rold == nil || reviewPV().SendMode == readmodel.SendPending {
 		t.Fatalf("review: %v", m.stack)
 	}
-	rold.pv.SendMode, rold.reads = readmodel.SendPending, 3
+	rold.rev.SendMode, rold.reads = readmodel.SendPending, 3
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
-	rs, ok := m.top().(*reviewSendView)
+	rs, ok := m.top().(*sendAllView)
 	if !ok || !gone(rold) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
 		t.Fatalf("review read again: %v", m.stack)
 	}
-	if rs.reads != 2 || !rs.loading || rs.pv.SendMode != readmodel.SendPending {
-		t.Fatalf("review carried reads %d loading %v mode %q", rs.reads, rs.loading, rs.pv.SendMode)
+	if rs.reads != 2 || !rs.loading || rs.rev.SendMode != readmodel.SendPending {
+		t.Fatalf("review carried reads %d loading %v mode %q", rs.reads, rs.loading, rs.rev.SendMode)
 	}
 }

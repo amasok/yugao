@@ -31,7 +31,7 @@ func TestListViewLines(t *testing.T) {
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, sv, "A 相談"), "\n")
-	if !strings.Contains(help, " 一覧       j/k 動く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
+	if !strings.Contains(help, " 一覧       enter 開く") || !strings.Contains(help, "W Web の承認の鍵") || strings.Contains(help, " 相談 ") {
 		t.Errorf("help:\n%s", help)
 	}
 
@@ -225,8 +225,8 @@ func TestHelpAskLineByScreen(t *testing.T) {
 	}{
 		{&listView{}, false}, {newOverviewView(), true}, {newDiffView(), true}, {&filesView{}, false},
 		{&commentsTab{}, false}, {&threadView{}, true}, {&responseView{}, true}, {&previewView{}, false},
-		{&pubView{}, false}, {&ffView{}, false}, {&sendView{}, false}, {&mergeView{}, false},
-		{&reviewSendView{}, false}, {&askView{}, false},
+		{&pubView{}, false}, {&ffView{}, false}, {respSend(readmodel.RespondPreview{}), false}, {&mergeView{}, false},
+		{reviewSend(readmodel.ReviewPreview{}), false}, {&agentTab{}, false},
 	} {
 		m := &Model{width: 100, height: 30, opt: Options{Now: time.Now}, stack: []view{&listView{}, tc.v}}
 		help := strings.Join(helpLines(m, tc.v, "A 相談"), "\n")

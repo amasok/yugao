@@ -13,7 +13,7 @@ import (
 
 // The review screen is one view with its tabs: 1 to 5 and gt/gT change the tab without
 // growing the stack, a grey tab is not gone to, and the history records each tab (H back, L
-// forward) (openspec/changes/tui-redesign design-review.md 1 章, tasks.md 3.1・3.6).
+// forward) (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 1 章, tasks.md 3.1・3.6).
 func TestTabsSwitchAndHistory(t *testing.T) {
 	t.Parallel()
 	q, _ := fakeFixture()
@@ -27,23 +27,32 @@ func TestTabsSwitchAndHistory(t *testing.T) {
 	if tabs.cur != tabDiff || !onTop[*diffView](m) || len(m.stack) != 2 {
 		t.Fatalf("3: tab %d top %v, %d views", tabs.cur, onTop[*diffView](m), len(m.stack))
 	}
-	for _, k := range []string{"4", "5"} {
-		m.status = ""
-		typ(m, k)
-		if tabs.cur != tabDiff || m.status != tTabLater.In(m.lang) {
-			t.Errorf("%s: tab %d status %q", k, tabs.cur, m.status)
-		}
+	// 5 is the agent tab (stage 9): the conversation.
+	typ(m, "5")
+	if tabs.cur != tabAgent || !onTop[*agentTab](m) || !strings.Contains(m.render(), tConvTitle.In(m.lang)) {
+		t.Errorf("5: tab %d", tabs.cur)
 	}
-	typ(m, "g", "t") // the next tab with content, round: the overview
+	typ(m, "3")
+	// 4 opens openspec even when grey (no change found: it says so), then 3 goes back.
+	typ(m, "4")
+	if tabs.cur != tabSpec || !strings.Contains(m.render(), tSpecNone.In(m.lang)) {
+		t.Errorf("4: tab %d", tabs.cur)
+	}
+	typ(m, "3")
+	typ(m, "g", "t") // the next tab with content: agent (the grey openspec passed over)
+	if tabs.cur != tabAgent {
+		t.Fatalf("gt: tab %d", tabs.cur)
+	}
+	typ(m, "g", "t") // round: the overview
 	if tabs.cur != tabOverview || !onTop[*overviewView](m) {
 		t.Fatalf("gt: tab %d", tabs.cur)
 	}
-	typ(m, "g", "T")
+	typ(m, "g", "T", "g", "T")
 	if tabs.cur != tabDiff {
 		t.Fatalf("gT: tab %d", tabs.cur)
 	}
-	// list, overview, diff, overview, diff: each tab is a place.
-	kinds := []navKind{navList, navOverview, navDiff, navOverview, navDiff}
+	// Each tab is a place (gt and gT pass over the grey openspec).
+	kinds := []navKind{navList, navOverview, navDiff, navAgent, navDiff, navSpec, navDiff, navAgent, navOverview, navAgent, navDiff}
 	if len(m.nav.places) != len(kinds) {
 		t.Fatalf("places %d, want %d", len(m.nav.places), len(kinds))
 	}
@@ -54,7 +63,7 @@ func TestTabsSwitchAndHistory(t *testing.T) {
 	}
 	typ(m, "H")
 	tabs, ok = m.top().(*tabsView)
-	if !ok || tabs.cur != tabOverview || len(m.stack) != 2 {
+	if !ok || tabs.cur != tabAgent || len(m.stack) != 2 {
 		t.Fatalf("H: top %T, %d views", m.top(), len(m.stack))
 	}
 	typ(m, "L")
@@ -248,8 +257,11 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 	draft := lineThread("th_DRFT", "RIGHT", 4, 4, false, readmodel.Comment{ID: "cm_2", AuthorKind: "user", Author: "user:tui", Draft: true, Body: "まだ"})
 	draft.Role = "you"
 	prop := lineThread("th_PROP", "RIGHT", 5, 5, false)
-	prop.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "案です", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft"}
-	m := diffModel([]readmodel.DiffFile{sampleFile()}, sent, draft, prop)
+	prop.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "案です", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft", Proposal: "waiting"}
+	// The agent's draft the user accepted is a draft like the user's, no longer a proposal.
+	took := lineThread("th_TOOK", "RIGHT", 1, 1, false)
+	took.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_2", Body: "受けた案", WrittenBy: "agent:mcp:x", AuthorKind: "agent", State: "draft", Proposal: "accepted", Picked: true}
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, sent, draft, prop, took)
 	m.width = 120
 	rowsOf := func(id string) []row {
 		var out []row
@@ -270,6 +282,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		{"th_SENT", shapeSent, "│ ", []string{"th_SENT agent ●!"}},
 		{"th_DRFT", shapeDraft, "┃ ", []string{"未送信", "あなた"}},
 		{"th_PROP", shapeProposal, "◆ ", []string{"案です"}},
+		{"th_TOOK", shapeDraft, "┃ ", []string{"受けた案"}},
 	} {
 		rows := rowsOf(c.id)
 		if len(rows) == 0 {
@@ -293,7 +306,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		t.Errorf("the lines' colors:\n%q", s)
 	}
 	// The tree marks the file's threads: a draft, a proposal.
-	if tree := ansi.Strip(strings.Join(m.treeLines(30, 10), "\n")); !strings.Contains(tree, "✎1") || !strings.Contains(tree, "◆1") {
+	if tree := ansi.Strip(strings.Join(m.treeLines(30, 10), "\n")); !strings.Contains(tree, "✎2") || !strings.Contains(tree, "◆1") {
 		t.Errorf("tree:\n%s", tree)
 	}
 }

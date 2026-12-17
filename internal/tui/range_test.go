@@ -182,6 +182,9 @@ func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
 	r.waitFor("F 修正コミットの差分")
 	r.key("F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	// H after the fix commits' diff is read (the place F recorded had no file then):
+	// it still goes back to the thread, not to the same diff once more.
+	r.waitFor("+ FIFTEEN")
 	r.key("H")
 	r.waitFor("F 修正コミットの差分")
 	r.key("esc")

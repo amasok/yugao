@@ -151,13 +151,11 @@ func (r *crossRun) firstRowEnter(key string) {
 	r.key("home", "enter")
 }
 
-// backToView is esc from the repository's screen: its list, then the view.
+// backToView is esc from the repository's list: R's screen 1 it was gone into from.
 func (r *crossRun) backToView() {
 	r.t.Helper()
 	r.key("esc")
-	r.waitFor("yugao ─ レビュー")
-	r.key("esc")
-	r.waitFor("yugao ─ 横断")
+	r.waitFor("yugao ─ リポジトリの管理")
 }
 
 // inRepo waits for the repository's screen (its crumb), not the view.
@@ -179,7 +177,7 @@ func TestBareWorktreePickEveryForm(t *testing.T) {
 			v := newBareView(t, form)
 			v.withStore(t)
 			r := startCross(t, v.options())
-			r.waitFor("gone/x → main")
+			r.waitFor("● 1") // screen 1's count of the store's turns
 			r.firstRowEnter(v.b.Dir)
 			r.waitFor("worktree を選ぶ")
 			r.waitFor("既定のブランチ")
@@ -191,7 +189,7 @@ func TestBareWorktreePickEveryForm(t *testing.T) {
 			}
 			// esc: back to the view, nothing opened.
 			r.key("esc")
-			r.waitFor("yugao ─ 横断")
+			r.waitFor("yugao ─ リポジトリの管理")
 			if len(v.enters) != 0 {
 				t.Errorf("opened %v", v.enters)
 			}
@@ -225,7 +223,7 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 		r.key("enter")
 		r.waitFor("データを作って開きますか")
 		r.key("n")
-		r.waitFor("yugao ─ 横断")
+		r.waitFor("yugao ─ リポジトリの管理")
 		if _, err := os.Lstat(v.storeDir()); !errors.Is(err, os.ErrNotExist) {
 			t.Fatalf("G/yugao was made by n: %v", err)
 		}
@@ -296,9 +294,17 @@ func TestBareWorktreeChangeGoesIntoItsBranchWorktree(t *testing.T) {
 			t.Parallel()
 			v := newBareView(t, form)
 			v.withFeatStore(t)
-			r := startCross(t, v.options())
-			r.waitFor("feat/x → main")
-			r.firstRowEnter(v.b.Dir)
+			r := startDash(t, v.options())
+			r.waitFor("yugao ─ ダッシュボード")
+			r.key("3") // the dashboard's local changes: the change's row
+			r.waitFor("feat の変更")
+			r.waitUntil("the bare repository read", screenWait, func(string) bool {
+				r.c.mu.Lock()
+				defer r.c.mu.Unlock()
+				cr, ok := r.c.repos[v.b.Dir]
+				return ok && cr.Bare
+			})
+			r.key("enter")
 			r.inRepo(v.cs.Folder)
 			if strings.Contains(r.screen(), "worktree を選ぶ") {
 				t.Error("the screen to choose was shown")

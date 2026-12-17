@@ -50,6 +50,11 @@ type CrossOptions struct {
 	// version from only (design.md 8.4, 8.5). close closes its store. The error's text is
 	// shown as it is.
 	Enter func(ctx context.Context, name string, migrate bool, from int) (opt Options, close func() error, err error)
+	// Peek opens the registered repository name for the dashboard's preview
+	// (dash_peek.go, design-dashboard.md 5 章): its store only when it is there and of this
+	// version, never made nor migrated, with Review and Query only (nil: the preview shows
+	// the counts only). close closes its store.
+	Peek func(ctx context.Context, name string) (opt Options, close func() error, err error)
 	// Stamp is a repository's store's size and time (by Lstat): a store is read again
 	// when its stamp changed (nil: never).
 	Stamp func(name string) string
@@ -174,12 +179,10 @@ type CrossModel struct {
 	planBusy  bool
 	planAgain bool // asked for while a reading ran: read once more after it
 
-	// The page shown (cross_repos.go): screen 1, screen 2 of pageKey, or the summary, and
-	// each page's state while another is shown. The fields below (cursor … fAuthor) are the
-	// page shown's.
-	page    crossPage
-	pageKey string
-	pages   map[crossPage]pageState
+	// The page shown (cross_repos.go): the dashboard or R's screen 1, and each page's state
+	// while another is shown. The fields below (cursor … filter) are the page shown's.
+	page  crossPage
+	pages map[crossPage]pageState
 	// Screen 1's rows: their order (registration keys), whether it waits to be sorted
 	// again, and whether the repositories with nothing to do were unfolded.
 	repoOrder   []string
@@ -192,34 +195,32 @@ type CrossModel struct {
 	startPending bool
 
 	// The screen's state.
-	cursor int
-	selKey string
-	picked bool // the user moved the cursor: till then it is on the first row
-	// backPath is the sections of screen 2's row gone into (outermost first): once the
-	// row is gone, the cursor goes to the start of its section (design.md 4 章). nil
-	// once the user moves the cursor.
-	backPath []string
-	folded   map[string]bool // the sections folded, by id (cross_sections.go): kept in memory only
-	// foldedRepo is screen 2's: one for every repository (cross-repo-first design.md 1 章).
-	foldedRepo map[string]bool
-	off        int
-	filter     string
-	filtering  bool
-	fRepo      string // r: the registered name the rows are filtered by ("" none; design.md 2.2)
-	fAuthor    string // u: the login, or readmodel.AuthorMe ("" none; design.md 2.3)
-	status     string
-	isErr      bool
-	confirm    *confirmState
-	wk         *webKeys // the key screen of the browser's approvals (W)
-	help       bool
-	pick       *regPickState
-	mig        *migState
-	opening    string    // "api を開いています…" while going in
-	migrating  bool      // going in migrates: no key is taken, not even q
-	waitIn     *enterReq // going in once the view's work stopped
-	planAsk    *planAsk  // the confirmation to start a planned branch
-	mineAsk    *mineAsk  // the confirmation to start one of the viewer's pull requests
-	place      *placeInput
+	cursor    int
+	selKey    string
+	picked    bool // the user moved the cursor: till then it is on the first row
+	off       int
+	filter    string
+	filtering bool
+	status    string
+	isErr     bool
+	confirm   *confirmState
+	wk        *webKeys   // the key screen of the browser's approvals (W)
+	dash      *DashModel // the dashboard (dash.go): nil till d opens it
+	// enterTab is the tab the dashboard's enter opens a change on (dash_preview.go).
+	enterTab tabKind
+	// enterAsk: the change opened next gets the screen of asking the agent (@, ask_agent.go).
+	enterAsk bool
+	// enterThen is run on the change opened next once its overview is read (dash_results.go).
+	enterThen func(*Model) tea.Cmd
+	help      bool
+	pick      *regPickState
+	mig       *migState
+	opening   string    // "api を開いています…" while going in
+	migrating bool      // going in migrates: no key is taken, not even q
+	waitIn    *enterReq // going in once the view's work stopped
+	planAsk   *planAsk  // the confirmation to start a planned branch
+	mineAsk   *mineAsk  // the confirmation to start one of the viewer's pull requests
+	place     *placeInput
 	// The screen to choose a bare repository's worktree (cross_worktree.go), and the
 	// worktree last gone into of each bare repository in this process.
 	wtPick *wtPick
@@ -246,6 +247,9 @@ type CrossModel struct {
 	hereReg     bool // opt.Here.Key is registered, as last read
 	hereNote    string
 	hereNoteErr bool
+
+	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
+	peek dashPeek
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -304,18 +308,23 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		}
 	}
 	c := &CrossModel{opt: opt, lang: opt.Lang, ctx: ctx, home: home, realHome: realHome, width: 80, height: 24, repos: map[string]readmodel.CrossRepo{},
-		stamps: map[string]string{}, peeking: map[string]bool{}, folded: foldedAtFirst(), foldedRepo: foldedAtFirst(), lastWT: map[string]string{},
+		stamps: map[string]string{}, peeking: map[string]bool{}, lastWT: map[string]string{},
 		pages: map[crossPage]pageState{}, sortPending: true, sortLive: true}
+	// The first screen is the dashboard (tui-redesign stage 7b); screen 1 is R's
+	// management of the repositories.
+	c.page, c.dash = pageDash, newDash()
 	if opt.StartRepo != "" {
-		// Started in a repository: its screen 2 (design.md 2.2).
-		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.StartRepo, opt.StartRepo, true
+		// Started in a bare repository: the dashboard of it alone (design.md 2.2).
+		c.dash.setRepoAll(opt.StartRepo)
+		c.startPending = true
 	}
 	if opt.Here != nil {
-		// Started inside a repository: its screen 2, its own screen behind it
-		// (design-inrepo.md 1 章).
+		// Started inside a repository: the dashboard of it alone, its own screen behind
+		// it (design-inrepo.md 1 章): repo:<it> in each section, which f, / and F change.
 		hctx, cancel := context.WithCancel(ctx)
 		c.here, c.hereCancel = New(hctx, opt.Here.Options), cancel
-		c.page, c.pageKey, c.fRepo, c.startPending = pageRepo, opt.Here.Key, opt.Here.Key, false
+		c.dash.setRepoAll(opt.Here.Key)
+		c.startPending = false
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -326,9 +335,9 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 func (c *CrossModel) Close() {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	c.peekCloseNow()
 	if c.inner != nil && c.inner != c.here {
 		c.innerCancel()
-		c.inner.stopAsks(askStopWait) // (before its store is closed)
 		if c.innerClose != nil {
 			c.innerClose()
 		}
@@ -336,7 +345,6 @@ func (c *CrossModel) Close() {
 	c.inner = nil
 	if c.here != nil {
 		c.hereCancel()
-		c.here.stopAsks(askStopWait)
 		c.here.closeWebKeys()
 	}
 	if c.wk != nil {
@@ -584,7 +592,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	defer c.mu.Unlock()
 	cmd := c.update(msg)
 	c.afterUpdate()
-	return c, cmd
+	_, tick := msg.(crossTickMsg)
+	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick))
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -606,6 +615,17 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, behind
 	case innerMsg:
 		return c, c.gotInner(msg)
+	case prevMsg:
+		return c, c.gotPeek(msg)
+	case peekTickMsg:
+		return c, c.peekTick(msg)
+	case peekOpenedMsg:
+		return c, c.peekOpened(msg)
+	case dashCanceledMsg:
+		return c, c.dashCanceled(msg)
+	case dashResMsg:
+		c.gotDashRes(msg)
+		return c, nil
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:
@@ -637,7 +657,12 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			again = c.readOthersAgain()
 		}
 		// Preserve any previously known label for the gone filter before replacing c.reg.
-		goneLabel := c.repoLabel(c.fRepo, "")
+		goneDash := map[string]string{}
+		if c.dash != nil {
+			for _, k := range c.dash.filterRepos() {
+				goneDash[k] = c.repoLabel(k, "")
+			}
+		}
 		c.reg, c.regOK, c.regErr = msg.reg, true, ""
 		c.hereReg = msg.hereReg
 		c.labels = c.computeRepoLabels()
@@ -655,27 +680,24 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		var startWT tea.Cmd
 		if c.startPending {
 			c.startPending = false
-			if c.page == pageRepo && !keys[c.pageKey] && c.pageKey == c.opt.StartRepo {
-				// A bare repository not registered (forms 1 and 2): screen 1, with its
-				// worktrees offered as before (design-tui.md 3.1).
-				c.fRepo = ""
-				c.toPage(pageRepos, "")
+			if c.dash != nil && c.opt.StartRepo != "" && !keys[c.opt.StartRepo] {
+				// A bare repository not registered (forms 1 and 2): the dashboard of every
+				// repository, with its worktrees offered as before (design-tui.md 3.1).
+				c.dash.dropRepos(func(k string) bool { return k != c.opt.StartRepo })
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
 			}
 		}
-		if c.page == pageRepo && !keys[c.pageKey] {
-			// Screen 2's registration is gone: screen 1, and why.
-			c.fRepo = ""
-			c.toPage(pageRepos, "")
-			c.setStatus(tRepoGone.F(c.lang, goneLabel))
-		}
-		if c.fRepo != "" && !keys[c.fRepo] {
-			// Its registration is gone: the filter of it goes too (design.md 2.2).
-			c.setStatus(tRepoFilterGone.F(c.lang, goneLabel))
-			c.fRepo, c.selKey = "", ""
+		if d := c.dash; d != nil {
+			if gone := d.dropRepos(func(k string) bool { return keys[k] || c.isHere(k) }); gone != "" {
+				// The registration of the repositories a section was narrowed to is gone:
+				// every repository's.
+				c.setStatus(tDashRepoGone.F(c.lang, goneDash[gone]))
+			}
 		}
 		c.clamp()
 		return c, tea.Batch(c.readAll(), again, c.readPlanned(), startWT)
+	case dashGMsg:
+		return c, c.dashGDone(msg)
 	case peekMsg:
 		delete(c.peeking, msg.name)
 		var plan tea.Cmd
@@ -705,7 +727,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 			if msg.err == nil {
 				o := msg.others
 				c.others, c.othErr = &o, ""
-				c.pruneFoldedTeams(&o)
 				c.clamp()
 			}
 			return c, tea.Batch(c.readOthers(false), c.next())
@@ -729,7 +750,6 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		default:
 			o := msg.others
 			c.others, c.othErr = &o, ""
-			c.pruneFoldedTeams(&o)
 			c.clamp()
 		}
 		return c, c.next()
@@ -793,17 +813,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			c.setErr(msg.err)
 		} else {
-			onIt := c.page == pageRepo && c.pageKey == msg.gone
-			switch {
-			case msg.gone != "" && onIt && !c.isHere(msg.gone):
-				// x on screen 2: its repository is gone, back to screen 1 (design.md 3.1).
-				c.fRepo = ""
-				c.toPage(pageRepos, "")
-			case msg.gone != "" && !onIt && c.isHere(msg.gone):
-				// x on screen 1's row of the repository started in: it is read by the
-				// temporary entry alone now, on its screen 2 (as x there leaves it).
-				c.toPage(pageRepo, msg.gone)
-				c.fRepo = msg.gone
+			if msg.gone != "" && c.isHere(msg.gone) {
+				// x on R's row of the repository started in: it is read by the temporary
+				// entry alone now, back on its dashboard (a registers it again).
+				c.toPage(pageDash)
 			}
 			c.setStatus(msg.status)
 		}
@@ -869,6 +882,8 @@ func (c *CrossModel) watch() tea.Cmd {
 // (design.md 5.4 の「同じプロセス」): the readings and the sync are stopped first, and
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
+	// The preview's screen is closed first: the screen gone into opens its own store.
+	c.peekCloseNow()
 	if c.isHere(req.name) {
 		// Its screen is there already: gone into at once (design-inrepo.md 1 章).
 		c.bgCancel()
@@ -982,6 +997,8 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	}
 	if msg.err != nil {
 		c.resumeBG()
+		// Not opened: what the dashboard asked of the change opened is dropped (@, the tab).
+		c.enterTab, c.enterAsk, c.enterThen = tabOverview, false, nil
 		c.status, c.isErr = termsafe.ErrorText(msg.err).String(), true
 		// The readings stopped for going in are dropped: every repository is read again.
 		return tea.Batch(c.readAll(), c.othersIfUnread(), c.readPlanned())
@@ -1005,14 +1022,10 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	ictx, cancel := context.WithCancel(c.ctx)
 	opt := msg.opt
 	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
-	// From a row of screen 2 that opens an overview, its esc comes back here; the cursor
-	// stays on the row, or goes to the start of its section once it is gone (design.md 4 章).
+	// From a row of the dashboard that opens an overview, its esc comes back here
+	// (design.md 4 章).
 	req := msg.req
-	opt.BackFromOverview = c.page == pageRepo && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
-	c.backPath = nil
-	if opt.BackFromOverview {
-		c.picked, c.backPath = true, c.pathOf(c.selKey)
-	}
+	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
 	in := New(ictx, opt)
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
@@ -1020,7 +1033,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	cmds := []tea.Cmd{in.Init()}
 	switch {
 	case msg.req.change != "":
-		cmds = append(cmds, in.open(msg.req.change))
+		cmds = append(cmds, c.openAt(in, msg.req.change))
 	case msg.req.pr > 0:
 		cmds = append(cmds, in.startTheirs(msg.req.pr, msg.req.label, msg.req.expect))
 	case msg.req.plan != nil:
@@ -1037,7 +1050,6 @@ func (c *CrossModel) leave() tea.Cmd {
 		return c.leaveHere()
 	}
 	c.innerCancel()
-	c.inner.stopAsks(askStopWait) // (before its store is closed)
 	if c.innerClose != nil {
 		if err := c.innerClose(); err != nil {
 			c.setErr(err)
@@ -1144,10 +1156,10 @@ func (m *Model) atOverview() bool {
 // approval, the fast-forward).
 func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
-	snd, rsnd, pub := viewOf[*sendView](m), viewOf[*reviewSendView](m), viewOf[*pubView](m)
+	snd, pub := viewOf[*sendAllView](m), viewOf[*pubView](m)
 	ed := viewOf[*editView](m)
 	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
-		(snd != nil && snd.busy) || (rsnd != nil && rsnd.busy) || (ed != nil && ed.busy)
+		(snd != nil && snd.busy) || (ed != nil && ed.busy)
 }
 
 // syncingNow reports whether a pull request is being synced.

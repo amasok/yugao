@@ -16,10 +16,10 @@ The CLI's help is in English; its other messages are in Japanese for now.
 | `yugao review list` | List this repository's changes |
 | `yugao review show [<change>]` | The change's overview, and what to do next |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | Edit the title and description. After a PR is opened, it only puts a proposal of rewriting GitHub's title and body and sends nothing (`--discard` takes the proposal away; see "review describe (after a PR is opened)" below) |
-| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event` and `--send-mode`. Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` never is. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
+| `yugao review propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] \| --discard` | Propose the kind (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`) and the way of sending (`submit`, `pending`) of the review of another person's PR, with a reason (up to 1,024 bytes) (MCP's `propose_review`). At least one of `--event`, `--send-mode` and `--body`. `--body` proposes the review's body: it becomes the conversation thread's draft (a proposal waiting for the user, up to 65,000 bytes; `--json` has `body_drafted: true`). Only what is given is in it, replacing the current proposal as a whole; `--discard` removes it. Nothing is sent: the proposal is only the first choice of the confirmation screen (the TUI's `S`, `yugao web`), and `APPROVE` never is. After the author pushes, or after the user approves a review later than it, it is not used. One's own PR and closed changes are refused. `--json` prints `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (`"proposal": null` when removed) |
 | `yugao review reviewers [<change>] (--reviewer <name>... \| --clear)` | Propose people (`octocat`) or teams (`<organization>/<team>`) to ask for review on GitHub. Up to 15; replaces the current proposal as a whole; `--clear` removes it. Nothing is sent (requests are made when the user chooses and approves them on a confirmation screen in the TUI). Names of the wrong form, 16 or more, teams of other organizations, and closed changes are all refused, and nothing is written |
 | `yugao review request [<change>]` | Done fixing; ask the user to review (only on the agent's turn) |
-| `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments |
+| `yugao review wait [<change>] [--timeout <seconds>] [--after-publish]` | Wait until it is the agent's turn. With `--after-publish`, on a change with an opened PR it waits until the user hands over comments. When the user asks the agents something while it waits, it ends with `status: "request"` (exit code 0; `--json`'s `requests` counts the requests waiting) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | Print the text to ask an agent (the question and the material). Does not run the command in the settings ("review ask" below) |
 
 ### review describe (after a PR is opened)
@@ -80,6 +80,42 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `since_review`: from the head the user last looked at
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
 
+## agent (the conversation)
+
+`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. The conversation is never sent to GitHub.
+
+- A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
+- A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
+- `messages` does not show a configured command's answers (`agent:ask`). `kind` is `say`, `discarded` (the text of a proposal the user threw away), `edited` (the agent's text of a proposal the user edited and accepted), `accepted` or `request`.
+- `--after` with the id of the last message read reads only what came after it.
+
+## agent (requests)
+
+Take and end what the user asked the agents in the TUI (answers to threads, `reply`, or a review of another person's pull request, `review`) (the writer is `agent:cli`; MCP's `wait_for_request`, `take_request` and `finish_request`). Only the user asks and cancels.
+
+| Command | What it does |
+|---|---|
+| `yugao agent wait [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
+| `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
+| `yugao agent finish <request> --result done\|failed\|withdraw [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word |
+
+Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
+
+## draft (drafts and proposals)
+
+`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. In a long list the later drafts' bodies are left out (`body_omitted`; `yugao thread show` has them). Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
+
+## openspec (read-only)
+
+`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>/` paths (including those under `archive/`) written in the PR's description and GitHub comments (the newest 200), and from change names in backquotes (only those in the repository). They write nothing.
+
+- `list` prints the changes found (up to 8) and their files (`.md` only, depth 4, up to 64 files). For each file it prints the commit it is read from (`from`: `head` when in the diff, `base` when deleted in the diff, otherwise `default`, the default branch), the diff's status, its kind (`file`, `symlink`, `submodule`) and the counts of the boxes in `tasks.md`.
+- `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
+- A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
+- Files are read from git's objects, not from the work tree, and what is not here is not fetched.
+- `--json` has the same shape as MCP's `get_openspec`. The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
+
 ## status (read-only)
 
 `yugao status [--json]` prints the state of changes and of sending. It writes nothing (it does not create or migrate stores, does not ask GitHub without `--reviews`, and has no author). It is meant to be read from outside screens such as dashboards. Approvals are done by opening the TUI (`yugao`).
@@ -100,7 +136,7 @@ While `schema_version` (currently 1) stays the same, the keys below are not remo
 | `note` | Why there is no registration or it cannot be used (`""` otherwise) |
 | `totals` | `changes` (number of rows, not counting `more`), `needs_you` (`user` + `held` + `failed`: what you open in the TUI to approve and so on), `user`, `agent`, `sending`, `held`, `failed`, `pr_closed`, `awaiting` (sum of the GitHub threads awaiting your reply), `more` (changes beyond 50 not made into rows), `repos_unread` (repositories whose `status` is not `ok`) |
 | `repos[]` | `name`, `scope` (the registration's `owner/name`; only when the repository matches one registered entry that is not duplicated), `status` (`ok`, `missing`, `nodata`, `unreadable`, `older`, `newer`), `reason` (why, when not `ok`), `version` (the store version for `older` and `newer`), `bare` (`true` only when the repository is bare), `rows`, `more`, `read_at` |
-| `repos[].threads` | The threads of the changes and of the other people's pull requests under review of a repository read, counted by their state as the user sees them: `{new, unreplied, waiting, fixed, resolved, others}` (a thread may count in several; `fixed` counts the fixes not looked at). Counted from the store alone, with no git and no GitHub. Absent for a repository not read |
+| `repos[].threads` | The threads of the changes and of the other people's pull requests under review of a repository read, counted by their state as the user sees them: `{new, unreplied, waiting, fixed, resolved, others}` (a thread may count in several; `fixed` counts the fixes not looked at). Counted from the store alone, with no git and no GitHub. Absent for a repository not read, and for one with too many threads to count (not 0) |
 | `repos[].summary` | The same counts as the row of the TUI's cross-repo view (the screen to pick a repository), made by the same function. `state` (the values of `status`, or `loading` when not read yet), the counts of your own changes by mark `failed`, `held`, `sending`, `user`, `agent`, `pr_closed`, `awaiting` (no answer yet), of other people's PRs `theirs_user` (your turn), `answered` (answered), `new_push` (new push), `asks` (PRs asked of you or of a team), `asks_you` (those asked of you), `mine` (your own PRs not yet in yugao), `planned` (planned PRs), and `attention` (the group of what there is to do: `act` failed, held or sending → `you` your turn, asked, answered, new push, no answer yet → `later` the agent's turn, asked of a team, your own PRs, planned PRs → `state` only the status row → `nothing` nothing to do; the most urgent first) |
 | `repos[].rows[]` | `repo`, `change_id`, `head`, `base`, `title`, `turn` (`user`, `agent`, `?`), `state` (`open`, `published`, `?`), `round`, `pr_number`, `updated_at`, `unresolved`, `awaiting`, `approval` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `?`), `ops_pending`, `ops_held`, `ops_failed`, `pr_state` (`OPEN`, `CLOSED`, `MERGED`, `?`), `review_decision` (`APPROVED`, `CHANGES_REQUESTED`, `REVIEW_REQUIRED`, `?`), `checks` (`SUCCESS`, `FAILURE`, `ERROR`, `PENDING`, `EXPECTED`, `?`), `synced_at`, `handed_off_at`, `mark` (`failed`, `held`, `sending`, `user`, `agent`, `pr_closed`) |
 
@@ -196,7 +232,7 @@ PR 予定 (worktree・yugao の変更なし)
 
 ### `--repo` and `--author` (filters)
 
-`yugao status --repo <registered name>` and `--author <login|@me>` filter what was read by the same rules as `r` and `u` on the cross-repository screen ([tui.md](tui.md)). They only filter after reading: how GitHub is read, how often, and the gap's file do not change. The two can be used together, and they apply to `--reviews` and `--planned` too.
+`yugao status --repo <registered name>` and `--author <login|@me>` filter what was read. `--repo` takes a registration key or a registered name that names one repository, and keeps that repository's rows only (in a folder only; inside a repository it is as without it). `--author` with `@me` (or your own login) keeps your changes, planned branches and your PRs; with another login (case ignored), that person's pull requests only. They only filter after reading: how GitHub is read, how often, and the gap's file do not change. The two can be used together, and they apply to `--reviews` and `--planned` too.
 
 - `--repo` takes a registration key (`path` or `owner/name`) or an unambiguous registered name (at most 100 characters). When multiple entries share the same name, pass the registration key instead. It is used only outside a repository; inside a repository it stops at once, reading nothing, with "--repo is used in a folder" (exit code 2). An unregistered name or key also stops, reading nothing (exit code 2).
 - `--author @me` shows only your own changes, planned PRs and `reviews.mine`; `--author alice` shows only alice's pull requests (not your changes, planned PRs, `reviews.mine` nor the repositories' lines). Logins are compared ignoring case. Your own GitHub login, as read with `--reviews`, is the same as `@me`. A value that is neither `@me` nor of a GitHub login's form (letters, digits and `-`, at most 39) stops, reading nothing (exit code 2).

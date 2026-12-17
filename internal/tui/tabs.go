@@ -1,6 +1,6 @@
 package tui
 
-// The review screen's tabs (openspec/changes/tui-redesign design-review.md 1 章): one view on
+// The review screen's tabs (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 1 章): one view on
 // the stack, which shows the view of its tab. Changing the tab does not grow the stack; the
 // history (nav.go) records it, as the place on show changes. The overview's tab shows the
 // Model's oview, the diff's its dview; the comments', openspec's and agent's are grey until
@@ -32,21 +32,35 @@ var (
 	tabShort = [tabCount]i18n.Text{tTabOverviewShort, tTabCommentsShort, tTabDiffShort, tTabSpecShort, tTabAgentShort}
 )
 
-// tabOpen reports whether tab k has its content: the others are grey and are not gone to.
-func tabOpen(k tabKind) bool { return k == tabOverview || k == tabComments || k == tabDiff }
+// tabOpen reports whether tab k has its content: the others are not gone to. The openspec
+// tab opens even when grey (no change found: it says so, design-review.md 7.2).
+func tabOpen(k tabKind) bool {
+	return k >= tabOverview && k < tabCount
+}
+
+// tabGrey reports whether tab k is drawn grey: one with no content yet, and openspec when
+// no change was found.
+func (m *Model) tabGrey(k tabKind) bool {
+	if k == tabSpec {
+		return m.specFound() <= 0
+	}
+	return !tabOpen(k)
+}
 
 // tabsView is the review screen (a view, an mdView, an underView and an agentView, view.go):
 // the tab on show and the views of the tabs.
 type tabsView struct {
-	cur  tabKind
-	ov   *overviewView
-	com  *commentsTab
-	diff *diffView
+	cur   tabKind
+	ov    *overviewView
+	com   *commentsTab
+	diff  *diffView
+	spec  *openspecTab
+	agent *agentTab
 }
 
 // newTabs is the open change's review screen on tab cur.
 func (m *Model) newTabs(cur tabKind) *tabsView {
-	return &tabsView{cur: cur, ov: m.oview, com: &commentsTab{}, diff: m.dview}
+	return &tabsView{cur: cur, ov: m.oview, com: &commentsTab{}, diff: m.dview, spec: &openspecTab{}, agent: &agentTab{}}
 }
 
 // inner is the view of the tab on show.
@@ -56,6 +70,10 @@ func (t *tabsView) inner() view {
 		return t.diff
 	case tabComments:
 		return t.com
+	case tabSpec:
+		return t.spec
+	case tabAgent:
+		return t.agent
 	}
 	return t.ov
 }
@@ -74,6 +92,9 @@ func (t *tabsView) help(m *Model) []string {
 const tabsHead = 2
 
 func (t *tabsView) lines(m *Model, w, room int) []string {
+	if t.cur == tabDiff && m.convPane {
+		return append(t.bar(m, w), m.withConvPane(t.diff, w, max(room-tabsHead, 1))...)
+	}
 	return append(t.bar(m, w), t.inner().lines(m, w, max(room-tabsHead, 1))...)
 }
 
@@ -123,18 +144,24 @@ func (t *tabsView) switchTo(m *Model, k tabKind) tea.Cmd {
 		return nil
 	}
 	t.cur = k
-	if k == tabDiff {
+	switch k {
+	case tabDiff:
 		return tea.Batch(m.loadGit(false), m.loadRange(false))
+	case tabSpec:
+		return m.loadSpec()
+	case tabAgent:
+		return m.loadConv()
 	}
 	return nil
 }
 
-// step goes to the next tab with content in the direction dir, round.
+// step goes to the next tab with content in the direction dir, round: a grey one (openspec
+// with no change found) is passed over, as 4 still opens it.
 func (t *tabsView) step(m *Model, dir int) tea.Cmd {
 	k := t.cur
 	for range tabCount {
 		k = (k + tabKind(dir) + tabCount) % tabCount
-		if tabOpen(k) {
+		if tabOpen(k) && (!m.tabGrey(k) || k == t.cur) {
 			return t.switchTo(m, k)
 		}
 	}
@@ -150,6 +177,10 @@ func (m *Model) tabCounts() [tabCount]int {
 	}
 	if m.diff != nil {
 		c[tabDiff] = len(m.diff.Files)
+	}
+	c[tabSpec] = m.specFound()
+	if m.convHere() {
+		c[tabAgent] = len(m.proposals())
 	}
 	return c
 }
@@ -176,7 +207,7 @@ func (t *tabsView) bar(m *Model, w int) []string {
 		switch {
 		case k == t.cur:
 			label = stCursor.Render(label)
-		case !tabOpen(k):
+		case m.tabGrey(k):
 			label = stDim.Render(label)
 		}
 		parts = append(parts, label)

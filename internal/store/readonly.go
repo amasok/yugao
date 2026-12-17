@@ -113,6 +113,9 @@ var crossColumns = map[string][]string{
 	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"pr_edits":     {"change_id"},
+	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
+	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
+		"updated_at"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
@@ -213,6 +216,30 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 		}
 		out.More = max(n-review.MaxCrossChanges, 0)
 	}
+	// One's own closed changes, the newest (tui-redesign design-dashboard.md 2 章: is:closed),
+	// with no counts.
+	crows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
+  `+txt("title", "?1")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END,
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, id LIMIT ?2`, maxCrossText, review.MaxCrossClosed)
+	if err != nil {
+		return out, err
+	}
+	for crows.Next() {
+		c := review.CrossChange{State: "closed"}
+		var updated string
+		if err := crows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Round, &c.PRNumber, &updated); err != nil {
+			crows.Close()
+			return out, err
+		}
+		c.UpdatedAt = parseTime(updated)
+		out.Closed = append(out.Closed, c)
+	}
+	if err := crows.Err(); err != nil {
+		crows.Close()
+		return out, err
+	}
+	crows.Close()
 	// Other people's pull requests under review here (design-theirs.md 3.1: their rows
 	// in the cross-repo view are marked).
 	// With each, how many of the viewer's threads someone answered (design-review.md 4.1:
@@ -223,7 +250,8 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	// in the SQL.
 	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
   (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold'),
-  `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`
+  `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`,
+  `+txt("c.updated_at", "64")+`
 FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
 WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
 	if err != nil {
@@ -234,10 +262,12 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		var id string
 		var awaiting int64
 		var t review.CrossTheirs
-		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead); err != nil {
+		var updated string
+		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated); err != nil {
 			trows.Close()
 			return out, err
 		}
+		t.UpdatedAt = parseTime(updated)
 		// A number twice (a store whose unique index was dropped) keeps its first, the
 		// newest, as readmodel.TheirsOpenOf does.
 		if _, twice := out.Theirs[n]; !twice && review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
@@ -260,18 +290,30 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		return out, err
 	}
 	trows.Close()
+	ids := make([]string, 0, len(out.Changes)+len(out.TheirsOpen))
 	for i := range out.Changes {
 		if err := crossCounts(ctx, tx, &out.Changes[i]); err != nil {
 			return out, err
 		}
-		if out.Changes[i].States, err = threadStates(ctx, tx, out.Changes[i].ID); err != nil {
-			return out, err
-		}
+		ids = append(ids, out.Changes[i].ID)
+	}
+	for _, t := range out.TheirsOpen {
+		ids = append(ids, t.ID)
+	}
+	// The threads' states, drafts and proposals of every change read, in one query
+	// (tui-redesign design-dashboard.md 6 章).
+	counts, many, err := dashCounts(ctx, tx, ids)
+	if err != nil {
+		return out, err
+	}
+	out.DashMany = many
+	for i := range out.Changes {
+		n := counts[out.Changes[i].ID]
+		out.Changes[i].States, out.Changes[i].Drafts, out.Changes[i].Proposals = n.States, n.Drafts, n.Proposals
 	}
 	for i := range out.TheirsOpen {
-		if out.TheirsOpen[i].States, err = threadStates(ctx, tx, out.TheirsOpen[i].ID); err != nil {
-			return out, err
-		}
+		n := counts[out.TheirsOpen[i].ID]
+		out.TheirsOpen[i].States, out.TheirsOpen[i].Drafts, out.TheirsOpen[i].Proposals = n.States, n.Drafts, n.Proposals
 	}
 	mine, err := mineHeads(ctx, tx, heads)
 	if err != nil {
@@ -283,7 +325,44 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		return out, err
 	}
 	out.Linked, out.LinkedFull = linked, full
+	reqs, err := crossRequests(ctx, tx)
+	if err != nil {
+		return out, err
+	}
+	out.Requests = reqs
 	return out, nil
+}
+
+// crossRequests are the newest requests to the agents (at most review.MaxCrossRequests),
+// each with its change's number and title and how many proposals tied to it wait for the
+// user (tui-redesign design-agent.md 4 章: the dashboard's section 4). The notes are cut
+// in the SQL; no proposal's body is read.
+func crossRequests(ctx context.Context, tx *sql.Tx) ([]review.CrossRequest, error) {
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("r.id", "64")+`, `+txt("r.change_id", "64")+`,
+  CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.title", "?1")+`,
+  `+txt("r.kind", "16")+`, `+txt("r.state", "16")+`, `+txt("r.note", "?1")+`, `+txt("r.result_note", "?1")+`,
+  CASE WHEN json_valid(r.threads) AND json_type(r.threads) = 'array' THEN json_array_length(r.threads) ELSE 0 END,
+  `+txt("r.created_at", "64")+`, `+txt("r.updated_at", "64")+`,
+  (SELECT count(*) FROM gh_replies g WHERE g.request_id = r.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
+    AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
+    AND g.accepted_at IS NULL)
+FROM agent_requests r JOIN changes c ON c.id = r.change_id ORDER BY r.rowid DESC LIMIT ?2`, maxCrossText, review.MaxCrossRequests)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.CrossRequest
+	for rows.Next() {
+		var r review.CrossRequest
+		var created, updated string
+		if err := rows.Scan(&r.ID, &r.ChangeID, &r.PRNumber, &r.Title, &r.Kind, &r.State, &r.Note, &r.ResultNote,
+			&r.Threads, &created, &updated, &r.Waiting); err != nil {
+			return nil, err
+		}
+		r.CreatedAt, r.UpdatedAt = parseTime(created), parseTime(updated)
+		out = append(out, r)
+	}
+	return out, rows.Err()
 }
 
 // linkedPRs are the pull request numbers linked to an unclosed change (at most

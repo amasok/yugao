@@ -13,6 +13,9 @@ import (
 type ReviewProposalResult struct {
 	ChangeID string              `json:"change_id"`
 	Proposal *ReviewProposalItem `json:"proposal"`
+	// BodyDrafted: the review's body given was written as the conversation's draft (a
+	// proposal; list_drafts shows it).
+	BodyDrafted bool `json:"body_drafted,omitempty"`
 }
 
 // ReviewProposalItem is an agent's proposal of the kind and the way of sending a review.

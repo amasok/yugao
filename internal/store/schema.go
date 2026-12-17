@@ -543,7 +543,7 @@ ALTER TABLE web_approvals ADD COLUMN fingerprint TEXT CHECK (fingerprint IS NULL
   proposed_at TEXT NOT NULL,
   CHECK (event <> '' OR send_mode <> '')
 );`,
-	// 16: the threads' marks of the viewer (openspec/changes/tui-redesign design-store.md 1
+	// 16: the threads' marks of the viewer (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 1
 	// 章): when the user last opened a thread, the newest commit that changed its lines and
 	// the head checked up to; the head the user last saw of a change; when the sync copied a
 	// comment (or its edit) here. A thread with no unseen comment is taken as seen at the
@@ -560,6 +560,57 @@ ALTER TABLE comments ADD COLUMN imported_at TEXT;
 INSERT INTO thread_marks (thread_id, seen_at)
 SELECT t.id, strftime('%Y-%m-%dT%H:%M:%f', 'now') || '000000Z' FROM threads t
 WHERE NOT EXISTS (SELECT 1 FROM comments c WHERE c.thread_id = t.id AND c.seen = 0);`,
+	// 17: the local memos (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 2 章): a draft the
+	// user took out on the screen to send and approved without stays a draft, marked. The
+	// rows there are no memos. An older yugao reads the column not, and shows a memo as a
+	// draft not picked (it refuses a newer store anyway, VersionError).
+	`ALTER TABLE gh_replies ADD COLUMN memo INTEGER NOT NULL DEFAULT 0 CHECK (memo IN (0,1));`,
+	// 18: the conversation with the agent and the proposals (openspec/changes/archive/2026-12-17-tui-redesign
+	// design-store.md 3 章). An agent's draft the user had put in what to send (or made a
+	// memo) before is taken as accepted then: until now putting it in was taking it.
+	`CREATE TABLE agent_messages (
+  id         TEXT PRIMARY KEY,
+  change_id  TEXT NOT NULL REFERENCES changes(id),
+  author     TEXT NOT NULL,
+  kind       TEXT NOT NULL DEFAULT 'say' CHECK (kind IN ('say','discarded','accepted','edited','request')),
+  body       TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 65536),
+  path       TEXT,
+  line       INTEGER,
+  thread_id  TEXT,
+  created_at TEXT NOT NULL
+);
+CREATE INDEX agent_messages_change ON agent_messages(change_id, created_at);
+ALTER TABLE gh_replies ADD COLUMN accepted_at TEXT;
+UPDATE gh_replies SET accepted_at = updated_at
+WHERE substr(written_by, 1, 5) <> 'user:' AND (picked = 1 OR memo = 1);`,
+	// 19: what the user asks an agent (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章).
+	// The messages and drafts tied to a request refer to it by id only, not as a foreign
+	// key, so that old requests may go and the conversation stays.
+	`CREATE TABLE agent_requests (
+  id          TEXT PRIMARY KEY,
+  change_id   TEXT NOT NULL REFERENCES changes(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('reply','fix','review')),
+  note        TEXT NOT NULL DEFAULT '' CHECK (length(CAST(note AS BLOB)) <= 2048),
+  threads     TEXT NOT NULL DEFAULT '[]',
+  head_oid    TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('queued','taken','done','failed','withdrawn','canceled')),
+  taken_by    TEXT,
+  taken_at    TEXT,
+  worktree    TEXT,
+  result_oid  TEXT,
+  result_note TEXT CHECK (result_note IS NULL OR length(CAST(result_note AS BLOB)) <= 4096),
+  created_by  TEXT NOT NULL CHECK (substr(created_by, 1, 5) = 'user:'),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL
+);
+CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
+ALTER TABLE agent_messages ADD COLUMN request_id TEXT;
+ALTER TABLE gh_replies ADD COLUMN request_id TEXT;`,
+	// 20: the fix's commit the user accepted (@f, openspec/changes/archive/2026-12-17-tui-redesign
+	// design-agent.md 5.3): the push of the confirmation to respond is made of it; and the
+	// one pushed (it is not pushed again, nor checked again).
+	`ALTER TABLE agent_requests ADD COLUMN accepted_oid TEXT;
+ALTER TABLE agent_requests ADD COLUMN pushed_oid TEXT;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

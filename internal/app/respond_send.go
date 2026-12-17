@@ -248,6 +248,26 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	if cur.HeadOID, err = p.git.BranchOID(ctx, c.HeadBranch); err != nil {
 		return cur, changedAfterErr(err), nil
 	}
+	if ap.FixRequest != "" || len(ap.FixCommits) > 0 {
+		// The accepted fix (@f), read again from the store and checked again from the
+		// objects: its commit is what was approved, never another (design-agent.md 5.3).
+		// Pushed already (by this approval's push), it is what was approved as it is.
+		done, err := fixWasPushed(ctx, p.store, c, ap.FixRequest, ap.HeadOID)
+		if err != nil {
+			return cur, changedAfterErr(err), nil
+		}
+		fx, err := fixToPush(ctx, p.loc.fix, p.store, c, m)
+		switch {
+		case done:
+			cur.FixRequest, cur.FixCommits, cur.HeadOID = ap.FixRequest, ap.FixCommits, ap.HeadOID
+		case err != nil:
+			return cur, changedAfterErr(err), nil
+		case fx == nil:
+			cur.FixRequest, cur.FixCommits, cur.HeadOID = "", nil, ""
+		default:
+			cur.FixRequest, cur.FixCommits, cur.HeadOID = fx.req.ID, fx.info.CommitOIDs(), fx.info.OID
+		}
+	}
 	pushed := !ap.Push
 	for _, x := range approval {
 		if x.Kind == outbox.KindPush && x.State == outbox.Done {
@@ -268,6 +288,9 @@ func (p *sender) respondNow(ctx context.Context, o outbox.Op, approval []outbox.
 	case pushed && gh == ap.HeadOID:
 		cur.GitHubOID = ap.GitHubOID
 	case !pushed && gh == ap.GitHubOID:
+	case ap.FixRequest != "" && !pushed:
+		// The pull request moved on from the head the fix was asked on.
+		return cur, review.ErrFixPRMoved.Error(), nil
 	default:
 		cur.GitHubOID = gh
 	}
@@ -342,6 +365,13 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 		return err
 	}
 	switch o.Kind {
+	case outbox.KindPush:
+		// The accepted fix (@f) pushed: not pushed nor checked again (its branch may move
+		// on, the pull request may be rebased).
+		if ap.FixRequest == "" {
+			return nil
+		}
+		return tx.FixPushed(ap.FixRequest, ap.HeadOID, now)
 	case outbox.KindReply, outbox.KindComment, outbox.KindReviewBody:
 		// Stacked on the pending review (design-pending.md 5 章): posted and on_pending, its
 		// node id the comment's (a review body's: the pending review's); not a comment of the

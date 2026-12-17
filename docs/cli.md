@@ -14,10 +14,10 @@
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」) |
-| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event` と `--send-mode` のどちらかは要る。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
+| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
-| `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ |
+| `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ。待っている間にユーザーが agent に頼むと `status: "request"` で終わる (終了コード 0。`--json` の `requests` は待っている頼みごとの数) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。設定のコマンドは動かさない (下の「review ask」) |
 
 ### review describe (PR を出したあと)
@@ -78,6 +78,42 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `since_review`: ユーザーが前回見た head から
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
 
+## agent (会話)
+
+`yugao agent messages [<change>] [--after <id>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。長い会話は途中で切って `more` を付けるので、最後の id を `--after` に渡して続きを読みます。会話は GitHub に送りません。
+
+- 発言は 64 KiB まで。`--path`・`--line` は差分の行を指すとき (今の head の側の、hunk の中の行だけ)。
+- 1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消えます (ユーザーの発言は消えません)。
+- `messages` は、設定のコマンドの答え (`agent:ask`) を出しません。`kind` は `say`・`discarded` (ユーザーが捨てた提案の文)・`edited` (ユーザーが直して受け入れた提案の、もとの文)・`accepted`・`request`。
+- `--after` に前に読んだ最後の発言の id を渡すと、その後だけを読みます。
+
+## agent (頼みごと)
+
+ユーザーが TUI で agent に頼んだこと (スレッドへの返信案 `reply`・ほかの人の PR のレビュー `review`) を受け取って終えます (書き手は `agent:cli`。MCP の `wait_for_request`・`take_request`・`finish_request`)。頼む・取り消すのはユーザーだけです。
+
+| コマンド | すること |
+|---|---|
+| `yugao agent wait [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true` |
+| `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
+| `yugao agent finish <request> --result done\|failed\|withdraw [--note <文>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる |
+
+返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。
+
+## draft (下書きと提案)
+
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread show`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
+
+## openspec (読むだけ)
+
+`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>/` (`archive/` の下を含む) と、バッククォートの中の変更名 (リポジトリにあるものだけ) から見つけた openspec の変更を出します。何も書きません。
+
+- `list` は見つけた変更 (8 件まで) と、それぞれのファイル (`.md` だけ、深さ 4・64 ファイルまで) です。ファイルごとに、どのコミットから読むか (`from`: 差分にあれば `head`、差分で消したものは `base`、ほかは既定のブランチ `default`)・差分の状態・種類 (`file`・`symlink`・`submodule`)・`tasks.md` のチェックの数を出します。
+- `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
+- 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
+- ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
+- `--json` は MCP の `get_openspec` と同じ形です。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
+
 ## status (読むだけ)
 
 `yugao status [--json]` は、変更と送り出しの状態を出します。何も書きません (store を作らない・移さない、`--reviews` なしでは GitHub に問い合わせない、書き手を持たない)。ダッシュボードなどの外の画面から読むための口です。承認は TUI (`yugao`) で開きます。
@@ -98,7 +134,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `note` | 登録がない・登録を使えないときのわけ (なければ `""`) |
 | `totals` | `changes` (行の数。`more` を含まない)・`needs_you` (`user` + `held` + `failed`: TUI で開いて承認などをするもの)・`user`・`agent`・`sending`・`held`・`failed`・`pr_closed`・`awaiting` (返事がまだの GitHub のスレッドの数の和)・`more` (50 件を超えて行にしなかった変更の数)・`repos_unread` (`status` が `ok` でないリポジトリの数) |
 | `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
-| `repos[].threads` | 読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの `{new, unreplied, waiting, fixed, resolved, others}` (1 つのスレッドが複数に入る。`fixed` は見ていない修正だけ)。store だけから数え、git も GitHub も読まない。読めなかったリポジトリには無い |
+| `repos[].threads` | 読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの `{new, unreplied, waiting, fixed, resolved, others}` (1 つのスレッドが複数に入る。`fixed` は見ていない修正だけ)。store だけから数え、git も GitHub も読まない。読めなかったリポジトリと、スレッドが多すぎて数えないリポジトリには無い (0 ではない) |
 | `repos[].summary` | TUI の横断の画面 (リポジトリを選ぶ画面) の行と同じ数 (同じ関数で作る)。`state` (`status` と同じ値。読めていないときは `loading`)・自分の変更の印ごとの数 `failed`・`held`・`sending`・`user`・`agent`・`pr_closed`・`awaiting` (返事がまだ)・ほかの人の PR の `theirs_user` (あなたの番)・`answered` (返事あり)・`new_push` (新しい push)・`asks` (あなたかチームに頼まれた PR の数)・`asks_you` (そのうちあなたに頼まれたもの)・`mine` (まだ yugao にない自分の PR)・`planned` (PR 予定)・`attention` (やることの組: `act` 失敗・保留・送り中 → `you` あなたの番・依頼・返事あり・新しい push・返事がまだ → `later` エージェントの番・チームへの依頼・自分の PR・PR 予定 → `state` 状態の行だけ → `nothing` やることなし。この順に急ぐ) |
 | `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`) |
 
@@ -194,7 +230,7 @@ PR 予定 (worktree・yugao の変更なし)
 
 ### `--repo`・`--author` (絞り込み)
 
-`yugao status --repo <登録の名前>` と `--author <login|@me>` は、読んだものを横断の画面の `r`・`u` と同じ決まりで絞ります ([tui.md](tui.md))。読んでから絞るだけで、GitHub の読み方・回数・間隔のファイルは変わりません。2 つは一緒に使えて、`--reviews`・`--planned` にも効きます。
+`yugao status --repo <登録の名前>` と `--author <login|@me>` は、読んだものを絞ります。`--repo` は登録のキーか、1 つに決まる登録の名前で、そのリポジトリの行だけにします (リポジトリの外で開いたときだけ効き、中では付けないのと同じ)。`--author` は `@me` (または自分の login) なら自分の変更・PR 予定・自分の PR だけ、ほかの login (大文字と小文字は区別しない) ならその人の PR だけにします。読んでから絞るだけで、GitHub の読み方・回数・間隔のファイルは変わりません。2 つは一緒に使えて、`--reviews`・`--planned` にも効きます。
 
 - `--repo` は、登録の鍵 (`path` または `owner/name`) か、ほかと重ならない登録の名前 (100 文字まで) です。同じ名前のリポジトリが複数あるときに名前だけを渡すと止まります (登録の鍵を指定してください)。リポジトリの外で動かしたときだけ使え、リポジトリの中では何も読まずに「--repo はフォルダで使います」で止まります (終了コード 2)。登録にない名前・鍵も、何も読まずに止まります (終了コード 2)。
 - `--author @me` は自分の変更・PR 予定・まだ yugao にない自分の PR (`reviews.mine`) だけを、`--author alice` は alice の PR だけを出します (自分の変更・PR 予定・自分の PR とリポジトリの行は出しません)。login は大文字小文字を区別しません。`--reviews` で読んだ GitHub の自分の login を渡したときは `@me` と同じです。`@me` か GitHub の login の形 (英数字と `-`、39 文字まで) でなければ、何も読まずに止まります (終了コード 2)。

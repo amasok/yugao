@@ -64,6 +64,12 @@ func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan
 				}
 			}
 		}
+		if d, ok := pl.(drafter); ok {
+			// The screen's choices of the drafts reach the store with the approval (drafts.go).
+			if err := d.settle(tx); err != nil {
+				return err
+			}
+		}
 		ops = built
 		for i := range ops {
 			if ops[i].Signature, err = a.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {

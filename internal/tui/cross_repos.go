@@ -23,21 +23,18 @@ import (
 type crossPage int
 
 const (
-	pageRepos crossPage = iota // screen 1: the repositories
-	pageRepo                   // screen 2: one repository (pageKey); for now the view filtered by it
-	pageAll                    // the summary: every repository in one list (the view as it was)
+	pageRepos crossPage = iota // screen 1: R's management of the repositories
+	pageDash                   // the dashboard, the first screen (dash.go)
 )
 
 // pageState is what a page keeps of its own while another is shown: the cursor, the
-// scrolling and the filters.
+// scrolling and the filter.
 type pageState struct {
-	cursor  int
-	selKey  string
-	off     int
-	picked  bool
-	filter  string
-	fRepo   string
-	fAuthor string
+	cursor int
+	selKey string
+	off    int
+	picked bool
+	filter string
 }
 
 // foldedShown is how many rows of the repositories with nothing to do stay out when they
@@ -47,25 +44,13 @@ const (
 	foldAbove   = 5
 )
 
-// toPage shows page p (key: the repository of pageRepo), keeping the page left's state and
-// giving back p's.
-func (c *CrossModel) toPage(p crossPage, key string) {
-	c.pages[c.page] = pageState{cursor: c.cursor, selKey: c.selKey, off: c.off, picked: c.picked,
-		filter: c.filter, fRepo: c.fRepo, fAuthor: c.fAuthor}
+// toPage shows page p, keeping the page left's state and giving back p's.
+func (c *CrossModel) toPage(p crossPage) {
+	c.pages[c.page] = pageState{cursor: c.cursor, selKey: c.selKey, off: c.off, picked: c.picked, filter: c.filter}
 	st := c.pages[p]
-	if p == pageRepo && st.fRepo != key {
-		// Another repository's page: its own state.
-		st = pageState{fRepo: key}
-	}
-	if st.fRepo != "" && !c.registered(st.fRepo) {
-		st.fRepo, st.selKey, st.picked = "", "", false
-	}
-	c.page, c.pageKey, c.backPath = p, "", nil
-	if p == pageRepo {
-		c.pageKey = key
-	}
+	c.page = p
 	c.cursor, c.selKey, c.off, c.picked = st.cursor, st.selKey, st.off, st.picked
-	c.filter, c.fRepo, c.fAuthor, c.filtering = st.filter, st.fRepo, st.fAuthor, false
+	c.filter, c.filtering = st.filter, false
 	if p == pageRepos {
 		// Coming back sorts the rows; what is still being read sorts them once more when
 		// it ends.
@@ -73,16 +58,6 @@ func (c *CrossModel) toPage(p crossPage, key string) {
 		c.sortPending = !c.settled()
 	}
 	c.clamp()
-}
-
-// registered reports whether key is a registered repository's key.
-func (c *CrossModel) registered(key string) bool {
-	for _, r := range c.reg.Repos {
-		if r.RepoKey() == key {
-			return true
-		}
-	}
-	return false
 }
 
 // summaryRepos are the registered repositories as last read, in the registration's order;
@@ -139,6 +114,12 @@ func (c *CrossModel) sortRepos() {
 // move under j/k meanwhile. Only on opening, till the cursor is moved, they are sorted as
 // the stores come in too (sortLive).
 func (c *CrossModel) afterUpdate() {
+	// The dashboard is sorted as the stores come in (live) only till all of them were
+	// read: then once more, and the 2-second readings no longer move its rows.
+	if d := c.dash; d != nil && d.live && c.page == pageDash && c.settled() {
+		c.dashSort(d.sec)
+		d.live = false
+	}
 	if !c.sortPending || c.page != pageRepos || c.inner != nil {
 		return
 	}
@@ -405,7 +386,26 @@ func folderOwner(folder string) string {
 	return parts[i+1]
 }
 
-// reposKey is a key of screen 1 (design.md 2.1), with nothing on top of it.
+// enterRepo goes into the registered repository key from its row of the repositories'
+// management: a bare one by one of its worktrees, the one started in by its own screen,
+// another as its store was last read (enterState: opened, made, fetched or migrated once
+// the user says yes).
+func (c *CrossModel) enterRepo(key string) tea.Cmd {
+	if c.isHere(key) {
+		return c.enter(enterReq{name: key})
+	}
+	cr, ok := c.repos[key]
+	if !ok {
+		return c.enterState(key, nil)
+	}
+	if cr.Bare {
+		return c.toWorktree(key, wtFollow{})
+	}
+	return c.enterState(key, &cr)
+}
+
+// reposKey is a key of screen 1, now R's management of the repositories (design.md 2.1;
+// tui-redesign design.md 8 の 2 A), with nothing on top of it.
 func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	var it *crossItem
 	if c.cursor >= 0 && c.cursor < len(items) {
@@ -417,13 +417,13 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 	}
 	// The keys that show another page: the page's own cursor is given back.
 	switch {
-	case s == "v":
-		c.toPage(pageAll, "")
+	case s == "esc" && c.filter == "", s == "d", s == "R":
+		// Back to the dashboard, the first screen (tui-redesign stage 7b).
+		c.toPage(pageDash)
 		return nil
 	case s == "enter" && rowRepo != "":
-		// Screen 2 for now: the view filtered by the repository (tasks 2.3).
-		c.toPage(pageRepo, rowRepo)
-		return nil
+		// Into the repository, its state confirmed first (screen 2's state row's way).
+		return c.enterRepo(rowRepo)
 	}
 	switch s {
 	case "j", "down", "k", "up", "ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u", "home", "G", "end":

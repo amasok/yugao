@@ -100,6 +100,12 @@ type Server struct {
 	// ToolPrefix is --tool-prefix (openspec/changes/archive/2026-12-15-mcp-tool-prefix): the names a client
 	// sees and calls are P + the inner names. The zero value is none, as before.
 	ToolPrefix ToolPrefix
+	// Seen writes the time an agent was last seen (wire.AgentSeen, the state folder's
+	// agent-seen.json; openspec/changes/archive/2026-12-17-tui-redesign design-store.md 5 章): called when a
+	// tool is called, at most once a minute (seen). nil: not written.
+	Seen func(now time.Time) error
+
+	seen seenGate
 
 	// publicTools and publicPrompts are what a client sees of each tool and prompt
 	// registered, by inner name: made by New, only read after it.
@@ -391,6 +397,7 @@ func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h
 		if homeOnly && s.reposOn() && !s.hasHome() {
 			return nil, nil, toolError(s.Lang, ErrRepoRequired)
 		}
+		s.markSeen()
 		if write && !s.writes.take(s.Now(), writesPerHour) {
 			return nil, nil, errTooManyWrites
 		}

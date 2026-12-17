@@ -80,7 +80,7 @@ type Thread struct {
 	// none): an agent sees the user's too, so that it does not write over it (design.md
 	// 7.2).
 	ReplyDraft *ReplyDraft `json:"reply_draft"`
-	// Status is the thread's state as the user sees it (openspec/changes/tui-redesign
+	// Status is the thread's state as the user sees it (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-review.md 3 章): new, unreplied, waiting, fixed, resolved, others (never
 	// null). Role is the part of who started it: author, you, reviewer, bot or agent.
 	Status []string `json:"status"`
@@ -118,6 +118,11 @@ type ReplyDraft struct {
 	WrittenBy  termsafe.Text `json:"written_by"`
 	AuthorKind string        `json:"author_kind"`
 	Picked     bool          `json:"picked"`
+	// Memo: a local memo (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2), not sent.
+	Memo bool `json:"memo,omitempty"`
+	// Proposal is an agent's draft's state as a proposal: waiting (for the user to accept
+	// it) or accepted (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 2 章); "" for the user's.
+	Proposal string `json:"proposal,omitempty"`
 	// State is draft (not sent) or posted: stacked on GitHub's pending review of the user's
 	// and not submitted (OnPending, openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
 	State     string `json:"state"`
@@ -299,7 +304,7 @@ type Diff struct {
 }
 
 // TouchedDiff is the commit that changed a thread's lines (its touched_oid,
-// openspec/changes/tui-redesign design-review.md 5 章): that commit's diff of the thread's
+// openspec/changes/archive/2026-12-17-tui-redesign design-review.md 5 章): that commit's diff of the thread's
 // file (Diff: BaseOID its first parent, HeadOID the commit; a Note and no files when it
 // cannot be shown), its subject, and how many commits there are from the thread's commit to
 // the head (After, 0 when not known).
@@ -378,7 +383,8 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			Theirs:  side.Head != ""}
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, State: string(review.ReplyDraft)}
+				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
+				Proposal: string(r.ProposalState())}
 		} else if r := side.Stacked; r != nil {
 			// Stacked on the viewer's pending review, not submitted (openspec/changes/archive/2026-12-06-review-others
 			// design-pending.md 5 章): the agent sees it is answered.
@@ -395,7 +401,8 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		// openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): its line comment of the review.
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
-				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, State: string(review.ReplyDraft)}
+				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
+				Proposal: string(r.ProposalState())}
 		} else if r := side.Posted; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: r.OnPending == review.StackedPending,

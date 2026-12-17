@@ -57,7 +57,7 @@ yugao review start --title "Say hello" --body "Print hello from main"
 
 ## 4. Review in the TUI and hand it to the agent
 
-Open the TUI in the same folder. Opened inside a repository, it starts on that repository's screen of pull requests and changes. 「登録していません」 (not registered) shows on top; you can use it as it is (register it with `a` to see it when you open yugao outside the repository too; see [tui.md](tui.md)).
+Open the TUI in the same folder. Opened inside a repository, it starts on the dashboard of that repository alone. 「登録していません」 (not registered) shows on top; you can use it as it is (register it with `a` to see it when you open yugao outside the repository too; see [tui.md](tui.md)).
 
 ```sh
 yugao
@@ -69,11 +69,11 @@ yugao
 | `d` | In the overview, open the diff |
 | `j`/`k` | Move between lines |
 | `c` | Write a comment on a diff line (`ctrl+s` saves it as a draft; `ctrl+e` opens `$EDITOR`) |
-| `q` | Go back to the previous screen (quits on the screen of pull requests and changes) |
+| `q` | Go back to the previous screen (quits on the dashboard) |
 | `s` | In the overview, hand your drafts to the agent (confirm with `y`) |
 | `?` | The keys of the current screen |
 
-1. On the line `● あなたの番  feat/greet → main` (your turn) in the 「自分の変更」 (my changes) section, press `enter`, then `d` in the overview.
+1. Press `3` to show the section `3 ローカルの変更` (local changes), press `enter` on the line of the change on `feat/greet`, then `d` in the overview.
 2. On the line `+ func main() …`, press `c`, write something like "add an exclamation mark too", and press `ctrl+s`. The agent cannot see a draft until you hand it over.
 3. Press `q` to go back to the overview, then `s` → `y` to hand it to the agent. The turn moves to the agent.
 

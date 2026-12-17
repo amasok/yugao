@@ -68,9 +68,13 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 		if r.Rows == nil {
 			r.Rows = []CrossRow{}
 		}
-		if r.Status != CrossOK {
+		switch {
+		case r.Status != CrossOK:
 			t.ReposUnread++
-		} else {
+		case r.DashMany:
+			// Too many threads to count: not counted (no threads), not 0.
+			r.Threads = nil
+		default:
 			var n ThreadStateCounts
 			for _, row := range r.Rows {
 				n = n.Plus(row.ThreadStates)

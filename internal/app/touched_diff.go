@@ -13,7 +13,7 @@ import (
 )
 
 // TouchedDiff is the commit that changed thread threadRef's lines (touched_oid,
-// openspec/changes/tui-redesign design-review.md 3.2・5 章), as viewer may read it: that
+// openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3.2・5 章), as viewer may read it: that
 // commit's diff (from its first parent) of the thread's file, under its name on the thread's
 // commit or now. The thread's path is compared, never given to git. A thread with no such
 // commit, or one not here (a force push), gives only a note.

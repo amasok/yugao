@@ -24,13 +24,33 @@ type CrossChange struct {
 	Edit bool
 	// States are the change's threads by their state as the user sees them.
 	States StatusCounts
+	// Drafts and Proposals are the change's drafts and the agent's proposals waiting to
+	// be taken (DashCount).
+	Drafts, Proposals int64
 }
+
+// DashCount is what the dashboard counts of one change from its store alone
+// (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 6 章): its threads by their state,
+// the user's drafts (a reply's draft not a local memo, and a local comment not handed
+// off yet) and the agent's replies not taken yet (GHReply.IsProposal). A local memo is
+// counted as neither.
+type DashCount struct {
+	States            StatusCounts
+	Drafts, Proposals int64
+}
+
+// MaxDashThreads is how many threads of one store the dashboard counts; past it, the
+// counts are not made (多数).
+const MaxDashThreads = 5000
 
 // CrossSummary is what the cross-repo view reads of one store: at most MaxCrossChanges
 // live changes, the newest first, and how many more there are.
 type CrossSummary struct {
 	Changes []CrossChange // one's own changes only
 	More    int64
+	// Closed are one's own closed changes, the newest first (at most MaxCrossClosed), with
+	// their values of the changes table only (no counts): the dashboard's is:closed.
+	Closed []CrossChange
 	// Theirs are the pull requests of other people with an open change here, by number
 	// (at most MaxOpenTheirs): the cross-repo view marks their rows.
 	Theirs map[int]string
@@ -51,7 +71,34 @@ type CrossSummary struct {
 	// MaxCrossLinked); LinkedFull is whether there were more than MaxCrossLinked.
 	Linked     map[int]bool
 	LinkedFull bool
+	// DashMany: the changes read have more than MaxDashThreads threads, and none of them
+	// has its counts (States, Drafts, Proposals) made.
+	DashMany bool
+	// Requests are the requests to the agents, the newest first (at most
+	// MaxCrossRequests): the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
+	// design-agent.md 4 章).
+	Requests []CrossRequest
 }
+
+// CrossRequest is a request to the agents as the dashboard reads it from a store opened
+// only to read: its values are as the store holds them, cut in the SQL, and are checked
+// when shown (readmodel), never trusted.
+type CrossRequest struct {
+	ID, ChangeID string
+	PRNumber     int64
+	Title        string // the change's
+	Kind, State  string
+	// Note is the user's note, ResultNote the agent's word on how it went (cut to
+	// MaxCrossText characters).
+	Note, ResultNote     string
+	Threads              int64
+	CreatedAt, UpdatedAt time.Time
+	// Waiting is how many proposals tied to it wait for the user to accept them.
+	Waiting int64
+}
+
+// MaxCrossRequests is how many requests of one store the dashboard reads, the newest.
+const MaxCrossRequests = 30
 
 // CrossTheirs is an open change of another person's pull request as the cross-repo view
 // reads it from a store opened only to read. Its values are as the store holds them, cut
@@ -63,8 +110,11 @@ type CrossTheirs struct {
 	// Head is the change's head; PRState and PRHead are the pull request's state and
 	// head as last synced ("" before the first sync).
 	Head, PRState, PRHead string
+	UpdatedAt             time.Time // the change's
 	// States are the change's threads by their state as the user sees them.
 	States StatusCounts
+	// Drafts and Proposals are as CrossChange's.
+	Drafts, Proposals int64
 }
 
 // FetchNeeded reports whether GitHub's head of an open pull request, as last synced
@@ -82,6 +132,10 @@ const MaxCrossHeads = 100
 
 // MaxCrossChanges is how many changes of one store the cross-repo view reads.
 const MaxCrossChanges = 50
+
+// MaxCrossClosed is how many closed changes of one store the dashboard reads, the newest
+// (openspec/changes/archive/2026-12-17-tui-redesign design-dashboard.md 2 章: is:closed).
+const MaxCrossClosed = 20
 
 // MaxCrossText is how many characters of a branch or a title the cross-repo view reads
 // of a store and shows.

@@ -57,6 +57,10 @@
             "description": "ほかの人の PR の行のコメント: 差分のファイルのパス",
             "type": "string"
           },
+          "request": {
+            "description": "この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)",
+            "type": "string"
+          },
           "side": {
             "description": "RIGHT (新しい側、既定) か LEFT (消した行)",
             "type": "string"
@@ -72,6 +76,35 @@
         },
         "required": [
           "body"
+        ],
+        "type": "object"
+      }
+    },
+    {
+      "name": "finish_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "commit": {
+            "description": "修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
+            "type": "string"
+          },
+          "note": {
+            "description": "ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る",
+            "type": "string"
+          },
+          "request": {
+            "description": "あなたが受け取った頼みごとの id",
+            "type": "string"
+          },
+          "result": {
+            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request",
+          "result"
         ],
         "type": "object"
       }
@@ -126,6 +159,27 @@
       }
     },
     {
+      "name": "get_openspec",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          },
+          "file": {
+            "description": "読むファイル (変更のフォルダの下のパス。files の path。例: tasks.md)。name が要る",
+            "type": "string"
+          },
+          "name": {
+            "description": "openspec の変更の名前 (changes の name)。省くと見つけた変更の一覧",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "get_review",
       "input": {
         "additionalProperties": false,
@@ -170,6 +224,36 @@
               "null",
               "integer"
             ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_drafts",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "list_messages",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "after": {
+            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id)",
+            "type": "string"
+          },
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
           }
         },
         "type": "object"
@@ -250,16 +334,48 @@
       }
     },
     {
+      "name": "post_message",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "body": {
+            "description": "言うこと (Markdown・64 KiB まで)",
+            "type": "string"
+          },
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          },
+          "line": {
+            "description": "行を指すときの行 (今の head の側、差分の hunk の中の行だけ)",
+            "type": "integer"
+          },
+          "path": {
+            "description": "行を指すときの、差分のファイルのパス (line と一緒に)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "body"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "propose_review",
       "input": {
         "additionalProperties": false,
         "properties": {
+          "body": {
+            "description": "レビュー全体のコメント (レビューの本文) の案 (Markdown・65,000 バイトまで)。会話のスレッドの下書き (受け入れ待ちの提案) になる。ユーザーが受け入れたあとは書き換えられない",
+            "type": "string"
+          },
           "change": {
             "description": "変更の id・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
           "discard": {
-            "description": "true で案を消す (event・send_mode・reason と一緒には渡せない)",
+            "description": "true で案を消す (event・send_mode・reason・body と一緒には渡せない)",
             "type": "boolean"
           },
           "event": {
@@ -270,8 +386,12 @@
             "description": "案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",
             "type": "string"
           },
+          "request": {
+            "description": "この案が答えるレビューの頼みごとの id (あなたが take_request で受け取ったもの)",
+            "type": "string"
+          },
           "send_mode": {
-            "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event とどちらかは要る",
+            "description": "送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
             "type": "string"
           }
         },
@@ -385,6 +505,22 @@
       }
     },
     {
+      "name": "take_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "request": {
+            "description": "受け取る頼みごとの id (wait_for_request が返したもの)",
+            "type": "string"
+          }
+        },
+        "required": [
+          "request"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "update_description",
       "input": {
         "additionalProperties": false,
@@ -409,6 +545,22 @@
             "type": [
               "null",
               "string"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
+      "name": "wait_for_request",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "timeout_sec": {
+            "description": "待つ秒数 (既定 300、1〜600)",
+            "type": [
+              "null",
+              "integer"
             ]
           }
         },

@@ -15,7 +15,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -75,14 +74,6 @@ type Options struct {
 	// under it) go back to screen 2 without showing the list (cross.go innerKey,
 	// openspec/changes/archive/2026-12-15-cross-repo-first design.md 4 章).
 	BackFromOverview bool
-	// Asker is the agent of [agent] that A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章).
-	// nil: AskerErr says why there is none (nil: there is no [agent]).
-	Asker    agentask.Asker
-	AskerErr error
-	// AskerName is what the screens call the agent (its command's name).
-	AskerName string
-	// AskerTimeout is how long an answer is waited for (shown while waiting; 0: not shown).
-	AskerTimeout time.Duration
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// LocalBase is said once on the status line when the screen opens, and
@@ -100,9 +91,19 @@ type Model struct {
 	ctx    context.Context
 	width  int
 	height int
-	stack  []view      // the screens open, the one on show last (view.go)
-	nav    navStack    // the places moved to (nav.go)
-	mo     motionState // a key of two letters begun, or the line after : (motion.go)
+	stack  []view   // the screens open, the one on show last (view.go)
+	nav    navStack // the places moved to (nav.go)
+	// sendKept is the screen to send left for its line on the diff (enter, R6-2): H brings
+	// it back as it was (nav.go's navSend).
+	sendKept *sendAllView
+	mo       motionState // a key of two letters begun, or the line after : (motion.go)
+	// reqFilter is the request whose results the agent tab shows alone ("" all): the
+	// dashboard's preview of a request's row (dash_results.go).
+	reqFilter string
+	// afterOv is run once when change afterOvID's overview is read (the dashboard's enter
+	// on a request's result, S: dash_results.go).
+	afterOv   func(*Model) tea.Cmd
+	afterOvID string
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -118,6 +119,8 @@ type Model struct {
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
+	// spec is the open change's openspec changes and the file opened (openspec.go).
+	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
 
@@ -137,7 +140,7 @@ type Model struct {
 	mdr *mdrender.Renderer
 	md  mdState
 	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
-	// and preview (openspec/changes/tui-redesign design-review.md 8 章). pubRaw is the PR's
+	// and preview (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 8 章). pubRaw is the PR's
 	// confirmation's own (a confirmation keeps its own choice).
 	raw    bool
 	pubRaw bool
@@ -150,8 +153,8 @@ type Model struct {
 	// for them.
 	inflight int
 	input    *inputState
-	aq       askState // the question to the agent (agentask.go; m.ask is the footer's y/N)
-	asks     *askRuns // the questions not returned yet
+	conv     convState // the conversation with the agent and the drafts (agent.go)
+	convPane bool      // the conversation is shown beside the diff (A, agent.go)
 	confirm  *confirmState
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
@@ -200,11 +203,9 @@ func New(ctx context.Context, opt Options) *Model {
 }
 
 // Run runs the TUI on the terminal until the user quits.
-// The questions still being asked are stopped then, waited for at most askStopWait.
 func Run(ctx context.Context, opt Options) error {
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
-	m.stopAsks(askStopWait)
 	m.closeWebKeys()
 	return err
 }
@@ -379,6 +380,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		*m.dview = *newDiffView()
 		m.oview.off, m.oview.sel = 0, 0
 		m.pview.clear()
+		m.spec = specState{}
 	}
 	if m.changeID != id {
 		m.gh.head, m.gh.headKey, m.gh.headErr = nil, "", ""
@@ -455,6 +457,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		m.ovSeq = msg.seq
 		if msg.err != nil {
+			// What was to be done once it is read is dropped: a later reading of it is no
+			// longer what the dashboard asked for.
+			m.afterOv, m.afterOvID = nil, ""
 			m.setErr(msg.err)
 			return m, nil
 		}
@@ -470,7 +475,17 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 				o.clampSel(n)
 			}
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads())
+		var then tea.Cmd
+		if f := m.afterOv; f != nil && m.afterOvID == msg.id {
+			m.afterOv, m.afterOvID = nil, ""
+			then = f(m)
+		}
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), then)
+	case specMsg:
+		return m, m.gotSpec(msg)
+	case specFileMsg:
+		m.gotSpecFile(msg)
+		return m, nil
 	case syncMsg:
 		return m, m.gotSync(msg)
 	case syncTickMsg:
@@ -627,8 +642,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
-	case askDoneMsg, askTickMsg:
+	case convMsg:
+		return m, m.gotConv(msg)
+	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case askIgnoredMsg:
+		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
+		return m, nil
 	case wkMsg:
 		if m.wk == nil || msg.owner() != m.wk {
 			return m, nil
@@ -638,6 +658,12 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.input != nil && !m.input.preview {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
+		}
+		if v, ok := m.top().(*askView); ok && v.field == askNote {
+			msg.Content = termsafe.String(msg.Content)
+			var cmd tea.Cmd
+			v.ta, cmd = v.ta.Update(msg)
+			return m, cmd
 		}
 		return m, nil
 	case tea.KeyPressMsg:
@@ -717,10 +743,6 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	// The question's screen takes ? and ctrl+r too: nothing but esc works while waiting.
-	if v, ok := m.top().(*askView); ok {
-		return v.key(m, s)
-	}
 	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
 	if cmd, took := m.motion(k); took {
 		return cmd

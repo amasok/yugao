@@ -6,13 +6,11 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
-	"github.com/amasok/yugao/internal/agentask"
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/cli"
@@ -20,7 +18,6 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
-	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/webui"
@@ -74,13 +71,6 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	theme := screenOptions{env: e, lang: lang, theme: tui.ThemeFor(cfg.UI.Theme), editor: cfg.UI.Editor, editorRefused: cfg.EditorRefused}
 	// [ghq] protocol and bare: the registration screen's ghq get (design-github.md 4 章).
 	theme.ghq = wire.WithGhq(cfg.Ghq.SSH(), cfg.Ghq.Bare)
-	// The agent A asks (openspec/changes/archive/2026-12-06-ask-agent design.md 6 章): why there is none is
-	// said when A is pressed.
-	theme.asker, theme.askerErr = wire.Asker(cfg, wire.WithEnv(e))
-	if errors.Is(theme.askerErr, wire.ErrNoAgent) {
-		theme.askerErr = nil // (the TUI says it its own way)
-	}
-	theme.askerName, theme.askerTimeout = agentName(cfg.Agent), cfg.Agent.TimeoutDuration()
 	// The key screen of the browser's approvals (W, openspec/changes/archive/2026-12-07-web-approval design.md
 	// 3.1): the passkeys' file is each screen's (repoOptions, runCross). The registration's
 	// server is internal/webui's (internal/wire cannot import it: webui's tests build on
@@ -136,10 +126,6 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		OpenURL:       func(u string) error { return browser.Open(theme.env, u) },
 		EditorRefused: theme.editorRefused,
 		Theme:         theme.theme,
-		Asker:         theme.asker,
-		AskerErr:      theme.askerErr,
-		AskerName:     theme.askerName,
-		AskerTimeout:  theme.askerTimeout,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -161,32 +147,15 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	return o
 }
 
-// screenOptions are the settings every repository's screen gets: the style, and the agent
-// of [agent].
+// screenOptions are the settings every repository's screen gets: the style.
 type screenOptions struct {
 	env           env.Env   // the environment (the editor, the browser)
 	lang          i18n.Lang // the display language (the root's decideLang)
 	theme         mdrender.Theme
-	editor        string // [ui] editor: tried before $VISUAL and $EDITOR
-	editorRefused string // why [ui] editor was not taken ("" none)
-	asker         agentask.Asker
-	askerErr      error
-	askerName     string
-	askerTimeout  time.Duration
+	editor        string      // [ui] editor: tried before $VISUAL and $EDITOR
+	editorRefused string      // why [ui] editor was not taken ("" none)
 	web           tui.WebKeys // (without the passkeys' file: each screen gives its own)
 	ghq           wire.Option // [ghq] (nil: the defaults)
-}
-
-// agentName is what the screens call the agent of a: its command's name, or the shared
-// folder.
-func agentName(a settings.AgentConfig) string {
-	switch {
-	case len(a.Command) > 0:
-		return filepath.Base(a.Command[0])
-	case a.ExchangeDir != "":
-		return "共有フォルダ"
-	}
-	return ""
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -204,6 +173,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		ConfigFile:   homeShort(cs.ConfigFile(), cs.Home),
 		Version:      wire.StoreVersion(),
 		Enter:        enterFunc(cs, theme, extra...),
+		Peek:         peekFunc(cs, theme, extra...),
 		StartPlanned: plannedFunc(cs, theme, extra...),
 		StartMine:    mineFunc(cs, theme, extra...),
 		Stamp:        cs.Stamp,
@@ -345,6 +315,33 @@ func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option
 			return fail(err)
 		}
 		return repoOptions(s, theme), s.Close, nil
+	}
+}
+
+// peekFunc opens a registered repository for the dashboard's preview (wire.OpenPeek):
+// its store only when it is there and of this version, the reads and the answers to the
+// agents' proposals only.
+func peekFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option) func(ctx context.Context, name string) (tui.Options, func() error, error) {
+	return func(ctx context.Context, name string) (tui.Options, func() error, error) {
+		fail := func(err error) (tui.Options, func() error, error) {
+			return tui.Options{}, nil, errors.New(cs.EnterError(name, false, err))
+		}
+		dir, common, err := cs.Repo(name)
+		if err != nil {
+			return fail(err)
+		}
+		s, err := wire.OpenPeek(ctx, dir, append([]wire.Option{wire.WithCommonDir(common)}, extra...)...)
+		if err != nil {
+			return fail(err)
+		}
+		o := tui.Options{Lang: theme.lang, Theme: theme.theme, RunEditor: editorRunner(theme.editor, theme.env), EditorRefused: theme.editorRefused}
+		if s.Review != nil {
+			o.Review = s.Review
+		}
+		if s.Query != nil {
+			o.Query = s.Query
+		}
+		return o, s.Close, nil
 	}
 }
 

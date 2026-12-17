@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -77,6 +78,12 @@ func (h *hereCross) counts() (others, syncs int) {
 type hereSender struct {
 	Publisher
 	sends atomic.Int32
+	preps atomic.Int32 // the confirmations of the replies prepared (S)
+}
+
+func (p *hereSender) PrepareRespond(context.Context, actor.Actor, string, bool) (readmodel.RespondPreview, error) {
+	p.preps.Add(1)
+	return readmodel.RespondPreview{}, errors.New("not prepared here")
 }
 
 func (p *hereSender) Send(context.Context) (readmodel.SendResult, error) {
@@ -115,37 +122,34 @@ func newHere(t *testing.T, registered bool) *hereView {
 	return h
 }
 
-func TestHereOpensOnScreen2AndSendsBehind(t *testing.T) {
+func TestHereOpensOnItsDashboardAndSendsBehind(t *testing.T) {
 	t.Parallel()
 	h := newHere(t, false)
 	c := h.c
-	if c.page != pageRepo || c.pageKey != hereKeyAPI || c.inner != nil {
-		t.Fatalf("page %v %q, inner %v", c.page, c.pageKey, c.inner != nil)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI || c.inner != nil {
+		t.Fatalf("page %v dash of %q, inner %v", c.page, c.dash.oneRepo(), c.inner != nil)
 	}
-	// The outbox of its screen was sent without going in, and said on top of screen 2.
+	// The outbox of its screen was sent without going in, and said on top of the dashboard.
 	if n := h.send.sends.Load(); n != 1 {
 		t.Errorf("sent %d times", n)
 	}
 	s := c.render()
-	if !strings.Contains(s, "PR #7 を作りました") || !strings.Contains(s, tHereUnregistered.In(c.lang)) {
-		t.Errorf("screen 2:\n%s", s)
+	if !strings.Contains(s, "PR #7 を作りました") || !strings.Contains(s, tHereUnregistered.In(c.lang)) || !strings.Contains(s, "api だけ") {
+		t.Errorf("dashboard:\n%s", s)
 	}
 	if lines := strings.Split(s, "\n"); len(lines) != c.height {
 		t.Errorf("%d lines for %d", len(lines), c.height)
 	}
 }
 
-func TestHereKeysNotRegistered(t *testing.T) {
+// The dashboard of the repository started in, not registered: esc stays, a registers.
+func TestHereDashKeysNotRegistered(t *testing.T) {
 	t.Parallel()
 	h := newHere(t, false)
 	c := h.c
 	press2(c, "esc")
-	if c.page != pageRepo {
-		t.Fatalf("esc went to %v", c.page)
-	}
-	press2(c, "x")
-	if c.status != tHereNotRegistered.In(c.lang) || !c.isErr {
-		t.Errorf("x: %q", c.status)
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Fatalf("esc went to %v (dash of %q)", c.page, c.dash.oneRepo())
 	}
 	press2(c, "a")
 	h.cross.mu.Lock()
@@ -157,46 +161,35 @@ func TestHereKeysNotRegistered(t *testing.T) {
 	if !c.hereReg || strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
 		t.Errorf("still not registered:\n%s", c.render())
 	}
-	// Registered: esc goes up to screen 1.
 	press2(c, "esc")
-	if c.page != pageRepos {
+	if c.page != pageDash {
 		t.Errorf("esc went to %v", c.page)
 	}
 }
 
-func TestHereEnterUsesItsScreen(t *testing.T) {
+// On the dashboard of the repository started in, a row of it is gone into by its own
+// screen, and esc on that screen comes back to the dashboard.
+func TestHereDashEnterUsesItsScreen(t *testing.T) {
 	t.Parallel()
 	h := newHere(t, true)
 	c := h.c
 	h.q.changes = append(h.q.changes, &fakeChange{ov: readmodel.Overview{ID: "c1", Title: "題"}})
 	c.Update(peekMsg{gen: c.gen, name: hereKeyAPI, repo: readmodel.CrossRepo{Key: hereKeyAPI, Name: "api", Status: readmodel.CrossOK, ReadAt: reposNow,
-		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "draft"}}}})
-	toRow(t, c, "c\x00")
+		Rows: []readmodel.CrossRow{{Key: hereKeyAPI, Repo: "api", ChangeID: "c1", Title: "題", State: "draft", Updated: reposNow}}}})
+	press2(c, "3")
+	if len(c.dashRows()) != 1 {
+		t.Fatalf("rows %v:\n%s", dashOrder(c), crossScreen(c))
+	}
 	press2(c, "enter")
 	if c.inner != c.here {
-		t.Fatalf("went into %p, not its screen %p", c.inner, c.here)
+		t.Fatalf("went into %p, not its screen %p (status %q)", c.inner, c.here, c.status)
 	}
-	if !onTop[*overviewView](c.here) || !c.here.opt.BackFromOverview || !strings.HasPrefix(c.here.opt.Crumb, "feat-x") {
-		t.Errorf("top %T, back %v, crumb %q", c.here.top(), c.here.opt.BackFromOverview, c.here.opt.Crumb)
+	if !onTop[*overviewView](c.here) || !c.here.opt.BackFromOverview {
+		t.Errorf("top %T, back %v", c.here.top(), c.here.opt.BackFromOverview)
 	}
 	press2(c, "esc")
-	if c.inner != nil || c.page != pageRepo || len(c.here.stack) != 1 || c.here.ctx.Err() != nil {
+	if c.inner != nil || c.page != pageDash || c.dash.oneRepo() != hereKeyAPI || len(c.here.stack) != 1 || c.here.ctx.Err() != nil {
 		t.Fatalf("back: inner %v, page %v, stack %d, ctx %v", c.inner != nil, c.page, len(c.here.stack), c.here.ctx.Err())
-	}
-	// Into the list of all the changes, and back; the screen is the same one.
-	items, _ := c.layout(max(c.width, 20))
-	for i, it := range items {
-		if it.kind == itemAll {
-			c.cursor = i
-		}
-	}
-	press2(c, "enter")
-	if c.inner != c.here || !onTop[*listView](c.here) {
-		t.Fatalf("all: inner %v", c.inner == c.here)
-	}
-	press2(c, "esc")
-	if c.inner != nil {
-		t.Errorf("esc on its list stayed in")
 	}
 }
 
@@ -221,28 +214,50 @@ func TestHereReadsGitHubOnOpeningAndGOnly(t *testing.T) {
 	}
 }
 
-// Screen 1 of the view opened in a registered repository says the others' pull requests
-// are of it alone; x on its row there leaves it on its screen 2, read by the temporary
-// entry (not screen 1 with the other registered repositories gone).
-func TestHereScreen1NoteAndUnregister(t *testing.T) {
+// Screen 1 (R) of the view opened in a registered repository says the others' pull
+// requests are of it alone.
+func TestHereScreen1Note(t *testing.T) {
 	t.Parallel()
 	h := newHereAttack(t, true, -1, nil)
 	c := h.c
-	press2(c, "esc")
+	press2(c, "R")
 	if c.page != pageRepos {
-		t.Fatalf("esc: page %v", c.page)
+		t.Fatalf("R: page %v", c.page)
 	}
 	if s := c.render(); !strings.Contains(s, "開いたリポジトリの分だけ") {
 		t.Errorf("screen 1 without the note:\n%s", s)
 	}
-	press2(c, "x", "y")
+	press2(c, "esc")
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Fatalf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
+	}
+	if s := c.render(); strings.Contains(s, "開いたリポジトリの分だけ") {
+		t.Errorf("the dashboard of it with screen 1's note:\n%s", s)
+	}
+}
+
+// x on its row on R leaves the repository read by the temporary entry alone, on the
+// dashboard of it (screen 2 is not opened any more; not R with the other registered
+// repositories gone either).
+func TestHereScreen1UnregisterLeavesItsDashboard(t *testing.T) {
+	t.Parallel()
+	h := newHereAttack(t, true, -1, nil)
+	c := h.c
+	press2(c, "R", "x", "y")
 	if h.cross.unregisters.Load() != 1 {
 		t.Fatalf("unregistered %d times (status %q)", h.cross.unregisters.Load(), c.status)
 	}
-	if c.page != pageRepo || c.pageKey != hereKeyAPI || c.hereReg {
-		t.Errorf("page %v %q, registered %v", c.page, c.pageKey, c.hereReg)
+	if c.hereReg {
+		t.Errorf("still registered")
 	}
-	if s := c.render(); strings.Contains(s, "開いたリポジトリの分だけ") {
-		t.Errorf("screen 2 with screen 1's note:\n%s", s)
+	if c.page != pageDash {
+		t.Errorf("x on its row on R: page %v, want its dashboard", c.page)
+	}
+	press2(c, "esc")
+	if c.page != pageDash || c.dash.oneRepo() != hereKeyAPI {
+		t.Errorf("esc: page %v dash of %q", c.page, c.dash.oneRepo())
+	}
+	if !strings.Contains(c.render(), tHereUnregistered.In(c.lang)) {
+		t.Errorf("not said that it is not registered:\n%s", c.render())
 	}
 }

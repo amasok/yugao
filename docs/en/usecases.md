@@ -122,11 +122,11 @@ Do not run yugao (the CLI included) inside the sandbox; have the agent use the M
 
 | Way in | What it does | Writes |
 |---|---|---|
-| TUI | `A` on the overview, the diff (a `V` range) or a thread. Shows the answer of the `[agent]` agent of your settings. `d` puts it into the reply input | The answer is only shown; you decide whether to save it |
+| TUI | `A` and `5` open the agent's tab (beside the diff, its pane): the conversation with the agent connected over MCP. Its proposals are accepted, edited or thrown away there | The conversation is kept in the local store only, never sent to GitHub |
 | CLI | `yugao review ask --thread …` / `--path … --line …` / `-q …` prints the text to ask with | Runs nothing |
 | MCP | The prompt `ask_review` (chosen by the user in the client). It returns where the material is, and the agent reads it with the tools and answers | Read only |
 
-The settings are in [Asking an agent about a review](agents.md#asking-an-agent-about-a-review-agent), the screen in [Asking an agent](tui.md#asking-an-agent-a).
+The screen is in [The conversation with the agent](tui.md#the-conversation-with-the-agent-5-a).
 
 ## 6. See many repositories at once
 

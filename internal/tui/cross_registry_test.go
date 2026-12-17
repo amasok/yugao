@@ -150,7 +150,6 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	cHome := openView(home)
 	wantScreen := crossScreen(cHome)
 	for _, want := range []string{
-		"yugao ─ 横断  登録 6 件 (~/repos.toml)",
 		"acme/api (~/work/api)",
 		"other/api",
 		"notes",
@@ -187,17 +186,6 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(bare.Common, "yugao")); !errors.Is(err, os.ErrNotExist) {
 		t.Errorf("bare store was created: %v", err)
-	}
-
-	// r on other/api filters only that registration key (not acme/api clones).
-	moveTo(t, cHome, "s\x00"+api2)
-	crossPress(cHome, "r")
-	filtered := crossScreen(cHome)
-	if !strings.Contains(filtered, "絞り込み: リポジトリ other/api (other/api)") {
-		t.Errorf("filter line:\n%s", filtered)
-	}
-	if strings.Contains(filtered, "feat/one") || strings.Contains(filtered, "acme/api") || !strings.Contains(filtered, "other/api") {
-		t.Errorf("r filter did not isolate other/api:\n%s", filtered)
 	}
 }
 
@@ -370,7 +358,6 @@ func TestCrossRegistryEnglish(t *testing.T) {
 	c.clamp()
 	s := crossScreen(c)
 	for _, want := range []string{
-		"yugao ─ Cross  2 repos (~/.config/yugao/repos.toml)",
 		"Using 2 registrations from folders.toml (no repos.toml yet)",
 		"not found locally",
 		"bare · 2 worktrees",

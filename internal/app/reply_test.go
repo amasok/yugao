@@ -94,12 +94,13 @@ func TestReplyRoundTrip(t *testing.T) {
 	if ov.GH == nil || ov.GH.Picked != 1 {
 		t.Errorf("board = %+v", ov.GH)
 	}
-	// The agent writing it again takes it out of what to send.
-	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "2 にしました (テストも)"); err != nil {
-		t.Fatal(err)
+	// Picked, the proposal is accepted (tui-redesign design-agent.md 2 章): the agent may no
+	// longer rewrite it.
+	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "2 にしました (テストも)"); !errors.Is(err, review.ErrAcceptedReply) {
+		t.Fatalf("rewrite of an accepted draft: %v", err)
 	}
-	if got := f.thread(t, line.ID); got.ReplyDraft == nil || got.ReplyDraft.Picked {
-		t.Errorf("rewritten draft still picked: %+v", got.ReplyDraft)
+	if got := f.thread(t, line.ID); got.ReplyDraft == nil || !got.ReplyDraft.Picked || got.ReplyDraft.Proposal != "accepted" {
+		t.Errorf("accepted draft: %+v", got.ReplyDraft)
 	}
 }
 

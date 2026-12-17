@@ -87,9 +87,7 @@ func (*mergeView) keys(*Model) string {
 	return "y 承認して merge する  1/2/3 方法  esc やめる"
 }
 
-func (*mergeView) help(*Model) []string {
-	return []string{" merge    y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  j/k スクロール  esc やめる"}
-}
+func (*mergeView) help(m *Model) []string { return helpOf(m, tMergeHelp) }
 
 func (ms *mergeView) lines(_ *Model, w, room int) []string {
 	return scrolled(ms.all(w), &ms.off, room)

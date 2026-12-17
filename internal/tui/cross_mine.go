@@ -1,11 +1,7 @@
 package tui
 
 import (
-	"strings"
-	"time"
-
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -64,65 +60,6 @@ func (c *CrossModel) mineRows() ([]readmodel.MinePR, []readmodel.RepoNote, *read
 func (c *CrossModel) mineCount() int {
 	rows, _, _ := c.mineRows()
 	return len(rows)
-}
-
-// mineSection is the section of the viewer's pull requests (nil when there is none to
-// show: the others' pull requests are not read, or no row passes the filters).
-func (c *CrossModel) mineSection(rows []readmodel.MinePR, notes []readmodel.RepoNote, m readmodel.CrossMatch, on bool, now time.Time, nw, w int, labels map[string]string) *crossSection {
-	if c.others == nil {
-		return nil
-	}
-	s := &crossSection{id: secMine, total: len(rows)}
-	s.extra = tMineAgo.F(c.lang, ago(now, c.others.ReadAt))
-	for _, p := range rows {
-		if !m.Mine(p) {
-			continue
-		}
-		p := p
-		s.add(c.mineLineWith(p, now, nw, w, labels), &crossItem{kind: itemMine, repo: p.RepoKey(), mine: &p})
-	}
-	s.count = s.rows()
-	if on && s.count == 0 {
-		return nil
-	}
-	for _, n := range notes {
-		hasRepo := n.Repo != "" || n.Key != ""
-		if !hasRepo && on || hasRepo && !m.RepoByKey(n.RepoKey(), n.Repo) {
-			continue
-		}
-		text := oneLine(n.Text)
-		if hasRepo {
-			text = nameCol(labelOf(labels, n.RepoKey(), n.Repo), nw) + text
-		}
-		s.addTail(stDim.Render("  "+text), nil)
-	}
-	if s.rows() == 0 && len(s.tail) == 0 {
-		return nil
-	}
-	return s
-}
-
-// mineLine is a pull request's row: "  api    #41   Fix sync retry    fix-sync → main  3 日前".
-func (c *CrossModel) mineLine(p readmodel.MinePR, now time.Time, nw, w int) string {
-	return c.mineLineWith(p, now, nw, w, c.repoLabels())
-}
-
-func (c *CrossModel) mineLineWith(p readmodel.MinePR, now time.Time, nw, w int, labels map[string]string) string {
-	var tags []string
-	if p.Draft {
-		tags = append(tags, tMineDraft.In(c.lang))
-	}
-	wt, extra := "", 0
-	if p.Worktree != "" {
-		// A worktree of the branch is where the planned branch was (design-read.md 2.3).
-		wt = "  " + tMineWorktree.F(c.lang, oneLine(p.Worktree))
-		extra = ansi.StringWidth(wt)
-	}
-	branch := oneLine(p.Head) + " → " + oneLine(p.Base)
-	tw := max(w-2-(nw+1)-7-1-27-9-10-extra, 12)
-	line := "  " + nameCol(labelOf(labels, p.RepoKey(), p.Repo), nw) + fit("#"+itoa(p.Number), 7) + fit(p.Title, tw) + " " +
-		fit(branch, 26) + " " + fit(strings.Join(tags, " "), 8) + " " + ago(now, p.UpdatedAt) + wt
-	return cut(line, w)
 }
 
 // askMine is enter on one of the viewer's pull requests: the confirmation, when the

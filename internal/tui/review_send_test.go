@@ -15,7 +15,7 @@ import (
 
 func reviewModel(pv readmodel.ReviewPreview) *Model {
 	m := &Model{ctx: context.Background(), width: 100, height: 40}
-	m.stack = []view{newOverviewView(), &reviewSendView{pv: pv}}
+	m.stack = []view{newOverviewView(), reviewSend(pv)}
 	return m
 }
 
@@ -31,17 +31,17 @@ func TestReviewSendKinds(t *testing.T) {
 	want := []string{readmodel.ReviewApprove, readmodel.ReviewRequestChanges, readmodel.ReviewComment}
 	for _, w := range want {
 		reviewSendOf(m).key(m, "v")
-		if reviewSendOf(m).pv.Event != w {
-			t.Fatalf("event = %q, want %q", reviewSendOf(m).pv.Event, w)
+		if reviewSendOf(m).rev.Event != w {
+			t.Fatalf("event = %q, want %q", reviewSendOf(m).rev.Event, w)
 		}
 	}
 	reviewSendOf(m).key(m, "p")
-	if !reviewSendOf(m).pv.IsPending() {
+	if !reviewSendOf(m).rev.IsPending() {
 		t.Fatal("p did not switch to pending")
 	}
 	reviewSendOf(m).key(m, "v")
-	if reviewSendOf(m).pv.Event != readmodel.ReviewComment {
-		t.Errorf("v changed the kind while pending: %q", reviewSendOf(m).pv.Event)
+	if reviewSendOf(m).rev.Event != readmodel.ReviewComment {
+		t.Errorf("v changed the kind while pending: %q", reviewSendOf(m).rev.Event)
 	}
 	if out := m.renderView(reviewSendOf(m)); !strings.Contains(out, "Submit するときに選びます") {
 		t.Errorf("screen = %s", out)
@@ -54,11 +54,11 @@ func TestReviewSendPendingOfAnotherCommitPutsLinesOut(t *testing.T) {
 	pv.PendingReview = &readmodel.RespondPending{NodeID: "PRR_1", CommitOID: strings.Repeat("b", 40)}
 	m := reviewModel(pv)
 	reviewSendOf(m).key(m, "p")
-	if reviewSendOf(m).pv.Lines[0].Selected {
+	if reviewSendOf(m).rev.Lines[0].Selected {
 		t.Fatal("a line stays in, stacked on a pending review of another commit")
 	}
 	reviewSendOf(m).key(m, "space")
-	if reviewSendOf(m).pv.Lines[0].Selected {
+	if reviewSendOf(m).rev.Lines[0].Selected {
 		t.Error("space put the line in")
 	}
 }

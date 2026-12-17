@@ -2,7 +2,9 @@ package readmodel
 
 import (
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // RespondPreview is what the confirmation screen to respond shows (openspec/changes/archive/
@@ -41,6 +43,9 @@ type RespondPreview struct {
 	// Unshown counts the drafts and resolves left out for a thread GitHub does not have in
 	// this pull request (its node id was not read there).
 	Unshown int `json:"unshown,omitempty"`
+	// LineMemos counts the new line comments of one's own pull request: local memos this
+	// change cannot send (openspec/changes/archive/2026-12-17-tui-redesign design-send.md 1.2, decision 7 A).
+	LineMemos int `json:"line_memos,omitempty"`
 	// SendMode is how the approval sends the replies (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章): SendSubmit at once, SendPending stacked on the viewer's
 	// pending review. The settings' at first; the screen's p changes it.
@@ -48,6 +53,62 @@ type RespondPreview struct {
 	// PendingReview is the viewer's pending review GitHub had when the screen opened (nil:
 	// none, one is made).
 	PendingReview *RespondPending `json:"pending_review,omitempty"`
+	// Fix is the accepted fix (@f) the push sends (openspec/changes/archive/2026-12-17-tui-redesign
+	// design-send.md 2.3, R6-1c): LocalOID is then its commit, not the local branch's.
+	Fix *RespondFix `json:"fix,omitempty"`
+}
+
+// RespondFix is the accepted fix the push of the confirmation to respond sends.
+type RespondFix struct {
+	Request  string        `json:"request"`
+	Worktree termsafe.Text `json:"worktree"`
+	Branch   string        `json:"branch"`
+	HeadOID  string        `json:"head_oid"` // the head it was asked on (GitHub's head now)
+	OID      string        `json:"oid"`      // its commit
+	Files    []FixFile     `json:"files"`
+	Warns    []FixWarn     `json:"warns"`
+	// DiffBytes is the size of its diff.
+	DiffBytes int `json:"diff_bytes"`
+	// Dirty: the worktree has changes not committed (only the commit is pushed).
+	Dirty bool `json:"dirty,omitempty"`
+	// Unchecked says why the worktree could not be looked at for changes not committed
+	// (its settings changed): "" when it was.
+	Unchecked termsafe.Text `json:"unchecked,omitempty"`
+	// Note is the agent's own word on the fix (its tests, say): not checked by yugao.
+	Note termsafe.Text `json:"note,omitempty"`
+}
+
+// FixFile is a file a fix changes.
+type FixFile struct {
+	Path    termsafe.Text `json:"path"`
+	Status  string        `json:"status"`
+	Added   int           `json:"added"`
+	Deleted int           `json:"deleted"`
+	Binary  bool          `json:"binary,omitempty"`
+}
+
+// FixWarn is a mark (⚠) on a file of a fix: why is github, gitmodules, gitattributes,
+// gitignore, symlink, exec, binary, large or submodule.
+type FixWarn struct {
+	Path termsafe.Text `json:"path"`
+	Why  string        `json:"why"`
+}
+
+// FixOf is fix f as the confirmation shows it.
+func FixOf(req review.Request, info review.FixInfo, path string, dirty bool, unchecked error) *RespondFix {
+	out := &RespondFix{Request: req.ID, Worktree: termsafe.PathText(path), HeadOID: info.Head, OID: info.OID,
+		Files: []FixFile{}, Warns: []FixWarn{}, DiffBytes: info.DiffBytes, Dirty: dirty, Note: termsafe.TextOf(req.ResultNote)}
+	for _, x := range info.Files {
+		out.Files = append(out.Files, FixFile{Path: termsafe.PathText(x.Path), Status: termsafe.Visible(x.Status), Added: x.Added,
+			Deleted: x.Deleted, Binary: x.Binary})
+	}
+	for _, w := range info.Warns {
+		out.Warns = append(out.Warns, FixWarn{Path: termsafe.PathText(w.Path), Why: string(w.Why)})
+	}
+	if unchecked != nil {
+		out.Unchecked = MessageText(i18n.Default(), unchecked)
+	}
+	return out
 }
 
 // The send modes of RespondPreview.SendMode.
@@ -150,6 +211,10 @@ type RespondItem struct {
 	// Mine: the viewer started the thread, as GitHub's reading says (only then is it
 	// resolved; the others' are resolved by who started them).
 	Mine bool `json:"mine"`
+	// Memo: a reply's draft is a local memo (left out at a past approval, design-send.md
+	// 1.2); Proposal: an agent's draft not taken yet. Neither is selected at first.
+	Memo     bool `json:"memo,omitempty"`
+	Proposal bool `json:"proposal,omitempty"`
 }
 
 // RespondReviewer is one user or team who may be asked to review (again): the pull

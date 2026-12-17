@@ -115,11 +115,7 @@ func (lv *linkView) keys(*Model) string {
 	return "y 承認して結ぶ  d 案を捨てる  j/k スクロール  esc 戻る"
 }
 
-func (*linkView) help(*Model) []string {
-	return []string{
-		" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  j/k スクロール  esc 戻る",
-	}
-}
+func (*linkView) help(m *Model) []string { return helpOf(m, tLinkHelp) }
 
 func (lv *linkView) lines(m *Model, w, room int) []string {
 	return scrolled(lv.all(m, w), &lv.off, room)

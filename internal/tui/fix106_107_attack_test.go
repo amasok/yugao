@@ -153,7 +153,7 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	for i := range 60 {
 		pv.Reviewers = append(pv.Reviewers, readmodel.RespondReviewer{Login: fmt.Sprintf("rev%02d", i), Selected: false})
 	}
-	ss := &sendView{pv: pv}
+	ss := respSend(pv)
 	m.pushView(ss)
 	_ = m.render()
 	room := m.room(ss.keys(m))
@@ -168,45 +168,22 @@ func TestAttackSendCtrlFBScrolls(t *testing.T) {
 	if bottom == 0 {
 		t.Fatalf("the screen did not scroll to the last row (room %d)", room)
 	}
-	press(m, "ctrl+b")
+	// ctrl+b / ctrl+f scroll the whole text on the right (sendall.go), not the list: the
+	// list keeps the cursor's row.
+	ss.sel = 0
+	ss.resp.Replies = []readmodel.RespondItem{{ThreadID: "t1", Label: "a.go:1", Kind: "reply", CanSend: true,
+		Body: strings.Repeat("line\n", 200)}}
 	_ = m.render()
-	if ss.off >= bottom {
-		t.Fatalf("ctrl+b did not scroll up: off %d (was %d)", ss.off, bottom)
-	}
 	press(m, "ctrl+f")
 	_ = m.render()
-	if ss.off > bottom || ss.off < 0 {
-		t.Fatalf("ctrl+f: off %d, bottom %d", ss.off, bottom)
+	if ss.toff == 0 || ss.sel != 0 {
+		t.Fatalf("ctrl+f: text off %d, row %d", ss.toff, ss.sel)
 	}
-}
-
-func TestAttackAskCtrlFBStopsAtTheEnds(t *testing.T) {
-	t.Parallel()
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
-	m.Update(winSize(100, 30))
-	v := &askView{}
-	m.pushView(v)
-	m.aq.phase = askAnswered
-	m.aq.answer.Text = manyThreadBody(200)
+	down := ss.toff
+	press(m, "ctrl+b")
 	_ = m.render()
-	room := m.room(v.keys(m))
-	for range 100 {
-		v.key(m, "ctrl+f")
-		_ = m.render()
-	}
-	end := v.off
-	if end <= room {
-		t.Fatalf("end %d, room %d", end, room)
-	}
-	v.key(m, "ctrl+f")
-	_ = m.render()
-	if v.off != end {
-		t.Fatalf("ctrl+f past the end moved: %d -> %d", end, v.off)
-	}
-	v.key(m, "ctrl+b")
-	_ = m.render()
-	if v.off != end-room {
-		t.Fatalf("ctrl+b: off %d, want %d", v.off, end-room)
+	if ss.toff >= down {
+		t.Fatalf("ctrl+b did not scroll the text up: %d (was %d)", ss.toff, down)
 	}
 }
 
@@ -469,73 +446,6 @@ func crossLayoutModel(nChange, nQuiet int) *CrossModel {
 	c.reg.Worktrees = ".worktrees"
 	c.planned = &readmodel.StatusPlanned{State: readmodel.PlannedOK, Notes: []readmodel.PlannedNote{{Repo: "busy0", Text: "note"}}}
 	return c
-}
-
-func TestAttackCrossPageMoveAcrossHeadings(t *testing.T) {
-	t.Parallel()
-	c := crossLayoutModel(25, 30)
-	w := max(c.width, 20)
-	items, lines := c.layout(w)
-	if len(items) < 50 {
-		t.Fatalf("items = %d", len(items))
-	}
-	lineOf := make([]int, len(items))
-	nonRows := 0
-	for i, l := range lines {
-		if l.item >= 0 {
-			lineOf[l.item] = i
-		} else {
-			nonRows++
-		}
-	}
-	if nonRows < 2 {
-		t.Fatalf("expected headings between the rows, got %d non-row lines", nonRows)
-	}
-	for _, key := range []string{"ctrl+f", "ctrl+b", "ctrl+d", "ctrl+u"} {
-		step := pageStep(c.room(c.viewKeys()), key)
-		for cur := range items {
-			c.cursor = cur
-			got := c.pageMove(key)
-			if got < 0 || got >= len(items) {
-				t.Fatalf("%s from %d: got %d (items %d)", key, cur, got, len(items))
-			}
-			sel := lineOf[cur]
-			want := cur
-			if step > 0 {
-				best := -1
-				for i := range items {
-					if lineOf[i] > sel && lineOf[i] <= sel+step {
-						best = i
-					}
-				}
-				switch {
-				case best >= 0:
-					want = best
-				case cur+1 < len(items):
-					want = cur + 1
-				}
-			} else {
-				best := -1
-				for i := len(items) - 1; i >= 0; i-- {
-					if lineOf[i] < sel && lineOf[i] >= sel+step {
-						best = i
-					}
-				}
-				switch {
-				case best >= 0:
-					want = best
-				case cur > 0:
-					want = cur - 1
-				}
-			}
-			if got != want {
-				t.Fatalf("%s from row %d (line %d, step %d): got %d, want %d", key, cur, sel, step, got, want)
-			}
-			if (step > 0 && got < cur) || (step < 0 && got > cur) {
-				t.Fatalf("%s from %d went the wrong way: %d", key, cur, got)
-			}
-		}
-	}
 }
 
 func TestAttackCrossPagingKeysReachBothEnds(t *testing.T) {

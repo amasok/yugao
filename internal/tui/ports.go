@@ -31,6 +31,20 @@ type ThreadOps interface {
 	SetHold(ctx context.Context, by actor.Actor, threadRef string, hold review.Hold) (review.Thread, error)
 	SetResolveOnSend(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.Thread, error)
 	PickReply(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.GHReply, error)
+	// The conversation with the agent and its proposals (agent.go, openspec/changes/archive/2026-12-17-tui-redesign
+	// design-agent.md 1・2 章).
+	Say(ctx context.Context, by actor.Actor, in app.SayInput) (review.Message, error)
+	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error)
+	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
+	Discard(ctx context.Context, by actor.Actor, threadRef string) error
+	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).
+	Request(ctx context.Context, by actor.Actor, in app.RequestInput) (review.Request, error)
+	Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error)
+	// A fix's (@f) result: accepted (pushed from the confirmation to send) or thrown away
+	// with its worktree; FixNotIgnored: .worktrees/ is not in the repository's .gitignore.
+	AcceptFix(ctx context.Context, by actor.Actor, id string) (dirty bool, err error)
+	DiscardFix(ctx context.Context, by actor.Actor, id string) error
+	FixNotIgnored(ctx context.Context) bool
 }
 
 // ChangeOps writes a change itself (the overview, the range view, the publish screen's
@@ -69,6 +83,11 @@ type Reads interface {
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
+	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
+	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
+	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
+	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
+	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and
@@ -81,6 +100,8 @@ type PRPublisher interface {
 	Discard(ctx context.Context, by actor.Actor, changeRef string) error
 	LookupReviewer(ctx context.Context, by actor.Actor, changeRef, name string) (readmodel.PublishReviewer, error)
 	UnreviewedDiff(ctx context.Context, changeRef, from string) (readmodel.Diff, error)
+	// FixDiff is the accepted fix's (@f) diff the confirmation to send pushes.
+	FixDiff(ctx context.Context, changeRef string) (readmodel.Diff, error)
 }
 
 // ReviewSender is the review's confirmation screen (review_send.go).

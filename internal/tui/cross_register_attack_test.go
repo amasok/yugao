@@ -403,7 +403,7 @@ func enterOnStatus(t *testing.T, c *CrossModel) {
 	t.Helper()
 	items, _ := c.layout(80)
 	for i, it := range items {
-		if it.kind == itemStatus {
+		if it.kind == itemRepo {
 			c.cursor = i
 			_, cmd := c.Update(keyMsg("enter"))
 			drive(c, cmd)

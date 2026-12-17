@@ -30,7 +30,7 @@ func TestSendPendingOnScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	draftedOnScreen(t, f, r)
 	r.key("S")
-	r.waitFor("返信を送る ─ octo/hello PR #1")
+	r.waitFor("送る前の確認 ─ octo/hello PR #1")
 	r.waitFor("◉ すぐ送る")
 	r.waitFor("y 承認して送る  p 送り方")
 	r.key("p")

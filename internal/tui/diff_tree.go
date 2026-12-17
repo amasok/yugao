@@ -1,6 +1,6 @@
 package tui
 
-// The diff's tab (openspec/changes/tui-redesign design-review.md 6 章): the file tree left of
+// The diff's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 6 章): the file tree left of
 // the diff (always from a width of 100, t under it), and the shapes of the lines of the
 // comments put in the diff: a draft's thick yellow ┃ ("未送信"), a sent comment's thin grey
 // │, the agent's proposal's purple ◆ (until stage 9 the agent's drafts are its proposals,
@@ -18,6 +18,9 @@ import (
 
 // stProposal is the agent's proposal's color.
 var stProposal = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+
+// stAgentLine is the ground of a diff's line an agent pointed at (design-agent.md).
+var stAgentLine = lipgloss.NewStyle().Background(lipgloss.Color("5")).Foreground(lipgloss.Color("15"))
 
 // lineShape is the shape of a comment's line in the diff.
 type lineShape int
@@ -53,9 +56,10 @@ func (s lineShape) style() lipgloss.Style {
 	return stThread
 }
 
-// draftShape is the shape of a draft to GitHub: the agent's is its proposal.
+// draftShape is the shape of a draft to GitHub: the agent's waiting for the user is its
+// proposal (accepted, it is a draft like the user's).
 func draftShape(r *readmodel.ReplyDraft) lineShape {
-	if r != nil && r.AuthorKind == "agent" {
+	if r != nil && r.Proposal == "waiting" {
 		return shapeProposal
 	}
 	return shapeDraft

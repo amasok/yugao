@@ -14,6 +14,7 @@ var (
 	tPlaceThread   = i18n.New("スレッド", "thread")
 	tPlaceDiff     = i18n.New("差分", "diff")
 	tPlacePreview  = i18n.New("プレビュー", "preview")
+	tPlaceSend     = i18n.New("送る前の確認", "before sending")
 
 	tHistoryTitle = i18n.New("移動の履歴 (%d)", "history (%d)")
 	tHistoryKeys  = i18n.New("j/k 動く  enter 移る  gg/G 先頭/最後  esc 閉じる", "j/k move  enter go  gg/G first/last  esc close")
@@ -23,8 +24,8 @@ var (
 	tHistoryGone  = i18n.New("  (もう開けません)", "  (cannot be opened any more)")
 
 	tHintG       = i18n.New("gg 先頭  gh 移動の履歴  gt/gT 次・前のタブ", "gg first  gh history  gt/gT next/previous tab")
-	tHintBracket = i18n.New("]u 次の新しい返事  ]r 次の自分の返事待ち", "]u next new reply  ]r next awaiting you")
-	tHintBack    = i18n.New("[u 前の新しい返事  [r 前の自分の返事待ち", "[u previous new reply  [r previous awaiting you")
+	tHintBracket = i18n.New("]u 次の新しい返事  ]r 次の自分の返事待ち  ]p 次の提案", "]u next new reply  ]r next awaiting you  ]p next proposal")
+	tHintBack    = i18n.New("[u 前の新しい返事  [r 前の自分の返事待ち  [p 前の提案", "[u previous new reply  [r previous awaiting you  [p previous proposal")
 	tHintColon   = i18n.New("  (enter で差分のその行へ・esc でやめる)", "  (enter goes to the diff's line, esc stops)")
 
 	tErrLinkUnverified = i18n.New("PR の結び付きが確かめられません。概要の B で結び直してください", "the link to the PR cannot be verified; link it again with B on the overview")

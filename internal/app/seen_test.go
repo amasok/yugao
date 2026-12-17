@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Opening a thread (openspec/changes/tui-redesign design-review.md 3.3, tasks.md 4.3) takes
+// Opening a thread (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3.3, tasks.md 4.3) takes
 // its new mark off, and only the user may: an agent, the browser and the CLI are refused.
 func TestMarkSeenTakesNewOff(t *testing.T) {
 	t.Parallel()

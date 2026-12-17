@@ -51,6 +51,14 @@ type fakeChange struct {
 	commits []readmodel.Commit
 	diff    readmodel.Diff
 	files   map[string]string // path in the head → its content
+	// The openspec changes found and their files' contents (name/path → content).
+	spec      readmodel.Openspec
+	specFiles map[string]readmodel.OpenspecContent
+	// msgs and drafts are the conversation and the drafts (agent.go's agent tab).
+	msgs   []readmodel.Message
+	drafts []readmodel.DraftItem
+	// reqs are the change's requests to the agents (ask_agent.go).
+	reqs []readmodel.Request
 
 	// What fakeReview's writes made (fake_write_test.go): the domain's change (nil
 	// before the first write), the threads and the rounds.
@@ -123,6 +131,79 @@ func (q *fakeQuery) Diff(_ context.Context, ref, path string) (readmodel.Diff, e
 		d.Files = []readmodel.DiffFile{}
 	}
 	return d, nil
+}
+
+func (q *fakeQuery) FindOpenspec(_ context.Context, viewer actor.Actor, ref string) (readmodel.Openspec, error) {
+	if viewer != me {
+		return readmodel.Openspec{}, fmt.Errorf("openspec read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Openspec{}, err
+	}
+	out := c.spec
+	if out.Changes == nil {
+		out.Changes = []readmodel.OpenspecEntry{}
+	}
+	return out, nil
+}
+
+func (q *fakeQuery) Messages(_ context.Context, viewer actor.Actor, ref, after string) (readmodel.Messages, error) {
+	if viewer != me {
+		return readmodel.Messages{}, fmt.Errorf("messages read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Messages{}, err
+	}
+	return readmodel.Messages{SchemaVersion: 1, ChangeID: ref, Messages: append([]readmodel.Message{}, c.msgs...)}, nil
+}
+
+func (q *fakeQuery) Drafts(_ context.Context, viewer actor.Actor, ref string) (readmodel.Drafts, error) {
+	if viewer != me {
+		return readmodel.Drafts{}, fmt.Errorf("drafts read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Drafts{}, err
+	}
+	return readmodel.Drafts{SchemaVersion: 1, ChangeID: ref, Drafts: append([]readmodel.DraftItem{}, c.drafts...)}, nil
+}
+
+func (q *fakeQuery) Requests(_ context.Context, viewer actor.Actor, ref string) (readmodel.Requests, error) {
+	if viewer != me {
+		return readmodel.Requests{}, fmt.Errorf("requests read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.Requests{}, err
+	}
+	return readmodel.Requests{SchemaVersion: 1, Requests: append([]readmodel.Request{}, c.reqs...)}, nil
+}
+
+func (q *fakeQuery) OpenspecFile(_ context.Context, viewer actor.Actor, ref, name, file string) (readmodel.OpenspecContent, error) {
+	if viewer != me {
+		return readmodel.OpenspecContent{}, fmt.Errorf("openspec read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	c, err := q.find(ref)
+	if err != nil {
+		return readmodel.OpenspecContent{}, err
+	}
+	f, ok := c.specFiles[name+"/"+file]
+	if !ok {
+		return readmodel.OpenspecContent{}, fmt.Errorf("no %s/%s", name, file)
+	}
+	return f, nil
 }
 
 func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.FileContent, error) {

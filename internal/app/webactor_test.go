@@ -83,6 +83,18 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			return err
 		},
 		"DiscardReviewProposal": func() error { _, err := rv.DiscardReviewProposal(ctx, by, "c"); return err },
+		"Say":                   func() error { _, err := rv.Say(ctx, by, SayInput{Change: "c", Body: "b"}); return err },
+		"Accept":                func() error { _, err := rv.Accept(ctx, by, "t"); return err },
+		"EditAccept":            func() error { _, err := rv.EditAccept(ctx, by, "t", "b"); return err },
+		"DiscardProposal":       func() error { return rv.Discard(ctx, by, "t") },
+		"AcceptSeen":            func() error { _, err := rv.AcceptSeen(ctx, by, "t", "b"); return err },
+		"DraftReplyFor":         func() error { _, err := rv.DraftReplyFor(ctx, by, "t", "b", "r"); return err },
+		"Request":               func() error { _, err := rv.Request(ctx, by, RequestInput{Change: "c", Kind: "reply"}); return err },
+		"Cancel":                func() error { _, err := rv.Cancel(ctx, by, "r"); return err },
+		"Take":                  func() error { _, err := rv.Take(ctx, by, "r"); return err },
+		"Finish":                func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
+		"AcceptFix":             func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
+		"DiscardFix":            func() error { return rv.DiscardFix(ctx, by, "r") },
 	}
 	for name, call := range calls {
 		err := call()
@@ -91,7 +103,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}
-		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal":
+		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal", "Take", "Finish":
 			if !errors.Is(err, actor.ErrAgentOnly) {
 				t.Errorf("%s: %v, want ErrAgentOnly", name, err)
 			}

@@ -119,7 +119,9 @@ func TestAttackTabKeysNeverLandOnGrey(t *testing.T) {
 	for i := 0; i < 3; i++ {
 		for _, k := range keys {
 			typ(m, k)
-			if tabs.cur != tabOverview && tabs.cur != tabComments && tabs.cur != tabDiff {
+			// 4 opens openspec even when grey (it says no change was found); gt and gT never
+			// land on it.
+			if tabs.cur == tabSpec && (k == "t" || k == "T") {
 				t.Fatalf("a grey tab on show after %q: %d", k, tabs.cur)
 			}
 			if len(m.stack) != 2 {
@@ -213,8 +215,8 @@ func TestAttackHistoryAcrossTabsAndList(t *testing.T) {
 	}
 }
 
-// Entering from screen 2, switching the tabs, and going back: esc leaves for screen 2 from
-// the overview's tab and from the diff's, and gt/gT do not strand the user in the review screen.
+// Entering from the dashboard, switching the tabs, and going back: esc leaves for the
+// dashboard from the diff's tab, and gt/gT do not strand the user in the review screen.
 func TestAttackCrossTabsAndBack(t *testing.T) {
 	t.Parallel()
 	c, row := screen2In(t)
@@ -223,7 +225,7 @@ func TestAttackCrossTabsAndBack(t *testing.T) {
 		t.Fatalf("not on the diff's tab: %v", c.inner)
 	}
 	crossPress(c, "esc")
-	if c.inner != nil || c.page != pageRepo || cursorKey(t, c) != row {
-		t.Fatalf("esc from the diff's tab: inner %v page %v cursor %q", c.inner != nil, c.page, cursorKey(t, c))
+	if c.inner != nil || c.page != pageDash || dashCurID(c) != row {
+		t.Fatalf("esc from the diff's tab: inner %v page %v row %q", c.inner != nil, c.page, dashCurID(c))
 	}
 }

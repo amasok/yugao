@@ -303,6 +303,8 @@ const (
 	PrefixThread  = "th_"
 	PrefixComment = "cm_"
 	PrefixReply   = "rp_"
+	PrefixMessage = "msg_"
+	PrefixRequest = "req_"
 )
 
 var (
@@ -313,7 +315,7 @@ var (
 )
 
 func init() {
-	for _, p := range []string{PrefixChange, PrefixThread, PrefixComment, PrefixReply} {
+	for _, p := range []string{PrefixChange, PrefixThread, PrefixComment, PrefixReply, PrefixMessage, PrefixRequest} {
 		idRE[p] = regexp.MustCompile(`^` + p + ulidRE + `$`)
 	}
 }

@@ -19,7 +19,7 @@ English: [en/README.md](en/README.md) (getting started, install, use cases, work
 
 ## 入り口ごと
 
-- [TUI](tui.md): 横断の画面、ほかの人の PR、キーの一覧、エージェントに相談する (`A`)、差分の範囲と修正コミット、確認の画面 (PR を出す・返信を送る・merge・早送り)
+- [TUI](tui.md): 横断の画面、ほかの人の PR、キーの一覧、agent との会話 (`5`・`A`)、差分の範囲と修正コミット、確認の画面 (PR を出す・返信を送る・merge・早送り)
 - [CLI (エージェント向け)](cli.md): `review`・`thread`・`diff`・`status --json`・`approval show`・`approval list`、終了コード
 - [MCP サーバー](mcp.md): 道具 18 個 (`[mcp] repos` で許したほかのリポジトリを扱うときは 19 個) とプロンプト `ask_review`、`[mcp] repos`、ほかの人の PR、`sync_reviews`、上限、Docker Sandboxes (sbx)
 - [ブラウザで承認する](web.md): `yugao web` の有効にし方、TUI の `W` での鍵 (passkey) の登録、使い方、守り、ブラウザ

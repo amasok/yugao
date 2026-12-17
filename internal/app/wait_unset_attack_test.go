@@ -21,6 +21,7 @@ func (waitStore) View(_ context.Context, fn func(ReadTx) error) error { return f
 func (waitTx) LiveTheirs(int) (review.Change, bool, error) {
 	return review.Change{ID: "c1", State: review.StateOpen, Turn: review.TurnUser}, true, nil
 }
+func (waitTx) Requests(review.ChangeID) ([]review.Request, error) { return nil, nil }
 func (waitTx) Change(review.ChangeID) (review.Change, error) {
 	return review.Change{ID: "c1", State: review.StateOpen, Turn: review.TurnUser}, nil
 }
