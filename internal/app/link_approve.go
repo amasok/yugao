@@ -422,6 +422,9 @@ func (s *Sync) DiscardLinkProposal(ctx context.Context, by actor.Actor, changeRe
 		if !ok || !p.Live(c) {
 			return review.ErrNoLinkProposal
 		}
-		return tx.DeleteLinkProposal(id)
+		if err := tx.DeleteLinkProposal(id); err != nil {
+			return err
+		}
+		return approvalRejected(tx, by, s.now(), id, review.EventLinkPR)
 	})
 }

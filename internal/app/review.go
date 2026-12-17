@@ -511,9 +511,11 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 		if round, err = c.HandOff(hasWork, now); err != nil {
 			return err
 		}
+		handed := 0 // the threads the agent gets: a draft of the user's sent, or one it needs to answer
 		for _, th := range v.threads {
 			sent := false
 			cms := v.comments[th.ID]
+			needs := review.NeedsAgent(th, cms, v.side(th.ID))
 			for i, cm := range cms {
 				if cm.State != review.Draft || !cm.Author.IsUser() {
 					continue
@@ -524,6 +526,9 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 				}
 				cms[i] = cm
 				sent = true
+			}
+			if sent || needs {
+				handed++
 			}
 			if sent && th.ReopenForUserReply(now) {
 				if err := tx.UpdateThread(th); err != nil {
@@ -545,7 +550,10 @@ func (r *Review) HandOff(ctx context.Context, by actor.Actor, changeRef string) 
 		if err := tx.InsertRound(round); err != nil {
 			return err
 		}
-		return tx.UpdateChange(c)
+		if err := tx.UpdateChange(c); err != nil {
+			return err
+		}
+		return addEvent(tx, by, now, c.ID, review.Event{Kind: review.EventThreadHanded, Count: min(handed, review.MaxEventCount)})
 	})
 	return round, err
 }
@@ -630,13 +638,17 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		if ok {
 			rp = &rd
 		}
-		if err := c.RequestReview(rp, message, r.now()); err != nil {
+		now := r.now()
+		if err := c.RequestReview(rp, message, now); err != nil {
 			return err
 		}
 		if err := tx.UpdateRound(rd); err != nil {
 			return err
 		}
-		return tx.UpdateChange(c)
+		if err := tx.UpdateChange(c); err != nil {
+			return err
+		}
+		return approvalQueued(tx, by, now, c.ID, turnApproval(c))
 	})
 	return c, warnings, err
 }
@@ -890,7 +902,10 @@ func proposeEdit(tx Tx, c review.Change, by actor.Actor, title, body *string, no
 		}
 		return nil
 	}
-	return tx.PutPREdit(next)
+	if err := tx.PutPREdit(next); err != nil {
+		return err
+	}
+	return approvalQueued(tx, by, now, c.ID, review.EventEditPR)
 }
 
 // DiscardEdit takes away the proposal of rewriting the change's pull request (design.md
@@ -929,7 +944,10 @@ func (r *Review) DiscardEdit(ctx context.Context, by actor.Actor, changeRef stri
 		if err := e.CheckWriter(by); err != nil {
 			return err
 		}
-		return tx.DeletePREdit(id)
+		if err := tx.DeletePREdit(id); err != nil {
+			return err
+		}
+		return approvalRejected(tx, by, r.now(), id, review.EventEditPR)
 	})
 }
 

@@ -115,7 +115,13 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 			if err != nil {
 				return err
 			}
-			return tx.PutLinkProposal(p)
+			if err := tx.PutLinkProposal(p); err != nil {
+				return err
+			}
+			// Also when the change was prepared here (prepareLinkStart): the proposal is
+			// put only in this transaction.
+			// At now, not when the proposal was first put (put.At keeps it).
+			return approvalQueued(tx, by, s.now(), out.ID, review.EventLinkPR)
 		})
 		var ee *ExistsError
 		switch {

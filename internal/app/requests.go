@@ -131,7 +131,9 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 			return err
 		}
 		out = req
-		return nil
+		// The request's id and kind and how many threads: never its note (design.md 7.1).
+		return addEvent(tx, by, now, id, review.Event{Kind: review.EventAgentRequest, Request: reqID,
+			RequestKind: kind, Count: min(len(req.Threads), review.MaxEventCount)})
 	})
 	if err != nil && made.tree {
 		// Not asked: the worktree made for it goes (nothing records it), and its branch only
