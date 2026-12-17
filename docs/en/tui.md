@@ -290,6 +290,13 @@ Thread comments, change descriptions and the agent's summaries are shown as rend
 
 The editor `ctrl+e` opens from an input box is the first that is not blank of `ui.editor` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`), `$VISUAL` and `$EDITOR`, or `vi` if none is set. The value is split on spaces into the command and its arguments (for example `editor = "code --wait"`). No shell is used. When the settings file can be written by someone else (not owned by you, `g+w` or `o+w`), `ui.editor` is not used and `$VISUAL` or `$EDITOR` is used instead (the status line says why after the editor closes).
 
+## Frame and mark glyphs (ambiguous width)
+
+Many of the frames, rules and marks (`╭─╮`, `│`, `●`, `◆`, `→`, `…` and so on) are characters whose width Unicode leaves open (East Asian Width Ambiguous). Terminals and multiplexers set up for East Asian text may draw them two cells wide, which pushes the frames and rules out of line, so on such a terminal the TUI draws with an ASCII set instead (`.-.`, `|`, `*`, `@`, `>`, `...` and so on).
+
+- At start, the TUI writes one glyph of ambiguous width and asks the terminal for the cursor position; if the cursor moved two cells, the ASCII set is used. A terminal that does not answer, or does not answer within 2 seconds, keeps the usual glyphs. The screen drawn before the answer is drawn again after it.
+- The environment variable `YUGAO_AMBIGUOUS_WIDTH` decides it instead: `1` for the usual glyphs, `2` for the ASCII set. With either, the terminal is not asked.
+
 ## Markdown file preview
 
 While looking at a Markdown file on the diff screen, `p` switches to a rendered preview of the whole file on the head side. `p` again goes back to the diff (to the lines of the block under the cursor).

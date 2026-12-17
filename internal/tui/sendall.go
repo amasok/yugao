@@ -745,9 +745,9 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		}
 		bar := " "
 		if len(body) > room {
-			bar = stDim.Render("│")
+			bar = stDim.Render(gl().Sep)
 			if i >= thumbFrom && i < thumbTo {
-				bar = "█"
+				bar = gl().Block
 			}
 		}
 		head = append(head, fitStyled(l, w-1)+bar)
@@ -760,8 +760,9 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 
 // fitStyled is s (which may carry styles) cut or padded to w cells.
 func fitStyled(s string, w int) string {
+	s = inGlyphs(s)
 	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, "…")
+		return ansi.Truncate(s, w, gl().Ellipsis)
 	}
 	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
 }
@@ -777,7 +778,7 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	}
 	notes := ss.noteLines(m, w)
 	if len(notes) > room/3 {
-		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ …"))
+		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ "+gl().Ellipsis))
 	}
 	h := max(room-len(head)-len(notes), 3)
 	if w < navWide {
@@ -809,7 +810,7 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		out = append(out, fitStyled(l, lw)+stDim.Render(" │ ")+r)
+		out = append(out, fitStyled(l, lw)+stDim.Render(" "+gl().Sep+" ")+r)
 	}
 	return append(out, notes...)
 }

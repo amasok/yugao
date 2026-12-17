@@ -30,9 +30,12 @@ const me = actor.UserTUI
 type Options struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang
 	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
-	Lang   i18n.Lang
-	Review Threads
-	Query  Reads
+	Lang i18n.Lang
+	// AmbiguousWidth is how wide the terminal draws a glyph of ambiguous width
+	// (AmbiguousWidth of YUGAO_AMBIGUOUS_WIDTH): 1, 2, or 0 to ask the terminal (#208).
+	AmbiguousWidth int
+	Review         Threads
+	Query          Reads
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish Publisher
 	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
@@ -211,7 +214,7 @@ func New(ctx context.Context, opt Options) *Model {
 // Run runs the TUI on the terminal until the user quits.
 func Run(ctx context.Context, opt Options) error {
 	m := New(ctx, opt)
-	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(withGlyphs(m, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	m.closeWebKeys()
 	return err
 }

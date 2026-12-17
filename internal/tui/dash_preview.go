@@ -103,7 +103,7 @@ func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
 		}
 		parts = append(parts, t)
 	}
-	return " " + fitStyled(strings.Join(parts, "│"), w-1)
+	return " " + fitStyled(strings.Join(parts, gl().Sep), w-1)
 }
 
 // dashThreads is how many threads n counts.

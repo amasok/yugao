@@ -43,11 +43,11 @@ const threadIndent = "    "
 func (s lineShape) bar() string {
 	switch s {
 	case shapeSent:
-		return "│ "
+		return gl().Sep + " "
 	case shapeProposal:
-		return "◆ "
+		return gl().Agent + " "
 	}
-	return "┃ "
+	return gl().SepFocus + " "
 }
 
 // style is the shape's color.
@@ -104,11 +104,11 @@ func statusMarks(th readmodel.Thread) string {
 	for _, s := range th.Status {
 		switch s {
 		case "new":
-			b.WriteString("●")
+			b.WriteString(gl().New)
 		case "unreplied":
 			b.WriteString("!")
 		case "waiting":
-			b.WriteString("…")
+			b.WriteString(gl().Waiting)
 		case "fixed":
 			b.WriteString("+")
 		case "resolved":
@@ -198,10 +198,10 @@ func (m *Model) fileMarks(f readmodel.DiffFile) string {
 		parts = append(parts, "✎"+itoa(drafts))
 	}
 	if gh > 0 {
-		parts = append(parts, "●"+itoa(gh))
+		parts = append(parts, gl().New+itoa(gh))
 	}
 	if props > 0 {
-		parts = append(parts, "◆"+itoa(props))
+		parts = append(parts, gl().Agent+itoa(props))
 	}
 	return strings.Join(parts, " ")
 }
@@ -327,9 +327,9 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 	tree := m.treeLines(tw, room)
 	n := min(max(len(tree), len(body)), room)
 	out := make([]string, 0, n)
-	sep := stDim.Render("│")
+	sep := stDim.Render(gl().Sep)
 	if m.dview.treeFocus {
-		sep = stTreeFocus.Render("┃") // the tree's edge stands out while the keys are on it (#205)
+		sep = stTreeFocus.Render(gl().SepFocus) // the tree's edge stands out while the keys are on it (#205)
 	}
 	for i := range n {
 		var l, r string

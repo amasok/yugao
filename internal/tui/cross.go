@@ -32,8 +32,10 @@ import (
 type CrossOptions struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang. The zero
 	// value is Japanese. A repository gone into gets its own (Options.Lang, from Enter).
-	Lang  i18n.Lang
-	Cross CrossRepos
+	Lang i18n.Lang
+	// AmbiguousWidth is Options.AmbiguousWidth for the view (#208).
+	AmbiguousWidth int
+	Cross          CrossRepos
 	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
 	// Home is the user's home folder for shortening disambiguated paths ("": none, nothing
@@ -133,7 +135,7 @@ type HereRepo struct {
 // RunCross runs the cross-repo view on the terminal until the user quits.
 func RunCross(ctx context.Context, opt CrossOptions) error {
 	c := NewCross(ctx, opt)
-	_, err := tea.NewProgram(c, tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(withGlyphs(c, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	c.Close()
 	return err
 }

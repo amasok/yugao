@@ -697,7 +697,7 @@ func (c *CrossModel) renderDashPick() string {
 			if col == 1 || (col == 2 && o.val == "") {
 				mark = "( )"
 				if pickOn(p.f, col, o) {
-					mark = "(●)"
+					mark = "(" + gl().New + ")"
 				}
 			}
 			num := itoa(o.n)
@@ -725,7 +725,7 @@ func (c *CrossModel) renderDashPick() string {
 			}
 			parts = append(parts, fitStyled(" "+l, cw))
 		}
-		body = append(body, strings.Join(parts, "│"))
+		body = append(body, strings.Join(parts, gl().Sep))
 	}
 	var now []readmodel.DashRow
 	for _, r := range base {
@@ -737,7 +737,7 @@ func (c *CrossModel) renderDashPick() string {
 	line := " " + tDashPickRows.N(c.lang, len(now), len(now))
 	for i, r := range now {
 		if i == 3 {
-			line += " …"
+			line += " " + gl().Ellipsis
 			break
 		}
 		num := ""
