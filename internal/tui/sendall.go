@@ -495,12 +495,14 @@ func (m *Model) sendWho(r sendRow) string {
 	return tSendYou.In(m.lang)
 }
 
-// listLines are the list's lines, and the line of the cursor's row.
-func (ss *sendAllView) listLines(m *Model, w int) ([]string, int) {
+// listLines are the list's lines, and the lines of the cursor's row [cur, end). With tall,
+// a comment to send takes 2 lines (#206): its box, kind and place, then dim who wrote it,
+// its size and its warning mark.
+func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int) {
 	rows := ss.rows()
 	ss.sel = max(min(ss.sel, len(rows)-1), 0)
 	var out []string
-	cur := 0
+	cur, end := 0, 1
 	in, picked := 0, 0
 	for _, r := range rows {
 		if !r.memo() && r.who == nil {
@@ -532,14 +534,31 @@ func (ss *sendAllView) listLines(m *Model, w int) ([]string, int) {
 			mark = "⚠"
 		}
 		left := " " + box + " " + m.kindName(r.kind) + "  " + place
-		s := spread(left, mark+" "+m.sendWho(r)+" "+size, w)
-		if i == ss.sel {
-			cur = len(out)
-			s = cursorLine(s, w)
-		} else if ss.blocked(r) != "" || r.proposal() && !r.selected() {
-			s = stDim.Render(s)
+		var item itemLines
+		if tall {
+			head := cut(left, w)
+			if i != ss.sel && (ss.blocked(r) != "" || r.proposal() && !r.selected()) {
+				head = stDim.Render(head)
+			}
+			who := m.sendWho(r)
+			if mark != "" {
+				who = mark + " " + who
+			}
+			item.add(head, metaLine("       ", w, who, size))
+		} else {
+			s := spread(left, mark+" "+m.sendWho(r)+" "+size, w)
+			if i != ss.sel && (ss.blocked(r) != "" || r.proposal() && !r.selected()) {
+				s = stDim.Render(s)
+			}
+			item.add(s)
 		}
-		out = append(out, s)
+		if i == ss.sel {
+			cur, end = len(out), len(out)+len(item.lines)
+			off := 0
+			out = append(out, item.view(&off, 0, len(item.lines), w)...)
+			return
+		}
+		out = append(out, item.lines...)
 	}
 	memo := 0
 	for i, r := range rows {
@@ -574,7 +593,7 @@ func (ss *sendAllView) listLines(m *Model, w int) ([]string, int) {
 				name += " (" + reviewWord(x.State) + ")"
 			}
 			if i == ss.sel {
-				cur = len(out)
+				cur, end = len(out), len(out)+1
 			}
 			out = append(out, reviewerLine(name, x.Source, x.Team, x.Selected, x.CanPick() && !x.Requested, why, i == ss.sel, w))
 		}
@@ -585,6 +604,7 @@ func (ss *sendAllView) listLines(m *Model, w int) ([]string, int) {
 			// The a line is kept in sight (the keys typed go to it).
 			cur = len(out)
 			out = append(out, ss.add.lines(w)...)
+			end = len(out)
 		}
 	}
 	out = append(out, rule(tSendOutSection.In(m.lang), w))
@@ -606,7 +626,7 @@ func (ss *sendAllView) listLines(m *Model, w int) ([]string, int) {
 	if memo == 0 && lineMemos == 0 {
 		out = append(out, stDim.Render("   (なし)"))
 	}
-	return out, cur
+	return out, cur, end
 }
 
 // noteLines are the screen's warnings under the list and the text, across the screen.
@@ -765,8 +785,8 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 		if ss.text {
 			body = ss.textLines(m, w, h)
 		} else {
-			list, cur := ss.listLines(m, w)
-			ss.off = scrollTo(ss.off, cur, h, len(list))
+			list, cur, end := ss.listLines(m, w, tallRows(h))
+			ss.off = scrollSpan(ss.off, cur, end, h, len(list))
 			body = list[ss.off:min(ss.off+h, len(list))]
 		}
 		for len(body) < h {
@@ -776,8 +796,8 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	}
 	lw := w * 11 / 20
 	rw := w - lw - 3
-	list, cur := ss.listLines(m, lw)
-	ss.off = scrollTo(ss.off, cur, h, len(list))
+	list, cur, end := ss.listLines(m, lw, tallRows(h))
+	ss.off = scrollSpan(ss.off, cur, end, h, len(list))
 	left := list[ss.off:min(ss.off+h, len(list))]
 	right := ss.textLines(m, rw, h)
 	out := head

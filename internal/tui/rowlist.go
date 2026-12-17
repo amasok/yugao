@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"strings"
 	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
@@ -61,7 +62,17 @@ func (t *itemLines) span(i int) (int, int) {
 // view is the room lines from *off (a line) showing item cur whole (its first lines when
 // it is taller than room), cur's lines marked as the cursor's; *off is kept in range.
 func (t *itemLines) view(off *int, cur, room, w int) []string {
-	s, e := t.span(cur)
+	return t.viewMarked(off, cur, room, w, true)
+}
+
+// viewMarked is view, cur's lines marked only when mark is set (a list whose cursor is
+// not shown keeps it in sight all the same).
+func (t *itemLines) viewMarked(off *int, cur, room, w int, mark bool) []string {
+	if len(t.starts) == 0 {
+		*off = 0
+		return nil
+	}
+	s, e := t.span(cur) // none marked when cur is not an item
 	*off = scrollSpan(*off, s, e, room, len(t.lines))
 	// The top line is an item's first: not the rest of one cut off above.
 	for j := len(t.starts) - 1; j >= 0; j-- {
@@ -76,12 +87,72 @@ func (t *itemLines) view(off *int, cur, room, w int) []string {
 	out := make([]string, 0, end-*off)
 	for i := *off; i < end; i++ {
 		l := t.lines[i]
-		if i >= s && i < e {
+		if mark && i >= s && i < e {
 			l = selLine(l, w, i == s)
 		}
 		out = append(out, l)
 	}
 	return out
+}
+
+// uniformView is view over n items of h lines each (draw gives item i's), drawing only
+// the items in sight: a list of thousands (a big diff's files) is not drawn whole for a
+// frame. cur's lines are marked when mark is set.
+func uniformView(n, h int, off *int, cur, room, w int, mark bool, draw func(i int) []string) []string {
+	if n <= 0 {
+		*off = 0
+		return nil
+	}
+	h = max(h, 1)
+	room = max(room, 1)
+	s, e := 0, 0 // as span: none when cur is not an item
+	if cur >= 0 && cur < n {
+		s, e = cur*h, cur*h+h
+	}
+	*off = scrollSpan(*off, s, e, room, n*h)
+	// The top line is an item's first, as view keeps it.
+	if r := *off % h; r != 0 && *off-r+h <= s {
+		*off += h - r
+	}
+	first := *off / h
+	var t itemLines
+	for i := first; i < n && len(t.lines) < *off-first*h+room; i++ {
+		t.add(draw(i)...)
+	}
+	local := *off - first*h
+	out := t.viewMarked(&local, cur-first, room, w, mark)
+	*off = first*h + local
+	return out
+}
+
+// oneLineView is view over a list whose items take 1 line each.
+func oneLineView(lines []string, off *int, cur, room, w int) []string {
+	var t itemLines
+	for _, l := range lines {
+		t.add(l)
+	}
+	return t.view(off, cur, room, w)
+}
+
+// firstBodyLine is a text's first line that is not blank, on one line.
+func firstBodyLine(s string) string {
+	for l := range strings.SplitSeq(s, "\n") {
+		if t := strings.TrimSpace(l); t != "" {
+			return oneLine(t)
+		}
+	}
+	return ""
+}
+
+// metaLine is an item's second line: the parts that go with it, dim, after indent.
+func metaLine(indent string, w int, parts ...string) string {
+	var keep []string
+	for _, p := range parts {
+		if p != "" {
+			keep = append(keep, p)
+		}
+	}
+	return stDim.Render(cut(indent+strings.Join(keep, " · "), w))
 }
 
 // scrollSpan is the first line to show of n lines so that lines s..e-1 show in room

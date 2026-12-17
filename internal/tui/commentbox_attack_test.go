@@ -167,7 +167,7 @@ func TestAttackCommentsTabRandomWalk(t *testing.T) {
 					}
 					scr := strings.Join(lines, "\n")
 					if v.ccur == 0 && k != "n" && k != "p" {
-						if !strings.Contains(scr, "▶") {
+						if !strings.Contains(scr, "▌") {
 							t.Fatalf("after %v: cursor row of %s not in sight (top %d/%d):\n%s", trail, v.sel, v.top, v.topLine, scr)
 						}
 					}
@@ -189,7 +189,7 @@ func TestAttackCommentsTabRandomWalk(t *testing.T) {
 }
 
 // Moving by thread (j/k, home, G) onto a thread whose first comment is taller than the
-// room shows that thread's row (▶) and the top of its comment, not the comment's tail.
+// room shows that thread's row (▌) and the top of its comment, not the comment's tail.
 func TestAttackCommentsTabThreadMoveOntoLongComment(t *testing.T) {
 	t.Parallel()
 	for _, keys := range [][]string{{"j", "k"}, {"G", "home"}, {"j", "j", "home"}, {"G", "k", "k"}, {"ctrl+d", "ctrl+u"}} {
@@ -202,7 +202,7 @@ func TestAttackCommentsTabThreadMoveOntoLongComment(t *testing.T) {
 				_ = comScreen(m)
 			}
 			s := comScreen(m)
-			if !strings.Contains(s, "▶") || !strings.Contains(s, mark(0, 0, 0)) {
+			if !strings.Contains(s, "▌") || !strings.Contains(s, mark(0, 0, 0)) {
 				t.Errorf("after %v: row or top of the cursor's thread not in sight:\n%s", keys, s)
 			}
 		})

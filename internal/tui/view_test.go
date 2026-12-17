@@ -401,10 +401,18 @@ func TestFilesViewLines(t *testing.T) {
 	if got := v.keys(m); got != "j/k 動く  enter そのファイルへ  q 戻る" {
 		t.Errorf("keys = %q", got)
 	}
+	// Room for 4 files of 2 lines: a file's path, then its counts (#206).
 	ls := v.lines(m, 80, 10)
-	if len(ls) != 3 || !strings.Contains(ls[0], "M a.go") || !strings.Contains(ls[0], "+2 -2") ||
-		!strings.Contains(ls[1], "▶ R old.go → new.go") || !strings.Contains(ls[2], "バイナリ") {
+	if len(ls) != 6 || !strings.Contains(ls[0], "M a.go") || !strings.Contains(ls[1], "+2 -2") ||
+		!strings.Contains(ansiStrip(ls[2]), "▌ R old.go → new.go") || !strings.HasPrefix(ansiStrip(ls[3]), "▌") ||
+		!strings.Contains(ls[5], "バイナリ") {
 		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
+	}
+	// Less room: a file a line.
+	ls = v.lines(m, 80, 7)
+	if len(ls) != 3 || !strings.Contains(ls[0], "M a.go") || !strings.Contains(ls[0], "+2 -2") ||
+		!strings.Contains(ansiStrip(ls[1]), "▌ R old.go → new.go") || !strings.Contains(ls[2], "バイナリ") {
+		t.Errorf("lines in 7:\n%s", strings.Join(ls, "\n"))
 	}
 	v.cur = 2
 	if ls := v.lines(m, 80, 1); len(ls) != 1 || !strings.Contains(ls[0], "logo.png") {
@@ -427,7 +435,7 @@ func TestFilesViewOnModel(t *testing.T) {
 	if !onTop[*filesView](m) || v == nil || v.cur != 1 {
 		t.Fatalf("f: %v", m.stack)
 	}
-	if out := screenOf(m); !strings.Contains(out, "ファイル (3)") || !strings.Contains(out, "▶ R old.go → new.go") {
+	if out := screenOf(m); !strings.Contains(out, "ファイル (3)") || !strings.Contains(out, "▌ R old.go → new.go") {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true
@@ -481,11 +489,16 @@ func TestThreadsViewLines(t *testing.T) {
 	}
 	ls := v.lines(m, 100, 10)
 	// The filter's line, the group of the thread awaiting the user first, then the rest; a
-	// thread (with no comment to frame here) is its row and a blank line.
-	if len(ls) != 7 || !strings.Contains(ls[1], "!自分の返事待ち (1)") || strings.Contains(ls[2], "▶") ||
-		!strings.Contains(ls[2], "!") || ls[3] != "" || !strings.Contains(ls[4], "そのほか (1)") || !strings.Contains(ls[5], "▶") ||
-		!strings.Contains(ls[5], "a.go:3") {
+	// thread (with no comment to frame here) is its row of 2 lines (#206) and a blank line.
+	if len(ls) != 9 || !strings.Contains(ls[1], "!自分の返事待ち (1)") || strings.Contains(ls[2], "▌") ||
+		!strings.Contains(ls[2], "!") || ls[4] != "" || !strings.Contains(ls[5], "そのほか (1)") || !strings.Contains(ls[6], "▌") ||
+		!strings.Contains(ls[6], "a.go:3") || !strings.Contains(ls[7], "▌") {
 		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
+	}
+	// Less room: a thread's row is 1 line.
+	ls = v.lines(m, 100, 8)
+	if len(ls) != 7 || strings.Contains(ls[2], "▌") || ls[3] != "" || !strings.Contains(ls[5], "▌") || !strings.Contains(ls[5], "a.go:3") {
+		t.Errorf("lines in 8:\n%s", strings.Join(ls, "\n"))
 	}
 	m.ov.Threads = nil
 	if ls := v.lines(m, 100, 10); len(ls) != 2 || !strings.Contains(ls[1], "コメントはありません") {
@@ -566,7 +579,7 @@ func TestListViewsEmpty(t *testing.T) {
 		t.Fatalf("files j enter: screen %T %v", m.top(), m.stack)
 	}
 	m.diff.Files = files
-	if ls := v.lines(m, 80, 10); len(ls) != 3 || !strings.Contains(ls[0], "▶") {
+	if ls := v.lines(m, 80, 10); len(ls) != 6 || !strings.Contains(ls[0], "▌") || !strings.Contains(ls[1], "▌") {
 		t.Errorf("files read later:\n%s", strings.Join(ls, "\n"))
 	}
 }

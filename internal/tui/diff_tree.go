@@ -246,24 +246,22 @@ func (m *Model) treeLines(w, room int) []string {
 		}
 		rows = append(rows, treeRow{text: spread(indent+statusLetter(f.Status)+" "+base, m.fileMarks(f), w), file: i})
 	}
-	off := scrollTo(0, cur, room, len(rows))
-	var out []string
-	for i := off; i < len(rows) && i < off+room; i++ {
+	// The tree keeps 1 line a row; the cursor's is marked as in the other lists (#206).
+	off := 0
+	return uniformView(len(rows), 1, &off, cur, room, w, rows[cur].file == at, func(i int) []string {
 		r := rows[i]
 		switch {
-		case r.file == at:
-			out = append(out, cursorLine(r.text, w))
+		case i == cur && r.file == at:
+			return []string{r.text}
 		case focus && r.file == m.dview.file:
-			out = append(out, stSelect.Render(fit(ansi.Strip(r.text), w)))
+			return []string{stSelect.Render(fit(ansi.Strip(r.text), w))}
 		case focus && i == 0:
-			out = append(out, stTreeFocus.Render(fit(r.text, w)))
+			return []string{stTreeFocus.Render(fit(r.text, w))}
 		case r.file < 0:
-			out = append(out, stDim.Render(fit(r.text, w)))
-		default:
-			out = append(out, fit(r.text, w))
+			return []string{stDim.Render(fit(r.text, w))}
 		}
-	}
-	return out
+		return []string{fit(r.text, w)}
+	})
 }
 
 // noteTree keeps the width of the file tree drawn beside the diff (0: none), and gives the

@@ -820,17 +820,16 @@ func (c *CrossModel) placePickKey(s string) tea.Cmd {
 func (c *CrossModel) renderPlacePick() string {
 	pp := c.places
 	w := max(c.width, 20)
-	var body []string
-	for i, p := range pp.places {
+	lines := make([]string, 0, len(pp.places))
+	for _, p := range pp.places {
 		line := "   " + termsafe.Visible(p.Shown)
 		if p.Bare {
 			line += "  " + tGhLocalBare.In(c.lang)
 		}
-		if i == pp.cursor {
-			line = stCursor.Render(fit(" ▶"+ansi.Strip(line)[2:], w))
-		}
-		body = append(body, line)
+		lines = append(lines, cut(line, w))
 	}
+	off := 0
+	body := oneLineView(lines, &off, pp.cursor, c.room(tPlaceKeys.In(c.lang)), w)
 	return c.frame(tPlaceTitle.F(c.lang, termsafe.Visible(pp.gh), len(pp.places)), body, tPlaceKeys.In(c.lang))
 }
 
@@ -955,8 +954,14 @@ func (c *CrossModel) renderGh() string {
 		rows = nil
 	}
 	g.cursor = max(min(g.cursor, len(rows)-1), 0)
-	g.off = scrollTo(g.off, g.cursor, room, len(rows))
-	for i := g.off; i < len(rows) && i < g.off+room; i++ {
+	// On a screen with room, a repository takes 2 lines (#206): the box and owner/name,
+	// then dim where it is here, its size and its kind.
+	tall := tallRows(room)
+	h := 1
+	if tall {
+		h = 2
+	}
+	list := uniformView(len(rows), h, &g.off, g.cursor, room, w, g.list, func(i int) []string {
 		r := rows[i]
 		k := strings.ToLower(string(r.GitHub))
 		box := "[ ]"
@@ -988,15 +993,20 @@ func (c *CrossModel) renderGh() string {
 		if r.Archived {
 			tags = append(tags, tGetArchived.In(c.lang))
 		}
-		line := "   " + box + " " + fit(termsafe.Visible(string(r.GitHub)), nw) + "  " + fit(mark, 14) + " " + strings.Join(tags, "  ")
-		switch {
-		case i == g.cursor && g.list:
-			line = stCursor.Render(fit(" ▶"+ansi.Strip(line)[2:], w))
-		case reg:
+		if tall {
+			head := cut("   "+box+" "+termsafe.Visible(string(r.GitHub)), w)
+			if reg {
+				head = stDim.Render(head)
+			}
+			return []string{head, metaLine("       ", w, append([]string{mark}, tags...)...)}
+		}
+		line := cut("   "+box+" "+fit(termsafe.Visible(string(r.GitHub)), nw)+"  "+fit(mark, 14)+" "+strings.Join(tags, "  "), w)
+		if reg {
 			line = stDim.Render(line)
 		}
-		body = append(body, line)
-	}
+		return []string{line}
+	})
+	body = append(body, list...)
 	if len(tail) > 0 {
 		body = append(body, rule("", w))
 		body = append(body, tail...)

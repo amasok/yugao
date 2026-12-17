@@ -311,7 +311,9 @@ func TestWebKeysRemove(t *testing.T) {
 	w := startWeb(t, true)
 	w.keys.list = []webauthn.Credential{testKey(0x1f)}
 	w.key("W")
-	w.waitFor("1f3c9a02  iCloud キーチェーン (申告)  2026-12-08 10:12")
+	// A key on 2 lines (#206): its id, then its authenticator and when it was added.
+	w.waitFor("1f3c9a02")
+	w.waitFor("iCloud キーチェーン (申告) · 2026-12-08 10:12")
 	w.key("x")
 	w.waitFor("最後の 1 つなので、yugao web は起動しなくなります")
 	w.key("y")

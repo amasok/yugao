@@ -108,9 +108,12 @@ A bare repository (form 1: `P/.git` is bare; form 2: `P/.bare` with a `P/.git` f
 ```
  infra (acme/infra) の worktree を選ぶ                                    bare・データあり
  ────────────────────────────────────────────────────────────────────────────────────
- ▶ main        main            既定のブランチ
-   feat-x      feat-x
-   fix-12      fix-12          変更 1
+▌  main
+▌    main · 既定のブランチ
+   feat-x
+     feat-x
+   fix-12
+     fix-12 · 変更 1
    対象外 1 件 (gitfile が別のリポジトリを指す など)
  enter 開く  esc 戻る
 ```
@@ -182,7 +185,8 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 | Fast-forward | `y` pull in, `j`/`k` scroll, `esc` cancel |
 | Agent's tab | `i` write, `a` accept, `e` edit, `x` throw away, `]p`/`[p` next / previous proposal, `d` its line in the diff, `j`/`k`/`G` scroll the conversation ([below](#the-conversation-with-the-agent-5-a)) |
 
-- `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the overview and a thread they scroll; on the list, the comments' tab, the file list, the history list (`gh`), the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. They do nothing inside an input (a comment, a filter and so on).
+- `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the overview and a thread they scroll; on the list, the file list, the history list (`gh`), the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. On the comments' tab they move to the thread half a screen (a screen for `ctrl+f`/`ctrl+b`) away by the height of the lines drawn (one thread at a time over threads with long comments, several over short ones). They do nothing inside an input (a comment, a filter and so on).
+- Every list marks the item under the cursor with a bar `▌` on the left and a grey ground. The lists with details to an item (the list of changes, the dashboard, the repositories, the comments' tab's threads, the file list, the screen to send, the agent's proposals, the worktrees, registering from GitHub, the candidates under a folder, the screens to pick a pull request, the Web approval keys) draw an item on 2 lines: its title or name, then dim its details. On a terminal too low (room for fewer than 4 items of 2 lines) an item takes 1 line. The file tree, the openspec tree, the history and the dashboard's "4 承認待ち" (awaiting approval) keep 1 line an item.
 
 ## Moving
 
@@ -231,11 +235,11 @@ On the review screen, `5` (the agent's tab) is the conversation with the agent c
 
 ```
  agent との会話                                       │ 提案 (2 ・ 受け入れ待ち 1)
- あなた 12/17 10:00                                   │ ▶ 1 limiter.go:30 止める側に倒し…   受け入れ待ち
-    PR 全体を見て                                      │ ▸ 2 レビュー全体のコメント 全体…    ✓ 受け入れた
- ◆ agent:mcp:claude 12/17 10:03                       │ ── 選んだ提案 ── limiter.go:30
-    limiter.go:30 を指す                               │   store のエラーのときは止める側に…
-    4 点を見ました。一番重いのは…                      │
+ あなた 12/17 10:00                                   │▌ 1 limiter.go:30           受け入れ待ち
+    PR 全体を見て                                      │▌   止める側に倒します…
+ ◆ agent:mcp:claude 12/17 10:03                       │  2 レビュー全体のコメント  ✓ 受け入れた
+    limiter.go:30 を指す                               │    全体として…
+    4 点を見ました。一番重いのは…                      │ ── 選んだ提案 ── limiter.go:30
 ```
 
 - On the left the conversation (in the order said; a message pointing at a line shows `path:line を指す`, points at), on the right the agent's proposals (drafts to GitHub the agent wrote, not sent) and the whole text of the one picked. Narrower than 100 columns, the proposals are above and the conversation below.
@@ -445,7 +449,7 @@ When an agent is given the number of your own PR opened outside yugao with `star
    CI       ✗ 失敗 2: test (ubuntu-latest) ✗、lint ✗
    head     GitHub 9f8e7d6 ・ 手元 c4d5e6f (2 コミット先、未 push)
  ─ GitHub のスレッド (未対応 1 / 送る 2 / 対応済み 1 / 渡さない 2 / 解決 4) ─────────
- ▶ ○ map.go:42       octocat  範囲の端が含まれていない…   ◆ 返信の下書き ✓送る ・ 修正 1   新
+▌○ map.go:42       octocat  範囲の端が含まれていない…   ◆ 返信の下書き ✓送る ・ 修正 1   新
    ○ 会話            octocat  (変更の依頼) 全体として…     未対応                          新
  ─ ローカルのスレッド (未解決 1) ─────────────────────────────────────────────
 ```
@@ -461,7 +465,7 @@ When an agent is given the number of your own PR opened outside yugao with `star
 
 ### Response screen
 
-`enter` on a GitHub thread. From 120 columns, the comment (GitHub), the local discussion (talking with the agent) and the reply draft are on the left and the diff of the fix on the right (narrower, from top to bottom). `tab` moves between sections; in the right one, `j`/`k` scroll the diff.
+`enter` on a GitHub thread. From 120 columns, the comment (GitHub), the local discussion (talking with the agent) and the reply draft are on the left and the diff of the fix on the right (narrower, from top to bottom). The comments of the review and of the local discussion are each in a rounded frame as on the comments' tab, with the writer, the kind and when (新, "new", for a new one) on its top edge (no frame when narrower than 24 columns). `tab` moves between sections; in the right one, `j`/`k` scroll the diff.
 
 - For a thread with a fix (pulling in found a commit that changed the thread's lines), the fix's diff first shows "the commit that changed this line" (that commit's diff of the thread's file only, with the commit's subject and which of the later commits it is); `v` switches to "from the comment to now" (from the commit the thread was started on to the current head, up to 64 KiB). Without a fix it is "from the comment to now" from the start.
 - `enter` goes to this line on the diff's tab. `r` writes a reply and `X` resolves (as on the comments' tab).
@@ -483,16 +487,17 @@ When an agent is given the number of your own PR opened outside yugao with `star
  送り方     ○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え
  push       feat/anchor-map  GitHub 9f8e7d6 → 手元 c4d5e6f (2 コミット、fast-forward)
  ─ 送るもの (2/3)  space 入れる/外す  + 全部  - 全部外す ─ │ スレッドへの返事 map.go:42 (octocat)   1/5
- ▶[✓] スレッドへの返事  map.go:42 (octocat)    ◆→あなた 3 行 │ ◆ agent の提案から → あなた
-  [✓] 会話のコメント  (行に付かない)            あなた 1 行 │ GitHub ではスレッドへの reply (review comment)
-  [ ] スレッドへの返事  util.go:7 (octocat)      ◆ agent 2 行 │ ─ 送る文 (全文) ─ 原文 (m で整形) ─ 1–3/3 行 ─
-  [✓] 解決にする  map.go:42 (octocat)             あなた - │ ご指摘ありがとうございます。範囲の端を
+▌[✓] スレッドへの返事  map.go:42 (octocat)                │ ◆ agent の提案から → あなた
+▌      ◆→あなた · 3 行                                     │ GitHub ではスレッドへの reply (review comment)
+ [✓] 会話のコメント  (行に付かない)                        │ ─ 送る文 (全文) ─ 原文 (m で整形) ─ 1–3/3 行 ─
+       あなた · 1 行                                       │ ご指摘ありがとうございます。範囲の端を
  ─ レビューを頼む (1) ─ a で足す ─────────────────────── │ 含めるよう直しました。
   [ ] octocat (変更の依頼)  未対応が 1 件残るので、初めは選びません
     [✓] octo/core              ◆ agent の案     チーム
  ─ 送らないもの ───────────────────────────────
   ローカルのメモ 1 件 (space で入れ直す)
-  [ ] スレッドへの返事  a.go:3 (octocat)         あなた 1 行
+ [ ] スレッドへの返事  a.go:3 (octocat)
+       あなた · 1 行
  ⚠ 解決とレビューの依頼はすぐ届きます。…
 ```
 

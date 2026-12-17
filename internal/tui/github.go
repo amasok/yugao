@@ -53,6 +53,7 @@ type syncFail struct {
 type pickState struct {
 	prs    []review.OpenPR
 	cursor int
+	off    int // the first line shown of the list (#206)
 }
 
 type (
@@ -687,7 +688,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		line := cut(ghThreadLine(th, w), w)
 		if i == sel {
 			o.selLine = len(body)
-			line = cursorLine(line, w)
+			line = selLine(line, w, true)
 		}
 		body = append(body, line)
 	}
@@ -706,7 +707,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th), w)
 		if len(gh)+i == sel {
 			o.selLine = len(body)
-			line = cursorLine(line, w)
+			line = selLine(line, w, true)
 		}
 		body = append(body, line)
 	}
@@ -963,13 +964,19 @@ func (m *Model) renderPick() string {
 	w := max(m.width, 20)
 	keys := "j/k 選ぶ  enter 始める  esc やめる"
 	body := []string{" 始める PR を選んでください"}
-	for i, pr := range m.gh.pick.prs {
-		line := cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+" → "+pr.Base, w)
-		if i == m.gh.pick.cursor {
-			line = cursorLine(line, w)
+	// On a screen with room, a pull request takes 2 lines (#206): its number and title,
+	// then dim its branches.
+	room := max(m.room(keys)-len(body), 1)
+	tall := tallRows(room)
+	var items itemLines
+	for _, pr := range m.gh.pick.prs {
+		if tall {
+			items.add(cut("   #"+itoa(pr.Number)+"  "+termsafe.String(pr.Title), w), metaLine("     ", w, oneLine(pr.Head)+" → "+oneLine(pr.Base)))
+			continue
 		}
-		body = append(body, line)
+		items.add(cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+" → "+pr.Base, w))
 	}
+	body = append(body, items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)...)
 	return m.frame("PR から始める", body, keys)
 }
 

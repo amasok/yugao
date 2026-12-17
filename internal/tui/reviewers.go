@@ -114,7 +114,7 @@ func reviewerLine[S ~string](name S, source string, team, selected, canPick bool
 	line := reviewerText(name, source, team, selected, canPick, why)
 	switch {
 	case cur:
-		return cursorLine(line, w)
+		return selLine(line, w, true)
 	case !canPick:
 		return stDim.Render(cut(line, w))
 	}

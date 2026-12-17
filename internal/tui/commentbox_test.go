@@ -147,7 +147,7 @@ func TestCommentsTabStepComments(t *testing.T) {
 	if v.sel != "th_bbbb0000002" || v.ccur != 0 {
 		t.Errorf("j: %s %d", v.sel, v.ccur)
 	}
-	if s := comScreen(m); !strings.Contains(s, "▶") || !strings.Contains(s, "short b") {
+	if s := comScreen(m); !strings.Contains(s, "▌") || !strings.Contains(s, "short b") {
 		t.Errorf("the cursor's thread is not in sight:\n%s", s)
 	}
 }

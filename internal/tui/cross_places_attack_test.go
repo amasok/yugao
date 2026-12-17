@@ -29,7 +29,7 @@ func TestCrossPlacesPickBesideAbsolute(t *testing.T) {
 	r.waitFor("proj-wt-side")
 	// Move down until the cursor row is the side worktree.
 	r.key("down", "down", "down")
-	r.waitFor("▶ proj-wt-side")
+	r.waitFor("▌  proj-wt-side")
 	r.key("enter")
 	r.inRepo(v.cs.Folder)
 	if len(v.enters) != 1 || v.enters[0] != side.Dir {

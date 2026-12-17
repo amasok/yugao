@@ -610,8 +610,8 @@ func (p *previewView) body(m *Model, w, room int) []string {
 	for pass := 0; pass < 2; pass++ {
 		p.build(m)
 		lo, hi = p.cursorRows()
-		p.off = scrollTo(p.off, hi, room, len(p.rows))
-		p.off = scrollTo(p.off, lo, room, len(p.rows))
+		p.off = scrollSpan(p.off, hi, hi+1, room, len(p.rows))
+		p.off = scrollSpan(p.off, lo, lo+1, room, len(p.rows))
 		if !p.refreshNear(m, room) {
 			break
 		}

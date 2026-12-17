@@ -7,8 +7,9 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// cursorLine (#37 L5) over lines of every shape: no escape of the line's own is left as
-// text, the width is the asked one, and the first cell is the arrow.
+// selLine, the cursor's line of every list (#37 L5, #206), over lines of every shape: no
+// escape of the line's own is left as text, the width is the asked one, and the first cell
+// is the bar.
 func TestAttackCursorLineShapes(t *testing.T) {
 	t.Parallel()
 	for name, line := range map[string]string{
@@ -20,7 +21,7 @@ func TestAttackCursorLineShapes(t *testing.T) {
 		"wide first": "漢字のファイル",
 		"long":       stDim.Render("  M " + strings.Repeat("あ", 80)),
 	} {
-		got := cursorLine(line, 20)
+		got := selLine(line, 20, true)
 		plain := ansi.Strip(got)
 		if strings.Contains(plain, "[") && strings.Contains(plain, "m ") && strings.Contains(plain, "\x1b") {
 			t.Errorf("%s: %q", name, plain)
@@ -31,7 +32,7 @@ func TestAttackCursorLineShapes(t *testing.T) {
 		if w := ansi.StringWidth(got); w != 20 {
 			t.Errorf("%s: width %d", name, w)
 		}
-		if !strings.HasPrefix(plain, "▶") {
+		if !strings.HasPrefix(plain, "▌") {
 			t.Errorf("%s: %q", name, plain)
 		}
 	}
