@@ -240,8 +240,12 @@ func (c *CrossModel) renderPick() string {
 	// On a screen with room, a candidate takes 2 lines (#206): the box and its folder, then
 	// dim its GitHub repository and what is known of it.
 	tall := tallRows(room)
-	var items itemLines
-	for _, cd := range rows {
+	h := 1
+	if tall {
+		h = 2
+	}
+	list := uniformView(len(rows), h, &p.off, p.cursor, room, w, true, func(i int) []string {
+		cd := rows[i]
 		box := "[ ]"
 		if p.chosen[pickCandidateKey(cd)] {
 			box = "[x]"
@@ -262,16 +266,15 @@ func (c *CrossModel) renderPick() string {
 			if cd.Registered {
 				head = stDim.Render(head)
 			}
-			items.add(head, metaLine("       ", w, append([]string{termsafe.Visible(gh)}, tags...)...))
-			continue
+			return []string{head, metaLine("       ", w, append([]string{termsafe.Visible(gh)}, tags...)...)}
 		}
 		line := cut("   "+box+" "+fit(termsafe.Visible(cd.Name), nw)+" "+fit(termsafe.Visible(gh), 36)+" "+strings.Join(tags, "  "), w)
 		if cd.Registered {
 			line = stDim.Render(line)
 		}
-		items.add(line)
-	}
-	body = append(body, items.view(&p.off, p.cursor, room, w)...)
+		return []string{line}
+	})
+	body = append(body, list...)
 	if len(tail) > 0 {
 		body = append(body, rule("", w))
 		body = append(body, tail...)

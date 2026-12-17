@@ -550,6 +550,9 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	// its heading (who, their kind, the comment's kind, how long ago, new) in the top border.
 	for _, c := range gh {
 		h := who(c)
+		if c.New {
+			h = "新 ・ " + h // first, so that a narrow frame does not cut it off
+		}
 		if k := writerKind(c); k != "" {
 			h += " (" + k + ")"
 		}
@@ -558,9 +561,6 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 		}
 		if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
 			h += " ・ " + ago(m.opt.Now(), t)
-		}
-		if c.New {
-			h += " ・ 新"
 		}
 		out = append(out, m.blockLines(commentBlock{head: h, tone: m.boxTone(c), body: func(indent string, width int) []string {
 			var b []string

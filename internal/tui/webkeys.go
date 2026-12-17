@@ -56,6 +56,7 @@ type webKeys struct {
 	list   []webauthn.Credential
 	loaded bool
 	cursor int
+	off    int // the first line shown of the list (#206)
 	status string
 	isErr  bool
 	ask    string         // a y/n question ("" none)
@@ -362,7 +363,8 @@ func authenticator(aaguid []byte) string {
 }
 
 // view is the screen's heading, lines and keys; status is the line under them.
-func (w *webKeys) view(width int) (header string, body []string, keys string, status string, isErr bool) {
+// width is the screen's, room gives the lines of body that fit with keys.
+func (w *webKeys) view(width int, room func(keys string) int) (header string, body []string, keys string, status string, isErr bool) {
 	status, isErr = w.status, w.isErr
 	if w.ask != "" {
 		status, isErr = w.ask, false
@@ -397,17 +399,23 @@ func (w *webKeys) view(width int) (header string, body []string, keys string, st
 	case len(w.list) == 0:
 		body = append(body, "   ありません (a で足すと、yugao web で承認できます)")
 	}
-	// A key takes 2 lines (#206): its id, then dim its authenticator and when it was added;
-	// the one under the cursor is marked as in the other lists.
+	// With room, a key takes 2 lines (#206): its id, then dim its authenticator and when it
+	// was added; the one under the cursor is marked as in the other lists, and the list
+	// scrolls to keep it in sight.
+	listRoom := max(room(keys)-len(body), 1)
+	tall := tallRows(listRoom)
 	var items itemLines
 	for _, c := range w.list {
 		var when string
 		if !c.CreatedAt.IsZero() {
 			when = c.CreatedAt.Local().Format("2006-01-02 15:04")
 		}
-		items.add("   "+webauthn.KeyLabel(c.ID), metaLine("     ", width, authenticator(c.AAGUID), when))
+		if tall {
+			items.add("   "+webauthn.KeyLabel(c.ID), metaLine("     ", width, authenticator(c.AAGUID), when))
+			continue
+		}
+		items.add(cut("   "+webauthn.KeyLabel(c.ID)+"  "+authenticator(c.AAGUID)+"  "+when, width))
 	}
-	off := 0
-	body = append(body, items.view(&off, w.cursor, len(items.lines), width)...)
+	body = append(body, items.view(&w.off, w.cursor, listRoom, width)...)
 	return header, body, keys, status, isErr
 }

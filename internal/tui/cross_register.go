@@ -957,8 +957,12 @@ func (c *CrossModel) renderGh() string {
 	// On a screen with room, a repository takes 2 lines (#206): the box and owner/name,
 	// then dim where it is here, its size and its kind.
 	tall := tallRows(room)
-	var items itemLines
-	for _, r := range rows {
+	h := 1
+	if tall {
+		h = 2
+	}
+	list := uniformView(len(rows), h, &g.off, g.cursor, room, w, g.list, func(i int) []string {
+		r := rows[i]
 		k := strings.ToLower(string(r.GitHub))
 		box := "[ ]"
 		if _, ok := g.chosen[k]; ok {
@@ -994,16 +998,15 @@ func (c *CrossModel) renderGh() string {
 			if reg {
 				head = stDim.Render(head)
 			}
-			items.add(head, metaLine("       ", w, append([]string{mark}, tags...)...))
-			continue
+			return []string{head, metaLine("       ", w, append([]string{mark}, tags...)...)}
 		}
 		line := cut("   "+box+" "+fit(termsafe.Visible(string(r.GitHub)), nw)+"  "+fit(mark, 14)+" "+strings.Join(tags, "  "), w)
 		if reg {
 			line = stDim.Render(line)
 		}
-		items.add(line)
-	}
-	body = append(body, items.viewMarked(&g.off, g.cursor, room, w, g.list)...)
+		return []string{line}
+	})
+	body = append(body, list...)
 	if len(tail) > 0 {
 		body = append(body, rule("", w))
 		body = append(body, tail...)

@@ -480,7 +480,7 @@ func (m *Model) room(keys string) int {
 
 func (m *Model) render() string {
 	if m.wk != nil {
-		header, body, keys, st, bad := m.wk.view(max(m.width, 20))
+		header, body, keys, st, bad := m.wk.view(max(m.width, 20), m.room)
 		status, isErr, confirm := m.status, m.isErr, m.confirm
 		m.status, m.isErr, m.confirm = st, bad, nil
 		defer func() { m.status, m.isErr, m.confirm = status, isErr, confirm }()

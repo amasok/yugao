@@ -347,7 +347,7 @@ func (c *CrossModel) syncProgress() (int, int) {
 func (c *CrossModel) render() string {
 	w := max(c.width, 20)
 	if c.wk != nil {
-		header, body, keys, st, bad := c.wk.view(w)
+		header, body, keys, st, bad := c.wk.view(w, c.room)
 		status, isErr, confirm := c.status, c.isErr, c.confirm
 		c.status, c.isErr, c.confirm = st, bad, nil
 		defer func() { c.status, c.isErr, c.confirm = status, isErr, confirm }()

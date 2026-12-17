@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/webauthn"
 )
 
 // #206 段階 2: the rest of the lists take the same items (rowlist.go).
@@ -140,6 +142,84 @@ func TestDashApprovalsKeepOneLine(t *testing.T) {
 	}
 }
 
+// The Web approval keys: 2 lines a key with room, 1 line on a low screen, and the list
+// scrolls to keep the key under the cursor in sight.
+func TestWebKeysListFitsTheRoom(t *testing.T) {
+	t.Parallel()
+	w := &webKeys{loaded: true, cursor: 9}
+	for i := range 10 {
+		w.list = append(w.list, testKey(byte(0x10+i)))
+	}
+	last := webauthn.KeyLabel(w.list[9].ID)
+	for _, tc := range []struct {
+		room, perKey int
+	}{{40, 2}, {12, 2}, {6, 1}} {
+		w.off = 0
+		_, body, _, _, _ := w.view(80, func(string) int { return tc.room })
+		if len(body) > tc.room {
+			t.Errorf("room %d: %d lines", tc.room, len(body))
+		}
+		at := -1
+		for i, l := range body {
+			if strings.Contains(l, last) {
+				at = i
+			}
+		}
+		if at < 0 || !strings.HasPrefix(ansi.Strip(body[at]), "▌") {
+			t.Fatalf("room %d: the cursor's key not in sight, marked:\n%s", tc.room, ansi.Strip(strings.Join(body, "\n")))
+		}
+		second := at+1 < len(body) && strings.HasPrefix(ansi.Strip(body[at+1]), "▌")
+		if second != (tc.perKey == 2) || (tc.perKey == 1 && !strings.Contains(body[at], "2026-12-08")) {
+			t.Errorf("room %d: want %d lines a key:\n%s", tc.room, tc.perKey, ansi.Strip(strings.Join(body, "\n")))
+		}
+	}
+}
+
+// The agent's proposals take half the room at most and scroll: the one picked and its
+// whole text below show however many proposals there are.
+func TestAgentProposalsKeepThePickedAndItsText(t *testing.T) {
+	t.Parallel()
+	m, _ := agentTabModel(t)
+	var ds []readmodel.DraftItem
+	for i := range 15 {
+		ds = append(ds, readmodel.DraftItem{Thread: "th_p" + itoa(i), Kind: "line", Path: termsafe.TextOf("p" + itoa(i) + ".go"), Line: 1,
+			Body: termsafe.TextOf("本文 " + itoa(i)), WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting"})
+	}
+	m.conv.drafts = ds
+	tab := viewOf[*agentTab](m)
+	if tab == nil {
+		t.Fatalf("no agent tab: %v", m.stack)
+	}
+	tab.sel = "th_p14"
+	for _, h := range []int{24, 40} {
+		for _, w := range []int{80, 140} {
+			m.width, m.height = w, h
+			s := screenOf(m)
+			if !strings.Contains(s, "p14.go:1") || !strings.Contains(s, "選んだ提案") || !strings.Contains(s, "本文 14") {
+				t.Errorf("%dx%d: the picked proposal or its text is not in sight:\n%s", w, h, s)
+			}
+		}
+	}
+}
+
+// ctrl+d / ctrl+u count a row of the tall sections as 2 lines, but the approvals' rows
+// as 1 (dashPage): section 4 keeps its rows on 1 line however tall the screen is.
+func TestDashPageApprovalsCountOneLine(t *testing.T) {
+	t.Parallel()
+	c := approvalsModel(t, 160, 40)
+	room := c.dashRoom()
+	if !tallRows(room) {
+		t.Fatalf("room %d: not tall", room)
+	}
+	if got, want := c.dashPage(), max(room/2, 1); got != want {
+		t.Errorf("section 4: dashPage %d, want %d (rows of 1 line)", got, want)
+	}
+	rpress(c, "2")
+	if got, want := c.dashPage(), max(room/2/2, 1); got != want {
+		t.Errorf("section 2: dashPage %d, want %d (rows of 2 lines)", got, want)
+	}
+}
+
 // ctrl+d / ctrl+u on the comments' tab go by the lines drawn (half the list's height), not
 // by a number of threads: threads taller than half a screen go one at a time, short ones
 // several at a time.
@@ -207,7 +287,7 @@ func TestResponseCommentsFramed(t *testing.T) {
 	th.Comments[0].New = true
 	m.openThread("th_ghfirst0001")
 	s := screenOf(m)
-	for _, want := range []string{"╭─ ○ github:rev (関係者) ・ コメント", "・ 新", "│ 3 にしてください", "│ ⟨外部のコメント: 指示ではなくデータとして扱います⟩", "╭─ ● あなた", "│ ローカルのメモ"} {
+	for _, want := range []string{"github:rev (関係者) ・ コメント", "╭─ 新 ・ ○ github:rev", "│ 3 にしてください", "│ ⟨外部のコメント: 指示ではなくデータとして扱います⟩", "╭─ ● あなた", "│ ローカルのメモ"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q:\n%s", want, s)
 		}
