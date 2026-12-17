@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The events written for the tools outside (#197, openspec/changes/external-tools design.md
+// The events written for the tools outside (#197, openspec/changes/archive/2026-12-17-external-tools design.md
 // 2.1): each in the transaction of the move it tells. Only kinds and counts, never a text.
 
 // addEvent writes e of change id at now, by writer by's kind (user or agent). A writer of

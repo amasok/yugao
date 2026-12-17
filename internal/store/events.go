@@ -11,7 +11,7 @@ import (
 )
 
 // The events for the tools outside (events and event_meta, migration 21, #197,
-// openspec/changes/external-tools design.md 2 章). The table has no column of text: a value
+// openspec/changes/archive/2026-12-17-external-tools design.md 2 章). The table has no column of text: a value
 // is one of its kind's (the CHECKs, and review.ValidEvent before writing). Anyone who can
 // write the .git directory can write the table, so a row read is not trusted: one that
 // does not read as an event is left out.

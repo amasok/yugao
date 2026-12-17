@@ -188,7 +188,7 @@ func openApprovalList(e env.Env) func(ctx context.Context) (*app.ApprovalList, e
 
 // openEvents is the events of the current directory: the registered repositories outside
 // a repository, the one repository inside; their stores only read (#197,
-// openspec/changes/external-tools design.md 3.1).
+// openspec/changes/archive/2026-12-17-external-tools design.md 3.1).
 func openEvents(e env.Env) func(ctx context.Context) (*app.Events, error) {
 	return func(ctx context.Context) (*app.Events, error) {
 		dir, err := os.Getwd()

@@ -21,7 +21,7 @@ import (
 )
 
 // EventsOpener builds the events of where the command runs, opening nothing to write
-// (#197, openspec/changes/external-tools design.md 3.1).
+// (#197, openspec/changes/archive/2026-12-17-external-tools design.md 3.1).
 type EventsOpener func(ctx context.Context) (*app.Events, error)
 
 // eventsPage is how many lines one reading of `yugao events` takes at once.

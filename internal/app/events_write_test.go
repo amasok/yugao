@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The events written for the tools outside (#197, openspec/changes/external-tools design.md
+// The events written for the tools outside (#197, openspec/changes/archive/2026-12-17-external-tools design.md
 // 2.1): in the transaction of the move they tell, kinds and counts only.
 
 // events are the store's events, as "kind/approval/reason/request_kind/count/by" lines.

@@ -10,7 +10,7 @@ import (
 )
 
 // y and Y copy the pull request the row or the review screen is of (openspec/changes/
-// external-tools design-tui.md 3 章): y its owner/name#number, Y its URL on github.com.
+// archive/2026-12-17-external-tools design-tui.md 3 章): y its owner/name#number, Y its URL on github.com.
 // The string is made by yugao of the registration's owner/name (checked again here) and the
 // number only, never of a title or a branch's name, and written to the terminal's clipboard
 // as c of the overview does (tea.SetClipboard, OSC 52); it is shown in the footer too, for

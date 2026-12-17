@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// list_events (#197, openspec/changes/external-tools design.md 4 章): the stores' events
+// list_events (#197, openspec/changes/archive/2026-12-17-external-tools design.md 4 章): the stores' events
 // with the cursor of `yugao events`, read only. It writes nothing and is counted in no
 // write limit; a wait is counted as wait_for_review's.
 

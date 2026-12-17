@@ -16,7 +16,7 @@ import (
 )
 
 // The lines of `yugao events --jsonl` and MCP list_events (#197,
-// openspec/changes/external-tools design.md 3.2, 3.3). A line has no text from outside:
+// openspec/changes/archive/2026-12-17-external-tools design.md 3.2, 3.3). A line has no text from outside:
 // kinds, counts, the registration's owner/name, the pull request's number and the
 // change's name, and a summary of fixed words (7.1).
 

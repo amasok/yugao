@@ -87,7 +87,7 @@ func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
 const tuiChangeMax = 255
 
 // parseTUITarget is what `yugao tui <arg>` (and --approvals) points at, its form checked
-// (openspec/changes/external-tools design-tui.md 1.1): <owner/name>#<number>,
+// (openspec/changes/archive/2026-12-17-external-tools design-tui.md 1.1): <owner/name>#<number>,
 // <owner/name>:<change> (cut as yugao web open's webOpenPath cuts it), or <change>. The
 // scope must be an owner/name a registration takes (readmodel.ValidScope), the number
 // 1 to 2147483647 in decimal, the change a name the CLI's <change> takes. Whether a bare

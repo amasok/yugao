@@ -611,7 +611,7 @@ ALTER TABLE gh_replies ADD COLUMN request_id TEXT;`,
 	// one pushed (it is not pushed again, nor checked again).
 	`ALTER TABLE agent_requests ADD COLUMN accepted_oid TEXT;
 ALTER TABLE agent_requests ADD COLUMN pushed_oid TEXT;`,
-	// 21: the events for the tools outside (#197, openspec/changes/external-tools design.md
+	// 21: the events for the tools outside (#197, openspec/changes/archive/2026-12-17-external-tools design.md
 	// 2.2). No column of text: kinds, counts and the change's id only. seq is AUTOINCREMENT
 	// so that a deleted one is never used again (the cursors). The epoch names the store:
 	// made again, it is another.
