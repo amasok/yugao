@@ -480,10 +480,11 @@ func TestThreadsViewLines(t *testing.T) {
 		t.Errorf("title = %q", got)
 	}
 	ls := v.lines(m, 100, 10)
-	// The filter's line, the group of the thread awaiting the user first, then the rest.
-	if len(ls) != 5 || !strings.Contains(ls[1], "!自分の返事待ち (1)") || strings.Contains(ls[2], "▶") ||
-		!strings.Contains(ls[2], "!") || !strings.Contains(ls[3], "そのほか (1)") || !strings.Contains(ls[4], "▶") ||
-		!strings.Contains(ls[4], "a.go:3") {
+	// The filter's line, the group of the thread awaiting the user first, then the rest; a
+	// thread (with no comment to frame here) is its row and a blank line.
+	if len(ls) != 7 || !strings.Contains(ls[1], "!自分の返事待ち (1)") || strings.Contains(ls[2], "▶") ||
+		!strings.Contains(ls[2], "!") || ls[3] != "" || !strings.Contains(ls[4], "そのほか (1)") || !strings.Contains(ls[5], "▶") ||
+		!strings.Contains(ls[5], "a.go:3") {
 		t.Errorf("lines:\n%s", strings.Join(ls, "\n"))
 	}
 	m.ov.Threads = nil

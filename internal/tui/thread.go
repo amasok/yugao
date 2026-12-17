@@ -5,7 +5,6 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
-	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -41,6 +40,9 @@ func (m *Model) openThread(id string) tea.Cmd {
 type threadView struct {
 	thread string
 	off    int
+	// sel is the comment selected (n/p), spans where each comment's lines were last drawn.
+	sel   int
+	spans [][2]int
 }
 
 func (*threadView) asksAgent() {}
@@ -64,7 +66,20 @@ func (tv *threadView) lines(m *Model, w, room int) []string {
 	if th == nil {
 		return []string{" このスレッドはもうありません"}
 	}
-	return scrolled(m.threadLines(*th, w), &tv.off, room)
+	tv.sel = max(min(tv.sel, commentCount(*th)-1), 0)
+	out, spans := m.threadBody(*th, w, tv.sel)
+	tv.spans = spans
+	return scrolled(out, &tv.off, room)
+}
+
+// stepComment selects the next (d 1) or previous (d -1) comment and scrolls to its top.
+func (tv *threadView) stepComment(m *Model, d int) {
+	i := tv.sel + d
+	if i < 0 || i >= len(tv.spans) {
+		m.setStatus(tComNoNext.In(m.lang))
+		return
+	}
+	tv.sel, tv.off = i, tv.spans[i][0]
 }
 
 // under are the thread's last lines, shown above the input of r or e.
@@ -98,7 +113,7 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 	if len(th.FixCommits) > 0 {
 		s += "  F 修正コミットの差分"
 	}
-	return s + "  m 整形 / 生  j/k スクロール  " + m.askKey() + "  q 戻る"
+	return s + "  m 整形 / 生  j/k スクロール  " + tThreadCommentKeys.In(m.lang) + "  " + m.askKey() + "  q 戻る"
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
@@ -160,36 +175,33 @@ func fmtNum(n int) string {
 	return s
 }
 
-// threadLines are the thread screen's body: the code, then every comment with its
-// writer's mark from the author column on a line of its own and the body indented below
-// it (spec: 書き手の印は記録から描く).
+// threadLines are the thread screen's body: the code, then every comment whole in a frame
+// headed by its writer's mark from the author column (spec: 書き手の印は記録から描く) and
+// its time, none selected.
 func (m *Model) threadLines(th readmodel.Thread, w int) []string {
-	var out []string
+	out, _ := m.threadBody(th, w, -1)
+	return out
+}
+
+// threadBody is threadLines with the sel-th comment framed as selected (-1: none), and
+// where each comment's lines are (#204: every comment whole, in a frame).
+func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {
 	if code := m.codeLines(th, w); len(code) > 0 {
 		out = append(out, code...)
 		out = append(out, rule("", w))
 	}
-	for _, c := range th.Comments {
-		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, commentLines(m, c.Body, "   ", w-1)...)
+	boxes, spans := m.boxLines(th, w-2, sel)
+	for i := range spans {
+		spans[i][0] += len(out)
+		spans[i][1] += len(out)
 	}
-	// The draft to GitHub (a line draft of the review of another person's pull request,
-	// written by the agent or the user): shown as not sent (#81). S sends it.
-	if head := ghDraftHead(th); head != "" {
-		r := ghDraft(th)
-		out = append(out, " "+cut(head, w-2))
-		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
-			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
-		}
-		out = append(out, mdLines(m, r.Body, "   ", w-1, m.raw)...)
-		if th.Draft() != nil {
-			out = append(out, stDim.Render(cut("   (S のレビューの確認の画面で、送るに入れて送ります)", w-1)))
-		}
+	for _, l := range boxes {
+		out = append(out, " "+l)
 	}
 	for _, fc := range th.FixCommits {
 		out = append(out, cut(" "+fixLine(fc)+" ("+fc.Source+")", w-1))
 	}
-	return out
+	return out, spans
 }
 
 func (m *Model) threadHeader(th readmodel.Thread) string {
@@ -249,6 +261,12 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "G", "end":
 		tv.off = 1 << 30
+		return nil
+	case "n":
+		tv.stepComment(m, 1)
+		return nil
+	case "p":
+		tv.stepComment(m, -1)
 		return nil
 	case "m":
 		toggleRaw(m)

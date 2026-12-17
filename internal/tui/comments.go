@@ -6,7 +6,8 @@ package tui
 //
 // The marks are yugao's: they are drawn in their own columns from the thread's status,
 // never from a comment's text. What a comment says (another person's text, which may
-// begin with "● あなた:") is quoted in the last column, on one line, through termsafe.
+// begin with "● あなた:") is drawn whole under its thread's row, in a frame headed by its
+// writer from the author column (commentbox.go, #204), through termsafe.
 
 import (
 	"context"
@@ -24,15 +25,29 @@ import (
 )
 
 // commentsTab is the comments' tab (a view): the order, the mark filtered on, the thread
-// under the cursor (by id, so that it stays on it when the threads are read again) and the
-// scroll.
+// under the cursor (by id, so that it stays on it when the threads are read again), the
+// comment selected in it, and the scroll.
 type commentsTab struct {
 	byTime bool
 	filter review.StatusMark // "": all
 	cur    int
 	sel    string
-	off    int
+	ccur   int // the comment selected in the cursor's thread (n/p)
+	// The scroll: the entry the view starts in and the line in it.
+	top, topLine int
+	// As last drawn: the room, and whether the comment selected goes on above or below it.
+	room         int
+	above, below bool
+	// snap: the selection moved; the next draw shows its start (-1: j/k/n and the like) or
+	// its end (1: p up onto a comment above), whatever the scroll was.
+	snap int
+	// drawnSel is the cursor's thread as last drawn: another one (a key, or the threads
+	// read again without it) shows its start like snap -1.
+	drawnSel string
 }
+
+// showsMD: the comments are drawn as Markdown (#204).
+func (*commentsTab) showsMD(*Model) bool { return true }
 
 // stateGroups are the groups of the order by state, in the order shown: a thread is in the
 // first whose mark it has.
@@ -73,18 +88,6 @@ func lastWord(th readmodel.Thread) *readmodel.Comment {
 func commentTime(c readmodel.Comment) time.Time {
 	t, _ := time.Parse(time.RFC3339, c.CreatedAt)
 	return t
-}
-
-// snippetBytes is how much of a comment the list reads for its one line: a comment of
-// 64 KiB and more is never folded whole for each row drawn.
-const snippetBytes = 512
-
-// snippet is the first line of body, on one line, from its first snippetBytes bytes (cut
-// on a character).
-func snippet(body termsafe.Text) string {
-	head, _ := body.CutBytes(snippetBytes)
-	s, _, _ := strings.Cut(strings.TrimLeft(head.String(), " \n"), "\n")
-	return oneLine(s)
 }
 
 // maxCommentDraw is how much of one comment is drawn (design.md 7.1): the rest is left to
@@ -325,62 +328,169 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 	if c.sel == "" {
 		return []string{tComNoneFilter.In(m.lang)}
 	}
-	// What each entry takes (one line; by time, a line thread's code under it too), so that
-	// only the entries in sight are drawn.
-	code := func(th *readmodel.Thread) []string {
-		if !c.byTime || th.Anchor == nil {
-			return nil
-		}
-		return m.codeLines(*th, w-6)
-	}
-	heights := make([]int, len(entries))
-	total, curLine, k := 0, 0, 0
+	// The cursor's entry, and the part of it to keep in sight: the comment selected (the
+	// first with the thread's row above it). Only the entries in sight and those between
+	// the scroll's anchor and the cursor are drawn, not every thread of the change.
+	ce, k := 0, 0
 	for i, e := range entries {
-		heights[i] = 1
 		if e.th != nil {
 			if k == c.cur {
-				curLine = total
+				ce = i
+				break
 			}
 			k++
-			if c.byTime {
-				heights[i] += len(code(e.th))
-			}
 		}
-		total += heights[i]
 	}
-	c.off = scrollTo(c.off, curLine, room, total)
-	out := make([]string, 0, room)
-	at, k := 0, 0
-	for i, e := range entries {
-		if at+heights[i] <= c.off {
-			at += heights[i]
-			if e.th != nil {
-				k++
+	c.ccur = max(min(c.ccur, c.shownCount(*entries[ce].th)-1), 0)
+	drawn := map[int][]string{}
+	get := func(i int) []string {
+		if ls, ok := drawn[i]; ok {
+			return ls
+		}
+		ls, _ := c.entryLines(m, entries[i], w, i == ce)
+		drawn[i] = ls
+		return ls
+	}
+	cl, spans := c.entryLines(m, entries[ce], w, true)
+	drawn[ce] = cl
+	rs, re := 0, 1
+	if len(spans) > 0 {
+		rs, re = spans[c.ccur][0], spans[c.ccur][1]
+		if c.ccur == 0 {
+			rs = 0
+		}
+	}
+	if rs == 0 && ce > 0 && entries[ce-1].th == nil {
+		rs = -1 // the group's heading above the thread with it
+	}
+	// P: where the view starts, in lines from the cursor's entry's first.
+	const far = 1 << 30
+	c.top = max(min(c.top, len(entries)-1), 0)
+	var p int
+	switch {
+	case c.snap > 0:
+		p = far // p onto the last comment of the thread above: its end in sight
+	case c.snap < 0 || c.top > ce || c.sel != c.drawnSel:
+		p = -far // onto the thread: its row and the comment's start in sight
+	case c.top == ce:
+		p = c.topLine
+	default:
+		sum := 0
+		for i := c.top; i < ce && sum-c.topLine <= room+len(cl); i++ {
+			sum += len(get(i))
+		}
+		p = c.topLine - sum
+	}
+	p = max(min(p, max(rs, re-room)), min(rs, re-room))
+	// Back to an anchor (an entry and a line in it); then up to fill the room when the
+	// list ends before it.
+	back := func(top, line, n int) (int, int, int) {
+		moved := 0
+		for n > 0 {
+			if line >= n {
+				return top, line - n, moved + n
 			}
-			continue
+			moved, n = moved+line, n-line
+			if top == 0 {
+				return 0, 0, moved
+			}
+			top--
+			line = len(get(top))
 		}
-		if at >= c.off+room {
-			break
+		return top, line, moved
+	}
+	if p >= 0 {
+		c.top, c.topLine = ce, p
+	} else {
+		var moved int
+		c.top, c.topLine, moved = back(ce, 0, -p)
+		p = -moved
+	}
+	collect := func() []string {
+		out := make([]string, 0, room)
+		for i, l := c.top, c.topLine; i < len(entries) && len(out) < room; i, l = i+1, 0 {
+			if ls := get(i); l < len(ls) {
+				out = append(out, ls[l:min(len(ls), l+room-len(out))]...)
+			}
 		}
-		at += heights[i]
-		if e.th == nil {
-			out = append(out, stHeader.Render(cut(" "+e.head, w-1)))
-			continue
+		return out
+	}
+	out := collect()
+	if short := room - len(out); short > 0 {
+		var moved int
+		c.top, c.topLine, moved = back(c.top, c.topLine, short)
+		if moved > 0 {
+			p -= moved
+			out = collect()
 		}
-		line := c.row(m, *e.th, w)
-		if k == c.cur {
-			line = cursorLine(line, w-1)
-		}
-		out = append(out, line)
-		for _, l := range code(e.th) {
+	}
+	c.room, c.above, c.below, c.snap, c.drawnSel = room, rs < p, re > p+room, 0, c.sel
+	return out
+}
+
+// entryLines are an entry's lines: a group's heading, or a thread's row (the cursor's
+// marked), by time its code, and every comment of it whole in a frame (cur: the comment
+// selected framed so), then a blank line; and where each comment's lines are.
+func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]string, [][2]int) {
+	if e.th == nil {
+		return []string{stHeader.Render(cut(" "+e.head, w-1))}, nil
+	}
+	row := c.row(m, *e.th, w)
+	if cur {
+		row = cursorLine(row, w-1)
+	}
+	out := []string{row}
+	if c.byTime && e.th.Anchor != nil {
+		for _, l := range m.codeLines(*e.th, w-6) {
 			out = append(out, stDim.Render("      "+ansi.Strip(l)))
 		}
-		k++
 	}
-	if skip := c.off - (at - len(out)); skip > 0 && skip < len(out) {
-		out = out[skip:]
+	sel := -1
+	if cur {
+		sel = c.ccur
 	}
-	return out
+	boxes, spans := m.boxLinesUpTo(*e.th, w-3, sel, c.shownCount(*e.th))
+	for i := range spans {
+		spans[i][0] += len(out)
+		spans[i][1] += len(out)
+	}
+	for _, l := range boxes {
+		out = append(out, "  "+l)
+	}
+	return append(out, ""), spans
+}
+
+// shownCount is how many of th's comments the tab draws (and n/p go through).
+func (*commentsTab) shownCount(th readmodel.Thread) int { return tabCommentCount(th) }
+
+// stepComment selects the next (d 1) or previous (d -1) comment, across the threads; a
+// comment taller than the room is scrolled through by half a room first.
+func (c *commentsTab) stepComment(m *Model, ths []*readmodel.Thread, d int) {
+	half := max(c.room/2, 1)
+	switch {
+	case d > 0 && c.below:
+		c.topLine += half
+		return
+	case d < 0 && c.above:
+		c.topLine -= half
+		return
+	}
+	c.above, c.below = false, false
+	switch {
+	case d > 0 && c.ccur+1 < c.shownCount(*ths[c.cur]):
+		c.ccur++
+	case d > 0 && c.cur+1 < len(ths):
+		c.cur, c.ccur = c.cur+1, 0
+	case d < 0 && c.ccur > 0:
+		c.ccur--
+	case d < 0 && c.cur > 0:
+		c.cur--
+		c.ccur = max(c.shownCount(*ths[c.cur])-1, 0)
+		c.snap = 1
+	default:
+		m.setStatus(tComNoNext.In(m.lang))
+	}
+	c.sel = ths[c.cur].ID
 }
 
 // markCols are a thread's marks in their three columns (new, reply, fix), drawn from its
@@ -405,7 +515,7 @@ func markCols(th readmodel.Thread) string {
 }
 
 // row is a thread's line: the marks, the place, who started it and who spoke last, how
-// long ago, and the last word quoted.
+// long ago, and how many comments (their text is drawn whole below it).
 func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
 	place := where(th)
 	if th.Anchor == nil {
@@ -430,9 +540,9 @@ func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
 		s += fit(who, 26) + " "
 	}
 	if last != nil {
-		s += fit(ago(m.opt.Now(), commentTime(*last)), 9) + " 「" + snippet(last.Body) + "」"
-	} else if d := ghDraft(th); d != nil {
-		s += fit("", 9) + " ✎ " + snippet(d.Body)
+		s += fit(ago(m.opt.Now(), commentTime(*last)), 9) + " " + tComCount.N(m.lang, len(th.Comments), len(th.Comments))
+	} else if ghDraft(th) != nil {
+		s += fit("", 9) + " ✎"
 	}
 	return cut(s, w-1)
 }
@@ -516,6 +626,7 @@ func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 	for i := c.cur + d; i >= 0 && i < len(ths); i += d {
 		if mk == "" || hasMark(*ths[i], mk) {
 			c.cur, c.sel = i, ths[i].ID
+			c.ccur, c.above, c.below, c.snap = 0, false, false, -1
 			return
 		}
 	}
@@ -528,16 +639,29 @@ var filters = append([]review.StatusMark{""}, review.StatusMarks...)
 func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	ths := c.order(m)
 	c.settle(ths)
+	if s != "n" && s != "p" {
+		c.snap = -1 // any key but n/p: the selection's start (with its thread's row) in sight
+	}
 	move := func(i int) {
 		if len(ths) == 0 {
 			return
 		}
 		c.cur = max(min(i, len(ths)-1), 0)
 		c.sel = ths[c.cur].ID
+		c.ccur, c.above, c.below, c.snap = 0, false, false, -1
 	}
 	switch s {
 	case "q", "esc":
 		m.pop()
+		return nil
+	case "n", "p":
+		if len(ths) > 0 {
+			d := 1
+			if s == "p" {
+				d = -1
+			}
+			c.stepComment(m, ths, d)
+		}
 		return nil
 	case "j", "down", "}":
 		move(c.cur + 1)
@@ -568,12 +692,12 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "s":
 		c.byTime = !c.byTime
-		c.off = 0
+		c.top, c.topLine = 0, 0
 		return nil
 	case "f":
 		i := slices.Index(filters, c.filter)
 		c.filter = filters[(i+1)%len(filters)]
-		c.off = 0
+		c.top, c.topLine = 0, 0
 		if c.filter == "" {
 			m.setStatus(tComUnfiltered.In(m.lang))
 		} else {
@@ -581,7 +705,7 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	case "F":
-		c.filter, c.off = "", 0
+		c.filter, c.top, c.topLine = "", 0, 0
 		m.setStatus(tComUnfiltered.In(m.lang))
 		return nil
 	case "c":
