@@ -189,6 +189,16 @@ func TestASCIIGlyphsEveryGlyphEveryWidth(t *testing.T) {
 	}
 }
 
+// fitStyled puts the glyphs in the set before it counts: a short text keeps no glyph of
+// ambiguous width and is as wide as asked.
+func TestASCIIGlyphsFitStyledReplaces(t *testing.T) {
+	inASCII(t)
+	got := fitStyled("a→b…●", 12)
+	if strings.ContainsAny(got, "→…●") || !strings.HasPrefix(got, "a>b...*") || ansi.StringWidth(got) != 12 {
+		t.Errorf("fitStyled = %q (%d wide)", got, ansi.StringWidth(got))
+	}
+}
+
 // The current set is untouched by the table: the ASCII state does not leak out of a test.
 func TestASCIIGlyphsDefaultIsCurrent(t *testing.T) {
 	useASCIIGlyphs(false)

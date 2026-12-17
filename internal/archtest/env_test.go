@@ -500,6 +500,7 @@ var serialTests = map[string]map[string]string{
 		"TestASCIIGlyphsMoreScreens":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsFrameEdgesAlign":      "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsEveryGlyphEveryWidth": "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsFitStyledReplaces":    "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsDefaultIsCurrent":     "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
