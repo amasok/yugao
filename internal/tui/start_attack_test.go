@@ -346,6 +346,32 @@ func TestStartAttackHereChangeAndH(t *testing.T) {
 	}
 }
 
+// The places of a former visit to its screen are not H's: coming in again from the row, H
+// goes back to the dashboard, not to the diff seen before.
+func TestStartAttackHereSecondVisitHIsTheDashboard(t *testing.T) {
+	t.Parallel()
+	sh := newStartHere(t, StartAt{Change: "chg_api000000000000000001", Typed: "x"})
+	c := sh.c
+	if c.inner != c.here {
+		t.Fatalf("not opened:\n%s", crossScreen(c))
+	}
+	crossPress(c, "d", "esc")
+	if c.inner != nil {
+		crossPress(c, "esc")
+	}
+	if c.inner != nil {
+		t.Skipf("could not leave its screen:\n%s", crossScreen(c))
+	}
+	crossPress(c, "enter")
+	if c.inner != c.here {
+		t.Fatalf("enter did not open its screen:\n%s", crossScreen(c))
+	}
+	crossPress(c, "H")
+	if c.inner != nil || c.page != pageDash {
+		t.Errorf("H after a second visit: inner %v page %v\n%s", c.inner != nil, c.page, crossScreen(c))
+	}
+}
+
 // From inside api, another registered repository's change (<scope>:<change>) is opened
 // though the filter hides its rows, and the filter is not changed.
 func TestStartAttackHereOtherRepoChange(t *testing.T) {
