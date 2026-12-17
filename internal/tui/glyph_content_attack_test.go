@@ -522,6 +522,7 @@ func TestGlyphContentOverviewDescription(t *testing.T) {
 				m.raw = raw
 				m.ov.Body = termsafe.Text(body)
 				m.stack[len(m.stack)-1] = m.newTabs(tabOverview)
+				drawMD(m)
 				s := m.render()
 				plain := ansi.Strip(s)
 				for i, l := range strings.Split(plain, "\n") {
@@ -556,6 +557,44 @@ func TestGlyphContentSendScreens(t *testing.T) {
 						t.Errorf("w=%d drawn=%v text=%v line %d is %d cells: %q", w, drawn, text, i, n, l)
 					}
 				}
+			}
+		}
+	}
+}
+
+// drawMD has the screen's Markdown drawn (as the program's commands would), and says
+// whether any was.
+func drawMD(m *Model) bool {
+	drew := false
+	for range 5 {
+		cmd := m.mdCmd()
+		if cmd == nil {
+			break
+		}
+		drew = true
+		m.Update(cmd())
+	}
+	return drew
+}
+
+// A comment's Markdown is wrapped at the screen's count: nothing of a long paragraph of
+// ambiguous glyphs is cut off (cut would lose the end of each line behind an ellipsis).
+func TestGlyphContentMarkdownWrapsNotCuts(t *testing.T) {
+	inASCII(t)
+	const n = 60
+	body := strings.TrimSpace(strings.Repeat("●→… ", n))
+	for _, w := range []int{40, 80, 120} {
+		at := contentThreads()
+		at[0].Comments[0].Body = termsafe.Text(body)
+		m, _, _ := comModel(t, w, 80, at...)
+		m.raw = false
+		if !drawMD(m) {
+			t.Fatalf("w=%d: the Markdown was not drawn by glamour", w)
+		}
+		plain := ansi.Strip(m.render())
+		for _, g := range []string{"●", "→", "…"} {
+			if got := strings.Count(plain, g); got != n {
+				t.Errorf("w=%d: %d of %q shown, want %d (cut, not wrapped):\n%s", w, got, g, n, plain)
 			}
 		}
 	}
