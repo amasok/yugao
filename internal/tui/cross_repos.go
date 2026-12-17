@@ -6,7 +6,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -228,7 +227,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 			add("  "+stDim.Render(tRowFolded.N(c.lang, hidden, hidden)), &crossItem{kind: itemFold})
 		}
 	}
-	if tallRows(c.room(c.viewKeys())) {
+	if tallRows(c.panelRoom(c.viewKeys())) {
 		for _, s := range rows {
 			add(cut("  "+fit(labelOf(labels, s.Key, s.Name), nw)+"  "+c.ownWords(s), w), &crossItem{kind: itemRepo, repo: s.Key})
 			var meta []string
@@ -238,7 +237,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 			if g := c.ghWords(s); g != "" {
 				meta = append(meta, g)
 			}
-			more(stDim.Render(cut("    "+strings.Join(meta, " · "), w)))
+			more(stDim.Render(cut("    "+strings.Join(meta, " "+gl().Dot+" "), w)))
 		}
 		folded()
 		return
@@ -247,13 +246,13 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 	gw := 0
 	if showGH {
 		for _, s := range shown {
-			gw = max(gw, ansi.StringWidth(c.githubOf(s.Key)))
+			gw = max(gw, cellWidth(c.githubOf(s.Key)))
 		}
 		gw = min(gw, max(w/4, 12))
 	}
 	ow := 0
 	for _, s := range shown {
-		ow = max(ow, ansi.StringWidth(c.ownWords(s)))
+		ow = max(ow, cellWidth(c.ownWords(s)))
 	}
 	// The own part may take what the counts of GitHub (about 24 wide) leave.
 	ow = min(ow, max(w-2-nw-1-gw-1-2-24, 16))
@@ -375,10 +374,10 @@ func (c *CrossModel) reposHeader(w int) string {
 		parts = append(parts, tReposGHUnread.In(c.lang))
 	}
 	right := strings.Join(parts, " ・ ")
-	if rw := ansi.StringWidth(right); w-1-rw-1 >= 24 && ansi.StringWidth(title)+rw+1 > w-1 {
+	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
 	}
-	return spread(title, cut(right, max(w-1-ansi.StringWidth(title)-1, 0)), w-1)
+	return spread(title, cut(right, max(w-1-cellWidth(title)-1, 0)), w-1)
 }
 
 // addCount is a+b within readmodel.MaxCount+1 (shown as 9999+).

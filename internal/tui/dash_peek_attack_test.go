@@ -467,7 +467,9 @@ func TestPeekAttackAgentLineGround(t *testing.T) {
 	}
 	purple := func(m *Model, text string) bool {
 		for _, l := range strings.Split(m.render(), "\n") {
-			if strings.Contains(ansiStrip(l), text) && (strings.Contains(l, "\x1b[45m") || strings.Contains(l, ";45m") || strings.Contains(l, "48;5;5m")) {
+			// The theme's ground of a line an agent pointed at (#209: #3A2A4A on a dark
+			// background).
+			if strings.Contains(ansiStrip(l), text) && strings.Contains(l, "48;2;58;42;74") {
 				return true
 			}
 		}

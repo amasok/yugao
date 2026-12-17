@@ -223,7 +223,7 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 				s += " (新しいスレッド " + itoa(res.NewThreads) + "・コメント " + itoa(res.NewComments) + ")"
 			}
 			for _, w := range res.Warnings {
-				s += " ─ " + termsafe.String(w)
+				s += " " + gl().Rule + " " + termsafe.String(w)
 			}
 			m.setStatus(s)
 		}
@@ -262,7 +262,7 @@ func (m *Model) noticeNew(items []readmodel.BoardItem) {
 		}
 		n := it.GH.NewComments
 		if before := m.gh.lastNew[it.ID]; m.gh.seen && n > before {
-			m.banner = "PR #" + itoa(it.PRNumber) + " に新しい指摘が " + itoa(n-before) + " 件 ─ " + oneLine(it.Head)
+			m.banner = "PR #" + itoa(it.PRNumber) + " に新しい指摘が " + itoa(n-before) + own(" 件 ─ ") + oneLine(it.Head)
 		}
 		m.gh.lastNew[it.ID] = n
 	}
@@ -277,7 +277,7 @@ func (m *Model) loadHead(force bool) tea.Cmd {
 	if m.opt.Sync == nil || ov == nil || ov.PR == nil {
 		return nil
 	}
-	key := ov.ID + "…" + ov.PR.GitHubHeadOID + "…" + ov.HeadOID
+	key := ov.ID + ".." + ov.PR.GitHubHeadOID + ".." + ov.HeadOID
 	if (!force && key == m.gh.headKey) || key == m.gh.headBusy {
 		return nil
 	}
@@ -408,7 +408,7 @@ func ghMark(th readmodel.Thread) string {
 	case th.State == "resolved":
 		return "✓"
 	}
-	return "○"
+	return gl().Other
 }
 
 // ghThreadLine is one GitHub thread in the overview's list.
@@ -446,9 +446,9 @@ func ghResponseWords(th readmodel.Thread) string {
 		parts = append(parts, "GitHub の下書きのレビューから消えました")
 	}
 	if r := th.Draft(); r != nil {
-		s := "● あなたの下書き"
+		s := gl().New + " あなたの下書き"
 		if r.AuthorKind == "agent" {
-			s = "◆ 返信の下書き"
+			s = gl().Agent + " 返信の下書き"
 		}
 		if r.Picked {
 			s += " ✓送る"
@@ -526,7 +526,7 @@ func ciMark(state string) string {
 	case "FAILURE", "ERROR":
 		return "✗"
 	case "PENDING", "EXPECTED":
-		return "…"
+		return own("…")
 	}
 	return ""
 }
@@ -543,13 +543,13 @@ func ciWords(c readmodel.PRChecks) string {
 				names = append(names, oneLine(n))
 			}
 			if len(names) > 3 {
-				names = append(names[:3:3], "…")
+				names = append(names[:3:3], own("…"))
 			}
 			s += ": " + strings.Join(names, "、")
 		}
 		return s
 	case "PENDING", "EXPECTED":
-		return "… 実行中"
+		return own("… 実行中")
 	case "":
 		return "なし"
 	}
@@ -604,10 +604,10 @@ func (m *Model) ghLines(w int) []string {
 	m.gh.init()
 	title := "GitHub"
 	if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-		title += " ─ 取り込んだ " + ago(now, ov.PR.SyncedAt)
+		title += " " + gl().Rule + " 取り込んだ " + ago(now, ov.PR.SyncedAt)
 	}
 	if m.gh.syncing[ov.ID] {
-		title += " ─ 取り込み中…"
+		title += " " + gl().Rule + " 取り込み中" + gl().Ellipsis
 	}
 	body = append(body, rule(title, w))
 	if line := m.paste[ov.ID]; line != "" {
@@ -631,9 +631,9 @@ func (m *Model) ghLines(w int) []string {
 		state := "   状態     " + prStateWord(pr)
 		for _, r := range pr.Reviewers {
 			if r.State != "" {
-				state += " ・ " + reviewWord(r.State) + " (○ github:" + oneLine(r.Login) + ")"
+				state += " ・ " + reviewWord(r.State) + own(" (○ github:") + oneLine(r.Login) + ")"
 			} else if r.Requested {
-				state += " ・ 依頼中 (○ github:" + oneLine(r.Login) + ")"
+				state += own(" ・ 依頼中 (○ github:") + oneLine(r.Login) + ")"
 			}
 		}
 		body = append(body, cut(state, w), cut("   CI       "+ciWords(pr.Checks), w))
@@ -774,7 +774,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			m.setStatus("PR を結べるのは、開いた変更と、結び付きの確かめられない PR を出した変更だけです")
 			return nil, true
 		}
-		m.setStatus("PR を探しています…")
+		m.setStatus(own("PR を探しています…"))
 		id, sy := ov.ID, m.opt.Sync
 		return func() tea.Msg {
 			cand, err := sy.FindLink(m.ctx, me, id)
@@ -837,7 +837,7 @@ func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
 	c := msg.cand
 	// The repository first: its names come from the store, which a sandbox can write
 	// (design.md 2.5).
-	text := termsafe.Visible(c.Repo) + " の PR #" + itoa(c.PR.Number) + "「" + termsafe.String(c.PR.Title) + "」(" + c.PR.Head + " → " + c.PR.Base + ")"
+	text := termsafe.Visible(c.Repo) + " の PR #" + itoa(c.PR.Number) + "「" + termsafe.String(c.PR.Title) + "」(" + c.PR.Head + own(" → ") + c.PR.Base + ")"
 	if c.PR.AuthorLogin != "" {
 		text += " ・ 作った人 " + c.PR.AuthorLogin
 	}
@@ -856,7 +856,7 @@ func (m *Model) startFromPR() tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus("PR を探しています…")
+	m.setStatus(own("PR を探しています…"))
 	sy := m.opt.Sync
 	return func() tea.Msg {
 		prs, err := sy.StartCandidates(m.ctx, me)
@@ -885,7 +885,7 @@ func (m *Model) gotCandidates(msg candidatesMsg) tea.Cmd {
 
 func (m *Model) askStart(pr review.OpenPR) {
 	sy := m.opt.Sync
-	m.ask("PR #"+itoa(pr.Number)+"「"+termsafe.String(pr.Title)+"」("+pr.Head+" → "+pr.Base+") のレビューを始めて取り込みます (y/N)", func() tea.Cmd {
+	m.ask("PR #"+itoa(pr.Number)+"「"+termsafe.String(pr.Title)+"」("+pr.Head+own(" → ")+pr.Base+") のレビューを始めて取り込みます (y/N)", func() tea.Cmd {
 		return m.track(func() tea.Msg {
 			c, res, err := sy.StartFromPR(m.ctx, me, pr)
 			return startedMsg{c: c, res: res, err: err}
@@ -961,22 +961,22 @@ func (m *Model) pickKey(s string) tea.Cmd {
 }
 
 func (m *Model) renderPick() string {
-	w := max(m.width, 20)
 	keys := "j/k 選ぶ  enter 始める  esc やめる"
-	body := []string{" 始める PR を選んでください"}
-	// On a screen with room, a pull request takes 2 lines (#206): its number and title,
-	// then dim its branches.
-	room := max(m.room(keys)-len(body), 1)
-	tall := tallRows(room)
-	var items itemLines
-	for _, pr := range m.gh.pick.prs {
-		if tall {
-			items.add(cut("   #"+itoa(pr.Number)+"  "+termsafe.String(pr.Title), w), metaLine("     ", w, oneLine(pr.Head)+" → "+oneLine(pr.Base)))
-			continue
+	// The pull requests in a panel titled with what to do (#209).
+	body := inPanel("始める PR を選んでください", max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
+		// On a screen with room, a pull request takes 2 lines (#206): its number and title,
+		// then dim its branches.
+		tall := tallRows(room)
+		var items itemLines
+		for _, pr := range m.gh.pick.prs {
+			if tall {
+				items.add(cut("   #"+itoa(pr.Number)+"  "+termsafe.String(pr.Title), w), metaLine("     ", w, oneLine(pr.Head)+own(" → ")+oneLine(pr.Base)))
+				continue
+			}
+			items.add(cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+own(" → ")+pr.Base, w))
 		}
-		items.add(cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+" → "+pr.Base, w))
-	}
-	body = append(body, items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)...)
+		return items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)
+	})
 	return m.frame("PR から始める", body, keys)
 }
 

@@ -243,7 +243,9 @@ func TestBigDiffDrawsFast(t *testing.T) {
 		// The overview and the file list, with 2,001 files and 2,000 threads.
 		{"the overview", func(*Model) []view { return []view{&listView{}, newOverviewView()} }, []string{"j"}, 16 << 20},
 		{"the file list", func(m *Model) []view { return []view{&listView{}, newOverviewView(), m.dview, &filesView{}} }, []string{"j"}, 256 << 10},
-		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &commentsTab{}} }, []string{"j"}, 256 << 10},
+		// (The boxes on the panel's ground and the frames' colours of #209 add some 20 KB a
+		// frame, the small diff's as much as the big one's.)
+		{"the thread list", func(*Model) []view { return []view{&listView{}, newOverviewView(), &commentsTab{}} }, []string{"j"}, 320 << 10},
 	} {
 		if sc.stack != nil {
 			big.stack, small.stack = sc.stack(big), sc.stack(small)

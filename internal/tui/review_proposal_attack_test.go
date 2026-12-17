@@ -4,6 +4,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -70,6 +72,8 @@ func TestReviewProposalAttackReasonLine(t *testing.T) {
 		if strings.ContainsAny(line, "\r\t") {
 			t.Errorf("line breaks inside the reason line: %q", line)
 		}
+		// (The line is in the screen's panel, #209: its ground and its right side off.)
+		line = strings.TrimSuffix(strings.TrimRight(ansi.Strip(line), " "), gl().Round.Right)
 		after := line[strings.Index(line, "の理由:")+len("の理由:"):]
 		if n := len([]rune(strings.TrimSpace(after))); n > tc.runes+1 { // +1: an ellipsis
 			t.Errorf("%.20q: %d characters shown, at most %d: %q", tc.reason, n, tc.runes, after)

@@ -73,7 +73,7 @@ func TestAttackResponseCtrlFBPagesAndStops(t *testing.T) {
 	rv := &responseView{thread: th.ID}
 	m.pushView(rv)
 	_ = m.render()
-	room := m.room(m.respKeys(m.findThread(th.ID)))
+	room := m.frameRoom(m.respKeys(m.findThread(th.ID))) // (not in a panel, #209)
 	lines := rv.respLines(m, *m.findThread(th.ID), max(m.width, 20))
 	max0 := len(lines) - room
 	if max0 < 2*room {

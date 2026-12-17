@@ -149,6 +149,7 @@ var external = map[string][]string{
 	"charm.land/lipgloss/v2":          {"internal/tui"},
 	"github.com/charmbracelet/x/ansi": {"internal/tui", "internal/cli"}, // the CLI's columns (status --reviews)
 	"github.com/charmbracelet/x/term": {"cmd/yugao"},                    // is it a terminal, before the TUI opens the store
+	"github.com/mattn/go-runewidth":   {"internal/tui"},                 // which glyphs are of ambiguous width (#208)
 	// The MCP server and the output schemas of its tools.
 	"github.com/modelcontextprotocol/go-sdk": {"internal/mcpserver"},
 	"github.com/google/jsonschema-go":        {"internal/mcpserver"},

@@ -89,7 +89,7 @@ func (in *inputState) describes() bool { return in.kind == inDescription || in.k
 func (in *inputState) changed() bool { return in.body() != in.initial }
 
 func (in *inputState) resize(w, h int) {
-	in.ta.SetWidth(max(w-2, 10))
+	in.ta.SetWidth(max(panelInner(max(w, 20)), 10)) // inside the input's panel (#209)
 	in.ta.SetHeight(max(h/2-4, 3))
 }
 
@@ -209,7 +209,7 @@ func (m *Model) renderInput() string {
 	w := max(m.width, 20)
 	// The screen under the textarea stays: the diff, the preview or the thread being answered.
 	var under, after []string
-	room := max(m.height-in.ta.Height()-8, 1)
+	room := max(m.height-in.ta.Height()-9, 1) // (the input's panel takes 2 lines, #209)
 	if d := viewOf[*diffView](m); in.under != "" && d != nil && onTop[*diffView](m) {
 		// Under the line it is written on (design-send.md 1.3): the diff's rows to the
 		// cursor above, the rest below.
@@ -217,22 +217,23 @@ func (m *Model) renderInput() string {
 	} else if u, ok := m.top().(underView); ok {
 		under = u.under(m, w, room)
 	}
-	head := rule(in.title, w)
+	// The textarea (or its Markdown drawn) in a panel titled with what is written (#209).
+	title := in.title
 	if in.under != "" {
-		head = rule(in.under, w)
+		title = in.under
 	}
-	body := append(under, head)
+	var text []string
 	if in.preview {
-		lines := mdLines(m, in.body(), "  ", w-1, false)
-		if len(lines) > in.ta.Height() {
-			lines = append(lines[:in.ta.Height()-1], "  …")
+		text = mdLines(m, in.body(), " ", panelInner(w), false)
+		if len(text) > in.ta.Height() {
+			text = append(text[:in.ta.Height()-1], own(" …"))
 		}
-		body = append(body, lines...)
 	} else {
-		body = append(body, splitLines(taView(&in.ta))...)
+		text = splitLines(taView(&in.ta))
 	}
+	body := append(under, panel(title, text, w, in.ta.Height()+2, true)...)
 	if len(after) > 0 {
-		body = append(append(body, rule("", w)), after...)
+		body = append(body, after...) // (under the panel's bottom line)
 	}
 	header, where := "コメントを書く (Markdown のまま保存します)", "コメントを書く"
 	switch {
@@ -242,7 +243,7 @@ func (m *Model) renderInput() string {
 		header, where = "ローカルのやりとり (GitHub には送りません)", "ローカルのやりとり (GitHub には送りません)"
 	}
 	if in.preview {
-		header = where + " ─ 整形の確認 (ctrl+p で入力に戻る)"
+		header = where + own(" ─ 整形の確認 (ctrl+p で入力に戻る)")
 	}
 	keys := m.inputKeys()
 	switch {

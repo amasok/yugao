@@ -222,7 +222,7 @@ Opening a change shows the review screen with its tabs. The design is chapters 1
   - Selecting a row does not change the seen mark. `enter` opens the thread (a GitHub thread on the response screen, a local thread on the thread screen) and `●` goes away.
   - A comment's text is shown up to 64 KiB; past that, 「… (64 KiB で切りました。続きは o でブラウザで)」 (cut at 64 KiB; `o` shows the rest in the browser) is shown.
 - Opening the review screen remembers the change's head as "the head seen last". When you open it again after the head moved, the tab bar shows 「前に見た: a1b2c3d」 (seen last) on the right (from 100 columns).
-- **The diff's tab**: the file tree on the left (by folder, with the numbers of `✎` drafts, `●` GitHub threads and `◆` the agent's proposals). Narrower than 100 columns, `t` shows and hides it. With `h` (or `ctrl+w h`, `f`) the keys go to the tree: its heading becomes `▸ Files`, its edge turns thick and the cursor moves into it (the diff's cursor is hidden; the file shown is on a grey ground). The line comments are told apart by their line: a draft has a thick yellow `┃` and 「未送信」 (not sent), a sent comment or a GitHub comment a thin grey `│`, a draft the agent wrote (its proposal) a purple `◆`. The right of a thread's heading shows who started it (author, you, reviewer, bot, agent) and its marks (`●` new reply, `!` awaiting you, `…` awaiting the other, `+` fixed, `✓` resolved).
+- **The diff's tab**: the file tree on the left (by folder, with the numbers of `✎` drafts, `●` GitHub threads and `◆` the agent's proposals). Narrower than 100 columns, `t` shows and hides it. With `h` (or `ctrl+w h`, `f`) the keys go to the tree: its heading becomes `▸ Files`, the tree's frame turns to the accent colour (the diff's frame is subdued) and the cursor moves into it (the diff's cursor is hidden; the file shown is on a grey ground). The line comments are told apart by their line: a draft has a thick yellow `┃` and 「未送信」 (not sent), a sent comment or a GitHub comment a thin grey `│`, a draft the agent wrote (its proposal) a purple `◆`. The right of a thread's heading shows who started it (author, you, reviewer, bot, agent) and its marks (`●` new reply, `!` awaiting you, `…` awaiting the other, `+` fixed, `✓` resolved).
 - **The openspec tab** (the design is chapter 7 of design-review.md): openspec changes, up to 8, are found from the `openspec/changes/<name>/` and `openspec/changes/archive/<name>/` paths written in the PR's description and GitHub comments (the newest 200), and from change names in backquotes (only those in the repository). A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is not picked up.
   - The left shows the tree of the change's folder and files (`.md` only, depth 4, up to 64 files), and under it where the change was found (which line of the PR's description, which line of whose comment). By a file are the counts of the boxes of `tasks.md` (`5/8`) and `差分にあり M` (in the diff), `差分になし` (not in the diff), `この PR で消した` (deleted in this PR), `リンク` (link) or `submodule`.
   - Files are read from git's objects, not from the work tree: a file in the PR's diff from the PR's head, one deleted in the diff from the merge-base, others from the remote-tracking default branch (or the local default branch when there is none). When the default branch is not here, only the files in the diff are listed. Symbolic links and submodules are not read (「読めない種類のファイルです」). A file is read up to 256 KiB and shown up to 64 KiB.
@@ -289,6 +289,42 @@ Thread comments, change descriptions and the agent's summaries are shown as rend
 ## Editor
 
 The editor `ctrl+e` opens from an input box is the first that is not blank of `ui.editor` in the settings (`$XDG_CONFIG_HOME/yugao/config.toml`), `$VISUAL` and `$EDITOR`, or `vi` if none is set. The value is split on spaces into the command and its arguments (for example `editor = "code --wait"`). No shell is used. When the settings file can be written by someone else (not owned by you, `g+w` or `o+w`), `ui.editor` is not used and `$VISUAL` or `$EDITOR` is used instead (the status line says why after the editor closes).
+
+## Look and colours
+
+The parts of a screen (the dashboard's table and preview, the lists, the diff and the file tree, the input box, the pickers) are drawn in panels with rounded frames. A panel's ground is a little lighter than the terminal's, and its title sits on the frame's top edge. The frame of the part the keys act on is in the accent colour (purple); the other frames are subdued. The tabs at the top are pills, the one on show on the accent's ground. The line of keys at the bottom shows the keys bright and what they do dim. On the comments' tab and a thread there is no outer panel: each comment is in a rounded frame whose colour follows its writer.
+
+- The colours come from one table (one for a dark background, one for a light one). Which one is used is set with `ui.theme`, as for Markdown (`auto` follows the terminal's background; `dark` and `light` fix it).
+
+| Use | Dark | Light |
+|---|---|---|
+| Panel ground | `#1D1B25` | `#F4F2F9` |
+| Text | `#E4E0EA` | `#2A2733` |
+| Dim text, panel titles | `#8D88A0` | `#6E6880` |
+| Frame the keys are not on | `#3D3852` | `#C8C1DC` |
+| Accent (frame the keys are on, tab on show) | `#A48FFF` | `#6A4FD6` |
+| Bar `▌` of the selected item | `#F48FC9` | `#C23C86` |
+| Ground of the selected item | `#2B2741` | `#E4DEF7` |
+| Added lines, your comments' frames | `#7BD8A5` | `#1E7F4B` |
+| Deleted lines, errors | `#FF8C98` | `#C4394A` |
+| Warnings, drafts | `#F5C26B` | `#9A6200` |
+| Hunk headings | `#7FB4FF` | `#2F6FD0` |
+| The author's comments' frames | `#C79BFF` | `#8A4FD0` |
+| The agent's comments' frames and proposals | `#6FD3E0` | `#16808E` |
+| Other people's comments' frames | `#C8C3D6` | `#4A4560` |
+| The ground of a line the agent points at | `#3A2A4A` | `#EBDDF7` |
+| The ground of the comment picked on the screen to send | `#1F2F4F` | `#DCE8FA` |
+
+- When the environment variable `NO_COLOR` is set and not empty, no colour is shown (https://no-color.org). What a colour alone told apart is shown another way: the tab and the section on show are reversed, the frame the keys are on is bold, and a bot's comment frame is dim. The grounds of a line the agent points at and of the comment picked on the screen to send are not shown. Frames, titles, the bar `▌` and the marks stay.
+- A part too narrow (under 24 columns) or too low (under 4 lines) is drawn without a frame.
+
+## Frame and mark glyphs (ambiguous width)
+
+Many of the frames, rules and marks (`╭─╮`, `│`, `●`, `◆`, `→`, `…` and so on) are characters whose width Unicode leaves open (East Asian Width Ambiguous). Terminals and multiplexers set up for East Asian text may draw them two cells wide, which pushes the frames and rules out of line, so on such a terminal the TUI draws with an ASCII set instead (`.-.`, `|`, `*`, `@`, `>`, `...` and so on).
+
+- At start, the TUI writes one glyph of ambiguous width and asks the terminal for the cursor position; if the cursor moved two cells, the ASCII set is used. A terminal that does not answer, or does not answer within 2 seconds, keeps the usual glyphs. The screen drawn before the answer is drawn again after it.
+- The environment variable `YUGAO_AMBIGUOUS_WIDTH` decides it instead: `1` for the usual glyphs, `2` for the ASCII set. With either, the terminal is not asked.
+- Only what yugao draws itself goes ASCII (frames, rules, marks, the `...` where text is cut, the glyphs in yugao's own texts). What you review — the code in a diff, comment bodies, PR titles and descriptions, file names — is shown as it is, glyphs included (so a diff that turns `…` into `...` does not look the same on both sides). Its ambiguous-width characters are then counted two cells wide when lines are padded, cut and wrapped, so the frames stay in line.
 
 ## Markdown file preview
 

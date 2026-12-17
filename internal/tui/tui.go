@@ -30,9 +30,12 @@ const me = actor.UserTUI
 type Options struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang
 	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
-	Lang   i18n.Lang
-	Review Threads
-	Query  Reads
+	Lang i18n.Lang
+	// AmbiguousWidth is how wide the terminal draws a glyph of ambiguous width
+	// (AmbiguousWidth of YUGAO_AMBIGUOUS_WIDTH): 1, 2, or 0 to ask the terminal (#208).
+	AmbiguousWidth int
+	Review         Threads
+	Query          Reads
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish Publisher
 	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
@@ -64,6 +67,8 @@ type Options struct {
 	Now func() time.Time
 	// Theme is the style Markdown is drawn with (ui.theme).
 	Theme mdrender.Theme
+	// Colors are the screens' colours (ColorsFor, #209), put in use by Run.
+	Colors Colors
 	// Markdown draws the Markdown (nil: a new one).
 	Markdown *mdrender.Renderer
 	// Crumb is put left of every heading when the repository was gone into from the
@@ -210,8 +215,9 @@ func New(ctx context.Context, opt Options) *Model {
 
 // Run runs the TUI on the terminal until the user quits.
 func Run(ctx context.Context, opt Options) error {
+	useColors(opt.Colors)
 	m := New(ctx, opt)
-	_, err := tea.NewProgram(m, tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(withGlyphs(m, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	m.closeWebKeys()
 	return err
 }
@@ -333,7 +339,7 @@ func (m *Model) loadGit(force bool) tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	key := m.ov.BaseOID + "…" + m.ov.HeadOID
+	key := m.ov.BaseOID + ".." + m.ov.HeadOID
 	if (!force && key == m.gitKey) || key == m.gitBusy {
 		return nil
 	}
@@ -521,7 +527,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.gitBusy == msg.key {
 			m.gitBusy = ""
 		}
-		if m.ov == nil || msg.key != m.ov.BaseOID+"…"+m.ov.HeadOID {
+		if m.ov == nil || msg.key != m.ov.BaseOID+".."+m.ov.HeadOID {
 			return m, m.loadGit(false)
 		}
 		if msg.err != nil {
@@ -694,7 +700,7 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + oneLine(it.Head)
+				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + own(") ─ ") + oneLine(it.Head)
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
 				if !m.isErr && m.status == handedOff {
@@ -776,7 +782,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 				return m.send()
 			}
 			if !m.isErr { // (a warning of the read stays)
-				m.setStatus("取り込んでいます…")
+				m.setStatus(own("取り込んでいます…"))
 			}
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})

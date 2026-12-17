@@ -18,14 +18,15 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// stProposal is the agent's proposal's color.
-var stProposal = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
-
-// stTreeFocus is the file tree's title and edge while the keys are on it (#205).
-var stTreeFocus = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
-
-// stAgentLine is the ground of a diff's line an agent pointed at (design-agent.md).
-var stAgentLine = lipgloss.NewStyle().Background(lipgloss.Color("5")).Foreground(lipgloss.Color("15"))
+// The diff's styles, made from the theme's table by setStyles (theme.go, #209).
+var (
+	// stProposal is the agent's proposal's color.
+	stProposal lipgloss.Style
+	// stTreeFocus is the file tree's edge while the keys are on it (#205).
+	stTreeFocus lipgloss.Style
+	// stAgentLine is the ground of a diff's line an agent pointed at (design-agent.md).
+	stAgentLine lipgloss.Style
+)
 
 // lineShape is the shape of a comment's line in the diff.
 type lineShape int
@@ -43,11 +44,11 @@ const threadIndent = "    "
 func (s lineShape) bar() string {
 	switch s {
 	case shapeSent:
-		return "│ "
+		return gl().Sep + " "
 	case shapeProposal:
-		return "◆ "
+		return gl().Agent + " "
 	}
-	return "┃ "
+	return gl().SepFocus + " "
 }
 
 // style is the shape's color.
@@ -104,11 +105,11 @@ func statusMarks(th readmodel.Thread) string {
 	for _, s := range th.Status {
 		switch s {
 		case "new":
-			b.WriteString("●")
+			b.WriteString(gl().New)
 		case "unreplied":
 			b.WriteString("!")
 		case "waiting":
-			b.WriteString("…")
+			b.WriteString(gl().Waiting)
 		case "fixed":
 			b.WriteString("+")
 		case "resolved":
@@ -163,12 +164,66 @@ func (m *Model) treeWidth(w int) int {
 	return max(w/3, 16)
 }
 
-// diffWidth is the diff's own width on a screen of w cells, beside the tree.
+// diffWidth is the diff's own width on a screen of w cells, beside the tree: inside its
+// panel (#209) when it is framed.
 func (m *Model) diffWidth(w int) int {
-	if tw := m.treeWidth(w); tw > 0 {
+	tw := m.treeWidth(w)
+	if diffFramed(w, tw) {
+		return panelInner(w - tw)
+	}
+	if tw > 0 {
 		return max(w-tw-1, 20)
 	}
 	return w
+}
+
+// diffFramed reports whether the diff of a screen of w cells, beside a tree of tw cells
+// (0: none), is drawn in a panel, and the tree in one: not when it would be too narrow.
+func diffFramed(w, tw int) bool { return w-tw >= panelLeastW }
+
+// diffRoom is how many of the diff's rows show in room lines of a screen of w cells: the
+// panel's frame takes 2 of them.
+func (m *Model) diffRoom(w, room int) int {
+	if diffFramed(w, m.treeWidth(w)) && room >= panelLeastH {
+		return room - 2
+	}
+	return room
+}
+
+// diffPanels is the diff's rows (body) in its panel, titled with the file and its number,
+// and the file tree in a panel of the tree's width left of it when it is shown (#209): the
+// frame of the part the keys are on in the accent. Too narrow or too low for frames: the
+// tree beside the rows as before.
+func (m *Model) diffPanels(body []string, w, room int) []string {
+	tw := m.dview.treeW
+	if !diffFramed(w, tw) || room < panelLeastH {
+		if tw > 0 {
+			return m.besideTree(body, tw, room)
+		}
+		return body
+	}
+	h := room
+	title := ""
+	if f := m.diffFile(); f != nil {
+		title = oneLine(f.Path) + " (" + itoa(m.dview.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
+	}
+	diff := panel(title, body, w-tw, h, !m.dview.treeFocus)
+	if tw == 0 {
+		return diff
+	}
+	return besides(panel(m.treeTitle(), m.treeRows(panelInner(tw), h-2, false), tw, h, m.dview.treeFocus), diff)
+}
+
+// treeTitle is the file tree's title: its files' number, marked while the keys are on it.
+func (m *Model) treeTitle() string {
+	n := 0
+	if sd := m.shown(); sd != nil {
+		n = len(sd.Files)
+	}
+	if m.dview.treeFocus {
+		return tTreeFocused.F(m.lang, n)
+	}
+	return tTreeTitle.F(m.lang, n)
 }
 
 // fileMarks are the marks of the threads on a file: ✎ the user's drafts, ● GitHub's
@@ -198,17 +253,21 @@ func (m *Model) fileMarks(f readmodel.DiffFile) string {
 		parts = append(parts, "✎"+itoa(drafts))
 	}
 	if gh > 0 {
-		parts = append(parts, "●"+itoa(gh))
+		parts = append(parts, gl().New+itoa(gh))
 	}
 	if props > 0 {
-		parts = append(parts, "◆"+itoa(props))
+		parts = append(parts, gl().Agent+itoa(props))
 	}
 	return strings.Join(parts, " ")
 }
 
 // treeLines are the file tree of w cells and room lines: the folders, and under each the
 // files with their marks, the file on show marked.
-func (m *Model) treeLines(w, room int) []string {
+func (m *Model) treeLines(w, room int) []string { return m.treeRows(w, room, true) }
+
+// treeRows is treeLines, its first line the title when titled (the tree not in a panel,
+// whose top line has it).
+func (m *Model) treeRows(w, room int, titled bool) []string {
 	sd := m.shown()
 	if sd == nil {
 		return nil
@@ -224,7 +283,10 @@ func (m *Model) treeLines(w, room int) []string {
 	if focus {
 		title = " " + tTreeFocused.F(m.lang, len(sd.Files))
 	}
-	rows := []treeRow{{text: title, file: -1}}
+	var rows []treeRow
+	if titled {
+		rows = append(rows, treeRow{text: title, file: -1})
+	}
 	at := m.dview.file
 	if focus {
 		at = m.dview.treeCur
@@ -246,6 +308,9 @@ func (m *Model) treeLines(w, room int) []string {
 		}
 		rows = append(rows, treeRow{text: spread(indent+statusLetter(f.Status)+" "+base, m.fileMarks(f), w), file: i})
 	}
+	if len(rows) == 0 {
+		return nil
+	}
 	// The tree keeps 1 line a row; the cursor's is marked as in the other lists (#206).
 	off := 0
 	return uniformView(len(rows), 1, &off, cur, room, w, rows[cur].file == at, func(i int) []string {
@@ -255,7 +320,7 @@ func (m *Model) treeLines(w, room int) []string {
 			return []string{r.text}
 		case focus && r.file == m.dview.file:
 			return []string{stSelect.Render(fit(ansi.Strip(r.text), w))}
-		case focus && i == 0:
+		case titled && focus && i == 0:
 			return []string{stTreeFocus.Render(fit(r.text, w))}
 		case r.file < 0:
 			return []string{stDim.Render(fit(r.text, w))}
@@ -327,9 +392,9 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 	tree := m.treeLines(tw, room)
 	n := min(max(len(tree), len(body)), room)
 	out := make([]string, 0, n)
-	sep := stDim.Render("│")
+	sep := stDim.Render(gl().Sep)
 	if m.dview.treeFocus {
-		sep = stTreeFocus.Render("┃") // the tree's edge stands out while the keys are on it (#205)
+		sep = stTreeFocus.Render(gl().SepFocus) // the tree's edge stands out while the keys are on it (#205)
 	}
 	for i := range n {
 		var l, r string

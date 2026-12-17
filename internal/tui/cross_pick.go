@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -27,6 +26,7 @@ type regPickState struct {
 	filter    string
 	filtering bool
 	saving    bool
+	page      int // the rows the last drawing had room for (0 before one)
 }
 
 func (c *CrossModel) openPick() tea.Cmd {
@@ -173,6 +173,9 @@ func (p *regPickState) toggle(rows []app.Candidate) {
 // pickRoom is how many rows of candidates show (renderPick's room when there are rows).
 func (c *CrossModel) pickRoom() int {
 	p := c.pick
+	if p.page > 0 {
+		return p.page // as drawn: the lines of the head and the notes at this width
+	}
 	used := 1 // the line kept free above the tail
 	if p.filtering || p.filter != "" {
 		used++
@@ -183,13 +186,17 @@ func (c *CrossModel) pickRoom() int {
 	if p.truncated {
 		used++
 	}
-	return max(c.room(p.pickKeys())-used, 1)
+	room := max(c.panelRoom(p.pickKeys())-used, 1)
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206), as pickLines draws them
+	}
+	return max(room, 1)
 }
 
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
 func (p *regPickState) pickKeys() string {
 	if p.filtering {
-		return "文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	}
 	return "space 選ぶ  enter 登録する  / 絞り込み  ctrl+f/ctrl+b 1 画面  esc やめる"
 }
@@ -209,13 +216,13 @@ func (c *CrossModel) renderPick() string {
 	if p.filtering || p.filter != "" {
 		cursor := ""
 		if p.filtering {
-			cursor = caretBar
+			cursor = caretBar()
 		}
 		body = append(body, " / "+p.filter+cursor)
 	}
 	switch {
 	case p.loading:
-		body = append(body, " 探しています…")
+		body = append(body, own(" 探しています…"))
 	case p.err != "":
 		body = append(body, stErr.Render(" 直下を読めません: "+p.err))
 	}
@@ -225,7 +232,7 @@ func (c *CrossModel) renderPick() string {
 	}
 	nw := 4
 	for _, cd := range rows {
-		nw = max(nw, ansi.StringWidth(cd.Name))
+		nw = max(nw, cellWidth(cd.Name))
 	}
 	nw = min(nw, 24)
 	var tail []string
@@ -235,7 +242,19 @@ func (c *CrossModel) renderPick() string {
 	if p.truncated {
 		tail = append(tail, stDim.Render("   直下が多いので 2,000 件だけ見ました"))
 	}
-	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
+	// The candidates in a panel (#209), the lines above them and the notes below in it.
+	head := body
+	return c.frame(header, c.inPanel("", keys, func(w, room int) []string {
+		return c.pickLines(p, rows, head, tail, nw, w, room)
+	}), keys)
+}
+
+// pickLines are the lines of the screen to register: head (the filter, what is going on),
+// the candidates in rows from p.off with the cursor's whole, then tail (notes) under a
+// rule, in room lines of w cells.
+func (c *CrossModel) pickLines(p *regPickState, rows []app.Candidate, head, tail []string, nw, w, room int) []string {
+	body := head
+	room = max(room-len(body)-len(tail)-1, 1)
 	p.cursor = max(min(p.cursor, len(rows)-1), 0)
 	// On a screen with room, a candidate takes 2 lines (#206): the box and its folder, then
 	// dim its GitHub repository and what is known of it.
@@ -244,6 +263,7 @@ func (c *CrossModel) renderPick() string {
 	if tall {
 		h = 2
 	}
+	p.page = max(room/h, 1) // what the paging keys move (pickRoom)
 	list := uniformView(len(rows), h, &p.off, p.cursor, room, w, true, func(i int) []string {
 		cd := rows[i]
 		box := "[ ]"
@@ -279,7 +299,7 @@ func (c *CrossModel) renderPick() string {
 		body = append(body, rule("", w))
 		body = append(body, tail...)
 	}
-	return c.frame(header, body, keys)
+	return body
 }
 
 // migState is the confirmation before migrating the store of name from version have.
@@ -356,7 +376,7 @@ func (c *CrossModel) renderMig() string {
 	mg := c.mig
 	n := c.repoLabel(mg.name, "")
 	body := []string{
-		"  今の版 " + itoa(mg.have) + " → この yugao の版 " + itoa(c.opt.Version),
+		"  今の版 " + itoa(mg.have) + own(" → この yugao の版 ") + itoa(c.opt.Version),
 		"  移すと、古い yugao では " + n + " を開けなくなります。",
 		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
 		"  先にそちらを新しくしてください。",

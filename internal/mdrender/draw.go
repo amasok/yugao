@@ -33,21 +33,33 @@ func newParser() parser.Parser {
 }
 
 var (
-	stylesOnce             sync.Once
-	darkStyle, lightStyles ansi.StyleConfig
+	stylesOnce sync.Once
+	styles     [4]ansi.StyleConfig // by Theme.normal(): Dark, Light, and both with ASCII marks
 )
 
 // styleFor is the fixed style of theme: glamour's own dark or light style with no margin
-// and no code coloring. Nothing is read from the environment or from files.
+// and no code coloring, its marks and rules in ASCII when theme says so. Nothing is read
+// from the environment or from files.
 func styleFor(theme Theme) ansi.StyleConfig {
 	stylesOnce.Do(func() {
-		darkStyle = fixStyle(glamourstyles.DarkStyleConfig)
-		lightStyles = fixStyle(glamourstyles.LightStyleConfig)
+		styles[Dark] = fixStyle(glamourstyles.DarkStyleConfig)
+		styles[Light] = fixStyle(glamourstyles.LightStyleConfig)
+		styles[Dark|asciiTheme] = asciiMarks(fixStyle(glamourstyles.DarkStyleConfig))
+		styles[Light|asciiTheme] = asciiMarks(fixStyle(glamourstyles.LightStyleConfig))
 	})
-	if theme == Light {
-		return lightStyles
-	}
-	return darkStyle
+	return styles[theme.normal()]
+}
+
+// asciiMarks is s with the marks and rules glamour draws (not the text) in ASCII: the
+// list's bullet, the quote's bar, the table's lines, the rule (#208).
+func asciiMarks(s ansi.StyleConfig) ansi.StyleConfig {
+	str := func(v string) *string { return &v }
+	s.Item.BlockPrefix = "* "
+	s.BlockQuote.IndentToken = str("| ")
+	s.HorizontalRule.Format = "\n--------\n"
+	s.Table.CenterSeparator, s.Table.ColumnSeparator, s.Table.RowSeparator = str("+"), str("|"), str("-")
+	s.Task.Ticked, s.Task.Unticked = "[x] ", "[ ] "
+	return s
 }
 
 func fixStyle(s ansi.StyleConfig) ansi.StyleConfig {

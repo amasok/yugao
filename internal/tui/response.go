@@ -167,7 +167,7 @@ func (rv *responseView) lines(m *Model, w, room int) []string {
 	title, pane := rv.fixPane(m, *th, rw+1)
 	head := rule(title, rw)
 	if rv.sec == secFix {
-		head = stHeader.Render("▶" + strings.TrimPrefix(ansi.Strip(head), "─"))
+		head = stHeader.Render(gl().Here + strings.TrimPrefix(ansi.Strip(head), gl().Rule))
 	}
 	right := append([]string{head}, scrolled(pane, &rv.roff, max(room-1, 1))...)
 	return sideBySide(left, right, lw, rw, room)
@@ -254,24 +254,24 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 func (rv *responseView) originLines(w int) []string {
 	o := rv.origin
 	if o == nil {
-		return []string{stDim.Render("   (元の位置のコードを読んでいます…)")}
+		return []string{stDim.Render(own("   (元の位置のコードを読んでいます…)"))}
 	}
 	if o.Missing != "" {
 		return []string{stDim.Render(cut("   ("+o.Missing+")", w-1))}
 	}
 	// The mark keeps its place on a narrow screen: the code is cut, not the mark.
 	const changed = "(手元の修正で変わった行)"
-	cw := ansi.StringWidth(changed)
+	cw := cellWidth(changed)
 	var out []string
 	for _, l := range o.Lines {
 		mark := "  "
 		if l.Target {
-			mark = "▌ "
+			mark = gl().Bar + " "
 		}
 		text := mark + fmtNum(l.N) + " " + expandTabs(l.Text)
 		if l.Changed {
 			text = cut(text, w-cw-4)
-			text = text + strings.Repeat(" ", max(w-2-cw-ansi.StringWidth(text), 1)) + stWarn.Render(changed)
+			text = text + strings.Repeat(" ", max(w-2-cw-cellWidth(text), 1)) + stWarn.Render(changed)
 		} else {
 			text = cut(text, w-2)
 		}
@@ -517,20 +517,20 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	raw := m.raw
 	head := func(sec int, title string) {
 		rv.starts[sec] = len(out)
-		mark := "─"
+		mark := gl().Rule
 		if rv.sec == sec {
-			mark = "▶"
+			mark = gl().Here
 		}
 		// A title wider than the side (the reply's, with who wrote it and the boxes, on the
 		// wide screen's left) goes on two lines, so that the boxes are not cut off.
 		var rest string
-		if ansi.StringWidth(title) > w-4 {
-			if a, b, ok := strings.Cut(title, " ─ "); ok {
+		if cellWidth(title) > w-4 {
+			if a, b, ok := strings.Cut(title, " "+gl().Rule+" "); ok {
 				title, rest = a, b
 			}
 		}
 		line := rule(title, w-1)
-		line = mark + strings.TrimPrefix(line, "─")
+		line = mark + strings.TrimPrefix(line, gl().Rule)
 		if rv.sec == sec {
 			line = stHeader.Render(line)
 		}
@@ -591,11 +591,12 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	r := th.Draft()
 	stacked := th.Stacked()
 	if r != nil {
-		mark := "● あなた"
+		mark := gl().New + " あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + oneLine(r.WrittenBy)
+			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
-		title += " ─ " + mark + " ─ " + box(r.Picked) + " 送るに入れた]"
+		dash := " " + gl().Rule + " "
+		title += dash + mark + dash + box(r.Picked) + " 送るに入れた]"
 	}
 	if th.GitHub != nil && th.GitHub.CanResolve && th.GitHub.Mine && !conv {
 		title += " " + box(th.GitHub.ResolveOnSend) + " 解決も]"
@@ -649,7 +650,7 @@ func (rv *responseView) fixPane(m *Model, th readmodel.Thread, w int) (string, [
 		title := tFixPaneSince.In(m.lang)
 		var out []string
 		if th.Anchor != nil && th.Anchor.CommitOID != "" && m.ov != nil {
-			out = append(out, stDim.Render(cut("   スレッドを立てた "+shortOID(th.Anchor.CommitOID)+" → 今の head "+shortOID(m.ov.HeadOID)+"、このファイルだけ", w-1)))
+			out = append(out, stDim.Render(cut("   スレッドを立てた "+shortOID(th.Anchor.CommitOID)+own(" → 今の head ")+shortOID(m.ov.HeadOID)+"、このファイルだけ", w-1)))
 		}
 		return title, append(out, rv.sinceLines(m, th, w)...)
 	}
@@ -706,7 +707,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	case key == "":
 		return []string{stDim.Render("   (スレッドを立てたときのコミットが分かりません)")}
 	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
-		return []string{stDim.Render("   読み込み中…")}
+		return []string{stDim.Render(own("   読み込み中…"))}
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
@@ -717,7 +718,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
 	out = append(out, body...)
 	if more {
-		out = append(out, stDim.Render("   … (64 KiB まで。F で全部)"))
+		out = append(out, stDim.Render(own("   … (64 KiB まで。F で全部)")))
 	}
 	return out
 }
@@ -729,13 +730,13 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 	case key == "":
 		return []string{stDim.Render("   修正コミットなし (返信だけ)")}
 	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
-		return []string{stDim.Render("   読み込み中…")}
+		return []string{stDim.Render(own("   読み込み中…"))}
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
 	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0)
 	if more {
-		out = append(out, stDim.Render("   … ("+itoa(maxFixLines)+" 行まで。F で全部)"))
+		out = append(out, stDim.Render(own("   … (")+itoa(maxFixLines)+" 行まで。F で全部)"))
 	}
 	if len(out) == 0 {
 		out = append(out, stDim.Render("   (差分はありません)"))
@@ -828,7 +829,7 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 
 func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(rv.thread)
-	page := m.room(m.respKeys(th))
+	page := m.frameRoom(m.respKeys(th))
 	half := max(page/2, 1)
 	// Side by side, the fix's side scrolls on its own when it is the section chosen.
 	wide := max(m.width, 20) >= respWide

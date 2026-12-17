@@ -27,7 +27,7 @@ func (h *historyView) lines(m *Model, w, room int) []string {
 	for i := range ps {
 		mark := "  "
 		if i == m.nav.pos {
-			mark = "● "
+			mark = gl().New + " "
 		}
 		label := m.navLabel(ps[i], false)
 		gone := !m.canGo(ps[i])

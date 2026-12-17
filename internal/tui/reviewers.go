@@ -74,10 +74,10 @@ func (in *nameInput) key(s string) (submit string, closed bool) {
 
 // lines are the + line and why the last name was not added.
 func (in *nameInput) lines(w int) []string {
-	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar, w)}
+	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar(), w)}
 	switch {
 	case in.busy:
-		out = append(out, stDim.Render("   GitHub に問い合わせています…"))
+		out = append(out, stDim.Render(own("   GitHub に問い合わせています…")))
 	case in.err != "":
 		out = append(out, wrap(stErr.Render(in.err), "   ", w)...)
 	}
@@ -99,7 +99,7 @@ func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
 func sourceMark(source string) string {
 	switch source {
 	case readmodel.SourceAgent:
-		return "◆ agent の案"
+		return gl().Agent + " agent の案"
 	case readmodel.SourceSettings:
 		return "設定"
 	case readmodel.SourceEarlier:

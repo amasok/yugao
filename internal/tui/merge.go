@@ -48,7 +48,7 @@ func (m *Model) prepareMerge() tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus("GitHub から取り込んでいます…")
+	m.setStatus(own("GitHub から取り込んでいます…"))
 	return func() tea.Msg {
 		pv, err := p.PrepareMerge(m.ctx, me, id)
 		return mergePrepMsg{id: id, pv: pv, err: err}
@@ -78,9 +78,9 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 func (ms *mergeView) title(*Model) string {
 	pv := ms.pv
 	if pv.Reapprove {
-		return "merge (承認し直す) ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
+		return own("merge (承認し直す) ─ ") + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
 	}
-	return "merge ─ " + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + " → " + pv.Base
+	return own("merge ─ ") + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
 }
 
 func (*mergeView) keys(*Model) string {
@@ -109,7 +109,7 @@ func (ms *mergeView) all(w int) []string {
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
-			who = append(who, "○ github:"+a)
+			who = append(who, gl().Other+" github:"+a)
 		}
 		review += " (" + strings.Join(who, "、") + ")"
 	}
@@ -126,7 +126,7 @@ func (ms *mergeView) all(w int) []string {
 		}
 		mark := "( )"
 		if pv.Method == x.method {
-			mark = "(●)"
+			mark = "(" + gl().New + ")"
 		}
 		methods = append(methods, mark+" "+x.word)
 	}
@@ -171,7 +171,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 	case "y":
 		pv := ms.pv
 		ms.busy = true
-		m.setStatus("承認しています…")
+		m.setStatus(own("承認しています…"))
 		p := m.opt.Publish
 		return func() tea.Msg {
 			_, err := p.ApproveMerge(m.ctx, me, pv)
@@ -194,7 +194,7 @@ func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus("承認しました。merge しています…")
+	m.setStatus(own("承認しました。merge しています…"))
 	return tea.Batch(m.reload(), m.send())
 }
 

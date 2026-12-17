@@ -6,30 +6,31 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// Styles. The text they wrap is terminal-safe already; they only add colors.
+// Styles. The text they wrap is terminal-safe already; they only add colors. Those with a
+// colour are made from the theme's table (theme.go, #209): the dark one here, the one the
+// TUI starts with by setStyles.
 var (
 	stHeader = lipgloss.NewStyle().Bold(true)
 	stDim    = lipgloss.NewStyle().Faint(true)
-	stAdd    = lipgloss.NewStyle().Foreground(lipgloss.Color("2"))
-	stDel    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
-	stHunk   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
-	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	stAdd    = lipgloss.NewStyle().Foreground(darkPalette.Add)
+	stDel    = lipgloss.NewStyle().Foreground(darkPalette.Del)
+	stHunk   = lipgloss.NewStyle().Foreground(darkPalette.Hunk)
+	stThread = lipgloss.NewStyle().Foreground(darkPalette.Warn)
 	// stCursor marks a single mark or label, not a list's item: the tab shown, the diff's
 	// cursor mark, the preview's line. A list's item under the cursor is marked by selLine
 	// (rowlist.go, #206).
 	stCursor = lipgloss.NewStyle().Reverse(true)
-	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
+	stSelect = lipgloss.NewStyle().Background(darkPalette.Select)
 	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
-	stSendMark = lipgloss.NewStyle().Background(lipgloss.Color("4"))
-	stWarn     = lipgloss.NewStyle().Foreground(lipgloss.Color("3")).Bold(true)
-	stErr      = lipgloss.NewStyle().Foreground(lipgloss.Color("1")).Bold(true)
+	stSendMark = lipgloss.NewStyle().Background(darkPalette.Sent)
+	stWarn     = lipgloss.NewStyle().Foreground(darkPalette.Warn).Bold(true)
+	stErr      = lipgloss.NewStyle().Foreground(darkPalette.Del).Bold(true)
 	stBanner   = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("3")).Bold(true)
 )
 
@@ -37,7 +38,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine): a title or a
 // name from GitHub with a newline would make a line of its own on the screen, and a tab is
-// wider than ansi.StringWidth counts.
+// wider than cellWidth counts.
 //
 // The helpers that draw a piece of text (oneLine, fit, cut, spread, expandTabs, wrap) take
 // a termsafe.Text as it is (#155): what comes from outside reaches the screen as a Text of
@@ -69,10 +70,10 @@ func fit[S ~string](t S, w int) string {
 		return ""
 	}
 	s := oneLine(t)
-	if ansi.StringWidth(s) > w {
-		s = ansi.Truncate(s, w, "…")
+	if cellWidth(s) > w {
+		s = truncCells(s, w, gl().Ellipsis)
 	}
-	if pad := w - ansi.StringWidth(s); pad > 0 {
+	if pad := w - cellWidth(s); pad > 0 {
 		s += strings.Repeat(" ", pad)
 	}
 	return s
@@ -84,8 +85,8 @@ func cut[S ~string](t S, w int) string {
 		return ""
 	}
 	s := oneLine(t)
-	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, "…")
+	if cellWidth(s) > w {
+		return truncCells(s, w, gl().Ellipsis)
 	}
 	return s
 }
@@ -93,7 +94,7 @@ func cut[S ~string](t S, w int) string {
 // spread is l and r on one line of w cells, r flush right.
 func spread[L, R ~string](l L, r R, w int) string {
 	left, right := oneLine(l), oneLine(r)
-	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
+	lw, rw := cellWidth(left), cellWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)
 	}
@@ -103,10 +104,10 @@ func spread[L, R ~string](l L, r R, w int) string {
 // rule is a line across w cells, with a title when given.
 func rule(title string, w int) string {
 	if title == "" {
-		return stDim.Render(strings.Repeat("─", max(w, 0)))
+		return stDim.Render(strings.Repeat(gl().Rule, max(w, 0)))
 	}
-	head := "─ " + title + " "
-	return stDim.Render(head + strings.Repeat("─", max(w-ansi.StringWidth(head), 0)))
+	head := gl().Rule + " " + title + " "
+	return stDim.Render(head + strings.Repeat(gl().Rule, max(w-cellWidth(head), 0)))
 }
 
 // expandTabs makes the tabs of code 4 spaces wide, so that the columns stay put.
@@ -133,10 +134,10 @@ func expandTabs[S ~string](t S) string {
 // wrap is text broken into lines of at most w cells, every line indented by indent.
 func wrap[S ~string](text S, indent string, w int) []string {
 	var out []string
-	inner := max(w-ansi.StringWidth(indent), 10)
+	inner := max(w-cellWidth(indent), 10)
 	for _, line := range strings.Split(string(text), "\n") {
 		line = expandTabs(line)
-		wrapped := ansi.Hardwrap(ansi.Wrap(line, inner, ""), inner, true)
+		wrapped := wrapCells(line, inner)
 		for _, l := range strings.Split(wrapped, "\n") {
 			out = append(out, indent+l)
 		}
@@ -188,11 +189,11 @@ func who(c readmodel.Comment) string {
 	}
 	switch c.AuthorKind {
 	case "user":
-		return "● あなた"
+		return gl().New + " あなた"
 	case "agent":
-		return "◆ " + oneLine(c.Author)
+		return gl().Agent + " " + oneLine(c.Author)
 	case "github":
-		return "○ " + oneLine(c.Author)
+		return gl().Other + " " + oneLine(c.Author)
 	}
 	return "? " + oneLine(c.Author)
 }
@@ -201,9 +202,9 @@ func who(c readmodel.Comment) string {
 func whoMade(it readmodel.BoardItem) string {
 	switch it.CreatedByKind {
 	case "user":
-		return "● あなたが始めた"
+		return gl().New + " あなたが始めた"
 	case "agent":
-		return "◆ " + oneLine(it.CreatedBy) + " が始めた"
+		return gl().Agent + " " + oneLine(it.CreatedBy) + " が始めた"
 	}
 	return "? " + oneLine(it.CreatedBy) + " が始めた"
 }
@@ -262,7 +263,7 @@ func threadMark(th readmodel.Thread) string {
 	case th.State == "resolved":
 		return "✓"
 	}
-	return "●"
+	return gl().New
 }
 
 func onlyDrafts(th readmodel.Thread) bool {
@@ -349,11 +350,11 @@ func ghDraftHead(th readmodel.Thread) string {
 		what = "行のコメントの下書き"
 	}
 	if r := th.Draft(); r != nil {
-		mark := "● あなた"
+		mark := gl().New + " あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + oneLine(r.WrittenBy)
+			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
-		s := "✎ " + mark + " ─ " + what + " (未送信)"
+		s := "✎ " + mark + " " + gl().Rule + " " + what + " (未送信)"
 		if r.Picked {
 			s += " ・ 送るに入れた"
 		}
@@ -394,7 +395,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	w, h := max(m.width, 20), max(m.height, 6)
 	if c := m.opt.Crumb; c != "" {
 		// The crumb takes the room of the spaces between the heading's two sides.
-		cw := ansi.StringWidth(c) + 1
+		cw := cellWidth(c) + 1
 		if i := strings.Index(header, strings.Repeat(" ", cw+1)); i >= 0 {
 			header = header[:i] + header[i+cw:]
 		}
@@ -412,7 +413,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	if m.confirm == nil {
 		hint = m.navHint(w)
 	}
-	hw := ansi.StringWidth(hint)
+	hw := cellWidth(hint)
 	if hw > 0 && hw+2 > w {
 		hint, hw = "", 0
 	}
@@ -432,7 +433,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		left = cut(" "+m.status, lw)
 	}
 	if hw > 0 {
-		left += strings.Repeat(" ", max(w-ansi.StringWidth(left)-hw, 1)) + stDim.Render(hint)
+		left += strings.Repeat(" ", max(w-cellWidth(left)-hw, 1)) + stDim.Render(hint)
 	}
 	bottom = append(bottom, left)
 	bottom = append(bottom, m.keyLines(keys)...)
@@ -466,21 +467,30 @@ func (m *Model) topLines() int {
 // small terminal.
 func (m *Model) keyLines(keys string) []string {
 	h := max(m.height, 6)
-	lines := wrap(keys, " ", max(m.width, 20))
+	// The keys styled before they are wrapped (#209): a key and its words keep their
+	// styles on whichever line they go.
+	lines := closeStyles(wrap(keyStyled(keys), " ", max(m.width, 20)))
 	if n := max(h-m.topLines()-3, 1); len(lines) > n {
 		lines = lines[:n]
 	}
 	return lines
 }
 
-// room is how many body lines frame has room for with keys.
-func (m *Model) room(keys string) int {
+// frameRoom is how many body lines frame has room for with keys.
+func (m *Model) frameRoom(keys string) int {
 	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
+}
+
+// room is how many lines a screen's lines have with keys: those inside the panel the body
+// is put in (#209, renderView). The screens that are not in one (the diff, the comments'
+// list, a thread, a response) take frameRoom.
+func (m *Model) room(keys string) int {
+	return panelRoom(max(m.width, 20), m.frameRoom(keys))
 }
 
 func (m *Model) render() string {
 	if m.wk != nil {
-		header, body, keys, st, bad := m.wk.view(max(m.width, 20), m.room)
+		header, body, keys, st, bad := m.wk.view(max(m.width, 20), m.frameRoom)
 		status, isErr, confirm := m.status, m.isErr, m.confirm
 		m.status, m.isErr, m.confirm = st, bad, nil
 		defer func() { m.status, m.isErr, m.confirm = status, isErr, confirm }()

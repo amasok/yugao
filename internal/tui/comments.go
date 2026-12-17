@@ -238,7 +238,7 @@ func (*commentsTab) title(m *Model) string {
 	if m.ov == nil {
 		return tComTitleBare.In(m.lang)
 	}
-	return oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + tComTitle.F(m.lang, len(m.ov.Threads))
+	return oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + tComTitle.F(m.lang, len(m.ov.Threads))
 }
 
 func (*commentsTab) keys(m *Model) string {
@@ -517,11 +517,11 @@ func markCols(th readmodel.Thread) string {
 	case hasMark(th, review.StatusUnreplied):
 		reply = "! "
 	case hasMark(th, review.StatusWaiting):
-		reply = "… "
+		reply = gl().Waiting + " "
 	case hasMark(th, review.StatusResolved):
 		reply = "✓ "
 	}
-	return cell(hasMark(th, review.StatusNew), "●") + " " + reply + " " + cell(hasMark(th, review.StatusFixed), "+")
+	return cell(hasMark(th, review.StatusNew), gl().New) + " " + reply + " " + cell(hasMark(th, review.StatusFixed), "+")
 }
 
 // threadPlace is where a thread is, as its row says it.
@@ -545,7 +545,7 @@ func threadWho(m *Model, th readmodel.Thread) string {
 		}
 	}
 	if last := lastWord(th); last != nil && len(th.Comments) > 1 {
-		who += " → " + writerName(m.lang, *last)
+		who += " " + gl().RightArrow + " " + writerName(m.lang, *last)
 	}
 	return who
 }
@@ -638,17 +638,17 @@ func sideBySide(left, right []string, lw, rw, room int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		out = append(out, padCells(l, lw)+stDim.Render(" │ ")+cut(r, rw))
+		out = append(out, padCells(l, lw)+stDim.Render(" "+gl().Sep+" ")+cut(r, rw))
 	}
 	return out
 }
 
 // padCells is s (styled) cut or padded to w cells.
 func padCells(s string, w int) string {
-	if ansi.StringWidth(s) > w {
-		s = ansi.Truncate(s, w, "…")
+	if cellWidth(s) > w {
+		s = truncCells(s, w, gl().Ellipsis)
 	}
-	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+	return s + strings.Repeat(" ", max(w-cellWidth(s), 0))
 }
 
 // step moves the cursor to the next (d 1) or previous (d -1) thread that has mark mk ("":
@@ -673,7 +673,7 @@ func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 func (c *commentsTab) pageTarget(m *Model, key string) int {
 	room := c.room
 	if room <= 0 {
-		room = m.room(c.keys(m))
+		room = m.frameRoom(c.keys(m))
 	}
 	step := pageStep(room, key)
 	entries := c.entries(m)

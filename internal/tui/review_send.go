@@ -37,7 +37,7 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		ss.loading = true
 		ss.reads++
 	}
-	m.setStatus("GitHub から取り込んでいます…")
+	m.setStatus(own("GitHub から取り込んでいます…"))
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
 		return reviewPrepMsg{id: id, pv: pv, err: err, note: note}

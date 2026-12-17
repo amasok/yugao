@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -81,6 +80,7 @@ var (
 	tDashColTalk  = i18n.New("やりとり", "threads")
 	tDashColLocal = i18n.New("ロ", "lo")
 	tDashCount    = i18n.NewN("%d 件 ・ 並び: %s", "%d row, order: %s", "%d rows, order: %s")
+	tDashPreview  = i18n.New("プレビュー", "preview") // the preview's panel (#209)
 	tDashByUpdate = i18n.New("更新の新しい順", "newest update")
 	tDashByReply  = i18n.New("返事待ちの多い順", "most awaiting your reply")
 	tDashByTurn   = i18n.New("あなたの番が上", "your turn first")
@@ -490,7 +490,7 @@ func (c *CrossModel) dashMark(r readmodel.DashRow) string {
 	case readmodel.CrossNoData:
 		return "?"
 	case readmodel.CrossMissing:
-		return "↓"
+		return gl().DownArrow
 	}
 	return "!v"
 }
@@ -505,10 +505,12 @@ func (c *CrossModel) dashPreviewOn() bool {
 
 // dashRoom is how many rows of the table fit.
 func (c *CrossModel) dashRoom() int {
-	// The body's room less the sections' line, the filter's, the columns' line and the 2
-	// lines below.
-	return max(c.room(c.dashKeys())-5, 1)
+	return max(c.room(c.dashKeys())-dashChrome, 1)
 }
+
+// dashChrome is how many lines of the body are not the table's rows: the sections' line,
+// the panel's frame (2), the filter's, the columns' line and the legend (#209).
+const dashChrome = 6
 
 // dashPage is how many rows ctrl+d and ctrl+u move: half of those that show, a row of 2
 // lines counted as 2 (#206).
@@ -555,22 +557,28 @@ func (c *CrossModel) renderDash() string {
 	if len(rows) > 0 {
 		d.sel[d.sec] = rows[cur].ID()
 	}
-	lw, pw := w, 0
+	// The sections' line, then the table and the preview each in a panel (#209): the
+	// table's frame in the accent (the keys are on it), its title the count and the order.
+	// With the preview, the table keeps the width it had before the panels (w - pw - 1, the
+	// preview of pw on its right after a rule): the preview's panel gives up the cells of
+	// the frames.
+	pw := 0
 	if c.dashPreviewOn() && w >= 60 {
-		pw = min(max(w*2/5, 30), 56)
-		lw = w - pw - 1
+		pw = min(max(w*2/5, 30), 56) - 2
 	}
+	panelW := w - pw
+	lw := panelInner(panelW)
 	var left []string
 	var tabs []string
 	for _, s := range readmodel.DashSections {
 		// The counts are those the sections' conditions pass (design-dashboard.md 2 章).
-		t := itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(c.dashFiltered(all, s)))
+		t := " " + itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(c.dashFiltered(all, s))) + " "
 		if s == d.sec {
-			t = stSectionOn.Render(" " + t + " ")
+			t = stSectionOn.Render(t)
 		}
 		tabs = append(tabs, t)
 	}
-	left = append(left, " "+strings.Join(tabs, " │ "))
+	sections := strings.Join(tabs, " ")
 	if d.typing {
 		left = append(left, c.typedLine(lw))
 	} else {
@@ -615,9 +623,10 @@ func (c *CrossModel) renderDash() string {
 		}
 		left = append(left, items.view(&d.off, cur, room, lw)...)
 	}
-	for len(left) < room+3 {
+	for len(left) < room+2 {
 		left = append(left, "")
 	}
+	left = left[:room+2]
 	order := tDashByUpdate
 	switch {
 	case d.sec == readmodel.DashMine && !d.alt[d.sec], d.sec == readmodel.DashReview && d.alt[d.sec]:
@@ -627,21 +636,16 @@ func (c *CrossModel) renderDash() string {
 	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
 		order = tDashByAsked
 	}
-	left = append(left, " "+tDashCount.N(c.lang, shown, shown, order.In(c.lang)), stDim.Render(" "+tDashLegend.In(c.lang)))
-	body := left
+	left = append(left, stDim.Render(" "+tDashLegend.In(c.lang)))
+	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
+	body := append([]string{sections},
+		panel(tDashCount.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)
 	if pw > 0 {
 		var prev []string
 		if len(rows) > 0 {
-			prev = c.dashPreview(rows[cur], pw, now)
+			prev = c.dashPreview(rows[cur], panelInner(pw), now)
 		}
-		body = make([]string, len(left))
-		for i, l := range left {
-			p := ""
-			if i < len(prev) {
-				p = prev[i]
-			}
-			body[i] = fitStyled(l, lw) + stDim.Render("│") + cut(p, pw)
-		}
+		body = append([]string{sections}, besides(body[1:], panel(tDashPreview.In(c.lang), prev, pw, h, false))...)
 	}
 	return c.frame(c.dashHeader(w), body, c.dashKeys())
 }
@@ -654,9 +658,9 @@ type dashCols struct {
 // dashColumns fits the columns to w cells: the author goes first on a narrow screen,
 // then the repository's name; the title takes what is left.
 func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
-	k := dashCols{repo: ansi.StringWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
+	k := dashCols{repo: cellWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
 	for _, r := range rows {
-		k.repo = max(k.repo, ansi.StringWidth(c.repoLabel(r.Key, r.Repo)))
+		k.repo = max(k.repo, cellWidth(c.repoLabel(r.Key, r.Repo)))
 	}
 	k.repo = min(k.repo, 12)
 	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
@@ -748,10 +752,10 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 			marks = append(marks, s)
 		}
 	}
-	nw := max(k.num+1, ansi.StringWidth(num))
+	nw := max(k.num+1, cellWidth(num))
 	head := "  " + fit(num, nw) + " "
 	right := strings.Join(marks, "  ")
-	tw := max(w-ansi.StringWidth(head)-ansi.StringWidth(right)-2, 8)
+	tw := max(w-cellWidth(head)-cellWidth(right)-2, 8)
 	line1 := head + fit(title, tw)
 	if right != "" {
 		line1 += "  " + right
@@ -773,7 +777,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Head != "" {
 		meta = append(meta, oneLine(r.Head))
 	}
-	line2 := strings.Repeat(" ", ansi.StringWidth(head)) + strings.Join(meta, " · ")
+	line2 := strings.Repeat(" ", cellWidth(head)) + strings.Join(meta, " "+gl().Dot+" ")
 	return []string{cut(line1, w), stDim.Render(cut(line2, w))}
 }
 
@@ -785,7 +789,7 @@ func dashCI(checks string) string {
 	case "FAILURE", "ERROR":
 		return "✗"
 	case "PENDING", "EXPECTED":
-		return "○"
+		return gl().Other
 	}
 	return ""
 }
@@ -805,13 +809,13 @@ func dashTalk(l i18n.Lang, r readmodel.DashRow) string {
 	n := r.States
 	var parts []string
 	if n.New > 0 {
-		parts = append(parts, "●"+itoa(n.New))
+		parts = append(parts, gl().New+itoa(n.New))
 	}
 	if n.Unreplied > 0 {
 		parts = append(parts, "!"+itoa(n.Unreplied))
 	}
 	if n.Waiting > 0 {
-		parts = append(parts, "…"+itoa(n.Waiting))
+		parts = append(parts, gl().Waiting+itoa(n.Waiting))
 	}
 	if n.Fixed > 0 {
 		parts = append(parts, "+")
@@ -836,7 +840,7 @@ func dashLocal(r readmodel.DashRow) string {
 		parts = append(parts, "✎"+itoa(r.Drafts))
 	}
 	if r.Proposals > 0 {
-		parts = append(parts, "◆"+itoa(r.Proposals))
+		parts = append(parts, gl().Agent+itoa(r.Proposals))
 	}
 	if len(parts) == 0 {
 		return "-"

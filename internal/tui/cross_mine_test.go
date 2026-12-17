@@ -305,7 +305,7 @@ func (e *mineEnv) mineOptions() CrossOptions {
 func selectedLine(s string) string {
 	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if strings.HasPrefix(l, "▌") {
+		if l = unframed(l); strings.HasPrefix(l, "▌") {
 			out = append(out, l)
 		}
 	}

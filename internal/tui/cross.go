@@ -32,8 +32,12 @@ import (
 type CrossOptions struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang. The zero
 	// value is Japanese. A repository gone into gets its own (Options.Lang, from Enter).
-	Lang  i18n.Lang
-	Cross CrossRepos
+	Lang i18n.Lang
+	// AmbiguousWidth is Options.AmbiguousWidth for the view (#208).
+	AmbiguousWidth int
+	// Colors is Options.Colors for the view (#209), put in use by RunCross.
+	Colors Colors
+	Cross  CrossRepos
 	// Folder is the launched folder's real path (used for folder scan tab and crumb).
 	Folder string
 	// Home is the user's home folder for shortening disambiguated paths ("": none, nothing
@@ -132,8 +136,9 @@ type HereRepo struct {
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
 func RunCross(ctx context.Context, opt CrossOptions) error {
+	useColors(opt.Colors)
 	c := NewCross(ctx, opt)
-	_, err := tea.NewProgram(c, tea.WithContext(ctx)).Run()
+	_, err := tea.NewProgram(withGlyphs(c, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	c.Close()
 	return err
 }
@@ -913,9 +918,9 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.migrating = req.migrate
 	label := c.repoLabel(req.name, "")
 	if req.migrate {
-		c.opening = label + " を移しています…"
+		c.opening = label + own(" を移しています…")
 	} else {
-		c.opening = label + " を開いています…"
+		c.opening = label + own(" を開いています…")
 	}
 	if !c.idle() {
 		c.waitIn = &req

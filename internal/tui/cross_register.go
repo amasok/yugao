@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -40,6 +39,7 @@ type ghRegState struct {
 	looks    map[string]app.RepoLook // lower-case owner/name → where it is
 	// chosen are kept across owners (design-tui.md 1.1) until the screen is left.
 	chosen    map[string]ghChoice
+	page      int // the rows the last drawing had room for (0 before one)
 	filter    string
 	filtering bool
 	cursor    int
@@ -819,17 +819,19 @@ func (c *CrossModel) placePickKey(s string) tea.Cmd {
 
 func (c *CrossModel) renderPlacePick() string {
 	pp := c.places
-	w := max(c.width, 20)
-	lines := make([]string, 0, len(pp.places))
-	for _, p := range pp.places {
-		line := "   " + termsafe.Visible(p.Shown)
-		if p.Bare {
-			line += "  " + tGhLocalBare.In(c.lang)
+	// The places in a panel (#209).
+	body := c.inPanel("", tPlaceKeys.In(c.lang), func(w, room int) []string {
+		lines := make([]string, 0, len(pp.places))
+		for _, p := range pp.places {
+			line := "   " + termsafe.Visible(p.Shown)
+			if p.Bare {
+				line += "  " + tGhLocalBare.In(c.lang)
+			}
+			lines = append(lines, cut(line, w))
 		}
-		lines = append(lines, cut(line, w))
-	}
-	off := 0
-	body := oneLineView(lines, &off, pp.cursor, c.room(tPlaceKeys.In(c.lang)), w)
+		off := 0
+		return oneLineView(lines, &off, pp.cursor, room, w)
+	})
 	return c.frame(tPlaceTitle.F(c.lang, termsafe.Visible(pp.gh), len(pp.places)), body, tPlaceKeys.In(c.lang))
 }
 
@@ -854,7 +856,14 @@ func oneDecimal(tenths int64) string {
 
 // ghRoom is how many rows of the list show.
 func (c *CrossModel) ghRoom() int {
-	return max(c.room(c.ghKeys())-4, 1)
+	if c.ghReg.page > 0 {
+		return c.ghReg.page // as drawn
+	}
+	room := max(c.panelRoom(c.ghKeys())-4, 1)
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206), as ghLines draws them
+	}
+	return max(room, 1)
 }
 
 func (c *CrossModel) ghKeys() string {
@@ -886,7 +895,7 @@ func (c *CrossModel) localMark(r readmodel.OwnerRepo) string {
 	case l.Local == readmodel.LocalUnreadable:
 		return tGhLocalBad.In(c.lang)
 	}
-	return "—"
+	return own("—")
 }
 
 func (c *CrossModel) renderGh() string {
@@ -894,9 +903,17 @@ func (c *CrossModel) renderGh() string {
 	w := max(c.width, 20)
 	header := spread(tGhTabs.In(c.lang), tGhChosen.F(c.lang, len(g.chosen)), w-1)
 	keys := c.ghKeys()
+	// The owner, the filter and the repositories in a panel (#209).
+	return c.frame(header, c.inPanel("", keys, c.ghLines), keys)
+}
+
+// ghLines are the lines of the screen to register from GitHub in room lines of w cells:
+// the owner typed, the filter, then the repositories read, the cursor's whole.
+func (c *CrossModel) ghLines(w, room int) []string {
+	g := c.ghReg
 	cursor := ""
 	if !g.list {
-		cursor = caretBar
+		cursor = caretBar()
 	}
 	owner := tGhOwner.F(c.lang, g.input+cursor)
 	if g.got != nil && g.loading == "" {
@@ -911,7 +928,7 @@ func (c *CrossModel) renderGh() string {
 	if g.filtering || g.filter != "" {
 		fc := ""
 		if g.filtering {
-			fc = caretBar
+			fc = caretBar()
 		}
 		body = append(body, " / "+g.filter+fc)
 	}
@@ -946,10 +963,10 @@ func (c *CrossModel) renderGh() string {
 	}
 	nw := 4
 	for _, r := range rows {
-		nw = max(nw, ansi.StringWidth(string(r.GitHub)))
+		nw = max(nw, cellWidth(string(r.GitHub)))
 	}
 	nw = min(nw, 36)
-	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
+	room = max(room-len(body)-len(tail)-1, 1)
 	if g.loading != "" || g.err != "" {
 		rows = nil
 	}
@@ -961,6 +978,7 @@ func (c *CrossModel) renderGh() string {
 	if tall {
 		h = 2
 	}
+	g.page = max(room/h, 1) // what the paging keys move (ghRoom)
 	list := uniformView(len(rows), h, &g.off, g.cursor, room, w, g.list, func(i int) []string {
 		r := rows[i]
 		k := strings.ToLower(string(r.GitHub))
@@ -974,7 +992,7 @@ func (c *CrossModel) renderGh() string {
 		}
 		mark := c.localMark(r)
 		var tags []string
-		if mark == "—" {
+		if mark == own("—") {
 			if g.noSize {
 				tags = append(tags, tGhSizeUnknown.In(c.lang))
 			} else {
@@ -1011,7 +1029,7 @@ func (c *CrossModel) renderGh() string {
 		body = append(body, rule("", w))
 		body = append(body, tail...)
 	}
-	return c.frame(header, body, keys)
+	return body
 }
 
 // renderGet draws the confirmation before ghq get (design-github.md 3 章).
@@ -1024,7 +1042,7 @@ func (c *CrossModel) renderGet() string {
 	}
 	nw := 4
 	for _, r := range p.rows {
-		nw = max(nw, ansi.StringWidth(r.gh))
+		nw = max(nw, cellWidth(r.gh))
 	}
 	nw = min(nw, 36)
 	var body, notes []string

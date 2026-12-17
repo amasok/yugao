@@ -16,13 +16,14 @@ import (
 // Styles of the lists' items (#206).
 var (
 	// stRowBar is the bar on the left of the item under the cursor.
-	stRowBar = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
+	// (Made from the theme's table as render.go's, theme.go.)
+	stRowBar = lipgloss.NewStyle().Foreground(darkPalette.Mark).Bold(true)
 	// stRowSel is the ground of the item under the cursor.
-	stRowSel = lipgloss.NewStyle().Background(lipgloss.Color("8"))
+	stRowSel = lipgloss.NewStyle().Background(darkPalette.Select)
 	// stRowSelHead is the ground of the item's first line under the cursor.
 	stRowSelHead = stRowSel.Bold(true)
-	// stSectionOn is the section shown, on a line of sections.
-	stSectionOn = lipgloss.NewStyle().Foreground(lipgloss.Color("0")).Background(lipgloss.Color("6")).Bold(true)
+	// stSectionOn is the section shown, on a line of sections: a pill as the tab on show.
+	stSectionOn = makeTheme(Colors{}).pillOn
 )
 
 // minTallItems is how many items of 2 lines a list must have room for to draw them so;
@@ -152,7 +153,7 @@ func metaLine(indent string, w int, parts ...string) string {
 			keep = append(keep, p)
 		}
 	}
-	return stDim.Render(cut(indent+strings.Join(keep, " · "), w))
+	return stDim.Render(cut(indent+strings.Join(keep, " "+gl().Dot+" "), w))
 }
 
 // scrollSpan is the first line to show of n lines so that lines s..e-1 show in room
@@ -180,5 +181,5 @@ func selLine(line string, w int, head bool) string {
 	if head {
 		st = stRowSelHead
 	}
-	return stRowBar.Render("▌") + st.Render(fit(plain[size:], max(w-1, 0)))
+	return stRowBar.Render(gl().Bar) + st.Render(fit(plain[size:], max(w-1, 0)))
 }

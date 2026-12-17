@@ -238,7 +238,7 @@ func pageMove(cursor, n, room int, key string) int {
 // keys are the list's keys; while typing the filter, the ones that work there.
 func (l *listView) keys(m *Model) string {
 	if l.filtering {
-		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	}
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	if m.opt.Sync != nil {
@@ -265,7 +265,7 @@ func (*listView) title(m *Model) string {
 			agent++
 		}
 	}
-	title := "yugao ─ レビュー"
+	title := "yugao " + gl().Rule + " レビュー"
 	if repo != "" {
 		title += " (" + repo + ")"
 	}
@@ -280,13 +280,13 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	if l.filtering || l.filter != "" {
 		cursor := ""
 		if l.filtering {
-			cursor = caretBar
+			cursor = caretBar()
 		}
 		body = append(body, " / "+l.filter+cursor)
 	}
 	switch {
 	case !m.boardOK:
-		body = append(body, " 読み込み中…")
+		body = append(body, own(" 読み込み中…"))
 	case len(rows) == 0 && len(m.board) == 0:
 		body = append(body, " このリポジトリにはレビューがありません。エージェントが yugao review start (MCP の start_review) で始めます")
 	case len(rows) == 0:
@@ -340,7 +340,7 @@ func (l *listView) tallLines(r listRow, now time.Time, w int) []string {
 		}
 	}
 	head := "  " + fit(k.who, 15)
-	return []string{cut(head+title, w), stDim.Render(cut(strings.Repeat(" ", 17)+strings.Join(meta, " · "), w))}
+	return []string{cut(head+title, w), stDim.Render(cut(strings.Repeat(" ", 17)+strings.Join(meta, " "+gl().Dot+" "), w))}
 }
 
 // closedLine is the row of the closed changes.
@@ -379,9 +379,9 @@ func (l *listView) cols(r listRow, now time.Time) listCols {
 	var who, when string
 	switch group(*it) {
 	case 0:
-		who, when = "● あなたの番", ago(now, it.UpdatedAt)
+		who, when = gl().New+" あなたの番", ago(now, it.UpdatedAt)
 	case 1:
-		who = "◆ エージェント"
+		who = gl().Agent + " エージェント"
 		if !it.HandedOffAt.IsZero() {
 			when = ago(now, it.HandedOffAt) + "に渡した"
 		}
@@ -403,14 +403,14 @@ func (l *listView) cols(r listRow, now time.Time) listCols {
 			counts += "  下書き " + itoa(it.Drafts)
 		}
 	}
-	branch := oneLine(it.Head) + " → " + oneLine(it.Base)
+	branch := oneLine(it.Head) + " " + gl().RightArrow + " " + oneLine(it.Base)
 	if isTheirs(*it) && group(*it) != 3 {
 		// ○ PR #34 octocat  Fix parser  (another person's: its author's words, shown only)
 		author := "?"
 		if it.GH != nil && it.GH.Author != "" {
 			author = oneLine(it.GH.Author)
 		}
-		who = "○ PR #" + itoa(it.PRNumber)
+		who = gl().Other + " PR #" + itoa(it.PRNumber)
 		k.author = author
 		counts = "未解決 " + itoa(it.Unresolved)
 		if it.GH != nil && it.GH.Awaiting > 0 {

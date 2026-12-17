@@ -109,10 +109,18 @@ func viewOf[T view](m *Model) T {
 	return zero
 }
 
-// renderView draws v in the frame.
+// renderView draws v in the frame: its lines in a panel (#209), but for the screens that
+// frame their parts themselves (the review screen's tabs, the diff and its tree) and those
+// whose comments are each in a box (the comments' list, a thread, a response to a review):
+// a box is not put in a panel.
 func (m *Model) renderView(v view) string {
 	keys := v.keys(m)
-	return m.frame(v.title(m), v.lines(m, max(m.width, 20), m.room(keys)), keys)
+	w, room := max(m.width, 20), m.frameRoom(keys)
+	switch v.(type) {
+	case *tabsView, *diffView, *commentsTab, *threadView, *responseView:
+		return m.frame(v.title(m), v.lines(m, w, room), keys)
+	}
+	return m.frame(v.title(m), inPanel("", w, room, true, func(w, room int) []string { return v.lines(m, w, room) }), keys)
 }
 
 // drop closes v wherever it is on the stack: a screen whose work ended under another

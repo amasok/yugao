@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
@@ -177,7 +176,7 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 	if w < navWide {
 		right := t.proposalLines(m, w-1, max(room/2, 3))
 		left := m.convLines(w-1, max(room-len(right)-1, 3), t.back)
-		return append(append(right, stDim.Render(strings.Repeat("─", max(w-1, 1)))), left...)
+		return append(append(right, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), left...)
 	}
 	rw := max(w*2/5, 30)
 	lw := w - rw - 3
@@ -241,7 +240,7 @@ func (m *Model) msgLines(msgs []readmodel.Message, w, room, back int) []string {
 func (m *Model) messageLines(msg readmodel.Message, w int) []string {
 	who := tConvYou.In(m.lang)
 	if msg.AuthorKind != "user" {
-		who = "◆ " + oneLine(msg.Author)
+		who = gl().Agent + " " + oneLine(msg.Author)
 	}
 	head := " " + who + " " + msg.CreatedAt.Local().Format("01/02 15:04")
 	switch msg.Kind {
@@ -288,15 +287,15 @@ func (t *agentTab) proposalLines(m *Model, w, room int) []string {
 			state = tConvAccepted.In(m.lang)
 		}
 		if tall {
-			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-ansi.StringWidth(state)-2, 4)), state, w),
+			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-cellWidth(state)-2, 4)), state, w),
 				metaLine("    ", w, firstBodyLine(string(p.Body))))
 			continue
 		}
 		line := "  " + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
-		items.add(spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
+		items.add(spread(cut(line, max(w-cellWidth(state)-2, 4)), state, w))
 	}
 	out = append(out, items.view(&t.propOff, at, listRoom, w)...)
-	out = append(out, stDim.Render(cut(" ── "+tConvPicked.In(m.lang)+" ── "+proposalWhere(m, sel), w)))
+	out = append(out, stDim.Render(cut(" "+gl().Rule+gl().Rule+" "+tConvPicked.In(m.lang)+" "+gl().Rule+gl().Rule+" "+proposalWhere(m, sel), w)))
 	out = append(out, wrap(sel.Body, "  ", w)...)
 	if len(out) > room {
 		out = out[:room]
@@ -470,7 +469,7 @@ func (m *Model) withConvPane(d *diffView, w, room int) []string {
 	}
 	ph := max(room/3, 4)
 	top := d.lines(m, w, max(room-ph-1, 3))
-	return append(append(top, stDim.Render(strings.Repeat("─", max(w-1, 1)))), m.paneLines(w-1, ph)...)
+	return append(append(top, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), m.paneLines(w-1, ph)...)
 }
 
 // paneProposal is the proposal the pane's a/e/x act on: the first waiting one of the file
@@ -509,7 +508,7 @@ func (m *Model) paneLines(w, room int) []string {
 		return append(out, " "+cut(m.conv.err, w-2))
 	}
 	if p, ok := m.paneProposal(); ok {
-		out = append(out, stDim.Render(cut(" ▶ "+proposalWhere(m, p)+"  "+tConvWaiting.In(m.lang), w)))
+		out = append(out, stDim.Render(cut(" "+gl().Here+" "+proposalWhere(m, p)+"  "+tConvWaiting.In(m.lang), w)))
 		body := wrap(p.Body, "   ", w)
 		if len(body) > max(room/3, 2) {
 			body = body[:max(room/3, 2)]
@@ -534,7 +533,7 @@ func (m *Model) paneLines(w, room int) []string {
 		if len(rest) == 0 {
 			return out
 		}
-		out = append(out, stDim.Render(strings.Repeat("─", max(w-1, 1))))
+		out = append(out, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1))))
 	}
 	return append(out, m.msgLines(rest, w, max(room-len(out), 1), 0)...)
 }

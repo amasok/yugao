@@ -235,10 +235,10 @@ func TestDiffShrinksUnderCursor(t *testing.T) {
 	press(m, "G", "V", "k")
 	small := readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified", Hunks: []readmodel.DiffHunk{{OldStart: 1, OldLines: 1, NewStart: 1, NewLines: 1,
 		Lines: []readmodel.DiffLine{{Kind: "context", Old: 1, New: 1, Text: "1"}}}}}}}
-	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, diff: small})
+	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, diff: small})
 	press(m, "j", "k", "j", "c")
 	_ = screenOf(m)
-	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, diff: readmodel.Diff{}})
+	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, diff: readmodel.Diff{}})
 	press(m, "j", "V", "c", "n", "N", "f", "enter")
 	_ = screenOf(m)
 }

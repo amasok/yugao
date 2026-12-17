@@ -144,7 +144,7 @@ func (m *Model) codeLines(th readmodel.Thread, w int) []string {
 				}
 				mark := "  "
 				if n >= a.Current.StartLine {
-					mark = "▌ "
+					mark = gl().Bar + " "
 				}
 				sign := " "
 				switch l.Kind {
@@ -254,7 +254,7 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		tv.off = max(tv.off-1, 0)
 		return nil
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
-		tv.off = max(tv.off+pageStep(m.room(tv.keys(m)), s), 0)
+		tv.off = max(tv.off+pageStep(m.frameRoom(tv.keys(m)), s), 0)
 		return nil
 	case "home":
 		tv.off = 0

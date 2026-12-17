@@ -228,7 +228,7 @@ func (d *diffState) build(m *Model) {
 			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
 			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
 		case n > 1:
-			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
+			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + own("…") + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
 		}
 		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
@@ -241,7 +241,7 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
-		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " → " + oneLine(f.Path)})
+		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
@@ -341,7 +341,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 			}
 			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
-		return add(nil, shape, true, spread(cut(text, w-ansi.StringWidth(right)-2), right, w-1))
+		return add(nil, shape, true, spread(cut(text, w-cellWidth(right)-2), right, w-1))
 	}
 	var rows []row
 	for i, c := range th.Comments {
@@ -373,7 +373,14 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 		bar := threadIndent + shape.bar()
 		head := bar + draft
 		if len(rows) == 0 {
-			head = spread(cut(head, w-ansi.StringWidth(right)-2), right, w-1)
+			// The thread's id and state on the right give way to the mark of the draft
+			// (who wrote it, not sent) when both do not fit (#209: the diff's panel is
+			// narrower than the screen).
+			r := right
+			if cellWidth(head)+cellWidth(right)+2 > w-1 {
+				r = ""
+			}
+			head = spread(cut(head, w-cellWidth(r)-2), r, w-1)
 		}
 		rows = add(rows, shape, len(rows) == 0, head)
 		for _, line := range wrap(r.Body, bar+"  ", w-1) {
@@ -422,7 +429,7 @@ func (m *Model) diffKeysBase() string {
 func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
-		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
+		head = oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
 	}
 	if j := d.fromSend; j != nil {
 		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
@@ -436,7 +443,7 @@ func (d *diffView) title(m *Model) string {
 
 func (d *diffView) lines(m *Model, w, room int) []string {
 	if m.diffFile() == nil {
-		msg := " 差分を読み込み中…"
+		msg := own(" 差分を読み込み中…")
 		sd := m.shown()
 		switch {
 		case m.gitErr != "":
@@ -451,12 +458,11 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 			msg = " 差分がありません"
 		}
 		d.noteTree(m.treeWidth(w))
-		if d.treeW > 0 {
-			return m.besideTree([]string{msg}, d.treeW, room)
-		}
-		return []string{msg}
+		return m.diffPanels([]string{msg}, w, room)
 	}
 	d.noteTree(m.treeWidth(w))
+	rows := room
+	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
 	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
@@ -484,10 +490,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		}
 		body = append(body, s)
 	}
-	if d.treeW > 0 {
-		return m.besideTree(body, d.treeW, room)
-	}
-	return body
+	return m.diffPanels(body, w, rows)
 }
 
 // under are the rows around the cursor, shown above the input of c or C.
@@ -532,7 +535,7 @@ func (d *diffView) sentRow(r row) bool {
 func renderRow(r row, cursor, selected bool, w int) string {
 	mark := " "
 	if cursor {
-		mark = "▌"
+		mark = gl().Bar
 	}
 	var s string
 	switch r.kind {
@@ -635,7 +638,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	d.build(m)
-	room := m.room(d.keys(m))
+	room := m.diffRoom(max(m.width, 20), m.frameRoom(d.keys(m)))
 	switch s {
 	case "q":
 		m.pop()
@@ -899,7 +902,7 @@ func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 func (fv *filesView) lines(m *Model, w, room int) []string {
 	sd := m.shown()
 	if sd == nil {
-		return []string{" 読み込み中…"}
+		return []string{own(" 読み込み中…")}
 	}
 	// On a screen with room, a file takes 2 lines (#206): its letter and path (from where
 	// it was moved), then dim its counts and its unresolved threads.
@@ -925,7 +928,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		}
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
-			p = oneLine(f.OldPath) + " → " + p
+			p = oneLine(f.OldPath) + " " + gl().RightArrow + " " + p
 		}
 		if tall {
 			return []string{cut("  "+statusLetter(f.Status)+" "+p, w-1), metaLine("    ", w-1, stats, unresolved)}

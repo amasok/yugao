@@ -7,7 +7,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -435,7 +434,7 @@ const navWide = 100
 // navHint is the footer's right side: where H and L go ("" when neither goes anywhere).
 func (m *Model) navHint(w int) string {
 	if w >= navWide {
-		if h := m.navHintOf(false); ansi.StringWidth(h) <= w/2 {
+		if h := m.navHintOf(false); cellWidth(h) <= w/2 {
 			return h
 		}
 	}
@@ -447,16 +446,16 @@ func (m *Model) navHintOf(brief bool) string {
 	var back, fwd string
 	for i := n.pos - 1; i >= 0 && i < len(n.places); i-- {
 		if m.canGo(n.places[i]) {
-			back = "H ← " + m.navLabel(n.places[i], brief)
+			back = "H " + gl().LeftArrow + " " + m.navLabel(n.places[i], brief)
 			break
 		}
 	}
 	if back == "" && m.opt.BackFromOverview {
-		back = "H ← " + tPlaceDash.In(m.lang)
+		back = "H " + gl().LeftArrow + " " + tPlaceDash.In(m.lang)
 	}
 	for i := n.pos + 1; i < len(n.places); i++ {
 		if m.canGo(n.places[i]) {
-			fwd = "L → " + m.navLabel(n.places[i], brief)
+			fwd = "L " + gl().RightArrow + " " + m.navLabel(n.places[i], brief)
 			break
 		}
 	}

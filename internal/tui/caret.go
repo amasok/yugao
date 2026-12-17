@@ -18,10 +18,8 @@ const caretMark = "\x1b_yugao-caret\x1b\\"
 
 // caretBar and caretBlock are the cursors drawn at the end of a one-line input, the
 // terminal's own cursor put on them.
-const (
-	caretBar   = caretMark + "▏"
-	caretBlock = caretMark + "█"
-)
+func caretBar() string   { return caretMark + gl().ThinBar }
+func caretBlock() string { return caretMark + gl().Block }
 
 // newTextarea is a textarea for a comment or a note: the terminal's own cursor is shown
 // where it types (taView), not one it draws.
@@ -29,7 +27,7 @@ func newTextarea() textarea.Model {
 	ta := textarea.New()
 	ta.SetVirtualCursor(false)
 	ta.ShowLineNumbers = false
-	ta.Prompt = "┃ "
+	ta.Prompt = gl().SepFocus + " "
 	ta.MaxHeight = 0
 	ta.MaxWidth = 0
 	ta.CharLimit = 0
@@ -61,13 +59,15 @@ func placeCaret(s string) (string, *tea.Cursor) {
 	}
 	before := s[:i]
 	row := strings.Count(before, "\n")
-	col := ansi.StringWidth(before[strings.LastIndex(before, "\n")+1:])
+	col := cellWidth(before[strings.LastIndex(before, "\n")+1:])
 	return strings.ReplaceAll(s, caretMark, ""), tea.NewCursor(col, row)
 }
 
 // screenView is the view of the drawn screen s: on the alternate screen, the terminal's
 // cursor where caretMark is.
 func screenView(s string) tea.View {
+	// The screen is written as it is drawn: the text from outside keeps its glyphs, which
+	// the widths counted as the terminal draws them (cellWidth, #208).
 	s, c := placeCaret(s)
 	v := tea.NewView(s)
 	v.AltScreen = true

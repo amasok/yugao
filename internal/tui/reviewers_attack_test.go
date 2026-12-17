@@ -55,7 +55,7 @@ func section(screen string) (rows []string, cur int) {
 	cur = -1
 	in := false
 	for _, l := range strings.Split(screen, "\n") {
-		t := strings.TrimRight(l, " ")
+		t := panelText(l) // the screen is in a panel (#209)
 		if strings.Contains(t, "レビューを頼む (") {
 			in = true
 			continue

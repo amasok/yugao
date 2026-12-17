@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -92,7 +91,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
 	if c.filtering {
-		add(" / "+c.filter+caretBar, nil)
+		add(" / "+c.filter+caretBar(), nil)
 	}
 	if l := c.filterLine(); l != "" {
 		add(l, nil)
@@ -124,7 +123,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(stWarn.Render(" "+tRegSkipped.N(c.lang, c.reg.Skipped, c.reg.Skipped, file)), nil)
 	}
 	if !c.regOK && c.regErr == "" {
-		add(" 読み込み中…", nil)
+		add(own(" 読み込み中…"), nil)
 		return items, lines
 	}
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
@@ -257,7 +256,7 @@ func (c *CrossModel) nameWidth(labels map[string]string, w int) int {
 		if lbl == "" {
 			lbl = termsafe.Visible(r.Name)
 		}
-		nw = max(nw, ansi.StringWidth(lbl))
+		nw = max(nw, cellWidth(lbl))
 	}
 	return min(nw, max(w/3, 14))
 }
@@ -330,7 +329,7 @@ func (c *CrossModel) header(w int) string {
 	if n := c.plannedCount(); n > 0 {
 		right += " ・ PR 予定 " + countWord(n)
 	}
-	if rw := ansi.StringWidth(right); w-1-rw-1 >= 24 && ansi.StringWidth(title)+rw+1 > w-1 {
+	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
 	}
 	return spread(title, right, w-1)
@@ -381,10 +380,13 @@ func (c *CrossModel) render() string {
 		return c.renderDash()
 	}
 	keys := c.viewKeys()
-	items, lines := c.layout(w)
-	room := c.room(keys)
-	c.cursor = max(min(c.cursor, len(items)-1), 0)
-	return c.frame(c.header(w), crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w), keys)
+	// The repositories in a panel (#209).
+	body := c.inPanel("", keys, func(w, room int) []string {
+		items, lines := c.layout(w)
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
+		return crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w)
+	})
+	return c.frame(c.header(w), body, keys)
 }
 
 // crossBody is the room lines of the view's body from *off, the row cur (when there is a
@@ -410,11 +412,20 @@ func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []st
 	return t.view(off, at, room, w)
 }
 
+// inPanel is the body of a screen with keys, drawn by draw in the room inside a panel titled
+// title (#209): the panel takes the whole body.
+func (c *CrossModel) inPanel(title, keys string, draw func(w, room int) []string) []string {
+	return inPanel(title, max(c.width, 20), c.room(keys), true, draw)
+}
+
+// panelRoom is how many lines draw gets in c.inPanel with keys.
+func (c *CrossModel) panelRoom(keys string) int { return panelRoom(max(c.width, 20), c.room(keys)) }
+
 // viewKeys are the view's keys; while typing the filter, the ones that work there.
 func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
-		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
 	}
@@ -439,7 +450,7 @@ func (c *CrossModel) fitHereLines(keys string) []string {
 }
 
 func (c *CrossModel) keyLines(keys string) []string {
-	return wrap(keys, " ", max(c.width, 20))
+	return closeStyles(wrap(keyStyled(keys), " ", max(c.width, 20))) // styled as Model.keyLines (#209)
 }
 
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.

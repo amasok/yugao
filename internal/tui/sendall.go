@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -380,18 +379,18 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			return s
 		}
 		if pv.IsPending() {
-			out = append(out, label("送り方", mark("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え", sendModeProposed(*pv))))
+			out = append(out, label("送り方", mark(own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
 			pr := "GitHub の下書きのレビュー: なし (作ります)"
 			if p := pv.PendingReview; p != nil {
 				pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
 				if p.CommitOID != "" {
 					pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
 				}
-				pr += ") → 足します"
+				pr += own(") → 足します")
 			}
 			out = append(out, label("", pr), label("種類", "GitHub で Submit するときに選びます"))
 		} else {
-			out = append(out, label("送り方", mark("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え", sendModeProposed(*pv))))
+			out = append(out, label("送り方", mark(own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
 			out = append(out, label("種類", mark("◉ "+eventText(pv.Event), eventProposed(*pv))+"   v で切り替え"))
 		}
 		warn, plain := proposalUnder(*pv, m.lang)
@@ -412,18 +411,18 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			if p.CommitOID != "" {
 				pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
 			}
-			pr += ") → 足します。Submit は GitHub で"
+			pr += own(") → 足します。Submit は GitHub で")
 		}
-		out = append(out, label("送り方", "◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え"), label("", pr))
+		out = append(out, label("送り方", own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え")), label("", pr))
 	} else {
-		out = append(out, label("送り方", "○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え"))
+		out = append(out, label("送り方", own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え")))
 	}
 	if pv.Push {
-		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+" → 手元 "+shortOID(pv.LocalOID)+
+		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+own(" → 手元 ")+shortOID(pv.LocalOID)+
 			" ("+itoa(len(pv.Commits))+" コミット、fast-forward)"))
 		for _, c := range pv.Commits {
 			if c.Unreviewed {
-				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+"  ← 最後に頼まれたあとのコミット (未レビュー)", w)))
+				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+own("  ← 最後に頼まれたあとのコミット (未レビュー)"), w)))
 				continue
 			}
 			out = append(out, cut("     "+shortOID(c.OID)+"  "+oneLine(c.Subject), w))
@@ -731,7 +730,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	room := max(h-len(head)-2, 1)
 	ss.toff = max(min(ss.toff, len(body)-room), 0)
 	end := min(ss.toff+room, len(body))
-	head = append(head, rule(tSendText.In(m.lang)+" ─ "+shown+" ─ "+tSendTextRange.F(m.lang, min(ss.toff+1, len(body)), end, len(body)), w))
+	head = append(head, rule(tSendText.In(m.lang)+" "+gl().Rule+" "+shown+" "+gl().Rule+" "+tSendTextRange.F(m.lang, min(ss.toff+1, len(body)), end, len(body)), w))
 	// The bar: where the lines on show are among all of them.
 	thumbFrom, thumbTo := 0, room
 	if len(body) > room {
@@ -745,9 +744,9 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		}
 		bar := " "
 		if len(body) > room {
-			bar = stDim.Render("│")
+			bar = stDim.Render(gl().Sep)
 			if i >= thumbFrom && i < thumbTo {
-				bar = "█"
+				bar = gl().Block
 			}
 		}
 		head = append(head, fitStyled(l, w-1)+bar)
@@ -760,10 +759,10 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 
 // fitStyled is s (which may carry styles) cut or padded to w cells.
 func fitStyled(s string, w int) string {
-	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, "…")
+	if cellWidth(s) > w {
+		return truncCells(s, w, gl().Ellipsis)
 	}
-	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
+	return s + strings.Repeat(" ", w-cellWidth(s))
 }
 
 func (ss *sendAllView) lines(m *Model, w, room int) []string {
@@ -777,7 +776,7 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	}
 	notes := ss.noteLines(m, w)
 	if len(notes) > room/3 {
-		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ …"))
+		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ "+gl().Ellipsis))
 	}
 	h := max(room-len(head)-len(notes), 3)
 	if w < navWide {
@@ -809,7 +808,7 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 		if i < len(right) {
 			r = right[i]
 		}
-		out = append(out, fitStyled(l, lw)+stDim.Render(" │ ")+r)
+		out = append(out, fitStyled(l, lw)+stDim.Render(" "+gl().Sep+" ")+r)
 	}
 	return append(out, notes...)
 }
@@ -1030,7 +1029,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 		}
 		v := *pv
 		ss.busy = true
-		m.setStatus("承認しています…")
+		m.setStatus(own("承認しています…"))
 		return func() tea.Msg {
 			_, err := p.ApproveReview(m.ctx, me, v)
 			return reviewApprovedMsg{id: v.ChangeID, err: err}
@@ -1050,7 +1049,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 	}
 	v := *pv
 	ss.busy = true
-	m.setStatus("承認しています…")
+	m.setStatus(own("承認しています…"))
 	return func() tea.Msg {
 		_, err := p.ApproveRespond(m.ctx, me, v)
 		return respApprovedMsg{id: v.ChangeID, err: err}

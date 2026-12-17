@@ -254,7 +254,7 @@ func (t *openspecTab) treeLines(m *Model, w, room int) []string {
 	for i, r := range rows {
 		line := t.rowLine(m, r, w)
 		if i == t.cur && t.focus {
-			line = stDim.Render(cut("▌"+strings.TrimPrefix(ansi.Strip(line), " "), w))
+			line = stDim.Render(cut(gl().Bar+strings.TrimPrefix(ansi.Strip(line), " "), w))
 		}
 		items.add(line)
 	}
@@ -360,7 +360,7 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 			head = append(head, cut(" "+tSpecProgress.F(m.lang, bar(tk.Done, tk.Total, 8), tk.Done, tk.Total, len(tk.Ticked)), w))
 			for i, s := range tk.Ticked {
 				if i == 5 {
-					head = append(head, stDim.Render(cut("   …", w)))
+					head = append(head, stDim.Render(cut(own("   …"), w)))
 					break
 				}
 				head = append(head, cut("  + "+oneLine(s), w))
@@ -372,7 +372,7 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 			body = append(body, stDim.Render(cut(" "+tSpecCut.In(m.lang), w)))
 		}
 	}
-	head = append(head, stDim.Render(strings.Repeat("─", max(w, 1))))
+	head = append(head, stDim.Render(strings.Repeat(gl().Rule, max(w, 1))))
 	bodyRoom := max(room-len(head), 1)
 	t.coff = max(min(t.coff, len(body)-bodyRoom), 0)
 	end := min(t.coff+bodyRoom, len(body))
@@ -401,10 +401,10 @@ func specFromLine(m *Model, f readmodel.OpenspecFile) string {
 // bar is n of total as a bar of width cells.
 func bar(n, total, width int) string {
 	if total <= 0 {
-		return strings.Repeat("□", width)
+		return strings.Repeat(gl().Empty, width)
 	}
 	k := min(n*width/total, width)
-	return strings.Repeat("■", k) + strings.Repeat("□", width-k)
+	return strings.Repeat(gl().Full, k) + strings.Repeat(gl().Empty, width-k)
 }
 
 // openFile reads the file under the cursor (a file only), and gives it the keys.

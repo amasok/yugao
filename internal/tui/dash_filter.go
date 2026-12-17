@@ -444,7 +444,7 @@ func (c *CrossModel) typedLine(w int) string {
 	if strings.HasSuffix(d.input, " ") && s != "" {
 		s += " "
 	}
-	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock, w)
+	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock(), w)
 }
 
 // filterBar is the line of the section's condition (design-dashboard.md 1 章).
@@ -667,19 +667,29 @@ func (c *CrossModel) renderDashPick() string {
 	p := d.pick
 	w := max(c.width, 20)
 	base := c.pickBase()
+	// The columns each in a panel titled with what it picks (#209), the one with the keys
+	// framed in the accent; cw is the room in one.
+	colW := w / 3
+	framed := colW >= panelLeastW
 	cw := max((w-4)/3, 8)
+	if framed {
+		cw = panelInner(colW) - 1 // (the lines' own cell of room left of them)
+	}
 	heads := []i18n.Text{tDashPickRepo, tDashPickTo, tDashPickAuthor}
 	var cols [3][]string
 	for col := range 3 {
-		// The column with the keys has the band of the section shown (#206).
-		h := cut(" "+heads[col].In(c.lang)+" ", cw-1)
-		if col == p.col {
-			h = stSectionOn.Render(h)
+		var lines []string
+		if !framed {
+			// The column with the keys has the band of the section shown (#206).
+			h := cut(" "+heads[col].In(c.lang)+" ", cw-1)
+			if col == p.col {
+				h = stSectionOn.Render(h)
+			}
+			lines = append(lines, h)
 		}
-		lines := []string{h}
 		switch {
 		case p.searching && col == p.col:
-			lines = append(lines, cut("/ "+p.search[col]+caretBlock, cw))
+			lines = append(lines, cut("/ "+p.search[col]+caretBlock(), cw))
 		case p.search[col] != "":
 			lines = append(lines, cut("/ "+p.search[col], cw))
 		case col != 1:
@@ -697,7 +707,7 @@ func (c *CrossModel) renderDashPick() string {
 			if col == 1 || (col == 2 && o.val == "") {
 				mark = "( )"
 				if pickOn(p.f, col, o) {
-					mark = "(●)"
+					mark = "(" + gl().New + ")"
 				}
 			}
 			num := itoa(o.n)
@@ -716,7 +726,21 @@ func (c *CrossModel) renderDashPick() string {
 	var body []string
 	n := max(len(cols[0]), len(cols[1]), len(cols[2]))
 	room := max(c.room(tDashPickKeys.In(c.lang))-2, 3)
-	for i := 0; i < n && i < room; i++ {
+	if framed {
+		room = max(room, 4)
+		for col := range 3 {
+			pw := colW
+			if col == 2 {
+				pw = w - 2*colW
+			}
+			lines := make([]string, len(cols[col]))
+			for i, l := range cols[col] {
+				lines[i] = " " + l
+			}
+			body = besides(body, panel(heads[col].In(c.lang), lines, pw, room, col == p.col))
+		}
+	}
+	for i := 0; i < n && i < room && !framed; i++ {
 		var parts []string
 		for col := range 3 {
 			l := ""
@@ -725,7 +749,7 @@ func (c *CrossModel) renderDashPick() string {
 			}
 			parts = append(parts, fitStyled(" "+l, cw))
 		}
-		body = append(body, strings.Join(parts, "│"))
+		body = append(body, strings.Join(parts, gl().Sep))
 	}
 	var now []readmodel.DashRow
 	for _, r := range base {
@@ -737,7 +761,7 @@ func (c *CrossModel) renderDashPick() string {
 	line := " " + tDashPickRows.N(c.lang, len(now), len(now))
 	for i, r := range now {
 		if i == 3 {
-			line += " …"
+			line += " " + gl().Ellipsis
 			break
 		}
 		num := ""

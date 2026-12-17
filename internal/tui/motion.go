@@ -42,7 +42,7 @@ func (m *Model) motionLine() string {
 	case m.mo.colon:
 		return ":" + m.mo.digits + tHintColon.In(m.lang)
 	case m.mo.prefix != "":
-		return m.mo.prefix + "…  " + motionHints[m.mo.prefix].In(m.lang)
+		return m.mo.prefix + own("…  ") + motionHints[m.mo.prefix].In(m.lang)
 	}
 	return ""
 }

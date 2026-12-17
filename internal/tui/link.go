@@ -50,7 +50,7 @@ func (m *Model) linkLine(w int) string {
 		return ""
 	}
 	p := m.ov.LinkProposal
-	return cut(" 取り込みの案: PR #"+itoa(p.PRNumber)+" ("+oneLine(p.Head)+" → "+oneLine(p.Base)+"・"+oneLine(p.ProposedBy)+"・"+
+	return cut(" 取り込みの案: PR #"+itoa(p.PRNumber)+" ("+oneLine(p.Head)+own(" → ")+oneLine(p.Base)+"・"+oneLine(p.ProposedBy)+"・"+
 		p.ProposedAt.Local().Format("01/02 15:04")+")  B で確かめる", w)
 }
 
@@ -60,7 +60,7 @@ func (m *Model) prepareLink() tea.Cmd {
 		return nil
 	}
 	id, sy := m.ov.ID, m.opt.Sync
-	m.setStatus("PR を読んでいます…")
+	m.setStatus(own("PR を読んでいます…"))
 	return func() tea.Msg {
 		pv, err := sy.PrepareLink(m.ctx, me, id)
 		return linkPrepMsg{id: id, pv: pv, err: err}
@@ -101,11 +101,11 @@ func (lv *linkView) title(m *Model) string {
 	if lv.reasons != nil {
 		where := ""
 		if m.ov != nil && m.ov.LinkProposal != nil {
-			where = " ─ PR #" + itoa(m.ov.LinkProposal.PRNumber)
+			where = " " + gl().Rule + " PR #" + itoa(m.ov.LinkProposal.PRNumber)
 		}
 		return "PR を取り込めません (link_pr)" + where
 	}
-	return "PR を取り込む (link_pr) ─ " + oneLine(lv.pv.Repo) + " #" + itoa(lv.pv.Number)
+	return own("PR を取り込む (link_pr) ─ ") + oneLine(lv.pv.Repo) + " #" + itoa(lv.pv.Number)
 }
 
 func (lv *linkView) keys(*Model) string {
@@ -132,7 +132,7 @@ func (lv *linkView) all(m *Model, w int) []string {
 	out = append(out, cut(label("リポジトリ", oneLine(pv.Repo)), w))
 	// Wrapped, not cut: the whole title is what y approves.
 	out = append(out, wrap(label("PR", "#"+itoa(pv.Number)+"「"+oneLine(pv.Title)+"」"), "            ", w)...)
-	out = append(out, cut(label("ブランチ", oneLine(pv.Head)+" → "+oneLine(pv.Base)), w))
+	out = append(out, cut(label("ブランチ", oneLine(pv.Head)+own(" → ")+oneLine(pv.Base)), w))
 	out = append(out, cut(label("head", shortOID(pv.HeadOID)+" (GitHub の今)"), w))
 	if pv.Pushed {
 		out = append(out, stWarn.Render(cut(label("", "! 案の後に push されています (案 "+shortOID(pv.ProposedOID)+")"), w)))
@@ -156,7 +156,7 @@ func (lv *linkView) blockedLines(m *Model, w int) []string {
 	}
 	if p := m.ov; p != nil && p.LinkProposal != nil {
 		lp := p.LinkProposal
-		out = append(out, cut("  (案: PR #"+itoa(lp.PRNumber)+" "+oneLine(lp.Head)+" → "+oneLine(lp.Base)+"・"+oneLine(lp.ProposedBy)+")", w))
+		out = append(out, cut("  (案: PR #"+itoa(lp.PRNumber)+" "+oneLine(lp.Head)+own(" → ")+oneLine(lp.Base)+"・"+oneLine(lp.ProposedBy)+")", w))
 	}
 	out = append(out, "")
 	// The way out of a proposal that does not open (a send held or failed, a pull request
@@ -186,7 +186,7 @@ func (lv *linkView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		lv.busy = true
-		m.setStatus("承認しています…")
+		m.setStatus(own("承認しています…"))
 		pv, sy := lv.pv, m.opt.Sync
 		return m.track(func() tea.Msg {
 			res, err := sy.ApproveLink(m.ctx, me, pv)

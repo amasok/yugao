@@ -107,7 +107,7 @@ func TestReposScrollStartsOnARow(t *testing.T) {
 	c := reposModel(t, reposOpts(), 100, 20, regOf(names...), nil)
 	rpress(c, "G")
 	s := crossScreen(c)
-	lines := strings.Split(s, "\n")
+	lines := bodyLines(s) // the rows are in a panel (#209)
 	first := ""
 	for _, l := range lines[2:] {
 		if strings.TrimSpace(l) != "" {
@@ -127,6 +127,9 @@ func TestDashApprovalsKeepOneLine(t *testing.T) {
 	c := approvalsModel(t, 160, 40)
 	rpress(c, "p")
 	lines := strings.Split(crossScreen(c), "\n")
+	for i, l := range lines {
+		lines[i] = unframed(l) // the table is in a panel (#209)
+	}
 	at := -1
 	for i, l := range lines {
 		if strings.HasPrefix(l, "▌") {
