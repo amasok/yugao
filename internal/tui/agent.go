@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
@@ -288,12 +287,12 @@ func (t *agentTab) proposalLines(m *Model, w, room int) []string {
 			state = tConvAccepted.In(m.lang)
 		}
 		if tall {
-			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-ansi.StringWidth(state)-2, 4)), state, w),
+			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-cellWidth(state)-2, 4)), state, w),
 				metaLine("    ", w, firstBodyLine(string(p.Body))))
 			continue
 		}
 		line := "  " + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
-		items.add(spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
+		items.add(spread(cut(line, max(w-cellWidth(state)-2, 4)), state, w))
 	}
 	out = append(out, items.view(&t.propOff, at, listRoom, w)...)
 	out = append(out, stDim.Render(cut(" "+gl().Rule+gl().Rule+" "+tConvPicked.In(m.lang)+" "+gl().Rule+gl().Rule+" "+proposalWhere(m, sel), w)))

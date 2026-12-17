@@ -36,7 +36,8 @@ func inASCII(t *testing.T) {
 }
 
 // checkEastAsian fails on a line of the screen wider than w when the glyphs of ambiguous
-// width are two cells, and on any such glyph.
+// width are two cells, and on any such glyph that is not in the data shown (glyphData):
+// yugao's own glyphs are in the ASCII set, the data's are as they are.
 func checkEastAsian(t *testing.T, screen string, w int) {
 	t.Helper()
 	for i, l := range strings.Split(ansi.Strip(screen), "\n") {
@@ -44,13 +45,17 @@ func checkEastAsian(t *testing.T, screen string, w int) {
 			t.Errorf("line %d is %d cells wide (> %d): %q", i, n, w, l)
 		}
 		for _, r := range l {
-			if r > 0x7f && runewidth.IsAmbiguousWidth(r) {
+			if r > 0x7f && runewidth.IsAmbiguousWidth(r) && !strings.ContainsRune(glyphData, r) {
 				t.Errorf("line %d has %q (U+%04X) of ambiguous width: %q", i, r, r, l)
 				break
 			}
 		}
 	}
 }
+
+// glyphData are the glyphs of ambiguous width the data of these tests carries (a comment,
+// a message, a diff): they are shown as they are.
+const glyphData = "●→…─│◆○▶▼·←↑↓"
 
 // glyphThreads are threads with every mark: a new reply, one awaiting the other side, a
 // fix, the agent's and GitHub's comments, a body with the current set's glyphs in it.
@@ -123,40 +128,66 @@ func TestASCIIGlyphsParts(t *testing.T) {
 	if !strings.HasPrefix(ansi.Strip(heavy), "+=") || !strings.HasPrefix(ansi.Strip(round), ".-") {
 		t.Errorf("frames:\n%s\n%s", ansi.Strip(heavy), ansi.Strip(round))
 	}
-	noCurrentGlyph(t, "the selected frame", heavy)
-	noCurrentGlyph(t, "a frame", round)
+	// The body's glyphs are the data's: they stay, the frame's are the set's.
+	body := "● 新しい点 → 直す… ─ 罫線 │ と ◆"
+	if !strings.Contains(ansi.Strip(heavy), body) || !strings.Contains(ansi.Strip(round), body) {
+		t.Errorf("the body is not as it is:\n%s\n%s", ansi.Strip(heavy), ansi.Strip(round))
+	}
+	noCurrentGlyph(t, "the selected frame", strings.ReplaceAll(ansi.Strip(heavy), body, ""))
+	noCurrentGlyph(t, "a frame", strings.ReplaceAll(ansi.Strip(round), body, ""))
 
 	d := diffModel(treeFiles(), ths...)
 	noCurrentGlyph(t, "the tree's edge", strings.Join(d.besideTree([]string{"x", "y"}, 20, 4), "\n"))
 	d.dview.treeFocus = true
 	noCurrentGlyph(t, "the tree's edge with the keys", strings.Join(d.besideTree([]string{"x"}, 20, 4), "\n"))
 
+	// The helpers that lay out a text keep its glyphs (it may come from outside) and put
+	// only theirs (the … where it is cut, a rule) in the set.
 	text := "a … → ● ─ │ ◆"
 	for name, s := range map[string]string{
-		"fit":          fit(text, 40),
-		"fit cut":      fit(text, 6),
-		"cut":          cut(text, 6),
-		"padCells":     padCells(text, 40),
-		"padCells cut": padCells(text, 6),
-		"fitStyled":    fitStyled(text, 6),
-		"spread":       spread(text, text, 60),
-		"rule":         rule(text, 40),
-		"selLine":      selLine("  "+text, 40, true),
-		"sideBySide":   strings.Join(sideBySide([]string{text}, []string{text}, 20, 20, 2), "\n"),
-		"statusMarks":  statusMarks(readmodel.Thread{Status: []string{"new", "waiting", "fixed"}}),
-		"dashTalk":     dashTalk(i18n.Ja, readmodel.DashRow{Kind: readmodel.DashTheirs, ChangeID: "chg_x", States: readmodel.ThreadStateCounts{New: 1, Waiting: 2}, Proposals: 1}),
-		"bars":         shapeDraft.bar() + shapeSent.bar() + shapeProposal.bar(),
-		"renderRow":    renderRow(row{kind: rowInfo, text: text}, true, false, 40),
-		"renderPRow":   renderPRow(prow{kind: prBlock, mark: markAdd, text: text}, true, 40),
-		"bar":          bar(1, 3, 6),
-		"askPicked":    askPicked(),
-		"who":          who(ths[0].Comments[0]) + who(ths[1].Comments[0]) + who(ths[1].Comments[1]),
+		"fit":        fit(text, 40),
+		"cut":        cut(text, 40),
+		"padCells":   padCells(text, 40),
+		"fitStyled":  fitStyled(text, 40),
+		"spread":     spread(text, text, 60),
+		"rule":       rule(text, 40),
+		"selLine":    selLine("  "+text, 40, true),
+		"sideBySide": strings.Join(sideBySide([]string{text}, []string{text}, 30, 30, 2), "\n"),
+		"wrap":       strings.Join(wrap(text, "  ", 40), "\n"),
+		"renderRow":  renderRow(row{kind: rowInfo, text: text}, true, false, 40),
+		"renderPRow": renderPRow(prow{kind: prBlock, mark: markAdd, text: text}, true, 40),
+	} {
+		if !strings.Contains(ansi.Strip(s), text) {
+			t.Errorf("%s did not keep the text as it is: %q", name, ansi.Strip(s))
+		}
+		noCurrentGlyph(t, name, strings.Replace(s, text, "", -1))
+	}
+	for name, s := range map[string]string{
+		"fit cut":       fit(text, 6),
+		"cut cut":       cut(text, 6),
+		"padCells cut":  padCells(text, 6),
+		"fitStyled cut": fitStyled(text, 6),
+	} {
+		// "a … " is 5 cells counted two for …, then the set's "..." does not fit: "a " and
+		// the "...".
+		if p := ansi.Strip(s); !strings.HasPrefix(p, "a") || !strings.Contains(p, "...") || eastAsian.StringWidth(p) > 6 {
+			t.Errorf("%s = %q", name, p)
+		}
+	}
+	for name, s := range map[string]string{
+		"statusMarks": statusMarks(readmodel.Thread{Status: []string{"new", "waiting", "fixed"}}),
+		"dashTalk":    dashTalk(i18n.Ja, readmodel.DashRow{Kind: readmodel.DashTheirs, ChangeID: "chg_x", States: readmodel.ThreadStateCounts{New: 1, Waiting: 2}, Proposals: 1}),
+		"bars":        shapeDraft.bar() + shapeSent.bar() + shapeProposal.bar(),
+		"bar":         bar(1, 3, 6),
+		"askPicked":   askPicked(),
+		"who":         who(ths[0].Comments[0]) + who(ths[1].Comments[0]) + who(ths[1].Comments[1]),
 	} {
 		noCurrentGlyph(t, name, s)
 	}
 }
 
-// Text that is cut keeps to its width in the ASCII set, its … become "..." first.
+// Text that is cut keeps its glyphs, counted two cells each in the ASCII set; the … put
+// where it is cut is the set's "...".
 func TestASCIIGlyphsCut(t *testing.T) {
 	inASCII(t)
 	for _, tc := range []struct {
@@ -164,20 +195,21 @@ func TestASCIIGlyphsCut(t *testing.T) {
 		w    int
 		want string
 	}{
-		{"読み込み中…", 20, "読み込み中..."},
-		{"a → b ─ c", 20, "a > b - c"},
+		{"読み込み中…", 20, "読み込み中…"},
+		{"a → b ─ c", 20, "a → b ─ c"},
 		{"abcdefghij", 6, "abc..."},
-		{"● …", 5, "* ..."},
-		{"● … x", 5, "* ..."},
+		{"● …", 5, "● …"},
+		{"● … x", 6, "● ..."},
+		{"●●●●", 7, "●●..."},
 	} {
 		if got := cut(tc.in, tc.w); got != tc.want {
 			t.Errorf("cut(%q, %d) = %q, want %q", tc.in, tc.w, got, tc.want)
 		}
-		if got := fit(tc.in, tc.w); ansi.StringWidth(got) != tc.w {
-			t.Errorf("fit(%q, %d) is %d wide: %q", tc.in, tc.w, ansi.StringWidth(got), got)
+		if got := fit(tc.in, tc.w); eastAsian.StringWidth(got) != tc.w {
+			t.Errorf("fit(%q, %d) is %d wide: %q", tc.in, tc.w, eastAsian.StringWidth(got), got)
 		}
-		if got := padCells(tc.in, tc.w); ansi.StringWidth(got) != tc.w {
-			t.Errorf("padCells(%q, %d) is %d wide: %q", tc.in, tc.w, ansi.StringWidth(got), got)
+		if got := padCells(tc.in, tc.w); eastAsian.StringWidth(got) != tc.w {
+			t.Errorf("padCells(%q, %d) is %d wide: %q", tc.in, tc.w, eastAsian.StringWidth(got), got)
 		}
 	}
 	// The names of the mark awaiting the other side show the mark the rows show.
@@ -190,9 +222,16 @@ func TestASCIIGlyphsCut(t *testing.T) {
 			t.Errorf("cut(%q) = %q, want %q in it", tc.in, got, tc.want)
 		}
 	}
-	// What is not cut is put in the set one cell for one.
-	if v := screenView("…│●"); v.Content != ".|*" {
+	// The screen is written as it was drawn: the data's glyphs stay.
+	if v := screenView("…│●"); v.Content != "…│●" {
 		t.Errorf("screenView = %q", v.Content)
+	}
+	// The i18n texts are in the set, their arguments (the data) are not.
+	if got := tMarkWaiting.In(i18n.Ja); strings.Contains(got, "…") {
+		t.Errorf("an i18n text keeps its …: %q", got)
+	}
+	if got := tRowUser.F(i18n.En, "● …"); got != "* ● …" {
+		t.Errorf("an i18n text's argument was changed: %q", got)
 	}
 }
 

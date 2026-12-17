@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -257,7 +256,7 @@ func (c *CrossModel) nameWidth(labels map[string]string, w int) int {
 		if lbl == "" {
 			lbl = termsafe.Visible(r.Name)
 		}
-		nw = max(nw, ansi.StringWidth(lbl))
+		nw = max(nw, cellWidth(lbl))
 	}
 	return min(nw, max(w/3, 14))
 }
@@ -330,7 +329,7 @@ func (c *CrossModel) header(w int) string {
 	if n := c.plannedCount(); n > 0 {
 		right += " ・ PR 予定 " + countWord(n)
 	}
-	if rw := ansi.StringWidth(right); w-1-rw-1 >= 24 && ansi.StringWidth(title)+rw+1 > w-1 {
+	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
 	}
 	return spread(title, right, w-1)

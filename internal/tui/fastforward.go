@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -245,5 +244,5 @@ func ffRunLine(r readmodel.FFRun, w int) string {
 
 // wrapText cuts s into lines of at most w cells.
 func wrapText(s string, w int) []string {
-	return strings.Split(ansi.Hardwrap(s, max(w, 10), true), "\n")
+	return strings.Split(hardwrapCells(s, max(w, 10), true), "\n")
 }

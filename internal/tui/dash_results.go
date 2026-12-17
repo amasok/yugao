@@ -7,7 +7,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -506,7 +505,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 	l := c.lang
 	band := func(s string) string {
 		t := cut(" "+gl().Rule+gl().Rule+" "+s+" ", w)
-		return t + strings.Repeat(gl().Rule, max(w-ansi.StringWidth(t), 0))
+		return t + strings.Repeat(gl().Rule, max(w-cellWidth(t), 0))
 	}
 	where := c.repoLabel(r.Key, r.Repo)
 	if r.Number > 0 {
@@ -643,6 +642,6 @@ func dashShown(rows []readmodel.DashRow) int {
 
 // spreadCut is l cut to leave room for r, and r flush right, on w cells.
 func spreadCut(l, r string, w int) string {
-	rw := ansi.StringWidth(r)
+	rw := cellWidth(r)
 	return spread(cut(l, max(w-rw-2, 1)), r, w)
 }

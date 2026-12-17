@@ -357,20 +357,20 @@ func reflow(lines []string, w int) []string {
 			out = append(out, "")
 			continue
 		}
-		if ansi.StringWidth(l) <= w {
+		if cellWidth(l) <= w {
 			out = append(out, l)
 			continue
 		}
 		l = strings.TrimRight(l, " ")
-		if ansi.StringWidth(l) <= w {
+		if cellWidth(l) <= w {
 			out = append(out, l)
 			continue
 		}
-		wrapped := ansi.Hardwrap(ansi.Wrap(l, w, ""), w, true)
+		wrapped := wrapCells(l, w)
 		for i, p := range strings.Split(wrapped, "\n") {
 			if i > 0 {
 				p = "   " + strings.TrimLeft(p, " ")
-				for _, q := range strings.Split(ansi.Hardwrap(p, w, true), "\n") {
+				for _, q := range strings.Split(hardwrapCells(p, w, true), "\n") {
 					out = append(out, q)
 				}
 				continue

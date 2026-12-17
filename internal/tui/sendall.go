@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -760,11 +759,10 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 
 // fitStyled is s (which may carry styles) cut or padded to w cells.
 func fitStyled(s string, w int) string {
-	s = inGlyphs(s)
-	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, gl().Ellipsis)
+	if cellWidth(s) > w {
+		return truncCells(s, w, gl().Ellipsis)
 	}
-	return s + strings.Repeat(" ", w-ansi.StringWidth(s))
+	return s + strings.Repeat(" ", w-cellWidth(s))
 }
 
 func (ss *sendAllView) lines(m *Model, w, room int) []string {

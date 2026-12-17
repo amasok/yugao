@@ -261,7 +261,7 @@ func (rv *responseView) originLines(w int) []string {
 	}
 	// The mark keeps its place on a narrow screen: the code is cut, not the mark.
 	const changed = "(手元の修正で変わった行)"
-	cw := ansi.StringWidth(changed)
+	cw := cellWidth(changed)
 	var out []string
 	for _, l := range o.Lines {
 		mark := "  "
@@ -271,7 +271,7 @@ func (rv *responseView) originLines(w int) []string {
 		text := mark + fmtNum(l.N) + " " + expandTabs(l.Text)
 		if l.Changed {
 			text = cut(text, w-cw-4)
-			text = text + strings.Repeat(" ", max(w-2-cw-ansi.StringWidth(text), 1)) + stWarn.Render(changed)
+			text = text + strings.Repeat(" ", max(w-2-cw-cellWidth(text), 1)) + stWarn.Render(changed)
 		} else {
 			text = cut(text, w-2)
 		}
@@ -524,7 +524,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 		// A title wider than the side (the reply's, with who wrote it and the boxes, on the
 		// wide screen's left) goes on two lines, so that the boxes are not cut off.
 		var rest string
-		if ansi.StringWidth(title) > w-4 {
+		if cellWidth(title) > w-4 {
 			if a, b, ok := strings.Cut(title, " "+gl().Rule+" "); ok {
 				title, rest = a, b
 			}

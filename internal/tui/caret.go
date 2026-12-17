@@ -59,18 +59,15 @@ func placeCaret(s string) (string, *tea.Cursor) {
 	}
 	before := s[:i]
 	row := strings.Count(before, "\n")
-	col := ansi.StringWidth(before[strings.LastIndex(before, "\n")+1:])
+	col := cellWidth(before[strings.LastIndex(before, "\n")+1:])
 	return strings.ReplaceAll(s, caretMark, ""), tea.NewCursor(col, row)
 }
 
 // screenView is the view of the drawn screen s: on the alternate screen, the terminal's
 // cursor where caretMark is.
 func screenView(s string) tea.View {
-	if gl().ascii {
-		// What came through without the set's glyphs (a text not cut to its width): put
-		// in the ASCII set one cell for one, the screen being laid out already (#208).
-		s = glyphCells.Replace(s)
-	}
+	// The screen is written as it is drawn: the text from outside keeps its glyphs, which
+	// the widths counted as the terminal draws them (cellWidth, #208).
 	s, c := placeCaret(s)
 	v := tea.NewView(s)
 	v.AltScreen = true

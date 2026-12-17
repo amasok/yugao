@@ -341,7 +341,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 			}
 			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
-		return add(nil, shape, true, spread(cut(text, w-ansi.StringWidth(right)-2), right, w-1))
+		return add(nil, shape, true, spread(cut(text, w-cellWidth(right)-2), right, w-1))
 	}
 	var rows []row
 	for i, c := range th.Comments {
@@ -373,7 +373,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 		bar := threadIndent + shape.bar()
 		head := bar + draft
 		if len(rows) == 0 {
-			head = spread(cut(head, w-ansi.StringWidth(right)-2), right, w-1)
+			head = spread(cut(head, w-cellWidth(right)-2), right, w-1)
 		}
 		rows = add(rows, shape, len(rows) == 0, head)
 		for _, line := range wrap(r.Body, bar+"  ", w-1) {

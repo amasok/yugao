@@ -11,6 +11,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 	"github.com/mattn/go-runewidth"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -30,8 +31,9 @@ func checkASCIIScreen(t *testing.T, name, screen string, w int) {
 			t.Errorf("%s: line %d is %d cells wide counted East Asian (> %d): %q", name, i, n, w, l)
 		}
 		for _, r := range l {
-			// Combining marks come from the data (the hostile text), not from a glyph of ours.
-			if r > 0x7f && !unicode.IsMark(r) && runewidth.IsAmbiguousWidth(r) {
+			// Combining marks come from the data (the hostile text), not from a glyph of
+			// ours; so do the glyphs of glyphData.
+			if r > 0x7f && !unicode.IsMark(r) && runewidth.IsAmbiguousWidth(r) && !strings.ContainsRune(glyphData, r) {
 				t.Errorf("%s: line %d has %q (U+%04X) of ambiguous width: %q", name, i, r, r, l)
 				break
 			}
@@ -129,8 +131,16 @@ func TestASCIIGlyphsFrameEdgesAlign(t *testing.T) {
 				for _, sel := range []int{0, 1} {
 					for _, tt := range []readmodel.Thread{th, th2} {
 						out, _ := m.boxLines(tt, w-4, sel)
+						// As the terminal counts: a glyph of ambiguous width (the data's,
+						// kept) is two cells on a terminal that gets the ASCII set.
+						width := func(l string) int {
+							if ascii {
+								return eastAsian.StringWidth(ansi.Strip(l))
+							}
+							return ansi.StringWidth(l)
+						}
 						for i, l := range out {
-							if n := ansi.StringWidth(l); n > w-4 {
+							if n := width(l); n > w-4 {
 								t.Errorf("ascii=%v w=%d raw=%v sel=%d line %d is %d wide (> %d): %q", ascii, w, raw, sel, i, n, w-4, ansi.Strip(l))
 							}
 						}
@@ -140,9 +150,9 @@ func TestASCIIGlyphsFrameEdgesAlign(t *testing.T) {
 							p := ansi.Strip(l)
 							switch {
 							case strings.HasPrefix(p, "╭") || strings.HasPrefix(p, "┏") || strings.HasPrefix(p, ".-") || strings.HasPrefix(p, "+="):
-								top = ansi.StringWidth(l)
-							case top > 0 && ansi.StringWidth(l) != top:
-								t.Errorf("ascii=%v w=%d raw=%v sel=%d: line of %d cells in a frame of %d: %q", ascii, w, raw, sel, ansi.StringWidth(l), top, p)
+								top = width(l)
+							case top > 0 && width(l) != top:
+								t.Errorf("ascii=%v w=%d raw=%v sel=%d: line of %d cells in a frame of %d: %q", ascii, w, raw, sel, width(l), top, p)
 							}
 						}
 					}
@@ -153,8 +163,8 @@ func TestASCIIGlyphsFrameEdgesAlign(t *testing.T) {
 	useASCIIGlyphs(false)
 }
 
-// A text with every glyph of the table, cut at every width, never exceeds it and has no glyph of
-// ambiguous width left; fit and padCells give exactly the width.
+// A text with every glyph of the table, cut at every width, never exceeds it counted East
+// Asian; fit and padCells give exactly the width. The glyphs that are kept are the text's.
 func TestASCIIGlyphsEveryGlyphEveryWidth(t *testing.T) {
 	inASCII(t)
 	var all strings.Builder
@@ -165,37 +175,32 @@ func TestASCIIGlyphsEveryGlyphEveryWidth(t *testing.T) {
 	s := all.String() + "日本語…"
 	for w := 0; w <= 60; w++ {
 		for name, got := range map[string]string{"cut": cut(s, w), "fit": fit(s, w), "pad": padCells(s, w)} {
-			if n := ansi.StringWidth(got); n > w {
-				t.Errorf("%s(w=%d) is %d wide: %q", name, w, n, got)
-			}
 			if n := eastAsian.StringWidth(got); n > w {
 				t.Errorf("%s(w=%d) is %d wide counted East Asian: %q", name, w, n, got)
 			}
-			if name != "cut" && ansi.StringWidth(got) != w {
-				t.Errorf("%s(w=%d) is %d wide, want w: %q", name, w, ansi.StringWidth(got), got)
+			if name != "cut" && eastAsian.StringWidth(got) != w {
+				t.Errorf("%s(w=%d) is %d wide, want w: %q", name, w, eastAsian.StringWidth(got), got)
+			}
+			if p := strings.TrimRight(strings.TrimSuffix(strings.TrimRight(got, " "), "..."), " "); !strings.HasPrefix(s, p) {
+				t.Errorf("%s(w=%d) changed the text: %q", name, w, got)
 			}
 		}
-		if got := fitStyled(s, w); ansi.StringWidth(got) > w {
-			t.Errorf("fitStyled(w=%d) is %d wide: %q", w, ansi.StringWidth(got), got)
+		if got := fitStyled(s, w); eastAsian.StringWidth(got) > w {
+			t.Errorf("fitStyled(w=%d) is %d wide: %q", w, eastAsian.StringWidth(got), got)
 		}
 	}
-	// A screen already laid out: one cell for one glyph, no ambiguous glyph left.
-	v := screenView(s).Content
-	if strings.ContainsAny(v, "─│●…") {
-		t.Errorf("screenView left a glyph: %q", v)
-	}
-	if ansi.StringWidth(v) != ansi.StringWidth(strings.NewReplacer("…", ".").Replace(s))-0 && eastAsian.StringWidth(v) > ansi.StringWidth(s)+10 {
-		t.Errorf("screenView widened: %q", v)
+	if v := screenView(s).Content; v != s {
+		t.Errorf("screenView changed the screen: %q", v)
 	}
 }
 
-// fitStyled puts the glyphs in the set before it counts: a short text keeps no glyph of
-// ambiguous width and is as wide as asked.
-func TestASCIIGlyphsFitStyledReplaces(t *testing.T) {
+// fitStyled keeps the text's glyphs and counts them two cells: a short text is as wide as
+// asked, as the terminal counts.
+func TestASCIIGlyphsFitStyledKeeps(t *testing.T) {
 	inASCII(t)
 	got := fitStyled("a→b…●", 12)
-	if strings.ContainsAny(got, "→…●") || !strings.HasPrefix(got, "a>b...*") || ansi.StringWidth(got) != 12 {
-		t.Errorf("fitStyled = %q (%d wide)", got, ansi.StringWidth(got))
+	if !strings.HasPrefix(got, "a→b…●") || eastAsian.StringWidth(got) != 12 {
+		t.Errorf("fitStyled = %q (%d wide)", got, eastAsian.StringWidth(got))
 	}
 }
 
@@ -205,17 +210,26 @@ func TestASCIIGlyphsDefaultIsCurrent(t *testing.T) {
 	if gl().ascii || gl().Round.TopLeft != "╭" || gl().Ellipsis != "…" || gl().Waiting != "…" {
 		t.Errorf("the default set is not the current one: %+v", *gl())
 	}
-	if got := inGlyphs("a…─"); got != "a…─" {
-		t.Errorf("inGlyphs changed the text in the current set: %q", got)
+	if got := tMarkWaiting.In(i18n.Ja); !strings.HasPrefix(got, "…") {
+		t.Errorf("an i18n text changed in the current set: %q", got)
 	}
 	if got := cut("abcdefghij", 6); got != "abcde…" {
 		t.Errorf("cut = %q", got)
 	}
+	if n := cellWidth("a…─"); n != 3 {
+		t.Errorf("cellWidth in the current set = %d", n)
+	}
 	useASCIIGlyphs(true)
-	if got := inGlyphs("a…─"); got != "a...-" {
-		t.Errorf("inGlyphs = %q", got)
+	if got := tMarkWaiting.In(i18n.Ja); !strings.HasPrefix(got, "~") {
+		t.Errorf("an i18n text in the ASCII set: %q", got)
+	}
+	if n := cellWidth("a…─"); n != 5 {
+		t.Errorf("cellWidth in the ASCII set = %d", n)
 	}
 	useASCIIGlyphs(false)
+	if got := tMarkWaiting.In(i18n.Ja); !strings.HasPrefix(got, "…") {
+		t.Errorf("the i18n filter stayed: %q", got)
+	}
 }
 
 // The probe: the answer's X at its edges, a late answer after the time is up, the question

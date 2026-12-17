@@ -149,12 +149,14 @@ func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []
 	if raw {
 		return rawStyle(textOf(body), indent, width)
 	}
-	inner := max(width-ansi.StringWidth(indent), 10)
+	inner := max(width-cellWidth(indent), 10)
 	text, drawn := mdText(m, body, inner, raw)
 	if !drawn {
 		return wrap(text, indent, width)
 	}
-	lines := trimBlank(strings.Split(text, "\n"))
+	// glamour counts a glyph of ambiguous width one cell: kept to inner as the screen
+	// counts it (#208).
+	lines := fitLines(trimBlank(strings.Split(text, "\n")), inner)
 	for i, l := range lines {
 		lines[i] = indent + l
 	}

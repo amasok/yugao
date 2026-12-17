@@ -7,7 +7,6 @@ package tui
 
 import (
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -435,7 +434,7 @@ const navWide = 100
 // navHint is the footer's right side: where H and L go ("" when neither goes anywhere).
 func (m *Model) navHint(w int) string {
 	if w >= navWide {
-		if h := m.navHintOf(false); ansi.StringWidth(h) <= w/2 {
+		if h := m.navHintOf(false); cellWidth(h) <= w/2 {
 			return h
 		}
 	}

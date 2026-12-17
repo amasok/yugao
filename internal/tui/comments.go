@@ -645,11 +645,10 @@ func sideBySide(left, right []string, lw, rw, room int) []string {
 
 // padCells is s (styled) cut or padded to w cells.
 func padCells(s string, w int) string {
-	s = inGlyphs(s)
-	if ansi.StringWidth(s) > w {
-		s = ansi.Truncate(s, w, gl().Ellipsis)
+	if cellWidth(s) > w {
+		s = truncCells(s, w, gl().Ellipsis)
 	}
-	return s + strings.Repeat(" ", max(w-ansi.StringWidth(s), 0))
+	return s + strings.Repeat(" ", max(w-cellWidth(s), 0))
 }
 
 // step moves the cursor to the next (d 1) or previous (d -1) thread that has mark mk ("":

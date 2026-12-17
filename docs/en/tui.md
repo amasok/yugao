@@ -296,6 +296,7 @@ Many of the frames, rules and marks (`╭─╮`, `│`, `●`, `◆`, `→`, `�
 
 - At start, the TUI writes one glyph of ambiguous width and asks the terminal for the cursor position; if the cursor moved two cells, the ASCII set is used. A terminal that does not answer, or does not answer within 2 seconds, keeps the usual glyphs. The screen drawn before the answer is drawn again after it.
 - The environment variable `YUGAO_AMBIGUOUS_WIDTH` decides it instead: `1` for the usual glyphs, `2` for the ASCII set. With either, the terminal is not asked.
+- Only what yugao draws itself goes ASCII (frames, rules, marks, the `...` where text is cut, the glyphs in yugao's own texts). What you review — the code in a diff, comment bodies, PR titles and descriptions, file names — is shown as it is, glyphs included (so a diff that turns `…` into `...` does not look the same on both sides). Its ambiguous-width characters are then counted two cells wide when lines are padded, cut and wrapped, so the frames stay in line.
 
 ## Markdown file preview
 

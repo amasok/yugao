@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -225,7 +224,7 @@ func (c *CrossModel) renderPick() string {
 	}
 	nw := 4
 	for _, cd := range rows {
-		nw = max(nw, ansi.StringWidth(cd.Name))
+		nw = max(nw, cellWidth(cd.Name))
 	}
 	nw = min(nw, 24)
 	var tail []string
