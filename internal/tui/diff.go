@@ -40,17 +40,23 @@ type row struct {
 
 // diffState is the diff screen's place.
 type diffState struct {
-	file     int
-	cursor   int
-	off      int
-	anchor   int // where the range V started (-1: no range)
-	fold     bool
-	tree     bool            // t: the file tree shown under a width of 100 (diff_tree.go)
-	open     map[string]bool // big files opened
-	rows     []row
-	built    string // what rows were made for
-	rowsPath string // the file rows were made of
-	rowsDiff *readmodel.Diff
+	file   int
+	cursor int
+	off    int
+	anchor int // where the range V started (-1: no range)
+	fold   bool
+	tree   bool // t: the file tree shown under a width of 100 (diff_tree.go)
+	// treeFocus: the keys go to the file tree left of the diff (h, ctrl+w h; #205), where
+	// treeCur is the file under its cursor. treeW is the tree's width when the diff was last
+	// drawn (0: not shown), so that h and f go to it only when it is on the screen.
+	treeFocus bool
+	treeCur   int
+	treeW     int
+	open      map[string]bool // big files opened
+	rows      []row
+	built     string // what rows were made for
+	rowsPath  string // the file rows were made of
+	rowsDiff  *readmodel.Diff
 }
 
 // diffView is the diff screen (a view, an underView and an agentView, view.go): its place and the
@@ -380,7 +386,10 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (*diffView) keys(m *Model) string {
+func (d *diffView) keys(m *Model) string {
+	if d.treeFocus {
+		return tTreeKeys.In(m.lang)
+	}
 	if m.convPane {
 		return m.withAsk(tConvPaneKeys.In(m.lang) + "  " + m.diffKeysBase())
 	}
@@ -390,10 +399,15 @@ func (*diffView) keys(m *Model) string {
 func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
 func (m *Model) diffKeysBase() string {
-	if m.dview.rng.mode == app.RangeThread {
-		return "j/k 行  n/N ファイル  f ファイル一覧  R 全体に  esc 戻る"
+	// f goes to the file tree when it is beside the diff, to the full list when not (#205).
+	files := tFilesKeyHint.In(m.lang)
+	if m.dview.treeW > 0 {
+		files = tTreeKeyHint.In(m.lang)
 	}
-	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  f ファイル一覧  z スレッドを畳む"
+	if m.dview.rng.mode == app.RangeThread {
+		return "j/k 行  n/N ファイル  " + files + "  R 全体に  esc 戻る"
+	}
+	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  " + files + "  z スレッドを畳む"
 	if m.dview.fromSend != nil {
 		keys = "H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"
 	}
@@ -436,11 +450,13 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		case sd != nil:
 			msg = " 差分がありません"
 		}
-		if tw := m.treeWidth(w); tw > 0 {
-			return m.besideTree([]string{msg}, tw, room)
+		d.noteTree(m.treeWidth(w))
+		if d.treeW > 0 {
+			return m.besideTree([]string{msg}, d.treeW, room)
 		}
 		return []string{msg}
 	}
+	d.noteTree(m.treeWidth(w))
 	d.build(m)
 	d.off = scrollTo(d.off, d.cursor, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
@@ -456,7 +472,8 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
 		r := d.rows[i]
 		sel := d.anchor >= 0 && i >= lo && i <= hi
-		s := renderRow(r, i == d.cursor, sel, dw)
+		// With the keys on the file tree, its cursor is the one shown (#205).
+		s := renderRow(r, i == d.cursor && !d.treeFocus, sel, dw)
 		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
 			// A line an agent pointed at (design-agent.md): on a purple ground.
 			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
@@ -467,8 +484,8 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		}
 		body = append(body, s)
 	}
-	if tw := m.treeWidth(w); tw > 0 {
-		return m.besideTree(body, tw, room)
+	if d.treeW > 0 {
+		return m.besideTree(body, d.treeW, room)
 	}
 	return body
 }
@@ -590,6 +607,15 @@ func (d *diffState) moveTo(step int) int {
 
 func (d *diffView) key(m *Model, s string) tea.Cmd {
 	sd := m.shown()
+	switch s { // vim's moves between windows (#205), given by Model.motion
+	case "ctrl+w h":
+		s = "h"
+	case "ctrl+w l":
+		s = "l"
+	}
+	if cmd, took := d.treeKey(m, s); took {
+		return cmd
+	}
 	if d.rng.mode == app.RangeThread && (s == "q" || s == "esc") {
 		return m.leaveFixes()
 	}
@@ -680,8 +706,18 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		d.anchor = -1
 		d.build(m)
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+	case "h":
+		// To the file tree left of the diff (#205); with none beside it, f's list.
+		if !d.focusTree(len(sd.Files)) {
+			m.setStatus(tTreeNotShown.In(m.lang))
+		}
+	case "l":
+		// Already on the diff: nothing to do.
 	case "f":
-		m.pushView(&filesView{cur: d.file})
+		// The file tree when it is beside the diff (#205), the full list when it is not.
+		if !d.focusTree(len(sd.Files)) {
+			m.pushView(&filesView{cur: d.file})
+		}
 	case "t":
 		// The file tree (diff_tree.go): always from a width of 100, shown or hidden under it.
 		if max(m.width, 20) >= navWide {
@@ -689,6 +725,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		d.tree = !d.tree
+		if !d.tree {
+			d.treeFocus, d.treeW = false, 0
+		}
 		if d.tree {
 			m.setStatus(tTreeShown.In(m.lang))
 		} else {
