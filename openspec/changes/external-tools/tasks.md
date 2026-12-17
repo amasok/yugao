@@ -23,12 +23,12 @@
 
 ## 3. GitHub の見回り `--reviews` (github・readmodel・app・CLI)
 
-- [ ] 3.1 `internal/github/others.go`: 自分の PR の検索 (`othersSearchQuery`・`othersSearchOrgQuery` の `mine`) だけに `reviews { totalCount } comments { totalCount }` を足す (自分の PR の断片を分ける)。`OtherPull` に数
-- [ ] 3.2 `internal/readmodel/cross.go` の `MinePR` に `reviews`・`comments` (数) を足す (`status --reviews --json` と `get_status` にも出る。文書と golden を直す)
-- [ ] 3.3 `internal/app/events_reviews.go` (新): 純粋な比べ `diffReviews(seen seenSet, cur readmodel.Others) ([]EventLine, seenSet)` (`review_requested`・`pr_opened`・`my_pr_activity`、100 行と `more`。見た PR の組は前の組と今回読めたものを合わせ、外すのはその範囲をすっかり読めたときだけ。`cutOwner`・検索の失敗・100 件に入りきらない範囲は持ち越す。design-reviews.md)、見回り `ReviewsWatch` (`NewGatedOthers` で読む・最初は基準・間隔を `readingQueries` から 1 時間 15 回に収まるまで延ばし `kind: "interval"` の行を 1 行・登録の数が変われば次から合わせ、間隔が変わったときだけ出し直す・`wait` は続く間 1 回・ほかの誤りは標準エラー)
-- [ ] 3.4 `internal/cli/events.go`: `--reviews` (`--follow` なしは 2)・`--interval` (既定 5 分、2〜60 分)。`wire.WithStatusReviews()` と同じ読みの組み立て
-- [ ] 3.5 文書: `docs/cli.md` (始め直したときは `status --reviews --json` を 1 回読む) と英語版
-- [ ] 3.6 テスト: 最初の読みは行を出さない・owner を切った回 / 検索が失敗した回 / 100 件を越えた回のあとに戻った PR を出し直さない・間隔を延ばす (リポジトリ 1 つで 12 分・`interval` の行が 1 行、1 時間の問い合わせが 15 回以下、登録が変わらなければ出し直さない)・頼まれた / 開いた / 増えた・減ったときは出さない・チームの頼み (`to: "team"`)・上限で `wait` と待つ間に問い合わせない・`wait` が続いても 1 行・題の制御文字と改行と 200 バイト・本文を読まない (偽の GitHub に本文の問い合わせが来ない)・問い合わせの回数が `status --reviews` と同じ
+- [x] 3.1 `internal/github/others.go`: 自分の PR の検索 (`othersSearchQuery`・`othersSearchOrgQuery` の `mine`) だけに `reviews { totalCount } comments { totalCount }` を足す (自分の PR の断片を分ける)。`OtherPull` に数
+- [x] 3.2 `internal/readmodel/cross.go` の `MinePR` に `reviews`・`comments` (数) を足す (`status --reviews --json` と `get_status` にも出る。文書と golden を直す)
+- [x] 3.3 `internal/app/events_reviews.go` (新): 純粋な比べ `diffReviews(seen seenSet, cur readmodel.Others) ([]EventLine, seenSet)` (`review_requested`・`pr_opened`・`my_pr_activity`、100 行と `more`。見た PR の組は前の組と今回読めたものを合わせ、外すのはその範囲をすっかり読めたときだけ。`cutOwner`・検索の失敗・100 件に入りきらない範囲は持ち越す。design-reviews.md)、見回り `ReviewsWatch` (`NewGatedOthers` で読む・最初は基準・間隔を `readingQueries` から 1 時間 15 回に収まるまで延ばし `kind: "interval"` の行を 1 行・登録の数が変われば次から合わせ、間隔が変わったときだけ出し直す・`wait` は続く間 1 回・ほかの誤りは標準エラー)
+- [x] 3.4 `internal/cli/events.go`: `--reviews` (`--follow` なしは 2)・`--interval` (既定 5 分、2〜60 分)。`wire.WithStatusReviews()` と同じ読みの組み立て
+- [x] 3.5 文書: `docs/cli.md` (始め直したときは `status --reviews --json` を 1 回読む) と英語版
+- [x] 3.6 テスト: 最初の読みは行を出さない・owner を切った回 / 検索が失敗した回 / 100 件を越えた回のあとに戻った PR を出し直さない・間隔を延ばす (リポジトリ 1 つで 12 分・`interval` の行が 1 行、1 時間の問い合わせが 15 回以下、登録が変わらなければ出し直さない)・頼まれた / 開いた / 増えた・減ったときは出さない・チームの頼み (`to: "team"`)・上限で `wait` と待つ間に問い合わせない・`wait` が続いても 1 行・題の制御文字と改行と 200 バイト・本文を読まない (偽の GitHub に本文の問い合わせが来ない)・問い合わせの回数が `status --reviews` と同じ
 
 ## 4. `yugao tui <どこ>`・`--approvals` (cmd・TUI)
 
