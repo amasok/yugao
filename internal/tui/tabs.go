@@ -190,8 +190,9 @@ func (m *Model) tabCounts() [tabCount]int {
 	return c
 }
 
-// bar is the tabs' heading and the rule under it: the tab on show reversed, the grey tabs
-// dim; under a width of 100 the short headings.
+// bar is the tabs' heading and the rule under it: each tab a pill, the one on show on the
+// accent's ground (reversed with NO_COLOR), the grey tabs dim; under a width of 100 the
+// short headings.
 func (t *tabsView) bar(m *Model, w int) []string {
 	wide := w >= navWide
 	counts := m.tabCounts()
@@ -209,19 +210,22 @@ func (t *tabsView) bar(m *Model, w int) []string {
 				label += itoa(counts[k])
 			}
 		}
+		// Each tab a pill (#209): the one on show on the accent's ground, the grey ones
+		// dim.
+		label = " " + label + " "
 		switch {
 		case k == t.cur:
-			label = stCursor.Render(label)
+			label = th().pillOn.Render(label)
 		case m.tabGrey(k):
-			label = stDim.Render(label)
+			label = th().pillOff.Render(label)
 		}
 		parts = append(parts, label)
 	}
-	sep := " "
+	sep := ""
 	if wide {
-		sep = stDim.Render(" " + gl().Sep + " ")
+		sep = " "
 	}
-	left := " " + strings.Join(parts, sep)
+	left := strings.Join(parts, sep)
 	hint := tTabsHintTiny.In(m.lang)
 	if wide {
 		hint = tTabsHint.In(m.lang)

@@ -67,6 +67,8 @@ type Options struct {
 	Now func() time.Time
 	// Theme is the style Markdown is drawn with (ui.theme).
 	Theme mdrender.Theme
+	// Colors are the screens' colours (ColorsFor, #209), put in use by Run.
+	Colors Colors
 	// Markdown draws the Markdown (nil: a new one).
 	Markdown *mdrender.Renderer
 	// Crumb is put left of every heading when the repository was gone into from the
@@ -213,6 +215,7 @@ func New(ctx context.Context, opt Options) *Model {
 
 // Run runs the TUI on the terminal until the user quits.
 func Run(ctx context.Context, opt Options) error {
+	useColors(opt.Colors)
 	m := New(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(m, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	m.closeWebKeys()

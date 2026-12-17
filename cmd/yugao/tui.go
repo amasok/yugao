@@ -245,6 +245,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		OpenURL:        func(u string) error { return browser.Open(theme.env, u) },
 		EditorRefused:  theme.editorRefused,
 		Theme:          theme.theme,
+		Colors:         tui.ColorsFor(theme.theme, theme.env),
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -287,6 +288,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 	opt := tui.CrossOptions{
 		Lang:           theme.lang,
 		AmbiguousWidth: tui.AmbiguousWidth(theme.env),
+		Colors:         tui.ColorsFor(theme.theme, theme.env),
 		WebKeys:        web,
 		Folder:         cs.Folder,
 		Home:           cs.Home,

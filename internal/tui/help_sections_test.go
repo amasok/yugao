@@ -5,6 +5,8 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -14,6 +16,7 @@ func TestHelpSectionsInOrder(t *testing.T) {
 	t.Parallel()
 	order := func(t *testing.T, s string, want ...string) {
 		t.Helper()
+		s = ansi.Strip(s) // the keys' line is styled (#209)
 		at := -1
 		for _, w := range want {
 			i := strings.Index(s, w)
