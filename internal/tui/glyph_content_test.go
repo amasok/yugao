@@ -174,3 +174,25 @@ func TestGlyphWidths(t *testing.T) {
 		}
 	}
 }
+
+// With the ASCII set, a frame of a big diff whose long lines carry glyphs of ambiguous width
+// allocates about as much as with the current set: the widths read a line only as far as
+// they need and keep nothing of it.
+func TestBigDiffDrawsFastASCII(t *testing.T) {
+	defer useASCIIGlyphs(false)
+	for _, long := range []int{2000, 20000} {
+		var cost [2]uint64
+		for i, ascii := range []bool{false, true} {
+			useASCIIGlyphs(ascii)
+			big := bigDiffModel(4999, strings.Repeat("長いコード… ─ ● ", long), 2001, 2000)
+			const frames = 10
+			for f := 0; f < frames; f++ {
+				cost[i] += drawFrame(big, "j", "j", "ctrl+d").bytes / frames
+			}
+		}
+		t.Logf("a line of %d pieces: a frame allocates %d bytes with the current set, %d with the ASCII set", long, cost[0], cost[1])
+		if cost[1] > cost[0]*3/2+256<<10 {
+			t.Errorf("a line of %d pieces: a frame allocates %d bytes with the ASCII set, %d with the current set", long, cost[1], cost[0])
+		}
+	}
+}

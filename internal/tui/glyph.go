@@ -167,81 +167,96 @@ func useASCIIGlyphs(ascii bool) {
 // use.
 func ambiguousTwo() bool { return gl().ascii }
 
-// cellTok is a piece of a text: one escape sequence or control character (w 0), or one
-// grapheme cluster with the cells it takes.
-type cellTok struct {
-	s string
-	w int
-}
-
-// cellToks cuts s into its pieces, a glyph of ambiguous width counted two cells.
-func cellToks(s string) []cellTok {
-	var out []cellTok
-	var state byte
-	for len(s) > 0 {
-		seq, w, n, st := ansi.DecodeSequence(s, state, nil)
-		state = st
-		if n <= 0 {
-			seq, w, n = s[:1], 0, 1
-		}
-		if w == 1 && seq[0] >= utf8.RuneSelf {
-			if r, _ := utf8.DecodeRuneInString(seq); runewidth.IsAmbiguousWidth(r) {
-				w = 2
-			}
-		}
-		out = append(out, cellTok{s: seq, w: w})
-		s = s[n:]
+// nextCell is the first piece of s: one escape sequence or control character (w 0), or one
+// grapheme cluster with the cells it takes, a glyph of ambiguous width two. n is its
+// length in bytes (at least 1). Nothing is allocated: a screen's lines go through here at
+// every frame.
+func nextCell(s string, state byte) (seq string, w, n int, next byte) {
+	seq, w, n, next = ansi.DecodeSequence(s, state, nil)
+	if n <= 0 {
+		return s[:1], 0, 1, 0
 	}
-	return out
+	if w == 1 && seq[0] >= utf8.RuneSelf {
+		if r, _ := utf8.DecodeRuneInString(seq); runewidth.IsAmbiguousWidth(r) {
+			w = 2
+		}
+	}
+	return seq, w, n, next
 }
 
-// isEscape is whether a piece is an escape sequence (kept where a text is cut, so that its
-// styles are closed).
-func (t cellTok) isEscape() bool {
-	return t.s[0] == ansi.ESC || (len(t.s) > 1 && t.s[0] >= 0x80 && t.s[0] < 0xC0)
+// plainASCII is whether s has no byte outside ASCII: no glyph of ambiguous width, so ansi
+// counts it as the terminal does.
+func plainASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
 }
 
 // cellWidth is how many cells s takes on the terminal, its escape sequences not counted.
 func cellWidth(s string) int {
-	if !ambiguousTwo() {
+	if !ambiguousTwo() || plainASCII(s) {
 		return ansi.StringWidth(s)
 	}
-	n := 0
-	for _, t := range cellToks(s) {
-		n += t.w
+	total := 0
+	var state byte
+	for len(s) > 0 {
+		_, w, n, st := nextCell(s, state)
+		state, total, s = st, total+w, s[n:]
 	}
-	return n
+	return total
 }
 
 // truncCells is s cut to w cells, tail (counted in w) where it was cut: ansi.Truncate,
-// with cellWidth's count.
+// with cellWidth's count. It reads s only as far as w cells, and past the cut it only looks
+// for the escape sequences to keep (the styles closed).
 func truncCells(s string, w int, tail string) string {
-	if !ambiguousTwo() {
+	if !ambiguousTwo() || (plainASCII(s) && plainASCII(tail)) {
 		return ansi.Truncate(s, w, tail)
 	}
-	if cellWidth(s) <= w {
+	if s == "" {
 		return s
 	}
-	w -= cellWidth(tail)
-	if w < 0 {
+	room := w - cellWidth(tail)
+	cut, cur := -1, 0 // cut: where the text kept ends, once it is known to be cut
+	var state byte
+	for i := 0; i < len(s); {
+		_, cw, n, st := nextCell(s[i:], state)
+		state = st
+		if cur+cw > w {
+			if cut < 0 {
+				cut = i
+			}
+			break
+		}
+		cur += cw
+		if cur > room && cut < 0 {
+			cut = i // the piece fits in w but not with the tail
+		}
+		i += n
+		if i == len(s) {
+			return s // all of it fits in w
+		}
+	}
+	if room < 0 {
 		return ""
 	}
 	var b strings.Builder
-	cur, cutOff := 0, false
-	for _, t := range cellToks(s) {
-		if cutOff {
-			if t.isEscape() {
-				b.WriteString(t.s)
-			}
-			continue
+	b.WriteString(s[:cut])
+	b.WriteString(tail)
+	for rest := s[cut:]; ; {
+		j := strings.IndexByte(rest, ansi.ESC)
+		if j < 0 {
+			break
 		}
-		if t.w > 0 && cur+t.w > w {
-			cutOff = true
-			b.WriteString(tail)
-			continue
+		seq, _, n, _ := ansi.DecodeSequence(rest[j:], 0, nil)
+		if n <= 0 {
+			break
 		}
-		cur += t.w
-		b.WriteString(t.s)
+		b.WriteString(seq)
+		rest = rest[j+n:]
 	}
 	return b.String()
 }
@@ -249,32 +264,36 @@ func truncCells(s string, w int, tail string) string {
 // hardwrapCells is s broken into lines of at most w cells, anywhere in a word:
 // ansi.Hardwrap, with cellWidth's count.
 func hardwrapCells(s string, w int, preserveSpace bool) string {
-	if !ambiguousTwo() {
+	if !ambiguousTwo() || plainASCII(s) {
 		return ansi.Hardwrap(s, w, preserveSpace)
 	}
 	if w < 1 {
 		return s
 	}
 	var b strings.Builder
+	b.Grow(len(s) + len(s)/max(w, 1) + 1)
 	cur, forced := 0, false
-	for _, t := range cellToks(s) {
-		if t.s == "\n" {
+	var state byte
+	for len(s) > 0 {
+		seq, cw, n, st := nextCell(s, state)
+		state, s = st, s[n:]
+		if seq == "\n" {
 			b.WriteByte('\n')
 			cur, forced = 0, false
 			continue
 		}
-		if t.w > 0 && cur > 0 && cur+t.w > w {
+		if cw > 0 && cur > 0 && cur+cw > w {
 			b.WriteByte('\n')
 			cur, forced = 0, true
 		}
-		if t.w > 0 && cur == 0 && forced && !preserveSpace && strings.TrimSpace(t.s) == "" {
+		if cw > 0 && cur == 0 && forced && !preserveSpace && strings.TrimSpace(seq) == "" {
 			continue
 		}
-		if t.w > 0 {
+		if cw > 0 {
 			forced = false
 		}
-		b.WriteString(t.s)
-		cur += t.w
+		b.WriteString(seq)
+		cur += cw
 	}
 	return b.String()
 }
