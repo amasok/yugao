@@ -511,6 +511,17 @@ var serialTests = map[string]map[string]string{
 		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
 		"TestPanelLinesAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
 		"TestDashPanelsAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
+		// panel_attack_test.go (#209): the glyphs (useASCIIGlyphs) and the colours (useColors) in use are the process's.
+		"TestPanelAttackAnyWidth":                    "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestPanelAttackBesides":                     "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestDashAttackPanelsAlignEverywhere":        "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestDashAttackCursorRowStaysOnScreen":       "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestDashAttackPanelsBottomOnScreen":         "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestTabsAttackBarWidths":                    "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestKeysAttackWrapKeepsText":                "useColors and useASCIIGlyphs: the process's theme and glyphs (#209)",
+		"TestKeysAttackWrappedLinesCloseTheirStyles": "useColors: the process's theme (#209)",
+		"TestKeysAttackWrappedPieceKeepsStyle":       "useColors: the process's theme (#209)",
+		"TestKeysAttackDashKeysFit":                  "useASCIIGlyphs: the process's set of glyphs (#209)",
 		// glyph_content_attack_test.go: the same.
 		"TestGlyphContentWidthTable":                          "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentCurrentSetIsAnsi":                    "useASCIIGlyphs: the process's set of glyphs",
