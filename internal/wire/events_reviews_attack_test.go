@@ -61,8 +61,7 @@ func kindsOf(ls []readmodel.EventLine) string {
 // startWatch opens the watch (requested 5 minutes) of x's folder and runs it.
 func (x *reviewsFx) startWatch(t *testing.T, state string) *watchFx {
 	t.Helper()
-	opts := append([]Option{WithEnv(tenv(t))}, x.opts(state, x.noKeepAlive())...)
-	watch, err := OpenEventsReviews(ctx, x.folder, 5*time.Minute, opts...)
+	watch, err := OpenEventsReviews(ctx, x.folder, 5*time.Minute, append([]Option{WithEnv(tenv(t))}, x.opts(state, x.noKeepAlive())...)...)
 	if err != nil {
 		t.Fatal(err)
 	}

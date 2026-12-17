@@ -59,6 +59,7 @@ func partialReadings() map[string]func(o *readmodel.Others, all []readmodel.Othe
 // Every kind of line is held back for a PR that comes back after each partial reading,
 // whether the PR was asked of the viewer, only opened, or the viewer's own with counts.
 func TestAttackDiffReviewsComeBackAfterPartialAllKinds(t *testing.T) {
+	t.Parallel()
 	mine := func(r, c int) []readmodel.MinePR {
 		return []readmodel.MinePR{{Scope: "acme/api", Number: 3, Title: "mine", Reviews: r, Comments: c}}
 	}
@@ -89,6 +90,7 @@ func TestAttackDiffReviewsComeBackAfterPartialAllKinds(t *testing.T) {
 
 // A partial reading twice in a row, then back: still not printed again.
 func TestAttackDiffReviewsPartialTwiceThenBack(t *testing.T) {
+	t.Parallel()
 	base := othersOf([]readmodel.OtherPR{otherPR("acme/api", 7, "direct")}, nil, "acme/api")
 	_, seen := diffReviews(newSeenSet(), base)
 	for name, mk := range partialReadings() {
@@ -104,6 +106,7 @@ func TestAttackDiffReviewsPartialTwiceThenBack(t *testing.T) {
 
 // A PR newer than any seen is new even when the range was only partly read.
 func TestAttackDiffReviewsNewerThanSeenIsNewInPartial(t *testing.T) {
+	t.Parallel()
 	_, seen := diffReviews(newSeenSet(), othersOf([]readmodel.OtherPR{otherPR("acme/api", 7, "none")}, nil, "acme/api"))
 	cur := othersOf([]readmodel.OtherPR{otherPR("acme/api", 8, "none")}, nil, "acme/api")
 	cur.DirectMore, cur.Notes = 3, []readmodel.RepoNote{{Kind: readmodel.NoteMore, Scope: "acme/api"}}
@@ -115,6 +118,7 @@ func TestAttackDiffReviewsNewerThanSeenIsNewInPartial(t *testing.T) {
 
 // Fewer reviews or comments print nothing; one more of one kind prints only that kind.
 func TestAttackDiffReviewsDecreaseIsSilent(t *testing.T) {
+	t.Parallel()
 	mk := func(r, c int) readmodel.Others {
 		return othersOf(nil, []readmodel.MinePR{{Scope: "acme/api", Number: 3, Reviews: r, Comments: c}}, "acme/api")
 	}
@@ -135,6 +139,7 @@ func TestAttackDiffReviewsDecreaseIsSilent(t *testing.T) {
 // A PR that closes and one that is opened again with the same number are not told twice
 // within a reading, and an own PR first seen later is only taken in.
 func TestAttackDiffReviewsOwnFirstSeenIsBase(t *testing.T) {
+	t.Parallel()
 	_, seen := diffReviews(newSeenSet(), othersOf(nil, nil, "acme/api"))
 	cur := othersOf(nil, []readmodel.MinePR{{Scope: "acme/api", Number: 3, Reviews: 4, Comments: 9}}, "acme/api")
 	lines, seen := diffReviews(seen, cur)
@@ -149,6 +154,7 @@ func TestAttackDiffReviewsOwnFirstSeenIsBase(t *testing.T) {
 
 // 100 lines of one reading are printed whole; the 101st is only counted.
 func TestAttackDiffReviewsHundredBoundary(t *testing.T) {
+	t.Parallel()
 	for n, want := range map[int]string{99: "", 100: "", 101: "more"} {
 		_, seen := diffReviews(newSeenSet(), othersOf(nil, nil, "acme/api"))
 		var prs []readmodel.OtherPR
@@ -170,6 +176,7 @@ func TestAttackDiffReviewsHundredBoundary(t *testing.T) {
 
 // A hundred lines that are over a hundred in kinds mixed: the more counts them all.
 func TestAttackDiffReviewsMoreCountsEveryKind(t *testing.T) {
+	t.Parallel()
 	_, seen := diffReviews(newSeenSet(), othersOf(nil, []readmodel.MinePR{{Scope: "acme/api", Number: 1}}, "acme/api"))
 	var prs []readmodel.OtherPR
 	for i := 10; i < 10+70; i++ {
@@ -191,6 +198,7 @@ func TestAttackDiffReviewsMoreCountsEveryKind(t *testing.T) {
 
 // What GitHub gives for a title and names is bounded and made of one safe line.
 func TestAttackDiffReviewsTextsHostile(t *testing.T) {
+	t.Parallel()
 	_, seen := diffReviews(newSeenSet(), othersOf(nil, nil, "acme/api"))
 	evil := "a\r\nb\x1b[31m\x1b]0;x\x07‮⁦\U000E0041\x00tail"
 	titles := []string{
@@ -246,6 +254,7 @@ func TestAttackDiffReviewsTextsHostile(t *testing.T) {
 
 // The viewer's own PR's title is bounded in the same way.
 func TestAttackDiffReviewsMyActivityTitleHostile(t *testing.T) {
+	t.Parallel()
 	m := readmodel.MinePR{Scope: "acme/api", Number: 3, Title: termsafe.Text("x\ny\x1b[2J" + strings.Repeat("あ", 300))}
 	_, seen := diffReviews(newSeenSet(), othersOf(nil, []readmodel.MinePR{m}, "acme/api"))
 	m.Comments = 1
@@ -258,6 +267,7 @@ func TestAttackDiffReviewsMyActivityTitleHostile(t *testing.T) {
 // A wait that lasts is one line, and GitHub is not asked while it lasts: one reading per
 // sleep, each sleep as long as GitHub said.
 func TestAttackReviewsWatchWaitLastsOneLineNoReadsInBetween(t *testing.T) {
+	t.Parallel()
 	limited := func() (readmodel.Others, error) {
 		return readmodel.Others{}, &AgentLimitError{RetryAfter: 40 * time.Minute}
 	}
@@ -284,6 +294,7 @@ func TestAttackReviewsWatchWaitLastsOneLineNoReadsInBetween(t *testing.T) {
 
 // A wait shorter than the interval does not shorten the pause.
 func TestAttackReviewsWatchShortWaitKeepsInterval(t *testing.T) {
+	t.Parallel()
 	limited := func() (readmodel.Others, error) { return readmodel.Others{}, &WaitError{RetryAfter: time.Second} }
 	src := &fakeReviewsSource{queries: []int{1}, reads: []func() (readmodel.Others, error){limited}}
 	lines, slept := runWatch(t, src, 2)
@@ -295,6 +306,7 @@ func TestAttackReviewsWatchShortWaitKeepsInterval(t *testing.T) {
 // The interval requested is held within 2 to 60 minutes whatever is given, and a count of
 // queries that fails to load does not stop the watch.
 func TestAttackReviewsWatchRequestedClamped(t *testing.T) {
+	t.Parallel()
 	ok := func() (readmodel.Others, error) { return othersOf(nil, nil, "acme/api"), nil }
 	for in, want := range map[time.Duration]time.Duration{-time.Hour: 2 * time.Minute, 0: 2 * time.Minute, time.Second: 2 * time.Minute, 90 * time.Minute: time.Hour} {
 		src := &fakeReviewsSource{queries: []int{0}, reads: []func() (readmodel.Others, error){ok}}
@@ -312,6 +324,7 @@ func TestAttackReviewsWatchRequestedClamped(t *testing.T) {
 
 // An error of the writer ends the watch with it, even in the middle of a reading's lines.
 func TestAttackReviewsWatchEmitErrorEnds(t *testing.T) {
+	t.Parallel()
 	base := othersOf(nil, nil, "acme/api")
 	var prs []readmodel.OtherPR
 	for i := 1; i <= 5; i++ {
@@ -339,6 +352,7 @@ func TestAttackReviewsWatchEmitErrorEnds(t *testing.T) {
 // A reading that fails (other than the limit) between good ones: a warning once while it
 // lasts, and what was seen before it is kept (nothing printed again).
 func TestAttackReviewsWatchErrorKeepsSeen(t *testing.T) {
+	t.Parallel()
 	good := func() (readmodel.Others, error) {
 		return othersOf([]readmodel.OtherPR{otherPR("acme/api", 7, "direct")}, nil, "acme/api"), nil
 	}
