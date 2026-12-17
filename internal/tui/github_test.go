@@ -106,7 +106,15 @@ func TestHeadBehindOnScreen(t *testing.T) {
 	// The overview's right column folds the line (overviewLines).
 	r.waitFor("GitHub に手元にないコミットがあります。git pull")
 	r.waitFor("を次の場所で:")
-	r.waitFor("/repo\n")
+	// The path ends the line (before the panel's right side, #209).
+	r.waitUntil("the path at the end of a line", screenWait, func(s string) bool {
+		for _, l := range strings.Split(s, "\n") {
+			if strings.HasSuffix(panelText(l), "/repo") {
+				return true
+			}
+		}
+		return false
+	})
 }
 
 // With F there, the head line says to press it, not what to run by hand (design.md 5.2,

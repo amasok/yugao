@@ -116,8 +116,8 @@ func TestAttackListRowsSwitchAtRoom8(t *testing.T) {
 		lines := rowsScreen(t, m.render(), 120, h, fmt.Sprintf("h%d", h))
 		second := 0
 		for _, ln := range lines {
-			p := ansi.Strip(ln)
-			if strings.HasPrefix(p, "                 ") && strings.TrimSpace(p) != "" {
+			p := unframed(ansi.Strip(ln)) // the list is in a panel (#209)
+			if strings.HasPrefix(p, "                 ") && strings.Trim(p, " "+gl().Round.Right) != "" {
 				second++
 			}
 		}
@@ -259,7 +259,7 @@ func TestAttackListPageKeysCountTwoLines(t *testing.T) {
 // listCursorTitle is the number in the title of the row under the cursor.
 func listCursorTitle(t *testing.T, m *Model) int {
 	t.Helper()
-	for _, l := range strings.Split(ansi.Strip(m.render()), "\n") {
+	for _, l := range bodyLines(m.render()) { // the list is in a panel (#209)
 		if strings.HasPrefix(l, "▌") {
 			var n int
 			if i := strings.Index(l, "title "); i >= 0 {

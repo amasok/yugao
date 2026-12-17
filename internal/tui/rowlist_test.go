@@ -173,7 +173,7 @@ func TestReposRowsTakeTwoLinesWithRoom(t *testing.T) {
 	t.Parallel()
 	c := reposModel(t, reposOpts(), 120, 40, regOf("api", "web"), nil)
 	s := crossScreen(c)
-	lines := strings.Split(s, "\n")
+	lines := bodyLines(s) // the rows are in a panel (#209)
 	at := -1
 	for i, l := range lines {
 		if strings.HasPrefix(l, "▌") {

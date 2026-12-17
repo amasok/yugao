@@ -36,6 +36,11 @@ type palette struct {
 	Del    color.Color // a line deleted, an error
 	Warn   color.Color // a warning, a thread
 	Hunk   color.Color // a hunk's heading
+	Author color.Color // the frame of a comment by the pull request's author
+	Agent  color.Color // the frame of the agent's comment, the agent's proposal
+	Other  color.Color // the frame of another person's comment
+	Line   color.Color // the ground of a diff's line an agent pointed at
+	Sent   color.Color // the ground of a comment the screen to send had selected
 }
 
 // The tables (the dark one is the sample's, issue #209's plan A).
@@ -45,14 +50,16 @@ var (
 		Border: lipgloss.Color("#3D3852"), Accent: lipgloss.Color("#A48FFF"), Mark: lipgloss.Color("#F48FC9"),
 		Key: lipgloss.Color("#CFC8E6"), Select: lipgloss.Color("#2B2741"),
 		Add: lipgloss.Color("#7BD8A5"), Del: lipgloss.Color("#FF8C98"), Warn: lipgloss.Color("#F5C26B"),
-		Hunk: lipgloss.Color("#7FB4FF"),
+		Hunk: lipgloss.Color("#7FB4FF"), Author: lipgloss.Color("#C79BFF"), Agent: lipgloss.Color("#6FD3E0"),
+		Other: lipgloss.Color("#C8C3D6"), Line: lipgloss.Color("#3A2A4A"), Sent: lipgloss.Color("#1F2F4F"),
 	}
 	lightPalette = palette{
 		Panel: lipgloss.Color("#F4F2F9"), Fg: lipgloss.Color("#2A2733"), Muted: lipgloss.Color("#6E6880"),
 		Border: lipgloss.Color("#C8C1DC"), Accent: lipgloss.Color("#6A4FD6"), Mark: lipgloss.Color("#C23C86"),
 		Key: lipgloss.Color("#3A3450"), Select: lipgloss.Color("#E4DEF7"),
 		Add: lipgloss.Color("#1E7F4B"), Del: lipgloss.Color("#C4394A"), Warn: lipgloss.Color("#9A6200"),
-		Hunk: lipgloss.Color("#2F6FD0"),
+		Hunk: lipgloss.Color("#2F6FD0"), Author: lipgloss.Color("#8A4FD0"), Agent: lipgloss.Color("#16808E"),
+		Other: lipgloss.Color("#4A4560"), Line: lipgloss.Color("#EBDDF7"), Sent: lipgloss.Color("#DCE8FA"),
 	}
 )
 
@@ -126,7 +133,11 @@ func makeTheme(c Colors) *theme {
 // process's, as the glyphs are (gl).
 var themeNow atomic.Pointer[theme]
 
-func init() { themeNow.Store(makeTheme(Colors{})) }
+func init() {
+	t := makeTheme(Colors{})
+	themeNow.Store(t)
+	setStyles(t)
+}
 
 // th is the theme in use.
 func th() *theme { return themeNow.Load() }
@@ -155,6 +166,25 @@ func setStyles(t *theme) {
 	stRowSel = lipgloss.NewStyle().Background(p.Select)
 	stRowSelHead = stRowSel.Bold(true)
 	stSectionOn = t.pillOn
+	stSendMark = lipgloss.NewStyle().Background(p.Sent)
+	// The diff's tab (diff_tree.go).
+	stProposal = lipgloss.NewStyle().Foreground(p.Agent)
+	stTreeFocus = lipgloss.NewStyle().Foreground(p.Accent).Bold(true)
+	stAgentLine = lipgloss.NewStyle().Background(p.Line).Foreground(p.Fg)
+	// The comments' frames (commentbox.go), by who wrote them, on the panel's ground.
+	tone := func(c color.Color) lipgloss.Style {
+		s := lipgloss.NewStyle().Foreground(c)
+		if !t.noColor {
+			s = s.Background(p.Panel)
+		}
+		return s
+	}
+	toneYou, toneAuthor, toneAgent = tone(p.Add), tone(p.Author), tone(p.Agent)
+	toneDraft, toneOther = tone(p.Warn), tone(p.Other)
+	toneBot = tone(p.Border)
+	if t.noColor {
+		toneBot = toneBot.Faint(true) // as before #209: a bot's frame is dim
+	}
 }
 
 // onPanel is s (styled) on the panel's ground: the ground set again after each reset in s.

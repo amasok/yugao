@@ -86,29 +86,29 @@ func (m *Model) othersKey(s string) tea.Cmd {
 }
 
 func (m *Model) renderOthers() string {
-	w := max(m.width, 20)
 	keys := "j/k 選ぶ  enter レビューを始める  esc やめる"
-	body := []string{" ほかの人の開いた PR (GitHub から読んだもの)"}
-	// On a screen with room, a pull request takes 2 lines (#206): its number and title,
-	// then dim its author and whom it asks.
-	room := max(m.room(keys)-len(body), 1)
-	tall := tallRows(room)
-	var items itemLines
-	for _, pr := range m.others.prs {
-		ask := ""
-		switch pr.Ask {
-		case "direct":
-			ask = "あなたに依頼"
-		case "team":
-			ask = "チームに依頼"
+	// The pull requests in a panel titled with where they come from (#209).
+	body := inPanel("ほかの人の開いた PR (GitHub から読んだもの)", max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
+		// On a screen with room, a pull request takes 2 lines (#206): its number and title,
+		// then dim its author and whom it asks.
+		tall := tallRows(room)
+		var items itemLines
+		for _, pr := range m.others.prs {
+			ask := ""
+			switch pr.Ask {
+			case "direct":
+				ask = "あなたに依頼"
+			case "team":
+				ask = "チームに依頼"
+			}
+			if tall {
+				items.add(cut("   #"+itoa(pr.Number)+"  "+oneLine(pr.Title), w), metaLine("     ", w, oneLine(pr.Author), ask))
+				continue
+			}
+			items.add(cut("   #"+itoa(pr.Number)+"  "+fit(pr.Title, max(w/2, 20))+"  "+fit(pr.Author, 16)+" "+ask, w))
 		}
-		if tall {
-			items.add(cut("   #"+itoa(pr.Number)+"  "+oneLine(pr.Title), w), metaLine("     ", w, oneLine(pr.Author), ask))
-			continue
-		}
-		items.add(cut("   #"+itoa(pr.Number)+"  "+fit(pr.Title, max(w/2, 20))+"  "+fit(pr.Author, 16)+" "+ask, w))
-	}
-	body = append(body, items.view(&m.others.off, m.others.cursor, room, w)...)
+		return items.view(&m.others.off, m.others.cursor, room, w)
+	})
 	return m.frame("ほかの人の PR", body, keys)
 }
 

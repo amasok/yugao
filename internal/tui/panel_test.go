@@ -13,15 +13,50 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// unframed is a line drawn in a panel without the panel's left side and its padding (#209):
-// a line of a list in a panel starts as the list's line did.
+// unframed is a line drawn in a panel without the panel's left side (#209): a line of a
+// list in a panel starts as the list's line did (it brings its own cell of room).
 func unframed(l string) string {
 	for _, left := range []string{glyphsCurrent.Round.Left, glyphsASCII.Round.Left} {
-		if s, ok := strings.CutPrefix(l, left+" "); ok {
+		if s, ok := strings.CutPrefix(l, left); ok {
 			return s
 		}
 	}
 	return l
+}
+
+// panelText is a line of a screen in one panel (styles taken off) without the panel's
+// sides and the spaces before the right one: the line as it was before the panels (#209).
+func panelText(l string) string {
+	l = strings.TrimRight(unframed(ansi.Strip(l)), " ")
+	for _, right := range []string{glyphsCurrent.Round.Right, glyphsASCII.Round.Right} {
+		if s, ok := strings.CutSuffix(l, right); ok {
+			return strings.TrimRight(s, " ")
+		}
+	}
+	return l
+}
+
+// bodyLines are the lines of a screen (styles taken off) unframed, without the panels'
+// top and bottom lines: the body as it was before the panels (#209).
+func bodyLines(screen string) []string {
+	var out []string
+	for _, l := range strings.Split(ansi.Strip(screen), "\n") {
+		if isFrameEdge(l) {
+			continue
+		}
+		out = append(out, unframed(l))
+	}
+	return out
+}
+
+// isFrameEdge reports whether l is a panel's top or bottom line.
+func isFrameEdge(l string) bool {
+	for _, g := range []*glyphSet{glyphsCurrent, glyphsASCII} {
+		if strings.HasPrefix(l, g.Round.TopLeft) || strings.HasPrefix(l, g.Round.BottomLeft) {
+			return true
+		}
+	}
+	return false
 }
 
 // checkFramed fails unless every line of lines takes w cells and starts and ends on the

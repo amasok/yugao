@@ -107,7 +107,7 @@ func TestReposScrollStartsOnARow(t *testing.T) {
 	c := reposModel(t, reposOpts(), 100, 20, regOf(names...), nil)
 	rpress(c, "G")
 	s := crossScreen(c)
-	lines := strings.Split(s, "\n")
+	lines := bodyLines(s) // the rows are in a panel (#209)
 	first := ""
 	for _, l := range lines[2:] {
 		if strings.TrimSpace(l) != "" {

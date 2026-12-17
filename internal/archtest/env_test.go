@@ -511,6 +511,7 @@ var serialTests = map[string]map[string]string{
 		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
 		"TestPanelLinesAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
 		"TestDashPanelsAlign":                 "useASCIIGlyphs: the process's set of glyphs (#209)",
+		"TestScreensPanelsAlign":              "useASCIIGlyphs: the process's set of glyphs (#209)",
 		// panel_attack_test.go (#209): the glyphs (useASCIIGlyphs) and the colours (useColors) in use are the process's.
 		"TestPanelAttackAnyWidth":                    "useASCIIGlyphs: the process's set of glyphs (#209)",
 		"TestPanelAttackBesides":                     "useASCIIGlyphs: the process's set of glyphs (#209)",

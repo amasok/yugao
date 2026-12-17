@@ -961,22 +961,22 @@ func (m *Model) pickKey(s string) tea.Cmd {
 }
 
 func (m *Model) renderPick() string {
-	w := max(m.width, 20)
 	keys := "j/k 選ぶ  enter 始める  esc やめる"
-	body := []string{" 始める PR を選んでください"}
-	// On a screen with room, a pull request takes 2 lines (#206): its number and title,
-	// then dim its branches.
-	room := max(m.room(keys)-len(body), 1)
-	tall := tallRows(room)
-	var items itemLines
-	for _, pr := range m.gh.pick.prs {
-		if tall {
-			items.add(cut("   #"+itoa(pr.Number)+"  "+termsafe.String(pr.Title), w), metaLine("     ", w, oneLine(pr.Head)+own(" → ")+oneLine(pr.Base)))
-			continue
+	// The pull requests in a panel titled with what to do (#209).
+	body := inPanel("始める PR を選んでください", max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
+		// On a screen with room, a pull request takes 2 lines (#206): its number and title,
+		// then dim its branches.
+		tall := tallRows(room)
+		var items itemLines
+		for _, pr := range m.gh.pick.prs {
+			if tall {
+				items.add(cut("   #"+itoa(pr.Number)+"  "+termsafe.String(pr.Title), w), metaLine("     ", w, oneLine(pr.Head)+own(" → ")+oneLine(pr.Base)))
+				continue
+			}
+			items.add(cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+own(" → ")+pr.Base, w))
 		}
-		items.add(cut("   #"+itoa(pr.Number)+"  "+fit(termsafe.String(pr.Title), max(w/2, 20))+"  "+pr.Head+own(" → ")+pr.Base, w))
-	}
-	body = append(body, items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)...)
+		return items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)
+	})
 	return m.frame("PR から始める", body, keys)
 }
 

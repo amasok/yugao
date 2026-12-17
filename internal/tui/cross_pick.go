@@ -182,7 +182,7 @@ func (c *CrossModel) pickRoom() int {
 	if p.truncated {
 		used++
 	}
-	return max(c.room(p.pickKeys())-used, 1)
+	return max(c.panelRoom(p.pickKeys())-used, 1)
 }
 
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
@@ -234,7 +234,19 @@ func (c *CrossModel) renderPick() string {
 	if p.truncated {
 		tail = append(tail, stDim.Render("   直下が多いので 2,000 件だけ見ました"))
 	}
-	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
+	// The candidates in a panel (#209), the lines above them and the notes below in it.
+	head := body
+	return c.frame(header, c.inPanel("", keys, func(w, room int) []string {
+		return c.pickLines(p, rows, head, tail, nw, w, room)
+	}), keys)
+}
+
+// pickLines are the lines of the screen to register: head (the filter, what is going on),
+// the candidates in rows from p.off with the cursor's whole, then tail (notes) under a
+// rule, in room lines of w cells.
+func (c *CrossModel) pickLines(p *regPickState, rows []app.Candidate, head, tail []string, nw, w, room int) []string {
+	body := head
+	room = max(room-len(body)-len(tail)-1, 1)
 	p.cursor = max(min(p.cursor, len(rows)-1), 0)
 	// On a screen with room, a candidate takes 2 lines (#206): the box and its folder, then
 	// dim its GitHub repository and what is known of it.
@@ -278,7 +290,7 @@ func (c *CrossModel) renderPick() string {
 		body = append(body, rule("", w))
 		body = append(body, tail...)
 	}
-	return c.frame(header, body, keys)
+	return body
 }
 
 // migState is the confirmation before migrating the store of name from version have.

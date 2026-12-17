@@ -380,10 +380,13 @@ func (c *CrossModel) render() string {
 		return c.renderDash()
 	}
 	keys := c.viewKeys()
-	items, lines := c.layout(w)
-	room := c.room(keys)
-	c.cursor = max(min(c.cursor, len(items)-1), 0)
-	return c.frame(c.header(w), crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w), keys)
+	// The repositories in a panel (#209).
+	body := c.inPanel("", keys, func(w, room int) []string {
+		items, lines := c.layout(w)
+		c.cursor = max(min(c.cursor, len(items)-1), 0)
+		return crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w)
+	})
+	return c.frame(c.header(w), body, keys)
 }
 
 // crossBody is the room lines of the view's body from *off, the row cur (when there is a
@@ -408,6 +411,15 @@ func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []st
 	}
 	return t.view(off, at, room, w)
 }
+
+// inPanel is the body of a screen with keys, drawn by draw in the room inside a panel titled
+// title (#209): the panel takes the whole body.
+func (c *CrossModel) inPanel(title, keys string, draw func(w, room int) []string) []string {
+	return inPanel(title, max(c.width, 20), c.room(keys), true, draw)
+}
+
+// panelRoom is how many lines draw gets in c.inPanel with keys.
+func (c *CrossModel) panelRoom(keys string) int { return panelRoom(max(c.width, 20), c.room(keys)) }
 
 // viewKeys are the view's keys; while typing the filter, the ones that work there.
 func (c *CrossModel) viewKeys() string {

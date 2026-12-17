@@ -559,9 +559,12 @@ func (c *CrossModel) renderDash() string {
 	}
 	// The sections' line, then the table and the preview each in a panel (#209): the
 	// table's frame in the accent (the keys are on it), its title the count and the order.
+	// With the preview, the table keeps the width it had before the panels (w - pw - 1, the
+	// preview of pw on its right after a rule): the preview's panel gives up the cells of
+	// the frames.
 	pw := 0
 	if c.dashPreviewOn() && w >= 60 {
-		pw = min(max(w*2/5, 30), 56)
+		pw = min(max(w*2/5, 30), 56) - 2
 	}
 	panelW := w - pw
 	lw := panelInner(panelW)
@@ -633,7 +636,7 @@ func (c *CrossModel) renderDash() string {
 	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
 		order = tDashByAsked
 	}
-	left = append(left, stDim.Render(tDashLegend.In(c.lang)))
+	left = append(left, stDim.Render(" "+tDashLegend.In(c.lang)))
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
 	body := append([]string{sections},
 		panel(tDashCount.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)
