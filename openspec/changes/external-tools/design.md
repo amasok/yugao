@@ -85,6 +85,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl   # GitHub の新着も�
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"review_requested","repo":"acme/web","number":318,"title":"Fix header layout","author":"bob","to":"team","team":"acme/frontend","summary":"レビューを頼まれました (チーム)"}
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"my_pr_activity","repo":"acme/api","number":61,"title":"Cap webhook retry","reviews":1,"comments":2,"summary":"自分の PR にレビュー 1・コメント 2"}
 {"v":1,"at":"2026-12-16T09:05:00Z","kind":"wait","retry_after_sec":1800,"summary":"GitHub の読みの上限です。1800 秒待ちます"}
+{"v":1,"at":"2026-12-16T09:00:00Z","kind":"interval","interval_sec":720,"requested_sec":300,"summary":"登録の数から、見回りの間隔を 12 分にします"}
 {"v":1,"cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.4870_c0ffee12.7a7b7c7d7e7f.9","at":"2026-12-16T09:05:00Z","kind":"gap","repo":"acme/api","summary":"古い出来事は消えています。status を読み直してください"}
 ```
 
@@ -191,8 +192,8 @@ design-tui.md 4 章。
 4. **PR を写すキー** (design-tui.md 3 章)
    - A (おすすめ): `y` で `acme/api#42`、`Y` で URL。
    - B: `y` で小さな選びを出し、`r` (`acme/api#42`) か `u` (URL) を選ぶ。
-5. **見回りの間隔と GitHub の読みの上限** (design-reviews.md。合意した「既定 5 分」に関わるので、質問者に確かめる)
-   - A (おすすめ): 既定は 5 分のまま、見回りが上限の半分 (1 時間 15 回) を越えるときは間隔を延ばし、そう出す (リポジトリ 1 つ・owner 1 つで 12 分)。agent の読みの分を残す。
+5. **見回りの間隔と GitHub の読みの上限** (design-reviews.md。2026-12-17 に #197 で質問者が A に決めた。延ばしたことは `kind: "interval"` の JSONL の 1 行で出す)
+   - A (おすすめ・決定): 既定は 5 分のまま、見回りが上限の半分 (1 時間 15 回) を越えるときは間隔を延ばし、そう出す (リポジトリ 1 つ・owner 1 つで 12 分)。agent の読みの分を残す。
    - B: 見回りに、エージェントの読みとは別の上限を設ける (人が動かす入り口として数える)。5 分を保てるが、数える仕組みが 1 つ増える。
    - C: 5 分のまま。見回りだけで上限を越え、`wait` が続き、agent の `sync_reviews`・`get_status` の読みも止まることを docs に書く。
 
