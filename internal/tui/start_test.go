@@ -82,6 +82,37 @@ func TestStartNotFound(t *testing.T) {
 	}
 }
 
+// A store read in part (more open changes than the dashboard reads, or the closed ones cut):
+// a change not among those read is not said to be missing.
+func TestStartNotAmongRead(t *testing.T) {
+	t.Parallel()
+	for _, cut := range []func(*readmodel.CrossRepo){
+		func(r *readmodel.CrossRepo) { r.More = 3 },
+		func(r *readmodel.CrossRepo) {
+			for range 20 {
+				cl := xrow("api", "chg_closed00000000000000001", "user")
+				r.Closed = append(r.Closed, cl)
+			}
+		},
+	} {
+		opt := reposOpts()
+		log := &enterLog{}
+		opt.Enter = log.enter
+		c := NewCross(context.Background(), opt)
+		c.width, c.height = 120, 30
+		api := okRepo("api", xrow("api", "chg_start000000000000000001", "user"))
+		cut(&api)
+		c.Update(regMsg{reg: app.Registration{Repos: regOf("api")}})
+		c.Update(peekMsg{name: "api", repo: api})
+		c.start = &StartAt{Scope: "acme/api", Change: "old-one", Typed: "acme/api:old-one"}
+		_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+		runAll(c, cmd)
+		if !strings.Contains(c.status, "old-one はダッシュボードの読んだ変更にありません") || len(log.got()) != 0 {
+			t.Errorf("status %q, went into %v", c.status, log.got())
+		}
+	}
+}
+
 // A pull request not in a store waits for GitHub's list, and is not found in it.
 func TestStartPRWaitsForGitHub(t *testing.T) {
 	t.Parallel()

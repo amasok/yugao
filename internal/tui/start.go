@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -46,6 +47,8 @@ var (
 	tStartGHErr = i18n.New("GitHub を読めませんでした。読めたら行から開いてください",
 		"GitHub could not be read: open it from its row once it is read")
 	tStartRepoState = i18n.New("%s を開けません: %s", "%s cannot be opened: %s")
+	tStartNotRead   = i18n.New("%s はダッシュボードの読んだ変更にありません (%s。R のリポジトリの管理の一覧から開いてください)",
+		"%s is not among the changes the dashboard read (%s): open it from the list of R, the repositories")
 )
 
 var (
@@ -168,6 +171,11 @@ func (c *CrossModel) resolveStart(s StartAt) (cmd tea.Cmd, done bool) {
 	if s.Number == 0 {
 		if stateBad {
 			c.setErrText(tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
+			return nil, true
+		}
+		if read && (cr.More > 0 || len(cr.Closed) >= review.MaxCrossClosed) {
+			// The dashboard read part of the store only: it may be beyond what was read.
+			c.setErrText(tStartNotRead.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
 			return nil, true
 		}
 		c.setErrText(tStartNoChange.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
