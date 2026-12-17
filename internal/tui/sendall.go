@@ -379,18 +379,18 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			return s
 		}
 		if pv.IsPending() {
-			out = append(out, label("送り方", mark("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え", sendModeProposed(*pv))))
+			out = append(out, label("送り方", mark(own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
 			pr := "GitHub の下書きのレビュー: なし (作ります)"
 			if p := pv.PendingReview; p != nil {
 				pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
 				if p.CommitOID != "" {
 					pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
 				}
-				pr += ") → 足します"
+				pr += own(") → 足します")
 			}
 			out = append(out, label("", pr), label("種類", "GitHub で Submit するときに選びます"))
 		} else {
-			out = append(out, label("送り方", mark("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え", sendModeProposed(*pv))))
+			out = append(out, label("送り方", mark(own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
 			out = append(out, label("種類", mark("◉ "+eventText(pv.Event), eventProposed(*pv))+"   v で切り替え"))
 		}
 		warn, plain := proposalUnder(*pv, m.lang)
@@ -411,18 +411,18 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			if p.CommitOID != "" {
 				pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
 			}
-			pr += ") → 足します。Submit は GitHub で"
+			pr += own(") → 足します。Submit は GitHub で")
 		}
-		out = append(out, label("送り方", "◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え"), label("", pr))
+		out = append(out, label("送り方", own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え")), label("", pr))
 	} else {
-		out = append(out, label("送り方", "○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え"))
+		out = append(out, label("送り方", own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え")))
 	}
 	if pv.Push {
-		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+" → 手元 "+shortOID(pv.LocalOID)+
+		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+own(" → 手元 ")+shortOID(pv.LocalOID)+
 			" ("+itoa(len(pv.Commits))+" コミット、fast-forward)"))
 		for _, c := range pv.Commits {
 			if c.Unreviewed {
-				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+"  ← 最後に頼まれたあとのコミット (未レビュー)", w)))
+				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+own("  ← 最後に頼まれたあとのコミット (未レビュー)"), w)))
 				continue
 			}
 			out = append(out, cut("     "+shortOID(c.OID)+"  "+oneLine(c.Subject), w))
@@ -1029,7 +1029,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 		}
 		v := *pv
 		ss.busy = true
-		m.setStatus("承認しています…")
+		m.setStatus(own("承認しています…"))
 		return func() tea.Msg {
 			_, err := p.ApproveReview(m.ctx, me, v)
 			return reviewApprovedMsg{id: v.ChangeID, err: err}
@@ -1049,7 +1049,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 	}
 	v := *pv
 	ss.busy = true
-	m.setStatus("承認しています…")
+	m.setStatus(own("承認しています…"))
 	return func() tea.Msg {
 		_, err := p.ApproveRespond(m.ctx, me, v)
 		return respApprovedMsg{id: v.ChangeID, err: err}

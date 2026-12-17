@@ -53,6 +53,19 @@ func checkEastAsian(t *testing.T, screen string, w int) {
 	}
 }
 
+// noAmbiguous fails on any glyph of ambiguous width on a screen whose data has none.
+func noAmbiguous(t *testing.T, screen string) {
+	t.Helper()
+	for i, l := range strings.Split(ansi.Strip(screen), "\n") {
+		for _, r := range l {
+			if r > 0x7f && runewidth.IsAmbiguousWidth(r) {
+				t.Errorf("line %d has %q (U+%04X) of ambiguous width: %q", i, r, r, l)
+				break
+			}
+		}
+	}
+}
+
 // glyphData are the glyphs of ambiguous width the data of these tests carries (a comment,
 // a message, a diff): they are shown as they are.
 const glyphData = "●→…─│◆○▶▼·←↑↓"
@@ -76,10 +89,12 @@ func TestASCIIGlyphsMainScreens(t *testing.T) {
 		t.Run(fmt.Sprintf("dashboard %d", w), func(t *testing.T) {
 			c := dashModel(t, w, 30)
 			checkEastAsian(t, c.render(), w)
+			noAmbiguous(t, c.render()) // its data has no such glyph: all are yugao's
 		})
 		t.Run(fmt.Sprintf("list %d", w), func(t *testing.T) {
 			m := listModelOf(w, 30, 12)
 			checkEastAsian(t, m.render(), w)
+			noAmbiguous(t, m.render())
 		})
 		t.Run(fmt.Sprintf("diff and tree %d", w), func(t *testing.T) {
 			m := diffModel(treeFiles(), glyphThreads()...)

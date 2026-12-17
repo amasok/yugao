@@ -701,6 +701,7 @@ const langDefault = "i18n.SetDefaultForTests: texts made in i18n.Default()"
 var serialCalls = []struct{ path, name string }{
 	{i18nPath, "SetDefaultForTests"},
 	{i18nPath, "SetDefault"},
+	{i18nPath, "SetGlyphFilter"}, // the TUI's glyphs (#208), through useASCIIGlyphs in its tests
 	{modulePath + "/internal/gitrepo", "RedirectForTests"},
 }
 

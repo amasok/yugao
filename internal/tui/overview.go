@@ -288,7 +288,7 @@ func (m *Model) overviewLeft(w int) []string {
 	for _, s := range m.stats {
 		add, del = add+s[0], del+s[1]
 	}
-	state := " " + oneLine(ov.Head) + " → " + oneLine(ov.Base)
+	state := " " + oneLine(ov.Head) + own(" → ") + oneLine(ov.Base)
 	if m.diff != nil {
 		state += " ・ +" + itoa(add) + " −" + itoa(del)
 	}
@@ -408,7 +408,7 @@ func (m *Model) overviewRight(w int) []string {
 	case m.gitErr != "":
 		body = append(body, stErr.Render(cut(" git を読めません: "+m.gitErr, w)))
 	case m.diff == nil:
-		body = append(body, " コミットと差分を読み込み中…")
+		body = append(body, own(" コミットと差分を読み込み中…"))
 	}
 	return append(body, m.filesAndThreads(w)...)
 }
@@ -453,7 +453,7 @@ func (m *Model) filesAndThreads(w int) []string {
 			add, del := m.fileStat(i)
 			p := oneLine(f.Path)
 			if f.OldPath != "" {
-				p = oneLine(f.OldPath) + " → " + p
+				p = oneLine(f.OldPath) + own(" → ") + p
 			}
 			files = append(files, "   "+statusLetter(f.Status)+" "+p+"  +"+itoa(add)+" -"+itoa(del))
 		}
@@ -502,10 +502,10 @@ func (m *Model) filesAndThreads(w int) []string {
 func (*overviewView) title(m *Model) string {
 	w := max(m.width, 20)
 	if m.ov == nil {
-		return "読み込み中…"
+		return own("読み込み中…")
 	}
 	ov := m.ov
-	head := oneLine(ov.Head) + " → " + oneLine(ov.Base)
+	head := oneLine(ov.Head) + own(" → ") + oneLine(ov.Base)
 	if m.opt.LocalBaseMark != "" {
 		head += " (" + m.opt.LocalBaseMark + ")"
 	}

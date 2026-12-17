@@ -156,6 +156,16 @@ func useASCIIGlyphs(ascii bool) {
 	i18n.SetGlyphFilter(nil)
 }
 
+// own is s, a text of yugao's own written in the code (one not moved to i18n yet), with its
+// glyphs in the set in use: never pass it a text from outside. TestNoGlyphLiterals finds
+// a glyph of ambiguous width written in the code without it.
+func own(s string) string {
+	if !gl().ascii {
+		return s
+	}
+	return glyphText.Replace(s)
+}
+
 // The widths (#208). Only yugao's own glyphs are put in the ASCII set; what comes from
 // outside (a diff, a comment, a title, a path) is shown as it is, its glyphs of ambiguous
 // width (… → ● ─) too: a review shows the text it reviews. So while the ASCII set is in

@@ -885,7 +885,7 @@ func (c *CrossModel) localMark(r readmodel.OwnerRepo) string {
 	case l.Local == readmodel.LocalUnreadable:
 		return tGhLocalBad.In(c.lang)
 	}
-	return "—"
+	return own("—")
 }
 
 func (c *CrossModel) renderGh() string {
@@ -973,7 +973,7 @@ func (c *CrossModel) renderGh() string {
 		}
 		mark := c.localMark(r)
 		var tags []string
-		if mark == "—" {
+		if mark == own("—") {
 			if g.noSize {
 				tags = append(tags, tGhSizeUnknown.In(c.lang))
 			} else {

@@ -360,7 +360,7 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 			head = append(head, cut(" "+tSpecProgress.F(m.lang, bar(tk.Done, tk.Total, 8), tk.Done, tk.Total, len(tk.Ticked)), w))
 			for i, s := range tk.Ticked {
 				if i == 5 {
-					head = append(head, stDim.Render(cut("   …", w)))
+					head = append(head, stDim.Render(cut(own("   …"), w)))
 					break
 				}
 				head = append(head, cut("  + "+oneLine(s), w))

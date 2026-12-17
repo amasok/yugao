@@ -56,7 +56,7 @@ func (m *Model) rangeKey() string {
 	if m.ov == nil || !m.inRange() {
 		return ""
 	}
-	k := m.dview.rng.mode + "/" + m.ov.BaseOID + "…" + m.ov.HeadOID
+	k := m.dview.rng.mode + "/" + m.ov.BaseOID + own("…") + m.ov.HeadOID
 	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		k += "/" + m.ov.ReviewedOID
@@ -232,14 +232,14 @@ func (m *Model) rangeTitle() string {
 		if d := m.dview.rng.diff; d != nil {
 			from = d.BaseOID
 		}
-		return "範囲: [前回から] " + shortOID(from) + "…" + shortOID(ov.HeadOID)
+		return "範囲: [前回から] " + shortOID(from) + own("…") + shortOID(ov.HeadOID)
 	case app.RangeThread:
 		if th := m.findThread(m.dview.rng.thread); th != nil && theirsThread(*th) {
 			return "範囲: [スレッドのあと " + short(m.dview.rng.thread) + "] (esc で戻る)"
 		}
 		return "範囲: [修正コミット " + short(m.dview.rng.thread) + "] (esc で戻る)"
 	}
-	return "範囲: [全体] " + shortOID(ov.BaseOID) + "…" + shortOID(ov.HeadOID)
+	return "範囲: [全体] " + shortOID(ov.BaseOID) + own("…") + shortOID(ov.HeadOID)
 }
 
 // sinceNarrowed reports whether the diff screen shows less than the whole change on the
@@ -315,7 +315,7 @@ func (m *Model) refreshThen(after func(*Model) tea.Cmd) tea.Cmd {
 		}
 		return cmd
 	}
-	m.setStatus("読み直しています…")
+	m.setStatus(own("読み直しています…"))
 	rv := m.opt.Review
 	return func() tea.Msg {
 		ws, err := rv.Refresh(m.ctx, me, id)
@@ -329,7 +329,7 @@ func (m *Model) refreshed(msg refreshedMsg) tea.Cmd {
 		m.setErr(msg.err)
 	case len(msg.warnings) > 0:
 		// A warning quotes a commit's trailer, which anyone could have written.
-		s := "読み直しました ─ ⚠ " + termsafe.String(msg.warnings[0])
+		s := own("読み直しました ─ ⚠ ") + termsafe.String(msg.warnings[0])
 		if len(msg.warnings) > 1 {
 			s += " (ほか " + itoa(len(msg.warnings)-1) + " 件)"
 		}

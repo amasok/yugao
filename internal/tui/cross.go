@@ -915,9 +915,9 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.migrating = req.migrate
 	label := c.repoLabel(req.name, "")
 	if req.migrate {
-		c.opening = label + " を移しています…"
+		c.opening = label + own(" を移しています…")
 	} else {
-		c.opening = label + " を開いています…"
+		c.opening = label + own(" を開いています…")
 	}
 	if !c.idle() {
 		c.waitIn = &req

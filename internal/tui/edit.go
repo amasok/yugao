@@ -60,7 +60,7 @@ func (m *Model) prepareEdit() tea.Cmd {
 		ev.reads++
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus("GitHub から題と本文を読んでいます…")
+	m.setStatus(own("GitHub から題と本文を読んでいます…"))
 	return func() tea.Msg {
 		pv, err := p.PrepareEdit(m.ctx, me, id)
 		return editPrepMsg{id: id, pv: pv, err: err}
@@ -103,11 +103,11 @@ func (ev *editView) title(m *Model) string {
 	}
 	switch {
 	case ev.blocked != nil:
-		return "題と本文の書き換えを開けません ─ " + where
+		return own("題と本文の書き換えを開けません ─ ") + where
 	case ev.pv.Reapprove:
-		return "題と本文の書き換え (承認し直す) ─ " + where
+		return own("題と本文の書き換え (承認し直す) ─ ") + where
 	}
-	return "題と本文の書き換え ─ " + where
+	return own("題と本文の書き換え ─ ") + where
 }
 
 func (ev *editView) keys(*Model) string {
@@ -186,10 +186,10 @@ func (ev *editView) all(m *Model, w int) []string {
 	}
 	out = append(out, "")
 	if pv.SetBody && pv.Markers > 0 {
-		out = append(out, cut(" ⓘ yugao の印 "+itoa(pv.Markers)+" つを引き継ぎます", w))
+		out = append(out, cut(own(" ⓘ yugao の印 ")+itoa(pv.Markers)+" つを引き継ぎます", w))
 	}
 	if pv.SetBody && pv.CRLF {
-		out = append(out, cut(" ⓘ GitHub の本文の改行 (CRLF) は LF で送ります", w))
+		out = append(out, cut(own(" ⓘ GitHub の本文の改行 (CRLF) は LF で送ります"), w))
 	}
 	if pv.Unchanged {
 		out = append(out, cut(" 変わっていません (e で題と本文を書くと、案になります)", w))
@@ -217,7 +217,7 @@ func (ev *editView) blockedLines(m *Model, w int) []string {
 	if !ev.blocked.Moved || ov.PR == nil || !ov.PR.External {
 		return out
 	}
-	out = append(out, "", rule("今の GitHub → 案", w))
+	out = append(out, "", rule(own("今の GitHub → 案"), w))
 	if e.SetTitle {
 		for _, s := range wrap(" 題 − "+oneLine(ov.PR.Title), "      ", w) {
 			out = append(out, stDel.Render(s))
@@ -316,7 +316,7 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		ev.busy = true
-		m.setStatus("承認しています…")
+		m.setStatus(own("承認しています…"))
 		p := m.opt.Publish
 		return func() tea.Msg {
 			_, err := p.ApproveEdit(m.ctx, me, pv)
@@ -401,7 +401,7 @@ func (m *Model) gotEditApproved(msg editApprovedMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus("承認しました。題と本文を書き換えています…")
+	m.setStatus(own("承認しました。題と本文を書き換えています…"))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -429,5 +429,5 @@ func (m *Model) editLine(w int) string {
 	if e.Stale {
 		s += " ・ 案の後に GitHub で変わりました"
 	}
-	return cut(s+" — E で確かめる", w)
+	return cut(s+own(" — E で確かめる"), w)
 }

@@ -123,7 +123,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(stWarn.Render(" "+tRegSkipped.N(c.lang, c.reg.Skipped, c.reg.Skipped, file)), nil)
 	}
 	if !c.regOK && c.regErr == "" {
-		add(" 読み込み中…", nil)
+		add(own(" 読み込み中…"), nil)
 		return items, lines
 	}
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
@@ -413,7 +413,7 @@ func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []st
 func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
-		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
 	}

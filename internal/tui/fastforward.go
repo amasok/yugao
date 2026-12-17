@@ -42,7 +42,7 @@ func (m *Model) openFastForward(note string) tea.Cmd {
 		return nil
 	}
 	id, f := m.ov.ID, m.opt.FastForward
-	m.setStatus("GitHub に問い合わせています…")
+	m.setStatus(own("GitHub に問い合わせています…"))
 	return func() tea.Msg {
 		pv, err := f.PrepareFastForward(m.ctx, me, id)
 		return ffPrepMsg{id: id, pv: pv, err: err, note: note}
@@ -116,7 +116,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 }
 
 func (fs *ffView) title(*Model) string {
-	return "GitHub のコミットを取り込む (早送り) ─ " + oneLine(fs.pv.Branch) + " (" + oneLine(fs.pv.Repo) + " PR #" + itoa(fs.pv.PRNumber) + ")"
+	return own("GitHub のコミットを取り込む (早送り) ─ ") + oneLine(fs.pv.Branch) + " (" + oneLine(fs.pv.Repo) + " PR #" + itoa(fs.pv.PRNumber) + ")"
 }
 
 func (fs *ffView) keys(*Model) string {
@@ -147,7 +147,7 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		fs.busy = true
-		m.setStatus("GitHub のコミットを取り込んでいます…")
+		m.setStatus(own("GitHub のコミットを取り込んでいます…"))
 		pv, f := fs.pv, m.opt.FastForward
 		return func() tea.Msg {
 			res, err := f.RunFastForward(m.ctx, me, pv)
@@ -174,7 +174,7 @@ func (fs *ffView) all(w int) []string {
 	}
 	n := len(pv.Commits) + pv.More
 	out = append(out, rule("取り込むコミット ("+itoa(n)+")", w))
-	out = append(out, label("手元", shortOID(pv.LocalOID)+" → GitHub "+shortOID(pv.RemoteOID)))
+	out = append(out, label("手元", shortOID(pv.LocalOID)+own(" → GitHub ")+shortOID(pv.RemoteOID)))
 	for _, c := range pv.Commits {
 		who := stDim.Render("(GitHub の人でない)")
 		if c.Author != "" {
