@@ -180,3 +180,41 @@ func TestThreadViewStepComments(t *testing.T) {
 		t.Errorf("p: sel %d", v.sel)
 	}
 }
+
+// The tab draws a thread's first comments up to tabThreadBytes and a line for the rest
+// (the thread screen draws them all); n goes past the last one drawn to the next thread.
+func TestCommentsTabCapsAThread(t *testing.T) {
+	t.Parallel()
+	at := time.Now()
+	big := comThread("th_bigs0000001", 3, me, "start", at, "unreplied")
+	for i := range 10 {
+		big.Comments = append(big.Comments, ghComment(fmt.Sprintf("cm_%d", i), "bob", fmt.Sprintf("BODY%d ", i)+strings.Repeat("x ", 40<<10), at, readmodel.CommentGitHub{}))
+	}
+	next := comThread("th_next0000002", 4, me, "next", at, "unreplied")
+	m, _, _ := comModel(t, 100, 30, big, next)
+	m.raw = true
+	v := viewOf[*commentsTab](m)
+	th := *m.findThread(big.ID)
+	n := tabCommentCount(th)
+	if n < 2 || n >= len(th.Comments) {
+		t.Fatalf("tabCommentCount = %d of %d", n, len(th.Comments))
+	}
+	ls, _ := v.entryLines(m, comEntry{th: &th}, 100, false)
+	all := ansi.Strip(strings.Join(ls, "\n"))
+	rest := len(th.Comments) - n
+	if !strings.Contains(all, fmt.Sprintf("ほか %d 件", rest)) || strings.Contains(all, fmt.Sprintf("BODY%d", n-1)) {
+		t.Errorf("the rest: %d drawn, note %v", n, strings.Contains(all, fmt.Sprintf("ほか %d 件", rest)))
+	}
+	_ = comScreen(m)
+	for i := 0; i < 2000 && v.sel == big.ID; i++ {
+		press(m, "n")
+		_ = comScreen(m)
+	}
+	if v.sel != next.ID {
+		t.Errorf("n did not leave the capped thread: %s %d", v.sel, v.ccur)
+	}
+	// The thread screen has them all.
+	if all := ansi.Strip(strings.Join(m.threadLines(th, 100), "\n")); !strings.Contains(all, "BODY9") {
+		t.Error("the thread screen does not draw every comment")
+	}
+}

@@ -89,6 +89,7 @@ func TestAttackCommentsTabEveryLineSeenByNandP(t *testing.T) {
 					}
 				}
 				seen = map[string]bool{}
+				look() // the end, in sight where n stopped
 				for i := 0; i < 3000; i++ {
 					before := fmt.Sprint(v.sel, v.ccur, v.top, v.topLine)
 					press(m, "p")
@@ -191,7 +192,7 @@ func TestAttackCommentsTabRandomWalk(t *testing.T) {
 // room shows that thread's row (▶) and the top of its comment, not the comment's tail.
 func TestAttackCommentsTabThreadMoveOntoLongComment(t *testing.T) {
 	t.Parallel()
-	for _, keys := range [][]string{{"j", "k"}, {"G", "home"}, {"j", "j", "home"}, {"G", "k"}, {"ctrl+d", "ctrl+u"}} {
+	for _, keys := range [][]string{{"j", "k"}, {"G", "home"}, {"j", "j", "home"}, {"G", "k", "k"}, {"ctrl+d", "ctrl+u"}} {
 		t.Run(strings.Join(keys, ","), func(t *testing.T) {
 			m, _, _ := comModel(t, 80, 24, atkThread(0, 60), atkThread(1, 2), atkThread(2, 2))
 			m.raw = true

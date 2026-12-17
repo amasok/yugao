@@ -38,6 +38,12 @@ type commentsTab struct {
 	// As last drawn: the room, and whether the comment selected goes on above or below it.
 	room         int
 	above, below bool
+	// snap: the selection moved; the next draw shows its start (-1: j/k/n and the like) or
+	// its end (1: p up onto a comment above), whatever the scroll was.
+	snap int
+	// drawnSel is the cursor's thread as last drawn: another one (a key, or the threads
+	// read again without it) shows its start like snap -1.
+	drawnSel string
 }
 
 // showsMD: the comments are drawn as Markdown (#204).
@@ -335,7 +341,7 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 			k++
 		}
 	}
-	c.ccur = max(min(c.ccur, commentCount(*entries[ce].th)-1), 0)
+	c.ccur = max(min(c.ccur, c.shownCount(*entries[ce].th)-1), 0)
 	drawn := map[int][]string{}
 	get := func(i int) []string {
 		if ls, ok := drawn[i]; ok {
@@ -362,8 +368,10 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 	c.top = max(min(c.top, len(entries)-1), 0)
 	var p int
 	switch {
-	case c.top > ce:
-		p = far
+	case c.snap > 0:
+		p = far // p onto the last comment of the thread above: its end in sight
+	case c.snap < 0 || c.top > ce || c.sel != c.drawnSel:
+		p = -far // onto the thread: its row and the comment's start in sight
 	case c.top == ce:
 		p = c.topLine
 	default:
@@ -416,7 +424,7 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 			out = collect()
 		}
 	}
-	c.room, c.above, c.below = room, rs < p, re > p+room
+	c.room, c.above, c.below, c.snap, c.drawnSel = room, rs < p, re > p+room, 0, c.sel
 	return out
 }
 
@@ -441,7 +449,7 @@ func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]strin
 	if cur {
 		sel = c.ccur
 	}
-	boxes, spans := m.boxLines(*e.th, w-3, sel)
+	boxes, spans := m.boxLinesUpTo(*e.th, w-3, sel, c.shownCount(*e.th))
 	for i := range spans {
 		spans[i][0] += len(out)
 		spans[i][1] += len(out)
@@ -451,6 +459,9 @@ func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]strin
 	}
 	return append(out, ""), spans
 }
+
+// shownCount is how many of th's comments the tab draws (and n/p go through).
+func (*commentsTab) shownCount(th readmodel.Thread) int { return tabCommentCount(th) }
 
 // stepComment selects the next (d 1) or previous (d -1) comment, across the threads; a
 // comment taller than the room is scrolled through by half a room first.
@@ -466,7 +477,7 @@ func (c *commentsTab) stepComment(m *Model, ths []*readmodel.Thread, d int) {
 	}
 	c.above, c.below = false, false
 	switch {
-	case d > 0 && c.ccur+1 < commentCount(*ths[c.cur]):
+	case d > 0 && c.ccur+1 < c.shownCount(*ths[c.cur]):
 		c.ccur++
 	case d > 0 && c.cur+1 < len(ths):
 		c.cur, c.ccur = c.cur+1, 0
@@ -474,7 +485,8 @@ func (c *commentsTab) stepComment(m *Model, ths []*readmodel.Thread, d int) {
 		c.ccur--
 	case d < 0 && c.cur > 0:
 		c.cur--
-		c.ccur = max(commentCount(*ths[c.cur])-1, 0)
+		c.ccur = max(c.shownCount(*ths[c.cur])-1, 0)
+		c.snap = 1
 	default:
 		m.setStatus(tComNoNext.In(m.lang))
 	}
@@ -614,7 +626,7 @@ func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 	for i := c.cur + d; i >= 0 && i < len(ths); i += d {
 		if mk == "" || hasMark(*ths[i], mk) {
 			c.cur, c.sel = i, ths[i].ID
-			c.ccur, c.above, c.below = 0, false, false
+			c.ccur, c.above, c.below, c.snap = 0, false, false, -1
 			return
 		}
 	}
@@ -627,13 +639,16 @@ var filters = append([]review.StatusMark{""}, review.StatusMarks...)
 func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	ths := c.order(m)
 	c.settle(ths)
+	if s != "n" && s != "p" {
+		c.snap = -1 // any key but n/p: the selection's start (with its thread's row) in sight
+	}
 	move := func(i int) {
 		if len(ths) == 0 {
 			return
 		}
 		c.cur = max(min(i, len(ths)-1), 0)
 		c.sel = ths[c.cur].ID
-		c.ccur, c.above, c.below = 0, false, false
+		c.ccur, c.above, c.below, c.snap = 0, false, false, -1
 	}
 	switch s {
 	case "q", "esc":

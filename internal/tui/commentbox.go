@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 var (
@@ -51,13 +52,64 @@ type commentBlock struct {
 	head string
 	tone lipgloss.Style
 	body func(indent string, width int) []string
+	// src is the comment's text (its body depends on nothing else), so that its framed
+	// lines are kept; nil for a block not kept (the draft to GitHub).
+	src *termsafe.Text
+}
+
+// boxKey is a framed body kept: the text, the inner width, raw or drawn.
+type boxKey struct {
+	src   termsafe.Text
+	inner int
+	raw   bool
+}
+
+// boxCache keeps the framed bodies of the comments drawn lately.
+type boxCache struct {
+	lines map[boxKey][]string
+	size  int // lines kept
+}
+
+// boxCacheLines is how many lines boxCache keeps before it starts again.
+const boxCacheLines = 200_000
+
+// framedBody is b's body padded to inner cells, from the cache when it was drawn (a body
+// raw for want of the Markdown drawn yet is not kept).
+func (m *Model) framedBody(b commentBlock, inner int) []string {
+	var key boxKey
+	if b.src != nil {
+		key = boxKey{src: *b.src, inner: inner, raw: m.raw}
+		if ls, ok := m.boxes.lines[key]; ok {
+			return ls
+		}
+	}
+	body := b.body("", inner)
+	out := make([]string, len(body))
+	for i, l := range body {
+		out[i] = padCells(l, inner)
+	}
+	if b.src == nil {
+		return out
+	}
+	if !m.raw {
+		head, _ := b.src.CutBytes(maxCommentDraw)
+		if _, drawn := mdText(m, head, max(inner, 10), false); !drawn {
+			return out
+		}
+	}
+	if m.boxes.lines == nil || m.boxes.size+len(out) > boxCacheLines {
+		m.boxes = boxCache{lines: map[boxKey][]string{}}
+	}
+	m.boxes.lines[key] = out
+	m.boxes.size += len(out)
+	return out
 }
 
 // commentBlocks are th's comments in order, then its draft to GitHub when it has one.
 func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 	out := make([]commentBlock, 0, len(th.Comments)+1)
 	for _, c := range th.Comments {
-		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c),
+		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: &c.Body,
 			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }})
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
@@ -91,7 +143,46 @@ func commentCount(th readmodel.Thread) int {
 // boxLines are th's comments drawn in w cells, the sel-th framed as selected (-1: none),
 // and where each comment's lines are (start, end).
 func (m *Model) boxLines(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {
+	return m.boxLinesUpTo(th, w, sel, commentCount(th))
+}
+
+// tabThreadBytes is how much of one thread's comments the comments' tab draws: a thread of
+// hundreds of comments of 64 KiB is not drawn whole each time a key is pressed (the thread
+// screen, opened with enter, has it all).
+const tabThreadBytes = 256 << 10
+
+var tBoxMore = i18n.NewN("… ほか %d 件 (enter で開くと全部読めます)", "… %d more comment (enter opens them all)", "… %d more comments (enter opens them all)")
+
+// tabCommentCount is how many of th's comments the comments' tab draws: the first ones up
+// to tabThreadBytes of text (each counted up to maxCommentDraw), one at least.
+func tabCommentCount(th readmodel.Thread) int {
+	n, sum := 0, 0
+	add := func(b int) bool {
+		sum += min(b, maxCommentDraw)
+		if n > 0 && sum > tabThreadBytes {
+			return false
+		}
+		n++
+		return true
+	}
+	for _, c := range th.Comments {
+		if !add(len(c.Body)) {
+			return n
+		}
+	}
+	if r := ghDraft(th); r != nil && ghDraftHead(th) != "" {
+		add(len(r.Body))
+	}
+	return n
+}
+
+// boxLinesUpTo is boxLines with th's first n comments only, and a line for the rest.
+func (m *Model) boxLinesUpTo(th readmodel.Thread, w, sel, n int) (out []string, spans [][2]int) {
 	blocks := m.commentBlocks(th)
+	if rest := len(blocks) - n; rest > 0 {
+		blocks = blocks[:n]
+		defer func() { out = append(out, stDim.Render(cut(" "+tBoxMore.N(m.lang, rest, rest), w))) }()
+	}
 	spans = make([][2]int, 0, len(blocks))
 	for i, b := range blocks {
 		start := len(out)
@@ -99,7 +190,7 @@ func (m *Model) boxLines(th readmodel.Thread, w, sel int) (out []string, spans [
 			out = append(out, " "+cut(b.head, w-2))
 			out = append(out, b.body("   ", w-1)...)
 		} else {
-			out = append(out, drawBox(b, w, i == sel)...)
+			out = append(out, m.drawBox(b, w, i == sel)...)
 		}
 		spans = append(spans, [2]int{start, len(out)})
 	}
@@ -108,7 +199,7 @@ func (m *Model) boxLines(th readmodel.Thread, w, sel int) (out []string, spans [
 
 // drawBox is b framed in w cells (w >= boxMin): the heading in the top border, the body
 // one cell in from the sides.
-func drawBox(b commentBlock, w int, selected bool) []string {
+func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 	e, tone := edgeRound, b.tone
 	if selected {
 		e, tone = edgeHeavy, tone.Bold(true)
@@ -117,10 +208,12 @@ func drawBox(b commentBlock, w int, selected bool) []string {
 	head := " " + cut(b.head, w-6) + " "
 	top := tone.Render(e.tl+e.h) + stHeader.Inherit(b.tone).Render(head) +
 		tone.Render(strings.Repeat(e.h, max(w-3-ansi.StringWidth(head), 0))+e.tr)
-	out := []string{top}
+	body := m.framedBody(b, inner)
+	out := make([]string, 0, len(body)+2)
+	out = append(out, top)
 	side := tone.Render(e.v)
-	for _, l := range b.body("", inner) {
-		out = append(out, side+" "+padCells(l, inner)+" "+side)
+	for _, l := range body {
+		out = append(out, side+" "+l+" "+side)
 	}
 	return append(out, tone.Render(e.bl+strings.Repeat(e.h, w-2)+e.br))
 }
@@ -167,7 +260,7 @@ func (m *Model) boxRole(c readmodel.Comment) string {
 
 // isPRAuthor reports whether c was written on GitHub by the open pull request's author.
 func (m *Model) isPRAuthor(c readmodel.Comment) bool {
-	if m.ov == nil || m.ov.PR == nil || m.ov.PR.Author == nil || m.ov.PR.Author.Login == "" {
+	if c.AuthorKind != "github" || m.ov == nil || m.ov.PR == nil || m.ov.PR.Author == nil || m.ov.PR.Author.Login == "" {
 		return false
 	}
 	return strings.EqualFold(strings.TrimPrefix(c.Author.String(), "github:"), m.ov.PR.Author.Login.String())
