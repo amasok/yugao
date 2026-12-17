@@ -1037,6 +1037,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	ictx, cancel := context.WithCancel(c.ctx)
 	opt := msg.opt
 	opt.Crumb = termsafe.Visible(baseName(c.opt.Folder)) + " ›"
+	opt.Scope = c.scopeOf(msg.req.name)
 	// From a row of the dashboard that opens an overview, its esc comes back here
 	// (design.md 4 章).
 	req := msg.req

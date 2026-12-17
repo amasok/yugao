@@ -85,7 +85,7 @@ func (t *tabsView) title(m *Model) string { return t.inner().title(m) }
 func (t *tabsView) keys(m *Model) string { return t.inner().keys(m) }
 
 func (t *tabsView) help(m *Model) []string {
-	return append([]string{tTabsHelp.In(m.lang)}, t.inner().help(m)...)
+	return append([]string{tTabsHelp.In(m.lang), tTabsHelpCopy.In(m.lang)}, t.inner().help(m)...)
 }
 
 // tabsHead is how many lines the tabs' heading takes above the tab's view.
@@ -129,6 +129,10 @@ func (t *tabsView) key(m *Model, s string) tea.Cmd {
 		return t.step(m, 1)
 	case "gT":
 		return t.step(m, -1)
+	case "y", "Y":
+		// The change's pull request copied, on every tab (copyref.go). The confirmations
+		// and the input took y before the screen's keys (Model.key).
+		return m.copyKey(s == "Y")
 	}
 	return t.inner().key(m, s)
 }

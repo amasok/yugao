@@ -11,7 +11,7 @@ import (
 )
 
 // GitHub's news for `yugao events --follow --reviews` (#197,
-// openspec/changes/external-tools design-reviews.md): the reading of `status --reviews`
+// openspec/changes/archive/2026-12-17-external-tools design-reviews.md): the reading of `status --reviews`
 // (GatedOthers) every interval, each compared with the pull requests seen before. The
 // first reading is the base and prints nothing. What was seen is kept in memory only.
 

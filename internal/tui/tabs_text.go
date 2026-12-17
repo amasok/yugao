@@ -22,6 +22,8 @@ var (
 	tTabLater     = i18n.New("このタブはまだありません", "this tab is not there yet")
 	tTabsHelp     = i18n.New(" タブ       1 概要  2 コメント  3 差分  4 openspec  5 agent  gt/gT 次・前のタブ (灰色のタブはまだ開けません)  esc 一覧へ",
 		" tabs       1 overview  2 comments  3 diff  4 openspec  5 agent  gt/gT next/previous tab (a grey tab cannot be opened yet)  esc to the list")
+	tTabsHelpCopy = i18n.New("            y この変更の PR を写す (acme/api#52)  Y その URL を写す",
+		"            y copy the change's PR (acme/api#52)  Y copy its URL")
 
 	tOvDescription = i18n.New("PR の説明", "The PR's description")
 	tOvDescOf      = i18n.New("PR の説明 (%s が書いた)", "The PR's description (written by %s)")

@@ -40,8 +40,8 @@
 
 ## 5. PR を写す `y`・`Y` (TUI)
 
-- [ ] 5.1 `internal/tui/copyref.go` (新): `prRef(scope, number)`・`prURL(scope, number)` (`readmodel.ValidScope` で確かめ直す。ホストは `github.com`)
-- [ ] 5.2 `internal/tui/dash.go` (行)・`dash_preview.go` (プレビュー)・`tabs.go` (レビューの画面) のキーに `y`・`Y` (`tea.SetClipboard`、下の帯に写した文字列)。PR の無い行は「PR がありません」
-- [ ] 5.3 キーの一覧 (#196 の R7、各画面の `help`) に足す。文書 `docs/tui.md` と英語版
-- [ ] 5.4 テスト: 写す文字列 (セクション 1〜4・レビューの画面の各タブ)・PR が無い・入力欄では字として入る・送る前の確認の `y` は承認のまま・下の帯の y/N の確かめ (`yugao tui acme/api#52` の起動直後の「head を取ってきます」を含む) の間は `y`・`Y` が「はい」で写さない・題に制御文字のある PR でも写すのは組んだ文字列だけ
-- [ ] 5.5 archive (`yugao-coder.md` の 6.)
+- [x] 5.1 `internal/tui/copyref.go` (新): `prRef(scope, number)`・`prURL(scope, number)` (`readmodel.ValidScope` で確かめ直す。ホストは `github.com`)
+- [x] 5.2 `internal/tui/dash.go` (行)・`dash_preview.go` (プレビュー)・`tabs.go` (レビューの画面) のキーに `y`・`Y` (`tea.SetClipboard`、下の帯に写した文字列)。PR の無い行は「PR がありません」
+- [x] 5.3 キーの一覧 (#196 の R7、各画面の `help`) に足す。文書 `docs/tui.md` と英語版
+- [x] 5.4 テスト: 写す文字列 (セクション 1〜4・レビューの画面の各タブ)・PR が無い・入力欄では字として入る・送る前の確認の `y` は承認のまま・下の帯の y/N の確かめ (`yugao tui acme/api#52` の起動直後の「head を取ってきます」を含む) の間は `y`・`Y` が「はい」で写さない・題に制御文字のある PR でも写すのは組んだ文字列だけ
+- [x] 5.5 archive (`yugao-coder.md` の 6.)

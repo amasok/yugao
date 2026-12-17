@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Attacks on list_events (#197, openspec/changes/external-tools tasks.md 2.7): the bounds of
+// Attacks on list_events (#197, openspec/changes/archive/2026-12-17-external-tools tasks.md 2.7): the bounds of
 // its input, its range, its waiting, and what its lines show, on real stores.
 
 var evmT = time.Date(2026, 12, 16, 9, 0, 0, 0, time.UTC)

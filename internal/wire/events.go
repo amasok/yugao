@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The events, only read (#197, openspec/changes/external-tools design.md 3 章): the range
+// The events, only read (#197, openspec/changes/archive/2026-12-17-external-tools design.md 3 章): the range
 // and the opening are approval list's (approval_list.go). The stores are opened only to
 // read (store.OpenReadOnly), never made, migrated or mended; no git runs here (the
 // repository's own part, Locate's, is approval.go's); no GitHub, no approval key. A store

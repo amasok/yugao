@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// `yugao tui <where>` and `--approvals` (openspec/changes/external-tools design-tui.md 1
+// `yugao tui <where>` and `--approvals` (openspec/changes/archive/2026-12-17-external-tools design-tui.md 1
 // 章): the dashboard opens as always, and once its first reading is done what was pointed
 // at is opened on it as its row's enter would, once.
 

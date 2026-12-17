@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The events read with a cursor (#197, openspec/changes/external-tools design.md 3.3),
+// The events read with a cursor (#197, openspec/changes/archive/2026-12-17-external-tools design.md 3.3),
 // on stores made in memory.
 
 // memEvents is one store's events.

@@ -92,7 +92,7 @@ func (h *fakeHub) options() Options {
 
 const fakeRepo = "octo/hello"
 
-func prURL(n int) string { return fmt.Sprintf("https://github.com/%s/pull/%d", fakeRepo, n) }
+func fakePRURL(n int) string { return fmt.Sprintf("https://github.com/%s/pull/%d", fakeRepo, n) }
 
 // publish is the pull request made for the change id (P and y on wire): the change is
 // published with its pull request, the approval's two operations done.
@@ -101,11 +101,11 @@ func (h *fakeHub) publish(id string) {
 		n := len(h.prs) + 1
 		h.prs[id] = &fakePR{number: n}
 		c.change().State = review.StatePublished
-		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), n, termsafe.Text(prURL(n))
+		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), n, termsafe.Text(fakePRURL(n))
 		c.ov.Outbox = []readmodel.PublishOp{
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindPush), State: string(outbox.Done)},
 			{ID: fakeID("op_"), Approval: string(outbox.ApprovalPublish), Kind: string(outbox.KindCreatePR), State: string(outbox.Done),
-				PRNumber: n, PRURL: termsafe.Text(prURL(n))},
+				PRNumber: n, PRURL: termsafe.Text(fakePRURL(n))},
 		}
 		c.ov.OutboxFingerprint = fakeID("fp_")
 		c.ov.GH = &readmodel.GHBoard{}
@@ -201,7 +201,7 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 		state = "MERGED"
 	}
 	now := time.Now().UTC()
-	ps := &readmodel.PRState{Number: pr.number, URL: termsafe.Text(prURL(pr.number)), State: string(state),
+	ps := &readmodel.PRState{Number: pr.number, URL: termsafe.Text(fakePRURL(pr.number)), State: string(state),
 		ReviewDecision: d.ReviewDecision, Checks: readmodel.PRChecks{State: d.ChecksState, Failing: termsafe.TextsOf(failedChecks(d))},
 		GitHubHeadOID: d.HeadOID, Mergeable: mergeable(d), MergeState: termsafe.String(mergeState(d)),
 		ViewerLogin: "me", ReadAt: now.Format(time.RFC3339), SyncedAt: now, Complete: true}
@@ -326,7 +326,7 @@ func (s *fakeSync) ApproveLink(ctx context.Context, by actor.Actor, pv readmodel
 	s.h.q.write(pv.ChangeID, func(c *fakeChange) {
 		s.h.prs[pv.ChangeID] = &fakePR{number: pv.Number, data: fakegithub.ReviewData{HeadOID: pv.HeadOID}}
 		c.change().State = review.StatePublished
-		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), pv.Number, termsafe.Text(prURL(pv.Number))
+		c.ov.State, c.ov.PRNumber, c.ov.PRURL = string(review.StatePublished), pv.Number, termsafe.Text(fakePRURL(pv.Number))
 		c.ov.LinkProposal = nil
 		c.ov.GH = &readmodel.GHBoard{}
 	})

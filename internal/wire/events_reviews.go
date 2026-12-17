@@ -10,7 +10,7 @@ import (
 )
 
 // GitHub's news of `yugao events --follow --reviews` (#197,
-// openspec/changes/external-tools design-reviews.md): the reading of `status --reviews`
+// openspec/changes/archive/2026-12-17-external-tools design-reviews.md): the reading of `status --reviews`
 // (status_reviews.go) as it is built there, the same gap's file and count of queries. Kept
 // apart from events.go, which reaches nothing but the stores.
 

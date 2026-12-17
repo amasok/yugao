@@ -15,7 +15,7 @@ import (
 )
 
 // Events reads the stores' events with a cursor (`yugao events`, MCP list_events; #197,
-// openspec/changes/external-tools design.md 3 章・4 章). It only reads: the stores are
+// openspec/changes/archive/2026-12-17-external-tools design.md 3 章・4 章). It only reads: the stores are
 // opened only to read (never made or migrated), nothing is written, no git, no GitHub.
 // A line names the registration's owner/name, the change's name and its pull request's
 // number, kinds and counts: no text the store holds (7.1).

@@ -27,7 +27,7 @@ import (
 )
 
 // Attacks on `yugao events` and list_events's reader on real stores (#197, openspec/changes/
-// external-tools tasks.md 2.7): events written through store.Tx.AddEvent, stores made again,
+// archive/2026-12-17-external-tools tasks.md 2.7): events written through store.Tx.AddEvent, stores made again,
 // deleted from, restored, made unreadable, and forged by whoever can write .git.
 
 const evxChg = "chg_01J0000000000000000000AAAA"

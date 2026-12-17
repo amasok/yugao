@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The events' lines and cursor (#197, openspec/changes/external-tools design.md 3.2・3.3).
+// The events' lines and cursor (#197, openspec/changes/archive/2026-12-17-external-tools design.md 3.2・3.3).
 
 func TestCursorRoundTrip(t *testing.T) {
 	t.Parallel()

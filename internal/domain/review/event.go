@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// What happened in the store, for the tools outside (#197, openspec/changes/external-tools
+// What happened in the store, for the tools outside (#197, openspec/changes/archive/2026-12-17-external-tools
 // design.md 2 章): one row a move that may change what the user or an agent waits on.
 // An event has no text: no body, note, title, path or error, only kinds, counts and the
 // change's id (7.1). The repository, the pull request's number and the change's name are
