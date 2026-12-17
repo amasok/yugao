@@ -68,9 +68,9 @@ func fit[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s := oneLine(t)
+	s := inGlyphs(oneLine(t))
 	if ansi.StringWidth(s) > w {
-		s = ansi.Truncate(s, w, "…")
+		s = ansi.Truncate(s, w, gl().Ellipsis)
 	}
 	if pad := w - ansi.StringWidth(s); pad > 0 {
 		s += strings.Repeat(" ", pad)
@@ -83,16 +83,16 @@ func cut[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s := oneLine(t)
+	s := inGlyphs(oneLine(t))
 	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, "…")
+		return ansi.Truncate(s, w, gl().Ellipsis)
 	}
 	return s
 }
 
 // spread is l and r on one line of w cells, r flush right.
 func spread[L, R ~string](l L, r R, w int) string {
-	left, right := oneLine(l), oneLine(r)
+	left, right := inGlyphs(oneLine(l)), inGlyphs(oneLine(r))
 	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)
@@ -103,10 +103,10 @@ func spread[L, R ~string](l L, r R, w int) string {
 // rule is a line across w cells, with a title when given.
 func rule(title string, w int) string {
 	if title == "" {
-		return stDim.Render(strings.Repeat("─", max(w, 0)))
+		return stDim.Render(strings.Repeat(gl().Rule, max(w, 0)))
 	}
-	head := "─ " + title + " "
-	return stDim.Render(head + strings.Repeat("─", max(w-ansi.StringWidth(head), 0)))
+	head := gl().Rule + " " + inGlyphs(title) + " "
+	return stDim.Render(head + strings.Repeat(gl().Rule, max(w-ansi.StringWidth(head), 0)))
 }
 
 // expandTabs makes the tabs of code 4 spaces wide, so that the columns stay put.
@@ -188,11 +188,11 @@ func who(c readmodel.Comment) string {
 	}
 	switch c.AuthorKind {
 	case "user":
-		return "● あなた"
+		return gl().New + " あなた"
 	case "agent":
-		return "◆ " + oneLine(c.Author)
+		return gl().Agent + " " + oneLine(c.Author)
 	case "github":
-		return "○ " + oneLine(c.Author)
+		return gl().Other + " " + oneLine(c.Author)
 	}
 	return "? " + oneLine(c.Author)
 }
@@ -201,9 +201,9 @@ func who(c readmodel.Comment) string {
 func whoMade(it readmodel.BoardItem) string {
 	switch it.CreatedByKind {
 	case "user":
-		return "● あなたが始めた"
+		return gl().New + " あなたが始めた"
 	case "agent":
-		return "◆ " + oneLine(it.CreatedBy) + " が始めた"
+		return gl().Agent + " " + oneLine(it.CreatedBy) + " が始めた"
 	}
 	return "? " + oneLine(it.CreatedBy) + " が始めた"
 }
@@ -262,7 +262,7 @@ func threadMark(th readmodel.Thread) string {
 	case th.State == "resolved":
 		return "✓"
 	}
-	return "●"
+	return gl().New
 }
 
 func onlyDrafts(th readmodel.Thread) bool {
@@ -349,11 +349,11 @@ func ghDraftHead(th readmodel.Thread) string {
 		what = "行のコメントの下書き"
 	}
 	if r := th.Draft(); r != nil {
-		mark := "● あなた"
+		mark := gl().New + " あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + oneLine(r.WrittenBy)
+			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
-		s := "✎ " + mark + " ─ " + what + " (未送信)"
+		s := "✎ " + mark + " " + gl().Rule + " " + what + " (未送信)"
 		if r.Picked {
 			s += " ・ 送るに入れた"
 		}

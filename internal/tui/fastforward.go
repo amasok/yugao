@@ -179,7 +179,7 @@ func (fs *ffView) all(w int) []string {
 	for _, c := range pv.Commits {
 		who := stDim.Render("(GitHub の人でない)")
 		if c.Author != "" {
-			who = "○ github:" + oneLine(c.Author)
+			who = gl().Other + " github:" + oneLine(c.Author)
 		}
 		out = append(out, cut("   "+shortOID(c.OID)+"  "+fit(c.Headline, max(w-40, 10))+"  ", w-20)+who)
 	}

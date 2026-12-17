@@ -152,7 +152,7 @@ func metaLine(indent string, w int, parts ...string) string {
 			keep = append(keep, p)
 		}
 	}
-	return stDim.Render(cut(indent+strings.Join(keep, " · "), w))
+	return stDim.Render(cut(indent+strings.Join(keep, " "+gl().Dot+" "), w))
 }
 
 // scrollSpan is the first line to show of n lines so that lines s..e-1 show in room
@@ -180,5 +180,5 @@ func selLine(line string, w int, head bool) string {
 	if head {
 		st = stRowSelHead
 	}
-	return stRowBar.Render("▌") + st.Render(fit(plain[size:], max(w-1, 0)))
+	return stRowBar.Render(gl().Bar) + st.Render(fit(plain[size:], max(w-1, 0)))
 }

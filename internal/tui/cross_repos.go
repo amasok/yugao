@@ -238,7 +238,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(str
 			if g := c.ghWords(s); g != "" {
 				meta = append(meta, g)
 			}
-			more(stDim.Render(cut("    "+strings.Join(meta, " · "), w)))
+			more(stDim.Render(cut("    "+strings.Join(meta, " "+gl().Dot+" "), w)))
 		}
 		folded()
 		return

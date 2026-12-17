@@ -38,14 +38,6 @@ var (
 	toneOther  = lipgloss.NewStyle()
 )
 
-// boxEdge is a frame's border: rounded, or heavy for the comment selected.
-type boxEdge struct{ tl, tr, bl, br, h, v string }
-
-var (
-	edgeRound = boxEdge{"╭", "╮", "╰", "╯", "─", "│"}
-	edgeHeavy = boxEdge{"┏", "┓", "┗", "┛", "━", "┃"}
-)
-
 // commentBlock is one comment of a thread to draw: its heading, its tone, and its body at
 // a width after an indent.
 type commentBlock struct {
@@ -64,6 +56,7 @@ type boxKey struct {
 	src   termsafe.Text
 	inner int
 	raw   bool
+	ascii bool // drawn in the ASCII set (#208)
 }
 
 // boxCache keeps the framed bodies of the comments drawn lately.
@@ -80,7 +73,7 @@ const boxCacheLines = 200_000
 func (m *Model) framedBody(b commentBlock, inner int) []string {
 	var key boxKey
 	if b.keep {
-		key = boxKey{src: b.src, inner: inner, raw: m.raw}
+		key = boxKey{src: b.src, inner: inner, raw: m.raw, ascii: gl().ascii}
 		if ls, ok := m.boxes.lines[key]; ok {
 			return ls
 		}
@@ -206,22 +199,23 @@ func (m *Model) blockLines(b commentBlock, w int, selected bool) []string {
 // drawBox is b framed in w cells (w >= boxMin): the heading in the top border, the body
 // one cell in from the sides.
 func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
-	e, tone := edgeRound, b.tone
+	// The frame's border: rounded, or heavy for the comment selected.
+	e, tone := gl().Round, b.tone
 	if selected {
-		e, tone = edgeHeavy, tone.Bold(true)
+		e, tone = gl().Heavy, tone.Bold(true)
 	}
 	inner := w - 4
 	head := " " + cut(b.head, w-6) + " "
-	top := tone.Render(e.tl+e.h) + stHeader.Inherit(b.tone).Render(head) +
-		tone.Render(strings.Repeat(e.h, max(w-3-ansi.StringWidth(head), 0))+e.tr)
+	top := tone.Render(e.TopLeft+e.Top) + stHeader.Inherit(b.tone).Render(head) +
+		tone.Render(strings.Repeat(e.Top, max(w-3-ansi.StringWidth(head), 0))+e.TopRight)
 	body := m.framedBody(b, inner)
 	out := make([]string, 0, len(body)+2)
 	out = append(out, top)
-	side := tone.Render(e.v)
+	left, right := tone.Render(e.Left), tone.Render(e.Right)
 	for _, l := range body {
-		out = append(out, side+" "+l+" "+side)
+		out = append(out, left+" "+l+" "+right)
 	}
-	return append(out, tone.Render(e.bl+strings.Repeat(e.h, w-2)+e.br))
+	return append(out, tone.Render(e.BottomLeft+strings.Repeat(e.Bottom, w-2)+e.BottomRight))
 }
 
 // boxHead is a comment's heading: its writer's mark and name (@login for GitHub's) from the
@@ -230,7 +224,7 @@ func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 func (m *Model) boxHead(c readmodel.Comment) string {
 	s := who(c)
 	if c.AuthorKind == "github" {
-		s = "○ @" + oneLine(strings.TrimPrefix(c.Author.String(), "github:"))
+		s = gl().Other + " @" + oneLine(strings.TrimPrefix(c.Author.String(), "github:"))
 	}
 	if r := m.boxRole(c); r != "" {
 		s += " (" + r + ")"

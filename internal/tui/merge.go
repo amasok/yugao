@@ -109,7 +109,7 @@ func (ms *mergeView) all(w int) []string {
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
-			who = append(who, "○ github:"+a)
+			who = append(who, gl().Other+" github:"+a)
 		}
 		review += " (" + strings.Join(who, "、") + ")"
 	}
@@ -126,7 +126,7 @@ func (ms *mergeView) all(w int) []string {
 		}
 		mark := "( )"
 		if pv.Method == x.method {
-			mark = "(●)"
+			mark = "(" + gl().New + ")"
 		}
 		methods = append(methods, mark+" "+x.word)
 	}

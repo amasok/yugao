@@ -291,12 +291,12 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	}
 	head(tAskWhat, askKinds)
 	if v.kind == review.RequestReview {
-		out = append(out, cut(" ▶ (●) "+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w))
+		out = append(out, cut(askPicked()+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w))
 	} else {
 		u, n := m.askCounts()
 		dot := func(k review.RequestKind) string {
 			if v.kind == k {
-				return " ▶ (●) "
+				return askPicked()
 			}
 			return "   ( ) "
 		}
@@ -473,7 +473,7 @@ func (m *Model) askBox(w int, now time.Time) []string {
 		return nil
 	}
 	l := m.lang
-	out := []string{stHeader.Render(cut(tAskBoxTitle.In(l)+strings.Repeat("─", 8), w))}
+	out := []string{stHeader.Render(cut(tAskBoxTitle.In(l)+strings.Repeat(gl().Square.Top, 8), w))}
 	if isTheirs(ov.BoardItem) {
 		out = append(out, cut(tAskBoxReview.In(l), w))
 	} else {
@@ -487,5 +487,8 @@ func (m *Model) askBox(w int, now time.Time) []string {
 			out = append(out, stWarn.Render(cut(tAskBoxStale.In(l), w)))
 		}
 	}
-	return append(out, stDim.Render(cut("└"+strings.Repeat("─", 20), w)))
+	return append(out, stDim.Render(cut(gl().Square.BottomLeft+strings.Repeat(gl().Square.Bottom, 20), w)))
 }
+
+// askPicked is the mark of the kind picked on the ask screen.
+func askPicked() string { return " " + gl().Here + " (" + gl().New + ") " }

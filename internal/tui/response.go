@@ -167,7 +167,7 @@ func (rv *responseView) lines(m *Model, w, room int) []string {
 	title, pane := rv.fixPane(m, *th, rw+1)
 	head := rule(title, rw)
 	if rv.sec == secFix {
-		head = stHeader.Render("▶" + strings.TrimPrefix(ansi.Strip(head), "─"))
+		head = stHeader.Render(gl().Here + strings.TrimPrefix(ansi.Strip(head), gl().Rule))
 	}
 	right := append([]string{head}, scrolled(pane, &rv.roff, max(room-1, 1))...)
 	return sideBySide(left, right, lw, rw, room)
@@ -266,7 +266,7 @@ func (rv *responseView) originLines(w int) []string {
 	for _, l := range o.Lines {
 		mark := "  "
 		if l.Target {
-			mark = "▌ "
+			mark = gl().Bar + " "
 		}
 		text := mark + fmtNum(l.N) + " " + expandTabs(l.Text)
 		if l.Changed {
@@ -517,20 +517,20 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	raw := m.raw
 	head := func(sec int, title string) {
 		rv.starts[sec] = len(out)
-		mark := "─"
+		mark := gl().Rule
 		if rv.sec == sec {
-			mark = "▶"
+			mark = gl().Here
 		}
 		// A title wider than the side (the reply's, with who wrote it and the boxes, on the
 		// wide screen's left) goes on two lines, so that the boxes are not cut off.
 		var rest string
 		if ansi.StringWidth(title) > w-4 {
-			if a, b, ok := strings.Cut(title, " ─ "); ok {
+			if a, b, ok := strings.Cut(title, " "+gl().Rule+" "); ok {
 				title, rest = a, b
 			}
 		}
 		line := rule(title, w-1)
-		line = mark + strings.TrimPrefix(line, "─")
+		line = mark + strings.TrimPrefix(line, gl().Rule)
 		if rv.sec == sec {
 			line = stHeader.Render(line)
 		}
@@ -591,11 +591,12 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	r := th.Draft()
 	stacked := th.Stacked()
 	if r != nil {
-		mark := "● あなた"
+		mark := gl().New + " あなた"
 		if r.AuthorKind == "agent" {
-			mark = "◆ " + oneLine(r.WrittenBy)
+			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
-		title += " ─ " + mark + " ─ " + box(r.Picked) + " 送るに入れた]"
+		dash := " " + gl().Rule + " "
+		title += dash + mark + dash + box(r.Picked) + " 送るに入れた]"
 	}
 	if th.GitHub != nil && th.GitHub.CanResolve && th.GitHub.Mine && !conv {
 		title += " " + box(th.GitHub.ResolveOnSend) + " 解決も]"

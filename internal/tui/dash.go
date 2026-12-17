@@ -490,7 +490,7 @@ func (c *CrossModel) dashMark(r readmodel.DashRow) string {
 	case readmodel.CrossNoData:
 		return "?"
 	case readmodel.CrossMissing:
-		return "↓"
+		return gl().DownArrow
 	}
 	return "!v"
 }
@@ -570,7 +570,7 @@ func (c *CrossModel) renderDash() string {
 		}
 		tabs = append(tabs, t)
 	}
-	left = append(left, " "+strings.Join(tabs, " │ "))
+	left = append(left, " "+strings.Join(tabs, " "+gl().Sep+" "))
 	if d.typing {
 		left = append(left, c.typedLine(lw))
 	} else {
@@ -640,7 +640,7 @@ func (c *CrossModel) renderDash() string {
 			if i < len(prev) {
 				p = prev[i]
 			}
-			body[i] = fitStyled(l, lw) + stDim.Render("│") + cut(p, pw)
+			body[i] = fitStyled(l, lw) + stDim.Render(gl().Sep) + cut(p, pw)
 		}
 	}
 	return c.frame(c.dashHeader(w), body, c.dashKeys())
@@ -773,7 +773,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Head != "" {
 		meta = append(meta, oneLine(r.Head))
 	}
-	line2 := strings.Repeat(" ", ansi.StringWidth(head)) + strings.Join(meta, " · ")
+	line2 := strings.Repeat(" ", ansi.StringWidth(head)) + strings.Join(meta, " "+gl().Dot+" ")
 	return []string{cut(line1, w), stDim.Render(cut(line2, w))}
 }
 
@@ -785,7 +785,7 @@ func dashCI(checks string) string {
 	case "FAILURE", "ERROR":
 		return "✗"
 	case "PENDING", "EXPECTED":
-		return "○"
+		return gl().Other
 	}
 	return ""
 }
@@ -805,13 +805,13 @@ func dashTalk(l i18n.Lang, r readmodel.DashRow) string {
 	n := r.States
 	var parts []string
 	if n.New > 0 {
-		parts = append(parts, "●"+itoa(n.New))
+		parts = append(parts, gl().New+itoa(n.New))
 	}
 	if n.Unreplied > 0 {
 		parts = append(parts, "!"+itoa(n.Unreplied))
 	}
 	if n.Waiting > 0 {
-		parts = append(parts, "…"+itoa(n.Waiting))
+		parts = append(parts, gl().Waiting+itoa(n.Waiting))
 	}
 	if n.Fixed > 0 {
 		parts = append(parts, "+")
@@ -836,7 +836,7 @@ func dashLocal(r readmodel.DashRow) string {
 		parts = append(parts, "✎"+itoa(r.Drafts))
 	}
 	if r.Proposals > 0 {
-		parts = append(parts, "◆"+itoa(r.Proposals))
+		parts = append(parts, gl().Agent+itoa(r.Proposals))
 	}
 	if len(parts) == 0 {
 		return "-"

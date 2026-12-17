@@ -493,6 +493,17 @@ var serialTests = map[string]map[string]string{
 		"TestCrossRegistryEnglish":                          "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossRegistryAttackMissingAndBareEnterNoStore": "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		"TestModelKeepsItsLang":                             "i18n.SetDefaultForTests: a model does not follow the default",
+		// The glyphs in use are the process's (one terminal, #208).
+		"TestASCIIGlyphsMainScreens":          "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsCut":                  "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsParts":                "useASCIIGlyphs: the process's set of glyphs",
+		"TestGlyphProbe":                      "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsMoreScreens":          "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsFrameEdgesAlign":      "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsEveryGlyphEveryWidth": "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsFitStyledReplaces":    "useASCIIGlyphs: the process's set of glyphs",
+		"TestASCIIGlyphsDefaultIsCurrent":     "useASCIIGlyphs: the process's set of glyphs",
+		"TestGlyphProbeAttack":                "useASCIIGlyphs: the process's set of glyphs",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
 		"TestBigDiffDrawsFast":         "runtime.MemStats: the bytes a frame allocates",
 		"TestPreviewNoGoroutineGrowth": "runtime.NumGoroutine",

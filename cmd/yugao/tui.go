@@ -235,15 +235,16 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	web.Credentials = s.WebCredentials()
 	notice, mark := s.LocalBase(theme.lang)
 	o := tui.Options{
-		LocalBase:     notice,
-		LocalBaseMark: mark,
-		Lang:          theme.lang,
-		WebKeys:       web,
-		DataVersion:   s.DataVersion,
-		RunEditor:     editorRunner(theme.editor, theme.env),
-		OpenURL:       func(u string) error { return browser.Open(theme.env, u) },
-		EditorRefused: theme.editorRefused,
-		Theme:         theme.theme,
+		LocalBase:      notice,
+		LocalBaseMark:  mark,
+		Lang:           theme.lang,
+		AmbiguousWidth: tui.AmbiguousWidth(theme.env),
+		WebKeys:        web,
+		DataVersion:    s.DataVersion,
+		RunEditor:      editorRunner(theme.editor, theme.env),
+		OpenURL:        func(u string) error { return browser.Open(theme.env, u) },
+		EditorRefused:  theme.editorRefused,
+		Theme:          theme.theme,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -284,19 +285,20 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	opt := tui.CrossOptions{
-		Lang:         theme.lang,
-		WebKeys:      web,
-		Folder:       cs.Folder,
-		Home:         cs.Home,
-		Upper:        place.Upper,
-		ConfigFile:   homeShort(cs.ConfigFile(), cs.Home),
-		Version:      wire.StoreVersion(),
-		Enter:        enterFunc(cs, theme, extra...),
-		Peek:         peekFunc(cs, theme, extra...),
-		StartPlanned: plannedFunc(cs, theme, extra...),
-		StartMine:    mineFunc(cs, theme, extra...),
-		Stamp:        cs.Stamp,
-		Start:        theme.start,
+		Lang:           theme.lang,
+		AmbiguousWidth: tui.AmbiguousWidth(theme.env),
+		WebKeys:        web,
+		Folder:         cs.Folder,
+		Home:           cs.Home,
+		Upper:          place.Upper,
+		ConfigFile:     homeShort(cs.ConfigFile(), cs.Home),
+		Version:        wire.StoreVersion(),
+		Enter:          enterFunc(cs, theme, extra...),
+		Peek:           peekFunc(cs, theme, extra...),
+		StartPlanned:   plannedFunc(cs, theme, extra...),
+		StartMine:      mineFunc(cs, theme, extra...),
+		Stamp:          cs.Stamp,
+		Start:          theme.start,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

@@ -238,7 +238,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			if i < len(right) {
 				r = right[i]
 			}
-			body = append(body, fit(l, lw)+stDim.Render("│")+cut(r, rw))
+			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
 	o.selLine = -1
@@ -315,14 +315,24 @@ func (m *Model) overviewLeft(w int) []string {
 		body = append(body, mdLines(m, desc, "  ", w-1, m.raw)...)
 	}
 	if ov.LastRoundMessage != "" {
-		body = append(body, " ◆ エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
+		body = append(body, " "+gl().Agent+" エージェントのまとめ (ラウンド "+itoa(ov.LastRound)+"):")
 		lines := mdLines(m, ov.LastRoundMessage, "   ", w-1, m.raw)
 		if len(lines) > 4 {
-			lines = append(lines[:4], "   …")
+			lines = append(lines[:4], "   "+gl().Ellipsis)
 		}
 		body = append(body, lines...)
 	}
 	return body
+}
+
+// isRule is whether plain is a line rule drew: in the ASCII set, whose line "-" begins
+// other lines too, one that ends in the line as well (a rule is drawn across).
+func isRule(plain string) bool {
+	r := gl().Rule
+	if !strings.HasPrefix(plain, r) {
+		return false
+	}
+	return !gl().ascii || strings.HasSuffix(strings.TrimRight(plain, " "), r+r)
 }
 
 // reflowWidth is the width the lines of a column are made at before reflow folds them to
@@ -336,9 +346,10 @@ func reflow(lines []string, w int) []string {
 	var out []string
 	for _, l := range lines {
 		plain := ansi.Strip(l)
-		if strings.HasPrefix(plain, "─") {
-			title := strings.TrimSpace(strings.TrimRight(plain, "─ "))
-			title = strings.TrimSpace(strings.TrimPrefix(title, "─"))
+		if isRule(plain) {
+			r := gl().Rule
+			title := strings.TrimSpace(strings.TrimRight(plain, r+" "))
+			title = strings.TrimSpace(strings.TrimPrefix(title, r))
 			out = append(out, rule(title, w))
 			continue
 		}
@@ -413,13 +424,13 @@ func (m *Model) commitLines(w int) []string {
 	fixes := m.fixedBy()
 	for i, c := range m.commits {
 		if i == 8 && len(m.commits) > 9 {
-			body = append(body, stDim.Render("   … ほか "+itoa(len(m.commits)-8)+" 件"))
+			body = append(body, stDim.Render("   "+gl().Ellipsis+" ほか "+itoa(len(m.commits)-8)+" 件"))
 			break
 		}
 		line := "   " + shortOID(c.OID) + "  " + oneLine(c.Subject)
 		// A fix commit points at its threads (design.md 3.2).
 		if ths := fixes[c.OID]; len(ths) > 0 {
-			line = fit(line, max(w/2, 20)) + "  → " + short(ths[0].ID) + " " + firstLine(ths[0])
+			line = fit(line, max(w/2, 20)) + "  " + gl().RightArrow + " " + short(ths[0].ID) + " " + firstLine(ths[0])
 			if len(ths) > 1 {
 				line += " ほか " + itoa(len(ths)-1)
 			}

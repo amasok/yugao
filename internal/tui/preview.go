@@ -483,7 +483,7 @@ func (p *previewView) build(m *Model) {
 		}
 	}
 	addRun := func(i int) {
-		rows = append(rows, prow{kind: prDeleted, block: -1, text: "─── 消えた " + itoa(runs[i].n) + " 行 (差分で見る: p) ───"})
+		rows = append(rows, prow{kind: prDeleted, block: -1, text: strings.Repeat(gl().Rule, 3) + " 消えた " + itoa(runs[i].n) + " 行 (差分で見る: p) " + strings.Repeat(gl().Rule, 3)})
 		for _, th := range underRun[i] {
 			add(threadRows(m.lang, th, false, w))
 		}
@@ -648,19 +648,21 @@ func (p *previewView) refreshNear(m *Model, room int) bool {
 func renderPRow(r prow, cursor bool, w int) string {
 	mark := " "
 	if cursor {
-		mark = stCursor.Render("▌")
+		mark = stCursor.Render(gl().Bar)
 	}
+	// The block's mark drawn: its bar from the set in use.
+	drawn := func(mk string) string { return gl().SepFocus + strings.TrimPrefix(mk, "┃") + " " }
 	var s string
 	switch r.kind {
 	case prBlock:
 		var g string
 		switch r.mark {
 		case markAdd:
-			g = stAdd.Render(markAdd + " ")
+			g = stAdd.Render(drawn(markAdd))
 		case markChanged:
-			g = stWarn.Render(markChanged + " ")
+			g = stWarn.Render(drawn(markChanged))
 		case markNear:
-			g = stDim.Render(markNear + " ")
+			g = stDim.Render(drawn(markNear))
 		default:
 			g = "   "
 		}

@@ -444,7 +444,7 @@ func (c *CrossModel) typedLine(w int) string {
 	if strings.HasSuffix(d.input, " ") && s != "" {
 		s += " "
 	}
-	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock, w)
+	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock(), w)
 }
 
 // filterBar is the line of the section's condition (design-dashboard.md 1 章).
@@ -679,7 +679,7 @@ func (c *CrossModel) renderDashPick() string {
 		lines := []string{h}
 		switch {
 		case p.searching && col == p.col:
-			lines = append(lines, cut("/ "+p.search[col]+caretBlock, cw))
+			lines = append(lines, cut("/ "+p.search[col]+caretBlock(), cw))
 		case p.search[col] != "":
 			lines = append(lines, cut("/ "+p.search[col], cw))
 		case col != 1:
@@ -697,7 +697,7 @@ func (c *CrossModel) renderDashPick() string {
 			if col == 1 || (col == 2 && o.val == "") {
 				mark = "( )"
 				if pickOn(p.f, col, o) {
-					mark = "(●)"
+					mark = "(" + gl().New + ")"
 				}
 			}
 			num := itoa(o.n)
@@ -725,7 +725,7 @@ func (c *CrossModel) renderDashPick() string {
 			}
 			parts = append(parts, fitStyled(" "+l, cw))
 		}
-		body = append(body, strings.Join(parts, "│"))
+		body = append(body, strings.Join(parts, gl().Sep))
 	}
 	var now []readmodel.DashRow
 	for _, r := range base {
@@ -737,7 +737,7 @@ func (c *CrossModel) renderDashPick() string {
 	line := " " + tDashPickRows.N(c.lang, len(now), len(now))
 	for i, r := range now {
 		if i == 3 {
-			line += " …"
+			line += " " + gl().Ellipsis
 			break
 		}
 		num := ""
