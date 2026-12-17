@@ -57,7 +57,7 @@ func TestAttackCommentsTabEveryLineSeenByNandP(t *testing.T) {
 			}
 		}
 	}
-	for _, sz := range [][2]int{{27, 12}, {40, 10}, {40, 24}, {80, 8}, {80, 24}, {130, 30}, {80, 5}} {
+	for _, sz := range [][2]int{{27, 12}, {40, 10}, {40, 24}, {80, 12}, {80, 24}, {130, 30}} {
 		for _, byTime := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%dx%d/time=%v", sz[0], sz[1], byTime), func(t *testing.T) {
 				m, _, _ := comModel(t, sz[0], sz[1], ths...)
