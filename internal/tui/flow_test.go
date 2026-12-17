@@ -25,7 +25,7 @@ func TestMainFlow(t *testing.T) {
 	r.waitFor("● あなたの番")
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("三と四を英語に")
+	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
 	r.waitFor("◆ agent:mcp:claude-code が始めた")
 	r.waitFor("M a.go  +2 -2")
 

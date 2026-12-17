@@ -215,7 +215,7 @@ func TestAttackResultsManyAndHostile(t *testing.T) {
 				t.Errorf("%dx%d: a line of %d cells", sz[0], sz[1], ansi.StringWidth(l))
 			}
 		}
-		if !strings.Contains(raw, "▶") && !strings.Contains(s, "▶") {
+		if !strings.Contains(raw, "▌") && !strings.Contains(s, "▌") {
 			t.Errorf("%dx%d: cursor out of sight:\n%s", sz[0], sz[1], s)
 		}
 	}

@@ -87,6 +87,10 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		items = append(items, *it)
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
+	// more is a line more of the last row (its second line, #206).
+	more := func(text string) {
+		lines = append(lines, crossLine{text: text, item: len(items) - 1})
+	}
 	if c.filtering {
 		add(" / "+c.filter+"▏", nil)
 	}
@@ -130,7 +134,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
-	c.repoRows(w, add)
+	c.repoRows(w, add, more)
 	return items, lines
 }
 
@@ -380,22 +384,26 @@ func (c *CrossModel) render() string {
 	items, lines := c.layout(w)
 	room := c.room(keys)
 	c.cursor = max(min(c.cursor, len(items)-1), 0)
-	sel := -1
+	// The cursor's row: its lines [sel, end) (a row of 2 lines, #206).
+	sel, end := -1, -1
 	for i, l := range lines {
 		if l.item == c.cursor && len(items) > 0 {
-			sel = i
+			if sel < 0 {
+				sel = i
+			}
+			end = i + 1
 		}
 	}
 	if sel >= 0 {
-		c.off = scrollTo(c.off, sel, room, len(lines))
+		c.off = scrollSpan(c.off, sel, end, room, len(lines))
 	} else {
 		c.off = max(min(c.off, len(lines)-room), 0)
 	}
 	var body []string
 	for i := c.off; i < len(lines) && i < c.off+room; i++ {
 		l := lines[i].text
-		if i == sel {
-			l = stCursor.Render(fit("▶"+ansi.Strip(l)[1:], w))
+		if i >= sel && i < end {
+			l = selLine(l, w, i == sel)
 		}
 		body = append(body, l)
 	}
