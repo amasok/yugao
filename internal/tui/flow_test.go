@@ -25,7 +25,7 @@ func TestMainFlow(t *testing.T) {
 	r.waitFor("● あなたの番")
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("三と四を英語に")
+	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
 	r.waitFor("◆ agent:mcp:claude-code が始めた")
 	r.waitFor("M a.go  +2 -2")
 
@@ -83,19 +83,20 @@ func TestMainFlow(t *testing.T) {
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
+	r.waitFor("r 返信") // the thread screen (the comments' tab draws the comments too)
 	r.waitFor("◆ agent:mcp:claude-code")
-	r.waitFor("\n   ● あなた 承認します[2J") // drawn as Markdown off the UI's goroutine
+	r.waitFor("│ ● あなた 承認します[2J") // drawn as Markdown off the UI's goroutine
 	scr := r.screen()
-	// The agent's comment's heading is its author's; "● あなた" of its body is indented
-	// on a line of its own, below that heading.
+	// The agent's comment's heading is its author's, in the top edge of its frame; "● あなた"
+	// of its body is inside the frame, below that heading (#204).
 	heads := 0
 	for _, l := range strings.Split(scr, "\n") {
-		if strings.HasPrefix(l, " ● あなた") {
+		if strings.Contains(l, "━ ● あなた") || strings.Contains(l, "─ ● あなた") {
 			heads++
 		}
 	}
 	// The body is drawn as Markdown: its two lines are one paragraph.
-	if heads != 1 || !strings.Contains(scr, "\n   ● あなた 承認します[2J") {
+	if heads != 1 || !strings.Contains(scr, "│ ● あなた 承認します[2J") || !strings.Contains(scr, "─ ◆ agent:mcp:claude-code") {
 		t.Fatalf("the agent's body is drawn as a heading (%d user headings):\n%s", heads, scr)
 	}
 	if strings.Contains(r.raw(), "\x1b[2J") {

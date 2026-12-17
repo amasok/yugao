@@ -183,7 +183,10 @@ func (c *CrossModel) githubOf(key string) string {
 // repoRows adds the rows of screen 1: the repositories that pass the filter, those with
 // nothing to do folded beyond foldAbove (the cursor's always shown; the filter looks at
 // the folded too).
-func (c *CrossModel) repoRows(w int, add func(string, *crossItem)) {
+//
+// On a screen with room for them, a row takes 2 lines (#206): the name and its own part,
+// then dim, under the name, owner/name and the part read from GitHub (more adds it).
+func (c *CrossModel) repoRows(w int, add func(string, *crossItem), more func(string)) {
 	f := strings.ToLower(c.filter)
 	var shown []readmodel.RepoSummary
 	for _, s := range c.orderedSummaries() {
@@ -208,6 +211,38 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem)) {
 	fold := f == "" && !c.reposOpen && idle > foldAbove
 	labels := c.repoLabels()
 	nw := c.nameWidth(labels, w)
+	var rows []readmodel.RepoSummary
+	seenIdle, hidden := 0, 0
+	for _, s := range shown {
+		if fold && s.Attention == readmodel.AttentionNothing {
+			seenIdle++
+			if seenIdle > foldedShown && s.Key != cursorRepo {
+				hidden++
+				continue
+			}
+		}
+		rows = append(rows, s)
+	}
+	folded := func() {
+		if hidden > 0 {
+			add("  "+stDim.Render(tRowFolded.N(c.lang, hidden, hidden)), &crossItem{kind: itemFold})
+		}
+	}
+	if tallRows(c.room(c.viewKeys())) {
+		for _, s := range rows {
+			add(cut("  "+fit(labelOf(labels, s.Key, s.Name), nw)+"  "+c.ownWords(s), w), &crossItem{kind: itemRepo, repo: s.Key})
+			var meta []string
+			if gh := c.githubOf(s.Key); gh != "" {
+				meta = append(meta, gh)
+			}
+			if g := c.ghWords(s); g != "" {
+				meta = append(meta, g)
+			}
+			more(stDim.Render(cut("    "+strings.Join(meta, " · "), w)))
+		}
+		folded()
+		return
+	}
 	showGH := w > 80
 	gw := 0
 	if showGH {
@@ -222,15 +257,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem)) {
 	}
 	// The own part may take what the counts of GitHub (about 24 wide) leave.
 	ow = min(ow, max(w-2-nw-1-gw-1-2-24, 16))
-	seenIdle, hidden := 0, 0
-	for _, s := range shown {
-		if fold && s.Attention == readmodel.AttentionNothing {
-			seenIdle++
-			if seenIdle > foldedShown && s.Key != cursorRepo {
-				hidden++
-				continue
-			}
-		}
+	for _, s := range rows {
 		line := "  " + fit(labelOf(labels, s.Key, s.Name), nw) + " "
 		if showGH {
 			line += fit(c.githubOf(s.Key), gw) + " "
@@ -238,9 +265,7 @@ func (c *CrossModel) repoRows(w int, add func(string, *crossItem)) {
 		line += fit(c.ownWords(s), ow) + "  " + c.ghWords(s)
 		add(cut(line, w), &crossItem{kind: itemRepo, repo: s.Key})
 	}
-	if hidden > 0 {
-		add("  "+stDim.Render(tRowFolded.N(c.lang, hidden, hidden)), &crossItem{kind: itemFold})
-	}
+	folded()
 }
 
 // ownWords is the row's own part: the marks of one's own changes, or the repository's

@@ -31,7 +31,7 @@ type motionState struct {
 type motionExpiredMsg struct{ seq int }
 
 // motionHints are the keys a first letter begins, shown in the footer while it waits.
-var motionHints = map[string]i18n.Text{"g": tHintG, "]": tHintBracket, "[": tHintBack}
+var motionHints = map[string]i18n.Text{"g": tHintG, "]": tHintBracket, "[": tHintBack, "ctrl+w": tHintCtrlW}
 
 // colonMax is how many digits a line after : takes.
 const colonMax = 7
@@ -78,6 +78,15 @@ func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
 			m.mo.colon, m.mo.digits = true, ""
 			return nil, true
 		}
+	case "ctrl+w":
+		// vim's moves between windows on the diff: ctrl+w h to the file tree, ctrl+w l
+		// back (#205).
+		if onTop[*diffView](m) {
+			m.mo.prefix, m.mo.at = s, m.opt.Now()
+			m.mo.seq++
+			seq := m.mo.seq
+			return tea.Tick(motionWait, func(time.Time) tea.Msg { return motionExpiredMsg{seq: seq} }), true
+		}
 	case "H", "ctrl+o":
 		return m.navBack(), true
 	case "L":
@@ -112,6 +121,8 @@ func (m *Model) twoKeys(s string) (cmd tea.Cmd, ok bool) {
 		return nil, true
 	case "]u", "[u", "]r", "[r", "]p", "[p":
 		return m.screenKey(s), true
+	case "ctrl+wh", "ctrl+wl":
+		return m.screenKey("ctrl+w " + s[len("ctrl+w"):]), true
 	}
 	return nil, false
 }

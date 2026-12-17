@@ -193,12 +193,7 @@ func (m *Model) openAsk(want review.RequestKind) tea.Cmd {
 			return nil
 		}
 	}
-	ta := textarea.New()
-	ta.ShowLineNumbers = false
-	ta.Prompt = "┃ "
-	ta.MaxHeight = 0
-	ta.MaxWidth = 0
-	ta.CharLimit = 0
+	ta := newTextarea()
 	ta.SetHeight(3)
 	ta.SetWidth(max(m.width-4, 10))
 	ta.Blur()
@@ -289,7 +284,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	head := func(t i18n.Text, f askField) {
 		s := " " + t.In(l)
 		if v.field == f {
-			out = append(out, stCursor.Render(cut(s, w)))
+			out = append(out, stSectionOn.Render(cut(s+" ", w)))
 			return
 		}
 		out = append(out, stHeader.Render(cut(s, w)))
@@ -321,26 +316,21 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		v.cur = max(min(v.cur, len(v.ths)-1), 0)
 		// The threads take what is left above the note (5 lines) and the line below (2).
 		rows := max(room-len(out)-8, 3)
-		off := scrollTo(0, v.cur, rows, len(v.ths))
-		for i := off; i < len(v.ths) && i < off+rows; i++ {
-			t := v.ths[i]
+		var items itemLines
+		for _, t := range v.ths {
 			box := "[ ]"
 			if t.on {
 				box = "[✓]"
 			}
-			s := "   " + box + " " + fit(t.place, 28) + " " + fit(t.who, 12) + " " + t.marks
-			if i == v.cur && v.field == askThreads {
-				s = cursorLine(cut(s, w), w)
-			} else {
-				s = cut(s, w)
-			}
-			out = append(out, s)
+			items.add(cut("   "+box+" "+fit(t.place, 28)+" "+fit(t.who, 12)+" "+t.marks, w))
 		}
+		off := 0
+		out = append(out, items.viewMarked(&off, v.cur, rows, w, v.field == askThreads)...)
 	}
 	out = append(out, "")
 	head(tAskNote, askNote)
 	v.ta.SetWidth(max(w-4, 10))
-	out = append(out, strings.Split(v.ta.View(), "\n")...)
+	out = append(out, strings.Split(taView(&v.ta), "\n")...)
 	return append(out, "", stDim.Render(cut(" "+tAskWhere.In(l), w)))
 }
 

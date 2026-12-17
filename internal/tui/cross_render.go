@@ -87,8 +87,12 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		items = append(items, *it)
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
+	// more is a line more of the last row (its second line, #206).
+	more := func(text string) {
+		lines = append(lines, crossLine{text: text, item: len(items) - 1})
+	}
 	if c.filtering {
-		add(" / "+c.filter+"▏", nil)
+		add(" / "+c.filter+caretBar, nil)
 	}
 	if l := c.filterLine(); l != "" {
 		add(l, nil)
@@ -130,7 +134,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		return items, lines
 	}
 
-	c.repoRows(w, add)
+	c.repoRows(w, add, more)
 	return items, lines
 }
 
@@ -343,7 +347,7 @@ func (c *CrossModel) syncProgress() (int, int) {
 func (c *CrossModel) render() string {
 	w := max(c.width, 20)
 	if c.wk != nil {
-		header, body, keys, st, bad := c.wk.view()
+		header, body, keys, st, bad := c.wk.view(w, c.room)
 		status, isErr, confirm := c.status, c.isErr, c.confirm
 		c.status, c.isErr, c.confirm = st, bad, nil
 		defer func() { c.status, c.isErr, c.confirm = status, isErr, confirm }()
@@ -380,26 +384,30 @@ func (c *CrossModel) render() string {
 	items, lines := c.layout(w)
 	room := c.room(keys)
 	c.cursor = max(min(c.cursor, len(items)-1), 0)
-	sel := -1
+	return c.frame(c.header(w), crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w), keys)
+}
+
+// crossBody is the room lines of the view's body from *off, the row cur (when there is a
+// row: has) whole in sight and marked (#206). A row's lines make one item of the list and
+// a line of no row one of its own, so that the top line is a row's first.
+func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []string {
+	var t itemLines
+	at := -1
 	for i, l := range lines {
-		if l.item == c.cursor && len(items) > 0 {
-			sel = i
+		if i > 0 && l.item >= 0 && l.item == lines[i-1].item {
+			t.lines = append(t.lines, l.text)
+			continue
 		}
-	}
-	if sel >= 0 {
-		c.off = scrollTo(c.off, sel, room, len(lines))
-	} else {
-		c.off = max(min(c.off, len(lines)-room), 0)
-	}
-	var body []string
-	for i := c.off; i < len(lines) && i < c.off+room; i++ {
-		l := lines[i].text
-		if i == sel {
-			l = stCursor.Render(fit("▶"+ansi.Strip(l)[1:], w))
+		if has && l.item == cur {
+			at = len(t.starts)
 		}
-		body = append(body, l)
+		t.add(l.text)
 	}
-	return c.frame(c.header(w), body, keys)
+	if at < 0 {
+		*off = max(min(*off, len(t.lines)-room), 0)
+		return t.lines[*off:min(*off+room, len(t.lines))]
+	}
+	return t.view(off, at, room, w)
 }
 
 // viewKeys are the view's keys; while typing the filter, the ones that work there.
@@ -474,7 +482,5 @@ func (c *CrossModel) View() tea.View {
 	if c.inner != nil {
 		return c.inner.View()
 	}
-	v := tea.NewView(c.render())
-	v.AltScreen = true
-	return v
+	return screenView(c.render())
 }

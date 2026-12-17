@@ -23,8 +23,9 @@ func TestListViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "yugao ─ レビュー (octo/hello)") || !strings.Contains(got, "あなたの番 2 ・ エージェントの番 1") {
 		t.Errorf("title = %q", got)
 	}
-	ls := sv.lines(m, 100, 10)
-	if len(ls) != 3 || !strings.Contains(ls[0], "▶") || !strings.Contains(ls[0], "feat/0") {
+	// Room for less than a few rows of 2 lines: a row a line (#206).
+	ls := sv.lines(m, 100, 6)
+	if len(ls) != 3 || !strings.Contains(ls[0], "▌") || !strings.Contains(ls[0], "feat/0") {
 		t.Errorf("lines = %q", ls)
 	}
 	if got := sv.keys(m); !strings.HasPrefix(got, "enter 開く") || !strings.HasSuffix(got, "q 終わる") {
@@ -36,8 +37,8 @@ func TestListViewLines(t *testing.T) {
 	}
 
 	l := &listView{filter: "1", filtering: true}
-	ls = l.lines(m, 100, 10)
-	if len(ls) != 2 || ls[0] != " / 1▏" || !strings.Contains(ls[1], "feat/1") {
+	ls = l.lines(m, 100, 6)
+	if len(ls) != 2 || ls[0] != " / 1"+caretBar || !strings.Contains(ls[1], "feat/1") {
 		t.Errorf("filtered lines = %q", ls)
 	}
 	if got := l.keys(m); !strings.HasPrefix(got, "文字 絞り込む") {

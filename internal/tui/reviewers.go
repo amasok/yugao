@@ -74,7 +74,7 @@ func (in *nameInput) key(s string) (submit string, closed bool) {
 
 // lines are the + line and why the last name was not added.
 func (in *nameInput) lines(w int) []string {
-	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+"▏", w)}
+	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar, w)}
 	switch {
 	case in.busy:
 		out = append(out, stDim.Render("   GitHub に問い合わせています…"))
@@ -114,7 +114,7 @@ func reviewerLine[S ~string](name S, source string, team, selected, canPick bool
 	line := reviewerText(name, source, team, selected, canPick, why)
 	switch {
 	case cur:
-		return cursorLine(line, w)
+		return selLine(line, w, true)
 	case !canPick:
 		return stDim.Render(cut(line, w))
 	}

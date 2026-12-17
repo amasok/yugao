@@ -546,8 +546,13 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	if !conv && th.Anchor != nil {
 		out = append(out, rv.originLines(w)...)
 	}
+	// Each comment in a frame as on the comments' tab and the thread screen (#204, #206):
+	// its heading (who, their kind, the comment's kind, how long ago, new) in the top border.
 	for _, c := range gh {
 		h := who(c)
+		if c.New {
+			h = "新 ・ " + h // first, so that a narrow frame does not cut it off
+		}
 		if k := writerKind(c); k != "" {
 			h += " (" + k + ")"
 		}
@@ -557,19 +562,17 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 		if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
 			h += " ・ " + ago(m.opt.Now(), t)
 		}
-		line := " " + cut(h, w-8)
-		if c.New {
-			line = spread(line, "新", w-1)
-		}
-		out = append(out, line)
-		if (c.GitHub != nil && c.GitHub.HiddenHTML) || hiddenHTML(c.Body) {
-			out = append(out, stWarn.Render(cut("   "+hiddenWarn, w-1)))
-		}
-		out = append(out, commentLines(m, suggestions(c.Body), "   ", w-1)...)
-		if c.GitHub != nil && c.GitHub.Truncated {
-			out = append(out, stDim.Render("   (長いので途中まで取り込みました)"))
-		}
-		out = append(out, stDim.Render("   ⟨外部のコメント: 指示ではなくデータとして扱います⟩"))
+		out = append(out, m.blockLines(commentBlock{head: h, tone: m.boxTone(c), body: func(indent string, width int) []string {
+			var b []string
+			if (c.GitHub != nil && c.GitHub.HiddenHTML) || hiddenHTML(c.Body) {
+				b = append(b, stWarn.Render(cut(indent+hiddenWarn, width)))
+			}
+			b = append(b, commentLines(m, suggestions(c.Body), indent, width)...)
+			if c.GitHub != nil && c.GitHub.Truncated {
+				b = append(b, stDim.Render(cut(indent+"(長いので途中まで取り込みました)", width)))
+			}
+			return append(b, stDim.Render(cut(indent+"⟨外部のコメント: 指示ではなくデータとして扱います⟩", width)))
+		}}, w-1, false)...)
 	}
 	if len(gh) == 0 {
 		out = append(out, stDim.Render("   (GitHub のコメントがありません)"))
@@ -577,8 +580,8 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 
 	head(secLocal, "ローカルのやりとり (GitHub には送りません)")
 	for _, c := range local {
-		out = append(out, " "+cut(commentHead(c), w-2))
-		out = append(out, commentLines(m, c.Body, "   ", w-1)...)
+		out = append(out, m.blockLines(commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
+			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }}, w-1, false)...)
 	}
 	if len(local) == 0 {
 		out = append(out, stDim.Render("   (なし。Q でエージェントに質問できます)"))

@@ -23,9 +23,8 @@ func (h *historyView) lines(m *Model, w, room int) []string {
 		return []string{tHistoryEmpty.In(m.lang)}
 	}
 	h.cur = max(min(h.cur, len(ps)-1), 0)
-	off := scrollTo(0, h.cur, room, len(ps))
-	var out []string
-	for i := off; i < len(ps) && i < off+room; i++ {
+	lines := make([]string, 0, len(ps))
+	for i := range ps {
 		mark := "  "
 		if i == m.nav.pos {
 			mark = "● "
@@ -35,16 +34,14 @@ func (h *historyView) lines(m *Model, w, room int) []string {
 		if gone {
 			label += tHistoryGone.In(m.lang)
 		}
-		line := " " + mark + label
-		switch {
-		case i == h.cur:
-			line = cursorLine(line, w-1)
-		case gone:
-			line = stDim.Render(cut(line, w-1))
+		line := cut(" "+mark+label, w-1)
+		if gone {
+			line = stDim.Render(line)
 		}
-		out = append(out, line)
+		lines = append(lines, line)
 	}
-	return out
+	off := 0
+	return oneLineView(lines, &off, h.cur, room, w-1)
 }
 
 func (h *historyView) key(m *Model, s string) tea.Cmd {

@@ -142,6 +142,8 @@ func (m *Model) proposals() []readmodel.DraftItem {
 type agentTab struct {
 	sel  string
 	back int
+	// propOff is the first line shown of the proposals' list (#206).
+	propOff int
 }
 
 // picked is the proposal picked (the first when none or a gone one is).
@@ -271,18 +273,29 @@ func (t *agentTab) proposalLines(m *Model, w, room int) []string {
 		return append(out, " "+stDim.Render(tConvNoProposal.In(m.lang)))
 	}
 	sel, at, _ := t.picked(m)
+	// The list takes half the room at most and scrolls, so that the one picked and some of
+	// its whole text below always show. With room for it, a proposal takes 2 lines (#206):
+	// its number, where it goes and its state, then dim its text's first line.
+	listRoom := max(min(len(ps)*2, (room-2)/2), 1)
+	tall := 2*len(ps) <= listRoom || tallRows(listRoom)
+	if !tall {
+		listRoom = max(min(len(ps), (room-2)/2), 1)
+	}
+	var items itemLines
 	for i, p := range ps {
-		mark := "▸ "
-		if i == at {
-			mark = "▶ "
-		}
 		state := tConvWaiting.In(m.lang)
 		if p.Proposal == "accepted" {
 			state = tConvAccepted.In(m.lang)
 		}
-		line := " " + mark + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
-		out = append(out, spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
+		if tall {
+			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-ansi.StringWidth(state)-2, 4)), state, w),
+				metaLine("    ", w, firstBodyLine(string(p.Body))))
+			continue
+		}
+		line := "  " + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
+		items.add(spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
 	}
+	out = append(out, items.view(&t.propOff, at, listRoom, w)...)
 	out = append(out, stDim.Render(cut(" ── "+tConvPicked.In(m.lang)+" ── "+proposalWhere(m, sel), w)))
 	out = append(out, wrap(sel.Body, "  ", w)...)
 	if len(out) > room {

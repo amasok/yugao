@@ -309,9 +309,9 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "G", "end":
 		move(len(rows) - 1)
 	case "ctrl+d", "ctrl+f":
-		move(cur + max(c.dashRoom()/2, 1))
+		move(cur + c.dashPage())
 	case "ctrl+u", "ctrl+b":
-		move(cur - max(c.dashRoom()/2, 1))
+		move(cur - c.dashPage())
 	case "1", "2", "3", "4":
 		c.dashTo(readmodel.DashSection(s[0] - '0'))
 	case "l", "right", "tab":
@@ -510,6 +510,16 @@ func (c *CrossModel) dashRoom() int {
 	return max(c.room(c.dashKeys())-5, 1)
 }
 
+// dashPage is how many rows ctrl+d and ctrl+u move: half of those that show, a row of 2
+// lines counted as 2 (#206).
+func (c *CrossModel) dashPage() int {
+	room := c.dashRoom()
+	if c.dash != nil && c.dash.sec != readmodel.DashApprovals && tallRows(room) {
+		room /= 2
+	}
+	return max(room/2, 1)
+}
+
 // dashHeader is the dashboard's heading: when GitHub was read.
 func (c *CrossModel) dashHeader(w int) string {
 	right := tDashGHNot.In(c.lang)
@@ -556,7 +566,7 @@ func (c *CrossModel) renderDash() string {
 		// The counts are those the sections' conditions pass (design-dashboard.md 2 章).
 		t := itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(c.dashFiltered(all, s)))
 		if s == d.sec {
-			t = stCursor.Render(t)
+			t = stSectionOn.Render(" " + t + " ")
 		}
 		tabs = append(tabs, t)
 	}
@@ -580,8 +590,14 @@ func (c *CrossModel) renderDash() string {
 		// The requests' 段 with their results, and approval list's rows (dash_results.go).
 		left = append(left, c.dashApprovalBody(rows, cur, lw, room, now)...)
 	} else {
-		left = append(left, stDim.Render(cols.header(c.lang)))
-		d.off = scrollTo(d.off, cur, room, len(rows))
+		tall := tallRows(room)
+		if tall {
+			// The rows of 2 lines say what their columns are: a line of room below the
+			// sections instead of the columns' names (#206).
+			left = append(left, "")
+		} else {
+			left = append(left, stDim.Render(cols.header(c.lang)))
+		}
 		switch {
 		case len(rows) > 0:
 		case c.regOK && len(c.reg.Repos) == 0:
@@ -589,13 +605,15 @@ func (c *CrossModel) renderDash() string {
 		default:
 			left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
 		}
-		for i := d.off; i < len(rows) && i < d.off+room; i++ {
-			l := cols.line(c, rows[i], now)
-			if i == cur {
-				l = cursorLine(l, lw)
+		var items itemLines
+		for _, r := range rows {
+			if tall {
+				items.add(cols.tallLines(c, r, now, lw)...)
+			} else {
+				items.add(cols.line(c, r, now))
 			}
-			left = append(left, l)
 		}
+		left = append(left, items.view(&d.off, cur, room, lw)...)
 	}
 	for len(left) < room+3 {
 		left = append(left, "")
@@ -706,6 +724,57 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	}
 	return s + fit(ago(now, r.Updated), k.when) + " " + fit(dashCI(r.Checks), k.ci) + " " +
 		fit(talk, k.talk) + " " + fit(local, k.local)
+}
+
+// tallLines is row r on 2 lines of w cells (#206): the number, the title and the marks of
+// the threads and of the drafts, then dim, under the title, the repository, the author,
+// when, CI and the branch.
+func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w int) []string {
+	num := "-"
+	if r.Number > 0 {
+		num = "#" + itoa(r.Number)
+	}
+	title, talk := oneLine(r.Title), dashTalk(c.lang, r)
+	if r.Section == readmodel.DashApprovals {
+		title, talk = c.dashApprovalCols(r, now)
+	}
+	local := dashLocal(r)
+	if m := c.dashMark(r); m != "" {
+		local = m
+	}
+	var marks []string
+	for _, s := range []string{talk, local} {
+		if s != "" && s != "-" {
+			marks = append(marks, s)
+		}
+	}
+	nw := max(k.num+1, ansi.StringWidth(num))
+	head := "  " + fit(num, nw) + " "
+	right := strings.Join(marks, "  ")
+	tw := max(w-ansi.StringWidth(head)-ansi.StringWidth(right)-2, 8)
+	line1 := head + fit(title, tw)
+	if right != "" {
+		line1 += "  " + right
+	}
+	var meta []string
+	if c.dash != nil && c.dash.oneRepo() == "" {
+		// The second line has room for the repository the narrow table leaves out.
+		meta = append(meta, c.repoLabel(r.Key, r.Repo))
+	}
+	if r.Author != "" {
+		meta = append(meta, oneLine(r.Author))
+	}
+	if a := ago(now, r.Updated); a != "" {
+		meta = append(meta, a)
+	}
+	if ci := dashCI(r.Checks); ci != "" {
+		meta = append(meta, "CI "+ci)
+	}
+	if r.Head != "" {
+		meta = append(meta, oneLine(r.Head))
+	}
+	line2 := strings.Repeat(" ", ansi.StringWidth(head)) + strings.Join(meta, " · ")
+	return []string{cut(line1, w), stDim.Render(cut(line2, w))}
 }
 
 // dashCI is the CI column of checks (○ for pending: … is a thread awaiting them).

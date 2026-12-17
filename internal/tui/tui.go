@@ -142,6 +142,9 @@ type Model struct {
 
 	mdr *mdrender.Renderer
 	md  mdState
+	// boxes are comments' bodies as drawn in their frames (commentbox.go), kept so that a
+	// long comment is not wrapped and padded again on every frame.
+	boxes boxCache
 	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
 	// and preview (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 8 章). pubRaw is the PR's
 	// confirmation's own (a confirmation keeps its own choice).
@@ -827,7 +830,5 @@ func (m *Model) track(cmd tea.Cmd) tea.Cmd {
 
 // View draws the screen.
 func (m *Model) View() tea.View {
-	v := tea.NewView(m.render())
-	v.AltScreen = true
-	return v
+	return screenView(m.render())
 }

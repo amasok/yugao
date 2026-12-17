@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -208,6 +207,9 @@ func (l *listView) room(m *Model) int {
 	if l.filtering || l.filter != "" {
 		room-- // the filter's line
 	}
+	if tallRows(room) {
+		room /= 2 // rows of 2 lines (#206)
+	}
 	return max(room, 1)
 }
 
@@ -278,7 +280,7 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	if l.filtering || l.filter != "" {
 		cursor := ""
 		if l.filtering {
-			cursor = "▏"
+			cursor = caretBar
 		}
 		body = append(body, " / "+l.filter+cursor)
 	}
@@ -291,27 +293,88 @@ func (l *listView) lines(m *Model, w, room int) []string {
 		body = append(body, " 絞り込みに合う変更がありません")
 	}
 	room -= len(body)
-	l.off = scrollTo(l.off, l.cursor, room, len(rows))
 	now := m.opt.Now()
-	for i := l.off; i < len(rows) && i < l.off+room; i++ {
-		line := l.line(m, rows[i], now, w)
-		if i == l.cursor {
-			line = stCursor.Render(fit("▶"+ansi.Strip(line)[1:], w))
+	tall := tallRows(room)
+	var items itemLines
+	for _, r := range rows {
+		if tall {
+			items.add(l.tallLines(r, now, w)...)
+		} else {
+			items.add(l.line(m, r, now, w))
 		}
-		body = append(body, line)
 	}
-	return body
+	return append(body, items.view(&l.off, l.cursor, room, w)...)
+}
+
+// listCols are the parts of a row of the list.
+type listCols struct {
+	who    string // the mark and the turn (another person's: ○ PR #34)
+	author string // another person's pull request's author ("" for one's own)
+	branch string // head → base
+	counts string
+	when   string
+	title  string // the change's title ("" when it has none)
+}
+
+// tallLines is row r on 2 lines (#206): the turn and the title, then dim, under the
+// title, the author, the branch, the counts and when. The row of the closed changes takes
+// 1 line.
+func (l *listView) tallLines(r listRow, now time.Time, w int) []string {
+	if r.item == nil {
+		return []string{l.closedLine(r)}
+	}
+	k := l.cols(r, now)
+	title := k.title
+	var meta []string
+	if k.author != "" {
+		meta = append(meta, k.author)
+	}
+	if title == "" {
+		title = k.branch
+	} else {
+		meta = append(meta, k.branch)
+	}
+	for _, s := range []string{k.counts, k.when} {
+		if s != "" {
+			meta = append(meta, s)
+		}
+	}
+	head := "  " + fit(k.who, 15)
+	return []string{cut(head+title, w), stDim.Render(cut(strings.Repeat(" ", 17)+strings.Join(meta, " · "), w))}
+}
+
+// closedLine is the row of the closed changes.
+func (l *listView) closedLine(r listRow) string {
+	mark := "▸"
+	if l.showClosed {
+		mark = "▾"
+	}
+	return "  " + stDim.Render(mark+" 閉じた ("+itoa(r.closed)+")  enter で開く / 畳む")
 }
 
 // line is one row: "  ● あなたの番    feat/x → main    ラウンド 2  未解決 3  下書き 2   5 分前".
 func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 	if r.item == nil {
-		mark := "▸"
-		if l.showClosed {
-			mark = "▾"
-		}
-		return "  " + stDim.Render(mark+" 閉じた ("+itoa(r.closed)+")  enter で開く / 畳む")
+		return l.closedLine(r)
 	}
+	k := l.cols(r, now)
+	who, branch := k.who, k.branch
+	if k.author != "" {
+		// ○ PR #34 octocat  Fix parser  (another person's: its author's words, shown only)
+		who, branch = who+" "+k.author, k.title
+	}
+	cw := 30
+	if w >= 110 {
+		cw = 44 // room for the pull request's state
+	}
+	bw := max(w-2-15-(cw+1)-20, 16)
+	line := "  " + fit(who, 15) + fit(branch, bw) + " " + fit(k.counts, cw) + " " + k.when
+	return cut(line, w)
+}
+
+// cols are the parts of row r (not the closed changes' row).
+func (l *listView) cols(r listRow, now time.Time) listCols {
+	var k listCols
 	it := r.item
 	var who, when string
 	switch group(*it) {
@@ -347,8 +410,8 @@ func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 		if it.GH != nil && it.GH.Author != "" {
 			author = oneLine(it.GH.Author)
 		}
-		who = "○ PR #" + itoa(it.PRNumber) + " " + author
-		branch = oneLine(it.Title)
+		who = "○ PR #" + itoa(it.PRNumber)
+		k.author = author
 		counts = "未解決 " + itoa(it.Unresolved)
 		if it.GH != nil && it.GH.Awaiting > 0 {
 			// Someone answered the viewer's threads (design-review.md 4.1).
@@ -362,11 +425,6 @@ func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 		}
 		when = ago(now, it.UpdatedAt)
 	}
-	cw := 30
-	if w >= 110 {
-		cw = 44 // room for the pull request's state
-	}
-	bw := max(w-2-15-(cw+1)-20, 16)
-	line := "  " + fit(who, 15) + fit(branch, bw) + " " + fit(counts, cw) + " " + when
-	return cut(line, w)
+	k.who, k.branch, k.counts, k.when, k.title = who, branch, counts, when, oneLine(it.Title)
+	return k
 }

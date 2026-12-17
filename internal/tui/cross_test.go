@@ -168,7 +168,7 @@ func TestCrossRegisterEnterAndBack(t *testing.T) {
 
 	// The row without data does not go in.
 	r.key("end")
-	r.waitUntil("the web row", screenWait, func(s string) bool { return strings.Contains(s, "▶ web") })
+	r.waitUntil("the web row", screenWait, func(s string) bool { return strings.Contains(s, "▌ web") })
 	r.key("enter")
 	r.waitFor("web にはまだ yugao のレビューがありません")
 	if _, err := os.Lstat(filepath.Join(cf.folder, "web", ".git", "yugao")); !errors.Is(err, os.ErrNotExist) {

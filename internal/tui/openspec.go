@@ -13,6 +13,7 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -247,19 +248,19 @@ func (t *openspecTab) treeLines(m *Model, w, room int) []string {
 		places = t.placeLines(m, *r.change, w)
 	}
 	listRoom := max(room-len(notes)-len(places), 3)
-	t.off = scrollTo(t.off, t.cur, listRoom, len(rows))
+	// A tree: 1 line a row, the cursor's marked as in the other lists (#206); while the
+	// file on the right has the keys, the cursor's row is only dimmed with the bar.
+	var items itemLines
+	for i, r := range rows {
+		line := t.rowLine(m, r, w)
+		if i == t.cur && t.focus {
+			line = stDim.Render(cut("▌"+strings.TrimPrefix(ansi.Strip(line), " "), w))
+		}
+		items.add(line)
+	}
 	var out []string
 	out = append(out, notes...)
-	for i := t.off; i < len(rows) && i < t.off+listRoom; i++ {
-		line := t.rowLine(m, rows[i], w)
-		if i == t.cur {
-			line = cursorLine(line, w)
-			if t.focus {
-				line = stDim.Render(cut(oneLine(line), w))
-			}
-		}
-		out = append(out, line)
-	}
+	out = append(out, items.viewMarked(&t.off, t.cur, listRoom, w, !t.focus)...)
 	if o.More > 0 {
 		out = append(out, stDim.Render(cut(" "+tSpecMore.F(m.lang, o.More), w)))
 	}

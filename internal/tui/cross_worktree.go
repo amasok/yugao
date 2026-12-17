@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -51,11 +52,14 @@ var (
 
 // wtFollow is what is done once a worktree is known: req (its change, pull request, …)
 // gone into there, or the confirmation to start the viewer's pull request asked (mine).
-// branch's worktree is gone into without the screen when there is one.
+// branch's worktree is gone into without the screen when there is one. auto: another
+// person's pull request (#203), whose review needs only its head and base fetched into the
+// common directory, so any worktree does: it is chosen without the screen (wtDefault).
 type wtFollow struct {
 	req    enterReq
 	branch string
 	mine   *mineAsk
+	auto   bool
 }
 
 // wtPick is the screen to choose a worktree of the bare repository key.
@@ -63,6 +67,7 @@ type wtPick struct {
 	key    string
 	list   readmodel.RepoWorktrees
 	cursor int
+	off    int // the first line shown of the list (#206)
 	follow wtFollow
 }
 
@@ -89,11 +94,12 @@ func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
 	}
 }
 
-// enterVia goes into req's repository: a bare one by one of its worktrees (the one chosen,
-// or the only one), others as they are.
+// enterVia goes into req's repository for another person's pull request (starting it, or
+// its open change): a bare one by one of its worktrees chosen without the screen (#203),
+// others as they are.
 func (c *CrossModel) enterVia(req enterReq) tea.Cmd {
 	if cr, ok := c.repos[req.name]; ok && cr.Bare && req.wt == "" && !c.isHere(req.name) {
-		return c.toWorktree(req.name, wtFollow{req: req})
+		return c.toWorktree(req.name, wtFollow{req: req, auto: true})
 	}
 	return c.enter(req)
 }
@@ -131,25 +137,33 @@ func (c *CrossModel) gotWorktrees(msg wtListMsg) tea.Cmd {
 	case 1:
 		return c.wtChosen(msg.key, l, l.Rows[0], msg.follow)
 	}
-	p := &wtPick{key: msg.key, list: l, follow: msg.follow, cursor: -1}
-	// The worktree opened before in this process, else the one on the bare repository's
-	// HEAD, else the first (design-tui.md 3 章).
-	for i, r := range l.Rows {
-		if last := c.lastWT[msg.key]; last != "" && r.Open.String() == last {
-			p.cursor = i
-		}
+	i := c.wtDefault(msg.key, l)
+	if msg.follow.auto {
+		return c.wtChosen(msg.key, l, l.Rows[i], msg.follow)
 	}
-	if p.cursor < 0 && l.Head != "" {
+	c.wtPick = &wtPick{key: msg.key, list: l, follow: msg.follow, cursor: i}
+	return nil
+}
+
+// wtDefault is the index of the worktree of key to offer first (l has one at least): the
+// one opened before in this process, else the one on the bare repository's HEAD, else the
+// first (design-tui.md 3 章).
+func (c *CrossModel) wtDefault(key string, l readmodel.RepoWorktrees) int {
+	if last := c.lastWT[key]; last != "" {
 		for i, r := range l.Rows {
-			if r.Branch == l.Head {
-				p.cursor = i
-				break
+			if r.Open.String() == last {
+				return i
 			}
 		}
 	}
-	p.cursor = max(p.cursor, 0)
-	c.wtPick = p
-	return nil
+	if l.Head != "" {
+		for i, r := range l.Rows {
+			if r.Branch == l.Head {
+				return i
+			}
+		}
+	}
+	return 0
 }
 
 // wtName is the bare repository key's name to show.
@@ -246,36 +260,39 @@ func (c *CrossModel) renderWtPick() string {
 	for _, r := range p.list.Store.Rows {
 		changes[r.Head.String()]++
 	}
-	var body []string
-	for i, r := range p.list.Rows {
-		note := ""
-		if p.list.Head != "" && r.Branch == p.list.Head {
-			note = tWtDefault.In(c.lang)
-		}
-		if n := changes[r.Branch.String()]; n > 0 {
-			if note != "" {
-				note += "  "
-			}
-			note += tWtChanges.N(c.lang, n, n)
-		}
-		line := "   " + fit(oneLine(r.Dir.String()), 24) + " " + fit(oneLine(r.Branch.String()), 30) + " " + note
-		if i == p.cursor {
-			line = stCursor.Render(fit(" ▶"+line[2:], w))
-		}
-		body = append(body, line)
-	}
+	var tail []string
 	if p.list.Excluded > 0 || p.list.More > 0 || p.list.Unusable > 0 {
-		body = append(body, "")
+		tail = append(tail, "")
 	}
 	if p.list.Unusable > 0 {
-		body = append(body, stDim.Render("  "+tPlacesUnusable.F(c.lang, p.list.Unusable)))
+		tail = append(tail, stDim.Render("  "+tPlacesUnusable.F(c.lang, p.list.Unusable)))
 	}
 	if p.list.Excluded > 0 {
-		body = append(body, stDim.Render(tWtExcluded.N(c.lang, p.list.Excluded, p.list.Excluded)))
+		tail = append(tail, stDim.Render(tWtExcluded.N(c.lang, p.list.Excluded, p.list.Excluded)))
 	}
 	if p.list.More > 0 {
-		body = append(body, stDim.Render(tWtMore.N(c.lang, p.list.More, p.list.More)))
+		tail = append(tail, stDim.Render(tWtMore.N(c.lang, p.list.More, p.list.More)))
 	}
+	room := max(c.room(tWtKeys.In(c.lang))-len(tail), 1)
+	// On a screen with room, a worktree takes 2 lines (#206): its folder, then dim its
+	// branch and what goes with it.
+	tall := tallRows(room)
+	var items itemLines
+	for _, r := range p.list.Rows {
+		var notes []string
+		if p.list.Head != "" && r.Branch == p.list.Head {
+			notes = append(notes, tWtDefault.In(c.lang))
+		}
+		if n := changes[r.Branch.String()]; n > 0 {
+			notes = append(notes, tWtChanges.N(c.lang, n, n))
+		}
+		if tall {
+			items.add(cut("   "+oneLine(r.Dir.String()), w), metaLine("     ", w, append([]string{oneLine(r.Branch.String())}, notes...)...))
+			continue
+		}
+		items.add(cut("   "+fit(oneLine(r.Dir.String()), 24)+" "+fit(oneLine(r.Branch.String()), 30)+" "+strings.Join(notes, "  "), w))
+	}
+	body := append(items.view(&p.off, p.cursor, room, w), tail...)
 	return c.frame(header, body, tWtKeys.In(c.lang))
 }
 

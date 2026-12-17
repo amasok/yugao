@@ -10,7 +10,9 @@ import (
 	"path"
 	"strings"
 
+	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -18,6 +20,9 @@ import (
 
 // stProposal is the agent's proposal's color.
 var stProposal = lipgloss.NewStyle().Foreground(lipgloss.Color("5"))
+
+// stTreeFocus is the file tree's title and edge while the keys are on it (#205).
+var stTreeFocus = lipgloss.NewStyle().Foreground(lipgloss.Color("6")).Bold(true)
 
 // stAgentLine is the ground of a diff's line an agent pointed at (design-agent.md).
 var stAgentLine = lipgloss.NewStyle().Background(lipgloss.Color("5")).Foreground(lipgloss.Color("15"))
@@ -212,7 +217,18 @@ func (m *Model) treeLines(w, room int) []string {
 		text string
 		file int // -1 for a folder
 	}
-	rows := []treeRow{{text: " " + tTreeTitle.F(m.lang, len(sd.Files)), file: -1}}
+	// With the keys on the tree (#205) its title says so, its cursor is the cursor, and the
+	// file on the diff is marked on a grey ground.
+	focus := m.dview.treeFocus
+	title := " " + tTreeTitle.F(m.lang, len(sd.Files))
+	if focus {
+		title = " " + tTreeFocused.F(m.lang, len(sd.Files))
+	}
+	rows := []treeRow{{text: title, file: -1}}
+	at := m.dview.file
+	if focus {
+		at = m.dview.treeCur
+	}
 	dir := ""
 	cur := 0
 	for i, f := range sd.Files {
@@ -225,25 +241,85 @@ func (m *Model) treeLines(w, room int) []string {
 		if d != "" {
 			indent = "   "
 		}
-		if i == m.dview.file {
+		if i == at {
 			cur = len(rows)
 		}
 		rows = append(rows, treeRow{text: spread(indent+statusLetter(f.Status)+" "+base, m.fileMarks(f), w), file: i})
 	}
-	off := scrollTo(0, cur, room, len(rows))
-	var out []string
-	for i := off; i < len(rows) && i < off+room; i++ {
+	// The tree keeps 1 line a row; the cursor's is marked as in the other lists (#206).
+	off := 0
+	return uniformView(len(rows), 1, &off, cur, room, w, rows[cur].file == at, func(i int) []string {
 		r := rows[i]
 		switch {
-		case r.file == m.dview.file:
-			out = append(out, cursorLine(r.text, w))
+		case i == cur && r.file == at:
+			return []string{r.text}
+		case focus && r.file == m.dview.file:
+			return []string{stSelect.Render(fit(ansi.Strip(r.text), w))}
+		case focus && i == 0:
+			return []string{stTreeFocus.Render(fit(r.text, w))}
 		case r.file < 0:
-			out = append(out, stDim.Render(fit(r.text, w)))
-		default:
-			out = append(out, fit(r.text, w))
+			return []string{stDim.Render(fit(r.text, w))}
 		}
+		return []string{fit(r.text, w)}
+	})
+}
+
+// noteTree keeps the width of the file tree drawn beside the diff (0: none), and gives the
+// keys back to the diff when the tree is gone (t hid it, the screen narrowed; #205).
+func (d *diffState) noteTree(tw int) {
+	d.treeW = tw
+	if tw == 0 {
+		d.treeFocus = false
 	}
-	return out
+}
+
+// focusTree gives the keys to the file tree, its cursor on the file shown, when the tree
+// is beside the diff and has files (h, ctrl+w h and f; #205). It reports whether it did.
+func (d *diffState) focusTree(files int) bool {
+	if d.treeW == 0 || files == 0 {
+		return false
+	}
+	d.treeFocus, d.treeCur = true, max(min(d.file, files-1), 0)
+	return true
+}
+
+// treeKey takes the keys while they are on the file tree (#205): j/k move its cursor,
+// enter shows the file under it on the diff, l and esc go back to the diff without
+// choosing. q, t, R and A are the diff's as before; the others do nothing here, so that
+// a key meant for the diff's lines (c, V…) does not act on a line out of sight.
+func (d *diffView) treeKey(m *Model, s string) (tea.Cmd, bool) {
+	if !d.treeFocus {
+		return nil, false
+	}
+	sd := m.shown()
+	if sd == nil || len(sd.Files) == 0 || d.treeW == 0 {
+		d.treeFocus = false
+		return nil, false
+	}
+	n := len(sd.Files)
+	switch s {
+	case "q", "t", "R", "A":
+		// The diff's own keys: the keys go back to it first, so that the diff left (q) and
+		// opened again does not come back with them on the tree.
+		d.treeFocus = false
+		return nil, false
+	case "j", "down":
+		d.treeCur = min(d.treeCur+1, n-1)
+	case "k", "up":
+		d.treeCur = max(d.treeCur-1, 0)
+	case "home":
+		d.treeCur = 0
+	case "G", "end":
+		d.treeCur = n - 1
+	case "enter":
+		d.treeFocus = false
+		if i := max(min(d.treeCur, n-1), 0); i != d.file {
+			m.gotoFile(i)
+		}
+	case "l", "esc":
+		d.treeFocus = false
+	}
+	return nil, true
 }
 
 // besideTree is body with the file tree of tw cells left of it.
@@ -251,6 +327,10 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 	tree := m.treeLines(tw, room)
 	n := min(max(len(tree), len(body)), room)
 	out := make([]string, 0, n)
+	sep := stDim.Render("│")
+	if m.dview.treeFocus {
+		sep = stTreeFocus.Render("┃") // the tree's edge stands out while the keys are on it (#205)
+	}
 	for i := range n {
 		var l, r string
 		if i < len(tree) {
@@ -259,7 +339,7 @@ func (m *Model) besideTree(body []string, tw, room int) []string {
 		if i < len(body) {
 			r = body[i]
 		}
-		out = append(out, fit(l, tw)+stDim.Render("│")+r)
+		out = append(out, fit(l, tw)+sep+r)
 	}
 	return out
 }

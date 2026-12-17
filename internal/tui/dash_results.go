@@ -493,36 +493,11 @@ func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd {
 // room lines of the rows (a result of a reply 2 lines), the cursor's kept in sight.
 func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int, now time.Time) []string {
 	out := []string{stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))}
-	var all []string
-	starts := make([]int, len(rows)+1)
-	for i, r := range rows {
-		starts[i] = len(all)
-		ls := c.dashApprovalRow(r, w, now)
-		if i == cur {
-			for j := range ls {
-				if j == 0 {
-					ls[j] = cursorLine(ls[j], w)
-				} else {
-					ls[j] = stCursor.Render(fit(ansi.Strip(ls[j]), w))
-				}
-			}
-		}
-		all = append(all, ls...)
+	var items itemLines
+	for _, r := range rows {
+		items.add(c.dashApprovalRow(r, w, now)...)
 	}
-	starts[len(rows)] = len(all)
-	d := c.dash
-	off := min(d.off, max(len(all)-room, 0))
-	if cur >= 0 && cur < len(rows) {
-		s, e := starts[cur], starts[cur+1]
-		if e > off+room {
-			off = e - room
-		}
-		if s < off {
-			off = s
-		}
-	}
-	d.off = max(off, 0)
-	return append(out, all[d.off:min(d.off+room, len(all))]...)
+	return append(out, items.view(&c.dash.off, cur, room, w)...)
 }
 
 // dashApprovalRow is row r of section 4 as its lines: a request's 段, a result, or an

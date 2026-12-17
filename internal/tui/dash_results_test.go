@@ -394,7 +394,7 @@ func TestDashResultsSizes(t *testing.T) {
 				t.Errorf("%dx%d: a line of %d cells: %q", sz[0], sz[1], ansi.StringWidth(l), l)
 			}
 		}
-		if !strings.Contains(strings.Join(lines, "\n"), "▶") {
+		if !strings.Contains(strings.Join(lines, "\n"), "▌") {
 			t.Errorf("%dx%d: the cursor is out of sight:\n%s", sz[0], sz[1], strings.Join(lines, "\n"))
 		}
 	}

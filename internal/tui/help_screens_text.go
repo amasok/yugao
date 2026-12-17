@@ -18,11 +18,13 @@ var (
 			"            W the web approval keys (register and remove the passkeys yugao web uses)")
 
 	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
-		"            f ファイル一覧  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
+		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
+		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
 		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
 		" Diff       V range  c comment  C whole-review comment  enter thread / open a folded file  esc drop the range\n"+
-			"            f file list  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
+			"            h, ctrl+w h, f to the file tree on the left (in it: enter show the file  l, ctrl+w l, esc back to the diff)\n"+
+			"            f file list (with no tree shown)  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
 			"            R range (all / since last time)  F a thread's fix commits' diff (esc goes back)\n"+
 			"            Bars: ┃ draft (not sent)  │ sent / GitHub  ◆ the agent's proposal")
 
@@ -47,8 +49,8 @@ var (
 			"            F fast-forward (take in the commits only on GitHub's branch)\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
 
-	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生",
-		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw")
+	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント",
+		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw  n/p next/previous comment")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",

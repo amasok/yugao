@@ -101,12 +101,7 @@ func (in *inputState) update(msg tea.Msg) tea.Cmd {
 
 // openInput opens the textarea for in.
 func (m *Model) openInput(in inputState) tea.Cmd {
-	in.ta = textarea.New()
-	in.ta.ShowLineNumbers = false
-	in.ta.Prompt = "┃ "
-	in.ta.MaxHeight = 0
-	in.ta.MaxWidth = 0
-	in.ta.CharLimit = 0
+	in.ta = newTextarea()
 	in.setText(in.initial)
 	in.resize(m.width, m.height)
 	m.input = &in
@@ -234,7 +229,7 @@ func (m *Model) renderInput() string {
 		}
 		body = append(body, lines...)
 	} else {
-		body = append(body, splitLines(in.ta.View())...)
+		body = append(body, splitLines(taView(&in.ta))...)
 	}
 	if len(after) > 0 {
 		body = append(append(body, rule("", w)), after...)

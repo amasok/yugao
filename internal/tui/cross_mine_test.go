@@ -300,13 +300,16 @@ func (e *mineEnv) mineOptions() CrossOptions {
 	}
 }
 
+// selectedLine is the lines of the row under the cursor (marked by the bar ▌; a row of 2
+// lines has both, #206), joined.
 func selectedLine(s string) string {
+	var out []string
 	for _, l := range strings.Split(s, "\n") {
-		if strings.HasPrefix(l, "▶") {
-			return l
+		if strings.HasPrefix(l, "▌") {
+			out = append(out, l)
 		}
 	}
-	return ""
+	return strings.Join(out, "\n")
 }
 
 func (r *crossRun) stepTo(want string) {

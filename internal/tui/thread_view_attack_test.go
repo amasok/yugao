@@ -157,8 +157,8 @@ func TestAttackResponseScrollEdges(t *testing.T) {
 	if rv.off != 0 {
 		t.Errorf("g: off %d", rv.off)
 	}
-	// A screen taller than the thread never goes negative.
-	m.height = 200
+	// A screen taller than the thread never goes negative (its comments are framed, #206).
+	m.height = len(all) + 40
 	keyCmd(m, "G")
 	screenOf(m)
 	if rv.off != 0 {
