@@ -277,7 +277,7 @@ func (m *Model) loadHead(force bool) tea.Cmd {
 	if m.opt.Sync == nil || ov == nil || ov.PR == nil {
 		return nil
 	}
-	key := ov.ID + own("…") + ov.PR.GitHubHeadOID + own("…") + ov.HeadOID
+	key := ov.ID + ".." + ov.PR.GitHubHeadOID + ".." + ov.HeadOID
 	if (!force && key == m.gh.headKey) || key == m.gh.headBusy {
 		return nil
 	}

@@ -336,7 +336,7 @@ func (m *Model) loadGit(force bool) tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	key := m.ov.BaseOID + own("…") + m.ov.HeadOID
+	key := m.ov.BaseOID + ".." + m.ov.HeadOID
 	if (!force && key == m.gitKey) || key == m.gitBusy {
 		return nil
 	}
@@ -524,7 +524,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.gitBusy == msg.key {
 			m.gitBusy = ""
 		}
-		if m.ov == nil || msg.key != m.ov.BaseOID+own("…")+m.ov.HeadOID {
+		if m.ov == nil || msg.key != m.ov.BaseOID+".."+m.ov.HeadOID {
 			return m, m.loadGit(false)
 		}
 		if msg.err != nil {

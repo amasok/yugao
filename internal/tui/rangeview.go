@@ -56,7 +56,7 @@ func (m *Model) rangeKey() string {
 	if m.ov == nil || !m.inRange() {
 		return ""
 	}
-	k := m.dview.rng.mode + "/" + m.ov.BaseOID + own("…") + m.ov.HeadOID
+	k := m.dview.rng.mode + "/" + m.ov.BaseOID + ".." + m.ov.HeadOID
 	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		k += "/" + m.ov.ReviewedOID
