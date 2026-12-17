@@ -56,10 +56,21 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	if strings.Contains(r.screen(), "+ FIFTEEN\n") || strings.Contains(r.screen(), "- FIFTEEN") {
 		t.Fatalf("the first fix commit's line shows on its own:\n%s", r.screen())
 	}
+	// At this width the file tree is beside the diff, so f moves the keys to it (#205).
+	// Its title "ファイル (1)" shows before f too: wait for the focus mark. q on the tree
+	// is the diff's q, which leaves the fix commits (and a second key would leave the
+	// diff): esc gives the keys back to the diff, and the next esc leaves the fix commits.
 	r.key("f")
-	r.waitFor("ファイル (1)")
-	r.key("q", "esc")
+	r.waitFor("▸ ファイル (1)")
+	r.key("esc", "esc")
 	r.waitFor("範囲: [全体]")
+	// Wait until the diff is read again after leaving, and check that it stays: a
+	// screen that showed the whole range only on its way out to the list (#208) does not pass.
+	r.waitFor("outdated のスレッド")
+	time.Sleep(200 * time.Millisecond)
+	if s := r.screen(); !strings.Contains(s, "範囲: [全体]") {
+		t.Fatalf("esc on the fix commits did not stay on the diff:\n%s", s)
+	}
 }
 
 // c and V are refused on the fix commits' diff.
