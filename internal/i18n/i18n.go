@@ -97,12 +97,35 @@ func Each(f func(ja string, en ...string)) {
 	}
 }
 
-// In returns the text in l as it is.
+// In returns the text in l, through the glyph filter when one is set (SetGlyphFilter).
 func (t Text) In(l Lang) string {
 	if l == En {
-		return t.en
+		return glyphed(t.en)
 	}
-	return t.ja
+	return glyphed(t.ja)
+}
+
+// glyphFilter, when set, rewrites the glyphs of the texts (… → ● ─) before their arguments
+// go in: the TUI sets it on a terminal that draws those glyphs two cells wide (#208). It
+// is the process's: there is one terminal.
+var glyphFilter atomic.Pointer[func(string) string]
+
+// SetGlyphFilter sets the filter In, F, N and the errors' texts go through (nil: none).
+// Only the texts written here go through it, never the arguments put in them: what comes
+// from outside (a title, a path, a comment) is shown as it is. Only internal/tui calls it.
+func SetGlyphFilter(f func(string) string) {
+	if f == nil {
+		glyphFilter.Store(nil)
+		return
+	}
+	glyphFilter.Store(&f)
+}
+
+func glyphed(s string) string {
+	if f := glyphFilter.Load(); f != nil {
+		return (*f)(s)
+	}
+	return s
 }
 
 // F formats the text in l with fmt.Sprintf. Do not use %w here (that is
@@ -120,7 +143,7 @@ func (t Text) N(l Lang, n int, args ...any) string {
 // form is the text in l for the count n (the English singular when n is 1).
 func (t Text) form(l Lang, n int) string {
 	if l == En && n == 1 {
-		return t.enOne
+		return glyphed(t.enOne)
 	}
 	return t.In(l)
 }

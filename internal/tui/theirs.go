@@ -44,7 +44,7 @@ func (m *Model) readOthers() tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus("GitHub からほかの人の PR を読んでいます…")
+	m.setStatus(own("GitHub からほかの人の PR を読んでいます…"))
 	sy := m.opt.Sync
 	return func() tea.Msg {
 		o, err := sy.Others(m.ctx)
@@ -181,7 +181,7 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 		m.setErr(app.ErrNoTheirs)
 		return nil
 	}
-	m.setStatus(label + " を取ってきています…")
+	m.setStatus(label + own(" を取ってきています…"))
 	sy := m.opt.Sync
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
@@ -199,7 +199,7 @@ func (m *Model) fetchTheirs(id string) tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus("新しい push を取ってきています…")
+	m.setStatus(own("新しい push を取ってきています…"))
 	sy := m.opt.Sync
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)

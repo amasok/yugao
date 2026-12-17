@@ -149,7 +149,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	other := sampleFile()
 	other.Path = "0.go"
 	m.ov.HeadOID = "h2"
-	m.Update(gitMsg{key: "b1…h2", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h2", Files: []readmodel.DiffFile{other, sampleFile()}}})
+	m.Update(gitMsg{key: "b1..h2", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h2", Files: []readmodel.DiffFile{other, sampleFile()}}})
 	if f := m.diffFile(); f == nil || f.Path != "a.go" {
 		t.Fatalf("the screen moved to %+v", f)
 	}
@@ -160,7 +160,7 @@ func TestNewDiffKeepsFileDropsRange(t *testing.T) {
 	m.dview.anchor = -1
 	press(m, "j", "V")
 	m.ov.HeadOID = "h3"
-	m.Update(gitMsg{key: "b1…h3", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h3", Files: []readmodel.DiffFile{other}}})
+	m.Update(gitMsg{key: "b1..h3", diff: readmodel.Diff{BaseOID: "b1", HeadOID: "h3", Files: []readmodel.DiffFile{other}}})
 	if m.dview.anchor != -1 {
 		t.Fatalf("the range stayed on another file: %d", m.dview.anchor)
 	}

@@ -238,7 +238,7 @@ func pageMove(cursor, n, room int, key string) int {
 // keys are the list's keys; while typing the filter, the ones that work there.
 func (l *listView) keys(m *Model) string {
 	if l.filtering {
-		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	}
 	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
 	if m.opt.Sync != nil {
@@ -286,7 +286,7 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	}
 	switch {
 	case !m.boardOK:
-		body = append(body, " 読み込み中…")
+		body = append(body, own(" 読み込み中…"))
 	case len(rows) == 0 && len(m.board) == 0:
 		body = append(body, " このリポジトリにはレビューがありません。エージェントが yugao review start (MCP の start_review) で始めます")
 	case len(rows) == 0:

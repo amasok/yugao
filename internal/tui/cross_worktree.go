@@ -5,7 +5,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -251,7 +250,7 @@ func (c *CrossModel) renderWtPick() string {
 	title := tWtTitle.F(c.lang, c.wtName(p.key, p.list))
 	tag := c.wtStoreTag(p.list.Store.Status)
 	header := title
-	if gap := w - ansi.StringWidth(title) - ansi.StringWidth(tag) - 1; gap > 0 {
+	if gap := w - cellWidth(title) - cellWidth(tag) - 1; gap > 0 {
 		header = title + spaces(gap) + tag
 	} else {
 		header = title + "  " + tag

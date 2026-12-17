@@ -444,7 +444,7 @@ func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
 	if rv == nil {
 		return nil
 	}
-	m.setStatus(oneLine(head) + " のレビューを始めています…")
+	m.setStatus(oneLine(head) + own(" のレビューを始めています…"))
 	return m.track(func() tea.Msg {
 		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head.String(), Title: head.String()})
 		return plannedStartedMsg{head: head, id: string(c.ID), err: err}

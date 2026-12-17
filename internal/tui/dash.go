@@ -6,7 +6,6 @@ import (
 	"time"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -654,9 +653,9 @@ type dashCols struct {
 // dashColumns fits the columns to w cells: the author goes first on a narrow screen,
 // then the repository's name; the title takes what is left.
 func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
-	k := dashCols{repo: ansi.StringWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
+	k := dashCols{repo: cellWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
 	for _, r := range rows {
-		k.repo = max(k.repo, ansi.StringWidth(c.repoLabel(r.Key, r.Repo)))
+		k.repo = max(k.repo, cellWidth(c.repoLabel(r.Key, r.Repo)))
 	}
 	k.repo = min(k.repo, 12)
 	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
@@ -748,10 +747,10 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 			marks = append(marks, s)
 		}
 	}
-	nw := max(k.num+1, ansi.StringWidth(num))
+	nw := max(k.num+1, cellWidth(num))
 	head := "  " + fit(num, nw) + " "
 	right := strings.Join(marks, "  ")
-	tw := max(w-ansi.StringWidth(head)-ansi.StringWidth(right)-2, 8)
+	tw := max(w-cellWidth(head)-cellWidth(right)-2, 8)
 	line1 := head + fit(title, tw)
 	if right != "" {
 		line1 += "  " + right
@@ -773,7 +772,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Head != "" {
 		meta = append(meta, oneLine(r.Head))
 	}
-	line2 := strings.Repeat(" ", ansi.StringWidth(head)) + strings.Join(meta, " "+gl().Dot+" ")
+	line2 := strings.Repeat(" ", cellWidth(head)) + strings.Join(meta, " "+gl().Dot+" ")
 	return []string{cut(line1, w), stDim.Render(cut(line2, w))}
 }
 

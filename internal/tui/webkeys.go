@@ -370,13 +370,13 @@ func (w *webKeys) view(width int, room func(keys string) int) (header string, bo
 		status, isErr = w.ask, false
 	}
 	if g := w.reg; g != nil {
-		header = "Web の承認の鍵 ─ 鍵を足す"
+		header = own("Web の承認の鍵 ─ 鍵を足す")
 		body = []string{" ブラウザで Touch ID を操作してください (2 分で終わります)", " " + msgWebNoDriving, ""}
 		keys = "n やめる"
 		if g.cred != nil {
 			body = append(body,
 				" 受け付けました:",
-				"   鍵の id "+webauthn.KeyLabel(g.cred.ID)+"…   認証器 "+authenticator(g.cred.AAGUID),
+				"   鍵の id "+webauthn.KeyLabel(g.cred.ID)+own("…   認証器 ")+authenticator(g.cred.AAGUID),
 				"   受け付けた時刻 "+g.at.Format("15:04:05"),
 				"",
 				" OS の Touch ID (指紋) の画面が出て、指を置きましたか。",
@@ -384,9 +384,9 @@ func (w *webKeys) view(width int, room func(keys string) int) (header string, bo
 				" (出ないときは、ブラウザが自動で操作されている疑いです)")
 			keys = "y 登録する  n やめる"
 		} else if g.r == nil {
-			body = append(body, " 登録の画面を開いています…")
+			body = append(body, own(" 登録の画面を開いています…"))
 		} else {
-			body = append(body, " ブラウザの登録の画面を待っています…")
+			body = append(body, own(" ブラウザの登録の画面を待っています…"))
 		}
 		return header, body, keys, status, isErr
 	}
@@ -395,7 +395,7 @@ func (w *webKeys) view(width int, room func(keys string) int) (header string, bo
 	body = []string{" 登録した鍵"}
 	switch {
 	case !w.loaded:
-		body = append(body, "   読んでいます…")
+		body = append(body, own("   読んでいます…"))
 	case len(w.list) == 0:
 		body = append(body, "   ありません (a で足すと、yugao web で承認できます)")
 	}

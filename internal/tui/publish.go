@@ -154,7 +154,7 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	if ps := viewOf[*pubView](m); ps != nil {
 		ps.reads++
 	}
-	m.setStatus("GitHub に問い合わせています…")
+	m.setStatus(own("GitHub に問い合わせています…"))
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
 		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note}
@@ -286,9 +286,9 @@ func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
 
 func (ps *pubView) title(*Model) string {
 	if ps.pv.Reapprove {
-		return "承認し直す ─ " + oneLine(ps.pv.Repo)
+		return own("承認し直す ─ ") + oneLine(ps.pv.Repo)
 	}
-	return "PR を出す ─ " + oneLine(ps.pv.Repo)
+	return own("PR を出す ─ ") + oneLine(ps.pv.Repo)
 }
 
 func (ps *pubView) lines(m *Model, w, room int) []string {
@@ -312,7 +312,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	var out []string
 	out = append(out, label("GitHub", "@"+oneLine(pv.Viewer)+" として作る"))
-	where := "リモートにブランチがない → 新しく作る"
+	where := own("リモートにブランチがない → 新しく作る")
 	if pv.RemoteHas {
 		where = "リモートの " + oneLine(pv.Head) + " @ " + shortOID(pv.RemoteOID) + " を進める"
 	}
@@ -343,7 +343,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	out = append(out, rule("push するコミット ("+itoa(len(pv.Commits))+")", w))
 	for _, c := range pv.Commits {
 		if c.Unreviewed {
-			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render("  ← 最後に頼まれたあとのコミット (未レビュー)"))
+			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(own("  ← 最後に頼まれたあとのコミット (未レビュー)")))
 			continue
 		}
 		out = append(out, "   "+shortOID(c.OID)+"  "+oneLine(c.Subject))
@@ -372,7 +372,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 func (ps *pubView) reviewerLines(at, w int) []string {
 	rows := ps.pv.Reviewers
 	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })
-	out := []string{rule("レビューを頼む ("+itoa(n)+") ─ r で選ぶ ─ + で足す", w)}
+	out := []string{rule("レビューを頼む ("+itoa(n)+own(") ─ r で選ぶ ─ + で足す"), w)}
 	ps.revSel = max(min(ps.revSel, len(rows)-1), 0)
 	for i, r := range rows {
 		cur := ps.revOn && i == ps.revSel
@@ -494,12 +494,12 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 	case derr != "":
 		return append(out, stErr.Render(" "+derr))
 	case d == nil:
-		return append(out, " 読み込み中…")
+		return append(out, own(" 読み込み中…"))
 	}
 	for _, f := range d.Files {
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
-			p = oneLine(f.OldPath) + " → " + p
+			p = oneLine(f.OldPath) + own(" → ") + p
 		}
 		out = append(out, stHeader.Render(" "+statusLetter(f.Status)+" "+p))
 		if f.Binary {
@@ -610,7 +610,7 @@ func (ps *pubView) approve(m *Model) tea.Cmd {
 		Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer.String(), RepoID: pv.RepoID,
 		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
 	ps.busy = true
-	m.setStatus("承認しています…")
+	m.setStatus(own("承認しています…"))
 	p := m.opt.Publish
 	return func() tea.Msg {
 		_, err := p.Approve(m.ctx, me, in)
@@ -634,7 +634,7 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus("承認しました。送っています…")
+	m.setStatus(own("承認しました。送っています…"))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -714,7 +714,7 @@ func (m *Model) overviewOutbox(w int) []string {
 				mark += " #" + itoa(o.PRNumber) + " " + oneLine(o.PRURL)
 			}
 		case "pending":
-			mark = " …"
+			mark = own(" …")
 			if o.Verify {
 				said = "送れたか分からないので確かめています"
 				mark = " (" + said + ")"
@@ -748,7 +748,7 @@ func (m *Model) overviewOutbox(w int) []string {
 	case m.editing():
 		title, again = "題と本文を書き換える (#"+itoa(ov.PRNumber)+")", "E"
 	}
-	progress := " " + strings.Join(parts, " → ")
+	progress := " " + strings.Join(parts, own(" → "))
 	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
 		// The same digits approval show prints (design-output.md 3 章).
 		progress += "  指紋 " + fp[:12]
@@ -859,7 +859,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if !m.failed() {
-			m.setStatus("送っています…")
+			m.setStatus(own("送っています…"))
 			return m.send(), true
 		}
 		id, p := ov.ID, m.opt.Publish
@@ -867,7 +867,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			if err := p.Retry(m.ctx, me, id); err != nil {
 				return doneMsg{err: err}
 			}
-			return doneMsg{status: "もう一度送ります…", then: func(m *Model) tea.Cmd { return m.send() }}
+			return doneMsg{status: own("もう一度送ります…"), then: func(m *Model) tea.Cmd { return m.send() }}
 		}), true
 	case "x":
 		if !m.stuck() {

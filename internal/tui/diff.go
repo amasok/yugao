@@ -228,7 +228,7 @@ func (d *diffState) build(m *Model) {
 			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
 			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
 		case n > 1:
-			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + "…" + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
+			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + own("…") + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
 		}
 		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
@@ -341,7 +341,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 			}
 			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
-		return add(nil, shape, true, spread(cut(text, w-ansi.StringWidth(right)-2), right, w-1))
+		return add(nil, shape, true, spread(cut(text, w-cellWidth(right)-2), right, w-1))
 	}
 	var rows []row
 	for i, c := range th.Comments {
@@ -373,7 +373,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 		bar := threadIndent + shape.bar()
 		head := bar + draft
 		if len(rows) == 0 {
-			head = spread(cut(head, w-ansi.StringWidth(right)-2), right, w-1)
+			head = spread(cut(head, w-cellWidth(right)-2), right, w-1)
 		}
 		rows = add(rows, shape, len(rows) == 0, head)
 		for _, line := range wrap(r.Body, bar+"  ", w-1) {
@@ -436,7 +436,7 @@ func (d *diffView) title(m *Model) string {
 
 func (d *diffView) lines(m *Model, w, room int) []string {
 	if m.diffFile() == nil {
-		msg := " 差分を読み込み中…"
+		msg := own(" 差分を読み込み中…")
 		sd := m.shown()
 		switch {
 		case m.gitErr != "":
@@ -899,7 +899,7 @@ func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 func (fv *filesView) lines(m *Model, w, room int) []string {
 	sd := m.shown()
 	if sd == nil {
-		return []string{" 読み込み中…"}
+		return []string{own(" 読み込み中…")}
 	}
 	// On a screen with room, a file takes 2 lines (#206): its letter and path (from where
 	// it was moved), then dim its counts and its unresolved threads.

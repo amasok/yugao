@@ -7,7 +7,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -886,7 +885,7 @@ func (c *CrossModel) localMark(r readmodel.OwnerRepo) string {
 	case l.Local == readmodel.LocalUnreadable:
 		return tGhLocalBad.In(c.lang)
 	}
-	return "—"
+	return own("—")
 }
 
 func (c *CrossModel) renderGh() string {
@@ -946,7 +945,7 @@ func (c *CrossModel) renderGh() string {
 	}
 	nw := 4
 	for _, r := range rows {
-		nw = max(nw, ansi.StringWidth(string(r.GitHub)))
+		nw = max(nw, cellWidth(string(r.GitHub)))
 	}
 	nw = min(nw, 36)
 	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
@@ -974,7 +973,7 @@ func (c *CrossModel) renderGh() string {
 		}
 		mark := c.localMark(r)
 		var tags []string
-		if mark == "—" {
+		if mark == own("—") {
 			if g.noSize {
 				tags = append(tags, tGhSizeUnknown.In(c.lang))
 			} else {
@@ -1024,7 +1023,7 @@ func (c *CrossModel) renderGet() string {
 	}
 	nw := 4
 	for _, r := range p.rows {
-		nw = max(nw, ansi.StringWidth(r.gh))
+		nw = max(nw, cellWidth(r.gh))
 	}
 	nw = min(nw, 36)
 	var body, notes []string

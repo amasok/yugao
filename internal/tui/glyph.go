@@ -5,7 +5,8 @@ package tui
 // terminal (or a multiplexer) set for East Asian text draws them two cells wide, while
 // the layout counts them one, and every frame and rule is pushed out of line. Such a
 // terminal gets the ASCII set instead, which has no glyph of ambiguous width; the
-// others keep the current set.
+// others keep the current set. Only yugao's own glyphs change: the text it shows from
+// outside keeps its glyphs, and the widths count them two cells (cellWidth).
 //
 // Which set is decided once when the TUI starts: YUGAO_AMBIGUOUS_WIDTH (1 or 2) when it is
 // set, otherwise the terminal is asked (glyphProbe): a glyph of ambiguous width is
@@ -16,10 +17,14 @@ import (
 	"strings"
 	"sync/atomic"
 	"time"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/mattn/go-runewidth"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // Edge is a frame's border: its four corners and its four sides.
@@ -108,27 +113,23 @@ var (
 	glyphsCurrent = makeGlyphs(false)
 	glyphsASCII   = makeGlyphs(true)
 
-	// glyphText puts a text in the ASCII set (… becomes "...").
-	glyphText = newGlyphReplacer(glyphASCII, "")
-	// glyphCells puts a text in the ASCII set keeping every glyph one cell (… becomes "."):
-	// for a screen already laid out, where nothing may get wider (screenView).
-	glyphCells = newGlyphReplacer(glyphASCII, ".")
+	// glyphText puts a text of yugao's own in the ASCII set (… becomes "..."): the i18n
+	// texts go through it (i18n.SetGlyphFilter) while the ASCII set is in use. What comes
+	// from outside (a diff, a comment, a title, a path) never does.
+	glyphText = newGlyphReplacer(glyphASCII)
 )
 
 // waitingNames are the texts that name the mark of a thread awaiting the other side (the
 // legends, the filter's tags, the help): their … is that mark (Waiting), not "...".
 var waitingNames = []string{"…相手の返事待ち", "…awaiting them"}
 
-func newGlyphReplacer(table map[string]string, ellipsis string) *strings.Replacer {
+func newGlyphReplacer(table map[string]string) *strings.Replacer {
 	pairs := make([]string, 0, 2*(len(table)+len(waitingNames)))
 	// First: at one place, strings.Replacer takes the first pair that matches.
 	for _, n := range waitingNames {
 		pairs = append(pairs, n, makeGlyphs(true).Waiting+strings.TrimPrefix(n, "…"))
 	}
 	for k, v := range table {
-		if k == "…" && ellipsis != "" {
-			v = ellipsis
-		}
 		pairs = append(pairs, k, v)
 	}
 	return strings.NewReplacer(pairs...)
@@ -143,23 +144,195 @@ func init() { glyphs.Store(glyphsCurrent) }
 // gl is the set in use.
 func gl() *glyphSet { return glyphs.Load() }
 
-// useASCIIGlyphs puts the ASCII set in use (true) or the current set (false).
+// useASCIIGlyphs puts the ASCII set in use (true) or the current set (false): the set's
+// glyphs, the i18n texts' glyphs (i18n.SetGlyphFilter) and the widths (cellWidth).
 func useASCIIGlyphs(ascii bool) {
 	if ascii {
 		glyphs.Store(glyphsASCII)
+		i18n.SetGlyphFilter(glyphText.Replace)
 		return
 	}
 	glyphs.Store(glyphsCurrent)
+	i18n.SetGlyphFilter(nil)
 }
 
-// inGlyphs is s with the glyphs of the current set put in the set in use: the ASCII set's
-// when it is in use (… becomes "..."), s as it is otherwise. A text is put through it
-// before its width is counted (fit, cut, padCells).
-func inGlyphs(s string) string {
+// own is s, a text of yugao's own written in the code (one not moved to i18n yet), with its
+// glyphs in the set in use: never pass it a text from outside. TestNoGlyphLiterals finds
+// a glyph of ambiguous width written in the code without it.
+func own(s string) string {
 	if !gl().ascii {
 		return s
 	}
 	return glyphText.Replace(s)
+}
+
+// The widths (#208). Only yugao's own glyphs are put in the ASCII set; what comes from
+// outside (a diff, a comment, a title, a path) is shown as it is, its glyphs of ambiguous
+// width (… → ● ─) too: a review shows the text it reviews. So while the ASCII set is in
+// use (the terminal draws those glyphs two cells wide), the widths count them two cells,
+// as the terminal does, and the lines are cut, padded and wrapped to that count. With the
+// current set they are ansi's (one cell). Every width of the screens is counted here.
+
+// ambiguousTwo is whether a glyph of ambiguous width counts two cells: the ASCII set is in
+// use.
+func ambiguousTwo() bool { return gl().ascii }
+
+// nextCell is the first piece of s: one escape sequence or control character (w 0), or one
+// grapheme cluster with the cells it takes, a glyph of ambiguous width two. n is its
+// length in bytes (at least 1). Nothing is allocated: a screen's lines go through here at
+// every frame.
+func nextCell(s string, state byte) (seq string, w, n int, next byte) {
+	seq, w, n, next = ansi.DecodeSequence(s, state, nil)
+	if n <= 0 {
+		return s[:1], 0, 1, 0
+	}
+	if w == 1 && seq[0] >= utf8.RuneSelf {
+		if r, _ := utf8.DecodeRuneInString(seq); runewidth.IsAmbiguousWidth(r) {
+			w = 2
+		}
+	}
+	return seq, w, n, next
+}
+
+// plainASCII is whether s has no byte outside ASCII: no glyph of ambiguous width, so ansi
+// counts it as the terminal does.
+func plainASCII(s string) bool {
+	for i := 0; i < len(s); i++ {
+		if s[i] >= utf8.RuneSelf {
+			return false
+		}
+	}
+	return true
+}
+
+// cellWidth is how many cells s takes on the terminal, its escape sequences not counted.
+func cellWidth(s string) int {
+	if !ambiguousTwo() || plainASCII(s) {
+		return ansi.StringWidth(s)
+	}
+	total := 0
+	var state byte
+	for len(s) > 0 {
+		_, w, n, st := nextCell(s, state)
+		state, total, s = st, total+w, s[n:]
+	}
+	return total
+}
+
+// truncCells is s cut to w cells, tail (counted in w) where it was cut: ansi.Truncate,
+// with cellWidth's count. It reads s only as far as w cells, and past the cut it only looks
+// for the escape sequences to keep (the styles closed).
+func truncCells(s string, w int, tail string) string {
+	if !ambiguousTwo() || (plainASCII(s) && plainASCII(tail)) {
+		return ansi.Truncate(s, w, tail)
+	}
+	if s == "" {
+		return s
+	}
+	room := w - cellWidth(tail)
+	cut, cur := -1, 0 // cut: where the text kept ends, once it is known to be cut
+	var state byte
+	for i := 0; i < len(s); {
+		_, cw, n, st := nextCell(s[i:], state)
+		state = st
+		if cur+cw > w {
+			if cut < 0 {
+				cut = i
+			}
+			break
+		}
+		cur += cw
+		if cur > room && cut < 0 {
+			cut = i // the piece fits in w but not with the tail
+		}
+		i += n
+		if i == len(s) {
+			return s // all of it fits in w
+		}
+	}
+	if room < 0 {
+		return ""
+	}
+	var b strings.Builder
+	b.WriteString(s[:cut])
+	b.WriteString(tail)
+	for rest := s[cut:]; ; {
+		j := strings.IndexByte(rest, ansi.ESC)
+		if j < 0 {
+			break
+		}
+		seq, _, n, _ := ansi.DecodeSequence(rest[j:], 0, nil)
+		if n <= 0 {
+			break
+		}
+		b.WriteString(seq)
+		rest = rest[j+n:]
+	}
+	return b.String()
+}
+
+// hardwrapCells is s broken into lines of at most w cells, anywhere in a word:
+// ansi.Hardwrap, with cellWidth's count.
+func hardwrapCells(s string, w int, preserveSpace bool) string {
+	if !ambiguousTwo() || plainASCII(s) {
+		return ansi.Hardwrap(s, w, preserveSpace)
+	}
+	if w < 1 {
+		return s
+	}
+	var b strings.Builder
+	b.Grow(len(s) + len(s)/max(w, 1) + 1)
+	cur, forced := 0, false
+	var state byte
+	for len(s) > 0 {
+		seq, cw, n, st := nextCell(s, state)
+		state, s = st, s[n:]
+		if seq == "\n" {
+			b.WriteByte('\n')
+			cur, forced = 0, false
+			continue
+		}
+		if cw > 0 && cur > 0 && cur+cw > w {
+			b.WriteByte('\n')
+			cur, forced = 0, true
+		}
+		if cw > 0 && cur == 0 && forced && !preserveSpace && strings.TrimSpace(seq) == "" {
+			continue
+		}
+		if cw > 0 {
+			forced = false
+		}
+		b.WriteString(seq)
+		cur += cw
+	}
+	return b.String()
+}
+
+// wrapCells is s broken into lines of at most w cells, at the spaces where it can and
+// anywhere in a word that is longer than a line (ansi.Wrap, then hardwrapCells).
+func wrapCells(s string, w int) string {
+	return hardwrapCells(ansi.Wrap(s, w, ""), w, true)
+}
+
+// fitLines is lines drawn by another (the Markdown, glamour, counting one cell for each
+// glyph) kept to w cells: a line wider than w by its trailing spaces only loses them, any
+// other is broken. With the current set the lines are as they are.
+func fitLines(lines []string, w int) []string {
+	if !ambiguousTwo() {
+		return lines
+	}
+	var out []string
+	for _, l := range lines {
+		switch {
+		case cellWidth(l) <= w:
+			out = append(out, l)
+		case cellWidth(strings.TrimRight(ansi.Strip(l), " ")) <= w:
+			out = append(out, truncCells(l, w, ""))
+		default:
+			out = append(out, strings.Split(hardwrapCells(l, w, true), "\n")...)
+		}
+	}
+	return out
 }
 
 // AmbiguousWidthEnv is the environment variable that says how wide the terminal draws a

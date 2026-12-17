@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -37,7 +36,7 @@ func itoa(n int) string { return strconv.Itoa(n) }
 
 // oneLine is s with its line breaks and tabs as spaces (textfit.OneLine): a title or a
 // name from GitHub with a newline would make a line of its own on the screen, and a tab is
-// wider than ansi.StringWidth counts.
+// wider than cellWidth counts.
 //
 // The helpers that draw a piece of text (oneLine, fit, cut, spread, expandTabs, wrap) take
 // a termsafe.Text as it is (#155): what comes from outside reaches the screen as a Text of
@@ -68,11 +67,11 @@ func fit[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s := inGlyphs(oneLine(t))
-	if ansi.StringWidth(s) > w {
-		s = ansi.Truncate(s, w, gl().Ellipsis)
+	s := oneLine(t)
+	if cellWidth(s) > w {
+		s = truncCells(s, w, gl().Ellipsis)
 	}
-	if pad := w - ansi.StringWidth(s); pad > 0 {
+	if pad := w - cellWidth(s); pad > 0 {
 		s += strings.Repeat(" ", pad)
 	}
 	return s
@@ -83,17 +82,17 @@ func cut[S ~string](t S, w int) string {
 	if w <= 0 {
 		return ""
 	}
-	s := inGlyphs(oneLine(t))
-	if ansi.StringWidth(s) > w {
-		return ansi.Truncate(s, w, gl().Ellipsis)
+	s := oneLine(t)
+	if cellWidth(s) > w {
+		return truncCells(s, w, gl().Ellipsis)
 	}
 	return s
 }
 
 // spread is l and r on one line of w cells, r flush right.
 func spread[L, R ~string](l L, r R, w int) string {
-	left, right := inGlyphs(oneLine(l)), inGlyphs(oneLine(r))
-	lw, rw := ansi.StringWidth(left), ansi.StringWidth(right)
+	left, right := oneLine(l), oneLine(r)
+	lw, rw := cellWidth(left), cellWidth(right)
 	if lw+rw+1 > w {
 		return cut(left+" "+right, w)
 	}
@@ -105,8 +104,8 @@ func rule(title string, w int) string {
 	if title == "" {
 		return stDim.Render(strings.Repeat(gl().Rule, max(w, 0)))
 	}
-	head := gl().Rule + " " + inGlyphs(title) + " "
-	return stDim.Render(head + strings.Repeat(gl().Rule, max(w-ansi.StringWidth(head), 0)))
+	head := gl().Rule + " " + title + " "
+	return stDim.Render(head + strings.Repeat(gl().Rule, max(w-cellWidth(head), 0)))
 }
 
 // expandTabs makes the tabs of code 4 spaces wide, so that the columns stay put.
@@ -133,10 +132,10 @@ func expandTabs[S ~string](t S) string {
 // wrap is text broken into lines of at most w cells, every line indented by indent.
 func wrap[S ~string](text S, indent string, w int) []string {
 	var out []string
-	inner := max(w-ansi.StringWidth(indent), 10)
+	inner := max(w-cellWidth(indent), 10)
 	for _, line := range strings.Split(string(text), "\n") {
 		line = expandTabs(line)
-		wrapped := ansi.Hardwrap(ansi.Wrap(line, inner, ""), inner, true)
+		wrapped := wrapCells(line, inner)
 		for _, l := range strings.Split(wrapped, "\n") {
 			out = append(out, indent+l)
 		}
@@ -394,7 +393,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	w, h := max(m.width, 20), max(m.height, 6)
 	if c := m.opt.Crumb; c != "" {
 		// The crumb takes the room of the spaces between the heading's two sides.
-		cw := ansi.StringWidth(c) + 1
+		cw := cellWidth(c) + 1
 		if i := strings.Index(header, strings.Repeat(" ", cw+1)); i >= 0 {
 			header = header[:i] + header[i+cw:]
 		}
@@ -412,7 +411,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	if m.confirm == nil {
 		hint = m.navHint(w)
 	}
-	hw := ansi.StringWidth(hint)
+	hw := cellWidth(hint)
 	if hw > 0 && hw+2 > w {
 		hint, hw = "", 0
 	}
@@ -432,7 +431,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		left = cut(" "+m.status, lw)
 	}
 	if hw > 0 {
-		left += strings.Repeat(" ", max(w-ansi.StringWidth(left)-hw, 1)) + stDim.Render(hint)
+		left += strings.Repeat(" ", max(w-cellWidth(left)-hw, 1)) + stDim.Render(hint)
 	}
 	bottom = append(bottom, left)
 	bottom = append(bottom, m.keyLines(keys)...)

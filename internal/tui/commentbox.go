@@ -10,7 +10,6 @@ import (
 	"time"
 
 	"charm.land/lipgloss/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -207,7 +206,7 @@ func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 	inner := w - 4
 	head := " " + cut(b.head, w-6) + " "
 	top := tone.Render(e.TopLeft+e.Top) + stHeader.Inherit(b.tone).Render(head) +
-		tone.Render(strings.Repeat(e.Top, max(w-3-ansi.StringWidth(head), 0))+e.TopRight)
+		tone.Render(strings.Repeat(e.Top, max(w-3-cellWidth(head), 0))+e.TopRight)
 	body := m.framedBody(b, inner)
 	out := make([]string, 0, len(body)+2)
 	out = append(out, top)

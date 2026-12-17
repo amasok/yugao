@@ -336,7 +336,7 @@ func (m *Model) loadGit(force bool) tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	key := m.ov.BaseOID + "…" + m.ov.HeadOID
+	key := m.ov.BaseOID + ".." + m.ov.HeadOID
 	if (!force && key == m.gitKey) || key == m.gitBusy {
 		return nil
 	}
@@ -524,7 +524,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if m.gitBusy == msg.key {
 			m.gitBusy = ""
 		}
-		if m.ov == nil || msg.key != m.ov.BaseOID+"…"+m.ov.HeadOID {
+		if m.ov == nil || msg.key != m.ov.BaseOID+".."+m.ov.HeadOID {
 			return m, m.loadGit(false)
 		}
 		if msg.err != nil {
@@ -697,7 +697,7 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + ") ─ " + oneLine(it.Head)
+				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + own(") ─ ") + oneLine(it.Head)
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
 				if !m.isErr && m.status == handedOff {
@@ -779,7 +779,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 				return m.send()
 			}
 			if !m.isErr { // (a warning of the read stays)
-				m.setStatus("取り込んでいます…")
+				m.setStatus(own("取り込んでいます…"))
 			}
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})

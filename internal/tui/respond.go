@@ -42,7 +42,7 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		ss.loading = true
 		ss.reads++
 	}
-	m.setStatus("GitHub から取り込んでいます…")
+	m.setStatus(own("GitHub から取り込んでいます…"))
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
 		return respPrepMsg{id: id, pv: pv, err: err, note: note}
@@ -83,7 +83,7 @@ func (m *Model) gotSendApproved(err error) tea.Cmd {
 		m.setErr(err)
 		return m.reload()
 	}
-	m.setStatus("承認しました。送っています…")
+	m.setStatus(own("承認しました。送っています…"))
 	return tea.Batch(m.reload(), m.send())
 }
 

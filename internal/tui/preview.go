@@ -20,10 +20,11 @@ import (
 // part of the block that overlaps a hunk of the whole diff, at the same kind of place the
 // diff screen writes (side RIGHT, lines of the head), so a thread shows on both screens.
 
+// The marks, drawn after the set's SepFocus (┃+ ┃~ ┃).
 const (
-	markAdd     = "┃+" // the block has an added line
-	markChanged = "┃~" // the block has an added line next to a removed one
-	markNear    = "┃ " // only context lines of a hunk overlap the block
+	markAdd     = "+" // the block has an added line
+	markChanged = "~" // the block has an added line next to a removed one
+	markNear    = " " // only context lines of a hunk overlap the block
 )
 
 const noLineComment = "差分と重ならないブロックには行のコメントを付けられません。全体のコメントは C"
@@ -405,7 +406,7 @@ func (p *previewView) refresh(m *Model, i int) bool {
 		return false
 	}
 	src := p.srcOf(i)
-	res, drawn := m.mdr.Cached(src, p.bw, m.opt.Theme)
+	res, drawn := m.mdr.Cached(src, p.bw, m.mdTheme())
 	if !drawn {
 		m.mdWant(src, p.bw)
 		return false
@@ -414,7 +415,9 @@ func (p *previewView) refresh(m *Model, i int) bool {
 		p.text[i] = blockText{lines: p.blockLines(i, true), done: true}
 		return false
 	}
-	p.text[i] = blockText{lines: trimBlank(strings.Split(res.Text, "\n")), done: true}
+	// glamour counts a glyph of ambiguous width one cell: kept to the width as the screen
+	// counts it, broken rather than cut (#208).
+	p.text[i] = blockText{lines: fitLines(trimBlank(strings.Split(res.Text, "\n")), p.bw), done: true}
 	return true
 }
 
@@ -427,7 +430,7 @@ func (p *previewView) build(m *Model) {
 	w := max(m.width, 20)
 	raw := m.raw
 	p.bw = max(w-5, 10)
-	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.opt.Theme); tk != p.textKey || p.text == nil {
+	if tk := fmt.Sprintf("%p/%v/%d/%d", p.doc, raw, p.bw, m.mdTheme()); tk != p.textKey || p.text == nil {
 		p.textKey, p.text = tk, map[int]blockText{}
 		p.textVer++
 	}
@@ -489,7 +492,7 @@ func (p *previewView) build(m *Model) {
 		}
 	}
 	if m.diff != nil && p.headOID != m.diff.HeadOID {
-		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "差分を読み直しています…"})
+		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: own("差分を読み直しています…")})
 	}
 	if m.previewFile() == nil {
 		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "このファイルは今の差分にありません (コメントは付けられません)"})
@@ -572,7 +575,7 @@ func (p *previewView) title(m *Model) string {
 	w := max(m.width, 20)
 	head := ""
 	if m.ov != nil {
-		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base)
+		head = oneLine(m.ov.Head) + own(" → ") + oneLine(m.ov.Base)
 	}
 	right := oneLine(p.path) + "  プレビュー"
 	if p.headOID != "" {
@@ -588,7 +591,7 @@ func (p *previewView) lines(m *Model, w, room int) []string {
 	case p.err != "":
 		return []string{" " + p.err}
 	case p.doc == nil:
-		return []string{" 読み込み中…"}
+		return []string{own(" 読み込み中…")}
 	}
 	return p.body(m, w, room)
 }
@@ -651,7 +654,7 @@ func renderPRow(r prow, cursor bool, w int) string {
 		mark = stCursor.Render(gl().Bar)
 	}
 	// The block's mark drawn: its bar from the set in use.
-	drawn := func(mk string) string { return gl().SepFocus + strings.TrimPrefix(mk, "┃") + " " }
+	drawn := func(mk string) string { return gl().SepFocus + mk + " " }
 	var s string
 	switch r.kind {
 	case prBlock:

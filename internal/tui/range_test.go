@@ -213,7 +213,7 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: strings.Repeat("b", 40), HeadOID: fix, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
 	m.dview.build(m)
-	m.Update(gitMsg{key: m.ov.BaseOID + "…" + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
+	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
 		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
 	m.dview.build(m)
 	if len(m.dview.rows) == 0 || !strings.Contains(m.dview.rows[0].text, "fix fifteen") {

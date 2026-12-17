@@ -4,7 +4,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -189,7 +188,7 @@ func (c *CrossModel) pickRoom() int {
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
 func (p *regPickState) pickKeys() string {
 	if p.filtering {
-		return "文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	}
 	return "space 選ぶ  enter 登録する  / 絞り込み  ctrl+f/ctrl+b 1 画面  esc やめる"
 }
@@ -215,7 +214,7 @@ func (c *CrossModel) renderPick() string {
 	}
 	switch {
 	case p.loading:
-		body = append(body, " 探しています…")
+		body = append(body, own(" 探しています…"))
 	case p.err != "":
 		body = append(body, stErr.Render(" 直下を読めません: "+p.err))
 	}
@@ -225,7 +224,7 @@ func (c *CrossModel) renderPick() string {
 	}
 	nw := 4
 	for _, cd := range rows {
-		nw = max(nw, ansi.StringWidth(cd.Name))
+		nw = max(nw, cellWidth(cd.Name))
 	}
 	nw = min(nw, 24)
 	var tail []string
@@ -356,7 +355,7 @@ func (c *CrossModel) renderMig() string {
 	mg := c.mig
 	n := c.repoLabel(mg.name, "")
 	body := []string{
-		"  今の版 " + itoa(mg.have) + " → この yugao の版 " + itoa(c.opt.Version),
+		"  今の版 " + itoa(mg.have) + own(" → この yugao の版 ") + itoa(c.opt.Version),
 		"  移すと、古い yugao では " + n + " を開けなくなります。",
 		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
 		"  先にそちらを新しくしてください。",

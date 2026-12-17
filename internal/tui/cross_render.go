@@ -8,7 +8,6 @@ import (
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
-	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -124,7 +123,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(stWarn.Render(" "+tRegSkipped.N(c.lang, c.reg.Skipped, c.reg.Skipped, file)), nil)
 	}
 	if !c.regOK && c.regErr == "" {
-		add(" 読み込み中…", nil)
+		add(own(" 読み込み中…"), nil)
 		return items, lines
 	}
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
@@ -257,7 +256,7 @@ func (c *CrossModel) nameWidth(labels map[string]string, w int) int {
 		if lbl == "" {
 			lbl = termsafe.Visible(r.Name)
 		}
-		nw = max(nw, ansi.StringWidth(lbl))
+		nw = max(nw, cellWidth(lbl))
 	}
 	return min(nw, max(w/3, 14))
 }
@@ -330,7 +329,7 @@ func (c *CrossModel) header(w int) string {
 	if n := c.plannedCount(); n > 0 {
 		right += " ・ PR 予定 " + countWord(n)
 	}
-	if rw := ansi.StringWidth(right); w-1-rw-1 >= 24 && ansi.StringWidth(title)+rw+1 > w-1 {
+	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
 	}
 	return spread(title, right, w-1)
@@ -414,7 +413,7 @@ func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []st
 func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
-		return "文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す"
+		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return "a 登録  ? ヘルプ  q 終わる"
 	}

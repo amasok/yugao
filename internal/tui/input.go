@@ -225,7 +225,7 @@ func (m *Model) renderInput() string {
 	if in.preview {
 		lines := mdLines(m, in.body(), "  ", w-1, false)
 		if len(lines) > in.ta.Height() {
-			lines = append(lines[:in.ta.Height()-1], "  …")
+			lines = append(lines[:in.ta.Height()-1], own("  …"))
 		}
 		body = append(body, lines...)
 	} else {
@@ -242,7 +242,7 @@ func (m *Model) renderInput() string {
 		header, where = "ローカルのやりとり (GitHub には送りません)", "ローカルのやりとり (GitHub には送りません)"
 	}
 	if in.preview {
-		header = where + " ─ 整形の確認 (ctrl+p で入力に戻る)"
+		header = where + own(" ─ 整形の確認 (ctrl+p で入力に戻る)")
 	}
 	keys := m.inputKeys()
 	switch {

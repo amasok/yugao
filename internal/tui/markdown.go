@@ -128,13 +128,17 @@ func (m *Model) mdWant(body string, width int) {
 	m.md.want = append(m.md.want, j)
 }
 
+// mdTheme is the theme the Markdown is drawn with: the setting's, its marks and rules in
+// ASCII while the ASCII set is in use (#208).
+func (m *Model) mdTheme() mdrender.Theme { return m.opt.Theme.WithASCII(gl().ascii) }
+
 // mdText is body drawn to width cells, or its raw text when raw is set, when it is not drawn
 // yet (then it is asked for), or when it is not to be drawn. drawn reports which.
 func mdText[S ~string](m *Model, body S, width int, raw bool) (text string, drawn bool) {
 	if raw {
 		return shown(body), false
 	}
-	res, ok := m.mdr.Cached(string(body), width, m.opt.Theme)
+	res, ok := m.mdr.Cached(string(body), width, m.mdTheme())
 	if !ok {
 		m.mdWant(string(body), width)
 		return shown(body), false
@@ -149,12 +153,14 @@ func mdLines[S ~string](m *Model, body S, indent string, width int, raw bool) []
 	if raw {
 		return rawStyle(textOf(body), indent, width)
 	}
-	inner := max(width-ansi.StringWidth(indent), 10)
+	inner := max(width-cellWidth(indent), 10)
 	text, drawn := mdText(m, body, inner, raw)
 	if !drawn {
 		return wrap(text, indent, width)
 	}
-	lines := trimBlank(strings.Split(text, "\n"))
+	// glamour counts a glyph of ambiguous width one cell: kept to inner as the screen
+	// counts it (#208).
+	lines := fitLines(trimBlank(strings.Split(text, "\n")), inner)
 	for i, l := range lines {
 		lines[i] = indent + l
 	}
@@ -215,7 +221,7 @@ func (m *Model) mdCmd() tea.Cmd {
 	jobs := append([]mdJob(nil), m.md.want...)
 	m.md.want, m.md.wantSet = m.md.want[:0], nil
 	m.md.busy = true
-	r, theme, ctx := m.mdr, m.opt.Theme, m.ctx
+	r, theme, ctx := m.mdr, m.mdTheme(), m.ctx
 	return func() tea.Msg {
 		drew := false
 		for _, j := range jobs {
