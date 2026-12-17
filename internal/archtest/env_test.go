@@ -525,6 +525,7 @@ var serialTests = map[string]map[string]string{
 		"TestGlyphContentWaitingNameOnlyInSentences":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentDashboardTitles":                     "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentOverviewDescription":                 "useASCIIGlyphs: the process's set of glyphs",
+		"TestGlyphContentMarkdownWrapsNotCuts":                "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentSendScreens":                         "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphContentFrameEdgesWithLongBodies":            "useASCIIGlyphs: the process's set of glyphs",
 		// What the process shares: the bytes allocated (runtime.MemStats) and the goroutines.
