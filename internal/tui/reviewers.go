@@ -74,7 +74,7 @@ func (in *nameInput) key(s string) (submit string, closed bool) {
 
 // lines are the + line and why the last name was not added.
 func (in *nameInput) lines(w int) []string {
-	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar, w)}
+	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar(), w)}
 	switch {
 	case in.busy:
 		out = append(out, stDim.Render("   GitHub に問い合わせています…"))

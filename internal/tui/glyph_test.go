@@ -12,6 +12,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -62,29 +63,31 @@ func glyphThreads() []readmodel.Thread {
 	return []readmodel.Thread{a, b}
 }
 
+// The screens are checked as drawn (render), before screenView puts what is left in the
+// set: a glyph of the current set drawn by a screen's own code is found.
 func TestASCIIGlyphsMainScreens(t *testing.T) {
 	inASCII(t)
 	for _, w := range []int{80, 120} {
 		t.Run(fmt.Sprintf("dashboard %d", w), func(t *testing.T) {
 			c := dashModel(t, w, 30)
-			checkEastAsian(t, c.View().Content, w)
+			checkEastAsian(t, c.render(), w)
 		})
 		t.Run(fmt.Sprintf("list %d", w), func(t *testing.T) {
 			m := listModelOf(w, 30, 12)
-			checkEastAsian(t, m.View().Content, w)
+			checkEastAsian(t, m.render(), w)
 		})
 		t.Run(fmt.Sprintf("diff and tree %d", w), func(t *testing.T) {
 			m := diffModel(treeFiles(), glyphThreads()...)
 			m.width, m.height = w, 30
-			checkEastAsian(t, m.View().Content, w)
+			checkEastAsian(t, m.render(), w)
 			press(m, "h") // the tree's edge while the keys are on it
-			checkEastAsian(t, m.View().Content, w)
+			checkEastAsian(t, m.render(), w)
 		})
 		t.Run(fmt.Sprintf("comments %d", w), func(t *testing.T) {
 			m, _, _ := comModel(t, w, 40, glyphThreads()...)
 			for _, raw := range []bool{true, false} {
 				m.raw = raw
-				s := m.View().Content
+				s := m.render()
 				checkEastAsian(t, s, w)
 				// The frames are drawn, and their right edges are in line.
 				plain := ansi.Strip(s)
@@ -118,6 +121,16 @@ func TestASCIIGlyphsCut(t *testing.T) {
 		}
 		if got := padCells(tc.in, tc.w); ansi.StringWidth(got) != tc.w {
 			t.Errorf("padCells(%q, %d) is %d wide: %q", tc.in, tc.w, ansi.StringWidth(got), got)
+		}
+	}
+	// The names of the mark awaiting the other side show the mark the rows show.
+	for _, tc := range []struct{ in, want string }{
+		{tMarkWaiting.In(i18n.Ja), gl().Waiting + "相手の返事待ち"},
+		{tMarkWaiting.In(i18n.En), gl().Waiting + "awaiting them"},
+		{tDashLegend.In(i18n.Ja), " " + gl().Waiting + "相手の返事待ち "},
+	} {
+		if got := cut(tc.in, 200); !strings.Contains(got, tc.want) {
+			t.Errorf("cut(%q) = %q, want %q in it", tc.in, got, tc.want)
 		}
 	}
 	// What is not cut is put in the set one cell for one.
@@ -249,6 +262,20 @@ func TestGlyphProbe(t *testing.T) {
 			}
 		})
 	}
+	t.Run("F3 on the first line", func(t *testing.T) {
+		useASCIIGlyphs(false)
+		inner := &probeModel{}
+		p := withGlyphs(inner, 0)
+		p.Update(glyphAskMsg{})
+		p.Update(tea.CursorPositionMsg{X: 4, Y: 0}) // ctrl+F3 reads as a report on line 1
+		if gl().ascii || !p.pending || len(inner.got) != 1 {
+			t.Errorf("a report on the first line was taken: ascii %v, pending %v, %v", gl().ascii, p.pending, inner.got)
+		}
+		p.Update(tea.CursorPositionMsg{X: 2, Y: 1})
+		if !gl().ascii {
+			t.Error("the answer after it was not taken")
+		}
+	})
 	t.Run("time up", func(t *testing.T) {
 		useASCIIGlyphs(false)
 		p := withGlyphs(&probeModel{}, 0)

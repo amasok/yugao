@@ -444,7 +444,7 @@ func (c *CrossModel) typedLine(w int) string {
 	if strings.HasSuffix(d.input, " ") && s != "" {
 		s += " "
 	}
-	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock, w)
+	return cut(" "+tDashTypeOn.In(c.lang)+s+caretBlock(), w)
 }
 
 // filterBar is the line of the section's condition (design-dashboard.md 1 章).
@@ -679,7 +679,7 @@ func (c *CrossModel) renderDashPick() string {
 		lines := []string{h}
 		switch {
 		case p.searching && col == p.col:
-			lines = append(lines, cut("/ "+p.search[col]+caretBlock, cw))
+			lines = append(lines, cut("/ "+p.search[col]+caretBlock(), cw))
 		case p.search[col] != "":
 			lines = append(lines, cut("/ "+p.search[col], cw))
 		case col != 1:

@@ -18,10 +18,8 @@ const caretMark = "\x1b_yugao-caret\x1b\\"
 
 // caretBar and caretBlock are the cursors drawn at the end of a one-line input, the
 // terminal's own cursor put on them.
-const (
-	caretBar   = caretMark + "▏"
-	caretBlock = caretMark + "█"
-)
+func caretBar() string   { return caretMark + gl().ThinBar }
+func caretBlock() string { return caretMark + gl().Block }
 
 // newTextarea is a textarea for a comment or a note: the terminal's own cursor is shown
 // where it types (taView), not one it draws.
@@ -29,7 +27,7 @@ func newTextarea() textarea.Model {
 	ta := textarea.New()
 	ta.SetVirtualCursor(false)
 	ta.ShowLineNumbers = false
-	ta.Prompt = "┃ "
+	ta.Prompt = gl().SepFocus + " "
 	ta.MaxHeight = 0
 	ta.MaxWidth = 0
 	ta.CharLimit = 0

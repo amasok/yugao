@@ -64,7 +64,7 @@ type glyphSet struct {
 var glyphASCII = map[string]string{
 	"╭": ".", "╮": ".", "╰": "'", "╯": "'", "─": "-", "│": "|",
 	"┏": "+", "┓": "+", "┗": "+", "┛": "+", "━": "=", "┃": "#",
-	"┌": ".", "└": "'",
+	"┌": ".", "┐": ".", "└": "'", "┘": "'",
 	"▌": ">", "▏": "|", "█": "#",
 	"●": "*", "○": "o", "◆": "@", "▶": ">", "▼": "v", "■": "#", "□": "-", "·": "-",
 	"…": "...",
@@ -89,7 +89,7 @@ func makeGlyphs(ascii bool) *glyphSet {
 		ascii:  ascii,
 		Round:  edge("╭", "─", "╮", "│", "│", "╰", "─", "╯"),
 		Heavy:  edge("┏", "━", "┓", "┃", "┃", "┗", "━", "┛"),
-		Square: edge("┌", "─", "─", "│", "│", "└", "─", "─"),
+		Square: edge("┌", "─", "┐", "│", "│", "└", "─", "┘"),
 
 		Rule: g("─"), Sep: g("│"), SepFocus: g("┃"), Bar: g("▌"), ThinBar: g("▏"), Block: g("█"),
 
@@ -115,8 +115,16 @@ var (
 	glyphCells = newGlyphReplacer(glyphASCII, ".")
 )
 
+// waitingNames are the texts that name the mark of a thread awaiting the other side (the
+// legends, the filter's tags, the help): their … is that mark (Waiting), not "...".
+var waitingNames = []string{"…相手の返事待ち", "…awaiting them"}
+
 func newGlyphReplacer(table map[string]string, ellipsis string) *strings.Replacer {
-	pairs := make([]string, 0, 2*len(table))
+	pairs := make([]string, 0, 2*(len(table)+len(waitingNames)))
+	// First: at one place, strings.Replacer takes the first pair that matches.
+	for _, n := range waitingNames {
+		pairs = append(pairs, n, makeGlyphs(true).Waiting+strings.TrimPrefix(n, "…"))
+	}
 	for k, v := range table {
 		if k == "…" && ellipsis != "" {
 			v = ellipsis
@@ -237,7 +245,9 @@ func (p *glyphProbe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return p, nil
 	case tea.CursorPositionMsg:
-		if p.pending {
+		// The answer is on the second line (Y 1): a modified F3 pressed meanwhile reads
+		// as a report on the first, and is not taken for it.
+		if p.pending && msg.Y == 1 {
 			p.pending = false
 			useASCIIGlyphs(ambiguousWide(msg))
 			return p, tea.ClearScreen

@@ -447,16 +447,16 @@ func (m *Model) navHintOf(brief bool) string {
 	var back, fwd string
 	for i := n.pos - 1; i >= 0 && i < len(n.places); i-- {
 		if m.canGo(n.places[i]) {
-			back = "H ← " + m.navLabel(n.places[i], brief)
+			back = "H " + gl().LeftArrow + " " + m.navLabel(n.places[i], brief)
 			break
 		}
 	}
 	if back == "" && m.opt.BackFromOverview {
-		back = "H ← " + tPlaceDash.In(m.lang)
+		back = "H " + gl().LeftArrow + " " + tPlaceDash.In(m.lang)
 	}
 	for i := n.pos + 1; i < len(n.places); i++ {
 		if m.canGo(n.places[i]) {
-			fwd = "L → " + m.navLabel(n.places[i], brief)
+			fwd = "L " + gl().RightArrow + " " + m.navLabel(n.places[i], brief)
 			break
 		}
 	}

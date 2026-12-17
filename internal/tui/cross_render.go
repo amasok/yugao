@@ -92,7 +92,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		lines = append(lines, crossLine{text: text, item: len(items) - 1})
 	}
 	if c.filtering {
-		add(" / "+c.filter+caretBar, nil)
+		add(" / "+c.filter+caretBar(), nil)
 	}
 	if l := c.filterLine(); l != "" {
 		add(l, nil)

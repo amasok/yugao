@@ -238,7 +238,7 @@ func (*commentsTab) title(m *Model) string {
 	if m.ov == nil {
 		return tComTitleBare.In(m.lang)
 	}
-	return oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + tComTitle.F(m.lang, len(m.ov.Threads))
+	return oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + tComTitle.F(m.lang, len(m.ov.Threads))
 }
 
 func (*commentsTab) keys(m *Model) string {

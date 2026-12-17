@@ -93,7 +93,7 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 		if q.Stale(now) {
 			talk = "⚠ " + talk
 		}
-		return "◆ " + reqKindWord(l, q.Kind) + " " + oneLine(r.Title), talk
+		return gl().Agent + " " + reqKindWord(l, q.Kind) + " " + oneLine(r.Title), talk
 	}
 	switch ch := r.Change; {
 	case ch == nil:
@@ -102,7 +102,7 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 	case ch.Mark == readmodel.MarkHeld:
 		talk = "⏸ " + tDashSendHeld.In(l)
 	case ch.Mark == readmodel.MarkUser:
-		talk = "● " + tDashSendYours.In(l)
+		talk = gl().New + " " + tDashSendYours.In(l)
 	}
 	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk
 }

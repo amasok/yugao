@@ -241,7 +241,7 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
 	}
 	if f.OldPath != "" {
-		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " → " + oneLine(f.Path)})
+		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
@@ -422,7 +422,7 @@ func (m *Model) diffKeysBase() string {
 func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
-		head = oneLine(m.ov.Head) + " → " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
+		head = oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
 	}
 	if j := d.fromSend; j != nil {
 		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
@@ -532,7 +532,7 @@ func (d *diffView) sentRow(r row) bool {
 func renderRow(r row, cursor, selected bool, w int) string {
 	mark := " "
 	if cursor {
-		mark = "▌"
+		mark = gl().Bar
 	}
 	var s string
 	switch r.kind {
@@ -925,7 +925,7 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		}
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
-			p = oneLine(f.OldPath) + " → " + p
+			p = oneLine(f.OldPath) + " " + gl().RightArrow + " " + p
 		}
 		if tall {
 			return []string{cut("  "+statusLetter(f.Status)+" "+p, w-1), metaLine("    ", w-1, stats, unresolved)}
