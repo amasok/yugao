@@ -580,7 +580,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 
 	head(secLocal, "ローカルのやりとり (GitHub には送りません)")
 	for _, c := range local {
-		out = append(out, m.blockLines(commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: &c.Body,
+		out = append(out, m.blockLines(commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
 			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }}, w-1, false)...)
 	}
 	if len(local) == 0 {

@@ -53,8 +53,10 @@ type commentBlock struct {
 	tone lipgloss.Style
 	body func(indent string, width int) []string
 	// src is the comment's text (its body depends on nothing else), so that its framed
-	// lines are kept; nil for a block not kept (the draft to GitHub).
-	src *termsafe.Text
+	// lines are kept when keep is set; a block not kept (the draft to GitHub, a GitHub
+	// comment drawn with its notes) leaves it unset.
+	src  termsafe.Text
+	keep bool
 }
 
 // boxKey is a framed body kept: the text, the inner width, raw or drawn.
@@ -77,8 +79,8 @@ const boxCacheLines = 200_000
 // raw for want of the Markdown drawn yet is not kept).
 func (m *Model) framedBody(b commentBlock, inner int) []string {
 	var key boxKey
-	if b.src != nil {
-		key = boxKey{src: *b.src, inner: inner, raw: m.raw}
+	if b.keep {
+		key = boxKey{src: b.src, inner: inner, raw: m.raw}
 		if ls, ok := m.boxes.lines[key]; ok {
 			return ls
 		}
@@ -88,7 +90,7 @@ func (m *Model) framedBody(b commentBlock, inner int) []string {
 	for i, l := range body {
 		out[i] = padCells(l, inner)
 	}
-	if b.src == nil {
+	if !b.keep {
 		return out
 	}
 	if !m.raw {
@@ -109,7 +111,7 @@ func (m *Model) framedBody(b commentBlock, inner int) []string {
 func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 	out := make([]commentBlock, 0, len(th.Comments)+1)
 	for _, c := range th.Comments {
-		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: &c.Body,
+		out = append(out, commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
 			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }})
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
