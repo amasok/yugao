@@ -45,6 +45,13 @@ var agentFace = map[string][]string{
 	"ApprovalShow": {"Show", "ShowAt"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},
+	// The reader of `yugao events` (and list_events, #197): it only reads the stores.
+	"Events": {"Follow", "Read", "Wait"},
+	// A follow of `yugao events --follow`: it only reads.
+	"EventFollow": {"Cursor", "Next", "Stop"},
+	// The watch of GitHub's news of `yugao events --follow --reviews`: it only reads (and
+	// writes the gap's file of status --reviews).
+	"ReviewsWatch": {"Run"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {

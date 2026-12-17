@@ -145,6 +145,22 @@ func openRepoApprovalList(ctx context.Context, o options, folder string) (*app.A
 	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
 }
 
+// openRepoEvents is the events of the repository folder is in (the part of events.go's
+// OpenEvents that runs git: as openRepoApprovalList).
+func openRepoEvents(ctx context.Context, o options, folder string) (*app.Events, error) {
+	loc, err := gitrepo.Locate(ctx, o.env, folder)
+	if err != nil {
+		return nil, err
+	}
+	if loc.Bare {
+		return nil, gitrepo.ErrBare
+	}
+	if err := checkOwnTree(ctx, o.env, folder, loc.Top, loc.Common); err != nil {
+		return nil, err
+	}
+	return RepoEvents(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
+}
+
 // repoScope is the scope of the repository r is (approval-list design.md 2.1): the
 // owner/name of the one registered entry r matches (registeredRepo's matching), unless
 // another entry has the same owner/name. It is read again at every list.
@@ -155,7 +171,7 @@ func repoScope(r registeredRepo) func(context.Context) repoScoped {
 			return repoScoped{note: say(tListUnregistered)}
 		}
 		if es.Scopes().IsDuplicated(entry.GitHub) {
-			return repoScoped{note: say(tListDuplicate)}
+			return repoScoped{note: say(tListDuplicate), dup: true}
 		}
 		out := repoScoped{scope: entry.GitHub}
 		if f, err := workspace.FindRepo(entry.Path); err == nil {

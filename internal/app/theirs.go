@@ -371,7 +371,11 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 		if err := tx.InitRepoMeta(m); err != nil {
 			return err
 		}
-		return tx.InsertTheirs(c)
+		if err := tx.InsertTheirs(c); err != nil {
+			return err
+		}
+		// Made at the user's turn: its review's confirmation screen waits (design.md 2.1).
+		return approvalQueued(tx, by, now, c.ID, review.EventReviewPR)
 	})
 	if errors.Is(err, errTheirsExists) {
 		return c, res, nil

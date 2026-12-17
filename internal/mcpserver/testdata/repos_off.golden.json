@@ -243,6 +243,33 @@
       }
     },
     {
+      "name": "list_events",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "limit": {
+            "description": "返す行の数の上限 (1〜500、既定 200)",
+            "type": [
+              "null",
+              "integer"
+            ]
+          },
+          "since": {
+            "description": "前に返った cursor (yugao events の行の cursor と同じ形)。省くと今から: wait_sec が 0 なら今の cursor だけを返す",
+            "type": "string"
+          },
+          "wait_sec": {
+            "description": "0〜600 (既定 0)。0 より大きければ、出来事が 1 つ来るまでその秒数まで待つ",
+            "type": [
+              "null",
+              "integer"
+            ]
+          }
+        },
+        "type": "object"
+      }
+    },
+    {
       "name": "list_messages",
       "input": {
         "additionalProperties": false,

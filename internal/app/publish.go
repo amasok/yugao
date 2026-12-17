@@ -862,6 +862,7 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 		if len(s.stuck) == 0 {
 			return ErrNothingToDiscard
 		}
+		rejected := map[string]bool{}
 		for _, st := range s.stuck {
 			for _, o := range s.byApprov[st.ApprovalID] {
 				if o.State.Finished() || o.State == outbox.Sending {
@@ -875,6 +876,13 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 				}
 				if err := tx.UpdateOp(o); err != nil {
 					return err
+				}
+				// One event an approval thrown away, however many of its operations.
+				if !rejected[o.ApprovalID] {
+					rejected[o.ApprovalID] = true
+					if err := approvalRejected(tx, by, now, id, eventApproval(o.ApprovalKind)); err != nil {
+						return err
+					}
 				}
 			}
 		}

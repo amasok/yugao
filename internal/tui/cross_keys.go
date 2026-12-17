@@ -304,21 +304,7 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	if (s == "esc" && in.atTop()) || ((s == "esc" || s == "q") && in.opt.BackFromOverview && in.atOverview()) {
-		if in == c.here {
-			// Its screen goes on behind screen 2: nothing is closed, nothing waited for
-			// (design-inrepo.md 2 章).
-			return c.leave()
-		}
-		if in.sendingNow() {
-			in.setStatus("送っています。終わってから戻れます")
-			return nil
-		}
-		if in.syncingNow() || in.inflight > 0 {
-			c.leaving = true
-			in.setStatus("取り込み・書き込みが終わるのを待っています")
-			return nil
-		}
-		return c.leave()
+		return c.backOut()
 	}
 	if in.atTop() {
 		// The list is on show (the start failed or was declined) and is used: an overview
@@ -326,6 +312,30 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 		in.opt.BackFromOverview = false
 	}
 	return c.forward(k)
+}
+
+// backOut goes back from the screen gone into to the view, once nothing is being sent and
+// its syncs ended (esc, and H with no place before: nav.go's navOutMsg).
+func (c *CrossModel) backOut() tea.Cmd {
+	in := c.inner
+	if in == nil || c.leaving {
+		return nil
+	}
+	if in == c.here {
+		// Its screen goes on behind screen 2: nothing is closed, nothing waited for
+		// (design-inrepo.md 2 章).
+		return c.leave()
+	}
+	if in.sendingNow() {
+		in.setStatus("送っています。終わってから戻れます")
+		return nil
+	}
+	if in.syncingNow() || in.inflight > 0 {
+		c.leaving = true
+		in.setStatus("取り込み・書き込みが終わるのを待っています")
+		return nil
+	}
+	return c.leave()
 }
 
 // firstRow is the row home goes to on R's screen 1: the first.

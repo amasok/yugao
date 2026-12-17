@@ -46,6 +46,9 @@ type OtherPull struct {
 	Author            *Author // nil: no author (a deleted account)
 	Repo              string  // the search's repository.nameWithOwner ("" in a repository's list)
 	Requests          []ReviewRequest
+	// Reviews and Comments are how many reviews and comments the pull request has: of the
+	// search of the viewer's own pull requests only (0 elsewhere).
+	Reviews, Comments int
 }
 
 // RepoPulls is a repository's open pull requests, the newest first.
@@ -109,6 +112,20 @@ type pullJSON struct {
 			} `json:"requestedReviewer"`
 		} `json:"nodes"`
 	} `json:"reviewRequests"`
+	Reviews  *totalCount `json:"reviews"`
+	Comments *totalCount `json:"comments"`
+}
+
+type totalCount struct {
+	TotalCount int `json:"totalCount"`
+}
+
+// count is c's total, 0 when it is not there or not of a count's form.
+func (c *totalCount) count() int {
+	if c == nil || c.TotalCount < 0 {
+		return 0
+	}
+	return c.TotalCount
 }
 
 func (p pullJSON) pull() OtherPull {
@@ -121,6 +138,8 @@ func (p pullJSON) pull() OtherPull {
 		IsCrossRepository: p.IsCrossRepository,
 		UpdatedAt:         p.UpdatedAt,
 		Author:            p.Author,
+		Reviews:           p.Reviews.count(),
+		Comments:          p.Comments.count(),
 	}
 	if p.Repository != nil {
 		out.Repo = p.Repository.NameWithOwner
@@ -238,24 +257,27 @@ type OrgResult struct {
 const (
 	searchPullFragment = `fragment pr on PullRequest { ` + pullFields + ` repository { nameWithOwner } }`
 	searchAnyFragment  = `fragment prRequests on PullRequest { ` + pullFields + ` repository { nameWithOwner } reviewRequests(first: 10) { nodes { requestedReviewer { __typename ... on Team { combinedSlug } } } } }`
+	// searchMineFragment is the viewer's own pull requests: with how many reviews and
+	// comments they have (#197 events --reviews), the counts only, never their bodies.
+	searchMineFragment = `fragment prMine on PullRequest { ` + pullFields + ` repository { nameWithOwner } reviews { totalCount } comments { totalCount } }`
 )
 
 const othersSearchQuery = `query OthersSearch($direct: String!, $any: String!, $mine: String!) {
   direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
   any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
-  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...pr } }
+  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...prMine } }
   rateLimit { remaining limit resetAt cost }
 }
-` + searchPullFragment + "\n" + searchAnyFragment
+` + searchPullFragment + "\n" + searchAnyFragment + "\n" + searchMineFragment
 
 const othersSearchOrgQuery = `query OthersSearch($direct: String!, $any: String!, $mine: String!, $owner: String!, $viewer: String!) {
   direct: search(type: ISSUE, first: 100, query: $direct) { issueCount nodes { ...pr } }
   any: search(type: ISSUE, first: 100, query: $any) { issueCount nodes { ...prRequests } }
-  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...pr } }
+  mine: search(type: ISSUE, first: 100, query: $mine) { issueCount nodes { ...prMine } }
   org: organization(login: $owner) { teams(first: 100, userLogins: [$viewer]) { nodes { combinedSlug } } }
   rateLimit { remaining limit resetAt cost }
 }
-` + searchPullFragment + "\n" + searchAnyFragment
+` + searchPullFragment + "\n" + searchAnyFragment + "\n" + searchMineFragment
 
 // ReviewSearch searches owner's open pull requests: direct, of the viewer itself
 // (user-review-requested:@me); any, of the viewer or a team the viewer is in

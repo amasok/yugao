@@ -81,6 +81,9 @@ type Options struct {
 	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
 	// openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4). "" none.
 	LocalBase, LocalBaseMark string
+	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
+	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
+	Scope string
 }
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the

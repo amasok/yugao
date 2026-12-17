@@ -12,6 +12,7 @@ yugao を使う場面ごとに、「誰が・何をしたいか」→「yugao �
 | [4. sandbox の中のエージェントに任せる](#4-sandbox-の中のエージェントに任せる) | エージェントを Docker Sandboxes (sbx) で隔てて動かす人 | TUI (ホスト)・MCP |
 | [5. 迷ったところをエージェントに聞く](#5-迷ったところをエージェントに聞く) | 差分やスレッドの意味を確かめたい人 | TUI・CLI・MCP |
 | [6. いくつものリポジトリをまとめて見る](#6-いくつものリポジトリをまとめて見る) | org のフォルダの下で何本も並行している人 | TUI・CLI・MCP |
+| [7. ほかのツールに yugao の動きを知らせる](#7-ほかのツールに-yugao-の動きを知らせる) | 通知やスクリプトで yugao の動きを受けたい人 | CLI・MCP |
 
 ## 1. エージェントの変更を PR の前に見る
 
@@ -137,3 +138,33 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 | MCP | `get_status`。サーバーのリポジトリだけを返す (ほかのリポジトリの情報をエージェントに渡さないため) |
 
 `yugao status` はシェルのプロンプトやダッシュボードから読む口です ([status](cli.md#status-読むだけ))。横断の画面の登録は [横断の画面](tui.md#横断の画面) にあります。
+
+## 7. ほかのツールに yugao の動きを知らせる
+
+**誰が・何をしたいか**: 承認待ちになった・送れなかった・頼みごとが来た、を通知やスクリプトで受けたい。TUI を開いていない間も、agent に頼みごとを拾わせたい。
+
+| 入り口 | すること |
+|---|---|
+| CLI | `yugao events --follow --jsonl`。store の出来事を 1 行 1 つの JSON で出し続ける (読むだけ、[events](cli.md#events-読むだけ)) |
+| MCP | `list_events`。返った `cursor` の続きを読む。`wait_sec` で来るまで待つ |
+| TUI | 出来事の画面はありません。同じことはダッシュボードの承認待ちと agent のタブに出ています |
+
+出来事のファイルを tail して、頼みごとを agent に渡す例です。**出来事のファイルはリポジトリの中に置かないでください** (`git add -A` で巻き込みます)。
+
+```sh
+# 1. リポジトリの外 (登録したすべて) で、出来事をファイルに書き続ける
+mkdir -p ~/.local/state/yugao-events
+cd ~/src && yugao events --follow --jsonl >> ~/.local/state/yugao-events/events.jsonl &
+
+# 2. 頼みごとの行を拾い、そのリポジトリで agent に受け取らせる
+tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
+  jq -r --unbuffered 'select(.kind == "agent_request") | "\(.repo) \(.request)"' |
+  while read -r repo req; do
+    dir=$(ghq list -p -e "github.com/$repo") || continue
+    (cd "$dir" && yugao agent take "$req" --json)   # 一言と対象のスレッドは、受け取ったときに読める
+  done
+```
+
+- 行には本文も頼みごとの一言も入りません。中身は受け取りの道 (`agent take`・`take_request`) で読みます。
+- 止めて動かし直すときは、ファイルの最後の行の `cursor` を `--since` に渡すと、その続きから出します (取りこぼしません)。
+- `kind: "gap"` の行が出たら、古い出来事は消えています。`yugao status --json` を読み直してください。

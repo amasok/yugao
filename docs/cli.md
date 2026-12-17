@@ -167,7 +167,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `reviews.external` | 常に `true`。題・login・チームは他者の文です |
 | `reviews.viewer_teams_known` | 読んだ owner のすべてで自分の入っているチームが分かったときだけ `true` |
 | `reviews.counts` | `direct`・`team`・`none`・`mine` (`prs` と `mine` に出した行の数) |
-| `reviews.mine[]` | `repo`・`number`・`title`・`head`・`base`・`draft`・`updated_at`・`worktree` (自分の開いた PR のうち、まだ yugao の閉じていない変更に結ばれていないもの。fork からの PR を除く 100 件まで) |
+| `reviews.mine[]` | `repo`・`number`・`title`・`head`・`base`・`draft`・`updated_at`・`worktree`・`reviews`・`comments` (レビューとコメントの数。自分のものも数えます) (自分の開いた PR のうち、まだ yugao の閉じていない変更に結ばれていないもの。fork からの PR を除く 100 件まで) |
 | `reviews.mine_notes[]` | `repo`・`kind`・`text` (fork からの PR (`fork`)・store を確かめられない自分の PR の数 (`unconfirmed`)・一部だけ出していること (`partial`)・検索の失敗 (`failed`)。全体に関わるものは `repo: ""`) |
 | `reviews.prs[]` | `repo`・`number`・`title`・`author`・`draft`・`ask` (`direct`・`team`・`none`)・`teams` (10 個まで)・`viewer_teams` (自分の入っているチームが分かったときだけ、10 個まで)・`team_unsure` (チームへの依頼を確かめられず「指定なし」に出した)・`updated_at`・`reviewing_change` (この PR をレビューしている自分の変更の id)・`answered` (その変更で、自分が立てたスレッドに返事のある数) |
 | `reviews.more` | 出さなかった行の数 (200 行、または `reviews` の JSON が 192 KiB を超えるところまで。`mine` を先に取ってから `prs` で埋め、切れるのは「指定なし」から) |
@@ -341,6 +341,80 @@ sequenceDiagram
 - asagao の承認待ちの一覧とは、外側 (`schema_version`・`read_at`・`approvals`) と 1 件の `tool`・`scope`・`id`・`kind`・`summary`・`created_by`・`created_at`・`state`・`web_path` をそろえています。違うのは次のところです: asagao の `scope` はワークスペースの gid、yugao は `owner/name`。asagao の `reason` (保留・失敗のわけ) にあたるものは無く、yugao は `why_not` (画面が開かないわけ) を出し、保留・失敗の変更は承認し直す画面として `awaiting_approval` で出ます。`fingerprint` はありません (承認の前の画面の指紋は git と GitHub の値を含み、ここでは決まらないため)。
 - `summary`・`created_by`・`why_not` は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。ほかの人の PR の題は GitHub から来た文です。HTML に出すときのエスケープは、外の画面で行ってください。
 
+## events (読むだけ)
+
+`yugao events --jsonl [--since <カーソル>] [--follow]` は、store で起きたこと (出来事) を 1 行 1 つの JSON で出します。ほかのツール (通知・ダッシュボード・agent の起動) が yugao の動きを追うための口です。
+
+```sh
+yugao events --jsonl                                # 今のカーソルを 1 行だけ出して終わる
+yugao events --since <カーソル> --jsonl             # カーソルより後を出して終わる
+yugao events [--since <カーソル>] --follow --jsonl  # 出し続ける (SIGINT・SIGTERM・出力先が閉じると終わる)
+yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も見回る
+```
+
+| 項目 | 振る舞い |
+|---|---|
+| 範囲 | `approval list` と同じ: リポジトリの外は全体の登録のすべて、中はそのリポジトリだけ。リポジトリは登録の `owner/name` で決めます。2 度登録したもの・`owner/name` の無いもの・登録していないリポジトリは読まず、標準エラーに 1 行出します |
+| 読むもの | 各リポジトリの store を読むだけで開きます。作らない・移さない・書かない。git は場所を決める分だけ。GitHub に問い合わせません (`--reviews` のときを除く)。版の違う store は読まず、標準エラーに 1 行出します (`--follow` では、版が合えば次の見張りから読みます) |
+| `--follow` | store を 1 秒ごとに見て、増えた出来事を出し続けます。store を作り直したときも開き直して続けます。登録は 10 秒ごとに読み直します |
+| 書き出し | 1 行ずつ書き出します |
+| `--reviews` | `--follow` と一緒のときだけ。GitHub の新着を見回ります (下の「GitHub の見回り」) |
+| 終了コード | `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` は 2 (何も読まない)。そのほかは 0 (止めたとき・出力先が閉じたときも) |
+
+出来事の種類 (`kind`):
+
+| `kind` | いつ | 欄 |
+|---|---|---|
+| `thread_handed` | 人がスレッドを agent に渡した | `count` (渡したスレッドの数) |
+| `approval_queued` | 確認の画面が承認待ちになった | `approval` |
+| `approval_sent` | 1 つの承認の操作が全部送れた | `approval`・`count` (送った操作の数) |
+| `approval_rejected` | 人が承認待ちを捨てた | `approval` |
+| `approval_failed` | 送れなかった・保留になった | `approval`・`reason` (`failed`・`held`) |
+| `agent_request` | 人が agent に頼んだ | `request` (`req_…`)・`request_kind` (`reply`・`fix`・`review`)・`count` (対象のスレッドの数) |
+| `gap` | 出来事が消えた (store を作り直した・古いものを消した・写しから戻した) | `repo`。`status` を読み直してください |
+| `cursor` | 位置だけ (出来事なし) | `cursor` |
+
+1 行の欄: `v` (行の形の版、今は 1)・`cursor`・`at` (UTC)・`kind`・`repo` (`owner/name`)・`change` (`<change>` に渡せる名前)・`number` (PR の番号。無ければ出さない)・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`)・`reason`・`request`・`request_kind`・`count`・`by` (`user`・`agent`)・`summary` (決まった文に数と種類を入れたもの)。無い欄は出しません。
+
+```json
+{"v":1,"kind":"cursor","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.120"}
+{"v":1,"kind":"approval_sent","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.123","at":"2026-12-16T09:00:00Z","repo":"acme/api","change":"add-limiter","number":42,"approval":"respond_pr","count":3,"by":"user","summary":"承認した 3 件を送りました (返信を送る)"}
+```
+
+**カーソル**: 中を読まずに、そのまま次の `--since` に渡す文字列です。**残すのは、いつも最後に出た行の `cursor` です。** それを渡せば、同じ秒の出来事や時計のずれがあっても、取りこぼさず 2 度も出しません。あとで登録したリポジトリは、その時の終わりから読みます (過去は出しません)。リポジトリの名前やパスはカーソルに入りません。
+
+**出さないもの**: コメント・返信・下書き・提案の本文、頼みごとの一言、agent の申告、エラーの文、承認の鍵・署名・URL・トークン、MCP のクライアントの名前、手元のパス。中身は今の道で読みます (頼みごとは `yugao agent take`、スレッドは `yugao thread`)。
+
+**出力をリポジトリの中に置かないでください** (`git add -A` で巻き込みます)。使い方の例は [usecases.md](usecases.md) にあります。
+
+### GitHub の見回り (`--reviews`)
+
+`--follow --reviews` は、store の出来事に加えて、`status --reviews` と同じ読みで GitHub を `--interval` (既定 5 分、2m〜60m) ごとに読み、前の読みと比べて新しいものを出します。最初の読みは基準にするだけで、何も出しません。
+
+| `kind` | いつ | 欄 |
+|---|---|---|
+| `review_requested` | 自分かチームに、レビューを頼まれた | `repo`・`number`・`title`・`author`・`to` (`me`・`team`)・`team` |
+| `pr_opened` | 登録したリポジトリで、ほかの人の PR が開かれた | `repo`・`number`・`title`・`author` |
+| `my_pr_activity` | 自分の PR のレビューかコメントが増えた | `repo`・`number`・`title`・`reviews`・`comments` (増えた数。自分のものも数えます) |
+| `wait` | GitHub の読みの上限に当たった (続く間は 1 行だけ) | `retry_after_sec` (その間は問い合わせません) |
+| `interval` | 登録の数から、見回りの間隔を延ばした (始めと、間隔が変わったとき) | `interval_sec`・`requested_sec` |
+| `more` | 1 回の読みで 100 行を越えた | `count` (出さなかった行の数) |
+
+```json
+{"v":1,"kind":"interval","at":"2026-12-16T09:00:00Z","interval_sec":720,"requested_sec":300,"summary":"登録の数から、見回りの間隔を 12 分にします"}
+{"v":1,"kind":"review_requested","at":"2026-12-16T09:12:00Z","repo":"acme/web","number":318,"title":"Fix header layout","author":"bob","to":"team","team":"acme/frontend","summary":"レビューを頼まれました (チーム)"}
+{"v":1,"kind":"my_pr_activity","at":"2026-12-16T09:12:00Z","repo":"acme/api","number":61,"title":"Cap webhook retry","reviews":1,"comments":2,"summary":"自分の PR にレビュー 1・コメント 2"}
+```
+
+- 上限は `status --reviews` と同じです: 同じ範囲は 60 秒に 1 回、エージェントの読みと合わせて 1 時間 30 回の問い合わせ。見回りが 1 時間に使う問い合わせは、その半分 (15 回) までにします。1 回の読みの問い合わせは `1 + (リポジトリの数 / 10 の切り上げ) + owner の数` なので、リポジトリ 1 つ・owner 1 つなら、間隔は 12 分に延びます (`interval` の行で知らせます)。`--follow --reviews` を 2 つ同時に動かすと、2 つで上限をすべて使うので、1 つだけ動かしてください。
+- `wait` の `retry_after_sec` は、次に GitHub を読むまでの秒数です (上限の待ちと間隔の長いほう)。
+- `review_requested` の `team` は、頼まれたチームのうち自分の入っているものが分かったときだけ出ます。
+- GitHub の行にはカーソルがなく、store にも残しません。見た PR はプロセスのメモリにだけ持つので、**止めて始め直すと、その間の GitHub の新着は出ません**。始め直したときに今の一覧が要るなら、`yugao status --reviews --json` を 1 回読んでください。
+- 一部だけ読めた回 (問い合わせの数のために owner を切った・検索が失敗した・100 件に入りきらなかった) のあとに戻ってきた PR は、出し直しません。
+- `title`・`author`・`team` は GitHub から来た文字列で、端末の制御文字を除き、1 行に畳み、題は 200 バイト・名前は 100 バイトまでに切ります。PR の本文・レビューとコメントの中身は読みません (数だけ)。
+- 認証などのほかの誤りは行にせず、標準エラーに 1 行出して、次の間隔で読み直します。
+- 書くのは `status --reviews` と同じ state のフォルダの `others-read.json` (時刻だけ) と、エージェントの読みの回数 `agent-sync.json` だけです。
+
 ## repos (全体の登録)
 
 横断の画面と、リポジトリの外の `status` が読む全体の登録 (`$XDG_CONFIG_HOME/yugao/repos.toml`。無い間は `folders.toml` を読むだけで使います) を、CLI で読み書きします。読むだけのもの (`list`・`search`) はどこでも動きます。登録を変える・取ってくるもの (`add`・`remove`・`set-worktrees`・`get`) は、標準入力と標準出力が端末のときだけ動き、変える中身を出して `y` を待ちます。端末でなければ「端末で動かしてください」と出して、何も変えずに終了コード 2 で止まります。確かめを飛ばすフラグはありません (エージェントのシェルが打ち間違えて登録を変える・大きなものを取ってくることを防ぐためで、境界ではありません)。MCP にはこれらの道具はありません ([mcp.md](mcp.md))。
@@ -389,13 +463,17 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 `yugao web` はエージェント向けではなく、人がブラウザで承認するためのコマンドです。起動したリポジトリの確認の画面を手元のブラウザで見せ、Touch ID などの本人確認つきで承認します (書き手は `user:web`)。既定は無効で、設定の `[web_approval] enabled = true` と、TUI の `W` で登録した鍵が要ります。`--print-url` でブラウザを開かずに URL を出します。くわしくは [web.md](web.md)。起動できないときは終了コード 2 です。エージェントが動かしても、本人確認がなければ何も承認できません。
 
+## tui (人が使う)
+
+`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。
+
 ## 終了コード
 
 | コード | わけ |
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない) |
+| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない) |
 | 3 | `review wait` の時間切れ |
 
 ## PR を出すこと

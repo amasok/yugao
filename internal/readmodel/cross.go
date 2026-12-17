@@ -344,6 +344,8 @@ type OtherPR struct {
 	TeamsKnown  bool            `json:"-"`
 	TeamUnsure  bool            `json:"team_unsure,omitempty"` // shown as チーム?
 	UpdatedAt   time.Time       `json:"updated_at"`
+	// Scope is the registration's GitHub owner/name it was read for (not printed).
+	Scope string `json:"-"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -362,6 +364,9 @@ type RepoNote struct {
 	Repo string        `json:"repo"`
 	Kind string        `json:"kind"`
 	Text termsafe.Text `json:"text"`
+	// Scope is the registration's GitHub owner/name it is of (not printed; the owner for
+	// NoteOwnerCut).
+	Scope string `json:"-"`
 }
 
 // The kinds of a RepoNote and of a search's note (#103). They do not change with the
@@ -402,6 +407,12 @@ type MinePR struct {
 	Draft     bool          `json:"draft,omitempty"`
 	UpdatedAt time.Time     `json:"updated_at"`
 	Worktree  termsafe.Text `json:"worktree,omitempty"`
+	// Reviews and Comments are how many reviews and comments it has on GitHub (#197): the
+	// counts only, never what they say.
+	Reviews  int `json:"reviews"`
+	Comments int `json:"comments"`
+	// Scope is the registration's GitHub owner/name it was read for (not printed).
+	Scope string `json:"-"`
 }
 
 // RepoKey returns p.Key when set, falling back to p.Repo.
@@ -422,6 +433,8 @@ func MinePROf(repo string, p review.MinePR) MinePR {
 		Base:      termsafe.VisibleText(p.Base).Clip(256),
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt,
+		Reviews:   max(p.Reviews, 0),
+		Comments:  max(p.Comments, 0),
 	}
 }
 
@@ -437,6 +450,9 @@ func safeMinePR(p MinePR) MinePR {
 		Draft:     p.Draft,
 		UpdatedAt: p.UpdatedAt.UTC(),
 		Worktree:  termsafe.VisibleText(string(p.Worktree)).Clip(256),
+		Reviews:   max(p.Reviews, 0),
+		Comments:  max(p.Comments, 0),
+		Scope:     p.Scope,
 	}
 }
 
@@ -478,6 +494,14 @@ type Others struct {
 	MineForkKeys map[string]int `json:"-"`
 	MinePartial  bool           `json:"mine_partial,omitempty"`
 	MineNote     string         `json:"mine_note,omitempty"`
+	// PRsCut and MineCut are whether PRs and Mine were cut at the reading's bound;
+	// SearchPartial the owners (lower case) whose searches of the requests failed or had
+	// more than they gave, MinePartialOf those whose search of the viewer's own did (not
+	// printed: what `events --reviews` compares, #197).
+	PRsCut        bool            `json:"-"`
+	MineCut       bool            `json:"-"`
+	SearchPartial map[string]bool `json:"-"`
+	MinePartialOf map[string]bool `json:"-"`
 }
 
 // UnlinkedMine filters others.Mine against repos (design-read.md 2.2): pull requests of

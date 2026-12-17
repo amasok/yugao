@@ -51,6 +51,10 @@ func (b testBook) FolderStatus(ctx context.Context) (*app.Status, error) {
 	return b.m.FolderStatus(ctx)
 }
 
+func (b testBook) Events(ctx context.Context, repo string) (*app.Events, error) {
+	return b.m.Events(ctx, repo)
+}
+
 // offBook is a RepoBook whose [mcp] repos was empty at the start.
 type offBook struct{ testBook }
 

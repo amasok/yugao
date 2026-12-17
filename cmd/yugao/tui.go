@@ -5,7 +5,10 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strconv"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
@@ -18,6 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/webui"
@@ -27,8 +31,9 @@ import (
 // tuiCommand is `yugao tui`: the user's review of the repository of the current
 // directory. `yugao` with no command runs it too.
 func tuiCommand(e env.Env) *cobra.Command {
-	return &cobra.Command{
-		Use:   "tui",
+	var approvals bool
+	cmd := &cobra.Command{
+		Use:   "tui [<change> | <owner/name>:<change> | <owner/name>#<number>]",
 		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
 		Long: `Open the TUI, the user's screen: the changes, their diffs and threads, and the
 confirmation screen where pushing, the pull request, replies and merges to GitHub are
@@ -36,30 +41,147 @@ approved. It writes as user:tui. Press ? on any screen for its keys.
 
 In a folder that is not a repository, it opens the cross-repo view of the repositories
 under it that are registered. It needs a terminal: agents use yugao review, yugao
-thread and yugao diff (or yugao mcp) instead.`,
+thread and yugao diff (or yugao mcp) instead.
+
+With one argument it opens the dashboard, then on it what the argument points at, as
+enter on its row would (H or esc goes back to the dashboard):
+
+  <change>               a change of this repository (its id or its branch), inside one
+  <owner/name>:<change>  a change of a registered repository, from anywhere
+  <owner/name>#<number>  a pull request of a registered repository: its change in yugao,
+                         else its row of the dashboard's GitHub list (no new query to
+                         GitHub; another person's pull request asks before fetching it)
+
+--approvals opens the dashboard's section 4, the approvals. When what is pointed at is
+not found, the dashboard says why on its bottom line. An argument of a wrong form ends
+with exit code 2 before the TUI opens.`,
 		Example: `  yugao tui
-  cd ~/src && yugao`,
-		Args: cobra.NoArgs,
-		RunE: runTUI(e),
+  cd ~/src && yugao
+  yugao tui add-limiter
+  yugao tui acme/api:add-limiter
+  yugao tui acme/api#42
+  yugao tui --approvals`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			arg := ""
+			if len(args) > 0 {
+				arg = args[0]
+			}
+			start, err := parseTUITarget(arg, approvals)
+			if err != nil {
+				return &cli.ExitError{Code: 2, Err: err}
+			}
+			return runTUIEnv(cmd, e, start)
+		},
 	}
+	cmd.Flags().BoolVar(&approvals, "approvals", false, "open the dashboard's section 4, the approvals")
+	return cmd
 }
 
-// runTUI runs the TUI with the environment e.
+// runTUI runs the TUI with the environment e (`yugao` alone: no argument).
 func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
-	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e) }
+	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e, tui.StartAt{}) }
 }
 
-func runTUIEnv(cmd *cobra.Command, e env.Env) error {
+// tuiChangeMax is how long a change's name (its id or its branch) may be, in bytes.
+const tuiChangeMax = 255
+
+// parseTUITarget is what `yugao tui <arg>` (and --approvals) points at, its form checked
+// (openspec/changes/archive/2026-12-17-external-tools design-tui.md 1.1): <owner/name>#<number>,
+// <owner/name>:<change> (cut as yugao web open's webOpenPath cuts it), or <change>. The
+// scope must be an owner/name a registration takes (readmodel.ValidScope), the number
+// 1 to 2147483647 in decimal, the change a name the CLI's <change> takes. Whether a bare
+// <change> is inside a repository is checked once the place is known (tuiInside).
+func parseTUITarget(arg string, approvals bool) (tui.StartAt, error) {
+	if approvals {
+		if arg != "" {
+			return tui.StartAt{}, tui.ErrStartWithApprovals
+		}
+		return tui.StartAt{Approvals: true}, nil
+	}
+	if arg == "" {
+		return tui.StartAt{}, nil
+	}
+	bad := func() (tui.StartAt, error) {
+		return tui.StartAt{}, tui.StartFormError(arg)
+	}
+	if scope, num, ok := strings.Cut(arg, "#"); ok {
+		n, ok := tuiNumber(num)
+		if !ok || !readmodel.ValidScope(scope) {
+			return bad()
+		}
+		return tui.StartAt{Scope: scope, Number: n, Typed: arg}, nil
+	}
+	if scope, change, ok := cutScope(arg); ok {
+		if !readmodel.ValidScope(scope) || !tuiChangeName(change) {
+			return bad()
+		}
+		return tui.StartAt{Scope: scope, Change: change, Typed: arg}, nil
+	}
+	if !tuiChangeName(arg) {
+		return bad()
+	}
+	return tui.StartAt{Change: arg, Typed: arg}, nil
+}
+
+// cutScope cuts <scope>:<change> at its first colon, as yugao web open does.
+func cutScope(arg string) (scope, change string, ok bool) { return strings.Cut(arg, ":") }
+
+// tuiNumber is s as a pull request's number: 1 to 2147483647, digits only.
+func tuiNumber(s string) (int, bool) {
+	if s == "" || len(s) > 10 || strings.Trim(s, "0123456789") != "" || s[0] == '0' {
+		return 0, false
+	}
+	n, err := strconv.ParseInt(s, 10, 32)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return int(n), true
+}
+
+// tuiChangeName reports whether s may name a change as the CLI's <change> does: its id or
+// its branch. It is looked for by name in the store as read, never given to git, a path or
+// SQL: here only what no id or branch has is refused (blank, white space, control
+// characters, a leading -, the separators : and #, more than tuiChangeMax bytes).
+func tuiChangeName(s string) bool {
+	if s == "" || len(s) > tuiChangeMax || strings.HasPrefix(s, "-") || strings.ContainsAny(s, ":#") {
+		return false
+	}
+	if !utf8.ValidString(s) || termsafe.String(s) != s {
+		return false
+	}
+	return !strings.ContainsFunc(s, unicode.IsSpace)
+}
+
+// tuiInside checks that a bare <change> is pointed at inside a repository (or the bare
+// repository the TUI started in): outside, the scope is needed.
+func tuiInside(start tui.StartAt, place wire.Place) error {
+	if start.Change != "" && start.Scope == "" && place.Cross && place.Bare == "" {
+		return &cli.ExitError{Code: 2, Err: tui.ErrStartOutside}
+	}
+	return nil
+}
+
+func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	ctx := cmd.Context()
+	dir, err := os.Getwd()
+	if err != nil {
+		return err
+	}
+	// Where it started decides the screen, before any store is opened (made); a <change>
+	// with no scope outside a repository is refused before the terminal is taken.
+	place, err := wire.LocateTUI(ctx, dir, wire.WithEnv(e))
+	if err != nil {
+		return err
+	}
+	if err := tuiInside(start, place); err != nil {
+		return err
+	}
 	// Before opening (making) the store: without a terminal, say what to do instead.
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
 	}
 	cfg, err := config.Load(e)
-	if err != nil {
-		return err
-	}
-	dir, err := os.Getwd()
 	if err != nil {
 		return err
 	}
@@ -77,11 +199,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env) error {
 	// wire); it logs nowhere, the TUI holds the terminal.
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
 		Registrar: webui.Registrar{Lang: lang}, OpenURL: func(u string) error { return browser.OpenLoopback(e, u) }}
-	// Where it started decides the screen, before any store is opened (made).
-	place, err := wire.LocateTUI(ctx, dir, wire.WithEnv(e))
-	if err != nil {
-		return err
-	}
+	theme.start = start
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -156,6 +274,7 @@ type screenOptions struct {
 	editorRefused string      // why [ui] editor was not taken ("" none)
 	web           tui.WebKeys // (without the passkeys' file: each screen gives its own)
 	ghq           wire.Option // [ghq] (nil: the defaults)
+	start         tui.StartAt // what `yugao tui` was pointed at (the view's, runCross)
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -177,6 +296,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		StartPlanned: plannedFunc(cs, theme, extra...),
 		StartMine:    mineFunc(cs, theme, extra...),
 		Stamp:        cs.Stamp,
+		Start:        theme.start,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

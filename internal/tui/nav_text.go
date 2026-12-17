@@ -9,6 +9,7 @@ var (
 	tNavLatest = i18n.New("これより先の場所はありません", "there is no place after this one")
 
 	tPlaceList     = i18n.New("一覧", "list")
+	tPlaceDash     = i18n.New("ダッシュボード", "dashboard")
 	tPlaceOverview = i18n.New("概要", "overview")
 	tPlaceThreads  = i18n.New("コメント", "comments")
 	tPlaceThread   = i18n.New("スレッド", "thread")
