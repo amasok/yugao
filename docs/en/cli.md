@@ -169,7 +169,7 @@ With `--json`, `reviews` is added at the top level (the key is absent without th
 | `reviews.external` | Always `true`. Titles, logins and teams are other people's text |
 | `reviews.viewer_teams_known` | `true` only when your teams were confirmed for every owner read |
 | `reviews.counts` | `direct`, `team`, `none`, `mine` (the rows in `prs` and `mine`) |
-| `reviews.mine[]` | `repo`, `number`, `title`, `head`, `base`, `draft`, `updated_at`, `worktree` (your open pull requests not linked to an unclosed yugao change yet, excluding forks; up to 100) |
+| `reviews.mine[]` | `repo`, `number`, `title`, `head`, `base`, `draft`, `updated_at`, `worktree`, `reviews`, `comments` (how many reviews and comments; your own are counted too) (your open pull requests not linked to an unclosed yugao change yet, excluding forks; up to 100) |
 | `reviews.mine_notes[]` | `repo`, `kind`, `text` (fork pull requests (`fork`), unconfirmed pull requests on unreadable stores (`unconfirmed`), partial results (`partial`), or search errors (`failed`); `repo: ""` for overall notes) |
 | `reviews.prs[]` | `repo`, `number`, `title`, `author`, `draft`, `ask` (`direct`, `team`, `none`), `teams` (up to 10), `viewer_teams` (up to 10, only when your teams are known), `team_unsure` (a team request could not be confirmed, so it is shown under "No request"), `updated_at`, `reviewing_change` (the id of your change reviewing this pull request), `answered` (threads you started in that change that have a reply) |
 | `reviews.more` | Rows not shown (beyond 200 rows, or where the JSON of `reviews` would pass 192 KiB; `mine` is packed first, then `prs`, and "No request" is cut first) |
@@ -351,6 +351,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 yugao events --jsonl                                # print the cursor of now in one line and end
 yugao events --since <cursor> --jsonl               # print what happened after the cursor and end
 yugao events [--since <cursor>] --follow --jsonl    # go on printing (ends on SIGINT, SIGTERM or when the output closes)
+yugao events --follow --reviews [--interval 5m] --jsonl  # also watch GitHub's news
 ```
 
 | Item | Behavior |
@@ -359,7 +360,8 @@ yugao events [--since <cursor>] --follow --jsonl    # go on printing (ends on SI
 | What it reads | Each repository's store, opened only to read: never made, migrated or written. git only to find where it runs. It does not ask GitHub. A store of another version is not read (a line on standard error; with `--follow`, it is read from the next look once its version fits) |
 | `--follow` | Looks at the stores every second and prints the events added. A store made again is opened again and followed. The registration is read again every 10 seconds |
 | Output | Each line is written out at once |
-| Exit code | 2 without `--jsonl` or with a `--since` not of the form (nothing is read). 0 otherwise (when stopped and when the output closes too) |
+| `--reviews` | Only with `--follow`. Also watches GitHub's news ("Watching GitHub" below) |
+| Exit code | 2 without `--jsonl`, with a `--since` not of the form, with `--reviews` without `--follow` or with an `--interval` out of its range (nothing is read). 0 otherwise (when stopped and when the output closes too) |
 
 The kinds of events (`kind`):
 
@@ -386,6 +388,32 @@ The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` 
 **Not printed**: the bodies of comments, replies, drafts and proposals, the note of a request, the agent's own report, error texts, the approval key, signatures, URLs and tokens, the MCP client's name, local paths. Read what is in them the usual way (a request with `yugao agent take`, threads with `yugao thread`).
 
 **Do not put the output inside a repository** (`git add -A` would take it). An example is in [usecases.md](usecases.md).
+
+### Watching GitHub (`--reviews`)
+
+`--follow --reviews` also reads GitHub as `status --reviews` reads it, every `--interval` (5 minutes by default, 2m to 60m), and prints what is new since the reading before. The first reading is only the base and prints nothing.
+
+| `kind` | When | Fields |
+|---|---|---|
+| `review_requested` | Your review, or your team's, was requested | `repo`, `number`, `title`, `author`, `to` (`me`, `team`), `team` |
+| `pr_opened` | Another person opened a pull request in a registered repository | `repo`, `number`, `title`, `author` |
+| `my_pr_activity` | Your own pull request has more reviews or comments | `repo`, `number`, `title`, `reviews`, `comments` (how many more; your own are counted too) |
+| `wait` | GitHub's reading limit was reached (one line while it lasts) | `retry_after_sec` (GitHub is not asked meanwhile) |
+| `interval` | The interval was made longer for the repositories registered (at the start, and when it changes) | `interval_sec`, `requested_sec` |
+| `more` | One reading had more than 100 lines | `count` (the lines not printed) |
+
+```json
+{"v":1,"kind":"interval","at":"2026-12-16T09:00:00Z","interval_sec":720,"requested_sec":300,"summary":"for the repositories registered, GitHub is read every 12 minutes"}
+{"v":1,"kind":"review_requested","at":"2026-12-16T09:12:00Z","repo":"acme/web","number":318,"title":"Fix header layout","author":"bob","to":"team","team":"acme/frontend","summary":"your team's review was requested"}
+{"v":1,"kind":"my_pr_activity","at":"2026-12-16T09:12:00Z","repo":"acme/api","number":61,"title":"Cap webhook retry","reviews":1,"comments":2,"summary":"your pull request: 1 more reviews, 2 more comments"}
+```
+
+- The limits are `status --reviews`'s: the same range once a minute, and 30 queries an hour together with the agents' readings. The watch takes at most half of them (15) an hour. A reading takes `1 + (the repositories / 10, rounded up) + the owners` queries, so with one repository of one owner the interval is made 12 minutes (an `interval` line says so).
+- GitHub's lines have no cursor and are kept in no store. What was seen is kept only in the process's memory, so **stopped and started again, it does not print GitHub's news of the time between**. To have the list of now when you start again, read `yugao status --reviews --json` once.
+- A pull request that comes back after a reading that read only part (an owner cut for the queries, a search that failed, more than 100 results) is not printed again.
+- `title`, `author` and `team` come from GitHub: terminal controls are removed, they are folded into one line and cut to 200 bytes (title) and 100 bytes (names). The bodies of pull requests and what reviews and comments say are never read (the counts only).
+- Other errors (authentication, say) are not lines: one line goes to standard error, and GitHub is read again at the next interval.
+- What it writes is `status --reviews`'s: `others-read.json` (times only) and the count of the agents' readings `agent-sync.json`, in the state folder.
 
 ## repos (the global registration)
 
@@ -441,7 +469,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl` or a `--since` not of the form (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
+| 2 | `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed) |
 | 3 | `review wait` timed out |
 
 ## Opening PRs

@@ -273,6 +273,8 @@ func (rd *othersReading) addMine(repo string, p github.OtherPull) {
 		Base:      termsafe.Visible(p.BaseRefName),
 		Draft:     p.IsDraft,
 		UpdatedAt: p.UpdatedAt,
+		Reviews:   p.Reviews,
+		Comments:  p.Comments,
 	}
 }
 

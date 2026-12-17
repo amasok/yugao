@@ -103,4 +103,12 @@ var (
 	tEventReview    = i18n.New("レビューを送る", "send review")
 	tEventEdit      = i18n.New("題と本文の書き換え", "rewrite title and body")
 	tEventLink      = i18n.New("PR の取り込み", "link PR")
+	// The lines of GitHub's (events --follow --reviews, #197 design-reviews.md).
+	tEventAskedMe   = i18n.New("レビューを頼まれました", "your review was requested")
+	tEventAskedTeam = i18n.New("レビューを頼まれました (チーム)", "your team's review was requested")
+	tEventOpened    = i18n.New("PR が開かれました", "a pull request was opened")
+	tEventActivity  = i18n.New("自分の PR にレビュー %d・コメント %d", "your pull request: %d more reviews, %d more comments")
+	tEventWait      = i18n.NewN("GitHub の読みの上限です。%d 秒待ちます", "GitHub's reading limit: waiting %d second", "GitHub's reading limit: waiting %d seconds")
+	tEventInterval  = i18n.NewN("登録の数から、見回りの間隔を %d 分にします", "for the repositories registered, GitHub is read every %d minute", "for the repositories registered, GitHub is read every %d minutes")
+	tEventMore      = i18n.NewN("ほかに %d 件あります", "%d more not printed", "%d more not printed")
 )

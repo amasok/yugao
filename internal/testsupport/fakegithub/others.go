@@ -71,6 +71,9 @@ type OtherPR struct {
 	UpdatedAt  time.Time
 	Users      []string // the users asked to review
 	Teams      []string // the teams asked (owner/slug)
+	// Reviews and Comments are the counts the viewer's own pull request answers (search
+	// mine only).
+	Reviews, Comments int
 }
 
 // ServeOthers answers OthersPRs and OthersSearch for the viewer login (and Viewer, unless
@@ -376,9 +379,15 @@ func (o *Others) othersSearch(q Query) answer {
 			if i >= 100 {
 				break
 			}
-			if alias == "any" {
+			switch alias {
+			case "any":
 				nodes = append(nodes, h.p.nodeRequests(false, true, h.repo))
-			} else {
+			case "mine":
+				n := h.p.node(false, h.repo)
+				n["reviews"] = map[string]any{"totalCount": h.p.Reviews}
+				n["comments"] = map[string]any{"totalCount": h.p.Comments}
+				nodes = append(nodes, n)
+			default:
 				nodes = append(nodes, h.p.node(false, h.repo))
 			}
 		}

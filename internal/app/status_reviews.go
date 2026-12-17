@@ -308,13 +308,13 @@ type gatedReading struct {
 	take func(now time.Time) error
 }
 
-// gatedRead reads r.repos' owner/names: the gap, GitHub's pause and points are checked
-// under the file's lock, and the reading recorded there before GitHub is asked; after,
-// GitHub's points and pause are written.
-func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.GitHubRate, error) {
-	var repos []RegisteredRepo
+// plannedRepos are the repositories of regs a reading reads: those with an owner/name,
+// each once, at most maxStatusReviewRepos, cut to fit budget (when not nil). moreRepos is
+// how many were left out, cut the owners cut for budget. ErrNoReviewRepo when there are
+// none, an *unavailableError when none fits budget.
+func plannedRepos(regs []RegisteredRepo, budget *QueryBudget) (repos []RegisteredRepo, moreRepos int, cut []cutOwner, err error) {
 	seen := map[string]bool{}
-	for _, x := range r.repos {
+	for _, x := range regs {
 		if x.Duplicate {
 			continue
 		}
@@ -326,25 +326,51 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 		repos = append(repos, x)
 	}
 	if len(repos) == 0 {
-		return readmodel.Others{}, review.GitHubRate{}, ErrNoReviewRepo
+		return nil, 0, nil, ErrNoReviewRepo
 	}
-	moreRepos := 0
 	if len(repos) > maxStatusReviewRepos {
 		moreRepos = len(repos) - maxStatusReviewRepos
 		repos = repos[:maxStatusReviewRepos]
 	}
-	var cut []cutOwner
-	if r.budget != nil {
-		repos, cut = fitQueries(repos, r.budget.Max)
+	if budget != nil {
+		repos, cut = fitQueries(repos, budget.Max)
 		for _, c := range cut {
 			moreRepos += c.repos
 		}
 		if len(repos) == 0 {
-			return readmodel.Others{}, review.GitHubRate{}, &unavailableError{why: tReviewsQueriesOver.F(i18n.Default(), r.budget.Max)}
+			return nil, 0, nil, &unavailableError{why: tReviewsQueriesOver.F(i18n.Default(), budget.Max)}
 		}
 	}
+	return repos, moreRepos, cut, nil
+}
+
+// Queries is how many GitHub queries a reading of the registration as it is now takes
+// (readingQueries of the repositories it would read), without asking GitHub.
+func (g *GatedOthers) Queries(ctx context.Context) (int, error) {
+	reg, err := g.repos.Load(ctx)
+	if err != nil {
+		return 0, &unavailableError{why: err.Error()}
+	}
+	if reg.Refused != "" {
+		return 0, &unavailableError{why: reg.Refused}
+	}
+	repos, _, _, err := plannedRepos(reg.Repos, g.budget)
+	if err != nil {
+		return 0, err
+	}
+	return readingQueries(repos), nil
+}
+
+// gatedRead reads r.repos' owner/names: the gap, GitHub's pause and points are checked
+// under the file's lock, and the reading recorded there before GitHub is asked; after,
+// GitHub's points and pause are written.
+func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.GitHubRate, error) {
+	repos, moreRepos, cut, err := plannedRepos(r.repos, r.budget)
+	if err != nil {
+		return readmodel.Others{}, review.GitHubRate{}, err
+	}
 	queries := readingQueries(repos)
-	seen = map[string]bool{}
+	seen := map[string]bool{}
 	for _, x := range repos {
 		seen[strings.ToLower(x.GitHub)] = true
 	}
@@ -443,7 +469,7 @@ func gatedRead(ctx context.Context, r gatedReading) (readmodel.Others, review.Gi
 	if err == nil {
 		o.MoreRepos = moreRepos
 		for _, c := range cut {
-			o.Notes = append(o.Notes, readmodel.RepoNote{Repo: c.owner, Kind: readmodel.NoteOwnerCut,
+			o.Notes = append(o.Notes, readmodel.RepoNote{Repo: c.owner, Scope: c.owner, Kind: readmodel.NoteOwnerCut,
 				Text: termsafe.TextOf(tReviewsOwnerCut.N(i18n.Default(), c.repos, c.repos, r.budget.Max))})
 		}
 	}

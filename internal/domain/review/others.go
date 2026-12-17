@@ -40,6 +40,8 @@ type MinePR struct {
 	Base      string
 	Draft     bool
 	UpdatedAt time.Time
+	// Reviews and Comments are how many reviews and comments it has (the counts only).
+	Reviews, Comments int
 }
 
 // OthersRead is one reading of the other people's open pull requests of the registered

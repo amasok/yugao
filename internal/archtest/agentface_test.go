@@ -49,6 +49,9 @@ var agentFace = map[string][]string{
 	"Events": {"Follow", "Read", "Wait"},
 	// A follow of `yugao events --follow`: it only reads.
 	"EventFollow": {"Cursor", "Next", "Stop"},
+	// The watch of GitHub's news of `yugao events --follow --reviews`: it only reads (and
+	// writes the gap's file of status --reviews).
+	"ReviewsWatch": {"Run"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {

@@ -12,6 +12,7 @@ import (
 	"os"
 	"runtime/debug"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/cli"
@@ -198,6 +199,18 @@ func openEvents(e env.Env) func(ctx context.Context) (*app.Events, error) {
 	}
 }
 
+// openEventsReviews is the watch of GitHub's news of the current directory, as status
+// --reviews reads it (#197 design-reviews.md).
+func openEventsReviews(e env.Env) func(ctx context.Context, interval time.Duration) (*app.ReviewsWatch, error) {
+	return func(ctx context.Context, interval time.Duration) (*app.ReviewsWatch, error) {
+		dir, err := os.Getwd()
+		if err != nil {
+			return nil, err
+		}
+		return wire.OpenEventsReviews(ctx, dir, interval, wire.WithEnv(e))
+	}
+}
+
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
@@ -254,7 +267,7 @@ out of time.`,
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
 	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
 	cli.AddApprovalList(root, openApprovalList(e))
-	root.AddCommand(cli.EventsCommand(openEvents(e)))
+	root.AddCommand(cli.EventsCommandWithReviews(openEvents(e), openEventsReviews(e)))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))

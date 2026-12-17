@@ -9,7 +9,9 @@ import (
 	"io"
 	"os"
 	"os/signal"
+	"sync"
 	"syscall"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
@@ -25,19 +27,32 @@ type EventsOpener func(ctx context.Context) (*app.Events, error)
 // eventsPage is how many lines one reading of `yugao events` takes at once.
 const eventsPage = 500
 
+// ReviewsOpener builds the watch of GitHub's news of where the command runs, read every
+// interval (design-reviews.md): the reading of `status --reviews`.
+type ReviewsOpener func(ctx context.Context, interval time.Duration) (*app.ReviewsWatch, error)
+
 var (
-	tEventsJSONL = i18n.New("今は --jsonl だけです", "only --jsonl for now")
-	tEventsSince = i18n.New("--since: カーソルの形が違います", "--since: not the form of a cursor")
+	tEventsJSONL    = i18n.New("今は --jsonl だけです", "only --jsonl for now")
+	tEventsSince    = i18n.New("--since: カーソルの形が違います", "--since: not the form of a cursor")
+	tEventsReviews  = i18n.New("--reviews は --follow と一緒に使います", "--reviews is used with --follow")
+	tEventsInterval = i18n.New("--interval は --reviews と一緒に、2m から 60m で渡します", "--interval is given with --reviews, from 2m to 60m")
+	tEventsNoGitHub = i18n.New("--reviews: GitHub を読めません", "--reviews: GitHub cannot be read")
 )
 
-// EventsCommand is `yugao events --jsonl [--since <cursor>] [--follow]`: what happened in
-// the stores (a thread handed, an approval waiting, sent, discarded or failed, a request
-// to the agents), one JSON line each. It has no writer: it only reads the stores.
-func EventsCommand(open EventsOpener) *cobra.Command {
-	var jsonl, follow bool
+// EventsCommand is EventsCommandWithReviews without GitHub's news.
+func EventsCommand(open EventsOpener) *cobra.Command { return EventsCommandWithReviews(open, nil) }
+
+// EventsCommandWithReviews is `yugao events --jsonl [--since <cursor>] [--follow
+// [--reviews [--interval <d>]]]`: what happened in the stores (a thread handed, an approval
+// waiting, sent, discarded or failed, a request to the agents), one JSON line each, and
+// with --reviews GitHub's news (reviews). It has no writer: it only reads the stores (and
+// with --reviews writes the gap's file of status --reviews).
+func EventsCommandWithReviews(open EventsOpener, reviews ReviewsOpener) *cobra.Command {
+	var jsonl, follow, withReviews bool
 	var since string
+	var interval time.Duration
 	cmd := &cobra.Command{
-		Use:   "events --jsonl [--since <cursor>] [--follow]",
+		Use:   "events --jsonl [--since <cursor>] [--follow [--reviews [--interval 5m]]]",
 		Short: "Print what happened in the stores as JSON lines (read only)",
 		Long: `Print what happened in the stores, one JSON line each: a thread handed to the agent
 (thread_handed), a confirmation screen waiting for approval (approval_queued), sent
@@ -59,17 +74,43 @@ deleted): read status again. No text of the stores is printed (no body, note, ti
 error or path), only kinds and counts; the request's note is read with
 yugao agent take. Lines about repositories not read go to standard error.
 
-Only the stores are read, never made or migrated; nothing is written. Do not write the
-output inside a repository (git add would take it).
+With --follow --reviews it also reads GitHub as status --reviews does (the same limits:
+the same repositories once a minute, and the agents' 30 readings an hour), every
+--interval (5m by default, 2m to 60m), and prints what is new since the reading before:
+a review asked of you or your team (review_requested: "repo", "number", "title",
+"author", "to" me or team, "team"), another person's pull request opened (pr_opened) and
+more reviews or comments on your own (my_pr_activity: "reviews", "comments", how many
+more; never what they say). The first reading prints nothing. GitHub's lines have no
+cursor and are kept nowhere: started again, it does not print what came in between (read
+status --reviews --json once for that). The interval is made longer when the
+repositories registered would take more than 15 queries an hour ("interval" line:
+"interval_sec", "requested_sec"); "wait" ("retry_after_sec") tells GitHub's limit was
+reached; "more" ("count") the lines of a reading beyond 100. GitHub's other errors go to
+standard error.
 
-The exit code is 2 without --jsonl or with a --since not of the form, 0 otherwise.`,
+Only the stores are read, never made or migrated; nothing is written (but the gap's file
+of status --reviews with --reviews). Do not write the output inside a repository (git
+add would take it).
+
+The exit code is 2 without --jsonl, with a --since not of the form, with --reviews
+without --follow or with an --interval out of its range, 0 otherwise.`,
 		Example: `  yugao events --jsonl
   yugao events --since "$(tail -n1 ~/.local/state/events.jsonl | jq -r .cursor)" --jsonl
-  yugao events --follow --jsonl >> ~/.local/state/events.jsonl`,
+  yugao events --follow --jsonl >> ~/.local/state/events.jsonl
+  yugao events --follow --reviews --interval 10m --jsonl`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			if !jsonl {
 				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tEventsJSONL)}
+			}
+			if withReviews && !follow {
+				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tEventsReviews)}
+			}
+			if cmd.Flags().Changed("interval") && (!withReviews || interval < app.ReviewsIntervalMin || interval > app.ReviewsIntervalMax) {
+				return &ExitError{Code: ExitUsage, Err: i18n.Errorf(tEventsInterval)}
+			}
+			if withReviews && reviews == nil {
+				return i18n.Errorf(tEventsNoGitHub)
 			}
 			if since != "" {
 				if _, err := readmodel.ParseCursor(since); err != nil {
@@ -82,13 +123,20 @@ The exit code is 2 without --jsonl or with a --since not of the form, 0 otherwis
 			pipe := make(chan os.Signal, 1)
 			signal.Notify(pipe, syscall.SIGPIPE)
 			defer signal.Stop(pipe)
+			var watch *app.ReviewsWatch
+			if withReviews {
+				var err error
+				if watch, err = reviews(ctx, interval); err != nil {
+					return err
+				}
+			}
 			ev, err := open(ctx)
 			if err != nil {
 				return err
 			}
 			w := &eventsWriter{out: cmd.OutOrStdout(), errOut: cmd.ErrOrStderr()}
 			if follow {
-				err = followEvents(ctx, ev, since, w)
+				err = followWithReviews(ctx, ev, since, w, watch)
 			} else {
 				err = readEvents(ctx, ev, since, w)
 			}
@@ -106,7 +154,40 @@ The exit code is 2 without --jsonl or with a --since not of the form, 0 otherwis
 	cmd.Flags().BoolVar(&jsonl, "jsonl", false, "print one JSON object a line (required)")
 	cmd.Flags().StringVar(&since, "since", "", "print what happened after this cursor (a line's cursor)")
 	cmd.Flags().BoolVar(&follow, "follow", false, "go on printing as things happen, until stopped")
+	cmd.Flags().BoolVar(&withReviews, "reviews", false, "with --follow: also read GitHub's news (reviews asked, pull requests opened, your own pull requests' reviews and comments)")
+	cmd.Flags().DurationVar(&interval, "interval", app.ReviewsIntervalDefault, "with --reviews: how often GitHub is read (2m to 60m; made longer for many repositories)")
 	return cmd
+}
+
+// followWithReviews is followEvents and, when watch is not nil, GitHub's news alongside,
+// started after the first lines of the stores. Either ending ends both.
+func followWithReviews(ctx context.Context, ev *app.Events, since string, w *eventsWriter, watch *app.ReviewsWatch) error {
+	if watch == nil {
+		return followEvents(ctx, ev, since, w, nil)
+	}
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	started := false
+	start := func() {
+		if started {
+			return
+		}
+		started = true
+		go func() {
+			err := watch.Run(ctx, w.line, w.note)
+			cancel()
+			done <- err
+		}()
+	}
+	err := followEvents(ctx, ev, since, w, start)
+	cancel()
+	if started {
+		if werr := <-done; werr != nil {
+			return werr
+		}
+	}
+	return err
 }
 
 // readEvents prints what happened after since and ends.
@@ -140,15 +221,16 @@ func readEvents(ctx context.Context, ev *app.Events, since string, w *eventsWrit
 	return nil
 }
 
-// followEvents prints what happens after since until ctx is done.
-func followEvents(ctx context.Context, ev *app.Events, since string, w *eventsWriter) error {
+// followEvents prints what happens after since until ctx is done; first (when not nil) is
+// called once the first lines are printed.
+func followEvents(ctx context.Context, ev *app.Events, since string, w *eventsWriter, first func()) error {
 	f, err := ev.Follow(since, eventsPage)
 	if err != nil {
 		return err
 	}
 	defer f.Stop()
 	given := since
-	for first := true; ; first = false {
+	for isFirst := true; ; isFirst = false {
 		p, err := f.Next(ctx)
 		if err != nil {
 			return err
@@ -160,21 +242,28 @@ func followEvents(ctx context.Context, ev *app.Events, since string, w *eventsWr
 			}
 			given = l.Cursor
 		}
-		if (first && since == "") || (len(p.Lines) == 0 && p.Cursor != given) {
+		if (isFirst && since == "") || (len(p.Lines) == 0 && p.Cursor != given) {
 			if err := w.line(readmodel.EventCursorLine(p.Cursor)); err != nil {
 				return err
 			}
 		}
 		given = p.Cursor
+		if isFirst && first != nil {
+			first()
+		}
 	}
 }
 
-// eventsWriter writes the lines, each in one write, and the notes to standard error.
+// eventsWriter writes the lines, each in one write, and the notes to standard error; the
+// stores' follow and GitHub's watch write through it at once.
 type eventsWriter struct {
+	mu          sync.Mutex
 	out, errOut io.Writer
 }
 
 func (w *eventsWriter) line(l readmodel.EventLine) error {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	b, err := EventLineJSON(l)
 	if err != nil {
 		return err
@@ -189,10 +278,14 @@ func (w *eventsWriter) line(l readmodel.EventLine) error {
 }
 
 func (w *eventsWriter) notes(ns []termsafe.Text) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
 	for _, n := range ns {
 		fmt.Fprintln(w.errOut, oneLine(n))
 	}
 }
+
+func (w *eventsWriter) note(n termsafe.Text) { w.notes([]termsafe.Text{n}) }
 
 // EventLineJSON is l as one line of terminal-safe JSON, ending in a newline.
 func EventLineJSON(l readmodel.EventLine) ([]byte, error) {

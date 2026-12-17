@@ -498,8 +498,9 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 		return readmodel.Others{}, err
 	}
 	type ghTarget struct {
-		key  string
-		name string
+		key   string
+		name  string
+		scope string // the registration's owner/name
 	}
 	targets := map[string]ghTarget{} // owner/name, lower case → first registration key & name
 	var repos []string
@@ -511,7 +512,7 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 		if r.GitHub == "" || targets[k].key != "" {
 			continue
 		}
-		targets[k] = ghTarget{key: r.RepoKey(), name: r.Name}
+		targets[k] = ghTarget{key: r.RepoKey(), name: r.Name, scope: r.GitHub}
 		repos = append(repos, r.GitHub)
 	}
 	// The minute's gap holds only for the same repositories: one registered since is read
@@ -565,17 +566,17 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	for _, p := range read.PRs {
 		if tg := targetOf(p.Repo); tg.key != "" {
 			op := readmodel.OtherPROf(tg.name, p)
-			op.Key = tg.key
+			op.Key, op.Scope = tg.key, tg.scope
 			out.PRs = append(out.PRs, op)
 		}
 	}
 	for _, r := range repos {
 		tg := targetOf(r)
 		if why, ok := read.RepoErrs[r]; ok {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: termsafe.TextOf(clipReason(why))})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteUnreadable, Text: termsafe.TextOf(clipReason(why)), Scope: tg.scope})
 		}
 		if n := read.RepoMore[r]; n > 0 {
-			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: termsafe.TextOf(tMoreOf.F(i18n.Default(), n))})
+			out.Notes = append(out.Notes, readmodel.RepoNote{Key: tg.key, Repo: tg.name, Kind: readmodel.NoteMore, Text: termsafe.TextOf(tMoreOf.F(i18n.Default(), n)), Scope: tg.scope})
 		}
 	}
 	searchKind := func(scopes bool) string {
@@ -598,7 +599,7 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	for _, p := range read.Mine {
 		if tg := targetOf(p.Repo); tg.key != "" {
 			mp := readmodel.MinePROf(tg.name, p)
-			mp.Key = tg.key
+			mp.Key, mp.Scope = tg.key, tg.scope
 			out.Mine = append(out.Mine, mp)
 		}
 	}
