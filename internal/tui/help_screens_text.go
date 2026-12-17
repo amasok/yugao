@@ -18,11 +18,13 @@ var (
 			"            W the web approval keys (register and remove the passkeys yugao web uses)")
 
 	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
-		"            f ファイル一覧  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
+		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
+		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
 		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
 		" Diff       V range  c comment  C whole-review comment  enter thread / open a folded file  esc drop the range\n"+
-			"            f file list  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
+			"            h, ctrl+w h, f to the file tree on the left (in it: enter show the file  l, ctrl+w l, esc back to the diff)\n"+
+			"            f file list (with no tree shown)  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
 			"            R range (all / since last time)  F a thread's fix commits' diff (esc goes back)\n"+
 			"            Bars: ┃ draft (not sent)  │ sent / GitHub  ◆ the agent's proposal")
 
