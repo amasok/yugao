@@ -44,6 +44,9 @@ type commentsTab struct {
 	// drawnSel is the cursor's thread as last drawn: another one (a key, or the threads
 	// read again without it) shows its start like snap -1.
 	drawnSel string
+	// As last drawn: the list's width, and whether a thread's row takes 2 lines (#206).
+	listW int
+	tall  bool
 }
 
 // showsMD: the comments are drawn as Markdown (#204).
@@ -303,7 +306,7 @@ func (c *commentsTab) filterBar(m *Model, w int) []string {
 		review.StatusWaiting: n.Waiting, review.StatusFixed: n.Fixed, review.StatusResolved: n.Resolved, review.StatusOthers: n.Others}
 	label := func(on bool, s string) string {
 		if on {
-			return stCursor.Render(s)
+			return stSectionOn.Render(s) // the band of the section shown (#206)
 		}
 		return s
 	}
@@ -328,6 +331,7 @@ func (c *commentsTab) listLines(m *Model, entries []comEntry, w, room int) []str
 	if c.sel == "" {
 		return []string{tComNoneFilter.In(m.lang)}
 	}
+	c.listW, c.tall = w, tallRows(room)
 	// The cursor's entry, and the part of it to keep in sight: the comment selected (the
 	// first with the thread's row above it). Only the entries in sight and those between
 	// the scroll's anchor and the cursor are drawn, not every thread of the change.
@@ -435,11 +439,17 @@ func (c *commentsTab) entryLines(m *Model, e comEntry, w int, cur bool) ([]strin
 	if e.th == nil {
 		return []string{stHeader.Render(cut(" "+e.head, w-1))}, nil
 	}
-	row := c.row(m, *e.th, w)
-	if cur {
-		row = cursorLine(row, w-1)
+	var out []string
+	if c.tall {
+		out = c.tallRow(m, *e.th, w)
+	} else {
+		out = []string{c.row(m, *e.th, w)}
 	}
-	out := []string{row}
+	if cur {
+		for i := range out {
+			out[i] = selLine(out[i], w-1, i == 0)
+		}
+	}
 	if c.byTime && e.th.Anchor != nil {
 		for _, l := range m.codeLines(*e.th, w-6) {
 			out = append(out, stDim.Render("      "+ansi.Strip(l)))
@@ -514,30 +524,39 @@ func markCols(th readmodel.Thread) string {
 	return cell(hasMark(th, review.StatusNew), "●") + " " + reply + " " + cell(hasMark(th, review.StatusFixed), "+")
 }
 
+// threadPlace is where a thread is, as its row says it.
+func threadPlace(m *Model, th readmodel.Thread) string {
+	if th.Anchor != nil {
+		return where(th)
+	}
+	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
+		return "conversation"
+	}
+	return tComNoLine.In(m.lang)
+}
+
+// threadWho is who started th (with their part) and who spoke last.
+func threadWho(m *Model, th readmodel.Thread) string {
+	who := ""
+	if len(th.Comments) > 0 {
+		who = writerName(m.lang, th.Comments[0])
+		if r := roleWord(m.lang, th.Role); r != "" && r != who {
+			who += "(" + r + ")"
+		}
+	}
+	if last := lastWord(th); last != nil && len(th.Comments) > 1 {
+		who += " → " + writerName(m.lang, *last)
+	}
+	return who
+}
+
 // row is a thread's line: the marks, the place, who started it and who spoke last, how
 // long ago, and how many comments (their text is drawn whole below it).
 func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
-	place := where(th)
-	if th.Anchor == nil {
-		place = tComNoLine.In(m.lang)
-		if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
-			place = "conversation"
-		}
-	}
-	s := " " + markCols(th) + "  " + fit(place, 22) + " "
+	s := " " + markCols(th) + "  " + fit(threadPlace(m, th), 22) + " "
 	last := lastWord(th)
 	if w >= navWide {
-		who := ""
-		if len(th.Comments) > 0 {
-			who = writerName(m.lang, th.Comments[0])
-			if r := roleWord(m.lang, th.Role); r != "" && r != who {
-				who += "(" + r + ")"
-			}
-		}
-		if last != nil && len(th.Comments) > 1 {
-			who += " → " + writerName(m.lang, *last)
-		}
-		s += fit(who, 26) + " "
+		s += fit(threadWho(m, th), 26) + " "
 	}
 	if last != nil {
 		s += fit(ago(m.opt.Now(), commentTime(*last)), 9) + " " + tComCount.N(m.lang, len(th.Comments), len(th.Comments))
@@ -545,6 +564,20 @@ func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
 		s += fit("", 9) + " ✎"
 	}
 	return cut(s, w-1)
+}
+
+// tallRow is a thread's row on 2 lines (#206): the marks and the place, then dim who
+// started it and who spoke last, how long ago, and how many comments.
+func (c *commentsTab) tallRow(m *Model, th readmodel.Thread, w int) []string {
+	head := cut(" "+markCols(th)+"  "+threadPlace(m, th), w-1)
+	var when, count string
+	if last := lastWord(th); last != nil {
+		when = ago(m.opt.Now(), commentTime(*last))
+		count = tComCount.N(m.lang, len(th.Comments), len(th.Comments))
+	} else if ghDraft(th) != nil {
+		count = "✎"
+	}
+	return []string{head, metaLine(strings.Repeat(" ", 11), w-1, threadWho(m, th), when, count)}
 }
 
 // sideLines are the right column: the people of the pull request, and the thread selected.
@@ -633,6 +666,73 @@ func (c *commentsTab) step(m *Model, d int, mk review.StatusMark) {
 	m.setStatus(tComNoNext.In(m.lang))
 }
 
+// pageTarget is the thread key (ctrl+d/u/f/b) moves the cursor to: the farthest whose
+// row is no more than half the list's height (a whole one for f/b) of lines from the
+// cursor's, the next one at least (#206). The lines are those of the threads as drawn, not
+// their count: a thread whose comments take a screen is a screen.
+func (c *commentsTab) pageTarget(m *Model, key string) int {
+	room := c.room
+	if room <= 0 {
+		room = m.room(c.keys(m))
+	}
+	step := pageStep(room, key)
+	entries := c.entries(m)
+	ths := threadsOf(entries)
+	if c.listW <= 0 || len(ths) == 0 {
+		return pageMove(c.cur, len(ths), room, key)
+	}
+	ce, k := -1, 0
+	for i, e := range entries {
+		if e.th != nil {
+			if k == c.cur {
+				ce = i
+				break
+			}
+			k++
+		}
+	}
+	if ce < 0 {
+		return c.cur
+	}
+	height := func(i int) int {
+		ls, _ := c.entryLines(m, entries[i], c.listW, false)
+		return len(ls)
+	}
+	target, k, dist := c.cur, c.cur, 0
+	if step > 0 {
+		for i := ce; i+1 < len(entries); i++ {
+			dist += height(i)
+			if entries[i+1].th == nil {
+				continue
+			}
+			k++
+			if dist > step {
+				break
+			}
+			target = k
+		}
+		if target == c.cur && c.cur+1 < len(ths) {
+			target = c.cur + 1
+		}
+		return target
+	}
+	for i := ce - 1; i >= 0; i-- {
+		dist += height(i)
+		if entries[i].th == nil {
+			continue
+		}
+		k--
+		if dist > -step {
+			break
+		}
+		target = k
+	}
+	if target == c.cur && c.cur > 0 {
+		target = c.cur - 1
+	}
+	return target
+}
+
 // filters are the marks f goes through, after "all".
 var filters = append([]review.StatusMark{""}, review.StatusMarks...)
 
@@ -670,7 +770,7 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 		move(c.cur - 1)
 		return nil
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
-		move(pageMove(c.cur, len(ths), m.room(c.keys(m)), s))
+		move(c.pageTarget(m, s))
 		return nil
 	case "home":
 		move(0)

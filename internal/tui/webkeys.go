@@ -362,7 +362,7 @@ func authenticator(aaguid []byte) string {
 }
 
 // view is the screen's heading, lines and keys; status is the line under them.
-func (w *webKeys) view() (header string, body []string, keys string, status string, isErr bool) {
+func (w *webKeys) view(width int) (header string, body []string, keys string, status string, isErr bool) {
 	status, isErr = w.status, w.isErr
 	if w.ask != "" {
 		status, isErr = w.ask, false
@@ -397,19 +397,17 @@ func (w *webKeys) view() (header string, body []string, keys string, status stri
 	case len(w.list) == 0:
 		body = append(body, "   ありません (a で足すと、yugao web で承認できます)")
 	}
-	for i, c := range w.list {
-		mark := "  "
-		if i == w.cursor {
-			mark = "▸ "
-		}
-		line := " " + mark + webauthn.KeyLabel(c.ID) + "  " + authenticator(c.AAGUID)
+	// A key takes 2 lines (#206): its id, then dim its authenticator and when it was added;
+	// the one under the cursor is marked as in the other lists.
+	var items itemLines
+	for _, c := range w.list {
+		var when string
 		if !c.CreatedAt.IsZero() {
-			line += "  " + c.CreatedAt.Local().Format("2006-01-02 15:04")
+			when = c.CreatedAt.Local().Format("2006-01-02 15:04")
 		}
-		if i == w.cursor {
-			line = stSelect.Render(line)
-		}
-		body = append(body, line)
+		items.add("   "+webauthn.KeyLabel(c.ID), metaLine("     ", width, authenticator(c.AAGUID), when))
 	}
+	off := 0
+	body = append(body, items.view(&off, w.cursor, len(items.lines), width)...)
 	return header, body, keys, status, isErr
 }

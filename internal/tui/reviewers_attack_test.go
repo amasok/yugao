@@ -63,10 +63,10 @@ func section(screen string) (rows []string, cur int) {
 		if !in {
 			continue
 		}
-		if t == "" || !(strings.HasPrefix(t, " ") || strings.HasPrefix(t, "▶")) || strings.HasPrefix(t, "   (") || strings.HasPrefix(t, " +") {
+		if t == "" || !(strings.HasPrefix(t, " ") || strings.HasPrefix(t, "▌")) || strings.HasPrefix(t, "   (") || strings.HasPrefix(t, " +") {
 			break
 		}
-		if strings.HasPrefix(t, "▶") {
+		if strings.HasPrefix(t, "▌") {
 			cur = len(rows)
 		}
 		rows = append(rows, t)
@@ -76,7 +76,7 @@ func section(screen string) (rows []string, cur int) {
 
 // rowName is the name a row of the section shows.
 func rowName(l string) string {
-	t := strings.TrimLeft(l, " ▶")
+	t := strings.TrimLeft(l, " ▌")
 	t = strings.TrimPrefix(strings.TrimPrefix(t, "[✓]"), "[ ]")
 	f := strings.Fields(t)
 	if len(f) == 0 {
@@ -413,7 +413,7 @@ func respondWithReviewers(t *testing.T, f *pubFixture, r *run, proposals ...stri
 func sendRowOf(screen, name string) string {
 	rows, _ := section(screen)
 	for _, l := range rows {
-		t := strings.TrimLeft(l, " ▶")
+		t := strings.TrimLeft(l, " ▌")
 		t = strings.TrimPrefix(strings.TrimPrefix(t, "[✓]"), "[ ]")
 		if f := strings.Fields(t); len(f) > 0 && f[0] == name {
 			return l

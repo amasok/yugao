@@ -4,7 +4,6 @@ import (
 	"strconv"
 	"strings"
 	"time"
-	"unicode/utf8"
 
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -22,6 +21,9 @@ var (
 	stDel    = lipgloss.NewStyle().Foreground(lipgloss.Color("1"))
 	stHunk   = lipgloss.NewStyle().Foreground(lipgloss.Color("6"))
 	stThread = lipgloss.NewStyle().Foreground(lipgloss.Color("3"))
+	// stCursor marks a single mark or label, not a list's item: the tab shown, the diff's
+	// cursor mark, the preview's line. A list's item under the cursor is marked by selLine
+	// (rowlist.go, #206).
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(lipgloss.Color("8"))
 	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
@@ -74,15 +76,6 @@ func fit[S ~string](t S, w int) string {
 		s += strings.Repeat(" ", pad)
 	}
 	return s
-}
-
-// cursorLine is line as the cursor's row of w cells: its first cell replaced by ▶, in the
-// cursor's style. The line's own styles are taken off first: cutting the first byte of a
-// styled line would leave the rest of its escape sequence ("[2m") as text.
-func cursorLine(line string, w int) string {
-	plain := ansi.Strip(line)
-	_, size := utf8.DecodeRuneInString(plain)
-	return stCursor.Render(fit("▶"+plain[size:], w))
 }
 
 // cut is s cut to w cells (not padded), on one line (oneLine).
@@ -213,18 +206,6 @@ func whoMade(it readmodel.BoardItem) string {
 		return "◆ " + oneLine(it.CreatedBy) + " が始めた"
 	}
 	return "? " + oneLine(it.CreatedBy) + " が始めた"
-}
-
-// commentHead is a comment's heading: who, the round and the time.
-func commentHead(c readmodel.Comment) string {
-	s := who(c)
-	if c.Round != nil {
-		s += " ・ ラウンド " + itoa(*c.Round)
-	}
-	if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
-		s += " ・ " + t.Local().Format("01/02 15:04")
-	}
-	return s
 }
 
 // stateWord is a thread's state in words.
@@ -497,21 +478,9 @@ func (m *Model) room(keys string) int {
 	return max(max(m.height, 6)-m.topLines()-2-len(m.keyLines(keys)), 1)
 }
 
-// scrollTo is the first line to show of n lines so that line cur shows in room lines,
-// starting from off.
-func scrollTo(off, cur, room, n int) int {
-	if cur < off {
-		off = cur
-	}
-	if cur >= off+room {
-		off = cur - room + 1
-	}
-	return max(min(off, n-room), 0)
-}
-
 func (m *Model) render() string {
 	if m.wk != nil {
-		header, body, keys, st, bad := m.wk.view()
+		header, body, keys, st, bad := m.wk.view(max(m.width, 20))
 		status, isErr, confirm := m.status, m.isErr, m.confirm
 		m.status, m.isErr, m.confirm = st, bad, nil
 		defer func() { m.status, m.isErr, m.confirm = status, isErr, confirm }()

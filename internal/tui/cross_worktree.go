@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
@@ -66,6 +67,7 @@ type wtPick struct {
 	key    string
 	list   readmodel.RepoWorktrees
 	cursor int
+	off    int // the first line shown of the list (#206)
 	follow wtFollow
 }
 
@@ -258,36 +260,39 @@ func (c *CrossModel) renderWtPick() string {
 	for _, r := range p.list.Store.Rows {
 		changes[r.Head.String()]++
 	}
-	var body []string
-	for i, r := range p.list.Rows {
-		note := ""
-		if p.list.Head != "" && r.Branch == p.list.Head {
-			note = tWtDefault.In(c.lang)
-		}
-		if n := changes[r.Branch.String()]; n > 0 {
-			if note != "" {
-				note += "  "
-			}
-			note += tWtChanges.N(c.lang, n, n)
-		}
-		line := "   " + fit(oneLine(r.Dir.String()), 24) + " " + fit(oneLine(r.Branch.String()), 30) + " " + note
-		if i == p.cursor {
-			line = stCursor.Render(fit(" ▶"+line[2:], w))
-		}
-		body = append(body, line)
-	}
+	var tail []string
 	if p.list.Excluded > 0 || p.list.More > 0 || p.list.Unusable > 0 {
-		body = append(body, "")
+		tail = append(tail, "")
 	}
 	if p.list.Unusable > 0 {
-		body = append(body, stDim.Render("  "+tPlacesUnusable.F(c.lang, p.list.Unusable)))
+		tail = append(tail, stDim.Render("  "+tPlacesUnusable.F(c.lang, p.list.Unusable)))
 	}
 	if p.list.Excluded > 0 {
-		body = append(body, stDim.Render(tWtExcluded.N(c.lang, p.list.Excluded, p.list.Excluded)))
+		tail = append(tail, stDim.Render(tWtExcluded.N(c.lang, p.list.Excluded, p.list.Excluded)))
 	}
 	if p.list.More > 0 {
-		body = append(body, stDim.Render(tWtMore.N(c.lang, p.list.More, p.list.More)))
+		tail = append(tail, stDim.Render(tWtMore.N(c.lang, p.list.More, p.list.More)))
 	}
+	room := max(c.room(tWtKeys.In(c.lang))-len(tail), 1)
+	// On a screen with room, a worktree takes 2 lines (#206): its folder, then dim its
+	// branch and what goes with it.
+	tall := tallRows(room)
+	var items itemLines
+	for _, r := range p.list.Rows {
+		var notes []string
+		if p.list.Head != "" && r.Branch == p.list.Head {
+			notes = append(notes, tWtDefault.In(c.lang))
+		}
+		if n := changes[r.Branch.String()]; n > 0 {
+			notes = append(notes, tWtChanges.N(c.lang, n, n))
+		}
+		if tall {
+			items.add(cut("   "+oneLine(r.Dir.String()), w), metaLine("     ", w, append([]string{oneLine(r.Branch.String())}, notes...)...))
+			continue
+		}
+		items.add(cut("   "+fit(oneLine(r.Dir.String()), 24)+" "+fit(oneLine(r.Branch.String()), 30)+" "+strings.Join(notes, "  "), w))
+	}
+	body := append(items.view(&p.off, p.cursor, room, w), tail...)
 	return c.frame(header, body, tWtKeys.In(c.lang))
 }
 

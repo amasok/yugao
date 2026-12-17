@@ -458,7 +458,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	}
 	d.noteTree(m.treeWidth(w))
 	d.build(m)
-	d.off = scrollTo(d.off, d.cursor, room, len(d.rows))
+	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
 		lo, hi = min(d.anchor, d.cursor), max(d.anchor, d.cursor)
@@ -497,7 +497,7 @@ func (d *diffView) under(m *Model, w, room int) []string {
 	}
 	d.build(m)
 	var out []string
-	off := scrollTo(d.off, d.cursor, room, len(d.rows))
+	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	for i := off; i < len(d.rows) && i < off+room; i++ {
 		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
 	}
@@ -901,32 +901,41 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 	if sd == nil {
 		return []string{" 読み込み中…"}
 	}
-	off := scrollTo(0, fv.cur, room, len(sd.Files))
-	var body []string
-	for i := off; i < len(sd.Files) && i < off+room; i++ {
+	// On a screen with room, a file takes 2 lines (#206): its letter and path (from where
+	// it was moved), then dim its counts and its unresolved threads.
+	tall := tallRows(room)
+	h := 1
+	if tall {
+		h = 2
+	}
+	off := 0
+	return uniformView(len(sd.Files), h, &off, fv.cur, room, w-1, true, func(i int) []string {
 		f := sd.Files[i]
 		add, del := fileStats(f)
 		if sd == m.diff {
 			add, del = m.fileStat(i)
 		}
+		stats := "+" + itoa(add) + " -" + itoa(del)
+		if f.Binary {
+			stats = "バイナリ"
+		}
+		unresolved := ""
+		if n := m.unresolvedIn(f.Path); n > 0 {
+			unresolved = "未解決 " + itoa(n)
+		}
 		p := oneLine(f.Path)
 		if f.OldPath != "" {
 			p = oneLine(f.OldPath) + " → " + p
 		}
-		extra := "+" + itoa(add) + " -" + itoa(del)
-		if f.Binary {
-			extra = "バイナリ"
+		if tall {
+			return []string{cut("  "+statusLetter(f.Status)+" "+p, w-1), metaLine("    ", w-1, stats, unresolved)}
 		}
-		if n := m.unresolvedIn(f.Path); n > 0 {
-			extra += "  未解決 " + itoa(n)
+		extra := stats
+		if unresolved != "" {
+			extra += "  " + unresolved
 		}
-		line := spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)
-		if i == fv.cur {
-			line = cursorLine(line, w-1)
-		}
-		body = append(body, line)
-	}
-	return body
+		return []string{spread("  "+statusLetter(f.Status)+" "+p, extra, w-1)}
+	})
 }
 
 func (fv *filesView) key(m *Model, s string) tea.Cmd {

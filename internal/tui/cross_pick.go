@@ -237,9 +237,11 @@ func (c *CrossModel) renderPick() string {
 	}
 	room := max(c.room(keys)-len(body)-len(tail)-1, 1)
 	p.cursor = max(min(p.cursor, len(rows)-1), 0)
-	p.off = scrollTo(p.off, p.cursor, room, len(rows))
-	for i := p.off; i < len(rows) && i < p.off+room; i++ {
-		cd := rows[i]
+	// On a screen with room, a candidate takes 2 lines (#206): the box and its folder, then
+	// dim its GitHub repository and what is known of it.
+	tall := tallRows(room)
+	var items itemLines
+	for _, cd := range rows {
 		box := "[ ]"
 		if p.chosen[pickCandidateKey(cd)] {
 			box = "[x]"
@@ -255,15 +257,21 @@ func (c *CrossModel) renderPick() string {
 		if cd.Registered {
 			tags = append(tags, "登録済み")
 		}
-		line := "   " + box + " " + fit(termsafe.Visible(cd.Name), nw) + " " + fit(termsafe.Visible(gh), 36) + " " + strings.Join(tags, "  ")
-		switch {
-		case i == p.cursor:
-			line = stCursor.Render(fit(" ▶"+ansi.Strip(line)[2:], w))
-		case cd.Registered:
+		if tall {
+			head := cut("   "+box+" "+termsafe.Visible(cd.Name), w)
+			if cd.Registered {
+				head = stDim.Render(head)
+			}
+			items.add(head, metaLine("       ", w, append([]string{termsafe.Visible(gh)}, tags...)...))
+			continue
+		}
+		line := cut("   "+box+" "+fit(termsafe.Visible(cd.Name), nw)+" "+fit(termsafe.Visible(gh), 36)+" "+strings.Join(tags, "  "), w)
+		if cd.Registered {
 			line = stDim.Render(line)
 		}
-		body = append(body, line)
+		items.add(line)
 	}
+	body = append(body, items.view(&p.off, p.cursor, room, w)...)
 	if len(tail) > 0 {
 		body = append(body, rule("", w))
 		body = append(body, tail...)

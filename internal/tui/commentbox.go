@@ -186,15 +186,19 @@ func (m *Model) boxLinesUpTo(th readmodel.Thread, w, sel, n int) (out []string, 
 	spans = make([][2]int, 0, len(blocks))
 	for i, b := range blocks {
 		start := len(out)
-		if w < boxMin {
-			out = append(out, " "+cut(b.head, w-2))
-			out = append(out, b.body("   ", w-1)...)
-		} else {
-			out = append(out, m.drawBox(b, w, i == sel)...)
-		}
+		out = append(out, m.blockLines(b, w, i == sel)...)
 		spans = append(spans, [2]int{start, len(out)})
 	}
 	return out, spans
+}
+
+// blockLines is b drawn in w cells: framed (selected: as the comment selected), or below
+// boxMin its heading on a line of its own and the body under it.
+func (m *Model) blockLines(b commentBlock, w int, selected bool) []string {
+	if w < boxMin {
+		return append([]string{" " + cut(b.head, w-2)}, b.body("   ", w-1)...)
+	}
+	return m.drawBox(b, w, selected)
 }
 
 // drawBox is b framed in w cells (w >= boxMin): the heading in the top border, the body

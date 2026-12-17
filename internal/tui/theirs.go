@@ -18,6 +18,7 @@ import (
 type othersPick struct {
 	prs    []readmodel.OtherPR
 	cursor int
+	off    int // the first line shown of the list (#206)
 }
 
 type (
@@ -88,7 +89,12 @@ func (m *Model) renderOthers() string {
 	w := max(m.width, 20)
 	keys := "j/k 選ぶ  enter レビューを始める  esc やめる"
 	body := []string{" ほかの人の開いた PR (GitHub から読んだもの)"}
-	for i, pr := range m.others.prs {
+	// On a screen with room, a pull request takes 2 lines (#206): its number and title,
+	// then dim its author and whom it asks.
+	room := max(m.room(keys)-len(body), 1)
+	tall := tallRows(room)
+	var items itemLines
+	for _, pr := range m.others.prs {
 		ask := ""
 		switch pr.Ask {
 		case "direct":
@@ -96,13 +102,13 @@ func (m *Model) renderOthers() string {
 		case "team":
 			ask = "チームに依頼"
 		}
-		line := cut("   #"+itoa(pr.Number)+"  "+fit(pr.Title, max(w/2, 20))+"  "+
-			fit(pr.Author, 16)+" "+ask, w)
-		if i == m.others.cursor {
-			line = cursorLine(line, w)
+		if tall {
+			items.add(cut("   #"+itoa(pr.Number)+"  "+oneLine(pr.Title), w), metaLine("     ", w, oneLine(pr.Author), ask))
+			continue
 		}
-		body = append(body, line)
+		items.add(cut("   #"+itoa(pr.Number)+"  "+fit(pr.Title, max(w/2, 20))+"  "+fit(pr.Author, 16)+" "+ask, w))
 	}
+	body = append(body, items.view(&m.others.off, m.others.cursor, room, w)...)
 	return m.frame("ほかの人の PR", body, keys)
 }
 

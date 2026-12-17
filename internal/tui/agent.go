@@ -271,18 +271,25 @@ func (t *agentTab) proposalLines(m *Model, w, room int) []string {
 		return append(out, " "+stDim.Render(tConvNoProposal.In(m.lang)))
 	}
 	sel, at, _ := t.picked(m)
+	// On a screen with room, a proposal takes 2 lines (#206): its number, where it goes and
+	// its state, then dim its text's first line; the one picked is marked.
+	tall := tallRows(room)
+	var items itemLines
 	for i, p := range ps {
-		mark := "▸ "
-		if i == at {
-			mark = "▶ "
-		}
 		state := tConvWaiting.In(m.lang)
 		if p.Proposal == "accepted" {
 			state = tConvAccepted.In(m.lang)
 		}
-		line := " " + mark + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
-		out = append(out, spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
+		if tall {
+			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-ansi.StringWidth(state)-2, 4)), state, w),
+				metaLine("    ", w, firstBodyLine(string(p.Body))))
+			continue
+		}
+		line := "  " + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
+		items.add(spread(cut(line, max(w-ansi.StringWidth(state)-2, 4)), state, w))
 	}
+	off := 0
+	out = append(out, items.view(&off, at, len(items.lines), w)...)
 	out = append(out, stDim.Render(cut(" ── "+tConvPicked.In(m.lang)+" ── "+proposalWhere(m, sel), w)))
 	out = append(out, wrap(sel.Body, "  ", w)...)
 	if len(out) > room {

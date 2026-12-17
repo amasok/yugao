@@ -165,9 +165,9 @@ func TestSendPendingEmptyBodyBlocked(t *testing.T) {
 // first byte of "\x1b[2m" was cut, leaving "[2m" as text.
 func TestCursorLineStyled(t *testing.T) {
 	t.Parallel()
-	got := cursorLine(stDim.Render(" [-] calc/calc.go:13  why"), 40)
+	got := selLine(stDim.Render(" [-] calc/calc.go:13  why"), 40, true)
 	plain := ansi.Strip(got)
-	if strings.Contains(plain, "[2m") || strings.Contains(plain, "\x1b") || !strings.HasPrefix(plain, "▶[-] calc/calc.go:13") {
+	if strings.Contains(plain, "[2m") || strings.Contains(plain, "\x1b") || !strings.HasPrefix(plain, "▌[-] calc/calc.go:13") {
 		t.Fatalf("cursor line = %q", plain)
 	}
 	if w := ansi.StringWidth(got); w != 40 {

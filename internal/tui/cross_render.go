@@ -347,7 +347,7 @@ func (c *CrossModel) syncProgress() (int, int) {
 func (c *CrossModel) render() string {
 	w := max(c.width, 20)
 	if c.wk != nil {
-		header, body, keys, st, bad := c.wk.view()
+		header, body, keys, st, bad := c.wk.view(w)
 		status, isErr, confirm := c.status, c.isErr, c.confirm
 		c.status, c.isErr, c.confirm = st, bad, nil
 		defer func() { c.status, c.isErr, c.confirm = status, isErr, confirm }()
@@ -384,34 +384,30 @@ func (c *CrossModel) render() string {
 	items, lines := c.layout(w)
 	room := c.room(keys)
 	c.cursor = max(min(c.cursor, len(items)-1), 0)
-	// The cursor's row: its lines [sel, end) (a row of 2 lines, #206).
-	sel, end := -1, -1
+	return c.frame(c.header(w), crossBody(lines, &c.off, c.cursor, len(items) > 0, room, w), keys)
+}
+
+// crossBody is the room lines of the view's body from *off, the row cur (when there is a
+// row: has) whole in sight and marked (#206). A row's lines make one item of the list and
+// a line of no row one of its own, so that the top line is a row's first.
+func crossBody(lines []crossLine, off *int, cur int, has bool, room, w int) []string {
+	var t itemLines
+	at := -1
 	for i, l := range lines {
-		if l.item == c.cursor && len(items) > 0 {
-			if sel < 0 {
-				sel = i
-			}
-			end = i + 1
+		if i > 0 && l.item >= 0 && l.item == lines[i-1].item {
+			t.lines = append(t.lines, l.text)
+			continue
 		}
-	}
-	if sel >= 0 {
-		c.off = scrollSpan(c.off, sel, end, room, len(lines))
-		// The top line is a row's first: not the rest of the row above cut off.
-		for c.off > 0 && c.off < sel && lines[c.off].item >= 0 && lines[c.off].item == lines[c.off-1].item {
-			c.off++
+		if has && l.item == cur {
+			at = len(t.starts)
 		}
-	} else {
-		c.off = max(min(c.off, len(lines)-room), 0)
+		t.add(l.text)
 	}
-	var body []string
-	for i := c.off; i < len(lines) && i < c.off+room; i++ {
-		l := lines[i].text
-		if i >= sel && i < end {
-			l = selLine(l, w, i == sel)
-		}
-		body = append(body, l)
+	if at < 0 {
+		*off = max(min(*off, len(t.lines)-room), 0)
+		return t.lines[*off:min(*off+room, len(t.lines))]
 	}
-	return c.frame(c.header(w), body, keys)
+	return t.view(off, at, room, w)
 }
 
 // viewKeys are the view's keys; while typing the filter, the ones that work there.

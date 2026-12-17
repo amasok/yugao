@@ -671,9 +671,10 @@ func (c *CrossModel) renderDashPick() string {
 	heads := []i18n.Text{tDashPickRepo, tDashPickTo, tDashPickAuthor}
 	var cols [3][]string
 	for col := range 3 {
-		h := heads[col].In(c.lang)
+		// The column with the keys has the band of the section shown (#206).
+		h := cut(" "+heads[col].In(c.lang)+" ", cw-1)
 		if col == p.col {
-			h = stCursor.Render(cut(h, cw))
+			h = stSectionOn.Render(h)
 		}
 		lines := []string{h}
 		switch {
@@ -699,13 +700,13 @@ func (c *CrossModel) renderDashPick() string {
 					mark = "(●)"
 				}
 			}
-			pre := "  "
-			if col == p.col && i == cur {
-				pre = "▶ "
-			}
 			num := itoa(o.n)
-			l := pre + mark + " " + fit(o.label, max(cw-len(num)-8, 4)) + " " + num
-			if o.n == 0 {
+			l := "  " + mark + " " + fit(o.label, max(cw-len(num)-8, 4)) + " " + num
+			switch {
+			case col == p.col && i == cur:
+				// The cursor's choice is marked as the lists' items are (#206).
+				l = selLine(l, cw-1, true)
+			case o.n == 0:
 				l = stDim.Render(l)
 			}
 			lines = append(lines, l)
