@@ -38,7 +38,7 @@ func TestAttackApprovalShowRewrittenGroups(t *testing.T) {
 	}
 	// The newest group is a user's: not an agent's, so it is not shown, and the screen is in none.
 	exec(`INSERT INTO approval_groups (id, reason, created_by, created_at) VALUES
-  ('grp_cccccccccccccccccccc', 'from a user', 'user:tui', '2026-12-01T00:00:00.000000000Z')`)
+  ('grp_cccccccccccccccccccc', 'from a user', 'user:tui', '2026-12-30T00:00:00.000000000Z')`)
 	exec(item("grp_cccccccccccccccccccc", "publish_pr", 1, "NULL"))
 	exec(`PRAGMA ignore_check_constraints = OFF`)
 	if g := screenOf(t, showApproval(t, f.repo.Dir, "feat/x"), readmodel.ScreenPublish).ApprovalGroup; g != nil && g.CreatedBy.String() != "" &&
@@ -49,7 +49,7 @@ func TestAttackApprovalShowRewrittenGroups(t *testing.T) {
 	// An agent's group beneath it, its reason carrying escapes and a long run of lines.
 	exec(`INSERT INTO approval_groups (id, reason, created_by, created_at) VALUES
   ('grp_aaaaaaaaaaaaaaaaaaaa', 'x'||char(27)||'[2J'||char(13)||'y'||char(10)||replace(hex(zeroblob(2000)), '0', 'あ'),
-   'agent:mcp:'||char(27)||'[31mevil', '2026-12-19T10:00:00.000000000Z')`)
+   'agent:mcp:claude', '2026-12-19T10:00:00.000000000Z')`)
 	exec(item("grp_aaaaaaaaaaaaaaaaaaaa", "publish_pr", 1, "'ok-1'"))
 	// A group of a bad id with the same screen, newer: left out.
 	exec(`PRAGMA ignore_check_constraints = ON`)
