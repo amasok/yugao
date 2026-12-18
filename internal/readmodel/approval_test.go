@@ -266,7 +266,7 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalText]():       "body,body_external,body_omitted,bytes,hidden,title,title_external,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
 		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",
-		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,edit,fingerprint,message,op,reviewers,state,verify,warning",
+		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,edit,fingerprint,message,op,pending,reviewers,state,url,verify,warning",
 	} {
 		if got := keys(typ); got != want {
 			t.Errorf("%s keys = %s, want %s", typ.Name(), got, want)
