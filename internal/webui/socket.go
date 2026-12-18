@@ -40,7 +40,7 @@ func (ss *Sockets) Close() { ss.ss.Close() }
 // socket left that still answers or is not a socket of the user's own are skipped (logged).
 // It is an error only when no socket listens.
 func ServeSockets(ctx context.Context, dirs []string, s *Server) (*Sockets, error) {
-	var lns []*net.UnixListener
+	var lns []*localsock.Listener
 	var paths []string
 	code := CodeNoSocket
 	for _, d := range dirs {

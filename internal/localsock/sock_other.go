@@ -13,11 +13,26 @@ import (
 // Supported reports whether this system has the sockets.
 const Supported = false
 
+// Listener is none here.
+type Listener struct{ *net.UnixListener }
+
+// Path is none.
+func (*Listener) Path() string { return "" }
+
+// Same is never.
+func (*Listener) Same() bool { return false }
+
+// Close does nothing.
+func (*Listener) Close() error { return nil }
+
 // Listen is refused.
-func Listen(string, string) (*net.UnixListener, error) { return nil, ErrUnsupported }
+func Listen(string, string) (*Listener, error) { return nil, ErrUnsupported }
 
 // RemoveStale is refused.
 func RemoveStale(string) error { return ErrUnsupported }
+
+// RemoveStaleWith is refused.
+func RemoveStaleWith(string, func(string) error) error { return ErrUnsupported }
 
 // RemoveOwn does nothing.
 func RemoveOwn(string) {}
@@ -37,7 +52,7 @@ func PeerPID(*net.UnixConn) (int, error) { return -1, ErrUnsupported }
 type Sockets struct{}
 
 // Serve accepts nothing.
-func Serve(context.Context, []*net.UnixListener, int, func(*net.UnixConn)) *Sockets {
+func Serve(context.Context, []*Listener, int, func(*net.UnixConn)) *Sockets {
 	return &Sockets{}
 }
 

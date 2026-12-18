@@ -36,7 +36,7 @@ func knockErr(p string, e syscall.Errno) error {
 	return &net.OpError{Op: "dial", Net: "unix", Addr: &net.UnixAddr{Name: p, Net: "unix"}, Err: os.NewSyscallError("connect", e)}
 }
 
-func listen(t *testing.T, d string) (*net.UnixListener, string) {
+func listen(t *testing.T, d string) (*Listener, string) {
 	t.Helper()
 	p := filepath.Join(d, "s.sock")
 	ln, err := Listen(d, p)
@@ -187,7 +187,7 @@ func TestRemoveOwn(t *testing.T) {
 }
 
 // pair is a connection served by ln and the caller's end of it.
-func pair(t *testing.T, ln *net.UnixListener, p string) (server, client *net.UnixConn) {
+func pair(t *testing.T, ln *Listener, p string) (server, client *net.UnixConn) {
 	t.Helper()
 	c, err := net.Dial("unix", p)
 	if err != nil {
@@ -213,11 +213,13 @@ func TestReadLine(t *testing.T) {
 		}
 	})
 	t.Run("another uid", func(t *testing.T) {
-		s, c := pair(t, ln, p)
-		_, _ = c.Write([]byte("x\n"))
+		// Nothing is written: the uid is checked before anything is read, so the refusal
+		// comes at once, not after the wait.
+		s, _ := pair(t, ln, p)
 		other := func(*net.UnixConn) (int, error) { return os.Getuid() + 1, nil }
-		if _, err := ReadLine(s, 1024, time.Second, other); !errors.Is(err, ErrOtherUser) {
-			t.Errorf("other uid: %v", err)
+		start := time.Now()
+		if _, err := ReadLine(s, 1024, 3*time.Second, other); !errors.Is(err, ErrOtherUser) || time.Since(start) > time.Second {
+			t.Errorf("other uid: %v after %v", err, time.Since(start))
 		}
 		unread := func(*net.UnixConn) (int, error) { return os.Getuid(), errors.New("no") }
 		if _, err := ReadLine(s, 1024, time.Second, unread); !errors.Is(err, ErrOtherUser) {
@@ -263,7 +265,7 @@ func TestServeBoundsAndClose(t *testing.T) {
 	release := make(chan struct{})
 	var mu sync.Mutex
 	var served int
-	ss := Serve(context.Background(), []*net.UnixListener{ln}, 2, func(c *net.UnixConn) {
+	ss := Serve(context.Background(), []*Listener{ln}, 2, func(c *net.UnixConn) {
 		defer c.Close()
 		mu.Lock()
 		served++
@@ -299,10 +301,87 @@ func TestServeBoundsAndClose(t *testing.T) {
 	}
 }
 
+// Closing removes the socket only while it is the one Listen made: a file or another
+// socket put at the path (the socket removed meanwhile) stays (design.md 2.2, 8 章).
+func TestListenerCloseKeepsWhatIsPutInItsPlace(t *testing.T) {
+	t.Run("a file", func(t *testing.T) {
+		ln, p := listen(t, shortDir(t))
+		if !ln.Same() || ln.Path() != p {
+			t.Fatalf("same %v, path %q", ln.Same(), ln.Path())
+		}
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if ln.Same() {
+			t.Error("a file is taken as the same socket")
+		}
+		ss := Serve(context.Background(), []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
+		ss.Close()
+		if !exists(p) {
+			t.Error("the file put in the socket's place was removed")
+		}
+	})
+	t.Run("another socket", func(t *testing.T) {
+		ln, p := listen(t, shortDir(t))
+		// Moved aside, not removed: a removed socket's inode number may be given at once to
+		// the new one (Linux).
+		if err := os.Rename(p, p+".old"); err != nil {
+			t.Fatal(err)
+		}
+		other, err := net.ListenUnix("unix", &net.UnixAddr{Name: p, Net: "unix"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		other.SetUnlinkOnClose(false)
+		defer other.Close()
+		_ = ln.Close()
+		if !exists(p) {
+			t.Error("another server's socket was removed")
+		}
+	})
+	t.Run("its own", func(t *testing.T) {
+		ln, p := listen(t, shortDir(t))
+		_ = ln.Close()
+		if exists(p) {
+			t.Error("its own socket is left")
+		}
+	})
+}
+
+// A socket's path must be right in the folder checked: a path elsewhere is refused before
+// anything is made or dialed.
+func TestPathOutsideTheFolder(t *testing.T) {
+	base := shortDir(t)
+	good := filepath.Join(base, "g")
+	if err := os.Mkdir(good, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	_, p := listen(t, good)
+	open := filepath.Join(base, "o")
+	if err := os.Mkdir(open, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(open, 0o777); err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{filepath.Join(open, "s"), filepath.Join(good, "sub", "s"), filepath.Join(good, "..", "o", "s")} {
+		if _, err := Listen(good, q); !errors.Is(err, ErrUnsafeDir) || exists(q) {
+			t.Errorf("listen %s: %v", q, err)
+		}
+	}
+	// The socket in good, dialed with another folder given.
+	if _, err := Dial(context.Background(), open, p, time.Second); !errors.Is(err, ErrUnsafe) {
+		t.Errorf("dial outside: %v", err)
+	}
+}
+
 func TestServeStopsWithContext(t *testing.T) {
 	ln, p := listen(t, shortDir(t))
 	ctx, cancel := context.WithCancel(context.Background())
-	Serve(ctx, []*net.UnixListener{ln}, 1, func(c *net.UnixConn) { c.Close() })
+	Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
 	cancel()
 	waitFor(t, func() bool { return !exists(p) })
 }

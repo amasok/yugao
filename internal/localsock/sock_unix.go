@@ -12,6 +12,7 @@ import (
 	"io/fs"
 	"net"
 	"os"
+	"path/filepath"
 	"sync"
 	"syscall"
 	"time"
@@ -20,33 +21,48 @@ import (
 // Supported reports whether this system has the sockets (not Windows).
 const Supported = true
 
-var (
-	// ErrLive is a socket that still answers, or a file that is not a socket of the
-	// user's own: it is not removed.
-	ErrLive = errors.New("a socket that answers, or another file, is in the way")
-	// ErrOtherUser is a connection whose peer is not of the user's own uid (or whose uid
-	// cannot be read).
-	ErrOtherUser = errors.New("the peer is another user")
-	// ErrBadLine is a request that is not one line within the bytes and the time given.
-	ErrBadLine = errors.New("not one line of a request")
-	// ErrUnsafe is a folder, socket or peer that does not check (a link, another user's,
-	// not 0700, not a socket).
-	ErrUnsafe = errors.New("unsafe socket")
-	// ErrNotThere is no folder, no socket or no server answering.
-	ErrNotThere = errors.New("no socket answers")
-)
+// staleWait is the wait before the next knock of RemoveStale (times the tries).
+const staleWait = 20 * time.Millisecond
 
-// StaleTries is how many times RemoveStale knocks when the knock fails for a passing
-// reason (the system busy), staleWait the wait before the next knock (times the tries).
-const (
-	StaleTries = 5
-	staleWait  = 20 * time.Millisecond
-)
+// Listener is a socket Listen made: closing it removes the socket only while it is still
+// the same socket (device and inode), never a file put in its place.
+type Listener struct {
+	*net.UnixListener
+	path string
+	fi   fs.FileInfo
+}
 
-// Listen listens on path in the folder dir: dir checked (not a link, the user's own,
-// 0700), a socket left by a server that died removed only when it is the user's own and
-// does not answer, the new socket 0600.
-func Listen(dir, path string) (*net.UnixListener, error) {
+// Path is the socket's path.
+func (l *Listener) Path() string { return l.path }
+
+// Same reports whether the socket at the path is still the one Listen made (a socket of
+// the user's own, the same device and inode): one removed or put in its place is not.
+func (l *Listener) Same() bool {
+	now, err := os.Lstat(l.path)
+	return err == nil && OwnSocket(now) && os.SameFile(l.fi, now)
+}
+
+// Close stops listening and removes the socket when it is still the same one.
+func (l *Listener) Close() error {
+	err := l.UnixListener.Close()
+	if l.Same() {
+		_ = os.Remove(l.path)
+	}
+	return err
+}
+
+// inDir reports whether path is a name right in the folder dir.
+func inDir(dir, path string) bool {
+	return filepath.Dir(filepath.Clean(path)) == filepath.Clean(dir)
+}
+
+// Listen listens on path, a name right in the folder dir: dir checked (not a link, the
+// user's own, 0700), a socket left by a server that died removed only when it is the
+// user's own and does not answer, the new socket 0600.
+func Listen(dir, path string) (*Listener, error) {
+	if !inDir(dir, path) {
+		return nil, ErrUnsafeDir
+	}
 	if err := CheckDir(dir); err != nil {
 		return nil, err
 	}
@@ -57,12 +73,19 @@ func Listen(dir, path string) (*net.UnixListener, error) {
 	if err != nil {
 		return nil, err
 	}
+	// The socket is removed by Listener.Close only while it is the same one.
+	ln.SetUnlinkOnClose(false)
 	// The umask is the whole process's: it is not changed, the socket is made 0600 at once.
 	if err := os.Chmod(path, 0o600); err != nil {
 		_ = ln.Close()
 		return nil, err
 	}
-	return ln, nil
+	fi, err := os.Lstat(path)
+	if err != nil || !OwnSocket(fi) {
+		_ = ln.Close()
+		return nil, fmt.Errorf("%w: the socket made is not there", ErrLive)
+	}
+	return &Listener{UnixListener: ln, path: path, fi: fi}, nil
 }
 
 // knock connects to the socket p and closes the connection at once: nil is a socket that
@@ -167,7 +190,7 @@ func ReadLine(conn *net.UnixConn, max int, wait time.Duration, peer func(*net.Un
 
 // Sockets are the listeners Serve accepts on.
 type Sockets struct {
-	lns  []*net.UnixListener
+	lns  []*Listener
 	done chan struct{}
 	wg   sync.WaitGroup
 	once sync.Once
@@ -176,7 +199,7 @@ type Sockets struct {
 // Serve accepts on each of lns until ctx is done or Close, handing each connection to
 // handle (which closes it) on its own goroutine: at most max at once, a connection more
 // is closed at once.
-func Serve(ctx context.Context, lns []*net.UnixListener, max int, handle func(*net.UnixConn)) *Sockets {
+func Serve(ctx context.Context, lns []*Listener, max int, handle func(*net.UnixConn)) *Sockets {
 	ss := &Sockets{lns: lns, done: make(chan struct{})}
 	sem := make(chan struct{}, max)
 	for _, ln := range lns {
@@ -223,9 +246,7 @@ func (ss *Sockets) Close() {
 	ss.once.Do(func() {
 		close(ss.done)
 		for _, ln := range ss.lns {
-			p := ln.Addr().String()
-			_ = ln.Close()
-			RemoveOwn(p)
+			_ = ln.Close() // removes the socket only while it is the same one
 		}
 		ss.wg.Wait()
 	})
@@ -240,6 +261,9 @@ func Dial(ctx context.Context, dir, path string, timeout time.Duration) (*net.Un
 }
 
 func dial(ctx context.Context, dir, path string, timeout time.Duration, peer func(*net.UnixConn) (int, error)) (*net.UnixConn, error) {
+	if !inDir(dir, path) {
+		return nil, ErrUnsafe
+	}
 	if err := CheckDir(dir); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return nil, ErrNotThere

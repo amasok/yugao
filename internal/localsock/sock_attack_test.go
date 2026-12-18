@@ -464,7 +464,7 @@ func TestDialAttack(t *testing.T) {
 // --- Serve ---
 
 // serveWith serves ln with handle and max.
-func serveWith(t *testing.T, ctx context.Context, max int, handle func(*net.UnixConn), lns ...*net.UnixListener) *Sockets {
+func serveWith(t *testing.T, ctx context.Context, max int, handle func(*net.UnixConn), lns ...*Listener) *Sockets {
 	t.Helper()
 	ss := Serve(ctx, lns, max, handle)
 	t.Cleanup(ss.Close)
@@ -565,7 +565,7 @@ func TestServeAttackCloseWaitsForHandlers(t *testing.T) {
 	ln, p := listen(t, shortDir(t))
 	release := make(chan struct{})
 	var in atomic.Int32
-	ss := Serve(context.Background(), []*net.UnixListener{ln}, 2, func(c *net.UnixConn) {
+	ss := Serve(context.Background(), []*Listener{ln}, 2, func(c *net.UnixConn) {
 		defer c.Close()
 		in.Add(1)
 		<-release
@@ -598,7 +598,7 @@ func TestServeAttackCloseWaitsForHandlers(t *testing.T) {
 
 func TestServeAttackCloseManyTimesAtOnce(t *testing.T) {
 	ln, p := listen(t, shortDir(t))
-	ss := Serve(context.Background(), []*net.UnixListener{ln}, 2, func(c *net.UnixConn) { c.Close() })
+	ss := Serve(context.Background(), []*Listener{ln}, 2, func(c *net.UnixConn) { c.Close() })
 	var wg sync.WaitGroup
 	for range 8 {
 		wg.Add(1)
@@ -615,7 +615,7 @@ func TestServeAttackCloseManyTimesAtOnce(t *testing.T) {
 func TestServeAttackCloseKeepsFileInThePlace(t *testing.T) {
 	d := shortDir(t)
 	ln, p := listen(t, d)
-	ss := Serve(context.Background(), []*net.UnixListener{ln}, 2, func(c *net.UnixConn) { c.Close() })
+	ss := Serve(context.Background(), []*Listener{ln}, 2, func(c *net.UnixConn) { c.Close() })
 	// The listener's own close unlinks p; a file put there afterwards (a race the lock is
 	// for) must stay when Close looks again, so close the listener first as Close does.
 	_ = ln.Close()
@@ -634,7 +634,7 @@ func TestServeAttackContextStops(t *testing.T) {
 		ctx, cancel := context.WithCancel(context.Background())
 		release := make(chan struct{})
 		var in atomic.Int32
-		ss := Serve(ctx, []*net.UnixListener{ln}, 2, func(c *net.UnixConn) {
+		ss := Serve(ctx, []*Listener{ln}, 2, func(c *net.UnixConn) {
 			defer c.Close()
 			in.Add(1)
 			<-release
@@ -654,13 +654,13 @@ func TestServeAttackContextStops(t *testing.T) {
 		ln, p := listen(t, shortDir(t))
 		ctx, cancel := context.WithCancel(context.Background())
 		cancel()
-		Serve(ctx, []*net.UnixListener{ln}, 1, func(c *net.UnixConn) { c.Close() })
+		Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
 		waitFor(t, func() bool { return !exists(p) })
 	})
 	t.Run("Close then the context", func(t *testing.T) {
 		ln, p := listen(t, shortDir(t))
 		ctx, cancel := context.WithCancel(context.Background())
-		ss := Serve(ctx, []*net.UnixListener{ln}, 1, func(c *net.UnixConn) { c.Close() })
+		ss := Serve(ctx, []*Listener{ln}, 1, func(c *net.UnixConn) { c.Close() })
 		ss.Close()
 		cancel()
 		time.Sleep(20 * time.Millisecond)

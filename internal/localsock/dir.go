@@ -23,11 +23,30 @@ import (
 // one the NUL.
 const MaxPath = 103
 
+// StaleTries is how many times RemoveStale knocks when the knock fails for a passing
+// reason (the system busy).
+const StaleTries = 5
+
+// The errors, on every system (a caller without a build tag compares them on Windows too).
 var (
-	// ErrUnsafeDir is a folder of the socket that is a link, another user's or not 0700.
+	// ErrUnsafeDir is a folder of the socket that is a link, another user's or not 0700,
+	// or a socket's path that is not right in the folder given.
 	ErrUnsafeDir = errors.New("unsafe socket folder")
 	// ErrUnsupported is a system without the sockets (Windows).
 	ErrUnsupported = errors.New("sockets are not supported on this system")
+	// ErrLive is a socket that still answers, or a file that is not a socket of the
+	// user's own: it is not removed.
+	ErrLive = errors.New("a socket that answers, or another file, is in the way")
+	// ErrOtherUser is a connection whose peer is not of the user's own uid (or whose uid
+	// cannot be read).
+	ErrOtherUser = errors.New("the peer is another user")
+	// ErrBadLine is a request that is not one line within the bytes and the time given.
+	ErrBadLine = errors.New("not one line of a request")
+	// ErrUnsafe is a folder, socket or peer that does not check (a link, another user's,
+	// not 0700, not a socket, not right in the folder given).
+	ErrUnsafe = errors.New("unsafe socket")
+	// ErrNotThere is no folder, no socket or no server answering.
+	ErrNotThere = errors.New("no socket answers")
 )
 
 // CheckDir checks d is a folder (not a link) of the user's own that no one else may use
