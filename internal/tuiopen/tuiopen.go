@@ -1,5 +1,5 @@
 // Package tuiopen is the way into a running `yugao tui` from outside (Issue #217,
-// openspec/changes/tui-open design.md 2〜5 章): the TUI's socket in
+// openspec/changes/archive/2026-12-18-tui-open design.md 2〜5 章): the TUI's socket in
 // $XDG_STATE_HOME/yugao/tui/ (Serve), and the caller's side (List, Choose, ByName, Send)
 // that `yugao tui open` and MCP's open_in_tui use.
 //

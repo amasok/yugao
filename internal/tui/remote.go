@@ -14,7 +14,7 @@ import (
 )
 
 // A place to open given to the running TUI through its socket (Issue #217,
-// openspec/changes/tui-open design-tui.md 1・2・4・5 章). internal/tuiopen's server calls
+// openspec/changes/archive/2026-12-18-tui-open design-tui.md 1・2・4・5 章). internal/tuiopen's server calls
 // Remote (its Desk) on its own goroutines; Remote hands the place to the view's loop by a
 // channel, and the view decides whether to go there or only to keep it (held).
 

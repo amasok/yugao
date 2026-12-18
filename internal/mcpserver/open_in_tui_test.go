@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// open_in_tui (openspec/changes/tui-open design.md 6 章): a place of the server's
+// open_in_tui (openspec/changes/archive/2026-12-18-tui-open design.md 6 章): a place of the server's
 // repository given to the running TUI, from mcp:<client>; the TUI not reached is an
 // answer, not an error; a place of another repository is refused (not_allowed).
 

@@ -24,7 +24,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao tui open` (Issue #217, openspec/changes/tui-open design.md 5 章): a place to open
+// `yugao tui open` (Issue #217, openspec/changes/archive/2026-12-18-tui-open design.md 5 章): a place to open
 // given to a running `yugao tui` through its socket.
 
 var (

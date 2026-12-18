@@ -106,7 +106,7 @@ func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
 	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e, tui.StartAt{}, "") }
 }
 
-// serveRemote makes the TUI's socket (tuiopen, openspec/changes/tui-open design.md 2.2)
+// serveRemote makes the TUI's socket (tuiopen, openspec/changes/archive/2026-12-18-tui-open design.md 2.2)
 // before the terminal is taken: its Desk, the server to close, and what to say on top of
 // the view when a TUI with no name runs without it. A named TUI whose name runs already
 // ends with exit code 4, one with no socket made with 1.

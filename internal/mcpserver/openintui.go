@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// open_in_tui (Issue #217, openspec/changes/tui-open design.md 6 章): a place of the
+// open_in_tui (Issue #217, openspec/changes/archive/2026-12-18-tui-open design.md 6 章): a place of the
 // server's repository given to the user's running `yugao tui` through its socket, as
 // `yugao tui open` gives it. The TUI only keeps it (an agent's place never moves the
 // screen): the user goes there with ctrl+o. Nothing is written to a store, nothing is

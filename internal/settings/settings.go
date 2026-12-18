@@ -189,7 +189,7 @@ type UIConfig struct {
 	// "en" (openspec/changes/i18n/design-mechanism.md 2 章). YUGAO_LANG wins over it.
 	Language string `toml:"language"`
 	// RemoteOpen is whether a running TUI takes the places `yugao tui open` (and MCP's
-	// open_in_tui) give it (openspec/changes/tui-open design.md 7 章). nil (not set) is
+	// open_in_tui) give it (openspec/changes/archive/2026-12-18-tui-open design.md 7 章). nil (not set) is
 	// true; false answers off.
 	RemoteOpen *bool `toml:"remote_open"`
 }

@@ -40,7 +40,7 @@ func TestWebUIImportsNeitherWorkspaceNorStore(t *testing.T) {
 	report(t, bad, "internal/webui imports what only the wiring may")
 }
 
-// The TUI's socket (openspec/changes/tui-open design-tui.md 2 章): internal/tui is the
+// The TUI's socket (openspec/changes/archive/2026-12-18-tui-open design-tui.md 2 章): internal/tui is the
 // Desk of internal/tuiopen's server through tui.Remote, joined by cmd/yugao; it imports
 // neither internal/tuiopen nor internal/localsock, and tuiopen does not import tui.
 func TestTUIImportsNoSocket(t *testing.T) {

@@ -1,5 +1,5 @@
 // Package localsock is the ground of yugao's sockets on this computer (UNIX sockets),
-// for the cross-repo web and the TUI (openspec/changes/tui-open design.md 1 章, 8 章):
+// for the cross-repo web and the TUI (openspec/changes/archive/2026-12-18-tui-open design.md 1 章, 8 章):
 // the folder is 0700 and the user's own (not a link), the socket 0600, and every
 // connection's peer must be of the user's own uid. What is said on a socket (the codes,
 // the words, the rates) is the caller's.

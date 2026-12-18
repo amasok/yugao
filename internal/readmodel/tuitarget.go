@@ -13,7 +13,7 @@ import (
 
 // What `yugao tui <where>` (and --approvals) points at (openspec/changes/archive/2026-12-17-external-tools
 // design-tui.md 1.1), and what `yugao tui open` and the TUI's socket take
-// (openspec/changes/tui-open design.md 3・5 章): one check of the forms for both.
+// (openspec/changes/archive/2026-12-18-tui-open design.md 3・5 章): one check of the forms for both.
 
 // TUITarget is a place to open in the TUI, its form checked. The zero value is nothing.
 type TUITarget struct {
