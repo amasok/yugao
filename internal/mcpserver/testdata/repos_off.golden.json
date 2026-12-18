@@ -254,6 +254,10 @@
               "integer"
             ]
           },
+          "reviews": {
+            "description": "真なら、始めに 1 度だけ GitHub を get_status の reviews: true と同じ読みと上限で読み、since の cursor の GitHub の部分が指す前回の一覧と比べた新着 (review_requested・pr_opened・my_pr_activity・more) を store の行より先に返す。前回の一覧が無ければ gap (github: true) の 1 行。1 時間 15 回ほど (4〜5 分に 1 回) までにする",
+            "type": "boolean"
+          },
           "since": {
             "description": "前に返った cursor (yugao events の行の cursor と同じ形)。省くと今から: wait_sec が 0 なら今の cursor だけを返す",
             "type": "string"
