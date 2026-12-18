@@ -84,6 +84,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.EventLine]("Reason"):             true, // failed or held
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
 	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
+	field[readmodel.TUIOpened]("Reason"):             true, // open_in_tui: not_running and the like
 	// Arrays of objects, whose fields are above.
 	field[readmodel.StatusPlanned]("Notes"):     true,
 	field[readmodel.StatusReviews]("MineNotes"): true,

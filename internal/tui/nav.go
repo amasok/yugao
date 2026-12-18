@@ -1,7 +1,7 @@
 package tui
 
-// The history of the places moved to (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.1): H and
-// ctrl+o go back, L goes forward, gh lists them (history.go). A place is recorded when the
+// The history of the places moved to (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.1): H goes
+// back (ctrl+o goes to a place given, tui-open), L goes forward, gh lists them (history.go). A place is recorded when the
 // screen, the change, the file or the thread on show changes; j/k and the scroll only
 // rewrite the place's cursor. The history lives in the process: it is not saved.
 
@@ -178,7 +178,7 @@ func (m *Model) canGo(p navPlace) bool {
 // on a screen gone into from the dashboard's row): it does as esc there does.
 type navOutMsg struct{}
 
-// navBack goes back to the place before (H, ctrl+o), over the places that cannot be
+// navBack goes back to the place before (H), over the places that cannot be
 // opened any more.
 func (m *Model) navBack() tea.Cmd { return m.navStep(-1) }
 

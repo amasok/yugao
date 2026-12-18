@@ -847,6 +847,9 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return false, ""
 		})
 	}
+	if m.confirmHeld(s, "y", "space", " ", "x", "-", "+", "a") {
+		return nil // opened from outside a moment ago (remote_keys.go)
+	}
 	rows := ss.rows()
 	room := m.room(ss.keys(m))
 	switch s {
@@ -1166,6 +1169,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 		return nil
 	}
 	if err != nil {
+		m.remoteConfirm = "" // (not opened)
 		if old != nil {
 			m.drop(old)
 		}
@@ -1178,6 +1182,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 	}
 	nv.carry(old)
 	reopen(m, old, nv)
+	m.openedFromOutside(viewOrNil(old), nv)
 	m.sendKept = nil
 	if note != "" {
 		m.setErr(errors.New(note))

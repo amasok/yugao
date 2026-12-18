@@ -71,7 +71,7 @@ func twoChanges() *fakeQuery {
 	return q
 }
 
-// H and ctrl+o go back, L goes forward, and the place gone back to has its cursor.
+// H goes back (ctrl+o does not), L goes forward, and the place gone back to has its cursor.
 func TestNavBackAndForward(t *testing.T) {
 	t.Parallel()
 	q, _ := fakeFixture()
@@ -85,9 +85,14 @@ func TestNavBackAndForward(t *testing.T) {
 	if !onTop[*overviewView](m) {
 		t.Fatalf("H: top %T", m.top())
 	}
+	// ctrl+o no longer goes back (tui-open: it goes to a place given).
 	typ(m, "ctrl+o")
+	if !onTop[*overviewView](m) {
+		t.Fatalf("ctrl+o went back: top %T", m.top())
+	}
+	typ(m, "H")
 	if !onTop[*listView](m) || m.changeID != "" {
-		t.Fatalf("ctrl+o: top %T change %q", m.top(), m.changeID)
+		t.Fatalf("H: top %T change %q", m.top(), m.changeID)
 	}
 	typ(m, "H")
 	if !strings.Contains(m.status, "これより前の場所はありません") {

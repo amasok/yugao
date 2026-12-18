@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // A place to open given to the running TUI through its socket (Issue #217,
@@ -24,6 +25,10 @@ const (
 	remoteBusy   = 2 * time.Second         // a key this recent: held
 	remoteAgain  = time.Second             // gone to a place this recently: held
 	remoteSettle = 400 * time.Millisecond  // after going: keys and clicks dropped
+	remoteKeep   = 10 * time.Minute        // a place kept is dropped after this
+	remoteQuiet  = 400 * time.Millisecond  // the y/N's first keys are dropped
+	remoteWaitY  = time.Second             // a confirmation or y/N from outside takes no y
+	remoteByMax  = 16                      // the agent's name said
 )
 
 // The answers of the view (tuiopen's marks: tui imports nothing of it).
@@ -37,6 +42,18 @@ const (
 )
 
 var (
+	tRemoteMark      = i18n.New("↪ 開く先が届きました (ctrl+o)", "↪ a place to open arrived (ctrl+o)")
+	tRemoteMarkInput = i18n.New("↪ 開く先が届きました (入力欄を閉じてから ctrl+o)",
+		"↪ a place to open arrived (close the input, then ctrl+o)")
+	tRemoteAsk         = i18n.New("開く先が届いています: %s へ移りますか (y/N)", "a place to open arrived: go to %s? (y/N)")
+	tRemoteAskApproval = i18n.New("開く先が届いています: %s の承認の確認画面へ移りますか (y/N)",
+		"a place to open arrived: open the approval screen of %s? (y/N)")
+	tRemoteCloseFirst = i18n.New("書きかけを閉じてから ctrl+o で移ります", "close what you are writing, then press ctrl+o")
+	tRemoteOpenedBy   = i18n.New("%s から: %s", "from %s: %s")
+	tRemoteBand       = i18n.New("外から開きました", "opened from outside")
+	tRemoteOtherRepo  = i18n.New("%s はこの TUI のリポジトリではありません", "%s is not the repository of this TUI")
+	tConfirmWait      = i18n.New("1 秒待ってから y で承認してください", "wait a second, then press y to approve")
+
 	tRemoteOpened   = i18n.New("外から開きました: %s", "opened from outside: %s")
 	tRemoteNoSocket = i18n.New("外から開く口を作れません: %s", "cannot make the socket to open places from outside: %s")
 	tRemoteRemade   = i18n.New("外から開く口 (%s) が置き換えられていたので作り直しました",
@@ -157,11 +174,24 @@ func (r *Remote) next(ctx context.Context) tea.Cmd {
 }
 
 // remoteArrived is the place kept when the view did not go to it (held).
+// ask: the y/N is asked once what is being written closes (design-tui.md 3 章).
 type remoteArrived struct {
 	at   StartAt
 	from string
 	when time.Time
+	ask  bool
 }
+
+// remoteAskState is the y/N asked of the place a (design-tui.md 3 章), since when.
+type remoteAskState struct {
+	a     remoteArrived
+	text  string
+	since time.Time
+}
+
+// remoteLine is what the view puts on the line below the screen gone into: the mark of a
+// place kept, and the y/N asked of it.
+type remoteLine struct{ mark, ask string }
 
 // remoteWait waits for the next place given (nil without a socket).
 func (c *CrossModel) remoteWait() tea.Cmd {
@@ -192,19 +222,26 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 	}
 	s := StartAtOf(t)
 	s.Approval, s.remote = msg.approval, true
+	agent := strings.HasPrefix(msg.from, "mcp:")
+	if agent {
+		s.by = termsafe.Clip(strings.TrimPrefix(msg.from, "mcp:"), remoteByMax)
+	}
 	if c.regOK && c.startKey(s) == "" {
 		answer("", remoteNotRegistered)
 		return nil
 	}
 	switch {
 	case now.Sub(msg.at) > remoteLate, // (the server answered queued already)
-		strings.HasPrefix(msg.from, "mcp:"),
+		agent,
 		c.typing(),
 		!c.lastKey.IsZero() && now.Sub(c.lastKey) < remoteBusy,
 		msg.approval && c.approvalOnShow(),
 		!c.movedAt.IsZero() && now.Sub(c.movedAt) < remoteAgain:
-		// Only kept (the mark, ctrl+o and the y/N are stage 3).
-		c.arrived = &remoteArrived{at: s, from: msg.from, when: now}
+		// Only kept: the mark and ctrl+o; and once what is being written closes, the y/N
+		// (not of an agent's, nor of 7・8's; a place given while it is asked replaces the
+		// mark only).
+		ask := !agent && c.remoteAsk == nil && c.typing()
+		c.arrived = &remoteArrived{at: s, from: msg.from, when: now, ask: ask}
 		answer(remoteHeld, "")
 		return nil
 	}
@@ -216,7 +253,7 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 // the dashboard's page, and s opened there as `yugao tui <where>` opens it.
 func (c *CrossModel) remoteGo(s StartAt, now time.Time) tea.Cmd {
 	c.movedAt, c.settleUntil = now, now.Add(remoteSettle)
-	c.arrived = nil
+	c.arrived, c.remoteAsk, c.remoteChain = nil, nil, true
 	var cmd tea.Cmd
 	if c.inner != nil {
 		cmd = c.leave()
@@ -333,7 +370,7 @@ func (c *CrossModel) typing() bool {
 	switch {
 	case c.confirm != nil, c.mig != nil, c.wk != nil, c.planAsk != nil, c.mineAsk != nil, c.getAsk != nil,
 		c.wtPick != nil, c.place != nil, c.places != nil, c.ghReg != nil && !c.ghReg.away, c.pick != nil,
-		c.filtering, c.opening != "", c.waitIn != nil, c.leaving, c.editorOpen, c.peekTyping():
+		c.filtering, c.opening != "", c.waitIn != nil, c.leaving, c.editorOpen, c.peekTyping(), c.remoteAsk != nil:
 		return true
 	case c.dash != nil && (c.dash.typing || c.dash.pick != nil):
 		return true

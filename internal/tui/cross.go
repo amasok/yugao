@@ -285,6 +285,13 @@ type CrossModel struct {
 	settleUntil time.Time
 	editorOpen  bool
 	remoteGone  string
+	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
+	// before a y/N's text (a key refused); while a move through the socket goes on
+	// (remoteChain), the y/N it brought up takes no y till askAfter (5 章の 7).
+	remoteAsk   *remoteAskState
+	confirmNote string
+	remoteChain bool
+	askAfter    time.Time
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -642,11 +649,15 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil
 	}
+	q0 := c.question()
 	cmd := c.update(msg)
 	c.afterUpdate()
-	c.notePlace()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	// (after startDue: a y/N its opening brings up is guarded at once)
+	c.remoteAfter(msg, q0)
+	c.notePlace()
+	return c, cmd
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -902,6 +913,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return c, c.wk.update(msg)
 	case tea.KeyPressMsg:
+		if cmd, took := c.remoteKey(msg); took {
+			return c, cmd
+		}
 		if c.inner != nil {
 			return c, c.innerKey(msg)
 		}
