@@ -65,6 +65,9 @@ var layers = map[string]layer{
 	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),
 	// for the cross-repo web and the TUI (openspec/changes/tui-open design.md 1 章).
 	"internal/localsock": layerAdapter,
+	// The running TUI's socket and its callers (openspec/changes/tui-open design.md 2〜5
+	// 章): only the wiring (cmd/yugao) imports it.
+	"internal/tuiopen": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -132,6 +135,9 @@ var adapterImports = map[string][]string{
 	// ghq runs ghq and git in git's one rule of the environment (gitrepo.Environ,
 	// openspec/changes/archive/2026-12-14-test-env design-process.md 3.4).
 	"internal/ghq": {"internal/gitrepo"},
+	// The TUI's socket on localsock's ground, the name's lock by filelock
+	// (openspec/changes/tui-open design.md 2.2).
+	"internal/tuiopen": {"internal/localsock", "internal/filelock"},
 }
 
 // envImporters may import internal/env although their layer may not import a common

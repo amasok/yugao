@@ -469,6 +469,9 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 		bottom = append(bottom, stErr.Render(cut(" "+c.status, w)))
 	case c.status != "":
 		bottom = append(bottom, cut(" "+c.status, w))
+	case c.remoteGone != "":
+		// The name was let go (remote.go): said till the TUI ends.
+		bottom = append(bottom, stErr.Render(cut(" "+c.remoteGone, w)))
 	default:
 		bottom = append(bottom, "")
 	}
@@ -490,8 +493,13 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 func (c *CrossModel) View() tea.View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var v tea.View
 	if c.inner != nil {
-		return c.inner.View()
+		v = c.inner.View()
+	} else {
+		v = screenView(c.render())
 	}
-	return screenView(c.render())
+	// The terminal's focus is a use of the TUI (tuiopen's last_input_at, remote.go).
+	v.ReportFocus = c.opt.Remote != nil
+	return v
 }

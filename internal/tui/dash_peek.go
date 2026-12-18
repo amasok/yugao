@@ -192,7 +192,7 @@ func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 		opt.InputKeys = c.opt.InputKeys
 	}
 	opt.StartNotes = nil // (said on the view's line)
-	m := New(ctx, opt)
+	m := New(ctx, c.watchEditor(opt))
 	m.stack = []view{&listView{}, m.newTabs(tabOverview)}
 	p.key, p.m, p.cancel, p.close = key, m, cancel, closeFn
 }

@@ -57,6 +57,9 @@ type underView interface {
 type grabView interface {
 	view
 	grab(m *Model, k tea.KeyPressMsg) (cmd tea.Cmd, took bool)
+	// grabbing reports whether it takes the keys now: something is being typed in it (a
+	// place given through the socket is then only kept, remote.go).
+	grabbing() bool
 }
 
 // agentView is a screen where A asks the agent (agentask.go): the overview, the diff, a

@@ -488,7 +488,46 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 ## tui (人が使う)
 
-`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。
+`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。`--name <名前>` で名前を付けて起動すると、下の `yugao tui open --name` で選べます (同じ名前の TUI が動いていれば終了コード 4)。`open` という名前の変更は `yugao tui <owner/name>:open` と書きます。
+
+### tui open (動いている TUI に開く先を渡す)
+
+```sh
+yugao tui open [--name <名前> | --to <pid>] [--approval] [--json] <owner/name>:<変更> | <owner/name>#<番号>
+yugao tui open --list [--json]
+```
+
+動いている `yugao tui` に、ソケットで開く先を渡します。TUI は何もしていなければそこへ移り、書きかけがある・操作の最中などのときは覚えるだけにします ([tui.md](tui.md#動いている-tui-に開く先を渡す-yugao-tui-open))。何も書かず、承認もしません。
+
+- 選ばれる TUI: `--name` はその名前で起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (名前のある TUI も)。どちらも無ければ、名前の無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないものから: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
+- `--approval` は、その変更の承認の確認画面を開きます。起動の `--approvals` (ダッシュボードのセクション 4) とは別のものです。
+- `--list` は動いている TUI を、名前・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
+- 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-security, pid 48213) に開きました` など)。`--json` は標準出力に 1 行です。
+
+```json
+{"v":1,"delivered":true,"state":"opened","pid":48213,"name":"prj-security","scope":"","chosen_by":"name","candidates":1,
+ "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}
+{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
+```
+
+  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える)。
+  - `reason`: `not_running`・`not_answering`・`refused`・`name_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`。
+  - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
+- TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
+
+多重化ツールから呼ぶ例 (tmux で、前のペインの TUI に開かせる):
+
+```sh
+yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
+```
+
+| 終了コード | とき |
+|---|---|
+| 0 | 渡した (`opened`・`held`・`queued`) |
+| 2 | TUI が断った・名前の TUI が答えない・形の誤り (300 バイトを超える開く先も)・`--name` と `--to` の両方 |
+| 3 | TUI が動いていない (名前の TUI・`--to` の pid も)・Windows |
+| 1 | そのほか (答えの形が違う・5 秒で答えない) |
 
 ## 終了コード
 
@@ -496,8 +535,9 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `review refs` の引数の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない) |
-| 3 | `review wait` の時間切れ |
+| 2 | `review refs` の引数の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
+| 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
+| 4 | `yugao tui --name` の名前の TUI がもう動いている (端末を取っていない) |
 
 ## PR を出すこと
 

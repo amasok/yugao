@@ -215,6 +215,9 @@ func (v *refsView) help(m *Model) []string { return []string{" " + v.keys(m)} }
 // key is not used: grab takes every key.
 func (v *refsView) key(*Model, string) tea.Cmd { return nil }
 
+// grabbing: the band takes every key while it is on show.
+func (v *refsView) grabbing() bool { return true }
+
 // grab takes every key while the band is on show: ?, q and R are typed in it.
 func (v *refsView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return v.press(m, k), true

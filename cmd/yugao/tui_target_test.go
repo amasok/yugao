@@ -2,7 +2,6 @@ package main
 
 import (
 	"errors"
-	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/cli"
@@ -10,40 +9,15 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// `yugao tui <where>` (external-tools design-tui.md 1.1): the forms read, and the wrong
-// ones refused before the TUI opens.
+// `yugao tui <where>`: readmodel.ParseTUITarget's forms (its tests), put as tui.StartAt.
 func TestParseTUITarget(t *testing.T) {
 	t.Parallel()
-	ok := map[string]tui.StartAt{
-		"":                        {},
-		"add-limiter":             {Change: "add-limiter", Typed: "add-limiter"},
-		"feat/x.y_z":              {Change: "feat/x.y_z", Typed: "feat/x.y_z"},
-		"acme/api:add-limiter":    {Scope: "acme/api", Change: "add-limiter", Typed: "acme/api:add-limiter"},
-		"acme/api#42":             {Scope: "acme/api", Number: 42, Typed: "acme/api#42"},
-		"acme/api#2147483647":     {Scope: "acme/api", Number: 2147483647, Typed: "acme/api#2147483647"},
-		"acme/a.b-c_d:chg_abc123": {Scope: "acme/a.b-c_d", Change: "chg_abc123", Typed: "acme/a.b-c_d:chg_abc123"},
+	got, err := parseTUITarget("acme/api#42", false)
+	if want := (tui.StartAt{Scope: "acme/api", Number: 42, Typed: "acme/api#42"}); err != nil || got != want {
+		t.Errorf("= %+v, %v; want %+v", got, err, want)
 	}
-	for arg, want := range ok {
-		got, err := parseTUITarget(arg, false)
-		if err != nil || got != want {
-			t.Errorf("%q = %+v, %v; want %+v", arg, got, err, want)
-		}
-	}
-	bad := []string{"acme/api#4x", "acme/api#0", "acme/api#042", "acme/api#2147483648", "acme/api#-1", "acme/api#",
-		"#42", "acme#42", "acme/api.git#1", "acme/..#1", "-acme/api#1", "acme/api:", ":x", "acme/api:a b",
-		"acme/api:a:b", "a\x1b[31m", "-rf", "a\tb", "acme/api:" + strings.Repeat("x", 256), "a#b:c"}
-	for _, arg := range bad {
-		if got, err := parseTUITarget(arg, false); err == nil {
-			t.Errorf("%q accepted: %+v", arg, got)
-		} else if strings.Contains(err.Error(), "\x1b") {
-			t.Errorf("%q: the refusal shows an escape: %q", arg, err)
-		}
-	}
-	if got, err := parseTUITarget("", true); err != nil || !got.Approvals {
-		t.Errorf("--approvals = %+v, %v", got, err)
-	}
-	if _, err := parseTUITarget("add-limiter", true); err == nil {
-		t.Error("--approvals with a place accepted")
+	if _, err := parseTUITarget("a\tb", false); err == nil {
+		t.Error("a bad form accepted")
 	}
 }
 

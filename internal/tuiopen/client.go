@@ -1,0 +1,279 @@
+//go:build linux || darwin
+
+package tuiopen
+
+import (
+	"bufio"
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"net"
+	"os"
+	"path/filepath"
+	"strconv"
+	"strings"
+	"sync"
+	"syscall"
+	"time"
+
+	"github.com/amasok/yugao/internal/localsock"
+)
+
+// The caller's side (design.md 2.3・3.3・4 章).
+
+// errBadAnswer: the TUI's answer is not of the form (exit code 1).
+var errBadAnswer = errors.New("the TUI's answer is not of a known form")
+
+// List reads the TUIs running with the sockets of dir, home's (design.md 2.3): at most
+// listRead sockets, listAtOnce at a time, for listWait in all; at most listKeep that
+// answered. A socket of a TUI with no name whose process is gone is removed.
+func List(ctx context.Context, dir, home string) []Running {
+	if localsock.CheckDir(dir) != nil {
+		return nil
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return nil
+	}
+	var names []string
+	for _, e := range ents {
+		if pidSockRE.MatchString(e.Name()) || nameSockRE.MatchString(e.Name()) {
+			names = append(names, e.Name())
+			if len(names) == listRead {
+				break
+			}
+		}
+	}
+	ctx, cancel := context.WithTimeout(ctx, listWait)
+	defer cancel()
+	var (
+		mu  sync.Mutex
+		out []Running
+		wg  sync.WaitGroup
+	)
+	sem := make(chan struct{}, listAtOnce)
+	for _, n := range names {
+		select {
+		case sem <- struct{}{}:
+		case <-ctx.Done():
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			defer func() { <-sem }()
+			r, ok := probe(ctx, dir, n, home)
+			if !ok {
+				return
+			}
+			mu.Lock()
+			if len(out) < listKeep {
+				out = append(out, r)
+			}
+			mu.Unlock()
+		}()
+	}
+	wg.Wait()
+	return out
+}
+
+// probe asks the socket name of dir for its TUI's info; a socket with no name that
+// refuses, whose pid has no process, is removed.
+func probe(ctx context.Context, dir, name, home string) (Running, bool) {
+	path := filepath.Join(dir, name)
+	pid, key := 0, ""
+	if p, ok := strings.CutSuffix(name, ".sock"); ok && pidSockRE.MatchString(name) {
+		pid, _ = strconv.Atoi(p)
+	} else {
+		key = strings.TrimSuffix(strings.TrimPrefix(name, "n-"), ".sock")
+	}
+	conn, err := localsock.Dial(ctx, dir, path, dialWait)
+	if err != nil {
+		if pid > 0 && errors.Is(err, syscall.ECONNREFUSED) && !alive(pid) {
+			_ = localsock.RemoveStale(path)
+		}
+		return Running{}, false
+	}
+	defer conn.Close()
+	r, ok := askInfo(ctx, conn, home, pid, key)
+	if !ok {
+		return Running{}, false
+	}
+	r.dir, r.path, r.home = dir, path, home
+	return r, true
+}
+
+// alive reports whether a process of pid is there (kill 0 not ESRCH).
+func alive(pid int) bool {
+	return !errors.Is(syscall.Kill(pid, 0), syscall.ESRCH)
+}
+
+// askInfo sends info and checks the answer (design.md 3.3).
+func askInfo(ctx context.Context, conn *net.UnixConn, home string, pid int, key string) (Running, bool) {
+	a, err := exchange(ctx, conn, request{V: 1, Op: "info", Home: home}, dialWait*3)
+	if err != nil {
+		return Running{}, false
+	}
+	peer := 0
+	if p, err := localsock.PeerPID(conn); err == nil {
+		peer = p
+	}
+	return checkInfo(a.Info, home, pid, key, peer, time.Now())
+}
+
+// exchange writes req's line and reads the one line answered, within wait.
+func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Duration) (answer, error) {
+	deadline := time.Now().Add(wait)
+	if d, ok := ctx.Deadline(); ok && d.Before(deadline) {
+		deadline = d
+	}
+	_ = conn.SetDeadline(deadline)
+	b, ok := encodeLine(req)
+	if !ok {
+		return answer{}, errBadAnswer
+	}
+	if _, err := conn.Write(b); err != nil {
+		return answer{}, err
+	}
+	line, err := bufio.NewReaderSize(io.LimitReader(conn, maxAnswer+1), maxAnswer+1).ReadSlice('\n')
+	if err != nil {
+		var ne net.Error
+		if errors.As(err, &ne) && ne.Timeout() {
+			return answer{}, fmt.Errorf("%w: %w", errTimeout, err)
+		}
+		return answer{}, errBadAnswer
+	}
+	if len(line) > maxAnswer {
+		return answer{}, errBadAnswer
+	}
+	var a answer
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&a); err != nil {
+		return answer{}, errBadAnswer
+	}
+	return a, nil
+}
+
+// errTimeout: the TUI did not answer in time (exit code 1).
+var errTimeout = errors.New("the TUI did not answer in time")
+
+// lockTryGap and lockLooks are the waits of ByName on a name whose lock is held and whose
+// socket does not answer (design.md 4.2 の 2).
+const (
+	lockTryGap = 100 * time.Millisecond
+	lockLooks  = 2
+)
+
+// ByName finds the TUI of name (design.md 4.2): its socket only. Not there, with its lock
+// not held → not_running (3); held but not answering → not_answering (2); another name or
+// home answering → name_mismatch / other_home (3).
+func ByName(ctx context.Context, dir, name, home string) (Running, error) {
+	for i := 0; ; i++ {
+		r, err := askName(ctx, dir, name, home)
+		if err == nil {
+			return r, nil
+		}
+		var f *Failure
+		if errors.As(err, &f) || !errors.Is(err, localsock.ErrNotThere) && !errors.Is(err, localsock.ErrUnsafe) {
+			return Running{}, err
+		}
+		if !lockHeld(nameLock(dir, name)) {
+			return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
+		}
+		if i >= lockLooks {
+			return Running{}, &Failure{Code: 2, Reason: ReasonNotAnswering}
+		}
+		select {
+		case <-ctx.Done():
+			return Running{}, ctx.Err()
+		case <-time.After(lockTryGap):
+		}
+	}
+}
+
+// askName asks the named socket of name for its info: the dial's error as it is, a
+// Failure for another name or home, errBadAnswer for an answer not of the form.
+func askName(ctx context.Context, dir, name, home string) (Running, error) {
+	path := nameSock(dir, name)
+	conn, err := localsock.Dial(ctx, dir, path, dialWait)
+	if err != nil {
+		return Running{}, err
+	}
+	defer conn.Close()
+	a, err := exchange(ctx, conn, request{V: 1, Op: "info", Home: home}, dialWait*3)
+	if err != nil {
+		return Running{}, err
+	}
+	if a.Info != nil && a.Info.Name != name {
+		return Running{}, &Failure{Code: 3, Reason: ReasonNameMismatch}
+	}
+	if a.Error == RefOtherHome || a.Info != nil && a.Info.Home != home {
+		return Running{}, &Failure{Code: 3, Reason: ReasonOtherHome}
+	}
+	peer := 0
+	if p, err := localsock.PeerPID(conn); err == nil {
+		peer = p
+	}
+	r, ok := checkInfo(a.Info, home, 0, NameKey(name), peer, time.Now())
+	if !ok {
+		return Running{}, errBadAnswer
+	}
+	r.dir, r.path, r.home = dir, path, home
+	return r, nil
+}
+
+// lockHeld reports whether another process holds the lock at path (LOCK_SH|LOCK_NB is
+// tried, and let go at once when it is taken).
+func lockHeld(path string) bool {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	if err != nil {
+		return false
+	}
+	defer f.Close()
+	if fi, err := f.Stat(); err != nil || !fi.Mode().IsRegular() {
+		return false
+	}
+	err = syscall.Flock(int(f.Fd()), syscall.LOCK_SH|syscall.LOCK_NB)
+	if err == nil {
+		_ = syscall.Flock(int(f.Fd()), syscall.LOCK_UN)
+		return false
+	}
+	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
+}
+
+// Send gives r the place target (design.md 3 章) and waits sendWait for what it did: its
+// state, or a Failure (refused, exit code 2) with the refusal in snake_case. from is cli
+// or mcp:<client>.
+func Send(ctx context.Context, r Running, target string, approval bool, from string) (string, error) {
+	conn, err := localsock.Dial(ctx, r.dir, r.path, dialWait)
+	if err != nil {
+		return "", err
+	}
+	defer conn.Close()
+	a, err := exchange(ctx, conn, request{V: 1, Op: "open", Home: r.home, From: from, Target: target, Approval: approval}, sendWait)
+	if err != nil {
+		return "", err
+	}
+	switch {
+	case a.Info != nil:
+		return "", errBadAnswer
+	case a.Error != "" && a.State == "":
+		switch a.Error {
+		case RefBadRequest, RefOtherHome, RefTooMany, RefOff, RefBadTarget, RefOtherRepo, RefNotRegistered:
+			rr := r
+			return "", &Failure{Code: 2, Reason: ReasonRefused, Detail: Detail(a.Error), Running: &rr}
+		}
+		return "", errBadAnswer
+	}
+	switch a.State {
+	case StateOpened, StateHeld, StateQueued:
+		return a.State, nil
+	}
+	return "", errBadAnswer
+}

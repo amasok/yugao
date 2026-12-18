@@ -1,0 +1,156 @@
+package tuiopen
+
+import (
+	"cmp"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// Running is a TUI that answered info, its answer checked (design.md 3.3).
+type Running struct {
+	Info
+	started, last time.Time
+	dir, path     string
+	home          string // the caller's HomeMark, sent with open
+}
+
+// View is r as --json and --list show it.
+func (r Running) View() readmodel.TUIInfo {
+	return readmodel.TUIInfo{PID: r.PID, PPID: r.PPID, Name: r.Name, Scope: r.Scope, StartedAt: r.StartedAt,
+		Folder: r.Folder, LastInputAt: r.LastInputAt}
+}
+
+// checkInfo checks a TUI's answer to info as one that another process may have made
+// (design.md 3.3): pid is the socket's file's (pid > 0) or key the named socket's;
+// peerPID is the peer's pid (0: not known). A TUI that fails it is taken as not there.
+func checkInfo(in *Info, home string, pid int, key string, peerPID int, now time.Time) (Running, bool) {
+	if in == nil || in.PID <= 0 || in.PPID <= 0 || in.Home != home {
+		return Running{}, false
+	}
+	if peerPID > 0 && peerPID != in.PID {
+		return Running{}, false
+	}
+	switch {
+	case pid > 0:
+		if in.PID != pid || in.Name != "" {
+			return Running{}, false
+		}
+	default:
+		if !readmodel.ValidTUIName(in.Name) || NameKey(in.Name) != key {
+			return Running{}, false
+		}
+	}
+	if in.Scope != "" && !readmodel.ValidScope(in.Scope) {
+		return Running{}, false
+	}
+	if !filepath.IsAbs(in.Folder) || len(in.Folder) > folderMax || termsafe.String(in.Folder) != in.Folder {
+		return Running{}, false
+	}
+	started, ok := checkTime(in.StartedAt, now)
+	if !ok {
+		return Running{}, false
+	}
+	last, ok := checkTime(in.LastInputAt, now)
+	if !ok {
+		return Running{}, false
+	}
+	return Running{Info: *in, started: started, last: last}, true
+}
+
+// checkTime is s as RFC 3339, not a minute or more ahead of now.
+func checkTime(s string, now time.Time) (time.Time, bool) {
+	t, err := time.Parse(time.RFC3339, s)
+	if err != nil || !t.Before(now.Add(futureMax)) {
+		return time.Time{}, false
+	}
+	return t, true
+}
+
+// The ways a TUI is chosen (--json's chosen_by).
+const (
+	ChosenName   = "name"
+	ChosenTo     = "to"
+	ChosenOnly   = "only"
+	ChosenRepo   = "repo"
+	ChosenRecent = "recent"
+)
+
+// Choose chooses the TUI to open scope's place in among list (design.md 4.1): the one of
+// pid or ppid to (to > 0), else of the TUIs with no name that take opens and did not
+// start inside another repository, the only one, else the last used of those started
+// inside scope, else the last used. candidates is how many there were to choose from.
+func Choose(list []Running, scope string, to int) (r Running, chosenBy string, candidates int, err error) {
+	if to > 0 {
+		for _, r := range list {
+			if r.PID == to {
+				return r, ChosenTo, 1, nil
+			}
+		}
+		var by []Running
+		for _, r := range list {
+			if r.PPID == to {
+				by = append(by, r)
+			}
+		}
+		if len(by) != 1 {
+			return Running{}, "", len(by), &Failure{Code: 3, Reason: ReasonNotRunning}
+		}
+		return by[0], ChosenTo, 1, nil
+	}
+	var cands []Running
+	off := false
+	for _, r := range list {
+		if r.Name != "" || (r.Inside && !strings.EqualFold(r.Scope, scope)) {
+			continue
+		}
+		if !r.Accepts {
+			off = true
+			continue
+		}
+		cands = append(cands, r)
+	}
+	switch {
+	case len(cands) == 0 && off:
+		return Running{}, "", 0, &Failure{Code: 2, Reason: ReasonRefused, Detail: Detail(RefOff)}
+	case len(cands) == 0:
+		return Running{}, "", 0, &Failure{Code: 3, Reason: ReasonNotRunning}
+	case len(cands) == 1:
+		return cands[0], ChosenOnly, 1, nil
+	}
+	var inside []Running
+	for _, r := range cands {
+		if r.Inside {
+			inside = append(inside, r)
+		}
+	}
+	if len(inside) > 0 {
+		return latest(inside), ChosenRepo, len(cands), nil
+	}
+	return latest(cands), ChosenRecent, len(cands), nil
+}
+
+// latest is the last used of list: by its last input, then its start, then its pid.
+func latest(list []Running) Running {
+	return slices.MaxFunc(list, compareUse)
+}
+
+// compareUse orders a before b when a was used less lately.
+func compareUse(a, b Running) int {
+	if c := a.last.Compare(b.last); c != 0 {
+		return c
+	}
+	if c := a.started.Compare(b.started); c != 0 {
+		return c
+	}
+	return cmp.Compare(a.PID, b.PID)
+}
+
+// SortByUse orders list the last used first (--list).
+func SortByUse(list []Running) {
+	slices.SortStableFunc(list, func(a, b Running) int { return compareUse(b, a) })
+}

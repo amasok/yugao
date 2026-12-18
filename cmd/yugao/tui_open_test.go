@@ -1,0 +1,155 @@
+//go:build linux || darwin
+
+package main
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"os"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/amasok/yugao/internal/cli"
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
+	"github.com/amasok/yugao/internal/tuiopen"
+	"github.com/amasok/yugao/internal/xdg"
+)
+
+// `yugao tui open` (tui-open design.md 5 章): its exit codes and its --json.
+
+// openDesk is a running TUI's side: it answers state, or refusal.
+type openDesk struct{ state, refusal string }
+
+func (d openDesk) Deliver(string, bool, string, time.Time) (string, string) {
+	return d.state, d.refusal
+}
+func (openDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
+func (openDesk) Remade(string)                   {}
+func (openDesk) GaveUp(string)                   {}
+
+// tuiOpenEnv is the test's environment, its state folder short (a socket's path).
+func tuiOpenEnv(t *testing.T) env.Env {
+	t.Helper()
+	vars := testenv.Vars(t)
+	st, err := os.MkdirTemp("/tmp", "yto")
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { os.RemoveAll(st) })
+	vars["XDG_STATE_HOME"] = st
+	return env.Map(vars)
+}
+
+// runningTUI serves a TUI named name ("" none) answering d in e.
+func runningTUI(t *testing.T, e env.Env, name string, d openDesk) {
+	t.Helper()
+	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: true, Home: localsock.HomeMark(e),
+		Folder: "/tmp", Started: time.Now()}
+	srv, err := tuiopen.Serve(context.Background(), tuiopen.Dir(xdg.StateDir(e)), self, d)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+}
+
+func runTUIOpen(t *testing.T, e env.Env, args ...string) (stdout, stderr string, code int) {
+	t.Helper()
+	cmd := tuiOpenCommand(e)
+	var out, errOut bytes.Buffer
+	cmd.SetOut(&out)
+	cmd.SetErr(&errOut)
+	cmd.SetArgs(args)
+	err := cmd.ExecuteContext(context.Background())
+	return out.String(), errOut.String(), cli.ExitCode(err)
+}
+
+func TestTUIOpenCodes(t *testing.T) {
+	t.Parallel()
+	e := tuiOpenEnv(t)
+	// None runs: 3.
+	if _, errOut, code := runTUIOpen(t, e, "acme/api#1"); code != 3 || !strings.Contains(errOut, "動いている yugao tui がありません") {
+		t.Errorf("none: %d %q", code, errOut)
+	}
+	out, _, code := runTUIOpen(t, e, "--json", "--name", "prj", "acme/api#1")
+	var got readmodel.TUIOpened
+	if code != 3 || json.Unmarshal([]byte(out), &got) != nil || got.Delivered || got.Reason != "not_running" || got.Name != "prj" {
+		t.Errorf("none named: %d %s", code, out)
+	}
+	// Wrong forms: 2, nothing sent.
+	for _, args := range [][]string{
+		{"add-limiter"}, {"acme/api:" + strings.Repeat("x", 300)}, {"--name", "a", "--to", "1", "acme/api#1"},
+		{"--name", "a b", "acme/api#1"}, {}, {"--list", "acme/api#1"}, {"--to", "-1", "acme/api#1"},
+	} {
+		if out, _, code := runTUIOpen(t, e, args...); code != 2 || out != "" {
+			t.Errorf("%v: %d %q", args, code, out)
+		}
+	}
+	runningTUI(t, e, "", openDesk{state: tuiopen.StateOpened})
+	out, errOut, code := runTUIOpen(t, e, "--json", "acme/api#1")
+	got = readmodel.TUIOpened{}
+	if code != 0 || json.Unmarshal([]byte(out), &got) != nil || !got.Delivered || got.State != "opened" || got.ChosenBy != "only" ||
+		got.PID != os.Getpid() || got.TUI == nil || got.Scope == nil || errOut != "" {
+		t.Errorf("opened: %d %s %q", code, out, errOut)
+	}
+	if _, errOut, code := runTUIOpen(t, e, "acme/api#1"); code != 0 || !strings.Contains(errOut, "に開きました") {
+		t.Errorf("opened: %d %q", code, errOut)
+	}
+}
+
+func TestTUIOpenHeldAndRefused(t *testing.T) {
+	t.Parallel()
+	e := tuiOpenEnv(t)
+	runningTUI(t, e, "held", openDesk{state: tuiopen.StateHeld})
+	runningTUI(t, e, "no", openDesk{refusal: tuiopen.RefNotRegistered})
+	if _, errOut, code := runTUIOpen(t, e, "--name", "held", "acme/api#1"); code != 0 || !strings.Contains(errOut, "届けました") {
+		t.Errorf("held: %d %q", code, errOut)
+	}
+	out, _, code := runTUIOpen(t, e, "--json", "--name", "no", "acme/api#1")
+	var got readmodel.TUIOpened
+	if code != 2 || json.Unmarshal([]byte(out), &got) != nil || got.Delivered || got.Reason != "refused" || got.Detail != "not_registered" {
+		t.Errorf("refused: %d %s", code, out)
+	}
+	if _, errOut, code := runTUIOpen(t, e, "--name", "no", "acme/api#1"); code != 2 || !strings.Contains(errOut, "が断りました: not registered") {
+		t.Errorf("refused: %d %q", code, errOut)
+	}
+	// Named TUIs are not chosen with no name.
+	if _, _, code := runTUIOpen(t, e, "acme/api#1"); code != 3 {
+		t.Errorf("no name: %d", code)
+	}
+	out, _, code = runTUIOpen(t, e, "--list", "--json")
+	var list readmodel.TUIList
+	if code != 0 || json.Unmarshal([]byte(out), &list) != nil || list.V != 1 || len(list.TUIs) != 2 {
+		t.Errorf("--list: %d %s", code, out)
+	}
+}
+
+func TestTUIOpenListEmpty(t *testing.T) {
+	t.Parallel()
+	e := tuiOpenEnv(t)
+	if out, _, code := runTUIOpen(t, e, "--list", "--json"); code != 0 || strings.TrimSpace(out) != `{"v":1,"tuis":[]}` {
+		t.Errorf("--list: %d %s", code, out)
+	}
+	// Through the root: `yugao tui open` is the command, not a change named open.
+	var out, errOut bytes.Buffer
+	root := newRootEnv(&out, &errOut, e)
+	root.SetArgs([]string{"tui", "open", "--list", "--json"})
+	if err := root.Execute(); err != nil || strings.TrimSpace(out.String()) != `{"v":1,"tuis":[]}` {
+		t.Errorf("root: %v %q %q", err, out.String(), errOut.String())
+	}
+}
+
+// --name of a wrong form is refused with 2 before the terminal is asked for.
+func TestTUINameForm(t *testing.T) {
+	t.Parallel()
+	cmd := tuiCommand(nil)
+	cmd.SetArgs([]string{"--name", "a/b"})
+	cmd.SilenceUsage, cmd.SilenceErrors = true, true
+	if code := cli.ExitCode(cmd.Execute()); code != 2 {
+		t.Errorf("code %d", code)
+	}
+}
