@@ -43,7 +43,7 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 
 3 つがそろったときだけ `https://github.com/<owner>/<name>/pull/<番号>#<印>` を出し、どれかが欠ければ `url` を出さない。組むのは `internal/domain/review/ghurl.go` に足す `CommentMark(u string) string` (印か "") と、今の `PullURL` を使う `CommentPlace(owner, name string, number int, mark string) string` (形の違う値なら "")。
 
-**書き換えられた store で起きうること**: 印を別の数字に書き換えると、同じ PR のページの中の別の場所 (か、無い場所) を指す。PR のページの外 (別のリポジトリ・別の PR・別のホスト) は指さない。指紋と同じく、署名を確かめていない記録であることは `recorded.signature_checked: false` のまま示す。
+**書き換えられた store で起きうること**: 印を別の数字に書き換えると、同じ PR のページの中の別の場所 (か、無い場所) を指す。PR のページの外 (別のリポジトリ・別のホスト) は指さない。PR の番号は store の `changes.pr_number` なので、これと payload の番号を両方書き換えると、登録したリポジトリの別の PR を指しうる (approval show は署名を確かめないので防げない。`signature_checked: false` のとおり)。指紋と同じく、署名を確かめていない記録であることは `recorded.signature_checked: false` のまま示す。
 
 ### 1.3 保留中かどうか
 
@@ -60,7 +60,7 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 | 積んだ・届かなかった | どちらも出さない |
 | 積んだ・そのほか | `pending: true` |
 
-**印の出どころ**: まず操作の `Result.URL`。それに印が無いとき (保留中のレビューの本文 `review_body` の結果は URL を持たない。`ghsync/pending.go`) は、提出済みなら、同じ node id の取り込んだコメントの URL (取り込むときに `CheckCommentURL` で組み直してある。レビューの本文は `#pullrequestreview-数字`) から取る。どちらの値も 1.2 の取り出し方だけを通す。これで、保留中のレビューを提出したあとは、レビューそのものの `url` も出る。
+**印の出どころ**: まず操作の `Result.URL`。積んだ操作で、それに印が無いとき (保留中のレビューの本文 `review_body` の結果は URL を持たない。`ghsync/pending.go`) は、提出済みなら、同じ node id の取り込んだコメントの URL (取り込むときに `CheckCommentURL` で組み直してある。レビューの本文は `#pullrequestreview-数字`) から取る。どちらの値も 1.2 の取り出し方だけを通す。これで、保留中のレビューを提出したあとは、レビューそのものの `url` も出る。
 
 hub は `pending: true` を見たら、利用者が GitHub で提出して yugao が取り込んだ (`sync_reviews`・TUI の同期) あとに読み直せば `url` を得る (質問者のコメントの「`pending: false` になった後の再読」)。キーは `pending: true` のときだけ出し、`false` は出さない。
 

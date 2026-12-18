@@ -42,7 +42,7 @@ var agentFace = map[string][]string{
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
 	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
-	"ApprovalShow": {"Show", "ShowAt"},
+	"ApprovalShow": {"Show", "ShowAt", "WithRegisteredRepo"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},
 	// The reader of `yugao events` (and list_events, #197): it only reads the stores.

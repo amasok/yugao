@@ -383,7 +383,7 @@ func (p *sender) recordRespond(ctx context.Context, tx Tx, o outbox.Op, own bool
 		// thread (the sync does not copy the viewer's pending ones) and nobody is answered yet.
 		// A reply sent at once that GitHub added to the viewer's pending review all the same
 		// (Result.Pending) is recorded as one stacked.
-		stacked := o.Kind == outbox.KindReviewBody || ap.Pending || o.Result.Pending
+		stacked := outbox.Stacked(o)
 		post := own
 		if !own {
 			r, ok, err := tx.Reply(ap.ReplyID)

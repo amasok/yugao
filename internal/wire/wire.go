@@ -368,7 +368,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
 			WithPlanned(repoPlanned(o, repo.CommonDir(), wt))
-		s.Approval = RepoApproval(repo, o.env, o.home)
+		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})
 		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
 		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
 		return s, nil

@@ -948,7 +948,7 @@ func (p *sender) recordReview(ctx context.Context, tx Tx, o outbox.Op, own bool,
 		x.Respond = &rp
 		return p.recordRespond(ctx, tx, x, own, now)
 	}
-	stacked := o.Kind != outbox.KindSubmitReview
+	stacked := outbox.Stacked(o)
 	post := func(replyID, sent string, line bool) error {
 		r, ok, err := tx.Reply(replyID)
 		if err != nil || !ok || r.State != review.ReplyDraft || string(r.ChangeID) != o.ChangeID {

@@ -112,6 +112,13 @@ type CrossOptions struct {
 	// StartNotice is why the view opened instead of what the folder asked for (shown as
 	// an error when it opens). "" none.
 	StartNotice string
+	// InputKeys are the keys [keys] sets for the inputs (Options.InputKeys): given to the
+	// screens gone into whose Options have none.
+	InputKeys map[string][]string
+	// StartNotes are the notes of [keys] (InputKeyNotes), said after StartNotice when the
+	// view opens (not as an error), or on the first repository's screen when the view goes
+	// into one at once (Start, a bare repository's worktrees; input-keys design.md 3.1).
+	StartNotes []string
 	// Here is the repository the TUI started in (cross-repo-first design-inrepo.md; nil:
 	// none): the view opens on its screen 2, its own screen run behind it (cross_here.go).
 	Here *HereRepo
@@ -201,6 +208,10 @@ type CrossModel struct {
 	regBusy int
 	// startPending: the first registration was not read yet (StartRepo is looked for in it).
 	startPending bool
+	// notesIn: the view goes into a repository at once (opt.Start, or a bare repository's
+	// worktrees offered on starting), its line below not seen: opt.StartNotes go to the
+	// first screen gone into instead (input-keys design.md 3.1).
+	notesIn bool
 
 	// The screen's state.
 	cursor    int
@@ -344,6 +355,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	case opt.Start.pointed():
 		s := opt.Start
 		c.start = &s
+		c.notesIn = len(opt.StartNotes) > 0
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -444,6 +456,9 @@ func (c *CrossModel) Init() tea.Cmd {
 	}
 	if c.opt.StartNotice != "" {
 		c.status, c.isErr = c.opt.StartNotice, true
+	}
+	if len(c.opt.StartNotes) > 0 {
+		c.status = withStartNotes(c.lang, c.status, c.opt.StartNotes)
 	}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
@@ -704,6 +719,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// repository, with its worktrees offered as before (design-tui.md 3.1).
 				c.dash.dropRepos(func(k string) bool { return k != c.opt.StartRepo })
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
+				c.notesIn = c.notesIn || len(c.opt.StartNotes) > 0
 			}
 		}
 		if d := c.dash; d != nil {
@@ -1047,6 +1063,14 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	// (design.md 4 章).
 	req := msg.req
 	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
+	if opt.InputKeys == nil {
+		opt.InputKeys = c.opt.InputKeys
+	}
+	opt.StartNotes = nil
+	if c.notesIn {
+		// Gone into at once on starting: the notes the view's line had (design.md 3.1).
+		opt.StartNotes, c.notesIn = c.opt.StartNotes, false
+	}
 	in := New(ictx, opt)
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false

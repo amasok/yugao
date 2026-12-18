@@ -332,6 +332,68 @@ type ApprovalRecordedOp struct {
 	Fingerprint string          `json:"fingerprint"`
 	// Edit is update_pr's rewrite as the payload approved it (version 2 only).
 	Edit *ApprovalEdit `json:"edit,omitempty"`
+	// URL is where a done operation's comment, reply or review is on GitHub, made again
+	// from the registration, the change's pull request and the mark of the store's URL
+	// alone (openspec/changes/hub-feed design.md 1.2); Pending that it is stacked on the
+	// viewer's pending review and not yet submitted (1.3). At most one of them.
+	URL     string `json:"url,omitempty"`
+	Pending bool   `json:"pending,omitempty"`
+}
+
+// RecordedPlace is what approval show reads besides the record to place its operations
+// on GitHub (design.md 1.2・1.3): the registered owner/name (not the store's), the change's
+// pull request, the change's comments as imported (node id → URL) and the replies sent
+// (posted node id → where it is on the pending review). The zero value places nothing.
+type RecordedPlace struct {
+	Owner, Name string
+	Number      int
+	Comments    map[string]string
+	OnPending   map[string]review.PendingState
+}
+
+// placedKinds are the operations that make something others see on the pull request's page.
+var placedKinds = []outbox.Kind{outbox.KindReply, outbox.KindComment, outbox.KindReviewBody, outbox.KindReviewThread,
+	outbox.KindSubmitReview}
+
+// placeOf is o's url, or that it is stacked and not submitted (design.md 1.3): nothing for
+// an operation not done, of a kind that makes nothing seen, of another pull request than
+// the change's, or gone with the pending review.
+func (p RecordedPlace) placeOf(o outbox.Op) (url string, pending bool) {
+	if o.State != outbox.Done || !slices.Contains(placedKinds, o.Kind) || p.Number <= 0 {
+		return "", false
+	}
+	if n := payloadNumber(o); n != 0 && n != p.Number {
+		return "", false
+	}
+	submitted := false
+	if o.Result.NodeID != "" {
+		_, submitted = p.Comments[o.Result.NodeID]
+	}
+	stacked := outbox.Stacked(o)
+	if stacked && !submitted {
+		if o.Result.NodeID != "" && p.OnPending[o.Result.NodeID] == review.GonePending {
+			return "", false
+		}
+		return "", true
+	}
+	// The mark is the result's; only what was stacked and then submitted (a pending
+	// review's body has no URL of its own) takes the imported comment's.
+	mark := review.CommentMark(o.Result.URL)
+	if mark == "" && stacked {
+		mark = review.CommentMark(p.Comments[o.Result.NodeID])
+	}
+	return review.CommentPlace(p.Owner, p.Name, p.Number, mark), false
+}
+
+// payloadNumber is the pull request number o's payload names (0: none).
+func payloadNumber(o outbox.Op) int {
+	switch {
+	case o.Respond != nil:
+		return o.Respond.Number
+	case o.Review != nil:
+		return o.Review.Number
+	}
+	return 0
 }
 
 // ApprovalScreenIn is one screen of the change, made by the local stage: WhyNot when it
@@ -410,15 +472,17 @@ func opsAt(v int) []string {
 // JSON.
 func ApprovalOf(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool, recorded []outbox.Op,
 	version int) Approval {
-	return ApprovalOfLinked(readAt, c, screens, visible, recorded, nil, version)
+	return ApprovalOfLinked(readAt, c, screens, visible, recorded, nil, RecordedPlace{}, version)
 }
 
 // ApprovalOfLinked is ApprovalOf with the change's link proposal (nil for none): when it
 // was approved after the latest approval of recorded, recorded is it (link_pr, version 2
-// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5).
+// only: openspec/changes/archive/2026-12-15-link-own-pr design.md 5.5). place places the
+// recorded operations on GitHub (its Number is c's pull request's, whatever it says).
 func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScreenIn, visible map[string]bool,
-	recorded []outbox.Op, link *review.LinkProposal, version int) Approval {
+	recorded []outbox.Op, link *review.LinkProposal, place RecordedPlace, version int) Approval {
 	version = versionOf(version)
+	place.Number = c.PRNumber
 	role := "mine"
 	if c.IsTheirs() {
 		role = "theirs"
@@ -435,7 +499,7 @@ func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScree
 		}
 		a.Screens = append(a.Screens, screenOf(in, visible))
 	}
-	a.Recorded = recordedOf(recorded, visible, version)
+	a.Recorded = recordedOf(recorded, visible, place, version)
 	if r := recordedLink(c, link, recorded, version); r != nil {
 		a.Recorded = r
 	}
@@ -720,8 +784,9 @@ func runName(name string) string {
 
 // recordedOf is the approval of ops (the latest's), those of a thread not visible only
 // counted (their fingerprints and messages are left out: a digest of a short body can be
-// guessed), as schema version writes it. nil without one.
-func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *ApprovalRecorded {
+// guessed), as schema version writes it, each placed on GitHub by place (design.md 1.2).
+// nil without one.
+func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, version int) *ApprovalRecorded {
 	if len(ops) == 0 {
 		return nil
 	}
@@ -751,6 +816,7 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, version int) *Approval
 		if p := o.Edit; p != nil && version >= 2 && o.Kind == outbox.KindUpdatePR {
 			x.Edit = recordedEdit(*p)
 		}
+		x.URL, x.Pending = place.placeOf(o)
 		if len(r.Ops) == MaxApprovalItems {
 			r.MoreOps++
 			continue

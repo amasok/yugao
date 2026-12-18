@@ -107,6 +107,33 @@ func CheckPullURL(u, owner, name string, number int) string {
 	return PullURL(owner, name, number)
 }
 
+// CommentMark is the fragment of u when u is a comment's place on github.com (the store's
+// URL of what was sent, openspec/changes/hub-feed design.md 1.2 の 3): at most 512 bytes,
+// https://github.com/ before anything else, exactly one #, and after it a review comment's,
+// a comment's or a review's mark whole ("" otherwise). The path is not looked at: the URL
+// shown is made again from the registration and the change (CommentPlace).
+func CommentMark(u string) string {
+	const prefix = "https://github.com/"
+	if len(u) > 512 || !strings.HasPrefix(u, prefix) || strings.Count(u, "#") != 1 {
+		return ""
+	}
+	_, frag, _ := strings.Cut(u, "#")
+	if !fragmentRE.MatchString(frag) {
+		return ""
+	}
+	return frag
+}
+
+// CommentPlace is mark's place on pull request number's page in owner/name: "" when the
+// names or the number are not of GitHub's form (PullURL) or mark is not a comment's.
+func CommentPlace(owner, name string, number int, mark string) string {
+	page := PullURL(owner, name, number)
+	if page == "" || !fragmentRE.MatchString(mark) {
+		return ""
+	}
+	return page + "#" + mark
+}
+
 // CheckCommentURL is u made again as a comment's place on pull request number's page in
 // owner/name: the page, and a fragment that is a review comment's, a comment's or a
 // review's ("" otherwise).

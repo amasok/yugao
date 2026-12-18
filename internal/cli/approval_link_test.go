@@ -21,7 +21,7 @@ func TestApprovalTextShowsTheLinkScreen(t *testing.T) {
 			Link: &readmodel.ApprovalLink{Title: termsafe.TextOf("Fix cache"), Head: termsafe.TextOf("fix-cache"),
 				Base: termsafe.TextOf("main"), Author: termsafe.TextOf("octocat"), ProposedBy: "agent:mcp:claude-code"}}}}
 	var b strings.Builder
-	writeApproval(&b, a)
+	writeApproval(&b, i18n.Ja, a)
 	out := b.String()
 	for _, want := range []string{"B PR の取り込み", "の案の値で", "PR #42 fix-cache → main Fix cache (octocat、案: agent:mcp:claude-code)"} {
 		if !strings.Contains(out, want) {
