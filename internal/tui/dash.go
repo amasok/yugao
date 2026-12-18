@@ -614,6 +614,14 @@ func (c *CrossModel) renderDash() string {
 		default:
 			left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
 		}
+		rowRoom := room
+		if d.sec == readmodel.DashMine {
+			// Why some of your pull requests are not shown, and why the syncs did not
+			// write: one line each, taking at most half of the rows' lines (#199).
+			notes := c.dashNoteLines(c.dashMineNotes(), lw, room/2)
+			left = append(left, notes...)
+			rowRoom = max(room-len(notes), 1)
+		}
 		var items itemLines
 		for _, r := range rows {
 			if tall {
@@ -622,7 +630,7 @@ func (c *CrossModel) renderDash() string {
 				items.add(cols.line(c, r, now))
 			}
 		}
-		left = append(left, items.view(&d.off, cur, room, lw)...)
+		left = append(left, items.view(&d.off, cur, rowRoom, lw)...)
 	}
 	for len(left) < room+2 {
 		left = append(left, "")
