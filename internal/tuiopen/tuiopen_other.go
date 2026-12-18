@@ -1,0 +1,31 @@
+//go:build !linux && !darwin
+
+package tuiopen
+
+import "context"
+
+// Windows and the systems where the peer's uid cannot be read have no socket (design.md
+// 2.2): the TUI does not wait, and the caller finds none.
+
+// Supported reports whether this system has the TUI's socket.
+const Supported = false
+
+// Server is not made on this system.
+type Server struct{}
+
+// Serve refuses: ErrUnsupported.
+func Serve(context.Context, string, Self, Desk) (*Server, error) { return nil, ErrUnsupported }
+
+// Close does nothing.
+func (*Server) Close() {}
+
+// List finds none.
+func List(context.Context, string, string) []Running { return nil }
+
+// ByName finds none: not_running.
+func ByName(context.Context, string, string, string) (Running, error) {
+	return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
+}
+
+// Send refuses: ErrUnsupported.
+func Send(context.Context, Running, string, bool, string) (string, error) { return "", ErrUnsupported }

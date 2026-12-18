@@ -523,10 +523,13 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 	return out
 }
 
+// grabbing: a name is being typed on the + line.
+func (ps *pubView) grabbing() bool { return ps.add != nil && !ps.busy }
+
 // grab takes the keys while a name is typed on the + line: its letters are not the keys
 // that move (H, L, g, motion.go).
 func (ps *pubView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
-	if ps.add == nil || ps.busy {
+	if !ps.grabbing() {
 		return nil, false
 	}
 	return ps.key(m, k.String()), true

@@ -1,0 +1,379 @@
+//go:build linux || darwin
+
+package tuiopen
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"io"
+	"io/fs"
+	"net"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/amasok/yugao/internal/filelock"
+	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// Supported reports whether this system has the TUI's socket.
+const Supported = true
+
+// timing is how often the server looks again (the tests make it short).
+type timing struct {
+	watch     time.Duration // the named socket's dev and ino looked at
+	remakeGap time.Duration // between the tries to make it again
+	lockGap   time.Duration // between the tries of the name's lock
+	now       func() time.Time
+	peer      func(*net.UnixConn) (int, error) // nil: localsock.PeerUID
+}
+
+var defaultTiming = timing{watch: 30 * time.Second, remakeGap: time.Second, lockGap: 50 * time.Millisecond}
+
+// remakeTries and lockTries are how many times the socket is made again and the name's
+// lock tried (design.md 2.2 の 1・6).
+const (
+	remakeTries = 3
+	lockTries   = 3
+)
+
+// errBusy is the name's lock held by another.
+var errBusy = errors.New("the name's lock is held")
+
+// Server is a TUI's socket (design.md 2.2).
+type Server struct {
+	dir, path string
+	self      Self
+	desk      Desk
+	t         timing
+	ctx       context.Context
+	unlock    func() // the name's lock (nil: none, or let go)
+
+	mu    sync.Mutex
+	socks *localsock.Sockets
+	ln    *localsock.Listener
+	rate  map[string][]time.Time
+
+	wake chan struct{}
+	done chan struct{}
+	wg   sync.WaitGroup
+	once sync.Once
+}
+
+// Serve makes the TUI's socket in dir, ensured private (EnsureDir), and answers on it till
+// Close (or ctx's end): a named TUI holds the name's lock first, and refuses to start
+// (*NameTakenError) when another holds it.
+func Serve(ctx context.Context, dir string, self Self, desk Desk) (*Server, error) {
+	return serve(ctx, dir, self, desk, defaultTiming)
+}
+
+func serve(ctx context.Context, dir string, self Self, desk Desk, t timing) (*Server, error) {
+	if t.now == nil {
+		t.now = time.Now
+	}
+	if err := EnsureDir(dir); err != nil {
+		return nil, err
+	}
+	s := &Server{dir: dir, self: self, desk: desk, t: t, ctx: ctx, rate: map[string][]time.Time{},
+		wake: make(chan struct{}, 1), done: make(chan struct{})}
+	s.path = pidSock(dir, self.PID)
+	if self.Name != "" {
+		s.path = nameSock(dir, self.Name)
+	}
+	if !localsock.PathOK(s.path) {
+		return nil, ErrPathLong
+	}
+	if self.Name != "" {
+		unlock, err := s.lockName()
+		if err != nil {
+			return nil, err
+		}
+		s.unlock = unlock
+	}
+	ln, err := s.listen()
+	if err != nil {
+		s.letGo()
+		return nil, err
+	}
+	s.ln, s.socks = ln, localsock.Serve(ctx, []*localsock.Listener{ln}, maxConns, s.handle)
+	if self.Name != "" {
+		s.wg.Add(1)
+		go s.watch()
+	}
+	return s, nil
+}
+
+// lockName holds the name's lock (design.md 2.2 の 1): tried lockTries times, lockGap
+// apart, so that a caller's look at it (ByName) does not stop the start.
+func (s *Server) lockName() (func(), error) {
+	path := nameLock(s.dir, s.self.Name)
+	for i := range lockTries {
+		if i > 0 {
+			time.Sleep(s.t.lockGap)
+		}
+		unlock, err := filelock.LockOr(path, 0, errBusy)
+		if err == nil {
+			return unlock, nil
+		}
+		if !errors.Is(err, errBusy) {
+			return nil, err
+		}
+	}
+	taken := &NameTakenError{Name: s.self.Name}
+	if r, err := askName(context.Background(), s.dir, s.self.Name, s.self.Home); err == nil {
+		taken.PID = r.PID
+	}
+	return nil, taken
+}
+
+// listen makes the socket at its path: a socket of the user's own there is the one of a
+// TUI gone (the name's lock is held; a pid is this process's), removed first.
+func (s *Server) listen() (*localsock.Listener, error) {
+	if fi, err := os.Lstat(s.path); err == nil {
+		if !localsock.OwnSocket(fi) {
+			return nil, ErrInTheWay
+		}
+		if err := os.Remove(s.path); err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+	}
+	return localsock.Listen(s.dir, s.path)
+}
+
+// watch makes the named socket again when another file was put at its path (design.md 2.2
+// の 6): every t.watch and on every request.
+func (s *Server) watch() {
+	defer s.wg.Done()
+	tick := time.NewTicker(s.t.watch)
+	defer tick.Stop()
+	for {
+		select {
+		case <-s.done:
+			return
+		case <-s.ctx.Done():
+			return
+		case <-tick.C:
+		case <-s.wake:
+		}
+		s.mu.Lock()
+		ln := s.ln
+		s.mu.Unlock()
+		if ln == nil {
+			return
+		}
+		if ln.Same() {
+			continue
+		}
+		if !s.remake() {
+			return
+		}
+	}
+}
+
+// remake closes the socket and makes it again, remakeTries times remakeGap apart; when it
+// cannot, the name is let go (GaveUp). It reports whether the socket is there again.
+func (s *Server) remake() bool {
+	s.mu.Lock()
+	old := s.socks
+	s.socks, s.ln = nil, nil
+	s.mu.Unlock()
+	old.Close() // (the path is not removed: it is another file now)
+	for i := range remakeTries {
+		if i > 0 {
+			select {
+			case <-s.done:
+				return false
+			case <-time.After(s.t.remakeGap):
+			}
+		}
+		if _, err := os.Lstat(s.path); err == nil {
+			// The folder is the user's own (0700): what was put there is removed.
+			if err := os.Remove(s.path); err != nil {
+				continue
+			}
+		}
+		ln, err := localsock.Listen(s.dir, s.path)
+		if err != nil {
+			continue
+		}
+		s.mu.Lock()
+		select {
+		case <-s.done:
+			s.mu.Unlock()
+			_ = ln.Close()
+			return false
+		default:
+		}
+		s.ln, s.socks = ln, localsock.Serve(s.ctx, []*localsock.Listener{ln}, maxConns, s.handle)
+		s.mu.Unlock()
+		s.desk.Remade(s.self.Name)
+		return true
+	}
+	s.mu.Lock()
+	s.letGo()
+	s.mu.Unlock()
+	s.desk.GaveUp(s.self.Name)
+	return false
+}
+
+// letGo lets the name's lock go.
+func (s *Server) letGo() {
+	if s.unlock != nil {
+		s.unlock()
+		s.unlock = nil
+	}
+}
+
+// Close stops answering: the socket is removed while it is the one made, and the name's
+// lock let go (design.md 2.2 の 7).
+func (s *Server) Close() {
+	s.once.Do(func() {
+		close(s.done)
+		s.wg.Wait()
+		s.mu.Lock()
+		socks := s.socks
+		s.socks, s.ln = nil, nil
+		s.mu.Unlock()
+		if socks != nil {
+			socks.Close()
+		}
+		s.mu.Lock()
+		s.letGo()
+		s.mu.Unlock()
+	})
+}
+
+// poke asks watch to look at the socket now.
+func (s *Server) poke() {
+	if s.self.Name == "" {
+		return
+	}
+	select {
+	case s.wake <- struct{}{}:
+	default:
+	}
+}
+
+// handle answers one connection (design.md 3.1): the peer's uid, one line, its form, the
+// home, the count, the setting, the place; each refusal ends it.
+func (s *Server) handle(conn *net.UnixConn) {
+	defer conn.Close()
+	line, err := localsock.ReadLine(conn, maxRequest, readWait, s.t.peer)
+	if errors.Is(err, localsock.ErrOtherUser) {
+		return
+	}
+	s.poke()
+	if err != nil {
+		s.reply(conn, answer{Error: RefBadRequest})
+		return
+	}
+	req, ok := decodeRequest(line)
+	if !ok {
+		s.reply(conn, answer{Error: RefBadRequest})
+		return
+	}
+	if req.Home != s.self.Home {
+		s.reply(conn, answer{Error: RefOtherHome})
+		return
+	}
+	if req.Op == "info" {
+		s.reply(conn, answer{Info: s.info()})
+		return
+	}
+	now := s.t.now()
+	if !s.count(fromKind(req.From), now) {
+		s.reply(conn, answer{Error: RefTooMany})
+		return
+	}
+	if !s.self.Accepts {
+		s.reply(conn, answer{Error: RefOff})
+		return
+	}
+	if _, err := readmodel.ParseRemoteTarget(req.Target); err != nil {
+		s.reply(conn, answer{Error: RefBadTarget})
+		return
+	}
+	state, refusal := s.desk.Deliver(req.Target, req.Approval, req.From, now)
+	if refusal != "" {
+		s.reply(conn, answer{Error: refusal})
+		return
+	}
+	s.reply(conn, answer{State: state})
+}
+
+// decodeRequest reads one request: no key not known, nothing after it, v 1, op info or
+// open, and open's from cli or mcp:<name>.
+func decodeRequest(line []byte) (request, bool) {
+	var req request
+	dec := json.NewDecoder(bytes.NewReader(line))
+	dec.DisallowUnknownFields()
+	if err := dec.Decode(&req); err != nil {
+		return request{}, false
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return request{}, false
+	}
+	switch {
+	case req.V != 1:
+		return request{}, false
+	case req.Op == "info":
+		return req, true
+	case req.Op == "open" && fromKind(req.From) != "":
+		return req, true
+	}
+	return request{}, false
+}
+
+// count counts an open of the kind at now, and reports whether it is within openRate a
+// minute.
+func (s *Server) count(kind string, now time.Time) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	kept := s.rate[kind][:0]
+	for _, t := range s.rate[kind] {
+		if now.Sub(t) < openWindow {
+			kept = append(kept, t)
+		}
+	}
+	if len(kept) >= openRate {
+		s.rate[kind] = kept
+		return false
+	}
+	s.rate[kind] = append(kept, now)
+	return true
+}
+
+// info is the TUI's answer to info (design.md 3.2).
+func (s *Server) info() *Info {
+	inside, scope, last := s.desk.Info()
+	if last.IsZero() || last.Before(s.self.Started) {
+		last = s.self.Started
+	}
+	return &Info{PID: s.self.PID, PPID: s.self.PPID, Name: s.self.Name, Accepts: s.self.Accepts, Home: s.self.Home,
+		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: s.self.Folder,
+		LastInputAt: last.Format(time.RFC3339)}
+}
+
+// reply writes the answer's one line.
+func (s *Server) reply(conn *net.UnixConn, a answer) {
+	b, ok := encodeLine(a)
+	if !ok || len(b) > maxAnswer {
+		return
+	}
+	_ = conn.SetWriteDeadline(time.Now().Add(readWait))
+	_, _ = conn.Write(b)
+}
+
+// encodeLine is v as one line of JSON, HTML's characters as they are.
+func encodeLine(v any) ([]byte, bool) {
+	var buf bytes.Buffer
+	enc := json.NewEncoder(&buf)
+	enc.SetEscapeHTML(false)
+	if err := enc.Encode(v); err != nil {
+		return nil, false
+	}
+	return buf.Bytes(), true
+}

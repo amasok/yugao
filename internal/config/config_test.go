@@ -69,6 +69,25 @@ func TestLoadReviewSend(t *testing.T) {
 	}
 }
 
+// [ui] remote_open is true when not set, and false turns the TUI's socket's opens off
+// (tui-open design.md 7 章).
+func TestLoadRemoteOpen(t *testing.T) {
+	if !settings.Default().UI.RemoteOpens() {
+		t.Error("default: off")
+	}
+	for body, want := range map[string]bool{"[ui]\nremote_open = false\n": false, "[ui]\nremote_open = true\n": true, "[ui]\n": true} {
+		writeConfig(t, body)
+		cfg, err := Load(env.OS())
+		if err != nil || cfg.UI.RemoteOpens() != want {
+			t.Errorf("%q: %v, %v", body, cfg.UI.RemoteOpens(), err)
+		}
+	}
+	writeConfig(t, "[ui]\nremote_open = \"no\"\n")
+	if _, err := Load(env.OS()); err == nil {
+		t.Error("a string taken")
+	}
+}
+
 // [ghq] protocol and bare are read (ghq-anywhere design-github.md 4 章); neither is set by
 // default, and an unknown protocol is refused.
 func TestLoadGhq(t *testing.T) {

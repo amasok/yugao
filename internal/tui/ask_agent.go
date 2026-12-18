@@ -336,6 +336,9 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	return append(out, "", stDim.Render(cut(" "+tAskWhere.In(l), w)))
 }
 
+// grabbing: the screen takes every key while it is on show.
+func (v *askView) grabbing() bool { return true }
+
 // grab takes every key while the screen is on show: the note is typed in it.
 func (v *askView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return v.press(m, k), true

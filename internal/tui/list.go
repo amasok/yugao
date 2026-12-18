@@ -29,6 +29,9 @@ func (m *Model) theList() *listView { return viewOf[*listView](m) }
 // to the cross-repo view (Model.atTop).
 func (l *listView) atTop() bool { return !l.filtering && l.filter == "" }
 
+// grabbing: the filter is being typed.
+func (l *listView) grabbing() bool { return l.filtering }
+
 // grab takes the keys while the filter is typed, before ? and ctrl+r.
 func (l *listView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !l.filtering {

@@ -30,6 +30,34 @@ yugao tui --approvals            # open the dashboard's section "4 approvals"
 - Inside a repository you can point at another registered repository with `<owner/name>:` and `<owner/name>#`. The dashboard's filter is not changed.
 - When it is not found, the dashboard stays and its bottom line says why (no such change, not among the changes the dashboard read (up to 50 open and 20 closed ones), not registered, the repository's state (`?`, `!v`, `↓`), the PR is not in the list, GitHub could not be read yet (the limit or another error)). What you typed is shown with the terminal's control characters taken out, cut to 80 characters.
 - A wrong form (`acme/api#4x` and so on), `--approvals` together with a place, or a `<change>` without `<owner/name>:` outside a repository ends with exit code 2 without opening the TUI. `yugao` (no command) takes no argument.
+- A change named `open` is pointed at as `yugao tui <owner/name>:open` (`yugao tui open` is the command below).
+
+## Giving a running TUI a place to open (`yugao tui open`)
+
+From another pane or a launcher (tmux, hub and so on), have a running TUI open a change or a PR.
+
+```sh
+yugao tui --name prj-security                         # start it with a name
+yugao tui open acme/api:add-limiter                   # have the running TUI open it
+yugao tui open --name prj-security acme/api#42        # choose the TUI by its name
+yugao tui open --list                                 # only list the running TUIs
+```
+
+- When the TUI starts, it makes a way in only you can use, in `$XDG_STATE_HOME/yugao/tui/` (usually `~/.local/state/yugao/tui/`, 0700): a UNIX socket (0600). It checks that the peer is your own user, and takes requests of one line, 1 KiB at most. A request of a yugao running with other settings' folders (`XDG_CONFIG_HOME` and so on) is refused.
+- It goes to the place given only when you are doing nothing. It opens it as `yugao tui <where>` does on starting; when it is not found, the bottom line says why after "opened from outside: ". On a repository's screen, it first goes back to the dashboard as `esc` does; `H` or `esc` goes back to the dashboard's row. Keys in the 0.4 seconds after going are dropped (so that what you were typing does not act there).
+- It does not go, and only keeps the place, when: something is being written (an input, a y/N question, a filter and so on), something is being sent or synced, a key was pressed in the last 2 seconds, `$EDITOR` is open, it went to a place less than a second ago, the place came from an agent (MCP), or `--approval` came while a confirmation screen or the dashboard's "4 approvals" is on show.
+- Only registered repositories open. A TUI started inside a repository takes places of that repository only.
+- A `--name` is 1 to 64 of `[A-Za-z0-9._-]` (case counts). When a TUI of that name runs already, it ends with exit code 4 without taking the terminal. With a name and no socket made (where the TUI opens on one repository's screen, Windows and so on) it ends with 1. A TUI with no name runs on without its socket, saying why once on top.
+- When its named socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the name is let go and the bottom line keeps saying that the name was let go and to start yugao tui again.
+- To refuse places from outside, turn it off in the settings (`yugao tui open` then ends with exit code 2). The TUI makes its socket but takes no place:
+
+```toml
+[ui]
+remote_open = false   # true by default
+```
+
+- How to call it, which TUI is chosen, the exit codes and `--json`: [cli.md](cli.md#tui-open-giving-a-running-tui-a-place-to-open).
+- On Windows no socket is made (`yugao tui open` finds no TUI: exit code 3).
 
 ## Copying a PR (`y`, `Y`)
 

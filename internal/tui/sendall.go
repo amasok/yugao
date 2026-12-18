@@ -813,9 +813,12 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	return append(out, notes...)
 }
 
+// grabbing: a name is being typed on the a line.
+func (ss *sendAllView) grabbing() bool { return ss.add != nil && !ss.busy }
+
 // grab takes the keys while a name is typed on the a line.
 func (ss *sendAllView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
-	if ss.add == nil || ss.busy {
+	if !ss.grabbing() {
 		return nil, false
 	}
 	return ss.key(m, k.String()), true

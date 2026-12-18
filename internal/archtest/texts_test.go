@@ -42,6 +42,7 @@ import (
 	_ "github.com/amasok/yugao/internal/readmodel"
 	_ "github.com/amasok/yugao/internal/store"
 	_ "github.com/amasok/yugao/internal/tui"
+	_ "github.com/amasok/yugao/internal/tuiopen"
 	_ "github.com/amasok/yugao/internal/webauthn"
 	_ "github.com/amasok/yugao/internal/webui"
 	_ "github.com/amasok/yugao/internal/wire"
@@ -93,6 +94,7 @@ var noJapanesePackages = []string{
 	"internal/readmodel",
 	"internal/store",
 	"internal/termsafe",
+	"internal/tuiopen",
 	"internal/webauthn",
 	"internal/wire",
 	"internal/workspace",

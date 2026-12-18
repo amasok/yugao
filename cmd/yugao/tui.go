@@ -6,10 +6,8 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
-	"unicode"
-	"unicode/utf8"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/term"
@@ -21,19 +19,23 @@ import (
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/localsock"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui"
+	"github.com/amasok/yugao/internal/tuiopen"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // tuiCommand is `yugao tui`: the user's review of the repository of the current
 // directory. `yugao` with no command runs it too.
 func tuiCommand(e env.Env) *cobra.Command {
 	var approvals bool
+	var name string
 	cmd := &cobra.Command{
 		Use:   "tui [<change> | <owner/name>:<change> | <owner/name>#<number>]",
 		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
@@ -56,115 +58,104 @@ enter on its row would (H or esc goes back to the dashboard):
 
 --approvals opens the dashboard's section 4, the approvals. When what is pointed at is
 not found, the dashboard says why on its bottom line. An argument of a wrong form ends
-with exit code 2 before the TUI opens.`,
+with exit code 2 before the TUI opens.
+
+A running TUI takes places to open from yugao tui open (see it). --name names it, so that
+yugao tui open --name finds this one: a name ([A-Za-z0-9._-], 1 to 64) another running
+TUI has ends with exit code 4 before the terminal is taken, and a name with no socket
+made ends with 1. A change named open is pointed at as <owner/name>:open.`,
 		Example: `  yugao tui
   cd ~/src && yugao
   yugao tui add-limiter
   yugao tui acme/api:add-limiter
   yugao tui acme/api#42
-  yugao tui --approvals`,
+  yugao tui --approvals
+  yugao tui --name prj-security`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			arg := ""
 			if len(args) > 0 {
 				arg = args[0]
 			}
+			if name != "" && !readmodel.ValidTUIName(name) {
+				return &cli.ExitError{Code: 2, Err: i18n.Errorf(tTUIBadName, readmodel.StartTyped(name))}
+			}
 			start, err := parseTUITarget(arg, approvals)
 			if err != nil {
 				return &cli.ExitError{Code: 2, Err: err}
 			}
-			return runTUIEnv(cmd, e, start)
+			return runTUIEnv(cmd, e, start, name)
 		},
 	}
 	cmd.Flags().BoolVar(&approvals, "approvals", false, "open the dashboard's section 4, the approvals")
+	cmd.Flags().StringVar(&name, "name", "", "name this TUI, for yugao tui open --name")
+	cmd.AddCommand(tuiOpenCommand(e))
 	return cmd
 }
 
+var (
+	tTUIBadName      = tuiopen.TextBadName
+	tTUINameTaken    = tuiopen.TextNameTaken
+	tTUINameTakenNoP = tuiopen.TextNameTakenNoPID
+	tTUINoSocket     = tuiopen.TextNoSocket
+	tTUINameOneRepo  = tuiopen.TextNameOneRepo
+)
+
 // runTUI runs the TUI with the environment e (`yugao` alone: no argument).
 func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
-	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e, tui.StartAt{}) }
+	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e, tui.StartAt{}, "") }
 }
 
-// tuiChangeMax is how long a change's name (its id or its branch) may be, in bytes.
-const tuiChangeMax = 255
+// serveRemote makes the TUI's socket (tuiopen, openspec/changes/tui-open design.md 2.2)
+// before the terminal is taken: its Desk, the server to close, and what to say on top of
+// the view when a TUI with no name runs without it. A named TUI whose name runs already
+// ends with exit code 4, one with no socket made with 1.
+func serveRemote(ctx context.Context, e env.Env, cfg settings.Config, lang i18n.Lang, name, folder string) (*tui.Remote, *tuiopen.Server, string, error) {
+	if real, err := filepath.EvalSymlinks(folder); err == nil {
+		folder = real
+	}
+	remote := tui.NewRemote()
+	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: cfg.UI.RemoteOpens(),
+		Home: localsock.HomeMark(e), Folder: folder, Started: time.Now()}
+	srv, err := tuiopen.Serve(ctx, tuiopen.Dir(xdg.StateDir(e)), self, remote)
+	if err == nil {
+		return remote, srv, "", nil
+	}
+	var taken *tuiopen.NameTakenError
+	switch {
+	case errors.As(err, &taken) && taken.PID > 0:
+		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUINameTaken, name, taken.PID)}
+	case errors.As(err, &taken):
+		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUINameTakenNoP, name)}
+	case name != "":
+		return nil, nil, "", &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUINoSocket, name, termsafe.Clip(err.Error(), 120))}
+	case errors.Is(err, tuiopen.ErrUnsupported):
+		return nil, nil, "", nil // (no socket on this system: nothing to say)
+	}
+	return nil, nil, tui.RemoteNoSocket(lang, termsafe.Clip(err.Error(), 120)), nil
+}
 
-// parseTUITarget is what `yugao tui <arg>` (and --approvals) points at, its form checked
-// (openspec/changes/archive/2026-12-17-external-tools design-tui.md 1.1): <owner/name>#<number>,
-// <owner/name>:<change> (cut as yugao web open's webOpenPath cuts it), or <change>. The
-// scope must be an owner/name a registration takes (readmodel.ValidScope), the number
-// 1 to 2147483647 in decimal, the change a name the CLI's <change> takes. Whether a bare
-// <change> is inside a repository is checked once the place is known (tuiInside).
+// parseTUITarget is what `yugao tui <arg>` (and --approvals) points at, its form checked by
+// readmodel.ParseTUITarget. Whether a bare <change> is inside a repository is checked
+// once the place is known (tuiInside).
 func parseTUITarget(arg string, approvals bool) (tui.StartAt, error) {
-	if approvals {
-		if arg != "" {
-			return tui.StartAt{}, tui.ErrStartWithApprovals
-		}
-		return tui.StartAt{Approvals: true}, nil
+	t, err := readmodel.ParseTUITarget(arg, approvals)
+	if err != nil {
+		return tui.StartAt{}, err
 	}
-	if arg == "" {
-		return tui.StartAt{}, nil
-	}
-	bad := func() (tui.StartAt, error) {
-		return tui.StartAt{}, tui.StartFormError(arg)
-	}
-	if scope, num, ok := strings.Cut(arg, "#"); ok {
-		n, ok := tuiNumber(num)
-		if !ok || !readmodel.ValidScope(scope) {
-			return bad()
-		}
-		return tui.StartAt{Scope: scope, Number: n, Typed: arg}, nil
-	}
-	if scope, change, ok := cutScope(arg); ok {
-		if !readmodel.ValidScope(scope) || !tuiChangeName(change) {
-			return bad()
-		}
-		return tui.StartAt{Scope: scope, Change: change, Typed: arg}, nil
-	}
-	if !tuiChangeName(arg) {
-		return bad()
-	}
-	return tui.StartAt{Change: arg, Typed: arg}, nil
-}
-
-// cutScope cuts <scope>:<change> at its first colon, as yugao web open does.
-func cutScope(arg string) (scope, change string, ok bool) { return strings.Cut(arg, ":") }
-
-// tuiNumber is s as a pull request's number: 1 to 2147483647, digits only.
-func tuiNumber(s string) (int, bool) {
-	if s == "" || len(s) > 10 || strings.Trim(s, "0123456789") != "" || s[0] == '0' {
-		return 0, false
-	}
-	n, err := strconv.ParseInt(s, 10, 32)
-	if err != nil || n < 1 {
-		return 0, false
-	}
-	return int(n), true
-}
-
-// tuiChangeName reports whether s may name a change as the CLI's <change> does: its id or
-// its branch. It is looked for by name in the store as read, never given to git, a path or
-// SQL: here only what no id or branch has is refused (blank, white space, control
-// characters, a leading -, the separators : and #, more than tuiChangeMax bytes).
-func tuiChangeName(s string) bool {
-	if s == "" || len(s) > tuiChangeMax || strings.HasPrefix(s, "-") || strings.ContainsAny(s, ":#") {
-		return false
-	}
-	if !utf8.ValidString(s) || termsafe.String(s) != s {
-		return false
-	}
-	return !strings.ContainsFunc(s, unicode.IsSpace)
+	return tui.StartAtOf(t), nil
 }
 
 // tuiInside checks that a bare <change> is pointed at inside a repository (or the bare
 // repository the TUI started in): outside, the scope is needed.
 func tuiInside(start tui.StartAt, place wire.Place) error {
 	if start.Change != "" && start.Scope == "" && place.Cross && place.Bare == "" {
-		return &cli.ExitError{Code: 2, Err: tui.ErrStartOutside}
+		return &cli.ExitError{Code: 2, Err: readmodel.ErrStartOutside}
 	}
 	return nil
 }
 
-func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
+func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, name string) error {
 	ctx := cmd.Context()
 	dir, err := os.Getwd()
 	if err != nil {
@@ -211,11 +202,30 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章).
 	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
+	// The socket of the places given from outside (tui-open design.md 2.2), made before
+	// the terminal is taken by the cross-repo view only.
+	serve := func() (func(), error) {
+		remote, srv, notice, err := serveRemote(ctx, e, cfg, lang, name, place.Folder)
+		if err != nil {
+			return nil, err
+		}
+		theme.remote, theme.remoteNotice = remote, notice
+		return func() {
+			if srv != nil {
+				srv.Close()
+			}
+		}, nil
+	}
 	if place.Cross {
 		cs, err := wire.OpenCross(ctx, place.Folder, wire.WithEnv(e))
 		if err != nil {
 			return err
 		}
+		stop, err := serve()
+		if err != nil {
+			return err
+		}
+		defer stop()
 		return runCross(ctx, cs, place, theme, nil, notes, settings...)
 	}
 	// Inside a repository: its screen made in dir as before, run behind its screen 2
@@ -228,11 +238,19 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	cs, err := wire.OpenCrossHere(ctx, place.Folder, s, wire.WithEnv(e))
 	if err != nil {
 		// Its folder may not be read as an entry (a link, another user's, a form not
-		// known): its screen as before.
+		// known): its screen as before, with no socket (--name cannot be kept).
+		if name != "" {
+			return &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUINameOneRepo)}
+		}
 		o := repoOptions(s, theme)
 		o.StartNotes = notes
 		return tui.Run(ctx, o)
 	}
+	stop, err := serve()
+	if err != nil {
+		return err
+	}
+	defer stop()
 	here := &tui.HereRepo{Key: cs.HereKey(), Options: repoOptions(s, theme), Registered: cs.HereRegistered}
 	return runCross(ctx, cs, place, theme, here, notes, settings...)
 }
@@ -303,6 +321,10 @@ type screenOptions struct {
 	start         tui.StartAt // what `yugao tui` was pointed at (the view's, runCross)
 	// inputKeys are the keys [keys] sets for the inputs (settings.KeyBindings; nil none).
 	inputKeys map[string][]string
+	// remote is the TUI's side of its socket (nil: none), remoteNotice why there is none
+	// to say on top of the view ("" nothing).
+	remote       *tui.Remote
+	remoteNotice string
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -354,6 +376,12 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 	opt.EnterWorktree = worktreeFunc(cs, theme, extra...)
 	if place.Notice != nil {
 		opt.StartNotice = noticeText(theme.lang, place.Notice)
+	}
+	if theme.remote != nil {
+		opt.Remote = theme.remote
+	}
+	if theme.remoteNotice != "" {
+		opt.StartNotice = strings.TrimSpace(opt.StartNotice + "  " + theme.remoteNotice)
 	}
 	if place.Bare != "" {
 		key, err := cs.StartBare(place.Bare)

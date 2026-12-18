@@ -490,7 +490,46 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 ## tui (for people)
 
-`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens.
+`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with `--name <name>`, it can be chosen by `yugao tui open --name` below (exit code 4 when a TUI of that name runs already). A change named `open` is pointed at as `yugao tui <owner/name>:open`.
+
+### tui open (giving a running TUI a place to open)
+
+```sh
+yugao tui open [--name <name> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number>
+yugao tui open --list [--json]
+```
+
+It gives a running `yugao tui` a place to open, through its socket. The TUI goes there when it is doing nothing, and only keeps it when something is being written or the user is busy ([tui.md](tui.md#giving-a-running-tui-a-place-to-open-yugao-tui-open)). It writes nothing and approves nothing.
+
+- The TUI chosen: `--name` only the TUI started with that name. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (named TUIs too). Without either, among the TUIs with no name that take places and did not start inside another repository: the only one (`only`), else the last used of those started inside the place's repository (`repo`), else the last used (`recent`).
+- `--approval` opens the change's confirmation screen. It is not the start's `--approvals` (the dashboard's section 4).
+- `--list` lists the running TUIs (name, pid, scope, the folder started in, the last use) and gives nothing.
+- Output: without `--json`, one line on the standard error (`opened in yugao tui (prj-security, pid 48213)` and so on). With `--json`, one line on the standard output.
+
+```json
+{"v":1,"delivered":true,"state":"opened","pid":48213,"name":"prj-security","scope":"","chosen_by":"name","candidates":1,
+ "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}
+{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
+```
+
+  - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
+  - `reason`: `not_running`, `not_answering`, `refused`, `name_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
+  - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
+- A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
+
+From a terminal multiplexer (tmux: the TUI of the previous pane):
+
+```sh
+yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
+```
+
+| Exit code | When |
+|---|---|
+| 0 | given (`opened`, `held`, `queued`) |
+| 2 | the TUI refused, the named TUI does not answer, a wrong form (a place over 300 bytes too), both `--name` and `--to` |
+| 3 | no TUI runs (the named one, the one of `--to` too), the named socket answers with another name (`name_mismatch`) or other settings (`other_home`), Windows |
+| 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 
 ## Exit codes
 
@@ -498,8 +537,9 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `review refs` got a wrong argument (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository (the TUI did not open) |
-| 3 | `review wait` timed out |
+| 2 | `review refs` got a wrong argument (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
+| 3 | `review wait` timed out; `tui open` found no TUI running |
+| 4 | the TUI named by `yugao tui --name` runs already (the terminal was not taken) |
 
 ## Opening PRs
 
