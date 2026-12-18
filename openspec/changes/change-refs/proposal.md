@@ -19,12 +19,12 @@
    - MCP: 新しい道具 `set_change_refs` (`change`・`prj`・`asagao`)。
    - CLI: `yugao review refs [<change>] [--prj <値>] [--asagao <値>]` (空の値で外す)。
    - TUI: 変更の概要に参照を出し、`R` で直す (Ctrl+s を使わない)。
-3. **人の値を守る**: 人が TUI で付けた (または外した) キーは、エージェント (MCP・CLI) からは変えられない。
+3. **人の値を守る**: 人が TUI で付けたキーの値は、エージェント (MCP・CLI) からは変えられない。人が外したキーは、だれも付けていない状態に戻る。
 4. **出す所**:
    - `yugao events` / `list_events` の行に `prj`・`asagao` (無ければ出さない)。表 `events` は変えず、読んだ時点の変更の値を出す。
    - `get_status`・`status --json` の変更の行。
    - `get_review`・`review show` (と、同じ型を返す変更の一覧)。だれが付けたか (`prj_by`・`asagao_by`) も出す。
-   - 頼みごと (`wait_for_request`・`take_request`・`agent list` など) には別に付けず、その変更の値を出す。
+   - 頼みごと (`wait_for_request`・`take_request`・`yugao agent list|wait|take`) には別に付けず、その変更の値を出す。
 5. **store**: `changes` に列を 4 つ足すマイグレーション 1 つ (22 番の見込み)。形は CHECK でも確かめる。
 
 ## やらないこと
@@ -36,6 +36,7 @@
 - 付けた・外したことを出来事にすること。
 - ダッシュボードの行や絞り込みに参照を出すこと。
 - yugao web (承認の画面) で付けること。
+- store のファイルを直接書き換えることへの守り (参照は振り分けの手がかりで、送り出しや承認には使わない)。
 
 ## 影響
 

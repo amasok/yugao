@@ -21,7 +21,7 @@ yugao は、変更に `prj` と `asagao` の 2 つのキーの値を、各 1 つ
 - **THEN** `prj` と `prj_by` が出なくなり、`asagao` は変わらない
 
 ### Requirement: 人が付けた参照をエージェントは変えられない
-yugao は、人 (`user:tui`) が付けた・外したキーを、エージェント (`agent:cli`・`agent:mcp:*`) が別の値にする・外すことを断り、その呼び出しでは何も書かない (MUST)。守るのはキーごとで、人が触っていないキーはエージェントが付けられる。エージェントが人の値と同じ値を渡したときは、何も変えずに成功とする。人とエージェントが同時に書いても、人の値をエージェントの値で上書きしない。人はいつでも付け直せる。
+yugao は、人 (`user:tui`) が付けたキーの値を、エージェント (`agent:cli`・`agent:mcp:*`) が MCP・CLI から別の値にする・外すことを断り、その呼び出しでは何も書かない (MUST)。守るのはキーごとで、人が付けていないキーはエージェントが付けられる。人が外したキーは、だれも付けていない状態に戻る。エージェントが人の値と同じ値を渡したときは、何も変えずに成功とする。人とエージェントが同時に書いても、人の値をエージェントの値で上書きしない (読んだ値との比較で書く)。store のファイルを直接書き換えることは、この守りの外とする。
 根拠: Issue #216 (change-refs の design.md 2.2・2.4)
 
 #### Scenario: 人の値を変えようとする
@@ -29,8 +29,12 @@ yugao は、人 (`user:tui`) が付けた・外したキーを、エージェン
 - **THEN** 「人が付けた prj は変えられません」の意味のエラーで断られ、`prj` は `prj-security`・`prj_by` は `user` のまま
 
 #### Scenario: 人が外したキー
-- **WHEN** 人が TUI で `asagao` を空にして保存したあと、エージェントが `asagao: "1209876543210987"` を渡す
-- **THEN** 断られ、`asagao` は無いまま、`asagao_by` は `user`
+- **WHEN** 人が TUI で、自分が付けた `asagao` を空にして保存したあと、エージェントが `asagao: "1209876543210987"` を渡す
+- **THEN** `asagao` が付き、`asagao_by` は `agent`
+
+#### Scenario: 読んだあとに人が書く
+- **WHEN** エージェントの呼び出しが参照を読んだあと、書く前に、人が同じキーを付ける
+- **THEN** エージェントの書き込みは 0 行で断られ、人の値と `user` の印が残る
 
 #### Scenario: 人が触っていないキー
 - **WHEN** 人が `prj` だけを付けた変更に、エージェントが `asagao: "1209876543210987"` を渡す
@@ -41,7 +45,7 @@ yugao は、人 (`user:tui`) が付けた・外したキーを、エージェン
 - **THEN** 成功し、`prj_by` は `user` のまま
 
 ### Requirement: 参照を付ける 3 つの口
-yugao は、参照を MCP の道具 `set_change_refs` (`change`・`prj`・`asagao`)、CLI の `yugao review refs [<change>] [--prj <値>] [--asagao <値>] [--json]`、TUI の変更の概要の `R` で付けられるようにする (MUST)。MCP と CLI では、欄や旗が無いキーは触らず、空の値はそのキーを外す。どちらのキーも渡さない呼び出しは引数のエラーにする。CLI の `--json` は MCP の結果と同じ `{"change": …}` を出す。MCP の道具は書き込みの回数に数え、GitHub には何も送らない。TUI の入力欄は Ctrl+s を使わず (開くのは `R`、保存は `Enter`、やめるのは `Esc`)、人が変えた欄だけを書く。
+yugao は、参照を MCP の道具 `set_change_refs` (`change`・`prj`・`asagao`)、CLI の `yugao review refs [<change>] [--prj <値>] [--asagao <値>] [--json]`、TUI の変更の概要の `R` で付けられるようにする (MUST)。MCP と CLI では、欄や旗が無いキーは触らず、空の値はそのキーを外す。どちらのキーも渡さない呼び出しは引数のエラーにする。CLI の `--json` は MCP の結果と同じ `{"change": …}` を出す。MCP の道具は書き込みの回数に数え、GitHub には何も送らない。TUI の入力欄は Ctrl+s を使わず (開くのは `R`、保存は `Enter`、やめるのは `Esc`)、貼り付けも受け、人が変えた欄だけを書く。MCP と CLI の結果は git を読まずに作る。
 根拠: Issue #216 (change-refs の design.md 6・7 章)
 
 #### Scenario: CLI と MCP で同じ形
@@ -61,7 +65,7 @@ yugao は、参照を MCP の道具 `set_change_refs` (`change`・`prj`・`asaga
 - **THEN** 何も保存されず、入力欄の値も変わらない
 
 ### Requirement: 参照を状態・変更・頼みごとの出力に出す
-yugao は、変更の参照を、`get_review`・`review show --json` など変更の要約 (`prj`・`asagao`・`prj_by`・`asagao_by`)、`get_status`・`status --json` の変更の行 (`prj`・`asagao`)、頼みごとの行 (`wait_for_request`・`take_request` など。その変更の今の `prj`・`asagao`) に出し、値が無いキーの欄は出さない (MUST)。`status --json` の `schema_version` は 1 のままにする。store から読んだ値は形を確かめ直し、合わないものは無いものとして出す。
+yugao は、変更の参照を、`get_review`・`review show --json` など変更の要約 (`prj`・`asagao` と、値のあるキーの `prj_by`・`asagao_by`)、`get_status`・`status --json` の変更の行 (`prj`・`asagao`)、頼みごとの行 (`wait_for_request`・`take_request`・`yugao agent list|wait|take`。その変更の今の `prj`・`asagao`) に出し、値が無いキーの欄は出さない (MUST)。`status --json` の `schema_version` は 1 のままにする。store から読んだ値は形を確かめ直し、合わないもの (長すぎて切れば合うものを含む) は無いものとして出す。
 根拠: Issue #216 (change-refs の design.md 4・5 章)
 
 #### Scenario: 状態に出す

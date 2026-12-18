@@ -41,12 +41,14 @@ func PlanRefs(cur Refs, by actor.Kind, in RefsInput) (Refs, error)
 ### 2.2 決まり (`PlanRefs`)
 
 1. 渡した値の形をすべて確かめる。1 つでも合わなければ、何も書かずに断る (`ErrBadPrj`・`ErrBadAsagao`。どのキーかを言い、値は出さない)。
-2. 書き手が人 (`user`) なら、触ったキーを書き、そのキーの書き手を `user` にする。外したときも書き手は `user` のまま残す (人が「無し」と決めた)。
+2. 書き手が人 (`user`) なら、触ったキーを書き、そのキーの書き手を `user` にする。人が外したときは、値も書き手も無しに戻す (だれも触っていない状態。合意で守るのは「人が付けた値」なので、外したあとはエージェントが付けられる)。
 3. 書き手がエージェント (`agent`) なら、触ったキーごとに:
    - 書き手が `user` で、渡した値が今の値と同じ → そのキーは何もしない (エージェントが毎回同じ値を付け直しても断られない)。
    - 書き手が `user` で、値が違う・外す → 呼び出し全体を断る (`ErrRefUserSet`。「人が付けた `prj` は変えられません」)。ほかのキーも書かない。
    - 書き手が無い・`agent` → 書き、書き手を `agent` にする。外したときは値も書き手も無しに戻す。
 4. 結果が今と同じなら書かない (Tx の中で何もしない)。
+
+この守りは yugao の口 (MCP・CLI・TUI) を通る書き込みについてのもの。5 章のとおり、store のファイルを直接書き換えることは守らない。
 
 人が触らなかったキーは守らない。人が `prj` だけを付けた変更に、エージェントが `asagao` を付けられる。
 
@@ -58,14 +60,15 @@ func PlanRefs(cur Refs, by actor.Kind, in RefsInput) (Refs, error)
 
 ### 2.4 書き込みの競合
 
-TUI とエージェントが同時に書いても、人の値をエージェントが上書きしないよう、store の更新を条件付きにする (読んだあとに人が書いた場合も守る):
+app は読む → `PlanRefs` → 書く、を 1 つの書き込みの Tx (`BEGIN IMMEDIATE`) で行う。二重の守りとして、store の更新は読んだ値との比較 (CAS) にする:
 
 ```sql
-UPDATE changes SET prj = ?1, prj_by = ?2 WHERE id = ?3
-  AND (?4 = 'user' OR prj_by IS NULL OR prj_by = 'agent' OR prj IS ?1)
+UPDATE changes SET prj = ?next, prj_by = ?nextBy
+ WHERE id = ?id AND prj IS ?curPrj AND prj_by IS ?curBy
 ```
 
-`asagao` も同じ。0 行のときは Tx を戻して `ErrRefUserSet` にする。app は読む → `PlanRefs` → 書く、を 1 つの書き込みの Tx で行い、条件付きの更新は二重の守り。
+- `asagao` も同じ。変えたキーだけを書く。`Tx.SetRefs(id, cur, next review.Refs)` の `cur` はこの比較に使う。
+- 0 行のときは Tx を戻して `ErrRefsChanged` (「参照がほかで変わりました。読み直してください」) にする。「同じ値なら何もしない」「人の値は断る」は `PlanRefs` だけで決め、SQL には持たせない。
 
 ### 2.5 そのほか
 
@@ -101,10 +104,11 @@ ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao
 | `get_review`・`review show --json`・`review list --json`・`wait_for_review` など変更の要約を持つもの | `readmodel.ChangeSummary` | `prj`・`asagao`・`prj_by`・`asagao_by` |
 | `get_status`・`status --json` の変更の行 | `readmodel.CrossRow` | `prj`・`asagao` |
 | `yugao events --jsonl`・`list_events` の store の行 | `readmodel.EventLine` | `prj`・`asagao` |
-| 頼みごと (`wait_for_request`・`take_request`・`finish_request`・`agent list|wait|take` など) | `readmodel.Request` | `prj`・`asagao` (その変更の今の値) |
+| 頼みごと (`wait_for_request`・`take_request`・`agent list|wait|take`) | `readmodel.Request` | `prj`・`asagao` (その変更の今の値) |
 | TUI の概要 | `readmodel.Overview` (`ChangeSummary` を含む) | 6 章 |
 
-- `prj_by`・`asagao_by` は `user`・`agent` (値が無くても人が外した印として `user` を出す)。エージェントが、断られる前に人の値だと分かるため。
+- `prj_by`・`asagao_by` は `user`・`agent` で、値のあるキーにだけ出す。エージェントが、断られる前に人の値だと分かるため。
+- `finish_request`・`yugao agent finish` の結果は、今も変更を読まず `PR` も出していない (`RequestOf(r, 0, …)`)。これに合わせ、参照も出さない (受け取ったときの `take_request` に出ている)。
 - events: 表 `events` は変えない。`store.ReadTx.EventChanges` と `ReadOnly` の同じ読み (`internal/store/events.go`) で `changes` から `prj`・`asagao` も引き、`review.EventChange` → `readmodel.EventIn` → `EventLine` へ渡す。読んだ時点の値なので、付け直すと前の行も新しい値で出る (質問者と合意済み)。GitHub の行 (`review_requested` など) には出さない (store の変更に結ばれていない)。
 - 行の形の版 `v` は 1 のまま。欄を足すだけで、消す・名前を変える・意味を変える欄はない。`status --json` の `schema_version` も 1 のまま (spec `status-report` の決まりは「消さない・変えない」)。キーの集合を固定したテストの表に 2 つを足す。
 - 頼みごとの `listRequests`・`RequestTaken` は今も `tx.Change` で変更を読んでいる (`PR` のため)。同じ読みから参照を取る。
@@ -113,10 +117,11 @@ ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao
 
 - 入力: エージェントが渡す値は 1 章の形でだけ受ける。長さは 64 字・21 字まで。値を JSON・エラーの文に写さない (エラーはキーの名前だけ)。
 - 書き手の詐称: 守りの根は「書き手の種類」で、`actor` の表と、MCP・CLI の書き手の作り方 (MCP は `agent:mcp:`、CLI は `agent:cli` に固定) による。道具の引数に書き手は無い。
-- 読み出し: store は sandbox の中から書き換えられうる (ADR 0100 の 7)。`scanChange`・`EventChanges`・`crossSummary` で読んだ値は、`ValidPrj`・`ValidAsagao` と `prj_by`・`asagao_by` の値の集合で確かめ直し、合わなければ無いものとして出す。読みは `txt(col, "64")` で長さを切ってから確かめる (`ReadOnly` の横断の読みは他のリポジトリの store も読む)。
+- 読み出し: store は sandbox の中から書き換えられうる (ADR 0100 の 7)。`scanChange`・`EventChanges`・`crossSummary` で読んだ値は、`ValidPrj`・`ValidAsagao` と `prj_by`・`asagao_by` の値の集合で確かめ直し、合わなければ無いものとして出す。読みは上限 + 1 で切ってから確かめる (`prj` は `txt(col, "65")`、`asagao` は `txt(col, "22")`。長すぎる値が切られて形に合ってしまわないため)。`ReadOnly` の横断の読みは他のリポジトリの store も読む。
+- store のファイルを直接書き換えることへの守りはしない: 値・`prj_by` を書き換えれば、人の値の守りも TUI の「(あなた)」の印も偽れる。参照は振り分けの手がかりで、送り出しや承認の根拠には使わない。守るのは yugao の口 (MCP・CLI) からの書き込み。
 - 横断の読み (`crossColumns`) に 4 列を足す。版の違う store は今までどおり `VersionError` で読まない。
-- 出来事の決まり (spec `event-feed` の「出来事の行に出すもの」) では、agent の申告を出さない。参照はエージェントが付けうる値だが、1 章の形に絞った識別子で、文を入れられない。これを出してよいものとして、`event-feed` に決まりを足す (specs の差分)。
-- store の CHECK は最後の守りで、app と store の書き込みが先に断る。
+- 出来事の決まり (spec `event-feed` の「出来事の行に出すもの」) では、agent の申告を出さない。参照はエージェントが付けうる値だが、1 章の形に絞った、空白・改行・記号の無い 64 字までの識別子。受け手 (hub) は照合の鍵としてだけ使い、指示として読まない。これを出してよいものとして、`event-feed` に決まりを足す (specs の差分)。
+- store の CHECK は正直な書き込みの最後の守りで、app と store の書き込みが先に断る。CHECK の `length`・`GLOB` は NUL のあとを見ないので、改ざんへの守りは読み出しの確かめ直し (termsafe の driver が制御文字を消したあとに Go で形を見る)。
 
 ## 6. TUI
 
@@ -132,8 +137,7 @@ ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao
 ──── 説明 ─────────────────────────────
 ```
 
-- 両方無いとき: `prj・asagao なし  R で付ける` を薄い色で出す。
-- 人が外したキーは出さない (書き手の印だけ残る。出しても伝わりにくいため)。
+- 両方無いときは行を出さない (参照を使わない変更の概要を変えない)。付け方は `?` の一覧で知らせる。
 - 文は組 (`i18n.New`)。値は 1 章の形なのでそのまま出す (読みで確かめ直した値だけ)。
 
 ### 6.2 `R` で直す
@@ -153,11 +157,12 @@ ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao
 ```
 
 - 初めの値は今の値。`Tab`・`shift+Tab`・`↑`・`↓` で欄を移る。字は `k.Text` を足し、`backspace` で消し、`ctrl+u` で欄を空にする。
-- 打てる字は 1 章の字だけ (`a-z0-9._-:`)。ほかの字 (大文字・空白・貼り付けた改行など) は入れない。
+- 打てる字は 1 章の字だけ (`a-z0-9._-:`)。ほかの字 (大文字・空白・改行など) は入れない。
+- 貼り付け (`tea.PasteMsg`) も受ける。`tui.go` の `PasteMsg` の分岐 (今は `m.input` と `askView` だけ) に `refsView` を足し、termsafe を通したうえで、使える字だけを今の欄に足す (asagao の id は貼ることが多いため)。
 - `Enter` で保存。人が変えた欄だけを `RefsInput` に入れる (変えなかった欄は「触らない」。開いて閉じただけで人の値にしない)。形に合わなければ欄の下に「prj の形が違います (英小文字・数字・. _ -、64 字まで)」を出し、入力欄を閉じない。
 - `Esc` でやめる (変えた欄があっても聞かない。2 行だけなので)。
 - 書き込みは `m.write` で `Review.SetRefs(ctx, me, id, in)`。成功すると「参照を保存しました」。
-- `?` の一覧 (`tOverviewHelp`) の 1 行目に `R 参照 (prj・asagao)` を足す。
+- `?` の一覧 (`tOverviewHelp`) の 1 行目に `R 参照 (prj・asagao)` を足す。差分のタブの `R` (範囲の切り替え) とは、同じレビューの画面でもタブで意味が変わるので、それぞれのタブの一覧に書く。
 
 ## 7. MCP と CLI
 
@@ -171,10 +176,12 @@ set_change_refs  (write、OpenWorld なし)
   prj     string?  (無い = 触らない、"" = 外す)
   asagao  string?  (同じ)
   repo    string   ([mcp] repos があるときだけ)
-→ {"change": <get_review の change と同じ ChangeDetail>}
+→ {"change": <ChangeSummary (review list の 1 行と同じ)>}
 ```
 
-- 説明: 「変更に prj と asagao のタスクを付ける (PR が無くても付けられる)。prj は英小文字・数字・`.`・`_`・`-` で 64 字まで、asagao は Asana のタスクの gid (数字) か `desk:<16 字>`。形が違えば断る。ユーザーが付けた値 (`prj_by: user`) は変えられない。GitHub には何も送らない。」
+- 結果は git を読まない `Query.Summary` で作る (`Query.Detail` はコミットと差分を git から読むので、閉じた変更や取ってきていないほかの人の PR で、書けたのにエラーになりうる)。
+- 説明: 「変更に prj と asagao のタスクを付ける (PR が無くても付けられる)。prj は英小文字・数字・`.`・`_`・`-` で 64 字まで、asagao は Asana のタスクの gid (数字) か `desk:<16 字>`。欄が無い・null は触らない、"" は外す。形が違えば断る。ユーザーが付けた値 (`prj_by: user`) は変えられない。GitHub には何も送らない。」
+- 書く道具なので、bare の形の登録でも `s.face(ctx, in.Repo, Target{Change: in.Change}, true)` で開く。
 - 名前に `approve`・`send` などを含まないので、道具の一覧の決まりに合う。`--tool-prefix` で別の名前とぶつからない (`set_` で始まる名前はほかに無い)。
 - `app.AgentReview` に `SetRefs` を足し、`archtest/agentface_test.go` の面の固定を直す。
 
@@ -192,9 +199,11 @@ yugao review refs [<change>] [--prj <値>] [--asagao <値>] [--json]
 
 1. **MCP は新しい道具 `set_change_refs`** (7.1)。PR の無い・始めたあとの変更に付けられることが、いちばん要る所のため。
 2. **人の守りはキーごと** (2.2)。人が `prj` だけを決めた変更に、エージェントが `asagao` を付けられるようにする。
-3. **人が外したキーもエージェントは付けられない** (2.2 の 2)。人の「無し」も人の決めたこととして守る。人は TUI でいつでも付け直せる。
+3. **人が外したキーは、だれも触っていない状態に戻す** (2.2 の 2)。合意で守るのは人が付けた値。外したキーを閉じたままにすると、解く道と、閉じていることの見せ方が要るため。
 4. **エージェントが人と同じ値を渡すのは断らない** (2.2 の 3)。毎回付け直すエージェントが、無駄に断られないため。
 5. **形は `desk:` + 16 字の 16 進の小文字** (1 章)。asagao が作る形より広げない。
 6. **出来事の表は変えず、読んだ時点の値を出す** (4 章)。合意どおり。
 7. **`v`・`schema_version` を上げない** (4 章)。欄を足すだけのため。
 8. **TUI のキーは `R`、保存は `Enter`** (6.2)。Ctrl+s と重ならず、概要の今のキーとぶつからない。
+9. **store のファイルの直接の書き換えは守らない** (5 章)。参照は振り分けの手がかりで、送り出しや承認に使わないため。
+10. **`set_change_refs` の結果は `ChangeSummary`** (7.1)。git を読まず、書けたのに失敗を返さないため。
