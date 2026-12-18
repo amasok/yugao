@@ -154,7 +154,7 @@ func TestGroupApprovalsHostileText(t *testing.T) {
 		}
 		return []any{base}
 	}
-	bad := []string{"a\x1b[31mb", "a\rb", "a\u0085b", "a\u009bb", "a\x00b", "a\x7fb",strings.Repeat("x\n", 21), strings.Repeat("あ", 501)}
+	bad := []string{"a\x1b[31mb", "a\rb", "a\u0085b", "a\u009bb", "a\x00b", "a\x7fb", strings.Repeat("x\n", 21), strings.Repeat("あ", 501)}
 	for _, s := range bad {
 		for name, args := range map[string]map[string]any{
 			"reason": {"items": item(nil), "reason": s},
