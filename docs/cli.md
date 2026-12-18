@@ -511,8 +511,8 @@ yugao tui open --list [--json]
 {"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
 ```
 
-  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える)。
-  - `reason`: `not_running`・`not_answering`・`refused`・`name_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`。
+  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `reason`: `not_running`・`not_answering`・`refused`・`name_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
   - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
 - TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
 
@@ -526,7 +526,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | 渡した (`opened`・`held`・`queued`) |
 | 2 | TUI が断った・名前の TUI が答えない・形の誤り (300 バイトを超える開く先も)・`--name` と `--to` の両方 |
-| 3 | TUI が動いていない (名前の TUI・`--to` の pid も)・Windows |
+| 3 | TUI が動いていない (名前の TUI・`--to` の pid も)・名前のソケットが別の名前 (`name_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
 | 1 | そのほか (答えの形が違う・5 秒で答えない) |
 
 ## 終了コード

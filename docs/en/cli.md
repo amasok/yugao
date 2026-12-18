@@ -513,8 +513,8 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 {"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
 ```
 
-  - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later).
-  - `reason`: `not_running`, `not_answering`, `refused`, `name_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`.
+  - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
+  - `reason`: `not_running`, `not_answering`, `refused`, `name_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
   - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
 - A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
 
@@ -528,7 +528,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | given (`opened`, `held`, `queued`) |
 | 2 | the TUI refused, the named TUI does not answer, a wrong form (a place over 300 bytes too), both `--name` and `--to` |
-| 3 | no TUI runs (the named one, the one of `--to` too), Windows |
+| 3 | no TUI runs (the named one, the one of `--to` too), the named socket answers with another name (`name_mismatch`) or other settings (`other_home`), Windows |
 | 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 
 ## Exit codes

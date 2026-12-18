@@ -128,6 +128,41 @@ func TestTUIOpenHeldAndRefused(t *testing.T) {
 	}
 }
 
+// slowDesk answers after wait.
+type slowDesk struct {
+	openDesk
+	wait time.Duration
+}
+
+func (d slowDesk) Deliver(string, bool, string, time.Time) (string, string) {
+	time.Sleep(d.wait)
+	return tuiopen.StateOpened, ""
+}
+
+// An answer not of the form, and no answer in 5 seconds: 1.
+func TestTUIOpenCodeOne(t *testing.T) {
+	t.Parallel()
+	e := tuiOpenEnv(t)
+	runningTUI(t, e, "odd", openDesk{state: "moved"})
+	if _, errOut, code := runTUIOpen(t, e, "--name", "odd", "acme/api#1"); code != 1 || errOut == "" {
+		t.Errorf("odd answer: %d %q", code, errOut)
+	}
+	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: "slow", Accepts: true, Home: localsock.HomeMark(e),
+		Folder: "/tmp", Started: time.Now()}
+	srv, err := tuiopen.Serve(context.Background(), tuiopen.Dir(xdg.StateDir(e)), self, slowDesk{wait: 6 * time.Second})
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(srv.Close)
+	start := time.Now()
+	if out, _, code := runTUIOpen(t, e, "--json", "--name", "slow", "acme/api#1"); code != 1 || out != "" {
+		t.Errorf("slow: %d %q", code, out)
+	}
+	if d := time.Since(start); d < 5*time.Second || d > 6*time.Second {
+		t.Errorf("waited %v, want 5s", d)
+	}
+}
+
 func TestTUIOpenListEmpty(t *testing.T) {
 	t.Parallel()
 	e := tuiOpenEnv(t)

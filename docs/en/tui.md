@@ -44,11 +44,11 @@ yugao tui open --list                                 # only list the running TU
 ```
 
 - When the TUI starts, it makes a way in only you can use, in `$XDG_STATE_HOME/yugao/tui/` (usually `~/.local/state/yugao/tui/`, 0700): a UNIX socket (0600). It checks that the peer is your own user, and takes requests of one line, 1 KiB at most. A request of a yugao running with other settings' folders (`XDG_CONFIG_HOME` and so on) is refused.
-- It goes to the place given only when you are doing nothing. It opens it as `yugao tui <where>` does on starting; when it is not found, the bottom line says why after "外から開きました: " (opened from outside). On a repository's screen, it first goes back to the dashboard as `esc` does; `H` or `esc` goes back to the dashboard's row. Keys in the 0.4 seconds after going are dropped (so that what you were typing does not act there).
+- It goes to the place given only when you are doing nothing. It opens it as `yugao tui <where>` does on starting; when it is not found, the bottom line says why after "opened from outside: ". On a repository's screen, it first goes back to the dashboard as `esc` does; `H` or `esc` goes back to the dashboard's row. Keys in the 0.4 seconds after going are dropped (so that what you were typing does not act there).
 - It does not go, and only keeps the place, when: something is being written (an input, a y/N question, a filter and so on), something is being sent or synced, a key was pressed in the last 2 seconds, `$EDITOR` is open, it went to a place less than a second ago, the place came from an agent (MCP), or `--approval` came while a confirmation screen or the dashboard's "4 approvals" is on show.
 - Only registered repositories open. A TUI started inside a repository takes places of that repository only.
 - A `--name` is 1 to 64 of `[A-Za-z0-9._-]` (case counts). When a TUI of that name runs already, it ends with exit code 4 without taking the terminal. With a name and no socket made (where the TUI opens on one repository's screen, Windows and so on) it ends with 1. A TUI with no name runs on without its socket, saying why once on top.
-- When its named socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the name is let go and the bottom line keeps saying "名前を手放しました。開き直してください" (start it again).
+- When its named socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the name is let go and the bottom line keeps saying that the name was let go and to start yugao tui again.
 - To refuse places from outside, turn it off in the settings (`yugao tui open` then ends with exit code 2). The TUI makes its socket but takes no place:
 
 ```toml

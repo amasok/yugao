@@ -201,6 +201,81 @@ func TestRemoteSettle(t *testing.T) {
 	}
 }
 
+// Clicks and the wheel are dropped too for 0.4 seconds after going (a focus is not).
+func TestRemoteSettleMouse(t *testing.T) {
+	t.Parallel()
+	c, _, k := remoteModel(t, nil)
+	give(c, remoteChange, "cli", false, time.Time{})
+	k.add(100 * time.Millisecond)
+	for _, m := range []tea.Msg{tea.MouseClickMsg{}, tea.MouseWheelMsg{}} {
+		if !c.noteInput(m) {
+			t.Errorf("%T taken", m)
+		}
+	}
+	if c.noteInput(tea.FocusMsg{}) {
+		t.Error("focus dropped")
+	}
+	k.add(400 * time.Millisecond)
+	for _, m := range []tea.Msg{tea.MouseClickMsg{}, tea.MouseWheelMsg{}} {
+		if c.noteInput(m) {
+			t.Errorf("%T dropped after 0.5s", m)
+		}
+	}
+}
+
+// From a repository's screen: it is left as esc does, then the place opened.
+func TestRemoteFromInside(t *testing.T) {
+	t.Parallel()
+	c, log, _ := remoteModel(t, nil)
+	cancelled := false
+	c.inner = New(context.Background(), Options{})
+	c.innerCancel = func() { cancelled = true }
+	c.gen++
+	// (the commands are not run: the view here has no registration to read again)
+	reply := make(chan remoteReply, 1)
+	c.Update(remoteMsg{target: remoteChange, from: "cli", at: c.opt.Now(), reply: reply})
+	if got := <-reply; got.state != remoteOpened {
+		t.Fatalf("%+v", got)
+	}
+	if !cancelled || c.inner != nil || c.page != pageDash {
+		t.Errorf("not left: cancelled %v inner %v page %v", cancelled, c.inner != nil, c.page)
+	}
+	if c.start == nil || c.start.Change != "chg_start000000000000000001" {
+		t.Errorf("the place is not to be opened: %+v", c.start)
+	}
+	_ = log
+}
+
+// The preview's editor: its end puts the view's mark down and its text comes back.
+func TestRemotePeekEditor(t *testing.T) {
+	t.Parallel()
+	c, _, _ := peekDash(t, 120, 40)
+	peek := c.opt.Peek
+	var ended func(error) tea.Msg
+	c.opt.Peek = func(ctx context.Context, name string) (Options, func() error, error) {
+		o, cl, err := peek(ctx, name)
+		o.TempDir = t.TempDir()
+		o.RunEditor = func(path string, done func(error) tea.Msg) tea.Cmd {
+			ended = done
+			return func() tea.Msg { return nil }
+		}
+		return o, cl, err
+	}
+	c.dash.tab = tabAgent
+	peekPress(c, "k", "j", "e", "ctrl+e")
+	if ended == nil || !c.editorOpen {
+		t.Fatalf("editor run %v, open %v", ended != nil, c.editorOpen)
+	}
+	_, cmd := c.Update(ended(nil))
+	peekPump(c, cmd, 0)
+	if c.editorOpen {
+		t.Error("the mark stayed up")
+	}
+	if in := c.peek.m.input; in == nil || in.editing {
+		t.Errorf("the input did not come back: %+v", in)
+	}
+}
+
 // From R's management of the repositories, to the dashboard.
 func TestRemoteFromRepos(t *testing.T) {
 	t.Parallel()
