@@ -431,6 +431,8 @@ type reviewPlan struct {
 
 func (pl *reviewPlan) at() time.Time { return pl.now }
 
+func (pl *reviewPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenReview }
+
 // planReview checks pv before the transaction, reads the diff its lines are placed on and
 // makes the new operations' ids.
 func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview) (*reviewPlan, error) {

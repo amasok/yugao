@@ -3,10 +3,13 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -22,68 +25,213 @@ import (
 type approvalPlan interface {
 	build(ctx context.Context, tx ReadTx, by actor.Actor) ([]outbox.Op, opsState, error)
 	at() time.Time
+	// screen is the change and the kind (readmodel.Screen*) of the screen approved.
+	screen() (review.ChangeID, string)
 }
 
 // approvalCore is what signs an approval's operations and checks them: the store and the
-// key only the host has.
+// key only the host has, and git's branches the groups' contents' digests read (nil for
+// the sender, which approves nothing).
 type approvalCore struct {
 	store  Store
 	signer Signer
+	git    GroupGit
 }
 
 // core is p's approvalCore.
-func (p *Publish) core() approvalCore { return approvalCore{store: p.store, signer: p.signer} }
+func (p *Publish) core() approvalCore {
+	return approvalCore{store: p.store, signer: p.signer, git: p.git}
+}
 
-// queue approves pl in one transaction: its operations are built as the store and git are
-// now, check (when given) sees them, the change's held, failed and pending operations are
-// discarded (their approvals revoked), and the new ones go in signed.
+// queue approves pl alone in one transaction: refused with ErrInGroup while its screen
+// waits in a group (design-approve.md 4 章); else its operations are built as the store
+// and git are now, check (when given) sees them, the change's held, failed and pending
+// operations are discarded (their approvals revoked), the new ones go in signed, and an
+// item of a group approved before of the same screen is pointed at the new approval.
 func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
-	now := pl.at()
 	var ops []outbox.Op
 	err := a.store.Update(ctx, func(tx Tx) error {
-		built, s, err := pl.build(ctx, tx, by)
+		id, kind := pl.screen()
+		if err := inGroup(ctx, tx, a.git, id, kind); err != nil {
+			return err
+		}
+		var err error
+		if ops, err = a.queueIn(ctx, tx, by, pl, check); err != nil {
+			return err
+		}
+		if len(ops) == 0 {
+			return nil
+		}
+		return tx.ReapproveGroupItem(id, kind, ops[0].ApprovalID)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return ops, nil
+}
+
+// queueIn is the approval of pl in tx (queue's and queueGroup's): its operations built,
+// seen by check, the change's unfinished ones discarded, and the new ones signed and put.
+func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
+	now := pl.at()
+	built, s, err := pl.build(ctx, tx, by)
+	if err != nil {
+		return nil, err
+	}
+	if check != nil {
+		if err := check(tx, built); err != nil {
+			return nil, err
+		}
+	}
+	for _, o := range s.all {
+		if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
+			// Revoked first: should the transaction fail, the approval is held, not sent.
+			if err := a.signer.Revoke(o.ApprovalID); err != nil {
+				return nil, err
+			}
+			if err := o.Discard(now); err != nil {
+				return nil, err
+			}
+			if err := tx.UpdateOp(o); err != nil {
+				return nil, err
+			}
+		}
+	}
+	if d, ok := pl.(drafter); ok {
+		// The screen's choices of the drafts reach the store with the approval (drafts.go).
+		if err := d.settle(tx); err != nil {
+			return nil, err
+		}
+	}
+	ops := built
+	for i := range ops {
+		if ops[i].Signature, err = a.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
+			return nil, err
+		}
+	}
+	for _, o := range ops {
+		if err := tx.InsertOp(o); err != nil {
+			return nil, err
+		}
+	}
+	return ops, nil
+}
+
+// inGroup is ErrInGroup naming the group in which change id's screen of kind waits
+// (design-approve.md 4 章): an item of it neither excluded nor approved, in a group not
+// discarded, whose contents' digest is still the item's. nil when there is none (an item
+// excluded or changed does not hold the screen back).
+func inGroup(ctx context.Context, tx ReadTx, git GroupGit, id review.ChangeID, kind string) error {
+	live, err := tx.LiveGroupItemsFor(id)
+	if err != nil || len(live) == 0 {
+		return err
+	}
+	c, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	for _, it := range live {
+		if it.Kind != kind {
+			continue
+		}
+		gr, ok, err := tx.Group(it.GroupID)
 		if err != nil {
 			return err
 		}
-		if check != nil {
-			if err := check(tx, built); err != nil {
-				return err
-			}
+		if ok && !gr.Discarded() && groupDigestSame(ctx, tx, git, c, it) {
+			return review.InGroupError(gr.ID)
 		}
-		for _, o := range s.all {
-			if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
-				// Revoked first: should the transaction fail, the approval is held, not sent.
-				if err := a.signer.Revoke(o.ApprovalID); err != nil {
-					return err
+	}
+	return nil
+}
+
+// groupPlan is an item of a group's approval checked before its transaction: the screen's
+// change and kind, and either its plan (with check, the browser's) or link_pr's approval
+// (with record, the browser's).
+type groupPlan struct {
+	change review.ChangeID
+	kind   string
+	plan   approvalPlan
+	check  func(Tx, []outbox.Op) error
+	link   *linkApproval
+	record func(tx Tx, approvalID string, at time.Time) error
+}
+
+// queueGroup approves the items of group groupID at rev in one transaction
+// (design-approve.md 2.2): the group read again at rev (ErrGroupChanged when it moved or
+// was discarded); plans must be exactly the items the group's approval takes now (none
+// more, none less: ErrGroupChanged, naming the item when one is no longer taken); each
+// approved as alone (queueIn, or link_pr's store part), the items written approved with
+// their approvals, and the group's rev raised. Anything refused rolls all back: nothing is
+// approved. The operations queued are given, in the items' order.
+func (a approvalCore) queueGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan,
+	now time.Time) ([]outbox.Op, error) {
+	var all []outbox.Op
+	err := a.store.Update(ctx, func(tx Tx) error {
+		all = nil
+		gr, items, err := groupFor(tx, groupID, rev)
+		if err != nil {
+			return err
+		}
+		states, err := groupItemStates(ctx, tx, a.git, items)
+		if err != nil {
+			return err
+		}
+		approvable, _ := groupApprovable(items, states)
+		planOf := map[int]int{} // item n → index in plans
+		for i, gp := range plans {
+			j := slices.IndexFunc(items, func(it review.GroupItem) bool { return it.Change == gp.change && it.Kind == gp.kind })
+			if j < 0 {
+				return review.ErrGroupChanged
+			}
+			n := items[j].N
+			if !slices.Contains(approvable, n) {
+				return i18n.Errorf(tGroupItemAt, review.ErrGroupChanged, n)
+			}
+			if _, dup := planOf[n]; dup {
+				return review.ErrGroupChanged
+			}
+			planOf[n] = i
+		}
+		if len(approvable) == 0 {
+			return review.ErrGroupNothing
+		}
+		if len(planOf) != len(approvable) {
+			return review.ErrGroupChanged
+		}
+		ids := make([]string, len(approvable))
+		for k, n := range approvable {
+			gp := plans[planOf[n]]
+			if gp.link != nil {
+				if err := gp.link.apply(tx, by, now); err != nil {
+					return i18n.Errorf(tGroupItemAt, err, n)
 				}
-				if err := o.Discard(now); err != nil {
-					return err
+				if gp.record != nil {
+					if err := gp.record(tx, gp.link.approvalID, now); err != nil {
+						return i18n.Errorf(tGroupItemAt, err, n)
+					}
 				}
-				if err := tx.UpdateOp(o); err != nil {
-					return err
-				}
+				continue // link_pr's item has no operations ("")
 			}
-		}
-		if d, ok := pl.(drafter); ok {
-			// The screen's choices of the drafts reach the store with the approval (drafts.go).
-			if err := d.settle(tx); err != nil {
-				return err
+			ops, err := a.queueIn(ctx, tx, by, gp.plan, gp.check)
+			if err != nil {
+				return i18n.Errorf(tGroupItemAt, err, n)
 			}
-		}
-		ops = built
-		for i := range ops {
-			if ops[i].Signature, err = a.signer.Sign(outbox.SignedMessage(ops[i])); err != nil {
-				return err
+			if len(ops) == 0 {
+				return i18n.Errorf(tGroupItemAt, ErrChanged, n)
 			}
+			ids[k] = ops[0].ApprovalID
+			all = append(all, ops...)
 		}
-		for _, o := range ops {
-			if err := tx.InsertOp(o); err != nil {
-				return err
-			}
+		if err := tx.MarkGroupItemsApproved(gr.ID, approvable, ids, now); err != nil {
+			return err
 		}
-		return nil
+		return tx.BumpGroupRev(gr.ID)
 	})
-	return ops, err
+	if err != nil {
+		return nil, err
+	}
+	return all, nil
 }
 
 // errNotInApproval is an operation that is no longer among its approval's rows (moved out

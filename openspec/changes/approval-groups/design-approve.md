@@ -49,7 +49,8 @@ Tx のあとで、`link_pr` の件は今のとおり `SyncLinked` で取り込�
 ## 3. 外す・戻す・捨てる
 
 - **外す** (`Groups.Exclude(ctx, by, groupID, rev, n)`、`actor.OpExcludeGroupItem`: `user:tui`・`user:web` だけ): 件 n と同じ `label` の件をすべて外す (`excluded_at`・`excluded_by`)。承認した件は外せない (`ErrGroupApproved`)。組の `rev` を 1 増やす。
-- **戻す** (`Groups.Restore`、同じ op): 件 n と同じ `label` の件を戻す。戻した件の指紋が今と違えば `changed` のまま。`rev` を 1 増やす。
+- **戻す** (`Groups.Restore`、同じ op): 件 n と同じ `label` の件を戻す。戻した件の指紋が今と違えば `changed` のまま。`rev` を 1 増やす。同じ変更・種類・指紋の件がほかの生きている組で待っていれば `ErrInGroup`、戻すと生きている組が 50 を超えるなら `ErrGroupFull` で、何も書かない。
+- 外してある件を外す・戻してある件を戻すのは何もせず、`rev` も上げない。組を作る途中で承認が入った件は `ErrGroupApproved`。
 - **捨てる** (`Groups.Discard(ctx, by, groupID, rev)`、`actor.OpDiscardGroup`: 人だけ): 1 つの Tx で、組の `rev` が画面のときと同じかを確かめ、`waiting` の件 (Tx の中で中身の指紋が同じもの) のエージェントの案だけを捨てる: `edit_pr` は書き換えの案、`link_pr` は取り込みの案、`review_pr` はレビューの種類と送り方の案 (`Review.DiscardEdit`・`Sync.DiscardLinkProposal`・`Review.DiscardReviewProposal` の中身を Tx の中で呼べる形に分けて使う)。下書きは捨てない。ほかの件 (`changed`・`excluded`・`publish_pr`・`respond_pr`・`merge_pr`) は単独の承認待ちに戻るだけ。組に `discarded_at` を書く。
 - `rev` が違えば `ErrGroupChanged` で何もしない (確かめを出してから押すまでに人が外した・戻した、など)。エージェントが案を替えても `rev` は変わらないが、Tx の中で中身の指紋を比べるので、替えた件の案は捨てない。
 - 外す・戻す・捨てるのあと、web は進んでいる challenge を捨て、画面を作り直す。

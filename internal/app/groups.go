@@ -194,7 +194,7 @@ func (g *Groups) Create(ctx context.Context, by actor.Actor, in GroupInput) (rea
 			if mark, err := approvedMark(tx, id); err != nil {
 				return err
 			} else if mark != marks[i] {
-				return i18n.Errorf(tGroupItemAt, review.ErrGroupChanged, i+1)
+				return i18n.Errorf(tGroupItemAt, review.ErrGroupApproved, i+1)
 			}
 			items[i] = review.GroupItem{GroupID: gid, N: i + 1, Change: id, Kind: kind, Digest: d, HeadOID: c.HeadOID,
 				Label: in.Items[i].Label}
@@ -273,20 +273,64 @@ func (g *Groups) setExcluded(ctx context.Context, by actor.Actor, id string, rev
 		if items[i].Approved() {
 			return review.ErrGroupApproved
 		}
+		// Only the items not as asked already: excluding an excluded item, or restoring one
+		// restored, does nothing and leaves the rev.
 		var ns []int
 		for _, it := range items {
-			if it.Approved() {
+			if it.Approved() || it.Excluded() == on {
 				continue
 			}
 			if it.N == n || items[i].Label != "" && it.Label == items[i].Label {
 				ns = append(ns, it.N)
 			}
 		}
+		if len(ns) == 0 {
+			return nil
+		}
+		if !on {
+			if err := restorable(tx, gr.ID, items, ns); err != nil {
+				return err
+			}
+		}
 		if err := tx.SetGroupItemsExcluded(gr.ID, ns, by, now, on); err != nil {
 			return err
 		}
+		if !on {
+			// Restored, the group may be live again: the bound of live groups holds.
+			if live, err := tx.CountLiveGroups(); err != nil {
+				return err
+			} else if live > review.MaxLiveGroups {
+				return review.ErrGroupFull
+			}
+		}
 		return tx.BumpGroupRev(gr.ID)
 	})
+}
+
+// restorable refuses to restore items ns of group id when one of them would wait twice:
+// another group not discarded has an item of the same change and kind waiting on the
+// same contents (ErrInGroup naming that group, as Create refuses it).
+func restorable(tx ReadTx, id review.GroupID, items []review.GroupItem, ns []int) error {
+	for _, it := range items {
+		if !slices.Contains(ns, it.N) {
+			continue
+		}
+		live, err := tx.LiveGroupItemsFor(it.Change)
+		if err != nil {
+			return err
+		}
+		for _, o := range live {
+			if o.GroupID == id || o.Kind != it.Kind || o.Digest != it.Digest {
+				continue
+			}
+			if other, ok, err := tx.Group(o.GroupID); err != nil {
+				return err
+			} else if ok && !other.Discarded() {
+				return i18n.Errorf(tGroupItemAt, review.InGroupError(other.ID), it.N)
+			}
+		}
+	}
+	return nil
 }
 
 // Discard discards group id at rev (design-approve.md 3 章): in one transaction the
@@ -304,7 +348,7 @@ func (g *Groups) Discard(ctx context.Context, by actor.Actor, id string, rev int
 		if err != nil {
 			return err
 		}
-		states, _, err := g.itemStates(ctx, tx, items)
+		states, err := groupItemStates(ctx, tx, g.git, items)
 		if err != nil {
 			return err
 		}
@@ -331,22 +375,22 @@ func (g *Groups) Discard(ctx context.Context, by actor.Actor, id string, rev int
 	})
 }
 
-// itemStates are the states of items judged in tx (design-approve.md 1 章: on the store's
-// gates and the contents' digest), and repo_meta's owner/name.
-func (g *Groups) itemStates(ctx context.Context, tx ReadTx, items []review.GroupItem) ([]review.GroupItemState, string, error) {
+// groupItemStates are the states of items judged in tx (design-approve.md 1 章: on the
+// store's gates and the contents' digest, read with git).
+func groupItemStates(ctx context.Context, tx ReadTx, git GroupGit, items []review.GroupItem) ([]review.GroupItemState, error) {
 	m, _, err := tx.RepoMeta()
 	if err != nil {
-		return nil, "", err
+		return nil, err
 	}
-	same := digestSame(ctx, tx, g.git)
+	same := digestSame(ctx, tx, git)
 	others := map[review.ChangeID]otherSeen{}
 	out := make([]review.GroupItemState, len(items))
 	for i, it := range items {
 		if out[i], err = otherItemState(tx, it, m.Repo(), others, same); err != nil {
-			return nil, "", err
+			return nil, err
 		}
 	}
-	return out, m.Repo(), nil
+	return out, nil
 }
 
 // Screen is group id as its screen shows it (design-approve.md 1 章, design-ui.md 1.2):
@@ -371,7 +415,7 @@ func (g *Groups) Screen(ctx context.Context, id string) (readmodel.GroupScreen, 
 		if err != nil {
 			return err
 		}
-		states, _, err := g.itemStates(ctx, tx, items)
+		states, err := groupItemStates(ctx, tx, g.git, items)
 		if err != nil {
 			return err
 		}

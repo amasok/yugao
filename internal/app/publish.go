@@ -779,6 +779,8 @@ func (pl *publishPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]
 
 func (pl *publishPlan) at() time.Time { return pl.now }
 
+func (pl *publishPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenPublish }
+
 // tokenChars are the marker's characters.
 const tokenChars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789"
 

@@ -396,6 +396,8 @@ type mergePlan struct {
 
 func (pl *mergePlan) at() time.Time { return pl.now }
 
+func (pl *mergePlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenMerge }
+
 // planMerge checks pv before the transaction and makes the new operation's ids.
 func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*mergePlan, error) {
 	if !outbox.ValidMethod(pv.Method) || !pv.Allows(pv.Method) {

@@ -129,7 +129,7 @@ var (
 	tInGroup         = i18n.New("この画面は組で承認を待っています。組の画面で承認してください", "this screen awaits approval in a group; approve it on the group's screen")
 	tInGroupAt       = i18n.New("%w (組 %s)", "%w (group %s)")
 	tGroupChanged    = i18n.New("組が画面を作ったときと変わりました。読み直してください", "the group changed since its screen was made; read it again")
-	tGroupApproved   = i18n.New("承認した件は外せません", "an approved item cannot be excluded")
+	tGroupApproved   = i18n.New("承認した件です (外せず、組にも入れられません)", "the item was approved: it cannot be excluded nor put in a group")
 	tGroupNothing    = i18n.New("承認できる件がありません", "there is no item to approve")
 	tGroupFull       = i18n.New("承認を待つ組は %d までです。要らない組を捨ててください", "at most %d groups may await approval; discard the ones not needed")
 	tBadRationale    = i18n.New("理由が正しくありません", "the rationale is not valid")
