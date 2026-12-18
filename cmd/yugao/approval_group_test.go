@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"reflect"
 	"strings"
-	"syscall"
 	"testing"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
@@ -113,14 +112,19 @@ func TestApprovalGroupCLIAndMCP(t *testing.T) {
 		t.Fatal(err)
 	}
 	fifo := filepath.Join(dir, "fifo.json")
-	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+	hasFIFO, err := mkfifo(fifo)
+	if err != nil {
 		t.Fatal(err)
 	}
-	for _, args := range [][]string{
-		{"--file", big}, {"--file", fifo}, {"--file", link}, {"--file", dir},
+	refused := [][]string{
+		{"--file", big}, {"--file", link}, {"--file", dir},
 		{"--file", write("extra.json", `{"items": [], "by": "user:tui"}`)},
 		{"--file", write("two.json", `{"items": []} {}`)}, {},
-	} {
+	}
+	if hasFIFO {
+		refused = append(refused, []string{"--file", fifo})
+	}
+	for _, args := range refused {
 		out, err := cliText(append([]string{"approval", "group"}, args...)...)
 		if cli.ExitCode(err) != 2 || strings.Contains(out, dir) {
 			t.Errorf("%v: exit %d %q", args, cli.ExitCode(err), out)
