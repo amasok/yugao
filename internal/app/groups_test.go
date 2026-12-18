@@ -265,3 +265,19 @@ func TestGroupDiscard(t *testing.T) {
 		t.Errorf("the changed proposal was thrown away")
 	}
 }
+
+// review_pr's proposal put again with the same values is another proposal: when it was
+// put decides whether the screen uses it (proposalView's SentAfter), so the digest moves.
+func TestGroupDigestReviewProposedAgain(t *testing.T) {
+	t.Parallel()
+	w, id, _ := drafted(t)
+	w.change = id
+	in := ProposeReviewInput{Event: review.EventRequestChanges, Reason: "r"}
+	w.propose(t, id, in)
+	d0 := w.digest(t, readmodel.ScreenReview)
+	w.clock.add(time.Minute)
+	w.propose(t, id, in)
+	if w.digest(t, readmodel.ScreenReview) == d0 {
+		t.Errorf("the proposal put again kept the digest")
+	}
+}

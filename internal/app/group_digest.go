@@ -101,7 +101,8 @@ func groupMaterials(tx ReadTx, c review.Change, kind string) ([]any, error) {
 			return nil, err
 		}
 		if ok {
-			prop = []any{p.Event, p.SendMode, digestOf(p.Reason), string(p.ProposedBy), p.HeadOID}
+			// When it was put decides whether the screen uses it (proposalView's SentAfter).
+			prop = []any{p.Event, p.SendMode, digestOf(p.Reason), string(p.ProposedBy), p.HeadOID, digestTime(p.ProposedAt)}
 		}
 		drafts, err := groupDrafts(tx, c)
 		if err != nil {
@@ -133,9 +134,9 @@ func groupMaterials(tx ReadTx, c review.Change, kind string) ([]any, error) {
 }
 
 // groupDrafts are change c's drafts to GitHub (the replies, the conversation's comments
-// and the line drafts of a review): each one's thread, id, body's SHA-256, writer, whether
-// it is an agent's proposal and its thread's place; then the threads to resolve on
-// sending. Whether the user picked a draft is the user's choice: not in it.
+// and the line drafts of a review): each one's thread, id, body's SHA-256, writer and its
+// thread's place; then the threads to resolve on sending. Whether the user picked a draft
+// (and so whether it is still a proposal) is the user's choice: not in it.
 func groupDrafts(tx ReadTx, c review.Change) ([]any, error) {
 	ths, err := tx.Threads(c.ID)
 	if err != nil {
@@ -173,7 +174,7 @@ func groupDrafts(tx ReadTx, c review.Change) ([]any, error) {
 			a := th.Anchor
 			place = []any{a.Path, string(a.Side), a.StartLine, a.Line, a.CommitOID}
 		}
-		out = append(out, []any{string(r.ThreadID), r.ID, digestOf(r.Body), string(r.WrittenBy), r.IsProposal(), place})
+		out = append(out, []any{string(r.ThreadID), r.ID, digestOf(r.Body), string(r.WrittenBy), place})
 	}
 	if resolves == nil {
 		resolves = []string{}
