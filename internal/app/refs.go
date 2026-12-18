@@ -2,6 +2,8 @@ package app
 
 import (
 	"context"
+	"maps"
+	"slices"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -48,4 +50,21 @@ func (r *Review) SetRefs(ctx context.Context, by actor.Actor, changeRef string, 
 		return review.Change{}, err
 	}
 	return out, nil
+}
+
+// RefsInputOf is an agent's keys (the MCP tool's refs, the CLI's --set and --unset) as
+// SetRefs takes them (design.md 7.1): "" takes a key away, any other value puts it. The
+// edits are in the keys' order, so that which key an error is about never hangs on a
+// map's order.
+func RefsInputOf(m map[string]string) review.RefsInput {
+	keys := slices.Sorted(maps.Keys(m))
+	in := make(review.RefsInput, 0, len(keys))
+	for _, k := range keys {
+		if v := m[k]; v == "" {
+			in = append(in, review.RefEdit{Key: k, Op: review.RefUnset})
+		} else {
+			in = append(in, review.RefEdit{Key: k, Op: review.RefSet, Value: v})
+		}
+	}
+	return in
 }

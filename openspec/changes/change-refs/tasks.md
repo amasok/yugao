@@ -40,8 +40,8 @@
 
 ## 4. MCP と CLI の口 (段階 1 のあと)
 
-- [ ] 4.1 `internal/mcpserver/tools.go`: `set_change_refs` (`SetRefsInput{Repo, Change string; Refs map[string]string}`。write。`s.face(ctx, in.Repo, Target{Change: in.Change}, true)`。キーの順に `RefsInput` へ (`""` は `RefUnset`)。説明は design.md 7.1。結果は `Query.Summary` の `{"change": ChangeSummary}`)。道具の名前の一覧 (`ToolNames`・`ToolNamesFor`)、`guides.go`、instructions、`testdata/repos_off.golden.json`・`names_off.golden.json` など道具の数を見るテスト
-- [ ] 4.2 `internal/cli/review.go`: `reviewRefs` (`yugao review refs [<change>] [--set k=v]... [--unset k]... [--json]`。`StringArray`、最初の `=` で分ける、どちらも無い・同じキー 2 回・`=` が無いは 2。`--json` は MCP と同じ形)。`Long`・`Example`
-- [ ] 4.3 文書: `docs/cli.md`・`docs/mcp.md`・`docs/agents.md` (参照を付ける例、人の値は変えられない、値の形、URL にトークンを入れない) と英語版。`status --json`・`review show --json` の欄の説明に `refs`・`refs_by`。`CLAUDE.md` の `internal/mcpserver` の行 (道具 27、`repos` があれば 28)
-- [ ] 4.4 テスト: CLI と MCP で同じ形・欄が無い / `""` / 値の区別・`refs` が無い・空・17 個・null や数の値 (引数のエラー)・`--set` の値に `=`・`,` が入る・`--set k=` は 2・形の違う値でエラーに値が無い・人の値と人が空にしたキーで断られる (それぞれの誤り、`refs_by` だけが出る)・閉じた変更と取ってきていない PR の変更でも結果が返る (git を読まない)・書き込みの回数に数える・`--tool-prefix` の名前・`repos` があるときの `repo` と bare の形
+- [x] 4.1 `internal/mcpserver/tools.go`: `set_change_refs` (`SetRefsInput{Repo, Change string; Refs map[string]string}`。write。`s.face(ctx, in.Repo, Target{Change: in.Change}, true)`。キーの順に `RefsInput` へ (`""` は `RefUnset`)。説明は design.md 7.1。結果は `Query.Summary` の `{"change": ChangeSummary}`)。道具の名前の一覧 (`ToolNames`・`ToolNamesFor`)、`guides.go`、instructions、`testdata/repos_off.golden.json`・`names_off.golden.json` など道具の数を見るテスト
+- [x] 4.2 `internal/cli/review.go`: `reviewRefs` (`yugao review refs [<change>] [--set k=v]... [--unset k]... [--json]`。`StringArray`、最初の `=` で分ける、どちらも無い・同じキー 2 回・`=` が無いは 2。`--json` は MCP と同じ形)。`Long`・`Example`
+- [x] 4.3 文書: `docs/cli.md`・`docs/mcp.md`・`docs/agents.md` (参照を付ける例、人の値は変えられない、値の形、URL にトークンを入れない) と英語版。`status --json`・`review show --json` の欄の説明に `refs`・`refs_by`。`CLAUDE.md` の `internal/mcpserver` の行 (道具 27、`repos` があれば 28)
+- [x] 4.4 テスト: CLI と MCP で同じ形・欄が無い / `""` / 値の区別・`refs` が無い・空・17 個・null や数の値 (引数のエラー)・`--set` の値に `=`・`,` が入る・`--set k=` は 2・形の違う値でエラーに値が無い・人の値と人が空にしたキーで断られる (それぞれの誤り、`refs_by` だけが出る)・閉じた変更と取ってきていない PR の変更でも結果が返る (git を読まない)・書き込みの回数に数える・`--tool-prefix` の名前・`repos` があるときの `repo` と bare の形
 - [ ] 4.5 archive (`yugao-coder.md` の 6.)。最後に取り込む段階で行う

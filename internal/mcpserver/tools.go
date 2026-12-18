@@ -7,6 +7,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/google/jsonschema-go/jsonschema"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/app"
@@ -205,13 +206,30 @@ type FinishRequestInput struct {
 	Commit  string `json:"commit,omitempty" jsonschema:"修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする"`
 }
 
+// SetRefsInput is set_change_refs' input (#216, openspec/changes/change-refs design.md
+// 7.1): the change and the keys to put ("" takes one away). Keys not in refs are left as
+// they are. It takes no writer: the server is.
+type SetRefsInput struct {
+	RepoArg
+	Change string            `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+	Refs   map[string]string `json:"refs" jsonschema:"付ける参照 {キー: 値} (1〜16 個)。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白と制御文字の無い 200 字まで (URL も可)。値 \"\" はそのキーを外す。欄の無いキーは触らない"`
+}
+
+// fixInputSchema bounds refs (design.md 7.1): up to MaxRefEdits keys in the schema; the
+// keys' form is checked by the use case, so that an error never quotes a key.
+func (SetRefsInput) fixInputSchema(s *jsonschema.Schema) {
+	if p := s.Properties["refs"]; p != nil {
+		p.MaxProperties = new(review.MaxRefEdits)
+	}
+}
+
 // ToolNames are the tools, in the order they are added, when [mcp] repos is empty.
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
-	"list_events",
+	"list_events", "set_change_refs",
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):
@@ -404,6 +422,13 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"受け取ったあなただけが、作業中の間だけ終えられる。ユーザーが取り消した頼みごとは断る。受け入れ・承認・送るのはユーザーだけ。"},
 		true, s.finishRequest)
 	s.addEvents(srv)
+	addTool(s, srv, &mcp.Tool{Name: "set_change_refs", Annotations: write,
+		Description: "変更に外の参照 (照合の鍵。例: prj=prj-security、asana=https://app.asana.com/0/1/2) を付ける・外す。GitHub には送らない。" +
+			"refs は {キー: 値} の 1〜16 個。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白と制御文字の無い 200 字まで (URL も可。URL にトークンを入れない)。" +
+			"値 \"\" はそのキーを外し、refs に無いキーは触らない。1 つの変更に 8 つまで。" +
+			"refs_by が user のキー (ユーザーが付けた・空にしたもの) は変えられず、呼び出し全体を断る (同じ値なら何もしない)。どれか 1 つが断られると、何も書かない。" +
+			"閉じた変更・ほかの人の PR の変更にも付く。返すのは {change} (refs・refs_by つき)。"},
+		true, s.setChangeRefs)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
@@ -466,6 +491,24 @@ func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in Propos
 	}
 	d, err := f.Agent.Query.Detail(ctx, by, string(c.ID))
 	return readmodel.ProposeResult{Change: d}, err
+}
+
+// setChangeRefs puts or takes away the change's references outside (#216,
+// openspec/changes/change-refs design.md 7.1). The writer is the server's (by), never the
+// input's. The result is read without git, so a closed change or a pull request not
+// fetched still answers.
+func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsInput) (readmodel.RefsResult, error) {
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
+	if err != nil {
+		return readmodel.RefsResult{}, err
+	}
+	defer release()
+	c, err := f.Agent.Review.SetRefs(ctx, by, in.Change, app.RefsInputOf(in.Refs))
+	if err != nil {
+		return readmodel.RefsResult{}, err
+	}
+	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
+	return readmodel.RefsResult{Change: sum}, err
 }
 
 // proposeReview puts or takes away the agent's proposal of the review (design.md 7 章):

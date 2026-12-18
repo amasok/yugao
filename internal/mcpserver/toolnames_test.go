@@ -76,8 +76,8 @@ func TestNamesAreRegistered(t *testing.T) {
 	if !slices.Equal(have, want) {
 		t.Errorf("registered %v, names() %v", have, want)
 	}
-	if len(want) != 28 {
-		t.Errorf("names() = %d names, want 27 tools and 1 prompt", len(want))
+	if len(want) != 29 {
+		t.Errorf("names() = %d names, want 28 tools and 1 prompt", len(want))
 	}
 }
 

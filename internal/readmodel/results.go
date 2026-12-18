@@ -43,6 +43,13 @@ type ProposeResult struct {
 	Change ChangeDetail `json:"change"`
 }
 
+// RefsResult is the result of set_change_refs (review refs; #216,
+// openspec/changes/change-refs design.md 7 章): the change as a list shows it, with its
+// refs and refs_by.
+type RefsResult struct {
+	Change ChangeSummary `json:"change"`
+}
+
 // RequestResult is the result of request_review (review request).
 type RequestResult struct {
 	Change     ChangeSummary   `json:"change"`
