@@ -86,6 +86,13 @@ type Options struct {
 	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
 	// openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4). "" none.
 	LocalBase, LocalBaseMark string
+	// InputKeys are the keys [keys] sets for the inputs' actions (settings.KeyBindings:
+	// only the actions written; nil none), over settings.DefaultInputKeys
+	// (openspec/changes/input-keys design.md 4 章).
+	InputKeys map[string][]string
+	// StartNotes are said on the status line when the screen opens, after LocalBase
+	// (InputKeyNotes; design.md 3.1). Given to the first screen only.
+	StartNotes []string
 	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
@@ -94,8 +101,11 @@ type Options struct {
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
 // same model.
 type Model struct {
-	opt    Options
-	lang   i18n.Lang // opt.Lang: the language the screens are written in
+	opt  Options
+	lang i18n.Lang // opt.Lang: the language the screens are written in
+	// inKeys are the keys of the inputs' actions (opt.InputKeys over the defaults,
+	// input_keys.go).
+	inKeys inputKeyTable
 	ctx    context.Context
 	width  int
 	height int
@@ -207,8 +217,9 @@ func New(ctx context.Context, opt Options) *Model {
 	}
 	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}},
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, oview: newOverviewView(), dview: newDiffView(), pview: &previewView{}, mdr: mdr}
-	if opt.LocalBase != "" {
-		m.setStatus(opt.LocalBase)
+	m.inKeys = newInputKeys(opt.InputKeys)
+	if s := withStartNotes(opt.Lang, opt.LocalBase, opt.StartNotes); s != "" {
+		m.setStatus(s)
 	}
 	return m
 }

@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
 )
@@ -514,7 +515,8 @@ func (m *Model) render() string {
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
 	// R7: the keys that work anywhere, the vim motions, then the screen's keys and marks.
-	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.In(m.lang))
+	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.F(m.lang,
+		m.keyOrDash(settings.InputSave), m.keyOrDash(settings.InputEditor), m.keyOrDash(settings.InputPreview)))
 	vim := texts(m.lang, tHelpVimMove, tHelpVimJump, tHelpVimDiff)
 	screen := v.help(m)
 	if _, ok := v.(agentView); ok {

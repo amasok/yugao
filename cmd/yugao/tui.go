@@ -3,6 +3,7 @@ package main
 import (
 	"context"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strconv"
@@ -22,6 +23,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tui"
 	"github.com/amasok/yugao/internal/webui"
@@ -177,13 +179,13 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	if err := tuiInside(start, place); err != nil {
 		return err
 	}
+	cfg, inputKeys, err := tuiSettings(e)
+	if err != nil {
+		return err
+	}
 	// Before opening (making) the store: without a terminal, say what to do instead.
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
 		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
-	}
-	cfg, err := config.Load(e)
-	if err != nil {
-		return err
 	}
 	// before the TUI takes the terminal
 	// [ui] editor is empty when config.toml can be written by someone else
@@ -200,6 +202,10 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
 		Registrar: webui.Registrar{Lang: lang}, OpenURL: func(u string) error { return browser.OpenLoopback(e, u) }}
 	theme.start = start
+	// [keys]: every screen's inputs; the notes only on the first screen (input-keys
+	// design.md 3.1).
+	theme.inputKeys = inputKeys
+	notes := tui.InputKeyNotes(lang, inputKeys)
 	// The settings' reviewers are offered (not picked) on the confirmation screens
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
@@ -210,7 +216,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 		if err != nil {
 			return err
 		}
-		return runCross(ctx, cs, place, theme, nil, settings...)
+		return runCross(ctx, cs, place, theme, nil, notes, settings...)
 	}
 	// Inside a repository: its screen made in dir as before, run behind its screen 2
 	// (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md 1 章).
@@ -223,10 +229,27 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 	if err != nil {
 		// Its folder may not be read as an entry (a link, another user's, a form not
 		// known): its screen as before.
-		return tui.Run(ctx, repoOptions(s, theme))
+		o := repoOptions(s, theme)
+		o.StartNotes = notes
+		return tui.Run(ctx, o)
 	}
 	here := &tui.HereRepo{Key: cs.HereKey(), Options: repoOptions(s, theme), Registered: cs.HereRegistered}
-	return runCross(ctx, cs, place, theme, here, settings...)
+	return runCross(ctx, cs, place, theme, here, notes, settings...)
+}
+
+// tuiSettings reads config.toml for the TUI, with the keys [keys] sets for the inputs: a
+// mistake in [keys] stops the TUI before it opens (openspec/changes/input-keys design.md
+// 2 章), the other entry points not reading it.
+func tuiSettings(e env.Env) (settings.Config, map[string][]string, error) {
+	cfg, err := config.Load(e)
+	if err != nil {
+		return cfg, nil, err
+	}
+	keys, err := cfg.KeyBindings()
+	if err != nil {
+		return cfg, nil, fmt.Errorf("%s: %w", config.FilePath(e), err)
+	}
+	return cfg, keys, nil
 }
 
 // repoOptions are the TUI's options on a repository's services.
@@ -246,6 +269,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		EditorRefused:  theme.editorRefused,
 		Theme:          theme.theme,
 		Colors:         tui.ColorsFor(theme.theme, theme.env),
+		InputKeys:      theme.inputKeys,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -277,12 +301,15 @@ type screenOptions struct {
 	web           tui.WebKeys // (without the passkeys' file: each screen gives its own)
 	ghq           wire.Option // [ghq] (nil: the defaults)
 	start         tui.StartAt // what `yugao tui` was pointed at (the view's, runCross)
+	// inputKeys are the keys [keys] sets for the inputs (settings.KeyBindings; nil none).
+	inputKeys map[string][]string
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5); here is the
-// repository the TUI started in (nil: none; cross-repo-first design-inrepo.md).
-func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, extra ...wire.Option) error {
+// repository the TUI started in (nil: none; cross-repo-first design-inrepo.md); notes are
+// the notes of [keys] to say when it opens (tui.InputKeyNotes).
+func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, notes []string, extra ...wire.Option) error {
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	opt := tui.CrossOptions{
@@ -301,6 +328,8 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		StartMine:      mineFunc(cs, theme, extra...),
 		Stamp:          cs.Stamp,
 		Start:          theme.start,
+		InputKeys:      theme.inputKeys,
+		StartNotes:     notes,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross
@@ -458,7 +487,8 @@ func peekFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option)
 		if err != nil {
 			return fail(err)
 		}
-		o := tui.Options{Lang: theme.lang, Theme: theme.theme, RunEditor: editorRunner(theme.editor, theme.env), EditorRefused: theme.editorRefused}
+		o := tui.Options{Lang: theme.lang, Theme: theme.theme, RunEditor: editorRunner(theme.editor, theme.env), EditorRefused: theme.editorRefused,
+			InputKeys: theme.inputKeys}
 		if s.Review != nil {
 			o.Review = s.Review
 		}

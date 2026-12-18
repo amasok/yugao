@@ -83,6 +83,9 @@ func (c *CrossModel) startDue() tea.Cmd {
 	if c.inner != nil || c.opening != "" || c.waitIn != nil || c.page != pageDash || c.dash == nil {
 		// Left for another screen meanwhile: the user chose.
 		c.start = nil
+		if c.inner == nil {
+			c.notesIn = false // (the view's line was seen)
+		}
 		return nil
 	}
 	if !c.settled() {
