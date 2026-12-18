@@ -211,6 +211,48 @@ func TestApproveAloneInGroup(t *testing.T) {
 	g.approveEdit(t) // changed: not held back
 }
 
+// An item whose change has a held approval, and a later item refused: the group's
+// transaction rolls back and the held approval is not revoked (the key's revocations are
+// made only once every item passed); approved, it is.
+func TestApproveGroupRevokesOnlyWhenAllPass(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w, id, _ := drafted(t)
+	w.published(t)
+	w.syncPR(t)
+	w.proposeAdding(t, pubAgent, "Refs: x")
+	w.approveEdit(t)
+	held := w.query1(t, `SELECT approval_id FROM outbox WHERE kind = 'update_pr'`)
+	w.pubFix.exec(t, `UPDATE outbox SET payload = replace(payload, 'Refs: x', 'Refs: y') WHERE kind = 'update_pr'`)
+	w.send(t)
+	if w.editState(t) != "held" {
+		t.Fatalf("state %s", w.editState(t))
+	}
+	out, err := w.review.WithGroups(w.groups()).GroupApprovals(ctx, pubAgent, GroupInput{Items: []review.GroupItemIn{
+		{Change: w.change, Kind: readmodel.ScreenEdit}, {Change: id, Kind: readmodel.ScreenReview}}})
+	if err != nil {
+		t.Fatalf("group: %v", err)
+	}
+	epv, rpv := w.prepareEdit(t), w.reviewPicked(t, id)
+	bad := rpv
+	bad.Number++ // not the link's: the review's build refuses it in the transaction
+	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, bad}); err == nil {
+		t.Fatal("approved")
+	}
+	if r, _ := w.signer.Revoked(held); r {
+		t.Fatal("the held approval was revoked by a group's approval that rolled back")
+	}
+	if w.editState(t) != "held" {
+		t.Errorf("state %s", w.editState(t))
+	}
+	if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, rpv}); err != nil {
+		t.Fatalf("approve: %v", err)
+	}
+	if r, _ := w.signer.Revoked(held); !r {
+		t.Error("the held approval was not revoked when the group was approved")
+	}
+}
+
 // Excluding an excluded item and restoring a restored one do nothing (the rev stays).
 func TestGroupExcludeTwiceKeepsRev(t *testing.T) {
 	t.Parallel()

@@ -24,10 +24,10 @@ import (
 // as each approval's are; the changes of link_pr's items are synced after the transaction,
 // and a sync that fails is a *LinkedSyncError (the approval stands).
 func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any) ([]outbox.Op, error) {
-	if err := groupMay(by, previews); err != nil {
+	if err := refuseWebApprove(by); err != nil {
 		return nil, err
 	}
-	if err := refuseWebApprove(by); err != nil {
+	if err := groupMay(by, previews); err != nil {
 		return nil, err
 	}
 	plans := make([]groupPlan, len(previews))
@@ -43,7 +43,7 @@ func (p *Publish) ApproveGroup(ctx context.Context, by actor.Actor, groupID stri
 			if err != nil {
 				return nil, err
 			}
-			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, link: l}
+			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l}
 			continue
 		}
 		sp, err := p.planOf(ctx, preview)
@@ -87,8 +87,8 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 			if err != nil {
 				return nil, sinceProof(err)
 			}
-			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, link: l,
-				record: webLinkRecord(proof, scope, item, rec)}
+			plans[i] = groupPlan{change: l.id, kind: readmodel.ScreenLink, linkAp: l,
+				record: webLinkRecord(proof, scope, item, rec), web: true}
 			continue
 		}
 		sp, err := p.planOf(ctx, preview)
@@ -100,13 +100,10 @@ func (p *Publish) ApproveVerifiedGroup(ctx context.Context, by actor.Actor, grou
 			return nil, err
 		}
 		id, kind := sp.plan.screen()
-		plans[i] = groupPlan{change: id, kind: kind, plan: sp.plan, check: webCheck(proof, scope, item, rec, sp.plan.at())}
+		plans[i] = groupPlan{change: id, kind: kind, plan: sp.plan, check: webCheck(proof, scope, item, rec, sp.plan.at()),
+			web: true}
 	}
-	ops, err := p.approveGroup(ctx, by, groupID, rev, plans)
-	if le := (*LinkedSyncError)(nil); !errors.As(err, &le) {
-		err = sinceProof(err)
-	}
-	return ops, err
+	return p.approveGroup(ctx, by, groupID, rev, plans)
 }
 
 // groupMay checks the writer may approve every screen of previews, and that they are 1 to
@@ -139,11 +136,11 @@ func (p *Publish) approveGroup(ctx context.Context, by actor.Actor, groupID stri
 	}
 	var first error
 	for _, gp := range plans {
-		if gp.link == nil {
+		if gp.linkAp == nil {
 			continue
 		}
-		gp.link.done()
-		if _, err := p.sync.syncLinked(ctx, by, gp.link.id); err != nil && first == nil {
+		gp.linkAp.done()
+		if _, err := p.sync.syncLinked(ctx, by, gp.linkAp.id); err != nil && first == nil {
 			first = err
 			if le := (*LinkedSyncError)(nil); !errors.As(err, &le) {
 				first = &LinkedSyncError{Err: err}

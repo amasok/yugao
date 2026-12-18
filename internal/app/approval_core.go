@@ -56,7 +56,7 @@ func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan
 			return err
 		}
 		var err error
-		if ops, err = a.queueIn(ctx, tx, by, pl, check); err != nil {
+		if ops, err = a.queueIn(ctx, tx, by, pl, check, a.signer.Revoke); err != nil {
 			return err
 		}
 		if len(ops) == 0 {
@@ -71,8 +71,10 @@ func (a approvalCore) queue(ctx context.Context, by actor.Actor, pl approvalPlan
 }
 
 // queueIn is the approval of pl in tx (queue's and queueGroup's): its operations built,
-// seen by check, the change's unfinished ones discarded, and the new ones signed and put.
-func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error) ([]outbox.Op, error) {
+// seen by check, the change's unfinished ones discarded (their approvals given to revoke),
+// and the new ones signed and put.
+func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl approvalPlan, check func(Tx, []outbox.Op) error,
+	revoke func(approvalID string) error) ([]outbox.Op, error) {
 	now := pl.at()
 	built, s, err := pl.build(ctx, tx, by)
 	if err != nil {
@@ -86,7 +88,7 @@ func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl app
 	for _, o := range s.all {
 		if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
 			// Revoked first: should the transaction fail, the approval is held, not sent.
-			if err := a.signer.Revoke(o.ApprovalID); err != nil {
+			if err := revoke(o.ApprovalID); err != nil {
 				return nil, err
 			}
 			if err := o.Discard(now); err != nil {
@@ -153,8 +155,17 @@ type groupPlan struct {
 	kind   string
 	plan   approvalPlan
 	check  func(Tx, []outbox.Op) error
-	link   *linkApproval
+	linkAp *linkApproval
 	record func(tx Tx, approvalID string, at time.Time) error
+	web    bool // approved with a passkey's proof: a change found is one since the proof
+}
+
+// fail is err of item n: ErrChanged is ErrChangedSinceProof in the browser.
+func (gp groupPlan) fail(err error, n int) error {
+	if gp.web {
+		err = sinceProof(err)
+	}
+	return i18n.Errorf(tGroupItemAt, err, n)
 }
 
 // queueGroup approves the items of group groupID at rev in one transaction
@@ -163,7 +174,9 @@ type groupPlan struct {
 // more, none less: ErrGroupChanged, naming the item when one is no longer taken); each
 // approved as alone (queueIn, or link_pr's store part), the items written approved with
 // their approvals, and the group's rev raised. Anything refused rolls all back: nothing is
-// approved. The operations queued are given, in the items' order.
+// approved. The approvals the items' approvals discard are revoked last, once every item
+// passed (the key's revocations are not rolled back with the transaction). The operations
+// queued are given, in the items' order.
 func (a approvalCore) queueGroup(ctx context.Context, by actor.Actor, groupID string, rev int, plans []groupPlan,
 	now time.Time) ([]outbox.Op, error) {
 	var all []outbox.Op
@@ -200,22 +213,27 @@ func (a approvalCore) queueGroup(ctx context.Context, by actor.Actor, groupID st
 			return review.ErrGroupChanged
 		}
 		ids := make([]string, len(approvable))
+		var revoked []string
+		later := func(id string) error {
+			revoked = append(revoked, id)
+			return nil
+		}
 		for k, n := range approvable {
 			gp := plans[planOf[n]]
-			if gp.link != nil {
-				if err := gp.link.apply(tx, by, now); err != nil {
-					return i18n.Errorf(tGroupItemAt, err, n)
+			if gp.linkAp != nil {
+				if err := gp.linkAp.apply(tx, by, now); err != nil {
+					return gp.fail(err, n)
 				}
 				if gp.record != nil {
-					if err := gp.record(tx, gp.link.approvalID, now); err != nil {
-						return i18n.Errorf(tGroupItemAt, err, n)
+					if err := gp.record(tx, gp.linkAp.approvalID, now); err != nil {
+						return gp.fail(err, n)
 					}
 				}
 				continue // link_pr's item has no operations ("")
 			}
-			ops, err := a.queueIn(ctx, tx, by, gp.plan, gp.check)
+			ops, err := a.queueIn(ctx, tx, by, gp.plan, gp.check, later)
 			if err != nil {
-				return i18n.Errorf(tGroupItemAt, err, n)
+				return gp.fail(err, n)
 			}
 			if len(ops) == 0 {
 				return i18n.Errorf(tGroupItemAt, ErrChanged, n)
@@ -226,7 +244,17 @@ func (a approvalCore) queueGroup(ctx context.Context, by actor.Actor, groupID st
 		if err := tx.MarkGroupItemsApproved(gr.ID, approvable, ids, now); err != nil {
 			return err
 		}
-		return tx.BumpGroupRev(gr.ID)
+		if err := tx.BumpGroupRev(gr.ID); err != nil {
+			return err
+		}
+		// Revoked before the commit: should it fail, the approvals discarded are held, not
+		// sent (as queue's).
+		for _, id := range revoked {
+			if err := a.signer.Revoke(id); err != nil {
+				return err
+			}
+		}
+		return nil
 	})
 	if err != nil {
 		return nil, err

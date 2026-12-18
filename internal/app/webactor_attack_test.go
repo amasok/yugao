@@ -19,6 +19,8 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// The browser's own (openspec/changes/archive/2026-12-07-web-approval design.md 4 章): binding a
 		// screen, and approving with the passkey's proof (user:web only).
 		"ApprovalDigests": true, "ApproveVerified": true,
+		// A group approved with the passkey's proof (#213 design-approve.md 2.3).
+		"ApproveVerifiedGroup": true,
 		// The browser's list: the screens made by Prepare* (design.md 4.1).
 		"WebScreens": true, "WebScreenAgain": true, "WebScreenPicked": true,
 		// The screen link_pr, read for the browser's approval (openspec/changes/archive/2026-12-15-link-own-pr

@@ -14,9 +14,10 @@ import (
 // Sync.link signs a change's link to a pull request (internal/app/sync_link.go): the link
 // a sync, a fast-forward and the replies trust. It is called by the user's L (LinkPR), N
 // and the cross-repo view's start (startFromPR), and the approval of an agent's proposal
-// on link_pr (approveLink), and by no other function: an agent's way never reaches it
-// (#169, openspec/changes/archive/2026-12-15-link-own-pr design.md 6 章).
-var linkSigners = []string{"Sync.LinkPR", "Sync.startFromPR", "Sync.approveLink"}
+// on link_pr (linkApproval.apply: alone, or with a group of approvals), and by no other
+// function: an agent's way never reaches it (#169, openspec/changes/archive/2026-12-15-link-own-pr
+// design.md 6 章; #213).
+var linkSigners = []string{"Sync.LinkPR", "Sync.startFromPR", "linkApproval.apply"}
 
 func TestOnlyTheTableSignsLinks(t *testing.T) {
 	dir := filepath.Join("..", "app")
