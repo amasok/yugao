@@ -43,6 +43,8 @@ type fakeQuery struct {
 	mu      sync.Mutex
 	changes []*fakeChange
 	version atomic.Int64
+	// refsCalls counts fakeReview.SetRefs's calls.
+	refsCalls int
 }
 
 // fakeChange is one change in a fakeQuery.

@@ -36,8 +36,8 @@
 
 ## 5. TUI
 
-- [ ] 5.1 `internal/tui/overview.go`: `overviewLeft` に参照の行 (design.md 6.1。人が空にしたキーは「あなたが空にした」、両方無く人が空にしたキーも無ければ出さない)、`key` の最後の `switch` に `R` (開いた画面の変更で `refsView` を開く)
-- [ ] 5.2 `internal/tui/refs.go` (新): `refsView` (`grabView`。2 つの欄、`Tab`・`shift+Tab`・`↑`・`↓`・`backspace`・`ctrl+u`・`Enter`・`Esc`。打てる字は 1 章の字だけ。変えた欄だけを `RefsInput` に。形の誤りは欄の下に出して閉じない)。`internal/tui/tui.go` の `tea.PasteMsg` の分岐に `refsView` を足す (termsafe を通し、使える字だけ)。`ports.go` の画面のポートに `SetRefs`、`fake_test.go` の偽にも
-- [ ] 5.3 `internal/tui/help_screens_text.go`: `tOverviewHelp` に `R 参照 (prj・asagao)`。文書 `docs/tui.md` と英語版
-- [ ] 5.4 テスト: 概要の行 (両方・片方・無し・人とエージェントの印・人が空にした)、`R` で開いて保存すると変えた欄だけが人の値になる、開いて閉じただけでは書かない、Ctrl+s で何も起きない、形の違う値で閉じない、貼り付け (`desk:` の id、改行や大文字の混じったもの)、入力中の `q`・`y` は字として入り、`?`・`R` は入らずヘルプも開かない、ほかの人の PR の変更・閉じた変更でも開ける、概要の今のキー (design.md 6.2 の一覧) が今までどおり動く
+- [x] 5.1 `internal/tui/overview.go`: `overviewLeft` に参照の行 (design.md 6.1。人が空にしたキーは「あなたが空にした」、両方無く人が空にしたキーも無ければ出さない)、`key` の最後の `switch` に `R` (開いた画面の変更で `refsView` を開く)
+- [x] 5.2 `internal/tui/refs.go` (新): `refsView` (`grabView`。2 つの欄、`Tab`・`shift+Tab`・`↑`・`↓`・`backspace`・`ctrl+u`・`Enter`・`Esc`。打てる字は 1 章の字だけ。変えた欄だけを `RefsInput` に。形の誤りは欄の下に出して閉じない)。`internal/tui/tui.go` の `tea.PasteMsg` の分岐に `refsView` を足す (termsafe を通し、使える字だけ)。`ports.go` の画面のポートに `SetRefs`、`fake_test.go` の偽にも
+- [x] 5.3 `internal/tui/help_screens_text.go`: `tOverviewHelp` に `R 参照 (prj・asagao)`。文書 `docs/tui.md` と英語版
+- [x] 5.4 テスト: 概要の行 (両方・片方・無し・人とエージェントの印・人が空にした)、`R` で開いて保存すると変えた欄だけが人の値になる、開いて閉じただけでは書かない、Ctrl+s で何も起きない、形の違う値で閉じない、貼り付け (`desk:` の id、改行や大文字の混じったもの)、入力中の `q`・`y` は字として入り、`?`・`R` は入らずヘルプも開かない、ほかの人の PR の変更・閉じた変更でも開ける、概要の今のキー (design.md 6.2 の一覧) が今までどおり動く
 - [ ] 5.5 archive (`yugao-coder.md` の 6.)

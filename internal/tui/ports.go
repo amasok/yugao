@@ -57,6 +57,8 @@ type ChangeOps interface {
 	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
+	// SetRefs writes the change's references outside (prj, asagao; refs.go, #216).
+	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
 }
 
 // Threads is Options.Review (*app.Review).
