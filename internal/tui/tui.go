@@ -602,6 +602,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case !m.dvKnown || msg.v != m.dv:
 			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
+				m.cband.stale = true // the group's band is read again (an item excluded elsewhere)
 			}
 			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
 		}

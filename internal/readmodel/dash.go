@@ -258,8 +258,9 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 		for _, c := range cr.Rows {
 			// The rows of approval list (openspec/changes/archive/2026-12-14-approval-list
 			// design.md 4 章): your turn, held, failed. A change waiting in a group is shown
-			// under the group's band only (design-ui.md 1.1).
-			if !NeedsYou(c.Mark) || grouped[c.ChangeID] {
+			// under the group's band only (design-ui.md 1.1); but a row is the change's, not
+			// a screen's, so one held or failed (another screen of it, maybe) stays.
+			if !NeedsYou(c.Mark) || (grouped[c.ChangeID] && c.Mark != MarkHeld && c.Mark != MarkFailed) {
 				continue
 			}
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,

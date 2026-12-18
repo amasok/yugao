@@ -31,6 +31,8 @@ var (
 		"why it asks for approval (written by %s; yugao has not checked it)")
 	tGroupReasonMore = i18n.NewN("(理由はあと %d 行。O で組の画面)", "(%d more line of the reason: O for the group's screen)",
 		"(%d more lines of the reason: O for the group's screen)")
+	tGroupReasonMoreHere = i18n.NewN("(理由はあと %d 行。t で全文)", "(%d more line of the reason: t shows it all)",
+		"(%d more lines of the reason: t shows it all)")
 )
 
 // confirmReasonLines is how many lines of the reason a confirmation screen shows.
@@ -119,6 +121,7 @@ type confirmBand struct {
 	v       view
 	g       *readmodel.ApprovalScreenGroup
 	loading bool
+	stale   bool // the store changed: read again, the band shown meanwhile
 }
 
 // groupMsg is a group's read or write come back: fn applies it on the model.
@@ -134,16 +137,24 @@ func (m *Model) confirmGroupCmd() tea.Cmd {
 	top := m.top()
 	cs, ok := top.(confirmScreen)
 	if !ok || m.opt.Groups == nil {
+		// Away from the confirmation screen (on the group's screen, say), the band goes
+		// stale: back on it, it is read again, as an item excluded meanwhile is approved
+		// alone.
+		m.cband.stale = true
 		return nil
 	}
 	change, kind := cs.screenOf()
 	if g := viewOf[*groupView](m); g != nil {
 		g.opening(cs, change, kind)
 	}
-	if change == "" || m.cband.v == top {
+	if change == "" || (m.cband.v == top && !m.cband.stale) {
 		return nil
 	}
-	m.cband = confirmBand{v: top, loading: true}
+	if m.cband.v == top {
+		m.cband.stale = false // read again; the band shown stays meanwhile
+	} else {
+		m.cband = confirmBand{v: top, loading: true}
+	}
 	gs, ctx := m.opt.Groups, m.ctx
 	return func() tea.Msg {
 		g, err := gs.ScreenGroup(ctx, change, kind)
@@ -229,6 +240,11 @@ func (m *Model) confirmBandLines(v view, w int) []string {
 // own beside it. At most most lines of the reason are shown (below 1: all), then how many
 // more. None when there is no reason. The reason is the store's visible form (termsafe).
 func reasonBox(l i18n.Lang, by, reason termsafe.Text, w, most int) []string {
+	return reasonBoxMore(l, by, reason, w, most, tGroupReasonMore)
+}
+
+// reasonBoxMore is reasonBox saying how many more lines with more.
+func reasonBoxMore(l i18n.Lang, by, reason termsafe.Text, w, most int, more i18n.Text) []string {
 	if strings.TrimSpace(string(reason)) == "" {
 		return nil
 	}
@@ -245,8 +261,8 @@ func reasonBox(l i18n.Lang, by, reason termsafe.Text, w, most int) []string {
 	}
 	out := []string{stDim.Render(head)}
 	if most > 0 && len(body) > most {
-		more := len(body) - most
-		body = append(body[:most:most], " "+e.Left+" "+tGroupReasonMore.N(l, more, more))
+		n := len(body) - most
+		body = append(body[:most:most], " "+e.Left+" "+more.N(l, n, n))
 	}
 	for _, b := range body {
 		out = append(out, cut(b, w))

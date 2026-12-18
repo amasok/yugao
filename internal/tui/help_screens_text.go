@@ -91,10 +91,10 @@ var (
 	tConfirmGroupHelp = i18n.New(" 組の件     O 組の画面 (上の帯 ◆ 組: agent がまとめて承認を頼んだ件。組で待っている件は y で承認できず、組の画面で承認する)",
 		" Group item O the group's screen (the band ◆ group on top: an item an agent asked to approve with others; one waiting in the group is approved on the group's screen, not with y)")
 	tGroupHelp = i18n.New(" 組の画面   j/k 選ぶ  enter 件の確認の画面 (選びを変えて esc で戻ると、y はその選びで承認)  x 外す (同じ label の件も)  u 戻す\n"+
-		"            y まとめて承認 (1 回目で件ごとの要点、もう一度 y で承認)  d 組を捨てる (agent の案を捨て、ほかは単独の承認待ちに戻る)  esc 戻る\n"+
+		"            y まとめて承認 (1 回目で件ごとの要点、もう一度 y で承認)  d 組を捨てる (agent の案を捨て、ほかは単独の承認待ちに戻る)  t 理由の全文 / 短く  esc 戻る\n"+
 		"            ┌ 承認してほしい理由 ┐ は agent が書いた文で、yugao は中身を確かめていない",
 		" Group      j/k pick  enter the item's confirmation (back with esc, y approves with the choices made there)  x exclude (with its label's items)  u restore\n"+
-			"            y approve them all (the first lists each item, y again approves)  d discard the group (the agent's proposals are thrown away, the rest wait alone)  esc back\n"+
+			"            y approve them all (the first lists each item, y again approves)  d discard the group (the agent's proposals are thrown away, the rest wait alone)  t the reason whole / cut  esc back\n"+
 			"            ┌ why it asks for approval ┐ is the agent's text: yugao has not checked it")
 )
 

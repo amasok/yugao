@@ -19,6 +19,8 @@ import (
 
 const groupTestID = "grp_abcdefghijklmnopqrst"
 
+var tTestGroupRefused = i18n.New("[%d] が断られました", "[%d] refused")
+
 // groupPublisher makes the items' screens and approves a group (the rest of Publisher
 // is not called).
 type groupPublisher struct {
@@ -236,7 +238,7 @@ func TestGroupApproveTwice(t *testing.T) {
 		t.Errorf("[3]'s screen is %T", pub.approved[0][1])
 	}
 
-	pub.err = i18n.Errorf(i18n.New("[%d] が断られました", "[%d] refused"), 3)
+	pub.err = i18n.Errorf(tTestGroupRefused, 3)
 	mpress(m, "y")
 	clk.add(2 * time.Second)
 	mpress(m, "y")
@@ -315,6 +317,54 @@ func TestGroupKeepsChoices(t *testing.T) {
 		if strings.HasPrefix(p, "respond") {
 			t.Errorf("[1]'s screen was made again: %q", pub.preps)
 		}
+	}
+}
+
+// A refusal drops the choices kept from the items' confirmations, saying so: the next y
+// makes the screens again from what is there now, and approves (a choice gone stale
+// would else be refused for ever).
+func TestGroupRefusalDropsChoices(t *testing.T) {
+	t.Parallel()
+	m, _, pub, clk := groupModel(t, "")
+	g := m.top().(*groupView)
+	g.picks[1] = readmodel.RespondPreview{ChangeID: "chg_a", Number: 41, Replies: []readmodel.RespondItem{{Body: "古い選び", Selected: true}}}
+	pub.err = review.ErrGroupChanged
+	mpress(m, "y")
+	clk.add(2 * time.Second)
+	mpress(m, "y")
+	if !m.isErr || !strings.Contains(m.status, "選びは捨てました") || len(g.picks) != 0 {
+		t.Fatalf("refused: %q, picks %d", m.status, len(g.picks))
+	}
+	mpress(m, "y")
+	clk.add(2 * time.Second)
+	mpress(m, "y")
+	if len(pub.approved) != 2 {
+		t.Fatalf("approved %d", len(pub.approved))
+	}
+	if rp := pub.approved[1][0].(readmodel.RespondPreview); rp.Replies[0].Body != "テストを足しました" {
+		t.Errorf("[1] approved again as %+v", rp.Replies)
+	}
+}
+
+// A long reason does not push the items, the cursor and the notes off a low screen: the
+// frame is cut, saying how many lines more and that t shows it whole.
+func TestGroupLongReasonLeavesItems(t *testing.T) {
+	t.Parallel()
+	m, _, _, _ := groupModel(t, strings.Repeat("理由の行\n", 20)+"最後の行")
+	m.height = 20
+	mpress(m, "j", "j")
+	s := screenOf(m)
+	for _, want := range []string{"[1]", "[3] ▶", "⚠ [1] は", "t で全文"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("no %q on 20 lines:\n%s", want, s)
+		}
+	}
+	if strings.Contains(s, "最後の行") {
+		t.Errorf("the reason is whole:\n%s", s)
+	}
+	mpress(m, "t")
+	if s := screenOf(m); !strings.Contains(s, "[3] ▶") {
+		t.Errorf("t lost the cursor:\n%s", s)
 	}
 }
 

@@ -78,6 +78,25 @@ func TestDashGroupBandAndItems(t *testing.T) {
 	}
 }
 
+// A change whose screen waits in a group but has another approval held or failed keeps
+// its row among the approvals: the row is the change's, not the screen's.
+func TestDashGroupKeepsFailedRow(t *testing.T) {
+	t.Parallel()
+	c := xrow("api", dashGrpC, "user")
+	c.State, c.PRNumber, c.Title, c.Mark = "published", 43, "Mine 43", readmodel.MarkFailed
+	api := okRepo("api", c)
+	api.Groups = []readmodel.ListedGroup{listedGroup(t, "", []string{dashGrpC}, []review.GroupItemState{review.GroupWaiting})}
+	m := reposModel(t, reposOpts(), 160, 30, regOf("api"), map[string]readmodel.CrossRepo{"api": api})
+	rpress(m, "d", "4", "p")
+	var kinds []string
+	for _, r := range m.dashRows() {
+		kinds = append(kinds, string(r.Kind))
+	}
+	if got := strings.Join(kinds, ","); got != "group,group_item,approval" {
+		t.Errorf("rows = %s", got)
+	}
+}
+
 // The reason's first line is 120 characters at most, cut to the width, and not there
 // when the group has no reason.
 func TestDashGroupReasonLine(t *testing.T) {

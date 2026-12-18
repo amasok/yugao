@@ -63,7 +63,9 @@ var (
 	tGroupPreparing   = i18n.New("件ごとの確認の画面を作っています…", "making each item's confirmation…")
 	tGroupApproveAsk  = i18n.NewN("%s を承認します (%d 件)。もう一度 y で承認", "approve %s (%d item): y again approves",
 		"approve %s (%d items): y again approves")
-	tGroupApproving   = i18n.New("承認しています…", "approving…")
+	tGroupApproving = i18n.New("承認しています…", "approving…")
+	tGroupPicksGone = i18n.New("%s (件の確認の画面での選びは捨てました。y で今の中身から作り直します)",
+		"%s (the choices made on the items' confirmations are dropped: y makes them again from what is there now)")
 	tGroupApproved    = i18n.NewN("組の %d 件を承認しました", "approved %d item of the group", "approved %d items of the group")
 	tGroupPrepFailed  = i18n.New("[%d] の確認の画面を作れません: %s", "item [%d]'s confirmation cannot be made: %s")
 	tGroupNoApprover  = i18n.New("このリポジトリでは承認できません", "nothing can be approved in this repository")
@@ -104,8 +106,11 @@ type groupView struct {
 	seq     int // the read on its way (an older one coming back late is dropped)
 	sel     int
 	off     int
-	orig    string // the change open when the screen opened (put back on esc)
-	peeks   map[string]*groupPeek
+	// whole shows the reason whole (t): else it is cut to leave room for the items and
+	// the notes, so that the agent's text cannot push them off the screen.
+	whole bool
+	orig  string // the change open when the screen opened (put back on esc)
+	peeks map[string]*groupPeek
 	// picks are the items' screens with the user's choices, kept from their confirmation
 	// screens opened with enter (by number); opened the items enter opened, children their
 	// confirmation screens on the way back.
@@ -241,7 +246,6 @@ func (g *groupView) lines(m *Model, w, room int) []string {
 	if g.err != "" {
 		head = append(head, stErr.Render(cut(" "+g.err, w)))
 	}
-	head = append(head, reasonBox(l, s.CreatedBy, s.Rationale, w, 0)...)
 	var list []string
 	for i, it := range s.Items {
 		list = append(list, g.itemLine(m, it, i == g.sel, w))
@@ -260,6 +264,27 @@ func (g *groupView) lines(m *Model, w, room int) []string {
 			ns = append(ns, "["+itoa(p.n)+"]")
 		}
 		foot = append(foot, stWarn.Render(cut(" "+tGroupApproveAsk.N(l, len(ns), strings.Join(ns, " "), len(ns)), w)))
+	}
+	// The reason's frame takes what the header, the items, the notes and the footer
+	// leave (at least a line of it), unless t asked for it whole.
+	box := reasonBox(l, s.CreatedBy, s.Rationale, w, 0)
+	if !g.whole {
+		fixed := len(head) + 1 + len(list)
+		if len(foot) > 0 {
+			fixed += len(foot) + 1
+		}
+		if len(head)+len(box)+1+len(list) > room || fixed+len(box) > room {
+			if most := room - fixed - 3; len(box) > 2 && most < len(box)-2 {
+				box = reasonBoxMore(l, s.CreatedBy, s.Rationale, w, max(most, 1), tGroupReasonMoreHere)
+			}
+		}
+	}
+	head = append(head, box...)
+	// The cursor's item stays on the screen.
+	if at := len(head) + 1 + g.sel; at >= g.off+room {
+		g.off = at - room + 1
+	} else if at < g.off {
+		g.off = at
 	}
 	prev := g.preview(m, max(w-2, 10))
 	out := append(head, "")
@@ -436,6 +461,9 @@ func (g *groupView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "y":
 		return g.approve(m)
+	case "t":
+		g.whole, g.off = !g.whole, 0
+		return nil
 	}
 	if g.scr == nil || g.busy || g.preparing {
 		return nil
@@ -655,6 +683,13 @@ func (g *groupView) approveNow(m *Model) tea.Cmd {
 				// Approved; the sync of a linked change failed (the approval stands).
 				m.setErr(err)
 			default:
+				// Refused (the contents or the group moved, say): choices kept from the
+				// items' confirmations may be what is stale, so they go, and the next y
+				// makes the screens again.
+				if len(g.picks) > 0 {
+					err = i18n.Errorf(tGroupPicksGone, i18n.Message(l, err))
+					clear(g.picks)
+				}
 				m.setErr(err)
 				return g.load(m)
 			}
