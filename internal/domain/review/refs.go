@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The references outside a change (#216, openspec/changes/change-refs design.md 1・2 章):
+// The references outside a change (#216, openspec/changes/archive/2026-12-18-change-refs design.md 1・2 章):
 // any keys, each with one value, that whoever puts them and whoever reads them (a hub)
 // give meaning to. Only the form is checked, never what a value points at. Whoever wrote
 // a key last is kept by kind: a key the user wrote (or cleared) is the user's, and an

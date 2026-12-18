@@ -206,7 +206,7 @@ type FinishRequestInput struct {
 	Commit  string `json:"commit,omitempty" jsonschema:"修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする"`
 }
 
-// SetRefsInput is set_change_refs' input (#216, openspec/changes/change-refs design.md
+// SetRefsInput is set_change_refs' input (#216, openspec/changes/archive/2026-12-18-change-refs design.md
 // 7.1): the change and the keys to put ("" takes one away). Keys not in refs are left as
 // they are. It takes no writer: the server is.
 type SetRefsInput struct {
@@ -494,7 +494,7 @@ func (s *Server) proposeReviewers(ctx context.Context, by actor.Actor, in Propos
 }
 
 // setChangeRefs puts or takes away the change's references outside (#216,
-// openspec/changes/change-refs design.md 7.1). The writer is the server's (by), never the
+// openspec/changes/archive/2026-12-18-change-refs design.md 7.1). The writer is the server's (by), never the
 // input's. The result is read without git, so a closed change or a pull request not
 // fetched still answers.
 func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsInput) (readmodel.RefsResult, error) {

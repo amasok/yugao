@@ -634,7 +634,7 @@ CREATE TABLE event_meta (
   epoch TEXT NOT NULL CHECK (length(epoch) = 12)
 );
 INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
-	// 22: a change's references outside (#216, openspec/changes/change-refs design.md 3 章):
+	// 22: a change's references outside (#216, openspec/changes/archive/2026-12-18-change-refs design.md 3 章):
 	// any keys, one value each, with the writer's kind only. No value is a key the user
 	// cleared (the user only). At most 8 rows a change are kept by the app, not here.
 	`CREATE TABLE change_refs (

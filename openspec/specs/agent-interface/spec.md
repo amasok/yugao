@@ -6,16 +6,20 @@
 ## Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page`・`propose_review` の 18 と、「会話・下書き・頼みごと・openspec の道具」の 7 つと、出来事を読む `list_events` の、合わせて 26 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。
-根拠: 実装で書く (ADR 0104・0108・0115、各段の design、tui-redesign、本変更)
+`yugao mcp` は、Scenario「道具の名前」に並べた 27 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。承認・送り出し・GitHub への書き込みをする道具は出さない。
+根拠: 実装で書く (ADR 0104・0108・0115、各段の design、tui-redesign、external-tools、change-refs)
+
+#### Scenario: 道具の名前
+- **WHEN** `[mcp]` の無い設定で MCP のクライアントが `tools/list` を呼ぶ
+- **THEN** `start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page`・`propose_review` の 18 と、「会話・下書き・頼みごと・openspec の道具」の 7 つと、出来事を読む `list_events` と、変更に参照を付ける `set_change_refs` の 27 がちょうど返る
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
-- **THEN** 26 の道具 (`repos` があれば 27) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch`・`accept`・`discard` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` と、画面を開くだけの `open_approval_page` だけ
+- **THEN** 27 の道具 (`repos` があれば 28) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch`・`accept`・`discard` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` と、画面を開くだけの `open_approval_page` だけ
 
 #### Scenario: repos が空なら今のまま
 - **WHEN** `config.toml` に `[mcp]` が無い状態で、リポジトリの中で起動した MCP サーバーの `tools/list` を呼ぶ
-- **THEN** 26 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
+- **THEN** 27 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
 
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ

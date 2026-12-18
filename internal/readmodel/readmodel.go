@@ -197,7 +197,7 @@ type ChangeSummary struct {
 	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
 	// Refs are the change's references outside with a value, by key (#216,
-	// openspec/changes/change-refs design.md 4 章); none when there are none. RefsBy is who
+	// openspec/changes/archive/2026-12-18-change-refs design.md 4 章); none when there are none. RefsBy is who
 	// wrote each key, user or agent: the keys with a value, and the keys the user cleared
 	// (in RefsBy only: only the user may put them again).
 	Refs   map[string]string `json:"refs,omitempty"`

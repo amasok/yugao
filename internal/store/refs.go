@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// A change's references outside live in change_refs (#216, openspec/changes/change-refs
+// A change's references outside live in change_refs (#216, openspec/changes/archive/2026-12-18-change-refs
 // design.md 3 章): one row a key, the writer's kind only, no value for a key the user
 // cleared.
 

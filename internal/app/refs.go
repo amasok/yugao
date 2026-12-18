@@ -10,7 +10,7 @@ import (
 )
 
 // SetRefs puts or takes away change changeRef's references outside (any keys; #216,
-// openspec/changes/change-refs design.md 2 章): keys not in the input are left as they
+// openspec/changes/archive/2026-12-18-change-refs design.md 2 章): keys not in the input are left as they
 // are. The user (user:tui) writes any key; an agent may not change a key the user wrote or cleared
 // (review.PlanRefs). It reads, plans and writes in one writing transaction, and the store
 // writes only while the keys are still as read (review.ErrRefsChanged otherwise). Any

@@ -76,7 +76,7 @@ pushes, opens the pull request or writes to GitHub: the user approves that in th
 	return cmd
 }
 
-// The words of review refs (#216, openspec/changes/change-refs design.md 7.2). None quotes
+// The words of review refs (#216, openspec/changes/archive/2026-12-18-change-refs design.md 7.2). None quotes
 // a value given, nor a key whose form is not checked yet.
 var (
 	tRefsSaved      = i18n.New("参照を保存しました: %s", "the references are saved: %s")
@@ -130,7 +130,7 @@ func refsFlags(sets, unsets []string) (map[string]string, error) {
 }
 
 // reviewRefs puts or takes away the change's references outside (#216,
-// openspec/changes/change-refs design.md 7.2), as agent:cli. Nothing is sent to GitHub.
+// openspec/changes/archive/2026-12-18-change-refs design.md 7.2), as agent:cli. Nothing is sent to GitHub.
 func (c *commands) reviewRefs() *cobra.Command {
 	var sets, unsets []string
 	var asJSON bool

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/mcpserver"
 )
 
-// change-refs (#216, openspec/changes/change-refs design.md 7 章) through the entry
+// change-refs (#216, openspec/changes/archive/2026-12-18-change-refs design.md 7 章) through the entry
 // points: set_change_refs and `yugao review refs` give the same shape; the CLI's flags
 // split at the first "="; its usage errors end with 2 and write nothing; the user's keys
 // are kept from both; no error quotes a value.

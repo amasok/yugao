@@ -16,7 +16,7 @@ import (
 )
 
 // change-refs (#216): Review.SetRefs and the outputs that carry the references
-// (openspec/changes/change-refs design.md 2・4 章).
+// (openspec/changes/archive/2026-12-18-change-refs design.md 2・4 章).
 
 func rset(k, v string) review.RefEdit { return review.RefEdit{Key: k, Op: review.RefSet, Value: v} }
 func runset(k string) review.RefEdit  { return review.RefEdit{Key: k, Op: review.RefUnset} }
