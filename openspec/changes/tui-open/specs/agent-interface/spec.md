@@ -27,21 +27,21 @@
 ## ADDED Requirements
 
 ### Requirement: TUI に開く先を届ける道具
-MCP の `open_in_tui` (`name`・`target`・`approval`、`[mcp] repos` があれば `repo` も) は、名前で名指しした動いている `yugao tui` に、開く先 (`<owner/name>:<change>` か `<owner/name>#<番号>`) を届けるだけにする (MUST)。`name` は省けない。その名前の TUI が無ければ、ほかの TUI に届けず `not_running` で断る。`target` の `owner/name` がサーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の登録の `scope` と違えば断る。届いた TUI は、書きかけが無くても表示を移さず、人が y で移る。承認・書き込み・送り出しをせず、書き込みの回数に数えない。結果は `yugao tui open --json` と同じ形で、`state` は `held`。
+MCP の `open_in_tui` (`name`・`target`・`approval`、`[mcp] repos` があれば `repo` も) は、名前で名指しした動いている `yugao tui` に、開く先 (`<owner/name>:<change>` か `<owner/name>#<番号>`) を届けるだけにする (MUST)。`name` は省けない。`target` の `owner/name` がサーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の登録の `scope` と違えば、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+g` で移る。届かないときも道具のエラーにせず `delivered: false` と `reason` を返す。承認・書き込み・送り出しをしない。
 根拠: Issue #217 (質問者の追加、tui-open の design.md 0 章・4 章)
 
 #### Scenario: 名前の TUI に届ける
 - **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `name: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
-- **THEN** TUI の表示は移らず、下の行に「開く先が届いた (agent): acme/api:add-limiter へ移りますか (y/N)」が出て、結果の `state` は `held`
+- **THEN** TUI の表示は移らず、下の行の右に「↪ 開く先が届いた (agent): acme/api:add-limiter (ctrl+g)」が出て、結果は `delivered: true`・`state: "held"`
 
 #### Scenario: 名前の TUI が無い
 - **WHEN** 名前の無い TUI だけが動いているときに、`open_in_tui` を `name: "prj-security"` で呼ぶ
-- **THEN** どの TUI にも届けず、`not_running` で断る
+- **THEN** どの TUI にも届けず、結果は `delivered: false`・`reason: "not_running"`
 
 #### Scenario: 扱ってよいリポジトリの外
 - **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で、`open_in_tui` を `target: "acme/web#42"` で呼ぶ
-- **THEN** どのソケットにもつながずに断る
+- **THEN** どのソケットにもつながず、結果は `delivered: false`・`reason: "refused"`
 
 #### Scenario: 承認まで届かない
-- **WHEN** エージェントが `approval: true` で `open_in_tui` を呼び、人は y/N に答えない
+- **WHEN** エージェントが `approval: true` で `open_in_tui` を呼び、人は `ctrl+g` を押さない
 - **THEN** 確認の画面は開かず、store に承認も送り出しも書かれない
