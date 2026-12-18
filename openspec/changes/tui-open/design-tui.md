@@ -42,7 +42,7 @@
 
 | どこ | 欄 (どれかが立っていれば真) |
 |---|---|
-| リポジトリの画面 (`Model.typing()`) | 入力欄 (`m.input`。書き換えたかによらない: 開いたままの入力欄は、次に打つ字を本文として受ける)・y/N の問い (`m.confirm`。`m.ask` のすべて: 閉じる・捨てる・結んで取り込む・ほかの人の PR を始める、など)・キーを取っている `grabView` (`grabbing() bool` を足す)・`m.gh.pick`・`m.others`・積み上げにある確認の画面 (`busyView` を満たす画面と `sendAllView`)・送っている途中 (`sendingNow()`) |
+| リポジトリの画面 (`Model.typing()`) | 入力欄 (`m.input`。書き換えたかによらない: 開いたままの入力欄は、次に打つ字を本文として受ける)・y/N の問い (`m.confirm`。`m.ask` のすべて: 閉じる・捨てる・結んで取り込む・ほかの人の PR を始める、など)・キーを取っている `grabView` (`grabbing() bool` を足す)・`m.gh.pick`・`m.others`・積み上げにある確認の画面 (`busyView` を満たす画面と `sendAllView`)・送っている途中 (`sendingNow()`)・取り込みや書き込みの途中 (`syncingNow()`・`inflight > 0`。`leave` は途中の作業を止めるので、終わるまで持つ) |
 | `CrossModel` | y/N の問い (`c.confirm`: ほかの人の PR を取ってくる・登録を外す・worktree・PR 予定、など)・store を移すかの問い (`c.mig`)・ダッシュボードの絞り込みを打っている・`f` の画面 (`dash.pick`)・リポジトリの管理の絞り込み・登録の画面の入力欄・`W` (鍵の登録)・入る途中 (`c.opening`・`c.waitIn`)・離れる途中 (`c.leaving`) |
 
 - 新しく字を受ける・問いを出す欄を足すときは、この表に足す (`remote_test.go` が欄ごとに 1 つずつ確かめる)。
