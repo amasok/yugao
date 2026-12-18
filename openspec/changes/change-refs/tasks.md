@@ -14,11 +14,11 @@
 
 ## 2. ユースケースと、要約・状態・頼みごとの出力 (app・readmodel・store の読み)
 
-- [ ] 2.1 `internal/app/refs.go` (新): `Review.SetRefs(ctx, by, changeRef, in review.RefsInput) (review.Change, error)` (`actor.Check(by, OpSetRefs)`・1 つの書き込みの Tx で読む → `PlanRefs` → `Tx.SetRefs`。`updated_at` と出来事は書かない)。`internal/app/agent.go` の `AgentReview` に `SetRefs`、`internal/archtest/agentface_test.go` の固定を直す
-- [ ] 2.2 `internal/readmodel/readmodel.go`: `ChangeSummary` に `Prj`・`Asagao`・`PrjBy`・`AsagaoBy` (`omitempty`。`*By` は値のあるキーだけ)、`FromChange` で入れる
-- [ ] 2.3 `internal/readmodel/request.go`・`internal/app/requests.go`: `Request` に `Prj`・`Asagao`。`RequestOf` に変更の参照を渡す (`listRequests`・`RequestTaken` の `tx.Change` から)。`finish_request` (`internal/mcpserver/tools.go`)・`yugao agent finish` (`internal/cli/requests.go`) は今の `RequestOf(r, 0, …)` のまま、参照を出さない (design.md 4 章)
-- [ ] 2.4 `internal/domain/review/board.go` の `CrossChange` と `internal/store/readonly.go` の `crossSummary` (開いた変更・閉じた変更の 2 つの読み。`prj` は `txt(…, "65")`、`asagao` は `txt(…, "38")`)・`crossColumns` に参照、`internal/readmodel/cross.go` の `CrossRow` に `Prj`・`Asagao` (`CrossRowOf` で確かめ直す)。`status --json` のキーの集合を固定したテストの表を直す
-- [ ] 2.5 テスト: `SetRefs` の書き手ごと (`user:tui`・`agent:cli`・`agent:mcp:x`・`user:web` は断る)・閉じた変更とほかの人の PR の変更にも付く・`updated_at` が変わらない・出来事が増えない。出力: 要約・状態の行・頼みごと (`wait`・`take`・`list`) に出る、無いときは欄が無い、書き換えた store の値 (制御文字・長い値・形の違う値・`prj_by` のほかの値) が出ない
+- [x] 2.1 `internal/app/refs.go` (新): `Review.SetRefs(ctx, by, changeRef, in review.RefsInput) (review.Change, error)` (`actor.Check(by, OpSetRefs)`・1 つの書き込みの Tx で読む → `PlanRefs` → `Tx.SetRefs`。`updated_at` と出来事は書かない)。`internal/app/agent.go` の `AgentReview` に `SetRefs`、`internal/archtest/agentface_test.go` の固定を直す
+- [x] 2.2 `internal/readmodel/readmodel.go`: `ChangeSummary` に `Prj`・`Asagao`・`PrjBy`・`AsagaoBy` (`omitempty`。`*By` は値のあるキーだけ)、`FromChange` で入れる
+- [x] 2.3 `internal/readmodel/request.go`・`internal/app/requests.go`: `Request` に `Prj`・`Asagao`。`RequestOf` に変更の参照を渡す (`listRequests`・`RequestTaken` の `tx.Change` から)。`finish_request` (`internal/mcpserver/tools.go`)・`yugao agent finish` (`internal/cli/requests.go`) は今の `RequestOf(r, 0, …)` のまま、参照を出さない (design.md 4 章)
+- [x] 2.4 `internal/domain/review/board.go` の `CrossChange` と `internal/store/readonly.go` の `crossSummary` (開いた変更・閉じた変更の 2 つの読み。`prj` は `txt(…, "65")`、`asagao` は `txt(…, "38")`)・`crossColumns` に参照、`internal/readmodel/cross.go` の `CrossRow` に `Prj`・`Asagao` (`CrossRowOf` で確かめ直す)。`status --json` のキーの集合を固定したテストの表を直す
+- [x] 2.5 テスト: `SetRefs` の書き手ごと (`user:tui`・`agent:cli`・`agent:mcp:x`・`user:web` は断る)・閉じた変更とほかの人の PR の変更にも付く・`updated_at` が変わらない・出来事が増えない。出力: 要約・状態の行・頼みごと (`wait`・`take`・`list`) に出る、無いときは欄が無い、書き換えた store の値 (制御文字・長い値・形の違う値・`prj_by` のほかの値) が出ない
 
 ## 3. 出来事の行 (store・app・readmodel。`hub-feed` のあと)
 

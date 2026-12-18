@@ -595,7 +595,7 @@ func (s *Server) finishRequest(ctx context.Context, by actor.Actor, in FinishReq
 	if err != nil {
 		return readmodel.RequestUpdate{}, err
 	}
-	return readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, s.Now())}, nil
+	return readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, review.Refs{}, s.Now())}, nil
 }
 
 var errNoStatus = errors.New("このサーバーでは状態を読めません")

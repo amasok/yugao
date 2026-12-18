@@ -181,6 +181,9 @@ type CrossRow struct {
 	Round    int           `json:"round"`
 	PRNumber int           `json:"pr_number,omitempty"` // shown only: no URL is made of it
 	Updated  time.Time     `json:"updated_at"`
+	// Prj and Asagao are the change's references outside (#216), none when not given.
+	Prj    string `json:"prj,omitempty"`
+	Asagao string `json:"asagao,omitempty"`
 
 	Unresolved int `json:"unresolved"`
 	Awaiting   int `json:"awaiting"` // GitHub's threads waiting for an answer (返事がまだ)
@@ -245,6 +248,8 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 		HandedOffAt:    c.HandedOffAt,
 		Edit:           c.Edit,
 	}
+	refs := checkedRefs(c.Refs)
+	r.Prj, r.Asagao = refs.Prj, refs.Asagao
 	r.Mark = MarkOf(c)
 	r.ThreadStates = FromStatusCounts(c.States)
 	r.Drafts, r.Proposals = count(c.Drafts), count(c.Proposals)

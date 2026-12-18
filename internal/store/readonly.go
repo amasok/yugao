@@ -110,7 +110,8 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes": {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid"},
+	"changes": {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid",
+		"prj", "prj_by", "asagao", "asagao_by"},
 	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by"},
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
 		"created_at", "updated_at", "body"},
@@ -194,7 +195,7 @@ func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.Cro
 
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
   `+txt("title", "?1")+`, `+txt("turn", "16")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END, `+txt("state", "16")+`,
-  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`, `+crossRefCols+`
 FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
 	if err != nil {
 		return out, err
@@ -202,11 +203,12 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	for rows.Next() {
 		var c review.CrossChange
 		var updated string
-		if err := rows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated); err != nil {
+		var refs crossRefs
+		if err := rows.Scan(append([]any{&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated}, refs.dest()...)...); err != nil {
 			rows.Close()
 			return out, err
 		}
-		c.UpdatedAt = parseTime(updated)
+		c.UpdatedAt, c.Refs = parseTime(updated), refs.refs()
 		out.Changes = append(out.Changes, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -226,7 +228,7 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 	// with no counts.
 	crows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
   `+txt("title", "?1")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END,
-  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`, `+crossRefCols+`
 FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, id LIMIT ?2`, maxCrossText, review.MaxCrossClosed)
 	if err != nil {
 		return out, err
@@ -234,11 +236,12 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 	for crows.Next() {
 		c := review.CrossChange{State: "closed"}
 		var updated string
-		if err := crows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Round, &c.PRNumber, &updated); err != nil {
+		var refs crossRefs
+		if err := crows.Scan(append([]any{&c.ID, &c.Head, &c.Base, &c.Title, &c.Round, &c.PRNumber, &updated}, refs.dest()...)...); err != nil {
 			crows.Close()
 			return out, err
 		}
-		c.UpdatedAt = parseTime(updated)
+		c.UpdatedAt, c.Refs = parseTime(updated), refs.refs()
 		out.Closed = append(out.Closed, c)
 	}
 	if err := crows.Err(); err != nil {
@@ -445,6 +448,18 @@ WHERE role = 'mine' AND typeof(head_branch) = 'text' AND head_branch IN (`+strin
 // txt is the SQL of column col as text cut to n characters ("" when NULL): no long value
 // is read whole, and no blob passes as text past the driver's termsafe.
 func txt(col, n string) string { return "ifnull(substr(CAST(" + col + " AS TEXT), 1, " + n + "), '')" }
+
+// crossRefCols are a change's references as the cross reading reads them (#216, design.md
+// 5 章): each cut one past its longest form, so that a longer value is not cut into one of
+// its form, then checked again in Go (crossRefs.refs).
+var crossRefCols = txt("prj", "65") + `, ` + txt("prj_by", "16") + `, ` + txt("asagao", "38") + `, ` + txt("asagao_by", "16")
+
+// crossRefs are crossRefCols as scanned.
+type crossRefs struct{ prj, prjBy, asagao, asagaoBy string }
+
+func (r *crossRefs) dest() []any { return []any{&r.prj, &r.prjBy, &r.asagao, &r.asagaoBy} }
+
+func (r crossRefs) refs() review.Refs { return review.RefsOf(r.prj, r.prjBy, r.asagao, r.asagaoBy) }
 
 // hasColumns is ErrShape unless table is a plain table with cols.
 func hasColumns(ctx context.Context, tx *sql.Tx, table string, cols []string) error {

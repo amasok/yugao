@@ -27,6 +27,8 @@ type CrossChange struct {
 	// Drafts and Proposals are the change's drafts and the agent's proposals waiting to
 	// be taken (DashCount).
 	Drafts, Proposals int64
+	// Refs are the change's references outside (#216), checked again as read (RefsOf).
+	Refs Refs
 }
 
 // DashCount is what the dashboard counts of one change from its store alone
