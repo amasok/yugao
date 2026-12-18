@@ -156,7 +156,10 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 			}
 			th = &review.Thread{ID: id, ChangeID: c.ID, State: review.ThreadOpen, Origin: review.OriginGitHub,
 				CreatedBy: t.Comments[0].Author, CreatedAt: now, UpdatedAt: now}
-			p.res.NewThreads++
+			if !viewerWrote(t.Comments[0], viewer) {
+				// One the viewer started is no news, as its comment is not (#90).
+				p.res.NewThreads++
+			}
 		}
 		th.Anchor, th.Outdated = t.Anchor, t.Outdated
 		th.GH.NodeID, th.GH.Subject, th.GH.Path = t.NodeID, t.Subject, t.Path

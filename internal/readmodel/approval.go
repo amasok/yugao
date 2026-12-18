@@ -155,6 +155,9 @@ type ApprovalScreen struct {
 	// Link is the proposal of linking the change to the user's own pull request
 	// (link_pr): its values as the proposal's row holds them, not checked on GitHub.
 	Link *ApprovalLink `json:"link,omitempty"`
+	// ApprovalGroup is the agent's group of approvals the screen waits in (#213,
+	// openspec/changes/archive/2026-12-19-approval-groups design-ui.md 4.2), nil for none.
+	ApprovalGroup *ApprovalScreenGroup `json:"approval_group,omitempty"`
 }
 
 // ApprovalLink is a link proposal as link_pr shows it before the TUI reads GitHub again
@@ -413,6 +416,8 @@ type ApprovalScreenIn struct {
 	// LinkRead is link_pr as the browser's screen opened it: GitHub read again
 	// (WebScreenOf writes it in WebScreen.Link; nothing is left to the TUI).
 	LinkRead *LinkPreview
+	// Group is the group the screen waits in (nil for none), whether it opens or not.
+	Group *ApprovalScreenGroup
 }
 
 // The values of the sets an approval says.
@@ -510,7 +515,7 @@ func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScree
 // screenOf writes one screen.
 func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 	kind := oneOf(in.Kind, false, screenKinds...)
-	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind)}
+	s := ApprovalScreen{Kind: kind, TUIKey: ScreenKey(kind), ApprovalGroup: in.Group}
 	content := in.Publish != nil || in.Respond != nil || in.Merge != nil || in.Review != nil || in.Edit != nil || in.Link != nil ||
 		in.LinkRead != nil
 	if len(in.WhyNot) > 0 || !content {

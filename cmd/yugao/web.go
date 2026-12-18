@@ -108,6 +108,9 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	if ws.Publish != nil { // (a nil *app.Publish in the interface would not be nil, #147)
 		wopt.Publish = ws.Publish
 	}
+	if ws.Groups != nil {
+		wopt.Groups = ws.Groups
+	}
 	srv, err := webui.Start(ctx, wopt)
 	if err != nil {
 		return refuseWeb(err)
@@ -225,6 +228,14 @@ func (c crossRepos) Open(ctx context.Context, scope string) (webui.Repo, error) 
 type crossRepo struct{ *wire.WebRepo }
 
 func (r crossRepo) Publisher() webui.Publisher { return r.Publish() }
+
+// Groups are its agents' groups of approvals (nil in the interface for none, #147).
+func (r crossRepo) Groups() webui.GroupKeeper {
+	if g := r.WebRepo.Groups(); g != nil {
+		return g
+	}
+	return nil
+}
 
 var (
 	_ webui.RepoSource = crossRepos{}

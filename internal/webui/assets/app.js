@@ -10,6 +10,10 @@
   const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る", edit_pr: "題と本文の書き換え", link_pr: "PR を取り込む" };
   const $ = (id) => document.getElementById(id);
   let screens = [];
+  let groups = [];
+  const stateWords = { waiting: "承認待ち", excluded: "外した", changed: "中身が変わった", blocked: "開けない", sending: "送っている",
+    sent: "送った", held: "保留", failed: "失敗", gone: "もう無い" };
+  const fullReason = new Set(); // the groups whose rationale is shown whole
   const opened = new Set();
   const picked = new Map(); // scope + change -> screen id
   const knownRev = new Map(); // screen id -> the rev of its picks this page has drawn
@@ -153,8 +157,15 @@
     }
     for (const id of Array.from(knownRev.keys())) if (!live.has(id)) knownRev.delete(id);
     for (const [c, id] of Array.from(picked)) if (!live.has(id)) picked.delete(c);
+    // A screen put in a group since it was picked is approved with its group only.
+    const inGroup = new Set(screens.filter((s) => s.group_id).map((s) => s.id));
+    for (const [c, id] of Array.from(picked)) if (inGroup.has(id)) picked.delete(c);
+    renderGroups(data);
     let nOK = 0, nTUI = 0;
     for (const sc of screens) {
+      // A screen that waits in an agent's group is approved with its group only: it is
+      // drawn in the group, not among the screens to choose (#213 design-ui.md 2.1).
+      if (sc.group_id) continue;
       const li = el("li");
       if (target && same(sc.scope, target.scope) && sc.change === target.change) li.classList.add("target");
       if (sc.web_approvable) {
@@ -186,6 +197,165 @@
     $("other-title").textContent = "承認しないもの (あなたの番ではない) " + others.length + " 件";
     $("other").textContent = others.join("・") + (data.more ? " ほか " + data.more + " 件" : "");
     updateApprove();
+  }
+
+  // The agents' groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups design-ui.md 2
+  // 章): drawn first, each with its rationale (the agent's text, not checked: textContent
+  // only, in a frame naming its writer), its items, and the buttons to exclude, restore,
+  // approve the group and discard it.
+  function groupKey(g) { return (g.scope || "").toLowerCase() + "\u0000" + g.id; }
+  function screenOf(id) { return id ? screens.find((x) => x.id === id) : undefined; }
+
+  function rationaleBox(g, whole) {
+    const box = el("div", undefined, "rationale");
+    box.appendChild(el("div", "承認してほしい理由 (" + g.created_by + " が書いた文。確かめていません)", "rationale-head"));
+    const lines = String(g.rationale || "").split("\n");
+    const shown = whole ? lines : lines.slice(0, 1);
+    box.appendChild(el("pre", shown.map((l) => "│ " + l).join("\n")));
+    return box;
+  }
+
+  function itemLabel(g, it) {
+    const sc = screenOf(it.screen_id);
+    return "[" + it.n + "] " + (it.head || (sc ? sc.head : it.change)) + "  " + (kinds[it.kind] || it.kind) +
+      (it.group ? "  " + it.group : "");
+  }
+
+  function renderGroups(data) {
+    groups = data.groups || [];
+    const box = $("groups-box"), root = $("groups");
+    clear(root);
+    box.hidden = groups.length === 0;
+    $("groups-title").textContent = "エージェントの組 " + groups.length;
+    for (const g of groups) {
+      const d = el("div", undefined, "group");
+      d.appendChild(el("h3", "◆ 組 " + g.id + "  " + (g.scope ? g.scope + "  " : "") + g.created_by + "  " +
+        (g.created_at ? new Date(g.created_at).toLocaleString() : "") + "  " + (g.items || []).length + " 件"));
+      if (g.rationale) {
+        const whole = fullReason.has(groupKey(g));
+        d.appendChild(rationaleBox(g, whole));
+        if (String(g.rationale).indexOf("\n") >= 0) {
+          const more = el("button", whole ? "1 行目だけにする" : "全文を見る");
+          more.type = "button";
+          more.addEventListener("click", () => {
+            if (fullReason.has(groupKey(g))) fullReason.delete(groupKey(g)); else fullReason.add(groupKey(g));
+            reloadOthers();
+          });
+          d.appendChild(more);
+        }
+      }
+      const ul = el("ul", undefined, "screens");
+      for (const it of g.items || []) {
+        const li = el("li");
+        li.appendChild(el("span", itemLabel(g, it)));
+        li.appendChild(el("span", stateWords[it.state] || it.state, it.state === "waiting" ? "" : "why"));
+        if (it.state === "waiting" || it.state === "changed" || it.state === "blocked") {
+          li.appendChild(button("外す", () => exclude(g, it, true)));
+        } else if (it.state === "excluded") {
+          li.appendChild(button("戻す", () => exclude(g, it, false)));
+        }
+        const sc = screenOf(it.screen_id);
+        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc)));
+        ul.appendChild(li);
+      }
+      d.appendChild(ul);
+      for (const n of g.notes || []) d.appendChild(el("p", n, "group-note"));
+      const k = (g.approvable || []).length;
+      const ok = button("この組を承認 (" + k + " 件)", () => begin(g));
+      ok.disabled = approving || k === 0 || !g.web_approvable;
+      const actions = el("div", undefined, "actions");
+      if (g.why_not_web) actions.appendChild(el("span", g.why_not_web + "  ", "why"));
+      actions.appendChild(ok);
+      actions.appendChild(document.createTextNode(" "));
+      actions.appendChild(button("組を捨てる", () => discard(g)));
+      d.appendChild(actions);
+      root.appendChild(d);
+    }
+  }
+
+  function button(text, onClick) {
+    const b = el("button", text);
+    b.type = "button";
+    b.addEventListener("click", (ev) => { ev.stopPropagation(); onClick(); });
+    return b;
+  }
+
+  // exclude excludes (on) or restores an item and those of its label, after asking when
+  // others go with it (design-ui.md 2.1). No passkey: it only narrows what is approved.
+  async function exclude(g, it, on) {
+    if (approving) return;
+    const with_ = (g.items || []).filter((x) => x.n !== it.n && it.group && x.group === it.group &&
+      (on ? x.state === "waiting" || x.state === "changed" || x.state === "blocked" : x.state === "excluded"));
+    if (with_.length) {
+      const names = with_.map((x) => "[" + x.n + "]").join(" ");
+      if (!window.confirm(it.group + " の " + names + " も" + (on ? "外れます。外しますか" : "戻ります。戻しますか"))) return;
+    }
+    status(on ? "外しています…" : "戻しています…");
+    try {
+      const data = await post("/api/groups/exclude", { scope: g.scope || "", group: g.id, n: it.n, on: on, rev: g.rev });
+      lastData = data;
+      render(data);
+      status("");
+    } catch (e) {
+      const msg = e.message;
+      if (e.status === 409) await load(false);
+      status(msg, true);
+    }
+  }
+
+  // discard discards the group after listing what goes and what stays (design-ui.md 2.1).
+  async function discard(g) {
+    if (approving) return;
+    const proposals = { edit_pr: "書き換えの案", link_pr: "取り込みの案", review_pr: "レビューの種類と送り方の案" };
+    const gone = [], back = [];
+    for (const it of g.items || []) {
+      if (it.state === "waiting" && proposals[it.kind]) gone.push(itemLabel(g, it) + " の" + proposals[it.kind]);
+      else if (it.state === "waiting" || it.state === "changed" || it.state === "excluded" || it.state === "blocked") back.push(itemLabel(g, it));
+    }
+    const text = "組 " + g.id + " を捨てます。\n" +
+      (gone.length ? "\n捨てる案 (下書きは残します):\n" + gone.join("\n") + "\n" : "") +
+      (back.length ? "\n単独の承認待ちに戻る件:\n" + back.join("\n") + "\n" : "") + "\n捨てますか";
+    if (!window.confirm(text)) return;
+    status("捨てています…");
+    try {
+      const data = await post("/api/groups/discard", { scope: g.scope || "", group: g.id, rev: g.rev });
+      lastData = data;
+      render(data);
+      status("");
+    } catch (e) {
+      const msg = e.message;
+      if (e.status === 409) await load(false);
+      status(msg, true);
+    }
+  }
+
+  // groupOfScreen is the group and item a screen waits in or changed in (waiting, changed),
+  // the newest group first: an excluded item's screen shows no group (design-ui.md 1.4・2.2).
+  function groupOfScreen(sc) {
+    for (const g of groups) {
+      for (const it of g.items || []) {
+        if (it.screen_id === sc.id && (it.state === "waiting" || it.state === "changed")) return { g: g, it: it };
+      }
+    }
+    return null;
+  }
+
+  // groupBand draws, on a screen of a group's item that waits or changed, the group and its
+  // rationale whole (design-ui.md 2.2); on one that waits, the way to approve it is the
+  // group's.
+  function groupBand(sc) {
+    const band = $("detail-group");
+    clear(band);
+    const found = groupOfScreen(sc);
+    band.hidden = !found;
+    if (!found) return;
+    const g = found.g, it = found.it;
+    band.appendChild(el("div", "◆ エージェントの組 " + g.id + " の件 [" + it.n + "]" + (it.group ? " " + it.group : "") + "  " +
+      (stateWords[it.state] || it.state)));
+    if (g.rationale) band.appendChild(rationaleBox(g, true));
+    if (sc.group_id) {
+      band.appendChild(button("組から承認する (一覧へ)", () => { $("detail").hidden = true; current = null; $("groups-box").scrollIntoView(); }));
+    }
   }
 
   function pick(sc, on) {
@@ -446,6 +616,7 @@
     $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
     $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + (kinds[s.kind] || s.kind) +
       (sc.approval_fp ? "  fp " + sc.approval_fp : "");
+    groupBand(sc);
     const body = $("detail-body");
     clear(body);
     const d = el("dl");
@@ -455,7 +626,7 @@
       for (const w of s.warnings || []) dl(d, "注意", w);
       body.appendChild(d);
       const box = $("detail-pick");
-      box.disabled = !sc.web_approvable;
+      box.disabled = !sc.web_approvable || !!sc.group_id;
       box.checked = picked.get(pickKey(sc)) === sc.id;
       $("detail").hidden = false;
       reloadOthers();
@@ -523,7 +694,7 @@
     if (s.choices) body.appendChild(picksBox(sc));
     body.appendChild(d);
     const pickBox = $("detail-pick");
-    pickBox.disabled = !sc.web_approvable;
+    pickBox.disabled = !sc.web_approvable || !!sc.group_id;
     pickBox.checked = picked.get(pickKey(sc)) === sc.id;
     $("detail").hidden = false;
     reloadOthers();
@@ -570,17 +741,30 @@
   }
 
   let pending = null;
-  async function begin() {
+  // begin begins the approval of the screens picked, or of group g's items (its
+  // approval's, all or none: design-approve.md 2.3).
+  async function begin(g) {
+    if (g instanceof Event) g = null;
     status("中身を確かめています…");
     let r;
     // Each screen with the rev of its picks the page draws: one whose picks changed
     // elsewhere is left out by the server (design-web.md 3 章の 2).
     const byID = new Map(screens.map((s) => [s.id, s]));
-    const chosen = Array.from(picked.values()).map((id) => ({ id: id, rev: byID.has(id) ? byID.get(id).rev : -1 }));
-    try { r = await post("/api/approve/begin", { screens: chosen }); } catch (e) { status(e.message, true); return; }
+    const ids = g ? (g.items || []).filter((it) => (g.approvable || []).indexOf(it.n) >= 0).map((it) => it.screen_id)
+      : Array.from(picked.values());
+    const chosen = ids.map((id) => ({ id: id, rev: byID.has(id) ? byID.get(id).rev : -1 }));
+    const req = g ? { screens: chosen, group: g.id, rev: g.rev } : { screens: chosen };
+    try { r = await post("/api/approve/begin", req); } catch (e) {
+      const msg = e.message;
+      if (g && e.status === 409) await load(false);
+      status(msg, true);
+      return;
+    }
     status("");
     pending = r;
-    $("confirm-title").textContent = "次の " + (r.items || []).length + " 件を承認します";
+    $("confirm-title").textContent = (r.group ? "組 " + r.group + " の " : "次の ") + (r.items || []).length + " 件を承認します";
+    $("confirm-group").hidden = !r.group;
+    $("confirm-group").textContent = r.group ? "組の件をまとめて承認します。1 件でも断られたら、どれも承認しません" : "";
     $("confirm-merge").hidden = !r.merge;
     $("confirm-repos").hidden = !(r.repos > 1);
     $("confirm-repos").textContent = r.repos + " つのリポジトリにまたがります";
@@ -601,6 +785,11 @@
       if ((it.reviewers || []).length) rv.push("頼む人 " + it.reviewers.join(", "));
       const li = el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) + "  " + rv.join("  ") +
         "  fp " + it.approval_fp);
+      if ((it.points || []).length) {
+        const pts = el("ul", undefined, "points");
+        for (const p of it.points) pts.appendChild(el("li", p));
+        li.appendChild(pts);
+      }
       if (it.event === "APPROVE") li.appendChild(el("div", "承認 (Approve) として送ります。送ったら取り消せません", "warn-note"));
       if (!sameAsPage(it, byID.get(it.id))) {
         differs = true;
@@ -690,7 +879,7 @@
       if (screens.some((x) => x.rev > 0) && !window.confirm("選びは初めに戻ります。作り直しますか")) return;
       load(true);
     });
-    $("approve").addEventListener("click", begin);
+    $("approve").addEventListener("click", () => begin(null));
     $("confirm-cancel").addEventListener("click", () => { giveUp(pending); pending = null; $("confirm").close(); });
     // Esc closes the dialog without the button.
     $("confirm").addEventListener("cancel", () => { giveUp(pending); pending = null; });

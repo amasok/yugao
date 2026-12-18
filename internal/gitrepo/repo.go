@@ -39,6 +39,9 @@ type Repo struct {
 	loc    repopath.Common // the same, as the checked path handed to the store
 	bare   bool            // the common directory is a bare repository (dir is in a worktree of it)
 	env    env.Env
+	// checkAdded, when set (a test), stands for checkFixPlace on the worktree
+	// AddFixWorktree has just made (#200).
+	checkAdded func(r *Repo, path string) (string, error)
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse

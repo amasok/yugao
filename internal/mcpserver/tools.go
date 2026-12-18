@@ -229,7 +229,26 @@ var ToolNames = []string{
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
-	"list_events", "set_change_refs", "open_in_tui",
+	"list_events", "set_change_refs", "open_in_tui", "group_approvals",
+}
+
+// GroupItemInput is one item of group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
+// design-store.md 3.1): a change's screen of a kind, and its label.
+type GroupItemInput struct {
+	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (get_approval の change と同じ読み方)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
+	Kind   string `json:"kind" jsonschema:"画面の種類: publish_pr・respond_pr・merge_pr・review_pr・edit_pr・link_pr のどれか (list_approvals の kind)"`
+	Group  string `json:"group,omitempty" jsonschema:"任意の印 (英数字と . _ - の 64 字まで)。同じ印の件は、人が外すときに一緒に外れる"`
+}
+
+// GroupApprovalsInput is group_approvals' input (design-store.md 3.1): 1 to 10 items and
+// the reason the agent asks for them. The number of items is checked by the tool, not the
+// schema, so that it is refused with the CLI's words (items: ...). It takes no writer:
+// the server is. With repo (or in a bare form's), the repository is opened for the first
+// item's branch and the others are read in its store.
+type GroupApprovalsInput struct {
+	RepoArg
+	Items  []GroupItemInput `json:"items" jsonschema:"組にする承認待ちの画面 (1〜10 件。同じ変更は 1 回だけ)"`
+	Reason string           `json:"reason,omitempty" jsonschema:"承認してほしい理由 (500 文字・20 行まで。制御文字は断る。計画そのものの承認ではない)。省いてもよい"`
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):
@@ -430,6 +449,13 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"閉じた変更・ほかの人の PR の変更にも付く。返すのは {change} (refs・refs_by つき)。"},
 		true, s.setChangeRefs)
 	s.addOpenInTUI(srv)
+	addTool(s, srv, &mcp.Tool{Name: "group_approvals", Annotations: write,
+		Description: "承認待ちの画面 (list_approvals の件) を 1〜10 件まとめて 1 つの組にし、承認してほしい理由 (reason) を付ける。承認はしない: 人が TUI のダッシュボードか yugao web で組を見て、件を外したり、まとめて承認したりする。" +
+			"組は今の画面の中身に結ばれ、あとで中身を変えた件は組から外れる (作り直せばよい)。同じ group を付けた件は、人が外すときに一緒に外れる。" +
+			"reason は 500 文字・20 行まで、この承認をしてほしい理由だけを書く (計画そのものの承認ではない)。人には書き手の名前の付いた枠で、見えない文字は ⟨U+202E⟩ のような見える形で出る。" +
+			"開かない画面・形の違う件・同じ変更 2 回・ほかの組で同じ中身が待っている件は、何件目かを言って全体を断り、何も書かない。GitHub は読まない。" +
+			"返すのは {group_id, items: [{n, change_id, kind, group, web_path}], reason_kept, next_action}。作ったあとの状態は list_approvals の group_id か get_approval の approval_group で読む。"},
+		true, s.groupApprovals)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +
@@ -510,6 +536,32 @@ func (s *Server) setChangeRefs(ctx context.Context, by actor.Actor, in SetRefsIn
 	}
 	sum, err := f.Agent.Query.Summary(ctx, by, string(c.ID))
 	return readmodel.RefsResult{Change: sum}, err
+}
+
+// groupApprovals makes the agent's group of approvals (#213, design-store.md 3 章): the
+// repository is opened to write for the first item's branch (a bare form's worktree);
+// every item is read in its store, one not found refused naming which. The writer is the
+// server's (by), never the input's. Nothing reaches GitHub.
+func (s *Server) groupApprovals(ctx context.Context, by actor.Actor, in GroupApprovalsInput) (readmodel.GroupCreated, error) {
+	if len(in.Items) == 0 || len(in.Items) > review.MaxGroupItems {
+		return readmodel.GroupCreated{}, &app.InputError{Field: "items", Err: review.ErrGroupTooMany}
+	}
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Items[0].Change}, true)
+	if err != nil {
+		return readmodel.GroupCreated{}, err
+	}
+	defer release()
+	return f.Agent.Review.GroupApprovals(ctx, by, groupInputOf(in.Items, in.Reason))
+}
+
+// groupInputOf is the use case's input of items and reason (design-store.md 3.1; `yugao
+// approval group` reads the same JSON).
+func groupInputOf(items []GroupItemInput, reason string) app.GroupInput {
+	out := app.GroupInput{Items: make([]review.GroupItemIn, len(items)), Reason: reason}
+	for i, it := range items {
+		out.Items[i] = review.GroupItemIn{Change: it.Change, Kind: it.Kind, Label: it.Group}
+	}
+	return out
 }
 
 // proposeReview puts or takes away the agent's proposal of the review (design.md 7 章):

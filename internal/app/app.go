@@ -149,6 +149,17 @@ type ReadTx interface {
 	// The agent's proposals of reviewers (openspec/changes/archive/2026-12-05-request-reviewers design.md 6
 	// 章): as stored, checked by the caller (review.FilterReviewers) before use.
 	ProposedReviewers(id review.ChangeID) (names []string, unread bool, err error)
+
+	// An agent's groups of approvals (#213): a group (false when there is none), its
+	// items, the items of a change that wait in a group not discarded (the newest group's
+	// first), and how many groups are live. A row not of its form is left out.
+	Group(id review.GroupID) (review.Group, bool, error)
+	GroupItems(id review.GroupID) ([]review.GroupItem, error)
+	LiveGroupItemsFor(id review.ChangeID) ([]review.GroupItem, error)
+	CountLiveGroups() (int, error)
+	// ListedGroups are the groups the list of approvals shows, the newest first (the web's
+	// sections, #213 stage 4).
+	ListedGroups() ([]review.GroupID, error)
 }
 
 // Tx is one write transaction (store.Tx): the reading functions and the writing ones.
@@ -244,6 +255,19 @@ type Tx interface {
 	// AddEvent writes an event for the tools outside (#197, events.go): in the transaction
 	// of the move it tells, so that a move rolled back leaves none.
 	AddEvent(e review.Event) error
+
+	// An agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
+	// design-store.md 1 章): written whole when made; the user excludes, restores,
+	// discards and approves items, each adding one to the group's rev (BumpGroupRev);
+	// ReapproveGroupItem points an approved item at a screen's approval made again alone;
+	// PruneGroups deletes the old ones.
+	InsertGroup(g review.Group, items []review.GroupItem) error
+	SetGroupItemsExcluded(id review.GroupID, ns []int, by actor.Actor, at time.Time, on bool) error
+	DiscardGroup(id review.GroupID, by actor.Actor, at time.Time) error
+	BumpGroupRev(id review.GroupID) error
+	MarkGroupItemsApproved(id review.GroupID, ns []int, approvalIDs []string, at time.Time) error
+	ReapproveGroupItem(id review.ChangeID, kind, approvalID string) error
+	PruneGroups(now time.Time) (int, error)
 }
 
 // InputError is an input that is wrong, with the name of its field ("title", "body",
@@ -305,6 +329,8 @@ type Review struct {
 	prLock SendLock
 	// fix makes and checks the fixes' worktrees (@f; nil: a fix is refused).
 	fix FixGit
+	// groups makes an agent's groups of approvals (#213; nil: refused).
+	groups *Groups
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

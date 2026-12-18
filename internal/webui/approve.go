@@ -11,8 +11,10 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/textfit"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -43,6 +45,10 @@ type session struct {
 	created time.Time
 	items   []sessionItem
 	unpins  []func()
+	// group is the agent's group the session approves at groupRev, all its items or none
+	// (#213), "" for screens each alone.
+	group    string
+	groupRev int
 }
 
 // unpin lets go of the session's repositories.
@@ -70,6 +76,12 @@ type sessionItem struct {
 type beginRequest struct {
 	// Screens are the screens chosen, each with the rev of its picks the page drew.
 	Screens []beginScreen `json:"screens"`
+	// Group is the agent's group the screens are the approval of (#213, design-approve.md
+	// 2.3), at the group's Rev the page drew: the screens are then exactly the items the
+	// group's approval takes, none more and none less, else nothing is begun. "" for
+	// screens each alone (none of which may wait in a group).
+	Group string `json:"group,omitempty"`
+	Rev   int    `json:"rev,omitempty"`
 }
 
 type beginScreen struct {
@@ -102,6 +114,55 @@ type beginItem struct {
 	Task      *bool    `json:"task,omitempty"`
 	Sends     int      `json:"sends"`
 	Reviewers []string `json:"reviewers"`
+	// Points are the screen's gist as the group's dialog lists it (#213 design-approve.md
+	// 2.3): what each row sent says (a title, a reply's first line, a rewrite's title
+	// before and after), safe and cut.
+	Points []string `json:"points,omitempty"`
+}
+
+// maxPoints and maxPointChars bound a screen's gist.
+const (
+	maxPoints     = 6
+	maxPointChars = 120
+)
+
+// withPoints is it with the gist of the screen sc (made again, the picks put on it).
+func (it beginItem) withPoints(sc readmodel.WebScreen) beginItem {
+	add := func(s string) bool {
+		if len(it.Points) == maxPoints {
+			return false
+		}
+		it.Points = append(it.Points, textfit.Clip(textfit.OneLine(s), maxPointChars))
+		return true
+	}
+	if l := sc.Link; l != nil {
+		add("PR の題: " + l.Title.String())
+	}
+	for _, sd := range sc.Sends {
+		if sd.Selected != nil && !*sd.Selected {
+			continue
+		}
+		p := sd.Label.String()
+		switch {
+		case sd.Edit != nil:
+			e := sd.Edit
+			if e.SetTitle && e.Before != nil && e.After != nil {
+				p += ": 題 " + e.Before.Title.String() + " → " + e.After.Title.String()
+			}
+			if e.SetBody {
+				p += " (本文を書き換え)"
+			}
+		case sd.Text != nil && sd.Text.Title != "":
+			p += ": " + sd.Text.Title.String()
+		case sd.Text != nil:
+			first, _, _ := strings.Cut(strings.TrimSpace(sd.Text.Body.String()), "\n")
+			p += ": " + first
+		}
+		if !add(p) {
+			break
+		}
+	}
+	return it
 }
 
 // withReview is it with the review's kind and way of sending when preview is a review's.
@@ -178,6 +239,7 @@ type beginResponse struct {
 	Repos            int         `json:"repos,omitempty"` // how many repositories the items are of
 	Merge            bool        `json:"merge,omitempty"`
 	Excluded         []excluded  `json:"excluded"`
+	Group            string      `json:"group,omitempty"` // the group approved, all or none
 }
 
 // setSession makes sess the one session (nil: none), letting go of the one before.
@@ -197,6 +259,10 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	if len(req.Screens) == 0 || len(req.Screens) > app.MaxWebScreens {
 		fail(w, http.StatusBadRequest, fmt.Sprintf("選べるのは 1〜%d 画面です", app.MaxWebScreens))
+		return
+	}
+	if req.Group != "" && (!review.ValidGroupID(req.Group) || req.Rev < 0 || len(req.Screens) > review.MaxGroupItems) {
+		fail(w, http.StatusBadRequest, "要求の形が違います")
 		return
 	}
 	// buildMu until the session is set (design-web.md 3 章の 4): no pick changes the
@@ -229,6 +295,15 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		case !ok:
 			fail(w, http.StatusConflict, "一覧にない画面です。一覧を読み直してください")
 			return
+		case req.Group != "" && set.inGroup[id] != req.Group:
+			// A group's approval is of its items only (design-approve.md 2.3).
+			fail(w, http.StatusBadRequest, msgGroupMixed)
+			return
+		case req.Group == "" && set.inGroup[id] != "":
+			// A screen that waits in a group is approved with its group only (its
+			// approval alone is refused: ErrInGroup).
+			fail(w, http.StatusBadRequest, msgInGroup)
+			return
 		case seenID[id]:
 			fail(w, http.StatusBadRequest, "同じ画面を 2 回選んでいます")
 			return
@@ -248,6 +323,28 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		seenID[id], seenChange[change] = true, true
 		chosen = append(chosen, b)
 	}
+	var gv *groupView
+	if req.Group != "" {
+		resp.Group = req.Group
+		if len(resp.Excluded) > 0 {
+			// All or none: an item whose picks changed elsewhere stops the group's approval.
+			writeJSON(w, http.StatusOK, resp)
+			return
+		}
+		s.mu.Lock()
+		gv = s.groupOfLocked(scopeOf(chosen[0]), req.Group)
+		s.mu.Unlock()
+		if gv == nil {
+			fail(w, http.StatusConflict, msgGroupGone)
+			return
+		}
+		for _, b := range chosen {
+			if b.sec != gv.sec || b.repo != gv.repo {
+				fail(w, http.StatusBadRequest, msgGroupMixed)
+				return
+			}
+		}
+	}
 	if len(chosen) == 0 {
 		writeJSON(w, http.StatusOK, resp) // nothing made again: the gap is not used
 		return
@@ -263,6 +360,15 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	}
 	s.lastBegin = now
 	s.mu.Unlock()
+	if gv != nil {
+		if status, msg := s.groupChosen(r.Context(), gv, req.Rev, chosen); status != 0 {
+			if r.Context().Err() != nil {
+				return
+			}
+			fail(w, status, msg)
+			return
+		}
+	}
 	// 1: each screen made again in its own repository and compared with what its id is
 	// bound to.
 	parts := map[string][]app.ChallengeItem{}
@@ -301,11 +407,16 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		sitems = append(sitems, sessionItem{id: b.id, scope: scopeOf(b), repo: b.repo, change: again.Change, head: again.Head,
 			kind: again.Kind, preview: again.Preview, rev: b.rev})
 		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
-			ApprovalFP: nb.fingerprint[:fpLen], Rev: b.rev}.withReview(again.Preview).unmarkPicked(b.picks).withSends(again.Screen))
+			ApprovalFP: nb.fingerprint[:fpLen], Rev: b.rev}.withReview(again.Preview).unmarkPicked(b.picks).withSends(again.Screen).
+			withPoints(again.Screen))
 		repos[b.repo] = true
 		if again.Kind == readmodel.ScreenMerge {
 			resp.Merge = true
 		}
+	}
+	if gv != nil && len(resp.Excluded) > 0 {
+		// All or none: an item that changed stops the group's approval.
+		resp.Items, sitems = []beginItem{}, nil
 	}
 	if len(sitems) == 0 {
 		writeJSON(w, http.StatusOK, resp)
@@ -332,7 +443,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, termsafe.ErrorText(err).String())
 		return
 	}
-	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems}
+	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems, group: req.Group, groupRev: req.Rev}
 	for repo := range repos {
 		sess.unpins = append(sess.unpins, repo.Pin())
 	}
@@ -611,6 +722,10 @@ func assertion(req finishRequest, ch []byte) (webauthn.AssertionInput, error) {
 // let go meanwhile is "closed"), then sends each repository approved.
 func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof, out *outcome) {
 	defer close(out.done)
+	if sess.group != "" {
+		out.results = s.approveGroup(ctx, sess, proof)
+		return
+	}
 	var results []result
 	var sendOrder []Repo
 	approved := map[Repo][]int{}
@@ -717,6 +832,11 @@ func approveWords(err error) string {
 		return msgChanged
 	case errors.Is(err, app.ErrNotInChallenge), errors.Is(err, app.ErrWebProof):
 		return msgBadProof
+	case errors.Is(err, review.ErrInGroup):
+		// Its group named: the screen waits in it (#213 design-approve.md 4 章).
+		return msgInGroup + " (" + termsafe.ErrorText(err).String() + ")"
+	case errors.Is(err, review.ErrGroupChanged):
+		return msgGroupChanged
 	}
 	return termsafe.ErrorText(err).String()
 }

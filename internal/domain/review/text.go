@@ -119,6 +119,23 @@ var (
 	tProposalEvent    = i18n.New("種類は COMMENT・APPROVE・REQUEST_CHANGES のどれかです", "the kind is one of COMMENT, APPROVE and REQUEST_CHANGES")
 	tProposalSendMode = i18n.New("送り方は submit か pending です", "the way of sending is submit or pending")
 	tProposalNoHead   = i18n.New("変更の head がないので、レビューの案を置けません", "the change has no head, so a review cannot be proposed")
+
+	// group.go (#213)
+	tBadGroupID      = i18n.New("組の ID の形が違います", "not a group id")
+	tGroupTooMany    = i18n.New("組に入れられる件は 1〜%d 件です", "a group holds 1 to %d items")
+	tGroupDupChange  = i18n.New("同じ変更が 2 回あります (1 つの組には 1 つの変更から 1 件)", "a change is given twice (a group holds one item of a change)")
+	tBadGroupLabel   = i18n.New("group の形が違います (英数字と . _ - の 64 字まで)", "the group is not of its form (up to 64 of letters, digits, . _ -)")
+	tBadGroupKind    = i18n.New("件の種類は publish_pr・respond_pr・merge_pr・review_pr・edit_pr・link_pr のどれかです", "an item's kind is one of publish_pr, respond_pr, merge_pr, review_pr, edit_pr and link_pr")
+	tInGroup         = i18n.New("この画面は組で承認を待っています。組の画面で承認してください", "this screen awaits approval in a group; approve it on the group's screen")
+	tInGroupAt       = i18n.New("%w (組 %s)", "%w (group %s)")
+	tGroupChanged    = i18n.New("組が画面を作ったときと変わりました。読み直してください", "the group changed since its screen was made; read it again")
+	tGroupApproved   = i18n.New("承認した件です (外せず、組にも入れられません)", "the item was approved: it cannot be excluded nor put in a group")
+	tGroupNothing    = i18n.New("承認できる件がありません", "there is no item to approve")
+	tGroupFull       = i18n.New("承認を待つ組は %d までです。要らない組を捨ててください", "at most %d groups may await approval; discard the ones not needed")
+	tBadRationale    = i18n.New("理由が正しくありません", "the rationale is not valid")
+	tRationaleLong   = i18n.New("%w: %d 文字・%d 行までです", "%w: up to %d characters and %d lines")
+	tRationaleChar   = i18n.New("%w: %d 文字目に %s があります", "%w: character %d is %s")
+	tRationaleNoUTF8 = i18n.New("%w: %d 文字目が正しい UTF-8 ではありません", "%w: character %d is not valid UTF-8")
 )
 
 // Why a name looked up on GitHub cannot be asked (design.md 3 章 of request-reviewers).

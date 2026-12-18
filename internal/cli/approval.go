@@ -278,11 +278,35 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList) {
 		for _, it := range its {
 			titleW = max(titleW, ansi.StringWidth(oneLine(it.Summary)))
 		}
-		for _, it := range its {
-			fmt.Fprintf(w, "  %s  %s  %s  %s  %s\n", readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
+		line := func(indent string, it readmodel.ApprovalItem) {
+			s := fmt.Sprintf("%s%s  %s  %s  %s  %s", indent, readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
 				pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format("01/02 15:04"))
+			if it.GroupID != "" && it.Group != "" {
+				s += "  (" + it.Group + ")"
+			}
+			fmt.Fprintln(w, s)
 			if !it.Opens && len(it.WhyNot) > 0 {
-				fmt.Fprintln(w, "     "+tListWhyNot.F(l, oneLine(it.WhyNot[0])))
+				fmt.Fprintln(w, indent+"   "+tListWhyNot.F(l, oneLine(it.WhyNot[0])))
+			}
+		}
+		// The agents' groups first, each with its items (design-ui.md 3.2: no rationale,
+		// only whether there is one); then the items in no group listed.
+		inGroup := map[string]bool{}
+		for _, g := range list.Groups {
+			if g.Scope != r.Scope {
+				continue
+			}
+			inGroup[g.ID] = true
+			fmt.Fprintln(w, "  "+groupListLine(l, g))
+			for _, it := range its {
+				if it.GroupID == g.ID {
+					line("    ", it)
+				}
+			}
+		}
+		for _, it := range its {
+			if !inGroup[it.GroupID] {
+				line("  ", it)
 			}
 		}
 	}
@@ -425,6 +449,7 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 		name := screenNames[s.Kind]
 		if !s.Opens {
 			fmt.Fprintf(w, "%s %s  開けません: %s\n", s.TUIKey, name, joinTexts(s.WhyNot, "。"))
+			writeScreenGroup(w, l, c.ChangeID, s)
 			continue
 		}
 		var notes []string
@@ -459,6 +484,7 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 		for _, n := range s.Warnings {
 			fmt.Fprintln(w, "  ⚠ "+firstLine(n, 120))
 		}
+		writeScreenGroup(w, l, c.ChangeID, s)
 	}
 	if r := a.Recorded; r != nil {
 		fmt.Fprintln(w)

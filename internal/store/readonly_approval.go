@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -21,6 +22,9 @@ var approvalColumns = map[string][]string{
 	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
 	"link_proposals": {"change_id", "repo", "pr_number", "head_branch", "base_branch", "proposed_by", "proposed_at",
 		"approved_at"},
+	"approval_groups": {"id", "reason", "created_by", "created_at", "discarded_at"},
+	"approval_group_items": {"group_id", "n", "change_id", "kind", "head_oid", "label", "excluded_at", "approved_at",
+		"approval_id"},
 }
 
 // ApprovalCandidates reads what the list of approvals needs of the store
@@ -144,7 +148,109 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	if err := approvalLinks(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
+	if err := approvalGroups(ctx, tx, &out); err != nil {
+		return out, err
+	}
 	return out, nil
+}
+
+// listedGroup is a group the list reads (#213, openspec/changes/archive/2026-12-19-approval-groups
+// design-ui.md 4.1): not discarded, with an item that waits (neither excluded nor
+// approved) or that was approved and whose operations are not finished. Whether its items
+// are gone (their change closed, their screen no more) is judged after, in Go.
+const listedGroup = `g.discarded_at IS NULL AND EXISTS (SELECT 1 FROM approval_group_items i
+  WHERE i.group_id = g.id AND i.excluded_at IS NULL AND (i.approved_at IS NULL
+    OR i.kind <> 'link_pr' AND EXISTS (SELECT 1 FROM outbox o WHERE o.change_id = i.change_id
+      AND o.approval_id = i.approval_id AND o.state IN ('pending', 'sending', 'held', 'failed'))))`
+
+// approvalGroups reads the groups the list shows into out (at most review.MaxLiveGroups,
+// the newest first, the rest counted), each with its items, their changes' head, state
+// and role and the operations of the approval of each approved one counted. A row not of
+// its form is left out (a group whose id is not one, an item whose number, change, kind
+// or label is not of its form); the texts are cut in the SQL.
+func approvalGroups(ctx context.Context, tx *sql.Tx, out *review.ApprovalCandidates) error {
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("g.id", "64")+`, `+txt("g.reason", strconv.Itoa(review.MaxStoredReason))+`,
+  `+txt("g.created_by", "256")+`, `+txt("g.created_at", "64")+`
+FROM approval_groups g WHERE `+listedGroup+`
+ORDER BY g.created_at DESC, g.id DESC LIMIT ?`, review.MaxLiveGroups+1)
+	if err != nil {
+		return err
+	}
+	at := map[string]int{}
+	n := 0
+	for rows.Next() {
+		var g review.ApprovalGroupCandidate
+		var created string
+		if err := rows.Scan(&g.ID, &g.Reason, &g.CreatedBy, &created); err != nil {
+			rows.Close()
+			return err
+		}
+		n++
+		// The writer is an agent's (design.md 3 章): a row past the CHECK naming the user or
+		// anyone else is not a group.
+		if n > review.MaxLiveGroups || !review.ValidGroupID(g.ID) || !actor.Actor(g.CreatedBy).IsAgent() {
+			continue
+		}
+		g.Reason = cutRunes(g.Reason, review.MaxStoredReason)
+		g.CreatedAt = parseTime(created)
+		at[g.ID] = len(out.Groups)
+		out.Groups = append(out.Groups, g)
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	if n > review.MaxLiveGroups {
+		var all int64
+		if err := tx.QueryRowContext(ctx, `SELECT count(*) FROM approval_groups g WHERE `+listedGroup).Scan(&all); err != nil {
+			return err
+		}
+		out.GroupsMore = max(all-int64(review.MaxLiveGroups), 0)
+	}
+	if len(out.Groups) == 0 {
+		return nil
+	}
+	args := make([]any, 0, len(out.Groups))
+	for _, g := range out.Groups {
+		args = append(args, g.ID)
+	}
+	in := "(" + marks(len(args)) + ")"
+	rows, err = tx.QueryContext(ctx, `WITH ops AS (
+  SELECT o.change_id, o.approval_id, count(*) AS n, sum(o.state = 'done') AS d, sum(o.state = 'held') AS h,
+    sum(o.state = 'failed') AS f, sum(o.state = 'discarded') AS x
+  FROM outbox o WHERE o.approval_id IN (SELECT approval_id FROM approval_group_items
+    WHERE group_id IN `+in+` AND approval_id IS NOT NULL)
+  GROUP BY o.change_id, o.approval_id)
+SELECT `+txt("i.group_id", "64")+`, ifnull(CAST(i.n AS INTEGER), 0), `+txt("i.change_id", "64")+`, `+txt("i.kind", "16")+`,
+  `+txt("i.label", "128")+`, `+txt("i.head_oid", "64")+`, i.excluded_at IS NOT NULL, i.approved_at IS NOT NULL,
+  `+txt("c.head_oid", "64")+`, `+txt("c.state", "16")+`, `+txt("c.role", "16")+`,
+  ifnull(o.n, 0), ifnull(o.d, 0), ifnull(o.h, 0), ifnull(o.f, 0), ifnull(o.x, 0)
+FROM approval_group_items i LEFT JOIN changes c ON c.id = i.change_id
+  LEFT JOIN ops o ON o.change_id = i.change_id AND o.approval_id = i.approval_id
+WHERE i.group_id IN `+in+` ORDER BY i.group_id, i.n`, append(args, args...)...)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var gid string
+		var it review.ApprovalGroupItemCandidate
+		var n int64
+		if err := rows.Scan(&gid, &n, &it.ChangeID, &it.Kind, &it.Label, &it.HeadOID, &it.Excluded, &it.Approved,
+			&it.ChangeHeadOID, &it.ChangeState, &it.ChangeRole, &it.Ops, &it.OpsDone, &it.OpsHeld, &it.OpsFailed,
+			&it.OpsDiscarded); err != nil {
+			return err
+		}
+		i, ok := at[gid]
+		if !ok || n < 1 || n > review.MaxGroupItems || !review.ValidID(review.PrefixChange, it.ChangeID) ||
+			!review.ValidGroupKind(it.Kind) || !review.ValidGroupLabel(it.Label) || len(out.Groups[i].Items) >= review.MaxGroupItems {
+			continue
+		}
+		it.N = int(n)
+		out.Groups[i].Items = append(out.Groups[i].Items, it)
+	}
+	return rows.Err()
 }
 
 // approvalLinks reads the link proposals of changes cs that are not approved

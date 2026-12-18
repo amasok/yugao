@@ -74,4 +74,35 @@ type ApprovalCandidates struct {
 	Changes     []ApprovalCandidate
 	More        int64
 	Owner, Name string
+	// Groups are the agents' groups of approvals still listed (#213: not discarded, with
+	// an item waiting, or approved and not finished), the newest first, at most
+	// MaxLiveGroups; GroupsMore how many more there are.
+	Groups     []ApprovalGroupCandidate
+	GroupsMore int64
+}
+
+// ApprovalGroupCandidate is a group as the list reads it, its values as the store holds
+// them (cut in the SQL, the rows not of their form left out).
+type ApprovalGroupCandidate struct {
+	ID        string
+	Reason    string // the rationale's visible form ("" for none)
+	CreatedBy string
+	CreatedAt time.Time
+	Items     []ApprovalGroupItemCandidate
+}
+
+// ApprovalGroupItemCandidate is an item of a group as the list reads it: with its change's
+// head, state and role now ("" when the change has no row), and the operations of the
+// approval it was approved by, counted.
+type ApprovalGroupItemCandidate struct {
+	N                  int
+	ChangeID, Kind     string
+	Label, HeadOID     string
+	ChangeHeadOID      string
+	ChangeState        string
+	ChangeRole         string
+	Excluded, Approved bool
+	Ops, OpsDone       int64
+	OpsHeld, OpsFailed int64
+	OpsDiscarded       int64
 }

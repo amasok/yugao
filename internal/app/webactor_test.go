@@ -96,15 +96,21 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"AcceptFix":             func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
 		"DiscardFix":            func() error { return rv.DiscardFix(ctx, by, "r") },
 		"SetRefs":               func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
+		// An agent's group of approvals (#213): the agents' only.
+		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
+		// The TUI's approval of a group: the browser approves one with its proof only.
+		"ApproveGroup": func() error { _, err := pb.ApproveGroup(ctx, by, "g", 0, []any{readmodel.EditPreview{}}); return err },
+		"Create":       func() error { _, err := (&Groups{}).Create(ctx, by, GroupInput{}); return err },
 	}
 	for name, call := range calls {
 		err := call()
 		switch name {
-		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit":
+		case "Approve", "ApproveRespond", "ApproveMerge", "ApproveReview", "ApproveEdit", "ApproveGroup":
 			if !errors.Is(err, ErrWebApproveNeedsProof) {
 				t.Errorf("%s: %v, want ErrWebApproveNeedsProof", name, err)
 			}
-		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal", "Take", "Finish":
+		case "MarkAddressed", "RequestReview", "ProposeReviewers", "ProposeReview", "DiscardReviewProposal", "Take", "Finish",
+			"GroupApprovals", "Create":
 			if !errors.Is(err, actor.ErrAgentOnly) {
 				t.Errorf("%s: %v, want ErrAgentOnly", name, err)
 			}

@@ -107,7 +107,7 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	f.change = string(c.ID)
 	f.key = newSoftKey(t)
 	f.creds = &memCreds{counts: map[string]uint32{}, list: []webauthn.Credential{f.key.cred()}}
-	o := Options{Publish: s.Publish, Credentials: f.creds, Now: f.now.Now}
+	o := Options{Publish: s.Publish, Groups: s.Groups, Credentials: f.creds, Now: f.now.Now}
 	for _, fn := range opts {
 		fn(&o)
 	}

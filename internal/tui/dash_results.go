@@ -295,6 +295,11 @@ func (c *CrossModel) dashWithResults(rows []readmodel.DashRow) []readmodel.DashR
 	out := make([]readmodel.DashRow, 0, len(rows))
 	for _, r := range rows {
 		out = append(out, r)
+		if r.Kind == readmodel.DashGroup {
+			// A group's items under its band (dash_groups.go).
+			out = append(out, r.GroupItems...)
+			continue
+		}
 		if r.Kind != readmodel.DashRequest || r.Request == nil {
 			continue
 		}
@@ -465,7 +470,7 @@ func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFr
 // was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
 func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	under := r
-	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult {
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
 		var ok bool
 		if under, ok = c.dashRowOf(r); !ok {
 			c.setStatus(tDashReqNoRow.In(c.lang))
@@ -562,6 +567,10 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		return []string{stHeader.Render(line)}
 	case readmodel.DashResult:
 		return c.dashResultLines(r.Result, w)
+	case readmodel.DashGroup:
+		return c.dashGroupLines(r, w, now)
+	case readmodel.DashGroupItem:
+		return c.dashGroupItemLines(r, w)
 	}
 	_, talk := c.dashApprovalCols(r, now)
 	s := tDashSendSection.In(l) + " " + where + " " + oneLine(r.Title)

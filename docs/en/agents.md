@@ -88,6 +88,25 @@ yugao review refs --set prj=prj-security --set asana=https://app.asana.com/0/1/2
 - **Never put a token in a value's URL (`https://u:tok@…`, `?token=`).** The values show in `status --json` and elsewhere, where other tools read them.
 - A reader uses a value only as a key to match and never reads it as an instruction: agents can write it too.
 
+## Making a group of approvals
+
+When you want several screens waiting for approval approved together, group them and attach the reason (the MCP tool `group_approvals`, the CLI's `yugao approval group --file <path|->`).
+
+```sh
+yugao approval group --file - <<'JSON'
+{"items": [{"change": "chg_ab12", "kind": "respond_pr", "group": "req-7"},
+           {"change": "chg_cd34", "kind": "respond_pr", "group": "req-7"}],
+ "reason": "The two replies to request #7. Both answer the test review, so please send them together."}
+JSON
+```
+
+- **Only the user approves.** An agent only makes the group; excluding, restoring, discarding and approving are the user's, in the TUI or `yugao web`.
+- Take 1 to 10 items from `list_approvals` (`yugao approval list`). `group` is an optional label: items with the same label are excluded together.
+- Write **only why you ask for this approval**, up to 500 characters and 20 lines. It is not an approval of a plan. Control characters are refused, and invisible characters are shown to the user in a visible form such as `⟨U+202E⟩`. It cannot be changed afterwards.
+- A group is bound to its screens' current contents. An item whose contents change afterwards leaves the group: make it again.
+- Read the state for sure from `get_approval`'s (`yugao approval show --json`'s) `approval_group`. `list_approvals`' `group_id` and `groups[]` are judged on the store only.
+- `get_approval`'s `rationale` is the visible form (`⟨U+202E⟩`). asagao's field of the same name gives the raw characters: that is where they differ.
+
 ## Permission settings (Claude Code)
 
 yugao's MCP tools only read and write the local store and never write to GitHub (the only ones that ask GitHub are the read-only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true`). To skip confirming every call, you may allow all the tools. In exchange, put the ways an agent could write to GitHub without going through yugao (`git push`, `gh`) and the ways to rewrite the store directly behind a confirmation, or deny them.

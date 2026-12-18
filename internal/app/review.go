@@ -919,36 +919,40 @@ func (r *Review) DiscardEdit(ctx context.Context, by actor.Actor, changeRef stri
 	if err != nil {
 		return err
 	}
-	return r.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(id)
-		if err != nil {
-			return err
+	return r.store.Update(ctx, func(tx Tx) error { return discardEditTx(tx, by, r.now(), id) })
+}
+
+// discardEditTx is DiscardEdit's work on change id in tx, by by at now (by's kind checked
+// by the caller): also the discard of a group (Groups.Discard).
+func discardEditTx(tx Tx, by actor.Actor, now time.Time, id review.ChangeID) error {
+	c, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	if err := c.CheckEditable(); err != nil {
+		if errors.Is(err, review.ErrNotPublished) {
+			return inputErr("change", i18n.Errorf(tEditNotPublished))
 		}
-		if err := c.CheckEditable(); err != nil {
-			if errors.Is(err, review.ErrNotPublished) {
-				return inputErr("change", i18n.Errorf(tEditNotPublished))
-			}
-			return err
-		}
-		s, err := readOps(tx, id)
-		if err != nil {
-			return err
-		}
-		if _, _, sending := editOps(s); sending {
-			return review.ErrEditSending
-		}
-		e, ok, err := tx.PREdit(id)
-		if err != nil || !ok {
-			return err
-		}
-		if err := e.CheckWriter(by); err != nil {
-			return err
-		}
-		if err := tx.DeletePREdit(id); err != nil {
-			return err
-		}
-		return approvalRejected(tx, by, r.now(), id, review.EventEditPR)
-	})
+		return err
+	}
+	s, err := readOps(tx, id)
+	if err != nil {
+		return err
+	}
+	if _, _, sending := editOps(s); sending {
+		return review.ErrEditSending
+	}
+	e, ok, err := tx.PREdit(id)
+	if err != nil || !ok {
+		return err
+	}
+	if err := e.CheckWriter(by); err != nil {
+		return err
+	}
+	if err := tx.DeletePREdit(id); err != nil {
+		return err
+	}
+	return approvalRejected(tx, by, now, id, review.EventEditPR)
 }
 
 // maxProposeArgs bounds the names read from one call, before any is checked.

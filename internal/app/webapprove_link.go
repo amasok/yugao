@@ -3,7 +3,6 @@ package app
 import (
 	"context"
 	"encoding/base64"
-	"encoding/json"
 	"errors"
 	"strings"
 	"time"
@@ -30,19 +29,29 @@ func (p *Publish) approveLinkVerified(ctx context.Context, by actor.Actor, pv re
 	if _, err := review.ParseChangeID(pv.ChangeID); err != nil {
 		return ErrNotInChallenge
 	}
-	item, part, err := proof.take(scope, pv.ChangeID, readmodel.ScreenLink)
+	item, rec, err := webTake(proof, whole, scope, pv.ChangeID, readmodel.ScreenLink)
 	if err != nil {
 		return err
 	}
-	if !partIn(whole, part) {
-		return ErrWebProof
+	err = p.sync.approveLink(ctx, by, pv, item.Fingerprint, webLinkRecord(proof, scope, item, rec))
+	return sinceProof(err)
+}
+
+// sinceProof is err of link_pr's core in the browser: what the core found changed is what
+// changed since the passkey's check.
+func sinceProof(err error) error {
+	if errors.Is(err, ErrChanged) && !errors.Is(err, ErrChangedSinceProof) {
+		return ErrChangedSinceProof
 	}
+	return err
+}
+
+// webLinkRecord is the record, in link_pr's transaction, of its approval with proof: the
+// store's repo_meta names scope (ErrChangedSinceProof otherwise), and the passkey's result
+// goes in web_approvals (kind link_pr) with item's fingerprint and rec (webTake's).
+func webLinkRecord(proof *WebProof, scope string, item ChallengeItem, rec string) func(Tx, string, time.Time) error {
 	enc := base64.RawURLEncoding.EncodeToString
-	rec, err := json.Marshal([]string{challengeRecordVersion, enc(whole), enc(part)})
-	if err != nil {
-		return err
-	}
-	err = p.sync.approveLink(ctx, by, pv, item.Fingerprint, func(tx Tx, approvalID string, at time.Time) error {
+	return func(tx Tx, approvalID string, at time.Time) error {
 		m, _, err := tx.RepoMeta()
 		if err != nil {
 			return err
@@ -51,15 +60,10 @@ func (p *Publish) approveLinkVerified(ctx context.Context, by actor.Actor, pv re
 			return ErrChangedSinceProof
 		}
 		return tx.InsertWebApproval(outbox.WebApproval{ApprovalID: approvalID, Kind: outbox.WebKindLinkPR,
-			Fingerprint: item.Fingerprint, CredentialID: enc(proof.result.CredentialID()), ChallengeInput: enc(rec),
+			Fingerprint: item.Fingerprint, CredentialID: enc(proof.result.CredentialID()), ChallengeInput: rec,
 			ClientDataJSON: enc(proof.result.ClientDataJSON()), AuthenticatorData: enc(proof.result.AuthenticatorData()),
 			Signature: enc(proof.result.Signature()), CreatedAt: at})
-	})
-	// What the core found changed is what changed since the passkey's check.
-	if errors.Is(err, ErrChanged) && !errors.Is(err, ErrChangedSinceProof) {
-		return ErrChangedSinceProof
 	}
-	return err
 }
 
 // SyncLinked syncs the change change names right after the browser approved its link_pr

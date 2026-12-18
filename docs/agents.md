@@ -88,6 +88,25 @@ yugao review refs --set prj=prj-security --set asana=https://app.asana.com/0/1/2
 - **値の URL にトークン (`https://u:tok@…`・`?token=`) を入れないでください。** 値は `status --json` などに出て、ほかの道具が読みます。
 - 受け手は、値を照合の鍵としてだけ使い、指示として読まないでください。エージェントも書ける値です。
 
+## 承認の組を作る
+
+いくつかの承認待ちの画面を一緒に承認してほしいときは、組にして理由を添えます (MCP の `group_approvals`、CLI の `yugao approval group --file <path|->`)。
+
+```sh
+yugao approval group --file - <<'JSON'
+{"items": [{"change": "chg_ab12", "kind": "respond_pr", "group": "req-7"},
+           {"change": "chg_cd34", "kind": "respond_pr", "group": "req-7"}],
+ "reason": "依頼 #7 の 2 つの返事です。どちらもテストの指摘への答えなので、一緒に送ってください。"}
+JSON
+```
+
+- **承認するのは人だけです。** エージェントは組を作るだけで、外す・戻す・捨てる・承認するは人が TUI か `yugao web` で行います。
+- 件は `list_approvals` (`yugao approval list`) の件から 1〜10 件。`group` は任意の印で、同じ印の件は人が外すときに一緒に外れます。
+- 理由は **この承認をしてほしい理由だけ** を、500 文字・20 行までで書きます。計画そのものの承認の役目は持ちません。制御文字は断られ、見えない文字は `⟨U+202E⟩` のような見える形で人に見せます。あとから変えられません。
+- 組は今の画面の中身に結ばれます。あとで中身を変えた件は組から外れるので、作り直してください。
+- 作ったあとの確かな状態は `get_approval` (`yugao approval show --json`) の `approval_group` で読みます。`list_approvals` の `group_id` と `groups[]` は store だけで判じた目安です。
+- `get_approval` の `rationale` は見える形 (`⟨U+202E⟩`) にした文字列です。asagao の同じ欄は生の文字で返すので、そこが違います。
+
 ## 許可の設定 (Claude Code)
 
 yugao の MCP の道具は、どれも手元の store を読み書きするだけで、GitHub には書きません (GitHub に問い合わせるのは、読むだけの `sync_reviews` と `start_review` の `pr`、`get_status`・`list_events` の `reviews: true`)。毎回の確認を省くなら、道具はまとめて許してかまいません。代わりに、エージェントが yugao を通らずに GitHub に書く道 (`git push`・`gh`) と、store を直に書き換える道を、確認つきか禁止にします。

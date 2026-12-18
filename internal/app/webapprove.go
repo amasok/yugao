@@ -11,6 +11,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -398,31 +399,9 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 	if err := actor.Check(by, op); err != nil {
 		return nil, err
 	}
-	if by != actor.UserWeb {
-		return nil, ErrWebOnly
-	}
-	if proof == nil || !proof.result.OK() {
-		return nil, ErrWebProof
-	}
-	whole, err := proof.input.JSON()
+	whole, scope, err := p.webProof(ctx, by, proof)
 	if err != nil {
 		return nil, err
-	}
-	if sum := sha256.Sum256(whole); !bytes.Equal(whole, proof.json) || !bytes.Equal(sum[:], proof.result.Challenge()) {
-		return nil, ErrWebProof
-	}
-	scope := p.scope
-	if scope == "" {
-		if err := p.store.View(ctx, func(tx ReadTx) error {
-			m, _, err := tx.RepoMeta()
-			scope = m.Repo()
-			return err
-		}); err != nil {
-			return nil, err
-		}
-		if scope == "" {
-			return nil, ErrChangedSinceProof
-		}
 	}
 	if pv, ok := preview.(readmodel.LinkPreview); ok {
 		return nil, p.approveLinkVerified(ctx, by, pv, proof, whole, scope)
@@ -431,19 +410,72 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 	if err != nil {
 		return nil, err
 	}
-	item, part, err := proof.take(scope, sp.change, sp.kind)
+	item, rec, err := webTake(proof, whole, scope, sp.change, sp.kind)
 	if err != nil {
 		return nil, err
 	}
+	return p.core().queue(ctx, by, sp.plan, webCheck(proof, scope, item, rec, sp.plan.at()))
+}
+
+// webProof checks by and proof for an approval in the browser: by is user:web, and proof
+// proves its challenge (the SHA-256 of T is what the passkey signed). It gives T and the
+// scope of this repository (WithScope's, else the store's repo_meta).
+func (p *Publish) webProof(ctx context.Context, by actor.Actor, proof *WebProof) ([]byte, string, error) {
+	if by != actor.UserWeb {
+		return nil, "", ErrWebOnly
+	}
+	if proof == nil || !proof.result.OK() {
+		return nil, "", ErrWebProof
+	}
+	whole, err := proof.input.JSON()
+	if err != nil {
+		return nil, "", err
+	}
+	if sum := sha256.Sum256(whole); !bytes.Equal(whole, proof.json) || !bytes.Equal(sum[:], proof.result.Challenge()) {
+		return nil, "", ErrWebProof
+	}
+	scope := p.scope
+	if scope == "" {
+		if err := p.store.View(ctx, func(tx ReadTx) error {
+			m, _, err := tx.RepoMeta()
+			scope = m.Repo()
+			return err
+		}); err != nil {
+			return nil, "", err
+		}
+		if scope == "" {
+			return nil, "", ErrChangedSinceProof
+		}
+	}
+	return whole, scope, nil
+}
+
+// webTake takes the item of change and kind from scope's part of proof's challenge (once),
+// the part checked to be one T lists: the item, and the record web_approvals keeps of T
+// and the part (base64url of its JSON).
+func webTake(proof *WebProof, whole []byte, scope, change, kind string) (ChallengeItem, string, error) {
+	item, part, err := proof.take(scope, change, kind)
+	if err != nil {
+		return ChallengeItem{}, "", err
+	}
 	if !partIn(whole, part) {
-		return nil, ErrWebProof
+		return ChallengeItem{}, "", ErrWebProof
 	}
 	enc := base64.RawURLEncoding.EncodeToString
 	record, err := json.Marshal([]string{challengeRecordVersion, enc(whole), enc(part)})
 	if err != nil {
-		return nil, err
+		return ChallengeItem{}, "", err
 	}
-	return p.core().queue(ctx, by, sp.plan, func(tx Tx, ops []outbox.Op) error {
+	return item, enc(record), nil
+}
+
+// webCheck is the check, in an approval's transaction, of a screen approved with proof:
+// the store's repo_meta names scope, and the whole fingerprint of the operations built is
+// item's (ErrChangedSinceProof otherwise); the passkey's result goes in web_approvals with
+// rec (webTake's) at at.
+func webCheck(proof *WebProof, scope string, item ChallengeItem, rec string, at time.Time) func(Tx, []outbox.Op) error {
+	enc := base64.RawURLEncoding.EncodeToString
+	return func(tx Tx, ops []outbox.Op) error {
 		m, _, err := tx.RepoMeta()
 		if err != nil {
 			return err
@@ -455,8 +487,8 @@ func (p *Publish) ApproveVerified(ctx context.Context, by actor.Actor, preview a
 			return ErrChangedSinceProof
 		}
 		return tx.InsertWebApproval(outbox.WebApproval{ApprovalID: ops[0].ApprovalID, CredentialID: enc(proof.result.CredentialID()),
-			ChallengeInput: enc(record), ClientDataJSON: enc(proof.result.ClientDataJSON()),
+			ChallengeInput: rec, ClientDataJSON: enc(proof.result.ClientDataJSON()),
 			AuthenticatorData: enc(proof.result.AuthenticatorData()), Signature: enc(proof.result.Signature()),
-			CreatedAt: sp.plan.at()})
-	})
+			CreatedAt: at})
+	}
 }

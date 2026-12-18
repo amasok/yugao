@@ -99,6 +99,8 @@ func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version in
 	defer cancel()
 	var items []readmodel.ApprovalItem
 	var repos []readmodel.ApprovalListRepo
+	var groups []readmodel.ApprovalGroupSummary
+	groupsMore := 0
 	for _, e := range load.Entries {
 		row := readmodel.ApprovalListRepo{Scope: termsafe.Visible(e.Scope), Status: readmodel.CrossOK, Bare: e.Bare}
 		got, err := a.read(all, e)
@@ -119,15 +121,20 @@ func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version in
 		}
 		row.Approvals, row.More = len(got.items), got.more
 		items = append(items, got.items...)
+		groups = append(groups, got.groups...)
+		groupsMore += got.groupsMore
 		repos = append(repos, row)
 	}
-	return readmodel.ApprovalListAt(version, a.mode, a.clock.Now(), load.Note, items, repos, load.Unscoped), nil
+	return readmodel.ApprovalListWithGroups(version, a.mode, a.clock.Now(), load.Note, items, repos, load.Unscoped,
+		groups, groupsMore), nil
 }
 
 // listed is what was read of one repository.
 type listed struct {
-	items []readmodel.ApprovalItem
-	more  int
+	items      []readmodel.ApprovalItem
+	more       int
+	groups     []readmodel.ApprovalGroupSummary
+	groupsMore int
 }
 
 // read reads entry e: its items, or why it was not read.
@@ -154,8 +161,29 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	if cands.Owner != "" && cands.Name != "" {
 		metaRepo = cands.Owner + "/" + cands.Name
 	}
-	for _, cd := range cands.Changes {
-		its, err := approvalItems(e, metaRepo, cd)
+	views := make([]candView, len(cands.Changes))
+	has := make([]bool, len(cands.Changes))
+	gates := map[string][]gate{}
+	for i, cd := range cands.Changes {
+		cv, ok, err := candidateOf(metaRepo, cd)
+		if err != nil {
+			return listed{}, err
+		}
+		if ok {
+			views[i], has[i] = cv, true
+			gates[cd.ID] = cv.gates()
+		}
+	}
+	listedGs, grouped := listedGroups(e.Scope, cands.Groups, gates)
+	for _, g := range listedGs {
+		out.groups = append(out.groups, g.Summary)
+	}
+	out.groupsMore = int(min(max(cands.GroupsMore, 0), 1<<31-1))
+	for i, cd := range cands.Changes {
+		if !has[i] {
+			continue
+		}
+		its, err := approvalItems(e, cd, views[i], grouped)
 		if err != nil {
 			return listed{}, err
 		}
@@ -164,45 +192,101 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	return out, nil
 }
 
+// listedGroups are groups gs as the list shows them, with the state of each item judged on
+// the store alone (gates: the screens of the changes read), and the screens that wait in
+// one of them.
+func listedGroups(scope string, gs []review.ApprovalGroupCandidate, gates map[string][]gate) ([]readmodel.ListedGroup,
+	map[groupKey]groupMark) {
+	var out []readmodel.ListedGroup
+	grouped := map[groupKey]groupMark{}
+	for _, g := range gs {
+		var states []review.GroupItemState
+		var items []readmodel.GroupItemIn
+		for _, it := range g.Items {
+			st := listedItemState(it, gates)
+			states = append(states, st)
+			items = append(items, readmodel.GroupItemIn{N: it.N, ChangeID: it.ChangeID, Kind: it.Kind, Label: it.Label,
+				State: st})
+		}
+		lg, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{Scope: scope, ID: g.ID,
+			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states}, items)
+		if !ok {
+			continue // not listed: none of its items is in it as the list tells
+		}
+		out = append(out, lg)
+		for _, it := range g.Items {
+			k := groupKey{it.ChangeID, it.Kind}
+			// The newest group first: an item of an older one of the same screen is not it.
+			if _, seen := grouped[k]; !seen && !it.Excluded && !it.Approved && it.HeadOID == it.ChangeHeadOID {
+				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: lg.Summary.HasRationale}
+			}
+		}
+	}
+	return out, grouped
+}
+
+// ListedGroups are the groups of a store's candidates cands as the list shows them, each
+// with its items' states as the list judges them on the store alone (the TUI's
+// dashboard, design-ui.md 1.1). scope is the repository's owner/name ("" none).
+func ListedGroups(scope string, cands review.ApprovalCandidates) ([]readmodel.ListedGroup, error) {
+	metaRepo := ""
+	if cands.Owner != "" && cands.Name != "" {
+		metaRepo = cands.Owner + "/" + cands.Name
+	}
+	gates := map[string][]gate{}
+	for _, cd := range cands.Changes {
+		cv, ok, err := candidateOf(metaRepo, cd)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			gates[cd.ID] = cv.gates()
+		}
+	}
+	out, _ := listedGroups(scope, cands.Groups, gates)
+	return out, nil
+}
+
+// groupKey is a screen: a change and the kind of its screen.
+type groupKey struct{ change, kind string }
+
+// groupMark is the group a screen waits in, as the list tells it.
+type groupMark struct {
+	id, label string
+	rationale bool
+}
+
+// listedItemState is item it's state as the list judges it on the store alone
+// (design-ui.md 4.1): its change's head against the one the group was made on, and its
+// screen's gate when the change is among those read (gates).
+func listedItemState(it review.ApprovalGroupItemCandidate, gates map[string][]gate) review.GroupItemState {
+	s := groupItemSeen{excluded: it.Excluded, approved: it.Approved, linkKind: it.Kind == readmodel.ScreenLink,
+		ops: it.Ops, done: it.OpsDone, held: it.OpsHeld, failed: it.OpsFailed, discarded: it.OpsDiscarded,
+		live: liveChange(it.ChangeState, it.ChangeRole), headSame: it.HeadOID == it.ChangeHeadOID}
+	gs, judged := gates[it.ChangeID]
+	s.seenGate(gs, judged, it.Kind)
+	return groupItemState(s)
+}
+
 // approvalItems are the screens of candidate cd the user is to approve (design.md 4.1):
 // one's own change on a row ●, ⏸ or ✗ of the cross-repo view, another person's open change
 // of the same marks; and the rewrite of one's own published change that has a proposal,
 // whatever its row (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章). None else.
-// metaRepo is the store's repo_meta owner/name ("" before it is known).
-func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandidate) ([]readmodel.ApprovalItem, error) {
-	id, err := review.ParseChangeID(cd.ID)
-	if err != nil {
-		return nil, err
-	}
-	c := review.Change{ID: id, Role: review.Role(cd.Role), State: review.State(cd.State),
-		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID}
-	switch {
-	case c.Role == review.RoleMine:
-	case c.IsTheirs() && c.State == review.StateOpen:
-	default:
-		return nil, nil
-	}
+// cv is cd as the gates look at it (candidateOf); grouped the screens waiting in a group.
+func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView,
+	grouped map[groupKey]groupMark) ([]readmodel.ApprovalItem, error) {
+	c, s, es, ls, pr := cv.c, cv.s, cv.es, cv.ls, cv.pr
 	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
 		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
 	needs := readmodel.NeedsYou(mark)
-	s := candidateOps(cd)
-	es := editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut}
 	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
 	// a proposal, or with a rewrite held or failed (editShown).
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
 	// The link's item shows whatever the turn (openspec/changes/archive/2026-12-15-link-own-pr design.md 10 章
 	// の 2): nothing is sent, no code is touched.
-	var ls linkSeen
-	if cd.HasLink && c.Role == review.RoleMine {
-		p := review.LinkProposal{ChangeID: id, Repo: cd.LinkRepo, Number: cd.LinkNumber, HeadBranch: cd.LinkHead,
-			BaseBranch: cd.LinkBase, ProposedBy: actor.Actor(cd.LinkBy), ProposedAt: cd.LinkAt}
-		c.HeadBranch, c.BaseBranch = cd.HeadBranch, cd.BaseBranch
-		ls = linkSeenOf(c, p, true, metaRepo)
-	}
 	if !needs && !edited && !ls.live {
 		return nil, nil
 	}
-	pr := prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}
 	since := cd.HandedOffAt
 	if since.IsZero() {
 		since = cd.CreatedAt
@@ -214,6 +298,9 @@ func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandi
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
 			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
+		if m, ok := grouped[groupKey{cd.ID, g.kind}]; ok {
+			in.GroupID, in.GroupLabel, in.HasRationale = m.id, m.label, m.rationale
+		}
 		switch {
 		case g.kind == readmodel.ScreenEdit && cd.HasEdit:
 			// The proposal's writer and when it was last written (the store's columns).
@@ -237,6 +324,46 @@ func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandi
 	}
 	return out, nil
 }
+
+// candView is a candidate as the gates look at it.
+type candView struct {
+	c  review.Change
+	s  opsState
+	es editSeen
+	ls linkSeen
+	pr prSeen
+}
+
+// candidateOf is candidate cd as the gates look at it; ok false for a change that has no
+// screens to approve (one's own, or another person's open). metaRepo is the store's
+// repo_meta owner/name ("" before it is known).
+func candidateOf(metaRepo string, cd review.ApprovalCandidate) (candView, bool, error) {
+	id, err := review.ParseChangeID(cd.ID)
+	if err != nil {
+		return candView{}, false, err
+	}
+	c := review.Change{ID: id, Role: review.Role(cd.Role), State: review.State(cd.State),
+		Turn: review.Turn(cd.Turn), HeadOID: cd.HeadOID}
+	switch {
+	case c.Role == review.RoleMine:
+	case c.IsTheirs() && c.State == review.StateOpen:
+	default:
+		return candView{}, false, nil
+	}
+	cv := candView{c: c, s: candidateOps(cd),
+		es: editSeen{has: cd.HasEdit, staleTitle: cd.EditStaleTitle, staleBody: cd.EditStaleBody, bodyCut: cd.EditBodyCut},
+		pr: prSeen{synced: cd.PRSynced, state: cd.PRState, headOID: cd.PRHeadOID, syncedAt: cd.PRSyncedAt}}
+	if cd.HasLink && c.Role == review.RoleMine {
+		p := review.LinkProposal{ChangeID: id, Repo: cd.LinkRepo, Number: cd.LinkNumber, HeadBranch: cd.LinkHead,
+			BaseBranch: cd.LinkBase, ProposedBy: actor.Actor(cd.LinkBy), ProposedAt: cd.LinkAt}
+		cv.c.HeadBranch, cv.c.BaseBranch = cd.HeadBranch, cd.BaseBranch
+		cv.ls = linkSeenOf(cv.c, p, true, metaRepo)
+	}
+	return cv, true, nil
+}
+
+// gates are cv's screens as the store judges them.
+func (cv candView) gates() []gate { return gatesOf(cv.c, cv.s, cv.pr, cv.es, cv.ls) }
 
 // candidateOps is the state of cd's operations as the store counted them, for gatesOf to
 // judge as approval show judges the operations read: one stand-in operation of each state

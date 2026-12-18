@@ -86,6 +86,12 @@ var selectorRules = []selectorRule{
 	// the passkey's check, and only the Web server makes that check's proof.
 	{pkg: "", names: []string{"ApproveVerified", "NewWebProof"}, allowed: []string{"internal/webui", "internal/app"},
 		why: "only the Web server approves with the passkey's check (user:web)"},
+	// openspec/changes/archive/2026-12-19-approval-groups design-approve.md 2 章: a group is approved by the
+	// TUI's user, or by the browser's with the passkey's check.
+	{pkg: "", names: []string{"ApproveGroup"}, allowed: []string{"internal/tui", "internal/app"},
+		why: "only the TUI approves a group of approvals (the user)"},
+	{pkg: "", names: []string{"ApproveVerifiedGroup"}, allowed: []string{"internal/webui", "internal/app"},
+		why: "only the Web server approves a group with the passkey's check (user:web)"},
 	// openspec/changes/archive/2026-12-15-web-anywhere design.md 8 章: the cross-repo `yugao web` (its lock, the
 	// registration's repositories opened) is built by cmd/yugao's web command only.
 	{pkg: "internal/wire", names: []string{"OpenCrossWeb"}, allowed: []string{"cmd/yugao", "internal/wire"},
