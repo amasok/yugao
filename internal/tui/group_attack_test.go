@@ -125,6 +125,14 @@ func TestGroupAttackReasonBoxWidths(t *testing.T) {
 		for _, most := range []int{0, 3} {
 			lines := reasonBox(0, scr.CreatedBy, scr.Rationale, w, most)
 			gaCheckScreen(t, fmt.Sprintf("reasonBox w=%d most=%d", w, most), strings.Join(lines, "\n"), w)
+			for i, line := range lines {
+				if i == 0 || i == len(lines)-1 {
+					continue
+				}
+				if p := ansi.Strip(line); !strings.HasPrefix(p, " │ ") {
+					t.Errorf("w=%d most=%d: a line without the frame's side: %q", w, most, p)
+				}
+			}
 		}
 	}
 	blank, _ := readmodel.GroupScreenOf(readmodel.GroupScreenIn{ID: groupTestID, CreatedBy: "agent:cli", Reason: "\n \t‮ ⁦\n"})
