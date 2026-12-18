@@ -323,6 +323,32 @@ func TestGroupExcludeAndDiscard(t *testing.T) {
 	}
 }
 
+// The TUI excludes items after the page read the list: the next read of the list has the
+// group's new rev and the excluded screens out of it, without making the screens again,
+// and the page's exclude at the new rev goes through.
+func TestGroupReadAgainWithList(t *testing.T) {
+	t.Parallel()
+	g := newGroupFixture(t)
+	before := g.screens()
+	if err := g.s.Groups.Exclude(bg, actor.UserTUI, g.gid, 0, 1); err != nil {
+		t.Fatal(err)
+	}
+	after := g.screens()
+	if len(after.Groups) != 1 || after.Groups[0].Rev != 1 || !slices.Equal(after.Groups[0].Approvable, []int{3}) {
+		t.Fatalf("groups = %+v", after.Groups)
+	}
+	if screenOf(t, after, g.change).GroupID != "" || screenOf(t, after, g.y).GroupID != "" || screenOf(t, after, g.w).GroupID != g.gid {
+		t.Errorf("screens = %+v", after.Screens)
+	}
+	// The same screens (their ids), not made again.
+	if screenOf(t, after, g.change).ID != screenOf(t, before, g.change).ID {
+		t.Error("the screens were made again")
+	}
+	if code, raw := g.post("/api/groups/exclude", map[string]any{"group": g.gid, "n": 1, "on": false, "rev": 1}); code != http.StatusOK {
+		t.Errorf("restore at the new rev = %d %s", code, raw)
+	}
+}
+
 // A request of a group not of the list, or not of its form, changes nothing.
 func TestGroupExcludeRefusesUnknown(t *testing.T) {
 	t.Parallel()

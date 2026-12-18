@@ -94,7 +94,7 @@ When an agent puts screens waiting for approval in a group with a reason, with `
 - **[外す]・[戻す]** (exclude, restore): excludes or restores the item and the items of the same `group` (e.g. `req-7`). When others go with it, it first asks ("req-7 の [2] も外れます", [2] of req-7 goes too). No passkey is needed (it only narrows what is approved). When every item is excluded, the group leaves the list.
 - **[組を捨てる]** (discard the group): lists the proposals thrown away (the rewrite, the link, the review's type and way to send of waiting items) and the items that go back to waiting alone, and asks. Drafts are kept. No passkey is needed.
 - After excluding, restoring or discarding, the list is made again and an identity check in progress is dropped. When the group's version (`rev`) differs from the one the page was made with (the TUI excluded first, say), it is refused and the list is read again.
-- Opening an item's screen shows the group's band and the whole reason above it. On a waiting item, the screen cannot be chosen; "組から承認する (一覧へ)" (approve from the group; to the list) is shown instead.
+- Opening the screen of an item that waits or changed shows the group's band and the whole reason above it (an excluded item's does not). Each read of the list reads the groups again from the store (GitHub is not read). On a waiting item, the screen cannot be chosen; "組から承認する (一覧へ)" (approve from the group; to the list) is shown instead.
 - Approving, excluding, restoring and discarding are the user's only (the TUI and the browser). Agents cannot.
 
 ### Using it outside a repository

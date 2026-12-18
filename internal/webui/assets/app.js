@@ -285,7 +285,7 @@
   async function exclude(g, it, on) {
     if (approving) return;
     const with_ = (g.items || []).filter((x) => x.n !== it.n && it.group && x.group === it.group &&
-      (on ? x.state !== "excluded" : x.state === "excluded"));
+      (on ? x.state === "waiting" || x.state === "changed" || x.state === "blocked" : x.state === "excluded"));
     if (with_.length) {
       const names = with_.map((x) => "[" + x.n + "]").join(" ");
       if (!window.confirm(it.group + " の " + names + " も" + (on ? "外れます。外しますか" : "戻ります。戻しますか"))) return;
@@ -329,14 +329,20 @@
     }
   }
 
-  // groupOfScreen is the group and item a screen is of (any state), the newest group first.
+  // groupOfScreen is the group and item a screen waits in or changed in (waiting, changed),
+  // the newest group first: an excluded item's screen shows no group (design-ui.md 1.4・2.2).
   function groupOfScreen(sc) {
-    for (const g of groups) for (const it of g.items || []) if (it.screen_id === sc.id) return { g: g, it: it };
+    for (const g of groups) {
+      for (const it of g.items || []) {
+        if (it.screen_id === sc.id && (it.state === "waiting" || it.state === "changed")) return { g: g, it: it };
+      }
+    }
     return null;
   }
 
-  // groupBand draws, on a screen of a group's item, the group and its rationale whole
-  // (design-ui.md 2.2); on one that waits, the way to approve it is the group's.
+  // groupBand draws, on a screen of a group's item that waits or changed, the group and its
+  // rationale whole (design-ui.md 2.2); on one that waits, the way to approve it is the
+  // group's.
   function groupBand(sc) {
     const band = $("detail-group");
     clear(band);

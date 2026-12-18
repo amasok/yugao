@@ -94,6 +94,9 @@ func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "一覧を読めません")
 		return
 	}
+	// The groups are read again at every read of the list (the store and git only, never
+	// GitHub): the TUI or an approval may have changed them since the screens were made.
+	s.regroupOpen(r.Context())
 	set, err := s.build(r.Context(), false)
 	if err != nil {
 		s.logf("yugao web: 画面を作れません: %v", err)

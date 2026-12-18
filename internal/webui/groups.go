@@ -284,6 +284,28 @@ func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id s
 	writeJSON(w, http.StatusOK, s.screensJSON(set))
 }
 
+// regroupOpen reads again the groups of every open section whose screens are made.
+func (s *Server) regroupOpen(ctx context.Context) {
+	type open struct {
+		sec  *section
+		repo Repo
+	}
+	s.mu.Lock()
+	var work []open
+	for _, sec := range s.sections {
+		if sec.open() && sec.set != nil {
+			work = append(work, open{sec, sec.repo})
+		}
+	}
+	s.mu.Unlock()
+	for _, o := range work {
+		if ctx.Err() != nil {
+			return
+		}
+		s.regroup(ctx, o.sec, o.repo)
+	}
+}
+
 // regroup reads the groups of sec's repository again into its screens (kept, with their
 // picks).
 func (s *Server) regroup(ctx context.Context, sec *section, repo Repo) {
