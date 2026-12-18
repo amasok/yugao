@@ -107,6 +107,9 @@ func (p *fakePub) ApproveVerified(_ context.Context, _ actor.Actor, pv any, proo
 	p.mu.Unlock()
 	return nil, nil
 }
+func (p *fakePub) ApproveVerifiedGroup(context.Context, actor.Actor, string, int, []any, *app.WebProof) ([]outbox.Op, error) {
+	return nil, errors.New("fakePub: no groups")
+}
 func (p *fakePub) Send(context.Context) (readmodel.SendResult, error) {
 	p.mu.Lock()
 	p.sends++
@@ -138,6 +141,7 @@ type fakeRepo struct {
 }
 
 func (r *fakeRepo) Publisher() Publisher { return r.pub }
+func (r *fakeRepo) Groups() GroupKeeper  { return nil }
 func (r *fakeRepo) Use() (func(), bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

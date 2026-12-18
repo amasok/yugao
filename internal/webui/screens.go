@@ -25,6 +25,11 @@ type screenSet struct {
 	byID        map[string]*bound
 	notYourTurn []string
 	more        int
+	// groups are the agents' groups of approvals of the set's sections (#213), and
+	// inGroup the screens (their ids) that wait in one: their group's id. A screen that
+	// waits is approved only with its group.
+	groups  []*groupView
+	inGroup map[string]string
 }
 
 // bound is one screen as shown, with what its id is bound to (design.md 4.1): the whole
@@ -60,8 +65,11 @@ type screenJSON struct {
 	WhyNotWeb     []string `json:"why_not_web,omitempty"`
 	// Picked names the values the user picked (not the screen's first ones): "event",
 	// "send_mode". An agent's proposal is not marked on them.
-	Picked []string            `json:"picked,omitempty"`
-	Screen readmodel.WebScreen `json:"screen"`
+	Picked []string `json:"picked,omitempty"`
+	// GroupID is the agent's group the screen waits in (#213): it is approved only with
+	// the group, not chosen alone.
+	GroupID string              `json:"group_id,omitempty"`
+	Screen  readmodel.WebScreen `json:"screen"`
 }
 
 type screensJSON struct {
@@ -69,6 +77,7 @@ type screensJSON struct {
 	Repo        string        `json:"repo"`
 	Cross       bool          `json:"cross"`
 	Screens     []screenJSON  `json:"screens"`
+	Groups      []groupJSON   `json:"groups"`
 	NotYourTurn []string      `json:"not_your_turn"`
 	More        int           `json:"more,omitempty"`
 	Sections    []sectionJSON `json:"sections"`
@@ -85,6 +94,9 @@ func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
 		fail(w, http.StatusInternalServerError, "一覧を読めません")
 		return
 	}
+	// The groups are read again at every read of the list (the store and git only, never
+	// GitHub): the TUI or an approval may have changed them since the screens were made.
+	s.regroupOpen(r.Context())
 	set, err := s.build(r.Context(), false)
 	if err != nil {
 		s.logf("yugao web: 画面を作れません: %v", err)
@@ -207,13 +219,21 @@ func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*sc
 			set.repo = b.in.Screen.Repo.String()
 		}
 	}
+	if err := s.groupsOf(ctx, repo, sec, set); err != nil {
+		if ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
+		// The screens stand without their groups: one that waits in a group is still
+		// refused alone by its approval (ErrInGroup).
+		s.logf("yugao web: 承認の組を読めません: %v", err)
+	}
 	return set, nil
 }
 
 // mergeLocked makes Server.set of the open sections' screens, in the sections' order. s.mu
 // is held.
 func (s *Server) mergeLocked() {
-	m := &screenSet{byID: map[string]*bound{}, notYourTurn: []string{}}
+	m := &screenSet{byID: map[string]*bound{}, notYourTurn: []string{}, inGroup: map[string]string{}}
 	for _, sec := range s.sections {
 		if !sec.open() || sec.set == nil {
 			continue
@@ -230,6 +250,10 @@ func (s *Server) mergeLocked() {
 		}
 		m.notYourTurn = append(m.notYourTurn, sec.set.notYourTurn...)
 		m.more += sec.set.more
+		m.groups = append(m.groups, sec.set.groups...)
+		for id, g := range sec.set.inGroup {
+			m.inGroup[id] = g
+		}
 	}
 	if m.readAt.IsZero() {
 		m.readAt = s.opt.Now().UTC()
@@ -346,10 +370,13 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 	if set == nil {
 		set = s.set
 	}
-	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, NotYourTurn: set.notYourTurn,
-		More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
+	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, Groups: []groupJSON{},
+		NotYourTurn: set.notYourTurn, More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
 	for _, b := range set.order {
-		out.Screens = append(out.Screens, screenJSONOf(b))
+		out.Screens = append(out.Screens, screenJSONOf(b, set.inGroup[b.id]))
+	}
+	for _, g := range set.groups {
+		out.Groups = append(out.Groups, groupJSONOf(g, set))
 	}
 	if s.cross {
 		for _, sec := range s.sections {
@@ -362,9 +389,10 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 
 // screenJSONOf is b as the browser is shown it. b is never changed (a pick makes a new
 // bound), and its section's scope is set once.
-func screenJSONOf(b *bound) screenJSON {
+// groupID is the group it waits in ("" for none).
+func screenJSONOf(b *bound, groupID string) screenJSON {
 	sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, Rev: b.rev, WebApprovable: b.approvable,
-		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks)}
+		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks), GroupID: groupID}
 	if b.sec != nil {
 		sj.Scope = b.sec.scope
 	}

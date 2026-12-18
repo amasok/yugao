@@ -84,6 +84,19 @@ yugao web: ブラウザで開きました (15 分なにもしなければ止ま�
 - For another person's PR's review (the `submit_review` line), the type and way to send that came from the agent's proposal (`propose_review`) are marked `[agent の案]` (agent's proposal), and the proposal's reason and writer are shown as plain text. An approve (`APPROVE`) proposal is not the first choice, and "承認するなら、上の種類で自分で選んでください" (to approve, pick it yourself in the type above) is shown. The type and way to send can be picked on the screen, and a value you picked is not marked as the proposal. Picking `APPROVE` colours the screen's frame as a warning and shows "承認 (Approve) として送ります。送ったら取り消せません" (it is sent as an approval and cannot be taken back). The dialog before the identity check shows the type and way to send (and the proposal's marks) of the screen made again just before approving.
 - An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "Web で承認" (approved on the Web) on the sending line of the TUI's overview.
 
+### The agents' groups (groups of approvals and their reason)
+
+When an agent puts screens waiting for approval in a group with a reason, with `group_approvals` (on the CLI, `yugao approval group`; see [agents.md](agents.md)), the group is listed under "エージェントの組" (the agents' groups) in the repository's section.
+
+- Each group shows the agent that made it, when, how many items, the reason it asks for the approval (in a frame saying "〜が書いた文。確かめていません" (written by ...; not checked): the first line and "全文を見る" (show it whole), each line starting with `│`; drawn as text, never as HTML), and each item's screen and state (waiting, excluded, changed, cannot open, sending, sent, held, failed, gone).
+- A screen waiting in a group is not among the check boxes of "承認できるもの" (what can be approved). Approve it with its group, or exclude it from the group and approve it alone. Excluded and changed items are also in the usual list.
+- **[この組を承認 (n 件)]** (approve this group): approves the items the group's approval takes (those waiting; but when an item of the same `group` changed or cannot open, none of that label) together, with one Touch ID. It first shows each item's gist (the PR's title, a reply's first line, a rewrite's title before and after, how many things are sent). If even one is refused, none is approved. If the group changes after this (excluded or restored in the TUI, another approval), nothing is approved. It cannot be pressed when a screen that cannot be approved in the browser is in it (approve it on the TUI's group screen).
+- **[外す]・[戻す]** (exclude, restore): excludes or restores the item and the items of the same `group` (e.g. `req-7`). When others go with it, it first asks ("req-7 の [2] も外れます", [2] of req-7 goes too). No passkey is needed (it only narrows what is approved). When every item is excluded, the group leaves the list.
+- **[組を捨てる]** (discard the group): lists the proposals thrown away (the rewrite, the link, the review's type and way to send of waiting items) and the items that go back to waiting alone, and asks. Drafts are kept. No passkey is needed.
+- After excluding, restoring or discarding, the list is made again and an identity check in progress is dropped. When the group's version (`rev`) differs from the one the page was made with (the TUI excluded first, say), it is refused and the list is read again.
+- Opening the screen of an item that waits or changed shows the group's band and the whole reason above it (an excluded item's does not). Each read of the list reads the groups again from the store (GitHub is not read). On a waiting item, the screen cannot be chosen; "組から承認する (一覧へ)" (approve from the group; to the list) is shown instead.
+- Approving, excluding, restoring and discarding are the user's only (the TUI and the browser). Agents cannot.
+
 ### Using it outside a repository
 
 ```

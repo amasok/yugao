@@ -48,6 +48,8 @@ type SectionIn struct {
 type Repo interface {
 	// Publisher is its use cases (scoped to the section).
 	Publisher() Publisher
+	// Groups are its agents' groups of approvals (#213), nil for none.
+	Groups() GroupKeeper
 	// Use marks an operation on it: false when it is being let go.
 	Use() (release func(), ok bool)
 	// Pin keeps it from being let go to make room for another while an approval needs it.
@@ -71,13 +73,17 @@ type Prover interface {
 var _ Prover = (*app.WebProver)(nil)
 
 // oneRepo is the `yugao web` of one repository as a RepoSource: its one section, open.
-type oneRepo struct{ pub Publisher }
+type oneRepo struct {
+	pub    Publisher
+	groups GroupKeeper
+}
 
 func (o oneRepo) Sections(context.Context) (SectionList, error) {
 	return SectionList{Sections: []SectionIn{{Status: readmodel.CrossOK}}}, nil
 }
 func (o oneRepo) Open(context.Context, string) (Repo, error) { return o, nil }
 func (o oneRepo) Publisher() Publisher                       { return o.pub }
+func (o oneRepo) Groups() GroupKeeper                        { return o.groups }
 func (o oneRepo) Use() (func(), bool)                        { return func() {}, true }
 func (o oneRepo) Pin() func()                                { return func() {} }
 

@@ -331,7 +331,8 @@ func (s *Server) handler() http.Handler {
 			s.touch()
 			s.getResults(w, strings.TrimPrefix(path, "/api/results/"))
 		case path == "/api/screens/refresh" || path == "/api/screens/pick" || path == "/api/approve/begin" ||
-			path == "/api/approve/finish" || path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross):
+			path == "/api/approve/finish" || path == "/api/approve/cancel" || (path == "/api/repos/open" && s.cross) ||
+			path == "/api/groups/exclude" || path == "/api/groups/discard":
 			if r.Method != http.MethodPost {
 				methodNotAllowed(w, http.MethodPost)
 				return
@@ -351,6 +352,10 @@ func (s *Server) handler() http.Handler {
 				s.postCancel(w, r)
 			case "/api/repos/open":
 				s.postOpen(w, r)
+			case "/api/groups/exclude":
+				s.postGroupExclude(w, r)
+			case "/api/groups/discard":
+				s.postGroupDiscard(w, r)
 			default:
 				s.postFinish(w, r)
 			}

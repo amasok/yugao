@@ -157,6 +157,9 @@ type ReadTx interface {
 	GroupItems(id review.GroupID) ([]review.GroupItem, error)
 	LiveGroupItemsFor(id review.ChangeID) ([]review.GroupItem, error)
 	CountLiveGroups() (int, error)
+	// ListedGroups are the groups the list of approvals shows, the newest first (the web's
+	// sections, #213 stage 4).
+	ListedGroups() ([]review.GroupID, error)
 }
 
 // Tx is one write transaction (store.Tx): the reading functions and the writing ones.
