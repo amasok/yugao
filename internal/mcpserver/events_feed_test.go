@@ -263,3 +263,26 @@ func TestListEventsReviewsGapPrefixed(t *testing.T) {
 		t.Errorf("result = %s", text(res))
 	}
 }
+
+// A page that ends where it began (wait_sec ran out before the first reading) may give
+// back a cursor with a GitHub part: the result has one GitHub part, the feed's, and
+// parses.
+func TestFitEventsOneGitHubPart(t *testing.T) {
+	t.Parallel()
+	store := "e1_0123abcd.0123456789ab.7"
+	for _, c := range []struct{ in, gh, want string }{
+		{store + "_gh.aaaaaaaaaaaa", "bbbbbbbbbbbb", store + "_gh.bbbbbbbbbbbb"},
+		{store + "_gh.aaaaaaaaaaaa", "", store},
+		{"e1_gh.aaaaaaaaaaaa", "bbbbbbbbbbbb", "e1_gh.bbbbbbbbbbbb"},
+		{"e1_gh.aaaaaaaaaaaa", "", "e1_"},
+		{store, "bbbbbbbbbbbb", store + "_gh.bbbbbbbbbbbb"},
+	} {
+		got := fitEvents(app.EventPage{Cursor: c.in, Start: c.in}, app.FeedRead{GitHub: c.gh})
+		if got.Cursor != c.want {
+			t.Errorf("%q with %q = %q, want %q", c.in, c.gh, got.Cursor, c.want)
+		}
+		if _, _, err := readmodel.ParseFeedCursor(got.Cursor); err != nil {
+			t.Errorf("%q: %v", got.Cursor, err)
+		}
+	}
+}

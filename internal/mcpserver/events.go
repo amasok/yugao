@@ -70,13 +70,17 @@ func (s *Server) listEvents(ctx context.Context, _ actor.Actor, in ListEventsInp
 			return readmodel.EventList{}, &app.InputError{Field: "limit", Err: errEventsLimit}
 		}
 	}
-	gh := ""
+	// since is read by the stores without its GitHub part: a page that ends at since
+	// (wait_sec ran out) gives it back, and fitEvents puts the GitHub part on again.
+	since, gh := in.Since, ""
 	if in.Since != "" {
-		_, g, err := readmodel.ParseFeedCursor(in.Since)
+		c, g, err := readmodel.ParseFeedCursor(in.Since)
 		if err != nil {
 			return readmodel.EventList{}, &app.InputError{Field: "since", Err: errEventsSince}
 		}
-		gh = g
+		if g != "" {
+			since, gh = c.String(), g
+		}
 	}
 	ev, err := s.events(ctx, in.Repo)
 	if err != nil {
@@ -105,7 +109,7 @@ func (s *Server) listEvents(ctx context.Context, _ actor.Actor, in ListEventsInp
 			wait = 0
 		}
 	}
-	p, err := ev.Wait(ctx, in.Since, limit, time.Duration(wait)*time.Second)
+	p, err := ev.Wait(ctx, since, limit, time.Duration(wait)*time.Second)
 	if err != nil {
 		return readmodel.EventList{}, err
 	}
@@ -159,12 +163,24 @@ func (s *Server) events(ctx context.Context, repo string) (*app.Events, error) {
 // of the last line kept). GitHub's lines are never cut (design.md 2.4): the cursor's new
 // GitHub part would lose them. The cursors carry feed.GitHub.
 func fitEvents(p app.EventPage, feed app.FeedRead) readmodel.EventList {
+	// put is c with feed's GitHub part only: a GitHub part c already has (a page that ends
+	// where it began gives since back) goes first, so that there is never two. "_gh." is
+	// in no store's part (a key and an epoch are hexadecimal, a seq decimal).
+	put := func(c string) string {
+		if i := strings.Index(c, "_gh."); i >= 0 {
+			c = c[:i+1]
+			if c != "e1_" {
+				c = c[:i]
+			}
+		}
+		return readmodel.WithGitHub(c, feed.GitHub)
+	}
 	lines := make([]readmodel.EventLine, len(p.Lines))
 	for i, l := range p.Lines {
-		l.Cursor = readmodel.WithGitHub(l.Cursor, feed.GitHub)
+		l.Cursor = put(l.Cursor)
 		lines[i] = l
 	}
-	start, end := readmodel.WithGitHub(p.Start, feed.GitHub), readmodel.WithGitHub(p.Cursor, feed.GitHub)
+	start, end := put(p.Start), put(p.Cursor)
 	of := func(n int) readmodel.EventList {
 		out := readmodel.EventList{Cursor: start, More: p.More || n < len(lines)}
 		out.Events = make([]readmodel.EventLine, 0, len(feed.Lines)+n)
