@@ -57,7 +57,7 @@
 - **THEN** どのソケットにもつながず、0 でない終了コードで終わる
 
 ### Requirement: `yugao tui open` の終了コードと `--json`
-`yugao tui open` の終了コードは、渡した (届けただけ・`queued` を含む) 0・断られた 2 (形の誤り・受け口を切った・回数・レーンの TUI が答えない を含む)・受けられる TUI が無い 3 (`not_running`)・そのほか 1 とする (MUST)。`--json` は標準出力に 1 行で、`v` (2)・`delivered`・`state` (`opened`・`held`・`queued`)・`pid`・`lane`・`scope`・`chosen_by`・`candidates`・`tui` を出し、tty は出さない。届かないときは `delivered: false` と `reason` を出す。
+`yugao tui open` の終了コードは、渡した (届けただけ・`queued` を含む) 0・断られた 2 (形の誤り・受け口を切った・回数・レーンの TUI が答えない を含む)・受けられる TUI が無い 3 (`not_running`)・前の版の TUI だけが動いている 2 (`reason: "old_version"`)・そのほか 1 とする (MUST)。`--json` は標準出力に 1 行で、`v` (2)・`delivered`・`state` (`opened`・`held`・`queued`)・`pid`・`lane`・`scope`・`chosen_by`・`candidates`・`tui` を出し、tty は出さない。届かないときは `delivered: false` と `reason` を出す。
 根拠: Issue #217 (合意の 3・4、asagao#297 とそろえる。tui-open の design.md 5 章)、Issue #221 (approval-lane の design-rename.md 2 章)
 
 #### Scenario: 形の誤り
@@ -71,6 +71,10 @@
 #### Scenario: 届かないときの JSON
 - **WHEN** TUI が動いていないときに `yugao tui open --lane prj-security --json acme/api:x` を実行する
 - **THEN** 標準出力は `{"v":2,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
+
+#### Scenario: 前の版の TUI だけ
+- **WHEN** 前の版 (v1) の `<pid>.sock` の TUI だけが動いているときに `yugao tui open --json acme/api:x` を実行する
+- **THEN** どの TUI にも渡さず、標準出力は `"delivered":false`・`"reason":"old_version"` を含み、終了コードは 2
 
 ### Requirement: 受けた TUI は移るか届けるだけにする
 開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認を見ている最中の `--approval`、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
