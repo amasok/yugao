@@ -163,12 +163,14 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 
 func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	if msg.id != m.changeID {
+		m.remoteConfirm = "" // (not opened: the screen asked from outside is not this)
 		return nil
 	}
 	// The screen read again: under another screen opened meanwhile, it closes there and the
 	// new one opens on top (it does not stay behind, waiting for a read already in).
 	old := viewOf[*pubView](m)
 	if msg.err != nil {
+		m.remoteConfirm = "" // (not opened)
 		if old != nil {
 			m.drop(old)
 		}
@@ -192,6 +194,7 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		}
 	}
 	reopen(m, old, ps)
+	m.openedFromOutside(viewOrNil(old), ps)
 	note := msg.note
 	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
 		lost := "+ で足した名前は、もう一度 + で足してください"
@@ -541,6 +544,9 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	}
 	if ps.add != nil {
 		return ps.nameKey(m, s)
+	}
+	if m.confirmHeld(s, "y", "D", "t", "r", "+", "space", " ") {
+		return nil // opened from outside a moment ago (remote_keys.go)
 	}
 	if ps.revOn && !ps.showDiff {
 		return ps.revKey(m, s)

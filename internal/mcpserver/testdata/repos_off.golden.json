@@ -365,6 +365,34 @@
       }
     },
     {
+      "name": "open_in_tui",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "approval": {
+            "description": "true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)",
+            "type": "boolean"
+          },
+          "name": {
+            "description": "yugao tui --name で名前を付けた TUI に渡す (ほかの TUI にはつながない)。to_pid と一緒には使えない",
+            "type": "string"
+          },
+          "target": {
+            "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで",
+            "type": "string"
+          },
+          "to_pid": {
+            "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。name と一緒には使えない",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "post_message",
       "input": {
         "additionalProperties": false,

@@ -229,7 +229,7 @@ var ToolNames = []string{
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
 	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
-	"list_events", "set_change_refs",
+	"list_events", "set_change_refs", "open_in_tui",
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):
@@ -429,6 +429,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 			"refs_by が user のキー (ユーザーが付けた・空にしたもの) は変えられず、呼び出し全体を断る (同じ値なら何もしない)。どれか 1 つが断られると、何も書かない。" +
 			"閉じた変更・ほかの人の PR の変更にも付く。返すのは {change} (refs・refs_by つき)。"},
 		true, s.setChangeRefs)
+	s.addOpenInTUI(srv)
 	if s.reposOn() {
 		addTool(s, srv, &mcp.Tool{Name: "list_repos", Annotations: read,
 			Description: "読むだけ。利用者が [mcp] repos で許したリポジトリ (scope: owner/name) の一覧。ほかの道具の repo に渡せる。" +

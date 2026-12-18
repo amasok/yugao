@@ -183,6 +183,17 @@ type Model struct {
 	isErr    bool
 	banner   string
 
+	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
+	// mark and the y/N the view puts on the line below; what is said before a y/N's text
+	// (confirmNote); the band of the confirmation screen to open next from outside
+	// (remoteConfirm), the screen so opened, its band, and till when its keys wait.
+	remote        remoteLine
+	confirmNote   string
+	remoteConfirm string
+	remoteView    view
+	remoteBand    string
+	confirmAfter  time.Time
+
 	seq      int // numbers the reads of the store
 	boardSeq int // the newest list read shown
 	ovSeq    int // the newest overview read shown
@@ -773,7 +784,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
+	// The keys that move (motion.go): two letters, :<line>, and the history's H・L.
 	if cmd, took := m.motion(k); took {
 		return cmd
 	}

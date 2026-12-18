@@ -179,7 +179,6 @@ func TestDiffTreeAttackHistoryKeys(t *testing.T) {
 	press(m, "h")
 	press(m, "H")
 	press(m, "L")
-	press(m, "ctrl+o")
 }
 
 // ctrl+w then a key that is no window move: the tree does not take the keys, the second key

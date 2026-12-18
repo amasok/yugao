@@ -5,7 +5,7 @@ package webui
 import "github.com/amasok/yugao/internal/localsock"
 
 // The names the socket's tests used before the ground of the socket moved to
-// internal/localsock (openspec/changes/tui-open design.md 1 章): the tests stay as they
+// internal/localsock (openspec/changes/archive/2026-12-18-tui-open design.md 1 章): the tests stay as they
 // were and check the web through localsock.
 const (
 	maxSocketPath = localsock.MaxPath

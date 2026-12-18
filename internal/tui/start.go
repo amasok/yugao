@@ -30,11 +30,14 @@ type StartAt struct {
 	// Typed is what was typed, as it was: shown (made safe and cut) when it is not found.
 	Typed string
 	// Approval: the change's confirmation screen is opened (`yugao tui open --approval`,
-	// tui-open design-tui.md 5 章; stage 3).
+	// tui-open design-tui.md 5 章).
 	Approval bool
 	// remote: given through the socket (remote.go): what is said on the line below begins
-	// with tRemoteOpened.
+	// with tRemoteOpened (tRemoteOpenedBy with by).
 	remote bool
+	// by is the agent's name of a place an agent gave (from mcp:<name>), safe and cut to
+	// 16 characters ("" given by another).
+	by string
 }
 
 // StartAtOf is the place t points at, as `yugao tui` opens it.
@@ -162,7 +165,7 @@ func (c *CrossModel) resolveStart(s StartAt) (cmd tea.Cmd, done bool) {
 		return b.Updated.Compare(a.Updated)
 	})
 	if len(cands) > 0 && (cands[0].Imported() || c.othersRead()) {
-		return c.startOpen(cands[0]), true
+		return c.startOpen(cands[0], s), true
 	}
 	cr, read := c.repos[key]
 	stateBad := read && !c.isHere(key) && cr.Status != readmodel.CrossOK
@@ -183,7 +186,7 @@ func (c *CrossModel) resolveStart(s StartAt) (cmd tea.Cmd, done bool) {
 	case !c.othersRead() && !c.othWait && c.othErr == "":
 		return nil, false // GitHub's list not read yet: waited for
 	case len(cands) > 0:
-		return c.startOpen(cands[0]), true
+		return c.startOpen(cands[0], s), true
 	case stateBad:
 		c.startErr(s, tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
 	case c.others == nil && c.othWait:
@@ -215,22 +218,34 @@ func startMatches(r readmodel.DashRow, s StartAt) bool {
 
 // startOpen opens row r as its enter would, the dashboard's place left on it first: its
 // section, the cursor on it (the section's first row when a filter hides it), so that
-// coming back (esc, H) is there.
-func (c *CrossModel) startOpen(r readmodel.DashRow) tea.Cmd {
+// coming back (esc, H) is there. With s.Approval, the change's confirmation screen is
+// opened as the dashboard's s does (dashSend; tui-open design-tui.md 5 章の 4).
+func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	d := c.dash
 	if d.sec != r.Section {
 		c.dashTo(r.Section)
 	}
 	d.live = false
 	d.sel[d.sec] = r.ID()
-	return c.dashEnter(r)
+	if !s.Approval {
+		return c.dashEnter(r)
+	}
+	band := ""
+	if s.remote {
+		band = c.remoteBand(s)
+	}
+	cmd := c.dashSendFrom(r, band)
+	if cmd == nil && s.remote && c.status != "" {
+		c.status = c.remotePrefix(s, c.status)
+	}
+	return cmd
 }
 
 // startErr shows text, made safe, as an error on the line below: after "外から開きました: "
 // when s was given through the socket (tui-open design-tui.md 5 章の 3).
 func (c *CrossModel) startErr(s StartAt, text string) {
 	if s.remote {
-		text = tRemoteOpened.F(c.lang, text)
+		text = c.remotePrefix(s, text)
 	}
 	c.status, c.isErr = text, true
 }

@@ -17,13 +17,14 @@ import (
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/localsock"
+	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/tuiopen"
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// `yugao tui open` (Issue #217, openspec/changes/tui-open design.md 5 章): a place to open
+// `yugao tui open` (Issue #217, openspec/changes/archive/2026-12-18-tui-open design.md 5 章): a place to open
 // given to a running `yugao tui` through its socket.
 
 var (
@@ -128,39 +129,68 @@ func (o tuiOpen) open(target, name string, to int, approval bool) error {
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	var (
-		r     tuiopen.Running
-		by    string
-		cands int
-		err   error
-	)
-	if name != "" {
-		r, err = tuiopen.ByName(ctx, o.dir(), name, o.home())
-		if err == nil {
-			by, cands = tuiopen.ChosenName, 1
-		}
-	} else {
-		r, by, cands, err = tuiopen.Choose(tuiopen.List(ctx, o.dir(), o.home()), scopeOf(target), to)
-	}
-	if err != nil {
-		return o.failed(err, name, cands)
-	}
-	state, err := tuiopen.Send(ctx, r, target, approval, "cli")
+	out, r, cands, err := giveTUI(ctx, o.dir(), o.home(), target, name, to, approval, "cli")
 	if err != nil {
 		return o.failed(err, name, cands)
 	}
 	if o.json {
-		view := r.View()
-		scope := r.Scope
-		return o.writeJSON(readmodel.TUIOpened{V: 1, Delivered: true, State: state, PID: r.PID, Name: r.Name,
-			Scope: &scope, ChosenBy: by, Candidates: cands, TUI: &view})
+		return o.writeJSON(out)
 	}
 	text := tOpenDelivered
-	if state == tuiopen.StateOpened {
+	if out.State == tuiopen.StateOpened {
 		text = tOpenOpened
 	}
 	fmt.Fprintln(o.cmd.ErrOrStderr(), text.F(o.lang(), o.label(r)))
 	return nil
+}
+
+// giveTUI chooses the TUI (by name, or among those running: design.md 4 章), gives it
+// target from from, and is what --json says of it. err is a *tuiopen.Failure when it was
+// not given (cands: the TUIs it was chosen among).
+func giveTUI(ctx context.Context, dir, home, target, name string, to int, approval bool, from string) (out readmodel.TUIOpened, r tuiopen.Running, cands int, err error) {
+	var by string
+	if name != "" {
+		r, err = tuiopen.ByName(ctx, dir, name, home)
+		if err == nil {
+			by, cands = tuiopen.ChosenName, 1
+		}
+	} else {
+		r, by, cands, err = tuiopen.Choose(tuiopen.List(ctx, dir, home), scopeOf(target), to)
+	}
+	if err != nil {
+		return out, r, cands, err
+	}
+	state, err := tuiopen.Send(ctx, r, target, approval, from)
+	if err != nil {
+		return out, r, cands, err
+	}
+	view := r.View()
+	scope := r.Scope
+	return readmodel.TUIOpened{V: 1, Delivered: true, State: state, PID: r.PID, Name: r.Name,
+		Scope: &scope, ChosenBy: by, Candidates: cands, TUI: &view}, r, cands, nil
+}
+
+// failedJSON is what --json (and open_in_tui) says of f.
+func failedJSON(f *tuiopen.Failure, name string, cands int) readmodel.TUIOpened {
+	out := readmodel.TUIOpened{V: 1, Reason: f.Reason, Detail: f.Detail, Name: name, Candidates: cands}
+	if f.Running != nil {
+		scope := f.Running.Scope
+		out.PID, out.Name, out.Scope = f.Running.PID, f.Running.Name, &scope
+	}
+	return out
+}
+
+// mcpOpenInTUI is open_in_tui's way to the running TUIs: as `yugao tui open --json`, from
+// mcp:<the client's name>. A TUI not reached is an answer, not an error.
+func mcpOpenInTUI(e env.Env) func(ctx context.Context, req mcpserver.TUIOpenRequest) (readmodel.TUIOpened, error) {
+	return func(ctx context.Context, req mcpserver.TUIOpenRequest) (readmodel.TUIOpened, error) {
+		out, _, cands, err := giveTUI(ctx, tuiopen.Dir(xdg.StateDir(e)), localsock.HomeMark(e), req.Target, req.Name, req.ToPID, req.Approval, req.From)
+		var f *tuiopen.Failure
+		if errors.As(err, &f) {
+			return failedJSON(f, req.Name, cands), nil
+		}
+		return out, err
+	}
 }
 
 // scopeOf is the owner/name of a place already checked.
@@ -196,12 +226,7 @@ func (o tuiOpen) failed(err error, name string, cands int) error {
 		return o.fail(1, i18n.Errorf(tOpenFailed, termsafe.Clip(err.Error(), 120)))
 	}
 	if o.json {
-		out := readmodel.TUIOpened{V: 1, Reason: f.Reason, Detail: f.Detail, Name: name, Candidates: cands}
-		if f.Running != nil {
-			scope := f.Running.Scope
-			out.PID, out.Name, out.Scope = f.Running.PID, f.Running.Name, &scope
-		}
-		if err := o.writeJSON(out); err != nil {
+		if err := o.writeJSON(failedJSON(f, name, cands)); err != nil {
 			return err
 		}
 		return &cli.ExitError{Code: f.Code, Err: err}

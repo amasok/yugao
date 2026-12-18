@@ -847,6 +847,9 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return false, ""
 		})
 	}
+	if m.confirmHeld(s, "y", "space", " ", "x", "-", "+", "a", "v", "p") {
+		return nil // opened from outside a moment ago (remote_keys.go)
+	}
 	rows := ss.rows()
 	room := m.room(ss.keys(m))
 	switch s {
@@ -1149,10 +1152,12 @@ func (m *Model) sendShown(id string) *sendAllView {
 // gotSendPrep puts the screen read in place of the one on show (or open it).
 func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) tea.Cmd {
 	if id != m.changeID {
+		m.remoteConfirm = "" // (not opened: the screen asked from outside is not this)
 		return nil
 	}
 	old := viewOf[*sendAllView](m)
 	if kept := m.sendKept; old == nil && kept != nil && kept.changeID() == id {
+		m.remoteConfirm = "" // (it stays left: not opened)
 		// A read that comes in while the screen is left for the diff (R6-2): it stays left,
 		// as read now, with the choices made on it; H brings it back.
 		if err != nil {
@@ -1166,6 +1171,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 		return nil
 	}
 	if err != nil {
+		m.remoteConfirm = "" // (not opened)
 		if old != nil {
 			m.drop(old)
 		}
@@ -1178,6 +1184,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 	}
 	nv.carry(old)
 	reopen(m, old, nv)
+	m.openedFromOutside(viewOrNil(old), nv)
 	m.sendKept = nil
 	if note != "" {
 		m.setErr(errors.New(note))

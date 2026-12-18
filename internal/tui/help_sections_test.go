@@ -28,7 +28,7 @@ func TestHelpSectionsInOrder(t *testing.T) {
 	}
 	m := boardModel(1)
 	order(t, strings.Join(helpLines(m, m.theList(), "A 相談"), "\n"),
-		"── どこでも", "H・ctrl+o 戻る  L 進む  gh 移動の履歴", "── vim の動き", "]u/[u", ":42",
+		"── どこでも", "H 戻る  L 進む  gh 移動の履歴  ctrl+o 届いた先へ", "── vim の動き", "]u/[u", ":42",
 		"── この画面 (キーと印)", " 一覧")
 
 	c := NewCross(context.Background(), CrossOptions{Poll: -1, Auto: -1, PlannedPoll: -1})

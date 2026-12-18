@@ -285,6 +285,18 @@ type CrossModel struct {
 	settleUntil time.Time
 	editorOpen  bool
 	remoteGone  string
+	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
+	// before a y/N's text (a key refused); while a move through the socket goes on
+	// (remoteChain), the y/N it brought up takes no y till askAfter (5 章の 7).
+	remoteAsk   *remoteAskState
+	confirmNote string
+	remoteChain bool
+	askAfter    time.Time
+	// goneNow: the message being handled went to a place given (remoteGo); rowLooks: the
+	// looks for a repository not here and the reads before a migration's question on their
+	// way (enterMissing, migPeek), which a move waits for.
+	goneNow  bool
+	rowLooks int
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -642,11 +654,16 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil
 	}
+	c.remoteBefore(msg)
+	q0 := c.question()
 	cmd := c.update(msg)
 	c.afterUpdate()
-	c.notePlace()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	// (after startDue: a y/N its opening brings up is guarded at once)
+	c.remoteAfter(msg, q0)
+	c.notePlace()
+	return c, cmd
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -854,6 +871,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case regWrittenMsg:
 		return c, c.gotRegWritten(msg)
 	case rowLookMsg:
+		c.rowLooks = max(c.rowLooks-1, 0)
 		return c, c.gotRowLook(msg)
 	case getRanMsg:
 		return c, c.gotGetRan(msg)
@@ -888,6 +906,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotPick(msg)
 	case migPeekMsg:
 		delete(c.peeking, msg.name)
+		c.rowLooks = max(c.rowLooks-1, 0)
 		return c, tea.Batch(c.gotMigPeek(msg), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
@@ -902,6 +921,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return c, c.wk.update(msg)
 	case tea.KeyPressMsg:
+		if cmd, took := c.remoteKey(msg); took {
+			return c, cmd
+		}
 		if c.inner != nil {
 			return c, c.innerKey(msg)
 		}

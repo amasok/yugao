@@ -46,7 +46,7 @@ func tuiOpenEnv(t *testing.T) env.Env {
 }
 
 // runningTUI serves a TUI named name ("" none) answering d in e.
-func runningTUI(t *testing.T, e env.Env, name string, d openDesk) {
+func runningTUI(t *testing.T, e env.Env, name string, d tuiopen.Desk) {
 	t.Helper()
 	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: true, Home: localsock.HomeMark(e),
 		Folder: "/tmp", Started: time.Now()}

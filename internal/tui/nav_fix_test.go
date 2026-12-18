@@ -103,7 +103,7 @@ func TestMotionWaitsForAnApprovingScreen(t *testing.T) {
 	typ(m, "enter", "d")
 	fs := &ffView{busy: true}
 	m.pushView(fs)
-	for _, k := range []string{"H", "ctrl+o", "L"} {
+	for _, k := range []string{"H", "L"} {
 		typ(m, k)
 		if m.top() != view(fs) {
 			t.Fatalf("%s: top %T", k, m.top())
