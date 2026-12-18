@@ -38,6 +38,9 @@ type Options struct {
 	Query          Reads
 	// Publish makes the pull request (nil: the TUI opens no confirmation screen).
 	Publish Publisher
+	// Groups are an agent's groups of approvals (nil: no group's screen, no band on the
+	// confirmation screens; group.go).
+	Groups Groups
 	// Sync reads the pull requests on GitHub (nil: no sync, no L, no N).
 	Sync Syncer
 	// SyncPoll is how often the TUI looks for syncs to run by itself: 0 is every 10
@@ -122,6 +125,8 @@ type Model struct {
 	// on a request's result, S: dash_results.go).
 	afterOv   func(*Model) tea.Cmd
 	afterOvID string
+	// cband is the agent's group the confirmation screen on show waits in (group_band.go).
+	cband confirmBand
 
 	// What was read.
 	board    []readmodel.BoardItem
@@ -445,6 +450,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if md := m.mdCmd(); md != nil {
 		cmd = tea.Batch(cmd, md)
 	}
+	if gc := m.confirmGroupCmd(); gc != nil {
+		cmd = tea.Batch(cmd, gc)
+	}
 	return m, cmd
 }
 
@@ -453,6 +461,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case trackedMsg:
 		m.inflight--
 		return m.update(msg.msg)
+	case groupMsg:
+		return m, msg.fn(m)
 	case mdDoneMsg:
 		return m, m.mdDone(msg)
 	case mdRetryMsg:
@@ -592,6 +602,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		case !m.dvKnown || msg.v != m.dv:
 			if m.dvKnown || m.dvLost {
 				cmd = m.reload()
+				m.cband.stale = true // the group's band is read again (an item excluded elsewhere)
 			}
 			m.dv, m.dvKnown, m.dvLost = msg.v, true, false
 		}
@@ -815,6 +826,11 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 			}
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})
+	}
+	// On a confirmation screen of an item of an agent's group: O and the refused y
+	// (group_band.go).
+	if cmd, took := m.confirmGroupKey(s); took {
+		return cmd
 	}
 	return m.screenKey(s)
 }

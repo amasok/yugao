@@ -129,6 +129,10 @@ func (m *Model) renderView(v view) string {
 		}
 		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
 	}
+	if band := m.confirmBandLines(v, w); len(band) > 0 && len(band) < room {
+		// The band of the agent's group the confirmation screen waits in (group_band.go).
+		return m.frame(v.title(m), append(band, m.bodyOf(v, w, room-len(band))...), keys)
+	}
 	return m.frame(v.title(m), m.bodyOf(v, w, room), keys)
 }
 

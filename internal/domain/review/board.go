@@ -80,6 +80,9 @@ type CrossSummary struct {
 	// MaxCrossRequests): the dashboard's section 4 (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 4 章).
 	Requests []CrossRequest
+	// HasGroups: the store has an agent's group of approvals the list shows (#213): the
+	// dashboard reads the groups then (approval list's candidates).
+	HasGroups bool
 }
 
 // CrossRequest is a request to the agents as the dashboard reads it from a store opened

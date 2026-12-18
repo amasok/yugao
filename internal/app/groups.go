@@ -454,6 +454,47 @@ func (g *Groups) Screen(ctx context.Context, id string) (readmodel.GroupScreen, 
 	return out, err
 }
 
+// ScreenGroup is the group change changeRef's screen of kind waits in (design-ui.md 1.4:
+// the TUI's confirmation screen's band), nil for none: as approval show tells it, the
+// screen's own item judged on the store's gates and its contents' digest. It reads only.
+func (g *Groups) ScreenGroup(ctx context.Context, changeRef, kind string) (*readmodel.ApprovalScreenGroup, error) {
+	if !review.ValidGroupKind(kind) {
+		return nil, nil
+	}
+	id, err := g.changeID(ctx, changeRef)
+	if err != nil {
+		return nil, err
+	}
+	var out *readmodel.ApprovalScreenGroup
+	err = g.store.View(ctx, func(tx ReadTx) error {
+		c, err := tx.Change(id)
+		if err != nil {
+			return err
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		gates, err := storeGates(tx, c, m.Repo())
+		if err != nil {
+			return err
+		}
+		in := readmodel.ApprovalScreenIn{Kind: kind}
+		for _, gt := range gates {
+			if gt.kind == kind && gt.err != nil {
+				in.WhyNot = []string{gt.err.Error()}
+			}
+		}
+		screens := []readmodel.ApprovalScreenIn{in}
+		if err := screenGroups(ctx, tx, g.git, c, m.Repo(), screens); err != nil {
+			return err
+		}
+		out = screens[0].Group
+		return nil
+	})
+	return out, err
+}
+
 // groupApprovable are the numbers of items in states that the group's approval takes
 // (design-approve.md 1 章): those waiting, but none of a label that has an item changed,
 // blocked or gone; and those labels, in their order.

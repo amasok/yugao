@@ -343,6 +343,11 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		return out, err
 	}
 	out.Requests = reqs
+	// Whether the dashboard reads the groups of approvals (approvalGroups), cheaply.
+	if err := tx.QueryRowContext(ctx, `SELECT EXISTS (SELECT 1 FROM approval_groups g WHERE `+listedGroup+`)`).
+		Scan(&out.HasGroups); err != nil {
+		return out, err
+	}
 	return out, nil
 }
 

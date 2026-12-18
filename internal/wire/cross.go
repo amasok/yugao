@@ -465,6 +465,13 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 	out.LinkedFull = sum.LinkedFull
 	out.DashMany = sum.DashMany
 	out.Requests = readmodel.CrossRequestsOf(sum.Requests)
+	if sum.HasGroups {
+		// The agents' groups of approvals (#213, approval-groups design-ui.md 1.1), judged as
+		// approval list judges them: one that cannot be read is not shown.
+		if cands, err := ro.ApprovalCandidates(ctx, review.MaxApprovalCandidates); err == nil {
+			out.Groups, _ = app.ListedGroups(out.Scope, cands)
+		}
+	}
 	for _, c := range sum.Closed {
 		row := readmodel.CrossRowOf(out.Name, c)
 		row.Key, row.State = out.Key, "closed"

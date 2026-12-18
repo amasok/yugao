@@ -90,6 +90,10 @@ type CrossRepo struct {
 	// Requests are the requests to the agents, the newest first (CrossRequestsOf): the
 	// dashboard's section 4 (tui-redesign stage 10).
 	Requests []CrossRequest `json:"-"`
+	// Groups are the agents' groups of approvals as approval list shows them, their items
+	// judged on the store alone: the dashboard's section 4 (#213, approval-groups
+	// design-ui.md 1.1).
+	Groups []ListedGroup `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.

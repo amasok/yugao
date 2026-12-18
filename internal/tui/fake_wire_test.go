@@ -369,3 +369,46 @@ func normOverview(ov readmodel.Overview) readmodel.Overview {
 	ov.Threads = ths
 	return ov
 }
+
+// The fake of the groups (fakeGroups) answers like wire's (#213): a screen of an id not
+// a group's is ErrGroupNotFound, a write at the rev shown moves the rev up by one, one at
+// another rev is ErrGroupChanged, and the screen's items are numbered from 1.
+func TestFakeGroupsMatchWire(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	out, err := f.other.Review.GroupApprovals(ctx, agent, app.GroupInput{Items: []review.GroupItemIn{
+		{Change: f.change, Kind: readmodel.ScreenPublish, Label: "req-7"}}, Reason: "まとめて"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	real, err := f.tui.Groups.Screen(ctx, out.GroupID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fake := &fakeGroups{scr: real}
+	for _, side := range []struct {
+		name string
+		g    Groups
+	}{{"wire", f.tui.Groups}, {"fake", fake}} {
+		if _, err := side.g.Screen(ctx, "grp_zzzzzzzzzzzzzzzzzzzz"); !errors.Is(err, app.ErrGroupNotFound) {
+			t.Errorf("%s: a screen of no group: %v", side.name, err)
+		}
+		s, err := side.g.Screen(ctx, out.GroupID)
+		if err != nil || s.Rev != 0 || len(s.Items) != 1 || s.Items[0].N != 1 {
+			t.Fatalf("%s: screen %+v, %v", side.name, s, err)
+		}
+		if err := side.g.Exclude(ctx, me, out.GroupID, 5, 1); !errors.Is(err, review.ErrGroupChanged) {
+			t.Errorf("%s: at another rev: %v", side.name, err)
+		}
+		if err := side.g.Exclude(ctx, me, out.GroupID, 0, 1); err != nil {
+			t.Errorf("%s: exclude: %v", side.name, err)
+		}
+		if err := side.g.Restore(ctx, me, out.GroupID, 1, 1); err != nil {
+			t.Errorf("%s: restore: %v", side.name, err)
+		}
+		if s, _ := side.g.Screen(ctx, out.GroupID); s.Rev != 2 {
+			t.Errorf("%s: rev after two writes = %d", side.name, s.Rev)
+		}
+	}
+}

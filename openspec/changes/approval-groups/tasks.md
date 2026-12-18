@@ -37,11 +37,11 @@
 
 ## 3. TUI (段階 1c のあと)
 
-- [ ] 3.1 `internal/readmodel/dash.go`: `DashGroup`・`DashGroupItem` の行の種類。組の行は `dash.go` の `peekKey` に渡さない (`x`・`a`・`e` が効かない)。`internal/tui/dash_results.go` (または新しい `dash_groups.go`): 組の帯と件の行 (design-ui.md 1.1)、組の件を下の承認待ちの行から外す、`enter` で組の画面
-- [ ] 3.2 `internal/tui/group.go` (新): `groupView` (`view` を満たす。ダッシュボード (`CrossModel`) からは `dashSendFrom` と同じ道 (`enterThen`) でリポジトリに入ってから積む。design-ui.md 1.2 の描画とカーソルの件のプレビュー、1 回目の `y` で件ごとに `Prepare*` して要点を並べる、`x`・`u`・`y`・`d` の足もとの確かめ、`enter` で件の確認の画面を積み、戻ったときの選びを持つ、`esc`)。`ports.go` に `Groups` のポート、`fake_test.go` の偽 (`fake_wire_test.go` のずれの確かめも)
-- [ ] 3.3 `internal/tui/sendall.go` と概要の `S`・`E`・`B`・`M` の画面: 組の帯と理由の枠 (1.3・1.4)、`O` で組の画面、`waiting` の件の `y` を断る案内
-- [ ] 3.4 `internal/tui/help_screens_text.go`・`dash_approvals.go` のヘルプ (1.5)。文書 `docs/tui.md` と英語版
-- [ ] 3.5 テスト: 帯の数と「送った 1/2 ・ 失敗 1」、理由の 1 行目 (120 文字・幅で切る・無ければ出ない)、`x` の label の確かめと `u`、`y` 2 回で承認・断られたら何件目、`d` の確かめ、Ctrl+s で何も起きない、理由の `│` と `⟨U+202E⟩`、確認の画面の帯と `y` を断る、外した件は単独で承認できる
+- [x] 3.1 `internal/readmodel/dash.go`: `DashGroup`・`DashGroupItem` の行の種類。組の行は `dash.go` の `peekKey` に渡さない (`x`・`a`・`e` が効かない)。`internal/tui/dash_results.go` (または新しい `dash_groups.go`): 組の帯と件の行 (design-ui.md 1.1)、組の件を下の承認待ちの行から外す、`enter` で組の画面
+- [x] 3.2 `internal/tui/group.go` (新): `groupView` (`view` を満たす。ダッシュボード (`CrossModel`) からは `dashSendFrom` と同じ道 (`enterThen`) でリポジトリに入ってから積む。design-ui.md 1.2 の描画とカーソルの件のプレビュー、1 回目の `y` で件ごとに `Prepare*` して要点を並べる、`x`・`u`・`y`・`d` の足もとの確かめ、`enter` で件の確認の画面を積み、戻ったときの選びを持つ、`esc`)。`ports.go` に `Groups` のポート、`fake_test.go` の偽 (`fake_wire_test.go` のずれの確かめも)
+- [x] 3.3 `internal/tui/sendall.go` と概要の `S`・`E`・`B`・`M` の画面: 組の帯と理由の枠 (1.3・1.4)、`O` で組の画面、`waiting` の件の `y` を断る案内
+- [x] 3.4 `internal/tui/help_screens_text.go`・`dash_approvals.go` のヘルプ (1.5)。文書 `docs/tui.md` と英語版
+- [x] 3.5 テスト: 帯の数と「送った 1/2 ・ 失敗 1」、理由の 1 行目 (120 文字・幅で切る・無ければ出ない)、`x` の label の確かめと `u`、`y` 2 回で承認・断られたら何件目、`d` の確かめ、Ctrl+s で何も起きない、理由の `│` と `⟨U+202E⟩`、確認の画面の帯と `y` を断る、外した件は単独で承認できる
 
 ## 4. web (段階 1c のあと)
 
