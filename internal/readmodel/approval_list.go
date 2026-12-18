@@ -61,6 +61,11 @@ type ApprovalList struct {
 	// Hidden counts the items left out for being of a kind the version asked for does not
 	// have (version 1: edit_pr).
 	Hidden int `json:"hidden,omitempty"`
+	// Groups are the agents' groups of approvals listed (#213, openspec/changes/
+	// approval-groups design-ui.md 4.1): counts only, no rationale; GroupsMore how many
+	// more there are.
+	Groups     []ApprovalGroupSummary `json:"groups,omitempty"`
+	GroupsMore int                    `json:"groups_more,omitempty"`
 }
 
 // ApprovalItem is one confirmation screen of a change (design.md 4.3).
@@ -79,6 +84,11 @@ type ApprovalItem struct {
 	WhyNot     []termsafe.Text `json:"why_not,omitempty"`
 	AsOf       *time.Time      `json:"as_of,omitempty"`
 	CheckedGit bool            `json:"checked_git"`
+	// GroupID is the group the screen waits in, Group its label and HasRationale whether
+	// the group has a rationale (only when it is in one, as the store tells: #213).
+	GroupID      string `json:"group_id,omitempty"`
+	Group        string `json:"group,omitempty"`
+	HasRationale bool   `json:"has_rationale,omitempty"`
 }
 
 // ApprovalListRepo is one repository of the list.
@@ -160,6 +170,11 @@ type ApprovalItemIn struct {
 	CreatedAt time.Time
 	WhyNot    []string // nil when it opens
 	AsOf      time.Time
+	// The group the screen waits in ("" for none), its label and whether it has a
+	// rationale.
+	GroupID      string
+	GroupLabel   string
+	HasRationale bool
 }
 
 // ApprovalItemOf is in, its values checked: texts made safe and cut, the kind of a known
@@ -181,6 +196,12 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 	}
 	if !in.Bare {
 		it.WebPath = WebPath(scope, id)
+	}
+	if it.GroupID = groupID(in.GroupID); it.GroupID != "" {
+		it.HasRationale = in.HasRationale
+		if review.ValidGroupLabel(in.GroupLabel) {
+			it.Group = in.GroupLabel
+		}
 	}
 	it.State = ApprovalAwaiting
 	if !it.Opens {
@@ -218,6 +239,13 @@ func ApprovalListOf(mode string, readAt time.Time, note termsafe.Text, items []A
 // counted in Hidden and not in its repository's approvals.
 func ApprovalListAt(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
 	repos []ApprovalListRepo, unscoped int) ApprovalList {
+	return ApprovalListWithGroups(version, mode, readAt, note, items, repos, unscoped, nil, 0)
+}
+
+// ApprovalListWithGroups is ApprovalListAt with the groups of approvals listed (of any
+// version: they only add fields), the newest first, and how many more there are.
+func ApprovalListWithGroups(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
+	repos []ApprovalListRepo, unscoped int, groups []ApprovalGroupSummary, groupsMore int) ApprovalList {
 	version = versionOf(version)
 	kinds := kindsAt(version)
 	repos = append([]ApprovalListRepo(nil), repos...)
@@ -260,7 +288,9 @@ func ApprovalListAt(version int, mode string, readAt time.Time, note termsafe.Te
 		repos = []ApprovalListRepo{}
 	}
 	out := ApprovalList{SchemaVersion: version, Mode: oneOf(mode, false, StatusRepo, StatusFolder),
-		ReadAt: readAt.UTC(), Note: note, Approvals: items, Repos: repos, Unscoped: max(unscoped, 0), Hidden: hidden}
+		ReadAt: readAt.UTC(), Note: note, Approvals: items, Repos: repos, Unscoped: max(unscoped, 0), Hidden: hidden,
+		Groups: slices.Clone(groups), GroupsMore: max(groupsMore, 0)}
+	sort.SliceStable(out.Groups, func(i, j int) bool { return out.Groups[i].CreatedAt.After(out.Groups[j].CreatedAt) })
 	if len(out.Approvals) > MaxApprovalListItems {
 		out.More = len(out.Approvals) - MaxApprovalListItems
 		out.Approvals = out.Approvals[:MaxApprovalListItems]

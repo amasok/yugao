@@ -647,6 +647,34 @@ INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
   CHECK (value IS NOT NULL OR written_by = 'user'),
   PRIMARY KEY (change_id, key)
 ) WITHOUT ROWID;`,
+	// 23: an agent's groups of approvals and their reason (#213, openspec/changes/approval-groups
+	// design-store.md 1 章). The reason is stored in its visible form; the items are bound
+	// to their contents' digest and the change's head when the group was made.
+	`CREATE TABLE approval_groups (
+  id           TEXT PRIMARY KEY CHECK (length(id) = 24 AND substr(id,1,4) = 'grp_'
+                 AND substr(id,5) NOT GLOB '*[^a-z2-7]*'),
+  reason       TEXT CHECK (reason IS NULL OR length(reason) BETWEEN 1 AND 6000),
+  created_by   TEXT NOT NULL CHECK (length(created_by) BETWEEN 7 AND 128 AND created_by GLOB 'agent:*'),
+  created_at   TEXT NOT NULL,
+  rev          INTEGER NOT NULL DEFAULT 0 CHECK (rev BETWEEN 0 AND 1000000),
+  discarded_at TEXT,
+  discarded_by TEXT CHECK (discarded_by IS NULL OR discarded_by IN ('user:tui','user:web'))
+) WITHOUT ROWID;
+CREATE TABLE approval_group_items (
+  group_id     TEXT NOT NULL REFERENCES approval_groups(id),
+  n            INTEGER NOT NULL CHECK (n BETWEEN 1 AND 10),
+  change_id    TEXT NOT NULL REFERENCES changes(id),
+  kind         TEXT NOT NULL CHECK (kind IN ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr')),
+  digest       TEXT NOT NULL CHECK (length(digest) = 64 AND digest NOT GLOB '*[^0-9a-f]*'),
+  head_oid     TEXT NOT NULL,
+  label        TEXT CHECK (label IS NULL OR (length(label) BETWEEN 1 AND 64 AND label NOT GLOB '*[^A-Za-z0-9._-]*')),
+  excluded_at  TEXT,
+  excluded_by  TEXT CHECK (excluded_by IS NULL OR excluded_by IN ('user:tui','user:web')),
+  approved_at  TEXT,
+  approval_id  TEXT,
+  PRIMARY KEY (group_id, n),
+  UNIQUE (group_id, change_id)
+) WITHOUT ROWID;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

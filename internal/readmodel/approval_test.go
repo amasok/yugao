@@ -254,7 +254,7 @@ func TestApprovalKeys(t *testing.T) {
 	for typ, want := range map[reflect.Type]string{
 		reflect.TypeFor[Approval]():       "change,hidden_screens,read_at,reason,recorded,schema_version,screens,status",
 		reflect.TypeFor[ApprovalChange](): "base,change_id,head,pr_number,role,state,turn",
-		reflect.TypeFor[ApprovalScreen](): "as_of,changed,checked_on_github,hidden_items,kind,left_to_tui,link,more_items,opens,pr_number," +
+		reflect.TypeFor[ApprovalScreen](): "approval_group,as_of,changed,checked_on_github,hidden_items,kind,left_to_tui,link,more_items,opens,pr_number," +
 			"push,reapprove,repo,sends,tui_key,warnings,why_not",
 		reflect.TypeFor[ApprovalLink](): "author,base,head,head_oid,proposed_at,proposed_by,title",
 		reflect.TypeFor[ApprovalPush](): "base,base_oid,base_ref,commits,estimated,head,head_oid,more_commits,more_push_runs," +
