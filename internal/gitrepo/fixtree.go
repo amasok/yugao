@@ -235,10 +235,45 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
 		return false, err
 	}
-	if _, err := r.checkFixPlace(path); err != nil {
-		return made, err
+	if _, err := checkAddedFix(r, path); err != nil {
+		// Nothing is recorded for a place refused here: what was made now goes (#200).
+		r.undoFixAdd(ctx, f, path, branch, oid, made)
+		return false, err
 	}
 	return made, nil
+}
+
+// checkAddedFix checks the worktree AddFixWorktree has just made (checkFixPlace; a test
+// makes it fail).
+var checkAddedFix = (*Repo).checkFixPlace
+
+// undoFixAdd throws away what AddFixWorktree made at path when the place is then
+// refused: the worktree (git worktree remove --force) only while path is a folder, not a
+// link, and git's record of path's name (<common>/worktrees/<name>) is of path; git then
+// checks the worktree's .git names that record back, so another folder is never removed.
+// The branch goes only when made now and only while still at oid (update-ref -d with the
+// old value), and only once its worktree is gone. Anything not certain stays as it is.
+func (r *Repo) undoFixAdd(ctx context.Context, f *ffRun, path, branch, oid string, made bool) {
+	adm := filepath.Join(r.common, "worktrees", filepath.Base(path))
+	if !plainDir(path) || !plainDir(adm) {
+		return
+	}
+	if b, err := readPointer(filepath.Join(adm, "gitdir")); err != nil || filepath.Clean(b) != filepath.Join(path, ".git") {
+		return
+	}
+	if _, err := f.local(ctx, r.common, "worktree", "remove", "--force", "--", path); err != nil {
+		return
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return // still there: its branch stays with it
+	}
+	if !made {
+		return
+	}
+	if cur, err := r.BranchOID(ctx, branch); err != nil || cur != oid {
+		return
+	}
+	_, _ = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, oid)
 }
 
 // RemoveFixWorktree throws away the fix's worktree path and, unless keepBranch, its
