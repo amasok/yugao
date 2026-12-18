@@ -208,6 +208,7 @@ FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY upd
 			return out, err
 		}
 		c.UpdatedAt = parseTime(updated)
+		c.Head, c.Base, c.Title = cutRunes(c.Head, maxCrossText), cutRunes(c.Base, maxCrossText), cutRunes(c.Title, maxCrossText)
 		out.Changes = append(out.Changes, c)
 	}
 	if err := rows.Err(); err != nil {
@@ -240,6 +241,7 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 			return out, err
 		}
 		c.UpdatedAt = parseTime(updated)
+		c.Head, c.Base, c.Title = cutRunes(c.Head, maxCrossText), cutRunes(c.Base, maxCrossText), cutRunes(c.Title, maxCrossText)
 		out.Closed = append(out.Closed, c)
 	}
 	if err := crows.Err(); err != nil {
@@ -278,6 +280,7 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 			return out, err
 		}
 		t.UpdatedAt = parseTime(updated)
+		t.Title = cutRunes(t.Title, maxCrossText)
 		// A number twice (a store whose unique index was dropped) keeps its first, the
 		// newest, as readmodel.TheirsOpenOf does.
 		if _, twice := out.Theirs[n]; !twice && review.ValidPRNumber(n) && review.ValidID(review.PrefixChange, id) {
@@ -370,6 +373,7 @@ FROM agent_requests r JOIN changes c ON c.id = r.change_id ORDER BY r.rowid DESC
 			return nil, err
 		}
 		r.CreatedAt, r.UpdatedAt = parseTime(created), parseTime(updated)
+		r.Title, r.Note, r.ResultNote = cutRunes(r.Title, maxCrossText), cutRunes(r.Note, maxCrossText), cutRunes(r.ResultNote, maxCrossText)
 		out = append(out, r)
 	}
 	return out, rows.Err()
@@ -449,6 +453,20 @@ WHERE role = 'mine' AND typeof(head_branch) = 'text' AND head_branch IN (`+strin
 // txt is the SQL of column col as text cut to n characters ("" when NULL): no long value
 // is read whole, and no blob passes as text past the driver's termsafe.
 func txt(col, n string) string { return "ifnull(substr(CAST(" + col + " AS TEXT), 1, " + n + "), '')" }
+
+// cutRunes cuts s to n characters as Go counts them. SQLite's substr counts a lead byte and
+// every continuation byte after it as one character, so a value that is not UTF-8 can come
+// out of txt longer than n (#219).
+func cutRunes(s string, n int) string {
+	i := 0
+	for at := range s {
+		if i == n {
+			return s[:at]
+		}
+		i++
+	}
+	return s
+}
 
 // crossRefsFill fills the references of the changes of the cross reading (#216, design.md
 // 5 章), read by refsFor in the same transaction. A change id the store was rewritten to
