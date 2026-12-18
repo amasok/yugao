@@ -75,11 +75,10 @@ func TestRemoteAttackCtrlOInAskView(t *testing.T) {
 	t.Parallel()
 	c, log, k, m, _ := innerInput(t, settings.InputSave)
 	m.input = nil
-	m.opt.Review = &convWrites{}
-	m.openAsk("")
-	if _, ok := m.top().(*askView); !ok {
-		t.Skipf("no @ screen on this fixture: %T", m.top())
-	}
+	ta := newTextarea()
+	ta.SetWidth(40)
+	ta.SetHeight(3)
+	m.pushView(&askView{change: m.changeID, ta: ta})
 	give(c, remoteChange, "mcp:claude", false, time.Time{})
 	k.add(3 * time.Second)
 	if s := markLine(c); !strings.Contains(s, "入力欄を閉じてから ctrl+o") {
