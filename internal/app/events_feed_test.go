@@ -258,8 +258,9 @@ func TestStatusReadReviews(t *testing.T) {
 	// A cancelled caller is not held either.
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	s.reviewsMax = time.Hour
-	if _, err := s.ReadReviews(ctx); err == nil {
+	s2 := &Status{reviewsMax: time.Hour}
+	s2.WithReviews(ReviewsReaderFunc(func(context.Context) (readmodel.Others, error) { <-stuck; return want, nil }))
+	if _, err := s2.ReadReviews(ctx); err == nil {
 		t.Fatal("cancelled: no error")
 	}
 }

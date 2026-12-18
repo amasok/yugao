@@ -80,6 +80,8 @@ func (f *ReviewsFeed) scope(key string) *feedScope {
 // for GitHub's reading limit, else an unavailable line (unavailable or failed, as
 // get_status's reviews.state; no error's text), gh given back and no list changed.
 // Readings of one scope go one at a time (the second gets the gap's wait).
+// scope is kept for as long as the feed lives: the caller passes only a scope it has
+// checked (a repository it allows, or ""), so their number stays bounded.
 func (f *ReviewsFeed) Read(ctx context.Context, scope, gh string, read func(context.Context) (readmodel.Others, error)) FeedRead {
 	sc := f.scope(scope)
 	select {
