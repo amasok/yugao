@@ -249,14 +249,28 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (21, the events for the
-// tools outside, #197) added, so that one set to the version before migrates again.
-const undoLastMigration = `DROP TABLE events; DROP TABLE event_meta`
+// undoLastMigration takes out of a store what the last migration (undoneMigration: 22, the
+// references outside, #216) added, so that one set to the version before migrates again.
+const undoLastMigration = `DROP TABLE change_refs`
+
+// undoneMigration is the migration undoLastMigration knows.
+const undoneMigration = 22
+
+// knowsLastMigration stops a test that makes an older store when a migration was added
+// since undoLastMigration was written (change-refs design.md 9.2): it would fail later
+// with an error of SQL that does not say where to look.
+func knowsLastMigration(t *testing.T) {
+	t.Helper()
+	if v := wire.StoreVersion(); v != undoneMigration {
+		t.Fatalf("the store's migrations are %d, undoLastMigration knows %d: write undoLastMigration and undoneMigration again", v, undoneMigration)
+	}
+}
 
 // The row of an older store: enter shows the confirmation; n changes nothing; y copies
 // it to backups/, migrates it and opens the repository's list (design.md 8.5).
 func TestCrossMigratesAfterConfirming(t *testing.T) {
 	t.Parallel()
+	knowsLastMigration(t)
 	cf := newCrossFolder(t)
 	want := wire.StoreVersion()
 	cf.setVersion(t, want-1)

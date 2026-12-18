@@ -4,59 +4,43 @@ package store
 
 import (
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cross reading cuts prj at 65 and asagao at 38 before it checks them (#216): the edges
-// of the form, a value longer than the cut (its first 64 are of the form: it must not pass
-// as them), NUL, a writer's name near-missed, and a column that is not text.
-func TestAttackCrossSummaryRefsEdges(t *testing.T) {
+// change-refs (#216) attack tests of the cross reading (ReadOnly.CrossSummary) of a store
+// rewritten from outside (design.md 5 章).
+func TestAttackCrossSummaryRewrittenRefs(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
 	at := fmtTime(time.Now().UTC())
-	ins := func(id, head string) string {
-		return change + `('` + id + `','mine','main','` + head + `','o','o','o','user',1,'open','T','agent:cli','` + at + `','` + at + `')`
+	ins := func(id, state, head string) string {
+		return change + `('` + id + `','mine','main','` + head + `','o','o','o','user',1,'` + state + `','T','agent:cli','` + at + `','` + at + `')`
 	}
-	a64, a65, a200 := strings.Repeat("a", 64), strings.Repeat("a", 65), strings.Repeat("a", 200)
-	desk32 := "desk:" + strings.Repeat("9", 32)
-	type tc struct {
-		id, set string
-		want    review.Refs
+	ref := func(id, key, value, by string) string {
+		return `INSERT INTO change_refs (change_id, key, value, written_by) VALUES ('` + id + `', ` + key + `, ` + value + `, ` + by + `)`
 	}
-	cases := []tc{
-		{"e01", `prj = '` + a64 + `', prj_by = 'agent', asagao = '` + strings.Repeat("7", 20) + `', asagao_by = 'agent'`,
-			review.Refs{Prj: a64, PrjBy: actor.KindAgent, Asagao: strings.Repeat("7", 20), AsagaoBy: actor.KindAgent}},
-		{"e02", `prj = '` + a65 + `', prj_by = 'agent', asagao = '` + strings.Repeat("7", 21) + `', asagao_by = 'agent'`, review.Refs{}},
-		{"e03", `prj = '` + a200 + `', prj_by = 'user', asagao = 'desk:` + strings.Repeat("9", 200) + `', asagao_by = 'user'`,
-			review.Refs{PrjBy: actor.KindUser, AsagaoBy: actor.KindUser}},
-		{"e04", `prj = 'ok', prj_by = 'agent', asagao = '` + desk32 + `', asagao_by = 'user'`,
-			review.Refs{Prj: "ok", PrjBy: actor.KindAgent, Asagao: desk32, AsagaoBy: actor.KindUser}},
-		{"e05", `prj = 'a' || char(0) || 'b', prj_by = 'agent', asagao = '1' || char(0) || '2', asagao_by = 'agent'`,
-			// SQLite and the driver cut or wash the NUL first: what is left is of the form, and clean.
-			review.Refs{Prj: "a", PrjBy: actor.KindAgent, Asagao: "1", AsagaoBy: actor.KindAgent}},
-		{"e06", `prj = 'ok', prj_by = 'agent' || char(0), asagao = '5', asagao_by = char(0) || 'user'`,
-			review.Refs{Prj: "ok", PrjBy: actor.KindAgent}},
-		{"e07", `prj = 'ok', prj_by = 'User', asagao = '5', asagao_by = 'agent:cli'`, review.Refs{}},
-		{"e08", `prj = 'ok', prj_by = 'agent' || char(10), asagao = '5' || char(10), asagao_by = 'user'`, review.Refs{AsagaoBy: actor.KindUser}},
-		{"e09", `prj = NULL, prj_by = NULL, asagao = NULL, asagao_by = NULL`, review.Refs{}},
-		{"e10", `prj = x'6162', prj_by = x'7573657200', asagao = x'3132', asagao_by = 'agent'`, review.Refs{Prj: "ab", PrjBy: actor.KindUser, Asagao: "12", AsagaoBy: actor.KindAgent}},
-		{"e11", `prj = '` + strings.Repeat("a", 64) + `', prj_by = 'agent' || '` + strings.Repeat(" ", 40) + `', asagao = '1', asagao_by = 'user'`,
-			review.Refs{Asagao: "1", AsagaoBy: actor.KindUser}},
-		{"e12", `prj = '.dot', prj_by = 'agent', asagao = 'desk:UP', asagao_by = 'user'`, review.Refs{AsagaoBy: actor.KindUser}},
-	}
-	stmts := []string{`PRAGMA ignore_check_constraints = ON`}
-	for i, x := range cases {
-		stmts = append([]string{ins(x.id, "feat/"+x.id)}, stmts...)
-		_ = i
-	}
-	for _, x := range cases {
-		stmts = append(stmts, `UPDATE changes SET `+x.set+` WHERE id = '`+x.id+`'`)
+	v200 := strings.Repeat("v", 200)
+	stmts := []string{ins("o1", "open", "feat/a"), ins("x1", "closed", "feat/b"), `PRAGMA ignore_check_constraints = ON`}
+	for _, id := range []string{"o1", "x1"} {
+		stmts = append(stmts,
+			ref(id, `'good'`, `'fine'`, `'agent'`),
+			ref(id, `'v201'`, `'`+v200+`v'`, `'agent'`),
+			ref(id, `'esc'`, `'PRJ' || char(27) || '[2J'`, `'agent'`),
+			ref(id, `'tail'`, `'`+v200+`' || char(27) || 'x'`, `'agent'`),
+			ref(id, `'nul'`, `'a' || char(0) || 'b'`, `'agent'`),
+			ref(id, `'bidi'`, `'a' || char(8238) || 'b'`, `'user'`),
+			ref(id, `'who'`, `'v'`, `'root'`),
+			ref(id, `'who2'`, `'v'`, `'User'`),
+			ref(id, `'none'`, `NULL`, `'agent'`),
+			ref(id, `'k' || char(27)`, `'v'`, `'agent'`),
+			ref(id, `'Upper'`, `'v'`, `'user'`),
+		)
 	}
 	rawExecOne(t, c, stmts...)
 	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
@@ -68,29 +52,86 @@ func TestAttackCrossSummaryRefsEdges(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	got := map[string]review.CrossChange{}
-	for _, ch := range s.Changes {
-		got[ch.ID] = ch
+	all := append(append([]review.CrossChange{}, s.Changes...), s.Closed...)
+	if len(all) != 2 {
+		t.Fatalf("%d changes", len(all))
 	}
-	for _, x := range cases {
-		ch, ok := got[x.id]
-		if !ok {
-			t.Errorf("%s: not read", x.id)
-			continue
+	for _, ch := range all {
+		if len(ch.Refs) != 1 || ch.Refs[0].Key != "good" {
+			t.Errorf("%s: %+v", ch.ID, ch.Refs)
 		}
-		if ch.Refs != x.want {
-			t.Errorf("%s: refs = %+v, want %+v", x.id, ch.Refs, x.want)
+		b, _ := json.Marshal(readmodel.CrossRowOf("octo/hello", ch))
+		for _, bad := range []string{`\u001b`, "bidi", "esc", "v201", "202e", "root", "refs_by"} {
+			if strings.Contains(string(b), bad) {
+				t.Errorf("%s: row %s has %q", ch.ID, b, bad)
+			}
 		}
-		b, err := json.Marshal(readmodel.CrossRowOf("octo/hello", ch))
-		if err != nil {
-			t.Fatal(err)
+	}
+}
+
+// 20 rows on a change, and 450 changes (read 200 at a time): every change keeps its own.
+func TestAttackCrossSummaryManyChanges(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	at := fmtTime(time.Now().UTC())
+	var stmts []string
+	id := func(i int) string { return fmt.Sprintf("chg_%03d", i) }
+	for i := range 450 {
+		stmts = append(stmts, change+`('`+id(i)+`','mine','main','feat/`+fmt.Sprint(i)+`','o','o','o','user',1,'open','T','agent:cli','`+at+`','`+at+`')`)
+	}
+	ref := func(id, key, value string) string {
+		return `INSERT INTO change_refs (change_id, key, value, written_by) VALUES ('` + id + `', '` + key + `', '` + value + `', 'agent')`
+	}
+	for _, i := range []int{0, 199, 200, 449} {
+		stmts = append(stmts, ref(id(i), "n", fmt.Sprint(i)))
+	}
+	for k := range 20 {
+		stmts = append(stmts, ref(id(300), fmt.Sprintf("m%02d", k), "v"))
+	}
+	rawExecOne(t, c, stmts...)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	s, err := r.CrossSummary(bg)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seen := 0
+	for _, ch := range append(append([]review.CrossChange{}, s.Changes...), s.Closed...) {
+		seen++
+		switch ch.ID {
+		case id(0), id(199), id(200), id(449):
+			if len(ch.Refs) != 1 || ch.Refs[0].Value != strings.TrimLeft(strings.TrimPrefix(ch.ID, "chg_"), "0") && !(ch.ID == id(0) && ch.Refs[0].Value == "0") {
+				t.Errorf("%s: %+v", ch.ID, ch.Refs)
+			}
+		case id(300):
+			if len(ch.Refs) != review.MaxRefs || ch.Refs[0].Key != "m00" {
+				t.Errorf("%s: %+v", ch.ID, ch.Refs)
+			}
+		default:
+			if len(ch.Refs) != 0 {
+				t.Errorf("%s: %+v", ch.ID, ch.Refs)
+			}
 		}
-		js := string(b)
-		if strings.Contains(js, "_by") || strings.Contains(js, `\u0000`) || strings.Contains(js, `\u0001`) || strings.Contains(js, `\n`) {
-			t.Errorf("%s: row %s", x.id, js)
-		}
-		if (x.want.Prj != "") != strings.Contains(js, `"prj"`) || (x.want.Asagao != "") != strings.Contains(js, `"asagao"`) {
-			t.Errorf("%s: row %s", x.id, js)
+	}
+	if seen == 0 {
+		t.Fatal("no change read")
+	}
+}
+
+// A table that lost a column is not read as no references: the open or the reading says
+// so.
+func TestAttackCrossSummaryRefsTableShape(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	rawExecOne(t, c, `DROP TABLE change_refs`, `CREATE TABLE change_refs (change_id TEXT, key TEXT, value TEXT)`)
+	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
+	if err == nil {
+		defer r.Close()
+		if _, err = r.CrossSummary(bg); err == nil {
+			t.Error("a change_refs without written_by was read without an error")
 		}
 	}
 }

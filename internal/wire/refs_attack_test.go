@@ -14,10 +14,8 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// change-refs (#216) stage 2 through the entry points: `yugao status --json` (read from the
+// change-refs (#216) through the entry points: `yugao status --json` (read from the
 // store alone), and `yugao agent wait|requests|take|finish --json`.
-
-func refsPtr(s string) *string { return &s }
 
 // statusJSON runs `yugao status --json` in dir the way main does (wire.OpenStatus).
 func statusJSON(t *testing.T, dir string) string {
@@ -59,31 +57,36 @@ func TestAttackStatusJSONCarriesRefs(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	rows := rowsOfStatus(t, statusJSON(t, f.repo.Dir))
-	if len(rows) != 1 || rows[0]["prj"] != nil || rows[0]["asagao"] != nil {
+	if len(rows) != 1 || rows[0]["refs"] != nil {
 		t.Fatalf("no refs: %+v", rows)
 	}
-	if _, err := f.s.Review.SetRefs(ctx, user, f.change, review.RefsInput{Prj: refsPtr("prj-sec")}); err != nil {
+	if _, err := f.s.Review.SetRefs(ctx, user, f.change, review.RefsInput{refSet("prj", "prj-sec"), {Key: "jira", Op: review.RefUnset}}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.SetRefs(ctx, agent, f.change, review.RefsInput{Asagao: refsPtr("desk:3f9a")}); err != nil {
+	if _, err := f.s.Review.SetRefs(ctx, agent, f.change, review.RefsInput{refSet("asana", "desk:3f9a")}); err != nil {
 		t.Fatal(err)
 	}
 	raw := statusJSON(t, f.repo.Dir)
 	rows = rowsOfStatus(t, raw)
-	if len(rows) != 1 || rows[0]["prj"] != "prj-sec" || rows[0]["asagao"] != "desk:3f9a" || strings.Contains(raw, "prj_by") || strings.Contains(raw, "asagao_by") {
+	refs := func(i int) map[string]any { m, _ := rows[i]["refs"].(map[string]any); return m }
+	if len(rows) != 1 || len(refs(0)) != 2 || refs(0)["prj"] != "prj-sec" || refs(0)["asana"] != "desk:3f9a" ||
+		strings.Contains(raw, "refs_by") || strings.Contains(raw, "jira") || !strings.Contains(raw, `"schema_version": 1,`) {
 		t.Fatalf("with refs: %s", raw)
 	}
 	// An agent in the sandbox rewrites the store.
-	for _, set := range []string{
-		`prj = 'x' || char(27) || '[2J', asagao = '1' || char(10) || '2'`,
-		`prj = 'UP', prj_by = 'agent', asagao = 'desk:' || char(8238) || 'a', asagao_by = 'root'`,
-		`prj = '` + strings.Repeat("a", 500) + `', prj_by = 'agent', asagao = '` + strings.Repeat("1", 500) + `'`,
-		`prj = 'ok', prj_by = 'agent:cli', asagao = 'desk:ok', asagao_by = 'USER'`,
+	for _, value := range []string{
+		`'x' || char(27) || '[2J'`,
+		`'1' || char(10) || '2'`,
+		`'desk:' || char(8238) || 'a'`,
+		`'` + strings.Repeat("a", 500) + `'`,
+		`'` + strings.Repeat("a", 200) + `' || char(27) || 'b'`,
+		`'a' || char(0) || 'b'`,
 	} {
 		f.quiesce(t)
 		db := f.rawDB(t)
 		db.SetMaxOpenConns(1)
-		for _, q := range []string{`PRAGMA ignore_check_constraints = ON`, `UPDATE changes SET ` + set + ` WHERE id = '` + string(f.change) + `'`} {
+		for _, q := range []string{`PRAGMA ignore_check_constraints = ON`,
+			`UPDATE change_refs SET value = ` + value + ` WHERE change_id = '` + string(f.change) + `' AND key = 'asana'`} {
 			if _, err := db.Exec(q); err != nil {
 				t.Fatalf("%s: %v", q, err)
 			}
@@ -92,19 +95,18 @@ func TestAttackStatusJSONCarriesRefs(t *testing.T) {
 		raw = statusJSON(t, f.repo.Dir)
 		rows = rowsOfStatus(t, raw)
 		if len(rows) != 1 {
-			t.Fatalf("%s: %s", set, raw)
+			t.Fatalf("%s: %s", value, raw)
 		}
-		if strings.ContainsAny(raw, "\x1b\x00") || strings.Contains(raw, `\u001b`) || strings.Contains(raw, `‮`) || strings.Contains(raw, "prj_by") || strings.Contains(raw, "asagao_by") {
-			t.Errorf("%s: %s", set, raw)
+		if strings.ContainsAny(raw, "\x1b\x00") || strings.Contains(raw, `\u001b`) || strings.Contains(raw, `‮`) || strings.Contains(raw, "refs_by") {
+			t.Errorf("%s: %s", value, raw)
 		}
-		if p, _ := rows[0]["prj"].(string); p != "" && !review.ValidPrj(p) {
-			t.Errorf("%s: prj %q", set, p)
-		}
-		if a, _ := rows[0]["asagao"].(string); a != "" && !review.ValidAsagao(a) {
-			t.Errorf("%s: asagao %q", set, a)
+		if len(refs(0)) != 1 || refs(0)["prj"] != "prj-sec" {
+			t.Errorf("%s: refs %v", value, refs(0))
 		}
 	}
 }
+
+func refSet(k, v string) review.RefEdit { return review.RefEdit{Key: k, Op: review.RefSet, Value: v} }
 
 // agentJSON runs `yugao agent <args> --json` as agent:cli on f's services.
 func (f *pubFixture) agentJSON(t *testing.T, args ...string) map[string]any {
@@ -137,7 +139,7 @@ func TestAttackAgentRequestJSONRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.SetRefs(ctx, user, f.change, review.RefsInput{Prj: refsPtr("prj-x"), Asagao: refsPtr("1209876543210987")}); err != nil {
+	if _, err := f.s.Review.SetRefs(ctx, user, f.change, review.RefsInput{refSet("prj", "prj-x"), refSet("asana", "1209876543210987")}); err != nil {
 		t.Fatal(err)
 	}
 	first := func(m map[string]any) map[string]any {
@@ -150,13 +152,12 @@ func TestAttackAgentRequestJSONRefs(t *testing.T) {
 	}
 	has := func(what string, r map[string]any) {
 		t.Helper()
-		if r["prj"] != "prj-x" || r["asagao"] != "1209876543210987" {
+		refs, _ := r["refs"].(map[string]any)
+		if len(refs) != 2 || refs["prj"] != "prj-x" || refs["asana"] != "1209876543210987" {
 			t.Errorf("%s: %v", what, r)
 		}
-		for k := range r {
-			if k == "prj_by" || k == "asagao_by" {
-				t.Errorf("%s: shows %s", what, k)
-			}
+		if _, ok := r["refs_by"]; ok {
+			t.Errorf("%s: shows refs_by", what)
 		}
 	}
 	has("requests", first(f.agentJSON(t, "requests")))
@@ -171,7 +172,7 @@ func TestAttackAgentRequestJSONRefs(t *testing.T) {
 
 	fin := f.agentJSON(t, "finish", req.ID, "--result", "done", "--note", "ok")
 	raw, _ := json.Marshal(fin)
-	if strings.Contains(string(raw), `"prj"`) || strings.Contains(string(raw), `"asagao"`) {
+	if strings.Contains(string(raw), `"refs"`) {
 		t.Errorf("finish shows the refs: %s", raw)
 	}
 }

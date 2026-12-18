@@ -116,9 +116,6 @@ func viewOf[T view](m *Model) T {
 func (m *Model) renderView(v view) string {
 	keys := v.keys(m)
 	w, room := max(m.width, 20), m.frameRoom(keys)
-	if r, ok := v.(*refsView); ok {
-		return r.render(m) // (the band under the screen it was opened on)
-	}
 	switch v.(type) {
 	case *tabsView, *diffView, *commentsTab, *threadView, *responseView:
 		return m.frame(v.title(m), v.lines(m, w, room), keys)

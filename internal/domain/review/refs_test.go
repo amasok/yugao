@@ -2,6 +2,7 @@ package review
 
 import (
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -9,196 +10,238 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-func TestValidPrj(t *testing.T) {
+// change-refs (#216): the forms and the rules, design.md 1・2 章.
+
+func TestValidRefKey(t *testing.T) {
+	for _, tc := range []struct {
+		s    string
+		want bool
+	}{
+		{"prj", true},
+		{"a", true},
+		{"jira-key", true},
+		{"desk_task", true},
+		{"a0", true},
+		{strings.Repeat("a", 32), true},
+		{strings.Repeat("a", 33), false},
+		{"", false},
+		{"0a", false},
+		{"_a", false},
+		{"-a", false},
+		{"Key", false},
+		{"prJ", false},
+		{"a.b", false},
+		{"a b", false},
+		{"a:b", false},
+		{"a\x00", false},
+		{"a\n", false},
+		{"ａ", false},
+	} {
+		if got := ValidRefKey(tc.s); got != tc.want {
+			t.Errorf("ValidRefKey(%q) = %v, want %v", tc.s, got, tc.want)
+		}
+	}
+}
+
+func TestValidRefValue(t *testing.T) {
 	for _, tc := range []struct {
 		s    string
 		want bool
 	}{
 		{"prj-security", true},
-		{"web.v2", true},
-		{"a", true},
-		{"0_x", true},
-		{strings.Repeat("a", 64), true},
-		{strings.Repeat("a", 65), false},
+		{"https://app.asana.com/0/1/2", true},
+		{"https://x.example/a?b=c&d=%E3%81%82#f", true},
+		{"desk:3f9a0c1d", true},
+		{"!", true},
+		{"~", true},
+		{strings.Repeat("a", 200), true},
+		{strings.Repeat("a", 201), false},
 		{"", false},
-		{".a", false},
-		{"-a", false},
-		{"_a", false},
-		{"Prj", false},
-		{"prJ", false},
 		{"a b", false},
-		{"a\n", false},
+		{"a\tb", false},
+		{"a\nb", false},
+		{"a\x7f", false},
 		{"a\x00", false},
-		{"https://x.example/a", false},
-		{"a/b", false},
-		{"a:b", false},
+		{"a‮b", false},
+		{"a​b", false},
 		{"ａ", false},
+		{"あ", false},
+		{"a　b", false},
 	} {
-		if got := ValidPrj(tc.s); got != tc.want {
-			t.Errorf("ValidPrj(%q) = %v, want %v", tc.s, got, tc.want)
+		if got := ValidRefValue(tc.s); got != tc.want {
+			t.Errorf("ValidRefValue(%q) = %v, want %v", tc.s, got, tc.want)
 		}
 	}
 }
 
-func TestValidAsagao(t *testing.T) {
-	for _, tc := range []struct {
-		s    string
-		want bool
-	}{
-		{"1209876543210987", true},
-		{"0", true},
-		{strings.Repeat("9", 20), true},
-		{strings.Repeat("9", 21), false},
-		{"desk:3f9a0c1d2e4b5a69", true},
-		{"desk:a", true},
-		{"desk:" + strings.Repeat("z", 32), true},
-		{"desk:" + strings.Repeat("z", 33), false},
-		{"desk:", false},
-		{"desk:A", false},
-		{"desk:a.b", false},
-		{"desk:a-b", false},
-		{"desk:a b", false},
-		{"desk:a\n", false},
-		{"Desk:a", false},
-		{"desk", false},
-		{"", false},
-		{"12a", false},
-		{" 12", false},
-		{"12\n", false},
-		{"-1", false},
-		{"https://app.asana.com/0/1/2", false},
-	} {
-		if got := ValidAsagao(tc.s); got != tc.want {
-			t.Errorf("ValidAsagao(%q) = %v, want %v", tc.s, got, tc.want)
-		}
+func TestRefsOfChecksAgain(t *testing.T) {
+	u, a := actor.KindUser, actor.KindAgent
+	var many []Ref
+	for i := 19; i >= 0; i-- {
+		many = append(many, Ref{Key: fmt.Sprintf("k%02d", i), Value: "v", By: a})
 	}
-}
-
-func TestPlanRefs(t *testing.T) {
-	const user, agent = actor.KindUser, actor.KindAgent
-	none := Refs{}
-	agentP := Refs{Prj: "p", PrjBy: agent}
-	userP := Refs{Prj: "p", PrjBy: user}
-	userCleared := Refs{PrjBy: user}
-	both := Refs{Prj: "p", PrjBy: user, Asagao: "12", AsagaoBy: agent}
 	for _, tc := range []struct {
 		name string
-		cur  Refs
+		in   []Ref
+		want Refs
+	}{
+		{"none", nil, nil},
+		{"sorted", []Ref{{"z", "1", a}, {"b", "2", u}}, Refs{{"b", "2", u}, {"z", "1", a}}},
+		{"cleared by the user", []Ref{{"j", "", u}}, Refs{{"j", "", u}}},
+		{"no value by an agent", []Ref{{"j", "", a}}, nil},
+		{"writer not known", []Ref{{"j", "v", "root"}, {"k", "v", ""}, {"l", "v", "agent:cli"}}, nil},
+		{"key not of its form", []Ref{{"PRJ", "v", u}, {"", "v", u}, {"a.b", "v", u}}, nil},
+		{"value not of its form", []Ref{{"a", "x y", u}, {"b", strings.Repeat("v", 201), a}, {"c", "\x1b[2J", a}}, nil},
+		{"the second of a key", []Ref{{"a", "1", u}, {"a", "2", a}}, Refs{{"a", "1", u}}},
+	} {
+		got := RefsOf(tc.in)
+		if !got.Equal(tc.want) {
+			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+	got := RefsOf(many)
+	if len(got) != MaxRefs || got[0].Key != "k00" || got[MaxRefs-1].Key != "k07" {
+		t.Errorf("20 rows: %+v", got)
+	}
+}
+
+func TestRefsGetValues(t *testing.T) {
+	r := Refs{{"a", "1", actor.KindAgent}, {"j", "", actor.KindUser}}
+	if x, ok := r.Get("j"); !ok || x.By != actor.KindUser {
+		t.Errorf("Get(j) = %+v, %v", x, ok)
+	}
+	if _, ok := r.Get("z"); ok {
+		t.Error("Get(z)")
+	}
+	if v := r.Values(); len(v) != 1 || v["a"] != "1" {
+		t.Errorf("Values = %v", v)
+	}
+	if v := (Refs{{"j", "", actor.KindUser}}).Values(); v != nil {
+		t.Errorf("Values of only a cleared key = %v, want nil", v)
+	}
+}
+
+func set(k, v string) RefEdit { return RefEdit{Key: k, Op: RefSet, Value: v} }
+func unset(k string) RefEdit  { return RefEdit{Key: k, Op: RefUnset} }
+func forget(k string) RefEdit { return RefEdit{Key: k, Op: RefForget} }
+
+func TestPlanRefs(t *testing.T) {
+	u, a := actor.KindUser, actor.KindAgent
+	cur := Refs{{"asana", "https://x/1", a}, {"jira", "", u}, {"prj", "prj-sec", u}}
+	for _, tc := range []struct {
+		name string
 		by   actor.Kind
+		cur  Refs
 		in   RefsInput
 		want Refs
 		err  error
 	}{
-		{"nothing touched", none, agent, RefsInput{}, none, ErrNoRefs},
-		{"agent puts", none, agent, RefsInput{Prj: sp("p")}, agentP, nil},
-		{"agent puts asagao", none, agent, RefsInput{Asagao: sp("desk:ab")}, Refs{Asagao: "desk:ab", AsagaoBy: agent}, nil},
-		{"agent changes its own", agentP, agent, RefsInput{Prj: sp("q")}, Refs{Prj: "q", PrjBy: agent}, nil},
-		{"agent takes its own away", agentP, agent, RefsInput{Prj: sp("")}, none, nil},
-		{"agent takes away none", none, agent, RefsInput{Prj: sp("")}, none, nil},
-		{"agent same as its own", agentP, agent, RefsInput{Prj: sp("p")}, agentP, nil},
-		{"agent same as the user's", userP, agent, RefsInput{Prj: sp("p")}, userP, nil},
-		{"agent other than the user's", userP, agent, RefsInput{Prj: sp("q")}, userP, ErrRefUserSet},
-		{"agent takes the user's away", userP, agent, RefsInput{Prj: sp("")}, userP, ErrRefUserSet},
-		{"agent puts the user's cleared", userCleared, agent, RefsInput{Prj: sp("p")}, userCleared, ErrRefUserCleared},
-		{"agent clears the user's cleared", userCleared, agent, RefsInput{Prj: sp("")}, userCleared, nil},
-		{"agent another key of the user's change", userP, agent, RefsInput{Asagao: sp("12")}, Refs{Prj: "p", PrjBy: user, Asagao: "12", AsagaoBy: agent}, nil},
-		{"agent: one refused refuses both", Refs{Asagao: "12", AsagaoBy: user}, agent, RefsInput{Prj: sp("p"), Asagao: sp("13")},
-			Refs{Asagao: "12", AsagaoBy: user}, ErrRefUserSet},
-		{"agent: the cleared one refuses the other", Refs{AsagaoBy: user}, agent, RefsInput{Prj: sp("p"), Asagao: sp("13")},
-			Refs{AsagaoBy: user}, ErrRefUserCleared},
-		{"user puts", none, user, RefsInput{Prj: sp("p")}, userP, nil},
-		{"user over the agent's", agentP, user, RefsInput{Prj: sp("q")}, Refs{Prj: "q", PrjBy: user}, nil},
-		{"user same as the agent's", agentP, user, RefsInput{Prj: sp("p")}, userP, nil},
-		{"user changes its own", userP, user, RefsInput{Prj: sp("q")}, Refs{Prj: "q", PrjBy: user}, nil},
-		{"user clears", userP, user, RefsInput{Prj: sp("")}, userCleared, nil},
-		{"user clears the agent's", agentP, user, RefsInput{Prj: sp("")}, userCleared, nil},
-		{"user puts again after clearing", userCleared, user, RefsInput{Prj: sp("p")}, userP, nil},
-		{"user leaves the other key", both, user, RefsInput{Prj: sp("q")}, Refs{Prj: "q", PrjBy: user, Asagao: "12", AsagaoBy: agent}, nil},
-		{"bad prj", none, user, RefsInput{Prj: sp("P")}, none, ErrBadPrj},
-		{"bad prj with a good asagao", none, agent, RefsInput{Prj: sp(strings.Repeat("a", 65)), Asagao: sp("12")}, none, ErrBadPrj},
-		{"bad asagao", none, agent, RefsInput{Asagao: sp("desk:")}, none, ErrBadAsagao},
-		{"bad asagao with a good prj", none, user, RefsInput{Prj: sp("p"), Asagao: sp(strings.Repeat("1", 21))}, none, ErrBadAsagao},
-		{"bad value before the user's", userP, agent, RefsInput{Prj: sp("a b")}, userP, ErrBadPrj},
-		{"unknown writer", none, actor.KindGitHub, RefsInput{Prj: sp("p")}, none, actor.ErrUnknownActor},
-		{"nobody", none, "", RefsInput{Prj: sp("p")}, none, actor.ErrUnknownActor},
+		// The user.
+		{"user sets a new key", u, cur, RefsInput{set("desk", "d1")}, Refs{{"asana", "https://x/1", a}, {"desk", "d1", u}, {"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"user overwrites an agent's", u, cur, RefsInput{set("asana", "https://x/2")}, Refs{{"asana", "https://x/2", u}, {"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"user puts a cleared key", u, cur, RefsInput{set("jira", "J-1")}, Refs{{"asana", "https://x/1", a}, {"jira", "J-1", u}, {"prj", "prj-sec", u}}, nil},
+		{"user unsets an agent's: cleared", u, cur, RefsInput{unset("asana")}, Refs{{"asana", "", u}, {"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"user unsets a key with no row: cleared", u, nil, RefsInput{unset("x")}, Refs{{"x", "", u}}, nil},
+		{"user forgets a cleared key", u, cur, RefsInput{forget("jira")}, Refs{{"asana", "https://x/1", a}, {"prj", "prj-sec", u}}, nil},
+		{"user forgets an agent's", u, cur, RefsInput{forget("asana")}, Refs{{"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"user forgets a key with no row", u, cur, RefsInput{forget("zz")}, cur, nil},
+		{"user same value", u, cur, RefsInput{set("prj", "prj-sec")}, cur, nil},
+		// The agent.
+		{"agent sets a new key", a, cur, RefsInput{set("desk", "d1")}, Refs{{"asana", "https://x/1", a}, {"desk", "d1", a}, {"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"agent changes its own", a, cur, RefsInput{set("asana", "https://x/2")}, Refs{{"asana", "https://x/2", a}, {"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"agent unsets its own: row gone", a, cur, RefsInput{unset("asana")}, Refs{{"jira", "", u}, {"prj", "prj-sec", u}}, nil},
+		{"agent unsets a key with no row", a, cur, RefsInput{unset("zz")}, cur, nil},
+		{"agent same value as the user's", a, cur, RefsInput{set("prj", "prj-sec")}, cur, nil},
+		{"agent unsets a cleared key: nothing", a, cur, RefsInput{unset("jira")}, cur, nil},
+		{"agent changes the user's", a, cur, RefsInput{set("prj", "other")}, cur, ErrRefUserSet},
+		{"agent unsets the user's", a, cur, RefsInput{unset("prj")}, cur, ErrRefUserSet},
+		{"agent puts a cleared key", a, cur, RefsInput{set("jira", "J-1")}, cur, ErrRefUserCleared},
+		{"agent forgets", a, cur, RefsInput{forget("asana")}, cur, ErrRefForget},
+		{"one refused refuses all", a, cur, RefsInput{set("desk", "d1"), set("prj", "other")}, cur, ErrRefUserSet},
+		// Others.
+		{"unknown writer", "root", cur, RefsInput{set("desk", "d1")}, cur, actor.ErrUnknownActor},
+		{"no edits", u, cur, nil, cur, ErrNoRefs},
+		{"bad key", u, cur, RefsInput{set("desk", "d1"), set("Bad", "v")}, cur, ErrBadRefKey},
+		{"bad value", u, cur, RefsInput{set("desk", "d1"), set("x", "a b")}, cur, ErrBadRefValue},
+		{"empty value to set", u, cur, RefsInput{set("x", "")}, cur, ErrBadRefValue},
+		{"unknown op", u, cur, RefsInput{{Key: "x", Op: "drop"}}, cur, ErrBadRefValue},
+		{"a key twice", u, cur, RefsInput{set("x", "1"), unset("x")}, cur, ErrDupRefKey},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			got, err := PlanRefs(tc.cur, tc.by, tc.in)
-			if !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
-				t.Fatalf("err = %v, want %v", err, tc.err)
-			}
-			if got != tc.want {
-				t.Errorf("= %+v, want %+v", got, tc.want)
-			}
-		})
-	}
-}
-
-// The forms at their limits: PlanRefs takes exactly what ValidPrj and ValidAsagao take.
-func TestPlanRefsForms(t *testing.T) {
-	bad := []string{strings.Repeat("a", 65), ".a", "-a", "Ab", "a b", "a\nb", "https://x.example", "a‮b"}
-	for _, s := range bad {
-		if _, err := PlanRefs(Refs{}, actor.KindAgent, RefsInput{Prj: sp(s)}); !errors.Is(err, ErrBadPrj) {
-			t.Errorf("prj %q: %v", s, err)
+		got, err := PlanRefs(tc.cur, tc.by, tc.in)
+		if !errors.Is(err, tc.err) || (tc.err == nil) != (err == nil) {
+			t.Errorf("%s: err %v, want %v", tc.name, err, tc.err)
+			continue
 		}
-	}
-	for _, s := range []string{strings.Repeat("a", 64), "a.b_c-d"} {
-		if _, err := PlanRefs(Refs{}, actor.KindAgent, RefsInput{Prj: sp(s)}); err != nil {
-			t.Errorf("prj %q: %v", s, err)
-		}
-	}
-	badA := []string{strings.Repeat("1", 21), "desk:", "desk:" + strings.Repeat("a", 33), "desk:A", "desk:a.b", "desk:a-b", "1 2", "1\n",
-		"https://app.asana.com/0/1/2"}
-	for _, s := range badA {
-		if _, err := PlanRefs(Refs{}, actor.KindAgent, RefsInput{Asagao: sp(s)}); !errors.Is(err, ErrBadAsagao) {
-			t.Errorf("asagao %q: %v", s, err)
-		}
-	}
-	for _, s := range []string{strings.Repeat("1", 20), "desk:a", "desk:" + strings.Repeat("a", 32)} {
-		if _, err := PlanRefs(Refs{}, actor.KindAgent, RefsInput{Asagao: sp(s)}); err != nil {
-			t.Errorf("asagao %q: %v", s, err)
-		}
-	}
-}
-
-// The errors name the key, never the value.
-func TestPlanRefsErrorsNameTheKeyOnly(t *testing.T) {
-	_, err := PlanRefs(Refs{Prj: "secretvalue", PrjBy: actor.KindUser}, actor.KindAgent, RefsInput{Prj: sp("othervalue")})
-	_, err2 := PlanRefs(Refs{AsagaoBy: actor.KindUser}, actor.KindAgent, RefsInput{Asagao: sp("4242")})
-	_, err3 := PlanRefs(Refs{}, actor.KindAgent, RefsInput{Prj: sp("BADVALUE")})
-	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		m := i18n.Message(l, err)
-		if !strings.Contains(m, "prj") || strings.Contains(m, "secretvalue") || strings.Contains(m, "othervalue") {
-			t.Errorf("%q", m)
-		}
-		if m := i18n.Message(l, err2); !strings.Contains(m, "asagao") || strings.Contains(m, "4242") {
-			t.Errorf("%q", m)
-		}
-		if m := i18n.Message(l, err3); strings.Contains(m, "BADVALUE") {
-			t.Errorf("%q", m)
-		}
-	}
-}
-
-func TestRefsOf(t *testing.T) {
-	for _, tc := range []struct {
-		name                         string
-		prj, prjBy, asagao, asagaoBy string
-		want                         Refs
-	}{
-		{"none", "", "", "", "", Refs{}},
-		{"both", "p", "user", "desk:a", "agent", Refs{Prj: "p", PrjBy: actor.KindUser, Asagao: "desk:a", AsagaoBy: actor.KindAgent}},
-		{"user cleared", "", "user", "", "user", Refs{PrjBy: actor.KindUser, AsagaoBy: actor.KindUser}},
-		{"agent without a value is nobody's", "", "agent", "", "agent", Refs{}},
-		{"65 good characters", strings.Repeat("a", 65), "agent", "", "", Refs{}},
-		{"21 digits", "", "", strings.Repeat("1", 21), "agent", Refs{}},
-		{"bad form, user's", "A", "user", "x", "user", Refs{PrjBy: actor.KindUser, AsagaoBy: actor.KindUser}},
-		{"another writer", "p", "github", "12", "user:tui", Refs{}},
-		{"value without a writer", "p", "", "12", "", Refs{}},
-		{"control characters", "p\x1b[2J", "agent", "12\n", "agent", Refs{}},
-	} {
-		if got := RefsOf(tc.prj, tc.prjBy, tc.asagao, tc.asagaoBy); got != tc.want {
+		if !got.Equal(tc.want) {
 			t.Errorf("%s: %+v, want %+v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestPlanRefsLimits(t *testing.T) {
+	u, a := actor.KindUser, actor.KindAgent
+	var seven Refs
+	for i := range 7 {
+		seven = append(seven, Ref{Key: fmt.Sprintf("k%d", i), Value: "v", By: a})
+	}
+	if got, err := PlanRefs(seven, a, RefsInput{set("z", "v")}); err != nil || len(got) != 8 {
+		t.Errorf("8th: %d, %v", len(got), err)
+	}
+	eight := append(seven, Ref{Key: "k7", Value: "", By: u}) // a cleared row counts
+	if _, err := PlanRefs(eight, a, RefsInput{set("z", "v")}); !errors.Is(err, ErrTooManyRefs) {
+		t.Errorf("9th by an agent: %v", err)
+	}
+	if _, err := PlanRefs(eight, u, RefsInput{unset("z")}); !errors.Is(err, ErrTooManyRefs) {
+		t.Errorf("9th cleared by the user: %v", err)
+	}
+	if got, err := PlanRefs(eight, u, RefsInput{forget("k7"), set("z", "v")}); err != nil || len(got) != 8 {
+		t.Errorf("forget one, put one: %d, %v", len(got), err)
+	}
+	edits := func(n int) RefsInput {
+		var in RefsInput
+		for i := range n {
+			in = append(in, unset(fmt.Sprintf("e%02d", i)))
+		}
+		return in
+	}
+	if _, err := PlanRefs(nil, a, edits(16)); err != nil {
+		t.Errorf("16 edits: %v", err)
+	}
+	if _, err := PlanRefs(nil, a, edits(17)); !errors.Is(err, ErrTooManyRefEdits) {
+		t.Errorf("17 edits: %v", err)
+	}
+}
+
+// The errors never carry the value, and a key's form error not the key either.
+func TestRefErrorsQuoteNoValue(t *testing.T) {
+	u, a := actor.KindUser, actor.KindAgent
+	cur := Refs{{"prj", "secret-value-1", u}, {"jira", "", u}}
+	for _, tc := range []struct {
+		by    actor.Kind
+		in    RefsInput
+		quote string // the key the error may name, "" none
+	}{
+		{u, RefsInput{set("BADKEY", "secret-value-2")}, ""},
+		{u, RefsInput{set("okkey", "secret value-2")}, "okkey"},
+		{a, RefsInput{set("prj", "secret-value-2")}, "prj"},
+		{a, RefsInput{set("jira", "secret-value-2")}, "jira"},
+		{u, RefsInput{set("dup", "secret-value-2"), set("dup", "secret-value-3")}, "dup"},
+	} {
+		_, err := PlanRefs(cur, tc.by, tc.in)
+		if err == nil {
+			t.Fatalf("%+v: no error", tc.in)
+		}
+		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+			msg := i18n.Message(l, err)
+			if strings.Contains(msg, "secret") {
+				t.Errorf("%q quotes the value", msg)
+			}
+			if strings.Contains(msg, "BADKEY") {
+				t.Errorf("%q quotes the bad key", msg)
+			}
+			if tc.quote != "" && !strings.Contains(msg, tc.quote) {
+				t.Errorf("%q does not name %s", msg, tc.quote)
+			}
 		}
 	}
 }

@@ -196,20 +196,28 @@ type ChangeSummary struct {
 	// LinkProposal is the change's proposal of linking it to the user's own pull request,
 	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
-	// Prj and Asagao are the change's references outside (#216, openspec/changes/change-refs
-	// design.md 4 章), none when not given. PrjBy and AsagaoBy are who wrote each, user or
-	// agent: for a key with a value, and for a key the user cleared (no value, by user:
-	// only the user may put it again).
-	Prj      string `json:"prj,omitempty"`
-	Asagao   string `json:"asagao,omitempty"`
-	PrjBy    string `json:"prj_by,omitempty"`
-	AsagaoBy string `json:"asagao_by,omitempty"`
+	// Refs are the change's references outside with a value, by key (#216,
+	// openspec/changes/change-refs design.md 4 章); none when there are none. RefsBy is who
+	// wrote each key, user or agent: the keys with a value, and the keys the user cleared
+	// (in RefsBy only: only the user may put them again).
+	Refs   map[string]string `json:"refs,omitempty"`
+	RefsBy map[string]string `json:"refs_by,omitempty"`
 }
 
-// checkedRefs are r checked again as the store's reading does (review.RefsOf): a value
-// not of its form is none, and a writer neither the user nor an agent is nobody.
-func checkedRefs(r review.Refs) review.Refs {
-	return review.RefsOf(r.Prj, string(r.PrjBy), r.Asagao, string(r.AsagaoBy))
+// checkedRefs are r checked again as the store's reading does (review.RefsOf): a row not
+// of its form, by a writer neither the user nor an agent, is dropped.
+func checkedRefs(r review.Refs) review.Refs { return review.RefsOf(r) }
+
+// refsBy are the writers of r's keys, by key; nil when r is empty.
+func refsBy(r review.Refs) map[string]string {
+	if len(r) == 0 {
+		return nil
+	}
+	out := make(map[string]string, len(r))
+	for _, x := range r {
+		out[x.Key] = string(x.By)
+	}
+	return out
 }
 
 // LinkAwaitingApproval is the state of a link proposal that waits for the user's approval.
@@ -462,7 +470,7 @@ func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary
 		Role: string(review.RoleMine),
 	}
 	refs := checkedRefs(c.Refs)
-	out.Prj, out.PrjBy, out.Asagao, out.AsagaoBy = refs.Prj, string(refs.PrjBy), refs.Asagao, string(refs.AsagaoBy)
+	out.Refs, out.RefsBy = refs.Values(), refsBy(refs)
 	if c.IsTheirs() {
 		out.Role, out.PRNumber, out.External = string(review.RoleTheirs), c.PRNumber, true
 	}

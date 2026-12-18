@@ -5,11 +5,11 @@ package store
 import (
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 	"time"
 
-	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -31,8 +31,8 @@ func rawExecOne(t *testing.T, c string, stmts ...string) {
 }
 
 // The cross reading (status --json, get_status, the dashboard) reads a change's references
-// (#216, change-refs tasks 2.4), open and closed, checked again: a value not of its form, a
-// writer neither user nor agent, and an agent's key without a value are none.
+// (#216, change-refs design.md 3・5 章), open and closed, checked again in the SQL: a row
+// not of its form is dropped, at most 8 a change.
 func TestCrossSummaryReadsRefs(t *testing.T) {
 	t.Parallel()
 	c := gitDir(t, true)
@@ -40,18 +40,25 @@ func TestCrossSummaryReadsRefs(t *testing.T) {
 	ins := func(id, state, head string) string {
 		return change + `('` + id + `','mine','main','` + head + `','o','o','o','user',1,'` + state + `','T','agent:cli','` + at + `','` + at + `')`
 	}
-	rawExecOne(t, c,
+	ref := func(id, key, value, by string) string {
+		return `INSERT INTO change_refs (change_id, key, value, written_by) VALUES ('` + id + `', ` + key + `, ` + value + `, '` + by + `')`
+	}
+	stmts := []string{
 		ins("o1", "open", "feat/a"), ins("o2", "published", "feat/b"), ins("o3", "open", "feat/c"),
-		ins("o4", "open", "feat/d"), ins("x1", "closed", "feat/e"),
-		`UPDATE changes SET prj = 'prj-security', prj_by = 'user', asagao = '1209876543210987', asagao_by = 'agent' WHERE id = 'o1'`,
-		`UPDATE changes SET prj_by = 'user', asagao = 'desk:3f9a0c1d2e4b5a69', asagao_by = 'agent' WHERE id = 'o2'`,
-		`UPDATE changes SET prj = 'web.v2', prj_by = 'agent' WHERE id = 'x1'`,
+		ins("x1", "closed", "feat/e"),
+		ref("o1", `'prj'`, `'prj-security'`, "user"), ref("o1", `'asana'`, `'https://app.asana.com/0/1/2'`, "agent"),
+		ref("o2", `'jira'`, `NULL`, "user"),
+		ref("x1", `'prj'`, `'web.v2'`, "agent"),
 		`PRAGMA ignore_check_constraints = ON`,
-		// Rewritten: a control character, one past the longest, an upper case, a writer
-		// that is neither.
-		`UPDATE changes SET prj = 'a' || char(27) || '[2J', prj_by = 'user', asagao = '`+strings.Repeat("1", 21)+`', asagao_by = 'agent' WHERE id = 'o3'`,
-		`UPDATE changes SET prj = '`+strings.Repeat("a", 65)+`', prj_by = 'agent', asagao = 'desk:ABC', asagao_by = 'root' WHERE id = 'o4'`,
-	)
+		ref("o3", `'esc'`, `'PRJ' || char(27) || '[2J'`, "agent"),
+		ref("o3", `'long'`, `'`+strings.Repeat("v", 201)+`'`, "agent"),
+		ref("o3", `'who'`, `'v'`, "root"),
+		ref("o3", `'none'`, `NULL`, "agent"),
+	}
+	for i := range 20 {
+		stmts = append(stmts, ref("o2", fmt.Sprintf("'m%02d'", i), `'v'`, "agent"))
+	}
+	rawExecOne(t, c, stmts...)
 	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
 		t.Fatal(err)
@@ -65,34 +72,37 @@ func TestCrossSummaryReadsRefs(t *testing.T) {
 	for _, ch := range append(append([]review.CrossChange{}, s.Changes...), s.Closed...) {
 		got[ch.ID] = ch.Refs
 	}
-	want := map[string]review.Refs{
-		"o1": {Prj: "prj-security", PrjBy: actor.KindUser, Asagao: "1209876543210987", AsagaoBy: actor.KindAgent},
-		"o2": {PrjBy: actor.KindUser, Asagao: "desk:3f9a0c1d2e4b5a69", AsagaoBy: actor.KindAgent},
-		"o3": {PrjBy: actor.KindUser},
-		"o4": {},
-		"x1": {Prj: "web.v2", PrjBy: actor.KindAgent},
+	if g := got["o1"]; len(g) != 2 || g[0].Key != "asana" || g[1].Key != "prj" || g[1].By != kU {
+		t.Errorf("o1: %+v", g)
 	}
-	for id, w := range want {
-		if g, ok := got[id]; !ok || g != w {
-			t.Errorf("%s: refs = %+v (present %v), want %+v", id, g, ok, w)
-		}
+	if g := got["o2"]; len(g) != review.MaxRefs || g[0].Key != "jira" || g[0].Value != "" || g[7].Key != "m06" {
+		t.Errorf("o2: %+v", g)
 	}
-	// The row: the values, never the writers; none is no key.
+	if g := got["o3"]; len(g) != 0 {
+		t.Errorf("o3: %+v", g)
+	}
+	if g := got["x1"]; len(g) != 1 || g[0].Value != "web.v2" {
+		t.Errorf("x1: %+v", g)
+	}
+	// The row: the values only, never the writers; none is no key.
 	for _, ch := range s.Changes {
 		b, err := json.Marshal(readmodel.CrossRowOf("octo/hello", ch))
 		if err != nil {
 			t.Fatal(err)
 		}
 		js := string(b)
-		if strings.Contains(js, "_by") || strings.Contains(js, `\u001b`) {
+		if strings.Contains(js, "refs_by") || strings.Contains(js, `\u001b`) {
 			t.Errorf("%s: row %s", ch.ID, js)
 		}
-		w := want[ch.ID]
-		if strings.Contains(js, `"prj"`) != (w.Prj != "") || strings.Contains(js, `"asagao"`) != (w.Asagao != "") {
-			t.Errorf("%s: row %s, want %+v", ch.ID, js, w)
-		}
-		if w.Prj != "" && !strings.Contains(js, `"prj":"`+w.Prj+`"`) || w.Asagao != "" && !strings.Contains(js, `"asagao":"`+w.Asagao+`"`) {
-			t.Errorf("%s: row %s, want %+v", ch.ID, js, w)
+		switch ch.ID {
+		case "o1":
+			if !strings.Contains(js, `"refs":{"asana":"https://app.asana.com/0/1/2","prj":"prj-security"}`) {
+				t.Errorf("o1: %s", js)
+			}
+		case "o3":
+			if strings.Contains(js, `"refs"`) {
+				t.Errorf("o3: %s", js)
+			}
 		}
 	}
 }

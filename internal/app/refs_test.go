@@ -10,14 +10,18 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 )
 
-// change-refs (#216) stage 2: Review.SetRefs and the outputs that carry the references
-// (openspec/changes/change-refs design.md 2・4 章, tasks 2.5).
+// change-refs (#216): Review.SetRefs and the outputs that carry the references
+// (openspec/changes/change-refs design.md 2・4 章).
 
-func strp(s string) *string { return &s }
+func rset(k, v string) review.RefEdit { return review.RefEdit{Key: k, Op: review.RefSet, Value: v} }
+func runset(k string) review.RefEdit  { return review.RefEdit{Key: k, Op: review.RefUnset} }
+
+func aref(k, v string, by actor.Kind) review.Ref { return review.Ref{Key: k, Value: v, By: by} }
 
 // storedChange is change id as the store has it now.
 func (f *pubFix) storedChange(t *testing.T, id string) review.Change {
@@ -40,24 +44,24 @@ func TestSetRefsWriters(t *testing.T) {
 	ctx := context.Background()
 	for _, by := range []actor.Actor{actor.UserWeb, actor.Actor("github:octocat"), actor.Actor("")} {
 		f := newPubFix(t)
-		if _, err := f.review.SetRefs(ctx, by, f.change, review.RefsInput{Prj: strp("p")}); err == nil {
+		if _, err := f.review.SetRefs(ctx, by, f.change, review.RefsInput{rset("prj", "p")}); err == nil {
 			t.Errorf("%q set the references", by)
 		}
-		if got := f.storedChange(t, f.change).Refs; got != (review.Refs{}) {
+		if got := f.storedChange(t, f.change).Refs; len(got) != 0 {
 			t.Errorf("%q: refs = %+v", by, got)
 		}
 	}
 	for by, kind := range map[actor.Actor]actor.Kind{pubUser: actor.KindUser, pubAgent: actor.KindAgent, pubMCP: actor.KindAgent} {
 		f := newPubFix(t)
-		c, err := f.review.SetRefs(ctx, by, f.change, review.RefsInput{Prj: strp("prj-a"), Asagao: strp("desk:3f9a")})
+		c, err := f.review.SetRefs(ctx, by, f.change, review.RefsInput{rset("prj", "prj-a"), rset("asana", "https://app.asana.com/0/1/2")})
 		if err != nil {
 			t.Fatalf("%s: %v", by, err)
 		}
-		want := review.Refs{Prj: "prj-a", PrjBy: kind, Asagao: "desk:3f9a", AsagaoBy: kind}
-		if c.Refs != want || string(c.ID) != f.change {
+		want := review.Refs{aref("asana", "https://app.asana.com/0/1/2", kind), aref("prj", "prj-a", kind)}
+		if !c.Refs.Equal(want) || string(c.ID) != f.change {
 			t.Errorf("%s: returned %+v", by, c.Refs)
 		}
-		if got := f.storedChange(t, f.change).Refs; got != want {
+		if got := f.storedChange(t, f.change).Refs; !got.Equal(want) {
 			t.Errorf("%s: stored %+v", by, got)
 		}
 	}
@@ -69,39 +73,39 @@ func TestSetRefsKeepsTheUsersKeys(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newPubFix(t)
-	if _, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{Prj: strp("mine"), Asagao: strp("")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{rset("prj", "mine"), runset("jira")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.SetRefs(ctx, pubMCP, f.change, review.RefsInput{Prj: strp("mine")}); err != nil {
-		t.Errorf("the same value again: %v", err)
+	if _, err := f.review.SetRefs(ctx, pubMCP, f.change, review.RefsInput{rset("prj", "mine"), runset("jira")}); err != nil {
+		t.Errorf("the same again: %v", err)
 	}
-	_, err := f.review.SetRefs(ctx, pubMCP, f.change, review.RefsInput{Prj: strp("other-secret")})
+	_, err := f.review.SetRefs(ctx, pubMCP, f.change, review.RefsInput{rset("desk", "d1"), rset("prj", "other-secret")})
 	if !errors.Is(err, review.ErrRefUserSet) || strings.Contains(err.Error(), "other-secret") || !strings.Contains(err.Error(), "prj") {
 		t.Errorf("an agent over the user's prj: %v", err)
 	}
-	_, err = f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("p2"), Asagao: strp("123")})
-	if !errors.Is(err, review.ErrRefUserSet) && !errors.Is(err, review.ErrRefUserCleared) {
-		t.Errorf("an agent over both: %v", err)
-	}
-	_, err = f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Asagao: strp("123")})
-	if !errors.Is(err, review.ErrRefUserCleared) || !strings.Contains(err.Error(), "asagao") {
+	_, err = f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{rset("jira", "J-1")})
+	if !errors.Is(err, review.ErrRefUserCleared) || !strings.Contains(err.Error(), "jira") {
 		t.Errorf("an agent on the key the user cleared: %v", err)
 	}
-	want := review.Refs{Prj: "mine", PrjBy: actor.KindUser, AsagaoBy: actor.KindUser}
-	if got := f.storedChange(t, f.change).Refs; got != want {
+	want := review.Refs{aref("jira", "", actor.KindUser), aref("prj", "mine", actor.KindUser)}
+	if got := f.storedChange(t, f.change).Refs; !got.Equal(want) {
 		t.Errorf("refs = %+v, want %+v", got, want)
 	}
-	// The input's own errors name their key (InputError), even for a change not there.
-	for in, field := range map[*review.RefsInput]string{{}: "prj", {Prj: strp("Bad")}: "prj", {Asagao: strp("desk:")}: "asagao"} {
+	// The input's own errors are under the one field "refs", even for a change not there,
+	// and a bad key is never quoted.
+	for _, in := range []review.RefsInput{nil, {rset("BADKEY", "v")}, {rset("ok", "a b")}, {rset("x", "1"), rset("x", "2")}} {
 		for _, ref := range []string{f.change, "chg_nope"} {
-			_, err := f.review.SetRefs(ctx, pubUser, ref, *in)
+			_, err := f.review.SetRefs(ctx, pubUser, ref, in)
 			var ie *InputError
-			if !errors.As(err, &ie) || ie.Field != field {
-				t.Errorf("%+v on %s: %v", *in, ref, err)
+			if !errors.As(err, &ie) || ie.Field != "refs" {
+				t.Errorf("%+v on %s: %v", in, ref, err)
+			}
+			if err != nil && strings.Contains(i18n.Message(i18n.En, err), "BADKEY") {
+				t.Errorf("%+v: quotes the key: %v", in, err)
 			}
 		}
 	}
-	if _, err := f.review.SetRefs(ctx, pubUser, "chg_nope", review.RefsInput{Prj: strp("p")}); err == nil {
+	if _, err := f.review.SetRefs(ctx, pubUser, "chg_nope", review.RefsInput{rset("prj", "p")}); err == nil {
 		t.Error("a change that is not there")
 	}
 }
@@ -121,11 +125,11 @@ func TestSetRefsOnAnyChangeQuietly(t *testing.T) {
 		before := f.storedChange(t, id)
 		events := len(f.allEvents(t))
 		f.clock.add(time.Hour)
-		if _, err := f.review.SetRefs(ctx, pubMCP, id, review.RefsInput{Prj: strp("p"), Asagao: strp("42")}); err != nil {
+		if _, err := f.review.SetRefs(ctx, pubMCP, id, review.RefsInput{rset("prj", "p"), rset("asana", "42")}); err != nil {
 			t.Fatalf("%s: %v", id, err)
 		}
 		after := f.storedChange(t, id)
-		if after.Refs != (review.Refs{Prj: "p", PrjBy: actor.KindAgent, Asagao: "42", AsagaoBy: actor.KindAgent}) {
+		if !after.Refs.Equal(review.Refs{aref("asana", "42", actor.KindAgent), aref("prj", "p", actor.KindAgent)}) {
 			t.Errorf("%s: refs = %+v", id, after.Refs)
 		}
 		if !after.UpdatedAt.Equal(before.UpdatedAt) || after.State != before.State {
@@ -161,7 +165,7 @@ func jsonOf(t *testing.T, v any) string {
 }
 
 // The change's summary (get_review, review show|list --json, the overview) carries the
-// values and their writers; none is no key, and a key the user cleared is its writer only.
+// values and their writers; none is no key, and a key the user cleared is in refs_by only.
 func TestSummaryCarriesRefs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -170,13 +174,13 @@ func TestSummaryCarriesRefs(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if js := jsonOf(t, sum); strings.Contains(js, `"prj`) || strings.Contains(js, `"asagao`) {
+	if js := jsonOf(t, sum); strings.Contains(js, `"refs`) {
 		t.Errorf("no references: %s", js)
 	}
-	if _, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{Prj: strp("")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{runset("jira"), rset("prj", "prj-security")}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Asagao: strp("desk:3f9a0c1d2e4b5a69")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{rset("asana", "https://app.asana.com/0/1/2")}); err != nil {
 		t.Fatal(err)
 	}
 	sum, err = f.query.Summary(ctx, pubMCP, f.change)
@@ -184,64 +188,55 @@ func TestSummaryCarriesRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	js := jsonOf(t, sum)
-	for _, want := range []string{`"prj_by":"user"`, `"asagao":"desk:3f9a0c1d2e4b5a69"`, `"asagao_by":"agent"`} {
+	for _, want := range []string{
+		`"refs":{"asana":"https://app.asana.com/0/1/2","prj":"prj-security"}`,
+		`"refs_by":{"asana":"agent","jira":"user","prj":"user"}`,
+	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("summary lacks %s: %s", want, js)
 		}
 	}
-	if strings.Contains(js, `"prj":`) {
-		t.Errorf("a cleared prj has a value: %s", js)
-	}
 	cs, err := f.query.Changes(ctx, pubMCP)
-	if err != nil || len(cs) != 1 || cs[0].Asagao != "desk:3f9a0c1d2e4b5a69" || cs[0].PrjBy != "user" {
+	if err != nil || len(cs) != 1 || cs[0].Refs["asana"] != "https://app.asana.com/0/1/2" || cs[0].RefsBy["jira"] != "user" {
 		t.Errorf("changes = %+v %v", cs, err)
 	}
 	ov, err := f.query.Overview(ctx, pubUser, f.change)
-	if err != nil || ov.Asagao != "desk:3f9a0c1d2e4b5a69" || ov.PrjBy != "user" {
+	if err != nil || ov.Refs["prj"] != "prj-security" || ov.RefsBy["jira"] != "user" {
 		t.Errorf("overview = %+v %v", ov.ChangeSummary, err)
 	}
 }
 
-// Values written into the store from elsewhere (past the CHECKs) are not shown: a
-// control character, one too long, not of the form, a writer neither user nor agent.
+// Rows written into the store from elsewhere (past the CHECKs) are not shown.
 func TestSummaryHidesRewrittenRefs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	cases := map[string]string{
-		"control":       `prj = 'a' || char(27) || '[2J', prj_by = 'agent', asagao = '1' || char(7) || ' 2', asagao_by = 'agent'`,
-		"long":          `prj = '` + strings.Repeat("a", 65) + `', prj_by = 'user', asagao = '` + strings.Repeat("1", 21) + `', asagao_by = 'user'`,
-		"form":          `prj = 'Upper', prj_by = 'agent', asagao = 'desk:a.b', asagao_by = 'agent'`,
-		"writer":        `prj = 'p', prj_by = 'root', asagao = '42', asagao_by = 'agent:mcp:x'`,
-		"no writer":     `prj = 'p', prj_by = NULL, asagao = '42', asagao_by = ''`,
-		"url":           `prj = 'https://evil.example/x', prj_by = 'agent', asagao = 'desk:` + strings.Repeat("a", 33) + `', asagao_by = 'agent'`,
-		"agent cleared": `prj = NULL, prj_by = 'agent', asagao = '', asagao_by = 'agent'`,
+	f := newPubFix(t)
+	ins := func(key, value, by string) string {
+		return `INSERT INTO change_refs (change_id, key, value, written_by) VALUES ('` + f.change + `', ` + key + `, ` + value + `, ` + by + `)`
 	}
-	for name, set := range cases {
-		t.Run(name, func(t *testing.T) {
-			t.Parallel()
-			f := newPubFix(t)
-			f.execConn(t, `PRAGMA ignore_check_constraints = ON`, `UPDATE changes SET `+set+` WHERE id = '`+f.change+`'`)
-			sum, err := f.query.Summary(ctx, pubMCP, f.change)
-			if err != nil {
-				t.Fatal(err)
-			}
-			wantBy := ""
-			if name == "long" {
-				wantBy = "user" // the user's keys, their values not of the form: cleared
-			}
-			if sum.Prj != "" || sum.Asagao != "" || sum.PrjBy != wantBy || sum.AsagaoBy != wantBy {
-				t.Errorf("summary refs = %q %q %q %q", sum.Prj, sum.PrjBy, sum.Asagao, sum.AsagaoBy)
-			}
-			js := jsonOf(t, sum)
-			if strings.Contains(js, `"prj"`) || strings.Contains(js, `"asagao"`) || strings.Contains(js, `\u001b`) {
-				t.Errorf("summary: %s", js)
-			}
-		})
+	f.execConn(t, `PRAGMA ignore_check_constraints = ON`,
+		ins(`'esc'`, `'a' || char(27) || '[2J'`, `'agent'`),
+		ins(`'long'`, `'`+strings.Repeat("a", 201)+`'`, `'user'`),
+		ins(`'Upper'`, `'v'`, `'agent'`),
+		ins(`'root'`, `'v'`, `'root'`),
+		ins(`'nobody'`, `'v'`, `''`),
+		ins(`'agentnull'`, `NULL`, `'agent'`),
+		ins(`'ok'`, `'fine'`, `'agent'`),
+	)
+	sum, err := f.query.Summary(ctx, pubMCP, f.change)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(sum.Refs) != 1 || sum.Refs["ok"] != "fine" || len(sum.RefsBy) != 1 {
+		t.Errorf("summary refs = %v %v", sum.Refs, sum.RefsBy)
+	}
+	if js := jsonOf(t, sum); strings.Contains(js, `\u001b`) || strings.Contains(js, "Upper") {
+		t.Errorf("summary: %s", js)
 	}
 }
 
 // A request (wait_for_request, take_request, agent list|wait|take) carries its change's
-// references as they are now; none is no key.
+// references as they are now, values only; none is no key.
 func TestRequestsCarryRefs(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -255,17 +250,20 @@ func TestRequestsCarryRefs(t *testing.T) {
 	if err != nil || len(rs.Requests) != 1 {
 		t.Fatalf("requests = %+v %v", rs, err)
 	}
-	if js := jsonOf(t, rs.Requests[0]); strings.Contains(js, `"prj"`) || strings.Contains(js, `"asagao"`) {
+	if js := jsonOf(t, rs.Requests[0]); strings.Contains(js, `"refs`) {
 		t.Errorf("no references: %s", js)
 	}
-	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("prj-x"), Asagao: strp("1209876543210987")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{rset("prj", "prj-x"), rset("asana", "1209876543210987")}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.SetRefs(ctx, pubUser, f.change, review.RefsInput{runset("jira")}); err != nil {
 		t.Fatal(err)
 	}
 	prj := "prj-x"
 	check := func(what string, r readmodel.Request) {
 		t.Helper()
 		js := jsonOf(t, r)
-		if r.Prj != prj || r.Asagao != "1209876543210987" || strings.Contains(js, "prj_by") || strings.Contains(js, "asagao_by") {
+		if r.Refs["prj"] != prj || r.Refs["asana"] != "1209876543210987" || len(r.Refs) != 2 || strings.Contains(js, "refs_by") {
 			t.Errorf("%s: %s", what, js)
 		}
 	}
@@ -283,7 +281,7 @@ func TestRequestsCarryRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Set again after it was taken: take shows them as they are now.
-	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("prj-y")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{rset("prj", "prj-y")}); err != nil {
 		t.Fatal(err)
 	}
 	prj = "prj-y"
@@ -292,11 +290,4 @@ func TestRequestsCarryRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	check("take", got.Request)
-	// Rewritten in the store: not shown.
-	f.execConn(t, `PRAGMA ignore_check_constraints = ON`,
-		`UPDATE changes SET prj = 'x'||char(27)||'[2J', asagao = 'desk:Z' WHERE id = '`+f.change+`'`)
-	got, err = f.query.RequestTaken(ctx, pubMCP, req.ID)
-	if err != nil || got.Request.Prj != "" || got.Request.Asagao != "" {
-		t.Errorf("rewritten: %+v %v", got.Request, err)
-	}
 }

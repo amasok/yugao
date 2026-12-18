@@ -329,7 +329,7 @@ func TestMigration21AddsEvents(t *testing.T) {
 	before := rowsDump(t, s, `SELECT * FROM changes`)
 	s.Close()
 
-	// Up to 21 only: a later migration adds columns to changes (22).
+	// Up to 21 only: the migrations after it are not this test's.
 	migrations = all[:21]
 	s, err = Open(ctx, path)
 	if err != nil {

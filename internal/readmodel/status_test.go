@@ -25,7 +25,7 @@ var statusKeys = []string{
 	"repos.rows.approval", "repos.rows.awaiting", "repos.rows.base", "repos.rows.change_id", "repos.rows.checks",
 	"repos.rows.handed_off_at", "repos.rows.head", "repos.rows.mark", "repos.rows.ops_failed", "repos.rows.ops_held",
 	"repos.rows.ops_pending", "repos.rows.pr_number", "repos.rows.pr_state", "repos.rows.repo", "repos.rows.review_decision",
-	"repos.rows.prj", "repos.rows.asagao",
+	"repos.rows.refs", "repos.rows.refs.prj",
 	"repos.rows.round", "repos.rows.state", "repos.rows.synced_at", "repos.rows.title", "repos.rows.turn",
 	"repos.rows.unresolved", "repos.rows.updated_at",
 	"repos.summary", "repos.summary.agent", "repos.summary.answered", "repos.summary.asks", "repos.summary.asks_you",
@@ -72,7 +72,7 @@ func TestStatusKeys(t *testing.T) {
 	row := CrossRowOf("api", review.CrossChange{ID: "c1", Head: "feat/x", Base: "main", Title: "t", Turn: "user", State: "published",
 		Round: 2, PRNumber: 41, UpdatedAt: now, Unresolved: 1, Awaiting: 2, ApprovalKind: "respond_pr", OpsHeld: 1,
 		PRState: "OPEN", ReviewDecision: "APPROVED", Checks: "SUCCESS", SyncedAt: now, HandedOffAt: now,
-		Refs: review.Refs{Prj: "prj-x", PrjBy: "user", Asagao: "desk:3f9a", AsagaoBy: "agent"}})
+		Refs: review.Refs{{Key: "prj", Value: "prj-x", By: "user"}}})
 	st := StatusOf(StatusFolder, []CrossRepo{{Name: "api", Scope: "acme/api", Status: CrossOlder, Reason: "r", Version: 3, Bare: true, Rows: []CrossRow{row}, More: 1, ReadAt: now, Stale: true}}, now, "n")
 	one := 1
 	st.Repos[0].Summary = &RepoSummary{State: CrossOlder, Asks: &one, AsksYou: &one, Mine: &one, Planned: &one, Group: "you"}

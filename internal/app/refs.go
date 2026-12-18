@@ -7,9 +7,9 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// SetRefs puts or takes away change changeRef's references outside (prj, asagao; #216,
-// openspec/changes/change-refs design.md 2 章): nil leaves a key, "" takes it away. The
-// user (user:tui) writes any key; an agent may not change a key the user wrote or cleared
+// SetRefs puts or takes away change changeRef's references outside (any keys; #216,
+// openspec/changes/change-refs design.md 2 章): keys not in the input are left as they
+// are. The user (user:tui) writes any key; an agent may not change a key the user wrote or cleared
 // (review.PlanRefs). It reads, plans and writes in one writing transaction, and the store
 // writes only while the keys are still as read (review.ErrRefsChanged otherwise). Any
 // change takes them, whatever its state, role or pull request. It neither moves
@@ -18,14 +18,10 @@ func (r *Review) SetRefs(ctx context.Context, by actor.Actor, changeRef string, 
 	if err := actor.Check(by, actor.OpSetRefs); err != nil {
 		return review.Change{}, err
 	}
-	// The input's own errors first, named by their key (before any lock is taken).
-	switch {
-	case in.Prj == nil && in.Asagao == nil:
-		return review.Change{}, inputErr("prj", review.ErrNoRefs)
-	case in.Prj != nil && *in.Prj != "" && !review.ValidPrj(*in.Prj):
-		return review.Change{}, inputErr("prj", review.ErrBadPrj)
-	case in.Asagao != nil && *in.Asagao != "" && !review.ValidAsagao(*in.Asagao):
-		return review.Change{}, inputErr("asagao", review.ErrBadAsagao)
+	// The input's own errors first (before any lock is taken), under one field: a key not
+	// of its form is never quoted.
+	if err := review.CheckRefsInput(in); err != nil {
+		return review.Change{}, inputErr("refs", err)
 	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
