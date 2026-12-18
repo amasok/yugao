@@ -1,0 +1,1 @@
+2026-12-18 ユーザー承認 (#214・#215 のコメントで。合意の案と、設計で足した点 (pending から url へ、gap の retry_after_sec 60、上限を sync_reviews と分け合う・目安 1 時間 15 回、GitHub の行は limit で切らない、unavailable の行) はすべて案のまま)
