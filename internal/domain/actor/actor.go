@@ -183,7 +183,7 @@ const (
 	OpTakeRequest   Op = "take_request"
 	OpFinishRequest Op = "finish_request"
 	// OpSetRefs puts or takes away a change's references outside (prj, asagao; #216,
-	// openspec/changes/change-refs design.md 2 章): the user and the agents, but an agent
+	// openspec/changes/archive/2026-12-18-change-refs design.md 2 章): the user and the agents, but an agent
 	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
 	OpSetRefs Op = "set_refs"
 )

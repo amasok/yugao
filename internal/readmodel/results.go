@@ -44,7 +44,7 @@ type ProposeResult struct {
 }
 
 // RefsResult is the result of set_change_refs (review refs; #216,
-// openspec/changes/change-refs design.md 7 章): the change as a list shows it, with its
+// openspec/changes/archive/2026-12-18-change-refs design.md 7 章): the change as a list shows it, with its
 // refs and refs_by.
 type RefsResult struct {
 	Change ChangeSummary `json:"change"`

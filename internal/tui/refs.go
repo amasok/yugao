@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The change's references outside (any keys; #216, openspec/changes/change-refs design.md
+// The change's references outside (any keys; #216, openspec/changes/archive/2026-12-18-change-refs design.md
 // 6 章): the overview shows them on one line under the branches, and R opens the band
 // that changes them (refsView).
 

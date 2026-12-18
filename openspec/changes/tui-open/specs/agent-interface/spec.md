@@ -1,10 +1,10 @@
 ## MODIFIED Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は、Scenario「28 の道具の名前」に並べた 28 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。承認・送り出し・GitHub への書き込みをする道具は出さない。
+`yugao mcp` は、Scenario「道具の名前」に並べた 28 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。承認・送り出し・GitHub への書き込みをする道具は出さない。
 根拠: 実装で書く (ADR 0104・0108・0115、各段の design、tui-redesign、external-tools、change-refs、tui-open)
 
-#### Scenario: 28 の道具の名前
+#### Scenario: 道具の名前
 - **WHEN** `[mcp]` の無い設定で MCP のクライアントが `tools/list` を呼ぶ
 - **THEN** `start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page`・`propose_review` の 18 と、「会話・下書き・頼みごと・openspec の道具」の 7 つと、出来事を読む `list_events` と、変更に参照を付ける `set_change_refs` と、TUI に開く先を届ける `open_in_tui` の 28 がちょうど返る
 

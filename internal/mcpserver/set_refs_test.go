@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// set_change_refs (#216, openspec/changes/change-refs design.md 7.1): the schema refuses
+// set_change_refs (#216, openspec/changes/archive/2026-12-18-change-refs design.md 7.1): the schema refuses
 // no refs, null, a value not a string and 17 keys; {} is the use case's "no edits"; a
 // call is one of the hour's writes; the result is {"change": …} with refs and refs_by.
 func TestSetChangeRefs(t *testing.T) {
