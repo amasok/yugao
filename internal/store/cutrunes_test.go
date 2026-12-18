@@ -9,6 +9,7 @@ import (
 // SQLite's substr counts a lead byte and the continuation bytes after it as one character;
 // Go reads each stray byte as one (#219).
 func TestCutRunesNotUTF8(t *testing.T) {
+	t.Parallel()
 	s := "\xc3" + strings.Repeat("\x80", 600) + "abc"
 	got := cutRunes(s, maxCrossText)
 	if n := utf8.RuneCountInString(got); n != maxCrossText {
