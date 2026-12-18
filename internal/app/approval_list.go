@@ -174,25 +174,9 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 			gates[cd.ID] = cv.gates()
 		}
 	}
-	grouped := map[groupKey]groupMark{}
-	for _, g := range cands.Groups {
-		var states []review.GroupItemState
-		for _, it := range g.Items {
-			states = append(states, listedItemState(it, gates))
-		}
-		s, ok := readmodel.ApprovalGroupSummaryOf(readmodel.ApprovalGroupIn{Scope: e.Scope, ID: g.ID,
-			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states})
-		if !ok {
-			continue // not listed: none of its items is in it as the list tells
-		}
-		out.groups = append(out.groups, s)
-		for _, it := range g.Items {
-			k := groupKey{it.ChangeID, it.Kind}
-			// The newest group first: an item of an older one of the same screen is not it.
-			if _, seen := grouped[k]; !seen && !it.Excluded && !it.Approved && it.HeadOID == it.ChangeHeadOID {
-				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: s.HasRationale}
-			}
-		}
+	listedGs, grouped := listedGroups(e.Scope, cands.Groups, gates)
+	for _, g := range listedGs {
+		out.groups = append(out.groups, g.Summary)
 	}
 	out.groupsMore = int(min(max(cands.GroupsMore, 0), 1<<31-1))
 	for i, cd := range cands.Changes {
@@ -205,6 +189,61 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 		}
 		out.items = append(out.items, its...)
 	}
+	return out, nil
+}
+
+// listedGroups are groups gs as the list shows them, with the state of each item judged on
+// the store alone (gates: the screens of the changes read), and the screens that wait in
+// one of them.
+func listedGroups(scope string, gs []review.ApprovalGroupCandidate, gates map[string][]gate) ([]readmodel.ListedGroup,
+	map[groupKey]groupMark) {
+	var out []readmodel.ListedGroup
+	grouped := map[groupKey]groupMark{}
+	for _, g := range gs {
+		var states []review.GroupItemState
+		var items []readmodel.GroupItemIn
+		for _, it := range g.Items {
+			st := listedItemState(it, gates)
+			states = append(states, st)
+			items = append(items, readmodel.GroupItemIn{N: it.N, ChangeID: it.ChangeID, Kind: it.Kind, Label: it.Label,
+				State: st})
+		}
+		lg, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{Scope: scope, ID: g.ID,
+			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states}, items)
+		if !ok {
+			continue // not listed: none of its items is in it as the list tells
+		}
+		out = append(out, lg)
+		for _, it := range g.Items {
+			k := groupKey{it.ChangeID, it.Kind}
+			// The newest group first: an item of an older one of the same screen is not it.
+			if _, seen := grouped[k]; !seen && !it.Excluded && !it.Approved && it.HeadOID == it.ChangeHeadOID {
+				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: lg.Summary.HasRationale}
+			}
+		}
+	}
+	return out, grouped
+}
+
+// ListedGroups are the groups of a store's candidates cands as the list shows them, each
+// with its items' states as the list judges them on the store alone (the TUI's
+// dashboard, design-ui.md 1.1). scope is the repository's owner/name ("" none).
+func ListedGroups(scope string, cands review.ApprovalCandidates) ([]readmodel.ListedGroup, error) {
+	metaRepo := ""
+	if cands.Owner != "" && cands.Name != "" {
+		metaRepo = cands.Owner + "/" + cands.Name
+	}
+	gates := map[string][]gate{}
+	for _, cd := range cands.Changes {
+		cv, ok, err := candidateOf(metaRepo, cd)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			gates[cd.ID] = cv.gates()
+		}
+	}
+	out, _ := listedGroups(scope, cands.Groups, gates)
 	return out, nil
 }
 

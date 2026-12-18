@@ -241,7 +241,7 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		case p == "g" && (s == "t" || s == "T"):
 			c.dashTabStep(s == "t")
 			return nil
-		case (p == "]" || p == "[") && s == "p" && len(rows) > 0:
+		case (p == "]" || p == "[") && s == "p" && len(rows) > 0 && !rows[cur].IsGroup():
 			// The agent tab's next and previous proposal.
 			cmd, _ := c.peekKey(rows[cur], p+s)
 			return cmd
@@ -253,6 +253,10 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 && rows[cur].Kind == readmodel.DashResult {
 		// On a request's result of section 4 (dash_results.go).
 		return c.dashResultKey(rows[cur], s)
+	}
+	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 && rows[cur].IsGroup() {
+		// A group's band and items take none of the preview's a, e and x (design-ui.md 1.1).
+		return nil
 	}
 	if (s == "a" || s == "e" || s == "x") && len(rows) > 0 {
 		// On the preview's agent tab: the proposal accepted, edited or thrown away, as on
@@ -356,6 +360,9 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 	case "enter":
 		if len(rows) == 0 {
 			return nil
+		}
+		if rows[cur].IsGroup() {
+			return c.dashOpenGroup(rows[cur])
 		}
 		return c.dashEnter(rows[cur])
 	}
@@ -860,6 +867,6 @@ func dashLocal(r readmodel.DashRow) string {
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
 	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
-		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelp5, tDashHelp4, tDashHelp6))
+		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6))
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }

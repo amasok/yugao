@@ -27,8 +27,12 @@ var (
 	tDashReqNoRow = i18n.New("この頼みごとの変更が見つかりません (読み直してください)", "the request's change is not found (read again)")
 	tDashKeys4    = i18n.New("j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す  ? キー",
 		"j/k pick  }/{ next/previous request  a accept  e edit  x throw away  enter its place in the PR  S confirm to send  c cancel  ? keys")
-	tDashHelpSec4 = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)、}/{ 次・前の頼んだこと、S 送る前の確認、c 取り消す。下に approval list の承認待ち",
+	// tDashKeys4Group is section 4's line of keys on a group's band or item.
+	tDashKeys4Group = i18n.New("j/k 選ぶ  enter 組を開く  S 件の送る前の確認  ? キー", "j/k pick  enter open the group  S the item's confirmation  ? keys")
+	tDashHelpSec4   = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)、}/{ 次・前の頼んだこと、S 送る前の確認、c 取り消す。下に approval list の承認待ち",
 		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR), }/{ next/previous request, S confirm to send, c cancel; below, the approvals waiting as in approval list")
+	tDashHelpSec4Group = i18n.New("               組の帯と件 (◆ 組: agent がまとめて承認を頼んだもの。enter 組の画面、件の S 送る前の確認。a・e・x は効かない)",
+		"               the groups' bands and items (◆ group: what an agent asked to approve together; enter the group's screen, S on an item its confirmation; a, e and x do nothing there)")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
 	tDashReqThreads = i18n.New("スレッド %d", "threads %d")
 	tDashReqNote    = i18n.New("一言「%s」", "note: %s")
@@ -59,6 +63,9 @@ type dashCanceledMsg struct {
 // dashKeys is the dashboard's line of keys (section 4 has its own).
 func (c *CrossModel) dashKeys() string {
 	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
+		if rows := c.dashRows(); len(rows) > 0 && rows[c.dash.cursor(rows)].IsGroup() {
+			return tDashKeys4Group.In(c.lang)
+		}
 		return tDashKeys4.In(c.lang)
 	}
 	return tDashKeys.In(c.lang)

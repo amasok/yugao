@@ -10,6 +10,31 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
+// The dashboard's reading of a store (peekStore) has the agents' groups as approval list
+// judges them (#213, design-ui.md 1.1); none read when the store has none.
+func TestPeekStoreGroups(t *testing.T) {
+	t.Parallel()
+	f := newPubFixture(t)
+	common := resolvedCommon(t, f.s.common.String())
+	out, err := peekStore(ctx, readmodel.CrossRepo{Name: "app", Scope: "acme/app"}, common)
+	if err != nil || len(out.Groups) != 0 {
+		t.Fatalf("no group yet: %+v, %v", out.Groups, err)
+	}
+	if _, err := f.s.Review.GroupApprovals(ctx, agent, app.GroupInput{Items: []review.GroupItemIn{
+		{Change: f.change, Kind: readmodel.ScreenPublish, Label: "req-7"}}, Reason: "まとめて\n二行目"}); err != nil {
+		t.Fatal(err)
+	}
+	out, err = peekStore(ctx, readmodel.CrossRepo{Name: "app", Scope: "acme/app"}, common)
+	if err != nil || len(out.Groups) != 1 {
+		t.Fatalf("groups = %+v, %v", out.Groups, err)
+	}
+	g := out.Groups[0]
+	if g.Summary.Scope != "acme/app" || g.Summary.ReasonLine != "まとめて" || len(g.Items) != 1 ||
+		g.Items[0].ChangeID != f.change || g.Items[0].Group != "req-7" || g.Items[0].Kind != readmodel.ScreenPublish {
+		t.Errorf("group = %+v", g)
+	}
+}
+
 // approval show puts on a screen the agent's group it waits in (#213, openspec/changes/
 // approval-groups design-ui.md 4.2, tasks.md 1a.5): its label, state, writer and the
 // rationale whole, safe; a group discarded, or the item excluded, is none.
