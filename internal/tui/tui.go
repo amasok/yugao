@@ -88,7 +88,7 @@ type Options struct {
 	LocalBase, LocalBaseMark string
 	// InputKeys are the keys [keys] sets for the inputs' actions (settings.KeyBindings:
 	// only the actions written; nil none), over settings.DefaultInputKeys
-	// (openspec/changes/input-keys design.md 4 章).
+	// (openspec/changes/archive/2026-12-18-input-keys design.md 4 章).
 	InputKeys map[string][]string
 	// StartNotes are said on the status line when the screen opens, after LocalBase
 	// (InputKeyNotes; design.md 3.1). Given to the first screen only.

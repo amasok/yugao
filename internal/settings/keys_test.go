@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// [keys] (openspec/changes/input-keys design.md 2 章).
+// [keys] (openspec/changes/archive/2026-12-18-input-keys design.md 2 章).
 
 func TestKeyBindingsNone(t *testing.T) {
 	got, err := Default().KeyBindings()

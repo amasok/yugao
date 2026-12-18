@@ -10,7 +10,7 @@ import (
 )
 
 // The actions of the TUI's inputs whose keys [keys] may change (Issue #218,
-// openspec/changes/input-keys design.md 1 章).
+// openspec/changes/archive/2026-12-18-input-keys design.md 1 章).
 const (
 	// InputSave saves an input (and asks, on the screen of asking an agent).
 	InputSave = "input_save"

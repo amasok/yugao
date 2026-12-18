@@ -353,7 +353,7 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return nil
 	}
 	// input_save's keys ask ([keys]): before tab and shift+tab, so that shift+tab written
-	// there asks (openspec/changes/input-keys design.md 4 章).
+	// there asks (openspec/changes/archive/2026-12-18-input-keys design.md 4 章).
 	if m.inputAction(s) == settings.InputSave {
 		return v.submit(m)
 	}

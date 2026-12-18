@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// [keys] for the inputs (Issue #218, openspec/changes/input-keys design.md 4・5・7 章).
+// [keys] for the inputs (Issue #218, openspec/changes/archive/2026-12-18-input-keys design.md 4・5・7 章).
 
 // keysInput is the fake change's overview with the whole comment's input open (C), the
 // inputs' keys set to bindings, an editor that only counts its runs.

@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// The keys of the inputs [keys] may change (Issue #218, openspec/changes/input-keys
+// The keys of the inputs [keys] may change (Issue #218, openspec/changes/archive/2026-12-18-input-keys
 // design.md 3〜5 章).
 
 var (

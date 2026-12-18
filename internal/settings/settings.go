@@ -44,7 +44,7 @@ type Config struct {
 	// config.toml can be written by someone else, or when the way to it cannot be checked.
 	MCPReposRefused string `toml:"-"`
 	// Keys is [keys]: the keys of the TUI's inputs, by action (a key or a list of keys;
-	// openspec/changes/input-keys design.md 1 章). Only the TUI reads it, through
+	// openspec/changes/archive/2026-12-18-input-keys design.md 1 章). Only the TUI reads it, through
 	// KeyBindings, and refuses to start on a mistake: internal/config does not check it.
 	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the

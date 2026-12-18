@@ -10,7 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 )
 
-// Attacks on [keys] (openspec/changes/input-keys design.md 2 章).
+// Attacks on [keys] (openspec/changes/archive/2026-12-18-input-keys design.md 2 章).
 
 // keyCodes are the named keys of CheckKey and the code Bubble Tea gives each.
 var keyCodes = map[string]rune{

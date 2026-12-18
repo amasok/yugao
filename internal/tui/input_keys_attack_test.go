@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// Attacks on the inputs' keys (Issue #218, openspec/changes/input-keys).
+// Attacks on the inputs' keys (Issue #218, openspec/changes/archive/2026-12-18-input-keys).
 
 // All three actions on one key: input_save works, the other two have none left (not the
 // defaults back), and the overlaps are said by input_save, which works (not "only

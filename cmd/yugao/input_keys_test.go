@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// [keys] (openspec/changes/input-keys design.md 2 章): a mistake stops yugao tui before
+// [keys] (openspec/changes/archive/2026-12-18-input-keys design.md 2 章): a mistake stops yugao tui before
 // the screen opens, and changes nothing for yugao mcp and the CLI.
 
 // keysRepo is a repository made the current directory, with config as config.toml.

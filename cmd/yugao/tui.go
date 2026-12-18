@@ -238,7 +238,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt) error {
 }
 
 // tuiSettings reads config.toml for the TUI, with the keys [keys] sets for the inputs: a
-// mistake in [keys] stops the TUI before it opens (openspec/changes/input-keys design.md
+// mistake in [keys] stops the TUI before it opens (openspec/changes/archive/2026-12-18-input-keys design.md
 // 2 章), the other entry points not reading it.
 func tuiSettings(e env.Env) (settings.Config, map[string][]string, error) {
 	cfg, err := config.Load(e)
