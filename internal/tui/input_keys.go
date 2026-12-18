@@ -105,6 +105,9 @@ func textareaKeys() []string {
 	km := reflect.ValueOf(newTextarea().KeyMap)
 	var out []string
 	for i := range km.NumField() {
+		if !km.Field(i).CanInterface() {
+			continue // (a field a newer bubbles does not export)
+		}
 		if b, ok := km.Field(i).Interface().(bkey.Binding); ok {
 			out = append(out, b.Keys()...)
 		}
@@ -142,7 +145,8 @@ func InputKeyNotes(l i18n.Lang, bindings map[string][]string) []string {
 					continue
 				}
 				shared = true
-				if j > i && (written(a) || written(b)) {
+				// Said by the action the key works for (the first that has it).
+				if j > i && t.action(k) == a && (written(a) || written(b)) {
 					notes = append(notes, tInputKeyConflict.F(l, a, b, k, a))
 				}
 			}

@@ -94,6 +94,11 @@ func (c *CrossModel) startDue() tea.Cmd {
 	cmd, done := c.resolveStart(*s)
 	if done {
 		c.start = nil
+		if c.notesIn && c.inner == nil && c.opening == "" && c.waitIn == nil && c.isErr {
+			// Not gone into (why is on the line below): the notes of [keys] after it, on
+			// this line, not on a screen gone into later.
+			c.status, c.notesIn = withStartNotes(c.lang, c.status, c.opt.StartNotes), false
+		}
 	}
 	return cmd
 }

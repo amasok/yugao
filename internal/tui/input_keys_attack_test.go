@@ -15,7 +15,8 @@ import (
 // Attacks on the inputs' keys (Issue #218, openspec/changes/input-keys).
 
 // All three actions on one key: input_save works, the other two have none left (not the
-// defaults back), and the three overlaps are said, the same every time.
+// defaults back), and the overlaps are said by input_save, which works (not "only
+// input_editor works" of the third pair), the same every time.
 func TestInputKeysAttackAllOnOneKey(t *testing.T) {
 	t.Parallel()
 	b := map[string][]string{
@@ -26,7 +27,6 @@ func TestInputKeysAttackAllOnOneKey(t *testing.T) {
 		want := []string{
 			`[keys] input_save and input_editor have the same key "ctrl+x" (only input_save, listed first, works)`,
 			`[keys] input_save and input_preview have the same key "ctrl+x" (only input_save, listed first, works)`,
-			`[keys] input_editor and input_preview have the same key "ctrl+x" (only input_editor, listed first, works)`,
 		}
 		if !reflect.DeepEqual(n, want) {
 			t.Fatalf("notes:\n%q\nwant\n%q", n, want)

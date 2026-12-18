@@ -316,6 +316,74 @@ func TestInputKeysStartNotesGoIn(t *testing.T) {
 	}
 }
 
+// startNotesView is the view started pointed at s with the notes "a" on api and web, here
+// (nil: none) the repository started in; what it brings back is run.
+func startNotesView(t *testing.T, s StartAt, here *HereRepo) *CrossModel {
+	t.Helper()
+	q, _ := fakeFixture()
+	opt := reposOpts()
+	opt.Enter = func(context.Context, string, bool, int) (Options, func() error, error) {
+		o := q.options()
+		o.Poll, o.SyncPoll = -1, -1
+		return o, nil, nil
+	}
+	opt.Start, opt.StartNotes, opt.Here = s, []string{"a"}, here
+	c := NewCross(context.Background(), opt)
+	c.Init()
+	pending := c.start
+	c.start = nil
+	c.width, c.height = 120, 30
+	c.Update(regMsg{reg: app.Registration{Repos: regOf("api", "web")}})
+	c.Update(peekMsg{name: "api", repo: okRepo("api", xrow("api", q.changes[0].ov.ID, "user"))})
+	c.Update(peekMsg{name: "web", repo: okRepo("web")})
+	c.start = pending
+	_, cmd := c.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
+	runAll(c, cmd)
+	return c
+}
+
+// Started inside a repository pointed at its change: its own screen, gone into at once,
+// says the notes; none is owed to a screen gone into later.
+func TestInputKeysStartNotesHere(t *testing.T) {
+	t.Parallel()
+	q, _ := fakeFixture()
+	o := q.options()
+	o.Poll, o.SyncPoll = -1, -1
+	id := q.changes[0].ov.ID
+	c := startNotesView(t, StartAt{Change: id, Typed: id}, &HereRepo{Key: "api", Options: o})
+	if c.inner == nil || c.inner != c.here {
+		t.Fatalf("not gone into its own screen: %v", c.inner != nil)
+	}
+	if !strings.Contains(c.here.status, "注意: a") || c.notesIn {
+		t.Errorf("here: status %q, owed %v", c.here.status, c.notesIn)
+	}
+}
+
+// Pointed at what is not found: the notes follow why on the view's line, and none is owed
+// to a screen gone into later.
+func TestInputKeysStartNotesNotFound(t *testing.T) {
+	t.Parallel()
+	c := startNotesView(t, StartAt{Scope: "acme/zzz", Change: "x", Typed: "acme/zzz:x"}, nil)
+	if c.inner != nil || !strings.Contains(c.status, "acme/zzz") || !strings.Contains(c.status, "注意: a") || c.notesIn {
+		t.Errorf("status %q, owed %v", c.status, c.notesIn)
+	}
+}
+
+// Three actions with one key: input_save, which works, says both overlaps.
+func TestInputKeyNotesThree(t *testing.T) {
+	t.Parallel()
+	got := InputKeyNotes(i18n.Ja, map[string][]string{
+		settings.InputSave: {"ctrl+x"}, settings.InputEditor: {"ctrl+x"}, settings.InputPreview: {"ctrl+x"},
+	})
+	want := []string{
+		"[keys] input_save と input_editor が同じキー「ctrl+x」です (先に並ぶ input_save だけが動きます)",
+		"[keys] input_save と input_preview が同じキー「ctrl+x」です (先に並ぶ input_save だけが動きます)",
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Errorf("notes:\n%q\nwant\n%q", got, want)
+	}
+}
+
 // The dashboard's preview gets the view's keys when its Options have none.
 func TestInputKeysPeek(t *testing.T) {
 	t.Parallel()
