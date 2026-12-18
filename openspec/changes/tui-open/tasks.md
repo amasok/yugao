@@ -6,10 +6,10 @@
 
 ## 1. ソケットの土台の切り出し (`internal/localsock`・`internal/webui`)
 
-- [ ] 1.1 `internal/localsock` (新): design.md 1 章の表のとおり、`internal/webui/sockdir.go` (`CheckSocketDir`・`PrivateDir`・`socketPathOK`・`ownSocket`)・`socket.go` (`listenSocket`・`removeStale`・`removeStaleWith`・`knockSocket`・`passingKnockError`・`removeOwnSocket`・`errLiveSocket`、`serveConn` の uid と 1 行の読み、`ServeSockets` の受け付けの輪)・`peer_darwin.go`・`peer_linux.go`・`peer_other.go` (`peerUID`。`PeerPID` を足す)・`dial.go` の `request` のフォルダとソケットと uid の確かめ・`sockproto.go` の `HomeMark` を移す。Windows の形 (`ErrUnsupported`)。`testmain_test.go` (`testguard`)
-- [ ] 1.2 `internal/webui`: `socket.go`・`sockdir.go`・`dial.go`・`sockproto.go` を `localsock` を呼ぶ形にする。`webui.CheckSocketDir`・`PrivateDir`・`HomeMark`・`SocketDirs` は呼ぶ側があれば残して `localsock` を呼ぶだけにする。コード・文言・回数は `webui` に残す
-- [ ] 1.3 `internal/archtest/rules_test.go`: `internal/localsock` を `layerAdapter` に、`entryAdapters` に足す。`golang.org/x/sys` の表の `internal/webui` を `internal/localsock` に替える
-- [ ] 1.4 テスト: 移した関数のテストを `localsock` に移す。`webui` の今のソケットのテスト (`socket_test.go`・`socket_attack_test.go`・`socket_home_attack_test.go`) が変えずに通る。`ReadLine`: ほかの uid・1 KiB を越える・改行が無い・2 秒を越える。`Dial`: リンクのフォルダ・0755 のフォルダ・ほかの人のソケット・ソケットでないファイル。`PeerPID` (Linux・macOS)
+- [x] 1.1 `internal/localsock` (新): design.md 1 章の表のとおり、`internal/webui/sockdir.go` (`CheckSocketDir`・`PrivateDir`・`socketPathOK`・`ownSocket`)・`socket.go` (`listenSocket`・`removeStale`・`removeStaleWith`・`knockSocket`・`passingKnockError`・`removeOwnSocket`・`errLiveSocket`、`serveConn` の uid と 1 行の読み、`ServeSockets` の受け付けの輪)・`peer_darwin.go`・`peer_linux.go`・`peer_other.go` (`peerUID`。`PeerPID` を足す)・`dial.go` の `request` のフォルダとソケットと uid の確かめ・`sockproto.go` の `HomeMark` を移す。Windows の形 (`ErrUnsupported`)。`testmain_test.go` (`testguard`)
+- [x] 1.2 `internal/webui`: `socket.go`・`sockdir.go`・`dial.go`・`sockproto.go` を `localsock` を呼ぶ形にする。`webui.CheckSocketDir`・`PrivateDir`・`HomeMark`・`SocketDirs` は呼ぶ側があれば残して `localsock` を呼ぶだけにする。コード・文言・回数は `webui` に残す
+- [x] 1.3 `internal/archtest/rules_test.go`: `internal/localsock` を `layerAdapter` に、`entryAdapters` に足す。`golang.org/x/sys` の表の `internal/webui` を `internal/localsock` に替える
+- [x] 1.4 テスト: 移した関数のテストを `localsock` に移す。`webui` の今のソケットのテスト (`socket_test.go`・`socket_attack_test.go`・`socket_home_attack_test.go`) が変えずに通る。`ReadLine`: ほかの uid・1 KiB を越える・改行が無い・2 秒を越える。`Dial`: リンクのフォルダ・0755 のフォルダ・ほかの人のソケット・ソケットでないファイル。`PeerPID` (Linux・macOS)
 
 ## 2. 受け口・`yugao tui --name`・`yugao tui open` (`internal/readmodel`・`internal/tuiopen`・`internal/tui`・`internal/settings`・`internal/wire`・`cmd/yugao`)
 

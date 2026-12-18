@@ -2,20 +2,17 @@ package webui
 
 import (
 	"context"
-	"crypto/sha256"
-	"encoding/hex"
 	"errors"
-	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/localsock"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
-	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The socket's exchange (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.3): one line of
@@ -72,17 +69,7 @@ type socketRequest struct {
 // settings, which list the registered repositories, the data and the cache), not the
 // paths themselves: an opener asks only a web that runs with the same folders. A relative
 // folder is made absolute from the working folder first (the started web runs elsewhere).
-func HomeMark(e env.Env) string {
-	h := sha256.New()
-	for _, d := range xdg.OwnDirs(e) {
-		if a, err := filepath.Abs(d); err == nil {
-			d = a
-		}
-		h.Write([]byte(d))
-		h.Write([]byte{0})
-	}
-	return hex.EncodeToString(h.Sum(nil)[:16])
-}
+func HomeMark(e env.Env) string { return localsock.HomeMark(e) }
 
 type socketAnswer struct {
 	V       int    `json:"v"`

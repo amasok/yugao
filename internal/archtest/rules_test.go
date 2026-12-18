@@ -62,6 +62,9 @@ var layers = map[string]layer{
 	"internal/privfile": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
+	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),
+	// for the cross-repo web and the TUI (openspec/changes/tui-open design.md 1 章).
+	"internal/localsock": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -111,6 +114,8 @@ var layers = map[string]layer{
 var entryAdapters = map[string]bool{
 	"internal/browser":  true,
 	"internal/agentask": true,
+	// The ground of the sockets (openspec/changes/tui-open design.md 1 章): webui's socket.
+	"internal/localsock": true,
 }
 
 // adapterImports are the other adapters an adapter may import. The sender of the outbox
@@ -138,7 +143,7 @@ var envImporters = []string{"internal/xdg", "internal/testsupport/testenv"}
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/filelock", "internal/webui"}, // webui: the socket's peer uid
+	"golang.org/x/sys":                {"internal/store", "internal/filelock", "internal/localsock"}, // localsock: the socket's peer uid and pid
 	"github.com/pelletier/go-toml/v2": {"internal/config", "internal/workspace"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},
