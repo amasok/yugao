@@ -5,6 +5,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
@@ -74,6 +75,10 @@ func groupID(id string) string {
 func rationaleOf(reason string) termsafe.Text {
 	return termsafe.TextOf(reason).Clip(review.MaxStoredReason)
 }
+
+// HasRationale reports whether stored rationale reason says anything once made safe (the
+// list's items and groups judge it alike).
+func HasRationale(reason string) bool { return strings.TrimSpace(termsafe.String(reason)) != "" }
 
 // ReasonLine is the first line of rationale reason as a list shows it: safe, on one line,
 // at most 120 characters ("" for none).
@@ -147,12 +152,12 @@ type ApprovalGroupIn struct {
 // stuck).
 func ApprovalGroupSummaryOf(in ApprovalGroupIn) (ApprovalGroupSummary, bool) {
 	id := groupID(in.ID)
-	if id == "" || !slices.ContainsFunc(in.States, review.GroupItemState.Shown) {
+	if id == "" || !actor.Actor(in.CreatedBy).IsAgent() || !slices.ContainsFunc(in.States, review.GroupItemState.Shown) {
 		return ApprovalGroupSummary{}, false
 	}
 	g := ApprovalGroupSummary{Scope: termsafe.Visible(in.Scope), ID: id,
 		CreatedBy: termsafe.TextOf(termsafe.Clip(in.CreatedBy, maxGroupCreatedBy)), CreatedAt: in.CreatedAt.UTC(),
-		HasRationale: strings.TrimSpace(termsafe.String(in.Reason)) != "", ReasonLine: ReasonLine(in.Reason),
+		HasRationale: HasRationale(in.Reason), ReasonLine: ReasonLine(in.Reason),
 		Items: min(len(in.States), review.MaxGroupItems)}
 	for _, s := range in.States[:g.Items] {
 		switch s {
@@ -197,10 +202,11 @@ type ApprovalScreenGroupIn struct {
 	Items     []GroupItemIn
 }
 
-// ApprovalScreenGroupOf is in, its values checked (nil when its id is not of its form).
+// ApprovalScreenGroupOf is in, its values checked (nil when its id is not of its form or
+// its writer is not an agent's).
 func ApprovalScreenGroupOf(in ApprovalScreenGroupIn) *ApprovalScreenGroup {
 	id := groupID(in.ID)
-	if id == "" {
+	if id == "" || !actor.Actor(in.CreatedBy).IsAgent() {
 		return nil
 	}
 	g := &ApprovalScreenGroup{ID: id, State: oneOf(string(in.State), false, groupStates...),

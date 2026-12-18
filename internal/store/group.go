@@ -99,7 +99,7 @@ func (t *ReadTx) Group(id review.GroupID) (review.Group, bool, error) {
 	if err != nil {
 		return g, false, err
 	}
-	if g.ID, err = review.ParseGroupID(gid); err != nil || !strings.HasPrefix(by, "agent:") {
+	if g.ID, err = review.ParseGroupID(gid); err != nil || !actor.Actor(by).IsAgent() {
 		return review.Group{}, false, nil
 	}
 	g.Reason, g.CreatedBy, g.CreatedAt, g.Rev = reason.String, actor.Actor(by), parseTime(createdAt), int(rev)

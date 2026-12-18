@@ -7,6 +7,7 @@ import (
 	"strconv"
 	"strings"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -185,7 +186,9 @@ ORDER BY g.created_at DESC, g.id DESC LIMIT ?`, review.MaxLiveGroups+1)
 			return err
 		}
 		n++
-		if n > review.MaxLiveGroups || !review.ValidGroupID(g.ID) {
+		// The writer is an agent's (design.md 3 章): a row past the CHECK naming the user or
+		// anyone else is not a group.
+		if n > review.MaxLiveGroups || !review.ValidGroupID(g.ID) || !actor.Actor(g.CreatedBy).IsAgent() {
 			continue
 		}
 		g.Reason = cutRunes(g.Reason, review.MaxStoredReason)

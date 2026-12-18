@@ -138,22 +138,25 @@ func screenGroups(tx ReadTx, c review.Change, metaRepo string, screens []readmod
 	others := map[review.ChangeID]otherSeen{}
 	for i := range screens {
 		in := &screens[i]
+		// The newest group of the screen that is one (a row in another writer's name is
+		// none, and does not hide an agent's group behind it).
 		var mine review.GroupItem
+		var g review.Group
 		found := false
 		for _, it := range live {
-			if it.Kind == in.Kind {
-				mine, found = it, true
+			if it.Kind != in.Kind {
+				continue
+			}
+			gr, ok, err := tx.Group(it.GroupID)
+			if err != nil {
+				return err
+			}
+			if ok && !gr.Discarded() {
+				mine, g, found = it, gr, true
 				break
 			}
 		}
 		if !found {
-			continue
-		}
-		g, ok, err := tx.Group(mine.GroupID)
-		if err != nil {
-			return err
-		}
-		if !ok || g.Discarded() {
 			continue
 		}
 		items, err := tx.GroupItems(g.ID)

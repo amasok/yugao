@@ -161,13 +161,16 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	if cands.Owner != "" && cands.Name != "" {
 		metaRepo = cands.Owner + "/" + cands.Name
 	}
+	views := make([]candView, len(cands.Changes))
+	has := make([]bool, len(cands.Changes))
 	gates := map[string][]gate{}
-	for _, cd := range cands.Changes {
+	for i, cd := range cands.Changes {
 		cv, ok, err := candidateOf(metaRepo, cd)
 		if err != nil {
 			return listed{}, err
 		}
 		if ok {
+			views[i], has[i] = cv, true
 			gates[cd.ID] = cv.gates()
 		}
 	}
@@ -175,22 +178,28 @@ func (a *ApprovalList) read(ctx context.Context, e ApprovalListEntry) (listed, e
 	for _, g := range cands.Groups {
 		var states []review.GroupItemState
 		for _, it := range g.Items {
-			st := listedItemState(it, gates)
-			states = append(states, st)
+			states = append(states, listedItemState(it, gates))
+		}
+		s, ok := readmodel.ApprovalGroupSummaryOf(readmodel.ApprovalGroupIn{Scope: e.Scope, ID: g.ID,
+			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states})
+		if !ok {
+			continue // not listed: none of its items is in it as the list tells
+		}
+		out.groups = append(out.groups, s)
+		for _, it := range g.Items {
 			k := groupKey{it.ChangeID, it.Kind}
 			// The newest group first: an item of an older one of the same screen is not it.
 			if _, seen := grouped[k]; !seen && !it.Excluded && !it.Approved && it.HeadOID == it.ChangeHeadOID {
-				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: g.Reason != ""}
+				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: s.HasRationale}
 			}
-		}
-		if s, ok := readmodel.ApprovalGroupSummaryOf(readmodel.ApprovalGroupIn{Scope: e.Scope, ID: g.ID,
-			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states}); ok {
-			out.groups = append(out.groups, s)
 		}
 	}
 	out.groupsMore = int(min(max(cands.GroupsMore, 0), 1<<31-1))
-	for _, cd := range cands.Changes {
-		its, err := approvalItems(e, metaRepo, cd, grouped)
+	for i, cd := range cands.Changes {
+		if !has[i] {
+			continue
+		}
+		its, err := approvalItems(e, cd, views[i], grouped)
 		if err != nil {
 			return listed{}, err
 		}
@@ -224,13 +233,9 @@ func listedItemState(it review.ApprovalGroupItemCandidate, gates map[string][]ga
 // one's own change on a row ●, ⏸ or ✗ of the cross-repo view, another person's open change
 // of the same marks; and the rewrite of one's own published change that has a proposal,
 // whatever its row (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 4 章). None else.
-// metaRepo is the store's repo_meta owner/name ("" before it is known).
-func approvalItems(e ApprovalListEntry, metaRepo string, cd review.ApprovalCandidate,
+// cv is cd as the gates look at it (candidateOf); grouped the screens waiting in a group.
+func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView,
 	grouped map[groupKey]groupMark) ([]readmodel.ApprovalItem, error) {
-	cv, ok, err := candidateOf(metaRepo, cd)
-	if err != nil || !ok {
-		return nil, err
-	}
 	c, s, es, ls, pr := cv.c, cv.s, cv.es, cv.ls, cv.pr
 	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
 		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})

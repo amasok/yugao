@@ -141,6 +141,47 @@ func TestApprovalListGroups(t *testing.T) {
 	}
 }
 
+// An item says the group has a rationale as the group does (a rationale of spaces only is
+// none, both), and a group in another writer's name gives its items none.
+func TestApprovalListGroupRationaleAndWriter(t *testing.T) {
+	t.Parallel()
+	at := time.Date(2026, 12, 19, 9, 0, 0, 0, time.UTC)
+	c1, c2 := "chg_01J00000000000000000000GB1", "chg_01J00000000000000000000GB2"
+	cand := func(id string) review.ApprovalCandidate {
+		return review.ApprovalCandidate{ID: id, Role: "mine", State: "open", Turn: "user", HeadOID: "h", CreatedAt: at}
+	}
+	item := func(id string) []review.ApprovalGroupItemCandidate {
+		return []review.ApprovalGroupItemCandidate{{N: 1, ChangeID: id, Kind: "publish_pr", HeadOID: "h", ChangeHeadOID: "h",
+			ChangeState: "open", ChangeRole: "mine"}}
+	}
+	cands := review.ApprovalCandidates{Changes: []review.ApprovalCandidate{cand(c1), cand(c2)},
+		Groups: []review.ApprovalGroupCandidate{
+			{ID: "grp_aaaaaaaaaaaaaaaaaaaa", Reason: " \n\t ", CreatedBy: "agent:cli", CreatedAt: at, Items: item(c1)},
+			{ID: "grp_bbbbbbbbbbbbbbbbbbbb", Reason: "x", CreatedBy: "user:tui", CreatedAt: at, Items: item(c2)},
+		}}
+	l := NewApprovalList(readmodel.StatusFolder, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{
+		{Scope: "acme/api", Store: candStore{c: cands}}}}}, SystemClock{})
+	got, err := l.List(context.Background(), "")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(got.Groups) != 1 || got.Groups[0].HasRationale {
+		t.Fatalf("groups = %+v", got.Groups)
+	}
+	for _, it := range got.Approvals {
+		switch it.ChangeID {
+		case c1:
+			if it.GroupID != "grp_aaaaaaaaaaaaaaaaaaaa" || it.HasRationale {
+				t.Errorf("c1 = %+v", it)
+			}
+		case c2:
+			if it.GroupID != "" {
+				t.Errorf("c2 in the forged group: %+v", it)
+			}
+		}
+	}
+}
+
 // A list without groups writes no field of them (the output as it was).
 func TestApprovalListWithoutGroups(t *testing.T) {
 	t.Parallel()
