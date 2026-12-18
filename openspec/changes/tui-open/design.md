@@ -11,7 +11,7 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 と、あとか�
 | 項目 | 決め |
 |---|---|
 | 名前の形 | `^[A-Za-z0-9._-]{1,64}$`。大文字と小文字は別、完全一致で比べる |
-| 同じ名前 | 後から起動するほうを端末を取る前に断る (終了コード 4)。名前で答えた TUI が答えない・名前のソケットにつながらないがロックが持たれている → `not_answering` (2)。名前が合わない答え → 3 |
+| 同じ名前 | 後から起動するほうを端末を取る前に断る (終了コード 4)。名前で答えた TUI が答えない・名前のソケットにつながらないがロックが持たれている → `not_answering` (2)。名前が合わない答え → 3。asagao の `ambiguous_name` は、yugao では名前のソケットが 1 つ (`n-<鍵>.sock`) だけなので起きず、出さない |
 | 受け口の置き場所 | いつも `$XDG_STATE_HOME/yugao/tui/` (0700)。名前の無い TUI は `<pid>.sock`、名前のある TUI は `n-<鍵>.sock` と `n-<鍵>.lock` (`<鍵>` は名前の SHA-256 の先頭 16 バイトの 16 進) |
 | やりとり | `info` と `open` の 2 つ。答えは `{"info":{…}}`・`{"state":…}`・`{"error":<短い印>}`。1.5 秒で答えなければ `queued` |
 | 選び方 (名前なし) | `--to` → 1 つだけ → (フォルダの鍵にあたるもの) → 最後に操作したもの。名前のある TUI と、受け口を切った TUI は入れない |
@@ -38,6 +38,8 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 と、あとか�
 | 画面に出す長さ | 24 桁 (名前は 16 桁) | 80 字 (書き手の名前は 16 桁) | 合意 6 |
 | `open_in_tui` の範囲 | 制限なし | `target` は MCP サーバーのリポジトリ (と `[mcp] repos` で許したもの) だけ | yugao の MCP は扱うリポジトリを決めている (ADR 0115) |
 | `--json` の `scope` | 無し | 選んだ TUI の範囲 (`"acme/api"` か `""`) | 合意 4 |
+| 移った先で出る y/N | 無い | ソケットから移ったことで出た y/N (入る途中・store を移す・worktree の確かめ) にも、出てから 1 秒は `y` を受けない守りを付ける (design-tui.md 5 章の 7) | yugao は入るときに問いが出ることがあり、打っている途中のキーで答えないため |
+| 届いた先の印とキー | `▸`・キーは設定できる | `↪` の印。`ctrl+o` は設定で変えられない。入力欄の中では `ctrl+o` を入力欄に渡し、書きかけがあれば「書きかけを閉じてから ctrl+o」を出す | `[keys]` (#218) は入力欄のキーだけを扱う。入力欄のキーとぶつけないため |
 
 ## 1. ソケットの土台 `internal/localsock` (段階 1)
 
@@ -66,22 +68,22 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 と、あとか�
 
 ### 2.2 TUI の待ち受け
 
-`tui.RunCross` で動く TUI (リポジトリの外・中・bare の形の中) が、端末を取る前に待ち受ける。`wire.OpenCrossHere` に失敗して `tui.Run` (1 つのリポジトリの画面) で動くものと Windows は待ち受けない。
+`tui.RunCross` で動く TUI (リポジトリの外・中・bare の形の中) が、端末を取る前に待ち受ける。`wire.OpenCrossHere` に失敗して `tui.Run` (1 つのリポジトリの画面) で動くもの・Windows・相手の uid を確かめられない OS (`peer_other`) は待ち受けない (`--name` があれば終了コード 1)。
 
 1. 名前があれば、名前のロック `n-<鍵>.lock` を `flock` (`O_NOFOLLOW`・0600) で取り、TUI が終わるまで持つ。取れなければ 50 ミリ秒あけて 3 回まで試し (呼ぶ側の確かめ (4.2) と一瞬ぶつかっても断らない)、だめなら端末を取らずに終了コード 4 (`名前 prj-security の yugao tui はもう動いています (pid 48213)`。pid はソケットに `info` で聞く。答えなければ pid なしの文)。
 2. 自分のパス (`<pid>.sock` か `n-<鍵>.sock`) に古いソケットがあれば、自分の持ち物のソケットなら消す (名前のソケットはロックを持っているので、前の TUI のもの)。そうでなければ待ち受けない。
 3. `net.ListenUnix` のあとすぐ `chmod 0600` (umask は変えない)。
 4. 待ち受けに失敗したら、名前の無い TUI は動き、上の帯に 1 回「外から開く口を作れません: <わけ>」を出す。名前のある TUI は端末を取らずに終了コード 1 (ロックも外す)。`tui.Run` の形に `--name` を付けたときも 1。
 5. `[ui] remote_open = false` でも待ち受け、`open` には `off` を答える (`info` は `accepts: false`)。名前のロックも持つ。
-6. 名前のある TUI は、待ち受けたソケットの `dev`・`ino` を覚え、30 秒ごとと `info`・`open` を受けるたびに `Lstat` で比べる。変わっていれば消して待ち受け直し、下の行に 1 回「外から開く口 (prj-security) が置き換えられていたので作り直しました」。3 回 (1 秒ずつ) 失敗したらロックを外し、下の行に「外から開く口 (prj-security) を作れないので、名前を手放しました。開き直してください」を出し続ける。
-7. 終わるとき: ソケットを閉じて消し、ロックを放す。
+6. 名前のある TUI は、待ち受けたソケットの `dev`・`ino` を覚え、30 秒ごとと `info`・`open` を受けるたびに `Lstat` で比べる。変わっていれば消して待ち受け直し、下の行に 1 回「外から開く口 (prj-security) が置き換えられていたので作り直しました」。3 回 (1 秒ずつ) 失敗したら待ち受けを閉じてロックを外し、下の行に「外から開く口 (prj-security) を作れないので、名前を手放しました。開き直してください」を出し続ける。
+7. 終わるとき: ソケットを閉じ、パスの `dev`・`ino` が自分の待ち受けたものと同じときだけ消し、ロックを放す。
 
 ### 2.3 古いソケットの片付け
 
 呼ぶ側 (`yugao tui open`・`--list`・MCP) が読むときに片付ける。名前のソケットは消さない (消すのはロックを持った TUI だけ)。
 
 - `Lstat` でソケットでない・自分の持ち物でない → 触らない。
-- `<pid>.sock` につないで (1 つ 300 ミリ秒) `ECONNREFUSED`・`ENOENT` で、しかもその pid のプロセスが無い (`kill(pid, 0)` が `ESRCH`) ときだけ消す。プロセスがあれば (待ち受けを作っている途中など) 飛ばす。
+- `<pid>.sock` につないで (1 つ 300 ミリ秒) `ECONNREFUSED`・`ENOENT` で、しかもその pid のプロセスが無い (`kill(pid, 0)` が `ESRCH`) ときだけ、`localsock.RemoveStale` (消す直前に `SameFile` で確かめ直す) で消す。プロセスがあれば (待ち受けを作っている途中など) 飛ばす。
 - 名前の合うものを 128 個まで読み、答えた TUI を 32 個まで使う。つなぐのは 8 本ずつ並べ、全部で 1 秒まで。
 
 ## 3. やりとり
@@ -110,7 +112,8 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 と、あとか�
 
 - 同時に答える接続は 4 本まで。モデルへ渡すのを待つ `open` は 1 つだけにし、2 つ目は前のものを置き換える (最後に頼まれたものだけが届く)。
 - モデルが 1.5 秒で答えない (`$EDITOR`・`ghq get` を `tea.Exec` で動かしている間はループが止まる) ときは `queued` を答える。開く先は届いていて、TUI はあとで届けるだけにする (design-tui.md 1 章)。
-- 答えは 4 KiB まで。`error` は決まった短い印だけで、受けた値を入れない。
+- 答えは 4 KiB まで。`error` は決まった短い印だけで、受けた値を入れない。JSON は `SetEscapeHTML(false)` で書く。
+- 呼ぶ側は `open` の答えを 5 秒まで待つ。待ちきれなければ終了コード 1。
 
 ### 3.2 `info` の中身
 
@@ -154,7 +157,7 @@ yugao tui open [--name <名前> | --to <pid>] [--approval] [--json] <target>
 yugao tui open --list [--json]
 ```
 
-- `<target>` は `<owner/name>:<change>` か `<owner/name>#<番号>` (`readmodel.ParseRemoteTarget`)。`--name` と `--to` は一緒に使えない。形の誤りは何もつながずに 2。`from` は環境変数によらずいつも `cli`。
+- `<target>` は `<owner/name>:<change>` か `<owner/name>#<番号>` (`readmodel.ParseRemoteTarget`)。`--name` と `--to` は一緒に使えない。形の誤り (300 バイトを超えるものも) は何もつながずに 2。`from` は環境変数によらずいつも `cli`。
 - 子のコマンド `open` を足すので、リポジトリの中で `open` という名前の変更を開くときは `yugao tui <owner/name>:open` と書く。起動の `--approvals` (セクション 4) と、渡す `--approval` (確認画面) は別のもの (docs に並べて書く)。
 
 | とき | 終了コード | 出力 (`--json` なしは標準エラーに 1 行) |
@@ -175,7 +178,7 @@ yugao tui open --list [--json]
  "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
 ```
 
-  - `chosen_by`: `name`・`to`・`only`・`repo`・`recent`。届かないとき (3 と 2 の `not_answering`): `{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}`。TUI が断ったとき: `"reason":"refused","detail":"<短い印>"`。
+  - `chosen_by`: `name`・`to`・`only`・`repo`・`recent`。届かないとき (3 と 2 の `not_answering`): `{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}`。TUI が断ったとき: `"reason":"refused","detail":"<印>"`。`detail` は asagao にそろえて snake_case (`off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、MCP だけ `not_allowed`)。ソケットの答えの印 (3 章) は空白のままで、呼ぶ側が置き換える。
 - `--list`: 動いている TUI を、名前・pid・範囲 (`scope`)・起動したフォルダ (家を `~` に縮める)・最後の操作の順に並べるだけで、何も渡さない。`--json` は `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順、無ければ `[]` で 0)。asagao の `▸` (名前なしで選ばれるもの) は出さない (yugao は開く先によって選ぶものが変わる)。
 
 ## 6. MCP の道具 `open_in_tui` (段階 3)
@@ -183,7 +186,7 @@ yugao tui open --list [--json]
 - 引数: `target` (要る)・`approval` (bool)・`name`・`to_pid` (どれも任意。`name` と `to_pid` は一緒に使えない)。`[mcp] repos` があれば `repo`。検査は CLI と同じ関数。選び方は CLI と同じ (4 章。`name` のときはほかの TUI につながない)。
 - `target` の `owner/name` は、`readFace` の面の `ApprovalList.List` の `Repos[0].Scope` と同じでなければ断る (`Unscoped` も断る)。
 - `from` は `mcp:<クライアントの名前>`。TUI はいつも届けるだけにする (design-tui.md 1 章)。
-- 答え: `yugao tui open --json` と同じ形。届かないときもエラーにせず `{"v":1,"delivered":false,"reason":…}` で、`reason` は `not_running`・`not_answering`・`refused` (`detail` に `off`・`too many`・`bad target`・`other repo`・`not registered`・`not allowed`)。
+- 答え: `yugao tui open --json` と同じ形。届かないときもエラーにせず `{"v":1,"delivered":false,"reason":…}` で、`reason` は `not_running`・`not_answering`・`refused` (`detail` に `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`・`not_allowed`)。
 - store に書かない。書き込みの回数に数えない。道具の説明: 「利用者の yugao tui に開く先を知らせる。画面は利用者が ctrl+o を押したときだけ移る。承認はできない」。
 
 ## 7. 設定 `[ui] remote_open`
@@ -201,7 +204,7 @@ remote_open = true   # false: TUI は open を断る (yugao tui open は 2 で�
 |---|---|
 | ほかのユーザーが TUI を動かす | フォルダは 0700 で自分のもの (リンクでない)、ソケットは 0600。つないだら読む前に相手の uid を確かめる。呼ぶ側も TUI の uid (と取れれば pid) を確かめる |
 | ほかの設定フォルダの yugao | `home` が同じでなければ断る・飛ばす |
-| 同じユーザーのほかのプロセス (agent など) | `from` は自己申告で、境ではない (表示と「届けるだけ」の判断にだけ使う)。同じユーザーのプロセスは `from: "cli"` で送れ、`--approval` で登録したどのリポジトリの確認画面でも開ける。守りは、ソケットでできるのが表示を移すまでであること: 承認・書き込み・送り出し・取り込み (`fetch`)・ほかの人の PR を取ってくることはしない。操作の最中 (最後のキーから 2 秒) は移らない。移った直後 0.4 秒のキーを捨て、確認画面の確定のキーは開いてから 1 秒受けない。ソケットから開いた確認画面には「外から開きました」を出す |
+| 同じユーザーのほかのプロセス (agent など) | `from` は自己申告で、境ではない (表示と「届けるだけ」の判断にだけ使う)。同じユーザーのプロセスは `from: "cli"` で送れ、`--approval` で登録したどのリポジトリの確認画面でも開ける。守りは、ソケットでできるのが表示を移すまでであること: 承認・outbox への書き込み・送り出しはしない。ただし移った先を開くことは手で開くときと同じで、`--approval` は `S` と同じ読み直し (GitHub を読み、同期を store に書く) をし、変更を開けば今と同じ読みが走る。操作の最中 (最後のキーから 2 秒) は移らない。移った直後 0.4 秒のキーを捨て、確認画面の確定のキーは開いてから 1 秒受けない。ソケットから開いた確認画面には「外から開きました」を出す |
 | 名前のソケットの置き換え・偽の名前 | 名前のソケットを消すのはロックを持った TUI だけ。TUI は `dev`・`ino` を見張って作り直す (2.2 の 6)。呼ぶ側は `info` の名前・鍵・pid・`home` を比べる (3.3)。同じユーザーが名前の動いていないソケットを作って待つことは、守りの外 (asagao と同じ) |
 | 偽のソケットがいつも選ばれる | `last_input_at`・`started_at` が今より 1 分以上先なら飛ばす |
 | 大きい・遅い・壊れた要求 | 1 行 1 KiB・2 秒・知らないキーを断る・`target` 300 バイト・同時 4 本 |
