@@ -312,44 +312,40 @@ func selectedLine(s string) string {
 	return strings.Join(out, "\n")
 }
 
-// dashCursor is the ID of the dashboard's row under the cursor ("" for none), whether its
-// head or title has want, and whether the rows are still sorted as the stores come in
-// (live: the row under a cursor never moved can change), read of the view under its lock.
-func dashCursor(c *CrossModel, want string) (id string, has, live bool) {
+// dashCursor is the ID of the dashboard's row under the cursor ("" for none) and whether
+// its head or title has want, read of the view (under its lock).
+func dashCursor(c *CrossModel, want string) (id string, has bool) {
 	rows := c.dashRows()
 	if len(rows) == 0 {
-		return "", false, c.dash.live
+		return "", false
 	}
 	row := rows[c.dash.cursor(rows)]
-	return row.ID(), strings.Contains(string(row.Head), want) || strings.Contains(string(row.Title), want), c.dash.live
+	return row.ID(), strings.Contains(string(row.Head), want) || strings.Contains(string(row.Title), want)
 }
 
-// stepTo moves the dashboard's cursor down with j until its row has want, and the row is
-// held (the cursor moved, or the rows no longer sorted as the stores come in), so that an
-// enter sent next is on that row. It follows the view itself, not the screen: a line under
+// stepTo waits till the dashboard's rows are held (no longer sorted as the stores come
+// in), then moves its cursor down with j until its row has want, so that an enter sent
+// next is on that row. It follows the view itself, not the screen: a line under
 // the cursor that changes for another reason (the preview read beside it) is not a move,
 // and a j more would pass the row (#220).
 func (r *crossRun) stepTo(want string) {
 	r.t.Helper()
+	// Till the rows are no longer sorted as the stores come in, the row under the cursor
+	// can change with no key; once held, only a key moves it (live again only on ctrl+r).
+	r.waitModel("the rows held", func(c *CrossModel) bool { return !c.dash.live })
 	for i := 0; i < 30; i++ {
 		var id string
-		var has, live bool
+		var has bool
 		r.waitModel("the dashboard's cursor read", func(c *CrossModel) bool {
-			id, has, live = dashCursor(c, want)
+			id, has = dashCursor(c, want)
 			return true
 		})
-		if has && !live {
-			return
-		}
 		if has {
-			// Not moved yet, and still sorted as the stores come in: wait till that ends,
-			// then look again (the row under the cursor may be another by then).
-			r.waitModel("the rows held", func(c *CrossModel) bool { return !c.dash.live })
-			continue
+			return
 		}
 		r.key("j")
 		r.waitModel("the cursor moved past "+id, func(c *CrossModel) bool {
-			now, _, _ := dashCursor(c, want)
+			now, _ := dashCursor(c, want)
 			return now != id
 		})
 	}
