@@ -184,22 +184,24 @@ func TestFixWorktreeBranchMadeAndKept(t *testing.T) {
 	})
 }
 
-// The place refused once made (#200): what was made now goes, nothing else. Not parallel:
-// it sets checkAddedFix, which the parallel tests read only after it is put back.
+// refuseAdded makes f's AddFixWorktree refuse the place it has just made with errRefused,
+// running before first (#200).
+func refuseAdded(f *fixRepo, before func(r *Repo, path string)) {
+	f.repo.checkAdded = func(r *Repo, path string) (string, error) {
+		if before != nil {
+			before(r, path)
+		}
+		return "", errRefused
+	}
+}
+
+var errRefused = errors.New("refused")
+
+// The place refused once made (#200): what was made now goes, nothing else.
 func TestFixWorktreeUndoneWhenRefusedAfterAdd(t *testing.T) {
+	t.Parallel()
 	ctx := context.Background()
 	b := review.FixBranch(61)
-	errRefused := errors.New("refused")
-	refuse := func(t *testing.T, before func(r *Repo, path string)) {
-		t.Helper()
-		t.Cleanup(func() { checkAddedFix = (*Repo).checkFixPlace })
-		checkAddedFix = func(r *Repo, path string) (string, error) {
-			if before != nil {
-				before(r, path)
-			}
-			return "", errRefused
-		}
-	}
 	gone := func(t *testing.T, f *fixRepo) {
 		t.Helper()
 		if _, err := os.Lstat(f.path); !errors.Is(err, os.ErrNotExist) {
@@ -214,7 +216,7 @@ func TestFixWorktreeUndoneWhenRefusedAfterAdd(t *testing.T) {
 	}
 	t.Run("branch made", func(t *testing.T) {
 		f := newFixRepo(t, nil)
-		refuse(t, nil)
+		refuseAdded(f, nil)
 		made, err := f.repo.AddFixWorktree(ctx, f.path, b, f.head, false, false)
 		if !errors.Is(err, errRefused) || made {
 			t.Fatalf("made %v, %v", made, err)
@@ -224,13 +226,13 @@ func TestFixWorktreeUndoneWhenRefusedAfterAdd(t *testing.T) {
 			t.Fatalf("the branch made stayed at %s", oid)
 		}
 		// The place can be used again.
-		checkAddedFix = (*Repo).checkFixPlace
+		f.repo.checkAdded = nil
 		f.add(t)
 	})
 	t.Run("branch there before", func(t *testing.T) {
 		f := newFixRepo(t, nil)
 		gitIn(t, f.work, "branch", b, f.head)
-		refuse(t, nil)
+		refuseAdded(f, nil)
 		if _, err := f.repo.AddFixWorktree(ctx, f.path, b, f.head, false, false); err == nil {
 			t.Fatal("not refused")
 		}
@@ -242,7 +244,7 @@ func TestFixWorktreeUndoneWhenRefusedAfterAdd(t *testing.T) {
 	t.Run("branch moved meanwhile", func(t *testing.T) {
 		f := newFixRepo(t, nil)
 		other := commit(t, f.work, "other")
-		refuse(t, func(r *Repo, path string) {
+		refuseAdded(f, func(r *Repo, path string) {
 			gitIn(t, f.work, "update-ref", "refs/heads/"+b, other)
 		})
 		if _, err := f.repo.AddFixWorktree(ctx, f.path, b, f.head, false, false); err == nil {
@@ -259,7 +261,7 @@ func TestFixWorktreeUndoneWhenRefusedAfterAdd(t *testing.T) {
 		elsewhere := filepath.Join(filepath.Dir(f.work), "elsewhere")
 		writeFile(t, filepath.Join(elsewhere, "keep.txt"), "keep\n")
 		moved := filepath.Join(filepath.Dir(f.work), "moved-away")
-		refuse(t, func(r *Repo, path string) {
+		refuseAdded(f, func(r *Repo, path string) {
 			if err := os.Rename(path, moved); err != nil {
 				t.Error(err)
 			}

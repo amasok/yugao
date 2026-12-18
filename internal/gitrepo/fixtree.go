@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -219,12 +220,15 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 		return false, review.ErrFixPlaceTaken(path)
 	}
 	// git worktree add -b refuses a branch already there: made is true only when git made it.
-	args, made := []string{"worktree", "add", "--quiet", "-b", branch, "--", path, oid}, true
+	// Absolute paths in the worktree's .git and git's record whatever the user's
+	// worktree.useRelativePaths (git 2.48), as checkFixPlace and the undo compare them.
+	add := []string{"-c", "worktree.useRelativePaths=false", "worktree", "add", "--quiet"}
+	args, made := append(slices.Clip(add), "-b", branch, "--", path, oid), true
 	if cur, err := r.BranchOID(ctx, branch); err == nil {
 		if cur != oid && !again {
 			return false, review.ErrFixBranchMoved(branch)
 		}
-		args, made = []string{"worktree", "add", "--quiet", "--", path, branch}, false
+		args, made = append(slices.Clip(add), "--", path, branch), false
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
@@ -235,17 +239,20 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
 		return false, err
 	}
-	if _, err := checkAddedFix(r, path); err != nil {
-		// Nothing is recorded for a place refused here: what was made now goes (#200).
-		r.undoFixAdd(ctx, f, path, branch, oid, made)
+	check := (*Repo).checkFixPlace
+	if r.checkAdded != nil {
+		check = r.checkAdded
+	}
+	if _, err := check(r, path); err != nil {
+		// Nothing is recorded for a place refused here: what was made now goes (#200),
+		// even when ctx is done by now.
+		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*ffLocalTimeout)
+		defer cancel()
+		r.undoFixAdd(uctx, f, path, branch, oid, made)
 		return false, err
 	}
 	return made, nil
 }
-
-// checkAddedFix checks the worktree AddFixWorktree has just made (checkFixPlace; a test
-// makes it fail).
-var checkAddedFix = (*Repo).checkFixPlace
 
 // undoFixAdd throws away what AddFixWorktree made at path when the place is then
 // refused: the worktree (git worktree remove --force) only while path is a folder, not a
