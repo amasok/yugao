@@ -131,6 +131,12 @@ type Rewriter interface {
 	ApproveEdit(ctx context.Context, by actor.Actor, pv readmodel.EditPreview) ([]outbox.Op, error)
 }
 
+// GroupApprover approves an agent's group of approvals at once (group.go, #213,
+// openspec/changes/approval-groups design-approve.md 2.1).
+type GroupApprover interface {
+	ApproveGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any) ([]outbox.Op, error)
+}
+
 // Publisher is Options.Publish (*app.Publish).
 type Publisher interface {
 	PRPublisher
@@ -138,6 +144,17 @@ type Publisher interface {
 	Responder
 	Merger
 	Rewriter
+	GroupApprover
+}
+
+// Groups is Options.Groups (*app.Groups): an agent's groups of approvals as the user's
+// screens read them and change them (group.go, group_band.go; design-ui.md 1.2・1.4).
+type Groups interface {
+	Screen(ctx context.Context, id string) (readmodel.GroupScreen, error)
+	ScreenGroup(ctx context.Context, changeRef, kind string) (*readmodel.ApprovalScreenGroup, error)
+	Exclude(ctx context.Context, by actor.Actor, id string, rev, n int) error
+	Restore(ctx context.Context, by actor.Actor, id string, rev, n int) error
+	Discard(ctx context.Context, by actor.Actor, id string, rev int) error
 }
 
 // PRSyncer syncs the change's pull request and links one to it (github.go, response.go).
@@ -242,4 +259,5 @@ var (
 	_ Syncer        = (*app.Sync)(nil)
 	_ FastForwarder = (*app.FastForward)(nil)
 	_ CrossRepos    = (*app.Cross)(nil)
+	_ Groups        = (*app.Groups)(nil)
 )

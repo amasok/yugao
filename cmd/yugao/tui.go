@@ -303,6 +303,9 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	if s.Sync != nil {
 		o.Sync = s.Sync
 	}
+	if s.Groups != nil {
+		o.Groups = s.Groups
+	}
 	if s.FastForward != nil {
 		o.FastForward = s.FastForward
 	}

@@ -46,6 +46,13 @@ const (
 	// DashResult is a result of a request (Request and Result), shown under the request's
 	// row of section 4 (design-agent.md 4 章): a proposal tied to it, or one thrown away.
 	DashResult DashKind = "result"
+	// DashGroup is an agent's group of approvals (#213, approval-groups design-ui.md 1.1),
+	// section 4: its band, after the requests and before the approvals (Group).
+	DashGroup DashKind = "group"
+	// DashGroupItem is an item of a group, shown under the group's band (Group and
+	// GroupItem; ChangeID its change). Neither of the group's rows takes the preview's a, e
+	// and x.
+	DashGroupItem DashKind = "group_item"
 )
 
 // DashResultItem is a result of a request to the agents: an agent's draft tied to it, or
@@ -110,7 +117,17 @@ type DashRow struct {
 	Request *CrossRequest
 	// Result is a request's result (DashResult, its Request the request's).
 	Result *DashResultItem
+	// Group is the group of approvals of a row DashGroup or DashGroupItem, GroupItem the
+	// item of the latter.
+	Group     *ListedGroup
+	GroupItem *GroupItemView
+	// GroupItems are a group's band's item rows (DashGroupItem), put under it in order.
+	GroupItems []DashRow
 }
+
+// IsGroup reports whether r is a row of an agent's group of approvals (its band or an
+// item).
+func (r DashRow) IsGroup() bool { return r.Kind == DashGroup || r.Kind == DashGroupItem }
 
 // ID names the row among the dashboard's: the same row read again has the same ID.
 func (r DashRow) ID() string {
@@ -118,6 +135,14 @@ func (r DashRow) ID() string {
 	case DashResult:
 		if r.Request != nil && r.Result != nil {
 			return fmt.Sprintf("%s\x00%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID, r.Result.ID)
+		}
+	case DashGroup:
+		if r.Group != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Group.Summary.ID)
+		}
+	case DashGroupItem:
+		if r.Group != nil && r.GroupItem != nil {
+			return fmt.Sprintf("%s\x00%s\x00%s\x00%d", r.Kind, r.Key, r.Group.Summary.ID, r.GroupItem.N)
 		}
 	case DashRequest:
 		if r.Request != nil {
@@ -225,10 +250,17 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				Repo: cr.Name, Number: q.PR, Title: q.Title, Updated: q.UpdatedAt, ChangeID: q.ChangeID,
 				Proposals: q.Waiting, Request: &q})
 		}
+		grouped := map[string]bool{}
+		for j := range cr.Groups {
+			g := &cr.Groups[j]
+			out[DashApprovals] = append(out[DashApprovals], dashGroupRow(cr, k, g, grouped))
+		}
 		for _, c := range cr.Rows {
 			// The rows of approval list (openspec/changes/archive/2026-12-14-approval-list
-			// design.md 4 章): your turn, held, failed.
-			if !NeedsYou(c.Mark) {
+			// design.md 4 章): your turn, held, failed. A change waiting in a group is shown
+			// under the group's band only (design-ui.md 1.1); but a row is the change's, not
+			// a screen's, so one held or failed (another screen of it, maybe) stays.
+			if !NeedsYou(c.Mark) || (grouped[c.ChangeID] && c.Mark != MarkHeld && c.Mark != MarkFailed) {
 				continue
 			}
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,
@@ -288,13 +320,48 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 	})
 }
 
+// dashGroupRow is group g of repository cr (of key k) as its band's row, its items' rows
+// with it; the changes of the items waiting in it (waiting or blocked, as the list judges
+// them) go in grouped.
+func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bool) DashRow {
+	row := DashRow{Section: DashApprovals, Kind: DashGroup, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
+		Title: g.Summary.ReasonLine, Group: g}
+	for i := range g.Items {
+		it := &g.Items[i]
+		ir := DashRow{Section: DashApprovals, Kind: DashGroupItem, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
+			ChangeID: it.ChangeID, Group: g, GroupItem: it}
+		for _, c := range cr.Rows {
+			if c.ChangeID == it.ChangeID {
+				ir.Number, ir.Title, ir.Turn, ir.Change = c.PRNumber, c.Title, c.Turn, &c
+				break
+			}
+		}
+		if ir.Change == nil {
+			for _, t := range cr.TheirsOpen {
+				if t.ChangeID == it.ChangeID {
+					ir.Number, ir.Title, ir.Turn = t.Number, t.Title, t.Turn
+					break
+				}
+			}
+		}
+		switch review.GroupItemState(it.State) {
+		case review.GroupWaiting, review.GroupBlocked:
+			grouped[it.ChangeID] = true
+		}
+		row.GroupItems = append(row.GroupItems, ir)
+	}
+	return row
+}
+
 // approvalRank is a row's place in section 4: a request open, one with proposals waiting,
-// one ended, then the approvals.
+// one ended, the groups of approvals (the newest first), then the approvals.
 func approvalRank(r DashRow) int {
 	q := r.Request
 	switch {
-	case q == nil:
+	case r.Kind == DashGroup || r.Kind == DashGroupItem:
 		return 3
+	case q == nil:
+		return 4
 	case q.Open():
 		return 0
 	case q.Waiting > 0:

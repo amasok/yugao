@@ -222,6 +222,30 @@ func ApprovalGroupSummaryOf(in ApprovalGroupIn) (ApprovalGroupSummary, bool) {
 	return g, true
 }
 
+// ListedGroup is a group as the TUI's dashboard shows it (design-ui.md 1.1): its summary,
+// and its items with their states as the list judges them (on the store alone).
+type ListedGroup struct {
+	Summary ApprovalGroupSummary
+	Items   []GroupItemView
+}
+
+// ListedGroupOf is in counted with its items, their values checked; ok false when the
+// list does not show it (ApprovalGroupSummaryOf).
+func ListedGroupOf(in ApprovalGroupIn, items []GroupItemIn) (ListedGroup, bool) {
+	s, ok := ApprovalGroupSummaryOf(in)
+	if !ok {
+		return ListedGroup{}, false
+	}
+	g := ListedGroup{Summary: s, Items: []GroupItemView{}}
+	for _, it := range items {
+		if len(g.Items) == review.MaxGroupItems {
+			break
+		}
+		g.Items = append(g.Items, groupItemOf(it))
+	}
+	return g, true
+}
+
 // ApprovalScreenGroup is the group a confirmation screen waits in (design-ui.md 4.2,
 // approval show's approval_group): the screen's item (its label and state), the group's
 // writer, when it was made, the rationale whole, and every item.
