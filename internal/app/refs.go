@@ -18,6 +18,15 @@ func (r *Review) SetRefs(ctx context.Context, by actor.Actor, changeRef string, 
 	if err := actor.Check(by, actor.OpSetRefs); err != nil {
 		return review.Change{}, err
 	}
+	// The input's own errors first, named by their key (before any lock is taken).
+	switch {
+	case in.Prj == nil && in.Asagao == nil:
+		return review.Change{}, inputErr("prj", review.ErrNoRefs)
+	case in.Prj != nil && *in.Prj != "" && !review.ValidPrj(*in.Prj):
+		return review.Change{}, inputErr("prj", review.ErrBadPrj)
+	case in.Asagao != nil && *in.Asagao != "" && !review.ValidAsagao(*in.Asagao):
+		return review.Change{}, inputErr("asagao", review.ErrBadAsagao)
+	}
 	id, err := r.changeID(ctx, changeRef)
 	if err != nil {
 		return review.Change{}, err

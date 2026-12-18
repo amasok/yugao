@@ -91,9 +91,14 @@ func TestSetRefsKeepsTheUsersKeys(t *testing.T) {
 	if got := f.storedChange(t, f.change).Refs; got != want {
 		t.Errorf("refs = %+v, want %+v", got, want)
 	}
-	for _, in := range []review.RefsInput{{}, {Prj: strp("Bad")}, {Asagao: strp("desk:")}} {
-		if _, err := f.review.SetRefs(ctx, pubUser, f.change, in); err == nil {
-			t.Errorf("%+v was taken", in)
+	// The input's own errors name their key (InputError), even for a change not there.
+	for in, field := range map[*review.RefsInput]string{{}: "prj", {Prj: strp("Bad")}: "prj", {Asagao: strp("desk:")}: "asagao"} {
+		for _, ref := range []string{f.change, "chg_nope"} {
+			_, err := f.review.SetRefs(ctx, pubUser, ref, *in)
+			var ie *InputError
+			if !errors.As(err, &ie) || ie.Field != field {
+				t.Errorf("%+v on %s: %v", *in, ref, err)
+			}
 		}
 	}
 	if _, err := f.review.SetRefs(ctx, pubUser, "chg_nope", review.RefsInput{Prj: strp("p")}); err == nil {
@@ -256,10 +261,11 @@ func TestRequestsCarryRefs(t *testing.T) {
 	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("prj-x"), Asagao: strp("1209876543210987")}); err != nil {
 		t.Fatal(err)
 	}
+	prj := "prj-x"
 	check := func(what string, r readmodel.Request) {
 		t.Helper()
 		js := jsonOf(t, r)
-		if r.Prj != "prj-x" || r.Asagao != "1209876543210987" || strings.Contains(js, "prj_by") || strings.Contains(js, "asagao_by") {
+		if r.Prj != prj || r.Asagao != "1209876543210987" || strings.Contains(js, "prj_by") || strings.Contains(js, "asagao_by") {
 			t.Errorf("%s: %s", what, js)
 		}
 	}
@@ -277,9 +283,10 @@ func TestRequestsCarryRefs(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Set again after it was taken: take shows them as they are now.
-	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("prj-x")}); err != nil {
+	if _, err := f.review.SetRefs(ctx, pubAgent, f.change, review.RefsInput{Prj: strp("prj-y")}); err != nil {
 		t.Fatal(err)
 	}
+	prj = "prj-y"
 	got, err := f.query.RequestTaken(ctx, pubMCP, req.ID)
 	if err != nil {
 		t.Fatal(err)
