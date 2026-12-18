@@ -37,6 +37,7 @@ var guideFields = map[fieldKey]bool{
 	field[readmodel.RequestResult]("NextAction"):   true,
 	field[readmodel.AddressedResult]("NextAction"): true,
 	field[readmodel.WaitResult]("NextAction"):      true,
+	field[readmodel.GroupCreated]("NextAction"):    true,
 	// yugao's notes, warnings and why a thing cannot be read.
 	field[readmodel.RequestResult]("Warnings"):   true,
 	field[readmodel.Diff]("Note"):                true,
@@ -85,6 +86,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
 	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
 	field[readmodel.TUIOpened]("Reason"):             true, // open_in_tui: not_running and the like
+	field[readmodel.GroupCreated]("ReasonKept"):      true, // whether the agent's reason was kept
 	// Arrays of objects, whose fields are above.
 	field[readmodel.StatusPlanned]("Notes"):     true,
 	field[readmodel.StatusReviews]("MineNotes"): true,

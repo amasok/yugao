@@ -348,7 +348,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	rv.WithFixTrees(repo)
 	// An agent's groups of approvals (#213): made by the agents through Review, excluded,
 	// restored, discarded and read by the user's screens through Groups.
-	groups := app.NewGroups(sa, repo, app.SystemClock{})
+	groups := app.NewGroups(sa, repo, app.SystemClock{}).
+		WithWebScope(webScope(repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})))
 	rv.WithGroups(groups)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))

@@ -214,6 +214,52 @@
       }
     },
     {
+      "name": "group_approvals",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "items": {
+            "description": "組にする承認待ちの画面 (1〜10 件。同じ変更は 1 回だけ)",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "change": {
+                  "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (get_approval の change と同じ読み方)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+                  "type": "string"
+                },
+                "group": {
+                  "description": "任意の印 (英数字と . _ - の 64 字まで)。同じ印の件は、人が外すときに一緒に外れる",
+                  "type": "string"
+                },
+                "kind": {
+                  "description": "画面の種類: publish_pr・respond_pr・merge_pr・review_pr・edit_pr・link_pr のどれか (list_approvals の kind)",
+                  "type": "string"
+                }
+              },
+              "required": [
+                "kind"
+              ],
+              "type": "object"
+            },
+            "maxItems": 10,
+            "minItems": 1,
+            "type": [
+              "null",
+              "array"
+            ]
+          },
+          "reason": {
+            "description": "承認してほしい理由 (500 文字・20 行まで。制御文字は断る。計画そのものの承認ではない)。省いてもよい",
+            "type": "string"
+          }
+        },
+        "required": [
+          "items"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "list_approvals",
       "input": {
         "additionalProperties": false,

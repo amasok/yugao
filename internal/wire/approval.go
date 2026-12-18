@@ -165,6 +165,18 @@ func openRepoEvents(ctx context.Context, o options, folder string) (*app.Events,
 	return RepoEvents(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
 }
 
+// webScope is the owner/name a group's items are opened at in the cross-repo web (#213,
+// design-store.md 3.3 web_path): scope's, as the list's web_path, "" for a bare form.
+func webScope(scope func(context.Context) repoScoped) func(context.Context) string {
+	return func(ctx context.Context) string {
+		sc := scope(ctx)
+		if sc.bare {
+			return ""
+		}
+		return sc.scope
+	}
+}
+
 // repoScope is the scope of the repository r is (approval-list design.md 2.1): the
 // owner/name of the one registered entry r matches (registeredRepo's matching), unless
 // another entry has the same owner/name. It is read again at every list.

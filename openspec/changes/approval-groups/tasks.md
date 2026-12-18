@@ -30,10 +30,10 @@
 
 ## 2. MCP と CLI (段階 1c のあと)
 
-- [ ] 2.1 `internal/mcpserver/tools.go`: `group_approvals` (`GroupApprovalsInput{Repo string; Items []GroupItemInput; Reason string}`。write。`s.face(ctx, in.Repo, Target{Change: in.Items[0].Change}, true)` で書く道具として開く (bare の形では、ほかの件もその面で引けなければ何件目かを言って断る。design-store.md 3.1)。答えは `readmodel.GroupCreated`)。説明は design-ui.md 5 章。`ToolNames`・`ToolNamesFor`・`guides.go`・instructions、`testdata/repos_off.golden.json`・`names_off.golden.json`、道具の数を見るテスト
-- [ ] 2.2 `internal/cli/approval.go`: `approval group --file <path|-> [--json]` (`io.LimitReader` 64 KiB、パスは `safefile.Read`、`-` は標準入力。終了コード 2・1)。`writeApprovalList`・`writeApproval` に組の文 (design-ui.md 3.2。一覧は理由を出さない、show は `│` 付きの全文)。`internal/wire` で `Groups` を CLI に渡す
-- [ ] 2.3 文書: `docs/mcp.md`・`docs/cli.md`・`docs/agents.md` (組の作り方、理由の上限と役目、`group`、承認は人だけ、確かな状態は `get_approval`、`rationale` は見える形 (`⟨U+202E⟩`) で asagao と違う) と英語版。`CLAUDE.md` の `internal/mcpserver` の行 (道具 29、`repos` があれば 30)
-- [ ] 2.4 テスト: CLI と MCP で同じ答え・同じ誤り、`--file` の 64 KiB 超・FIFO・シンボリックリンク、書き込みの回数に数える、`--tool-prefix` の名前、`repos` のときの `repo` と bare の形、`list_approvals`・`get_approval` の欄 (版 1 でも欄が足されるだけで壊れない)
+- [x] 2.1 `internal/mcpserver/tools.go`: `group_approvals` (`GroupApprovalsInput{Repo string; Items []GroupItemInput; Reason string}`。write。`s.face(ctx, in.Repo, Target{Change: in.Items[0].Change}, true)` で書く道具として開く (bare の形では、ほかの件もその面で引けなければ何件目かを言って断る。design-store.md 3.1)。答えは `readmodel.GroupCreated`)。説明は design-ui.md 5 章。`ToolNames`・`ToolNamesFor`・`guides.go`・instructions、`testdata/repos_off.golden.json`・`names_off.golden.json`、道具の数を見るテスト
+- [x] 2.2 `internal/cli/approval.go`: `approval group --file <path|-> [--json]` (`io.LimitReader` 64 KiB、パスは `safefile.Read`、`-` は標準入力。終了コード 2・1)。`writeApprovalList`・`writeApproval` に組の文 (design-ui.md 3.2。一覧は理由を出さない、show は `│` 付きの全文)。`internal/wire` で `Groups` を CLI に渡す
+- [x] 2.3 文書: `docs/mcp.md`・`docs/cli.md`・`docs/agents.md` (組の作り方、理由の上限と役目、`group`、承認は人だけ、確かな状態は `get_approval`、`rationale` は見える形 (`⟨U+202E⟩`) で asagao と違う) と英語版。`CLAUDE.md` の `internal/mcpserver` の行 (道具 29、`repos` があれば 30)
+- [x] 2.4 テスト: CLI と MCP で同じ答え・同じ誤り、`--file` の 64 KiB 超・FIFO・シンボリックリンク、書き込みの回数に数える、`--tool-prefix` の名前、`repos` のときの `repo` と bare の形、`list_approvals`・`get_approval` の欄 (版 1 でも欄が足されるだけで壊れない)
 
 ## 3. TUI (段階 1c のあと)
 

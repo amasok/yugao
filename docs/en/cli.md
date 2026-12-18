@@ -290,7 +290,7 @@ sequenceDiagram
 | What it shows | Only what agents can see (threads handed over, the agent's drafts). The rest is only counted (`hidden_items`). The TUI shows everything |
 | Values GitHub decides | Not printed (only named in `left_to_tui`). Whether a screen opens is checked locally only; the TUI may still refuse with GitHub's values |
 | Exit code | 0 when it could print (also when no screen opens or the store cannot be read; see `status` and `screens`). 1 when the change is not found, outside a repository, or when git fails |
-| Without `--json` | A few short lines per screen (a body's first line, up to 60 characters) |
+| Without `--json` | A few short lines per screen (a body's first line, up to 60 characters). A screen in an agent's group shows which item of the group it is, its state, the writer and the time, the reason whole (under a heading with the writer's name, each line headed with `│`) and the other items |
 
 **The record's signature is not checked** (`recorded.signature_checked` is always `false`); the store is read assuming a sandbox may have rewritten it. **Do not decide an approval by what an outside screen shows. The TUI's screen is the one that counts** (the TUI checks with GitHub when it opens and checks the signature before sending).
 
@@ -306,7 +306,8 @@ The same promise as `status`: while `schema_version` (currently 2) stays the sam
 |---|---|
 | Top level | `schema_version`, `read_at`, `status` (`ok`, `nodata`, `older`, `newer`, `unreadable`), `reason`, `change`, `screens`, `recorded` |
 | `change` | `change_id`, `role` (`mine`, `theirs`), `head` (`owner:branch` for another person's PR from a fork; so is the `head` of `review list` and `review show` with `--json`), `base`, `turn` (`user`, `agent`), `state` (`open`, `published`, `closed`), `pr_number` |
-| `screens[]` | `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`, `link_pr`), `tui_key` (`P`, `S`, `M`, `E`, `B`), `opens`, `why_not` (only this when it does not open), `reapprove`, `changed`, `as_of`, `checked_on_github` (always `false`), `left_to_tui` (`viewer`, `remote_branch`, `reviewer_ids`, `pr_link_signature`, `threads_on_github`, `merge_conditions`, `pending_review`, `pr_text`, `pr_author`, `pr_head`), `repo`, `pr_number`, `push`, `sends`, `more_items`, `hidden_items`, `warnings`, `link` (`link_pr` only) |
+| `screens[]` | `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`, `link_pr`), `tui_key` (`P`, `S`, `M`, `E`, `B`), `opens`, `why_not` (only this when it does not open), `reapprove`, `changed`, `as_of`, `checked_on_github` (always `false`), `left_to_tui` (`viewer`, `remote_branch`, `reviewer_ids`, `pr_link_signature`, `threads_on_github`, `merge_conditions`, `pending_review`, `pr_text`, `pr_author`, `pr_head`), `repo`, `pr_number`, `push`, `sends`, `more_items`, `hidden_items`, `warnings`, `link` (`link_pr` only), `approval_group` (only when it is in an agent's group; the row below) |
+| `approval_group` | `id`, `label` (this item's `group`), `state` (`waiting`, `excluded`, `changed`, `blocked`, `sending`, `sent`, `held`, `failed`, `gone`; this screen's item judged on its contents' digest, the others on the store only), `created_by` (starting `agent:`), `created_at`, `rationale` (the agent's reason whole; invisible characters in the form `⟨U+202E⟩`), `items[]` (`n`, `change_id`, `kind`, `group`, `state`) ([approval group](#approval-group-making-a-group-of-approvals)) |
 | `push` | `remote`, `push_url` (userinfo hidden), `head`, `head_oid`, `base`, `base_ref`, `base_oid`, `estimated`, `commits[]` (`oid`, `subject`, `unreviewed`), `more_commits`, `unreviewed`, `push_runs[]`, `more_push_runs` |
 | `push_runs[]` | `kind` (`config`, `hook`). Settings: `name`, `has_value`, `scope`, `origin`, `in_repo`, `command`, `usual` (neither the value nor its hash). Hooks: `kind`, `path`, `size`, `sha256`, `in_repo` |
 | `sends[]` | `op` (`push_branch`, `create_pr`, `reply_thread`, `comment_pr`, `resolve_thread`, `request_reviews`, `merge_pr`, `submit_review`, `review_thread`, `review_body`, `update_pr`), `label`, `text` (`title`, `body`, `truncated`, `bytes`, `body_omitted`, `hidden`, `title_external`, `body_external`), `edit` (`update_pr` only: `set_title`, `set_body`, `before`, `after` (the shape of `text`; the `before`, and the `after`'s fields not changed, are GitHub's text and carry `title_external` and `body_external`), `inherited_markers`, `stale`), `author`, `author_kind` (`user`, `agent`, `github`, `unknown`), `external`, `label_external`, `selected`, `can_send`, `why`, `resolve`, `draft`, `task_link`, `reviewers[]` (`name`, `team`, `source` (`agent`, `settings`, `earlier`, `typed`, `reviewed`), `selected`, `requested`), `event` (`COMMENT`, `APPROVE`, `REQUEST_CHANGES`), `send_mode` (`submit`, `pending`), `method` (`merge`, `squash`, `rebase`), `path`, `side` (`LEFT`, `RIGHT`), `start_line`, `line` |
@@ -332,7 +333,7 @@ The same promise as `status`: while `schema_version` (currently 2) stays the sam
 | Which changes | Your own changes: the same as the cross-repository screen's ● (your turn), ⏸ (held) and ✗ (failed) rows. Your own published change with a proposal of rewriting the PR's title and body gives an `edit_pr` item whoever's turn it is. Someone else's PR: open, and the user's turn or with held or failed operations. One item per screen of a change (a published change can give both `respond_pr` and `merge_pr`) |
 | Time | 2 seconds per store, 20 seconds in all. What is left over is `unreadable` |
 | Exit code | 0 when printed (also when a registration or a store cannot be read; see `repos[].status`). 1 when git fails to find where it runs. 2 when `--repo` is refused |
-| Without `--json` | A heading with the counts, then per repository a line per screen: the TUI key (`P`, `S`, `M`, `E`), the kind, the title, the author and the time. Items that do not open show the first reason. Last, the registrations not read |
+| Without `--json` | A heading with the counts, then per repository a line per screen: the TUI key (`P`, `S`, `M`, `E`), the kind, the title, the author and the time. Items that do not open show the first reason. An agent's group is a `◆ group` line (the writer, the time, the items, the counts by state and `(with a reason)`) with its items indented under it (never the reason's text). Last, the registrations not read |
 
 **`checked_git: false`: whether a screen opens is decided by the screen itself when it opens.** The list judges from the store only, so a screen with `opens: true` may still be refused when it opens, by git's or GitHub's values (nothing to send, the head cannot be read, and so on). Conversely, with `opens: false` the same screen of `approval show` does not open either, and the first `why_not` is the same. **Do not decide an approval by what an outside screen shows.** Only the TUI and `yugao web` can approve.
 
@@ -354,8 +355,9 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 
 | Key | Values |
 |---|---|
-| Top level | `schema_version`, `mode` (`folder`, `repo`), `read_at`, `note` (about the registration; empty if none), `approvals[]`, `more`, `repos[]`, `unscoped`, `hidden` (items left out in version 1) |
-| `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr`, `review_pr` and `edit_pr` only: when the PR was last pulled in), `checked_git` (always `false`) |
+| Top level | `schema_version`, `mode` (`folder`, `repo`), `read_at`, `note` (about the registration; empty if none), `approvals[]`, `more`, `repos[]`, `unscoped`, `hidden` (items left out in version 1), `groups[]` and `groups_more` (only when there are groups; in version 1 too) |
+| `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr`, `review_pr` and `edit_pr` only: when the PR was last pulled in), `checked_git` (always `false`), `group_id`, `group`, `has_rationale` (only while it waits in an agent's group: not for an item excluded, approved, or whose head moved) |
+| `groups[]` | The agents' groups ([approval group](#approval-group-making-a-group-of-approvals)): `scope`, `id`, `created_by`, `created_at`, `has_rationale`, `items`, `waiting`, `excluded`, `approved` (sending, sent, held or failed), `sent`, `failed` (held or failed). Counts only, never the reason's text. Up to 50 groups; how many more in the top level's `groups_more` |
 | `repos[]` | `scope`, `status` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`, `duplicate`, `mismatch`), `reason` (only when not `ok`; a fixed sentence), `bare`, `approvals` (the number of items of this repository), `more` |
 
 - Order: `awaiting_approval` first, then the oldest `created_at` first, then by `scope` and `id`. What is unique is the pair (`scope`, `id`) (another store may have the same change id).
@@ -363,6 +365,29 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 - `web_path` has the form `/c/<escaped scope>/<change_id>` (for example `/c/acme%2Fapi/c_8h2kq9`). No server opens it yet.
 - It shares with asagao's list of approvals the top level (`schema_version`, `read_at`, `approvals`) and an item's `tool`, `scope`, `id`, `kind`, `summary`, `created_by`, `created_at`, `state` and `web_path`. The differences: asagao's `scope` is a workspace gid, yugao's is `owner/name`. There is nothing like asagao's `reason` (why it is held or failed); yugao gives `why_not` (why a screen does not open), and a held or failed change is listed as `awaiting_approval`, as the screen that approves it again. There is no `fingerprint` (a fingerprint before approval includes git's and GitHub's values, which are not known here).
 - `summary`, `created_by` and `why_not` have terminal control characters removed, but are not escaped for HTML. The titles of other people's PRs come from GitHub. Escape them in the outside screen when you put them in HTML.
+
+## approval group (making a group of approvals)
+
+`yugao approval group --file <path|-> [--json]` groups 1 to 10 screens waiting for approval and attaches the reason you ask for them (the same as the MCP tool `group_approvals`; [mcp.md](mcp.md#groups-of-approvals-group_approvals)). It approves nothing: the user sees the group in the TUI's dashboard (4 awaiting approval) or in `yugao web`, may exclude items, and approves them together. The writer is `agent:cli`.
+
+```
+$ yugao approval group --file group.json
+Made group grp_k3m9q2x7a4b5c6d7e8f9 (2 items, with a reason).
+  [1] chg_ab12 respond_pr (req-7)
+  [2] chg_cd34 respond_pr (req-7)
+The user approves it in the TUI's dashboard (4 awaiting approval) or in yugao web.
+```
+
+| Item | Behavior |
+|---|---|
+| `--file` | The JSON of `group_approvals`' arguments (`{"items": [{"change", "kind", "group"}], "reason"}`; no `repo`). `-` is the standard input. Up to 64 KiB. Only a regular file is read: a symbolic link, a FIFO or a folder is refused. Unknown keys and JSON after the object are refused too |
+| `items` | 1 to 10. `change` is read as `approval show`'s `<change>`; `kind` is `publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr` or `link_pr`. `group` is an optional label (letters, digits, `.`, `_` and `-`, up to 64): items with the same label are excluded together by the user |
+| `reason` | Optional. Only why you ask for this approval (not an approval of a plan). Up to 500 characters and 20 lines; longer is refused, not cut. Control characters are refused; invisible ones are kept in the form `⟨U+202E⟩`. It cannot be changed afterwards |
+| Refusals | A screen that does not open, a change twice, an item whose same contents wait in another group: the whole call is refused naming which item, and nothing is written. The message is the MCP tool's (`items[1].kind: …`). GitHub is not read |
+| Exit code | 0 when made. 2 for the input's form (no `--file`, a file not read or too large, the JSON's form, the number of items, `kind`, `group`, `reason`, a change twice). 1 for a screen that does not open, a change not found, an overlap or too many groups |
+| `--json` | `{group_id, items: [{n, change_id, kind, group, web_path}], reason_kept, next_action}`: the same shape as the MCP tool `group_approvals`. `web_path` only for items of a registered repository not of a bare form |
+
+A group is bound to its screens' current contents: an item whose contents change afterwards leaves it (its `state` in `approval show`'s group is `changed`). Read the state for sure from `approval show --json`'s `approval_group`.
 
 ## events (read-only)
 
@@ -537,7 +562,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `review refs` got a wrong argument (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
+| 2 | `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
 | 3 | `review wait` timed out; `tui open` found no TUI running |
 | 4 | the TUI named by `yugao tui --name` runs already (the terminal was not taken) |
 

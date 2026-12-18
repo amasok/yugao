@@ -56,6 +56,8 @@ var parity = []parityRow{
 	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
 	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M / E (overview: the confirmation screens)"},
 	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ / ✎ rows and the list"},
+	{useCase: "group approvals with the reason an agent asks for them (#213)", cli: "approval group", mcp: "group_approvals",
+		why: "TUI: making a group is the agents'; the user reads it, excludes items, discards it and approves it (the dashboard's 4)"},
 	{useCase: "read the stores' events with a cursor", cli: "events", mcp: "list_events", tui: "none: the dashboard's approvals and the agent tab show the same (#197 design.md 5 章)"},
 	{useCase: "have a running TUI open a change or a PR", cli: "tui open", mcp: "open_in_tui",
 		why: "TUI: it is what is opened (ctrl+o goes to a place kept; openspec/changes/archive/2026-12-18-tui-open/ design-tui.md 6 章)"},

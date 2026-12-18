@@ -288,7 +288,7 @@ sequenceDiagram
 | 見せる範囲 | エージェントに見えるものだけ (渡したスレッド・エージェントの下書き)。ほかは数だけ (`hidden_items`)。全部は TUI で |
 | GitHub で決まる値 | 出さない (`left_to_tui` に名前だけ)。開けるかは手元の確かめだけで、TUI では GitHub の値で断ることがある |
 | 終了コード | 出せたら 0 (開ける画面がない・store が読めないときも 0 で、`status`・`screens` で分かる)。変更が見つからない・リポジトリの外・git の失敗は 1 |
-| `--json` なし | 画面ごとに 1〜数行の短い文 (本文は 1 行目を 60 字まで) |
+| `--json` なし | 画面ごとに 1〜数行の短い文 (本文は 1 行目を 60 字まで)。エージェントの組に入っている画面は、組の何件目か・状態・書き手と時刻、理由の全文 (書き手の名前の付いた見出しの下に、行ごとに `│` を付ける) と、ほかの件 |
 
 **記録の署名は確かめていません** (`recorded.signature_checked` は常に `false`)。store は sandbox から書き換えられる前提です。**外の画面の内容で承認を決めないでください。TUI の画面が正です** (TUI は開くときに GitHub で確かめ、送る前に署名を確かめます)。
 
@@ -304,7 +304,8 @@ sequenceDiagram
 |---|---|
 | 外側 | `schema_version`・`read_at`・`status` (`ok`・`nodata`・`older`・`newer`・`unreadable`)・`reason`・`change`・`screens`・`recorded` |
 | `change` | `change_id`・`role` (`mine`・`theirs`)・`head` (フォークからのほかの人の PR は `持ち主:ブランチ`。`review list`・`review show` の `--json` の `head` も同じ)・`base`・`turn` (`user`・`agent`)・`state` (`open`・`published`・`closed`)・`pr_number` |
-| `screens[]` | `kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`)・`tui_key` (`P`・`S`・`M`・`E`・`B`)・`opens`・`why_not` (開けないときはこれだけ)・`reapprove`・`changed`・`as_of`・`checked_on_github` (常に `false`)・`left_to_tui` (`viewer`・`remote_branch`・`reviewer_ids`・`pr_link_signature`・`threads_on_github`・`merge_conditions`・`pending_review`・`pr_text`・`pr_author`・`pr_head`)・`repo`・`pr_number`・`push`・`sends`・`more_items`・`hidden_items`・`warnings`・`link` (`link_pr` だけ) |
+| `screens[]` | `kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`)・`tui_key` (`P`・`S`・`M`・`E`・`B`)・`opens`・`why_not` (開けないときはこれだけ)・`reapprove`・`changed`・`as_of`・`checked_on_github` (常に `false`)・`left_to_tui` (`viewer`・`remote_branch`・`reviewer_ids`・`pr_link_signature`・`threads_on_github`・`merge_conditions`・`pending_review`・`pr_text`・`pr_author`・`pr_head`)・`repo`・`pr_number`・`push`・`sends`・`more_items`・`hidden_items`・`warnings`・`link` (`link_pr` だけ)・`approval_group` (エージェントの組に入っているときだけ。下の表) |
+| `approval_group` | `id`・`label` (この件の `group`)・`state` (`waiting`・`excluded`・`changed`・`blocked`・`sending`・`sent`・`held`・`failed`・`gone`。この画面の件は中身の指紋で、ほかの件は store だけで判じる)・`created_by` (`agent:` で始まる)・`created_at`・`rationale` (エージェントが書いた理由の全文。見えない文字は `⟨U+202E⟩` の形)・`items[]` (`n`・`change_id`・`kind`・`group`・`state`) ([approval group](#approval-group-承認の組を作る)) |
 | `push` | `remote`・`push_url` (userinfo を伏せる)・`head`・`head_oid`・`base`・`base_ref`・`base_oid`・`estimated`・`commits[]` (`oid`・`subject`・`unreviewed`)・`more_commits`・`unreviewed`・`push_runs[]`・`more_push_runs` |
 | `push_runs[]` | `kind` (`config`・`hook`)。設定: `name`・`has_value`・`scope`・`origin`・`in_repo`・`command`・`usual` (値も値の hash も出さない)。フック: `kind`・`path`・`size`・`sha256`・`in_repo` |
 | `sends[]` | `op` (`push_branch`・`create_pr`・`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`・`submit_review`・`review_thread`・`review_body`・`update_pr`)・`label`・`text` (`title`・`body`・`truncated`・`bytes`・`body_omitted`・`hidden`・`title_external`・`body_external`)・`edit` (`update_pr` だけ。`set_title`・`set_body`・`before`・`after` (`text` と同じ形。`before` と、`after` の変えない欄は GitHub の文で `title_external`・`body_external` が付く)・`inherited_markers`・`stale`)・`author`・`author_kind` (`user`・`agent`・`github`・`unknown`)・`external`・`label_external`・`selected`・`can_send`・`why`・`resolve`・`draft`・`task_link`・`reviewers[]` (`name`・`team`・`source` (`agent`・`settings`・`earlier`・`typed`・`reviewed`)・`selected`・`requested`)・`event` (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`)・`send_mode` (`submit`・`pending`)・`method` (`merge`・`squash`・`rebase`)・`path`・`side` (`LEFT`・`RIGHT`)・`start_line`・`line` |
@@ -330,7 +331,7 @@ sequenceDiagram
 | 出す変更 | 自分の変更は、横断の画面の ● (あなたの番)・⏸ (保留)・✗ (失敗) の行と同じ。PR の題と本文の書き換えの案がある自分の公開した変更は、番を問わず `edit_pr` の件を出す。ほかの人の PR の変更は、開いていてユーザーの番か、保留・失敗の操作があるもの。1 つの変更から画面ごとに 1 件 (公開した変更は `respond_pr` と `merge_pr` の 2 件になりうる) |
 | 時間 | 1 つの store に 2 秒、全体で 20 秒まで。超えた分は `unreadable` |
 | 終了コード | 出せたら 0 (読めない登録や store があっても 0 で、`repos[].status` で分かる)。場所を決める git の失敗は 1。`--repo` を断ったときは 2 |
-| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・題・書き手・時刻の行。開けない件には、わけの 1 つ目。最後に読まなかった登録 |
+| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・題・書き手・時刻の行。開けない件には、わけの 1 つ目。エージェントの組は `◆ 組` の行 (書き手・時刻・件数・状態ごとの数・`(理由あり)`) の下に、その件を字下げして並べる (理由の文は出さない)。最後に読まなかった登録 |
 
 **`checked_git: false`: 画面が開くかは、開いたときの画面が正です。** 一覧は store だけで判定するので、`opens: true` でも、開いたときに git や GitHub の値で断ることがあります (送るものがない・head が読めない など)。逆に `opens: false` なら、`approval show` の同じ画面も開かず、`why_not` の 1 つ目は同じです。**外の画面の内容で承認を決めないでください。** 承認できるのは TUI と `yugao web` だけです。
 
@@ -352,8 +353,9 @@ sequenceDiagram
 
 | キー | 値 |
 |---|---|
-| 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped`・`hidden` (版 1 で出さなかった件) |
-| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`) |
+| 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped`・`hidden` (版 1 で出さなかった件)・`groups[]`・`groups_more` (組があるときだけ。版 1 でも出る) |
+| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない) |
+| `groups[]` | エージェントの組 ([approval group](#approval-group-承認の組を作る))。`scope`・`id`・`created_by`・`created_at`・`has_rationale`・`items`・`waiting`・`excluded`・`approved` (送っている・送った・保留・失敗)・`sent`・`failed` (保留と失敗)。数だけで、理由の文は出さない。50 組まで、超えた数は外側の `groups_more` |
 | `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数)・`more` |
 
 - 並び: `awaiting_approval` が先、その中は `created_at` の古い順、同じなら `scope`・`id` の順。重ならないのは (`scope`, `id`) の組です (ほかの store に同じ変更の id がありえます)。
@@ -361,6 +363,29 @@ sequenceDiagram
 - `web_path` は `/c/<scope をエスケープ>/<change_id>` (例 `/c/acme%2Fapi/c_8h2kq9`) の形です。今は開くサーバーはありません。
 - asagao の承認待ちの一覧とは、外側 (`schema_version`・`read_at`・`approvals`) と 1 件の `tool`・`scope`・`id`・`kind`・`summary`・`created_by`・`created_at`・`state`・`web_path` をそろえています。違うのは次のところです: asagao の `scope` はワークスペースの gid、yugao は `owner/name`。asagao の `reason` (保留・失敗のわけ) にあたるものは無く、yugao は `why_not` (画面が開かないわけ) を出し、保留・失敗の変更は承認し直す画面として `awaiting_approval` で出ます。`fingerprint` はありません (承認の前の画面の指紋は git と GitHub の値を含み、ここでは決まらないため)。
 - `summary`・`created_by`・`why_not` は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。ほかの人の PR の題は GitHub から来た文です。HTML に出すときのエスケープは、外の画面で行ってください。
+
+## approval group (承認の組を作る)
+
+`yugao approval group --file <path|-> [--json]` は、承認待ちの画面を 1〜10 件まとめて 1 つの組にし、承認してほしい理由を付けます (MCP の `group_approvals` と同じ。[mcp.md](mcp.md#承認の組-group_approvals))。承認はしません。人が TUI のダッシュボード (4 承認待ち) か `yugao web` で組を見て、件を外したり、まとめて承認したりします。書き手は `agent:cli` です。
+
+```
+$ yugao approval group --file group.json
+組 grp_k3m9q2x7a4b5c6d7e8f9 を作りました (2 件、理由あり)。
+  [1] chg_ab12 respond_pr (req-7)
+  [2] chg_cd34 respond_pr (req-7)
+人が TUI のダッシュボード (4 承認待ち) か yugao web で承認します。
+```
+
+| 項目 | 振る舞い |
+|---|---|
+| `--file` | `group_approvals` の引数と同じ JSON (`{"items": [{"change", "kind", "group"}], "reason"}`。`repo` は無い)。`-` は標準入力。64 KiB まで。通常のファイルだけを読み、シンボリックリンク・FIFO・フォルダは断る。知らないキーと、後ろに続く JSON も断る |
+| `items` | 1〜10 件。`change` は `approval show` の `<change>` と同じ読み方、`kind` は `publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`。`group` は任意の印 (英数字と `.`・`_`・`-` の 64 字まで) で、同じ印の件は人が外すときに一緒に外れる |
+| `reason` | 任意。この承認をしてほしい理由だけ (計画の承認ではない)。500 文字・20 行まで、切らずに断る。制御文字は断り、見えない文字は `⟨U+202E⟩` の形で残す。あとから変えられない |
+| 断るとき | 開かない画面・同じ変更 2 回・ほかの組で同じ中身が待っている件は、何件目かを言って全体を断り、何も書かない。誤りの文は MCP と同じ (`items[1].kind: …`)。GitHub は読まない |
+| 終了コード | できたら 0。入力の形 (`--file` が無い・読めない・大きすぎる・JSON の形、件の数・`kind`・`group`・`reason`・同じ変更 2 回) は 2。画面が開かない・変更が見つからない・重なり・組が多すぎるは 1 |
+| `--json` | `{group_id, items: [{n, change_id, kind, group, web_path}], reason_kept, next_action}`。MCP の `group_approvals` と同じ形。`web_path` は登録したリポジトリ (bare の形でない) の件だけ |
+
+組は今の画面の中身に結ばれます。あとで中身を変えた件は組から外れます (`approval show` の組の `state` が `changed`)。確かな状態は `approval show --json` の `approval_group` で読みます。
 
 ## events (読むだけ)
 
@@ -535,7 +560,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `review refs` の引数の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
+| 2 | `review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
 | 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
 | 4 | `yugao tui --name` の名前の TUI がもう動いている (端末を取っていない) |
 

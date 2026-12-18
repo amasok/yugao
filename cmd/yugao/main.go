@@ -267,6 +267,7 @@ out of time.`,
 	root.AddCommand(cli.ApprovalCommand(openApproval(e)))
 	root.AddCommand(cli.ReposCommand(openRepos(e), stdioTerminal))
 	cli.AddApprovalList(root, openApprovalList(e))
+	cli.AddApprovalGroup(root, openServices(e))
 	root.AddCommand(cli.EventsCommandWithReviews(openEvents(e), openEventsReviews(e)))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
 	root.AddCommand(tuiCommand(e))
