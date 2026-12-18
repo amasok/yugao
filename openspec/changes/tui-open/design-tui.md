@@ -56,7 +56,7 @@
  │ ここは上限の値を設定から読むようにしました|                                    │
  └──────────────────────────────────────────────────────────────────────────────┘
 ───────────────────────────────────────────────────────────────────────────────────
- 開く先が届いた: acme/web#42 (ctrl+g)
+ 開く先が届いた: acme/web#42 (入力欄を閉じてから ctrl+g)
                                                    ctrl+s 保存 ・ esc 閉じる
 ```
 
@@ -80,7 +80,8 @@
 
 - 持つのは最後に届いた 1 つだけ (`c.arrived`)。新しく届けば置き換える。10 分たつと黙って捨てる (古い開く先に跳ばない)。
 - 印は下の行の右に出し、ほかの知らせに消されない。キーを取らない (y/N を出さない)。
-- `ctrl+g` (どの画面でも。新しいキー。今は使っていない) で移り、印を消す。書きかけがあるときの `ctrl+g` は移らず、「書きかけを閉じてから ctrl+g で移ります」を出す (入力欄の中の `ctrl+g` も同じ。入力欄の字にはしない)。
+- 入力欄の外では、`ctrl+g` (新しいキー。今は使っていない) で移り、印を消す。入力欄の外で書きかけがある (問い・絞り込みなど) ときの `ctrl+g` は移らず、「書きかけを閉じてから ctrl+g で移ります」を出す。
+- 入力欄の中の `ctrl+g` は横取りしない。今までどおり入力欄に渡す (#218 の `[keys]` で `input_save` などに設定されていれば、それが効く)。印は残り、入力欄を閉じたあとの `ctrl+g` で移れる。入力欄が開いている間は、印の文を「入力欄を閉じてから ctrl+g」の形 (`tRemoteHeldInput`・`tRemoteArrivedAgentInput`) にする。
 - `--approval` の印は「↪ 承認の確認画面が届いた (agent): <target> (ctrl+g)」。
 - TUI を終えると消える。保存しない。
 
@@ -102,6 +103,8 @@
 | `tRemoteAskApproval` | %s の承認の確認画面へ移りますか (y/N) | open the approval screen of %s? (y/N) |
 | `tRemoteArrivedAgent` | ↪ 開く先が届いた (agent): %s (ctrl+g) | ↪ the agent sent a place to open: %s (ctrl+g) |
 | `tRemoteArrivedAgentApproval` | ↪ 承認の確認画面が届いた (agent): %s (ctrl+g) | ↪ the agent sent an approval screen: %s (ctrl+g) |
+| `tRemoteHeldInput` | 開く先が届いた: %s (入力欄を閉じてから ctrl+g) | a place to open arrived: %s (close the input, then ctrl+g) |
+| `tRemoteArrivedAgentInput` | ↪ 開く先が届いた (agent): %s (入力欄を閉じてから ctrl+g) | ↪ the agent sent a place to open: %s (close the input, then ctrl+g) |
 | `tRemoteCloseFirst` | 書きかけを閉じてから ctrl+g で移ります | close what you are writing, then press ctrl+g |
 | `tRemoteQuiet` | 外から開きました (1 秒キーを受けません) | opened from outside (keys are ignored for a second) |
 | `tRemoteOpenedOutside` | 外 (yugao tui open・agent) から開きました | opened from outside (yugao tui open or an agent) |
