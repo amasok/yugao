@@ -15,7 +15,8 @@
 3. **`yugao tui --name <名前>`**: 起動のときに名前を付けられる。同じ名前の TUI が動いていれば、起動を断る (終了コード 2)。
 4. **`yugao tui open [--name <名前>] [--approval] [--json] <target>`**: `<target>` は `<owner/name>:<change>`・`<owner/name>#<番号>`。名指しがあればその名前の TUI へ、無ければ「開く先のリポジトリの中の TUI → リポジトリの外の TUI → 同じなら最後にキーが押されたもの」へ渡して、すぐ終わる。終了コードは 0 渡した・2 断られた・1 そのほか・3 受けられる TUI が無い (`not_running`)。`--json` は `{"v":1,"pid":…,"name":…,"scope":…,"state":"opened"|"held"}`。
 5. **受けた TUI**: 書きかけが無ければダッシュボードに戻って、起動時の `yugao tui <target>` と同じに開く (`H` でダッシュボードに戻れる)。書きかけがあれば移らず「開く先が届いた: <target>」を出し、最後の 1 つを持って、閉じたら「<target> へ移りますか (y/N)」と聞く。`--approval` は承認の確認画面まで開くだけで、承認は人がする。確認画面が開いてから 1 秒は `y` を受けない。
-6. **文書**: `docs/tui.md`・`docs/cli.md` と英語版。
+6. **MCP の道具 `open_in_tui`** (質問者の追加): `name` (要る)・`target`・`approval`。名前の TUI に届けるだけで、TUI は書きかけが無くても表示を移さず、人が y で移る。名前の TUI が無ければ `not_running`。承認・書き込みをしない。
+7. **文書**: `docs/tui.md`・`docs/cli.md`・`docs/mcp.md` と英語版。
 
 ## やらないこと
 
@@ -28,6 +29,6 @@
 
 ## 影響
 
-- 仕様: 新しい `tui-open`。
-- コード: 新しい `internal/localsock`・`internal/tuiopen`。`internal/webui` (土台を移すだけ)・`internal/tui` (受け口・保留・形の検査の移し)・`cmd/yugao` (`tui --name`・`tui open`)・`internal/wire` (待つフォルダと名前のロック)・`internal/archtest/rules_test.go` (新しいパッケージの層)。
+- 仕様: 新しい `tui-open`。`agent-interface` の道具の一覧 (change-refs の 27 に `open_in_tui` を足して 28) と、`open_in_tui` の要件。
+- コード: 新しい `internal/localsock`・`internal/tuiopen`。`internal/webui` (土台を移すだけ)・`internal/tui` (受け口・保留・形の検査の移し)・`cmd/yugao` (`tui --name`・`tui open`)・`internal/wire` (待つフォルダと名前のロック)・`internal/mcpserver` (`open_in_tui`)・`internal/archtest/rules_test.go` (新しいパッケージの層)。
 - store・マイグレーション・GitHub への問い合わせは変わらない。

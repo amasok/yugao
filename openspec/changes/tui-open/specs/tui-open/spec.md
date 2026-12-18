@@ -80,6 +80,18 @@
 - **WHEN** 変更の名前にエスケープ文字を含む `open` が届く
 - **THEN** TUI は `bad_target` で断り、画面にも下の行にも何も出さない
 
+### Requirement: だれから届いたかで移り方を分ける
+ソケットの `open` は `from` (`cli` か `agent`) を持ち、`yugao tui open` は `cli`、MCP の `open_in_tui` は `agent` を送る (MUST)。決めるのは送るコードの経路だけで、環境変数などから推さない。`agent` から届いたものは、書きかけが無くても表示を移さず、「開く先が届いた (agent): <target> へ移りますか (y/N)」と聞いて、人が `y` を押したときだけ移る。`open` の回数は `from` ごとに数える。
+根拠: Issue #217 (質問者の追加、tui-open の design.md 0 章・2.3、design-tui.md 3・5 章)
+
+#### Scenario: エージェントから届く
+- **WHEN** 書きかけの無い TUI に `from: "agent"` の `open` が届く
+- **THEN** 画面は移らず y/N を聞き、答えは `held`
+
+#### Scenario: エージェントが回数を使い切る
+- **WHEN** 1 分のうちに `from: "agent"` の `open` が 10 回届いたあと、`from: "cli"` の `open` が届く
+- **THEN** `cli` の `open` は断られずに渡る
+
 ### Requirement: `--approval` は確認の画面まで
 `--approval` で届いた開く先は、その変更の承認の確認画面まで開く (MUST)。承認 (鍵の確かめを含む) は人だけがする。ソケットから開いた確認の画面は、開いてから 1 秒たつまで承認のキー `y` を受けない。
 根拠: Issue #217 (合意の 5・6、tui-open の design-tui.md 3・6 章)

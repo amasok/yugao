@@ -1,6 +1,6 @@
 # 設計: 動いている `yugao tui` に開く先を渡す (`tui-open`)
 
-Issue #217。合意した案 (Issue のコメント) の 1〜6 をそのまま形にする。この文書は、ソケットの土台・`yugao tui --name`・`yugao tui open`・検査を書く。受けた TUI の動き (保留・y/N・`--approval`) は design-tui.md。
+Issue #217。合意した案 (Issue のコメント) の 1〜6 と、あとから足した MCP の道具 `open_in_tui` を形にする。この文書は、ソケットの土台・`yugao tui --name`・`yugao tui open`・`open_in_tui`・検査を書く。受けた TUI の動き (保留・y/N・`--approval`) は design-tui.md。
 
 ## 0. 決めたこと (合意の外で、設計で決めたもの)
 
@@ -13,6 +13,10 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 をそのまま�
 | `<target>` の形 | `<owner/name>:<change>` と `<owner/name>#<番号>` だけ。`<change>` 単独は断る | 呼ぶ側の作業フォルダと TUI の作業フォルダは別。どのリポジトリか決まらない |
 | 受けた TUI が答えるもの | `opened` (書きかけが無く、起動時と同じ開き方を始めた) か `held` (保留した)。見つからない・GitHub をまだ読めないは、TUI の下の行に出し、呼ぶ側には `opened` を返す | 起動時の開き方は、ダッシュボードの最初の読みや GitHub の一覧を待つことがある。呼ぶ側を待たせない (合意の「すぐ終わる」) |
 | 確認の画面にいるとき | 書きかけと同じに扱う (保留) | 確認の画面は選び (送るもの・レビュアー) を持ち、承認の途中 (鍵の確かめ) もある。移ると選びが消える |
+| だれから届いたか | 要求に `from` (`cli` か `agent`) を持たせる。`yugao tui open` は `cli` (人の操作)、MCP の `open_in_tui` は `agent`。決めるのは呼び出しの経路 (どのコードが送るか) だけで、環境変数などから推さない | 質問者の求め (asagao#297 の 3 と同じ)。hub は人の CLI で切り替えるので、CLI を人として扱わないと切り替わらなくなる |
+| `agent` から届いたとき | 書きかけが無くても移らない。いつも保留にし、人が y/N で移る (design-tui.md 5 章) | 人の画面をエージェントが勝手に動かさない |
+| `open_in_tui` の `name` | 要る (省けない) | エージェントは、人がどの TUI を見ているかを知らない。「最後にキーが押されたもの」で選ぶと、人が今使っている別の prj の TUI に届く。名前は hub (人) が付けて、エージェントに教える |
+| CLI を agent が使ったら | `yugao tui open` は `cli` として届く (移る) | 経路で決める約束による。できるのは表示を移すことだけで、承認・書き込みには届かない (4 章) |
 
 ## 1. ソケットの土台 `internal/localsock` (段階 1)
 
@@ -54,18 +58,18 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 をそのまま�
 → {"v":1,"op":"who","home":"<HomeMark>"}
 ← {"v":1,"pid":4242,"name":"prj-security","inside":false,"scope":"","last":1766012345678}
 
-→ {"v":1,"op":"open","home":"<HomeMark>","target":"acme/api:add-limiter","approval":true}
+→ {"v":1,"op":"open","home":"<HomeMark>","from":"cli","target":"acme/api:add-limiter","approval":true}
 ← {"v":1,"state":"opened"}      または {"v":1,"state":"held"}
 ← {"v":1,"error":"not_registered","message":"…"}
 ```
 
 - `who`: TUI の pid・名前 (無ければ `""`)・リポジトリの中で起動したか (`inside`)・その `scope` (登録の `owner/name`。外か、まだ読めていなければ `""`)・最後にキーが押された時刻 (unix ミリ秒。まだ無ければ起動の時刻)。
-- `open`: TUI のモデルに渡し、2 秒まで答えを待つ (design-tui.md 1 章)。待ちきれなければ `busy`。
+- `open`: `from` は `cli` か `agent` (要る。ほかは `bad_request`)。TUI のモデルに渡し、2 秒まで答えを待つ (design-tui.md 1 章)。待ちきれなければ `busy`。
 - 受ける側の検査 (順に。どれかで断ったら、それより先を読まない):
   1. 相手の uid が自分 (`localsock.ReadLine`)。違えば何も答えずに閉じる。
   2. 2 秒・1 KiB・改行で終わる 1 行。`DisallowUnknownFields`・`v` は 1・`op` は `who` か `open`。`who` に `target`・`approval` があれば断る。違えば `bad_request`。
   3. `home` が自分の `HomeMark` と同じ。違えば `other_home`、無ければ `old_opener` (web と同じ)。
-  4. 回数: `open` は 1 分に 10 回、`who` は 1 分に 60 回まで (TUI ごと。呼び手は区別できないので全部まとめて)。超えれば `busy`。
+  4. 回数: `open` は `from` ごとに 1 分に 10 回、`who` は 1 分に 60 回まで (TUI ごと。同じ `from` の呼び手どうしは区別できないのでまとめて)。`from` で分けるのは、エージェントが回数を使い切って hub の切り替えを止めないため。超えれば `busy`。
   5. `open` の `target` は 300 バイトまで、形は TUI の側で確かめ直す (`tui.ParseTarget`、design-tui.md 2 章)。
 - 同時に 4 つまで (web と同じ)。それより多いつなぎはすぐ閉じる。
 - 答えは 4 KiB まで。断る文 (`message`) に、届いた `target` を入れない (決まった文だけ)。
@@ -73,7 +77,7 @@ Issue #217。合意した案 (Issue のコメント) の 1〜6 をそのまま�
 ### 2.4 プロセスの組み方
 
 - `internal/tuiopen` (新、adapter): 受ける側 `Serve(ctx, dir, Desk) (*Server, error)` と、呼ぶ側 `Who`・`Open`・`Choose`。`localsock` だけを使い、`tui` を import しない。
-- `Desk` は `tui` に置く値 (`tui.Remote`) が満たす interface: `Who() (inside bool, scope string, last time.Time)` と `Deliver(target string, approval bool) (state, code string)`。pid と名前は `cmd/yugao` が `Serve` に渡す。
+- `Desk` は `tui` に置く値 (`tui.Remote`) が満たす interface: `Who() (inside bool, scope string, last time.Time)` と `Deliver(target string, approval bool, fromAgent bool) (state, code string)`。pid と名前は `cmd/yugao` が `Serve` に渡す。
 - `cmd/yugao` (`runTUIEnv`・`runCross`) が `wire.TUIRunDirs` → 名前のロック → `tuiopen.Serve` → `tui.CrossOptions.Remote` の順に組む。
 
 ## 3. `yugao tui open` (段階 2)
@@ -106,13 +110,27 @@ yugao tui open --approval --json acme/api:add-limiter
 
 - 断るときの文は、`yugao tui open` 側で決まった文にする。TUI から来た `message` は termsafe を通して 200 字までで、`code` は `[a-z_]` の 32 字まで (`webui.answerError` と同じ確かめ)。
 
-## 4. 守り (段階 1〜3 の全部で)
+## 4. MCP の道具 `open_in_tui` (段階 3)
+
+```json
+{"name": "prj-security", "target": "acme/api:add-limiter", "approval": true}
+```
+
+- 引数: `name` (要る。0 章の形)・`target` (要る。`yugao tui open` と同じ形、`tui.ParseRemoteTarget`)・`approval` (省けば false)。`[mcp] repos` があれば、ほかの道具と同じく `repo` も付く。
+- `target` の `owner/name` は、サーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の登録の `scope` と同じでなければ断る。`scope` が決まらない (登録が無い・重なる) ときも断る (`open_approval_page` と同じ)。エージェントに、扱ってよいリポジトリの外を開かせない。
+- 選び方: 名指しだけ (3 章の 3)。その名前の TUI が無ければ、ほかの TUI に届けず `not_running` を返す。要求の `from` は `agent`。
+- 結果: `{"v":1,"pid":…,"name":…,"scope":…,"state":"held"}` (`yugao tui open --json` と同じ形。`agent` からは TUI がいつも保留にするので `state` は `held`)。断ったときは道具のエラーで `<code>: <文>` (コードは 3.1 と同じ)。
+- 承認・書き込みをしない。書き込みの回数に数えない。回数は TUI の側の `agent` の 1 分 10 回だけ。
+- 書き手 (`agent:mcp:<クライアント>`) は使わない (store に書かない)。
+- 道具の説明: 「人が見ている yugao tui に開く先を届けるだけ。表示は移さず、人が y で移る。承認はできない。name は人に聞く」。
+
+## 5. 守り (段階 1〜3 の全部で)
 
 | 脅威 | 守り |
 |---|---|
 | ほかのユーザーが TUI を動かす | フォルダは 0700 で自分のもの (リンクでない)、ソケットは 0600。つないだら読む前に相手の uid を確かめる。呼ぶ側も、TUI の uid を確かめてから送る |
 | ほかの設定フォルダの yugao (テスト・別の環境) から渡される | `HomeMark` が同じでなければ断る |
-| 同じユーザーのほかのプロセス (agent など) が開く先を送る | できるのは「表示を移す」だけ。承認・書き込み・送り出し・取り込み (`fetch`)・ほかの人の PR を取ってくることはしない (起動時と同じく、ほかの人の PR は確かめの 1 行で止まり、`y` は人が押す)。`--approval` は確認の画面を開くだけで、`y` は画面が開いてから 1 秒たつまで受けない (design-tui.md 3 章)。1 分に 10 回まで |
+| 同じユーザーのほかのプロセス (agent など) が開く先を送る | MCP からは表示を移さず届けるだけ (人が y で移る)。CLI からでも、できるのは「表示を移す」だけ。承認・書き込み・送り出し・取り込み (`fetch`)・ほかの人の PR を取ってくることはしない (起動時と同じく、ほかの人の PR は確かめの 1 行で止まり、`y` は人が押す)。`--approval` は確認の画面を開くだけで、`y` は画面が開いてから 1 秒たつまで受けない (design-tui.md 6 章)。1 分に 10 回まで |
 | 大きい・遅い・壊れた要求 | 1 行 1 KiB・2 秒・知らないキーを断る・`target` 300 バイト・同時 4 つ |
 | `target` に仕込まれた字 (制御文字・向きを変える字・パス) | TUI の側で `ParseTarget` (今の `parseTUITarget` と同じ形: `scope` は `ValidScope`、番号は 1〜2147483647、変更の名前は termsafe を通しても変わらない・空白なし・`-` で始まらない・255 バイト) を通す。変更の名前は store の中を名前で探すだけで、git・パス・SQL の文に渡さない。画面に出すときは `termsafe.Clip` で 80 字 |
 | 登録していないリポジトリ | 開けるのは登録したリポジトリだけ (`startKey` が `""` なら `not_registered`) |

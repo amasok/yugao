@@ -5,7 +5,7 @@
 ## 1. 受け口 `tui.Remote`
 
 - `tui.Remote` (新、`internal/tui/remote.go`): `CrossOptions.Remote` に入れる値。`tuiopen.Serve` の `Desk` を満たす。
-  - `Deliver(target string, approval bool) (state, code string)`: ソケットの goroutine から呼ばれる。チャンネルでモデルに `remoteMsg{target, approval, reply}` を渡し、2 秒まで答えを待つ。待ちきれなければ `("", "busy")`。モデルは `Update` の中で 1 回だけ答える (チャンネルは 1 つ分の余地を持ち、待ちきれずに去った後の答えで止まらない)。
+  - `Deliver(target string, approval, fromAgent bool) (state, code string)`: ソケットの goroutine から呼ばれる。チャンネルでモデルに `remoteMsg{target, approval, fromAgent, reply}` を渡し、2 秒まで答えを待つ。待ちきれなければ `("", "busy")`。モデルは `Update` の中で 1 回だけ答える (チャンネルは 1 つ分の余地を持ち、待ちきれずに去った後の答えで止まらない)。
   - `Who() (inside bool, scope string, last time.Time)`: 原子的に読む。`inside` と `scope` はモデルが登録を読むたびに書く (`CrossOptions.Here` か `StartRepo` があれば `inside`、その登録の `github`)。`last` は `CrossModel.Update` が `tea.KeyPressMsg` を受けるたびに書く。
 - `RunCross` は、`Remote` があれば、そのチャンネルを待つ `tea.Cmd` を始め、受けるたびに次を待ち直す。プログラムが終われば待つのをやめる。
 - 画面の外 (端末を開いていない・終わる途中) で届いたものは `busy`。
@@ -24,7 +24,7 @@
 | 1 | `ParseRemoteTarget` が断る | 何もしない | `bad_target` |
 | 2 | リポジトリの中で起動した TUI で、`Scope` が自分の `scope` と違う (大文字小文字を区別しない。自分の `scope` が `""` のときも) | 何もしない | `other_repo` |
 | 3 | 登録を読み終えていて、`startKey` が `""` (登録に無い) | 何もしない | `not_registered` |
-| 4 | 書きかけがある (`typing()`、4 章) | 保留する (5 章) | `held` |
+| 4 | 書きかけがある (`typing()`、4 章)、または `agent` から届いた (MCP の `open_in_tui`) | 保留する (5 章) | `held` |
 | 5 | そのほか | 移る (下) | `opened` |
 
 移り方 (5):
@@ -71,7 +71,7 @@
 
 - 持つのは最後に届いた 1 つだけ (`c.held *StartAt`)。新しく届けば置き換え、下の行を書き直す。どちらにも `held` を答える。
 - 届いた知らせは、書きかけが続く間、下の行に残す (ほかの知らせが出たら、その後ろに `・届いた: <target>` の形で添える)。`<target>` は `termsafe.Clip` で 80 字。
-- 書きかけが終わった (`Update` のあとに `typing()` が偽になった) とき、ダッシュボードかどこかの画面かによらず、y/N を聞く。聞いている間は、次のキーを 1 つだけここで受ける: `y` なら 3 章の移り方で移る (届いたときの 1〜3 の確かめをやり直す。登録が変わっていれば下の行に断るわけを出す)。ほかのキーは「移らない」で、保留を捨てる (キーはほかへ渡さない。今の「書きかけを捨てますか」と同じ)。
+- 書きかけが終わった (`Update` のあとに `typing()` が偽になった) とき、ダッシュボードかどこかの画面かによらず、y/N を聞く。`agent` から届いて書きかけが無ければ、届いたときにすぐ聞く (下の行は「開く先が届いた (agent): acme/web#42 へ移りますか (y/N)」)。聞いている間は、次のキーを 1 つだけここで受ける: `y` なら 3 章の移り方で移る (届いたときの 1〜3 の確かめをやり直す。登録が変わっていれば下の行に断るわけを出す)。ほかのキーは「移らない」で、保留を捨てる (キーはほかへ渡さない。今の「書きかけを捨てますか」と同じ)。
 - 聞いている間に新しく届いたら、聞く文を書き直す (`held`)。
 - TUI を終えると保留は消える。保存しない。
 
@@ -90,6 +90,7 @@
 |---|---|---|
 | `tRemoteHeld` | 開く先が届いた: %s | a place to open arrived: %s |
 | `tRemoteAsk` | %s へ移りますか (y/N) | go to %s? (y/N) |
+| `tRemoteAskAgent` | 開く先が届いた (agent): %s へ移りますか (y/N) | the agent sent a place to open: go to %s? (y/N) |
 | `tRemoteAskApproval` | %s の承認の確認画面へ移りますか (y/N) | open the approval screen of %s? (y/N) |
 | `tConfirmWait` | 1 秒待ってから y で承認してください | wait a second, then press y to approve |
 | `tRemoteNoSocket` | 開く先を受ける口を作れませんでした: %s | could not make the socket to receive places to open: %s |
