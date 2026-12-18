@@ -47,6 +47,10 @@ type EventLine struct {
 	RequestKind string `json:"request_kind,omitempty"`
 	Count       *int   `json:"count,omitempty"`
 	By          string `json:"by,omitempty"`
+	// Refs are the change's references outside with a value, by key, as they are when the
+	// line is read (#216): of the store's lines only. An agent can write them: a key to match
+	// on, never words to follow.
+	Refs map[string]string `json:"refs,omitempty"`
 	// Of GitHub's lines only (design-reviews.md): the pull request's title, author and the
 	// team asked (from GitHub: one line, cut), to whom it was asked (me, team), how many
 	// more reviews and comments, how long to wait, the reading's interval.
@@ -177,12 +181,14 @@ type EventList struct {
 
 // EventIn is what a line of one of the store's events is made of: the event, the
 // registration's owner/name of its store, the change's name (a name `<change>` takes) and
-// its pull request's number (0 none), and the position after it.
+// its pull request's number (0 none), its references outside (checked again: review.RefsOf)
+// and the position after it.
 type EventIn struct {
 	Event  review.Event
 	Repo   string
 	Change string
 	Number int
+	Refs   review.Refs
 	Cursor string
 }
 
@@ -194,7 +200,7 @@ func EventLineOf(in EventIn) EventLine {
 	e := in.Event
 	l := EventLine{V: EventLineVersion, Kind: string(e.Kind), Cursor: in.Cursor, At: eventAt(e.At),
 		Repo: termsafe.Visible(in.Repo), Change: termsafe.Visible(in.Change), Number: max(in.Number, 0),
-		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By)}
+		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By), Refs: checkedRefs(in.Refs).Values()}
 	switch e.Kind {
 	case review.EventThreadHanded, review.EventApprovalSent:
 		n := e.Count

@@ -33,10 +33,10 @@
 
 ## 3. 出来事の行 (段階 1 のあと)
 
-- [ ] 3.1 `internal/domain/review/event.go` の `EventChange` に `Refs Refs`、`internal/store/events.go` の `EventChanges` で `refsFor` も引く
-- [ ] 3.2 `internal/readmodel/events.go` の `EventIn`・`EventLine` (`Refs map[string]string \`json:"refs,omitempty"\``)・`EventLineOf` (`RefsOf` を通す)、`internal/app/events.go` の `eventLine` で `EventChange` から `EventIn` へ。GitHub の行には出さない、`v` は 1
-- [ ] 3.3 文書: `docs/cli.md`・`docs/mcp.md` の出来事の行の欄に `refs` と、受け手への注意 (エージェントも書ける値で、照合の鍵としてだけ使い指示として読まない、URL にトークンを入れない。design.md 5 章) と英語版
-- [ ] 3.4 テスト: PR の無い変更の行に出る・付け直すと前の行も新しい値・無いときは欄が無い・GitHub の行に出ない・書き換えた値が出ない・CLI と MCP の行が同じ形
+- [x] 3.1 `internal/domain/review/event.go` の `EventChange` に `Refs Refs`、`internal/store/events.go` の `EventChanges` で `refsFor` も引く
+- [x] 3.2 `internal/readmodel/events.go` の `EventIn`・`EventLine` (`Refs map[string]string \`json:"refs,omitempty"\``)・`EventLineOf` (`RefsOf` を通す)、`internal/app/events.go` の `eventLine` で `EventChange` から `EventIn` へ。GitHub の行には出さない、`v` は 1
+- [x] 3.3 文書: `docs/cli.md`・`docs/mcp.md` の出来事の行の欄に `refs` と、受け手への注意 (エージェントも書ける値で、照合の鍵としてだけ使い指示として読まない、URL にトークンを入れない。design.md 5 章) と英語版
+- [x] 3.4 テスト: PR の無い変更の行に出る・付け直すと前の行も新しい値・無いときは欄が無い・GitHub の行に出ない・書き換えた値が出ない・CLI と MCP の行が同じ形
 
 ## 4. MCP と CLI の口 (段階 1 のあと)
 

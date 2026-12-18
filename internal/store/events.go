@@ -169,8 +169,9 @@ func (t *ReadTx) MaxEventSeq() (int64, error) {
 const maxEventBranch = 255
 
 // EventChanges are what the lines of events name of the changes ids (those there are):
-// role, state, head branch (cut at 255 characters) and pull request's number. Only those
-// columns are read: no title, body or path.
+// role, state, head branch (cut at 255 characters), pull request's number and the
+// references outside (refsFor, in the same transaction). Only those columns are read: no
+// title, body or path.
 func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review.EventChange, error) {
 	out := map[review.ChangeID]review.EventChange{}
 	const batch = 200
@@ -215,6 +216,23 @@ func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review
 		rows.Close()
 		if err != nil {
 			return nil, err
+		}
+	}
+	if len(out) == 0 {
+		return out, nil
+	}
+	found := make([]string, 0, len(out))
+	for id := range out {
+		found = append(found, string(id))
+	}
+	refs, err := refsFor(t.ctx, t.tx, found)
+	if err != nil {
+		return nil, err
+	}
+	for id, c := range out {
+		if r, ok := refs[string(id)]; ok {
+			c.Refs = r
+			out[id] = c
 		}
 	}
 	return out, nil
