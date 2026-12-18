@@ -2,6 +2,7 @@ package wire
 
 import (
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -34,7 +35,7 @@ func TestAttackApprovalShowRewrittenGroups(t *testing.T) {
 	exec(`PRAGMA ignore_check_constraints = ON`)
 	item := func(g, kind string, n int, label string) string {
 		return `INSERT INTO approval_group_items (group_id, n, change_id, kind, digest, head_oid, label) VALUES
-  ('` + g + `', ` + itoa(n) + `, '` + f.change + `', '` + kind + `', '` + dig + `', '` + head + `', ` + label + `)`
+  ('` + g + `', ` + strconv.Itoa(n) + `, '` + f.change + `', '` + kind + `', '` + dig + `', '` + head + `', ` + label + `)`
 	}
 	// The newest group is a user's: not an agent's, so it is not shown, and the screen is in none.
 	exec(`INSERT INTO approval_groups (id, reason, created_by, created_at) VALUES
