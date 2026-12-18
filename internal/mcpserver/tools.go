@@ -212,7 +212,7 @@ type FinishRequestInput struct {
 type SetRefsInput struct {
 	RepoArg
 	Change string            `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
-	Refs   map[string]string `json:"refs" jsonschema:"付ける参照 {キー: 値} (1〜16 個)。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白と制御文字の無い 200 字まで (URL も可)。値 \"\" はそのキーを外す。欄の無いキーは触らない"`
+	Refs   map[string]string `json:"refs" jsonschema:"付ける参照 {キー: 値} (1〜16 個)。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は % で符号化。URL も可)。値 \"\" はそのキーを外す。欄の無いキーは触らない"`
 }
 
 // fixInputSchema bounds refs (design.md 7.1): up to MaxRefEdits keys in the schema; the
@@ -424,7 +424,7 @@ func (s *Server) addTools(srv *mcp.Server) {
 	s.addEvents(srv)
 	addTool(s, srv, &mcp.Tool{Name: "set_change_refs", Annotations: write,
 		Description: "変更に外の参照 (照合の鍵。例: prj=prj-security、asana=https://app.asana.com/0/1/2) を付ける・外す。GitHub には送らない。" +
-			"refs は {キー: 値} の 1〜16 個。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白と制御文字の無い 200 字まで (URL も可。URL にトークンを入れない)。" +
+			"refs は {キー: 値} の 1〜16 個。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は % で符号化。URL も可。URL にトークンを入れない)。" +
 			"値 \"\" はそのキーを外し、refs に無いキーは触らない。1 つの変更に 8 つまで。" +
 			"refs_by が user のキー (ユーザーが付けた・空にしたもの) は変えられず、呼び出し全体を断る (同じ値なら何もしない)。どれか 1 つが断られると、何も書かない。" +
 			"閉じた変更・ほかの人の PR の変更にも付く。返すのは {change} (refs・refs_by つき)。"},

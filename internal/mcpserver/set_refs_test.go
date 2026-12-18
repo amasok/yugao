@@ -1,10 +1,14 @@
 package mcpserver
 
 import (
+	"context"
 	"fmt"
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -54,9 +58,24 @@ func TestSetChangeRefs(t *testing.T) {
 	if !res.IsError || !strings.Contains(text(res), "aa") || strings.Contains(text(res), "two words") || strings.Contains(text(res), "zz") {
 		t.Errorf("bad values = %s", text(res))
 	}
+	// The user's key and the key the user cleared are refused each with its own error.
+	if _, err := f.user.Review.SetRefs(context.Background(), actor.UserTUI, id, review.RefsInput{
+		{Key: "mine", Op: review.RefSet, Value: "u"}, {Key: "gone", Op: review.RefUnset}}); err != nil {
+		t.Fatal(err)
+	}
+	set := i18n.Message(i18n.Ja, review.ErrRefUserSet)
+	cleared := i18n.Message(i18n.Ja, review.ErrRefUserCleared)
+	res = call(t, f.cs, "set_change_refs", map[string]any{"change": id, "refs": map[string]any{"mine": "a"}}, nil)
+	if !res.IsError || !strings.Contains(text(res), set) || strings.Contains(text(res), cleared) {
+		t.Errorf("the user's key = %s", text(res))
+	}
+	res = call(t, f.cs, "set_change_refs", map[string]any{"change": id, "refs": map[string]any{"gone": "a"}}, nil)
+	if !res.IsError || !strings.Contains(text(res), cleared) || strings.Contains(text(res), set) {
+		t.Errorf("the user's cleared key = %s", text(res))
+	}
 	var after readmodel.RefsResult
 	mustCall(t, f.cs, "set_change_refs", map[string]any{"change": id, "refs": map[string]any{"k00": ""}}, &after)
-	if after.Change.ID != id || after.Change.Refs != nil || after.Change.RefsBy != nil {
+	if after.Change.ID != id || after.Change.Refs["mine"] != "u" || len(after.Change.Refs) != 1 || after.Change.RefsBy["gone"] != "user" {
 		t.Errorf("taken away = %+v", after.Change)
 	}
 }

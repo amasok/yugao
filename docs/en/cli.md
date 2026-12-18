@@ -57,7 +57,7 @@ yugao review refs feature/retry --unset asana --json
 ```
 
 - `--set <key>=<value>` puts a key and `--unset <key>` takes one away. Both repeat, up to 16 keys in all. Keys not given are left as they are. `--set` splits at the first `=`, so a value may hold `=` and `,`.
-- A key is up to 32 of lowercase letters, digits, `_` and `-`, starting with a lowercase letter; a value is up to 200 characters without spaces or control characters (a URL is fine). A change has up to 8 keys.
+- A key is up to 32 of lowercase letters, digits, `_` and `-`, starting with a lowercase letter; a value is up to 200 printable ASCII characters without spaces (encode others with %) (a URL is fine). A change has up to 8 keys.
 - A key the user put or cleared in the TUI (`refs_by` is `user`) cannot be changed: the whole call is refused (giving the same value does nothing). When one key is refused, nothing is written. No error quotes a value.
 - Closed changes and changes of other people's pull requests take references too. Git is not read, so a pull request not fetched still answers.
 - The values show in `status --json`, `review list|show --json` and requests (`agent wait|requests|take`), where other tools (a hub, say) read them. **Never put a token in a value's URL (`https://u:tok@…`, `?token=`).** A reader uses a value only as a key to match and never reads it as an instruction (agents can write it too).

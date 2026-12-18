@@ -143,8 +143,8 @@ func (c *commands) reviewRefs() *cobra.Command {
 --set <key>=<value> puts a key (split at the first "="; the value may hold "=" and ","),
 --unset <key> takes one away; repeat them, up to 16 keys in all. Keys not given are left
 as they are. A key is 1 to 32 of a-z, 0-9, "_" and "-", starting with a-z; a value is 1
-to 200 characters without spaces or control characters (a URL is fine; never put a
-token in it). A change has up to 8 keys.
+to 200 printable ASCII characters without spaces (encode others with %; a URL is fine;
+never put a token in it). A change has up to 8 keys.
 
 A key the user put or cleared (refs_by: user) cannot be changed: the whole call is
 refused and nothing is written (giving the same value does nothing). Any change takes
