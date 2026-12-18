@@ -15,11 +15,11 @@
 
 ## 1b. 中身の指紋と組の操作 (段階 1a のあと)
 
-- [ ] 1b.1 `internal/app/group_digest.go` (新): `GroupDigest(ctx, tx ReadTx, git GroupGit, c review.Change, kind string) (string, error)` と `GroupGit` (head の枝の oid を読むだけのポート。`PublishGit` の一部) (design-store.md 2 章の表)。種類ごとの材料は、`Publish.Prepare`・`PrepareRespond`・`PrepareMerge`・`PrepareReview`・`PrepareEdit`・`link_approve.go` が既定の値に読む store の行と比べて決める
-- [ ] 1b.2 `internal/domain/actor/actor.go`: `OpGroupApprovals` (`KindAgent` だけ)・`OpExcludeGroupItem`・`OpDiscardGroup` (`KindUser` だけ。`user:tui`・`user:web`) を表と `allOps` に足す。`actor_test.go` の表
-- [ ] 1b.3 `internal/app/groups.go` (新): `Groups` (store・`GroupGit`・時計・`Review`・`Sync` の案を捨てる部分を持つ)。`Create(ctx, by, in GroupInput)` (design-store.md 3.2: store の段の判じ、Tx の中で指紋・重なり・2 のあとの承認・片付け・上限)、`Exclude`・`Restore` (同じ label を一緒に、`rev`)、`Discard` (`waiting` の件の案だけ、`rev`。`Review.DiscardEdit`・`Sync.DiscardLinkProposal`・`Review.DiscardReviewProposal` の中身を Tx の中で呼べる関数に分ける)、`Screen(ctx, id) (readmodel.GroupScreen, error)` (design-approve.md 1 章の状態、承認に入る件と入らないわけ)。`approval_show.go` の画面の組の状態を中身の指紋で判じる
-- [ ] 1b.4 `internal/app/agent.go`: `AgentReview` に `GroupApprovals` (`Review` が `Groups` を持つ形にし、`internal/wire` で渡す)。`archtest/agentface_test.go` の面の固定
-- [ ] 1b.5 テスト: 指紋 (種類ごとに材料を 1 つずつ変えると変わる、同じ中身で同じ、時刻・viewer・GitHub の PR の状態だけでは変わらない)、作る (3 件・1 件・理由なし、開かない件で何も書かない、形の誤りの表、同じ変更 2 回、重なり、生きている組 50 と片付け 7 日・30 日、作る途中で承認が入ったとき、GitHub の偽に読みが届かない)、外す・戻すの label と `rev`、捨てる (`waiting` の案だけ消え `changed` の案と下書きが残る、`rev` 違いで何もしない)、actor の表 (エージェントは外せない・人は作れない)
+- [x] 1b.1 `internal/app/group_digest.go` (新): `GroupDigest(ctx, tx ReadTx, git GroupGit, c review.Change, kind string) (string, error)` と `GroupGit` (head の枝の oid を読むだけのポート。`PublishGit` の一部) (design-store.md 2 章の表)。種類ごとの材料は、`Publish.Prepare`・`PrepareRespond`・`PrepareMerge`・`PrepareReview`・`PrepareEdit`・`link_approve.go` が既定の値に読む store の行と比べて決める
+- [x] 1b.2 `internal/domain/actor/actor.go`: `OpGroupApprovals` (`KindAgent` だけ)・`OpExcludeGroupItem`・`OpDiscardGroup` (`KindUser` だけ。`user:tui`・`user:web`) を表と `allOps` に足す。`actor_test.go` の表
+- [x] 1b.3 `internal/app/groups.go` (新): `Groups` (store・`GroupGit`・時計・`Review`・`Sync` の案を捨てる部分を持つ)。`Create(ctx, by, in GroupInput)` (design-store.md 3.2: store の段の判じ、Tx の中で指紋・重なり・2 のあとの承認・片付け・上限)、`Exclude`・`Restore` (同じ label を一緒に、`rev`)、`Discard` (`waiting` の件の案だけ、`rev`。`Review.DiscardEdit`・`Sync.DiscardLinkProposal`・`Review.DiscardReviewProposal` の中身を Tx の中で呼べる関数に分ける)、`Screen(ctx, id) (readmodel.GroupScreen, error)` (design-approve.md 1 章の状態、承認に入る件と入らないわけ)。`approval_show.go` の画面の組の状態を中身の指紋で判じる
+- [x] 1b.4 `internal/app/agent.go`: `AgentReview` に `GroupApprovals` (`Review` が `Groups` を持つ形にし、`internal/wire` で渡す)。`archtest/agentface_test.go` の面の固定
+- [x] 1b.5 テスト: 指紋 (種類ごとに材料を 1 つずつ変えると変わる、同じ中身で同じ、時刻・viewer・GitHub の PR の状態だけでは変わらない)、作る (3 件・1 件・理由なし、開かない件で何も書かない、形の誤りの表、同じ変更 2 回、重なり、生きている組 50 と片付け 7 日・30 日、作る途中で承認が入ったとき、GitHub の偽に読みが届かない)、外す・戻すの label と `rev`、捨てる (`waiting` の案だけ消え `changed` の案と下書きが残る、`rev` 違いで何もしない)、actor の表 (エージェントは外せない・人は作れない)
 
 ## 1c. 承認 (段階 1b のあと)
 

@@ -1,6 +1,7 @@
 package app
 
 import (
+	"context"
 	"errors"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -126,11 +127,12 @@ func storeGates(tx ReadTx, c review.Change, metaRepo string) ([]gate, error) {
 
 // screenGroups puts in each of screens of change c the group it waits in (design-ui.md
 // 4.2): of the groups not discarded, the newest with an item of the screen's kind that is
-// neither excluded nor approved. The screen's own item is judged on c (its head as the
-// screen reads it) and whether the screen opens; the other items on the store, as the list
-// judges them (the contents' digest is compared from stage 1b). metaRepo is repo_meta's
-// owner/name.
-func screenGroups(tx ReadTx, c review.Change, metaRepo string, screens []readmodel.ApprovalScreenIn) error {
+// neither excluded nor approved. The screen's own item is judged on c and whether the
+// screen opens; the other items on the store's gates; each on its contents' digest
+// (design-approve.md 1 章, read with git). metaRepo is repo_meta's owner/name.
+func screenGroups(ctx context.Context, tx ReadTx, git GroupGit, c review.Change, metaRepo string,
+	screens []readmodel.ApprovalScreenIn) error {
+	same := digestSame(ctx, tx, git)
 	live, err := tx.LiveGroupItemsFor(c.ID)
 	if err != nil || len(live) == 0 {
 		return err
@@ -169,14 +171,14 @@ func screenGroups(tx ReadTx, c review.Change, metaRepo string, screens []readmod
 			var st review.GroupItemState
 			if it.Change == c.ID && it.Kind == in.Kind {
 				s := groupItemSeen{excluded: it.Excluded(), approved: it.Approved(), linkKind: it.Kind == readmodel.ScreenLink,
-					live: liveChange(string(c.State), string(c.Role)), headSame: it.HeadOID == c.HeadOID,
+					live: liveChange(string(c.State), string(c.Role)), headSame: same(c, it),
 					judged: true, screen: true}
 				if len(in.WhyNot) > 0 {
 					s.why = errScreenClosed
 				}
 				st = groupItemState(s)
 				out.State = st
-			} else if st, err = otherItemState(tx, it, metaRepo, others); err != nil {
+			} else if st, err = otherItemState(tx, it, metaRepo, others, same); err != nil {
 				return err
 			}
 			out.Items = append(out.Items, groupItemIn(it, st))
@@ -197,9 +199,18 @@ type otherSeen struct {
 	found bool
 }
 
-// otherItemState is item it's state judged on the store, its change read in tx once
-// (others keeps what was read).
-func otherItemState(tx ReadTx, it review.GroupItem, metaRepo string, others map[review.ChangeID]otherSeen) (review.GroupItemState, error) {
+// sameContents reports whether change c's contents are still those item it was made with.
+type sameContents func(c review.Change, it review.GroupItem) bool
+
+// digestSame is sameContents on the contents' digest read in tx and from git.
+func digestSame(ctx context.Context, tx ReadTx, git GroupGit) sameContents {
+	return func(c review.Change, it review.GroupItem) bool { return groupDigestSame(ctx, tx, git, c, it) }
+}
+
+// otherItemState is item it's state judged on the store's gates and same, its change read
+// in tx once (others keeps what was read).
+func otherItemState(tx ReadTx, it review.GroupItem, metaRepo string, others map[review.ChangeID]otherSeen,
+	same sameContents) (review.GroupItemState, error) {
 	o, ok := others[it.Change]
 	if !ok {
 		c, err := tx.Change(it.Change)
@@ -216,7 +227,11 @@ func otherItemState(tx ReadTx, it review.GroupItem, metaRepo string, others map[
 		others[it.Change] = o
 	}
 	s := groupItemSeen{excluded: it.Excluded(), approved: it.Approved(), linkKind: it.Kind == readmodel.ScreenLink,
-		live: o.found && liveChange(string(o.c.State), string(o.c.Role)), headSame: o.found && it.HeadOID == o.c.HeadOID}
+		live: o.found && liveChange(string(o.c.State), string(o.c.Role))}
+	// The digest is read only when it may tell (an item waiting on a live change).
+	if s.live && !s.excluded && !s.approved {
+		s.headSame = same(o.c, it)
+	}
 	s.seenGate(o.gates, o.found, it.Kind)
 	if it.Approved() && it.ApprovalID != "" {
 		ops, err := tx.OpsOfApproval(it.ApprovalID)

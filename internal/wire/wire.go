@@ -29,8 +29,11 @@ import (
 
 // Services are the use cases of one repository, on its open store.
 type Services struct {
-	Review  *app.Review
-	Query   *app.Query
+	Review *app.Review
+	Query  *app.Query
+	// Groups are an agent's groups of approvals (#213): the user's screens read, exclude,
+	// restore and discard them; the agents make them through Review.
+	Groups  *app.Groups
 	Publish *app.Publish // nil for the MCP server
 	Sync    *app.Sync
 	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
@@ -343,9 +346,13 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	}
 	rv, q := app.New(sa, repo, app.SystemClock{}, verify)
 	rv.WithFixTrees(repo)
+	// An agent's groups of approvals (#213): made by the agents through Review, excluded,
+	// restored, discarded and read by the user's screens through Groups.
+	groups := app.NewGroups(sa, repo, app.SystemClock{})
+	rv.WithGroups(groups)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
-	s := &Services{Review: rv, Query: q, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
+	s := &Services{Review: rv, Query: q, Groups: groups, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
 	if repo.Bare() {
 		if remote, err := repo.DefaultRemote(ctx); err == nil && repo.LocalBase(ctx, remote) {
 			s.localBase = remote

@@ -326,6 +326,8 @@ type Review struct {
 	prLock SendLock
 	// fix makes and checks the fixes' worktrees (@f; nil: a fix is refused).
 	fix FixGit
+	// groups makes an agent's groups of approvals (#213; nil: refused).
+	groups *Groups
 }
 
 // WithPRRefs makes closing another person's pull request remove its refs with g, holding

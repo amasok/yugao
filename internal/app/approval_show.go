@@ -185,7 +185,7 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 		if err != nil {
 			return err
 		}
-		if err := screenGroups(tx, hp.on(c), m.Repo(), screens); err != nil {
+		if err := screenGroups(ctx, tx, a.git, hp.on(c), m.Repo(), screens); err != nil {
 			return err
 		}
 		// The link proposal's approval is recorded on its row (design.md 5.5).
