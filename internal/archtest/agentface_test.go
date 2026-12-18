@@ -41,7 +41,7 @@ var agentFace = map[string][]string{
 		"Messages", "OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "Threads", "Wait", "WaitRequests"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
-	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
+	"Status":       {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
 	"ApprovalShow": {"Show", "ShowAt", "WithRegisteredRepo"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},
@@ -52,6 +52,9 @@ var agentFace = map[string][]string{
 	// The watch of GitHub's news of `yugao events --follow --reviews`: it only reads (and
 	// writes the gap's file of status --reviews).
 	"ReviewsWatch": {"Run"},
+	// The GitHub news of list_events {reviews: true} (#215): it reads with the reader it is
+	// given and keeps its lists in memory only.
+	"ReviewsFeed": {"Read"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {
