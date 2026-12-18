@@ -196,6 +196,20 @@ type ChangeSummary struct {
 	// LinkProposal is the change's proposal of linking it to the user's own pull request,
 	// while it waits for the user's approval (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 4 章).
 	LinkProposal *LinkProposalView `json:"link_proposal,omitempty"`
+	// Prj and Asagao are the change's references outside (#216, openspec/changes/change-refs
+	// design.md 4 章), none when not given. PrjBy and AsagaoBy are who wrote each, user or
+	// agent: for a key with a value, and for a key the user cleared (no value, by user:
+	// only the user may put it again).
+	Prj      string `json:"prj,omitempty"`
+	Asagao   string `json:"asagao,omitempty"`
+	PrjBy    string `json:"prj_by,omitempty"`
+	AsagaoBy string `json:"asagao_by,omitempty"`
+}
+
+// checkedRefs are r checked again as the store's reading does (review.RefsOf): a value
+// not of its form is none, and a writer neither the user nor an agent is nobody.
+func checkedRefs(r review.Refs) review.Refs {
+	return review.RefsOf(r.Prj, string(r.PrjBy), r.Asagao, string(r.AsagaoBy))
 }
 
 // LinkAwaitingApproval is the state of a link proposal that waits for the user's approval.
@@ -447,6 +461,8 @@ func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary
 		State: string(c.State), Title: termsafe.TextOf(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
 		Role: string(review.RoleMine),
 	}
+	refs := checkedRefs(c.Refs)
+	out.Prj, out.PrjBy, out.Asagao, out.AsagaoBy = refs.Prj, string(refs.PrjBy), refs.Asagao, string(refs.AsagaoBy)
 	if c.IsTheirs() {
 		out.Role, out.PRNumber, out.External = string(review.RoleTheirs), c.PRNumber, true
 	}

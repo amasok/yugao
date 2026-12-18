@@ -373,14 +373,18 @@ func (r *Review) touchRequest(tx Tx, by actor.Actor, id string, c review.ChangeI
 // listRequests are the requests as shown, within the MCP tool's limit (More past it).
 func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Request) bool) ([]readmodel.Request, bool, error) {
 	out := []readmodel.Request{}
-	prs := map[review.ChangeID]int{}
+	type changeOf struct {
+		pr   int
+		refs review.Refs
+	}
+	changes := map[review.ChangeID]changeOf{}
 	size := 0
 	now := q.now()
 	for _, r := range rs {
 		if !keep(r) {
 			continue
 		}
-		pr, ok := prs[r.ChangeID]
+		ch, ok := changes[r.ChangeID]
 		if !ok {
 			c, err := tx.Change(r.ChangeID)
 			if errors.Is(err, review.ErrNotFound) {
@@ -389,13 +393,13 @@ func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Re
 			if err != nil {
 				return nil, false, err
 			}
-			pr = c.PRNumber
-			prs[r.ChangeID] = pr
+			ch = changeOf{pr: c.PRNumber, refs: c.Refs}
+			changes[r.ChangeID] = ch
 		}
 		if size += listedBytes(r.Note, r.ResultNote); size > listBodyBudget && len(out) > 0 {
 			return out, true, nil
 		}
-		out = append(out, readmodel.RequestOf(r, pr, now))
+		out = append(out, readmodel.RequestOf(r, ch.pr, ch.refs, now))
 	}
 	return out, false, nil
 }
@@ -429,23 +433,19 @@ func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string)
 		return readmodel.RequestTaken{}, inputErr("request", review.ErrNoRequest)
 	}
 	var req review.Request
-	pr := 0
+	var c review.Change
 	err := q.store.View(ctx, func(tx ReadTx) error {
 		var err error
 		if req, err = requestOf(tx, id); err != nil {
 			return err
 		}
-		c, err := tx.Change(req.ChangeID)
-		if err != nil {
-			return err
-		}
-		pr = c.PRNumber
-		return nil
+		c, err = tx.Change(req.ChangeID)
+		return err
 	})
 	if err != nil {
 		return readmodel.RequestTaken{}, err
 	}
-	out := readmodel.RequestTaken{Request: readmodel.RequestOf(req, pr, q.now()), Threads: []readmodel.Thread{}}
+	out := readmodel.RequestTaken{Request: readmodel.RequestOf(req, c.PRNumber, c.Refs, q.now()), Threads: []readmodel.Thread{}}
 	for _, th := range req.Threads {
 		t, err := q.Thread(ctx, viewer, string(th))
 		var ie *InputError
