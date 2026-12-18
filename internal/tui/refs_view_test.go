@@ -8,7 +8,29 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 )
+
+// On a short screen the field typed in and the error stay in sight (the notes and the rows
+// far from the field go first).
+func TestRefsBandShortScreen(t *testing.T) {
+	t.Parallel()
+	m := refsModel(t, func(c *fakeChange) {
+		c.ov.Refs, c.ov.RefsBy = map[string]string{}, map[string]string{}
+		for _, k := range []string{"a", "b", "c", "d", "e", "f", "g"} {
+			c.ov.Refs[k], c.ov.RefsBy[k] = "v", "agent"
+		}
+	})
+	m.height = 12
+	// The new row's value alone: refused with the band open.
+	refsKeys(m, "R", "shift+tab", "x", "enter")
+	s := screenOf(m)
+	for _, w := range []string{"新しい行", "キーを入れてください"} {
+		if !strings.Contains(s, w) {
+			t.Errorf("a short screen lacks %q:\n%s", w, s)
+		}
+	}
+}
 
 // refsKeys presses keys on m and runs the writes they start (the band's save), as Bubble
 // Tea would.
@@ -170,7 +192,7 @@ func TestRefsBandNewRow(t *testing.T) {
 	}{
 		{"value alone", append(append([]string{}, toKey...), "tab", "v", "enter"), "キーを入れてください"},
 		{"same key", append(append([]string{}, toKey...), "p", "r", "j", "enter"), "同じキーがあります"},
-		{"bad key", append(append([]string{}, toKey...), "1", "a", "enter"), "キー"},
+		{"bad key", append(append([]string{}, toKey...), "1", "a", "enter"), i18n.Message(i18n.Ja, review.ErrBadRefKey)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			m := refsModel(t, threeRefs)

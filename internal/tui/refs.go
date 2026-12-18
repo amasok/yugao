@@ -256,9 +256,14 @@ func (v *refsView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		}
 		return nil
 	}
-	if k.Text != "" && v.takes(k.Text) {
+	switch {
+	case k.Text == "":
+	case v.takes(k.Text):
 		v.err = ""
 		v.put(k.Text)
+	case refChar(k.Text[0], v.onNewKey()) && len(k.Text) == 1:
+		// A character of the field past the form's length: said, not dropped silently.
+		v.err = tRefsLong.In(m.lang)
 	}
 	return nil
 }
@@ -343,7 +348,8 @@ func (m *Model) gotRefs(msg refsDoneMsg) tea.Cmd {
 	return m.reload()
 }
 
-// lines are the band: drawn at the bottom of the screen under it (Model.renderRefs).
+// lines are the band, drawn at the bottom of the screen under it (Model.renderView) in room
+// lines at most.
 func (v *refsView) lines(m *Model, w, room int) []string {
 	l := m.lang
 	kw := 6
@@ -383,18 +389,30 @@ func (v *refsView) lines(m *Model, w, room int) []string {
 		}
 		return fit(s, width)
 	}
+	var rows []string
 	for i, r := range v.rows {
-		out = append(out, cut("   "+fit(r.was.Key, kw)+" › "+field(r.value, v.field == i, vw)+"  "+mark(r), w))
+		rows = append(rows, cut("   "+fit(r.was.Key, kw)+" › "+field(r.value, v.field == i, vw)+"  "+mark(r), w))
 	}
 	if len(v.rows) < review.MaxRefs {
 		half := max(vw/2-8, 6)
 		line := "   " + fit("＋", kw) + " › " + tRefsNewKey.In(l) + field(v.newKey, v.onNewKey(), half) + "  " +
 			tRefsNewVal.In(l) + field(v.newVal, v.onNewVal(), half) + "  " + tRefsNewRow.In(l)
-		out = append(out, cut(line, w))
+		rows = append(rows, cut(line, w))
 	}
-	out = append(out, stDim.Render(cut(" "+tRefsNote1.In(l), w)), stDim.Render(cut(" "+tRefsNote2.In(l), w)))
+	var tail []string
 	if v.err != "" {
-		out = append(out, stErr.Render(cut(" "+v.err, w)))
+		tail = append(tail, stErr.Render(cut(" "+v.err, w)))
 	}
-	return out
+	notes := []string{stDim.Render(cut(" "+tRefsNote1.In(l), w)), stDim.Render(cut(" "+tRefsNote2.In(l), w))}
+	// On a short screen the notes go first, then the rows far from the field typed in: the
+	// field and the error stay in sight.
+	if len(out)+len(rows)+len(notes)+len(tail) <= room {
+		tail = append(notes, tail...)
+	}
+	if n := max(room-len(out)-len(tail), 1); len(rows) > n {
+		at := min(v.field, len(rows)-1)
+		from := min(max(at-n/2, 0), len(rows)-n)
+		rows = rows[from : from+n]
+	}
+	return append(append(out, rows...), tail...)
 }
