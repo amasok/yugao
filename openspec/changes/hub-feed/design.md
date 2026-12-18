@@ -38,8 +38,8 @@ Issue #214 (1 章) と #215 (2 章) を 1 つの変更にまとめる。どち�
 store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書き換えられる前提なので、そのまま出さない。読むときに、次の 3 つだけから組み直す。
 
 1. **owner/name**: 登録 (`repos.toml`、無ければ `folders.toml`) のこのリポジトリの `github`。照らし方は `get_status` の `reviews` と同じ `wire.registeredRepo` (共通ディレクトリが 1 項目の `path` と同じファイル。2 項目なら無し)。store の `repo_meta` も、操作の payload の `owner`・`name` も使わない。
-2. **PR の番号**: 変更の `pr_number` (`changes`)。0 以下なら無し。
-3. **印**: store の URL から取り出した断片。取り出し方は、512 バイト以下・`https://github.com/` で始まる・`#` がちょうど 1 つ・`#` の後が `pullrequestreview-数字`・`discussion_r数字`・`issuecomment-数字` (数字は 1〜20 桁。今の `review.fragmentRE`) のどれかに丸ごと当たる、のすべてを満たすときだけ。URL の道筋 (owner・name・番号) は見ない (リポジトリの名前を変えたあとでも、1 と 2 で組むので同じ所を指す)。
+2. **PR の番号**: 変更の `pr_number` (`changes`)。0 以下なら無し。操作の payload に PR の番号 (`Number`) があり、それと違うときも無し (つなぎ直したあとに別の PR を指さないため)。
+3. **印**: store の URL (1.3 の「印の出どころ」) から取り出した断片。取り出し方は、512 バイト以下・`https://github.com/` で始まる・`#` がちょうど 1 つ・`#` の後が `pullrequestreview-数字`・`discussion_r数字`・`issuecomment-数字` (数字は 1〜20 桁。今の `review.fragmentRE`) のどれかに丸ごと当たる、のすべてを満たすときだけ。URL の道筋 (owner・name・番号) は見ない (リポジトリの名前を変えたあとでも、1 と 2 で組むので同じ所を指す)。
 
 3 つがそろったときだけ `https://github.com/<owner>/<name>/pull/<番号>#<印>` を出し、どれかが欠ければ `url` を出さない。組むのは `internal/domain/review/ghurl.go` に足す `CommentMark(u string) string` (印か "") と、今の `PullURL` を使う `CommentPlace(owner, name string, number int, mark string) string` (形の違う値なら "")。
 
@@ -49,12 +49,22 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 
 保留中のレビューに積んだものは、ほかの人に見えないので `url` を出さない (合意の 2)。積んだかどうかと、そのあと提出されたかは次で決める。
 
-- **積んだ操作**: `review_thread`・`review_body`、payload の `Pending` が真の `reply_thread` (承認の送り方が `pending`)、送った答えの `Result.Pending` が真のもの (すぐ送ったつもりが GitHub に積まれた返信)。
-- **提出されたか**: 積んだ操作のうち、`gh_replies` に `posted_node_id` が操作の `Result.NodeID` と同じ行があり、その `on_pending` が `NotPending` (取り込み (`sync_reviews`・TUI の同期) が、提出されたのを見て戻したもの。`sync_plan.go` の `syncSetReplyPending`) なら、提出済みとして `url` を出す (印があれば)。`StackedPending` なら `pending: true`。`GonePending` (保留中のレビューが消えて届かなかった) なら、どちらも出さない。行が無ければ `pending: true`。
+- **積んだ操作**: 送る側が「積んだ」と記録するものと同じ (`respond_send.go` の `stacked := o.Kind == KindReviewBody || ap.Pending || o.Result.Pending`、`review_send.go` の `stacked := o.Kind != KindSubmitReview`)。2 か所の決まりを 1 つの関数 (`outbox.Stacked(o Op) bool`、`internal/domain/outbox`) にまとめ、送る側と読む側で共有する (食い違わないため)。
+- **提出されたか**: 操作の `Result.NodeID` が、取り込んだ GitHub のコメント (変更のスレッドのコメントと会話のコメント。`loadView` が読む `CommentsOfChange` の `GH.NodeID`) にあれば提出済み。取り込みが提出を見たかの決め方 (`sync_plan.go` の `planPending` の `submitted`) と同じ集まりで、`gh_replies` の行の有無に頼らない (下書きが送る前に変わって行が無いときも、提出を取り込めば提出済みになる)。
+- **届かなかったか**: 提出済みでなく、`gh_replies` に `posted_node_id` が `Result.NodeID` と同じで `on_pending` が `GonePending` の行があれば、届かなかったもの。
 
-これで、hub は `pending: true` を見たら、利用者が GitHub で提出して yugao が取り込んだあとに読み直せば `url` を得る (質問者のコメントの「`pending: false` になった後の再読」)。キーは `pending: true` のときだけ出し、`false` は出さない (`url` が出る)。
+| 操作 | 出すもの |
+|---|---|
+| 積んでいない | 印があれば `url` |
+| 積んだ・提出済み | 印があれば `url` |
+| 積んだ・届かなかった | どちらも出さない |
+| 積んだ・そのほか | `pending: true` |
 
-行を引くのは `ApprovalShow.show` の Tx の中で `RepliesOfChange(c.ID)` を 1 回読み、`posted_node_id` → `on_pending` の表にして `readmodel.ApprovalOfLinked` に渡す。
+**印の出どころ**: まず操作の `Result.URL`。それに印が無いとき (保留中のレビューの本文 `review_body` の結果は URL を持たない。`ghsync/pending.go`) は、提出済みなら、同じ node id の取り込んだコメントの URL (取り込むときに `CheckCommentURL` で組み直してある。レビューの本文は `#pullrequestreview-数字`) から取る。どちらの値も 1.2 の取り出し方だけを通す。これで、保留中のレビューを提出したあとは、レビューそのものの `url` も出る。
+
+hub は `pending: true` を見たら、利用者が GitHub で提出して yugao が取り込んだ (`sync_reviews`・TUI の同期) あとに読み直せば `url` を得る (質問者のコメントの「`pending: false` になった後の再読」)。キーは `pending: true` のときだけ出し、`false` は出さない。
+
+読むのは `ApprovalShow.show` の Tx の中で、`loadView` の読んだコメントと `RepliesOfChange(c.ID)` を 1 回。node id → URL と node id → `on_pending` の表にして `readmodel.ApprovalOfLinked` に渡す。
 
 ### 1.4 CLI の `--json` なし
 
@@ -80,7 +90,7 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 
 ### 2.2 カーソルの GitHub の部分
 
-今のカーソル `e1_<鍵>.<epoch>.<seq>_…` の最後に、`_gh.<id>` を足せる (`<id>` は 16 進 12 字)。形は今の決まり (8 KiB・`[a-z0-9._]`) の中で、`gh` の部分は 1 つだけ・最後だけ。
+今のカーソル `e1_<鍵>.<epoch>.<seq>_…` の最後に、`gh.<id>` の部分を `_` でつないで足せる (`<id>` は 16 進 12 字)。store の部分が空なら `e1_gh.<id>`。字は今の決まり (`[a-z0-9._]`) のまま、`gh` の部分は 1 つだけ・最後だけ。長さの上限 8 KiB は store の部分に掛け、全体は 8 KiB + 16 バイトまで (サーバーが返したカーソルを自分で断らないため)。
 
 - `id` は、MCP サーバーがメモリに持つ基準の名前で、サーバーが `crypto/rand` で作る (`internal/app` のポート `Clock` と同じく、乱数は注入できる関数で渡す)。中に PR・リポジトリ・時刻を入れない。サーバーが起動し直すと、前の `id` はどれも知らないものになる。
 - `readmodel.ParseCursor` は `gh` の部分を受け付けて、別に返す (`Cursor` とは別の値。`ParseFeedCursor(s) (Cursor, gh string, err)`)。store の読み (`app.Events`) は今のとおり `gh` を見ない。
@@ -90,9 +100,14 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 ### 2.3 基準 (前回の一覧)
 
 - 基準は、`diffReviews` が返す「見た PR の組」(`seenSet`) で、MCP サーバーのメモリにだけ持つ (store・ファイル・カーソルに書かない。合意の 2A)。
-- 置き場所は範囲 (`repo` 引数。省いたものは 1 つの範囲) ごとに分け、1 つの範囲で 4 つまで。5 つ目を作るときは一番古く作ったものを捨てる。範囲の数は許したリポジトリの数 + 1 までなので、メモリは上限を持つ。
+- 置き場所は範囲 (`repo` 引数を `workspace.ScopeKey` と同じく小文字にしたもの。省いたものは 1 つの範囲) ごとに分け、1 つの範囲で 4 つまで。5 つ目を作るときは一番古く作ったものを捨てる。範囲の数は許したリポジトリの数 + 1 までなので、メモリは上限を持つ。サーバーのリポジトリでも、`repo` を省いたときと `repo: "<自分の owner/name>"` では別の範囲になる (害は無い。同じ呼び方を続ければよい)。
+- 同じ範囲を `since` なしの `reviews: true` で何度も呼ぶ別の呼び手がいると、基準が押し出されて hub に `gap` が出る。docs に書く (hub は 1 つの範囲を 1 本のカーソルで読む)。
 - `since` の `gh.<id>` がその範囲の基準にあれば、それと比べて新着の行を出し、比べたあとの組を **新しい `id`** で足す (前の `id` は捨てない)。返り値が届かずに hub が同じ `since` で呼び直しても、前の基準が残っていれば同じ新着がもう 1 度出る (取りこぼさない。2 つの hub が別々のカーソルで読んでも、4 つあれば互いに押し出しにくい)。
-- 基準が無いとき (`gh` の部分が無い・知らない `id`・別の範囲の `id`・サーバーの起動し直し) は、読んだものを基準にして新しい `id` で足し、新着の行は出さずに GitHub の `gap` の行を 1 行出す (合意の 3)。hub は `gap` を受けたら一覧を取り直す (`get_status` の `reviews: true`。ただし 60 秒の間隔を分け合うので、直後は `wait` が返る)。
+- 基準が無いとき (`gh` の部分が無い・知らない `id`・別の範囲の `id`・サーバーの起動し直し) は、読んだものを基準にして新しい `id` で足し、新着の行は出さずに GitHub の `gap` の行を 1 行出す (合意の 3)。hub は `gap` を受けたら一覧を取り直す (`get_status` の `reviews: true`)。60 秒の間隔を分け合うので、`gap` の行に次に読めるまでの秒数 `retry_after_sec` (今読んだので 60) を付け、hub はその秒数を待ってから取り直す。`gap` から取り直すまでの間に来た新着は、取り直した一覧と次の `list_events` の新着の両方に出ることがある (hub は `repo` と `number` で重ねない)。docs に書く。
+
+### 2.3a 読みの回数の目安
+
+`list_events` の `reviews: true`・`get_status` の `reviews: true`・`sync_reviews`・`start_review` の `pr` は、エージェントの GitHub の読み (1 時間 30 回) を分け合う (合意の 4。上限そのものは変えない)。hub が 61 秒ごとに `reviews: true` を付けると、それだけで 1 時間の枠を使い切り、利用者と agent の取り込み (`sync_reviews`。#214 の `pending` が `url` に変わるのもこれ) が止まる。CLI の見回りが枠の半分 (1 時間 15 回) に収まるよう間隔を延ばすのと同じ考えで、docs (`docs/mcp.md`・`docs/usecases.md` の hub の例) に「`reviews: true` を付けるのは 1 時間 15 回ほど (4〜5 分に 1 回) まで。store の出来事だけを読むときは `reviews` を付けない」と書き、道具の説明にも 1 文足す。MCP 側で間隔を延ばす仕組みは作らない (いま要るのは目安)。
 - 基準と比べたときの決まり (一部だけ読めた回の持ち越し、戻ってきた PR を出し直さない、100 行と `more`) は `diffReviews` のまま。
 
 ### 2.4 行
@@ -102,13 +117,13 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 | `kind` | いつ | 欄 |
 |---|---|---|
 | `review_requested`・`pr_opened`・`my_pr_activity`・`more` | 基準と比べて新しいもの (CLI と同じ) | CLI と同じ |
-| `gap` | 基準が無かった (2.3) | `github: true`・`at`・`summary`。`repo`・`cursor` は無し |
+| `gap` | 基準が無かった (2.3) | `github: true`・`at`・`retry_after_sec` (一覧を取り直せるまで)・`summary`。`repo`・`cursor` は無し |
 | `wait` | 上限で読まなかった | `retry_after_sec` (CLI と同じ) |
 | `unavailable` | 上限のほかの理由で読めなかった | `reason` (`unavailable`: 登録が無い・トークンが無い・間隔のファイルが使えない / `failed`: 読んで失敗した。`get_status` の `reviews.state` と同じ値)。わけの文は出さない (エラーの文を出さない決まり)。わけは `get_status` の `reviews.reason` で読む |
 
 - `wait`・`unavailable` のときは基準を変えず、返す `cursor` の GitHub の部分は `since` のまま (無ければ無し)。store の行はそのまま返す (合意の 4)。
 - `wait` は、上限の間に呼ばれるたびに出る (CLI の「続く間 1 回」は、呼び出しをまたいだ覚えが要るのでしない)。hub は `retry_after_sec` を見て `reviews` を付ける間隔を決める。
-- `limit` は store の行の数にだけ効く。GitHub の行は切らず (多くて 101 行と、`gap`・`wait`・`unavailable` の 1 行。1 行は題 200 バイト・名前 100 バイトまでなので、合わせて 100 KiB に届かない)、512 KiB に収める切り詰め (`fitEvents`) も store の行だけを切る。GitHub の行を切ると、返す `cursor` の新しい `id` で続きが失われるため。
+- `limit` は store の行の数にだけ効く。GitHub の行は切らず (多くて 101 行と、`gap`・`wait`・`unavailable` の 1 行。1 行は題 200 バイト・名前 100 バイトまで。JSON で `<>&` が 6 バイトの Unicode エスケープになる最悪でも 1 行 3 KiB ほど、合わせて 300 KiB ほどで 512 KiB に収まる)、512 KiB に収める切り詰め (`fitEvents`) も store の行だけを切る。GitHub の行を切ると、返す `cursor` の新しい `id` で続きが失われるため。
 
 ```json
 {"events": [
@@ -121,7 +136,7 @@ store の URL (`outbox` の操作の結果 `Result.URL`) は sandbox から書�
 ### 2.5 組み立て
 
 - `internal/app/events_feed.go` (新): `ReviewsFeed` (範囲ごとの基準の表と mutex、乱数の関数、時計)。`Read(ctx, scope, gh string, read func(ctx) (readmodel.Others, error)) FeedRead` (`Lines`・`GitHub` (返すカーソルの `gh` の部分。空なら付けない)・`News` (新着か `gap` があり、待たない))。範囲の mutex は読みの間も持つ (同じ範囲の 2 つ目の呼び出しは、間隔の `wait` を受ける)。誤りの振り分けは `reviewsNotRead` と同じ (`WaitError`・`AgentLimitError` → `wait`、`ErrNoReviewRepo`・トークン無し・`unavailableError` → `unavailable`、ほか → `failed`)。
-- `internal/app/status.go`: `Status.ReadReviews(ctx) (readmodel.Others, error)` (reviews の読み手の `Read`。無ければ `ErrNoReviewRepo`)。`archtest/agentface_test.go` の `Status` の一覧に足し、`ReviewsFeed` の行を足す。
+- `internal/app/status.go`: `Status.ReadReviews(ctx) (readmodel.Others, error)` (reviews の読み手を、`get_status` の `readReviews` と同じ経路で読む: 時間切れ `reviewsMax` と `ctx.Done` を同じに掛ける。無ければ `ErrNoReviewRepo`)。`archtest/agentface_test.go` の `Status` の一覧に足し、`ReviewsFeed` の行を足す。
 - `internal/mcpserver/events.go`: `ListEventsInput.Reviews`。`Server` に `ReviewsFeed` を 1 つ持つ (`New` で作る)。範囲の読み手は、`get_status` と同じ選び方 (`s.readFace(ctx, repo).Status`、リポジトリの外の `repo` なしは `s.Repos.FolderStatus`)。
 - 書き込みの回数には数えない。同時の数は今の `wait_for_review` の数え方のまま (`wait_sec` があるとき)。
 

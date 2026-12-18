@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 承認の中身の出力でも store の中身を信用しない
-`approval show` と `get_approval` は、文字列を termsafe で洗い、文の項目に `author`・`author_kind` (`user`・`agent`・`github`・`unknown`)・`external` を store の列から付け、本文を項目ごとに 4 KiB (PR の本文は 16 KiB) で切って `truncated` と元の `bytes` を出し、項目を 1 つの画面で 50 まで、JSON にした全体を 512 KiB までにし、決まった集合にない値を `"?"` にする (MUST)。`author_kind: "unknown"` (書き手の記録のない変更の説明) と、ラベル・パスに GitHub から来た文字列を含むときの `label_external: true` も、データとして扱うものとして示す。URL はそのまま出さない。store の 1 つの値が 1 MiB を超えるときは `status: "unreadable"` にする。
+`approval show` と `get_approval` は、文字列を termsafe で洗い、文の項目に `author`・`author_kind` (`user`・`agent`・`github`・`unknown`)・`external` を store の列から付け、本文を項目ごとに 4 KiB (PR の本文は 16 KiB) で切って `truncated` と元の `bytes` を出し、項目を 1 つの画面で 50 まで、JSON にした全体を 512 KiB までにし、決まった集合にない値を `"?"` にする (MUST)。`author_kind: "unknown"` (書き手の記録のない変更の説明) と、GitHub の文字列を含むラベル・パスの `label_external: true` も、データとして扱うものとして示す。store の URL はそのまま出さない。store の 1 つの値が 1 MiB を超えるときは `status: "unreadable"` にする。
 根拠: 実装で書く (design.md 4.2・4.3)
 
 #### Scenario: 書き換えられた store
@@ -38,3 +38,11 @@
 #### Scenario: 保留中のレビューに積んだ
 - **WHEN** 送り方 `pending` で返信を承認して送り、`get_approval` を呼び、そのあと利用者が GitHub でレビューを提出して `sync_reviews` で取り込んでから、もう 1 度呼ぶ
 - **THEN** 1 回目はその操作に `pending: true` があって `url` が無く、2 回目は `pending` が無くて `url` がある
+
+#### Scenario: 保留中のレビューの本文
+- **WHEN** ほかの人の PR #7 のレビューを送り方 `pending` で承認して送り、利用者が GitHub で提出して `sync_reviews` で取り込んでから `get_approval` を呼ぶ
+- **THEN** `review_body` の操作に、取り込んだレビューの `https://github.com/<登録の owner/name>/pull/7#pullrequestreview-…` の `url` がある
+
+#### Scenario: 送る前に下書きが変わった返信
+- **WHEN** 送り方 `pending` の返信を承認し、送る前に下書きを書き換えてから送り (返信の行は送ったと記録されない)、提出を取り込んでから `get_approval` を呼ぶ
+- **THEN** その操作に `pending` は無く `url` がある

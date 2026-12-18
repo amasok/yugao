@@ -5,7 +5,7 @@
 根拠: 実装で書く (ADR 0104・0108・0115、各段の design、hub-feed)
 
 #### Scenario: どの道具を呼んでも GitHub に書かない
-- **WHEN** エージェントが `propose_reviewers` と `propose_review` と `get_approval` と `list_approvals` と `open_approval_page` と `reviews: true` の `get_status` を含む 18 のすべての道具を呼び、ユーザーは確認の画面で承認しない
+- **WHEN** エージェントが `propose_reviewers` と `propose_review` と `get_approval` と `list_approvals` と `open_approval_page` と `reviews: true` の `get_status` と `reviews: true` の `list_events` を含むすべての道具を呼び、ユーザーは確認の画面で承認しない
 - **THEN** 偽の GitHub に mutation は届かない
 
 #### Scenario: 承認待ちの一覧にほかのリポジトリが出ない
