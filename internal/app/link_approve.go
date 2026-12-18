@@ -410,21 +410,25 @@ func (s *Sync) DiscardLinkProposal(ctx context.Context, by actor.Actor, changeRe
 	if err != nil {
 		return err
 	}
-	return s.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(id)
-		if err != nil {
-			return err
-		}
-		p, ok, err := tx.LinkProposal(id)
-		if err != nil {
-			return err
-		}
-		if !ok || !p.Live(c) {
-			return review.ErrNoLinkProposal
-		}
-		if err := tx.DeleteLinkProposal(id); err != nil {
-			return err
-		}
-		return approvalRejected(tx, by, s.now(), id, review.EventLinkPR)
-	})
+	return s.store.Update(ctx, func(tx Tx) error { return discardLinkProposalTx(tx, by, s.now(), id) })
+}
+
+// discardLinkProposalTx is DiscardLinkProposal's work on change id in tx, by by at now
+// (by checked by the caller): also the discard of a group (Groups.Discard).
+func discardLinkProposalTx(tx Tx, by actor.Actor, now time.Time, id review.ChangeID) error {
+	c, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	p, ok, err := tx.LinkProposal(id)
+	if err != nil {
+		return err
+	}
+	if !ok || !p.Live(c) {
+		return review.ErrNoLinkProposal
+	}
+	if err := tx.DeleteLinkProposal(id); err != nil {
+		return err
+	}
+	return approvalRejected(tx, by, now, id, review.EventLinkPR)
 }

@@ -101,21 +101,29 @@ func (r *Review) DiscardReviewProposal(ctx context.Context, by actor.Actor, chan
 	if err != nil {
 		return "", err
 	}
-	err = r.store.Update(ctx, func(tx Tx) error {
-		if _, err := r.proposableChange(tx, id); err != nil {
-			return err
-		}
-		return tx.DeleteReviewProposal(id)
-	})
-	if err != nil {
+	if err := r.store.Update(ctx, func(tx Tx) error { return discardReviewProposalTx(tx, id) }); err != nil {
 		return "", err
 	}
 	return id, nil
 }
 
+// discardReviewProposalTx is DiscardReviewProposal's work on change id in tx (the writer
+// checked by the caller): also the discard of a group (Groups.Discard).
+func discardReviewProposalTx(tx Tx, id review.ChangeID) error {
+	if _, err := proposableChange(tx, id); err != nil {
+		return err
+	}
+	return tx.DeleteReviewProposal(id)
+}
+
 // proposableChange is change id when a review may be proposed on it: not closed, another
 // person's pull request.
 func (r *Review) proposableChange(tx Tx, id review.ChangeID) (review.Change, error) {
+	return proposableChange(tx, id)
+}
+
+// proposableChange is Review.proposableChange.
+func proposableChange(tx Tx, id review.ChangeID) (review.Change, error) {
 	c, err := tx.Change(id)
 	if err != nil {
 		return review.Change{}, err

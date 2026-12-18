@@ -186,6 +186,14 @@ const (
 	// openspec/changes/archive/2026-12-18-change-refs design.md 2 章): the user and the agents, but an agent
 	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
 	OpSetRefs Op = "set_refs"
+	// OpGroupApprovals puts an agent's group of approvals with the reason it asks for them
+	// (#213, openspec/changes/approval-groups design-store.md 3 章): the agents only.
+	OpGroupApprovals Op = "group_approvals"
+	// OpExcludeGroupItem excludes an item of a group (and those of its label) or restores
+	// it, and OpDiscardGroup discards a group (design-approve.md 3 章): the user only, in
+	// the TUI and the browser, as they only narrow what is approved.
+	OpExcludeGroupItem Op = "exclude_group_item"
+	OpDiscardGroup     Op = "discard_group"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -196,6 +204,7 @@ var Ops = []Op{
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
+	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -240,6 +249,9 @@ var table = map[Op][]Kind{
 	OpTakeRequest:       {KindAgent},
 	OpFinishRequest:     {KindAgent},
 	OpSetRefs:           {KindUser, KindAgent},
+	OpGroupApprovals:    {KindAgent},
+	OpExcludeGroupItem:  {KindUser},
+	OpDiscardGroup:      {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -256,6 +268,10 @@ var webOps = map[Op]bool{
 	OpApproveLink:    true, // not OpLinkPR: the TUI's L and N stay the TUI's (#169)
 	OpRefresh:        true,
 	OpSync:           true,
+	// A group's items excluded, restored and the group discarded (#213 design.md 3 章):
+	// they narrow what is approved, and are the browser's too, under /api/'s gate.
+	OpExcludeGroupItem: true,
+	OpDiscardGroup:     true,
 }
 
 // mineOnly are the operations of one's own pull request: they are refused on another

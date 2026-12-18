@@ -56,9 +56,11 @@ func TestCan(t *testing.T) {
 		OpResolve: true, OpReopen: true, OpClose: true, OpApprove: true, OpLinkPR: true, OpMarkSeen: true,
 		OpFastForward: true, OpPickReply: true, OpApproveRespond: true, OpApproveMerge: true, OpRegisterRepo: true,
 		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true, OpMarkHeadSeen: true,
-		OpAcceptProposal: true, OpDiscardProposal: true, OpRequest: true, OpCancelRequest: true}
+		OpAcceptProposal: true, OpDiscardProposal: true, OpRequest: true, OpCancelRequest: true,
+		OpExcludeGroupItem: true, OpDiscardGroup: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
-		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true}
+		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
+		OpGroupApprovals: true}
 	for _, op := range Ops {
 		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
 			want := false
@@ -130,6 +132,38 @@ func TestProposeReviewOps(t *testing.T) {
 	for _, op := range Ops {
 		if MineOnly(op) && TheirsOnly(op) {
 			t.Errorf("%s is both mine only and theirs only", op)
+		}
+	}
+}
+
+// An agent's group of approvals (#213, design.md 3 章): only an agent makes one; only the
+// user (the TUI's and the browser's) excludes, restores and discards; no agent may.
+func TestGroupOps(t *testing.T) {
+	for _, a := range []Actor{AgentCLI, AgentMCP("claude-code")} {
+		if err := Check(a, OpGroupApprovals); err != nil {
+			t.Errorf("%q may not make a group: %v", a, err)
+		}
+		for _, op := range []Op{OpExcludeGroupItem, OpDiscardGroup} {
+			if err := Check(a, op); !errors.Is(err, ErrUserOnly) {
+				t.Errorf("Check(%q, %s) = %v, want ErrUserOnly", a, op, err)
+			}
+		}
+	}
+	for _, a := range []Actor{UserTUI, UserWeb} {
+		if err := Check(a, OpGroupApprovals); err == nil {
+			t.Errorf("%q may make a group", a)
+		}
+		for _, op := range []Op{OpExcludeGroupItem, OpDiscardGroup} {
+			if err := Check(a, op); err != nil {
+				t.Errorf("Check(%q, %s) = %v", a, op, err)
+			}
+		}
+	}
+	for _, a := range []Actor{"github:octocat", "", "user:cli"} {
+		for _, op := range []Op{OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup} {
+			if a.Can(op) {
+				t.Errorf("%q may %s", a, op)
+			}
 		}
 	}
 }

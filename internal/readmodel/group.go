@@ -119,6 +119,50 @@ type GroupScreen struct {
 	Notes      []termsafe.Text `json:"notes,omitempty"`
 }
 
+// GroupScreenIn is a group's screen as the app judged it, its values not checked yet.
+// Notes are the app's words (why items are not approved with the group).
+type GroupScreenIn struct {
+	Scope      string
+	ID         string
+	Rev        int
+	CreatedBy  string
+	CreatedAt  time.Time
+	Reason     string
+	Items      []GroupItemIn
+	Approvable []int
+	Notes      []string
+}
+
+// GroupScreenOf is in, its values checked; ok false when its id is not of its form or its
+// writer is not an agent's. Approvable keeps only the numbers of its items.
+func GroupScreenOf(in GroupScreenIn) (GroupScreen, bool) {
+	id := groupID(in.ID)
+	if id == "" || !actor.Actor(in.CreatedBy).IsAgent() {
+		return GroupScreen{}, false
+	}
+	g := GroupScreen{Scope: termsafe.Visible(in.Scope), ID: id, Rev: max(in.Rev, 0),
+		CreatedBy: termsafe.TextOf(termsafe.Clip(in.CreatedBy, maxGroupCreatedBy)), CreatedAt: in.CreatedAt.UTC(),
+		Rationale: rationaleOf(in.Reason), Items: []GroupItemView{}, Approvable: []int{}}
+	has := map[int]bool{}
+	for _, it := range in.Items {
+		if len(g.Items) == review.MaxGroupItems {
+			break
+		}
+		v := groupItemOf(it)
+		has[v.N] = true
+		g.Items = append(g.Items, v)
+	}
+	for _, n := range in.Approvable {
+		if has[n] && !slices.Contains(g.Approvable, n) {
+			g.Approvable = append(g.Approvable, n)
+		}
+	}
+	for _, s := range in.Notes {
+		g.Notes = append(g.Notes, termsafe.TextOf(s))
+	}
+	return g, true
+}
+
 // ApprovalGroupSummary is a group as the list of approvals counts it (design-ui.md 4.1):
 // its items by state, and whether it has a rationale (whose first line, ReasonLine, only
 // the TUI and the web show).
