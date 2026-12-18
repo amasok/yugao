@@ -455,6 +455,9 @@ FROM approval_group_items ORDER BY group_id, n`)
 	if err := do([]int{2}, true, actor.UserTUI); err != nil {
 		t.Fatal(err)
 	}
+	if got := state(); got != mid {
+		t.Errorf("an approved item was excluded:\n%s\nwas\n%s", got, mid)
+	}
 	if err := do([]int{2}, false, actor.UserTUI); err != nil {
 		t.Fatal(err)
 	}
