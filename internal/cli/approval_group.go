@@ -8,6 +8,7 @@ import (
 	"io"
 	"io/fs"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -32,7 +33,14 @@ var (
 	tGroupFileKind    = i18n.New("--file: 通常のファイルではありません (シンボリックリンク・FIFO・フォルダは読みません)", "--file: not a regular file (a symbolic link, a FIFO or a folder is not read)")
 	tGroupFileChanged = i18n.New("--file: 開くあいだにファイルが変わりました", "--file: the file changed while it was opened")
 	tGroupFileRead    = i18n.New("--file: 読めません: %w", "--file: cannot be read: %w")
-	tGroupFileJSON    = i18n.New("--file: JSON の形が違います (items と reason だけの 1 つのオブジェクト): %s", "--file: not the JSON expected (one object of items and reason only): %s")
+	tGroupFileJSON    = i18n.New("--file: JSON の形が違います (items と reason だけの 1 つのオブジェクト): %w", "--file: not the JSON expected (one object of items and reason only): %w")
+	tJSONSyntax       = i18n.New("%d バイト目の書き方の誤り", "a syntax error at byte %d")
+	tJSONType         = i18n.New("%s の型が違います", "%s is not of its type")
+	tJSONCut          = i18n.New("空か、途中で切れています", "empty or cut short")
+	tJSONUnknown      = i18n.New("知らないキーがあります", "an unknown key")
+	tJSONTrailing     = i18n.New("オブジェクトのあとに続きがあります", "something follows the object")
+	tJSONBadUTF8      = i18n.New("正しくない UTF-8 があります", "invalid UTF-8")
+	tJSONOther        = i18n.New("読めません", "not decoded")
 	tGroupFieldErr    = i18n.New("%s: %s", "%s: %s")
 	tGroupMade        = i18n.New("組 %s を作りました (%d 件、%s)。", "Made group %s (%d items, %s).")
 	tGroupReasonKept  = i18n.New("理由あり", "with a reason")
@@ -175,14 +183,20 @@ func readGroupFile(cmd *cobra.Command, file string) (app.GroupInput, error) {
 		}
 		data = b
 	}
+	// Invalid UTF-8 is refused before JSON would make it U+FFFD (design-store.md 4 章).
+	if !utf8.Valid(data) {
+		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, i18n.Errorf(tJSONBadUTF8))
+	}
 	var g groupFile
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields()
 	if err := dec.Decode(&g); err != nil {
-		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, termsafe.Clip(jsonWhy(err), 120))
+		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, jsonWhy(err))
 	}
-	if dec.More() {
-		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, "trailing data")
+	// Nothing but space after the object: not another value, nor a ] or } that More
+	// would not see.
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return app.GroupInput{}, i18n.Errorf(tGroupFileJSON, i18n.Errorf(tJSONTrailing))
 	}
 	in := app.GroupInput{Items: make([]review.GroupItemIn, len(g.Items)), Reason: g.Reason}
 	for i, it := range g.Items {
@@ -193,20 +207,20 @@ func readGroupFile(cmd *cobra.Command, file string) (app.GroupInput, error) {
 
 // jsonWhy is why the JSON was refused, without quoting the file's strings: the kind of
 // error and where.
-func jsonWhy(err error) string {
+func jsonWhy(err error) error {
 	var se *json.SyntaxError
 	var te *json.UnmarshalTypeError
 	switch {
 	case errors.As(err, &se):
-		return fmt.Sprintf("syntax at byte %d", se.Offset)
+		return i18n.Errorf(tJSONSyntax, se.Offset)
 	case errors.As(err, &te):
-		return fmt.Sprintf("%s is not %s", te.Field, te.Type)
+		return i18n.Errorf(tJSONType, termsafe.Clip(te.Field, 64))
 	case errors.Is(err, io.EOF), errors.Is(err, io.ErrUnexpectedEOF):
-		return "empty or cut"
+		return i18n.Errorf(tJSONCut)
 	case strings.HasPrefix(err.Error(), "json: unknown field "):
-		return "unknown field"
+		return i18n.Errorf(tJSONUnknown)
 	}
-	return "not decoded"
+	return i18n.Errorf(tJSONOther)
 }
 
 // groupError words the use case's refusal: a field of the JSON as the MCP tool names it,

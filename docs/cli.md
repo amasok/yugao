@@ -380,7 +380,7 @@ $ yugao approval group --file group.json
 |---|---|
 | `--file` | `group_approvals` の引数と同じ JSON (`{"items": [{"change", "kind", "group"}], "reason"}`。`repo` は無い)。`-` は標準入力。64 KiB まで。通常のファイルだけを読み、シンボリックリンク・FIFO・フォルダは断る。知らないキーと、後ろに続く JSON も断る |
 | `items` | 1〜10 件。`change` は `approval show` の `<change>` と同じ読み方、`kind` は `publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`。`group` は任意の印 (英数字と `.`・`_`・`-` の 64 字まで) で、同じ印の件は人が外すときに一緒に外れる |
-| `reason` | 任意。この承認をしてほしい理由だけ (計画の承認ではない)。500 文字・20 行まで、切らずに断る。制御文字は断り、見えない文字は `⟨U+202E⟩` の形で残す。あとから変えられない |
+| `reason` | 任意。この承認をしてほしい理由だけ (計画の承認ではない)。500 文字・20 行まで、切らずに断る。制御文字と正しくない UTF-8 は断り、見えない文字は `⟨U+202E⟩` の形で残す。あとから変えられない |
 | 断るとき | 開かない画面・同じ変更 2 回・ほかの組で同じ中身が待っている件は、何件目かを言って全体を断り、何も書かない。誤りの文は MCP と同じ (`items[1].kind: …`)。GitHub は読まない |
 | 終了コード | できたら 0。入力の形 (`--file` が無い・読めない・大きすぎる・JSON の形、件の数・`kind`・`group`・`reason`・同じ変更 2 回) は 2。画面が開かない・変更が見つからない・重なり・組が多すぎるは 1 |
 | `--json` | `{group_id, items: [{n, change_id, kind, group, web_path}], reason_kept, next_action}`。MCP の `group_approvals` と同じ形。`web_path` は登録したリポジトリ (bare の形でない) の件だけ |

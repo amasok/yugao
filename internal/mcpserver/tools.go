@@ -241,22 +241,14 @@ type GroupItemInput struct {
 }
 
 // GroupApprovalsInput is group_approvals' input (design-store.md 3.1): 1 to 10 items and
-// the reason the agent asks for them. It takes no writer: the server is. With repo (or in
-// a bare form's), the repository is opened for the first item's branch and the others
-// are read in its store.
+// the reason the agent asks for them. The number of items is checked by the tool, not the
+// schema, so that it is refused with the CLI's words (items: ...). It takes no writer:
+// the server is. With repo (or in a bare form's), the repository is opened for the first
+// item's branch and the others are read in its store.
 type GroupApprovalsInput struct {
 	RepoArg
 	Items  []GroupItemInput `json:"items" jsonschema:"組にする承認待ちの画面 (1〜10 件。同じ変更は 1 回だけ)"`
 	Reason string           `json:"reason,omitempty" jsonschema:"承認してほしい理由 (500 文字・20 行まで。制御文字は断る。計画そのものの承認ではない)。省いてもよい"`
-}
-
-// fixInputSchema bounds items (design-store.md 3.1): 1 to review.MaxGroupItems in the
-// schema; the use case checks them again.
-func (GroupApprovalsInput) fixInputSchema(s *jsonschema.Schema) {
-	if p := s.Properties["items"]; p != nil {
-		p.MinItems = new(1)
-		p.MaxItems = new(review.MaxGroupItems)
-	}
 }
 
 // GetOpenspecInput is get_openspec's input (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章):

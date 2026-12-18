@@ -241,8 +241,6 @@
               ],
               "type": "object"
             },
-            "maxItems": 10,
-            "minItems": 1,
             "type": [
               "null",
               "array"

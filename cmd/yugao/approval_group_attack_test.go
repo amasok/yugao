@@ -199,13 +199,18 @@ func TestApprovalGroupAttackText(t *testing.T) {
 func TestApprovalGroupAttackBrokenUTF8(t *testing.T) {
 	id, write := groupAttackFix(t)
 	body := "{\"items\": [{\"change\": \"" + id + "\", \"kind\": \"publish_pr\"}], \"reason\": \"a\xffb\xc3\"}"
+	// Refused before JSON would make it U+FFFD (design-store.md 4 章), the bytes not
+	// echoed.
 	out, err := cliText("approval", "group", "--file", write("b.json", []byte(body)))
-	if err != nil {
-		return // refused is as good
+	if cli.ExitCode(err) != 2 || raw(out) || !utf8.ValidString(out) || !strings.Contains(out, "UTF-8") {
+		t.Errorf("broken UTF-8: exit %d %q", cli.ExitCode(err), out)
 	}
-	show, err := cliText("approval", "show", id)
-	if err != nil || raw(out+show) || !utf8.ValidString(out+show) {
-		t.Errorf("broken bytes echoed: %v %q", err, show)
+	// A ] or } after the object is refused too (json.Decoder.More does not see it).
+	for _, tail := range []string{"]", "}", " x"} {
+		_, err := cliText("approval", "group", "--file", write("t.json", []byte(`{"items": [{"change": "`+id+`", "kind": "publish_pr"}]}`+tail)))
+		if cli.ExitCode(err) != 2 {
+			t.Errorf("%q after the object: exit %d (%v)", tail, cli.ExitCode(err), err)
+		}
 	}
 }
 
