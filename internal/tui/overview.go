@@ -292,7 +292,11 @@ func (m *Model) overviewLeft(w int) []string {
 	if m.diff != nil {
 		state += " ・ +" + itoa(add) + " −" + itoa(del)
 	}
-	body := reflow([]string{stHeader.Render(" " + oneLine(title)), " " + whoMade(ov.BoardItem), state}, w-1)
+	head3 := []string{stHeader.Render(" " + oneLine(title)), " " + whoMade(ov.BoardItem), state}
+	if refs := refsLine(m.lang, ov.ChangeSummary, w-1); refs != "" {
+		head3 = append(head3, refs) // (#216, design.md 6.1)
+	}
+	body := reflow(head3, w-1)
 	head := tOvChangeBody.In(m.lang)
 	if fromPR {
 		head = tOvDescription.In(m.lang)
@@ -637,6 +641,9 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		m.pushView(tabs)
 	case "C":
 		return m.openWholeComment()
+	case "R":
+		// The references outside (refs.go): any change, another person's and a closed one too.
+		return m.openRefs()
 	case "s":
 		return m.askHandOff()
 	case "T":

@@ -12,6 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/settings"
 )
 
 // Asking the agents (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3 章, R8): @ on the
@@ -45,8 +46,8 @@ var (
 	tAskNote  = i18n.New("一言 (なくてもよい、2 KiB まで)", "a note (may be empty, up to 2 KiB)")
 	tAskWhere = i18n.New("結果は 4 承認待ちと agent のタブに出ます。agent は GitHub に送れません。",
 		"the result shows in 4 approvals and on the agent tab: the agent cannot send to GitHub.")
-	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v 何を頼むか  space 入れる/外す  ctrl+s 頼む  esc やめる",
-		"tab field  j/k move  r/f/v what to ask  space put in/out  ctrl+s ask  esc cancel")
+	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  j/k move  r/f/v what to ask  space put in/out  %s ask  esc cancel")
 	tAskLoading   = i18n.New("  読み込み中…", "  reading…")
 	tAskNoPR      = i18n.New("PR の前の変更には頼めません (s で渡す)", "a change with no PR cannot be asked (s hands it over)")
 	tAskClosed    = i18n.New("閉じた変更には頼めません", "a closed change cannot be asked")
@@ -260,9 +261,10 @@ func (m *Model) askCounts() (unreplied, fresh int) {
 
 func (*askView) title(m *Model) string { return tAskTitle.In(m.lang) }
 
-func (*askView) keys(m *Model) string { return tAskKeys.In(m.lang) }
+// keys has input_save's key ([keys], input_keys.go) as the key that asks.
+func (*askView) keys(m *Model) string { return tAskKeys.F(m.lang, m.inKeys.shown(settings.InputSave)) }
 
-func (*askView) help(m *Model) []string { return []string{" " + tAskKeys.In(m.lang)} }
+func (v *askView) help(m *Model) []string { return []string{" " + v.keys(m)} }
 
 func (v *askView) lines(m *Model, w, room int) []string {
 	v.fill(m)
@@ -334,6 +336,9 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	return append(out, "", stDim.Render(cut(" "+tAskWhere.In(l), w)))
 }
 
+// grabbing: the screen takes every key while it is on show.
+func (v *askView) grabbing() bool { return true }
+
 // grab takes every key while the screen is on show: the note is typed in it.
 func (v *askView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	return v.press(m, k), true
@@ -349,8 +354,13 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 	case "esc":
 		m.drop(v)
 		return nil
-	case "ctrl+s":
+	}
+	// input_save's keys ask ([keys]): before tab and shift+tab, so that shift+tab written
+	// there asks (openspec/changes/archive/2026-12-18-input-keys design.md 4 章).
+	if m.inputAction(s) == settings.InputSave {
 		return v.submit(m)
+	}
+	switch s {
 	case "tab", "shift+tab":
 		v.step(s == "tab")
 		return nil

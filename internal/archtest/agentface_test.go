@@ -35,14 +35,14 @@ const appPkgPath = modulePath + "/internal/app"
 // fails TestAgentFaceIsPinned until it is written here, where the review sees it.
 var agentFace = map[string][]string{
 	"AgentReview": {"AddComment", "DiscardEdit", "DiscardReviewProposal", "DraftReply", "DraftReplyAt", "DraftReplyFor",
-		"Finish", "MarkAddressed", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "StartReview",
-		"Take", "UpdateDescription"},
+		"Finish", "MarkAddressed", "ProposeReview", "ProposeReviewers", "Reply", "RequestReview", "Say", "SetRefs",
+		"StartReview", "Take", "UpdateDescription"},
 	"AgentQuery": {"AskPoint", "AskText", "Changes", "Describe", "Detail", "DiffRange", "Drafts", "FindOpenspec",
 		"Messages", "OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "Threads", "Wait", "WaitRequests"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
-	"Status":       {"Read", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
-	"ApprovalShow": {"Show", "ShowAt"},
+	"Status":       {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
+	"ApprovalShow": {"Show", "ShowAt", "WithRegisteredRepo"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},
 	// The reader of `yugao events` (and list_events, #197): it only reads the stores.
@@ -52,6 +52,9 @@ var agentFace = map[string][]string{
 	// The watch of GitHub's news of `yugao events --follow --reviews`: it only reads (and
 	// writes the gap's file of status --reviews).
 	"ReviewsWatch": {"Run"},
+	// The GitHub news of list_events {reviews: true} (#215): it reads with the reader it is
+	// given and keeps its lists in memory only.
+	"ReviewsFeed": {"Read"},
 }
 
 func TestAgentEntryPointsHoldOnlyTheAgentFace(t *testing.T) {

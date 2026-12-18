@@ -4,6 +4,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
@@ -70,7 +72,128 @@ pushes, opens the pull request or writes to GitHub: the user approves that in th
   yugao review request --message "Fixed both threads" --json`,
 	}
 	cmd.AddCommand(c.reviewStart(), c.reviewList(), c.reviewShow(), c.reviewDescribe(), c.reviewRequest(), c.reviewWait(),
-		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk())
+		c.reviewReviewers(), c.reviewPropose(), c.reviewAsk(), c.reviewRefs())
+	return cmd
+}
+
+// The words of review refs (#216, openspec/changes/archive/2026-12-18-change-refs design.md 7.2). None quotes
+// a value given, nor a key whose form is not checked yet.
+var (
+	tRefsSaved      = i18n.New("参照を保存しました: %s", "the references are saved: %s")
+	tRefsLine       = i18n.New("  %s=%s", "  %s=%s")
+	tRefsCleared    = i18n.New("  %s (ユーザーが空にしています)", "  %s (cleared by the user)")
+	tRefsNone       = i18n.New("  (参照はありません)", "  (no references)")
+	tRefsNoEdit     = i18n.New("--set <キー>=<値> か --unset <キー> を指定してください", "give --set <key>=<value> or --unset <key>")
+	tRefsNoEqual    = i18n.New("--set は <キー>=<値> の形です", "--set takes <key>=<value>")
+	tRefsEmptyKey   = i18n.New("キーが空です", "a key is empty")
+	tRefsEmptyValue = i18n.New("--set の値が空です。外すときは --unset <キー> を使ってください", "a value of --set is empty; to take a key away, use --unset <key>")
+	tRefsDupKey     = i18n.New("同じキーを 2 回指定しています", "a key is given twice")
+)
+
+// refsFlags are review refs' --set and --unset as the use case takes them: "" takes a key
+// away (as the MCP tool's refs). Every error is a usage error, and none quotes what was
+// given.
+func refsFlags(sets, unsets []string) (map[string]string, error) {
+	usage := func(t i18n.Text) error { return &ExitError{Code: ExitUsage, Err: i18n.Errorf(t)} }
+	if len(sets) == 0 && len(unsets) == 0 {
+		return nil, usage(tRefsNoEdit)
+	}
+	m := map[string]string{}
+	put := func(k, v string) error {
+		if k == "" {
+			return usage(tRefsEmptyKey)
+		}
+		if _, ok := m[k]; ok {
+			return usage(tRefsDupKey)
+		}
+		m[k] = v
+		return nil
+	}
+	for _, s := range sets {
+		k, v, ok := strings.Cut(s, "=")
+		switch {
+		case !ok:
+			return nil, usage(tRefsNoEqual)
+		case k != "" && v == "":
+			return nil, usage(tRefsEmptyValue)
+		}
+		if err := put(k, v); err != nil {
+			return nil, err
+		}
+	}
+	for _, k := range unsets {
+		if err := put(k, ""); err != nil {
+			return nil, err
+		}
+	}
+	return m, nil
+}
+
+// reviewRefs puts or takes away the change's references outside (#216,
+// openspec/changes/archive/2026-12-18-change-refs design.md 7.2), as agent:cli. Nothing is sent to GitHub.
+func (c *commands) reviewRefs() *cobra.Command {
+	var sets, unsets []string
+	var asJSON bool
+	cmd := &cobra.Command{
+		Use:   "refs [<change>] [--set <key>=<value>]... [--unset <key>]...",
+		Short: "Put or take away a change's references outside (keys and values; nothing is sent)",
+		Long: `Put references outside on a change: keys and values that other tools match it by
+(a project's id, an Asana task's URL, ...). Nothing is sent to GitHub.
+
+--set <key>=<value> puts a key (split at the first "="; the value may hold "=" and ","),
+--unset <key> takes one away; repeat them, up to 16 keys in all. Keys not given are left
+as they are. A key is 1 to 32 of a-z, 0-9, "_" and "-", starting with a-z; a value is 1
+to 200 printable ASCII characters without spaces (encode others with %; a URL is fine;
+never put a token in it). A change has up to 8 keys.
+
+A key the user put or cleared (refs_by: user) cannot be changed: the whole call is
+refused and nothing is written (giving the same value does nothing). Any change takes
+references, closed ones and other people's pull requests too.
+
+` + changeArgHelp + `
+
+--json prints {"change": {...}}, the change as review list --json has it, with refs and
+refs_by: the same as the MCP tool set_change_refs.`,
+		Example: `  yugao review refs --set prj=prj-security --set asana=https://app.asana.com/0/1/2
+  yugao review refs feature/retry --unset asana --json`,
+		Args: cobra.MaximumNArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			m, err := refsFlags(sets, unsets)
+			if err != nil {
+				return err
+			}
+			return c.run(cmd, func(s *Services) error {
+				ch, err := s.Review.SetRefs(cmd.Context(), by, argOr(args), app.RefsInputOf(m))
+				if err != nil {
+					return err
+				}
+				sum, err := s.Query.Summary(cmd.Context(), by, string(ch.ID))
+				if err != nil {
+					return err
+				}
+				if asJSON {
+					return writeJSON(cmd, readmodel.RefsResult{Change: sum})
+				}
+				w, l := out(cmd), Lang(cmd)
+				fmt.Fprintln(w, tRefsSaved.F(l, sum.ID))
+				keys := slices.Sorted(maps.Keys(sum.RefsBy))
+				if len(keys) == 0 {
+					fmt.Fprintln(w, tRefsNone.In(l))
+				}
+				for _, k := range keys {
+					if v, ok := sum.Refs[k]; ok {
+						fmt.Fprintln(w, tRefsLine.F(l, k, v))
+					} else {
+						fmt.Fprintln(w, tRefsCleared.F(l, k))
+					}
+				}
+				return nil
+			})
+		},
+	}
+	cmd.Flags().StringArrayVar(&sets, "set", nil, "put a key: <key>=<value> (repeat it)")
+	cmd.Flags().StringArrayVar(&unsets, "unset", nil, "take a key away (repeat it)")
+	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
 	return cmd
 }
 

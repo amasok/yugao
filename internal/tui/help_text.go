@@ -11,10 +11,12 @@ var (
 
 	tHelpAnywhere = i18n.New(" ? キーの一覧  esc 閉じる・上の階層へ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる",
 		" ? the key list  esc close / go up  q back (quits on the list)  ctrl+r read again  ctrl+c quit")
-	tHelpHistory = i18n.New(" H・ctrl+o 戻る  L 進む  gh 移動の履歴",
-		" H/ctrl+o back  L forward  gh the history of moves")
-	tHelpInput = i18n.New(" 入力欄     ctrl+s 保存  ctrl+e $EDITOR  ctrl+p 整形の確認 / 入力に戻る  esc やめる (入力中は H・L・j なども字として入る)",
-		" Entries    ctrl+s save  ctrl+e $EDITOR  ctrl+p see it formatted / back to typing  esc cancel (H, L, j and the like are letters while typing)")
+	tHelpHistory = i18n.New(" H 戻る  L 進む  gh 移動の履歴  ctrl+o 届いた先へ",
+		" H back  L forward  gh the history of moves  ctrl+o go to what arrived")
+	// tHelpInput has the keys of input_save, input_editor and input_preview ([keys],
+	// input_keys.go).
+	tHelpInput = i18n.New(" 入力欄     %s 保存  %s $EDITOR  %s 整形の確認 / 入力に戻る  esc やめる (入力中は H・L・j なども字として入る)",
+		" Entries    %s save  %s $EDITOR  %s see it formatted / back to typing  esc cancel (H, L, j and the like are letters while typing)")
 	tHelpAsk = i18n.New(" 相談       %s: agent のタブ (5) を開く。差分では横に会話の欄を出し、i で今の行について書く",
 		" Agent      %s: open the agent's tab (5). On the diff, the conversation beside it; i writes about the line")
 

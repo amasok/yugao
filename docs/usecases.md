@@ -146,7 +146,7 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 | 入り口 | すること |
 |---|---|
 | CLI | `yugao events --follow --jsonl`。store の出来事を 1 行 1 つの JSON で出し続ける (読むだけ、[events](cli.md#events-読むだけ)) |
-| MCP | `list_events`。返った `cursor` の続きを読む。`wait_sec` で来るまで待つ |
+| MCP | `list_events`。返った `cursor` の続きを読む。`wait_sec` で来るまで待つ。`reviews: true` で GitHub の新着も (下の hub の例) |
 | TUI | 出来事の画面はありません。同じことはダッシュボードの承認待ちと agent のタブに出ています |
 
 出来事のファイルを tail して、頼みごとを agent に渡す例です。**出来事のファイルはリポジトリの中に置かないでください** (`git add -A` で巻き込みます)。
@@ -168,3 +168,13 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
 - 行には本文も頼みごとの一言も入りません。中身は受け取りの道 (`agent take`・`take_request`) で読みます。
 - 止めて動かし直すときは、ファイルの最後の行の `cursor` を `--since` に渡すと、その続きから出します (取りこぼしません)。
 - `kind: "gap"` の行が出たら、古い出来事は消えています。`yugao status --json` を読み直してください。
+
+GitHub の新着 (レビューを頼まれた PR など) も、MCP の hub (エージェントたちを見回るエージェント) が見回る例です。`list_events` に `reviews: true` を付けると、前回の `cursor` からの GitHub の新着を store の出来事より先に返します ([mcp.md](mcp.md))。
+
+1. 始めに `list_events` を `{"reviews": true}` で呼ぶ。GitHub の前の一覧が無いので `{"kind": "gap", "github": true, "retry_after_sec": 60}` の 1 行が返る。結果の `cursor` を残し、60 秒たってから `get_status` を `{"reviews": true}` で呼んで今の一覧を読む。
+2. 4〜5 分ごとに、残した `cursor` を `since` に渡して `{"reviews": true, "since": "<cursor>", "wait_sec": 0}` で呼ぶ。`review_requested` などの GitHub の行と store の行が返るので、結果の `cursor` を残す (GitHub の行には 1 行ごとの `cursor` がありません)。
+3. その間は `reviews` を付けずに `{"since": "<cursor>", "wait_sec": 300}` で store の出来事だけを待つ (返る `cursor` は GitHub の部分を運びます)。
+
+- `reviews: true` は `get_status`・`sync_reviews` と GitHub の読み (1 時間 30 回) を分け合います。付けるのは 1 時間 15 回ほど (4〜5 分に 1 回) までにしてください。上限の間に呼ぶと `wait` の行 (`retry_after_sec`) が返ります。
+- 1 つの範囲 (`repo`) は 1 本のカーソルで読んでください。前回の一覧はサーバーのメモリに範囲ごと 4 つまでなので、`since` なしで何度も呼ぶ呼び手がいると押し出されて `gap` になります。サーバーを起動し直したときも `gap` です。
+- `gap` のあと一覧を取り直すまでの新着は、一覧と次の `list_events` の両方に出ることがあります。`repo` と `number` で重ねないでください。

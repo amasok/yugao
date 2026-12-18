@@ -490,7 +490,7 @@ func eventBefore(a review.Event, ka string, b review.Event, kb string) bool {
 func eventLine(sr *storeRead, ev review.Event, cursor string) readmodel.EventLine {
 	in := readmodel.EventIn{Event: ev, Repo: sr.scope, Change: string(ev.ChangeID), Cursor: cursor}
 	if c, ok := sr.batch.Changes[ev.ChangeID]; ok {
-		in.Change, in.Number = eventChangeName(ev.ChangeID, c), c.PRNumber
+		in.Change, in.Number, in.Refs = eventChangeName(ev.ChangeID, c), c.PRNumber, c.Refs
 	}
 	return readmodel.EventLineOf(in)
 }

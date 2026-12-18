@@ -5,6 +5,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -98,31 +99,57 @@ func (s *Status) readReviews(ctx context.Context) <-chan reviewsResult {
 		return ch
 	}
 	go func() {
-		ctx, cancel := context.WithTimeout(ctx, s.reviewsMax)
-		defer cancel()
-		type got struct {
-			o   readmodel.Others
-			err error
+		o, err := s.boundedReviews(ctx)
+		switch {
+		case err == nil:
+			ch <- reviewsResult{ok: true, others: o}
+		case errors.Is(err, errReviewsTimedOut):
+			ch <- reviewsResult{notRead: readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout(), 0)}
+		default:
+			ch <- reviewsResult{notRead: reviewsNotRead(err)}
 		}
-		res := make(chan got, 1)
-		go func() {
-			o, err := s.reviews.Read(ctx)
-			res <- got{o, err}
-		}()
-		var r readmodel.StatusReviews
-		select {
-		case g := <-res:
-			if g.err == nil {
-				ch <- reviewsResult{ok: true, others: g.o}
-				return
-			}
-			r = reviewsNotRead(g.err)
-		case <-ctx.Done():
-			r = readmodel.ReviewsNotRead(readmodel.ReviewsFailed, statusTimeout(), 0)
-		}
-		ch <- reviewsResult{notRead: r}
 	}()
 	return ch
+}
+
+// errReviewsTimedOut is a reading of the reviews not back within reviewsMax or ctx.
+var errReviewsTimedOut = errors.New("reviews: timed out")
+
+// ReadReviews reads the reviews as a status's reviews: true does (the same reader, the
+// same bounds of time and ctx, the same gap and limits), for list_events's GitHub news
+// (hub-feed design.md 2.5). ErrNoReviewRepo when the status has no reader of them; a
+// reading not back in time is an error of context.DeadlineExceeded.
+func (s *Status) ReadReviews(ctx context.Context) (readmodel.Others, error) {
+	if s.reviews == nil {
+		return readmodel.Others{}, ErrNoReviewRepo
+	}
+	o, err := s.boundedReviews(ctx)
+	if errors.Is(err, errReviewsTimedOut) {
+		return readmodel.Others{}, fmt.Errorf("%w: %w", errReviewsTimedOut, context.DeadlineExceeded)
+	}
+	return o, err
+}
+
+// boundedReviews is s.reviews's reading, given up after reviewsMax or when ctx is done
+// (errReviewsTimedOut): a reader that does not stop does not hold the caller.
+func (s *Status) boundedReviews(ctx context.Context) (readmodel.Others, error) {
+	ctx, cancel := context.WithTimeout(ctx, s.reviewsMax)
+	defer cancel()
+	type got struct {
+		o   readmodel.Others
+		err error
+	}
+	res := make(chan got, 1)
+	go func() {
+		o, err := s.reviews.Read(ctx)
+		res <- got{o, err}
+	}()
+	select {
+	case g := <-res:
+		return g.o, g.err
+	case <-ctx.Done():
+		return readmodel.Others{}, errReviewsTimedOut
+	}
 }
 
 // reviewsNotRead is the reviews' state for err.

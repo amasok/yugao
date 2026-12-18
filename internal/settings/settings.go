@@ -43,6 +43,10 @@ type Config struct {
 	// sets it, and empties MCP.Repos, when there are more than MaxMCPRepos of them, when
 	// config.toml can be written by someone else, or when the way to it cannot be checked.
 	MCPReposRefused string `toml:"-"`
+	// Keys is [keys]: the keys of the TUI's inputs, by action (a key or a list of keys;
+	// openspec/changes/archive/2026-12-18-input-keys design.md 1 章). Only the TUI reads it, through
+	// KeyBindings, and refuses to start on a mistake: internal/config does not check it.
+	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
 	// link's own place, a file's or a folder's) and the real file at the end, in order.
 	// Set only when [mcp] repos is used.
@@ -184,7 +188,14 @@ type UIConfig struct {
 	// Language is the display language: "auto" (YUGAO_LANG, then the locale), "ja" or
 	// "en" (openspec/changes/i18n/design-mechanism.md 2 章). YUGAO_LANG wins over it.
 	Language string `toml:"language"`
+	// RemoteOpen is whether a running TUI takes the places `yugao tui open` (and MCP's
+	// open_in_tui) give it (openspec/changes/archive/2026-12-18-tui-open design.md 7 章). nil (not set) is
+	// true; false answers off.
+	RemoteOpen *bool `toml:"remote_open"`
 }
+
+// RemoteOpens reports whether [ui] remote_open lets the TUI take places from outside.
+func (u UIConfig) RemoteOpens() bool { return u.RemoteOpen == nil || *u.RemoteOpen }
 
 // Themes are the values UIConfig.Theme may take ("" is "auto").
 var Themes = []string{"", "auto", "dark", "light"}

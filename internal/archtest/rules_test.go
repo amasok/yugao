@@ -62,6 +62,12 @@ var layers = map[string]layer{
 	"internal/privfile": layerAdapter,
 	// The lock between yugao's processes on a file (flock), for workspace and approvalkey.
 	"internal/filelock": layerAdapter,
+	// The UNIX sockets on this computer (the folder, the socket, the peer's uid, one line),
+	// for the cross-repo web and the TUI (openspec/changes/archive/2026-12-18-tui-open design.md 1 章).
+	"internal/localsock": layerAdapter,
+	// The running TUI's socket and its callers (openspec/changes/archive/2026-12-18-tui-open design.md 2〜5
+	// 章): only the wiring (cmd/yugao) imports it.
+	"internal/tuiopen": layerAdapter,
 
 	"internal/settings":  layerShared,
 	"internal/readmodel": layerShared,
@@ -111,6 +117,8 @@ var layers = map[string]layer{
 var entryAdapters = map[string]bool{
 	"internal/browser":  true,
 	"internal/agentask": true,
+	// The ground of the sockets (openspec/changes/archive/2026-12-18-tui-open design.md 1 章): webui's socket.
+	"internal/localsock": true,
 }
 
 // adapterImports are the other adapters an adapter may import. The sender of the outbox
@@ -127,6 +135,9 @@ var adapterImports = map[string][]string{
 	// ghq runs ghq and git in git's one rule of the environment (gitrepo.Environ,
 	// openspec/changes/archive/2026-12-14-test-env design-process.md 3.4).
 	"internal/ghq": {"internal/gitrepo"},
+	// The TUI's socket on localsock's ground, the name's lock by filelock
+	// (openspec/changes/archive/2026-12-18-tui-open design.md 2.2).
+	"internal/tuiopen": {"internal/localsock", "internal/filelock"},
 }
 
 // envImporters may import internal/env although their layer may not import a common
@@ -138,7 +149,7 @@ var envImporters = []string{"internal/xdg", "internal/testsupport/testenv"}
 // (ADR 0004). A module's packages ("modernc.org/sqlite/lib") count as the module.
 var external = map[string][]string{
 	"modernc.org/sqlite":              {"internal/store"},
-	"golang.org/x/sys":                {"internal/store", "internal/filelock", "internal/webui"}, // webui: the socket's peer uid
+	"golang.org/x/sys":                {"internal/store", "internal/filelock", "internal/localsock"}, // localsock: the socket's peer uid and pid
 	"github.com/pelletier/go-toml/v2": {"internal/config", "internal/workspace"},
 	"github.com/spf13/cobra":          {"cmd/yugao", "internal/cli"},
 	"charm.land/glamour/v2":           {"internal/mdrender"},

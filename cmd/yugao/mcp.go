@@ -102,6 +102,7 @@ func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.Tool
 		return nil, nil, err
 	}
 	srv.OpenPage = mcpOpenPage(e)
+	srv.OpenInTUI = mcpOpenInTUI(e)
 	srv.Seen = wire.AgentSeen(wire.WithEnv(e))
 	return srv, closeAll, nil
 }

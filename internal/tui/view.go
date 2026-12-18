@@ -57,6 +57,9 @@ type underView interface {
 type grabView interface {
 	view
 	grab(m *Model, k tea.KeyPressMsg) (cmd tea.Cmd, took bool)
+	// grabbing reports whether it takes the keys now: something is being typed in it (a
+	// place given through the socket is then only kept, remote.go).
+	grabbing() bool
 }
 
 // agentView is a screen where A asks the agent (agentask.go): the overview, the diff, a
@@ -116,11 +119,28 @@ func viewOf[T view](m *Model) T {
 func (m *Model) renderView(v view) string {
 	keys := v.keys(m)
 	w, room := max(m.width, 20), m.frameRoom(keys)
+	if r, ok := v.(*refsView); ok && len(m.stack) > 1 {
+		// The band of the references is at the bottom of the screen it was opened on, the
+		// band's keys below (refs.go).
+		under := m.stack[len(m.stack)-2]
+		band := r.lines(m, w, room)
+		if len(band) >= room {
+			return m.frame(under.title(m), band, keys)
+		}
+		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
+	}
+	return m.frame(v.title(m), m.bodyOf(v, w, room), keys)
+}
+
+// bodyOf are v's lines in room lines of w cells: in a panel (#209), but for the screens
+// that frame their parts themselves and those whose comments are each in a box.
+func (m *Model) bodyOf(v view, w, room int) []string {
 	switch v.(type) {
 	case *tabsView, *diffView, *commentsTab, *threadView, *responseView:
-		return m.frame(v.title(m), v.lines(m, w, room), keys)
+		lines := v.lines(m, w, room)
+		return lines[:min(len(lines), room)]
 	}
-	return m.frame(v.title(m), inPanel("", w, room, true, func(w, room int) []string { return v.lines(m, w, room) }), keys)
+	return inPanel("", w, room, true, func(w, room int) []string { return v.lines(m, w, room) })
 }
 
 // drop closes v wherever it is on the stack: a screen whose work ended under another

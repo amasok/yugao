@@ -55,14 +55,18 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 	if repo.CommonDir().String() != loc.Common.String() {
 		return nil, ErrOtherCommonDir
 	}
-	return RepoApproval(repo, o.env, o.home), nil
+	reg := registeredRepo{common: repo.CommonDir(), top: loc.Top, reg: o.registry(), env: o.env}
+	return RepoApproval(repo, o.env, o.home, reg), nil
 }
 
 // RepoApproval is the approval reader of repo: the MCP server's get_approval, and the
 // CLI's through OpenApproval. The settings (their file found from e) are read again on
-// every reading. home is the user's home folder ("": none).
-func RepoApproval(repo *gitrepo.Repo, e env.Env, home string) *app.ApprovalShow {
-	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e))
+// every reading. home is the user's home folder ("": none). reg is the registration the
+// record's URLs take their owner/name from (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2): the
+// same as get_status's.
+func RepoApproval(repo *gitrepo.Repo, e env.Env, home string, reg registeredRepo) *app.ApprovalShow {
+	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e)).
+		WithRegisteredRepo(reg)
 }
 
 // approvalSettings reads [review] reviewers and send from the settings of e; settings

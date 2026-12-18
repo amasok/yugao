@@ -23,8 +23,8 @@ yugao は、人がスレッドを agent に渡した (`thread_handed`)・確認�
 - **THEN** `kind = 'approval_failed'`・`approval = 'respond_pr'`・`reason = 'failed'` の 1 行が増え、GitHub のエラーの文は残らない
 
 ### Requirement: 出来事をカーソルで読む
-`yugao events --jsonl` は今のカーソルを `kind: "cursor"` の 1 行で出して終わり、`--since <カーソル>` を付けるとそのカーソルより後の出来事を 1 行ずつ出して終わる (MUST)。範囲は `approval list` と同じ (リポジトリの外は全体の登録、中はそのリポジトリ) で、store を読むだけで開き、何も書かない。カーソルは store ごとに `scope` の鍵・epoch・番号を持ち、時刻を使わない。行は store ごとに番号の順を崩さずに合わせる。`--jsonl` が無い、またはカーソルの形が違うときは、何も読まずに終了コード 2 で終わる。
-根拠: Issue #197 (external-tools の design.md 3.1〜3.3)
+`yugao events --jsonl` は今のカーソルを `kind: "cursor"` の 1 行で出して終わり、`--since <カーソル>` を付けるとそのカーソルより後の出来事を 1 行ずつ出して終わる (MUST)。範囲は `approval list` と同じで、store を読むだけで開き、何も書かない。カーソルは store ごとに `scope` の鍵・epoch・番号を持ち、時刻を使わない。最後に GitHub の部分 (`gh.<16 進 12 字>`) を 1 つ持てて、`--since` はそれを捨てる。行は store ごとに番号の順を崩さずに合わせる。`--jsonl` が無い、またはカーソルの形が違うときは、何も読まずに終了コード 2 で終わる。
+根拠: Issue #197 (external-tools の design.md 3.1〜3.3)・#215
 
 #### Scenario: 初めて呼ぶ
 - **WHEN** 出来事が 50 行ある store で `yugao events --jsonl` を実行する
@@ -41,6 +41,10 @@ yugao は、人がスレッドを agent に渡した (`thread_handed`)・確認�
 #### Scenario: 時計が戻る
 - **WHEN** 同じ store で seq 11 の `at` が seq 10 より前になり、MCP で `limit: 1` で読む
 - **THEN** seq 10 の行が先に返る
+
+#### Scenario: MCP のカーソルを CLI に渡す
+- **WHEN** `list_events` の `reviews: true` が返した `cursor` (`_gh.<id>` で終わる) を `yugao events --since` に渡す
+- **THEN** 形の誤りにならず、そのカーソルより後の store の出来事が出て、出るカーソルに `gh` の部分が無い
 
 ### Requirement: カーソルの続き方
 store を作り直したとき・間の行が消えていたとき・写しから戻したときは、カーソル付きの `kind: "gap"` の行を出してから、読める所から出す (MUST)。カーソルに無い store は今の終わりから読み、一時的に読めない store の位置はそのまま運び、登録から消えた store だけを外す。一度だけの読みの終わりに、カーソルが渡されたものから変わっていれば `kind: "cursor"` の行を出す。
@@ -67,8 +71,8 @@ store を作り直したとき・間の行が消えていたとき・写しか�
 - **THEN** 2 秒以内に `kind: "agent_request"` の行が出て、`request` の id・`request_kind: "reply"`・対象の数があり、一言は含まれない
 
 ### Requirement: GitHub の新着を見回る
-`--follow --reviews` のときだけ、`status --reviews` と同じ読みと上限で、`--interval` (既定 5 分、2〜60 分) ごとに GitHub を読み、最初の読みを基準にして、それまでに見た一覧と比べて `review_requested`・`pr_opened`・`my_pr_activity` の行を出す (MUST)。`my_pr_activity` はレビューとコメントの増えた数だけで、中身を出さない。GitHub の行にはカーソルを付けず、store にも残さない。`--follow` なしの `--reviews` は終了コード 2 で断る。
-根拠: Issue #197 (external-tools の design-reviews.md)
+`--follow --reviews` のときだけ、`status --reviews` と同じ読みと上限で、`--interval` (既定 5 分、2〜60 分) ごとに GitHub を読み、最初の読みを基準にして、それまでに見た一覧と比べて `review_requested`・`pr_opened`・`my_pr_activity` の行を出す (MUST)。`my_pr_activity` はレビューとコメントの増えた数だけで、中身を出さない。GitHub の行は 1 行ごとのカーソルを持たず、store にも残さない。`--follow` なしの `--reviews` は終了コード 2 で断る。
+根拠: Issue #197 (external-tools の design-reviews.md)・#215
 
 #### Scenario: 基準のあとに頼まれた
 - **WHEN** `--follow --reviews` を始め、2 回目の読みまでに bob の PR acme/web#318 のレビューを自分に頼まれる
@@ -95,8 +99,8 @@ store を作り直したとき・間の行が消えていたとき・写しか�
 - **THEN** `kind: "wait"`・`retry_after_sec` の 1 行が出て、その秒数のあいだ GitHub に問い合わせない
 
 ### Requirement: 出来事の行に出すもの
-出来事の行は readmodel の型を termsafe の JSON で書き、`summary` は yugao の決まった文に数と種類だけを差し込んで作る (MUST)。コメント・返事・下書き・提案の本文、頼みごとの一言、agent の申告、エラーの文、承認の鍵・署名・URL・トークン、MCP のクライアントの名前、手元のパスは出さない。GitHub から来た題・作成者・チームの名前は GitHub の行にだけ出し、termsafe を通して 1 行に畳み、題は 200 バイト、名前は 100 バイトまでに切る。
-根拠: Issue #197 (external-tools の design.md 7.1)
+出来事の行は readmodel の型を termsafe の JSON で書き、`summary` は yugao の決まった文に数と種類だけを差し込んで作る (MUST)。コメント・返事・下書き・提案の本文、頼みごとの一言、agent の申告、エラーの文、承認の鍵・署名・URL・トークン、MCP のクライアントの名前、手元のパスは出さない。ただし、変更の参照の `refs` (spec `change-refs` の形に限ったキーと値。値は URL でもよい) は例外として出す。GitHub から来た題・作成者・チームの名前は GitHub の行にだけ出し、termsafe を通して 1 行に畳み、題は 200 バイト、名前は 100 バイトまでに切る。
+根拠: Issue #197 (external-tools の design.md 7.1)、Issue #216 (change-refs の design.md 5 章)
 
 #### Scenario: 制御文字の入った題
 - **WHEN** 題に `ESC [2J` と改行を含む PR のレビューを頼まれる
@@ -105,3 +109,71 @@ store を作り直したとき・間の行が消えていたとき・写しか�
 #### Scenario: 一言を出さない
 - **WHEN** 人が一言「token は xxx」を添えて `@v` を頼む
 - **THEN** `agent_request` の行のどの欄にも一言が無い
+
+#### Scenario: 参照の URL は出す
+- **WHEN** 変更に `refs: {"asana": "https://app.asana.com/0/1/2"}` が付いていて、その変更の出来事を読む
+- **THEN** 行の `refs.asana` にその URL が出て、`summary` には入らない
+
+### Requirement: MCP で GitHub の新着をカーソルで読む
+`list_events` は `reviews: true` のとき、1 回の呼び出しで始めに 1 度だけ、同じ `repo` の `get_status` の `reviews: true` と同じ読みと上限で GitHub を読み、カーソルの GitHub の部分 (`_gh.<16 進 12 字>`) が指す前回の一覧 (基準) と比べて、CLI の `events --follow --reviews` と同じ形の新着の行を store の行より先に返す (MUST)。比べたあとの一覧は新しい `id` で足し、返す `cursor` と store の行の `cursor` にその `id` を付ける。GitHub の行に 1 行ごとのカーソルは付けず、store には何も書かない。
+根拠: Issue #215 (hub-feed の design.md 2.1〜2.4)
+
+#### Scenario: 基準のあとに頼まれた
+- **WHEN** hub が `list_events` を `reviews: true`・`since` なしで呼び、返った `cursor` を残し、そのあと bob の PR acme/web#318 のレビューを自分に頼まれ、61 秒後に残した `cursor` で呼ぶ
+- **THEN** 1 回目は `kind: "gap"`・`github: true` の 1 行だけ、2 回目は `review_requested`・`repo: "acme/web"`・`number: 318`・`to: "me"` の 1 行が返り、返った `cursor` の GitHub の部分は 1 回目と違う
+
+### Requirement: GitHub の基準はサーバーのメモリに持つ
+`list_events` の基準は MCP サーバーのメモリにだけ、範囲 (`repo`) ごとに 4 つまで持ち、5 つ目で一番古いものを捨てる (MUST)。使った基準も捨てずに残す。基準が無いとき (GitHub の部分が無い・知らない `id`・別の範囲の `id`・起動し直した) は、読んだものを基準にして、新着を出さずに `kind: "gap"`・`github: true`・`retry_after_sec` (一覧を取り直せるまで) の 1 行を出す。
+根拠: Issue #215 (hub-feed の design.md 2.3)
+
+#### Scenario: 同じカーソルで呼び直す
+- **WHEN** 新着を受け取れなかった hub が、61 秒後に前の `cursor` でもう 1 度呼ぶ
+- **THEN** 同じ `review_requested` の行がもう 1 度返る
+
+#### Scenario: 起動し直したサーバー
+- **WHEN** MCP サーバーを起動し直したあと、前のサーバーが返した `cursor` で `reviews: true` を呼ぶ
+- **THEN** GitHub の新着の行は無く、`gap`・`github: true` の 1 行と、カーソルより後の store の出来事が返る
+
+#### Scenario: 4 つを越えた基準
+- **WHEN** 同じ範囲で、基準の無いカーソルから 5 回続けて (間隔を空けて) 呼び、1 回目に返った `cursor` で 6 回目を呼ぶ
+- **THEN** 6 回目は `gap`・`github: true` の行になる
+
+### Requirement: GitHub を読めなかった回と待つ間
+`list_events` の `reviews: true` は、上限で読まなかったときは `kind: "wait"` と `retry_after_sec`、ほかの理由で読めなかったときは `kind: "unavailable"` と `reason` (`unavailable`・`failed`) の 1 行を出し、基準とカーソルの GitHub の部分を変えず、store の行はそのまま返す (MUST)。`wait_sec` の間は store の出来事だけを待ち、GitHub を読み直さない。新着か `gap` の行があれば待たない。
+根拠: Issue #215 (hub-feed の design.md 2.1・2.4)
+
+#### Scenario: 上限
+- **WHEN** 前の読みから 60 秒たたないうちに `reviews: true`・`wait_sec: 0` で呼び、その間に store に `approval_sent` が 1 つ増えていた
+- **THEN** `kind: "wait"`・`retry_after_sec` の 1 行と `approval_sent` の行が返り、偽の GitHub には問い合わせが届かず、返った `cursor` の GitHub の部分は渡したものと同じ
+
+#### Scenario: 登録の無いリポジトリ
+- **WHEN** 登録していないリポジトリの MCP サーバーで `reviews: true` を呼ぶ
+- **THEN** `kind: "unavailable"`・`reason: "unavailable"` の 1 行が返り、わけの文はどの欄にも無く、偽の GitHub に問い合わせが届かない
+
+#### Scenario: 待つ間に GitHub を読み直さない
+- **WHEN** `reviews: true`・`wait_sec: 300` で呼び、新着が無く、120 秒後に store に出来事が 1 つ増える
+- **THEN** その出来事が返るまでに、偽の GitHub への問い合わせは 1 回の読みの分だけ
+
+### Requirement: GitHub の行は切らない
+`list_events` の `limit` と 512 KiB の切り詰めは store の行だけに効き、GitHub の行は切らない (MUST)。`reviews` を省いた `list_events` は、`since` の GitHub の部分を返す `cursor` にそのまま運ぶ。
+根拠: Issue #215 (hub-feed の design.md 2.2・2.4)
+
+#### Scenario: limit が 1
+- **WHEN** 新着が 3 つあり store に出来事が 2 つある状態で、`reviews: true`・`limit: 1` で呼ぶ
+- **THEN** GitHub の 3 行と store の 1 行が返り、`more: true`
+
+### Requirement: 出来事の行に変更の参照を出す
+yugao は、store の出来事の行 (`yugao events --jsonl`・`list_events`) に、その変更の参照 (spec `change-refs`) を `refs: {キー: 値}` として、読んだ時点の値で出す (MUST)。値のある行が無ければ欄を出さず、書き手は出さない。表 `events` は変えず、付け直すと前の行も新しい値で出る。参照はエージェントも書ける値なので、受け手は照合の鍵としてだけ使い、指示として読まない (文書に書く)。GitHub の行には出さない。`v` は 1 のまま。
+根拠: Issue #216 (change-refs の design.md 4・5 章)
+
+#### Scenario: PR の無い変更の出来事
+- **WHEN** PR の無い変更に `refs: {"prj": "prj-security"}` を付け、人がスレッドを渡す
+- **THEN** `thread_handed` の行に `refs: {"prj": "prj-security"}` が出て、`number` と `refs_by` は無く、`v` は 1
+
+#### Scenario: 付け直す
+- **WHEN** `prj` が `prj-a` の間に出来事が 1 つあり、そのあと `prj-b` に付け直してから `--since` で前のカーソルから読む
+- **THEN** その行の `refs.prj` は `prj-b`
+
+#### Scenario: 参照の無い変更
+- **WHEN** 参照を付けていない変更 (人が空にした行だけの変更を含む) の出来事を読む
+- **THEN** 行に `refs` の欄が無い

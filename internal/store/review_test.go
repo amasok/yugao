@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -68,7 +69,7 @@ func TestReviewTablesRoundTrip(t *testing.T) {
 			t.Errorf("RepoMeta = %+v, %v, %v", m, ok, err)
 		}
 		got, err := tx.Change(chg1)
-		if err != nil || got != c {
+		if err != nil || !reflect.DeepEqual(got, c) {
 			t.Errorf("Change = %+v, %v\nwant %+v", got, err, c)
 		}
 		if live, ok, err := tx.LiveChangeByHead("feat/x"); err != nil || !ok || live.ID != chg1 {

@@ -109,6 +109,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 			return out, ErrShape
 		}
 		c.CreatedAt = parseTime(created)
+		c.Title = cutRunes(c.Title, maxCrossText)
 		if handed != "" {
 			c.HandedOffAt = parseTime(handed)
 		}

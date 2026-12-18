@@ -376,6 +376,25 @@ type Op struct {
 	UpdatedAt   time.Time
 }
 
+// Stacked reports whether what o made, once done, went to the viewer's pending review
+// (not seen by others until it is submitted): the sender records it so and approval show
+// reads it so (openspec/changes/archive/2026-12-18-hub-feed design.md 1.3). Of a respond_pr's (or a review's
+// reply or resolve, sent as one of respond_pr's): the pending review's body, a reply
+// approved to stack, or one GitHub added to the pending review all the same. Of a review's
+// other operations: all but submit_review.
+func Stacked(o Op) bool {
+	switch {
+	case o.Respond != nil:
+		return o.Kind == KindReviewBody || o.Respond.Pending || o.Result.Pending
+	case o.Review != nil:
+		if o.Kind == KindReply || o.Kind == KindResolve {
+			return o.Review.Pending || o.Result.Pending
+		}
+		return o.Kind != KindSubmitReview
+	}
+	return false
+}
+
 var (
 	ErrNotPending = i18n.Errorf(tNotPending)
 	ErrNotSending = i18n.Errorf(tNotSending)

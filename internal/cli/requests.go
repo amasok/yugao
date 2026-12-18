@@ -9,6 +9,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -203,7 +204,7 @@ it, and only while it is taken: a request the user canceled is refused.
 				if err != nil {
 					return err
 				}
-				res := readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, time.Now())}
+				res := readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, review.Refs{}, time.Now())}
 				if asJSON {
 					return writeJSON(cmd, res)
 				}

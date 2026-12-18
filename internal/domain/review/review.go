@@ -79,7 +79,9 @@ type Change struct {
 	PRLinkSig string
 	// ClosedBy is who closed the change: the user's writer, or ClosedByGitHub when the sync
 	// copied a merge ("" while it is open, and for a change closed before it was kept).
-	ClosedBy  string
+	ClosedBy string
+	// Refs are the references outside the change (prj, asagao; refs.go).
+	Refs      Refs
 	CreatedBy actor.Actor
 	CreatedAt time.Time
 	UpdatedAt time.Time

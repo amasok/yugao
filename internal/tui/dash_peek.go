@@ -165,7 +165,7 @@ func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 		// Its screen's use cases, without what syncs, sends or marks seen.
 		o := c.opt.Here.Options
 		c.peekStart(r.Key, Options{Lang: o.Lang, Review: o.Review, Query: o.Query, Theme: o.Theme, Markdown: o.Markdown,
-			RunEditor: o.RunEditor, EditorRefused: o.EditorRefused, TempDir: o.TempDir, Now: o.Now}, nil)
+			RunEditor: o.RunEditor, EditorRefused: o.EditorRefused, TempDir: o.TempDir, Now: o.Now, InputKeys: o.InputKeys}, nil)
 		return tea.Batch(closeCmd, c.peekLoad(r.ChangeID))
 	}
 	p.opening = r.Key
@@ -180,6 +180,9 @@ func (c *CrossModel) peekTick(msg peekTickMsg) tea.Cmd {
 func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 	p := &c.peek
 	ctx, cancel := context.WithCancel(c.ctx)
+	// The view's mark of the editor (remote.go) is the outer wrap: its message comes to the
+	// view first, then the preview's prevMsg inside it.
+	opt = c.watchEditor(opt)
 	if run := opt.RunEditor; run != nil {
 		// The editor's end (e's input, ctrl+e) comes back to this screen: Bubble Tea gives
 		// done's message to the program, not as a message of the preview's screen.
@@ -188,6 +191,10 @@ func (c *CrossModel) peekStart(key string, opt Options, closeFn func() error) {
 			return run(path, func(err error) tea.Msg { return prevMsg{gen: gen, msg: done(err)} })
 		}
 	}
+	if opt.InputKeys == nil {
+		opt.InputKeys = c.opt.InputKeys
+	}
+	opt.StartNotes = nil // (said on the view's line)
 	m := New(ctx, opt)
 	m.stack = []view{&listView{}, m.newTabs(tabOverview)}
 	p.key, p.m, p.cancel, p.close = key, m, cancel, closeFn

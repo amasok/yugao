@@ -312,16 +312,41 @@ func selectedLine(s string) string {
 	return strings.Join(out, "\n")
 }
 
+// dashCursor is the ID of the dashboard's row under the cursor ("" for none) and whether
+// its head or title has want, read of the view (under its lock).
+func dashCursor(c *CrossModel, want string) (id string, has bool) {
+	rows := c.dashRows()
+	if len(rows) == 0 {
+		return "", false
+	}
+	row := rows[c.dash.cursor(rows)]
+	return row.ID(), strings.Contains(string(row.Head), want) || strings.Contains(string(row.Title), want)
+}
+
+// stepTo waits till the dashboard's rows are held (no longer sorted as the stores come
+// in), then moves its cursor down with j until its row has want, so that an enter sent
+// next is on that row. It follows the view itself, not the screen: a line under
+// the cursor that changes for another reason (the preview read beside it) is not a move,
+// and a j more would pass the row (#220).
 func (r *crossRun) stepTo(want string) {
 	r.t.Helper()
+	// Till the rows are no longer sorted as the stores come in, the row under the cursor
+	// can change with no key; once held, only a key moves it (live again only on ctrl+r).
+	r.waitModel("the rows held", func(c *CrossModel) bool { return !c.dash.live })
 	for i := 0; i < 30; i++ {
-		cur := selectedLine(r.screen())
-		if strings.Contains(cur, want) {
+		var id string
+		var has bool
+		r.waitModel("the dashboard's cursor read", func(c *CrossModel) bool {
+			id, has = dashCursor(c, want)
+			return true
+		})
+		if has {
 			return
 		}
 		r.key("j")
-		r.waitUntil("cursor moves past "+cur, screenWait, func(s string) bool {
-			return selectedLine(s) != cur || strings.Contains(selectedLine(s), want)
+		r.waitModel("the cursor moved past "+id, func(c *CrossModel) bool {
+			now, _ := dashCursor(c, want)
+			return now != id
 		})
 	}
 	r.t.Fatalf("cursor did not reach %q:\n%s", want, r.screen())

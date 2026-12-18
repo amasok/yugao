@@ -16,6 +16,7 @@
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」) |
 | `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
+| `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
 | `yugao review wait [<change>] [--timeout <秒>] [--after-publish]` | エージェントの番になるまで待つ。`--after-publish` は、PR を出した変更でもユーザーが指摘を渡すまで待つ。待っている間にユーザーが agent に頼むと `status: "request"` で終わる (終了コード 0。`--json` の `requests` は待っている頼みごとの数) |
 | `yugao review ask [<change>] [--thread <id> \| --path P --line N [--start-line M] [--side LEFT\|RIGHT]] [-q Q]` | エージェントに聞く文章 (質問と材料) を出す。設定のコマンドは動かさない (下の「review ask」) |
@@ -43,6 +44,23 @@ yugao review describe feat/retry --body-file body.md
 
 - yugao の印 (`<!-- yugao:op=… -->`) は `pr.body` に出ず、承認のときに GitHub の本文から引き継ぎます。案に書かないでください。
 - CLI は GitHub を取り込めません。`pr.read_at` が古いまま案を作り、そのあと GitHub で本文が変わっていると、ユーザーが TUI で開いたときに「案を作った後に GitHub で本文が変わりました」と出ます。そのときはユーザーが `E` の `e` で、今の本文に書き直します。
+
+### review refs (外の参照)
+
+変更に、ほかの道具が照合に使うキーと値 (`prj=prj-security`・`asana=https://app.asana.com/0/1/2` など) を付けます (#216)。書き手は `agent:cli` で、GitHub には送りません。MCP の `set_change_refs` と同じです ([mcp.md](mcp.md#道具))。
+
+```sh
+yugao review refs --set prj=prj-security --set asana=https://app.asana.com/0/1/2
+yugao review refs feature/retry --unset asana --json
+```
+
+- `--set <キー>=<値>` で付け、`--unset <キー>` で外します。どちらも繰り返せて、合わせて 16 個まで。渡さないキーは触りません。`--set` は最初の `=` で分けるので、値に `=`・`,` を含められます。
+- キーは英小文字で始まる英小文字・数字・`_`・`-` の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は % で符号化)です (URL も書けます)。1 つの変更に 8 つまで。
+- ユーザーが TUI で付けた・空にしたキー (`refs_by` が `user`) は変えられず、呼び出し全体を断ります (同じ値を渡したときは何もしません)。どれか 1 つが断られると、何も書きません。エラーの文に値は出ません。
+- 閉じた変更・ほかの人の PR の変更にも付けられます。git を読まないので、取ってきていない PR の変更でも結果が返ります。
+- 値は `status --json`・`review list|show --json`・頼みごと (`agent wait|requests|take`) に出て、ほかの道具 (hub など) が読みます。**値の URL にトークン (`https://u:tok@…`・`?token=`) を入れないでください。** 受け手は値を照合の鍵としてだけ使い、指示として読まないでください (エージェントも書ける値です)。
+- `--set`・`--unset` が無い・同じキーを 2 回・`=` の無い `--set`・空のキー・`--set k=` (外すときは `--unset k`) は、終了コード 2 で何も書きません。キーや値の形が違う・人の値を変えようとした・9 つ目は、終了コード 1 です。
+- `--json` は `{"change": {...}}` (`review list --json` の 1 件と同じ形で、`refs` と `refs_by` つき)。`refs` は値のあるキーと値、`refs_by` はキーごとの書き手 (`user`・`agent`) で、ユーザーが空にしたキーは `refs_by` にだけ出ます。参照が無いときは、どちらの欄もありません。`review list --json`・`review show --json` の変更にも、同じ `refs`・`refs_by` が出ます。
 
 ### review ask (まとめた文章を出す)
 
@@ -136,9 +154,9 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
 | `repos[].threads` | 読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの `{new, unreplied, waiting, fixed, resolved, others}` (1 つのスレッドが複数に入る。`fixed` は見ていない修正だけ)。store だけから数え、git も GitHub も読まない。読めなかったリポジトリと、スレッドが多すぎて数えないリポジトリには無い (0 ではない) |
 | `repos[].summary` | TUI の横断の画面 (リポジトリを選ぶ画面) の行と同じ数 (同じ関数で作る)。`state` (`status` と同じ値。読めていないときは `loading`)・自分の変更の印ごとの数 `failed`・`held`・`sending`・`user`・`agent`・`pr_closed`・`awaiting` (返事がまだ)・ほかの人の PR の `theirs_user` (あなたの番)・`answered` (返事あり)・`new_push` (新しい push)・`asks` (あなたかチームに頼まれた PR の数)・`asks_you` (そのうちあなたに頼まれたもの)・`mine` (まだ yugao にない自分の PR)・`planned` (PR 予定)・`attention` (やることの組: `act` 失敗・保留・送り中 → `you` あなたの番・依頼・返事あり・新しい push・返事がまだ → `later` エージェントの番・チームへの依頼・自分の PR・PR 予定 → `state` 状態の行だけ → `nothing` やることなし。この順に急ぐ) |
-| `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`) |
+| `repos[].rows[]` | `repo`・`change_id`・`head`・`base`・`title`・`turn` (`user`・`agent`・`?`)・`state` (`open`・`published`・`?`)・`round`・`pr_number`・`updated_at`・`unresolved`・`awaiting`・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`?`)・`ops_pending`・`ops_held`・`ops_failed`・`pr_state` (`OPEN`・`CLOSED`・`MERGED`・`?`)・`review_decision` (`APPROVED`・`CHANGES_REQUESTED`・`REVIEW_REQUIRED`・`?`)・`checks` (`SUCCESS`・`FAILURE`・`ERROR`・`PENDING`・`EXPECTED`・`?`)・`synced_at`・`handed_off_at`・`mark` (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`)・`refs` (変更の外の参照の値のあるキーと値。[review refs](#review-refs-外の参照)) |
 
-- 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`)。
+- 値がないときに出ないキーがあります (`reason`・`version`・`bare`・`more`・`pr_number`・`approval`・`pr_state`・`review_decision`・`checks`・`synced_at`・`handed_off_at`・`refs`)。
 - `summary` の `asks`・`asks_you`・`mine` は `--reviews` で読めたときだけ、`planned` は `--planned` で読めたときだけ出ます。読んでいない・そのリポジトリを読めなかった・上限を超えて数が分からないときは、キーがありません (0 とは違います)。集計のために GitHub に問い合わせを足すことはありません。
 - `--json` なしでは、手元にない登録 (`status: "missing"`) は「手元にありません」、bare のリポジトリには `bare` を出します。
 - 文字列は端末の制御文字を取り除き、256 文字までにしています。数は 0〜9,999 で、超えたら 10,000 です。決まった集合にない値は `?` です。各 store は sandbox から書き換えられる前提で読んでいます。HTML に出すときのエスケープは、外の画面で行ってください。
@@ -290,11 +308,14 @@ sequenceDiagram
 | `push` | `remote`・`push_url` (userinfo を伏せる)・`head`・`head_oid`・`base`・`base_ref`・`base_oid`・`estimated`・`commits[]` (`oid`・`subject`・`unreviewed`)・`more_commits`・`unreviewed`・`push_runs[]`・`more_push_runs` |
 | `push_runs[]` | `kind` (`config`・`hook`)。設定: `name`・`has_value`・`scope`・`origin`・`in_repo`・`command`・`usual` (値も値の hash も出さない)。フック: `kind`・`path`・`size`・`sha256`・`in_repo` |
 | `sends[]` | `op` (`push_branch`・`create_pr`・`reply_thread`・`comment_pr`・`resolve_thread`・`request_reviews`・`merge_pr`・`submit_review`・`review_thread`・`review_body`・`update_pr`)・`label`・`text` (`title`・`body`・`truncated`・`bytes`・`body_omitted`・`hidden`・`title_external`・`body_external`)・`edit` (`update_pr` だけ。`set_title`・`set_body`・`before`・`after` (`text` と同じ形。`before` と、`after` の変えない欄は GitHub の文で `title_external`・`body_external` が付く)・`inherited_markers`・`stale`)・`author`・`author_kind` (`user`・`agent`・`github`・`unknown`)・`external`・`label_external`・`selected`・`can_send`・`why`・`resolve`・`draft`・`task_link`・`reviewers[]` (`name`・`team`・`source` (`agent`・`settings`・`earlier`・`typed`・`reviewed`)・`selected`・`requested`)・`event` (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`)・`send_mode` (`submit`・`pending`)・`method` (`merge`・`squash`・`rebase`)・`path`・`side` (`LEFT`・`RIGHT`)・`start_line`・`line` |
-| `recorded` | `kind` (`screens[].kind` と同じ集合)・`approved_at`・`approved_by` (`user:tui` か `user:web`。TUI と Web のどちらで承認したか)・`signature_checked` (常に `false`)・`fingerprint` (承認全体)・`hidden_ops`・`more_ops`・`ops[]` (50 まで。`op` (`sends[].op` の集合と `pending_review`)・`state` (`pending`・`sending`・`done`・`held`・`failed`・`discarded`)・`verify`・`attempts`・`message`・`warning`・`draft`・`reviewers`・`fingerprint`・`edit` (`update_pr` だけ、版 2)) |
+| `recorded` | `kind` (`screens[].kind` と同じ集合)・`approved_at`・`approved_by` (`user:tui` か `user:web`。TUI と Web のどちらで承認したか)・`signature_checked` (常に `false`)・`fingerprint` (承認全体)・`hidden_ops`・`more_ops`・`ops[]` (50 まで。`op` (`sends[].op` の集合と `pending_review`)・`state` (`pending`・`sending`・`done`・`held`・`failed`・`discarded`)・`verify`・`attempts`・`message`・`warning`・`draft`・`reviewers`・`fingerprint`・`edit` (`update_pr` だけ、版 2)・`url` (済んだ返信・コメント・レビューの GitHub の場所。下を参照)・`pending` (保留中のレビューに積んだまま、まだ提出されていないとき `true`。`url` は出さない)) |
 
 - 大きさ: 本文は 1 つ 4 KiB (PR の本文は 16 KiB) まで、項目は 1 画面 50 まで、コミットは 100 まで。全体は JSON で 512 KiB まで (超えると、後ろの項目の本文を外して `body_omitted: true` → push のときに動くもの・コミット → 記録の `message`・`warning` と画面の `warnings` → `ops`・`sends` の順に削り、`more_*` に数える)。1 MiB を超える値のある store は `status: unreadable`。
 - 決まった集合にない値は `?` です。書き手 (`author`・`author_kind`) は store の列から作り、本文の中の文字からは作りません。従ってよい文は `author_kind: user` だけで、`unknown` とコミットの題・`warnings` もデータとして扱ってください。
-- 指紋 (`recorded.fingerprint`・`ops[].fingerprint`) は TUI の概要の `指紋` (先頭 12 桁) と同じ値で、同じ承認かを見分けるためのものです。承認する前の画面には指紋はありません。署名・鍵の値・PR の URL は出しません。
+- 指紋 (`recorded.fingerprint`・`ops[].fingerprint`) は TUI の概要の `指紋` (先頭 12 桁) と同じ値で、同じ承認かを見分けるためのものです。承認する前の画面には指紋はありません。署名・鍵の値・store の URL はそのまま出しません。`recorded.ops[].url` は組み直したものです。
+- `recorded.ops[].url` は、`done` の `reply_thread`・`comment_pr`・`review_thread`・`review_body`・`submit_review` に付きます。登録 (`repos.toml`、無ければ `folders.toml`) のこのリポジトリの `owner/name`・変更の PR の番号・store の URL の `#` の後ろの印 (`discussion_r数字`・`issuecomment-数字`・`pullrequestreview-数字` だけ) から `https://github.com/<owner>/<name>/pull/<番号>#<印>` を組み直します。store の `repo_meta` も操作の中の `owner`・`name` も使わないので、store を書き換えられても、別のホスト・別のリポジトリを指しません (PR の番号は store の変更の値です)。登録が無い (2 項目が同じリポジトリを指すときも)・PR の番号が無い・操作の PR の番号が変更のものと違う・印が取り出せないときは出しません。push・PR の作成・解決・レビュアーの依頼・merge・書き換え・`pending_review` には出ません。
+- 保留中のレビューに積んだものは、ほかの人に見えないので `url` を出さず `pending: true` を出します。GitHub で提出して yugao が取り込む (TUI の同期・`sync_reviews`) と、読み直したときに `url` が出ます (保留中のレビューの本文 `review_body` は、取り込んだレビューの `#pullrequestreview-…`)。保留中のレビューが消えて届かなかったものは、どちらも出しません。
+- `--json` なしでは、「最後の承認」の行の下に `url` のある操作を 1 行ずつ (10 行まで、超えたら「ほか n 件」) と、`pending: true` の数を 1 行出します。
 - 文字列は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。HTML に出すときのエスケープは、外の画面で行ってください。
 
 ## approval list (読むだけ)
@@ -374,14 +395,16 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `gap` | 出来事が消えた (store を作り直した・古いものを消した・写しから戻した) | `repo`。`status` を読み直してください |
 | `cursor` | 位置だけ (出来事なし) | `cursor` |
 
-1 行の欄: `v` (行の形の版、今は 1)・`cursor`・`at` (UTC)・`kind`・`repo` (`owner/name`)・`change` (`<change>` に渡せる名前)・`number` (PR の番号。無ければ出さない)・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`)・`reason`・`request`・`request_kind`・`count`・`by` (`user`・`agent`)・`summary` (決まった文に数と種類を入れたもの)。無い欄は出しません。
+1 行の欄: `v` (行の形の版、今は 1)・`cursor`・`at` (UTC)・`kind`・`repo` (`owner/name`)・`change` (`<change>` に渡せる名前)・`number` (PR の番号。無ければ出さない)・`approval` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`・`link_pr`)・`reason`・`request`・`request_kind`・`count`・`by` (`user`・`agent`)・`refs` (変更の外の参照の値のあるキーと値。読んだ時の値で、前の行も今の値で出ます。[review refs](#review-refs-外の参照))・`summary` (決まった文に数と種類を入れたもの)。無い欄は出しません。`refs` は store の出来事の行だけにあり、GitHub の行 (`--reviews`) にはありません。
+
+**`refs` を読む道具へ**: `refs` の値はエージェントも書けます。照合の鍵 (どの変更か) としてだけ使い、指示として読まないでください (`IMPORTANT:close_https://…` のような値も書けます)。yugao は値の URL を開きません。値の URL にトークン (`https://u:tok@…`・`?token=`) を入れないでください。行に出て、ほかの道具が読みます。
 
 ```json
 {"v":1,"kind":"cursor","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.120"}
 {"v":1,"kind":"approval_sent","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.123","at":"2026-12-16T09:00:00Z","repo":"acme/api","change":"add-limiter","number":42,"approval":"respond_pr","count":3,"by":"user","summary":"承認した 3 件を送りました (返信を送る)"}
 ```
 
-**カーソル**: 中を読まずに、そのまま次の `--since` に渡す文字列です。**残すのは、いつも最後に出た行の `cursor` です。** それを渡せば、同じ秒の出来事や時計のずれがあっても、取りこぼさず 2 度も出しません。あとで登録したリポジトリは、その時の終わりから読みます (過去は出しません)。リポジトリの名前やパスはカーソルに入りません。
+**カーソル**: 中を読まずに、そのまま次の `--since` に渡す文字列です。**残すのは、いつも最後に出た行の `cursor` です。** それを渡せば、同じ秒の出来事や時計のずれがあっても、取りこぼさず 2 度も出しません。あとで登録したリポジトリは、その時の終わりから読みます (過去は出しません)。リポジトリの名前やパスはカーソルに入りません。MCP の `list_events` が返したカーソル (最後に GitHub の部分 `_gh.<16 進 12 字>` があるもの) もそのまま `--since` に渡せます。GitHub の部分は捨て、出すカーソルには付けません。
 
 **出さないもの**: コメント・返信・下書き・提案の本文、頼みごとの一言、agent の申告、エラーの文、承認の鍵・署名・URL・トークン、MCP のクライアントの名前、手元のパス。中身は今の道で読みます (頼みごとは `yugao agent take`、スレッドは `yugao thread`)。
 
@@ -409,7 +432,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 - 上限は `status --reviews` と同じです: 同じ範囲は 60 秒に 1 回、エージェントの読みと合わせて 1 時間 30 回の問い合わせ。見回りが 1 時間に使う問い合わせは、その半分 (15 回) までにします。1 回の読みの問い合わせは `1 + (リポジトリの数 / 10 の切り上げ) + owner の数` なので、リポジトリ 1 つ・owner 1 つなら、間隔は 12 分に延びます (`interval` の行で知らせます)。`--follow --reviews` を 2 つ同時に動かすと、2 つで上限をすべて使うので、1 つだけ動かしてください。
 - `wait` の `retry_after_sec` は、次に GitHub を読むまでの秒数です (上限の待ちと間隔の長いほう)。
 - `review_requested` の `team` は、頼まれたチームのうち自分の入っているものが分かったときだけ出ます。
-- GitHub の行にはカーソルがなく、store にも残しません。見た PR はプロセスのメモリにだけ持つので、**止めて始め直すと、その間の GitHub の新着は出ません**。始め直したときに今の一覧が要るなら、`yugao status --reviews --json` を 1 回読んでください。
+- GitHub の行にはカーソルがなく、store にも残しません (MCP の `list_events` の `reviews: true` は、返す `cursor` に GitHub の部分を持ちます。続かない呼び方で GitHub の新着を読むなら、そちらを使ってください)。見た PR はプロセスのメモリにだけ持つので、**止めて始め直すと、その間の GitHub の新着は出ません**。始め直したときに今の一覧が要るなら、`yugao status --reviews --json` を 1 回読んでください。
 - 一部だけ読めた回 (問い合わせの数のために owner を切った・検索が失敗した・100 件に入りきらなかった) のあとに戻ってきた PR は、出し直しません。
 - `title`・`author`・`team` は GitHub から来た文字列で、端末の制御文字を除き、1 行に畳み、題は 200 バイト・名前は 100 バイトまでに切ります。PR の本文・レビューとコメントの中身は読みません (数だけ)。
 - 認証などのほかの誤りは行にせず、標準エラーに 1 行出して、次の間隔で読み直します。
@@ -465,7 +488,46 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 ## tui (人が使う)
 
-`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。
+`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。`--name <名前>` で名前を付けて起動すると、下の `yugao tui open --name` で選べます (同じ名前の TUI が動いていれば終了コード 4)。`open` という名前の変更は `yugao tui <owner/name>:open` と書きます。
+
+### tui open (動いている TUI に開く先を渡す)
+
+```sh
+yugao tui open [--name <名前> | --to <pid>] [--approval] [--json] <owner/name>:<変更> | <owner/name>#<番号>
+yugao tui open --list [--json]
+```
+
+動いている `yugao tui` に、ソケットで開く先を渡します。TUI は何もしていなければそこへ移り、書きかけがある・操作の最中などのときは覚えるだけにします ([tui.md](tui.md#動いている-tui-に開く先を渡す-yugao-tui-open))。何も書かず、承認もしません。
+
+- 選ばれる TUI: `--name` はその名前で起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (名前のある TUI も)。どちらも無ければ、名前の無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないものから: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
+- `--approval` は、その変更の承認の確認画面を開きます。起動の `--approvals` (ダッシュボードのセクション 4) とは別のものです。
+- `--list` は動いている TUI を、名前・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
+- 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-security, pid 48213) に開きました` など)。`--json` は標準出力に 1 行です。
+
+```json
+{"v":1,"delivered":true,"state":"opened","pid":48213,"name":"prj-security","scope":"","chosen_by":"name","candidates":1,
+ "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}
+{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
+```
+
+  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `reason`: `not_running`・`not_answering`・`refused`・`name_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
+  - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
+- TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
+
+多重化ツールから呼ぶ例 (tmux で、前のペインの TUI に開かせる):
+
+```sh
+yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
+```
+
+| 終了コード | とき |
+|---|---|
+| 0 | 渡した (`opened`・`held`・`queued`) |
+| 2 | TUI が断った・名前の TUI が答えない・形の誤り (300 バイトを超える開く先も)・`--name` と `--to` の両方 |
+| 3 | TUI が動いていない (名前の TUI・`--to` の pid も)・名前のソケットが別の名前 (`name_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
+| 1 | そのほか (答えの形が違う・5 秒で答えない) |
 
 ## 終了コード
 
@@ -473,8 +535,9 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない) |
-| 3 | `review wait` の時間切れ |
+| 2 | `review refs` の引数の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
+| 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
+| 4 | `yugao tui --name` の名前の TUI がもう動いている (端末を取っていない) |
 
 ## PR を出すこと
 

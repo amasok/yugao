@@ -86,6 +86,13 @@ type Options struct {
 	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
 	// openspec/changes/archive/2026-12-14-ghq-anywhere design-bare.md 4.4). "" none.
 	LocalBase, LocalBaseMark string
+	// InputKeys are the keys [keys] sets for the inputs' actions (settings.KeyBindings:
+	// only the actions written; nil none), over settings.DefaultInputKeys
+	// (openspec/changes/archive/2026-12-18-input-keys design.md 4 章).
+	InputKeys map[string][]string
+	// StartNotes are said on the status line when the screen opens, after LocalBase
+	// (InputKeyNotes; design.md 3.1). Given to the first screen only.
+	StartNotes []string
 	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
@@ -94,8 +101,11 @@ type Options struct {
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the
 // same model.
 type Model struct {
-	opt    Options
-	lang   i18n.Lang // opt.Lang: the language the screens are written in
+	opt  Options
+	lang i18n.Lang // opt.Lang: the language the screens are written in
+	// inKeys are the keys of the inputs' actions (opt.InputKeys over the defaults,
+	// input_keys.go).
+	inKeys inputKeyTable
 	ctx    context.Context
 	width  int
 	height int
@@ -173,6 +183,17 @@ type Model struct {
 	isErr    bool
 	banner   string
 
+	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
+	// mark and the y/N the view puts on the line below; what is said before a y/N's text
+	// (confirmNote); the band of the confirmation screen to open next from outside
+	// (remoteConfirm), the screen so opened, its band, and till when its keys wait.
+	remote        remoteLine
+	confirmNote   string
+	remoteConfirm string
+	remoteView    view
+	remoteBand    string
+	confirmAfter  time.Time
+
 	seq      int // numbers the reads of the store
 	boardSeq int // the newest list read shown
 	ovSeq    int // the newest overview read shown
@@ -207,8 +228,9 @@ func New(ctx context.Context, opt Options) *Model {
 	}
 	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}},
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, oview: newOverviewView(), dview: newDiffView(), pview: &previewView{}, mdr: mdr}
-	if opt.LocalBase != "" {
-		m.setStatus(opt.LocalBase)
+	m.inKeys = newInputKeys(opt.InputKeys)
+	if s := withStartNotes(opt.Lang, opt.LocalBase, opt.StartNotes); s != "" {
+		m.setStatus(s)
 	}
 	return m
 }
@@ -656,6 +678,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editorDone(msg)
 	case convMsg:
 		return m, m.gotConv(msg)
+	case refsDoneMsg:
+		return m, m.gotRefs(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
 	case askIgnoredMsg:
@@ -676,6 +700,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var cmd tea.Cmd
 			v.ta, cmd = v.ta.Update(msg)
 			return m, cmd
+		}
+		if v, ok := m.top().(*refsView); ok {
+			// Only the spaces and line breaks around it are dropped: a character the field
+			// cannot take refuses all of it (refs.go).
+			v.paste(m.lang, msg.Content)
 		}
 		return m, nil
 	case tea.KeyPressMsg:
@@ -755,7 +784,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	m.banner = ""
 	m.status = ""
-	// The keys that move (motion.go): two letters, :<line>, and the history's H・ctrl+o・L.
+	// The keys that move (motion.go): two letters, :<line>, and the history's H・L.
 	if cmd, took := m.motion(k); took {
 		return cmd
 	}

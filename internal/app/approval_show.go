@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -25,6 +26,63 @@ type ApprovalShow struct {
 	// settings are read again on every reading ([review] reviewers and send): the same
 	// for the CLI and a long-running MCP server.
 	settings func() (reviewers []string, sendMode string)
+	// registered gives the owner/name the user registered for the repository: the only
+	// owner/name the record's URLs are made with (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2;
+	// nil: none are).
+	registered RepoRegistry
+}
+
+// WithRegisteredRepo lets the record's operations show their places on GitHub
+// (recorded.ops[].url), made with the owner/name reg gives (not the store's).
+func (a *ApprovalShow) WithRegisteredRepo(reg RepoRegistry) *ApprovalShow {
+	a.registered = reg
+	return a
+}
+
+// registeredOwnerName is the owner and the name of the registration ("" for both when
+// there is no reader, no registration or it cannot be read).
+func (a *ApprovalShow) registeredOwnerName(ctx context.Context) (string, string) {
+	if a.registered == nil {
+		return "", ""
+	}
+	repo, err := a.registered.RegisteredRepo(ctx)
+	if err != nil || repo == "" {
+		return "", ""
+	}
+	owner, name, ok := strings.Cut(repo, "/")
+	if !ok {
+		return "", ""
+	}
+	return owner, name
+}
+
+// recordedPlace is what places change c's recorded operations (design.md 1.3): the
+// comments loadView read (node id → URL) and the replies sent (posted node id → where
+// on the pending review; gone wins when two say otherwise).
+func recordedPlace(tx ReadTx, c review.Change, v *changeView, owner, name string) (readmodel.RecordedPlace, error) {
+	p := readmodel.RecordedPlace{Owner: owner, Name: name, Comments: map[string]string{},
+		OnPending: map[string]review.PendingState{}}
+	if c.PRNumber <= 0 {
+		return p, nil
+	}
+	for _, cms := range v.comments {
+		for _, cm := range cms {
+			if cm.GH.NodeID != "" {
+				p.Comments[cm.GH.NodeID] = cm.GH.URL
+			}
+		}
+	}
+	rps, err := tx.RepliesOfChange(c.ID)
+	if err != nil {
+		return p, err
+	}
+	for _, r := range rps {
+		if r.PostedNodeID == "" || p.OnPending[r.PostedNodeID] == review.GonePending {
+			continue
+		}
+		p.OnPending[r.PostedNodeID] = r.OnPending
+	}
+	return p, nil
 }
 
 // ApprovalStore opens the store only to read, for one reading: close is called after it.
@@ -104,6 +162,8 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 		return out, err
 	}
 	reviewers, sendMode := a.settings()
+	// The registration is read outside the transaction (a file of the host's settings).
+	owner, name := a.registeredOwnerName(ctx)
 	err = st.View(ctx, func(tx ReadTx) error {
 		one := oneTx{tx}
 		// The head read again, not written: the screens are of what the TUI would read
@@ -132,7 +192,11 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 		} else if ok && p.Approved() {
 			link = &p
 		}
-		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, link, version)
+		place, err := recordedPlace(tx, c, v, owner, name)
+		if err != nil {
+			return err
+		}
+		out = readmodel.ApprovalOfLinked(a.clock.Now(), hp.on(c), screens, v.visibleToAnyAgent(), s.latest, link, place, version)
 		return nil
 	})
 	return out, err

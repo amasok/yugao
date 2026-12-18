@@ -6,16 +6,20 @@
 ## Requirements
 
 ### Requirement: MCP の道具の一覧
-`yugao mcp` は、`start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page`・`propose_review` の 18 と、「会話・下書き・頼みごと・openspec の道具」の 7 つと、出来事を読む `list_events` の、合わせて 26 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。
-根拠: 実装で書く (ADR 0104・0108・0115、各段の design、tui-redesign、本変更)
+`yugao mcp` は、Scenario「道具の名前」に並べた 28 の道具を出し、`[mcp] repos` があれば `list_repos` を足す (MUST)。承認・送り出し・GitHub への書き込みをする道具は出さない。
+根拠: 実装で書く (ADR 0104・0108・0115、各段の design、tui-redesign、external-tools、change-refs、tui-open)
+
+#### Scenario: 道具の名前
+- **WHEN** `[mcp]` の無い設定で MCP のクライアントが `tools/list` を呼ぶ
+- **THEN** `start_review`・`get_review`・`list_threads`・`get_diff`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`draft_reply`・`sync_reviews`・`get_status`・`propose_reviewers`・`get_approval`・`list_approvals`・`open_approval_page`・`propose_review` の 18 と、「会話・下書き・頼みごと・openspec の道具」の 7 つと、出来事を読む `list_events` と、変更に参照を付ける `set_change_refs` と、TUI に開く先を届ける `open_in_tui` の 28 がちょうど返る
 
 #### Scenario: 道具の一覧に承認がない
 - **WHEN** MCP のクライアントが `tools/list` を呼ぶ
-- **THEN** 26 の道具 (`repos` があれば 27) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch`・`accept`・`discard` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` と、画面を開くだけの `open_approval_page` だけ
+- **THEN** 28 の道具 (`repos` があれば 29) だけが返り、名前に `approve`・`publish`・`resolve`・`hand_off`・`merge`・`pick`・`send`・`push`・`fetch`・`accept`・`discard` を含むものはなく、`sync` を含むのは `sync_reviews` だけ、`approval` を含むのは読むだけの `get_approval` と `list_approvals` と、画面を開くだけの `open_approval_page` だけ
 
 #### Scenario: repos が空なら今のまま
 - **WHEN** `config.toml` に `[mcp]` が無い状態で、リポジトリの中で起動した MCP サーバーの `tools/list` を呼ぶ
-- **THEN** 26 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
+- **THEN** 28 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
 
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ
@@ -166,11 +170,11 @@ MCP の `propose_reviewers` (`change`・`reviewers`) と CLI の `yugao review r
 - **THEN** 断られ、案は前のまま変わらない
 
 ### Requirement: MCP に承認と送り出しの道具を出さない
-`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers`・`propose_review` の案も承認まで届かない。`get_approval`・`list_approvals` は読むだけ、`open_approval_page` は画面を開くだけで、承認・却下・編集の道具はない。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
-根拠: 実装で書く (ADR 0104・0108・0115、request-reviewers・approval-show・status-reviews・approval-list・web-anywhere の design、本変更)
+`yugao mcp` は、承認・送り出し・解決・開き直し・エージェントに渡す・取り戻す・送るものの選び・merge・早送りの道具を出さない (MUST)。GitHub に問い合わせるのは `sync_reviews`・`start_review` の `pr`・`get_status` と `list_events` の `reviews` の読みだけで、どの道具も GitHub に書かない。`propose_reviewers`・`propose_review` の案も承認まで届かない。`get_approval`・`list_approvals` は読むだけ、`open_approval_page` は画面を開くだけで、承認・却下・編集の道具はない。`list_approvals` はサーバーのリポジトリ (`repo` を渡せばそのリポジトリ) だけ。
+根拠: 実装で書く (ADR 0104・0108・0115、各段の design、hub-feed)
 
 #### Scenario: どの道具を呼んでも GitHub に書かない
-- **WHEN** エージェントが `propose_reviewers` と `propose_review` と `get_approval` と `list_approvals` と `open_approval_page` と `reviews: true` の `get_status` を含む 18 のすべての道具を呼び、ユーザーは確認の画面で承認しない
+- **WHEN** エージェントが `propose_reviewers` と `propose_review` と `get_approval` と `list_approvals` と `open_approval_page` と `reviews: true` の `get_status` と `reviews: true` の `list_events` を含むすべての道具を呼び、ユーザーは確認の画面で承認しない
 - **THEN** 偽の GitHub に mutation は届かない
 
 #### Scenario: 承認待ちの一覧にほかのリポジトリが出ない
@@ -586,8 +590,8 @@ yugao は、`finish_request` の申告 (`note`、4 KiB まで) を termsafe を�
 - **THEN** 1 つだけが材料を受け取り、もう 1 つは「ほかの agent が受け取りました」で断られる
 
 ### Requirement: 出来事を読む道具
-`list_events` は、サーバーが扱うリポジトリ (`[mcp] repos` では許したもの、`repo` を渡せばその 1 つ) の store の出来事を、`yugao events` と同じ行の形とカーソルで返す (MUST)。`since` を省けば「今」からで、`wait_sec` が 0 なら今のカーソルだけを返す。`wait_sec` (0〜600) が 0 より大きければ、出来事が 1 つ来るまでその秒数まで待つ。1 回で返すのは `limit` (1〜500、既定 200) 行と 512 KiB までで、残りがあれば `more: true`。store に書かず、書き込みの回数に数えない。GitHub の新着 (`review_requested`・`pr_opened`・`my_pr_activity`) は返さない。
-根拠: Issue #197 (external-tools の design.md 4 章)
+`list_events` は、サーバーが扱うリポジトリ (`[mcp] repos` では許したもの、`repo` を渡せばその 1 つ) の store の出来事を、`yugao events` と同じ行の形とカーソルで返す (MUST)。`since` を省けば「今」からで、`wait_sec` が 0 なら今のカーソルだけを返す。`wait_sec` (0〜600) が 0 より大きければ、出来事が 1 つ来るまでその秒数まで待つ。1 回で返すのは `limit` (1〜500、既定 200) 行と 512 KiB までで、残りがあれば `more: true`。store に書かず、書き込みの回数に数えない。GitHub の新着は `reviews: true` のときだけ返す。
+根拠: Issue #197 (external-tools の design.md 4 章)・#215
 
 #### Scenario: カーソルの続きを読む
 - **WHEN** agent が `list_events` を `since` なしで呼び、返った `cursor` を残し、そのあと人が TUI でスレッドを 2 つ渡してから、残した `cursor` で呼ぶ
@@ -600,3 +604,23 @@ yugao は、`finish_request` の申告 (`note`、4 KiB まで) を termsafe を�
 #### Scenario: 範囲の外を断る
 - **WHEN** `wait_sec: 601`・`limit: 0`・形の違う `since` (`../x`、8 KiB を超えるもの) のどれかで呼ぶ
 - **THEN** 引数のエラーで、store を読まない
+
+### Requirement: TUI に開く先を届ける道具
+MCP の `open_in_tui` (`target`・`approval`・`name`・`to_pid`、`[mcp] repos` があれば `repo` も) は、動いている `yugao tui` に開く先 (`<owner/name>:<change>` か `<owner/name>#<番号>`) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じ。`target` の `owner/name` がサーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の登録の `scope` と違えば、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない。
+根拠: Issue #217 (質問者の追加、asagao#297 とそろえる。tui-open の design.md 6 章)
+
+#### Scenario: 名前の TUI に届ける
+- **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `name: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
+- **THEN** TUI の表示は移らず、下の行の右に印が出て、結果は `delivered: true`・`state: "held"`・`chosen_by: "name"`
+
+#### Scenario: 名前の TUI が無い
+- **WHEN** 名前の無い TUI だけが動いているときに、`open_in_tui` を `name: "prj-security"` で呼ぶ
+- **THEN** どの TUI にも届けず、結果は `delivered: false`・`reason: "not_running"`
+
+#### Scenario: 扱ってよいリポジトリの外
+- **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で、`open_in_tui` を `target: "acme/web#42"` で呼ぶ
+- **THEN** どのソケットにもつながず、結果は `delivered: false`・`reason: "refused"`
+
+#### Scenario: 承認まで届かない
+- **WHEN** エージェントが `approval: true` で `open_in_tui` を呼び、人は `ctrl+o` を押さない
+- **THEN** 確認の画面は開かず、store に承認も送り出しも書かれない

@@ -111,4 +111,10 @@ var (
 	tEventWait      = i18n.NewN("GitHub の読みの上限です。%d 秒待ちます", "GitHub's reading limit: waiting %d second", "GitHub's reading limit: waiting %d seconds")
 	tEventInterval  = i18n.NewN("登録の数から、見回りの間隔を %d 分にします", "for the repositories registered, GitHub is read every %d minute", "for the repositories registered, GitHub is read every %d minutes")
 	tEventMore      = i18n.NewN("ほかに %d 件あります", "%d more not printed", "%d more not printed")
+	// The lines of GitHub's news of list_events (hub-feed design.md 2.4).
+	tEventGitHubGap = i18n.NewN("GitHub の前の一覧がありません。%d 秒後に get_status (reviews: true) で一覧を読み直してください",
+		"no earlier list of GitHub's: read the list again with get_status (reviews: true) after %d second",
+		"no earlier list of GitHub's: read the list again with get_status (reviews: true) after %d seconds")
+	tEventGitHubUnavailable = i18n.New("GitHub を読めません (わけは get_status の reviews.reason)", "GitHub cannot be read (get_status's reviews.reason tells why)")
+	tEventGitHubFailed      = i18n.New("GitHub を読めませんでした (わけは get_status の reviews.reason)", "reading GitHub failed (get_status's reviews.reason tells why)")
 )

@@ -364,7 +364,7 @@ func TestPrefixedFitWait(t *testing.T) {
 // or keepFields, and in only one of them.
 func TestGuideFieldsCovered(t *testing.T) {
 	t.Parallel()
-	guideLike := regexp.MustCompile(`note|warning|reason|hint|message|advice|error|next|guide|text`)
+	guideLike := regexp.MustCompile(`note|warning|reason|hint|message|advice|error|next|guide|text|summary`)
 	found := map[fieldKey]bool{}
 	outFields(t, func(k fieldKey, name string) {
 		if !guideLike.MatchString(name) {

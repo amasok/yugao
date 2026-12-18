@@ -9,16 +9,15 @@ import (
 	"encoding/json"
 	"errors"
 	"io"
-	"io/fs"
 	"net"
 	"net/url"
-	"os"
 	"path/filepath"
 	"time"
 
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/localsock"
 )
 
 // The opener's side of the socket (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 2.2・2.3):
@@ -62,34 +61,16 @@ func request(ctx context.Context, e env.Env, op, path string) (socketAnswer, err
 	l := i18n.Default()
 	unsafe, short := false, false
 	for _, d := range SocketDirs(e) {
-		if !socketPathOK(filepath.Join(d, SocketFile)) {
+		p := filepath.Join(d, SocketFile)
+		if !localsock.PathOK(p) {
 			continue
 		}
 		short = true
-		if err := CheckSocketDir(d); err != nil {
-			if !errors.Is(err, fs.ErrNotExist) {
+		conn, err := localsock.Dial(ctx, d, p, 2*time.Second)
+		if err != nil {
+			if errors.Is(err, localsock.ErrUnsafe) {
 				unsafe = true
 			}
-			continue
-		}
-		p := filepath.Join(d, SocketFile)
-		fi, err := os.Lstat(p)
-		if err != nil {
-			continue
-		}
-		if !ownSocket(fi) {
-			unsafe = true
-			continue
-		}
-		dialer := net.Dialer{Timeout: 2 * time.Second}
-		c, err := dialer.DialContext(ctx, "unix", p)
-		if err != nil {
-			continue
-		}
-		conn := c.(*net.UnixConn)
-		if uid, err := peerUID(conn); err != nil || uid != os.Getuid() {
-			_ = conn.Close()
-			unsafe = true
 			continue
 		}
 		return exchange(ctx, conn, socketRequest{V: 1, Op: op, Path: path, Home: HomeMark(e)})

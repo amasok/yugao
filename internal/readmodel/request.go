@@ -16,6 +16,9 @@ type Request struct {
 	ID       string `json:"id"`
 	ChangeID string `json:"change_id"`
 	PR       int    `json:"pr,omitempty"`
+	// Refs are the change's references outside with a value as they are now, by key (#216;
+	// none when there are none, nor in finish's answer).
+	Refs map[string]string `json:"refs,omitempty"`
 	// Kind is reply (answer the threads), fix (fix what the threads ask) or review (review
 	// the whole pull request).
 	Kind string `json:"kind"`
@@ -45,9 +48,10 @@ type Request struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// RequestOf is r as shown at now (pr: its change's pull request's number).
-func RequestOf(r review.Request, pr int, now time.Time) Request {
-	out := Request{ID: r.ID, ChangeID: string(r.ChangeID), PR: pr, Kind: string(r.Kind), State: string(r.State),
+// RequestOf is r as shown at now (pr: its change's pull request's number; refs: its
+// change's references, checked again here).
+func RequestOf(r review.Request, pr int, refs review.Refs, now time.Time) Request {
+	out := Request{ID: r.ID, ChangeID: string(r.ChangeID), PR: pr, Refs: checkedRefs(refs).Values(), Kind: string(r.Kind), State: string(r.State),
 		Note: termsafe.TextOf(r.Note), Threads: []string{}, HeadOID: termsafe.Visible(r.HeadOID),
 		TakenBy: termsafe.TextOf(string(r.TakenBy)), ResultNote: termsafe.TextOf(r.ResultNote),
 		Stale: r.Stale(now), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}

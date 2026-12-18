@@ -66,6 +66,8 @@ func flagError(err error) error {
 		return fmt.Errorf("<%s>: %w", ie.Field, ie.Err)
 	case "reviewers": // the MCP argument's name; the flag is given once a name
 		return fmt.Errorf("--reviewer: %w", ie.Err)
+	case "refs": // the MCP argument's name; the flags are --set and --unset
+		return fmt.Errorf("--set/--unset: %w", ie.Err)
 	}
 	return fmt.Errorf("--%s: %w", strings.ReplaceAll(ie.Field, "_", "-"), ie.Err)
 }

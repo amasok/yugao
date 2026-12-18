@@ -460,18 +460,39 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 	out = append(out, rule("", w))
 	var bottom []string
 	bottom = append(bottom, rule("", w))
+	// A place given through the socket and kept: its mark on the right, whatever the line
+	// says (tui-open design-tui.md 6 章).
+	mark := ""
+	if mk := c.remoteMark(); mk != "" {
+		mark = markFit(mk, w)
+	}
+	mw := cellWidth(mark)
+	lw := w
+	if mw > 0 {
+		lw = w - mw - 1
+	}
+	var left string
 	switch {
 	case c.opening != "":
-		bottom = append(bottom, stWarn.Render(cut(" "+c.opening, w)))
+		left = stWarn.Render(cut(" "+c.opening, lw))
+	case c.remoteAsk != nil:
+		left = stWarn.Render(cut(" "+c.remoteAsk.text, lw))
+	case c.confirm != nil && c.confirmNote != "":
+		left = stWarn.Render(cut(" "+c.confirmNote+"  "+c.confirm.text, lw))
 	case c.confirm != nil:
-		bottom = append(bottom, stWarn.Render(cut(" "+c.confirm.text, w)))
+		left = stWarn.Render(cut(" "+c.confirm.text, lw))
 	case c.status != "" && c.isErr:
-		bottom = append(bottom, stErr.Render(cut(" "+c.status, w)))
+		left = stErr.Render(cut(" "+c.status, lw))
 	case c.status != "":
-		bottom = append(bottom, cut(" "+c.status, w))
-	default:
-		bottom = append(bottom, "")
+		left = cut(" "+c.status, lw)
+	case c.remoteGone != "":
+		// The name was let go (remote.go): said till the TUI ends.
+		left = stErr.Render(cut(" "+c.remoteGone, lw))
 	}
+	if mw > 0 {
+		left += strings.Repeat(" ", max(w-cellWidth(left)-mw, 1)) + stWarn.Render(mark)
+	}
+	bottom = append(bottom, left)
 	bottom = append(bottom, c.keyLines(keys)...)
 	room := max(h-len(out)-len(bottom), 0)
 	if len(body) > room {
@@ -490,8 +511,18 @@ func (c *CrossModel) frame(header string, body []string, keys string) string {
 func (c *CrossModel) View() tea.View {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	var v tea.View
 	if c.inner != nil {
-		return c.inner.View()
+		// The mark and the y/N of a place given, on the screen's own line below (remote.go).
+		c.inner.remote = remoteLine{mark: c.remoteMark()}
+		if q := c.remoteAsk; q != nil {
+			c.inner.remote.ask = q.text
+		}
+		v = c.inner.View()
+	} else {
+		v = screenView(c.render())
 	}
-	return screenView(c.render())
+	// The terminal's focus is a use of the TUI (tuiopen's last_input_at, remote.go).
+	v.ReportFocus = c.opt.Remote != nil
+	return v
 }

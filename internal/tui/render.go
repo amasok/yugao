@@ -8,6 +8,7 @@ import (
 	"charm.land/lipgloss/v2"
 
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
 )
@@ -403,15 +404,19 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	}
 	var top []string
 	top = append(top, stHeader.Render(cut(header, w)), rule("", w))
-	if m.banner != "" {
-		top = append(top, stBanner.Render(fit(" "+m.banner, w)))
+	if b := m.topBand(); b != "" {
+		top = append(top, stBanner.Render(fit(" "+b, w)))
 	}
 	var bottom []string
 	bottom = append(bottom, rule("", w))
-	// The right side says where H and L go (design.md 3.1), apart from a question.
-	hint := ""
+	// The right side says where H and L go (design.md 3.1), apart from a question; a place
+	// given through the socket puts its mark there instead (tui-open design-tui.md 6 章).
+	hint, hintSt := "", stDim
 	if m.confirm == nil {
 		hint = m.navHint(w)
+	}
+	if mk := m.remote.mark; mk != "" {
+		hint, hintSt = markFit(mk, w), stWarn
 	}
 	hw := cellWidth(hint)
 	if hw > 0 && hw+2 > w {
@@ -423,8 +428,12 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	}
 	var left string
 	switch {
+	case m.remote.ask != "":
+		left = stWarn.Render(cut(" "+m.remote.ask, lw))
+	case m.confirm != nil && m.confirmNote != "":
+		left = stWarn.Render(cut(" "+m.confirmNote+"  "+m.confirm.text, lw))
 	case m.confirm != nil:
-		left = stWarn.Render(cut(" "+m.confirm.text, w))
+		left = stWarn.Render(cut(" "+m.confirm.text, lw))
 	case m.motionLine() != "":
 		left = stWarn.Render(cut(" "+m.motionLine(), lw))
 	case m.status != "" && m.isErr:
@@ -433,7 +442,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		left = cut(" "+m.status, lw)
 	}
 	if hw > 0 {
-		left += strings.Repeat(" ", max(w-cellWidth(left)-hw, 1)) + stDim.Render(hint)
+		left += strings.Repeat(" ", max(w-cellWidth(left)-hw, 1)) + hintSt.Render(hint)
 	}
 	bottom = append(bottom, left)
 	bottom = append(bottom, m.keyLines(keys)...)
@@ -457,7 +466,7 @@ func (m *Model) frame(header string, body []string, keys string) string {
 
 // topLines is how many lines frame puts above the body.
 func (m *Model) topLines() int {
-	if m.banner != "" {
+	if m.topBand() != "" {
 		return 3
 	}
 	return 2
@@ -514,7 +523,8 @@ func (m *Model) render() string {
 // helpLines are the keys of a screen (design.md 3.8); ask is A's ("A 相談 (claude)").
 func helpLines(m *Model, v view, ask string) []string {
 	// R7: the keys that work anywhere, the vim motions, then the screen's keys and marks.
-	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.In(m.lang))
+	anywhere := append(texts(m.lang, tHelpAnywhere, tHelpHistory), tHelpInput.F(m.lang,
+		m.keyOrDash(settings.InputSave), m.keyOrDash(settings.InputEditor), m.keyOrDash(settings.InputPreview)))
 	vim := texts(m.lang, tHelpVimMove, tHelpVimJump, tHelpVimDiff)
 	screen := v.help(m)
 	if _, ok := v.(agentView); ok {

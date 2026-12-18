@@ -112,11 +112,21 @@ type CrossOptions struct {
 	// StartNotice is why the view opened instead of what the folder asked for (shown as
 	// an error when it opens). "" none.
 	StartNotice string
+	// InputKeys are the keys [keys] sets for the inputs (Options.InputKeys): given to the
+	// screens gone into whose Options have none.
+	InputKeys map[string][]string
+	// StartNotes are the notes of [keys] (InputKeyNotes), said after StartNotice when the
+	// view opens (not as an error), or on the first repository's screen when the view goes
+	// into one at once (Start, a bare repository's worktrees; input-keys design.md 3.1).
+	StartNotes []string
 	// Here is the repository the TUI started in (cross-repo-first design-inrepo.md; nil:
 	// none): the view opens on its screen 2, its own screen run behind it (cross_here.go).
 	Here *HereRepo
 	// Start is what `yugao tui` was pointed at (start.go; the zero value: nothing).
 	Start StartAt
+	// Remote is the TUI's side of its socket (remote.go; nil: none): the places given
+	// through it are taken by the view.
+	Remote *Remote
 }
 
 // HereRepo is the repository the TUI started in (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -201,6 +211,10 @@ type CrossModel struct {
 	regBusy int
 	// startPending: the first registration was not read yet (StartRepo is looked for in it).
 	startPending bool
+	// notesIn: the view goes into a repository at once (opt.Start, or a bare repository's
+	// worktrees offered on starting), its line below not seen: opt.StartNotes go to the
+	// first screen gone into instead (input-keys design.md 3.1).
+	notesIn bool
 
 	// The screen's state.
 	cursor    int
@@ -261,6 +275,28 @@ type CrossModel struct {
 
 	// start is what `yugao tui` was pointed at, till it is opened once (start.go).
 	start *StartAt
+
+	// The places given through the socket (remote.go): the one kept (held), when a key
+	// was last pressed, when the view last went to one (and till when keys are dropped
+	// after it), whether $EDITOR runs, and why the name was let go ("" not).
+	arrived     *remoteArrived
+	lastKey     time.Time
+	movedAt     time.Time
+	settleUntil time.Time
+	editorOpen  bool
+	remoteGone  string
+	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
+	// before a y/N's text (a key refused); while a move through the socket goes on
+	// (remoteChain), the y/N it brought up takes no y till askAfter (5 章の 7).
+	remoteAsk   *remoteAskState
+	confirmNote string
+	remoteChain bool
+	askAfter    time.Time
+	// goneNow: the message being handled went to a place given (remoteGo); rowLooks: the
+	// looks for a repository not here and the reads before a migration's question on their
+	// way (enterMissing, migPeek), which a move waits for.
+	goneNow  bool
+	rowLooks int
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -333,7 +369,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		// Started inside a repository: the dashboard of it alone, its own screen behind
 		// it (design-inrepo.md 1 章): repo:<it> in each section, which f, / and F change.
 		hctx, cancel := context.WithCancel(ctx)
-		c.here, c.hereCancel = New(hctx, opt.Here.Options), cancel
+		c.here, c.hereCancel = New(hctx, c.watchEditor(opt.Here.Options)), cancel
 		c.dash.setRepoAll(opt.Here.Key)
 		c.startPending = false
 	}
@@ -344,6 +380,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 	case opt.Start.pointed():
 		s := opt.Start
 		c.start = &s
+		c.notesIn = len(opt.StartNotes) > 0
 	}
 	c.bg, c.bgCancel = context.WithCancel(ctx)
 	return c
@@ -437,13 +474,17 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait()}
+	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
 		cmds = append(cmds, c.wrapHere(c.here.Init()))
 	}
 	if c.opt.StartNotice != "" {
 		c.status, c.isErr = c.opt.StartNotice, true
+	}
+	if len(c.opt.StartNotes) > 0 {
+		c.status = withStartNotes(c.lang, c.status, c.opt.StartNotes)
 	}
 	if c.opt.Auto > 0 {
 		cmds = append(cmds, c.readOthers(false), c.syncOwn(false), c.autoTick())
@@ -609,10 +650,20 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.ErrorText(
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.noteInput(msg) {
+		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
+		return c, nil
+	}
+	c.remoteBefore(msg)
+	q0 := c.question()
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	return c, tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	// (after startDue: a y/N its opening brings up is guarded at once)
+	c.remoteAfter(msg, q0)
+	c.notePlace()
+	return c, cmd
 }
 
 func (c *CrossModel) update(msg tea.Msg) tea.Cmd {
@@ -634,6 +685,14 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, behind
 	case innerMsg:
 		return c, c.gotInner(msg)
+	case remoteMsg:
+		return c, tea.Batch(c.remote(msg), c.remoteWait())
+	case remoteNoteMsg:
+		c.remoteNote(msg)
+		return c, c.remoteWait()
+	case editorClosedMsg:
+		c.editorOpen = false
+		return c.updateMsg(msg.msg)
 	case prevMsg:
 		return c, c.gotPeek(msg)
 	case peekTickMsg:
@@ -704,6 +763,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 				// repository, with its worktrees offered as before (design-tui.md 3.1).
 				c.dash.dropRepos(func(k string) bool { return k != c.opt.StartRepo })
 				startWT = c.toWorktree(c.opt.StartRepo, wtFollow{})
+				c.notesIn = c.notesIn || len(c.opt.StartNotes) > 0
 			}
 		}
 		if d := c.dash; d != nil {
@@ -811,6 +871,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case regWrittenMsg:
 		return c, c.gotRegWritten(msg)
 	case rowLookMsg:
+		c.rowLooks = max(c.rowLooks-1, 0)
 		return c, c.gotRowLook(msg)
 	case getRanMsg:
 		return c, c.gotGetRan(msg)
@@ -845,6 +906,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotPick(msg)
 	case migPeekMsg:
 		delete(c.peeking, msg.name)
+		c.rowLooks = max(c.rowLooks-1, 0)
 		return c, tea.Batch(c.gotMigPeek(msg), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
@@ -859,6 +921,9 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return c, c.wk.update(msg)
 	case tea.KeyPressMsg:
+		if cmd, took := c.remoteKey(msg); took {
+			return c, cmd
+		}
 		if c.inner != nil {
 			return c, c.innerKey(msg)
 		}
@@ -1047,7 +1112,15 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	// (design.md 4 章).
 	req := msg.req
 	opt.BackFromOverview = c.page == pageDash && (req.change != "" || req.pr > 0 || req.plan != nil || req.mine > 0)
-	in := New(ictx, opt)
+	if opt.InputKeys == nil {
+		opt.InputKeys = c.opt.InputKeys
+	}
+	opt.StartNotes = nil
+	if c.notesIn {
+		// Gone into at once on starting: the notes the view's line had (design.md 3.1).
+		opt.StartNotes, c.notesIn = c.opt.StartNotes, false
+	}
+	in := New(ictx, c.watchEditor(opt))
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
 	c.status = ""

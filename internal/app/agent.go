@@ -29,6 +29,9 @@ type AgentReview interface {
 	ProposeReviewers(ctx context.Context, by actor.Actor, changeRef string, names []string) (review.Change, error)
 	RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error)
 	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+	// SetRefs puts or takes away the change's references outside (any keys; #216):
+	// never a key the user wrote or cleared (refs.go).
+	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
 	// DiscardEdit takes away the proposal of rewriting the pull request's title and body
 	// (openspec/changes/archive/2026-12-15-pr-edit design.md 3.2): it sends nothing.
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error

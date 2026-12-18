@@ -548,6 +548,7 @@ func (c *CrossModel) renderDash() string {
 		// The input of e on the preview's agent tab, as the review screen draws it.
 		pm := c.peek.m
 		pm.width, pm.height = max(c.width, 20), max(c.height, 5)
+		pm.remote = remoteLine{mark: c.remoteMark()} // a place kept (remote_keys.go)
 		return pm.render()
 	}
 	w := max(c.width, 20)

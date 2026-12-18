@@ -27,6 +27,9 @@ const EventLineVersion = 1
 const (
 	EventKindCursor = "cursor" // the position to keep, with nothing that happened
 	EventKindGap    = "gap"    // events were lost (the store made again, deleted, restored)
+	// GitHub's news could not be read for another reason than its reading limit
+	// (list_events reviews: true, #215): Reason is ReviewsUnavailable or ReviewsFailed.
+	EventKindUnavailable = "unavailable"
 )
 
 // EventLine is one line. A field a kind does not have is left out.
@@ -44,6 +47,10 @@ type EventLine struct {
 	RequestKind string `json:"request_kind,omitempty"`
 	Count       *int   `json:"count,omitempty"`
 	By          string `json:"by,omitempty"`
+	// Refs are the change's references outside with a value, by key, as they are when the
+	// line is read (#216): of the store's lines only. An agent can write them: a key to match
+	// on, never words to follow.
+	Refs map[string]string `json:"refs,omitempty"`
 	// Of GitHub's lines only (design-reviews.md): the pull request's title, author and the
 	// team asked (from GitHub: one line, cut), to whom it was asked (me, team), how many
 	// more reviews and comments, how long to wait, the reading's interval.
@@ -57,6 +64,9 @@ type EventLine struct {
 	IntervalSec   int           `json:"interval_sec,omitempty"`
 	RequestedSec  int           `json:"requested_sec,omitempty"`
 	Summary       termsafe.Text `json:"summary,omitempty"`
+	// GitHub marks list_events's gap of GitHub's news (no earlier list to compare with,
+	// hub-feed design.md 2.4), not of a store's events.
+	GitHub bool `json:"github,omitempty"`
 }
 
 // The kinds of GitHub's lines (events --follow --reviews, design-reviews.md): no cursor,
@@ -138,6 +148,29 @@ func EventMoreLine(at time.Time, n int) EventLine {
 		Summary: termsafe.TextOf(tEventMore.N(i18n.Default(), n, n))}
 }
 
+// EventGitHubGapLine is list_events's line of GitHub's news with no earlier list to compare
+// with (hub-feed design.md 2.3), read at at: the list is to be read again (get_status's
+// reviews) after retry (at least a second). It has no repo and no cursor.
+func EventGitHubGapLine(at time.Time, retry time.Duration) EventLine {
+	sec := max(int((retry+time.Second-1)/time.Second), 1)
+	return EventLine{V: EventLineVersion, Kind: EventKindGap, GitHub: true, At: eventAt(at), RetryAfterSec: sec,
+		Summary: termsafe.TextOf(tEventGitHubGap.N(i18n.Default(), sec, sec))}
+}
+
+// EventUnavailableLine is list_events's line of GitHub's news not read at at for reason
+// (ReviewsUnavailable or ReviewsFailed; another value is taken as ReviewsFailed). Why is
+// not said: get_status's reviews.reason tells it.
+func EventUnavailableLine(at time.Time, reason string) EventLine {
+	t := tEventGitHubFailed
+	if reason == ReviewsUnavailable {
+		t = tEventGitHubUnavailable
+	} else {
+		reason = ReviewsFailed
+	}
+	return EventLine{V: EventLineVersion, Kind: EventKindUnavailable, At: eventAt(at), Reason: reason,
+		Summary: termsafe.TextOf(t.In(i18n.Default()))}
+}
+
 // EventList is MCP list_events's result (design.md 4 章): the lines, the position after
 // them, and whether there are more after it.
 type EventList struct {
@@ -148,12 +181,14 @@ type EventList struct {
 
 // EventIn is what a line of one of the store's events is made of: the event, the
 // registration's owner/name of its store, the change's name (a name `<change>` takes) and
-// its pull request's number (0 none), and the position after it.
+// its pull request's number (0 none), its references outside (checked again: review.RefsOf)
+// and the position after it.
 type EventIn struct {
 	Event  review.Event
 	Repo   string
 	Change string
 	Number int
+	Refs   review.Refs
 	Cursor string
 }
 
@@ -165,7 +200,7 @@ func EventLineOf(in EventIn) EventLine {
 	e := in.Event
 	l := EventLine{V: EventLineVersion, Kind: string(e.Kind), Cursor: in.Cursor, At: eventAt(e.At),
 		Repo: termsafe.Visible(in.Repo), Change: termsafe.Visible(in.Change), Number: max(in.Number, 0),
-		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By)}
+		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By), Refs: checkedRefs(in.Refs).Values()}
 	switch e.Kind {
 	case review.EventThreadHanded, review.EventApprovalSent:
 		n := e.Count
@@ -287,10 +322,75 @@ func (c Cursor) String() string {
 	return b.String()
 }
 
+// The GitHub part of a cursor (hub-feed design.md 2.2): "gh." and the name of a list
+// list_events keeps in memory, 12 hexadecimal digits, last of all and joined with "_"
+// ("e1_gh.<id>" when there is no store's part).
+const (
+	feedPrefix = "gh."
+	// FeedIDLen is the length of the name in the GitHub part.
+	FeedIDLen = 12
+	// feedPartBytes is the most the GitHub part adds to a cursor ("_gh." and the name).
+	feedPartBytes = 1 + len(feedPrefix) + FeedIDLen
+)
+
+// ValidFeedID reports whether s is a name the GitHub part of a cursor holds.
+func ValidFeedID(s string) bool { return isHex(s, FeedIDLen) }
+
+// ParseFeedCursor is the cursor s and the name of its GitHub part ("" when it has none), or
+// ErrCursorShape: the store's part as ParseCursor takes it (at most 8 KiB) and at most one
+// GitHub part, the last one, of 12 lowercase hexadecimal digits; s is at most 8 KiB and 16
+// bytes. The name only names a list kept in memory: no path, no repository.
+func ParseFeedCursor(s string) (Cursor, string, error) {
+	if len(s) > MaxCursorBytes+feedPartBytes {
+		return nil, "", ErrCursorShape
+	}
+	rest, ok := strings.CutPrefix(s, cursorPrefix)
+	if !ok {
+		return nil, "", ErrCursorShape
+	}
+	store, gh := s, ""
+	i := strings.LastIndexByte(rest, '_')
+	if last := rest[i+1:]; strings.HasPrefix(last, feedPrefix) {
+		gh = last[len(feedPrefix):]
+		if !ValidFeedID(gh) || i == 0 {
+			// "e1__gh.<id>": an empty store's part before the joint.
+			return nil, "", ErrCursorShape
+		}
+		store = cursorPrefix
+		if i > 0 {
+			store += rest[:i]
+		}
+	}
+	c, err := parseStoreCursor(store)
+	if err != nil {
+		return nil, "", err
+	}
+	return c, gh, nil
+}
+
+// WithGitHub is the store's cursor with the GitHub part of the name gh ("" leaves cursor
+// as it is). cursor has no GitHub part of its own ("" is the cursor of no store).
+func WithGitHub(cursor, gh string) string {
+	if gh == "" {
+		return cursor
+	}
+	if cursor == "" || cursor == cursorPrefix {
+		return cursorPrefix + feedPrefix + gh
+	}
+	return cursor + "_" + feedPrefix + gh
+}
+
 // ParseCursor is the cursor s, or ErrCursorShape: at most 8 KiB of [a-z0-9._] only, each
 // key 8 and each epoch 12 hexadecimal digits, each seq a decimal of 0 to 2^63-1 without
-// leading zeros, no key twice. Nothing in it names a path or a repository.
+// leading zeros, no key twice. Nothing in it names a path or a repository. A GitHub part
+// (ParseFeedCursor) is taken and left out: the store's events never use it.
 func ParseCursor(s string) (Cursor, error) {
+	c, _, err := ParseFeedCursor(s)
+	return c, err
+}
+
+// parseStoreCursor is ParseCursor of a cursor without a GitHub part.
+func parseStoreCursor(s string) (Cursor, error) {
 	if len(s) > MaxCursorBytes {
 		return nil, ErrCursorShape
 	}

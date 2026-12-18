@@ -162,6 +162,9 @@ type Tx interface {
 	UpdateChange(c review.Change) error                                          // not the title and description
 	SetDescription(id review.ChangeID, title, body *string, now time.Time) error // each only when given
 	SetHeadRepo(id review.ChangeID, repo string) error                           // another person's only
+	// SetRefs writes the references from cur (as read) to next, only while still cur
+	// (review.ErrRefsChanged when not).
+	SetRefs(id review.ChangeID, cur, next review.Refs) error
 	SetChangeHead(m review.HeadMove, now time.Time) (bool, error)
 
 	InsertThread(th review.Thread) error

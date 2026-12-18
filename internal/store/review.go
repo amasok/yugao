@@ -156,6 +156,7 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, head_repo`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
+// The references outside are in change_refs (refsFor, refs.go).
 const changeSelect = changeCols + `, pr_link_sig, closed_by`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
@@ -194,6 +195,9 @@ func (t *Tx) InsertChange(c review.Change) error {
 // Change is the change id (review.ErrNotFound when there is none).
 func (t *ReadTx) Change(id review.ChangeID) (review.Change, error) {
 	c, err := scanChange(t.tx.QueryRowContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE id = ?`, id))
+	if err == nil {
+		err = t.withRef(&c)
+	}
 	return c, notFound(err)
 }
 
@@ -205,6 +209,9 @@ func (t *ReadTx) LiveChangeByHead(branch string) (review.Change, bool, error) {
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
 	}
+	if err == nil {
+		err = t.withRef(&c)
+	}
 	return c, err == nil, err
 }
 
@@ -215,6 +222,9 @@ func (t *ReadTx) LiveTheirs(number int) (review.Change, bool, error) {
 		`SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'theirs' AND state = 'open'`, number))
 	if errors.Is(err, sql.ErrNoRows) {
 		return c, false, nil
+	}
+	if err == nil {
+		err = t.withRef(&c)
 	}
 	return c, err == nil, err
 }
@@ -240,20 +250,33 @@ func (t *Tx) InsertTheirs(c review.Change) error {
 
 // Changes are all the changes, the newest first.
 func (t *ReadTx) Changes() ([]review.Change, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes ORDER BY created_at DESC, id DESC`)
+	return t.changesWhere(`ORDER BY created_at DESC, id DESC`)
+}
+
+// changesWhere are the changes of the SQL after FROM changes, with their references.
+func (t *ReadTx) changesWhere(where string, args ...any) ([]review.Change, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes `+where, args...)
 	if err != nil {
 		return nil, err
 	}
-	defer rows.Close()
 	var out []review.Change
 	for rows.Next() {
 		c, err := scanChange(rows)
 		if err != nil {
+			rows.Close()
 			return nil, err
 		}
 		out = append(out, c)
 	}
-	return out, rows.Err()
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return nil, err
+	}
+	rows.Close()
+	if err := t.withRefs(out); err != nil {
+		return nil, err
+	}
+	return out, nil
 }
 
 // FindIDs are the ids with prefix (review.PrefixChange or review.PrefixThread) that end in

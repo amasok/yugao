@@ -459,7 +459,11 @@ func (c *CrossModel) dashEnterResult(r readmodel.DashRow) tea.Cmd {
 // dashSend is S on row r of section 4: its change opened with the confirmation to send
 // on top, as the review screen's S opens it (and refuses it: the agent's turn, a sending
 // not ended).
-func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd {
+func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFrom(r, "") }
+
+// dashSendFrom is dashSend; band ("" none) says on top of the confirmation screen that it
+// was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
+func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 	under := r
 	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult {
 		var ok bool
@@ -478,7 +482,14 @@ func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd {
 		c.setErr(app.ErrAgentTurnRespond)
 		return nil
 	}
-	c.enterThen = func(m *Model) tea.Cmd { return m.oview.key(m, "S") }
+	c.enterThen = func(m *Model) tea.Cmd {
+		m.remoteConfirm = band
+		cmd := m.oview.key(m, "S")
+		if cmd == nil {
+			m.remoteConfirm = "" // no screen is on its way
+		}
+		return cmd
+	}
 	sel := c.dash.sel[c.dash.sec]
 	cmd := c.dashEnterOn(under, tabOverview)
 	c.dash.sel[c.dash.sec] = sel

@@ -9,15 +9,15 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // `yugao tui <where>` and `--approvals` (openspec/changes/archive/2026-12-17-external-tools design-tui.md 1
 // 章): the dashboard opens as always, and once its first reading is done what was pointed
 // at is opened on it as its row's enter would, once.
 
-// StartAt is what `yugao tui` was pointed at (cmd/yugao's parseTUITarget checked its form).
-// The zero value is nothing: the dashboard as always.
+// StartAt is what `yugao tui` was pointed at (readmodel.ParseTUITarget checked its form),
+// or what a running TUI was given to open (remote.go). The zero value is nothing: the
+// dashboard as always.
 type StartAt struct {
 	// Approvals: section 4 is chosen (--approvals). The other fields are then empty.
 	Approvals bool
@@ -29,13 +29,24 @@ type StartAt struct {
 	Number int
 	// Typed is what was typed, as it was: shown (made safe and cut) when it is not found.
 	Typed string
+	// Approval: the change's confirmation screen is opened (`yugao tui open --approval`,
+	// tui-open design-tui.md 5 章).
+	Approval bool
+	// remote: given through the socket (remote.go): what is said on the line below begins
+	// with tRemoteOpened (tRemoteOpenedBy with by).
+	remote bool
+	// by is the agent's name of a place an agent gave (from mcp:<name>), safe and cut to
+	// 16 characters ("" given by another).
+	by string
+}
+
+// StartAtOf is the place t points at, as `yugao tui` opens it.
+func StartAtOf(t readmodel.TUITarget) StartAt {
+	return StartAt{Approvals: t.Approvals, Scope: t.Scope, Change: t.Change, Number: t.Number, Typed: t.Typed}
 }
 
 // pointed reports whether s points at a change or a pull request.
 func (s StartAt) pointed() bool { return s.Change != "" || s.Number > 0 }
-
-// startTypedMax is how many characters of what was typed a refusal shows.
-const startTypedMax = 80
 
 var (
 	tStartNoChange = i18n.New("%s という変更がありません (%s)", "there is no change %s (%s)")
@@ -51,26 +62,8 @@ var (
 		"%s is not among the changes the dashboard read (%s): open it from the list of R, the repositories")
 )
 
-var (
-	tStartApprovalsAndTarget = i18n.New("--approvals と開く先は一緒に使えません", "--approvals cannot be used with a place to open")
-	tStartBadTarget          = i18n.New("開く先の形が違います: %s (<変更>・<owner/name>:<変更>・<owner/name>#<番号>)",
-		"the place to open is not of a known form: %s (<change>, <owner/name>:<change>, <owner/name>#<number>)")
-	tStartOutside = i18n.New("リポジトリの外では acme/api:<変更> の形で指してください",
-		"outside a repository, point at a change as acme/api:<change>")
-)
-
-// The refusals of `yugao tui <where>`'s forms (cmd/yugao's parseTUITarget): exit code 2,
-// before the TUI opens (design-tui.md 1.1).
-var (
-	ErrStartWithApprovals = i18n.Errorf(tStartApprovalsAndTarget)
-	ErrStartOutside       = i18n.Errorf(tStartOutside)
-)
-
-// StartFormError refuses typed as a place to open: shown safe, on one line and cut.
-func StartFormError(typed string) error { return i18n.Errorf(tStartBadTarget, startTyped(typed)) }
-
-// startTyped is what was typed, safe and on one line, cut to startTypedMax characters.
-func startTyped(s string) string { return termsafe.Clip(s, startTypedMax) }
+// startTyped is what was typed, safe and on one line, cut to 80 characters.
+func startTyped(s string) string { return readmodel.StartTyped(s) }
 
 // startDue opens what the TUI was pointed at once the dashboard's first reading is done
 // (settled; a pull request not in a store waits for GitHub's list too). It is dropped when
@@ -83,6 +76,9 @@ func (c *CrossModel) startDue() tea.Cmd {
 	if c.inner != nil || c.opening != "" || c.waitIn != nil || c.page != pageDash || c.dash == nil {
 		// Left for another screen meanwhile: the user chose.
 		c.start = nil
+		if c.inner == nil {
+			c.notesIn = false // (the view's line was seen)
+		}
 		return nil
 	}
 	if !c.settled() {
@@ -91,6 +87,11 @@ func (c *CrossModel) startDue() tea.Cmd {
 	cmd, done := c.resolveStart(*s)
 	if done {
 		c.start = nil
+		if c.notesIn && c.inner == nil && c.opening == "" && c.waitIn == nil && c.isErr {
+			// Not gone into (why is on the line below): the notes of [keys] after it, on
+			// this line, not on a screen gone into later.
+			c.status, c.notesIn = withStartNotes(c.lang, c.status, c.opt.StartNotes), false
+		}
 	}
 	return cmd
 }
@@ -135,7 +136,7 @@ func (c *CrossModel) resolveStart(s StartAt) (cmd tea.Cmd, done bool) {
 		if what == "" {
 			what = s.Typed
 		}
-		c.setErrText(tStartNotReg.F(c.lang, startTyped(what)))
+		c.startErr(s, tStartNotReg.F(c.lang, startTyped(what)))
 		return nil, true
 	}
 	all := c.dashAll()
@@ -164,36 +165,36 @@ func (c *CrossModel) resolveStart(s StartAt) (cmd tea.Cmd, done bool) {
 		return b.Updated.Compare(a.Updated)
 	})
 	if len(cands) > 0 && (cands[0].Imported() || c.othersRead()) {
-		return c.startOpen(cands[0]), true
+		return c.startOpen(cands[0], s), true
 	}
 	cr, read := c.repos[key]
 	stateBad := read && !c.isHere(key) && cr.Status != readmodel.CrossOK
 	if s.Number == 0 {
 		if stateBad {
-			c.setErrText(tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
+			c.startErr(s, tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
 			return nil, true
 		}
 		if read && (cr.More > 0 || len(cr.Closed) >= review.MaxCrossClosed) {
 			// The dashboard read part of the store only: it may be beyond what was read.
-			c.setErrText(tStartNotRead.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
+			c.startErr(s, tStartNotRead.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
 			return nil, true
 		}
-		c.setErrText(tStartNoChange.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
+		c.startErr(s, tStartNoChange.F(c.lang, startTyped(s.Change), oneLine(c.repoLabel(key, ""))))
 		return nil, true
 	}
 	switch {
 	case !c.othersRead() && !c.othWait && c.othErr == "":
 		return nil, false // GitHub's list not read yet: waited for
 	case len(cands) > 0:
-		return c.startOpen(cands[0]), true
+		return c.startOpen(cands[0], s), true
 	case stateBad:
-		c.setErrText(tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
+		c.startErr(s, tStartRepoState.F(c.lang, oneLine(c.repoLabel(key, "")), cr.Reason.String()))
 	case c.others == nil && c.othWait:
-		c.setErrText(tStartGHWait.In(c.lang))
+		c.startErr(s, tStartGHWait.In(c.lang))
 	case c.others == nil:
-		c.setErrText(tStartGHErr.In(c.lang))
+		c.startErr(s, tStartGHErr.In(c.lang))
 	default:
-		c.setErrText(tStartNoPR.F(c.lang, typed))
+		c.startErr(s, tStartNoPR.F(c.lang, typed))
 	}
 	return nil, true
 }
@@ -217,16 +218,34 @@ func startMatches(r readmodel.DashRow, s StartAt) bool {
 
 // startOpen opens row r as its enter would, the dashboard's place left on it first: its
 // section, the cursor on it (the section's first row when a filter hides it), so that
-// coming back (esc, H) is there.
-func (c *CrossModel) startOpen(r readmodel.DashRow) tea.Cmd {
+// coming back (esc, H) is there. With s.Approval, the change's confirmation screen is
+// opened as the dashboard's s does (dashSend; tui-open design-tui.md 5 章の 4).
+func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	d := c.dash
 	if d.sec != r.Section {
 		c.dashTo(r.Section)
 	}
 	d.live = false
 	d.sel[d.sec] = r.ID()
-	return c.dashEnter(r)
+	if !s.Approval {
+		return c.dashEnter(r)
+	}
+	band := ""
+	if s.remote {
+		band = c.remoteBand(s)
+	}
+	cmd := c.dashSendFrom(r, band)
+	if cmd == nil && s.remote && c.status != "" {
+		c.status = c.remotePrefix(s, c.status)
+	}
+	return cmd
 }
 
-// setErrText shows s, a text made safe, as an error on the line below.
-func (c *CrossModel) setErrText(s string) { c.status, c.isErr = s, true }
+// startErr shows text, made safe, as an error on the line below: after "外から開きました: "
+// when s was given through the socket (tui-open design-tui.md 5 章の 3).
+func (c *CrossModel) startErr(s StartAt, text string) {
+	if s.remote {
+		text = c.remotePrefix(s, text)
+	}
+	c.status, c.isErr = text, true
+}

@@ -634,6 +634,19 @@ CREATE TABLE event_meta (
   epoch TEXT NOT NULL CHECK (length(epoch) = 12)
 );
 INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
+	// 22: a change's references outside (#216, openspec/changes/archive/2026-12-18-change-refs design.md 3 章):
+	// any keys, one value each, with the writer's kind only. No value is a key the user
+	// cleared (the user only). At most 8 rows a change are kept by the app, not here.
+	`CREATE TABLE change_refs (
+  change_id  TEXT NOT NULL REFERENCES changes(id),
+  key        TEXT NOT NULL CHECK (typeof(key) = 'text' AND length(key) BETWEEN 1 AND 32
+               AND key GLOB '[a-z]*' AND key NOT GLOB '*[^a-z0-9_-]*'),
+  value      TEXT CHECK (value IS NULL OR (typeof(value) = 'text'
+               AND length(value) BETWEEN 1 AND 200 AND value NOT GLOB '*[^!-~]*')),
+  written_by TEXT NOT NULL CHECK (written_by IN ('user','agent')),
+  CHECK (value IS NOT NULL OR written_by = 'user'),
+  PRIMARY KEY (change_id, key)
+) WITHOUT ROWID;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the
