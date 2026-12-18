@@ -156,18 +156,23 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, head_repo`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
-const changeSelect = changeCols + `, pr_link_sig, closed_by`
+// and the references outside (written by SetRefs only).
+const changeSelect = changeCols + `, pr_link_sig, closed_by, prj, prj_by, asagao, asagao_by`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
 	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
+	var prj, prjBy, asagao, asagaoBy sql.NullString
 	var prNumber sql.NullInt64
 	var id, role, turn, state, by, created, updated string
 	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy,
+		&prj, &prjBy, &asagao, &asagaoBy)
 	if err != nil {
 		return c, err
 	}
+	// Checked again: the store may be rewritten (design.md 5 章).
+	c.Refs = review.RefsOf(prj.String, prjBy.String, asagao.String, asagaoBy.String)
 	if c.ID, err = changeID(id); err != nil {
 		return review.Change{}, err
 	}
@@ -308,6 +313,84 @@ func (t *Tx) UpdateChange(c review.Change) error {
 // (review.ForkHead's).
 func (t *Tx) SetHeadRepo(id review.ChangeID, repo string) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_repo = ? WHERE id = ? AND role = 'theirs'`, repo, id)
+	return affectedOne(res, err)
+}
+
+// SetRefs writes the change's references from cur, as read, to next (design.md 2.4): only
+// the keys that differ, each only while it is still cur (a key written after the reading is
+// never overwritten). One not cur any more is review.ErrRefsChanged, and the caller rolls
+// the transaction back. It neither moves updated_at nor decides whose a key may be
+// (review.PlanRefs does).
+//
+// The comparison is with the row as scanChange reads it (review.RefsOf), not with the raw
+// columns: a row rewritten into what reads as none (a value not of its form, an agent
+// without a value) can still be written over, instead of refusing every writer for ever.
+// The row is read and written in the same transaction (BEGIN IMMEDIATE), so nothing comes
+// between. A pair the store would read otherwise (a value without a writer, an agent
+// without a value) is refused, as is a value not of its form.
+func (t *Tx) SetRefs(id review.ChangeID, cur, next review.Refs) error {
+	setPrj := next.Prj != cur.Prj || next.PrjBy != cur.PrjBy
+	setAsagao := next.Asagao != cur.Asagao || next.AsagaoBy != cur.AsagaoBy
+	if !setPrj && !setAsagao {
+		return nil
+	}
+	if setPrj {
+		if err := refPair(next.Prj, next.PrjBy, review.ValidPrj, review.ErrBadPrj); err != nil {
+			return err
+		}
+	}
+	if setAsagao {
+		if err := refPair(next.Asagao, next.AsagaoBy, review.ValidAsagao, review.ErrBadAsagao); err != nil {
+			return err
+		}
+	}
+	var prj, prjBy, asagao, asagaoBy sql.NullString
+	err := t.tx.QueryRowContext(t.ctx, `SELECT prj, prj_by, asagao, asagao_by FROM changes WHERE id = ?`, id).
+		Scan(&prj, &prjBy, &asagao, &asagaoBy)
+	if errors.Is(err, sql.ErrNoRows) {
+		return review.ErrNotFound
+	}
+	if err != nil {
+		return err
+	}
+	now := review.RefsOf(prj.String, prjBy.String, asagao.String, asagaoBy.String)
+	if setPrj && (now.Prj != cur.Prj || now.PrjBy != cur.PrjBy) ||
+		setAsagao && (now.Asagao != cur.Asagao || now.AsagaoBy != cur.AsagaoBy) {
+		return review.ErrRefsChanged
+	}
+	if setPrj {
+		if err := t.setRef(id, "prj", next.Prj, string(next.PrjBy)); err != nil {
+			return err
+		}
+	}
+	if setAsagao {
+		return t.setRef(id, "asagao", next.Asagao, string(next.AsagaoBy))
+	}
+	return nil
+}
+
+// refPair is nil when v and by are a pair SetRefs may write: none and nobody, none and the
+// user (cleared), or a value of its form and the user or an agent.
+func refPair(v string, by actor.Kind, valid func(string) bool, bad error) error {
+	switch {
+	case by != "" && by != actor.KindUser && by != actor.KindAgent:
+		return actor.ErrUnknownActor
+	case v == "":
+		if by == actor.KindAgent {
+			return bad // an agent's key without a value is nobody's
+		}
+		return nil
+	case !valid(v):
+		return bad
+	case by == "":
+		return actor.ErrUnknownActor
+	}
+	return nil
+}
+
+// setRef is SetRefs's one key; col is "prj" or "asagao" (never from the input).
+func (t *Tx) setRef(id review.ChangeID, col, next, nextBy string) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET `+col+` = ?, `+col+`_by = ? WHERE id = ?`, nullStr(next), nullStr(nextBy), id)
 	return affectedOne(res, err)
 }
 

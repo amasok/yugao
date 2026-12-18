@@ -634,6 +634,16 @@ CREATE TABLE event_meta (
   epoch TEXT NOT NULL CHECK (length(epoch) = 12)
 );
 INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
+	// 22: a change's references outside (#216, openspec/changes/change-refs design.md 3 章):
+	// prj and asagao, each with its writer's kind only. The rows before have none (NULL,
+	// nobody touched them). No value with the user as writer is a key the user cleared.
+	`ALTER TABLE changes ADD COLUMN prj TEXT CHECK (prj IS NULL OR (typeof(prj) = 'text'
+  AND length(prj) BETWEEN 1 AND 64 AND prj GLOB '[a-z0-9]*' AND prj NOT GLOB '*[^a-z0-9._-]*'));
+ALTER TABLE changes ADD COLUMN prj_by TEXT CHECK (prj_by IS NULL OR prj_by IN ('user','agent'));
+ALTER TABLE changes ADD COLUMN asagao TEXT CHECK (asagao IS NULL OR (typeof(asagao) = 'text' AND (
+  (length(asagao) BETWEEN 1 AND 20 AND asagao NOT GLOB '*[^0-9]*')
+  OR (length(asagao) BETWEEN 6 AND 37 AND substr(asagao, 1, 5) = 'desk:' AND substr(asagao, 6) NOT GLOB '*[^a-z0-9]*'))));
+ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao_by IN ('user','agent'));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

@@ -6,11 +6,11 @@
 
 ## 1. 値の形・決まり・store (domain・store)
 
-- [ ] 1.1 `internal/domain/review/refs.go` (新): `Refs`・`RefsInput`・`ValidPrj`・`ValidAsagao`・`PlanRefs(cur, by actor.Kind, in)` (design.md 1・2.2)。誤り `ErrBadPrj`・`ErrBadAsagao`・`ErrRefUserSet`・`ErrRefUserCleared`・`ErrRefsChanged`・`ErrNoRefs` (どちらも触らない) を組 (`i18n.Errorf`) で。`Change` に `Refs Refs` を足す
-- [ ] 1.2 `internal/domain/actor/actor.go`: `OpSetRefs` (`{KindUser, KindAgent}`) を表と `Ops` に
-- [ ] 1.3 `internal/store/schema.go`: マイグレーション (design.md 3 章の 4 列と CHECK)
-- [ ] 1.4 `internal/store/review.go`: `changeSelect`・`scanChange` で 4 列を読み、形と書き手の集合を確かめ直す。`Tx.SetRefs(id, cur, next review.Refs) error` (design.md 2.4 の読んだ値との比較。変えたキーだけ。0 行なら `ErrRefsChanged`)。`internal/app` の Tx のポートに `SetRefs`
-- [ ] 1.5 テスト: `PlanRefs` の表 (人・エージェント × 付ける・外す・同じ値・違う値・触らないキー・人が空にしたあと (エージェントの付ける・`""`・人の付け直し)、形の境 (64・65 字、先頭の `.`・`-`、大文字、20・21 桁、`desk:` + 0・1・32・33 字、`desk:` の後ろの大文字・`.`・`-`、空白・改行・URL))、CHECK が形の違う値と `prj_by` のほかの値を断る、比較の更新が読んだあとの人の書き込みを上書きしない (0 行で `ErrRefsChanged`)、移行 (前の版の行が変わらない・4 列が NULL・`foreign_key_check`)、`scanChange` が書き換えた値 (65 字の正しい字だけの `prj` を含む) を無いものとして読む
+- [x] 1.1 `internal/domain/review/refs.go` (新): `Refs`・`RefsInput`・`ValidPrj`・`ValidAsagao`・`PlanRefs(cur, by actor.Kind, in)` (design.md 1・2.2)。誤り `ErrBadPrj`・`ErrBadAsagao`・`ErrRefUserSet`・`ErrRefUserCleared`・`ErrRefsChanged`・`ErrNoRefs` (どちらも触らない) を組 (`i18n.Errorf`) で。`Change` に `Refs Refs` を足す
+- [x] 1.2 `internal/domain/actor/actor.go`: `OpSetRefs` (`{KindUser, KindAgent}`) を表と `Ops` に
+- [x] 1.3 `internal/store/schema.go`: マイグレーション (design.md 3 章の 4 列と CHECK)
+- [x] 1.4 `internal/store/review.go`: `changeSelect`・`scanChange` で 4 列を読み、形と書き手の集合を確かめ直す。`Tx.SetRefs(id, cur, next review.Refs) error` (design.md 2.4 の読んだ値との比較。変えたキーだけ。0 行なら `ErrRefsChanged`)。`internal/app` の Tx のポートに `SetRefs`
+- [x] 1.5 テスト: `PlanRefs` の表 (人・エージェント × 付ける・外す・同じ値・違う値・触らないキー・人が空にしたあと (エージェントの付ける・`""`・人の付け直し)、形の境 (64・65 字、先頭の `.`・`-`、大文字、20・21 桁、`desk:` + 0・1・32・33 字、`desk:` の後ろの大文字・`.`・`-`、空白・改行・URL))、CHECK が形の違う値と `prj_by` のほかの値を断る、比較の更新が読んだあとの人の書き込みを上書きしない (0 行で `ErrRefsChanged`)、移行 (前の版の行が変わらない・4 列が NULL・`foreign_key_check`)、`scanChange` が書き換えた値 (65 字の正しい字だけの `prj` を含む) を無いものとして読む
 
 ## 2. ユースケースと、要約・状態・頼みごとの出力 (app・readmodel・store の読み)
 

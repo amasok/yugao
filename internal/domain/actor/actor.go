@@ -182,6 +182,10 @@ const (
 	// (design-agent.md 3.1): the agents' only.
 	OpTakeRequest   Op = "take_request"
 	OpFinishRequest Op = "finish_request"
+	// OpSetRefs puts or takes away a change's references outside (prj, asagao; #216,
+	// openspec/changes/change-refs design.md 2 章): the user and the agents, but an agent
+	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
+	OpSetRefs Op = "set_refs"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -191,7 +195,7 @@ var Ops = []Op{
 	OpSync, OpLinkPR, OpMarkSeen, OpFastForward, OpDraftReply, OpPickReply, OpApproveRespond,
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
-	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest,
+	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -235,6 +239,7 @@ var table = map[Op][]Kind{
 	OpCancelRequest:     {KindUser},
 	OpTakeRequest:       {KindAgent},
 	OpFinishRequest:     {KindAgent},
+	OpSetRefs:           {KindUser, KindAgent},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
