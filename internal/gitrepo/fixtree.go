@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -219,12 +220,15 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 		return false, review.ErrFixPlaceTaken(path)
 	}
 	// git worktree add -b refuses a branch already there: made is true only when git made it.
-	args, made := []string{"worktree", "add", "--quiet", "-b", branch, "--", path, oid}, true
+	// Absolute paths in the worktree's .git and git's record whatever the user's
+	// worktree.useRelativePaths (git 2.48), as checkFixPlace and the undo compare them.
+	add := []string{"-c", "worktree.useRelativePaths=false", "worktree", "add", "--quiet"}
+	args, made := append(slices.Clip(add), "-b", branch, "--", path, oid), true
 	if cur, err := r.BranchOID(ctx, branch); err == nil {
 		if cur != oid && !again {
 			return false, review.ErrFixBranchMoved(branch)
 		}
-		args, made = []string{"worktree", "add", "--quiet", "--", path, branch}, false
+		args, made = append(slices.Clip(add), "--", path, branch), false
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
@@ -235,10 +239,48 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
 		return false, err
 	}
-	if _, err := r.checkFixPlace(path); err != nil {
-		return made, err
+	check := (*Repo).checkFixPlace
+	if r.checkAdded != nil {
+		check = r.checkAdded
+	}
+	if _, err := check(r, path); err != nil {
+		// Nothing is recorded for a place refused here: what was made now goes (#200),
+		// even when ctx is done by now.
+		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*ffLocalTimeout)
+		defer cancel()
+		r.undoFixAdd(uctx, f, path, branch, oid, made)
+		return false, err
 	}
 	return made, nil
+}
+
+// undoFixAdd throws away what AddFixWorktree made at path when the place is then
+// refused: the worktree (git worktree remove --force) only while path is a folder, not a
+// link, and git's record of path's name (<common>/worktrees/<name>) is of path; git then
+// checks the worktree's .git names that record back, so another folder is never removed.
+// The branch goes only when made now and only while still at oid (update-ref -d with the
+// old value), and only once its worktree is gone. Anything not certain stays as it is.
+func (r *Repo) undoFixAdd(ctx context.Context, f *ffRun, path, branch, oid string, made bool) {
+	adm := filepath.Join(r.common, "worktrees", filepath.Base(path))
+	if !plainDir(path) || !plainDir(adm) {
+		return
+	}
+	if b, err := readPointer(filepath.Join(adm, "gitdir")); err != nil || filepath.Clean(b) != filepath.Join(path, ".git") {
+		return
+	}
+	if _, err := f.local(ctx, r.common, "worktree", "remove", "--force", "--", path); err != nil {
+		return
+	}
+	if _, err := os.Lstat(path); !errors.Is(err, os.ErrNotExist) {
+		return // still there: its branch stays with it
+	}
+	if !made {
+		return
+	}
+	if cur, err := r.BranchOID(ctx, branch); err != nil || cur != oid {
+		return
+	}
+	_, _ = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, oid)
 }
 
 // RemoveFixWorktree throws away the fix's worktree path and, unless keepBranch, its
