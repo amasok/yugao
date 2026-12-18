@@ -109,15 +109,10 @@ func TestApprovalURLStoreRewrittenStaysOnThePage(t *testing.T) {
 	f.exec(t, `UPDATE outbox SET result = json_set(result, '$.url', 'https://evil.example/acme/api/pull/1#discussion_r5') WHERE kind = 'reply_thread'`)
 	f.exec(t, `UPDATE outbox SET result = json_set(result, '$.url', 'https://github.com/evil/other/pull/9#issuecomment-77') WHERE kind = 'comment_pr'`)
 	r := f.showRecorded(t, fixedRegistry("acme/api"))
-	// The result's URL of another host gives no mark; the imported comment's of the same
-	// node id does (design.md 1.3, 印の出どころ), on the registered page.
-	if o := opsWith(r, "reply_thread"); len(o) != 1 || !placeRE.MatchString(o[0].URL) {
-		t.Errorf("another host: %+v", o)
-	}
-	f.exec(t, `UPDATE comments SET gh_url = 'https://evil.example/x#discussion_r1' WHERE gh_url LIKE '%discussion_r%'`)
-	r = f.showRecorded(t, fixedRegistry("acme/api"))
+	// The result's URL of another host gives no mark: a reply sent at once does not take
+	// the imported comment's (the spec's scenario).
 	if o := opsWith(r, "reply_thread"); len(o) != 1 || o[0].URL != "" {
-		t.Errorf("another host, both: %+v", o)
+		t.Errorf("another host: %+v", o)
 	}
 	if o := opsWith(r, "comment_pr"); len(o) != 1 || o[0].URL != "https://github.com/acme/api/pull/1#issuecomment-77" {
 		t.Errorf("another repository: %+v", o)

@@ -369,14 +369,17 @@ func (p RecordedPlace) placeOf(o outbox.Op) (url string, pending bool) {
 	if o.Result.NodeID != "" {
 		_, submitted = p.Comments[o.Result.NodeID]
 	}
-	if outbox.Stacked(o) && !submitted {
+	stacked := outbox.Stacked(o)
+	if stacked && !submitted {
 		if o.Result.NodeID != "" && p.OnPending[o.Result.NodeID] == review.GonePending {
 			return "", false
 		}
 		return "", true
 	}
+	// The mark is the result's; only what was stacked and then submitted (a pending
+	// review's body has no URL of its own) takes the imported comment's.
 	mark := review.CommentMark(o.Result.URL)
-	if mark == "" && submitted {
+	if mark == "" && stacked {
 		mark = review.CommentMark(p.Comments[o.Result.NodeID])
 	}
 	return review.CommentPlace(p.Owner, p.Name, p.Number, mark), false
