@@ -3,7 +3,7 @@ package outbox
 import "testing"
 
 // Stacked is the one rule of what a done operation put on the viewer's pending review
-// (openspec/changes/hub-feed design.md 1.3): the sender's and approval show's.
+// (openspec/changes/archive/2026-12-18-hub-feed design.md 1.3): the sender's and approval show's.
 func TestStacked(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

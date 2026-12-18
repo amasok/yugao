@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The GitHub news of list_events {reviews: true} (#215, openspec/changes/hub-feed design.md
+// The GitHub news of list_events {reviews: true} (#215, openspec/changes/archive/2026-12-18-hub-feed design.md
 // 2.3・2.5): what one reading saw is kept in memory only, by scope, under a random name the
 // cursor's GitHub part carries; the next reading is compared with it as `events --follow
 // --reviews` compares its readings (diffReviews). Nothing is written to a store or a file.

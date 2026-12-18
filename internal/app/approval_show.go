@@ -27,7 +27,7 @@ type ApprovalShow struct {
 	// for the CLI and a long-running MCP server.
 	settings func() (reviewers []string, sendMode string)
 	// registered gives the owner/name the user registered for the repository: the only
-	// owner/name the record's URLs are made with (openspec/changes/hub-feed design.md 1.2;
+	// owner/name the record's URLs are made with (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2;
 	// nil: none are).
 	registered RepoRegistry
 }

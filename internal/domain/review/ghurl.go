@@ -108,7 +108,7 @@ func CheckPullURL(u, owner, name string, number int) string {
 }
 
 // CommentMark is the fragment of u when u is a comment's place on github.com (the store's
-// URL of what was sent, openspec/changes/hub-feed design.md 1.2 の 3): at most 512 bytes,
+// URL of what was sent, openspec/changes/archive/2026-12-18-hub-feed design.md 1.2 の 3): at most 512 bytes,
 // https://github.com/ before anything else, exactly one #, and after it a review comment's,
 // a comment's or a review's mark whole ("" otherwise). The path is not looked at: the URL
 // shown is made again from the registration and the change (CommentPlace).

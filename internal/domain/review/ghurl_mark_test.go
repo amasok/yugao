@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// CommentMark and CommentPlace (openspec/changes/hub-feed design.md 1.2): only the mark of
+// CommentMark and CommentPlace (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2): only the mark of
 // a github.com URL is taken, and the place is made from the given names alone.
 func TestCommentMark(t *testing.T) {
 	t.Parallel()

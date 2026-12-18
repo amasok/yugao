@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// recorded.ops[].url and pending (openspec/changes/hub-feed design.md 1.2・1.3).
+// recorded.ops[].url and pending (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2・1.3).
 
 func placeAcme() RecordedPlace {
 	return RecordedPlace{Owner: "acme", Name: "api",

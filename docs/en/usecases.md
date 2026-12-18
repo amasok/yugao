@@ -148,7 +148,7 @@ The screen is in [The conversation with the agent](tui.md#the-conversation-with-
 | Entry point | What to do |
 |---|---|
 | CLI | `yugao events --follow --jsonl`. Prints the stores' events, one JSON object a line, as they happen (read-only, [events](cli.md#events-read-only)) |
-| MCP | `list_events`. Reads on from the `cursor` returned; `wait_sec` waits until one comes |
+| MCP | `list_events`. Reads on from the `cursor` returned; `wait_sec` waits until one comes. With `reviews: true`, GitHub's news too (the hub example below) |
 | TUI | There is no screen of events. The same shows on the dashboard's approvals and the agent tab |
 
 An example that tails the events' file and hands requests to an agent. **Do not put the events' file inside a repository** (`git add -A` would take it).
@@ -170,3 +170,13 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
 - A line holds neither a body nor the request's note. Read what is in them the way of taking (`agent take`, `take_request`).
 - To stop and start again, pass the `cursor` of the file's last line to `--since`: it goes on from there (nothing is lost).
 - When a `kind: "gap"` line comes, older events are gone: read `yugao status --json` again.
+
+An example of an MCP hub (an agent that watches over the agents) watching GitHub's news too (pull requests you were asked to review, and so on). With `reviews: true`, `list_events` returns what is new on GitHub since the earlier `cursor` before the stores' events ([mcp.md](mcp.md)).
+
+1. First call `list_events` with `{"reviews": true}`. There is no earlier list of GitHub's, so one line `{"kind": "gap", "github": true, "retry_after_sec": 60}` comes. Keep the result's `cursor`, and after 60 seconds read the list of now with `get_status` and `{"reviews": true}`.
+2. Every 4 to 5 minutes, pass the kept `cursor` as `since`: `{"reviews": true, "since": "<cursor>", "wait_sec": 0}`. GitHub's lines such as `review_requested` and the stores' lines come; keep the result's `cursor` (GitHub's lines have no `cursor` of their own).
+3. In between, wait for the stores' events only, without `reviews`: `{"since": "<cursor>", "wait_sec": 300}` (the `cursor` returned carries the GitHub part).
+
+- `reviews: true` shares GitHub's reading limit (30 an hour) with `get_status` and `sync_reviews`. Pass it up to about 15 times an hour (once every 4 to 5 minutes). Called within the limit's wait, it gives a `wait` line (`retry_after_sec`).
+- Read one range (`repo`) with one cursor. The server keeps up to 4 earlier lists for each range, in memory only, so a caller that calls without `since` again and again pushes them out and you get a `gap`. A server started again gives a `gap` too.
+- What is new between a `gap` and reading the list again may be in both the list and the next `list_events`. Do not count it twice: match by `repo` and `number`.

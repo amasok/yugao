@@ -52,6 +52,9 @@ var guideFields = map[fieldKey]bool{
 	field[readmodel.ApprovalScreen]("Warnings"):  true,
 	field[readmodel.ApprovalList]("Note"):        true,
 	field[readmodel.ApprovalListRepo]("Reason"):  true,
+	// list_events's fixed words (GitHub's gap names get_status; nothing from GitHub or a
+	// store's text is in them).
+	field[readmodel.EventLine]("Summary"): true,
 }
 
 // keepFields are the fields whose JSON name looks like a guide's but that hold the
@@ -75,6 +78,8 @@ var keepFields = map[fieldKey]bool{
 	// What the sending recorded (GitHub's answers among them).
 	field[readmodel.ApprovalRecordedOp]("Message"): true,
 	field[readmodel.ApprovalRecordedOp]("Warning"): true,
+	// An approval's summary (of the change, its title among it).
+	field[readmodel.ApprovalItem]("Summary"): true,
 	// Fixed values.
 	field[readmodel.EventLine]("Reason"):             true, // failed or held
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
@@ -83,6 +88,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.StatusPlanned]("Notes"):     true,
 	field[readmodel.StatusReviews]("MineNotes"): true,
 	field[readmodel.StatusReviews]("Notes"):     true,
+	field[readmodel.CrossRepo]("Summary"):       true, // counts only
 }
 
 // guideNode is where the guide fields are in the JSON of a type: the keys of an object
