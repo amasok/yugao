@@ -163,6 +163,7 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 
 func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	if msg.id != m.changeID {
+		m.remoteConfirm = "" // (not opened: the screen asked from outside is not this)
 		return nil
 	}
 	// The screen read again: under another screen opened meanwhile, it closes there and the
@@ -544,11 +545,11 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	if ps.add != nil {
 		return ps.nameKey(m, s)
 	}
+	if m.confirmHeld(s, "y", "D", "t", "r", "+", "space", " ") {
+		return nil // opened from outside a moment ago (remote_keys.go)
+	}
 	if ps.revOn && !ps.showDiff {
 		return ps.revKey(m, s)
-	}
-	if m.confirmHeld(s, "y", "D", "t") {
-		return nil // opened from outside a moment ago (remote_keys.go)
 	}
 	switch s {
 	case "esc", "q":

@@ -61,7 +61,7 @@
 3. 開き方は起動時と同じ (`resolveStart`・`startOpen`)。見つからない・登録に無い・GitHub をまだ読めないは、起動時と同じ文を下の行に出す。文の頭を「外から開きました: 」にする。エージェントから届いた先を `ctrl+o` で移ったときは「claude から: 」のように書き手の名前 (termsafe、16 桁) を付ける。`H` (と `esc`) でダッシュボードの行に戻る。
 4. `Approval` なら、`startOpen` は `dashEnter` の代わりに `dashSend` (承認の確認画面まで) を使う。`dashSend` が断るもの (変更でない・agent の番・まだ yugao に無いほかの人の PR) は、今の文を下の行に出す。
 5. 移った直後 0.4 秒 (`remoteSettle`) は、キーとマウスのクリック・ホイールを捨てる (下の行に何も出さない)。
-6. ソケットから開いた確認の画面 (`dashSend` の `enterThen` が積んだ画面。開くのが遅れることがある) は、`Model.confirmAfter` を「画面が開いた時刻 + 1 秒」にし、確定のキー (`pubView`・`sendAllView` の `y`) と承認の中身を変えるキー (`pubView` の `D`・`t`、`sendAllView` の `space`・`x`・`-`・`+`・`a`) をそれより前は受けず、「1 秒待ってから y で承認してください」を出す。上の帯に「外から開きました」を出す。手で開いた確認の画面には付けない。承認の中身 (鍵の確かめ・Touch ID・送り出し) は今のまま。
+6. ソケットから開いた確認の画面 (`dashSend` の `enterThen` が積んだ画面。開くのが遅れることがある) は、`Model.confirmAfter` を「画面が開いた時刻 + 1 秒」にし、確定のキー (`pubView`・`sendAllView` の `y`) と承認の中身を変えるキー (`pubView` の `D`・`t`・`r`・`+`・`space`、`sendAllView` の `space`・`x`・`-`・`+`・`a`・`v`・`p`。実装のレビューで `v`・`p`・`r`・`+` を足した) をそれより前は受けず、「1 秒待ってから y で承認してください」を出す。上の帯に「外から開きました」を出す。手で開いた確認の画面には付けない。承認の中身 (鍵の確かめ・Touch ID・送り出し) は今のまま。
 7. ソケットから移ったことで出た y/N の問い (入る途中の `askTheirs`・`askMine`、store を移す `enterState` の `c.mig`、worktree の確かめ。`c.confirm`・`c.mig`・`m.confirm` のどれか) にも、出てから 1 秒の守りを付ける (`confirmAfter` と同じ。それより前の `y` は受けず、同じ文を出す)。asagao には移った先で出る問いが無いので、yugao だけの守り (design.md 0.2)。
 
 ## 6. 印と `ctrl+o`

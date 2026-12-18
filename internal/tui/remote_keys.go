@@ -49,7 +49,7 @@ func (c *CrossModel) inInput() bool {
 	if in := c.inner; in != nil {
 		return in.inInput()
 	}
-	return c.peekTyping()
+	return c.peekTyping() && c.peek.m.inInput()
 }
 
 // inInput reports whether the screen's input or @'s screen takes the keys (a y/N on top
@@ -96,6 +96,10 @@ func (c *CrossModel) question() any {
 		return c.planAsk
 	case c.wtPick != nil:
 		return c.wtPick
+	case c.getAsk != nil:
+		return c.getAsk
+	case c.places != nil:
+		return c.places
 	}
 	if in := c.inner; in != nil && in.confirm != nil {
 		return in.confirm
@@ -103,23 +107,31 @@ func (c *CrossModel) question() any {
 	return nil
 }
 
+// remoteBefore comes before a message: a key of the user's own once nothing of the move
+// through the socket is opened, waited for nor asked ends the move (what it brings up is
+// the user's).
+func (c *CrossModel) remoteBefore(msg tea.Msg) {
+	c.goneNow = false
+	if _, key := msg.(tea.KeyPressMsg); !key || !c.remoteChain {
+		return
+	}
+	if c.question() == nil && c.start == nil && c.opening == "" && c.waitIn == nil && c.rowLooks == 0 && !c.opt.Now().Before(c.settleUntil) {
+		c.remoteChain = false
+	}
+}
+
 // remoteAfter follows a message: a y/N brought up while a move through the socket goes on
-// takes no y for remoteWaitY; the move ends at a key of the user's own once nothing is
-// opened nor asked; the place kept is asked of once what was being written closed.
+// (not by a key of the user's, unless that key went to the place) takes no y for
+// remoteWaitY; the place kept is asked of once what was being written closed.
 func (c *CrossModel) remoteAfter(msg tea.Msg, q0 any) {
 	if !c.remoteChain && c.arrived == nil {
 		return
 	}
 	now := c.opt.Now()
 	if c.remoteChain {
-		q := c.question()
-		switch {
-		case q != nil && q != q0:
+		_, key := msg.(tea.KeyPressMsg)
+		if q := c.question(); q != nil && q != q0 && (!key || c.goneNow) {
 			c.askAfter = now.Add(remoteWaitY)
-		case q == nil && c.start == nil && c.opening == "" && c.waitIn == nil && !now.Before(c.settleUntil):
-			if _, key := msg.(tea.KeyPressMsg); key {
-				c.remoteChain = false
-			}
 		}
 	}
 	a := c.held(now)
