@@ -161,8 +161,10 @@ var (
 	ErrBadGroupKind   = i18n.Errorf(tBadGroupKind)
 	// ErrInGroup is a screen approved alone while it waits in a group (InGroupError says
 	// which).
-	ErrInGroup       = i18n.Errorf(tInGroup)
-	ErrGroupChanged  = i18n.Errorf(tGroupChanged)
+	ErrInGroup      = i18n.Errorf(tInGroup)
+	ErrGroupChanged = i18n.Errorf(tGroupChanged)
+	// ErrGroupApproved is an item approved: it is not excluded, and a change approved
+	// while its group was made is not put in it.
 	ErrGroupApproved = i18n.Errorf(tGroupApproved)
 	ErrGroupNothing  = i18n.Errorf(tGroupNothing)
 	ErrGroupFull     = i18n.Errorf(tGroupFull, MaxLiveGroups)

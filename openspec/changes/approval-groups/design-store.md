@@ -58,6 +58,8 @@ CREATE TABLE approval_group_items (
 | `edit_pr` | 書き換えの案 (題と本文を変えるか・後の題・後の本文の SHA-256・書き手・時刻) |
 | `link_pr` | 取り込みの案 (リポジトリ・番号・head・base・書き手・時刻) |
 
+- 入れないもの: `publish_pr` の task link と `PushRuns`、`respond_pr` の `FixLinks`。承認のときに、いつもの承認の指紋と確認の画面で中身を確かめるため。
+
 - 決まり: 材料は、その種類の `Prepare*` が画面の既定の値を決めるのに読む store の行を**全部**入れる。迷ったら入れる (入れすぎは `changed` が増えるだけで安全な向き)。GitHub から読む値 (viewer・PR の状態・リポジトリの id) は入れない。
 - テスト: 種類ごとに、材料を 1 つずつ変えると指紋が変わること、同じ中身で 2 回作ると同じこと、時刻・viewer・GitHub の PR の状態だけを変えても変わらないこと。reviewer は表と `Prepare*` の読みを比べる。
 - 使う所: 組を作る (3.2)、組の画面の件の状態 (design-approve.md 1 章)、`queueGroup` の Tx の中の比べ (design-approve.md 2 章)、単独の承認の `ErrInGroup` (design-approve.md 4 章)、捨てる対象 (design-approve.md 3 章)。

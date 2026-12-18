@@ -286,79 +286,121 @@ func (s *Sync) linkGitHubGate(ctx context.Context, c review.Change, p review.Lin
 // the proposal's values) and record called. It does not sync.
 func (s *Sync) approveLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview, want string,
 	record func(tx Tx, approvalID string, at time.Time) error) error {
-	if err := s.linkMay(by); err != nil {
-		return err
-	}
-	id, err := review.ParseChangeID(pv.ChangeID)
-	if err != nil || !review.ValidFingerprint(want) {
-		return ErrChanged
-	}
-	o, err := s.openLink(ctx, by, id)
-	if err != nil {
-		return err
-	}
-	// The head approved is the one read again (the fingerprint holds its oid; pv's shown
-	// oids are compared too), and the proposal's head is the one the screen showed.
-	if o.pv.Fingerprint != want || o.pv.HeadOID != pv.HeadOID || o.pv.ProposedOID != pv.ProposedOID {
-		return ErrChanged
-	}
-	read := o.read
-	seen := read.Seen(id)
-	if review.LinkFingerprint(seen) != want {
-		return ErrChanged
-	}
-	pr := review.OpenPR{NodeID: read.NodeID, Number: read.Number, Title: read.Title, Head: read.HeadBranch, Base: read.BaseBranch,
-		AuthorLogin: read.AuthorLogin, ByViewer: read.ViewerDidAuthor}
-	approvalID, err := s.newID(outbox.PrefixApproval)
+	l, err := s.planLink(ctx, by, pv, want)
 	if err != nil {
 		return err
 	}
 	err = s.store.Update(ctx, func(tx Tx) error {
-		c, err := tx.Change(id)
-		if err != nil {
+		// Approved alone: not while the screen waits in a group (design-approve.md 4 章).
+		if err := inGroup(ctx, tx, s.git, l.id, readmodel.ScreenLink); err != nil {
 			return err
-		}
-		m, _, err := tx.RepoMeta()
-		if err != nil {
-			return err
-		}
-		p, ok, err := tx.LinkProposal(id)
-		if err != nil {
-			return err
-		}
-		switch {
-		case c.IsTheirs(), !ok, !p.Live(c),
-			c.HeadBranch != seen.HeadBranch, c.BaseBranch != seen.BaseBranch,
-			!strings.EqualFold(m.Repo(), o.target), !strings.EqualFold(m.Repo(), seen.Repo),
-			!strings.EqualFold(p.Repo, seen.Repo), p.Number != seen.Number, p.NodeID != seen.NodeID,
-			p.HeadBranch != seen.HeadBranch, p.BaseBranch != seen.BaseBranch,
-			// The proposal's head is still the one the screen showed (an agent's proposal
-			// put again since, of another oid, is not what was approved).
-			p.HeadOID != pv.ProposedOID:
-			return ErrChanged
 		}
 		at := s.now()
-		// Approved first: the proposal is approved only of an open change, and linking
-		// publishes it. Both in this transaction: no approved proposal is left on an open
-		// change.
-		if err := tx.ApproveLinkProposal(id, approvalID, by, at, want); err != nil {
-			return err
-		}
-		if err := s.link(tx, c, m, pr); err != nil {
+		if err := l.apply(tx, by, at); err != nil {
 			return err
 		}
 		if record != nil {
-			return record(tx, approvalID, at)
+			return record(tx, l.approvalID, at)
 		}
 		return nil
 	})
 	if err != nil {
 		return err
 	}
-	s.mu.Lock()
-	delete(s.last, id)
-	s.mu.Unlock()
+	l.done()
 	return nil
+}
+
+// linkApproval is link_pr's approval checked against GitHub read again, before its
+// transaction: apply is its store part, in approveLink's transaction or a group's
+// (approvalCore.queueGroup).
+type linkApproval struct {
+	s           *Sync
+	id          review.ChangeID
+	want        string // the fingerprint approved
+	target      string // the repository read
+	proposedOID string // the proposal's head the screen showed
+	seen        review.LinkSeen
+	pr          review.OpenPR
+	approvalID  string
+}
+
+// planLink is the first half of approveLink: GitHub read again and its fingerprint
+// compared with want (ErrChanged when they differ), nothing written.
+func (s *Sync) planLink(ctx context.Context, by actor.Actor, pv readmodel.LinkPreview, want string) (*linkApproval, error) {
+	if err := s.linkMay(by); err != nil {
+		return nil, err
+	}
+	id, err := review.ParseChangeID(pv.ChangeID)
+	if err != nil || !review.ValidFingerprint(want) {
+		return nil, ErrChanged
+	}
+	o, err := s.openLink(ctx, by, id)
+	if err != nil {
+		return nil, err
+	}
+	// The head approved is the one read again (the fingerprint holds its oid; pv's shown
+	// oids are compared too), and the proposal's head is the one the screen showed.
+	if o.pv.Fingerprint != want || o.pv.HeadOID != pv.HeadOID || o.pv.ProposedOID != pv.ProposedOID {
+		return nil, ErrChanged
+	}
+	read := o.read
+	seen := read.Seen(id)
+	if review.LinkFingerprint(seen) != want {
+		return nil, ErrChanged
+	}
+	pr := review.OpenPR{NodeID: read.NodeID, Number: read.Number, Title: read.Title, Head: read.HeadBranch, Base: read.BaseBranch,
+		AuthorLogin: read.AuthorLogin, ByViewer: read.ViewerDidAuthor}
+	approvalID, err := s.newID(outbox.PrefixApproval)
+	if err != nil {
+		return nil, err
+	}
+	return &linkApproval{s: s, id: id, want: want, target: o.target, proposedOID: pv.ProposedOID, seen: seen, pr: pr,
+		approvalID: approvalID}, nil
+}
+
+// apply is the store part of l in tx at at: the change, the proposal and repo_meta checked
+// against what was read (ErrChanged), the proposal written approved, and the change linked
+// to the pull request read (signed, not the proposal's values).
+func (l *linkApproval) apply(tx Tx, by actor.Actor, at time.Time) error {
+	s, id, seen := l.s, l.id, l.seen
+	c, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	m, _, err := tx.RepoMeta()
+	if err != nil {
+		return err
+	}
+	p, ok, err := tx.LinkProposal(id)
+	if err != nil {
+		return err
+	}
+	switch {
+	case c.IsTheirs(), !ok, !p.Live(c),
+		c.HeadBranch != seen.HeadBranch, c.BaseBranch != seen.BaseBranch,
+		!strings.EqualFold(m.Repo(), l.target), !strings.EqualFold(m.Repo(), seen.Repo),
+		!strings.EqualFold(p.Repo, seen.Repo), p.Number != seen.Number, p.NodeID != seen.NodeID,
+		p.HeadBranch != seen.HeadBranch, p.BaseBranch != seen.BaseBranch,
+		// The proposal's head is still the one the screen showed (an agent's proposal
+		// put again since, of another oid, is not what was approved).
+		p.HeadOID != l.proposedOID:
+		return ErrChanged
+	}
+	// Approved first: the proposal is approved only of an open change, and linking
+	// publishes it. Both in this transaction: no approved proposal is left on an open
+	// change.
+	if err := tx.ApproveLinkProposal(id, l.approvalID, by, at, l.want); err != nil {
+		return err
+	}
+	return s.link(tx, c, m, l.pr)
+}
+
+// done forgets the change's last sync after l was written (its next sync reads it).
+func (l *linkApproval) done() {
+	l.s.mu.Lock()
+	delete(l.s.last, l.id)
+	l.s.mu.Unlock()
 }
 
 // ApproveLink approves the screen link_pr pv in the TUI (design.md 5.3): the link is signed

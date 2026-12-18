@@ -433,6 +433,8 @@ type editPlan struct {
 
 func (pl *editPlan) at() time.Time { return pl.now }
 
+func (pl *editPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenEdit }
+
 // planEdit checks pv before the transaction and makes the new operation's ids.
 func (p *Publish) planEdit(ctx context.Context, pv readmodel.EditPreview) (*editPlan, error) {
 	id, err := p.changeID(ctx, pv.ChangeID)

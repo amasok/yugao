@@ -510,6 +510,8 @@ type respondPlan struct {
 
 func (pl *respondPlan) at() time.Time { return pl.now }
 
+func (pl *respondPlan) screen() (review.ChangeID, string) { return pl.id, readmodel.ScreenRespond }
+
 // planRespond checks pv before the transaction and makes the new operations' ids.
 func (p *Publish) planRespond(ctx context.Context, pv readmodel.RespondPreview) (*respondPlan, error) {
 	if n := pv.Ops(); n > outbox.MaxRespondOps {

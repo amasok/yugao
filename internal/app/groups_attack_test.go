@@ -598,7 +598,7 @@ func (s *grpAfterViewStore) View(ctx context.Context, fn func(ReadTx) error) err
 }
 
 // An approval that comes in between the judging and the writing is refused (the group
-// would be bound to a screen already sent): ErrGroupChanged, nothing written, and the
+// would be bound to a screen already sent): ErrGroupApproved, nothing written, and the
 // GitHub's hub is untouched by the making.
 func TestAttackGroupCreateApprovedMeanwhile(t *testing.T) {
 	t.Parallel()
@@ -611,7 +611,7 @@ func TestAttackGroupCreateApprovedMeanwhile(t *testing.T) {
 	g := NewGroups(st, f.hgit, f.clock)
 	writes = len(f.hub.writesOf()) // before the hook's approval
 	_, err := g.Create(ctx, pubAgent, GroupInput{Items: []review.GroupItemIn{{Change: f.change, Kind: readmodel.ScreenEdit}}})
-	if !errors.Is(err, review.ErrGroupChanged) {
+	if !errors.Is(err, review.ErrGroupApproved) {
 		t.Fatalf("approved meanwhile: %v", err)
 	}
 	if n := f.query1(t, `SELECT count(*) FROM approval_groups`); n != "0" {
