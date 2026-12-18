@@ -115,15 +115,25 @@ func alive(pid int) bool {
 
 // askInfo sends info and checks the answer (design.md 3.3).
 func askInfo(ctx context.Context, conn *net.UnixConn, home string, pid int, key string) (Running, bool) {
+	peer := peerOf(conn)
+	if peer <= 0 {
+		return Running{}, false
+	}
 	a, err := exchange(ctx, conn, request{V: 1, Op: "info", Home: home}, dialWait*3)
 	if err != nil {
 		return Running{}, false
 	}
-	peer := 0
-	if p, err := localsock.PeerPID(conn); err == nil {
-		peer = p
-	}
 	return checkInfo(a.Info, home, pid, key, peer, time.Now())
+}
+
+// peerOf is conn's peer's pid, read while it is connected (macOS does not give it once
+// the peer has closed); 0 when not known, which the callers refuse.
+func peerOf(conn *net.UnixConn) int {
+	p, err := localsock.PeerPID(conn)
+	if err != nil {
+		return 0
+	}
+	return p
 }
 
 // exchange writes req's line and reads the one line answered, within wait.
@@ -180,6 +190,10 @@ func ByName(ctx context.Context, dir, name, home string) (Running, error) {
 			return r, nil
 		}
 		var f *Failure
+		if errors.Is(err, errTimeout) && lockHeld(nameLock(dir, name)) {
+			// It listens and holds its name, but says nothing (design.md 4.2 の 2).
+			return Running{}, &Failure{Code: 2, Reason: ReasonNotAnswering}
+		}
 		if errors.As(err, &f) || !errors.Is(err, localsock.ErrNotThere) && !errors.Is(err, localsock.ErrUnsafe) {
 			return Running{}, err
 		}
@@ -206,6 +220,10 @@ func askName(ctx context.Context, dir, name, home string) (Running, error) {
 		return Running{}, err
 	}
 	defer conn.Close()
+	peer := peerOf(conn)
+	if peer <= 0 {
+		return Running{}, errBadAnswer
+	}
 	a, err := exchange(ctx, conn, request{V: 1, Op: "info", Home: home}, dialWait*3)
 	if err != nil {
 		return Running{}, err
@@ -215,10 +233,6 @@ func askName(ctx context.Context, dir, name, home string) (Running, error) {
 	}
 	if a.Error == RefOtherHome || a.Info != nil && a.Info.Home != home {
 		return Running{}, &Failure{Code: 3, Reason: ReasonOtherHome}
-	}
-	peer := 0
-	if p, err := localsock.PeerPID(conn); err == nil {
-		peer = p
 	}
 	r, ok := checkInfo(a.Info, home, 0, NameKey(name), peer, time.Now())
 	if !ok {

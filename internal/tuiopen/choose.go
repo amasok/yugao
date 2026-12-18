@@ -27,7 +27,8 @@ func (r Running) View() readmodel.TUIInfo {
 
 // checkInfo checks a TUI's answer to info as one that another process may have made
 // (design.md 3.3): pid is the socket's file's (pid > 0) or key the named socket's;
-// peerPID is the peer's pid (0: not known). A TUI that fails it is taken as not there.
+// peerPID is the peer's pid, read on connecting (0: not checked here; the callers refuse a
+// peer whose pid they could not read). A TUI that fails it is taken as not there.
 func checkInfo(in *Info, home string, pid int, key string, peerPID int, now time.Time) (Running, bool) {
 	if in == nil || in.PID <= 0 || in.PPID <= 0 || in.Home != home {
 		return Running{}, false
@@ -48,7 +49,9 @@ func checkInfo(in *Info, home string, pid int, key string, peerPID int, now time
 	if in.Scope != "" && !readmodel.ValidScope(in.Scope) {
 		return Running{}, false
 	}
-	if !filepath.IsAbs(in.Folder) || len(in.Folder) > folderMax || termsafe.String(in.Folder) != in.Folder {
+	if !filepath.IsAbs(in.Folder) || len(in.Folder) > folderMax || termsafe.String(in.Folder) != in.Folder ||
+		strings.ContainsAny(in.Folder, "\n\r\t") {
+		// (a line break or a tab would make a line of --list's table)
 		return Running{}, false
 	}
 	started, ok := checkTime(in.StartedAt, now)

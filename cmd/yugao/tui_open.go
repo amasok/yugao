@@ -76,7 +76,7 @@ on Windows); 1 otherwise (an answer of a wrong form, no answer in 5 seconds).`,
   yugao tui open --to "$(tmux display -p -t {last} '#{pane_pid}')" acme/api#42
   yugao tui open --approval --json acme/api:add-limiter
   yugao tui open --list --json`,
-		Args:          cobra.MaximumNArgs(1),
+		Args:          cobra.ArbitraryArgs, // the count is checked below: a wrong form is 2
 		SilenceErrors: true,
 		SilenceUsage:  true,
 		RunE: func(cmd *cobra.Command, args []string) error {
