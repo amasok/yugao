@@ -329,13 +329,14 @@ func TestMigration21AddsEvents(t *testing.T) {
 	before := rowsDump(t, s, `SELECT * FROM changes`)
 	s.Close()
 
-	migrations = all
+	// Up to 21 only: a later migration adds columns to changes (22).
+	migrations = all[:21]
 	s, err = Open(ctx, path)
 	if err != nil {
 		t.Fatal(err)
 	}
 	defer s.Close()
-	if userVersion(t, s) != len(all) {
+	if userVersion(t, s) != 21 {
 		t.Fatalf("user_version = %d", userVersion(t, s))
 	}
 	if got := rowsDump(t, s, `SELECT * FROM changes`); got != before {

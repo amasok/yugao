@@ -156,18 +156,23 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, head_repo`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
-const changeSelect = changeCols + `, pr_link_sig, closed_by`
+// and the references outside (written by SetRefs only).
+const changeSelect = changeCols + `, pr_link_sig, closed_by, prj, prj_by, asagao, asagao_by`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
 	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
+	var prj, prjBy, asagao, asagaoBy sql.NullString
 	var prNumber sql.NullInt64
 	var id, role, turn, state, by, created, updated string
 	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy,
+		&prj, &prjBy, &asagao, &asagaoBy)
 	if err != nil {
 		return c, err
 	}
+	// Checked again: the store may be rewritten (design.md 5 章).
+	c.Refs = review.RefsOf(prj.String, prjBy.String, asagao.String, asagaoBy.String)
 	if c.ID, err = changeID(id); err != nil {
 		return review.Change{}, err
 	}
@@ -309,6 +314,48 @@ func (t *Tx) UpdateChange(c review.Change) error {
 func (t *Tx) SetHeadRepo(id review.ChangeID, repo string) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET head_repo = ? WHERE id = ? AND role = 'theirs'`, repo, id)
 	return affectedOne(res, err)
+}
+
+// SetRefs writes the change's references from cur, as read, to next (design.md 2.4): only
+// the keys that differ, each only while it is still cur (a key written after the reading is
+// never overwritten). One not cur any more is review.ErrRefsChanged, and the caller rolls
+// the transaction back. It neither moves updated_at nor decides whose a key may be
+// (review.PlanRefs does).
+func (t *Tx) SetRefs(id review.ChangeID, cur, next review.Refs) error {
+	if next.Prj != cur.Prj || next.PrjBy != cur.PrjBy {
+		if next.Prj != "" && !review.ValidPrj(next.Prj) {
+			return review.ErrBadPrj
+		}
+		if err := t.setRef(id, "prj", cur.Prj, string(cur.PrjBy), next.Prj, string(next.PrjBy)); err != nil {
+			return err
+		}
+	}
+	if next.Asagao != cur.Asagao || next.AsagaoBy != cur.AsagaoBy {
+		if next.Asagao != "" && !review.ValidAsagao(next.Asagao) {
+			return review.ErrBadAsagao
+		}
+		if err := t.setRef(id, "asagao", cur.Asagao, string(cur.AsagaoBy), next.Asagao, string(next.AsagaoBy)); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// setRef is SetRefs's one key; col is "prj" or "asagao" (never from the input).
+func (t *Tx) setRef(id review.ChangeID, col, cur, curBy, next, nextBy string) error {
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET `+col+` = ?, `+col+`_by = ? WHERE id = ? AND `+col+` IS ? AND `+col+`_by IS ?`,
+		nullStr(next), nullStr(nextBy), id, nullStr(cur), nullStr(curBy))
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n != 1 {
+		return review.ErrRefsChanged
+	}
+	return nil
 }
 
 // SetDescription writes the change's title and description, each only when given.
