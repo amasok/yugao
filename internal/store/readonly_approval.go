@@ -154,7 +154,7 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	return out, nil
 }
 
-// listedGroup is a group the list reads (#213, openspec/changes/approval-groups
+// listedGroup is a group the list reads (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 4.1): not discarded, with an item that waits (neither excluded nor
 // approved) or that was approved and whose operations are not finished. Whether its items
 // are gone (their change closed, their screen no more) is judged after, in Go.

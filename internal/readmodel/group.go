@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/textfit"
 )
 
-// An agent's groups of approvals as they are shown (#213, openspec/changes/approval-groups
+// An agent's groups of approvals as they are shown (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 4 章). The rationale is the agent's text: it is held as termsafe.Text, never
 // trusted, and the list gives only whether there is one (its first line only for the TUI
 // and the web, not in JSON).

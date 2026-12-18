@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Approving an agent's group of approvals at once (#213, openspec/changes/approval-groups
+// Approving an agent's group of approvals at once (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-approve.md 2 章): the user's screens of the items the group's approval takes, made
 // as each alone (Prepare*, with the user's choices), are approved in one transaction
 // (approvalCore.queueGroup), all or none. The TUI's y approves with ApproveGroup, the

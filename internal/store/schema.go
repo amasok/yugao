@@ -647,7 +647,7 @@ INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
   CHECK (value IS NOT NULL OR written_by = 'user'),
   PRIMARY KEY (change_id, key)
 ) WITHOUT ROWID;`,
-	// 23: an agent's groups of approvals and their reason (#213, openspec/changes/approval-groups
+	// 23: an agent's groups of approvals and their reason (#213, openspec/changes/archive/2026-12-19-approval-groups
 	// design-store.md 1 章). The reason is stored in its visible form; the items are bound
 	// to their contents' digest and the change's head when the group was made.
 	`CREATE TABLE approval_groups (

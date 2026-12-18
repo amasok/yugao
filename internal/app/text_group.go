@@ -2,7 +2,7 @@ package app
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of an agent's groups of approvals (#213, openspec/changes/approval-groups).
+// The texts of an agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups).
 var (
 	tGroupItemClosed = i18n.New("%d 件目 (%s) の画面が開きません: %w", "item %d (%s): its screen does not open: %w")
 	tGroupItemAt     = i18n.New("%w (%d 件目)", "%w (item %d)")

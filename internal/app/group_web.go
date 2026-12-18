@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Listed are the groups the browser's section shows (#213, openspec/changes/approval-groups
+// Listed are the groups the browser's section shows (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 2.1): those the list of approvals lists (ListedGroups), each as its screen
 // judges it (Screen: on the contents' digest), the newest first; a group none of whose
 // items is still shown (all sent, excluded or gone) is left out. It reads only.

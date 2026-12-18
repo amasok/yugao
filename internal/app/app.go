@@ -256,7 +256,7 @@ type Tx interface {
 	// of the move it tells, so that a move rolled back leaves none.
 	AddEvent(e review.Event) error
 
-	// An agent's groups of approvals (#213, openspec/changes/approval-groups
+	// An agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
 	// design-store.md 1 章): written whole when made; the user excludes, restores,
 	// discards and approves items, each adding one to the group's rev (BumpGroupRev);
 	// ReapproveGroupItem points an approved item at a screen's approval made again alone;

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attack tests of the groups of approvals (#213, 1b, openspec/changes/approval-groups
+// Attack tests of the groups of approvals (#213, 1b, openspec/changes/archive/2026-12-19-approval-groups
 // design-store.md 2・3 章, design-approve.md 1・3 章, design.md 3 章): the digest's
 // materials one by one, the bounds of making a group, the user's changes by rev, and rows
 // written from outside.

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The screen of an agent's group of approvals (#213, openspec/changes/approval-groups
+// The screen of an agent's group of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 1.2, design-approve.md 2.1・3 章). Each time it opens, every item is judged
 // on its contents' digest (Groups.Screen, the store and git; never GitHub). The agent's
 // reason is shown whole in a frame (group_band.go's reasonBox), the items with their

@@ -15,7 +15,7 @@ import (
 )
 
 // An agent's group of approvals with the reason it asks for them (#213,
-// openspec/changes/approval-groups design-store.md 1 章・4 章, design-approve.md 1 章): up to
+// openspec/changes/archive/2026-12-19-approval-groups design-store.md 1 章・4 章, design-approve.md 1 章): up to
 // MaxGroupItems screens of changes of one store, approved together by the user. The group
 // is bound to each screen's contents (its digest); its rationale only says why, and is
 // never checked.

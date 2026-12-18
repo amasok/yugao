@@ -50,4 +50,4 @@
 - [x] 4.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: 組の段、理由の枠 (`textContent`、全文を見る)、外す・戻す・捨てるの確かめ、[この組を承認]、画面の帯 (design-ui.md 2 章)
 - [x] 4.4 文書 `docs/web.md` と英語版
 - [x] 4.5 テスト: 守り (CSRF の違い・Origin の違い・cookie 無し) で外す・捨てるが何も変えない、begin の範囲の確かめ、begin のあとに TUI で外すと finish が何も承認しない、passkey 1 回でまとめて承認、理由の HTML が描かれない
-- [ ] 4.6 archive (`yugao-coder.md` の 6.)。最後に取り込む段階で行う
+- [x] 4.6 archive (`yugao-coder.md` の 6.)。最後に取り込む段階で行う

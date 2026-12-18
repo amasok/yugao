@@ -13,7 +13,7 @@ import (
 )
 
 // The band of an agent's group of approvals on a confirmation screen (#213,
-// openspec/changes/approval-groups design-ui.md 1.3・1.4): when the screen's item is in a
+// openspec/changes/archive/2026-12-19-approval-groups design-ui.md 1.3・1.4): when the screen's item is in a
 // group (Groups.ScreenGroup, read once the screen is on show), a line on top names the
 // group, the item and the items of its label, with the agent's reason in a frame (3 lines
 // at most). O opens the group's screen. An item that waits in the group is not approved

@@ -11,7 +11,7 @@ import (
 )
 
 // The agents' groups of approvals in the dashboard's section 4 (#213,
-// openspec/changes/approval-groups design-ui.md 1.1): a band for each group (after the
+// openspec/changes/archive/2026-12-19-approval-groups design-ui.md 1.1): a band for each group (after the
 // requests, before the approvals of approval list), the first line of the agent's reason
 // under it (dim, 120 characters at most, cut to the width), then its items, whose changes
 // are not shown again among the approvals below (readmodel.DashRows). The states here are

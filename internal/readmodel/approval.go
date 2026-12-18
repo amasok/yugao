@@ -156,7 +156,7 @@ type ApprovalScreen struct {
 	// (link_pr): its values as the proposal's row holds them, not checked on GitHub.
 	Link *ApprovalLink `json:"link,omitempty"`
 	// ApprovalGroup is the agent's group of approvals the screen waits in (#213,
-	// openspec/changes/approval-groups design-ui.md 4.2), nil for none.
+	// openspec/changes/archive/2026-12-19-approval-groups design-ui.md 4.2), nil for none.
 	ApprovalGroup *ApprovalScreenGroup `json:"approval_group,omitempty"`
 }
 
