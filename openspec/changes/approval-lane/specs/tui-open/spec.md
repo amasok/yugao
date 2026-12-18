@@ -72,6 +72,58 @@
 - **WHEN** TUI が動いていないときに `yugao tui open --lane prj-security --json acme/api:x` を実行する
 - **THEN** 標準出力は `{"v":2,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
 
+### Requirement: 受けた TUI は移るか届けるだけにする
+開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認を見ている最中の `--approval`、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
+根拠: Issue #217 (合意の 5・6、asagao#297 とそろえる。tui-open の design-tui.md 1・4・5 章)、Issue #221 (approval-lane の design-ui.md 2.1)
+
+#### Scenario: 返信を書いている間に届く
+- **WHEN** 返信の入力欄に書いている TUI に `cli` から `acme/web#42` が届く
+- **THEN** 入力欄の本文は変わらず、下の行の右に印が出て、呼ぶ側は `held` を受ける
+
+#### Scenario: 閉じたら聞く
+- **WHEN** 書きかけで届けた TUI で入力欄を閉じ、「開く先が届いています: acme/web#42 へ移りますか (y/N)」に `n` を押す
+- **THEN** 画面は移らず、印が残る
+
+#### Scenario: 書きかけの無い別の画面
+- **WHEN** 3 秒キーを押していない、別のリポジトリの差分の画面の TUI に `cli` から `acme/api:add-limiter` が届く
+- **THEN** ダッシュボードに戻ってから add-limiter のレビューの画面が開き、下の行が「外から開きました: 」で始まり、`H` でダッシュボードのその行に戻る
+
+#### Scenario: 打っている最中
+- **WHEN** 最後のキーから 1 秒の TUI に `cli` から開く先が届く
+- **THEN** 画面は移らず、印が出る
+
+#### Scenario: 制御文字を含む target
+- **WHEN** 変更の名前にエスケープ文字を含む `open` が届く
+- **THEN** TUI は `bad target` で断り、画面にも下の行にも何も出さない
+
+#### Scenario: 承認待ちをレーンで開く
+- **WHEN** 3 秒キーを押していない TUI に `cli` から `approvals: true`・`approvals_lane: "prj-a"` が届く
+- **THEN** ダッシュボードの 4 承認待ちが `lane:prj-a` の絞りで開く
+
+#### Scenario: 形の違う絞りのレーン
+- **WHEN** `approvals_lane: "../x"` の `open` が届く
+- **THEN** TUI は `bad target` で断り、画面は変わらない
+
+### Requirement: 届いた先は印と ctrl+o で移る
+届けるだけにした開く先は、最後に届いた 1 つだけを覚え、下の行の右に印 (`approvals` は `↪ 承認待ち (<レーン>)`) を出し、10 分で捨てる (MUST)。入力欄の外の `ctrl+o` で移り、`[keys]` が効く入力欄 (リポジトリの画面・下見の画面・`@` の頼む画面) の中の `ctrl+o` は横取りせず入力欄に渡す。`ctrl+o` は「戻る」には使わない (`H` は戻る)。エージェントからのものには y/N を聞かない。
+根拠: Issue #217 (質問者の追加、asagao#297 とそろえる。tui-open の design-tui.md 3・6 章)、Issue #221 (approval-lane の design-ui.md 2.1)
+
+#### Scenario: エージェントから届く
+- **WHEN** 書きかけの無い TUI に `from: "mcp:claude"` の `open` が届く
+- **THEN** 画面は移らず、問いも出ず、次に押したキーはいつもどおりに効き、印が出る
+
+#### Scenario: 入力欄の中の ctrl+o は入力欄のもの
+- **WHEN** 印のある TUI で、返信の入力欄を開いたまま `ctrl+o` を押す
+- **THEN** 画面は移らず、`ctrl+o` は入力欄に渡り (`[keys]` の `input_preview` に設定されていれば確認が開く)、印は「入力欄を閉じてから ctrl+o」の文で残る
+
+#### Scenario: ctrl+o で移る
+- **WHEN** 印のある TUI で、入力欄を閉じて書きかけの無いときに `ctrl+o` を押す
+- **THEN** 起動時と同じ開き方で移り、印が消える
+
+#### Scenario: 承認待ちの印
+- **WHEN** 書きかけの無い TUI に `from: "mcp:claude"` の `approvals: true`・`approvals_lane: "prj-a"` が届き、そのあと `ctrl+o` を押す
+- **THEN** 届いたときは印 `↪ 承認待ち (prj-a)` だけが出て、`ctrl+o` で 4 承認待ちが `lane:prj-a` の絞りで開く
+
 ## REMOVED Requirements
 
 ### Requirement: 起動のときに名前を付ける

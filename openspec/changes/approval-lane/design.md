@@ -15,7 +15,7 @@
 | 1 回ごとの上書き | 承認待ちにしうる道具の引数 `lane` |
 | CLI | 全体のフラグ `--lane` (無ければ `YUGAO_LANE`)。フラグが勝つ |
 | 目印だけ | 承認できるか・送る中身・指紋・署名・組のまとめての承認・単独の承認の止め方に効かない |
-| 絞りの見せ方 | レーンを付けた TUI・`/l/<レーン>` の web は、そのレーンで絞って始まる。「2/5 件 ・ ほかに 3 件」。TUI はキー 1 つ (`F`)、web は「全部を見る」で外す |
+| 絞りの見せ方 | レーンを付けた TUI・`/l/<レーン>` の web は、そのレーンで絞って始まる。「2/5 件 ・ ほかに 3 件」。TUI はキー 1 つで外せ、web は「全部を見る」で外す (TUI のキーは 0.2) |
 | レーンの無い承認 | 絞っていないときだけ出る (絞っているときは「ほかに N 件」に数える) |
 | 外から開く | `tui open --approvals [--approvals-lane]`・`open_in_tui` の `approvals`・`approvals_lane`・`web open --lane` (`/l/<レーン>`) |
 | `open_in_tui` との関係 | MCP の起動のレーンは、渡す TUI の選び方に使わない。`approvals` の絞りの既定にだけ使う |
@@ -29,11 +29,13 @@
 | 決まる時 | 積んだときに決まり、変わらない | 変更: 承認待ちにする呼び出しのたびに、その呼び出しのレーン (空なら今のまま)。組: 作ったときに決まり、変わらない | 決めること 1。yugao の 1 回の「頼む」が asagao の 1 回の「積む」。頼み直すと新しいレーンになる |
 | 組 | (組の中の件ごとに承認の行のレーン) | 組で待っている件は組のレーンで絞る | 決めること 2 |
 | TUI の絞り | 承認の段の新しいキー `n` と選ぶ画面 | ダッシュボードの絞り込み (`/`・`f`・`F`) に 4 承認待ちだけの語 `lane:` を足す | yugao にはセクションごとの絞り込みがもうある。同じ上の行に出し、同じ `F` で外す |
+| TUI のタブの数 | 状況の行はいつも全部の数 | 4 の絞りに `lane:` があるときタブを `4 承認待ち 2/5` にする | yugao のタブは絞った後の数の決まり。レーンだけは全部の数も並べ、1〜3 を見ている間も隠れた件に気づけるようにする |
 | 選んだものを外す | TUI と web | web だけ | yugao の TUI の 4 承認待ちには複数の選びが無い (承認は確認の画面と組の画面で 1 つずつ) |
 | `--approval <id>` が絞りで隠れるとき | 絞りをその件のレーンに変える | 変えない | yugao の `--approval` は変更の確認の画面を直に開き、一覧を通らない |
 | 形の誤りの終了コード | 1 | 2 | yugao の CLI は形の誤りを 2 にしている (`tui open` と同じ) |
 | CLI のフラグを意味の無いコマンドで | 黙って無視 (`asagao web` だけ断る) | 終了コード 2 で断る | 決めること 3 |
-| TUI から頼んだエージェント | (口が無い) | TUI のレーンを `YUGAO_LANE` で子に渡す | 決めること 4 |
+| 人が作った承認待ち | (無い。作るのはいつもエージェント) | 頼みごとの行と結果は絞らない。レーンを付けた TUI の人の操作は、変更のレーンが空ならその TUI のレーンを付ける | 決めること 4 |
+| 読まないコマンドの `ASAGAO_LANE`/`YUGAO_LANE` の誤り | stderr に 1 行 | 黙って読まない | yugao では読まないコマンドは環境変数に触れない。誤りは読むコマンドで初めて出る |
 | 版 | (変えない) | ソケットのやりとりと `tui open --json` の `v` を 2 に | 決めること 5。`name` を別名なしで消すため |
 
 ## 1. 決めたこと
@@ -56,7 +58,9 @@
 
   ほかに、承認の組を作る `group_approvals` / `approval group` (`app/groups.go`、`InsertGroup`)。
 - 人 (TUI・web) が変更を人の番にすることもある。そのときは書き手が `user:*` で、レーンは付かない。
-- **CLI** にルートの persistent フラグは無い。`YUGAO_*` の環境変数は `YUGAO_LANG` などだけ。`agentask` は子のエージェントの環境から `YUGAO_*` を全部落とす。
+- **CLI** にルートの persistent フラグは無い。`YUGAO_*` の環境変数は `YUGAO_LANG` などだけ。
+- **TUI の `@`** はエージェントを起動せず、頼みごとの行 (`agent_requests`、書き手 `user:tui`) を store に書くだけ (エージェントは `wait_for_request`・`take_request` で受ける)。
+- **TUI の 4 承認待ちの行** は `ReadOnly.CrossSummary` (`store/readonly.go`、列の確かめ `crossColumns`) の自分の変更・ほかの人の変更・頼みごと・組から `readmodel/dash.go` が作る。`ApprovalCandidates` (`approval list`) とは別の読み。
 - **TUI** の名前は `readmodel.ValidTUIName` (`^[A-Za-z0-9._-]{1,64}$`) と `tuiopen` のソケット `n-<鍵>.sock`・`n-<鍵>.lock`。
 - 最後のマイグレーションは 23 (`approval_groups`)。
 
@@ -96,10 +100,10 @@
 - 形の誤り (フラグも環境変数も) は、読むコマンドでは何もせずに終了コード 2。環境変数を読まないコマンドは、環境変数の誤りに触れない (direnv で置いたフォルダでも TUI を開ける)。
 - git のフック (`post-commit` など) からの CLI にはフラグが届かないので、文書では環境変数を勧める。
 
-### 3.4 TUI から頼んだエージェント (`agentask`、決めること 4)
+### 3.4 人が作った承認待ち (決めること 4)
 
-- レーンを付けた TUI が `[agent]` のコマンドを起動するとき、`childEnv` が `YUGAO_*` を落としたあとに `YUGAO_LANE=<TUI のレーン>` を 1 つ足す。値は TUI が起動で確かめた `ValidLane` のもの。レーンの無い TUI は足さない。
-- 子のエージェントが `yugao mcp`・CLI を使えば、そのレーンが既定になる。足すのはこの 1 つだけ (ほかの `YUGAO_*` は今のとおり落とす)。
+- **頼みごとの行と結果の行は絞らない**: 4 承認待ちの頼みごと (`@` で人が作ったもの) の行と、その下の結果の行は、`lane:` の絞りによらずいつも出す。「見えている数 / 全部」と「ほかに N 件」は承認待ちの件と組だけを数える。
+- **人の操作にその TUI のレーン**: レーンを付けた TUI は、承認待ちにしうるユースケースの呼び出し (ほかの人の PR のレビューを始める `StartTheirsOf`・書き換えの `E` の `proposeEdit` を通るもの・番を取る `RequestReview` を通るもの など、`approvalQueued` に届くもの) に自分のレーンを渡す。`approvalQueued` は、書き手が人のときは変更のレーンが空のときだけ付ける (エージェントが付けたレーンは変えない)。レーンの無い TUI と web は空を渡す。
 
 ## 4. store
 
@@ -120,7 +124,7 @@ ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
 
 ### 4.2 書く
 
-- **変更**: `approvalQueued(tx, by, lane, now, id, kind)` (引数を 1 つ足す)。`by` がエージェント (`agent:*`) で `lane != ""` のときだけ `tx.SetChangeLane(id, lane)` を呼ぶ (決めること 1 の案 A)。人の書き手・空のレーンは何もしない。5 か所の呼び出しは、それぞれの公開の関数の引数 `lane review.Lane` から渡す。`proposeEdit` が案を消すだけ (空) のときは `approvalQueued` を呼ばないので、レーンも付かない。
+- **変更**: `approvalQueued(tx, by, lane, now, id, kind)` (引数を 1 つ足す)。`lane != ""` のとき、書き手がエージェント (`agent:*`) なら `tx.SetChangeLane(id, lane)` (決めること 1 の案 A)、人なら変更のレーンが空のときだけ付ける (3.4)。空のレーンは何もしない。`start_review` の `pr` で、ほかの人の PR の変更がもうあるときは `approvalQueued` を通らずに今の変更を返す (`theirs.go`) ので、レーンも変わらない (承認待ちにし直していないため)。5 か所の呼び出しは、それぞれの公開の関数の引数 `lane review.Lane` から渡す。`proposeEdit` が案を消すだけ (空) のときは `approvalQueued` を呼ばないので、レーンも付かない。
 - `SetChangeLane` は `UPDATE changes SET lane = ? WHERE id = ?` だけ。もう一度 `ValidLane` で確かめ、合わなければ `review.ErrBadLane` (Tx ごと何も書かない)。`UpdateChange` は `lane` を書かない (読んだ値を書き戻して他の書き込みと競らないよう、レーンを書くのは `SetChangeLane` だけ)。
 - **組**: `group_approvals` の解いたレーン (引数 > 起動 > 空) を `review.Group.Lane` に入れ、`InsertGroup` が INSERT する (同じく確かめ直す)。組はあとから変えない。件の変更のレーンは変えない (決めること 2)。
 - **指紋・署名に入れない**: `readmodel.ApprovalFingerprint`・`outbox.Fingerprint.Digest`・`app.GroupDigest`・`web_approvals` にレーンを入れない。レーンを変えても承認の中身は変わらない。
@@ -130,17 +134,18 @@ ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
 
 - `scanChange` (`store/review.go`) と `ReadOnly.ApprovalCandidates` (`readonly_approval.go`) と `approvalGroups` が `lane` を読み、`ValidLane` に合わなければ `""` (ストアを直に書き換えたもの。CHECK があっても、ファイルごと差し替えれば入る)。
 - `review.Change.Lane`・`review.ApprovalCandidate.Lane`・`review.Group.Lane`。
+- **TUI のダッシュボードの読み**: `ReadOnly.CrossSummary` (`readonly.go`) の自分の変更・ほかの人の変更・頼みごと・組の SELECT と `crossColumns` に `lane` を足し、`review.CrossChange`・頼みごと・組の読みに `Lane`、`readmodel.CrossRow`・`DashRow` に `Lane` を入れる。件の見えるレーンは、どちらの読みからも同じ純粋な関数 `review.ItemLane(groupLane string, inGroup bool, changeLane string)` で決める (5.1)。
 
 ## 5. 読む道
 
 ### 5.1 件の「見えるレーン」
 
-1 つの承認待ちの件 (画面) のレーンを、次の 1 つに決める (TUI・web・CLI・MCP で同じ関数 `app.ItemLane`):
+1 つの承認待ちの件 (画面) のレーンを、次の 1 つに決める (TUI・web・CLI・MCP で同じ関数 `review.ItemLane`。材料の読みは `approval list` と TUI で別 (4.3)):
 
 1. 組で待っている件 (今の一覧の `group_id` が付く件: 外しておらず・承認しておらず・head が同じ) → 組のレーン。
 2. ほか → 変更のレーン。
 
-頼みごとの行 (TUI の 4 承認待ち) とその結果の行は、頼みごとの変更のレーン。
+頼みごとの行 (TUI の 4 承認待ち) とその結果の行は絞らない (3.4)。
 
 ### 5.2 出す所
 
@@ -163,6 +168,8 @@ acme/api
 ```
 
 - 絞りの形が違えば、CLI は何も読まずに終了コード 2、MCP は引数のエラー。`--lane` と `--repo` は一緒に使える。
+- 一覧は 1 リポジトリ 200 件まで読んでから絞る。読めなかった件は絞りから漏れるので、絞っているときも `repos[].more` を出し、文字の出力でも「ほかに読んでいない N 件」を出す。
+- 文書 (`docs/cli.md`・`docs/mcp.md`) に書くこと: 件の `lane` は見えるレーン (組で待っている件は組のレーン) で、`approval show` の上の `lane` は変更のレーン。`repos[].approvals` は絞る前の数。`lane` (承認待ちのレーン) と組の件の `group` (外せない組の目印) は別のもの。
 - レーンなしだけを読む絞りは CLI・MCP に足さない (`lane == ""` で外で分けられる。決めること 6)。
 
 ## 6. 守り (レーンは信用できない入力)
@@ -173,12 +180,11 @@ acme/api
   - 絞りは隠すだけで、隠した数はいつも出す (TUI の上の行・web の帯)。どの絞りからも `F`・「全部を見る」で全部に戻れる。
   - web の複数の選びは、絞りを変えると外す (見ていない件をまとめて承認しない)。
   - 変更のレーンを頼み直しで変えられる (案 A) が、変わるのは表示と絞りだけ。承認の中身・組・指紋は変わらない。
-- **形**: 入る所すべて (MCP の起動・引数、CLI のフラグ・環境変数、`agentask` の子の環境、ソケットの要求、web のパス、store の書き・CHECK、store からの読み) で `ValidLane`。合わない値は断り (読むときだけ「レーンなし」)、何も書かない。
+- **形**: 入る所すべて (MCP の起動・引数、CLI のフラグ・環境変数、TUI の起動、ソケットの要求、web のパス、store の書き・CHECK、store からの読み) で `ValidLane`。合わない値は断り (読むときだけ「レーンなし」)、何も書かない。
 - **端末とブラウザ**: 形が制御文字を許さないうえ、TUI と CLI の表示は今の termsafe を通し、web は `textContent`。`/l/<レーン>` のパスは形がそのまま URL の安全な字。
 - **大きさ**: 64 バイト。ソケットの要求 (1 KiB)・web のソケット (1 KiB) に収まる。
 - **書き手の詐称**: レーンは `created_by` を変えない。`actor` の表も変えない (レーンを書けるのは承認待ちにできる書き手と同じ)。
 - **store を書き換えられたとき** (sandbox は `.git` を書ける): 足されたレーンは表示と絞りが変わるだけ。形の違う値は読むときに捨てる。
-- **環境変数**: `agentask` で子に渡すのは確かめたレーン 1 つだけ。ほかの `YUGAO_*` を落とす守りは変えない。
 
 ## 7. 層ごとの変え方
 
@@ -190,14 +196,13 @@ acme/api
 | `internal/readmodel` | `ApprovalItem.Lane`・組の `Lane`・`ApprovalShow` の `lane`・変更の `lane`、`ValidTUIName` → `review.ValidLane` |
 | `internal/mcpserver` | `LaneArg`、5 つの道具と `list_approvals`、`Server` の起動のレーン、`open_in_tui` (design-ui.md・design-rename.md) |
 | `internal/cli`・`cmd/yugao` | ルートの `--lane`・annotation・`YUGAO_LANE`、`mcp --lane`、`approval list --lane`、文字の出力、`tui`・`tui open`・`web open` |
-| `internal/agentask` | `childEnv` に `YUGAO_LANE` |
 | `internal/tuiopen`・`internal/tui` | design-ui.md 1・2 章、design-rename.md |
 | `internal/webui` | design-ui.md 3 章 |
 
 ## 8. 段階
 
 1. **記録と書く道・読む道** (3・4・5 章): domain・store・app・MCP・CLI の書き込みと読み、`approval list|show`。文書の `agents.md`・`mcp.md`・`cli.md`。
-2. **`--name` を `--lane` に、TUI の絞り、外から開く** (design-rename.md、design-ui.md 1・2 章、3.4 の `agentask`)。文書の `tui.md`・`cli.md` (tui open)・`mcp.md` (open_in_tui)。
+2. **`--name` を `--lane` に、TUI の絞り、外から開く** (design-rename.md、design-ui.md 1・2 章、3.4 の人の操作のレーン)。文書の `tui.md`・`cli.md` (tui open)・`mcp.md` (open_in_tui)。
 3. **web** (design-ui.md 3 章)。文書の `web.md`。
 
 段階 2 を 1 より先にしない (レーンの形 `review.ValidLane` は段階 1 で作る)。
@@ -212,7 +217,7 @@ acme/api
 6. ストアに直に書いた形の違うレーン (CHECK を外した表に入れたもの) は「レーンなし」として読む。
 7. `group_approvals` を `lane: "prj-a"` で作ると、組の件 (変更のレーンが `prj-b` でも) は `approval list --lane prj-a` に出て、`--lane prj-b` には出ない。組を外れた件 (中身が変わった・外した) は変更のレーンで出る。
 8. `yugao status --lane x` は終了コード 2 で何も読まない。`YUGAO_LANE='-x' yugao status` は今までどおり動く。`YUGAO_LANE='-x' yugao review request` は終了コード 2 で何も書かない。
-9. レーンを付けた TUI から `@` で起動したエージェントの環境に `YUGAO_LANE=<レーン>` があり、ほかの `YUGAO_*` は無い。
+9. `yugao tui --lane prj-a` の TUI でほかの人の PR のレビューを始めると、その変更のレーンは `prj-a` で、4 承認待ちに出る。エージェントが `prj-b` を付けた変更で人が番を取っても `prj-b` のまま。`@` の頼みごとの行は `lane:prj-b` の絞りでも出る。
 10. design-ui.md・design-rename.md の受け入れ条件。
 
 ## 10. 先の案 (#221 には入れない)
