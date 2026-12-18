@@ -261,6 +261,7 @@ func TestBareWorktreeStoreStates(t *testing.T) {
 	})
 	t.Run("older: migrates only after y", func(t *testing.T) {
 		t.Parallel()
+		knowsLastMigration(t)
 		v := newBareView(t, gitfixture.FormNameGit)
 		v.withStore(t)
 		db := filepath.Join(v.storeDir(), "yugao.db")

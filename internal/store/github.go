@@ -111,20 +111,7 @@ func (t *Tx) SetPRLinkSig(changeID review.ChangeID, sig string) error {
 // LiveChangesOfPR are one's own open and published changes linked to pull request number
 // (another person's pull request is LiveTheirs).
 func (t *ReadTx) LiveChangesOfPR(number int) ([]review.Change, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+changeSelect+` FROM changes WHERE pr_number = ? AND role = 'mine' AND state IN ('open','published')`, number)
-	if err != nil {
-		return nil, err
-	}
-	defer rows.Close()
-	var out []review.Change
-	for rows.Next() {
-		c, err := scanChange(rows)
-		if err != nil {
-			return nil, err
-		}
-		out = append(out, c)
-	}
-	return out, rows.Err()
+	return t.changesWhere(`WHERE pr_number = ? AND role = 'mine' AND state IN ('open','published')`, number)
 }
 
 const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, base_branch, review_decision, mergeable, merge_state,

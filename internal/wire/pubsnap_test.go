@@ -9,6 +9,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"sort"
 	"strings"
@@ -554,7 +555,7 @@ func checkPubCopies(t *testing.T, s *pubSnap, fresh, a, b *pubFixture) {
 			t.Errorf("ops %s, %d pulls, %d queries; want %s, %d, %d", f.states(t), len(f.pulls.List()),
 				len(f.fake.Queries()), fresh.states(t), len(fresh.pulls.List()), len(fresh.fake.Queries()))
 		}
-		if f.changeState(t) != fresh.changeState(t) {
+		if !reflect.DeepEqual(f.changeState(t), fresh.changeState(t)) {
 			t.Errorf("change = %+v, want %+v", f.changeState(t), fresh.changeState(t))
 		}
 		if out := f.repo.Git("status", "--porcelain"); out != "" {

@@ -293,7 +293,7 @@ func (m *Model) overviewLeft(w int) []string {
 		state += " ・ +" + itoa(add) + " −" + itoa(del)
 	}
 	head3 := []string{stHeader.Render(" " + oneLine(title)), " " + whoMade(ov.BoardItem), state}
-	if refs := refsLine(m.lang, ov.ChangeSummary); refs != "" {
+	if refs := refsLine(m.lang, ov.ChangeSummary, w-1); refs != "" {
 		head3 = append(head3, refs) // (#216, design.md 6.1)
 	}
 	body := reflow(head3, w-1)
@@ -641,9 +641,6 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		m.pushView(tabs)
 	case "C":
 		return m.openWholeComment()
-	case "R":
-		// The references outside (refs.go): any change, whatever its state or role.
-		return m.openRefs()
 	case "s":
 		return m.askHandOff()
 	case "T":

@@ -55,7 +55,7 @@ func (c *fakeChange) change() *review.Change {
 		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
 			State: review.State(c.ov.State), Title: string(c.ov.Title), Body: string(c.ov.Body), CreatedBy: actor.Actor(c.ov.CreatedBy),
-			UpdatedAt: c.ov.UpdatedAt, Refs: review.RefsOf(c.ov.Prj, c.ov.PrjBy, c.ov.Asagao, c.ov.AsagaoBy)}
+			UpdatedAt: c.ov.UpdatedAt, Refs: refsOfSummary(c.ov.ChangeSummary)}
 	}
 	return c.chg
 }
@@ -78,7 +78,13 @@ func (c *fakeChange) current() readmodel.Overview {
 	if ch := c.chg; ch != nil {
 		ov.Turn, ov.Round, ov.ReviewedOID, ov.UpdatedAt = string(ch.Turn), ch.Round, ch.ReviewedOID, ch.UpdatedAt.UTC()
 		ov.State, ov.ClosedBy = string(ch.State), termsafe.String(ch.ClosedBy)
-		ov.Prj, ov.PrjBy, ov.Asagao, ov.AsagaoBy = ch.Refs.Prj, string(ch.Refs.PrjBy), ch.Refs.Asagao, string(ch.Refs.AsagaoBy)
+		ov.Refs, ov.RefsBy = ch.Refs.Values(), nil
+		for _, x := range ch.Refs {
+			if ov.RefsBy == nil {
+				ov.RefsBy = map[string]string{}
+			}
+			ov.RefsBy[x.Key] = string(x.By)
+		}
 		ov.HandedOffAt = time.Time{}
 		if r := c.open(); r != nil && ch.Turn == review.TurnAgent {
 			ov.HandedOffAt = r.HandedOffAt.UTC()

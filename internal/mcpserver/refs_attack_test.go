@@ -9,26 +9,27 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// change-refs (#216): wait_for_request and take_request carry the change's prj and asagao
+// change-refs (#216): wait_for_request and take_request carry the change's references
 // (values only); finish_request's answer does not.
 func TestAttackMCPRequestRefs(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "claude", "1\n2\nthree\n4\n5\n")
 	change := f.start(t)
 	f.seedRequest(t, reqA, change, "reply", "queued", "[]", "")
-	p, a := "prj-x", "desk:3f9a"
-	if _, err := f.user.Review.SetRefs(context.Background(), actor.UserTUI, change, review.RefsInput{Prj: &p, Asagao: &a}); err != nil {
+	in := review.RefsInput{{Key: "prj", Op: review.RefSet, Value: "prj-x"}, {Key: "asana", Op: review.RefSet, Value: "desk:3f9a"},
+		{Key: "jira", Op: review.RefUnset}}
+	if _, err := f.user.Review.SetRefs(context.Background(), actor.UserTUI, change, in); err != nil {
 		t.Fatal(err)
 	}
 	want := func(what, js string, refs bool) {
 		t.Helper()
-		if refs != (strings.Contains(js, `"prj":"prj-x"`) && strings.Contains(js, `"asagao":"desk:3f9a"`)) {
+		if refs != strings.Contains(js, `"refs":{"asana":"desk:3f9a","prj":"prj-x"}`) {
 			t.Errorf("%s: refs = %v: %s", what, refs, js)
 		}
-		if strings.Contains(js, "prj_by") || strings.Contains(js, "asagao_by") {
+		if strings.Contains(js, "refs_by") || strings.Contains(js, "jira") {
 			t.Errorf("%s shows the writers: %s", what, js)
 		}
-		if !refs && (strings.Contains(js, `"prj"`) || strings.Contains(js, `"asagao"`)) {
+		if !refs && strings.Contains(js, `"refs"`) {
 			t.Errorf("%s: %s", what, js)
 		}
 	}

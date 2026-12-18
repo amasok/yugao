@@ -635,15 +635,18 @@ CREATE TABLE event_meta (
 );
 INSERT INTO event_meta (id, epoch) VALUES (1, lower(hex(randomblob(6))));`,
 	// 22: a change's references outside (#216, openspec/changes/change-refs design.md 3 章):
-	// prj and asagao, each with its writer's kind only. The rows before have none (NULL,
-	// nobody touched them). No value with the user as writer is a key the user cleared.
-	`ALTER TABLE changes ADD COLUMN prj TEXT CHECK (prj IS NULL OR (typeof(prj) = 'text'
-  AND length(prj) BETWEEN 1 AND 64 AND prj GLOB '[a-z0-9]*' AND prj NOT GLOB '*[^a-z0-9._-]*'));
-ALTER TABLE changes ADD COLUMN prj_by TEXT CHECK (prj_by IS NULL OR prj_by IN ('user','agent'));
-ALTER TABLE changes ADD COLUMN asagao TEXT CHECK (asagao IS NULL OR (typeof(asagao) = 'text' AND (
-  (length(asagao) BETWEEN 1 AND 20 AND asagao NOT GLOB '*[^0-9]*')
-  OR (length(asagao) BETWEEN 6 AND 37 AND substr(asagao, 1, 5) = 'desk:' AND substr(asagao, 6) NOT GLOB '*[^a-z0-9]*'))));
-ALTER TABLE changes ADD COLUMN asagao_by TEXT CHECK (asagao_by IS NULL OR asagao_by IN ('user','agent'));`,
+	// any keys, one value each, with the writer's kind only. No value is a key the user
+	// cleared (the user only). At most 8 rows a change are kept by the app, not here.
+	`CREATE TABLE change_refs (
+  change_id  TEXT NOT NULL REFERENCES changes(id),
+  key        TEXT NOT NULL CHECK (typeof(key) = 'text' AND length(key) BETWEEN 1 AND 32
+               AND key GLOB '[a-z]*' AND key NOT GLOB '*[^a-z0-9_-]*'),
+  value      TEXT CHECK (value IS NULL OR (typeof(value) = 'text'
+               AND length(value) BETWEEN 1 AND 200 AND value NOT GLOB '*[^!-~]*')),
+  written_by TEXT NOT NULL CHECK (written_by IN ('user','agent')),
+  CHECK (value IS NOT NULL OR written_by = 'user'),
+  PRIMARY KEY (change_id, key)
+) WITHOUT ROWID;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the
