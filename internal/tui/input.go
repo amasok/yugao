@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -193,15 +194,9 @@ func (m *Model) openLineDraft() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// inputKeys is the input's line of keys, with the keys that work ([keys], input_keys.go).
 func (m *Model) inputKeys() string {
-	if m.input != nil && m.input.preview {
-		return "ctrl+p 入力に戻る  ctrl+s 下書きとして保存  esc やめる"
-	}
-	keys := "ctrl+s 下書きとして保存  ctrl+p 整形の確認  esc やめる"
-	if m.opt.RunEditor != nil {
-		keys = "ctrl+s 下書きとして保存  ctrl+e $EDITOR  ctrl+p 整形の確認  esc やめる"
-	}
-	return keys
+	return m.inputKeysLine(m.input != nil && m.input.preview)
 }
 
 func (m *Model) renderInput() string {
@@ -243,7 +238,7 @@ func (m *Model) renderInput() string {
 		header, where = "ローカルのやりとり (GitHub には送りません)", "ローカルのやりとり (GitHub には送りません)"
 	}
 	if in.preview {
-		header = where + own(" ─ 整形の確認 (ctrl+p で入力に戻る)")
+		header = where + own(m.previewHead())
 	}
 	keys := m.inputKeys()
 	switch {
@@ -296,12 +291,15 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 		}
 		in.asking, in.quit = true, s == "ctrl+c"
 		return nil
-	case "ctrl+s":
+	}
+	// The keys [keys] set, or the defaults (input_keys.go): the first action that has it.
+	switch m.inputAction(s) {
+	case settings.InputSave:
 		return m.save()
-	case "ctrl+e":
+	case settings.InputEditor:
 		in.preview = false
 		return m.openEditor()
-	case "ctrl+p":
+	case settings.InputPreview:
 		in.preview = !in.preview
 		return nil
 	}

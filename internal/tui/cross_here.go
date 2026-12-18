@@ -123,6 +123,12 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
 	c.status, c.hereNote = "", ""
+	if c.notesIn {
+		// Gone into at once on starting (yugao tui <change> inside it): the notes of [keys]
+		// the view's line had (input-keys design.md 3.1).
+		in.setStatus(withStartNotes(in.lang, in.status, c.opt.StartNotes))
+		c.notesIn = false
+	}
 	cmds := []tea.Cmd{in.reload()}
 	switch {
 	case req.change != "":
