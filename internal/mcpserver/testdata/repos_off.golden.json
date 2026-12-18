@@ -494,6 +494,30 @@
       }
     },
     {
+      "name": "set_change_refs",
+      "input": {
+        "additionalProperties": false,
+        "properties": {
+          "change": {
+            "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
+            "type": "string"
+          },
+          "refs": {
+            "additionalProperties": {
+              "type": "string"
+            },
+            "description": "付ける参照 {キー: 値} (1〜16 個)。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は % で符号化。URL も可)。値 \"\" はそのキーを外す。欄の無いキーは触らない",
+            "maxProperties": 16,
+            "type": "object"
+          }
+        },
+        "required": [
+          "refs"
+        ],
+        "type": "object"
+      }
+    },
+    {
       "name": "start_review",
       "input": {
         "additionalProperties": false,
