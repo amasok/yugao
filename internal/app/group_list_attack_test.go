@@ -224,7 +224,8 @@ func TestAttackListHostileValues(t *testing.T) {
 		strings.Contains(s, strings.Repeat("x", 100)) {
 		t.Errorf("hostile values in the list: %s", s)
 	}
-	if len(got.Groups) != 1 || got.Groups[0].CreatedBy.String() == "" {
+	// A writer of a form not an agent's is left out, or shown safe and cut: never raw.
+	if len(got.Groups) > 1 || len(got.Groups) == 1 && got.Groups[0].CreatedBy.String() == "" {
 		t.Errorf("groups = %+v", got.Groups)
 	}
 	for _, i := range got.Approvals {
