@@ -139,12 +139,13 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	sec.set = sec.set.with(nb)
+	inGroup := sec.set.inGroup[nb.id]
 	s.mergeLocked()
 	// A challenge made before is of the picks before: whatever screens it is of, it is
 	// dropped (design-web.md 3 章の 1).
 	s.setSessionLocked(nil)
 	s.mu.Unlock()
-	writeJSON(w, http.StatusOK, pickResponse{Screen: screenJSONOf(nb)})
+	writeJSON(w, http.StatusOK, pickResponse{Screen: screenJSONOf(nb, inGroup)})
 }
 
 // picked is b's screen with picks put on its base, bound: a new bound (rev+1) of the same

@@ -568,6 +568,10 @@ func (r *WebRepo) Scope() string { return r.scope }
 // Publish is its use cases (WithScope given).
 func (r *WebRepo) Publish() *app.Publish { return r.s.Publish }
 
+// Groups are its agents' groups of approvals (#213): read, excluded, restored and
+// discarded by the browser's user.
+func (r *WebRepo) Groups() *app.Groups { return r.s.Groups }
+
 // Use marks an operation on it (making screens, approving, sending): false once it is
 // being closed. release must be called when the operation ends.
 func (r *WebRepo) Use() (release func(), ok bool) {

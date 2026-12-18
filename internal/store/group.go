@@ -126,6 +126,29 @@ WHERE i.change_id = ? AND g.discarded_at IS NULL AND `+liveItem+`
 ORDER BY g.created_at DESC, g.id DESC, i.n LIMIT ?`, string(id), review.MaxLiveGroups*review.MaxGroupItems)
 }
 
+// ListedGroups are the groups the list of approvals shows (listedGroup: not discarded,
+// with an item that waits or that was approved and is not finished), the newest first, at
+// most review.MaxLiveGroups. Those whose id is not of its form are left out.
+func (t *ReadTx) ListedGroups() ([]review.GroupID, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT g.id FROM approval_groups g WHERE `+listedGroup+`
+ORDER BY g.created_at DESC, g.id DESC LIMIT ?`, review.MaxLiveGroups)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []review.GroupID
+	for rows.Next() {
+		var id string
+		if err := rows.Scan(&id); err != nil {
+			return nil, err
+		}
+		if gid, err := review.ParseGroupID(id); err == nil {
+			out = append(out, gid)
+		}
+	}
+	return out, rows.Err()
+}
+
 // liveGroup is a group that is live (design-store.md 1 章): not discarded, with an item
 // neither excluded nor approved.
 const liveGroup = `g.discarded_at IS NULL AND EXISTS (SELECT 1 FROM approval_group_items i

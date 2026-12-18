@@ -20,6 +20,10 @@
     <ul id="sections" class="screens"></ul>
     <p id="sections-more"></p>
   </section>
+  <section id="groups-box" hidden>
+    <h2 id="groups-title">エージェントの組</h2>
+    <div id="groups"></div>
+  </section>
   <section>
     <h2 id="ok-title">承認できるもの</h2>
     <ul id="ok-list" class="screens"></ul>
@@ -35,6 +39,7 @@
   <div class="actions"><button id="approve" type="button" disabled>選んだ画面を Touch ID で承認</button></div>
   <section id="detail" hidden>
     <h2 id="detail-title"></h2>
+    <div id="detail-group" class="group-band" hidden></div>
     <div id="detail-body"></div>
     <div class="actions"><button id="detail-close" type="button">閉じる</button> <label><input id="detail-pick" type="checkbox"> この画面を選ぶ</label></div>
   </section>
@@ -47,6 +52,7 @@
   <h2 id="confirm-title"></h2>
   <p id="confirm-merge" hidden>merge を含みます</p>
   <p id="confirm-repos" hidden></p>
+  <p id="confirm-group" hidden></p>
   <ul id="confirm-list"></ul>
   <ul id="confirm-excluded"></ul>
   <p>承認すると、すぐに GitHub に送ります。</p>

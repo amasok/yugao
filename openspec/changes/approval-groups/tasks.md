@@ -45,9 +45,9 @@
 
 ## 4. web (段階 1c のあと)
 
-- [ ] 4.1 `internal/webui/repos.go` の `Repo`・`Publisher` のポートと `internal/wire/web_cross.go` に組の読みと操作を足す。`internal/webui/screens.go`: 段ごとの組 (`screensJSON` に `groups`)、組の `waiting` の件をチェックボックスの並びから外す。`internal/webui/groups.go` (新): `POST /api/groups/exclude`・`/api/groups/discard` (`gate` を通る、`rev` の比べ、進んでいる session を捨てる)
-- [ ] 4.2 `internal/webui/approve.go`: `beginRequest` に `group`・`rev`。組とほかの画面を混ぜると断る、組の承認に入る件とちょうど同じかを確かめる、確かめのダイアログの要点、finish で `ApproveVerifiedGroup`。1 画面の承認が `ErrInGroup` で断られたときの文
-- [ ] 4.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: 組の段、理由の枠 (`textContent`、全文を見る)、外す・戻す・捨てるの確かめ、[この組を承認]、画面の帯 (design-ui.md 2 章)
-- [ ] 4.4 文書 `docs/web.md` と英語版
-- [ ] 4.5 テスト: 守り (CSRF の違い・Origin の違い・cookie 無し) で外す・捨てるが何も変えない、begin の範囲の確かめ、begin のあとに TUI で外すと finish が何も承認しない、passkey 1 回でまとめて承認、理由の HTML が描かれない
+- [x] 4.1 `internal/webui/repos.go` の `Repo`・`Publisher` のポートと `internal/wire/web_cross.go` に組の読みと操作を足す。`internal/webui/screens.go`: 段ごとの組 (`screensJSON` に `groups`)、組の `waiting` の件をチェックボックスの並びから外す。`internal/webui/groups.go` (新): `POST /api/groups/exclude`・`/api/groups/discard` (`gate` を通る、`rev` の比べ、進んでいる session を捨てる)
+- [x] 4.2 `internal/webui/approve.go`: `beginRequest` に `group`・`rev`。組とほかの画面を混ぜると断る、組の承認に入る件とちょうど同じかを確かめる、確かめのダイアログの要点、finish で `ApproveVerifiedGroup`。1 画面の承認が `ErrInGroup` で断られたときの文
+- [x] 4.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: 組の段、理由の枠 (`textContent`、全文を見る)、外す・戻す・捨てるの確かめ、[この組を承認]、画面の帯 (design-ui.md 2 章)
+- [x] 4.4 文書 `docs/web.md` と英語版
+- [x] 4.5 テスト: 守り (CSRF の違い・Origin の違い・cookie 無し) で外す・捨てるが何も変えない、begin の範囲の確かめ、begin のあとに TUI で外すと finish が何も承認しない、passkey 1 回でまとめて承認、理由の HTML が描かれない
 - [ ] 4.6 archive (`yugao-coder.md` の 6.)。最後に取り込む段階で行う

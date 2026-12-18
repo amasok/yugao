@@ -62,6 +62,10 @@ type Options struct {
 	// design.md 2・3 章): a section a registered repository, opened when the user opens it.
 	// Unset, the server is Publish's one repository.
 	Repos RepoSource
+	// Groups are the agents' groups of approvals of Publish's one repository (#213): nil,
+	// no group is shown (and a screen waiting in one is refused by its approval). Unset
+	// when Repos is (each Repo has its own).
+	Groups GroupKeeper
 	// Prover makes the passkey's challenges and proofs, one for every section
 	// (app.NewWebProver of Credentials unless set).
 	Prover Prover
@@ -127,6 +131,10 @@ type Publisher interface {
 	WebScreenPicked(ctx context.Context, by actor.Actor, base app.WebScreenIn, picks app.WebPicks) (app.WebScreenIn, error)
 	ApprovalDigests(ctx context.Context, by actor.Actor, preview any) (app.ChallengeItem, error)
 	ApproveVerified(ctx context.Context, by actor.Actor, preview any, proof *app.WebProof) ([]outbox.Op, error)
+	// ApproveVerifiedGroup approves an agent's group at rev with the screens of the items
+	// its approval takes, all or none, in one transaction (#213).
+	ApproveVerifiedGroup(ctx context.Context, by actor.Actor, groupID string, rev int, previews []any,
+		proof *app.WebProof) ([]outbox.Op, error)
 	Send(ctx context.Context) (readmodel.SendResult, error)
 	// SyncLinked syncs a change right after its link_pr was approved (#169).
 	SyncLinked(ctx context.Context, by actor.Actor, change string) (readmodel.SyncResult, error)
@@ -189,7 +197,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	}
 	cross := opt.Repos != nil
 	if !cross {
-		opt.Repos = oneRepo{pub: opt.Publish}
+		opt.Repos = oneRepo{pub: opt.Publish, groups: opt.Groups}
 	}
 	if opt.Prover == nil {
 		opt.Prover = app.NewWebProver(opt.Credentials, rand.Reader)
@@ -210,7 +218,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s := &Server{opt: opt, cross: cross, lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
 	if !cross {
 		// The one repository is the one section, open from the start.
-		s.sections = []*section{{status: readmodel.CrossOK, repo: oneRepo{pub: opt.Publish}}}
+		s.sections = []*section{{status: readmodel.CrossOK, repo: oneRepo{pub: opt.Publish, groups: opt.Groups}}}
 		s.sectionsRead = true
 	}
 	s.mergeLocked()
