@@ -22,13 +22,23 @@ import (
 // Prepare* runs for an agent.
 type Groups struct {
 	deps
-	git GroupGit
+	git   GroupGit
+	scope func(context.Context) string
 }
 
 // NewGroups is the groups of store, reading git's branches and the time of clock.
 func NewGroups(store Store, git Git, clock Clock) *Groups {
 	d := newDeps(store, git, clock)
 	return &Groups{deps: d, git: git}
+}
+
+// WithWebScope tells the groups made the owner/name their screens are opened at in the
+// cross-repo web (readmodel.WebPath; scope returns "" when the repository has none to
+// show: not registered, registered twice, or of a bare form). Without it, no item has a
+// web_path.
+func (g *Groups) WithWebScope(scope func(context.Context) string) *Groups {
+	g.scope = scope
+	return g
 }
 
 // WithGroups lets the review's agents make groups of approvals with gs (GroupApprovals).
@@ -216,9 +226,13 @@ func (g *Groups) Create(ctx context.Context, by actor.Actor, in GroupInput) (rea
 	}
 	out = readmodel.GroupCreated{GroupID: string(gid), Items: []readmodel.GroupCreatedItem{}, ReasonKept: reason != "",
 		NextAction: termsafe.TextOf(tGroupNext.In(i18n.Default()))}
+	scope := ""
+	if g.scope != nil {
+		scope = g.scope(ctx)
+	}
 	for _, it := range items {
 		out.Items = append(out.Items, readmodel.GroupCreatedItem{N: it.N, ChangeID: string(it.Change), Kind: it.Kind,
-			Group: it.Label})
+			Group: it.Label, WebPath: readmodel.WebPath(scope, string(it.Change))})
 	}
 	return out, nil
 }
