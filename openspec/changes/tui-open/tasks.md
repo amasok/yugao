@@ -1,0 +1,30 @@
+# タスク
+
+設計のレビューと、利用者の確認 (`APPROVED`) のあとに実装する。TUI の同じファイルを触る #214〜#216・#218 のあとに、段階 2 から取り込む (段階 1 は `internal/webui` だけなので先でもよい)。1 段階で 1 ブランチ (`tui-open-<段階>`)・担当を替える。段階は順に取り込む。マイグレーションは無い。
+
+どの段階も: `XDG_CONFIG_HOME`・`XDG_STATE_HOME`・`XDG_RUNTIME_DIR` は一時ディレクトリ (`testenv`)。ソケットのパスが長くならないよう、テストのフォルダは `os.MkdirTemp("", …)` の短いもの (web のテストと同じ)。新しい文は組 (`i18n.New`)。新しいパッケージには `testguard`。`go build ./... && go vet ./...` と、変えたパッケージの `go test -race` が通る単位にする。どの段階も信用できない入力 (ソケットに来る値) を扱うので、tester と reviewer の両方を呼び、reviewer にセキュリティの観点 (design.md 4 章: ほかの利用者・ほかのプロセスから TUI を動かせない、上限、termsafe) を入れる。
+
+## 1. ソケットの土台の切り出し (`internal/localsock`・`internal/webui`)
+
+- [ ] 1.1 `internal/localsock` (新): design.md 1 章の表のとおり、`internal/webui/sockdir.go` (`CheckSocketDir`・`PrivateDir`・`socketPathOK`・`ownSocket`)・`socket.go` (`listenSocket`・`removeStale`・`removeStaleWith`・`knockSocket`・`passingKnockError`・`removeOwnSocket`・`errLiveSocket`、`serveConn` の uid と 1 行の読み、`ServeSockets` の受け付けの輪)・`peer_darwin.go`・`peer_linux.go`・`peer_other.go` (`peerUID`)・`dial.go` の `request` のフォルダとソケットと uid の確かめ・`sockproto.go` の `HomeMark` を移す。`socket_other.go` にあたる Windows の形 (`ErrUnsupported`)。`testmain_test.go`
+- [ ] 1.2 `internal/webui`: `socket.go`・`sockdir.go`・`dial.go`・`sockproto.go` を `localsock` を呼ぶ形にする (`ServeSockets`・`serveConn`・`request`・`exchange`)。`webui.CheckSocketDir`・`PrivateDir`・`HomeMark`・`SocketDirs` は呼ぶ側 (`internal/wire`・`cmd/yugao`) があれば残して `localsock` を呼ぶだけにする。コード・文言・回数は `webui` に残す
+- [ ] 1.3 `internal/archtest/rules_test.go`: `internal/localsock` を `layerAdapter` に、`entryAdapters` に足す。`golang.org/x/sys` の表の `internal/webui` を `internal/localsock` に替える
+- [ ] 1.4 テスト: 移した関数のテスト (`socket_test.go`・`socket_attack_test.go` のうち土台のもの) を `localsock` に移す。`webui` の今のソケットのテスト (`socket_test.go`・`socket_attack_test.go`・`socket_home_attack_test.go`) が変えずに通る (web の振る舞いが変わらない)。`ReadLine`: ほかの uid (偽の `peer`)・1 KiB を越える・改行が無い・2 秒を越える。`Dial`: リンクのフォルダ・0755 のフォルダ・ほかの人のソケット・ソケットでないファイル
+
+## 2. `yugao tui --name`・`yugao tui open`・受け口 (`internal/tuiopen`・`internal/tui`・`internal/wire`・`cmd/yugao`)
+
+- [ ] 2.1 `internal/tui/target.go` (新): `cmd/yugao/tui.go` の `parseTUITarget`・`cutScope`・`tuiNumber`・`tuiChangeName`・`tuiChangeMax` を `ParseTarget` として移し、`ParseRemoteTarget` を足す (design-tui.md 2 章)。`cmd/yugao/tui.go` の `RunE` は `tui.ParseTarget` を呼ぶ。今の `parseTUITarget` のテストを `internal/tui` に移す
+- [ ] 2.2 `internal/tuiopen` (新): `server.go` の `Serve(ctx, dir, pid, name, Desk) (*Server, error)` (起動のときの `tui-*.sock` の片付け 64 個まで・`tui-<pid>.sock` の `localsock.Listen`・`localsock.Serve`・要求の読み (design.md 2.3 の 1〜5、`who` と `open` の回数を分けて数える)・答え 4 KiB) と `Close`。`client.go` の `Choose(ctx, e, name, scope) (Peer, error)` (design.md 3 章の 1〜4: 候補のフォルダの `tui-<pid>.sock` を 64 個まで・`who` を同時に 3 秒まで・答えの確かめ・順位) と `Open(ctx, Peer, target, approval) (state string, err error)` (5 秒)。`ValidName(s) bool`。断るわけは `*tuiopen.Error{Code, Message}` (コードは design.md 3.1)
+- [ ] 2.3 `internal/wire`: `TUIRunDirs(e) ([]string, error)` (今の `runDirs` を呼ぶ) と `LockTUIName(dirs, name) (unlock func(), error)` (`filelock.LockOr`、`tui-name-<名前>.lock`、取れなければ `ErrTUINameInUse`)
+- [ ] 2.4 `internal/tui/remote.go` (新): `Remote` (`Deliver`・`Who`・`touch`)、`CrossOptions.Remote`、`RunCross` でチャンネルを待つ `tea.Cmd`、`CrossModel.remote(msg)` (design-tui.md 3 章の表の 1〜5。この段階の `typing()` は入力欄が開いているときだけを見て、`held` を答えて何も持たない。表の残りと保留・y/N は段階 3)。`StartAt` に `Approval`・`remote` を足す。`start.go` の `startDue` (印 `remote` の `start` を `leaving` の間に落とさない)。`cross.go` の `Update` で `KeyPressMsg` ごとに `touch`、登録を読むたびに `inside`・`scope` を書く。`cross.go`・`cross_here.go` の離れ方 (`leave`・`leaveHere`) と、入る途中 (`opening`・`waitIn`) をやめる道
+- [ ] 2.5 `cmd/yugao/tui.go`: `--name` (`tuiopen.ValidName`)・`runTUIEnv` で端末を取る前に `wire.TUIRunDirs` → `wire.LockTUIName` → `tuiopen.Serve` (`runCross` の `tui.CrossOptions.Remote`、作れなければ `StartNotice`。`--name` があれば断る)・`tui.Run` の形に `--name` が付いたら断る。`cmd/yugao/tui_open.go` (新): `tuiOpenCommand` (`Use`・`Long` に終了コード・`Example`)、`tui.ParseRemoteTarget`・`tuiopen.Choose`・`tuiopen.Open`、出力 (design.md 3 章。断る 1 行は `webOpenFail` と同じ形)。`tuiCommand` に `AddCommand`
+- [ ] 2.6 文書: `docs/tui.md` (動いている TUI に渡す・`--name`)・`docs/cli.md` (`yugao tui open`、終了コードの表・`--json` の形・多重化ツールから呼ぶ例) と英語版。`CLAUDE.md` のパッケージの表に `internal/localsock`・`internal/tuiopen` (段階 1 の分も)
+- [ ] 2.7 テスト: 2 つのプロセスを作らず、`tuiopen.Serve` と偽の `Desk` で受け答え (知らないキー・`v` が 2・`home` が違う・無い・1 KiB を越える・2 秒・11 回目の `open`・61 回目の `who`・同時 5 つ目・`target` 301 バイト・ほかの uid (偽の `peer`))。`Choose`: 名指し (ある・無い・名前の形が違う答え・pid が名前と違う答え)・順位 (中の TUI が先・外の中では `last` が新しいもの・ほかのリポジトリの中は外す・`scope` が `""` の中の TUI は外す)・答えない TUI を待つのが 3 秒まで。名前のロック (2 つ目が `ErrTUINameInUse`・終われば取れる)。`CrossModel.remote`: 表の 1・2・3 で画面が変わらない・ダッシュボード / リポジトリの画面 / リポジトリの管理 / 入る途中から移る・`H` でダッシュボードの行に戻る・最初の読みの前に届く・`Who` の `last` がキーで進む。`yugao tui open` の終了コード 0・2・3・1 と `--json` の形 (`cmd/yugao` のテストで `tuiopen.Serve` を一時のフォルダに立てる)
+
+## 3. 書きかけのときの保留と y/N・`--approval` (`internal/tui`)
+
+- [ ] 3.1 `internal/tui/remote.go`: `CrossModel.typing()` と `Model.typing()` (design-tui.md 4 章の表の全部)。`grabView` に `grabbing() bool` を足す (`list.go`・`publish.go`・`sendall.go`・`ask_agent.go` の `grab` を持つ画面)。ダッシュボード (`dash_filter.go`)・リポジトリの管理 (`cross_filter.go`・`cross_register.go`)・`W` (`webkeys.go`)・確かめの問い (`dash.go` のほかの人の PR の確かめ) の状態を読む
+- [ ] 3.2 保留 (`c.held`)・下の行 (`tRemoteHeld`、ほかの知らせに添える)・`Update` のあとの `typing()` の終わりで聞く (`tRemoteAsk`・`tRemoteAskApproval`)・聞いている間の 1 キー (`y` で 3 章の 1〜3 をやり直して移る、ほかは捨てる)・聞いている間に届いたら書き直す (`cross_render.go` の下の行、`cross_keys.go` のキー)
+- [ ] 3.3 `--approval`: `start.go` の `startOpen` で `Approval` なら `dashSend` (`dash_results.go`)。`Model.confirmAfter` (ソケットから開いた確認の画面だけ)、`publish.go` の `pubView.key` と `sendall.go` の `sendAllView.key` の `y` で確かめて `tConfirmWait`
+- [ ] 3.4 文書: `docs/tui.md` (書きかけのとき・`--approval`) と英語版
+- [ ] 3.5 テスト: 4 章の表の各画面で `held` になり画面が変わらない (入力欄の本文が残る)・2 つ届いたら後のものだけ・閉じたら聞く・`y` で移る・`n` と `esc` で捨てる・聞いている間に届いて書き直す・`y` のときに登録から消えていれば移らずにわけを出す・`--approval` で確認の画面まで開く・0.5 秒の `y` で承認が始まらず 1.1 秒で始まる・手で開いた確認の画面の `y` はすぐ効く・agent の番・まだ無いほかの人の PR の `--approval` は今の文・ソケットからの要求だけでは store に承認・送り出しの行が増えない
