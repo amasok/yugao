@@ -187,8 +187,8 @@ func TestAttackSetRefsOnlyThatRowAndAtomic(t *testing.T) {
 	if got.Refs != user {
 		t.Errorf("after the failures: %+v", got.Refs)
 	}
-	// No such change: the comparison finds no row.
-	if err := setRefs(s, "chg_01J0000000000000000000ZZZZ", review.Refs{}, user); !errors.Is(err, review.ErrRefsChanged) {
+	// No such change: not found, nothing written.
+	if err := setRefs(s, "chg_01J0000000000000000000ZZZZ", review.Refs{}, user); !errors.Is(err, review.ErrNotFound) {
 		t.Errorf("missing change: %v", err)
 	}
 }

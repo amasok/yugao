@@ -257,3 +257,82 @@ func TestScanChangeChecksTheRefsAgain(t *testing.T) {
 		}
 	}
 }
+
+// A row rewritten into what reads as none (an agent without a value, a bad value of the
+// user's) can still be written over by what was read: SetRefs compares with the reading,
+// not with the raw columns.
+func TestSetRefsOverARewrittenRow(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/a")) }); err != nil {
+		t.Fatal(err)
+	}
+	// Passes the CHECKs: read as nobody's.
+	if _, err := s.db.Exec(`UPDATE changes SET prj = NULL, prj_by = 'agent'`); err != nil {
+		t.Fatal(err)
+	}
+	read, err := readChange(s, chg1)
+	if err != nil || read.Refs != (review.Refs{}) {
+		t.Fatalf("read %+v, %v", read.Refs, err)
+	}
+	next := review.Refs{Prj: "p", PrjBy: actor.KindAgent}
+	if err := setRefs(s, chg1, read.Refs, next); err != nil {
+		t.Fatalf("over agent without a value: %v", err)
+	}
+	if got, _ := readChange(s, chg1); got.Refs != next {
+		t.Errorf("refs = %+v", got.Refs)
+	}
+	// A bad value of the user's reads as cleared by the user; the user writes over it.
+	conn, err := s.db.Conn(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, q := range []string{`PRAGMA ignore_check_constraints = ON`, `UPDATE changes SET prj = 'BAD', prj_by = 'user'`,
+		`PRAGMA ignore_check_constraints = OFF`} {
+		if _, err := conn.ExecContext(ctx, q); err != nil {
+			t.Fatal(err)
+		}
+	}
+	conn.Close()
+	cleared := review.Refs{PrjBy: actor.KindUser}
+	if got, _ := readChange(s, chg1); got.Refs != cleared {
+		t.Fatalf("refs = %+v", got.Refs)
+	}
+	if err := setRefs(s, chg1, cleared, review.Refs{Prj: "q", PrjBy: actor.KindUser}); err != nil {
+		t.Fatalf("over a bad value: %v", err)
+	}
+	if got := rowsDump(t, s, `SELECT prj, prj_by FROM changes`); got != "prj=q|prj_by=user|\n" {
+		t.Errorf("%q", got)
+	}
+}
+
+// SetRefs refuses a pair the store would read otherwise, and a change that is not there.
+func TestSetRefsRefusesBadPairs(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg1, "feat/a")) }); err != nil {
+		t.Fatal(err)
+	}
+	for _, tc := range []struct {
+		name string
+		next review.Refs
+		err  error
+	}{
+		{"value without a writer", review.Refs{Prj: "p"}, actor.ErrUnknownActor},
+		{"asagao without a writer", review.Refs{Asagao: "12"}, actor.ErrUnknownActor},
+		{"agent without a value", review.Refs{PrjBy: actor.KindAgent}, review.ErrBadPrj},
+		{"agent without asagao", review.Refs{AsagaoBy: actor.KindAgent}, review.ErrBadAsagao},
+		{"another writer", review.Refs{Prj: "p", PrjBy: actor.KindGitHub}, actor.ErrUnknownActor},
+		{"another writer clearing", review.Refs{AsagaoBy: "user:tui"}, actor.ErrUnknownActor},
+	} {
+		if err := setRefs(s, chg1, review.Refs{}, tc.next); !errors.Is(err, tc.err) {
+			t.Errorf("%s: %v", tc.name, err)
+		}
+	}
+	if got := rowsDump(t, s, `SELECT prj, prj_by, asagao, asagao_by FROM changes`); got != "prj=<nil>|prj_by=<nil>|asagao=<nil>|asagao_by=<nil>|\n" {
+		t.Errorf("written: %q", got)
+	}
+	if err := setRefs(s, chg2, review.Refs{}, review.Refs{Prj: "p", PrjBy: actor.KindUser}); !errors.Is(err, review.ErrNotFound) {
+		t.Errorf("no change: %v", err)
+	}
+}
