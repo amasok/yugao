@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The groups of approvals (#213, openspec/changes/approval-groups design-store.md 1 章,
+// The groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md 1 章,
 // tasks.md 1a.2・1a.3・1a.6).
 
 const (

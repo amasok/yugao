@@ -12,7 +12,7 @@ import (
 )
 
 // An agent's groups of approvals (approval_groups, approval_group_items: #213,
-// openspec/changes/approval-groups design-store.md 1 章). Anyone who can write the .git
+// openspec/changes/archive/2026-12-19-approval-groups design-store.md 1 章). Anyone who can write the .git
 // directory can write them: a row read is checked (its id, number, change, kind and label
 // of their form) and one not of its form is left out, never trusted. What is approved is
 // still what the user approves on the screens, each bound to its contents' digest.

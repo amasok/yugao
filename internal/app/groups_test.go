@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// An agent's groups of approvals (#213, openspec/changes/approval-groups design-store.md
+// An agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md
 // 2・3 章, design-approve.md 1・3 章) on the real store and the hub's fake GitHub.
 
 // groups are the groups on f's store, git and clock.

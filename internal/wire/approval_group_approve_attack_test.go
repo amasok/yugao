@@ -13,7 +13,7 @@ import (
 )
 
 // Approving an agent's group in the browser and link_pr's items in a group, through the
-// real wiring (#213 1c, openspec/changes/approval-groups design-approve.md 2〜4 章).
+// real wiring (#213 1c, openspec/changes/archive/2026-12-19-approval-groups design-approve.md 2〜4 章).
 
 // nothingApproved checks that no group item, outbox row or web_approvals row was written.
 func (f *pubFixture) nothingApproved(t *testing.T, what string) {

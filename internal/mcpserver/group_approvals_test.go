@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// group_approvals (#213, openspec/changes/approval-groups design-store.md 3 章): a group of
+// group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md 3 章): a group of
 // a screen that opens is made as the server's writer, its reason kept in its visible form;
 // it is one of the hour's writes; refusals name the item and write nothing; the group is
 // read back with list_approvals and get_approval.

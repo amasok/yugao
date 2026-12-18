@@ -50,7 +50,7 @@ type AgentReview interface {
 	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)
 	Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error)
 	// GroupApprovals puts a group of screens to approve together with the reason the agent
-	// asks for them (#213, openspec/changes/approval-groups design-store.md 3 章): it reads
+	// asks for them (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md 3 章): it reads
 	// the store and git only, sends nothing and approves nothing. Excluding, restoring,
 	// discarding and approving are the user's.
 	GroupApprovals(ctx context.Context, by actor.Actor, in GroupInput) (readmodel.GroupCreated, error)

@@ -232,7 +232,7 @@ var ToolNames = []string{
 	"list_events", "set_change_refs", "open_in_tui", "group_approvals",
 }
 
-// GroupItemInput is one item of group_approvals (#213, openspec/changes/approval-groups
+// GroupItemInput is one item of group_approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-store.md 3.1): a change's screen of a kind, and its label.
 type GroupItemInput struct {
 	Change string `json:"change,omitempty" jsonschema:"変更の id・ブランチの名前・pr:<番号> (get_approval の change と同じ読み方)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`

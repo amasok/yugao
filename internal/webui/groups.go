@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// An agent's groups of approvals in the browser (#213, openspec/changes/approval-groups
+// An agent's groups of approvals in the browser (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 2 章, design-approve.md 2.3・3 章): each section shows its groups first,
 // their items' screens out of the list of screens to choose (a screen that waits in a
 // group is approved with its group only). POST /api/groups/exclude excludes or restores an

@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the group's approval (#213 1c, openspec/changes/approval-groups
+// Attacks on the group's approval (#213 1c, openspec/changes/archive/2026-12-19-approval-groups
 // design-approve.md 2〜4 章): what a refusal in the middle leaves behind, the writers, and
 // approving again what a group approved.
 

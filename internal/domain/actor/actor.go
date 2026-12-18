@@ -187,7 +187,7 @@ const (
 	// may not change a key the user wrote (review.PlanRefs). Not the browser's.
 	OpSetRefs Op = "set_refs"
 	// OpGroupApprovals puts an agent's group of approvals with the reason it asks for them
-	// (#213, openspec/changes/approval-groups design-store.md 3 章): the agents only.
+	// (#213, openspec/changes/archive/2026-12-19-approval-groups design-store.md 3 章): the agents only.
 	OpGroupApprovals Op = "group_approvals"
 	// OpExcludeGroupItem excludes an item of a group (and those of its label) or restores
 	// it, and OpDiscardGroup discards a group (design-approve.md 3 章): the user only, in

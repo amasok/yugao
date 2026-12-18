@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Approving an agent's group at once (#213, openspec/changes/approval-groups
+// Approving an agent's group at once (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-approve.md 2・4 章) and what the user's exclude and restore refuse (3 章).
 
 // grouped2 is a fixture with a group of two items: [1] review_pr of another person's

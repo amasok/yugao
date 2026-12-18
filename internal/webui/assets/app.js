@@ -199,7 +199,7 @@
     updateApprove();
   }
 
-  // The agents' groups of approvals (#213, openspec/changes/approval-groups design-ui.md 2
+  // The agents' groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups design-ui.md 2
   // 章): drawn first, each with its rationale (the agent's text, not checked: textContent
   // only, in a frame naming its writer), its items, and the buttons to exclude, restore,
   // approve the group and discard it.

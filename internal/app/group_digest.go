@@ -14,7 +14,7 @@ import (
 )
 
 // The contents' digest of a screen in an agent's group of approvals (#213,
-// openspec/changes/approval-groups design-store.md 2 章): what the agent can change of
+// openspec/changes/archive/2026-12-19-approval-groups design-store.md 2 章): what the agent can change of
 // what the screen would send, read from the store and from git without the network (the
 // head branch's oid). A group is bound to it: an item whose digest is no longer the one it
 // was made with is "changed", and is not approved with the group. It never reads GitHub,

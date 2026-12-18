@@ -15,7 +15,7 @@ import (
 )
 
 // Groups are an agent's groups of approvals with the reason it asks for them (#213,
-// openspec/changes/approval-groups design-store.md 3 章, design-approve.md 1 章・3 章): an
+// openspec/changes/archive/2026-12-19-approval-groups design-store.md 3 章, design-approve.md 1 章・3 章): an
 // agent makes one (Create), bound to each screen's contents' digest; the user excludes and
 // restores its items (Exclude, Restore), discards it (Discard), and reads its screen
 // (Screen). Making one reads the store and git without the network, never GitHub: no
