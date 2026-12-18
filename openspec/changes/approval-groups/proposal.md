@@ -14,7 +14,7 @@
    - MCP: 新しい道具 `group_approvals` (`items: [{change, kind, group?}]` 1〜10 件、`reason?`)。答えは組の id (`grp_…`) と各件の画面。
    - CLI: `yugao approval group --file -` (同じ形の JSON。`--json` で同じ答え)。
    - 組は 1 つのリポジトリ (1 つの store) の中だけ。全部書けるか、何も書かないか。1 件でも開かない画面があれば、何件目かとわけを返して何も書かない。
-   - 組は、作ったときの各画面の中身 (画面の指紋) に結ぶ。あとで中身が変わった画面は組から外れ、単独で出る。
+   - 組は、作ったときの各画面の中身の指紋 (store と git だけで作る、エージェントが置いた中身) に結ぶ。GitHub は読まない。1 つの変更から 1 件。あとで中身が変わった画面は組から外れ、単独で出る。
 2. **理由**: 組に 1 つ、任意。500 文字・20 行まで、超えたら断る (切らない)。C0 (改行・タブを除く)・DEL・C1 と正しくない UTF-8 は断る。作ったあとは変えない。1 件の組にすれば、どの承認の種類にも理由を付けられる。
 3. **外せない組** (`group`): 各件に任意の文字列 (1〜64 文字の英数字と `-` `_` `.`)。同じ `group` の件は、人が 1 件を外すと一緒に外れ、戻すと一緒に戻る。
 4. **人の側** (TUI と web だけ。MCP・CLI は読むだけ):
@@ -23,7 +23,7 @@
    - まとめての承認は 1 つの store の Tx で全部入るか、何も入らないか。送るのは今のまま変更ごと。
    - 組の中で待っている画面は単独では承認できない (外せば単独で承認できる。asagao と同じ)。
    - 各画面 (TUI の確認の画面・web の画面・`approval show`) の上に、組の帯と理由の枠を出す。
-5. **読む口**: `approval list --json`・`list_approvals` の件に `group_id`・`group`・`has_rationale` (理由の文は出さない)。`approval show --json`・`get_approval` の画面に `group` (理由の全文 `rationale`、仲間の件、外したか、中身が変わったか)。
+5. **読む口**: `approval list --json`・`list_approvals` の件に `group_id`・`group`・`has_rationale` (理由の文は出さない)。`approval show --json`・`get_approval` の画面に `approval_group` (理由の全文 `rationale`、仲間の件、外したか、中身が変わったか)。
 6. **store**: マイグレーション 23 で表 `approval_groups`・`approval_group_items` を作る。
 
 ## やらないこと
@@ -40,8 +40,8 @@
 ## 影響
 
 - 仕様: 新しい `approval-groups`。`agent-interface` の道具の一覧 (28 → 29、`repos` があれば 30)。
-- store: マイグレーション 23 (表 2 つ)。読むだけの `ReadOnly` は表が無い版の store も読める。
-- app: 組を作る・外す・戻す・捨てる・まとめて承認する (`approvalCore.queueGroup`)、画面の指紋の計算 (`Publish.ScreenFingerprint`)、一覧と画面に組を載せる。
+- store: マイグレーション 23 (表 2 つ)。前の版の store は、今のとおり「古い版」として出す。
+- app: 組を作る・外す・戻す・捨てる・まとめて承認する (`approvalCore.queueGroup`)、中身の指紋 (`app.GroupDigest`)、一覧と画面に組を載せる。
 - actor の表: `group_approvals` (エージェントだけ)、`exclude_group_item`・`discard_group`・承認 (人だけ)。
 - MCP: 道具 `group_approvals` (書き込みの回数に数える)。`--tool-prefix` の一覧と golden。
 - CLI: `yugao approval group`。`approval list`・`approval show` の文と `--json` に欄が増える (版は 2 のまま、足すだけ)。
