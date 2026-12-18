@@ -47,6 +47,9 @@ var (
 	ErrUnsafe = errors.New("unsafe socket")
 	// ErrNotThere is no folder, no socket or no server answering.
 	ErrNotThere = errors.New("no socket answers")
+	// ErrPathLong is a socket's path over MaxPath: refused on every system alike, though
+	// Linux's sun_path (108 bytes) would take a few bytes more than macOS's.
+	ErrPathLong = errors.New("socket path too long")
 )
 
 // CheckDir checks d is a folder (not a link) of the user's own that no one else may use

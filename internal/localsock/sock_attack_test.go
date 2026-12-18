@@ -167,12 +167,21 @@ func TestListenAttackPathLength(t *testing.T) {
 	if PathOK(long) {
 		t.Fatal("one over is ok")
 	}
-	if ln, err := Listen(d, long); err == nil {
-		ln.Close()
-		t.Error("a path over the limit listened")
+	// Refused by Listen itself on every system (Linux's sun_path would take it).
+	if ln, err := Listen(d, long); !errors.Is(err, ErrPathLong) {
+		if err == nil {
+			ln.Close()
+		}
+		t.Errorf("a path over the limit: %v", err)
 	}
 	if exists(long) {
 		t.Error("a file is left for the too long path")
+	}
+	if c, err := Dial(context.Background(), d, long, time.Second); !errors.Is(err, ErrNotThere) || !errors.Is(err, ErrPathLong) {
+		if err == nil {
+			c.Close()
+		}
+		t.Errorf("dial a path over the limit: %v", err)
 	}
 }
 
