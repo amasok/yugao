@@ -249,12 +249,12 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (undoneMigration: 22, the
-// references outside, #216) added, so that one set to the version before migrates again.
-const undoLastMigration = `DROP TABLE change_refs`
+// undoLastMigration takes out of a store what the last migration (undoneMigration: 23, the
+// groups of approvals, #213) added, so that one set to the version before migrates again.
+const undoLastMigration = `DROP TABLE approval_group_items; DROP TABLE approval_groups`
 
 // undoneMigration is the migration undoLastMigration knows.
-const undoneMigration = 22
+const undoneMigration = 23
 
 // knowsLastMigration stops a test that makes an older store when a migration was added
 // since undoLastMigration was written (change-refs design.md 9.2): it would fail later
