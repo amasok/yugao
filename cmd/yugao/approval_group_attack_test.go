@@ -102,6 +102,8 @@ func TestApprovalGroupAttackWriter(t *testing.T) {
 		"item by":         `{"items": [` + item + `, "by": "user:tui"}]}`,
 		"item created_by": `{"items": [` + item + `, "created_by": "user:tui"}]}`,
 		"repo":            `{"repo": "acme/x", "items": [` + item + `}]}`,
+		"trailing":        `{"items": [` + item + `}]} {}`,
+		"trailing junk":   `{"items": [` + item + `}]} x`,
 		"null":            `null`,
 		"array":           `[]`,
 		"string":          `"x"`,
@@ -202,7 +204,7 @@ func TestApprovalGroupAttackBrokenUTF8(t *testing.T) {
 		return // refused is as good
 	}
 	show, err := cliText("approval", "show", id)
-	if err != nil || raw(out+show) ||!utf8.ValidString(out+show) {
+	if err != nil || raw(out+show) || !utf8.ValidString(out+show) {
 		t.Errorf("broken bytes echoed: %v %q", err, show)
 	}
 }
