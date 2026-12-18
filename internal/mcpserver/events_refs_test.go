@@ -5,6 +5,7 @@ import (
 	"database/sql"
 	"encoding/json"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -91,12 +92,8 @@ func TestListEventsRefs(t *testing.T) {
 	if err := json.Unmarshal(b, &c); err != nil {
 		t.Fatal(err)
 	}
-	if len(c) != len(raw[0]) {
+	if !reflect.DeepEqual(c, raw[0]) {
 		t.Errorf("MCP %v, CLI %v", raw[0], c)
-	}
-	cr := evrRefs(c)
-	if len(cr) != 2 || cr["prj"] != "prj-sec" || cr["asana"] != r["asana"] {
-		t.Errorf("CLI refs %v", c)
 	}
 
 	// Put again: the line before is read with the new value too (read when read).
