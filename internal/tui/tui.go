@@ -667,6 +667,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editorDone(msg)
 	case convMsg:
 		return m, m.gotConv(msg)
+	case refsDoneMsg:
+		return m, m.gotRefs(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
 	case askIgnoredMsg:
@@ -687,6 +689,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var cmd tea.Cmd
 			v.ta, cmd = v.ta.Update(msg)
 			return m, cmd
+		}
+		if v, ok := m.top().(*refsView); ok {
+			// Only the spaces and line breaks around it are dropped: a character the field
+			// cannot take refuses all of it (refs.go).
+			v.paste(m.lang, msg.Content)
 		}
 		return m, nil
 	case tea.KeyPressMsg:

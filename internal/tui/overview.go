@@ -641,6 +641,9 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		m.pushView(tabs)
 	case "C":
 		return m.openWholeComment()
+	case "R":
+		// The references outside (refs.go): any change, another person's and a closed one too.
+		return m.openRefs()
 	case "s":
 		return m.askHandOff()
 	case "T":
