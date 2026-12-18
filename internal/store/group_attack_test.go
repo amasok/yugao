@@ -742,6 +742,9 @@ func TestAttackApprovalCandidatesRewrittenGroups(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, g := range got.Groups {
+		if !strings.HasPrefix(g.CreatedBy, "agent:") {
+			t.Errorf("a group written by %q is listed", g.CreatedBy)
+		}
 		if g.ID == "grp_dddddddddddddddddddd" && len(g.Items) != 0 {
 			t.Errorf("items of no valid form: %+v", g.Items)
 		}
