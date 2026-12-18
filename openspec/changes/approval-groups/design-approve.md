@@ -23,7 +23,7 @@ design.md 1 章で決めたことのうち、件の状態・まとめての承�
 ### 2.1 TUI (`Publish.ApproveGroup`)
 
 1. 組の画面で 1 回目の `y`: 承認に入る件ごとに、今の確認の画面と同じく `Prepare*` で画面を作る (書き手は `user:tui`。人が組の画面を開いて承認しようとしたときだけ GitHub を読む)。件を `enter` で開いて選びを変えていれば、その選びを使う。足もとに件ごとの要点 (PR の題・返事の数と先頭・書き換えの前と後・レビューの種類) を並べ、「もう一度 y で承認」と出す。
-2. 2 回目の `y`: `Publish.ApproveGroup(ctx, by, groupID, rev, inputs []ApproveInput)` を呼ぶ。`rev` は画面を作ったときの組の版。
+2. 2 回目の `y`: `Publish.ApproveGroup(ctx, by, groupID, rev, previews []any)` を呼ぶ (画面の種類ごとの preview。`planOf` と同じ受け方)。`rev` は画面を作ったときの組の版。
 3. 断られたら、何件目がなぜかを出し、組の画面を作り直す。
 
 ### 2.2 1 つの Tx (`approvalCore.queueGroup`)
@@ -51,7 +51,7 @@ Tx のあとで、`link_pr` の件は今のとおり `SyncLinked` で取り込�
 - **外す** (`Groups.Exclude(ctx, by, groupID, rev, n)`、`actor.OpExcludeGroupItem`: `user:tui`・`user:web` だけ): 件 n と同じ `label` の件をすべて外す (`excluded_at`・`excluded_by`)。承認した件は外せない (`ErrGroupApproved`)。組の `rev` を 1 増やす。
 - **戻す** (`Groups.Restore`、同じ op): 件 n と同じ `label` の件を戻す。戻した件の指紋が今と違えば `changed` のまま。`rev` を 1 増やす。
 - **捨てる** (`Groups.Discard(ctx, by, groupID, rev)`、`actor.OpDiscardGroup`: 人だけ): 1 つの Tx で、組の `rev` が画面のときと同じかを確かめ、`waiting` の件 (Tx の中で中身の指紋が同じもの) のエージェントの案だけを捨てる: `edit_pr` は書き換えの案、`link_pr` は取り込みの案、`review_pr` はレビューの種類と送り方の案 (`Review.DiscardEdit`・`Sync.DiscardLinkProposal`・`Review.DiscardReviewProposal` の中身を Tx の中で呼べる形に分けて使う)。下書きは捨てない。ほかの件 (`changed`・`excluded`・`publish_pr`・`respond_pr`・`merge_pr`) は単独の承認待ちに戻るだけ。組に `discarded_at` を書く。
-- `rev` が違えば `ErrGroupChanged` で何もしない (確かめを出してから押すまでにエージェントが案を替えた、など)。
+- `rev` が違えば `ErrGroupChanged` で何もしない (確かめを出してから押すまでに人が外した・戻した、など)。エージェントが案を替えても `rev` は変わらないが、Tx の中で中身の指紋を比べるので、替えた件の案は捨てない。
 - 外す・戻す・捨てるのあと、web は進んでいる challenge を捨て、画面を作り直す。
 
 ## 4. 単独の承認を止めることと、承認し直し

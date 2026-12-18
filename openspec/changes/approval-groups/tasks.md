@@ -23,8 +23,8 @@
 
 ## 1c. 承認 (段階 1b のあと)
 
-- [ ] 1c.1 `internal/app/approval_core.go`: `queueGroup(ctx, by, groupID, rev, plans []groupPlan)` (design-approve.md 2.2)。`queue` の Tx の中で `Tx.LiveGroupItemsFor` と `GroupDigest` を見て、組で待っている画面を `ErrInGroup` で断る。承認し直しの `Tx.ReapproveGroupItem` (design-approve.md 4 章)
-- [ ] 1c.2 `internal/app/publish.go`: `Publish.ApproveGroup(ctx, by, groupID, rev, inputs)`。`webapprove.go`: `ApproveVerifiedGroup(ctx, by, groupID, rev, previews, proof)` (各件を `proof.take`) と、`ApproveVerified` の `ErrInGroup`
+- [ ] 1c.1 `internal/app/approval_core.go`: `queueGroup(ctx, by, groupID, rev, plans []groupPlan)` (design-approve.md 2.2)。`approvalCore` に `GroupGit` を持たせ (`Publish.core()` で `p.git` から渡す)、`queue` の Tx の中で `Tx.LiveGroupItemsFor` と `GroupDigest` を見て、組で待っている画面を `ErrInGroup` で断る。承認し直しの `Tx.ReapproveGroupItem` (design-approve.md 4 章)
+- [ ] 1c.2 `internal/app/publish.go`: `Publish.ApproveGroup(ctx, by, groupID, rev, previews []any)`。`webapprove.go`: `ApproveVerifiedGroup(ctx, by, groupID, rev, previews, proof)` (各件を `proof.take`) と、`ApproveVerified` の `ErrInGroup`
 - [ ] 1c.3 `internal/app/link_approve.go`: 承認の store の部分を Tx の中で呼べる形に分け、`queueGroup` から使う。`link_pr` の件は Tx のあとで `SyncLinked`。単独の `Sync.ApproveLink` と web の link の承認 (`approveLinkVerified` の道) も `ErrInGroup` を見る
 - [ ] 1c.4 テスト: 全部か無しか (2 件目で断ると 1 件目も無い)、`rev` 違い・集まりの違い (減る・増える)、指紋が変わった件と label の仲間が入らない、選び (picks・画面の値) を変えても組から外れない、単独の承認の `ErrInGroup` (`queue`・`ApproveVerified`・`ApproveLink`) と外したあと・`changed` のあとは通る、`link_pr` の件、承認し直して送れると状態が `sent`、承認を捨てると `gone`、組が一覧から消える条件
 
