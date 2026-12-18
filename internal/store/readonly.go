@@ -454,10 +454,10 @@ func txt(col, n string) string { return "ifnull(substr(CAST(" + col + " AS TEXT)
 // 5 章), read by refsFor in the same transaction. A change id the store was rewritten to
 // hold in another form reads none.
 func crossRefsFill(ctx context.Context, q querier, lists ...[]review.CrossChange) error {
-	var ids []review.ChangeID
+	var ids []string
 	for _, l := range lists {
 		for _, c := range l {
-			ids = append(ids, review.ChangeID(c.ID))
+			ids = append(ids, c.ID)
 		}
 	}
 	if len(ids) == 0 {
@@ -469,7 +469,7 @@ func crossRefsFill(ctx context.Context, q querier, lists ...[]review.CrossChange
 	}
 	for _, l := range lists {
 		for i := range l {
-			l[i].Refs = refs[review.ChangeID(l[i].ID)]
+			l[i].Refs = refs[l[i].ID]
 		}
 	}
 	return nil

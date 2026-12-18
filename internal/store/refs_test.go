@@ -179,7 +179,6 @@ func TestSetRefsComparesWithTheReading(t *testing.T) {
 		{"update", review.Refs{rf("a", "9", kA), rf("b", "2", kA)}},
 		{"delete", review.Refs{rf("b", "2", kA)}},
 		{"insert", review.Refs{rf("a", "1", kA), rf("b", "2", kA), rf("c", "x", kA)}},
-		{"first fine, then refused", review.Refs{rf("b", "2", kA), rf("d", "x", kA), rf("c", "x", kA)}},
 	} {
 		if err := setRefs(s, chg1, base, tc.next); !errors.Is(err, review.ErrRefsChanged) {
 			t.Errorf("%s: err = %v", tc.name, err)
@@ -187,6 +186,22 @@ func TestSetRefsComparesWithTheReading(t *testing.T) {
 		if got := refsOf(t, s, chg1); !got.Equal(now) {
 			t.Errorf("%s: refs = %+v", tc.name, got)
 		}
+	}
+	// A write that went through first is rolled back with the one refused: d's INSERT
+	// runs, then c's meets the user's row.
+	if err := setRefs(s, chg1, now, review.Refs{rf("a", "u", kU), rf("b", "u", kU), rf("d", "x", kA)}); err != nil {
+		t.Fatal(err)
+	}
+	read := review.Refs{rf("a", "u", kU), rf("b", "u", kU)} // read before d, then c was put
+	if err := setRefs(s, chg1, nil, review.Refs{rf("c", "u", kU)}); err != nil {
+		t.Fatal(err)
+	}
+	now = review.Refs{rf("a", "u", kU), rf("b", "u", kU), rf("c", "u", kU), rf("d", "x", kA)}
+	if err := setRefs(s, chg1, read, review.Refs{rf("a", "u", kU), rf("b", "u", kU), rf("bb", "y", kA), rf("c", "z", kA)}); !errors.Is(err, review.ErrRefsChanged) {
+		t.Errorf("rolled back: err = %v", err)
+	}
+	if got := refsOf(t, s, chg1); !got.Equal(now) {
+		t.Errorf("rolled back: refs = %+v", got)
 	}
 	// The writer alone counts: the same value by another kind is not what was read.
 	if err := setRefs(s, chg1, review.Refs{rf("a", "u", kA)}, review.Refs{rf("a", "v", kA)}); !errors.Is(err, review.ErrRefsChanged) {

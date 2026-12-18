@@ -38,15 +38,15 @@ const refsWhere = `typeof(key) = 'text' AND length(CAST(key AS BLOB)) BETWEEN 1 
 // were read in), 200 changes a query. A row not of its form is dropped whole (a value made
 // none would read as a key the user cleared), at most review.MaxRefs a change are read,
 // and what is read is checked again (review.RefsOf). A change without rows is not in the
-// map.
-func refsFor(ctx context.Context, q querier, ids []review.ChangeID) (map[review.ChangeID]review.Refs, error) {
-	out := map[review.ChangeID]review.Refs{}
+// map. The ids are the changes' id columns as read (strings: no id is made here).
+func refsFor(ctx context.Context, q querier, ids []string) (map[string]review.Refs, error) {
+	out := map[string]review.Refs{}
 	for len(ids) > 0 {
 		chunk := ids[:min(len(ids), refsChunk)]
 		ids = ids[len(chunk):]
 		args := make([]any, len(chunk))
 		for i, id := range chunk {
-			args[i] = string(id)
+			args[i] = id
 		}
 		marks := strings.TrimSuffix(strings.Repeat("?,", len(chunk)), ",")
 		rows, err := q.QueryContext(ctx, `SELECT change_id, key, value, written_by FROM (
@@ -58,7 +58,7 @@ func refsFor(ctx context.Context, q querier, ids []review.ChangeID) (map[review.
 		if err != nil {
 			return nil, err
 		}
-		got := map[review.ChangeID][]review.Ref{}
+		got := map[string][]review.Ref{}
 		for rows.Next() {
 			var id, key, by string
 			var value sql.NullString
@@ -66,8 +66,7 @@ func refsFor(ctx context.Context, q querier, ids []review.ChangeID) (map[review.
 				rows.Close()
 				return nil, err
 			}
-			cid := review.ChangeID(id)
-			got[cid] = append(got[cid], review.Ref{Key: key, Value: value.String, By: actor.Kind(by)})
+			got[id] = append(got[id], review.Ref{Key: key, Value: value.String, By: actor.Kind(by)})
 		}
 		if err := rows.Err(); err != nil {
 			rows.Close()
@@ -88,16 +87,16 @@ func (t *ReadTx) withRefs(cs []review.Change) error {
 	if len(cs) == 0 {
 		return nil
 	}
-	ids := make([]review.ChangeID, len(cs))
+	ids := make([]string, len(cs))
 	for i, c := range cs {
-		ids[i] = c.ID
+		ids[i] = string(c.ID)
 	}
 	refs, err := refsFor(t.ctx, t.tx, ids)
 	if err != nil {
 		return err
 	}
 	for i := range cs {
-		cs[i].Refs = refs[cs[i].ID]
+		cs[i].Refs = refs[string(cs[i].ID)]
 	}
 	return nil
 }
