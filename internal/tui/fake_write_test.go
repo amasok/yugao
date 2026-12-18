@@ -55,7 +55,7 @@ func (c *fakeChange) change() *review.Change {
 		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
 			State: review.State(c.ov.State), Title: string(c.ov.Title), Body: string(c.ov.Body), CreatedBy: actor.Actor(c.ov.CreatedBy),
-			UpdatedAt: c.ov.UpdatedAt}
+			UpdatedAt: c.ov.UpdatedAt, Refs: review.RefsOf(c.ov.Prj, c.ov.PrjBy, c.ov.Asagao, c.ov.AsagaoBy)}
 	}
 	return c.chg
 }
@@ -78,6 +78,7 @@ func (c *fakeChange) current() readmodel.Overview {
 	if ch := c.chg; ch != nil {
 		ov.Turn, ov.Round, ov.ReviewedOID, ov.UpdatedAt = string(ch.Turn), ch.Round, ch.ReviewedOID, ch.UpdatedAt.UTC()
 		ov.State, ov.ClosedBy = string(ch.State), termsafe.String(ch.ClosedBy)
+		ov.Prj, ov.PrjBy, ov.Asagao, ov.AsagaoBy = ch.Refs.Prj, string(ch.Refs.PrjBy), ch.Refs.Asagao, string(ch.Refs.AsagaoBy)
 		ov.HandedOffAt = time.Time{}
 		if r := c.open(); r != nil && ch.Turn == review.TurnAgent {
 			ov.HandedOffAt = r.HandedOffAt.UTC()
@@ -384,6 +385,28 @@ func (w *fakeReview) TakeBack(_ context.Context, by actor.Actor, ref string) err
 		*c.open() = *r
 		return nil
 	})
+}
+
+// SetRefs writes a change's references as app's SetRefs does (review.PlanRefs); calls
+// counts the calls (a test sees a write that should not have been made).
+func (w *fakeReview) SetRefs(_ context.Context, by actor.Actor, ref string, in review.RefsInput) (review.Change, error) {
+	var out review.Change
+	err := w.update(by, actor.OpSetRefs, func() error {
+		w.q.refsCalls++
+		c, err := w.q.find(ref)
+		if err != nil {
+			return err
+		}
+		ch := c.change()
+		next, err := review.PlanRefs(ch.Refs, by.Kind(), in)
+		if err != nil {
+			return err
+		}
+		ch.Refs = next
+		out = *ch
+		return nil
+	})
+	return out, err
 }
 
 // Close closes a change of the fake's (no pull request, nothing approved: CheckClosable's

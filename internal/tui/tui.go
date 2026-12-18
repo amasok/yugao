@@ -669,6 +669,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotConv(msg)
 	case askDoneMsg:
 		return m, m.gotAsk(msg)
+	case refsDoneMsg:
+		return m, m.gotRefs(msg)
 	case askIgnoredMsg:
 		msg.v.notIgnored, msg.v.ignoreRead = msg.not, true
 		return m, nil
@@ -687,6 +689,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			var cmd tea.Cmd
 			v.ta, cmd = v.ta.Update(msg)
 			return m, cmd
+		}
+		if v, ok := m.top().(*refsView); ok {
+			v.paste(termsafe.String(msg.Content))
 		}
 		return m, nil
 	case tea.KeyPressMsg:
