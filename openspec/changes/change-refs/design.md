@@ -125,6 +125,7 @@ SELECT change_id, key, value, written_by FROM (
          row_number() OVER (PARTITION BY change_id ORDER BY key) AS n
     FROM change_refs WHERE change_id IN (…)
      AND typeof(key) = 'text' AND length(CAST(key AS BLOB)) BETWEEN 1 AND 32
+     AND length(CAST(key AS BLOB)) = length(key)
      AND key GLOB '[a-z]*' AND key NOT GLOB '*[^a-z0-9_-]*'
      AND written_by IN ('user','agent')
      AND (value IS NULL AND written_by = 'user' OR typeof(value) = 'text'
@@ -157,7 +158,6 @@ SELECT change_id, key, value, written_by FROM (
 - `finish_request`・`yugao agent finish` の結果は、今も変更を読まないので参照も出さない (`take_request` に出ている)。
 - events: 表 `events` は変えない。`store.ReadTx.EventChanges` (`ReadOnly.View` からも同じ) で `refsFor` も引き、`review.EventChange.Refs` → `readmodel.EventIn` → `EventLine.Refs`。読んだ時点の値。GitHub の行には出さない。
 - 行の形の版 `v`・`status --json` の `schema_version` は 1 のまま (欄を足すだけ)。前の設計の `prj`・`asagao`・`prj_by`・`asagao_by` の欄はリリースしていないので、消してよい。キーの集合を固定したテストの表を `refs` に直す。
-- 大きさ: 1 つの変更で 8 × 232 字まで。今の上限のまま。
 
 ## 5. 信用できない入力と出力
 
@@ -217,7 +217,7 @@ set_change_refs  (write、OpenWorld なし)
 → {"change": <ChangeSummary>}
 ```
 
-- schema は `refs` を `additionalProperties: {type: string}`・`maxProperties: 16`・`propertyNames` に 1 章のキーの pattern の object にし、要る欄にする (無い・null・数の値・17 個は schema の引数のエラー、`{}` は `ErrNoRefs`)。JSON で同じキーが 2 回来ると後の値になる (go の復号のまま)。
+- schema は `refs` を `additionalProperties: {type: string}`・`maxProperties: 16` の object にし (キーの形は app で断る。schema だとエラーにキーが写る)、要る欄にする (無い・null・数の値・17 個は schema の引数のエラー、`{}` は `ErrNoRefs`)。JSON で同じキーが 2 回来ると後の値になる (go の復号のまま)。
 - Go の map は順が決まらないので、`RefsInput` にするときにキーの順に並べる (エラーがどのキーで出るかを決まったものにするため)。
 - 結果は git を読まない `Query.Summary` で作る (閉じた変更や取ってきていない PR でも返る)。
 - 説明には、キーと値の形・`""` は外す・欄の無いキーは触らない・8 つまで・`refs_by` が `user` のキーは変えられない・GitHub に送らない、を書く。
