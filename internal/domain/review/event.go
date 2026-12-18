@@ -107,12 +107,14 @@ func ValidEvent(e Event) bool {
 }
 
 // EventChange is what a line of an event names of its change (read when the event is):
-// its role and state, its head branch and its pull request's number (0 none).
+// its role and state, its head branch, its pull request's number (0 none) and its
+// references outside as they are when read (#216; none when it has none).
 type EventChange struct {
 	Role       Role
 	State      State
 	HeadBranch string
 	PRNumber   int
+	Refs       Refs
 }
 
 func validEventApproval(a EventApproval) bool {
