@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// recorded.ops[].url and pending (openspec/changes/hub-feed design.md 1 章, #214): made
+// recorded.ops[].url and pending (openspec/changes/archive/2026-12-18-hub-feed design.md 1 章, #214): made
 // from the registration, the change's pull request and the store's mark only.
 
 type fixedRegistry string

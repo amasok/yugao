@@ -378,7 +378,7 @@ type Op struct {
 
 // Stacked reports whether what o made, once done, went to the viewer's pending review
 // (not seen by others until it is submitted): the sender records it so and approval show
-// reads it so (openspec/changes/hub-feed design.md 1.3). Of a respond_pr's (or a review's
+// reads it so (openspec/changes/archive/2026-12-18-hub-feed design.md 1.3). Of a respond_pr's (or a review's
 // reply or resolve, sent as one of respond_pr's): the pending review's body, a reply
 // approved to stack, or one GitHub added to the pending review all the same. Of a review's
 // other operations: all but submit_review.

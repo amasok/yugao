@@ -350,7 +350,7 @@ var stateNames = []struct{ state, name string }{
 	{"held", "保留"}, {"failed", "失敗"}, {"pending", "送る前"}, {"sending", "送り中"}, {"done", "済み"},
 }
 
-// The places of the record's operations (openspec/changes/hub-feed design.md 1.4).
+// The places of the record's operations (openspec/changes/archive/2026-12-18-hub-feed design.md 1.4).
 var (
 	tPlaceReply    = i18n.New("返信", "replied")
 	tPlaceComment  = i18n.New("コメント", "comment")

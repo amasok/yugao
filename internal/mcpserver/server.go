@@ -85,7 +85,7 @@ type Server struct {
 	// it inside the repository, counted in no write limit.
 	Events *app.Events
 	// Feed keeps list_events {reviews: true}'s lists of GitHub's news, in memory only
-	// (openspec/changes/hub-feed design.md 2.3): made by New when nil.
+	// (openspec/changes/archive/2026-12-18-hub-feed design.md 2.3): made by New when nil.
 	Feed *app.ReviewsFeed
 	// Version is yugao's version, told to the client.
 	Version string

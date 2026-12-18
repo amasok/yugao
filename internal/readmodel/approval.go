@@ -334,7 +334,7 @@ type ApprovalRecordedOp struct {
 	Edit *ApprovalEdit `json:"edit,omitempty"`
 	// URL is where a done operation's comment, reply or review is on GitHub, made again
 	// from the registration, the change's pull request and the mark of the store's URL
-	// alone (openspec/changes/hub-feed design.md 1.2); Pending that it is stacked on the
+	// alone (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2); Pending that it is stacked on the
 	// viewer's pending review and not yet submitted (1.3). At most one of them.
 	URL     string `json:"url,omitempty"`
 	Pending bool   `json:"pending,omitempty"`

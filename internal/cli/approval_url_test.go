@@ -10,7 +10,7 @@ import (
 )
 
 // approval show's text lists the record's URLs under the record's line, ten at most, and
-// how many are stacked (openspec/changes/hub-feed design.md 1.4).
+// how many are stacked (openspec/changes/archive/2026-12-18-hub-feed design.md 1.4).
 func TestApprovalTextShowsRecordedPlaces(t *testing.T) {
 	t.Parallel()
 	r := &readmodel.ApprovalRecorded{Kind: "respond_pr", Fingerprint: "0123456789abcdef"}

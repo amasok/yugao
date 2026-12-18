@@ -19,7 +19,7 @@ import (
 )
 
 // list_events {reviews: true} through the real reading of get_status (a fake GitHub,
-// #215, openspec/changes/hub-feed tasks.md 3.4): the interval and the hourly limit are
+// #215, openspec/changes/archive/2026-12-18-hub-feed tasks.md 3.4): the interval and the hourly limit are
 // shared with get_status, a wait asks GitHub nothing, [mcp] repos keeps one list per repo.
 
 type realFeed struct {

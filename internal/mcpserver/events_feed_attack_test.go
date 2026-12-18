@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on list_events {reviews: true} (#215, openspec/changes/hub-feed tasks.md 3.4),
+// Attacks on list_events {reviews: true} (#215, openspec/changes/archive/2026-12-18-hub-feed tasks.md 3.4),
 // through a fake reader of the reviews.
 
 // A list is kept four at a time: a cursor from the fifth reading before is a gap, the

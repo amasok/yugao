@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// list_events {reviews: true} (#215, openspec/changes/hub-feed design.md 2 章): GitHub's
+// list_events {reviews: true} (#215, openspec/changes/archive/2026-12-18-hub-feed design.md 2 章): GitHub's
 // news read once by the status's reader, compared with the list the cursor names, before
 // the store's lines.
 
