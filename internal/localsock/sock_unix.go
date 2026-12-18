@@ -58,8 +58,12 @@ func inDir(dir, path string) bool {
 
 // Listen listens on path, a name right in the folder dir: dir checked (not a link, the
 // user's own, 0700), a socket left by a server that died removed only when it is the
-// user's own and does not answer, the new socket 0600.
+// user's own and does not answer, the new socket 0600. A path over MaxPath is
+// ErrPathLong, nothing made.
 func Listen(dir, path string) (*Listener, error) {
+	if !PathOK(path) {
+		return nil, ErrPathLong
+	}
 	if !inDir(dir, path) {
 		return nil, ErrUnsafeDir
 	}
@@ -255,12 +259,16 @@ func (ss *Sockets) Close() {
 // Dial connects to the socket path in the folder dir as the server is checked: dir is a
 // folder of the user's own, 0700 and not a link, path a socket of the user's own, and the
 // peer, once connected, of the user's own uid (a folder made again by someone else).
-// ErrUnsafe is one that does not check, ErrNotThere no folder, no socket or no answer.
+// ErrUnsafe is one that does not check, ErrNotThere no folder, no socket or no answer
+// (and a path over MaxPath, which no Listen makes; it wraps ErrPathLong too).
 func Dial(ctx context.Context, dir, path string, timeout time.Duration) (*net.UnixConn, error) {
 	return dial(ctx, dir, path, timeout, PeerUID)
 }
 
 func dial(ctx context.Context, dir, path string, timeout time.Duration, peer func(*net.UnixConn) (int, error)) (*net.UnixConn, error) {
+	if !PathOK(path) {
+		return nil, fmt.Errorf("%w: %w", ErrNotThere, ErrPathLong)
+	}
 	if !inDir(dir, path) {
 		return nil, ErrUnsafe
 	}
