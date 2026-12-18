@@ -74,6 +74,41 @@ func TestSyncCommentsViewerOwn(t *testing.T) {
 	}
 }
 
+// TestPlanSyncNewThreadsViewerOwn: a new thread the viewer started is not counted in
+// NewThreads, as its first comment is not in NewComments; one another started, or a Bot
+// of the viewer's login, is. A reply of another's in the viewer's thread counts as a new
+// comment only (#90).
+func TestPlanSyncNewThreadsViewerOwn(t *testing.T) {
+	t.Parallel()
+	bot := readComment("N4c1", "alice")
+	bot.AuthorType = "Bot"
+	cases := []struct {
+		name                    string
+		thread                  review.GHThreadRead
+		newThreads, newComments int
+	}{
+		{"viewer's own", readThread("N1", readComment("N1c1", "alice")), 0, 0},
+		{"another's", readThread("N2", readComment("N2c1", "bob")), 1, 1},
+		{"viewer's own, another replied", readThread("N3", readComment("N3c1", "alice"), readComment("N3c2", "bob")), 0, 1},
+		{"a Bot of the viewer's login", readThread("N4", bot), 1, 1},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			st := syncState{change: review.Change{ID: "CH", State: review.StatePublished}}
+			read := review.PRRead{Complete: true, ReadAt: planReadAt, Threads: []review.GHThreadRead{c.thread}}
+			read.Snapshot.ViewerLogin = "Alice"
+			p, err := planSync(st, read, nil, planNow, planIDs())
+			if err != nil {
+				t.Fatal(err)
+			}
+			if p.res.NewThreads != c.newThreads || p.res.NewComments != c.newComments {
+				t.Fatalf("NewThreads = %d, NewComments = %d, want %d, %d",
+					p.res.NewThreads, p.res.NewComments, c.newThreads, c.newComments)
+			}
+		})
+	}
+}
+
 // TestViewerWrote: a comment read comes in seen only when a User of the viewer's login
 // (case aside) wrote it (#90).
 func TestViewerWrote(t *testing.T) {
