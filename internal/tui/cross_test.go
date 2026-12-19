@@ -19,7 +19,9 @@ import (
 	"github.com/charmbracelet/x/exp/teatest/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/wire"
 )
 
@@ -55,7 +57,19 @@ type crossFolder struct {
 
 func newCrossFolder(t *testing.T) *crossFolder {
 	t.Helper()
+	return newCrossFolderWith(t, nil)
+}
+
+// newCrossFolderWith is newCrossFolder with the variables of the cross view and of the
+// way into a repository changed by change (testenv.Vars of the test).
+func newCrossFolderWith(t *testing.T, change func(vars map[string]string)) *crossFolder {
+	t.Helper()
 	f := newFixture(t)
+	if change != nil {
+		vars := testenv.Vars(t)
+		change(vars)
+		f.env = env.Map(vars)
+	}
 	folder := filepath.Dir(f.repo.Dir)
 	web := filepath.Join(folder, "web")
 	if err := os.Mkdir(web, 0o755); err != nil {
