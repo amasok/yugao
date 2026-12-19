@@ -621,8 +621,11 @@ func (c *CrossModel) renderDash() string {
 	shown := dashShown(rows)
 	laneEmpty := ""
 	if d.sec == readmodel.DashApprovals && d.filters[d.sec].lane != "" {
-		if shown, _, hidden := c.laneCounts(all); shown == 0 {
+		switch shown, _, hidden := c.laneCounts(all); {
+		case shown == 0 && hidden > 0:
 			laneEmpty = tDashLaneEmpty.F(c.lang, c.laneWord(d.filters[d.sec].lane), hidden)
+		case shown == 0:
+			laneEmpty = tDashLaneNoneAll.F(c.lang, c.laneWord(d.filters[d.sec].lane))
 		}
 	}
 	if d.sec == readmodel.DashApprovals && len(rows) > 0 {

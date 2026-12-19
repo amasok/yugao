@@ -6,8 +6,6 @@ import "github.com/amasok/yugao/internal/i18n"
 // design-tui.md 7 章, approval-lane design-rename.md), kept here so that their pairs are
 // checked (archtest/texts_test.go).
 var (
-	TextBadLane = i18n.New("--lane の形が違います: %s (英数字で始まり、英数字と - _ . の 64 字まで)",
-		"--lane is not of the form: %s (a letter or digit first, then letters, digits and - _ . up to 64 characters)")
 	TextLaneTaken      = i18n.New("レーン %s の yugao tui はもう動いています (pid %d)", "a yugao tui of the lane %s runs already (pid %d)")
 	TextLaneTakenNoPID = i18n.New("レーン %s の yugao tui はもう動いています", "a yugao tui of the lane %s runs already")
 	TextNoSocket       = i18n.New("レーン %s の yugao tui の、外から開く口を作れません: %s",

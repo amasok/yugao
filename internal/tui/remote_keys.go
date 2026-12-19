@@ -27,12 +27,12 @@ func (c *CrossModel) remoteMark() string {
 	if c.arrived == nil || c.held(c.opt.Now()) == nil {
 		return ""
 	}
+	if c.inInput() {
+		return tRemoteMarkInput.In(c.lang)
+	}
 	if a := c.arrived; a.at.Approvals {
 		// ↪ 承認待ち (<lane>) (approval-lane design-ui.md 2.1).
 		return "↪ " + a.at.Typed
-	}
-	if c.inInput() {
-		return tRemoteMarkInput.In(c.lang)
 	}
 	return tRemoteMark.In(c.lang)
 }

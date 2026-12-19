@@ -128,9 +128,11 @@ var (
 	tDashLaneOnly4 = i18n.New("lane: は 4 承認待ちだけで使えます", "lane: works in section 4, the approvals, only")
 	// tDashLaneEmpty is section 4 with no approval of the lane (design-ui.md 1.3).
 	tDashLaneEmpty = i18n.New("  %s の承認待ちはありません ・ ほかに %d 件 (F で外す)", "  no approvals of %s, %d more (F: off)")
-	tDashPickLane  = i18n.New("レーン (1 つ)", "lane (one)")
-	tDashFilterOff = i18n.New("絞り込みを外しました", "the filter is off")
-	tDashTypeHelp  = i18n.New("repo: to: author: is: lane: (4 だけ) と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
+	// tDashLaneNoneAll is the same with no other approval either.
+	tDashLaneNoneAll = i18n.New("  %s の承認待ちはありません (F で外す)", "  no approvals of %s (F: off)")
+	tDashPickLane    = i18n.New("レーン (1 つ)", "lane (one)")
+	tDashFilterOff   = i18n.New("絞り込みを外しました", "the filter is off")
+	tDashTypeHelp    = i18n.New("repo: to: author: is: lane: (4 だけ) と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
 		"repo: to: author: is: lane: (4 only) and words of the title, number or branch (enter apply, esc cancel)")
 	tDashTypeBad = i18n.New("下線の語は分かりません。repo: to: author: is: lane: が使えます", "the underlined words are not known: repo: to: author: is: lane: can be used")
 	tDashTypeOn  = i18n.New("/ ", "/ ")

@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"context"
 	"reflect"
 	"strings"
 	"testing"
@@ -9,6 +10,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -228,6 +231,46 @@ func TestRemoteApprovalsLane(t *testing.T) {
 	if got := giveApprovals(c3, "", "cli"); got.state != remoteOpened ||
 		!reflect.DeepEqual(c3.dash.filters[readmodel.DashApprovals], dashFilter{repos: []string{"api"}}) {
 		t.Errorf("no lane: %+v %+v", got, c3.dash.filters[readmodel.DashApprovals])
+	}
+}
+
+// laneTheirs is a TheirsSyncer that records the lane StartTheirsOf was given.
+type laneTheirs struct {
+	Syncer
+	lanes []review.Lane
+}
+
+func (l *laneTheirs) TheirsSettings(context.Context) ([]string, []outbox.PushRun, error) {
+	return nil, nil, nil
+}
+
+func (l *laneTheirs) StartTheirsOf(_ context.Context, _ actor.Actor, lane review.Lane, _ int, _ string, _ *app.TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	l.lanes = append(l.lanes, lane)
+	return review.Change{}, readmodel.SyncResult{}, nil
+}
+
+// design.md 9 章 9: the cross view's lane reaches the screens it opens (watchEditor), and
+// starting the review of another person's PR there hands it to StartTheirsOf.
+func TestTheirsGetsTheCrossLane(t *testing.T) {
+	t.Parallel()
+	c, _, _ := remoteModel(t, func(o *CrossOptions) { o.Lane = "prj-a" })
+	opt := c.watchEditor(Options{})
+	if opt.Lane != "prj-a" {
+		t.Fatalf("the inner screen's lane = %q", opt.Lane)
+	}
+	if kept := c.watchEditor(Options{Lane: "own"}); kept.Lane != "own" {
+		t.Errorf("a lane given was replaced: %q", kept.Lane)
+	}
+	sy := &laneTheirs{}
+	opt.Sync = sy
+	m := &Model{ctx: context.Background(), opt: opt}
+	cmd := m.startTheirs(5, "PR #5", "")
+	if cmd == nil {
+		t.Fatalf("no command: %q", m.status)
+	}
+	cmd()
+	if len(sy.lanes) != 1 || sy.lanes[0] != "prj-a" {
+		t.Errorf("StartTheirsOf lanes = %v", sy.lanes)
 	}
 }
 
