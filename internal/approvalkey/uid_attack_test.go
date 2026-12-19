@@ -12,7 +12,7 @@ import (
 
 func TestUIDAgentSyncsRefusesAnotherOwner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", "agent-sync.json")
-	a := NewAgentSyncs(path)
+	a := NewAgentSyncs(path, NoRepo())
 	if a.uid != os.Getuid() {
 		t.Fatalf("uid = %d, want %d", a.uid, os.Getuid())
 	}
@@ -35,7 +35,7 @@ func TestUIDAgentSyncsRefusesAnotherOwner(t *testing.T) {
 
 func TestUIDOthersGateRefusesAnotherOwner(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", OthersReadFile)
-	g := NewOthersGate(path)
+	g := NewOthersGate(path, NoRepo())
 	if g.uid != os.Getuid() {
 		t.Fatalf("uid = %d, want %d", g.uid, os.Getuid())
 	}

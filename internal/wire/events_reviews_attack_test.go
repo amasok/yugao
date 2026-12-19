@@ -245,7 +245,7 @@ func TestAttackStatusEventsReviewsWaitThroughWire(t *testing.T) {
 	x := newReviewsFx(t)
 	state := x.state(t)
 	synctest.Test(t, func(t *testing.T) {
-		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile))
+		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 		if err := syncs.TakeN(approvalkey.AgentSyncsPerHour); err != nil {
 			t.Fatal(err)
 		}

@@ -12,6 +12,6 @@ import (
 // design-store.md 5 章). The server calls it at most once a minute.
 func AgentSeen(opts ...Option) func(now time.Time) error {
 	o := newOptions(opts)
-	g := approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.AgentSeenFile))
+	g := approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.AgentSeenFile), approvalkey.NoRepo())
 	return func(now time.Time) error { return approvalkey.MarkSeen(g, now) }
 }

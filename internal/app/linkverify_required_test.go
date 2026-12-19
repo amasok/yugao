@@ -100,3 +100,49 @@ func TestSafetyDependenciesAreRequired(t *testing.T) {
 		})
 	}
 }
+
+// A nil pointer in the interface is not given either (#128): before, mustHave let it
+// through and the check failed only when it was reached.
+func TestSafetyDependenciesTypedNilAreRequired(t *testing.T) {
+	t.Parallel()
+	var (
+		links  *fakeLinks
+		lock   *fakeLock
+		signer *fakeSigner
+	)
+	cases := map[string]func(){
+		"New with a nil verifier":     func() { New(nil, nil, nil, links) },
+		"NewSync with a nil verifier": func() { NewSync(nil, nil, nil, nil, links) },
+		"WithSigner with a nil signer": func() {
+			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithSigner(links)
+		},
+		"WithTheirs with a nil signer": func() {
+			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, links, &fakeLock{})
+		},
+		"WithTheirs with a nil lock": func() {
+			NewSync(nil, nil, nil, nil, NoLinkKey{}).WithTheirs(nil, nil, fakeLinks{}, lock)
+		},
+		"WithPRRefs with a nil lock": func() {
+			r, _ := New(nil, nil, nil, NoLinkKey{})
+			r.WithPRRefs(nil, lock)
+		},
+		"NewPublish with a nil lock":     func() { NewPublish(nil, nil, nil, nil, lock, &fakeSigner{}) },
+		"NewPublish with a nil signer":   func() { NewPublish(nil, nil, nil, nil, &fakeLock{}, signer) },
+		"NewFastForward with a nil lock": func() { NewFastForward(nil, nil, nil, nil, nil, nil, lock, "") },
+		"a nil func":                     func() { mustHave("F", "the hook", (func())(nil)) },
+	}
+	for name, f := range cases {
+		t.Run(name, func(t *testing.T) {
+			defer func() {
+				r := recover()
+				if s, _ := r.(string); !strings.Contains(s, "is a nil") {
+					t.Errorf("panic %v, want a nil one named", r)
+				}
+			}()
+			f()
+		})
+	}
+	// A value that is not a pointer, and a pointer that is not nil, are given.
+	mustHave("F", "the verifier", fakeLinks{})
+	mustHave("F", "the lock", &fakeLock{})
+}

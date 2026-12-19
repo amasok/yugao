@@ -50,9 +50,9 @@ func TestAttackFIFOAtEveryFile(t *testing.T) {
 			return err
 		}},
 		{"othersgate", func(dir string) error {
-			return NewOthersGate(filepath.Join(dir, "others-read.json")).Update(func(*OthersRecord) bool { return false })
+			return NewOthersGate(filepath.Join(dir, "others-read.json"), NoRepo()).Update(func(*OthersRecord) bool { return false })
 		}},
-		{"agentsync", func(dir string) error { return NewAgentSyncs(filepath.Join(dir, "agent-sync.json")).Check() }},
+		{"agentsync", func(dir string) error { return NewAgentSyncs(filepath.Join(dir, "agent-sync.json"), NoRepo()).Check() }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			dir := privDir(t)

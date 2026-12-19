@@ -58,11 +58,11 @@ func (r *ReadOnly) ApprovalCandidates(ctx context.Context, max int) (review.Appr
 
 func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.ApprovalCandidates, error) {
 	var out review.ApprovalCandidates
-	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, end, err := r.readTx(ctx)
 	if err != nil {
 		return out, err
 	}
-	defer tx.Rollback()
+	defer end()
 	var v int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return out, err

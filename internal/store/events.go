@@ -250,6 +250,6 @@ func (r *ReadOnly) Replaced() bool {
 // another connection (another process too) commits, so that a reader can poll it cheaply.
 func (r *ReadOnly) DataVersion(ctx context.Context) (int64, error) {
 	var v int64
-	err := r.conn.QueryRowContext(ctx, "PRAGMA data_version").Scan(&v)
+	err := r.c().QueryRowContext(ctx, "PRAGMA data_version").Scan(&v)
 	return v, openErr(err)
 }

@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"database/sql/driver"
 	"errors"
 	"os"
 	"strings"
+	"sync"
 	"time"
 
 	"modernc.org/sqlite"
@@ -20,7 +22,8 @@ import (
 // (openspec/changes/archive/2026-12-05-cross-repo-view design.md 5.1). It has no function that writes.
 type ReadOnly struct {
 	db   *sql.DB
-	conn *sql.Conn // the one connection, its length limit lowered
+	mu   sync.Mutex // guards conn, which renew replaces
+	conn *sql.Conn  // the one connection, its length limit lowered
 	path string
 	o    *opening    // how it was opened (the deadline of CrossSummary)
 	fi   os.FileInfo // the file opened (Replaced); nil when it could not be told
@@ -55,32 +58,88 @@ func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*Re
 	fi, _ := os.Stat(p.path)
 	db := openChecked(p, "mode=ro", "_pragma=query_only(1)", "_pragma=trusted_schema(0)", "_pragma=busy_timeout(500)")
 	db.SetMaxOpenConns(1)
-	conn, err := db.Conn(ctx)
+	conn, err := limitedConn(ctx, db)
 	if err != nil {
 		db.Close()
-		return nil, openErr(err)
-	}
-	// No longer values, and no other database attached (ATTACH would make its file).
-	for _, l := range []struct{ id, v int }{{sqlite3.SQLITE_LIMIT_LENGTH, maxValueLength}, {sqlite3.SQLITE_LIMIT_ATTACHED, 0}} {
-		if _, err := sqlite.Limit(conn, l.id, l.v); err != nil {
-			conn.Close()
-			db.Close()
-			return nil, err
-		}
+		return nil, err
 	}
 	return &ReadOnly{db: db, conn: conn, path: p.path, o: o, fi: fi}, nil
 }
 
+// limitedConn is the one connection of db: no longer values, and no other database
+// attached (ATTACH would make its file).
+func limitedConn(ctx context.Context, db *sql.DB) (*sql.Conn, error) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		return nil, openErr(err)
+	}
+	for _, l := range []struct{ id, v int }{{sqlite3.SQLITE_LIMIT_LENGTH, maxValueLength}, {sqlite3.SQLITE_LIMIT_ATTACHED, 0}} {
+		if _, err := sqlite.Limit(conn, l.id, l.v); err != nil {
+			conn.Close()
+			return nil, err
+		}
+	}
+	return conn, nil
+}
+
+// c is the connection now.
+func (r *ReadOnly) c() *sql.Conn {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.conn
+}
+
+// readTx begins a read transaction on the connection, for queries run with ctx (#151).
+// A transaction begun with a context is rolled back on database/sql's own goroutine when
+// the context ends: a reading cut by its deadline could return before that rollback, and
+// the next reading on the connection found it still in the transaction ("cannot start a
+// transaction within a transaction"). So the transaction is begun on ctx without its end
+// (a context already ended begins none), the queries in it take ctx and are cut by it,
+// and end, which the reading defers, rolls it back itself before the reading returns. A
+// rollback that fails may leave the connection in the transaction: it is dropped
+// (renew).
+func (r *ReadOnly) readTx(ctx context.Context) (tx *sql.Tx, end func(), err error) {
+	if err := ctx.Err(); err != nil {
+		return nil, nil, err
+	}
+	tx, err = r.c().BeginTx(context.WithoutCancel(ctx), &sql.TxOptions{ReadOnly: true})
+	if err != nil {
+		return nil, nil, err
+	}
+	return tx, func() {
+		if err := tx.Rollback(); err != nil && !errors.Is(err, sql.ErrTxDone) {
+			r.renew()
+		}
+	}, nil
+}
+
+// renew drops the connection and takes a new one: driver.ErrBadConn closes it instead of
+// putting it back in the pool (closing waits for what still uses it), so that a
+// connection a failed rollback left in a transaction is not used again. The new
+// connection is checked as every connection is (safeConnector: the same file). When none
+// can be had, the old one stays closed and every reading fails (sql.ErrConnDone) until
+// the store is opened again.
+func (r *ReadOnly) renew() {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_ = r.conn.Raw(func(any) error { return driver.ErrBadConn })
+	ctx, cancel := context.WithTimeout(context.Background(), CrossTimeout)
+	defer cancel()
+	if conn, err := limitedConn(ctx, r.db); err == nil {
+		r.conn = conn
+	}
+}
+
 // Close closes the store.
 func (r *ReadOnly) Close() error {
-	r.conn.Close()
+	r.c().Close()
 	return r.db.Close()
 }
 
 // Version is the store's version (PRAGMA user_version).
 func (r *ReadOnly) Version(ctx context.Context) (int, error) {
 	var v int
-	err := r.conn.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
+	err := r.c().QueryRowContext(ctx, "PRAGMA user_version").Scan(&v)
 	return v, openErr(err)
 }
 
@@ -90,11 +149,11 @@ func (r *ReadOnly) Version(ctx context.Context) (int, error) {
 // triggers, then fn with the reading functions only. A value longer than the connection
 // reads is ErrTooBigValue.
 func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
-	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, end, err := r.readTx(ctx)
 	if err != nil {
 		return openErr(err)
 	}
-	defer tx.Rollback()
+	defer end()
 	var v int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return openErr(err)
@@ -157,11 +216,11 @@ func (r *ReadOnly) CrossSummary(ctx context.Context, heads ...string) (review.Cr
 
 func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.CrossSummary, error) {
 	var out review.CrossSummary
-	tx, err := r.conn.BeginTx(ctx, &sql.TxOptions{ReadOnly: true})
+	tx, end, err := r.readTx(ctx)
 	if err != nil {
 		return out, err
 	}
-	defer tx.Rollback()
+	defer end()
 	var v int
 	if err := tx.QueryRowContext(ctx, "PRAGMA user_version").Scan(&v); err != nil {
 		return out, err

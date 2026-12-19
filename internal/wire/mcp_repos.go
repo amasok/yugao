@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
@@ -658,9 +659,9 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 	name := termsafe.Visible(entryName(e))
 	one := oneRepo{name: name, common: f.Common, scope: func(context.Context) string { return scope }, fixed: true}
 	st := app.NewStatus(readmodel.StatusRepo, one, one, app.SystemClock{})
-	inside := []string{e.Path, f.Common.String()}
-	st.WithReviews(countedReviews(m.o, fixedRegistration{name: name, github: e.GitHub}, othersGateOf(m.o, inside...),
-		func() ([]string, error) { return inside, nil }))
+	inside := []approvalkey.Inside{{Top: e.Path, Common: f.Common.String()}}
+	st.WithReviews(countedReviews(m.o, fixedRegistration{name: name, github: e.GitHub}, othersGateOf(m.o, inside),
+		func() ([]approvalkey.Inside, error) { return inside, nil }))
 	reg := m.o.registry()
 	reads := &app.PlannedReads{}
 	st.WithPlanned(app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {

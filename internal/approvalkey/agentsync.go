@@ -47,9 +47,10 @@ type AgentSyncs struct {
 	now    func() time.Time
 }
 
-// NewAgentSyncs is the count kept at path.
-func NewAgentSyncs(path string, inside ...string) *AgentSyncs {
-	k := newKey(path, inside...) // the same checks of where it is
+// NewAgentSyncs is the count kept at path, which must not be inside any of the
+// repositories in (NoRepo for none; nil and a repository without its git folder panic).
+func NewAgentSyncs(path string, in []Inside) *AgentSyncs {
+	k := newKey(path, insideDirs("NewAgentSyncs", in)...) // the same checks of where it is
 	return &AgentSyncs{path: k.path, inside: k.inside, uid: k.uid, now: time.Now}
 }
 

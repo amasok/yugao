@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"reflect"
 	"strconv"
 	"strings"
 	"time"
@@ -376,10 +377,18 @@ func newDeps(store Store, git Git, clock Clock) deps {
 }
 
 // mustHave stops at a dependency the safety rests on that was not given (a wiring
-// mistake): without it a check would be skipped silently (#130).
+// mistake): without it a check would be skipped silently (#130). A nil pointer (map,
+// func, ...) held by the interface is not given either (#128): its methods would fail
+// only when the check is reached.
 func mustHave(fn, what string, v any) {
 	if v == nil {
 		panic("app." + fn + ": " + what + " is nil")
+	}
+	switch rv := reflect.ValueOf(v); rv.Kind() {
+	case reflect.Pointer, reflect.Map, reflect.Slice, reflect.Func, reflect.Chan, reflect.Interface, reflect.UnsafePointer:
+		if rv.IsNil() {
+			panic("app." + fn + ": " + what + " is a nil " + rv.Type().String())
+		}
 	}
 }
 

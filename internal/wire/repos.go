@@ -70,7 +70,7 @@ func OpenRepos(_ context.Context, opts ...Option) (*ReposServices, error) {
 	o := newOptions(opts)
 	reg := o.registry()
 	book := workspace.NewBook(reg, nil)
-	insideFn := func() ([]string, error) { return registryInside(book) }
+	insideFn := func() ([]approvalkey.Inside, error) { return registryInside(book) }
 	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
 	counted := ghsync.NewImporter(ghsync.ImportWith(o.newClient()), ghsync.ImportWithBeforeQuery(func(context.Context) error {
 		a, err := syncs()
@@ -106,7 +106,7 @@ func (g reposGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool
 		return err
 	}
 	path := filepath.Join(stateDirOf(g.o), approvalkey.ReposReadFile)
-	return othersGate{approvalkey.NewOthersGate(path, inside...)}.Update(ctx, fn)
+	return othersGate{approvalkey.NewOthersGate(path, inside)}.Update(ctx, fn)
 }
 
 // shown is p with the user's home folder as ~ (for the user's terminal only).

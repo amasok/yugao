@@ -616,7 +616,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		}
 
 		// Pre-consume 28 of 30 queries so only 2 remain.
-		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile))
+		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 		for range approvalkey.AgentSyncsPerHour - 2 {
 			if err := syncs.Take(); err != nil {
 				t.Fatal(err)
@@ -648,7 +648,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if got := len(fake.Queries()); got != 0 {
 			t.Errorf("queries = %d, want 0 (the reading does not fit)", got)
 		}
-		if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(2); err != nil {
+		if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo()).CheckN(2); err != nil {
 			t.Errorf("the 2 queries left were used: %v", err)
 		}
 
@@ -730,10 +730,10 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 			if want := []string{"o21", "o22", "o23", "o24", "o25"}; !slices.Equal(cut, want) {
 				t.Errorf("owners cut = %v, want %v (notes %+v)", cut, want, st.Reviews.Notes)
 			}
-			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(1); err != nil {
+			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo()).CheckN(1); err != nil {
 				t.Errorf("29 queries should leave one: %v", err)
 			}
-			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile)).CheckN(2); err == nil {
+			if err := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo()).CheckN(2); err == nil {
 				t.Errorf("more than 29 queries left after the reading")
 			}
 		}
@@ -748,7 +748,7 @@ func TestAttackStatusReviews100vs101CapAndQueryCounting(t *testing.T) {
 		if err := reg.Add(workspace.Entry{GitHub: "octo/r-01"}, false); err != nil {
 			t.Fatal(err)
 		}
-		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile))
+		syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 		for range approvalkey.AgentSyncsPerHour {
 			if err := syncs.Take(); err != nil {
 				t.Fatal(err)
