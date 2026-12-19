@@ -188,6 +188,8 @@
     if (push) history.pushState({ lane: l }, "", lanePathOf(l));
     lane = l;
     picked.clear();
+    // A screen open of another lane is closed: what is shown is what may be chosen.
+    if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }
     if (pending && !approving) giveUp(pending);
     if (!approving) pending = null;
     if ($("confirm").open) $("confirm").close();
@@ -202,11 +204,15 @@
     return parseWebPath(p) ? p : null;
   }
 
-  // closeDetail closes the screen, back to the list it was opened from (its lane).
-  function closeDetail() {
+  // closeDetail closes the screen, back to the list it was opened from (its lane): a new
+  // entry of the history when the user closed it, else (the screen gone while the list
+  // was read again, maybe from a back or forward) in place of the screen's.
+  function closeDetail(byUser) {
     $("detail").hidden = true;
     current = null;
-    if (parseWebPath(location.pathname)) history.pushState({ lane: lane }, "", lanePathOf(lane));
+    if (!parseWebPath(location.pathname)) return;
+    if (byUser) history.pushState({ lane: lane }, "", lanePathOf(lane));
+    else history.replaceState({ lane: lane }, "", lanePathOf(lane));
   }
 
   async function openSection(scope) {
@@ -234,7 +240,7 @@
     for (const sc of screens) {
       if (knownRev.has(sc.id) && knownRev.get(sc.id) !== sc.rev) {
         opened.delete(sc.id);
-        if (current && current.id === sc.id) closeDetail();
+        if (current && current.id === sc.id) closeDetail(false);
         for (const [c, id] of Array.from(picked)) if (id === sc.id) picked.delete(c);
       }
       knownRev.set(sc.id, sc.rev);
@@ -277,7 +283,7 @@
       const why = sc.screen.opens ? (sc.why_not_web || []) : (sc.screen.why_not || []);
       li.appendChild(el("span", why.length ? why.join(" / ") : summary(sc), why.length ? "why" : ""));
       if (sc.approval_fp) li.appendChild(el("span", "fp " + sc.approval_fp, "fp"));
-      if (sc.screen.opens) li.addEventListener("click", () => show(sc));
+      if (sc.screen.opens) li.addEventListener("click", () => show(sc, true));
       (sc.web_approvable ? ok : tui).appendChild(li);
     }
     $("ok-title").textContent = "承認できるもの " + nOK + " 件";
@@ -346,7 +352,7 @@
           li.appendChild(button("戻す", () => exclude(g, it, false)));
         }
         const sc = screenOf(it.screen_id);
-        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc)));
+        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc, true)));
         ul.appendChild(li);
       }
       d.appendChild(ul);
@@ -445,7 +451,7 @@
       (stateWords[it.state] || it.state)));
     if (g.rationale) band.appendChild(rationaleBox(g, true));
     if (sc.group_id) {
-      band.appendChild(button("組から承認する (一覧へ)", () => { closeDetail(); $("groups-box").scrollIntoView(); }));
+      band.appendChild(button("組から承認する (一覧へ)", () => { closeDetail(true); $("groups-box").scrollIntoView(); }));
     }
   }
 
@@ -699,12 +705,14 @@
     return box;
   }
 
-  function show(sc) {
+  // show draws sc's screen; pressed (byUser) from the list, the path becomes the screen's
+  // own, the list it came from kept in history.state (design-ui.md 3.1). Drawn again (a
+  // pick, the list read again, an approval) it leaves the path as it is.
+  function show(sc, byUser) {
     current = sc;
     opened.add(sc.id);
-    // The screen's own path, the list it came from kept in history.state (design-ui.md 3.1).
     const own = screenPath(sc);
-    if (own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
+    if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
     const s = sc.screen;
     // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
     $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
@@ -720,7 +728,7 @@
       for (const w of s.warnings || []) dl(d, "注意", w);
       body.appendChild(d);
       const box = $("detail-pick");
-      box.disabled = !sc.web_approvable || !!sc.group_id;
+      box.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
       box.checked = picked.get(pickKey(sc)) === sc.id;
       $("detail").hidden = false;
       reloadOthers();
@@ -788,7 +796,7 @@
     if (s.choices) body.appendChild(picksBox(sc));
     body.appendChild(d);
     const pickBox = $("detail-pick");
-    pickBox.disabled = !sc.web_approvable || !!sc.group_id;
+    pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
     pickBox.checked = picked.get(pickKey(sc)) === sc.id;
     $("detail").hidden = false;
     reloadOthers();
@@ -809,7 +817,7 @@
       if (current) {
         const n = screens.find((x) => x.id === current.id);
         if (n) show(n);
-        else closeDetail();
+        else closeDetail(false);
       }
       status("");
       await toTarget(data);
@@ -830,8 +838,19 @@
       }
     }
     const sc = screens.find((x) => (!data.cross || same(x.scope, target.scope)) && x.change === target.change);
-    if (sc && sc.screen.opens) show(sc);
+    if (sc && sc.screen.opens) showOwn(sc);
     else if (!sc) status("その画面は一覧にありません (承認したか、閉じた変更です)", true);
+  }
+
+  // showOwn draws the screen of the page's own /c/ path. The list it came from may now be
+  // of another lane than the screen (its lane changed since): then the list is all.
+  function showOwn(sc) {
+    if (!laneOK(sc.lane)) {
+      lane = null;
+      history.replaceState({ lane: null }, "", location.pathname);
+      reloadOthers();
+    }
+    show(sc, false);
   }
 
   let pending = null;
@@ -978,7 +997,7 @@
     // Esc closes the dialog without the button.
     $("confirm").addEventListener("cancel", () => { giveUp(pending); pending = null; });
     $("confirm-ok").addEventListener("click", finish);
-    $("detail-close").addEventListener("click", closeDetail);
+    $("detail-close").addEventListener("click", () => closeDetail(true));
     $("lane-select").addEventListener("change", (ev) => {
       const v = ev.target.value;
       setLane(v === "*" ? null : v === "-" ? "" : v.startsWith("l:") ? v.slice(2) : lane, true);
@@ -991,7 +1010,7 @@
       const fromPath = parseLanePath(location.pathname);
       setLane(t ? stateLane(ev.state) : fromPath !== null ? fromPath : stateLane(ev.state) === "" ? "" : null, false);
       const sc = t ? screens.find((x) => same(x.scope, t.scope) && x.change === t.change) : null;
-      if (sc && sc.screen.opens) show(sc);
+      if (sc && sc.screen.opens) showOwn(sc);
       else { $("detail").hidden = true; current = null; }
     });
     $("detail-pick").addEventListener("change", (ev) => { if (current) pick(current, ev.target.checked); });

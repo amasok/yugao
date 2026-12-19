@@ -90,6 +90,11 @@ func TestPageNarrowsByLane(t *testing.T) {
 		"picked.clear();", "giveUp(pending)", `$("confirm").close()`,
 		`history.pushState({ lane: l }, "", lanePathOf(l))`, `history.pushState({ lane: lane }, "", own)`,
 		`addEventListener("popstate"`,
+		// A screen of another lane is not chosen, and one open is closed when the lane
+		// changes; a screen is pushed to the history only when pressed.
+		`pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);`,
+		`if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }`,
+		`if (byUser && own && location.pathname !== own)`, `show(sc, true)`, `history.replaceState(`,
 		`el("span", sc.lane, "lane")`, `"  レーン " + sc.lane`, `(g.lane ? g.lane + "  " : "")`,
 	} {
 		if !strings.Contains(js, want) {
