@@ -39,17 +39,21 @@ func TestAttackListTextShowsTheLaneTag(t *testing.T) {
 		t.Errorf("a lane not of its form shows:\n%q", out)
 	}
 	// The screen's column starts at the same place on every line.
-	col := -1
+	col, n := -1, 0
 	for _, ln := range strings.Split(out, "\n") {
-		i := strings.Index(ln, "publish_pr")
+		i := strings.Index(ln, "title chg_")
 		if i < 0 {
 			continue
 		}
+		n++
 		if col == -1 {
 			col = i
 		} else if i != col {
 			t.Errorf("columns are not aligned (%d vs %d):\n%s", i, col, out)
 		}
+	}
+	if n != 4 {
+		t.Errorf("%d item lines:\n%s", n, out)
 	}
 	if plain := listText(laneItem("chg_a", ""), laneItem("chg_b", "")); strings.Contains(plain, "[") {
 		t.Errorf("a tag with no lane:\n%s", plain)
