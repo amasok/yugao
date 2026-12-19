@@ -274,11 +274,11 @@ func TestPreviewStaysResponsive(t *testing.T) {
 	start := time.Now()
 	r.key("m")
 	r.waitFor("原文で出します")
-	if d := time.Since(start); d > 2*time.Second {
+	if d := time.Since(start); d > slow(2*time.Second) {
 		t.Errorf("m took %v", d)
 	}
 	r.key("m", "G")
-	r.waitUntil("moved", 3*time.Second, func(s string) bool { return strings.Contains(s, "cell") })
+	r.waitUntil("moved", slow(3*time.Second), func(s string) bool { return strings.Contains(s, "cell") })
 	r.key("q")
 	r.waitFor("docs/d.md (1/1)")
 }

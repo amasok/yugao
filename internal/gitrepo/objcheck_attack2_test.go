@@ -399,6 +399,7 @@ func TestAttackCheckLimitsBoundary(t *testing.T) {
 		t.Errorf("Diff at exactly %d objects = %v", n, err)
 	}
 	checkObjects = n - 1
+	checkedStores.forget(o.repo.common) // checked anew, not the copy kept (#179)
 	if _, err := o.repo.Diff(ctx, o.base, o.head); !errors.Is(err, ErrCheckTooLarge) {
 		t.Errorf("Diff at %d objects = %v, want ErrCheckTooLarge", n-1, err)
 	}

@@ -138,12 +138,12 @@ func start(t *testing.T, opt Options) *run {
 	t.Cleanup(func() {
 		_ = tm.Quit()
 		cancel()
-		tm.WaitFinished(t, teatest.WithFinalTimeout(10*time.Second))
+		tm.WaitFinished(t, teatest.WithFinalTimeout(slow(10*time.Second)))
 		done := make(chan struct{})
 		go func() { p.cmds.Wait(); close(done) }()
 		select {
 		case <-done:
-		case <-time.After(10 * time.Second):
+		case <-time.After(slow(10 * time.Second)):
 			t.Error("the model's commands did not finish after the program quit")
 		}
 	})
@@ -157,8 +157,10 @@ func (r *run) raw() string    { return r.p.raw.Load().(string) }
 // bounds how long a failing test takes: a screen that shows comes back at once, so the
 // wait is long enough for a machine busy with other tests (-race, another go test) to
 // run the model's commands (git, the store) slowly (#43 item 15). A test that checks how
-// soon something shows counts the TUI's polls of data_version (shownSoon).
-const screenWait = 20 * time.Second
+// soon something shows counts the TUI's polls of data_version (shownSoon). Under -race it
+// is raceSlow times longer: the whole package under -race with other packages beside it
+// made a screen wait more than 20 seconds (#202).
+const screenWait = 20 * time.Second * raceSlow
 
 // waitFor waits until the screen has want, or fails.
 func (r *run) waitFor(want string) {

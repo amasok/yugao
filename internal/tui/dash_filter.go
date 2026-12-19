@@ -126,6 +126,9 @@ var (
 	tDashLaneBad    = i18n.New("lane: は英数字で始まる 64 字までのレーンか - (レーンなし)",
 		"lane: takes a lane (a letter or digit first, up to 64 characters) or - (no lane)")
 	tDashLaneOnly4 = i18n.New("lane: は 4 承認待ちだけで使えます", "lane: works in section 4, the approvals, only")
+	// tDashLaneTwice is a second lane: (#224).
+	tDashLaneTwice = i18n.New("lane: は 1 つだけ使えます (下線の lane: を消してください)",
+		"lane: can be used once only (take the underlined lane: off)")
 	// tDashLaneEmpty is section 4 with no approval of the lane (design-ui.md 1.3).
 	tDashLaneEmpty = i18n.New("  %s の承認待ちはありません ・ ほかに %d 件 (F で外す)", "  no approvals of %s, %d more (F: off)")
 	// tDashLaneNoneAll is the same with no other approval either.
@@ -457,8 +460,9 @@ func (c *CrossModel) parseFilter(s string) (dashFilter, []int) {
 				f.is = append(f.is, v)
 			}
 		case "lane":
-			// Section 4 only, one lane, its case kept (design-ui.md 1.1).
-			if c.dash == nil || c.dash.sec != readmodel.DashApprovals || !laneOK(val) {
+			// Section 4 only, one lane, its case kept (design-ui.md 1.1): a second lane:
+			// is not known (#224), not taken over the first in silence.
+			if c.dash == nil || c.dash.sec != readmodel.DashApprovals || !laneOK(val) || f.lane != "" {
 				good = false
 			} else {
 				f.lane = val
@@ -514,9 +518,12 @@ func (c *CrossModel) badWordsText(input string, bad []int) string {
 		if i >= len(words) {
 			continue
 		}
-		if key, _, ok := strings.Cut(words[i], ":"); ok && strings.EqualFold(key, "lane") {
+		if key, val, ok := strings.Cut(words[i], ":"); ok && strings.EqualFold(key, "lane") {
 			if c.dash.sec != readmodel.DashApprovals {
 				return tDashLaneOnly4.In(c.lang)
+			}
+			if laneOK(val) { // (a lane of the right form: refused for coming after another)
+				return tDashLaneTwice.In(c.lang)
 			}
 			return tDashLaneBad.In(c.lang)
 		}

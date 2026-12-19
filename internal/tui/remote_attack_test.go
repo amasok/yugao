@@ -274,7 +274,7 @@ func TestAttackRemoteDeliverConcurrent(t *testing.T) {
 	go func() { wg.Wait(); close(done) }()
 	select {
 	case <-done:
-	case <-time.After(10 * time.Second):
+	case <-time.After(slow(10 * time.Second)):
 		t.Fatal("a Deliver hung")
 	}
 	close(stop)
@@ -303,7 +303,7 @@ func TestAttackRemoteLateReply(t *testing.T) {
 	}()
 	select {
 	case <-done:
-	case <-time.After(5 * time.Second):
+	case <-time.After(slow(5 * time.Second)):
 		t.Fatal("the view blocked on a reply nobody waits for")
 	}
 	if c.movedAt.IsZero() {

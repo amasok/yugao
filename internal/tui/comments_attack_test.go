@@ -120,7 +120,7 @@ func TestAttackComments2000(t *testing.T) {
 			checkScreen(t, m, "by time")
 			typ(m, "f", "f", "f")
 			checkScreen(t, m, "filtered")
-			if d := time.Since(start); d > 20*time.Second {
+			if d := time.Since(start); d > slow(20*time.Second) {
 				t.Errorf("took %v", d)
 			}
 		})

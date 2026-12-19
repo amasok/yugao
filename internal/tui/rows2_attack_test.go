@@ -158,7 +158,7 @@ func TestAttackListRowsFilter(t *testing.T) {
 func TestAttackDashRowsEverySize(t *testing.T) {
 	t.Parallel()
 	for _, w := range []int{20, 40, 80, 120, 200} {
-		for h := 8; h <= 36; h += 1 {
+		for _, h := range raceThin(ints(8, 36)) {
 			c := dashModel(t, w, h)
 			var prs []readmodel.OtherPR
 			for i := 0; i < 14; i++ {

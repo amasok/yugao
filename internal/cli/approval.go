@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -167,7 +168,7 @@ version 1, without the edit_pr items (counted in hidden).`,
 			if asJSON {
 				return writeJSON(cmd, list)
 			}
-			writeApprovalList(out(cmd), Lang(cmd), list)
+			writeApprovalList(out(cmd), Lang(cmd), list, LaneOf(cmd))
 			return nil
 		},
 	}
@@ -183,6 +184,7 @@ var (
 	tListNone       = i18n.New("承認待ちはありません (登録 %d 件)", "nothing awaits approval (%d registered)")
 	tListHeadRepo   = i18n.New("承認待ち %d 件・開けないもの %d 件 (git と GitHub は開くときに確かめます)", "%d awaiting approval, %d that do not open (git and GitHub are checked when a screen opens)")
 	tListNoneRepo   = i18n.New("承認待ちはありません", "nothing awaits approval")
+	tListLane       = i18n.New("レーン %s で絞っています (--lane)", "narrowed to lane %s (--lane)")
 	tListThisRepo   = i18n.New("このリポジトリ", "this repository")
 	tListBare       = i18n.New("(bare)", "(bare)")
 	tListRepoMore   = i18n.New("(ほかに %d 変更を読んでいません)", "(%d more changes not read)")
@@ -232,9 +234,14 @@ func listScreenName(l i18n.Lang, kind string) string {
 
 // writeApprovalList writes list as short lines (design-output.md 4 章): by repository,
 // those with items only, then the registrations not read.
-func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList) {
+// lane is the --lane narrowing it ("" none), said on its own line even with nothing
+// listed (#224), so an empty list narrowed is not read as an empty list.
+func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList, lane review.Lane) {
 	if list.Note != "" {
 		fmt.Fprintln(w, oneLine(list.Note))
+	}
+	if lane != "" && review.ValidLane(string(lane)) {
+		fmt.Fprintln(w, tListLane.F(l, string(lane)))
 	}
 	awaiting, blocked := 0, 0
 	for _, it := range list.Approvals {
@@ -448,6 +455,10 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 	}
 	c := a.Change
 	head := fmt.Sprintf("%s → %s", c.Head, c.Base)
+	if a.Lane != "" {
+		// The change's lane first (#221), as approval list and the TUI put it (#224).
+		head = tShowLane.F(l, a.Lane) + "  " + head
+	}
 	for _, s := range a.Screens {
 		if s.Opens && s.Repo != "" {
 			head += fmt.Sprintf(" (%s)", s.Repo)
@@ -456,9 +467,6 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 	}
 	if c.PRNumber > 0 {
 		head += fmt.Sprintf("  PR #%d", c.PRNumber)
-	}
-	if a.Lane != "" {
-		head += "  " + tShowLane.F(l, a.Lane) // the change's lane (#221)
 	}
 	fmt.Fprintln(w, head)
 	fmt.Fprintln(w)

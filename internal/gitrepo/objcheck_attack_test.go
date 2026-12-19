@@ -15,8 +15,21 @@ import (
 )
 
 // forgeLoose puts content under oid's loose object in the repository at gitDir, as a
-// sandbox that can write .git could: git reads it without checking its hash.
+// sandbox that can write .git could: git reads it without checking its hash. The checked
+// copies kept for the repository are let go (#179), so that what is read next is checked
+// anew, as a new process would.
 func forgeLoose(t *testing.T, gitDir, oid, typ, content string) {
+	t.Helper()
+	forgeLooseKept(t, gitDir, oid, typ, content)
+	common, err := filepath.EvalSymlinks(gitDir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkedStores.forget(common)
+}
+
+// forgeLooseKept is forgeLoose leaving the checked copies kept.
+func forgeLooseKept(t *testing.T, gitDir, oid, typ, content string) {
 	t.Helper()
 	p := filepath.Join(gitDir, "objects", oid[:2], oid[2:])
 	if _, err := os.Stat(p); err != nil {

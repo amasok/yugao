@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"testing"
 	"time"
 	"unicode/utf8"
 
@@ -229,8 +230,24 @@ type Cross struct {
 	// place of a store, and SQLite then waits in open or read for ever): another is not
 	// begun while it is so.
 	hung map[string]bool
-	// peekMax and syncMax bound the wait for one reading and one change's sync.
-	peekMax, syncMax time.Duration
+	// peekMax and syncMax bound the wait for one reading and one change's sync, othersMax
+	// one reading of the others' pull requests.
+	peekMax, syncMax, othersMax time.Duration
+}
+
+// WithWaitsForTests makes c's waits for a reading, a change's sync and the others' pull
+// requests n times longer: for the tests that run under -race beside other packages, where
+// a store or the fake GitHub answers several times slower (#202). It panics outside the
+// tests.
+func (c *Cross) WithWaitsForTests(n int) *Cross {
+	if !testing.Testing() {
+		panic("app: WithWaitsForTests outside the tests")
+	}
+	d := time.Duration(max(n, 1))
+	c.mu.Lock()
+	c.peekMax, c.syncMax, c.othersMax = crossPeekWait*d, crossSyncWait*d, othersTimeout*d
+	c.mu.Unlock()
+	return c
 }
 
 // The waits for a port that does not come back (a store a FIFO was put in place of).
@@ -245,7 +262,8 @@ func NewCross(reg Registry, peeker Peeker, others OthersPRs, syncers Syncers, cl
 	return &Cross{reg: reg, peeker: peeker, others: others, syncers: syncers, clock: clock, gate: NewGitHubGate(),
 		othersReadAt: map[string]time.Time{}, othersParts: map[string]othersPart{},
 		last: map[string]readmodel.CrossRepo{}, peeking: map[string]bool{}, tried: map[string]time.Time{},
-		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait}
+		notes: map[string]readmodel.CrossSyncNote{}, hung: map[string]bool{}, peekMax: crossPeekWait, syncMax: crossSyncWait,
+		othersMax: othersTimeout}
 }
 
 // Registration is the registration.
@@ -532,7 +550,7 @@ func (c *Cross) othersRead(ctx context.Context, tryOrg bool) (readmodel.Others, 
 	if len(repos) == 0 {
 		return out, nil
 	}
-	ctx, cancel := context.WithTimeout(ctx, othersTimeout)
+	ctx, cancel := context.WithTimeout(ctx, c.othersMax)
 	defer cancel()
 	round := c.round(repos)
 	read, rate, err := c.others.Read(ctx, round, withOrg)
