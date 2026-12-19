@@ -26,6 +26,21 @@
   // readmodel.ParseWebPath cuts it, from the escaped path.
   const target = parseWebPath(location.pathname);
   let targetShown = false;
+  // The lane the list is narrowed to (#221, openspec/changes/archive/2026-12-19-approval-lane design-ui.md
+  // 3.1): null for all, "" for those with no lane (the page's own, with no path), else a
+  // lane. Read from the path /l/<lane>; on a screen's /c/ path, from the list it was
+  // opened from (history.state; none when the screen was opened directly: all). A lane is
+  // checked as the server's review.ValidLane checks it and drawn by textContent only.
+  const laneRE = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
+  function validLane(s) { return typeof s === "string" && laneRE.test(s); }
+  function parseLanePath(p) { const m = /^\/l\/(.*)$/.exec(p || ""); return m && validLane(m[1]) ? m[1] : null; }
+  function stateLane(st) {
+    if (!st || typeof st !== "object") return null;
+    return st.lane === "" || validLane(st.lane) ? st.lane : null;
+  }
+  function lanePathOf(l) { return l ? "/l/" + l : "/"; }
+  let lane = target ? stateLane(history.state) : parseLanePath(location.pathname);
+  function laneOK(l) { return lane === null || (l || "") === lane; }
 
   function parseWebPath(p) {
     const m = /^\/c\/([A-Za-z0-9][A-Za-z0-9-]{0,38})%2F([A-Za-z0-9._-]{1,100})\/(chg_[0-9A-HJKMNP-TV-Z]{26})$/.exec(p || "");
@@ -109,6 +124,10 @@
         li.appendChild(el("span", "⊘ " + sec.scope));
         li.appendChild(el("span", "承認待ち " + sec.approvals));
         li.appendChild(el("span", sec.reason || "開けません", "why"));
+      } else if (sec.open && lane !== null && !shownIn(sec.scope)) {
+        // Narrowed to nothing in this section: folded to one line (design-ui.md 3.1).
+        li.className = "off";
+        li.appendChild(el("span", "(" + sec.scope + " は、この絞りでは 0 件です)"));
       } else if (sec.open) {
         li.appendChild(el("span", "▼ " + sec.scope));
         li.appendChild(el("span", "承認待ち " + sec.approvals));
@@ -126,6 +145,76 @@
     $("sections-more").textContent = tail.join("・");
   }
 
+  // shownIn reports whether the narrowing leaves a screen or a group of the section scope.
+  function shownIn(scope) {
+    return screens.some((s) => same(s.scope, scope) && laneOK(s.lane)) || groups.some((g) => same(g.scope, scope) && laneOK(g.lane));
+  }
+
+  // renderLane draws the choice of the lane (when a screen or a group has one, or the list
+  // is narrowed) with each lane's count, and, when narrowed, the band: the lane, how many
+  // are shown and how many are not, and the way back to all (design-ui.md 3.1).
+  function renderLane() {
+    const counts = new Map();
+    let none = 0;
+    for (const s of screens) {
+      if (s.lane) counts.set(s.lane, (counts.get(s.lane) || 0) + 1);
+      else none++;
+    }
+    for (const g of groups) if (g.lane && !counts.has(g.lane)) counts.set(g.lane, 0);
+    if (lane && !counts.has(lane)) counts.set(lane, 0);
+    const box = $("lane-box");
+    box.hidden = counts.size === 0 && lane === null;
+    if (box.hidden) return;
+    const shown = screens.filter((s) => laneOK(s.lane)).length;
+    const band = $("lane-band");
+    band.hidden = lane === null;
+    band.textContent = lane === null ? "" : (lane === "" ? "レーンのない件で絞っています" : "レーン " + lane + " で絞っています") +
+      " (" + shown + " 件) ・ ほかに " + (screens.length - shown) + " 件";
+    const sel = $("lane-select");
+    clear(sel);
+    const opt = (text, value, on) => { const o = el("option", text); o.value = value; o.selected = on; sel.appendChild(o); };
+    opt("(全部) " + screens.length + " 件", "*", lane === null);
+    for (const l of Array.from(counts.keys()).sort()) opt(l + "  " + counts.get(l) + " 件", "l:" + l, lane === l);
+    opt("(レーンなし) " + none + " 件", "-", lane === "");
+    $("lane-all").hidden = lane === null;
+  }
+
+  // setLane narrows the list to l (null: all, "": no lane), the path pushed when push. What
+  // was picked is let go and a challenge in progress dropped: what is approved is chosen
+  // from what is shown (design-ui.md 3.1).
+  function setLane(l, push) {
+    if (l !== null && l !== "" && !validLane(l)) return;
+    if (l === lane) return;
+    if (push) history.pushState({ lane: l }, "", lanePathOf(l));
+    lane = l;
+    picked.clear();
+    // A screen open of another lane is closed: what is shown is what may be chosen.
+    if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }
+    if (pending && !approving) giveUp(pending);
+    if (!approving) pending = null;
+    if ($("confirm").open) $("confirm").close();
+    reloadOthers();
+  }
+
+  // screenPath is sc's own path (/c/<owner>%2F<name>/<change>), null when it has none.
+  function screenPath(sc) {
+    const i = (sc.scope || "").indexOf("/");
+    if (i < 0) return null;
+    const p = "/c/" + sc.scope.slice(0, i) + "%2F" + sc.scope.slice(i + 1) + "/" + sc.change;
+    return parseWebPath(p) ? p : null;
+  }
+
+  // closeDetail closes the screen, back to the list it was opened from (its lane): a new
+  // entry of the history when the user closed it, else (the screen gone while the list
+  // was read again, maybe from a back or forward) in place of the screen's.
+  function closeDetail(byUser) {
+    $("detail").hidden = true;
+    current = null;
+    if (!parseWebPath(location.pathname)) return;
+    if (byUser) history.pushState({ lane: lane }, "", lanePathOf(lane));
+    else history.replaceState({ lane: lane }, "", lanePathOf(lane));
+  }
+
   async function openSection(scope) {
     status(scope + " を開いています…");
     try {
@@ -138,6 +227,7 @@
 
   function render(data) {
     screens = data.screens || [];
+    groups = data.groups || [];
     cross = !!data.cross;
     $("repo").textContent = data.repo || "";
     renderSections(data);
@@ -150,7 +240,7 @@
     for (const sc of screens) {
       if (knownRev.has(sc.id) && knownRev.get(sc.id) !== sc.rev) {
         opened.delete(sc.id);
-        if (current && current.id === sc.id) { current = null; $("detail").hidden = true; }
+        if (current && current.id === sc.id) closeDetail(false);
         for (const [c, id] of Array.from(picked)) if (id === sc.id) picked.delete(c);
       }
       knownRev.set(sc.id, sc.rev);
@@ -160,12 +250,16 @@
     // A screen put in a group since it was picked is approved with its group only.
     const inGroup = new Set(screens.filter((s) => s.group_id).map((s) => s.id));
     for (const [c, id] of Array.from(picked)) if (inGroup.has(id)) picked.delete(c);
+    // Only what is shown is approved: a screen whose lane is now another is let go.
+    const shownIDs = new Set(screens.filter((s) => laneOK(s.lane)).map((s) => s.id));
+    for (const [c, id] of Array.from(picked)) if (!shownIDs.has(id)) picked.delete(c);
+    renderLane();
     renderGroups(data);
     let nOK = 0, nTUI = 0;
     for (const sc of screens) {
       // A screen that waits in an agent's group is approved with its group only: it is
       // drawn in the group, not among the screens to choose (#213 design-ui.md 2.1).
-      if (sc.group_id) continue;
+      if (sc.group_id || !laneOK(sc.lane)) continue;
       const li = el("li");
       if (target && same(sc.scope, target.scope) && sc.change === target.change) li.classList.add("target");
       if (sc.web_approvable) {
@@ -183,12 +277,13 @@
         nTUI++;
       }
       if (sc.scope) li.appendChild(el("span", sc.scope, "scope"));
+      if (sc.lane) li.appendChild(el("span", sc.lane, "lane"));
       li.appendChild(el("span", sc.head));
       li.appendChild(el("span", kinds[sc.screen.kind] || sc.screen.kind, "kind"));
       const why = sc.screen.opens ? (sc.why_not_web || []) : (sc.screen.why_not || []);
       li.appendChild(el("span", why.length ? why.join(" / ") : summary(sc), why.length ? "why" : ""));
       if (sc.approval_fp) li.appendChild(el("span", "fp " + sc.approval_fp, "fp"));
-      if (sc.screen.opens) li.addEventListener("click", () => show(sc));
+      if (sc.screen.opens) li.addEventListener("click", () => show(sc, true));
       (sc.web_approvable ? ok : tui).appendChild(li);
     }
     $("ok-title").textContent = "承認できるもの " + nOK + " 件";
@@ -225,11 +320,13 @@
     groups = data.groups || [];
     const box = $("groups-box"), root = $("groups");
     clear(root);
-    box.hidden = groups.length === 0;
-    $("groups-title").textContent = "エージェントの組 " + groups.length;
-    for (const g of groups) {
+    // A group is shown by its own lane (design-ui.md 3.1).
+    const shownGroups = groups.filter((g) => laneOK(g.lane));
+    box.hidden = shownGroups.length === 0;
+    $("groups-title").textContent = "エージェントの組 " + shownGroups.length;
+    for (const g of shownGroups) {
       const d = el("div", undefined, "group");
-      d.appendChild(el("h3", "◆ 組 " + g.id + "  " + (g.scope ? g.scope + "  " : "") + g.created_by + "  " +
+      d.appendChild(el("h3", "◆ 組 " + g.id + "  " + (g.scope ? g.scope + "  " : "") + (g.lane ? g.lane + "  " : "") + g.created_by + "  " +
         (g.created_at ? new Date(g.created_at).toLocaleString() : "") + "  " + (g.items || []).length + " 件"));
       if (g.rationale) {
         const whole = fullReason.has(groupKey(g));
@@ -255,7 +352,7 @@
           li.appendChild(button("戻す", () => exclude(g, it, false)));
         }
         const sc = screenOf(it.screen_id);
-        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc)));
+        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc, true)));
         ul.appendChild(li);
       }
       d.appendChild(ul);
@@ -354,7 +451,7 @@
       (stateWords[it.state] || it.state)));
     if (g.rationale) band.appendChild(rationaleBox(g, true));
     if (sc.group_id) {
-      band.appendChild(button("組から承認する (一覧へ)", () => { $("detail").hidden = true; current = null; $("groups-box").scrollIntoView(); }));
+      band.appendChild(button("組から承認する (一覧へ)", () => { closeDetail(true); $("groups-box").scrollIntoView(); }));
     }
   }
 
@@ -608,14 +705,19 @@
     return box;
   }
 
-  function show(sc) {
+  // show draws sc's screen; pressed (byUser) from the list, the path becomes the screen's
+  // own, the list it came from kept in history.state (design-ui.md 3.1). Drawn again (a
+  // pick, the list read again, an approval) it leaves the path as it is.
+  function show(sc, byUser) {
     current = sc;
     opened.add(sc.id);
+    const own = screenPath(sc);
+    if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
     const s = sc.screen;
     // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
     $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
     $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + (kinds[s.kind] || s.kind) +
-      (sc.approval_fp ? "  fp " + sc.approval_fp : "");
+      (sc.lane ? "  レーン " + sc.lane : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
     groupBand(sc);
     const body = $("detail-body");
     clear(body);
@@ -626,7 +728,7 @@
       for (const w of s.warnings || []) dl(d, "注意", w);
       body.appendChild(d);
       const box = $("detail-pick");
-      box.disabled = !sc.web_approvable || !!sc.group_id;
+      box.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
       box.checked = picked.get(pickKey(sc)) === sc.id;
       $("detail").hidden = false;
       reloadOthers();
@@ -694,7 +796,7 @@
     if (s.choices) body.appendChild(picksBox(sc));
     body.appendChild(d);
     const pickBox = $("detail-pick");
-    pickBox.disabled = !sc.web_approvable || !!sc.group_id;
+    pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
     pickBox.checked = picked.get(pickKey(sc)) === sc.id;
     $("detail").hidden = false;
     reloadOthers();
@@ -715,7 +817,7 @@
       if (current) {
         const n = screens.find((x) => x.id === current.id);
         if (n) show(n);
-        else { $("detail").hidden = true; current = null; }
+        else closeDetail(false);
       }
       status("");
       await toTarget(data);
@@ -736,8 +838,19 @@
       }
     }
     const sc = screens.find((x) => (!data.cross || same(x.scope, target.scope)) && x.change === target.change);
-    if (sc && sc.screen.opens) show(sc);
+    if (sc && sc.screen.opens) showOwn(sc);
     else if (!sc) status("その画面は一覧にありません (承認したか、閉じた変更です)", true);
+  }
+
+  // showOwn draws the screen of the page's own /c/ path. The list it came from may now be
+  // of another lane than the screen (its lane changed since): then the list is all.
+  function showOwn(sc) {
+    if (!laneOK(sc.lane)) {
+      lane = null;
+      history.replaceState({ lane: null }, "", location.pathname);
+      reloadOthers();
+    }
+    show(sc, false);
   }
 
   let pending = null;
@@ -884,7 +997,22 @@
     // Esc closes the dialog without the button.
     $("confirm").addEventListener("cancel", () => { giveUp(pending); pending = null; });
     $("confirm-ok").addEventListener("click", finish);
-    $("detail-close").addEventListener("click", () => { $("detail").hidden = true; current = null; });
+    $("detail-close").addEventListener("click", () => closeDetail(true));
+    $("lane-select").addEventListener("change", (ev) => {
+      const v = ev.target.value;
+      setLane(v === "*" ? null : v === "-" ? "" : v.startsWith("l:") ? v.slice(2) : lane, true);
+    });
+    $("lane-all").addEventListener("click", () => setLane(null, true));
+    // Back and forward: the lane of the path (or of the list a screen came from), and the
+    // screen of a /c/ path when it is in the list.
+    window.addEventListener("popstate", (ev) => {
+      const t = parseWebPath(location.pathname);
+      const fromPath = parseLanePath(location.pathname);
+      setLane(t ? stateLane(ev.state) : fromPath !== null ? fromPath : stateLane(ev.state) === "" ? "" : null, false);
+      const sc = t ? screens.find((x) => same(x.scope, t.scope) && x.change === t.change) : null;
+      if (sc && sc.screen.opens) showOwn(sc);
+      else { $("detail").hidden = true; current = null; }
+    });
     $("detail-pick").addEventListener("change", (ev) => { if (current) pick(current, ev.target.checked); });
     load(false);
   });

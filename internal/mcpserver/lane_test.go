@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The lane over MCP (#221, openspec/changes/approval-lane design.md 9 章 の 1・2): the
+// The lane over MCP (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 9 章 の 1・2): the
 // argument, else the server's lane; one not of its form is the argument's error and
 // nothing is written; list_approvals narrows by its lane, not by the server's.
 func TestLaneOverMCP(t *testing.T) {

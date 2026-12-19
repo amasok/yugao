@@ -3,7 +3,7 @@ package review
 import "github.com/amasok/yugao/internal/i18n"
 
 // Lane is the mark an approval waiting for the user carries (#221,
-// openspec/changes/approval-lane design.md 3・6 章): only to narrow and show the waiting
+// openspec/changes/archive/2026-12-19-approval-lane design.md 3・6 章): only to narrow and show the waiting
 // approvals, never in what is approved, its fingerprint or its signature. It is what an
 // agent names itself, never checked. "" is no lane.
 type Lane string

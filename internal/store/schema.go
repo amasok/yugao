@@ -675,7 +675,7 @@ CREATE TABLE approval_group_items (
   PRIMARY KEY (group_id, n),
   UNIQUE (group_id, change_id)
 ) WITHOUT ROWID;`,
-	// 24: the lane of an approval waiting (#221, openspec/changes/approval-lane design.md
+	// 24: the lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md
 	// 4.1): a mark to narrow and show only, never in a fingerprint, a signature or what
 	// is approved. '' is no lane.
 	`ALTER TABLE changes ADD COLUMN lane TEXT NOT NULL DEFAULT ''

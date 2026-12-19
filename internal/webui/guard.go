@@ -78,12 +78,19 @@ func newGate(port int, logf func(string, ...any)) *gate {
 }
 
 // tokenPath reports whether path is one a token may be made for and sent to: / or a
-// screen's /c/<scope>/<change> (escaped, readmodel.ParseWebPath).
+// screen's /c/<scope>/<change> (escaped, readmodel.ParseWebPath), or the list narrowed to a
+// lane /l/<lane> (readmodel.ParseLanePath, #221).
 func tokenPath(path string) bool {
-	if path == "/" {
+	if path == "/" || lanePath(path) {
 		return true
 	}
 	_, _, err := readmodel.ParseWebPath(path)
+	return err == nil
+}
+
+// lanePath reports whether path is the list narrowed to a lane, /l/<lane>.
+func lanePath(path string) bool {
+	_, err := readmodel.ParseLanePath(path)
 	return err == nil
 }
 
@@ -297,6 +304,19 @@ func (s *Server) handler() http.Handler {
 			// which opens its section and the screen. Cut as every other reader cuts it,
 			// from the escaped path.
 			if _, _, err := readmodel.ParseWebPath(r.URL.EscapedPath()); err != nil || r.URL.RawQuery != "" {
+				http.NotFound(w, r)
+				return
+			}
+			if r.Method != http.MethodGet {
+				methodNotAllowed(w, http.MethodGet)
+				return
+			}
+			s.touch()
+			s.serveAsset(w, "index.html")
+		case strings.HasPrefix(r.URL.EscapedPath(), "/l/"):
+			// The list narrowed to a lane (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md
+			// 3.1): the same page, which reads the lane from its path. Taken as /c/ is.
+			if !lanePath(r.URL.EscapedPath()) || r.URL.RawQuery != "" {
 				http.NotFound(w, r)
 				return
 			}

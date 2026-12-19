@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Attacks on the lane of an approval waiting (#221, openspec/changes/approval-lane
+// Attacks on the lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane
 // design.md 4.2, 6, 9 章 の 2・3・4).
 
 var badLanes = []review.Lane{"a b", "-x", "_x", ".", "..", "a/b", " prj", "prj ", "prj\n", "\x1b[31m", "ｐｒｊ",

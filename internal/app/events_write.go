@@ -42,7 +42,7 @@ func laneNow(tx Tx, c *review.Change) error {
 }
 
 // approvalQueued writes that a confirmation screen of kind a waits on change id, and the
-// call's lane on the change (#221, openspec/changes/approval-lane design.md 4.2): an agent's
+// call's lane on the change (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.2): an agent's
 // lane replaces the change's; the user's is put only when the change has none (an agent's
 // lane is not changed by the user's screen). An empty lane changes nothing. The lane is
 // not in the event.

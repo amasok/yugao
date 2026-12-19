@@ -28,10 +28,10 @@
 
 ## 3. web (design-ui.md 3 章)
 
-- [ ] 3.1 `internal/readmodel`: `ParseLanePath` (`/l/<レーン>`、`ParseWebPath` の横)。`internal/webui/guard.go` の `tokenPath`、web のソケットの `open` のパス (`sockproto.go`)、`internal/browser` の `OpenLoopback` に `/l/<レーン>`
-- [ ] 3.2 `internal/webui/guard.go` の `handler`: `/l/` を `/c/` と同じ扱いで `index.html` に。`screens.go` の `screensJSON`・`screenJSONOf` と組に `lane`
-- [ ] 3.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: パスから絞りを読む、レーンの選び (`/` にも)・帯・「ほかに N 件」・「全部を見る」、0 件の段を畳む、切り替えで選んだものと challenge を外す、`/c/…` から戻る先 (`history.state`)、行・組・画面の見出しのレーンは `textContent`
-- [ ] 3.4 `cmd/yugao/web_open.go`: ルートの `--lane` に印、`runWebOpen` で `/l/<レーン>` (開く先の引数と一緒は 2)
-- [ ] 3.5 文書: `docs/web.md`・`docs/cli.md` (`web open --lane`) と `docs/en/`
-- [ ] 3.6 テスト: design-ui.md 4 章の 7
-- [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-lane -y`)、`openspec/specs/approval-lane/spec.md` の `## Purpose` を書く、コードと文書の `openspec/changes/approval-lane` を archive のパスに。実装とは別のコミット
+- [x] 3.1 `internal/readmodel`: `ParseLanePath` (`/l/<レーン>`、`ParseWebPath` の横)。`internal/webui/guard.go` の `tokenPath`、web のソケットの `open` のパス (`sockproto.go`)、`internal/browser` の `OpenLoopback` に `/l/<レーン>`
+- [x] 3.2 `internal/webui/guard.go` の `handler`: `/l/` を `/c/` と同じ扱いで `index.html` に。`screens.go` の `screensJSON`・`screenJSONOf` と組に `lane`
+- [x] 3.3 `internal/webui/assets/app.js`・`index.html`・`app.css`: パスから絞りを読む、レーンの選び (`/` にも)・帯・「ほかに N 件」・「全部を見る」、0 件の段を畳む、切り替えで選んだものと challenge を外す、`/c/…` から戻る先 (`history.state`)、行・組・画面の見出しのレーンは `textContent`
+- [x] 3.4 `cmd/yugao/web_open.go`: ルートの `--lane` に印、`runWebOpen` で `/l/<レーン>` (開く先の引数と一緒は 2)
+- [x] 3.5 文書: `docs/web.md`・`docs/cli.md` (`web open --lane`) と `docs/en/`
+- [x] 3.6 テスト: design-ui.md 4 章の 7
+- [x] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-lane -y`)、`openspec/specs/approval-lane/spec.md` の `## Purpose` を書く、コードと文書の `openspec/changes/approval-lane` を archive のパスに。実装とは別のコミット

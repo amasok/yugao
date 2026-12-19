@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The lane of an approval waiting (#221, openspec/changes/approval-lane design.md 3.3): one
+// The lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 3.3): one
 // persistent --lane on the root, which only the commands marked with laneAnnotation take.
 // Its meaning is the command's (the lane put on what it makes wait, a filter, the server's
 // lane); a command not marked refuses it with exit code 2 and does nothing.
@@ -57,7 +57,7 @@ type laneKey struct{}
 // does not read YUGAO_LANE never looks at it. Every refusal is exit code 2, before the
 // command does anything.
 func AddLaneFlag(root *cobra.Command, e env.Env) {
-	root.PersistentFlags().String("lane", "", "the lane of an approval waiting, a mark to narrow the list by (a letter or digit first, then letters, digits and - _ . up to 64); only review request|describe|propose, approval group|list, mcp, tui (and yugao alone) and tui open take it")
+	root.PersistentFlags().String("lane", "", "the lane of an approval waiting, a mark to narrow the list by (a letter or digit first, then letters, digits and - _ . up to 64); only review request|describe|propose, approval group|list, mcp, tui (and yugao alone), tui open and web open take it")
 	root.PersistentPreRunE = func(cmd *cobra.Command, _ []string) error {
 		lane, err := laneFor(cmd, e)
 		if err != nil {

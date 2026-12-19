@@ -9,6 +9,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -68,8 +69,11 @@ type screenJSON struct {
 	Picked []string `json:"picked,omitempty"`
 	// GroupID is the agent's group the screen waits in (#213): it is approved only with
 	// the group, not chosen alone.
-	GroupID string              `json:"group_id,omitempty"`
-	Screen  readmodel.WebScreen `json:"screen"`
+	GroupID string `json:"group_id,omitempty"`
+	// Lane is the lane the screen shows (#221, review.ItemLane): its group's when it waits
+	// in one, else its change's ("" for none). The page narrows by it.
+	Lane   string              `json:"lane"`
+	Screen readmodel.WebScreen `json:"screen"`
 }
 
 type screensJSON struct {
@@ -373,7 +377,7 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, Groups: []groupJSON{},
 		NotYourTurn: set.notYourTurn, More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
 	for _, b := range set.order {
-		out.Screens = append(out.Screens, screenJSONOf(b, set.inGroup[b.id]))
+		out.Screens = append(out.Screens, screenJSONOf(b, set))
 	}
 	for _, g := range set.groups {
 		out.Groups = append(out.Groups, groupJSONOf(g, set))
@@ -389,10 +393,12 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 
 // screenJSONOf is b as the browser is shown it. b is never changed (a pick makes a new
 // bound), and its section's scope is set once.
-// groupID is the group it waits in ("" for none).
-func screenJSONOf(b *bound, groupID string) screenJSON {
+// set is the set b is in: the group it waits in ("" for none) and that group's lane.
+func screenJSONOf(b *bound, set *screenSet) screenJSON {
+	groupID := set.inGroup[b.id]
 	sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, Rev: b.rev, WebApprovable: b.approvable,
-		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks), GroupID: groupID}
+		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks), GroupID: groupID,
+		Lane: string(review.ItemLane(set.groupLane(groupID), groupID != "", b.in.Lane))}
 	if b.sec != nil {
 		sj.Scope = b.sec.scope
 	}
@@ -400,6 +406,19 @@ func screenJSONOf(b *bound, groupID string) screenJSON {
 		sj.ApprovalFP = b.fingerprint[:fpLen]
 	}
 	return sj
+}
+
+// groupLane is the lane of the set's group id ("" for none or no such group).
+func (set *screenSet) groupLane(id string) review.Lane {
+	if id == "" {
+		return ""
+	}
+	for _, g := range set.groups {
+		if g.g.ID == id {
+			return review.LaneOf(g.g.Lane)
+		}
+	}
+	return ""
 }
 
 // pickedOf names the values of picks an agent's proposal may have made: those the user

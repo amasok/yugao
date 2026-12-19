@@ -49,6 +49,9 @@ type WebScreenIn struct {
 	// not check (a row the TUI did not approve). Approving it again is the TUI's only
 	// (design.md 6.2).
 	SignatureHeld bool
+	// Lane is the change's lane (#221; "" for none). The web shows a screen's lane as
+	// review.ItemLane: its group's when it waits in one.
+	Lane review.Lane
 }
 
 // WebScreens makes the screens the TUI may open now on every live change of the
@@ -327,6 +330,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 			return err
 		}
 		out.Head = headOf(c)
+		out.Lane = review.LaneOf(string(c.Lane))
 		s, err := readOps(tx, c.ID)
 		if err != nil {
 			return err

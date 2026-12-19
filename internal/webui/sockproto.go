@@ -185,7 +185,14 @@ func (s *Server) SocketRequest(ctx context.Context, op, path string) (string, er
 	if !tokenPath(path) {
 		return "", socketError(l, CodeBadPath)
 	}
-	if path != "/" {
+	switch {
+	case lanePath(path):
+		// The list narrowed to a lane (#221 design-ui.md 3.2): no section to open, only
+		// the token. The web of one repository refuses it (its list is that one).
+		if !s.cross {
+			return "", socketError(l, CodeNotRegistered)
+		}
+	case path != "/":
 		if code := s.openFor(ctx, path); code != "" {
 			return "", socketError(l, code)
 		}

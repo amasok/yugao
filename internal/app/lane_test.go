@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The lane of an approval waiting (#221, openspec/changes/approval-lane design.md 4.2).
+// The lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.2).
 
 func (f *pubFix) lane(t *testing.T) review.Lane {
 	t.Helper()
