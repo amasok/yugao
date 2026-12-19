@@ -36,7 +36,7 @@ func newBareView(t *testing.T, form int) *bareView {
 	v := &bareView{b: gitfixture.NewBare(t, form), env: testenv.New(t)}
 	folder := filepath.Dir(v.b.Dir)
 	var err error
-	if v.cs, err = wire.OpenCross(context.Background(), folder, wire.WithEnv(v.env)); err != nil {
+	if v.cs, err = openCross(context.Background(), folder, v.env); err != nil {
 		t.Fatal(err)
 	}
 	if err := v.cs.Cross.Register(context.Background(), me, []app.RegisteredRepo{{Key: v.b.Dir, Name: filepath.Base(v.b.Dir), Path: v.b.Dir}}); err != nil {

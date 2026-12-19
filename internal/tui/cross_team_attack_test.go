@@ -145,9 +145,9 @@ func TestAttackCrossTUISymlinkOthersReadJSONStillReads(t *testing.T) {
 		UpdatedAt: time.Now(),
 	})
 
-	cs, err := wire.OpenCross(context.Background(), folder, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+	cs, err := openCross(context.Background(), folder, e, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(fake.URL+"/graphql"), github.WithHTTPClient(fake.Client()))
-	}), wire.WithEnv(e))
+	}))
 	if err != nil {
 		t.Fatal(err)
 	}

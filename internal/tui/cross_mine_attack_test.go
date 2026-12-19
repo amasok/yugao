@@ -454,7 +454,7 @@ func TestCrossMineAttackEnterSpamAndSyncingLock(t *testing.T) {
 			}
 			return baseClient.Transport.RoundTrip(req)
 		})}
-		e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client), wire.WithEnv(e.env))
+		e.cs, _ = openCross(context.Background(), e.folder, e.env, wire.WithGitHubClient(e.client))
 		opt := e.mineOptions()
 		gateFn := func(context.Context) (*github.Client, error) {
 			return github.New("gho_test", github.WithEndpoint(e.fake.URL+"/graphql"), github.WithHTTPClient(gateClient))

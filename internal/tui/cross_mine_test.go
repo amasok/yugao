@@ -250,7 +250,7 @@ func newMineEnv(t *testing.T, repoName, owner, name string, withStore bool) *min
 	others := fake.ServeOthers("me")
 	pulls := fake.ServePulls(owner, name)
 	env := &mineEnv{folder: folder, repo: r, fake: fake, others: others, pulls: pulls, env: e}
-	cs, err := wire.OpenCross(context.Background(), folder, wire.WithGitHubClient(env.client), wire.WithEnv(e))
+	cs, err := openCross(context.Background(), folder, e, wire.WithGitHubClient(env.client))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -725,7 +725,7 @@ func TestCrossMineEndToEndEscWaitsForStartMine(t *testing.T) {
 		}
 		return baseClient.Transport.RoundTrip(req)
 	})}
-	e.cs, _ = wire.OpenCross(context.Background(), e.folder, wire.WithGitHubClient(e.client), wire.WithEnv(e.env))
+	e.cs, _ = openCross(context.Background(), e.folder, e.env, wire.WithGitHubClient(e.client))
 	opt := e.mineOptions()
 	gateFn := func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(e.fake.URL+"/graphql"), github.WithHTTPClient(gateClient))

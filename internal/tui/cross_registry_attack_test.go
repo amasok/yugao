@@ -67,7 +67,7 @@ func TestCrossRegistryAttackMissingAndBareEnterNoStore(t *testing.T) {
 	if err := reg.Add(workspace.Entry{GitHub: "acme/ghost"}, false); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := wire.OpenCross(context.Background(), launch, wire.WithEnv(e))
+	cs, err := openCross(context.Background(), launch, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -387,7 +387,7 @@ func TestCrossRegistryAttackConcurrentRace(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	cs, err := wire.OpenCross(context.Background(), base, wire.WithEnv(e))
+	cs, err := openCross(context.Background(), base, e)
 	if err != nil {
 		t.Fatal(err)
 	}

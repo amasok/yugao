@@ -1,6 +1,12 @@
 package tui
 
-import "time"
+import (
+	"context"
+	"time"
+
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/wire"
+)
 
 // The tests under -race (#202): the waits grow by raceSlow, and the tests that draw every
 // size of screen one after another draw fewer sizes.
@@ -8,6 +14,18 @@ import "time"
 // slow is d, raceSlow times longer under -race: a wait that only bounds how long a test
 // that fails takes.
 func slow(d time.Duration) time.Duration { return d * raceSlow }
+
+// openCross is wire.OpenCross with the cross view's own waits (a reading of a store, a
+// sync, the others' pull requests on the fake GitHub) raceSlow times longer: under -race
+// beside other packages a reading ran out of its 5 seconds (読めません: 時間切れ) and the
+// fake GitHub of its 20 (#202). e is the test's own environment (wire.WithEnv).
+func openCross(ctx context.Context, folder string, e env.Env, opts ...wire.Option) (*wire.CrossServices, error) {
+	cs, err := wire.OpenCross(ctx, folder, append([]wire.Option{wire.WithEnv(e)}, opts...)...)
+	if err == nil {
+		cs.Cross.WithWaitsForTests(raceSlow)
+	}
+	return cs, err
+}
 
 // raceThin is xs without -race; under it, the first, the last and every raceSlow-th in
 // between. The tests that draw screens of every size (most of them serial: they change the

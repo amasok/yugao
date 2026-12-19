@@ -80,7 +80,7 @@ func newCrossFolderWith(t *testing.T, change func(vars map[string]string)) *cros
 	w.Write("README", "web\n")
 	w.Commit("init")
 	// The fixture's environment: its own XDG folders, as the tests in parallel need.
-	cs, err := wire.OpenCross(context.Background(), folder, wire.WithEnv(f.env))
+	cs, err := openCross(context.Background(), folder, f.env)
 	if err != nil {
 		t.Fatal(err)
 	}

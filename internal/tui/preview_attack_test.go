@@ -274,7 +274,7 @@ func TestPreviewStaysResponsive(t *testing.T) {
 	start := time.Now()
 	r.key("m")
 	r.waitFor("原文で出します")
-	if d := time.Since(start); d > 2*time.Second {
+	if d := time.Since(start); d > slow(2*time.Second) {
 		t.Errorf("m took %v", d)
 	}
 	r.key("m", "G")

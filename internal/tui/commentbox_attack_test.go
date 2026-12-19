@@ -430,7 +430,7 @@ func TestAttackHugeComment(t *testing.T) {
 			}
 			press(m, "G", "n", "p", "home")
 		}
-		if d := time.Since(start); d > 20*time.Second {
+		if d := time.Since(start); d > slow(20*time.Second) {
 			t.Errorf("slow: %v", d)
 		}
 	}
@@ -515,7 +515,7 @@ func TestAttackManyThreadsFast(t *testing.T) {
 	_ = m.render()
 	press(m, "p", "p", "home")
 	_ = m.render()
-	if d := time.Since(start); d > 10*time.Second {
+	if d := time.Since(start); d > slow(10*time.Second) {
 		t.Errorf("160 keys with a render each took %v", d)
 	}
 }
