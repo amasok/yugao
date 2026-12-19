@@ -29,6 +29,8 @@ type CrossChange struct {
 	Drafts, Proposals int64
 	// Refs are the change's references outside (#216), checked again as read (RefsOf).
 	Refs Refs
+	// Lane is the change's lane (#221; "" for none).
+	Lane Lane
 }
 
 // DashCount is what the dashboard counts of one change from its store alone
@@ -120,6 +122,8 @@ type CrossTheirs struct {
 	States StatusCounts
 	// Drafts and Proposals are as CrossChange's.
 	Drafts, Proposals int64
+	// Lane is the change's lane (#221; "" for none).
+	Lane Lane
 }
 
 // FetchNeeded reports whether GitHub's head of an open pull request, as last synced

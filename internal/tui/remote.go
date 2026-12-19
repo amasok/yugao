@@ -8,6 +8,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -56,10 +57,13 @@ var (
 
 	tRemoteOpened   = i18n.New("外から開きました: %s", "opened from outside: %s")
 	tRemoteNoSocket = i18n.New("外から開く口を作れません: %s", "cannot make the socket to open places from outside: %s")
-	tRemoteRemade   = i18n.New("外から開く口 (%s) が置き換えられていたので作り直しました",
-		"the socket to open places (%s) had been replaced; it was made again")
-	tRemoteGaveUp = i18n.New("外から開く口 (%s) を作れないので、名前を手放しました。開き直してください",
-		"cannot make the socket to open places (%s); the name was let go. Start yugao tui again")
+	tRemoteRemade   = i18n.New("外から開く口 (レーン %s) が置き換えられていたので作り直しました",
+		"the socket to open places (lane %s) had been replaced; it was made again")
+	tRemoteGaveUp = i18n.New("外から開く口 (レーン %s) を作れないので、レーンを手放しました。開き直してください",
+		"cannot make the socket to open places (lane %s); the lane was let go. Start yugao tui again")
+	// Section 4 given from outside (approval-lane design-ui.md 2.1).
+	tRemoteApprovals     = i18n.New("承認待ち", "the approvals")
+	tRemoteApprovalsLane = i18n.New("承認待ち (%s)", "the approvals (%s)")
 )
 
 // RemoteNoSocket is said on top of the view when its socket could not be made (a TUI with
@@ -83,27 +87,41 @@ func NewRemote() *Remote {
 	return &Remote{ch: make(chan remoteMsg, 1), notes: make(chan remoteNoteMsg, 4), wait: remoteAnswer}
 }
 
+// RemotePlace is a place given through the socket (tuiopen's Place, which cmd/yugao hands
+// over: tui imports nothing of tuiopen): a target (with Approval, its approval's screen),
+// or section 4 (Approvals) narrowed to ApprovalsLane when it is not "" (approval-lane
+// design-ui.md 2.1). The view checks its forms again.
+type RemotePlace struct {
+	Target        string
+	Approval      bool
+	Approvals     bool
+	ApprovalsLane string
+}
+
 // remoteMsg is a place given to the view, received at at; the view answers on reply.
 type remoteMsg struct {
 	target   string
 	approval bool
-	from     string
-	at       time.Time
-	reply    chan remoteReply
+	// approvals: section 4 (no target), narrowed to approvalsLane when it is not "".
+	approvals     bool
+	approvalsLane string
+	from          string
+	at            time.Time
+	reply         chan remoteReply
 }
 
 type remoteReply struct{ state, refusal string }
 
-// remoteNoteMsg says that the named socket was made again, or that the name was let go.
+// remoteNoteMsg says that the lane's socket was made again, or that the lane was let go.
 type remoteNoteMsg struct {
-	name   string
+	lane   string
 	gaveUp bool
 }
 
 // Deliver hands the place to the view and waits for what it did, remoteAnswer at most
 // (then queued: the view keeps it when it comes). A place not yet taken by the view is
 // replaced: only the last given reaches it.
-func (r *Remote) Deliver(target string, approval bool, from string, at time.Time) (state, refusal string) {
+func (r *Remote) Deliver(p RemotePlace, from string, at time.Time) (state, refusal string) {
 	reply := make(chan remoteReply, 1)
 	r.mu.Lock()
 	select {
@@ -111,7 +129,8 @@ func (r *Remote) Deliver(target string, approval bool, from string, at time.Time
 		old.reply <- remoteReply{state: remoteQueued}
 	default:
 	}
-	r.ch <- remoteMsg{target: target, approval: approval, from: from, at: at, reply: reply}
+	r.ch <- remoteMsg{target: p.Target, approval: p.Approval, approvals: p.Approvals, approvalsLane: p.ApprovalsLane,
+		from: from, at: at, reply: reply}
 	r.mu.Unlock()
 	t := time.NewTimer(r.wait)
 	defer t.Stop()
@@ -130,11 +149,11 @@ func (r *Remote) Info() (inside bool, scope string, lastInput time.Time) {
 	return r.inside, r.scope, r.last
 }
 
-// Remade says on the line below, once, that the named socket was made again.
-func (r *Remote) Remade(name string) { r.note(remoteNoteMsg{name: name}) }
+// Remade says on the line below, once, that the lane's socket was made again.
+func (r *Remote) Remade(lane string) { r.note(remoteNoteMsg{lane: lane}) }
 
-// GaveUp says on the line below, till the TUI ends, that the name was let go.
-func (r *Remote) GaveUp(name string) { r.note(remoteNoteMsg{name: name, gaveUp: true}) }
+// GaveUp says on the line below, till the TUI ends, that the lane was let go.
+func (r *Remote) GaveUp(lane string) { r.note(remoteNoteMsg{lane: lane, gaveUp: true}) }
 
 func (r *Remote) note(n remoteNoteMsg) {
 	select {
@@ -211,22 +230,39 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		default:
 		}
 	}
-	t, err := readmodel.ParseRemoteTarget(msg.target)
-	if err != nil {
+	var s StartAt
+	switch {
+	case msg.approvals:
+		// Section 4 (approval-lane design-ui.md 2.1): it names no repository, so neither
+		// other repo nor not registered; its lane checked again.
+		if msg.target != "" || msg.approval || (msg.approvalsLane != "" && !review.ValidLane(msg.approvalsLane)) {
+			answer("", remoteBadTarget)
+			return nil
+		}
+		s = StartAt{Approvals: true, ApprovalsLane: review.Lane(msg.approvalsLane)}
+		s.Typed = c.approvalsWord(s.ApprovalsLane)
+	case msg.approvalsLane != "":
 		answer("", remoteBadTarget)
 		return nil
+	default:
+		t, err := readmodel.ParseRemoteTarget(msg.target)
+		if err != nil {
+			answer("", remoteBadTarget)
+			return nil
+		}
+		if c.startedInside() && !strings.EqualFold(t.Scope, c.ownScope()) {
+			answer("", remoteOtherRepo)
+			return nil
+		}
+		s = StartAtOf(t)
+		s.Approval = msg.approval
 	}
-	if c.startedInside() && !strings.EqualFold(t.Scope, c.ownScope()) {
-		answer("", remoteOtherRepo)
-		return nil
-	}
-	s := StartAtOf(t)
-	s.Approval, s.remote = msg.approval, true
+	s.remote = true
 	agent := strings.HasPrefix(msg.from, "mcp:")
 	if agent {
 		s.by = termsafe.Clip(strings.TrimPrefix(msg.from, "mcp:"), remoteByMax)
 	}
-	if c.regOK && c.startKey(s) == "" {
+	if !s.Approvals && c.regOK && c.startKey(s) == "" {
 		answer("", remoteNotRegistered)
 		return nil
 	}
@@ -262,17 +298,36 @@ func (c *CrossModel) remoteGo(s StartAt, now time.Time) tea.Cmd {
 	if c.page != pageDash {
 		c.toPage(pageDash)
 	}
+	if s.Approvals {
+		// Section 4, narrowed to the lane alone when one was given (the other words off),
+		// else as it was (approval-lane design-ui.md 2.1).
+		c.dashTo(readmodel.DashApprovals)
+		if s.ApprovalsLane != "" {
+			c.dashSetFilter(dashFilter{lane: string(s.ApprovalsLane)})
+		}
+		c.start, c.notesIn = nil, false
+		c.setStatus(c.remotePrefix(s, s.Typed))
+		return cmd
+	}
 	c.start, c.notesIn = &s, false
 	return cmd
+}
+
+// approvalsWord is section 4 narrowed to lane ("" not narrowed) as the line below says it.
+func (c *CrossModel) approvalsWord(lane review.Lane) string {
+	if lane == "" {
+		return tRemoteApprovals.In(c.lang)
+	}
+	return tRemoteApprovalsLane.F(c.lang, string(lane))
 }
 
 // remoteNote says what the socket's server said.
 func (c *CrossModel) remoteNote(n remoteNoteMsg) {
 	if n.gaveUp {
-		c.remoteGone = tRemoteGaveUp.F(c.lang, n.name)
+		c.remoteGone = tRemoteGaveUp.F(c.lang, n.lane)
 		return
 	}
-	c.setStatus(tRemoteRemade.F(c.lang, n.name))
+	c.setStatus(tRemoteRemade.F(c.lang, n.lane))
 }
 
 // startedInside reports whether the TUI started inside a repository (or a bare one).
@@ -349,7 +404,13 @@ type editorClosedMsg struct{ msg tea.Msg }
 // watchEditor marks the view as writing while opt's editor runs (c.editorOpen, design-tui.md
 // 4 章): set when the editor is handed the terminal, put down by its end's message (its
 // error's too).
+//
+// Every screen of the view is made through it, so it also gives the screen the view's
+// lane when it has none (approval-lane design.md 3.4).
 func (c *CrossModel) watchEditor(opt Options) Options {
+	if opt.Lane == "" {
+		opt.Lane = c.opt.Lane
+	}
 	run := opt.RunEditor
 	if run == nil {
 		return opt

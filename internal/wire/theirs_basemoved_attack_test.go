@@ -32,7 +32,7 @@ func TestAttackStartStopsWhenTheBaseMovedAfterTheRead(t *testing.T) {
 	w := newTheirs(t)
 	old, _ := w.moveBase(t)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseOID, r.BaseRefOID = old, old })
-	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); !isRemoteMoved(err) {
+	if _, _, err := w.s.Sync.StartTheirs(ctx, user, "", 2, nil); !isRemoteMoved(err) {
 		t.Errorf("start err = %v, want FFRemoteMoved", err)
 	}
 	if got := w.prRefs(t); got != "" {
@@ -48,7 +48,7 @@ func TestAttackStartIgnoresBaseRefOidWhenTheTipDiffers(t *testing.T) {
 	_, now := w.moveBase(t)
 	other := strings.Repeat("c", 40)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseOID, r.BaseRefOID = other, now })
-	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); !isRemoteMoved(err) {
+	if _, _, err := w.s.Sync.StartTheirs(ctx, user, "", 2, nil); !isRemoteMoved(err) {
 		t.Errorf("start err = %v, want FFRemoteMoved", err)
 	}
 	if got := w.prRefs(t); got != "" {
@@ -160,7 +160,7 @@ func TestAttackStartWithNoBaseRefUsesBaseRefOid(t *testing.T) {
 	_, now := w.moveBase(t)
 	// baseRef null, baseRefOid = the tip the fetch finds: starts.
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseOID, r.BaseRefOID = "", now })
-	if c, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); err != nil || c.HeadOID != w.head {
+	if c, _, err := w.s.Sync.StartTheirs(ctx, user, "", 2, nil); err != nil || c.HeadOID != w.head {
 		t.Errorf("start = %+v, %v", c, err)
 	}
 }
@@ -171,7 +171,7 @@ func TestAttackStartWithNoBaseRefAndAStaleBaseRefOidStops(t *testing.T) {
 	w := newTheirs(t)
 	old, _ := w.moveBase(t)
 	w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { r.BaseOID, r.BaseRefOID = "", old })
-	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil); !isRemoteMoved(err) {
+	if _, _, err := w.s.Sync.StartTheirs(ctx, user, "", 2, nil); !isRemoteMoved(err) {
 		t.Errorf("start err = %v, want FFRemoteMoved", err)
 	}
 	if got := w.prRefs(t); got != "" {

@@ -49,8 +49,12 @@ type fakeDesk struct {
 	gaveUp  int
 }
 
-func (d *fakeDesk) Deliver(target string, approval bool, from string, at time.Time) (string, string) {
+func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string) {
 	d.mu.Lock()
+	target := p.Target
+	if p.Approvals {
+		target = "approvals:" + p.ApprovalsLane
+	}
 	d.got = append(d.got, from+" "+target)
 	state, ref, delay := d.state, d.refusal, d.delay
 	d.mu.Unlock()
@@ -79,7 +83,7 @@ func (d *fakeDesk) counts() (int, int, int) {
 const testHome = "0123456789abcdef0123456789abcdef"
 
 func self(name string) Self {
-	return Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: true, Home: testHome,
+	return Self{PID: os.Getpid(), PPID: os.Getppid(), Lane: name, Accepts: true, Home: testHome,
 		Folder: "/tmp/work", Started: time.Now().Add(-time.Minute)}
 }
 
@@ -281,19 +285,19 @@ func TestServerNameLock(t *testing.T) {
 		t.Fatal(err)
 	}
 	_, err = serve(context.Background(), dir, self("prj-security"), &fakeDesk{}, defaultTiming)
-	var taken *NameTakenError
+	var taken *LaneTakenError
 	if !errors.As(err, &taken) || taken.PID != os.Getpid() {
 		t.Fatalf("second = %v", err)
 	}
-	if !lockHeld(nameLock(dir, "prj-security")) {
+	if !lockHeld(laneLock(dir, "prj-security")) {
 		t.Error("the lock is not held")
 	}
 	first.Close()
-	if _, err := os.Lstat(nameSock(dir, "prj-security")); err == nil {
+	if _, err := os.Lstat(laneSock(dir, "prj-security")); err == nil {
 		t.Error("the socket is left")
 	}
 	// A look with LOCK_SH for 60ms while the next starts.
-	f, err := os.OpenFile(nameLock(dir, "prj-security"), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(laneLock(dir, "prj-security"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -336,7 +340,7 @@ func TestServerRemakes(t *testing.T) {
 		t.Fatal(err)
 	}
 	waitFor(t, func() bool { _, _, g := d.counts(); return g == 1 })
-	if lockHeld(nameLock(dir, "n1")) {
+	if lockHeld(laneLock(dir, "n1")) {
 		t.Error("the name is still held")
 	}
 }

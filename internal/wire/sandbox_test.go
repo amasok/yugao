@@ -86,7 +86,7 @@ func TestSandboxTamperedPayload(t *testing.T) {
 		t.Fatal(err)
 	}
 	evil := "エージェントが書き換えた本文"
-	if _, err := f.s.Review.UpdateDescription(ctx, agent, f.change, nil, &evil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, agent, "", f.change, nil, &evil); err != nil {
 		t.Fatal(err)
 	}
 	digest := outbox.Fingerprint{Owner: "octo", Name: "hello", PushURL: string(p.PushURL), BaseBranch: "main", BaseOID: p.BaseOID,

@@ -79,7 +79,7 @@ func TestApprovalListGroups(t *testing.T) {
 	l := NewApprovalList(readmodel.StatusFolder, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{
 		{Scope: "acme/api", Store: candStore{c: cands}}}}}, SystemClock{})
 	for _, v := range []int{1, 2} {
-		got, err := l.ListAt(context.Background(), "", v)
+		got, err := l.ListAt(context.Background(), "", v, "")
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -195,7 +195,7 @@ func TestApprovalListWithoutGroups(t *testing.T) {
 	if strings.Contains(string(b), "group") {
 		t.Errorf("%s", b)
 	}
-	if _, err := l.ListAt(context.Background(), "", 3); err == nil || errors.Is(err, nil) {
+	if _, err := l.ListAt(context.Background(), "", 3, ""); err == nil || errors.Is(err, nil) {
 		t.Errorf("version 3: %v", err)
 	}
 }

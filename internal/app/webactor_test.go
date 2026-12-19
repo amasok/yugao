@@ -36,8 +36,8 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"SyncOwn":        func() error { _, err := cr.SyncOwn(ctx, by, true); return err },
 		"FetchTheirs":    func() error { _, err := sy.FetchTheirs(ctx, by, "c", &TheirsConfirm{}); return err },
 		// The other operations of the user's and of the agents'.
-		"StartTheirs":        func() error { _, _, err := sy.StartTheirs(ctx, by, 1, &TheirsConfirm{}); return err },
-		"StartTheirsOf":      func() error { _, _, err := sy.StartTheirsOf(ctx, by, 1, "o/n", nil); return err },
+		"StartTheirs":        func() error { _, _, err := sy.StartTheirs(ctx, by, "", 1, &TheirsConfirm{}); return err },
+		"StartTheirsOf":      func() error { _, _, err := sy.StartTheirsOf(ctx, by, "", 1, "o/n", nil); return err },
 		"MarkAddressed":      func() error { _, err := rv.MarkAddressed(ctx, by, "t", nil, "b"); return err },
 		"PrepareFastForward": func() error { _, err := ff.PrepareFastForward(ctx, by, "c"); return err },
 		"RunFastForward":     func() error { _, err := ff.RunFastForward(ctx, by, readmodel.FFPreview{}); return err },
@@ -69,17 +69,17 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"DeleteDraft":         func() error { _, err := rv.DeleteDraft(ctx, by, "cm"); return err },
 		"HandOff":             func() error { _, err := rv.HandOff(ctx, by, "c"); return err },
 		"TakeBack":            func() error { return rv.TakeBack(ctx, by, "c") },
-		"RequestReview":       func() error { _, _, err := rv.RequestReview(ctx, by, "c", "m"); return err },
+		"RequestReview":       func() error { _, _, err := rv.RequestReview(ctx, by, "", "c", "m"); return err },
 		"Resolve":             func() error { _, err := rv.Resolve(ctx, by, "t"); return err },
 		"Reopen":              func() error { _, err := rv.Reopen(ctx, by, "t"); return err },
 		"ReviewMarkSeen":      func() error { return rv.MarkSeen(ctx, by, "t") },
 		"MarkHeadSeen":        func() error { _, err := rv.MarkHeadSeen(ctx, by, "c"); return err },
 		"Close":               func() error { return rv.Close(ctx, by, "c") },
-		"UpdateDescription":   func() error { _, err := rv.UpdateDescription(ctx, by, "c", nil, nil); return err },
+		"UpdateDescription":   func() error { _, err := rv.UpdateDescription(ctx, by, "", "c", nil, nil); return err },
 		"ProposeReviewers":    func() error { _, err := rv.ProposeReviewers(ctx, by, "c", nil); return err },
 		"DiscardEdit":         func() error { return rv.DiscardEdit(ctx, by, "c") },
 		"ProposeReview": func() error {
-			_, err := rv.ProposeReview(ctx, by, "c", ProposeReviewInput{Event: "COMMENT"})
+			_, err := rv.ProposeReview(ctx, by, "", "c", ProposeReviewInput{Event: "COMMENT"})
 			return err
 		},
 		"DiscardReviewProposal": func() error { _, err := rv.DiscardReviewProposal(ctx, by, "c"); return err },

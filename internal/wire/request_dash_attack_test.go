@@ -84,7 +84,7 @@ func TestAttackRequestEndToEndDashboard(t *testing.T) {
 	if rows = reqRows(f.crossRepos(t, cs), now.Add(7*24*time.Hour)); len(rows) != 1 {
 		t.Errorf("a request with a proposal waiting was dropped after a week: %d", len(rows))
 	}
-	if _, _, err := f.s.Review.RequestReview(ctx, agent, f.change, "返信案を書きました"); err != nil {
+	if _, _, err := f.s.Review.RequestReview(ctx, agent, "", f.change, "返信案を書きました"); err != nil {
 		t.Fatalf("request review: %v", err)
 	}
 	// Accept: nothing waits, and the reply is among those to send.

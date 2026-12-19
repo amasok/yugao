@@ -83,7 +83,7 @@ func TestAttackMCPTheirsOpenedThroughFolderLink(t *testing.T) {
 		t.Fatal(err)
 	}
 	m := w.openMCPAt(t, filepath.Join(link, filepath.Base(w.repo.Dir)))
-	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err != nil {
+	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -102,7 +102,7 @@ func TestAttackMCPTheirsRepoLinkedFromRegisteredFolder(t *testing.T) {
 		t.Skipf("not registrable: %v", err)
 	}
 	m := w.openMCPAt(t, filepath.Join(folder, "alias"))
-	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	if !errors.Is(err, app.ErrTheirsUnregistered) {
 		t.Fatalf("err = %v", err)
 	}
@@ -117,7 +117,7 @@ func TestAttackMCPTheirsFromLinkedWorktree(t *testing.T) {
 	gitRun(t, w.repo.Dir, "worktree", "add", "-q", "-b", "wt-branch", wt)
 	gitrepo.RedirectRepoForTests(t, wt, originURL, w.bare)
 	m := w.openMCPAt(t, wt)
-	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err != nil {
+	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); err != nil {
 		t.Fatalf("err = %v", err)
 	}
 }
@@ -135,7 +135,7 @@ func TestAttackMCPTheirsWorktreeNamedLikeRegistered(t *testing.T) {
 		t.Skipf("not registrable: %v", err)
 	}
 	m := w.openMCPAt(t, wt)
-	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	if !errors.Is(err, app.ErrTheirsUnregistered) {
 		t.Fatalf("err = %v", err)
 	}

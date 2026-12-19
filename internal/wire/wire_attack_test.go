@@ -95,8 +95,8 @@ func TestAttackSpoofedWriters(t *testing.T) {
 				_, errs["comment"] = s.Review.AddComment(ctx, by, app.CommentInput{Change: string(c.ID), Body: "x"})
 				_, errs["reply"] = s.Review.Reply(ctx, by, string(ath.ID), "x")
 				_, errs["start"] = s.Review.StartReview(ctx, by, app.StartInput{Head: "feat/x", Title: "x"})
-				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, string(c.ID), new("x"), nil)
-				_, _, errs["request"] = s.Review.RequestReview(ctx, by, string(c.ID), "x")
+				_, errs["describe"] = s.Review.UpdateDescription(ctx, by, "", string(c.ID), new("x"), nil)
+				_, _, errs["request"] = s.Review.RequestReview(ctx, by, "", string(c.ID), "x")
 				for _, n := range []string{"comment", "reply", "start", "describe", "request"} {
 					if errs[n] == nil {
 						t.Errorf("%s as %q succeeded", n, by)
@@ -603,23 +603,23 @@ func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
 			t.Errorf("StartReview(body of %d bytes) = %v, ok=%v", len(tc.body), err, tc.ok)
 		}
 		if err == nil {
-			if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, new(tc.body)); err != nil {
+			if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), nil, new(tc.body)); err != nil {
 				t.Errorf("UpdateDescription of the same body = %v", err)
 			}
-			if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, new(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
+			if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), nil, new(tc.body+"a")); (err == nil) != (len(tc.body)+1 <= 65000) {
 				t.Errorf("UpdateDescription +1 = %v", err)
 			}
 			s.Review.Close(ctx, user, string(c.ID))
 		}
 	}
 	c := start(t, s)
-	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), new(strings.Repeat("a", 257)), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), new(strings.Repeat("a", 257)), nil); err == nil {
 		t.Error("UpdateDescription with a long title")
 	}
-	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), nil, nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), nil, nil); err == nil {
 		t.Error("UpdateDescription with nothing")
 	}
-	if _, err := s.Review.UpdateDescription(ctx, agent, string(c.ID), new(""), nil); err == nil {
+	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), new(""), nil); err == nil {
 		t.Error("UpdateDescription with an empty title")
 	}
 	// The message of a request.
@@ -630,11 +630,11 @@ func TestAttackTitleDescriptionMessageLimits(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, m := range []string{strings.Repeat("a", 65537), "a\xff"} {
-		if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), m); err == nil {
+		if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), m); err == nil {
 			t.Errorf("RequestReview with a message of %d bytes", len(m))
 		}
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), strings.Repeat("a", 65536)); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), strings.Repeat("a", 65536)); err != nil {
 		t.Errorf("RequestReview with a message of 65,536 bytes = %v", err)
 	}
 }
@@ -1076,7 +1076,7 @@ func TestAttackGitEnvironment(t *testing.T) {
 	if _, err := s2.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s2.Review.RequestReview(ctx, agent, string(c.ID), "x"); err != nil {
+	if _, _, err := s2.Review.RequestReview(ctx, agent, "", string(c.ID), "x"); err != nil {
 		t.Errorf("RequestReview = %v", err)
 	}
 	if _, err := os.Stat(marker); err == nil {
@@ -1182,8 +1182,8 @@ func TestAttackRequestReviewTwice(t *testing.T) {
 					s2 = open(t, r.Dir)
 				}
 				e1, e2 := both(
-					func() error { _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "one"); return err },
-					func() error { _, _, err := s2.Review.RequestReview(ctx, mcp, string(c.ID), "two"); return err },
+					func() error { _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "one"); return err },
+					func() error { _, _, err := s2.Review.RequestReview(ctx, mcp, "", string(c.ID), "two"); return err },
 				)
 				if (e1 == nil) == (e2 == nil) {
 					t.Fatalf("requests: %v, %v (exactly one must work)", e1, e2)
@@ -1209,7 +1209,7 @@ func TestAttackTurnRaces(t *testing.T) {
 		s2 := open(t, r.Dir)
 		both(
 			func() error { _, err := s.Review.HandOff(ctx, user, string(c.ID)); return err },
-			func() error { _, _, err := s2.Review.RequestReview(ctx, agent, string(c.ID), "x"); return err },
+			func() error { _, _, err := s2.Review.RequestReview(ctx, agent, "", string(c.ID), "x"); return err },
 		)
 		d, _ := s.Query.Detail(ctx, user, string(c.ID))
 		checkRounds(t, s, string(c.ID), d.Round, map[bool]int{true: 1, false: 0}[d.Turn == "agent"])
@@ -1250,7 +1250,7 @@ func TestAttackRequestWhileCommitting(t *testing.T) {
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "fixed"}))
 	want := r.Commit("fix")
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "x"); err != nil {
 		t.Fatal(err)
 	}
 	d, _ := s.Query.Detail(ctx, user, string(c.ID))
@@ -1307,7 +1307,7 @@ func TestAttackRequestWithBranchGone(t *testing.T) {
 	}
 	r.Switch("main")
 	r.Git("branch", "-D", "feat/x")
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x"); err == nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "x"); err == nil {
 		t.Error("requested a review of a branch that is gone")
 	}
 	d, _ := s.Query.Detail(ctx, user, string(c.ID))
@@ -1331,7 +1331,7 @@ func TestAttackRequestWithBranchAtBase(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.Git("update-ref", "refs/heads/feat/x", r.OID("main"))
-	_, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "x")
+	_, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "x")
 	d, derr := s.Query.Detail(ctx, user, string(c.ID))
 	if derr != nil {
 		t.Fatalf("Detail after the branch moved to the base: %v", derr)

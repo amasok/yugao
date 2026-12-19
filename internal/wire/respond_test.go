@@ -40,7 +40,7 @@ func buildFixed(t *testing.T) (*pubFixture, fixedExtra) {
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "2 にしました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, _, err := f.s.Review.RequestReview(ctx, mcp, f.change, "直しました"); err != nil {
+	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "直しました"); err != nil {
 		t.Fatalf("request: %v", err)
 	}
 	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {

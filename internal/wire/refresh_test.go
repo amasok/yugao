@@ -50,7 +50,7 @@ func oneThread(t *testing.T, s *Services, id string) readmodel.Thread {
 
 func request(t *testing.T, s *Services, c review.Change) []string {
 	t.Helper()
-	_, warnings, err := s.Review.RequestReview(ctx, agent, string(c.ID), "直しました")
+	_, warnings, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "直しました")
 	if err != nil {
 		t.Fatal(err)
 	}

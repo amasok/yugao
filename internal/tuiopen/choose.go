@@ -7,6 +7,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -21,12 +22,12 @@ type Running struct {
 
 // View is r as --json and --list show it.
 func (r Running) View() readmodel.TUIInfo {
-	return readmodel.TUIInfo{PID: r.PID, PPID: r.PPID, Name: r.Name, Scope: r.Scope, StartedAt: r.StartedAt,
+	return readmodel.TUIInfo{PID: r.PID, PPID: r.PPID, Lane: r.Lane, Scope: r.Scope, StartedAt: r.StartedAt,
 		Folder: r.Folder, LastInputAt: r.LastInputAt}
 }
 
 // checkInfo checks a TUI's answer to info as one that another process may have made
-// (design.md 3.3): pid is the socket's file's (pid > 0) or key the named socket's;
+// (design.md 3.3): pid is the socket's file's (pid > 0) or key the lane's socket's;
 // peerPID is the peer's pid, read on connecting (0: not checked here; the callers refuse a
 // peer whose pid they could not read). A TUI that fails it is taken as not there.
 func checkInfo(in *Info, home string, pid int, key string, peerPID int, now time.Time) (Running, bool) {
@@ -38,11 +39,11 @@ func checkInfo(in *Info, home string, pid int, key string, peerPID int, now time
 	}
 	switch {
 	case pid > 0:
-		if in.PID != pid || in.Name != "" {
+		if in.PID != pid || in.Lane != "" {
 			return Running{}, false
 		}
 	default:
-		if !readmodel.ValidTUIName(in.Name) || NameKey(in.Name) != key {
+		if !review.ValidLane(in.Lane) || LaneKey(in.Lane) != key {
 			return Running{}, false
 		}
 	}
@@ -76,7 +77,7 @@ func checkTime(s string, now time.Time) (time.Time, bool) {
 
 // The ways a TUI is chosen (--json's chosen_by).
 const (
-	ChosenName   = "name"
+	ChosenLane   = "lane"
 	ChosenTo     = "to"
 	ChosenOnly   = "only"
 	ChosenRepo   = "repo"
@@ -84,9 +85,11 @@ const (
 )
 
 // Choose chooses the TUI to open scope's place in among list (design.md 4.1): the one of
-// pid or ppid to (to > 0), else of the TUIs with no name that take opens and did not
+// pid or ppid to (to > 0), else of the TUIs with no lane that take opens and did not
 // start inside another repository, the only one, else the last used of those started
 // inside scope, else the last used. candidates is how many there were to choose from.
+// scope "" (section 4, which names no repository: approval-lane design-ui.md 2.1) takes
+// the TUIs started anywhere, the last used.
 func Choose(list []Running, scope string, to int) (r Running, chosenBy string, candidates int, err error) {
 	if to > 0 {
 		for _, r := range list {
@@ -108,7 +111,7 @@ func Choose(list []Running, scope string, to int) (r Running, chosenBy string, c
 	var cands []Running
 	off := false
 	for _, r := range list {
-		if r.Name != "" || (r.Inside && !strings.EqualFold(r.Scope, scope)) {
+		if r.Lane != "" || (scope != "" && r.Inside && !strings.EqualFold(r.Scope, scope)) {
 			continue
 		}
 		if !r.Accepts {
@@ -127,7 +130,7 @@ func Choose(list []Running, scope string, to int) (r Running, chosenBy string, c
 	}
 	var inside []Running
 	for _, r := range cands {
-		if r.Inside {
+		if r.Inside && scope != "" {
 			inside = append(inside, r)
 		}
 	}

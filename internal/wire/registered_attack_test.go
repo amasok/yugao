@@ -65,7 +65,7 @@ func setupBareForTheirs(t *testing.T, form int) (*gitfixture.Bare, *fakegithub.S
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := sTUI.Sync.StartTheirs(ctx, user, 2, nil); err != nil {
+	if _, _, err := sTUI.Sync.StartTheirs(ctx, user, "", 2, nil); err != nil {
 		t.Fatalf("TUI StartTheirs = %v", err)
 	}
 	if err := sTUI.Review.Close(ctx, user, "pr:2"); err != nil {
@@ -141,7 +141,7 @@ func TestAttackRegisteredUnregisteredCloneAndTamperedMeta(t *testing.T) {
 			if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("reviews = %+v, want unavailable", st.Reviews)
 			}
-			if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+			if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 				t.Errorf("StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 			}
 			if got := len(fake.Queries()); got != before {
@@ -205,7 +205,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		if stPl.Planned == nil || stPl.Planned.State != readmodel.PlannedUnavailable {
 			t.Errorf("duplicate common dir planned = %+v, want unavailable", stPl.Planned)
 		}
-		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 			t.Errorf("StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 		}
 		if len(fake.Queries()) != before {
@@ -261,7 +261,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 			t.Errorf("folders.toml duplicate common dir reviews = %+v, want unavailable", st.Reviews)
 		}
-		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 			t.Errorf("StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 		}
 		if len(fake.Queries()) != 0 {
@@ -322,7 +322,7 @@ func TestAttackRegisteredTwoEntriesSameCommonDirViaSymlinkAndForms(t *testing.T)
 		if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 			t.Errorf("FormDotBare+FormNameGit reviews = %+v, want unavailable", st.Reviews)
 		}
-		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 			t.Errorf("StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 		}
 	})
@@ -359,7 +359,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil || st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("unregistered bare worktree reviews = %+v, %v", st.Reviews, err)
 			}
-			if _, _, err := mUnreg.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+			if _, _, err := mUnreg.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 				t.Errorf("unregistered bare worktree StartTheirs = %v", err)
 			}
 			mUnreg.Close()
@@ -377,7 +377,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil || st2.Reviews == nil || st2.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("worktree-path-registered reviews = %+v, %v", st2.Reviews, err)
 			}
-			if _, _, err := mWtPath.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+			if _, _, err := mWtPath.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 				t.Errorf("worktree-path-registered StartTheirs = %v", err)
 			}
 			mWtPath.Close()
@@ -395,7 +395,7 @@ func TestAttackRegisteredBareWorktreeBoundary(t *testing.T) {
 			if err != nil || st3.Reviews == nil || st3.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("no-github bare reviews = %+v, %v", st3.Reviews, err)
 			}
-			if _, _, err := mNoGH.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+			if _, _, err := mNoGH.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 				t.Errorf("no-github bare StartTheirs = %v", err)
 			}
 			mNoGH.Close()
@@ -488,7 +488,7 @@ func TestAttackRegisteredNoEnvAndNoGHQ(t *testing.T) {
 			t.Fatalf("mcp status reviews = %+v", stMCP.Reviews)
 		}
 	}
-	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err != nil {
+	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); err != nil {
 		t.Fatalf("mcp StartTheirs = %v", err)
 	}
 

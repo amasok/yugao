@@ -50,7 +50,7 @@ func (w *theirsFix) push(files ...anchor.File) string {
 
 func (w *theirsFix) start(t *testing.T) string {
 	t.Helper()
-	c, _, err := w.sync.StartTheirs(context.Background(), pubUser, 2, nil)
+	c, _, err := w.sync.StartTheirs(context.Background(), pubUser, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -81,7 +81,7 @@ func drafted(t *testing.T) (*theirsFix, string, string) {
 	if err != nil {
 		t.Fatalf("draft at: %v", err)
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	return w, id, string(th.ID)

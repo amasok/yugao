@@ -89,6 +89,9 @@ type ApprovalItem struct {
 	GroupID      string `json:"group_id,omitempty"`
 	Group        string `json:"group,omitempty"`
 	HasRationale bool   `json:"has_rationale,omitempty"`
+	// Lane is the lane the item shows (#221, design.md 5.1: the group's when it waits in
+	// one, else the change's; "" for none). A mark the agent named, never checked.
+	Lane string `json:"lane"`
 }
 
 // ApprovalListRepo is one repository of the list.
@@ -159,6 +162,28 @@ func ParseWebPath(escaped string) (scope, change string, err error) {
 	return scope, change, nil
 }
 
+// LanePath is the web list's path narrowed to lane (/l/<lane>, #221
+// openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3 章), "" when lane is not a lane.
+func LanePath(lane string) string {
+	if !review.ValidLane(lane) {
+		return ""
+	}
+	return "/l/" + lane
+}
+
+// ParseLanePath is the lane of the web list's path /l/<lane>, the path given escaped or
+// not (a lane holds no character that is escaped, so the two are the same): exactly /l/
+// and one review.ValidLane. Anything else (a %, a /, a query, ., ..) is ErrBadWebPath.
+// The server's guard, its socket and the opener all cut a lane's path with this one
+// function.
+func ParseLanePath(p string) (review.Lane, error) {
+	rest, ok := strings.CutPrefix(p, "/l/")
+	if !ok || !review.ValidLane(rest) {
+		return "", ErrBadWebPath
+	}
+	return review.Lane(rest), nil
+}
+
 // ApprovalItemIn is one screen as the app judged it, its values not checked yet.
 type ApprovalItemIn struct {
 	Scope     string // the registration's owner/name ("" when none)
@@ -175,6 +200,7 @@ type ApprovalItemIn struct {
 	GroupID      string
 	GroupLabel   string
 	HasRationale bool
+	Lane         review.Lane // review.ItemLane's
 }
 
 // ApprovalItemOf is in, its values checked: texts made safe and cut, the kind of a known
@@ -193,6 +219,7 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 		CreatedAt: in.CreatedAt.UTC(),
 		ChangeID:  id,
 		Opens:     len(in.WhyNot) == 0,
+		Lane:      string(review.LaneOf(string(in.Lane))),
 	}
 	if !in.Bare {
 		it.WebPath = WebPath(scope, id)
@@ -246,14 +273,26 @@ func ApprovalListAt(version int, mode string, readAt time.Time, note termsafe.Te
 // version: they only add fields), the newest first, and how many more there are.
 func ApprovalListWithGroups(version int, mode string, readAt time.Time, note termsafe.Text, items []ApprovalItem,
 	repos []ApprovalListRepo, unscoped int, groups []ApprovalGroupSummary, groupsMore int) ApprovalList {
+	return ApprovalListInLane(version, "", mode, readAt, note, items, repos, unscoped, groups, groupsMore)
+}
+
+// ApprovalListInLane is ApprovalListWithGroups narrowed to lane (#221, design.md 5.2; ""
+// narrows nothing): the items whose lane is lane exactly and the groups of lane. The
+// repositories' approvals stay the counts before it is narrowed; Hidden counts the items
+// of lane only.
+func ApprovalListInLane(version int, lane review.Lane, mode string, readAt time.Time, note termsafe.Text,
+	items []ApprovalItem, repos []ApprovalListRepo, unscoped int, groups []ApprovalGroupSummary, groupsMore int) ApprovalList {
 	version = versionOf(version)
 	kinds := kindsAt(version)
 	repos = append([]ApprovalListRepo(nil), repos...)
 	hidden := 0
 	var kept []ApprovalItem
 	for _, it := range items {
+		in := lane == "" || it.Lane == string(lane)
 		if slices.Contains(screenKinds, it.Kind) && !slices.Contains(kinds, it.Kind) {
-			hidden++
+			if in {
+				hidden++
+			}
 			for i := range repos {
 				if repos[i].Scope == it.Scope && repos[i].Approvals > 0 {
 					repos[i].Approvals--
@@ -262,9 +301,14 @@ func ApprovalListWithGroups(version int, mode string, readAt time.Time, note ter
 			}
 			continue
 		}
-		kept = append(kept, it)
+		if in {
+			kept = append(kept, it)
+		}
 	}
 	items = kept
+	if lane != "" {
+		groups = slices.DeleteFunc(slices.Clone(groups), func(g ApprovalGroupSummary) bool { return g.Lane != string(lane) })
+	}
 	sort.SliceStable(items, func(i, j int) bool {
 		a, b := items[i], items[j]
 		if (a.State == ApprovalAwaiting) != (b.State == ApprovalAwaiting) {

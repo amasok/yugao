@@ -239,7 +239,7 @@ func TestWebApproveRefusesWhatChangedAfterTheProof(t *testing.T) {
 	proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 	// The agent edits the title after the passkey's check; the screen comes again with it.
 	title := "別の題"
-	if _, err := f.s.Review.UpdateDescription(ctx, actor.AgentCLI, f.change, &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, actor.AgentCLI, "", f.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	pv2, err := f.s.Publish.Prepare(ctx, web, f.change, false)

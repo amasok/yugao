@@ -23,6 +23,8 @@ type ApprovalCandidate struct {
 	CreatedBy   string
 	CreatedAt   time.Time
 	HandedOffAt time.Time // the open round's ("" when none is open)
+	// Lane is the change's lane (#221; "" for none, or a value not in its form).
+	Lane Lane
 
 	// The latest approval: its kind, how many of its operations are on the way, held and
 	// failed, and the states of its operations (at most MaxApprovalLatestOps).
@@ -88,6 +90,7 @@ type ApprovalGroupCandidate struct {
 	Reason    string // the rationale's visible form ("" for none)
 	CreatedBy string
 	CreatedAt time.Time
+	Lane      Lane // the group's lane (#221; "" for none)
 	Items     []ApprovalGroupItemCandidate
 }
 

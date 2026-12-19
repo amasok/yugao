@@ -19,8 +19,12 @@ import (
 // or what a running TUI was given to open (remote.go). The zero value is nothing: the
 // dashboard as always.
 type StartAt struct {
-	// Approvals: section 4 is chosen (--approvals). The other fields are then empty.
+	// Approvals: section 4 is chosen (--approvals). The other fields are then empty, but
+	// for ApprovalsLane and, given through the socket, Typed (what the line below says).
 	Approvals bool
+	// ApprovalsLane narrows section 4 to it when it is opened from outside (`yugao tui
+	// open --approvals-lane`, approval-lane design-ui.md 2.1; "" as it is).
+	ApprovalsLane review.Lane
 	// Scope is the registration's owner/name ("": the repository the TUI started in).
 	Scope string
 	// Change is the change named (its id or its branch), or "" for a pull request.

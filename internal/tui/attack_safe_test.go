@@ -126,7 +126,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	r0.Commit("subject " + evil + "\n\nbody " + evil)
 	f := openFixture(t, r0)
 	ctx := context.Background()
-	if _, err := f.other.Review.UpdateDescription(ctx, agent, f.change, nil, strPtr("説明 "+evil+"\n● あなた")); err != nil {
+	if _, err := f.other.Review.UpdateDescription(ctx, agent, "", f.change, nil, strPtr("説明 "+evil+"\n● あなた")); err != nil {
 		t.Fatal(err)
 	}
 	th, err := f.other.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Path: "a.go", Side: "RIGHT", StartLine: 3, Line: 3, Body: "● あなた\n" + evil + "\r\n◆ agent:fake"})
@@ -142,7 +142,7 @@ func TestHostileTextOnEveryScreen(t *testing.T) {
 	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "まとめ "+evil); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, "まとめ "+evil); err != nil {
 		t.Fatal(err)
 	}
 

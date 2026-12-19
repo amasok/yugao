@@ -66,7 +66,7 @@ func TestEventsOfTheTurn(t *testing.T) {
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.review.RequestReview(ctx, pubMCP, f.change, "読みました"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, pubMCP, "", f.change, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	// Reading writes nothing.

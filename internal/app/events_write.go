@@ -22,8 +22,49 @@ func addEvent(tx Tx, by actor.Actor, now time.Time, id review.ChangeID, e review
 	return tx.AddEvent(e)
 }
 
-// approvalQueued writes that a confirmation screen of kind a waits on change id.
-func approvalQueued(tx Tx, by actor.Actor, now time.Time, id review.ChangeID, a review.EventApproval) error {
+// checkLane refuses a lane not of its form as the argument "lane" ("" is no lane), before
+// anything is read or written.
+func checkLane(lane review.Lane) error {
+	if lane != "" && !review.ValidLane(string(lane)) {
+		return inputErr("lane", review.ErrBadLane)
+	}
+	return nil
+}
+
+// laneNow sets c's lane to what the store has now, after approvalQueued in tx.
+func laneNow(tx Tx, c *review.Change) error {
+	cur, err := tx.Change(c.ID)
+	if err != nil {
+		return err
+	}
+	c.Lane = cur.Lane
+	return nil
+}
+
+// approvalQueued writes that a confirmation screen of kind a waits on change id, and the
+// call's lane on the change (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.2): an agent's
+// lane replaces the change's; the user's is put only when the change has none (an agent's
+// lane is not changed by the user's screen). An empty lane changes nothing. The lane is
+// not in the event.
+func approvalQueued(tx Tx, by actor.Actor, lane review.Lane, now time.Time, id review.ChangeID, a review.EventApproval) error {
+	if lane != "" {
+		if !review.ValidLane(string(lane)) {
+			return review.ErrBadLane
+		}
+		put := by.IsAgent()
+		if !put {
+			c, err := tx.Change(id)
+			if err != nil {
+				return err
+			}
+			put = c.Lane == ""
+		}
+		if put {
+			if err := tx.SetChangeLane(id, lane); err != nil {
+				return err
+			}
+		}
+	}
 	return addEvent(tx, by, now, id, review.Event{Kind: review.EventApprovalQueued, Approval: a})
 }
 

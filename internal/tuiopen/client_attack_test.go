@@ -74,7 +74,7 @@ func atMute(c net.Conn) {
 func atGoodInfo(name string) Info {
 	pid := os.Getpid()
 	now := time.Now().Add(-time.Minute).Format(time.RFC3339)
-	return Info{PID: pid, PPID: os.Getppid(), Name: name, Accepts: true, Home: testHome, StartedAt: now,
+	return Info{PID: pid, PPID: os.Getppid(), Lane: name, Accepts: true, Home: testHome, StartedAt: now,
 		LastInputAt: now, Folder: "/tmp/work"}
 }
 
@@ -130,9 +130,9 @@ func TestAttackSendAnswers(t *testing.T) {
 	}
 	for _, c := range cases {
 		dir := sockDir(t)
-		path := filepath.Join(dir, "n-"+NameKey("x")+".sock")
+		path := filepath.Join(dir, "l-"+LaneKey("x")+".sock")
 		atListen(t, dir, path, atSay(c.answer))
-		state, err := Send(context.Background(), atRunning(dir, path), "acme/api#1", false, "cli")
+		state, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
 		var f *Failure
 		switch {
 		case c.bad:
@@ -163,7 +163,7 @@ func TestAttackSendMute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := Send(ctx, atRunning(dir, path), "acme/api#1", false, "cli")
+	_, err := Send(ctx, atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
 	var f *Failure
 	if err == nil || errors.As(err, &f) {
 		t.Errorf("= %v", err)
@@ -190,11 +190,11 @@ func TestAttackSendToLink(t *testing.T) {
 	if err := os.Symlink(real, path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Send(context.Background(), atRunning(dir, path), "acme/api#1", false, "cli"); err == nil {
+	if _, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
 		t.Error("sent through a link")
 	}
 	// A path outside the folder is not used either.
-	if _, err := Send(context.Background(), atRunning(dir, real), "acme/api#1", false, "cli"); err == nil {
+	if _, err := Send(context.Background(), atRunning(dir, real), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
 		t.Error("sent to a path outside the folder")
 	}
 	time.Sleep(50 * time.Millisecond)
@@ -234,9 +234,9 @@ func TestAttackByNameNotAnswering(t *testing.T) {
 	for name, set := range cases {
 		dir := sockDir(t)
 		atHoldLock(t, dir, "frozen")
-		set(t, dir, nameSock(dir, "frozen"))
+		set(t, dir, laneSock(dir, "frozen"))
 		start := time.Now()
-		_, err := ByName(context.Background(), dir, "frozen", testHome)
+		_, err := ByLane(context.Background(), dir, "frozen", testHome)
 		var f *Failure
 		if !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonNotAnswering {
 			t.Errorf("%s: %v", name, err)
@@ -247,14 +247,14 @@ func TestAttackByNameNotAnswering(t *testing.T) {
 	}
 	// The same without the lock held: nothing runs (3).
 	dir := sockDir(t)
-	path := nameSock(dir, "gone")
+	path := laneSock(dir, "gone")
 	if err := EnsureDir(dir); err != nil {
 		t.Fatal(err)
 	}
 	ln, _ := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 	ln.SetUnlinkOnClose(false)
 	ln.Close()
-	_, err := ByName(context.Background(), dir, "gone", testHome)
+	_, err := ByLane(context.Background(), dir, "gone", testHome)
 	var f *Failure
 	if !errors.As(err, &f) || f.Code != 3 || f.Reason != ReasonNotRunning {
 		t.Errorf("not held: %v", err)
@@ -280,17 +280,17 @@ func TestAttackByNameLockForms(t *testing.T) {
 	if err := syscall.Flock(int(holder.Fd()), syscall.LOCK_EX|syscall.LOCK_NB); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(filepath.Join(dir, "real.lock"), nameLock(dir, "viaLink")); err != nil {
+	if err := os.Symlink(filepath.Join(dir, "real.lock"), laneLock(dir, "viaLink")); err != nil {
 		t.Fatal(err)
 	}
-	if lockHeld(nameLock(dir, "viaLink")) {
+	if lockHeld(laneLock(dir, "viaLink")) {
 		t.Error("a link to a held lock counts as held")
 	}
-	if err := syscall.Mkfifo(nameLock(dir, "pipe"), 0o600); err != nil {
+	if err := syscall.Mkfifo(laneLock(dir, "pipe"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	done := make(chan bool, 1)
-	go func() { done <- lockHeld(nameLock(dir, "pipe")) }()
+	go func() { done <- lockHeld(laneLock(dir, "pipe")) }()
 	select {
 	case held := <-done:
 		if held {
@@ -299,10 +299,10 @@ func TestAttackByNameLockForms(t *testing.T) {
 	case <-time.After(3 * time.Second):
 		t.Fatal("lockHeld hung on a pipe")
 	}
-	if err := os.Mkdir(nameLock(dir, "dir"), 0o700); err != nil {
+	if err := os.Mkdir(laneLock(dir, "dir"), 0o700); err != nil {
 		t.Fatal(err)
 	}
-	if lockHeld(nameLock(dir, "dir")) {
+	if lockHeld(laneLock(dir, "dir")) {
 		t.Error("a folder counts as held")
 	}
 }
@@ -322,8 +322,8 @@ func TestAttackByNameImpostors(t *testing.T) {
 		code         int
 	}{
 		{"good", mod(func(*Info) {}), "", 0},
-		{"another name", mod(func(i *Info) { i.Name = "other" }), ReasonNameMismatch, 3},
-		{"no name", mod(func(i *Info) { i.Name = "" }), ReasonNameMismatch, 3},
+		{"another name", mod(func(i *Info) { i.Lane = "other" }), ReasonLaneMismatch, 3},
+		{"no name", mod(func(i *Info) { i.Lane = "" }), ReasonLaneMismatch, 3},
 		{"other home in info", mod(func(i *Info) { i.Home = "x" }), ReasonOtherHome, 3},
 		{"other home said", `{"error":"other home"}` + "\n", ReasonOtherHome, 3},
 		{"another pid than the peer's", mod(func(i *Info) { i.PID = os.Getpid() + 1 }), "", 1},
@@ -344,12 +344,12 @@ func TestAttackByNameImpostors(t *testing.T) {
 	}
 	for _, c := range cases {
 		dir := sockDir(t)
-		atListen(t, dir, nameSock(dir, "imp"), atSay(c.answer))
-		r, err := ByName(context.Background(), dir, "imp", testHome)
+		atListen(t, dir, laneSock(dir, "imp"), atSay(c.answer))
+		r, err := ByLane(context.Background(), dir, "imp", testHome)
 		var f *Failure
 		switch {
 		case c.name == "good":
-			if err != nil || r.Name != "imp" || r.PID != os.Getpid() {
+			if err != nil || r.Lane != "imp" || r.PID != os.Getpid() {
 				t.Errorf("good: %+v %v", r, err)
 			}
 		case c.reason != "":
@@ -380,17 +380,17 @@ func TestAttackListImpostors(t *testing.T) {
 	// A pid socket answering with another pid than its file's.
 	atListen(t, dir, pidSock(dir, 90001), atSay(mod(func(i *Info) {})))
 	// A pid socket that says it has a name.
-	atListen(t, dir, pidSock(dir, os.Getpid()), atSay(mod(func(i *Info) { i.Name = "x" })))
+	atListen(t, dir, pidSock(dir, os.Getpid()), atSay(mod(func(i *Info) { i.Lane = "x" })))
 	// A named socket answering as another name.
-	atListen(t, dir, nameSock(dir, "other"), atSay(atInfoLine(atGoodInfo("not-other"))))
+	atListen(t, dir, laneSock(dir, "other"), atSay(atInfoLine(atGoodInfo("not-other"))))
 	// Slow ones.
 	atListen(t, dir, pidSock(dir, 90002), atMute)
 	// Garbage.
-	atListen(t, dir, nameSock(dir, "junk"), atSay("\x00\xff\n"))
-	atListen(t, dir, nameSock(dir, "eof"), atSay(""))
+	atListen(t, dir, laneSock(dir, "junk"), atSay("\x00\xff\n"))
+	atListen(t, dir, laneSock(dir, "eof"), atSay(""))
 	start := time.Now()
 	got := List(context.Background(), dir, testHome)
-	if len(got) != 1 || got[0].Name != "good" {
+	if len(got) != 1 || got[0].Lane != "good" {
 		t.Errorf("List = %+v", got)
 	}
 	if d := time.Since(start); d > listWait+500*time.Millisecond {
@@ -417,11 +417,13 @@ func TestAttackListNames(t *testing.T) {
 		ln.Close()
 		return p
 	}
-	key := NameKey("k")
+	key := LaneKey("k")
 	keep := []string{
 		dead("0.sock"), dead("01.sock"), dead("12345678901.sock"), dead("-5.sock"), dead("5.sock.bak"),
-		dead("n-g" + key[1:] + ".sock"), dead("n-" + key[:31] + ".sock"), dead("n-" + key + "0.sock"),
-		dead("x.sock"), dead(".sock"), dead("n-" + key + ".sock"), dead("1.sock"), dead(".hidden"),
+		dead("l-g" + key[1:] + ".sock"), dead("l-" + key[:31] + ".sock"), dead("l-" + key + "0.sock"),
+		dead("x.sock"), dead(".sock"), dead("l-" + key + ".sock"), dead("1.sock"), dead(".hidden"),
+		// a former version's socket of a name (approval-lane design-rename.md 2 章)
+		dead("n-" + key + ".sock"), dead("n-" + key + ".lock"),
 	}
 	gone := []string{dead("2147480001.sock"), dead("2147480002.sock")}
 	// A link with the name of a dead pid, to a dead socket outside: neither is touched.
@@ -546,7 +548,7 @@ func TestAttackListUnsafeFolder(t *testing.T) {
 	if got := List(context.Background(), link, testHome); len(got) != 0 {
 		t.Errorf("a link: %d listed", len(got))
 	}
-	if _, err := ByName(context.Background(), link, "x", testHome); err == nil {
+	if _, err := ByLane(context.Background(), link, "x", testHome); err == nil {
 		t.Error("ByName through a link")
 	}
 	// A missing folder: nothing, and not made by a caller.
@@ -655,8 +657,8 @@ func TestAttackPeerPIDChecked(t *testing.T) {
 	dir := sockDir(t)
 	in := atGoodInfo("pp")
 	in.PID = os.Getpid() + 1                                     // (this process answers, and says it is another)
-	atListen(t, dir, nameSock(dir, "pp"), atSay(atInfoLine(in))) // closes after its answer, as the TUI does
-	if r, err := ByName(context.Background(), dir, "pp", testHome); err == nil {
+	atListen(t, dir, laneSock(dir, "pp"), atSay(atInfoLine(in))) // closes after its answer, as the TUI does
+	if r, err := ByLane(context.Background(), dir, "pp", testHome); err == nil {
 		t.Errorf("ByName took an answer of another pid than the peer's: %d", r.PID)
 	}
 	pin := atGoodInfo("")
@@ -700,10 +702,10 @@ func TestAttackCheckInfoEdges(t *testing.T) {
 	ok("pid of the peer", in(func(*Info) {}), 10, "", 10, true)
 	ok("another peer", in(func(*Info) {}), 10, "", 11, false)
 	ok("nil", nil, 10, "", 0, false)
-	ok("name of 64", in(func(i *Info) { i.Name = strings.Repeat("a", 64) }), 0, NameKey(strings.Repeat("a", 64)), 0, true)
-	ok("name of 65", in(func(i *Info) { i.Name = strings.Repeat("a", 65) }), 0, NameKey(strings.Repeat("a", 65)), 0, false)
-	ok("empty name on a named socket", in(func(*Info) {}), 0, NameKey(""), 0, false)
-	ok("another case of the name", in(func(i *Info) { i.Name = "Prj" }), 0, NameKey("prj"), 0, false)
+	ok("name of 64", in(func(i *Info) { i.Lane = strings.Repeat("a", 64) }), 0, LaneKey(strings.Repeat("a", 64)), 0, true)
+	ok("name of 65", in(func(i *Info) { i.Lane = strings.Repeat("a", 65) }), 0, LaneKey(strings.Repeat("a", 65)), 0, false)
+	ok("empty name on a named socket", in(func(*Info) {}), 0, LaneKey(""), 0, false)
+	ok("another case of the name", in(func(i *Info) { i.Lane = "Prj" }), 0, LaneKey("prj"), 0, false)
 	ok("scope with a space", in(func(i *Info) { i.Scope = "acme /api" }), 10, "", 0, false)
 	ok("home of another case", in(func(i *Info) { i.Home = strings.ToUpper(testHome) }), 10, "", 0, false)
 }

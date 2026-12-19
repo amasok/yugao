@@ -687,12 +687,12 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 		return nil
 	}
 	m.input.saving = true
-	id, rv := m.input.change, m.opt.Review
+	id, rv, lane := m.input.change, m.opt.Review, m.opt.Lane
 	keep := m.keepPub()
 	ps := viewOf[*pubView](m)
 	again := ps != nil && ps.pv.Reapprove
 	return func() tea.Msg {
-		_, err := rv.UpdateDescription(m.ctx, me, id, &title, &body)
+		_, err := rv.UpdateDescription(m.ctx, me, lane, id, &title, &body)
 		return doneMsg{status: "題と本文を直しました", err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then:  func(m *Model) tea.Cmd { return m.prepare(again, keep, "") }}

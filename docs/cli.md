@@ -356,13 +356,30 @@ sequenceDiagram
 | 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped`・`hidden` (版 1 で出さなかった件)・`groups[]`・`groups_more` (組があるときだけ。版 1 でも出る) |
 | `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない) |
 | `groups[]` | エージェントの組 ([approval group](#approval-group-承認の組を作る))。`scope`・`id`・`created_by`・`created_at`・`has_rationale`・`items`・`waiting`・`excluded`・`approved` (送っている・送った・保留・失敗)・`sent`・`failed` (保留と失敗)。数だけで、理由の文は出さない。50 組まで、超えた数は外側の `groups_more` |
-| `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数)・`more` |
+| `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数。`--lane` で絞る前の数)・`more` |
 
 - 並び: `awaiting_approval` が先、その中は `created_at` の古い順、同じなら `scope`・`id` の順。重ならないのは (`scope`, `id`) の組です (ほかの store に同じ変更の id がありえます)。
 - **2 つの `more` は単位が違います。** `repos[].more` は、そのリポジトリで 200 件を超えて読まなかった**変更**の数です。外側の `more` は、全体の 500 件か JSON の 512 KiB を超えないよう、並びの後ろから落とした**件** (画面) の数です。
 - `web_path` は `/c/<scope をエスケープ>/<change_id>` (例 `/c/acme%2Fapi/c_8h2kq9`) の形です。今は開くサーバーはありません。
 - asagao の承認待ちの一覧とは、外側 (`schema_version`・`read_at`・`approvals`) と 1 件の `tool`・`scope`・`id`・`kind`・`summary`・`created_by`・`created_at`・`state`・`web_path` をそろえています。違うのは次のところです: asagao の `scope` はワークスペースの gid、yugao は `owner/name`。asagao の `reason` (保留・失敗のわけ) にあたるものは無く、yugao は `why_not` (画面が開かないわけ) を出し、保留・失敗の変更は承認し直す画面として `awaiting_approval` で出ます。`fingerprint` はありません (承認の前の画面の指紋は git と GitHub の値を含み、ここでは決まらないため)。
 - `summary`・`created_by`・`why_not` は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。ほかの人の PR の題は GitHub から来た文です。HTML に出すときのエスケープは、外の画面で行ってください。
+
+## `--lane` (承認待ちのレーン)
+
+`--lane <レーン>` は、承認待ちに付けるレーン (目印) です。ユーザーは TUI と web で承認待ちをレーンで絞れます。形は英数字で始まり、英数字と `-`・`_`・`.` の 64 字までです。
+
+| コマンド | 振る舞い |
+|---|---|
+| `review request`・`review describe`・`review propose`・`approval group` | 頼む承認待ちにレーンを付ける。`--lane` が無ければ環境変数 `YUGAO_LANE`。どちらも無ければ今のレーンのまま |
+| `mcp` | サーバーのレーン ([mcp.md](mcp.md#レーン---lanelane))。`--lane` が無ければ `YUGAO_LANE` |
+| `approval list` | そのレーンの件と組だけを出す絞り (`YUGAO_LANE` は読まない)。`--json` の件の `lane` はいつも出る (無ければ `""`)。`--json` なしでは、レーンのある件と組の行の頭に `[レーン]` を出す |
+| `approval show` | `--lane` は無い。変更のレーンを見出しの `レーン <レーン>` と `--json` の `lane` に出す |
+| `yugao` (コマンドなし)・`tui` | その TUI のレーン ([tui.md](tui.md#レーン-lane))。4 承認待ちをそのレーンで絞って始まり、`tui open --lane` で選べる。`YUGAO_LANE` は読まない |
+| `tui open` | 渡す TUI を選ぶ (そのレーンで起動した TUI だけ)。`YUGAO_LANE` は読まない |
+| `web open` | 横断の web の一覧をそのレーンで絞って開く (`/l/<レーン>`、[web.md](web.md#レーンで絞る))。開く先の引数とは一緒に使えない (終了コード 2)。`YUGAO_LANE` は読まない |
+| ほか | `--lane` を断る (終了コード 2)。`YUGAO_LANE` は読まない |
+
+違う形の `--lane`・`YUGAO_LANE` は、何もしないで断ります (終了コード 2)。空を明示した `--lane ""` は「レーンなし」で、`YUGAO_LANE` も読みません。**レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません。
 
 ## approval group (承認の組を作る)
 
@@ -513,32 +530,35 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 
 ## tui (人が使う)
 
-`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。`--name <名前>` で名前を付けて起動すると、下の `yugao tui open --name` で選べます (同じ名前の TUI が動いていれば終了コード 4)。`open` という名前の変更は `yugao tui <owner/name>:open` と書きます。
+`yugao tui` は人の画面で、端末が要ります (エージェントは上のコマンドを使います)。引数を 1 つ渡すと、ダッシュボードを開いてから、その引数の指すものを開きます: `<変更>` (リポジトリの中)・`<owner/name>:<変更>`・`<owner/name>#<番号>`。`--approvals` はダッシュボードのセクション 4 を開きます。くわしくは [tui.md](tui.md#指して開く-yugao-tui-どこ)。形の誤った引数は、TUI を開かずに終了コード 2 で終わります。ルートの `--lane <レーン>` でレーンを付けて起動すると、4 承認待ちをそのレーンで絞って始まり、下の `yugao tui open --lane` で選べます (同じレーンの TUI が動いていれば終了コード 4。`YUGAO_LANE` は読まない)。前の版の `--name` は無くなりました (別名も無く、`unknown flag` で終了コード 1)。`open` という名前の変更は `yugao tui <owner/name>:open` と書きます。
 
 ### tui open (動いている TUI に開く先を渡す)
 
 ```sh
-yugao tui open [--name <名前> | --to <pid>] [--approval] [--json] <owner/name>:<変更> | <owner/name>#<番号>
+yugao tui open [--lane <レーン> | --to <pid>] [--approval] [--json] <owner/name>:<変更> | <owner/name>#<番号>
+yugao tui open [--lane <レーン> | --to <pid>] [--json] --approvals [--approvals-lane <レーン>]
 yugao tui open --list [--json]
 ```
 
 動いている `yugao tui` に、ソケットで開く先を渡します。TUI は何もしていなければそこへ移り、書きかけがある・操作の最中などのときは覚えるだけにします ([tui.md](tui.md#動いている-tui-に開く先を渡す-yugao-tui-open))。何も書かず、承認もしません。
 
-- 選ばれる TUI: `--name` はその名前で起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (名前のある TUI も)。どちらも無ければ、名前の無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないものから: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
+- 選ばれる TUI: `--lane` (ルートのフラグ。`YUGAO_LANE` は読まない) はそのレーンで起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (レーンのある TUI も)。どちらも無ければ、レーンの無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないもの (`--approvals` はリポジトリを名指さないので、どこで起動したものでも) から: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
 - `--approval` は、その変更の承認の確認画面を開きます。起動の `--approvals` (ダッシュボードのセクション 4) とは別のものです。
-- `--list` は動いている TUI を、名前・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
+- `--approvals` は、開く先の代わりにダッシュボードのセクション 4 を開かせます (絞りはその TUI の今のまま)。`--approvals-lane <レーン>` は 4 の絞り込みを `lane:<レーン>` だけにして開かせます (単独でもよく、`--approvals` とみなす)。開く先の引数・`--approval` とは一緒に使えません (終了コード 2)。`--lane` (渡す TUI を選ぶ) とは別のものです。出力は `yugao tui (prj-security, pid 48213) の承認待ちを開きました` か `…に届けました。TUI で移るかを聞きます`。
+- `--list` は動いている TUI を、レーン・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
 - 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-security, pid 48213) に開きました` など)。`--json` は標準出力に 1 行です。
 
 ```json
-{"v":1,"delivered":true,"state":"opened","pid":48213,"name":"prj-security","scope":"","chosen_by":"name","candidates":1,
- "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
-{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}
-{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
+{"v":1,"delivered":true,"state":"opened","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,
+ "tui":{"pid":48213,"ppid":48190,"lane":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}
+{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"lane":"","scope":"","candidates":1}
 ```
 
   - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
-  - `reason`: `not_running`・`not_answering`・`refused`・`name_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
+  - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
   - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
+  - 前の版の `name`・`chosen_by: "name"`・`name_mismatch` は、`lane`・`chosen_by: "lane"`・`lane_mismatch` になりました (`v` は 1 のまま)。外のツールで使っていれば直してください。
 - TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
 
 多重化ツールから呼ぶ例 (tmux で、前のペインの TUI に開かせる):
@@ -550,8 +570,8 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | 終了コード | とき |
 |---|---|
 | 0 | 渡した (`opened`・`held`・`queued`) |
-| 2 | TUI が断った・名前の TUI が答えない・形の誤り (300 バイトを超える開く先も)・`--name` と `--to` の両方 |
-| 3 | TUI が動いていない (名前の TUI・`--to` の pid も)・名前のソケットが別の名前 (`name_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
+| 2 | TUI が断った・レーンの TUI が答えない・形の誤り (300 バイトを超える開く先・レーンも)・`--lane` と `--to` の両方・`--approvals` (`--approvals-lane`) と開く先か `--approval` を一緒に使った |
+| 3 | TUI が動いていない (レーンの TUI・`--to` の pid も)・レーンのソケットが別のレーン (`lane_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
 | 1 | そのほか (答えの形が違う・5 秒で答えない) |
 
 ## 終了コード
@@ -560,9 +580,9 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
+| 2 | `--lane`・`YUGAO_LANE` の形の誤り、`--lane` を持たないコマンドの `--lane` (何もしていない)。`review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>` (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・レーンの TUI が答えない・`--approvals` と開く先の両方 |
 | 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
-| 4 | `yugao tui --name` の名前の TUI がもう動いている (端末を取っていない) |
+| 4 | `yugao tui --lane` のレーンの TUI がもう動いている (端末を取っていない) |
 
 ## PR を出すこと
 

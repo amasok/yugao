@@ -291,7 +291,7 @@ func (d demo) handedBack() error {
 		"表示の形を変えると、ほかのコマンドの出力も変わります。別の変更にしてよいですか"); err != nil {
 		return err
 	}
-	_, _, err = d.rv.RequestReview(d.ctx, actor.AgentCLI, id,
+	_, _, err = d.rv.RequestReview(d.ctx, actor.AgentCLI, "", id,
 		"期限のないタスクを後ろに回しました。期限の表示は別の変更にしたいので、スレッドに返事をしました")
 	return err
 }

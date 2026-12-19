@@ -406,7 +406,7 @@ func TestPageDrawsRationaleAsText(t *testing.T) {
 	}
 	src := string(js)
 	for _, want := range []string{`" が書いた文。確かめていません)"`, `"/api/groups/exclude"`, `"/api/groups/discard"`,
-		`if (sc.group_id) continue;`, `group: g.id, rev: g.rev`} {
+		`if (sc.group_id || !laneOK(sc.lane)) continue;`, `group: g.id, rev: g.rev`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the page has no %s", want)
 		}

@@ -675,6 +675,15 @@ CREATE TABLE approval_group_items (
   PRIMARY KEY (group_id, n),
   UNIQUE (group_id, change_id)
 ) WITHOUT ROWID;`,
+	// 24: the lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md
+	// 4.1): a mark to narrow and show only, never in a fingerprint, a signature or what
+	// is approved. '' is no lane.
+	`ALTER TABLE changes ADD COLUMN lane TEXT NOT NULL DEFAULT ''
+  CHECK (lane = '' OR (length(lane) BETWEEN 1 AND 64
+         AND lane GLOB '[A-Za-z0-9]*' AND lane NOT GLOB '*[^A-Za-z0-9._-]*'));
+ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
+  CHECK (lane = '' OR (length(lane) BETWEEN 1 AND 64
+         AND lane GLOB '[A-Za-z0-9]*' AND lane NOT GLOB '*[^A-Za-z0-9._-]*'));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

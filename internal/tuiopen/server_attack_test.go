@@ -33,7 +33,7 @@ func atHoldLock(t *testing.T, dir, name string) {
 	if err := EnsureDir(dir); err != nil {
 		t.Fatal(err)
 	}
-	f, err := os.OpenFile(nameLock(dir, name), os.O_RDWR|os.O_CREATE, 0o600)
+	f, err := os.OpenFile(laneLock(dir, name), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -65,7 +65,7 @@ func TestAttackServeModes(t *testing.T) {
 	t.Parallel()
 	dir := sockDir(t)
 	srv := startServer(t, dir, self("modes"), &fakeDesk{}, defaultTiming)
-	for _, p := range []string{srv.path, nameLock(dir, "modes")} {
+	for _, p := range []string{srv.path, laneLock(dir, "modes")} {
 		if fi, err := os.Lstat(p); err != nil || fi.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v", filepath.Base(p), fi, err)
 		}
@@ -173,7 +173,7 @@ func TestAttackCloseLeavesOthers(t *testing.T) {
 		if b, err := os.ReadFile(srv.path); err != nil || string(b) != "mine now" {
 			t.Errorf("name %q: the file put there: %q %v", name, b, err)
 		}
-		if name != "" && lockHeld(nameLock(dir, name)) {
+		if name != "" && lockHeld(laneLock(dir, name)) {
 			t.Error("the lock is held after Close")
 		}
 	}
@@ -190,7 +190,7 @@ func TestAttackLockIsLink(t *testing.T) {
 	if err := os.WriteFile(victim, []byte("keep"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(victim, nameLock(dir, "lk")); err != nil {
+	if err := os.Symlink(victim, laneLock(dir, "lk")); err != nil {
 		t.Fatal(err)
 	}
 	srv, err := serve(context.Background(), dir, self("lk"), &fakeDesk{}, defaultTiming)
@@ -198,7 +198,7 @@ func TestAttackLockIsLink(t *testing.T) {
 		srv.Close()
 		t.Fatal("started on a link as its lock")
 	}
-	var taken *NameTakenError
+	var taken *LaneTakenError
 	if errors.As(err, &taken) {
 		t.Errorf("a link is not a TUI that runs: %v", err)
 	}
@@ -208,7 +208,7 @@ func TestAttackLockIsLink(t *testing.T) {
 	if fi, _ := os.Stat(victim); fi.Mode().Perm() != 0o644 {
 		t.Errorf("the target's mode changed: %v", fi.Mode())
 	}
-	if _, err := os.Lstat(nameSock(dir, "lk")); err == nil {
+	if _, err := os.Lstat(laneSock(dir, "lk")); err == nil {
 		t.Error("a socket was made")
 	}
 }
@@ -220,17 +220,17 @@ func TestAttackNameHeldNoAnswer(t *testing.T) {
 	dir := sockDir(t)
 	atHoldLock(t, dir, "held")
 	_, err := serve(context.Background(), dir, self("held"), &fakeDesk{}, defaultTiming)
-	var taken *NameTakenError
-	if !errors.As(err, &taken) || taken.PID != 0 || taken.Name != "held" {
+	var taken *LaneTakenError
+	if !errors.As(err, &taken) || taken.PID != 0 || taken.Lane != "held" {
 		t.Fatalf("= %v", err)
 	}
-	if _, err := os.Lstat(nameSock(dir, "held")); err == nil {
+	if _, err := os.Lstat(laneSock(dir, "held")); err == nil {
 		t.Error("a socket was made without the lock")
 	}
 	for _, n := range []string{"Held", "held2", "held."} {
 		startServer(t, dir, self(n), &fakeDesk{}, defaultTiming)
 	}
-	if NameKey("Held") == NameKey("held") {
+	if LaneKey("Held") == LaneKey("held") {
 		t.Error("the case of a name is not kept")
 	}
 }
@@ -248,7 +248,7 @@ func TestAttackNameRace(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			srv, err := serve(context.Background(), dir, self("race"), &fakeDesk{}, defaultTiming)
-			var taken *NameTakenError
+			var taken *LaneTakenError
 			switch {
 			case err == nil:
 				won.Add(1)
@@ -335,7 +335,7 @@ func TestAttackRequestForms(t *testing.T) {
 		}
 	}
 	// Targets that are not of the form: `bad target`, with nothing of them in the answer.
-	for _, target := range []string{"", "a/b", "a/b#", "a/b#0", "a/b#01", "a/b#2147483648", "a/b#-1", "a/b#1x", "a/b:",
+	for _, target := range []string{"a/b", "a/b#", "a/b#0", "a/b#01", "a/b#2147483648", "a/b#-1", "a/b#1x", "a/b:",
 		"a/b:\x1b[31mx", "a/b:x y", "a/b:-x", "a/b:x#1", "../b#1", "a/../b#1", "a/b/c#1", "a/b:" + strings.Repeat("x", 256),
 		"a/b#" + strings.Repeat("1", 400), "a b/c#1", "ａ/b#1"} {
 		clock.add(2 * openWindow) // (a bad target is counted: a new minute for each)
@@ -344,9 +344,42 @@ func TestAttackRequestForms(t *testing.T) {
 			t.Errorf("target %.40q = %s", target, got)
 		}
 	}
+	// Section 4 (approval-lane design-ui.md 2.1): exactly one of target and approvals, a
+	// lane only with approvals (bad request), and the lane of its form (bad target).
+	o := `{"v":1,"op":"open",` + h + `,"from":"cli"`
+	for line, want := range map[string]string{
+		o + `}`:             `{"error":"bad request"}`,
+		o + `,"target":""}`: `{"error":"bad request"}`,
+		o + `,"target":"a/b#1","approvals":true}`:                                   `{"error":"bad request"}`,
+		o + `,"approval":true,"approvals":true}`:                                    `{"error":"bad request"}`,
+		o + `,"approvals_lane":"prj-a"}`:                                            `{"error":"bad request"}`,
+		o + `,"target":"a/b#1","approvals_lane":"prj-a"}`:                           `{"error":"bad request"}`,
+		o + `,"approvals":"yes"}`:                                                   `{"error":"bad request"}`,
+		o + `,"approvals":true,"approvals_lane":"../x"}`:                            `{"error":"bad target"}`,
+		o + `,"approvals":true,"approvals_lane":"-x"}`:                              `{"error":"bad target"}`,
+		o + `,"approvals":true,"approvals_lane":"a b"}`:                             `{"error":"bad target"}`,
+		o + `,"approvals":true,"approvals_lane":"\u001b[31m"}`:                      `{"error":"bad target"}`,
+		o + `,"approvals":true,"approvals_lane":"` + strings.Repeat("a", 65) + `"}`: `{"error":"bad target"}`,
+	} {
+		clock.add(2 * openWindow)
+		if got := raw(t, srv.path, line, true); got != want {
+			t.Errorf("%.90q = %s, want %s", line, got, want)
+		}
+	}
 	if n, _, _ := d.counts(); n != 0 {
 		t.Errorf("the desk got %d", n)
 	}
+	clock.add(2 * openWindow)
+	if got := raw(t, srv.path, o+`,"approvals":true,"approvals_lane":"prj-a"}`, true); got != `{"state":"opened"}` {
+		t.Errorf("approvals = %s", got)
+	}
+	if d.got[0] != "cli approvals:prj-a" {
+		t.Errorf("the desk got %q", d.got)
+	}
+	d.mu.Lock()
+	d.got = nil
+	d.mu.Unlock()
+	clock.add(2 * openWindow)
 	// A good one still passes after all that.
 	if got := raw(t, srv.path, openLine("mcp:Claude_Code-1.2", "a/b:x"), true); got != `{"state":"opened"}` {
 		t.Errorf("good = %s", got)
@@ -612,7 +645,7 @@ func TestAttackContextEnd(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("Close did not return")
 	}
-	if lockHeld(nameLock(dir, "ctx")) {
+	if lockHeld(laneLock(dir, "ctx")) {
 		t.Error("the lock is held")
 	}
 	if _, err := os.Lstat(srv.path); err == nil {

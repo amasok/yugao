@@ -1,6 +1,6 @@
 // Package tuiopen is the way into a running `yugao tui` from outside (Issue #217,
 // openspec/changes/archive/2026-12-18-tui-open design.md 2〜5 章): the TUI's socket in
-// $XDG_STATE_HOME/yugao/tui/ (Serve), and the caller's side (List, Choose, ByName, Send)
+// $XDG_STATE_HOME/yugao/tui/ (Serve), and the caller's side (List, Choose, ByLane, Send)
 // that `yugao tui open` and MCP's open_in_tui use.
 //
 // It knows nothing of the TUI: the TUI's side is a Desk (internal/tui's Remote), joined by
@@ -56,25 +56,35 @@ const (
 	StateQueued = "queued"
 )
 
+// Place is what a caller asks the TUI to open (approval-lane design-ui.md 2.1): a target
+// (with Approval, its approval's screen), or section 4 (Approvals), narrowed to
+// ApprovalsLane when it is not "". Exactly one of Target and Approvals.
+type Place struct {
+	Target        string
+	Approval      bool
+	Approvals     bool
+	ApprovalsLane string
+}
+
 // Desk is the TUI's side of the socket (internal/tui's Remote).
 type Desk interface {
 	// Deliver gives the TUI a place to open, received at at, and waits for what it did
 	// (state) or why it refused (refusal, one of the Ref marks); queued when it did not
-	// answer in time.
-	Deliver(target string, approval bool, from string, at time.Time) (state, refusal string)
+	// answer in time. The place's forms were checked by the server.
+	Deliver(p Place, from string, at time.Time) (state, refusal string)
 	// Info is where the TUI started (inside a repository, its owner/name) and when the
 	// user last used it (zero: never).
 	Info() (inside bool, scope string, lastInput time.Time)
-	// Remade says once that the named socket was replaced and made again; GaveUp that it
-	// could not be, and the name was let go.
-	Remade(name string)
-	GaveUp(name string)
+	// Remade says once that the lane's socket was replaced and made again; GaveUp that it
+	// could not be, and the lane was let go.
+	Remade(lane string)
+	GaveUp(lane string)
 }
 
 // Self is the TUI that waits: what info answers, and what it takes.
 type Self struct {
 	PID, PPID int
-	Name      string // --name ("" none)
+	Lane      string // --lane ("" none)
 	Accepts   bool   // [ui] remote_open
 	Home      string // localsock.HomeMark
 	Folder    string // the real path of the folder it started in
@@ -89,13 +99,17 @@ type request struct {
 	From     string `json:"from,omitempty"`
 	Target   string `json:"target,omitempty"`
 	Approval bool   `json:"approval,omitempty"`
+	// Approvals opens section 4 (in place of a target), narrowed to ApprovalsLane when
+	// it is given (approval-lane design-ui.md 2.1).
+	Approvals     bool   `json:"approvals,omitempty"`
+	ApprovalsLane string `json:"approvals_lane,omitempty"`
 }
 
 // Info is what a TUI answers to info (design.md 3.2).
 type Info struct {
 	PID         int    `json:"pid"`
 	PPID        int    `json:"ppid"`
-	Name        string `json:"name"`
+	Lane        string `json:"lane"`
 	Accepts     bool   `json:"accepts"`
 	Home        string `json:"home"`
 	Inside      bool   `json:"inside"`
@@ -112,25 +126,25 @@ type answer struct {
 	Error string `json:"error,omitempty"`
 }
 
-// NameKey is the key of a TUI's name in its files' names: the first 16 bytes of the
-// name's SHA-256, in hexadecimal.
-func NameKey(name string) string {
-	h := sha256.Sum256([]byte(name))
+// LaneKey is the key of a TUI's lane in its files' names: the first 16 bytes of the
+// lane's SHA-256, in hexadecimal.
+func LaneKey(lane string) string {
+	h := sha256.Sum256([]byte(lane))
 	return hex.EncodeToString(h[:16])
 }
 
-// The names of the files in the folder (design.md 2.1): any other is never read nor
+// The names of the files in the folder (design.md 2.1, approval-lane design-rename.md
+// 1 章): any other (an n-<key>.sock of a former version among them) is never read nor
 // removed.
 var (
 	pidSockRE  = regexp.MustCompile(`^[1-9][0-9]{0,9}\.sock$`)
-	nameSockRE = regexp.MustCompile(`^n-[0-9a-f]{32}\.sock$`)
+	laneSockRE = regexp.MustCompile(`^l-[0-9a-f]{32}\.sock$`)
 )
 
-// pidSock is the socket of the TUI of pid with no name; nameSock and nameLock a named
-// one's.
+// pidSock is the socket of the TUI of pid with no lane; laneSock and laneLock a lane's.
 func pidSock(dir string, pid int) string { return filepath.Join(dir, strconv.Itoa(pid)+".sock") }
-func nameSock(dir, name string) string   { return filepath.Join(dir, "n-"+NameKey(name)+".sock") }
-func nameLock(dir, name string) string   { return filepath.Join(dir, "n-"+NameKey(name)+".lock") }
+func laneSock(dir, lane string) string   { return filepath.Join(dir, "l-"+LaneKey(lane)+".sock") }
+func laneLock(dir, lane string) string   { return filepath.Join(dir, "l-"+LaneKey(lane)+".lock") }
 
 // Dir is the folder of the sockets under yugao's state folder (xdg.StateDir).
 func Dir(stateDir string) string { return filepath.Join(stateDir, "tui") }
@@ -145,19 +159,19 @@ var (
 	ErrInTheWay = errors.New("another file is at the socket's path")
 )
 
-// NameTakenError: a TUI of the name runs already (exit code 4). PID is 0 when it did not
+// LaneTakenError: a TUI of the lane runs already (exit code 4). PID is 0 when it did not
 // answer.
-type NameTakenError struct {
-	Name string
+type LaneTakenError struct {
+	Lane string
 	PID  int
 }
 
-func (e *NameTakenError) Error() string {
-	return fmt.Sprintf("a yugao tui named %s runs already (pid %d)", e.Name, e.PID)
+func (e *LaneTakenError) Error() string {
+	return fmt.Sprintf("a yugao tui of the lane %s runs already (pid %d)", e.Lane, e.PID)
 }
 
 // Failure is why a place was not given (design.md 5 章): the exit code and the reason of
-// --json (not_running, not_answering, refused, name_mismatch, other_home), and the TUI's
+// --json (not_running, not_answering, refused, lane_mismatch, other_home), and the TUI's
 // refusal in snake_case for refused.
 type Failure struct {
 	Code   int
@@ -179,7 +193,7 @@ const (
 	ReasonNotRunning   = "not_running"
 	ReasonNotAnswering = "not_answering"
 	ReasonRefused      = "refused"
-	ReasonNameMismatch = "name_mismatch"
+	ReasonLaneMismatch = "lane_mismatch"
 	ReasonOtherHome    = "other_home"
 )
 

@@ -606,15 +606,15 @@ yugao は、`finish_request` の申告 (`note`、4 KiB まで) を termsafe を�
 - **THEN** 引数のエラーで、store を読まない
 
 ### Requirement: TUI に開く先を届ける道具
-MCP の `open_in_tui` (`target`・`approval`・`name`・`to_pid`、`[mcp] repos` があれば `repo` も) は、動いている `yugao tui` に開く先 (`<owner/name>:<change>` か `<owner/name>#<番号>`) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じ。`target` の `owner/name` がサーバーのリポジトリ (`repo` を渡せば、許したそのリポジトリ) の登録の `scope` と違えば、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない。
-根拠: Issue #217 (質問者の追加、asagao#297 とそろえる。tui-open の design.md 6 章)
+MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` の `<owner/name>:<change>` か `<owner/name>#<番号>`、または `approvals: true` の 4 承認待ち) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じで、`lane` はそのレーンの TUI だけに渡す (起動のレーンは選び方に使わない)。`target` がサーバーの扱ってよいリポジトリの外なら、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない。
+根拠: Issue #217 (質問者の追加、asagao#297 とそろえる。tui-open の design.md 6 章)、Issue #221 (approval-lane の design-ui.md 2.2・design-rename.md)
 
 #### Scenario: 名前の TUI に届ける
-- **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `name: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
-- **THEN** TUI の表示は移らず、下の行の右に印が出て、結果は `delivered: true`・`state: "held"`・`chosen_by: "name"`
+- **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `lane: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
+- **THEN** TUI の表示は移らず、下の行の右に印が出て、結果は `delivered: true`・`state: "held"`・`chosen_by: "lane"`
 
 #### Scenario: 名前の TUI が無い
-- **WHEN** 名前の無い TUI だけが動いているときに、`open_in_tui` を `name: "prj-security"` で呼ぶ
+- **WHEN** レーンの無い TUI だけが動いているときに、`open_in_tui` を `lane: "prj-security"` で呼ぶ
 - **THEN** どの TUI にも届けず、結果は `delivered: false`・`reason: "not_running"`
 
 #### Scenario: 扱ってよいリポジトリの外
@@ -624,3 +624,11 @@ MCP の `open_in_tui` (`target`・`approval`・`name`・`to_pid`、`[mcp] repos`
 #### Scenario: 承認まで届かない
 - **WHEN** エージェントが `approval: true` で `open_in_tui` を呼び、人は `ctrl+o` を押さない
 - **THEN** 確認の画面は開かず、store に承認も送り出しも書かれない
+
+#### Scenario: 承認待ちを起動のレーンで
+- **WHEN** `yugao mcp --lane prj-a` の MCP で `open_in_tui` を `approvals: true` で呼び、人が `ctrl+o` を押す
+- **THEN** TUI は 4 承認待ちを `lane:prj-a` で絞って開く
+
+#### Scenario: 範囲の外の TUI の答え
+- **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で `open_in_tui` を `approvals: true` で呼び、選ばれた TUI が `acme/web` の中で起動したものだった
+- **THEN** 答えは `delivered`・`state`・`pid`・`lane` (と届かなかったわけ) だけで、`scope`・`tui`・`chosen_by`・`candidates` を載せない

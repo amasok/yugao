@@ -28,7 +28,7 @@ func proposed(t *testing.T) (*theirsFixture, review.ChangeID) {
 		r.HeadOID, r.BaseOID, r.HeadRepo, r.Commits = w.repo.OID("feat/x"), w.repo.OID("main"), "octo/hello", 1
 	})
 	m := w.openMCP(t)
-	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 3, nil)
+	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

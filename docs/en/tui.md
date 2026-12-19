@@ -23,6 +23,7 @@ yugao tui add-limiter            # inside a repository, open that change (its id
 yugao tui acme/api:add-limiter   # from anywhere, open that change of a registered repository
 yugao tui acme/api#42            # open a PR by its number (other people's PRs too)
 yugao tui --approvals            # open the dashboard's section "4 approvals"
+yugao tui --lane prj-security    # start it with a lane (see "Lanes" below)
 ```
 
 - The dashboard opens as always and, once its first reading is done, what you pointed at is opened as `enter` on its row would. It is opened once, at start only. `H` or `esc` goes back to the dashboard with the cursor on that row (on the section's first row when a filter hides it).
@@ -37,9 +38,10 @@ yugao tui --approvals            # open the dashboard's section "4 approvals"
 From another pane or a launcher (tmux, hub and so on), have a running TUI open a change or a PR.
 
 ```sh
-yugao tui --name prj-security                         # start it with a name
+yugao tui --lane prj-security                         # start it with a lane
 yugao tui open acme/api:add-limiter                   # have the running TUI open it
-yugao tui open --name prj-security acme/api#42        # choose the TUI by its name
+yugao tui open --lane prj-security acme/api#42        # choose the TUI by its lane
+yugao tui open --approvals-lane prj-security          # have it open section 4 narrowed to lane:prj-security
 yugao tui open --list                                 # only list the running TUIs
 ```
 
@@ -50,8 +52,10 @@ yugao tui open --list                                 # only list the running TU
 - A place given by `yugao tui open` while something is being written (or `$EDITOR` is open) is asked about on the bottom line once it closes: "a place to open arrived: go to acme/web#42? (y/N)". Keys in the first 0.4 seconds of the question are dropped (so that a key typed right after saving with `ctrl+s` is not an answer). `y` goes there (when the registration changed meanwhile, it does not go and says why); `n`, `esc` and any other key do not go (the mark stays). A place from an agent (MCP), or given with nothing being written within 2 seconds of a key or 1 second of going, is not asked about: only the mark and `ctrl+o`. When a place from an agent cannot be opened, why is said after the writer's name, like "from claude: ".
 - `yugao tui open --approval` opens the change's approval confirmation screen (as `S` on the dashboard's "4 approvals" does). A confirmation screen opened from outside says "opened from outside" on top, and for a second after it opens takes neither `y` nor the keys that change what is approved (`D`, `t`, `r`, `+` and `space` of a PR's confirmation; `space`, `x`, `-`, `+`, `a`, `v` and `p` of the sending of many): "wait a second, then press y to approve". A y/N question the going brought up (to start reviewing another person's PR, to migrate a store and the like) takes no `y` for a second after it shows either. Screens and questions you open by hand take keys at once. From outside, only what is shown moves: approving and sending are done by your own keys.
 - Only registered repositories open. A TUI started inside a repository takes places of that repository only.
-- A `--name` is 1 to 64 of `[A-Za-z0-9._-]` (case counts). When a TUI of that name runs already, it ends with exit code 4 without taking the terminal. With a name and no socket made (where the TUI opens on one repository's screen, Windows and so on) it ends with 1. A TUI with no name runs on without its socket, saying why once on top.
-- When its named socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the name is let go and the bottom line keeps saying that the name was let go and to start yugao tui again.
+- `yugao tui open --approvals` has it open the dashboard's "4 approvals" (its filter as it is). `--approvals-lane <lane>` (alone too) has it open section 4 with the filter set to `lane:<lane>` alone. It names no repository, so a TUI started inside any repository takes it. Going or keeping follows the rules above; the mark of one kept is `↪ 承認待ち (prj-security)` (`↪ 承認待ち` with no lane). `--lane` (which TUI to give it to) and `--approvals-lane` (how section 4 is narrowed) are not the same.
+- A lane of `--lane` (the root's flag; `yugao --lane` is the same) is a letter or digit first, then letters, digits and `-`, `_`, `.`, up to 64 (case counts; another form ends with exit code 2). `YUGAO_LANE` is not read. When a TUI of that lane runs already, it ends with exit code 4 without taking the terminal. With a lane and no socket made (where the TUI opens on one repository's screen, Windows and so on) it ends with 1. A TUI with no lane runs on without its socket, saying why once on top.
+- When its lane's socket is removed or replaced, it is made again and the bottom line says so once. When it cannot be made 3 times, the lane is let go and the bottom line keeps saying that the lane was let go and to start yugao tui again.
+- The `--name` of before is gone (with no alias: cobra's `unknown flag`, exit code 1). An outside tool that uses `yugao tui --name`, `tui open --name`, `open_in_tui`'s `name`, the answer's `name`, `chosen_by: "name"` or `name_mismatch` changes them to `lane` (`v` stays 1).
 - To refuse places from outside, turn it off in the settings (`yugao tui open` then ends with exit code 2). The TUI makes its socket but takes no place:
 
 ```toml
@@ -315,6 +319,16 @@ The agent can put the items it wants approved together (opening a PR, sending re
 - The group screen shows the writer, when it was made, the counts, the whole reason (in a frame, each line starting with `│`), the items and a preview of what the item under the cursor sends (on the right when 120 columns or wider). Each time it opens, it checks each item's contents; an item whose contents changed since the group was made is "中身が変わった" (changed) and is not approved with the group. Keys: `j`/`k` choose, `enter` the item's confirmation screen (change your choices there and come back with `esc`; `y` then approves with them), `x` exclude (asks y/N when other items share the label, and excludes them together), `u` restore, `y` approve together (the first press lists each item's gist in the footer, the second `y` approves; it says so when nothing can be approved, and names the item refused), `d` discard the group (asks y/N, naming the items whose proposals are thrown away and those that wait alone again), `esc` back. There is no input box, and `ctrl+s` does nothing.
 - The reason is text written by the agent; yugao does not check it. The heading says so, and control and direction characters are shown in a visible form such as `⟨U+202E⟩`.
 - The confirmation screens of a group's item (the pre-send confirmation, `P`, `E`, `B`, `M`) show a band `◆ 組 <id> の [n] (label ・ 一緒に: …)  O 組の画面` and up to 3 lines of the reason on top. An item waiting in a group cannot be approved there: `y` is refused with "この件は組の中です。…" (approve it from the group screen with `O`, or exclude it there with `x` first). `O` opens the group screen. A changed item shows the band only and is approved alone. An excluded item leaves the group and has a plain confirmation screen.
+
+### Lanes (`lane:`)
+
+An approval waiting can carry a mark, its "lane" (such as `prj-security`). It is put by the agent's `--lane` or `lane` when it asks for approval, or by `yugao mcp --lane` and `YUGAO_LANE`; and a TUI started with `yugao tui --lane <lane>` (or `yugao --lane <lane>`) puts its own lane on a change your actions there make wait for approval (starting to review another person's PR, `E`'s rewrite and so on) when the change has none (taking the turn back alone puts none). A lane is a mark that is not checked, and has no effect on approving (the design is `openspec/changes/archive/2026-12-19-approval-lane/`).
+
+- The dashboard's `4 承認待ち` (approvals) is narrowed by the filter words `lane:<lane>` (case counts) and `lane:-` (those with no lane). `lane:` works in section 4 only; in the other sections it is refused ("lane: works in section 4 only"). The rows of requests and their results are not narrowed. In `f`'s screen, section 4 has a "lane (one)" column in place of "to" (by count, then `(no lane)`; a TUI with a lane lists its own lane even at 0, marked `(this TUI)`).
+- While `lane:` narrows, the tab's count reads `4 承認待ち 2/5` (shown/all) and the filter line says `n more`. With nothing left, it says that there are no approvals of that lane, with the count of the others (`F` takes the filter off).
+- A TUI with a lane starts with section 4's filter set to `lane:<its lane>`, and its title shows the lane. `F` takes it off.
+- When not narrowed to one lane, the approval rows and the group bands show their lane. The headings of the confirmation screens and of the group screen, and a confirmation screen's group band (`◆ 組 <id> (prj-billing) の [1]`), show it too.
+- A group's items follow the group's lane (not the lane of their changes).
 
 ### The conversation beside the diff (`A`)
 

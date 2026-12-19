@@ -257,7 +257,7 @@ func TestBareWorktreePublishFastForwardAndFetchPR(t *testing.T) {
 		r.AuthorAssociation = "CONTRIBUTOR"
 		r.ChangedFiles, r.Additions, r.Commits = 1, 1, 1
 	})
-	tc, _, err := s.Sync.StartTheirs(ctx, user, 2, nil)
+	tc, _, err := s.Sync.StartTheirs(ctx, user, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

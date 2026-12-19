@@ -36,7 +36,7 @@ func TestAttackProposalInputBounds(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			f := editable(t)
-			_, err := f.review.UpdateDescription(ctx, pubAgent, f.change, tc.title, tc.body)
+			_, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, tc.title, tc.body)
 			if (err != nil) != tc.wantRejected {
 				t.Fatalf("err = %v, rejected want %v", err, tc.wantRejected)
 			}
@@ -91,7 +91,7 @@ func TestAttackDetailBodyTruncated(t *testing.T) {
 	}
 	// A proposal on a cut body is made; the screen of it is blocked, not the proposal.
 	b := "z"
-	if _, err := f.review.UpdateDescription(context.Background(), pubAgent, f.change, nil, &b); err != nil {
+	if _, err := f.review.UpdateDescription(context.Background(), pubAgent, "", f.change, nil, &b); err != nil {
 		t.Logf("proposal on a cut body: %v", err)
 	}
 }

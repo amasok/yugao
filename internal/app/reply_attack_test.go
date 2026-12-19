@@ -139,7 +139,7 @@ func TestAttackReplyReach(t *testing.T) {
 		}
 	}
 	// give: the next hand-off hands the outsider's thread.
-	if _, _, err := f.review.RequestReview(ctx, pubAgent, f.change, "見てください"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, pubAgent, "", f.change, "見てください"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.review.SetHold(ctx, pubUser, stranger.ID, review.HoldGive); err != nil {
@@ -270,7 +270,7 @@ func TestAttackReplyClosedPullRequest(t *testing.T) {
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err == nil {
 		t.Error("a hand-off after the merge")
 	}
-	if _, _, err := f.review.RequestReview(ctx, pubAgent, f.change, "x"); err == nil {
+	if _, _, err := f.review.RequestReview(ctx, pubAgent, "", f.change, "x"); err == nil {
 		t.Error("a request after the merge")
 	}
 	if err := f.review.Close(ctx, pubUser, f.change); err == nil {
@@ -296,7 +296,7 @@ func TestAttackReplyPRClosedStillPublished(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "x"); !errors.Is(err, review.ErrPRNotOpen) {
 		t.Errorf("draft on a closed pull request: %v", err)
 	}
-	if _, _, err := f.review.RequestReview(ctx, pubAgent, f.change, "x"); !errors.Is(err, review.ErrPRNotOpen) {
+	if _, _, err := f.review.RequestReview(ctx, pubAgent, "", f.change, "x"); !errors.Is(err, review.ErrPRNotOpen) {
 		t.Errorf("request: %v", err)
 	}
 	if err := f.review.Close(ctx, pubUser, f.change); err != nil {

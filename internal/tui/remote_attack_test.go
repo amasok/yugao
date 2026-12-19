@@ -259,7 +259,7 @@ func TestAttackRemoteDeliverConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, ref := r.Deliver("acme/api#1", i%2 == 0, "cli", time.Now())
+			st, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: i%2 == 0}, "cli", time.Now())
 			switch {
 			case st == remoteOpened && ref == "":
 				opened.Add(1)
@@ -291,7 +291,7 @@ func TestAttackRemoteLateReply(t *testing.T) {
 	r := NewRemote()
 	r.wait = 20 * time.Millisecond
 	c, log, k := remoteModel(t, nil)
-	if st, _ := r.Deliver(remoteChange, false, "cli", k.Now()); st != remoteQueued {
+	if st, _ := r.Deliver(RemotePlace{Target: remoteChange, Approval: false}, "cli", k.Now()); st != remoteQueued {
 		t.Fatalf("no view yet: %q", st)
 	}
 	m := <-r.ch

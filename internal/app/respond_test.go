@@ -114,7 +114,7 @@ func fixed(t *testing.T) (*sendFix, readmodel.Thread, string) {
 	if _, err := f.review.DraftReply(ctx, respMCP, line.ID, "2 にしました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "直しました"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "直しました"); err != nil {
 		t.Fatalf("request: %v", err)
 	}
 	if _, err := f.review.PickReply(ctx, pubUser, line.ID, true); err != nil {

@@ -79,6 +79,11 @@ type socketAnswer struct {
 	Message string `json:"message,omitempty"`
 }
 
+// TextOpenLaneWithArg refuses web open's --lane beside a place to open (#221
+// design-ui.md 3.2). It lives here, not in cmd/yugao, so archtest checks the pair.
+var TextOpenLaneWithArg = i18n.New("--lane は開く先の引数と一緒に使えません",
+	"--lane cannot be given with a place to open")
+
 // The words of the codes: fixed ones only, no path.
 var (
 	tSockBadPath       = i18n.New("画面のパスの形が違います", "not the path of a screen")
@@ -185,7 +190,14 @@ func (s *Server) SocketRequest(ctx context.Context, op, path string) (string, er
 	if !tokenPath(path) {
 		return "", socketError(l, CodeBadPath)
 	}
-	if path != "/" {
+	switch {
+	case lanePath(path):
+		// The list narrowed to a lane (#221 design-ui.md 3.2): no section to open, only
+		// the token. The web of one repository refuses it (its list is that one).
+		if !s.cross {
+			return "", socketError(l, CodeNotRegistered)
+		}
+	case path != "/":
 		if code := s.openFor(ctx, path); code != "" {
 			return "", socketError(l, code)
 		}

@@ -193,7 +193,7 @@ func TestReapproveKeepsProposalLeftOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.hub.refuseRequests("")
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "お願いします"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "お願いします"); err != nil {
 		t.Fatal(err)
 	}
 	again, err := f.publish.PrepareRespond(ctx, pubUser, f.change, true)

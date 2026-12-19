@@ -137,7 +137,7 @@ func TestSinceReviewHeadMoves(t *testing.T) {
 	r.waitFor("+ FIFTEEN")
 	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN", 8: "eight"}))
 	f.repo.Commit("touch eight")
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "もう一つ"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, "もう一つ"); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("+ eight")

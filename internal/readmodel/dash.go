@@ -107,6 +107,11 @@ type DashRow struct {
 	Drafts, Proposals int
 	// Many: the store has too many threads to count (多数).
 	Many bool
+	// Lane is the lane section 4 narrows the row by (#221, approval-lane design.md 5.1,
+	// review.ItemLane): an approval's the change's, a group's band the group's, a group's
+	// item the group's while it waits in it (else the change's), a request's the change's
+	// (shown, never narrowed by). "" for none, and in sections 1 to 3.
+	Lane review.Lane
 
 	// The row it is made of: one of them, by Kind.
 	Other   *OtherPR
@@ -248,7 +253,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			}
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashRequest, Key: k,
 				Repo: cr.Name, Number: q.PR, Title: q.Title, Updated: q.UpdatedAt, ChangeID: q.ChangeID,
-				Proposals: q.Waiting, Request: &q})
+				Proposals: q.Waiting, Request: &q, Lane: changeLane(cr, q.ChangeID)})
 		}
 		grouped := map[string]bool{}
 		for j := range cr.Groups {
@@ -266,7 +271,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			out[DashApprovals] = append(out[DashApprovals], DashRow{Section: DashApprovals, Kind: DashApproval, Key: k,
 				Repo: cr.Name, Number: c.PRNumber, Title: c.Title, Head: c.Head, Updated: c.Updated, Checks: c.Checks,
 				Turn: c.Turn, ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals,
-				Many: cr.DashMany, Change: &c})
+				Many: cr.DashMany, Change: &c, Lane: review.ItemLane("", false, c.Lane)})
 		}
 	}
 	for i := range mine {
@@ -324,12 +329,19 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 // with it; the changes of the items waiting in it (waiting or blocked, as the list judges
 // them) go in grouped.
 func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bool) DashRow {
+	glane := review.LaneOf(g.Lane)
 	row := DashRow{Section: DashApprovals, Kind: DashGroup, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
-		Title: g.Summary.ReasonLine, Group: g}
+		Title: g.Summary.ReasonLine, Group: g, Lane: glane}
 	for i := range g.Items {
 		it := &g.Items[i]
 		ir := DashRow{Section: DashApprovals, Kind: DashGroupItem, Key: k, Repo: cr.Name, Updated: g.Summary.CreatedAt,
 			ChangeID: it.ChangeID, Group: g, GroupItem: it}
+		waiting := false
+		switch review.GroupItemState(it.State) {
+		case review.GroupWaiting, review.GroupBlocked:
+			waiting = true
+		}
+		ir.Lane = review.ItemLane(glane, waiting, changeLane(cr, it.ChangeID))
 		for _, c := range cr.Rows {
 			if c.ChangeID == it.ChangeID {
 				ir.Number, ir.Title, ir.Turn, ir.Change = c.PRNumber, c.Title, c.Turn, &c
@@ -344,13 +356,36 @@ func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bo
 				}
 			}
 		}
-		switch review.GroupItemState(it.State) {
-		case review.GroupWaiting, review.GroupBlocked:
+		if waiting {
 			grouped[it.ChangeID] = true
 		}
 		row.GroupItems = append(row.GroupItems, ir)
 	}
 	return row
+}
+
+// changeLane is the lane of change id of repository cr, as last read ("" when it is not
+// among its rows).
+func changeLane(cr *CrossRepo, id string) review.Lane {
+	if id == "" {
+		return ""
+	}
+	for _, c := range cr.Rows {
+		if c.ChangeID == id {
+			return c.Lane
+		}
+	}
+	for _, t := range cr.TheirsOpen {
+		if t.ChangeID == id {
+			return t.Lane
+		}
+	}
+	for _, c := range cr.Closed {
+		if c.ChangeID == id {
+			return c.Lane
+		}
+	}
+	return ""
 }
 
 // approvalRank is a row's place in section 4: a request open, one with proposals waiting,

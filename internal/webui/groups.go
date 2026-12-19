@@ -79,6 +79,8 @@ type groupJSON struct {
 	Notes         []termsafe.Text `json:"notes,omitempty"`
 	WebApprovable bool            `json:"web_approvable"`
 	WhyNotWeb     string          `json:"why_not_web,omitempty"`
+	// Lane is the group's lane (#221; "" for none): the page narrows the groups by it.
+	Lane string `json:"lane"`
 }
 
 // groupsOf reads repo's groups into set (its screens made): nothing when the repository
@@ -125,7 +127,8 @@ func fillGroups(set *screenSet, sec *section, repo Repo, listed []readmodel.Grou
 func groupJSONOf(gv *groupView, set *screenSet) groupJSON {
 	g := gv.g
 	out := groupJSON{ID: g.ID, Rev: g.Rev, CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Rationale: g.Rationale,
-		Items: []groupItemJSON{}, Approvable: slices.Clone(g.Approvable), Notes: g.Notes}
+		Items: []groupItemJSON{}, Approvable: slices.Clone(g.Approvable), Notes: g.Notes,
+		Lane: string(review.LaneOf(g.Lane))}
 	if out.Approvable == nil {
 		out.Approvable = []int{}
 	}

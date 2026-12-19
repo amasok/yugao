@@ -41,7 +41,7 @@ func TestApprovalListKeys(t *testing.T) {
 	if got, want := listKeys(t, l), []string{"approvals", "mode", "more", "note", "read_at", "repos", "schema_version", "unscoped"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("list keys = %v", got)
 	}
-	if got, want := listKeys(t, it), []string{"as_of", "change_id", "checked_git", "created_at", "created_by", "id", "kind", "opens",
+	if got, want := listKeys(t, it), []string{"as_of", "change_id", "checked_git", "created_at", "created_by", "id", "kind", "lane", "opens",
 		"scope", "state", "summary", "tool", "web_path", "why_not"}; !reflect.DeepEqual(got, want) {
 		t.Errorf("item keys = %v", got)
 	}

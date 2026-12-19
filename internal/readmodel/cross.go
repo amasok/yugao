@@ -117,6 +117,8 @@ type TheirsRow struct {
 	// Drafts and Proposals are its drafts and the agent's proposals (review.DashCount).
 	Drafts    int `json:"-"`
 	Proposals int `json:"-"`
+	// Lane is the change's lane (#221; "" for none). Out of JSON.
+	Lane review.Lane `json:"-"`
 }
 
 // TheirsOpenOf are the open changes of other people's pull requests ts, their values
@@ -146,6 +148,7 @@ func TheirsOpenOf(ts []review.CrossTheirs) ([]TheirsRow, map[int]bool) {
 			ThreadStates: FromStatusCounts(t.States),
 			Drafts:       count(t.Drafts),
 			Proposals:    count(t.Proposals),
+			Lane:         review.LaneOf(string(t.Lane)),
 		})
 		if review.FetchNeeded(t.PRState, t.PRHead, t.Head) {
 			if fetch == nil {
@@ -216,6 +219,9 @@ type CrossRow struct {
 	// Drafts and Proposals are its drafts and the agent's proposals (review.DashCount).
 	Drafts    int `json:"-"`
 	Proposals int `json:"-"`
+	// Lane is the change's lane (#221; "" for none): the TUI's section 4. Out of JSON
+	// (status v1 is kept).
+	Lane review.Lane `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -256,6 +262,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r.Mark = MarkOf(c)
 	r.ThreadStates = FromStatusCounts(c.States)
 	r.Drafts, r.Proposals = count(c.Drafts), count(c.Proposals)
+	r.Lane = review.LaneOf(string(c.Lane))
 	return r
 }
 

@@ -108,7 +108,7 @@ var writerUseCases = []struct {
 		return err
 	}},
 	{actor.OpUpdateDescription, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, err := f.review.UpdateDescription(ctx, by, string(f.change.ID), new("新しい題"), nil)
+		_, err := f.review.UpdateDescription(ctx, by, "", string(f.change.ID), new("新しい題"), nil)
 		return err
 	}},
 	{actor.OpComment, func(ctx context.Context, f *writerFix, by actor.Actor) error {
@@ -131,7 +131,7 @@ var writerUseCases = []struct {
 		return f.review.TakeBack(ctx, by, string(f.change.ID))
 	}},
 	{actor.OpRequestReview, func(ctx context.Context, f *writerFix, by actor.Actor) error {
-		_, _, err := f.review.RequestReview(ctx, by, string(f.change.ID), "")
+		_, _, err := f.review.RequestReview(ctx, by, "", string(f.change.ID), "")
 		return err
 	}},
 	{actor.OpResolve, func(ctx context.Context, f *writerFix, by actor.Actor) error {

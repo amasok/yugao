@@ -213,7 +213,7 @@ func TestReplyLaterCommentsHidden(t *testing.T) {
 		t.Fatal("a comment after the hand-off reached the agent")
 	}
 	// The agent gives the change back; the user hands it again.
-	if _, _, err := f.review.RequestReview(ctx, pubAgent, f.change, "見てください"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, pubAgent, "", f.change, "見てください"); err != nil {
 		t.Fatalf("request review on a published change: %v", err)
 	}
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {

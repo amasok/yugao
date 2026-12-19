@@ -349,7 +349,7 @@ func (f *othersFix) mcpQuery() *Query {
 // startC is the user's start of pull request #2 from the TUI.
 func (f *othersFix) startC(t *testing.T) review.Change {
 	t.Helper()
-	c, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil)
+	c, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

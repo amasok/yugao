@@ -94,7 +94,7 @@ func TestLinkWebAcceptance(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, mcp, th.ID, "2 にしました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, _, err := f.s.Review.RequestReview(ctx, mcp, string(id), "直しました"); err != nil {
+	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", string(id), "直しました"); err != nil {
 		t.Fatalf("request review: %v", err)
 	}
 	if _, err := f.s.Review.PickReply(ctx, user, th.ID, true); err != nil {

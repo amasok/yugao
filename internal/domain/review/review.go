@@ -81,7 +81,11 @@ type Change struct {
 	// copied a merge ("" while it is open, and for a change closed before it was kept).
 	ClosedBy string
 	// Refs are the references outside the change (prj, asagao; refs.go).
-	Refs      Refs
+	Refs Refs
+	// Lane is the lane of the last call that made the change wait for the user's approval
+	// (#221, design.md 4.2): a mark only, never in what is approved. Only SetChangeLane
+	// writes it.
+	Lane      Lane
 	CreatedBy actor.Actor
 	CreatedAt time.Time
 	UpdatedAt time.Time

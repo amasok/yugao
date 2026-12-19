@@ -14,6 +14,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/localsock"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -24,24 +25,24 @@ const Supported = true
 
 // timing is how often the server looks again (the tests make it short).
 type timing struct {
-	watch     time.Duration // the named socket's dev and ino looked at
+	watch     time.Duration // the lane's socket's dev and ino looked at
 	remakeGap time.Duration // between the tries to make it again
-	lockGap   time.Duration // between the tries of the name's lock
+	lockGap   time.Duration // between the tries of the lane's lock
 	now       func() time.Time
 	peer      func(*net.UnixConn) (int, error) // nil: localsock.PeerUID
 }
 
 var defaultTiming = timing{watch: 30 * time.Second, remakeGap: time.Second, lockGap: 50 * time.Millisecond}
 
-// remakeTries and lockTries are how many times the socket is made again and the name's
+// remakeTries and lockTries are how many times the socket is made again and the lane's
 // lock tried (design.md 2.2 の 1・6).
 const (
 	remakeTries = 3
 	lockTries   = 3
 )
 
-// errBusy is the name's lock held by another.
-var errBusy = errors.New("the name's lock is held")
+// errBusy is the lane's lock held by another.
+var errBusy = errors.New("the lane's lock is held")
 
 // Server is a TUI's socket (design.md 2.2).
 type Server struct {
@@ -50,7 +51,7 @@ type Server struct {
 	desk      Desk
 	t         timing
 	ctx       context.Context
-	unlock    func() // the name's lock (nil: none, or let go)
+	unlock    func() // the lane's lock (nil: none, or let go)
 
 	mu    sync.Mutex
 	socks *localsock.Sockets
@@ -64,8 +65,8 @@ type Server struct {
 }
 
 // Serve makes the TUI's socket in dir, ensured private (EnsureDir), and answers on it till
-// Close (or ctx's end): a named TUI holds the name's lock first, and refuses to start
-// (*NameTakenError) when another holds it.
+// Close (or ctx's end): a TUI of a lane holds the lane's lock first, and refuses to start
+// (*LaneTakenError) when another holds it.
 func Serve(ctx context.Context, dir string, self Self, desk Desk) (*Server, error) {
 	return serve(ctx, dir, self, desk, defaultTiming)
 }
@@ -80,14 +81,14 @@ func serve(ctx context.Context, dir string, self Self, desk Desk, t timing) (*Se
 	s := &Server{dir: dir, self: self, desk: desk, t: t, ctx: ctx, rate: map[string][]time.Time{},
 		wake: make(chan struct{}, 1), done: make(chan struct{})}
 	s.path = pidSock(dir, self.PID)
-	if self.Name != "" {
-		s.path = nameSock(dir, self.Name)
+	if self.Lane != "" {
+		s.path = laneSock(dir, self.Lane)
 	}
 	if !localsock.PathOK(s.path) {
 		return nil, ErrPathLong
 	}
-	if self.Name != "" {
-		unlock, err := s.lockName()
+	if self.Lane != "" {
+		unlock, err := s.lockLane()
 		if err != nil {
 			return nil, err
 		}
@@ -99,17 +100,17 @@ func serve(ctx context.Context, dir string, self Self, desk Desk, t timing) (*Se
 		return nil, err
 	}
 	s.ln, s.socks = ln, localsock.Serve(ctx, []*localsock.Listener{ln}, maxConns, s.handle)
-	if self.Name != "" {
+	if self.Lane != "" {
 		s.wg.Add(1)
 		go s.watch()
 	}
 	return s, nil
 }
 
-// lockName holds the name's lock (design.md 2.2 の 1): tried lockTries times, lockGap
-// apart, so that a caller's look at it (ByName) does not stop the start.
-func (s *Server) lockName() (func(), error) {
-	path := nameLock(s.dir, s.self.Name)
+// lockLane holds the lane's lock (design.md 2.2 の 1): tried lockTries times, lockGap
+// apart, so that a caller's look at it (ByLane) does not stop the start.
+func (s *Server) lockLane() (func(), error) {
+	path := laneLock(s.dir, s.self.Lane)
 	for i := range lockTries {
 		if i > 0 {
 			time.Sleep(s.t.lockGap)
@@ -122,15 +123,15 @@ func (s *Server) lockName() (func(), error) {
 			return nil, err
 		}
 	}
-	taken := &NameTakenError{Name: s.self.Name}
-	if r, err := askName(context.Background(), s.dir, s.self.Name, s.self.Home); err == nil {
+	taken := &LaneTakenError{Lane: s.self.Lane}
+	if r, err := askLane(context.Background(), s.dir, s.self.Lane, s.self.Home); err == nil {
 		taken.PID = r.PID
 	}
 	return nil, taken
 }
 
 // listen makes the socket at its path: a socket of the user's own there is the one of a
-// TUI gone (the name's lock is held; a pid is this process's), removed first.
+// TUI gone (the lane's lock is held; a pid is this process's), removed first.
 func (s *Server) listen() (*localsock.Listener, error) {
 	if fi, err := os.Lstat(s.path); err == nil {
 		if !localsock.OwnSocket(fi) {
@@ -143,7 +144,7 @@ func (s *Server) listen() (*localsock.Listener, error) {
 	return localsock.Listen(s.dir, s.path)
 }
 
-// watch makes the named socket again when another file was put at its path (design.md 2.2
+// watch makes the lane's socket again when another file was put at its path (design.md 2.2
 // の 6): every t.watch and on every request.
 func (s *Server) watch() {
 	defer s.wg.Done()
@@ -174,7 +175,7 @@ func (s *Server) watch() {
 }
 
 // remake closes the socket and makes it again, remakeTries times remakeGap apart; when it
-// cannot, the name is let go (GaveUp). It reports whether the socket is there again.
+// cannot, the lane is let go (GaveUp). It reports whether the socket is there again.
 func (s *Server) remake() bool {
 	s.mu.Lock()
 	old := s.socks
@@ -209,17 +210,17 @@ func (s *Server) remake() bool {
 		}
 		s.ln, s.socks = ln, localsock.Serve(s.ctx, []*localsock.Listener{ln}, maxConns, s.handle)
 		s.mu.Unlock()
-		s.desk.Remade(s.self.Name)
+		s.desk.Remade(s.self.Lane)
 		return true
 	}
 	s.mu.Lock()
 	s.letGo()
 	s.mu.Unlock()
-	s.desk.GaveUp(s.self.Name)
+	s.desk.GaveUp(s.self.Lane)
 	return false
 }
 
-// letGo lets the name's lock go.
+// letGo lets the lane's lock go.
 func (s *Server) letGo() {
 	if s.unlock != nil {
 		s.unlock()
@@ -227,7 +228,7 @@ func (s *Server) letGo() {
 	}
 }
 
-// Close stops answering: the socket is removed while it is the one made, and the name's
+// Close stops answering: the socket is removed while it is the one made, and the lane's
 // lock let go (design.md 2.2 の 7).
 func (s *Server) Close() {
 	s.once.Do(func() {
@@ -248,7 +249,7 @@ func (s *Server) Close() {
 
 // poke asks watch to look at the socket now.
 func (s *Server) poke() {
-	if s.self.Name == "" {
+	if s.self.Lane == "" {
 		return
 	}
 	select {
@@ -292,16 +293,41 @@ func (s *Server) handle(conn *net.UnixConn) {
 		s.reply(conn, answer{Error: RefOff})
 		return
 	}
-	if _, err := readmodel.ParseRemoteTarget(req.Target); err != nil {
-		s.reply(conn, answer{Error: RefBadTarget})
+	p, refusal := placeOf(req)
+	if refusal != "" {
+		s.reply(conn, answer{Error: refusal})
 		return
 	}
-	state, refusal := s.desk.Deliver(req.Target, req.Approval, req.From, now)
+	state, refusal := s.desk.Deliver(p, req.From, now)
 	if refusal != "" {
 		s.reply(conn, answer{Error: refusal})
 		return
 	}
 	s.reply(conn, answer{State: state})
+}
+
+// placeOf is the place an open asks for, its forms checked (approval-lane design-ui.md
+// 2.1): a target (bad target when not of its form), or section 4 (approvals) with no
+// target nor approval, and its lane, when given, a lane (bad target). Both or neither of
+// target and approvals, or a lane with no approvals, is a bad request.
+func placeOf(req request) (Place, string) {
+	switch {
+	case req.Approvals && (req.Target != "" || req.Approval):
+		return Place{}, RefBadRequest
+	case req.Approvals:
+		if req.ApprovalsLane != "" && !review.ValidLane(req.ApprovalsLane) {
+			return Place{}, RefBadTarget
+		}
+		return Place{Approvals: true, ApprovalsLane: req.ApprovalsLane}, ""
+	case req.ApprovalsLane != "":
+		return Place{}, RefBadRequest
+	case req.Target == "":
+		return Place{}, RefBadRequest
+	}
+	if _, err := readmodel.ParseRemoteTarget(req.Target); err != nil {
+		return Place{}, RefBadTarget
+	}
+	return Place{Target: req.Target, Approval: req.Approval}, ""
 }
 
 // decodeRequest reads one request: no key not known, nothing after it, v 1, op info or
@@ -352,7 +378,7 @@ func (s *Server) info() *Info {
 	if last.IsZero() || last.Before(s.self.Started) {
 		last = s.self.Started
 	}
-	return &Info{PID: s.self.PID, PPID: s.self.PPID, Name: s.self.Name, Accepts: s.self.Accepts, Home: s.self.Home,
+	return &Info{PID: s.self.PID, PPID: s.self.PPID, Lane: s.self.Lane, Accepts: s.self.Accepts, Home: s.self.Home,
 		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: s.self.Folder,
 		LastInputAt: last.Format(time.RFC3339)}
 }

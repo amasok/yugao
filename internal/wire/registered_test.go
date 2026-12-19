@@ -102,7 +102,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, _, err := sTUI.Sync.StartTheirs(ctx, user, 2, nil); err != nil {
+			if _, _, err := sTUI.Sync.StartTheirs(ctx, user, "", 2, nil); err != nil {
 				t.Fatalf("TUI StartTheirs = %v", err)
 			}
 			if err := sTUI.Review.Close(ctx, user, "pr:2"); err != nil {
@@ -129,7 +129,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsOK || len(st.Reviews.PRs) != 1 || st.Reviews.PRs[0].Number != 7 {
 				t.Fatalf("reviews = %+v", st.Reviews)
 			}
-			if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err != nil {
+			if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); err != nil {
 				t.Fatalf("StartTheirs = %v", err)
 			}
 
@@ -179,7 +179,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 			if stUnreg.Reviews == nil || stUnreg.Reviews.State != readmodel.ReviewsUnavailable {
 				t.Errorf("unregistered clone reviews = %+v, want unavailable", stUnreg.Reviews)
 			}
-			if _, _, err := mUnreg.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+			if _, _, err := mUnreg.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 				t.Errorf("unregistered clone StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 			}
 		})
@@ -224,7 +224,7 @@ func TestMCPRegisteredBareWorktreesAndMatching(t *testing.T) {
 		if st.Reviews == nil || st.Reviews.State != readmodel.ReviewsUnavailable {
 			t.Errorf("duplicate common dir reviews = %+v, want unavailable", st.Reviews)
 		}
-		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
+		if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); !errors.Is(err, app.ErrTheirsUnregistered) {
 			t.Errorf("duplicate common dir StartTheirs = %v, want %v", err, app.ErrTheirsUnregistered)
 		}
 	})

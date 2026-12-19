@@ -29,7 +29,7 @@ var errBadAnswer = errors.New("the TUI's answer is not of a known form")
 
 // List reads the TUIs running with the sockets of dir, home's (design.md 2.3): at most
 // listRead sockets, listAtOnce at a time, for listWait in all; at most listKeep that
-// answered. A socket of a TUI with no name whose process is gone is removed.
+// answered. A socket of a TUI with no lane whose process is gone is removed.
 func List(ctx context.Context, dir, home string) []Running {
 	if localsock.CheckDir(dir) != nil {
 		return nil
@@ -40,7 +40,7 @@ func List(ctx context.Context, dir, home string) []Running {
 	}
 	var names []string
 	for _, e := range ents {
-		if pidSockRE.MatchString(e.Name()) || nameSockRE.MatchString(e.Name()) {
+		if pidSockRE.MatchString(e.Name()) || laneSockRE.MatchString(e.Name()) {
 			names = append(names, e.Name())
 			if len(names) == listRead {
 				break
@@ -82,7 +82,7 @@ func List(ctx context.Context, dir, home string) []Running {
 	return out
 }
 
-// probe asks the socket name of dir for its TUI's info; a socket with no name that
+// probe asks the socket name of dir for its TUI's info; a socket with no lane that
 // refuses, whose pid has no process, is removed.
 func probe(ctx context.Context, dir, name, home string) (Running, bool) {
 	path := filepath.Join(dir, name)
@@ -90,7 +90,7 @@ func probe(ctx context.Context, dir, name, home string) (Running, bool) {
 	if p, ok := strings.CutSuffix(name, ".sock"); ok && pidSockRE.MatchString(name) {
 		pid, _ = strconv.Atoi(p)
 	} else {
-		key = strings.TrimSuffix(strings.TrimPrefix(name, "n-"), ".sock")
+		key = strings.TrimSuffix(strings.TrimPrefix(name, "l-"), ".sock")
 	}
 	conn, err := localsock.Dial(ctx, dir, path, dialWait)
 	if err != nil {
@@ -173,31 +173,31 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 // errTimeout: the TUI did not answer in time (exit code 1).
 var errTimeout = errors.New("the TUI did not answer in time")
 
-// lockTryGap and lockLooks are the waits of ByName on a name whose lock is held and whose
+// lockTryGap and lockLooks are the waits of ByLane on a lane whose lock is held and whose
 // socket does not answer (design.md 4.2 の 2).
 const (
 	lockTryGap = 100 * time.Millisecond
 	lockLooks  = 2
 )
 
-// ByName finds the TUI of name (design.md 4.2): its socket only. Not there, with its lock
-// not held → not_running (3); held but not answering → not_answering (2); another name or
-// home answering → name_mismatch / other_home (3).
-func ByName(ctx context.Context, dir, name, home string) (Running, error) {
+// ByLane finds the TUI of lane (design.md 4.2): its socket only. Not there, with its lock
+// not held → not_running (3); held but not answering → not_answering (2); another lane or
+// home answering → lane_mismatch / other_home (3).
+func ByLane(ctx context.Context, dir, lane, home string) (Running, error) {
 	for i := 0; ; i++ {
-		r, err := askName(ctx, dir, name, home)
+		r, err := askLane(ctx, dir, lane, home)
 		if err == nil {
 			return r, nil
 		}
 		var f *Failure
-		if errors.Is(err, errTimeout) && lockHeld(nameLock(dir, name)) {
-			// It listens and holds its name, but says nothing (design.md 4.2 の 2).
+		if errors.Is(err, errTimeout) && lockHeld(laneLock(dir, lane)) {
+			// It listens and holds its lane, but says nothing (design.md 4.2 の 2).
 			return Running{}, &Failure{Code: 2, Reason: ReasonNotAnswering}
 		}
 		if errors.As(err, &f) || !errors.Is(err, localsock.ErrNotThere) && !errors.Is(err, localsock.ErrUnsafe) {
 			return Running{}, err
 		}
-		if !lockHeld(nameLock(dir, name)) {
+		if !lockHeld(laneLock(dir, lane)) {
 			return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
 		}
 		if i >= lockLooks {
@@ -211,10 +211,10 @@ func ByName(ctx context.Context, dir, name, home string) (Running, error) {
 	}
 }
 
-// askName asks the named socket of name for its info: the dial's error as it is, a
-// Failure for another name or home, errBadAnswer for an answer not of the form.
-func askName(ctx context.Context, dir, name, home string) (Running, error) {
-	path := nameSock(dir, name)
+// askLane asks the socket of lane for its info: the dial's error as it is, a Failure for
+// another lane or home, errBadAnswer for an answer not of the form.
+func askLane(ctx context.Context, dir, lane, home string) (Running, error) {
+	path := laneSock(dir, lane)
 	conn, err := localsock.Dial(ctx, dir, path, dialWait)
 	if err != nil {
 		return Running{}, err
@@ -228,13 +228,13 @@ func askName(ctx context.Context, dir, name, home string) (Running, error) {
 	if err != nil {
 		return Running{}, err
 	}
-	if a.Info != nil && a.Info.Name != name {
-		return Running{}, &Failure{Code: 3, Reason: ReasonNameMismatch}
+	if a.Info != nil && a.Info.Lane != lane {
+		return Running{}, &Failure{Code: 3, Reason: ReasonLaneMismatch}
 	}
 	if a.Error == RefOtherHome || a.Info != nil && a.Info.Home != home {
 		return Running{}, &Failure{Code: 3, Reason: ReasonOtherHome}
 	}
-	r, ok := checkInfo(a.Info, home, 0, NameKey(name), peer, time.Now())
+	r, ok := checkInfo(a.Info, home, 0, LaneKey(lane), peer, time.Now())
 	if !ok {
 		return Running{}, errBadAnswer
 	}
@@ -261,16 +261,17 @@ func lockHeld(path string) bool {
 	return errors.Is(err, syscall.EWOULDBLOCK) || errors.Is(err, syscall.EAGAIN)
 }
 
-// Send gives r the place target (design.md 3 章) and waits sendWait for what it did: its
+// Send gives r the place p (design.md 3 章) and waits sendWait for what it did: its
 // state, or a Failure (refused, exit code 2) with the refusal in snake_case. from is cli
 // or mcp:<client>.
-func Send(ctx context.Context, r Running, target string, approval bool, from string) (string, error) {
+func Send(ctx context.Context, r Running, p Place, from string) (string, error) {
 	conn, err := localsock.Dial(ctx, r.dir, r.path, dialWait)
 	if err != nil {
 		return "", err
 	}
 	defer conn.Close()
-	a, err := exchange(ctx, conn, request{V: 1, Op: "open", Home: r.home, From: from, Target: target, Approval: approval}, sendWait)
+	a, err := exchange(ctx, conn, request{V: 1, Op: "open", Home: r.home, From: from, Target: p.Target,
+		Approval: p.Approval, Approvals: p.Approvals, ApprovalsLane: p.ApprovalsLane}, sendWait)
 	if err != nil {
 		return "", err
 	}

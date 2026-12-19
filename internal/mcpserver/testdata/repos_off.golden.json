@@ -246,6 +246,10 @@
               "array"
             ]
           },
+          "lane": {
+            "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
+            "type": "string"
+          },
           "reason": {
             "description": "承認してほしい理由 (500 文字・20 行まで。制御文字は断る。計画そのものの承認ではない)。省いてもよい",
             "type": "string"
@@ -262,6 +266,10 @@
       "input": {
         "additionalProperties": false,
         "properties": {
+          "lane": {
+            "description": "レーンで絞る (完全一致。組で待っている件は組のレーン)。省くと全部 (yugao mcp --lane を既定にしない)。repos[].approvals は絞る前の数",
+            "type": "string"
+          },
           "schema_version": {
             "description": "出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える",
             "type": [
@@ -414,25 +422,30 @@
         "additionalProperties": false,
         "properties": {
           "approval": {
-            "description": "true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)",
+            "description": "true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)。target とだけ使える",
             "type": "boolean"
           },
-          "name": {
-            "description": "yugao tui --name で名前を付けた TUI に渡す (ほかの TUI にはつながない)。to_pid と一緒には使えない",
+          "approvals": {
+            "description": "true: TUI の 4 承認待ちを開く (target の代わり。リポジトリは選ばない)",
+            "type": "boolean"
+          },
+          "approvals_lane": {
+            "description": "approvals のときの 4 承認待ちの絞り (レーン)。省くと起動のレーン (yugao mcp --lane・YUGAO_LANE)、それも無ければ絞りを変えない。approvals とだけ使える",
+            "type": "string"
+          },
+          "lane": {
+            "description": "yugao tui --lane でレーンを付けた TUI に渡す (ほかの TUI にはつながない)。利用者に言われたときだけ渡す。to_pid と一緒には使えない",
             "type": "string"
           },
           "target": {
-            "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで",
+            "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで。approvals とどちらか 1 つ",
             "type": "string"
           },
           "to_pid": {
-            "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。name と一緒には使えない",
+            "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
             "type": "integer"
           }
         },
-        "required": [
-          "target"
-        ],
         "type": "object"
       }
     },
@@ -483,6 +496,10 @@
           },
           "event": {
             "description": "レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)",
+            "type": "string"
+          },
+          "lane": {
+            "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
             "type": "string"
           },
           "reason": {
@@ -557,6 +574,10 @@
             "description": "変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)",
             "type": "string"
           },
+          "lane": {
+            "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
+            "type": "string"
+          },
           "message": {
             "description": "直したことのまとめ",
             "type": "string"
@@ -604,6 +625,10 @@
           },
           "head": {
             "description": "レビューするブランチ (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチ)",
+            "type": "string"
+          },
+          "lane": {
+            "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
             "type": "string"
           },
           "pr": {
@@ -666,6 +691,10 @@
           "discard": {
             "description": "true で、PR を出した後の書き換えの案を消す (title・body と一緒には渡せない)",
             "type": "boolean"
+          },
+          "lane": {
+            "description": "承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印",
+            "type": "string"
           },
           "title": {
             "description": "新しい題 (1 行・256 字まで)",

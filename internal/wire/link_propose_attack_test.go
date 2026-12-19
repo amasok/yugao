@@ -51,7 +51,7 @@ func (f *pubFixture) own(t *testing.T, n int, head, base string, edit func(r *fa
 // propose is the MCP server's start of pull request n.
 func (f *pubFixture) propose(t *testing.T, n int) (review.Change, error) {
 	t.Helper()
-	c, _, err := f.openMCP(t).Sync.StartTheirs(ctx, mcp, n, nil)
+	c, _, err := f.openMCP(t).Sync.StartTheirs(ctx, mcp, "", n, nil)
 	return c, err
 }
 
@@ -278,7 +278,7 @@ func TestAttackLinkProposalConflicts(t *testing.T) {
 		t.Parallel()
 		f := ownFixture(t)
 		f.own(t, 3, "feat/x", "main", nil)
-		if _, _, err := f.s.Sync.StartTheirs(ctx, user, 3, nil); !errors.Is(err, review.ErrOwnPR) {
+		if _, _, err := f.s.Sync.StartTheirs(ctx, user, "", 3, nil); !errors.Is(err, review.ErrOwnPR) {
 			t.Fatalf("err = %v", err)
 		}
 		f.nothingMade(t, map[string]bool{f.change: true}, nil)
@@ -331,7 +331,7 @@ func TestAttackLinkProposalOnce(t *testing.T) {
 			wg.Add(1)
 			go func() {
 				defer wg.Done()
-				c, _, err := svcs[i].Sync.StartTheirs(ctx, mcp, 3, nil)
+				c, _, err := svcs[i].Sync.StartTheirs(ctx, mcp, "", 3, nil)
 				ids[i], errs[i] = string(c.ID), err
 			}()
 		}
@@ -465,7 +465,7 @@ func TestAttackLinkProposalInTheList(t *testing.T) {
 	}
 	find := func(v int) (readmodel.ApprovalList, []readmodel.ApprovalItem) {
 		t.Helper()
-		got, err := l.ListAt(ctx, "", v)
+		got, err := l.ListAt(ctx, "", v, "")
 		if err != nil {
 			t.Fatal(err)
 		}

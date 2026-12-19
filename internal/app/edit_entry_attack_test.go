@@ -44,7 +44,7 @@ func (f *sendFix) showAndList(t *testing.T, v int) (readmodel.Approval, readmode
 	defer ro.Close()
 	list := NewApprovalList(readmodel.StatusRepo, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{
 		{Scope: "acme/api", Store: ro}}}}, f.clock)
-	l, err := list.ListAt(ctx, "", v)
+	l, err := list.ListAt(ctx, "", v, "")
 	if err != nil {
 		t.Fatalf("list: %v", err)
 	}
@@ -320,7 +320,7 @@ func TestAttackSchemaVersionRefusedBeforeReading(t *testing.T) {
 			t.Errorf("show version %d: %v", v, err)
 		}
 		l := NewApprovalList(readmodel.StatusRepo, nil, SystemClock{})
-		if _, err := l.ListAt(context.Background(), "", v); err == nil {
+		if _, err := l.ListAt(context.Background(), "", v, ""); err == nil {
 			t.Errorf("list version %d read", v)
 		}
 	}

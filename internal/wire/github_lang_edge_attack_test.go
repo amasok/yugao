@@ -369,7 +369,7 @@ func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {
 		if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, draft); err != nil {
 			t.Fatal(err)
 		}
-		if _, _, err := f.s.Review.RequestReview(ctx, mcp, f.change, "done"); err != nil {
+		if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "done"); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {

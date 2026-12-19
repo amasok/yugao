@@ -24,7 +24,7 @@ func drafted(t *testing.T) (*theirsFixture, string) {
 	if err != nil {
 		t.Fatalf("draft at: %v", err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, string(c.ID), "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", string(c.ID), "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	return w, string(th.ID)

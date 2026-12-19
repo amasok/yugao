@@ -127,7 +127,7 @@ func TestPublishBodyMarkdown(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	body := "- a\n- b\n\n[見える文字](https://evil.example/x)"
-	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, nil, &body); err != nil {
+	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	r := start(t, f.options())
@@ -176,7 +176,7 @@ func TestPublishChangedWhileOpen(t *testing.T) {
 	r.key("P")
 	r.waitFor("@me として作る")
 	body := "エージェントが書き換えた本文"
-	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, nil, &body); err != nil {
+	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	r.key("y")
@@ -201,7 +201,7 @@ func TestPublishNotes(t *testing.T) {
 	if _, err := f.tui.Review.HandOff(ctx, me, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "直した"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, "直した"); err != nil {
 		t.Fatal(err)
 	}
 	f.repo.Switch("feat/x")

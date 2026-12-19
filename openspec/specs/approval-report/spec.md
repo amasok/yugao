@@ -103,8 +103,8 @@ yugao は、TUI の確認の画面のデータ (`PublishPreview`・`RespondPrevi
 - **THEN** どちらも `recorded.approved_by` が `user:web` で、`recorded.signature_checked` は偽
 
 ### Requirement: 承認待ちの一覧を読むだけのコマンドと道具
-yugao は `yugao approval list [--json] [--repo <鍵>] [--schema-version 1|2]` と MCP の道具 `list_approvals` (`schema_version`、`[mcp] repos` があれば `repo` も) を持ち、TUI で承認が要る変更 (横断の画面の「あなたの番」「保留」「失敗」の行と、開いていてユーザーの番か保留・失敗のあるほかの人の変更) について、確認の画面ごとに 1 件を出す (MUST)。`edit_pr` の件は「承認待ちの一覧の書き換えの案と版」に従う。リポジトリの外では全体の登録のすべてを、中と MCP ではそのリポジトリ (MCP の `repo` では許したもの) だけを読む。出力は `schema_version`・`read_at`・`approvals` を持ち、CLI と MCP で同じ型。
-根拠: 実装で書く (approval-list の design.md 1・4 章、pr-edit の design-ui.md 4 章、mcp-repos)
+yugao は `yugao approval list [--json] [--repo <鍵>] [--lane <レーン>] [--schema-version 1|2]` と MCP の `list_approvals` (`schema_version`・`lane`、`[mcp] repos` があれば `repo`) を持ち、TUI で承認が要る変更 (あなたの番・保留・失敗の自分の変更と、開いていて同じ状態のほかの人の変更) について、確認の画面ごとに 1 件を出す (MUST)。外では全体の登録のすべてを、中と MCP ではそのリポジトリだけを読む。出力は `schema_version`・`read_at`・`approvals` を持ち、CLI と MCP で同じ型。`edit_pr` の件と `lane` はそれぞれの要件に従う。
+根拠: 実装で書く (approval-list の design.md 1・4 章、pr-edit の design-ui.md 4 章、mcp-repos、approval-lane の design.md 5 章)
 
 #### Scenario: 2 つのリポジトリの承認待ち
 - **WHEN** 登録した `acme/api` にユーザーの番の `open` の変更、`acme/web` に取り込み済みのほかの人の PR のユーザーの番の変更がある状態で、リポジトリの外で `yugao approval list --json` を動かす

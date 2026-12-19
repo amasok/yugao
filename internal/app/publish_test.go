@@ -287,7 +287,7 @@ func TestPublishChangedAfterOpening(t *testing.T) {
 	f := newPubFix(t)
 	p := f.prepare(t)
 	body := "新しい本文"
-	if _, err := f.review.UpdateDescription(ctx, pubMCP, f.change, nil, &body); err != nil {
+	if _, err := f.review.UpdateDescription(ctx, pubMCP, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.publish.Approve(ctx, pubUser, pubApproveInput(p)); !errors.Is(err, ErrChanged) {
@@ -467,7 +467,7 @@ func TestPublishAnswerLost(t *testing.T) {
 	}
 	// The agent changes the description meanwhile: the look still links the pull request.
 	body := "あとで変えた"
-	if _, err := f.review.UpdateDescription(context.Background(), pubMCP, f.change, nil, &body); err != nil {
+	if _, err := f.review.UpdateDescription(context.Background(), pubMCP, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	if r := f.send(t); r.PRNumber != 1 || !r.PRFound {
@@ -750,7 +750,7 @@ func TestPrepareWarnings(t *testing.T) {
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.review.RequestReview(ctx, pubAgent, f.change, "直した"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, pubAgent, "", f.change, "直した"); err != nil {
 		t.Fatal(err)
 	}
 	late := f.commitOnHead("after the request")
