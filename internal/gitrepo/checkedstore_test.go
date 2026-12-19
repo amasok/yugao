@@ -104,6 +104,26 @@ func TestStoreCacheExpires(t *testing.T) {
 	}
 }
 
+// A copy kept longer than its time by the wall clock (the computer slept, so the timer has
+// not fired) is not handed out, and is removed as no one uses it.
+func TestStoreCacheWallClock(t *testing.T) {
+	t.Parallel()
+	c := newStoreCache(time.Hour, 4)
+	k := storeKey{base: "b"}
+	dir := newStoreDir(t, "s")
+	_, done := c.put(k, dir)
+	done()
+	c.mu.Lock()
+	c.entries[k].made = time.Now().Add(-2 * time.Hour)
+	c.mu.Unlock()
+	if _, _, ok := c.get(k); ok {
+		t.Error("get of a copy past its time by the wall clock = ok")
+	}
+	if exists(t, dir) {
+		t.Error("the copy past its time is left")
+	}
+}
+
 // Past the most kept, the oldest is let go (removed, as no one uses it); dropAll removes
 // what is kept.
 func TestStoreCacheLimitAndDropAll(t *testing.T) {
@@ -177,6 +197,14 @@ func TestSweepStaleStores(t *testing.T) {
 	stale := mk(root, storePrefix+"stale", true, old)
 	young := mk(root, storePrefix+"young", true, now.Add(-staleStoreAge/2))
 	unmarked := mk(root, storePrefix+"unmarked", false, old)
+	// The folder old, its mark young: the mark is written as the copy is made.
+	youngMark := mk(root, storePrefix+"youngmark", true, old)
+	if err := os.Chtimes(filepath.Join(youngMark, storeMark), now, now); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(youngMark, old, old); err != nil {
+		t.Fatal(err)
+	}
 	other := mk(root, "other-objects-old", true, old)
 	target := mk(t.TempDir(), "target", true, old)
 	link := filepath.Join(root, storePrefix+"link")
@@ -189,7 +217,7 @@ func TestSweepStaleStores(t *testing.T) {
 	if exists(t, stale) {
 		t.Error("the leftover copy was not swept")
 	}
-	for _, p := range []string{young, unmarked, other, link, target, filepath.Join(target, "x")} {
+	for _, p := range []string{young, unmarked, youngMark, other, link, target, filepath.Join(target, "x")} {
 		if !exists(t, p) {
 			t.Errorf("%s was swept", filepath.Base(p))
 		}

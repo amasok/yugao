@@ -104,6 +104,11 @@ type storeEntry struct {
 	gitDir  string
 	users   int  // the callers not yet through with it
 	dropped bool // no longer handed out: removed when users is 0
+	// made is when the copy was kept, by the wall clock (no monotonic reading): the timer
+	// that lets it go counts on a clock that stops while the computer sleeps, the sweep of
+	// other processes on the folder's time, so past ttl by this one it is no more handed
+	// out.
+	made time.Time
 }
 
 // storeCache keeps checked copies for ttl after they are made, at most max at a time.
@@ -123,11 +128,18 @@ func newStoreCache(ttl time.Duration, max int) *storeCache {
 // get hands out the copy kept for key, if one is.
 func (c *storeCache) get(key storeKey) (string, func(), bool) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	e := c.entries[key]
 	if e == nil {
+		c.mu.Unlock()
 		return "", nil, false
 	}
+	if age := time.Now().Round(0).Sub(e.made); age >= c.ttl || age < 0 {
+		remove := c.dropLocked(key)
+		c.mu.Unlock()
+		removeAll(remove)
+		return "", nil, false
+	}
+	defer c.mu.Unlock()
 	e.users++
 	return e.gitDir, c.release(e), true
 }
@@ -141,7 +153,7 @@ func (c *storeCache) put(key storeKey, gitDir string) (string, func()) {
 		c.mu.Unlock()
 		return gitDir, onceFunc(func() { _ = os.RemoveAll(gitDir) })
 	}
-	e := &storeEntry{gitDir: gitDir, users: 1}
+	e := &storeEntry{gitDir: gitDir, users: 1, made: time.Now().Round(0)}
 	c.entries[key] = e
 	c.order = append(c.order, key)
 	var remove []string
