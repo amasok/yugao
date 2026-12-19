@@ -49,8 +49,10 @@ func TestBlocksTable(t *testing.T) {
 		{"empty front matter on the last line", "---\n---", []B{{KindFrontMatter, 1, 2}}},
 		{"front matter closed by ... on the last line", "---\na\n...", []B{{KindFrontMatter, 1, 3}}},
 		{"byte order mark before a heading", "\xef\xbb\xbf# h\n", []B{{KindHeading, 1, 1}}},
-		// goldmark puts the table before the setext heading the paragraph became.
-		{"table cut from a setext heading", "=====\n    ```\n|---|---|\n---\n", []B{{KindHeading, 1, 1}, {KindTable, 2, 4}}},
+		// A table cut from a paragraph closes the paragraph (goldmark 1.8.8, as GFM: the
+		// lines before the header row stay a paragraph), so the --- after the table is a
+		// rule, not the underline of a setext heading.
+		{"table cut from a paragraph", "=====\n    ```\n|---|---|\n---\n", []B{{KindParagraph, 1, 1}, {KindTable, 2, 3}, {KindRule, 4, 4}}},
 		{"unclosed --- is a rule", "---\npara\n", []B{{KindRule, 1, 1}, {KindParagraph, 2, 2}}},
 		{"--- not on line 1 is not front matter", "a\n\n---\nb: 1\n---\n", []B{{KindParagraph, 1, 1}, {KindRule, 3, 3}, {KindHeading, 4, 5}}},
 		{"definitions together", "see [a][r1]\n\n[r1]: https://x.example\n[r2]: https://y.example\n\nend\n", []B{{KindParagraph, 1, 1}, {KindDefinition, 3, 4}, {KindParagraph, 6, 6}}},

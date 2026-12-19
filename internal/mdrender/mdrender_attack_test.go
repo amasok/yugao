@@ -500,7 +500,7 @@ func TestAttackBlocksNestedSpecifics(t *testing.T) {
 		{"trailing spaces blank", "a\n  \n\t\n\nb", []B{{KindParagraph, 1, 1}, {KindParagraph, 5, 5}}},
 		{"just newline", "\n", nil},
 		{"front matter only, no final newline", "---\na: 1\n---", []B{{KindFrontMatter, 1, 3}}},
-		{"table under a paragraph and an indented line", "=====\n    ```\n|---|---|\n---\n", []B{{KindHeading, 1, 1}, {KindTable, 2, 4}}},
+		{"table under a paragraph and an indented line", "=====\n    ```\n|---|---|\n---\n", []B{{KindParagraph, 1, 1}, {KindTable, 2, 3}, {KindRule, 4, 4}}},
 		{"NUL bytes", "a\x00b\n\nc\n", []B{{KindParagraph, 1, 1}, {KindParagraph, 3, 3}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

@@ -300,10 +300,10 @@ func parseDoc(src []byte) (*Doc, error) {
 			add(c, kindOf(c), 0)
 		}
 	}
-	// goldmark does not always keep the blocks in the order of the file (a table made from
-	// a paragraph that then became a setext heading comes before the heading), so order the
-	// starts by line. Two starts on one line make one block, and definitions that follow
-	// each other make one block.
+	// goldmark has not always kept the blocks in the order of the file (before 1.8.8, a
+	// table made from a paragraph that then became a setext heading came before the
+	// heading), so order the starts by line. Two starts on one line make one block, and
+	// definitions that follow each other make one block.
 	sort.SliceStable(starts, func(i, j int) bool { return starts[i].line < starts[j].line })
 	kept := starts[:0]
 	for _, s := range starts {
