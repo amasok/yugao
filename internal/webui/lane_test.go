@@ -96,6 +96,11 @@ func TestPageNarrowsByLane(t *testing.T) {
 		`if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }`,
 		`if (byUser && own && location.pathname !== own)`, `show(sc, true)`, `history.replaceState(`,
 		`el("span", sc.lane, "lane")`, `"  レーン " + sc.lane`, `(g.lane ? g.lane + "  " : "")`,
+		// While an approval runs the lane is not changed: its controls are not pressable,
+		// setLane does nothing, and back or forward puts the path back.
+		"function setLane(l, push) {\n    if (approving) return;",
+		`$("lane-select").disabled = on;`, `$("lane-all").disabled = on;`,
+		"addEventListener(\"popstate\", (ev) => {\n      // While an approval runs the page stays as it is: its path is put back.\n      if (approving) {",
 	} {
 		if !strings.Contains(js, want) {
 			t.Errorf("app.js has no %s", want)
