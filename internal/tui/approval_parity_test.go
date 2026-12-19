@@ -56,7 +56,7 @@ func TestApprovalShowMatchesThePublishScreen(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	title, body := "ログインを直す", "本文の一行目\n\n二段落目"
-	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, f.change, &title, &body); err != nil {
+	if _, err := f.other.Review.UpdateDescription(context.Background(), agent, "", f.change, &title, &body); err != nil {
 		t.Fatal(err)
 	}
 	r := start(t, f.options())

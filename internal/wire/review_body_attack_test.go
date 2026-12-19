@@ -97,7 +97,7 @@ func TestAttackEmptyConversationMCPAndCLI(t *testing.T) {
 	if err := root.ExecuteContext(ctx); err != nil {
 		t.Fatalf("cli: %v", err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, actor.AgentMCP("claude"), string(c.ID), "書きました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, actor.AgentMCP("claude"), "", string(c.ID), "書きました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, string(c.ID))

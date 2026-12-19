@@ -55,7 +55,7 @@ type ChangeOps interface {
 	TakeBack(ctx context.Context, by actor.Actor, changeRef string) error
 	HandOff(ctx context.Context, by actor.Actor, changeRef string) (review.Round, error)
 	Refresh(ctx context.Context, by actor.Actor, changeRef string) ([]string, error)
-	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+	UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error)
 	DiscardEdit(ctx context.Context, by actor.Actor, changeRef string) error
 	// SetRefs writes the change's references outside (prj, asagao; refs.go, #216).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
@@ -178,7 +178,7 @@ type TheirsSyncer interface {
 	Others(ctx context.Context) (readmodel.Others, error)
 	TheirsSettings(ctx context.Context) ([]string, []outbox.PushRun, error)
 	FetchTheirs(ctx context.Context, by actor.Actor, changeRef string, confirm *app.TheirsConfirm) (readmodel.SyncResult, error)
-	StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *app.TheirsConfirm) (review.Change, readmodel.SyncResult, error)
+	StartTheirsOf(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect string, confirm *app.TheirsConfirm) (review.Change, readmodel.SyncResult, error)
 }
 
 // LinkApprover is the screen of an agent's proposal of linking the change to the user's own

@@ -20,7 +20,7 @@ func editProposed(t *testing.T) *pubFixture {
 		t.Fatalf("sync: %v", err)
 	}
 	body := "a.go の 2 行目\nRefs: #9"
-	if _, err := f.s.Review.UpdateDescription(ctx, agent, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, agent, "", f.change, nil, &body); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 	return f
@@ -54,7 +54,7 @@ func TestWebApprovesARewrite(t *testing.T) {
 		t.Fatalf("edit screens without a proposal = %+v", got)
 	}
 	body := "a.go の 2 行目\nRefs: #9"
-	if _, err := f.s.Review.UpdateDescription(ctx, agent, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, agent, "", f.change, nil, &body); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 	got := screensOf(t, f, readmodel.ScreenEdit)
@@ -126,7 +126,7 @@ func TestWebRewriteChangedSinceProof(t *testing.T) {
 	}
 	proof, _ := webApprove(t, f, newSoftKey(t), pv.Repo, pv)
 	body := "a.go の 2 行目\nRefs: #10"
-	if _, err := f.s.Review.UpdateDescription(ctx, agent, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, agent, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Publish.ApproveVerified(ctx, web, pv, proof); err == nil {

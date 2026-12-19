@@ -86,7 +86,10 @@ func TestFakeWritesMatchWire(t *testing.T) {
 	f := newFixture(t)
 	q, c := fakeFixture()
 	real := &writeSide{user: f.tui.Review, agent: f.other.Review, reads: f.tui.Query, change: f.change, ids: map[string]string{},
-		request: func(m string) error { _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, m); return err },
+		request: func(m string) error {
+			_, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, m)
+			return err
+		},
 		addressed: func(th, body string) error {
 			_, err := f.other.Review.MarkAddressed(ctx, agent, th, nil, body)
 			return err

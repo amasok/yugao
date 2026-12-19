@@ -51,7 +51,7 @@ func TestStartTheirsFetchesIntoThePRRefs(t *testing.T) {
 	}
 	// One's own PR's operations are refused.
 	x := "x"
-	if _, err := f.review.UpdateDescription(ctx, pubAgent, "pr:2", &x, nil); !errors.Is(err, review.ErrTheirs) {
+	if _, err := f.review.UpdateDescription(ctx, pubAgent, "", "pr:2", &x, nil); !errors.Is(err, review.ErrTheirs) {
 		t.Errorf("update_description = %v", err)
 	}
 	if _, err := f.review.ProposeReviewers(ctx, pubAgent, "pr:2", []string{"alice"}); !errors.Is(err, review.ErrTheirs) {
@@ -66,7 +66,7 @@ func TestStartTheirsRefusesTheViewersOwnPR(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	f.reads.setEdit(func(r *review.PRRead) { r.Theirs.ViewerDidAuthor = true })
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, review.ErrOwnPR) {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, review.ErrOwnPR) {
 		t.Fatalf("own PR = %v", err)
 	}
 	if f.rgit.fetched() != 0 || f.rgit.anyRefs() {
@@ -153,13 +153,13 @@ func TestStartTheirsOfAnotherRepositoryIsRefused(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newOthersFix(t)
-	if _, _, err := f.sync.StartTheirsOf(ctx, pubUser, 2, "attacker/evil", nil); !errors.Is(err, ErrRepoMismatch) {
+	if _, _, err := f.sync.StartTheirsOf(ctx, pubUser, "", 2, "attacker/evil", nil); !errors.Is(err, ErrRepoMismatch) {
 		t.Fatalf("other repository = %v", err)
 	}
 	if f.reads.count() != 0 || f.rgit.fetched() != 0 {
 		t.Errorf("read %d, fetched %d", f.reads.count(), f.rgit.fetched())
 	}
-	c, _, err := f.sync.StartTheirsOf(ctx, pubUser, 2, "OCTO/hello", nil)
+	c, _, err := f.sync.StartTheirsOf(ctx, pubUser, "", 2, "OCTO/hello", nil)
 	if err != nil || c.Role != review.RoleTheirs {
 		t.Fatalf("same repository = %+v, %v", c, err)
 	}
@@ -179,7 +179,7 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 	f := readyForMCP(t)
 	f.reg.set("octo/hello")
 	m := f.mcp(fakeLinks{})
-	c, _, err := m.StartTheirs(ctx, syncMCP, 2, nil)
+	c, _, err := m.StartTheirs(ctx, syncMCP, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -189,10 +189,10 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 	if f.agents.taken() != 1 {
 		t.Errorf("the agents' count = %d, want 1", f.agents.taken())
 	}
-	if _, _, err := m.StartTheirs(ctx, syncMCP, 2, &TheirsConfirm{}); !errors.Is(err, actor.ErrUserOnly) {
+	if _, _, err := m.StartTheirs(ctx, syncMCP, "", 2, &TheirsConfirm{}); !errors.Is(err, actor.ErrUserOnly) {
 		t.Errorf("an agent's confirmation = %v", err)
 	}
-	if _, _, err := f.sync.StartTheirs(ctx, pubAgent, 3, nil); err == nil {
+	if _, _, err := f.sync.StartTheirs(ctx, pubAgent, "", 3, nil); err == nil {
 		t.Error("the CLI started a pull request")
 	}
 	if f.wrote() != 0 {
@@ -207,7 +207,7 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 func (f *othersFix) refused(t *testing.T, m *Sync, want error) {
 	t.Helper()
 	n, fetched, before := f.reads.count(), f.rgit.fetched(), f.rgit.head(2)
-	_, _, err := m.StartTheirs(context.Background(), syncMCP, 2, nil)
+	_, _, err := m.StartTheirs(context.Background(), syncMCP, "", 2, nil)
 	if !errors.Is(err, want) {
 		t.Fatalf("err = %v, want %v", err, want)
 	}
@@ -236,7 +236,7 @@ func TestMCPTheirsRegisteredStarts(t *testing.T) {
 	t.Parallel()
 	f := readyForMCP(t)
 	f.reg.set("OCTO/hello")
-	c, _, err := f.mcp(fakeLinks{}).StartTheirs(context.Background(), syncMCP, 2, nil)
+	c, _, err := f.mcp(fakeLinks{}).StartTheirs(context.Background(), syncMCP, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -303,7 +303,7 @@ func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
 	f.reg.set("attacker/evil")
 	f.refused(t, m, ErrTheirsRepoMismatch)
 	f.reg.set("octo/hello")
-	if _, _, err := m.StartTheirs(context.Background(), syncMCP, 2, nil); err != nil {
+	if _, _, err := m.StartTheirs(context.Background(), syncMCP, "", 2, nil); err != nil {
 		t.Fatalf("registered again: %v", err)
 	}
 }
@@ -312,7 +312,7 @@ func TestAttackMCPTheirsRegistrationChangesWhileRunning(t *testing.T) {
 func TestAttackUserStartNeedsNoRegistration(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); err != nil {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -374,7 +374,7 @@ func TestTheirsLimitOneUnder(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	fillTheirs(t, f.db(t), 0, review.MaxOpenTheirs-1)
-	c, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil)
+	c, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil)
 	if err != nil {
 		t.Fatalf("start at %d open: %v", review.MaxOpenTheirs-1, err)
 	}
@@ -388,7 +388,7 @@ func TestTheirsLimitReached(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	fillTheirs(t, f.db(t), 0, review.MaxOpenTheirs)
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
 		t.Fatalf("err = %v", err)
 	}
 	if f.reads.count() != 0 || f.rgit.fetched() != 0 {
@@ -410,7 +410,7 @@ func TestTheirsLimitReachedWhileFetching(t *testing.T) {
 			fillTheirs(t, db, review.MaxOpenTheirs-1, 1)
 		}
 	}
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
 		t.Fatalf("err = %v (filled while reading GitHub: %v)", err, filled)
 	}
 	if !filled {

@@ -48,7 +48,7 @@ func TestDraftsSettleOnReview(t *testing.T) {
 		}
 		ths[d.name] = string(th.ID)
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	for name, want := range map[string]bool{"u1": true, "u2": true, "a3": false, "a4": false} {
@@ -103,7 +103,7 @@ func TestDraftsOverTheLimitStayPicked(t *testing.T) {
 		}
 		last = string(th.ID)
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)
@@ -131,7 +131,7 @@ func TestDraftsFingerprintOfWhatGoes(t *testing.T) {
 		}
 		ths = append(ths, string(th.ID))
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)
@@ -189,7 +189,7 @@ func TestDraftsOwnLineMemo(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, respMCP, string(th.ID), "x"); err == nil {
 		t.Error("an agent wrote the memo")
 	}
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "見ました"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "見ました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := f.prepareRespond(t)

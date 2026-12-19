@@ -33,7 +33,7 @@ func TestAttackMCPNeedsTheKeyAndNeverSignsV1(t *testing.T) {
 	w := newTheirs(t)
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
-	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	// Whether the key exists depends on the fixture (the TUI's open may have made it); when it
 	// does not, the refusal must be ErrNoTheirsKey and nothing is written.
 	if err != nil {
@@ -92,7 +92,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	}
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
-	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil); err == nil {
+	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil); err == nil {
 		t.Error("the MCP server started with an in-repository setting")
 	}
 	if out := w.ref(t, "refs/yugao/pr/2/head"); out == next {
@@ -261,7 +261,7 @@ func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.Revie
 	made := w.pulls.ReviewOf(2)
 	t.Cleanup(func() { w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { *r = made }) })
 	w.pulls.EditReview(2, edit)
-	if _, _, err := s.Sync.StartTheirs(ctx, user, 2, nil); err == nil {
+	if _, _, err := s.Sync.StartTheirs(ctx, user, "", 2, nil); err == nil {
 		t.Error("started")
 	}
 	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
@@ -274,7 +274,7 @@ func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.Revie
 // review starts.
 func (w *theirsFixture) startsAsMade(t *testing.T) {
 	t.Helper()
-	if c, _, err := w.open(t).Sync.StartTheirs(ctx, user, 2, nil); err != nil || c.HeadOID != w.head {
+	if c, _, err := w.open(t).Sync.StartTheirs(ctx, user, "", 2, nil); err != nil || c.HeadOID != w.head {
 		t.Errorf("start after the cases = %+v, %v", c, err)
 	}
 }
@@ -332,7 +332,7 @@ func TestAttackNoMutationAnyPath(t *testing.T) {
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
 	c := w.start(t)
-	_, _, _ = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, _ = m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	_, _ = w.s.Sync.SyncPR(ctx, user, string(c.ID), app.SyncOptions{Force: true})
 	_, _ = w.s.Sync.FetchTheirs(ctx, user, string(c.ID), nil)
 	_ = w.s.Review.Close(ctx, user, string(c.ID))

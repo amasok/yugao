@@ -79,14 +79,19 @@ func NewApprovalList(mode string, repos ApprovalListRepos, clock Clock) *Approva
 // cannot be read is a row of repos; the others are still read. Only a refused repoFilter
 // or ctx's end is an error.
 func (a *ApprovalList) List(ctx context.Context, repoFilter string) (readmodel.ApprovalList, error) {
-	return a.ListAt(ctx, repoFilter, readmodel.ApprovalListSchemaVersion)
+	return a.ListAt(ctx, repoFilter, readmodel.ApprovalListSchemaVersion, "")
 }
 
 // ListAt is List of schema version (1 or 2: readmodel.CheckSchemaVersion; anything else is
-// refused before anything is read). Version 1 leaves the edit_pr items out (hidden).
-func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version int) (readmodel.ApprovalList, error) {
+// refused before anything is read). Version 1 leaves the edit_pr items out (hidden). A lane
+// (#221; "" for all) narrows the items to those whose lane (review.ItemLane) is it and the
+// groups to its; one not of its form is refused before anything is read.
+func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version int, lane review.Lane) (readmodel.ApprovalList, error) {
 	if err := readmodel.CheckSchemaVersion(version); err != nil {
 		return readmodel.ApprovalList{}, &InputError{Field: "schema_version", Err: err}
+	}
+	if err := checkLane(lane); err != nil {
+		return readmodel.ApprovalList{}, err
 	}
 	if repoFilter != "" && a.mode != readmodel.StatusFolder {
 		return readmodel.ApprovalList{}, ErrStatusRepoInRepo
@@ -125,7 +130,7 @@ func (a *ApprovalList) ListAt(ctx context.Context, repoFilter string, version in
 		groupsMore += got.groupsMore
 		repos = append(repos, row)
 	}
-	return readmodel.ApprovalListWithGroups(version, a.mode, a.clock.Now(), load.Note, items, repos, load.Unscoped,
+	return readmodel.ApprovalListInLane(version, lane, a.mode, a.clock.Now(), load.Note, items, repos, load.Unscoped,
 		groups, groupsMore), nil
 }
 
@@ -209,7 +214,7 @@ func listedGroups(scope string, gs []review.ApprovalGroupCandidate, gates map[st
 				State: st})
 		}
 		lg, ok := readmodel.ListedGroupOf(readmodel.ApprovalGroupIn{Scope: scope, ID: g.ID,
-			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states}, items)
+			CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Reason: g.Reason, States: states, Lane: g.Lane}, items)
 		if !ok {
 			continue // not listed: none of its items is in it as the list tells
 		}
@@ -218,7 +223,7 @@ func listedGroups(scope string, gs []review.ApprovalGroupCandidate, gates map[st
 			k := groupKey{it.ChangeID, it.Kind}
 			// The newest group first: an item of an older one of the same screen is not it.
 			if _, seen := grouped[k]; !seen && !it.Excluded && !it.Approved && it.HeadOID == it.ChangeHeadOID {
-				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: lg.Summary.HasRationale}
+				grouped[k] = groupMark{id: g.ID, label: it.Label, rationale: lg.Summary.HasRationale, lane: g.Lane}
 			}
 		}
 	}
@@ -254,6 +259,7 @@ type groupKey struct{ change, kind string }
 type groupMark struct {
 	id, label string
 	rationale bool
+	lane      review.Lane
 }
 
 // listedItemState is item it's state as the list judges it on the store alone
@@ -298,9 +304,11 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
 			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
-		if m, ok := grouped[groupKey{cd.ID, g.kind}]; ok {
+		m, inGroup := grouped[groupKey{cd.ID, g.kind}]
+		if inGroup {
 			in.GroupID, in.GroupLabel, in.HasRationale = m.id, m.label, m.rationale
 		}
+		in.Lane = review.ItemLane(m.lane, inGroup, cd.Lane)
 		switch {
 		case g.kind == readmodel.ScreenEdit && cd.HasEdit:
 			// The proposal's writer and when it was last written (the store's columns).

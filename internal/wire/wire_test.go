@@ -106,7 +106,7 @@ func TestFlow(t *testing.T) {
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "fixed 10"}))
 	fixed := r.Commit("fix")
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "1 件直しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "1 件直しました"); err != nil {
 		t.Fatal(err)
 	}
 	d, err := s.Query.Detail(ctx, user, string(c.ID))
@@ -180,13 +180,13 @@ func TestHandOffRules(t *testing.T) {
 	if len(got) != 1 || got[0].State != "open" || len(got[0].Comments) != 2 {
 		t.Fatalf("after hand-off the agent sees %+v", got)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, user, string(c.ID), ""); !errors.Is(err, actor.ErrAgentOnly) {
+	if _, _, err := s.Review.RequestReview(ctx, user, "", string(c.ID), ""); !errors.Is(err, actor.ErrAgentOnly) {
 		t.Errorf("user requests = %v", err)
 	}
 	if err := s.Review.TakeBack(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), ""); !errors.Is(err, review.ErrUserTurn) {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), ""); !errors.Is(err, review.ErrUserTurn) {
 		t.Errorf("request on the user's turn = %v", err)
 	}
 }

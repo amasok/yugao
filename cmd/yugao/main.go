@@ -260,6 +260,7 @@ out of time.`,
 		SilenceErrors: false,
 	}
 	cli.SetLang(root, lang)
+	cli.AddLaneFlag(root, e) // --lane: only the commands marked take it (#221)
 	root.SetOut(out)
 	root.SetErr(termsafe.Writer(errOut))
 	root.AddCommand(cli.Commands(openServices(e))...)

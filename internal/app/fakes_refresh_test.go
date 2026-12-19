@@ -276,7 +276,7 @@ func (f *refFix) fix(subject string, threads ...string) string {
 // request is the agent giving the turn back (it refreshes): its warnings.
 func (f *refFix) request(t *testing.T) []string {
 	t.Helper()
-	_, warnings, err := f.review.RequestReview(context.Background(), pubAgent, string(f.c.ID), "直しました")
+	_, warnings, err := f.review.RequestReview(context.Background(), pubAgent, "", string(f.c.ID), "直しました")
 	if err != nil {
 		t.Fatal(err)
 	}

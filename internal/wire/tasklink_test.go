@@ -133,7 +133,7 @@ func TestTaskLinkAlreadyInTheBody(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
 	body := "see https://app.asana.com/0/123/" + taskGID + "/f"
-	if _, err := f.s.Review.UpdateDescription(ctx, user, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(ctx, user, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	writeTask(t, f.repo.Dir, `{"task": "`+taskGID+`"}`)

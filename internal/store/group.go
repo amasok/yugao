@@ -87,12 +87,12 @@ func (t *ReadTx) groupItems(q string, args ...any) ([]review.GroupItem, error) {
 // Group is group id (false when there is none, or its row is not of its form).
 func (t *ReadTx) Group(id review.GroupID) (review.Group, bool, error) {
 	var g review.Group
-	var gid, by, createdAt, discardedAt, discardedBy string
+	var gid, by, createdAt, discardedAt, discardedBy, lane string
 	var reason sql.NullString
 	var rev int64
 	err := t.tx.QueryRowContext(t.ctx, `SELECT id, reason, created_by, created_at, rev, ifnull(discarded_at, ''),
-  ifnull(discarded_by, '') FROM approval_groups WHERE id = ?`, string(id)).
-		Scan(&gid, &reason, &by, &createdAt, &rev, &discardedAt, &discardedBy)
+  ifnull(discarded_by, ''), lane FROM approval_groups WHERE id = ?`, string(id)).
+		Scan(&gid, &reason, &by, &createdAt, &rev, &discardedAt, &discardedBy, &lane)
 	if errors.Is(err, sql.ErrNoRows) {
 		return g, false, nil
 	}
@@ -103,6 +103,7 @@ func (t *ReadTx) Group(id review.GroupID) (review.Group, bool, error) {
 		return review.Group{}, false, nil
 	}
 	g.Reason, g.CreatedBy, g.CreatedAt, g.Rev = reason.String, actor.Actor(by), parseTime(createdAt), int(rev)
+	g.Lane = review.LaneOf(lane)
 	if discardedAt != "" {
 		g.DiscardedAt, g.DiscardedBy = parseTime(discardedAt), actor.Actor(discardedBy)
 		if g.DiscardedAt.IsZero() {
@@ -170,8 +171,11 @@ func (t *Tx) InsertGroup(g review.Group, items []review.GroupItem) error {
 	if len(items) == 0 || len(items) > review.MaxGroupItems {
 		return review.ErrGroupTooMany
 	}
-	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO approval_groups (id, reason, created_by, created_at) VALUES (?,?,?,?)`,
-		string(g.ID), nullStr(g.Reason), string(g.CreatedBy), fmtTime(g.CreatedAt)); err != nil {
+	if g.Lane != "" && !review.ValidLane(string(g.Lane)) {
+		return review.ErrBadLane
+	}
+	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO approval_groups (id, reason, created_by, created_at, lane) VALUES (?,?,?,?,?)`,
+		string(g.ID), nullStr(g.Reason), string(g.CreatedBy), fmtTime(g.CreatedAt), string(g.Lane)); err != nil {
 		return err
 	}
 	for _, it := range items {

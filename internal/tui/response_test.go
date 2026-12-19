@@ -54,7 +54,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	if _, err := f.other.Review.DraftReply(context.Background(), agent, ths[0].ID, "3 にしました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.other.Review.RequestReview(context.Background(), agent, f.change, "返信を書きました"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(context.Background(), agent, "", f.change, "返信を書きました"); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("◆ 返信の下書き")

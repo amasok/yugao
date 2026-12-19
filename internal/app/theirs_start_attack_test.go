@@ -25,7 +25,7 @@ func TestAttackTheirsBadNumbers(t *testing.T) {
 	f := newOthersFix(t)
 	c := f.startC(t)
 	for _, n := range []int{0, -1, -2, review.MaxPRNumber + 1, 1 << 40} {
-		if _, _, err := f.sync.StartTheirs(ctx, pubUser, n, nil); err == nil {
+		if _, _, err := f.sync.StartTheirs(ctx, pubUser, "", n, nil); err == nil {
 			t.Errorf("StartTheirs(%d) was taken", n)
 		}
 	}
@@ -112,7 +112,7 @@ func TestAttackMCPNeedsTheKeyAndNeverSignsMine(t *testing.T) {
 	ctx := context.Background()
 	f := newOthersFix(t)
 	f.reg.set("octo/hello")
-	if _, _, err := f.mcp(noTheirsKey{}).StartTheirs(ctx, syncMCP, 2, nil); !errors.Is(err, ErrNoTheirsKey) {
+	if _, _, err := f.mcp(noTheirsKey{}).StartTheirs(ctx, syncMCP, "", 2, nil); !errors.Is(err, ErrNoTheirsKey) {
 		t.Fatalf("without the key = %v", err)
 	}
 	if _, err := f.query.Detail(ctx, pubAgent, "pr:2"); err == nil {
@@ -120,7 +120,7 @@ func TestAttackMCPNeedsTheKeyAndNeverSignsMine(t *testing.T) {
 	}
 	f.lockFree(t, "after a start refused for the key")
 	m := f.mcp(fakeLinks{})
-	c, _, err := m.StartTheirs(ctx, syncMCP, 2, nil)
+	c, _, err := m.StartTheirs(ctx, syncMCP, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestAttackAgentConfirmRefused(t *testing.T) {
 		by   actor.Actor
 		sync *Sync
 	}{{syncMCP, m}, {pubAgent, f.sync}, {syncMCP, f.sync}} {
-		if _, _, err := s.sync.StartTheirs(ctx, s.by, 2, &TheirsConfirm{}); err == nil {
+		if _, _, err := s.sync.StartTheirs(ctx, s.by, "", 2, &TheirsConfirm{}); err == nil {
 			t.Errorf("%s: a confirmation was taken", s.by)
 		}
 	}
@@ -207,7 +207,7 @@ func TestAttackUnconfirmedSettingStopsAgentAndFollow(t *testing.T) {
 	}
 	f.reg.set("octo/hello")
 	fetched := f.rgit.fetched()
-	if _, _, err := f.mcp(fakeLinks{}).StartTheirs(ctx, syncMCP, 2, nil); !errors.As(err, &stop) || stop.Reason != outbox.FFNeedsConfirm {
+	if _, _, err := f.mcp(fakeLinks{}).StartTheirs(ctx, syncMCP, "", 2, nil); !errors.As(err, &stop) || stop.Reason != outbox.FFNeedsConfirm {
 		t.Errorf("the MCP server's start with an in-repository setting = %v", err)
 	}
 	if f.rgit.fetched() != fetched+1 || f.rgit.anyRefs() {
@@ -349,7 +349,7 @@ func TestAttackStartClosedPR(t *testing.T) {
 			t.Parallel()
 			f := newOthersFix(t)
 			f.hub.edit(2, func(p *hubPR) { p.state = st })
-			if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, ErrPRClosed) {
+			if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, ErrPRClosed) {
 				t.Errorf("started: %v", err)
 			}
 			if f.rgit.fetched() != 0 || f.rgit.anyRefs() {
@@ -375,7 +375,7 @@ func TestAttackTheirsHeadMovedWhileStarting(t *testing.T) {
 			}
 			return nil
 		}
-		c, _, err := f.sync.StartTheirs(ctx, pubUser, 2, nil)
+		c, _, err := f.sync.StartTheirs(ctx, pubUser, "", 2, nil)
 		if err != nil || c.HeadOID != f.head {
 			t.Fatalf("start = %+v, %v", c, err)
 		}
@@ -389,7 +389,7 @@ func TestAttackTheirsHeadMovedWhileStarting(t *testing.T) {
 		f := newOthersFix(t)
 		// GitHub says a head the fetch never finds.
 		f.hub.edit(2, func(p *hubPR) { p.headOID = strings.Repeat("a", 40) })
-		_, _, err := f.sync.StartTheirs(ctx, pubUser, 2, nil)
+		_, _, err := f.sync.StartTheirs(ctx, pubUser, "", 2, nil)
 		var stop *FetchStopError
 		if !errors.As(err, &stop) || stop.Reason != outbox.FFRemoteMoved {
 			t.Fatalf("err = %v", err)
@@ -409,7 +409,7 @@ func TestAttackTooManyOpenTheirs(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	fillTheirs(t, f.db(t), 0, review.MaxOpenTheirs)
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
 		t.Fatalf("err = %v", err)
 	}
 	if f.rgit.fetched() != 0 || f.rgit.anyRefs() {
@@ -425,7 +425,7 @@ func TestAttackNoMutationAnyPath(t *testing.T) {
 	f.reg.set("octo/hello")
 	m := f.mcp(fakeLinks{})
 	c := f.startC(t)
-	_, _, _ = m.StartTheirs(ctx, syncMCP, 2, nil)
+	_, _, _ = m.StartTheirs(ctx, syncMCP, "", 2, nil)
 	f.push(addedFile("b.go", 2))
 	_, _ = f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
 	_, _ = m.SyncPR(ctx, syncMCP, string(c.ID), SyncOptions{Force: true})

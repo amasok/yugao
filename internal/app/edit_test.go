@@ -45,7 +45,7 @@ func (f *sendFix) setGH(title, body string) {
 // propose puts a proposal as by.
 func (f *sendFix) propose(t *testing.T, by actor.Actor, title, body *string) {
 	t.Helper()
-	if _, err := f.review.UpdateDescription(context.Background(), by, f.change, title, body); err != nil {
+	if _, err := f.review.UpdateDescription(context.Background(), by, "", f.change, title, body); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 }
@@ -343,7 +343,7 @@ func TestEditProposalRules(t *testing.T) {
 		f := editable(t)
 		f.exec(t, `UPDATE pr_snapshots SET text_read = 0`)
 		b := "x"
-		if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, nil, &b); !errors.Is(err, review.ErrEditNotRead) {
+		if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, nil, &b); !errors.Is(err, review.ErrEditNotRead) {
 			t.Fatalf("= %v", err)
 		}
 	})
@@ -352,7 +352,7 @@ func TestEditProposalRules(t *testing.T) {
 		f := editable(t)
 		f.proposeAdding(t, pubUser, "mine")
 		b := "agent's"
-		if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, nil, &b); !errors.Is(err, review.ErrEditByUser) {
+		if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, nil, &b); !errors.Is(err, review.ErrEditByUser) {
 			t.Fatalf("replace = %v", err)
 		}
 		if err := f.review.DiscardEdit(ctx, pubAgent, f.change); !errors.Is(err, review.ErrEditByUser) {
@@ -368,7 +368,7 @@ func TestEditProposalRules(t *testing.T) {
 		f.proposeAdding(t, pubAgent, "x")
 		pv := f.approveEdit(t)
 		b := "y"
-		if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, nil, &b); !errors.Is(err, review.ErrEditSending) {
+		if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, nil, &b); !errors.Is(err, review.ErrEditSending) {
 			t.Fatalf("propose while pending = %v", err)
 		}
 		if err := f.review.DiscardEdit(ctx, pubAgent, f.change); !errors.Is(err, review.ErrEditSending) {

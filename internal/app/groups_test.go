@@ -97,7 +97,7 @@ func TestGroupDigestPublish(t *testing.T) {
 	t.Parallel()
 	f := newSendFix(t)
 	d0 := f.digest(t, readmodel.ScreenPublish)
-	if _, err := f.review.UpdateDescription(context.Background(), pubAgent, f.change, ptr("another"), nil); err != nil {
+	if _, err := f.review.UpdateDescription(context.Background(), pubAgent, "", f.change, ptr("another"), nil); err != nil {
 		t.Fatal(err)
 	}
 	d1 := f.digest(t, readmodel.ScreenPublish)

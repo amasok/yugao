@@ -381,7 +381,7 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 	m.input.saving = true
 	id, rv := m.input.change, m.opt.Review
 	return func() tea.Msg {
-		_, err := rv.UpdateDescription(m.ctx, me, id, tp, bp)
+		_, err := rv.UpdateDescription(m.ctx, me, "", id, tp, bp)
 		return doneMsg{status: "書き換えの案を書きました (あなたの案です。エージェントは直せません)", err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then:  func(m *Model) tea.Cmd { return m.prepareEdit() }}

@@ -17,7 +17,7 @@ import (
 
 func (w *theirsFix) propose(t *testing.T, id string, in ProposeReviewInput) review.ReviewProposal {
 	t.Helper()
-	p, err := w.review.ProposeReview(context.Background(), pubAgent, id, in)
+	p, err := w.review.ProposeReview(context.Background(), pubAgent, "", id, in)
 	if err != nil {
 		t.Fatalf("propose: %v", err)
 	}
@@ -168,14 +168,14 @@ func TestProposeReviewRefused(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	w, id, _ := drafted(t)
-	if _, err := w.review.ProposeReview(ctx, pubAgent, w.change, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, review.ErrNotTheirs) {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", w.change, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, review.ErrNotTheirs) {
 		t.Errorf("own PR: %v", err)
 	}
 	if _, ok := w.storedProposal(t, w.change); ok {
 		t.Error("written on one's own")
 	}
 	for _, by := range []actor.Actor{actor.UserTUI, actor.UserWeb} {
-		if _, err := w.review.ProposeReview(ctx, by, id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, actor.ErrAgentOnly) {
+		if _, err := w.review.ProposeReview(ctx, by, "", id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, actor.ErrAgentOnly) {
 			t.Errorf("%s: %v", by, err)
 		}
 		if _, err := w.review.DiscardReviewProposal(ctx, by, id); !errors.Is(err, actor.ErrAgentOnly) {
@@ -191,7 +191,7 @@ func TestProposeReviewRefused(t *testing.T) {
 		{"send_mode", ProposeReviewInput{SendMode: "later"}},
 		{"reason", ProposeReviewInput{Event: review.EventComment, Reason: strings.Repeat("x", review.MaxProposalReason+1)}},
 	} {
-		_, err := w.review.ProposeReview(ctx, pubAgent, id, tc.in)
+		_, err := w.review.ProposeReview(ctx, pubAgent, "", id, tc.in)
 		var ie *InputError
 		if !errors.As(err, &ie) || ie.Field != tc.field {
 			t.Errorf("%+v: %v", tc.in, err)
@@ -203,7 +203,7 @@ func TestProposeReviewRefused(t *testing.T) {
 	if err := w.review.Close(ctx, pubUser, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, review.ErrChangeClosed) {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment}); !errors.Is(err, review.ErrChangeClosed) {
 		t.Errorf("closed: %v", err)
 	}
 	if _, err := w.review.DiscardReviewProposal(ctx, pubAgent, id); !errors.Is(err, review.ErrChangeClosed) {

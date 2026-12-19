@@ -202,6 +202,9 @@ type ChangeSummary struct {
 	// (in RefsBy only: only the user may put them again).
 	Refs   map[string]string `json:"refs,omitempty"`
 	RefsBy map[string]string `json:"refs_by,omitempty"`
+	// Lane is the change's lane (#221), when it has one: a mark the agent named, never
+	// checked.
+	Lane string `json:"lane,omitempty"`
 }
 
 // checkedRefs are r checked again as the store's reading does (review.RefsOf): a row not
@@ -467,7 +470,7 @@ func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary
 		ID: string(c.ID), Repo: termsafe.TextOf(repo), Base: termsafe.VisibleText(c.BaseBranch), Head: termsafe.VisibleText(c.HeadLabel()),
 		BaseOID: c.BaseOID, HeadOID: c.HeadOID, ReviewedOID: c.ReviewedOID, Turn: string(c.Turn), Round: c.Round,
 		State: string(c.State), Title: termsafe.TextOf(c.Title), Threads: counts, ClosedBy: termsafe.String(c.ClosedBy),
-		Role: string(review.RoleMine),
+		Role: string(review.RoleMine), Lane: string(review.LaneOf(string(c.Lane))),
 	}
 	refs := checkedRefs(c.Refs)
 	out.Refs, out.RefsBy = refs.Values(), refsBy(refs)

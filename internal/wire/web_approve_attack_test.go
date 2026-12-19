@@ -258,7 +258,7 @@ func TestAttackTwoScreensOneProof(t *testing.T) {
 		}
 		// The title changes after the proof; the publish screen comes again.
 		title := "別の題"
-		if _, err := w.s.Review.UpdateDescription(ctx, actor.AgentCLI, w.change, &title, nil); err != nil {
+		if _, err := w.s.Review.UpdateDescription(ctx, actor.AgentCLI, "", w.change, &title, nil); err != nil {
 			t.Fatal(err)
 		}
 		pub2, err := w.s.Publish.Prepare(ctx, web, w.change, false)

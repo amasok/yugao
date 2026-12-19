@@ -156,19 +156,21 @@ const changeCols = `id, role, base_branch, head_branch, start_oid, base_oid, hea
   title, body, pr_number, pr_node_id, pr_url, created_by, created_at, updated_at, head_repo`
 
 // changeSelect is changeCols with the columns no use case inserts (the link's signature).
-// The references outside are in change_refs (refsFor, refs.go).
-const changeSelect = changeCols + `, pr_link_sig, closed_by`
+// The references outside are in change_refs (refsFor, refs.go). The lane only
+// SetChangeLane writes.
+const changeSelect = changeCols + `, pr_link_sig, closed_by, lane`
 
 func scanChange(sc interface{ Scan(...any) error }) (review.Change, error) {
 	var c review.Change
 	var reviewed, nodeID, prURL, sig, closedBy sql.NullString
 	var prNumber sql.NullInt64
-	var id, role, turn, state, by, created, updated string
+	var id, role, turn, state, by, created, updated, lane string
 	err := sc.Scan(&id, &role, &c.BaseBranch, &c.HeadBranch, &c.StartOID, &c.BaseOID, &c.HeadOID, &reviewed,
-		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy)
+		&turn, &c.Round, &state, &c.Title, &c.Body, &prNumber, &nodeID, &prURL, &by, &created, &updated, &c.HeadRepo, &sig, &closedBy, &lane)
 	if err != nil {
 		return c, err
 	}
+	c.Lane = review.LaneOf(lane)
 	if c.ID, err = changeID(id); err != nil {
 		return review.Change{}, err
 	}
@@ -324,6 +326,16 @@ func (t *Tx) UpdateChange(c review.Change) error {
 	if isUnique(err) {
 		return review.ErrChangeExists
 	}
+	return affectedOne(res, err)
+}
+
+// SetChangeLane writes the change's lane (#221, design.md 4.2), checked again here:
+// one not in its form is review.ErrBadLane and nothing is written. "" clears it.
+func (t *Tx) SetChangeLane(id review.ChangeID, lane review.Lane) error {
+	if lane != "" && !review.ValidLane(string(lane)) {
+		return review.ErrBadLane
+	}
+	res, err := t.tx.ExecContext(t.ctx, `UPDATE changes SET lane = ? WHERE id = ?`, string(lane), id)
 	return affectedOne(res, err)
 }
 

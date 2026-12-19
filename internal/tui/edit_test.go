@@ -60,7 +60,7 @@ type fakeProposals struct {
 	discarded []actor.Actor
 }
 
-func (f *fakeProposals) UpdateDescription(_ context.Context, by actor.Actor, _ string, title, body *string) (review.Change, error) {
+func (f *fakeProposals) UpdateDescription(_ context.Context, by actor.Actor, _ review.Lane, _ string, title, body *string) (review.Change, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.by, f.titles, f.bodies = append(f.by, by), append(f.titles, title), append(f.bodies, body)

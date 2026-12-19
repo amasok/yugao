@@ -692,7 +692,7 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	ps := viewOf[*pubView](m)
 	again := ps != nil && ps.pv.Reapprove
 	return func() tea.Msg {
-		_, err := rv.UpdateDescription(m.ctx, me, id, &title, &body)
+		_, err := rv.UpdateDescription(m.ctx, me, "", id, &title, &body)
 		return doneMsg{status: "題と本文を直しました", err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then:  func(m *Model) tea.Cmd { return m.prepare(again, keep, "") }}

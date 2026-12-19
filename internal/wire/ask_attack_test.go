@@ -510,7 +510,7 @@ func TestAskAttackSinceReviewIsTheShownDiff(t *testing.T) {
 	}
 	r.Write("a.go", lines(30, map[int]string{10: "changed 10", 20: "second 20"}))
 	r.Commit("more")
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "足しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "足しました"); err != nil {
 		t.Fatal(err)
 	}
 	d, err := s.Query.DiffRange(ctx, user, app.DiffInput{Change: string(c.ID), Range: app.RangeSinceReview})

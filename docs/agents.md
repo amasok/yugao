@@ -107,6 +107,19 @@ JSON
 - 作ったあとの確かな状態は `get_approval` (`yugao approval show --json`) の `approval_group` で読みます。`list_approvals` の `group_id` と `groups[]` は store だけで判じた目安です。
 - `get_approval` の `rationale` は見える形 (`⟨U+202E⟩`) にした文字列です。asagao の同じ欄は生の文字で返すので、そこが違います。
 
+## レーンを付ける
+
+承認待ちに **レーン** (目印) を付けると、ユーザーは TUI と web で承認待ちをレーンで絞れます。いくつものセッションで別々の仕事をしているとき (プロジェクトごと、など) に使います。
+
+```sh
+claude mcp add yugao -- yugao mcp --lane prj-a     # このサーバーの道具はすべて prj-a で頼む
+yugao review request --lane prj-a                  # CLI は --lane か YUGAO_LANE
+```
+
+- 形は英数字で始まり、英数字と `-`・`_`・`.` の 64 字までです。違う形は断られ、何も書かれません。
+- 付けるのは承認を頼む道具 (`request_review`・`update_description`・`propose_review`・`start_review` の `pr`・`group_approvals`、CLI の `review request|describe|propose`・`approval group`) です。省くと起動のレーン (`yugao mcp --lane`) を使い、それも無ければ今のレーンのままです。別のレーンで頼み直すと、そのレーンに替わります。
+- **レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません (承認の指紋にも入りません)。ほかのセッションのレーンを名乗ることもできるので、人はレーンで承認を決めません。
+
 ## 許可の設定 (Claude Code)
 
 yugao の MCP の道具は、どれも手元の store を読み書きするだけで、GitHub には書きません (GitHub に問い合わせるのは、読むだけの `sync_reviews` と `start_review` の `pr`、`get_status`・`list_events` の `reviews: true`)。毎回の確認を省くなら、道具はまとめて許してかまいません。代わりに、エージェントが yugao を通らずに GitHub に書く道 (`git push`・`gh`) と、store を直に書き換える道を、確認つきか禁止にします。

@@ -36,7 +36,7 @@ func listAt(t *testing.T, c review.ApprovalCandidates, v int) readmodel.Approval
 	t.Helper()
 	l := NewApprovalList(readmodel.StatusFolder, listRepos{ApprovalListLoad{Entries: []ApprovalListEntry{
 		{Scope: "acme/api", Store: candStore{c: c}}}}}, SystemClock{})
-	got, err := l.ListAt(context.Background(), "", v)
+	got, err := l.ListAt(context.Background(), "", v, "")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -251,7 +251,7 @@ func TestAttackListGroupsOfManyRepos(t *testing.T) {
 			Store: candStore{c: attackCands(at, gs, 0)}})
 	}
 	l := NewApprovalList(readmodel.StatusFolder, listRepos{ApprovalListLoad{Entries: entries}}, SystemClock{})
-	got, err := l.ListAt(context.Background(), "", 2)
+	got, err := l.ListAt(context.Background(), "", 2, "")
 	if err != nil {
 		t.Fatal(err)
 	}

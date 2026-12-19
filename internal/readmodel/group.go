@@ -89,7 +89,9 @@ func ReasonLine(reason string) termsafe.Text {
 
 // GroupCreated is the answer to an agent that made a group (design-store.md 3.3).
 type GroupCreated struct {
-	GroupID    string             `json:"group_id"`
+	GroupID string `json:"group_id"`
+	// Lane is the group's lane (#221), when it has one.
+	Lane       string             `json:"lane,omitempty"`
 	Items      []GroupCreatedItem `json:"items"`
 	ReasonKept bool               `json:"reason_kept"`
 	NextAction termsafe.Text      `json:"next_action"`
@@ -117,6 +119,8 @@ type GroupScreen struct {
 	Items      []GroupItemView `json:"items"`
 	Approvable []int           `json:"approvable"`
 	Notes      []termsafe.Text `json:"notes,omitempty"`
+	// Lane is the group's lane (#221), when it has one.
+	Lane string `json:"lane,omitempty"`
 }
 
 // GroupScreenIn is a group's screen as the app judged it, its values not checked yet.
@@ -131,6 +135,7 @@ type GroupScreenIn struct {
 	Items      []GroupItemIn
 	Approvable []int
 	Notes      []string
+	Lane       review.Lane
 }
 
 // GroupScreenOf is in, its values checked; ok false when its id is not of its form or its
@@ -142,7 +147,8 @@ func GroupScreenOf(in GroupScreenIn) (GroupScreen, bool) {
 	}
 	g := GroupScreen{Scope: termsafe.Visible(in.Scope), ID: id, Rev: max(in.Rev, 0),
 		CreatedBy: termsafe.TextOf(termsafe.Clip(in.CreatedBy, maxGroupCreatedBy)), CreatedAt: in.CreatedAt.UTC(),
-		Rationale: rationaleOf(in.Reason), Items: []GroupItemView{}, Approvable: []int{}}
+		Rationale: rationaleOf(in.Reason), Items: []GroupItemView{}, Approvable: []int{},
+		Lane: string(review.LaneOf(string(in.Lane)))}
 	has := map[int]bool{}
 	for _, it := range in.Items {
 		if len(g.Items) == review.MaxGroupItems {
@@ -179,6 +185,8 @@ type ApprovalGroupSummary struct {
 	Sent         int           `json:"sent"`
 	Failed       int           `json:"failed"` // held or failed
 	ReasonLine   termsafe.Text `json:"-"`
+	// Lane is the group's lane (#221; "" for none).
+	Lane string `json:"lane"`
 }
 
 // ApprovalGroupIn is a group of the list as the app judged it, its values not checked yet.
@@ -189,6 +197,7 @@ type ApprovalGroupIn struct {
 	CreatedAt time.Time
 	Reason    string
 	States    []review.GroupItemState // its items'
+	Lane      review.Lane
 }
 
 // ApprovalGroupSummaryOf is in counted, its values checked; ok false when the list does not
@@ -202,7 +211,7 @@ func ApprovalGroupSummaryOf(in ApprovalGroupIn) (ApprovalGroupSummary, bool) {
 	g := ApprovalGroupSummary{Scope: termsafe.Visible(in.Scope), ID: id,
 		CreatedBy: termsafe.TextOf(termsafe.Clip(in.CreatedBy, maxGroupCreatedBy)), CreatedAt: in.CreatedAt.UTC(),
 		HasRationale: HasRationale(in.Reason), ReasonLine: ReasonLine(in.Reason),
-		Items: min(len(in.States), review.MaxGroupItems)}
+		Items: min(len(in.States), review.MaxGroupItems), Lane: string(review.LaneOf(string(in.Lane)))}
 	for _, s := range in.States[:g.Items] {
 		switch s {
 		case review.GroupWaiting:
@@ -227,6 +236,8 @@ func ApprovalGroupSummaryOf(in ApprovalGroupIn) (ApprovalGroupSummary, bool) {
 type ListedGroup struct {
 	Summary ApprovalGroupSummary
 	Items   []GroupItemView
+	// Lane is the group's lane (#221; Summary.Lane, "" for none).
+	Lane string
 }
 
 // ListedGroupOf is in counted with its items, their values checked; ok false when the
@@ -236,7 +247,7 @@ func ListedGroupOf(in ApprovalGroupIn, items []GroupItemIn) (ListedGroup, bool) 
 	if !ok {
 		return ListedGroup{}, false
 	}
-	g := ListedGroup{Summary: s, Items: []GroupItemView{}}
+	g := ListedGroup{Summary: s, Items: []GroupItemView{}, Lane: s.Lane}
 	for _, it := range items {
 		if len(g.Items) == review.MaxGroupItems {
 			break
@@ -257,6 +268,8 @@ type ApprovalScreenGroup struct {
 	CreatedAt time.Time       `json:"created_at"`
 	Rationale termsafe.Text   `json:"rationale,omitempty"`
 	Items     []GroupItemView `json:"items"`
+	// Lane is the group's lane (#221), when it has one.
+	Lane string `json:"lane,omitempty"`
 }
 
 // ApprovalScreenGroupIn is the group of a screen as the app judged it, not checked yet.
@@ -268,6 +281,7 @@ type ApprovalScreenGroupIn struct {
 	CreatedAt time.Time
 	Reason    string
 	Items     []GroupItemIn
+	Lane      review.Lane
 }
 
 // ApprovalScreenGroupOf is in, its values checked (nil when its id is not of its form or
@@ -279,7 +293,7 @@ func ApprovalScreenGroupOf(in ApprovalScreenGroupIn) *ApprovalScreenGroup {
 	}
 	g := &ApprovalScreenGroup{ID: id, State: oneOf(string(in.State), false, groupStates...),
 		CreatedBy: termsafe.TextOf(termsafe.Clip(in.CreatedBy, maxGroupCreatedBy)), CreatedAt: in.CreatedAt.UTC(),
-		Rationale: rationaleOf(in.Reason), Items: []GroupItemView{}}
+		Rationale: rationaleOf(in.Reason), Items: []GroupItemView{}, Lane: string(review.LaneOf(string(in.Lane)))}
 	if review.ValidGroupLabel(in.Label) {
 		g.Label = in.Label
 	}

@@ -27,8 +27,10 @@ type AgentReview interface {
 	DraftReplyAt(ctx context.Context, by actor.Actor, in DraftAtInput) (review.Thread, review.GHReply, error)
 	MarkAddressed(ctx context.Context, by actor.Actor, threadRef string, commits []string, body string) (review.Thread, error)
 	ProposeReviewers(ctx context.Context, by actor.Actor, changeRef string, names []string) (review.Change, error)
-	RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error)
-	UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error)
+	// RequestReview, UpdateDescription, ProposeReview and AgentSync.StartTheirs take the
+	// lane (#221; "" for none) put on the change they make wait for approval.
+	RequestReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef, message string) (review.Change, []string, error)
+	UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error)
 	// SetRefs puts or takes away the change's references outside (any keys; #216):
 	// never a key the user wrote or cleared (refs.go).
 	SetRefs(ctx context.Context, by actor.Actor, changeRef string, in review.RefsInput) (review.Change, error)
@@ -38,7 +40,7 @@ type AgentReview interface {
 	// ProposeReview puts the proposal of the kind and the way of sending the review of
 	// another person's pull request, and DiscardReviewProposal takes it away (#168): only
 	// the confirmation screen's first choice; nothing is sent.
-	ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error)
+	ProposeReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error)
 	DiscardReviewProposal(ctx context.Context, by actor.Actor, changeRef string) (review.ChangeID, error)
 	// Say writes in the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1 章). Accepting and discarding proposals are not here: the user's.
@@ -89,7 +91,7 @@ type AgentQuery interface {
 // are the user's.
 type AgentSync interface {
 	SyncPR(ctx context.Context, by actor.Actor, changeRef string, opt SyncOptions) (readmodel.SyncResult, error)
-	StartTheirs(ctx context.Context, by actor.Actor, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error)
+	StartTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error)
 }
 
 // Agent is the agents' side of one repository's use cases. Sync is nil when the entry

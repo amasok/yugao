@@ -136,6 +136,16 @@ MCP には、設定 `[agent]` のコマンドを動かす道具はありませ�
 - 作ったあとの確かな状態は `get_approval` の画面の `approval_group` (`state`・`rationale`・`items`) で読みます。`list_approvals` は件の `group_id`・`group`・`has_rationale` と、組ごとの数 (`groups[]`、理由の文は出さない) だけです。
 - `get_approval` の `rationale` は、見える形 (`⟨U+202E⟩`) にした文字列です。asagao の同じ欄は生の文字で返すので、そこが違います。
 
+## レーン (`--lane`・`lane`)
+
+`yugao mcp --lane <レーン>` (か環境変数 `YUGAO_LANE`) で、このサーバーが頼む承認待ちに付けるレーン (目印) を決めます。ユーザーは TUI と web で承認待ちをレーンで絞れます。
+
+- 形は英数字で始まり、英数字と `-`・`_`・`.` の 64 字までです。違う形の `--lane`・`YUGAO_LANE` は起動を断ります (終了コード 2)。
+- `start_review`・`request_review`・`update_description`・`propose_review`・`group_approvals` は引数 `lane` を持ち、起動のレーンより先に使います。違う形は、道具を動かす前に `lane` の誤りとして断り、何も書きません。
+- 承認を頼んだ変更のレーンは、エージェントが渡したレーンに替わります。`lane` も起動のレーンも無ければ、今のレーンのままです。組のレーンは作ったときに決まり、変わりません。組で待つ件のレーンは組のレーンです。
+- `list_approvals` の `lane` は絞りで、そのレーンの件と組だけを出します (起動のレーンを既定にしません)。件の `lane` はいつも出ます (無ければ `""`)。変更の答えの `change.lane`、`get_approval` の `lane`・`approval_group.lane` も読めます。
+- **レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません。
+
 ## ほかの人の PR
 
 `start_review` に `pr` (番号) だけを渡すと、ほかの人が開いた PR のレビューを始めます (`head`・`base`・`title`・`body` とは一緒に渡せない。既に開いた変更があれば、それを返す)。

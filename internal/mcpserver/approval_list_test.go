@@ -90,8 +90,8 @@ func TestListApprovals(t *testing.T) {
 			continue
 		}
 		seen = true
-		// Only the schema's version, and it may be left out (openspec/changes/archive/2026-12-15-pr-edit
-		// design-ui.md 5 章): no path, folder or repository.
+		// Only the schema's version and the lane's filter (#221), and they may be left out
+		// (openspec/changes/archive/2026-12-15-pr-edit design-ui.md 5 章): no path, folder or repository.
 		in, _ := json.Marshal(tl.InputSchema)
 		var schema struct {
 			Properties map[string]any `json:"properties"`
@@ -99,7 +99,8 @@ func TestListApprovals(t *testing.T) {
 		}
 		_ = json.Unmarshal(in, &schema)
 		if !strings.Contains(tl.Description, "読むだけ") || tl.Annotations == nil || !tl.Annotations.ReadOnlyHint ||
-			len(schema.Properties) != 1 || schema.Properties["schema_version"] == nil || len(schema.Required) != 0 {
+			len(schema.Properties) != 2 || schema.Properties["schema_version"] == nil || schema.Properties["lane"] == nil ||
+			len(schema.Required) != 0 {
 			t.Errorf("list_approvals = %+v, input %s", tl, in)
 		}
 	}

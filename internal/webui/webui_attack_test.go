@@ -590,7 +590,7 @@ func TestAttackCutBodyNotWeb(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	body := strings.Repeat("長い本文 ", readmodel.MaxApprovalBody)
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	f.hcRefresh()
@@ -621,7 +621,7 @@ func TestAttackBodyGrowsAfterList(t *testing.T) {
 	f := newFixture(t)
 	id := f.approvable(readmodel.ScreenPublish)
 	body := strings.Repeat("長い本文 ", readmodel.MaxApprovalBody)
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, nil, &body); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, nil, &body); err != nil {
 		t.Fatal(err)
 	}
 	code, b := f.begin(id)
@@ -656,7 +656,7 @@ func TestAttackTwoScreensOneChanges(t *testing.T) {
 		t.Fatalf("begin = %+v", b)
 	}
 	title := "別の題"
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, string(c2.ID), &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", string(c2.ID), &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	code, out := f.finish(b)
@@ -708,7 +708,7 @@ func TestAttackTwoScreensOneExcludedAtBegin(t *testing.T) {
 		}
 	}
 	title := "後から変えた題"
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	_, b := f.begin(ids[f.change], ids[string(c2.ID)])

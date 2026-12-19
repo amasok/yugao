@@ -61,7 +61,7 @@ func (w *theirsFixture) refused(t *testing.T, m *Services, want error) {
 	t.Helper()
 	n := len(w.fake.Queries())
 	before := w.ref(t, "refs/yugao/pr/2/head")
-	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	_, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	if !errors.Is(err, want) {
 		t.Fatalf("err = %v, want %v", err, want)
 	}
@@ -88,7 +88,7 @@ func TestMCPTheirsRegisteredStarts(t *testing.T) {
 	w := readyForMCP(t)
 	w.register(t, "OCTO/hello")
 	m := w.openMCP(t)
-	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

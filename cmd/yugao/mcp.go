@@ -87,13 +87,15 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 		},
 	}
 	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
-	return cmd
+	// The server's lane (#221): --lane, else YUGAO_LANE; one not of its form stops it (2).
+	return cli.MarkLane(cmd, cli.LaneEnv)
 }
 
 // prepareMCP is the server of `yugao mcp` in dir, with the prefix prefix, ready to run.
 // With a prefix, it says the names on standard error first.
 func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.ToolPrefix) (*mcpserver.Server, func(), error) {
-	srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd), ToolPrefix: prefix} // (decided once, at the start: design.md 4.2)
+	srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd), ToolPrefix: prefix, // (decided once, at the start: design.md 4.2)
+		Lane: cli.LaneOf(cmd)} // --lane, else YUGAO_LANE, checked before (#221)
 	if n := prefix.Notice(srv.Lang); n != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), n)
 	}

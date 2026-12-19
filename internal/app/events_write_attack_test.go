@@ -138,7 +138,7 @@ func TestAttackEventsStartTheirsRefusedLeavesNone(t *testing.T) {
 	t.Parallel()
 	f := newOthersFix(t)
 	f.reads.setEdit(func(r *review.PRRead) { r.Theirs.ViewerDidAuthor = true })
-	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, 2, nil); !errors.Is(err, review.ErrOwnPR) {
+	if _, _, err := f.sync.StartTheirs(context.Background(), pubUser, "", 2, nil); !errors.Is(err, review.ErrOwnPR) {
 		t.Fatalf("start = %v", err)
 	}
 	sameLines(t, "events", eventLines(t, f.st))
@@ -160,7 +160,7 @@ func TestAttackEventsProposeReview(t *testing.T) {
 	_, _ = w.review.DiscardReviewProposal(ctx, pubUser, id) // the user's is refused: none either
 	sameLines(t, "discard", eventLines(t, w.st), after...)
 	// Refused: the transaction rolled back, no event.
-	if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: "NOPE"}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: "NOPE"}); err == nil {
 		t.Fatal("a bad kind was accepted")
 	}
 	sameLines(t, "refused", eventLines(t, w.st), after...)
@@ -189,7 +189,7 @@ func TestAttackEventsLinkProposal(t *testing.T) {
 	})
 	before := eventLines(t, f.st)
 	mcp := f.mcp(fakeLinks{})
-	c, _, err := mcp.StartTheirs(ctx, syncMCP, 2, nil)
+	c, _, err := mcp.StartTheirs(ctx, syncMCP, "", 2, nil)
 	if err != nil {
 		t.Fatalf("propose: %v", err)
 	}
@@ -218,10 +218,10 @@ func TestAttackEventsProposeReviewRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	before := eventLines(t, w.st)
-	if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment}); err == nil {
 		t.Fatal("proposed on a closed change")
 	}
-	if _, err := w.review.ProposeReview(ctx, pubAgent, "chg_01HZZZZZZZZZZZZZZZZZZZZZZZ", ProposeReviewInput{Event: review.EventComment}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", "chg_01HZZZZZZZZZZZZZZZZZZZZZZZ", ProposeReviewInput{Event: review.EventComment}); err == nil {
 		t.Fatal("proposed on an unknown change")
 	}
 	sameLines(t, "events", eventLines(t, w.st), before...)

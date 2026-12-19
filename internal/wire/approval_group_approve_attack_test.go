@@ -111,7 +111,7 @@ func TestAttackWebApproveGroup(t *testing.T) {
 	// 4. What changed after the passkey's check approves nothing.
 	p := fresh()
 	title := "別の題"
-	if _, err := w.s.Review.UpdateDescription(ctx, actor.AgentCLI, w.change, &title, nil); err != nil {
+	if _, err := w.s.Review.UpdateDescription(ctx, actor.AgentCLI, "", w.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.s.Publish.ApproveVerifiedGroup(ctx, web, gid, 0, both, p); err == nil {
@@ -170,7 +170,7 @@ func linkGroup(t *testing.T) (*theirsFixture, review.ChangeID, string, string) {
 	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: id, Path: "b.go", Line: 1, Body: "名前が分かりにくい"}); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, id, "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	out, err := w.s.Review.GroupApprovals(ctx, agent, app.GroupInput{Items: []review.GroupItemIn{

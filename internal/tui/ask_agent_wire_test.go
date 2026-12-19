@@ -61,7 +61,7 @@ func TestAskAgentEndToEndOnScreen(t *testing.T) {
 	if _, err := f.tui.Review.AcceptSeen(ctx, me, th, "3 にしました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.other.Review.RequestReview(ctx, agent, f.change, "返信を書きました"); err != nil {
+	if _, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, "返信を書きました"); err != nil {
 		t.Fatal(err)
 	}
 	f.pulls.EditReview(1, func(d *fakegithub.ReviewData) {

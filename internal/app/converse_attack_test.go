@@ -569,14 +569,14 @@ func TestProposeReviewBodyAttack(t *testing.T) {
 	// A body of nothing, and past the limit, put nothing.
 	for name, body := range map[string]string{"spaces": "  \n ", "past the limit": strings.Repeat("a", review.MaxReplyBytes+1),
 		"invalid UTF-8": "a\xff"} {
-		if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: body}); err == nil {
+		if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: body}); err == nil {
 			t.Errorf("%s: proposed", name)
 		}
 	}
 	if _, ok := w.storedProposal(t, id); ok {
 		t.Error("a refused body left a proposal")
 	}
-	p, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: "全体として良いです"})
+	p, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: "全体として良いです"})
 	if err != nil {
 		t.Fatalf("body only: %v", err)
 	}
@@ -592,7 +592,7 @@ func TestProposeReviewBodyAttack(t *testing.T) {
 		t.Fatalf("drafts: %+v %v", ds, err)
 	}
 	// The agent may refine its own waiting proposal.
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: "全体として良いです。ただし 1 点"}); err != nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: "全体として良いです。ただし 1 点"}); err != nil {
 		t.Errorf("rewrite of a waiting proposal: %v", err)
 	}
 	// The user takes it.
@@ -604,7 +604,7 @@ func TestProposeReviewBodyAttack(t *testing.T) {
 		t.Fatal("a kind's proposal appeared")
 	}
 	// Now the agent proposes a kind with a new body: refused as a whole.
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Event: review.EventRequestChanges, Body: "上書き"}); !errors.Is(err, review.ErrAcceptedReply) {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Event: review.EventRequestChanges, Body: "上書き"}); !errors.Is(err, review.ErrAcceptedReply) {
 		t.Errorf("a kind with a body over an accepted one: %v", err)
 	}
 	if _, ok := w.storedProposal(t, id); ok {
@@ -615,12 +615,12 @@ func TestProposeReviewBodyAttack(t *testing.T) {
 		t.Errorf("accepted body after: %+v %v", ds.Drafts, err)
 	}
 	// A kind alone is still the agent's to put.
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Event: review.EventComment}); err != nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Event: review.EventComment}); err != nil {
 		t.Errorf("a kind alone: %v", err)
 	}
 	// Nobody else proposes.
 	for _, by := range append([]actor.Actor{pubUser, actor.UserWeb}, forgedWriters...) {
-		if _, err := w.review.ProposeReview(ctx, by, id, ProposeReviewInput{Body: "なりすまし"}); err == nil {
+		if _, err := w.review.ProposeReview(ctx, by, "", id, ProposeReviewInput{Body: "なりすまし"}); err == nil {
 			t.Errorf("%q proposed a body", by)
 		}
 	}
@@ -632,7 +632,7 @@ func TestProposeReviewBodyNotOnMineAttack(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := publishedReviewed(t, true)
-	if _, err := f.review.ProposeReview(ctx, pubMCP, f.change, ProposeReviewInput{Body: "x"}); err == nil {
+	if _, err := f.review.ProposeReview(ctx, pubMCP, "", f.change, ProposeReviewInput{Body: "x"}); err == nil {
 		t.Error("a body proposed on one's own pull request")
 	}
 	if n := f.countRows(t, `SELECT count(*) FROM gh_replies`); n != 0 {

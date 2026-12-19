@@ -111,7 +111,7 @@ func (w *theirsFix) preparedLines(t *testing.T, id string, n int) readmodel.Revi
 			t.Fatalf("draft %d: %v", i, err)
 		}
 	}
-	if _, _, err := w.review.RequestReview(context.Background(), pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(context.Background(), pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)
@@ -525,7 +525,7 @@ func TestAttackBodyLimit(t *testing.T) {
 	if _, err := w.draftAt(id, DraftAtInput{Path: "b.go", Line: 4, Body: strings.Repeat("a", review.MaxReplyBytes)}); err != nil {
 		t.Fatalf("at the cap: %v", err)
 	}
-	if _, _, err := w.review.RequestReview(context.Background(), pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(context.Background(), pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	w.approveLine(t, id, "")
@@ -547,7 +547,7 @@ func TestAttackForgedMarkerInBody(t *testing.T) {
 	if _, err := w.draftAt(id, DraftAtInput{Path: "b.go", Line: 1, Body: "良い " + forged}); err != nil {
 		return // refused: fine
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)

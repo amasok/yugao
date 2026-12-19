@@ -25,7 +25,7 @@ func TestAttackTaskLinkBodyBound(t *testing.T) {
 		f := newPubFixture(t)
 		body := strings.Repeat("あ", (review.MaxDescriptionBytes-len(suffix)+extra)/3)
 		body += strings.Repeat("x", review.MaxDescriptionBytes-len(suffix)+extra-len(body))
-		if _, err := f.s.Review.UpdateDescription(ctx, user, f.change, nil, &body); err != nil {
+		if _, err := f.s.Review.UpdateDescription(ctx, user, "", f.change, nil, &body); err != nil {
 			t.Fatal(err)
 		}
 		writeTask(t, f.repo.Dir, `{"task": "111"}`)

@@ -42,7 +42,7 @@ const maxLinkAttempts = 3
 // (design.md 3.2), m the registered repository read. The reading's values are checked
 // for their form before any is given to git; the store is decided on again in the write
 // transaction.
-func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMeta, read review.PRRead) (review.Change, error) {
+func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, lane review.Lane, m review.RepoMeta, read review.PRRead) (review.Change, error) {
 	t, snap := read.Theirs, read.Snapshot
 	number, head, base := snap.Number, t.HeadRef, snap.BaseBranch
 	author := t.Author.Login
@@ -121,7 +121,10 @@ func (s *Sync) proposeLink(ctx context.Context, by actor.Actor, m review.RepoMet
 			// Also when the change was prepared here (prepareLinkStart): the proposal is
 			// put only in this transaction.
 			// At now, not when the proposal was first put (put.At keeps it).
-			return approvalQueued(tx, by, s.now(), out.ID, review.EventLinkPR)
+			if err := approvalQueued(tx, by, lane, s.now(), out.ID, review.EventLinkPR); err != nil {
+				return err
+			}
+			return laneNow(tx, &out)
 		})
 		var ee *ExistsError
 		switch {

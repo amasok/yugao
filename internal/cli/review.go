@@ -213,8 +213,9 @@ func (c *commands) reviewPropose() *cobra.Command {
 	var event, sendMode, reason, body, request string
 	var discard, asJSON bool
 	cmd := &cobra.Command{
-		Use:   "propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] | --discard",
-		Short: "Propose the kind and the way of sending of another person's PR's review (nothing is sent)",
+		Use:         "propose [<change>] [--event <kind>] [--send-mode <way>] [--reason R] [--body B] | --discard",
+		Annotations: map[string]string{laneAnnotation: LaneEnv}, // --lane, else YUGAO_LANE (#221)
+		Short:       "Propose the kind and the way of sending of another person's PR's review (nothing is sent)",
 		Long: `Propose the kind of the review of another person's pull request (--event COMMENT,
 APPROVE or REQUEST_CHANGES) and the way of sending it (--send-mode submit or pending),
 and its body (--body: written as the conversation's draft, a proposal the user accepts;
@@ -250,8 +251,9 @@ the MCP tool propose_review.`,
 					}
 					res = readmodel.ReviewProposalDiscarded(string(id))
 				} else {
-					p, err := s.Review.ProposeReview(cmd.Context(), by, ref,
+					p, err := s.Review.ProposeReview(cmd.Context(), by, LaneOf(cmd), ref,
 						app.ProposeReviewInput{Event: event, SendMode: sendMode, Reason: reason, Body: body, Request: request})
+
 					if err != nil {
 						return err
 					}
@@ -532,8 +534,9 @@ func (c *commands) reviewDescribe() *cobra.Command {
 	var body bodyFlags
 	var asJSON, discard bool
 	cmd := &cobra.Command{
-		Use:   "describe [<change>] [--title <title>] [--body B | --body-file F] [--discard]",
-		Short: "Change the title and description of a change",
+		Use:         "describe [<change>] [--title <title>] [--body B | --body-file F] [--discard]",
+		Annotations: map[string]string{laneAnnotation: LaneEnv}, // --lane, else YUGAO_LANE (#221)
+		Short:       "Change the title and description of a change",
 		Long: `Change the title, the description or both. Only what is given is changed. Before the
 pull request is made, they are the change's, and become the pull request's when the user
 approves publishing it.
@@ -579,7 +582,7 @@ update_description).`,
 						return err
 					}
 				} else {
-					ch, err := s.Review.UpdateDescription(cmd.Context(), by, ref, tp, bp)
+					ch, err := s.Review.UpdateDescription(cmd.Context(), by, LaneOf(cmd), ref, tp, bp)
 					if err != nil {
 						return err
 					}
@@ -645,8 +648,9 @@ func (c *commands) reviewRequest() *cobra.Command {
 	var message string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "request [<change>] [--message <summary>]",
-		Short: "Hand the change back to the user for review (only on the agent's turn)",
+		Use:         "request [<change>] [--message <summary>]",
+		Annotations: map[string]string{laneAnnotation: LaneEnv}, // --lane, else YUGAO_LANE (#221)
+		Short:       "Hand the change back to the user for review (only on the agent's turn)",
 		Long: `Finish the agent's turn: the head is read again, the fix commits are linked to their
 threads by their Yugao-Thread trailers, the round ends with --message as the agent's
 summary, and it becomes the user's turn. Refused when it is not the agent's turn.
@@ -661,7 +665,7 @@ linked (e.g. one that names no thread of the change).`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
-				ch, warnings, err := s.Review.RequestReview(cmd.Context(), by, argOr(args), message)
+				ch, warnings, err := s.Review.RequestReview(cmd.Context(), by, LaneOf(cmd), argOr(args), message)
 				if err != nil {
 					return err
 				}

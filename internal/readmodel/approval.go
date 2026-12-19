@@ -37,6 +37,9 @@ type Approval struct {
 	// HiddenScreens counts the screens left out for being of a kind the version asked for
 	// does not have (version 1: edit_pr).
 	HiddenScreens int `json:"hidden_screens,omitempty"`
+	// Lane is the change's lane (#221; "" for none). An item of approval list that waits
+	// in a group shows the group's lane instead (approval_group.lane).
+	Lane string `json:"lane"`
 }
 
 // ApprovalSchemaVersion is the version of Approval's shape (and of ApprovalList's) written
@@ -496,7 +499,7 @@ func ApprovalOfLinked(readAt time.Time, c review.Change, screens []ApprovalScree
 		Change: &ApprovalChange{ChangeID: code(c.ID), Role: role, Head: vis(c.HeadLabel()), Base: vis(c.BaseBranch),
 			Turn: oneOf(string(c.Turn), false, "user", "agent"), State: oneOf(string(c.State), false, "open", "published", "closed"),
 			PRNumber: prNumber(int64(c.PRNumber))},
-		Screens: []ApprovalScreen{}}
+		Screens: []ApprovalScreen{}, Lane: string(review.LaneOf(string(c.Lane)))}
 	for _, in := range screens {
 		if slices.Contains(screenKinds, in.Kind) && !slices.Contains(kindsAt(version), in.Kind) {
 			a.HiddenScreens++

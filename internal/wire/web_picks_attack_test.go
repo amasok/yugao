@@ -217,7 +217,7 @@ func TestWebPicksOverTheProposalAgain(t *testing.T) {
 	t.Parallel()
 	w, _ := drafted(t)
 	id := w.reviewID(t)
-	if _, err := w.s.Review.ProposeReview(ctx, agent, id, app.ProposeReviewInput{Event: readmodel.ReviewRequestChanges,
+	if _, err := w.s.Review.ProposeReview(ctx, agent, "", id, app.ProposeReviewInput{Event: readmodel.ReviewRequestChanges,
 		SendMode: readmodel.SendPending, Reason: "x"}); err != nil {
 		t.Fatal(err)
 	}
@@ -248,7 +248,7 @@ func TestWebPicksOverTheProposalAgain(t *testing.T) {
 		{Event: readmodel.ReviewApprove},
 		{SendMode: readmodel.SendPending},
 	} {
-		if _, err := w.s.Review.ProposeReview(ctx, agent, id, in); err != nil {
+		if _, err := w.s.Review.ProposeReview(ctx, agent, "", id, in); err != nil {
 			t.Fatal(err)
 		}
 		again, err := w.s.Publish.WebScreenAgain(ctx, web, id, readmodel.ScreenReview, picks)

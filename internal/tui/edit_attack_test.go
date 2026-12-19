@@ -400,7 +400,7 @@ func TestAttackEditEndToEnd(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 	body := "a.go の 3 行と 4 行を変える\nRefs: #9"
-	if _, err := f.other.Review.UpdateDescription(ctx, agent, f.change, nil, &body); err != nil {
+	if _, err := f.other.Review.UpdateDescription(ctx, agent, "", f.change, nil, &body); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 	r := start(t, f.syncOptions())
@@ -457,7 +457,7 @@ func TestAttackEditGitHubControlChars(t *testing.T) {
 		t.Fatalf("sync: %v", err)
 	}
 	body := "agent's body"
-	if _, err := f.other.Review.UpdateDescription(ctx, agent, f.change, nil, &body); err != nil {
+	if _, err := f.other.Review.UpdateDescription(ctx, agent, "", f.change, nil, &body); err != nil {
 		t.Fatalf("propose: %v", err)
 	}
 	f.pulls.SetText(1, "T \x1b]52;c;ZXZpbA==\x07 title‮gnp", "gh \x1b]8;;https://evil.example\x07link\x1b]8;;\x07 body\x1b[2J ‮x")

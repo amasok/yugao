@@ -95,8 +95,9 @@ func ApprovalGroupCommand(open Opener) *cobra.Command {
 	var file string
 	var asJSON bool
 	cmd := &cobra.Command{
-		Use:   "group --file <path|->",
-		Short: "Group screens waiting for approval with the reason you ask for them (approves nothing)",
+		Use:         "group --file <path|->",
+		Annotations: map[string]string{laneAnnotation: LaneEnv}, // the group's lane: --lane, else YUGAO_LANE (#221)
+		Short:       "Group screens waiting for approval with the reason you ask for them (approves nothing)",
 		Long: `Group 1 to 10 screens waiting for approval (the items of approval list) and attach
 the reason you ask the user to approve them. Nothing is approved: the user sees the
 group in the TUI's dashboard or in yugao web, may exclude items, and approves them
@@ -135,6 +136,7 @@ group, the reason), 1 otherwise.
 			if err != nil {
 				return &ExitError{Code: ExitUsage, Err: err}
 			}
+			in.Lane = LaneOf(cmd)
 			return c.run(cmd, func(s *Services) error {
 				made, err := s.Review.GroupApprovals(cmd.Context(), by, in)
 				if err != nil {
@@ -288,6 +290,9 @@ func groupStateName(l i18n.Lang, state string) string {
 // its items counted by state, and whether it has a reason, never the reason.
 func groupListLine(l i18n.Lang, g readmodel.ApprovalGroupSummary) string {
 	s := tGroupListHead.F(l, shortGroupID(g.ID), oneLine(g.CreatedBy), g.CreatedAt.Local().Format("01/02 15:04"), g.Items)
+	if g.Lane != "" {
+		s = laneTag(g.Lane) + " " + s // the group's lane (#221)
+	}
 	for _, c := range []struct {
 		n int
 		t i18n.Text

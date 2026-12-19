@@ -618,26 +618,26 @@ func TestRequestAttackReviewOnTheirs(t *testing.T) {
 	if err != nil {
 		t.Fatalf("review request: %v", err)
 	}
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: "全体として良い", Request: req.ID}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: "全体として良い", Request: req.ID}); err == nil {
 		t.Error("a proposal tied to a request nobody took")
 	}
 	if _, err := w.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
 	other := actor.AgentMCP("other")
-	if _, err := w.review.ProposeReview(ctx, other, id, ProposeReviewInput{Body: "横取り", Request: req.ID}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, other, "", id, ProposeReviewInput{Body: "横取り", Request: req.ID}); err == nil {
 		t.Error("another writer tied a proposal")
 	}
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Event: "COMMENT", Request: req.ID}); err != nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Event: "COMMENT", Request: req.ID}); err != nil {
 		t.Errorf("the taker's proposal: %v", err)
 	}
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: "全体として良い", Request: "garbage"}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: "全体として良い", Request: "garbage"}); err == nil {
 		t.Error("a request id of garbage")
 	}
 	if _, err := w.review.Cancel(ctx, pubUser, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.review.ProposeReview(ctx, pubMCP, id, ProposeReviewInput{Body: "取り消し後", Request: req.ID}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubMCP, "", id, ProposeReviewInput{Body: "取り消し後", Request: req.ID}); err == nil {
 		t.Error("a proposal tied to a canceled request")
 	}
 	// A review request needs no threads and is kept in the conversation.

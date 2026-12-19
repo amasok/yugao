@@ -71,12 +71,12 @@ func TestAttackTheirsStartReturnsTheLock(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := newOthersFix(t)
-	if _, _, err := f.sync.StartTheirs(ctx, pubUser, 99, nil); err == nil {
+	if _, _, err := f.sync.StartTheirs(ctx, pubUser, "", 99, nil); err == nil {
 		t.Fatal("started a pull request that is not there")
 	}
 	f.lockFree(t, "after a start of a missing pull request")
 	fillTheirs(t, f.db(t), 0, review.MaxOpenTheirs)
-	if _, _, err := f.sync.StartTheirs(ctx, pubUser, 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
+	if _, _, err := f.sync.StartTheirs(ctx, pubUser, "", 2, nil); !errors.Is(err, review.ErrTooManyTheirs) {
 		t.Fatalf("past the limit: %v", err)
 	}
 	f.lockFree(t, "after a start refused past the limit")
@@ -106,7 +106,7 @@ func TestAttackTheirsStartWhileLockedWritesNothing(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, _, err = f.sync.StartTheirs(ctx, pubUser, 2, nil)
+	_, _, err = f.sync.StartTheirs(ctx, pubUser, "", 2, nil)
 	unlock()
 	if !errors.Is(err, ErrSendBusy) {
 		t.Fatalf("started while the lock was held: %v", err)
@@ -143,7 +143,7 @@ func TestAttackTheirsCloseLockedThenSyncDropsRefs(t *testing.T) {
 	if !f.rgit.refsOf(2) {
 		t.Fatal("refs removed under the lock")
 	}
-	d, _, err := f.sync.StartTheirs(ctx, pubUser, 3, nil)
+	d, _, err := f.sync.StartTheirs(ctx, pubUser, "", 3, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -207,11 +207,11 @@ func TestAttackTheirsCloseSyncStartRace(t *testing.T) {
 			defer wg.Done()
 			_, _ = f.sync.SyncPR(ctx, pubUser, string(old.ID), SyncOptions{Force: true})
 		}()
-		go func() { defer wg.Done(); _, _, _ = f.sync.StartTheirs(ctx, pubUser, 2, nil) }()
+		go func() { defer wg.Done(); _, _, _ = f.sync.StartTheirs(ctx, pubUser, "", 2, nil) }()
 		wg.Wait()
 		f.lockFree(t, "after a round of close, sync and start")
 		// Make sure a live change exists; then its refs must too.
-		live, _, err := f.sync.StartTheirs(ctx, pubUser, 2, nil)
+		live, _, err := f.sync.StartTheirs(ctx, pubUser, "", 2, nil)
 		if err != nil {
 			t.Fatalf("round %d: start: %v", i, err)
 		}
