@@ -99,7 +99,8 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 		if s.OpenInTUI == nil {
 			return readmodel.TUIOpened{V: 1, Reason: "not_running", Lane: in.Lane}, nil
 		}
-		return s.OpenInTUI(ctx, TUIOpenRequest{Approvals: true, ApprovalsLane: lane, Lane: in.Lane, ToPID: in.ToPID, From: from})
+		out, err := s.OpenInTUI(ctx, TUIOpenRequest{Approvals: true, ApprovalsLane: lane, Lane: in.Lane, ToPID: in.ToPID, From: from})
+		return s.narrowOpened(ctx, out, err)
 	}
 	t, err := readmodel.ParseRemoteTarget(in.Target)
 	if err != nil {
@@ -123,6 +124,53 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 	if s.OpenInTUI == nil {
 		return readmodel.TUIOpened{V: 1, Reason: "not_running", Lane: in.Lane}, nil
 	}
-	return s.OpenInTUI(ctx, TUIOpenRequest{Target: in.Target, Approval: in.Approval, Lane: in.Lane, ToPID: in.ToPID,
+	out, err := s.OpenInTUI(ctx, TUIOpenRequest{Target: in.Target, Approval: in.Approval, Lane: in.Lane, ToPID: in.ToPID,
 		From: from})
+	return s.narrowOpened(ctx, out, err)
+}
+
+// narrowOpened keeps an agent from reading more than the server reads (approval-lane
+// design-ui.md 2.2): the TUI chosen (by approvals, which names no repository, or by
+// to_pid) may run in a repository outside the server's (its own and [mcp] repos'). Then
+// its scope and folder are left out, and only whether it was given, its state, its pid
+// and its lane (and why not) are told.
+func (s *Server) narrowOpened(ctx context.Context, out readmodel.TUIOpened, err error) (readmodel.TUIOpened, error) {
+	if err != nil || (out.Scope == nil && out.TUI == nil) {
+		return out, err
+	}
+	reach := out.Scope == nil || s.inReach(ctx, *out.Scope)
+	if out.TUI != nil {
+		reach = reach && s.inReach(ctx, out.TUI.Scope)
+	}
+	if reach {
+		return out, nil
+	}
+	return readmodel.TUIOpened{V: out.V, Delivered: out.Delivered, State: out.State, Reason: out.Reason,
+		Detail: out.Detail, PID: out.PID, Lane: out.Lane}, nil
+}
+
+// inReach reports whether scope (owner/name) is a repository the server reads: its own,
+// or one of [mcp] repos. "" (no repository) is not.
+func (s *Server) inReach(ctx context.Context, scope string) bool {
+	if scope == "" {
+		return false
+	}
+	if f, err := s.readFace(ctx, ""); err == nil && f.ApprovalList != nil {
+		list, err := f.ApprovalList.List(ctx, "")
+		if err == nil && len(list.Repos) > 0 && list.Unscoped == 0 && strings.EqualFold(list.Repos[0].Scope, scope) {
+			return true
+		}
+	}
+	if s.reposOn() {
+		list, err := s.Repos.List(ctx)
+		if err != nil {
+			return false
+		}
+		for _, r := range list.Repos {
+			if r.Scope != "" && strings.EqualFold(r.Scope, scope) {
+				return true
+			}
+		}
+	}
+	return false
 }

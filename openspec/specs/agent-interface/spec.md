@@ -628,3 +628,7 @@ MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` �
 #### Scenario: 承認待ちを起動のレーンで
 - **WHEN** `yugao mcp --lane prj-a` の MCP で `open_in_tui` を `approvals: true` で呼び、人が `ctrl+o` を押す
 - **THEN** TUI は 4 承認待ちを `lane:prj-a` で絞って開く
+
+#### Scenario: 範囲の外の TUI の答え
+- **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で `open_in_tui` を `approvals: true` で呼び、選ばれた TUI が `acme/web` の中で起動したものだった
+- **THEN** 答えは `delivered`・`state`・`pid`・`lane` (と届かなかったわけ) だけで、`scope`・`tui`・`chosen_by`・`candidates` を載せない

@@ -181,8 +181,10 @@
 
   // setLane narrows the list to l (null: all, "": no lane), the path pushed when push. What
   // was picked is let go and a challenge in progress dropped: what is approved is chosen
-  // from what is shown (design-ui.md 3.1).
+  // from what is shown (design-ui.md 3.1). While an approval runs the lane is not changed
+  // (its controls are not pressable): the approval in progress is not let go of.
   function setLane(l, push) {
+    if (approving) return;
     if (l !== null && l !== "" && !validLane(l)) return;
     if (l === lane) return;
     if (push) history.pushState({ lane: l }, "", lanePathOf(l));
@@ -945,9 +947,12 @@
     try { await approveWith(r, cred); } finally { setApproving(false); }
   }
 
-  // setApproving makes the picks' parts not pressable while an approval runs.
+  // setApproving makes the picks' parts and the lane's not pressable while an approval
+  // runs.
   function setApproving(on) {
     approving = on;
+    $("lane-select").disabled = on;
+    $("lane-all").disabled = on;
     if (current && !$("detail").hidden) show(current);
   }
 
@@ -1006,6 +1011,11 @@
     // Back and forward: the lane of the path (or of the list a screen came from), and the
     // screen of a /c/ path when it is in the list.
     window.addEventListener("popstate", (ev) => {
+      // While an approval runs the page stays as it is: its path is put back.
+      if (approving) {
+        history.pushState({ lane: lane }, "", (current && screenPath(current)) || lanePathOf(lane));
+        return;
+      }
       const t = parseWebPath(location.pathname);
       const fromPath = parseLanePath(location.pathname);
       setLane(t ? stateLane(ev.state) : fromPath !== null ? fromPath : stateLane(ev.state) === "" ? "" : null, false);

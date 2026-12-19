@@ -132,6 +132,7 @@ The list can be narrowed by the lane agents put on approvals waiting ([cli.md](c
 - An item is narrowed by the lane it shows: the group's when it waits in an agent's group, else its change's. A group is narrowed by its own lane. The server returns everything; the page narrows.
 - While narrowed, a band shows the lane, how many are shown, how many are hidden ("ほかに N 件", N others) and "全部を見る" (show all). A repository's section left with none is folded to one line "(acme/web は、この絞りでは 0 件です)" (none in this narrowing).
 - Changing the lane lets go of the screens picked (checked) and drops the user verification under way. Only screens shown are approved.
+- While an approval is being sent (after the user verification, until the results come), the lane cannot be changed (its menu and "全部を見る" (see all) cannot be pressed).
 - The lane is shown on the rows, the group headings and the screen's heading. Opening a screen changes the path to its `/c/…`, and closing it goes back to the list it came from (`/l/<lane>` or `/`; `/` for a screen opened directly).
 - A lane is a mark nobody checked: it only narrows and shows. It has no effect on approving.
 
