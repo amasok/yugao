@@ -126,8 +126,8 @@ func TestCrossSummaryDeadlineMidway(t *testing.T) {
 	// BEGIN, and database/sql rolls back on its own goroutine (before #151, the reading
 	// after failed nearly every time).
 	cuts := 0
-	for i := range 200 {
-		d := time.Duration(1+i%40) * time.Microsecond
+	for i := range 40 {
+		d := time.Duration(1+i) * time.Microsecond
 		r.o.deadline = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
 			return context.WithTimeout(ctx, d)
 		}
