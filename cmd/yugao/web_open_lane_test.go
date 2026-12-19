@@ -11,7 +11,7 @@ import (
 )
 
 // `yugao web open --lane <lane>` opens the list narrowed to the lane (#221
-// openspec/changes/approval-lane design-ui.md 3.2): its one-time URL is of /l/<lane> and
+// openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3.2): its one-time URL is of /l/<lane> and
 // works there only. With an argument to open, or a lane not of its form, it is refused
 // with exit code 2 before anything is asked.
 func TestWebOpenLane(t *testing.T) {

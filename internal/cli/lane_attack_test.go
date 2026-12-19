@@ -13,7 +13,7 @@ import (
 )
 
 // Attacks on how the lane shows in the text of approval list and approval show (#221,
-// openspec/changes/approval-lane design.md 5.2).
+// openspec/changes/archive/2026-12-19-approval-lane design.md 5.2).
 
 func laneItem(id string, lane review.Lane) readmodel.ApprovalItem {
 	return readmodel.ApprovalItemOf(readmodel.ApprovalItemIn{Scope: "acme/api", ChangeID: id, Kind: readmodel.ScreenPublish,

@@ -314,7 +314,7 @@ func (s *Server) handler() http.Handler {
 			s.touch()
 			s.serveAsset(w, "index.html")
 		case strings.HasPrefix(r.URL.EscapedPath(), "/l/"):
-			// The list narrowed to a lane (#221 openspec/changes/approval-lane design-ui.md
+			// The list narrowed to a lane (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md
 			// 3.1): the same page, which reads the lane from its path. Taken as /c/ is.
 			if !lanePath(r.URL.EscapedPath()) || r.URL.RawQuery != "" {
 				http.NotFound(w, r)

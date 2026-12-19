@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The list narrowed to a lane (#221, openspec/changes/approval-lane design.md 5.2): the
+// The list narrowed to a lane (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 5.2): the
 // items of the lane exactly and the groups of it; the repositories' counts before.
 func TestApprovalListInLane(t *testing.T) {
 	now := time.Date(2026, 12, 19, 10, 0, 0, 0, time.UTC)

@@ -6,7 +6,7 @@ import (
 )
 
 // OpenLoopback opens the list narrowed to a lane, /l/<lane> written with no escape (#221
-// openspec/changes/approval-lane design-ui.md 3.2), and no other path of the kind.
+// openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3.2), and no other path of the kind.
 func TestOpenLoopbackLanePath(t *testing.T) {
 	e, opened := fakeStart(t)
 	ok := []string{

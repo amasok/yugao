@@ -37,7 +37,7 @@ type RepoArg struct {
 }
 
 // LaneArg is the lane put on what a tool makes wait for the user's approval (#221,
-// openspec/changes/approval-lane design.md 3.2): only the tools that may make one wait
+// openspec/changes/archive/2026-12-19-approval-lane design.md 3.2): only the tools that may make one wait
 // have it, never the reading ones. Left out, the server's (yugao mcp --lane). Checked
 // before the face is opened; a mark only, never in what is approved.
 type LaneArg struct {

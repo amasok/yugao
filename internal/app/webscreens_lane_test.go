@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// A web screen carries its change's lane (#221 openspec/changes/approval-lane design-ui.md
+// A web screen carries its change's lane (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md
 // 3.1): the page narrows and shows by it.
 func TestWebScreensCarryTheChangeLane(t *testing.T) {
 	t.Parallel()

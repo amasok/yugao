@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// Attacks on the lane over MCP (#221, openspec/changes/approval-lane design.md 3.2, 5.1,
+// Attacks on the lane over MCP (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 3.2, 5.1,
 // 5.2, 9 章 の 1・2・7).
 
 // Every tool that takes a lane refuses one not of its form as the argument "lane", before

@@ -7,7 +7,7 @@ import (
 )
 
 // ParseLanePath takes the web list's path narrowed to a lane, /l/<lane>, and nothing else
-// of the kind (#221 openspec/changes/approval-lane design-ui.md 3.2).
+// of the kind (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3.2).
 func TestParseLanePath(t *testing.T) {
 	t.Parallel()
 	for _, l := range []string{"prj-security", "a", "A.b_c-9", strings.Repeat("z", 64)} {

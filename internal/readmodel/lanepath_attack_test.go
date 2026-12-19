@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on /l/<lane> (#221 openspec/changes/approval-lane design-ui.md 3.2, 4 章の 7):
+// Attacks on /l/<lane> (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3.2, 4 章の 7):
 // the one function every reader of a lane's path shares takes review.ValidLane's lanes and
 // nothing else, and LanePath and ParseLanePath agree.
 

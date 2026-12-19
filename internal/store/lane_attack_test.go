@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on the lane columns (#221, openspec/changes/approval-lane design.md 4.1, 9 章 の 2・6).
+// Attacks on the lane columns (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.1, 9 章 の 2・6).
 
 // The CHECK of both columns is the lane's form at its bounds: 64 bytes go, 65 do not; a
 // newline, a NUL, a lone dash, a dot first, a non-ASCII letter and a space do not; "" does.

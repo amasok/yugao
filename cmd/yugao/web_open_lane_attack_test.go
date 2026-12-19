@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 )
 
-// Attacks on `yugao web open --lane` (#221 openspec/changes/approval-lane design-ui.md
+// Attacks on `yugao web open --lane` (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md
 // 3.2): a lane not of its form or given with a place to open is refused with exit code 2
 // and nothing on the standard output, before anything runs; YUGAO_LANE is not read.
 

@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The web list narrowed to a lane (#221 openspec/changes/approval-lane design-ui.md 3 章).
+// The web list narrowed to a lane (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3 章).
 
 // /l/<lane> is the page, taken as /c/ is: GET only, no query, a lane of its form, cut
 // from the escaped path.

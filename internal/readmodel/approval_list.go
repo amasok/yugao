@@ -163,7 +163,7 @@ func ParseWebPath(escaped string) (scope, change string, err error) {
 }
 
 // LanePath is the web list's path narrowed to lane (/l/<lane>, #221
-// openspec/changes/approval-lane design-ui.md 3 章), "" when lane is not a lane.
+// openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3 章), "" when lane is not a lane.
 func LanePath(lane string) string {
 	if !review.ValidLane(lane) {
 		return ""

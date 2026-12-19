@@ -34,4 +34,4 @@
 - [x] 3.4 `cmd/yugao/web_open.go`: ルートの `--lane` に印、`runWebOpen` で `/l/<レーン>` (開く先の引数と一緒は 2)
 - [x] 3.5 文書: `docs/web.md`・`docs/cli.md` (`web open --lane`) と `docs/en/`
 - [x] 3.6 テスト: design-ui.md 4 章の 7
-- [ ] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-lane -y`)、`openspec/specs/approval-lane/spec.md` の `## Purpose` を書く、コードと文書の `openspec/changes/approval-lane` を archive のパスに。実装とは別のコミット
+- [x] 3.7 archive (`OPENSPEC_TELEMETRY=0 openspec archive approval-lane -y`)、`openspec/specs/approval-lane/spec.md` の `## Purpose` を書く、コードと文書の `openspec/changes/approval-lane` を archive のパスに。実装とは別のコミット

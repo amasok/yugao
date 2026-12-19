@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 )
 
-// Attacks on the root's --lane and YUGAO_LANE (#221, openspec/changes/approval-lane
+// Attacks on the root's --lane and YUGAO_LANE (#221, openspec/changes/archive/2026-12-19-approval-lane
 // design.md 3.3, 9 章 の 2・8).
 
 // The lane's bound is 64 bytes: 65 is refused with exit code 2 by every command that takes

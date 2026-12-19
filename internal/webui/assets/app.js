@@ -26,7 +26,7 @@
   // readmodel.ParseWebPath cuts it, from the escaped path.
   const target = parseWebPath(location.pathname);
   let targetShown = false;
-  // The lane the list is narrowed to (#221, openspec/changes/approval-lane design-ui.md
+  // The lane the list is narrowed to (#221, openspec/changes/archive/2026-12-19-approval-lane design-ui.md
   // 3.1): null for all, "" for those with no lane (the page's own, with no path), else a
   // lane. Read from the path /l/<lane>; on a screen's /c/ path, from the list it was
   // opened from (history.state; none when the screen was opened directly: all). A lane is

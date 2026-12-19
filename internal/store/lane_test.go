@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The lane of an approval waiting (#221, openspec/changes/approval-lane design.md 4 章):
+// The lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4 章):
 // changes.lane and approval_groups.lane, written only through SetChangeLane and
 // InsertGroup, read as no lane when not of its form.
 

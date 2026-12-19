@@ -60,7 +60,7 @@ func loopbackPath(u *url.URL) bool {
 		return true
 	}
 	if u.RawPath == "" {
-		// The list narrowed to a lane, /l/<lane> (#221 openspec/changes/approval-lane
+		// The list narrowed to a lane, /l/<lane> (#221 openspec/changes/archive/2026-12-19-approval-lane
 		// design-ui.md 3.2): written with no escape (a lane holds none, so RawPath is
 		// empty only when the URL had none). A screen's path always holds its %2F.
 		_, err := readmodel.ParseLanePath(u.Path)

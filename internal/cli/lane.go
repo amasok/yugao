@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The lane of an approval waiting (#221, openspec/changes/approval-lane design.md 3.3): one
+// The lane of an approval waiting (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 3.3): one
 // persistent --lane on the root, which only the commands marked with laneAnnotation take.
 // Its meaning is the command's (the lane put on what it makes wait, a filter, the server's
 // lane); a command not marked refuses it with exit code 2 and does nothing.

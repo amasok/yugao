@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// The form of a lane (#221, openspec/changes/approval-lane design.md 3.1).
+// The form of a lane (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 3.1).
 func TestValidLane(t *testing.T) {
 	for _, ok := range []string{"a", "0", "prj-a", "web.v2", "A_b-c.d", strings.Repeat("a", 64)} {
 		if !ValidLane(ok) || LaneOf(ok) != Lane(ok) {

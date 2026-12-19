@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on /l/<lane> in the web (#221 openspec/changes/approval-lane design-ui.md 3 章,
+// Attacks on /l/<lane> in the web (#221 openspec/changes/archive/2026-12-19-approval-lane design-ui.md 3 章,
 // 4 章の 7): the door that makes a token (IssueToken, the socket) and the door that takes
 // it (the handler, takeToken) cut the path with the one rule.
 

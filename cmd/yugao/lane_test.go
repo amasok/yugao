@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 )
 
-// The root's --lane (#221, openspec/changes/approval-lane design.md 3.3): only the marked
+// The root's --lane (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 3.3): only the marked
 // commands take it; a value not of its form, given or in YUGAO_LANE for a command that
 // reads it, stops the command with exit code 2 before it does anything. The commands that
 // do not read YUGAO_LANE never look at it.
