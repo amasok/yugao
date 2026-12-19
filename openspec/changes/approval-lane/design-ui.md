@@ -81,7 +81,7 @@ yugao tui open --lane prj-security --approvals              # prj-security の T
 
 - `--approvals` は新しい。`--approvals-lane <レーン>` は単独でもよく (`--approvals` とみなす)、一緒にも使える。開く先の引数・`--approval` とは一緒に使えない (終了コード 2)。`--lane`・`--to`・`--json` とは使える。
 - `--lane` (渡す TUI を選ぶ) と `--approvals-lane` (絞る) は別。
-- ソケットの要求 (v2、design-rename.md 2 章) に `approvals: true`・`approvals_lane: "<レーン>"` (無ければ省く) を足し、`target` を省く。`target` と `approvals` のどちらか 1 つだけ (両方・どちらも無しは `bad request`)。
+- ソケットの要求 (`v` は 1 のまま) に `approvals: true`・`approvals_lane: "<レーン>"` (無ければ省く) を足し、`target` を省く。`target` と `approvals` のどちらか 1 つだけ (両方・どちらも無しは `bad request`)。
 - 受けた TUI は `approvals_lane` を `ValidLane` で確かめ直し、違えば `bad target`。移る・届けるだけの決まりは今のとおり (エージェントからは届けるだけ)。移るとき: ダッシュボードの 4 を開き、`approvals_lane` があれば 4 の絞り込みを `lane:<レーン>` だけにする (ほかの語は外す)。無ければ絞りを変えない。
 - 届けるだけのときの印: 下の行の右 `↪ 承認待ち (prj-security)` (レーン無しなら `↪ 承認待ち`)。`ctrl+o` で上のとおり移る。
 - `--approvals` は登録やリポジトリを名指さないので、TUI の `other repo`・`not registered` の検査は通らない (いつも開ける)。
@@ -93,7 +93,7 @@ yugao tui open --lane prj-security --approvals              # prj-security の T
 - `approvals: true` で `approvals_lane` を省いたら、起動のレーン (`yugao mcp --lane`・`YUGAO_LANE`) を使う。それも無ければ絞りを変えない。`approvals_lane` は `approvals` とだけ使える。
 - `approvals` は `target` を持たないので、「サーバーのリポジトリだけ」の検査は無い (開くのは 4 承認待ちで、全部のリポジトリの承認待ちが出る。表示を移すだけで、エージェントが読めるものは増えない)。
 - 起動のレーンは、渡す TUI の選び方に使わない (asagao と同じ。利用者に言われたときだけ `lane` を渡す)。
-- 答えは `yugao tui open --json` と同じ形 (`v: 2`)。
+- 答えは `yugao tui open --json` と同じ形。
 - `[mcp] repos` のときに `approvals: true` と `repo` を一緒に渡したら、引数のエラーで断る (`approvals` はリポジトリを選ばない。黙って無視しない)。
 
 ### 2.3 `--approval` (1 件の確認の画面) と絞り
@@ -157,6 +157,6 @@ http://localhost:53122/l/prj-security?t=Zk3…
 2. `/` で `lane:-` を打つとレーンの無い件だけ。`lane:a b`・`lane:.x` は下線と案内で効かない。1 で `lane:x` を打つと効かない。
 3. 組のレーン `prj-a`・件の変更のレーン `prj-b` のとき、`lane:prj-a` で組の帯と件が出て、`lane:prj-b` では出ない。
 4. `f` の画面の 4 にレーンの欄があり、レーンを付けた TUI では自分のレーンが 0 件でも `(この TUI)` で並ぶ。
-5. `yugao tui open --approvals-lane prj-a` で、人が操作していない TUI は 4 を `lane:prj-a` で開く。`open_in_tui {approvals: true}` は届けるだけで、`ctrl+o` で起動のレーンで絞って開く。`--approvals` と開く先を一緒に渡すと終了コード 2。前の版の TUI (v1) は `bad request` で断る。
+5. `yugao tui open --approvals-lane prj-a` で、人が操作していない TUI は 4 を `lane:prj-a` で開く。`open_in_tui {approvals: true}` は届けるだけで、`ctrl+o` で起動のレーンで絞って開く。`--approvals` と開く先を一緒に渡すと終了コード 2。
 6. ソケットに `approvals_lane: "../x"` を送ると TUI は `bad target` で断り、画面は変わらない。
 7. `yugao web open --lane prj-a` の URL は `/l/prj-a` にだけ効き、ページは帯・「ほかに N 件」・「全部を見る」を出す。絞りの切り替えで選んだものが外れる。`yugao web open --lane prj-a acme/api:x` は終了コード 2。`/l/..`・`/l/a%2Fb` は 404。

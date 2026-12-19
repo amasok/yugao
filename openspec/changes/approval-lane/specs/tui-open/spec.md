@@ -1,20 +1,16 @@
 ## MODIFIED Requirements
 
 ### Requirement: TUI は開く先を受けるソケットで待つ
-横断の画面で動く `yugao tui` は、`$XDG_STATE_HOME/yugao/tui/` (0700・自分のもの・リンクでない) に、レーンが無ければ `<pid>.sock`、あれば `l-<レーンの鍵>.sock` (0600) を作って待ち、終わるときに消す (MUST)。相手の uid が自分でなければ何も読まずに閉じる。要求は 2 秒・1 KiB の 1 行の JSON で、`v` は 2、`op` は `info` か `open`。知らないキー・違う `home` は断る。`open` は `from` の種類ごとに 1 分に 10 回まで。ソケットからは承認・outbox への書き込み・送り出しをしない。前の版の `n-<鍵>.sock` は読まず、消さない。
-根拠: Issue #217 (tui-open の design.md 1〜3・8 章)、Issue #221 (approval-lane の design-rename.md 2 章)
+横断の画面で動く `yugao tui` は、`$XDG_STATE_HOME/yugao/tui/` (0700・自分のもの・リンクでない) に、レーンが無ければ `<pid>.sock`、あれば `l-<レーンの鍵>.sock` (0600) を作って待ち、終わるときに消す (MUST)。相手の uid が自分でなければ何も読まずに閉じる。要求は 2 秒・1 KiB の 1 行の JSON で、`v` は 1、`op` は `info` か `open`。知らないキー・違う `home` は断る。`open` は `from` の種類ごとに 1 分に 10 回まで。ソケットからは承認・outbox への書き込み・送り出しをしない。前の版の `n-<鍵>.sock` は読まず、消さない。
+根拠: Issue #217 (tui-open の design.md 1〜3・8 章)、Issue #221 (approval-lane の design-rename.md)
 
 #### Scenario: ほかの利用者のつなぎ
 - **WHEN** 別の uid のプロセスが TUI のソケットにつなぐ
 - **THEN** TUI は何も読まずにつなぎを閉じ、画面は変わらない
 
 #### Scenario: 知らないキー
-- **WHEN** 同じ利用者が `{"v":2,"op":"open","home":"<同じ>","from":"cli","target":"acme/api:x","approve":true}` を送る
+- **WHEN** 同じ利用者が `{"v":1,"op":"open","home":"<同じ>","from":"cli","target":"acme/api:x","approve":true}` を送る
 - **THEN** `bad request` で断り、画面は変わらない
-
-#### Scenario: 前の版の要求
-- **WHEN** 同じ利用者が `{"v":1,"op":"info","home":"<同じ>"}` を送る
-- **THEN** `bad request` で断る
 
 #### Scenario: 回数の上限は from の種類ごと
 - **WHEN** 1 分のうちに `from: "mcp:claude"` の `open` が 10 回届いたあと、`mcp:claude` の 11 回目と `cli` の 1 回目が届く
@@ -57,8 +53,8 @@
 - **THEN** どのソケットにもつながず、0 でない終了コードで終わる
 
 ### Requirement: `yugao tui open` の終了コードと `--json`
-`yugao tui open` の終了コードは、渡した (届けただけ・`queued` を含む) 0・断られた 2 (形の誤り・受け口を切った・回数・レーンの TUI が答えない を含む)・受けられる TUI が無い 3 (`not_running`)・前の版の TUI だけが動いている 2 (`reason: "old_version"`)・そのほか 1 とする (MUST)。`--json` は標準出力に 1 行で、`v` (2)・`delivered`・`state` (`opened`・`held`・`queued`)・`pid`・`lane`・`scope`・`chosen_by`・`candidates`・`tui` を出し、tty は出さない。届かないときは `delivered: false` と `reason` を出す。
-根拠: Issue #217 (合意の 3・4、asagao#297 とそろえる。tui-open の design.md 5 章)、Issue #221 (approval-lane の design-rename.md 2 章)
+`yugao tui open` の終了コードは、渡した (届けただけ・`queued` を含む) 0・断られた 2 (形の誤り・受け口を切った・回数・レーンの TUI が答えない を含む)・受けられる TUI が無い 3 (`not_running`)・そのほか 1 とする (MUST)。`--json` は標準出力に 1 行で、`v` (1)・`delivered`・`state` (`opened`・`held`・`queued`)・`pid`・`lane`・`scope`・`chosen_by`・`candidates`・`tui` を出し、tty は出さない。届かないときは `delivered: false` と `reason` を出す。
+根拠: Issue #217 (合意の 3・4、asagao#297 とそろえる。tui-open の design.md 5 章)、Issue #221 (approval-lane の design-rename.md)
 
 #### Scenario: 形の誤り
 - **WHEN** `yugao tui open add-limiter` (`owner/name` が無い) を実行する
@@ -66,15 +62,11 @@
 
 #### Scenario: JSON の答え
 - **WHEN** リポジトリの外で `--lane prj-security` で起動した TUI に `yugao tui open --lane prj-security --json acme/api:x` で渡し、TUI が移る
-- **THEN** 標準出力は `"v":2`・`"delivered":true`・`"state":"opened"`・`"lane":"prj-security"`・`"scope":""`・`"chosen_by":"lane"` を含む 1 行で、終了コードは 0
+- **THEN** 標準出力は `"v":1`・`"delivered":true`・`"state":"opened"`・`"lane":"prj-security"`・`"scope":""`・`"chosen_by":"lane"` を含む 1 行で、終了コードは 0
 
 #### Scenario: 届かないときの JSON
 - **WHEN** TUI が動いていないときに `yugao tui open --lane prj-security --json acme/api:x` を実行する
-- **THEN** 標準出力は `{"v":2,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
-
-#### Scenario: 前の版の TUI だけ
-- **WHEN** 前の版 (v1) の `<pid>.sock` の TUI だけが動いているときに `yugao tui open --json acme/api:x` を実行する
-- **THEN** どの TUI にも渡さず、標準出力は `"delivered":false`・`"reason":"old_version"` を含み、終了コードは 2
+- **THEN** 標準出力は `{"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
 
 ### Requirement: 受けた TUI は移るか届けるだけにする
 開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認を見ている最中の `--approval`、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
