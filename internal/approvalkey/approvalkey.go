@@ -60,6 +60,28 @@ func New(path string, in Inside) *Key {
 // the user's own, 0600).
 func NewOutsideRepo(path string) *Key { return newKey(path) }
 
+// NoRepo is the repositories of a file kept where no repository is open (no folder to
+// keep it out of): the explicit empty list NewAgentSyncs and NewOthersGate take, apart
+// from a list that was forgotten (nil).
+func NoRepo() []Inside { return []Inside{} }
+
+// insideDirs is the folders of the repositories in, which fn was given: in must not be
+// nil (NoRepo for none, #128) and each repository's git folder is required, as in New
+// (#130).
+func insideDirs(fn string, in []Inside) []string {
+	if in == nil {
+		panic("approvalkey." + fn + ": the repositories are not given (NoRepo for none)")
+	}
+	var dirs []string
+	for _, r := range in {
+		if r.Common == "" {
+			panic("approvalkey." + fn + ": a repository's git folder is not given")
+		}
+		dirs = append(dirs, r.Top, r.Common, r.Folder)
+	}
+	return dirs
+}
+
 // newKey is the key at path, which must not be inside any of inside ("" is skipped).
 func newKey(path string, inside ...string) *Key {
 	var dirs []string

@@ -16,7 +16,7 @@ import (
 
 func TestOthersGateRoundTrip(t *testing.T) {
 	dir := filepath.Join(t.TempDir(), "state")
-	g := NewOthersGate(filepath.Join(dir, OthersReadFile))
+	g := NewOthersGate(filepath.Join(dir, OthersReadFile), NoRepo())
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	err := g.Update(func(r *OthersRecord) bool {
 		if len(r.Reads) != 0 {
@@ -55,7 +55,7 @@ func TestOthersGateRoundTrip(t *testing.T) {
 }
 
 func TestOthersGateKeepsTheNewest(t *testing.T) {
-	g := NewOthersGate(filepath.Join(t.TempDir(), OthersReadFile))
+	g := NewOthersGate(filepath.Join(t.TempDir(), OthersReadFile), NoRepo())
 	at := time.Date(2026, 12, 8, 10, 0, 0, 0, time.UTC)
 	err := g.Update(func(r *OthersRecord) bool {
 		for i := range 100 {
@@ -90,7 +90,7 @@ func TestOthersGateReplacesABrokenFile(t *testing.T) {
 			if err := os.WriteFile(p, body, 0o600); err != nil {
 				t.Fatal(err)
 			}
-			g := NewOthersGate(p)
+			g := NewOthersGate(p, NoRepo())
 			called := false
 			err := g.Update(func(*OthersRecord) bool { called = true; return true })
 			if !errors.Is(err, ErrOthersReadBroken) || called {
@@ -114,7 +114,7 @@ func TestOthersGateRefusesUnsafePlaces(t *testing.T) {
 		if err := os.Symlink(target, p); err != nil {
 			t.Fatal(err)
 		}
-		err := NewOthersGate(p).Update(func(*OthersRecord) bool { return true })
+		err := NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool { return true })
 		if err == nil {
 			t.Fatal("a link was used")
 		}
@@ -126,7 +126,7 @@ func TestOthersGateRefusesUnsafePlaces(t *testing.T) {
 		repo := t.TempDir()
 		p := filepath.Join(repo, ".git", "state", OthersReadFile)
 		called := false
-		err := NewOthersGate(p, repo).Update(func(*OthersRecord) bool { called = true; return true })
+		err := NewOthersGate(p, []Inside{{Common: repo}}).Update(func(*OthersRecord) bool { called = true; return true })
 		if err == nil || called {
 			t.Fatal("a file inside the repository was used")
 		}
@@ -139,7 +139,7 @@ func TestOthersGateRefusesUnsafePlaces(t *testing.T) {
 		if err := os.WriteFile(p, []byte(`{"version":1,"reads":{}}`), 0o644); err != nil {
 			t.Fatal(err)
 		}
-		if err := NewOthersGate(p).Update(func(*OthersRecord) bool { return true }); err == nil {
+		if err := NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool { return true }); err == nil {
 			t.Fatal("a file others may read was used")
 		}
 	})
@@ -153,7 +153,7 @@ func TestOthersGateLocksAcrossCallers(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			// Each its own gate, as processes are.
-			err := NewOthersGate(p).Update(func(r *OthersRecord) bool {
+			err := NewOthersGate(p, NoRepo()).Update(func(r *OthersRecord) bool {
 				r.Reads[fmt.Sprint(i)] = time.Now()
 				return true
 			})
@@ -164,7 +164,7 @@ func TestOthersGateLocksAcrossCallers(t *testing.T) {
 	}
 	wg.Wait()
 	var got OthersRecord
-	_ = NewOthersGate(p).Update(func(r *OthersRecord) bool { got = *r; return false })
+	_ = NewOthersGate(p, NoRepo()).Update(func(r *OthersRecord) bool { got = *r; return false })
 	if len(got.Reads) != 8 {
 		t.Fatalf("%d of 8 kept: a write was lost", len(got.Reads))
 	}
@@ -172,7 +172,7 @@ func TestOthersGateLocksAcrossCallers(t *testing.T) {
 
 func TestOthersGateOrgRefusedRoundTrip(t *testing.T) {
 	p := filepath.Join(t.TempDir(), OthersReadFile)
-	g := NewOthersGate(p)
+	g := NewOthersGate(p, NoRepo())
 	at := time.Date(2026, 12, 10, 10, 0, 0, 0, time.UTC)
 
 	// Without org_refused, the key is omitted.

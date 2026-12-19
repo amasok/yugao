@@ -96,11 +96,12 @@ func TestStatusReviewsUseNoStoreNorKey(t *testing.T) {
 }
 
 // othersGateNames are what of approvalkey the reviews may use: the state-folder gate and
-// hourly agent read counter only (no approval.key).
+// hourly agent read counter only (no approval.key), and the repositories they must not be
+// inside (Inside, NoRepo: #128).
 var othersGateNames = map[string]bool{
 	"NewOthersGate": true, "OthersReadFile": true, "OthersGate": true, "OthersRecord": true, "OthersRate": true,
 	"AgentSyncs": true, "NewAgentSyncs": true, "AgentSyncFile": true, "ErrAgentSyncLimit": true,
-	"AgentSyncsPerHour": true,
+	"AgentSyncsPerHour": true, "Inside": true, "NoRepo": true,
 }
 
 // reviewsMayUse are the names of wire's other files the reviews may use: the options, the

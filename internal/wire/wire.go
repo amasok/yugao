@@ -367,11 +367,11 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// The MCP server: no publishing, and only the check of a link's signature — the
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
-		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), top,
-			repo.CommonDir().String())}
+		here := []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), here)}
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
 			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}).
-			WithAgentOthers(othersReader{reader}, othersGateOf(o, top, repo.CommonDir().String()))
+			WithAgentOthers(othersReader{reader}, othersGateOf(o, here))
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).

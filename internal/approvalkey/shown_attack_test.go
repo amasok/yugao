@@ -58,7 +58,7 @@ func TestAttackErrorsHoldNoWholePath(t *testing.T) {
 		}
 	})
 	t.Run("reading times inside the repository", func(t *testing.T) {
-		g := NewOthersGate(filepath.Join(repo, ".state", "yugao", OthersReadFile), repo, common)
+		g := NewOthersGate(filepath.Join(repo, ".state", "yugao", OthersReadFile), []Inside{{Top: repo, Common: common}})
 		err := g.Update(func(*OthersRecord) bool { return true })
 		check(t, err, filepath.Join("yugao", OthersReadFile))
 	})

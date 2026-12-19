@@ -85,14 +85,14 @@ func TestLinkSignature(t *testing.T) {
 // The agents' syncs: 30 an hour, counted in a file, times ahead of now counted as now.
 func TestAgentSyncs(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", AgentSyncFile)
-	a := NewAgentSyncs(path)
+	a := NewAgentSyncs(path, NoRepo())
 	for i := range AgentSyncsPerHour {
 		if err := a.Take(); err != nil {
 			t.Fatalf("sync %d: %v", i+1, err)
 		}
 	}
 	var lim *ErrAgentSyncLimit
-	if err := NewAgentSyncs(path).Take(); !errors.As(err, &lim) || lim.RetryAfter <= 0 || lim.RetryAfter > time.Hour {
+	if err := NewAgentSyncs(path, NoRepo()).Take(); !errors.As(err, &lim) || lim.RetryAfter <= 0 || lim.RetryAfter > time.Hour {
 		t.Fatalf("31st: %v", err)
 	}
 	if fi, err := os.Stat(path); err != nil || fi.Mode().Perm() != 0o600 {
@@ -108,10 +108,10 @@ func TestAgentSyncs(t *testing.T) {
 	if err := os.WriteFile(path, b, 0o600); err != nil {
 		t.Fatal(err)
 	}
-	if err := NewAgentSyncs(path).Take(); !errors.As(err, &lim) {
+	if err := NewAgentSyncs(path, NoRepo()).Take(); !errors.As(err, &lim) {
 		t.Fatalf("30 times ahead: %v", err)
 	}
-	a = NewAgentSyncs(path)
+	a = NewAgentSyncs(path, NoRepo())
 	a.now = func() time.Time { return time.Now().Add(61 * time.Minute) }
 	if err := a.Take(); err != nil {
 		t.Errorf("an hour later: %v", err)
@@ -123,7 +123,7 @@ func TestAgentSyncs(t *testing.T) {
 func TestAgentSyncsN(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "state", AgentSyncFile)
 	base := time.Now()
-	a := NewAgentSyncs(path)
+	a := NewAgentSyncs(path, NoRepo())
 	for i := range 20 {
 		a.now = func() time.Time { return base.Add(time.Duration(i) * time.Minute) }
 		if err := a.Take(); err != nil {
@@ -148,7 +148,7 @@ func TestAgentSyncsN(t *testing.T) {
 	if err := a.Check(); !errors.As(err, &lim) {
 		t.Errorf("after 30: %v", err)
 	}
-	if err := NewAgentSyncs(filepath.Join(t.TempDir(), AgentSyncFile)).CheckN(AgentSyncsPerHour + 1); !errors.As(err, &lim) || lim.RetryAfter != time.Hour {
+	if err := NewAgentSyncs(filepath.Join(t.TempDir(), AgentSyncFile), NoRepo()).CheckN(AgentSyncsPerHour + 1); !errors.As(err, &lim) || lim.RetryAfter != time.Hour {
 		t.Errorf("more than the hour's: %v", err)
 	}
 }

@@ -44,9 +44,10 @@ func importerOf(o options) *ghsync.Importer {
 	return ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 }
 
-// othersGateOf is the gap's file of o, which may not be inside any of inside.
-func othersGateOf(o options, inside ...string) othersGate {
-	return othersGate{approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.OthersReadFile), inside...)}
+// othersGateOf is the gap's file of o, which may not be inside any of the repositories
+// in.
+func othersGateOf(o options, in []approvalkey.Inside) othersGate {
+	return othersGate{approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.OthersReadFile), in)}
 }
 
 func agentLimitErr(err error) error {
@@ -57,12 +58,12 @@ func agentLimitErr(err error) error {
 	return err
 }
 
-func statusAgentSyncs(o options, insideFn func() ([]string, error)) (*approvalkey.AgentSyncs, error) {
+func statusAgentSyncs(o options, insideFn func() ([]approvalkey.Inside, error)) (*approvalkey.AgentSyncs, error) {
 	inside, err := insideFn()
 	if err != nil {
 		return nil, err
 	}
-	return approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), inside...), nil
+	return approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), inside), nil
 }
 
 // countedReviews is the CLI's reader of the reviews of repos through gate, its GraphQL
@@ -70,7 +71,7 @@ func statusAgentSyncs(o options, insideFn func() ([]string, error)) (*approvalke
 // agents' readings): the queries the reading needs are taken at once before GitHub is
 // asked (app.QueryBudget); a query beyond them (a search tried again without the
 // organization teams) is taken alone.
-func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]string, error)) *app.GatedOthers {
+func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insideFn func() ([]approvalkey.Inside, error)) *app.GatedOthers {
 	var mu sync.Mutex
 	free := 0 // the queries taken and not yet sent
 	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
@@ -115,27 +116,31 @@ func countedReviews(o options, repos app.StatusRepos, gate app.OthersGate, insid
 		})
 }
 
-func registryInside(book workspace.Book) ([]string, error) {
+// registryInside is the registered repositories (their folders and, when found, their
+// common directories): an empty list, not nil, when none is registered.
+func registryInside(book workspace.Book) ([]approvalkey.Inside, error) {
 	es, err := book.Load()
 	if err != nil {
 		return nil, err
 	}
-	var inside []string
+	inside := approvalkey.NoRepo()
 	for _, e := range es.Repos {
 		if e.Path == "" {
 			continue
 		}
-		inside = append(inside, e.Path)
-		if f, ferr := workspace.FindRepo(e.Path); ferr == nil && !f.Common.IsZero() && f.Common.String() != e.Path {
-			inside = append(inside, f.Common.String())
+		// A repository whose common directory is not found is kept out by its folder.
+		in := approvalkey.Inside{Top: e.Path, Common: e.Path}
+		if f, ferr := workspace.FindRepo(e.Path); ferr == nil && !f.Common.IsZero() {
+			in.Common = f.Common.String()
 		}
+		inside = append(inside, in)
 	}
 	return inside, nil
 }
 
 // registryReviews is the reader of the reviews of the global registration's repositories.
 func registryReviews(o options, book workspace.Book) *app.GatedOthers {
-	insideFn := func() ([]string, error) { return registryInside(book) }
+	insideFn := func() ([]approvalkey.Inside, error) { return registryInside(book) }
 	return countedReviews(o, registryAdapter{book: book}, registryGate{o: o, book: book}, insideFn)
 }
 
@@ -151,15 +156,16 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 	if err != nil {
 		return err
 	}
-	return othersGateOf(g.o, inside...).Update(ctx, fn)
+	return othersGateOf(g.o, inside).Update(ctx, fn)
 }
 
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
 func repoReviews(o options, common repopath.Common, top repopath.Top) *app.GatedOthers {
 	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common.String())}
-	insideFn := func() ([]string, error) { return []string{top.String(), common.String()}, nil }
-	return countedReviews(o, reg, othersGateOf(o, top.String(), common.String()), insideFn)
+	inside := []approvalkey.Inside{{Top: top.String(), Common: common.String()}}
+	insideFn := func() ([]approvalkey.Inside, error) { return inside, nil }
+	return countedReviews(o, reg, othersGateOf(o, inside), insideFn)
 }
 
 // agentReviews is the reader of the MCP server's reviews: sync's AgentOthers, which reads

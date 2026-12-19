@@ -49,10 +49,10 @@ func TestAttackOSErrorsHoldNoWholePath(t *testing.T) {
 		check(t, err)
 	})
 	t.Run("others gate folder cannot be made", func(t *testing.T) {
-		check(t, NewOthersGate(filepath.Join(deep, OthersReadFile), inside.Common).Update(func(*OthersRecord) bool { return true }))
+		check(t, NewOthersGate(filepath.Join(deep, OthersReadFile), []Inside{inside}).Update(func(*OthersRecord) bool { return true }))
 	})
 	t.Run("agent syncs folder cannot be made", func(t *testing.T) {
-		check(t, NewAgentSyncs(filepath.Join(deep, "agent-sync.json"), inside.Common).Take())
+		check(t, NewAgentSyncs(filepath.Join(deep, "agent-sync.json"), []Inside{inside}).Take())
 	})
 	t.Run("web credentials folder cannot be made", func(t *testing.T) {
 		k := New(filepath.Join(deep, FileName), inside)
