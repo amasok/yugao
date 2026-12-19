@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"syscall"
 	"testing"
 	"time"
 
@@ -29,7 +28,7 @@ func TestHelperWebServe(t *testing.T) {
 	}
 	// Its own session (startServe sets Setsid): the session leader, not only the leader of
 	// a process group.
-	s, err := syscall.Getsid(0)
+	s, err := getsid()
 	sid := err == nil && s == os.Getpid()
 	null := true
 	dn, err := os.Stat(os.DevNull)
