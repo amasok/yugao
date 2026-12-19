@@ -87,6 +87,7 @@ func sameAsGoldmark(t *testing.T, size int, src string) bool {
 // destination is on the next line, at a line that is not a definition, in text after the
 // definitions, and in quotes and lists.
 func TestChunkedDefsAsGoldmark(t *testing.T) {
+	t.Parallel()
 	pieces := []func(i int) string{
 		func(i int) string { return fmt.Sprintf("[d%d]: /u%d", i, i) },
 		func(i int) string { return fmt.Sprintf("[d%d]: /u%d \"t%d\"", i, i, i) },
@@ -130,6 +131,7 @@ func TestChunkedDefsAsGoldmark(t *testing.T) {
 // next lines that one window cuts (the definitions after it were text), and titles that
 // goldmark skips (the lines skipped were lost and definitions taken twice).
 func TestChunkedDefsCutTitles(t *testing.T) {
+	t.Parallel()
 	var a strings.Builder
 	a.WriteString("see [last][d99]\n\n")
 	for i := 0; i < 62; i++ {

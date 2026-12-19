@@ -582,6 +582,7 @@ var serialTests = map[string]map[string]string{
 		"TestDocSourceAttackManyDefinitionsLongBlock": "a time measured: growth with the input",
 		"TestAttackManyDefinitions":                   "a time measured: growth with the input",
 		"TestAttackNewDocBoundaries":                  "a time measured: growth with the input",
+		"TestNewDocDefinitionsGrowth":                 "a time measured: growth with the input",
 	},
 	"internal/store": {
 		// The default language (i18n.SetDefaultForTests: the reasons and errors in it).
