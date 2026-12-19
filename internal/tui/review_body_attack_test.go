@@ -26,7 +26,7 @@ func theirsEmpty(t *testing.T, f *pubFixture) string {
 		r.AuthorAssociation = "CONTRIBUTOR"
 		r.ChangedFiles, r.Additions, r.Commits = 1, 1, 1
 	})
-	c, _, err := f.tui.Sync.StartTheirs(context.Background(), actor.UserTUI, 2, nil)
+	c, _, err := f.tui.Sync.StartTheirs(context.Background(), actor.UserTUI, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

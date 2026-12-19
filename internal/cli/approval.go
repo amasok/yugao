@@ -116,8 +116,9 @@ func ApprovalListCommand(open ApprovalListOpener) *cobra.Command {
 	var repo string
 	var version int
 	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "List the confirmation screens waiting for your approval (read only)",
+		Use:         "list",
+		Annotations: map[string]string{laneAnnotation: LaneFlag}, // --lane narrows; YUGAO_LANE is not read (#221)
+		Short:       "List the confirmation screens waiting for your approval (read only)",
 		Long: `List the confirmation screens waiting for your approval: outside a repository, of
 every registered repository; inside one, of that repository. One line per screen
 (publish_pr, respond_pr, merge_pr, review_pr, edit_pr) of the changes on the cross-repo
@@ -155,7 +156,7 @@ version 1, without the edit_pr items (counted in hidden).`,
 			if err != nil {
 				return err
 			}
-			list, err := l.ListAt(cmd.Context(), repo, version)
+			list, err := l.ListAt(cmd.Context(), repo, version, LaneOf(cmd))
 			if errors.Is(err, app.ErrStatusRepoInRepo) || errors.Is(err, app.ErrStatusRepoUnknown) ||
 				errors.Is(err, app.ErrStatusRepoAmbiguous) || errors.Is(err, app.ErrScopeDuplicated) {
 				return &ExitError{Code: ExitUsage, Err: err}
@@ -198,6 +199,17 @@ var (
 	tScreenEdit     = i18n.New("題と本文の書き換え", "rewrite title and body")
 	tScreenUnknownK = i18n.New("?", "?")
 )
+
+// laneTag is a lane as the text lines show it: [lane], "" for none. A lane is of its form
+// (letters, digits and . _ -), so it needs no washing.
+func laneTag(lane string) string {
+	if lane == "" {
+		return ""
+	}
+	return "[" + lane + "]"
+}
+
+var tShowLane = i18n.New("レーン %s", "lane %s")
 
 // listScreenName is the name of screen kind in l.
 func listScreenName(l i18n.Lang, kind string) string {
@@ -244,10 +256,11 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList) {
 	default:
 		fmt.Fprintln(w, tListHeadRepo.F(l, awaiting, blocked))
 	}
-	nameW, byW := 0, 0
+	nameW, byW, laneW := 0, 0, 0
 	for _, it := range list.Approvals {
 		nameW = max(nameW, ansi.StringWidth(listScreenName(l, it.Kind)))
 		byW = max(byW, ansi.StringWidth(oneLine(it.CreatedBy)))
+		laneW = max(laneW, ansi.StringWidth(laneTag(it.Lane)))
 	}
 	for _, r := range list.Repos {
 		if r.Status != readmodel.CrossOK || r.Approvals == 0 {
@@ -279,6 +292,10 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList) {
 			titleW = max(titleW, ansi.StringWidth(oneLine(it.Summary)))
 		}
 		line := func(indent string, it readmodel.ApprovalItem) {
+			if laneW > 0 {
+				// The lane first (#221 design.md 5.2), only when an item has one.
+				indent += pad(laneTag(it.Lane), laneW) + "  "
+			}
 			s := fmt.Sprintf("%s%s  %s  %s  %s  %s", indent, readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
 				pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format("01/02 15:04"))
 			if it.GroupID != "" && it.Group != "" {
@@ -439,6 +456,9 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 	}
 	if c.PRNumber > 0 {
 		head += fmt.Sprintf("  PR #%d", c.PRNumber)
+	}
+	if a.Lane != "" {
+		head += "  " + tShowLane.F(l, a.Lane) // the change's lane (#221)
 	}
 	fmt.Fprintln(w, head)
 	fmt.Fprintln(w)

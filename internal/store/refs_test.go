@@ -103,8 +103,9 @@ func TestMigration22AddsChangeRefsAndKeepsTheChanges(t *testing.T) {
 	if got := rowsDump(t, s, `PRAGMA foreign_key_check`); got != "" {
 		t.Errorf("foreign_key_check: %q", got)
 	}
-	if r := refsOf(t, s, chg1); len(r) != 0 {
-		t.Errorf("refs = %+v", r)
+	// The refs are read without the change (a later migration's columns are not here).
+	if r, err := refsFor(ctx, s.db, []string{chg1}); err != nil || len(r) != 0 {
+		t.Errorf("refs = %+v, %v", r, err)
 	}
 }
 

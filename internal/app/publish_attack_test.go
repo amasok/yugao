@@ -143,13 +143,13 @@ func TestAttackHeldAfterOtherChanges(t *testing.T) {
 	}{
 		{"body", func(t *testing.T, f *pubFix) {
 			b := "承認のあとで変えた本文"
-			if _, err := f.review.UpdateDescription(context.Background(), pubMCP, f.change, nil, &b); err != nil {
+			if _, err := f.review.UpdateDescription(context.Background(), pubMCP, "", f.change, nil, &b); err != nil {
 				t.Fatal(err)
 			}
 		}, "本文"},
 		{"title", func(t *testing.T, f *pubFix) {
 			b := "承認のあとの題"
-			if _, err := f.review.UpdateDescription(context.Background(), pubMCP, f.change, &b, nil); err != nil {
+			if _, err := f.review.UpdateDescription(context.Background(), pubMCP, "", f.change, &b, nil); err != nil {
 				t.Fatal(err)
 			}
 		}, "題"},

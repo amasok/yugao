@@ -57,7 +57,7 @@ func TestProposeReviewForgedWritersAttack(t *testing.T) {
 	w, id, _ := drafted(t)
 	for _, by := range []actor.Actor{"", "AGENT:cli", "agent:", "agent:mcp:", "agent:mcp: x", "agent:mcp:x\x1b[2J", "agent:cli ",
 		"agent:other", "user:tui ", "user:other", "github:octocat", "user:web\x00"} {
-		if _, err := w.review.ProposeReview(ctx, by, id, ProposeReviewInput{Event: review.EventComment}); err == nil {
+		if _, err := w.review.ProposeReview(ctx, by, "", id, ProposeReviewInput{Event: review.EventComment}); err == nil {
 			t.Errorf("%q proposed", by)
 		}
 		if _, err := w.review.DiscardReviewProposal(ctx, by, id); err == nil {
@@ -87,7 +87,7 @@ func TestProposeReviewNoHeadAttack(t *testing.T) {
 	if err := w.exec(t, `UPDATE changes SET head_oid = '' WHERE id = ?`, id); err != nil {
 		t.Skipf("the table does not let a change without a head in: %v", err)
 	}
-	_, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment})
+	_, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment})
 	if !errors.Is(err, review.ErrProposalNoHead) {
 		t.Errorf("no head: %v", err)
 	}
@@ -338,7 +338,7 @@ func TestProposeReviewReasonAttack(t *testing.T) {
 		"tags":     "a\U000e0041\U000e007fb",
 		"newlines": "a\r\nb\vc\fd e\u0085f",
 	} {
-		if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment, Reason: reason}); err != nil {
+		if _, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment, Reason: reason}); err != nil {
 			t.Errorf("%s refused: %v", name, err)
 			continue
 		}
@@ -380,7 +380,7 @@ func TestProposeReviewReasonAttack(t *testing.T) {
 		{"truncated", "あ"[:2], false},
 		{"empty", "", true},
 	} {
-		_, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment, Reason: tc.reason})
+		_, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment, Reason: tc.reason})
 		var ie *InputError
 		switch {
 		case tc.ok && err != nil:
@@ -396,7 +396,7 @@ func TestProposeReviewReasonAttack(t *testing.T) {
 	}
 	// A refusal leaves the earlier proposal as it was.
 	w.propose(t, id, ProposeReviewInput{Event: review.EventRequestChanges, Reason: "keep"})
-	if _, err := w.review.ProposeReview(ctx, pubAgent, id, ProposeReviewInput{Event: review.EventComment, Reason: "a\x00"}); err == nil {
+	if _, err := w.review.ProposeReview(ctx, pubAgent, "", id, ProposeReviewInput{Event: review.EventComment, Reason: "a\x00"}); err == nil {
 		t.Fatal("NUL taken")
 	}
 	if p, ok := w.storedProposal(t, id); !ok || p.Event != review.EventRequestChanges || p.Reason != "keep" {
@@ -427,9 +427,10 @@ func TestProposeReviewConcurrentAttack(t *testing.T) {
 		wg.Add(3)
 		go func() {
 			defer wg.Done()
-			_, err := w.review.ProposeReview(ctx, actor.AgentMCP(fmt.Sprintf("a%d", i)), id, ProposeReviewInput{
+			_, err := w.review.ProposeReview(ctx, actor.AgentMCP(fmt.Sprintf("a%d", i)), "", id, ProposeReviewInput{
 				Event: []string{review.EventComment, review.EventRequestChanges}[i%2], SendMode: review.SendModePending,
 				Reason: fmt.Sprintf("r%d", i)})
+
 			errs <- err
 		}()
 		go func() {

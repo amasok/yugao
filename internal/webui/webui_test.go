@@ -92,7 +92,7 @@ func TestChangedScreens(t *testing.T) {
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
 	title := "別の題"
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	code, out := f.finish(b)
@@ -105,7 +105,7 @@ func TestChangedScreens(t *testing.T) {
 	// The list read, then the agent changes the title again: begin leaves it out.
 	id = f.approvable(readmodel.ScreenPublish)
 	title = "三つ目の題"
-	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, f.change, &title, nil); err != nil {
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, &title, nil); err != nil {
 		t.Fatal(err)
 	}
 	code, b = f.begin(id)

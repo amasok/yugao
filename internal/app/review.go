@@ -592,9 +592,12 @@ func (r *Review) TakeBack(ctx context.Context, by actor.Actor, changeRef string)
 
 // RequestReview gives the turn back to the user: the head is read again first (Refresh,
 // whose warnings it returns), then the round is closed with that head and the agent's
-// summary (spec: レビューを頼む).
-func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, message string) (review.Change, []string, error) {
+// summary (spec: レビューを頼む). A lane (#221; "" for none) is put on the change.
+func (r *Review) RequestReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef, message string) (review.Change, []string, error) {
 	if err := actor.Check(by, actor.OpRequestReview); err != nil {
+		return review.Change{}, nil, err
+	}
+	if err := checkLane(lane); err != nil {
 		return review.Change{}, nil, err
 	}
 	if err := review.ValidateMessage(message); err != nil {
@@ -648,7 +651,10 @@ func (r *Review) RequestReview(ctx context.Context, by actor.Actor, changeRef, m
 		if err := tx.UpdateChange(c); err != nil {
 			return err
 		}
-		return approvalQueued(tx, by, now, c.ID, turnApproval(c))
+		if err := approvalQueued(tx, by, lane, now, c.ID, turnApproval(c)); err != nil {
+			return err
+		}
+		return laneNow(tx, &c)
 	})
 	return c, warnings, err
 }
@@ -825,9 +831,13 @@ func (r *Review) dropPRRefs(ctx context.Context, number int) {
 
 var errNothingToDescribe = i18n.Errorf(tNothingToDescribe)
 
-// UpdateDescription sets a change's title and description (each only when given).
-func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRef string, title, body *string) (review.Change, error) {
+// UpdateDescription sets a change's title and description (each only when given). A lane
+// (#221; "" for none) is put on the change when it makes a proposal wait for approval.
+func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, title, body *string) (review.Change, error) {
 	if err := actor.Check(by, actor.OpUpdateDescription); err != nil {
+		return review.Change{}, err
+	}
+	if err := checkLane(lane); err != nil {
 		return review.Change{}, err
 	}
 	if title == nil && body == nil {
@@ -856,7 +866,10 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
-			return proposeEdit(tx, c, by, title, body, r.now())
+			if err := proposeEdit(tx, c, by, lane, title, body, r.now()); err != nil {
+				return err
+			}
+			return laneNow(tx, &c)
 		}
 		if err := c.UpdateDescription(title, body, r.now()); err != nil {
 			return err
@@ -869,7 +882,7 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, changeRe
 // proposeEdit puts the proposal of rewriting published change c's pull request's title
 // and body (design.md 3.2 の 1〜4), in tx: refused while an approved rewrite is being sent,
 // or before GitHub's title and body were copied; taken away when it changes nothing.
-func proposeEdit(tx Tx, c review.Change, by actor.Actor, title, body *string, now time.Time) error {
+func proposeEdit(tx Tx, c review.Change, by actor.Actor, lane review.Lane, title, body *string, now time.Time) error {
 	s, err := readOps(tx, c.ID)
 	if err != nil {
 		return err
@@ -905,7 +918,7 @@ func proposeEdit(tx Tx, c review.Change, by actor.Actor, title, body *string, no
 	if err := tx.PutPREdit(next); err != nil {
 		return err
 	}
-	return approvalQueued(tx, by, now, c.ID, review.EventEditPR)
+	return approvalQueued(tx, by, lane, now, c.ID, review.EventEditPR)
 }
 
 // DiscardEdit takes away the proposal of rewriting the change's pull request (design.md

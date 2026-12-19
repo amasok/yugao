@@ -39,7 +39,7 @@ func TestMemoAgentCannotTouch(t *testing.T) {
 		}
 	}
 	// It never goes: not in what to send, and sending sends nothing of it.
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "見ました"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "見ました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := f.prepareRespond(t)
@@ -70,7 +70,7 @@ func TestMemoSendPreviewIsTermSafe(t *testing.T) {
 	if _, _, err := w.review.DraftReplyAt(ctx, pubAgent, DraftAtInput{Change: id, Path: "b.go", Line: 1, Body: body}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました\x1b[2J‮"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました\x1b[2J‮"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)
@@ -102,7 +102,7 @@ func TestMemoOfUserIsNotRewrittenByAgent(t *testing.T) {
 	if _, _, err := w.review.DraftReplyAt(ctx, pubUser, DraftAtInput{Change: id, Path: "b.go", Line: 2, Body: "kept"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := w.review.RequestReview(ctx, pubAgent, id, "読みました"); err != nil {
+	if _, _, err := w.review.RequestReview(ctx, pubAgent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)

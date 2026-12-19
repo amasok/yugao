@@ -280,7 +280,7 @@ func acceptedFix(t *testing.T) (*sendFix, *fakeFixGit, review.Request, string) {
 	ctx := context.Background()
 	f, fg, req := fixAsked(t)
 	oid := finishFix(t, f, req)
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "直しました"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "直しました"); err != nil {
 		t.Fatalf("request review: %v", err)
 	}
 	if _, err := f.review.AcceptFix(ctx, respMCP, req.ID); err == nil {

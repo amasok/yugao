@@ -135,8 +135,8 @@ type TheirsConfirm struct {
 // StartTheirsOf is StartTheirs of a pull request the user picked from a list of expect's
 // (owner/name, the cross-repo view's registration, which the sandbox cannot write): the
 // repository this one is recorded as must be it, or nothing is read nor fetched.
-func (s *Sync) StartTheirsOf(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
-	return s.startTheirs(ctx, by, number, expect, confirm)
+func (s *Sync) StartTheirsOf(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, lane, number, expect, confirm)
 }
 
 // TheirsSettings are the settings of the repository's a fetch would give git with -c
@@ -173,14 +173,19 @@ func (s *Sync) FindTheirs(ctx context.Context, number int) (string, bool, error)
 // 章): read from GitHub (open, not the viewer's, of the repository), fetched (confirm:
 // the user's confirmation of the repository's settings, nil for none), and made a change
 // of role theirs with its link signed, then synced. An open change of the pull request is
-// returned as it is. An agent's start is counted with its syncs.
-func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
-	return s.startTheirs(ctx, by, number, "", confirm)
+// returned as it is (its lane not changed). An agent's start is counted with its syncs. A
+// lane (#221; "" for none) is put on the change made, or on the change of an agent's
+// proposal of linking one's own pull request.
+func (s *Sync) StartTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+	return s.startTheirs(ctx, by, lane, number, "", confirm)
 }
 
-func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
+func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane, number int, expect string, confirm *TheirsConfirm) (review.Change, readmodel.SyncResult, error) {
 	var res readmodel.SyncResult
 	if err := actor.Check(by, actor.OpStartReview); err != nil {
+		return review.Change{}, res, err
+	}
+	if err := checkLane(lane); err != nil {
 		return review.Change{}, res, err
 	}
 	if err := actor.Check(by, actor.OpSync); err != nil {
@@ -302,7 +307,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 			// The user's own pull request: an agent proposes to link a change to it, which
 			// the user approves (openspec/changes/archive/2026-12-15-link-own-pr design.md 3.1). Nothing is
 			// fetched.
-			c, err := s.proposeLink(ctx, by, m, read)
+			c, err := s.proposeLink(ctx, by, lane, m, read)
 			return c, res, err
 		case t.ViewerDidAuthor:
 			return review.Change{}, res, review.ErrOwnPR
@@ -375,7 +380,10 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, number int, expe
 			return err
 		}
 		// Made at the user's turn: its review's confirmation screen waits (design.md 2.1).
-		return approvalQueued(tx, by, now, c.ID, review.EventReviewPR)
+		if err := approvalQueued(tx, by, lane, now, c.ID, review.EventReviewPR); err != nil {
+			return err
+		}
+		return laneNow(tx, &c)
 	})
 	if errors.Is(err, errTheirsExists) {
 		return c, res, nil

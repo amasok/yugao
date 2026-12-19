@@ -366,6 +366,20 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 - It shares with asagao's list of approvals the top level (`schema_version`, `read_at`, `approvals`) and an item's `tool`, `scope`, `id`, `kind`, `summary`, `created_by`, `created_at`, `state` and `web_path`. The differences: asagao's `scope` is a workspace gid, yugao's is `owner/name`. There is nothing like asagao's `reason` (why it is held or failed); yugao gives `why_not` (why a screen does not open), and a held or failed change is listed as `awaiting_approval`, as the screen that approves it again. There is no `fingerprint` (a fingerprint before approval includes git's and GitHub's values, which are not known here).
 - `summary`, `created_by` and `why_not` have terminal control characters removed, but are not escaped for HTML. The titles of other people's PRs come from GitHub. Escape them in the outside screen when you put them in HTML.
 
+## `--lane` (the lane of an approval waiting)
+
+`--lane <lane>` is the lane (a mark) put on an approval waiting. The user can narrow the approvals waiting by lane in the TUI and the web. A lane starts with a letter or digit, then letters, digits and `-`, `_`, `.`, up to 64 characters.
+
+| Command | Behavior |
+|---|---|
+| `review request`, `review describe`, `review propose`, `approval group` | put the lane on the approvals they ask for. Without `--lane`, the environment variable `YUGAO_LANE`. Without either, the lane stays as it is |
+| `mcp` | the server's lane ([mcp.md](mcp.md#lanes---lane-lane)). Without `--lane`, `YUGAO_LANE` |
+| `approval list` | a filter: only the items and groups of that lane (`YUGAO_LANE` is not read). The items' `lane` in `--json` is always there (`""` for none). Without `--json`, the lines of items and groups with a lane start with `[lane]` |
+| `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
+| others | refuse `--lane` (exit code 2) and do not read `YUGAO_LANE` |
+
+A `--lane` or `YUGAO_LANE` not of the form is refused before anything is done (exit code 2). **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving.
+
 ## approval group (making a group of approvals)
 
 `yugao approval group --file <path|-> [--json]` groups 1 to 10 screens waiting for approval and attaches the reason you ask for them (the same as the MCP tool `group_approvals`; [mcp.md](mcp.md#groups-of-approvals-group_approvals)). It approves nothing: the user sees the group in the TUI's dashboard (4 awaiting approval) or in `yugao web`, may exclude items, and approves them together. The writer is `agent:cli`.
@@ -562,7 +576,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
+| 2 | `--lane` or `YUGAO_LANE` not of the form, or `--lane` given to a command that does not take it (nothing was done); `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
 | 3 | `review wait` timed out; `tui open` found no TUI running |
 | 4 | the TUI named by `yugao tui --name` runs already (the terminal was not taken) |
 

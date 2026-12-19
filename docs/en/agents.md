@@ -107,6 +107,19 @@ JSON
 - Read the state for sure from `get_approval`'s (`yugao approval show --json`'s) `approval_group`. `list_approvals`' `group_id` and `groups[]` are judged on the store only.
 - `get_approval`'s `rationale` is the visible form (`⟨U+202E⟩`). asagao's field of the same name gives the raw characters: that is where they differ.
 
+## Putting a lane
+
+A **lane** (a mark) on approvals waiting lets the user narrow them by lane in the TUI and the web. Use it when several sessions do separate work (one project each, for example).
+
+```sh
+claude mcp add yugao -- yugao mcp --lane prj-a     # every tool of this server asks in prj-a
+yugao review request --lane prj-a                  # the CLI takes --lane or YUGAO_LANE
+```
+
+- A lane starts with a letter or digit, then letters, digits and `-`, `_`, `.`, up to 64 characters. Any other form is refused and nothing is written.
+- The tools that ask for approval put it (`request_review`, `update_description`, `propose_review`, `start_review` with `pr`, `group_approvals`; on the CLI `review request|describe|propose` and `approval group`). Without one, the server's lane (`yugao mcp --lane`) is used; without that either, the lane stays as it is. Asking again in another lane moves it to that lane.
+- **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving (it is not part of the approval's fingerprint). A session can name another session's lane, so the user does not approve by lane.
+
 ## Permission settings (Claude Code)
 
 yugao's MCP tools only read and write the local store and never write to GitHub (the only ones that ask GitHub are the read-only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true`). To skip confirming every call, you may allow all the tools. In exchange, put the ways an agent could write to GitHub without going through yugao (`git push`, `gh`) and the ways to rewrite the store directly behind a confirmation, or deny them.

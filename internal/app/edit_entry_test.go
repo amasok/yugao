@@ -149,11 +149,11 @@ func TestApprovalListShowsTheRewrite(t *testing.T) {
 	if it.Kind != readmodel.ScreenEdit || !it.Opens || it.CreatedBy != "agent:mcp:x" || !it.CreatedAt.Equal(at) {
 		t.Errorf("item = %+v", it)
 	}
-	v1, err := l.ListAt(context.Background(), "", 1)
+	v1, err := l.ListAt(context.Background(), "", 1, "")
 	if err != nil || v1.SchemaVersion != 1 || len(v1.Approvals) != 0 || v1.Hidden != 1 {
 		t.Errorf("v1 = %+v, %v", v1, err)
 	}
-	if _, err := l.ListAt(context.Background(), "", 3); err == nil {
+	if _, err := l.ListAt(context.Background(), "", 3, ""); err == nil {
 		t.Error("version 3 is read")
 	}
 	cd.EditStaleBody = true

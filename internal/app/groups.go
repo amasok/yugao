@@ -64,10 +64,12 @@ func (r *Review) GroupApprovals(ctx context.Context, by actor.Actor, in GroupInp
 }
 
 // GroupInput is what an agent gives to make a group (design-store.md 3.1): 1 to
-// review.MaxGroupItems items and a reason ("" for none).
+// review.MaxGroupItems items and a reason ("" for none). Lane is the group's lane (#221;
+// "" for none), set when it is made and never changed: the items' changes keep theirs.
 type GroupInput struct {
 	Items  []review.GroupItemIn
 	Reason string
+	Lane   review.Lane
 }
 
 // groupField is the name of item i's field (from 0, as the agent's JSON counts).
@@ -103,6 +105,9 @@ func approvedMark(tx ReadTx, id review.ChangeID) (string, error) {
 func (g *Groups) Create(ctx context.Context, by actor.Actor, in GroupInput) (readmodel.GroupCreated, error) {
 	var out readmodel.GroupCreated
 	if err := actor.Check(by, actor.OpGroupApprovals); err != nil {
+		return out, err
+	}
+	if err := checkLane(in.Lane); err != nil {
 		return out, err
 	}
 	if len(in.Items) == 0 || len(in.Items) > review.MaxGroupItems {
@@ -219,12 +224,12 @@ func (g *Groups) Create(ctx context.Context, by actor.Actor, in GroupInput) (rea
 		if n >= review.MaxLiveGroups {
 			return review.ErrGroupFull
 		}
-		return tx.InsertGroup(review.Group{ID: gid, Reason: reason, CreatedBy: by, CreatedAt: now}, items)
+		return tx.InsertGroup(review.Group{ID: gid, Reason: reason, CreatedBy: by, CreatedAt: now, Lane: in.Lane}, items)
 	})
 	if err != nil {
 		return out, err
 	}
-	out = readmodel.GroupCreated{GroupID: string(gid), Items: []readmodel.GroupCreatedItem{}, ReasonKept: reason != "",
+	out = readmodel.GroupCreated{GroupID: string(gid), Lane: string(in.Lane), Items: []readmodel.GroupCreatedItem{}, ReasonKept: reason != "",
 		NextAction: termsafe.TextOf(tGroupNext.In(i18n.Default()))}
 	scope := ""
 	if g.scope != nil {
@@ -434,7 +439,7 @@ func (g *Groups) Screen(ctx context.Context, id string) (readmodel.GroupScreen, 
 			return err
 		}
 		in := readmodel.GroupScreenIn{ID: string(gr.ID), Rev: gr.Rev, CreatedBy: string(gr.CreatedBy),
-			CreatedAt: gr.CreatedAt, Reason: gr.Reason}
+			CreatedAt: gr.CreatedAt, Reason: gr.Reason, Lane: gr.Lane}
 		approvable, held := groupApprovable(items, states)
 		if !gr.Discarded() {
 			in.Approvable = approvable

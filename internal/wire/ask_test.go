@@ -161,7 +161,7 @@ func TestAskRange(t *testing.T) {
 	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := s.Review.RequestReview(ctx, agent, string(c.ID), "直しました"); err != nil {
+	if _, _, err := s.Review.RequestReview(ctx, agent, "", string(c.ID), "直しました"); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: string(c.ID), Range: rng}, Question: "q"}); !errors.Is(err, app.ErrAskHeadMoved) {

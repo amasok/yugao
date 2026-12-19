@@ -138,6 +138,16 @@ When you want several screens waiting for approval approved together (two replie
 - Read the group's state afterwards from `get_approval`'s screen's `approval_group` (`state`, `rationale`, `items`). `list_approvals` gives only the items' `group_id`, `group` and `has_rationale`, and per group the counts (`groups[]`, without the reason's text).
 - `get_approval`'s `rationale` is the visible form (`⟨U+202E⟩`). asagao's field of the same name gives the raw characters: that is where they differ.
 
+## Lanes (`--lane`, `lane`)
+
+`yugao mcp --lane <lane>` (or the environment variable `YUGAO_LANE`) sets the lane (a mark) this server puts on the approvals it asks for. The user can narrow the approvals waiting by lane in the TUI and the web.
+
+- A lane starts with a letter or digit, then letters, digits and `-`, `_`, `.`, up to 64 characters. A `--lane` or `YUGAO_LANE` not of the form stops the server from starting (exit code 2).
+- `start_review`, `request_review`, `update_description`, `propose_review` and `group_approvals` take an argument `lane`, used before the server's lane. One not of the form is refused as an error of `lane` before the tool does anything, and nothing is written.
+- A change asked for approval takes the lane the agent gave. With no `lane` and no server lane, its lane stays as it is. A group's lane is set when it is made and never changes; an item waiting in a group has the group's lane.
+- `list_approvals`'s `lane` is a filter: only the items and groups of that lane (the server's lane is not the default). Each item always has `lane` (`""` for none). A change's answer has `change.lane`, and `get_approval` has `lane` and `approval_group.lane`.
+- **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving.
+
 ## Other people's PRs
 
 Passing only `pr` (a number) to `start_review` starts a review of a PR someone else opened (it cannot be combined with `head`, `base`, `title` or `body`; if an open change already exists, that is returned).

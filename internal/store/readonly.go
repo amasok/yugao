@@ -110,7 +110,7 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 
 // crossColumns are the tables and columns CrossSummary reads.
 var crossColumns = map[string][]string{
-	"changes":     {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid"},
+	"changes":     {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane"},
 	"change_refs": {"change_id", "key", "value", "written_by"},
 	"threads":     {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by"},
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
@@ -195,19 +195,19 @@ func (r *ReadOnly) crossSummary(ctx context.Context, heads []string) (review.Cro
 
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("head_branch", "?1")+`, `+txt("base_branch", "?1")+`,
   `+txt("title", "?1")+`, `+txt("turn", "16")+`, CASE WHEN typeof(round) = 'integer' THEN round ELSE -1 END, `+txt("state", "16")+`,
-  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`
+  CASE WHEN typeof(pr_number) = 'integer' THEN pr_number ELSE 0 END, `+txt("updated_at", "64")+`, `+txt("lane", "128")+`
 FROM changes WHERE role = 'mine' AND state IN ('open', 'published') ORDER BY updated_at DESC LIMIT ?2`, maxCrossText, review.MaxCrossChanges+1)
 	if err != nil {
 		return out, err
 	}
 	for rows.Next() {
 		var c review.CrossChange
-		var updated string
-		if err := rows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated); err != nil {
+		var updated, lane string
+		if err := rows.Scan(&c.ID, &c.Head, &c.Base, &c.Title, &c.Turn, &c.Round, &c.State, &c.PRNumber, &updated, &lane); err != nil {
 			rows.Close()
 			return out, err
 		}
-		c.UpdatedAt = parseTime(updated)
+		c.UpdatedAt, c.Lane = parseTime(updated), review.LaneOf(lane)
 		c.Head, c.Base, c.Title = cutRunes(c.Head, maxCrossText), cutRunes(c.Base, maxCrossText), cutRunes(c.Title, maxCrossText)
 		out.Changes = append(out.Changes, c)
 	}
@@ -263,7 +263,7 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 	trows, err := tx.QueryContext(ctx, `SELECT CASE WHEN typeof(c.pr_number) = 'integer' THEN c.pr_number ELSE 0 END, `+txt("c.id", "64")+`,
   (SELECT count(*) FROM threads t WHERE t.change_id = c.id AND t.gh_awaiting = 1 AND t.hold <> 'hold'),
   `+txt("c.title", "?2")+`, `+txt("c.turn", "16")+`, `+txt("c.head_oid", "64")+`, `+txt("s.state", "16")+`, `+txt("s.head_oid", "64")+`,
-  `+txt("c.updated_at", "64")+`
+  `+txt("c.updated_at", "64")+`, `+txt("c.lane", "128")+`
 FROM changes c LEFT JOIN pr_snapshots s ON s.change_id = c.id
 WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LIMIT ?1`, review.MaxOpenTheirs, maxCrossText)
 	if err != nil {
@@ -274,12 +274,12 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		var id string
 		var awaiting int64
 		var t review.CrossTheirs
-		var updated string
-		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated); err != nil {
+		var updated, lane string
+		if err := trows.Scan(&n, &id, &awaiting, &t.Title, &t.Turn, &t.Head, &t.PRState, &t.PRHead, &updated, &lane); err != nil {
 			trows.Close()
 			return out, err
 		}
-		t.UpdatedAt = parseTime(updated)
+		t.UpdatedAt, t.Lane = parseTime(updated), review.LaneOf(lane)
 		t.Title = cutRunes(t.Title, maxCrossText)
 		// A number twice (a store whose unique index was dropped) keeps its first, the
 		// newest, as readmodel.TheirsOpenOf does.

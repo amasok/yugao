@@ -120,6 +120,8 @@ type Group struct {
 	Rev         int
 	DiscardedAt time.Time // zero while it is not discarded
 	DiscardedBy actor.Actor
+	// Lane is the group's lane (#221): set when it is made, never changed.
+	Lane Lane
 }
 
 // Discarded reports whether the user discarded the group.

@@ -87,7 +87,7 @@ func (w *theirsFixture) ref(t *testing.T, name string) string {
 
 func (w *theirsFixture) start(t *testing.T) review.Change {
 	t.Helper()
-	c, _, err := w.s.Sync.StartTheirs(ctx, user, 2, nil)
+	c, _, err := w.s.Sync.StartTheirs(ctx, user, "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -143,7 +143,7 @@ func TestStartTheirsRefusesTheViewersOwnPR(t *testing.T) {
 	w := newTheirs(t)
 	w.pulls.Add(fakegithub.PR{Number: 3, Head: "mine", Base: "main", Title: "mine"})
 	w.pulls.EditReview(3, func(r *fakegithub.ReviewData) { r.HeadOID, r.BaseOID = w.head, w.repo.OID("main") })
-	if _, _, err := w.s.Sync.StartTheirs(ctx, user, 3, nil); !errors.Is(err, review.ErrOwnPR) {
+	if _, _, err := w.s.Sync.StartTheirs(ctx, user, "", 3, nil); !errors.Is(err, review.ErrOwnPR) {
 		t.Fatalf("own PR = %v", err)
 	}
 	if w.ref(t, "refs/yugao/pr/3/head") != "" {
@@ -210,7 +210,7 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 	}
 	w.register(t, "octo/hello")
 	m := w.openMCP(t)
-	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, nil)
+	c, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +218,7 @@ func TestMCPStartsTheirsAndTheCLIDoesNot(t *testing.T) {
 		t.Errorf("change = %+v", c)
 	}
 	// A confirmation is the user's only.
-	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), 2, &app.TheirsConfirm{}); err == nil {
+	if _, _, err := m.Sync.StartTheirs(ctx, actor.AgentMCP("claude"), "", 2, &app.TheirsConfirm{}); err == nil {
 		t.Error("an agent's confirmation was taken")
 	}
 	noMutation(t, w.fake)

@@ -473,7 +473,7 @@ func TestAttackRespondTeamOnlyProposalOpens(t *testing.T) {
 	if _, err := f.review.ProposeReviewers(ctx, pubAgent, f.change, []string{"octo/core"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "お願いします"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "お願いします"); err != nil {
 		t.Fatal(err)
 	}
 	pv, err := f.publish.PrepareRespond(ctx, pubUser, f.change, false)
@@ -613,7 +613,7 @@ func TestAttackRespondAgainAfterPublishRequestFailed(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.hub.refuseRequests("")
-	if _, _, err := f.review.RequestReview(ctx, respMCP, f.change, "お願いします"); err != nil {
+	if _, _, err := f.review.RequestReview(ctx, respMCP, "", f.change, "お願いします"); err != nil {
 		t.Fatal(err)
 	}
 	pv, err := f.publish.PrepareRespond(ctx, pubUser, f.change, true)

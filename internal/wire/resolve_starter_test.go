@@ -21,7 +21,7 @@ func othersReply(t *testing.T) (*pubFixture, readmodel.Thread) {
 	if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, "2 にしました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, _, err := f.s.Review.RequestReview(ctx, mcp, f.change, "返信を書きました"); err != nil {
+	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "返信を書きました"); err != nil {
 		t.Fatalf("request: %v", err)
 	}
 	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {

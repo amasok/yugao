@@ -166,7 +166,7 @@ func screenGroups(ctx context.Context, tx ReadTx, git GroupGit, c review.Change,
 			return err
 		}
 		out := readmodel.ApprovalScreenGroupIn{ID: string(g.ID), Label: mine.Label, CreatedBy: string(g.CreatedBy),
-			CreatedAt: g.CreatedAt, Reason: g.Reason}
+			CreatedAt: g.CreatedAt, Reason: g.Reason, Lane: g.Lane}
 		for _, it := range items {
 			var st review.GroupItemState
 			if it.Change == c.ID && it.Kind == in.Kind {

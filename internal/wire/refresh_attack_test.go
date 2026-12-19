@@ -92,7 +92,7 @@ func TestAttackRefreshConcurrent(t *testing.T) {
 		}
 		run(func() { s1.Review.Refresh(ctx, agent, string(c.ID)) })
 		run(func() { s2.Review.Refresh(ctx, agent, string(c.ID)) })
-		run(func() { s2.Review.RequestReview(ctx, agent, string(c.ID), "x") })
+		run(func() { s2.Review.RequestReview(ctx, agent, "", string(c.ID), "x") })
 		run(func() {
 			// the line of "changed 42" as the file is now
 			n := 0

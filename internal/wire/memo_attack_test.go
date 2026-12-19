@@ -50,7 +50,7 @@ func TestWebApproveSettlesDraftsToMemos(t *testing.T) {
 	w, id := threeLines(t)
 	webCreds(w.s.Publish, &memCreds{counts: map[string]uint32{}})
 	one, two := userDrafts(t, w, id)
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, id, "もう一度"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", id, "もう一度"); err != nil {
 		t.Fatal(err)
 	}
 	for _, th := range []string{one, two} {
@@ -98,7 +98,7 @@ func TestWebApproveRefusedLeavesDrafts(t *testing.T) {
 	w, id := threeLines(t)
 	webCreds(w.s.Publish, &memCreds{counts: map[string]uint32{}})
 	one, two := userDrafts(t, w, id)
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, id, "もう一度"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", id, "もう一度"); err != nil {
 		t.Fatal(err)
 	}
 	picks := pickWith(t, app.WebPick{What: app.PickItem, Key: "line:" + two, On: false})

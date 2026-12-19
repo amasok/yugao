@@ -15,14 +15,14 @@ import (
 var approvalColumns = map[string][]string{
 	"repo_meta": {"id", "owner", "name"},
 	"changes": {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at", "head_branch",
-		"base_branch"},
+		"base_branch", "lane"},
 	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
 	"outbox":       {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at"},
 	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
 	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
 	"link_proposals": {"change_id", "repo", "pr_number", "head_branch", "base_branch", "proposed_by", "proposed_at",
 		"approved_at"},
-	"approval_groups": {"id", "reason", "created_by", "created_at", "discarded_at"},
+	"approval_groups": {"id", "reason", "created_by", "created_at", "discarded_at", "lane"},
 	"approval_group_items": {"group_id", "n", "change_id", "kind", "head_oid", "label", "excluded_at", "approved_at",
 		"approval_id"},
 }
@@ -93,7 +93,7 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
   ifnull((SELECT substr(CAST(r.handed_off_at AS TEXT), 1, 64) FROM rounds r
     WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed,
   p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`,
-  `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`
+  `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`, `+txt("c.lane", "128")+`
 FROM changes c LEFT JOIN pr_snapshots p ON p.change_id = c.id
 WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
 ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` END, c.id LIMIT ?2`, maxCrossText, max+1)
@@ -102,12 +102,13 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	}
 	for rows.Next() {
 		var c review.ApprovalCandidate
-		var created, handed, synced string
+		var created, handed, synced, lane string
 		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed,
-			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch); err != nil {
+			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch, &lane); err != nil {
 			rows.Close()
 			return out, err
 		}
+		c.Lane = review.LaneOf(lane)
 		if !review.ValidID(review.PrefixChange, c.ID) {
 			rows.Close()
 			return out, ErrShape
@@ -170,7 +171,7 @@ const listedGroup = `g.discarded_at IS NULL AND EXISTS (SELECT 1 FROM approval_g
 // or label is not of its form); the texts are cut in the SQL.
 func approvalGroups(ctx context.Context, tx *sql.Tx, out *review.ApprovalCandidates) error {
 	rows, err := tx.QueryContext(ctx, `SELECT `+txt("g.id", "64")+`, `+txt("g.reason", strconv.Itoa(review.MaxStoredReason))+`,
-  `+txt("g.created_by", "256")+`, `+txt("g.created_at", "64")+`
+  `+txt("g.created_by", "256")+`, `+txt("g.created_at", "64")+`, `+txt("g.lane", "128")+`
 FROM approval_groups g WHERE `+listedGroup+`
 ORDER BY g.created_at DESC, g.id DESC LIMIT ?`, review.MaxLiveGroups+1)
 	if err != nil {
@@ -180,11 +181,12 @@ ORDER BY g.created_at DESC, g.id DESC LIMIT ?`, review.MaxLiveGroups+1)
 	n := 0
 	for rows.Next() {
 		var g review.ApprovalGroupCandidate
-		var created string
-		if err := rows.Scan(&g.ID, &g.Reason, &g.CreatedBy, &created); err != nil {
+		var created, lane string
+		if err := rows.Scan(&g.ID, &g.Reason, &g.CreatedBy, &created, &lane); err != nil {
 			rows.Close()
 			return err
 		}
+		g.Lane = review.LaneOf(lane)
 		n++
 		// The writer is an agent's (design.md 3 章): a row past the CHECK naming the user or
 		// anyone else is not a group.

@@ -364,6 +364,20 @@ sequenceDiagram
 - asagao の承認待ちの一覧とは、外側 (`schema_version`・`read_at`・`approvals`) と 1 件の `tool`・`scope`・`id`・`kind`・`summary`・`created_by`・`created_at`・`state`・`web_path` をそろえています。違うのは次のところです: asagao の `scope` はワークスペースの gid、yugao は `owner/name`。asagao の `reason` (保留・失敗のわけ) にあたるものは無く、yugao は `why_not` (画面が開かないわけ) を出し、保留・失敗の変更は承認し直す画面として `awaiting_approval` で出ます。`fingerprint` はありません (承認の前の画面の指紋は git と GitHub の値を含み、ここでは決まらないため)。
 - `summary`・`created_by`・`why_not` は端末の制御文字を取り除いていますが、HTML 向けのエスケープはしていません。ほかの人の PR の題は GitHub から来た文です。HTML に出すときのエスケープは、外の画面で行ってください。
 
+## `--lane` (承認待ちのレーン)
+
+`--lane <レーン>` は、承認待ちに付けるレーン (目印) です。ユーザーは TUI と web で承認待ちをレーンで絞れます。形は英数字で始まり、英数字と `-`・`_`・`.` の 64 字までです。
+
+| コマンド | 振る舞い |
+|---|---|
+| `review request`・`review describe`・`review propose`・`approval group` | 頼む承認待ちにレーンを付ける。`--lane` が無ければ環境変数 `YUGAO_LANE`。どちらも無ければ今のレーンのまま |
+| `mcp` | サーバーのレーン ([mcp.md](mcp.md#レーン---lanelane))。`--lane` が無ければ `YUGAO_LANE` |
+| `approval list` | そのレーンの件と組だけを出す絞り (`YUGAO_LANE` は読まない)。`--json` の件の `lane` はいつも出る (無ければ `""`)。`--json` なしでは、レーンのある件と組の行の頭に `[レーン]` を出す |
+| `approval show` | `--lane` は無い。変更のレーンを見出しの `レーン <レーン>` と `--json` の `lane` に出す |
+| ほか | `--lane` を断る (終了コード 2)。`YUGAO_LANE` は読まない |
+
+違う形の `--lane`・`YUGAO_LANE` は、何もしないで断ります (終了コード 2)。**レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません。
+
 ## approval group (承認の組を作る)
 
 `yugao approval group --file <path|-> [--json]` は、承認待ちの画面を 1〜10 件まとめて 1 つの組にし、承認してほしい理由を付けます (MCP の `group_approvals` と同じ。[mcp.md](mcp.md#承認の組-group_approvals))。承認はしません。人が TUI のダッシュボード (4 承認待ち) か `yugao web` で組を見て、件を外したり、まとめて承認したりします。書き手は `agent:cli` です。
@@ -560,7 +574,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | できた |
 | 1 | できなかった (メッセージに、わけとすることが出ます) |
-| 2 | `review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
+| 2 | `--lane`・`YUGAO_LANE` の形の誤り、`--lane` を持たないコマンドの `--lane` (何もしていない)。`review refs` の引数の誤り (何も書いていない)。`approval group` の入力の形の誤り (何も書いていない)。`yugao web` を起動できなかった (設定で無効・鍵がない・承認の鍵が使えない など)。`status` の `--repo`・`--author`、`approval list` の `--repo` を断った (何も読んでいない)。`events` の `--jsonl` が無い・`--since` の形が違う・`--follow` なしの `--reviews`・範囲の外の `--interval` (何も読んでいない)。`repos` の引数の誤り・登録に無い・あいまい・端末でない (何も変えていない)。`tui` の開く先の形の誤り・`--approvals` と開く先を一緒に使った・リポジトリの外で `<owner/name>:` の無い `<変更>`・`--name` の形の誤り (TUI を開いていない)。`tui open` の TUI の断り・形の誤り・名前の TUI が答えない |
 | 3 | `review wait` の時間切れ。`tui open` の TUI が動いていない |
 | 4 | `yugao tui --name` の名前の TUI がもう動いている (端末を取っていない) |
 

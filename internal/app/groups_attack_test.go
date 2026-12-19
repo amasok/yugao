@@ -140,7 +140,7 @@ func TestAttackGroupDigestRespond(t *testing.T) {
 	// The accepted fix.
 	f2, _, req2 := fixAsked(t)
 	finishFix(t, f2, req2)
-	if _, _, err := f2.review.RequestReview(ctx, respMCP, f2.change, "done"); err != nil {
+	if _, _, err := f2.review.RequestReview(ctx, respMCP, "", f2.change, "done"); err != nil {
 		t.Fatal(err)
 	}
 	before := f2.digest(t, readmodel.ScreenRespond)
@@ -312,12 +312,12 @@ func TestAttackGroupDigestPublishEditMaterials(t *testing.T) {
 	ctx := context.Background()
 	f.digestSteps(t, readmodel.ScreenPublish, map[string]func(){
 		"title": func() {
-			if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, ptr("T2"), nil); err != nil {
+			if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, ptr("T2"), nil); err != nil {
 				t.Fatal(err)
 			}
 		},
 		"body": func() {
-			if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, nil, ptr("B2")); err != nil {
+			if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, nil, ptr("B2")); err != nil {
 				t.Fatal(err)
 			}
 		},
@@ -329,18 +329,18 @@ func TestAttackGroupDigestPublishEditMaterials(t *testing.T) {
 	}, []string{"title", "body", "reviewers"}, true)
 	// A body that differs in one rune, and one that is only moved between title and body.
 	a := f.digest(t, readmodel.ScreenPublish)
-	if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, ptr("T2"), ptr("B3")); err != nil {
+	if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, ptr("T2"), ptr("B3")); err != nil {
 		t.Fatal(err)
 	}
 	if f.digest(t, readmodel.ScreenPublish) == a {
 		t.Errorf("one rune of the body did not change the digest")
 	}
 	// A title that ends in what the body begins with is not the same as the two moved.
-	if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, ptr("ab"), ptr("c")); err != nil {
+	if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, ptr("ab"), ptr("c")); err != nil {
 		t.Fatal(err)
 	}
 	x := f.digest(t, readmodel.ScreenPublish)
-	if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, ptr("a"), ptr("bc")); err != nil {
+	if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, ptr("a"), ptr("bc")); err != nil {
 		t.Fatal(err)
 	}
 	if f.digest(t, readmodel.ScreenPublish) == x {

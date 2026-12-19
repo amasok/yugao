@@ -596,6 +596,7 @@ var serialTests = map[string]map[string]string{
 		"TestMigration21AddsEvents":                         storeMigrations,
 		"TestMigration22AddsChangeRefsAndKeepsTheChanges":   storeMigrations,
 		"TestMigration23AddsGroups":                         storeMigrations,
+		"TestMigration24AddsTheLanes":                       storeMigrations,
 		"TestApprovalCandidatesRefusesTheStoreBeforeGroups": storeMigrations,
 		// Opens at once, each waiting for the others' migration within busyTimeout (5 s):
 		// with the package's other tests at once, they fail as busy (-race -count=2).

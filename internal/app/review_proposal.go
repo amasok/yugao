@@ -24,8 +24,12 @@ type ProposeReviewInput struct{ Event, SendMode, Reason, Body, Request string }
 // ProposeReview puts by's proposal on the change, replacing the one it had: only what is
 // given is in it. Any turn; refused on a closed change and on one's own pull request. With
 // only a body, the proposal returned is none: only its ChangeID is set (ProposedBy is "").
-func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error) {
+// A lane (#221; "" for none) is put on the change.
+func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, lane review.Lane, changeRef string, in ProposeReviewInput) (review.ReviewProposal, error) {
 	if err := actor.Check(by, actor.OpProposeReview); err != nil {
+		return review.ReviewProposal{}, err
+	}
+	if err := checkLane(lane); err != nil {
 		return review.ReviewProposal{}, err
 	}
 	id, err := r.changeID(ctx, changeRef)
@@ -47,7 +51,7 @@ func (r *Review) ProposeReview(ctx context.Context, by actor.Actor, changeRef st
 		if err != nil {
 			return err
 		}
-		if err := approvalQueued(tx, by, r.now(), id, review.EventReviewPR); err != nil {
+		if err := approvalQueued(tx, by, lane, r.now(), id, review.EventReviewPR); err != nil {
 			return err
 		}
 		if in.Body == "" || in.Event != "" || in.SendMode != "" || in.Reason != "" {

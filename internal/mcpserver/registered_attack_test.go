@@ -95,7 +95,7 @@ func mcpBareSetup(t *testing.T, form int) (*gitfixture.Bare, *fakegithub.Server,
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, _, err := sTUI.Sync.StartTheirs(context.Background(), "user:tui", 2, nil); err != nil {
+	if _, _, err := sTUI.Sync.StartTheirs(context.Background(), "user:tui", "", 2, nil); err != nil {
 		t.Fatalf("TUI StartTheirs = %v", err)
 	}
 	if err := sTUI.Review.Close(context.Background(), "user:tui", "pr:2"); err != nil {

@@ -126,7 +126,7 @@ func TestApprovalShowManyDraftsInTheStore(t *testing.T) {
 	if _, _, err := w.s.Review.DraftReplyAt(ctx, agent, app.DraftAtInput{Change: string(ch.ID), Path: "b.go", Line: 1, Body: body}); !errors.Is(err, review.ErrTooManyLineDrafts) {
 		t.Fatalf("the %dth draft = %v, want ErrTooManyLineDrafts", review.MaxLineDrafts+1, err)
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, string(ch.ID), "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", string(ch.ID), "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, string(ch.ID))

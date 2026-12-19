@@ -49,7 +49,7 @@ func preparedLines(t *testing.T, w *theirsFixture, id string, n int) readmodel.R
 			t.Fatalf("draft %d: %v", i, err)
 		}
 	}
-	if _, _, err := w.s.Review.RequestReview(ctx, agent, id, "読みました"); err != nil {
+	if _, _, err := w.s.Review.RequestReview(ctx, agent, "", id, "読みました"); err != nil {
 		t.Fatal(err)
 	}
 	pv := w.prepareReview(t, id)

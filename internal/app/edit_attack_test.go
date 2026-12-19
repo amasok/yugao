@@ -398,7 +398,7 @@ func TestAttackEditWriters(t *testing.T) {
 		f.proposeAdding(t, pubUser, "mine")
 		title := "agent's title"
 		for _, by := range []actor.Actor{pubAgent, pubMCP} {
-			if _, err := f.review.UpdateDescription(ctx, by, f.change, &title, nil); !errors.Is(err, review.ErrEditByUser) {
+			if _, err := f.review.UpdateDescription(ctx, by, "", f.change, &title, nil); !errors.Is(err, review.ErrEditByUser) {
 				t.Errorf("%s replaced: %v", by, err)
 			}
 			if err := f.review.DiscardEdit(ctx, by, f.change); !errors.Is(err, review.ErrEditByUser) {
@@ -451,7 +451,7 @@ func TestAttackEditWriters(t *testing.T) {
 		t.Parallel()
 		f := newSendFix(t)
 		title := "Better"
-		if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, &title, nil); err != nil {
+		if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, &title, nil); err != nil {
 			t.Fatal(err)
 		}
 		if f.proposals(t) != "0" || f.query1(t, `SELECT title FROM changes`) != title {
@@ -472,14 +472,14 @@ func TestAttackEditWriters(t *testing.T) {
 			t.Errorf("a forged marker is in the after: %q", pv.AfterBody.String())
 		}
 		for _, bad := range []string{"a ‮ b", "a \x1b[31m b", "a \u0085 b", "a \U000e0041 b", "a \r b"} {
-			if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, nil, &bad); err == nil {
+			if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, nil, &bad); err == nil {
 				// A proposal accepted must at least be shown by the screen.
 				if _, err := f.publish.PrepareEdit(ctx, pubUser, f.change); err != nil {
 					t.Errorf("%q accepted but its screen does not open: %v", bad, err)
 				}
 			}
 			bad := bad
-			if _, err := f.review.UpdateDescription(ctx, pubAgent, f.change, &bad, nil); err == nil {
+			if _, err := f.review.UpdateDescription(ctx, pubAgent, "", f.change, &bad, nil); err == nil {
 				t.Errorf("title %q accepted", bad)
 			}
 		}

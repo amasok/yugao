@@ -501,7 +501,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 				body := strings.Repeat("x", tc.bodyLen)
 				inEnglish(t)
 				fEn := newPubFixture(t)
-				if _, err := fEn.s.Review.UpdateDescription(ctx, user, fEn.change, nil, &body); err != nil {
+				if _, err := fEn.s.Review.UpdateDescription(ctx, user, "", fEn.change, nil, &body); err != nil {
 					t.Fatal(err)
 				}
 				writeTask(t, fEn.repo.Dir, `{"task": "111"}`)
@@ -539,7 +539,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 			if _, err := f.s.Review.DraftReply(ctx, mcp, line.ID, draft); err != nil {
 				t.Fatalf("draft (%d): %v", draftLen, err)
 			}
-			if _, _, err := f.s.Review.RequestReview(ctx, mcp, f.change, "done"); err != nil {
+			if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "done"); err != nil {
 				t.Fatal(err)
 			}
 			if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {

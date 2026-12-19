@@ -21,6 +21,7 @@ import (
 
 type StartReviewInput struct {
 	RepoArg
+	LaneArg
 	Head  string `json:"head,omitempty" jsonschema:"レビューするブランチ (既定は起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチ)"`
 	Base  string `json:"base,omitempty" jsonschema:"base のブランチ (既定はリポジトリの既定のブランチ)"`
 	Title string `json:"title,omitempty" jsonschema:"題 (1 行・256 字まで。pr のときは渡さない)"`
@@ -33,6 +34,26 @@ type StartReviewInput struct {
 // only when [mcp] repos is not empty (addTool).
 type RepoArg struct {
 	Repo string `json:"repo,omitempty" jsonschema:"利用者が許したリポジトリの owner/name (list_repos で見る)。渡すと、そのリポジトリの中身 (コメント・差分・PR の題) を読む。省くとサーバーを起動したリポジトリ"`
+}
+
+// LaneArg is the lane put on what a tool makes wait for the user's approval (#221,
+// openspec/changes/approval-lane design.md 3.2): only the tools that may make one wait
+// have it, never the reading ones. Left out, the server's (yugao mcp --lane). Checked
+// before the face is opened; a mark only, never in what is approved.
+type LaneArg struct {
+	Lane string `json:"lane,omitempty" jsonschema:"承認待ちに付ける目印 (英数字で始まり、英数字と - _ . の 64 字まで)。省くと yugao mcp --lane。利用者の TUI と web の絞りにだけ使い、承認には効かない。確かめていない目印"`
+}
+
+// lane is the lane of a call: the argument's, checked (an argument error naming lane, for
+// any tool, whether or not the call makes anything wait), else the server's.
+func (s *Server) lane(a LaneArg) (review.Lane, error) {
+	if a.Lane == "" {
+		return s.Lane, nil
+	}
+	if !review.ValidLane(a.Lane) {
+		return "", &app.InputError{Field: "lane", Err: review.ErrBadLane}
+	}
+	return review.Lane(a.Lane), nil
 }
 
 type ChangeInput struct {
@@ -89,6 +110,7 @@ type MarkAddressedInput struct {
 
 type RequestReviewInput struct {
 	RepoArg
+	LaneArg
 	Change  string `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)"`
 	Message string `json:"message,omitempty" jsonschema:"直したことのまとめ"`
 }
@@ -119,6 +141,7 @@ var errThreadAndPlace = errors.New("thread と位置 (path・line) は一緒に�
 
 type UpdateDescriptionInput struct {
 	RepoArg
+	LaneArg
 	Change string  `json:"change,omitempty" jsonschema:"変更の id (start_review が返したもの) かブランチの名前。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更 (PR を出したものを含む)"`
 	Title  *string `json:"title,omitempty" jsonschema:"新しい題 (1 行・256 字まで)"`
 	Body   *string `json:"body,omitempty" jsonschema:"新しい説明 (Markdown)"`
@@ -146,6 +169,7 @@ type ProposeReviewersInput struct {
 // away and is not given with the others. It takes no writer.
 type ProposeReviewInput struct {
 	RepoArg
+	LaneArg
 	Change   string `json:"change,omitempty" jsonschema:"変更の id・pr:<番号> (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更"`
 	Event    string `json:"event,omitempty" jsonschema:"レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)"`
 	SendMode string `json:"send_mode,omitempty" jsonschema:"送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る"`
@@ -247,6 +271,7 @@ type GroupItemInput struct {
 // item's branch and the others are read in its store.
 type GroupApprovalsInput struct {
 	RepoArg
+	LaneArg
 	Items  []GroupItemInput `json:"items" jsonschema:"組にする承認待ちの画面 (1〜10 件。同じ変更は 1 回だけ)"`
 	Reason string           `json:"reason,omitempty" jsonschema:"承認してほしい理由 (500 文字・20 行まで。制御文字は断る。計画そのものの承認ではない)。省いてもよい"`
 }
@@ -276,7 +301,8 @@ func ToolNamesFor(enabled bool) []string {
 // and the repository the user allowed (repo). It takes no path or folder.
 type ListApprovalsInput struct {
 	RepoArg
-	SchemaVersion *int `json:"schema_version,omitempty" jsonschema:"出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える"`
+	SchemaVersion *int   `json:"schema_version,omitempty" jsonschema:"出力の形の版 (1 か 2。省くと 2)。1 では edit_pr の件を出さず hidden に数える"`
+	Lane          string `json:"lane,omitempty" jsonschema:"レーンで絞る (完全一致。組で待っている件は組のレーン)。省くと全部 (yugao mcp --lane を既定にしない)。repos[].approvals は絞る前の数"`
 }
 
 // ApprovalInput is get_approval's input: the change only (openspec/changes/archive/2026-12-07-approval-show
@@ -471,6 +497,10 @@ var errNoApprovalList = errors.New("このサーバーでは承認待ちの一�
 // listApprovals is the server's repository's approvals, read only: no write is counted
 // (approval-list design.md 1 章). The list cuts itself to what fits (readmodel.ApprovalListOf).
 func (s *Server) listApprovals(ctx context.Context, _ actor.Actor, in ListApprovalsInput) (readmodel.ApprovalList, error) {
+	// The lane narrows (the server's lane is no default: an agent sees the others' too).
+	if in.Lane != "" && !review.ValidLane(in.Lane) {
+		return readmodel.ApprovalList{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
+	}
 	f, err := s.readFace(ctx, in.Repo)
 	if err != nil {
 		return readmodel.ApprovalList{}, err
@@ -478,7 +508,7 @@ func (s *Server) listApprovals(ctx context.Context, _ actor.Actor, in ListApprov
 	if f.ApprovalList == nil {
 		return readmodel.ApprovalList{}, errNoApprovalList
 	}
-	return f.ApprovalList.ListAt(ctx, "", versionOf(in.SchemaVersion))
+	return f.ApprovalList.ListAt(ctx, "", versionOf(in.SchemaVersion), review.Lane(in.Lane))
 }
 
 func (s *Server) getApproval(ctx context.Context, _ actor.Actor, in ApprovalInput) (readmodel.Approval, error) {
@@ -546,18 +576,22 @@ func (s *Server) groupApprovals(ctx context.Context, by actor.Actor, in GroupApp
 	if len(in.Items) == 0 || len(in.Items) > review.MaxGroupItems {
 		return readmodel.GroupCreated{}, &app.InputError{Field: "items", Err: review.ErrGroupTooMany}
 	}
+	lane, err := s.lane(in.LaneArg)
+	if err != nil {
+		return readmodel.GroupCreated{}, err
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Items[0].Change}, true)
 	if err != nil {
 		return readmodel.GroupCreated{}, err
 	}
 	defer release()
-	return f.Agent.Review.GroupApprovals(ctx, by, groupInputOf(in.Items, in.Reason))
+	return f.Agent.Review.GroupApprovals(ctx, by, groupInputOf(in.Items, in.Reason, lane))
 }
 
-// groupInputOf is the use case's input of items and reason (design-store.md 3.1; `yugao
-// approval group` reads the same JSON).
-func groupInputOf(items []GroupItemInput, reason string) app.GroupInput {
-	out := app.GroupInput{Items: make([]review.GroupItemIn, len(items)), Reason: reason}
+// groupInputOf is the use case's input of items, reason and lane (design-store.md 3.1;
+// `yugao approval group` reads the same JSON).
+func groupInputOf(items []GroupItemInput, reason string, lane review.Lane) app.GroupInput {
+	out := app.GroupInput{Items: make([]review.GroupItemIn, len(items)), Reason: reason, Lane: lane}
 	for i, it := range items {
 		out.Items[i] = review.GroupItemIn{Change: it.Change, Kind: it.Kind, Label: it.Group}
 	}
@@ -569,6 +603,10 @@ func groupInputOf(items []GroupItemInput, reason string) app.GroupInput {
 func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeReviewInput) (readmodel.ReviewProposalResult, error) {
 	if in.Discard && (in.Event != "" || in.SendMode != "" || in.Reason != "" || in.Body != "" || in.Request != "") {
 		return readmodel.ReviewProposalResult{}, &app.InputError{Field: "discard", Err: errDiscardWithProposal}
+	}
+	lane, err := s.lane(in.LaneArg)
+	if err != nil {
+		return readmodel.ReviewProposalResult{}, err
 	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
 	if err != nil {
@@ -582,8 +620,9 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 		}
 		return readmodel.ReviewProposalDiscarded(string(id)), nil
 	}
-	p, err := f.Agent.Review.ProposeReview(ctx, by, in.Change,
+	p, err := f.Agent.Review.ProposeReview(ctx, by, lane, in.Change,
 		app.ProposeReviewInput{Event: in.Event, SendMode: in.SendMode, Reason: in.Reason, Body: in.Body, Request: in.Request})
+
 	if err != nil {
 		return readmodel.ReviewProposalResult{}, err
 	}
@@ -792,6 +831,12 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 	case in.PR != 0 && !review.ValidPRNumber(in.PR):
 		return readmodel.ChangeResult{}, &app.InputError{Field: "pr", Err: review.ErrBadPRNumber}
 	}
+	// Checked whether or not the call makes anything wait (a start of one's own branch
+	// makes none).
+	lane, err := s.lane(in.LaneArg)
+	if err != nil {
+		return readmodel.ChangeResult{}, err
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Head: in.Head, PR: in.PR}, true)
 	if err != nil {
 		return readmodel.ChangeResult{}, err
@@ -803,7 +848,7 @@ func (s *Server) startReview(ctx context.Context, by actor.Actor, in StartReview
 		if f.Agent.Sync == nil {
 			return readmodel.ChangeResult{}, errNoSync
 		}
-		c, _, err = f.Agent.Sync.StartTheirs(ctx, by, in.PR, nil)
+		c, _, err = f.Agent.Sync.StartTheirs(ctx, by, lane, in.PR, nil)
 	} else {
 		c, err = f.Agent.Review.StartReview(ctx, by, app.StartInput{Head: in.Head, Base: in.Base, Title: in.Title, Body: in.Body})
 	}
@@ -892,12 +937,16 @@ func (s *Server) markAddressed(ctx context.Context, by actor.Actor, in MarkAddre
 }
 
 func (s *Server) requestReview(ctx context.Context, by actor.Actor, in RequestReviewInput) (readmodel.RequestResult, error) {
+	lane, err := s.lane(in.LaneArg)
+	if err != nil {
+		return readmodel.RequestResult{}, err
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
 	if err != nil {
 		return readmodel.RequestResult{}, err
 	}
 	defer release()
-	c, warnings, err := f.Agent.Review.RequestReview(ctx, by, in.Change, in.Message)
+	c, warnings, err := f.Agent.Review.RequestReview(ctx, by, lane, in.Change, in.Message)
 	if err != nil {
 		return readmodel.RequestResult{}, err
 	}
@@ -960,6 +1009,10 @@ func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in Updat
 	if in.Discard && (in.Title != nil || in.Body != nil) {
 		return readmodel.DescribeResult{}, &app.InputError{Field: "discard", Err: errDiscardWithText}
 	}
+	lane, err := s.lane(in.LaneArg)
+	if err != nil {
+		return readmodel.DescribeResult{}, err
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
 	if err != nil {
 		return readmodel.DescribeResult{}, err
@@ -971,7 +1024,7 @@ func (s *Server) updateDescription(ctx context.Context, by actor.Actor, in Updat
 		}
 		return f.Agent.Query.Describe(ctx, by, in.Change)
 	}
-	c, err := f.Agent.Review.UpdateDescription(ctx, by, in.Change, in.Title, in.Body)
+	c, err := f.Agent.Review.UpdateDescription(ctx, by, lane, in.Change, in.Title, in.Body)
 	if err != nil {
 		return readmodel.DescribeResult{}, err
 	}
