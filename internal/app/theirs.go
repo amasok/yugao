@@ -315,7 +315,7 @@ func (s *Sync) startTheirs(ctx context.Context, by actor.Actor, lane review.Lane
 			// Another person's pull request only: one's own is no theirs change.
 			return review.Change{}, res, review.ErrTooManyTheirs
 		}
-		unlock, err = s.fetchTheirsHeld(ctx, m, number, read, confirm)
+		unlock, err = s.fetchTheirsHeld(ctx, m, number, read, confirm, "")
 		var fs *FetchStopError
 		if errors.As(err, &fs) && fs.Reason == outbox.FFRemoteMoved && attempt == 0 {
 			continue // pushed while it was read: read once more
@@ -465,10 +465,12 @@ func (s *Sync) readTheirs(ctx context.Context, m review.RepoMeta, number int) (r
 	return read, nil
 }
 
-// fetchTheirs fetches what read gave of pull request number into refs/yugao/pr/<n>/,
-// holding the lock of the sending (a push or a fast-forward does not run meanwhile).
-func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) error {
-	unlock, err := s.fetchTheirsHeld(ctx, m, number, read, confirm)
+// fetchTheirs fetches what read gave of pull request number into refs/yugao/pr/<n>/ for
+// change owner, holding the lock of the sending (a push or a fast-forward does not run
+// meanwhile).
+func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm,
+	owner review.ChangeID) error {
+	unlock, err := s.fetchTheirsHeld(ctx, m, number, read, confirm, owner)
 	if err == nil {
 		unlock()
 	}
@@ -476,21 +478,42 @@ func (s *Sync) fetchTheirs(ctx context.Context, m review.RepoMeta, number int, r
 }
 
 // fetchTheirsHeld is fetchTheirs that, when it fetched, returns still holding the send
-// lock: the caller lets go of it (a start records its change first, #43).
-func (s *Sync) fetchTheirsHeld(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) (func(), error) {
+// lock: the caller lets go of it (a start records its change first, a follow its new
+// head, #43).
+func (s *Sync) fetchTheirsHeld(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm,
+	owner review.ChangeID) (func(), error) {
 	unlock, err := s.theirs.lock.LockSend(ctx)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.fetchLocked(ctx, m, number, read, confirm); err != nil {
+	if err := s.fetchLocked(ctx, m, number, read, confirm, owner); err != nil {
 		unlock()
 		return nil, err
 	}
 	return unlock, nil
 }
 
-// fetchLocked is fetchTheirs with the send lock held.
-func (s *Sync) fetchLocked(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm) error {
+// fetchLocked is fetchTheirs with the send lock held. owner is the change the fetch is
+// for ("" for a start, which records its change before it lets go of the lock): it must
+// still be the open change of the pull request, else nothing is fetched (#43 item 9). A
+// change closed meanwhile had its refs removed holding the lock; fetching for it would
+// write them again for no change, the ref moved with no record of it.
+func (s *Sync) fetchLocked(ctx context.Context, m review.RepoMeta, number int, read review.PRRead, confirm *TheirsConfirm,
+	owner review.ChangeID) error {
+	if owner != "" {
+		var live review.Change
+		var ok bool
+		if err := s.store.View(ctx, func(tx ReadTx) error {
+			var err error
+			live, ok, err = tx.LiveTheirs(number)
+			return err
+		}); err != nil {
+			return err
+		}
+		if !ok || live.ID != owner {
+			return review.ErrChangeClosed
+		}
+	}
 	url, allowed := fetchURL(ctx, s.theirs.git, m, PRLink{Owner: m.Owner, Name: m.Name, Number: number})
 	req := outbox.PRFetchRequest{Number: number, URL: url, Allowed: allowed, HeadOID: read.Snapshot.HeadOID,
 		BaseOID: read.Theirs.BaseOID, BaseRef: read.Snapshot.BaseBranch}
@@ -541,14 +564,21 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 	if s.hasFetched(ctx, c.PRNumber, read, fetched) {
 		// F has just fetched this head with the user's confirmation (#138): nothing is
 		// fetched again (an unconfirmed fetch would stop on the setting it confirmed).
-	} else if err := s.fetchTheirs(ctx, m, c.PRNumber, read, nil); err != nil {
-		var fs *FetchStopError
-		if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
-			res.Warnings = append(res.Warnings, tNewPushFetch.In(i18n.Default()))
-		} else {
-			res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.ErrorText(err)))
+	} else {
+		// Fetched for this change only while it is still open, and the send lock held until
+		// the new head is recorded (#43 item 9): a close meanwhile does not see the ref
+		// moved ahead of the record, nor does the fetch write it for a closed change.
+		unlock, err := s.fetchTheirsHeld(ctx, m, c.PRNumber, read, nil, c.ID)
+		if err != nil {
+			var fs *FetchStopError
+			if errors.As(err, &fs) && fs.Reason == outbox.FFNeedsConfirm {
+				res.Warnings = append(res.Warnings, tNewPushFetch.In(i18n.Default()))
+			} else {
+				res.Warnings = append(res.Warnings, tNewPushFailed.F(i18n.Default(), termsafe.ErrorText(err)))
+			}
+			return c
 		}
-		return c
+		defer unlock()
 	}
 	head := read.Snapshot.HeadOID
 	base, err := s.theirs.git.MergeBaseOf(ctx, read.Theirs.BaseOID, head)
@@ -621,7 +651,7 @@ func (s *Sync) FetchTheirs(ctx context.Context, by actor.Actor, changeRef string
 	}
 	var run syncRun
 	if read.Snapshot.State == review.PROpen && read.Snapshot.HeadOID != c.HeadOID {
-		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm); err != nil {
+		if err := s.fetchTheirs(ctx, m, c.PRNumber, read, confirm, c.ID); err != nil {
 			return res, err
 		}
 		// The follow takes what was fetched now, however soon after another sync.
