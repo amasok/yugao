@@ -66,3 +66,111 @@ func TestCrossSummaryDeadline(t *testing.T) {
 		t.Errorf("after a time out: %d changes, %v", len(s.Changes), err)
 	}
 }
+
+// The deadline passes in the middle of a reading, its transaction begun (#151): the next
+// reading on the same ReadOnly, at once, does not find the connection still in it
+// ("cannot start a transaction within a transaction": before, database/sql rolled it back
+// on its own goroutine, after the reading returned) nor closed, and one connection is
+// open.
+func TestCrossSummaryDeadlineMidway(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	rawExec(t, c, change+`('c1','mine','main','feat/a','o','o','o','user',1,'open','A','agent:cli','1','1')`)
+	r, err := OpenReadOnly(bg, foundAt(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	held := func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+		return context.WithCancel(ctx)
+	}
+	// The readings after a cut one, at once: it and a view read the store, on one
+	// connection.
+	after := func(t *testing.T, i int) {
+		t.Helper()
+		r.o.deadline, r.o.checkSchema = held, nil
+		s, err := r.CrossSummary(bg)
+		if err != nil || len(s.Changes) != 1 {
+			t.Fatalf("%d: right after a time out midway: %d changes, %v", i, len(s.Changes), err)
+		}
+		if err := r.View(bg, func(*ReadTx) error { return nil }); err != nil {
+			t.Fatalf("%d: a view after a time out midway: %v", i, err)
+		}
+		if n := r.db.Stats().OpenConnections; n != 1 {
+			t.Fatalf("%d: %d connections open, want 1", i, n)
+		}
+	}
+	forget := func() {
+		checkedSchemas.mu.Lock()
+		delete(checkedSchemas.m, r.path) // checked again, in the transaction
+		checkedSchemas.mu.Unlock()
+	}
+
+	// Cut where the schema is checked, in the transaction (no digest kept: the reading is
+	// cut before the check ends).
+	for i := range 20 {
+		var cut context.CancelFunc
+		r.o.deadline = func(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
+			ctx, cut = context.WithCancel(ctx)
+			return ctx, cut
+		}
+		r.o.checkSchema = func() { cut() }
+		forget()
+		if _, err := r.CrossSummary(bg); !errors.Is(err, ErrTimeout) {
+			t.Fatalf("%d: cut midway: err = %v, want ErrTimeout", i, err)
+		}
+		after(t, i)
+	}
+
+	// Deadlines of the machine's clock a few microseconds long: most pass right after
+	// BEGIN, and database/sql rolls back on its own goroutine (before #151, the reading
+	// after failed nearly every time).
+	cuts := 0
+	for i := range 200 {
+		d := time.Duration(1+i%40) * time.Microsecond
+		r.o.deadline = func(ctx context.Context, _ time.Duration) (context.Context, context.CancelFunc) {
+			return context.WithTimeout(ctx, d)
+		}
+		forget()
+		if _, err := r.CrossSummary(bg); errors.Is(err, ErrTimeout) {
+			cuts++
+		} else if err != nil {
+			t.Fatalf("%d (%v): %v", i, d, err)
+		}
+		after(t, i)
+	}
+	if cuts == 0 {
+		t.Fatal("no reading was cut")
+	}
+}
+
+// renew (a rollback that failed) drops the connection, even one left in a transaction,
+// and the readings go on with a new one, its limits lowered again: one connection open.
+func TestReadOnlyRenew(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	rawExec(t, c, change+`('c1','mine','main','feat/a','o','o','o','user',1,'open','A','agent:cli','1','1')`)
+	r, err := OpenReadOnly(bg, foundAt(c))
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	old := r.c()
+	if _, err := old.ExecContext(bg, "BEGIN"); err != nil {
+		t.Fatal(err)
+	}
+	r.renew()
+	if r.c() == old {
+		t.Fatal("the connection was kept")
+	}
+	if s, err := r.CrossSummary(bg); err != nil || len(s.Changes) != 1 {
+		t.Fatalf("after renew: %d changes, %v", len(s.Changes), err)
+	}
+	if n := r.db.Stats().OpenConnections; n != 1 {
+		t.Fatalf("%d connections open, want 1", n)
+	}
+	var long string
+	if err := r.c().QueryRowContext(bg, "SELECT length(zeroblob(?))", maxValueLength+1).Scan(&long); err == nil {
+		t.Error("the new connection reads a value longer than the limit")
+	}
+}
