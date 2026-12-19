@@ -150,6 +150,31 @@ func TestDashLaneTypedWords(t *testing.T) {
 	}
 }
 
+// #224: a second lane: is underlined and told of, not taken over the first in silence.
+func TestDashLaneTypedTwice(t *testing.T) {
+	t.Parallel()
+	c := laneModel(t, "", 160)
+	rpress(c, "/")
+	typeDash(c, "lane:prj-a lane:prj-b")
+	rpress(c, "enter")
+	if !c.dash.typing || !reflect.DeepEqual(c.dash.bad, []int{1}) {
+		t.Fatalf("typing %v bad %v, want the second lane: underlined", c.dash.typing, c.dash.bad)
+	}
+	if want := tDashLaneTwice.In(c.lang); c.status != want || !c.isErr {
+		t.Errorf("status %q (err %v), want %q", c.status, c.isErr, want)
+	}
+	if f := c.dash.filters[readmodel.DashApprovals]; f.lane != "" {
+		t.Errorf("the filter took a lane: %+v", f)
+	}
+	// A wrong lane after a good one keeps lane:'s own text of the form.
+	rpress(c, "esc", "/")
+	typeDash(c, "lane:prj-a lane:.x")
+	rpress(c, "enter")
+	if want := tDashLaneBad.In(c.lang); c.status != want {
+		t.Errorf("status %q, want %q", c.status, want)
+	}
+}
+
 // 3: a group's items follow the group's lane, not their changes'.
 func TestDashLaneGroupFollowsGroup(t *testing.T) {
 	t.Parallel()
