@@ -74,7 +74,8 @@ type PR struct {
 }
 
 // ServePulls answers Viewer, RepositoryID, CreatePullRequest and FindPullRequests for
-// repository owner/name (node id "R_1"), asked by viewer "U_me" ("me").
+// repository owner/name (node id "R_1"), asked by viewer "U_me" ("me"); SetViewer changes
+// the viewer, who then makes the pull requests, comments and reviews.
 func (s *Server) ServePulls(owner, name string) *Pulls {
 	p := &Pulls{owner: owner, name: name, repoID: "R_1", viewerID: "U_me", viewerLogin: "me",
 		now: time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC), rateLimit: 5000, rateRemaining: 4999}

@@ -271,9 +271,9 @@ func TestAttackBodyBoundary(t *testing.T) {
 
 // Many reference definitions: Source adds only those a block mentions, so the cost does not
 // explode, and a definition cannot smuggle a second block in. The cost is the time of the
-// Sources as the definitions grow 8 times (assertLinear), not against a budget. (Parsing
-// definitions that follow each other takes goldmark time growing with the square of their
-// number, so NewDoc is not timed here.)
+// NewDoc and the Sources as the definitions grow 8 times (assertLinear), not against a
+// budget. The definitions follow each other with no blank line between them, which took
+// goldmark's parser of definitions time growing with the square of their number (#150).
 func TestAttackManyDefinitions(t *testing.T) {
 	doc := func(t *testing.T, src string) *Doc {
 		t.Helper()
@@ -284,7 +284,13 @@ func TestAttackManyDefinitions(t *testing.T) {
 		return d
 	}
 	sources := func(d *Doc) func() {
+		src := []byte(strings.Join(d.lines, "\n") + "\n")
 		return func() {
+			d, err := NewDoc(src)
+			if err != nil {
+				t.Error(err)
+				return
+			}
 			for i := range d.Blocks {
 				_ = d.Source(i)
 			}
@@ -494,7 +500,7 @@ func TestAttackBlocksNestedSpecifics(t *testing.T) {
 		{"trailing spaces blank", "a\n  \n\t\n\nb", []B{{KindParagraph, 1, 1}, {KindParagraph, 5, 5}}},
 		{"just newline", "\n", nil},
 		{"front matter only, no final newline", "---\na: 1\n---", []B{{KindFrontMatter, 1, 3}}},
-		{"table under a paragraph and an indented line", "=====\n    ```\n|---|---|\n---\n", []B{{KindHeading, 1, 1}, {KindTable, 2, 4}}},
+		{"table under a paragraph and an indented line", "=====\n    ```\n|---|---|\n---\n", []B{{KindParagraph, 1, 1}, {KindTable, 2, 3}, {KindRule, 4, 4}}},
 		{"NUL bytes", "a\x00b\n\nc\n", []B{{KindParagraph, 1, 1}, {KindParagraph, 3, 3}}},
 	} {
 		t.Run(tt.name, func(t *testing.T) {

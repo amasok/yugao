@@ -420,9 +420,11 @@ func (p *Pulls) requestReviews(q Query) answer {
 		r = &ReviewData{}
 		p.reviews[pr.Number] = r
 	}
-	author := pr.AuthorID
-	if author == "" {
-		author = "U_me"
+	// The author is the pull request's: by id, or by login when a test gave only the login
+	// (Add fills in the viewer, SetViewer's, when it gave neither).
+	author, authorLogin := pr.AuthorID, pr.AuthorLogin
+	if author == "" && authorLogin == "" {
+		author, authorLogin = p.viewerID, p.viewerLogin
 	}
 	for _, u := range users {
 		login := u
@@ -436,7 +438,8 @@ func (p *Pulls) requestReviews(q Query) answer {
 		}
 		// GitHub drops the pull request's author and, once the collaborators are set, a
 		// user who is not one, without an error (docs/github.md の requestReviews).
-		if u == author || (p.collaborators != nil && !p.collaborators[strings.ToLower(login)]) {
+		isAuthor := (author != "" && u == author) || (author == "" && strings.EqualFold(login, authorLogin))
+		if isAuthor || (p.collaborators != nil && !p.collaborators[strings.ToLower(login)]) {
 			continue
 		}
 		have := false
