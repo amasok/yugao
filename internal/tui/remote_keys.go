@@ -27,6 +27,10 @@ func (c *CrossModel) remoteMark() string {
 	if c.arrived == nil || c.held(c.opt.Now()) == nil {
 		return ""
 	}
+	if a := c.arrived; a.at.Approvals {
+		// ↪ 承認待ち (<lane>) (approval-lane design-ui.md 2.1).
+		return "↪ " + a.at.Typed
+	}
 	if c.inInput() {
 		return tRemoteMarkInput.In(c.lang)
 	}
@@ -213,6 +217,8 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 	s := a.at
 	why := ""
 	switch {
+	case s.Approvals:
+		// Section 4 names no repository (approval-lane design-ui.md 2.1).
 	case c.startedInside() && !strings.EqualFold(s.Scope, c.ownScope()):
 		why = tRemoteOtherRepo.F(c.lang, startTyped(s.Scope))
 	case c.regOK && c.startKey(s) == "":

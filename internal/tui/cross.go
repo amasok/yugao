@@ -13,6 +13,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -127,6 +128,10 @@ type CrossOptions struct {
 	// Remote is the TUI's side of its socket (remote.go; nil: none): the places given
 	// through it are taken by the view.
 	Remote *Remote
+	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): section 4 starts
+	// narrowed to it (approval-lane design-ui.md 1.2), the heading says it, and the
+	// screens gone into get it (Options.Lane).
+	Lane review.Lane
 }
 
 // HereRepo is the repository the TUI started in (openspec/changes/archive/2026-12-15-cross-repo-first
@@ -372,6 +377,13 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		c.here, c.hereCancel = New(hctx, c.watchEditor(opt.Here.Options)), cancel
 		c.dash.setRepoAll(opt.Here.Key)
 		c.startPending = false
+	}
+	if opt.Lane != "" {
+		// A TUI of a lane: section 4 narrowed to it at first (approval-lane design-ui.md
+		// 1.2).
+		f := c.dash.filters[readmodel.DashApprovals].clone()
+		f.lane = string(opt.Lane)
+		c.dash.filters[readmodel.DashApprovals] = f
 	}
 	switch {
 	case opt.Start.Approvals:

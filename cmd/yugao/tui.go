@@ -17,6 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/browser"
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/localsock"
@@ -35,7 +36,6 @@ import (
 // directory. `yugao` with no command runs it too.
 func tuiCommand(e env.Env) *cobra.Command {
 	var approvals bool
-	var name string
 	cmd := &cobra.Command{
 		Use:   "tui [<change> | <owner/name>:<change> | <owner/name>#<number>]",
 		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
@@ -60,75 +60,87 @@ enter on its row would (H or esc goes back to the dashboard):
 not found, the dashboard says why on its bottom line. An argument of a wrong form ends
 with exit code 2 before the TUI opens.
 
-A running TUI takes places to open from yugao tui open (see it). --name names it, so that
-yugao tui open --name finds this one: a name ([A-Za-z0-9._-], 1 to 64) another running
-TUI has ends with exit code 4 before the terminal is taken, and a name with no socket
-made ends with 1. A change named open is pointed at as <owner/name>:open.`,
+A running TUI takes places to open from yugao tui open (see it). --lane (the root's) gives
+it a lane: yugao tui open --lane finds this one, its section 4 starts narrowed to
+lane:<lane>, and what you make wait for approval in it gets the lane when its change has
+none. A lane is a letter or digit first, then letters, digits and - _ . up to 64 (another
+form ends with exit code 2); a lane another running TUI has ends with exit code 4 before
+the terminal is taken, and a lane with no socket made ends with 1. YUGAO_LANE is not read.
+A change named open is pointed at as <owner/name>:open.`,
 		Example: `  yugao tui
   cd ~/src && yugao
   yugao tui add-limiter
   yugao tui acme/api:add-limiter
   yugao tui acme/api#42
   yugao tui --approvals
-  yugao tui --name prj-security`,
+  yugao tui --lane prj-security`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			arg := ""
 			if len(args) > 0 {
 				arg = args[0]
 			}
-			if name != "" && !readmodel.ValidTUIName(name) {
-				return &cli.ExitError{Code: 2, Err: i18n.Errorf(tTUIBadName, readmodel.StartTyped(name))}
-			}
 			start, err := parseTUITarget(arg, approvals)
 			if err != nil {
 				return &cli.ExitError{Code: 2, Err: err}
 			}
-			return runTUIEnv(cmd, e, start, name)
+			return runTUIEnv(cmd, e, start, cli.LaneOf(cmd))
 		},
 	}
 	cmd.Flags().BoolVar(&approvals, "approvals", false, "open the dashboard's section 4, the approvals")
-	cmd.Flags().StringVar(&name, "name", "", "name this TUI, for yugao tui open --name")
+	cli.MarkLane(cmd, cli.LaneFlag) // the TUI's lane (#221): --lane only, YUGAO_LANE not read
 	cmd.AddCommand(tuiOpenCommand(e))
 	return cmd
 }
 
 var (
-	tTUIBadName      = tuiopen.TextBadName
-	tTUINameTaken    = tuiopen.TextNameTaken
-	tTUINameTakenNoP = tuiopen.TextNameTakenNoPID
+	tTUILaneTaken    = tuiopen.TextLaneTaken
+	tTUILaneTakenNoP = tuiopen.TextLaneTakenNoPID
 	tTUINoSocket     = tuiopen.TextNoSocket
-	tTUINameOneRepo  = tuiopen.TextNameOneRepo
+	tTUILaneOneRepo  = tuiopen.TextLaneOneRepo
 )
 
-// runTUI runs the TUI with the environment e (`yugao` alone: no argument).
+// runTUI runs the TUI with the environment e (`yugao` alone: no argument; --lane its
+// lane).
 func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
-	return func(cmd *cobra.Command, _ []string) error { return runTUIEnv(cmd, e, tui.StartAt{}, "") }
+	return func(cmd *cobra.Command, _ []string) error {
+		return runTUIEnv(cmd, e, tui.StartAt{}, cli.LaneOf(cmd))
+	}
+}
+
+// remoteDesk is the TUI's side of its socket as tuiopen calls it (tuiopen.Desk): tui and
+// tuiopen import nothing of each other, so the place is handed over here.
+type remoteDesk struct{ *tui.Remote }
+
+// Deliver gives the place p to the view (tui.Remote.Deliver).
+func (d remoteDesk) Deliver(p tuiopen.Place, from string, at time.Time) (string, string) {
+	return d.Remote.Deliver(tui.RemotePlace{Target: p.Target, Approval: p.Approval, Approvals: p.Approvals,
+		ApprovalsLane: p.ApprovalsLane}, from, at)
 }
 
 // serveRemote makes the TUI's socket (tuiopen, openspec/changes/archive/2026-12-18-tui-open design.md 2.2)
 // before the terminal is taken: its Desk, the server to close, and what to say on top of
-// the view when a TUI with no name runs without it. A named TUI whose name runs already
-// ends with exit code 4, one with no socket made with 1.
-func serveRemote(ctx context.Context, e env.Env, cfg settings.Config, lang i18n.Lang, name, folder string) (*tui.Remote, *tuiopen.Server, string, error) {
+// the view when a TUI with no lane runs without it. A TUI whose lane runs already ends
+// with exit code 4, one with no socket made with 1.
+func serveRemote(ctx context.Context, e env.Env, cfg settings.Config, lang i18n.Lang, lane review.Lane, folder string) (*tui.Remote, *tuiopen.Server, string, error) {
 	if real, err := filepath.EvalSymlinks(folder); err == nil {
 		folder = real
 	}
 	remote := tui.NewRemote()
-	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: cfg.UI.RemoteOpens(),
+	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Lane: string(lane), Accepts: cfg.UI.RemoteOpens(),
 		Home: localsock.HomeMark(e), Folder: folder, Started: time.Now()}
-	srv, err := tuiopen.Serve(ctx, tuiopen.Dir(xdg.StateDir(e)), self, remote)
+	srv, err := tuiopen.Serve(ctx, tuiopen.Dir(xdg.StateDir(e)), self, remoteDesk{remote})
 	if err == nil {
 		return remote, srv, "", nil
 	}
-	var taken *tuiopen.NameTakenError
+	var taken *tuiopen.LaneTakenError
 	switch {
 	case errors.As(err, &taken) && taken.PID > 0:
-		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUINameTaken, name, taken.PID)}
+		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUILaneTaken, string(lane), taken.PID)}
 	case errors.As(err, &taken):
-		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUINameTakenNoP, name)}
-	case name != "":
-		return nil, nil, "", &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUINoSocket, name, termsafe.Clip(err.Error(), 120))}
+		return nil, nil, "", &cli.ExitError{Code: 4, Err: i18n.Errorf(tTUILaneTakenNoP, string(lane))}
+	case lane != "":
+		return nil, nil, "", &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUINoSocket, string(lane), termsafe.Clip(err.Error(), 120))}
 	case errors.Is(err, tuiopen.ErrUnsupported):
 		return nil, nil, "", nil // (no socket on this system: nothing to say)
 	}
@@ -155,7 +167,7 @@ func tuiInside(start tui.StartAt, place wire.Place) error {
 	return nil
 }
 
-func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, name string) error {
+func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lane) error {
 	ctx := cmd.Context()
 	dir, err := os.Getwd()
 	if err != nil {
@@ -192,7 +204,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, name string) er
 	// wire); it logs nowhere, the TUI holds the terminal.
 	theme.web = tui.WebKeys{Enabled: cfg.WebApproval.Enabled, Refused: cfg.WebApprovalRefused,
 		Registrar: webui.Registrar{Lang: lang}, OpenURL: func(u string) error { return browser.OpenLoopback(e, u) }}
-	theme.start = start
+	theme.start, theme.lane = start, lane
 	// [keys]: every screen's inputs; the notes only on the first screen (input-keys
 	// design.md 3.1).
 	theme.inputKeys = inputKeys
@@ -205,7 +217,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, name string) er
 	// The socket of the places given from outside (tui-open design.md 2.2), made before
 	// the terminal is taken by the cross-repo view only.
 	serve := func() (func(), error) {
-		remote, srv, notice, err := serveRemote(ctx, e, cfg, lang, name, place.Folder)
+		remote, srv, notice, err := serveRemote(ctx, e, cfg, lang, lane, place.Folder)
 		if err != nil {
 			return nil, err
 		}
@@ -238,9 +250,9 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, name string) er
 	cs, err := wire.OpenCrossHere(ctx, place.Folder, s, wire.WithEnv(e))
 	if err != nil {
 		// Its folder may not be read as an entry (a link, another user's, a form not
-		// known): its screen as before, with no socket (--name cannot be kept).
-		if name != "" {
-			return &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUINameOneRepo)}
+		// known): its screen as before, with no socket (--lane cannot be kept).
+		if lane != "" {
+			return &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUILaneOneRepo)}
 		}
 		o := repoOptions(s, theme)
 		o.StartNotes = notes
@@ -288,6 +300,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		Theme:          theme.theme,
 		Colors:         tui.ColorsFor(theme.theme, theme.env),
 		InputKeys:      theme.inputKeys,
+		Lane:           theme.lane,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -328,6 +341,8 @@ type screenOptions struct {
 	// to say on top of the view ("" nothing).
 	remote       *tui.Remote
 	remoteNotice string
+	// lane is the TUI's lane (--lane, #221; "" none): every screen's (tui.Options.Lane).
+	lane review.Lane
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
@@ -355,6 +370,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Start:          theme.start,
 		InputKeys:      theme.inputKeys,
 		StartNotes:     notes,
+		Lane:           theme.lane,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

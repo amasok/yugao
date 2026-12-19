@@ -54,13 +54,27 @@ func TestOpenInTUI(t *testing.T) {
 	f.srv.OpenInTUI = spy.open
 	cs := connect(t, f.srv, "claude-code")
 
-	// name and to_pid together, a wrong form: errors, nothing given.
+	// lane and to_pid together, a wrong form, target and approvals both or neither,
+	// approvals_lane without approvals or of a wrong form, approvals with approval:
+	// errors, nothing given. name is gone (#221).
 	for _, args := range []map[string]any{
-		{"target": "acme/api#1", "name": "a", "to_pid": 3},
-		{"target": "acme/api#1", "name": "a b"},
+		{"target": "acme/api#1", "lane": "a", "to_pid": 3},
+		{"target": "acme/api#1", "lane": "a b"},
+		{"target": "acme/api#1", "lane": ".x"},
+		{"target": "acme/api#1", "lane": "-x"},
+		{"target": "acme/api#1", "lane": "_x"},
+		{"target": "acme/api#1", "name": "prj"},
 		{"target": "acme/api#1", "to_pid": -1},
 		{"target": "acme/api"},
 		{"target": "acme/api:" + strings.Repeat("a", 400)},
+		{},
+		{"target": "acme/api#1", "approvals": true},
+		{"target": "acme/api#1", "approvals_lane": "prj"},
+		{"approvals_lane": "prj"},
+		{"approvals": true, "approval": true},
+		{"approvals": true, "approvals_lane": "../x"},
+		{"approvals": true, "approvals_lane": "a\x1b[31m"},
+		{"approvals": true, "approvals_lane": strings.Repeat("l", 65)},
 	} {
 		if res := call(t, cs, "open_in_tui", args, nil); !res.IsError {
 			t.Errorf("%v: %s", args, text(res))
@@ -76,20 +90,46 @@ func TestOpenInTUI(t *testing.T) {
 		t.Fatalf("given %+v", spy.got())
 	}
 
-	res = call(t, cs, "open_in_tui", map[string]any{"target": "ACME/api:add-limiter", "approval": true, "name": "prj"}, nil)
+	res = call(t, cs, "open_in_tui", map[string]any{"target": "ACME/api:add-limiter", "approval": true, "lane": "prj"}, nil)
 	if res.IsError || json.Unmarshal([]byte(text(res)), &out) != nil || !out.Delivered || out.State != "held" {
 		t.Fatalf("given: %s", text(res))
 	}
 	got := spy.got()
-	if len(got) != 1 || got[0] != (TUIOpenRequest{Target: "ACME/api:add-limiter", Approval: true, Name: "prj", From: "mcp:claude-code"}) {
+	if len(got) != 1 || got[0] != (TUIOpenRequest{Target: "ACME/api:add-limiter", Approval: true, Lane: "prj", From: "mcp:claude-code"}) {
 		t.Errorf("given %+v", got)
+	}
+
+	// Section 4 (#221 design-ui.md 2.2): no repository check; approvals_lane, else the
+	// server's lane, else none. The server's lane never chooses the TUI.
+	res = call(t, cs, "open_in_tui", map[string]any{"approvals": true, "approvals_lane": "prj-a"}, nil)
+	if res.IsError {
+		t.Fatalf("approvals: %s", text(res))
+	}
+	res = call(t, cs, "open_in_tui", map[string]any{"approvals": true}, nil)
+	if res.IsError {
+		t.Fatalf("approvals, no lane: %s", text(res))
+	}
+	f.srv.Lane = "srv-lane"
+	res = call(t, cs, "open_in_tui", map[string]any{"approvals": true, "to_pid": 7}, nil)
+	if res.IsError {
+		t.Fatalf("approvals, the server's lane: %s", text(res))
+	}
+	f.srv.Lane = ""
+	got = spy.got()
+	want := []TUIOpenRequest{
+		{Approvals: true, ApprovalsLane: "prj-a", From: "mcp:claude-code"},
+		{Approvals: true, From: "mcp:claude-code"},
+		{Approvals: true, ApprovalsLane: "srv-lane", ToPID: 7, From: "mcp:claude-code"},
+	}
+	if len(got) != 4 || got[1] != want[0] || got[2] != want[1] || got[3] != want[2] {
+		t.Errorf("approvals given %+v", got)
 	}
 
 	// No TUI running: an answer.
 	f.srv.OpenInTUI = func(context.Context, TUIOpenRequest) (readmodel.TUIOpened, error) {
-		return readmodel.TUIOpened{V: 1, Reason: "not_running", Name: "prj"}, nil
+		return readmodel.TUIOpened{V: 1, Reason: "not_running", Lane: "prj"}, nil
 	}
-	res = call(t, cs, "open_in_tui", map[string]any{"target": "acme/api#2", "name": "prj"}, nil)
+	res = call(t, cs, "open_in_tui", map[string]any{"target": "acme/api#2", "lane": "prj"}, nil)
 	if res.IsError || !strings.Contains(text(res), `"reason":"not_running"`) || !strings.Contains(text(res), `"delivered":false`) {
 		t.Errorf("not running: %s", text(res))
 	}

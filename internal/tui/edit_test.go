@@ -58,12 +58,14 @@ type fakeProposals struct {
 	titles    []*string
 	bodies    []*string
 	discarded []actor.Actor
+	lanes     []review.Lane
 }
 
-func (f *fakeProposals) UpdateDescription(_ context.Context, by actor.Actor, _ review.Lane, _ string, title, body *string) (review.Change, error) {
+func (f *fakeProposals) UpdateDescription(_ context.Context, by actor.Actor, lane review.Lane, _ string, title, body *string) (review.Change, error) {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.by, f.titles, f.bodies = append(f.by, by), append(f.titles, title), append(f.bodies, body)
+	f.lanes = append(f.lanes, lane)
 	return review.Change{}, nil
 }
 

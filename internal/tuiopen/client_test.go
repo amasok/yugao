@@ -30,11 +30,11 @@ func TestListByNameSend(t *testing.T) {
 	if got := List(ctx, dir, "another home"); len(got) != 0 {
 		t.Errorf("another home: %+v", got)
 	}
-	r, err := ByName(ctx, dir, "prj", testHome)
-	if err != nil || r.Name != "prj" {
+	r, err := ByLane(ctx, dir, "prj", testHome)
+	if err != nil || r.Lane != "prj" {
 		t.Fatalf("ByName = %+v, %v", r, err)
 	}
-	state, err := Send(ctx, r, "acme/api#42", true, "mcp:claude")
+	state, err := Send(ctx, r, Place{Target: "acme/api#42", Approval: true}, "mcp:claude")
 	if err != nil || state != StateHeld {
 		t.Errorf("Send = %q, %v", state, err)
 	}
@@ -45,12 +45,12 @@ func TestListByNameSend(t *testing.T) {
 	d.mu.Lock()
 	d.refusal = RefOtherRepo
 	d.mu.Unlock()
-	_, err = Send(ctx, r, "acme/api#42", false, "cli")
+	_, err = Send(ctx, r, Place{Target: "acme/api#42", Approval: false}, "cli")
 	var f *Failure
 	if !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonRefused || f.Detail != "other_repo" || f.Running == nil {
 		t.Errorf("refused = %v", err)
 	}
-	if _, err := ByName(ctx, dir, "prj", "another home"); !errors.As(err, &f) || f.Reason != ReasonOtherHome || f.Code != 3 {
+	if _, err := ByLane(ctx, dir, "prj", "another home"); !errors.As(err, &f) || f.Reason != ReasonOtherHome || f.Code != 3 {
 		t.Errorf("other home = %v", err)
 	}
 }
@@ -61,19 +61,19 @@ func TestByNameFailures(t *testing.T) {
 	dir := sockDir(t)
 	ctx := context.Background()
 	var f *Failure
-	if _, err := ByName(ctx, dir, "none", testHome); !errors.As(err, &f) || f.Code != 3 || f.Reason != ReasonNotRunning {
+	if _, err := ByLane(ctx, dir, "none", testHome); !errors.As(err, &f) || f.Code != 3 || f.Reason != ReasonNotRunning {
 		t.Errorf("none = %v", err)
 	}
 	srv := startServer(t, dir, self("a"), &fakeDesk{}, defaultTiming)
 	// Its socket moved to b's name: b's answers with a.
-	if err := os.Rename(srv.path, nameSock(dir, "b")); err != nil {
+	if err := os.Rename(srv.path, laneSock(dir, "b")); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := ByName(ctx, dir, "b", testHome); !errors.As(err, &f) || f.Code != 3 || f.Reason != ReasonNameMismatch {
+	if _, err := ByLane(ctx, dir, "b", testHome); !errors.As(err, &f) || f.Code != 3 || f.Reason != ReasonLaneMismatch {
 		t.Errorf("mismatch = %v", err)
 	}
 	// c's lock is held, with no socket: not answering.
-	f2, err := os.OpenFile(nameLock(dir, "c"), os.O_RDWR|os.O_CREATE, 0o600)
+	f2, err := os.OpenFile(laneLock(dir, "c"), os.O_RDWR|os.O_CREATE, 0o600)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -82,7 +82,7 @@ func TestByNameFailures(t *testing.T) {
 		t.Fatal(err)
 	}
 	start := time.Now()
-	if _, err := ByName(ctx, dir, "c", testHome); !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonNotAnswering {
+	if _, err := ByLane(ctx, dir, "c", testHome); !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonNotAnswering {
 		t.Errorf("not answering = %v", err)
 	}
 	if d := time.Since(start); d < 2*lockTryGap {
@@ -99,7 +99,7 @@ func TestListCleansUp(t *testing.T) {
 	}
 	dead := filepath.Join(dir, "2147483646.sock") // no such process
 	mine := pidSock(dir, os.Getpid())             // a process that is there
-	named := filepath.Join(dir, "n-"+NameKey("x")+".sock")
+	named := filepath.Join(dir, "l-"+LaneKey("x")+".sock")
 	for _, p := range []string{dead, mine, named} {
 		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: p, Net: "unix"})
 		if err != nil {
@@ -175,9 +175,9 @@ func TestCheckInfo(t *testing.T) {
 	bad := map[string]func(*Info) (pid int, key string, peer int){
 		"pid differs":      func(*Info) (int, string, int) { return 11, "", 0 },
 		"peer pid differs": func(*Info) (int, string, int) { return 10, "", 12 },
-		"named on pid":     func(i *Info) (int, string, int) { i.Name = "x"; return 10, "", 0 },
-		"key differs":      func(i *Info) (int, string, int) { i.Name = "x"; return 0, NameKey("y"), 0 },
-		"bad name":         func(i *Info) (int, string, int) { i.Name = "a b"; return 0, NameKey("a b"), 0 },
+		"named on pid":     func(i *Info) (int, string, int) { i.Lane = "x"; return 10, "", 0 },
+		"key differs":      func(i *Info) (int, string, int) { i.Lane = "x"; return 0, LaneKey("y"), 0 },
+		"bad name":         func(i *Info) (int, string, int) { i.Lane = "a b"; return 0, LaneKey("a b"), 0 },
 		"home":             func(i *Info) (int, string, int) { i.Home = "x"; return 10, "", 0 },
 		"ahead": func(i *Info) (int, string, int) {
 			i.LastInputAt = now.Add(time.Hour).Format(time.RFC3339)
@@ -202,14 +202,14 @@ func TestCheckInfo(t *testing.T) {
 		}
 	}
 	in := good()
-	in.Name = "prj"
-	if _, ok := checkInfo(in, testHome, 0, NameKey("prj"), 10, now); !ok {
+	in.Lane = "prj"
+	if _, ok := checkInfo(in, testHome, 0, LaneKey("prj"), 10, now); !ok {
 		t.Error("named refused")
 	}
 }
 
 func running(pid, ppid int, name string, inside bool, scope string, accepts bool, last time.Time) Running {
-	return Running{Info: Info{PID: pid, PPID: ppid, Name: name, Inside: inside, Scope: scope, Accepts: accepts}, last: last, started: last}
+	return Running{Info: Info{PID: pid, PPID: ppid, Lane: name, Inside: inside, Scope: scope, Accepts: accepts}, last: last, started: last}
 }
 
 // The choice with no name (design.md 4.1).

@@ -73,17 +73,3 @@ func TestParseRemoteTarget(t *testing.T) {
 		}
 	}
 }
-
-func TestValidTUIName(t *testing.T) {
-	t.Parallel()
-	for _, s := range []string{"a", "prj-security", "A.b_c-1", strings.Repeat("x", 64)} {
-		if !ValidTUIName(s) {
-			t.Errorf("%q refused", s)
-		}
-	}
-	for _, s := range []string{"", strings.Repeat("x", 65), "a b", "a/b", "a:b", "名前", "a\n", "a\x1b"} {
-		if ValidTUIName(s) {
-			t.Errorf("%q taken", s)
-		}
-	}
-}

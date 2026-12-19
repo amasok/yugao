@@ -33,6 +33,8 @@ type DashModel struct {
 	alt   map[readmodel.DashSection]bool     // s: the other order
 	live  bool                               // sorted at each reading, till settled or the cursor is moved
 	off   int
+	// laneCol: section 4's approvals show their lanes, as last drawn (laneColumn).
+	laneCol bool
 	// preview: p shows or hides it; till then, it is shown on a screen 100 wide or more.
 	preview, previewSet bool
 	pending             string // "]" or "[" waiting for u or r, "g" for t or T
@@ -93,7 +95,9 @@ var (
 	tDashKeys    = i18n.New("j/k 動く  1-4・h/l セクション  ]u/]r 新しい返事・未返信の PR  f 絞る  / 文字で  F 外す  s 並び  p プレビュー  gt/gT タブ  enter 開く  @ 頼む  R リポジトリの管理  g GitHub  ? キー  q 終わる",
 		"j/k move  1-4/h/l section  ]u/]r new reply/unreplied PR  f filter  / type  F off  s order  p preview  gt/gT tab  enter open  @ ask  R repositories  g GitHub  ? keys  q quit")
 	tDashTitleOf = i18n.New("yugao ─ ダッシュボード (%s だけ)", "yugao ─ dashboard (%s only)")
-	tDashNoRepos = i18n.New("  まだ登録したリポジトリがありません。R のリポジトリの管理で a を押して登録します",
+	// tDashTitleLane is the heading of a TUI of a lane (#221).
+	tDashTitleLane = i18n.New("%s ・ レーン %s", "%s, lane %s")
+	tDashNoRepos   = i18n.New("  まだ登録したリポジトリがありません。R のリポジトリの管理で a を押して登録します",
 		"  no repository registered yet: press a on R, the repositories, to register one")
 	tDashRepoGone = i18n.New("%s の登録がなくなったので、全部のリポジトリを出します", "%s is no longer registered: every repository is shown")
 	tDashUseR     = i18n.New("リポジトリの登録は R のリポジトリの管理でします", "repositories are registered on R, the repositories")
@@ -110,6 +114,9 @@ var (
 		"             y copy the row's PR (acme/api#52)  Y copy its URL")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
+	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
+	tDashHelpLane = i18n.New("             lane:<レーン>・lane:- (4 承認待ちだけ。レーンは確かめていない目印。頼んだことの行は絞らない)",
+		"             lane:<lane>, lane:- (section 4 only; a lane is a mark not checked; the requests' rows are not narrowed)")
 	tDashHelpTabs = i18n.New("             gt・gT プレビューのタブを替える (enter はそのタブで開く)",
 		"             gt/gT change the preview's tab (enter opens on it)")
 	tDashHelp4 = i18n.New(" 並べ直すのは、開いたとき・セクションを替えたとき・s・ctrl+r だけです。数は store だけから作ります。",
@@ -542,6 +549,10 @@ func (c *CrossModel) dashHeader(w int) string {
 	if c.dash != nil && c.dash.oneRepo() != "" {
 		title = tDashTitleOf.F(c.lang, oneLine(c.repoLabel(c.dash.oneRepo(), "")))
 	}
+	if c.opt.Lane != "" {
+		// The TUI's lane (approval-lane design-ui.md 1.2).
+		title = tDashTitleLane.F(c.lang, title, string(c.opt.Lane))
+	}
 	return spread(title, right, w-1)
 }
 
@@ -580,7 +591,13 @@ func (c *CrossModel) renderDash() string {
 	var tabs []string
 	for _, s := range readmodel.DashSections {
 		// The counts are those the sections' conditions pass (design-dashboard.md 2 章).
-		t := " " + itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + itoa(len(c.dashFiltered(all, s))) + " "
+		n := itoa(len(c.dashFiltered(all, s)))
+		if s == readmodel.DashApprovals && d.filters[s].lane != "" {
+			// With lane:, shown / all of the approvals and groups (design-ui.md 1.3).
+			shown, of, _ := c.laneCounts(all)
+			n = itoa(shown) + "/" + itoa(of)
+		}
+		t := " " + itoa(int(s)) + " " + d.sectionName(c.lang, s) + " " + n + " "
 		if s == d.sec {
 			t = stSectionOn.Render(t)
 		}
@@ -602,9 +619,18 @@ func (c *CrossModel) renderDash() string {
 	room := c.dashRoom()
 	now := c.opt.Now()
 	shown := dashShown(rows)
+	laneEmpty := ""
+	if d.sec == readmodel.DashApprovals && d.filters[d.sec].lane != "" {
+		if shown, _, hidden := c.laneCounts(all); shown == 0 {
+			laneEmpty = tDashLaneEmpty.F(c.lang, c.laneWord(d.filters[d.sec].lane), hidden)
+		}
+	}
 	if d.sec == readmodel.DashApprovals && len(rows) > 0 {
 		// The requests' 段 with their results, and approval list's rows (dash_results.go).
 		left = append(left, c.dashApprovalBody(rows, cur, lw, room, now)...)
+		if laneEmpty != "" {
+			left = append(left, stDim.Render(cut(laneEmpty, lw)))
+		}
 	} else {
 		tall := tallRows(room)
 		if tall {
@@ -618,6 +644,8 @@ func (c *CrossModel) renderDash() string {
 		case len(rows) > 0:
 		case c.regOK && len(c.reg.Repos) == 0:
 			left = append(left, stDim.Render(tDashNoRepos.In(c.lang)))
+		case laneEmpty != "":
+			left = append(left, stDim.Render(cut(laneEmpty, lw)))
 		default:
 			left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
 		}
@@ -867,6 +895,6 @@ func dashLocal(r readmodel.DashRow) string {
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
 	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
-		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpTabs, tDashHelpSec4, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6))
+		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs, tDashHelpSec4, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6))
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }

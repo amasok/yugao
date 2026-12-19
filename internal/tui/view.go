@@ -129,11 +129,25 @@ func (m *Model) renderView(v view) string {
 		}
 		return m.frame(under.title(m), append(m.bodyOf(under, w, room-len(band)), band...), keys)
 	}
+	title := m.laneTitle(v, v.title(m))
 	if band := m.confirmBandLines(v, w); len(band) > 0 && len(band) < room {
 		// The band of the agent's group the confirmation screen waits in (group_band.go).
-		return m.frame(v.title(m), append(band, m.bodyOf(v, w, room-len(band))...), keys)
+		return m.frame(title, append(band, m.bodyOf(v, w, room-len(band))...), keys)
 	}
-	return m.frame(v.title(m), m.bodyOf(v, w, room), keys)
+	return m.frame(title, m.bodyOf(v, w, room), keys)
+}
+
+// laneTitle is title of confirmation screen v with its change's lane (#221,
+// approval-lane design-ui.md 1.5), when it has one; another screen's as it is.
+func (m *Model) laneTitle(v view, title string) string {
+	if m.ov == nil || m.ov.Lane == "" {
+		return title
+	}
+	switch v.(type) {
+	case *pubView, *linkView, *mergeView, *editView, *sendAllView:
+		return title + "   " + tLaneHead.F(m.lang, m.ov.Lane)
+	}
+	return title
 }
 
 // bodyOf are v's lines in room lines of w cells: in a panel (#209), but for the screens

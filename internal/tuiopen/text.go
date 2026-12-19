@@ -2,33 +2,39 @@ package tuiopen
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of `yugao tui --name` and `yugao tui open` (cmd/yugao, design.md 5 章 and
-// design-tui.md 7 章), kept here so that their pairs are checked (archtest/texts_test.go).
+// The texts of `yugao tui --lane` and `yugao tui open` (cmd/yugao, design.md 5 章 and
+// design-tui.md 7 章, approval-lane design-rename.md), kept here so that their pairs are
+// checked (archtest/texts_test.go).
 var (
-	TextBadName = i18n.New("--name の形が違います: %s ([A-Za-z0-9._-] を 1〜64 字)",
-		"--name is not of the form: %s ([A-Za-z0-9._-], 1 to 64 of them)")
-	TextNameTaken      = i18n.New("名前 %s の yugao tui はもう動いています (pid %d)", "a yugao tui named %s runs already (pid %d)")
-	TextNameTakenNoPID = i18n.New("名前 %s の yugao tui はもう動いています", "a yugao tui named %s runs already")
-	TextNoSocket       = i18n.New("名前 %s の yugao tui の、外から開く口を作れません: %s",
-		"cannot make the socket of the yugao tui named %s: %s")
-	TextNameOneRepo = i18n.New("この場所では TUI が 1 つのリポジトリの画面で開くので、--name は使えません",
-		"the TUI opens on one repository's screen here, which takes no --name")
+	TextBadLane = i18n.New("--lane の形が違います: %s (英数字で始まり、英数字と - _ . の 64 字まで)",
+		"--lane is not of the form: %s (a letter or digit first, then letters, digits and - _ . up to 64 characters)")
+	TextLaneTaken      = i18n.New("レーン %s の yugao tui はもう動いています (pid %d)", "a yugao tui of the lane %s runs already (pid %d)")
+	TextLaneTakenNoPID = i18n.New("レーン %s の yugao tui はもう動いています", "a yugao tui of the lane %s runs already")
+	TextNoSocket       = i18n.New("レーン %s の yugao tui の、外から開く口を作れません: %s",
+		"cannot make the socket of the yugao tui of the lane %s: %s")
+	TextLaneOneRepo = i18n.New("この場所では TUI が 1 つのリポジトリの画面で開くので、--lane は使えません",
+		"the TUI opens on one repository's screen here, which takes no --lane")
 
 	TextOpened    = i18n.New("yugao tui (%s) に開きました", "opened in yugao tui (%s)")
 	TextDelivered = i18n.New("yugao tui (%s) に届けました。TUI で移るかを聞きます",
 		"given to yugao tui (%s): the TUI asks whether to go there")
-	TextRefused      = i18n.New("yugao tui (%s) が断りました: %s", "yugao tui (%s) refused: %s")
-	TextNotAnswering = i18n.New("名前 %s の yugao tui が答えません", "the yugao tui named %s does not answer")
-	TextNoNamed      = i18n.New("名前 %s の yugao tui は動いていません", "no yugao tui named %s runs")
-	TextNone         = i18n.New("動いている yugao tui がありません", "no yugao tui runs")
-	TextOff          = i18n.New("動いている yugao tui は外から開くのを断っています ([ui] remote_open = false)",
+	TextOpenedApprovals = i18n.New("yugao tui (%s) の承認待ちを開きました", "opened the approvals in yugao tui (%s)")
+	TextRefused         = i18n.New("yugao tui (%s) が断りました: %s", "yugao tui (%s) refused: %s")
+	TextNotAnswering    = i18n.New("レーン %s の yugao tui が答えません", "the yugao tui of the lane %s does not answer")
+	TextNoLane          = i18n.New("レーン %s の yugao tui は動いていません", "no yugao tui of the lane %s runs")
+	TextNone            = i18n.New("動いている yugao tui がありません", "no yugao tui runs")
+	TextOff             = i18n.New("動いている yugao tui は外から開くのを断っています ([ui] remote_open = false)",
 		"the running yugao tui take no places from outside ([ui] remote_open = false)")
-	TextNameAndTo = i18n.New("--name と --to は一緒に使えません", "--name and --to cannot be used together")
-	TextListArgs  = i18n.New("--list は開く先・--name・--to・--approval と一緒に使えません",
-		"--list cannot be used with a place, --name, --to or --approval")
-	TextNoTarget = i18n.New("開く先を 1 つ渡してください (<owner/name>:<変更>・<owner/name>#<番号>)",
-		"give one place to open (<owner/name>:<change>, <owner/name>#<number>)")
+	TextLaneAndTo = i18n.New("--lane と --to は一緒に使えません", "--lane and --to cannot be used together")
+	TextListArgs  = i18n.New("--list は開く先・--lane・--to・--approval・--approvals と一緒に使えません",
+		"--list cannot be used with a place, --lane, --to, --approval or --approvals")
+	TextNoTarget = i18n.New("開く先を 1 つ渡してください (<owner/name>:<変更>・<owner/name>#<番号>・--approvals)",
+		"give one place to open (<owner/name>:<change>, <owner/name>#<number>, --approvals)")
+	TextApprovalsAndTarget = i18n.New("--approvals・--approvals-lane は開く先・--approval と一緒に使えません",
+		"--approvals and --approvals-lane cannot be used with a place to open or --approval")
+	TextBadApprovalsLane = i18n.New("--approvals-lane の形が違います: %s (英数字で始まり、英数字と - _ . の 64 字まで)",
+		"--approvals-lane is not of the form: %s (a letter or digit first, then letters, digits and - _ . up to 64 characters)")
 	TextBadTo    = i18n.New("--to は pid (正の数) です", "--to is a pid (a positive number)")
 	TextFailed   = i18n.New("yugao tui とやりとりできませんでした: %s", "could not talk with yugao tui: %s")
-	TextListHead = i18n.New("名前\tpid\t範囲\tフォルダ\t最後の操作", "NAME\tPID\tSCOPE\tFOLDER\tLAST USED")
+	TextListHead = i18n.New("レーン\tpid\t範囲\tフォルダ\t最後の操作", "LANE\tPID\tSCOPE\tFOLDER\tLAST USED")
 )

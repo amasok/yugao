@@ -271,6 +271,7 @@ out of time.`,
 	cli.AddApprovalGroup(root, openServices(e))
 	root.AddCommand(cli.EventsCommandWithReviews(openEvents(e), openEventsReviews(e)))
 	root.Args, root.RunE = cobra.NoArgs, runTUI(e) // `yugao` alone opens the TUI
+	cli.MarkLane(root, cli.LaneFlag)               // `yugao --lane`: the TUI's lane (#221)
 	root.AddCommand(tuiCommand(e))
 	root.AddCommand(mcpCommand(e))
 	root.AddCommand(webCommand(e))

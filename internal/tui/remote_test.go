@@ -381,13 +381,13 @@ func TestRemoteDeliver(t *testing.T) {
 	t.Parallel()
 	r := NewRemote()
 	r.wait = 50 * time.Millisecond
-	if st, ref := r.Deliver("acme/api#1", false, "cli", time.Now()); st != remoteQueued || ref != "" {
+	if st, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: false}, "cli", time.Now()); st != remoteQueued || ref != "" {
 		t.Errorf("no view: %q %q", st, ref)
 	}
 	// The first is still in the channel: the second replaces it.
 	done := make(chan string, 1)
 	go func() {
-		st, _ := r.Deliver("acme/api#2", false, "cli", time.Now())
+		st, _ := r.Deliver(RemotePlace{Target: "acme/api#2", Approval: false}, "cli", time.Now())
 		done <- st
 	}()
 	time.Sleep(10 * time.Millisecond)
@@ -410,13 +410,13 @@ func TestRemoteDeliver(t *testing.T) {
 func TestRemoteNotes(t *testing.T) {
 	t.Parallel()
 	c, _, _ := remoteModel(t, nil)
-	c.Update(remoteNoteMsg{name: "prj"})
-	if !strings.Contains(c.status, "外から開く口 (prj) が置き換えられていたので作り直しました") {
+	c.Update(remoteNoteMsg{lane: "prj"})
+	if !strings.Contains(c.status, "外から開く口 (レーン prj) が置き換えられていたので作り直しました") {
 		t.Errorf("remade: %q", c.status)
 	}
-	c.Update(remoteNoteMsg{name: "prj", gaveUp: true})
+	c.Update(remoteNoteMsg{lane: "prj", gaveUp: true})
 	c.status = ""
-	if !strings.Contains(crossScreen(c), "名前を手放しました") {
+	if !strings.Contains(crossScreen(c), "レーンを手放しました") {
 		t.Errorf("gave up:\n%s", crossScreen(c))
 	}
 }

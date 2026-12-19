@@ -32,7 +32,12 @@ func (c *CrossModel) dashGroupLines(r readmodel.DashRow, w int, now time.Time) [
 	}
 	l := c.lang
 	s := g.Summary
-	parts := []string{tDashGroupBand.F(l, shortGroupID(s.ID)), oneLine(s.CreatedBy)}
+	parts := []string{tDashGroupBand.F(l, shortGroupID(s.ID))}
+	if r.Lane != "" {
+		// The group's lane (approval-lane design-ui.md 1.3).
+		parts = append(parts, string(r.Lane))
+	}
+	parts = append(parts, oneLine(s.CreatedBy))
 	if a := ago(now, s.CreatedAt); a != "" {
 		parts = append(parts, a)
 	}

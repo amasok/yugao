@@ -358,7 +358,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | Top level | `schema_version`, `mode` (`folder`, `repo`), `read_at`, `note` (about the registration; empty if none), `approvals[]`, `more`, `repos[]`, `unscoped`, `hidden` (items left out in version 1), `groups[]` and `groups_more` (only when there are groups; in version 1 too) |
 | `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr`, `review_pr` and `edit_pr` only: when the PR was last pulled in), `checked_git` (always `false`), `group_id`, `group`, `has_rationale` (only while it waits in an agent's group: not for an item excluded, approved, or whose head moved) |
 | `groups[]` | The agents' groups ([approval group](#approval-group-making-a-group-of-approvals)): `scope`, `id`, `created_by`, `created_at`, `has_rationale`, `items`, `waiting`, `excluded`, `approved` (sending, sent, held or failed), `sent`, `failed` (held or failed). Counts only, never the reason's text. Up to 50 groups; how many more in the top level's `groups_more` |
-| `repos[]` | `scope`, `status` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`, `duplicate`, `mismatch`), `reason` (only when not `ok`; a fixed sentence), `bare`, `approvals` (the number of items of this repository), `more` |
+| `repos[]` | `scope`, `status` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`, `duplicate`, `mismatch`), `reason` (only when not `ok`; a fixed sentence), `bare`, `approvals` (the number of items of this repository, before `--lane` narrows them), `more` |
 
 - Order: `awaiting_approval` first, then the oldest `created_at` first, then by `scope` and `id`. What is unique is the pair (`scope`, `id`) (another store may have the same change id).
 - **The two `more`s count different things.** `repos[].more` is the number of **changes** over 200 in that repository, not read. The top-level `more` is the number of **items** (screens) dropped from the end of the order to stay within 500 items and 512 KiB of JSON.
@@ -376,9 +376,11 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | `mcp` | the server's lane ([mcp.md](mcp.md#lanes---lane-lane)). Without `--lane`, `YUGAO_LANE` |
 | `approval list` | a filter: only the items and groups of that lane (`YUGAO_LANE` is not read). The items' `lane` in `--json` is always there (`""` for none). Without `--json`, the lines of items and groups with a lane start with `[lane]` |
 | `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
+| `yugao` (no command), `tui` | the TUI's lane ([tui.md](tui.md#lanes-lane)). Section 4 starts narrowed to it, and `tui open --lane` chooses the TUI by it. `YUGAO_LANE` is not read |
+| `tui open` | chooses the TUI to give it to (only the one started with that lane). `YUGAO_LANE` is not read |
 | others | refuse `--lane` (exit code 2) and do not read `YUGAO_LANE` |
 
-A `--lane` or `YUGAO_LANE` not of the form is refused before anything is done (exit code 2). **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving.
+A `--lane` or `YUGAO_LANE` not of the form is refused before anything is done (exit code 2). An empty `--lane ""` given on purpose is "no lane", and `YUGAO_LANE` is not read either. **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving.
 
 ## approval group (making a group of approvals)
 
@@ -529,32 +531,35 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 
 ## tui (for people)
 
-`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with `--name <name>`, it can be chosen by `yugao tui open --name` below (exit code 4 when a TUI of that name runs already). A change named `open` is pointed at as `yugao tui <owner/name>:open`.
+`yugao tui` is the person's screen and needs a terminal (agents use the commands above). With one argument it opens the dashboard and then what the argument points at: `<change>` (inside a repository), `<owner/name>:<change>` or `<owner/name>#<number>`; `--approvals` opens the dashboard's section 4. See [tui.md](tui.md#opening-what-you-point-at-yugao-tui-where). An argument of a wrong form ends with exit code 2 before the TUI opens. Started with the root's `--lane <lane>`, its section 4 starts narrowed to that lane and `yugao tui open --lane` below can choose it (exit code 4 when a TUI of that lane runs already; `YUGAO_LANE` is not read). The `--name` of before is gone (no alias: `unknown flag`, exit code 1). A change named `open` is pointed at as `yugao tui <owner/name>:open`.
 
 ### tui open (giving a running TUI a place to open)
 
 ```sh
-yugao tui open [--name <name> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number>
+yugao tui open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number>
+yugao tui open [--lane <lane> | --to <pid>] [--json] --approvals [--approvals-lane <lane>]
 yugao tui open --list [--json]
 ```
 
 It gives a running `yugao tui` a place to open, through its socket. The TUI goes there when it is doing nothing, and only keeps it when something is being written or the user is busy ([tui.md](tui.md#giving-a-running-tui-a-place-to-open-yugao-tui-open)). It writes nothing and approves nothing.
 
-- The TUI chosen: `--name` only the TUI started with that name. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (named TUIs too). Without either, among the TUIs with no name that take places and did not start inside another repository: the only one (`only`), else the last used of those started inside the place's repository (`repo`), else the last used (`recent`).
+- The TUI chosen: `--lane` (the root's flag; `YUGAO_LANE` is not read) only the TUI started with that lane. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (TUIs with a lane too). Without either, among the TUIs with no lane that take places and did not start inside another repository (for `--approvals`, which names no repository, wherever they started): the only one (`only`), else the last used of those started inside the place's repository (`repo`), else the last used (`recent`).
 - `--approval` opens the change's confirmation screen. It is not the start's `--approvals` (the dashboard's section 4).
-- `--list` lists the running TUIs (name, pid, scope, the folder started in, the last use) and gives nothing.
+- `--approvals` has it open the dashboard's section 4 in place of a place (its filter as it is). `--approvals-lane <lane>` has it open section 4 with the filter set to `lane:<lane>` alone (alone, it means `--approvals` too). Neither goes with a place or `--approval` (exit code 2). It is not `--lane` (which TUI to give it to). The output is `opened the approvals in yugao tui (prj-security, pid 48213)` or the same "given" line.
+- `--list` lists the running TUIs (lane, pid, scope, the folder started in, the last use) and gives nothing.
 - Output: without `--json`, one line on the standard error (`opened in yugao tui (prj-security, pid 48213)` and so on). With `--json`, one line on the standard output.
 
 ```json
-{"v":1,"delivered":true,"state":"opened","pid":48213,"name":"prj-security","scope":"","chosen_by":"name","candidates":1,
- "tui":{"pid":48213,"ppid":48190,"name":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
-{"v":1,"delivered":false,"reason":"not_running","name":"prj-security","candidates":0}
-{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"name":"","scope":"","candidates":1}
+{"v":1,"delivered":true,"state":"opened","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,
+ "tui":{"pid":48213,"ppid":48190,"lane":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}
+{"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"lane":"","scope":"","candidates":1}
 ```
 
   - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
-  - `reason`: `not_running`, `not_answering`, `refused`, `name_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
+  - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
   - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
+  - The `name`, `chosen_by: "name"` and `name_mismatch` of before are now `lane`, `chosen_by: "lane"` and `lane_mismatch` (`v` stays 1). An outside tool that uses them changes them.
 - A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
 
 From a terminal multiplexer (tmux: the TUI of the previous pane):
@@ -566,8 +571,8 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | Exit code | When |
 |---|---|
 | 0 | given (`opened`, `held`, `queued`) |
-| 2 | the TUI refused, the named TUI does not answer, a wrong form (a place over 300 bytes too), both `--name` and `--to` |
-| 3 | no TUI runs (the named one, the one of `--to` too), the named socket answers with another name (`name_mismatch`) or other settings (`other_home`), Windows |
+| 2 | the TUI refused, the TUI of the lane does not answer, a wrong form (a place over 300 bytes, a lane too), both `--lane` and `--to`, `--approvals` (`--approvals-lane`) with a place or `--approval` |
+| 3 | no TUI runs (the one of the lane, the one of `--to` too), the lane's socket answers with another lane (`lane_mismatch`) or other settings (`other_home`), Windows |
 | 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 
 ## Exit codes
@@ -576,9 +581,9 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 |---|---|
 | 0 | Done |
 | 1 | Could not be done (the message says why and what to do) |
-| 2 | `--lane` or `YUGAO_LANE` not of the form, or `--lane` given to a command that does not take it (nothing was done); `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository, or a `--name` not of the form (the TUI did not open); `tui open` was refused by the TUI, got a wrong form, or its named TUI does not answer |
+| 2 | `--lane` or `YUGAO_LANE` not of the form, or `--lane` given to a command that does not take it (nothing was done); `review refs` got a wrong argument (nothing was written); `approval group` got an input of a wrong form (nothing was written); `yugao web` could not start (turned off in the settings, no key, the approval key cannot be used, and so on); `status`'s `--repo` or `--author`, or `approval list`'s `--repo`, was refused (nothing was read); `events` got no `--jsonl`, a `--since` not of the form, `--reviews` without `--follow` or an `--interval` out of its range (nothing was read); `repos` got a wrong argument, a repository not registered or ambiguous, or no terminal (nothing was changed); `tui` got a place of a wrong form, `--approvals` with a place, or a `<change>` without `<owner/name>:` outside a repository (the TUI did not open); `tui open` was refused by the TUI, got a wrong form or `--approvals` with a place, or the TUI of its lane does not answer |
 | 3 | `review wait` timed out; `tui open` found no TUI running |
-| 4 | the TUI named by `yugao tui --name` runs already (the terminal was not taken) |
+| 4 | a TUI of the lane of `yugao tui --lane` runs already (the terminal was not taken) |
 
 ## Opening PRs
 

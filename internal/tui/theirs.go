@@ -186,7 +186,7 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
 		if err == nil && len(shown) == 0 {
-			c, res, err := sy.StartTheirsOf(m.ctx, me, "", number, expect, nil)
+			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, number, expect, nil)
 			return startedMsg{c: c, res: res, err: err}
 		}
 		return theirsSettingsMsg{number: number, label: label, expect: expect, shown: shown, runs: runs, err: err}
@@ -232,7 +232,7 @@ func (m *Model) gotTheirsSettings(msg theirsSettingsMsg) tea.Cmd {
 		}
 		n, expect := msg.number, msg.expect
 		return m.track(func() tea.Msg {
-			c, res, err := sy.StartTheirsOf(m.ctx, me, "", n, expect, confirm)
+			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, n, expect, confirm)
 			return startedMsg{c: c, res: res, err: err}
 		})
 	})
