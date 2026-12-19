@@ -37,6 +37,10 @@ const (
 	webOpenStartedMsg = "yugao web: 動いている yugao web で開きました"
 )
 
+// tWebOpenLaneWithArg refuses --lane beside a place to open (#221 design-ui.md 3.2).
+var tWebOpenLaneWithArg = i18n.New("--lane は開く先の引数と一緒に使えません",
+	"--lane cannot be given with a place to open")
+
 // webOpener is how web open starts a web and how long it waits for its socket: the
 // tests give their own (no process is started in the tests).
 type webOpener struct {
@@ -87,7 +91,7 @@ its section's state, Windows, the socket's checks), 1 otherwise.`,
 			lane := cli.LaneOf(cmd)
 			if lane != "" && arg != "" {
 				// One screen is not narrowed (#221 design-ui.md 3.2).
-				return webOpenFail(cmd, 2, webui.CodeBadRequest, "--lane は開く先の引数と一緒に使えません")
+				return webOpenFail(cmd, 2, webui.CodeBadRequest, i18n.Message(i18n.Default(), i18n.Errorf(tWebOpenLaneWithArg)))
 			}
 			path, err := webOpenPath(arg)
 			if err != nil {
