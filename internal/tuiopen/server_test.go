@@ -109,6 +109,11 @@ func raw(t *testing.T, path, line string, nl bool) string {
 		line += "\n"
 	}
 	if _, err := c.Write([]byte(line)); err != nil {
+		// A server that refuses at once (another user) may close before the line is
+		// written: that is no answer, as a close after it is.
+		if errors.Is(err, syscall.EPIPE) || errors.Is(err, syscall.ECONNRESET) {
+			return ""
+		}
 		t.Fatal(err)
 	}
 	_ = c.SetReadDeadline(time.Now().Add(5 * time.Second))
