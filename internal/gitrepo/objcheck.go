@@ -177,32 +177,6 @@ func (r *Repo) treesOf(ctx context.Context, s *oidSet, a, b string) error {
 	return nil
 }
 
-// checkedStore checks every object git diff base head reads (treesOf) and writes them to
-// the objects folder of a new bare repository of yugao's own (outside the repository,
-// checkedGitDir), for the diff to read alone: what it shows is what was checked, and
-// nothing the sandbox can write (the repository's settings, info/attributes, its index
-// and working tree) is read. done removes the folder.
-func (r *Repo) checkedStore(ctx context.Context, base, head string) (gitDir string, done func(), err error) {
-	var s oidSet
-	if err := r.treesOf(ctx, &s, base, head); err != nil {
-		return "", nil, err
-	}
-	gitDir, err = os.MkdirTemp("", "yugao-objects-")
-	if err != nil {
-		return "", nil, err
-	}
-	done = func() { _ = os.RemoveAll(gitDir) }
-	if err := checkedGitDir(gitDir, len(base) == 64); err != nil {
-		done()
-		return "", nil, err
-	}
-	if err := r.checkInto(ctx, s.list, filepath.Join(gitDir, "objects")); err != nil {
-		done()
-		return "", nil, err
-	}
-	return gitDir, done, nil
-}
-
 // checkedGitDir makes dir (new and empty) a bare repository with no settings of its own
 // but its object format, no info folder and an unborn HEAD: a git run with --git-dir=dir
 // reads no attributes from it (no info/attributes, no index, no working tree, no HEAD
