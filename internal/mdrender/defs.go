@@ -1,47 +1,71 @@
 package mdrender
 
 import (
+	"sort"
+
 	"github.com/yuin/goldmark/ast"
 	"github.com/yuin/goldmark/parser"
 	gtext "github.com/yuin/goldmark/text"
 )
 
-// defWindow is how many lines of a paragraph chunkedDefs gives goldmark's parser of link
-// reference definitions at a time.
-const defWindow = 64
+// defWindow is how many lines of a paragraph chunkedDefs first gives goldmark's parser of
+// link reference definitions at a time, and defMaxWindow how many at most.
+const (
+	defWindow    = 64
+	defMaxWindow = 1024
+)
 
 // chunkedDefs takes the link reference definitions off the start of a paragraph as goldmark's
 // LinkReferenceParagraphTransformer does, in a time growing with the number of lines (#150).
 // goldmark's takes time growing with the square of the number of definitions that follow
 // each other (after each one it copies the lines left, and it finds a line by reading them
-// from the first), so it is given at most size lines at a time:
-//   - when it takes every line it was given, the last definition may go on past them (a
-//     title on the next line), so that definition is taken off again and read anew at the
-//     start of the next window, unless it is the only one (then the window moves past it);
-//   - when it stops at a line that is not the start of a definition, that line is read
-//     again at the start of a window, unless it was already the first line of one: it might
-//     have been a definition cut by the end of the window.
+// from the first), so it is given a window of the lines at a time:
+//   - a window that does not reach the end of the paragraph keeps the definitions it took
+//     but the last, which may go on past the window (a title on the next lines); the next
+//     window starts at the first line of that last one;
+//   - a window with fewer than two definitions that does not reach the end of the
+//     paragraph is read again twice as large, as its one definition or the line it stopped
+//     at may go on past it, up to max lines: a window of max lines keeps what it took and
+//     is the last, the rest of the paragraph staying text.
 //
-// The work is then at most about size times the number of lines. A definition longer than
-// size lines that a window cuts can be read differently from goldmark (a label or a title
-// of more than 64 lines): it is then shown as text or as another block, and nothing is
-// lost. The title goldmark reads from lines it then leaves in the paragraph (a quote not
-// closed on its line) can differ too, while the blocks and the lines of the definitions are
-// the same; parseDoc does not read titles. Definitions taken off again stay in pc (the first one of a label wins there too); the
-// block parser draws no inlines, and parseDoc reads the definitions from the nodes.
-type chunkedDefs struct{ size int }
+// Each kept definition ends before the next definition starts, inside the window, and
+// goldmark reads a paragraph from the first line to the last, so it reads the same
+// definitions. The lines no kept definition took (lines goldmark skipped, the lines after
+// the last definition) stay the paragraph's, also in a paragraph of one window: goldmark
+// itself gives the paragraph wrong lines once it skipped one (it counts the lines it took
+// off as if they were all those before), lines that are a definition's too.
+//
+// A window grows doubling up to max lines and restarts at size, so the work grows with the
+// number of lines. goldmark's time also grows with the square of the lines of one
+// definition (a title of many lines), which max bounds: a definition longer than max lines
+// (1024; a label has at most 999 characters) is text, and so is the rest of its paragraph.
+// One more difference is left: a title that a window cuts and whose lines hold a line
+// reading as a definition is read as goldmark reads it on the window (a definition without
+// that title, then that line), not on the paragraph. The lines are shown either way.
+// Definitions read again stay in pc (the first one of a label wins there too); the block
+// parser draws no inlines, and parseDoc reads the definitions from the nodes.
+type chunkedDefs struct{ size, max int }
 
 func (t chunkedDefs) Transform(node *ast.Paragraph, reader gtext.Reader, pc parser.Context) {
 	inner := parser.LinkReferenceParagraphTransformer
 	lines := node.Lines()
-	if lines.Len() <= t.size {
-		inner.Transform(node, reader, pc)
-		return
-	}
 	parent := node.Parent()
 	all := append([]gtext.Segment(nil), lines.Sliced(0, lines.Len())...)
+	// lineOf is the index in all of the line holding offset off.
+	lineOf := func(off int) int {
+		return sort.Search(len(all), func(k int) bool { return all[k].Start > off }) - 1
+	}
+	taken := make([]bool, len(all))
+	keep := func(ref ast.Node) {
+		for k := 0; k < ref.Lines().Len(); k++ {
+			if j := lineOf(ref.Lines().At(k).Start); j >= 0 {
+				taken[j] = true
+			}
+		}
+	}
+	size := t.size
 	for i := 0; i < len(all); {
-		end := min(i+t.size, len(all))
+		end := min(i+size, len(all))
 		segs := gtext.NewSegments()
 		segs.AppendAll(all[i:end])
 		window := ast.NewParagraph()
@@ -50,38 +74,44 @@ func (t chunkedDefs) Transform(node *ast.Paragraph, reader gtext.Reader, pc pars
 		parent.InsertBefore(parent, node, window)
 		before := window.PreviousSibling()
 		inner.Transform(window, reader, pc)
-
-		taken := window.Parent() == nil
-		last := node.PreviousSibling()
-		if !taken {
-			last = window.PreviousSibling()
+		if window.Parent() != nil {
+			parent.RemoveChild(parent, window)
 		}
-		n := 0
-		for c := last; c != nil && c != before; c = c.PreviousSibling() {
-			n++
+		var refs []ast.Node
+		for c := node.PreviousSibling(); c != nil && c != before; c = c.PreviousSibling() {
+			refs = append(refs, c)
 		}
-		if taken {
-			if end == len(all) {
-				parent.RemoveChild(parent, node)
-				return
+		// refs is last first.
+		if end == len(all) || (len(refs) < 2 && end-i >= t.max) {
+			for _, r := range refs {
+				keep(r)
 			}
-			if n > 1 {
-				parent.RemoveChild(parent, last)
-				i = end - last.Lines().Len()
-			} else {
-				i = end
+			break
+		}
+		if len(refs) < 2 {
+			for _, r := range refs {
+				parent.RemoveChild(parent, r)
 			}
+			size = min(2*size, t.max)
 			continue
 		}
-		left := window.Lines().Len()
-		parent.RemoveChild(parent, window)
-		if n > 0 && end < len(all) {
-			i = end - left // read the line it stopped at again, from the start of a window
-			continue
+		last := refs[0]
+		parent.RemoveChild(parent, last)
+		for _, r := range refs[1:] {
+			keep(r)
 		}
-		rest := gtext.NewSegments()
-		rest.AppendAll(all[end-left:])
-		node.SetLines(rest)
+		i = lineOf(last.Lines().At(0).Start)
+		size = t.size
+	}
+	rest := gtext.NewSegments()
+	for k, s := range all {
+		if !taken[k] {
+			rest.Append(s)
+		}
+	}
+	if rest.Len() == 0 {
+		parent.RemoveChild(parent, node)
 		return
 	}
+	node.SetLines(rest)
 }

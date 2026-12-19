@@ -350,7 +350,7 @@ func parseDoc(src []byte) (*Doc, error) {
 // paragraphs by chunkedDefs, in place of goldmark's (its default paragraph transformer), whose
 // time grows with the square of their number (#150).
 func newBlockParser() parser.Parser {
-	return newBlockParserDefs(chunkedDefs{size: defWindow})
+	return newBlockParserDefs(chunkedDefs{size: defWindow, max: defMaxWindow})
 }
 
 func newBlockParserDefs(defs parser.ParagraphTransformer) parser.Parser {

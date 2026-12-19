@@ -111,6 +111,13 @@ func TestNewDocDefinitionsGrowth(t *testing.T) {
 			}
 			return b.String()
 		}},
+		{"definitions each with a title of 40 lines", 100, func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "[d%d]: https://x.example/%d \"\n%s\"\n", i, i, strings.Repeat("a\n", 40))
+			}
+			return b.String()
+		}},
 		{"definitions then text", 30, func(n int) string {
 			var b strings.Builder
 			for i := range n {
@@ -131,4 +138,17 @@ func TestNewDocDefinitionsGrowth(t *testing.T) {
 			return func() { _, _ = NewDoc(src) }
 		})
 	}
+	// One definition with a title of n lines took goldmark time growing with the square of
+	// n; a definition longer than defMaxWindow lines is text.
+	assertLinear(t, "a title of many lines", MaxFileBytes/2/4/growth, func(n int) func() {
+		src := []byte("[d]: https://x.example \"\n" + strings.Repeat("a\n", n) + "\"\n")
+		d, err := NewDoc(src)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(d.defs) != 0 || len(d.Blocks) != 1 || d.Blocks[0].Kind != KindParagraph {
+			t.Fatalf("a title of %d lines: blocks %v, %d definitions", n, d.Blocks, len(d.defs))
+		}
+		return func() { _, _ = NewDoc(src) }
+	})
 }
