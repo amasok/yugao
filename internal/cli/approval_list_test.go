@@ -111,6 +111,18 @@ func TestApprovalListTextLaneWithNone(t *testing.T) {
 	if !strings.Contains(b.String(), "レーン prj-a で絞っています") {
 		t.Errorf("ja: out = %q", b.String())
 	}
+	// Run as the command: the lane of --lane reaches the text.
+	cmd := ApprovalListCommand(listOf(readmodel.StatusRepo, fakeListRepos{}))
+	cmd.SetArgs(nil)
+	b.Reset()
+	cmd.SetOut(&b)
+	cmd.SetErr(&bytes.Buffer{})
+	if err := cmd.ExecuteContext(context.WithValue(context.Background(), laneKey{}, review.Lane("prj-a"))); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(b.String(), "レーン prj-a で絞っています") {
+		t.Errorf("command: out = %q", b.String())
+	}
 }
 
 // A refused --repo is exit code 2.
