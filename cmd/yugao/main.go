@@ -18,6 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
@@ -36,7 +37,11 @@ func main() {
 	// The process's environment, made here once and passed down: nothing below reads it
 	// itself (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 	e := env.OS()
-	if err := newRootEnv(os.Stdout, os.Stderr, e).Execute(); err != nil {
+	err := newRootEnv(os.Stdout, os.Stderr, e).Execute()
+	// The checked copies of the objects kept for reuse (#179) are removed before the
+	// process ends; one left by a killed process is swept by a later one.
+	gitrepo.DropCheckedStores()
+	if err != nil {
 		os.Exit(cli.ExitCode(err))
 	}
 }
