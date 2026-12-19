@@ -490,7 +490,23 @@ func (s *Sync) fetchTheirsHeld(ctx context.Context, m review.RepoMeta, number in
 		unlock()
 		return nil, err
 	}
-	return unlock, nil
+	return func() { s.releasePR(ctx, number, unlock) }, nil
+}
+
+// releasePR lets go of the send lock a fetch of pull request number took, removing its
+// refs first when it has no open change by then (#43 item 9): a change closed while the
+// fetch ran, whose close met the lock held and left the refs, or a start that failed
+// after its fetch. The refs never point at a push no change records.
+func (s *Sync) releasePR(ctx context.Context, number int, unlock func()) {
+	defer unlock()
+	var live bool
+	if s.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		_, live, err = tx.LiveTheirs(number)
+		return err
+	}) == nil && !live {
+		_ = s.theirs.git.DropPRRefs(ctx, number)
+	}
 }
 
 // fetchLocked is fetchTheirs with the send lock held. owner is the change the fetch is
@@ -565,9 +581,9 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 		// F has just fetched this head with the user's confirmation (#138): nothing is
 		// fetched again (an unconfirmed fetch would stop on the setting it confirmed).
 	} else {
-		// Fetched for this change only while it is still open, and the send lock held until
-		// the new head is recorded (#43 item 9): a close meanwhile does not see the ref
-		// moved ahead of the record, nor does the fetch write it for a closed change.
+		// Fetched for this change only while it is still open (#43 item 9), and the refs
+		// removed as the lock is let go of when it was closed while the fetch ran. A close
+		// after that removes them itself, holding the lock then free.
 		unlock, err := s.fetchTheirsHeld(ctx, m, c.PRNumber, read, nil, c.ID)
 		if err != nil {
 			var fs *FetchStopError
@@ -578,7 +594,7 @@ func (s *Sync) followTheirs(ctx context.Context, by actor.Actor, c review.Change
 			}
 			return c
 		}
-		defer unlock()
+		unlock()
 	}
 	head := read.Snapshot.HeadOID
 	base, err := s.theirs.git.MergeBaseOf(ctx, read.Theirs.BaseOID, head)

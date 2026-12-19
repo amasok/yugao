@@ -4,6 +4,7 @@ import (
 	"context"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -67,6 +68,56 @@ func TestTheirsFetchOfAClosedChangeMovesNoRef(t *testing.T) {
 	}
 	if f.rgit.refsOf(2) {
 		t.Error("refs of pull request #2 left after its only change was closed")
+	}
+	f.lockFree(t, "after F")
+}
+
+// closeDuringFetch closes change id while the fetch runs, the send lock held: the close
+// changes the store, and its removal of the refs meets the lock and is left.
+func (f *othersFix) closeDuringFetch(t *testing.T, id review.ChangeID) {
+	t.Helper()
+	done := false
+	f.rgit.rmu.Lock()
+	defer f.rgit.rmu.Unlock()
+	f.rgit.onFetch = func(outbox.PRFetchRequest) error {
+		if done {
+			return nil
+		}
+		done = true
+		if err := f.review.Close(context.Background(), pubUser, string(id)); err != nil {
+			t.Errorf("close: %v", err)
+		}
+		return nil
+	}
+}
+
+// Closed while the sync's follow fetches: the refs fetched for no change are removed as
+// the lock is let go of.
+func TestTheirsCloseDuringFollowFetchLeavesNoRef(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newOthersFix(t)
+	c := f.startC(t)
+	f.push(addedFile("b.go", 2))
+	f.closeDuringFetch(t, c.ID)
+	_, _ = f.sync.SyncPR(ctx, pubUser, string(c.ID), SyncOptions{Force: true})
+	if f.rgit.refsOf(2) {
+		t.Errorf("refs of pull request #2 left (head %s) after its only change was closed", f.rgit.head(2))
+	}
+	f.lockFree(t, "after the sync")
+}
+
+// The same with F.
+func TestTheirsCloseDuringFFetchLeavesNoRef(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newOthersFix(t)
+	c := f.startC(t)
+	f.push(addedFile("b.go", 2))
+	f.closeDuringFetch(t, c.ID)
+	_, _ = f.sync.FetchTheirs(ctx, pubUser, string(c.ID), nil)
+	if f.rgit.refsOf(2) {
+		t.Errorf("refs of pull request #2 left (head %s) after its only change was closed", f.rgit.head(2))
 	}
 	f.lockFree(t, "after F")
 }
