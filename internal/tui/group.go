@@ -30,8 +30,10 @@ import (
 // nothing.
 
 var (
-	tGroupTitle     = i18n.New("組 %s", "group %s")
-	tGroupBy        = i18n.New("書き手 %s", "by %s")
+	tGroupTitle = i18n.New("組 %s", "group %s")
+	tGroupBy    = i18n.New("書き手 %s", "by %s")
+	// tLaneHead is a lane on a heading (#221, approval-lane design-ui.md 1.5).
+	tLaneHead       = i18n.New("レーン %s", "lane %s")
 	tGroupMade      = i18n.New("作った %s", "made %s")
 	tGroupItemsN    = i18n.NewN("%d 件", "%d item", "%d items")
 	tGroupWaitingN  = i18n.New("承認待ち %d", "%d waiting")
@@ -240,7 +242,12 @@ func (g *groupView) lines(m *Model, w, room int) []string {
 		}
 	}
 	s := g.scr
-	head := []string{spreadCut(" "+tGroupTitle.F(l, s.ID)+"   "+s.Scope, tGroupBy.F(l, oneLine(s.CreatedBy))+" ", w),
+	by := tGroupBy.F(l, oneLine(s.CreatedBy))
+	if s.Lane != "" {
+		// The group's lane before its writer (approval-lane design-ui.md 1.5).
+		by = tLaneHead.F(l, s.Lane) + "   " + by
+	}
+	head := []string{spreadCut(" "+tGroupTitle.F(l, s.ID)+"   "+s.Scope, by+" ", w),
 		cut(" "+tGroupMade.F(l, s.CreatedAt.Local().Format("2006-01-02 15:04"))+"   "+tGroupItemsN.N(l, len(s.Items), len(s.Items))+
 			"   "+groupCounts(l, s.Items), w)}
 	if g.err != "" {

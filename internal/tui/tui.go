@@ -99,6 +99,10 @@ type Options struct {
 	// Scope is the registration's GitHub owner/name of the repository, set by the cross-repo
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
+	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
+	// actions make wait for approval when its change has none (approval-lane design.md
+	// 3.4).
+	Lane review.Lane
 }
 
 // Model is the TUI's state. It is a pointer, so that the copies Bubble Tea keeps are the

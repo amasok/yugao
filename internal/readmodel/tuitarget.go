@@ -1,7 +1,6 @@
 package readmodel
 
 import (
-	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -145,21 +144,13 @@ func tuiChangeName(s string) bool {
 	return !strings.ContainsFunc(s, unicode.IsSpace)
 }
 
-// tuiNameRE is the form of `yugao tui --name` (tui-open design.md 0.1): the same letters as
-// an MCP client's name (actor.CleanName), 1 to 64 of them.
-var tuiNameRE = regexp.MustCompile(`^[A-Za-z0-9._-]{1,64}$`)
-
-// ValidTUIName reports whether s may name a TUI (`yugao tui --name`): case counts, and it
-// is compared whole.
-func ValidTUIName(s string) bool { return tuiNameRE.MatchString(s) }
-
 // TUIInfo is a running TUI as `yugao tui open --json` and `--list --json` show it
 // (tui-open design.md 5 章). Its strings were checked by the caller (tuiopen) and are
 // terminal-safe.
 type TUIInfo struct {
 	PID         int    `json:"pid"`
 	PPID        int    `json:"ppid"`
-	Name        string `json:"name"`
+	Lane        string `json:"lane"`
 	Scope       string `json:"scope"`
 	StartedAt   string `json:"started_at"`
 	Folder      string `json:"folder"`
@@ -172,15 +163,15 @@ type TUIOpened struct {
 	V         int    `json:"v"`
 	Delivered bool   `json:"delivered"`
 	State     string `json:"state,omitempty"`  // opened, held, queued
-	Reason    string `json:"reason,omitempty"` // not_running, not_answering, refused
+	Reason    string `json:"reason,omitempty"` // not_running, not_answering, refused, lane_mismatch, other_home
 	// Detail is the TUI's refusal in snake_case (off, too_many, bad_target, other_repo,
-	// not_registered; not_allowed from MCP), or name_mismatch and other_home.
+	// not_registered; not_allowed from MCP).
 	Detail string `json:"detail,omitempty"`
 	PID    int    `json:"pid,omitempty"`
-	Name   string `json:"name"`
+	Lane   string `json:"lane"`
 	// Scope is the chosen TUI's scope (nil: none was chosen).
 	Scope      *string  `json:"scope,omitempty"`
-	ChosenBy   string   `json:"chosen_by,omitempty"` // name, to, only, repo, recent
+	ChosenBy   string   `json:"chosen_by,omitempty"` // lane, to, only, repo, recent
 	Candidates int      `json:"candidates"`
 	TUI        *TUIInfo `json:"tui,omitempty"`
 }

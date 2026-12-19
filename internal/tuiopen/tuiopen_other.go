@@ -22,10 +22,10 @@ func (*Server) Close() {}
 // List finds none.
 func List(context.Context, string, string) []Running { return nil }
 
-// ByName finds none: not_running.
-func ByName(context.Context, string, string, string) (Running, error) {
+// ByLane finds none: not_running.
+func ByLane(context.Context, string, string, string) (Running, error) {
 	return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
 }
 
 // Send refuses: ErrUnsupported.
-func Send(context.Context, Running, string, bool, string) (string, error) { return "", ErrUnsupported }
+func Send(context.Context, Running, Place, string) (string, error) { return "", ErrUnsupported }

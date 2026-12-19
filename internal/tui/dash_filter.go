@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 	"charm.land/lipgloss/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -26,7 +27,17 @@ type dashFilter struct {
 	authors []string // logins, lower case; "@me" for yours
 	is      []string // of dashIs, in the order typed
 	words   []string // in the title, the number or the branch
+	// lane narrows section 4 only (approval-lane design-ui.md 1.1): "" every lane, a lane
+	// (its case kept), or dashNoLane for the rows with none. The requests' rows and their
+	// results are not narrowed by it.
+	lane string
 }
+
+// dashNoLane is lane:- , the rows with no lane.
+const dashNoLane = "-"
+
+// laneOK reports whether v is a value of lane: (a lane, or - for none).
+func laneOK(v string) bool { return v == dashNoLane || review.ValidLane(v) }
 
 // dashIs are the values of is:.
 var dashIs = []string{"new", "unreplied", "waiting", "fixed", "draft", "closed"}
@@ -42,23 +53,88 @@ var (
 const maxDashInput = 200
 
 func (f dashFilter) empty() bool {
-	return len(f.repos) == 0 && f.to == "" && len(f.authors) == 0 && len(f.is) == 0 && len(f.words) == 0
+	return len(f.repos) == 0 && f.to == "" && len(f.authors) == 0 && len(f.is) == 0 && len(f.words) == 0 && f.lane == ""
 }
 
 func (f dashFilter) has(is string) bool { return slices.Contains(f.is, is) }
 
 func (f dashFilter) clone() dashFilter {
 	return dashFilter{repos: slices.Clone(f.repos), to: f.to, authors: slices.Clone(f.authors), is: slices.Clone(f.is),
-		words: slices.Clone(f.words)}
+		words: slices.Clone(f.words), lane: f.lane}
+}
+
+// laneMatch reports whether row r passes lane: lane (design-ui.md 1.1): a row of section 4
+// by its lane (readmodel.DashRow.Lane), but never a request's row nor a result's.
+func laneMatch(lane string, r readmodel.DashRow) bool {
+	if lane == "" || r.Section != readmodel.DashApprovals || !laneCounted(r) {
+		return true
+	}
+	if lane == dashNoLane {
+		return r.Lane == ""
+	}
+	return string(r.Lane) == lane
+}
+
+// laneCounted reports whether row r of section 4 is an approval or a group (what lane:
+// narrows, and what its counts count), not a request's row nor a result's (design.md 3.4).
+func laneCounted(r readmodel.DashRow) bool {
+	return r.Kind != readmodel.DashRequest && r.Kind != readmodel.DashResult
+}
+
+// laneWord is lane: value v as shown: (レーンなし) for -.
+func (c *CrossModel) laneWord(v string) string {
+	if v == dashNoLane {
+		return tDashLaneNone.In(c.lang)
+	}
+	return v
+}
+
+// laneCounts are, of section 4's rows all, how many approvals and groups the section's
+// condition passes (shown), how many there are (of), and how many its lane: hides (hidden:
+// those passing the condition with no lane: but not with it). Requests' rows are not
+// counted (design.md 3.4).
+func (c *CrossModel) laneCounts(all map[readmodel.DashSection][]readmodel.DashRow) (shown, of, hidden int) {
+	f := c.dash.filters[readmodel.DashApprovals]
+	g := f.clone()
+	g.lane = ""
+	for _, r := range all[readmodel.DashApprovals] {
+		if !laneCounted(r) || r.Closed != f.has("closed") {
+			continue
+		}
+		of++
+		if !c.dashMatch(g, r) {
+			continue
+		}
+		if laneMatch(f.lane, r) {
+			shown++
+		} else {
+			hidden++
+		}
+	}
+	return shown, of, hidden
 }
 
 var (
 	tDashFilterLine = i18n.New("絞り込み %s  %d/%d 件 ・ f 選ぶ ・ / 文字で ・ F 外す", "filter %s  %d/%d rows, f pick, / type, F off")
+	// tDashFilterLineHid is tDashFilterLine with lane: hiding some (approval-lane
+	// design-ui.md 1.3).
+	tDashFilterLineHid = i18n.New("絞り込み %s  %d/%d 件 ・ ほかに %d 件 ・ f 選ぶ ・ / 文字で ・ F 外す",
+		"filter %s  %d/%d rows, %d more, f pick, / type, F off")
 	tDashFilterNone = i18n.New("絞り込みなし ・ f 選ぶ ・ / 文字で", "no filter, f pick, / type")
-	tDashFilterOff  = i18n.New("絞り込みを外しました", "the filter is off")
-	tDashTypeHelp   = i18n.New("repo: to: author: is: と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
-		"repo: to: author: is: and words of the title, number or branch (enter apply, esc cancel)")
-	tDashTypeBad = i18n.New("下線の語は分かりません。repo: to: author: is: が使えます", "the underlined words are not known: repo: to: author: is: can be used")
+	tDashLaneNone   = i18n.New("(レーンなし)", "(no lane)")
+	tDashLaneSelf   = i18n.New("(この TUI)", "(this TUI)")
+	tDashLaneBad    = i18n.New("lane: は英数字で始まる 64 字までのレーンか - (レーンなし)",
+		"lane: takes a lane (a letter or digit first, up to 64 characters) or - (no lane)")
+	tDashLaneOnly4 = i18n.New("lane: は 4 承認待ちだけで使えます", "lane: works in section 4, the approvals, only")
+	// tDashLaneEmpty is section 4 with no approval of the lane (design-ui.md 1.3).
+	tDashLaneEmpty = i18n.New("  %s の承認待ちはありません ・ ほかに %d 件 (F で外す)", "  no approvals of %s, %d more (F: off)")
+	// tDashLaneNoneAll is the same with no other approval either.
+	tDashLaneNoneAll = i18n.New("  %s の承認待ちはありません (F で外す)", "  no approvals of %s (F: off)")
+	tDashPickLane    = i18n.New("レーン (1 つ)", "lane (one)")
+	tDashFilterOff   = i18n.New("絞り込みを外しました", "the filter is off")
+	tDashTypeHelp    = i18n.New("repo: to: author: is: lane: (4 だけ) と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
+		"repo: to: author: is: lane: (4 only) and words of the title, number or branch (enter apply, esc cancel)")
+	tDashTypeBad = i18n.New("下線の語は分かりません。repo: to: author: is: lane: が使えます", "the underlined words are not known: repo: to: author: is: lane: can be used")
 	tDashTypeOn  = i18n.New("/ ", "/ ")
 	// The f screen.
 	tDashPickTitle  = i18n.New("yugao ─ 絞り込みを選ぶ (%s の %d 件から)", "yugao ─ pick a filter (of the %[2]d rows of %[1]s)")
@@ -134,6 +210,9 @@ func (c *CrossModel) dashMatch(f dashFilter, r readmodel.DashRow) bool {
 		return false
 	}
 	if len(f.repos) > 0 && !slices.Contains(f.repos, r.Key) {
+		return false
+	}
+	if !laneMatch(f.lane, r) {
 		return false
 	}
 	if !dashToMatch(f.to, r) {
@@ -277,6 +356,9 @@ func (c *CrossModel) filterWords(f dashFilter) string {
 	for _, is := range f.is {
 		parts = append(parts, "is:"+is)
 	}
+	if f.lane != "" {
+		parts = append(parts, "lane:"+f.lane)
+	}
 	parts = append(parts, f.words...)
 	return strings.Join(parts, " ")
 }
@@ -374,6 +456,13 @@ func (c *CrossModel) parseFilter(s string) (dashFilter, []int) {
 			} else if !f.has(v) {
 				f.is = append(f.is, v)
 			}
+		case "lane":
+			// Section 4 only, one lane, its case kept (design-ui.md 1.1).
+			if c.dash == nil || c.dash.sec != readmodel.DashApprovals || !laneOK(val) {
+				good = false
+			} else {
+				f.lane = val
+			}
 		default:
 			good = false
 		}
@@ -395,7 +484,7 @@ func (c *CrossModel) dashTypeKey(k tea.KeyPressMsg) tea.Cmd {
 		f, bad := c.parseFilter(d.input)
 		if len(bad) > 0 {
 			d.bad = bad
-			c.status, c.isErr = tDashTypeBad.In(c.lang), true
+			c.status, c.isErr = c.badWordsText(d.input, bad), true
 			return nil
 		}
 		d.typing, d.input, d.bad = false, "", nil
@@ -415,6 +504,24 @@ func (c *CrossModel) dashTypeKey(k tea.KeyPressMsg) tea.Cmd {
 		d.bad = nil
 	}
 	return nil
+}
+
+// badWordsText is why the words bad of input were not taken: lane:'s own when one of them
+// is a lane: (design-ui.md 1.1), else the words that can be used.
+func (c *CrossModel) badWordsText(input string, bad []int) string {
+	words := strings.Fields(input)
+	for _, i := range bad {
+		if i >= len(words) {
+			continue
+		}
+		if key, _, ok := strings.Cut(words[i], ":"); ok && strings.EqualFold(key, "lane") {
+			if c.dash.sec != readmodel.DashApprovals {
+				return tDashLaneOnly4.In(c.lang)
+			}
+			return tDashLaneBad.In(c.lang)
+		}
+	}
+	return tDashTypeBad.In(c.lang)
 }
 
 // dashSetFilter puts condition f on the section shown, its rows put in order again.
@@ -452,6 +559,15 @@ func (c *CrossModel) filterBar(shown, of int, w int) string {
 	f := c.dash.filters[c.dash.sec]
 	if f.empty() {
 		return stDim.Render(cut(" "+tDashFilterNone.In(c.lang), w))
+	}
+	if c.dash.sec == readmodel.DashApprovals && f.lane != "" {
+		// With lane:, the approvals and the groups only are counted, and those it hides
+		// are said (design-ui.md 1.3, design.md 3.4).
+		s, o, hidden := c.laneCounts(c.dashAll())
+		if hidden > 0 {
+			return cut(" "+tDashFilterLineHid.F(c.lang, c.filterWords(f), s, o, hidden), w)
+		}
+		shown, of = s, o
 	}
 	return cut(" "+tDashFilterLine.F(c.lang, c.filterWords(f), shown, of), w)
 }
@@ -504,6 +620,9 @@ func (c *CrossModel) pickOpts(p *dashPick, col int, base []readmodel.DashRow) []
 			opts = append(opts, pickOpt{val: k, label: c.repoWord(k), n: count(g)})
 		}
 	case 1:
+		if c.dash.sec == readmodel.DashApprovals {
+			return c.pickLanes(p, base)
+		}
 		vals := []string{"", "@me"}
 		for _, r := range base {
 			for _, t := range dashTeamsOf(r) {
@@ -569,12 +688,63 @@ func (c *CrossModel) pickOpts(p *dashPick, col int, base []readmodel.DashRow) []
 	return opts
 }
 
-// pickOn reports whether option o of column col is in condition f.
-func pickOn(f dashFilter, col int, o pickOpt) bool {
+// pickLanes are the options of section 4's column of lanes (design-ui.md 1.4): all, the
+// lanes the most approvals first (the TUI's own, marked, even with none), then no lane.
+// The counts are of the approvals and the groups only.
+func (c *CrossModel) pickLanes(p *dashPick, base []readmodel.DashRow) []pickOpt {
+	count := func(lane string) int {
+		g := p.f.clone()
+		g.lane = lane
+		n := 0
+		for _, r := range base {
+			if laneCounted(r) && c.dashMatch(g, r) {
+				n++
+			}
+		}
+		return n
+	}
+	var lanes []string
+	if own := string(c.opt.Lane); own != "" {
+		lanes = append(lanes, own)
+	}
+	for _, r := range base {
+		if l := string(r.Lane); l != "" && laneCounted(r) && !slices.Contains(lanes, l) {
+			lanes = append(lanes, l)
+		}
+	}
+	if p.f.lane != "" && p.f.lane != dashNoLane && !slices.Contains(lanes, p.f.lane) {
+		lanes = append(lanes, p.f.lane)
+	}
+	var mid []pickOpt
+	for _, l := range lanes {
+		label := l
+		if l == string(c.opt.Lane) {
+			label += " " + tDashLaneSelf.In(c.lang)
+		}
+		mid = append(mid, pickOpt{val: l, label: label, n: count(l)})
+	}
+	slices.SortStableFunc(mid, func(a, b pickOpt) int {
+		if a.n != b.n {
+			return b.n - a.n
+		}
+		return strings.Compare(a.val, b.val)
+	})
+	opts := []pickOpt{{val: "", label: tDashPickAll.In(c.lang), n: count("")}}
+	opts = append(opts, mid...)
+	opts = append(opts, pickOpt{val: dashNoLane, label: tDashLaneNone.In(c.lang), n: count(dashNoLane)})
+	return opts
+}
+
+// pickOn reports whether option o of column col is in condition f (the column of lanes
+// in section 4, lanes on).
+func pickOn(f dashFilter, col int, o pickOpt, lanes bool) bool {
 	switch col {
 	case 0:
 		return slices.Contains(f.repos, o.val)
 	case 1:
+		if lanes {
+			return f.lane == o.val
+		}
 		return f.to == o.val
 	}
 	if o.val == "" {
@@ -608,6 +778,7 @@ func (c *CrossModel) dashPickKey(k tea.KeyPressMsg) tea.Cmd {
 	}
 	opts := c.pickOpts(p, p.col, c.pickBase())
 	cur := min(p.cur[p.col], max(len(opts)-1, 0))
+	lanes := c.dash.sec == readmodel.DashApprovals
 	switch s {
 	case "esc":
 		c.dash.pick = nil
@@ -629,7 +800,11 @@ func (c *CrossModel) dashPickKey(k tea.KeyPressMsg) tea.Cmd {
 		case 0:
 			p.f.repos = nil
 		case 1:
-			p.f.to = ""
+			if lanes {
+				p.f.lane = ""
+			} else {
+				p.f.to = ""
+			}
 		case 2:
 			p.f.authors = nil
 		}
@@ -646,7 +821,11 @@ func (c *CrossModel) dashPickKey(k tea.KeyPressMsg) tea.Cmd {
 				p.f.repos = append(p.f.repos, o.val)
 			}
 		case 1:
-			p.f.to = o.val
+			if lanes {
+				p.f.lane = o.val
+			} else {
+				p.f.to = o.val
+			}
 		case 2:
 			switch i := slices.Index(p.f.authors, o.val); {
 			case o.val == "":
@@ -676,6 +855,10 @@ func (c *CrossModel) renderDashPick() string {
 		cw = panelInner(colW) - 1 // (the lines' own cell of room left of them)
 	}
 	heads := []i18n.Text{tDashPickRepo, tDashPickTo, tDashPickAuthor}
+	lanes := d.sec == readmodel.DashApprovals
+	if lanes {
+		heads[1] = tDashPickLane // (to: does not narrow section 4's rows)
+	}
 	var cols [3][]string
 	for col := range 3 {
 		var lines []string
@@ -701,12 +884,12 @@ func (c *CrossModel) renderDashPick() string {
 		cur := min(p.cur[col], max(len(opts)-1, 0))
 		for i, o := range opts {
 			mark := "[ ]"
-			if pickOn(p.f, col, o) {
+			if pickOn(p.f, col, o, lanes) {
 				mark = "[✓]"
 			}
 			if col == 1 || (col == 2 && o.val == "") {
 				mark = "( )"
-				if pickOn(p.f, col, o) {
+				if pickOn(p.f, col, o, lanes) {
 					mark = "(" + gl().New + ")"
 				}
 			}

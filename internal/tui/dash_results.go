@@ -509,6 +509,7 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int, now time.Time) []string {
 	out := []string{stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))}
 	var items itemLines
+	c.dash.laneCol = laneColumn(c.dash.filters[readmodel.DashApprovals].lane, rows)
 	for _, r := range rows {
 		items.add(c.dashApprovalRow(r, w, now)...)
 	}
@@ -534,6 +535,10 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 			return []string{" ?"}
 		}
 		parts := []string{gl().Agent + " " + reqKindWord(l, q.Kind) + " " + where}
+		if r.Lane != "" {
+			// The change's lane (approval-lane design-ui.md 1.3): shown, never narrowed by.
+			parts = append(parts, string(r.Lane))
+		}
 		if a := ago(now, q.CreatedAt); a != "" {
 			parts = append(parts, a)
 		}
@@ -574,10 +579,36 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 	}
 	_, talk := c.dashApprovalCols(r, now)
 	s := tDashSendSection.In(l) + " " + where + " " + oneLine(r.Title)
+	if c.dash.laneCol {
+		// Its lane, while section 4 is not narrowed to one (design-ui.md 1.3).
+		lane := tDashLaneNone.In(l)
+		if r.Lane != "" {
+			lane = cut(string(r.Lane), laneColW)
+		}
+		s += " ・ " + lane
+	}
 	if talk != "" {
 		s += " ・ " + talk
 	}
 	return []string{band(s)}
+}
+
+// laneColW is how much of a lane an approval's row of section 4 shows.
+const laneColW = 16
+
+// laneColumn reports whether the approvals' rows of section 4 (rows, as shown) show their
+// lanes (design-ui.md 1.3): when one of its approvals or groups has a lane, and the
+// section is not narrowed to one lane (lane, its lane:).
+func laneColumn(lane string, rows []readmodel.DashRow) bool {
+	if lane != "" && lane != dashNoLane {
+		return false
+	}
+	for _, r := range rows {
+		if r.Lane != "" && laneCounted(r) {
+			return true
+		}
+	}
+	return false
 }
 
 // dashResultLines are result it's lines: where it goes (and the comment it answers), then

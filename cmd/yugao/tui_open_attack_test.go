@@ -24,7 +24,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The attacks on `yugao tui open` and `yugao tui --name` (tui-open design.md 2.2・5 章):
+// The attacks on `yugao tui open` and `yugao tui --lane` (tui-open design.md 2.2・5 章):
 // exit codes, --json, and what a hostile socket or argument can put on the terminal.
 
 // atDesk records what the TUI was given.
@@ -33,12 +33,14 @@ type atDesk struct {
 	state, refusal string
 	targets, froms []string
 	approvals      []bool
+	places         []tuiopen.Place
 }
 
-func (d *atDesk) Deliver(target string, approval bool, from string, _ time.Time) (string, string) {
+func (d *atDesk) Deliver(p tuiopen.Place, from string, _ time.Time) (string, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
-	d.targets, d.froms, d.approvals = append(d.targets, target), append(d.froms, from), append(d.approvals, approval)
+	d.targets, d.froms, d.approvals = append(d.targets, p.Target), append(d.froms, from), append(d.approvals, p.Approval)
+	d.places = append(d.places, p)
 	if d.state == "" && d.refusal == "" {
 		return tuiopen.StateOpened, ""
 	}
@@ -51,7 +53,7 @@ func (*atDesk) GaveUp(string)                   {}
 // atServe serves a TUI of e that accepts opens (or none), named name ("" none).
 func atServe(t *testing.T, e env.Env, name string, accepts bool, d tuiopen.Desk) {
 	t.Helper()
-	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Name: name, Accepts: accepts, Home: localsock.HomeMark(e),
+	self := tuiopen.Self{PID: os.Getpid(), PPID: os.Getppid(), Lane: name, Accepts: accepts, Home: localsock.HomeMark(e),
 		Folder: "/tmp", Started: time.Now().Add(-time.Minute)}
 	srv, err := tuiopen.Serve(context.Background(), tuiopen.Dir(xdg.StateDir(e)), self, d)
 	if err != nil {
@@ -74,15 +76,15 @@ func TestAttackTUIOpenRefusals(t *testing.T) {
 		tuiopen.RefNotRegistered, tuiopen.RefBadRequest, tuiopen.RefOtherHome} {
 		e := tuiOpenEnv(t)
 		atServe(t, e, "r", true, &atDesk{refusal: mark})
-		out, errOut, code := runTUIOpen(t, e, "--json", "--name", "r", "acme/api#1")
+		out, errOut, code := runTUIOpen(t, e, "--json", "--lane", "r", "acme/api#1")
 		var got readmodel.TUIOpened
 		want := strings.ReplaceAll(mark, " ", "_")
 		if code != 2 || json.Unmarshal([]byte(out), &got) != nil || got.V != 1 || got.Delivered || got.Reason != "refused" ||
-			got.Detail != want || got.Name != "r" || got.PID != os.Getpid() || errOut != "" {
+			got.Detail != want || got.Lane != "r" || got.PID != os.Getpid() || errOut != "" {
 			t.Errorf("%s: %d %q %q", mark, code, out, errOut)
 		}
 		atOneLine(t, mark+" stdout", out)
-		_, errOut, code = runTUIOpen(t, e, "--name", "r", "acme/api#1")
+		_, errOut, code = runTUIOpen(t, e, "--lane", "r", "acme/api#1")
 		if code != 2 || !strings.Contains(errOut, "が断りました: "+mark) {
 			t.Errorf("%s text: %d %q", mark, code, errOut)
 		}
@@ -115,7 +117,7 @@ func TestAttackTUIOpenGiven(t *testing.T) {
 	out, _, code := runTUIOpen(t, e, "--json", "--to", itoa(os.Getpid()), "--approval", "acme/api:add-limiter")
 	var got readmodel.TUIOpened
 	if code != 0 || json.Unmarshal([]byte(out), &got) != nil || !got.Delivered || got.State != "held" || got.ChosenBy != "to" ||
-		got.Candidates != 1 || got.Name != "n" || got.TUI == nil {
+		got.Candidates != 1 || got.Lane != "n" || got.TUI == nil {
 		t.Fatalf("--to: %d %s", code, out)
 	}
 	atOneLine(t, "stdout", out)
@@ -156,7 +158,7 @@ func TestAttackTUIOpenOtherHome(t *testing.T) {
 	if _, _, code := runTUIOpen(t, e2, "acme/api#1"); code != 3 {
 		t.Errorf("no name: %d", code)
 	}
-	out, _, code := runTUIOpen(t, e2, "--json", "--name", "h", "acme/api#1")
+	out, _, code := runTUIOpen(t, e2, "--json", "--lane", "h", "acme/api#1")
 	var got readmodel.TUIOpened
 	if code != 3 || json.Unmarshal([]byte(out), &got) != nil || got.Delivered || got.Reason != "other_home" {
 		t.Errorf("by name: %d %s", code, out)
@@ -183,7 +185,7 @@ func TestAttackTUIOpenHostileSocket(t *testing.T) {
 		if err := tuiopen.EnsureDir(dir); err != nil {
 			t.Fatal(err)
 		}
-		path := filepath.Join(dir, "n-"+tuiopen.NameKey("x")+".sock")
+		path := filepath.Join(dir, "l-"+tuiopen.LaneKey("x")+".sock")
 		ln, err := net.ListenUnix("unix", &net.UnixAddr{Name: path, Net: "unix"})
 		if err != nil {
 			t.Fatal(err)
@@ -204,7 +206,7 @@ func TestAttackTUIOpenHostileSocket(t *testing.T) {
 				}()
 			}
 		}()
-		for _, args := range [][]string{{"--name", "x", "acme/api#1"}, {"--json", "--name", "x", "acme/api#1"}} {
+		for _, args := range [][]string{{"--lane", "x", "acme/api#1"}, {"--json", "--lane", "x", "acme/api#1"}} {
 			out, errOut, code := runTUIOpen(t, e, args...)
 			if code != 1 || out != "" {
 				t.Errorf("%s %v: %d %q", name, args, code, out)
@@ -225,8 +227,8 @@ func TestAttackTUIOpenHostileArgs(t *testing.T) {
 	d := &atDesk{}
 	atServe(t, e, "", true, d)
 	for _, args := range [][]string{
-		{"acme/api:\x1b[31mred"}, {"acme/api:a\nb"}, {"acme/api#1\n"}, {"--name", "\x1b[31mx", "acme/api#1"},
-		{"--name", "a\nb", "acme/api#1"}, {"--name", strings.Repeat("n", 65), "acme/api#1"}, {"--name", "ü", "acme/api#1"},
+		{"acme/api:\x1b[31mred"}, {"acme/api:a\nb"}, {"acme/api#1\n"}, {"--lane", "\x1b[31mx", "acme/api#1"},
+		{"--lane", "a\nb", "acme/api#1"}, {"--lane", strings.Repeat("n", 65), "acme/api#1"}, {"--lane", "ü", "acme/api#1"},
 		{"acme/api:" + strings.Repeat("あ", 200)},
 	} {
 		out, errOut, code := runTUIOpen(t, e, args...)
@@ -246,7 +248,7 @@ func TestAttackTUIOpenTwoPlaces(t *testing.T) {
 	e := tuiOpenEnv(t)
 	d := &atDesk{}
 	atServe(t, e, "", true, d)
-	for _, args := range [][]string{{"acme/api#1", "acme/api#2"}, {"acme/api#1", "--name", "x", "extra"}} {
+	for _, args := range [][]string{{"acme/api#1", "acme/api#2"}, {"acme/api#1", "--lane", "x", "extra"}} {
 		out, errOut, code := runTUIOpen(t, e, args...)
 		if code != 2 || out != "" {
 			t.Errorf("%q: %d %q %q", args, code, out, errOut)
@@ -348,11 +350,11 @@ func TestAttackServeRemoteOffListens(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(srv.Close)
-	r, err := tuiopen.ByName(context.Background(), tuiopen.Dir(xdg.StateDir(e)), "off", localsock.HomeMark(e))
+	r, err := tuiopen.ByLane(context.Background(), tuiopen.Dir(xdg.StateDir(e)), "off", localsock.HomeMark(e))
 	if err != nil || r.Accepts {
 		t.Fatalf("ByName = %+v %v", r, err)
 	}
-	if _, errOut, code := runTUIOpen(t, e, "--name", "off", "acme/api#1"); code != 2 || !strings.Contains(errOut, "off") {
+	if _, errOut, code := runTUIOpen(t, e, "--lane", "off", "acme/api#1"); code != 2 || !strings.Contains(errOut, "off") {
 		t.Errorf("open: %d %q", code, errOut)
 	}
 }

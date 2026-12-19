@@ -18,7 +18,7 @@ type fromDesk struct {
 	from []string
 }
 
-func (d *fromDesk) Deliver(_ string, _ bool, from string, _ time.Time) (string, string) {
+func (d *fromDesk) Deliver(_ tuiopen.Place, from string, _ time.Time) (string, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.from = append(d.from, from)
@@ -40,8 +40,8 @@ func TestMCPOpenInTUI(t *testing.T) {
 	}
 	d := &fromDesk{}
 	runningTUI(t, e, "", d)
-	out, err = open(context.Background(), mcpserver.TUIOpenRequest{Target: "acme/api#1", Name: "prj", From: "mcp:claude"})
-	if err != nil || out.Delivered || out.Reason != "not_running" || out.Name != "prj" {
+	out, err = open(context.Background(), mcpserver.TUIOpenRequest{Target: "acme/api#1", Lane: "prj", From: "mcp:claude"})
+	if err != nil || out.Delivered || out.Reason != "not_running" || out.Lane != "prj" {
 		t.Errorf("named, none of that name: %+v %v", out, err)
 	}
 	out, err = open(context.Background(), mcpserver.TUIOpenRequest{Target: "acme/api#1", From: "mcp:claude"})

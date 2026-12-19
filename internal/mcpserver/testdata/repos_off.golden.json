@@ -422,25 +422,30 @@
         "additionalProperties": false,
         "properties": {
           "approval": {
-            "description": "true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)",
+            "description": "true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)。target とだけ使える",
             "type": "boolean"
           },
-          "name": {
-            "description": "yugao tui --name で名前を付けた TUI に渡す (ほかの TUI にはつながない)。to_pid と一緒には使えない",
+          "approvals": {
+            "description": "true: TUI の 4 承認待ちを開く (target の代わり。リポジトリは選ばない)",
+            "type": "boolean"
+          },
+          "approvals_lane": {
+            "description": "approvals のときの 4 承認待ちの絞り (レーン)。省くと起動のレーン (yugao mcp --lane・YUGAO_LANE)、それも無ければ絞りを変えない。approvals とだけ使える",
+            "type": "string"
+          },
+          "lane": {
+            "description": "yugao tui --lane でレーンを付けた TUI に渡す (ほかの TUI にはつながない)。利用者に言われたときだけ渡す。to_pid と一緒には使えない",
             "type": "string"
           },
           "target": {
-            "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで",
+            "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで。approvals とどちらか 1 つ",
             "type": "string"
           },
           "to_pid": {
-            "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。name と一緒には使えない",
+            "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
             "type": "integer"
           }
         },
-        "required": [
-          "target"
-        ],
         "type": "object"
       }
     },

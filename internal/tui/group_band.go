@@ -220,7 +220,12 @@ func (m *Model) confirmBandLines(v view, w int) []string {
 			with = append(with, "["+itoa(it.N)+"] "+groupKindWord(l, it.Kind))
 		}
 	}
-	head := tGroupBandOf.F(l, shortGroupID(g.ID), n)
+	gid := shortGroupID(g.ID)
+	if g.Lane != "" {
+		// The group's lane by its id (approval-lane design-ui.md 1.5).
+		gid += " (" + g.Lane + ")"
+	}
+	head := tGroupBandOf.F(l, gid, n)
 	switch {
 	case g.Label != "" && len(with) > 0:
 		head = tGroupBandWith.F(l, head, g.Label, strings.Join(with, ", "))
