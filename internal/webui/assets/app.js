@@ -1013,7 +1013,10 @@
     window.addEventListener("popstate", (ev) => {
       // While an approval runs the page stays as it is: its path is put back.
       if (approving) {
-        history.pushState({ lane: lane }, "", (current && screenPath(current)) || lanePathOf(lane));
+        // Moved to an entry of the same path, it is replaced: not one more pushed (#224).
+        const back = (current && screenPath(current)) || lanePathOf(lane);
+        if (location.pathname === back) history.replaceState({ lane: lane }, "", back);
+        else history.pushState({ lane: lane }, "", back);
         return;
       }
       const t = parseWebPath(location.pathname);
