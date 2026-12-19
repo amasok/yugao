@@ -167,5 +167,5 @@ func TestCrossPagesToTheEnds(t *testing.T) {
 	// Screen 1's last row is web.
 	r.waitUntil("the last row", screenWait, func(s string) bool { return strings.Contains(s, "▌ web") })
 	r.key("ctrl+b")
-	r.waitUntil("the first row", 2*time.Second, func(s string) bool { return !strings.Contains(s, "▌ web") && strings.Contains(s, "▌ repo") })
+	r.waitUntil("the first row", slow(2*time.Second), func(s string) bool { return !strings.Contains(s, "▌ web") && strings.Contains(s, "▌ repo") })
 }

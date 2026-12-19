@@ -52,7 +52,7 @@ func TestPagingAttackListDiffPickers(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		useASCIIGlyphs(ascii)
 		for _, w := range []int{40, 80, 120} {
-			for h := 6; h <= 50; h++ {
+			for _, h := range raceThin(ints(6, 50)) {
 				m := listModelOf(w, h, 80)
 				name := fmt.Sprintf("list ascii=%v %dx%d", ascii, w, h)
 				vis := tokensOn(listTokenRe, m.render())
@@ -139,7 +139,7 @@ func TestPagingAttackCrossPickers(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		useASCIIGlyphs(ascii)
 		for _, w := range []int{24, 80, 120} {
-			for h := 6; h <= 50; h++ {
+			for _, h := range raceThin(ints(6, 50)) {
 				var cands []app.Candidate
 				var rs []readmodel.OwnerRepo
 				for i := 0; i < 60; i++ {
@@ -199,7 +199,7 @@ func TestPagingAttackOneByOnePickers(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		useASCIIGlyphs(ascii)
 		for _, w := range []int{24, 80} {
-			for h := 6; h <= 40; h++ {
+			for _, h := range raceThin(ints(6, 40)) {
 				name := fmt.Sprintf("ascii=%v %dx%d", ascii, w, h)
 				m := listModelOf(w, h, 3)
 				var others []readmodel.OtherPR

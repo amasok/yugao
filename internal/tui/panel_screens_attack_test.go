@@ -132,8 +132,8 @@ var screenMakers = []struct {
 func TestScreensAttackEverySize(t *testing.T) {
 	defer useASCIIGlyphs(false)
 	defer useColors(Colors{})
-	widths := []int{20, 23, 24, 25, 29, 30, 40, 59, 60, 80, 120, 200}
-	heights := []int{4, 5, 6, 7, 8, 10, 14, 20, 30, 60}
+	widths := raceThin([]int{20, 23, 24, 25, 29, 30, 40, 59, 60, 80, 120, 200})
+	heights := raceThin([]int{4, 5, 6, 7, 8, 10, 14, 20, 30, 60})
 	for _, tab := range colourTables {
 		useColors(tab.c)
 		for _, ascii := range []bool{false, true} {

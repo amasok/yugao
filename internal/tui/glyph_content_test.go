@@ -186,7 +186,9 @@ func TestBigDiffDrawsFastASCII(t *testing.T) {
 		for i, ascii := range []bool{false, true} {
 			useASCIIGlyphs(ascii)
 			big := bigDiffModel(4999, strings.Repeat("長いコード… ─ ● ", long), 2001, 2000)
-			const frames = 10
+			// (fewer under -race, which draws several times slower: the bytes a frame
+			// allocates do not change with it)
+			const frames = 10 / raceSlow
 			for f := 0; f < frames; f++ {
 				cost[i] += drawFrame(big, "j", "j", "ctrl+d").bytes / frames
 			}

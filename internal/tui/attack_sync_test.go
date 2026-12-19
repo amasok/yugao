@@ -157,7 +157,7 @@ func TestRequestShowsInDiffAndClears(t *testing.T) {
 	q.requestReview(c.ov.ID, "終わり")
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")
 	r.key("j")
-	r.waitUntil("no notice", 2*time.Second, func(s string) bool {
+	r.waitUntil("no notice", slow(2*time.Second), func(s string) bool {
 		return !strings.Contains(s, "エージェントがレビューを頼みました")
 	})
 }

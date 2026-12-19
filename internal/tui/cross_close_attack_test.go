@@ -13,9 +13,11 @@ import (
 
 // Attacks on the lock of the cross view (#97).
 
-// within fails the test when f does not return in d (a deadlock).
+// within fails the test when f does not return in d (a deadlock), raceSlow times longer
+// under -race.
 func within(t *testing.T, d time.Duration, what string, f func()) {
 	t.Helper()
+	d = slow(d)
 	done := make(chan struct{})
 	go func() {
 		defer close(done)

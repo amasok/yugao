@@ -198,7 +198,7 @@ func TestAttackFilesViewBigIsQuick(t *testing.T) {
 			t.Fatal("nothing drawn")
 		}
 	}
-	if took := time.Since(start); took > 3*time.Second {
+	if took := time.Since(start); took > slow(3*time.Second) {
 		t.Errorf("200 frames of 20000 files took %v", took)
 	}
 }

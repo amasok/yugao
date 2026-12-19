@@ -353,7 +353,7 @@ func TestCommentsOver64KiB(t *testing.T) {
 				t.Errorf("not cut: tail %v, note %v", strings.Contains(all, "TAILMARK"), strings.Contains(all, "64 KiB で切りました"))
 			}
 			_ = comScreen(m)
-			if d := time.Since(start); d > 10*time.Second {
+			if d := time.Since(start); d > slow(10*time.Second) {
 				t.Errorf("drawing took %v", d)
 			}
 		})

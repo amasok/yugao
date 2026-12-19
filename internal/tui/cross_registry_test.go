@@ -125,7 +125,7 @@ func TestCrossRegistryViewSameAcrossLaunchDirsAndNoGHQ(t *testing.T) {
 		if err != nil || !place.Cross || place.Upper != "" {
 			t.Fatalf("Locate(%s) = %+v, %v", launchDir, place, err)
 		}
-		cs, err := wire.OpenCross(context.Background(), place.Folder, wire.WithEnv(e))
+		cs, err := openCross(context.Background(), place.Folder, e)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -215,7 +215,7 @@ func TestCrossRegistryDotfilesHomeNotice(t *testing.T) {
 	if err != nil || !place.Cross || place.Upper != "dotfiles" {
 		t.Fatalf("Locate = %+v, %v", place, err)
 	}
-	cs, err := wire.OpenCross(context.Background(), place.Folder, wire.WithEnv(e))
+	cs, err := openCross(context.Background(), place.Folder, e)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -285,7 +285,7 @@ func TestCrossRegistryFoldersTOMLOnlyView(t *testing.T) {
 	if err := os.MkdirAll(home, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	cs, err := wire.OpenCross(context.Background(), home, wire.WithEnv(e))
+	cs, err := openCross(context.Background(), home, e)
 	if err != nil {
 		t.Fatal(err)
 	}
