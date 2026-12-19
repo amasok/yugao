@@ -162,6 +162,28 @@ func ParseWebPath(escaped string) (scope, change string, err error) {
 	return scope, change, nil
 }
 
+// LanePath is the web list's path narrowed to lane (/l/<lane>, #221
+// openspec/changes/approval-lane design-ui.md 3 章), "" when lane is not a lane.
+func LanePath(lane string) string {
+	if !review.ValidLane(lane) {
+		return ""
+	}
+	return "/l/" + lane
+}
+
+// ParseLanePath is the lane of the web list's path /l/<lane>, the path given escaped or
+// not (a lane holds no character that is escaped, so the two are the same): exactly /l/
+// and one review.ValidLane. Anything else (a %, a /, a query, ., ..) is ErrBadWebPath.
+// The server's guard, its socket and the opener all cut a lane's path with this one
+// function.
+func ParseLanePath(p string) (review.Lane, error) {
+	rest, ok := strings.CutPrefix(p, "/l/")
+	if !ok || !review.ValidLane(rest) {
+		return "", ErrBadWebPath
+	}
+	return review.Lane(rest), nil
+}
+
 // ApprovalItemIn is one screen as the app judged it, its values not checked yet.
 type ApprovalItemIn struct {
 	Scope     string // the registration's owner/name ("" when none)

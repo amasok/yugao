@@ -58,12 +58,13 @@ func runWebOpen(ctx context.Context, cmd *cobra.Command, e env.Env, path string,
 func webOpenCommand(e env.Env) *cobra.Command {
 	var printURL bool
 	cmd := &cobra.Command{
-		Use:   "open [--print-url] [<scope>:<change> | <web_path>]",
+		Use:   "open [--print-url] [--lane <lane> | <scope>:<change> | <web_path>]",
 		Short: "Open a screen in the running cross-repo yugao web (started when none runs)",
 		Long: `Open a confirmation screen in the cross-repo yugao web (the one started outside a
 repository): <scope>:<change> (owner/name:change id) or a web_path of yugao approval
-list (/c/...). No argument opens the list. When no such web runs, it is started in the
-background (it stops after 15 minutes of no use).
+list (/c/...). No argument opens the list; --lane <lane> opens the list narrowed to that
+lane (/l/<lane>), and is not given with an argument. When no such web runs, it is
+started in the background (it stops after 15 minutes of no use).
 
 The web's process opens the browser itself. With --print-url, the URL (with a one-time
 token, good for 60 seconds) is printed as the only line of the standard output, and
@@ -73,7 +74,8 @@ one line "<code>: <words>" on the standard error.
 Exit codes: 0 opened (printed), 2 refused (the settings, a repository not registered,
 its section's state, Windows, the socket's checks), 1 otherwise.`,
 		Example: `  yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
-  yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ`,
+  yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
+  yugao web open --lane prj-security`,
 		Args:          cobra.MaximumNArgs(1),
 		SilenceErrors: true,
 		SilenceUsage:  true,
@@ -82,14 +84,23 @@ its section's state, Windows, the socket's checks), 1 otherwise.`,
 			if len(args) == 1 {
 				arg = args[0]
 			}
+			lane := cli.LaneOf(cmd)
+			if lane != "" && arg != "" {
+				// One screen is not narrowed (#221 design-ui.md 3.2).
+				return webOpenFail(cmd, 2, webui.CodeBadRequest, "--lane は開く先の引数と一緒に使えません")
+			}
 			path, err := webOpenPath(arg)
 			if err != nil {
 				return webOpenFail(cmd, 2, webui.CodeBadPath, i18n.Message(i18n.Default(), err))
+			}
+			if lane != "" {
+				path = readmodel.LanePath(string(lane)) // a lane checked by the root's --lane
 			}
 			return runWebOpen(cmd.Context(), cmd, e, path, printURL)
 		},
 	}
 	cmd.Flags().BoolVar(&printURL, "print-url", false, "print the URL (with its one-time token) instead of opening the browser")
+	cli.MarkLane(cmd, cli.LaneFlag) // --lane: the list narrowed to it (#221); YUGAO_LANE is not read
 	return cmd
 }
 

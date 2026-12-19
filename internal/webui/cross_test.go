@@ -20,6 +20,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
@@ -49,6 +50,7 @@ type fakePub struct {
 	syncErr  error        // what SyncLinked answers (nil: ok)
 	synced   int          // SyncLinked's calls
 	draft    bool         // publish_pr's screen lets the draft be picked
+	lane     review.Lane  // the change's lane (#221)
 }
 
 func (p *fakePub) fp() string {
@@ -73,6 +75,7 @@ func (p *fakePub) screen() app.WebScreenIn {
 		in.Base = pv
 		in.Screen.Choices = &readmodel.WebChoices{Draft: new(false)}
 	}
+	in.Lane = p.lane
 	return in
 }
 

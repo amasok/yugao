@@ -378,6 +378,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
 | `yugao` (no command), `tui` | the TUI's lane ([tui.md](tui.md#lanes-lane)). Section 4 starts narrowed to it, and `tui open --lane` chooses the TUI by it. `YUGAO_LANE` is not read |
 | `tui open` | chooses the TUI to give it to (only the one started with that lane). `YUGAO_LANE` is not read |
+| `web open` | opens the cross-repo web's list narrowed to the lane (`/l/<lane>`, [web.md](web.md#narrowing-by-lane)). Not given with a place to open (exit code 2). `YUGAO_LANE` is not read |
 | others | refuse `--lane` (exit code 2) and do not read `YUGAO_LANE` |
 
 A `--lane` or `YUGAO_LANE` not of the form is refused before anything is done (exit code 2). An empty `--lane ""` given on purpose is "no lane", and `YUGAO_LANE` is not read either. **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving.

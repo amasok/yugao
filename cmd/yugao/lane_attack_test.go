@@ -61,14 +61,14 @@ func TestAttackLaneErrorTextIsWashed(t *testing.T) {
 
 // Every command that does not take the lane refuses --lane with exit code 2 (the web and
 // the readers included), and a refused --lane is refused even with an empty value: it was
-// given. (The root, tui and tui open take it since stage 2: the TUI's lane.)
+// given. (The root, tui and tui open take it since stage 2: the TUI's lane; web open since
+// stage 3: the list narrowed, TestWebOpenLane.)
 func TestAttackLaneRefusedWhereItMeansNothing(t *testing.T) {
 	t.Setenv("YUGAO_LANE", "")
 	for _, args := range [][]string{
 		{"status", "--lane", "x"},
 		{"status", "--lane="},
 		{"web", "--lane", "x"},
-		{"web", "open", "--lane", "x"},
 		{"thread", "list", "--lane", "x"},
 		{"events", "--lane", "x"},
 		{"review", "start", "--lane", "x"},

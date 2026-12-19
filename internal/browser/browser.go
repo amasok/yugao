@@ -26,7 +26,8 @@ func Open(e env.Env, rawURL string) error {
 
 // OpenLoopback opens the page of a server yugao runs on this machine (`yugao web`,
 // openspec/changes/archive/2026-12-07-web-approval design.md 1 章): only http://localhost:<port>/, with a
-// query (the token) and nothing else: no other host, path, user or fragment.
+// query (the token) and nothing else: no other host, path (but loopbackPath's), user or
+// fragment.
 func OpenLoopback(e env.Env, rawURL string) error {
 	if !loopbackURL(rawURL) {
 		return i18n.Errorf(tNotLoopback)
@@ -51,15 +52,19 @@ func loopbackURL(rawURL string) bool {
 	return err == nil && p > 0 && p <= 65535 && strconv.Itoa(p) == u.Port() && u.Host == "localhost:"+u.Port()
 }
 
-// loopbackPath reports whether u's path is / or a screen's /c/<scope>/<change>, cut as
+// loopbackPath reports whether u's path is /, /l/<lane> or a screen's /c/<scope>/<change>, cut as
 // every other reader cuts it (readmodel.ParseWebPath, of the escaped path: the scope's
 // one %2F, openspec/changes/archive/2026-12-15-web-anywhere design-open.md 6 章).
 func loopbackPath(u *url.URL) bool {
 	if u.Path == "/" && u.RawPath == "" {
 		return true
 	}
-	if u.RawPath == "" { // a screen's path always holds its %2F
-		return false
+	if u.RawPath == "" {
+		// The list narrowed to a lane, /l/<lane> (#221 openspec/changes/approval-lane
+		// design-ui.md 3.2): written with no escape (a lane holds none, so RawPath is
+		// empty only when the URL had none). A screen's path always holds its %2F.
+		_, err := readmodel.ParseLanePath(u.Path)
+		return err == nil
 	}
 	_, _, err := readmodel.ParseWebPath(u.RawPath)
 	return err == nil && u.EscapedPath() == u.RawPath

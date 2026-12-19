@@ -114,7 +114,26 @@ yugao web: ブラウザで開きました。登録した 12 のリポジトリ�
 - When another yugao migrates the store of an open repository, only that section is closed (the server goes on).
 - It starts on the conditions inside a repository, and two more: no other `yugao web` outside a repository runs (the `web.lock` in `$XDG_RUNTIME_DIR/yugao` and `$XDG_STATE_HOME/yugao/run`), and the approval key, the keys' file and the lock's folders are inside no registered repository.
 - `http://localhost:<port>/c/<owner>%2F<name>/<change>` opens that section and screen (only in a browser that came in by the start's URL).
+- `http://localhost:<port>/l/<lane>` opens the list narrowed to that lane (next, "Narrowing by lane").
 - When a `yugao web` started outside a repository runs, running `yugao web` outside a repository again opens the running one (with `--print-url`, prints its URL).
+
+### Narrowing by lane
+
+The list can be narrowed by the lane agents put on approvals waiting ([cli.md](cli.md#--lane-the-lane-of-an-approval-waiting)).
+
+```
+レーン prj-security で絞っています (2 件) ・ ほかに 3 件
+レーン [ prj-security  2 件 ▾ ]   [全部を見る]
+```
+
+(The band says the list is narrowed to the lane prj-security, 2 shown, 3 others; the choice of the lane and "show all".)
+
+- When at least one item has a lane, the choice of the lane (`(全部)` all, each lane, `(レーンなし)` no lane, with their counts) is shown above the list. Choosing one changes the page's path to `/l/<lane>` (`/` for all). `(レーンなし)` narrows within the page only: reading the page again goes back to all.
+- An item is narrowed by the lane it shows: the group's when it waits in an agent's group, else its change's. A group is narrowed by its own lane. The server returns everything; the page narrows.
+- While narrowed, a band shows the lane, how many are shown, how many are hidden ("ほかに N 件", N others) and "全部を見る" (show all). A repository's section left with none is folded to one line "(acme/web は、この絞りでは 0 件です)" (none in this narrowing).
+- Changing the lane lets go of the screens picked (checked) and drops the user verification under way. Only screens shown are approved.
+- The lane is shown on the rows, the group headings and the screen's heading. Opening a screen changes the path to its `/c/…`, and closing it goes back to the list it came from (`/l/<lane>` or `/`; `/` for a screen opened directly).
+- A lane is a mark nobody checked: it only narrows and shows. It has no effect on approving.
 
 ### Opening a screen directly (`yugao web open`)
 
@@ -125,11 +144,15 @@ yugao web: 動いている yugao web で開きました
 $ yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
 http://localhost:51234/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=Q2x5...
 
+$ yugao web open --lane prj-security --print-url
+http://localhost:51234/l/prj-security?t=Zk3...
+
 $ yugao web open acme/infra:chg_01HYYYYYYYYYYYYYYYYYYYYYYY
 held: another yugao web has that repository open; open it in that yugao web's page
 ```
 
 - The argument is `<owner/name>:<change id>` or a `web_path` of `yugao approval list` (`/c/…`). No argument opens the list (`/`).
+- `--lane <lane>` (the root's flag) opens the list narrowed to that lane (`/l/<lane>`). It is not given with a place to open (exit code 2). `YUGAO_LANE` is not read. A `yugao web` started inside a repository is not asked (`not_registered`).
 - When a `yugao web` started outside a repository runs, it is asked (also when run inside a repository; a `yugao web` started inside one is not asked). When none runs, one is started in the background first (it too stops after 15 minutes with nothing done; its log is `$XDG_STATE_HOME/yugao/web.log`).
 - The browser is opened by the `yugao web` process (`open` / `xdg-open` of the environment of the user who started it). `web open` never gets the token.
 - An agent's link proposal (`link_pr`, [tui.md](tui.md#an-agents-link-proposal-b)) can be approved too. The PR is read again from GitHub when the list is made (only of this repository; in the cross-repository web, only of the section's registered GitHub name), and the page shows the PR's number and title, the branches, the head, the author, and who proposed it when. Nothing is sent to GitHub. Approved with the user verification, it is linked (signed) only when GitHub, read again just before, still has the PR you saw, and pulled in at once. If pulling in fails, the link stays and the result says 「結びました。取り込みに失敗しました: …」 ("linked; pulling in failed: ..."; pull it in again with `ctrl+r` on the TUI overview). It is listed whoever's turn it is. Discarding the proposal is done with `d` on the TUI's `B` screen.

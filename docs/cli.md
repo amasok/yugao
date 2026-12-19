@@ -376,6 +376,7 @@ sequenceDiagram
 | `approval show` | `--lane` は無い。変更のレーンを見出しの `レーン <レーン>` と `--json` の `lane` に出す |
 | `yugao` (コマンドなし)・`tui` | その TUI のレーン ([tui.md](tui.md#レーン-lane))。4 承認待ちをそのレーンで絞って始まり、`tui open --lane` で選べる。`YUGAO_LANE` は読まない |
 | `tui open` | 渡す TUI を選ぶ (そのレーンで起動した TUI だけ)。`YUGAO_LANE` は読まない |
+| `web open` | 横断の web の一覧をそのレーンで絞って開く (`/l/<レーン>`、[web.md](web.md#レーンで絞る))。開く先の引数とは一緒に使えない (終了コード 2)。`YUGAO_LANE` は読まない |
 | ほか | `--lane` を断る (終了コード 2)。`YUGAO_LANE` は読まない |
 
 違う形の `--lane`・`YUGAO_LANE` は、何もしないで断ります (終了コード 2)。空を明示した `--lane ""` は「レーンなし」で、`YUGAO_LANE` も読みません。**レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません。
