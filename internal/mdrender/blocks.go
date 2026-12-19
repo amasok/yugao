@@ -346,11 +346,17 @@ func parseDoc(src []byte) (*Doc, error) {
 
 // newBlockParser parses only the blocks (what Blocks needs), with GitHub's tables. Leaving
 // the inlines out keeps it fast: some inline input ("[a](" again and again) takes time
-// growing with the square of its length.
+// growing with the square of its length. Link reference definitions are taken off the
+// paragraphs by chunkedDefs, in place of goldmark's (its default paragraph transformer), whose
+// time grows with the square of their number (#150).
 func newBlockParser() parser.Parser {
+	return newBlockParserDefs(chunkedDefs{size: defWindow})
+}
+
+func newBlockParserDefs(defs parser.ParagraphTransformer) parser.Parser {
 	return parser.NewParser(
 		parser.WithBlockParsers(parser.DefaultBlockParsers()...),
-		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		parser.WithParagraphTransformers(util.Prioritized(defs, 100)),
 		parser.WithParagraphTransformers(util.Prioritized(extension.NewTableParagraphTransformer(), 200)),
 	)
 }

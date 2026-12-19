@@ -1,7 +1,9 @@
 package mdrender
 
 import (
+	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 	"time"
 )
@@ -82,4 +84,51 @@ func assertLinear(t *testing.T, what string, n int, prepare func(n int) func()) 
 	}
 	t.Errorf("%s: %d times the input took %.1f times as long (linear work takes about %d, at most %d)",
 		what, growth, ratio, growth, growthLimit)
+}
+
+// Link reference definitions that follow each other with no blank line between them take
+// NewDoc time growing with their number, not with its square (#150: goldmark's parser of
+// definitions took 3.9 seconds on 80,000 of them). Each input, at a quarter of the size the
+// file may have and at a 32nd of it, ends with the definitions taken off, with a title on
+// the next line, and with text after them.
+func TestNewDocDefinitionsGrowth(t *testing.T) {
+	for _, tt := range []struct {
+		name string
+		unit int // the bytes of one definition, about
+		src  func(n int) string
+	}{
+		{"definitions", 30, func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+			}
+			return b.String()
+		}},
+		{"definitions with titles on the next line", 36, func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n\"t\"\n", i, i)
+			}
+			return b.String()
+		}},
+		{"definitions then text", 30, func(n int) string {
+			var b strings.Builder
+			for i := range n {
+				fmt.Fprintf(&b, "[d%d]: https://x.example/%d\n", i, i)
+			}
+			return b.String() + "text\n"
+		}},
+	} {
+		assertLinear(t, tt.name, MaxFileBytes/tt.unit/4/growth, func(n int) func() {
+			src := []byte(tt.src(n))
+			d, err := NewDoc(src)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if d.Blocks[0].Kind != KindDefinition || len(d.defs) != n {
+				t.Fatalf("%s: blocks %v, %d definitions of %d", tt.name, d.Blocks[:min(len(d.Blocks), 3)], len(d.defs), n)
+			}
+			return func() { _, _ = NewDoc(src) }
+		})
+	}
 }

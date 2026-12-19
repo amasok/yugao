@@ -271,9 +271,9 @@ func TestAttackBodyBoundary(t *testing.T) {
 
 // Many reference definitions: Source adds only those a block mentions, so the cost does not
 // explode, and a definition cannot smuggle a second block in. The cost is the time of the
-// Sources as the definitions grow 8 times (assertLinear), not against a budget. (Parsing
-// definitions that follow each other takes goldmark time growing with the square of their
-// number, so NewDoc is not timed here.)
+// NewDoc and the Sources as the definitions grow 8 times (assertLinear), not against a
+// budget. The definitions follow each other with no blank line between them, which took
+// goldmark's parser of definitions time growing with the square of their number (#150).
 func TestAttackManyDefinitions(t *testing.T) {
 	doc := func(t *testing.T, src string) *Doc {
 		t.Helper()
@@ -284,7 +284,13 @@ func TestAttackManyDefinitions(t *testing.T) {
 		return d
 	}
 	sources := func(d *Doc) func() {
+		src := []byte(strings.Join(d.lines, "\n") + "\n")
 		return func() {
+			d, err := NewDoc(src)
+			if err != nil {
+				t.Error(err)
+				return
+			}
 			for i := range d.Blocks {
 				_ = d.Source(i)
 			}
