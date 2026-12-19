@@ -110,7 +110,7 @@ func TestLinkBlockedDiscards(t *testing.T) {
 	if open != "open" || proposal != nil {
 		t.Fatalf("after d: state %s, proposal %v", open, proposal)
 	}
-	r.waitUntil("the proposal's line gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "取り込みの案: PR #42") })
+	r.waitUntil("the proposal's line gone", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "取り込みの案: PR #42") })
 }
 
 // GitHub not read (offline): said on the status only, no screen that offers to discard a

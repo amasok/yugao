@@ -177,7 +177,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 	r.waitFor("r/esc 段から出る")
 	goTo(t, r, "bob")
 	r.key("space") // bob out
-	r.waitUntil("bob out", 5*time.Second, func(s string) bool { return !picked(s, "bob") && rowOf(s, "bob") != "" })
+	r.waitUntil("bob out", slow(5*time.Second), func(s string) bool { return !picked(s, "bob") && rowOf(s, "bob") != "" })
 	goTo(t, r, "carol")
 	r.key("space") // carol in
 	r.waitUntil("carol in", screenWait, func(s string) bool { return picked(s, "carol") })
@@ -189,7 +189,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 	}
 	r.waitFor("レビューを頼む (3)")
 	r.key("esc") // out of the section: the screen stays
-	r.waitUntil("out of the section", 5*time.Second, func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("out of the section", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
 	r.waitFor("レビューを頼む (3)")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
@@ -215,14 +215,14 @@ func TestPublishReviewersEscLeavesSectionOnly(t *testing.T) {
 	r.key("r")
 	r.waitFor("r/esc 段から出る")
 	r.key("esc")
-	r.waitUntil("keys of the screen", 5*time.Second, func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("keys of the screen", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
 	if !strings.Contains(r.screen(), "PR を出す ─ octo/hello") {
 		t.Fatalf("the screen was closed:\n%s", r.screen())
 	}
 	r.key("r")
 	r.waitFor("r/esc 段から出る")
 	r.key("r")
-	r.waitUntil("out by r", 5*time.Second, func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("out by r", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
 }
 
 // None picked: nothing is asked.
@@ -272,7 +272,7 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 	r.typeText("q")
 	r.waitFor("名前 (octocat か org/team): q▏")
 	r.key("esc")
-	r.waitUntil("line closed", 5*time.Second, func(s string) bool { return !strings.Contains(s, "名前 (octocat か org/team)") })
+	r.waitUntil("line closed", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "名前 (octocat か org/team)") })
 	if !strings.Contains(r.screen(), "PR を出す ─ octo/hello") {
 		t.Fatalf("esc closed the screen:\n%s", r.screen())
 	}

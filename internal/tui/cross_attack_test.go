@@ -26,9 +26,11 @@ import (
 // (up to d). What they return is given to c, except a timer's message (timerMsg), which
 // is dropped so that a timer does not keep pump going. A slow command (opening a
 // repository under the load of the whole test run) is therefore still waited for, and
-// does not depend on how quick the machine is.
+// does not depend on how quick the machine is. pump returns as soon as every command has
+// returned (TestCrossPumpEndsWhenTheCommandsDo): d (raceSlow times longer under -race)
+// only bounds a command that does not return.
 func pump(c *CrossModel, cmd tea.Cmd, d time.Duration) {
-	deadline := time.Now().Add(d)
+	deadline := time.Now().Add(slow(d))
 	queue := []tea.Cmd{cmd}
 	var late []chan tea.Msg
 	give := func(msg tea.Msg) {

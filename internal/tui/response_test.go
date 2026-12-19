@@ -58,7 +58,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitFor("◆ 返信の下書き")
-	r.waitUntil("the paste line gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "エージェントに貼る 1 行") })
+	r.waitUntil("the paste line gone", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "エージェントに貼る 1 行") })
 	// enter opens the response screen of the selected GitHub thread.
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
@@ -241,7 +241,7 @@ func TestOwnThreadHoldWords(t *testing.T) {
 	r.key("s")
 	r.waitFor("GitHub の指摘 1 件を渡します (渡さない: ほかの人のコメントがないもの 1 件")
 	r.key("n")
-	r.waitUntil("the question gone", 5*time.Second, func(s string) bool { return !strings.Contains(s, "を渡します") })
+	r.waitUntil("the question gone", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "を渡します") })
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
 	r.waitFor("エージェントに渡す: 自動 (ほかの人のコメントがないので渡さない)")

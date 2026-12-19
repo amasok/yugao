@@ -8,7 +8,6 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -122,7 +121,7 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 	r.waitFor("早送りできません")
 	// The temporary path before it is long, and its length changes from run to run: the
 	// line wraps at a place that changes too.
-	r.waitUntil("the work tree's changes", 20*time.Second, func(s string) bool {
+	r.waitUntil("the work tree's changes", screenWait, func(s string) bool {
 		return strings.Contains(strings.Join(strings.Fields(s), ""), "commitしていない変更があります")
 	})
 	r.key("y")

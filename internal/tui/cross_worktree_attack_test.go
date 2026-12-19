@@ -411,7 +411,7 @@ func TestBareWorktreeGitfileChangedAfterListing(t *testing.T) {
 	})
 	if strings.Contains(r.screen(), "データを作って開きますか") {
 		r.key("y")
-		r.waitUntil("not in", 3*time.Second, func(s string) bool { return !strings.Contains(s, "データを作って開きますか") })
+		r.waitUntil("not in", slow(3*time.Second), func(s string) bool { return !strings.Contains(s, "データを作って開きますか") })
 	}
 	time.Sleep(300 * time.Millisecond)
 	if strings.Contains(r.screen(), "yugao ─ レビュー") {

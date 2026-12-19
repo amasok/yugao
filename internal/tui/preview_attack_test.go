@@ -278,7 +278,7 @@ func TestPreviewStaysResponsive(t *testing.T) {
 		t.Errorf("m took %v", d)
 	}
 	r.key("m", "G")
-	r.waitUntil("moved", 3*time.Second, func(s string) bool { return strings.Contains(s, "cell") })
+	r.waitUntil("moved", slow(3*time.Second), func(s string) bool { return strings.Contains(s, "cell") })
 	r.key("q")
 	r.waitFor("docs/d.md (1/1)")
 }

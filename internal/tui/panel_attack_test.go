@@ -263,7 +263,7 @@ func TestDashAttackPanelsAlignEverywhere(t *testing.T) {
 		"ctl\x1b]0;pwn\x07\x1b[2J\u009b31m\t\r\nx\x00y",
 		strings.Repeat("とても長い題 very long ", 30),
 	}
-	sizes := [][2]int{{20, 8}, {20, 24}, {24, 12}, {30, 10}, {30, 30}, {40, 15}, {59, 20}, {60, 20}, {80, 6}, {80, 10}, {80, 24}, {100, 30}, {120, 8}, {120, 30}, {200, 44}}
+	sizes := raceThin([][2]int{{20, 8}, {20, 24}, {24, 12}, {30, 10}, {30, 30}, {40, 15}, {59, 20}, {60, 20}, {80, 6}, {80, 10}, {80, 24}, {100, 30}, {120, 8}, {120, 30}, {200, 44}})
 	for _, ascii := range []bool{false, true} {
 		useASCIIGlyphs(ascii)
 		for ti, tail := range tails {
@@ -312,7 +312,7 @@ func TestDashAttackCursorRowStaysOnScreen(t *testing.T) {
 	for _, ascii := range []bool{false, true} {
 		useASCIIGlyphs(ascii)
 		for _, w := range []int{80, 120} {
-			for _, h := range []int{14, 18, 24, 30, 44} {
+			for _, h := range raceThin([]int{14, 18, 24, 30, 44}) {
 				c := dashRowsModel(t, w, h, 40, "short")
 				for _, sec := range []string{"1", "2", "3", "4"} {
 					rpress(c, sec)
