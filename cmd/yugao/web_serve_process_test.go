@@ -27,8 +27,10 @@ func TestHelperWebServe(t *testing.T) {
 	if w == nil {
 		os.Exit(3)
 	}
-	// Its own session: the process group leader with no terminal.
-	sid := syscall.Getpgrp() == os.Getpid()
+	// Its own session (startServe sets Setsid): the session leader, not only the leader of
+	// a process group.
+	s, err := syscall.Getsid(0)
+	sid := err == nil && s == os.Getpid()
 	null := true
 	dn, err := os.Stat(os.DevNull)
 	for _, f := range []*os.File{os.Stdin, os.Stdout, os.Stderr} {
