@@ -90,9 +90,26 @@ func TestApprovalListText(t *testing.T) {
 func TestApprovalListTextEnglishAndNone(t *testing.T) {
 	var b bytes.Buffer
 	writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(readmodel.StatusFolder, time.Now(), "", nil,
-		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}, 0))
-	if !strings.Contains(b.String(), "nothing awaits approval (1 registered)") {
+		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}, 0), "")
+	if !strings.Contains(b.String(), "nothing awaits approval (1 registered)") || strings.Contains(b.String(), "lane") {
 		t.Errorf("out = %q", b.String())
+	}
+}
+
+// #224: narrowed by --lane, the text says so even with nothing listed.
+func TestApprovalListTextLaneWithNone(t *testing.T) {
+	for _, mode := range []string{readmodel.StatusFolder, readmodel.StatusRepo} {
+		var b bytes.Buffer
+		writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(mode, time.Now(), "", nil,
+			[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK}}, 0), "prj-a")
+		if !strings.Contains(b.String(), "narrowed to lane prj-a (--lane)") {
+			t.Errorf("%s: out = %q", mode, b.String())
+		}
+	}
+	var b bytes.Buffer
+	writeApprovalList(&b, i18n.Ja, readmodel.ApprovalListOf(readmodel.StatusRepo, time.Now(), "", nil, nil, 0), "prj-a")
+	if !strings.Contains(b.String(), "レーン prj-a で絞っています") {
+		t.Errorf("ja: out = %q", b.String())
 	}
 }
 

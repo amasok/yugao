@@ -23,7 +23,7 @@ func laneItem(id string, lane review.Lane) readmodel.ApprovalItem {
 func listText(items ...readmodel.ApprovalItem) string {
 	var b bytes.Buffer
 	writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(readmodel.StatusFolder, time.Now(), "", items,
-		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK, Approvals: len(items)}}, 0))
+		[]readmodel.ApprovalListRepo{{Scope: "acme/api", Status: readmodel.CrossOK, Approvals: len(items)}}, 0), "")
 	return b.String()
 }
 
@@ -65,9 +65,17 @@ func TestAttackShowHeadAndJSONLane(t *testing.T) {
 	a := readmodel.Approval{Status: readmodel.ApprovalOK, Change: &readmodel.ApprovalChange{Head: "feat/x", Base: "main"}, Lane: "prj-a"}
 	var b bytes.Buffer
 	writeApproval(&b, i18n.En, a)
-	if !strings.Contains(strings.SplitN(b.String(), "\n", 2)[0], "lane prj-a") {
-		t.Errorf("head: %q", b.String())
+	if head := strings.SplitN(b.String(), "\n", 2)[0]; !strings.HasPrefix(head, "lane prj-a  feat/x → main") {
+		t.Errorf("head (the lane first, #224): %q", head)
 	}
+	// With a PR, the lane stays before it (approval list and the TUI's order).
+	a.Change.PRNumber = 7
+	b.Reset()
+	writeApproval(&b, i18n.En, a)
+	if head := strings.SplitN(b.String(), "\n", 2)[0]; head != "lane prj-a  feat/x → main  PR #7" {
+		t.Errorf("head with a PR: %q", head)
+	}
+	a.Change.PRNumber = 0
 	a.Lane = ""
 	b.Reset()
 	writeApproval(&b, i18n.En, a)
