@@ -59,6 +59,32 @@ func TestDirs(t *testing.T) {
 	}
 }
 
+// A relative XDG path is ignored (the XDG base directory specification): it would point
+// into the working directory, a repository whose config.toml an agent may write (#230).
+func TestRelativeXDGIgnored(t *testing.T) {
+	home := t.TempDir()
+	for _, tc := range []struct {
+		name, v string
+		got     func(env.Env) string
+		want    string
+	}{
+		{"XDG_CONFIG_HOME", "cfg", ConfigDir, filepath.Join(home, ".config", "yugao")},
+		{"XDG_CONFIG_HOME", "./.yugao", ConfigHome, filepath.Join(home, ".config")},
+		{"XDG_DATA_HOME", "data", DataDir, filepath.Join(home, ".local", "share", "yugao")},
+		{"XDG_CACHE_HOME", "../cache", CacheDir, filepath.Join(home, ".cache", "yugao")},
+		{"XDG_STATE_HOME", "state", StateDir, filepath.Join(home, ".local", "state", "yugao")},
+	} {
+		e := env.Map(map[string]string{"HOME": home, tc.name: tc.v})
+		if got := tc.got(e); got != tc.want {
+			t.Errorf("%s=%q: %q, want %q", tc.name, tc.v, got, tc.want)
+		}
+	}
+	if got, want := ConfigFile(env.Map(map[string]string{"HOME": home, "XDG_CONFIG_HOME": "repo"})),
+		filepath.Join(home, ".config", "yugao", "config.toml"); got != want {
+		t.Errorf("config file = %q, want %q", got, want)
+	}
+}
+
 func TestConfigFileAndOwnDirs(t *testing.T) {
 	t.Setenv("XDG_CONFIG_HOME", "/c")
 	t.Setenv("XDG_DATA_HOME", "/d")

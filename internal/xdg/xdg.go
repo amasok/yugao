@@ -81,7 +81,9 @@ func OwnDirs(e env.Env) []string { return []string{ConfigDir(e), DataDir(e), Cac
 // from e.
 func base(e env.Env, name, fallback string) string {
 	b := env.Get(e, name)
-	if b == "" {
+	// A relative path is ignored, as the XDG base directory specification says: it would
+	// be read from the working directory, a repository an agent may write to (#230).
+	if b == "" || !filepath.IsAbs(b) {
 		home, err := env.Home(e)
 		if err != nil {
 			home = "."
