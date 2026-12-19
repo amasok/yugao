@@ -319,7 +319,7 @@ func TestStatusGlobalReviewsLimitAndQueryCounting(t *testing.T) {
 	}
 
 	// Verify each GraphQL query was counted individually in agent-sync.json.
-	syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile))
+	syncs := approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 	remaining := 0
 	for range approvalkey.AgentSyncsPerHour + 1 {
 		if err := syncs.Take(); err != nil {

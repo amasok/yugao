@@ -56,7 +56,7 @@ func TestAttackStatusReviewsOrgRefused24hHoldAndNoNamesInGate(t *testing.T) {
 	}
 
 	// Simulate 61 seconds passing by rewinding only the reading timestamps in the gate.
-	if err := approvalkey.NewOthersGate(gateFile(state)).Update(func(rec *approvalkey.OthersRecord) bool {
+	if err := approvalkey.NewOthersGate(gateFile(state), approvalkey.NoRepo()).Update(func(rec *approvalkey.OthersRecord) bool {
 		for k, v := range rec.Reads {
 			rec.Reads[k] = v.Add(-2 * time.Minute)
 		}

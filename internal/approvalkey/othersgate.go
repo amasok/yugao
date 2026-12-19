@@ -69,9 +69,10 @@ type OthersGate struct {
 	uid    int // the user whose files are trusted (os.Getuid)
 }
 
-// NewOthersGate is the file at path.
-func NewOthersGate(path string, inside ...string) *OthersGate {
-	k := newKey(path, inside...)
+// NewOthersGate is the file at path, which must not be inside any of the repositories in
+// (NoRepo for none; nil and a repository without its git folder panic).
+func NewOthersGate(path string, in []Inside) *OthersGate {
+	k := newKey(path, insideDirs("NewOthersGate", in)...)
 	return &OthersGate{path: k.path, inside: k.inside, uid: k.uid}
 }
 

@@ -300,10 +300,10 @@ func parseDoc(src []byte) (*Doc, error) {
 			add(c, kindOf(c), 0)
 		}
 	}
-	// goldmark does not always keep the blocks in the order of the file (a table made from
-	// a paragraph that then became a setext heading comes before the heading), so order the
-	// starts by line. Two starts on one line make one block, and definitions that follow
-	// each other make one block.
+	// goldmark has not always kept the blocks in the order of the file (before 1.8.8, a
+	// table made from a paragraph that then became a setext heading came before the
+	// heading), so order the starts by line. Two starts on one line make one block, and
+	// definitions that follow each other make one block.
 	sort.SliceStable(starts, func(i, j int) bool { return starts[i].line < starts[j].line })
 	kept := starts[:0]
 	for _, s := range starts {
@@ -346,11 +346,17 @@ func parseDoc(src []byte) (*Doc, error) {
 
 // newBlockParser parses only the blocks (what Blocks needs), with GitHub's tables. Leaving
 // the inlines out keeps it fast: some inline input ("[a](" again and again) takes time
-// growing with the square of its length.
+// growing with the square of its length. Link reference definitions are taken off the
+// paragraphs by chunkedDefs, in place of goldmark's (its default paragraph transformer), whose
+// time grows with the square of their number (#150).
 func newBlockParser() parser.Parser {
+	return newBlockParserDefs(chunkedDefs{size: defWindow, max: defMaxWindow})
+}
+
+func newBlockParserDefs(defs parser.ParagraphTransformer) parser.Parser {
 	return parser.NewParser(
 		parser.WithBlockParsers(parser.DefaultBlockParsers()...),
-		parser.WithParagraphTransformers(parser.DefaultParagraphTransformers()...),
+		parser.WithParagraphTransformers(util.Prioritized(defs, 100)),
 		parser.WithParagraphTransformers(util.Prioritized(extension.NewTableParagraphTransformer(), 200)),
 	)
 }

@@ -19,7 +19,7 @@ func TestAttackOthersGateRejectsFIFOAndGroupWritableDir(t *testing.T) {
 		done := make(chan error, 1)
 		called := false
 		go func() {
-			done <- NewOthersGate(p).Update(func(*OthersRecord) bool {
+			done <- NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool {
 				called = true
 				return true
 			})
@@ -43,7 +43,7 @@ func TestAttackOthersGateRejectsFIFOAndGroupWritableDir(t *testing.T) {
 			t.Fatal(err)
 		}
 		called := false
-		err := NewOthersGate(filepath.Join(dir, OthersReadFile)).Update(func(*OthersRecord) bool {
+		err := NewOthersGate(filepath.Join(dir, OthersReadFile), NoRepo()).Update(func(*OthersRecord) bool {
 			called = true
 			return true
 		})

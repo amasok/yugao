@@ -245,7 +245,7 @@ func TestAttackCmdStatusReviews101ReposJSONAndText(t *testing.T) {
 
 	// Confirm agent-sync.json recorded every GraphQL query from both reads.
 	queries := len(fake.Queries())
-	syncs := approvalkey.NewAgentSyncs(filepath.Join(state, "yugao", approvalkey.AgentSyncFile))
+	syncs := approvalkey.NewAgentSyncs(filepath.Join(state, "yugao", approvalkey.AgentSyncFile), approvalkey.NoRepo())
 	rem := 0
 	for range approvalkey.AgentSyncsPerHour + 1 {
 		if err := syncs.Take(); err != nil {

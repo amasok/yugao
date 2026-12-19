@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -247,11 +248,8 @@ func (g hereGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool)
 	if err != nil {
 		return err
 	}
-	inside = append(inside, g.here.common)
-	if g.here.path != "" {
-		inside = append(inside, g.here.path)
-	}
-	return othersGateOf(g.o, inside...).Update(ctx, fn)
+	inside = append(inside, approvalkey.Inside{Top: g.here.path, Common: g.here.common})
+	return othersGateOf(g.o, inside).Update(ctx, fn)
 }
 
 var (

@@ -27,7 +27,7 @@ func TestAttackOthersGateBrokenOrgRefusedReplaced(t *testing.T) {
 				t.Fatal(err)
 			}
 			called := false
-			err := NewOthersGate(p).Update(func(*OthersRecord) bool {
+			err := NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool {
 				called = true
 				return true
 			})
@@ -36,7 +36,7 @@ func TestAttackOthersGateBrokenOrgRefusedReplaced(t *testing.T) {
 			}
 			// Replaced with an empty valid v1 record so the next Update succeeds.
 			var got OthersRecord
-			if err := NewOthersGate(p).Update(func(r *OthersRecord) bool {
+			if err := NewOthersGate(p, NoRepo()).Update(func(r *OthersRecord) bool {
 				got = *r
 				return false
 			}); err != nil {
@@ -61,7 +61,7 @@ func TestAttackOthersGateRejectsSymlinkDirAndDirectoryFileAndLoosePerms(t *testi
 			t.Fatal(err)
 		}
 		called := false
-		err := NewOthersGate(filepath.Join(linkDir, OthersReadFile)).Update(func(*OthersRecord) bool {
+		err := NewOthersGate(filepath.Join(linkDir, OthersReadFile), NoRepo()).Update(func(*OthersRecord) bool {
 			called = true
 			return true
 		})
@@ -76,7 +76,7 @@ func TestAttackOthersGateRejectsSymlinkDirAndDirectoryFileAndLoosePerms(t *testi
 			t.Fatal(err)
 		}
 		called := false
-		err := NewOthersGate(p).Update(func(*OthersRecord) bool {
+		err := NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool {
 			called = true
 			return true
 		})
@@ -92,7 +92,7 @@ func TestAttackOthersGateRejectsSymlinkDirAndDirectoryFileAndLoosePerms(t *testi
 				t.Fatal(err)
 			}
 			called := false
-			err := NewOthersGate(p).Update(func(*OthersRecord) bool {
+			err := NewOthersGate(p, NoRepo()).Update(func(*OthersRecord) bool {
 				called = true
 				return true
 			})
@@ -115,7 +115,7 @@ func TestAttackOthersGateConcurrentOrgRefusedUpdates(t *testing.T) {
 			if idx%2 == 1 {
 				entry = "mcp"
 			}
-			err := NewOthersGate(p).Update(func(r *OthersRecord) bool {
+			err := NewOthersGate(p, NoRepo()).Update(func(r *OthersRecord) bool {
 				r.OrgRefused[entry] = at.Add(time.Duration(idx) * time.Second)
 				r.Reads[entry] = at
 				return true
@@ -128,7 +128,7 @@ func TestAttackOthersGateConcurrentOrgRefusedUpdates(t *testing.T) {
 	wg.Wait()
 
 	var got OthersRecord
-	if err := NewOthersGate(p).Update(func(r *OthersRecord) bool {
+	if err := NewOthersGate(p, NoRepo()).Update(func(r *OthersRecord) bool {
 		got = *r
 		return false
 	}); err != nil {

@@ -357,7 +357,7 @@ func TestReposSearchGapAndCount(t *testing.T) {
 		t.Errorf("repos-read.json = %s", b)
 	}
 	// 3 pages of acme and 1 of other: 4 of the agents' readings.
-	syncs := approvalkey.NewAgentSyncs(filepath.Join(f.state, approvalkey.AgentSyncFile))
+	syncs := approvalkey.NewAgentSyncs(filepath.Join(f.state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 	if err := syncs.CheckN(approvalkey.AgentSyncsPerHour - 4); err != nil {
 		t.Errorf("fewer than 4 counted: %v", err)
 	}
@@ -372,7 +372,7 @@ func TestReposSearchAgentLimit(t *testing.T) {
 	t.Parallel()
 	f := newReposFixture(t)
 	f.owners.Many("acme", 1)
-	syncs := approvalkey.NewAgentSyncs(filepath.Join(f.state, approvalkey.AgentSyncFile))
+	syncs := approvalkey.NewAgentSyncs(filepath.Join(f.state, approvalkey.AgentSyncFile), approvalkey.NoRepo())
 	if err := syncs.TakeN(approvalkey.AgentSyncsPerHour); err != nil {
 		t.Fatal(err)
 	}
