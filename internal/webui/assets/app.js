@@ -801,7 +801,7 @@
       (on ? x.state === "waiting" || x.state === "changed" || x.state === "blocked" : x.state === "excluded"));
     if (with_.length) {
       const names = with_.map((x) => "[" + x.n + "]").join(" ");
-      if (!window.confirm(t(on ? "with_out" : "with_back", it.group, names))) return;
+      if (!window.confirm(on ? t("with_out", it.group, names) : t("with_back", it.group, names))) return;
     }
     status(on ? t("excluding") : t("restoring"));
     try {

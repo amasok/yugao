@@ -4,11 +4,15 @@ import (
 	"bytes"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -116,6 +120,53 @@ func TestEnglishServerScreensAndErrors(t *testing.T) {
 	}
 	for _, line := range strings.Split(strings.TrimSpace(log.String()), "\n") {
 		noJapanese(t, "log", line)
+	}
+}
+
+// A screen the browser may not approve says why in the server's language.
+func TestEnglishServerWhyNotWeb(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, func(o *Options) { o.Lang = i18n.En })
+	body := strings.Repeat("long body ", readmodel.MaxApprovalBody)
+	if _, err := f.s.Review.UpdateDescription(bg, actor.AgentCLI, "", f.change, nil, &body); err != nil {
+		t.Fatal(err)
+	}
+	f.hcRefresh()
+	n := 0
+	for _, s := range f.screens().Screens {
+		if s.Screen.Kind != readmodel.ScreenPublish {
+			continue
+		}
+		n++
+		if s.WebApprovable || !slices.Contains(s.WhyNotWeb, tWhyTruncated.In(i18n.En)) {
+			t.Errorf("why_not_web = %q", s.WhyNotWeb)
+		}
+		for _, w := range s.WhyNotWeb {
+			noJapanese(t, "why_not_web", w)
+		}
+		if code, out := f.begin(s.ID); code != http.StatusBadRequest || out.Error != msgNotWebable.In(i18n.En) {
+			t.Errorf("begin = %d %+v", code, out)
+		}
+	}
+	if n != 1 {
+		t.Fatalf("%d publish screens", n)
+	}
+}
+
+// The gist of a screen (the group's dialog) is in the given language.
+func TestPointsInEnglish(t *testing.T) {
+	t.Parallel()
+	txt := termsafe.TextOf
+	sc := readmodel.WebScreen{Link: &readmodel.WebLink{Title: txt("Fix it")}}
+	sc.Sends = []readmodel.ApprovalSend{{Label: txt("PR #1"), Edit: &readmodel.ApprovalEdit{SetTitle: true, SetBody: true,
+		Before: &readmodel.ApprovalText{Title: txt("old")}, After: &readmodel.ApprovalText{Title: txt("new")}}}}
+	got := beginItem{}.withPoints(i18n.En, sc).Points
+	want := []string{"PR title: Fix it", "PR #1: title old → new (body rewritten)"}
+	if !slices.Equal(got, want) {
+		t.Errorf("points = %q, want %q", got, want)
+	}
+	if ja := (beginItem{}).withPoints(i18n.Ja, sc).Points; len(ja) != 2 || !i18n.HasJapanese(ja[0]) {
+		t.Errorf("points in Japanese = %q", ja)
 	}
 }
 

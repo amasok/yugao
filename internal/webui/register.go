@@ -383,7 +383,7 @@ func (g *Registration) postProof(w http.ResponseWriter, r *http.Request) {
 		cred, err = webauthn.VerifyRegistration(webauthn.Config{RPID: "localhost", Origin: g.origin}, in)
 	}
 	if err != nil {
-		g.logf("%s", tLogRegVerify.F(g.opt.Lang, err))
+		g.logf("%s", tLogRegVerify.F(g.opt.Lang, errWords(g.opt.Lang, err)))
 		g.finish(webauthn.Credential{}, i18n.Errorf(tRegVerify, err))
 		fail(w, http.StatusBadRequest, tRegVerifyPage.In(g.opt.Lang))
 		return

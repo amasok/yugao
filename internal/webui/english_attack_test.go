@@ -60,7 +60,13 @@ func noJapaneseIn(t *testing.T, what string, raw []byte) {
 				walk(e)
 			}
 		case map[string]any:
-			for _, e := range x {
+			for k, e := range x {
+				// A screen's own contents (readmodel.WebScreen) are app's, made in the
+				// process's language (i18n's default, which cmd/yugao sets to the
+				// server's): not the server's words, and the default here is Japanese.
+				if k == "screen" {
+					continue
+				}
 				walk(e)
 			}
 		}

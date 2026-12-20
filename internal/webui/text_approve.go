@@ -123,9 +123,22 @@ var (
 	tLogNoBrowser    = i18n.New("yugao web: ブラウザを開けません: %v", "yugao web: cannot open the browser: %v")
 )
 
-// logT logs t in the server's language.
+// logT logs t in the server's language. An error among args is put in that language too
+// (its Error() is i18n's default's).
 func (s *Server) logT(t i18n.Text, args ...any) {
-	s.logf("%s", t.F(s.opt.Lang, args...))
+	s.logf("%s", t.F(s.opt.Lang, inLang(s.opt.Lang, args)...))
+}
+
+// inLang is args with each error made the words of l.
+func inLang(l i18n.Lang, args []any) []any {
+	out := make([]any, len(args))
+	for i, a := range args {
+		if err, ok := a.(error); ok && err != nil {
+			a = errWords(l, err)
+		}
+		out[i] = a
+	}
+	return out
 }
 
 // errWords is err in l, made safe for the page.
