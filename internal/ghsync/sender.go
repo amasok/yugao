@@ -27,15 +27,14 @@ import (
 
 // Sender sends the outbox's operations of one repository.
 type Sender struct {
-	repo   *gitrepo.Repo
-	client func(ctx context.Context) (*github.Client, error)
+	repo *gitrepo.Repo
+	acct *account // the client of gh's token and its account (#229)
 
-	mu     sync.Mutex
-	cached *github.Client
-	date   time.Time // GitHub's time of the last answer that had one
-	at     time.Time // this computer's (monotonic) time of that answer
-	gap    time.Duration
-	wrote  time.Time // when GitHub was last written to (respond.go)
+	mu    sync.Mutex
+	date  time.Time // GitHub's time of the last answer that had one
+	at    time.Time // this computer's (monotonic) time of that answer
+	gap   time.Duration
+	wrote time.Time // when GitHub was last written to (respond.go)
 }
 
 // Option changes a Sender.
@@ -45,12 +44,12 @@ type Option func(*Sender)
 // api.github.com), or a fake GitHub's in the tests. There is no default: a Sender made
 // without it fails each call to GitHub with errNoClient.
 func WithClient(newClient func(ctx context.Context) (*github.Client, error)) Option {
-	return func(s *Sender) { s.client = newClient }
+	return func(s *Sender) { s.acct = newAccount(newClient) }
 }
 
 // New is a Sender for repo.
 func New(repo *gitrepo.Repo, opts ...Option) *Sender {
-	s := &Sender{repo: repo, gap: time.Second}
+	s := &Sender{repo: repo, acct: newAccount(nil), gap: time.Second}
 	for _, o := range opts {
 		o(s)
 	}
@@ -61,25 +60,35 @@ func New(repo *gitrepo.Repo, opts ...Option) *Sender {
 // ImportWith): the wiring always gives one (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
 var errNoClient = errors.New("ghsync: no GitHub client was given")
 
-// gh is the client, made on first use. A client that failed (no gh, not logged in) is
-// made again next time: the user may have logged in meanwhile.
+// gh is the client of gh's token, to read with (account.current): after `gh auth switch`,
+// the new account's (#229). A client that failed (no gh, not logged in) is made again next
+// time: the user may have logged in meanwhile.
 func (s *Sender) gh(ctx context.Context) (*github.Client, error) {
-	s.mu.Lock()
-	c := s.cached
-	s.mu.Unlock()
-	if c != nil {
-		return c, nil
-	}
-	if s.client == nil {
-		return nil, errNoClient
-	}
-	c, err := s.client(ctx)
+	c, _, err := s.acct.current(ctx)
+	return c, err
+}
+
+// ghAs is the client to write as want, the approval's account: gh's, only when its account
+// is want (asked now when it was not yet). Another account is *accountChangedError: the
+// use case checked the viewer before the write, and gh's token changed since (#229).
+func (s *Sender) ghAs(ctx context.Context, want outbox.Viewer) (*github.Client, error) {
+	c, v, err := s.acct.current(ctx)
 	if err != nil {
-		return nil, loginErr(err)
+		return nil, err
 	}
-	s.mu.Lock()
-	s.cached = c
-	s.mu.Unlock()
+	if v.ID == "" {
+		got, date, err := c.ViewerAt(ctx)
+		if err != nil {
+			s.forget(err)
+			return nil, loginErr(err)
+		}
+		s.saw(date)
+		v = outbox.Viewer{ID: got.ID, Login: got.Login}
+		s.acct.setViewer(c, v)
+	}
+	if v.ID != want.ID {
+		return nil, &accountChangedError{was: want.Login, now: v.Login}
+	}
 	return c, nil
 }
 
@@ -101,13 +110,7 @@ func loginErr(err error) error {
 
 // forget drops the client after GitHub refused its token, so that the next call asks gh
 // again.
-func (s *Sender) forget(err error) {
-	if errors.Is(err, github.ErrUnauthorized) {
-		s.mu.Lock()
-		s.cached = nil
-		s.mu.Unlock()
-	}
-}
+func (s *Sender) forget(err error) { s.acct.forget(err) }
 
 func (s *Sender) saw(date time.Time) {
 	if date.IsZero() {
@@ -130,20 +133,23 @@ func (s *Sender) Now() time.Time {
 	return s.date.Add(time.Since(s.at)).UTC()
 }
 
-// Viewer is the account of the token. The errors are outbox.ErrNoGH, ErrNotLoggedIn and
-// ErrOffline (wrapped), or GitHub's.
+// Viewer is the account of gh's token now (read again each time, so that `gh auth switch`
+// is seen, #229); its client is kept with it, and the writes after go with that pair only.
+// The errors are outbox.ErrNoGH, ErrNotLoggedIn and ErrOffline (wrapped), or GitHub's.
 func (s *Sender) Viewer(ctx context.Context) (outbox.Viewer, error) {
-	c, err := s.gh(ctx)
+	c, _, err := s.acct.latest(ctx)
 	if err != nil {
 		return outbox.Viewer{}, err
 	}
-	v, date, err := c.ViewerAt(ctx)
+	got, date, err := c.ViewerAt(ctx)
 	if err != nil {
 		s.forget(err)
 		return outbox.Viewer{}, loginErr(err)
 	}
 	s.saw(date)
-	return outbox.Viewer{ID: v.ID, Login: v.Login}, nil
+	v := outbox.Viewer{ID: got.ID, Login: got.Login}
+	s.acct.keep(c, v)
+	return v, nil
 }
 
 // RepositoryID is the node id of repository owner/name.
@@ -288,7 +294,7 @@ func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string)
 	if !found || oid != c.HeadOID {
 		return outbox.Report{Outcome: outbox.Moved, Message: sayf(tBranchMoved, outbox.ShortLabel(i18n.Default(), oid))}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -321,8 +327,13 @@ func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string)
 	return outbox.Report{Outcome: outbox.Refused, Message: sayf(tRefusedGH, err.Error())}
 }
 
-// clientReport is a failure to get a client (gh) as an outcome: nothing was sent.
+// clientReport is a failure to get a client (gh) as an outcome: nothing was sent. A client
+// of another account than the approval's is Moved, as the use case's viewer check is.
 func clientReport(err error) outbox.Report {
+	var ac *accountChangedError
+	if errors.As(err, &ac) {
+		return outbox.Report{Outcome: outbox.Moved, Message: clip(err.Error())}
+	}
 	return outbox.Report{Outcome: outbox.NotSent, Message: clip(err.Error())}
 }
 

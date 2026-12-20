@@ -8,6 +8,7 @@ package github
 import (
 	"bytes"
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -152,6 +153,16 @@ func New(token string, opts ...Option) (*Client, error) {
 		return errors.New("github: redirect refused")
 	}
 	return c, nil
+}
+
+// SameToken reports whether c and o send the same token (to the same endpoint): whether a
+// client made again from gh's token now is the one kept (#229). The token itself is never
+// handed out.
+func (c *Client) SameToken(o *Client) bool {
+	if c == nil || o == nil {
+		return false
+	}
+	return c.endpoint == o.endpoint && subtle.ConstantTimeCompare([]byte(c.token), []byte(o.token)) == 1
 }
 
 // validToken: 1-4096 printable ASCII characters without spaces (what a PAT or gh's token is).

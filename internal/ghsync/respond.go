@@ -121,7 +121,7 @@ func (s *Sender) Reply(ctx context.Context, v outbox.Verified) outbox.Report {
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -173,7 +173,7 @@ func (s *Sender) Resolve(ctx context.Context, v outbox.Verified) outbox.Report {
 	if p == nil || o.Kind != outbox.KindResolve {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoResolve)}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -201,7 +201,7 @@ func (s *Sender) RequestReviews(ctx context.Context, v outbox.Verified) outbox.R
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Reviewers)+len(p.Teams) == 0 {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRerequest)}
 	}
-	return s.requestReviews(ctx, p.PRNodeID, o.Viewer.ID, p.Reviewers, p.Teams)
+	return s.requestReviews(ctx, p.PRNodeID, o.Viewer, p.Reviewers, p.Teams)
 }
 
 // RequestPublished asks the reviewers of request o of an approval to publish (its third
@@ -213,11 +213,12 @@ func (s *Sender) RequestPublished(ctx context.Context, v outbox.Verified, prID s
 	if p == nil || o.Kind != outbox.KindRequest || len(p.Users)+len(p.Teams) == 0 || !github.ValidNodeID(prID) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoRequest)}
 	}
-	return s.requestReviews(ctx, prID, o.Viewer.ID, p.Users, p.Teams)
+	return s.requestReviews(ctx, prID, o.Viewer, p.Users, p.Teams)
 }
 
-func (s *Sender) requestReviews(ctx context.Context, prID, viewerID string, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
-	gh, err := s.gh(ctx)
+func (s *Sender) requestReviews(ctx context.Context, prID string, viewer outbox.Viewer, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
+	viewerID := viewer.ID
+	gh, err := s.ghAs(ctx, viewer)
 	if err != nil {
 		return clientReport(err)
 	}
