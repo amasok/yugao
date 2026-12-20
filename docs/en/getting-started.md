@@ -21,7 +21,7 @@ The TUI, the CLI's output and help, the MCP tools' descriptions and results, and
 
 1. The environment variable `YUGAO_LANG`: `ja` or `en` (a locale such as `ja_JP.UTF-8` is read too; other values are ignored)
 2. `[ui] language` in the settings file (`$XDG_CONFIG_HOME/yugao/config.toml`): `"ja"`, `"en"` or `"auto"` (`"auto"` when not written)
-3. With `"auto"`, the locale: the first non-empty one of `LC_ALL`, `LC_MESSAGES` and `LANG`. Japanese when it starts with `ja`; English otherwise and when none is set
+3. With `"auto"`, the locale: the first non-empty one of `LC_ALL`, `LC_MESSAGES` and `LANG`. Japanese when its language part (before `_`, `.` or `@`) is `ja`; English otherwise and when none is set
 
 To use yugao in Japanese in a terminal whose locale is not Japanese, or for an MCP server started by an app without `LANG`, write it in the settings file:
 

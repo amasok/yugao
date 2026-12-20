@@ -50,8 +50,17 @@ func TestEnglishDocsHaveNoJapanese(t *testing.T) {
 		for _, line := range japaneseLines(string(b), docsJapaneseAllowed[rel]) {
 			t.Errorf("%s:%s", rel, line)
 		}
+		for _, p := range staleLanguageNotes {
+			if strings.Contains(strings.ToLower(string(b)), p) {
+				t.Errorf("%s still says the screens are in Japanese (%q)", rel, p)
+			}
+		}
 	}
 }
+
+// staleLanguageNotes are the notes, from before the screens followed the display language,
+// that said they were in Japanese (in lower case).
+var staleLanguageNotes = []string{"in japanese for now", "quotes the japanese", "help is in english"}
 
 // japaneseLines returns "line: text" for each line of doc with Japanese outside the link to
 // the Japanese page and allowed.
