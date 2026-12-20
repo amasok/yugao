@@ -31,7 +31,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The whole of yugao in English, end to end (Issue #46 段 16, openspec/changes/i18n
+// The whole of yugao in English, end to end (Issue #46 段 16, openspec/changes/archive/2026-12-20-i18n
 // tasks.md 16): a review started, its pull request made, a review received and answered,
 // and the pull request merged, with the TUI (tui.Model drawn in teatest), the CLI and the
 // MCP server, against a repository of gitfixture (ASCII data), a bare repository for the

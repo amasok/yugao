@@ -3,7 +3,7 @@ package cli
 import "github.com/amasok/yugao/internal/i18n"
 
 // The help of yugao review and its commands (review.go, wait.go, ask.go; Issue #46,
-// openspec/changes/i18n/design.md 4.7).
+// openspec/changes/archive/2026-12-20-i18n/design.md 4.7).
 var (
 	hReviewShort = i18n.New("ローカルのレビュー (変更) を始める・読む・返す", "Start, read and hand back local reviews (changes)")
 	hReviewLong  = i18n.New(`変更は、1 つのブランチのローカルのレビューです: 題と説明、スレッド、どちらの番か

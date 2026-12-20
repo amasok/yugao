@@ -23,7 +23,7 @@ func joinTexts(ts []termsafe.Text, sep string) string {
 	return strings.Join(s, sep)
 }
 
-// Tests for stage 7 of #46 (openspec/changes/i18n/design-github.md 4 章):
+// Tests for stage 7 of #46 (openspec/changes/archive/2026-12-20-i18n/design-github.md 4 章):
 // GitHub-sent headings follow the language of the approval, never the sending process;
 // old payloads without lang stay English; tampering with payload lang is held (Moved);
 // reconciliation between Japanese and English marks the draft posted without double-sending;

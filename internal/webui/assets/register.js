@@ -6,7 +6,7 @@
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
   const $ = (id) => document.getElementById(id);
-  // The page's words, a pair for each (openspec/changes/i18n/design.md 4.5): the
+  // The page's words, a pair for each (openspec/changes/archive/2026-12-20-i18n/design.md 4.5): the
   // registration's language (begin's lang, the TUI's) picks one; until then the
   // browser's. The Go test reads these tables: one entry a line, the same keys in both, no
   // Japanese in en.

@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The pages' words are pairs in their JavaScript (openspec/changes/i18n design.md 4.5):
+// The pages' words are pairs in their JavaScript (openspec/changes/archive/2026-12-20-i18n design.md 4.5):
 // a table T with ja and en, one entry a line. These tests read the tables as the Go side's
 // pairs are checked: both languages have every word, English has no Japanese, and no
 // Japanese is written outside the table.

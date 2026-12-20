@@ -31,7 +31,7 @@ const RegisterTimeout = 2 * time.Minute
 // Registrar is the app.WebRegistrar of the TUI.
 type Registrar struct {
 	// Lang is the TUI's display language: the registration's page is written in it
-	// (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
+	// (openspec/changes/archive/2026-12-20-i18n/design.md 4.5). The zero value is Japanese.
 	Lang i18n.Lang
 	// Log gets why a request was refused (nil: nowhere; the TUI holds the terminal).
 	Log io.Writer
@@ -269,7 +269,7 @@ func (g *Registration) advance(w http.ResponseWriter, want, next regStep) bool {
 
 type regBeginResponse struct {
 	// Lang is the registration's language ("ja" or "en"): the page picks its words by it
-	// (openspec/changes/i18n/design.md 4.5).
+	// (openspec/changes/archive/2026-12-20-i18n/design.md 4.5).
 	Lang      string   `json:"lang"`
 	Challenge string   `json:"challenge"`
 	RPID      string   `json:"rp_id"`

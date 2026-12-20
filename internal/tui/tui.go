@@ -29,7 +29,7 @@ const me = actor.UserTUI
 // Options are what the TUI runs on.
 type Options struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang
-	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
+	// (openspec/changes/archive/2026-12-20-i18n/design-mechanism.md 2 章). The zero value is Japanese.
 	Lang i18n.Lang
 	// AmbiguousWidth is how wide the terminal draws a glyph of ambiguous width
 	// (AmbiguousWidth of YUGAO_AMBIGUOUS_WIDTH): 1, 2, or 0 to ask the terminal (#208).

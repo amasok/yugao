@@ -219,7 +219,7 @@ func openEventsReviews(e env.Env) func(ctx context.Context, interval time.Durati
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
-// the locale (i18n.Detect, openspec/changes/i18n/design-mechanism.md 2 章). Settings that
+// the locale (i18n.Detect, openspec/changes/archive/2026-12-20-i18n/design-mechanism.md 2 章). Settings that
 // cannot be read are no settings here: the entry points that stop on them (the TUI, yugao
 // web) still say why, and the agents' entry points go on. The language becomes the one of
 // Error() (i18n.SetDefault: only here, archtest) and the root's (cli.SetLang), which the

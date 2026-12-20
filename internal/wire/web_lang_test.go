@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// A reply approved in an English `yugao web` (stage 15 of #46, openspec/changes/i18n
+// A reply approved in an English `yugao web` (stage 15 of #46, openspec/changes/archive/2026-12-20-i18n
 // design-github.md 2 章): the approval is the process's language, as the TUI's is, so the
 // reply's heading is English and its payload has no lang (an English approval's payload is
 // the old one).

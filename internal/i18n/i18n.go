@@ -9,7 +9,7 @@
 //	var tListEmpty = i18n.New("変更はありません", "No changes")
 //	label := tListEmpty.In(m.lang)
 //
-// See openspec/changes/i18n/design-mechanism.md.
+// See openspec/changes/archive/2026-12-20-i18n/design-mechanism.md.
 package i18n
 
 import (

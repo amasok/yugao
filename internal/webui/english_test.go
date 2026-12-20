@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
-// The server's words follow Options.Lang, not i18n's default (openspec/changes/i18n
+// The server's words follow Options.Lang, not i18n's default (openspec/changes/archive/2026-12-20-i18n
 // design.md 4.5): these tests leave the default as it is (Japanese) and give the server
 // English, so a word the server takes from the default shows up here.
 

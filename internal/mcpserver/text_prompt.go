@@ -2,7 +2,7 @@ package mcpserver
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of the prompt ask_review (prompt.go; openspec/changes/i18n/design.md 4.2), in
+// The texts of the prompt ask_review (prompt.go; openspec/changes/archive/2026-12-20-i18n/design.md 4.2), in
 // both languages: its title, description and arguments, its errors, and the fixed words of
 // its message (the question, the ids and the path are put in as they came).
 var (

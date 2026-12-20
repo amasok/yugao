@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// [ui] language is auto by default, takes auto, ja, en and "" (openspec/changes/i18n/
+// [ui] language is auto by default, takes auto, ja, en and "" (openspec/changes/archive/2026-12-20-i18n/
 // design-mechanism.md 2 章), and any other value is an error that names the key and the
 // values it wants, terminal-safe.
 func TestLoadUILanguage(t *testing.T) {

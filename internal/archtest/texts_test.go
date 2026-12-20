@@ -1,6 +1,6 @@
 package archtest
 
-// Checks of the pairs of text (i18n.New / NewN, Issue #46, openspec/changes/i18n/
+// Checks of the pairs of text (i18n.New / NewN, Issue #46, openspec/changes/archive/2026-12-20-i18n/
 // design-mechanism.md 1 章, written from asagao's internal/archtest/texts_test.go): every
 // pair has both languages and the same arguments in both, each package that makes pairs is
 // imported here (so its pairs are registered when this test runs), pairs are made only in
@@ -21,7 +21,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
-	// Each stage of openspec/changes/i18n/tasks.md adds the packages it moved.
+	// A new package that makes pairs is added here.
 	_ "github.com/amasok/yugao/internal/agentask"
 	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
@@ -76,8 +76,7 @@ var quotedWords = map[string][]string{
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
-// or one of inputWords. Each stage of openspec/changes/i18n/tasks.md adds the packages it
-// finished.
+// or one of inputWords. A new package that shows text to people is added here.
 var noJapanesePackages = []string{
 	"internal/agentask",
 	"internal/app",

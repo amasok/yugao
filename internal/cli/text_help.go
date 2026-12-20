@@ -6,7 +6,7 @@ import (
 )
 
 // The help of the commands (Short, Long and the flags' usage) is in both languages (Issue
-// #46, openspec/changes/i18n/design.md 4.7). The Examples' command lines are shared: they
+// #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.7). The Examples' command lines are shared: they
 // hold no sentence to put in pairs.
 
 // helpLang is the language the help is written in. The help is needed when the commands

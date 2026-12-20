@@ -40,7 +40,7 @@ const (
 // they land in the right layer when they are made.
 var layers = map[string]layer{
 	"internal/domain/...": layerDomain,
-	// The pairs of text in Japanese and English (Issue #46, openspec/changes/i18n/
+	// The pairs of text in Japanese and English (Issue #46, openspec/changes/archive/2026-12-20-i18n/
 	// design-mechanism.md): the standard library only, so every layer may use it.
 	"internal/i18n": layerDomain,
 

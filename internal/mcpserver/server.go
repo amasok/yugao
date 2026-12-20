@@ -35,7 +35,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// tInstructions are the server's instructions (openspec/changes/i18n/design.md 4.2), in the
+// tInstructions are the server's instructions (openspec/changes/archive/2026-12-20-i18n/design.md 4.2), in the
 // language the server was started in.
 var tInstructions = i18n.New(`yugao はローカルのレビューです。GitHub には何も届きません。
 - start_review が返した change の id を、以降のすべての呼び出しに渡してください (change を省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path) の今のブランチの変更を使います。worktree で実装したときは start_review に head を渡してください)。
@@ -120,7 +120,7 @@ type Server struct {
 	Version string
 	// Lang is the display language, decided once when `yugao mcp` starts (cmd/yugao's
 	// decideLang) and kept while the server runs: the errors of the tools and prompts are
-	// written in it (openspec/changes/i18n/design.md 4.2). The zero value is Japanese.
+	// written in it (openspec/changes/archive/2026-12-20-i18n/design.md 4.2). The zero value is Japanese.
 	Lang i18n.Lang
 	// Now is the clock of the write limit (time.Now when nil).
 	Now func() time.Time

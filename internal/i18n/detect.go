@@ -2,7 +2,7 @@ package i18n
 
 import "strings"
 
-// Detect decides the display language (openspec/changes/i18n/design-mechanism.md
+// Detect decides the display language (openspec/changes/archive/2026-12-20-i18n/design-mechanism.md
 // chapter 2):
 //
 //  1. YUGAO_LANG: its language part (as in a locale name) is ja or en; other values are

@@ -62,7 +62,7 @@ type RespondPayload struct {
 	// the bytes it was before there were teams.
 	Teams []TeamReviewer `json:"teams,omitempty"`
 	// Lang is the language of headings added to a reply's body ("" English, "ja" Japanese;
-	// openspec/changes/i18n/design-github.md 2 章). Left out in English so approvals without
+	// openspec/changes/archive/2026-12-20-i18n/design-github.md 2 章). Left out in English so approvals without
 	// it stay as before.
 	Lang string `json:"lang,omitempty"`
 	// FixRequest is the accepted fix (@f) whose commit HeadOID is (openspec/changes/archive/2026-12-17-tui-redesign

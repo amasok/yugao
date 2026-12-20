@@ -7,7 +7,7 @@ import (
 
 // The help of the commands cmd/yugao makes (the root, version, tui, tui open, mcp, web,
 // web open: Short, Long and the flags' usage) is in both languages, like internal/cli's
-// (Issue #46, openspec/changes/i18n/design.md 4.7). The Examples' command lines are
+// (Issue #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.7). The Examples' command lines are
 // shared. The language is the default one, which decideLang sets before the commands are
 // made.
 

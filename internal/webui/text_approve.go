@@ -5,7 +5,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The texts of `yugao web` (openspec/changes/i18n/design.md 4.5): the page's refusals and
+// The texts of `yugao web` (openspec/changes/archive/2026-12-20-i18n/design.md 4.5): the page's refusals and
 // results (design-web.md 2 章), the screens' why-nots and the server's log, in the
 // process's language (Options.Lang). The page's fixed words are app.js's pairs.
 

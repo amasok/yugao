@@ -7,7 +7,7 @@ import (
 )
 
 // The helpers of the tests written before the texts took the server's language
-// (openspec/changes/i18n/design.md 4.2): they use Japanese, the language the tests run in
+// (openspec/changes/archive/2026-12-20-i18n/design.md 4.2): they use Japanese, the language the tests run in
 // (testguard).
 
 // cutMark ends a line cut because it is too long for any page, in Japanese.

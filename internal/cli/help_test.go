@@ -241,7 +241,7 @@ func helpOf(t *testing.T, cmd *cobra.Command) string {
 }
 
 // The help of every command of internal/cli is in both languages (Issue #46,
-// openspec/changes/i18n/design.md 4.7): the English --help has no Japanese, and the
+// openspec/changes/archive/2026-12-20-i18n/design.md 4.7): the English --help has no Japanese, and the
 // Japanese Short, Long and flags' usage are there (where the English ones are), in
 // Japanese, and printed by --help.
 func TestHelpInBothLanguages(t *testing.T) {

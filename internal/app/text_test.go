@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// app's errors are pairs (Issue #46, openspec/changes/i18n/tasks.md 6.2): written in English
+// app's errors are pairs (Issue #46, openspec/changes/archive/2026-12-20-i18n/tasks.md 6.2): written in English
 // they have no Japanese, in Japanese they are as before, and errors.Is and As still see what
 // they wrap.
 func TestErrorsInEnglish(t *testing.T) {
