@@ -19,7 +19,7 @@ var (
 	tListClosedRow  = i18n.New("閉じた (%d)  enter で開く / 畳む", "closed (%d)  enter opens / folds")
 	tListYourTurn   = i18n.New("あなたの番", "your turn")
 	tListAgent      = i18n.New("エージェント", "agent")
-	tHandedOffAgo   = i18n.New("%sに渡した", "handed over %s")
+	tHandedOffAgo   = i18n.New("%sに渡した", "handed %s")
 	tListPRClosed   = i18n.New("PR 閉じた", "PR closed")
 	tListClosed     = i18n.New("閉じた", "closed")
 	tListMerged     = i18n.New("merge 済み", "merged")

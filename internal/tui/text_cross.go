@@ -13,11 +13,11 @@ var (
 	tCrossUnregistered  = i18n.New("%s の登録を外しました", "%s unregistered")
 	tCrossNoGitHub      = i18n.New("%s の GitHub のリポジトリが分かりません", "the GitHub repository of %s is not known")
 	tCrossReading       = i18n.New("%s を読んでいます", "reading %s")
-	tCrossLeaveSending  = i18n.New("送っています。終わってから戻れます", "sending; it can go back once that is over")
-	tCrossLeaveWait     = i18n.New("取り込み・書き込みが終わるのを待っています", "waiting for the pulling in and writing to end")
+	tCrossLeaveSending  = i18n.New("送っています。終わってから戻れます", "sending; you can go back once it is done")
+	tCrossLeaveWait     = i18n.New("取り込み・書き込みが終わるのを待っています", "waiting for pulling in and writing to finish")
 	tCrossNoReviews     = i18n.New("%s にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)",
 		"%s has no yugao review yet (an agent starts one with yugao review start)")
-	tCrossNewer = i18n.New("%s は新しい yugao のデータです。新しい yugao で開いてください", "%s has a newer yugao's data; open it with a newer yugao")
+	tCrossNewer = i18n.New("%s は新しい yugao のデータです。新しい yugao で開いてください", "%s has data from a newer yugao; open it with a newer yugao")
 	tCrossUpper = i18n.New(" 上のフォルダ (%s) もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました",
 		" the folder above (%s) is a repository too, but there are repositories directly under it, so the cross-repository screen opened")
 	tCrossRegErr      = i18n.New(" 登録を読めません: %s", " cannot read the registration: %s")
@@ -56,7 +56,7 @@ var (
 	tMigKeys      = i18n.New("y 移して開く   n・esc やめる", "y migrate and open   n/esc cancel")
 
 	// Planned PRs (cross_planned.go).
-	tPlanOlder       = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has an older yugao's data; migrate it with enter first")
+	tPlanOlder       = i18n.New("%s は古い yugao のデータです。先に enter で移してください", "%s has data from an older yugao; migrate it with enter first")
 	tPlanAsk         = i18n.New(" %s の %s のレビューを始めますか", " start the review of %[2]s in %[1]s?")
 	tPlanBaseDefault = i18n.New("リポジトリの既定のブランチ", "the repository's default branch")
 	tPlanBaseNote    = i18n.New(" (始めるときに git で決めます)", " (git decides it on starting)")

@@ -30,9 +30,19 @@ func englishScreen(t *testing.T, name, s string, w int, footer bool) {
 		}
 	}
 	if footer {
+		// The keys end with the key that goes back or quits (or cancels on a confirmation):
+		// it shows whole at the end, not cut away.
 		last := strings.TrimRight(lines[len(lines)-1], " ")
 		if strings.HasSuffix(last, "…") || strings.HasSuffix(last, "...") {
 			t.Errorf("%s: the keys are cut: %q", name, last)
+		}
+		tail := strings.Join(lines[max(len(lines)-3, 0):], "\n")
+		found := false
+		for _, k := range []string{"q back", "q quit", "esc cancel", "n cancel", "esc close", "esc clear the filter"} {
+			found = found || strings.Contains(tail, k)
+		}
+		if !found {
+			t.Errorf("%s: no key to go back at the end:\n%s", name, tail)
 		}
 	}
 }
@@ -146,6 +156,52 @@ func TestEnglishCrossScreens(t *testing.T) {
 	c.repos["/work/web"] = readmodel.CrossRepo{Key: "/work/web", Name: "web", GitHub: "acme/web", Status: readmodel.CrossNoData, ReadAt: now}
 	c.clamp()
 	englishScreen(t, "cross", crossScreen(c), 80, true)
+
+	// The screen with changes held, failed and awaiting replies, a planned PR and a PR
+	// asked of the user: the heading's counts and the rows.
+	c.reg.Worktrees = ".worktrees"
+	c.repos["/work/web"] = readmodel.CrossRepo{Key: "/work/web", Name: "web", GitHub: "acme/web", Status: readmodel.CrossOK, ReadAt: now,
+		Rows: []readmodel.CrossRow{
+			{Key: "/work/web", Repo: "web", ChangeID: "chg_1", Head: "feat/a", Base: "main", Title: "Held change",
+				Turn: "user", State: "published", PRNumber: 3, Mark: readmodel.MarkHeld, Awaiting: 2, Updated: now},
+			{Key: "/work/web", Repo: "web", ChangeID: "chg_2", Head: "feat/b", Base: "main", Title: "Failed change",
+				Turn: "user", State: "published", PRNumber: 4, Mark: readmodel.MarkFailed, Updated: now},
+		}}
+	c.planned = &readmodel.StatusPlanned{State: readmodel.PlannedOK, Rows: []readmodel.PlannedRow{{
+		Key: "/work/web", Repo: "web", Branch: "feat/plan", Worktree: "plan", Head: "feat/plan"}}}
+	c.others = &readmodel.Others{ReadAt: now, Viewer: "me", PRs: []readmodel.OtherPR{{
+		Key: "/work/web", Repo: "web", Number: 55, Title: "Other PR", Author: "alice", Ask: "direct", UpdatedAt: now}}}
+	c.clamp()
+	englishScreen(t, "cross with rows", crossScreen(c), 80, true)
+	// The heading over the screens gone into from the dashboard (the confirmations).
+	page := c.page
+	c.page = pageDash
+	head := ansi.Strip(c.header(160))
+	englishScreen(t, "the heading", head, 160, false)
+	for _, want := range []string{"held 1", "failed 1", "asked of you 1", "planned PRs 1", "awaiting your reply 2"} {
+		if !strings.Contains(head, want) {
+			t.Errorf("the heading has no %q: %q", want, head)
+		}
+	}
+	c.page = page
+	c.others = nil
+
+	// The screen to register the repositories under the folder.
+	c.pick = &regPickState{chosen: map[string]bool{"api": true}, excluded: 2, truncated: true, list: []app.Candidate{
+		{Name: "api", GitHub: "acme/api", HasData: true},
+		{Name: "web", GitHub: "acme/web", Registered: true},
+		{Name: "notes"},
+	}}
+	s := crossScreen(c)
+	englishScreen(t, "register", s, 80, true)
+	for _, want := range []string{"has data", "registered", "(not a GitHub repository)", "2 left out", "only 2,000"} {
+		if !strings.Contains(s, want) {
+			t.Errorf("the register screen has no %q:\n%s", want, s)
+		}
+	}
+	c.pick.list, c.pick.excluded, c.pick.truncated = nil, 0, false
+	englishScreen(t, "register empty", crossScreen(c), 80, true)
+	c.pick = nil
 
 	// The confirmation of a planned PR, on a repository with no store.
 	c.planAsk = &planAsk{repo: "/work/web", row: readmodel.PlannedRow{Branch: termsafe.TextOf("add-cache"), Worktree: termsafe.TextOf(".worktrees/add-cache")}, create: true}
