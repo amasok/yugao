@@ -118,7 +118,7 @@ var (
 	tDiffMarked      = i18n.New("⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)",
 		"⚠ has invisible characters, characters that change direction, line breaks or the like (shown visibly, as ⟨U+202E⟩)")
 	tDiffRangeDropped = i18n.New("差分が変わったので、範囲をやめました", "the diff changed, so the range was dropped")
-	tDiffKeysFix      = i18n.New("j/k 行  n/N ファイル  %s  R 全体に  esc 戻る", "j/k line  n/N file  %s  R whole  esc back")
+	tDiffKeysFix      = i18n.New("j/k 行  n/N ファイル  %s  R 全体に", "j/k line  n/N file  %s  R whole")
 	tDiffKeys         = i18n.New("j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  %s  z スレッドを畳む",
 		"j/k line  V range  c comment  C comment on the whole  enter thread  }/{ thread  n/N file  R range  F fix commits  %s  z fold threads")
 	tDiffKeysSend = i18n.New("H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド",
