@@ -37,36 +37,7 @@ import (
 func tuiCommand(e env.Env) *cobra.Command {
 	var approvals bool
 	cmd := &cobra.Command{
-		Use:   "tui [<change> | <owner/name>:<change> | <owner/name>#<number>]",
-		Short: "Open the review of this repository in the TUI (same as running yugao with no command)",
-		Long: `Open the TUI, the user's screen: the changes, their diffs and threads, and the
-confirmation screen where pushing, the pull request, replies and merges to GitHub are
-approved. It writes as user:tui. Press ? on any screen for its keys.
-
-In a folder that is not a repository, it opens the cross-repo view of the repositories
-under it that are registered. It needs a terminal: agents use yugao review, yugao
-thread and yugao diff (or yugao mcp) instead.
-
-With one argument it opens the dashboard, then on it what the argument points at, as
-enter on its row would (H or esc goes back to the dashboard):
-
-  <change>               a change of this repository (its id or its branch), inside one
-  <owner/name>:<change>  a change of a registered repository, from anywhere
-  <owner/name>#<number>  a pull request of a registered repository: its change in yugao,
-                         else its row of the dashboard's GitHub list (no new query to
-                         GitHub; another person's pull request asks before fetching it)
-
---approvals opens the dashboard's section 4, the approvals. When what is pointed at is
-not found, the dashboard says why on its bottom line. An argument of a wrong form ends
-with exit code 2 before the TUI opens.
-
-A running TUI takes places to open from yugao tui open (see it). --lane (the root's) gives
-it a lane: yugao tui open --lane finds this one, its section 4 starts narrowed to
-lane:<lane>, and what you make wait for approval in it gets the lane when its change has
-none. A lane is a letter or digit first, then letters, digits and - _ . up to 64 (another
-form ends with exit code 2); a lane another running TUI has ends with exit code 4 before
-the terminal is taken, and a lane with no socket made ends with 1. YUGAO_LANE is not read.
-A change named open is pointed at as <owner/name>:open.`,
+		Use: "tui [<change> | <owner/name>:<change> | <owner/name>#<number>]",
 		Example: `  yugao tui
   cd ~/src && yugao
   yugao tui add-limiter
@@ -87,7 +58,8 @@ A change named open is pointed at as <owner/name>:open.`,
 			return runTUIEnv(cmd, e, start, cli.LaneOf(cmd))
 		},
 	}
-	cmd.Flags().BoolVar(&approvals, "approvals", false, "open the dashboard's section 4, the approvals")
+	hTUI.set(cmd)
+	cmd.Flags().BoolVar(&approvals, "approvals", false, hl(hTUIApprovals))
 	cli.MarkLane(cmd, cli.LaneFlag) // the TUI's lane (#221): --lane only, YUGAO_LANE not read
 	cmd.AddCommand(tuiOpenCommand(e))
 	return cmd

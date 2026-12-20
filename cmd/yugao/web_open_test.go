@@ -21,6 +21,7 @@ import (
 
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -292,9 +293,18 @@ func TestWebLogOpen(t *testing.T) {
 	if err := os.Symlink(filepath.Join(dir, "other"), p); err != nil {
 		t.Fatal(err)
 	}
+	// The refusal is said in both languages (Issue #46).
+	pair := func(err error) {
+		t.Helper()
+		if en, ja := i18n.Message(i18n.En, err), i18n.Message(i18n.Ja, err); i18n.HasJapanese(en) || !i18n.HasJapanese(ja) {
+			t.Errorf("not a pair: en %q, ja %q", en, ja)
+		}
+	}
 	if f, err := openWebLog(dir); err == nil {
 		f.Close()
 		t.Error("opened through a link")
+	} else {
+		pair(err)
 	}
 	os.Remove(p)
 	if err := os.WriteFile(p, bytes.Repeat([]byte("x"), maxWebLog+1), 0o600); err != nil {
@@ -314,6 +324,8 @@ func TestWebLogOpen(t *testing.T) {
 	if f, err := openWebLog(dir); err == nil {
 		f.Close()
 		t.Error("opened a file others may read")
+	} else {
+		pair(err)
 	}
 }
 

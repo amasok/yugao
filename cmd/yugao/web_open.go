@@ -57,21 +57,7 @@ func runWebOpen(ctx context.Context, cmd *cobra.Command, e env.Env, path string,
 func webOpenCommand(e env.Env) *cobra.Command {
 	var printURL bool
 	cmd := &cobra.Command{
-		Use:   "open [--print-url] [--lane <lane> | <scope>:<change> | <web_path>]",
-		Short: "Open a screen in the running cross-repo yugao web (started when none runs)",
-		Long: `Open a confirmation screen in the cross-repo yugao web (the one started outside a
-repository): <scope>:<change> (owner/name:change id) or a web_path of yugao approval
-list (/c/...). No argument opens the list; --lane <lane> opens the list narrowed to that
-lane (/l/<lane>), and is not given with an argument. When no such web runs, it is
-started in the background (it stops after 15 minutes of no use).
-
-The web's process opens the browser itself. With --print-url, the URL (with a one-time
-token, good for 60 seconds) is printed as the only line of the standard output, and
-the browser is not opened. On a refusal nothing is printed on the standard output and
-one line "<code>: <words>" on the standard error.
-
-Exit codes: 0 opened (printed), 2 refused (the settings, a repository not registered,
-its section's state, Windows, the socket's checks), 1 otherwise.`,
+		Use: "open [--print-url] [--lane <lane> | <scope>:<change> | <web_path>]",
 		Example: `  yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
   yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
   yugao web open --lane prj-security`,
@@ -98,7 +84,8 @@ its section's state, Windows, the socket's checks), 1 otherwise.`,
 			return runWebOpen(cmd.Context(), cmd, e, path, printURL)
 		},
 	}
-	cmd.Flags().BoolVar(&printURL, "print-url", false, "print the URL (with its one-time token) instead of opening the browser")
+	hWebOpen.set(cmd)
+	cmd.Flags().BoolVar(&printURL, "print-url", false, hl(hWebPrintURL))
 	cli.MarkLane(cmd, cli.LaneFlag) // --lane: the list narrowed to it (#221); YUGAO_LANE is not read
 	return cmd
 }
