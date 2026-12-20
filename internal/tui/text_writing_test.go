@@ -128,3 +128,22 @@ func TestReplyFixHeadingFollowsTheLanguage(t *testing.T) {
 		}
 	}
 }
+
+// A and q are put at the end of the keys in order, not found in the words shown (11.1):
+// keys that say "q back" before the end keep A at the end.
+func TestAskKeyPutByValue(t *testing.T) {
+	t.Parallel()
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		m := &Model{lang: l}
+		body := "x  " + tKeyBack.In(l) + "  y"
+		want := body + "  " + tConvAskKey.In(l) + "  " + tKeyBack.In(l)
+		if got := m.askThenBack(body); got != want {
+			t.Errorf("%v: %q, want %q", l, got, want)
+		}
+		d := diffModel([]readmodel.DiffFile{sampleFile()})
+		d.lang = l
+		if got := d.dview.keys(d); !strings.HasSuffix(got, "  "+tConvAskKey.In(l)+"  "+tKeyBack.In(l)) {
+			t.Errorf("%v: diff keys %q", l, got)
+		}
+	}
+}

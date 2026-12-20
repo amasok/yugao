@@ -397,15 +397,17 @@ func (d *diffView) keys(m *Model) string {
 	if d.treeFocus {
 		return tTreeKeys.In(m.lang)
 	}
+	keys := m.diffKeysBody()
 	if m.convPane {
-		return m.withAsk(tConvPaneKeys.In(m.lang) + "  " + m.diffKeysBase())
+		keys = tConvPaneKeys.In(m.lang) + "  " + keys
 	}
-	return m.withAsk(m.diffKeysBase())
+	return m.askThenBack(keys)
 }
 
 func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
-func (m *Model) diffKeysBase() string {
+// diffKeysBody are the diff's keys without A and q (askThenBack puts them at the end).
+func (m *Model) diffKeysBody() string {
 	// f goes to the file tree when it is beside the diff, to the full list when not (#205).
 	files := tFilesKeyHint.In(m.lang)
 	if m.dview.treeW > 0 {
@@ -421,7 +423,7 @@ func (m *Model) diffKeysBase() string {
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
 		keys += "  " + tDiffKeyPreview.In(m.lang)
 	}
-	return keys + "  " + tKeyBack.In(m.lang)
+	return keys
 }
 
 // title is the change's branches and the range, with the file and its number when there

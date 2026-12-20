@@ -62,16 +62,18 @@ func (o *overviewView) clampSel(n int) {
 
 func (m *Model) overviewKeys() string {
 	if m.ov == nil {
-		return m.overviewKeysBase()
+		return m.overviewKeysBody() + "  " + tKeyBack.In(m.lang)
 	}
-	keys := m.overviewKeysBase()
+	keys := m.askThenBack(m.overviewKeysBody())
 	if askable(m.lang, m.ov) == "" && m.opt.Review != nil {
 		keys += "  " + tAskKey.In(m.lang)
 	}
-	return m.withAsk(keys)
+	return keys
 }
 
-func (m *Model) overviewKeysBase() string {
+// overviewKeysBody are the overview's keys without A and q (overviewKeys puts them at the
+// end).
+func (m *Model) overviewKeysBody() string {
 	l := m.lang
 	ov := m.ov
 	k := func(t i18n.Text) string { return "  " + t.In(l) }
@@ -111,11 +113,11 @@ func (m *Model) overviewKeysBase() string {
 		if m.prClosed() || (ov.GH != nil && ov.GH.LinkUnverified) {
 			s += k(tKeyClose)
 		}
-		return s + k(tKeyBack)
+		return s
 	}
-	tail := k(tKeyClose) + k(tKeyScrollBack)
+	tail := k(tKeyClose) + k(tKeyScroll)
 	if ov == nil || ov.State != "open" {
-		return tKeyDiffComments.In(l) + k(tKeyScrollBack)
+		return tKeyDiffComments.In(l) + k(tKeyScroll)
 	}
 	if isTheirs(ov.BoardItem) {
 		s := tKeyDiffComments.In(l) + k(tKeyWholeComment)

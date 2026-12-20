@@ -50,7 +50,7 @@ var (
 	tKeyLinkPR       = i18n.New("B PR を結ぶ", "B link a PR")
 	tKeyClose        = i18n.New("X 閉じる", "X close")
 	tKeyBack         = i18n.New("q 戻る", "q back")
-	tKeyScrollBack   = i18n.New("m 整形 / 生  j/k スクロール  q 戻る", "m drawn / raw  j/k scroll  q back")
+	tKeyScroll       = i18n.New("m 整形 / 生  j/k スクロール", "m drawn / raw  j/k scroll")
 	tKeyWholeComment = i18n.New("C 全体のコメント", "C comment on the whole")
 	tKeySyncFetch    = i18n.New("ctrl+r 取り込む  F 新しい push を取ってくる", "ctrl+r pull in  F fetch the new push")
 	tKeyPublish      = i18n.New("P PR を出す", "P open a PR")

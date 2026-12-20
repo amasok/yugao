@@ -155,7 +155,7 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	if ps := viewOf[*pubView](m); ps != nil {
 		ps.reads++
 	}
-	m.setStatus(own(tPubAsking.In(m.lang)))
+	m.setStatus(tPubAsking.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
 		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note}
@@ -291,9 +291,9 @@ func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
 
 func (ps *pubView) title(m *Model) string {
 	if ps.pv.Reapprove {
-		return own(tPubTitleAgain.In(m.lang)) + oneLine(ps.pv.Repo)
+		return tPubTitleAgain.In(m.lang) + oneLine(ps.pv.Repo)
 	}
-	return own(tPubTitle.In(m.lang)) + oneLine(ps.pv.Repo)
+	return tPubTitle.In(m.lang) + oneLine(ps.pv.Repo)
 }
 
 func (ps *pubView) lines(m *Model, w, room int) []string {
@@ -317,7 +317,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	var out []string
 	out = append(out, label("GitHub", tPubAs.F(l, oneLine(pv.Viewer))))
-	where := own(tPubNoRemote.In(l))
+	where := tPubNoRemote.In(l)
 	if pv.RemoteHas {
 		where = tPubRemoteAdvance.F(l, oneLine(pv.Head), shortOID(pv.RemoteOID))
 	}
@@ -348,7 +348,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	out = append(out, rule(tPubCommitsRule.F(l, len(pv.Commits)), w))
 	for _, c := range pv.Commits {
 		if c.Unreviewed {
-			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(own(tPubUnrevCommit.In(l))))
+			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(tPubUnrevCommit.In(l)))
 			continue
 		}
 		out = append(out, "   "+shortOID(c.OID)+"  "+oneLine(c.Subject))
@@ -377,7 +377,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 func (ps *pubView) reviewerLines(l i18n.Lang, at, w int) []string {
 	rows := ps.pv.Reviewers
 	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })
-	out := []string{rule(own(tPubAskRule.F(l, n)), w)}
+	out := []string{rule(tPubAskRule.F(l, n), w)}
 	ps.revSel = max(min(ps.revSel, len(rows)-1), 0)
 	for i, r := range rows {
 		cur := ps.revOn && i == ps.revSel
@@ -499,7 +499,7 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 	case derr != "":
 		return append(out, stErr.Render(" "+derr))
 	case d == nil:
-		return append(out, own(tListLoading.In(l)))
+		return append(out, tListLoading.In(l))
 	}
 	for _, f := range d.Files {
 		p := oneLine(f.Path)
@@ -621,7 +621,7 @@ func (ps *pubView) approve(m *Model) tea.Cmd {
 		Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer.String(), RepoID: pv.RepoID,
 		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
 	ps.busy = true
-	m.setStatus(own(tApproving.In(m.lang)))
+	m.setStatus(tApproving.In(m.lang))
 	p := m.opt.Publish
 	return func() tea.Msg {
 		_, err := p.Approve(m.ctx, me, in)
@@ -645,7 +645,7 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(own(tApprovedSending.In(m.lang)))
+	m.setStatus(tApprovedSending.In(m.lang))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -871,11 +871,11 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if !m.failed() {
-			m.setStatus(own(tSending.In(l)))
+			m.setStatus(tSending.In(l))
 			return m.send(), true
 		}
 		id, p := ov.ID, m.opt.Publish
-		again := own(tSendAgain.In(l))
+		again := tSendAgain.In(l)
 		return m.track(func() tea.Msg {
 			if err := p.Retry(m.ctx, me, id); err != nil {
 				return doneMsg{err: err}
