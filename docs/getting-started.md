@@ -15,6 +15,23 @@ yugao version
 
 `go install` の先 (ふつうは `~/go/bin`) に `PATH` を通しておきます。リリースのバイナリを使うときは [入れ方](install.md#リリースから落とす) を見てください。
 
+### 表示の言語
+
+TUI・CLI の出力とヘルプ・MCP の道具の説明と結果・Web の承認の画面は、日本語か英語で出ます。次の順に、最初に決まったもので決めます。
+
+1. 環境変数 `YUGAO_LANG`: `ja` か `en` (`ja_JP.UTF-8` のようなロケールの形も読みます。ほかの値は無視します)
+2. 設定ファイル (`$XDG_CONFIG_HOME/yugao/config.toml`) の `[ui] language`: `"ja"`・`"en"`・`"auto"` (書かなければ `"auto"`)
+3. `"auto"` のときはロケール: `LC_ALL`・`LC_MESSAGES`・`LANG` のうち空でない最初の 1 つが `ja` で始まれば日本語、ほかと、どれもないときは英語
+
+ロケールが日本語でない端末や、`LANG` を持たないアプリから起こす MCP でも日本語で使うなら、設定ファイルに書きます。
+
+```toml
+[ui]
+language = "ja"
+```
+
+一度だけ変えるときは `YUGAO_LANG=en yugao status` のように環境変数で渡します。
+
 ## 2. `gh` でログインする
 
 yugao は自分ではトークンを持たず、PR を出す・レビューを取り込むときに `gh auth token` のトークンを借ります。

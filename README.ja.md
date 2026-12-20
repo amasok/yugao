@@ -10,6 +10,9 @@
 
 <sub>録画のリポジトリ・ブランチ・コメントは架空のものです ([scripts/demodata](scripts/demodata/try.sh))。</sub>
 
+> [!NOTE]
+> TUI・CLI (ヘルプも)・MCP サーバー・Web の承認の画面は、日本語か英語で出ます。ロケールが日本語なら日本語、ほかは英語です。選ぶときは設定ファイルに `[ui] language = "ja"` (か `"en"`) と書くか、`YUGAO_LANG` を渡します ([表示の言語](docs/getting-started.md#表示の言語))。
+
 Claude Code などのエージェントに実装を任せると、PR を出してから GitHub の上で何往復もすることになりがちです。yugao は、その往復を手元の端末に移します。GitHub には、あなたが確認の画面で中身を見て承認したものだけを送ります。
 
 ## できること

@@ -27,12 +27,18 @@ import (
 
 func main() {
 	dir := flag.String("dir", "", "the new folder to make the repository in (must not exist, in $TMPDIR)")
+	lang := flag.String("lang", "ja", "the language of the titles and comments: ja or en")
 	flag.Parse()
 	if *dir == "" {
 		fmt.Fprintln(os.Stderr, "demodata: -dir is required")
 		os.Exit(2)
 	}
-	if err := run(context.Background(), *dir); err != nil {
+	w, ok := wordsOf[*lang]
+	if !ok {
+		fmt.Fprintln(os.Stderr, "demodata: -lang is ja or en")
+		os.Exit(2)
+	}
+	if err := run(context.Background(), *dir, w); err != nil {
 		fmt.Fprintln(os.Stderr, "demodata:", err)
 		os.Exit(1)
 	}
@@ -41,7 +47,7 @@ func main() {
 // RepoName is the name of the made-up repository's folder in the folder given.
 const RepoName = "tasknote"
 
-func run(ctx context.Context, dir string) error {
+func run(ctx context.Context, dir string, w words) error {
 	if err := checkPlaces(dir, os.Getenv("XDG_CONFIG_HOME"), os.TempDir()); err != nil {
 		return err
 	}
@@ -58,7 +64,7 @@ func run(ctx context.Context, dir string) error {
 		return err
 	}
 	defer s.Close()
-	d := demo{ctx: ctx, g: g, rv: s.Review}
+	d := demo{ctx: ctx, g: g, rv: s.Review, w: w}
 	for _, step := range []func() error{d.fresh, d.agentsTurn, d.handedBack} {
 		if err := step(); err != nil {
 			return err
@@ -207,6 +213,46 @@ type demo struct {
 	ctx context.Context
 	g   gitRepo
 	rv  *app.Review
+	w   words
+}
+
+// words are the titles, descriptions and comments of the reviews, in the language of the
+// screenshots (docs/images in Japanese, docs/images/en in English).
+type words struct {
+	dueTitle, dueBody, dueSort, dueShow, dueFixed, dueReply, dueRequest string
+	emptyTitle, emptyBody, emptyComment                                 string
+	usageTitle, usageBody                                               string
+}
+
+var wordsOf = map[string]words{
+	"ja": {
+		dueTitle:     "期限の近い順に並べる",
+		dueBody:      "一覧を期限の近い順に並べます。\n\n- `byDue` を足して、表示の前に並べ替えます",
+		dueSort:      "期限のないタスク (Due がゼロ) が先頭に来てしまいます。後ろに回してください",
+		dueShow:      "一覧に期限も出せますか",
+		dueFixed:     "期限のないタスクを後ろに回しました (SliceStable で、同じ期限の順も保ちます)",
+		dueReply:     "表示の形を変えると、ほかのコマンドの出力も変わります。別の変更にしてよいですか",
+		dueRequest:   "期限のないタスクを後ろに回しました。期限の表示は別の変更にしたいので、スレッドに返事をしました",
+		emptyTitle:   "題のないタスクを断る",
+		emptyBody:    "題が空のタスクを保存しないようにします",
+		emptyComment: "空白だけの題も断ってください (strings.TrimSpace)",
+		usageTitle:   "README に使い方を書く",
+		usageBody:    "README に、一覧と追加のコマンドの例を書きます",
+	},
+	"en": {
+		dueTitle:     "Sort the tasks by their due date",
+		dueBody:      "Lists the tasks with the nearest due date first.\n\n- Adds `byDue` and sorts before showing them",
+		dueSort:      "Tasks with no due date (a zero Due) come first. Put them last",
+		dueShow:      "Can the list show the due dates too?",
+		dueFixed:     "Tasks with no due date go last now (SliceStable keeps the order of the same dates)",
+		dueReply:     "Showing the dates changes the output of the other commands too. May it be another change?",
+		dueRequest:   "Tasks with no due date go last now. I answered on the thread: showing the dates would be another change",
+		emptyTitle:   "Refuse a task with no title",
+		emptyBody:    "Tasks with an empty title are not saved",
+		emptyComment: "Refuse a title of only spaces too (strings.TrimSpace)",
+		usageTitle:   "Write how to use it in the README",
+		usageBody:    "The README gets examples of the commands to list and to add",
+	},
 }
 
 // branch makes name from main with one commit of files.
@@ -263,16 +309,15 @@ func (d demo) handedBack() error {
 		map[string]string{"sort.go": sortV1, "main.go": main}); err != nil {
 		return err
 	}
-	id, err := d.start("feat/due-date", "期限の近い順に並べる",
-		"一覧を期限の近い順に並べます。\n\n- `byDue` を足して、表示の前に並べ替えます")
+	id, err := d.start("feat/due-date", d.w.dueTitle, d.w.dueBody)
 	if err != nil {
 		return err
 	}
-	sortTh, err := d.comment(id, "sort.go", 7, "期限のないタスク (Due がゼロ) が先頭に来てしまいます。後ろに回してください")
+	sortTh, err := d.comment(id, "sort.go", 7, d.w.dueSort)
 	if err != nil {
 		return err
 	}
-	showTh, err := d.comment(id, "main.go", 16, "一覧に期限も出せますか")
+	showTh, err := d.comment(id, "main.go", 16, d.w.dueShow)
 	if err != nil {
 		return err
 	}
@@ -283,16 +328,13 @@ func (d demo) handedBack() error {
 		"Put the tasks with no due date last", "Yugao-Thread: "+sortTh); err != nil {
 		return err
 	}
-	if _, err := d.rv.MarkAddressed(d.ctx, actor.AgentCLI, sortTh, nil,
-		"期限のないタスクを後ろに回しました (SliceStable で、同じ期限の順も保ちます)"); err != nil {
+	if _, err := d.rv.MarkAddressed(d.ctx, actor.AgentCLI, sortTh, nil, d.w.dueFixed); err != nil {
 		return err
 	}
-	if _, err := d.rv.Reply(d.ctx, actor.AgentCLI, showTh,
-		"表示の形を変えると、ほかのコマンドの出力も変わります。別の変更にしてよいですか"); err != nil {
+	if _, err := d.rv.Reply(d.ctx, actor.AgentCLI, showTh, d.w.dueReply); err != nil {
 		return err
 	}
-	_, _, err = d.rv.RequestReview(d.ctx, actor.AgentCLI, "", id,
-		"期限のないタスクを後ろに回しました。期限の表示は別の変更にしたいので、スレッドに返事をしました")
+	_, _, err = d.rv.RequestReview(d.ctx, actor.AgentCLI, "", id, d.w.dueRequest)
 	return err
 }
 
@@ -307,11 +349,11 @@ func (t Task) Valid() bool {
 	if err := d.branch("fix/empty-title", "Refuse a task with no title", map[string]string{"task.go": task}); err != nil {
 		return err
 	}
-	id, err := d.start("fix/empty-title", "題のないタスクを断る", "題が空のタスクを保存しないようにします")
+	id, err := d.start("fix/empty-title", d.w.emptyTitle, d.w.emptyBody)
 	if err != nil {
 		return err
 	}
-	if _, err := d.comment(id, "task.go", 14, "空白だけの題も断ってください (strings.TrimSpace)"); err != nil {
+	if _, err := d.comment(id, "task.go", 14, d.w.emptyComment); err != nil {
 		return err
 	}
 	_, err = d.rv.HandOff(d.ctx, actor.UserTUI, id)
@@ -324,6 +366,6 @@ func (d demo) fresh() error {
 	if err := d.branch("docs/usage", "Write how to use it in the README", map[string]string{"README.md": doc}); err != nil {
 		return err
 	}
-	_, err := d.start("docs/usage", "README に使い方を書く", "README に、一覧と追加のコマンドの例を書きます")
+	_, err := d.start("docs/usage", d.w.usageTitle, d.w.usageBody)
 	return err
 }

@@ -15,6 +15,23 @@ yugao version
 
 Put the `go install` target (usually `~/go/bin`) on your `PATH`. To use a release binary, see [Install](install.md#downloading-a-release).
 
+### Display language
+
+The TUI, the CLI's output and help, the MCP tools' descriptions and results, and the web approval page are shown in Japanese or English. The first of these that decides wins:
+
+1. The environment variable `YUGAO_LANG`: `ja` or `en` (a locale such as `ja_JP.UTF-8` is read too; other values are ignored)
+2. `[ui] language` in the settings file (`$XDG_CONFIG_HOME/yugao/config.toml`): `"ja"`, `"en"` or `"auto"` (`"auto"` when not written)
+3. With `"auto"`, the locale: the first non-empty one of `LC_ALL`, `LC_MESSAGES` and `LANG`. Japanese when it starts with `ja`; English otherwise and when none is set
+
+To use yugao in Japanese in a terminal whose locale is not Japanese, or for an MCP server started by an app without `LANG`, write it in the settings file:
+
+```toml
+[ui]
+language = "ja"
+```
+
+To change it once, pass the variable, as in `YUGAO_LANG=en yugao status`.
+
 ## 2. Log in with `gh`
 
 yugao keeps no token of its own. When it opens a PR or pulls in reviews, it borrows the token from `gh auth token`.
@@ -48,16 +65,14 @@ yugao review start --title "Say hello" --body "Print hello from main"
 `yugao review start` makes the current branch (`feat/greet`) a review against the default branch (`main`) and passes the turn to you.
 
 ```text
-レビューを始めました: chg_01M95E3RDDVH4E6D29WRN41GYM (feat/greet → main)
-ユーザーの番
-次に: ユーザーがレビューしています。yugao review wait で待ってください。…
+Started a review: chg_01M95E3RDDVH4E6D29WRN41GYM (feat/greet → main)
+user's turn
+Next: The user is reviewing. Wait with yugao review wait. …
 ```
-
-(The output is in Japanese: "Review started: … / The user's turn / Next: the user is reviewing. Wait with yugao review wait.")
 
 ## 4. Review in the TUI and hand it to the agent
 
-Open the TUI in the same folder. Opened inside a repository, it starts on the dashboard of that repository alone. 「登録していません」 (not registered) shows on top; you can use it as it is (register it with `a` to see it when you open yugao outside the repository too; see [tui.md](tui.md)).
+Open the TUI in the same folder. Opened inside a repository, it starts on the dashboard of that repository alone. `not registered (register it with a to see it outside the repository too)` shows on top; you can use it as it is (register it with `a` to see it when you open yugao outside the repository too; see [tui.md](tui.md)).
 
 ```sh
 yugao
@@ -73,7 +88,7 @@ yugao
 | `s` | In the overview, hand your drafts to the agent (confirm with `y`) |
 | `?` | The keys of the current screen |
 
-1. Press `3` to show the section `3 ローカルの変更` (local changes), press `enter` on the line of the change on `feat/greet`, then `d` in the overview.
+1. Press `3` to show the section `3 local changes`, press `enter` on the line of the change on `feat/greet`, then `d` in the overview.
 2. On the line `+ func main() …`, press `c`, write something like "add an exclamation mark too", and press `ctrl+s`. The agent cannot see a draft until you hand it over.
 3. Press `q` to go back to the overview, then `s` → `y` to hand it to the agent. The turn moves to the agent.
 
@@ -85,12 +100,10 @@ yugao thread list --needs-agent
 ```
 
 ```text
-th_01M95E414DCM96H7M52Q521MJ2  [未解決]  main.go:5 (RIGHT)  ← エージェントの対応待ち
-  ── ユーザー (user:tui)  cm_01M95E414D8C80XR4RTDHZ3KFB
-     感嘆符も付けて
+th_01M95E414DCM96H7M52Q521MJ2  [open]  main.go:5 (RIGHT)  ← waiting for the agent
+  ── user (user:tui)  cm_01M95E414D8C80XR4RTDHZ3KFB
+     add an exclamation mark too
 ```
-
-(`未解決` = unresolved, `エージェントの対応待ち` = waiting for the agent, `ユーザー` = the user; the comment says "add an exclamation mark too".)
 
 Fix it, write the thread's id in a commit trailer, mark the thread addressed, and then ask again. Write the full id in the trailer (starting with `th_`); the last six characters alone do not link it. Below, the id from the output above is put into a variable (without `jq`, copy the whole id from the output and set `TH=th_…`). `thread addressed` needs either an explanation of the fix (`--body`) or the oid of a fix commit you could not write the trailer in (`--commit`). Commits with the trailer are linked as fix commits at `review request`.
 
@@ -106,11 +119,11 @@ The TUI's overview shows the agent's summary and the fix commit (as `→ th_521M
 
 ## 5. Open a PR
 
-The temporary repository from steps 3 and 4 has no GitHub remote, so `P` on the overview refuses with 「GitHub のリポジトリではありません」 (not a GitHub repository). Open PRs from your own repository that has a GitHub remote, after the same steps.
+The temporary repository from steps 3 and 4 has no GitHub remote, so `P` on the overview refuses with "not a GitHub repository". Open PRs from your own repository that has a GitHub remote, after the same steps.
 
 1. Press `P` on the overview. yugao asks GitHub about you and the repository, and shows the confirmation screen.
-2. On the confirmation screen, check the push target, base and head, title and body, the commits to push, and "what runs on push" (`push のときに動くもの`: hooks and git settings). `e` edits the title and body. `D` makes it a draft.
-3. Press `y` to approve; the branch is pushed and the PR is created. The overview shows `push ✓ → PR の作成 ✓ #13 https://github.com/…` (PR created). Press `esc` to cancel and nothing is sent.
+2. On the confirmation screen, check the push target, base and head, title and body, the commits to push, and `what runs on push` (hooks and git settings). `e` edits the title and body. `D` makes it a draft.
+3. Press `y` to approve; the branch is pushed and the PR is created. The overview shows `push ✓ → create the pull request ✓ #13 https://github.com/…`. Press `esc` to cancel and nothing is sent.
 
 The whole screen and its keys are in [The TUI's confirmation screen](tui.md#confirmation-screen-opening-a-pr), and how it is sent is in [Working with GitHub](github.md#opening-a-pr).
 
