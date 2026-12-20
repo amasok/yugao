@@ -442,6 +442,9 @@ func TestEnglishEndToEnd(t *testing.T) {
 	r.key("d")
 	r.waitFor("range: [whole]")
 	r.waitFor("Use a digit here") // (the thread among the diff's rows, for })
+	// The fix commit's link is written by a refresh (the trailer), which may come after the
+	// reply draft is on the screen: F says "no fix commit" until the thread shows it.
+	r.waitFor("fix commit: " + fix[:7])
 	r.key("}", "F")
 	r.waitFor("range: [fix commits")
 	r.waitFor("fix commit " + fix[:7] + " fix: two to 2")
