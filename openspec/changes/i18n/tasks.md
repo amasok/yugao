@@ -142,8 +142,11 @@
 
 触るファイル: `cmd/yugao/lang_e2e_test.go` (新)
 
-- [ ] 16.1 `YUGAO_LANG=en` で、`gitfixture` と `fakegithub` (ASCII のデータ) を相手に、レビューを始めて PR を出し、受けたレビューに返信して merge するまでの TUI の主な画面 (`tui.Model` を直に作って描く)、CLI の出力とヘルプ、MCP の説明と出力に日本語の文字がない
-- [ ] 16.2 日本語の TUI で承認した返信・PR を英語のプロセスから送り、承認し直しにならず、偽の GitHub に届いた見出しが日本語で印が今の形
+- [x] 16.1 `YUGAO_LANG=en` で、`gitfixture` と `fakegithub` (ASCII のデータ) を相手に、レビューを始めて PR を出し、受けたレビューに返信して merge するまでの TUI の主な画面 (`tui.Model` を直に作って描く)、CLI の出力とヘルプ、MCP の説明と出力に日本語の文字がない
+  - したこと: `TestEnglishEndToEnd`。TUI は `repoOptions` で作った `tui.Model` を teatest で動かし、描いた画面をすべて取っておいて最後に確かめる。CLI (`review start`・`thread list`・`diff`・`review request`・`status`・`approval show`・`--help`) と、MCP (instructions・道具とプロンプトの説明と schema・`get_status`・`sync_reviews`・`list_threads`・`draft_reply` など) も英語。GitHub に届いた返信の見出しは `Fixed in`
+- [x] 16.2 日本語の TUI で承認した返信・PR を英語のプロセスから送り、承認し直しにならず、偽の GitHub に届いた見出しが日本語で印が今の形
+  - したこと: `TestJapaneseApprovalSentInEnglish`。TUI の GitHub クライアントだけを送る前に切って (NotSent で承認したまま残る)、英語のプロセスの `Publish.Send` で送る。PR の本文は `Asana のタスク:` と印、返信は `修正: [...]` と印で終わる
+  - ついでに: スレッドの修正コミットの差分のキーの行から `esc 戻る` を外し、戻るキーを `q 戻る` の 1 つにした。`TestRangeLimits` は、画面が出てからキーを押すようにして、-race の負荷で落ちないようにした
 
 ## 17. 文書と `auto` の切り替え
 
