@@ -307,12 +307,12 @@ func TestAttackChallengeClock(t *testing.T) {
 	id := f.approvable(readmodel.ScreenPublish)
 	_, b := f.begin(id)
 	f.now.add(ChallengeTTL + time.Nanosecond)
-	if code, out := f.finish(b); code == 200 || out.Error != msgNoSession {
+	if code, out := f.finish(b); code == 200 || out.Error != ja(msgNoSession) {
 		t.Errorf("one nanosecond late = %d %+v", code, out)
 	}
 	_, b = f.begin(id)
 	f.now.add(-time.Hour)
-	if code, out := f.finish(b); code == 200 || out.Error != msgNoSession {
+	if code, out := f.finish(b); code == 200 || out.Error != ja(msgNoSession) {
 		t.Errorf("clock went back = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -370,7 +370,7 @@ func TestAttackFailedFinishBurnsChallenge(t *testing.T) {
 			if code != 400 {
 				t.Fatalf("broken finish = %d %s", code, body)
 			}
-			if code, out := f.finish(b); code == 200 || out.Error != msgNoSession {
+			if code, out := f.finish(b); code == 200 || out.Error != ja(msgNoSession) {
 				t.Errorf("right answer after = %d %+v", code, out)
 			}
 			if len(f.ops()) != 0 || f.createsCount() != 0 {
@@ -395,7 +395,7 @@ func TestAttackReplay(t *testing.T) {
 	a1 := f.key.answer(f.srv.Origin(), b1)
 	_, b2 := f.begin(id)
 	// The first challenge was dropped by the second begin.
-	if code, body := f.post("/api/approve/finish", a1); code != 400 || !bytes.Contains(body, []byte(msgNoSession)) {
+	if code, body := f.post("/api/approve/finish", a1); code != 400 || !bytes.Contains(body, []byte(ja(msgNoSession))) {
 		t.Errorf("a dropped challenge's answer = %d %s", code, body)
 	}
 	_, b2 = f.begin(id)
@@ -574,10 +574,10 @@ func TestAttackBusy(t *testing.T) {
 	f.srv.mu.Lock()
 	f.srv.busy = true
 	f.srv.mu.Unlock()
-	if code, out := f.begin(id); code != http.StatusConflict || out.Error != msgBusy {
+	if code, out := f.begin(id); code != http.StatusConflict || out.Error != ja(msgBusy) {
 		t.Errorf("begin while busy = %d %+v", code, out)
 	}
-	if code, out := f.finish(b); code != http.StatusConflict || out.Error != msgBusy {
+	if code, out := f.finish(b); code != http.StatusConflict || out.Error != ja(msgBusy) {
 		t.Errorf("finish while busy = %d %+v", code, out)
 	}
 	if f.createsCount() != 0 || len(f.ops()) != 0 {
@@ -607,7 +607,7 @@ func TestAttackCutBodyNotWeb(t *testing.T) {
 	if sj.WebApprovable || len(sj.WhyNotWeb) == 0 {
 		t.Fatalf("a cut body is approvable: %+v", sj.WhyNotWeb)
 	}
-	if code, out := f.begin(sj.ID); code != http.StatusBadRequest || out.Error != msgNotWebable {
+	if code, out := f.begin(sj.ID); code != http.StatusBadRequest || out.Error != ja(msgNotWebable) {
 		t.Errorf("begin = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -625,7 +625,7 @@ func TestAttackBodyGrowsAfterList(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, b := f.begin(id)
-	if code != 200 || b.Session != "" || len(b.Excluded) != 1 || b.Excluded[0].Message != msgChanged {
+	if code != 200 || b.Session != "" || len(b.Excluded) != 1 || b.Excluded[0].Message != ja(msgChanged) {
 		t.Errorf("begin = %d %+v", code, b)
 	}
 }
@@ -666,7 +666,7 @@ func TestAttackTwoScreensOneChanges(t *testing.T) {
 	approved := map[string]bool{}
 	for _, r := range out.Results {
 		approved[r.ID] = r.Approved
-		if !r.Approved && !strings.Contains(r.Message, msgChanged) {
+		if !r.Approved && !strings.Contains(r.Message, ja(msgChanged)) {
 			t.Errorf("refused without the reason: %+v", r)
 		}
 	}

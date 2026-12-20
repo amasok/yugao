@@ -4,7 +4,6 @@ import (
 	"context"
 	"encoding/base64"
 	"errors"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -12,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/textfit"
@@ -23,18 +23,8 @@ import (
 // compares them with what their ids are bound to, and makes the passkey's challenge, a
 // part for each repository; finish checks the passkey's answer once, within ChallengeTTL,
 // and approves each screen with its own repository's ApproveVerified on the server's
-// context, then sends each repository approved.
-
-// The words the page shows (design-web.md 2 章).
-const (
-	msgChanged    = "中身が変わりました。見直してください"
-	msgClosed     = "閉じました (このリポジトリの段を閉じたため、承認していません)"
-	msgBadProof   = "本人確認の結果が正しくありません"
-	msgCopiedKey  = "鍵が写された疑いがあります。TUI の W で鍵を確かめてください"
-	msgNoSession  = "本人確認ができませんでした。もう一度押してください"
-	msgBusy       = "ほかの承認を進めています。終わってからもう一度押してください"
-	msgNotWebable = "この画面はブラウザで承認できません。TUI で承認してください"
-)
+// context, then sends each repository approved. The words the page shows are
+// text_approve.go's, in the server's language.
 
 // session is one passkey's challenge: the screens it approves, and the repositories it
 // keeps from being let go to make room (unpins).
@@ -127,7 +117,7 @@ const (
 )
 
 // withPoints is it with the gist of the screen sc (made again, the picks put on it).
-func (it beginItem) withPoints(sc readmodel.WebScreen) beginItem {
+func (it beginItem) withPoints(lang i18n.Lang, sc readmodel.WebScreen) beginItem {
 	add := func(s string) bool {
 		if len(it.Points) == maxPoints {
 			return false
@@ -136,7 +126,7 @@ func (it beginItem) withPoints(sc readmodel.WebScreen) beginItem {
 		return true
 	}
 	if l := sc.Link; l != nil {
-		add("PR の題: " + l.Title.String())
+		add(tPointPRTitle.F(lang, l.Title.String()))
 	}
 	for _, sd := range sc.Sends {
 		if sd.Selected != nil && !*sd.Selected {
@@ -147,10 +137,10 @@ func (it beginItem) withPoints(sc readmodel.WebScreen) beginItem {
 		case sd.Edit != nil:
 			e := sd.Edit
 			if e.SetTitle && e.Before != nil && e.After != nil {
-				p += ": 題 " + e.Before.Title.String() + " → " + e.After.Title.String()
+				p = tPointEditTitle.F(lang, p, e.Before.Title.String(), e.After.Title.String())
 			}
 			if e.SetBody {
-				p += " (本文を書き換え)"
+				p = tPointEditBody.F(lang, p)
 			}
 		case sd.Text != nil && sd.Text.Title != "":
 			p += ": " + sd.Text.Title.String()
@@ -252,17 +242,18 @@ func (s *Server) setSessionLocked(sess *session) {
 }
 
 func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	var req beginRequest
 	if err := decode(w, r, &req); err != nil {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	if len(req.Screens) == 0 || len(req.Screens) > app.MaxWebScreens {
-		fail(w, http.StatusBadRequest, fmt.Sprintf("選べるのは 1〜%d 画面です", app.MaxWebScreens))
+		fail(w, http.StatusBadRequest, tScreensRange.F(l, app.MaxWebScreens))
 		return
 	}
 	if req.Group != "" && (!review.ValidGroupID(req.Group) || req.Rev < 0 || len(req.Screens) > review.MaxGroupItems) {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	// buildMu until the session is set (design-web.md 3 章の 4): no pick changes the
@@ -272,13 +263,13 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.busy {
 		s.mu.Unlock()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	}
 	set := s.set
 	s.mu.Unlock()
 	if set == nil {
-		fail(w, http.StatusConflict, msgChanged)
+		fail(w, http.StatusConflict, msgChanged.In(l))
 		return
 	}
 	var chosen []*bound
@@ -293,31 +284,31 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		}
 		switch {
 		case !ok:
-			fail(w, http.StatusConflict, "一覧にない画面です。一覧を読み直してください")
+			fail(w, http.StatusConflict, tScreenNotFound.In(l))
 			return
 		case req.Group != "" && set.inGroup[id] != req.Group:
 			// A group's approval is of its items only (design-approve.md 2.3).
-			fail(w, http.StatusBadRequest, msgGroupMixed)
+			fail(w, http.StatusBadRequest, msgGroupMixed.In(l))
 			return
 		case req.Group == "" && set.inGroup[id] != "":
 			// A screen that waits in a group is approved with its group only (its
 			// approval alone is refused: ErrInGroup).
-			fail(w, http.StatusBadRequest, msgInGroup)
+			fail(w, http.StatusBadRequest, msgInGroup.In(l))
 			return
 		case seenID[id]:
-			fail(w, http.StatusBadRequest, "同じ画面を 2 回選んでいます")
+			fail(w, http.StatusBadRequest, tSameTwice.In(l))
 			return
 		case seenChange[change]:
-			fail(w, http.StatusBadRequest, "1 つの変更から選べるのは 1 画面だけです")
+			fail(w, http.StatusBadRequest, tOnePerChange.In(l))
 			return
 		case b.rev != sr.Rev:
 			// Its picks changed since the page drew it (another tab or process): the page
 			// draws it again and the user looks it over (design-web.md 3 章の 2).
 			seenID[id], seenChange[change] = true, true
-			resp.Excluded = append(resp.Excluded, excluded{ID: id, Message: msgPicked})
+			resp.Excluded = append(resp.Excluded, excluded{ID: id, Message: msgPicked.In(l)})
 			continue
 		case !b.approvable:
-			fail(w, http.StatusBadRequest, msgNotWebable)
+			fail(w, http.StatusBadRequest, msgNotWebable.In(l))
 			return
 		}
 		seenID[id], seenChange[change] = true, true
@@ -335,12 +326,12 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 		gv = s.groupOfLocked(scopeOf(chosen[0]), req.Group)
 		s.mu.Unlock()
 		if gv == nil {
-			fail(w, http.StatusConflict, msgGroupGone)
+			fail(w, http.StatusConflict, msgGroupGone.In(l))
 			return
 		}
 		for _, b := range chosen {
 			if b.sec != gv.sec || b.repo != gv.repo {
-				fail(w, http.StatusBadRequest, msgGroupMixed)
+				fail(w, http.StatusBadRequest, msgGroupMixed.In(l))
 				return
 			}
 		}
@@ -355,7 +346,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	now := s.opt.Now()
 	if tooSoon(s.lastBegin, now) {
 		s.mu.Unlock()
-		fail(w, http.StatusTooManyRequests, "承認を始めるのは 5 秒に 1 回までです")
+		fail(w, http.StatusTooManyRequests, tBeginTooSoon.In(l))
 		return
 	}
 	s.lastBegin = now
@@ -380,16 +371,16 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if errors.Is(err, errClosed) {
-			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgClosed})
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgClosed.In(l)})
 			continue
 		}
 		if err != nil {
-			s.logf("yugao web: 画面を作り直せません (%s %s): %v", scopeOf(b), b.in.Head, err)
-			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
+			s.logT(tLogRemake, scopeOf(b), b.in.Head, err)
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged.In(l)})
 			continue
 		}
 		if !nb.approvable || nb.fingerprint != b.fingerprint || nb.shown != b.shown || again.LastApproval != b.in.LastApproval {
-			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged.In(l)})
 			continue
 		}
 		// The part is the section's scope (the registration's owner/name); the one
@@ -400,7 +391,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 			part = pr
 		}
 		if pr == "" || !strings.EqualFold(part, pr) {
-			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged})
+			resp.Excluded = append(resp.Excluded, excluded{ID: b.id, Message: msgChanged.In(l)})
 			continue
 		}
 		parts[part] = append(parts[part], app.ChallengeItem{Change: again.Change, Kind: again.Kind, Fingerprint: nb.fingerprint})
@@ -408,7 +399,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 			kind: again.Kind, preview: again.Preview, rev: b.rev})
 		resp.Items = append(resp.Items, beginItem{ID: b.id, Scope: scopeOf(b), Change: again.Change, Head: again.Head, Kind: again.Kind,
 			ApprovalFP: nb.fingerprint[:fpLen], Rev: b.rev}.withReview(again.Preview).unmarkPicked(b.picks).withSends(again.Screen).
-			withPoints(again.Screen))
+			withPoints(l, again.Screen))
 		repos[b.repo] = true
 		if again.Kind == readmodel.ScreenMerge {
 			resp.Merge = true
@@ -425,22 +416,22 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	resp.Repos = len(parts)
 	creds, err := s.opt.Credentials.Load()
 	if err != nil {
-		s.logf("yugao web: 本人確認の鍵を読めません: %v", err)
-		fail(w, http.StatusInternalServerError, termsafe.ErrorText(err).String())
+		s.logT(tLogCreds, err)
+		fail(w, http.StatusInternalServerError, errWords(l, err))
 		return
 	}
 	if len(creds) == 0 {
-		fail(w, http.StatusConflict, app.ErrNoWebCredentials.Error())
+		fail(w, http.StatusConflict, errWords(l, app.ErrNoWebCredentials))
 		return
 	}
 	in, err := s.opt.Prover.NewChallengeInput(parts)
 	if err != nil {
-		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
+		fail(w, http.StatusBadRequest, errWords(l, err))
 		return
 	}
 	ch, err := in.Challenge()
 	if err != nil {
-		fail(w, http.StatusInternalServerError, termsafe.ErrorText(err).String())
+		fail(w, http.StatusInternalServerError, errWords(l, err))
 		return
 	}
 	sess := &session{id: random(32), input: in, ch: ch, created: s.opt.Now(), items: sitems, group: req.Group, groupRev: req.Rev}
@@ -451,7 +442,7 @@ func (s *Server) postBegin(w http.ResponseWriter, r *http.Request) {
 	if s.busy {
 		s.mu.Unlock()
 		sess.unpin()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	}
 	s.setSessionLocked(sess) // one at a time: an earlier challenge is dropped
@@ -510,7 +501,7 @@ type cancelRequest struct {
 func (s *Server) postCancel(w http.ResponseWriter, r *http.Request) {
 	var req cancelRequest
 	if err := decode(w, r, &req); err != nil {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(s.opt.Lang))
 		return
 	}
 	s.mu.Lock()
@@ -572,9 +563,10 @@ type resultsResponse struct {
 }
 
 func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	var req finishRequest
 	if err := decode(w, r, &req); err != nil {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	// buildMu until busy (design-web.md 3 章の 4): no pick runs between the check of the
@@ -591,20 +583,20 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 	sess := s.session
 	if sess == nil || !equal(req.Session, sess.id) {
 		s.mu.Unlock()
-		fail(w, http.StatusBadRequest, msgNoSession)
+		fail(w, http.StatusBadRequest, msgNoSession.In(l))
 		return
 	}
 	s.session = nil // its pins are let go below, or when its approval ends
 	if s.busy {
 		s.mu.Unlock()
 		sess.unpin()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	}
 	if age := s.opt.Now().Sub(sess.created); age < 0 || age > ChallengeTTL {
 		s.mu.Unlock()
 		sess.unpin()
-		fail(w, http.StatusBadRequest, msgNoSession)
+		fail(w, http.StatusBadRequest, msgNoSession.In(l))
 		return
 	}
 	// Each screen is approved only while the list still has it with the picks begin made it
@@ -635,37 +627,37 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 	in, err := assertion(req, sess.ch)
 	if err != nil {
 		release()
-		s.logf("yugao web: 本人確認の応答を読めません: %v", err)
-		fail(w, http.StatusBadRequest, msgBadProof)
+		s.logT(tLogAssertion, err)
+		fail(w, http.StatusBadRequest, msgBadProof.In(l))
 		return
 	}
 	creds, err := s.opt.Credentials.Load()
 	if err != nil {
 		release()
-		s.logf("yugao web: 本人確認の鍵を読めません: %v", err)
-		fail(w, http.StatusBadRequest, msgBadProof)
+		s.logT(tLogCreds, err)
+		fail(w, http.StatusBadRequest, msgBadProof.In(l))
 		return
 	}
 	res, err := webauthn.VerifyAssertion(s.webauthnConfig(), creds, in)
 	if err != nil {
 		release()
-		s.logf("yugao web: 本人確認の結果が正しくありません: %v", err)
+		s.logT(tLogBadProof, err)
 		if errors.Is(err, webauthn.ErrSignCount) {
-			fail(w, http.StatusBadRequest, msgCopiedKey)
+			fail(w, http.StatusBadRequest, msgCopiedKey.In(l))
 			return
 		}
-		fail(w, http.StatusBadRequest, msgBadProof)
+		fail(w, http.StatusBadRequest, msgBadProof.In(l))
 		return
 	}
 	proof, err := s.opt.Prover.NewWebProof(res, sess.input)
 	if err != nil {
 		release()
-		s.logf("yugao web: 本人確認の結果を使えません: %v", err)
+		s.logT(tLogProof, err)
 		if errors.Is(err, webauthn.ErrSignCount) {
-			fail(w, http.StatusBadRequest, msgCopiedKey)
+			fail(w, http.StatusBadRequest, msgCopiedKey.In(l))
 			return
 		}
-		fail(w, http.StatusBadRequest, msgBadProof)
+		fail(w, http.StatusBadRequest, msgBadProof.In(l))
 		return
 	}
 	out := &outcome{done: make(chan struct{})}
@@ -673,7 +665,7 @@ func (s *Server) postFinish(w http.ResponseWriter, r *http.Request) {
 	if s.results == nil { // stopped meanwhile
 		s.mu.Unlock()
 		release()
-		fail(w, http.StatusServiceUnavailable, "止まっています")
+		fail(w, http.StatusServiceUnavailable, tStopped.In(l))
 		return
 	}
 	s.results[sess.id] = out
@@ -730,15 +722,16 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 	var sendOrder []Repo
 	approved := map[Repo][]int{}
 	linked := map[int]sessionItem{} // link_pr's approved: synced, not sent
+	l := s.opt.Lang
 	for _, it := range sess.items {
 		rs := result{ID: it.id, Scope: it.scope, Head: it.head, Kind: it.kind}
 		if it.stale {
-			rs.Message = "承認していません: " + msgChanged
+			rs.Message = tNotApproved.F(l, msgChanged.In(l))
 		} else if err := s.approveOne(ctx, it, proof); err != nil {
-			s.logf("yugao web: 承認していません (%s %s): %v", it.scope, it.head, err)
-			rs.Message = "承認していません: " + approveWords(err)
+			s.logT(tLogNotApproved, it.scope, it.head, err)
+			rs.Message = tNotApproved.F(l, approveWords(l, err))
 			if errors.Is(err, errClosed) {
-				rs.Message = msgClosed
+				rs.Message = msgClosed.In(l)
 			}
 		} else if it.kind == readmodel.ScreenLink {
 			rs.Approved = true
@@ -761,7 +754,7 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 		state, msg := s.send(ctx, repo)
 		for _, i := range approved[repo] {
 			results[i].SentState = state
-			results[i].Message = "承認しました → " + msg
+			results[i].Message = tApprovedThen.F(l, msg)
 		}
 	}
 	out.results = results
@@ -784,61 +777,63 @@ func (s *Server) approveOne(ctx context.Context, it sessionItem, proof *app.WebP
 // syncLinked syncs the change of link_pr it right after it was linked (design.md 5.4): how
 // it went, in words. The link stays whatever comes of the sync.
 func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
+	l := s.opt.Lang
 	if it.repo == nil {
-		return "結びました。段を閉じたため取り込んでいません (TUI で取り込みます)"
+		return tLinkedClosed.In(l)
 	}
 	release, ok := it.repo.Use()
 	if !ok {
-		return "結びました。段を閉じたため取り込んでいません (TUI で取り込みます)"
+		return tLinkedClosed.In(l)
 	}
 	defer release()
 	if _, err := it.repo.Publisher().SyncLinked(ctx, web, it.change); err != nil {
-		s.logf("yugao web: 結んだ後に取り込めません (%s %s): %v", it.scope, it.head, err)
+		s.logT(tLogLinkedSync, it.scope, it.head, err)
 		var ls *app.LinkedSyncError
 		if errors.As(err, &ls) {
-			return "結びました。取り込みに失敗しました: " + termsafe.ErrorText(ls.Err).String()
+			return tLinkedSyncFailed.F(l, errWords(l, ls.Err))
 		}
-		return "結びました。取り込んでいません: " + termsafe.ErrorText(err).String()
+		return tLinkedNotSynced.F(l, errWords(l, err))
 	}
-	return "結びました → 取り込みました"
+	return tLinkedSynced.In(l)
 }
 
 // send sends what is queued in repo: how it went, in words.
 func (s *Server) send(ctx context.Context, repo Repo) (string, string) {
+	l := s.opt.Lang
 	release, ok := repo.Use()
 	if !ok {
-		return "queued", "積みました。段を閉じたため送っていません (TUI を開くか r で送ります)"
+		return "queued", tQueuedClosed.In(l)
 	}
 	defer release()
 	res, err := repo.Publisher().Send(ctx)
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
-		return "queued", "ほかのプロセスが送っています。TUI を開くか r で送ります"
+		return "queued", tSendBusy.In(l)
 	case err != nil:
-		s.logf("yugao web: 送れません: %v", err)
-		return "queued", "積みました。送れませんでした (TUI を開くか r で送ります): " + termsafe.ErrorText(err).String()
+		s.logT(tLogSend, err)
+		return "queued", tQueuedFailed.F(l, errWords(l, err))
 	case res.Stopped != "":
-		return "stopped", "途中で止まりました: " + termsafe.String(res.Stopped)
+		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
 	case res.PRNumber > 0:
-		return "sent", fmt.Sprintf("送りました (PR #%d)", res.PRNumber)
+		return "sent", tSentPR.F(l, res.PRNumber)
 	}
-	return "sent", "送りました"
+	return "sent", tSent.In(l)
 }
 
-// approveWords is why a screen was not approved, in the page's words.
-func approveWords(err error) string {
+// approveWords is why a screen was not approved, in the page's words in l.
+func approveWords(l i18n.Lang, err error) string {
 	switch {
 	case errors.Is(err, app.ErrChanged):
-		return msgChanged
+		return msgChanged.In(l)
 	case errors.Is(err, app.ErrNotInChallenge), errors.Is(err, app.ErrWebProof):
-		return msgBadProof
+		return msgBadProof.In(l)
 	case errors.Is(err, review.ErrInGroup):
 		// Its group named: the screen waits in it (#213 design-approve.md 4 章).
-		return msgInGroup + " (" + termsafe.ErrorText(err).String() + ")"
+		return msgInGroup.In(l) + " (" + errWords(l, err) + ")"
 	case errors.Is(err, review.ErrGroupChanged):
-		return msgGroupChanged
+		return msgGroupChanged.In(l)
 	}
-	return termsafe.ErrorText(err).String()
+	return errWords(l, err)
 }
 
 func (s *Server) getResults(w http.ResponseWriter, id string) {
@@ -846,7 +841,7 @@ func (s *Server) getResults(w http.ResponseWriter, id string) {
 	out := s.results[id]
 	s.mu.Unlock()
 	if out == nil || id == "" {
-		fail(w, http.StatusNotFound, "その承認の結果はありません")
+		fail(w, http.StatusNotFound, tNoResult.In(s.opt.Lang))
 		return
 	}
 	select {

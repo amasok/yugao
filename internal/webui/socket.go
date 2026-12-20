@@ -52,7 +52,7 @@ func ServeSockets(ctx context.Context, dirs []string, s *Server) (*Sockets, erro
 		}
 		ln, err := localsock.Listen(d, p)
 		if err != nil {
-			s.logf("yugao web: ソケットを作れません: %v", err)
+			s.logT(tLogNoSocket, err)
 			continue
 		}
 		lns = append(lns, ln)
@@ -79,7 +79,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 	defer conn.Close()
 	line, err := localsock.ReadLine(conn, maxSocketRequest, socketReadWait, s.opt.peerUID)
 	if errors.Is(err, localsock.ErrOtherUser) {
-		s.logf("yugao web: ソケットへのほかの利用者のつなぎを断りました")
+		s.logT(tLogOtherUser)
 		return
 	}
 	if err != nil {
@@ -100,7 +100,7 @@ func (s *Server) serveConn(ctx context.Context, conn *net.UnixConn) {
 		if req.Home == "" {
 			code = CodeOldOpener
 		}
-		s.logf("yugao web: ほかの設定フォルダの呼び手を断りました")
+		s.logT(tLogOtherHome)
 		s.answer(conn, socketAnswer{V: 1, Error: code, Message: codeMessage(s.opt.Lang, code)})
 		return
 	}

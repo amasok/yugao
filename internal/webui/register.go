@@ -4,7 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/base64"
-	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -116,7 +115,7 @@ func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration,
 	}
 	g := &Registration{opt: opt, lns: lns, done: make(chan struct{}), finished: make(chan struct{}),
 		broken: make(chan struct{}), userID: []byte(random(16))}
-	g.gate = newGate(port, g.logf)
+	g.gate = newGate(port, opt.Lang, g.logf)
 	g.gate.refused = g.interrupt
 	g.ctx, g.cancel = context.WithCancel(ctx)
 	g.http = &http.Server{Handler: g.handler(), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: time.Minute,
@@ -145,7 +144,7 @@ func StartRegistration(ctx context.Context, opt RegisterOptions) (*Registration,
 		cancel()
 		wg.Wait()
 		g.timer.Stop()
-		g.finish(webauthn.Credential{}, errors.New("登録の画面を閉じました。登録しませんでした"))
+		g.finish(webauthn.Credential{}, i18n.Errorf(tRegPageClosed))
 		close(g.done)
 	}()
 	return g, nil
@@ -190,7 +189,7 @@ func (g *Registration) logf(format string, args ...any) {
 
 // interrupt calls the registration off: what was received must not be saved.
 func (g *Registration) interrupt(why string) {
-	g.logf("yugao の登録: 割り込み: %s", why)
+	g.logf("%s", tLogRegInterrupt.F(g.opt.Lang, why))
 	g.breakOnce.Do(func() { close(g.broken) })
 	g.finish(webauthn.Credential{}, app.ErrWebRegistrationInterrupted)
 }
@@ -231,7 +230,7 @@ func (g *Registration) handler() http.Handler {
 				methodNotAllowed(w, http.MethodPost)
 				return
 			}
-			if !g.allowPost(w, r, "yugao の登録") {
+			if !g.allowPost(w, r, tRegName.In(g.opt.Lang)) {
 				return
 			}
 			switch path {
@@ -248,9 +247,6 @@ func (g *Registration) handler() http.Handler {
 	})
 }
 
-// msgOver is what the page shows once the registration is over.
-const msgOver = "この登録は終わっています。TUI に戻ってください"
-
 // step moves from want to next; any other step is a second registration (or one out of
 // order): the registration is called off.
 func (g *Registration) advance(w http.ResponseWriter, want, next regStep) bool {
@@ -265,13 +261,16 @@ func (g *Registration) advance(w http.ResponseWriter, want, next regStep) bool {
 		return true
 	}
 	if cur != regFailed {
-		g.interrupt("2 つ目の登録か、順番の違う要求です")
+		g.interrupt(tRegOutOfOrder.In(g.opt.Lang))
 	}
-	fail(w, http.StatusConflict, msgOver)
+	fail(w, http.StatusConflict, msgOver.In(g.opt.Lang))
 	return false
 }
 
 type regBeginResponse struct {
+	// Lang is the registration's language ("ja" or "en"): the page picks its words by it
+	// (openspec/changes/i18n/design.md 4.5).
+	Lang      string   `json:"lang"`
 	Challenge string   `json:"challenge"`
 	RPID      string   `json:"rp_id"`
 	UserID    string   `json:"user_id"`
@@ -286,8 +285,8 @@ func (g *Registration) postBegin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if derr != nil {
-		g.finish(webauthn.Credential{}, errors.New("登録の要求の形が違います。登録しませんでした"))
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		g.finish(webauthn.Credential{}, i18n.Errorf(tRegBadBegin))
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(g.opt.Lang))
 		return
 	}
 	ch := []byte(random(32))
@@ -295,8 +294,8 @@ func (g *Registration) postBegin(w http.ResponseWriter, r *http.Request) {
 	g.createCh = ch
 	g.mu.Unlock()
 	enc := base64.RawURLEncoding.EncodeToString
-	resp := regBeginResponse{Challenge: enc(ch), RPID: "localhost", UserID: enc(g.userID), Exclude: []string{},
-		TimeoutMS: g.opt.Timeout.Milliseconds()}
+	resp := regBeginResponse{Lang: g.opt.Lang.String(), Challenge: enc(ch), RPID: "localhost", UserID: enc(g.userID),
+		Exclude: []string{}, TimeoutMS: g.opt.Timeout.Milliseconds()}
 	for _, c := range g.opt.Registered {
 		resp.Exclude = append(resp.Exclude, enc(c.ID))
 	}
@@ -338,14 +337,14 @@ func (g *Registration) postCreate(w http.ResponseWriter, r *http.Request) {
 		in.PublicKey, err = dec(req.PublicKey)
 	}
 	if derr != nil || err != nil || len(in.CredentialID) == 0 || len(in.CredentialID) > webauthn.MaxCredentialID {
-		g.finish(webauthn.Credential{}, errors.New("登録の応答の形が違います。登録しませんでした"))
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		g.finish(webauthn.Credential{}, i18n.Errorf(tRegBadCreate))
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(g.opt.Lang))
 		return
 	}
 	for _, c := range g.opt.Registered {
 		if bytes.Equal(c.ID, in.CredentialID) {
-			g.finish(webauthn.Credential{}, errors.New("この鍵は登録してあります。登録しませんでした"))
-			fail(w, http.StatusConflict, "この鍵は登録してあります")
+			g.finish(webauthn.Credential{}, i18n.Errorf(tRegKnownKey))
+			fail(w, http.StatusConflict, tRegKnownKeyPage.In(g.opt.Lang))
 			return
 		}
 	}
@@ -375,7 +374,7 @@ func (g *Registration) postProof(w http.ResponseWriter, r *http.Request) {
 	var cred webauthn.Credential
 	err := derr
 	if err == nil && req.Session != "" {
-		err = errors.New("session は使いません")
+		err = i18n.Errorf(tRegNoSession)
 	}
 	if err == nil {
 		in.Proof, err = assertion(req, proofCh)
@@ -384,13 +383,13 @@ func (g *Registration) postProof(w http.ResponseWriter, r *http.Request) {
 		cred, err = webauthn.VerifyRegistration(webauthn.Config{RPID: "localhost", Origin: g.origin}, in)
 	}
 	if err != nil {
-		g.logf("yugao の登録: 鍵を確かめられません: %v", err)
-		g.finish(webauthn.Credential{}, fmt.Errorf("鍵を確かめられません (%w)。登録しませんでした", err))
-		fail(w, http.StatusBadRequest, "鍵を確かめられませんでした。TUI に戻ってください")
+		g.logf("%s", tLogRegVerify.F(g.opt.Lang, err))
+		g.finish(webauthn.Credential{}, i18n.Errorf(tRegVerify, err))
+		fail(w, http.StatusBadRequest, tRegVerifyPage.In(g.opt.Lang))
 		return
 	}
 	if !g.finish(cred, nil) {
-		fail(w, http.StatusConflict, msgOver)
+		fail(w, http.StatusConflict, msgOver.In(g.opt.Lang))
 		return
 	}
 	writeJSON(w, http.StatusOK, regProofResponse{Key: webauthn.KeyLabel(cred.ID)})

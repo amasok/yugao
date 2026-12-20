@@ -76,7 +76,7 @@ func TestChallengeExpires(t *testing.T) {
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	f.now.add(ChallengeTTL + time.Second)
-	if code, out := f.finish(b); code == http.StatusOK || out.Error != msgNoSession {
+	if code, out := f.finish(b); code == http.StatusOK || out.Error != ja(msgNoSession) {
 		t.Errorf("late finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -96,7 +96,7 @@ func TestChangedScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, out := f.finish(b)
-	if code != http.StatusOK || len(out.Results) != 1 || out.Results[0].Approved || out.Results[0].Message != "承認していません: "+msgChanged {
+	if code != http.StatusOK || len(out.Results) != 1 || out.Results[0].Approved || out.Results[0].Message != "承認していません: "+ja(msgChanged) {
 		t.Fatalf("finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -109,7 +109,7 @@ func TestChangedScreens(t *testing.T) {
 		t.Fatal(err)
 	}
 	code, b = f.begin(id)
-	if code != http.StatusOK || b.Session != "" || len(b.Excluded) != 1 || b.Excluded[0].Message != msgChanged {
+	if code != http.StatusOK || b.Session != "" || len(b.Excluded) != 1 || b.Excluded[0].Message != ja(msgChanged) {
 		t.Fatalf("begin = %d %+v", code, b)
 	}
 }
@@ -162,7 +162,7 @@ func TestGuards(t *testing.T) {
 		}
 	}
 	// No session was made by any of them: a finish finds none.
-	if code, out := f.finish(beginOut{Session: "x", Challenge: "eA"}); code != http.StatusBadRequest || out.Error != msgNoSession {
+	if code, out := f.finish(beginOut{Session: "x", Challenge: "eA"}); code != http.StatusBadRequest || out.Error != ja(msgNoSession) {
 		t.Errorf("finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -363,7 +363,7 @@ func TestBeginRefusesChoices(t *testing.T) {
 	if code, b := f.begin(id, "dup"); code != http.StatusBadRequest || b.Error != "1 つの変更から選べるのは 1 画面だけです" {
 		t.Errorf("one change twice = %d %+v", code, b)
 	}
-	if code, b := f.begin("tui"); code != http.StatusBadRequest || b.Error != msgNotWebable {
+	if code, b := f.begin("tui"); code != http.StatusBadRequest || b.Error != ja(msgNotWebable) {
 		t.Errorf("not web = %d %+v", code, b)
 	}
 	if len(f.ops()) != 0 {
@@ -377,7 +377,7 @@ func TestCopiedKey(t *testing.T) {
 	f := newFixture(t)
 	f.creds.counts[string(f.key.id)] = 100
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
-	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgCopiedKey {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != ja(msgCopiedKey) {
 		t.Errorf("finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -391,7 +391,7 @@ func TestRemovedKey(t *testing.T) {
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	_ = f.creds.Remove(f.key.id)
-	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgBadProof {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != ja(msgBadProof) {
 		t.Errorf("finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -405,11 +405,11 @@ func TestOtherOriginsAnswer(t *testing.T) {
 	f := newFixture(t)
 	_, b := f.begin(f.approvable(readmodel.ScreenPublish))
 	code, body := f.post("/api/approve/finish", f.key.answer("http://localhost:1", b))
-	if code != http.StatusBadRequest || !bytes.Contains(body, []byte(msgBadProof)) {
+	if code != http.StatusBadRequest || !bytes.Contains(body, []byte(ja(msgBadProof))) {
 		t.Errorf("finish = %d %s", code, body)
 	}
 	// The challenge was used: the right answer now finds no session.
-	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != ja(msgNoSession) {
 		t.Errorf("finish after = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -458,7 +458,7 @@ func TestWhyNotWeb(t *testing.T) {
 	whole := open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{SetBody: true, Before: &readmodel.ApprovalText{},
 		After: &readmodel.ApprovalText{}})})
 	whole.Screen.GitHub = &readmodel.WebGitHub{BodyDiff: []readmodel.EditLine{{Op: "+", Text: "Refs: x"}}}
-	if why := whyNotWeb(whole); len(why) != 0 {
+	if why := whyJa(whole); len(why) != 0 {
 		t.Errorf("a rewrite shown whole: %v", why)
 	}
 	cut := func(why []string, word string) bool {
@@ -469,33 +469,33 @@ func TestWhyNotWeb(t *testing.T) {
 		}
 		return false
 	}
-	if why := whyNotWeb(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{},
+	if why := whyJa(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{},
 		After: &readmodel.ApprovalText{Truncated: true}})})); !cut(why, "truncated") {
 		t.Errorf("a cut after: %v", why)
 	}
-	if why := whyNotWeb(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{Truncated: true},
+	if why := whyJa(open(readmodel.ApprovalScreen{Sends: edit(readmodel.ApprovalEdit{Before: &readmodel.ApprovalText{Truncated: true},
 		After: &readmodel.ApprovalText{}})})); !cut(why, "truncated") {
 		t.Errorf("a cut before: %v", why)
 	}
 	diffCut := open(readmodel.ApprovalScreen{})
 	diffCut.Screen.GitHub = &readmodel.WebGitHub{BodyDiffCut: true}
-	if why := whyNotWeb(diffCut); !cut(why, "body_diff_cut") {
+	if why := whyJa(diffCut); !cut(why, "body_diff_cut") {
 		t.Errorf("a cut diff: %v", why)
 	}
 	usual := open(readmodel.ApprovalScreen{Push: &readmodel.ApprovalPush{PushRuns: []readmodel.ApprovalPushRun{{InRepo: true, Usual: true}}}})
-	if why := whyNotWeb(usual); len(why) != 0 {
+	if why := whyJa(usual); len(why) != 0 {
 		t.Errorf("a usual setting: %v", why)
 	}
 	held := open(readmodel.ApprovalScreen{Reapprove: &yes})
 	held.SignatureHeld = true
 	cases["signature held"] = held
 	for name, in := range cases {
-		if len(whyNotWeb(in)) == 0 {
+		if len(whyJa(in)) == 0 {
 			t.Errorf("%s: approvable", name)
 		}
 	}
 	zero := 0
-	if why := whyNotWeb(open(readmodel.ApprovalScreen{HiddenItems: &zero, Reapprove: &yes})); len(why) != 0 {
+	if why := whyJa(open(readmodel.ApprovalScreen{HiddenItems: &zero, Reapprove: &yes})); len(why) != 0 {
 		t.Errorf("plain screen: %v", why)
 	}
 }

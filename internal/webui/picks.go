@@ -8,7 +8,6 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 3・5
@@ -16,9 +15,6 @@ import (
 // server's memory only (never in the store); GitHub is not read for them.
 
 const (
-	// msgPicked: the screen's picks changed since the page drew it (another tab, another
-	// process with the page's cookie).
-	msgPicked = "選びが変わりました。見直してください"
 	// PickRate is how many picks a second are taken (ApprovalDigests reads the store and git).
 	PickRate = 5
 )
@@ -58,16 +54,17 @@ func (s *Server) pickTooOftenLocked(now time.Time) bool {
 }
 
 func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	var req pickRequest
 	if err := decode(w, r, &req); err != nil {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	s.mu.Lock()
 	tooOften := s.pickTooOftenLocked(s.opt.Now())
 	s.mu.Unlock()
 	if tooOften {
-		fail(w, http.StatusTooManyRequests, "選びを変えるのは 1 秒に 5 回までです")
+		fail(w, http.StatusTooManyRequests, tPickTooOften.In(l))
 		return
 	}
 	// buildMu before mu (design-web.md 3 章の 4): no making of the screens, begin or
@@ -77,7 +74,7 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 	s.mu.Lock()
 	if s.busy {
 		s.mu.Unlock()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	}
 	var b *bound
@@ -87,25 +84,25 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 	s.mu.Unlock()
 	switch {
 	case b == nil:
-		fail(w, http.StatusConflict, "一覧にない画面です。一覧を読み直してください")
+		fail(w, http.StatusConflict, tScreenNotFound.In(l))
 		return
 	case b.rev != req.Rev:
-		fail(w, http.StatusConflict, msgPicked)
+		fail(w, http.StatusConflict, msgPicked.In(l))
 		return
 	case b.base.Base == nil || b.in.Screen.Choices == nil:
-		fail(w, http.StatusBadRequest, "この画面には選べるものがありません")
+		fail(w, http.StatusBadRequest, tNoChoices.In(l))
 		return
 	}
 	pick := app.WebPick{What: req.Pick.What, Key: req.Pick.Key, Value: req.Pick.Value, On: req.Pick.On}
 	// Against the screen as it is now (the picks so far put on it): what may not be sent,
 	// stacked or asked, or is not on the screen, is refused (the TUI's space refuses it).
 	if err := app.CheckWebPick(b.in.Screen.Choices, pick); err != nil {
-		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
+		fail(w, http.StatusBadRequest, errWords(l, err))
 		return
 	}
 	picks, err := b.picks.With(pick)
 	if err != nil {
-		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
+		fail(w, http.StatusBadRequest, errWords(l, err))
 		return
 	}
 	nb, err := s.picked(r, b, picks)
@@ -114,14 +111,14 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 	}
 	switch {
 	case errors.Is(err, errClosed):
-		fail(w, http.StatusConflict, msgClosed)
+		fail(w, http.StatusConflict, msgClosed.In(l))
 		return
 	case errors.Is(err, app.ErrBadPick):
-		fail(w, http.StatusBadRequest, termsafe.ErrorText(err).String())
+		fail(w, http.StatusBadRequest, errWords(l, err))
 		return
 	case err != nil:
-		s.logf("yugao web: 選びを当てられません (%s %s): %v", scopeOf(b), b.in.Head, err)
-		fail(w, http.StatusConflict, msgChanged)
+		s.logT(tLogPick, scopeOf(b), b.in.Head, err)
+		fail(w, http.StatusConflict, msgChanged.In(l))
 		return
 	}
 	// The set is copied with nb in b's place, and put in place of the one before: a reader
@@ -131,11 +128,11 @@ func (s *Server) postPick(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case s.busy:
 		s.mu.Unlock()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	case s.set == nil || s.set.byID[b.id] != b || sec == nil || sec.repo != b.repo || sec.set == nil || sec.set.byID[b.id] != b:
 		s.mu.Unlock()
-		fail(w, http.StatusConflict, msgChanged)
+		fail(w, http.StatusConflict, msgChanged.In(l))
 		return
 	}
 	sec.set = sec.set.with(nb)

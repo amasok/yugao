@@ -132,19 +132,19 @@ func TestGroupListAndBeginRefusals(t *testing.T) {
 		t.Errorf("items = %+v", gr.Items)
 	}
 	// Alone: refused before anything is made again.
-	if code, b := g.begin(x.ID); code != http.StatusBadRequest || b.Error != msgInGroup || b.Session != "" {
+	if code, b := g.begin(x.ID); code != http.StatusBadRequest || b.Error != ja(msgInGroup) || b.Session != "" {
 		t.Errorf("alone = %d %+v", code, b)
 	}
 	// The group with another screen.
-	if code, b := g.beginGroup(g.gid, 0, append(slices.Clone(ids), z.ID)...); code != http.StatusBadRequest || b.Error != msgGroupMixed {
+	if code, b := g.beginGroup(g.gid, 0, append(slices.Clone(ids), z.ID)...); code != http.StatusBadRequest || b.Error != ja(msgGroupMixed) {
 		t.Errorf("mixed = %d %+v", code, b)
 	}
 	// Fewer than the group's approval takes.
-	if code, b := g.beginGroup(g.gid, 0, ids[:2]...); code != http.StatusConflict || b.Error != msgGroupChanged {
+	if code, b := g.beginGroup(g.gid, 0, ids[:2]...); code != http.StatusConflict || b.Error != ja(msgGroupChanged) {
 		t.Errorf("one fewer = %d %+v", code, b)
 	}
 	// Another rev.
-	if code, b := g.beginGroup(g.gid, 1, ids...); code != http.StatusConflict || b.Error != msgGroupChanged {
+	if code, b := g.beginGroup(g.gid, 1, ids...); code != http.StatusConflict || b.Error != ja(msgGroupChanged) {
 		t.Errorf("old rev = %d %+v", code, b)
 	}
 	// A group not of the list.
@@ -285,7 +285,7 @@ func TestGroupExcludeAndDiscard(t *testing.T) {
 		t.Errorf("after exclude: rev %d excluded %v", rev, excluded)
 	}
 	// The challenge was dropped.
-	if code, out := g.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
+	if code, out := g.finish(b); code != http.StatusBadRequest || out.Error != ja(msgNoSession) {
 		t.Errorf("finish after exclude = %d %+v", code, out)
 	}
 	// An old rev is refused, changing nothing.
@@ -388,7 +388,7 @@ func TestAloneRefusedInGroup(t *testing.T) {
 	}
 	code, out := f.finish(b)
 	if code != http.StatusOK || len(out.Results) != 1 || out.Results[0].Approved ||
-		!strings.HasPrefix(out.Results[0].Message, "承認していません: "+msgInGroup) {
+		!strings.HasPrefix(out.Results[0].Message, "承認していません: "+ja(msgInGroup)) {
 		t.Fatalf("finish = %d %+v", code, out)
 	}
 	if len(f.ops()) != 0 {
@@ -405,7 +405,7 @@ func TestPageDrawsRationaleAsText(t *testing.T) {
 		t.Fatal(err)
 	}
 	src := string(js)
-	for _, want := range []string{`" が書いた文。確かめていません)"`, `"/api/groups/exclude"`, `"/api/groups/discard"`,
+	for _, want := range []string{`t("rationale_head", g.created_by)`, `"/api/groups/exclude"`, `"/api/groups/discard"`,
 		`if (sc.group_id || !laneOK(sc.lane)) continue;`, `group: g.id, rev: g.rev`} {
 		if !strings.Contains(src, want) {
 			t.Errorf("the page has no %s", want)

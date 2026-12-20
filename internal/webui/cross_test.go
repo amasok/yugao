@@ -433,7 +433,7 @@ func TestCrossScreenOfAnotherRepositoryIsLeftOut(t *testing.T) {
 	idAPI, idWeb := c.openBoth()
 	_ = idAPI
 	_, b := c.begin(c.screenOf("acme/api").ID, idWeb)
-	if len(b.Items) != 1 || b.Items[0].Scope != "acme/web" || len(b.Excluded) != 1 || b.Excluded[0].Message != msgChanged {
+	if len(b.Items) != 1 || b.Items[0].Scope != "acme/web" || len(b.Excluded) != 1 || b.Excluded[0].Message != ja(msgChanged) {
 		t.Fatalf("begin = %+v", b)
 	}
 	c.spy.mu.Lock()
@@ -453,7 +453,7 @@ func TestCrossOneScreenChangedAfterShown(t *testing.T) {
 	c.web.pub.mu.Unlock()
 	_, b := c.begin(idAPI, idWeb)
 	if len(b.Items) != 1 || b.Items[0].Scope != "acme/api" || len(b.Excluded) != 1 || b.Excluded[0].ID != idWeb ||
-		b.Excluded[0].Message != msgChanged {
+		b.Excluded[0].Message != ja(msgChanged) {
 		t.Fatalf("begin = %+v", b)
 	}
 	_, out := c.finish(b)
@@ -503,7 +503,7 @@ func TestCrossVersionChangeClosesOnlyThatSection(t *testing.T) {
 	// Its pin does not keep it open past the version change; the session is still there.
 	_, out := c.finish(b)
 	r := resultOf(t, out, "acme/api")
-	if r.Approved || r.Message != msgClosed || c.api.pub.approvedN() != 0 || c.api.pub.sends != 0 {
+	if r.Approved || r.Message != ja(msgClosed) || c.api.pub.approvedN() != 0 || c.api.pub.sends != 0 {
 		t.Errorf("api = %+v", r)
 	}
 	if !resultOf(t, out, "acme/web").Approved {
@@ -541,7 +541,7 @@ func TestCrossReleasedBetweenBeginAndFinish(t *testing.T) {
 	_, b := c.begin(idAPI, idWeb)
 	c.web.Release("")
 	_, out := c.finish(b)
-	if r := resultOf(t, out, "acme/web"); r.Approved || r.Message != msgClosed {
+	if r := resultOf(t, out, "acme/web"); r.Approved || r.Message != ja(msgClosed) {
 		t.Errorf("web = %+v", r)
 	}
 	if !resultOf(t, out, "acme/api").Approved || c.web.pub.approvedN() != 0 || c.web.pub.sends != 0 {
