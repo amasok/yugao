@@ -113,6 +113,9 @@ var (
 	tLogNotApproved  = i18n.New("yugao web: 承認していません (%s %s): %v", "yugao web: not approved (%s %s): %v")
 	tLogLinkedSync   = i18n.New("yugao web: 結んだ後に取り込めません (%s %s): %v", "yugao web: cannot sync after linking (%s %s): %v")
 	tLogSend         = i18n.New("yugao web: 送れません: %v", "yugao web: cannot send: %v")
+	tLogRevoke       = i18n.NewN("yugao web: 済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
+		"yugao web: could not record the revocation of %d approval done; it is recorded again at the next send",
+		"yugao web: could not record the revocation of %d approvals done; they are recorded again at the next send")
 	tLogPick         = i18n.New("yugao web: 選びを当てられません (%s %s): %v", "yugao web: cannot put the pick on (%s %s): %v")
 	tLogOpen         = i18n.New("yugao web: 開けません: %v", "yugao web: cannot open: %v")
 	tLogSectionMoved = i18n.New("yugao web: %s の store の版が変わりました。この段を閉じます", "yugao web: the store of %s changed its version; its section is closed")

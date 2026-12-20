@@ -23,15 +23,13 @@ import (
 // before it is handed on; what is not of its form is left out and counted. It has no
 // function that writes to GitHub: the MCP server is given an Importer, never a Sender.
 type Importer struct {
-	client      func(ctx context.Context) (*github.Client, error)
+	acct        *account // the client of gh's token and its account, as the Sender's (#229)
 	beforeQuery func(context.Context) error
 
-	mu     sync.Mutex
-	cached *github.Client
-	date   time.Time
-	at     time.Time
-	last   time.Time // the latest time Now gave
-	viewer string    // the token's login, once asked (OthersPRs)
+	mu   sync.Mutex
+	date time.Time
+	at   time.Time
+	last time.Time // the latest time Now gave
 }
 
 // ImporterOption changes an Importer.
@@ -39,7 +37,7 @@ type ImporterOption func(*Importer)
 
 // ImportWith makes the GitHub client with newClient (the tests, with a fake GitHub).
 func ImportWith(newClient func(ctx context.Context) (*github.Client, error)) ImporterOption {
-	return func(i *Importer) { i.client = newClient }
+	return func(i *Importer) { i.acct = newAccount(newClient) }
 }
 
 // ImportWithBeforeQuery runs fn before each GraphQL query sent by the Importer. If fn
@@ -51,31 +49,18 @@ func ImportWithBeforeQuery(fn func(context.Context) error) ImporterOption {
 // NewImporter is an Importer whose GitHub client ImportWith gives (the wiring's gh auth
 // token and api.github.com). Without one, each read fails with errNoClient.
 func NewImporter(opts ...ImporterOption) *Importer {
-	i := &Importer{}
+	i := &Importer{acct: newAccount(nil)}
 	for _, o := range opts {
 		o(i)
 	}
 	return i
 }
 
+// gh is the client of gh's token now (account.current): after `gh auth switch`, the new
+// account's, with the login OthersPRs asked for the old one forgotten (#229).
 func (i *Importer) gh(ctx context.Context) (*github.Client, error) {
-	i.mu.Lock()
-	c := i.cached
-	i.mu.Unlock()
-	if c != nil {
-		return c, nil
-	}
-	if i.client == nil {
-		return nil, errNoClient
-	}
-	c, err := i.client(ctx)
-	if err != nil {
-		return nil, loginErr(err)
-	}
-	i.mu.Lock()
-	i.cached = c
-	i.mu.Unlock()
-	return c, nil
+	c, _, err := i.acct.current(ctx)
+	return c, err
 }
 
 // Ready gets the GitHub client (gh's token) without asking GitHub: outbox.ErrNoGH or
@@ -93,11 +78,7 @@ func (i *Importer) queryOK(ctx context.Context) error {
 }
 
 func (i *Importer) failed(err error) error {
-	if errors.Is(err, github.ErrUnauthorized) {
-		i.mu.Lock()
-		i.cached, i.viewer = nil, ""
-		i.mu.Unlock()
-	}
+	i.acct.forget(err)
 	var rl *github.RateLimitedError
 	if errors.As(err, &rl) {
 		return &review.RateLimitedError{Until: rl.Until}

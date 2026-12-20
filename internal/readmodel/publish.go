@@ -299,4 +299,7 @@ type SendResult struct {
 	// Edited are the changes whose pull request's title and body a rewrite rewrote (or
 	// found rewritten, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2).
 	Edited []string `json:"edited,omitempty"`
+	// RevokeFailed counts the approvals (or operations) done whose revocation could not be
+	// written (#231): each is revoked again at the start of a later send.
+	RevokeFailed int `json:"revoke_failed,omitempty"`
 }

@@ -103,6 +103,9 @@ type ReadTx interface {
 	OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error)
 	OpsOfApproval(approvalID string) ([]outbox.Op, error)
 	OpsInState(states ...outbox.State) ([]outbox.Op, error)
+	// OpStatesOfDone are the operations of every approval with one done, with only their
+	// id, approval, approval kind, seq, kind and state (#231).
+	OpStatesOfDone() ([]outbox.Op, error)
 	// WebApproval is the passkey's result an approval in the browser was made with (false:
 	// not made in the browser).
 	WebApproval(approvalID string) (outbox.WebApproval, bool, error)

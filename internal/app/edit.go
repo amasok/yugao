@@ -612,7 +612,7 @@ func finishEdit(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outb
 		}
 	}
 	return func(res *readmodel.SendResult) {
-		_ = p.signer.Revoke(cur.ApprovalID)
+		p.revoke(res, cur.ApprovalID)
 		res.Edited = append(res.Edited, cur.ChangeID)
 	}, nil
 }

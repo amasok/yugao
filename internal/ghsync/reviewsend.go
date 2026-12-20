@@ -58,7 +58,7 @@ func (s *Sender) SubmitReview(ctx context.Context, v outbox.Verified) outbox.Rep
 	if p == nil || o.Kind != outbox.KindSubmitReview || p.IsPending() || !outbox.ValidEvent(p.Event) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReview)}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -89,7 +89,7 @@ func (s *Sender) AddReviewThread(ctx context.Context, v outbox.Verified) outbox.
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoLineComment)}
 	}
 	ref, _ := refOf(o)
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}

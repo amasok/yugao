@@ -1,0 +1,205 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"reflect"
+	"testing"
+
+	"github.com/amasok/yugao/internal/domain/outbox"
+)
+
+var errRevokeDisk = errors.New("the list of the revoked cannot be written")
+
+// A revocation that fails after the send is counted, and the next send revokes the
+// approval done before anything else: a store written back afterwards sends nothing again
+// (#231).
+func TestSendRevokesAgainWhatFailedToRevoke(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	ap := f.pending(t)[0].ApprovalID
+	f.signer.failRevokes(errRevokeDisk)
+	r := f.send(t)
+	if r.Sent != 2 || r.PRNumber == 0 || r.RevokeFailed != 1 {
+		t.Fatalf("send = %+v", r)
+	}
+	if revoked, _ := f.signer.Revoked(ap); revoked {
+		t.Fatal("revoked though Revoke failed")
+	}
+
+	// Still failing: counted again, nothing sent.
+	writes := f.remote.writes()
+	if again := f.send(t); again.Sent != 0 || again.RevokeFailed != 1 {
+		t.Errorf("a send with Revoke still failing = %+v", again)
+	}
+
+	f.signer.failRevokes(nil)
+	if healed := f.send(t); healed.Sent != 0 || healed.RevokeFailed != 0 {
+		t.Errorf("the send that heals = %+v", healed)
+	}
+	if revoked, _ := f.signer.Revoked(ap); !revoked {
+		t.Fatal("the approval done was not revoked again")
+	}
+
+	// The store written back: the operations done are pending again, and held, not sent.
+	f.exec(t, `UPDATE outbox SET state = 'pending', result = NULL`)
+	if r := f.send(t); r.Sent != 0 {
+		t.Errorf("a send after the store was written back = %+v", r)
+	}
+	if f.remote.writes() != writes {
+		t.Errorf("sent again: writes %d, were %d", f.remote.writes(), writes)
+	}
+}
+
+// What is revoked already is not revoked again: a send of nothing writes no revocation.
+func TestSendDoesNotRevokeAgainWhatIsRevoked(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	if r := f.send(t); r.Sent != 2 || r.RevokeFailed != 0 {
+		t.Fatalf("send = %+v", r)
+	}
+	before := f.signer.revokes
+	if r := f.send(t); r.Sent != 0 || r.RevokeFailed != 0 {
+		t.Errorf("a second send = %+v", r)
+	}
+	if f.signer.revokes != before {
+		t.Errorf("revoked again: %d calls, were %d", f.signer.revokes, before)
+	}
+}
+
+// An approval to publish with a review request GitHub refused: the push and the create are
+// revoked again, the approval, with its request not done, is not.
+func TestSendRevokesAgainOnlyWhatIsDone(t *testing.T) {
+	t.Parallel()
+	f := newSendFix(t)
+	f.approveAsking(t, "octocat")
+	ap := f.pending(t)[0].ApprovalID
+	f.hub.refuseRequests("できません")
+	f.signer.failRevokes(errRevokeDisk)
+	if res := f.send(t); res.PRNumber != 1 || res.RevokeFailed != 2 {
+		t.Fatalf("send = %+v", res)
+	}
+	f.signer.failRevokes(nil)
+	if res := f.send(t); res.RevokeFailed != 0 {
+		t.Errorf("the send that heals = %+v", res)
+	}
+	for id, want := range map[string]bool{ap: false, outbox.RevokeID(ap, 1): true, outbox.RevokeID(ap, 2): true,
+		outbox.RevokeID(ap, 3): false} {
+		if got, _ := f.signer.Revoked(id); got != want {
+			t.Errorf("%s revoked = %v, want %v (%s)", id, got, want, f.states(t))
+		}
+	}
+}
+
+// Reading the list of the revoked fails: every revocation owed is counted, and the send
+// goes on.
+func TestSendCountsRevocationsNotKnown(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	f.signer.failRevokes(errRevokeDisk)
+	f.send(t)
+	f.signer.failRevokes(nil)
+	r := f.sendWith(t, revokedIDsErr{f.signer})
+	if r.RevokeFailed != 1 {
+		t.Errorf("send = %+v", r)
+	}
+}
+
+// Many approvals done and not revoked: one send revokes at most maxHealRevokes, the next
+// the rest; and rows the host did not sign are never revoked, however many.
+func TestSendHealsAFewAtATimeAndOnlySigned(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	push := f.pending(t)[0]
+	const signed, unsigned = maxHealRevokes + 6, 20
+	err := testStore{f.st}.Update(context.Background(), func(tx Tx) error {
+		for i := range signed + unsigned {
+			o := push
+			o.ID, o.ApprovalID, o.State = fmt.Sprintf("op_heal%d", i), fmt.Sprintf("apv_heal%d", i), outbox.Done
+			if i < signed {
+				o.Signature, _ = f.signer.Sign(outbox.SignedMessage(o))
+			}
+			if err := tx.InsertOp(o); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.signer.failRevokes(errRevokeDisk) // the approval sent now is not revoked by the send
+	first := f.send(t)
+	f.signer.failRevokes(nil)
+	count := func() (s, u int) {
+		ids, _ := f.signer.RevokedIDs()
+		for i := range signed + unsigned {
+			if ids[fmt.Sprintf("apv_heal%d", i)] {
+				if i < signed {
+					s++
+				} else {
+					u++
+				}
+			}
+		}
+		return s, u
+	}
+	if s, u := count(); s != 0 || u != 0 || first.Sent != 2 {
+		t.Fatalf("with Revoke failing: %d, %d revoked; send = %+v", s, u, first)
+	}
+	f.send(t)
+	s, u := count()
+	if real, _ := f.signer.Revoked(push.ApprovalID); real {
+		s++ // the approval sent is among those owed too
+	}
+	if s != maxHealRevokes || u != 0 {
+		t.Errorf("one send revoked %d signed, %d not signed", s, u)
+	}
+	f.send(t)
+	if s, u := count(); s != signed || u != 0 {
+		t.Errorf("two sends revoked %d signed, %d not signed", s, u)
+	}
+	if revoked, _ := f.signer.Revoked(push.ApprovalID); !revoked {
+		t.Error("the approval sent was not revoked again")
+	}
+}
+
+// revokedIDsErr is a Signer whose list of the revoked cannot be read at once.
+type revokedIDsErr struct{ *fakeSigner }
+
+func (revokedIDsErr) RevokedIDs() (map[string]bool, error) { return nil, errRevokeDisk }
+
+// owedRevokes: an approval all done, itself; one to publish with a request, the push and the
+// create once the create is done; one with an operation not done, nothing.
+func TestOwedRevokes(t *testing.T) {
+	t.Parallel()
+	op := func(ap string, ak outbox.ApprovalKind, seq int, k outbox.Kind, s outbox.State) outbox.Op {
+		return outbox.Op{ApprovalID: ap, ApprovalKind: ak, Seq: seq, Kind: k, State: s}
+	}
+	P, R, M := outbox.ApprovalPublish, outbox.ApprovalRespond, outbox.ApprovalMerge
+	d := outbox.Done
+	ops := []outbox.Op{
+		op("apv_all", P, 1, outbox.KindPush, d), op("apv_all", P, 2, outbox.KindCreatePR, d),
+		op("apv_legacy", "", 1, outbox.KindPush, d), op("apv_legacy", "", 2, outbox.KindCreatePR, d),
+		op("apv_merge", M, 1, outbox.KindMerge, d),
+		op("apv_ask", P, 1, outbox.KindPush, d), op("apv_ask", P, 2, outbox.KindCreatePR, d),
+		op("apv_ask", P, 3, outbox.KindRequest, outbox.Failed),
+		op("apv_pushed", P, 1, outbox.KindPush, d), op("apv_pushed", P, 2, outbox.KindCreatePR, outbox.Pending),
+		op("apv_pushedask", P, 1, outbox.KindPush, d), op("apv_pushedask", P, 2, outbox.KindCreatePR, outbox.Held),
+		op("apv_pushedask", P, 3, outbox.KindRequest, outbox.Pending),
+		op("apv_resp", R, 1, outbox.KindReply, d), op("apv_resp", R, 2, outbox.KindResolve, outbox.Sending),
+		op("apv_gone", R, 1, outbox.KindReply, d), op("apv_gone", R, 2, outbox.KindResolve, outbox.Discarded),
+	}
+	want := []string{"apv_all", "apv_legacy", "apv_merge", "apv_ask#1", "apv_ask#2"}
+	if got := owedRevokes(ops); !reflect.DeepEqual(got, want) {
+		t.Errorf("owedRevokes = %v, want %v", got, want)
+	}
+	if got := owedRevokes(nil); got != nil {
+		t.Errorf("none = %v", got)
+	}
+}
