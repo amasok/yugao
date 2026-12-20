@@ -33,7 +33,15 @@ func (pc *placeChecker) check(e workspace.Entry, places []string) (app.PlaceChec
 			form = f.Form
 		}
 	}
-	switch err := workspace.CheckPlaces(form, places, pc.o.home, pc.o.configDir(), stateDirOf(pc.o)); {
+	cfgDir, err := pc.o.configDir()
+	if err != nil {
+		return app.PlaceCheck{}, err
+	}
+	stateDir, err := stateDirOf(pc.o)
+	if err != nil {
+		return app.PlaceCheck{}, err
+	}
+	switch err := workspace.CheckPlaces(form, places, pc.o.home, cfgDir, stateDir); {
 	case errors.Is(err, workspace.ErrPlaceMany):
 		return app.PlaceCheck{}, app.ErrRepoPlaceMany
 	case errors.Is(err, workspace.ErrPlaceForm):

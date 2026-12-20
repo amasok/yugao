@@ -8,6 +8,10 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // A diff of the same base and head, read again within a short while, is shown from the
@@ -221,5 +225,119 @@ func TestSweepStaleStores(t *testing.T) {
 		if !exists(t, p) {
 			t.Errorf("%s was swept", filepath.Base(p))
 		}
+	}
+}
+
+// objRepoIn is newObjRepo's repository opened with e (its home and XDG folders).
+func objRepoIn(t *testing.T, vars map[string]string) objRepo {
+	t.Helper()
+	o := newObjRepo(t)
+	repo, err := Open(ctx, env.Map(vars), o.r.Dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	o.repo = repo
+	return o
+}
+
+// #232: the checked copies are made in yugao's cache folder, in a folder of the user's
+// own that no one else can open (not the temporary folder, which TMPDIR may point into a
+// workspace a sandbox writes), and handed out again from there.
+func TestCheckedStoreInPrivateCacheFolder(t *testing.T) {
+	t.Parallel()
+	vars := testenv.Vars(t)
+	o := objRepoIn(t, vars)
+	root := filepath.Join(vars["XDG_CACHE_HOME"], xdg.AppName, storeRootName)
+	gitDir, done, err := o.repo.checkedStore(ctx, o.base, o.head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done()
+	if filepath.Dir(gitDir) != root {
+		t.Errorf("checked copy at %s, want it in %s", gitDir, root)
+	}
+	fi, err := os.Lstat(root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !fi.IsDir() || fi.Mode().Perm() != 0o700 {
+		t.Errorf("%s mode = %v, want a 0700 folder", root, fi.Mode())
+	}
+	again, done2, err := o.repo.checkedStore(ctx, o.base, o.head)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer done2()
+	if again != gitDir {
+		t.Errorf("asked again = %s, want the copy %s handed out again", again, gitDir)
+	}
+}
+
+// #232: with no home folder (the cache folder not known), or a cache folder others can
+// write, or a copies' folder others can open, nothing is kept: each diff checks a copy of
+// its own in the temporary folder, removed when it is through.
+func TestCheckedStoreNotKeptWithoutPrivateFolder(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		set  func(t *testing.T, vars map[string]string)
+	}{
+		{"no home", func(_ *testing.T, vars map[string]string) {
+			delete(vars, "HOME")
+			delete(vars, "XDG_CACHE_HOME")
+		}},
+		{"cache folder writable by others", func(t *testing.T, vars map[string]string) {
+			d := filepath.Join(vars["XDG_CACHE_HOME"], xdg.AppName)
+			if err := os.Mkdir(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(d, 0o777); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"copies' folder open to others", func(t *testing.T, vars map[string]string) {
+			d := filepath.Join(vars["XDG_CACHE_HOME"], xdg.AppName, storeRootName)
+			if err := os.MkdirAll(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Chmod(d, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"copies' folder a link", func(t *testing.T, vars map[string]string) {
+			d := filepath.Join(vars["XDG_CACHE_HOME"], xdg.AppName)
+			if err := os.Mkdir(d, 0o700); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(t.TempDir(), filepath.Join(d, storeRootName)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			vars := testenv.Vars(t)
+			c.set(t, vars)
+			o := objRepoIn(t, vars)
+			first, done, err := o.repo.checkedStore(ctx, o.base, o.head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if filepath.Dir(first) != filepath.Clean(os.TempDir()) {
+				t.Errorf("checked copy at %s, want it in the temporary folder", first)
+			}
+			second, done2, err := o.repo.checkedStore(ctx, o.base, o.head)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if second == first {
+				t.Errorf("the copy %s was handed out again", first)
+			}
+			done()
+			done2()
+			if exists(t, first) || exists(t, second) {
+				t.Error("a one-off copy was left after its diff was through")
+			}
+		})
 	}
 }
