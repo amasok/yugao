@@ -2,13 +2,13 @@ package mcpserver
 
 import (
 	"context"
-	"errors"
 	"sync"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 )
 
 // open_approval_page (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章): the screen of a
@@ -21,7 +21,7 @@ import (
 // allowed (repo). It takes no path, scope or URL.
 type OpenPageInput struct {
 	RepoArg
-	Change string `json:"change" jsonschema:"変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ"`
+	Change string `json:"change" jsonschema:"change_page"`
 }
 
 // OpenPageResult is open_approval_page's result: whether it opened, nothing else.
@@ -33,9 +33,16 @@ type OpenPageResult struct {
 const OpenPageGap = time.Minute
 
 var (
-	errNoOpenPage   = errors.New("このサーバーでは承認の画面を開けません ([web_approval] enabled が無効です)")
-	errOpenPageSoon = errors.New("承認の画面を開くのは 1 分に 1 回までです。少し待ってください")
-	errNotWaiting   = errors.New("その変更は、このリポジトリで承認を待っていません (list_approvals の change_id で、web_path のあるものを渡してください)")
+	tNoOpenPage = i18n.New("このサーバーでは承認の画面を開けません ([web_approval] enabled が無効です)",
+		"This server cannot open approval screens ([web_approval] enabled is off)")
+	tOpenPageSoon = i18n.New("承認の画面を開くのは 1 分に 1 回までです。少し待ってください",
+		"An approval screen can be opened at most once a minute. Wait a little")
+	tNotWaiting = i18n.New("その変更は、このリポジトリで承認を待っていません (list_approvals の change_id で、web_path のあるものを渡してください)",
+		"That change is not waiting for approval in this repository (pass a change_id of list_approvals that has a web_path)")
+
+	errNoOpenPage   = i18n.Errorf(tNoOpenPage)
+	errOpenPageSoon = i18n.Errorf(tOpenPageSoon)
+	errNotWaiting   = i18n.Errorf(tNotWaiting)
 )
 
 // pageGate is the time of the last page opened.
@@ -58,9 +65,7 @@ func (g *pageGate) take(now time.Time) bool {
 func (s *Server) addOpenPage(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "open_approval_page",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-		Description: "利用者のブラウザで、このリポジトリの変更の承認の画面を開くだけ (動いている yugao web に頼む。web を起こさない)。承認はできない: 利用者が画面で押して Touch ID を通す。" +
-			"開いたことを利用者に伝え、承認を待つ (wait_for_review)。URL は返さない。承認を待っている変更 (list_approvals に web_path があるもの) だけ。1 分に 1 回まで。" +
-			"yugao web が動いていなければ、利用者に yugao web を起動してもらう。"},
+		Description: dOpenApprovalPage.F(s.Lang)},
 		false, s.openApprovalPage)
 }
 

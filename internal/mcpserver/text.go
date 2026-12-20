@@ -3,8 +3,7 @@ package mcpserver
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of the other repositories (openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 3 章), in
-// both languages. The server's other errors are still Japanese only (errors.New); only
-// these new ones are pairs. None holds the agent's input or a path.
+// both languages. None holds the agent's input or a path.
 var (
 	tRepoRequired = i18n.New("repo を渡してください (このサーバーはリポジトリの外で起動しています。list_repos で選べます)",
 		"Pass repo (this server runs outside a repository; see list_repos)")

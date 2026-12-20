@@ -25,12 +25,12 @@ import (
 // path or folder.
 type OpenInTUIInput struct {
 	RepoArg
-	Target        string `json:"target,omitempty" jsonschema:"開く先: <owner/name>:<変更の id かブランチ> か <owner/name>#<PR の番号>。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで。approvals とどちらか 1 つ"`
-	Approval      bool   `json:"approval,omitempty" jsonschema:"true: その変更の承認の確認画面を開く (承認はしない。承認するのは利用者)。target とだけ使える"`
-	Approvals     bool   `json:"approvals,omitempty" jsonschema:"true: TUI の 4 承認待ちを開く (target の代わり。リポジトリは選ばない)"`
-	ApprovalsLane string `json:"approvals_lane,omitempty" jsonschema:"approvals のときの 4 承認待ちの絞り (レーン)。省くと起動のレーン (yugao mcp --lane・YUGAO_LANE)、それも無ければ絞りを変えない。approvals とだけ使える"`
-	Lane          string `json:"lane,omitempty" jsonschema:"yugao tui --lane でレーンを付けた TUI に渡す (ほかの TUI にはつながない)。利用者に言われたときだけ渡す。to_pid と一緒には使えない"`
-	ToPID         int    `json:"to_pid,omitempty" jsonschema:"この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない"`
+	Target        string `json:"target,omitempty" jsonschema:"target"`
+	Approval      bool   `json:"approval,omitempty" jsonschema:"approval"`
+	Approvals     bool   `json:"approvals,omitempty" jsonschema:"approvals"`
+	ApprovalsLane string `json:"approvals_lane,omitempty" jsonschema:"approvals_lane"`
+	Lane          string `json:"lane,omitempty" jsonschema:"tui_lane"`
+	ToPID         int    `json:"to_pid,omitempty" jsonschema:"to_pid"`
 }
 
 // TUIOpenRequest is a place given to a running TUI by open_in_tui (Server.OpenInTUI): a
@@ -62,11 +62,7 @@ var (
 func (s *Server) addOpenInTUI(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "open_in_tui",
 		Annotations: &mcp.ToolAnnotations{DestructiveHint: new(false), IdempotentHint: true, OpenWorldHint: new(false)},
-		Description: "利用者の yugao tui に開く先を知らせる。画面は利用者が ctrl+o を押したときだけ移る。承認はできない。" +
-			"このリポジトリの変更か PR だけ (target の owner/name が違えば reason: refused・detail: not_allowed)。" +
-			"approvals: true なら変更の代わりに 4 承認待ちを、approvals_lane (省くと起動のレーン) で絞って開く。store に書かず、書き込みに数えない。" +
-			"答えは yugao tui open --json と同じ形: 届けば delivered: true・state (held など)、届かなければ delivered: false と reason (not_running・not_answering・refused) と detail。" +
-			"届かなくてもエラーにはしない。TUI が動いていなければ、利用者に yugao tui を起動してもらう。"},
+		Description: dOpenInTUI.F(s.Lang)},
 		false, s.openInTUI)
 }
 

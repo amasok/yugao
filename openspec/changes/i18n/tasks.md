@@ -127,9 +127,9 @@
 
 触るファイル: `internal/mcpserver` (`tools.go` (道具の説明と引数の schema の説明)・`server.go` (instructions・Title・結果の文)・`prompt.go`・`diffpage.go`)、`internal/mcpserver/text_*.go` (新)
 
-- [ ] 14.1 道具の説明・instructions・プロンプトの説明・Title・schema の説明を組にし、`s.Lang` (起こしたときの言語) で作る。英語の文を書く。結果の文も `s.Lang`
-- [ ] 14.2 テスト: 英語で起こすと説明・instructions・結果に日本語の文字がない。日本語で起こすと説明は今と同じ。道具の名前と schema のキーは両方で同じ
-- [ ] 14.3 archtest の表に `internal/mcpserver` を足す
+- [x] 14.1 道具の説明・instructions・プロンプトの説明・Title・schema の説明を組にし、`s.Lang` (起こしたときの言語) で作る。英語の文を書く。結果の文も `s.Lang`
+- [x] 14.2 テスト: 英語で起こすと説明・instructions・結果に日本語の文字がない。日本語で起こすと説明は今と同じ。道具の名前と schema のキーは両方で同じ
+- [x] 14.3 archtest の表に `internal/mcpserver` を足す
 
 ## 15. Web の承認
 
