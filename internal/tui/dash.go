@@ -543,7 +543,7 @@ func (c *CrossModel) dashHeader(w int) string {
 	case c.othBusy:
 		right = tDashGHBusy.In(c.lang)
 	case c.others != nil:
-		right = tDashGHAgo.F(c.lang, ago(c.opt.Now(), c.others.ReadAt))
+		right = tDashGHAgo.F(c.lang, ago(c.lang, c.opt.Now(), c.others.ReadAt))
 	}
 	title := tDashTitle.In(c.lang)
 	if c.dash != nil && c.dash.oneRepo() != "" {
@@ -773,7 +773,7 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	if m := c.dashMark(r); m != "" {
 		local = m
 	}
-	return s + fit(ago(now, r.Updated), k.when) + " " + fit(dashCI(r.Checks), k.ci) + " " +
+	return s + fit(ago(c.lang, now, r.Updated), k.when) + " " + fit(dashCI(r.Checks), k.ci) + " " +
 		fit(talk, k.talk) + " " + fit(local, k.local)
 }
 
@@ -815,7 +815,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Author != "" {
 		meta = append(meta, oneLine(r.Author))
 	}
-	if a := ago(now, r.Updated); a != "" {
+	if a := ago(c.lang, now, r.Updated); a != "" {
 		meta = append(meta, a)
 	}
 	if ci := dashCI(r.Checks); ci != "" {

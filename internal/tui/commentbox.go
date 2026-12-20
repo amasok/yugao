@@ -105,7 +105,7 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 	}
 	// The draft to GitHub (a line draft of the review of another person's pull request,
 	// written by the agent or the user): shown as not sent (#81). S sends it.
-	if head := ghDraftHead(th); head != "" {
+	if head := ghDraftHead(m.lang, th); head != "" {
 		r := ghDraft(th)
 		out = append(out, commentBlock{head: head, tone: toneDraft, body: func(indent string, width int) []string {
 			var b []string
@@ -114,7 +114,7 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 			}
 			b = append(b, mdLines(m, r.Body, indent, width, m.raw)...)
 			if th.Draft() != nil {
-				b = append(b, stDim.Render(cut(indent+"(S のレビューの確認の画面で、送るに入れて送ります)", width)))
+				b = append(b, stDim.Render(cut(indent+tBoxSendWithS.In(m.lang), width)))
 			}
 			return b
 		}})
@@ -125,7 +125,7 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 // commentCount is how many blocks commentBlocks gives for th.
 func commentCount(th readmodel.Thread) int {
 	n := len(th.Comments)
-	if ghDraftHead(th) != "" {
+	if ghDraft(th) != nil { // (ghDraftHead is not "")
 		n++
 	}
 	return n
@@ -161,7 +161,7 @@ func tabCommentCount(th readmodel.Thread) int {
 			return n
 		}
 	}
-	if r := ghDraft(th); r != nil && ghDraftHead(th) != "" {
+	if r := ghDraft(th); r != nil {
 		add(len(r.Body))
 	}
 	return n
@@ -209,7 +209,7 @@ func (m *Model) drawBox(b commentBlock, w int, selected bool) []string {
 // author column, their part (you, the pull request's author, a bot), the round, and how long
 // ago with the time.
 func (m *Model) boxHead(c readmodel.Comment) string {
-	s := who(c)
+	s := who(m.lang, c)
 	if c.AuthorKind == "github" {
 		s = gl().Other + " @" + oneLine(strings.TrimPrefix(c.Author.String(), "github:"))
 	}
@@ -217,13 +217,13 @@ func (m *Model) boxHead(c readmodel.Comment) string {
 		s += " (" + r + ")"
 	}
 	if c.Round != nil {
-		s += " ・ " + tBoxRound.F(m.lang, *c.Round)
+		s += tSep.In(m.lang) + tBoxRound.F(m.lang, *c.Round)
 	}
 	if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
-		s += " ・ " + ago(m.opt.Now(), t) + " " + t.Local().Format("2006-01-02 15:04")
+		s += tSep.In(m.lang) + ago(m.lang, m.opt.Now(), t) + " " + t.Local().Format("2006-01-02 15:04")
 	}
 	if c.GitHub != nil && c.GitHub.Edited {
-		s += " ・ " + tBoxEdited.In(m.lang)
+		s += tSep.In(m.lang) + tBoxEdited.In(m.lang)
 	}
 	return s
 }

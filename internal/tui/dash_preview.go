@@ -120,7 +120,7 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 		head += " #" + itoa(r.Number)
 	}
 	if r.Author != "" {
-		head += " ・ " + oneLine(r.Author)
+		head += tSep.In(l) + oneLine(r.Author)
 	}
 	out = append(out, " "+cut(head, w-1))
 	out = append(out, c.dashRequestLines(r, w, now)...)
@@ -143,7 +143,7 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 			line(tDashPrevBranch.F(l, oneLine(r.Head)))
 		}
 		var when []string
-		if a := ago(now, r.Updated); a != "" {
+		if a := ago(c.lang, now, r.Updated); a != "" {
 			when = append(when, tDashPrevWhen.F(l, a))
 		}
 		if m := dashCI(r.Checks); m != "" {
@@ -153,7 +153,7 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 			when = append(when, tDashGHDraft.In(l))
 		}
 		if len(when) > 0 {
-			line(strings.Join(when, " ・ "))
+			line(strings.Join(when, tSep.In(l)))
 		}
 		out = append(out, "")
 		switch {

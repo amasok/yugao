@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -343,10 +344,10 @@ func ghLogin(c readmodel.Comment) string {
 }
 
 // ghWhere is a GitHub thread's place: "map.go:42", "map.go" (on the file), "会話".
-func ghWhere(th readmodel.Thread) string {
+func ghWhere(l i18n.Lang, th readmodel.Thread) string {
 	switch {
 	case th.GitHub == nil:
-		return where(th)
+		return where(l, th)
 	case th.GitHub.Subject == string(review.SubjectConversation):
 		return "会話"
 	case th.Anchor == nil:
@@ -359,14 +360,14 @@ func ghWhere(th readmodel.Thread) string {
 		}
 		return p
 	}
-	return where(th)
+	return where(l, th)
 }
 
 // ghState is a GitHub thread's state in words.
-func ghStateWord(th readmodel.Thread) string {
+func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 	g := th.GitHub
 	if g == nil {
-		return threadState(th)
+		return threadState(l, th)
 	}
 	var parts []string
 	switch {
@@ -412,7 +413,7 @@ func ghMark(th readmodel.Thread) string {
 }
 
 // ghThreadLine is one GitHub thread in the overview's list.
-func ghThreadLine(th readmodel.Thread, w int) string {
+func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	login := ""
 	if len(th.Comments) > 0 {
 		login = ghLogin(th.Comments[0])
@@ -420,9 +421,9 @@ func ghThreadLine(th readmodel.Thread, w int) string {
 			login += " (bot)"
 		}
 	}
-	line := "   " + ghMark(th) + " " + fit(ghWhere(th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
+	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
 		" "
-	for _, s := range []string{ghResponseWords(th), ghStateWord(th)} {
+	for _, s := range []string{ghResponseWords(th), ghStateWord(l, th)} {
 		if s != "" {
 			line += " " + s + " ・"
 		}
@@ -604,7 +605,7 @@ func (m *Model) ghLines(w int) []string {
 	m.gh.init()
 	title := "GitHub"
 	if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-		title += " " + gl().Rule + " 取り込んだ " + ago(now, ov.PR.SyncedAt)
+		title += " " + gl().Rule + " 取り込んだ " + ago(m.lang, now, ov.PR.SyncedAt)
 	}
 	if m.gh.syncing[ov.ID] {
 		title += " " + gl().Rule + " 取り込み中" + gl().Ellipsis
@@ -620,7 +621,7 @@ func (m *Model) ghLines(w int) []string {
 	if f, ok := m.gh.fail[ov.ID]; ok {
 		s := "   取り込めませんでした"
 		if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-			s += " (前回 " + ago(now, ov.PR.SyncedAt) + ")"
+			s += " (前回 " + ago(m.lang, now, ov.PR.SyncedAt) + ")"
 		}
 		body = append(body, stErr.Render(cut(s+": "+f.text, w)))
 	}
@@ -685,7 +686,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 	body = append(body, rule("GitHub のスレッド (未対応 "+itoa(needs)+" / 送る "+itoa(picked)+" / 対応済み "+itoa(addressed)+
 		" / 渡さない "+itoa(held)+" / 新 "+itoa(newN)+" / 解決 "+itoa(resolved)+")", w))
 	for i, th := range gh {
-		line := cut(ghThreadLine(th, w), w)
+		line := cut(ghThreadLine(m.lang, th, w), w)
 		if i == sel {
 			o.selLine = len(body)
 			line = selLine(line, w, true)
@@ -704,7 +705,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 	}
 	body = append(body, rule("ローカルのスレッド (未解決 "+itoa(unresolved)+")", w))
 	for i, th := range local {
-		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(th), w)
+		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w)
 		if len(gh)+i == sel {
 			o.selLine = len(body)
 			line = selLine(line, w, true)

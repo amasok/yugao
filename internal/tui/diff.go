@@ -185,7 +185,7 @@ func (d *diffState) build(m *Model) {
 			// Another file: a range on the file before means nothing here.
 			if d.anchor >= 0 {
 				d.anchor = -1
-				m.setStatus("差分が変わったので、範囲をやめました")
+				m.setStatus(tDiffRangeDropped.In(m.lang))
 			}
 			return
 		}
@@ -200,7 +200,7 @@ func (d *diffState) build(m *Model) {
 		if i := d.find(anc); sameDiff && i >= 0 {
 			d.anchor = i
 		} else {
-			m.setStatus("差分が変わったので、範囲をやめました")
+			m.setStatus(tDiffRangeDropped.In(m.lang))
 		}
 	}()
 	d.rows = nil
@@ -222,13 +222,13 @@ func (d *diffState) build(m *Model) {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
 		th := m.findThread(m.dview.rng.thread)
 		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
-		text := "修正コミット " + shortOID(sd.HeadOID) + " " + m.commitSubject(sd.HeadOID)
+		text := tDiffFixOne.F(m.lang, shortOID(sd.HeadOID), m.commitSubject(sd.HeadOID))
 		switch {
 		case th != nil && theirsThread(*th):
 			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
-			text = "スレッドを立てた " + shortOID(sd.BaseOID) + " から今の head " + shortOID(sd.HeadOID) + " まで (このファイルだけ)"
+			text = tDiffSinceThread.F(m.lang, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
 		case n > 1:
-			text = "修正コミット " + itoa(n) + " 個 " + shortOID(sd.BaseOID) + own("…") + shortOID(sd.HeadOID) + " (最初の親から最後まで)"
+			text = tDiffFixMany.F(m.lang, n, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
 		}
 		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
@@ -238,14 +238,14 @@ func (d *diffState) build(m *Model) {
 	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
 	// that has that text written in it is not warned of.
 	if f.Marked {
-		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)"})
+		rows = append(rows, row{kind: rowInfo, warn: true, text: tDiffMarked.In(m.lang)})
 	}
 	if f.OldPath != "" {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
 	if f.Binary {
-		rows = append(rows, row{kind: rowInfo, text: "バイナリ"})
-		d.rows = append(rows, groupRows(m.lang, "このファイルのスレッド", ths, w)...)
+		rows = append(rows, row{kind: rowInfo, text: tBinary.In(m.lang)})
+		d.rows = append(rows, groupRows(m.lang, tGroupFile, ths, w)...)
 		return
 	}
 	n := 0
@@ -253,8 +253,8 @@ func (d *diffState) build(m *Model) {
 		n += len(h.Lines)
 	}
 	if n > largeLines && !d.open[m.rowsKey(f)] {
-		rows = append(rows, row{kind: rowLarge, warn: true, text: "大きいので畳んだ (" + itoa(n) + " 行。enter で開く)"})
-		d.rows = append(rows, groupRows(m.lang, "このファイルのスレッド", ths, w)...)
+		rows = append(rows, row{kind: rowLarge, warn: true, text: tDiffLarge.F(m.lang, n)})
+		d.rows = append(rows, groupRows(m.lang, tGroupFile, ths, w)...)
 		return
 	}
 
@@ -302,17 +302,17 @@ func (d *diffState) build(m *Model) {
 			lost = append(lost, th)
 		}
 	}
-	rows = append(rows, groupRows(m.lang, "outdated のスレッド", outdated, w)...)
-	rows = append(rows, groupRows(m.lang, "差分の中にない行のスレッド", lost, w)...)
+	rows = append(rows, groupRows(m.lang, tGroupOutdated, outdated, w)...)
+	rows = append(rows, groupRows(m.lang, tGroupLost, lost, w)...)
 	d.rows = append(rows, body...)
 }
 
 // groupRows is a title and ths folded to one row each.
-func groupRows(l i18n.Lang, title string, ths []readmodel.Thread, w int) []row {
+func groupRows(l i18n.Lang, title i18n.Text, ths []readmodel.Thread, w int) []row {
 	if len(ths) == 0 {
 		return nil
 	}
-	rows := []row{{kind: rowInfo, text: title + " (" + itoa(len(ths)) + ")"}}
+	rows := []row{{kind: rowInfo, text: title.F(l, len(ths))}}
 	for _, th := range ths {
 		rows = append(rows, threadRows(l, th, true, w)...)
 	}
@@ -326,21 +326,21 @@ func groupRows(l i18n.Lang, title string, ths []readmodel.Thread, w int) []row {
 // thread and its state (threadHead).
 func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	right := threadHead(l, th)
-	draft := ghDraftHead(th)
+	draft := ghDraftHead(l, th)
 	add := func(rows []row, shape lineShape, head bool, text string) []row {
 		return append(rows, row{kind: rowThread, thread: th.ID, head: head, shape: shape, text: text})
 	}
 	if fold || (len(th.Comments) == 0 && draft == "") {
 		shape := threadShape(th)
 		bar := threadIndent + shape.bar()
-		text := bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + "  (" + itoa(len(th.Comments)) + " 件)"
+		what := tFoldCount.N(l, len(th.Comments), len(th.Comments))
 		if onlyGHDraft(th) {
-			what := "  (下書き・未送信)"
+			what = tFoldUnsent.In(l)
 			if th.Lost() != nil {
-				what = "  (下書き・届いていません)"
+				what = tFoldLost.In(l)
 			}
-			text = bar + threadMark(th) + " " + where(th) + "  " + firstLine(th) + what
 		}
+		text := bar + threadMark(th) + " " + where(l, th) + "  " + firstLine(th) + what
 		return add(nil, shape, true, spread(cut(text, w-cellWidth(right)-2), right, w-1))
 	}
 	var rows []row
@@ -350,12 +350,12 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 			shape = shapeDraft
 		}
 		bar := threadIndent + shape.bar()
-		head := bar + who(c)
+		head := bar + who(l, c)
 		if c.Round != nil {
-			head += " (ラウンド " + itoa(*c.Round) + ")"
+			head += tRoundParen.F(l, *c.Round)
 		}
 		if c.Draft {
-			head += " ・ " + tUnsent.In(l)
+			head += tSep.In(l) + tUnsent.In(l)
 		}
 		if i == 0 {
 			head = spread(head, right, w-1)
@@ -388,7 +388,7 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 		}
 	}
 	for _, fc := range th.FixCommits {
-		rows = add(rows, shapeSent, false, threadIndent+shapeSent.bar()+fixLine(fc)+"  (F で差分)")
+		rows = add(rows, shapeSent, false, threadIndent+shapeSent.bar()+fixLine(l, fc)+tFixLineKey.In(l))
 	}
 	return rows
 }
@@ -412,16 +412,16 @@ func (m *Model) diffKeysBase() string {
 		files = tTreeKeyHint.In(m.lang)
 	}
 	if m.dview.rng.mode == app.RangeThread {
-		return "j/k 行  n/N ファイル  " + files + "  R 全体に  esc 戻る"
+		return tDiffKeysFix.F(m.lang, files)
 	}
-	keys := "j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  " + files + "  z スレッドを畳む"
+	keys := tDiffKeys.F(m.lang, files)
 	if m.dview.fromSend != nil {
-		keys = "H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド"
+		keys = tDiffKeysSend.In(m.lang)
 	}
 	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
-		keys += "  p プレビュー"
+		keys += "  " + tDiffKeyPreview.In(m.lang)
 	}
-	return keys + "  q 戻る"
+	return keys + "  " + tKeyBack.In(m.lang)
 }
 
 // title is the change's branches and the range, with the file and its number when there
@@ -443,19 +443,19 @@ func (d *diffView) title(m *Model) string {
 
 func (d *diffView) lines(m *Model, w, room int) []string {
 	if m.diffFile() == nil {
-		msg := own(" 差分を読み込み中…")
+		msg := tDiffLoading.In(m.lang)
 		sd := m.shown()
 		switch {
 		case m.gitErr != "":
-			msg = " git を読めません: " + m.gitErr
+			msg = tOvGitErr.F(m.lang, m.gitErr)
 		case m.inRange() && d.rng.err != "":
-			msg = " 差分を読めません: " + d.rng.err
+			msg = tDiffReadErr.F(m.lang, d.rng.err)
 		case sd != nil && sd.Note != "":
 			msg = " " + sd.Note.String()
 		case sd != nil && d.rng.mode == app.RangeSinceReview:
-			msg = " 前回から変わったところはありません (R で全体に)"
+			msg = tDiffNoChangeSince.In(m.lang)
 		case sd != nil:
-			msg = " 差分がありません"
+			msg = tDiffEmpty.In(m.lang)
 		}
 		d.noteTree(m.treeWidth(w))
 		return m.diffPanels([]string{msg}, w, room)
@@ -656,10 +656,10 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return m.showFixes(d.rows[d.cursor].thread, false)
 		}
 		if d.rng.mode == app.RangeThread {
-			m.setStatus("修正コミットの差分を出しています (esc で戻る)")
+			m.setStatus(tDiffShowingFixes.In(m.lang))
 			return nil
 		}
-		m.setStatus("スレッドの上で F を押してください")
+		m.setStatus(tDiffFOnThread.In(m.lang))
 	case "j", "down":
 		d.cursor = d.moveTo(1)
 	case "k", "up":
@@ -683,7 +683,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		next := d.file + step
 		if next < 0 || next >= len(sd.Files) {
-			m.setStatus("これ以上ファイルはありません")
+			m.setStatus(tDiffNoMoreFiles.In(m.lang))
 			return nil
 		}
 		m.gotoFile(next)
@@ -703,7 +703,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tSendNoMore.In(m.lang))
 			return nil
 		}
-		m.setStatus("この先にスレッドはありません")
+		m.setStatus(tDiffNoMoreThreads.In(m.lang))
 	case "z":
 		d.fold = !d.fold
 		d.anchor = -1
@@ -742,14 +742,14 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		if d.rng.mode == app.RangeThread {
-			m.setStatus("修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)")
+			m.setStatus(tDiffNoCommentFix.In(m.lang))
 			return nil
 		}
 		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowLine {
 			d.anchor = d.cursor
-			m.setStatus("範囲: j/k で広げて c でコメント (同じ hunk の中だけ)。esc でやめる")
+			m.setStatus(tDiffRangeStarted.In(m.lang))
 		} else {
-			m.setStatus("差分の行の上で V を押してください")
+			m.setStatus(tDiffVOnLine.In(m.lang))
 		}
 	case "c":
 		// A pull request's line comment is a draft (design-send.md 1.2): another person's
@@ -795,13 +795,13 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	d := m.dview
 	f := m.diffFile()
 	if f == nil || d.cursor >= len(d.rows) || d.rows[d.cursor].kind != rowLine {
-		return "", "", 0, 0, "差分の行の上で c を押してください (全体のコメントは C)"
+		return "", "", 0, 0, tDiffCOnLine.In(m.lang)
 	}
 	if f.PathAltered {
-		return "", "", 0, 0, "このファイル名にはコメントを付けられません"
+		return "", "", 0, 0, tDiffNoCommentName.In(m.lang)
 	}
 	if m.dview.rng.mode == app.RangeThread {
-		return "", "", 0, 0, "修正コミットの差分にはコメントを付けられません (esc で戻ってから付けてください)"
+		return "", "", 0, 0, tDiffNoCommentFix.In(m.lang)
 	}
 	side, start, line = m.pickLines()
 	left := side == "LEFT"
@@ -809,10 +809,10 @@ func (m *Model) lineTarget() (path, side string, start, line int, err string) {
 	// the change's diff (base…head), so the lines must be in one of its hunks too.
 	if m.sinceNarrowed() {
 		if left {
-			return "", "", 0, 0, "前回からの範囲では、消した行にはコメントを付けられません (R で全体に)"
+			return "", "", 0, 0, tDiffNoCommentRemoved.In(m.lang)
 		}
 		if !m.inWholeDiff(f.Path, start, line) {
-			return "", "", 0, 0, "この行は変更全体の差分の中にないので、コメントを付けられません (R で全体に)"
+			return "", "", 0, 0, tDiffNoCommentOutside.In(m.lang)
 		}
 	}
 	return f.Path.String(), side, start, line, "" // the comment's path, for the use case
@@ -890,19 +890,19 @@ type filesView struct {
 func (*filesView) title(m *Model) string {
 	sd := m.shown()
 	if sd == nil {
-		return "ファイル"
+		return tFilesTitle.In(m.lang)
 	}
-	return "ファイル (" + itoa(len(sd.Files)) + ")"
+	return tTreeTitle.F(m.lang, len(sd.Files))
 }
 
-func (*filesView) keys(*Model) string { return "j/k 動く  enter そのファイルへ  q 戻る" }
+func (*filesView) keys(m *Model) string { return tFilesKeys.In(m.lang) }
 
 func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 
 func (fv *filesView) lines(m *Model, w, room int) []string {
 	sd := m.shown()
 	if sd == nil {
-		return []string{own(" 読み込み中…")}
+		return []string{tListLoading.In(m.lang)}
 	}
 	// On a screen with room, a file takes 2 lines (#206): its letter and path (from where
 	// it was moved), then dim its counts and its unresolved threads.
@@ -920,11 +920,11 @@ func (fv *filesView) lines(m *Model, w, room int) []string {
 		}
 		stats := "+" + itoa(add) + " -" + itoa(del)
 		if f.Binary {
-			stats = "バイナリ"
+			stats = tBinary.In(m.lang)
 		}
 		unresolved := ""
 		if n := m.unresolvedIn(f.Path); n > 0 {
-			unresolved = "未解決 " + itoa(n)
+			unresolved = tListUnresolved.F(m.lang, n)
 		}
 		p := oneLine(f.Path)
 		if f.OldPath != "" {

@@ -7,6 +7,7 @@ import (
 
 	"charm.land/lipgloss/v2"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -147,22 +148,22 @@ func wrap[S ~string](text S, indent string, w int) []string {
 }
 
 // ago is how long ago t was, in words.
-func ago(now, t time.Time) string {
+func ago(l i18n.Lang, now, t time.Time) string {
 	if t.IsZero() {
 		return ""
 	}
 	d := now.Sub(t)
 	switch {
 	case d < time.Minute:
-		return "たった今"
+		return tAgoNow.In(l)
 	case d < time.Hour:
-		return itoa(int(d/time.Minute)) + " 分前"
+		return tAgoMinutes.F(l, int(d/time.Minute))
 	case d < 24*time.Hour:
-		return itoa(int(d/time.Hour)) + " 時間前"
+		return tAgoHours.F(l, int(d/time.Hour))
 	case d < 48*time.Hour:
-		return "昨日"
+		return tAgoYesterday.In(l)
 	}
-	return itoa(int(d/(24*time.Hour))) + " 日前"
+	return tAgoDays.F(l, int(d/(24*time.Hour)))
 }
 
 // short is an id as the screens show it: the prefix and the last 6 characters, which the
@@ -184,13 +185,13 @@ func shortOID(oid string) string {
 
 // who is the mark and name of a comment's writer, drawn from its author column and
 // never from its body (ADR 0101): "● あなた", "◆ agent:mcp:claude-code".
-func who(c readmodel.Comment) string {
+func who(l i18n.Lang, c readmodel.Comment) string {
 	if c.Draft {
-		return "✎ あなた (下書き)"
+		return "✎ " + tWhoYouDraft.In(l)
 	}
 	switch c.AuthorKind {
 	case "user":
-		return gl().New + " あなた"
+		return gl().New + " " + tWhoYou.In(l)
 	case "agent":
 		return gl().Agent + " " + oneLine(c.Author)
 	case "github":
@@ -200,31 +201,31 @@ func who(c readmodel.Comment) string {
 }
 
 // whoMade is who started a change.
-func whoMade(it readmodel.BoardItem) string {
+func whoMade(l i18n.Lang, it readmodel.BoardItem) string {
 	switch it.CreatedByKind {
 	case "user":
-		return gl().New + " あなたが始めた"
+		return gl().New + " " + tYouStarted.In(l)
 	case "agent":
-		return gl().Agent + " " + oneLine(it.CreatedBy) + " が始めた"
+		return gl().Agent + " " + tStartedBy.F(l, oneLine(it.CreatedBy))
 	}
-	return "? " + oneLine(it.CreatedBy) + " が始めた"
+	return "? " + tStartedBy.F(l, oneLine(it.CreatedBy))
 }
 
 // stateWord is a thread's state in words.
-func stateWord(th readmodel.Thread) string {
+func stateWord(l i18n.Lang, th readmodel.Thread) string {
 	if onlyGHDraft(th) && th.Lost() != nil {
-		return "(届いていません)"
+		return tStateLost.In(l)
 	}
 	if onlyDrafts(th) || onlyGHDraft(th) {
-		return "(下書き)"
+		return tStateDraft.In(l)
 	}
 	switch th.State {
 	case "open":
-		return "未対応"
+		return tStateOpen.In(l)
 	case "addressed":
-		return "対応済み"
+		return tStateAddressed.In(l)
 	case "resolved":
-		return "解決"
+		return tStateResolved.In(l)
 	}
 	return th.State
 }
@@ -235,23 +236,23 @@ func isOutdated(th readmodel.Thread) bool {
 }
 
 // threadState is a thread's state in words, marked when it is outdated.
-func threadState(th readmodel.Thread) string {
+func threadState(l i18n.Lang, th readmodel.Thread) string {
 	if isOutdated(th) {
-		return "outdated ・ " + stateWord(th)
+		return tStateOutdated.F(l, stateWord(l, th))
 	}
-	return stateWord(th)
+	return stateWord(l, th)
 }
 
 // fixLine is a fix commit in words.
-func fixLine(fc readmodel.FixCommit) string {
-	s := "修正コミット: " + shortOID(fc.OID)
+func fixLine(l i18n.Lang, fc readmodel.FixCommit) string {
+	s := shortOID(fc.OID)
 	if fc.Subject != "" {
 		s += " " + oneLine(fc.Subject)
 	}
 	if fc.Lost {
-		s += " (見つからない)"
+		return tFixLineLost.F(l, s)
 	}
-	return s
+	return tFixLine.F(l, s)
 }
 
 // threadMark is the mark of a thread in a list.
@@ -287,10 +288,10 @@ func hasDraft(th readmodel.Thread) bool {
 
 // where is a thread's place in words: "map.go:42", "map.go:40-42", "map.go:7 (LEFT)" (the
 // old side is told, #42), "全体".
-func where(th readmodel.Thread) string {
+func where(l i18n.Lang, th readmodel.Thread) string {
 	a := th.Anchor
 	if a == nil {
-		return "全体"
+		return tWhereWhole.In(l)
 	}
 	p, start, line := oneLine(a.Path), a.StartLine, a.Line
 	if a.Current != nil {
@@ -345,28 +346,27 @@ func onlyGHDraft(th readmodel.Thread) bool {
 
 // ghDraftHead is the heading of th's draft to GitHub, marked as not sent, with who wrote
 // it (from the store's column, never from the body); "" when there is none (#81).
-func ghDraftHead(th readmodel.Thread) string {
-	what := "返信の下書き"
+func ghDraftHead(l i18n.Lang, th readmodel.Thread) string {
+	what := tDraftReply.In(l)
 	if !th.IsGitHub() {
-		what = "行のコメントの下書き"
+		what = tDraftLine.In(l)
 	}
 	if r := th.Draft(); r != nil {
-		mark := gl().New + " あなた"
+		mark := gl().New + " " + tWhoYou.In(l)
 		if r.AuthorKind == "agent" {
 			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
-		s := "✎ " + mark + " " + gl().Rule + " " + what + " (未送信)"
 		if r.Picked {
-			s += " ・ 送るに入れた"
+			return "✎ " + mark + " " + gl().Rule + " " + tDraftUnsentPicked.F(l, what)
 		}
-		return s
+		return "✎ " + mark + " " + gl().Rule + " " + tDraftUnsent.F(l, what)
 	}
 	// The words that matter first: the right of the row (id and state) may cut the rest.
 	if th.Stacked() != nil {
-		return "✎ " + what + " (未提出。GitHub の下書きのレビューに積んだ)"
+		return "✎ " + tDraftStacked.F(l, what)
 	}
 	if th.Lost() != nil {
-		return "! " + what + " (届いていません。GitHub の下書きのレビューから消えました)"
+		return "! " + tDraftGone.F(l, what)
 	}
 	return ""
 }

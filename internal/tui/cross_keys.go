@@ -40,7 +40,7 @@ func (c *CrossModel) key(k tea.KeyPressMsg) tea.Cmd {
 		if f := cf.keys[s]; f != nil {
 			return f()
 		}
-		c.setStatus("やめました")
+		c.setStatus(tCancelled.In(c.lang))
 		return nil
 	}
 	if c.help {
@@ -166,11 +166,12 @@ func (c *CrossModel) clamp() {
 func (c *CrossModel) askUnregister(key string) tea.Cmd {
 	n := c.repoLabel(key, "")
 	cross, gen := c.opt.Cross, c.gen
-	c.confirm = &confirmState{text: n + " の登録を外しますか (データは消えません) y/n", yes: func() tea.Cmd {
+	done := tCrossUnregistered.F(c.lang, n)
+	c.confirm = &confirmState{text: tCrossAskUnregister.F(c.lang, n), yes: func() tea.Cmd {
 		ctx := c.ctx
 		return func() tea.Msg {
 			err := cross.Unregister(ctx, me, key)
-			return crossWriteMsg{gen: gen, status: n + " の登録を外しました", err: err, gone: key}
+			return crossWriteMsg{gen: gen, status: done, err: err, gone: key}
 		}
 	}}
 	return nil
@@ -220,7 +221,7 @@ func (c *CrossModel) enterItem(it crossItem) tea.Cmd {
 			}
 		}
 		if expect == "" {
-			c.status, c.isErr = name+" の GitHub のリポジトリが分かりません", true
+			c.status, c.isErr = tCrossNoGitHub.F(c.lang, name), true
 			return nil
 		}
 		if have && cr.Status == readmodel.CrossMissing && c.opt.Repos != nil {
@@ -282,7 +283,7 @@ func (c *CrossModel) theirsOf(key string, number int) string {
 // (design.md 8.5).
 func (c *CrossModel) migPeek(key string) tea.Cmd {
 	if c.peeking[key] {
-		c.setStatus(c.repoLabel(key, "") + " を読んでいます")
+		c.setStatus(tCrossReading.F(c.lang, c.repoLabel(key, "")))
 		return nil
 	}
 	c.peeking[key] = true
@@ -328,12 +329,12 @@ func (c *CrossModel) backOut() tea.Cmd {
 		return c.leave()
 	}
 	if in.sendingNow() {
-		in.setStatus("送っています。終わってから戻れます")
+		in.setStatus(tCrossLeaveSending.In(c.lang))
 		return nil
 	}
 	if in.syncingNow() || in.inflight > 0 {
 		c.leaving = true
-		in.setStatus("取り込み・書き込みが終わるのを待っています")
+		in.setStatus(tCrossLeaveWait.In(c.lang))
 		return nil
 	}
 	return c.leave()

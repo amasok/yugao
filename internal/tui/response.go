@@ -437,7 +437,7 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 		s = "PR #" + itoa(m.ov.PRNumber) + " "
 	}
 	if gh, _ := ghComments(th); len(gh) > 0 {
-		s += who(gh[0]) + " ・ "
+		s += who(m.lang, gh[0]) + " ・ "
 	}
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
 		s += "会話"
@@ -549,7 +549,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	// Each comment in a frame as on the comments' tab and the thread screen (#204, #206):
 	// its heading (who, their kind, the comment's kind, how long ago, new) in the top border.
 	for _, c := range gh {
-		h := who(c)
+		h := who(m.lang, c)
 		if c.New {
 			h = "新 ・ " + h // first, so that a narrow frame does not cut it off
 		}
@@ -560,7 +560,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 			h += " ・ " + k
 		}
 		if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
-			h += " ・ " + ago(m.opt.Now(), t)
+			h += " ・ " + ago(m.lang, m.opt.Now(), t)
 		}
 		out = append(out, m.blockLines(commentBlock{head: h, tone: m.boxTone(c), body: func(indent string, width int) []string {
 			var b []string

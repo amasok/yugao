@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -24,7 +25,7 @@ func TestAttackWhereSides(t *testing.T) {
 		{readmodel.Anchor{Path: "b.go", Side: "LEFT", StartLine: 5, Line: 5}, "b.go:5 (LEFT)"},
 	} {
 		a := tc.a
-		if got := where(readmodel.Thread{Anchor: &a}); got != tc.want {
+		if got := where(i18n.Ja, readmodel.Thread{Anchor: &a}); got != tc.want {
 			t.Errorf("where(%+v) = %q, want %q", tc.a, got, tc.want)
 		}
 	}

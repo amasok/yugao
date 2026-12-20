@@ -995,9 +995,9 @@ func (c *CrossModel) enter(req enterReq) tea.Cmd {
 	c.migrating = req.migrate
 	label := c.repoLabel(req.name, "")
 	if req.migrate {
-		c.opening = label + own(" を移しています…")
+		c.opening = tCrossMigrating.F(c.lang, label)
 	} else {
-		c.opening = label + own(" を開いています…")
+		c.opening = tCrossOpening.F(c.lang, label)
 	}
 	if !c.idle() {
 		c.waitIn = &req
@@ -1013,7 +1013,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 		if start == nil {
 			c.opening = ""
 			c.resumeBG()
-			c.setStatus("PR 予定からは始められません")
+			c.setStatus(tCrossNoPlanned.In(c.lang))
 			return nil
 		}
 		row, create := *req.plan, req.create
@@ -1069,7 +1069,7 @@ func (c *CrossModel) doEnter(req enterReq) tea.Cmd {
 	if enter == nil {
 		c.opening = ""
 		c.resumeBG()
-		c.setStatus("リポジトリの画面に入れません")
+		c.setStatus(tCrossNoEnter.In(c.lang))
 		return nil
 	}
 	return func() tea.Msg {
