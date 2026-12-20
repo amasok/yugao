@@ -55,7 +55,11 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 	if repo.CommonDir().String() != loc.Common.String() {
 		return nil, ErrOtherCommonDir
 	}
-	reg := registeredRepo{common: repo.CommonDir(), top: loc.Top, reg: o.registry(), env: o.env}
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
+	reg := registeredRepo{common: repo.CommonDir(), top: loc.Top, reg: registry, env: o.env}
 	return RepoApproval(repo, o.env, o.home, reg), nil
 }
 
@@ -146,7 +150,11 @@ func openRepoApprovalList(ctx context.Context, o options, folder string) (*app.A
 	if err := checkOwnTree(ctx, o.env, folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
+	return RepoApprovalList(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: registry, env: o.env})), nil
 }
 
 // openRepoEvents is the events of the repository folder is in (the part of events.go's
@@ -162,7 +170,11 @@ func openRepoEvents(ctx context.Context, o options, folder string) (*app.Events,
 	if err := checkOwnTree(ctx, o.env, folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	return RepoEvents(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env})), nil
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
+	return RepoEvents(loc.Common, repoScope(registeredRepo{common: loc.Common, top: loc.Top, reg: registry, env: o.env})), nil
 }
 
 // webScope is the owner/name a group's items are opened at in the cross-repo web (#213,

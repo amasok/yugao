@@ -59,12 +59,19 @@ func OpenCross(ctx context.Context, folder string, opts ...Option) (*CrossServic
 // openCross is OpenCross, with the repository the TUI started in when here is not nil:
 // found in the registration as its key, or by its temporary entry (here.go).
 func openCross(folder string, o options, here *Services) (*CrossServices, error) {
-	cfg := o.configDir()
+	cfg, err := o.configDir()
+	if err != nil {
+		return nil, err
+	}
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
 	f, err := workspace.New(cfg, folder)
 	if err != nil {
 		return nil, err
 	}
-	book := workspace.NewBook(o.registry(), f)
+	book := workspace.NewBook(registry, f)
 	var h *hereEntry
 	if here != nil {
 		if h, err = findHere(book, here.common); err != nil {

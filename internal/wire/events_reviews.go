@@ -23,7 +23,11 @@ func OpenEventsReviews(ctx context.Context, dir string, interval time.Duration, 
 		return nil, err
 	}
 	if place.Cross {
-		book := workspace.NewBook(o.registry(), nil)
+		registry, err := o.registry()
+		if err != nil {
+			return nil, err
+		}
+		book := workspace.NewBook(registry, nil)
 		return app.NewReviewsWatch(registryReviews(o, book), interval, app.SystemClock{}), nil
 	}
 	loc, err := gitrepo.Locate(ctx, o.env, place.Folder)
@@ -36,5 +40,9 @@ func OpenEventsReviews(ctx context.Context, dir string, interval time.Duration, 
 	if err := checkOwnTree(ctx, o.env, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	return app.NewReviewsWatch(repoReviews(o, loc.Common, loc.Top), interval, app.SystemClock{}), nil
+	rr, err := repoReviews(o, loc.Common, loc.Top)
+	if err != nil {
+		return nil, err
+	}
+	return app.NewReviewsWatch(rr, interval, app.SystemClock{}), nil
 }

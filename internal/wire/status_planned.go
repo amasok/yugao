@@ -37,10 +37,9 @@ func registryPlanned(book workspace.Book) app.StatusPlannedReader {
 // read again at every reading. None when it is not registered. A reading given up on (out
 // of time) that still runs is not joined by another (the MCP server reads at every
 // get_status).
-func repoPlanned(o options, common repopath.Common, top repopath.Top) app.StatusPlannedReader {
+func repoPlanned(o options, reg *workspace.Registry, common repopath.Common, top repopath.Top) app.StatusPlannedReader {
 	reads := &app.PlannedReads{}
 	name := repoName(common.String())
-	reg := o.registry()
 	return app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
 		es, entry, ok := registeredRepo{common: common, top: top, reg: reg, env: o.env}.registration(ctx)
 		if !ok {

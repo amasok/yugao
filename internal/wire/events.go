@@ -33,7 +33,11 @@ func OpenEvents(ctx context.Context, dir string, opts ...Option) (*app.Events, e
 		return nil, err
 	}
 	if place.Cross {
-		return app.NewEvents(registryEvents{book: workspace.NewBook(o.registry(), nil), whole: true}, app.SystemClock{}), nil
+		registry, err := o.registry()
+		if err != nil {
+			return nil, err
+		}
+		return app.NewEvents(registryEvents{book: workspace.NewBook(registry, nil), whole: true}, app.SystemClock{}), nil
 	}
 	return openRepoEvents(ctx, o, place.Folder)
 }

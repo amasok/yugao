@@ -140,3 +140,26 @@ func TestTheirsPushOfAnOpenChangeMovesRefAndRecord(t *testing.T) {
 	}
 	f.lockFree(t, "after the sync")
 }
+
+// #232: a start whose ctx is cancelled while it fetches fails to record its change; the
+// refs it fetched are removed as it lets go of the lock all the same (the removal does not
+// run on the cancelled ctx).
+func TestTheirsStartCancelledAfterFetchLeavesNoRef(t *testing.T) {
+	t.Parallel()
+	f := newOthersFix(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.rgit.rmu.Lock()
+	f.rgit.onFetch = func(outbox.PRFetchRequest) error {
+		cancel()
+		return nil
+	}
+	f.rgit.rmu.Unlock()
+	if _, _, err := f.sync.StartTheirs(ctx, pubUser, "", 2, nil); err == nil {
+		t.Fatal("a start whose ctx was cancelled went on")
+	}
+	if f.rgit.refsOf(2) {
+		t.Errorf("refs of pull request #2 left (head %s) after a start that recorded no change", f.rgit.head(2))
+	}
+	f.lockFree(t, "after the cancelled start")
+}

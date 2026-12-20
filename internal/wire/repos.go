@@ -68,7 +68,10 @@ type ReposServices struct {
 // environment.
 func OpenRepos(_ context.Context, opts ...Option) (*ReposServices, error) {
 	o := newOptions(opts)
-	reg := o.registry()
+	reg, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
 	book := workspace.NewBook(reg, nil)
 	insideFn := func() ([]approvalkey.Inside, error) { return registryInside(book) }
 	syncs := func() (*approvalkey.AgentSyncs, error) { return statusAgentSyncs(o, insideFn) }
@@ -105,8 +108,12 @@ func (g reposGate) Update(ctx context.Context, fn func(r *app.OthersRecord) bool
 	if err != nil {
 		return err
 	}
-	path := filepath.Join(stateDirOf(g.o), approvalkey.ReposReadFile)
-	return othersGate{approvalkey.NewOthersGate(path, inside)}.Update(ctx, fn)
+	state, err := stateDirOf(g.o)
+	if err != nil {
+		return err
+	}
+	path := filepath.Join(state, approvalkey.ReposReadFile)
+	return othersGate{g: approvalkey.NewOthersGate(path, inside)}.Update(ctx, fn)
 }
 
 // shown is p with the user's home folder as ~ (for the user's terminal only).

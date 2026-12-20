@@ -80,12 +80,19 @@ func TestAttackPlacesRegistryKnowsStateDir(t *testing.T) {
 	}
 	setVar(t, "XDG_STATE_HOME", filepath.Join(base, "state"))
 	o := newOptions([]Option{WithEnv(tenv(t))})
-	state := stateDirOf(o)
+	state, err := stateDirOf(o)
+	if err != nil {
+		t.Fatal(err)
+	}
 	if err := os.MkdirAll(state, 0o700); err != nil {
 		t.Fatal(err)
 	}
+	reg, err := o.registry()
+	if err != nil {
+		t.Fatal(err)
+	}
 	b := gitfixture.NewBare(t, gitfixture.FormDotGit)
-	w, err := o.registry().RepoWorktrees(b.Dir, workspace.Places{filepath.Dir(state)})
+	w, err := reg.RepoWorktrees(b.Dir, workspace.Places{filepath.Dir(state)})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -97,7 +104,7 @@ func TestAttackPlacesRegistryKnowsStateDir(t *testing.T) {
 	if err := os.MkdirAll(side, 0o700); err != nil {
 		t.Fatal(err)
 	}
-	w, err = o.registry().RepoWorktrees(b.Dir, workspace.Places{side})
+	w, err = reg.RepoWorktrees(b.Dir, workspace.Places{side})
 	if err != nil || w.Unusable != 0 {
 		t.Errorf("beside the state's folder: %+v, %v (state %s)", w, err, state)
 	}
