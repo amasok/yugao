@@ -259,7 +259,9 @@ func TestAttackCrossSyncConcurrently(t *testing.T) {
 		}()
 	}
 	deadline := time.Now().Add(5 * time.Second)
-	for running.Load() < 7 && time.Now().Before(deadline) {
+	// The total is set after the targets are read, and the store is opened after
+	// that; wait for the open too, or a loaded machine reads the progress too early.
+	for (running.Load() < 7 || opens.Load() == 0) && time.Now().Before(deadline) {
 		time.Sleep(5 * time.Millisecond)
 	}
 	if d, total := c.SyncProgress(); total == 0 || d > total {
