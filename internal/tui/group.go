@@ -73,6 +73,7 @@ var (
 	tGroupNoApprover  = i18n.New("このリポジトリでは承認できません", "nothing can be approved in this repository")
 	tGroupSumReplies  = i18n.NewN("返事 %d 件", "%d reply", "%d replies")
 	tGroupSumResolves = i18n.NewN("解決 %d", "%d resolved", "%d resolved")
+	tGroupSumQuote    = i18n.New("「%s」", " \"%s\"")
 	tGroupSumLines    = i18n.NewN("行のコメント %d 件", "%d line comment", "%d line comments")
 	tGroupSumPR       = i18n.New("PR「%s」", "PR %q")
 	tGroupSumEdit     = i18n.New("「%s」→「%s」", "%q to %q")
@@ -753,8 +754,8 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 				lines++
 			}
 		}
-		s := head + " #" + itoa(v.Number) + " " + v.Event + " ・ " + tGroupSumLines.N(l, lines, lines)
-		return s + " ・ " + respondGist(l, v.Number, v.Replies, v.Resolves)
+		s := head + " #" + itoa(v.Number) + " " + v.Event + tSep.In(l) + tGroupSumLines.N(l, lines, lines)
+		return s + tSep.In(l) + respondGist(l, v.Number, v.Replies, v.Resolves)
 	case readmodel.MergePreview:
 		return head + " #" + itoa(v.Number) + " " + tGroupSumMerge.F(l, v.Method)
 	case readmodel.EditPreview:
@@ -787,10 +788,10 @@ func respondGist(l i18n.Lang, number int, replies, resolves []readmodel.RespondI
 	}
 	s := "#" + itoa(number) + " " + tGroupSumReplies.N(l, n, n)
 	if first != "" {
-		s += "「" + cut(first, 40) + "」"
+		s += tGroupSumQuote.F(l, cut(first, 40))
 	}
 	if res > 0 {
-		s += " ・ " + tGroupSumResolves.N(l, res, res)
+		s += tSep.In(l) + tGroupSumResolves.N(l, res, res)
 	}
 	return s
 }
@@ -838,7 +839,7 @@ func groupCounts(l i18n.Lang, items []readmodel.GroupItemView) string {
 	if failed > 0 {
 		parts = append(parts, tGroupFailedN.F(l, failed))
 	}
-	return strings.Join(parts, " ・ ")
+	return strings.Join(parts, tSep.In(l))
 }
 
 var (

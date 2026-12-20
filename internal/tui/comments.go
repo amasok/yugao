@@ -835,7 +835,7 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 // it is approved), a local thread's comment.
 func (m *Model) replyTo(th readmodel.Thread) tea.Cmd {
 	if th.GitHub == nil {
-		return m.openInput(inputState{kind: inReply, thread: th.ID, title: "返信 (" + short(th.ID) + ")"})
+		return m.openInput(inputState{kind: inReply, thread: th.ID, title: tComReplyTitle.F(m.lang, short(th.ID))})
 	}
 	if !th.GitHub.CanReply {
 		m.setErr(review.ErrCannotReply)
@@ -845,8 +845,8 @@ func (m *Model) replyTo(th readmodel.Thread) tea.Cmd {
 	if d := th.Draft(); d != nil {
 		initial = d.Body.String()
 	}
-	return m.openInput(inputState{kind: inGHReply, thread: th.ID, title: "返信の下書き (" + short(th.ID) + ")", initial: initial,
-		header: "GitHub に送る返信 (承認するまで送りません)"})
+	return m.openInput(inputState{kind: inGHReply, thread: th.ID, title: tRespReplyTitle.F(m.lang, short(th.ID)), initial: initial,
+		header: tRespReplyHeader.In(m.lang)})
 }
 
 // resolveThread resolves th, or takes it back: a GitHub thread when the replies are sent
@@ -855,21 +855,21 @@ func (m *Model) resolveThread(th readmodel.Thread) tea.Cmd {
 	id := th.ID
 	if g := th.GitHub; g != nil {
 		if g.Subject == string(review.SubjectConversation) {
-			m.setStatus("会話は解決できません")
+			m.setStatus(tRespNoResolveConv.In(m.lang))
 			return nil
 		}
 		on := !g.ResolveChosen
 		if on && !g.Mine {
-			m.setStatus(review.ErrNotStarter.Error())
+			m.setStatus(i18n.Message(m.lang, review.ErrNotStarter))
 			return nil
 		}
 		if on && !g.CanResolve {
 			m.setErr(review.ErrCannotResolve)
 			return nil
 		}
-		status := "送るときに解決します"
+		status := tRespResolveOn.In(m.lang)
 		if !on {
-			status = "送るときに解決しません"
+			status = tRespResolveOff.In(m.lang)
 		}
 		return m.write(status, func(ctx context.Context) error {
 			_, err := m.opt.Review.SetResolveOnSend(ctx, me, id, on)
@@ -881,12 +881,12 @@ func (m *Model) resolveThread(th readmodel.Thread) tea.Cmd {
 		return nil
 	}
 	if th.State == "resolved" {
-		return m.write("開き直しました", func(ctx context.Context) error {
+		return m.write(tThReopened.In(m.lang), func(ctx context.Context) error {
 			_, err := m.opt.Review.Reopen(ctx, me, id)
 			return err
 		}, nil)
 	}
-	return m.write("解決にしました", func(ctx context.Context) error {
+	return m.write(tThResolved.In(m.lang), func(ctx context.Context) error {
 		_, err := m.opt.Review.Resolve(ctx, me, id)
 		return err
 	}, nil)

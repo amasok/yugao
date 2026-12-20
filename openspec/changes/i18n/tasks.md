@@ -85,8 +85,8 @@
 
 触るファイル: `internal/tui/publish.go`・`review_send.go`・`merge.go`・`fastforward.go`・`reviewers.go`・`webkeys.go`、`internal/tui/text_publish.go` (新)
 
-- [ ] 9.1 確認の画面の項目名と「変わったところ」(`ChangesIn(m.lang, …)`) を `m.lang` で
-- [ ] 9.2 テスト: 英語で確認の画面に日本語の文字がない。幅 80x24 に PR を出す確認の画面を足す
+- [x] 9.1 確認の画面の項目名と「変わったところ」(`ChangesIn(m.lang, …)`) を `m.lang` で (「変わったところ」は app が `i18n.Default()` で作る `pv.Changed` のまま。本番では入り口の言語と同じ、design.md 4.3)
+- [x] 9.2 テスト: 英語で確認の画面に日本語の文字がない。幅 80x24 に PR を出す確認の画面を足す
 
 ## 10. TUI 3: 横断
 
@@ -99,9 +99,9 @@
 
 触るファイル: `internal/tui/github.go` (`TrimSuffix(line, " ・")`)・`response.go` (`+ Fixed in … (送るときに yugao が足します)` の案内を、承認する言語の見出しで)・`respond.go`・`theirs.go`・`agentask.go` (`LastIndex(keys, "  q 戻る")`)、`internal/tui/text_respond.go`・`text_theirs.go` (新)
 
-- [ ] 11.1 文を組に。表示の文で位置を探す所は値で探す形に直す
-- [ ] 11.2 テスト: 英語で対応の画面・返信を送る画面・レビューを送る画面・相談の画面に日本語の文字がない。返信の確認の画面の見出しが、日本語なら `修正:`、英語なら `Fixed in`
-- [ ] 11.3 archtest の表に `internal/tui` を足す
+- [x] 11.1 文を組に。表示の文で位置を探す所は値で探す形に直す
+- [x] 11.2 テスト: 英語で対応の画面・返信を送る画面・レビューを送る画面・相談の画面に日本語の文字がない。返信の確認の画面の見出しが、日本語なら `修正:`、英語なら `Fixed in`
+- [x] 11.3 archtest の表に `internal/tui` を足す
 
 ## 12. CLI の出力とエラー
 

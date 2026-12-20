@@ -3,6 +3,7 @@ package tui
 import (
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -10,9 +11,6 @@ import (
 // 2026-12-06-review-others design-review.md 2 章): S on its overview reads it (the sync it
 // runs when it opens) into the screen to send (sendall.go, openspec/changes/archive/2026-12-17-tui-redesign
 // design-send.md 2.1); only the user picks the kind of the review (v) and approves it (y).
-
-// readingAgain is what y says while the screen to send is read again.
-const readingAgain = "読み直しています。新しい内容が出てから y で承認してください"
 
 type (
 	reviewPrepMsg struct {
@@ -37,7 +35,7 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		ss.loading = true
 		ss.reads++
 	}
-	m.setStatus(own("GitHub から取り込んでいます…"))
+	m.setStatus(tPullingGitHub.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
 		return reviewPrepMsg{id: id, pv: pv, err: err, note: note}
@@ -62,14 +60,14 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv}, msg.err, msg.note)
 }
 
-func eventText(e string) string {
+func eventText(l i18n.Lang, e string) string {
 	switch e {
 	case readmodel.ReviewApprove:
-		return "承認 (Approve)"
+		return tEventApprove.In(l)
 	case readmodel.ReviewRequestChanges:
-		return "変更を求める (Request changes)"
+		return tEventRequest.In(l)
 	}
-	return "コメント (Comment)"
+	return tEventComment.In(l)
 }
 
 func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd { return m.gotSendApproved(msg.err) }

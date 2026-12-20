@@ -161,7 +161,7 @@ func (r sendRow) threadID() string {
 }
 
 // place is the row's place ("" for none): the line comment's or the reply's label.
-func (r sendRow) place() string {
+func (r sendRow) place(l i18n.Lang) string {
 	switch {
 	case r.item != nil && r.kind == sendLine:
 		return r.item.Label
@@ -170,9 +170,9 @@ func (r sendRow) place() string {
 	case r.who != nil:
 		s := termsafe.String(r.who.Login)
 		if r.who.State != "" && !r.who.Requested {
-			s += " (" + reviewWord(r.who.State) + ")"
+			s += " (" + reviewWord(l, r.who.State) + ")"
 		}
-		if mk := sourceMark(r.who.Source); mk != "" {
+		if mk := sourceMark(l, r.who.Source); mk != "" {
 			s += "  " + mk
 		}
 		return s
@@ -260,16 +260,16 @@ func (s *sendAllView) rows() []sendRow {
 
 // blocked is why row r cannot be put in now ("" when it can): it cannot be sent, or the
 // way of sending leaves no room for it (the pending review's).
-func (s *sendAllView) blocked(r sendRow) string {
+func (s *sendAllView) blocked(l i18n.Lang, r sendRow) string {
 	if ok, why := r.canSend(); !ok {
 		if r.who != nil && r.who.Requested {
-			return "頼み済みです"
+			return tSendRequested.In(l)
 		}
 		return termsafe.String(why)
 	}
 	switch {
 	case s.rev != nil && r.kind == sendLine && s.rev.LinesBlocked():
-		return app.ErrLinesBlocked.Error()
+		return i18n.Message(l, app.ErrLinesBlocked)
 	case s.rev != nil && r.kind == sendBody && s.rev.BodyBlocked():
 		return s.rev.BodyWhy()
 	case s.resp != nil && r.resp != nil && s.resp.BlockedBody(*r.resp):
@@ -330,28 +330,29 @@ func (ss *sendAllView) title(m *Model) string {
 }
 
 func (ss *sendAllView) keys(m *Model) string {
+	l := m.lang
 	if ss.add != nil {
-		return addNameKeys
+		return tAddNameKeys.In(l)
 	}
 	if ss.showDiff {
-		return "d 戻る  j/k スクロール  esc やめる"
+		return tSendKeysDiff.In(l)
 	}
-	y := "y 承認して送る"
+	y := tSendKeysY.In(l)
 	if ss.pending() {
-		y = "y 承認して積む"
+		y = tSendKeysYStack.In(l)
 	}
-	s := y + "  p 送り方"
+	s := y + tSendKeysWay.In(l)
 	if ss.rev != nil && !ss.pending() {
-		s += "  v 種類"
+		s += tSendKeysKind.In(l)
 	}
-	s += "  space 入れる/外す  + 全部  - 全部外す"
+	s += tSendKeysPick.In(l)
 	if ss.rev != nil && len(ss.rev.Replies) > 0 {
-		s += "  x 解決も"
+		s += tRespKeysResolve.In(l)
 	}
 	if ss.resp != nil {
-		s += "  a レビュアーを足す"
+		s += tSendKeysAddRev.In(l)
 		if ss.resp.Unreviewed > 0 {
-			s += "  d 未レビューの差分"
+			s += tPubKeysUnrev.In(l)
 		}
 	}
 	tab := ""
@@ -361,7 +362,7 @@ func (ss *sendAllView) keys(m *Model) string {
 			tab = "  " + tSendTabText.In(m.lang)
 		}
 	}
-	return s + tab + "  enter 差分のその行へ  e 直す  m 原文/整形  ctrl+d/u 全文  esc やめる"
+	return s + tab + tSendKeysEnd.In(l)
 }
 
 func (*sendAllView) help(m *Model) []string { return helpOf(m, tSendAllHelp) }
@@ -369,29 +370,31 @@ func (*sendAllView) help(m *Model) []string { return helpOf(m, tSendAllHelp) }
 // header are the lines above the list and the text: the lead, the way of sending, the kind,
 // the push.
 func (ss *sendAllView) header(m *Model, w int) []string {
+	l := m.lang
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
-	out := []string{" " + tSendLead.In(m.lang)}
+	out := []string{" " + tSendLead.In(l)}
+	pendingLine := func(p *readmodel.RespondPending, tail i18n.Text) string {
+		switch {
+		case p == nil:
+			return tSendPendingNone.In(l)
+		case p.CommitOID != "":
+			return tSendPendingAtOf.F(l, p.Comments, shortOID(p.CommitOID), tail.In(l))
+		}
+		return tSendPendingAt.F(l, p.Comments, tail.In(l))
+	}
 	if pv := ss.rev; pv != nil {
 		mark := func(s string, proposed bool) string {
 			if proposed {
-				return s + "   " + tProposalMark.In(m.lang)
+				return s + "   " + tProposalMark.In(l)
 			}
 			return s
 		}
 		if pv.IsPending() {
-			out = append(out, label("送り方", mark(own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
-			pr := "GitHub の下書きのレビュー: なし (作ります)"
-			if p := pv.PendingReview; p != nil {
-				pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
-				if p.CommitOID != "" {
-					pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
-				}
-				pr += own(") → 足します")
-			}
-			out = append(out, label("", pr), label("種類", "GitHub で Submit するときに選びます"))
+			out = append(out, label(tSendWay.In(l), mark(tSendWayPending.In(l), sendModeProposed(*pv))))
+			out = append(out, label("", pendingLine(pv.PendingReview, tSendPendingAdd)), label(tPubKind.In(l), tSendKindOnSubmit.In(l)))
 		} else {
-			out = append(out, label("送り方", mark(own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え"), sendModeProposed(*pv))))
-			out = append(out, label("種類", mark("◉ "+eventText(pv.Event), eventProposed(*pv))+"   v で切り替え"))
+			out = append(out, label(tSendWay.In(l), mark(tSendWayNow.In(l), sendModeProposed(*pv))))
+			out = append(out, label(tPubKind.In(l), mark("◉ "+eventText(l, pv.Event), eventProposed(*pv))+tSendKindToggle.In(l)))
 		}
 		warn, plain := proposalUnder(*pv, m.lang)
 		for _, s := range warn {
@@ -403,34 +406,26 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 		return out
 	}
 	pv := ss.resp
-	out = append(out, label("GitHub", "@"+pv.Viewer+" として送る"))
+	out = append(out, label("GitHub", tSendAs.F(l, pv.Viewer)))
 	if pv.IsPending() {
-		pr := "GitHub の下書きのレビュー: なし (作ります)"
-		if p := pv.PendingReview; p != nil {
-			pr = "GitHub の下書きのレビュー: あり (コメント " + itoa(p.Comments) + " 件"
-			if p.CommitOID != "" {
-				pr += "、コミット " + shortOID(p.CommitOID) + " のもの"
-			}
-			pr += own(") → 足します。Submit は GitHub で")
-		}
-		out = append(out, label("送り方", own("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え")), label("", pr))
+		pr := pendingLine(pv.PendingReview, tSendPendingAddSubmit)
+		out = append(out, label(tSendWay.In(l), tSendWayPending.In(l)), label("", pr))
 	} else {
-		out = append(out, label("送り方", own("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え")))
+		out = append(out, label(tSendWay.In(l), tSendWayNow.In(l)))
 	}
 	if pv.Push {
-		out = append(out, label("push", pv.Head+"  GitHub "+shortOID(pv.GitHubOID)+own(" → 手元 ")+shortOID(pv.LocalOID)+
-			" ("+itoa(len(pv.Commits))+" コミット、fast-forward)"))
+		out = append(out, label("push", tSendPush.N(l, len(pv.Commits), pv.Head, shortOID(pv.GitHubOID), shortOID(pv.LocalOID), len(pv.Commits))))
 		for _, c := range pv.Commits {
 			if c.Unreviewed {
-				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+own("  ← 最後に頼まれたあとのコミット (未レビュー)"), w)))
+				out = append(out, stWarn.Render(cut("   ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject)+tPubUnrevCommit.In(l), w)))
 				continue
 			}
 			out = append(out, cut("     "+shortOID(c.OID)+"  "+oneLine(c.Subject), w))
 		}
-		out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
+		out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
 		out = append(out, m.fixLines(pv.Fix, w)...)
 	} else {
-		out = append(out, label("push", "なし (GitHub と手元が同じ "+shortOID(pv.LocalOID)+")"))
+		out = append(out, label("push", tSendNoPush.F(l, shortOID(pv.LocalOID))))
 	}
 	return out
 }
@@ -514,10 +509,10 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 	out = append(out, rule(tSendSection.F(m.lang, picked, in), w))
 	line := func(i int, r sendRow) {
 		box := check(r.selected())
-		if ss.blocked(r) != "" {
+		if ss.blocked(m.lang, r) != "" {
 			box = "[-]"
 		}
-		place := r.place()
+		place := r.place(m.lang)
 		if place == "" && r.who == nil {
 			place = tSendNoLine.In(m.lang)
 		}
@@ -536,7 +531,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		var item itemLines
 		if tall {
 			head := cut(left, w)
-			if i != ss.sel && (ss.blocked(r) != "" || r.proposal() && !r.selected()) {
+			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				head = stDim.Render(head)
 			}
 			who := m.sendWho(r)
@@ -546,7 +541,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			item.add(head, metaLine("       ", w, who, size))
 		} else {
 			s := spread(left, mark+" "+m.sendWho(r)+" "+size, w)
-			if i != ss.sel && (ss.blocked(r) != "" || r.proposal() && !r.selected()) {
+			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				s = stDim.Render(s)
 			}
 			item.add(s)
@@ -583,18 +578,18 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			x := r.who
 			why := termsafe.String(x.Why)
 			if x.Requested {
-				why = "頼み済み"
+				why = tSendRequestedRow.In(m.lang)
 			} else if x.State != "" && x.Left > 0 {
-				why = "未対応が " + itoa(x.Left) + " 件残るので、初めは選びません"
+				why = tSendLeftOut.N(m.lang, x.Left, x.Left)
 			}
 			name := x.Login
 			if x.State != "" && !x.Requested {
-				name += " (" + reviewWord(x.State) + ")"
+				name += " (" + reviewWord(m.lang, x.State) + ")"
 			}
 			if i == ss.sel {
 				cur, end = len(out), len(out)+1
 			}
-			out = append(out, reviewerLine(name, x.Source, x.Team, x.Selected, x.CanPick() && !x.Requested, why, i == ss.sel, w))
+			out = append(out, reviewerLine(m.lang, name, x.Source, x.Team, x.Selected, x.CanPick() && !x.Requested, why, i == ss.sel, w))
 		}
 		if len(pv.Reviewers) == 0 {
 			out = append(out, stDim.Render("   "+tSendNoReviewers.In(m.lang)))
@@ -602,7 +597,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		if ss.add != nil {
 			// The a line is kept in sight (the keys typed go to it).
 			cur = len(out)
-			out = append(out, ss.add.lines(w)...)
+			out = append(out, ss.add.lines(m.lang, w)...)
 			end = len(out)
 		}
 	}
@@ -623,7 +618,7 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 		out = append(out, stDim.Render(cut("  "+tSendLineMemos.F(m.lang, lineMemos), w)))
 	}
 	if memo == 0 && lineMemos == 0 {
-		out = append(out, stDim.Render("   (なし)"))
+		out = append(out, stDim.Render(tPubNone.In(m.lang)))
 	}
 	return out, cur, end
 }
@@ -639,48 +634,49 @@ func (ss *sendAllView) noteLines(m *Model, w int) []string {
 
 // notes are the screen's warnings.
 func (ss *sendAllView) notes(m *Model) []string {
+	l := m.lang
 	if pv := ss.rev; pv != nil {
 		notes := append([]string{}, pv.Warnings...)
-		if n := proposalNote(*pv, m.lang); n != "" {
+		if n := proposalNote(*pv, l); n != "" {
 			notes = append(notes, n)
 		}
 		nr, nx := pv.PickedThreads()
 		if pv.IsPending() && nx > 0 {
-			notes = append(notes, "解決は下書きのレビューに積まず、すぐ届きます")
+			notes = append(notes, tSendNoteResolveNow.In(l))
 		}
 		if !pv.HasReview() && nr+nx > 0 && !pv.IsPending() && pv.Event == readmodel.ReviewComment {
-			notes = append(notes, "本文と行のコメントがないので、レビューは作らずに返信と解決だけを送ります")
+			notes = append(notes, tSendNoteNoReview.In(l))
 		}
 		switch {
 		case pv.SubmitBlocked():
-			notes = append(notes, app.ErrPendingExists.Error())
+			notes = append(notes, i18n.Message(l, app.ErrPendingExists))
 		case pv.LinesBlocked():
-			notes = append(notes, app.ErrLinesBlocked.Error())
+			notes = append(notes, i18n.Message(l, app.ErrLinesBlocked))
 		}
 		if pv.IsPending() {
-			notes = append(notes, "相手には GitHub で Submit するまで見えません")
+			notes = append(notes, tSendNoteUnseen.In(l))
 		} else if pv.Event == readmodel.ReviewApprove || pv.Event == readmodel.ReviewRequestChanges {
-			notes = append(notes, eventText(pv.Event)+" のレビューとして送ります。送ったら取り消せません")
+			notes = append(notes, tSendNoteFinal.F(l, eventText(l, pv.Event)))
 		}
 		if n, _ := pv.Picked(); n > outbox.MaxReviewLines {
-			notes = append(notes, outbox.ErrTooManyLines.Error()+" (いま "+itoa(n)+")")
+			notes = append(notes, tSendNoteNow.F(l, i18n.Message(l, outbox.ErrTooManyLines), n))
 		}
 		return notes
 	}
 	pv := ss.resp
 	notes := append([]string{}, pv.Warnings...)
 	if pv.SubmitBlocked() {
-		notes = append(notes, app.ErrPendingExists.Error())
+		notes = append(notes, i18n.Message(l, app.ErrPendingExists))
 	}
 	if pv.IsPending() {
-		notes = append(notes, "解決とレビューの依頼はすぐ届きます。返信は GitHub で Submit するまで相手に見えません")
+		notes = append(notes, tSendNoteRespPending.In(l))
 	}
 	if why := pv.BodyWhy(); why != "" && hasConversation(*pv) {
 		notes = append(notes, why)
 	}
 	notes = append(notes, readmodel.RespondNotes(pv.Unreviewed)...)
 	if n := pv.Ops(); n > outbox.MaxRespondOps {
-		notes = append(notes, outbox.ErrTooManyOps.Error()+" (いま "+itoa(n)+")")
+		notes = append(notes, tSendNoteNow.F(l, i18n.Message(l, outbox.ErrTooManyOps), n))
 	}
 	return notes
 }
@@ -693,7 +689,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		return nil
 	}
 	r := rows[min(ss.sel, len(rows)-1)]
-	head := []string{spread(" "+m.kindName(r.kind)+" "+r.place(), tSendNth.F(m.lang, ss.sel+1, len(rows))+" ", w)}
+	head := []string{spread(" "+m.kindName(r.kind)+" "+r.place(m.lang), tSendNth.F(m.lang, ss.sel+1, len(rows))+" ", w)}
 	switch {
 	case r.memo():
 		head = append(head, stDim.Render(cut(" "+tSendMemo.In(m.lang), w)))
@@ -704,7 +700,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	case r.draft():
 		head = append(head, cut(" "+tSendWhoYou.In(m.lang), w))
 	}
-	if why := ss.blocked(r); why != "" {
+	if why := ss.blocked(m.lang, r); why != "" {
 		head = append(head, stDim.Render(cut(" [-] "+why, w)))
 	}
 	if g := m.ghName(r.kind); g != "" {
@@ -714,7 +710,7 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 		head = append(head, stDim.Render(cut(" "+tSendPlace.F(m.lang, shortOID(ss.rev.HeadOID)), w)))
 	}
 	if hid := r.hidden(); len(hid) > 0 {
-		head = append(head, wrap(stWarn.Render(hiddenPartsWarn(hid)), " ", w)...)
+		head = append(head, wrap(stWarn.Render(hiddenPartsWarn(m.lang, hid)), " ", w)...)
 	}
 	if r.kind == sendResolve {
 		return append(head, cut(" "+tSendResolveText.In(m.lang), w))
@@ -772,7 +768,7 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 		if ss.resp.Fix != nil {
 			from = ss.resp.Fix.HeadOID // the fix's diff, over the head it was asked on
 		}
-		return scrolled(append(head, unreviewedLines(from, ss.diff, ss.diffErr, w)...), &ss.off, room)
+		return scrolled(append(head, unreviewedLines(m.lang, from, ss.diff, ss.diffErr, w)...), &ss.off, room)
 	}
 	notes := ss.noteLines(m, w)
 	if len(notes) > room/3 {
@@ -828,6 +824,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 	if ss.busy {
 		return nil
 	}
+	l := m.lang
 	if ss.add != nil {
 		return m.nameKey(&ss.add, s, ss.resp.ChangeID, true, func(n review.ReviewerName) (bool, string) {
 			for i := range ss.resp.Reviewers {
@@ -837,9 +834,9 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 				}
 				switch {
 				case r.Requested:
-					return true, "頼み済みです: " + termsafe.String(r.Login)
+					return true, tSendRequestedName.F(l, termsafe.String(r.Login))
 				case !r.CanPick():
-					return true, "選べない名前です: " + termsafe.String(r.Why)
+					return true, tPubNameCannot.F(l, termsafe.String(r.Why))
 				}
 				r.Selected = true
 				return true, ""
@@ -860,7 +857,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 		m.drop(ss)
 		m.sendKept = nil
-		m.setStatus("やめました")
+		m.setStatus(tCancelled.In(l))
 	case "j", "down":
 		if ss.showDiff {
 			ss.off++
@@ -893,7 +890,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		if ss.rev != nil {
 			if ss.rev.IsPending() {
 				ss.rev.SendMode = readmodel.SendSubmit
-				m.setStatus("すぐ送ります (種類は v で)")
+				m.setStatus(tSendNowKind.In(l))
 				return nil
 			}
 			ss.rev.SendMode = readmodel.SendPending
@@ -901,24 +898,24 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		} else {
 			if ss.resp.IsPending() {
 				ss.resp.SendMode = readmodel.SendSubmit
-				m.setStatus("すぐ送ります")
+				m.setStatus(tSendNow.In(l))
 				return nil
 			}
 			ss.resp.SendMode = readmodel.SendPending
 			ss.resp.UnpickBlocked()
 		}
-		m.setStatus("GitHub の下書きのレビューに積みます")
+		m.setStatus(tSendStack.In(l))
 	case "v":
 		// Only the user picks the kind of the review (design-review.md 2 章).
 		if ss.rev == nil {
 			return nil
 		}
 		if ss.rev.IsPending() {
-			m.setStatus("下書きのレビューに積むときは、種類を GitHub の Submit で選びます")
+			m.setStatus(tSendKindPending.In(l))
 			return nil
 		}
 		ss.rev.Event = readmodel.NextEvent(ss.rev.Event)
-		m.setStatus("種類: " + eventText(ss.rev.Event))
+		m.setStatus(tSendKindIs.F(l, eventText(l, ss.rev.Event)))
 	case "x":
 		if len(rows) == 0 || ss.rev == nil {
 			return nil
@@ -926,11 +923,11 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		r := rows[ss.sel]
 		switch {
 		case r.kind != sendReply || !r.resp.CanSend:
-			m.setStatus("送れる返信の行で、解決もするかを切り替えます")
+			m.setStatus(tSendResolveWhere.In(l))
 		case !r.resp.Mine:
-			m.setStatus(review.ErrNotStarter.Error())
+			m.setStatus(i18n.Message(l, review.ErrNotStarter))
 		case !r.resp.CanResolve:
-			m.setStatus("GitHub でこのスレッドを解決できません")
+			m.setStatus(tSendCannotResolve.In(l))
 		default:
 			r.resp.Resolve = !r.resp.Resolve
 		}
@@ -939,7 +936,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		r := rows[ss.sel]
-		if why := ss.blocked(r); why != "" && !r.selected() {
+		if why := ss.blocked(l, r); why != "" && !r.selected() {
 			m.setStatus(why)
 			return nil
 		}
@@ -948,7 +945,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		// Everything that may go in, the memos too, but an agent's proposal (one at a time
 		// with space, decision 5; design-send.md 2.1).
 		for _, r := range rows {
-			if r.who == nil && !r.proposal() && ss.blocked(r) == "" {
+			if r.who == nil && !r.proposal() && ss.blocked(l, r) == "" {
 				r.set(true)
 			}
 		}
@@ -981,7 +978,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		if ss.resp.Unreviewed == 0 && !ss.showDiff {
-			m.setStatus("レビューしていないコミットはありません")
+			m.setStatus(tPubNoUnreviewed.In(l))
 			return nil
 		}
 		ss.showDiff, ss.off = !ss.showDiff, 0
@@ -994,12 +991,12 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		}
 	case "e":
 		if len(rows) == 0 || !rows[ss.sel].draft() {
-			m.setStatus("直せるのは下書きの文です (下書きの行で e)")
+			m.setStatus(tSendEditWhere.In(l))
 			return nil
 		}
 		r := rows[ss.sel]
-		return m.openInput(inputState{kind: inGHReply, thread: r.threadID(), title: m.kindName(r.kind) + " (" + r.place() + ")",
-			initial: r.body(), header: "GitHub に送る下書き (承認するまで送りません)"})
+		return m.openInput(inputState{kind: inGHReply, thread: r.threadID(), title: m.kindName(r.kind) + " (" + r.place(l) + ")",
+			initial: r.body(), header: tSendDraftHeader.In(l)})
 	case "enter":
 		if len(rows) == 0 {
 			return nil
@@ -1015,7 +1012,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 // replaces).
 func (ss *sendAllView) approve(m *Model) tea.Cmd {
 	if ss.loading {
-		m.setStatus(readingAgain)
+		m.setStatus(tReadingAgain.In(m.lang))
 		return nil
 	}
 	p := m.opt.Publish
@@ -1035,7 +1032,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 		}
 		v := *pv
 		ss.busy = true
-		m.setStatus(own("承認しています…"))
+		m.setStatus(tApproving.In(m.lang))
 		return func() tea.Msg {
 			_, err := p.ApproveReview(m.ctx, me, v)
 			return reviewApprovedMsg{id: v.ChangeID, err: err}
@@ -1055,7 +1052,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 	}
 	v := *pv
 	ss.busy = true
-	m.setStatus(own("承認しています…"))
+	m.setStatus(tApproving.In(m.lang))
 	return func() tea.Msg {
 		_, err := p.ApproveRespond(m.ctx, me, v)
 		return respApprovedMsg{id: v.ChangeID, err: err}
@@ -1064,7 +1061,7 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 
 // carry keeps on the screen read again (nv) the choices made on old: the rows put in or out
 // with space, + and -, and the cursor, the scroll and the way it shows.
-func (nv *sendAllView) carry(old *sendAllView) {
+func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 	if old == nil {
 		return
 	}
@@ -1083,7 +1080,7 @@ func (nv *sendAllView) carry(old *sendAllView) {
 		was[key(r)] = r.selected()
 	}
 	for _, r := range nv.rows() {
-		if on, ok := was[key(r)]; ok && (!on || nv.blocked(r) == "") {
+		if on, ok := was[key(r)]; ok && (!on || nv.blocked(l, r) == "") {
 			r.set(on)
 		}
 	}
@@ -1095,7 +1092,7 @@ func (ss *sendAllView) jump(m *Model, r sendRow) tea.Cmd {
 	if ss.loading {
 		// The screen read again would come back on the diff: wait for it (its choices
 		// are carried over to it).
-		m.setStatus(readingAgain)
+		m.setStatus(tReadingAgain.In(m.lang))
 		return nil
 	}
 	path, line := "", 0
@@ -1166,7 +1163,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 		}
 		nv.reads = max(kept.reads-1, 0)
 		nv.loading = nv.reads > 0
-		nv.carry(kept)
+		nv.carry(m.lang, kept)
 		m.sendKept = nv
 		return nil
 	}
@@ -1182,7 +1179,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 		nv.reads = max(old.reads-1, 0) // another read again still on its way (#43)
 		nv.loading = nv.reads > 0
 	}
-	nv.carry(old)
+	nv.carry(m.lang, old)
 	reopen(m, old, nv)
 	m.openedFromOutside(viewOrNil(old), nv)
 	m.sendKept = nil

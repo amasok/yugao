@@ -747,6 +747,7 @@ func (m *Model) askHandOff() tea.Cmd {
 			_, err := m.opt.Review.HandOff(ctx, me, id)
 			return err
 		}, func(m *Model) {
+			m.handedOff = m.status // the status this hand-off put (doneMsg sets it first)
 			if published {
 				if m.paste == nil {
 					m.paste = map[string]string{}

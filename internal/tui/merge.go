@@ -8,6 +8,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -48,7 +49,7 @@ func (m *Model) prepareMerge() tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus(own("GitHub から取り込んでいます…"))
+	m.setStatus(tPullingGitHub.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareMerge(m.ctx, me, id)
 		return mergePrepMsg{id: id, pv: pv, err: err}
@@ -75,49 +76,49 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 	return m.reload()
 }
 
-func (ms *mergeView) title(*Model) string {
+func (ms *mergeView) title(m *Model) string {
 	pv := ms.pv
 	if pv.Reapprove {
-		return own("merge (承認し直す) ─ ") + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
+		return tMergeTitleAgain.In(m.lang) + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
 	}
 	return own("merge ─ ") + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
 }
 
-func (*mergeView) keys(*Model) string {
-	return "y 承認して merge する  1/2/3 方法  esc やめる"
+func (*mergeView) keys(m *Model) string {
+	return tMergeKeys.In(m.lang)
 }
 
 func (*mergeView) help(m *Model) []string { return helpOf(m, tMergeHelp) }
 
-func (ms *mergeView) lines(_ *Model, w, room int) []string {
-	return scrolled(ms.all(w), &ms.off, room)
+func (ms *mergeView) lines(m *Model, w, room int) []string {
+	return scrolled(ms.all(m.lang, w), &ms.off, room)
 }
 
 // all are the screen's lines, unscrolled.
-func (ms *mergeView) all(w int) []string {
+func (ms *mergeView) all(l i18n.Lang, w int) []string {
 	pv := ms.pv
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{
-		label("GitHub", "@"+pv.Viewer+" として merge する"),
-		label("head", shortOID(pv.HeadOID)+" (GitHub と手元が同じ。この head のときだけ merge します)"),
+		label("GitHub", tMergeAs.F(l, pv.Viewer)),
+		label("head", tMergeHead.F(l, shortOID(pv.HeadOID))),
 		label("base", pv.Base+" ("+pv.BaseRepo+")"),
 	}
-	review := decisionWord(pv.ReviewDecision)
+	review := decisionWord(l, pv.ReviewDecision)
 	if review == "" {
-		review = "判定なし"
+		review = tMergeNoDecision.In(l)
 	}
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
 			who = append(who, gl().Other+" github:"+a)
 		}
-		review += " (" + strings.Join(who, "、") + ")"
+		review += " (" + strings.Join(who, tMergeWhoSep.In(l)) + ")"
 	}
-	judge := "merge できる"
+	judge := tMergeCan.In(l)
 	if pv.MergeState != "" {
 		judge += " (" + pv.MergeState + ")"
 	}
-	out = append(out, cut(label("レビュー", review+"    CI "+ciWords(readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})+
+	out = append(out, cut(label(tMergeReview.In(l), review+"    CI "+ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})+
 		"    "+judge), w))
 	var methods []string
 	for _, x := range mergeMethods {
@@ -130,10 +131,10 @@ func (ms *mergeView) all(w int) []string {
 		}
 		methods = append(methods, mark+" "+x.word)
 	}
-	out = append(out, spread(label("方法", strings.Join(methods, "   ")), "(1・2・3 で選ぶ) ", w))
+	out = append(out, spread(label(tMergeMethod.In(l), strings.Join(methods, "   ")), tMergeChoose.In(l), w))
 	notes := append([]string{}, pv.Warnings...)
 	if len(notes)+len(pv.Notes) > 0 {
-		out = append(out, rule("注意", w))
+		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range notes {
 			out = append(out, wrap(stWarn.Render("⚠ "+n), "   ", w)...)
 		}
@@ -151,7 +152,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "esc", "q":
 		m.pop()
-		m.setStatus("やめました")
+		m.setStatus(tCancelled.In(m.lang))
 		return nil
 	case "j", "down":
 		ms.off++
@@ -163,7 +164,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 				continue
 			}
 			if !ms.pv.Allows(x.method) {
-				m.setStatus(x.word + " はこのリポジトリで許されていません")
+				m.setStatus(tMergeNotAllowed.F(m.lang, x.word))
 				return nil
 			}
 			ms.pv.Method = x.method
@@ -171,7 +172,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 	case "y":
 		pv := ms.pv
 		ms.busy = true
-		m.setStatus(own("承認しています…"))
+		m.setStatus(tApproving.In(m.lang))
 		p := m.opt.Publish
 		return func() tea.Msg {
 			_, err := p.ApproveMerge(m.ctx, me, pv)
@@ -188,13 +189,13 @@ func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):
-		m.setErr(errors.New(app.ErrChanged.Error() + "。M で開き直してください"))
+		m.setErr(errors.New(tMergeChanged.F(m.lang, i18n.Message(m.lang, app.ErrChanged))))
 		return m.reload()
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(own("承認しました。merge しています…"))
+	m.setStatus(tMergeApproved.In(m.lang))
 	return tea.Batch(m.reload(), m.send())
 }
 

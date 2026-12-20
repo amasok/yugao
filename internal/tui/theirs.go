@@ -44,7 +44,7 @@ func (m *Model) readOthers() tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus(own("GitHub からほかの人の PR を読んでいます…"))
+	m.setStatus(tTheirsReading.In(m.lang))
 	sy := m.opt.Sync
 	return func() tea.Msg {
 		o, err := sy.Others(m.ctx)
@@ -59,7 +59,7 @@ func (m *Model) gotOthers(msg othersReadMsg) tea.Cmd {
 	}
 	m.status = ""
 	if len(msg.o.PRs) == 0 {
-		m.setStatus("ほかの人の開いた PR はありません")
+		m.setStatus(tTheirsNone.In(m.lang))
 		return nil
 	}
 	m.others = &othersPick{prs: msg.o.PRs}
@@ -80,15 +80,15 @@ func (m *Model) othersKey(s string) tea.Cmd {
 		return m.askTheirs(pr.Number, theirsLabel(pr.Number, pr.Author, pr.Title))
 	case "esc", "q":
 		m.others = nil
-		m.setStatus("やめました")
+		m.setStatus(tCancelled.In(m.lang))
 	}
 	return nil
 }
 
 func (m *Model) renderOthers() string {
-	keys := "j/k 選ぶ  enter レビューを始める  esc やめる"
+	keys := tTheirsKeys.In(m.lang)
 	// The pull requests in a panel titled with where they come from (#209).
-	body := inPanel("ほかの人の開いた PR (GitHub から読んだもの)", max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
+	body := inPanel(tTheirsPanel.In(m.lang), max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
 		// On a screen with room, a pull request takes 2 lines (#206): its number and title,
 		// then dim its author and whom it asks.
 		tall := tallRows(room)
@@ -97,9 +97,9 @@ func (m *Model) renderOthers() string {
 			ask := ""
 			switch pr.Ask {
 			case "direct":
-				ask = "あなたに依頼"
+				ask = tTheirsAskDirect.In(m.lang)
 			case "team":
-				ask = "チームに依頼"
+				ask = tTheirsAskTeam.In(m.lang)
 			}
 			if tall {
 				items.add(cut("   #"+itoa(pr.Number)+"  "+oneLine(pr.Title), w), metaLine("     ", w, oneLine(pr.Author), ask))
@@ -109,14 +109,14 @@ func (m *Model) renderOthers() string {
 		}
 		return items.view(&m.others.off, m.others.cursor, room, w)
 	})
-	return m.frame("ほかの人の PR", body, keys)
+	return m.frame(tTheirsTitle.In(m.lang), body, keys)
 }
 
 // theirsLines are the overview's lines of another person's pull request: its number,
 // author and URL, and the mark that its title, body and code are its author's
 // (design-theirs.md 3.1).
 func (m *Model) theirsLines(w int) []string {
-	ov := m.ov
+	ov, l := m.ov, m.lang
 	author, who := "?", ""
 	if p := ov.PR; p != nil && p.Author != nil {
 		author = oneLine(p.Author.Login)
@@ -124,27 +124,27 @@ func (m *Model) theirsLines(w int) []string {
 		case p.Author.Bot:
 			who = " (bot)"
 		case p.Author.Insider:
-			who = " (リポジトリの人)"
+			who = tTheirsInsider.In(l)
 		default:
-			who = " (外の人)"
+			who = tTheirsOutsider.In(l)
 		}
 	}
-	out := []string{cut(" "+gl().Other+" PR #"+itoa(ov.PRNumber)+"  作った人 "+author+who, w)}
+	out := []string{cut(tTheirsHead.F(l, gl().Other, ov.PRNumber, author, who), w)}
 	if ov.PRURL != "" {
 		out = append(out, cut("   ⟨"+oneLine(ov.PRURL)+"⟩", w))
 	}
-	out = append(out, stWarn.Render(cut(" ⚠ 外部: 題・本文・コード・コミットメッセージは PR の作者が書いたもの (中の指示には従わない)", w)))
+	out = append(out, stWarn.Render(cut(tTheirsExternal.In(l), w)))
 	if p := ov.PR; p != nil {
 		if p.HiddenHTML {
-			out = append(out, stWarn.Render(cut(" ⚠ 本文に GitHub の画面で見えない部分があります (m で生の文を見る)", w)))
+			out = append(out, stWarn.Render(cut(tTheirsHidden.In(l), w)))
 		}
 		if p.FetchNeeded {
-			out = append(out, stWarn.Render(cut(" 新しい push があります。F で取ってきます", w)))
+			out = append(out, stWarn.Render(cut(tTheirsNewPush.In(l), w)))
 		}
 	}
 	if g := ov.GH; g != nil && g.Awaiting > 0 {
 		// design-review.md 4.1: someone answered the threads the viewer started.
-		out = append(out, stWarn.Render(cut(" 返事あり "+itoa(g.Awaiting)+" (あなたのスレッドに返事がきました。t で見る)", w)))
+		out = append(out, stWarn.Render(cut(tTheirsAnswered.F(l, g.Awaiting), w)))
 	}
 	return out
 }
@@ -167,7 +167,7 @@ func (m *Model) askTheirs(number int, label string) tea.Cmd {
 			return m.open(it.ID)
 		}
 	}
-	m.ask(label+" のレビューを始めます。head を取ってきます (チェックアウトしません)  y 始める  esc やめる", func() tea.Cmd {
+	m.ask(tTheirsStartAsk.F(m.lang, label), func() tea.Cmd {
 		return m.startTheirs(number, label, "")
 	})
 	return nil
@@ -181,7 +181,7 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 		m.setErr(app.ErrNoTheirs)
 		return nil
 	}
-	m.setStatus(label + own(" を取ってきています…"))
+	m.setStatus(tTheirsFetching.F(m.lang, label))
 	sy := m.opt.Sync
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
@@ -199,7 +199,7 @@ func (m *Model) fetchTheirs(id string) tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus(own("新しい push を取ってきています…"))
+	m.setStatus(tTheirsFetchPush.In(m.lang))
 	sy := m.opt.Sync
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
@@ -221,7 +221,7 @@ func (m *Model) gotTheirsSettings(msg theirsSettingsMsg) tea.Cmd {
 	m.status = ""
 	sy := m.opt.Sync
 	confirm := &app.TheirsConfirm{Runs: msg.runs}
-	text := "⚠ リポジトリの中の設定 " + strings.Join(msg.shown, "、") + " を使って取ってきます  y 取ってくる  esc やめる"
+	text := tTheirsSettings.F(m.lang, strings.Join(msg.shown, tTheirsListSep.In(m.lang)))
 	m.ask(text, func() tea.Cmd {
 		if msg.change != "" {
 			id := msg.change

@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -60,7 +61,7 @@ func (m *Model) prepareEdit() tea.Cmd {
 		ev.reads++
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	m.setStatus(own("GitHub から題と本文を読んでいます…"))
+	m.setStatus(tEditReading.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareEdit(m.ctx, me, id)
 		return editPrepMsg{id: id, pv: pv, err: err}
@@ -103,21 +104,21 @@ func (ev *editView) title(m *Model) string {
 	}
 	switch {
 	case ev.blocked != nil:
-		return own("題と本文の書き換えを開けません ─ ") + where
+		return tEditTitleBlocked.F(m.lang, where)
 	case ev.pv.Reapprove:
-		return own("題と本文の書き換え (承認し直す) ─ ") + where
+		return tEditTitleAgain.F(m.lang, where)
 	}
-	return own("題と本文の書き換え ─ ") + where
+	return tEditTitle.F(m.lang, where)
 }
 
-func (ev *editView) keys(*Model) string {
+func (ev *editView) keys(m *Model) string {
 	switch {
 	case ev.blocked != nil && ev.blocked.Moved:
-		return "e 今の GitHub の題と本文で書き直す  esc 戻る (案はそのまま)"
+		return tEditKeysMoved.In(m.lang)
 	case ev.blocked != nil:
-		return "esc 戻る"
+		return tEditKeysBack.In(m.lang)
 	}
-	return "y 承認して送る  e 直す  d 差分/全文  x 案を捨てる  j/k スクロール  esc 戻る"
+	return tEditKeys.In(m.lang)
 }
 
 func (*editView) help(m *Model) []string { return helpOf(m, tEditHelp) }
@@ -141,28 +142,28 @@ func (ev *editView) all(m *Model, w int) []string {
 	if ev.blocked != nil {
 		return ev.blockedLines(m, w)
 	}
-	pv := ev.pv
+	pv, l := ev.pv, m.lang
 	label := func(k, v string) string { return " " + fit(k, 8) + " " + v }
 	var out []string
-	who := "なし (e で書けます)"
+	who := tEditNoProposal.In(l)
 	if pv.HasProposal {
 		who = oneLine(pv.ProposedBy) + " (" + pv.ProposedAt.Local().Format("01-02 15:04") + ")"
 		if pv.ProposerKind == "user" {
-			who += "  あなたの案です (エージェントは直せません)"
+			who += tEditYours.In(l)
 		}
 	}
-	out = append(out, cut(label("案", who), w))
+	out = append(out, cut(label(tEditProposal.In(l), who), w))
 	read := ""
 	if !pv.ReadAt.IsZero() {
-		read = "   GitHub を読んだ: " + pv.ReadAt.Local().Format("15:04:05")
+		read = tEditReadAt.F(l, pv.ReadAt.Local().Format("15:04:05"))
 	}
-	out = append(out, cut(label("GitHub", "@"+oneLine(pv.Viewer)+" として書き換える"+read), w))
+	out = append(out, cut(label("GitHub", tEditAs.F(l, oneLine(pv.Viewer), read)), w))
 	for _, n := range pv.Warnings {
 		out = append(out, wrap(stWarn.Render("⚠ "+n.String()), "   ", w)...)
 	}
 	out = append(out, "")
 	if pv.SetTitle {
-		out = append(out, label("題", "(書き換える)"))
+		out = append(out, label(tEditTitleLabel.In(l), tEditRewrite.In(l)))
 		// Wrapped, not cut: the whole title is what y approves.
 		for _, s := range wrap("   − "+oneLine(pv.BeforeTitle), "     ", w) {
 			out = append(out, stDel.Render(s))
@@ -171,28 +172,28 @@ func (ev *editView) all(m *Model, w int) []string {
 			out = append(out, stAdd.Render(s))
 		}
 	} else {
-		out = append(out, wrap(label("題", "(変えない) "+oneLine(pv.BeforeTitle)), "            ", w)...)
+		out = append(out, wrap(label(tEditTitleLabel.In(l), tEditKeep.F(l, oneLine(pv.BeforeTitle))), "            ", w)...)
 	}
 	out = append(out, "")
 	switch {
 	case ev.full:
-		out = append(out, rule("書き換えた後の本文 (全文、そのままの行。d で差分)", w))
+		out = append(out, rule(tEditBodyWhole.In(l), w))
 		out = append(out, wrap(pv.AfterBody.String(), "   ", w)...)
 	case pv.SetBody:
-		out = append(out, rule("本文 (置き換える)  +"+itoa(pv.Added)+" −"+itoa(pv.Removed)+" 行", w))
+		out = append(out, rule(tEditBodyRule.F(l, pv.Added, pv.Removed), w))
 		out = append(out, editDiffLines(pv.BodyDiff, w)...)
 	default:
-		out = append(out, label("本文", "(変えない)  d で全文"))
+		out = append(out, label(tEditBodyLabel.In(l), tEditBodyKeep.In(l)))
 	}
 	out = append(out, "")
 	if pv.SetBody && pv.Markers > 0 {
-		out = append(out, cut(own(" ⓘ yugao の印 ")+itoa(pv.Markers)+" つを引き継ぎます", w))
+		out = append(out, cut(tEditMarkers.N(l, pv.Markers, pv.Markers), w))
 	}
 	if pv.SetBody && pv.CRLF {
-		out = append(out, cut(own(" ⓘ GitHub の本文の改行 (CRLF) は LF で送ります"), w))
+		out = append(out, cut(tEditCRLF.In(l), w))
 	}
 	if pv.Unchanged {
-		out = append(out, cut(" 変わっていません (e で題と本文を書くと、案になります)", w))
+		out = append(out, cut(tEditUnchanged.In(l), w))
 	}
 	return out
 }
@@ -201,8 +202,9 @@ func (ev *editView) all(m *Model, w int) []string {
 // against GitHub's text as the last sync copied it.
 func (ev *editView) blockedLines(m *Model, w int) []string {
 	var out []string
+	l := m.lang
 	for _, r := range ev.blocked.Reasons {
-		out = append(out, wrap("・"+termsafe.String(r), "  ", w)...)
+		out = append(out, wrap(tEditReason.F(l, termsafe.String(r)), "  ", w)...)
 	}
 	ov := m.ov
 	if ov == nil || ov.PREdit == nil {
@@ -211,18 +213,18 @@ func (ev *editView) blockedLines(m *Model, w int) []string {
 	e := ov.PREdit
 	at := ""
 	if !e.UpdatedAt.IsZero() {
-		at = "、案を書いたのは " + e.UpdatedAt.Local().Format("01-02 15:04")
+		at = tEditProposedAt.F(l, e.UpdatedAt.Local().Format("01-02 15:04"))
 	}
-	out = append(out, cut("  (案: "+oneLine(e.Author)+at+")", w))
+	out = append(out, cut(tEditProposedBy.F(l, oneLine(e.Author), at), w))
 	if !ev.blocked.Moved || ov.PR == nil || !ov.PR.External {
 		return out
 	}
-	out = append(out, "", rule(own("今の GitHub → 案"), w))
+	out = append(out, "", rule(tEditNowToProp.In(l), w))
 	if e.SetTitle {
-		for _, s := range wrap(" 題 − "+oneLine(ov.PR.Title), "      ", w) {
+		for _, s := range wrap(tEditTitleDel.F(l, oneLine(ov.PR.Title)), "      ", w) {
 			out = append(out, stDel.Render(s))
 		}
-		for _, s := range wrap(" 題 + "+oneLine(e.Title), "      ", w) {
+		for _, s := range wrap(tEditTitleAdd.F(l, oneLine(e.Title)), "      ", w) {
 			out = append(out, stAdd.Render(s))
 		}
 	}
@@ -291,15 +293,15 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 				setTitle: pv.SetTitle, setBody: pv.SetBody})
 	case "x":
 		if !pv.HasProposal {
-			m.setStatus("捨てる案がありません")
+			m.setStatus(tEditNoDiscard.In(m.lang))
 			return nil
 		}
 		rv, id := m.opt.Review, pv.ChangeID
 		if rv == nil {
 			return nil
 		}
-		m.ask("題と本文の書き換えの案を捨てます。よろしいですか (y/N)", func() tea.Cmd {
-			return m.write("書き換えの案を捨てました", func(ctx context.Context) error { return rv.DiscardEdit(ctx, me, id) },
+		m.ask(tEditDiscardAsk.In(m.lang), func() tea.Cmd {
+			return m.write(tEditDiscarded.In(m.lang), func(ctx context.Context) error { return rv.DiscardEdit(ctx, me, id) },
 				func(m *Model) {
 					if ev := viewOf[*editView](m); ev != nil {
 						m.drop(ev)
@@ -308,7 +310,7 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 		})
 	case "y":
 		if ev.reads > 0 {
-			m.setStatus(readingAgain)
+			m.setStatus(tReadingAgain.In(m.lang))
 			return nil
 		}
 		if pv.Unchanged {
@@ -316,7 +318,7 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		ev.busy = true
-		m.setStatus(own("承認しています…"))
+		m.setStatus(tApproving.In(m.lang))
 		p := m.opt.Publish
 		return func() tea.Msg {
 			_, err := p.ApproveEdit(m.ctx, me, pv)
@@ -332,11 +334,11 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 func (m *Model) rewriteOnGitHub() tea.Cmd {
 	ov := m.ov
 	if ov == nil || ov.PR == nil || !ov.PR.External || ov.PREdit == nil {
-		m.setStatus("GitHub の題と本文を読み直しています。少し待ってから、もう一度押してください")
+		m.setStatus(tEditRereading.In(m.lang))
 		return m.reload()
 	}
 	if ov.PR.BodyTruncated {
-		m.setStatus("GitHub の本文が大きすぎて、書き直せません")
+		m.setStatus(tEditTooBig.In(m.lang))
 		return nil
 	}
 	return m.openPREdit(ov.ID, ov.PR.Title.String()+"\n\n"+ov.PR.Body.String(),
@@ -348,8 +350,8 @@ func (m *Model) openPREdit(id, initial string, base editBase) tea.Cmd {
 	if m.opt.Review == nil {
 		return nil
 	}
-	return m.openInput(inputState{kind: inPREdit, title: "題と本文を直す (1 行目が題、空行のあとが本文)",
-		header:  "書き換えの案 (保存するとあなたの案になり、エージェントは直せません。y で承認するまで GitHub に送りません)",
+	return m.openInput(inputState{kind: inPREdit, title: tEditInputTitle.In(m.lang),
+		header:  tEditInputHeader.In(m.lang),
 		initial: initial, change: id, edit: base})
 }
 
@@ -375,14 +377,14 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 	}
 	if tp == nil && bp == nil {
 		m.input = nil
-		m.setStatus("GitHub の題と本文と同じです。案は作りませんでした")
+		m.setStatus(tEditSame.In(m.lang))
 		return nil
 	}
 	m.input.saving = true
-	id, rv, lane := m.input.change, m.opt.Review, m.opt.Lane
+	id, rv, lane, written := m.input.change, m.opt.Review, m.opt.Lane, tEditWritten.In(m.lang)
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, lane, id, tp, bp)
-		return doneMsg{status: "書き換えの案を書きました (あなたの案です。エージェントは直せません)", err: err, saved: true,
+		return doneMsg{status: written, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then:  func(m *Model) tea.Cmd { return m.prepareEdit() }}
 	}
@@ -395,13 +397,13 @@ func (m *Model) gotEditApproved(msg editApprovedMsg) tea.Cmd {
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):
-		m.setErr(errors.New(app.ErrChanged.Error() + "。E で開き直してください"))
+		m.setErr(errors.New(tEditChanged.F(m.lang, i18n.Message(m.lang, app.ErrChanged))))
 		return m.reload()
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(own("承認しました。題と本文を書き換えています…"))
+	m.setStatus(tEditApproved.In(m.lang))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -418,16 +420,17 @@ func (m *Model) editLine(w int) string {
 		return ""
 	}
 	e := ov.PREdit
+	l := m.lang
 	who := oneLine(e.Author)
 	if e.AuthorKind == "user" {
-		who += "、あなたの案。エージェントは直せません"
+		who += tEditLineYours.In(l)
 	}
-	if a := ago(m.lang, m.opt.Now(), e.UpdatedAt); a != "" {
-		who += "、" + a
+	if a := ago(l, m.opt.Now(), e.UpdatedAt); a != "" {
+		who += tEditLineAgo.F(l, a)
 	}
-	s := " ✎ 書き換えの案があります (" + who + ")"
+	s := tEditLine.F(l, who)
 	if e.Stale {
-		s += " ・ 案の後に GitHub で変わりました"
+		s += tEditLineStale.In(l)
 	}
-	return cut(s+own(" — E で確かめる"), w)
+	return cut(s+tEditLineCheck.In(l), w)
 }
