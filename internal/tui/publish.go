@@ -228,6 +228,10 @@ func (m *Model) send() tea.Cmd {
 
 func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	m.sending = false
+	// Whether this send said something: the line before it is kept when it did not, and
+	// the revocations not recorded are never joined to it (#237).
+	prev, prevErr := m.status, m.isErr
+	m.status = ""
 	switch {
 	case msg.err != nil:
 		m.setErr(msg.err)
@@ -255,6 +259,9 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus(tPubResponded.In(m.lang))
 	}
 	m.sayRevokeFailed(msg.res.RevokeFailed)
+	if m.status == "" {
+		m.status, m.isErr = prev, prevErr
+	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
 	for _, id := range append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...) {

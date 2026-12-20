@@ -71,6 +71,51 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 	}
 }
 
+// Every method that reads or writes for an approved operation (it takes an
+// outbox.Verified) gets its client as the approval's account (ghAs or ghWrite), never from
+// the plain gh, which is whichever account gh has now (#237 の 4).
+func TestAttackOperationReadsGoThroughGhAs(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
+		return !strings.HasSuffix(fi.Name(), "_test.go")
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, pkg := range pkgs {
+		for _, f := range pkg.Files {
+			for _, d := range f.Decls {
+				fd, ok := d.(*ast.FuncDecl)
+				if !ok || fd.Body == nil || fd.Recv == nil {
+					continue
+				}
+				verified := false
+				for _, p := range fd.Type.Params.List {
+					if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Verified" {
+						verified = true
+					}
+				}
+				if !verified {
+					continue
+				}
+				checked++
+				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "gh" {
+							t.Errorf("%s gets its client from gh, not as the approval's account", fd.Name.Name)
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	if checked < 10 {
+		t.Errorf("only %d methods of an operation found: the scan is not looking at the right code", checked)
+	}
+}
+
 // Viewer, writes and reads at once, while gh switches back and forth: no race, and a write
 // is never sent to the account it was not approved as.
 func TestAttackConcurrentSwitchAndWrites(t *testing.T) {
