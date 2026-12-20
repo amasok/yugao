@@ -117,7 +117,7 @@ func (s *Sender) EnsurePending(ctx context.Context, v outbox.Verified, vbody *ou
 		}
 		text = outbox.WithMarker(b.Body, body.Marker)
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}

@@ -282,7 +282,7 @@ func TestAttackLookupReviewersTooMany(t *testing.T) {
 }
 
 func publishedRequest(users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Op {
-	return outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalPublish,
+	return outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalPublish, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
 		Request: &outbox.RequestPayload{Owner: "octo", Name: "hello", Users: users, Teams: teams}}
 }
 
@@ -350,7 +350,7 @@ func TestAttackRequestPublishedRefusals(t *testing.T) {
 func TestAttackRequestReviewsRespondWithTeams(t *testing.T) {
 	s, _, p := senderWithServer(t)
 	pr := p.Add(fakegithub.PR{Head: "feat/x", Base: "main"})
-	op := outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalRespond,
+	op := outbox.Op{Kind: outbox.KindRequest, ApprovalKind: outbox.ApprovalRespond, Viewer: outbox.Viewer{ID: "U_me", Login: "me"},
 		Respond: &outbox.RespondPayload{PRNodeID: pr.ID, Teams: []outbox.TeamReviewer{{ID: "T_core", Slug: "octo/core"}}}}
 	if r := s.RequestReviews(context.Background(), vf(t, op)); r.Outcome != outbox.Sent {
 		t.Fatalf("%+v", r)

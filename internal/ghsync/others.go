@@ -7,6 +7,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/github"
 	"github.com/amasok/yugao/internal/i18n"
@@ -27,13 +28,10 @@ const (
 
 var teamSlug = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9._-]{1,100}$`)
 
-// viewerLogin is the token's account, asked once and kept.
+// viewerLogin is the account of c's token, asked once and kept with c (#229).
 func (i *Importer) viewerLogin(ctx context.Context, c *github.Client) (string, review.GitHubRate, error) {
-	i.mu.Lock()
-	v := i.viewer
-	i.mu.Unlock()
-	if v != "" {
-		return v, review.GitHubRate{}, nil
+	if v := i.acct.viewerOf(c); v.Login != "" {
+		return v.Login, review.GitHubRate{}, nil
 	}
 	if err := i.queryOK(ctx); err != nil {
 		return "", review.GitHubRate{}, err
@@ -42,9 +40,7 @@ func (i *Importer) viewerLogin(ctx context.Context, c *github.Client) (string, r
 	if err != nil {
 		return "", rateOf(rate), i.failed(err)
 	}
-	i.mu.Lock()
-	i.viewer = got.Login
-	i.mu.Unlock()
+	i.acct.setViewer(c, outbox.Viewer{ID: got.ID, Login: got.Login})
 	return got.Login, rateOf(rate), nil
 }
 
