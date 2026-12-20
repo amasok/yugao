@@ -103,6 +103,10 @@ func TestAttackNewOptionsHomeDecidedOnce(t *testing.T) {
 	if o := newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": ""}))}); o.home != "" {
 		t.Errorf("empty HOME: home %q", o.home)
 	}
+	// A relative HOME is none too: not the working directory (#230).
+	if o := newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": "."}))}); o.home != "" {
+		t.Errorf("relative HOME: home %q", o.home)
+	}
 	// The Env decides, not the process's HOME (testguard's private folder).
 	mine := t.TempDir()
 	o = newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": mine}))})

@@ -29,7 +29,25 @@ const MaxFileSize = 1 << 20
 // Load reads the config file (its place read from e), falling back to the defaults when it
 // does not exist.
 func Load(e env.Env) (Config, error) {
-	return LoadFile(FilePath(e))
+	p := FilePath(e)
+	if p == "" {
+		return settings.Default(), nil // no home folder: no settings file (CheckHome refuses the rest)
+	}
+	return LoadFile(p)
+}
+
+// ErrNoHome is why yugao does not run without an absolute home folder (#230): its folders
+// (the settings, the approval key, the state and the sockets) would be in the working
+// directory, a repository an agent may write to.
+var ErrNoHome = i18n.Errorf(tNoHome)
+
+// CheckHome is ErrNoHome when a folder of yugao's is not known in e (xdg.Known: HOME
+// unset, empty or relative, and the XDG variable not an absolute path).
+func CheckHome(e env.Env) error {
+	if !xdg.Known(e) {
+		return ErrNoHome
+	}
+	return nil
 }
 
 // LoadFile reads the settings at path (see Load).
