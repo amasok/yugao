@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
@@ -81,11 +82,10 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 		return refuseWeb(err)
 	}
 	if !cfg.WebApproval.Enabled {
-		msg := "ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください"
 		if cfg.WebApprovalRefused != "" {
-			msg += " (" + cfg.WebApprovalRefused + ")"
+			return refuseWeb(i18n.Errorf(tWebDisabledWhy, cfg.WebApprovalRefused))
 		}
-		return refuseWeb(errors.New(msg))
+		return refuseWeb(i18n.Errorf(tWebDisabled))
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -117,22 +117,23 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	}
 	defer srv.Close()
 	webStarted(srv)
+	l := cli.Lang(cmd)
 	if printURL {
 		fmt.Fprintln(cmd.OutOrStdout(), srv.URL())
-		fmt.Fprintln(errOut, "yugao web: この URL をブラウザで開いてください (15 分なにもしなければ止まります。ctrl+c で止める)")
+		fmt.Fprintln(errOut, tWebPrintURL.In(l))
 	} else if err := openLoopback(e, srv.URL()); err != nil {
-		noBrowser(errOut, err)
+		noBrowser(errOut, l, err)
 		return err
 	} else {
-		fmt.Fprintln(errOut, "yugao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)")
+		fmt.Fprintln(errOut, tWebOpened.In(l))
 	}
 	<-srv.Done()
-	fmt.Fprintln(errOut, "yugao web: 止まりました")
+	fmt.Fprintln(errOut, tWebStopped.In(l))
 	return nil
 }
 
-func noBrowser(w io.Writer, err error) {
-	fmt.Fprintln(w, "yugao web: ブラウザを開けません ("+err.Error()+")。yugao web --print-url で URL を出して開いてください")
+func noBrowser(w io.Writer, l i18n.Lang, err error) {
+	fmt.Fprintln(w, tWebNoBrowser.F(l, i18n.Message(l, err)))
 }
 
 // runCrossWeb is `yugao web` outside a repository (openspec/changes/archive/2026-12-15-web-anywhere design.md 2
@@ -159,31 +160,29 @@ func runCrossWeb(ctx context.Context, cmd *cobra.Command, e env.Env, printURL bo
 		// The socket of web open (design-open.md 2 章): the web runs on without it.
 		socks, err := webui.ServeSockets(ctx, cw.RunDirs(), srv)
 		if err != nil {
-			fmt.Fprintln(errOut, "yugao web: "+err.Error()+" (yugao web open は使えません)")
+			fmt.Fprintln(errOut, tWebNoSocket.F(cli.Lang(cmd), i18n.Message(cli.Lang(cmd), err)))
 		} else {
 			defer socks.Close()
 		}
 	}
 	webStarted(srv)
 	registered, waiting := crossCounts(ctx, cw)
+	l := cli.Lang(cmd)
 	if printURL {
 		fmt.Fprintln(cmd.OutOrStdout(), srv.URL())
-		fmt.Fprintf(errOut, "yugao web: この URL をブラウザで開いてください。登録した %d のリポジトリのうち、承認待ちは %d つです\n", registered, waiting)
-		fmt.Fprintln(errOut, crossStops)
+		fmt.Fprintln(errOut, tCrossPrintURL.F(l, registered, waiting))
+		fmt.Fprintln(errOut, tCrossStops.In(l))
 	} else if err := openLoopback(e, srv.URL()); err != nil {
-		noBrowser(errOut, err)
+		noBrowser(errOut, l, err)
 		return err
 	} else {
-		fmt.Fprintf(errOut, "yugao web: ブラウザで開きました。登録した %d のリポジトリのうち、承認待ちは %d つです\n", registered, waiting)
-		fmt.Fprintln(errOut, crossStops)
+		fmt.Fprintln(errOut, tCrossOpened.F(l, registered, waiting))
+		fmt.Fprintln(errOut, tCrossStops.In(l))
 	}
 	<-srv.Done()
-	fmt.Fprintln(errOut, "yugao web: 止まりました")
+	fmt.Fprintln(errOut, tWebStopped.In(l))
 	return nil
 }
-
-// crossStops is the start's second line.
-const crossStops = "           (15 分なにもしなければ止まります。ctrl+c で止める)"
 
 // crossCounts are how many repositories are registered and how many of them have
 // approvals waiting (stores read only).

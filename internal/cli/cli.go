@@ -18,6 +18,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/spf13/cobra"
 )
@@ -83,7 +84,7 @@ func writeJSON(cmd *cobra.Command, v any) error {
 	}
 	safe, ok := termsafe.JSON(b, "  ")
 	if !ok {
-		return fmt.Errorf("JSON を作れませんでした")
+		return i18n.Errorf(tJSONFailed)
 	}
 	w := cmd.OutOrStdout()
 	if _, err := w.Write(safe); err != nil {
@@ -96,7 +97,7 @@ func writeJSON(cmd *cobra.Command, v any) error {
 // maxBodyInput is the most read from --body-file (the use cases have the exact limits).
 const maxBodyInput = 1 << 20
 
-var errBodyTooLong = errors.New("本文が長すぎます")
+var errBodyTooLong = i18n.Errorf(tBodyTooLong)
 
 // bodyFlags are --body and --body-file of a command.
 type bodyFlags struct {
@@ -125,7 +126,7 @@ func (b *bodyFlags) read(cmd *cobra.Command) (string, bool, error) {
 	bodySet, fileSet := cmd.Flags().Changed("body"), cmd.Flags().Changed("body-file")
 	switch {
 	case bodySet && fileSet:
-		return "", false, fmt.Errorf("--body と --body-file は一緒に使えません")
+		return "", false, i18n.Errorf(tBodyBoth)
 	case bodySet:
 		return b.body, true, nil
 	case !fileSet:
@@ -160,29 +161,29 @@ func argOr(args []string) string {
 	return ""
 }
 
-func turnText(turn string) string {
+func turnText(l i18n.Lang, turn string) string {
 	if turn == "agent" {
-		return "エージェントの番"
+		return tTurnAgent.In(l)
 	}
-	return "ユーザーの番"
+	return tTurnUser.In(l)
 }
 
-func stateText(state string) string {
+func stateText(l i18n.Lang, state string) string {
 	switch state {
 	case "published":
-		return "PR を出した"
+		return tStatePublished.In(l)
 	case "closed":
-		return "閉じた"
+		return tStateClosed.In(l)
 	}
-	return "開いている"
+	return tStateOpen.In(l)
 }
 
-func threadStateText(state string) string {
+func threadStateText(l i18n.Lang, state string) string {
 	switch state {
 	case "addressed":
-		return "対応済み"
+		return tThreadAddressed.In(l)
 	case "resolved":
-		return "解決"
+		return tThreadResolved.In(l)
 	}
-	return "未解決"
+	return tThreadOpen.In(l)
 }

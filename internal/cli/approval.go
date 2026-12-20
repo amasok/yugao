@@ -368,36 +368,6 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList, la
 	}
 }
 
-// screenNames are the screens' names on the short lines.
-var screenNames = map[string]string{
-	readmodel.ScreenPublish: "PR を出す",
-	readmodel.ScreenRespond: "返信を送る",
-	readmodel.ScreenMerge:   "merge",
-	readmodel.ScreenReview:  "レビューを送る",
-	readmodel.ScreenEdit:    "題と本文の書き換え",
-	readmodel.ScreenLink:    "PR の取り込み",
-}
-
-// sendNames are the operations' names on the short lines.
-var sendNames = map[string]string{
-	"push_branch":     "push",
-	"create_pr":       "PR",
-	"reply_thread":    "返信",
-	"comment_pr":      "コメント",
-	"resolve_thread":  "解決",
-	"request_reviews": "レビューの依頼",
-	"merge_pr":        "merge",
-	"submit_review":   "レビュー",
-	"review_thread":   "行のコメント",
-	"review_body":     "本文",
-	"update_pr":       "書き換え",
-}
-
-// stateNames are the states counted on the record's line.
-var stateNames = []struct{ state, name string }{
-	{"held", "保留"}, {"failed", "失敗"}, {"pending", "送る前"}, {"sending", "送り中"}, {"done", "済み"},
-}
-
 // The places of the record's operations (openspec/changes/archive/2026-12-18-hub-feed design.md 1.4).
 var (
 	tPlaceReply    = i18n.New("返信", "replied")
@@ -471,43 +441,42 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 	fmt.Fprintln(w, head)
 	fmt.Fprintln(w)
 	if len(a.Screens) == 0 {
-		fmt.Fprintln(w, "開ける確認の画面はありません")
+		fmt.Fprintln(w, tShowNoScreens.In(l))
 	}
 	for _, s := range a.Screens {
-		name := screenNames[s.Kind]
+		name := screenName(l, s.Kind)
 		if !s.Opens {
-			fmt.Fprintf(w, "%s %s  開けません: %s\n", s.TUIKey, name, joinTexts(s.WhyNot, "。"))
+			fmt.Fprintln(w, tShowNotOpen.F(l, s.TUIKey, name, joinTexts(s.WhyNot, tShowWhySep.In(l))))
 			writeScreenGroup(w, l, c.ChangeID, s)
 			continue
 		}
 		var notes []string
 		if s.Reapprove != nil && *s.Reapprove {
-			notes = append(notes, "承認し直す")
+			notes = append(notes, tShowReapprove.In(l))
 		}
 		switch {
 		case s.Link != nil && s.AsOf != nil:
-			notes = append(notes, s.AsOf.Local().Format("15:04")+" の案の値で")
+			notes = append(notes, tShowProposalAt.F(l, s.AsOf.Local().Format("15:04")))
 		case s.AsOf != nil:
-			notes = append(notes, s.AsOf.Local().Format("15:04")+" に取り込んだ値で")
+			notes = append(notes, tShowSyncedAt.F(l, s.AsOf.Local().Format("15:04")))
 		}
 		line := s.TUIKey + " " + name
 		if len(notes) > 0 {
-			line += " (" + strings.Join(notes, "。") + ")"
+			line += " (" + strings.Join(notes, tShowWhySep.In(l)) + ")"
 		}
 		fmt.Fprintln(w, line)
 		if k := s.Link; k != nil {
 			// The proposal's row: nothing is sent; the TUI reads GitHub again when it opens.
-			fmt.Fprintf(w, "  PR #%d %s → %s %s (%s、案: %s)\n", s.PRNumber, k.Head, k.Base, firstLine(k.Title, 80), k.Author,
-				k.ProposedBy)
+			fmt.Fprintln(w, tShowLink.F(l, s.PRNumber, k.Head, k.Base, firstLine(k.Title, 80), k.Author, k.ProposedBy))
 		}
 		for _, x := range s.Sends {
-			fmt.Fprintln(w, "  "+sendLine(x))
+			fmt.Fprintln(w, "  "+sendLine(l, x))
 		}
 		if s.MoreItems > 0 {
-			fmt.Fprintf(w, "  ほか %d 件\n", s.MoreItems)
+			fmt.Fprintln(w, "  "+tRowMore.F(l, s.MoreItems))
 		}
 		if s.HiddenItems != nil && *s.HiddenItems > 0 {
-			fmt.Fprintf(w, "  ほかに TUI でだけ見える項目 %d 件\n", *s.HiddenItems)
+			fmt.Fprintln(w, tShowHidden.F(l, *s.HiddenItems))
 		}
 		for _, n := range s.Warnings {
 			fmt.Fprintln(w, "  ⚠ "+firstLine(n, 120))
@@ -516,7 +485,7 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 	}
 	if r := a.Recorded; r != nil {
 		fmt.Fprintln(w)
-		line := fmt.Sprintf("最後の承認 (%s、%s)", screenNames[r.Kind], r.ApprovedAt.Local().Format("15:04"))
+		line := tShowLast.F(l, screenName(l, r.Kind), r.ApprovedAt.Local().Format("15:04"))
 		for _, sn := range stateNames {
 			n := 0
 			for _, o := range r.Ops {
@@ -525,24 +494,35 @@ func writeApproval(w io.Writer, l i18n.Lang, a readmodel.Approval) {
 				}
 			}
 			if n > 0 {
-				line += fmt.Sprintf("  %s %d", sn.name, n)
+				line += fmt.Sprintf("  %s %d", sn.name.In(l), n)
 			}
 		}
 		fp := r.Fingerprint
 		if len(fp) > 12 {
 			fp = fp[:12]
 		}
-		fmt.Fprintln(w, line+"  指紋 "+fp+" (署名は TUI が確かめます)")
+		fmt.Fprintln(w, line+tShowPrint.F(l, fp))
 		writeRecordedPlaces(w, l, r)
 	}
-	fmt.Fprintln(w, "承認は yugao (TUI) で開きます。GitHub の値は開くときに確かめ、TUI の画面が正です")
+	fmt.Fprintln(w, tShowFoot.In(l))
+}
+
+// screenName is the name of screen kind on approval show's lines ("" for a kind it does
+// not know).
+func screenName(l i18n.Lang, kind string) string {
+	switch kind {
+	case readmodel.ScreenPublish, readmodel.ScreenRespond, readmodel.ScreenMerge, readmodel.ScreenReview,
+		readmodel.ScreenEdit, readmodel.ScreenLink:
+		return listScreenName(l, kind)
+	}
+	return ""
 }
 
 // sendLine is one send: its name, label, writer and the first line of its text.
-func sendLine(x readmodel.ApprovalSend) string {
-	name := sendNames[x.Op]
-	if name == "" {
-		name = "?"
+func sendLine(l i18n.Lang, x readmodel.ApprovalSend) string {
+	name := "?"
+	if t, ok := sendNames[x.Op]; ok {
+		name = t.In(l)
 	}
 	parts := []string{name}
 	if x.Label != "" {
@@ -556,7 +536,7 @@ func sendLine(x readmodel.ApprovalSend) string {
 		case t.Title != "":
 			parts = append(parts, firstLine(t.Title, 60))
 		case t.BodyOmitted:
-			parts = append(parts, "(本文は TUI で)")
+			parts = append(parts, tShowBodyInTUI.In(l))
 		case t.Body != "":
 			parts = append(parts, firstLine(t.Body, 60))
 		}
@@ -570,9 +550,9 @@ func sendLine(x readmodel.ApprovalSend) string {
 		parts = append(parts, x.Method)
 	}
 	if x.CanSend != nil && !*x.CanSend && x.Why != "" {
-		parts = append(parts, "(送れません: "+firstLine(x.Why, 60)+")")
+		parts = append(parts, tShowCannotSend.F(l, firstLine(x.Why, 60)))
 	} else if x.Selected != nil && !*x.Selected {
-		parts = append(parts, "(選ばない)")
+		parts = append(parts, tShowNotPicked.In(l))
 	}
 	return strings.Join(parts, "  ")
 }

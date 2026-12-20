@@ -172,7 +172,7 @@ Answer with yugao thread draft-reply --request <id>, and end it with yugao agent
 				fmt.Fprintln(w, tRequestTook.F(l, res.Request.ID))
 				writeRequests(w, l, []readmodel.Request{res.Request}, false)
 				for _, th := range res.Threads {
-					writeThread(w, th)
+					writeThread(w, l, th)
 				}
 				if res.ThreadsOmitted {
 					fmt.Fprintln(w, tThreadsOmitted.In(l))

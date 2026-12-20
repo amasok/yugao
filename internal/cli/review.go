@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"maps"
@@ -326,9 +325,9 @@ proposed_reviewers.`,
 		RunE: func(cmd *cobra.Command, args []string) error {
 			switch {
 			case clear && len(names) > 0:
-				return fmt.Errorf("--reviewer と --clear は一緒に使えません")
+				return i18n.Errorf(tReviewerBoth)
 			case !clear && len(names) == 0:
-				return fmt.Errorf("--reviewer <名前> か --clear を指定してください")
+				return i18n.Errorf(tReviewerNone)
 			}
 			if names == nil {
 				names = []string{}
@@ -345,13 +344,13 @@ proposed_reviewers.`,
 				if asJSON {
 					return writeJSON(cmd, readmodel.ProposeResult{Change: d})
 				}
-				w := out(cmd)
+				w, l := out(cmd), Lang(cmd)
 				if len(d.ProposedReviewers) == 0 {
-					fmt.Fprintf(w, "レビュアーの案を消しました: %s\n", d.ID)
+					fmt.Fprintln(w, tReviewersCleared.F(l, d.ID))
 					return nil
 				}
-				fmt.Fprintf(w, "レビュアーの案を置きました: %s (%s)\n", d.ID, strings.Join(d.ProposedReviewers, ", "))
-				fmt.Fprintln(w, "GitHub には送っていません。ユーザーが確認の画面で選んで承認したときに頼みます")
+				fmt.Fprintln(w, tReviewersSet.F(l, d.ID, strings.Join(d.ProposedReviewers, ", ")))
+				fmt.Fprintln(w, tReviewersNotSent.In(l))
 				return nil
 			})
 		},
@@ -394,7 +393,7 @@ head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" 
 				return errPRFromCLI
 			}
 			if in.Title == "" {
-				return fmt.Errorf("--title が要ります")
+				return i18n.Errorf(tTitleNeeded)
 			}
 			b, _, err := body.read(cmd)
 			if err != nil {
@@ -413,9 +412,10 @@ head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" 
 				if asJSON {
 					return writeJSON(cmd, readmodel.ChangeResult{Change: sum, NextAction: nextAction(sum)})
 				}
-				w := out(cmd)
-				fmt.Fprintf(w, "レビューを始めました: %s (%s → %s)\n", sum.ID, sum.Head, sum.Base)
-				fmt.Fprintf(w, "%s\n次に: %s\n", turnText(sum.Turn), nextAction(sum))
+				w, l := out(cmd), Lang(cmd)
+				fmt.Fprintln(w, tReviewStarted.F(l, sum.ID, sum.Head, sum.Base))
+				fmt.Fprintln(w, turnText(l, sum.Turn))
+				fmt.Fprintln(w, tNext.F(l, nextAction(sum)))
 				return nil
 			})
 		},
@@ -430,7 +430,7 @@ head_oid, base_oid, turn ("user" or "agent"), round, state ("open", "published" 
 	return cmd
 }
 
-var errPRFromCLI = errors.New("GitHub から取ってくるのは TUI か MCP で")
+var errPRFromCLI = i18n.Errorf(tPRFromCLI)
 
 func (c *commands) reviewList() *cobra.Command {
 	var asJSON bool
@@ -453,13 +453,13 @@ title and the thread counts (open, addressed, resolved).
 				if asJSON {
 					return writeJSON(cmd, readmodel.ChangesResult{Changes: cs})
 				}
-				w := out(cmd)
+				w, l := out(cmd), Lang(cmd)
 				if len(cs) == 0 {
-					fmt.Fprintln(w, "変更はありません")
+					fmt.Fprintln(w, tNoChanges.In(l))
 				}
 				for _, ch := range cs {
-					fmt.Fprintf(w, "%s  [%s・%s]  %s → %s  %s  (未解決 %d・対応済み %d・解決 %d)\n", ch.ID, stateText(ch.State),
-						turnText(ch.Turn), ch.Head, ch.Base, ch.Title, ch.Threads.Open, ch.Threads.Addressed, ch.Threads.Resolved)
+					fmt.Fprintln(w, tChangeLine.F(l, ch.ID, stateText(l, ch.State), turnText(l, ch.Turn), ch.Head, ch.Base, ch.Title,
+						ch.Threads.Open, ch.Threads.Addressed, ch.Threads.Resolved))
 				}
 				return nil
 			})
@@ -497,22 +497,25 @@ pull request, pr (number, url, state, review_decision, checks, ...).`,
 				if asJSON {
 					return writeJSON(cmd, readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)})
 				}
-				w := out(cmd)
+				w, l := out(cmd), Lang(cmd)
 				fmt.Fprintf(w, "%s  %s\n", d.ID, d.Title)
-				fmt.Fprintf(w, "%s → %s  (%s・%s・ラウンド %d)\n", d.Head, d.Base, stateText(d.State), turnText(d.Turn), d.Round)
+				fmt.Fprintln(w, tChangeHead.F(l, d.Head, d.Base, stateText(l, d.State), turnText(l, d.Turn), d.Round))
 				fmt.Fprintf(w, "head %s  merge-base %s\n", short(d.HeadOID), short(d.BaseOID))
-				fmt.Fprintf(w, "スレッド: 未解決 %d・対応済み %d・解決 %d\n", d.Threads.Open, d.Threads.Addressed, d.Threads.Resolved)
+				fmt.Fprintln(w, tChangeThreads.F(l, d.Threads.Open, d.Threads.Addressed, d.Threads.Resolved))
 				if d.Body != "" {
 					fmt.Fprintf(w, "\n%s\n", strings.TrimRight(d.Body.String(), "\n"))
 				}
 				if d.LastRoundMessage != "" {
-					fmt.Fprintf(w, "\nエージェントのまとめ: %s\n", d.LastRoundMessage)
+					fmt.Fprintln(w)
+					fmt.Fprintln(w, tAgentSummary.F(l, d.LastRoundMessage))
 				}
-				fmt.Fprintf(w, "\nコミット (%d):\n", len(d.Commits))
+				fmt.Fprintln(w)
+				fmt.Fprintln(w, tCommitsHead.F(l, len(d.Commits)))
 				for _, cm := range d.Commits {
 					fmt.Fprintf(w, "  %s %s\n", short(cm.OID), cm.Subject)
 				}
-				fmt.Fprintf(w, "\nファイル (%d):\n", len(d.Files))
+				fmt.Fprintln(w)
+				fmt.Fprintln(w, tFilesHead.F(l, len(d.Files)))
 				for _, f := range d.Files {
 					name := f.Path.String()
 					if f.OldPath != "" {
@@ -520,7 +523,8 @@ pull request, pr (number, url, state, review_decision, checks, ...).`,
 					}
 					fmt.Fprintf(w, "  %-8s +%d -%d  %s\n", f.Status, f.Additions, f.Deletions, name)
 				}
-				fmt.Fprintf(w, "\n次に: %s\n", nextAction(d.ChangeSummary))
+				fmt.Fprintln(w)
+				fmt.Fprintln(w, tNext.F(l, nextAction(d.ChangeSummary)))
 				return nil
 			})
 		},
@@ -676,12 +680,12 @@ linked (e.g. one that names no thread of the change).`,
 				if asJSON {
 					return writeJSON(cmd, readmodel.RequestResult{Change: sum, Warnings: readmodel.FromWarnings(warnings), NextAction: nextAction(sum)})
 				}
-				w := out(cmd)
-				fmt.Fprintf(w, "レビューを頼みました: %s (ラウンド %d)\n", sum.ID, sum.Round)
+				w, l := out(cmd), Lang(cmd)
+				fmt.Fprintln(w, tReviewAsked.F(l, sum.ID, sum.Round))
 				for _, s := range readmodel.FromWarnings(warnings) {
-					fmt.Fprintf(w, "警告: %s\n", s)
+					fmt.Fprintln(w, tWarning.F(l, s))
 				}
-				fmt.Fprintf(w, "次に: %s\n", nextAction(sum))
+				fmt.Fprintln(w, tNext.F(l, nextAction(sum)))
 				return nil
 			})
 		},

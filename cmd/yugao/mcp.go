@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/webui"
@@ -20,7 +21,7 @@ import (
 
 // errWebNotRunning is open_approval_page's words when no cross-repo web runs: it does not
 // start one (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章).
-var errWebNotRunning = errors.New("yugao web が動いていません。利用者に yugao web を起動してもらってください")
+var errWebNotRunning = i18n.Errorf(tWebNotRunning)
 
 // mcpOpenPage is open_approval_page's way to the running cross-repo web: its socket's open
 // only (the web's process opens the browser, no URL comes back). nil when the settings'

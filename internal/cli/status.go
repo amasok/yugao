@@ -180,16 +180,6 @@ func writeFilter(w io.Writer, l i18n.Lang, st readmodel.Status) {
 	fmt.Fprintln(w)
 }
 
-// markText is how a row's mark is shown (as the cross-repo view shows it).
-var markText = map[string]string{
-	readmodel.MarkFailed:   "✗ 失敗",
-	readmodel.MarkHeld:     "⏸ 保留",
-	readmodel.MarkSending:  "⇡ 送り出し中",
-	readmodel.MarkUser:     "● あなたの番",
-	readmodel.MarkAgent:    "◆ エージェント",
-	readmodel.MarkPRClosed: "✗ PR 閉じた",
-}
-
 // writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
@@ -200,7 +190,7 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 		writeMinePRs(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
 	}
 	if st.Planned != nil {
-		writePlanned(w, *st.Planned)
+		writePlanned(w, l, *st.Planned)
 	}
 	if st.Reviews != nil {
 		writeReviews(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
@@ -290,24 +280,24 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 		for _, row := range r.Rows {
 			var notes []string
 			if row.Awaiting > 0 {
-				notes = append(notes, fmt.Sprintf("返事がまだ %d", row.Awaiting))
+				notes = append(notes, tRowAwaiting.F(l, row.Awaiting))
 			}
 			if row.Unresolved > 0 {
-				notes = append(notes, fmt.Sprintf("未解決 %d", row.Unresolved))
+				notes = append(notes, tRowUnresolved.F(l, row.Unresolved))
 			}
-			mark := markText[row.Mark]
-			if mark == "" {
-				mark = "?"
+			mark := "?"
+			if t, ok := markTexts[row.Mark]; ok {
+				mark = t.In(l)
 			}
 			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(row.Head), oneLine(row.Title))
 			if len(notes) > 0 {
-				fmt.Fprint(w, "  "+strings.Join(notes, "・"))
+				fmt.Fprint(w, "  "+strings.Join(notes, tListSep.In(l)))
 			}
 			fmt.Fprintln(w)
 			lines++
 		}
 		if r.More > 0 {
-			fmt.Fprintf(w, "%s%sほか %d 件\n", prefix, bareTag, r.More)
+			fmt.Fprintln(w, prefix+bareTag+tRowMore.F(l, r.More))
 			lines++
 		}
 	}
@@ -316,8 +306,8 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 		return
 	}
 	t := st.Totals
-	fmt.Fprintf(w, "\nあなたの番・保留・失敗 %d 件 (エージェント %d・送り出し中 %d)。承認は yugao (TUI) で開きます\n",
-		t.NeedsYou, t.Agent, t.Sending)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, tStatusTotals.F(l, t.NeedsYou, t.Agent, t.Sending))
 }
 
 // writePlanned writes the planned branches p after the changes
@@ -325,13 +315,13 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 // "api  add-cache  .worktrees/add-cache" a row, and each repository's counts. The
 // repository's column is written in a repository too (its registered name), as the line
 // of a folder reads.
-func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
+func writePlanned(w io.Writer, l i18n.Lang, p readmodel.StatusPlanned) {
 	fmt.Fprintln(w)
 	if p.State != readmodel.PlannedOK {
-		fmt.Fprintln(w, "PR 予定: "+oneLine(p.Reason))
+		fmt.Fprintln(w, tPlannedNotRead.F(l, oneLine(p.Reason)))
 		return
 	}
-	fmt.Fprintln(w, "PR 予定 (worktree・yugao の変更なし)")
+	fmt.Fprintln(w, tPlannedHead.In(l))
 	repoWidth, branchWidth := 0, 0
 	for _, r := range p.Rows {
 		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(r.Repo)))
@@ -345,13 +335,13 @@ func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
 		fmt.Fprintln(w, "  "+repo(r.Repo)+pad(oneLine(r.Branch), branchWidth)+"  "+oneLine(r.Worktree))
 	}
 	if len(p.Rows) == 0 {
-		fmt.Fprintln(w, "  PR 予定のブランチはありません")
+		fmt.Fprintln(w, tPlannedNone.In(l))
 	}
 	if p.More > 0 {
-		fmt.Fprintf(w, "  ほか %d 件\n", p.More)
+		fmt.Fprintln(w, "  "+tRowMore.F(l, p.More))
 	}
 	for _, n := range p.Notes {
-		if s := plannedNote(n); s != "" {
+		if s := plannedNote(l, n); s != "" {
 			fmt.Fprintln(w, "  "+repo(n.Repo)+s)
 		}
 	}
@@ -359,28 +349,31 @@ func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
 
 // plannedNote is a repository's note of the planned branches: why it was not read, or
 // what of it is not a row ("" nothing).
-func plannedNote(n readmodel.PlannedNote) string {
+func plannedNote(l i18n.Lang, n readmodel.PlannedNote) string {
 	if n.Text != "" {
 		return oneLine(n.Text)
 	}
 	var s []string
 	if n.Excluded > 0 {
-		s = append(s, fmt.Sprintf("対象外 %d", n.Excluded))
+		s = append(s, tPlannedExcl.F(l, n.Excluded))
 	}
 	if n.NoBranch > 0 {
-		s = append(s, fmt.Sprintf("ブランチなし %d", n.NoBranch))
+		s = append(s, tPlannedNoBr.F(l, n.NoBranch))
 	}
 	if n.More > 0 {
-		s = append(s, fmt.Sprintf("ほか %d 件", n.More))
+		s = append(s, tRowMore.F(l, n.More))
 	}
-	return strings.Join(s, "・")
+	return strings.Join(s, tListSep.In(l))
 }
 
 // reviewSections are the sections of the reviews, as the cross-repo view's three.
-var reviewSections = []struct{ ask, title string }{
-	{"direct", "あなたに依頼"},
-	{"team", "チームに依頼"},
-	{"none", "指定なし・見るだけ"},
+var reviewSections = []struct {
+	ask   string
+	title i18n.Text
+}{
+	{"direct", tReviewsDirect},
+	{"team", tReviewsTeam},
+	{"none", tReviewsNone},
 }
 
 // maxTeamSubheadings is the most team subheadings shown in one reading
@@ -394,14 +387,14 @@ const maxTeamSubheadings = 50
 func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {
 	fmt.Fprintln(w)
 	if r.State != readmodel.ReviewsOK {
-		line := "レビューを頼まれた PR: " + oneLine(r.Reason)
+		line := tReviewsNotRead.F(l, oneLine(r.Reason))
 		if r.State == readmodel.ReviewsWait && r.RetryAfterSec > 0 {
-			line += fmt.Sprintf(" (%d 秒後に読めます)", r.RetryAfterSec)
+			line += tReviewsRetry.F(l, r.RetryAfterSec)
 		}
 		fmt.Fprintln(w, line)
 		return
 	}
-	fmt.Fprintf(w, "レビューを頼まれた PR (%s に読みました)\n", r.ReadAt.Local().Format("15:04"))
+	fmt.Fprintln(w, tReviewsHead.F(l, r.ReadAt.Local().Format("15:04")))
 	repoWidth, numWidth, titleWidth := 0, 0, 0
 	for _, p := range r.PRs {
 		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(p.Repo)))
@@ -414,30 +407,30 @@ func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bo
 	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
 	for _, sec := range reviewSections {
 		if sec.ask == "team" {
-			writeTeamReviews(w, l, sec.title, r.PRs, folder, repoWidth, numWidth, titleWidth)
+			writeTeamReviews(w, l, sec.title.In(l), r.PRs, folder, repoWidth, numWidth, titleWidth)
 			if more[sec.ask] > 0 {
-				fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+				fmt.Fprintln(w, tReviewsOver.F(l, more[sec.ask]))
 			}
 			continue
 		}
-		fmt.Fprintln(w, sec.title)
+		fmt.Fprintln(w, sec.title.In(l))
 		n := 0
 		for _, p := range r.PRs {
 			if p.Ask != sec.ask {
 				continue
 			}
 			n++
-			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "  ", reviewNotes(p, true, nil))
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "  ", reviewNotes(l, p, true, nil))
 		}
 		if n == 0 {
-			fmt.Fprintln(w, "  なし")
+			fmt.Fprintln(w, tReviewsEmpty.In(l))
 		}
 		if more[sec.ask] > 0 {
-			fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+			fmt.Fprintln(w, tReviewsOver.F(l, more[sec.ask]))
 		}
 	}
 	if r.More > 0 {
-		fmt.Fprintf(w, "  ほか %d 件\n", r.More)
+		fmt.Fprintln(w, "  "+tRowMore.F(l, r.More))
 	}
 	if r.MoreRepos > 0 {
 		fmt.Fprintln(w, tStatusMoreRepos.N(l, r.MoreRepos, r.MoreRepos))
@@ -470,7 +463,7 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 	}
 	if len(teamPRs) == 0 {
 		fmt.Fprintln(w, title)
-		fmt.Fprintln(w, "  なし")
+		fmt.Fprintln(w, tReviewsEmpty.In(l))
 		return
 	}
 	if unknownOwner {
@@ -543,13 +536,13 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 		}
 		fmt.Fprintf(w, "  %s\n", oneLine(t))
 		for _, row := range rows {
-			writeReviewRow(w, row.pr, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(row.pr, false, row.others))
+			writeReviewRow(w, row.pr, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(l, row.pr, false, row.others))
 		}
 	}
 	if len(unknownTeam) > 0 {
 		fmt.Fprintf(w, "  %s\n", tReviewTeamUnknown.In(l))
 		for _, p := range unknownTeam {
-			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(p, false, nil))
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(l, p, false, nil))
 		}
 	}
 }
@@ -583,15 +576,15 @@ func writeReviewRow(w io.Writer, p readmodel.ReviewPR, folder bool, repoWidth, n
 
 // reviewNotes are what is said after a row: the change reviewing it, its teams or other
 // viewer teams (+slug).
-func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) string {
+func reviewNotes(l i18n.Lang, p readmodel.ReviewPR, includeTeams bool, extraTeams []string) string {
 	var notes []string
 	if p.Draft {
-		notes = append(notes, "下書き")
+		notes = append(notes, tReviewDraft.In(l))
 	}
 	if p.ReviewingChange != "" {
-		s := "▸ レビュー中"
+		s := tReviewing.In(l)
 		if p.Answered > 0 {
-			s += fmt.Sprintf("・返事あり %d", p.Answered)
+			s += tReviewAnswered.F(l, p.Answered)
 		}
 		notes = append(notes, s)
 	}
@@ -606,7 +599,7 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 		notes = append(notes, strings.Join(extraTeams, " "))
 	}
 	if p.TeamUnsure {
-		notes = append(notes, "チーム?")
+		notes = append(notes, tReviewTeamQ.In(l))
 	}
 	return strings.Join(notes, "  ")
 }
