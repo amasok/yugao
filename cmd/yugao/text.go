@@ -27,7 +27,7 @@ var (
 	tCrossOpened       = i18n.New("yugao web: ブラウザで開きました。登録した %d のリポジトリのうち、承認待ちは %d つです", "yugao web: opened in the browser. Of the %d registered repositories, %d have approvals waiting")
 	tCrossStops        = i18n.New("           (15 分なにもしなければ止まります。ctrl+c で止める)", "           (it stops after 15 minutes of nothing; ctrl+c stops it)")
 	tWebOpenStarted    = i18n.New("yugao web: 動いている yugao web で開きました", "yugao web: opened in the running yugao web")
-	tWebUnsupported    = i18n.New("Windows では使えません。yugao web --print-url を使ってください", "not on Windows; use yugao web --print-url")
+	tWebUnsupported    = i18n.New("Windows では使えません。yugao web --print-url を使ってください", "not available on Windows; use yugao web --print-url")
 	tWebCannotStart    = i18n.New("yugao web を起動できません (web.log を見てください)", "cannot start yugao web (see web.log)")
 	tWebCannotStartWhy = i18n.New("yugao web を起動できません (web.log を見てください): %s", "cannot start yugao web (see web.log): %s")
 	tWebNoSocketWait   = i18n.New("yugao web が動いていますが、頼む口 (ソケット) で待っていません。止めてから、もう一度試してください",

@@ -35,7 +35,7 @@ var (
 	tAskBoth       = i18n.New("--thread と --path は一緒に使えません", "--thread and --path cannot be used together")
 	tAskNoPath     = i18n.New("--line・--start-line・--side は --path と一緒に使います", "--line, --start-line and --side are used with --path")
 	tAskStdin      = i18n.New("標準入力: %w", "standard input: %w")
-	tAskTooLong    = i18n.New("質問は %d 文字までです", "the question is up to %d characters")
+	tAskTooLong    = i18n.New("質問は %d 文字までです", "the question can be at most %d characters")
 
 	// thread.go
 	tAddressedDone   = i18n.New("対応済みにしました: %s", "Marked addressed: %s")
@@ -68,7 +68,7 @@ var (
 	tReviewersCleared = i18n.New("レビュアーの案を消しました: %s", "Cleared the proposed reviewers: %s")
 	tReviewersSet     = i18n.New("レビュアーの案を置きました: %s (%s)", "Proposed reviewers: %s (%s)")
 	tReviewersNotSent = i18n.New("GitHub には送っていません。ユーザーが確認の画面で選んで承認したときに頼みます",
-		"Nothing was sent to GitHub: they are asked when the user picks and approves them on the confirmation screen")
+		"Nothing was sent to GitHub: the reviewers are requested when the user picks and approves them on the confirmation screen")
 	tTitleNeeded   = i18n.New("--title が要ります", "--title is needed")
 	tReviewStarted = i18n.New("レビューを始めました: %s (%s → %s)", "Started a review: %s (%s → %s)")
 	tPRFromCLI     = i18n.New("GitHub から取ってくるのは TUI か MCP で", "fetching from GitHub is done in the TUI or with MCP")

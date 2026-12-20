@@ -134,7 +134,7 @@ func TestWriteStatusInEnglish(t *testing.T) {
 	for _, w := range []string{"✗ failed", "⏸ held", "⇡ sending", "● your turn", "◆ agent", "✗ PR closed", "  ?  ",
 		"awaiting reply 1, open 2", "api  2 more", "Your turn, held or failed:", "Planned PRs (worktrees",
 		"No planned branches", "excluded 1, no branch 2, 3 more", "Pull requests to review (read at 09:00)",
-		"Asked of you", "Not asked, to look at", "draft", "▸ reviewing, answered 1", "team?", "(over the search's count)"} {
+		"Asked of you", "Not requested (just looking)", "draft", "▸ reviewing, answered 1", "team?", "(over the search's count)"} {
 		if !strings.Contains(en, w) {
 			t.Errorf("no %q in:\n%s", w, en)
 		}

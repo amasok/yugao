@@ -125,13 +125,30 @@ var langTextKeys = map[string]bool{
 	"read_at": true,
 }
 
-// withoutTexts is v (decoded JSON) without the keys of langTextKeys, anywhere in it.
+// isText reports whether v is a string or a list of strings: a text field's value (an
+// object under one of those keys, as approval's send text, is data and is compared).
+func isText(v any) bool {
+	switch x := v.(type) {
+	case string:
+		return true
+	case []any:
+		for _, e := range x {
+			if _, ok := e.(string); !ok {
+				return false
+			}
+		}
+		return true
+	}
+	return false
+}
+
+// withoutTexts is v (decoded JSON) without the text values of langTextKeys, anywhere in it.
 func withoutTexts(v any) any {
 	switch x := v.(type) {
 	case map[string]any:
 		m := map[string]any{}
 		for k, e := range x {
-			if !langTextKeys[k] {
+			if !langTextKeys[k] || !isText(e) {
 				m[k] = withoutTexts(e)
 			}
 		}

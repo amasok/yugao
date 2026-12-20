@@ -86,11 +86,11 @@ its section's state, Windows, the socket's checks), 1 otherwise.`,
 			lane := cli.LaneOf(cmd)
 			if lane != "" && arg != "" {
 				// One screen is not narrowed (#221 design-ui.md 3.2).
-				return webOpenFail(cmd, 2, webui.CodeBadRequest, i18n.Message(i18n.Default(), i18n.Errorf(webui.TextOpenLaneWithArg)))
+				return webOpenFail(cmd, 2, webui.CodeBadRequest, i18n.Message(cli.Lang(cmd), i18n.Errorf(webui.TextOpenLaneWithArg)))
 			}
 			path, err := webOpenPath(arg)
 			if err != nil {
-				return webOpenFail(cmd, 2, webui.CodeBadPath, i18n.Message(i18n.Default(), err))
+				return webOpenFail(cmd, 2, webui.CodeBadPath, i18n.Message(cli.Lang(cmd), err))
 			}
 			if lane != "" {
 				path = readmodel.LanePath(string(lane)) // a lane checked by the root's --lane

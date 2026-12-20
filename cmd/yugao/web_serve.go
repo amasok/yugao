@@ -34,7 +34,7 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 		}
 	}
 	refuse := func(code string, err error) error {
-		tell(code + ": " + textfit.Clip(textfit.OneLine(termsafe.String(i18n.Message(i18n.Default(), err))), 300))
+		tell(code + ": " + textfit.Clip(textfit.OneLine(termsafe.String(i18n.Message(cli.Lang(cmd), err))), 300))
 		return refuseWeb(err)
 	}
 	defer tell(codeRefused + ": " + tWebServeEarly.In(cli.Lang(cmd)))
