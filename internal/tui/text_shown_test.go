@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -71,8 +72,8 @@ func TestReviewerTextAndTheirsLabelAreSafe(t *testing.T) {
 			t.Errorf("%s = %q", name, s)
 		}
 	}
-	bad("reviewerText(string)", reviewerText(evil, "agent", false, true, false, evil))
-	bad("reviewerText(Text)", reviewerText(termsafe.VisibleText(evil), "agent", true, false, true, termsafe.TextOf(evil).String()))
+	bad("reviewerText(string)", reviewerText(i18n.Ja, evil, "agent", false, true, false, evil))
+	bad("reviewerText(Text)", reviewerText(i18n.Ja, termsafe.VisibleText(evil), "agent", true, false, true, termsafe.TextOf(evil).String()))
 	bad("theirsLabel(string)", theirsLabel(1, evil, evil))
 	bad("theirsLabel(Text)", theirsLabel(2, termsafe.VisibleText(evil), termsafe.VisibleText(evil)))
 	if got := theirsLabel(3, termsafe.VisibleText("o‮b"), termsafe.TextOf("t")); !strings.Contains(got, "⟨U+202E⟩") {

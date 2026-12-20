@@ -135,7 +135,7 @@ func TestSendViewLines(t *testing.T) {
 		t.Errorf("the unreviewed diff: showsMD %v keys %q", v.showsMD(m), v.keys(m))
 	}
 	v.showDiff, v.add = false, &nameInput{}
-	if v.keys(m) != addNameKeys {
+	if v.keys(m) != tAddNameKeys.In(m.lang) {
 		t.Errorf("a: keys %q", v.keys(m))
 	}
 	v.resp.Reapprove = true

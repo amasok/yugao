@@ -60,11 +60,11 @@ func TestThreadListSideAndAnswered(t *testing.T) {
 func TestWriterKindOfOwnComment(t *testing.T) {
 	t.Parallel()
 	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "User", Mine: true}}
-	if got := writerKind(c); got != "あなた" {
+	if got := writerKind(i18n.Ja, c); got != "あなた" {
 		t.Errorf("writerKind = %q", got)
 	}
 	c.GitHub.Mine = false
-	if got := writerKind(c); got != "外部の人" {
+	if got := writerKind(i18n.Ja, c); got != "外部の人" {
 		t.Errorf("writerKind = %q", got)
 	}
 }

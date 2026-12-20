@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -81,15 +82,15 @@ func (ps *pubView) body() termsafe.Text {
 }
 
 // taskLines are the screen's Asana line: none without a .asana.json to read.
-func (ps *pubView) taskLines(label func(k, v string) string, w int) []string {
+func (ps *pubView) taskLines(l i18n.Lang, label func(k, v string) string, w int) []string {
 	pv := ps.pv
 	switch {
 	case pv.TaskLink != "" && ps.taskOff:
-		return []string{spread(label("Asana", "[ ] 外しました"), "(t で戻す) ", w)}
+		return []string{spread(label("Asana", tPubTaskOff.In(l)), tPubTaskBack.In(l), w)}
 	case pv.TaskLink != "":
-		out := []string{spread(label("Asana", "[x] "+pv.TaskLink), "(t で外す) ", w)}
+		out := []string{spread(label("Asana", "[x] "+pv.TaskLink), tPubTaskDrop.In(l), w)}
 		if pv.TaskFrom != "" {
-			out = append(out, stDim.Render("            "+pv.TaskFrom+" から"))
+			out = append(out, stDim.Render("            "+tPubTaskFrom.F(l, pv.TaskFrom)))
 		}
 		return out
 	case pv.TaskNote != "":
@@ -154,7 +155,7 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	if ps := viewOf[*pubView](m); ps != nil {
 		ps.reads++
 	}
-	m.setStatus(own("GitHub に問い合わせています…"))
+	m.setStatus(tPubAsking.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
 		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note}
@@ -197,11 +198,11 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	m.openedFromOutside(viewOrNil(old), ps)
 	note := msg.note
 	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
-		lost := "+ で足した名前は、もう一度 + で足してください"
+		lost := tPubLostTyped.In(m.lang)
 		if note == "" {
 			note = lost
 		} else {
-			note += "。" + lost
+			note = tPubNoteJoin.F(m.lang, note, lost)
 		}
 	}
 	if note != "" {
@@ -231,27 +232,27 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case msg.err != nil:
 		m.setErr(msg.err)
 	case msg.res.PRNumber > 0:
-		did := " を作りました "
+		did := tPubMade
 		if msg.res.PRFound {
-			did = " を見つけて結び付けました "
+			did = tPubFound
 		}
-		m.setStatus("PR #" + itoa(msg.res.PRNumber) + did + oneLine(msg.res.PRURL) + " (o でブラウザで開く)")
+		m.setStatus(did.F(m.lang, msg.res.PRNumber, oneLine(msg.res.PRURL)))
 	case msg.res.Stopped != "":
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
-		m.setStatus("別のプロセスが送っています")
+		m.setStatus(tPubBusy.In(m.lang))
 	case len(msg.res.Merged) > 0:
-		m.setStatus("merge しました")
+		m.setStatus(tPubMerged.In(m.lang))
 	case len(msg.res.Reviewed) > 0 && msg.res.Stacked:
 		// openspec/changes/archive/2026-12-06-review-others design-review.md 2 章.
-		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で")
+		m.setStatus(tPubStacked.In(m.lang))
 	case len(msg.res.Reviewed) > 0:
-		m.setStatus("レビューを送りました")
+		m.setStatus(tPubReviewed.In(m.lang))
 	case len(msg.res.Responded) > 0 && msg.res.Stacked:
 		// openspec/changes/archive/2026-12-06-review-others design-pending.md 4 章.
-		m.setStatus("GitHub の下書きのレビューに積みました。Submit は GitHub で (o で開く)")
+		m.setStatus(tPubStackedOpen.In(m.lang))
 	case len(msg.res.Responded) > 0:
-		m.setStatus("返信を送りました")
+		m.setStatus(tPubResponded.In(m.lang))
 	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
@@ -261,25 +262,26 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-func (ps *pubView) keys(*Model) string {
+func (ps *pubView) keys(m *Model) string {
+	l := m.lang
 	if ps.add != nil {
-		return addNameKeys
+		return tAddNameKeys.In(l)
 	}
 	if ps.revOn {
-		return "j/k 動く  space 入れる / 外す  + 足す  r/esc 段から出る"
+		return tPubKeysRev.In(l)
 	}
 	if ps.showDiff {
-		return "d 本文に戻る  j/k スクロール  esc やめる"
+		return tPubKeysDiff.In(l)
 	}
-	s := "y 承認して送る  e 題と本文を直す  D draft"
+	s := tPubKeysY.In(l)
 	if ps.pv.TaskLink != "" {
 		s += "  t Asana"
 	}
-	s += "  r レビュアー  + 足す"
+	s += tPubKeysRevAdd.In(l)
 	if ps.pv.Unreviewed > 0 {
-		s += "  d 未レビューの差分"
+		s += tPubKeysUnrev.In(l)
 	}
-	return s + "  m 整形 / 生  j/k スクロール  esc やめる"
+	return s + tPubKeysEnd.In(l)
 }
 
 func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
@@ -287,11 +289,11 @@ func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
 // showsMD: the body, drawn or raw (m), and not the unreviewed diff in its place.
 func (ps *pubView) showsMD(*Model) bool { return !ps.showDiff }
 
-func (ps *pubView) title(*Model) string {
+func (ps *pubView) title(m *Model) string {
 	if ps.pv.Reapprove {
-		return own("承認し直す ─ ") + oneLine(ps.pv.Repo)
+		return tPubTitleAgain.In(m.lang) + oneLine(ps.pv.Repo)
 	}
-	return own("PR を出す ─ ") + oneLine(ps.pv.Repo)
+	return tPubTitle.In(m.lang) + oneLine(ps.pv.Repo)
 }
 
 func (ps *pubView) lines(m *Model, w, room int) []string {
@@ -311,15 +313,15 @@ func (ps *pubView) lines(m *Model, w, room int) []string {
 // all are the screen's lines, unscrolled (they note the lines of the reviewers' cursor and
 // of +).
 func (ps *pubView) all(m *Model, w int) []string {
-	pv := ps.pv
+	pv, l := ps.pv, m.lang
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	var out []string
-	out = append(out, label("GitHub", "@"+oneLine(pv.Viewer)+" として作る"))
-	where := own("リモートにブランチがない → 新しく作る")
+	out = append(out, label("GitHub", tPubAs.F(l, oneLine(pv.Viewer))))
+	where := tPubNoRemote.In(l)
 	if pv.RemoteHas {
-		where = "リモートの " + oneLine(pv.Head) + " @ " + shortOID(pv.RemoteOID) + " を進める"
+		where = tPubRemoteAdvance.F(l, oneLine(pv.Head), shortOID(pv.RemoteOID))
 	}
-	out = append(out, label("push 先", oneLine(pv.PushURL)+"  "+where))
+	out = append(out, label(tPubPushTo.In(l), oneLine(pv.PushURL)+"  "+where))
 	base := oneLine(pv.Base) + " @ " + shortOID(pv.BaseOID) + " (" + oneLine(pv.BaseRef) + ")"
 	out = append(out, label("base", base))
 	for _, wn := range pv.Warnings {
@@ -330,31 +332,31 @@ func (ps *pubView) all(m *Model, w int) []string {
 	if ps.draft {
 		box = "[x]"
 	}
-	out = append(out, spread(label("種類", box+" draft (既定はしない)"), "(D で切り替え) ", w))
-	out = append(out, label("題", oneLine(pv.Title)))
-	out = append(out, ps.taskLines(label, w)...)
-	out = append(out, ps.reviewerLines(len(out), w)...)
+	out = append(out, spread(label(tPubKind.In(l), tPubDraftBox.F(l, box)), tPubDraftToggle.In(l), w))
+	out = append(out, label(tPubTitleLabel.In(l), oneLine(pv.Title)))
+	out = append(out, ps.taskLines(l, label, w)...)
+	out = append(out, ps.reviewerLines(l, len(out), w)...)
 	if pv.Reapprove && len(pv.Changed) > 0 {
-		out = append(out, rule("承認したあとに変わった点", w))
+		out = append(out, rule(tPubChangedRule.In(l), w))
 		for _, c := range pv.Changed {
 			out = append(out, "   "+c)
 		}
 	}
 	if ps.showDiff {
-		return append(out, unreviewedLines(pv.UnreviewedOf, ps.diff, ps.diffErr, w)...)
+		return append(out, unreviewedLines(l, pv.UnreviewedOf, ps.diff, ps.diffErr, w)...)
 	}
-	out = append(out, rule("push するコミット ("+itoa(len(pv.Commits))+")", w))
+	out = append(out, rule(tPubCommitsRule.F(l, len(pv.Commits)), w))
 	for _, c := range pv.Commits {
 		if c.Unreviewed {
-			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(own("  ← 最後に頼まれたあとのコミット (未レビュー)")))
+			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(tPubUnrevCommit.In(l)))
 			continue
 		}
 		out = append(out, "   "+shortOID(c.OID)+"  "+oneLine(c.Subject))
 	}
-	out = append(out, pushRunLines(pv.PushRuns, pv.MorePushRuns, w)...)
-	out = append(out, rule("本文 (全文)", w))
+	out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
+	out = append(out, rule(tPubBodyRule.In(l), w))
 	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
-		out = append(out, stDim.Render("   (本文なし)"))
+		out = append(out, stDim.Render(tPubNoBody.In(l)))
 	} else {
 		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
 		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
@@ -362,7 +364,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	// The same words approval show prints (readmodel.ApprovalOf).
 	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
 	if len(notes) > 0 {
-		out = append(out, rule("注意", w))
+		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range notes {
 			out = append(out, stWarn.Render("   "+n))
 		}
@@ -372,24 +374,24 @@ func (ps *pubView) all(m *Model, w int) []string {
 
 // reviewerLines are the section of who to ask to review once the pull request is made
 // (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1), starting on line at of the screen.
-func (ps *pubView) reviewerLines(at, w int) []string {
+func (ps *pubView) reviewerLines(l i18n.Lang, at, w int) []string {
 	rows := ps.pv.Reviewers
 	n := pickedCount(rows, func(r readmodel.PublishReviewer) bool { return r.Selected })
-	out := []string{rule("レビューを頼む ("+itoa(n)+own(") ─ r で選ぶ ─ + で足す"), w)}
+	out := []string{rule(tPubAskRule.F(l, n), w)}
 	ps.revSel = max(min(ps.revSel, len(rows)-1), 0)
 	for i, r := range rows {
 		cur := ps.revOn && i == ps.revSel
 		if cur {
 			ps.revLine = at + len(out)
 		}
-		out = append(out, reviewerLine(r.Name, r.Source, r.Team, r.Selected, r.CanPick(), r.Why.String(), cur, w))
+		out = append(out, reviewerLine(l, r.Name, r.Source, r.Team, r.Selected, r.CanPick(), r.Why.String(), cur, w))
 	}
 	if len(rows) == 0 {
-		out = append(out, stDim.Render("   (なし。+ で足せます)"))
+		out = append(out, stDim.Render(tPubNoReviewers.In(l)))
 	}
 	if ps.add != nil {
 		ps.addLine = at + len(out)
-		out = append(out, ps.add.lines(w)...)
+		out = append(out, ps.add.lines(l, w)...)
 	}
 	return out
 }
@@ -410,7 +412,7 @@ func (ps *pubView) revKey(m *Model, s string) tea.Cmd {
 		}
 		r := &rows[ps.revSel]
 		if !r.CanPick() {
-			m.setStatus("この行は選べません: " + r.Why.String())
+			m.setStatus(tPubCannotPick.F(m.lang, r.Why.String()))
 			return nil
 		}
 		r.Selected = !r.Selected
@@ -429,7 +431,7 @@ func (ps *pubView) nameKey(m *Model, s string) tea.Cmd {
 				continue
 			}
 			if !r.CanPick() {
-				return true, "選べない名前です: " + r.Why.String()
+				return true, tPubNameCannot.F(m.lang, r.Why.String())
 			}
 			r.Selected, ps.revSel = true, i
 			return true, ""
@@ -443,36 +445,36 @@ func (ps *pubView) nameKey(m *Model, s string) tea.Cmd {
 // say so; the usual ones (every clone's remote url and fetch, the user's includes) are
 // dimmed at the end so that the marks are not ones the user learns to skip. Only how they
 // are shown: all of them are listed and in the approval.
-func pushRunLines(runs []readmodel.PushRun, more, w int) []string {
-	out := []string{rule("push のときに動くもの (承認の前に確かめてください)", w)}
+func pushRunLines(l i18n.Lang, runs []readmodel.PushRun, more, w int) []string {
+	out := []string{rule(tPubRunsRule.In(l), w)}
 	if len(runs) == 0 {
-		return append(out, stDim.Render("   (なし)"))
+		return append(out, stDim.Render(tPubNone.In(l)))
 	}
 	usualShown := false
 	for _, r := range runs {
 		var line, where string
 		if r.Kind == "hook" {
-			line = "   フック  " + oneLine(r.Name) + "  (" + oneLine(r.Value) + ")"
+			line = tPubHook.F(l, oneLine(r.Name), oneLine(r.Value))
 		} else {
 			v := oneLine(r.Value)
 			if r.Hidden {
-				v = "(値は隠しています)"
+				v = tPubHidden.In(l)
 			}
-			line = "   設定    " + oneLine(r.Name) + " = " + v
+			line = tPubSetting.F(l, oneLine(r.Name), v)
 			where = "(" + r.Scope + " " + oneLine(r.Origin) + ")"
 		}
 		if r.Usual {
 			if !usualShown {
-				out = append(out, stDim.Render("   ふつうの設定 (どのリポジトリにもあるもの・ほかのファイルの読み込み)"))
+				out = append(out, stDim.Render(tPubUsual.In(l)))
 				usualShown = true
 			}
 			out = append(out, stDim.Render(cut(line+"  "+where, w)))
 			continue
 		}
 		if r.InRepo {
-			mark := "           ⚠ リポジトリの中"
+			mark := tPubInRepo.In(l)
 			if r.Command {
-				mark += "・コマンドを動かす"
+				mark = tPubInRepoCommand.In(l)
 			}
 			out = append(out, stWarn.Render(cut(line, w)))
 			out = append(out, stWarn.Render(cut(mark+" "+where, w)))
@@ -484,20 +486,20 @@ func pushRunLines(runs []readmodel.PushRun, more, w int) []string {
 		}
 	}
 	if more > 0 {
-		out = append(out, stDim.Render("   ほか "+itoa(more)+" 件"))
+		out = append(out, stDim.Render(tPubMore.F(l, more)))
 	}
 	return out
 }
 
 // unreviewedLines are the lines of the unreviewed commits' diff d (from from), or of why
 // it is not there.
-func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []string {
-	out := []string{rule("未レビューの差分 ("+shortOID(from)+" から)", w)}
+func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w int) []string {
+	out := []string{rule(tPubUnrevRule.F(l, shortOID(from)), w)}
 	switch {
 	case derr != "":
 		return append(out, stErr.Render(" "+derr))
 	case d == nil:
-		return append(out, own(" 読み込み中…"))
+		return append(out, tListLoading.In(l))
 	}
 	for _, f := range d.Files {
 		p := oneLine(f.Path)
@@ -506,7 +508,7 @@ func unreviewedLines(from string, d *readmodel.Diff, derr string, w int) []strin
 		}
 		out = append(out, stHeader.Render(" "+statusLetter(f.Status)+" "+p))
 		if f.Binary {
-			out = append(out, stDim.Render("   (バイナリ)"))
+			out = append(out, stDim.Render(tPubBinary.In(l)))
 		}
 		for _, h := range f.Hunks {
 			out = append(out, stHunk.Render(cut("   @@ -"+itoa(h.OldStart)+","+itoa(h.OldLines)+" +"+itoa(h.NewStart)+","+itoa(h.NewLines)+" @@", w)))
@@ -554,7 +556,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "esc", "q":
 		m.drop(ps)
-		m.setStatus("やめました")
+		m.setStatus(tCancelled.In(m.lang))
 	case "j", "down":
 		ps.off++
 	case "k", "up":
@@ -579,7 +581,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		m.setStatus(rawWord(m, m.pubRaw))
 	case "d":
 		if ps.pv.Unreviewed == 0 && !ps.showDiff {
-			m.setStatus("レビューしていないコミットはありません")
+			m.setStatus(tPubNoUnreviewed.In(m.lang))
 			return nil
 		}
 		ps.showDiff, ps.off = !ps.showDiff, 0
@@ -602,7 +604,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		return ps.openDescription(m)
 	case "y":
 		if ps.reads > 0 {
-			m.setStatus(readingAgain)
+			m.setStatus(tReadingAgain.In(m.lang))
 			return nil
 		}
 		return ps.approve(m)
@@ -619,7 +621,7 @@ func (ps *pubView) approve(m *Model) tea.Cmd {
 		Draft: ps.draft, ViewerID: pv.ViewerID, Viewer: pv.Viewer.String(), RepoID: pv.RepoID,
 		PushRuns: pv.PushRunsOf, TaskLink: ps.taskLink(), Again: pv.Reapprove, Reviewers: slices.Clone(pv.Reviewers)}
 	ps.busy = true
-	m.setStatus(own("承認しています…"))
+	m.setStatus(tApproving.In(m.lang))
 	p := m.opt.Publish
 	return func() tea.Msg {
 		_, err := p.Approve(m.ctx, me, in)
@@ -634,7 +636,7 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 	}
 	if shownAgain(msg.err) {
 		again := ps != nil && ps.pv.Reapprove
-		return m.prepare(again, m.keepPub(), againNote(msg.err))
+		return m.prepare(again, m.keepPub(), againNote(m.lang, msg.err))
 	}
 	if ps != nil {
 		m.drop(ps)
@@ -643,7 +645,7 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(own("承認しました。送っています…"))
+	m.setStatus(tApprovedSending.In(m.lang))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -655,15 +657,15 @@ func shownAgain(err error) bool {
 }
 
 // againNote is what the screen opened again says of err.
-func againNote(err error) string {
-	return termsafe.ErrorText(err).String() + "。新しい内容で出し直しました"
+func againNote(l i18n.Lang, err error) string {
+	return tAgainNote.F(l, termsafe.String(i18n.Message(l, err)))
 }
 
 // openDescription opens the title and the description in the input ("題\n\n本文"): saving
 // writes them through the use case and reads the screen again.
 func (ps *pubView) openDescription(m *Model) tea.Cmd {
 	pv := ps.pv
-	return m.openInput(inputState{kind: inDescription, title: "題と本文を直す (1 行目が題、空行のあとが本文)",
+	return m.openInput(inputState{kind: inDescription, title: tPubEditTitle.In(m.lang),
 		initial: pv.Title.String() + "\n\n" + pv.Body.String(), change: pv.ChangeID})
 }
 
@@ -691,9 +693,10 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	keep := m.keepPub()
 	ps := viewOf[*pubView](m)
 	again := ps != nil && ps.pv.Reapprove
+	done := tPubEdited.In(m.lang)
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, lane, id, &title, &body)
-		return doneMsg{status: "題と本文を直しました", err: err, saved: true,
+		return doneMsg{status: done, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
 			then:  func(m *Model) tea.Cmd { return m.prepare(again, keep, "") }}
 	}
@@ -702,7 +705,7 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 // overviewOutbox are the overview's lines of the latest approval: the progress, and what
 // the user can do with a held or failed operation.
 func (m *Model) overviewOutbox(w int) []string {
-	ov := m.ov
+	ov, l := m.ov, m.lang
 	if len(ov.Outbox) == 0 {
 		return nil
 	}
@@ -714,7 +717,7 @@ func (m *Model) overviewOutbox(w int) []string {
 	}
 	for _, o := range ov.Outbox {
 		nth[o.Kind]++
-		name := opName(o, nth[o.Kind], of[o.Kind])
+		name := opName(l, o, nth[o.Kind], of[o.Kind])
 		mark, said := "", ""
 		switch o.State {
 		case "done":
@@ -725,17 +728,17 @@ func (m *Model) overviewOutbox(w int) []string {
 		case "pending":
 			mark = own(" …")
 			if o.Verify {
-				said = "送れたか分からないので確かめています"
-				mark = " (" + said + ")"
+				said = tOutboxVerify.In(l)
+				mark = tOutboxVerifyM.In(l)
 			}
 		case "sending":
-			mark = " (送っています)"
+			mark = tOutboxSending.In(l)
 		case "held":
-			mark = " ⏸ 保留"
+			mark = tOutboxHeld.In(l)
 		case "failed":
-			mark = " ✗ 失敗"
+			mark = tOutboxFailed.In(l)
 		case "discarded":
-			mark = " (捨てた)"
+			mark = tOutboxDropped.In(l)
 		}
 		parts = append(parts, name+mark)
 		// What the progress line says already, or a note said once, is not said again.
@@ -746,32 +749,32 @@ func (m *Model) overviewOutbox(w int) []string {
 			notes = append(notes, warn)
 		}
 	}
-	title, again := "PR を出す", "P"
+	title, again := tOutboxPublish.In(l), "P"
 	switch {
 	case m.responding():
-		title, again = "返信を送る", "S"
+		title, again = tOutboxRespond.In(l), "S"
 	case m.reviewing():
-		title, again = "レビューを送る", "S"
+		title, again = tOutboxReview.In(l), "S"
 	case m.merging():
 		title, again = "merge", "M"
 	case m.editing():
-		title, again = "題と本文を書き換える (#"+itoa(ov.PRNumber)+")", "E"
+		title, again = tOutboxEdit.F(l, ov.PRNumber), "E"
 	}
 	progress := " " + strings.Join(parts, own(" → "))
 	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
 		// The same digits approval show prints (design-output.md 3 章).
-		progress += "  指紋 " + fp[:12]
+		progress += tOutboxPrint.F(l, fp[:12])
 	}
 	if ov.OutboxByWeb {
 		// Approved in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 7 章).
-		progress += "  Web で承認"
+		progress += tOutboxByWeb.In(l)
 	}
 	out := []string{rule(title, w), cut(progress, w)}
 	for _, n := range notes {
 		out = append(out, wrap(n, "   ", w)...)
 	}
 	if m.stuck() {
-		out = append(out, stWarn.Render(cut("   "+again+" 承認し直す  r もう一度 (失敗したとき)  x 捨てる", w)))
+		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
 	}
 	return out
 }
@@ -803,22 +806,22 @@ func (m *Model) failed() bool {
 
 // publishOverviewKey handles the overview's keys of making the pull request: P, r, x, o.
 func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
-	ov := m.ov
+	ov, l := m.ov, m.lang
 	switch s {
 	case "P":
 		if m.opt.Publish == nil {
 			return nil, true
 		}
 		if ov.State == "published" {
-			m.setStatus("この変更は PR を出しました (o でブラウザで開く)")
+			m.setStatus(tPubDone.In(l))
 			return nil, true
 		}
 		if ov.State != "open" {
-			m.setStatus("この変更は開いていません")
+			m.setStatus(tPubNotOpen.In(l))
 			return nil, true
 		}
 		if m.linkProposed() {
-			m.setStatus("取り込みの承認待ちです。B で確かめてください")
+			m.setStatus(tPubLinkWait.In(l))
 			return nil, true
 		}
 		if ov.Turn == "agent" {
@@ -835,7 +838,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus("送っている途中です。終わってから開いてください")
+			m.setStatus(tSendingWait.In(l))
 			return nil, true
 		}
 		return m.prepareRespond(m.stuckFor(false), ""), true
@@ -844,7 +847,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, false
 		}
 		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus("送っている途中です。終わってから開いてください")
+			m.setStatus(tSendingWait.In(l))
 			return nil, true
 		}
 		return m.prepareMerge(), true
@@ -855,11 +858,11 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if ov.State != "published" || isTheirs(ov.BoardItem) {
-			m.setStatus("PR を出した後の自分の変更だけ書き換えられます")
+			m.setStatus(tPubEditOnly.In(l))
 			return nil, true
 		}
 		if m.unfinishedOutbox() && !m.stuck() {
-			m.setStatus("送っている途中です。終わってから開いてください")
+			m.setStatus(tSendingWait.In(l))
 			return nil, true
 		}
 		return m.prepareEdit(), true
@@ -868,41 +871,42 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		if !m.failed() {
-			m.setStatus(own("送っています…"))
+			m.setStatus(tSending.In(l))
 			return m.send(), true
 		}
 		id, p := ov.ID, m.opt.Publish
+		again := tSendAgain.In(l)
 		return m.track(func() tea.Msg {
 			if err := p.Retry(m.ctx, me, id); err != nil {
 				return doneMsg{err: err}
 			}
-			return doneMsg{status: own("もう一度送ります…"), then: func(m *Model) tea.Cmd { return m.send() }}
+			return doneMsg{status: again, then: func(m *Model) tea.Cmd { return m.send() }}
 		}), true
 	case "x":
 		if !m.stuck() {
 			return nil, false
 		}
 		id, p := ov.ID, m.opt.Publish
-		m.ask("保留・失敗した送り出しの操作を捨てます。よろしいですか (y/N)", func() tea.Cmd {
-			return m.write("捨てました", func(ctx context.Context) error { return p.Discard(ctx, me, id) }, nil)
+		m.ask(tDiscardAsk.In(l), func() tea.Cmd {
+			return m.write(tDiscarded.In(l), func(ctx context.Context) error { return p.Discard(ctx, me, id) }, nil)
 		})
 		return nil, true
 	case "o":
 		if ov.PRNumber == 0 || ov.PRURL == "" {
-			m.setStatus("まだ PR がありません")
+			m.setStatus(tNoPRYet.In(l))
 			return nil, true
 		}
 		u := ov.PRURL.String() // checked before it is opened
 		if !validPRURL(u, ov.Repo.String(), ov.PRNumber) {
-			m.setErr(errors.New("PR の URL が思った形ではないので開きません: " + u))
+			m.setErr(i18n.Errorf(tBadPRURL, u))
 			return nil, true
 		}
-		open := m.opt.OpenURL
+		open, opened := m.opt.OpenURL, tOpenedBrowser.In(l)
 		return func() tea.Msg {
 			if err := open(u); err != nil {
 				return doneMsg{err: err}
 			}
-			return doneMsg{status: "ブラウザで開きました"}
+			return doneMsg{status: opened}
 		}, true
 	}
 	return nil, false

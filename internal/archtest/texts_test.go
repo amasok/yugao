@@ -96,6 +96,7 @@ var noJapanesePackages = []string{
 	"internal/readmodel",
 	"internal/store",
 	"internal/termsafe",
+	"internal/tui",
 	"internal/tuiopen",
 	"internal/webauthn",
 	"internal/wire",

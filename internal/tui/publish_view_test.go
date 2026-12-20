@@ -97,7 +97,7 @@ func TestPubViewLines(t *testing.T) {
 		t.Errorf("keys in the reviewers = %q", got)
 	}
 	v.revOn, v.add = false, &nameInput{}
-	if got := v.keys(m); got != addNameKeys {
+	if got := v.keys(m); got != tAddNameKeys.In(m.lang) {
 		t.Errorf("keys on + = %q", got)
 	}
 	v.add, v.showDiff = nil, true

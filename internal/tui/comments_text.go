@@ -28,6 +28,7 @@ var (
 	tComUnfiltered  = i18n.New("絞り込みを外しました", "the filter is off")
 	tComNoNext      = i18n.New("この先にはありません", "none further")
 	tComNoLineDiff  = i18n.New("このスレッドは行に付いていません", "this thread is on no line")
+	tComReplyTitle  = i18n.New("返信 (%s)", "reply (%s)")
 	tComNoDraftHere = i18n.New("下書きだけのスレッドは、渡してから解決できます", "a thread of drafts only is resolved after it is handed")
 
 	// The marks' names, in review.StatusMarks' order.

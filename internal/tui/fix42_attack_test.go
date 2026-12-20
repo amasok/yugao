@@ -60,7 +60,7 @@ func TestAttackAwaitingMarkOnlyForWaitingThreads(t *testing.T) {
 func TestAttackWriterKindBotBeatsMine(t *testing.T) {
 	t.Parallel()
 	c := readmodel.Comment{GitHub: &readmodel.CommentGitHub{AuthorType: "Bot", Mine: true}}
-	if got := writerKind(c); got != "bot" {
+	if got := writerKind(i18n.Ja, c); got != "bot" {
 		t.Errorf("writerKind = %q", got)
 	}
 }
@@ -77,7 +77,7 @@ func TestAttackOpNames(t *testing.T) {
 		{readmodel.PublishOp{Kind: "submit_review"}, 1, 1, "レビュー"},
 		{readmodel.PublishOp{Kind: "push_branch"}, 1, 1, "push"},
 	} {
-		if got := opName(tc.o, tc.nth, tc.of); got != tc.want {
+		if got := opName(i18n.Ja, tc.o, tc.nth, tc.of); got != tc.want {
 			t.Errorf("opName(%s) = %q, want %q", tc.o.Kind, got, tc.want)
 		}
 	}

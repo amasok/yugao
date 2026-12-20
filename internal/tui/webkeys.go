@@ -3,12 +3,12 @@ package tui
 import (
 	"context"
 	"errors"
-	"fmt"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webauthn"
 )
@@ -43,13 +43,9 @@ type WebKeys struct {
 // token's second use), which is seen only if y waits for it (issue #83).
 const webSettle = 10 * time.Second
 
-const (
-	msgWebDisabled  = "Web の承認は設定で無効です (config.toml の [web_approval] enabled = true)"
-	msgWebNoDriving = "登録の間は、ブラウザの自動操作の拡張と remote debugging を止めてください"
-)
-
 // webKeys is the key screen's state.
 type webKeys struct {
+	lang   i18n.Lang
 	opt    WebKeys
 	ctx    context.Context
 	now    func() time.Time
@@ -123,16 +119,15 @@ func (m wkInterruptedMsg) owner() *webKeys { return m.w }
 func (m wkDoneMsg) owner() *webKeys        { return m.w }
 
 // openWebKeys opens the key screen, or says why it does not open (it then is nil).
-func openWebKeys(ctx context.Context, opt WebKeys, now func() time.Time) (*webKeys, tea.Cmd, string) {
+func openWebKeys(ctx context.Context, l i18n.Lang, opt WebKeys, now func() time.Time) (*webKeys, tea.Cmd, string) {
 	switch {
 	case !opt.Enabled:
-		msg := msgWebDisabled
 		if opt.Refused != "" {
-			msg += " (" + termsafe.String(opt.Refused) + ")"
+			return nil, nil, tWebDisabledWhy.F(l, termsafe.String(opt.Refused))
 		}
-		return nil, nil, msg
+		return nil, nil, tWebDisabled.In(l)
 	case opt.Credentials == nil || opt.Registrar == nil:
-		return nil, nil, "この画面では Web の承認の鍵を扱えません"
+		return nil, nil, tWebNoKeysHere.In(l)
 	}
 	if opt.OpenURL == nil {
 		opt.OpenURL = noBrowser
@@ -140,7 +135,7 @@ func openWebKeys(ctx context.Context, opt WebKeys, now func() time.Time) (*webKe
 	if now == nil {
 		now = time.Now
 	}
-	w := &webKeys{opt: opt, ctx: ctx, now: now}
+	w := &webKeys{lang: l, opt: opt, ctx: ctx, now: now}
 	return w, w.load(), ""
 }
 
@@ -200,7 +195,7 @@ func (w *webKeys) update(msg wkMsg) tea.Cmd {
 			if errors.Is(msg.err, app.ErrWebRegistrationInterrupted) || errors.Is(msg.err, app.ErrWebRegistrationTimeout) {
 				w.setErr(msg.err)
 			} else {
-				w.status, w.isErr = "登録しませんでした: "+termsafe.ErrorText(msg.err).String(), true
+				w.status, w.isErr = tWebNotAdded.F(w.lang, termsafe.ErrorText(msg.err).String()), true
 			}
 			return func() tea.Msg { reg.stop(); return nil }
 		}
@@ -244,7 +239,7 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 		if s == "y" || s == "Y" {
 			return yes(), false
 		}
-		w.setStatus("やめました")
+		w.setStatus(tCancelled.In(w.lang))
 		return nil, false
 	}
 	if w.reg != nil {
@@ -255,7 +250,7 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 	case "esc", "q":
 		if w.busy {
 			// Its outcome (an error saving or removing) is shown here: not dropped.
-			w.setStatus("鍵のファイルに書いています。終わってから戻れます")
+			w.setStatus(tWebWriting.In(w.lang))
 			return nil, false
 		}
 		w.close()
@@ -268,7 +263,7 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 		if w.busy {
 			return nil, false
 		}
-		w.ask = msgWebNoDriving + "。y でブラウザを開く"
+		w.ask = tWebAskOpen.In(w.lang)
 		w.yes = w.start
 	case "x":
 		if w.busy || w.cursor >= len(w.list) {
@@ -276,16 +271,17 @@ func (w *webKeys) key(s string) (cmd tea.Cmd, closed bool) {
 		}
 		c := w.list[w.cursor]
 		label := webauthn.KeyLabel(c.ID)
-		w.ask = "鍵 " + label + " を消します。y で消す"
+		w.ask = tWebAskRemove.F(w.lang, label)
 		if len(w.list) == 1 {
-			w.ask = "鍵 " + label + " を消します。最後の 1 つなので、yugao web は起動しなくなります。y で消す"
+			w.ask = tWebAskLast.F(w.lang, label)
 		}
 		id := c.ID
 		w.yes = func() tea.Cmd {
 			w.busy = true
+			done := tWebRemoved.F(w.lang, label)
 			return func() tea.Msg {
 				err := w.opt.Credentials.Remove(id)
-				return wkDoneMsg{w: w, status: "鍵 " + label + " を消しました", err: err}
+				return wkDoneMsg{w: w, status: done, err: err}
 			}
 		}
 	}
@@ -308,7 +304,7 @@ func (w *webKeys) start() tea.Cmd {
 		if err := w.opt.OpenURL(r.URL()); err != nil {
 			cancel()
 			r.Close()
-			return wkStartedMsg{w: w, reg: reg, err: errors.New("ブラウザを開けません: " + err.Error())}
+			return wkStartedMsg{w: w, reg: reg, err: i18n.Errorf(tWebNoBrowser, err)}
 		}
 		return wkStartedMsg{w: w, reg: reg, r: r}
 	}
@@ -321,7 +317,7 @@ func (w *webKeys) regKey(s string) tea.Cmd {
 	switch s {
 	case "n", "N", "esc", "q":
 		w.reg = nil
-		w.setStatus("登録しませんでした")
+		w.setStatus(tWebNotAddedS.In(w.lang))
 		return func() tea.Msg { reg.stop(); return nil }
 	case "y", "Y":
 		if reg.cred == nil || reg.r == nil {
@@ -333,12 +329,13 @@ func (w *webKeys) regKey(s string) tea.Cmd {
 		}
 		if left := settle - w.now().Sub(reg.opened); left > 0 {
 			secs := int((left + time.Second - 1) / time.Second)
-			w.setStatus(fmt.Sprintf("ブラウザが開くのを待っています (割り込みがないか見ています)。%d 秒後に y を押してください", secs))
+			w.setStatus(tWebSettle.F(w.lang, secs))
 			return nil
 		}
 		w.reg = nil
 		w.busy = true
 		cred := *reg.cred
+		done := tWebAdded.F(w.lang, webauthn.KeyLabel(cred.ID))
 		return func() tea.Msg {
 			// The server is stopped first: no request comes after the look below.
 			reg.stop()
@@ -348,18 +345,18 @@ func (w *webKeys) regKey(s string) tea.Cmd {
 			default:
 			}
 			err := w.opt.Credentials.Add(cred)
-			return wkDoneMsg{w: w, status: "鍵 " + webauthn.KeyLabel(cred.ID) + " を登録しました", err: err}
+			return wkDoneMsg{w: w, status: done, err: err}
 		}
 	}
 	return nil
 }
 
 // authenticator is what an AAGUID says the key's authenticator is.
-func authenticator(aaguid []byte) string {
+func authenticator(l i18n.Lang, aaguid []byte) string {
 	if n := webauthn.AuthenticatorName(aaguid); n != "" {
-		return n + " (申告)"
+		return tWebDeclared.F(l, n)
 	}
-	return "認証器は不明"
+	return tWebUnknownAuth.In(l)
 }
 
 // view is the screen's heading, lines and keys; status is the line under them.
@@ -369,35 +366,36 @@ func (w *webKeys) view(width int, room func(keys string) int) (header string, bo
 	if w.ask != "" {
 		status, isErr = w.ask, false
 	}
+	l := w.lang
 	if g := w.reg; g != nil {
-		header = own("Web の承認の鍵 ─ 鍵を足す")
-		body = []string{" ブラウザで Touch ID を操作してください (2 分で終わります)", " " + msgWebNoDriving, ""}
-		keys = "n やめる"
+		header = tWebAddTitle.In(l)
+		body = []string{tWebTouch.In(l), " " + tWebNoDriving.In(l), ""}
+		keys = tWebKeysCancel.In(l)
 		if g.cred != nil {
 			body = append(body,
-				" 受け付けました:",
-				"   鍵の id "+webauthn.KeyLabel(g.cred.ID)+own("…   認証器 ")+authenticator(g.cred.AAGUID),
-				"   受け付けた時刻 "+g.at.Format("15:04:05"),
+				tWebReceived.In(l),
+				tWebKeyID.F(l, webauthn.KeyLabel(g.cred.ID), authenticator(l, g.cred.AAGUID)),
+				tWebAt.F(l, g.at.Format("15:04:05")),
 				"",
-				" OS の Touch ID (指紋) の画面が出て、指を置きましたか。",
-				" 出なかった・置いていないなら n を押してください。",
-				" (出ないときは、ブラウザが自動で操作されている疑いです)")
-			keys = "y 登録する  n やめる"
+				tWebTouchAsk1.In(l),
+				tWebTouchAsk2.In(l),
+				tWebTouchAsk3.In(l))
+			keys = tWebKeysAdd.In(l)
 		} else if g.r == nil {
-			body = append(body, own(" 登録の画面を開いています…"))
+			body = append(body, tWebOpening.In(l))
 		} else {
-			body = append(body, own(" ブラウザの登録の画面を待っています…"))
+			body = append(body, tWebWaiting.In(l))
 		}
 		return header, body, keys, status, isErr
 	}
-	header = "Web の承認の鍵"
-	keys = "a 鍵を足す  x 選んだ鍵を消す  esc 戻る"
-	body = []string{" 登録した鍵"}
+	header = tWebTitle.In(l)
+	keys = tWebKeys.In(l)
+	body = []string{tWebRegistered.In(l)}
 	switch {
 	case !w.loaded:
-		body = append(body, own("   読んでいます…"))
+		body = append(body, tWebReading.In(l))
 	case len(w.list) == 0:
-		body = append(body, "   ありません (a で足すと、yugao web で承認できます)")
+		body = append(body, tWebNone.In(l))
 	}
 	// With room, a key takes 2 lines (#206): its id, then dim its authenticator and when it
 	// was added; the one under the cursor is marked as in the other lists, and the list
@@ -411,10 +409,10 @@ func (w *webKeys) view(width int, room func(keys string) int) (header string, bo
 			when = c.CreatedAt.Local().Format("2006-01-02 15:04")
 		}
 		if tall {
-			items.add("   "+webauthn.KeyLabel(c.ID), metaLine("     ", width, authenticator(c.AAGUID), when))
+			items.add("   "+webauthn.KeyLabel(c.ID), metaLine("     ", width, authenticator(l, c.AAGUID), when))
 			continue
 		}
-		items.add(cut("   "+webauthn.KeyLabel(c.ID)+"  "+authenticator(c.AAGUID)+"  "+when, width))
+		items.add(cut("   "+webauthn.KeyLabel(c.ID)+"  "+authenticator(l, c.AAGUID)+"  "+when, width))
 	}
 	body = append(body, items.view(&w.off, w.cursor, listRoom, width)...)
 	return header, body, keys, status, isErr

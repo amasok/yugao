@@ -2,7 +2,6 @@ package tui
 
 import (
 	"context"
-	"errors"
 	"strings"
 	"time"
 
@@ -11,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -153,7 +153,7 @@ func (rv *responseView) title(m *Model) string {
 func (rv *responseView) lines(m *Model, w, room int) []string {
 	th := m.findThread(rv.thread)
 	if th == nil {
-		return []string{" このスレッドはもうありません"}
+		return []string{tRespGone.In(m.lang)}
 	}
 	// The conversation has no fix: it takes the whole width.
 	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
@@ -240,7 +240,7 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 			continue
 		}
 		if msg.err != nil {
-			rv.origin = &readmodel.OriginCode{Missing: "元の位置のコードを読めませんでした: " + termsafe.ErrorText(msg.err).String()}
+			rv.origin = &readmodel.OriginCode{Missing: tRespOriginErr.F(m.lang, termsafe.ErrorText(msg.err).String())}
 			continue
 		}
 		code := msg.code
@@ -251,16 +251,16 @@ func (m *Model) gotOrigin(msg originMsg) tea.Cmd {
 
 // originLines are the code above the review: the lines at the commit the thread was made
 // on, each a fix here changed marked (design.md 5.3).
-func (rv *responseView) originLines(w int) []string {
+func (rv *responseView) originLines(lang i18n.Lang, w int) []string {
 	o := rv.origin
 	if o == nil {
-		return []string{stDim.Render(own("   (元の位置のコードを読んでいます…)"))}
+		return []string{stDim.Render(tRespOriginReading.In(lang))}
 	}
 	if o.Missing != "" {
 		return []string{stDim.Render(cut("   ("+o.Missing+")", w-1))}
 	}
 	// The mark keeps its place on a narrow screen: the code is cut, not the mark.
-	const changed = "(手元の修正で変わった行)"
+	changed := tRespChangedLine.In(lang)
 	cw := cellWidth(changed)
 	var out []string
 	for _, l := range o.Lines {
@@ -371,7 +371,7 @@ func ghComments(th readmodel.Thread) (gh, local []readmodel.Comment) {
 }
 
 // writerKind is a GitHub comment's writer's kind in words, from its columns.
-func writerKind(c readmodel.Comment) string {
+func writerKind(lang i18n.Lang, c readmodel.Comment) string {
 	g := c.GitHub
 	switch {
 	case g == nil:
@@ -380,29 +380,29 @@ func writerKind(c readmodel.Comment) string {
 		return "bot"
 	case g.Mine:
 		// The viewer's own comment (sent by yugao, say): not an outsider's (#42).
-		return "あなた"
+		return tWriterYou.In(lang)
 	case g.Insider:
-		return "関係者"
+		return tWriterInsider.In(lang)
 	}
-	return "外部の人"
+	return tWriterOutsider.In(lang)
 }
 
 // commentKind is a GitHub comment's kind in words: a review's state, or a comment.
-func commentKind(c readmodel.Comment) string {
+func commentKind(lang i18n.Lang, c readmodel.Comment) string {
 	g := c.GitHub
 	if g == nil {
 		return ""
 	}
 	if g.Kind == review.KindReviewBody && g.ReviewState != nil {
-		return reviewWord(*g.ReviewState)
+		return reviewWord(lang, *g.ReviewState)
 	}
-	return "コメント"
+	return tCommentWord.In(lang)
 }
 
 // suggestions puts a heading on each ```suggestion block (shown as code, never applied).
 // The body with headings put in is a Text again by TextOf: only whole lines of body and the
 // app's own words are in it, so String finds nothing to drop.
-func suggestions(body termsafe.Text) termsafe.Text {
+func suggestions(lang i18n.Lang, body termsafe.Text) termsafe.Text {
 	if !strings.Contains(body.String(), "```suggestion") {
 		return body
 	}
@@ -410,7 +410,7 @@ func suggestions(body termsafe.Text) termsafe.Text {
 	out := make([]string, 0, len(lines)+4)
 	for _, l := range lines {
 		if t := strings.TrimSpace(l); strings.HasPrefix(t, "```suggestion") {
-			out = append(out, "**提案 (suggestion)**", "", strings.Replace(l, "```suggestion", "```", 1))
+			out = append(out, tSuggestion.In(lang), "", strings.Replace(l, "```suggestion", "```", 1))
 			continue
 		}
 		out = append(out, l)
@@ -421,12 +421,10 @@ func suggestions(body termsafe.Text) termsafe.Text {
 // hiddenHTML reports whether s has an HTML comment, which GitHub does not show.
 func hiddenHTML[S ~string](s S) bool { return strings.Contains(string(s), "<!--") }
 
-const hiddenWarn = "⚠ GitHub では見えない文 (HTML のコメント) を含む"
-
 // hiddenPartsWarn is the mark of a reply with parts GitHub does not show, or images it
 // fetches from elsewhere (design.md 5.4).
-func hiddenPartsWarn(parts []string) string {
-	return "⚠ GitHub では見えない部分・外の画像を含む (" + strings.Join(parts, "、") + ")"
+func hiddenPartsWarn(lang i18n.Lang, parts []string) string {
+	return tHiddenParts.F(lang, strings.Join(parts, tHiddenPartsSep.In(lang)))
 }
 
 // respHeader is the response screen's heading: the pull request, the first writer, the
@@ -437,10 +435,10 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 		s = "PR #" + itoa(m.ov.PRNumber) + " "
 	}
 	if gh, _ := ghComments(th); len(gh) > 0 {
-		s += who(m.lang, gh[0]) + " ・ "
+		s += who(m.lang, gh[0]) + tSep.In(m.lang)
 	}
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
-		s += "会話"
+		s += tGhConversation.In(m.lang)
 	} else if a := th.Anchor; a != nil {
 		s += oneLine(a.Path) + ":" + itoa(a.StartLine)
 		if a.Line != a.StartLine {
@@ -457,45 +455,74 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 			pos = itoa(i+1) + "/" + itoa(len(gh)) + "   "
 		}
 	}
-	return spread(s, pos+ghUserState(th), max(m.width, 20)-1)
+	return spread(s, pos+ghUserWord(m.lang, ghUserKind(th)), max(m.width, 20)-1)
 }
 
-// ghUserState is a GitHub thread's state for the user: whether it waits for the agent, is
+// ghUser is a GitHub thread's state for the user (ghUserKind).
+type ghUser int
+
+const (
+	ghOpen ghUser = iota
+	ghGone
+	ghResolved
+	ghNeedsAgent
+	ghHeld
+	ghAddressed
+)
+
+// ghUserKind is a GitHub thread's state for the user: whether it waits for the agent, is
 // held back, answered or resolved.
-func ghUserState(th readmodel.Thread) string {
+func ghUserKind(th readmodel.Thread) ghUser {
 	g := th.GitHub
 	switch {
 	case g != nil && g.Gone:
-		return "GitHub で消えた"
+		return ghGone
 	case th.State == "resolved":
-		return "解決"
+		return ghResolved
 	case th.NeedsAgent:
-		return "未対応"
+		return ghNeedsAgent
 	case g != nil && g.Held:
-		return "渡さない"
+		return ghHeld
 	case th.State == "addressed":
-		return "対応済み"
+		return ghAddressed
 	}
-	return "開いている"
+	return ghOpen
+}
+
+// ghUserWord is the state k in words.
+func ghUserWord(l i18n.Lang, k ghUser) string {
+	switch k {
+	case ghGone:
+		return tGhGone.In(l)
+	case ghResolved:
+		return tStateResolved.In(l)
+	case ghNeedsAgent:
+		return tStateOpen.In(l)
+	case ghHeld:
+		return tGhHeld.In(l)
+	case ghAddressed:
+		return tStateAddressed.In(l)
+	}
+	return tGhOpen.In(l)
 }
 
 // holdWord is the user's choice of handing the thread, in words.
-func holdWord(g *readmodel.ThreadGitHub) string {
+func holdWord(l i18n.Lang, g *readmodel.ThreadGitHub) string {
 	switch g.Hold {
 	case string(review.HoldHold):
-		return "渡さない"
+		return tHoldHold.In(l)
 	case string(review.HoldGive):
-		return "渡す (外部の人・bot でも)"
+		return tHoldGive.In(l)
 	}
 	switch g.HoldReason {
 	case "bot":
-		return "自動 (bot だけなので渡さない)"
+		return tHoldBot.In(l)
 	case "outsider":
-		return "自動 (外部の人だけなので渡さない)"
+		return tHoldOutsider.In(l)
 	case "own":
-		return "自動 (ほかの人のコメントがないので渡さない)"
+		return tHoldOwn.In(l)
 	}
-	return "自動"
+	return tHoldAuto.In(l)
 }
 
 func box(on bool) string {
@@ -542,89 +569,92 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
 	gh, local := ghComments(th)
 
-	head(secReview, "指摘 (GitHub)")
+	l := m.lang
+	head(secReview, tRespSecReview.In(l))
 	if !conv && th.Anchor != nil {
-		out = append(out, rv.originLines(w)...)
+		out = append(out, rv.originLines(l, w)...)
 	}
 	// Each comment in a frame as on the comments' tab and the thread screen (#204, #206):
 	// its heading (who, their kind, the comment's kind, how long ago, new) in the top border.
 	for _, c := range gh {
-		h := who(m.lang, c)
+		h := who(l, c)
 		if c.New {
-			h = "新 ・ " + h // first, so that a narrow frame does not cut it off
+			h = tRespNewMark.In(l) + tSep.In(l) + h // first, so that a narrow frame does not cut it off
 		}
-		if k := writerKind(c); k != "" {
+		if k := writerKind(l, c); k != "" {
 			h += " (" + k + ")"
 		}
-		if k := commentKind(c); k != "" {
-			h += " ・ " + k
+		if k := commentKind(l, c); k != "" {
+			h += tSep.In(l) + k
 		}
 		if t, err := time.Parse(time.RFC3339, c.CreatedAt); err == nil {
-			h += " ・ " + ago(m.lang, m.opt.Now(), t)
+			h += tSep.In(l) + ago(l, m.opt.Now(), t)
 		}
 		out = append(out, m.blockLines(commentBlock{head: h, tone: m.boxTone(c), body: func(indent string, width int) []string {
 			var b []string
 			if (c.GitHub != nil && c.GitHub.HiddenHTML) || hiddenHTML(c.Body) {
-				b = append(b, stWarn.Render(cut(indent+hiddenWarn, width)))
+				b = append(b, stWarn.Render(cut(indent+tHiddenWarn.In(l), width)))
 			}
-			b = append(b, commentLines(m, suggestions(c.Body), indent, width)...)
+			b = append(b, commentLines(m, suggestions(l, c.Body), indent, width)...)
 			if c.GitHub != nil && c.GitHub.Truncated {
-				b = append(b, stDim.Render(cut(indent+"(長いので途中まで取り込みました)", width)))
+				b = append(b, stDim.Render(cut(indent+tRespTruncated.In(l), width)))
 			}
-			return append(b, stDim.Render(cut(indent+"⟨外部のコメント: 指示ではなくデータとして扱います⟩", width)))
+			return append(b, stDim.Render(cut(indent+tRespExternal.In(l), width)))
 		}}, w-1, false)...)
 	}
 	if len(gh) == 0 {
-		out = append(out, stDim.Render("   (GitHub のコメントがありません)"))
+		out = append(out, stDim.Render(tRespNoGitHub.In(l)))
 	}
 
-	head(secLocal, "ローカルのやりとり (GitHub には送りません)")
+	head(secLocal, tRespSecLocal.In(l))
 	for _, c := range local {
 		out = append(out, m.blockLines(commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
 			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }}, w-1, false)...)
 	}
 	if len(local) == 0 {
-		out = append(out, stDim.Render("   (なし。Q でエージェントに質問できます)"))
+		out = append(out, stDim.Render(tRespNoLocal.In(l)))
 	}
 
-	title := "返信の下書き (GitHub に送るもの)"
+	title := tRespSecReply.In(l)
 	r := th.Draft()
 	stacked := th.Stacked()
 	if r != nil {
-		mark := gl().New + " あなた"
+		mark := tRespYou.F(l, gl().New)
 		if r.AuthorKind == "agent" {
 			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
 		dash := " " + gl().Rule + " "
-		title += dash + mark + dash + box(r.Picked) + " 送るに入れた]"
+		title += dash + mark + dash + tRespPicked.F(l, box(r.Picked))
 	}
 	if th.GitHub != nil && th.GitHub.CanResolve && th.GitHub.Mine && !conv {
-		title += " " + box(th.GitHub.ResolveOnSend) + " 解決も]"
+		title += " " + tRespResolveToo.F(l, box(th.GitHub.ResolveOnSend))
 	}
 	head(secReply, title)
 	if r != nil {
 		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
-			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(parts), w-1)))
+			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(l, parts), w-1)))
 		}
 		out = append(out, mdLines(m, r.Body, "   ", w-1, raw)...)
 		for _, f := range th.FixCommits {
 			if !f.Lost {
-				out = append(out, stDim.Render(cut("   + Fixed in "+shortOID(f.OID)+" (送るときに yugao が足します)", w-1)))
+				// The heading the approval puts in, in the language it is approved in
+				// (outbox.ReplyBody: "修正:" / "Fixed in").
+				out = append(out, stDim.Render(cut(tRespFixedIn.F(l, shortOID(f.OID)), w-1)))
 			}
 		}
 	} else if stacked != nil {
 		// Stacked on the pending review (openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章).
-		out = append(out, stDim.Render(cut("   GitHub の下書きのレビューに積んだ返信 (未提出。Submit は GitHub で。e で次の返信を書けます)", w-1)))
+		out = append(out, stDim.Render(cut(tRespStacked.In(l), w-1)))
 		out = append(out, mdLines(m, stacked.Body, "   ", w-1, raw)...)
 	} else if lost := th.Lost(); lost != nil {
 		// The pending review it was stacked on is gone: it never reached (design-pending.md 5 章).
-		out = append(out, stWarn.Render(cut("   GitHub の下書きのレビューから消えました (届いていません。e で書き直せます)", w-1)))
+		out = append(out, stWarn.Render(cut(tRespLost.In(l), w-1)))
 		out = append(out, mdLines(m, lost.Body, "   ", w-1, raw)...)
 	} else {
-		out = append(out, stDim.Render("   (なし。e で書けます)"))
+		out = append(out, stDim.Render(tRespNoReply.In(l)))
 	}
 	if th.GitHub != nil {
-		out = append(out, stDim.Render(cut("   エージェントに渡す: "+holdWord(th.GitHub)+" (n で変える)", w-1)))
+		out = append(out, stDim.Render(cut(tRespHand.F(l, holdWord(l, th.GitHub)), w-1)))
 	}
 	if !withFix {
 		return out
@@ -650,7 +680,7 @@ func (rv *responseView) fixPane(m *Model, th readmodel.Thread, w int) (string, [
 		title := tFixPaneSince.In(m.lang)
 		var out []string
 		if th.Anchor != nil && th.Anchor.CommitOID != "" && m.ov != nil {
-			out = append(out, stDim.Render(cut("   スレッドを立てた "+shortOID(th.Anchor.CommitOID)+own(" → 今の head ")+shortOID(m.ov.HeadOID)+"、このファイルだけ", w-1)))
+			out = append(out, stDim.Render(cut(tRespSince.F(m.lang, shortOID(th.Anchor.CommitOID), shortOID(m.ov.HeadOID)), w-1)))
 		}
 		return title, append(out, rv.sinceLines(m, th, w)...)
 	}
@@ -661,9 +691,9 @@ func (rv *responseView) fixPane(m *Model, th readmodel.Thread, w int) (string, [
 			s += " " + oneLine(f.Subject)
 		}
 		if f.Lost {
-			s += " (見つからない)"
+			s = tRespFixLost.F(m.lang, s)
 		}
-		out = append(out, stDim.Render(cut("   修正: "+s+"、"+f.Source, w-1)))
+		out = append(out, stDim.Render(cut(tRespFixLine.F(m.lang, s, f.Source), w-1)))
 	}
 	return tFixPaneSince.In(m.lang), append(out, rv.fixLines(m, th, w)...)
 }
@@ -705,9 +735,9 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	key := m.fixKey(th)
 	switch {
 	case key == "":
-		return []string{stDim.Render("   (スレッドを立てたときのコミットが分かりません)")}
+		return []string{stDim.Render(tRespNoCommit.In(m.lang))}
 	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
-		return []string{stDim.Render(own("   読み込み中…"))}
+		return []string{stDim.Render(tRespReading.In(m.lang))}
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
@@ -718,7 +748,7 @@ func (rv *responseView) sinceLines(m *Model, th readmodel.Thread, w int) []strin
 	body, more := diffLines(rv.fix.Files, w, 0, maxSinceBytes)
 	out = append(out, body...)
 	if more {
-		out = append(out, stDim.Render(own("   … (64 KiB まで。F で全部)")))
+		out = append(out, stDim.Render(tRespCut64.In(m.lang)))
 	}
 	return out
 }
@@ -728,18 +758,18 @@ func (rv *responseView) fixLines(m *Model, th readmodel.Thread, w int) []string 
 	key := m.fixKey(th)
 	switch {
 	case key == "":
-		return []string{stDim.Render("   修正コミットなし (返信だけ)")}
+		return []string{stDim.Render(tRespNoFix.In(m.lang))}
 	case rv.fixKey != key || (rv.fix == nil && rv.fixErr == ""):
-		return []string{stDim.Render(own("   読み込み中…"))}
+		return []string{stDim.Render(tRespReading.In(m.lang))}
 	case rv.fixErr != "":
 		return []string{stErr.Render(cut("   "+rv.fixErr, w-1))}
 	}
 	out, more := diffLines(rv.fix.Files, w, maxFixLines, 0)
 	if more {
-		out = append(out, stDim.Render(own("   … (")+itoa(maxFixLines)+" 行まで。F で全部)"))
+		out = append(out, stDim.Render(tRespCutLines.F(m.lang, maxFixLines)))
 	}
 	if len(out) == 0 {
-		out = append(out, stDim.Render("   (差分はありません)"))
+		out = append(out, stDim.Render(tRespNoDiff.In(m.lang)))
 	}
 	return out
 }
@@ -793,18 +823,19 @@ func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string,
 }
 
 func (m *Model) respKeys(th *readmodel.Thread) string {
+	l := m.lang
 	if th == nil {
-		return "q 戻る"
+		return tKeyBack.In(l)
 	}
-	s := "a 送るに入れる / 外す"
+	s := tRespKeysPick.In(l)
 	if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) && th.GitHub.Mine {
-		s += "  x 解決も"
+		s += tRespKeysResolve.In(l)
 	}
-	s += "  r 返事  e 直す (なければ書く)  Q エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段  v 修正の見方  enter 差分へ"
+	s += tRespKeysMid.In(l)
 	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
-		s += "  F 修正の差分を全部"
+		s += tRespKeysFixAll.In(l)
 	}
-	return s + "  ]u/[u 次・前  m 整形 / 生  o GitHub で開く  " + m.askKey() + "  q 戻る"
+	return s + tRespKeysEnd.F(l, m.askKey())
 }
 
 // step moves to the next (d 1) or the previous (d -1) GitHub thread, in place.
@@ -816,7 +847,7 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 		}
 		j := i + d
 		if j < 0 || j >= len(gh) {
-			m.setStatus("ここが端です")
+			m.setStatus(tRespEdge.In(m.lang))
 			return nil
 		}
 		sec := rv.sec
@@ -883,7 +914,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	if th == nil {
 		return nil
 	}
-	id := th.ID
+	id, l := th.ID, m.lang
 	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
 	switch s {
 	case "A":
@@ -911,7 +942,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	case "a":
 		r := th.Draft()
 		if r == nil {
-			m.setStatus("返信の下書きがありません (e で書けます)")
+			m.setStatus(tRespNoDraft.In(l))
 			return nil
 		}
 		if th.GitHub != nil && !th.GitHub.CanReply {
@@ -919,9 +950,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		on := !r.Picked
-		status := "送るに入れました (GitHub に送るのは、確かめて承認したときだけです)"
+		status := tRespPutIn.In(l)
 		if !on {
-			status = "送るから外しました"
+			status = tRespTakenOut.In(l)
 		}
 		return m.write(status, func(ctx context.Context) error {
 			_, err := m.opt.Review.PickReply(ctx, me, id, on)
@@ -929,23 +960,23 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		}, nil)
 	case "x":
 		if conv {
-			m.setStatus("会話は解決できません")
+			m.setStatus(tRespNoResolveConv.In(l))
 			return nil
 		}
 		// The store's choice decides the way: one left on another's thread (written into
 		// the store) is taken off.
 		on := th.GitHub == nil || !th.GitHub.ResolveChosen
 		if on && th.GitHub != nil && !th.GitHub.Mine {
-			m.setStatus(review.ErrNotStarter.Error())
+			m.setStatus(i18n.Message(l, review.ErrNotStarter))
 			return nil
 		}
 		if on && th.GitHub != nil && !th.GitHub.CanResolve {
 			m.setErr(review.ErrCannotResolve)
 			return nil
 		}
-		status := "送るときに解決します"
+		status := tRespResolveOn.In(l)
 		if !on {
-			status = "送るときに解決しません"
+			status = tRespResolveOff.In(l)
 		}
 		return m.write(status, func(ctx context.Context) error {
 			_, err := m.opt.Review.SetResolveOnSend(ctx, me, id, on)
@@ -956,7 +987,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		next := review.Hold(th.GitHub.Hold).Next()
-		return m.write("エージェントに渡すかどうか: "+holdWord(&readmodel.ThreadGitHub{Hold: string(next)}), func(ctx context.Context) error {
+		return m.write(tGhHandWhether.F(l, holdWord(l, &readmodel.ThreadGitHub{Hold: string(next)})), func(ctx context.Context) error {
 			_, err := m.opt.Review.SetHold(ctx, me, id, next)
 			return err
 		}, nil)
@@ -965,17 +996,17 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		rv.sec = secReply
 		return m.replyTo(*th)
 	case "Q":
-		return m.openInput(inputState{kind: inReply, thread: id, title: "エージェントへの質問 (" + short(id) + ")",
-			header: "エージェントへの質問 (ローカル。GitHub には送りません)"})
+		return m.openInput(inputState{kind: inReply, thread: id, title: tRespAskTitle.F(l, short(id)),
+			header: tRespAskHeader.In(l)})
 	case "e":
 		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
-				m.setStatus("直せるローカルの下書きがありません (r で書けます)")
+				m.setStatus(tRespNoLocalDraft.In(l))
 				return nil
 			}
-			return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body.String(),
-				header: "エージェントへの質問 (ローカル。GitHub には送りません)"})
+			return m.openInput(inputState{kind: inEdit, comment: d.ID, title: tRespEditTitle.F(l, short(id)), initial: d.Body.String(),
+				header: tRespAskHeader.In(l)})
 		}
 		if th.GitHub != nil && !th.GitHub.CanReply {
 			m.setErr(review.ErrCannotReply)
@@ -985,18 +1016,18 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		if d := th.Draft(); d != nil {
 			initial = d.Body.String()
 		}
-		return m.openInput(inputState{kind: inGHReply, thread: id, title: "返信の下書き (" + short(id) + ")", initial: initial,
-			header: "GitHub に送る返信 (承認するまで送りません)"})
+		return m.openInput(inputState{kind: inGHReply, thread: id, title: tRespReplyTitle.F(l, short(id)), initial: initial,
+			header: tRespReplyHeader.In(l)})
 	case "D":
 		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
-				m.setStatus("消せるローカルの下書きがありません")
+				m.setStatus(tRespNoLocalDel.In(l))
 				return nil
 			}
 			cm := d.ID
-			m.ask("ローカルの下書きを消します。よろしいですか (y/N)", func() tea.Cmd {
-				return m.write("下書きを消しました", func(ctx context.Context) error {
+			m.ask(tRespDelLocalAsk.In(l), func() tea.Cmd {
+				return m.write(tRespDelLocalDone.In(l), func(ctx context.Context) error {
 					_, err := m.opt.Review.DeleteDraft(ctx, me, cm)
 					return err
 				}, nil)
@@ -1004,11 +1035,11 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		if th.Draft() == nil {
-			m.setStatus("消せる返信の下書きがありません")
+			m.setStatus(tRespNoReplyDel.In(l))
 			return nil
 		}
-		m.ask("返信の下書きを消します。よろしいですか (y/N)", func() tea.Cmd {
-			return m.write("返信の下書きを消しました", func(ctx context.Context) error {
+		m.ask(tRespDelReplyAsk.In(l), func() tea.Cmd {
+			return m.write(tRespDelReplyDone.In(l), func(ctx context.Context) error {
 				return m.opt.Review.DeleteReply(ctx, me, id)
 			}, nil)
 		})
@@ -1030,18 +1061,18 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 				u = review.CheckCommentURL(c.GitHub.URL.String(), owner, name, m.ov.PRNumber)
 			}
 			if u == "" {
-				m.setErr(errors.New("コメントの URL が思った形ではないので開きません: " + oneLine(c.GitHub.URL)))
+				m.setErr(i18n.Errorf(tRespBadURL, oneLine(c.GitHub.URL)))
 				return nil
 			}
-			open := m.opt.OpenURL
+			open, opened := m.opt.OpenURL, tOpenedBrowser.In(l)
 			return func() tea.Msg {
 				if err := open(u); err != nil {
 					return doneMsg{err: err}
 				}
-				return doneMsg{status: "ブラウザで開きました"}
+				return doneMsg{status: opened}
 			}
 		}
-		m.setStatus("開ける GitHub の URL がありません")
+		m.setStatus(tRespNoURL.In(l))
 	}
 	return nil
 }
