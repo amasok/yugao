@@ -68,11 +68,25 @@ func (s *Sender) gh(ctx context.Context) (*github.Client, error) {
 	return c, err
 }
 
-// ghAs is the client to write as want, the approval's account: gh's, only when its account
-// is want (asked now when it was not yet). Another account is *accountChangedError: the
-// use case checked the viewer before the write, and gh's token changed since (#229).
+// ghAs is the client to read as want, the approval's account, what an operation's look
+// reads to match what it sent (Look, LookReview, Find, ...): gh's, only when its account is
+// want (asked now when it was not yet), as for a write (#237 の 4). Another account is
+// *accountChangedError: nothing is read as an account the approval was not made as.
 func (s *Sender) ghAs(ctx context.Context, want outbox.Viewer) (*github.Client, error) {
-	c, v, err := s.acct.current(ctx)
+	return s.as(ctx, want, s.acct.current)
+}
+
+// ghWrite is the client to write as want: as ghAs, with gh's token read again right
+// before the write (account.fresh), so that a logout or a switch within recheckAfter of
+// the last read is seen (#237 の 5). Another account is *accountChangedError: the use case
+// checked the viewer before the write, and gh's token changed since (#229).
+func (s *Sender) ghWrite(ctx context.Context, want outbox.Viewer) (*github.Client, error) {
+	return s.as(ctx, want, s.acct.fresh)
+}
+
+func (s *Sender) as(ctx context.Context, want outbox.Viewer,
+	get func(context.Context) (*github.Client, outbox.Viewer, error)) (*github.Client, error) {
+	c, v, err := get(ctx)
 	if err != nil {
 		return nil, err
 	}
@@ -294,7 +308,7 @@ func (s *Sender) Create(ctx context.Context, v outbox.Verified, tokens []string)
 	if !found || oid != c.HeadOID {
 		return outbox.Report{Outcome: outbox.Moved, Message: sayf(tBranchMoved, outbox.ShortLabel(i18n.Default(), oid))}
 	}
-	gh, err := s.ghAs(ctx, o.Viewer)
+	gh, err := s.ghWrite(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -344,7 +358,7 @@ func clientReport(err error) outbox.Report {
 func (s *Sender) Find(ctx context.Context, v outbox.Verified, tokens []string, firstSent time.Time) outbox.Lookup {
 	o := v.Op()
 	c := o.Create
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		r := clientReport(err)
 		return outbox.Lookup{Failed: &r}

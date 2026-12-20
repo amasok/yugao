@@ -39,7 +39,7 @@ func (s *Sender) PullRequestText(ctx context.Context, v outbox.Verified) outbox.
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoEdit)}
 		return outbox.EditSeen{Failed: &r}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, v.Op().Viewer)
 	if err != nil {
 		r := clientReport(err)
 		return outbox.EditSeen{Failed: &r}
@@ -67,7 +67,7 @@ func (s *Sender) UpdatePullRequest(ctx context.Context, v outbox.Verified) outbo
 	if p == nil || (!p.SetTitle && !p.SetBody) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoEdit)}
 	}
-	gh, err := s.ghAs(ctx, v.Op().Viewer)
+	gh, err := s.ghWrite(ctx, v.Op().Viewer)
 	if err != nil {
 		return clientReport(err)
 	}

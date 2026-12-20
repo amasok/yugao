@@ -16,8 +16,9 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Every function of the package that calls a GitHub write on a client gets it from ghAs (#229):
-// a write through the plain gh would be sent as whichever account gh has now.
+// Every function of the package that calls a GitHub write on a client gets it from ghWrite
+// (#229, #237 の 5): a write through the plain gh would be sent as whichever account gh has
+// now, and one through ghAs with a token read up to recheckAfter ago.
 func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 	writes := map[string]bool{
 		"MergePullRequest": true, "AddPendingReview": true, "CreatePullRequest": true, "UpdatePullRequest": true,
@@ -50,7 +51,7 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 						if writes[sel.Sel.Name] {
 							write = true
 						}
-						if sel.Sel.Name == "ghAs" {
+						if sel.Sel.Name == "ghWrite" {
 							as = true
 						}
 					}
@@ -59,7 +60,7 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 				if write {
 					checked++
 					if !as {
-						t.Errorf("%s writes to GitHub without ghAs", fd.Name.Name)
+						t.Errorf("%s writes to GitHub without ghWrite", fd.Name.Name)
 					}
 				}
 			}
