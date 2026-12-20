@@ -1,7 +1,6 @@
 package cli
 
 import (
-	"fmt"
 	"io"
 	"os"
 	"unicode/utf8"
@@ -31,30 +30,7 @@ func (c *commands) reviewAsk() *cobra.Command {
 	var thread, question string
 	var rng app.AskRange
 	cmd := &cobra.Command{
-		Use:   "ask [<change>] [--thread <id> | --path P --line N [--start-line M] [--side LEFT|RIGHT]] [--question Q]",
-		Short: "Print the text that asks an agent about a change (runs nothing)",
-		Long: `Print the text the TUI's A key gives an agent: a preamble, the material in marked
-blocks, and the question. It does not run the [agent] command of the settings (it works
-without [agent]) and writes nothing: the CLI is the agents' entry point, and an agent
-running an agent would be a loop no one sees.
-
-The material is one of:
-  --thread <id>                 a thread
-  --path P --line N             a range of the diff at the current head
-  (neither)                     the whole change
---thread and --path together are refused.
-
-The question is --question (-q), or else the standard input when it is not a terminal;
-up to ` + fmt.Sprint(app.MaxAskQuestion) + ` characters.
-
-It reads as agent:cli: only what the agents may see (comments the user handed over) is
-in the text, even when a person runs it. Use the TUI's A to ask with everything.
-
-` + changeArgHelp + ` With --thread, the thread's change is
-taken when <change> is left out.
-
-Run the agent outside the repository and without tools, as the first example does: the
-material holds text of other people's pull requests.`,
+		Use: "ask [<change>] [--thread <id> | --path P --line N [--start-line M] [--side LEFT|RIGHT]] [--question Q]",
 		Example: `  yugao review ask --thread K7W2QX -q "How should I answer this?" | (cd "$(mktemp -d)" && claude -p --tools "" --strict-mcp-config)
   yugao review ask --path internal/app/wait.go --line 10 -q "What does this line do?"
   echo "What is risky in this change?" | yugao review ask`,
@@ -89,12 +65,15 @@ material holds text of other people's pull requests.`,
 			})
 		},
 	}
-	cmd.Flags().StringVarP(&question, "question", "q", "", fmt.Sprintf("the question (up to %d characters; without it, read from stdin)", app.MaxAskQuestion))
-	cmd.Flags().StringVar(&thread, "thread", "", "ask about this thread (th_… id or its last 6 characters)")
-	cmd.Flags().StringVar(&rng.Path, "path", "", "ask about a range of the diff: the file's path")
-	cmd.Flags().IntVar(&rng.Line, "line", 0, "the last line of the range (a line inside a hunk of the diff)")
-	cmd.Flags().IntVar(&rng.StartLine, "start-line", 0, "the first line of the range (default: --line, one line)")
-	cmd.Flags().StringVar(&rng.Side, "side", "", "RIGHT (a line of the head, the default) or LEFT (a line of the base)")
+	l := helpLang()
+	cmd.Short = hAskShort.In(l)
+	cmd.Long = hAskLong.F(l, app.MaxAskQuestion, hChangeArg.In(l))
+	cmd.Flags().StringVarP(&question, "question", "q", "", hfAskQuestion.F(l, app.MaxAskQuestion))
+	cmd.Flags().StringVar(&thread, "thread", "", hl(hfAskThread))
+	cmd.Flags().StringVar(&rng.Path, "path", "", hl(hfAskPath))
+	cmd.Flags().IntVar(&rng.Line, "line", 0, hl(hfRangeLine))
+	cmd.Flags().IntVar(&rng.StartLine, "start-line", 0, hl(hfRangeStart))
+	cmd.Flags().StringVar(&rng.Side, "side", "", hl(hfRangeSideRev))
 	return cmd
 }
 

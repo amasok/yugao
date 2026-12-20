@@ -39,14 +39,11 @@ func writeBody(w io.Writer, body string) {
 }
 
 func (c *commands) agent() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "agent",
-		Short: "Talk with the user in the change's conversation (never sent to GitHub)",
-		Long: `The conversation with the user of a change: what the user and the agents say, in the
-order said. It is never sent to GitHub. The user reads it in the TUI's agent tab.`,
+	cmd := hAgent.set(&cobra.Command{
+		Use: "agent",
 		Example: `  yugao agent messages --json
   yugao agent say "The limiter fails open; see limiter.go:30" --path limiter.go --line 30`,
-	}
+	})
 	cmd.AddCommand(c.agentMessages(), c.agentSay(), c.agentWait(), c.agentRequests(), c.agentTake(), c.agentFinish())
 	return cmd
 }
@@ -54,15 +51,8 @@ order said. It is never sent to GitHub. The user reads it in the TUI's agent tab
 func (c *commands) agentMessages() *cobra.Command {
 	var after string
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "messages [<change>] [--after <id>] [--json]",
-		Short: "Read the conversation with the user",
-		Long: `Read the conversation with the user, in the order said. --after <id> reads only what
-came after that message (the last one read).
-
-` + changeArgHelp + `
-
---json prints the same shape as the MCP tool list_messages.`,
+	cmd := hAgentMessages.set(&cobra.Command{
+		Use: "messages [<change>] [--after <id>] [--json]",
 		Example: `  yugao agent messages
   yugao agent messages pr:42 --after msg_01J00000000000000000000000 --json`,
 		Args: cobra.MaximumNArgs(1),
@@ -94,9 +84,9 @@ came after that message (the last one read).
 				return nil
 			})
 		},
-	}
-	cmd.Flags().StringVar(&after, "after", "", "read only what came after this message's id")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().StringVar(&after, "after", "", hl(hfMessagesAfter))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
@@ -104,17 +94,8 @@ func (c *commands) agentSay() *cobra.Command {
 	var change, path string
 	var line int
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "say <text> [--change <change>] [--path P --line N] [--json]",
-		Short: "Say something to the user (never sent to GitHub)",
-		Long: `Say something in the conversation with the user (up to 64 KiB). --path and --line point
-at a line of the diff (the head's side, a line in a hunk only). The writer is agent:cli.
-A change keeps 2,000 messages: past it, the agents' oldest go.
-
---change names the change (its id, its branch or pr:<number>); without it, the change
-of the current branch.
-
---json prints the same shape as the MCP tool post_message.`,
+	cmd := hAgentSay.set(&cobra.Command{
+		Use: "say <text> [--change <change>] [--path P --line N] [--json]",
 		Example: `  yugao agent say "I looked at the four points; the limiter is the one that matters"
   yugao agent say "This fails open" --change pr:42 --path limiter.go --line 30 --json`,
 		Args: cobra.ExactArgs(1),
@@ -132,40 +113,27 @@ of the current branch.
 				return nil
 			})
 		},
-	}
-	cmd.Flags().StringVar(&change, "change", "", "the change (id, branch or pr:<number>)")
-	cmd.Flags().StringVar(&path, "path", "", "the file of the line pointed at")
-	cmd.Flags().IntVar(&line, "line", 0, "the line pointed at (the head's side, in the diff)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().StringVar(&change, "change", "", hl(hfSayChange))
+	cmd.Flags().StringVar(&path, "path", "", hl(hfSayPath))
+	cmd.Flags().IntVar(&line, "line", 0, hl(hfSayLine))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
 func (c *commands) draft() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "draft",
-		Short: "Read the drafts to GitHub and the agents' proposals",
-		Long: `Read the drafts to GitHub not sent and the agents' proposals, with whether the user
-accepted them. Only the user accepts, edits or throws a proposal away (the TUI's agent
-tab).`,
+	cmd := hDraft.set(&cobra.Command{
+		Use:     "draft",
 		Example: `  yugao draft list --json`,
-	}
+	})
 	cmd.AddCommand(c.draftList())
 	return cmd
 }
 
 func (c *commands) draftList() *cobra.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "list [<change>] [--json]",
-		Short: "List the drafts not sent and the agents' proposals, with their states",
-		Long: `List the drafts to GitHub not sent: the user's and the agents' proposals (waiting for
-the user to accept them, or accepted: an accepted one cannot be rewritten). Only the
-drafts of the threads handed over, the conversation and the line drafts are shown; the
-others are counted. Accepting and throwing away are the user's.
-
-` + changeArgHelp + `
-
---json prints the same shape as the MCP tool list_drafts.`,
+	cmd := hDraftList.set(&cobra.Command{
+		Use: "list [<change>] [--json]",
 		Example: `  yugao draft list
   yugao draft list pr:42 --json`,
 		Args: cobra.MaximumNArgs(1),
@@ -207,7 +175,7 @@ others are counted. Accepting and throwing away are the user's.
 				return nil
 			})
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }

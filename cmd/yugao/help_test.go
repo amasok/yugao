@@ -44,6 +44,11 @@ func TestHelpOfRootCommands(t *testing.T) {
 			}
 		}
 		c.Flags().VisitAll(func(f *pflag.Flag) {
+			// --lane is internal/cli's (AddLaneFlag), whose help is in the language
+			// decided (Issue #46): internal/cli's TestHelpInBothLanguages checks it.
+			if f.Name == "lane" {
+				return
+			}
 			if japanese(f.Usage) {
 				t.Errorf("%s --%s: the usage is not in English: %q", name, f.Name, f.Usage)
 			}

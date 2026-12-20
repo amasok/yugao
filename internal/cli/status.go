@@ -29,75 +29,8 @@ type StatusOpener func(ctx context.Context, ask app.StatusAsk) (*app.Status, err
 func StatusCommand(open StatusOpener) *cobra.Command {
 	var asJSON, reviews, planned bool
 	var repo, author string
-	cmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show the state of the changes and what is being sent (read only)",
-		Long: `Show the changes and the state of what is being sent to GitHub, one per line,
-for dashboards and shell prompts. It writes nothing: it does not create or migrate a
-store, does not query GitHub (without --reviews), and has no writer. Approving is done in the TUI (yugao).
-
-Inside a repository it shows that repository (mode "repo"); in a folder that is not a
-repository, every repository in the global registration (repos.toml, or folders.toml
-while repos.toml does not exist; mode "folder").
-
-The exit code is 0 when it could print, even when a repository could not be read (its
-status says so); 1 only when git fails; 2 when --repo or --author is refused (nothing
-is read).
-
---json prints {"schema_version": 1, "mode", "read_at", "note", "totals": {...},
-"repos": [{name, status, reason, version, bare, rows: [...], more, threads}]}.
-totals.needs_you counts the changes waiting for the user (user + held + failed). threads
-(a repository read only) counts the threads of its changes and of the other people's pull
-requests under review there by their state as the user sees them: {new, unreplied,
-waiting, fixed, resolved, others} (a thread may count in several); a repository with
-too many threads to count has no threads (not 0). Each row has repo,
-change_id, head, base, title, turn, state, round, pr_number, unresolved, awaiting,
-pr_state, checks and mark, among others. bare is true (omitted otherwise) when the
-registered repository is bare; status is "missing" when a registered GitHub repository
-has not been cloned locally yet. While schema_version stays 1, no key is removed or
-renamed and no meaning changes; keys may be added (ignore the ones you do not know).
-
---reviews adds the pull requests asked of you, the other people's open ones, and your
-open pull requests not yet linked to an unclosed yugao change of the repositories
-registered with a GitHub owner/name (only those: not the remote of .git/config; up to
-100 unique repositories per read outside a repository, the owners that come last cut
-so that a read takes at most 30 GitHub queries, with more_repos counting the rest). It only reads GitHub (gh auth token), at most once a minute for the same scope
-(the time and, for 24 hours when organization teams are refused, the entry point's time
-are kept in $XDG_STATE_HOME/yugao/others-read.json), and not while GitHub's limit is
-waited out; each GraphQL query also counts toward the hourly agent read limit in
-$XDG_STATE_HOME/yugao/agent-sync.json. With --json it is the key "reviews": {state
-(ok, wait, unavailable, failed), reason, retry_after_sec, read_at, external,
-viewer_teams_known, counts ({direct, team, none, mine}), mine: [{repo, number, title,
-head, base, draft, updated_at, worktree}], mine_notes: [{repo, kind (unconfirmed, fork,
-partial, failed), text}], prs: [...], more, more_repos, direct_note, team_note,
-direct_note_kind and team_note_kind (scopes, failed, or "" when the note is ""),
-direct_more, team_more, notes: [{repo, kind (unreadable, more, owner_cut), text}]}.
-Each row of prs has
-viewer_teams when the viewer's teams are known; mine has at most 100 PRs (excluding
-forks). Starting a review of your PR is done in the TUI with enter (or N). Titles,
-branches, logins and teams are other people's or external text (external: true). Without
---reviews, GitHub is not asked and nothing is written.
-
---planned adds the planned branches: the worktrees, under the place set with p in the
-cross-repo view (or yugao repos set-worktrees, in repos.toml or folders.toml), of the
-registered repositories whose branch has no yugao change yet. It reads only small files
-of the worktrees and the stores, runs no git and does not ask GitHub; inside a
-repository (or one of its worktrees) the repository's own, in a folder every registered
-one. With --reviews, a planned branch matching an unlinked PR in reviews.mine is moved
-into mine[].worktree. With --json it is the key "planned": {state (ok, unavailable),
-reason, rows: [{repo, branch, worktree}], more, notes: [{repo, excluded, no_branch,
-more, text}]}; worktree is relative to the repository. A review of one is started with
-yugao review start --head <branch>.
-
---repo <key|name> and --author <login|@me> filter what was read, as r and u of the
-cross-repo view do; GitHub is read as without them. --repo is a registration key
-(path or owner/name) or an unambiguous registered name, in a folder only (inside a
-repository it stops at once). --author @me keeps your changes, planned branches and
-your PRs (reviews.mine) only; --author <login> keeps that person's pull requests only
-(no change of yours and no repository's line). With --json the key "filter": {repo,
-author, before} is added; repos, totals, reviews (counts and more) and planned are then
-of what passes, before cutting to their bounds, and filter.before: {direct, team, none,
-mine} counts the reviews' rows read before filtering.`,
+	cmd := hStatus.set(&cobra.Command{
+		Use: "status",
 		Example: `  yugao status
   yugao status --json
   yugao status --reviews
@@ -125,12 +58,12 @@ mine} counts the reviews' rows read before filtering.`,
 			writeStatus(cmd, st)
 			return nil
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
-	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
-	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
-	cmd.Flags().StringVar(&repo, "repo", "", "show only the registered repository of this registration key or unambiguous name (in a folder only; read as without it)")
-	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hfStatusJSON))
+	cmd.Flags().BoolVar(&reviews, "reviews", false, hl(hfStatusReviews))
+	cmd.Flags().BoolVar(&planned, "planned", false, hl(hfStatusPlanned))
+	cmd.Flags().StringVar(&repo, "repo", "", hl(hfStatusRepo))
+	cmd.Flags().StringVar(&author, "author", "", hl(hfStatusAuthor))
 	return cmd
 }
 
