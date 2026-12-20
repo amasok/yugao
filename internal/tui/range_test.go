@@ -105,6 +105,11 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 	r.key("}", "F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
+	// The keys name one way back (q, after A), not esc as well.
+	r.waitFor("R 全体に")
+	if s := r.screen(); strings.Contains(s, "esc 戻る") || strings.Count(s, "q 戻る") != 1 {
+		t.Fatalf("the fix commits' keys name the way back other than once, by q:\n%s", s)
+	}
 	r.key("esc")
 	r.waitFor("範囲: [前回から]")
 
@@ -297,8 +302,16 @@ func TestRangeLimits(t *testing.T) {
 	r2.waitFor("M a.go")
 	r2.key("ctrl+r")
 	r2.waitFor("fix fifteen")
-	r2.key("d", "R")
+	// Each key after the screen it is for shows: R on a diff still being read, or j before
+	// the range's rows (its outdated thread among them) are drawn, missed on a busy
+	// machine (the package under -race).
+	r2.key("d")
+	r2.waitFor("範囲: [全体]")
+	r2.waitFor("+ three")
+	r2.key("R")
+	r2.waitFor("範囲: [前回から]")
 	r2.waitFor("- fifteen")
+	r2.waitFor("outdated のスレッド (1)")
 	// The rows: the outdated group (title and thread), the hunk, the context lines 12 to
 	// 14, then "- fifteen".
 	r2.key("j", "j", "j", "j", "j", "j", "c")

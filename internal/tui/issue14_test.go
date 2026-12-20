@@ -70,6 +70,7 @@ func TestRequestKeepsError(t *testing.T) {
 	t.Parallel()
 	m := &Model{lastTurn: map[string]string{"c1": "agent"}, tookBack: map[string]bool{}}
 	m.setStatus("エージェントに渡しました")
+	m.handedOff = m.status // as the hand-off's write puts it
 	m.gotBoard([]readmodel.BoardItem{{ChangeSummary: readmodel.ChangeSummary{ID: "c1", Turn: "user", State: "open"}}})
 	if m.status != "" || m.banner == "" {
 		t.Errorf("status %q, banner %q", m.status, m.banner)
@@ -86,6 +87,14 @@ func TestRequestKeepsError(t *testing.T) {
 	m.gotBoard([]readmodel.BoardItem{{ChangeSummary: readmodel.ChangeSummary{ID: "c1", Turn: "user", State: "open"}}})
 	if m.status != "PR #3 を作りました" {
 		t.Errorf("other news went: %q", m.status)
+	}
+	// Told by value, not by its words: the same words put by anything but the hand-off's
+	// write stay (#46 stage 11.3).
+	m.lastTurn["c1"] = "agent"
+	m.setStatus(tHandedOff.In(m.lang))
+	m.gotBoard([]readmodel.BoardItem{{ChangeSummary: readmodel.ChangeSummary{ID: "c1", Turn: "user", State: "open"}}})
+	if m.status != tHandedOff.In(m.lang) {
+		t.Errorf("a status of the same words, not the hand-off's, went: %q", m.status)
 	}
 }
 

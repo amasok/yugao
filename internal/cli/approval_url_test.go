@@ -43,7 +43,8 @@ func TestApprovalTextShowsRecordedPlaces(t *testing.T) {
 		if strings.Contains(out, "discussion_r11") || strings.Count(out, "https://") != 10 {
 			t.Errorf("%v: more than 10 URLs:\n%s", tc.l, out)
 		}
-		if i := strings.Index(out, "最後の承認"); i < 0 || strings.Index(out, "https://") < i {
+		last := map[i18n.Lang]string{i18n.Ja: "最後の承認", i18n.En: "Last approval"}[tc.l]
+		if i := strings.Index(out, last); i < 0 || strings.Index(out, "https://") < i {
 			t.Errorf("%v: the URLs are not under the record's line:\n%s", tc.l, out)
 		}
 	}

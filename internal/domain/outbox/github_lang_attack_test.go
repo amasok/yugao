@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// Independent attack tests for stage 7 of #46 (openspec/changes/i18n/design-github.md):
+// Independent attack tests for stage 7 of #46 (openspec/changes/archive/2026-12-20-i18n/design-github.md):
 // strict validation of payload lang, digest/signature binding, boundary behavior of
 // WithTaskLink and ReplyBody, language-diff detection, and race safety.
 

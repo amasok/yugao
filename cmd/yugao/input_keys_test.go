@@ -20,6 +20,7 @@ func keysRepo(t *testing.T, config string) *gitfixture.Repo {
 	r.Commit("base")
 	t.Chdir(r.Dir)
 	langEnv(t, config)
+	t.Setenv("LANG", "ja_JP.UTF-8") // auto: Japanese, as the messages below are
 	return r
 }
 

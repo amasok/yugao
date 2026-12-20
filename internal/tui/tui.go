@@ -29,7 +29,7 @@ const me = actor.UserTUI
 // Options are what the TUI runs on.
 type Options struct {
 	// Lang is the display language, decided once by cmd/yugao's decideLang
-	// (openspec/changes/i18n/design-mechanism.md 2 章). The zero value is Japanese.
+	// (openspec/changes/archive/2026-12-20-i18n/design-mechanism.md 2 章). The zero value is Japanese.
 	Lang i18n.Lang
 	// AmbiguousWidth is how wide the terminal draws a glyph of ambiguous width
 	// (AmbiguousWidth of YUGAO_AMBIGUOUS_WIDTH): 1, 2, or 0 to ask the terminal (#208).
@@ -150,6 +150,9 @@ type Model struct {
 	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
 	tookBack map[string]bool   // changes the user took back: their turn coming back is no request
+	// handedOff is the status the last hand-off (h) put, as it was put: the agent's turn
+	// coming back clears it only while it is still that one (never by its words).
+	handedOff string
 
 	// The screens' state (the list's is the bottom of the stack, theList).
 	//
@@ -263,7 +266,7 @@ func (m *Model) closeWebKeys() {
 
 // openWebKeys opens the key screen (W), or says why it does not open.
 func (m *Model) openWebKeys() tea.Cmd {
-	w, cmd, why := openWebKeys(m.ctx, m.opt.WebKeys, m.opt.Now)
+	w, cmd, why := openWebKeys(m.ctx, m.lang, m.opt.WebKeys, m.opt.Now)
 	if w == nil {
 		m.status, m.isErr = why, true
 		return nil
@@ -747,10 +750,10 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 				m.banner = tBannerAsked.F(m.lang, it.Round, oneLine(it.Head))
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
-				// (the same text in the model's one language: never another's)
-				if !m.isErr && m.status == tHandedOff.In(m.lang) {
+				if !m.isErr && m.handedOff != "" && m.status == m.handedOff {
 					m.status = ""
 				}
+				m.handedOff = ""
 			}
 		}
 		m.lastTurn[it.ID] = it.Turn

@@ -24,6 +24,7 @@ func mcpRepo(t *testing.T) *gitfixture.Repo {
 	r.Commit("base")
 	t.Chdir(r.Dir)
 	langEnv(t, "")
+	t.Setenv("LANG", "ja_JP.UTF-8") // auto: Japanese, as the messages in these tests are
 	return r
 }
 

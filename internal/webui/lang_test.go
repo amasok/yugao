@@ -4,8 +4,15 @@ import (
 	"context"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 )
+
+// ja is t in Japanese: the tests' servers are made with the zero Lang.
+func ja(t i18n.Text) string { return t.In(i18n.Ja) }
+
+// whyJa is whyNotWeb in Japanese.
+func whyJa(in app.WebScreenIn) []string { return whyNotWeb(i18n.Ja, in) }
 
 // The TUI's language given to the Registrar is the registration's (its page is written in
 // it, design.md 4.5), not i18n's default; without one it is Japanese.

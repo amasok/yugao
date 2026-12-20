@@ -2,7 +2,6 @@ package main
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/webui"
@@ -20,7 +20,7 @@ import (
 
 // errWebNotRunning is open_approval_page's words when no cross-repo web runs: it does not
 // start one (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章).
-var errWebNotRunning = errors.New("yugao web が動いていません。利用者に yugao web を起動してもらってください")
+var errWebNotRunning = i18n.Errorf(tWebNotRunning)
 
 // mcpOpenPage is open_approval_page's way to the running cross-repo web: its socket's open
 // only (the web's process opens the browser, no URL comes back). nil when the settings'
@@ -44,26 +44,7 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 func mcpCommand(e env.Env) *cobra.Command {
 	var toolPrefix string
 	cmd := &cobra.Command{
-		Use:   "mcp",
-		Short: "Run the MCP server for agents (stdio)",
-		Long: `Run the MCP server on stdin and stdout, on the repository of the current directory.
-With [mcp] repos in config.toml (owner/name of registered repositories, one by one), its
-tools also take repo, to work on those repositories, and list_repos shows them; it then
-starts outside a repository too. Adding [mcp] repos needs the server to be restarted.
-Its tools do what the CLI does (start_review, get_review, list_threads, get_diff,
-add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and return
-the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
-sends anything to GitHub without the user's approval in the TUI.
-
-With --tool-prefix P, every tool's and prompt's name is shown and called as P + name
-(e.g. yugao_start_review), and the tool names in descriptions, instructions, errors and
-results' guides follow; a name without P is refused as an unknown tool. Use it when a
-gateway lists the tools of several servers together (Docker Sandboxes: sbx mcp add
-yugao --command <path to yugao> --args "mcp,--tool-prefix,yugao_" ...). Rewrite the
-client's per-tool permission rules (deny first) and hooks' matchers for the new names.
-The author, the limits and the records keep the names without P.
-
-Register it with the agent's MCP client; it is not meant to be run by hand.`,
+		Use: "mcp",
 		Example: `  claude mcp add yugao -- yugao mcp
   claude mcp add yugao -- yugao mcp --tool-prefix yugao_`,
 		Args: cobra.NoArgs,
@@ -86,7 +67,8 @@ Register it with the agent's MCP client; it is not meant to be run by hand.`,
 			return srv.Run(cmd.Context())
 		},
 	}
-	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", "put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
+	hMCP.set(cmd)
+	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", hl(hMCPToolPrefix))
 	// The server's lane (#221): --lane, else YUGAO_LANE; one not of its form stops it (2).
 	return cli.MarkLane(cmd, cli.LaneEnv)
 }
@@ -153,7 +135,7 @@ func openMCP(ctx context.Context, e env.Env, dir string, log io.Writer, srv *mcp
 }
 
 // errNoRepo is a server that has neither a repository of its own nor another allowed.
-var errNoRepo = errors.New("yugao mcp: not in a repository")
+var errNoRepo = i18n.Errorf(tMCPNoRepo)
 
 // setHome gives srv the faces of its own repository s.
 func setHome(srv *mcpserver.Server, s *wire.Services) {

@@ -18,6 +18,7 @@ import (
 	"sync"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -40,6 +41,9 @@ type gate struct {
 	token  string // the start's token, used once ("" none: `yugao web --serve`)
 	cookie string // the cookie's value after the token
 	csrf   string
+	// lang is the language of why a request was refused (the log, the registration's
+	// error): the server's.
+	lang i18n.Lang
 
 	tokenMu   sync.Mutex
 	tokenUsed bool
@@ -72,9 +76,9 @@ const (
 	maxTokens = 16
 )
 
-func newGate(port int, logf func(string, ...any)) *gate {
+func newGate(port int, lang i18n.Lang, logf func(string, ...any)) *gate {
 	return &gate{port: port, origin: "http://localhost:" + strconv.Itoa(port), token: random(32),
-		cookie: random(32), csrf: random(32), logf: logf, now: time.Now, tokens: map[[32]byte]tokenEntry{}}
+		cookie: random(32), csrf: random(32), lang: lang, logf: logf, now: time.Now, tokens: map[[32]byte]tokenEntry{}}
 }
 
 // tokenPath reports whether path is one a token may be made for and sent to: / or a
@@ -154,7 +158,7 @@ func (g *gate) serve(route func(w http.ResponseWriter, r *http.Request)) http.Ha
 		h.Set("X-Frame-Options", "DENY")
 		// DNS rebinding: only the one name the passkeys are bound to.
 		if r.Host != "localhost:"+strconv.Itoa(g.port) {
-			g.refuse(w, http.StatusMisdirectedRequest, "Host が localhost:<port> ではありません")
+			g.refuse(w, http.StatusMisdirectedRequest, tGuardHost.In(g.lang))
 			return
 		}
 		if r.Method == http.MethodGet && r.URL.Query().Has("t") {
@@ -167,7 +171,7 @@ func (g *gate) serve(route func(w http.ResponseWriter, r *http.Request)) http.Ha
 			return
 		}
 		if !g.hasCookie(r) {
-			g.refuse(w, http.StatusForbidden, "cookie がありません")
+			g.refuse(w, http.StatusForbidden, tGuardNoCookie.In(g.lang))
 			return
 		}
 		route(w, r)
@@ -178,7 +182,7 @@ func (g *gate) serve(route func(w http.ResponseWriter, r *http.Request)) http.Ha
 // CSRF token, the Origin, the Content-Type or Sec-Fetch-Site does not pass.
 func (g *gate) allowPost(w http.ResponseWriter, r *http.Request, name string) bool {
 	if why := g.postRefused(r); why != "" {
-		g.logf("%s: 断った要求 %s %s: %s", name, r.Method, r.URL.Path, why)
+		g.logf("%s", tLogRefused.F(g.lang, name, r.Method, r.URL.Path, why))
 		g.refuse(w, http.StatusForbidden, why)
 		return false
 	}
@@ -200,17 +204,17 @@ func (g *gate) takeToken(w http.ResponseWriter, r *http.Request) {
 	q, err := url.ParseQuery(r.URL.RawQuery)
 	got := q.Get("t")
 	if err != nil || len(q) != 1 || len(q["t"]) != 1 || got == "" {
-		g.refuse(w, http.StatusForbidden, "トークンの形が違います")
+		g.refuse(w, http.StatusForbidden, tGuardTokenForm.In(g.lang))
 		return
 	}
 	escaped := r.URL.EscapedPath()
 	to, found := g.takeTableToken(got)
 	switch {
 	case found && to == "":
-		g.refuse(w, http.StatusForbidden, "トークンの期限が切れています")
+		g.refuse(w, http.StatusForbidden, tGuardTokenExpired.In(g.lang))
 		return
 	case found && to != escaped:
-		g.refuse(w, http.StatusForbidden, "トークンのパスが違います")
+		g.refuse(w, http.StatusForbidden, tGuardTokenPath.In(g.lang))
 		return
 	case !found:
 		g.tokenMu.Lock()
@@ -221,9 +225,9 @@ func (g *gate) takeToken(w http.ResponseWriter, r *http.Request) {
 		}
 		g.tokenMu.Unlock()
 		if !ok {
-			why := "トークンが合いません"
+			why := tGuardTokenWrong.In(g.lang)
 			if used && equal(got, g.token) {
-				why = "トークンの 2 回目です"
+				why = tGuardTokenTwice.In(g.lang)
 			}
 			g.refuse(w, http.StatusForbidden, why)
 			return
@@ -231,7 +235,7 @@ func (g *gate) takeToken(w http.ResponseWriter, r *http.Request) {
 		to = "/"
 	}
 	if !tokenPath(to) { // never: a path is checked as its token is made
-		g.refuse(w, http.StatusForbidden, "トークンのパスが違います")
+		g.refuse(w, http.StatusForbidden, tGuardTokenPath.In(g.lang))
 		return
 	}
 	if g.used != nil {
@@ -253,17 +257,17 @@ func (g *gate) hasCookie(r *http.Request) bool {
 // CSRF token, the Origin, the Content-Type and Sec-Fetch-Site are.
 func (g *gate) postRefused(r *http.Request) string {
 	if !equal(r.Header.Get("X-Yugao-CSRF"), g.csrf) {
-		return "CSRF のトークンが合いません"
+		return tGuardCSRF.In(g.lang)
 	}
 	if o := r.Header.Values("Origin"); len(o) != 1 || o[0] != g.origin {
-		return "Origin が合いません"
+		return tGuardOrigin.In(g.lang)
 	}
 	mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
 	if err != nil || mt != "application/json" {
-		return "Content-Type が application/json ではありません"
+		return tGuardContentType.In(g.lang)
 	}
 	if v := r.Header.Values("Sec-Fetch-Site"); len(v) > 1 || (len(v) == 1 && v[0] != "same-origin") {
-		return "Sec-Fetch-Site が same-origin ではありません"
+		return tGuardFetchSite.In(g.lang)
 	}
 	return ""
 }
@@ -395,7 +399,7 @@ func decode(w http.ResponseWriter, r *http.Request, v any) error {
 		return err
 	}
 	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
-		return errors.New("JSON のあとに続きがあります")
+		return i18n.Errorf(tJSONTrailing)
 	}
 	return nil
 }

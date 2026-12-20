@@ -490,7 +490,7 @@ func (c *CrossModel) reposKey(s string, items []crossItem) tea.Cmd {
 		c.sortPending = true
 		return tea.Batch(c.readOthers(true), c.syncOwn(true))
 	case "W":
-		w, cmd, why := openWebKeys(c.ctx, c.opt.WebKeys, c.opt.Now)
+		w, cmd, why := openWebKeys(c.ctx, c.lang, c.opt.WebKeys, c.opt.Now)
 		if w == nil {
 			c.status, c.isErr = why, true
 			return nil

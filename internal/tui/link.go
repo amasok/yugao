@@ -50,8 +50,8 @@ func (m *Model) linkLine(w int) string {
 		return ""
 	}
 	p := m.ov.LinkProposal
-	return cut(" 取り込みの案: PR #"+itoa(p.PRNumber)+" ("+oneLine(p.Head)+own(" → ")+oneLine(p.Base)+"・"+oneLine(p.ProposedBy)+"・"+
-		p.ProposedAt.Local().Format("01/02 15:04")+")  B で確かめる", w)
+	return cut(tLinkLine.F(m.lang, p.PRNumber, oneLine(p.Head), oneLine(p.Base), oneLine(p.ProposedBy),
+		p.ProposedAt.Local().Format("01/02 15:04")), w)
 }
 
 // prepareLink opens the screen link_pr of the open change.
@@ -60,7 +60,7 @@ func (m *Model) prepareLink() tea.Cmd {
 		return nil
 	}
 	id, sy := m.ov.ID, m.opt.Sync
-	m.setStatus(own("PR を読んでいます…"))
+	m.setStatus(tLinkReading.In(m.lang))
 	return func() tea.Msg {
 		pv, err := sy.PrepareLink(m.ctx, me, id)
 		return linkPrepMsg{id: id, pv: pv, err: err}
@@ -103,16 +103,16 @@ func (lv *linkView) title(m *Model) string {
 		if m.ov != nil && m.ov.LinkProposal != nil {
 			where = " " + gl().Rule + " PR #" + itoa(m.ov.LinkProposal.PRNumber)
 		}
-		return "PR を取り込めません (link_pr)" + where
+		return tLinkTitleNo.F(m.lang, where)
 	}
-	return own("PR を取り込む (link_pr) ─ ") + oneLine(lv.pv.Repo) + " #" + itoa(lv.pv.Number)
+	return tLinkTitle.F(m.lang, oneLine(lv.pv.Repo), lv.pv.Number)
 }
 
-func (lv *linkView) keys(*Model) string {
+func (lv *linkView) keys(m *Model) string {
 	if lv.reasons != nil {
-		return "d 案を捨てる  esc 戻る"
+		return tLinkKeysNo.In(m.lang)
 	}
-	return "y 承認して結ぶ  d 案を捨てる  j/k スクロール  esc 戻る"
+	return tLinkKeys.In(m.lang)
 }
 
 func (*linkView) help(m *Model) []string { return helpOf(m, tLinkHelp) }
@@ -126,42 +126,43 @@ func (lv *linkView) all(m *Model, w int) []string {
 	if lv.reasons != nil {
 		return lv.blockedLines(m, w)
 	}
-	pv := lv.pv
+	pv, l := lv.pv, m.lang
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	var out []string
-	out = append(out, cut(label("リポジトリ", oneLine(pv.Repo)), w))
+	out = append(out, cut(label(tLinkRepo.In(l), oneLine(pv.Repo)), w))
 	// Wrapped, not cut: the whole title is what y approves.
-	out = append(out, wrap(label("PR", "#"+itoa(pv.Number)+"「"+oneLine(pv.Title)+"」"), "            ", w)...)
-	out = append(out, cut(label("ブランチ", oneLine(pv.Head)+own(" → ")+oneLine(pv.Base)), w))
-	out = append(out, cut(label("head", shortOID(pv.HeadOID)+" (GitHub の今)"), w))
+	out = append(out, wrap(label("PR", tLinkPR.F(l, pv.Number, oneLine(pv.Title))), "            ", w)...)
+	out = append(out, cut(label(tLinkBranch.In(l), oneLine(pv.Head)+own(" → ")+oneLine(pv.Base)), w))
+	out = append(out, cut(label("head", tLinkHeadNow.F(l, shortOID(pv.HeadOID))), w))
 	if pv.Pushed {
-		out = append(out, stWarn.Render(cut(label("", "! 案の後に push されています (案 "+shortOID(pv.ProposedOID)+")"), w)))
+		out = append(out, stWarn.Render(cut(label("", tLinkPushed.F(l, shortOID(pv.ProposedOID))), w)))
 	}
 	author := oneLine(pv.Author)
 	if author == "" {
-		author = "(分かりません)"
+		author = tLinkUnknown.In(l)
 	}
-	out = append(out, cut(label("作った人", author+" (あなた: "+oneLine(pv.Viewer)+")"), w))
-	out = append(out, cut(label("案", oneLine(pv.ProposedBy)+"・"+pv.ProposedAt.Local().Format("2006-01-02 15:04")), w))
+	out = append(out, cut(label(tLinkAuthor.In(l), tLinkAuthorLine.F(l, author, oneLine(pv.Viewer))), w))
+	out = append(out, cut(label(tLinkProposal.In(l), tLinkProposedBy.F(l, oneLine(pv.ProposedBy), pv.ProposedAt.Local().Format("2006-01-02 15:04"))), w))
 	out = append(out, "")
-	out = append(out, wrap(" GitHub には何も送りません。この変更と PR #"+itoa(pv.Number)+" を結び (署名)、すぐ取り込みます。", "  ", w)...)
+	out = append(out, wrap(tLinkNothingSent.F(l, pv.Number), "  ", w)...)
 	return out
 }
 
 // blockedLines are the screen's lines when it did not open: why, and the way out.
 func (lv *linkView) blockedLines(m *Model, w int) []string {
 	var out []string
+	l := m.lang
 	for _, r := range lv.reasons {
-		out = append(out, wrap("・"+termsafe.String(r), "  ", w)...)
+		out = append(out, wrap(tLinkReason.F(l, termsafe.String(r)), "  ", w)...)
 	}
 	if p := m.ov; p != nil && p.LinkProposal != nil {
 		lp := p.LinkProposal
-		out = append(out, cut("  (案: PR #"+itoa(lp.PRNumber)+" "+oneLine(lp.Head)+own(" → ")+oneLine(lp.Base)+"・"+oneLine(lp.ProposedBy)+")", w))
+		out = append(out, cut(tLinkWas.F(l, lp.PRNumber, oneLine(lp.Head), oneLine(lp.Base), oneLine(lp.ProposedBy)), w))
 	}
 	out = append(out, "")
 	// The way out of a proposal that does not open (a send held or failed, a pull request
 	// changed or closed): while it waits, neither P nor L's search opens.
-	out = append(out, wrap(" d で案を捨てると、この変更は開いたまま残り、P で PR を出す・B で PR を探して結ぶ画面に戻れます。", "  ", w)...)
+	out = append(out, wrap(tLinkWayOut.In(l), "  ", w)...)
 	return out
 }
 
@@ -186,7 +187,7 @@ func (lv *linkView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		lv.busy = true
-		m.setStatus(own("承認しています…"))
+		m.setStatus(tApproving.In(m.lang))
 		pv, sy := lv.pv, m.opt.Sync
 		return m.track(func() tea.Msg {
 			res, err := sy.ApproveLink(m.ctx, me, pv)
@@ -202,8 +203,8 @@ func (m *Model) discardLink(lv *linkView) tea.Cmd {
 		return nil
 	}
 	id, sy := m.ov.ID, m.opt.Sync
-	m.ask("取り込みの案を捨てます。変更は開いたまま残ります (y/N)", func() tea.Cmd {
-		return m.write("取り込みの案を捨てました", func(ctx context.Context) error { return sy.DiscardLinkProposal(ctx, me, id) },
+	m.ask(tLinkDiscardAsk.In(m.lang), func() tea.Cmd {
+		return m.write(tLinkDiscarded.In(m.lang), func(ctx context.Context) error { return sy.DiscardLinkProposal(ctx, me, id) },
 			func(m *Model) { m.drop(lv) })
 	})
 	return nil
@@ -221,7 +222,7 @@ func (m *Model) gotLinkApproved(msg linkApprovedMsg) tea.Cmd {
 		// Linked; the sync after it failed: as after L.
 		return tea.Batch(m.gotSync(syncMsg{id: msg.id, err: ls.Err, manual: true}), m.reload())
 	case errors.Is(msg.err, app.ErrChanged):
-		m.setErr(errors.New("PR が画面を開いた後に変わりました。B で開き直してください"))
+		m.setErr(errors.New(tLinkChanged.In(m.lang)))
 		return m.reload()
 	default:
 		// Refused before anything was written.

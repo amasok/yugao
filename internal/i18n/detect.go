@@ -2,33 +2,22 @@ package i18n
 
 import "strings"
 
-// autoFollowsLocale is false while the text is being moved to pairs (stages 1–16 of
-// openspec/changes/i18n/tasks.md): auto is Japanese, and English is shown only when it is
-// asked for. The last stage turns it on, so auto follows the locale.
-const autoFollowsLocale = false
-
-// Detect decides the display language (openspec/changes/i18n/design-mechanism.md
+// Detect decides the display language (openspec/changes/archive/2026-12-20-i18n/design-mechanism.md
 // chapter 2):
 //
 //  1. YUGAO_LANG: its language part (as in a locale name) is ja or en; other values are
 //     ignored
 //  2. setting ([ui] language): ja or en; auto, "" and anything else go on
-//  3. auto: the locale (localeLang). Until the last stage, Japanese.
+//  3. auto: the locale (localeLang): Japanese for a ja locale, English otherwise and
+//     when none is set
 //
 // getenv is how the environment is read (os.Getenv, or a map in tests).
 func Detect(getenv func(string) string, setting string) Lang {
-	return detect(getenv, setting, autoFollowsLocale)
-}
-
-func detect(getenv func(string) string, setting string, followLocale bool) Lang {
 	if l, ok := parseLang(localeLanguage(getenv("YUGAO_LANG"))); ok {
 		return l
 	}
 	if l, ok := parseLang(setting); ok {
 		return l
-	}
-	if !followLocale {
-		return Ja
 	}
 	return localeLang(getenv)
 }

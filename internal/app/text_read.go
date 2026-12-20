@@ -5,7 +5,7 @@ import "github.com/amasok/yugao/internal/i18n"
 // The texts of the reads, the syncs and the cross-repo view (diff, status, planned, cross,
 // sync, theirs; Issue #46). Errors are pairs; the notes, reasons and warnings that go into a
 // read model or a sync's result are written in i18n.Default() as they are made
-// (openspec/changes/i18n/design.md 4.3, 4.4).
+// (openspec/changes/archive/2026-12-20-i18n/design.md 4.3, 4.4).
 var (
 	// openspec.go
 	tSpecBadName   = i18n.New("openspec の変更の名前の形が違います (a-z・0-9・. _ - の 100 字まで)", "not the form of an openspec change's name (a-z, 0-9, . _ -, up to 100 characters)")

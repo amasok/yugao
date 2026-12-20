@@ -219,7 +219,7 @@ func openEventsReviews(e env.Env) func(ctx context.Context, interval time.Durati
 // decideLang decides the display language once, before the commands are made (cobra
 // runs no PersistentPreRunE for --help and for wrong arguments, and the help's text is
 // needed when the commands are made): YUGAO_LANG, then config.toml's [ui] language, then
-// the locale (i18n.Detect, openspec/changes/i18n/design-mechanism.md 2 章). Settings that
+// the locale (i18n.Detect, openspec/changes/archive/2026-12-20-i18n/design-mechanism.md 2 章). Settings that
 // cannot be read are no settings here: the entry points that stop on them (the TUI, yugao
 // web) still say why, and the agents' entry points go on. The language becomes the one of
 // Error() (i18n.SetDefault: only here, archtest) and the root's (cli.SetLang), which the
@@ -260,22 +260,7 @@ func requireHome(root *cobra.Command, e env.Env) {
 func newRootEnv(out, errOut io.Writer, e env.Env) *cobra.Command {
 	lang := decideLang(e)
 	root := &cobra.Command{
-		Use:   "yugao",
-		Short: "Review GitHub pull requests locally first",
-		Long: `yugao lets an agent and you review a pull request on this computer first. Only what
-you approve in the TUI is sent to GitHub: the push, the pull request, replies,
-resolving threads and the merge.
-
-Run yugao with no command to open the TUI on the repository of the current directory
-(in a folder that is not a repository, the cross-repo view).
-
-Agents use the commands review, thread and diff, or the MCP server (yugao mcp). The
-CLI always writes as agent:cli and cannot send anything to GitHub. Add --json to get
-the same JSON as the MCP tools; its next_action says what to do next. Strings in the
-output have the terminal's control characters removed.
-
-Exit codes: 0 done, 1 failed (the message says why and what to do), 3 review wait ran
-out of time.`,
+		Use: "yugao",
 		Example: `  yugao
   yugao review start --title "Retry the upload" --json
   yugao review wait --json
@@ -285,6 +270,7 @@ out of time.`,
 		SilenceUsage:  true,
 		SilenceErrors: false,
 	}
+	hRoot.set(root)
 	cli.SetLang(root, lang)
 	cli.AddLaneFlag(root, e) // --lane: only the commands marked take it (#221)
 	requireHome(root, e)
@@ -303,17 +289,15 @@ out of time.`,
 	root.AddCommand(mcpCommand(e))
 	root.AddCommand(webCommand(e))
 	root.SetVersionTemplate("yugao version {{.Version}}\n")
-	root.AddCommand(&cobra.Command{
-		Use:   "version",
-		Short: "Print the version",
-		Long: `Print the version of yugao, with the commit and the date of the build when they are
-known (the same as yugao --version).`,
+	root.AddCommand(hVersion.set(&cobra.Command{
+		Use:     "version",
 		Example: `  yugao version`,
 		Args:    cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			_, err := fmt.Fprintf(cmd.OutOrStdout(), "yugao version %s\n", versionString())
 			return err
 		},
-	})
+	}))
+	localizeCobra(root, lang) // after every command: help and -h of each
 	return root
 }

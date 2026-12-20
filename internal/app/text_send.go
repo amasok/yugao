@@ -10,7 +10,7 @@ import (
 // The texts of the confirmation screens and of sending (publish, respond, review, merge,
 // fast-forward, reviewers; Issue #46). Errors are pairs. What an outbox report keeps
 // (Report.Message), the screens' warnings and notes, and the words sendOne returns are
-// written in i18n.Default() as they are made (openspec/changes/i18n/design.md 4.4).
+// written in i18n.Default() as they are made (openspec/changes/archive/2026-12-20-i18n/design.md 4.4).
 var (
 	// publish.go
 	tSendBusy         = i18n.New("別のプロセスが送っています", "another process is sending")

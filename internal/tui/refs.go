@@ -33,6 +33,7 @@ var (
 	tRefsUnset   = i18n.New("外す", "take away")
 	tRefsForget  = i18n.New("消す", "delete")
 	tRefsNewRow  = i18n.New("新しい行", "new row")
+	tRefsPlus    = i18n.New("＋", "+")
 	tRefsNote1   = i18n.New("値を空にして保存すると外します (エージェントは付けられなくなります)。", "Saving a value emptied takes it away (agents can no longer put it).")
 	tRefsNote2   = i18n.New("ctrl+d で行を消します (エージェントも付けられるようになります)。", "ctrl+d deletes the row (agents can put it again).")
 	tRefsNoKey   = i18n.New("キーを入れてください", "put in a key")
@@ -75,7 +76,7 @@ func refsLine(l i18n.Lang, s readmodel.ChangeSummary, w int) string {
 			parts = append(parts, x.Key+"="+x.Value)
 		}
 	}
-	return cut(" "+tRefsLine.F(l, strings.Join(parts, " ・ ")), w)
+	return cut(" "+tRefsLine.F(l, strings.Join(parts, tSep.In(l))), w)
 }
 
 // refsRow is a reference of the change as read, and what the band made of it.
@@ -398,7 +399,7 @@ func (v *refsView) lines(m *Model, w, room int) []string {
 	}
 	if len(v.rows) < review.MaxRefs {
 		half := max(vw/2-8, 6)
-		line := "   " + fit("＋", kw) + " › " + tRefsNewKey.In(l) + field(v.newKey, v.onNewKey(), half) + "  " +
+		line := "   " + fit(tRefsPlus.In(l), kw) + " › " + tRefsNewKey.In(l) + field(v.newKey, v.onNewKey(), half) + "  " +
 			tRefsNewVal.In(l) + field(v.newVal, v.onNewVal(), half) + "  " + tRefsNewRow.In(l)
 		rows = append(rows, cut(line, w))
 	}

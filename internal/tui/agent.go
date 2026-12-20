@@ -418,12 +418,10 @@ func (m *Model) openSay(in app.SayInput) tea.Cmd {
 // askKey is the A of the keys' line: the conversation.
 func (m *Model) askKey() string { return tConvAskKey.In(m.lang) }
 
-// withAsk is keys with A put before "q 戻る" (tKeyBack, or at their end).
-func (m *Model) withAsk(keys string) string {
-	if i := strings.LastIndex(keys, "  "+tKeyBack.In(m.lang)); i >= 0 {
-		return keys[:i] + "  " + m.askKey() + keys[i:]
-	}
-	return keys + "  " + m.askKey()
+// askThenBack ends keys (without them) with A, then q (tKeyBack): the keys are put
+// together in order, never found in the words shown.
+func (m *Model) askThenBack(keys string) string {
+	return keys + "  " + m.askKey() + "  " + tKeyBack.In(m.lang)
 }
 
 // askChange opens the agent tab of the open change (A on the overview, a thread, a response).

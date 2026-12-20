@@ -214,7 +214,7 @@ func (s *Server) SocketRequest(ctx context.Context, op, path string) (string, er
 		return "", socketError(l, CodeNoBrowser)
 	}
 	if err := s.opt.OpenURL(u); err != nil {
-		s.logf("yugao web: ブラウザを開けません: %v", err)
+		s.logT(tLogNoBrowser, err)
 		return "", socketError(l, CodeNoBrowser)
 	}
 	return "", nil
@@ -231,7 +231,7 @@ func (s *Server) openFor(ctx context.Context, path string) string {
 		return CodeNotRegistered // the `yugao web` of one repository has no socket
 	}
 	if err := s.readSections(ctx); err != nil {
-		s.logf("yugao web: 一覧を読めません: %v", err)
+		s.logT(tLogList, err)
 		return CodeUnopened
 	}
 	s.mu.Lock()
@@ -259,7 +259,7 @@ func (s *Server) openFor(ctx context.Context, path string) string {
 		}
 	}
 	if _, err := s.build(ctx, false); err != nil {
-		s.logf("yugao web: 画面を作れません: %v", err)
+		s.logT(tLogMake, err)
 		return CodeUnopened
 	}
 	s.mu.Lock()

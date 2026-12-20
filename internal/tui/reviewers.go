@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -73,18 +74,16 @@ func (in *nameInput) key(s string) (submit string, closed bool) {
 }
 
 // lines are the + line and why the last name was not added.
-func (in *nameInput) lines(w int) []string {
-	out := []string{cut(" + 名前 (octocat か org/team): "+in.text+caretBar(), w)}
+func (in *nameInput) lines(l i18n.Lang, w int) []string {
+	out := []string{cut(tRevNameLine.F(l, in.text)+caretBar(), w)}
 	switch {
 	case in.busy:
-		out = append(out, stDim.Render(own("   GitHub に問い合わせています…")))
+		out = append(out, stDim.Render(tRevAsking.In(l)))
 	case in.err != "":
 		out = append(out, wrap(stErr.Render(in.err), "   ", w)...)
 	}
 	return out
 }
-
-const addNameKeys = "enter 足す  backspace 消す  esc やめる"
 
 // lookupName looks the typed name up for change id's screen (send: the one to respond).
 func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
@@ -96,22 +95,22 @@ func (m *Model) lookupName(id, name string, send bool) tea.Cmd {
 }
 
 // sourceMark is how a row shows where it comes from (design.md 2.2).
-func sourceMark(source string) string {
+func sourceMark(l i18n.Lang, source string) string {
 	switch source {
 	case readmodel.SourceAgent:
-		return gl().Agent + " agent の案"
+		return tRevSrcAgent.F(l, gl().Agent)
 	case readmodel.SourceSettings:
-		return "設定"
+		return tRevSrcConfig.In(l)
 	case readmodel.SourceEarlier:
-		return "前の承認"
+		return tRevSrcBefore.In(l)
 	}
 	return ""
 }
 
 // reviewerLine is one reviewer's row of w cells, the cursor's (cur) reversed and the ones
 // that cannot be picked dimmed.
-func reviewerLine[S ~string](name S, source string, team, selected, canPick bool, why string, cur bool, w int) string {
-	line := reviewerText(name, source, team, selected, canPick, why)
+func reviewerLine[S ~string](l i18n.Lang, name S, source string, team, selected, canPick bool, why string, cur bool, w int) string {
+	line := reviewerText(l, name, source, team, selected, canPick, why)
 	switch {
 	case cur:
 		return selLine(line, w, true)
@@ -124,16 +123,16 @@ func reviewerLine[S ~string](name S, source string, team, selected, canPick bool
 // reviewerText is one reviewer's row: the box (none when it cannot be picked), the name,
 // where it comes from, whether it is a team, and why it cannot be picked.
 // name is a termsafe.Text (drawn as it is), or a string of a preview not made a Text yet.
-func reviewerText[S ~string](name S, source string, team, selected, canPick bool, why string) string {
+func reviewerText[S ~string](l i18n.Lang, name S, source string, team, selected, canPick bool, why string) string {
 	box := "    "
 	if canPick {
 		box = check(selected) + " "
 	}
 	kind := ""
 	if team {
-		kind = "チーム"
+		kind = tRevTeam.In(l)
 	}
-	line := "  " + box + fit(shown(name), 22) + " " + fit(sourceMark(source), 14) + " " + fit(kind, 7)
+	line := "  " + box + fit(shown(name), 22) + " " + fit(sourceMark(l, source), 14) + " " + fit(kind, 7)
 	if why != "" {
 		line += " " + termsafe.String(why)
 	}
@@ -181,13 +180,13 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 				if x.CanPick() {
 					x.Selected = true
 				}
-				m.setStatus("足しました: " + oneLine(r.Name))
+				m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
 				return
 			}
 		}
 		ss.resp.Reviewers = append(ss.resp.Reviewers, readmodel.RespondReviewer{ID: r.ID, Login: r.Name.String(), Team: r.Team,
 			Source: r.Source, Selected: r.Selected && r.CanPick(), Why: r.Why.String()})
-		m.setStatus("足しました: " + oneLine(r.Name))
+		m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
 		return
 	}
 	ps.add = nil
@@ -197,14 +196,14 @@ func (m *Model) gotLookup(msg revLookupMsg) {
 			if x.CanPick() {
 				x.Selected = true
 			}
-			m.setStatus("足しました: " + oneLine(r.Name))
+			m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
 			return
 		}
 	}
 	r.Selected = r.Selected && r.CanPick()
 	ps.pv.Reviewers = append(ps.pv.Reviewers, r)
 	ps.revSel = len(ps.pv.Reviewers) - 1
-	m.setStatus("足しました: " + oneLine(r.Name))
+	m.setStatus(tRevAdded.F(m.lang, oneLine(r.Name)))
 }
 
 // nameKey hands a key to the + line of change id's screen (send: the one to respond).
@@ -230,7 +229,7 @@ func (m *Model) nameKey(in **nameInput, s, id string, send bool, local func(revi
 			return nil
 		}
 		*in = nil
-		m.setStatus("選びました: " + n.Name)
+		m.setStatus(tRevChosen.F(m.lang, n.Name))
 		return nil
 	}
 	if m.opt.Publish == nil {

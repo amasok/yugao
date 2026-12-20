@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -42,7 +43,7 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		ss.loading = true
 		ss.reads++
 	}
-	m.setStatus(own("GitHub から取り込んでいます…"))
+	m.setStatus(tPullingGitHub.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
 		return respPrepMsg{id: id, pv: pv, err: err, note: note}
@@ -73,7 +74,7 @@ func (m *Model) gotSendApproved(err error) tea.Cmd {
 		if ss == nil {
 			return nil
 		}
-		return ss.again(m, againNote(err))
+		return ss.again(m, againNote(m.lang, err))
 	}
 	if ss != nil {
 		m.drop(ss)
@@ -83,7 +84,7 @@ func (m *Model) gotSendApproved(err error) tea.Cmd {
 		m.setErr(err)
 		return m.reload()
 	}
-	m.setStatus(own("承認しました。送っています…"))
+	m.setStatus(tApprovedSending.In(m.lang))
 	return tea.Batch(m.reload(), m.send())
 }
 
@@ -118,26 +119,26 @@ func hasConversation(pv readmodel.RespondPreview) bool {
 }
 
 // opName is an operation's name in the progress (design.md 5.4).
-func opName(o readmodel.PublishOp, nth, of int) string {
+func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 	switch o.Kind {
 	case "create_pr":
-		return "PR の作成"
+		return tOpCreatePR.In(l)
 	case "pending_review":
-		return "下書きのレビュー"
+		return tOpPending.In(l)
 	case "review_body":
-		return "本文"
+		return tOpBody.In(l)
 	case "reply_thread":
 		if of > 1 {
-			return "返信 " + itoa(nth) + "/" + itoa(of)
+			return tOpReplyN.F(l, nth, of)
 		}
-		return "返信"
+		return tOpReply.In(l)
 	case "comment_pr":
-		return "PR へのコメント"
+		return tOpCommentPR.In(l)
 	case "resolve_thread":
 		if of > 1 {
-			return "解決 " + itoa(nth) + "/" + itoa(of)
+			return tOpResolveN.F(l, nth, of)
 		}
-		return "解決"
+		return tOpResolve.In(l)
 	case "request_reviews":
 		// Who it asks (openspec/changes/archive/2026-12-05-request-reviewers design.md 9.1).
 		if len(o.Reviewers) > 0 {
@@ -145,22 +146,22 @@ func opName(o readmodel.PublishOp, nth, of int) string {
 			for _, n := range o.Reviewers {
 				names = append(names, oneLine(n))
 			}
-			return "レビューの依頼 (" + strings.Join(names, ", ") + ")"
+			return tOpAskOf.F(l, strings.Join(names, ", "))
 		}
-		return "レビューの依頼"
+		return tOpAsk.In(l)
 	case "merge_pr":
 		return "merge"
 	case "submit_review":
-		return "レビュー"
+		return tOpReview.In(l)
 	case "review_thread":
 		if of > 1 {
-			return "行のコメント " + itoa(nth) + "/" + itoa(of)
+			return tOpLineN.F(l, nth, of)
 		}
-		return "行のコメント"
+		return tOpLine.In(l)
 	case "push_branch":
 		return "push"
 	case "update_pr":
-		return "題と本文の書き換え"
+		return tOpEdit.In(l)
 	}
 	return o.Kind
 }

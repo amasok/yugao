@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/webauthn"
 )
 
@@ -411,7 +412,7 @@ func TestAttackWebKeysOneServerAtATime(t *testing.T) {
 func TestAttackWebKeysCloseStopsTheRegistration(t *testing.T) {
 	t.Parallel()
 	reg := newFakeReg()
-	w, _, why := openWebKeys(context.Background(), WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
+	w, _, why := openWebKeys(context.Background(), i18n.Ja, WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
 		OpenURL: func(string) error { return nil }}, nil)
 	if w == nil {
 		t.Fatal(why)
@@ -429,7 +430,7 @@ func TestAttackWebKeysCloseStopsTheRegistration(t *testing.T) {
 func TestAttackWebKeysLateStartIsClosed(t *testing.T) {
 	t.Parallel()
 	reg := newFakeReg()
-	w, _, _ := openWebKeys(context.Background(), WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
+	w, _, _ := openWebKeys(context.Background(), i18n.Ja, WebKeys{Enabled: true, Credentials: &memKeys{}, Registrar: &fakeRegistrar{reg: reg},
 		OpenURL: func(string) error { return nil }}, nil)
 	msg := w.start()().(wkStartedMsg)
 	w.reg = nil

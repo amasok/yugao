@@ -88,30 +88,30 @@ func ffPreview(id string) readmodel.FFPreview {
 func TestFFViewLines(t *testing.T) {
 	t.Parallel()
 	v := &ffView{pv: ffPreview("chg_x")}
-	if got := v.title(nil); got != "GitHub のコミットを取り込む (早送り) ─ feat/x (octo/hello PR #7)" {
+	if got := v.title(&Model{}); got != "GitHub のコミットを取り込む (早送り) ─ feat/x (octo/hello PR #7)" {
 		t.Errorf("title = %q", got)
 	}
-	all := strings.Join(v.lines(nil, 100, 100), "\n")
+	all := strings.Join(v.lines(&Model{}, 100, 100), "\n")
 	for _, want := range []string{"取り込むコミット (1)", "Apply suggestions", "○ github:octocat", "取り込み先", "feat/x",
 		"⚠ リポジトリの中  core.hooksPath = .githooks  (local)", "フックは動かしません"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("lines lack %q:\n%s", want, all)
 		}
 	}
-	if v.keys(nil) != "y 取り込む  j/k スクロール  esc やめる" {
-		t.Errorf("keys = %q", v.keys(nil))
+	if v.keys(&Model{}) != "y 取り込む  j/k スクロール  esc やめる" {
+		t.Errorf("keys = %q", v.keys(&Model{}))
 	}
-	n := len(v.lines(nil, 100, 100))
+	n := len(v.lines(&Model{}, 100, 100))
 	v.off = 1000
-	if got := v.lines(nil, 100, 3); len(got) != 3 || v.off != n-3 {
+	if got := v.lines(&Model{}, 100, 3); len(got) != 3 || v.off != n-3 {
 		t.Errorf("scrolled past the end: %d lines from %d (of %d)", len(got), v.off, n)
 	}
 	v.pv.Guide = &readmodel.FFGuide{Text: "手で取り込んでください"}
-	if v.keys(nil) != "j/k スクロール  esc 戻る" {
-		t.Errorf("keys with a guide = %q", v.keys(nil))
+	if v.keys(&Model{}) != "j/k スクロール  esc 戻る" {
+		t.Errorf("keys with a guide = %q", v.keys(&Model{}))
 	}
-	if !strings.Contains(v.lines(nil, 100, 100)[0], "早送りできません") || !strings.Contains(strings.Join(v.lines(nil, 100, 100), "\n"), "手で取り込んでください") {
-		t.Errorf("the guide is not on top: %q", v.lines(nil, 100, 100)[:2])
+	if !strings.Contains(v.lines(&Model{}, 100, 100)[0], "早送りできません") || !strings.Contains(strings.Join(v.lines(&Model{}, 100, 100), "\n"), "手で取り込んでください") {
+		t.Errorf("the guide is not on top: %q", v.lines(&Model{}, 100, 100)[:2])
 	}
 }
 
@@ -179,10 +179,10 @@ func mergePreview(id string) readmodel.MergePreview {
 func TestMergeViewLines(t *testing.T) {
 	t.Parallel()
 	v := &mergeView{pv: mergePreview("chg_x")}
-	if got := v.title(nil); got != "merge ─ octo/hello PR #7  feat/x → main" {
+	if got := v.title(&Model{}); got != "merge ─ octo/hello PR #7  feat/x → main" {
 		t.Errorf("title = %q", got)
 	}
-	all := strings.Join(v.lines(nil, 100, 100), "\n")
+	all := strings.Join(v.lines(&Model{}, 100, 100), "\n")
 	for _, want := range []string{"@me として merge する", "承認済み (○ github:octocat)", "merge できる (CLEAN)",
 		"( ) merge commit   (●) squash"} {
 		if !strings.Contains(all, want) {
@@ -193,7 +193,7 @@ func TestMergeViewLines(t *testing.T) {
 		t.Errorf("a method not allowed is shown:\n%s", all)
 	}
 	v.pv.Reapprove = true
-	if got := v.title(nil); got != "merge (承認し直す) ─ octo/hello PR #7  feat/x → main" {
+	if got := v.title(&Model{}); got != "merge (承認し直す) ─ octo/hello PR #7  feat/x → main" {
 		t.Errorf("title = %q", got)
 	}
 }

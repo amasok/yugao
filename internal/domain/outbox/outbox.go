@@ -136,7 +136,7 @@ type Fingerprint struct {
 	// body's end when the pull request is made (WithTaskLink).
 	TaskLink string
 	// Lang is the language of headings added to the PR body when sent ("" English, "ja"
-	// Japanese; openspec/changes/i18n/design-github.md 2 章).
+	// Japanese; openspec/changes/archive/2026-12-20-i18n/design-github.md 2 章).
 	Lang string
 }
 
@@ -324,7 +324,7 @@ type CreatePayload struct {
 	// what they were before there was one.
 	TaskLink string `json:"task_link,omitempty"`
 	// Lang is the language of headings added to the PR body when sent ("" English, "ja"
-	// Japanese; openspec/changes/i18n/design-github.md 2 章). Left out in English so the
+	// Japanese; openspec/changes/archive/2026-12-20-i18n/design-github.md 2 章). Left out in English so the
 	// approvals of earlier versions keep matching.
 	Lang string `json:"lang,omitempty"`
 }
@@ -407,7 +407,7 @@ var (
 
 // BodyLang is the language code recorded in an approval payload for l: "" for English
 // (so earlier approvals without a lang field stay English and keep their digest) and "ja"
-// for Japanese (openspec/changes/i18n/design-github.md 2 章).
+// for Japanese (openspec/changes/archive/2026-12-20-i18n/design-github.md 2 章).
 func BodyLang(l i18n.Lang) string {
 	if l == i18n.En {
 		return ""

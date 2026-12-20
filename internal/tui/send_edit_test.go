@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
@@ -99,7 +100,7 @@ func TestApprovalRefusedForAChangeShowsTheScreenAgain(t *testing.T) {
 			t.Errorf("%v: status %q", err, m.status)
 		}
 	}
-	if got := againNote(fmt.Errorf("%w (git: bad)", app.ErrChanged)); !strings.Contains(got, "git: bad") {
+	if got := againNote(i18n.Ja, fmt.Errorf("%w (git: bad)", app.ErrChanged)); !strings.Contains(got, "git: bad") {
 		t.Errorf("note = %q", got)
 	}
 }

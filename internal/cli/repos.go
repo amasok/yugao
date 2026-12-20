@@ -84,26 +84,14 @@ var (
 // not a boundary, but so that an agent's shell does not change them by mistake).
 func ReposCommand(open ReposOpener, terminal func() bool) *cobra.Command {
 	r := &reposCmd{open: open, terminal: terminal}
-	cmd := &cobra.Command{
-		Use:   "repos",
-		Short: "Read and change the global registration of repositories (repos.toml)",
-		Long: `Read and change the global registration of repositories that the cross-repo view
-and yugao status (outside a repository) read ($XDG_CONFIG_HOME/yugao/repos.toml; while it
-does not exist, folders.toml is read).
-
-list and search only read and run anywhere. add, remove, set-worktrees and get change
-the registration or fetch a repository: they run only on a terminal (standard input and
-output), show what they would do and wait for y. Elsewhere they stop with exit code 2
-and change nothing. No flag skips the confirmation.
-
-Exit codes: 0 done (or cancelled), 1 failed (GitHub, ghq, the files), 2 a wrong
-argument, an unknown or ambiguous repository, or not a terminal.`,
+	cmd := hRepos.set(&cobra.Command{
+		Use: "repos",
 		Example: `  yugao repos list
   yugao repos search acme
   yugao repos add acme/api
   yugao repos get acme/web`,
 		Args: cobra.NoArgs,
-	}
+	})
 	cmd.AddCommand(r.list(), r.search(), r.add(), r.remove(), r.setWorktrees(), r.get())
 	return cmd
 }
@@ -151,19 +139,8 @@ func unmovable(cmd *cobra.Command, s Repos) {
 
 func (r *reposCmd) list() *cobra.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "list",
-		Short: "Show the registered repositories (read only)",
-		Long: `Show the registered repositories, one per line: name, owner/name, state and form.
-It writes nothing and does not ask GitHub; each repository's store is only read, as
-yugao status reads it. No path of this computer is printed (they are in repos.toml).
-
---json prints {"schema_version": 1, "source" (repos.toml or folders.toml), "repos":
-[{key, github, name, status, bare, form, reason, worktrees, worktrees_absolute}],
-"skipped", "refused", "unmovable", "unmovable_reason"}. status is the same as yugao
-status --json's repos[].status (ok, nodata, older, newer, missing, unreadable); form is
-normal, bare1, bare2, bare3 or "" (not on this computer); key is the owner/name (or the
-name without one), which remove and set-worktrees take.`,
+	cmd := hReposList.set(&cobra.Command{
+		Use: "list",
 		Example: `  yugao repos list
   yugao repos list --json`,
 		Args: cobra.NoArgs,
@@ -182,8 +159,8 @@ name without one), which remove and set-worktrees take.`,
 			writeRepoList(cmd, l)
 			return nil
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the registration as JSON")
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hfReposListJSON))
 	return cmd
 }
 
@@ -220,21 +197,8 @@ func writeRepoList(cmd *cobra.Command, l readmodel.RegisteredRepos) {
 
 func (r *reposCmd) search() *cobra.Command {
 	var asJSON, archived bool
-	cmd := &cobra.Command{
-		Use:   "search <owner|owner/name>",
-		Short: "Read an owner's repositories from GitHub (read only)",
-		Long: `Read the repositories an owner (an organization or a user) owns from GitHub, the
-most recently pushed first (up to 1,000, a hundred per query), or one owner/name. Each
-is marked with whether it is on this computer (looked up under ghq's roots) and whether
-it is registered. It only reads (gh auth token): the same owner at most once a minute
-(the times are kept in $XDG_STATE_HOME/yugao/repos-read.json, owners' names and times
-only), not while GitHub's limit is waited out, and each GraphQL query counts toward the
-hourly agent read limit in $XDG_STATE_HOME/yugao/agent-sync.json. Archived repositories
-are hidden (and counted) unless --archived; disabled and locked ones are not shown.
-
---json prints {"owner", "total", "read", "more", "hidden_archived", "read_at", "repos":
-[{github, private, visibility, archived, fork, disk_kib, pushed_at, default_branch,
-local (ok, bare, missing, unreadable), registered}]}. Names are GitHub's text.`,
+	cmd := hReposSearch.set(&cobra.Command{
+		Use: "search <owner|owner/name>",
 		Example: `  yugao repos search acme
   yugao repos search acme/api --json
   yugao repos search acme --archived`,
@@ -254,9 +218,9 @@ local (ok, bare, missing, unreadable), registered}]}. Names are GitHub's text.`,
 			writeOwnerRepos(cmd, got)
 			return nil
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the repositories as JSON")
-	cmd.Flags().BoolVar(&archived, "archived", false, "also show the archived repositories")
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hfReposSearchJSON))
+	cmd.Flags().BoolVar(&archived, "archived", false, hl(hfReposArchived))
 	return cmd
 }
 
@@ -306,14 +270,8 @@ func sizeText(kib int64) string {
 
 func (r *reposCmd) add() *cobra.Command {
 	var path string
-	cmd := &cobra.Command{
-		Use:   "add <owner/name>...",
-		Short: "Register repositories (on a terminal, after you confirm)",
-		Long: `Register GitHub repositories by owner/name. Each is looked up under ghq's roots
-(all of ghq root's roots, or GHQ_ROOT, git config ghq.root, ~/ghq): when it is there its folder
-is registered, when not it is registered without a folder (yugao repos get fetches it).
-When it is in two places, pick one with --path (with one owner/name only). GitHub is not
-asked. It runs only on a terminal and shows what it would register first; type y.`,
+	cmd := hReposAdd.set(&cobra.Command{
+		Use: "add <owner/name>...",
 		Example: `  yugao repos add acme/api acme/web
   yugao repos add acme/api --path ~/work/api`,
 		Args: cobra.MinimumNArgs(1),
@@ -350,8 +308,8 @@ asked. It runs only on a terminal and shows what it would register first; type y
 			}
 			return r.commit(cmd, s, func(leave bool) error { return s.RegisterRepos(cmd.Context(), adds, leave) })
 		},
-	}
-	cmd.Flags().StringVar(&path, "path", "", "register this folder for the one owner/name (when it is in two places, or outside ghq)")
+	})
+	cmd.Flags().StringVar(&path, "path", "", hl(hfReposAddPath))
 	return cmd
 }
 
@@ -371,13 +329,8 @@ func (r *reposCmd) commit(cmd *cobra.Command, s Repos, fn func(leave bool) error
 }
 
 func (r *reposCmd) remove() *cobra.Command {
-	return &cobra.Command{
-		Use:   "remove <owner/name|name|path>",
-		Short: "Take a repository out of the registration (on a terminal, after you confirm)",
-		Long: `Take a registered repository out of the registration. Its folder and its store are
-left as they are. Name it by owner/name, by its name (one without an owner/name), or by
-its folder's path when two clones share an owner/name. It runs only on a terminal and
-shows what it would take out first; type y.`,
+	return hReposRemove.set(&cobra.Command{
+		Use:     "remove <owner/name|name|path>",
 		Example: `  yugao repos remove acme/api`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -393,23 +346,14 @@ shows what it would take out first; type y.`,
 			fmt.Fprintf(out(cmd), "  %s\n", p.Shown)
 			return r.commit(cmd, s, func(leave bool) error { return s.UnregisterRepo(cmd.Context(), p, leave) })
 		},
-	}
+	})
 }
 
 func (r *reposCmd) setWorktrees() *cobra.Command {
 	var repo string
 	var add bool
-	cmd := &cobra.Command{
-		Use:   "set-worktrees <dir>...",
-		Short: "Set where the planned worktrees are (on a terminal, after you confirm)",
-		Long: `Set where the worktrees of planned pull requests are, as p and P of the cross-repo
-view do: the registration's default ([planned] worktrees, one path relative to each
-repository such as .worktrees), or with --repo that repository's own places. A normal
-repository takes one relative path; a bare repository with .git or .bare takes up to 8
-places (".", relative or absolute), looked in after the folder itself; a name.git bare
-repository takes up to 8 absolute folders. --add puts the places after those set now
-instead of replacing them. "" alone sets none. It runs only on a terminal and shows the
-places now and after first; type y.`,
+	cmd := hReposSetWorktrees.set(&cobra.Command{
+		Use: "set-worktrees <dir>...",
 		Example: `  yugao repos set-worktrees .worktrees
   yugao repos set-worktrees --repo acme/infra .
   yugao repos set-worktrees --repo acme/infra --add /Users/u/ghq/github.com/acme`,
@@ -456,9 +400,9 @@ places now and after first; type y.`,
 			}
 			return r.commit(cmd, s, func(leave bool) error { return s.SetPlace(cmd.Context(), &p, plan.Next, leave) })
 		},
-	}
-	cmd.Flags().StringVar(&repo, "repo", "", "set the places of this registered repository (owner/name, name or path) instead of the default")
-	cmd.Flags().BoolVar(&add, "add", false, "with --repo: put the places after those set now")
+	})
+	cmd.Flags().StringVar(&repo, "repo", "", hl(hfSetWorktreesRepo))
+	cmd.Flags().BoolVar(&add, "add", false, hl(hfSetWorktreesAdd))
 	return cmd
 }
 
@@ -476,17 +420,8 @@ func placesText(lang i18n.Lang, places []string) string {
 }
 
 func (r *reposCmd) get() *cobra.Command {
-	return &cobra.Command{
-		Use:   "get <owner/name>",
-		Short: "Register a GitHub repository and fetch it with ghq get (on a terminal, after you confirm)",
-		Long: `Register a GitHub repository and fetch it with ghq get, then register the folder it
-was fetched to. It shows where it would go, the command (ghq get without submodules and
-the URL yugao builds: https, or ssh with [ghq] protocol = "ssh"; a bare clone with [ghq]
-bare = true) and the size GitHub gives (LFS files not counted), and waits for y; beyond 1 GiB it
-asks again. ghq runs in an empty temporary folder, without the variables that point git
-at another repository or settings; yugao gives it no token (your git's own credentials
-are used). Something already where it would go is refused. When ghq get fails, the
-registration is kept and nothing is removed. It runs only on a terminal.`,
+	return hReposGet.set(&cobra.Command{
+		Use:     "get <owner/name>",
 		Example: `  yugao repos get acme/web`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -532,5 +467,5 @@ registration is kept and nothing is removed. It runs only on a terminal.`,
 			fmt.Fprintln(w, tReposGetDone.F(lang, g.GitHub))
 			return nil
 		},
-	}
+	})
 }

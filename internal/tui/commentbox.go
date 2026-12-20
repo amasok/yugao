@@ -110,7 +110,7 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 		out = append(out, commentBlock{head: head, tone: toneDraft, body: func(indent string, width int) []string {
 			var b []string
 			if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
-				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(parts), width)))
+				b = append(b, stWarn.Render(cut(indent+hiddenPartsWarn(m.lang, parts), width)))
 			}
 			b = append(b, mdLines(m, r.Body, indent, width, m.raw)...)
 			if th.Draft() != nil {

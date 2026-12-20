@@ -362,26 +362,19 @@ func TestDetectWeirdValues(t *testing.T) {
 		{map[string]string{"YUGAO_LANG": "auto"}, "en", En}, // "auto" in env falls through
 		{nil, " EN ", En},
 		{nil, "Ja", Ja},
-		{nil, "en_US", Ja}, // the setting is exact (config rejects it): auto
+		{nil, "en_US", En}, // the setting is exact (config rejects it): auto, no locale
+		{map[string]string{"LANG": "ja_JP.UTF-8"}, "en_US", Ja}, // auto with a ja locale
 	} {
 		if got := Detect(env(c.env), c.setting); got != c.want {
 			t.Errorf("Detect(%v, %q) = %v, want %v", c.env, c.setting, got, c.want)
 		}
 	}
-	// Not a value: auto, which follows the locale once autoFollowsLocale is on.
-	if got := detect(env(nil), "english", true); got != En {
-		t.Errorf("detect(no locale, english) = %v, want En", got)
+	// Not a value: auto, which follows the locale.
+	if got := Detect(env(nil), "english"); got != En {
+		t.Errorf("Detect(no locale, english) = %v, want En", got)
 	}
-	if got := detect(env(map[string]string{"LANG": "ja_JP.UTF-8"}), "english", true); got != Ja {
-		t.Errorf("detect(LANG ja, english) = %v, want Ja", got)
-	}
-	// While auto is Japanese, Detect reads only YUGAO_LANG (the locale does not matter).
-	askedAuto := map[string]bool{}
-	if got := Detect(func(k string) string { askedAuto[k] = true; return "" }, "auto"); got != Ja {
-		t.Errorf("Detect(auto) = %v, want Ja", got)
-	}
-	if len(askedAuto) != 1 || !askedAuto["YUGAO_LANG"] {
-		t.Errorf("Detect(auto) asked for %v, want only YUGAO_LANG", askedAuto)
+	if got := Detect(env(map[string]string{"LANG": "ja_JP.UTF-8"}), "english"); got != Ja {
+		t.Errorf("Detect(LANG ja, english) = %v, want Ja", got)
 	}
 	// A getenv that panics on unexpected keys: Detect asks only for what it needs.
 	asked := map[string]bool{}

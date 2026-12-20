@@ -7,6 +7,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -42,7 +43,7 @@ func (m *Model) openFastForward(note string) tea.Cmd {
 		return nil
 	}
 	id, f := m.ov.ID, m.opt.FastForward
-	m.setStatus(own("GitHub に問い合わせています…"))
+	m.setStatus(tPubAsking.In(m.lang))
 	return func() tea.Msg {
 		pv, err := f.PrepareFastForward(m.ctx, me, id)
 		return ffPrepMsg{id: id, pv: pv, err: err, note: note}
@@ -55,7 +56,7 @@ func (m *Model) ffOverviewKey(s string) (tea.Cmd, bool) {
 		return nil, false
 	}
 	if m.ov.State != "published" {
-		m.setStatus("PR を出した変更で使えます (GitHub のブランチにだけあるコミットを取り込む)")
+		m.setStatus(tFFOnlyPublished.In(m.lang))
 		return nil, true
 	}
 	return m.openFastForward(""), true
@@ -98,7 +99,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 	case msg.res.Done:
 		n := len(ff.pv.Commits) + ff.pv.More
 		m.drop(ff)
-		status := "GitHub のコミットを " + itoa(n) + " つ取り込みました"
+		status := tFFDone.N(m.lang, n, n)
 		for _, w := range msg.res.Warnings {
 			status += " (" + w.String() + ")"
 		}
@@ -115,15 +116,15 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 	return nil
 }
 
-func (fs *ffView) title(*Model) string {
-	return own("GitHub のコミットを取り込む (早送り) ─ ") + oneLine(fs.pv.Branch) + " (" + oneLine(fs.pv.Repo) + " PR #" + itoa(fs.pv.PRNumber) + ")"
+func (fs *ffView) title(m *Model) string {
+	return tFFTitle.In(m.lang) + oneLine(fs.pv.Branch) + " (" + oneLine(fs.pv.Repo) + " PR #" + itoa(fs.pv.PRNumber) + ")"
 }
 
-func (fs *ffView) keys(*Model) string {
+func (fs *ffView) keys(m *Model) string {
 	if fs.pv.Guide != nil {
-		return "j/k スクロール  esc 戻る"
+		return tFFKeysGuide.In(m.lang)
 	}
-	return "y 取り込む  j/k スクロール  esc やめる"
+	return tFFKeys.In(m.lang)
 }
 
 func (*ffView) help(m *Model) []string { return helpOf(m, tFFHelp) }
@@ -147,7 +148,7 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		fs.busy = true
-		m.setStatus(own("GitHub のコミットを取り込んでいます…"))
+		m.setStatus(tFFTaking.In(m.lang))
 		pv, f := fs.pv, m.opt.FastForward
 		return func() tea.Msg {
 			res, err := f.RunFastForward(m.ctx, me, pv)
@@ -157,87 +158,87 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 	return nil
 }
 
-func (fs *ffView) lines(_ *Model, w, room int) []string {
-	return scrolled(fs.all(w), &fs.off, room)
+func (fs *ffView) lines(m *Model, w, room int) []string {
+	return scrolled(fs.all(m.lang, w), &fs.off, room)
 }
 
 // all are the screen's lines, unscrolled.
-func (fs *ffView) all(w int) []string {
+func (fs *ffView) all(l i18n.Lang, w int) []string {
 	pv := fs.pv
 	label := func(k, v string) string { return "   " + fit(k, 12) + " " + v }
 	var out []string
 	if pv.Guide != nil {
-		out = append(out, rule("早送りできません", w))
-		for _, l := range wrapText(pv.Guide.Text.String(), w-3) {
-			out = append(out, stWarn.Render("   "+l))
+		out = append(out, rule(tFFCannot.In(l), w))
+		for _, g := range wrapText(pv.Guide.Text.String(), w-3) {
+			out = append(out, stWarn.Render("   "+g))
 		}
 	}
 	n := len(pv.Commits) + pv.More
-	out = append(out, rule("取り込むコミット ("+itoa(n)+")", w))
-	out = append(out, label("手元", shortOID(pv.LocalOID)+own(" → GitHub ")+shortOID(pv.RemoteOID)))
+	out = append(out, rule(tFFCommits.F(l, n), w))
+	out = append(out, label(tFFLocal.In(l), shortOID(pv.LocalOID)+own(" → GitHub ")+shortOID(pv.RemoteOID)))
 	for _, c := range pv.Commits {
-		who := stDim.Render("(GitHub の人でない)")
+		who := stDim.Render(tFFNotGitHub.In(l))
 		if c.Author != "" {
 			who = gl().Other + " github:" + oneLine(c.Author)
 		}
 		out = append(out, cut("   "+shortOID(c.OID)+"  "+fit(c.Headline, max(w-40, 10))+"  ", w-20)+who)
 	}
 	if pv.More > 0 {
-		out = append(out, stDim.Render("   ほか "+itoa(pv.More)))
+		out = append(out, stDim.Render(tFFMore.F(l, pv.More)))
 	}
-	out = append(out, rule("取り込み先", w))
-	out = append(out, label("ブランチ", oneLine(pv.Branch)))
+	out = append(out, rule(tFFInto.In(l), w))
+	out = append(out, label(tFFBranch.In(l), oneLine(pv.Branch)))
 	switch {
 	case pv.CheckedOut && pv.Worktree != "":
-		state := "(きれい)"
+		state := tFFClean.In(l)
 		if pv.Guide != nil {
 			state = ""
 		}
-		out = append(out, label("作業ツリー", oneLine(pv.Worktree)+" "+state))
+		out = append(out, label(tFFWorktree.In(l), oneLine(pv.Worktree)+" "+state))
 	case pv.CheckedOut:
-		out = append(out, label("作業ツリー", stWarn.Render("場所を確かめられません")))
+		out = append(out, label(tFFWorktree.In(l), stWarn.Render(tFFNoPlace.In(l))))
 	default:
-		out = append(out, label("作業ツリー", stDim.Render("(どこにもチェックアウトされていません。ブランチだけを進めます)")))
+		out = append(out, label(tFFWorktree.In(l), stDim.Render(tFFNoCheckout.In(l))))
 	}
-	out = append(out, label("取り先", oneLine(pv.URL)+" (PR の結び付きから)"))
-	out = append(out, rule("動くもの (確かめてから y)", w))
+	out = append(out, label(tFFFrom.In(l), tFFFromLink.F(l, oneLine(pv.URL))))
+	out = append(out, rule(tFFRuns.In(l), w))
 	for _, r := range pv.Runs {
-		out = append(out, ffRunLine(r, w))
+		out = append(out, ffRunLine(l, r, w))
 	}
 	if pv.MoreRuns > 0 {
-		out = append(out, stDim.Render("   ほか "+itoa(pv.MoreRuns)+" 件"))
+		out = append(out, stDim.Render(tPubMore.F(l, pv.MoreRuns)))
 	}
-	out = append(out, stDim.Render("   フックは動かしません (post-merge・post-checkout・reference-transaction など)"))
+	out = append(out, stDim.Render(tFFNoHooks.In(l)))
 	return out
 }
 
 // ffRunLine is one setting: those in the repository marked ⚠, the ones not used said so.
-func ffRunLine(r readmodel.FFRun, w int) string {
+func ffRunLine(l i18n.Lang, r readmodel.FFRun, w int) string {
 	name, v := oneLine(r.Name), oneLine(r.Value)
 	if r.Hidden {
-		v = "(値は隠しています)"
+		v = tPubHidden.In(l)
 	}
 	where := "(" + oneLine(r.Origin) + ")"
 	if r.Kind == outbox.RunFile {
-		return cut("   "+name+"  "+oneLine(r.Value)+"  (比べます)", w)
+		return cut(tFFFile.F(l, name, oneLine(r.Value)), w)
 	}
 	cmd := ""
 	if r.Command {
-		cmd = "  ・コマンドを動かす"
+		cmd = tFFCommand.In(l)
 	}
 	switch outbox.FFUse(r.Use) {
 	case outbox.FFUnused:
-		return stDim.Render(cut("   使わない: "+name+" "+where, w))
+		return stDim.Render(cut(tFFUnused.F(l, name, where), w))
 	case outbox.FFStops, outbox.FFStopsWorktree:
-		return stWarn.Render(cut("   ⚠ リポジトリの中  "+name+" = "+v+"  "+where+"  ・止めます", w))
+		return stWarn.Render(cut(tFFStops.F(l, name, v, where), w))
 	case outbox.FFListed:
-		return cut("   "+name+" = "+v+"  "+where+"  (比べます)", w)
+		return cut(tFFListed.F(l, name, v, where), w)
 	}
 	if r.InRepo {
-		return stWarn.Render(cut("   ⚠ リポジトリの中  "+name+" = "+v+"  "+where+cmd, w))
+		return stWarn.Render(cut(tFFInRepo.F(l, name, v, where, cmd), w))
 	}
 	if r.Command && strings.HasPrefix(name, "filter.") {
-		cmd += " (filter のコマンドはリポジトリの中の設定も読みます)"
+		cmd += tFFFilter.In(l)
 	}
 	return cut("   "+name+" = "+v+"  "+where+cmd, w)
 }

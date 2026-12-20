@@ -10,8 +10,8 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // web is the browser's user: the only writer this package uses.
@@ -77,6 +77,9 @@ type screenJSON struct {
 }
 
 type screensJSON struct {
+	// Lang is the server's language ("ja" or "en"): the page picks its words by it
+	// (openspec/changes/archive/2026-12-20-i18n/design.md 4.5).
+	Lang        string        `json:"lang"`
 	ReadAt      time.Time     `json:"read_at"`
 	Repo        string        `json:"repo"`
 	Cross       bool          `json:"cross"`
@@ -93,9 +96,10 @@ type screensJSON struct {
 const fpLen = 12
 
 func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	if err := s.ensureSections(r.Context()); err != nil {
-		s.logf("yugao web: 一覧を読めません: %v", err)
-		fail(w, http.StatusInternalServerError, "一覧を読めません")
+		s.logT(tLogList, err)
+		fail(w, http.StatusInternalServerError, tListUnread.In(l))
 		return
 	}
 	// The groups are read again at every read of the list (the store and git only, never
@@ -103,24 +107,25 @@ func (s *Server) getScreens(w http.ResponseWriter, r *http.Request) {
 	s.regroupOpen(r.Context())
 	set, err := s.build(r.Context(), false)
 	if err != nil {
-		s.logf("yugao web: 画面を作れません: %v", err)
-		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
+		s.logT(tLogMake, err)
+		fail(w, http.StatusInternalServerError, tCannotMakeWhy.F(l, errWords(l, err)))
 		return
 	}
 	writeJSON(w, http.StatusOK, s.screensJSON(set))
 }
 
 func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	var body struct{}
 	if err := decode(w, r, &body); err != nil {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	s.mu.Lock()
 	now := s.opt.Now()
 	if tooSoon(s.lastRefresh, now) {
 		s.mu.Unlock()
-		fail(w, http.StatusTooManyRequests, "作り直すのは 5 秒に 1 回までです")
+		fail(w, http.StatusTooManyRequests, tRefreshTooSoon.In(l))
 		return
 	}
 	s.lastRefresh = now
@@ -131,15 +136,15 @@ func (s *Server) postRefresh(w http.ResponseWriter, r *http.Request) {
 	if s.cross {
 		// The closed sections' counts read again (design.md 6.1).
 		if err := s.readSections(r.Context()); err != nil {
-			s.logf("yugao web: 一覧を読めません: %v", err)
-			fail(w, http.StatusInternalServerError, "一覧を読めません")
+			s.logT(tLogList, err)
+			fail(w, http.StatusInternalServerError, tListUnread.In(l))
 			return
 		}
 	}
 	set, err := s.build(r.Context(), true)
 	if err != nil {
-		s.logf("yugao web: 画面を作れません: %v", err)
-		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
+		s.logT(tLogMake, err)
+		fail(w, http.StatusInternalServerError, tCannotMakeWhy.F(l, errWords(l, err)))
 		return
 	}
 	writeJSON(w, http.StatusOK, s.screensJSON(set))
@@ -173,10 +178,10 @@ func (s *Server) build(ctx context.Context, all bool) (*screenSet, error) {
 				return nil, err
 			}
 			// One section that does not make its screens does not stop the others.
-			s.logf("yugao web: %s の画面を作れません: %v", t.sec.scope, err)
+			s.logT(tLogMakeSection, t.sec.scope, err)
 			s.mu.Lock()
 			if t.sec.repo == t.repo {
-				t.sec.status, t.sec.reason = readmodel.CrossUnreadable, "画面を作れません"
+				t.sec.status, t.sec.reason = readmodel.CrossUnreadable, tCannotMake.In(s.opt.Lang)
 				t.sec.repo, t.sec.set = nil, nil
 			}
 			s.mu.Unlock()
@@ -229,7 +234,7 @@ func (s *Server) buildSection(ctx context.Context, repo Repo, sec *section) (*sc
 		}
 		// The screens stand without their groups: one that waits in a group is still
 		// refused alone by its approval (ErrInGroup).
-		s.logf("yugao web: 承認の組を読めません: %v", err)
+		s.logT(tLogGroups, err)
 	}
 	return set, nil
 }
@@ -286,14 +291,14 @@ func (s *Server) bind(ctx context.Context, pub Publisher, in app.WebScreenIn) (*
 		return nil, err
 	}
 	b.shown = sha256.Sum256(shown)
-	b.whyNotWeb = whyNotWeb(in)
+	b.whyNotWeb = whyNotWeb(s.opt.Lang, in)
 	if in.Preview != nil && len(b.whyNotWeb) == 0 {
 		item, err := pub.ApprovalDigests(ctx, web, in.Preview)
 		if err != nil {
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			b.whyNotWeb = []string{"承認の指紋を作れません: " + termsafe.ErrorText(err).String()}
+			b.whyNotWeb = []string{tWhyNoDigest.F(s.opt.Lang, errWords(s.opt.Lang, err))}
 		} else {
 			b.fingerprint = item.Fingerprint
 		}
@@ -303,16 +308,16 @@ func (s *Server) bind(ctx context.Context, pub Publisher, in app.WebScreenIn) (*
 }
 
 // whyNotWeb is why the browser may not approve a screen that opens (design.md 6.2): what
-// it would sign is not all shown. The TUI approves those.
-func whyNotWeb(in app.WebScreenIn) []string {
+// it would sign is not all shown. The TUI approves those. The words are in l.
+func whyNotWeb(l i18n.Lang, in app.WebScreenIn) []string {
 	sc := in.Screen
 	if !sc.Opens {
 		return nil // why_not says it
 	}
 	var why []string
-	add := func(s string) { why = append(why, s) }
+	add := func(t i18n.Text) { why = append(why, t.In(l)) }
 	if sc.HiddenItems != nil && *sc.HiddenItems > 0 {
-		add("見せていない下書きがあります (hidden_items)")
+		add(tWhyHidden)
 	}
 	cut, omitted := false, false
 	for _, sd := range sc.Sends {
@@ -326,7 +331,7 @@ func whyNotWeb(in app.WebScreenIn) []string {
 		}
 	}
 	if g := in.Screen.GitHub; g != nil && g.BodyDiffCut {
-		add("出しきれない差分があります (body_diff_cut)")
+		add(tWhyDiffCut)
 	}
 	for _, sd := range sc.Sends {
 		if sd.Text != nil && sd.Text.BodyOmitted {
@@ -334,35 +339,35 @@ func whyNotWeb(in app.WebScreenIn) []string {
 		}
 	}
 	if cut {
-		add("切った本文があります (truncated)")
+		add(tWhyTruncated)
 	}
 	if omitted {
-		add("出していない本文があります (body_omitted)")
+		add(tWhyOmitted)
 	}
 	if sc.MoreItems > 0 {
-		add("出しきれない送るものがあります (more_items)")
+		add(tWhyMoreItems)
 	}
 	if p := sc.Push; p != nil {
 		if p.MoreCommits > 0 {
-			add("出しきれないコミットがあります (more_commits)")
+			add(tWhyMoreCommits)
 		}
 		if p.MorePushRuns > 0 {
-			add("push のときに動くものを出しきれません (more_push_runs)")
+			add(tWhyMorePushRuns)
 		}
 		// The TUI's mark (⚠ リポジトリの中): in the repository, and not one of the usual
 		// settings every repository has. Its value is not shown to check.
 		for _, pr := range p.PushRuns {
 			if pr.InRepo && !pr.Usual {
-				add("push のときに動くもののうち、リポジトリの中で決まったものがあります")
+				add(tWhyInRepoRuns)
 				break
 			}
 		}
 	}
 	if in.SignatureHeld && sc.Reapprove != nil && *sc.Reapprove {
-		add("署名が合わずに保留になった操作の承認し直しです")
+		add(tWhyReapprove)
 	}
 	if len(why) > 0 {
-		why = append(why, "TUI で承認してください")
+		add(tWhyUseTUI)
 	}
 	return why
 }
@@ -374,13 +379,14 @@ func (s *Server) screensJSON(set *screenSet) screensJSON {
 	if set == nil {
 		set = s.set
 	}
-	out := screensJSON{ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{}, Groups: []groupJSON{},
-		NotYourTurn: set.notYourTurn, More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped, Note: s.note}
+	out := screensJSON{Lang: s.opt.Lang.String(), ReadAt: set.readAt, Repo: set.repo, Cross: s.cross, Screens: []screenJSON{},
+		Groups: []groupJSON{}, NotYourTurn: set.notYourTurn, More: set.more, Sections: []sectionJSON{}, Unscoped: s.unscoped,
+		Note: s.note}
 	for _, b := range set.order {
 		out.Screens = append(out.Screens, screenJSONOf(b, set))
 	}
 	for _, g := range set.groups {
-		out.Groups = append(out.Groups, groupJSONOf(g, set))
+		out.Groups = append(out.Groups, groupJSONOf(s.opt.Lang, g, set))
 	}
 	if s.cross {
 		for _, sec := range s.sections {

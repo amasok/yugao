@@ -1,6 +1,6 @@
 package archtest
 
-// Checks of the pairs of text (i18n.New / NewN, Issue #46, openspec/changes/i18n/
+// Checks of the pairs of text (i18n.New / NewN, Issue #46, openspec/changes/archive/2026-12-20-i18n/
 // design-mechanism.md 1 章, written from asagao's internal/archtest/texts_test.go): every
 // pair has both languages and the same arguments in both, each package that makes pairs is
 // imported here (so its pairs are registered when this test runs), pairs are made only in
@@ -21,7 +21,7 @@ import (
 
 	"github.com/amasok/yugao/internal/i18n"
 	// Every package that makes pairs is imported here, blank (TestTextPackagesAreImported).
-	// Each stage of openspec/changes/i18n/tasks.md adds the packages it moved.
+	// A new package that makes pairs is added here.
 	_ "github.com/amasok/yugao/internal/agentask"
 	_ "github.com/amasok/yugao/internal/app"
 	_ "github.com/amasok/yugao/internal/approvalkey"
@@ -59,7 +59,10 @@ var japaneseAllowed = []string{}
 // inputWords are, per package, the Japanese words it reads as input (in either language)
 // and so may write as a whole string literal (only as the whole literal, only in that
 // package, and not in English pairs).
-var inputWords = map[string][]string{}
+var inputWords = map[string][]string{
+	// The brackets ToolPrefix.Text reads: a tool's name inside 「」 is left as it is.
+	"internal/mcpserver": {"「", "」"},
+}
 
 // quotedWords are, per package, the Japanese words it may quote inside a literal that is
 // otherwise English (values kept in every language).
@@ -73,13 +76,14 @@ var quotedWords = map[string][]string{
 
 // noJapanesePackages are the packages whose text has all moved to pairs: they may write a
 // Japanese string literal only as an argument of i18n.New / NewN, one of japaneseAllowed,
-// or one of inputWords. Each stage of openspec/changes/i18n/tasks.md adds the packages it
-// finished.
+// or one of inputWords. A new package that shows text to people is added here.
 var noJapanesePackages = []string{
 	"internal/agentask",
 	"internal/app",
 	"internal/approvalkey",
 	"internal/browser",
+	"internal/cli",
+	"cmd/yugao",
 	"internal/config",
 	"internal/domain/actor",
 	"internal/domain/anchor",
@@ -89,13 +93,16 @@ var noJapanesePackages = []string{
 	"internal/ghsync",
 	"internal/github",
 	"internal/gitrepo",
+	"internal/mcpserver",
 	"internal/mdrender",
 	"internal/privfile",
 	"internal/readmodel",
 	"internal/store",
 	"internal/termsafe",
+	"internal/tui",
 	"internal/tuiopen",
 	"internal/webauthn",
+	"internal/webui",
 	"internal/wire",
 	"internal/workspace",
 }
@@ -127,13 +134,17 @@ func TestTextPackagesAreImported(t *testing.T) {
 	report(t, missingTextImports(t, fset, g, imported), "packages that make pairs of text but are not imported (blank) in archtest/texts_test.go, so their pairs are not checked:")
 }
 
+// mainPackage cannot be imported here: it checks its own pairs (cmd/yugao/text_test.go
+// runs i18n.Problems in its process).
+const mainPackage = "cmd/yugao"
+
 // missingTextImports returns the packages of g that make pairs (makesTexts) but are not in
-// imported (internal/i18n itself aside).
+// imported (internal/i18n itself and mainPackage aside).
 func missingTextImports(t *testing.T, fset *token.FileSet, g *graph, imported map[string]bool) []string {
 	t.Helper()
 	var missing []string
 	for _, p := range g.packages() {
-		if p == "internal/i18n" || imported[p] {
+		if p == "internal/i18n" || imported[p] || p == mainPackage {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {

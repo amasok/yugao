@@ -56,32 +56,7 @@ func tuiOpenCommand(e env.Env) *cobra.Command {
 		approvalsLane                     string
 	)
 	cmd := &cobra.Command{
-		Use:   "open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number> | --approvals [--approvals-lane <lane>]",
-		Short: "Give a running yugao tui a place to open (a change, a pull request or the approvals)",
-		Long: `Give a running yugao tui a place to open, through its socket: <owner/name>:<change> or
-<owner/name>#<number> of a registered repository, or --approvals (the dashboard's
-section 4, narrowed to lane:<lane> with --approvals-lane, which alone means --approvals
-too; without it the TUI's filter stays). The TUI goes there, or only keeps it when the
-user is busy (typing, a key in the last 2 seconds) and asks later.
-
-The TUI is chosen: --lane (the root's: one started with yugao tui --lane; YUGAO_LANE is
-not read), --to (the TUI of that pid, or whose parent is that pid: the shell of a pane),
-else among the TUIs with no lane that did not start in another repository (any, for
---approvals), the only one, else the last used of those started in the place's
-repository, else the last used. --lane chooses the TUI, --approvals-lane narrows its
-section 4: they are not the same. --approval opens the change's confirmation screen (not
-the same as yugao tui --approvals, nor --approvals here). --list lists the running TUIs
-and gives nothing.
-
-One line goes to the standard error; with --json one line of JSON to the standard
-output (the same as MCP's open_in_tui): v, delivered, state, reason, detail, pid, lane,
-scope, chosen_by, candidates, tui.
-
-Exit codes: 0 opened or given (held, queued); 2 refused by the TUI (off, too many, bad
-target, other repo, not registered), the TUI of the lane not answering, a wrong form (a
-place over 300 bytes, a lane too), --lane with --to, or --approvals (--approvals-lane)
-with a place or --approval; 3 no TUI runs (of the lane, or of --to; also on Windows); 1
-otherwise (an answer of a wrong form, no answer in 5 seconds).`,
+		Use: "open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number> | --approvals [--approvals-lane <lane>]",
 		Example: `  yugao tui open acme/api:add-limiter
   yugao tui open --lane prj-security acme/api#42
   yugao tui open --to "$(tmux display -p -t {last} '#{pane_pid}')" acme/api#42
@@ -131,12 +106,13 @@ otherwise (an answer of a wrong form, no answer in 5 seconds).`,
 		fmt.Fprintln(c.ErrOrStderr(), "Error:", termsafe.Clip(err.Error(), 200))
 		return err
 	})
-	cmd.Flags().IntVar(&to, "to", 0, "the TUI of this pid, or whose parent is this pid")
-	cmd.Flags().BoolVar(&approval, "approval", false, "open the change's confirmation screen")
-	cmd.Flags().BoolVar(&approvals, "approvals", false, "open the dashboard's section 4, the approvals (no place)")
-	cmd.Flags().StringVar(&approvalsLane, "approvals-lane", "", "with --approvals (alone, it means it too): narrow section 4 to lane:<lane>")
-	cmd.Flags().BoolVar(&asJSON, "json", false, "one line of JSON on the standard output")
-	cmd.Flags().BoolVar(&list, "list", false, "list the running TUIs, give nothing")
+	hTUIOpen.set(cmd)
+	cmd.Flags().IntVar(&to, "to", 0, hl(hTUIOpenTo))
+	cmd.Flags().BoolVar(&approval, "approval", false, hl(hTUIOpenApproval))
+	cmd.Flags().BoolVar(&approvals, "approvals", false, hl(hTUIOpenApprovals))
+	cmd.Flags().StringVar(&approvalsLane, "approvals-lane", "", hl(hTUIOpenApprovalsLane))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hTUIOpenJSON))
+	cmd.Flags().BoolVar(&list, "list", false, hl(hTUIOpenList))
 	return cmd
 }
 

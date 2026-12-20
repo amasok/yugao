@@ -215,13 +215,13 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 	if msg.manual {
 		switch {
 		case res.Skipped:
-			m.setStatus("取り込んだばかりです")
+			m.setStatus(tSyncJust.In(m.lang))
 		case res.Closed:
-			m.setStatus("PR は merge されました。変更を閉じました")
+			m.setStatus(tSyncMerged.In(m.lang))
 		default:
-			s := "取り込みました"
+			s := tSyncDone.In(m.lang)
 			if res.NewThreads+res.NewComments > 0 {
-				s += " (新しいスレッド " + itoa(res.NewThreads) + "・コメント " + itoa(res.NewComments) + ")"
+				s = tSyncNew.F(m.lang, res.NewThreads, res.NewComments)
 			}
 			for _, w := range res.Warnings {
 				s += " " + gl().Rule + " " + termsafe.String(w)
@@ -229,7 +229,7 @@ func (m *Model) gotSync(msg syncMsg) tea.Cmd {
 			m.setStatus(s)
 		}
 	} else if res.Closed {
-		m.setStatus("PR は merge されました。変更を閉じました")
+		m.setStatus(tSyncMerged.In(m.lang))
 	}
 	m.gh.headKey = "" // GitHub's head may have moved
 	return m.reload()
@@ -247,7 +247,7 @@ func (m *Model) syncAll() tea.Cmd {
 		}
 	}
 	if len(cmds) == 0 {
-		m.setStatus("取り込む PR がありません")
+		m.setStatus(tSyncNone.In(m.lang))
 		return nil
 	}
 	return tea.Batch(cmds...)
@@ -263,7 +263,7 @@ func (m *Model) noticeNew(items []readmodel.BoardItem) {
 		}
 		n := it.GH.NewComments
 		if before := m.gh.lastNew[it.ID]; m.gh.seen && n > before {
-			m.banner = "PR #" + itoa(it.PRNumber) + " に新しい指摘が " + itoa(n-before) + own(" 件 ─ ") + oneLine(it.Head)
+			m.banner = tSyncNewComments.N(m.lang, n-before, it.PRNumber, n-before, oneLine(it.Head))
 		}
 		m.gh.lastNew[it.ID] = n
 	}
@@ -349,14 +349,14 @@ func ghWhere(l i18n.Lang, th readmodel.Thread) string {
 	case th.GitHub == nil:
 		return where(l, th)
 	case th.GitHub.Subject == string(review.SubjectConversation):
-		return "会話"
+		return tGhConversation.In(l)
 	case th.Anchor == nil:
 		p := oneLine(th.GitHub.Path)
 		if i := strings.LastIndexByte(p, '/'); i >= 0 {
 			p = p[i+1:]
 		}
 		if p == "" {
-			return "ファイル"
+			return tGhFile.In(l)
 		}
 		return p
 	}
@@ -372,25 +372,25 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 	var parts []string
 	switch {
 	case g.Gone:
-		parts = append(parts, "GitHub で消えた")
+		parts = append(parts, tGhGone.In(l))
 	case g.Resolved:
-		parts = append(parts, "解決")
+		parts = append(parts, tStateResolved.In(l))
 	case g.Awaiting && g.Theirs:
 		// Another person's pull request: someone answered the viewer's thread
 		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
-		parts = append(parts, "返事あり")
+		parts = append(parts, tGhAnswered.In(l))
 	case g.Awaiting:
-		parts = append(parts, "返事がまだ")
+		parts = append(parts, tGhAwaiting.In(l))
 	}
 	if g.NewPush {
-		parts = append(parts, "新しい push")
+		parts = append(parts, tGhNewPush.In(l))
 	}
 	if g.Outdated {
 		parts = append(parts, "outdated")
 	} else if g.ChangedLocally {
-		parts = append(parts, "手元で変わった")
+		parts = append(parts, tGhChangedHere.In(l))
 	}
-	return strings.Join(parts, " ・ ")
+	return strings.Join(parts, tSep.In(l))
 }
 
 func ghNew(th readmodel.Thread) bool {
@@ -423,98 +423,101 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	}
 	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
 		" "
-	for _, s := range []string{ghResponseWords(th), ghStateWord(l, th)} {
+	var words []string
+	for _, s := range []string{ghResponseWords(l, th), ghStateWord(l, th)} {
 		if s != "" {
-			line += " " + s + " ・"
+			words = append(words, s)
 		}
 	}
-	line = strings.TrimSuffix(line, " ・")
+	if len(words) > 0 {
+		line += " " + strings.Join(words, tSep.In(l))
+	}
 	if ghNew(th) {
-		line += "  新"
+		line += tGhNewMark.In(l)
 	}
 	return line
 }
 
 // ghResponseWords is what is done about a GitHub thread: its reply draft, whether it is
 // sent and resolved, or that it waits for the agent or is held back.
-func ghResponseWords(th readmodel.Thread) string {
+func ghResponseWords(l i18n.Lang, th readmodel.Thread) string {
 	var parts []string
 	if th.Stacked() != nil {
 		// openspec/changes/archive/2026-12-06-review-others design-pending.md 5 章.
-		parts = append(parts, "GitHub の下書きのレビューに積んだ (未提出)")
+		parts = append(parts, tGhStacked.In(l))
 	}
 	if th.Lost() != nil {
-		parts = append(parts, "GitHub の下書きのレビューから消えました")
+		parts = append(parts, tGhLost.In(l))
 	}
 	if r := th.Draft(); r != nil {
-		s := gl().New + " あなたの下書き"
+		s := tGhYourDraft.F(l, gl().New)
 		if r.AuthorKind == "agent" {
-			s = gl().Agent + " 返信の下書き"
+			s = tGhAgentDraft.F(l, gl().Agent)
 		}
 		if r.Picked {
-			s += " ✓送る"
+			s += tGhToSend.In(l)
 		}
 		parts = append(parts, s)
 	}
 	if g := th.GitHub; g != nil && g.ResolveOnSend {
-		parts = append(parts, "解決も")
+		parts = append(parts, tGhResolveToo.In(l))
 	}
 	if n := len(th.FixCommits); n > 0 {
-		parts = append(parts, "修正 "+itoa(n))
+		parts = append(parts, tGhFixes.F(l, n))
 	}
 	if len(parts) == 0 {
-		switch w := ghUserState(th); w {
-		case "未対応", "渡さない", "対応済み":
-			return w
+		switch k := ghUserKind(th); k {
+		case ghNeedsAgent, ghHeld, ghAddressed:
+			return ghUserWord(l, k)
 		}
 	}
-	return strings.Join(parts, " ・ ")
+	return strings.Join(parts, tSep.In(l))
 }
 
 // prStateWord is the pull request's state in words.
-func prStateWord(pr *readmodel.PRState) string {
+func prStateWord(l i18n.Lang, pr *readmodel.PRState) string {
 	s := ""
 	switch pr.State {
 	case "OPEN":
-		s = "開いている"
+		s = tGhOpen.In(l)
 	case "CLOSED":
-		s = "閉じられた"
+		s = tPRClosed.In(l)
 	case "MERGED":
-		s = "merge 済み"
+		s = tPRMerged.In(l)
 	default:
 		s = pr.State
 	}
 	if pr.IsDraft {
 		s += " (draft)"
 	}
-	if d := decisionWord(pr.ReviewDecision); d != "" {
-		s += " ・ " + d
+	if d := decisionWord(l, pr.ReviewDecision); d != "" {
+		s += tSep.In(l) + d
 	}
 	return s
 }
 
-func decisionWord(d string) string {
+func decisionWord(l i18n.Lang, d string) string {
 	switch d {
 	case "CHANGES_REQUESTED":
-		return "変更の依頼"
+		return tDecChanges.In(l)
 	case "APPROVED":
-		return "承認済み"
+		return tDecApproved.In(l)
 	case "REVIEW_REQUIRED":
-		return "レビュー待ち"
+		return tDecRequired.In(l)
 	}
 	return ""
 }
 
-func reviewWord(state string) string {
+func reviewWord(l i18n.Lang, state string) string {
 	switch state {
 	case "APPROVED":
-		return "承認"
+		return tRevApproved.In(l)
 	case "CHANGES_REQUESTED":
-		return "変更の依頼"
+		return tDecChanges.In(l)
 	case "COMMENTED":
-		return "コメント"
+		return tRevCommented.In(l)
 	case "DISMISSED":
-		return "取り下げ"
+		return tRevDismissed.In(l)
 	}
 	return state
 }
@@ -532,12 +535,12 @@ func ciMark(state string) string {
 	return ""
 }
 
-func ciWords(c readmodel.PRChecks) string {
+func ciWords(l i18n.Lang, c readmodel.PRChecks) string {
 	switch c.State {
 	case "SUCCESS":
-		return "✓ 成功"
+		return tCISuccess.In(l)
 	case "FAILURE", "ERROR":
-		s := "✗ 失敗 " + itoa(len(c.Failing))
+		s := tCIFailed.F(l, len(c.Failing))
 		if len(c.Failing) > 0 {
 			var names []string
 			for _, n := range c.Failing {
@@ -546,13 +549,13 @@ func ciWords(c readmodel.PRChecks) string {
 			if len(names) > 3 {
 				names = append(names[:3:3], own("…"))
 			}
-			s += ": " + strings.Join(names, "、")
+			s += ": " + strings.Join(names, tCIListSep.In(l))
 		}
 		return s
 	case "PENDING", "EXPECTED":
-		return own("… 実行中")
+		return tCIRunning.In(l)
 	case "":
-		return "なし"
+		return tCINone.In(l)
 	}
 	return c.State
 }
@@ -560,97 +563,99 @@ func ciWords(c readmodel.PRChecks) string {
 // headWords is the head line (design.md 5.2) and, when GitHub has commits that are not
 // here, what to do.
 func (m *Model) headWords() (string, string) {
-	h := m.gh.head
+	h, l := m.gh.head, m.lang
 	if m.gh.headErr != "" {
-		return "head を読めません: " + m.gh.headErr, ""
+		return tHeadErr.F(l, m.gh.headErr), ""
 	}
 	if h == nil || !h.Known {
 		return "", ""
 	}
-	s := "GitHub " + shortOID(h.GitHubOID) + " ・ 手元 " + shortOID(h.LocalOID)
+	s := tHeadBoth.F(l, shortOID(h.GitHubOID), shortOID(h.LocalOID))
 	// Where to run git: the work tree with the branch (checked to point back), else the
 	// branch's name.
-	where := oneLine(m.ov.Head) + " を取り出した作業ツリー"
+	where := tHeadWhere.F(l, oneLine(m.ov.Head))
 	if h.Worktree != "" {
 		where = termsafe.Visible(h.Worktree)
 	}
 	switch {
 	case h.Same():
-		return s + " (同じ)", ""
+		return tHeadSame.F(l, s), ""
 	case h.GitHubOnly() && h.Ahead > 0:
-		return s + " (分かれた)", "手元にも GitHub にも、相手にないコミットがあります。git pull --rebase を次の場所で (手元の修正コミットは trailer で結び直されます):\n  " + where
+		return tHeadSplit.F(l, s), tHeadSplitTodo.F(l, where)
 	case h.GitHubOnly():
 		// The count is known only when GitHub's head is already here; otherwise the
 		// fast-forward's screen lists the commits.
-		n := ""
-		if !h.BehindUnknown {
-			n = " " + itoa(h.Behind) + " つ"
-		}
 		if m.opt.FastForward != nil {
 			// When F cannot fast-forward, its screen says why and what to do by hand
 			// (design.md 5.2).
-			return s + " (GitHub が先)", "GitHub に手元にないコミットが" + n + "あります (F で取り込む)"
+			if h.BehindUnknown {
+				return tHeadAhead.F(l, s), tHeadBehindFU.In(l)
+			}
+			return tHeadAhead.F(l, s), tHeadBehindF.N(l, h.Behind, h.Behind)
 		}
-		return s + " (GitHub が先)", "GitHub に手元にないコミットが" + n + "あります。git pull --ff-only を次の場所で:\n  " + where
+		if h.BehindUnknown {
+			return tHeadAhead.F(l, s), tHeadBehindPullU.F(l, where)
+		}
+		return tHeadAhead.F(l, s), tHeadBehindPull.N(l, h.Behind, h.Behind, where)
 	}
-	return s + " (" + itoa(h.Ahead) + " コミット先、未 push)", ""
+	return tHeadUnpushed.N(l, h.Ahead, s, h.Ahead), ""
 }
 
 // ghLines are the published overview's GitHub part: the pull request's state, CI, the
 // reviewers and the head (its thread lists are ghThreadLines).
 func (m *Model) ghLines(w int) []string {
-	ov := m.ov
+	ov, l := m.ov, m.lang
 	var body []string
 	now := m.opt.Now()
 	m.gh.init()
 	title := "GitHub"
 	if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-		title += " " + gl().Rule + " 取り込んだ " + ago(m.lang, now, ov.PR.SyncedAt)
+		title += tGhSynced.F(l, gl().Rule, ago(l, now, ov.PR.SyncedAt))
 	}
 	if m.gh.syncing[ov.ID] {
-		title += " " + gl().Rule + " 取り込み中" + gl().Ellipsis
+		title += tGhSyncing.F(l, gl().Rule, gl().Ellipsis)
 	}
 	body = append(body, rule(title, w))
 	if line := m.paste[ov.ID]; line != "" {
-		body = append(body, stWarn.Render(cut("   エージェントに貼る 1 行 (c で写す):", w)))
+		body = append(body, stWarn.Render(cut(tGhPaste.In(l), w)))
 		body = append(body, wrap(line, "     ", w)...)
 	}
 	if ov.GH != nil && ov.GH.LinkUnverified {
-		body = append(body, stWarn.Render(cut("   PR の結び付きが確かめられません。B で結び直してください", w)))
+		body = append(body, stWarn.Render(cut(tGhUnverified.In(l), w)))
 	}
 	if f, ok := m.gh.fail[ov.ID]; ok {
-		s := "   取り込めませんでした"
+		s := tGhSyncFail.F(l, f.text)
 		if ov.PR != nil && !ov.PR.SyncedAt.IsZero() {
-			s += " (前回 " + ago(m.lang, now, ov.PR.SyncedAt) + ")"
+			s = tGhSyncFailLast.F(l, ago(l, now, ov.PR.SyncedAt), f.text)
 		}
-		body = append(body, stErr.Render(cut(s+": "+f.text, w)))
+		body = append(body, stErr.Render(cut(s, w)))
 	}
 	if ov.PR == nil {
-		body = append(body, "   まだ取り込んでいません (ctrl+r で取り込む)")
+		body = append(body, tGhNotYet.In(l))
 	} else {
 		pr := ov.PR
-		state := "   状態     " + prStateWord(pr)
+		state := tGhState.F(l, prStateWord(l, pr))
 		for _, r := range pr.Reviewers {
 			if r.State != "" {
-				state += " ・ " + reviewWord(r.State) + own(" (○ github:") + oneLine(r.Login) + ")"
+				state += tGhReviewer.F(l, reviewWord(l, r.State), oneLine(r.Login))
 			} else if r.Requested {
-				state += own(" ・ 依頼中 (○ github:") + oneLine(r.Login) + ")"
+				state += tGhRequested.F(l, oneLine(r.Login))
 			}
 		}
-		body = append(body, cut(state, w), cut("   CI       "+ciWords(pr.Checks), w))
+		body = append(body, cut(state, w), cut("   CI       "+ciWords(l, pr.Checks), w))
 		if hl, todo := m.headWords(); hl != "" {
 			body = append(body, cut("   head     "+hl, w))
 			if todo != "" {
-				for _, l := range strings.Split(todo, "\n") {
-					body = append(body, stWarn.Render(cut("   "+l, w)))
+				for _, t := range strings.Split(todo, "\n") {
+					body = append(body, stWarn.Render(cut("   "+t, w)))
 				}
 			}
 		}
 		if !pr.Complete {
-			body = append(body, stWarn.Render(cut("   大きいので一部だけ取り込みました", w)))
+			body = append(body, stWarn.Render(cut(tGhPartial.In(l), w)))
 		}
 		if m.prClosed() {
-			body = append(body, stWarn.Render(cut("   PR は閉じられています (X で変更を閉じる)", w)))
+			body = append(body, stWarn.Render(cut(tGhClosedX.In(l), w)))
 		}
 	}
 	return body
@@ -683,8 +688,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 			newN++
 		}
 	}
-	body = append(body, rule("GitHub のスレッド (未対応 "+itoa(needs)+" / 送る "+itoa(picked)+" / 対応済み "+itoa(addressed)+
-		" / 渡さない "+itoa(held)+" / 新 "+itoa(newN)+" / 解決 "+itoa(resolved)+")", w))
+	body = append(body, rule(tGhThreadsRule.F(m.lang, needs, picked, addressed, held, newN, resolved), w))
 	for i, th := range gh {
 		line := cut(ghThreadLine(m.lang, th, w), w)
 		if i == sel {
@@ -694,7 +698,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		body = append(body, line)
 	}
 	if len(gh) == 0 {
-		body = append(body, stDim.Render("   (なし)"))
+		body = append(body, stDim.Render(tPubNone.In(m.lang)))
 	}
 	local := m.localThreads()
 	unresolved := 0
@@ -703,7 +707,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 			unresolved++
 		}
 	}
-	body = append(body, rule("ローカルのスレッド (未解決 "+itoa(unresolved)+")", w))
+	body = append(body, rule(tGhLocalRule.F(m.lang, unresolved), w))
 	for i, th := range local {
 		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w)
 		if len(gh)+i == sel {
@@ -713,7 +717,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		body = append(body, line)
 	}
 	if len(local) == 0 {
-		body = append(body, stDim.Render("   (なし)"))
+		body = append(body, stDim.Render(tPubNone.In(m.lang)))
 	}
 	return body
 }
@@ -751,7 +755,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		}
 		th := rows[o.sel]
 		id, next := th.ID, review.Hold(th.GitHub.Hold).Next()
-		return m.write("エージェントに渡すかどうか: "+holdWord(&readmodel.ThreadGitHub{Hold: string(next)}), func(ctx context.Context) error {
+		return m.write(tGhHandWhether.F(m.lang, holdWord(m.lang, &readmodel.ThreadGitHub{Hold: string(next)})), func(ctx context.Context) error {
 			_, err := m.opt.Review.SetHold(ctx, me, id, next)
 			return err
 		}, nil), true
@@ -760,7 +764,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		if line == "" {
 			return nil, false
 		}
-		m.setStatus("貼る 1 行を写しました")
+		m.setStatus(tGhCopied.In(m.lang))
 		return tea.SetClipboard(line), true
 	case "B":
 		if m.opt.Sync == nil {
@@ -772,10 +776,10 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			return m.prepareLink(), true
 		}
 		if !(ov.State == "open" || (published && ov.GH != nil && ov.GH.LinkUnverified)) {
-			m.setStatus("PR を結べるのは、開いた変更と、結び付きの確かめられない PR を出した変更だけです")
+			m.setStatus(tGhLinkOnly.In(m.lang))
 			return nil, true
 		}
-		m.setStatus(own("PR を探しています…"))
+		m.setStatus(tGhSearching.In(m.lang))
 		id, sy := ov.ID, m.opt.Sync
 		return func() tea.Msg {
 			cand, err := sy.FindLink(m.ctx, me, id)
@@ -790,27 +794,27 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		// (#16).
 		unverified := ov.GH != nil && ov.GH.LinkUnverified
 		if !m.prClosed() && !unverified {
-			m.setStatus("PR を出した変更は、PR が閉じられたときだけ閉じられます")
+			m.setStatus(tGhCloseOnly.In(m.lang))
 			return nil, true
 		}
-		id := ov.ID
-		what := "PR は閉じられています"
+		id, l := ov.ID, m.lang
+		what := tGhClosedWhat.In(l)
 		if unverified && !m.prClosed() {
-			what = "PR の状態を確かめられません (結び付きを確かめられないため)"
+			what = tGhUnknownWhat.In(l)
 		}
 		if m.unfinishedOutbox() {
 			// What was approved can no longer reach the pull request: it is put aside first
 			// (#16). One being sent is waited for.
 			if !m.stuck() || m.opt.Publish == nil {
-				m.setStatus("送り出しの途中です。終わってから X で閉じられます")
+				m.setStatus(tGhSendingX.In(l))
 				return nil, true
 			}
 			if ov.GH != nil && ov.GH.State == "MERGED" {
-				what = "PR は merge されました"
+				what = tGhMergedWhat.In(l)
 			}
 			p := m.opt.Publish
-			m.ask(what+"。送れていない操作を捨てて、この変更を閉じます (y/N)", func() tea.Cmd {
-				return m.write("閉じました", func(ctx context.Context) error {
+			m.ask(tGhCloseDiscard.F(l, what), func() tea.Cmd {
+				return m.write(tGhClosed.In(l), func(ctx context.Context) error {
 					if err := p.Discard(ctx, me, id); err != nil {
 						return err
 					}
@@ -819,8 +823,8 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			})
 			return nil, true
 		}
-		m.ask(what+"。この変更を閉じます (y/N)", func() tea.Cmd {
-			return m.write("閉じました", func(ctx context.Context) error {
+		m.ask(tGhCloseAsk.F(l, what), func() tea.Cmd {
+			return m.write(tGhClosed.In(l), func(ctx context.Context) error {
 				return m.opt.Review.Close(ctx, me, id)
 			}, nil)
 		})
@@ -838,12 +842,12 @@ func (m *Model) gotFindLink(msg findLinkMsg) tea.Cmd {
 	c := msg.cand
 	// The repository first: its names come from the store, which a sandbox can write
 	// (design.md 2.5).
-	text := termsafe.Visible(c.Repo) + " の PR #" + itoa(c.PR.Number) + "「" + termsafe.String(c.PR.Title) + "」(" + c.PR.Head + own(" → ") + c.PR.Base + ")"
+	text := tGhLinkAsk.F(m.lang, termsafe.Visible(c.Repo), c.PR.Number, termsafe.String(c.PR.Title), c.PR.Head, c.PR.Base)
 	if c.PR.AuthorLogin != "" {
-		text += " ・ 作った人 " + c.PR.AuthorLogin
+		text = tGhLinkAskBy.F(m.lang, termsafe.Visible(c.Repo), c.PR.Number, termsafe.String(c.PR.Title), c.PR.Head, c.PR.Base, c.PR.AuthorLogin)
 	}
 	sy := m.opt.Sync
-	m.ask(text+" と結び、取り込みます (y/N)", func() tea.Cmd {
+	m.ask(text, func() tea.Cmd {
 		return m.track(func() tea.Msg {
 			res, err := sy.LinkPR(m.ctx, me, c)
 			return syncMsg{id: string(c.ChangeID), res: res, err: err, manual: true}
@@ -857,7 +861,7 @@ func (m *Model) startFromPR() tea.Cmd {
 	if m.opt.Sync == nil {
 		return nil
 	}
-	m.setStatus(own("PR を探しています…"))
+	m.setStatus(tGhSearching.In(m.lang))
 	sy := m.opt.Sync
 	return func() tea.Msg {
 		prs, err := sy.StartCandidates(m.ctx, me)
@@ -873,7 +877,7 @@ func (m *Model) gotCandidates(msg candidatesMsg) tea.Cmd {
 	m.status = ""
 	switch len(msg.prs) {
 	case 0:
-		m.setStatus("始められる PR がありません (あなたが作った、このリポジトリのブランチの、まだ結んでいない開いた PR)")
+		m.setStatus(tGhNoCandidates.In(m.lang))
 		return nil
 	case 1:
 		m.askStart(msg.prs[0])
@@ -886,7 +890,7 @@ func (m *Model) gotCandidates(msg candidatesMsg) tea.Cmd {
 
 func (m *Model) askStart(pr review.OpenPR) {
 	sy := m.opt.Sync
-	m.ask("PR #"+itoa(pr.Number)+"「"+termsafe.String(pr.Title)+"」("+pr.Head+own(" → ")+pr.Base+") のレビューを始めて取り込みます (y/N)", func() tea.Cmd {
+	m.ask(tGhStartAsk.F(m.lang, pr.Number, termsafe.String(pr.Title), pr.Head, pr.Base), func() tea.Cmd {
 		return m.track(func() tea.Msg {
 			c, res, err := sy.StartFromPR(m.ctx, me, pr)
 			return startedMsg{c: c, res: res, err: err}
@@ -902,7 +906,7 @@ func (m *Model) gotStarted(msg startedMsg) tea.Cmd {
 	if msg.err != nil {
 		m.setErr(msg.err) // started and linked; the sync failed
 	} else {
-		m.setStatus("PR #" + itoa(msg.c.PRNumber) + " から始めました")
+		m.setStatus(tGhStarted.F(m.lang, msg.c.PRNumber))
 	}
 	return tea.Batch(m.loadBoard(), m.open(string(msg.c.ID)))
 }
@@ -956,15 +960,15 @@ func (m *Model) pickKey(s string) tea.Cmd {
 		m.askStart(p.prs[p.cursor])
 	case "esc", "q":
 		m.gh.pick = nil
-		m.setStatus("やめました")
+		m.setStatus(tCancelled.In(m.lang))
 	}
 	return nil
 }
 
 func (m *Model) renderPick() string {
-	keys := "j/k 選ぶ  enter 始める  esc やめる"
+	keys := tGhPickKeys.In(m.lang)
 	// The pull requests in a panel titled with what to do (#209).
-	body := inPanel("始める PR を選んでください", max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
+	body := inPanel(tGhPickTitle.In(m.lang), max(m.width, 20), m.frameRoom(keys), true, func(w, room int) []string {
 		// On a screen with room, a pull request takes 2 lines (#206): its number and title,
 		// then dim its branches.
 		tall := tallRows(room)
@@ -978,26 +982,26 @@ func (m *Model) renderPick() string {
 		}
 		return items.view(&m.gh.pick.off, m.gh.pick.cursor, room, w)
 	})
-	return m.frame("PR から始める", body, keys)
+	return m.frame(tGhPickFrame.In(m.lang), body, keys)
 }
 
 // listGH is the pull request's part of a list row: "PR #12  変更の依頼  返事がまだ 2  CI ✗".
-func listGH(it readmodel.BoardItem) string {
+func listGH(l i18n.Lang, it readmodel.BoardItem) string {
 	s := "PR #" + itoa(it.PRNumber)
 	g := it.GH
 	if g == nil {
 		return s
 	}
 	if g.LinkUnverified {
-		return s + "  結び付きを確かめられません (B)"
+		return s + tGhListUnverified.In(l)
 	}
-	if d := decisionWord(g.ReviewDecision); d != "" {
+	if d := decisionWord(l, g.ReviewDecision); d != "" {
 		s += "  " + d
 	}
 	if it.State == "published" {
-		s += "  未対応 " + itoa(g.NeedsAgent)
+		s += tGhListNeeds.F(l, g.NeedsAgent)
 		if g.Picked > 0 {
-			s += "  送る " + itoa(g.Picked)
+			s += tGhListPicked.F(l, g.Picked)
 		}
 	}
 	if mark := ciMark(g.ChecksState); mark != "" {

@@ -34,7 +34,7 @@ func TestBodyFlags(t *testing.T) {
 	newCmd := func(args ...string) (*cobra.Command, *bodyFlags) {
 		var b bodyFlags
 		cmd := &cobra.Command{Use: "x"}
-		b.add(cmd, "the comment", maxBodyInput)
+		b.add(cmd, hbCommentBody, maxBodyInput)
 		cmd.SetArgs(args)
 		cmd.ParseFlags(args)
 		return cmd, &b

@@ -402,7 +402,7 @@ func (l *listView) cols(lang i18n.Lang, r listRow, now time.Time) listCols {
 		counts += "  " + tListDrafts.F(lang, it.Drafts)
 	}
 	if it.PRNumber > 0 && (it.State == "published" || it.GH != nil) {
-		counts = listGH(*it)
+		counts = listGH(lang, *it)
 		if it.Drafts > 0 {
 			counts += "  " + tListDrafts.F(lang, it.Drafts)
 		}

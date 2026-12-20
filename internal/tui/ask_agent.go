@@ -282,7 +282,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	if isTheirs(m.ov.BoardItem) {
 		whose = tAskTheirs.In(l)
 	}
-	out := []string{stHeader.Render(cut(" "+tAskHead.F(l, m.ov.PRNumber, whose)+" ・ "+oneLine(m.ov.Title), w)), ""}
+	out := []string{stHeader.Render(cut(" "+tAskHead.F(l, m.ov.PRNumber, whose)+tSep.In(l)+oneLine(m.ov.Title), w)), ""}
 	head := func(t i18n.Text, f askField) {
 		s := " " + t.In(l)
 		if v.field == f {

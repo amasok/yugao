@@ -26,35 +26,35 @@ enabled = true   # only when true do `yugao web` and the TUI's W registration wo
 
 ## Registering a key (`W` in the TUI)
 
-Press `W` on a TUI list (a repository's screen or the cross-repository screen) to open the key screen. (The TUI is in Japanese; the screen below says "registered keys", "a add a key", "x remove the selected key", "esc back".)
+Press `W` on a TUI list (a repository's screen or the cross-repository screen) to open the key screen.
 
 ```
-┌ Web の承認の鍵 ─────────────────────────────────────────┐
-│ 登録した鍵                                               │
-│ ▸ 1f3c9a02  iCloud キーチェーン (申告)  2026-12-08 10:12 │
+┌ web approval keys ───────────────────────────────────────┐
+│ registered keys                                          │
+│ ▸ 1f3c9a02  iCloud Keychain (declared)  2026-12-08 10:12 │
 │                                                          │
-│ a 鍵を足す   x 選んだ鍵を消す   esc 戻る                  │
+│ a add a key  x remove the chosen key  esc back           │
 └──────────────────────────────────────────────────────────┘
 ```
 
 1. **Turn off browser automation extensions and remote debugging while registering.** Pressing `a` asks you to; turn them off, then press `y`.
 2. The TUI starts a local Web server for the registration only and opens the registration page in your default browser.
-3. Press "1. 鍵を作る" (create the key) on the page and create the key with Touch ID, then press "2. 作った鍵で確かめる" (check with the key) and touch Touch ID once more (this checks that the new key really signs).
-4. Back in the TUI, you see the key id's first 8 hex digits, the authenticator's name (marked "(申告)", self-reported), when it was received, and this question:
+3. Press "1. Create a key (Touch ID)" on the page and create the key with Touch ID, then press "2. Check with the key created (Touch ID)" and touch Touch ID once more (this checks that the new key really signs).
+4. Back in the TUI, you see the key id's first 8 hex digits, the authenticator's name (marked "(declared)": it is what the authenticator says of itself), when it was received, and this question:
 
-   > OS の Touch ID (指紋) の画面が出て、指を置きましたか。出なかった・置いていないなら n を押してください。
-   > (Did the OS's Touch ID (fingerprint) dialog appear, and did you put your finger on it? If it did not appear, or you did not, press n.)
+   > did the system's Touch ID (fingerprint) prompt show, and did you put your finger on it?
+   > if it did not show or you did not, press n.
 
    **Press `y` only when the OS's Touch ID dialog appeared and you put your own finger on it.** If it did not appear, the browser may be driven automatically with a virtual authenticator added: press `n`.
-   For 10 seconds after the browser was opened, `y` is not taken ("ブラウザが開くのを待っています", waiting for the browser to open). This is so that if another program uses the token to break in before a browser that is slow to start arrives, you see it.
+   For 10 seconds after the browser was opened, `y` is not taken ("waiting for the browser to open (watching for a break-in); press y in n s"). This is so that if another program uses the token to break in before a browser that is slow to start arrives, you see it.
 5. Only on `y` is the key saved in `$XDG_CONFIG_HOME/yugao/web-credentials.json` (0600, signed with the approval key).
 
 The registration is called off, and nothing is saved, on any of these:
 
 - No key arrives within 2 minutes
 - `n` or `esc`
-- Something breaks into the registration: a second registration, a second use of the URL's token, a request without the cookie, a request whose CSRF token or Origin does not match ("登録の画面に割り込みがありました。登録しませんでした", the registration was interrupted and nothing was registered). Reloading the registration page or opening it in another tab calls it off too
-- The page sees `navigator.webdriver` (the sign of automation): "自動で操作されているブラウザでは登録できません" (a driven browser cannot register)
+- Something breaks into the registration: a second registration, a second use of the URL's token, a request without the cookie, a request whose CSRF token or Origin does not match ("a request broke into the registration; nothing was registered"). Reloading the registration page or opening it in another tab calls it off too
+- The page sees `navigator.webdriver` (the sign of automation): "a browser driven automatically cannot register"
 
 `x` removes the selected key. After removing the last one, `yugao web` no longer starts. A removed key stops working at once even for a running `yugao web` (the file is read again at every check).
 
@@ -69,43 +69,39 @@ The registration is called off, and nothing is saved, on any of these:
 
 ```
 $ yugao web            # shows what waits for approval in the repository it started in
-yugao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)
+yugao web: opened in the browser (it stops after 15 minutes of nothing; ctrl+c stops it)
 ```
-
-(The message says it opened the browser, that it stops after 15 minutes of nothing done, and that ctrl+c stops it.)
 
 - Started inside a repository, it covers that one repository. Started outside one, it covers every repository of the global registration (`repos.toml`; see "Using it outside a repository" below). One `yugao web` may handle a repository (it may run alongside the TUI; sends go one at a time).
 - Conditions to start (if any is missing it listens to nothing, says why, and exits with code 2): turned on in the settings; one key or more; the approval key is not a symbolic link, is yours, is 0600 and is outside the repository; the key file's signature checks.
-- Open a screen's contents from the list, choose the screens to approve, and press "選んだ画面を Touch ID で承認" (approve the chosen screens with Touch ID). Before approving, the contents are made again and compared with what you saw; a screen that changed is left out.
-- Screens that cannot be approved in the browser (re-approving an operation held because its signature did not check, or one with contents the page does not show) are listed under "TUI で承認してください" (approve in the TUI). An opened screen lets you pick what the TUI's confirmation screen lets you pick: the lines to send, replies and resolving their threads, the verdict (including `APPROVE`), the way to send, the merge method, draft, the Asana link, and including or leaving out the suggested reviewers. Each pick makes the screen and its approval fingerprint again (GitHub is not read again then; it is read just before approving). Picks live in the server's memory only and are not saved; "作り直す" (rebuild) reads the list again and puts them back to the first values. Adding a reviewer by name and editing a body are done in the TUI. A screen whose picks were changed by another tab or process is left out before approving ("選びが変わりました。見直してください", the picks changed; look it over), and the dialog before the identity check shows only the values the server put on again.
-- The rewrite of a PR's title and body (`edit_pr`) can be approved too. The page shows the title before and after, the body's lines from before to after and the whole body after the rewrite, as text. GitHub's text is marked `[GitHub から来た文]` (from GitHub). Changing or discarding the proposal is done with `E` in the TUI.
+- Open a screen's contents from the list, choose the screens to approve, and press "Approve the chosen screens with Touch ID". Before approving, the contents are made again and compared with what you saw; a screen that changed is left out.
+- Screens that cannot be approved in the browser (re-approving an operation held because its signature did not check, or one with contents the page does not show) are listed under "Approve in the TUI". An opened screen lets you pick what the TUI's confirmation screen lets you pick: the lines to send, replies and resolving their threads, the verdict (including `APPROVE`), the way to send, the merge method, draft, the Asana link, and including or leaving out the suggested reviewers. Each pick makes the screen and its approval fingerprint again (GitHub is not read again then; it is read just before approving). Picks live in the server's memory only and are not saved; "Make again" reads the list again and puts them back to the first values. Adding a reviewer by name and editing a body are done in the TUI. A screen whose picks were changed by another tab or process is left out before approving ("the picks changed; look it over again"), and the dialog before the identity check shows only the values the server put on again.
+- The rewrite of a PR's title and body (`edit_pr`) can be approved too. The page shows the title before and after, the body's lines from before to after and the whole body after the rewrite, as text. GitHub's text is marked `[text from GitHub]`. Changing or discarding the proposal is done with `E` in the TUI.
 - With `--print-url` it prints the URL (with its one-time token) instead of opening the browser. This is the only time the token goes to the terminal.
 - It stops on `ctrl+c`, after 15 minutes with nothing done (no request that changes state, and no reading of the list or the results), and when another yugao migrated the repository's store to another version. When it stops, everything in memory (screens, challenges, tokens) is dropped.
-- For another person's PR's review (the `submit_review` line), the type and way to send that came from the agent's proposal (`propose_review`) are marked `[agent の案]` (agent's proposal), and the proposal's reason and writer are shown as plain text. An approve (`APPROVE`) proposal is not the first choice, and "承認するなら、上の種類で自分で選んでください" (to approve, pick it yourself in the type above) is shown. The type and way to send can be picked on the screen, and a value you picked is not marked as the proposal. Picking `APPROVE` colours the screen's frame as a warning and shows "承認 (Approve) として送ります。送ったら取り消せません" (it is sent as an approval and cannot be taken back). The dialog before the identity check shows the type and way to send (and the proposal's marks) of the screen made again just before approving.
-- An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "Web で承認" (approved on the Web) on the sending line of the TUI's overview.
+- For another person's PR's review (the `submit_review` line), the type and way to send that came from the agent's proposal (`propose_review`) are marked `[agent's proposal]`, and the proposal's reason and writer are shown as plain text. An approve (`APPROVE`) proposal is not the first choice, and "… to approve, pick it yourself in the kind above" is shown. The type and way to send can be picked on the screen, and a value you picked is not marked as the proposal. Picking `APPROVE` colours the screen's frame as a warning and shows "Sent as Approve; it cannot be taken back once sent" (it is sent as an approval and cannot be taken back). The dialog before the identity check shows the type and way to send (and the proposal's marks) of the screen made again just before approving.
+- An approval made here shows as `recorded.approved_by` (`user:web`) in `approval show --json` and MCP's `get_approval`, and as "approved on the web" on the sending line of the TUI's overview.
 
 ### The agents' groups (groups of approvals and their reason)
 
-When an agent puts screens waiting for approval in a group with a reason, with `group_approvals` (on the CLI, `yugao approval group`; see [agents.md](agents.md)), the group is listed under "エージェントの組" (the agents' groups) in the repository's section.
+When an agent puts screens waiting for approval in a group with a reason, with `group_approvals` (on the CLI, `yugao approval group`; see [agents.md](agents.md)), the group is listed under "Agents' groups" in the repository's section.
 
-- Each group shows the agent that made it, when, how many items, the reason it asks for the approval (in a frame saying "〜が書いた文。確かめていません" (written by ...; not checked): the first line and "全文を見る" (show it whole), each line starting with `│`; drawn as text, never as HTML), and each item's screen and state (waiting, excluded, changed, cannot open, sending, sent, held, failed, gone).
-- A screen waiting in a group is not among the check boxes of "承認できるもの" (what can be approved). Approve it with its group, or exclude it from the group and approve it alone. Excluded and changed items are also in the usual list.
-- **[この組を承認 (n 件)]** (approve this group): approves the items the group's approval takes (those waiting; but when an item of the same `group` changed or cannot open, none of that label) together, with one Touch ID. It first shows each item's gist (the PR's title, a reply's first line, a rewrite's title before and after, how many things are sent). If even one is refused, none is approved. If the group changes after this (excluded or restored in the TUI, another approval), nothing is approved. It cannot be pressed when a screen that cannot be approved in the browser is in it (approve it on the TUI's group screen).
-- **[外す]・[戻す]** (exclude, restore): excludes or restores the item and the items of the same `group` (e.g. `req-7`). When others go with it, it first asks ("req-7 の [2] も外れます", [2] of req-7 goes too). No passkey is needed (it only narrows what is approved). When every item is excluded, the group leaves the list.
-- **[組を捨てる]** (discard the group): lists the proposals thrown away (the rewrite, the link, the review's type and way to send of waiting items) and the items that go back to waiting alone, and asks. Drafts are kept. No passkey is needed.
+- Each group shows the agent that made it, when, how many items, the reason it asks for the approval (in a frame saying "Why it asks for approval (written by …; not checked)": the first line and "show it whole", each line starting with `│`; drawn as text, never as HTML), and each item's screen and state (waiting, excluded, changed, cannot open, sending, sent, held, failed, gone).
+- A screen waiting in a group is not among the check boxes of "Can be approved". Approve it with its group, or exclude it from the group and approve it alone. Excluded and changed items are also in the usual list.
+- **[Approve this group (n)]**: approves the items the group's approval takes (those waiting; but when an item of the same `group` changed or cannot open, none of that label) together, with one Touch ID. It first shows each item's gist (the PR's title, a reply's first line, a rewrite's title before and after, how many things are sent). If even one is refused, none is approved. If the group changes after this (excluded or restored in the TUI, another approval), nothing is approved. It cannot be pressed when a screen that cannot be approved in the browser is in it (approve it on the TUI's group screen).
+- **[Exclude], [Restore]**: excludes or restores the item and the items of the same `group` (e.g. `req-7`). When others go with it, it first asks ("[2] of req-7 go out with it. Exclude them?"). No passkey is needed (it only narrows what is approved). When every item is excluded, the group leaves the list.
+- **[Discard the group]**: lists the proposals thrown away (the rewrite, the link, the review's type and way to send of waiting items) and the items that go back to waiting alone, and asks. Drafts are kept. No passkey is needed.
 - After excluding, restoring or discarding, the list is made again and an identity check in progress is dropped. When the group's version (`rev`) differs from the one the page was made with (the TUI excluded first, say), it is refused and the list is read again.
-- Opening the screen of an item that waits or changed shows the group's band and the whole reason above it (an excluded item's does not). Each read of the list reads the groups again from the store (GitHub is not read). On a waiting item, the screen cannot be chosen; "組から承認する (一覧へ)" (approve from the group; to the list) is shown instead.
+- Opening the screen of an item that waits or changed shows the group's band and the whole reason above it (an excluded item's does not). Each read of the list reads the groups again from the store (GitHub is not read). On a waiting item, the screen cannot be chosen; "Approve from the group (to the list)" is shown instead.
 - Approving, excluding, restoring and discarding are the user's only (the TUI and the browser). Agents cannot.
 
 ### Using it outside a repository
 
 ```
 $ cd /tmp && yugao web
-yugao web: ブラウザで開きました。登録した 12 のリポジトリのうち、承認待ちは 3 つです
-           (15 分なにもしなければ止まります。ctrl+c で止める)
+yugao web: opened in the browser. Of the 12 registered repositories, 3 have approvals waiting
+           (it stops after 15 minutes of nothing; ctrl+c stops it)
 ```
-
-(The message says it opened the browser, that 12 repositories are registered and 3 of them have approvals waiting.)
 
 - The registered repositories are the page's sections (`owner/name`). At the start it only reads each repository's store: it runs no git and neither makes nor migrates a store. The sections with nothing waiting are counted on one line.
 - A repository is opened only when its section is pressed (git is read and the repository's `web.lock` taken). Up to 20 repositories are open at once; past that, the section used longest ago that is not in an approval under way is closed.
@@ -122,17 +118,15 @@ yugao web: ブラウザで開きました。登録した 12 のリポジトリ�
 The list can be narrowed by the lane agents put on approvals waiting ([cli.md](cli.md#--lane-the-lane-of-an-approval-waiting)).
 
 ```
-レーン prj-security で絞っています (2 件) ・ ほかに 3 件
-レーン [ prj-security  2 件 ▾ ]   [全部を見る]
+Narrowed to lane prj-security (2) · 3 others
+Lane [ prj-security  2 ▾ ]   [Show all]
 ```
 
-(The band says the list is narrowed to the lane prj-security, 2 shown, 3 others; the choice of the lane and "show all".)
-
-- When at least one item has a lane, the choice of the lane (`(全部)` all, each lane, `(レーンなし)` no lane, with their counts) is shown above the list. Choosing one changes the page's path to `/l/<lane>` (`/` for all). `(レーンなし)` narrows within the page only: reading the page again goes back to all.
+- When at least one item has a lane, the choice of the lane (`(all)`, each lane, `(no lane)`, with their counts) is shown above the list. Choosing one changes the page's path to `/l/<lane>` (`/` for all). `(no lane)` narrows within the page only: reading the page again goes back to all.
 - An item is narrowed by the lane it shows: the group's when it waits in an agent's group, else its change's. A group is narrowed by its own lane. The server returns everything; the page narrows.
-- While narrowed, a band shows the lane, how many are shown, how many are hidden ("ほかに N 件", N others) and "全部を見る" (show all). A repository's section left with none is folded to one line "(acme/web は、この絞りでは 0 件です)" (none in this narrowing).
+- While narrowed, a band shows the lane, how many are shown, how many are hidden ("N others") and "Show all". A repository's section left with none is folded to one line "(acme/web: none with this narrowing)".
 - Changing the lane lets go of the screens picked (checked) and drops the user verification under way. Only screens shown are approved.
-- While an approval is being sent (after the user verification, until the results come), the lane cannot be changed (its menu and "全部を見る" (see all) cannot be pressed).
+- While an approval is being sent (after the user verification, until the results come), the lane cannot be changed (its menu and "Show all" cannot be pressed).
 - The lane is shown on the rows, the group headings and the screen's heading. Opening a screen changes the path to its `/c/…`, and closing it goes back to the list it came from (`/l/<lane>` or `/`; `/` for a screen opened directly).
 - A lane is a mark nobody checked: it only narrows and shows. It has no effect on approving.
 
@@ -140,7 +134,7 @@ The list can be narrowed by the lane agents put on approvals waiting ([cli.md](c
 
 ```
 $ yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
-yugao web: 動いている yugao web で開きました
+yugao web: opened in the running yugao web
 
 $ yugao web open --print-url /c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ
 http://localhost:51234/c/acme%2Fapi/chg_01HZZZZZZZZZZZZZZZZZZZZZZZ?t=Q2x5...
@@ -156,7 +150,7 @@ held: another yugao web has that repository open; open it in that yugao web's pa
 - `--lane <lane>` (the root's flag) opens the list narrowed to that lane (`/l/<lane>`). It is not given with a place to open (exit code 2). `YUGAO_LANE` is not read. A `yugao web` started inside a repository is not asked (`not_registered`).
 - When a `yugao web` started outside a repository runs, it is asked (also when run inside a repository; a `yugao web` started inside one is not asked). When none runs, one is started in the background first (it too stops after 15 minutes with nothing done; its log is `$XDG_STATE_HOME/yugao/web.log`).
 - The browser is opened by the `yugao web` process (`open` / `xdg-open` of the environment of the user who started it). `web open` never gets the token.
-- An agent's link proposal (`link_pr`, [tui.md](tui.md#an-agents-link-proposal-b)) can be approved too. The PR is read again from GitHub when the list is made (only of this repository; in the cross-repository web, only of the section's registered GitHub name), and the page shows the PR's number and title, the branches, the head, the author, and who proposed it when. Nothing is sent to GitHub. Approved with the user verification, it is linked (signed) only when GitHub, read again just before, still has the PR you saw, and pulled in at once. If pulling in fails, the link stays and the result says 「結びました。取り込みに失敗しました: …」 ("linked; pulling in failed: ..."; pull it in again with `ctrl+r` on the TUI overview). It is listed whoever's turn it is. Discarding the proposal is done with `d` on the TUI's `B` screen.
+- An agent's link proposal (`link_pr`, [tui.md](tui.md#an-agents-link-proposal-b)) can be approved too. The PR is read again from GitHub when the list is made (only of this repository; in the cross-repository web, only of the section's registered GitHub name), and the page shows the PR's number and title, the branches, the head, the author, and who proposed it when. Nothing is sent to GitHub. Approved with the user verification, it is linked (signed) only when GitHub, read again just before, still has the PR you saw, and pulled in at once. If pulling in fails, the link stays and the result says "linked; the sync failed: …" (pull it in again with `ctrl+r` on the TUI overview). It is listed whoever's turn it is. Discarding the proposal is done with `d` on the TUI's `B` screen.
 - `--print-url` opens no browser and prints the URL as the only line of the standard output. Its token works once, for 60 seconds, on that path only.
 - On a refusal nothing is printed on the standard output and one line `<code>: <words>` on the standard error. The code does not change with the language (`bad_path`, `not_registered`, `no_change`, a section's state such as `held` or `older`, `busy`, `no_browser`, `disabled`, `no_passkey`, ...). Exit codes: 0 opened (printed), 2 refused, 1 otherwise (`busy`, `no_browser`, could not start one).
 - It talks to `yugao web` over `$XDG_RUNTIME_DIR/yugao/web.sock` and `$XDG_STATE_HOME/yugao/run/web.sock` (in a 0700 folder of the user's own, 0600, the peer's uid checked). At most 10 requests a minute (callers of the same user cannot be told apart, so they are counted together). Making a token does not count as using the server for its 15 minutes, but it does not stop within 90 seconds of one.

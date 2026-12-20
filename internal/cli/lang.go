@@ -9,7 +9,7 @@ import (
 const langAnnotation = "yugao.lang"
 
 // SetLang makes l the display language of root and of every command under it (cmd/yugao's
-// decideLang calls it once, before the commands run: openspec/changes/i18n/
+// decideLang calls it once, before the commands run: openspec/changes/archive/2026-12-20-i18n/
 // design-mechanism.md 2 章).
 func SetLang(root *cobra.Command, l i18n.Lang) {
 	if root.Annotations == nil {

@@ -5,7 +5,6 @@ package main
 import (
 	"bufio"
 	"context"
-	"errors"
 	"io"
 	"io/fs"
 	"os"
@@ -15,6 +14,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/safefile"
 	"github.com/amasok/yugao/internal/xdg"
 )
@@ -113,7 +113,7 @@ func openWebLog(dir string) (*os.File, error) {
 	p := filepath.Join(dir, webLogFile)
 	if fi, err := os.Lstat(p); err == nil {
 		if !fi.Mode().IsRegular() || !safefile.OwnedByMe(fi) {
-			return nil, errors.New("web.log is not a file of the user's own")
+			return nil, i18n.Errorf(tWebLogNotOwn)
 		}
 		if fi.Size() > maxWebLog {
 			if err := os.Remove(p); err != nil {
@@ -128,7 +128,7 @@ func openWebLog(dir string) (*os.File, error) {
 	fi, err := f.Stat()
 	if err != nil || !fi.Mode().IsRegular() || !safefile.OwnedByMe(fi) || fi.Mode().Perm()&0o077 != 0 {
 		f.Close()
-		return nil, errors.New("web.log is not a private file of the user's own")
+		return nil, i18n.Errorf(tWebLogNotPrivate)
 	}
 	return f, nil
 }

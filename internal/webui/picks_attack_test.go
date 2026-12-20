@@ -37,7 +37,7 @@ func TestPickFromElsewhereLeavesTheStalePageOut(t *testing.T) {
 	}
 	code, b, raw := f.beginAt(seen.Rev, id)
 	if code != http.StatusOK || b.Session != "" || b.Challenge != "" || len(b.Items) != 0 ||
-		len(b.Excluded) != 1 || b.Excluded[0].Message != msgPicked {
+		len(b.Excluded) != 1 || b.Excluded[0].Message != ja(msgPicked) {
 		t.Fatalf("begin at the stale rev = %d %s", code, raw)
 	}
 	// The page asking for a rev that does not exist yet (ahead) is no better.

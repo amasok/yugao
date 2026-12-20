@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
@@ -34,24 +35,7 @@ var webStarted = func(*webui.Server) {}
 func webCommand(e env.Env) *cobra.Command {
 	var printURL, serve bool
 	cmd := &cobra.Command{
-		Use:   "web [--print-url]",
-		Short: "Approve the confirmation screens in the browser, with Touch ID",
-		Long: `Open the confirmation screens in the browser, on a server of this computer only
-(http://localhost:<port>). Inside a repository, they are that repository's; outside
-one, every registered repository is a section, opened (git run, its web.lock taken)
-when you open it in the page. Choosing screens and approving them asks for the passkey
-registered with the TUI's W (Touch ID), once for screens of several repositories; what
-is approved is then sent to GitHub. It writes as user:web.
-
-It starts only when config.toml has [web_approval] enabled = true, a passkey is
-registered and the approval key passes its checks (outside a repository, it must also
-be outside every registered repository, and no other such yugao web may run): exit
-code 2 otherwise. It stops on ctrl+c, when nothing was done for 15 minutes, or (inside
-a repository) when another yugao migrated the repository's store. The URL holds a
-one-time token: it is printed only with --print-url (then the browser is not opened).
-
-Outside a repository, when such a yugao web runs already, it is opened (its URL printed
-with --print-url) instead. yugao web open opens one screen in it.`,
+		Use: "web [--print-url]",
 		Example: `  yugao web
   yugao web --print-url
   yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ`,
@@ -63,10 +47,11 @@ with --print-url) instead. yugao web open opens one screen in it.`,
 			return runWeb(cmd, e, printURL)
 		},
 	}
-	cmd.Flags().BoolVar(&printURL, "print-url", false, "print the URL (with its one-time token) instead of opening the browser")
+	hWeb.set(cmd)
+	cmd.Flags().BoolVar(&printURL, "print-url", false, hl(hWebPrintURL))
 	// --serve is web open's (design-open.md 4 章): the cross-repo web wherever it runs, no
 	// browser and no start's token, its start told on fd 3.
-	cmd.Flags().BoolVar(&serve, "serve", false, "run the cross-repo web in the background for yugao web open")
+	cmd.Flags().BoolVar(&serve, "serve", false, hl(hWebServe))
 	_ = cmd.Flags().MarkHidden("serve")
 	cmd.AddCommand(webOpenCommand(e))
 	return cmd
@@ -81,11 +66,10 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 		return refuseWeb(err)
 	}
 	if !cfg.WebApproval.Enabled {
-		msg := "ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください"
 		if cfg.WebApprovalRefused != "" {
-			msg += " (" + cfg.WebApprovalRefused + ")"
+			return refuseWeb(i18n.Errorf(tWebDisabledWhy, cfg.WebApprovalRefused))
 		}
-		return refuseWeb(errors.New(msg))
+		return refuseWeb(i18n.Errorf(tWebDisabled))
 	}
 	dir, err := os.Getwd()
 	if err != nil {
@@ -117,22 +101,23 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	}
 	defer srv.Close()
 	webStarted(srv)
+	l := cli.Lang(cmd)
 	if printURL {
 		fmt.Fprintln(cmd.OutOrStdout(), srv.URL())
-		fmt.Fprintln(errOut, "yugao web: この URL をブラウザで開いてください (15 分なにもしなければ止まります。ctrl+c で止める)")
+		fmt.Fprintln(errOut, tWebPrintURL.In(l))
 	} else if err := openLoopback(e, srv.URL()); err != nil {
-		noBrowser(errOut, err)
+		noBrowser(errOut, l, err)
 		return err
 	} else {
-		fmt.Fprintln(errOut, "yugao web: ブラウザで開きました (15 分なにもしなければ止まります。ctrl+c で止める)")
+		fmt.Fprintln(errOut, tWebOpened.In(l))
 	}
 	<-srv.Done()
-	fmt.Fprintln(errOut, "yugao web: 止まりました")
+	fmt.Fprintln(errOut, tWebStopped.In(l))
 	return nil
 }
 
-func noBrowser(w io.Writer, err error) {
-	fmt.Fprintln(w, "yugao web: ブラウザを開けません ("+err.Error()+")。yugao web --print-url で URL を出して開いてください")
+func noBrowser(w io.Writer, l i18n.Lang, err error) {
+	fmt.Fprintln(w, tWebNoBrowser.F(l, i18n.Message(l, err)))
 }
 
 // runCrossWeb is `yugao web` outside a repository (openspec/changes/archive/2026-12-15-web-anywhere design.md 2
@@ -159,31 +144,29 @@ func runCrossWeb(ctx context.Context, cmd *cobra.Command, e env.Env, printURL bo
 		// The socket of web open (design-open.md 2 章): the web runs on without it.
 		socks, err := webui.ServeSockets(ctx, cw.RunDirs(), srv)
 		if err != nil {
-			fmt.Fprintln(errOut, "yugao web: "+err.Error()+" (yugao web open は使えません)")
+			fmt.Fprintln(errOut, tWebNoSocket.F(cli.Lang(cmd), i18n.Message(cli.Lang(cmd), err)))
 		} else {
 			defer socks.Close()
 		}
 	}
 	webStarted(srv)
 	registered, waiting := crossCounts(ctx, cw)
+	l := cli.Lang(cmd)
 	if printURL {
 		fmt.Fprintln(cmd.OutOrStdout(), srv.URL())
-		fmt.Fprintf(errOut, "yugao web: この URL をブラウザで開いてください。登録した %d のリポジトリのうち、承認待ちは %d つです\n", registered, waiting)
-		fmt.Fprintln(errOut, crossStops)
+		fmt.Fprintln(errOut, tCrossPrintURL.F(l, registered, waiting))
+		fmt.Fprintln(errOut, tCrossStops.In(l))
 	} else if err := openLoopback(e, srv.URL()); err != nil {
-		noBrowser(errOut, err)
+		noBrowser(errOut, l, err)
 		return err
 	} else {
-		fmt.Fprintf(errOut, "yugao web: ブラウザで開きました。登録した %d のリポジトリのうち、承認待ちは %d つです\n", registered, waiting)
-		fmt.Fprintln(errOut, crossStops)
+		fmt.Fprintln(errOut, tCrossOpened.F(l, registered, waiting))
+		fmt.Fprintln(errOut, tCrossStops.In(l))
 	}
 	<-srv.Done()
-	fmt.Fprintln(errOut, "yugao web: 止まりました")
+	fmt.Fprintln(errOut, tWebStopped.In(l))
 	return nil
 }
-
-// crossStops is the start's second line.
-const crossStops = "           (15 分なにもしなければ止まります。ctrl+c で止める)"
 
 // crossCounts are how many repositories are registered and how many of them have
 // approvals waiting (stores read only).

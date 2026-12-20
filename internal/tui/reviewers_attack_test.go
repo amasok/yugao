@@ -10,6 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
@@ -380,7 +381,7 @@ func TestReviewerLineSafeAndNarrow(t *testing.T) {
 	for _, w := range []int{20, 40, 80, 120} {
 		for _, cur := range []bool{false, true} {
 			for _, canPick := range []bool{false, true} {
-				l := reviewerLine(evil+strings.Repeat("n", 200), readmodel.SourceAgent, true, true, canPick, evil+strings.Repeat("w", 200), cur, w)
+				l := reviewerLine(i18n.Ja, evil+strings.Repeat("n", 200), readmodel.SourceAgent, true, true, canPick, evil+strings.Repeat("w", 200), cur, w)
 				plain := ansi.Strip(l)
 				if got := ansi.StringWidth(plain); got > w {
 					t.Errorf("w=%d cur=%v pick=%v: %d cells", w, cur, canPick, got)
@@ -546,11 +547,11 @@ func TestSendReviewersNothingToSend(t *testing.T) {
 // The overview's progress names the people asked.
 func TestOpNameRequestReviews(t *testing.T) {
 	t.Parallel()
-	got := opName(readmodel.PublishOp{Kind: "request_reviews", Reviewers: []termsafe.Text{"alice", "octo/core"}}, 1, 1)
+	got := opName(i18n.Ja, readmodel.PublishOp{Kind: "request_reviews", Reviewers: []termsafe.Text{"alice", "octo/core"}}, 1, 1)
 	if got != "レビューの依頼 (alice, octo/core)" {
 		t.Errorf("got %q", got)
 	}
-	if got := opName(readmodel.PublishOp{Kind: "request_reviews"}, 1, 1); got != "レビューの依頼" {
+	if got := opName(i18n.Ja, readmodel.PublishOp{Kind: "request_reviews"}, 1, 1); got != "レビューの依頼" {
 		t.Errorf("got %q", got)
 	}
 }

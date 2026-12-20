@@ -29,75 +29,8 @@ type StatusOpener func(ctx context.Context, ask app.StatusAsk) (*app.Status, err
 func StatusCommand(open StatusOpener) *cobra.Command {
 	var asJSON, reviews, planned bool
 	var repo, author string
-	cmd := &cobra.Command{
-		Use:   "status",
-		Short: "Show the state of the changes and what is being sent (read only)",
-		Long: `Show the changes and the state of what is being sent to GitHub, one per line,
-for dashboards and shell prompts. It writes nothing: it does not create or migrate a
-store, does not query GitHub (without --reviews), and has no writer. Approving is done in the TUI (yugao).
-
-Inside a repository it shows that repository (mode "repo"); in a folder that is not a
-repository, every repository in the global registration (repos.toml, or folders.toml
-while repos.toml does not exist; mode "folder").
-
-The exit code is 0 when it could print, even when a repository could not be read (its
-status says so); 1 only when git fails; 2 when --repo or --author is refused (nothing
-is read).
-
---json prints {"schema_version": 1, "mode", "read_at", "note", "totals": {...},
-"repos": [{name, status, reason, version, bare, rows: [...], more, threads}]}.
-totals.needs_you counts the changes waiting for the user (user + held + failed). threads
-(a repository read only) counts the threads of its changes and of the other people's pull
-requests under review there by their state as the user sees them: {new, unreplied,
-waiting, fixed, resolved, others} (a thread may count in several); a repository with
-too many threads to count has no threads (not 0). Each row has repo,
-change_id, head, base, title, turn, state, round, pr_number, unresolved, awaiting,
-pr_state, checks and mark, among others. bare is true (omitted otherwise) when the
-registered repository is bare; status is "missing" when a registered GitHub repository
-has not been cloned locally yet. While schema_version stays 1, no key is removed or
-renamed and no meaning changes; keys may be added (ignore the ones you do not know).
-
---reviews adds the pull requests asked of you, the other people's open ones, and your
-open pull requests not yet linked to an unclosed yugao change of the repositories
-registered with a GitHub owner/name (only those: not the remote of .git/config; up to
-100 unique repositories per read outside a repository, the owners that come last cut
-so that a read takes at most 30 GitHub queries, with more_repos counting the rest). It only reads GitHub (gh auth token), at most once a minute for the same scope
-(the time and, for 24 hours when organization teams are refused, the entry point's time
-are kept in $XDG_STATE_HOME/yugao/others-read.json), and not while GitHub's limit is
-waited out; each GraphQL query also counts toward the hourly agent read limit in
-$XDG_STATE_HOME/yugao/agent-sync.json. With --json it is the key "reviews": {state
-(ok, wait, unavailable, failed), reason, retry_after_sec, read_at, external,
-viewer_teams_known, counts ({direct, team, none, mine}), mine: [{repo, number, title,
-head, base, draft, updated_at, worktree}], mine_notes: [{repo, kind (unconfirmed, fork,
-partial, failed), text}], prs: [...], more, more_repos, direct_note, team_note,
-direct_note_kind and team_note_kind (scopes, failed, or "" when the note is ""),
-direct_more, team_more, notes: [{repo, kind (unreadable, more, owner_cut), text}]}.
-Each row of prs has
-viewer_teams when the viewer's teams are known; mine has at most 100 PRs (excluding
-forks). Starting a review of your PR is done in the TUI with enter (or N). Titles,
-branches, logins and teams are other people's or external text (external: true). Without
---reviews, GitHub is not asked and nothing is written.
-
---planned adds the planned branches: the worktrees, under the place set with p in the
-cross-repo view (or yugao repos set-worktrees, in repos.toml or folders.toml), of the
-registered repositories whose branch has no yugao change yet. It reads only small files
-of the worktrees and the stores, runs no git and does not ask GitHub; inside a
-repository (or one of its worktrees) the repository's own, in a folder every registered
-one. With --reviews, a planned branch matching an unlinked PR in reviews.mine is moved
-into mine[].worktree. With --json it is the key "planned": {state (ok, unavailable),
-reason, rows: [{repo, branch, worktree}], more, notes: [{repo, excluded, no_branch,
-more, text}]}; worktree is relative to the repository. A review of one is started with
-yugao review start --head <branch>.
-
---repo <key|name> and --author <login|@me> filter what was read, as r and u of the
-cross-repo view do; GitHub is read as without them. --repo is a registration key
-(path or owner/name) or an unambiguous registered name, in a folder only (inside a
-repository it stops at once). --author @me keeps your changes, planned branches and
-your PRs (reviews.mine) only; --author <login> keeps that person's pull requests only
-(no change of yours and no repository's line). With --json the key "filter": {repo,
-author, before} is added; repos, totals, reviews (counts and more) and planned are then
-of what passes, before cutting to their bounds, and filter.before: {direct, team, none,
-mine} counts the reviews' rows read before filtering.`,
+	cmd := hStatus.set(&cobra.Command{
+		Use: "status",
 		Example: `  yugao status
   yugao status --json
   yugao status --reviews
@@ -125,12 +58,12 @@ mine} counts the reviews' rows read before filtering.`,
 			writeStatus(cmd, st)
 			return nil
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, "print the status as JSON (the same shape as the MCP tool get_status)")
-	cmd.Flags().BoolVar(&reviews, "reviews", false, "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
-	cmd.Flags().BoolVar(&planned, "planned", false, "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
-	cmd.Flags().StringVar(&repo, "repo", "", "show only the registered repository of this registration key or unambiguous name (in a folder only; read as without it)")
-	cmd.Flags().StringVar(&author, "author", "", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hfStatusJSON))
+	cmd.Flags().BoolVar(&reviews, "reviews", false, hl(hfStatusReviews))
+	cmd.Flags().BoolVar(&planned, "planned", false, hl(hfStatusPlanned))
+	cmd.Flags().StringVar(&repo, "repo", "", hl(hfStatusRepo))
+	cmd.Flags().StringVar(&author, "author", "", hl(hfStatusAuthor))
 	return cmd
 }
 
@@ -180,16 +113,6 @@ func writeFilter(w io.Writer, l i18n.Lang, st readmodel.Status) {
 	fmt.Fprintln(w)
 }
 
-// markText is how a row's mark is shown (as the cross-repo view shows it).
-var markText = map[string]string{
-	readmodel.MarkFailed:   "✗ 失敗",
-	readmodel.MarkHeld:     "⏸ 保留",
-	readmodel.MarkSending:  "⇡ 送り出し中",
-	readmodel.MarkUser:     "● あなたの番",
-	readmodel.MarkAgent:    "◆ エージェント",
-	readmodel.MarkPRClosed: "✗ PR 閉じた",
-}
-
 // writeStatus writes st as short lines (design.md 5 章), its reviews after them.
 func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	w := out(cmd)
@@ -200,7 +123,7 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 		writeMinePRs(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
 	}
 	if st.Planned != nil {
-		writePlanned(w, *st.Planned)
+		writePlanned(w, l, *st.Planned)
 	}
 	if st.Reviews != nil {
 		writeReviews(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
@@ -290,24 +213,24 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 		for _, row := range r.Rows {
 			var notes []string
 			if row.Awaiting > 0 {
-				notes = append(notes, fmt.Sprintf("返事がまだ %d", row.Awaiting))
+				notes = append(notes, tRowAwaiting.F(l, row.Awaiting))
 			}
 			if row.Unresolved > 0 {
-				notes = append(notes, fmt.Sprintf("未解決 %d", row.Unresolved))
+				notes = append(notes, tRowUnresolved.F(l, row.Unresolved))
 			}
-			mark := markText[row.Mark]
-			if mark == "" {
-				mark = "?"
+			mark := "?"
+			if t, ok := markTexts[row.Mark]; ok {
+				mark = t.In(l)
 			}
 			fmt.Fprintf(w, "%s%s%s  %s  %s", prefix, bareTag, mark, oneLine(row.Head), oneLine(row.Title))
 			if len(notes) > 0 {
-				fmt.Fprint(w, "  "+strings.Join(notes, "・"))
+				fmt.Fprint(w, "  "+strings.Join(notes, tListSep.In(l)))
 			}
 			fmt.Fprintln(w)
 			lines++
 		}
 		if r.More > 0 {
-			fmt.Fprintf(w, "%s%sほか %d 件\n", prefix, bareTag, r.More)
+			fmt.Fprintln(w, prefix+bareTag+tRowMore.F(l, r.More))
 			lines++
 		}
 	}
@@ -316,8 +239,8 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 		return
 	}
 	t := st.Totals
-	fmt.Fprintf(w, "\nあなたの番・保留・失敗 %d 件 (エージェント %d・送り出し中 %d)。承認は yugao (TUI) で開きます\n",
-		t.NeedsYou, t.Agent, t.Sending)
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, tStatusTotals.F(l, t.NeedsYou, t.Agent, t.Sending))
 }
 
 // writePlanned writes the planned branches p after the changes
@@ -325,13 +248,13 @@ func writeChanges(w io.Writer, l i18n.Lang, st readmodel.Status) {
 // "api  add-cache  .worktrees/add-cache" a row, and each repository's counts. The
 // repository's column is written in a repository too (its registered name), as the line
 // of a folder reads.
-func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
+func writePlanned(w io.Writer, l i18n.Lang, p readmodel.StatusPlanned) {
 	fmt.Fprintln(w)
 	if p.State != readmodel.PlannedOK {
-		fmt.Fprintln(w, "PR 予定: "+oneLine(p.Reason))
+		fmt.Fprintln(w, tPlannedNotRead.F(l, oneLine(p.Reason)))
 		return
 	}
-	fmt.Fprintln(w, "PR 予定 (worktree・yugao の変更なし)")
+	fmt.Fprintln(w, tPlannedHead.In(l))
 	repoWidth, branchWidth := 0, 0
 	for _, r := range p.Rows {
 		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(r.Repo)))
@@ -345,13 +268,13 @@ func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
 		fmt.Fprintln(w, "  "+repo(r.Repo)+pad(oneLine(r.Branch), branchWidth)+"  "+oneLine(r.Worktree))
 	}
 	if len(p.Rows) == 0 {
-		fmt.Fprintln(w, "  PR 予定のブランチはありません")
+		fmt.Fprintln(w, tPlannedNone.In(l))
 	}
 	if p.More > 0 {
-		fmt.Fprintf(w, "  ほか %d 件\n", p.More)
+		fmt.Fprintln(w, "  "+tRowMore.F(l, p.More))
 	}
 	for _, n := range p.Notes {
-		if s := plannedNote(n); s != "" {
+		if s := plannedNote(l, n); s != "" {
 			fmt.Fprintln(w, "  "+repo(n.Repo)+s)
 		}
 	}
@@ -359,28 +282,31 @@ func writePlanned(w io.Writer, p readmodel.StatusPlanned) {
 
 // plannedNote is a repository's note of the planned branches: why it was not read, or
 // what of it is not a row ("" nothing).
-func plannedNote(n readmodel.PlannedNote) string {
+func plannedNote(l i18n.Lang, n readmodel.PlannedNote) string {
 	if n.Text != "" {
 		return oneLine(n.Text)
 	}
 	var s []string
 	if n.Excluded > 0 {
-		s = append(s, fmt.Sprintf("対象外 %d", n.Excluded))
+		s = append(s, tPlannedExcl.F(l, n.Excluded))
 	}
 	if n.NoBranch > 0 {
-		s = append(s, fmt.Sprintf("ブランチなし %d", n.NoBranch))
+		s = append(s, tPlannedNoBr.F(l, n.NoBranch))
 	}
 	if n.More > 0 {
-		s = append(s, fmt.Sprintf("ほか %d 件", n.More))
+		s = append(s, tRowMore.F(l, n.More))
 	}
-	return strings.Join(s, "・")
+	return strings.Join(s, tListSep.In(l))
 }
 
 // reviewSections are the sections of the reviews, as the cross-repo view's three.
-var reviewSections = []struct{ ask, title string }{
-	{"direct", "あなたに依頼"},
-	{"team", "チームに依頼"},
-	{"none", "指定なし・見るだけ"},
+var reviewSections = []struct {
+	ask   string
+	title i18n.Text
+}{
+	{"direct", tReviewsDirect},
+	{"team", tReviewsTeam},
+	{"none", tReviewsNone},
 }
 
 // maxTeamSubheadings is the most team subheadings shown in one reading
@@ -394,14 +320,14 @@ const maxTeamSubheadings = 50
 func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bool) {
 	fmt.Fprintln(w)
 	if r.State != readmodel.ReviewsOK {
-		line := "レビューを頼まれた PR: " + oneLine(r.Reason)
+		line := tReviewsNotRead.F(l, oneLine(r.Reason))
 		if r.State == readmodel.ReviewsWait && r.RetryAfterSec > 0 {
-			line += fmt.Sprintf(" (%d 秒後に読めます)", r.RetryAfterSec)
+			line += tReviewsRetry.F(l, r.RetryAfterSec)
 		}
 		fmt.Fprintln(w, line)
 		return
 	}
-	fmt.Fprintf(w, "レビューを頼まれた PR (%s に読みました)\n", r.ReadAt.Local().Format("15:04"))
+	fmt.Fprintln(w, tReviewsHead.F(l, r.ReadAt.Local().Format("15:04")))
 	repoWidth, numWidth, titleWidth := 0, 0, 0
 	for _, p := range r.PRs {
 		repoWidth = max(repoWidth, ansi.StringWidth(oneLine(p.Repo)))
@@ -414,30 +340,30 @@ func writeReviews(w io.Writer, l i18n.Lang, r readmodel.StatusReviews, folder bo
 	more := map[string]int{"direct": r.DirectMore, "team": r.TeamMore}
 	for _, sec := range reviewSections {
 		if sec.ask == "team" {
-			writeTeamReviews(w, l, sec.title, r.PRs, folder, repoWidth, numWidth, titleWidth)
+			writeTeamReviews(w, l, sec.title.In(l), r.PRs, folder, repoWidth, numWidth, titleWidth)
 			if more[sec.ask] > 0 {
-				fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+				fmt.Fprintln(w, tReviewsOver.F(l, more[sec.ask]))
 			}
 			continue
 		}
-		fmt.Fprintln(w, sec.title)
+		fmt.Fprintln(w, sec.title.In(l))
 		n := 0
 		for _, p := range r.PRs {
 			if p.Ask != sec.ask {
 				continue
 			}
 			n++
-			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "  ", reviewNotes(p, true, nil))
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "  ", reviewNotes(l, p, true, nil))
 		}
 		if n == 0 {
-			fmt.Fprintln(w, "  なし")
+			fmt.Fprintln(w, tReviewsEmpty.In(l))
 		}
 		if more[sec.ask] > 0 {
-			fmt.Fprintf(w, "  ほか %d 件 (検索の件数を超えました)\n", more[sec.ask])
+			fmt.Fprintln(w, tReviewsOver.F(l, more[sec.ask]))
 		}
 	}
 	if r.More > 0 {
-		fmt.Fprintf(w, "  ほか %d 件\n", r.More)
+		fmt.Fprintln(w, "  "+tRowMore.F(l, r.More))
 	}
 	if r.MoreRepos > 0 {
 		fmt.Fprintln(w, tStatusMoreRepos.N(l, r.MoreRepos, r.MoreRepos))
@@ -470,7 +396,7 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 	}
 	if len(teamPRs) == 0 {
 		fmt.Fprintln(w, title)
-		fmt.Fprintln(w, "  なし")
+		fmt.Fprintln(w, tReviewsEmpty.In(l))
 		return
 	}
 	if unknownOwner {
@@ -543,13 +469,13 @@ func writeTeamReviews(w io.Writer, l i18n.Lang, title string, prs []readmodel.Re
 		}
 		fmt.Fprintf(w, "  %s\n", oneLine(t))
 		for _, row := range rows {
-			writeReviewRow(w, row.pr, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(row.pr, false, row.others))
+			writeReviewRow(w, row.pr, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(l, row.pr, false, row.others))
 		}
 	}
 	if len(unknownTeam) > 0 {
 		fmt.Fprintf(w, "  %s\n", tReviewTeamUnknown.In(l))
 		for _, p := range unknownTeam {
-			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(p, false, nil))
+			writeReviewRow(w, p, folder, repoWidth, numWidth, titleWidth, "    ", reviewNotes(l, p, false, nil))
 		}
 	}
 }
@@ -583,15 +509,15 @@ func writeReviewRow(w io.Writer, p readmodel.ReviewPR, folder bool, repoWidth, n
 
 // reviewNotes are what is said after a row: the change reviewing it, its teams or other
 // viewer teams (+slug).
-func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) string {
+func reviewNotes(l i18n.Lang, p readmodel.ReviewPR, includeTeams bool, extraTeams []string) string {
 	var notes []string
 	if p.Draft {
-		notes = append(notes, "下書き")
+		notes = append(notes, tReviewDraft.In(l))
 	}
 	if p.ReviewingChange != "" {
-		s := "▸ レビュー中"
+		s := tReviewing.In(l)
 		if p.Answered > 0 {
-			s += fmt.Sprintf("・返事あり %d", p.Answered)
+			s += tReviewAnswered.F(l, p.Answered)
 		}
 		notes = append(notes, s)
 	}
@@ -606,7 +532,7 @@ func reviewNotes(p readmodel.ReviewPR, includeTeams bool, extraTeams []string) s
 		notes = append(notes, strings.Join(extraTeams, " "))
 	}
 	if p.TeamUnsure {
-		notes = append(notes, "チーム?")
+		notes = append(notes, tReviewTeamQ.In(l))
 	}
 	return strings.Join(notes, "  ")
 }

@@ -1,5 +1,6 @@
 # Screenshots of the TUI for the README and the docs (docs/images/tui-*.png). Run it through
 # scripts/demodata/screenshot.sh, which makes the made-up repository and sets the variables.
+# screenshot-en.tape is the same in English: keep the two in step.
 #
 # Each screenshot is taken while the screen is shown, with a pause before and after it:
 # vhs saves the frame a little after the Screenshot line, so hiding right away would save
@@ -19,8 +20,10 @@ Type `clear; cd "$YUGAO_DEMO_REPO" && yugao`
 Enter
 Sleep 2s
 
-# The list: feat/due-date handed back by the agent (the top), fix/empty-title on the
-# agent's turn, docs/usage just started.
+# The dashboard's local changes (3): feat/due-date handed back by the agent (the top),
+# fix/empty-title on the agent's turn, docs/usage just started.
+Type "3"
+Sleep 1s
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-list.png"
@@ -29,14 +32,14 @@ Hide
 
 # The overview of feat/due-date: the agent's summary, the fix commit and the threads.
 Enter
-Sleep 1s
+Sleep 1.5s
 Show
 Sleep 500ms
 Screenshot "docs/images/tui-overview.png"
 Sleep 500ms
 Hide
 
-# The whole diff opens on main.go: a comment on byDue(tasks), the fourth line down.
+# The diff's tab opens on main.go: a comment on byDue(tasks), the fourth line down.
 Type "d"
 Sleep 1s
 Type "jjjj"
@@ -62,11 +65,9 @@ Screenshot "docs/images/tui-diff.png"
 Sleep 500ms
 Hide
 
-# The thread the agent fixed, with its fix commit.
-Type "q"
-Sleep 500ms
-Type "t"
-Sleep 500ms
+# The thread the agent fixed, with its fix commit (the comments' tab, then enter).
+Type "2"
+Sleep 800ms
 Enter
 Sleep 1s
 Show
@@ -74,12 +75,12 @@ Sleep 500ms
 Screenshot "docs/images/tui-thread.png"
 Sleep 500ms
 Hide
-Type "q"
-Sleep 300ms
-Type "q"
+Escape
 Sleep 500ms
 
-# Handing the draft to the agent (s), before y.
+# Handing the draft to the agent (s on the overview), before y.
+Type "1"
+Sleep 800ms
 Type "s"
 Sleep 1s
 Show
@@ -89,6 +90,4 @@ Sleep 500ms
 Hide
 Escape
 Sleep 300ms
-Type "q"
-Sleep 300ms
-Type "q"
+Ctrl+C
