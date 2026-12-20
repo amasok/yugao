@@ -373,7 +373,7 @@ func (c *CrossModel) reposHeader(w int) string {
 	case c.others == nil:
 		parts = append(parts, tReposGHUnread.In(c.lang))
 	}
-	right := strings.Join(parts, " ・ ")
+	right := strings.Join(parts, tSep.In(c.lang))
 	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
 	}

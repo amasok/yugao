@@ -422,7 +422,7 @@ func (m *Model) editLine(w int) string {
 	if e.AuthorKind == "user" {
 		who += "、あなたの案。エージェントは直せません"
 	}
-	if a := ago(m.opt.Now(), e.UpdatedAt); a != "" {
+	if a := ago(m.lang, m.opt.Now(), e.UpdatedAt); a != "" {
 		who += "、" + a
 	}
 	s := " ✎ 書き換えの案があります (" + who + ")"

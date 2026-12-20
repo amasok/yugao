@@ -124,12 +124,12 @@ func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time)
 	}
 	l := c.lang
 	line := func(s string) string { return " " + cut(s, w-1) }
-	head := tDashReqAsked.F(l, ago(now, q.CreatedAt), reqKindWord(l, q.Kind)) + " ・ " + reqStateWord(l, q.State)
+	head := tDashReqAsked.F(l, ago(l, now, q.CreatedAt), reqKindWord(l, q.Kind)) + tSep.In(l) + reqStateWord(l, q.State)
 	if q.Threads > 0 {
-		head += " ・ " + tDashReqThreads.F(l, q.Threads)
+		head += tSep.In(l) + tDashReqThreads.F(l, q.Threads)
 	}
 	if q.Waiting > 0 {
-		head += " ・ " + tDashReqWaiting.F(l, q.Waiting)
+		head += tSep.In(l) + tDashReqWaiting.F(l, q.Waiting)
 	}
 	out := []string{line(head)}
 	if q.Note != "" {

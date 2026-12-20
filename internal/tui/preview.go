@@ -10,6 +10,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -26,8 +27,6 @@ const (
 	markChanged = "~" // the block has an added line next to a removed one
 	markNear    = " " // only context lines of a hunk overlap the block
 )
-
-const noLineComment = "差分と重ならないブロックには行のコメントを付けられません。全体のコメントは C"
 
 // previewView is the preview screen (a view, an mdView and an underView, view.go): its
 // file and place. The Model keeps the open change's one (Model.pview), so that p opens it
@@ -145,16 +144,16 @@ func (m *Model) openPreview() tea.Cmd {
 	switch {
 	case m.inRange():
 		// The preview's marks are the whole change's hunks.
-		m.setStatus("プレビューは範囲が全体のときだけです (R で切り替え)")
+		m.setStatus(tPrevWholeOnly.In(m.lang))
 		return nil
 	case !isMarkdown(f.Path):
-		m.setStatus("Markdown のファイル (.md・.markdown) のときだけプレビューできます")
+		m.setStatus(tPrevMarkdownOnly.In(m.lang))
 		return nil
 	case f.Status == "deleted":
-		m.setStatus("消したファイルはプレビューできません")
+		m.setStatus(tPrevDeleted.In(m.lang))
 		return nil
 	case f.PathAltered:
-		m.setStatus("このファイル名はプレビューできません")
+		m.setStatus(tPrevBadName.In(m.lang))
 		return nil
 	}
 	line := 0
@@ -204,14 +203,14 @@ func (m *Model) loadPreview() tea.Cmd {
 	}
 }
 
-func previewErr(err error) string {
+func previewErr(l i18n.Lang, err error) string {
 	switch {
 	case errors.Is(err, app.ErrFileTooLarge), errors.Is(err, mdrender.ErrTooLarge):
-		return "大きいのでプレビューしません (1 MiB・5,000 ブロックまで)"
+		return tPrevTooLarge.In(l)
 	case errors.Is(err, mdrender.ErrTooDeep):
-		return "入れ子が深すぎるのでプレビューしません"
+		return tPrevTooDeep.In(l)
 	}
-	return "ファイルを読めません: " + termsafe.ErrorText(err).String()
+	return tPrevReadErr.F(l, termsafe.String(i18n.Message(l, err)))
 }
 
 // gotPreview keeps a read file.
@@ -222,7 +221,7 @@ func (m *Model) gotPreview(msg previewMsg) tea.Cmd {
 	}
 	p.loading, p.built = false, ""
 	if msg.err != nil {
-		p.doc, p.headOID, p.err = nil, "", previewErr(msg.err)
+		p.doc, p.headOID, p.err = nil, "", previewErr(m.lang, msg.err)
 		return nil
 	}
 	// Read again (the head moved): stay on the block at the same line, not the same number.
@@ -486,18 +485,18 @@ func (p *previewView) build(m *Model) {
 		}
 	}
 	addRun := func(i int) {
-		rows = append(rows, prow{kind: prDeleted, block: -1, text: strings.Repeat(gl().Rule, 3) + " 消えた " + itoa(runs[i].n) + " 行 (差分で見る: p) " + strings.Repeat(gl().Rule, 3)})
+		rows = append(rows, prow{kind: prDeleted, block: -1, text: strings.Repeat(gl().Rule, 3) + " " + tPrevGone.F(m.lang, runs[i].n) + " " + strings.Repeat(gl().Rule, 3)})
 		for _, th := range underRun[i] {
 			add(threadRows(m.lang, th, false, w))
 		}
 	}
 	if m.diff != nil && p.headOID != m.diff.HeadOID {
-		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: own("差分を読み直しています…")})
+		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: tPrevRereading.In(m.lang)})
 	}
 	if m.previewFile() == nil {
-		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: "このファイルは今の差分にありません (コメントは付けられません)"})
+		rows = append(rows, prow{kind: prInfo, block: -1, warn: true, text: tPrevNotInDiff.In(m.lang)})
 	}
-	for _, g := range [][]row{groupRows(m.lang, "outdated のスレッド", outdated, w), groupRows(m.lang, "差分の中にない行のスレッド", lost, w)} {
+	for _, g := range [][]row{groupRows(m.lang, tGroupOutdated, outdated, w), groupRows(m.lang, tGroupLost, lost, w)} {
 		for _, r := range g {
 			k := prThread
 			if r.kind != rowThread {
@@ -507,7 +506,7 @@ func (p *previewView) build(m *Model) {
 		}
 	}
 	if len(blocks) == 0 {
-		rows = append(rows, prow{kind: prInfo, block: -1, text: "空のファイルです"})
+		rows = append(rows, prow{kind: prInfo, block: -1, text: tPrevEmpty.In(m.lang)})
 	}
 	ri := 0
 	for ri < len(runs) && (len(blocks) == 0 || runs[ri].after < blocks[0].StartLine) {
@@ -561,23 +560,21 @@ func (p *previewView) cursorRows() (lo, hi int) {
 	return lo, hi
 }
 
-func (*previewView) keys(*Model) string {
-	return "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"
-}
+func (*previewView) keys(m *Model) string { return tPrevKeys.In(m.lang) }
 
 func (*previewView) help(m *Model) []string { return helpOf(m, tPreviewHelp) }
 
 // title is the change's branches, and the file with the head it was read at.
 func (p *previewView) title(m *Model) string {
 	if p.path == "" {
-		return "プレビュー"
+		return tPrevTitle.In(m.lang)
 	}
 	w := max(m.width, 20)
 	head := ""
 	if m.ov != nil {
 		head = oneLine(m.ov.Head) + own(" → ") + oneLine(m.ov.Base)
 	}
-	right := oneLine(p.path) + "  プレビュー"
+	right := oneLine(p.path) + "  " + tPrevTitle.In(m.lang)
 	if p.headOID != "" {
 		right += " (head " + shortOID(p.headOID) + ")"
 	}
@@ -591,7 +588,7 @@ func (p *previewView) lines(m *Model, w, room int) []string {
 	case p.err != "":
 		return []string{" " + p.err}
 	case p.doc == nil:
-		return []string{own(" 読み込み中…")}
+		return []string{tListLoading.In(m.lang)}
 	}
 	return p.body(m, w, room)
 }
@@ -755,7 +752,7 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 				return nil
 			}
 		}
-		m.setStatus("この先にスレッドはありません")
+		m.setStatus(tDiffNoMoreThreads.In(m.lang))
 	case "enter":
 		if p.thread != "" {
 			return m.openThread(p.thread)
@@ -765,7 +762,7 @@ func (p *previewView) key(m *Model, s string) tea.Cmd {
 				return m.openThread(r.thread)
 			}
 		}
-		m.setStatus("このブロックにスレッドはありません")
+		m.setStatus(tPrevNoThread.In(m.lang))
 	case "c":
 		return p.openComment(m)
 	}
@@ -809,35 +806,35 @@ func (p *previewView) backToDiff(m *Model) {
 // that overlap a hunk of the whole diff (ADR 0107).
 func (p *previewView) openComment(m *Model) tea.Cmd {
 	if m.ov == nil || m.ov.State != "open" {
-		m.setStatus("この変更は開いていないので、コメントできません")
+		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
 	if p.doc == nil {
-		m.setStatus("プレビューを読み込み中です")
+		m.setStatus(tPrevLoading.In(m.lang))
 		return nil
 	}
 	if m.diff == nil || m.diff.HeadOID != m.ov.HeadOID || p.headOID != m.diff.HeadOID {
-		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
+		m.setStatus(tPrevWait.In(m.lang))
 		return nil
 	}
 	p.build(m)
 	if p.thread != "" || p.block >= len(p.marks) {
-		m.setStatus("ブロックの上で c を押してください (全体のコメントは C)")
+		m.setStatus(tPrevCOnBlock.In(m.lang))
 		return nil
 	}
 	if p.pathAltered {
-		m.setStatus("このファイル名にはコメントを付けられません")
+		m.setStatus(tDiffNoCommentName.In(m.lang))
 		return nil
 	}
 	bm := p.marks[p.block]
 	if bm.line == 0 {
-		m.setStatus(noLineComment)
+		m.setStatus(tPrevNoLineComment.In(m.lang))
 		return nil
 	}
-	where := itoa(bm.line) + " 行"
+	title := tPrevPutLine.F(m.lang, oneLine(p.path), bm.line)
 	if bm.start != bm.line {
-		where = itoa(bm.start) + "〜" + itoa(bm.line) + " 行"
+		title = tPrevPutLines.F(m.lang, oneLine(p.path), bm.start, bm.line)
 	}
-	return m.openInput(inputState{kind: inLine, title: oneLine(p.path) + " の " + where + " (RIGHT) に付けます",
+	return m.openInput(inputState{kind: inLine, title: title,
 		target: app.CommentInput{Change: m.ov.ID, Path: p.path.String(), Side: "RIGHT", StartLine: bm.start, Line: bm.line, HeadOID: m.diff.HeadOID}})
 }

@@ -493,6 +493,8 @@ var serialTests = map[string]map[string]string{
 		"TestCrossRegistryEnglish":                          "i18n.SetDefaultForTests: the cross-repo view in English",
 		"TestCrossRegistryAttackMissingAndBareEnterNoStore": "i18n.SetDefaultForTests: the cross-repo view in both languages",
 		"TestModelKeepsItsLang":                             "i18n.SetDefaultForTests: a model does not follow the default",
+		"TestEnglishReadingScreens":                         "i18n.SetDefaultForTests: the reading screens in English",
+		"TestEnglishCrossScreens":                           "i18n.SetDefaultForTests: the cross-repo view in English",
 		// The glyphs in use are the process's (one terminal, #208).
 		"TestASCIIGlyphsMainScreens":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsCut":                  "useASCIIGlyphs: the process's set of glyphs",

@@ -461,7 +461,7 @@ func (m *Model) navHintOf(brief bool) string {
 	}
 	switch {
 	case back != "" && fwd != "":
-		return back + " ・ " + fwd
+		return back + tSep.In(m.lang) + fwd
 	case back != "":
 		return back
 	}

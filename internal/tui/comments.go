@@ -527,7 +527,7 @@ func markCols(th readmodel.Thread) string {
 // threadPlace is where a thread is, as its row says it.
 func threadPlace(m *Model, th readmodel.Thread) string {
 	if th.Anchor != nil {
-		return where(th)
+		return where(m.lang, th)
 	}
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
 		return "conversation"
@@ -559,7 +559,7 @@ func (c *commentsTab) row(m *Model, th readmodel.Thread, w int) string {
 		s += fit(threadWho(m, th), 26) + " "
 	}
 	if last != nil {
-		s += fit(ago(m.opt.Now(), commentTime(*last)), 9) + " " + tComCount.N(m.lang, len(th.Comments), len(th.Comments))
+		s += fit(ago(m.lang, m.opt.Now(), commentTime(*last)), 9) + " " + tComCount.N(m.lang, len(th.Comments), len(th.Comments))
 	} else if ghDraft(th) != nil {
 		s += fit("", 9) + " ✎"
 	}
@@ -572,7 +572,7 @@ func (c *commentsTab) tallRow(m *Model, th readmodel.Thread, w int) []string {
 	head := cut(" "+markCols(th)+"  "+threadPlace(m, th), w-1)
 	var when, count string
 	if last := lastWord(th); last != nil {
-		when = ago(m.opt.Now(), commentTime(*last))
+		when = ago(m.lang, m.opt.Now(), commentTime(*last))
 		count = tComCount.N(m.lang, len(th.Comments), len(th.Comments))
 	} else if ghDraft(th) != nil {
 		count = "✎"
@@ -608,7 +608,7 @@ func (c *commentsTab) sideLines(m *Model, th *readmodel.Thread, w int) []string 
 	if th == nil {
 		return out
 	}
-	out = append(out, cut("  "+where(*th)+" ・ "+tComCount.N(m.lang, len(th.Comments), len(th.Comments)), w-1))
+	out = append(out, cut("  "+where(m.lang, *th)+tSep.In(m.lang)+tComCount.N(m.lang, len(th.Comments), len(th.Comments)), w-1))
 	var marks []string
 	for _, mk := range review.StatusMarks {
 		if hasMark(*th, mk) {

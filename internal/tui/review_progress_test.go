@@ -5,6 +5,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -39,10 +40,10 @@ func TestThreadListSideAndAnswered(t *testing.T) {
 		Anchor: &readmodel.Anchor{Path: "calc/calc.go", Side: "LEFT", StartLine: 7, Line: 7}}
 	right := readmodel.Thread{ID: "th_right", State: "open",
 		Anchor: &readmodel.Anchor{Path: "calc/calc.go", Side: "RIGHT", StartLine: 27, Line: 29}}
-	if got := where(left); got != "calc.go:7 (LEFT)" {
+	if got := where(i18n.Ja, left); got != "calc.go:7 (LEFT)" {
 		t.Errorf("where(left) = %q", got)
 	}
-	if got := where(right); got != "calc.go:27-29" {
+	if got := where(i18n.Ja, right); got != "calc.go:27-29" {
 		t.Errorf("where(right) = %q", got)
 	}
 	answered := right

@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -241,14 +242,14 @@ func pageMove(cursor, n, room int, key string) int {
 // keys are the list's keys; while typing the filter, the ones that work there.
 func (l *listView) keys(m *Model) string {
 	if l.filtering {
-		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
+		return tListFilterKeys.In(m.lang)
 	}
-	keys := "enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+	keys := tListKeys.In(m.lang)
 	if m.opt.Sync != nil {
-		keys = "enter 開く  N PR から始める  O ほかの人の PR  r 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる"
+		keys = tListKeysSync.In(m.lang)
 	}
 	if m.opt.Crumb != "" {
-		keys = "esc 横断に戻る  " + keys
+		keys = tListKeysBack.F(m.lang, keys)
 	}
 	return keys
 }
@@ -268,12 +269,12 @@ func (*listView) title(m *Model) string {
 			agent++
 		}
 	}
-	title := "yugao " + gl().Rule + " レビュー"
+	title := "yugao " + gl().Rule + " " + tListTitle.In(m.lang)
 	if repo != "" {
 		title += " (" + repo + ")"
 	}
 	w := max(m.width, 20)
-	return spread(title, "あなたの番 "+itoa(user)+" ・ エージェントの番 "+itoa(agent), w-1)
+	return spread(title, tListTurns.F(m.lang, user, agent), w-1)
 }
 
 // lines are the filter, a word when there is no row, and the rows around the cursor.
@@ -289,11 +290,11 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	}
 	switch {
 	case !m.boardOK:
-		body = append(body, own(" 読み込み中…"))
+		body = append(body, tListLoading.In(m.lang))
 	case len(rows) == 0 && len(m.board) == 0:
-		body = append(body, " このリポジトリにはレビューがありません。エージェントが yugao review start (MCP の start_review) で始めます")
+		body = append(body, tListEmpty.In(m.lang))
 	case len(rows) == 0:
-		body = append(body, " 絞り込みに合う変更がありません")
+		body = append(body, tListNoMatch.In(m.lang))
 	}
 	room -= len(body)
 	now := m.opt.Now()
@@ -301,7 +302,7 @@ func (l *listView) lines(m *Model, w, room int) []string {
 	var items itemLines
 	for _, r := range rows {
 		if tall {
-			items.add(l.tallLines(r, now, w)...)
+			items.add(l.tallLines(m.lang, r, now, w)...)
 		} else {
 			items.add(l.line(m, r, now, w))
 		}
@@ -322,11 +323,11 @@ type listCols struct {
 // tallLines is row r on 2 lines (#206): the turn and the title, then dim, under the
 // title, the author, the branch, the counts and when. The row of the closed changes takes
 // 1 line.
-func (l *listView) tallLines(r listRow, now time.Time, w int) []string {
+func (l *listView) tallLines(lang i18n.Lang, r listRow, now time.Time, w int) []string {
 	if r.item == nil {
-		return []string{l.closedLine(r)}
+		return []string{l.closedLine(lang, r)}
 	}
-	k := l.cols(r, now)
+	k := l.cols(lang, r, now)
 	title := k.title
 	var meta []string
 	if k.author != "" {
@@ -347,20 +348,20 @@ func (l *listView) tallLines(r listRow, now time.Time, w int) []string {
 }
 
 // closedLine is the row of the closed changes.
-func (l *listView) closedLine(r listRow) string {
+func (l *listView) closedLine(lang i18n.Lang, r listRow) string {
 	mark := "▸"
 	if l.showClosed {
 		mark = "▾"
 	}
-	return "  " + stDim.Render(mark+" 閉じた ("+itoa(r.closed)+")  enter で開く / 畳む")
+	return "  " + stDim.Render(mark+" "+tListClosedRow.F(lang, r.closed))
 }
 
 // line is one row: "  ● あなたの番    feat/x → main    ラウンド 2  未解決 3  下書き 2   5 分前".
 func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 	if r.item == nil {
-		return l.closedLine(r)
+		return l.closedLine(m.lang, r)
 	}
-	k := l.cols(r, now)
+	k := l.cols(m.lang, r, now)
 	who, branch := k.who, k.branch
 	if k.author != "" {
 		// ○ PR #34 octocat  Fix parser  (another person's: its author's words, shown only)
@@ -376,34 +377,34 @@ func (l *listView) line(m *Model, r listRow, now time.Time, w int) string {
 }
 
 // cols are the parts of row r (not the closed changes' row).
-func (l *listView) cols(r listRow, now time.Time) listCols {
+func (l *listView) cols(lang i18n.Lang, r listRow, now time.Time) listCols {
 	var k listCols
 	it := r.item
 	var who, when string
 	switch group(*it) {
 	case 0:
-		who, when = gl().New+" あなたの番", ago(now, it.UpdatedAt)
+		who, when = gl().New+" "+tListYourTurn.In(lang), ago(lang, now, it.UpdatedAt)
 	case 1:
-		who = gl().Agent + " エージェント"
+		who = gl().Agent + " " + tListAgent.In(lang)
 		if !it.HandedOffAt.IsZero() {
-			when = ago(now, it.HandedOffAt) + "に渡した"
+			when = tHandedOffAgo.F(lang, ago(lang, now, it.HandedOffAt))
 		}
 	case 2:
-		who, when = "✗ PR 閉じた", ago(now, it.UpdatedAt)
+		who, when = "✗ "+tListPRClosed.In(lang), ago(lang, now, it.UpdatedAt)
 	default:
-		who, when = "✕ 閉じた", ago(now, it.UpdatedAt)
+		who, when = "✕ "+tListClosed.In(lang), ago(lang, now, it.UpdatedAt)
 		if it.GH != nil && it.GH.State == "MERGED" {
-			who = "✓ merge 済み"
+			who = "✓ " + tListMerged.In(lang)
 		}
 	}
-	counts := "ラウンド " + itoa(it.Round) + "  未解決 " + itoa(it.Unresolved)
+	counts := tListRound.F(lang, it.Round) + "  " + tListUnresolved.F(lang, it.Unresolved)
 	if it.Drafts > 0 {
-		counts += "  下書き " + itoa(it.Drafts)
+		counts += "  " + tListDrafts.F(lang, it.Drafts)
 	}
 	if it.PRNumber > 0 && (it.State == "published" || it.GH != nil) {
 		counts = listGH(*it)
 		if it.Drafts > 0 {
-			counts += "  下書き " + itoa(it.Drafts)
+			counts += "  " + tListDrafts.F(lang, it.Drafts)
 		}
 	}
 	branch := oneLine(it.Head) + " " + gl().RightArrow + " " + oneLine(it.Base)
@@ -415,18 +416,18 @@ func (l *listView) cols(r listRow, now time.Time) listCols {
 		}
 		who = gl().Other + " PR #" + itoa(it.PRNumber)
 		k.author = author
-		counts = "未解決 " + itoa(it.Unresolved)
+		counts = tListUnresolved.F(lang, it.Unresolved)
 		if it.GH != nil && it.GH.Awaiting > 0 {
 			// Someone answered the viewer's threads (design-review.md 4.1).
-			counts += "  返事あり " + itoa(it.GH.Awaiting)
+			counts += "  " + tListAnswered.F(lang, it.GH.Awaiting)
 		}
 		if it.Drafts > 0 {
-			counts += "  下書き " + itoa(it.Drafts)
+			counts += "  " + tListDrafts.F(lang, it.Drafts)
 		}
 		if it.GH != nil && it.GH.FetchNeeded {
-			counts += "  新しい push"
+			counts += "  " + tListNewPush.In(lang)
 		}
-		when = ago(now, it.UpdatedAt)
+		when = ago(lang, now, it.UpdatedAt)
 	}
 	k.who, k.branch, k.counts, k.when, k.title = who, branch, counts, when, oneLine(it.Title)
 	return k

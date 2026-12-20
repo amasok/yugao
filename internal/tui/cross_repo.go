@@ -16,7 +16,7 @@ import (
 func (c *CrossModel) enterState(key string, cr *readmodel.CrossRepo) tea.Cmd {
 	name := c.repoLabel(key, "")
 	if cr == nil {
-		c.setStatus(name + " を読んでいます")
+		c.setStatus(tCrossReading.F(c.lang, name))
 		return nil
 	}
 	switch cr.Status {
@@ -30,9 +30,9 @@ func (c *CrossModel) enterState(key string, cr *readmodel.CrossRepo) tea.Cmd {
 			c.askNoData(key, name)
 			return nil
 		}
-		c.setStatus(name + " にはまだ yugao のレビューがありません (エージェントが yugao review start で始めます)")
+		c.setStatus(tCrossNoReviews.F(c.lang, name))
 	case readmodel.CrossNewer:
-		c.status, c.isErr = name+" は新しい yugao のデータです。新しい yugao で開いてください", true
+		c.status, c.isErr = tCrossNewer.F(c.lang, name), true
 	case readmodel.CrossOlder:
 		return c.migPeek(key)
 	default:

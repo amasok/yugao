@@ -289,10 +289,10 @@ func (c *CrossModel) askPlanned(it crossItem) tea.Cmd {
 	cr, ok := c.repos[it.repo]
 	switch {
 	case !ok:
-		c.setStatus(name + " を読んでいます")
+		c.setStatus(tCrossReading.F(c.lang, name))
 		return nil
 	case cr.Status == readmodel.CrossOlder:
-		c.status, c.isErr = name+" は古い yugao のデータです。先に enter で移してください", true
+		c.status, c.isErr = tPlanOlder.F(c.lang, name), true
 		return nil
 	case cr.Status != readmodel.CrossOK && cr.Status != readmodel.CrossNoData:
 		c.status, c.isErr = name+": "+cr.Reason.String(), true
@@ -307,7 +307,7 @@ func (c *CrossModel) planAskKey(s string) tea.Cmd {
 	a := c.planAsk
 	c.planAsk = nil
 	if s != "y" && s != "Y" {
-		c.setStatus("やめました")
+		c.setStatus(tCancelled.In(c.lang))
 		return nil
 	}
 	row := a.row
@@ -320,17 +320,17 @@ func (c *CrossModel) renderPlanAsk() string {
 	name := c.repoLabel(a.repo, "")
 	branch := oneLine(a.row.Branch)
 	body := []string{
-		" " + name + " の " + branch + " のレビューを始めますか",
+		tPlanAsk.F(c.lang, name, branch),
 		"",
 		"   head  " + fit(branch, 30) + " (" + oneLine(a.row.Worktree) + ")",
-		"   base  " + fit("リポジトリの既定のブランチ", 30) + " (始めるときに git で決めます)",
-		"   題    " + fit(branch, 30) + " (PR を出す確かめの画面で直せます)",
+		"   base  " + fit(tPlanBaseDefault.In(c.lang), 30) + tPlanBaseNote.In(c.lang),
+		tPlanTitleLabel.In(c.lang) + fit(branch, 30) + tPlanTitleNote.In(c.lang),
 	}
 	if a.create {
-		body = append(body, "", stWarn.Render(" "+name+" に yugao のデータを作ります (.git/yugao)"))
+		body = append(body, "", stWarn.Render(tPlanCreate.F(c.lang, name)))
 	}
-	body = append(body, "", stDim.Render(" worktree の中のファイルには触りません。GitHub には問い合わせません。"))
-	return c.frame(c.header(max(c.width, 20)), body, "y で始めて "+name+" の画面に入る ・ n やめる")
+	body = append(body, "", stDim.Render(tPlanNoTouch.In(c.lang)))
+	return c.frame(c.header(max(c.width, 20)), body, tPlanKeys.F(c.lang, name))
 }
 
 // askPlace is p (design.md 4.3): the entry of the place when there is none, else whether
@@ -348,8 +348,8 @@ func (c *CrossModel) askPlace() tea.Cmd {
 		return nil
 	}
 	cur := c.reg.Worktrees
-	c.confirm = &confirmState{text: "PR 予定を出さないようにしますか (worktree には触りません) y/n ・ e で場所を変える",
-		yes: func() tea.Cmd { return c.writePlace("", "PR 予定を出さないようにしました") },
+	c.confirm = &confirmState{text: tPlaceAskOff.In(c.lang),
+		yes: func() tea.Cmd { return c.writePlace("", tPlaceOff.In(c.lang)) },
 		keys: map[string]func() tea.Cmd{"e": func() tea.Cmd {
 			c.place = &placeInput{text: cur}
 			return nil
@@ -373,18 +373,18 @@ func (c *CrossModel) placeKey(k tea.KeyPressMsg) tea.Cmd {
 	switch k.String() {
 	case "esc":
 		c.place = nil
-		c.setStatus("やめました")
+		c.setStatus(tCancelled.In(c.lang))
 	case "enter":
 		dir := strings.TrimSpace(p.text)
 		if p.key != "" {
 			return c.placeEnter(p)
 		}
 		if dir == "" {
-			c.status, c.isErr = "場所を入れてください (P で出さないようにできます)", true
+			c.status, c.isErr = tPlaceEmpty.In(c.lang), true
 			return nil
 		}
 		c.place = nil
-		return c.writePlace(dir, "PR 予定の場所を "+termsafe.Visible(dir)+" にしました")
+		return c.writePlace(dir, tPlaceSet.F(c.lang, termsafe.Visible(dir)))
 	case "backspace":
 		if r := []rune(p.text); len(r) > 0 {
 			p.text = string(r[:len(r)-1])
@@ -426,14 +426,14 @@ func (c *CrossModel) renderPlace() string {
 		return c.frame(c.header(max(c.width, 20)), body, tRepoPlaceKeys.In(c.lang))
 	}
 	body := []string{
-		" PR 予定の場所: worktree を置くフォルダ (登録したリポジトリの中の相対パス)",
+		tPlannedPlaceTitle.In(c.lang),
 		"",
 		"   > " + c.place.text + caretBar(),
 		"",
-		" このフォルダ (" + c.folderName() + ") の登録したリポジトリすべてに使います。",
-		" 設定 (" + termsafe.Visible(termsafe.String(c.opt.ConfigFile)) + ") に保存し、リポジトリと worktree には何も書きません。",
+		tPlaceAll.F(c.lang, c.folderName()),
+		tPlaceSaved.F(c.lang, termsafe.Visible(termsafe.String(c.opt.ConfigFile))),
 	}
-	return c.frame(c.header(max(c.width, 20)), body, "enter 保存  esc やめる")
+	return c.frame(c.header(max(c.width, 20)), body, tPlannedPlaceKeys.In(c.lang))
 }
 
 // startPlanned starts the review of the planned branch head in the screen gone into
@@ -444,7 +444,7 @@ func (m *Model) startPlanned(head termsafe.Text) tea.Cmd {
 	if rv == nil {
 		return nil
 	}
-	m.setStatus(oneLine(head) + own(" のレビューを始めています…"))
+	m.setStatus(tPlanStarting.F(m.lang, oneLine(head)))
 	return m.track(func() tea.Msg {
 		c, err := rv.StartReview(m.ctx, me, app.StartInput{Head: head.String(), Title: head.String()})
 		return plannedStartedMsg{head: head, id: string(c.ID), err: err}
@@ -455,12 +455,12 @@ func (m *Model) gotPlannedStarted(msg plannedStartedMsg) tea.Cmd {
 	var ex *app.ExistsError
 	switch {
 	case errors.As(msg.err, &ex):
-		m.setStatus(oneLine(msg.head) + " は既に始めています")
+		m.setStatus(tPlanExists.F(m.lang, oneLine(msg.head)))
 		return tea.Batch(m.loadBoard(), m.open(ex.ID))
 	case msg.err != nil:
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	m.setStatus(oneLine(msg.head) + " のレビューを始めました")
+	m.setStatus(tPlanStarted.F(m.lang, oneLine(msg.head)))
 	return tea.Batch(m.loadBoard(), m.open(msg.id))
 }

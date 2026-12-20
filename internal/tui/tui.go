@@ -216,7 +216,7 @@ type Model struct {
 // errNoBrowser is a page opened without a way to open it (Options.OpenURL and
 // WebKeysOptions.OpenURL not given): the TUI reads no environment to find a browser
 // itself (openspec/changes/archive/2026-12-14-test-env design.md 2 章).
-var errNoBrowser = errors.New("ブラウザを開く手段が渡されていません")
+var errNoBrowser = i18n.Errorf(tNoBrowser)
 
 func noBrowser(string) error { return errNoBrowser }
 
@@ -444,7 +444,7 @@ func (m *Model) setErr(err error) {
 	case errors.Is(err, review.ErrLinkHeadLinked):
 		m.status, m.isErr = tErrLinkHeadLinked.In(m.lang), true
 	default:
-		m.status, m.isErr = termsafe.ErrorText(err).String(), true
+		m.status, m.isErr = termsafe.String(i18n.Message(m.lang, err)), true
 	}
 }
 
@@ -744,10 +744,11 @@ func (m *Model) gotBoard(items []readmodel.BoardItem) {
 			if m.tookBack[it.ID] {
 				delete(m.tookBack, it.ID)
 			} else {
-				m.banner = "エージェントがレビューを頼みました (ラウンド " + itoa(it.Round) + own(") ─ ") + oneLine(it.Head)
+				m.banner = tBannerAsked.F(m.lang, it.Round, oneLine(it.Head))
 				// The hand-off the status told of is over; anything else it says (an
 				// error, another change's news) stays.
-				if !m.isErr && m.status == handedOff {
+				// (the same text in the model's one language: never another's)
+				if !m.isErr && m.status == tHandedOff.In(m.lang) {
 					m.status = ""
 				}
 			}
@@ -826,7 +827,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 				return m.send()
 			}
 			if !m.isErr { // (a warning of the read stays)
-				m.setStatus(own("取り込んでいます…"))
+				m.setStatus(tPulling.In(m.lang))
 			}
 			return tea.Batch(m.send(), m.syncChange(id, true))
 		})
@@ -863,7 +864,7 @@ func (m *Model) confirmKey(s string) tea.Cmd {
 	if s == "y" || s == "Y" {
 		return c.yes()
 	}
-	m.setStatus("やめました")
+	m.setStatus(tCancelled.In(m.lang))
 	return nil
 }
 

@@ -7,6 +7,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -60,8 +61,8 @@ func TestTheirsLostLineDraftMarkedNotReached(t *testing.T) {
 	if got := firstLine(th); got != "消えた本文" {
 		t.Errorf("firstLine = %q", got)
 	}
-	if threadMark(th) != "!" || stateWord(th) != "(届いていません)" {
-		t.Errorf("mark %q, state %q", threadMark(th), stateWord(th))
+	if threadMark(th) != "!" || stateWord(i18n.Ja, th) != "(届いていません)" {
+		t.Errorf("mark %q, state %q", threadMark(th), stateWord(i18n.Ja, th))
 	}
 	if s := rowsText(threadRows(0, th, true, 100)); !strings.Contains(s, "届いていません") || strings.Contains(s, "未送信") {
 		t.Errorf("folded row %q", s)

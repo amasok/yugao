@@ -64,7 +64,7 @@ func (tv *threadView) title(m *Model) string {
 func (tv *threadView) lines(m *Model, w, room int) []string {
 	th := m.findThread(tv.thread)
 	if th == nil {
-		return []string{" このスレッドはもうありません"}
+		return []string{tThreadGone.In(m.lang)}
 	}
 	tv.sel = max(min(tv.sel, commentCount(*th)-1), 0)
 	out, spans := m.threadBody(*th, w, tv.sel)
@@ -96,24 +96,25 @@ func (tv *threadView) under(m *Model, w, room int) []string {
 }
 
 func (m *Model) threadKeys(th *readmodel.Thread) string {
+	l := m.lang
 	if th == nil {
-		return "q 戻る"
+		return tKeyBack.In(l)
 	}
-	s := "r 返信"
+	s := tThKeyReply.In(l)
 	if hasDraft(*th) {
-		s += "  e 下書きを直す  D 下書きを消す"
+		s += "  " + tThKeyDrafts.In(l)
 	}
 	switch {
 	case onlyDrafts(*th):
 	case th.State == "resolved":
-		s += "  x 開き直す"
+		s += "  " + tThKeyReopen.In(l)
 	default:
-		s += "  x 解決"
+		s += "  " + tThKeyResolve.In(l)
 	}
 	if len(th.FixCommits) > 0 {
-		s += "  F 修正コミットの差分"
+		s += "  " + tThKeyFixes.In(l)
 	}
-	return s + "  m 整形 / 生  j/k スクロール  " + tThreadCommentKeys.In(m.lang) + "  " + m.askKey() + "  q 戻る"
+	return s + "  " + tThKeyScroll.In(l) + "  " + tThreadCommentKeys.In(l) + "  " + m.askKey() + "  " + tKeyBack.In(l)
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.
@@ -199,7 +200,7 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 		out = append(out, " "+l)
 	}
 	for _, fc := range th.FixCommits {
-		out = append(out, cut(" "+fixLine(fc)+" ("+fc.Source+")", w-1))
+		out = append(out, cut(" "+fixLine(m.lang, fc)+" ("+fc.Source+")", w-1))
 	}
 	return out, spans
 }
@@ -211,24 +212,29 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 		if a.Line != a.StartLine {
 			s += "-" + itoa(a.Line)
 		}
-		s += " (" + a.Side + ")  元: " + shortOID(a.CommitOID)
+		s += " (" + a.Side + ")  " + tThFrom.F(m.lang, shortOID(a.CommitOID))
 		switch {
 		case a.Outdated || a.Current == nil:
-			s += "  今: outdated"
+			s += "  " + tThNowOutdated.In(m.lang)
 		default:
-			s += "  今: "
+			at := ""
 			if m.ov != nil {
-				s += shortOID(m.ov.HeadOID) + " の "
+				at = shortOID(m.ov.HeadOID)
 			}
+			p := ""
 			if a.Current.Path != a.Path {
-				s += oneLine(a.Current.Path) + " "
+				p = oneLine(a.Current.Path) + " "
 			}
-			s += itoa(a.Current.Line) + " 行"
+			if at != "" {
+				s += "  " + tThNowAt.F(m.lang, at, p, a.Current.Line)
+			} else {
+				s += "  " + tThNow.F(m.lang, p, a.Current.Line)
+			}
 		}
 	} else {
-		s += "全体のコメント"
+		s += tThWhole.In(m.lang)
 	}
-	return spread(s, threadState(th), max(m.width, 20)-1)
+	return spread(s, threadState(m.lang, th), max(m.width, 20)-1)
 }
 
 // myDraft is the user's last draft in th.
@@ -282,24 +288,24 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 	case "F":
 		return m.showFixes(id, true)
 	case "r":
-		return m.openInput(inputState{kind: inReply, thread: id, title: "返信 (" + short(id) + ")"})
+		return m.openInput(inputState{kind: inReply, thread: id, title: tThReplyTitle.F(m.lang, short(id))})
 	case "e":
 		d := myDraft(*th)
 		if d == nil {
-			m.setStatus("直せる下書きがありません")
+			m.setStatus(tThNoDraftEdit.In(m.lang))
 			return nil
 		}
-		return m.openInput(inputState{kind: inEdit, comment: d.ID, title: "下書きを直す (" + short(id) + ")", initial: d.Body.String()})
+		return m.openInput(inputState{kind: inEdit, comment: d.ID, title: tThEditTitle.F(m.lang, short(id)), initial: d.Body.String()})
 	case "D":
 		d := myDraft(*th)
 		if d == nil {
-			m.setStatus("消せる下書きがありません")
+			m.setStatus(tThNoDraftDelete.In(m.lang))
 			return nil
 		}
 		cm := d.ID
-		m.ask("下書きを消します。よろしいですか (y/N)", func() tea.Cmd {
+		m.ask(tThAskDelete.In(m.lang), func() tea.Cmd {
 			var gone bool
-			return m.write("下書きを消しました", func(ctx context.Context) error {
+			return m.write(tThDeleted.In(m.lang), func(ctx context.Context) error {
 				var err error
 				gone, err = m.opt.Review.DeleteDraft(ctx, me, cm)
 				return err
@@ -311,16 +317,16 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		})
 	case "x":
 		if onlyDrafts(*th) {
-			m.setStatus("下書きだけのスレッドは、渡してから解決できます")
+			m.setStatus(tComNoDraftHere.In(m.lang))
 			return nil
 		}
 		if th.State == "resolved" {
-			return m.write("開き直しました", func(ctx context.Context) error {
+			return m.write(tThReopened.In(m.lang), func(ctx context.Context) error {
 				_, err := m.opt.Review.Reopen(ctx, me, id)
 				return err
 			}, nil)
 		}
-		return m.write("解決にしました", func(ctx context.Context) error {
+		return m.write(tThResolved.In(m.lang), func(ctx context.Context) error {
 			_, err := m.opt.Review.Resolve(ctx, me, id)
 			return err
 		}, nil)

@@ -83,11 +83,11 @@ func TestPickSpaceChoosesWhileFiltering(t *testing.T) {
 func TestPickKeysWhileFiltering(t *testing.T) {
 	t.Parallel()
 	c := newPickModel("web")
-	if k := c.pick.pickKeys(); !strings.Contains(k, "enter 登録する") {
+	if k := c.pick.pickKeys(c.lang); !strings.Contains(k, "enter 登録する") {
 		t.Errorf("keys = %q", k)
 	}
 	c.pickKey(keyMsg("/"))
-	k := c.pick.pickKeys()
+	k := c.pick.pickKeys(c.lang)
 	for _, want := range []string{"space 選ぶ", "↑/↓ 動く", "enter 絞り込みを決める", "esc 絞り込みを消す"} {
 		if !strings.Contains(k, want) {
 			t.Errorf("keys while filtering = %q, want %q", k, want)

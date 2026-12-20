@@ -146,7 +146,7 @@ func threadHead(l i18n.Lang, th readmodel.Thread) string {
 	if s := statusMarks(th); s != "" {
 		parts = append(parts, s)
 	}
-	return strings.Join(append(parts, threadState(th)), " ")
+	return strings.Join(append(parts, threadState(l, th)), " ")
 }
 
 // treeShown reports whether the file tree is beside the diff of w cells: always from a
