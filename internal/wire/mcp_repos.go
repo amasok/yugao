@@ -407,6 +407,9 @@ func (m *MCPRepos) bareWorktree(ctx context.Context, e workspace.Entry, f worksp
 	if noPlace {
 		return "", ErrRepoNoPlace
 	}
+	if m.noDirs != nil {
+		return "", ErrRepoUnavailable
+	}
 	w, err := m.registry.Worktrees(e.Path, e.Worktrees)
 	if err != nil {
 		m.logOpen(e.GitHub, err)
@@ -803,6 +806,9 @@ func (b allowedBook) Load() (workspace.Entries, error) {
 }
 
 func (b allowedBook) load() (workspace.Entries, error) {
+	if b.m.noDirs != nil {
+		return workspace.Entries{}, b.m.noDirs
+	}
 	a := b.m.Allowed(context.Background())
 	es, err := b.m.registry.Load()
 	if err != nil {
@@ -836,6 +842,9 @@ func (allowedBook) SetWorktrees(string) error                       { return err
 func (allowedBook) SetRepoWorktrees(string, workspace.Places) error { return errReadOnlyBook }
 
 func (b allowedBook) Worktrees(path string, places workspace.Places) (workspace.Worktrees, error) {
+	if b.m.noDirs != nil {
+		return workspace.Worktrees{}, b.m.noDirs
+	}
 	return b.m.registry.Worktrees(path, places)
 }
 

@@ -70,6 +70,8 @@ func (r *Repo) checkedStore(ctx context.Context, base, head string) (gitDir stri
 		return gitDir, onceFunc(func() { _ = os.RemoveAll(gitDir) }), nil
 	}
 	sweepOnceIn(root)
+	// The copies an earlier version left in the temporary folder, for a while.
+	sweepOnceIn(os.TempDir())
 	key := storeKey{common: r.common, base: base, head: head}
 	if gitDir, done, ok := checkedStores.get(key); ok {
 		return gitDir, done, nil
