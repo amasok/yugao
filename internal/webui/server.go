@@ -52,7 +52,7 @@ const (
 // Options are what the server runs on.
 type Options struct {
 	// Lang is the display language of `yugao web`'s process, decided once by cmd/yugao's
-	// decideLang (openspec/changes/i18n/design.md 4.5). The zero value is Japanese.
+	// decideLang (openspec/changes/archive/2026-12-20-i18n/design.md 4.5). The zero value is Japanese.
 	Lang i18n.Lang
 	// Publish makes, binds and approves the screens of the `yugao web` of one repository.
 	// Give it only a non-nil *app.Publish: a nil one put in it is not nil (#147). Unset

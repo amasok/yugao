@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The writing screens in English (#46 stages 9 and 11, openspec/changes/i18n tasks 9.2 and
+// The writing screens in English (#46 stages 9 and 11, openspec/changes/archive/2026-12-20-i18n tasks 9.2 and
 // 11.2): no Japanese at 80x24 and 120x40, and no line wider than the screen.
 
 // enPubPV is a confirmation screen to publish a pull request of ASCII data, with what

@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The descriptions of the tools' arguments (openspec/changes/i18n/design.md 4.2), in both
+// The descriptions of the tools' arguments (openspec/changes/archive/2026-12-20-i18n/design.md 4.2), in both
 // languages. A field's jsonschema tag is the key of its text here, never the text itself:
 // describeSchema puts the text in the server's language when the tool is added. The keys
 // are the arguments' names, with a suffix where one name means different things in

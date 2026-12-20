@@ -4,7 +4,7 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The texts of app's common errors and reads (Issue #46): errors are pairs, written by
 // whoever shows them (i18n.Message); what goes into a read model's field is written in
-// i18n.Default() (openspec/changes/i18n/design.md 4.3).
+// i18n.Default() (openspec/changes/archive/2026-12-20-i18n/design.md 4.3).
 var (
 	// app.go
 	tChangeNotFound  = i18n.New("変更が見つかりません", "change not found")

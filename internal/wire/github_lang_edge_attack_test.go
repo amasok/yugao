@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// Independent attack tests for stage 7 of #46 (openspec/changes/i18n/design-github.md):
+// Independent attack tests for stage 7 of #46 (openspec/changes/archive/2026-12-20-i18n/design-github.md):
 // legacy payloads without task_link/lang, publish with reviewers, pending-mode respond
 // (with lost-answer collation), re-approval without task_link, malicious lang values in DB
 // and approval show, MaxFixLinks + existing heading in draft, and concurrent Send under -race.

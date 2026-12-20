@@ -1,6 +1,6 @@
 package archtest
 
-// Checks of the English documents (Issue #46, openspec/changes/i18n/tasks.md stage 17.3):
+// Checks of the English documents (Issue #46, openspec/changes/archive/2026-12-20-i18n/tasks.md stage 17.3):
 // docs/en/*.md and README.md quote the screens in English, so they have no Japanese but the
 // data examples below; and the key table of docs/en/tui.md carries the words of the TUI's
 // key list (helpLines in internal/tui/render.go) as they are shown in English.

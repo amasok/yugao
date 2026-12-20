@@ -2,7 +2,7 @@ package app
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of asking an agent (ask.go, Issue #46, openspec/changes/i18n/design.md 4.6): the
+// The texts of asking an agent (ask.go, Issue #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.6): the
 // headings of the text handed over follow the language AskText is given, so that the
 // answer comes in it too. The question and the material are data.
 var (

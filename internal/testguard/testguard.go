@@ -117,7 +117,7 @@ func Setup() error {
 		return err
 	}
 	// The display language is Japanese, whatever the machine's (CI's LANG) says: the root
-	// decides it from the environment (openspec/changes/i18n/design.md 7 章). A test that
+	// decides it from the environment (openspec/changes/archive/2026-12-20-i18n/design.md 7 章). A test that
 	// wants English sets YUGAO_LANG itself; the processes it starts inherit that (an
 	// inherited directory above does not set it again).
 	if err := os.Setenv(LangVar, "ja"); err != nil {

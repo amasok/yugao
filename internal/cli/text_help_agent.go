@@ -3,7 +3,7 @@ package cli
 import "github.com/amasok/yugao/internal/i18n"
 
 // The help of yugao agent (the conversation and the requests) and yugao draft (agent.go,
-// requests.go; Issue #46, openspec/changes/i18n/design.md 4.7).
+// requests.go; Issue #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.7).
 var (
 	hAgentShort = i18n.New("変更の会話でユーザーと話す (GitHub には送らない)", "Talk with the user in the change's conversation (never sent to GitHub)")
 	hAgentLong  = i18n.New(`変更の、ユーザーとの会話です: ユーザーとエージェントが言ったことを、言った順に持ちます。

@@ -3,7 +3,7 @@ package cli
 import "github.com/amasok/yugao/internal/i18n"
 
 // The help of yugao thread and its commands, and of yugao diff (thread.go; Issue #46,
-// openspec/changes/i18n/design.md 4.7).
+// openspec/changes/archive/2026-12-20-i18n/design.md 4.7).
 var (
 	hThreadShort = i18n.New("変更のスレッド (レビューのコメント) を読む・書く", "Read and write the threads (review comments) of a change")
 	hThreadLong  = i18n.New(`スレッドは、変更へのレビューのコメントです: 差分の行か、変更の全体に付きます。状態は

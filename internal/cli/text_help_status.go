@@ -4,7 +4,7 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The help of the commands that only read: yugao status, approval (show, list, and group,
 // which writes a group only), events (status.go, approval.go, approval_group.go,
-// events.go; Issue #46, openspec/changes/i18n/design.md 4.7).
+// events.go; Issue #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.7).
 var (
 	hStatusShort = i18n.New("変更と送り出しの状態を出す (読むだけ)", "Show the state of the changes and what is being sent (read only)")
 	hStatusLong  = i18n.New(`変更と、GitHub に送っているものの状態を 1 行に 1 つずつ出します (ダッシュボードとシェルの

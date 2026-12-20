@@ -3,7 +3,7 @@ package cli
 import "github.com/amasok/yugao/internal/i18n"
 
 // The texts the review, thread, wait and ask commands print and their errors (Issue #46,
-// openspec/changes/i18n/tasks.md 段 12): written in the command's language (Lang(cmd)),
+// openspec/changes/archive/2026-12-20-i18n/tasks.md 段 12): written in the command's language (Lang(cmd)),
 // errors in the language of whoever shows them (i18n.Message).
 var (
 	// cli.go

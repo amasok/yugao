@@ -7,7 +7,7 @@ import (
 
 // cobra's own words (the usage's headings, -h and --version, help and completion) are
 // put in Japanese when the language is Japanese, and left as cobra writes them in English
-// (Issue #46, openspec/changes/i18n/design.md 4.7). cobra's errors on arguments (unknown
+// (Issue #46, openspec/changes/archive/2026-12-20-i18n/design.md 4.7). cobra's errors on arguments (unknown
 // flag, ...) stay in English.
 
 // localizeCobra puts cobra's words of root and all its commands in l. It is called once

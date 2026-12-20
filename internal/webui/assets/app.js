@@ -7,7 +7,7 @@
 
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
-  // The page's words, a pair for each (openspec/changes/i18n/design.md 4.5): the server's
+  // The page's words, a pair for each (openspec/changes/archive/2026-12-20-i18n/design.md 4.5): the server's
   // language (the first JSON's lang) picks one. A word is drawn by textContent only; {0},
   // {1}... take the values (data, never read as words). The Go test reads these tables:
   // one entry a line, the same keys in both, no Japanese in en.

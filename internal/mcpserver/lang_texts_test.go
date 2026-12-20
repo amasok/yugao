@@ -17,7 +17,7 @@ import (
 )
 
 // The texts a client sees are in the language the server was started in
-// (openspec/changes/i18n/design.md 4.2, tasks.md 14.2): in English, the instructions, the
+// (openspec/changes/archive/2026-12-20-i18n/design.md 4.2, tasks.md 14.2): in English, the instructions, the
 // title, the tools' descriptions and their arguments' schemas, the prompt and the results
 // have no Japanese; in Japanese they are as before (testdata/names_off.golden.json's ja
 // parts, testdata/repos_off.golden.json); the names of the tools, of the prompt's

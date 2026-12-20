@@ -2,7 +2,7 @@ package mcpserver
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The descriptions of the tools (openspec/changes/i18n/design.md 4.2), in both languages:
+// The descriptions of the tools (openspec/changes/archive/2026-12-20-i18n/design.md 4.2), in both languages:
 // made in the server's language when the tools are added. A description that ends with
 // %s takes tTrustNote (trusted), the note said by every tool that returns comments or
 // diffs. The texts are made with F: a literal % is written %%.

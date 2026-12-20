@@ -4,7 +4,7 @@ import "github.com/amasok/yugao/internal/i18n"
 
 // The errors of sending, the words of "what changed since the approval", the headings of
 // bodies sent to GitHub and the reasons kept with an operation, in both languages (Issue
-// #46, openspec/changes/i18n/design-github.md).
+// #46, openspec/changes/archive/2026-12-20-i18n/design-github.md).
 var (
 	// outbox.go
 	tBadSignature = i18n.New("承認の署名が合いません (この PC で承認されたものではありません)。確認の画面で承認し直してください",

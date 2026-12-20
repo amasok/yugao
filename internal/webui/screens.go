@@ -78,7 +78,7 @@ type screenJSON struct {
 
 type screensJSON struct {
 	// Lang is the server's language ("ja" or "en"): the page picks its words by it
-	// (openspec/changes/i18n/design.md 4.5).
+	// (openspec/changes/archive/2026-12-20-i18n/design.md 4.5).
 	Lang        string        `json:"lang"`
 	ReadAt      time.Time     `json:"read_at"`
 	Repo        string        `json:"repo"`

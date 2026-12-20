@@ -66,7 +66,7 @@ type AskRange struct {
 type AskInput struct {
 	Target   AskTarget
 	Question string
-	// Lang is the language of the text's headings (openspec/changes/i18n/design.md 4.6):
+	// Lang is the language of the text's headings (openspec/changes/archive/2026-12-20-i18n/design.md 4.6):
 	// the entry point's, so that the answer comes in it too.
 	Lang i18n.Lang
 }
@@ -118,7 +118,7 @@ func (q *Query) askNonce() (string, error) {
 // AskText is the text that asks in.Question about in.Target, as viewer may read it: the
 // TUI (user:tui) reads everything, the CLI (agent:cli) only what has been handed to the
 // agents (a thread none of whose comments it may read is not found).
-// The headings are in in.Lang (openspec/changes/i18n/design.md 4.6).
+// The headings are in in.Lang (openspec/changes/archive/2026-12-20-i18n/design.md 4.6).
 func (q *Query) AskText(ctx context.Context, viewer actor.Actor, in AskInput) (string, error) {
 	question, err := AskQuestion(in.Question)
 	if err != nil {

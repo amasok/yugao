@@ -3,7 +3,7 @@ package cli
 import "github.com/amasok/yugao/internal/i18n"
 
 // The help of yugao repos and yugao openspec (repos.go, openspec.go; Issue #46,
-// openspec/changes/i18n/design.md 4.7).
+// openspec/changes/archive/2026-12-20-i18n/design.md 4.7).
 var (
 	hReposShort = i18n.New("リポジトリの全体の登録 (repos.toml) を読む・変える", "Read and change the global registration of repositories (repos.toml)")
 	hReposLong  = i18n.New(`横断の画面と (リポジトリの外の) yugao status が読む、リポジトリの全体の登録を読み・

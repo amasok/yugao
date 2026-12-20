@@ -5,7 +5,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The texts status and approval show print (Issue #46, openspec/changes/i18n/tasks.md 段
+// The texts status and approval show print (Issue #46, openspec/changes/archive/2026-12-20-i18n/tasks.md 段
 // 12), in the command's language.
 var (
 	// status.go: the rows' marks, as the cross-repo view shows them.
