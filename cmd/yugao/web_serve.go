@@ -1,7 +1,6 @@
 package main
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -38,7 +37,7 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 		tell(code + ": " + textfit.Clip(textfit.OneLine(termsafe.String(i18n.Message(i18n.Default(), err))), 300))
 		return refuseWeb(err)
 	}
-	defer tell(codeRefused + ": yugao web が起動の前に止まりました")
+	defer tell(codeRefused + ": " + tWebServeEarly.In(cli.Lang(cmd)))
 	logFile, err := openWebLog(xdg.StateDir(e))
 	if err != nil {
 		return refuse(codeRefused, err)
@@ -50,7 +49,7 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 		return refuse(codeRefused, err)
 	}
 	if !cfg.WebApproval.Enabled {
-		return refuse(codeDisabled, errors.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください"))
+		return refuse(codeDisabled, i18n.Errorf(tWebDisabled))
 	}
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -73,9 +72,9 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 	}
 	defer socks.Close()
 	webStarted(srv)
-	fmt.Fprintln(logw, "yugao web: 起動しました (yugao web open から。15 分なにもしなければ止まります)")
+	fmt.Fprintln(logw, tWebServeStart.In(cli.Lang(cmd)))
 	tell("ok")
 	<-srv.Done()
-	fmt.Fprintln(logw, "yugao web: 止まりました")
+	fmt.Fprintln(logw, tWebStopped.In(cli.Lang(cmd)))
 	return nil
 }

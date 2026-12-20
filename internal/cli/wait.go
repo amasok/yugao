@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/spf13/cobra"
 )
@@ -35,7 +36,7 @@ func ExitCode(err error) int {
 	return 1
 }
 
-var errWaitTimeout = errors.New("時間内にエージェントの番になりませんでした")
+var errWaitTimeout = i18n.Errorf(tWaitTimeoutErr)
 
 func (c *commands) reviewWait() *cobra.Command {
 	var timeout int
@@ -69,7 +70,7 @@ them: work on those with needs_agent: true.`,
 					app.WaitOptions{AfterPublish: afterPublish})
 				var ie *app.InputError
 				if errors.As(err, &ie) && ie.Field == "timeout_sec" {
-					return fmt.Errorf("--timeout: %w", errors.New("1〜1800 秒です"))
+					return i18n.Errorf(tWaitRange)
 				}
 				if err != nil {
 					return err
@@ -96,25 +97,25 @@ them: work on those with needs_agent: true.`,
 }
 
 func writeWait(cmd *cobra.Command, res readmodel.WaitResult) {
-	w := out(cmd)
+	w, l := out(cmd), Lang(cmd)
 	switch res.Status {
 	case readmodel.WaitYourTurn:
 		round := 0
 		if res.Round != nil {
 			round = *res.Round
 		}
-		fmt.Fprintf(w, "エージェントの番になりました (ラウンド %d)\n", round)
+		fmt.Fprintln(w, tWaitYourTurn.F(l, round))
 		for _, th := range res.Threads {
-			writeThread(w, th)
+			writeThread(w, l, th)
 		}
 	case readmodel.WaitTimeout:
-		fmt.Fprintln(w, "時間切れです")
+		fmt.Fprintln(w, tWaitTimeout.In(l))
 	case readmodel.WaitPublished:
-		fmt.Fprintln(w, "PR を出しました")
+		fmt.Fprintln(w, tWaitPublished.In(l))
 	case readmodel.WaitClosed:
-		fmt.Fprintln(w, "閉じられました")
+		fmt.Fprintln(w, tWaitClosed.In(l))
 	case readmodel.WaitRequest:
-		fmt.Fprintln(w, tWaitRequest.In(Lang(cmd)))
+		fmt.Fprintln(w, tWaitRequest.In(l))
 	}
-	fmt.Fprintf(w, "次に: %s\n", res.NextAction)
+	fmt.Fprintln(w, tNext.F(l, res.NextAction))
 }

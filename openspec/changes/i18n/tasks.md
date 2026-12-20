@@ -107,8 +107,9 @@
 
 触るファイル: `internal/cli` (`thread.go`・`status.go`・`approval.go`・`review.go`・`cli.go`・`wait.go`・`ask.go`) の出力とエラー、`cmd/yugao` (`web.go`・`tui.go`)、`internal/cli/lang_test.go` (新、asagao から写す)、`internal/cli/text_*.go` (新)
 
-- [ ] 12.1 CLI の人向けの出力とエラーを組に (ヘルプは段 13)
-- [ ] 12.2 テスト: `withLang`・`noJapanese` (asagao の `lang_test.go`)。英語で `review`・`thread`・`status`・`approval show` の出力に日本語の文字がない。`status --json`・`approval show --json` が人向けの文の項目を除いて言語で変わらない (除く項目の表)
+- [x] 12.1 CLI の人向けの出力とエラーを組に (ヘルプは段 13)
+  - したこと: 文言は `internal/cli/text_out.go`・`text_status.go` と `cmd/yugao/text.go` (#182 の `web.go`・`web_open.go`・`web_serve.go`・`mcp.go`・`tui.go` の文も)。`cmd/yugao` は archtest から import できないので、組の検査は `cmd/yugao/text_test.go` が自分のプロセスで `i18n.Problems` を回す (archtest の `mainPackage`)
+- [x] 12.2 テスト: `withLang`・`noJapanese` (asagao の `lang_test.go`)。英語で `review`・`thread`・`status`・`approval show` の出力に日本語の文字がない。`status --json`・`approval show --json` が人向けの文の項目を除いて言語で変わらない (除く項目の表)
 
 ## 13. CLI のヘルプ (design.md 4.7)
 
@@ -117,7 +118,7 @@
 - [ ] 13.1 `Short`・`Long`・フラグの説明を組に。`Example` はコマンドを共有し、説明の文だけを組に。日本語の文を書く
 - [ ] 13.2 日本語のとき、cobra の見出し・`-h` の説明・`help`・`completion` を置き換える
 - [ ] 13.3 テスト: 両方の言語で全コマンドの `--help` を描き、英語に日本語の文字がなく、日本語の `Short`・`Long`・フラグの説明が空でない。今の照合 (`TestHelp`・`TestBodyFlagsShowTheLimits`・`TestDocsCLIMatchesCommands`・`TestHelpOfRootCommands`) を両方の言語で回す
-- [ ] 13.4 archtest の表に `internal/cli`・`cmd/yugao` を足す
+- [x] 13.4 archtest の表に `internal/cli`・`cmd/yugao` を足す (段 12 で足した。ヘルプは英語なので日本語のリテラルはない)
 
 ## 14. MCP (design.md 4.2)
 

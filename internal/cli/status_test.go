@@ -48,7 +48,7 @@ func TestStatusReviewsFlagReachesOpener(t *testing.T) {
 // The planned branches' lines (openspec/changes/cross-planned design.md 5 章).
 func TestWritePlanned(t *testing.T) {
 	var b bytes.Buffer
-	writePlanned(&b, readmodel.StatusPlanned{State: readmodel.PlannedOK,
+	writePlanned(&b, i18n.Ja, readmodel.StatusPlanned{State: readmodel.PlannedOK,
 		Rows: []readmodel.PlannedRow{{Repo: "api", Branch: "add-cache", Worktree: ".worktrees/add-cache"},
 			{Repo: "web", Branch: "feat/search", Worktree: ".worktrees/search"}},
 		More:  2,
@@ -63,12 +63,12 @@ func TestWritePlanned(t *testing.T) {
 		t.Errorf("got\n%q\nwant\n%q", b.String(), want)
 	}
 	b.Reset()
-	writePlanned(&b, readmodel.PlannedNotRead("横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます"))
+	writePlanned(&b, i18n.Ja, readmodel.PlannedNotRead("横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます"))
 	if got := b.String(); got != "\nPR 予定: 横断の画面の p で PR 予定の場所を設定したリポジトリだけ読めます\n" {
 		t.Errorf("unavailable: %q", got)
 	}
 	b.Reset()
-	writePlanned(&b, readmodel.StatusPlanned{State: readmodel.PlannedOK})
+	writePlanned(&b, i18n.Ja, readmodel.StatusPlanned{State: readmodel.PlannedOK})
 	if !strings.Contains(b.String(), "PR 予定のブランチはありません") {
 		t.Errorf("none: %q", b.String())
 	}

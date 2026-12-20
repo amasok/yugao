@@ -188,7 +188,7 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	}
 	// Before opening (making) the store: without a terminal, say what to do instead.
 	if !term.IsTerminal(os.Stdin.Fd()) || !term.IsTerminal(os.Stdout.Fd()) {
-		return errors.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います")
+		return i18n.Errorf(tTUINoTerminal)
 	}
 	// before the TUI takes the terminal
 	// [ui] editor is empty when config.toml can be written by someone else
@@ -579,7 +579,7 @@ func editorRunner(configured string, e env.Env) func(path string, done func(erro
 		// Not stopped by a context: the user closes the editor (as before).
 		c, err := env.Command(context.Background(), e, args[0], append(args[1:], path)...)
 		if err != nil {
-			return func() tea.Msg { return done(errors.New("エディター (" + args[0] + ") が見つかりません")) }
+			return func() tea.Msg { return done(i18n.Errorf(tEditorNotFound, args[0])) }
 		}
 		return tea.ExecProcess(c, done)
 	}

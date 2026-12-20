@@ -1,13 +1,13 @@
 package cli
 
 import (
-	"errors"
 	"fmt"
 	"io"
 	"os"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/spf13/cobra"
 )
 
@@ -17,9 +17,9 @@ import (
 const maxQuestionInput = app.MaxAskQuestion*utf8.UTFMax + 64<<10
 
 var (
-	errAskNoQuestion = errors.New("--question か、標準入力の質問が要ります")
-	errAskBoth       = errors.New("--thread と --path は一緒に使えません")
-	errAskNoPath     = errors.New("--line・--start-line・--side は --path と一緒に使います")
+	errAskNoQuestion = i18n.Errorf(tAskNoQuestion)
+	errAskBoth       = i18n.Errorf(tAskBoth)
+	errAskNoPath     = i18n.Errorf(tAskNoPath)
 )
 
 // reviewAsk prints the text that asks an agent about a change, a range of its diff or a
@@ -109,10 +109,10 @@ func readQuestion(cmd *cobra.Command) (string, error) {
 	}
 	data, err := io.ReadAll(io.LimitReader(r, maxQuestionInput+1))
 	if err != nil {
-		return "", fmt.Errorf("標準入力: %w", err)
+		return "", i18n.Errorf(tAskStdin, err)
 	}
 	if len(data) > maxQuestionInput {
-		return "", fmt.Errorf("質問は %d 文字までです", app.MaxAskQuestion)
+		return "", i18n.Errorf(tAskTooLong, app.MaxAskQuestion)
 	}
 	return string(data), nil
 }

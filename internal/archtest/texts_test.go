@@ -80,6 +80,8 @@ var noJapanesePackages = []string{
 	"internal/app",
 	"internal/approvalkey",
 	"internal/browser",
+	"internal/cli",
+	"cmd/yugao",
 	"internal/config",
 	"internal/domain/actor",
 	"internal/domain/anchor",
@@ -127,13 +129,17 @@ func TestTextPackagesAreImported(t *testing.T) {
 	report(t, missingTextImports(t, fset, g, imported), "packages that make pairs of text but are not imported (blank) in archtest/texts_test.go, so their pairs are not checked:")
 }
 
+// mainPackage cannot be imported here: it checks its own pairs (cmd/yugao/text_test.go
+// runs i18n.Problems in its process).
+const mainPackage = "cmd/yugao"
+
 // missingTextImports returns the packages of g that make pairs (makesTexts) but are not in
-// imported (internal/i18n itself aside).
+// imported (internal/i18n itself and mainPackage aside).
 func missingTextImports(t *testing.T, fset *token.FileSet, g *graph, imported map[string]bool) []string {
 	t.Helper()
 	var missing []string
 	for _, p := range g.packages() {
-		if p == "internal/i18n" || imported[p] {
+		if p == "internal/i18n" || imported[p] || p == mainPackage {
 			continue
 		}
 		for _, f := range parsePackage(t, fset, g, p) {
