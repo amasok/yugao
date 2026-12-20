@@ -104,7 +104,24 @@ var replyWords = []string{
 	"a reply sent before",
 	"%d reply or resolve",
 	"When asked for a reply, write only the reply's body",
+	// The English of the texts moved to pairs by the stages of #46 (the CLI's help, the
+	// TUI's and the CLI's words), and the command draft-reply wherever it is wrapped.
+	"A done reply, comment",
+	"new (a reply came in",
+	"Draft a reply to a GitHub thread",
+	"a reply to a GitHub thread",
+	"draft the reply with thread",
+	"the reply (required)",
+	"reply stacked on the pending GitHub",
+	"reply gone from the pending GitHub",
+	"Drafted a reply:",
+	"awaiting reply %d",
+	"draft-reply",
 }
+
+// replyLabels are the texts that are the word reply alone: a label (the kind of an
+// operation or a result), never the tool.
+var replyLabels = []string{"reply"}
 
 // publicMentions matches a name with zz_.
 var publicMentions = regexp.MustCompile(`zz_[a-z_]+`)
@@ -120,6 +137,9 @@ func checkNames(t *testing.T, where, s string, seen map[string]int) {
 		t.Errorf("%s: `reply` without the prefix: %s", where, clipAround(s, "`reply`"))
 	}
 	rest := s
+	if slices.Contains(replyLabels, s) {
+		rest = ""
+	}
 	for _, w := range replyWords {
 		if n := strings.Count(rest, w); n > 0 {
 			seen[w] += n
@@ -191,7 +211,7 @@ func TestPrefixedVisibleTexts(t *testing.T) {
 				where := fmt.Sprintf("%v/repos=%v/open=%v", l, repos != nil, open)
 				texts, listed := visible(t, s)
 				for _, p := range askPoints {
-					texts = append(texts, askPromptTextIn(zz, "q", "", p), askPromptTextIn(zz, "q", "o/r", p))
+					texts = append(texts, askPromptTextIn(l, zz, "q", "", p), askPromptTextIn(l, zz, "q", "o/r", p))
 				}
 				for _, x := range texts {
 					checkNames(t, where, x, seen)
@@ -452,7 +472,7 @@ func TestPrefixedKeepsValues(t *testing.T) {
 	zz := mustPrefix(t, "zz_")
 	// ask_review: only the fixed words are put through.
 	p := app.AskPoint{Change: "chg_1", Range: &app.AskRange{Path: "get_diff/a.go", Side: "RIGHT", StartLine: 3, Line: 3, HeadOID: "abc"}}
-	got := askPromptTextIn(zz, "get_diff を読んで", "o/get_diff", p)
+	got := askPromptTextIn(i18n.Ja, zz, "get_diff を読んで", "o/get_diff", p)
 	for _, w := range []string{"## 質問\nget_diff を読んで\n", "o/get_diff", `"get_diff/a.go"`, "zz_get_review・zz_list_threads・zz_get_diff"} {
 		if !strings.Contains(got, w) {
 			t.Errorf("ask_review has no %q:\n%s", w, got)

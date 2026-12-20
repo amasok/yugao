@@ -6,12 +6,12 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"errors"
 	"strings"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -39,11 +39,16 @@ func pathKey(path string) string {
 	return hex.EncodeToString(sum[:16])
 }
 
-const cutMark = " ⟨…長すぎるので切りました⟩"
-
 var (
-	errBadCursor   = errors.New("cursor が正しくありません。cursor なしで呼び直してください")
-	errDiffChanged = errors.New("差分が変わりました。cursor なしで呼び直してください")
+	// tCutMark ends a line cut because it is too long for any page.
+	tCutMark = i18n.New(" ⟨…長すぎるので切りました⟩", " ⟨…cut: too long⟩")
+
+	tBadCursor = i18n.New("cursor が正しくありません。cursor なしで呼び直してください",
+		"The cursor is not right. Call again without cursor")
+	tDiffChanged = i18n.New("差分が変わりました。cursor なしで呼び直してください",
+		"The diff changed. Call again without cursor")
+	errBadCursor   = i18n.Errorf(tBadCursor)
+	errDiffChanged = i18n.Errorf(tDiffChanged)
 )
 
 // pos is where a page starts: the file, the hunk in it and the line in the hunk.
@@ -156,7 +161,7 @@ func (s *Server) getDiff(ctx context.Context, by actor.Actor, in GetDiffInput) (
 		}
 		start = cur.pos
 	}
-	files, next := page(d.Files, start, diffBudget)
+	files, next := pageIn(s.Lang, d.Files, start, diffBudget)
 	out := readmodel.Diff{BaseOID: d.BaseOID, HeadOID: d.HeadOID, Range: d.Range, Note: d.Note, Files: files}
 	if next != nil {
 		out.Truncated = true
@@ -218,11 +223,11 @@ func minLineLen(l readmodel.DiffLine) int {
 	return minLineJSON + len(l.Kind) + len(l.Text)
 }
 
-// page is the part of files from start that fits in budget bytes of JSON, cut between
+// pageIn is the part of files from start that fits in budget bytes of JSON, cut between
 // hunks, or between the lines of a hunk that alone does not fit; and where the next page
 // starts (nil after the last). A page always has something, so that the cursor moves on:
-// a line too long for any page is given cut (cutMark).
-func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFile, *pos) {
+// a line too long for any page is given cut (tCutMark, in lang).
+func pageIn(lang i18n.Lang, files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFile, *pos) {
 	out := []readmodel.DiffFile{}
 	size := 0
 	empty := func() bool { return len(out) == 0 }
@@ -283,7 +288,7 @@ func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFi
 				// Alone on the page: a line is given cut; a hunk with no line left is
 				// given as it is.
 				if li < len(h.Lines) {
-					part.Lines = append(part.Lines, cutLine(h.Lines[li]))
+					part.Lines = append(part.Lines, cutLineIn(lang, h.Lines[li]))
 					n = 1
 				}
 			}
@@ -321,8 +326,9 @@ func nextPos(files []readmodel.DiffFile, p pos) *pos {
 	return nil
 }
 
-// cutLine is l with its text cut to maxLineText bytes (at a character's edge) and cutMark.
-func cutLine(l readmodel.DiffLine) readmodel.DiffLine {
+// cutLineIn is l with its text cut to maxLineText bytes (at a character's edge) and
+// tCutMark in lang.
+func cutLineIn(lang i18n.Lang, l readmodel.DiffLine) readmodel.DiffLine {
 	if len(l.Text) <= maxLineText {
 		return l
 	}
@@ -331,6 +337,6 @@ func cutLine(l readmodel.DiffLine) readmodel.DiffLine {
 		t = t[:len(t)-1]
 	}
 	// The head of a Text, cut at a character's edge, is still safe: TextOf changes nothing.
-	l.Text = termsafe.TextOf(t + cutMark)
+	l.Text = termsafe.TextOf(t + tCutMark.In(lang))
 	return l
 }

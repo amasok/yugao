@@ -59,7 +59,10 @@ var japaneseAllowed = []string{}
 // inputWords are, per package, the Japanese words it reads as input (in either language)
 // and so may write as a whole string literal (only as the whole literal, only in that
 // package, and not in English pairs).
-var inputWords = map[string][]string{}
+var inputWords = map[string][]string{
+	// The brackets ToolPrefix.Text reads: a tool's name inside 「」 is left as it is.
+	"internal/mcpserver": {"「", "」"},
+}
 
 // quotedWords are, per package, the Japanese words it may quote inside a literal that is
 // otherwise English (values kept in every language).
@@ -91,6 +94,7 @@ var noJapanesePackages = []string{
 	"internal/ghsync",
 	"internal/github",
 	"internal/gitrepo",
+	"internal/mcpserver",
 	"internal/mdrender",
 	"internal/privfile",
 	"internal/readmodel",
