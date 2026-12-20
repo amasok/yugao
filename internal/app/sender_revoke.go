@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -25,8 +26,14 @@ func (p *sender) revoke(res *readmodel.SendResult, ids ...string) {
 	}
 }
 
+// maxHealRevokes bounds the revocations one send writes again; the rest wait for the next.
+const maxHealRevokes = maxSendSteps
+
 // healRevokes revokes again, holding the send lock, what the operations done should have
-// revoked (owedRevokes) and the list of the revoked does not have.
+// revoked (owedRevokes) and the list of the revoked does not have. The store can be
+// written from a sandbox, so only an approval whose every row the host signed
+// (approvalCore.signedApproval) is revoked, and at most maxHealRevokes in one send: rows
+// written to the store make no revocation, and cannot fill the list.
 func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) error {
 	var ops []outbox.Op
 	if err := p.store.View(ctx, func(tx ReadTx) error {
@@ -47,11 +54,40 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		res.RevokeFailed += len(owed)
 		return nil
 	}
+	var missing []string
 	for _, id := range owed {
 		if !have[id] {
-			p.revoke(res, id)
+			missing = append(missing, id)
 		}
 	}
+	if len(missing) == 0 {
+		return nil
+	}
+	var signed []string
+	if err := p.store.View(ctx, func(tx ReadTx) error {
+		ok := map[string]bool{} // by approval
+		for _, id := range missing {
+			ap, _, _ := strings.Cut(id, "#")
+			yes, seen := ok[ap]
+			if !seen {
+				// A row that cannot be read is not the user's approval: not revoked.
+				if approval, err := tx.OpsOfApproval(ap); err == nil {
+					yes, _ = p.core().signedApproval(approval)
+				}
+				ok[ap] = yes
+			}
+			if yes {
+				signed = append(signed, id)
+				if len(signed) == maxHealRevokes {
+					return nil
+				}
+			}
+		}
+		return nil
+	}); err != nil {
+		return err
+	}
+	p.revoke(res, signed...)
 	return nil
 }
 

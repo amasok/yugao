@@ -220,6 +220,11 @@ func (k *Key) Revoke(id string) (err error) {
 		if err := checkFile(path, fi, k.uid); err != nil {
 			return err
 		}
+		// A list past what is read (maxRevoked) could not be read again, and every
+		// approval would be held: it is not written past it (#231).
+		if fi.Size()+int64(len(id))+1 > maxRevoked {
+			return i18n.Errorf(tFileTooLarge, shown(path))
+		}
 	}
 	f, err := os.OpenFile(path, os.O_CREATE|os.O_APPEND|os.O_WRONLY|noFollow, 0o600)
 	if err != nil {

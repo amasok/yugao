@@ -291,6 +291,23 @@ func (a approvalCore) verify(o outbox.Op, approval []outbox.Op) (outbox.Verified
 	return outbox.Verified{}, errNotInApproval
 }
 
+// signedApproval reports whether approval, every row of one approval as the store has it,
+// is the user's: each row carries the host's signature of itself. What a
+// send revokes again of what the store says is done (#231) is only ever such an approval,
+// so rows written to the store from elsewhere make no revocation.
+func (a approvalCore) signedApproval(approval []outbox.Op) (bool, error) {
+	if len(approval) == 0 {
+		return false, nil
+	}
+	for _, x := range approval {
+		ok, err := a.signer.Verify(outbox.SignedMessage(x), x.Signature)
+		if err != nil || !ok {
+			return false, err
+		}
+	}
+	return true, nil
+}
+
 // check is o made verified on its own (its signature, and that neither its approval nor o
 // was revoked): for another row of the approval a Remote is handed with the one sent (the
 // review body a pending review is made with).

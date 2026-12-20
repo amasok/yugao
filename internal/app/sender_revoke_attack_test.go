@@ -148,9 +148,8 @@ func TestAttackFakeDoneRowRevokesNothingUnsent(t *testing.T) {
 	}
 }
 
-// A fake done row under another approval's id (one that has nothing else) is what the store
-// says: it is revoked, and a malformed id only counts as a failure; the real approval
-// pending is not touched.
+// A fake done row under another approval's id (one that has nothing else), not signed for
+// it, is not revoked; the real approval pending is not touched.
 func TestAttackDoneRowOfAnotherApprovalLeavesPendingAlone(t *testing.T) {
 	t.Parallel()
 	f := newPubFix(t)
@@ -164,6 +163,9 @@ func TestAttackDoneRowOfAnotherApprovalLeavesPendingAlone(t *testing.T) {
 	for _, id := range rec.ids {
 		if id == ap && r.PRNumber == 0 {
 			t.Errorf("the real approval was revoked before it was sent")
+		}
+		if id == "apv_fake" {
+			t.Errorf("a row the host did not sign was revoked")
 		}
 	}
 	if r.PRNumber == 0 {

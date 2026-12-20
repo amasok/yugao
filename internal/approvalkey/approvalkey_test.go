@@ -71,6 +71,29 @@ func TestRevokedIDs(t *testing.T) {
 	}
 }
 
+// Revoke does not write the list past what is read: a list it could not read again would
+// hold every approval (#231).
+func TestRevokeStopsAtTheLimit(t *testing.T) {
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
+	if err := k.Revoke("apv_a"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(k.Path()), RevokedFile)
+	full := strings.Repeat("apv_x\n", (maxRevoked-6)/6)
+	if err := os.WriteFile(path, []byte(full), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Revoke("apv_long_enough_to_pass"); err == nil {
+		t.Fatal("written past the limit")
+	}
+	if got, err := k.RevokedIDs(); err != nil || !got["apv_x"] || got["apv_long_enough_to_pass"] {
+		t.Errorf("the list after a refused revoke: %v", err)
+	}
+	if err := k.Revoke("apv_b"); err != nil {
+		t.Errorf("one that fits: %v", err)
+	}
+}
+
 func TestRefusesUnsafeKeys(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("modes and links")

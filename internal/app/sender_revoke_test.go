@@ -1,7 +1,9 @@
 package app
 
 import (
+	"context"
 	"errors"
+	"fmt"
 	"reflect"
 	"testing"
 
@@ -104,6 +106,66 @@ func TestSendCountsRevocationsNotKnown(t *testing.T) {
 	r := f.sendWith(t, revokedIDsErr{f.signer})
 	if r.RevokeFailed != 1 {
 		t.Errorf("send = %+v", r)
+	}
+}
+
+// Many approvals done and not revoked: one send revokes at most maxHealRevokes, the next
+// the rest; and rows the host did not sign are never revoked, however many.
+func TestSendHealsAFewAtATimeAndOnlySigned(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	push := f.pending(t)[0]
+	const signed, unsigned = maxHealRevokes + 6, 20
+	err := testStore{f.st}.Update(context.Background(), func(tx Tx) error {
+		for i := range signed + unsigned {
+			o := push
+			o.ID, o.ApprovalID, o.State = fmt.Sprintf("op_heal%d", i), fmt.Sprintf("apv_heal%d", i), outbox.Done
+			if i < signed {
+				o.Signature, _ = f.signer.Sign(outbox.SignedMessage(o))
+			}
+			if err := tx.InsertOp(o); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.signer.failRevokes(errRevokeDisk) // the approval sent now is not revoked by the send
+	first := f.send(t)
+	f.signer.failRevokes(nil)
+	count := func() (s, u int) {
+		ids, _ := f.signer.RevokedIDs()
+		for i := range signed + unsigned {
+			if ids[fmt.Sprintf("apv_heal%d", i)] {
+				if i < signed {
+					s++
+				} else {
+					u++
+				}
+			}
+		}
+		return s, u
+	}
+	if s, u := count(); s != 0 || u != 0 || first.Sent != 2 {
+		t.Fatalf("with Revoke failing: %d, %d revoked; send = %+v", s, u, first)
+	}
+	f.send(t)
+	s, u := count()
+	if real, _ := f.signer.Revoked(push.ApprovalID); real {
+		s++ // the approval sent is among those owed too
+	}
+	if s != maxHealRevokes || u != 0 {
+		t.Errorf("one send revoked %d signed, %d not signed", s, u)
+	}
+	f.send(t)
+	if s, u := count(); s != signed || u != 0 {
+		t.Errorf("two sends revoked %d signed, %d not signed", s, u)
+	}
+	if revoked, _ := f.signer.Revoked(push.ApprovalID); !revoked {
+		t.Error("the approval sent was not revoked again")
 	}
 }
 
