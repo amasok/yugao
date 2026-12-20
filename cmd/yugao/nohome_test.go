@@ -16,7 +16,8 @@ import (
 func TestNoHomeRefused(t *testing.T) {
 	t.Parallel()
 	want := i18n.Message(i18n.Ja, config.ErrNoHome)
-	for _, m := range []map[string]string{nil, {"HOME": "."}, {"HOME": "", "XDG_CONFIG_HOME": "/x"}} {
+	// LANG ja: auto is Japanese, as want is (the home folder is what is missing)
+	for _, m := range []map[string]string{{"LANG": "ja_JP.UTF-8"}, {"HOME": ".", "LANG": "ja_JP.UTF-8"}, {"HOME": "", "XDG_CONFIG_HOME": "/x", "LANG": "ja_JP.UTF-8"}} {
 		for _, args := range [][]string{{"status"}, {"mcp"}, {"approval", "list"}, {"events"}} {
 			var out, errOut bytes.Buffer
 			root := newRootEnv(&out, &errOut, env.Map(m))

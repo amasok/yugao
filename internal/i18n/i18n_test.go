@@ -175,12 +175,11 @@ func TestDetect(t *testing.T) {
 		{"YUGAO_LANG C is ignored", map[string]string{"YUGAO_LANG": "C"}, "en", En},
 		{"YUGAO_LANG empty is ignored", map[string]string{"YUGAO_LANG": ""}, "en", En},
 		{"YUGAO_LANG jam_JM is not ja", map[string]string{"YUGAO_LANG": "jam_JM"}, "en", En},
-		// Stages 1–16: auto (and "", and values that are not a language) is Japanese,
-		// whatever the locale says.
-		{"auto is Japanese with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "auto", Ja},
-		{"empty is Japanese with LC_ALL C", map[string]string{"LC_ALL": "C"}, "", Ja},
-		{"nothing is Japanese", nil, "", Ja},
-		{"unknown setting is Japanese with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "fr", Ja},
+		// auto (and "", and values that are not a language) follows the locale.
+		{"auto is English with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "auto", En},
+		{"empty is English with LC_ALL C", map[string]string{"LC_ALL": "C"}, "", En},
+		{"nothing is English", nil, "", En},
+		{"unknown setting is English with LANG en", map[string]string{"LANG": "en_US.UTF-8"}, "fr", En},
 		{"setting en", nil, "en", En},
 		{"setting ja beats LANG", map[string]string{"LANG": "en_US.UTF-8"}, "ja", Ja},
 		{"setting en beats LANG ja", map[string]string{"LANG": "ja_JP.UTF-8"}, "en", En},
@@ -193,8 +192,8 @@ func TestDetect(t *testing.T) {
 	}
 }
 
-// TestDetectFollowingLocale checks auto once it follows the locale (the last stage turns
-// autoFollowsLocale on): English when no locale is set.
+// TestDetectFollowingLocale checks auto, which follows the locale: English when no locale
+// is set.
 func TestDetectFollowingLocale(t *testing.T) {
 	cases := []struct {
 		name    string
@@ -226,8 +225,8 @@ func TestDetectFollowingLocale(t *testing.T) {
 		{"YUGAO_LANG unknown goes on to the locale", map[string]string{"YUGAO_LANG": "fr", "LANG": "ja_JP.UTF-8"}, "", Ja},
 	}
 	for _, c := range cases {
-		if got := detect(env(c.env), c.setting, true); got != c.want {
-			t.Errorf("%s: detect = %v, want %v", c.name, got, c.want)
+		if got := Detect(env(c.env), c.setting); got != c.want {
+			t.Errorf("%s: Detect = %v, want %v", c.name, got, c.want)
 		}
 	}
 }

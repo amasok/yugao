@@ -149,6 +149,6 @@
 
 触るファイル: `internal/i18n/detect.go` (`auto` をロケールに従わせる 1 行)、docs/en/*.md (日本語の表示の引用を英語の表示に)、docs/getting-started.md と英語版 (`[ui] language`・`YUGAO_LANG`)、docs/mcp.md と英語版 (説明と結果は起こしたときの言語)、docs/github.md と英語版 (見出しは承認したときの言語)、docs/cli.md と英語版 (ヘルプも表示の言語)、README.md・README.ja.md (「TUI は日本語」「CLI のヘルプは英語」の行と写真の注記)、`docs/images/en/` (英語の画面の写真)、`internal/archtest/docs_lang_test.go` (新、docs/en の照合)
 
-- [ ] 17.1 `auto` をロケールに従わせる。テスト: `LANG` がない・`en_US.UTF-8` で英語
+- [x] 17.1 `auto` をロケールに従わせる。テスト: `LANG` がない・`en_US.UTF-8` で英語
 - [ ] 17.2 文書の直しと英語の画面の写真。リリースの知らせに「日本語で使う人は `[ui] language = "ja"`」を書く案を、PR の本文に置く
 - [ ] 17.3 照合のテスト: docs/en/*.md に、例外 (データの例) を除いて日本語の文字がない。docs/en/tui.md のキーの表に `helpLines` の英語の語がある
