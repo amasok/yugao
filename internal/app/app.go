@@ -103,8 +103,9 @@ type ReadTx interface {
 	OpsOfChange(changeID review.ChangeID) ([]outbox.Op, error)
 	OpsOfApproval(approvalID string) ([]outbox.Op, error)
 	OpsInState(states ...outbox.State) ([]outbox.Op, error)
-	// OpStatesOfDone are the operations of every approval with one done, with only their
-	// id, approval, approval kind, seq, kind and state (#231).
+	// OpStatesOfDone are the operations of every approval with one done and not settled
+	// (Tx.SettleRevokes, #237), with only their id, approval, approval kind, seq, kind and
+	// state (#231).
 	OpStatesOfDone() ([]outbox.Op, error)
 	// WebApproval is the passkey's result an approval in the browser was made with (false:
 	// not made in the browser).
@@ -202,6 +203,9 @@ type Tx interface {
 
 	InsertOp(o outbox.Op) error
 	UpdateOp(o outbox.Op) error // the state, verify, tries, first sent and result
+	// SettleRevokes marks approvals whose every operation is finished and whose revocations
+	// are made: OpStatesOfDone does not read them again (#237).
+	SettleRevokes(approvalIDs ...string) error
 	// InsertWebApproval keeps the passkey's result of an approval in the browser.
 	InsertWebApproval(w outbox.WebApproval) error
 	SetPublished(p review.PRCreated, now time.Time) error

@@ -130,6 +130,87 @@ func TestSenderWriteNotSentAsAnotherAccount(t *testing.T) {
 	}
 }
 
+// gh switched within recheckAfter of the viewer check: the write reads gh's token again
+// right before it, and is not sent as the account gh no longer has (#237 の 5).
+func TestSenderWriteSeesASwitchWithinRecheck(t *testing.T) {
+	g := newGHAccounts(t)
+	s := New(nil, WithClient(g.source))
+	if v, err := s.Viewer(ctx); err != nil || v != me {
+		t.Fatalf("viewer: %+v, %v", v, err)
+	}
+	pr := g.pulls[0].Add(fakegithub.PR{Head: "feat/x", Base: "main"})
+	g.switchTo(1)
+	if r := s.RequestReviews(ctx, vf(t, requestOp(me, pr.ID))); r.Outcome != outbox.Moved {
+		t.Fatalf("report = %+v, want Moved", r)
+	}
+	if a, b := g.count(0, "RequestReviews"), g.count(1, "RequestReviews"); a+b != 0 {
+		t.Errorf("sent %d+%d times", a, b)
+	}
+}
+
+// gh logged out within recheckAfter of the viewer check: nothing is written (#237 の 5).
+func TestSenderWriteSeesALogoutWithinRecheck(t *testing.T) {
+	g := newGHAccounts(t)
+	s := New(nil, WithClient(g.source))
+	if _, err := s.Viewer(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pr := g.pulls[0].Add(fakegithub.PR{Head: "feat/x", Base: "main"})
+	g.logout()
+	if r := s.RequestReviews(ctx, vf(t, requestOp(me, pr.ID))); r.Outcome == outbox.Sent {
+		t.Fatalf("sent after the logout: %+v", r)
+	}
+	if n := g.count(0, "RequestReviews"); n != 0 {
+		t.Errorf("sent %d times", n)
+	}
+}
+
+// The token the same: a write reads gh's token once more and keeps the pair, with no new
+// viewer query (the cost of #237 の 5 is one `gh auth token`).
+func TestSenderWriteSameTokenAsksNoViewer(t *testing.T) {
+	g := newGHAccounts(t)
+	s := New(nil, WithClient(g.source))
+	if _, err := s.Viewer(ctx); err != nil {
+		t.Fatal(err)
+	}
+	calls := g.calls
+	pr := g.pulls[0].Add(fakegithub.PR{Head: "feat/x", Base: "main"})
+	if r := s.RequestReviews(ctx, vf(t, requestOp(me, pr.ID))); r.Outcome != outbox.Sent {
+		t.Fatalf("report = %+v", r)
+	}
+	if g.calls != calls+1 || g.count(0, "Viewer") != 1 {
+		t.Errorf("gh read %d more times, viewer asked %d times", g.calls-calls, g.count(0, "Viewer"))
+	}
+}
+
+// The read that matches an operation (here the merge's PullRequestState) goes as the
+// approval's account only: after a switch, the new account's client is checked before it
+// reads, and nothing is read as it (#237 の 4).
+func TestSenderLookNotReadAsAnotherAccount(t *testing.T) {
+	g := newGHAccounts(t)
+	s := New(nil, WithClient(g.source))
+	s.acct.recheck = 0
+	if _, err := s.Viewer(ctx); err != nil {
+		t.Fatal(err)
+	}
+	pr := g.pulls[0].Add(fakegithub.PR{Head: "feat/x", Base: "main"})
+	g.pulls[1].Add(fakegithub.PR{Head: "feat/x", Base: "main"})
+	g.switchTo(1)
+	o := outbox.Op{Kind: outbox.KindMerge, ApprovalKind: outbox.ApprovalMerge, Viewer: me,
+		Merge: &outbox.MergePayload{PRNodeID: pr.ID}}
+	st := s.PullRequestState(ctx, vf(t, o))
+	if st.Failed == nil || st.Failed.Outcome != outbox.Moved {
+		t.Fatalf("state = %+v, want Moved", st)
+	}
+	if n := g.count(1, "PullRequestState"); n != 0 {
+		t.Errorf("read as the other account %d times", n)
+	}
+	g.switchTo(0)
+	if st := s.PullRequestState(ctx, vf(t, o)); st.Failed != nil {
+		t.Errorf("as the approval's account: %+v", st.Failed)
+	}
+}
+
 // A write without a viewer asked first asks it, and refuses another account than the
 // approval's (#229).
 func TestSenderWriteAsksTheAccountFirst(t *testing.T) {

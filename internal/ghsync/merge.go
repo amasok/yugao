@@ -19,7 +19,7 @@ func (s *Sender) PullRequestState(ctx context.Context, v outbox.Verified) outbox
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}
 		return outbox.PRState{Failed: &r}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		r := clientReport(err)
 		return outbox.PRState{Failed: &r}
@@ -46,7 +46,7 @@ func (s *Sender) Merge(ctx context.Context, v outbox.Verified) outbox.Report {
 	if p == nil || o.Kind != outbox.KindMerge {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoMerge)}
 	}
-	gh, err := s.ghAs(ctx, o.Viewer)
+	gh, err := s.ghWrite(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}

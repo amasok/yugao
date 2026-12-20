@@ -82,3 +82,24 @@ func TestSendOfRepliesOnlyIsNotAReview(t *testing.T) {
 		t.Errorf("status = %q", m.status)
 	}
 }
+
+// The approvals done whose revocation could not be recorded are told on the send's line
+// (#237 の 2): after what was sent, or alone as an error.
+func TestSendTellsRevokeFailed(t *testing.T) {
+	t.Parallel()
+	m := &Model{}
+	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 2, Responded: []string{"c1"}, RevokeFailed: 3}})
+	if m.status != "返信を送りました。済んだ承認 3 件の取り消しを記録できませんでした。次に送るときに記録し直します" || m.isErr {
+		t.Errorf("status = %q (err %v)", m.status, m.isErr)
+	}
+	m = &Model{lang: i18n.En}
+	m.gotSend(sendMsg{res: readmodel.SendResult{RevokeFailed: 1}})
+	if m.status != "could not record the revocation of 1 approval done; it is recorded again at the next send" || !m.isErr {
+		t.Errorf("status = %q (err %v)", m.status, m.isErr)
+	}
+	m = &Model{}
+	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 1, Reviewed: []string{"c1"}}})
+	if strings.Contains(m.status, "取り消し") {
+		t.Errorf("status = %q", m.status)
+	}
+}

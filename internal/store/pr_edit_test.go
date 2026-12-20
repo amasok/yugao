@@ -117,6 +117,7 @@ func TestMigration13KeepsTheOutboxAndSnapshots(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	without25(t, s)
 	if userVersion(t, s) != len(all) {
 		t.Fatalf("user_version = %d", userVersion(t, s))
 	}

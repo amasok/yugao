@@ -16,8 +16,9 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
-// Every function of the package that calls a GitHub write on a client gets it from ghAs (#229):
-// a write through the plain gh would be sent as whichever account gh has now.
+// Every function of the package that calls a GitHub write on a client gets it from ghWrite
+// (#229, #237 の 5): a write through the plain gh would be sent as whichever account gh has
+// now, and one through ghAs with a token read up to recheckAfter ago.
 func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 	writes := map[string]bool{
 		"MergePullRequest": true, "AddPendingReview": true, "CreatePullRequest": true, "UpdatePullRequest": true,
@@ -50,7 +51,7 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 						if writes[sel.Sel.Name] {
 							write = true
 						}
-						if sel.Sel.Name == "ghAs" {
+						if sel.Sel.Name == "ghWrite" {
 							as = true
 						}
 					}
@@ -59,7 +60,7 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 				if write {
 					checked++
 					if !as {
-						t.Errorf("%s writes to GitHub without ghAs", fd.Name.Name)
+						t.Errorf("%s writes to GitHub without ghWrite", fd.Name.Name)
 					}
 				}
 			}
@@ -67,6 +68,51 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 	}
 	if checked < 8 {
 		t.Errorf("only %d writing functions found: the scan is not looking at the right code", checked)
+	}
+}
+
+// Every method that reads or writes for an approved operation (it takes an
+// outbox.Verified) gets its client as the approval's account (ghAs or ghWrite), never from
+// the plain gh, which is whichever account gh has now (#237 の 4).
+func TestAttackOperationReadsGoThroughGhAs(t *testing.T) {
+	fset := token.NewFileSet()
+	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {
+		return !strings.HasSuffix(fi.Name(), "_test.go")
+	}, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	checked := 0
+	for _, pkg := range pkgs {
+		for _, f := range pkg.Files {
+			for _, d := range f.Decls {
+				fd, ok := d.(*ast.FuncDecl)
+				if !ok || fd.Body == nil || fd.Recv == nil {
+					continue
+				}
+				verified := false
+				for _, p := range fd.Type.Params.List {
+					if sel, ok := p.Type.(*ast.SelectorExpr); ok && sel.Sel.Name == "Verified" {
+						verified = true
+					}
+				}
+				if !verified {
+					continue
+				}
+				checked++
+				ast.Inspect(fd.Body, func(n ast.Node) bool {
+					if call, ok := n.(*ast.CallExpr); ok {
+						if sel, ok := call.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "gh" {
+							t.Errorf("%s gets its client from gh, not as the approval's account", fd.Name.Name)
+						}
+					}
+					return true
+				})
+			}
+		}
+	}
+	if checked < 10 {
+		t.Errorf("only %d methods of an operation found: the scan is not looking at the right code", checked)
 	}
 }
 
