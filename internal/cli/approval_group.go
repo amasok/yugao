@@ -94,37 +94,9 @@ func ApprovalGroupCommand(open Opener) *cobra.Command {
 	c := &commands{open: open}
 	var file string
 	var asJSON bool
-	cmd := &cobra.Command{
+	cmd := hApprovalGroup.set(&cobra.Command{
 		Use:         "group --file <path|->",
 		Annotations: map[string]string{laneAnnotation: LaneEnv}, // the group's lane: --lane, else YUGAO_LANE (#221)
-		Short:       "Group screens waiting for approval with the reason you ask for them (approves nothing)",
-		Long: `Group 1 to 10 screens waiting for approval (the items of approval list) and attach
-the reason you ask the user to approve them. Nothing is approved: the user sees the
-group in the TUI's dashboard or in yugao web, may exclude items, and approves them
-together. The group is bound to each screen's current contents: an item whose contents
-change afterwards leaves the group. Items with the same "group" label are excluded
-together.
-
---file reads JSON (up to 64 KiB; - for standard input; a symbolic link, a FIFO or a
-folder is refused):
-
-  {"items": [{"change": "chg_ab12", "kind": "respond_pr", "group": "req-7"},
-             {"change": "chg_cd34", "kind": "respond_pr", "group": "req-7"}],
-   "reason": "Both answer the test review; please send them together."}
-
-change is read as approval show's <change>; kind is one of publish_pr, respond_pr,
-merge_pr, review_pr, edit_pr and link_pr; group is optional (A-Z a-z 0-9 . _ -, up to
-64). reason is optional: up to 500 characters and 20 lines, only why you ask for this
-approval (not an approval of a plan). Control characters are refused; invisible ones
-are kept in a visible form (⟨U+202E⟩). The writer is agent:cli. Nothing reaches GitHub.
-
-When any item is refused (its screen does not open, a change twice, the same contents
-waiting in another group), the whole call is refused naming which item, and nothing is
-written. The exit code is 2 for the input's form (the file, the JSON, the items' kind or
-group, the reason), 1 otherwise.
-
---json prints {"group_id", "items": [{"n", "change_id", "kind", "group", "web_path"}],
-"reason_kept", "next_action"}: the same as the MCP tool group_approvals.`,
 		Example: `  yugao approval group --file group.json
   yugao approval group --file - --json < group.json`,
 		Args: cobra.NoArgs,
@@ -149,9 +121,9 @@ group, the reason), 1 otherwise.
 				return nil
 			})
 		},
-	}
-	cmd.Flags().StringVar(&file, "file", "", "the group's JSON (- for standard input; up to 64 KiB)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().StringVar(&file, "file", "", hl(hfGroupFile))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 

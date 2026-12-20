@@ -27,32 +27,19 @@ var (
 )
 
 func (c *commands) openspec() *cobra.Command {
-	cmd := &cobra.Command{
-		Use:   "openspec",
-		Short: "Read the openspec changes the review's description and comments name",
-		Long: `Read the openspec changes named in the pull request's description and its GitHub
-comments (openspec/changes/<name>/, openspec/changes/archive/<name>/, or a name in
-backquotes that the repository has). Files are read from git's objects only: a file the
-pull request's diff has from its head (a deleted one from the merge-base), the others
-from the default branch's remote-tracking ref. Symbolic links and submodules are listed,
-not read. Up to 8 changes, 64 files a change, 256 KiB a file.`,
+	cmd := hOpenspec.set(&cobra.Command{
+		Use: "openspec",
 		Example: `  yugao openspec list
   yugao openspec show add-login-rate-limit --file tasks.md`,
-	}
+	})
 	cmd.AddCommand(c.openspecList(), c.openspecShow())
 	return cmd
 }
 
 func (c *commands) openspecList() *cobra.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "list [<change>] [--json]",
-		Short: "List the openspec changes found, with their files",
-		Long: `List the openspec changes found, with their files.
-
-` + changeArgHelp + `
-
---json prints the same shape as the MCP tool get_openspec without name.`,
+	cmd := hOpenspecList.set(&cobra.Command{
+		Use: "list [<change>] [--json]",
 		Example: `  yugao openspec list
   yugao openspec list feat/login --json`,
 		Args: cobra.MaximumNArgs(1),
@@ -69,23 +56,16 @@ func (c *commands) openspecList() *cobra.Command {
 				return nil
 			})
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
 func (c *commands) openspecShow() *cobra.Command {
 	var asJSON bool
 	var file string
-	cmd := &cobra.Command{
-		Use:   "show <name> [<change>] [--file tasks.md] [--json]",
-		Short: "Show one openspec change, or one of its files",
-		Long: `Show one openspec change found (its files and where it was named), or with --file
-one of its files (a path under the change's folder, as list prints it).
-
-` + changeArgHelp + `
-
---json prints the same shape as the MCP tool get_openspec with name (and file).`,
+	cmd := hOpenspecShow.set(&cobra.Command{
+		Use: "show <name> [<change>] [--file tasks.md] [--json]",
 		Example: `  yugao openspec show add-login-rate-limit
   yugao openspec show add-login-rate-limit --file tasks.md`,
 		Args: cobra.RangeArgs(1, 2),
@@ -111,9 +91,9 @@ one of its files (a path under the change's folder, as list prints it).
 				return nil
 			})
 		},
-	}
-	cmd.Flags().StringVar(&file, "file", "", "the file to print, under the change's folder (e.g. tasks.md, specs/auth/spec.md)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().StringVar(&file, "file", "", hl(hfOpenspecFile))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 

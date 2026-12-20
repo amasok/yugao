@@ -1,0 +1,133 @@
+package cli
+
+import "github.com/amasok/yugao/internal/i18n"
+
+// The help of yugao agent (the conversation and the requests) and yugao draft (agent.go,
+// requests.go; Issue #46, openspec/changes/i18n/design.md 4.7).
+var (
+	hAgentShort = i18n.New("変更の会話でユーザーと話す (GitHub には送らない)", "Talk with the user in the change's conversation (never sent to GitHub)")
+	hAgentLong  = i18n.New(`変更の、ユーザーとの会話です: ユーザーとエージェントが言ったことを、言った順に持ちます。
+GitHub には決して送りません。ユーザーは TUI の agent のタブで読みます。`,
+		`The conversation with the user of a change: what the user and the agents say, in the
+order said. It is never sent to GitHub. The user reads it in the TUI's agent tab.`)
+
+	hAgentMessagesShort = i18n.New("ユーザーとの会話を読む", "Read the conversation with the user")
+	hAgentMessagesLong  = i18n.New(`ユーザーとの会話を、言った順に読みます。--after <id> は、その発言 (前に読んだ最後の
+もの) よりあとだけを読みます。
+
+%s
+
+--json は MCP の道具 list_messages と同じ形を出します。`,
+		`Read the conversation with the user, in the order said. --after <id> reads only what
+came after that message (the last one read).
+
+%s
+
+--json prints the same shape as the MCP tool list_messages.`)
+	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む", "read only what came after this message's id")
+
+	hAgentSayShort = i18n.New("ユーザーに言う (GitHub には送らない)", "Say something to the user (never sent to GitHub)")
+	hAgentSayLong  = i18n.New(`ユーザーとの会話で発言します (64 KiB まで)。--path と --line は差分の行を指します
+(head の側の、hunk の中の行だけ)。書き手は agent:cli です。1 つの変更の会話は 2,000 件
+までで、超えるとエージェントの古い発言から消えます。
+
+--change は変更 (id・ブランチ・pr:<番号>) を名指します。省くと今のブランチの変更です。
+
+--json は MCP の道具 post_message と同じ形を出します。`,
+		`Say something in the conversation with the user (up to 64 KiB). --path and --line point
+at a line of the diff (the head's side, a line in a hunk only). The writer is agent:cli.
+A change keeps 2,000 messages: past it, the agents' oldest go.
+
+--change names the change (its id, its branch or pr:<number>); without it, the change
+of the current branch.
+
+--json prints the same shape as the MCP tool post_message.`)
+	hfSayChange = i18n.New("変更 (id・ブランチ・pr:<番号>)", "the change (id, branch or pr:<number>)")
+	hfSayPath   = i18n.New("指す行のファイル", "the file of the line pointed at")
+	hfSayLine   = i18n.New("指す行 (差分の head の側)", "the line pointed at (the head's side, in the diff)")
+
+	hDraftShort = i18n.New("GitHub への下書きとエージェントの提案を読む", "Read the drafts to GitHub and the agents' proposals")
+	hDraftLong  = i18n.New(`送っていない GitHub への下書きとエージェントの提案を、ユーザーが受け入れたかとともに
+読みます。提案を受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。`,
+		`Read the drafts to GitHub not sent and the agents' proposals, with whether the user
+accepted them. Only the user accepts, edits or throws a proposal away (the TUI's agent
+tab).`)
+
+	hDraftListShort = i18n.New("送っていない下書きとエージェントの提案の一覧を、状態とともに出す", "List the drafts not sent and the agents' proposals, with their states")
+	hDraftListLong  = i18n.New(`送っていない GitHub への下書きを出します: ユーザーのものと、エージェントの提案
+(ユーザーの受け入れ待ちか、受け入れ済み。受け入れ済みのものは書き換えられない) です。
+出すのは渡されたスレッド・会話・行の下書きだけで、ほかは数だけを出します。受け入れる・
+捨てるのはユーザーです。
+
+%s
+
+--json は MCP の道具 list_drafts と同じ形を出します。`,
+		`List the drafts to GitHub not sent: the user's and the agents' proposals (waiting for
+the user to accept them, or accepted: an accepted one cannot be rewritten). Only the
+drafts of the threads handed over, the conversation and the line drafts are shown; the
+others are counted. Accepting and throwing away are the user's.
+
+%s
+
+--json prints the same shape as the MCP tool list_drafts.`)
+
+	hAgentWaitShort = i18n.New("ユーザーがエージェントに頼みごとをするまで待つ (時間切れは終了コード 3)", "Wait until the user asks the agents something (exit code 3 when the time is up)")
+	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、ほかの人の PR のレビュー) を
+するか、--timeout の秒数 (1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、
+すぐに返ります。
+
+終了コードは、頼みごとが来たら 0、時間切れなら 3 です。--json は MCP の道具
+wait_for_request と同じ形を出します: {"status": "queued" | "timeout", "requests": [...]}。
+yugao agent take <id> で 1 つ受け取ります。`,
+		`Wait until the user asks the agents something in the TUI (answers to threads, or a review
+of another person's pull request), or --timeout seconds pass (1 to 600). It returns at once
+when a request is already waiting.
+
+The exit code is 0 when a request came, and 3 when the time was up. --json prints the same
+shape as the MCP tool wait_for_request: {"status": "queued" | "timeout", "requests": [...]}.
+Take one with yugao agent take <id>.`)
+	hfAgentWaitTimeout = i18n.New("待つ秒数 (1〜600)", "how many seconds to wait (1 to 600)")
+
+	hAgentRequestsShort = i18n.New("ユーザーがエージェントに頼んだことの一覧", "List what the user asked the agents")
+	hAgentRequestsLong  = i18n.New(`ユーザーがエージェントに頼んだことを、頼んだ順に出します: 渡した変更 (id・ブランチ・
+pr:<番号>) のもの、省くとリポジトリ全体のものです。state は queued (受け取られるのを
+待っている)・taken・done・failed・withdrawn・canceled のどれかです。受け取ってから
+30 分動きのないものには stale が付きます。
+
+--json は {"schema_version": 1, "requests": [...]} を出します。どれも wait_for_request と
+同じ形です。`,
+		`List what the user asked the agents, in the order asked: of the change given (its id, its
+branch or pr:<number>), or of the whole repository without one. state is queued (waiting
+to be taken), taken, done, failed, withdrawn or canceled; a taken one that has not moved
+for 30 minutes is marked stale.
+
+--json prints {"schema_version": 1, "requests": [...]}, each as wait_for_request has it.`)
+
+	hAgentTakeShort = i18n.New("ユーザーが頼んだことを受け取る (1 つのエージェントだけ)", "Take a request the user queued (one agent only)")
+	hAgentTakeLong  = i18n.New(`ユーザーが頼んだことを受け取ります。ほかのエージェントが先に受け取っていれば断ります。
+頼みごとと、それが名指すスレッド (渡されたコメントだけ) を出します。yugao thread
+draft-reply --request <id> で答え、yugao agent finish で終えます。
+
+--json は MCP の道具 take_request と同じ形を出します。`,
+		`Take a request the user queued. When another agent took it first, it is refused. It
+prints the request and the threads it names, with only the comments handed over.
+Answer with yugao thread draft-reply --request <id>, and end it with yugao agent finish.
+
+--json prints the same shape as the MCP tool take_request.`)
+
+	hAgentFinishShort = i18n.New("エージェントが受け取った頼みごとを終える", "End a request the agent took")
+	hAgentFinishLong  = i18n.New(`このエージェントが受け取った頼みごとを終えます: --result done・failed・withdraw の
+どれか。--note (4 KiB まで) は、確かめていないエージェントの申告としてユーザーに
+見せます。終えられるのは受け取ったエージェントだけで、受け取っている間だけです:
+ユーザーが取り消した頼みごとは断ります。
+
+--json は MCP の道具 finish_request と同じ形を出します。`,
+		`End a request this agent took: --result done, failed or withdraw. --note (up to 4 KiB) is
+shown to the user as the agent's own word, not checked. Only the agent that took it ends
+it, and only while it is taken: a request the user canceled is refused.
+
+--json prints the same shape as the MCP tool finish_request.`)
+	hfFinishResult = i18n.New("done・failed・withdraw のどれか", "done, failed or withdraw")
+	hfFinishNote   = i18n.New("ユーザーへのひとこと (4 KiB まで)", "a word to the user (up to 4 KiB)")
+	hfFinishCommit = i18n.New("頼みごとのブランチの、直したコミット (直しの頼みごとだけ)", "the fix's commit on the request's branch (fix requests only)")
+)

@@ -107,19 +107,11 @@ type bodyFlags struct {
 
 // add adds --body and --body-file to cmd; what names the text (e.g. "the description")
 // and limit is its most, in bytes.
-func (b *bodyFlags) add(cmd *cobra.Command, what string, limit int) {
-	max := fmt.Sprintf("up to %d bytes", limit)
-	cmd.Flags().StringVar(&b.body, "body", "", what+" (Markdown, "+max+"; not with --body-file)")
-	cmd.Flags().StringVar(&b.file, "body-file", "", "read "+what+" from this file (- for stdin; "+max+"; not with --body)")
+func (b *bodyFlags) add(cmd *cobra.Command, what i18n.Text, limit int) {
+	l := helpLang()
+	cmd.Flags().StringVar(&b.body, "body", "", hBody.F(l, what.In(l), limit))
+	cmd.Flags().StringVar(&b.file, "body-file", "", hBodyFile.F(l, what.In(l), limit))
 }
-
-// changeArgHelp is how a command's [<change>] argument is read, for the help.
-const changeArgHelp = `<change> is a change's id (chg_…, or its last 6 characters), a branch name, or
-pr:<number> (the open change of another person's pull request). Without it, the change
-of the current branch (open or published; never another person's pull request).`
-
-// jsonHelp is the usage of --json.
-const jsonHelp = "print the result as JSON (the same shape as the MCP tool)"
 
 // read is the body given, and whether one was.
 func (b *bodyFlags) read(cmd *cobra.Command) (string, bool, error) {

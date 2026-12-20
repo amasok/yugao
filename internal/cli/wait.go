@@ -41,24 +41,8 @@ var errWaitTimeout = i18n.Errorf(tWaitTimeoutErr)
 func (c *commands) reviewWait() *cobra.Command {
 	var timeout int
 	var asJSON, afterPublish bool
-	cmd := &cobra.Command{
-		Use:   "wait [<change>] [--timeout <seconds>] [--after-publish]",
-		Short: "Wait until it is the agent's turn (exit code 3 when the time is up)",
-		Long: `Wait until the user hands the change to the agent, it is published, it is closed, or
---timeout seconds pass. It returns at once when it is already the agent's turn.
-
-On a published change whose turn is the user's, it answers "published" at once, unless
---after-publish is given: then it waits until the user hands over review comments.
-
-` + changeArgHelp + `
-
-The exit code is 0 when the wait ended, and 3 when the time was up (the output is still
-printed). --json prints {"status": "...", "round": N, "threads": [...],
-"next_action": "...", "requests": N}. status is "your_turn", "timeout", "published",
-"closed" or "request" (the user asked the agents something while it waited: read it with
-yugao agent wait); requests counts the change's requests waiting to be taken;
-threads (on "your_turn") are the open and addressed threads, as thread list --json has
-them: work on those with needs_agent: true.`,
+	cmd := hReviewWait.set(&cobra.Command{
+		Use: "wait [<change>] [--timeout <seconds>] [--after-publish]",
 		Example: `  yugao review wait --json
   yugao review wait --timeout 1800 --after-publish --json
   yugao review wait feature/retry --timeout 60`,
@@ -89,10 +73,10 @@ them: work on those with needs_agent: true.`,
 				return nil
 			})
 		},
-	}
-	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), "how many seconds to wait (1 to 1800)")
-	cmd.Flags().BoolVar(&afterPublish, "after-publish", false, "on a published change, wait until the user hands over review comments")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), hl(hfWaitTimeout))
+	cmd.Flags().BoolVar(&afterPublish, "after-publish", false, hl(hfWaitAfterPublish))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 

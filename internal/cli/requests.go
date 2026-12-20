@@ -66,16 +66,8 @@ func writeRequests(w io.Writer, l i18n.Lang, rs []readmodel.Request, more bool) 
 func (c *commands) agentWait() *cobra.Command {
 	var timeout int
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "wait [--timeout <seconds>] [--json]",
-		Short: "Wait until the user asks the agents something (exit code 3 when the time is up)",
-		Long: `Wait until the user asks the agents something in the TUI (answers to threads, or a review
-of another person's pull request), or --timeout seconds pass (1 to 600). It returns at once
-when a request is already waiting.
-
-The exit code is 0 when a request came, and 3 when the time was up. --json prints the same
-shape as the MCP tool wait_for_request: {"status": "queued" | "timeout", "requests": [...]}.
-Take one with yugao agent take <id>.`,
+	cmd := hAgentWait.set(&cobra.Command{
+		Use: "wait [--timeout <seconds>] [--json]",
 		Example: `  yugao agent wait --json
   yugao agent wait --timeout 600`,
 		Args: cobra.NoArgs,
@@ -102,23 +94,16 @@ Take one with yugao agent take <id>.`,
 				return nil
 			})
 		},
-	}
-	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), "how many seconds to wait (1 to 600)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), hl(hfAgentWaitTimeout))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
 func (c *commands) agentRequests() *cobra.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "requests [<change>] [--json]",
-		Short: "List what the user asked the agents",
-		Long: `List what the user asked the agents, in the order asked: of the change given (its id, its
-branch or pr:<number>), or of the whole repository without one. state is queued (waiting
-to be taken), taken, done, failed, withdrawn or canceled; a taken one that has not moved
-for 30 minutes is marked stale.
-
---json prints {"schema_version": 1, "requests": [...]}, each as wait_for_request has it.`,
+	cmd := hAgentRequests.set(&cobra.Command{
+		Use: "requests [<change>] [--json]",
 		Example: `  yugao agent requests
   yugao agent requests pr:42 --json`,
 		Args: cobra.MaximumNArgs(1),
@@ -139,21 +124,15 @@ for 30 minutes is marked stale.
 				return nil
 			})
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
 func (c *commands) agentTake() *cobra.Command {
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "take <request> [--json]",
-		Short: "Take a request the user queued (one agent only)",
-		Long: `Take a request the user queued. When another agent took it first, it is refused. It
-prints the request and the threads it names, with only the comments handed over.
-Answer with yugao thread draft-reply --request <id>, and end it with yugao agent finish.
-
---json prints the same shape as the MCP tool take_request.`,
+	cmd := hAgentTake.set(&cobra.Command{
+		Use:     "take <request> [--json]",
 		Example: `  yugao agent take req_01J00000000000000000000000 --json`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -180,22 +159,16 @@ Answer with yugao thread draft-reply --request <id>, and end it with yugao agent
 				return nil
 			})
 		},
-	}
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }
 
 func (c *commands) agentFinish() *cobra.Command {
 	var result, note, commit string
 	var asJSON bool
-	cmd := &cobra.Command{
-		Use:   "finish <request> --result done|failed|withdraw [--note <text>] [--json]",
-		Short: "End a request the agent took",
-		Long: `End a request this agent took: --result done, failed or withdraw. --note (up to 4 KiB) is
-shown to the user as the agent's own word, not checked. Only the agent that took it ends
-it, and only while it is taken: a request the user canceled is refused.
-
---json prints the same shape as the MCP tool finish_request.`,
+	cmd := hAgentFinish.set(&cobra.Command{
+		Use:     "finish <request> --result done|failed|withdraw [--note <text>] [--json]",
 		Example: `  yugao agent finish req_01J00000000000000000000000 --result done --note "Answered both threads"`,
 		Args:    cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
@@ -212,10 +185,10 @@ it, and only while it is taken: a request the user canceled is refused.
 				return nil
 			})
 		},
-	}
-	cmd.Flags().StringVar(&result, "result", "", "done, failed or withdraw")
-	cmd.Flags().StringVar(&note, "note", "", "a word to the user (up to 4 KiB)")
-	cmd.Flags().StringVar(&commit, "commit", "", "the fix's commit on the request's branch (fix requests only)")
-	cmd.Flags().BoolVar(&asJSON, "json", false, jsonHelp)
+	})
+	cmd.Flags().StringVar(&result, "result", "", hl(hfFinishResult))
+	cmd.Flags().StringVar(&note, "note", "", hl(hfFinishNote))
+	cmd.Flags().StringVar(&commit, "commit", "", hl(hfFinishCommit))
+	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }

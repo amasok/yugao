@@ -11,6 +11,7 @@ import (
 	"unicode"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/spf13/cobra"
 	"github.com/spf13/pflag"
 )
@@ -146,11 +147,19 @@ func hasFlag(cmd *cobra.Command, f string) bool {
 	return len(f) == 2 && cmd.Flags().ShorthandLookup(f[1:]) != nil
 }
 
-// checkHelp checks the help of every command under root: Short, Long and Example are there
-// and in English, the flags in Use are the command's, the flags in Long are some
-// command's, and the examples parse.
+// checkHelp checks the help of every command under root, made in English: Short, Long
+// and Example are there and in English, the flags in Use are the command's, the flags in
+// Long are some command's, and the examples parse.
 func checkHelp(t *testing.T, newRoot func() *cobra.Command, skip func(*cobra.Command) bool) {
 	t.Helper()
+	checkHelpIn(t, i18n.En, newRoot, skip)
+}
+
+// checkHelpIn is checkHelp with the help made in l: in Japanese, Short, Long and the
+// flags' usage are in Japanese (Use and Example are shared).
+func checkHelpIn(t *testing.T, l i18n.Lang, newRoot func() *cobra.Command, skip func(*cobra.Command) bool) {
+	t.Helper()
+	i18n.SetDefaultForTests(t, l)
 	root := newRoot()
 	all := map[string]bool{"--help": true}
 	walk(root, func(c *cobra.Command) {
@@ -165,13 +174,20 @@ func checkHelp(t *testing.T, newRoot func() *cobra.Command, skip func(*cobra.Com
 			t.Errorf("%s: Short, Long and Example are needed (Short %t, Long %t, Example %t)", name, c.Short != "", c.Long != "", c.Example != "")
 		}
 		for what, s := range map[string]string{"Use": c.Use, "Short": c.Short, "Long": c.Long, "Example": c.Example} {
-			if japanese(s) {
+			shared := what == "Use" || what == "Example"
+			if (l == i18n.En || shared) && japanese(s) {
 				t.Errorf("%s: %s is not in English: %q", name, what, s)
+			}
+			if l == i18n.Ja && !shared && !japanese(s) {
+				t.Errorf("%s: %s is not in Japanese: %q", name, what, s)
 			}
 		}
 		c.Flags().VisitAll(func(f *pflag.Flag) {
-			if japanese(f.Usage) || len(f.Usage) < 10 {
+			if l == i18n.En && (japanese(f.Usage) || len(f.Usage) < 10) {
 				t.Errorf("%s --%s: the usage is short or not in English: %q", name, f.Name, f.Usage)
+			}
+			if l == i18n.Ja && !japanese(f.Usage) {
+				t.Errorf("%s --%s: the usage is not in Japanese: %q", name, f.Name, f.Usage)
 			}
 		})
 		for _, m := range longFlagRE.FindAllStringSubmatch(c.Use, -1) {
@@ -191,13 +207,113 @@ func checkHelp(t *testing.T, newRoot func() *cobra.Command, skip func(*cobra.Com
 }
 
 // Every command of the CLI has help an agent can use: what it does, its flags, its
-// output and examples, in English, and the examples are real command lines (Issue #21).
+// output and examples, in English and in Japanese (Issue #46), and the examples are real
+// command lines (Issue #21).
 func TestHelp(t *testing.T) {
-	checkHelp(t, helpRoot, func(c *cobra.Command) bool { return !c.HasParent() })
+	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
+		t.Run(l.String(), func(t *testing.T) {
+			checkHelpIn(t, l, helpRoot, func(c *cobra.Command) bool { return !c.HasParent() })
+		})
+	}
 }
 
-// --body and --body-file say the limit the use case checks, not how much is read.
+// allHelpRoot is a root with every command of internal/cli, as cmd/yugao adds them
+// (with --lane): helpRoot's, approval (show, list, group) and events. Nothing is opened.
+func allHelpRoot() *cobra.Command {
+	root := helpRoot()
+	AddLaneFlag(root, nil)
+	root.AddCommand(ApprovalCommand(nil))
+	AddApprovalList(root, nil)
+	AddApprovalGroup(root, nil)
+	root.AddCommand(EventsCommand(nil))
+	return root
+}
+
+// helpOf is cmd's help as --help prints it.
+func helpOf(t *testing.T, cmd *cobra.Command) string {
+	t.Helper()
+	var b strings.Builder
+	cmd.Root().SetOut(&b)
+	if err := cmd.Help(); err != nil {
+		t.Fatalf("%s: %v", cmd.CommandPath(), err)
+	}
+	return b.String()
+}
+
+// The help of every command of internal/cli is in both languages (Issue #46,
+// openspec/changes/i18n/design.md 4.7): the English --help has no Japanese, and the
+// Japanese Short, Long and flags' usage are there (where the English ones are), in
+// Japanese, and printed by --help.
+func TestHelpInBothLanguages(t *testing.T) {
+	type texts struct {
+		short, long string
+		flags       map[string]string
+		help        string
+	}
+	read := func(t *testing.T, l i18n.Lang) map[string]texts {
+		i18n.SetDefaultForTests(t, l)
+		got := map[string]texts{}
+		root := allHelpRoot()
+		walk(root, func(c *cobra.Command) {
+			if !c.HasParent() {
+				return
+			}
+			x := texts{short: c.Short, long: c.Long, flags: map[string]string{}}
+			c.LocalFlags().VisitAll(func(f *pflag.Flag) { x.flags[f.Name] = f.Usage })
+			c.InheritedFlags().VisitAll(func(f *pflag.Flag) { x.flags[f.Name] = f.Usage })
+			x.help = helpOf(t, c)
+			got[c.CommandPath()] = x
+		})
+		return got
+	}
+	en := read(t, i18n.En)
+	ja := read(t, i18n.Ja)
+	if len(en) < 43 {
+		t.Fatalf("%d commands, want every command of internal/cli", len(en))
+	}
+	for path, e := range en {
+		if japanese(e.help) {
+			t.Errorf("%s --help in English has Japanese:\n%s", path, e.help)
+		}
+		j, ok := ja[path]
+		if !ok {
+			t.Errorf("%s: no command in Japanese", path)
+			continue
+		}
+		for what, pair := range map[string][2]string{"Short": {e.short, j.short}, "Long": {e.long, j.long}} {
+			if pair[0] != "" && !japanese(pair[1]) {
+				t.Errorf("%s: the Japanese %s is empty or not in Japanese: %q", path, what, pair[1])
+			}
+		}
+		if j.short != "" && !strings.Contains(j.help, j.long) {
+			t.Errorf("%s --help in Japanese does not print the Japanese Long:\n%s", path, j.help)
+		}
+		for name, u := range e.flags {
+			if name == "help" {
+				continue // cobra's (stage 13b)
+			}
+			if ju := j.flags[name]; !japanese(ju) {
+				t.Errorf("%s --%s: the Japanese usage is empty or not in Japanese: %q (English %q)", path, name, ju, u)
+			} else if !strings.Contains(j.help, ju) {
+				t.Errorf("%s --help in Japanese does not print the usage of --%s", path, name)
+			}
+		}
+	}
+}
+
+// --body and --body-file say the limit the use case checks, not how much is read, in
+// both languages.
 func TestBodyFlagsShowTheLimits(t *testing.T) {
+	for l, format := range map[i18n.Lang]string{i18n.En: "up to %d bytes", i18n.Ja: "%d バイトまで"} {
+		t.Run(l.String(), func(t *testing.T) {
+			i18n.SetDefaultForTests(t, l)
+			checkBodyLimits(t, format)
+		})
+	}
+}
+
+func checkBodyLimits(t *testing.T, format string) {
+	t.Helper()
 	root := helpRoot()
 	for path, limit := range map[string]int{
 		"review start":       review.MaxDescriptionBytes,
@@ -211,7 +327,7 @@ func TestBodyFlagsShowTheLimits(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want := fmt.Sprintf("up to %d bytes", limit)
+		want := fmt.Sprintf(format, limit)
 		for _, name := range []string{"body", "body-file"} {
 			if u := c.Flags().Lookup(name).Usage; !strings.Contains(u, want) {
 				t.Errorf("%s --%s: %q does not say %q", path, name, u, want)
