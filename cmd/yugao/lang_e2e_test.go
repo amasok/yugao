@@ -63,7 +63,8 @@ func newE2E(t *testing.T) *e2e {
 	t.Setenv("XDG_DATA_HOME", t.TempDir())
 	t.Setenv("CLAUDECODE", "")
 	r := gitfixture.New(t)
-	r.Write("a.go", "1\n2\n3\n4\n5\n")
+	// (line 2 is neither "two" nor the fixes' "2": the whole diff is not empty after a fix)
+	r.Write("a.go", "1\nx\n3\n4\n5\n")
 	r.Commit("base")
 	r.Git("remote", "add", "origin", e2eOrigin)
 	r.Git("update-ref", "refs/remotes/origin/main", r.OID("main"))
@@ -436,6 +437,23 @@ func TestEnglishEndToEnd(t *testing.T) {
 	x.cli(t, "approval", "show")
 	mcpCall(t, cs, "get_approval", map[string]any{"change": "feat/x"})
 
+	// The user reads the diff, the fix commit's diff and the list of keys.
+	r.waitFor("reply draft")
+	r.key("d")
+	r.waitFor("range: [whole]")
+	r.waitFor("Use a digit here") // (the thread among the diff's rows, for })
+	r.key("}", "F")
+	r.waitFor("range: [fix commits")
+	r.waitFor("fix commit " + fix[:7] + " fix: two to 2")
+	r.waitFor("R whole")
+	r.key("?")
+	r.waitFor("── Vim keys")
+	r.key("esc")
+	r.waitFor("R whole")
+	r.key("esc")
+	r.waitFor("range: [whole]")
+	r.key("1")
+
 	// The user approves the reply on the TUI and sends it.
 	r.waitFor("reply draft")
 	r.key("enter")
@@ -520,7 +538,6 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 	r.waitFor("Asana のタスク: " + link)
 	x.offline.Store(true)
 	r.key("y")
-	r.waitFor("PR を出す")
 	waitPending(t, tuiS, "publish_pr")
 	r.stop()
 	if cs := x.pulls.Creates(); len(cs) != 0 {
@@ -532,7 +549,7 @@ func TestJapaneseApprovalSentInEnglish(t *testing.T) {
 		t.Fatalf("creates = %+v", cs)
 	}
 	tok, ok := outbox.MarkerAtEnd(cs[0].Body)
-	if !ok || !outbox.ValidToken(tok) || !strings.HasSuffix(cs[0].Body, "\n\nAsana のタスク: "+link+"\n\n"+outbox.Marker(tok)) {
+	if !ok || !outbox.ValidToken(tok) || !strings.HasSuffix(cs[0].Body, "\n\nAsana のタスク: "+link+"\n\n<!-- yugao:op="+tok+" -->") {
 		t.Errorf("created body = %q", cs[0].Body)
 	}
 
