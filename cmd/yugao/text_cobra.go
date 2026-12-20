@@ -36,7 +36,12 @@ func localizeCobra(root *cobra.Command, l i18n.Lang) {
 		}
 	}
 	if root.Version != "" && root.Flags().Lookup("version") == nil {
-		root.Flags().BoolP("version", "v", false, tVersionFor.F(l, root.DisplayName()))
+		usage := tVersionFor.F(l, root.DisplayName())
+		if root.Flags().ShorthandLookup("v") == nil { // as cobra's InitDefaultVersionFlag
+			root.Flags().BoolP("version", "v", false, usage)
+		} else {
+			root.Flags().Bool("version", false, usage)
+		}
 		_ = root.Flags().SetAnnotation("version", cobra.FlagSetByCobraAnnotation, []string{"true"})
 	}
 	var walk func(*cobra.Command)

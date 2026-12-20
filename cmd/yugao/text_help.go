@@ -84,7 +84,7 @@ known (the same as yugao --version).`)
 引数を 1 つ付けると、ダッシュボードを開き、その上で引数の指すものを、その行で enter を
 押したように開きます (H か esc でダッシュボードに戻る):
 
-  <change>               このリポジトリの変更 (id かブランチ)。中を開く
+  <change>               このリポジトリの変更 (id かブランチ)。リポジトリの中でだけ
   <owner/name>:<change>  登録したリポジトリの変更。どこからでも
   <owner/name>#<number>  登録したリポジトリの PR: yugao にあればその変更、なければ
                          ダッシュボードの GitHub の一覧の行 (GitHub に新しく問い合わせ
