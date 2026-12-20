@@ -103,6 +103,7 @@ var noJapanesePackages = []string{
 	"internal/tui",
 	"internal/tuiopen",
 	"internal/webauthn",
+	"internal/webui",
 	"internal/wire",
 	"internal/workspace",
 }

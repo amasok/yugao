@@ -82,8 +82,8 @@ func TestPageNarrowsByLane(t *testing.T) {
 		`/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/`, // review.ValidLane
 		`parseLanePath(location.pathname)`, `stateLane(history.state)`,
 		`laneOK(sc.lane)`, `laneOK(g.lane)`, `laneOK(s.lane)`,
-		`" で絞っています"`, `" 件) ・ ほかに "`, `"(レーンなし) "`, `"(全部) "`,
-		`" は、この絞りでは 0 件です)"`,
+		`t("band_lane", lane)`, `t("band_none")`, `t("band_counts", `, `t("opt_none", none)`, `t("opt_all", screens.length)`,
+		`t("lane_zero", sec.scope)`,
 		"picked.clear();", "giveUp(pending)", `$("confirm").close()`,
 		`history.pushState({ lane: l }, "", lanePathOf(l))`, `history.pushState({ lane: lane }, "", own)`,
 		`addEventListener("popstate"`,
@@ -92,7 +92,7 @@ func TestPageNarrowsByLane(t *testing.T) {
 		`pickBox.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);`,
 		`if (current && !laneOK(current.lane)) { $("detail").hidden = true; current = null; }`,
 		`if (byUser && own && location.pathname !== own)`, `show(sc, true)`, `history.replaceState(`,
-		`el("span", sc.lane, "lane")`, `"  レーン " + sc.lane`, `(g.lane ? g.lane + "  " : "")`,
+		`el("span", sc.lane, "lane")`, `t("lane_in_title", sc.lane)`, `(g.lane ? g.lane + "  " : "")`,
 		// While an approval runs the lane is not changed: its controls are not pressable,
 		// setLane does nothing, and back or forward puts the path back.
 		"function setLane(l, push) {\n    if (approving) return;",
@@ -103,7 +103,7 @@ func TestPageNarrowsByLane(t *testing.T) {
 			t.Errorf("app.js has no %s", want)
 		}
 	}
-	for _, want := range []string{`id="lane-box"`, `id="lane-band"`, `id="lane-select"`, `id="lane-all"`, "全部を見る"} {
+	for _, want := range []string{`id="lane-box"`, `id="lane-band"`, `id="lane-select"`, `id="lane-all"`, `data-t="lane_all"`} {
 		if !strings.Contains(page, want) {
 			t.Errorf("index.html has no %s", want)
 		}

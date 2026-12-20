@@ -22,16 +22,16 @@ func TestAttackWhyNotWebEdit(t *testing.T) {
 	}
 	title := whole()
 	title.SetTitle = true
-	if why := whyNotWeb(mk(title, nil)); len(why) != 0 {
+	if why := whyJa(mk(title, nil)); len(why) != 0 {
 		t.Errorf("a title-only rewrite, no GitHub part: %v", why)
 	}
 	body := whole()
 	body.SetBody = true
 	gh := &readmodel.WebGitHub{BodyDiff: []readmodel.EditLine{{Op: "-", Text: "a"}, {Op: "+", Text: "b"}}}
-	if why := whyNotWeb(mk(body, gh)); len(why) != 0 {
+	if why := whyJa(mk(body, gh)); len(why) != 0 {
 		t.Errorf("a body rewrite shown with its diff: %v", why)
 	}
-	if why := whyNotWeb(mk(body, &readmodel.WebGitHub{BodyDiffCut: true})); len(why) == 0 {
+	if why := whyJa(mk(body, &readmodel.WebGitHub{BodyDiffCut: true})); len(why) == 0 {
 		t.Error("a body rewrite with a cut diff is approvable")
 	}
 	for name, e := range map[string]func(*readmodel.ApprovalEdit){
@@ -41,7 +41,7 @@ func TestAttackWhyNotWebEdit(t *testing.T) {
 		x := whole()
 		x.SetBody = true
 		e(&x)
-		if why := whyNotWeb(mk(x, gh)); len(why) == 0 {
+		if why := whyJa(mk(x, gh)); len(why) == 0 {
 			t.Errorf("%s: approvable", name)
 		}
 	}

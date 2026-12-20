@@ -2,17 +2,430 @@
 // what the server's begin returned (openspec/changes/archive/2026-12-07-web-approval design-web.md).
 // Outside a repository, every registered repository is a section, opened when pressed
 // (openspec/changes/archive/2026-12-15-web-anywhere design.md 6 章); /c/<scope>/<change> opens its section and
-// its screen.
+// its screen. Its words are the pairs of T, in the server's language.
 "use strict";
 
 (function () {
   const csrf = document.querySelector('meta[name="yugao-csrf"]').getAttribute("content");
-  const kinds = { publish_pr: "PR を出す", respond_pr: "返信を送る", merge_pr: "merge", review_pr: "レビューを送る", edit_pr: "題と本文の書き換え", link_pr: "PR を取り込む" };
+  // The page's words, a pair for each (openspec/changes/i18n/design.md 4.5): the server's
+  // language (the first JSON's lang) picks one. A word is drawn by textContent only; {0},
+  // {1}... take the values (data, never read as words). The Go test reads these tables:
+  // one entry a line, the same keys in both, no Japanese in en.
+  const T = {
+    ja: {
+      title: "yugao · 承認",
+      refresh: "作り直す",
+      lane_label: "レーン",
+      lane_all: "全部を見る",
+      h_repos: "リポジトリ",
+      h_groups: "エージェントの組",
+      h_ok: "承認できるもの",
+      h_tui: "TUI で承認してください",
+      h_other: "承認しないもの",
+      approve_btn: "選んだ画面を Touch ID で承認",
+      detail_close: "閉じる",
+      detail_pick: "この画面を選ぶ",
+      h_results: "結果",
+      confirm_merge: "merge を含みます",
+      confirm_send: "承認すると、すぐに GitHub に送ります。",
+      confirm_touch: "自分で押していない Touch ID の確かめには触れないでください。",
+      confirm_cancel: "やめる",
+      confirm_ok: "Touch ID で承認する",
+      kind_publish_pr: "PR を出す",
+      kind_respond_pr: "返信を送る",
+      kind_merge_pr: "merge",
+      kind_review_pr: "レビューを送る",
+      kind_edit_pr: "題と本文の書き換え",
+      kind_link_pr: "PR を取り込む",
+      st_waiting: "承認待ち",
+      st_excluded: "外した",
+      st_changed: "中身が変わった",
+      st_blocked: "開けない",
+      st_sending: "送っている",
+      st_sent: "送った",
+      st_held: "保留",
+      st_failed: "失敗",
+      st_gone: "もう無い",
+      ev_COMMENT: "コメント (Comment)",
+      ev_REQUEST_CHANGES: "変更を求める (Request changes)",
+      ev_APPROVE: "承認 (Approve)",
+      mode_submit: "すぐ送る",
+      mode_pending: "下書きに積む",
+      prop_edit_pr: "書き換えの案",
+      prop_link_pr: "取り込みの案",
+      prop_review_pr: "レビューの種類と送り方の案",
+      failed: "失敗しました ({0})",
+      join: "・",
+      sum_link: "PR #{0} ({1} → {2}) と結ぶ",
+      sum_push: "push {0} コミット → {1}",
+      repos_count: "登録した {0} のリポジトリ",
+      waiting_n: "承認待ち {0}",
+      cannot_open: "開けません",
+      press_again: "{0}  (押すともう一度開きます)",
+      lane_zero: "({0} は、この絞りでは 0 件です)",
+      waiting_press: "承認待ち {0}  (押すと開きます)",
+      none_waiting: "承認待ちのないリポジトリ {0}",
+      unscoped: "GitHub の名前のない登録 {0}",
+      band_none: "レーンのない件で絞っています",
+      band_lane: "レーン {0} で絞っています",
+      band_counts: "{0} ({1} 件) ・ ほかに {2} 件",
+      opt_all: "(全部) {0} 件",
+      opt_lane: "{0}  {1} 件",
+      opt_none: "(レーンなし) {0} 件",
+      opening: "{0} を開いています…",
+      read_at: "読んだ時刻 {0}",
+      pick_after_open: "中身を開いてから選べます",
+      ok_n: "承認できるもの {0} 件",
+      tui_n: "TUI で承認してください {0} 件",
+      other_n: "承認しないもの (あなたの番ではない) {0} 件",
+      more_n: " ほか {0} 件",
+      rationale_head: "承認してほしい理由 ({0} が書いた文。確かめていません)",
+      groups_n: "エージェントの組 {0}",
+      group_head: "◆ 組 {0}  {1}{2}  {3}  {4} 件",
+      first_line: "1 行目だけにする",
+      whole_text: "全文を見る",
+      exclude: "外す",
+      restore: "戻す",
+      open: "開く",
+      approve_group: "この組を承認 ({0} 件)",
+      discard_group: "組を捨てる",
+      with_out: "{0} の {1} も外れます。外しますか",
+      with_back: "{0} の {1} も戻ります。戻しますか",
+      excluding: "外しています…",
+      restoring: "戻しています…",
+      gone_item: "{0} の{1}",
+      discard_head: "組 {0} を捨てます。\n",
+      discard_gone: "\n捨てる案 (下書きは残します):\n{0}\n",
+      discard_back: "\n単独の承認待ちに戻る件:\n{0}\n",
+      discard_ask: "\n捨てますか",
+      discarding: "捨てています…",
+      band_group: "◆ エージェントの組 {0} の件 [{1}]{2}  {3}",
+      approve_from_group: "組から承認する (一覧へ)",
+      approve_n: "選んだ {0} 件{1}を Touch ID で承認",
+      approve_repos: " ({0} つのリポジトリ)",
+      from_github: " [GitHub から来た文]",
+      edit_how: "直すとき",
+      edit_how_v: "案を直す・捨てるのは TUI の E で行います",
+      title_before: "題 (前)",
+      title_after: "題 (後)",
+      title_same: "題 (変えない)",
+      body: "本文",
+      unchanged: "変えない",
+      body_diff: "本文の差分 (前 → 後)",
+      body_after: "書き換えた後の本文 (全文、文字のまま、{0} バイト)",
+      markers: "引き継ぐ yugao の印",
+      markers_n: "{0} つ",
+      note: "注意",
+      stale_note: "案を作った後に GitHub で変わりました",
+      pr_title: "PR の題",
+      branch: "ブランチ",
+      head_now: "{0} (GitHub の今)",
+      pushed_after: "案の後に push されています (案 {0})",
+      author: "作った人",
+      you: " (あなた)",
+      proposal: "案",
+      node_id: "PR の node id",
+      sends: "送るもの",
+      link_sends: "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます",
+      link_how: "案を捨てるのは TUI の B の画面の d で行います",
+      picking: "選びを当てています…",
+      picks_head: "選び (この画面の中だけ。保存しません)",
+      agent_mark: "  [agent の案]",
+      send_mode: "送り方",
+      event_kind: "種類",
+      approve_warn: "承認 (Approve) として送ります。送ったら取り消せません",
+      merge_method: "merge の方法",
+      draft_out: "draft で出す",
+      task: "タスク",
+      task_link: "Asana のリンクを本文の末尾に付ける",
+      cannot_send: "送れません",
+      resolve_too: "解決も",
+      reviewers: "レビュアー",
+      add_by_name: "名前で足すのは TUI の + で行います",
+      body_in_tui: "本文を直すのは TUI で行います。選びを変えても GitHub は読み直しません (承認の直前に読み直します)",
+      lane_in_title: "  レーン {0}",
+      to: "宛先",
+      push_to: "push 先",
+      estimated: " (追跡しているブランチからの見積もり)",
+      unseen_commits: "見ていないコミット",
+      n_items: "{0} 件",
+      commit: "コミット",
+      unseen: " [見ていない]",
+      push_runs: "push のときに動くもの",
+      in_repo: " [リポジトリの中]",
+      usual: " (ふつうの設定)",
+      github_name: "  [GitHub から来た名前]",
+      writer: "書き手",
+      send_or: "送るか",
+      yes_send: "送る",
+      no_send: "送らない",
+      cannot_send_k: "送れない",
+      why: "わけ",
+      resolve_thread: "スレッドの解決",
+      yes: "する",
+      no: "しない",
+      text_title: "題",
+      body_bytes: "本文 (文字のまま、{0} バイト)",
+      hidden_part: "GitHub のページに出ない部分",
+      verdict: "判定",
+      agent_prop: "agent の案",
+      agent_recommends: "agent ({0}) は承認を勧めています。承認するなら、上の種類で自分で選んでください",
+      agent_reason: "agent の案の理由 ({0})",
+      place: "場所",
+      head_oid: "head の oid",
+      github_head: "GitHub の head",
+      failed_checks: "落ちたもの",
+      merge_state: "merge の状態",
+      approvers: "承認した人",
+      unshown: "見せていないもの",
+      read_github: "GitHub を読んだ時刻",
+      changed_since: "前の承認から変わったもの",
+      making: "作り直しています…",
+      reading: "読んでいます…",
+      not_registered: "{0} は登録にありません",
+      not_in_list: "その画面は一覧にありません (承認したか、閉じた変更です)",
+      checking: "中身を確かめています…",
+      confirm_title_group: "組 {0} の {1} 件を承認します",
+      confirm_title: "次の {0} 件を承認します",
+      confirm_group: "組の件をまとめて承認します。1 件でも断られたら、どれも承認しません",
+      confirm_repos: "{0} つのリポジトリにまたがります",
+      rv_event: "判定 {0}",
+      rv_mode: "送り方 {0}",
+      rv_method: "方法 {0}",
+      rv_draft: "draft {0}",
+      rv_task: "Asana のリンク {0}",
+      attach: "付ける",
+      no_attach: "付けない",
+      rv_sends: "送るもの {0} 件",
+      rv_reviewers: "頼む人 {0}",
+      differs: "ページの表示と違います。見直してください",
+      excluded_x: "外しました: {0}  {1}",
+      no_check: "本人確認ができませんでした。もう一度押してください",
+      approving: "承認しています…",
+      no_results: "結果を読めません。TUI で確かめてください",
+      webdriver: "自動操作されているブラウザです。承認には自分のブラウザを使ってください",
+      refresh_confirm: "選びは初めに戻ります。作り直しますか",
+    },
+    en: {
+      title: "yugao · approval",
+      refresh: "Make again",
+      lane_label: "Lane",
+      lane_all: "Show all",
+      h_repos: "Repositories",
+      h_groups: "Agents' groups",
+      h_ok: "Can be approved",
+      h_tui: "Approve in the TUI",
+      h_other: "Not to approve",
+      approve_btn: "Approve the chosen screens with Touch ID",
+      detail_close: "Close",
+      detail_pick: "Choose this screen",
+      h_results: "Results",
+      confirm_merge: "Includes a merge",
+      confirm_send: "Once approved, it is sent to GitHub at once.",
+      confirm_touch: "Do not touch a Touch ID check you did not start yourself.",
+      confirm_cancel: "Cancel",
+      confirm_ok: "Approve with Touch ID",
+      kind_publish_pr: "Publish the PR",
+      kind_respond_pr: "Send replies",
+      kind_merge_pr: "Merge",
+      kind_review_pr: "Send the review",
+      kind_edit_pr: "Rewrite of the title and body",
+      kind_link_pr: "Take in the PR",
+      st_waiting: "waiting",
+      st_excluded: "excluded",
+      st_changed: "changed",
+      st_blocked: "cannot open",
+      st_sending: "sending",
+      st_sent: "sent",
+      st_held: "held",
+      st_failed: "failed",
+      st_gone: "gone",
+      ev_COMMENT: "Comment",
+      ev_REQUEST_CHANGES: "Request changes",
+      ev_APPROVE: "Approve",
+      mode_submit: "Submit now",
+      mode_pending: "Stack on the pending review",
+      prop_edit_pr: "the proposed rewrite",
+      prop_link_pr: "the proposed take-in",
+      prop_review_pr: "the proposed review kind and way of sending",
+      failed: "failed ({0})",
+      join: ", ",
+      sum_link: "link with PR #{0} ({1} → {2})",
+      sum_push: "push {0} commits → {1}",
+      repos_count: "{0} registered repositories",
+      waiting_n: "{0} waiting",
+      cannot_open: "cannot open",
+      press_again: "{0}  (press to open again)",
+      lane_zero: "({0}: none with this narrowing)",
+      waiting_press: "{0} waiting  (press to open)",
+      none_waiting: "repositories with none waiting: {0}",
+      unscoped: "registered with no GitHub name: {0}",
+      band_none: "Narrowed to those with no lane",
+      band_lane: "Narrowed to lane {0}",
+      band_counts: "{0} ({1}) · {2} others",
+      opt_all: "(all) {0}",
+      opt_lane: "{0}  {1}",
+      opt_none: "(no lane) {0}",
+      opening: "opening {0}…",
+      read_at: "read at {0}",
+      pick_after_open: "open it to choose it",
+      ok_n: "Can be approved: {0}",
+      tui_n: "Approve in the TUI: {0}",
+      other_n: "Not to approve (not your turn): {0}",
+      more_n: " and {0} more",
+      rationale_head: "Why it asks for approval (written by {0}; not checked)",
+      groups_n: "Agents' groups: {0}",
+      group_head: "◆ group {0}  {1}{2}  {3}  {4} items",
+      first_line: "First line only",
+      whole_text: "Show it whole",
+      exclude: "Exclude",
+      restore: "Restore",
+      open: "Open",
+      approve_group: "Approve this group ({0})",
+      discard_group: "Discard the group",
+      with_out: "{1} of {0} go out with it. Exclude them?",
+      with_back: "{1} of {0} come back with it. Restore them?",
+      excluding: "excluding…",
+      restoring: "restoring…",
+      gone_item: "{1} of {0}",
+      discard_head: "Discarding group {0}.\n",
+      discard_gone: "\nProposals thrown away (the drafts stay):\n{0}\n",
+      discard_back: "\nItems that wait alone again:\n{0}\n",
+      discard_ask: "\nDiscard it?",
+      discarding: "discarding…",
+      band_group: "◆ item [{1}] of agent's group {0}{2}  {3}",
+      approve_from_group: "Approve from the group (to the list)",
+      approve_n: "Approve the {0} chosen{1} with Touch ID",
+      approve_repos: " (in {0} repositories)",
+      from_github: " [text from GitHub]",
+      edit_how: "To change it",
+      edit_how_v: "edit or drop the proposal with E in the TUI",
+      title_before: "Title (before)",
+      title_after: "Title (after)",
+      title_same: "Title (unchanged)",
+      body: "Body",
+      unchanged: "unchanged",
+      body_diff: "Body diff (before → after)",
+      body_after: "Body after the rewrite (whole, as text, {0} bytes)",
+      markers: "yugao's markers kept",
+      markers_n: "{0}",
+      note: "Note",
+      stale_note: "changed on GitHub after the proposal was made",
+      pr_title: "PR title",
+      branch: "Branch",
+      head_now: "{0} (on GitHub now)",
+      pushed_after: "pushed after the proposal (proposal {0})",
+      author: "Author",
+      you: " (you)",
+      proposal: "Proposal",
+      node_id: "PR node id",
+      sends: "Sends",
+      link_sends: "Nothing is sent to GitHub: this change is linked to the PR (signed), and the PR is taken in right after the approval",
+      link_how: "drop the proposal with d on the TUI's B screen",
+      picking: "putting the pick on…",
+      picks_head: "Picks (this screen only; not saved)",
+      agent_mark: "  [agent's proposal]",
+      send_mode: "Way of sending",
+      event_kind: "Kind",
+      approve_warn: "Sent as Approve; it cannot be taken back once sent",
+      merge_method: "Merge method",
+      draft_out: "Publish as a draft",
+      task: "Task",
+      task_link: "Put the Asana link at the end of the body",
+      cannot_send: "cannot be sent",
+      resolve_too: "Resolve too",
+      reviewers: "Reviewers",
+      add_by_name: "add by name with + in the TUI",
+      body_in_tui: "edit the body in the TUI; changing a pick does not read GitHub again (it is read again right before the approval)",
+      lane_in_title: "  lane {0}",
+      to: "To",
+      push_to: "Push URL",
+      estimated: " (estimated from the tracked branch)",
+      unseen_commits: "Commits not looked at",
+      n_items: "{0}",
+      commit: "Commit",
+      unseen: " [not looked at]",
+      push_runs: "Runs on push",
+      in_repo: " [in the repository]",
+      usual: " (a usual setting)",
+      github_name: "  [name from GitHub]",
+      writer: "Writer",
+      send_or: "Send it",
+      yes_send: "send",
+      no_send: "do not send",
+      cannot_send_k: "Cannot send",
+      why: "Why",
+      resolve_thread: "Resolve the thread",
+      yes: "yes",
+      no: "no",
+      text_title: "Title",
+      body_bytes: "Body (as text, {0} bytes)",
+      hidden_part: "Not shown on GitHub's page",
+      verdict: "Verdict",
+      agent_prop: "Agent's proposal",
+      agent_recommends: "the agent ({0}) recommends Approve; to approve, pick it yourself in the kind above",
+      agent_reason: "Agent's reason ({0})",
+      place: "Place",
+      head_oid: "head oid",
+      github_head: "GitHub's head",
+      failed_checks: "Failed checks",
+      merge_state: "Merge state",
+      approvers: "Approved by",
+      unshown: "Not shown",
+      read_github: "GitHub read at",
+      changed_since: "Changed since the last approval",
+      making: "making again…",
+      reading: "reading…",
+      not_registered: "{0} is not registered",
+      not_in_list: "that screen is not in the list (approved, or a closed change)",
+      checking: "checking the contents…",
+      confirm_title_group: "Approving {1} items of group {0}",
+      confirm_title: "Approving these {0}",
+      confirm_group: "The group's items are approved together; if one is refused, none is approved",
+      confirm_repos: "Spans {0} repositories",
+      rv_event: "verdict {0}",
+      rv_mode: "sending {0}",
+      rv_method: "method {0}",
+      rv_draft: "draft {0}",
+      rv_task: "Asana link {0}",
+      attach: "attach",
+      no_attach: "do not attach",
+      rv_sends: "sends {0}",
+      rv_reviewers: "asks {0}",
+      differs: "differs from what the page shows; look it over again",
+      excluded_x: "left out: {0}  {1}",
+      no_check: "the identity check did not complete; press again",
+      approving: "approving…",
+      no_results: "cannot read the results; check them in the TUI",
+      webdriver: "this browser is driven automatically; use your own browser to approve",
+      refresh_confirm: "the picks go back to the first values; make the screens again?",
+    },
+  };
+  // The language: the browser's until the server's first JSON says its own (lang).
+  let W = T[/^ja\b/i.test(navigator.language || "") ? "ja" : "en"];
+  const has = (o, k) => Object.prototype.hasOwnProperty.call(o, k);
+  // t is the word of key with {0}, {1}... put in (the values are not read as words).
+  function t(key) {
+    const args = Array.prototype.slice.call(arguments, 1);
+    const s = has(W, key) ? W[key] : key;
+    return s.replace(/\{(\d)\}/g, (m, i) => String(args[Number(i)]));
+  }
+  // word is the word of prefix + value (a kind, a state...), the value itself when none.
+  function word(prefix, v) { return has(W, prefix + v) ? W[prefix + v] : v; }
+  // setLang takes the server's language and draws the page's fixed words in it.
+  function setLang(l) {
+    if (!has(T, l)) return;
+    W = T[l];
+    document.documentElement.lang = l;
+    drawFixed();
+  }
+  function drawFixed() {
+    document.title = t("title");
+    for (const e of document.querySelectorAll("[data-t]")) e.textContent = t(e.getAttribute("data-t"));
+  }
   const $ = (id) => document.getElementById(id);
   let screens = [];
   let groups = [];
-  const stateWords = { waiting: "承認待ち", excluded: "外した", changed: "中身が変わった", blocked: "開けない", sending: "送っている",
-    sent: "送った", held: "保留", failed: "失敗", gone: "もう無い" };
   const fullReason = new Set(); // the groups whose rationale is shown whole
   const opened = new Set();
   const picked = new Map(); // scope + change -> screen id
@@ -69,7 +482,7 @@
     });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) {
-      const err = new Error(j.error || ("失敗しました (" + r.status + ")"));
+      const err = new Error(j.error || t("failed", r.status));
       err.status = r.status;
       throw err;
     }
@@ -92,10 +505,10 @@
   function summary(sc) {
     const s = sc.screen;
     const parts = [];
-    if (s.link) parts.push("PR #" + (s.pr_number || "?") + " (" + s.link.head + " → " + s.link.base + ") と結ぶ");
-    if (s.push) parts.push("push " + (s.push.commits || []).length + " コミット → " + (s.push.base || ""));
+    if (s.link) parts.push(t("sum_link", s.pr_number || "?", s.link.head, s.link.base));
+    if (s.push) parts.push(t("sum_push", (s.push.commits || []).length, s.push.base || ""));
     for (const sd of s.sends || []) parts.push(sd.label);
-    return parts.slice(0, 4).join("・");
+    return parts.slice(0, 4).join(t("join"));
   }
 
   // renderSections draws the sections (the cross-repo web only): open ones ▼, closed ones ▶
@@ -107,7 +520,7 @@
     box.hidden = !cross;
     if (!cross) return;
     const secs = data.sections || [];
-    $("repo").textContent = "登録した " + (secs.length + (data.unscoped || 0)) + " のリポジトリ";
+    $("repo").textContent = t("repos_count", secs.length + (data.unscoped || 0));
     let none = 0;
     for (const sec of secs) {
       if (sec.status === "ok" && !sec.open && !sec.approvals) { none++; continue; }
@@ -116,33 +529,33 @@
         // Found when it was opened (another yugao web held it, the 20 were full...): it
         // may open now, so it can be pressed again.
         li.appendChild(el("span", "⊘ " + sec.scope));
-        li.appendChild(el("span", "承認待ち " + sec.approvals));
-        li.appendChild(el("span", (sec.reason || "開けません") + "  (押すともう一度開きます)", "why"));
+        li.appendChild(el("span", t("waiting_n", sec.approvals)));
+        li.appendChild(el("span", t("press_again", sec.reason || t("cannot_open")), "why"));
         li.addEventListener("click", () => openSection(sec.scope));
       } else if (sec.status !== "ok") {
         li.className = "off";
         li.appendChild(el("span", "⊘ " + sec.scope));
-        li.appendChild(el("span", "承認待ち " + sec.approvals));
-        li.appendChild(el("span", sec.reason || "開けません", "why"));
+        li.appendChild(el("span", t("waiting_n", sec.approvals)));
+        li.appendChild(el("span", sec.reason || t("cannot_open"), "why"));
       } else if (sec.open && lane !== null && !shownIn(sec.scope)) {
         // Narrowed to nothing in this section: folded to one line (design-ui.md 3.1).
         li.className = "off";
-        li.appendChild(el("span", "(" + sec.scope + " は、この絞りでは 0 件です)"));
+        li.appendChild(el("span", t("lane_zero", sec.scope)));
       } else if (sec.open) {
         li.appendChild(el("span", "▼ " + sec.scope));
-        li.appendChild(el("span", "承認待ち " + sec.approvals));
+        li.appendChild(el("span", t("waiting_n", sec.approvals)));
       } else {
         li.appendChild(el("span", "▶ " + sec.scope));
-        li.appendChild(el("span", "承認待ち " + sec.approvals + "  (押すと開きます)"));
+        li.appendChild(el("span", t("waiting_press", sec.approvals)));
         li.addEventListener("click", () => openSection(sec.scope));
       }
       ul.appendChild(li);
     }
     const tail = [];
-    if (none) tail.push("承認待ちのないリポジトリ " + none);
-    if (data.unscoped) tail.push("GitHub の名前のない登録 " + data.unscoped);
+    if (none) tail.push(t("none_waiting", none));
+    if (data.unscoped) tail.push(t("unscoped", data.unscoped));
     if (data.note) tail.push(data.note);
-    $("sections-more").textContent = tail.join("・");
+    $("sections-more").textContent = tail.join(t("join"));
   }
 
   // shownIn reports whether the narrowing leaves a screen or a group of the section scope.
@@ -168,14 +581,14 @@
     const shown = screens.filter((s) => laneOK(s.lane)).length;
     const band = $("lane-band");
     band.hidden = lane === null;
-    band.textContent = lane === null ? "" : (lane === "" ? "レーンのない件で絞っています" : "レーン " + lane + " で絞っています") +
-      " (" + shown + " 件) ・ ほかに " + (screens.length - shown) + " 件";
+    band.textContent = lane === null ? "" : t("band_counts", lane === "" ? t("band_none") : t("band_lane", lane), shown,
+      screens.length - shown);
     const sel = $("lane-select");
     clear(sel);
     const opt = (text, value, on) => { const o = el("option", text); o.value = value; o.selected = on; sel.appendChild(o); };
-    opt("(全部) " + screens.length + " 件", "*", lane === null);
-    for (const l of Array.from(counts.keys()).sort()) opt(l + "  " + counts.get(l) + " 件", "l:" + l, lane === l);
-    opt("(レーンなし) " + none + " 件", "-", lane === "");
+    opt(t("opt_all", screens.length), "*", lane === null);
+    for (const l of Array.from(counts.keys()).sort()) opt(t("opt_lane", l, counts.get(l)), "l:" + l, lane === l);
+    opt(t("opt_none", none), "-", lane === "");
     $("lane-all").hidden = lane === null;
   }
 
@@ -218,7 +631,7 @@
   }
 
   async function openSection(scope) {
-    status(scope + " を開いています…");
+    status(t("opening", scope));
     try {
       const data = await post("/api/repos/open", { scope: scope });
       lastData = data;
@@ -228,12 +641,13 @@
   }
 
   function render(data) {
+    setLang(data.lang);
     screens = data.screens || [];
     groups = data.groups || [];
     cross = !!data.cross;
     $("repo").textContent = data.repo || "";
     renderSections(data);
-    $("read-at").textContent = data.read_at ? "読んだ時刻 " + new Date(data.read_at).toLocaleTimeString() : "";
+    $("read-at").textContent = data.read_at ? t("read_at", new Date(data.read_at).toLocaleTimeString()) : "";
     const ok = $("ok-list"), tui = $("tui-list");
     clear(ok); clear(tui);
     const live = new Set(screens.map((s) => s.id));
@@ -269,7 +683,7 @@
         cb.type = "checkbox";
         cb.disabled = !opened.has(sc.id);
         cb.checked = picked.get(pickKey(sc)) === sc.id;
-        cb.title = cb.disabled ? "中身を開いてから選べます" : "";
+        cb.title = cb.disabled ? t("pick_after_open") : "";
         cb.addEventListener("click", (ev) => { ev.stopPropagation(); pick(sc, cb.checked); });
         li.appendChild(cb);
         nOK++;
@@ -281,18 +695,18 @@
       if (sc.scope) li.appendChild(el("span", sc.scope, "scope"));
       if (sc.lane) li.appendChild(el("span", sc.lane, "lane"));
       li.appendChild(el("span", sc.head));
-      li.appendChild(el("span", kinds[sc.screen.kind] || sc.screen.kind, "kind"));
+      li.appendChild(el("span", word("kind_", sc.screen.kind), "kind"));
       const why = sc.screen.opens ? (sc.why_not_web || []) : (sc.screen.why_not || []);
       li.appendChild(el("span", why.length ? why.join(" / ") : summary(sc), why.length ? "why" : ""));
       if (sc.approval_fp) li.appendChild(el("span", "fp " + sc.approval_fp, "fp"));
       if (sc.screen.opens) li.addEventListener("click", () => show(sc, true));
       (sc.web_approvable ? ok : tui).appendChild(li);
     }
-    $("ok-title").textContent = "承認できるもの " + nOK + " 件";
-    $("tui-title").textContent = "TUI で承認してください " + nTUI + " 件";
+    $("ok-title").textContent = t("ok_n", nOK);
+    $("tui-title").textContent = t("tui_n", nTUI);
     const others = data.not_your_turn || [];
-    $("other-title").textContent = "承認しないもの (あなたの番ではない) " + others.length + " 件";
-    $("other").textContent = others.join("・") + (data.more ? " ほか " + data.more + " 件" : "");
+    $("other-title").textContent = t("other_n", others.length);
+    $("other").textContent = others.join(t("join")) + (data.more ? t("more_n", data.more) : "");
     updateApprove();
   }
 
@@ -305,7 +719,7 @@
 
   function rationaleBox(g, whole) {
     const box = el("div", undefined, "rationale");
-    box.appendChild(el("div", "承認してほしい理由 (" + g.created_by + " が書いた文。確かめていません)", "rationale-head"));
+    box.appendChild(el("div", t("rationale_head", g.created_by), "rationale-head"));
     const lines = String(g.rationale || "").split("\n");
     const shown = whole ? lines : lines.slice(0, 1);
     box.appendChild(el("pre", shown.map((l) => "│ " + l).join("\n")));
@@ -314,7 +728,7 @@
 
   function itemLabel(g, it) {
     const sc = screenOf(it.screen_id);
-    return "[" + it.n + "] " + (it.head || (sc ? sc.head : it.change)) + "  " + (kinds[it.kind] || it.kind) +
+    return "[" + it.n + "] " + (it.head || (sc ? sc.head : it.change)) + "  " + word("kind_", it.kind) +
       (it.group ? "  " + it.group : "");
   }
 
@@ -325,16 +739,16 @@
     // A group is shown by its own lane (design-ui.md 3.1).
     const shownGroups = groups.filter((g) => laneOK(g.lane));
     box.hidden = shownGroups.length === 0;
-    $("groups-title").textContent = "エージェントの組 " + shownGroups.length;
+    $("groups-title").textContent = t("groups_n", shownGroups.length);
     for (const g of shownGroups) {
       const d = el("div", undefined, "group");
-      d.appendChild(el("h3", "◆ 組 " + g.id + "  " + (g.scope ? g.scope + "  " : "") + (g.lane ? g.lane + "  " : "") + g.created_by + "  " +
-        (g.created_at ? new Date(g.created_at).toLocaleString() : "") + "  " + (g.items || []).length + " 件"));
+      d.appendChild(el("h3", t("group_head", g.id, (g.scope ? g.scope + "  " : "") + (g.lane ? g.lane + "  " : ""), g.created_by,
+        g.created_at ? new Date(g.created_at).toLocaleString() : "", (g.items || []).length)));
       if (g.rationale) {
         const whole = fullReason.has(groupKey(g));
         d.appendChild(rationaleBox(g, whole));
         if (String(g.rationale).indexOf("\n") >= 0) {
-          const more = el("button", whole ? "1 行目だけにする" : "全文を見る");
+          const more = el("button", whole ? t("first_line") : t("whole_text"));
           more.type = "button";
           more.addEventListener("click", () => {
             if (fullReason.has(groupKey(g))) fullReason.delete(groupKey(g)); else fullReason.add(groupKey(g));
@@ -347,26 +761,26 @@
       for (const it of g.items || []) {
         const li = el("li");
         li.appendChild(el("span", itemLabel(g, it)));
-        li.appendChild(el("span", stateWords[it.state] || it.state, it.state === "waiting" ? "" : "why"));
+        li.appendChild(el("span", word("st_", it.state), it.state === "waiting" ? "" : "why"));
         if (it.state === "waiting" || it.state === "changed" || it.state === "blocked") {
-          li.appendChild(button("外す", () => exclude(g, it, true)));
+          li.appendChild(button(t("exclude"), () => exclude(g, it, true)));
         } else if (it.state === "excluded") {
-          li.appendChild(button("戻す", () => exclude(g, it, false)));
+          li.appendChild(button(t("restore"), () => exclude(g, it, false)));
         }
         const sc = screenOf(it.screen_id);
-        if (sc && sc.screen.opens) li.appendChild(button("開く", () => show(sc, true)));
+        if (sc && sc.screen.opens) li.appendChild(button(t("open"), () => show(sc, true)));
         ul.appendChild(li);
       }
       d.appendChild(ul);
       for (const n of g.notes || []) d.appendChild(el("p", n, "group-note"));
       const k = (g.approvable || []).length;
-      const ok = button("この組を承認 (" + k + " 件)", () => begin(g));
+      const ok = button(t("approve_group", k), () => begin(g));
       ok.disabled = approving || k === 0 || !g.web_approvable;
       const actions = el("div", undefined, "actions");
       if (g.why_not_web) actions.appendChild(el("span", g.why_not_web + "  ", "why"));
       actions.appendChild(ok);
       actions.appendChild(document.createTextNode(" "));
-      actions.appendChild(button("組を捨てる", () => discard(g)));
+      actions.appendChild(button(t("discard_group"), () => discard(g)));
       d.appendChild(actions);
       root.appendChild(d);
     }
@@ -387,9 +801,9 @@
       (on ? x.state === "waiting" || x.state === "changed" || x.state === "blocked" : x.state === "excluded"));
     if (with_.length) {
       const names = with_.map((x) => "[" + x.n + "]").join(" ");
-      if (!window.confirm(it.group + " の " + names + " も" + (on ? "外れます。外しますか" : "戻ります。戻しますか"))) return;
+      if (!window.confirm(on ? t("with_out", it.group, names) : t("with_back", it.group, names))) return;
     }
-    status(on ? "外しています…" : "戻しています…");
+    status(on ? t("excluding") : t("restoring"));
     try {
       const data = await post("/api/groups/exclude", { scope: g.scope || "", group: g.id, n: it.n, on: on, rev: g.rev });
       lastData = data;
@@ -405,17 +819,15 @@
   // discard discards the group after listing what goes and what stays (design-ui.md 2.1).
   async function discard(g) {
     if (approving) return;
-    const proposals = { edit_pr: "書き換えの案", link_pr: "取り込みの案", review_pr: "レビューの種類と送り方の案" };
     const gone = [], back = [];
     for (const it of g.items || []) {
-      if (it.state === "waiting" && proposals[it.kind]) gone.push(itemLabel(g, it) + " の" + proposals[it.kind]);
+      if (it.state === "waiting" && has(W, "prop_" + it.kind)) gone.push(t("gone_item", itemLabel(g, it), word("prop_", it.kind)));
       else if (it.state === "waiting" || it.state === "changed" || it.state === "excluded" || it.state === "blocked") back.push(itemLabel(g, it));
     }
-    const text = "組 " + g.id + " を捨てます。\n" +
-      (gone.length ? "\n捨てる案 (下書きは残します):\n" + gone.join("\n") + "\n" : "") +
-      (back.length ? "\n単独の承認待ちに戻る件:\n" + back.join("\n") + "\n" : "") + "\n捨てますか";
+    const text = t("discard_head", g.id) + (gone.length ? t("discard_gone", gone.join("\n")) : "") +
+      (back.length ? t("discard_back", back.join("\n")) : "") + t("discard_ask");
     if (!window.confirm(text)) return;
-    status("捨てています…");
+    status(t("discarding"));
     try {
       const data = await post("/api/groups/discard", { scope: g.scope || "", group: g.id, rev: g.rev });
       lastData = data;
@@ -449,11 +861,10 @@
     band.hidden = !found;
     if (!found) return;
     const g = found.g, it = found.it;
-    band.appendChild(el("div", "◆ エージェントの組 " + g.id + " の件 [" + it.n + "]" + (it.group ? " " + it.group : "") + "  " +
-      (stateWords[it.state] || it.state)));
+    band.appendChild(el("div", t("band_group", g.id, it.n, it.group ? " " + it.group : "", word("st_", it.state))));
     if (g.rationale) band.appendChild(rationaleBox(g, true));
     if (sc.group_id) {
-      band.appendChild(button("組から承認する (一覧へ)", () => { closeDetail(true); $("groups-box").scrollIntoView(); }));
+      band.appendChild(button(t("approve_from_group"), () => { closeDetail(true); $("groups-box").scrollIntoView(); }));
     }
   }
 
@@ -469,7 +880,7 @@
     const b = $("approve");
     b.disabled = picked.size === 0;
     const repos = new Set(Array.from(picked.keys()).map((k) => k.split("\u0000")[0]));
-    b.textContent = "選んだ " + picked.size + " 件" + (cross && repos.size > 1 ? " (" + repos.size + " つのリポジトリ)" : "") + "を Touch ID で承認";
+    b.textContent = t("approve_n", picked.size, cross && repos.size > 1 ? t("approve_repos", repos.size) : "");
   }
 
   function dl(parent, key, value, ext) {
@@ -478,7 +889,7 @@
     const dd = el("dd");
     if (typeof value === "string" && value.indexOf("\n") >= 0) dd.appendChild(el("pre", value));
     else dd.textContent = String(value);
-    if (ext) dd.appendChild(el("span", " [GitHub から来た文]", "ext"));
+    if (ext) dd.appendChild(el("span", t("from_github"), "ext"));
     parent.appendChild(dd);
   }
 
@@ -488,18 +899,18 @@
   // body whole. What came from GitHub (the before, a field not changed) is marked.
   function showEdit(d, e, g) {
     const before = e.before || {}, after = e.after || {};
-    dl(d, "直すとき", "案を直す・捨てるのは TUI の E で行います");
+    dl(d, t("edit_how"), t("edit_how_v"));
     if (e.set_title) {
-      dl(d, "題 (前)", before.title, before.title_external);
-      dl(d, "題 (後)", after.title, after.title_external);
+      dl(d, t("title_before"), before.title, before.title_external);
+      dl(d, t("title_after"), after.title, after.title_external);
     } else {
-      dl(d, "題 (変えない)", before.title, before.title_external);
+      dl(d, t("title_same"), before.title, before.title_external);
     }
     if (!e.set_body) {
-      dl(d, "本文", "変えない");
+      dl(d, t("body"), t("unchanged"));
       return;
     }
-    d.appendChild(el("dt", "本文の差分 (前 → 後)"));
+    d.appendChild(el("dt", t("body_diff")));
     const dd = el("dd");
     const pre = el("pre", undefined, "diff");
     for (const l of (g && g.body_diff) || []) {
@@ -509,32 +920,30 @@
     }
     dd.appendChild(pre);
     d.appendChild(dd);
-    dl(d, "書き換えた後の本文 (全文、文字のまま、" + after.bytes + " バイト)", after.body + "\n", after.body_external);
-    if (e.inherited_markers) dl(d, "引き継ぐ yugao の印", e.inherited_markers + " つ");
-    if (e.stale) dl(d, "注意", "案を作った後に GitHub で変わりました");
+    dl(d, t("body_after", after.bytes), after.body + "\n", after.body_external);
+    if (e.inherited_markers) dl(d, t("markers"), t("markers_n", e.inherited_markers));
+    if (e.stale) dl(d, t("note"), t("stale_note"));
   }
 
   // showLink draws link_pr (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 2 章): the pull
   // request as GitHub has it now, each value by textContent; the title and the author came
   // from GitHub.
   function showLink(d, l) {
-    dl(d, "PR の題", l.title, true);
-    dl(d, "ブランチ", l.head + " → " + l.base);
-    dl(d, "head", (l.head_oid || "").slice(0, 7) + " (GitHub の今)");
-    if (l.pushed) dl(d, "注意", "案の後に push されています (案 " + (l.proposed_oid || "").slice(0, 7) + ")");
-    dl(d, "作った人", l.author + (l.author && l.author === l.viewer ? " (あなた)" : ""), true);
-    dl(d, "案", l.proposed_by + "・" + (l.proposed_at ? new Date(l.proposed_at).toLocaleString() : ""));
-    dl(d, "PR の node id", l.pr_node_id);
-    dl(d, "送るもの", "GitHub には何も送りません。この変更と PR を結び (署名)、承認の後にすぐ取り込みます");
-    dl(d, "直すとき", "案を捨てるのは TUI の B の画面の d で行います");
+    dl(d, t("pr_title"), l.title, true);
+    dl(d, t("branch"), l.head + " → " + l.base);
+    dl(d, "head", t("head_now", (l.head_oid || "").slice(0, 7)));
+    if (l.pushed) dl(d, t("note"), t("pushed_after", (l.proposed_oid || "").slice(0, 7)));
+    dl(d, t("author"), l.author + (l.author && l.author === l.viewer ? t("you") : ""), true);
+    dl(d, t("proposal"), l.proposed_by + t("join") + (l.proposed_at ? new Date(l.proposed_at).toLocaleString() : ""));
+    dl(d, t("node_id"), l.pr_node_id);
+    dl(d, t("sends"), t("link_sends"));
+    dl(d, t("edit_how"), t("link_how"));
   }
 
   // The browser's picks (#168, openspec/changes/archive/2026-12-15-review-proposal-web-picks design-web.md 6
   // 章): the parts are made with the DOM, their words by textContent only. A change is sent
   // to the server (POST /api/screens/pick) and the screen it returns is drawn; nothing is
   // kept on the page but that screen.
-  const eventWords = { COMMENT: "コメント (Comment)", REQUEST_CHANGES: "変更を求める (Request changes)", APPROVE: "承認 (Approve)" };
-  const modeWords = { submit: "すぐ送る", pending: "下書きに積む" };
   let approving = false;
 
   function firstOf(s, key) {
@@ -578,7 +987,7 @@
     if (approving) return;
     // One pick at a time: the parts wait for the screen the server returns.
     for (const x of $("detail").querySelectorAll(".picks input, .picks select")) x.disabled = true;
-    status("選びを当てています…");
+    status(t("picking"));
     try {
       const r = await post("/api/screens/pick", { screen_id: sc.id, rev: sc.rev, pick: p });
       replaceScreen(r.screen);
@@ -617,11 +1026,11 @@
   function picksBox(sc) {
     const s = sc.screen, c = s.choices;
     const box = el("div", undefined, "picks");
-    box.appendChild(el("h3", "選び (この画面の中だけ。保存しません)"));
+    box.appendChild(el("h3", t("picks_head")));
     const userPicked = new Set(sc.picked || []);
-    const agentMark = (what, v, p) => (p && v === p && !userPicked.has(what) ? "  [agent の案]" : "");
+    const agentMark = (what, v, p) => (p && v === p && !userPicked.has(what) ? t("agent_mark") : "");
     if ((c.send_modes || []).length) {
-      const r = row(box, "送り方");
+      const r = row(box, t("send_mode"));
       const now = firstOf(s, "send_mode");
       const name = "mode-" + sc.id;
       for (const m of c.send_modes) {
@@ -633,18 +1042,18 @@
         rb.disabled = approving;
         rb.addEventListener("change", () => { if (rb.checked) choose(sc, { what: "send_mode", value: m }); });
         lb.appendChild(rb);
-        lb.appendChild(el("span", " " + (modeWords[m] || m)));
+        lb.appendChild(el("span", " " + word("mode_", m)));
         r.appendChild(lb);
       }
       r.appendChild(el("span", agentMark("send_mode", now, firstOf(s, "proposed_send_mode")), "ext"));
     }
     if ((c.events || []).length) {
-      const r = row(box, "種類");
+      const r = row(box, t("event_kind"));
       const now = eventOf(s);
       const sel = el("select");
       sel.disabled = approving;
       for (const ev of c.events) {
-        const o = el("option", eventWords[ev] || ev);
+        const o = el("option", word("ev_", ev));
         o.value = ev;
         o.selected = ev === now;
         sel.appendChild(o);
@@ -652,10 +1061,10 @@
       sel.addEventListener("change", () => choose(sc, { what: "event", value: sel.value }));
       r.appendChild(sel);
       r.appendChild(el("span", agentMark("event", now, firstOf(s, "proposed_event")), "ext"));
-      if (now === "APPROVE") box.appendChild(el("p", "承認 (Approve) として送ります。送ったら取り消せません", "warn-note"));
+      if (now === "APPROVE") box.appendChild(el("p", t("approve_warn"), "warn-note"));
     }
     if ((c.methods || []).length) {
-      const r = row(box, "merge の方法");
+      const r = row(box, t("merge_method"));
       const sel = el("select");
       sel.disabled = approving;
       const now = firstOf(s, "method");
@@ -669,29 +1078,29 @@
       r.appendChild(sel);
     }
     if (c.draft !== undefined && c.draft !== null) {
-      checkbox(row(box, "draft"), "draft で出す", firstOf(s, "draft"), false, (on) => choose(sc, { what: "draft", on: on }));
+      checkbox(row(box, "draft"), t("draft_out"), firstOf(s, "draft"), false, (on) => choose(sc, { what: "draft", on: on }));
     }
     if (c.task !== undefined && c.task !== null) {
-      checkbox(row(box, "タスク"), "Asana のリンクを本文の末尾に付ける", c.task, false, (on) => choose(sc, { what: "task", on: on }));
+      checkbox(row(box, t("task")), t("task_link"), c.task, false, (on) => choose(sc, { what: "task", on: on }));
     }
     if ((c.items || []).length) {
-      const r = row(box, "送るもの");
+      const r = row(box, t("sends"));
       const list = el("div", undefined, "pick-items");
       for (const it of c.items) {
         const sd = (s.sends || [])[it.send] || {};
         const line = el("div");
         const on = sd.selected === undefined || sd.selected === null || !!sd.selected;
         checkbox(line, sd.label || it.key, on, !on && !it.can_pick, (v) => choose(sc, { what: "item", key: it.key, on: v }));
-        if (!it.can_pick && !on) line.appendChild(el("span", "  " + (sd.why || "送れません"), "why"));
+        if (!it.can_pick && !on) line.appendChild(el("span", "  " + (sd.why || t("cannot_send")), "why"));
         if (it.key.indexOf("reply:") === 0) {
-          checkbox(line, "解決も", !!sd.resolve, !sd.resolve && !it.can_resolve, (v) => choose(sc, { what: "resolve", key: it.key, on: v }));
+          checkbox(line, t("resolve_too"), !!sd.resolve, !sd.resolve && !it.can_resolve, (v) => choose(sc, { what: "resolve", key: it.key, on: v }));
         }
         list.appendChild(line);
       }
       r.appendChild(list);
     }
     if ((c.reviewers || []).length) {
-      const r = row(box, "レビュアー");
+      const r = row(box, t("reviewers"));
       const list = el("div", undefined, "pick-items");
       for (const rv of c.reviewers) {
         const line = el("div");
@@ -700,10 +1109,10 @@
         if (rv.why) line.appendChild(el("span", "  " + rv.why, "why"));
         list.appendChild(line);
       }
-      list.appendChild(el("div", "名前で足すのは TUI の + で行います", "ext"));
+      list.appendChild(el("div", t("add_by_name"), "ext"));
       r.appendChild(list);
     }
-    box.appendChild(el("p", "本文を直すのは TUI で行います。選びを変えても GitHub は読み直しません (承認の直前に読み直します)", "ext"));
+    box.appendChild(el("p", t("body_in_tui"), "ext"));
     return box;
   }
 
@@ -718,16 +1127,16 @@
     const s = sc.screen;
     // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
     $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
-    $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + (kinds[s.kind] || s.kind) +
-      (sc.lane ? "  レーン " + sc.lane : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
+    $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + word("kind_", s.kind) +
+      (sc.lane ? t("lane_in_title", sc.lane) : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
     groupBand(sc);
     const body = $("detail-body");
     clear(body);
     const d = el("dl");
-    dl(d, "宛先", s.repo + (s.pr_number ? " #" + s.pr_number : ""));
+    dl(d, t("to"), s.repo + (s.pr_number ? " #" + s.pr_number : ""));
     if (s.link) {
       showLink(d, s.link);
-      for (const w of s.warnings || []) dl(d, "注意", w);
+      for (const w of s.warnings || []) dl(d, t("note"), w);
       body.appendChild(d);
       const box = $("detail-pick");
       box.disabled = !sc.web_approvable || !!sc.group_id || !laneOK(sc.lane);
@@ -739,62 +1148,62 @@
     if (s.push) {
       const p = s.push;
       dl(d, "push", p.remote + " " + p.head + " (head " + (p.head_oid || "").slice(0, 7) + ") → " + (p.base || ""));
-      dl(d, "push 先", p.push_url + (p.estimated ? " (追跡しているブランチからの見積もり)" : ""));
-      if (p.unreviewed) dl(d, "見ていないコミット", p.unreviewed + " 件");
-      for (const c of p.commits || []) dl(d, "コミット", (c.oid || "").slice(0, 7) + " " + c.subject + (c.unreviewed ? " [見ていない]" : ""));
-      for (const r of p.push_runs || []) dl(d, "push のときに動くもの", r.kind + " " + (r.name || r.path || "") + (r.in_repo ? " [リポジトリの中]" : "") + (r.usual ? " (ふつうの設定)" : ""));
+      dl(d, t("push_to"), p.push_url + (p.estimated ? t("estimated") : ""));
+      if (p.unreviewed) dl(d, t("unseen_commits"), t("n_items", p.unreviewed));
+      for (const c of p.commits || []) dl(d, t("commit"), (c.oid || "").slice(0, 7) + " " + c.subject + (c.unreviewed ? t("unseen") : ""));
+      for (const r of p.push_runs || []) dl(d, t("push_runs"), r.kind + " " + (r.name || r.path || "") + (r.in_repo ? t("in_repo") : "") + (r.usual ? t("usual") : ""));
     }
     for (const sd of s.sends || []) {
       // Each operation is named on its own line, with who wrote it from the store's
       // columns (never from the text), whether it is sent, and what it resolves.
-      dl(d, "送るもの", sd.label + (sd.label_external ? "  [GitHub から来た名前]" : ""));
-      if (sd.author || sd.author_kind) dl(d, "書き手", (sd.author || "?") + (sd.author_kind ? " (" + sd.author_kind + ")" : ""));
-      if (sd.selected !== undefined && sd.selected !== null) dl(d, "送るか", sd.selected ? "送る" : "送らない");
-      if (sd.can_send === false) dl(d, "送れない", sd.why || "送れません");
-      else if (sd.why) dl(d, "わけ", sd.why);
-      if (sd.resolve !== undefined && sd.resolve !== null) dl(d, "スレッドの解決", sd.resolve ? "する" : "しない");
+      dl(d, t("sends"), sd.label + (sd.label_external ? t("github_name") : ""));
+      if (sd.author || sd.author_kind) dl(d, t("writer"), (sd.author || "?") + (sd.author_kind ? " (" + sd.author_kind + ")" : ""));
+      if (sd.selected !== undefined && sd.selected !== null) dl(d, t("send_or"), sd.selected ? t("yes_send") : t("no_send"));
+      if (sd.can_send === false) dl(d, t("cannot_send_k"), sd.why || t("cannot_send"));
+      else if (sd.why) dl(d, t("why"), sd.why);
+      if (sd.resolve !== undefined && sd.resolve !== null) dl(d, t("resolve_thread"), sd.resolve ? t("yes") : t("no"));
       if (sd.text) {
-        dl(d, "題", sd.text.title, sd.external);
-        dl(d, "本文 (文字のまま、" + sd.text.bytes + " バイト)", sd.text.body + "\n", sd.external);
-        for (const h of sd.text.hidden || []) dl(d, "GitHub のページに出ない部分", h);
+        dl(d, t("text_title"), sd.text.title, sd.external);
+        dl(d, t("body_bytes", sd.text.bytes), sd.text.body + "\n", sd.external);
+        for (const h of sd.text.hidden || []) dl(d, t("hidden_part"), h);
       }
-      if (sd.draft !== undefined && sd.draft !== null) dl(d, "draft", sd.draft ? "する" : "しない");
-      if (sd.task_link) dl(d, "タスク", sd.task_link);
-      for (const r of sd.reviewers || []) if (r.selected) dl(d, "レビュアー", "@" + r.name + " (" + r.source + ")");
+      if (sd.draft !== undefined && sd.draft !== null) dl(d, "draft", sd.draft ? t("yes") : t("no"));
+      if (sd.task_link) dl(d, t("task"), sd.task_link);
+      for (const r of sd.reviewers || []) if (r.selected) dl(d, t("reviewers"), "@" + r.name + " (" + r.source + ")");
       // An agent's proposal (#168): marked where the first choice is it; an APPROVE one is
       // never the first choice. The writer is the store's column, the reason the agent's
       // text (data, by textContent only).
       // A value the user picked (sc.picked) is theirs: not marked even when the same.
       const userPicked = new Set(sc.picked || []);
-      const mark = (v, p, what) => v + (p && v === p && !userPicked.has(what) ? "  [agent の案]" : "");
-      if (sd.event) dl(d, "判定", mark(sd.event, sd.proposed_event, "event"));
-      if (sd.send_mode) dl(d, "送り方", mark(sd.send_mode, sd.proposed_send_mode, "send_mode"));
+      const mark = (v, p, what) => v + (p && v === p && !userPicked.has(what) ? t("agent_mark") : "");
+      if (sd.event) dl(d, t("verdict"), mark(sd.event, sd.proposed_event, "event"));
+      if (sd.send_mode) dl(d, t("send_mode"), mark(sd.send_mode, sd.proposed_send_mode, "send_mode"));
       if (sd.proposed_event === "APPROVE" && sd.event !== "APPROVE") {
-        dl(d, "agent の案", "agent (" + (sd.proposed_by || "?") + ") は承認を勧めています。承認するなら、上の種類で自分で選んでください");
+        dl(d, t("agent_prop"), t("agent_recommends", sd.proposed_by || "?"));
       }
-      if (sd.proposed_reason) dl(d, "agent の案の理由 (" + (sd.proposed_by || "?") + ")", sd.proposed_reason + "\n");
-      if (sd.method) dl(d, "merge の方法", sd.method);
-      if (sd.path) dl(d, "場所", sd.path + ":" + (sd.line || ""));
+      if (sd.proposed_reason) dl(d, t("agent_reason", sd.proposed_by || "?"), sd.proposed_reason + "\n");
+      if (sd.method) dl(d, t("merge_method"), sd.method);
+      if (sd.path) dl(d, t("place"), sd.path + ":" + (sd.line || ""));
       if (sd.edit) showEdit(d, sd.edit, s.github);
     }
     const g = s.github;
     if (g) {
       dl(d, "head ← base", (g.head || "") + " → " + (g.base || ""));
-      dl(d, "head の oid", g.head_oid);
-      dl(d, "GitHub の head", g.github_oid);
-      dl(d, "判定", g.review_decision);
+      dl(d, t("head_oid"), g.head_oid);
+      dl(d, t("github_head"), g.github_oid);
+      dl(d, t("verdict"), g.review_decision);
       dl(d, "CI", g.checks_state);
-      dl(d, "落ちたもの", (g.failed_checks || []).join(", "));
+      dl(d, t("failed_checks"), (g.failed_checks || []).join(", "));
       dl(d, "mergeable", g.mergeable);
-      dl(d, "merge の状態", g.merge_state);
-      dl(d, "承認した人", (g.approvers || []).join(", "));
-      if (g.unshown) dl(d, "見せていないもの", g.unshown + " 件");
-      if (g.pending_review) dl(d, "pending review", g.pending_review.comments + " 件");
-      dl(d, "PR の node id", g.pr_node_id);
-      if (g.read_at) dl(d, "GitHub を読んだ時刻", new Date(g.read_at).toLocaleString());
+      dl(d, t("merge_state"), g.merge_state);
+      dl(d, t("approvers"), (g.approvers || []).join(", "));
+      if (g.unshown) dl(d, t("unshown"), t("n_items", g.unshown));
+      if (g.pending_review) dl(d, "pending review", t("n_items", g.pending_review.comments));
+      dl(d, t("node_id"), g.pr_node_id);
+      if (g.read_at) dl(d, t("read_github"), new Date(g.read_at).toLocaleString());
     }
-    for (const w of s.warnings || []) dl(d, "注意", w);
-    for (const c of s.changed || []) dl(d, "前の承認から変わったもの", c);
+    for (const w of s.warnings || []) dl(d, t("note"), w);
+    for (const c of s.changed || []) dl(d, t("changed_since"), c);
     if (s.choices) body.appendChild(picksBox(sc));
     body.appendChild(d);
     const pickBox = $("detail-pick");
@@ -805,12 +1214,12 @@
   }
 
   async function load(refresh) {
-    status(refresh ? "作り直しています…" : "読んでいます…");
+    status(refresh ? t("making") : t("reading"));
     try {
       const data = refresh ? await post("/api/screens/refresh", {}) : await (async () => {
         const r = await fetch("/api/screens", { credentials: "same-origin" });
         const j = await r.json().catch(() => ({}));
-        if (!r.ok) throw new Error(j.error || ("失敗しました (" + r.status + ")"));
+        if (!r.ok) throw new Error(j.error || t("failed", r.status));
         return j;
       })();
       lastData = data;
@@ -832,8 +1241,8 @@
     targetShown = true;
     if (data.cross) {
       const sec = (data.sections || []).find((x) => same(x.scope, target.scope));
-      if (!sec) { status(target.scope + " は登録にありません", true); return; }
-      if (sec.status !== "ok" && !retryable.has(sec.status)) { status(sec.scope + ": " + (sec.reason || "開けません"), true); return; }
+      if (!sec) { status(t("not_registered", target.scope), true); return; }
+      if (sec.status !== "ok" && !retryable.has(sec.status)) { status(sec.scope + ": " + (sec.reason || t("cannot_open")), true); return; }
       if (!sec.open) {
         await openSection(sec.scope);
         data = lastData;
@@ -841,7 +1250,7 @@
     }
     const sc = screens.find((x) => (!data.cross || same(x.scope, target.scope)) && x.change === target.change);
     if (sc && sc.screen.opens) showOwn(sc);
-    else if (!sc) status("その画面は一覧にありません (承認したか、閉じた変更です)", true);
+    else if (!sc) status(t("not_in_list"), true);
   }
 
   // showOwn draws the screen of the page's own /c/ path. The list it came from may now be
@@ -860,7 +1269,7 @@
   // approval's, all or none: design-approve.md 2.3).
   async function begin(g) {
     if (g instanceof Event) g = null;
-    status("中身を確かめています…");
+    status(t("checking"));
     let r;
     // Each screen with the rev of its picks the page draws: one whose picks changed
     // elsewhere is left out by the server (design-web.md 3 章の 2).
@@ -877,12 +1286,12 @@
     }
     status("");
     pending = r;
-    $("confirm-title").textContent = (r.group ? "組 " + r.group + " の " : "次の ") + (r.items || []).length + " 件を承認します";
+    $("confirm-title").textContent = r.group ? t("confirm_title_group", r.group, (r.items || []).length) : t("confirm_title", (r.items || []).length);
     $("confirm-group").hidden = !r.group;
-    $("confirm-group").textContent = r.group ? "組の件をまとめて承認します。1 件でも断られたら、どれも承認しません" : "";
+    $("confirm-group").textContent = r.group ? t("confirm_group") : "";
     $("confirm-merge").hidden = !r.merge;
     $("confirm-repos").hidden = !(r.repos > 1);
-    $("confirm-repos").textContent = r.repos + " つのリポジトリにまたがります";
+    $("confirm-repos").textContent = t("confirm_repos", r.repos);
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
     let differs = false;
@@ -891,31 +1300,31 @@
       // put on it), never from the page (#168 design-web.md 6 章).
       const prop = new Set(it.proposed || []);
       const rv = [];
-      if (it.event) rv.push("判定 " + (eventWords[it.event] || it.event) + (prop.has("event") ? " [agent の案]" : ""));
-      if (it.send_mode) rv.push("送り方 " + (modeWords[it.send_mode] || it.send_mode) + (prop.has("send_mode") ? " [agent の案]" : ""));
-      if (it.method) rv.push("方法 " + it.method);
-      if (it.draft !== undefined && it.draft !== null) rv.push("draft " + (it.draft ? "する" : "しない"));
-      if (it.task !== undefined && it.task !== null) rv.push("Asana のリンク " + (it.task ? "付ける" : "付けない"));
-      rv.push("送るもの " + it.sends + " 件");
-      if ((it.reviewers || []).length) rv.push("頼む人 " + it.reviewers.join(", "));
-      const li = el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + (kinds[it.kind] || it.kind) + "  " + rv.join("  ") +
+      if (it.event) rv.push(t("rv_event", word("ev_", it.event)) + (prop.has("event") ? t("agent_mark") : ""));
+      if (it.send_mode) rv.push(t("rv_mode", word("mode_", it.send_mode)) + (prop.has("send_mode") ? t("agent_mark") : ""));
+      if (it.method) rv.push(t("rv_method", it.method));
+      if (it.draft !== undefined && it.draft !== null) rv.push(t("rv_draft", it.draft ? t("yes") : t("no")));
+      if (it.task !== undefined && it.task !== null) rv.push(t("rv_task", it.task ? t("attach") : t("no_attach")));
+      rv.push(t("rv_sends", it.sends));
+      if ((it.reviewers || []).length) rv.push(t("rv_reviewers", it.reviewers.join(", ")));
+      const li = el("li", (it.scope ? it.scope + "  " : "") + it.head + "  " + word("kind_", it.kind) + "  " + rv.join("  ") +
         "  fp " + it.approval_fp);
       if ((it.points || []).length) {
         const pts = el("ul", undefined, "points");
         for (const p of it.points) pts.appendChild(el("li", p));
         li.appendChild(pts);
       }
-      if (it.event === "APPROVE") li.appendChild(el("div", "承認 (Approve) として送ります。送ったら取り消せません", "warn-note"));
+      if (it.event === "APPROVE") li.appendChild(el("div", t("approve_warn"), "warn-note"));
       if (!sameAsPage(it, byID.get(it.id))) {
         differs = true;
         li.className = "ng";
-        li.appendChild(el("div", "ページの表示と違います。見直してください"));
+        li.appendChild(el("div", t("differs")));
       }
       list.appendChild(li);
     }
     for (const x of r.excluded || []) {
       const sc = byID.get(x.id);
-      ex.appendChild(el("li", "外しました: " + (sc ? (sc.scope ? sc.scope + " " : "") + sc.head : x.id) + "  " + x.message, "ng"));
+      ex.appendChild(el("li", t("excluded_x", sc ? (sc.scope ? sc.scope + " " : "") + sc.head : x.id, x.message), "ng"));
     }
     $("confirm-ok").disabled = !r.session || differs;
     $("confirm").showModal();
@@ -940,9 +1349,9 @@
         challenge: b64urlToBuf(r.challenge), rpId: r.rp_id, timeout: 60000, userVerification: "required",
         allowCredentials: (r.allow_credentials || []).map((id) => ({ type: "public-key", id: b64urlToBuf(id) })),
       } });
-    } catch (e) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
-    if (!cred) { giveUp(r); status("本人確認ができませんでした。もう一度押してください", true); return; }
-    status("承認しています…");
+    } catch (e) { giveUp(r); status(t("no_check"), true); return; }
+    if (!cred) { giveUp(r); status(t("no_check"), true); return; }
+    status(t("approving"));
     setApproving(true);
     try { await approveWith(r, cred); } finally { setApproving(false); }
   }
@@ -969,7 +1378,7 @@
     while (res && !res.done) {
       await new Promise((ok) => setTimeout(ok, 1000));
       const g = await fetch("/api/results/" + encodeURIComponent(r.session), { credentials: "same-origin" }).catch(() => null);
-      if (!g || !g.ok) { status("結果を読めません。TUI で確かめてください", true); return; }
+      if (!g || !g.ok) { status(t("no_results"), true); return; }
       res = await g.json().catch(() => null);
     }
     showResults(res ? res.results : []);
@@ -982,7 +1391,7 @@
     clear(ul);
     for (const x of rs || []) {
       const mark = x.approved ? "✓ " : "✗ ";
-      ul.appendChild(el("li", mark + (x.scope ? x.scope + "  " : "") + x.head + "  " + (kinds[x.kind] || x.kind) + "  " + x.message,
+      ul.appendChild(el("li", mark + (x.scope ? x.scope + "  " : "") + x.head + "  " + word("kind_", x.kind) + "  " + x.message,
         x.approved ? "ok" : "ng"));
     }
     $("results-box").hidden = false;
@@ -990,11 +1399,12 @@
   }
 
   document.addEventListener("DOMContentLoaded", () => {
-    if (navigator.webdriver) status("自動操作されているブラウザです。承認には自分のブラウザを使ってください", true);
+    drawFixed();
+    if (navigator.webdriver) status(t("webdriver"), true);
     // Reading the list again makes every screen again: the picks go back to the first
     // values, so the user is asked first (design-web.md 3 章).
     $("refresh").addEventListener("click", () => {
-      if (screens.some((x) => x.rev > 0) && !window.confirm("選びは初めに戻ります。作り直しますか")) return;
+      if (screens.some((x) => x.rev > 0) && !window.confirm(t("refresh_confirm"))) return;
       load(true);
     });
     $("approve").addEventListener("click", () => begin(null));

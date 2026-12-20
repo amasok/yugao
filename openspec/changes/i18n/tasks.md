@@ -135,8 +135,8 @@
 
 触るファイル: `internal/webui` (`approve.go`・`screens.go`・`register.go`・`guard.go`・`server.go`)、`internal/webui/assets/app.js`・`register.js`・`index.html`・`register.html` (組と `lang` で選び、`document.documentElement.lang` を JS が置く)、`internal/webui/text_*.go` (新)、`internal/webui/assets_text_test.go` (新)
 
-- [ ] 15.1 Go の画面とエラーを `Lang` で。ページの組を JS に持ち、最初の JSON の `lang` で選ぶ。`textContent` だけで描くことは変えない
-- [ ] 15.2 テスト: 英語のサーバーで画面とエラーに日本語の文字がない。JS の組の両方がそろい、英語に日本語の文字がない。英語の Web で承認した返信の見出しが `Fixed in` で、payload の `lang` が空
+- [x] 15.1 Go の画面とエラーを `Lang` で。ページの組を JS に持ち、最初の JSON の `lang` で選ぶ。`textContent` だけで描くことは変えない
+- [x] 15.2 テスト: 英語のサーバーで画面とエラーに日本語の文字がない。JS の組の両方がそろい、英語に日本語の文字がない。英語の Web で承認した返信の見出しが `Fixed in` で、payload の `lang` が空
 
 ## 16. 全体の英語のテストと、言語で変わらないもの
 

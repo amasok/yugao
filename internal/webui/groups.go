@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -35,16 +36,6 @@ type GroupKeeper interface {
 }
 
 var _ GroupKeeper = (*app.Groups)(nil)
-
-// The words the page shows of the groups.
-const (
-	msgGroupChanged  = "組が変わりました。見直してください"
-	msgGroupGone     = "その組は一覧にありません。一覧を読み直してください"
-	msgGroupMixed    = "組の承認には、その組の承認に入る件だけを選びます (組とほかの画面は一緒に承認できません)"
-	msgInGroup       = "この画面はエージェントの組で承認を待っています。組から承認するか、組から外してから承認してください"
-	msgGroupApproved = "承認した件は外せません"
-	msgGroupNotWeb   = "ブラウザで承認できない画面があります。TUI で承認してください"
-)
 
 // groupView is one group as a section shows it: the group as its screen judges it, and
 // the ids of its items' screens in the section (by item number).
@@ -123,8 +114,8 @@ func fillGroups(set *screenSet, sec *section, repo Repo, listed []readmodel.Grou
 }
 
 // groupJSONOf is g as the page is shown it, its screens looked up in set (the bounds now:
-// a pick may have changed one).
-func groupJSONOf(gv *groupView, set *screenSet) groupJSON {
+// a pick may have changed one); its words in l.
+func groupJSONOf(l i18n.Lang, gv *groupView, set *screenSet) groupJSON {
 	g := gv.g
 	out := groupJSON{ID: g.ID, Rev: g.Rev, CreatedBy: g.CreatedBy, CreatedAt: g.CreatedAt, Rationale: g.Rationale,
 		Items: []groupItemJSON{}, Approvable: slices.Clone(g.Approvable), Notes: g.Notes,
@@ -147,7 +138,7 @@ func groupJSONOf(gv *groupView, set *screenSet) groupJSON {
 	for _, n := range out.Approvable {
 		if b := set.byID[gv.screens[n]]; b == nil || !b.approvable {
 			out.WebApprovable = false
-			out.WhyNotWeb = msgGroupNotWeb
+			out.WhyNotWeb = msgGroupNotWeb.In(l)
 			break
 		}
 	}
@@ -195,7 +186,7 @@ func (s *Server) postGroupExclude(w http.ResponseWriter, r *http.Request) {
 	var req groupExcludeRequest
 	if err := decode(w, r, &req); err != nil || !okGroupRef(req.Scope, req.Group, req.Rev) ||
 		req.N < 1 || req.N > review.MaxGroupItems {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(s.opt.Lang))
 		return
 	}
 	s.groupChange(w, r, req.Scope, req.Group, false, func(ctx context.Context, gk GroupKeeper) error {
@@ -209,7 +200,7 @@ func (s *Server) postGroupExclude(w http.ResponseWriter, r *http.Request) {
 func (s *Server) postGroupDiscard(w http.ResponseWriter, r *http.Request) {
 	var req groupDiscardRequest
 	if err := decode(w, r, &req); err != nil || !okGroupRef(req.Scope, req.Group, req.Rev) {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(s.opt.Lang))
 		return
 	}
 	s.groupChange(w, r, req.Scope, req.Group, true, func(ctx context.Context, gk GroupKeeper) error {
@@ -222,11 +213,12 @@ func (s *Server) postGroupDiscard(w http.ResponseWriter, r *http.Request) {
 // remake (a discard: the agent's proposals thrown away), the section's screens made again.
 func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id string, remake bool,
 	change func(context.Context, GroupKeeper) error) {
+	l := s.opt.Lang
 	s.mu.Lock()
 	tooOften := s.pickTooOftenLocked(s.opt.Now())
 	s.mu.Unlock()
 	if tooOften {
-		fail(w, http.StatusTooManyRequests, "組を変えるのは 1 秒に 5 回までです")
+		fail(w, http.StatusTooManyRequests, tGroupTooOften.In(l))
 		return
 	}
 	// buildMu before mu: no begin runs between the change and the challenge dropped.
@@ -235,21 +227,21 @@ func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id s
 	if s.busy {
 		s.mu.Unlock()
 		s.buildMu.Unlock()
-		fail(w, http.StatusConflict, msgBusy)
+		fail(w, http.StatusConflict, msgBusy.In(l))
 		return
 	}
 	gv := s.groupOfLocked(scope, id)
 	s.mu.Unlock()
 	if gv == nil {
 		s.buildMu.Unlock()
-		fail(w, http.StatusConflict, msgGroupGone)
+		fail(w, http.StatusConflict, msgGroupGone.In(l))
 		return
 	}
 	gk := gv.repo.Groups()
 	release, ok := gv.repo.Use()
 	if !ok || gk == nil {
 		s.buildMu.Unlock()
-		fail(w, http.StatusConflict, msgClosed)
+		fail(w, http.StatusConflict, msgClosed.In(l))
 		return
 	}
 	err := change(r.Context(), gk)
@@ -268,9 +260,9 @@ func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id s
 		if r.Context().Err() != nil {
 			return
 		}
-		status, msg := groupWords(err)
+		status, msg := groupWords(l, err)
 		if status == http.StatusInternalServerError {
-			s.logf("yugao web: 組を変えられません: %v", err)
+			s.logT(tLogGroupChange, err)
 		}
 		fail(w, status, msg)
 		return
@@ -280,8 +272,8 @@ func (s *Server) groupChange(w http.ResponseWriter, r *http.Request, scope, id s
 	}
 	set, err := s.build(r.Context(), false)
 	if err != nil {
-		s.logf("yugao web: 画面を作れません: %v", err)
-		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
+		s.logT(tLogMake, err)
+		fail(w, http.StatusInternalServerError, tCannotMakeWhy.F(l, errWords(l, err)))
 		return
 	}
 	writeJSON(w, http.StatusOK, s.screensJSON(set))
@@ -322,7 +314,7 @@ func (s *Server) regroup(ctx context.Context, sec *section, repo Repo) {
 	listed, err := gk.Listed(ctx)
 	release()
 	if err != nil {
-		s.logf("yugao web: 承認の組を読めません: %v", err)
+		s.logT(tLogGroups, err)
 		// Made again at the next read: the screens of a group not known are not shown to
 		// be chosen as they were.
 		s.mu.Lock()
@@ -348,21 +340,22 @@ func (s *Server) regroup(ctx context.Context, sec *section, repo Repo) {
 // exactly the screens of the items its approval takes (design-approve.md 2.3: none more,
 // none less). 0 when they are; else the status and the page's words.
 func (s *Server) groupChosen(ctx context.Context, gv *groupView, rev int, chosen []*bound) (int, string) {
+	l := s.opt.Lang
 	gk := gv.repo.Groups()
 	release, ok := gv.repo.Use()
 	if !ok || gk == nil {
-		return http.StatusConflict, msgClosed
+		return http.StatusConflict, msgClosed.In(l)
 	}
 	g, err := gk.Screen(ctx, gv.g.ID)
 	release()
 	if err != nil {
 		if ctx.Err() == nil {
-			s.logf("yugao web: 承認の組を読めません: %v", err)
+			s.logT(tLogGroups, err)
 		}
-		return http.StatusConflict, msgGroupChanged
+		return http.StatusConflict, msgGroupChanged.In(l)
 	}
 	if g.Rev != rev || len(g.Approvable) != len(chosen) {
-		return http.StatusConflict, msgGroupChanged
+		return http.StatusConflict, msgGroupChanged.In(l)
 	}
 	want := map[string]bool{}
 	for _, it := range g.Items {
@@ -373,12 +366,12 @@ func (s *Server) groupChosen(ctx context.Context, gv *groupView, rev int, chosen
 	for _, b := range chosen {
 		k := b.in.Change + "\x00" + b.in.Kind
 		if !want[k] {
-			return http.StatusConflict, msgGroupChanged
+			return http.StatusConflict, msgGroupChanged.In(l)
 		}
 		delete(want, k)
 	}
 	if len(want) > 0 {
-		return http.StatusConflict, msgGroupChanged
+		return http.StatusConflict, msgGroupChanged.In(l)
 	}
 	return 0, ""
 }
@@ -391,9 +384,10 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 	for i, it := range sess.items {
 		results[i] = result{ID: it.id, Scope: it.scope, Head: it.head, Kind: it.kind}
 	}
+	l := s.opt.Lang
 	refuse := func(msg string) []result {
 		for i := range results {
-			results[i].Message = "承認していません: " + msg
+			results[i].Message = tNotApproved.F(l, msg)
 		}
 		return results
 	}
@@ -404,23 +398,23 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 	previews := make([]any, len(sess.items))
 	for i, it := range sess.items {
 		if it.stale {
-			return refuse(msgChanged)
+			return refuse(msgChanged.In(l))
 		}
 		if it.repo != repo {
-			return refuse(msgGroupMixed)
+			return refuse(msgGroupMixed.In(l))
 		}
 		previews[i] = it.preview
 	}
 	if repo == nil {
 		for i := range results {
-			results[i].Message = msgClosed
+			results[i].Message = msgClosed.In(l)
 		}
 		return results
 	}
 	release, ok := repo.Use()
 	if !ok {
 		for i := range results {
-			results[i].Message = msgClosed
+			results[i].Message = msgClosed.In(l)
 		}
 		return results
 	}
@@ -428,8 +422,8 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 	release()
 	var ls *app.LinkedSyncError
 	if err != nil && !errors.As(err, &ls) {
-		s.logf("yugao web: 組を承認していません (%s %s): %v", sess.items[0].scope, sess.group, err)
-		return refuse(approveWords(err))
+		s.logT(tLogGroupApprove, sess.items[0].scope, sess.group, err)
+		return refuse(approveWords(l, err))
 	}
 	// What the browser showed is stale now.
 	s.stale()
@@ -437,9 +431,9 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 	for i, it := range sess.items {
 		results[i].Approved = true
 		if it.kind == readmodel.ScreenLink {
-			results[i].Message = "結びました → 取り込みました"
+			results[i].Message = tLinkedSynced.In(l)
 			if ls != nil {
-				results[i].Message = "結びました。取り込みに失敗しました (TUI で取り込みます): " + termsafe.ErrorText(ls.Err).String()
+				results[i].Message = tLinkedSyncTUI.F(l, errWords(l, ls.Err))
 			}
 			continue
 		}
@@ -450,28 +444,28 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 		for i, it := range sess.items {
 			if it.kind != readmodel.ScreenLink {
 				results[i].SentState = state
-				results[i].Message = "承認しました → " + msg
+				results[i].Message = tApprovedThen.F(l, msg)
 			}
 		}
 	}
 	return results
 }
 
-// groupWords is why a group's change was refused: the status and the page's words.
-func groupWords(err error) (int, string) {
+// groupWords is why a group's change was refused: the status and the page's words in l.
+func groupWords(l i18n.Lang, err error) (int, string) {
 	switch {
 	case errors.Is(err, review.ErrGroupChanged), errors.Is(err, app.ErrGroupNotFound):
-		return http.StatusConflict, msgGroupChanged
+		return http.StatusConflict, msgGroupChanged.In(l)
 	case errors.Is(err, review.ErrGroupApproved):
-		return http.StatusConflict, msgGroupApproved
+		return http.StatusConflict, msgGroupApproved.In(l)
 	case errors.Is(err, review.ErrInGroup), errors.Is(err, review.ErrGroupFull):
-		return http.StatusConflict, termsafe.ErrorText(err).String()
+		return http.StatusConflict, errWords(l, err)
 	case errors.Is(err, actor.ErrUserOnly), errors.Is(err, actor.ErrTUIOnly):
-		return http.StatusForbidden, termsafe.ErrorText(err).String()
+		return http.StatusForbidden, errWords(l, err)
 	}
 	var ie *app.InputError
 	if errors.As(err, &ie) {
-		return http.StatusBadRequest, termsafe.ErrorText(err).String()
+		return http.StatusBadRequest, errWords(l, err)
 	}
-	return http.StatusInternalServerError, "組を変えられません"
+	return http.StatusInternalServerError, tGroupNoChange.In(l)
 }

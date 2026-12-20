@@ -222,7 +222,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 		s.sectionsRead = true
 	}
 	s.mergeLocked()
-	s.gate = newGate(port, s.logf)
+	s.gate = newGate(port, opt.Lang, s.logf)
 	s.gate.now, s.gate.used = opt.Now, s.touch
 	if opt.NoStartToken {
 		s.gate.token = ""
@@ -302,7 +302,7 @@ func listenLoopback() ([]net.Listener, int, error) {
 		}
 		return []net.Listener{v4}, port, nil
 	}
-	return nil, 0, errors.New("待ち受ける port が見つかりません")
+	return nil, 0, i18n.Errorf(tNoPort)
 }
 
 // URL is where the browser opens the server: the token goes in the query, once.
@@ -401,7 +401,7 @@ func (s *Server) watchVersion() {
 			return
 		case <-t.C:
 			if s.opt.VersionChanged(s.ctx) {
-				s.logf("yugao web: store の版が変わりました (ほかの yugao が移しました)。止まります")
+				s.logT(tLogVersion)
 				s.stop()
 				return
 			}

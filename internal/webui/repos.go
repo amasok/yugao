@@ -188,14 +188,15 @@ type openRequest struct {
 // Opening one open already does nothing more. The scope is only looked up among the
 // sections read: what the browser sends is never made a path.
 func (s *Server) postOpen(w http.ResponseWriter, r *http.Request) {
+	l := s.opt.Lang
 	var req openRequest
 	if err := decode(w, r, &req); err != nil || req.Scope == "" || len(req.Scope) > 256 {
-		fail(w, http.StatusBadRequest, "要求の形が違います")
+		fail(w, http.StatusBadRequest, tSockBadRequest.In(l))
 		return
 	}
 	if err := s.ensureSections(r.Context()); err != nil {
-		s.logf("yugao web: 一覧を読めません: %v", err)
-		fail(w, http.StatusInternalServerError, "一覧を読めません")
+		s.logT(tLogList, err)
+		fail(w, http.StatusInternalServerError, tListUnread.In(l))
 		return
 	}
 	s.mu.Lock()
@@ -207,7 +208,7 @@ func (s *Server) postOpen(w http.ResponseWriter, r *http.Request) {
 	}
 	s.mu.Unlock()
 	if sec == nil {
-		fail(w, http.StatusNotFound, "一覧にないリポジトリです")
+		fail(w, http.StatusNotFound, tRepoNotFound.In(l))
 		return
 	}
 	if !opened {
@@ -215,13 +216,13 @@ func (s *Server) postOpen(w http.ResponseWriter, r *http.Request) {
 			if r.Context().Err() != nil {
 				return
 			}
-			s.logf("yugao web: 開けません: %v", err)
+			s.logT(tLogOpen, err)
 		}
 	}
 	set, err := s.build(r.Context(), false)
 	if err != nil {
-		s.logf("yugao web: 画面を作れません: %v", err)
-		fail(w, http.StatusInternalServerError, "画面を作れません: "+termsafe.ErrorText(err).String())
+		s.logT(tLogMake, err)
+		fail(w, http.StatusInternalServerError, tCannotMakeWhy.F(l, errWords(l, err)))
 		return
 	}
 	writeJSON(w, http.StatusOK, s.screensJSON(set))
@@ -237,7 +238,7 @@ func (s *Server) openSection(ctx context.Context, scope string) error {
 	if err != nil {
 		var se *app.StoreStateError
 		if sec != nil {
-			sec.status, sec.reason = readmodel.CrossUnreadable, "開けません"
+			sec.status, sec.reason = readmodel.CrossUnreadable, tCannotOpen.In(s.opt.Lang)
 			if errors.As(err, &se) {
 				sec.status, sec.reason = se.Status, se.Reason.String()
 			}
@@ -310,14 +311,14 @@ func (s *Server) watchVersions() {
 			if st == "" {
 				continue
 			}
-			s.logf("yugao web: %s の store の版が変わりました。この段を閉じます", sec.scope)
+			s.logT(tLogSectionMoved, sec.scope)
 			repo.Release(st)
 			s.mu.Lock()
 			if sec.repo == repo {
 				sec.repo, sec.set, sec.status = nil, nil, st
-				sec.reason = msgOlder
+				sec.reason = msgOlder.In(s.opt.Lang)
 				if st == readmodel.CrossNewer {
-					sec.reason = msgNewer
+					sec.reason = msgNewer.In(s.opt.Lang)
 				}
 			}
 			s.mergeLocked()
@@ -325,9 +326,3 @@ func (s *Server) watchVersions() {
 		}
 	}
 }
-
-// The words of a section whose version changed (design.md 2.1).
-const (
-	msgOlder = "store の版が古いです。TUI で開いて移してください"
-	msgNewer = "この yugao より新しい store です。yugao web を止めて、新しい yugao で起動し直してください"
-)

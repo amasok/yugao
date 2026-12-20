@@ -74,7 +74,7 @@ func TestPickDraftIsApprovedAndSent(t *testing.T) {
 		code = c
 		_ = json.Unmarshal(body, &b0)
 	}
-	if code != http.StatusOK || b0.Session != "" || len(b0.Items) != 0 || len(b0.Excluded) != 1 || b0.Excluded[0].Message != msgPicked {
+	if code != http.StatusOK || b0.Session != "" || len(b0.Items) != 0 || len(b0.Excluded) != 1 || b0.Excluded[0].Message != ja(msgPicked) {
 		t.Fatalf("begin at the old rev = %d %+v", code, b0)
 	}
 	f.now.add(RefreshGap)
@@ -109,7 +109,7 @@ func TestPickDropsTheSession(t *testing.T) {
 		t.Fatalf("pick = %d %+v", code, out)
 	}
 	// The session itself is gone (not only refused by the rev's check at finish).
-	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != ja(msgNoSession) {
 		t.Fatalf("finish after a pick = %d %+v", code, out)
 	}
 	if len(f.pulls.Creates()) != 0 || len(f.ops()) != 0 {
@@ -174,7 +174,7 @@ func TestRefreshDropsTheSession(t *testing.T) {
 			t.Errorf("a pick survived the refresh: %+v", sc)
 		}
 	}
-	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != msgNoSession {
+	if code, out := f.finish(b); code != http.StatusBadRequest || out.Error != ja(msgNoSession) {
 		t.Fatalf("finish after a refresh = %d %+v", code, out)
 	}
 	if len(f.pulls.Creates()) != 0 {
