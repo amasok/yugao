@@ -72,7 +72,7 @@
 
 ### 4.7 CLI のヘルプ
 
-- 決めたこと 7。`Short`・`Long`・フラグの説明を組で持ち、コマンドを組み立てるときに `newRoot` で決めた言語で選ぶ (言語はコマンドを作る前に決まっている。3 章)。
+- 決めたこと 7。`Short`・`Long`・フラグの説明を組で持ち、コマンドを組み立てるときに既定の言語 (`i18n.Default()`) で選ぶ。既定の言語は、`cmd/yugao` の `decideLang` がコマンドを作る前に `i18n.SetDefault` で決めている (3 章)。コマンドにはまだ root がないので、`cli.Lang(cmd)` は読まない。
 - `Example` はコマンドの行を共有し、中の説明の文 (`# …` の行と、例の本文の文) だけを組にする。
 - cobra の決まった文は、日本語のときだけ置き換える: 使い方の見出し (`SetUsageTemplate` の `Usage:`・`Available Commands:`・`Flags:`・`Global Flags:` ほか)、`-h` の説明 (`help for <name>`)、`help`・`completion` のコマンドの `Short`。cobra の引数の誤りの文 (`unknown flag` など) は cobra の英語のまま。
 - `help_test.go` の照合 (コマンドとフラグの一覧・本文の上限の書き方) を両方の言語で回す。docs/cli.md との照合はコマンドとフラグの名前だけなので、言語に関わらない。

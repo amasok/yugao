@@ -32,7 +32,10 @@ var (
 	tWebCannotStartWhy = i18n.New("yugao web を起動できません (web.log を見てください): %s", "cannot start yugao web (see web.log): %s")
 	tWebNoSocketWait   = i18n.New("yugao web が動いていますが、頼む口 (ソケット) で待っていません。止めてから、もう一度試してください",
 		"yugao web runs but does not listen on its socket; stop it and try again")
-	tWebCanceled   = i18n.New("中止しました", "canceled")
-	tWebServeEarly = i18n.New("yugao web が起動の前に止まりました", "yugao web stopped before it started")
-	tWebServeStart = i18n.New("yugao web: 起動しました (yugao web open から。15 分なにもしなければ止まります)", "yugao web: started (from yugao web open; it stops after 15 minutes of nothing)")
+	tWebCanceled      = i18n.New("中止しました", "canceled")
+	tWebServeEarly    = i18n.New("yugao web が起動の前に止まりました", "yugao web stopped before it started")
+	tWebLogNotOwn     = i18n.New("web.log が自分の通常のファイルではありません", "web.log is not a file of the user's own")
+	tWebLogNotPrivate = i18n.New("web.log が自分だけの通常のファイルではありません", "web.log is not a private file of the user's own")
+	tMCPNoRepo        = i18n.New("yugao mcp: リポジトリの中ではありません", "yugao mcp: not in a repository")
+	tWebServeStart    = i18n.New("yugao web: 起動しました (yugao web open から。15 分なにもしなければ止まります)", "yugao web: started (from yugao web open; it stops after 15 minutes of nothing)")
 )

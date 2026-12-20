@@ -115,9 +115,12 @@
 
 触るファイル: `internal/cli` (`review.go`・`thread.go`・`status.go`・`approval.go`・`ask.go`・`wait.go`・`cli.go` の `Short`・`Long`・`Example`・フラグの説明)、`cmd/yugao/main.go`・`tui.go`・`mcp.go`・`web.go` (root と入り口のコマンド、日本語の使い方の見出し `SetUsageTemplate`・`-h` の説明・`help`・`completion` の `Short`)、`internal/cli/text_help_*.go` (新)、`internal/cli/help_test.go`・`cmd/yugao/help_test.go`
 
-- [ ] 13.1 `Short`・`Long`・フラグの説明を組に。`Example` はコマンドを共有し、説明の文だけを組に。日本語の文を書く
-- [ ] 13.2 日本語のとき、cobra の見出し・`-h` の説明・`help`・`completion` を置き換える
-- [ ] 13.3 テスト: 両方の言語で全コマンドの `--help` を描き、英語に日本語の文字がなく、日本語の `Short`・`Long`・フラグの説明が空でない。今の照合 (`TestHelp`・`TestBodyFlagsShowTheLimits`・`TestDocsCLIMatchesCommands`・`TestHelpOfRootCommands`) を両方の言語で回す
+- [x] 13.1 `Short`・`Long`・フラグの説明を組に。`Example` はコマンドを共有し、説明の文だけを組に。日本語の文を書く
+  - したこと: 13a で `internal/cli/text_help*.go` (言語は `i18n.Default()`)。13b で `cmd/yugao/text_help.go` (root・`version`・`tui`・`tui open`・`mcp`・`web`・`web open`)
+- [x] 13.2 日本語のとき、cobra の見出し・`-h` の説明・`help`・`completion` を置き換える
+  - したこと: `cmd/yugao/text_cobra.go` の `localizeCobra` (`newRootEnv` の最後)。使い方の雛形 (cobra v1.10 の `defaultUsageTemplate` の見出しを日本語に)、全コマンドの `-h`、root の `--version`、`help`・`completion` の `Short`・`Long`、`completion` のシェルごとの `Short` と `--no-descriptions`。シェルごとの `Long` (スクリプトの使い方) と、cobra の引数の誤りの文は英語のまま
+- [x] 13.3 テスト: 両方の言語で全コマンドの `--help` を描き、英語に日本語の文字がなく、日本語の `Short`・`Long`・フラグの説明が空でない。今の照合 (`TestHelp`・`TestBodyFlagsShowTheLimits`・`TestDocsCLIMatchesCommands`・`TestHelpOfRootCommands`) を両方の言語で回す
+  - したこと: `cmd/yugao/help_test.go` (`TestHelpOfRootCommands` を両方の言語で、`--lane` の照合も戻した。`TestHelpOfEveryRootCommandInBothLanguages`・`TestCobraWordsFollowTheLanguage`)。`TestDocsCLIMatchesCommands` は名前だけを比べるので言語に関わらない
 - [x] 13.4 archtest の表に `internal/cli`・`cmd/yugao` を足す (段 12 で足した。ヘルプは英語なので日本語のリテラルはない)
 
 ## 14. MCP (design.md 4.2)

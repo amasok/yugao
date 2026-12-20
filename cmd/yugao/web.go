@@ -35,24 +35,7 @@ var webStarted = func(*webui.Server) {}
 func webCommand(e env.Env) *cobra.Command {
 	var printURL, serve bool
 	cmd := &cobra.Command{
-		Use:   "web [--print-url]",
-		Short: "Approve the confirmation screens in the browser, with Touch ID",
-		Long: `Open the confirmation screens in the browser, on a server of this computer only
-(http://localhost:<port>). Inside a repository, they are that repository's; outside
-one, every registered repository is a section, opened (git run, its web.lock taken)
-when you open it in the page. Choosing screens and approving them asks for the passkey
-registered with the TUI's W (Touch ID), once for screens of several repositories; what
-is approved is then sent to GitHub. It writes as user:web.
-
-It starts only when config.toml has [web_approval] enabled = true, a passkey is
-registered and the approval key passes its checks (outside a repository, it must also
-be outside every registered repository, and no other such yugao web may run): exit
-code 2 otherwise. It stops on ctrl+c, when nothing was done for 15 minutes, or (inside
-a repository) when another yugao migrated the repository's store. The URL holds a
-one-time token: it is printed only with --print-url (then the browser is not opened).
-
-Outside a repository, when such a yugao web runs already, it is opened (its URL printed
-with --print-url) instead. yugao web open opens one screen in it.`,
+		Use: "web [--print-url]",
 		Example: `  yugao web
   yugao web --print-url
   yugao web open acme/api:chg_01HZZZZZZZZZZZZZZZZZZZZZZZ`,
@@ -64,10 +47,11 @@ with --print-url) instead. yugao web open opens one screen in it.`,
 			return runWeb(cmd, e, printURL)
 		},
 	}
-	cmd.Flags().BoolVar(&printURL, "print-url", false, "print the URL (with its one-time token) instead of opening the browser")
+	hWeb.set(cmd)
+	cmd.Flags().BoolVar(&printURL, "print-url", false, hl(hWebPrintURL))
 	// --serve is web open's (design-open.md 4 章): the cross-repo web wherever it runs, no
 	// browser and no start's token, its start told on fd 3.
-	cmd.Flags().BoolVar(&serve, "serve", false, "run the cross-repo web in the background for yugao web open")
+	cmd.Flags().BoolVar(&serve, "serve", false, hl(hWebServe))
 	_ = cmd.Flags().MarkHidden("serve")
 	cmd.AddCommand(webOpenCommand(e))
 	return cmd
