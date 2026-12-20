@@ -254,12 +254,28 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case len(msg.res.Responded) > 0:
 		m.setStatus(tPubResponded.In(m.lang))
 	}
+	m.sayRevokeFailed(msg.res.RevokeFailed)
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
 	for _, id := range append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...) {
 		cmds = append(cmds, m.syncWith(id, false, app.SyncOptions{Auto: true, Force: true}))
 	}
 	return tea.Batch(cmds...)
+}
+
+// sayRevokeFailed adds to the send's line the approvals done whose revocation could not be
+// recorded (SendResult.RevokeFailed, #237): they are recorded again at the next send. With
+// nothing else said, it is the line, as an error.
+func (m *Model) sayRevokeFailed(n int) {
+	if n <= 0 {
+		return
+	}
+	note := tPubRevokeFailed.N(m.lang, n, n)
+	if m.status == "" {
+		m.status, m.isErr = note, true
+		return
+	}
+	m.status = tPubNoteJoin.F(m.lang, m.status, note)
 }
 
 func (ps *pubView) keys(m *Model) string {
