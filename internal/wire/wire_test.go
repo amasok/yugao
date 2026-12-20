@@ -18,10 +18,10 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-func TestMain(m *testing.M) {
-	store.SlowForTests(raceSlow)
-	testguard.Main(m)
-}
+func TestMain(m *testing.M) { testguard.Main(m) }
+
+// The stores' waits are raceSlow times longer (race_test.go, #127), before any test.
+func init() { store.SlowForTests(raceSlow) }
 
 var ctx = context.Background()
 

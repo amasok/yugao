@@ -487,7 +487,7 @@ func distrustStores(t *testing.T, per int) {
 }
 
 // 4b. A long store (100000 closed changes, bodies of 1 MiB) is read within the store's
-// deadline of 2 seconds, or told as unreadable.
+// deadline (2 seconds; raceSlow times that under -race), or told as unreadable.
 func TestAttackListLongStoreIsBounded(t *testing.T) {
 	t.Parallel()
 	lf := newListFixture(t, "octo/hello")
@@ -512,8 +512,8 @@ SELECT 'chg_01J'||printf('%023d', i), 'mine', 'main', 'feat/c'||i, 'o', 'o', 'h'
 	if r.Status != readmodel.CrossOK && r.Status != readmodel.CrossUnreadable {
 		t.Errorf("octo/hello = %+v", r)
 	}
-	// The store's own deadline is 2 seconds (raceSlow times that under -race, TestMain's
-	// store.SlowForTests); the 4 more are the other registrations and slack.
+	// The store's own deadline is 2 seconds (raceSlow times that under -race,
+	// store.SlowForTests in wire_test.go's init); the 4 more are the other registrations and slack.
 	if took > store.CrossTimeout*raceSlow+4*time.Second {
 		t.Errorf("took %v", took)
 	}

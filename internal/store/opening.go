@@ -66,8 +66,9 @@ var slowTests atomic.Int64
 // deadline of a reading (CrossTimeout). It is for the packages whose tests run under
 // -race beside the rest of go test ./..., where the machine's load makes SQLite in Go
 // several times slower and a reading or a write of a store in a test that is not about
-// those waits ran out of them (#127). It is process-wide (a package's TestMain sets it
-// once); store's own tests, which test the waits themselves, do not set it. It panics
+// those waits ran out of them (#127). It is process-wide (a package's tests set it once,
+// in an init before any test); store's own tests, which test the waits themselves, set
+// it only in TestSlowForTests, which is serial. It panics
 // outside the tests.
 func SlowForTests(n int) {
 	if !testing.Testing() {

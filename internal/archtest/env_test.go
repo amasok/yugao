@@ -593,6 +593,7 @@ var serialTests = map[string]map[string]string{
 		"TestAttackCommonDirReasonsInEnglish":               langDefault,
 		"TestAttackPlaceErrorLocalizeBothWays":              langDefault,
 		"TestAttackCrossSummaryTimeout":                     "a time measured: a deadline of 20 ms ends within 900 ms",
+		"TestSlowForTests":                                  "store.SlowForTests: the process's stores' waits",
 		"TestMigration18AcceptsPickedAgentDraftsAttack":     storeMigrations,
 		"TestMigration21AddsEvents":                         storeMigrations,
 		"TestMigration22AddsChangeRefsAndKeepsTheChanges":   storeMigrations,
@@ -729,6 +730,7 @@ var serialCalls = []struct{ path, name string }{
 	{i18nPath, "SetDefault"},
 	{i18nPath, "SetGlyphFilter"}, // the TUI's glyphs (#208), through useASCIIGlyphs in its tests
 	{modulePath + "/internal/gitrepo", "RedirectForTests"},
+	{modulePath + "/internal/store", "SlowForTests"}, // the stores' waits (#127), set in TestMain
 }
 
 const wirePath = modulePath + "/internal/wire"
