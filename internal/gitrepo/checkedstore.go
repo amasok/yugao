@@ -7,10 +7,13 @@ import (
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // The checked copies a diff reads (checkedStore, ADR 0100) are folders of yugao's own in
-// the temporary folder (#179):
+// its cache folder, 0700 (checkedStoreRoot, #179, #232):
 //   - the same base and head of the same repository, asked again within a short while (an
 //     agent paging get_diff, the TUI drawing a diff again), are handed the copy already
 //     checked, not checked again. Only a check that passed is kept, under exactly the ids
@@ -38,11 +41,11 @@ const (
 	staleStoreAge = time.Hour
 )
 
+// storeRootName is the folder, in yugao's cache folder, the checked copies are made in.
+const storeRootName = "checked-objects"
+
 // checkedStores are the checked copies kept for reuse by this process.
 var checkedStores = newStoreCache(checkedStoreTTL, maxCachedStores)
-
-// sweepOnce sweeps the leftover copies once a process, before its first copy.
-var sweepOnce sync.Once
 
 // checkedStore checks every object git diff base head reads (treesOf) and writes them to
 // the objects folder of a new bare repository of yugao's own (outside the repository,
@@ -51,13 +54,27 @@ var sweepOnce sync.Once
 // and working tree) is read. A copy checked for the same repository, base and head a
 // moment ago is handed out again (checkedStores). done says the caller is through with
 // the folder.
+//
+// The copies are made in checkedStoreRoot, a folder of this user's that no one else can
+// write (#232). When it cannot be had (no home folder, or the folder is not private), a
+// copy is made in the temporary folder for this diff alone, and never handed out again:
+// a copy another can replace there after its check is not shown twice.
 func (r *Repo) checkedStore(ctx context.Context, base, head string) (gitDir string, done func(), err error) {
-	sweepOnce.Do(func() { sweepStaleStores(os.TempDir(), time.Now()) })
+	root, private := checkedStoreRoot(r.env)
+	if !private {
+		sweepOnceIn(os.TempDir())
+		gitDir, err = r.newCheckedStore(ctx, "", base, head)
+		if err != nil {
+			return "", nil, err
+		}
+		return gitDir, onceFunc(func() { _ = os.RemoveAll(gitDir) }), nil
+	}
+	sweepOnceIn(root)
 	key := storeKey{common: r.common, base: base, head: head}
 	if gitDir, done, ok := checkedStores.get(key); ok {
 		return gitDir, done, nil
 	}
-	gitDir, err = r.newCheckedStore(ctx, base, head)
+	gitDir, err = r.newCheckedStore(ctx, root, base, head)
 	if err != nil {
 		return "", nil, err
 	}
@@ -65,15 +82,52 @@ func (r *Repo) checkedStore(ctx context.Context, base, head string) (gitDir stri
 	return gitDir, done, nil
 }
 
-// newCheckedStore makes a checked copy for base..head: a new folder, marked as yugao's
-// (storeMark), made a bare repository holding the checked objects. On an error, nothing is
-// left.
-func (r *Repo) newCheckedStore(ctx context.Context, base, head string) (string, error) {
+// checkedStoreRoot is the folder the checked copies are made in: storeRootName in yugao's
+// cache folder (xdg.CacheDir of e), made 0700 if missing. private is false when the cache
+// folder is not known (no absolute home folder) or either folder is not a folder of this
+// user's (not a link) that no one else can write: yugao's cache folder writable by no
+// one else, the copies' folder open to no one else.
+func checkedStoreRoot(e env.Env) (root string, private bool) {
+	cache := xdg.CacheDir(e)
+	if cache == "" {
+		return "", false
+	}
+	root = filepath.Join(cache, storeRootName)
+	if err := os.MkdirAll(root, 0o700); err != nil {
+		return "", false
+	}
+	for _, c := range []struct {
+		dir  string
+		deny os.FileMode
+	}{{cache, 0o022}, {root, 0o077}} {
+		fi, err := os.Lstat(c.dir)
+		if err != nil || !fi.IsDir() || !ownedByMe(fi) || !permDenies(fi, c.deny) {
+			return "", false
+		}
+	}
+	return root, true
+}
+
+// sweptRoots are the folders whose leftover copies this process swept already.
+var sweptRoots sync.Map
+
+// sweepOnceIn sweeps the leftover copies in root once a process, before its first copy
+// there.
+func sweepOnceIn(root string) {
+	if _, done := sweptRoots.LoadOrStore(root, true); !done {
+		sweepStaleStores(root, time.Now())
+	}
+}
+
+// newCheckedStore makes a checked copy for base..head in root ("" for the temporary
+// folder): a new folder, marked as yugao's (storeMark), made a bare repository holding the
+// checked objects. On an error, nothing is left.
+func (r *Repo) newCheckedStore(ctx context.Context, root, base, head string) (string, error) {
 	var s oidSet
 	if err := r.treesOf(ctx, &s, base, head); err != nil {
 		return "", err
 	}
-	gitDir, err := os.MkdirTemp("", storePrefix)
+	gitDir, err := os.MkdirTemp(root, storePrefix)
 	if err != nil {
 		return "", err
 	}
