@@ -118,6 +118,38 @@ func TestTheirsAwaitingOnlyTheViewersThreads(t *testing.T) {
 	}
 }
 
+// A thread the user held back is not counted 返事あり in the overview, as the cross-repo
+// screen leaves it out (#230); handing it again counts it again.
+func TestTheirsAwaitingSkipsHeld(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w := newThreadsFix(t)
+	mine := w.thread(t, "PRRT_mine")
+	awaiting := func() int {
+		t.Helper()
+		ov, err := w.query.Overview(ctx, pubUser, w.id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if ov.GH == nil {
+			t.Fatal("no GitHub in the overview")
+		}
+		return ov.GH.Awaiting
+	}
+	if _, err := w.review.SetHold(ctx, pubUser, mine.ID, review.HoldHold); err != nil {
+		t.Fatal(err)
+	}
+	if got := awaiting(); got != 0 {
+		t.Errorf("held: awaiting = %d, want 0", got)
+	}
+	if _, err := w.review.SetHold(ctx, pubUser, mine.ID, review.HoldAuto); err != nil {
+		t.Fatal(err)
+	}
+	if got := awaiting(); got != 1 {
+		t.Errorf("auto again: awaiting = %d, want 1", got)
+	}
+}
+
 // The diff of the viewer's thread is from the commit it was made on to the head, of its file
 // only (c.go changed too and is not in it).
 func TestTheirsDiffSinceThread(t *testing.T) {

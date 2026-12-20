@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/testguard"
@@ -35,6 +36,35 @@ func TestLoadMissingIsDefault(t *testing.T) {
 	cfg, err := Load(env.OS())
 	if err != nil || !reflect.DeepEqual(cfg, settings.Default()) {
 		t.Fatalf("Load = %+v, %v", cfg, err)
+	}
+}
+
+// Without an absolute home folder (#230) the working directory's .config/yugao/config.toml
+// (a repository's, an agent's to write) is not read: the defaults, and CheckHome refuses.
+func TestLoadNoHomeReadsNothing(t *testing.T) {
+	wd := t.TempDir()
+	if err := os.MkdirAll(filepath.Join(wd, ".config", "yugao"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(wd, ".config", "yugao", "config.toml"), []byte("[agent]\ncommand = [\"/bin/sh\"]\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	t.Chdir(wd)
+	for _, m := range []map[string]string{nil, {"HOME": ""}, {"HOME": "."}, {"HOME": ".", "XDG_CONFIG_HOME": ".config"}} {
+		e := env.Map(m)
+		cfg, err := Load(e)
+		if err != nil || !reflect.DeepEqual(cfg, settings.Default()) {
+			t.Errorf("%v: Load = %+v, %v", m, cfg, err)
+		}
+		if err := CheckHome(e); err != ErrNoHome {
+			t.Errorf("%v: CheckHome = %v", m, err)
+		}
+	}
+	if err := CheckHome(env.Map(map[string]string{"HOME": t.TempDir()})); err != nil {
+		t.Errorf("absolute HOME: %v", err)
+	}
+	if got := i18n.Message(i18n.En, ErrNoHome); !strings.Contains(got, "absolute") {
+		t.Errorf("en = %q", got)
 	}
 }
 

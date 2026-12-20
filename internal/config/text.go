@@ -7,6 +7,8 @@ import "github.com/amasok/yugao/internal/i18n"
 // not taken (settings.Config's AgentRefused, EditorRefused, WebApprovalRefused) is
 // written in i18n.Default() when the file is read.
 var (
+	tNoHome = i18n.New("ホームフォルダが分かりません。HOME (と XDG_CONFIG_HOME・XDG_DATA_HOME・XDG_CACHE_HOME・XDG_STATE_HOME) は絶対パスにしてください。相対パスは使いません",
+		"the home folder is not known: set HOME (and XDG_CONFIG_HOME, XDG_DATA_HOME, XDG_CACHE_HOME, XDG_STATE_HOME) to absolute paths; relative ones are not used")
 	tAgentBoth          = i18n.New("agent: command と exchange_dir は、どちらか 1 つにしてください", "agent: write only one of command and exchange_dir")
 	tExchangeNUL        = i18n.New("agent.exchange_dir: NUL を含められません", "agent.exchange_dir: cannot have NUL")
 	tExchangeNotAbs     = i18n.New("agent.exchange_dir: %q は絶対パスか ~/ で始まるパスにしてください", "agent.exchange_dir: %q must be an absolute path or a path starting with ~/")

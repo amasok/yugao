@@ -540,7 +540,7 @@ func (q *Query) ghBoard(tx ReadTx, v *changeView) (*readmodel.GHBoard, error) {
 		if th.GH.Subject != review.SubjectConversation || len(v.comments[th.ID]) > 0 {
 			out.Threads++ // the conversation with nothing in it yet (#41) is not counted
 		}
-		if th.GH.Awaiting {
+		if th.GH.Awaiting && th.Hold != review.HoldHold { // as the cross-repo screen counts (#230)
 			out.Awaiting++
 		}
 		cms := v.comments[th.ID]

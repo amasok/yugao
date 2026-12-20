@@ -129,18 +129,20 @@ func TestSocketAttackOtherHomeWordsAreTheOpeners(t *testing.T) {
 	}
 }
 
-// A relative folder is marked as the absolute folder it is from the working folder: the
-// same relative name run from elsewhere (the started web runs in the state folder) is
-// another folder.
-func TestHomeMarkAttackRelativeIsAbsolute(t *testing.T) {
+// A relative XDG folder is ignored (#230, the XDG base directory specification): it is
+// marked as the home's default, not as the folder it would be from the working folder.
+func TestHomeMarkAttackRelativeIsIgnored(t *testing.T) {
 	t.Parallel()
 	abs, err := filepath.Abs("cfg")
 	if err != nil {
 		t.Fatal(err)
 	}
 	h := t.TempDir()
-	rel := env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": "cfg"})
-	if HomeMark(rel) != HomeMark(env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": abs})) {
-		t.Error("a relative folder is not marked as its absolute one")
+	rel := HomeMark(env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": "cfg"}))
+	if rel != HomeMark(env.Map(map[string]string{"HOME": h})) {
+		t.Error("a relative folder is not marked as the home's default")
+	}
+	if rel == HomeMark(env.Map(map[string]string{"HOME": h, "XDG_CONFIG_HOME": abs})) {
+		t.Error("a relative folder is marked as the folder it is from the working folder")
 	}
 }

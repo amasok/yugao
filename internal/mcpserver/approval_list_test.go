@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
@@ -198,5 +199,21 @@ func TestUpdateDescriptionDiscard(t *testing.T) {
 	mustCall(t, f.cs, "update_description", map[string]any{"change": id, "title": "新しい題"}, &r)
 	if r.Change.Title != "新しい題" || r.Edit != nil || r.NextAction != "" {
 		t.Errorf("before the PR = %+v", r)
+	}
+}
+
+// A server that cannot read the list says so in its language (#230): the error is a pair.
+func TestListApprovalsUnavailableInServerLang(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, "claude-code", "1\n2\nthree\n4\n5\n")
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		srv := &Server{Agent: f.srv.Agent, Version: "test", Lang: l}
+		res := call(t, connect(t, srv, "claude-code"), "list_approvals", map[string]any{}, nil)
+		if want := i18n.Message(l, i18n.Errorf(tNoApprovalList)); !res.IsError || !strings.Contains(text(res), want) {
+			t.Errorf("%v: %s (want %q)", l, text(res), want)
+		}
+	}
+	if got := i18n.Message(i18n.En, errNoApprovalList); got != "This server cannot read the list of approvals waiting" {
+		t.Errorf("en = %q", got)
 	}
 }

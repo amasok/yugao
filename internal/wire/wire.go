@@ -168,7 +168,7 @@ func newOptions(opts []Option) options {
 	if o.env == nil {
 		o.env = env.OS()
 	}
-	if h, err := env.Home(o.env); err == nil {
+	if h, err := env.Home(o.env); err == nil && filepath.IsAbs(h) { // a relative one is none (#230)
 		o.home = h
 	}
 	return o
