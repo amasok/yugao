@@ -493,12 +493,23 @@ func (s *Sync) fetchTheirsHeld(ctx context.Context, m review.RepoMeta, number in
 	return func() { s.releasePR(ctx, number, unlock) }, nil
 }
 
+// releasePRTimeout bounds releasePR's look at the store and its removal of the refs, run
+// after the caller's ctx may have ended (the order of store.CrossTimeout: a reading of one
+// row and a git update-ref).
+const releasePRTimeout = 5 * time.Second
+
 // releasePR lets go of the send lock a fetch of pull request number took, removing its
 // refs first when it has no open change by then (#43 item 9): a change closed while the
 // fetch ran, whose close met the lock held and left the refs, or a start that failed
 // after its fetch. The refs never point at a push no change records.
+//
+// It runs on ctx's values without its cancellation, bounded by releasePRTimeout (#232): a
+// start that failed because ctx was cancelled or ran out of time is the case that needs
+// the refs removed, and a cancelled ctx would fail the removal too.
 func (s *Sync) releasePR(ctx context.Context, number int, unlock func()) {
 	defer unlock()
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), releasePRTimeout)
+	defer cancel()
 	var live bool
 	if s.store.View(ctx, func(tx ReadTx) error {
 		var err error
