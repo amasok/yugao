@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/mdrender"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
@@ -46,7 +47,7 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	// A block the diff does not reach takes no line comment.
 	r.key("g", "g", "j")
 	r.key("c")
-	r.waitFor(noLineComment)
+	r.waitFor(tPrevNoLineComment.In(i18n.Ja))
 
 	// Blocks: the heading, 変わらない, 二つ目, 三つ目, the added paragraph.
 	r.key("j", "j", "j")

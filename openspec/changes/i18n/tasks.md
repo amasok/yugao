@@ -78,8 +78,8 @@
 
 触るファイル: `internal/tui/render.go` (`helpLines`・`frame` の見出し)・`input.go`・`list.go`・`overview.go`・`diff.go`・`thread.go`・`rangeview.go`・`preview.go`・`markdown.go`・`tui.go`、`internal/tui/text_frame.go`・`text_read.go` (新)、`internal/tui/width_test.go` (新)
 
-- [ ] 8.1 文を組に。言語は `m.lang`。メソッドでない関数 (`helpLines` など) は引数で受け取る
-- [ ] 8.2 テスト: 英語で一覧・概要・差分・スレッドの `View()` に日本語の文字がない。幅 80x24 (design.md 7 章)
+- [x] 8.1 文を組に。言語は `m.lang`。メソッドでない関数 (`helpLines` など) は引数で受け取る
+- [x] 8.2 テスト: 英語で一覧・概要・差分・スレッドの `View()` に日本語の文字がない。幅 80x24 (design.md 7 章)
 
 ## 9. TUI 2: 自分の PR
 
@@ -92,8 +92,8 @@
 
 触るファイル: `internal/tui/cross_view.go`・`cross_pick.go`・`cross.go`・`cross_planned.go`、`internal/tui/text_cross.go` (新)
 
-- [ ] 10.1 文を組に
-- [ ] 10.2 テスト: 英語で横断の画面 (PR 予定の段と確かめの画面を含む) に日本語の文字がない
+- [x] 10.1 文を組に
+- [x] 10.2 テスト: 英語で横断の画面 (PR 予定の段と確かめの画面を含む) に日本語の文字がない
 
 ## 11. TUI 4: 受けたレビュー・ほかの人の PR・相談
 

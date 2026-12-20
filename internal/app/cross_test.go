@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sync"
 	"testing"
 	"time"
@@ -321,6 +322,9 @@ func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
 	if got := syncers.took(); len(got) != 2 || got[1] != "r01" {
 		t.Errorf("opened = %v", got)
 	}
+	// r01's sync, which does not hang, can still outlast the 50 ms on a loaded machine and
+	// be left as hung until it comes back (#127): the next round begins after it has.
+	waitNotHung(t, c, "r01")
 	clock.add(5 * time.Minute)
 	if _, err := c.SyncOwn(context.Background(), actor.UserTUI, true); err != nil {
 		t.Fatal(err)
@@ -329,25 +333,31 @@ func TestCrossSyncDoesNotWaitForAHungStore(t *testing.T) {
 		t.Errorf("the hung repository was opened again: %v", got)
 	}
 	close(release)
-	deadline := time.Now().Add(5 * time.Second)
-	for {
-		c.mu.Lock()
-		hung := c.hung["r00"]
-		c.mu.Unlock()
-		if !hung {
-			break
-		}
-		if time.Now().After(deadline) {
-			t.Fatal("still hung after it came back")
-		}
-		time.Sleep(10 * time.Millisecond)
-	}
+	waitNotHung(t, c, "r00", "r01")
 	clock.add(5 * time.Minute)
 	if _, err := c.SyncOwn(context.Background(), actor.UserTUI, true); err != nil {
 		t.Fatal(err)
 	}
 	if got := syncers.took(); len(got) != 5 || got[3] != "r00" {
 		t.Errorf("after it came back = %v", got)
+	}
+}
+
+// waitNotHung waits until no sync of names is left running (Cross.hung).
+func waitNotHung(t *testing.T, c *Cross, names ...string) {
+	t.Helper()
+	deadline := time.Now().Add(5 * time.Second)
+	for {
+		c.mu.Lock()
+		hung := slices.ContainsFunc(names, func(n string) bool { return c.hung[n] })
+		c.mu.Unlock()
+		if !hung {
+			return
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("still hung after it came back: %v", names)
+		}
+		time.Sleep(10 * time.Millisecond)
 	}
 }
 

@@ -15,18 +15,18 @@ var (
 	tListHelp = i18n.New(" 一覧       enter 開く  / 絞り込み (入力中も ↑/↓ で動く)  r PR を取り込む  N 既にある PR から始める  O ほかの人の PR\n"+
 		"            W Web の承認の鍵 (yugao web で使う passkey の登録と削除)",
 		" List       enter open  / filter (↑/↓ move while typing)  r take in a PR  N start from an existing PR  O others' PRs\n"+
-			"            W the web approval keys (register and remove the passkeys yugao web uses)")
+			"            W web approval keys (passkeys for yugao web)")
 
 	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
 		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
 		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
-		" Diff       V range  c comment  C whole-review comment  enter thread / open a folded file  esc drop the range\n"+
-			"            h, ctrl+w h, f to the file tree on the left (in it: enter show the file  l, ctrl+w l, esc back to the diff)\n"+
+		" Diff       V range  c comment  C whole comment  enter thread / open folded file  esc drop range\n"+
+			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
 			"            f file list (with no tree shown)  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
-			"            R range (all / since last time)  F a thread's fix commits' diff (esc goes back)\n"+
-			"            Bars: ┃ draft (not sent)  │ sent / GitHub  ◆ the agent's proposal")
+			"            R range (all / since last)  F a thread's fix diff (esc back)\n"+
+			"            Bars: ┃ draft (unsent)  │ sent / GitHub  ◆ agent's proposal")
 
 	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ", " Files      enter to the file's diff")
 
@@ -39,23 +39,23 @@ var (
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
 		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
-		" Overview   d diff  t comments  C whole-review comment  s hand to the agent  T take back  X close the change  m description formatted / raw\n"+
-			"            P open the PR (approve again when held or failed)  r send / again  x drop what is held or failed  o open the PR in the browser\n"+
-			"            B link an existing PR (an open change, a PR whose link cannot be checked)  R references (keys and values outside)\n"+
-			" A change with a PR  enter open the thread  n do not hand  ctrl+r take in  s hand  T take back  c copy the line to paste\n"+
-			"            S send the replies (approve again when held or failed)  M merge (when it may)\n"+
-			"            o open the PR  X close the change (when the PR was closed)\n"+
-			"            E rewrite the title and body (check the proposal and approve; approve again when held or failed)\n"+
-			"            F fast-forward (take in the commits only on GitHub's branch)\n"+
+		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
+			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
+			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)\n"+
+			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
+			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
+			"            o open the PR  X close the change (PR closed)\n"+
+			"            E rewrite title and body (check, approve; held/failed: again)\n"+
+			"            F fast-forward (pull commits only on GitHub)\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
 
 	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント",
-		" Thread     r reply  e edit the draft  D delete the draft  x resolve / reopen  F the fix commits' diff  m formatted / raw  n/p next/previous comment")
+		" Thread     r reply  e edit draft  D delete draft  x resolve/reopen  F fix commits' diff  m drawn / raw  n/p next/prev comment")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
-		" Preview    enter thread  c comment on the block (on a line it shares with the diff)  C whole-review comment  m formatted / raw  p back to the diff\n"+
-			"            ┃+ has added lines  ┃~ has changed lines  ┃ only lines around the diff (a block without a mark takes no line comment)")
+		" Preview    enter thread  c block comment (on diff lines)  C whole comment  m formatted / raw  p back to diff\n"+
+			"            ┃+ added lines  ┃~ changed lines  ┃ only lines near the diff (unmarked blocks take no line comment)")
 
 	tEditHelp = i18n.New(" 書き換え   y 承認して送る  e 題と本文を直す (あなたの案になります)  d 差分 / 全文  x 案を捨てる  esc 戻る\n"+
 		"            開けないとき (案の後に GitHub で変わった): e 今の GitHub の題と本文で書き直す",

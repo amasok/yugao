@@ -539,7 +539,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 			// The change's lane (approval-lane design-ui.md 1.3): shown, never narrowed by.
 			parts = append(parts, string(r.Lane))
 		}
-		if a := ago(now, q.CreatedAt); a != "" {
+		if a := ago(c.lang, now, q.CreatedAt); a != "" {
 			parts = append(parts, a)
 		}
 		if q.Note != "" {
@@ -565,7 +565,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		case s.err != "":
 			parts = append(parts, tDashResUnread.F(l, s.err))
 		}
-		line := band(strings.Join(parts, " ・ "))
+		line := band(strings.Join(parts, tSep.In(l)))
 		if q.Stale(now) {
 			return []string{stWarn.Render(line)}
 		}
@@ -585,10 +585,10 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		if r.Lane != "" {
 			lane = cut(string(r.Lane), laneColW)
 		}
-		s += " ・ " + lane
+		s += tSep.In(l) + lane
 	}
 	if talk != "" {
-		s += " ・ " + talk
+		s += tSep.In(l) + talk
 	}
 	return []string{band(s)}
 }
@@ -626,7 +626,7 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 		case "pushed":
 			st = tDashResFixPushed.In(l)
 		}
-		head := "   " + gl().Agent + " " + tDashResFix.In(l) + " " + shortOID(it.OID) + " ・ " + oneLine(it.Path)
+		head := "   " + gl().Agent + " " + tDashResFix.In(l) + " " + shortOID(it.OID) + tSep.In(l) + oneLine(it.Path)
 		lines := []string{spreadCut(head, st, w)}
 		if it.Body != "" {
 			lines = append(lines, cut("     "+tDashResFixWord.F(l, oneLine(it.Body)), w))
@@ -669,7 +669,7 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 		if it.Author != "" {
 			head += " " + oneLine(it.Author)
 		}
-		head += "「" + oneLine(it.Said) + "」"
+		head += tQuoted.F(l, oneLine(it.Said))
 		body := "     " + gl().SepFocus + " " + mark + " " + what + " " + oneLine(it.Body)
 		return []string{cut(head, w), spreadCut(body, st, w)}
 	}

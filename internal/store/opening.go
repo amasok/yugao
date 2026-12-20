@@ -3,6 +3,8 @@ package store
 import (
 	"context"
 	"os"
+	"sync/atomic"
+	"testing"
 	"time"
 )
 
@@ -37,22 +39,50 @@ type opening struct {
 	checkSchema func()
 }
 
-// busyWait is how long a Store waits for the write lock: busyTimeout, unless a test set
-// o.busy.
+// busyWait is how long a Store waits for the write lock: busyTimeout (slowed), unless a
+// test set o.busy.
 func (o *opening) busyWait() time.Duration {
 	if o != nil && o.busy > 0 {
 		return o.busy
 	}
-	return busyTimeout
+	return slowed(busyTimeout)
 }
 
-// withDeadline is ctx with the deadline d of a reading: context.WithTimeout, unless a
-// test set o.deadline.
+// withDeadline is ctx with the deadline d (slowed) of a reading: context.WithTimeout,
+// unless a test set o.deadline.
 func (o *opening) withDeadline(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	if o.deadline != nil {
 		return o.deadline(ctx, d)
 	}
-	return context.WithTimeout(ctx, d)
+	return context.WithTimeout(ctx, slowed(d))
+}
+
+// slowTests is how many times longer the stores wait (SlowForTests); 0 or 1 is the
+// program's waits.
+var slowTests atomic.Int64
+
+// SlowForTests makes the waits of the stores opened after it n times longer: the wait for
+// the write lock (busyTimeout, and the read-only connections' busy_timeout) and the
+// deadline of a reading (CrossTimeout). It is for the packages whose tests run under
+// -race beside the rest of go test ./..., where the machine's load makes SQLite in Go
+// several times slower and a reading or a write of a store in a test that is not about
+// those waits ran out of them (#127). It is process-wide (a package's tests set it once,
+// in an init before any test); store's own tests, which test the waits themselves, set
+// it only in TestSlowForTests, which is serial. It panics
+// outside the tests.
+func SlowForTests(n int) {
+	if !testing.Testing() {
+		panic("store: SlowForTests outside the tests")
+	}
+	slowTests.Store(int64(max(n, 1)))
+}
+
+// slowed is d, SlowForTests times longer.
+func slowed(d time.Duration) time.Duration {
+	if n := slowTests.Load(); n > 1 {
+		return d * time.Duration(n)
+	}
+	return d
 }
 
 // osOpening trusts the current user's files and runs nothing between the checks.

@@ -62,21 +62,41 @@ func TestAttackGuardResolvesLinksOnMap(t *testing.T) {
 	})
 }
 
-// An Env without HOME (and without XDG variables) gives folders under ".", not the real
-// ones, and does not panic; temporary folders pass the guard.
+// An Env without an absolute HOME (and without XDG variables) knows no folder: each is "",
+// neither the real one nor one in the working directory ("." or a relative HOME, #230),
+// and it does not panic. An absolute XDG variable still gives its folder; temporary
+// folders pass the guard.
 func TestAttackNoHomeInMap(t *testing.T) {
 	t.Setenv("HOME", realHome(t)) // the process's HOME is not used
-	e := env.Map(nil)
-	for _, got := range []string{ConfigDir(e), DataDir(e), CacheDir(e), StateDir(e), ConfigFile(e)} {
-		if filepath.IsAbs(got) {
-			t.Errorf("%q is absolute: it was made from some home", got)
+	for _, m := range []map[string]string{nil, {"HOME": ""}, {"HOME": "."}, {"HOME": "home"},
+		{"HOME": ".", "XDG_CONFIG_HOME": "cfg"}} {
+		e := env.Map(m)
+		for _, got := range []string{ConfigHome(e), DataHome(e), CacheHome(e), StateHome(e),
+			ConfigDir(e), DataDir(e), CacheDir(e), StateDir(e), ConfigFile(e)} {
+			if got != "" {
+				t.Errorf("%v: %q, want none", m, got)
+			}
+		}
+		if got := OwnDirs(e); len(got) != 3 || got[0] != "" || got[1] != "" || got[2] != "" {
+			t.Errorf("%v: OwnDirs = %q", m, got)
+		}
+		if got := WebRunDirs(e); len(got) != 0 {
+			t.Errorf("%v: WebRunDirs = %q", m, got)
+		}
+		if Known(e) {
+			t.Errorf("%v: known", m)
 		}
 	}
-	if got := OwnDirs(e); len(got) != 3 {
-		t.Errorf("OwnDirs = %q", got)
-	}
 	tmp := t.TempDir()
-	if got := ConfigDir(env.Map(map[string]string{"XDG_CONFIG_HOME": tmp})); got != filepath.Join(tmp, AppName) {
+	e := env.Map(map[string]string{"XDG_CONFIG_HOME": tmp})
+	if got := ConfigDir(e); got != filepath.Join(tmp, AppName) {
 		t.Errorf("ConfigDir = %q", got)
+	}
+	if Known(e) {
+		t.Error("known with only XDG_CONFIG_HOME")
+	}
+	all := env.Map(map[string]string{"XDG_CONFIG_HOME": tmp, "XDG_DATA_HOME": tmp, "XDG_CACHE_HOME": tmp, "XDG_STATE_HOME": tmp})
+	if !Known(all) || !Known(env.Map(map[string]string{"HOME": t.TempDir()})) {
+		t.Error("not known with absolute folders")
 	}
 }

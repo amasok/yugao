@@ -492,7 +492,10 @@ func (s *Server) addTools(srv *mcp.Server) {
 
 var errNoApproval = errors.New("このサーバーでは承認を読めません")
 
-var errNoApprovalList = errors.New("このサーバーでは承認待ちの一覧を読めません")
+var (
+	tNoApprovalList   = i18n.New("このサーバーでは承認待ちの一覧を読めません", "This server cannot read the list of approvals waiting")
+	errNoApprovalList = i18n.Errorf(tNoApprovalList)
+)
 
 // listApprovals is the server's repository's approvals, read only: no write is counted
 // (approval-list design.md 1 章). The list cuts itself to what fits (readmodel.ApprovalListOf).

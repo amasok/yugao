@@ -6,6 +6,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -112,7 +113,7 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 			return nil
 		}
 		c.closeRegister()
-		c.setStatus("やめました")
+		c.setStatus(tCancelled.In(c.lang))
 	case "j", "down":
 		p.cursor = min(p.cursor+1, max(len(rows)-1, 0))
 	case "k", "up":
@@ -135,14 +136,15 @@ func (c *CrossModel) pickKey(k tea.KeyPressMsg) tea.Cmd {
 			}
 		}
 		if len(repos) == 0 {
-			c.setStatus("space で選んでから enter で登録します")
+			c.setStatus(tPickChooseFirst.In(c.lang))
 			return nil
 		}
 		p.saving = true
 		cross, gen, ctx := c.opt.Cross, c.gen, c.ctx
+		done := tPickRegisteredN.N(c.lang, len(repos), len(repos))
 		return func() tea.Msg {
 			err := cross.Register(ctx, me, repos)
-			return crossWriteMsg{gen: gen, status: itoa(len(repos)) + " 件を登録しました", err: err, closePick: true}
+			return crossWriteMsg{gen: gen, status: done, err: err, closePick: true}
 		}
 	}
 	p.cursor = max(p.cursor, 0)
@@ -186,7 +188,7 @@ func (c *CrossModel) pickRoom() int {
 	if p.truncated {
 		used++
 	}
-	room := max(c.panelRoom(p.pickKeys())-used, 1)
+	room := max(c.panelRoom(p.pickKeys(c.lang))-used, 1)
 	if tallRows(room) {
 		room /= 2 // rows of 2 lines (#206), as pickLines draws them
 	}
@@ -194,18 +196,18 @@ func (c *CrossModel) pickRoom() int {
 }
 
 // pickKeys are the screen's keys; while typing the filter, the ones that work there.
-func (p *regPickState) pickKeys() string {
+func (p *regPickState) pickKeys(l i18n.Lang) string {
 	if p.filtering {
-		return own("文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
+		return tPickFilterKeys.In(l)
 	}
-	return "space 選ぶ  enter 登録する  / 絞り込み  ctrl+f/ctrl+b 1 画面  esc やめる"
+	return tPickKeys.In(l)
 }
 
 func (c *CrossModel) renderPick() string {
 	p := c.pick
 	w := max(c.width, 20)
-	header := spread("リポジトリを登録する ("+c.folderName()+" の直下)", "選んだもの "+itoa(len(p.chosen)), w-1)
-	keys := p.pickKeys()
+	header := spread(tPickTitle.F(c.lang, c.folderName()), tGhChosen.F(c.lang, len(p.chosen)), w-1)
+	keys := p.pickKeys(c.lang)
 	if c.ghReg != nil {
 		header = spread(tFolderTabs.F(c.lang, c.folderName()), tGhChosen.F(c.lang, len(p.chosen)), w-1)
 		if !p.filtering {
@@ -222,13 +224,13 @@ func (c *CrossModel) renderPick() string {
 	}
 	switch {
 	case p.loading:
-		body = append(body, own(" 探しています…"))
+		body = append(body, tPickSearching.In(c.lang))
 	case p.err != "":
-		body = append(body, stErr.Render(" 直下を読めません: "+p.err))
+		body = append(body, stErr.Render(tPickReadErr.F(c.lang, p.err)))
 	}
 	rows := p.rows()
 	if !p.loading && p.err == "" && len(rows) == 0 {
-		body = append(body, " 登録できるリポジトリが直下にありません")
+		body = append(body, tPickNone.In(c.lang))
 	}
 	nw := 4
 	for _, cd := range rows {
@@ -237,10 +239,10 @@ func (c *CrossModel) renderPick() string {
 	nw = min(nw, 24)
 	var tail []string
 	if p.excluded > 0 {
-		tail = append(tail, stDim.Render("   対象外 "+itoa(p.excluded)+" 件 (シンボリックリンク・持ち主が違う・.git がファイル など)"))
+		tail = append(tail, stDim.Render(tPickExcluded.F(c.lang, p.excluded)))
 	}
 	if p.truncated {
-		tail = append(tail, stDim.Render("   直下が多いので 2,000 件だけ見ました"))
+		tail = append(tail, stDim.Render(tPickTruncated.In(c.lang)))
 	}
 	// The candidates in a panel (#209), the lines above them and the notes below in it.
 	head := body
@@ -272,14 +274,14 @@ func (c *CrossModel) pickLines(p *regPickState, rows []app.Candidate, head, tail
 		}
 		gh := cd.GitHub
 		if gh == "" {
-			gh = "(GitHub のリポジトリではありません)"
+			gh = tPickNotGitHub.In(c.lang)
 		}
 		var tags []string
 		if cd.HasData {
-			tags = append(tags, "データあり")
+			tags = append(tags, tPickHasData.In(c.lang))
 		}
 		if cd.Registered {
-			tags = append(tags, "登録済み")
+			tags = append(tags, tPickRegistered.In(c.lang))
 		}
 		if tall {
 			head := cut("   "+box+" "+termsafe.Visible(cd.Name), w)
@@ -332,7 +334,7 @@ func (c *CrossModel) gotMigPeek(msg migPeekMsg) tea.Cmd {
 			c.mig.req = &enterReq{name: msg.name, stay: true}
 		}
 	case msg.repo.Status == readmodel.CrossOK:
-		c.setStatus(n + " は移さずに開けるようになりました")
+		c.setStatus(tMigNotNeeded.F(c.lang, n))
 	default:
 		c.status, c.isErr = n+": "+msg.repo.Reason.String(), true
 	}
@@ -353,7 +355,7 @@ func (c *CrossModel) migKey(s string) tea.Cmd {
 		return c.enter(req)
 	case "n", "N", "esc", "q":
 		c.mig = nil
-		c.setStatus("やめました")
+		c.setStatus(tCancelled.In(c.lang))
 	}
 	return nil
 }
@@ -376,15 +378,15 @@ func (c *CrossModel) renderMig() string {
 	mg := c.mig
 	n := c.repoLabel(mg.name, "")
 	body := []string{
-		"  今の版 " + itoa(mg.have) + own(" → この yugao の版 ") + itoa(c.opt.Version),
-		"  移すと、古い yugao では " + n + " を開けなくなります。",
-		"  sandbox の中のエージェントが古い yugao (MCP) を使っているなら、",
-		"  先にそちらを新しくしてください。",
-		"  移す前の写しを " + migBackups(n, mg.gitDir) + " に残します (yugao は消しません)。",
+		tMigVersions.F(c.lang, mg.have, c.opt.Version),
+		tMigOldCannot.F(c.lang, n),
+		tMigSandbox1.In(c.lang),
+		tMigSandbox2.In(c.lang),
+		tMigBackup.F(c.lang, migBackups(n, mg.gitDir)),
 	}
 	if mg.req != nil && mg.req.stay {
 		// From screen 2's state row: migrated only, not opened (design.md 3.2).
 		return c.frame(tMigStayTitle.F(c.lang, n), body, tMigStayKeys.In(c.lang))
 	}
-	return c.frame(n+" の store を新しい版に移してから開きます", body, "y 移して開く   n・esc やめる")
+	return c.frame(tMigTitle.F(c.lang, n), body, tMigKeys.In(c.lang))
 }

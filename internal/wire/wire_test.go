@@ -20,6 +20,9 @@ import (
 
 func TestMain(m *testing.M) { testguard.Main(m) }
 
+// The stores' waits are raceSlow times longer (race_test.go, #127), before any test.
+func init() { store.SlowForTests(raceSlow) }
+
 var ctx = context.Background()
 
 var (

@@ -6,10 +6,14 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testguard"
 )
 
 func TestMain(m *testing.M) { testguard.Main(m) }
+
+// The stores' waits are raceSlow times longer (race_test.go, #127), before any test.
+func init() { store.SlowForTests(raceSlow) }
 
 // An id is its prefix and a ULID: the time in its first 10 characters, then the random part.
 func TestNewID(t *testing.T) {

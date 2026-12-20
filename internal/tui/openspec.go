@@ -325,7 +325,7 @@ func (t *openspecTab) placeLines(m *Model, e readmodel.OpenspecEntry, w int) []s
 			s = tSpecPlaceDesc.F(m.lang, p.Line)
 		} else {
 			at, _ := time.Parse(time.RFC3339, p.At)
-			s = tSpecPlaceComment.F(m.lang, oneLine(p.Author), p.Line, ago(m.opt.Now(), at))
+			s = tSpecPlaceComment.F(m.lang, oneLine(p.Author), p.Line, ago(m.lang, m.opt.Now(), at))
 		}
 		out = append(out, cut("  "+s, w))
 	}

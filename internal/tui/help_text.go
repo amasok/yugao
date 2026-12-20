@@ -6,26 +6,27 @@ import "github.com/amasok/yugao/internal/i18n"
 // motions, then the screen's own keys and what its marks mean (design.md 2・3.2).
 var (
 	tHelpSecAnywhere = i18n.New("── どこでも", "── Anywhere")
-	tHelpSecVim      = i18n.New("── vim の動き", "── Vim motions")
-	tHelpSecScreen   = i18n.New("── この画面 (キーと印)", "── This screen (keys and marks)")
+	// The English lines of the key list are not wider than the Japanese ones (width_test.go).
+	tHelpSecVim    = i18n.New("── vim の動き", "── Vim keys")
+	tHelpSecScreen = i18n.New("── この画面 (キーと印)", "── This screen")
 
 	tHelpAnywhere = i18n.New(" ? キーの一覧  esc 閉じる・上の階層へ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる",
 		" ? the key list  esc close / go up  q back (quits on the list)  ctrl+r read again  ctrl+c quit")
 	tHelpHistory = i18n.New(" H 戻る  L 進む  gh 移動の履歴  ctrl+o 届いた先へ",
-		" H back  L forward  gh the history of moves  ctrl+o go to what arrived")
+		" H back  L forward  gh history  ctrl+o to arrival")
 	// tHelpInput has the keys of input_save, input_editor and input_preview ([keys],
 	// input_keys.go).
 	tHelpInput = i18n.New(" 入力欄     %s 保存  %s $EDITOR  %s 整形の確認 / 入力に戻る  esc やめる (入力中は H・L・j なども字として入る)",
-		" Entries    %s save  %s $EDITOR  %s see it formatted / back to typing  esc cancel (H, L, j and the like are letters while typing)")
+		" Entries    %s save  %s $EDITOR  %s see it formatted / back to typing  esc cancel (H, L, j are letters)")
 	tHelpAsk = i18n.New(" 相談       %s: agent のタブ (5) を開く。差分では横に会話の欄を出し、i で今の行について書く",
-		" Agent      %s: open the agent's tab (5). On the diff, the conversation beside it; i writes about the line")
+		" Agent      %s: the agent's tab (5); on the diff, a chat beside it, i writes on the line")
 
 	tHelpVimMove = i18n.New(" j/k 1 つ  gg/G 先頭・最後  ctrl+d/ctrl+u 半画面  ctrl+f/ctrl+b 1 画面",
-		" j/k one  gg/G first / last  ctrl+d/ctrl+u half a screen  ctrl+f/ctrl+b a screen")
+		" j/k one  gg/G top/end  ctrl+d/ctrl+u half page  ctrl+f/ctrl+b page")
 	tHelpVimJump = i18n.New(" 1〜5・gt/gT タブ  ]u/[u 次・前の新しい返事  ]r/[r 次・前の自分の返事待ち  }/{ 次・前のコメント",
-		" 1-5, gt/gT tabs  ]u/[u next / previous new reply  ]r/[r next / previous awaiting your reply  }/{ next / previous comment")
+		" 1-5 gt/gT tabs  ]u/[u next/prev new reply  ]r/[r next/prev awaiting you  }/{ next/prev comment")
 	tHelpVimDiff = i18n.New(" n/N 次・前のファイル (差分)  :42 差分の右の 42 行 (無ければ近い行)",
-		" n/N next / previous file (diff)  :42 line 42 on the diff's right (or the nearest)")
+		" n/N next/prev file (diff)  :42 line 42 on the right (or nearest)")
 
 	// The cross-repository screen's (the dashboard and R, the repositories).
 	tCrossHelpAnywhere = i18n.New(" ? キーの一覧  ctrl+r 読み直す  g GitHub から読み直す (60 秒に 1 回)  q 終わる  ctrl+c 終わる",

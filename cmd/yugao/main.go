@@ -234,6 +234,27 @@ func decideLang(e env.Env) i18n.Lang {
 	return l
 }
 
+// requireHome makes every command but version refuse to run, before anything else, when
+// yugao's folders are not known in e (config.CheckHome: no absolute home folder, #230):
+// they would otherwise be in the working directory, a repository an agent may write to.
+func requireHome(root *cobra.Command, e env.Env) {
+	next := root.PersistentPreRunE
+	root.PersistentPreRunE = func(cmd *cobra.Command, args []string) error {
+		if cmd.Name() != "version" {
+			if err := config.CheckHome(e); err != nil {
+				if cmd.SilenceErrors {
+					fmt.Fprintln(cmd.ErrOrStderr(), termsafe.String(i18n.Message(cli.Lang(cmd), err)))
+				}
+				return &cli.ExitError{Code: 2, Err: err}
+			}
+		}
+		if next != nil {
+			return next(cmd, args)
+		}
+		return nil
+	}
+}
+
 // newRootEnv is the root command, writing to out and errOut, every command reading the
 // environment e (main gives the process's).
 func newRootEnv(out, errOut io.Writer, e env.Env) *cobra.Command {
@@ -266,6 +287,7 @@ out of time.`,
 	}
 	cli.SetLang(root, lang)
 	cli.AddLaneFlag(root, e) // --lane: only the commands marked take it (#221)
+	requireHome(root, e)
 	root.SetOut(out)
 	root.SetErr(termsafe.Writer(errOut))
 	root.AddCommand(cli.Commands(openServices(e))...)

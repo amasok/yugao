@@ -418,9 +418,9 @@ func (m *Model) openSay(in app.SayInput) tea.Cmd {
 // askKey is the A of the keys' line: the conversation.
 func (m *Model) askKey() string { return tConvAskKey.In(m.lang) }
 
-// withAsk is keys with A put before "q 戻る" (or at their end).
+// withAsk is keys with A put before "q 戻る" (tKeyBack, or at their end).
 func (m *Model) withAsk(keys string) string {
-	if i := strings.LastIndex(keys, "  q 戻る"); i >= 0 {
+	if i := strings.LastIndex(keys, "  "+tKeyBack.In(m.lang)); i >= 0 {
 		return keys[:i] + "  " + m.askKey() + keys[i:]
 	}
 	return keys + "  " + m.askKey()

@@ -97,13 +97,13 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(l, nil)
 	}
 	if c.opt.Upper != "" {
-		add(stDim.Render(" 上のフォルダ ("+oneLine(termsafe.Path(c.opt.Upper))+") もリポジトリですが、直下にリポジトリがあるので横断の画面を開きました"), nil)
+		add(stDim.Render(tCrossUpper.F(c.lang, oneLine(termsafe.Path(c.opt.Upper)))), nil)
 	}
 	if c.reg.Refused != "" {
 		add(stWarn.Render(" "+oneLine(termsafe.Visible(termsafe.String(c.reg.Refused)))), nil)
 	}
 	if c.regErr != "" {
-		add(stErr.Render(" 登録を読めません: "+oneLine(termsafe.Visible(termsafe.String(c.regErr)))), nil)
+		add(stErr.Render(tCrossRegErr.F(c.lang, oneLine(termsafe.Visible(termsafe.String(c.regErr))))), nil)
 	}
 	if c.regOK && c.reg.FromFolders {
 		if c.reg.Unmovable.Unusable != "" {
@@ -123,7 +123,7 @@ func (c *CrossModel) layout(w int) ([]crossItem, []crossLine) {
 		add(stWarn.Render(" "+tRegSkipped.N(c.lang, c.reg.Skipped, c.reg.Skipped, file)), nil)
 	}
 	if !c.regOK && c.regErr == "" {
-		add(own(" 読み込み中…"), nil)
+		add(tListLoading.In(c.lang), nil)
 		return items, lines
 	}
 	if len(c.reg.Repos) == 0 && c.reg.Refused == "" {
@@ -288,7 +288,7 @@ func (c *CrossModel) header(w int) string {
 		title = tRegHeaderEmptyNoDir.In(c.lang)
 	}
 	if done, total := c.syncProgress(); c.syncBusy {
-		title += "  取り込み中 (" + itoa(done) + "/" + itoa(total) + ")"
+		title += "  " + tCrossSyncing.F(c.lang, done, total)
 	}
 	user, awaiting, held, failed := 0, 0, 0, 0
 	for _, r := range c.changeRows(nil) {
@@ -302,15 +302,16 @@ func (c *CrossModel) header(w int) string {
 		}
 		awaiting += r.Awaiting
 	}
-	right := "あなたの番 " + itoa(user)
+	sep := tSep.In(c.lang)
+	right := tReposSumYou.F(c.lang, itoa(user))
 	if awaiting > 0 {
-		right += " ・ 返事がまだ " + countWord(awaiting)
+		right += sep + tCrossHdrAwaiting.F(c.lang, countWord(awaiting))
 	}
 	if held > 0 {
-		right += " ・ 保留 " + itoa(held)
+		right += sep + tCrossHdrHeld.F(c.lang, held)
 	}
 	if failed > 0 {
-		right += " ・ 失敗 " + itoa(failed)
+		right += sep + tCrossHdrFailed.F(c.lang, failed)
 	}
 	if c.others != nil {
 		n := 0
@@ -320,14 +321,14 @@ func (c *CrossModel) header(w int) string {
 			}
 		}
 		if n > 0 {
-			right += " ・ あなたに依頼 " + itoa(n)
+			right += sep + tCrossHdrAsked.F(c.lang, n)
 		}
 	}
 	if n := c.mineCount(); n > 0 {
-		right += " ・ " + tHdrMine.F(c.lang, n)
+		right += sep + tHdrMine.F(c.lang, n)
 	}
 	if n := c.plannedCount(); n > 0 {
-		right += " ・ PR 予定 " + countWord(n)
+		right += sep + tCrossHdrPlanned.F(c.lang, countWord(n))
 	}
 	if rw := cellWidth(right); w-1-rw-1 >= 24 && cellWidth(title)+rw+1 > w-1 {
 		title = cut(title, w-1-rw-1)
@@ -425,9 +426,9 @@ func (c *CrossModel) panelRoom(keys string) int { return panelRoom(max(c.width, 
 func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
-		return own("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す")
+		return tListFilterKeys.In(c.lang)
 	case !c.regOK || len(c.reg.Repos) == 0:
-		return "a 登録  ? ヘルプ  q 終わる"
+		return tCrossKeysEmpty.In(c.lang)
 	}
 	return tReposKeys.In(c.lang)
 }

@@ -54,37 +54,58 @@ func WebRunDirs(e env.Env) []string {
 	if rt := RuntimeDir(e); rt != "" {
 		out = append(out, filepath.Join(rt, AppName))
 	}
-	return append(out, filepath.Join(StateDir(e), "run"))
+	if st := StateDir(e); st != "" {
+		out = append(out, filepath.Join(st, "run"))
+	}
+	return out
 }
 
 // StateDir is $XDG_STATE_HOME/yugao or ~/.local/state/yugao (state kept across runs, such
 // as how many syncs the agents asked for).
-func StateDir(e env.Env) string { return filepath.Join(StateHome(e), AppName) }
+func StateDir(e env.Env) string { return under(StateHome(e), AppName) }
 
 // ConfigDir is $XDG_CONFIG_HOME/yugao or ~/.config/yugao.
-func ConfigDir(e env.Env) string { return filepath.Join(ConfigHome(e), AppName) }
+func ConfigDir(e env.Env) string { return under(ConfigHome(e), AppName) }
 
 // DataDir is $XDG_DATA_HOME/yugao or ~/.local/share/yugao.
-func DataDir(e env.Env) string { return filepath.Join(DataHome(e), AppName) }
+func DataDir(e env.Env) string { return under(DataHome(e), AppName) }
 
 // CacheDir is $XDG_CACHE_HOME/yugao or ~/.cache/yugao.
-func CacheDir(e env.Env) string { return filepath.Join(CacheHome(e), AppName) }
+func CacheDir(e env.Env) string { return under(CacheHome(e), AppName) }
 
 // ConfigFile is the settings file, config.toml in ConfigDir.
-func ConfigFile(e env.Env) string { return filepath.Join(ConfigDir(e), "config.toml") }
+func ConfigFile(e env.Env) string { return under(ConfigDir(e), "config.toml") }
 
 // OwnDirs is every folder that holds the tool's own files (the store, the settings, the
-// cache): the config, data and cache folders.
+// cache): the config, data and cache folders. One not known is "".
 func OwnDirs(e env.Env) []string { return []string{ConfigDir(e), DataDir(e), CacheDir(e)} }
 
-// base is $name, or fallback in the home folder ("." when there is no home folder), read
-// from e.
+// Known reports whether every base directory is known: false when one is decided by the
+// home folder and e has no absolute home folder (HOME unset, empty or relative). The entry
+// points refuse to run then (config.CheckHome) rather than use the working directory.
+func Known(e env.Env) bool {
+	return ConfigHome(e) != "" && DataHome(e) != "" && CacheHome(e) != "" && StateHome(e) != ""
+}
+
+// under is elem in folder b, or "" when b is not known ("": never a path relative to the
+// working directory).
+func under(b string, elem ...string) string {
+	if b == "" {
+		return ""
+	}
+	return filepath.Join(append([]string{b}, elem...)...)
+}
+
+// base is $name when it is an absolute path, else fallback in the home folder, read from
+// e. A relative $name or home folder is ignored, as the XDG base directory specification
+// says for the variables: it would be read from the working directory, a repository an
+// agent may write to (#230). With no absolute home folder it is "" (not known).
 func base(e env.Env, name, fallback string) string {
 	b := env.Get(e, name)
-	if b == "" {
+	if b == "" || !filepath.IsAbs(b) {
 		home, err := env.Home(e)
-		if err != nil {
-			home = "."
+		if err != nil || !filepath.IsAbs(home) {
+			return ""
 		}
 		b = filepath.Join(home, fallback)
 	}

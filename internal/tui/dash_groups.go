@@ -38,14 +38,14 @@ func (c *CrossModel) dashGroupLines(r readmodel.DashRow, w int, now time.Time) [
 		parts = append(parts, string(r.Lane))
 	}
 	parts = append(parts, oneLine(s.CreatedBy))
-	if a := ago(now, s.CreatedAt); a != "" {
+	if a := ago(l, now, s.CreatedAt); a != "" {
 		parts = append(parts, a)
 	}
 	parts = append(parts, tGroupItemsN.N(l, len(g.Items), len(g.Items)))
 	if cs := groupCounts(l, g.Items); cs != "" {
 		parts = append(parts, cs)
 	}
-	t := cut(" "+gl().Rule+gl().Rule+" "+strings.Join(parts, " ・ ")+" ", w)
+	t := cut(" "+gl().Rule+gl().Rule+" "+strings.Join(parts, tSep.In(l))+" ", w)
 	out := []string{stHeader.Render(t + strings.Repeat(gl().Rule, max(w-cellWidth(t), 0)))}
 	if line := oneLine(s.ReasonLine); strings.TrimSpace(line) != "" {
 		out = append(out, stDim.Render(cut("    "+line, w)))

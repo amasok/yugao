@@ -492,7 +492,7 @@ func (m *Model) askBox(w int, now time.Time) []string {
 	}
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]
-		out = append(out, cut(tAskBoxLast.F(l, ago(now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))
+		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))
 		if r.Stale {
 			out = append(out, stWarn.Render(cut(tAskBoxStale.In(l), w)))
 		}

@@ -93,7 +93,8 @@ func OwnSocket(fi fs.FileInfo) bool {
 func HomeMark(e env.Env) string {
 	h := sha256.New()
 	for _, d := range xdg.OwnDirs(e) {
-		if a, err := filepath.Abs(d); err == nil {
+		// One not known (xdg.Known) stays "": it is not the working directory.
+		if a, err := filepath.Abs(d); d != "" && err == nil {
 			d = a
 		}
 		h.Write([]byte(d))

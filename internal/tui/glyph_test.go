@@ -195,7 +195,7 @@ func TestASCIIGlyphsParts(t *testing.T) {
 		"bars":        shapeDraft.bar() + shapeSent.bar() + shapeProposal.bar(),
 		"bar":         bar(1, 3, 6),
 		"askPicked":   askPicked(),
-		"who":         who(ths[0].Comments[0]) + who(ths[1].Comments[0]) + who(ths[1].Comments[1]),
+		"who":         who(i18n.Ja, ths[0].Comments[0]) + who(i18n.Ja, ths[1].Comments[0]) + who(i18n.Ja, ths[1].Comments[1]),
 	} {
 		noCurrentGlyph(t, name, s)
 	}

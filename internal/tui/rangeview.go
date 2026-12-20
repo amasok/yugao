@@ -159,14 +159,14 @@ func (m *Model) cycleRange() tea.Cmd {
 	}
 	switch m.dview.rng.mode {
 	case app.RangeSinceReview, app.RangeThread:
-		m.setStatus("範囲: 全体")
+		m.setStatus(tRangeAll.In(m.lang))
 		return m.setRange(app.RangeAll)
 	}
 	if m.ov.ReviewedOID == "" {
-		m.setStatus("まだエージェントに渡していないので、前回からの範囲はありません")
+		m.setStatus(tRangeNoSince.In(m.lang))
 		return nil
 	}
-	m.setStatus("範囲: 前回から (" + shortOID(m.ov.ReviewedOID) + " のあと)")
+	m.setStatus(tRangeSince.F(m.lang, shortOID(m.ov.ReviewedOID)))
 	return m.setRange(app.RangeSinceReview)
 }
 
@@ -180,17 +180,17 @@ func (m *Model) showFixes(id string, fromThread bool) tea.Cmd {
 		// Another person's pull request: the diff of the thread's file since it was made
 		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.2).
 		if m.fixKey(*th) == "" {
-			m.setStatus("スレッドを立てたときのコミットが分かりません")
+			m.setStatus(tRangeNoOrigin.In(m.lang))
 			return nil
 		}
 	} else if len(th.FixCommits) == 0 {
-		m.setStatus("このスレッドには修正コミットがありません")
+		m.setStatus(tRangeNoFix.In(m.lang))
 		return nil
 	}
 	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits' diff shows no threads, so F comes here only from a thread
 		// screen opened before it: nothing to stack.
-		m.setStatus("修正コミットの差分を出しています (esc で戻る)")
+		m.setStatus(tDiffShowingFixes.In(m.lang))
 		return nil
 	}
 	// esc goes back to the diff screen's range and place as they were (the diff screen
@@ -232,14 +232,14 @@ func (m *Model) rangeTitle() string {
 		if d := m.dview.rng.diff; d != nil {
 			from = d.BaseOID
 		}
-		return "範囲: [前回から] " + shortOID(from) + own("…") + shortOID(ov.HeadOID)
+		return tRangeTitleSince.F(m.lang, shortOID(from), shortOID(ov.HeadOID))
 	case app.RangeThread:
 		if th := m.findThread(m.dview.rng.thread); th != nil && theirsThread(*th) {
-			return "範囲: [スレッドのあと " + short(m.dview.rng.thread) + "] (esc で戻る)"
+			return tRangeTitleAfter.F(m.lang, short(m.dview.rng.thread))
 		}
-		return "範囲: [修正コミット " + short(m.dview.rng.thread) + "] (esc で戻る)"
+		return tRangeTitleFix.F(m.lang, short(m.dview.rng.thread))
 	}
-	return "範囲: [全体] " + shortOID(ov.BaseOID) + own("…") + shortOID(ov.HeadOID)
+	return tRangeTitleAll.F(m.lang, shortOID(ov.BaseOID), shortOID(ov.HeadOID))
 }
 
 // sinceNarrowed reports whether the diff screen shows less than the whole change on the
@@ -308,14 +308,14 @@ type refreshedMsg struct {
 func (m *Model) refreshThen(after func(*Model) tea.Cmd) tea.Cmd {
 	id := m.changeID
 	if id == "" {
-		m.setStatus("読み直しました")
+		m.setStatus(tReloaded.In(m.lang))
 		cmd := tea.Batch(m.reload(), m.loadGit(true), m.loadRange(true))
 		if after != nil {
 			cmd = tea.Batch(cmd, after(m))
 		}
 		return cmd
 	}
-	m.setStatus(own("読み直しています…"))
+	m.setStatus(tReloading.In(m.lang))
 	rv := m.opt.Review
 	return func() tea.Msg {
 		ws, err := rv.Refresh(m.ctx, me, id)
@@ -329,13 +329,13 @@ func (m *Model) refreshed(msg refreshedMsg) tea.Cmd {
 		m.setErr(msg.err)
 	case len(msg.warnings) > 0:
 		// A warning quotes a commit's trailer, which anyone could have written.
-		s := own("読み直しました ─ ⚠ ") + termsafe.String(msg.warnings[0])
+		s := tReloadedWarn.F(m.lang, termsafe.String(msg.warnings[0]))
 		if len(msg.warnings) > 1 {
-			s += " (ほか " + itoa(len(msg.warnings)-1) + " 件)"
+			s = tReloadedWarns.F(m.lang, termsafe.String(msg.warnings[0]), len(msg.warnings)-1)
 		}
 		m.status, m.isErr = s, true
 	default:
-		m.setStatus("読み直しました")
+		m.setStatus(tReloaded.In(m.lang))
 	}
 	cmd := tea.Batch(m.reload(), m.loadGit(true), m.loadRange(true))
 	if msg.after != nil {

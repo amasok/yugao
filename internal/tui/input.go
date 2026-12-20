@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -113,12 +114,12 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 // openLineComment opens the textarea for the line or range under the cursor.
 func (m *Model) openLineComment() tea.Cmd {
 	if m.ov == nil || m.ov.State != "open" {
-		m.setStatus("この変更は開いていないので、コメントできません")
+		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
 	sd := m.shown()
 	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
-		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
+		m.setStatus(tPrevWait.In(m.lang))
 		return nil
 	}
 	path, side, start, line, bad := m.lineTarget()
@@ -126,12 +127,8 @@ func (m *Model) openLineComment() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
-	where := itoa(line) + " 行"
-	if start != line {
-		where = itoa(start) + "〜" + itoa(line) + " 行"
-	}
 	m.dview.anchor = -1
-	return m.openInput(inputState{kind: inLine, title: path + " の " + where + " (" + side + ") に付けます",
+	return m.openInput(inputState{kind: inLine, title: m.linePlace(path, side, start, line, true),
 		// The use case refuses it if the head moves before it is saved.
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
@@ -139,10 +136,24 @@ func (m *Model) openLineComment() tea.Cmd {
 // openWholeComment opens the textarea for a comment on the whole change.
 func (m *Model) openWholeComment() tea.Cmd {
 	if m.ov == nil || m.ov.State != "open" {
-		m.setStatus("この変更は開いていないので、コメントできません")
+		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
-	return m.openInput(inputState{kind: inWhole, title: "全体のコメント", target: app.CommentInput{Change: m.ov.ID}})
+	return m.openInput(inputState{kind: inWhole, title: tThWhole.In(m.lang), target: app.CommentInput{Change: m.ov.ID}})
+}
+
+// linePlace is the title of an input on lines start..line of path on side: "a.go の 3 行
+// (RIGHT) に付けます" (put: with "に付けます").
+func (m *Model) linePlace(path, side string, start, line int, put bool) string {
+	switch {
+	case start != line && put:
+		return tInputPutLines.F(m.lang, path, start, line, side)
+	case start != line:
+		return tInputAtLines.F(m.lang, path, start, line, side)
+	case put:
+		return tInputPutLine.F(m.lang, path, line, side)
+	}
+	return tInputAtLine.F(m.lang, path, line, side)
 }
 
 // openLineDraft opens the textarea, under the line (or range) the cursor is on, for a line
@@ -159,16 +170,16 @@ func (m *Model) openLineDraft() tea.Cmd {
 		return m.openLineComment()
 	}
 	if theirs && m.ov.State != "open" {
-		m.setStatus("この変更は開いていないので、書けません")
+		m.setStatus(tInputNotOpen.In(m.lang))
 		return nil
 	}
 	sd := m.shown()
 	if sd == nil || sd.HeadOID != m.ov.HeadOID || (m.inRange() && (m.diff == nil || m.diff.HeadOID != m.ov.HeadOID)) {
-		m.setStatus("差分を読み直しています。少し待ってから、もう一度押してください")
+		m.setStatus(tPrevWait.In(m.lang))
 		return nil
 	}
 	if m.inRange() {
-		m.setStatus("GitHub に送る行の下書きは、PR の全体の差分で書きます")
+		m.setStatus(tInputDraftWhole.In(m.lang))
 		return nil
 	}
 	path, side, start, line, bad := m.lineTarget()
@@ -176,20 +187,16 @@ func (m *Model) openLineDraft() tea.Cmd {
 		m.setStatus(bad)
 		return nil
 	}
-	where := itoa(line) + " 行"
-	if start != line {
-		where = itoa(start) + "〜" + itoa(line) + " 行"
-	}
 	m.dview.anchor = -1
 	place := path + ":" + itoa(line)
 	if start != line {
 		place = path + ":" + itoa(start) + "-" + itoa(line)
 	}
-	head, header := tInputDraft.F(m.lang, tKindLine.In(m.lang), place), "GitHub に送る行のコメントの下書き (S で承認するまで送りません)"
+	head, header := tInputDraft.F(m.lang, tKindLine.In(m.lang), place), tInputDraftHead.In(m.lang)
 	if !theirs {
 		head, header = tInputMemo.F(m.lang, place), tInputMemoHead.In(m.lang)
 	}
-	return m.openInput(inputState{kind: inLineDraft, title: path + " の " + where + " (" + side + ")", under: head,
+	return m.openInput(inputState{kind: inLineDraft, title: m.linePlace(path, side, start, line, false), under: head,
 		header: header, memo: !theirs,
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
@@ -230,12 +237,12 @@ func (m *Model) renderInput() string {
 	if len(after) > 0 {
 		body = append(body, after...) // (under the panel's bottom line)
 	}
-	header, where := "コメントを書く (Markdown のまま保存します)", "コメントを書く"
+	header, where := tInputHeader.In(m.lang), tInputWhere.In(m.lang)
 	switch {
 	case in.header != "":
 		header, where = in.header, in.header
 	case in.kind != inDescription && m.ov != nil && m.ov.State == "published":
-		header, where = "ローカルのやりとり (GitHub には送りません)", "ローカルのやりとり (GitHub には送りません)"
+		header, where = tInputLocal.In(m.lang), tInputLocal.In(m.lang)
 	}
 	if in.preview {
 		header = where + own(m.previewHead())
@@ -243,9 +250,9 @@ func (m *Model) renderInput() string {
 	keys := m.inputKeys()
 	switch {
 	case in.asking && in.quit:
-		keys = "書きかけを捨てて終わりますか (y/N)"
+		keys = tInputAskQuit.In(m.lang)
 	case in.asking:
-		keys = "書きかけを捨てますか (y/N)"
+		keys = tInputAskDrop.In(m.lang)
 	}
 	return m.frame(header, body, keys)
 }
@@ -275,7 +282,7 @@ func (m *Model) inputKey(k tea.KeyPressMsg) tea.Cmd {
 			if in.quit {
 				return tea.Quit
 			}
-			m.setStatus("やめました")
+			m.setStatus(tCancelled.In(m.lang))
 		}
 		in.quit = false
 		return nil
@@ -336,7 +343,7 @@ func (m *Model) save() tea.Cmd {
 	return func() tea.Msg {
 		ctx := m.ctx
 		var err error
-		status := "下書きを保存しました (s でエージェントに渡すまで、エージェントには見えません)"
+		status := tInputSaved.In(lang)
 		switch kind {
 		case inLine, inWhole:
 			_, err = rv.AddComment(ctx, me, target)
@@ -344,10 +351,10 @@ func (m *Model) save() tea.Cmd {
 			_, err = rv.Reply(ctx, me, thread, body)
 		case inEdit:
 			_, err = rv.EditDraft(ctx, me, comment, body)
-			status = "下書きを直しました"
+			status = tInputEdited.In(lang)
 		case inGHReply:
 			_, err = rv.DraftReply(ctx, me, thread, body)
-			status = "返信の下書きを保存しました (GitHub に送るのは、確かめて承認したときだけです)"
+			status = tInputReplySaved.In(lang)
 		case inLineDraft:
 			_, _, err = rv.DraftReplyAt(ctx, me, app.DraftAtInput{Change: target.Change, Path: target.Path, Side: target.Side,
 				StartLine: target.StartLine, Line: target.Line, Body: body, HeadOID: target.HeadOID})
@@ -396,7 +403,7 @@ const maxDescriptionEditorBytes = 4*review.MaxTitleRunes + 2 + review.MaxDescrip
 func (m *Model) openEditor() tea.Cmd {
 	in := m.input
 	if m.opt.RunEditor == nil {
-		m.setStatus("エディターが設定されていません")
+		m.setStatus(tInputNoEditor.In(m.lang))
 		return nil
 	}
 	dir, err := os.MkdirTemp(m.opt.TempDir, "yugao-edit-")
@@ -433,10 +440,10 @@ func (m *Model) editorDone(msg editorDoneMsg) tea.Cmd {
 	}
 	in.editing = false
 	if msg.err != nil {
-		why := "エディターが失敗しました: " + msg.err.Error()
+		why := tInputEditorFailed.F(m.lang, i18n.Message(m.lang, msg.err))
 		if m.opt.EditorRefused != "" {
 			// Both: the editor run was not [ui] editor, and why (issue #83).
-			why = m.opt.EditorRefused + "。" + why
+			why = tInputEditorRefused.F(m.lang, m.opt.EditorRefused, why)
 		}
 		m.setErr(errors.New(why))
 		return nil

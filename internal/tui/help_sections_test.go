@@ -42,7 +42,7 @@ func TestHelpSectionsInOrder(t *testing.T) {
 
 	m.lang = i18n.En
 	m.help = true
-	order(t, m.render(), "yugao ─ keys", "── Anywhere", "── Vim motions", "]u/[u", "── This screen (keys and marks)",
+	order(t, m.render(), "yugao ─ keys", "── Anywhere", "── Vim keys", "]u/[u", "── This screen",
 		" List       enter open", "press any key to go back")
 }
 

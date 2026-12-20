@@ -163,6 +163,8 @@ These are 「データなし」, 「版が違います」 and 「読めません
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
 
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `HOME` are used only when they are absolute paths. A relative XDG variable is ignored and the default under `HOME` is used; when `HOME` is empty or relative, yugao does not run and stops with exit code 2 (except `version`).
+
 Strictly, `.git/yugao/` is under git's common directory. In a worktree or a subfolder, `.git` points elsewhere, so check the location with `git rev-parse --git-common-dir` (the commands below use it).
 
 The GitHub token is not stored (`gh` holds it).
