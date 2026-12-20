@@ -6,7 +6,7 @@
 
 ## CLAUDE.md に貼るブロック
 
-リポジトリの `CLAUDE.md` (や `AGENTS.md`) に、次のブロックをそのまま貼ってください。MCP サーバー (`claude mcp add yugao -- yugao mcp`) を登録していれば道具を、なければ CLI を使います。MCP サーバーは同じ内容を instructions としても渡します。
+リポジトリの `CLAUDE.md` (や `AGENTS.md`) に、次のブロックをそのまま貼ってください。MCP サーバー (`claude mcp add yugao -- yugao mcp`) を登録していれば道具を、なければ CLI を使います。MCP サーバーは同じ内容を、起こしたときの表示の言語 ([表示の言語](getting-started.md#表示の言語)) で instructions としても渡します。
 
 ````markdown
 ## レビュー (yugao)
@@ -54,7 +54,7 @@ PR にレビューが届くと、ユーザーは TUI で取り込み、エージ
 1. `wait_for_review` (`yugao review wait feat/x`) で待つ。まだ渡されていないときに待ち続けるなら `after_publish: true` (`--after-publish`)。
 2. `list_threads` (`origin: "github"`) で、渡された GitHub のスレッドを読み、1 指摘 1 コミットで直す。コミットの trailer は上と同じ。直したコミットは push しない (送るのはユーザー)。
 3. GitHub に返す文を `draft_reply` (`yugao thread draft-reply`) で下書きする。行のスレッドにはそのスレッドへの返信、PR 全体のコメント (会話のスレッド) には PR へのコメントとして送られます。送るか・解決するかはユーザーが選びます。下書きすると、開いていたスレッドは対応済みになります (`mark_addressed` は要りません)。
-   - 修正コミットへのリンク (`Fixed in [短い oid](…)`) は yugao が末尾に足すので、本文に書かなくてかまいません。
+   - 修正コミットへのリンク (`修正: [短い oid](…)`。英語で承認すると `Fixed in`) は yugao が末尾に足すので、本文に書かなくてかまいません。
    - 本文に、GitHub の画面で見えない部分 (リンクの参照の定義・HTML のコメント) や、github.com でない画像を入れないでください。
    - ユーザーが書いた返信の下書きは置き換えられません。直したほうがよいと思ったら `reply` でユーザーに伝えてください。
    - 返信は、ユーザーが承認したときに、すぐ送られるか、ユーザーの GitHub の下書きのレビュー (pending review) に積まれます。どちらかはユーザーが確認の画面で選びます (初めの送り方は設定 `[review] send` で、`get_review` の `pr.send_mode` に `submit` か `pending` で出ます)。エージェントは送り方を選べません。

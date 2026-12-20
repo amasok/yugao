@@ -43,9 +43,7 @@ sequenceDiagram
 
 | Commenting on a line | Before handing over | A thread with its fix commit |
 |---|---|---|
-| ![Writing a comment on a line of the diff](../images/tui-comment.png) | ![Handing the draft to the agent](../images/tui-handoff.png) | ![A thread the agent fixed](../images/tui-thread.png) |
-
-<sub>The screens are in Japanese: `コメントを書く` = write a comment, `下書き 1 件を渡します。よろしいですか` = hand over 1 draft?, `修正コミット` = fix commit.</sub>
+| ![Writing a comment on a line of the diff](../images/en/tui-comment.png) | ![Handing the draft to the agent](../images/en/tui-handoff.png) | ![A thread the agent fixed](../images/en/tui-thread.png) |
 
 Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the PR.
 
@@ -55,8 +53,8 @@ Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the 
 
 | # | You (TUI) | Agent (CLI / MCP) |
 |---|---|---|
-| 1 | `ctrl+r` on the overview (also pulled in at start and every 5 minutes). "PR #12 に新しい指摘が 2 件" (2 new comments on PR #12) appears | |
-| 2 | Choose what to hand over under "GitHub のスレッド" (GitHub threads; `n` cycles auto → don't hand over → hand over) → `s` | |
+| 1 | `ctrl+r` on the overview (also pulled in at start and every 5 minutes). "PR #12 has 2 new comments" appears | |
+| 2 | Choose what to hand over under "GitHub threads" (`n` cycles auto → don't hand over → hand over) → `s` | |
 | 3 | Copy the line shown at the top with `c` and paste it to the agent | Receives with `wait_for_review` (`after_publish: true`) or `yugao review wait --after-publish` |
 | 4 | | One commit per comment (no push), drafts what goes back with `draft_reply` or `yugao thread draft-reply` → `request_review` or `yugao review request` |
 | 5 | `enter` on a thread → on the response screen read the reply, edit it with `e`, add it to what is sent with `a` | |
@@ -81,14 +79,14 @@ sequenceDiagram
         U->>Y: hand over with s
         A->>Y: notes with add_comment (local), draft_reply (proposals for GitHub) → request_review
     end
-    U->>Y: W in the diff for line comments, a draft body in the "会話" (conversation) thread
+    U->>Y: W in the diff for line comments, a draft body in the "conversation" thread
     U->>G: overview S → v for the kind (comment, approve, request changes) → y
 ```
 
 | Step | TUI | MCP | CLI |
 |---|---|---|---|
 | Start | list `O` (also from a row of the cross-repository screen) | `start_review` with `pr` (only for repositories registered on the cross-repository screen) | (cannot start; afterwards, point at it with `pr:<number>`) |
-| Draft comments to send to GitHub | diff `W` (lines), a reply in the "会話" thread (the body) | `draft_reply` with `path` and `line` (line comments), `draft_reply` on the "会話" thread (the body); you send them | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
+| Draft comments to send to GitHub | diff `W` (lines), a reply in the "conversation" thread (the body) | `draft_reply` with `path` and `line` (line comments), `draft_reply` on the "conversation" thread (the body); you send them | `yugao thread draft-reply pr:<number> --path … --line …` (you send it) |
 | Discuss it locally | `c`, `C` → hand over with `s` | `add_comment`, `request_review` | `yugao thread comment`, `yugao review request` |
 | Send | overview `S` → `v`, `p`, `space` → `y` | (cannot) | (cannot) |
 

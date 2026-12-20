@@ -11,6 +11,8 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 
 エージェントに渡す進め方 (CLAUDE.md に貼るブロック) と、毎回の確認を省く許可の設定は [agents.md](agents.md) にあります。
 
+道具と欄の名前は英語です。道具の説明・instructions・プロンプトの説明と、結果とエラーの文は、`yugao mcp` を起こしたときの表示の言語で出ます ([表示の言語](getting-started.md#表示の言語))。MCP のクライアントは `LANG` を渡さずに起こすことが多く、そのときは英語になります。日本語にしたいときは、設定ファイルに `[ui] language = "ja"` と書くか、起こすコマンドの環境に `YUGAO_LANG=ja` を渡します。言語で変わらないのは、道具と欄の名前、`kind`・`status` などの種類の値です。
+
 ## 道具
 
 | 道具 | 読む/書く | すること |

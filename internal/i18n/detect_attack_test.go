@@ -19,10 +19,10 @@ func TestDetectAttackValues(t *testing.T) {
 	}
 	for _, v := range hostile {
 		for _, setting := range append([]string{"", "auto", "ja", "en", "EN", "fr", " en "}, hostile[:8]...) {
-			for _, follow := range []bool{false, true} {
-				got := detect(env(map[string]string{"YUGAO_LANG": v, "LANG": "ja_JP.UTF-8"}), setting, follow)
+			for _, loc := range []string{"", "ja_JP.UTF-8", "en_US.UTF-8"} {
+				got := Detect(env(map[string]string{"YUGAO_LANG": v, "LANG": loc}), setting)
 				if got != Ja && got != En {
-					t.Fatalf("detect(%q, %q) = %d", v, setting, got)
+					t.Fatalf("Detect(%q, %q, LANG %q) = %d", v, setting, loc, got)
 				}
 			}
 		}
@@ -59,36 +59,44 @@ func TestDetectAttackValues(t *testing.T) {
 }
 
 // Detect reads the environment only through getenv, and only the keys it needs: YUGAO_LANG
-// first; the locale only once the last stage turns auto on.
+// first, then the locale (LC_ALL, LC_MESSAGES, LANG) for auto, each at most once.
 func TestDetectOnlyAsksForItsKeys(t *testing.T) {
-	for _, follow := range []bool{false, true} {
-		asked := map[string]int{}
-		detect(func(k string) string { asked[k]++; return "" }, "auto", follow)
-		for k, n := range asked {
-			switch k {
-			case "YUGAO_LANG", "LC_ALL", "LC_MESSAGES", "LANG":
-			default:
-				t.Errorf("follow=%v: asked for %s", follow, k)
-			}
-			if n > 1 {
-				t.Errorf("follow=%v: asked %s %d times", follow, k, n)
-			}
+	asked := map[string]int{}
+	Detect(func(k string) string { asked[k]++; return "" }, "auto")
+	for k, n := range asked {
+		switch k {
+		case "YUGAO_LANG", "LC_ALL", "LC_MESSAGES", "LANG":
+		default:
+			t.Errorf("asked for %s", k)
 		}
-		if !follow && len(asked) != 1 {
-			t.Errorf("follow=false asked for %v, want only YUGAO_LANG", asked)
+		if n > 1 {
+			t.Errorf("asked %s %d times", k, n)
 		}
+	}
+	if len(asked) != 4 {
+		t.Errorf("auto asked for %v, want YUGAO_LANG and the three locale variables", asked)
 	}
 }
 
-// While the stages 1 to 16 last, auto is Japanese whatever the locale (the screens do not
-// change); the day auto follows the locale, C and no locale are English.
-func TestDetectAutoStaysJapaneseForNow(t *testing.T) {
-	for _, loc := range []string{"", "C", "POSIX", "en_US.UTF-8", "ja_JP.UTF-8", "fr_FR"} {
-		if got := Detect(env(map[string]string{"LANG": loc, "LC_ALL": loc}), "auto"); got != Ja {
-			t.Errorf("Detect(auto, locale %q) = %v, want ja while auto is not turned on", loc, got)
+// auto follows the locale (the last stage of #46 turned it on): no locale, C, POSIX,
+// en_US.UTF-8 and other languages are English; a ja locale is Japanese. The same for ""
+// and settings that are not a language.
+func TestDetectAutoFollowsLocale(t *testing.T) {
+	for _, setting := range []string{"auto", "", "fr"} {
+		for _, c := range []struct {
+			loc  string
+			want Lang
+		}{
+			{"", En}, {"C", En}, {"POSIX", En}, {"en_US.UTF-8", En}, {"fr_FR", En},
+			{"ja_JP.UTF-8", Ja}, {"ja", Ja},
+		} {
+			if got := Detect(env(map[string]string{"LANG": c.loc}), setting); got != c.want {
+				t.Errorf("Detect(%q, LANG %q) = %v, want %v", setting, c.loc, got, c.want)
+			}
 		}
-	}
-	if autoFollowsLocale {
-		t.Error("autoFollowsLocale is on: the last stage is not this one (the screens must not change yet)")
+		// No locale variable at all (not even empty ones): English.
+		if got := Detect(env(nil), setting); got != En {
+			t.Errorf("Detect(%q, no environment) = %v, want en", setting, got)
+		}
 	}
 }

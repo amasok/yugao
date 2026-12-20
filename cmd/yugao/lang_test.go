@@ -60,7 +60,7 @@ func rootLang(t *testing.T, e env.Env) i18n.Lang {
 }
 
 // The root decides the language before the commands are made (design-mechanism.md 2 章):
-// YUGAO_LANG, then [ui] language, then (stages 1–16) Japanese for auto.
+// YUGAO_LANG, then [ui] language, then the locale for auto.
 func TestRootDecidesLang(t *testing.T) {
 	for _, c := range []struct {
 		name, config string
@@ -72,8 +72,10 @@ func TestRootDecidesLang(t *testing.T) {
 		{"YUGAO_LANG ja_JP.UTF-8 beats the setting en", "[ui]\nlanguage = \"en\"\n", map[string]string{"YUGAO_LANG": "ja_JP.UTF-8"}, i18n.Ja},
 		{"the setting en beats LANG ja", "[ui]\nlanguage = \"en\"\n", map[string]string{"LANG": "ja_JP.UTF-8"}, i18n.En},
 		{"the setting ja", "[ui]\nlanguage = \"ja\"\n", map[string]string{"LANG": "en_US.UTF-8"}, i18n.Ja},
-		{"auto is Japanese until the last stage", "[ui]\nlanguage = \"auto\"\n", map[string]string{"LANG": "en_US.UTF-8"}, i18n.Ja},
-		{"nothing", "", nil, i18n.Ja},
+		{"auto follows LANG en", "[ui]\nlanguage = \"auto\"\n", map[string]string{"LANG": "en_US.UTF-8"}, i18n.En},
+		{"auto follows LANG ja", "[ui]\nlanguage = \"auto\"\n", map[string]string{"LANG": "ja_JP.UTF-8"}, i18n.Ja},
+		{"nothing: no locale is English", "", nil, i18n.En},
+		{"no setting, LANG ja", "", map[string]string{"LANG": "ja_JP.UTF-8"}, i18n.Ja},
 		{"unreadable settings: the environment", "[ui]\nlanguage = \"fr\"\n", map[string]string{"YUGAO_LANG": "en"}, i18n.En},
 		{"broken settings: the environment", "[ui\n", map[string]string{"YUGAO_LANG": "en"}, i18n.En},
 	} {

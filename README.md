@@ -6,12 +6,12 @@
 
 [日本語](README.ja.md)
 
-![yugao's TUI: opening the overview of a change the agent handed back, drafting a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/demo.gif)
+![yugao's TUI: opening the overview of a change the agent handed back, drafting a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/en/demo.gif)
 
 <sub>The repository, branches and comments in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
 > [!NOTE]
-> CLI help (`--help`) and the [user guides](docs/en/README.md) are in English. The TUI and the other CLI output are in Japanese for now; the guides quote them in Japanese and give the meaning in English.
+> The TUI, the CLI (its help too), the MCP server and the web approval page speak English or Japanese: Japanese when the locale is Japanese, English otherwise. To choose, write `[ui] language = "en"` or `"ja"` in the settings file, or set `YUGAO_LANG` ([Display language](docs/en/getting-started.md#display-language)). The [user guides](docs/en/README.md) are in English.
 
 When you hand implementation to Claude Code or another agent, you often end up going back and forth on GitHub many times after the PR is opened. yugao moves that back-and-forth to your terminal, and sends to GitHub only what you looked at and approved on a confirmation screen.
 
@@ -50,9 +50,7 @@ The author is decided by the way in (the TUI is `user:tui`, the CLI is `agent:cl
 
 | The list | The overview | The diff since last time |
 |---|---|---|
-| ![The list of changes](docs/images/tui-list.png) | ![The overview of a change](docs/images/tui-overview.png) | ![The diff since last time](docs/images/tui-diff.png) |
-
-<sub>The screens are in Japanese: `あなたの番` = your turn, `エージェント` = the agent's turn, `エージェントのまとめ` = the agent's summary, `前回から` = since last time.</sub>
+| ![The list of changes](docs/images/en/tui-list.png) | ![The overview of a change](docs/images/en/tui-overview.png) | ![The diff since last time](docs/images/en/tui-diff.png) |
 
 ## Install
 

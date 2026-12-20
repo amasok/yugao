@@ -18,7 +18,7 @@ import (
 
 // YUGAO_LANG with odd values, against the settings: only a language part of ja or en
 // counts (case and surrounding space ignored); anything else is not a value and the setting
-// decides (auto: Japanese for now).
+// decides (auto: the locale, none here, so English).
 func TestRootLangWeirdEnv(t *testing.T) {
 	for _, c := range []struct {
 		name, env, config string
@@ -31,7 +31,8 @@ func TestRootLangWeirdEnv(t *testing.T) {
 		{"en_US", "en_US.UTF-8", "[ui]\nlanguage = \"ja\"\n", i18n.En},
 		{"ja@x beats en", "ja@euro", "[ui]\nlanguage = \"en\"\n", i18n.Ja},
 		{"_en is no language: the setting", "_en", "[ui]\nlanguage = \"en\"\n", i18n.En},
-		{"_en is no language: auto is ja", "_en", "", i18n.Ja},
+		{"_en is no language: auto with no locale is en", "_en", "", i18n.En},
+		{"ja_ is ja", "ja_", "[ui]\nlanguage = \"en\"\n", i18n.Ja},
 		{"english is no language", "english", "[ui]\nlanguage = \"en\"\n", i18n.En},
 		{"empty: the setting", "", "[ui]\nlanguage = \"en\"\n", i18n.En},
 		{"control char after", "en\x1b[31m", "[ui]\nlanguage = \"ja\"\n", i18n.Ja},
@@ -39,9 +40,10 @@ func TestRootLangWeirdEnv(t *testing.T) {
 		{"NUL", "en\x00", "[ui]\nlanguage = \"ja\"\n", i18n.Ja},
 		{"two words", "en ja", "[ui]\nlanguage = \"en\"\n", i18n.En},
 		{"auto in env", "auto", "[ui]\nlanguage = \"en\"\n", i18n.En},
-		{"long", strings.Repeat("x", 1<<16) + "en", "", i18n.Ja},
-		{"unknown setting is dropped, env wins", "en", "[ui]\nlanguage = \"fr\"\n", i18n.En},
-		{"unknown setting is dropped, env odd: ja", "xx", "[ui]\nlanguage = \"fr\"\n", i18n.Ja},
+		{"long", strings.Repeat("x", 1<<16) + "en", "[ui]\nlanguage = \"ja\"\n", i18n.Ja},
+		{"long, auto", strings.Repeat("x", 1<<16) + "ja", "", i18n.En},
+		{"unknown setting is dropped, env wins", "ja", "[ui]\nlanguage = \"fr\"\n", i18n.Ja},
+		{"unknown setting is dropped, env odd: auto, no locale", "xx", "[ui]\nlanguage = \"fr\"\n", i18n.En},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			langEnv(t, c.config)
@@ -63,7 +65,7 @@ func TestRootLangDoesNotStick(t *testing.T) {
 	if i18n.Default() != i18n.En || cli.Lang(en) != i18n.En {
 		t.Fatalf("en root: default %v, root %v", i18n.Default(), cli.Lang(en))
 	}
-	ja := newRootEnv(&out, &errOut, env.Map(map[string]string{"XDG_CONFIG_HOME": cfg}))
+	ja := newRootEnv(&out, &errOut, env.Map(map[string]string{"LANG": "ja_JP.UTF-8", "XDG_CONFIG_HOME": cfg}))
 	if i18n.Default() != i18n.Ja || cli.Lang(ja) != i18n.Ja {
 		t.Errorf("ja root: default %v, root %v", i18n.Default(), cli.Lang(ja))
 	}

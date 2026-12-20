@@ -64,7 +64,7 @@ Installed this way, `yugao version` prints the module version (`0.1.0` for `@v0.
 
 The review data (the store) is in each repository's `.git/yugao/yugao.db`. When an upgrade changes the store format, the store is migrated the first time it is opened, and a copy is made beforehand at `.git/yugao/backups/yugao-v<previous format number>-<time>-<random>.db`.
 
-- **Migration cannot be undone.** Once migrated, the store cannot be opened by an older yugao (it stops with 「ローカルのストアが、この yugao より新しい版で作られています」, "the local store was created by a newer version than this yugao"). The version that handles incoming reviews (stage 2) moves the store format up to 5, so the version that only goes as far as opening PRs (stage 1) cannot open it as it is (to go back, use the copy as below).
+- **Migration cannot be undone.** Once migrated, the store cannot be opened by an older yugao (it stops with "the local store was made by a newer version of yugao"). The version that handles incoming reviews (stage 2) moves the store format up to 5, so the version that only goes as far as opening PRs (stage 1) cannot open it as it is (to go back, use the copy as below).
 - To go back, stop every yugao (the TUI and MCP servers), go back to the older version, move `yugao.db` and the `yugao.db-wal` and `yugao.db-shm` next to it out of the way, and put the copy from `backups/` in place under the name `yugao.db` (anything written after the migration is lost).
 - Do not install a different version of yugao inside an sbx sandbox and open the same store with it ([mcp.md](mcp.md#caution)).
 
