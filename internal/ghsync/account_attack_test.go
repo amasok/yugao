@@ -376,6 +376,29 @@ func TestAttackImporterLoginAfterSwitchBack(t *testing.T) {
 	}
 }
 
+// A login kept for the new client is never given for a client of the old token still held by
+// a reader that began before the switch.
+func TestAttackImporterOldClientKeepsItsOwnLogin(t *testing.T) {
+	g := newGHAccounts(t)
+	i := NewImporter(ImportWith(g.source))
+	i.acct.recheck = 0
+	c1, err := i.gh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	g.switchTo(1)
+	c2, err := i.gh(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if login, _, err := i.viewerLogin(ctx, c2); err != nil || login != "other" {
+		t.Fatalf("new: %q, %v", login, err)
+	}
+	if login, _, err := i.viewerLogin(ctx, c1); err != nil || login != "me" {
+		t.Fatalf("old client got login %q, %v", login, err)
+	}
+}
+
 // Importer reads in parallel with a switching gh: no race, and a login is always the one of
 // the client it was asked with.
 func TestAttackImporterConcurrent(t *testing.T) {
