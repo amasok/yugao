@@ -61,6 +61,7 @@ func TestMigration7KeepsOutboxAndReplies(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	without25(t, s)
 	if after := rowsOf(t, s.db, `SELECT * FROM outbox ORDER BY id`); !reflect.DeepEqual(before, after) {
 		t.Errorf("rows changed:\n%v\n%v", before, after)
 	}

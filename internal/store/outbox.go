@@ -215,13 +215,15 @@ func (t *ReadTx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
 	return t.ops(`WHERE state IN (?`+strings.Repeat(", ?", len(states)-1)+`) ORDER BY created_at, approval_id, seq`, args...)
 }
 
-// OpStatesOfDone are the operations of every approval with an operation done, by approval
-// and seq, with only their id, approval, approval kind, seq, kind and state read (no
-// payload, nothing else): what a send looks at to revoke again what an operation done
-// should have revoked (#231).
+// OpStatesOfDone are the operations of every approval with an operation done and not
+// settled (SettleRevokes), by approval and seq, with only their id, approval, approval
+// kind, seq, kind and state read (no payload, nothing else): what a send looks at to
+// revoke again what an operation done should have revoked (#231). The approvals settled
+// are not read (#237).
 func (t *ReadTx) OpStatesOfDone() ([]outbox.Op, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT id, approval_id, approval_kind, seq, kind, state FROM outbox
-  WHERE approval_id IN (SELECT approval_id FROM outbox WHERE state = 'done') ORDER BY approval_id, seq`)
+  WHERE approval_id IN (SELECT approval_id FROM outbox WHERE state = 'done' AND revoke_settled = 0)
+  ORDER BY approval_id, seq`)
 	if err != nil {
 		return nil, err
 	}
@@ -237,6 +239,19 @@ func (t *ReadTx) OpStatesOfDone() ([]outbox.Op, error) {
 		out = append(out, o)
 	}
 	return out, rows.Err()
+}
+
+// SettleRevokes marks approvals whose revocations a send saw made (#237): OpStatesOfDone
+// does not read them again. Only an approval whose every operation is finished (done or
+// discarded) is marked; one with an operation still to send is left as it is.
+func (t *Tx) SettleRevokes(approvalIDs ...string) error {
+	for _, id := range approvalIDs {
+		if _, err := t.tx.ExecContext(t.ctx, `UPDATE outbox SET revoke_settled = 1 WHERE approval_id = ? AND revoke_settled = 0
+  AND NOT EXISTS (SELECT 1 FROM outbox o WHERE o.approval_id = ? AND o.state NOT IN ('done','discarded'))`, id, id); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // SetPublished links a change to the pull request a create made and marks it published,

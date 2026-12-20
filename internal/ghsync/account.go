@@ -66,10 +66,23 @@ func (a *account) keep(c *github.Client, v outbox.Viewer) {
 // ago, else read again (a new token's client takes the kept one's place, with no viewer).
 // A failure to read gh's token is returned: the user may have logged out.
 func (a *account) current(ctx context.Context) (*github.Client, outbox.Viewer, error) {
+	return a.within(ctx, a.recheck)
+}
+
+// fresh is current with gh's token read again now, whenever it was last read: what a
+// write is sent with (#237 の 5), so that `gh auth logout` or `gh auth switch` within
+// recheck still stops it. It costs one `gh auth token` (a process) per write.
+func (a *account) fresh(ctx context.Context) (*github.Client, outbox.Viewer, error) {
+	return a.within(ctx, 0)
+}
+
+// within is the client of gh's token: the kept one while it was read less than recheck
+// ago, else read again.
+func (a *account) within(ctx context.Context, recheck time.Duration) (*github.Client, outbox.Viewer, error) {
 	a.mu.Lock()
 	c, v, read := a.c, a.viewer, a.read
 	a.mu.Unlock()
-	if c != nil && time.Since(read) < a.recheck {
+	if c != nil && time.Since(read) < recheck {
 		return c, v, nil
 	}
 	c, v, err := a.latest(ctx)

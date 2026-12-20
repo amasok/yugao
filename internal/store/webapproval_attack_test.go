@@ -121,6 +121,7 @@ func TestMigration11KeepsEveryKindAndState(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer s.Close()
+	without25(t, s)
 	after := dumpOutbox(t, s)
 	if len(after) != len(before) {
 		t.Fatalf("%d rows before, %d after", len(before), len(after))

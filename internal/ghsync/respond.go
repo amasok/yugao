@@ -69,7 +69,7 @@ func (s *Sender) Look(ctx context.Context, v outbox.Verified) outbox.Seen {
 		r := outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 		return outbox.Seen{Failed: &r}
 	}
-	gh, err := s.gh(ctx)
+	gh, err := s.ghAs(ctx, o.Viewer)
 	if err != nil {
 		r := clientReport(err)
 		return outbox.Seen{Failed: &r}
@@ -121,7 +121,7 @@ func (s *Sender) Reply(ctx context.Context, v outbox.Verified) outbox.Report {
 	if p == nil || (o.Kind != outbox.KindReply && o.Kind != outbox.KindComment) {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoReply)}
 	}
-	gh, err := s.ghAs(ctx, o.Viewer)
+	gh, err := s.ghWrite(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -173,7 +173,7 @@ func (s *Sender) Resolve(ctx context.Context, v outbox.Verified) outbox.Report {
 	if p == nil || o.Kind != outbox.KindResolve {
 		return outbox.Report{Outcome: outbox.Refused, Message: say(tNoResolve)}
 	}
-	gh, err := s.ghAs(ctx, o.Viewer)
+	gh, err := s.ghWrite(ctx, o.Viewer)
 	if err != nil {
 		return clientReport(err)
 	}
@@ -218,7 +218,7 @@ func (s *Sender) RequestPublished(ctx context.Context, v outbox.Verified, prID s
 
 func (s *Sender) requestReviews(ctx context.Context, prID string, viewer outbox.Viewer, users []outbox.Reviewer, teams []outbox.TeamReviewer) outbox.Report {
 	viewerID := viewer.ID
-	gh, err := s.ghAs(ctx, viewer)
+	gh, err := s.ghWrite(ctx, viewer)
 	if err != nil {
 		return clientReport(err)
 	}
