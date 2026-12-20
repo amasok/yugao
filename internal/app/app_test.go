@@ -6,10 +6,14 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testguard"
 )
 
-func TestMain(m *testing.M) { testguard.Main(m) }
+func TestMain(m *testing.M) {
+	store.SlowForTests(raceSlow)
+	testguard.Main(m)
+}
 
 // An id is its prefix and a ULID: the time in its first 10 characters, then the random part.
 func TestNewID(t *testing.T) {

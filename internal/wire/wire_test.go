@@ -18,7 +18,10 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-func TestMain(m *testing.M) { testguard.Main(m) }
+func TestMain(m *testing.M) {
+	store.SlowForTests(raceSlow)
+	testguard.Main(m)
+}
 
 var ctx = context.Background()
 

@@ -19,6 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/cli"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -511,8 +512,9 @@ SELECT 'chg_01J'||printf('%023d', i), 'mine', 'main', 'feat/c'||i, 'o', 'o', 'h'
 	if r.Status != readmodel.CrossOK && r.Status != readmodel.CrossUnreadable {
 		t.Errorf("octo/hello = %+v", r)
 	}
-	// The store's own deadline is 2 seconds; the rest is the other registrations and slack.
-	if took > 6*time.Second {
+	// The store's own deadline is 2 seconds (raceSlow times that under -race, TestMain's
+	// store.SlowForTests); the 4 more are the other registrations and slack.
+	if took > store.CrossTimeout*raceSlow+4*time.Second {
 		t.Errorf("took %v", took)
 	}
 	t.Logf("took %v, status %s, %d approvals", took, r.Status, len(l.Approvals))

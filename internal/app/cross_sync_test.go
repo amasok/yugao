@@ -107,7 +107,8 @@ func newCrossSync(t *testing.T, names ...string) *crossSync {
 		c.reg.reg.Repos = append(c.reg.reg.Repos, RegisteredRepo{Name: n, GitHub: "octo/hello"})
 	}
 	c.syncers = &storeSyncers{fixes: c.fixes}
-	c.cross = NewCross(c.reg, storePeeker{c.fixes}, c.others, c.syncers, clock)
+	// The view's waits grow with the stores' (TestMain's store.SlowForTests), #127.
+	c.cross = NewCross(c.reg, storePeeker{c.fixes}, c.others, c.syncers, clock).WithWaitsForTests(raceSlow)
 	return c
 }
 

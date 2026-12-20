@@ -399,7 +399,7 @@ func openChecked(p *place, params ...string) *sql.DB {
 // creating the file (mode=rw), and with the schema not trusted (a trigger or view added
 // from a sandbox may call no unsafe function).
 func existingParams() []string {
-	return []string{"mode=rw", "_pragma=busy_timeout(" + strconv.Itoa(int(busyTimeout/time.Millisecond)) + ")",
+	return []string{"mode=rw", "_pragma=busy_timeout(" + strconv.Itoa(int(slowed(busyTimeout)/time.Millisecond)) + ")",
 		"_pragma=foreign_keys(1)", "_pragma=trusted_schema(0)", "_txlock=immediate"}
 }
 
