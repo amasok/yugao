@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -44,14 +45,23 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		return err
 	}
 	owed := owedRevokes(ops)
-	if len(owed) == 0 {
-		return nil
+	var have map[string]bool
+	if len(owed) > 0 {
+		var err error
+		if have, err = p.signer.RevokedIDs(); err != nil {
+			// Not known which are revoked: each counts as not revoked now, and is looked at
+			// again at the next send. What is sent is still verified against the list.
+			res.RevokeFailed += len(owed)
+			return nil
+		}
 	}
-	have, err := p.signer.RevokedIDs()
-	if err != nil {
-		// Not known which are revoked: each counts as not revoked now, and is looked at
-		// again at the next send. What is sent is still verified against the list.
-		res.RevokeFailed += len(owed)
+	// What owes nothing more is not read again by the next sends (#237).
+	if settled := settledApprovals(ops, have); len(settled) > 0 {
+		if err := p.store.Update(ctx, func(tx Tx) error { return tx.SettleRevokes(settled...) }); err != nil {
+			return err
+		}
+	}
+	if len(owed) == 0 {
 		return nil
 	}
 	var missing []string
@@ -89,6 +99,27 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 	}
 	p.revoke(res, signed...)
 	return nil
+}
+
+// settledApprovals are the approvals of ops (by approval, as OpStatesOfDone reads them)
+// that owe no revocation more (#237): every operation finished (done or discarded), and
+// every id they revoke (owedRevokes) in have, the list of the revoked. One revoked in this
+// send is settled by the next.
+func settledApprovals(ops []outbox.Op, have map[string]bool) []string {
+	var out []string
+	for i := 0; i < len(ops); {
+		j := i
+		for j < len(ops) && ops[j].ApprovalID == ops[i].ApprovalID {
+			j++
+		}
+		a := ops[i:j]
+		i = j
+		if !slices.ContainsFunc(a, func(o outbox.Op) bool { return !o.State.Finished() }) &&
+			!slices.ContainsFunc(owedRevokes(a), func(id string) bool { return !have[id] }) {
+			out = append(out, a[0].ApprovalID)
+		}
+	}
+	return out
 }
 
 // owedRevokes are what the operations done of ops (every operation of each approval with

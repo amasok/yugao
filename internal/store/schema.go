@@ -684,6 +684,13 @@ CREATE TABLE approval_group_items (
 ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
   CHECK (lane = '' OR (length(lane) BETWEEN 1 AND 64
          AND lane GLOB '[A-Za-z0-9]*' AND lane NOT GLOB '*[^A-Za-z0-9._-]*'));`,
+	// 25: the approvals whose revocations a send saw made (#237 の 3): every operation
+	// finished and what it revokes in the list of the revoked. A send reads again only the
+	// approvals with one done and not settled (OpStatesOfDone, through the partial index),
+	// so what it reads does not grow with the approvals done. A mark only: never in a
+	// fingerprint, a signature or what is approved.
+	`ALTER TABLE outbox ADD COLUMN revoke_settled INTEGER NOT NULL DEFAULT 0 CHECK (revoke_settled IN (0,1));
+CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

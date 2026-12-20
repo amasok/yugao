@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/store"
 )
 
 var errRevokeDisk = errors.New("the list of the revoked cannot be written")
@@ -201,5 +202,64 @@ func TestOwedRevokes(t *testing.T) {
 	}
 	if got := owedRevokes(nil); got != nil {
 		t.Errorf("none = %v", got)
+	}
+}
+
+// settledApprovals: an approval every operation of which is finished and whose
+// revocations are all in the list is settled; one still to send, or owing a revocation
+// not in the list, is not (#237).
+func TestSettledApprovals(t *testing.T) {
+	t.Parallel()
+	op := func(ap string, seq int, k outbox.Kind, s outbox.State) outbox.Op {
+		return outbox.Op{ApprovalID: ap, ApprovalKind: outbox.ApprovalPublish, Seq: seq, Kind: k, State: s}
+	}
+	d := outbox.Done
+	ops := []outbox.Op{
+		op("apv_all", 1, outbox.KindPush, d), op("apv_all", 2, outbox.KindCreatePR, d),
+		op("apv_unrevoked", 1, outbox.KindPush, d), op("apv_unrevoked", 2, outbox.KindCreatePR, d),
+		op("apv_ask", 1, outbox.KindPush, d), op("apv_ask", 2, outbox.KindCreatePR, d),
+		op("apv_ask", 3, outbox.KindRequest, outbox.Failed),
+		op("apv_gone", 1, outbox.KindPush, d), op("apv_gone", 2, outbox.KindCreatePR, outbox.Discarded),
+		op("apv_pending", 1, outbox.KindPush, d), op("apv_pending", 2, outbox.KindCreatePR, outbox.Pending),
+	}
+	have := map[string]bool{"apv_all": true, "apv_ask#1": true, "apv_ask#2": true}
+	want := []string{"apv_all", "apv_gone"}
+	if got := settledApprovals(ops, have); !reflect.DeepEqual(got, want) {
+		t.Errorf("settledApprovals = %v, want %v", got, want)
+	}
+	if got := settledApprovals(ops, nil); !reflect.DeepEqual(got, []string{"apv_gone"}) {
+		t.Errorf("with no list = %v", got)
+	}
+}
+
+// An approval done and revoked is read by the sends after it no longer (#237): what a
+// send reads does not grow with the approvals done.
+func TestSendSettlesWhatIsRevoked(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	if r := f.send(t); r.Sent != 2 || r.RevokeFailed != 0 {
+		t.Fatalf("send = %+v", r)
+	}
+	read := func() int {
+		t.Helper()
+		var n int
+		if err := f.st.View(context.Background(), func(tx *store.Tx) error {
+			ops, err := tx.OpStatesOfDone()
+			n = len(ops)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return n
+	}
+	if n := read(); n != 2 {
+		t.Fatalf("before the next send, %d operations read", n)
+	}
+	if r := f.send(t); r.Sent != 0 || r.RevokeFailed != 0 {
+		t.Errorf("the next send = %+v", r)
+	}
+	if n := read(); n != 0 {
+		t.Errorf("after it, %d operations read", n)
 	}
 }

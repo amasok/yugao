@@ -145,6 +145,75 @@ func TestOpStatesOfDone(t *testing.T) {
 	}
 }
 
+// without25 takes away what migration 25 added to the outbox (the column revoke_settled
+// and its partial index, #237), for the tests of earlier migrations that compare every
+// column and index of the outbox before and after.
+func without25(t *testing.T, s *Store) {
+	t.Helper()
+	if _, err := s.db.Exec(`DROP INDEX outbox_unsettled; ALTER TABLE outbox DROP COLUMN revoke_settled`); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// SettleRevokes marks only the approvals whose every operation is finished, and
+// OpStatesOfDone reads them no longer, through the partial index (#237).
+func TestSettleRevokes(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	all, partly := sampleOps(t, "apv_1", actor.UserTUI), sampleOps(t, "apv_2", actor.UserTUI)
+	for i := range all {
+		_ = all[i].BeginSend(t0)
+		if err := all[i].Apply(outbox.Report{Outcome: outbox.Sent}, t0); err != nil {
+			t.Fatal(err)
+		}
+	}
+	_ = partly[0].BeginSend(t0)
+	if err := partly[0].Apply(outbox.Report{Outcome: outbox.Sent}, t0); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
+			return err
+		}
+		for _, o := range append(all, partly...) {
+			if err := tx.InsertOp(o); err != nil {
+				return err
+			}
+		}
+		return tx.SettleRevokes("apv_1", "apv_2", "apv_none")
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var got []outbox.Op
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		got, err = tx.OpStatesOfDone()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 || got[0].ApprovalID != "apv_2" || got[1].ApprovalID != "apv_2" {
+		t.Errorf("read %+v, want apv_2's alone", got)
+	}
+	rows, err := s.db.Query(`EXPLAIN QUERY PLAN SELECT approval_id FROM outbox WHERE state = 'done' AND revoke_settled = 0`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
+	var plan []string
+	for rows.Next() {
+		var id, parent, unused int
+		var detail string
+		if err := rows.Scan(&id, &parent, &unused, &detail); err != nil {
+			t.Fatal(err)
+		}
+		plan = append(plan, detail)
+	}
+	if p := strings.Join(plan, "; "); !strings.Contains(p, "outbox_unsettled") {
+		t.Errorf("the approvals not settled are not read through the index: %s", p)
+	}
+}
+
 // The table refuses an approval by anyone but the user, whatever the use case let through.
 func TestOutboxOnlyUserApproves(t *testing.T) {
 	t.Parallel()
