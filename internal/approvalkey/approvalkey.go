@@ -233,33 +233,57 @@ func (k *Key) Revoke(id string) (err error) {
 }
 
 // Revoked reports whether approval id was revoked.
-func (k *Key) Revoked(id string) (_ bool, err error) {
-	defer func() { err = hidePath(err) }()
-	if err := k.checkPlace(); err != nil {
-		return false, err
-	}
-	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
-	fi, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return false, nil
-	}
+func (k *Key) Revoked(id string) (bool, error) {
+	lines, err := k.revokedLines()
 	if err != nil {
 		return false, err
 	}
-	if err := checkFile(path, fi, k.uid); err != nil {
-		return false, err
-	}
-	b, err := readChecked(tKeyWhat, path, fi, k.uid, maxRevoked,
-		i18n.Errorf(tFileSwapped, tKeyWhat, shown(path)), i18n.Errorf(tFileTooLarge, shown(path)))
-	if err != nil {
-		return false, err
-	}
-	for _, line := range strings.Split(string(b), "\n") {
+	for _, line := range lines {
 		if line == id {
 			return true, nil
 		}
 	}
 	return false, nil
+}
+
+// RevokedIDs are every id revoked, read at once: for looking at many (#231).
+func (k *Key) RevokedIDs() (map[string]bool, error) {
+	lines, err := k.revokedLines()
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]bool, len(lines))
+	for _, line := range lines {
+		if line != "" {
+			out[line] = true
+		}
+	}
+	return out, nil
+}
+
+// revokedLines are the lines of the list of those revoked (none when there is no list).
+func (k *Key) revokedLines() (_ []string, err error) {
+	defer func() { err = hidePath(err) }()
+	if err := k.checkPlace(); err != nil {
+		return nil, err
+	}
+	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
+	fi, err := os.Lstat(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if err := checkFile(path, fi, k.uid); err != nil {
+		return nil, err
+	}
+	b, err := readChecked(tKeyWhat, path, fi, k.uid, maxRevoked,
+		i18n.Errorf(tFileSwapped, tKeyWhat, shown(path)), i18n.Errorf(tFileTooLarge, shown(path)))
+	if err != nil {
+		return nil, err
+	}
+	return strings.Split(string(b), "\n"), nil
 }
 
 // validID: an approval's id (apv_ and letters, digits), or one of its operations, the

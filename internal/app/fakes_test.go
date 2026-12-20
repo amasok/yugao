@@ -891,6 +891,9 @@ type fakeSigner struct {
 	mu      sync.Mutex
 	any     bool // Verify passes every signature (the rows of a stub store are not signed)
 	revoked map[string]bool
+	// revokeErr is what Revoke fails with (nil: none); revokes counts the calls.
+	revokeErr error
+	revokes   int
 }
 
 var (
@@ -913,6 +916,10 @@ func (s *fakeSigner) Verify(msg []byte, sig string) (bool, error) {
 func (s *fakeSigner) Revoke(id string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.revokes++
+	if s.revokeErr != nil {
+		return s.revokeErr
+	}
 	if s.revoked == nil {
 		s.revoked = map[string]bool{}
 	}
@@ -920,10 +927,27 @@ func (s *fakeSigner) Revoke(id string) error {
 	return nil
 }
 
+// failRevokes makes Revoke fail with err (nil: succeed again).
+func (s *fakeSigner) failRevokes(err error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.revokeErr = err
+}
+
 func (s *fakeSigner) Revoked(id string) (bool, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	return s.revoked[id], nil
+}
+
+func (s *fakeSigner) RevokedIDs() (map[string]bool, error) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	out := make(map[string]bool, len(s.revoked))
+	for id, r := range s.revoked {
+		out[id] = r
+	}
+	return out, nil
 }
 
 // fakeLinks signs and checks the links to pull requests (and other people's) with a key

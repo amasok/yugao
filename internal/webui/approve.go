@@ -806,6 +806,9 @@ func (s *Server) send(ctx context.Context, repo Repo) (string, string) {
 	}
 	defer release()
 	res, err := repo.Publisher().Send(ctx)
+	if res.RevokeFailed > 0 {
+		s.logf("%s", tLogRevoke.N(s.opt.Lang, res.RevokeFailed, res.RevokeFailed))
+	}
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
 		return "queued", tSendBusy.In(l)

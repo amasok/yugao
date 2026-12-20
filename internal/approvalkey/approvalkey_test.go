@@ -50,6 +50,27 @@ func TestSignAndVerify(t *testing.T) {
 	}
 }
 
+// RevokedIDs reads the whole list at once: what Revoked says of each, and none without
+// a list (#231).
+func TestRevokedIDs(t *testing.T) {
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
+	if _, err := k.Sign([]byte("m")); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.RevokedIDs(); err != nil || len(got) != 0 {
+		t.Fatalf("no list: %v, %v", got, err)
+	}
+	for _, id := range []string{"apv_a", "apv_b#2"} {
+		if err := k.Revoke(id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	got, err := k.RevokedIDs()
+	if err != nil || len(got) != 2 || !got["apv_a"] || !got["apv_b#2"] || got["apv_b"] || got[""] {
+		t.Errorf("RevokedIDs = %v, %v", got, err)
+	}
+}
+
 func TestRefusesUnsafeKeys(t *testing.T) {
 	if runtime.GOOS == "windows" {
 		t.Skip("modes and links")
