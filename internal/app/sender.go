@@ -79,6 +79,10 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	}); err != nil {
 		return res, err
 	}
+	// What was done and is not revoked is revoked before anything is sent (#231).
+	if err := p.healRevokes(ctx, &res); err != nil {
+		return res, err
+	}
 	skip := map[string]bool{} // approvals that stopped in this send
 	for range maxSendSteps {
 		var next *outbox.Op
@@ -608,7 +612,7 @@ func finishRespond(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _
 		return nil, err
 	}
 	return func(res *readmodel.SendResult) {
-		_ = p.signer.Revoke(cur.ApprovalID)
+		p.revoke(res, cur.ApprovalID)
 		res.Responded = append(res.Responded, cur.ChangeID)
 		res.Stacked = res.Stacked || (cur.Respond != nil && cur.Respond.IsPending())
 	}, nil
@@ -639,7 +643,7 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 		made = made || x.Kind == outbox.KindPendingReview || x.Kind == outbox.KindSubmitReview
 	}
 	return func(res *readmodel.SendResult) {
-		_ = p.signer.Revoke(cur.ApprovalID)
+		p.revoke(res, cur.ApprovalID)
 		if made {
 			res.Reviewed = append(res.Reviewed, cur.ChangeID)
 			res.Stacked = res.Stacked || stacked
@@ -655,7 +659,7 @@ func finishMerge(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, _ outbox
 		return nil, err
 	}
 	return func(res *readmodel.SendResult) {
-		_ = p.signer.Revoke(cur.ApprovalID)
+		p.revoke(res, cur.ApprovalID)
 		res.Merged = append(res.Merged, cur.ChangeID)
 	}, nil
 }
@@ -681,10 +685,9 @@ func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbo
 	}
 	return func(res *readmodel.SendResult) {
 		if hasRequest {
-			_ = p.signer.Revoke(revokeID(cur.ApprovalID, 1))
-			_ = p.signer.Revoke(revokeID(cur.ApprovalID, 2))
+			p.revoke(res, revokeID(cur.ApprovalID, 1), revokeID(cur.ApprovalID, 2))
 		} else {
-			_ = p.signer.Revoke(cur.ApprovalID)
+			p.revoke(res, cur.ApprovalID)
 		}
 		res.PRNumber, res.PRURL, res.PRFound = cur.Result.Number, termsafe.TextOf(cur.Result.URL), r.Found
 	}, nil
@@ -692,7 +695,7 @@ func finishCreate(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, r outbo
 
 // finishPublishRequest: the approval to publish is through with its review request.
 func finishPublishRequest(p *sender, _ context.Context, _ Tx, _, cur outbox.Op, _ outbox.Report, _ time.Time) (func(*readmodel.SendResult), error) {
-	return func(*readmodel.SendResult) { _ = p.signer.Revoke(cur.ApprovalID) }, nil
+	return func(res *readmodel.SendResult) { p.revoke(res, cur.ApprovalID) }, nil
 }
 
 // sendPublish sends a push or the create of an approval to publish (design.md 7.3).

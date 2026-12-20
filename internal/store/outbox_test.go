@@ -98,6 +98,53 @@ func TestOutboxRoundTrip(t *testing.T) {
 	}
 }
 
+// OpStatesOfDone reads every operation of the approvals with one done (its other ones
+// too), with their states, and none of the approvals with none done (#231).
+func TestOpStatesOfDone(t *testing.T) {
+	t.Parallel()
+	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
+	partly, none := sampleOps(t, "apv_1", actor.UserTUI), sampleOps(t, "apv_2", actor.UserTUI)
+	_ = partly[0].BeginSend(t0)
+	if err := partly[0].Apply(outbox.Report{Outcome: outbox.Sent}, t0); err != nil {
+		t.Fatal(err)
+	}
+	err := s.Update(ctx, func(tx *Tx) error {
+		if err := tx.InsertChange(sampleChange(chg1, "feat/x")); err != nil {
+			return err
+		}
+		for _, o := range append(partly, none...) {
+			if err := tx.InsertOp(o); err != nil {
+				return err
+			}
+		}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got []outbox.Op
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		got, err = tx.OpStatesOfDone()
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if len(got) != 2 {
+		t.Fatalf("got %d operations: %+v", len(got), got)
+	}
+	for i, want := range []outbox.State{outbox.Done, outbox.Pending} {
+		o := got[i]
+		if o.ID != partly[i].ID || o.ApprovalID != "apv_1" || o.ApprovalKind != outbox.ApprovalPublish || o.Seq != partly[i].Seq ||
+			o.Kind != partly[i].Kind || o.State != want {
+			t.Errorf("op %d = %+v", i, o)
+		}
+		if o.Push != nil || o.Create != nil || o.Signature != "" {
+			t.Errorf("op %d read more than its state: %+v", i, o)
+		}
+	}
+}
+
 // The table refuses an approval by anyone but the user, whatever the use case let through.
 func TestOutboxOnlyUserApproves(t *testing.T) {
 	t.Parallel()

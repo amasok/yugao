@@ -215,6 +215,30 @@ func (t *ReadTx) OpsInState(states ...outbox.State) ([]outbox.Op, error) {
 	return t.ops(`WHERE state IN (?`+strings.Repeat(", ?", len(states)-1)+`) ORDER BY created_at, approval_id, seq`, args...)
 }
 
+// OpStatesOfDone are the operations of every approval with an operation done, by approval
+// and seq, with only their id, approval, approval kind, seq, kind and state read (no
+// payload, nothing else): what a send looks at to revoke again what an operation done
+// should have revoked (#231).
+func (t *ReadTx) OpStatesOfDone() ([]outbox.Op, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT id, approval_id, approval_kind, seq, kind, state FROM outbox
+  WHERE approval_id IN (SELECT approval_id FROM outbox WHERE state = 'done') ORDER BY approval_id, seq`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []outbox.Op
+	for rows.Next() {
+		var o outbox.Op
+		var akind, kind, state string
+		if err := rows.Scan(&o.ID, &o.ApprovalID, &akind, &o.Seq, &kind, &state); err != nil {
+			return nil, err
+		}
+		o.ApprovalKind, o.Kind, o.State = outbox.ApprovalKind(akind), outbox.Kind(kind), outbox.State(state)
+		out = append(out, o)
+	}
+	return out, rows.Err()
+}
+
 // SetPublished links a change to the pull request a create made and marks it published,
 // in the transaction that records the create done (aggregates.md, the outbox's 6).
 func (t *Tx) SetPublished(p review.PRCreated, now time.Time) error {
