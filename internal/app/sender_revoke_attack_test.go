@@ -171,6 +171,22 @@ func TestAttackDoneRowOfAnotherApprovalLeavesPendingAlone(t *testing.T) {
 	}
 }
 
+// An approval to publish with a review request whose create is not done (held) has its push
+// done by a write to the store: nothing of it is revoked.
+func TestAttackPushDoneWithoutCreateRevokesNothing(t *testing.T) {
+	t.Parallel()
+	f := newSendFix(t)
+	f.approveAsking(t, "octocat")
+	ap := f.pending(t)[0].ApprovalID
+	f.exec(t, `UPDATE outbox SET state = 'done' WHERE kind = 'push_branch'`)
+	f.exec(t, `UPDATE outbox SET state = 'held' WHERE kind = 'create_pr'`)
+	rec := &revokeRecorder{fakeSigner: f.signer}
+	f.sendWith(t, rec)
+	if len(rec.ids) != 0 {
+		t.Errorf("revoked %v for %s", rec.ids, ap)
+	}
+}
+
 // A heal with every approval pending revokes nothing and reads nothing from the list.
 func TestAttackNothingOwedReadsNoList(t *testing.T) {
 	t.Parallel()
