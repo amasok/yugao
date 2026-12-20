@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/ghsync"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -31,12 +32,17 @@ func WithStatusReviews() Option {
 	return func(o *options) { o.reviews = true }
 }
 
-// stateDirOf is the state folder of o (the tests' own, or yugao's).
-func stateDirOf(o options) string {
+// stateDirOf is the state folder of o (the tests' own, or yugao's), or config.ErrNoHome
+// when it is not known (no absolute home folder, #232).
+func stateDirOf(o options) (string, error) {
 	if o.stateDir != "" {
-		return o.stateDir
+		return o.stateDir, nil
 	}
-	return xdg.StateDir(o.env)
+	d := xdg.StateDir(o.env)
+	if d == "" {
+		return "", config.ErrNoHome
+	}
+	return d, nil
 }
 
 // importerOf is the GitHub reader of o.
@@ -45,9 +51,13 @@ func importerOf(o options) *ghsync.Importer {
 }
 
 // othersGateOf is the gap's file of o, which may not be inside any of the repositories
-// in.
+// in. With no state folder known, every use of it fails (config.ErrNoHome).
 func othersGateOf(o options, in []approvalkey.Inside) othersGate {
-	return othersGate{approvalkey.NewOthersGate(filepath.Join(stateDirOf(o), approvalkey.OthersReadFile), in)}
+	state, err := stateDirOf(o)
+	if err != nil {
+		return othersGate{err: err}
+	}
+	return othersGate{g: approvalkey.NewOthersGate(filepath.Join(state, approvalkey.OthersReadFile), in)}
 }
 
 func agentLimitErr(err error) error {
@@ -63,7 +73,11 @@ func statusAgentSyncs(o options, insideFn func() ([]approvalkey.Inside, error)) 
 	if err != nil {
 		return nil, err
 	}
-	return approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), inside), nil
+	state, err := stateDirOf(o)
+	if err != nil {
+		return nil, err
+	}
+	return approvalkey.NewAgentSyncs(filepath.Join(state, approvalkey.AgentSyncFile), inside), nil
 }
 
 // countedReviews is the CLI's reader of the reviews of repos through gate, its GraphQL
@@ -161,11 +175,15 @@ func (g registryGate) Update(ctx context.Context, fn func(r *app.OthersRecord) b
 
 // repoReviews is the reader of the reviews of the repository whose common directory is
 // common, run in the work tree top: the owner/name the user registered for it only.
-func repoReviews(o options, common repopath.Common, top repopath.Top) *app.GatedOthers {
-	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: o.registry(), env: o.env}, name: repoName(common.String())}
+func repoReviews(o options, common repopath.Common, top repopath.Top) (*app.GatedOthers, error) {
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
+	reg := registeredOne{reg: registeredRepo{common: common, top: top, reg: registry, env: o.env}, name: repoName(common.String())}
 	inside := []approvalkey.Inside{{Top: top.String(), Common: common.String()}}
 	insideFn := func() ([]approvalkey.Inside, error) { return inside, nil }
-	return countedReviews(o, reg, othersGateOf(o, inside), insideFn)
+	return countedReviews(o, reg, othersGateOf(o, inside), insideFn), nil
 }
 
 // agentReviews is the reader of the MCP server's reviews: sync's AgentOthers, which reads
@@ -203,10 +221,17 @@ func (r registeredOne) Load(ctx context.Context) (app.Registration, error) {
 	return app.Registration{Repos: []app.RegisteredRepo{{Name: r.name, GitHub: gh}}}, nil
 }
 
-// othersGate makes approvalkey.OthersGate an app.OthersGate.
-type othersGate struct{ g *approvalkey.OthersGate }
+// othersGate makes approvalkey.OthersGate an app.OthersGate. err, when set, is why there
+// is no gap's file (its folder not known): every Update fails with it.
+type othersGate struct {
+	g   *approvalkey.OthersGate
+	err error
+}
 
 func (a othersGate) Update(_ context.Context, fn func(r *app.OthersRecord) bool) error {
+	if a.err != nil {
+		return a.err
+	}
 	return a.g.Update(func(r *approvalkey.OthersRecord) bool {
 		rec := app.OthersRecord{Reads: r.Reads, OrgRefused: r.OrgRefused, Until: r.Until, Backoff: time.Duration(r.BackoffSec) * time.Second,
 			Rate: review.GitHubRate{Limit: r.Rate.Limit, Remaining: r.Rate.Remaining, ResetAt: r.Rate.ResetAt,

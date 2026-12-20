@@ -110,8 +110,8 @@ func TestAttackNewOptionsHomeDecidedOnce(t *testing.T) {
 	// The Env decides, not the process's HOME (testguard's private folder).
 	mine := t.TempDir()
 	o = newOptions([]Option{WithEnv(env.Map(map[string]string{"HOME": mine}))})
-	if o.home != mine || o.registry() == nil {
-		t.Errorf("home %q, want %q", o.home, mine)
+	if reg, err := o.registry(); o.home != mine || reg == nil || err != nil {
+		t.Errorf("home %q, want %q (registry %v)", o.home, mine, err)
 	}
 	// WithEnv(nil) falls back to the process's environment and does not panic.
 	if o := newOptions([]Option{WithEnv(nil)}); o.env == nil {

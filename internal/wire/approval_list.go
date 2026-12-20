@@ -34,7 +34,11 @@ func OpenApprovalList(ctx context.Context, dir string, opts ...Option) (*app.App
 		return nil, err
 	}
 	if place.Cross {
-		book := workspace.NewBook(o.registry(), nil)
+		registry, err := o.registry()
+		if err != nil {
+			return nil, err
+		}
+		book := workspace.NewBook(registry, nil)
 		return app.NewApprovalList(readmodel.StatusFolder, registryApprovals{book: book}, app.SystemClock{}), nil
 	}
 	return openRepoApprovalList(ctx, o, place.Folder)

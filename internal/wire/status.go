@@ -28,7 +28,11 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		return nil, err
 	}
 	if place.Cross {
-		book := workspace.NewBook(o.registry(), nil)
+		registry, err := o.registry()
+		if err != nil {
+			return nil, err
+		}
+		book := workspace.NewBook(registry, nil)
 		clock := app.SystemClock{}
 		st := app.NewStatus(readmodel.StatusFolder, registryAdapter{book: book}, registryPeeker{book: book, clock: clock}, clock)
 		if o.reviews {
@@ -51,12 +55,20 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	if err := checkOwnTree(ctx, o.env, place.Folder, loc.Top, loc.Common); err != nil {
 		return nil, err
 	}
-	st := RepoStatus(loc.Common, registeredScope(registeredRepo{common: loc.Common, top: loc.Top, reg: o.registry(), env: o.env}))
+	registry, err := o.registry()
+	if err != nil {
+		return nil, err
+	}
+	st := RepoStatus(loc.Common, registeredScope(registeredRepo{common: loc.Common, top: loc.Top, reg: registry, env: o.env}))
 	if o.reviews {
-		st.WithReviews(repoReviews(o, loc.Common, loc.Top))
+		rr, err := repoReviews(o, loc.Common, loc.Top)
+		if err != nil {
+			return nil, err
+		}
+		st.WithReviews(rr)
 	}
 	if o.planned {
-		st.WithPlanned(repoPlanned(o, loc.Common, loc.Top))
+		st.WithPlanned(repoPlanned(o, registry, loc.Common, loc.Top))
 	}
 	return st, nil
 }

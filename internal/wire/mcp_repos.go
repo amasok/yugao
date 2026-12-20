@@ -93,7 +93,9 @@ type MCPRepos struct {
 	// registry is the global registration, kept between calls while its files look the
 	// same.
 	registry *workspace.CachedBook
-	home     *Services // nil: the server runs outside a repository
+	reg      *workspace.Registry // the registration registry reads (nil when noDirs)
+	noDirs   error               // why yugao's folders are not known (nothing is allowed then)
+	home     *Services           // nil: the server runs outside a repository
 	enabled  bool
 
 	mu sync.Mutex
@@ -121,7 +123,10 @@ type mcpSeat struct {
 // the guards (design.md 4 章), and the lines for the user are written once.
 func NewMCPRepos(ctx context.Context, home *Services, opts ...Option) *MCPRepos {
 	o := newOptions(opts)
-	m := &MCPRepos{o: o, opts: opts, registry: workspace.NewBook(o.registry(), nil), home: home,
+	// With yugao's folders not known (no absolute home folder, #232), no registration is
+	// read: allowed is none (noDirs).
+	reg, noDirs := o.registry()
+	m := &MCPRepos{o: o, opts: opts, registry: workspace.NewBook(reg, nil), reg: reg, noDirs: noDirs, home: home,
 		seats: map[string]*mcpSeat{}, opening: map[string]*sync.Mutex{}, opened: map[string]string{}}
 	a := m.Allowed(ctx)
 	m.enabled = a.listed
@@ -176,6 +181,9 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	if len(names) == 0 {
 		return none, nil
 	}
+	if m.noDirs != nil {
+		return none, []string{tMCPLogNoDirs.In(l)}
+	}
 	es, err := m.registry.Load()
 	if err != nil || es.Refused != "" {
 		return none, []string{tMCPLogNoRegistry.In(l)}
@@ -221,7 +229,15 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 		}
 		dirs = append(dirs, d...)
 	}
-	for _, p := range []string{m.o.configDir(), stateDirOf(m.o)} {
+	cfgDir, err := m.o.configDir()
+	if err != nil {
+		return none, []string{tMCPLogNoDirs.In(l)}
+	}
+	stateDir, err := stateDirOf(m.o)
+	if err != nil {
+		return none, []string{tMCPLogNoDirs.In(l)}
+	}
+	for _, p := range []string{cfgDir, stateDir} {
 		if pathInside(p, dirs) {
 			return none, []string{tMCPLogStateInRepo.In(l)}
 		}
@@ -300,10 +316,10 @@ func validRepoArg(repo string) bool {
 
 // homeScope is the server's own repository's scope ("" when none).
 func (m *MCPRepos) homeScope(ctx context.Context) string {
-	if m.home == nil {
+	if m.home == nil || m.reg == nil {
 		return ""
 	}
-	return repoScope(registeredRepo{common: m.home.common, top: m.home.top, reg: m.o.registry(), env: m.o.env})(ctx).scope
+	return repoScope(registeredRepo{common: m.home.common, top: m.home.top, reg: m.reg, env: m.o.env})(ctx).scope
 }
 
 // entry is the entry repo names, checked in design.md 2 章's order (form, the settings
@@ -662,7 +678,7 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 	inside := []approvalkey.Inside{{Top: e.Path, Common: f.Common.String()}}
 	st.WithReviews(countedReviews(m.o, fixedRegistration{name: name, github: e.GitHub}, othersGateOf(m.o, inside),
 		func() ([]approvalkey.Inside, error) { return inside, nil }))
-	reg := m.o.registry()
+	reg := m.reg
 	reads := &app.PlannedReads{}
 	st.WithPlanned(app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
 		es, err := m.registry.Load()

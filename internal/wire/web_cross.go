@@ -87,7 +87,11 @@ type CrossWeb struct {
 // runs no git.
 func OpenCrossWeb(ctx context.Context, opts ...Option) (*CrossWeb, error) {
 	o := newOptions(opts)
-	c := &CrossWeb{o: o, opts: opts, book: workspace.NewBook(o.registry(), nil), configDir: o.configDir(),
+	reg, cfgDir, err := o.registryAndConfig()
+	if err != nil {
+		return nil, err
+	}
+	c := &CrossWeb{o: o, opts: opts, book: workspace.NewBook(reg, nil), configDir: cfgDir,
 		limit: MaxWebRepos, repos: map[string]*WebRepo{}, opening: map[string]*sync.Mutex{}, now: time.Now}
 	// The folders are checked against the registration before any is made in it, and
 	// again once made (as files).
@@ -163,12 +167,16 @@ func CrossWebStarting(e env.Env) bool {
 // registered. Nothing is made, locked or opened.
 func CheckCrossWeb(ctx context.Context, opts ...Option) error {
 	o := newOptions(opts)
-	c := &CrossWeb{o: o, book: workspace.NewBook(o.registry(), nil), configDir: o.configDir(),
+	reg, cfgDir, err := o.registryAndConfig()
+	if err != nil {
+		return err
+	}
+	c := &CrossWeb{o: o, book: workspace.NewBook(reg, nil), configDir: cfgDir,
 		runDirs: runDirCandidates(o.env)}
 	if err := c.keyOutsideRegistry(); err != nil {
 		return err
 	}
-	_, err := c.passkeys()
+	_, err = c.passkeys()
 	return err
 }
 

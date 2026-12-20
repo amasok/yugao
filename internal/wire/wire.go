@@ -14,6 +14,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
+	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/ghq"
 	"github.com/amasok/yugao/internal/ghsync"
@@ -174,12 +175,39 @@ func newOptions(opts []Option) options {
 	return o
 }
 
-// configDir is the settings' folder ($XDG_CONFIG_HOME/yugao) of o's environment.
-func (o options) configDir() string { return xdg.ConfigDir(o.env) }
+// configDir is the settings' folder ($XDG_CONFIG_HOME/yugao) of o's environment, or
+// config.ErrNoHome when it is not known (no absolute home folder, #232): "" would be the
+// working directory, a repository a sandbox may write.
+func (o options) configDir() (string, error) {
+	d := xdg.ConfigDir(o.env)
+	if d == "" {
+		return "", config.ErrNoHome
+	}
+	return d, nil
+}
 
-// registry is the global registration (repos.toml) of o's environment.
-func (o options) registry() *workspace.Registry {
-	return workspace.NewRegistry(o.configDir(), o.home).WithStateDir(stateDirOf(o))
+// registry is the global registration (repos.toml) of o's environment, or
+// config.ErrNoHome when its folders are not known.
+func (o options) registry() (*workspace.Registry, error) {
+	cfg, err := o.configDir()
+	if err != nil {
+		return nil, err
+	}
+	state, err := stateDirOf(o)
+	if err != nil {
+		return nil, err
+	}
+	return workspace.NewRegistry(cfg, o.home).WithStateDir(state), nil
+}
+
+// registryAndConfig is registry and configDir, or the error of either.
+func (o options) registryAndConfig() (*workspace.Registry, string, error) {
+	reg, err := o.registry()
+	if err != nil {
+		return nil, "", err
+	}
+	cfg, err := o.configDir()
+	return reg, cfg, err
 }
 
 // newClient is the GitHub client every Sender and Importer is given: WithGitHubClient's,
@@ -288,6 +316,15 @@ func WithGitHubClient(newClient func(ctx context.Context) (*github.Client, error
 // and builds the use cases on them.
 func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	o := newOptions(opts)
+	// yugao's folders first (#232): with none known, nothing is opened.
+	registry, cfgDir, err := o.registryAndConfig()
+	if err != nil {
+		return nil, err
+	}
+	stateDir, err := stateDirOf(o)
+	if err != nil {
+		return nil, err
+	}
 	repo, err := gitrepo.Open(ctx, o.env, dir)
 	if err != nil {
 		return nil, err
@@ -334,7 +371,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	sa := storeAdapter{st}
 	// The approvals' key lives outside the repository (design.md 7.5): a sandboxed agent
 	// can write the work tree and .git, not yugao's config folder.
-	ak := approvalkey.New(filepath.Join(o.configDir(), approvalkey.FileName),
+	ak := approvalkey.New(filepath.Join(cfgDir, approvalkey.FileName),
 		approvalkey.Inside{Top: top, Common: repo.CommonDir().String()})
 	// The MCP server checks links with the link key alone: the key that signs approvals is
 	// never loaded (design.md 2.5). The TUI keeps the links' checks (#16): the list is read
@@ -349,7 +386,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 	// An agent's groups of approvals (#213): made by the agents through Review, excluded,
 	// restored, discarded and read by the user's screens through Groups.
 	groups := app.NewGroups(sa, repo, app.SystemClock{}).
-		WithWebScope(webScope(repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})))
+		WithWebScope(webScope(repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})))
 	rv.WithGroups(groups)
 	q.WithSendMode(o.sendMode)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
@@ -368,17 +405,17 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		// key that signs approvals is never loaded (design.md 2.5). The agents' syncs are
 		// counted outside the repository, for all repositories and processes (2.1).
 		here := []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}
-		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDirOf(o), approvalkey.AgentSyncFile), here)}
+		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDir, approvalkey.AgentSyncFile), here)}
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
-			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}).
+			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
 			WithAgentOthers(othersReader{reader}, othersGateOf(o, here))
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
-		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
-			WithPlanned(repoPlanned(o, repo.CommonDir(), wt))
-		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})
-		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
-		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env}))
+		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
+			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt))
+		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
+		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
+		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
 		return s, nil
 	}
 	s.approvalKey = ak
@@ -389,7 +426,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithOthers(othersReader{reader}).
 		// link_pr reads only of the repository the user registered (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 4.2): repo_meta and the proposal can be written from a sandbox.
-		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: o.registry(), env: o.env})
+		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
 	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo)
