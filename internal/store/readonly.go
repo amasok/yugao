@@ -6,6 +6,7 @@ import (
 	"database/sql/driver"
 	"errors"
 	"os"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,9 @@ type ReadOnly struct {
 // The bounds of a reading of the cross-repo view (design.md 5.1, 5.2).
 const (
 	CrossTimeout   = 2 * time.Second
-	maxValueLength = 1 << 20             // SQLITE_LIMIT_LENGTH of the connection
-	maxCrossText   = review.MaxCrossText // characters of a branch or a title read
+	readBusyWait   = 500 * time.Millisecond // the read-only connection's busy_timeout
+	maxValueLength = 1 << 20                // SQLITE_LIMIT_LENGTH of the connection
+	maxCrossText   = review.MaxCrossText    // characters of a branch or a title read
 )
 
 // OpenReadOnly opens the store of the repository whose git folder is common (a plain
@@ -56,7 +58,7 @@ func (o *opening) openReadOnly(ctx context.Context, common repopath.Common) (*Re
 	// opening then differs from it, and Replaced tells it (taken after, the new one would
 	// be remembered and never told).
 	fi, _ := os.Stat(p.path)
-	db := openChecked(p, "mode=ro", "_pragma=query_only(1)", "_pragma=trusted_schema(0)", "_pragma=busy_timeout(500)")
+	db := openChecked(p, "mode=ro", "_pragma=query_only(1)", "_pragma=trusted_schema(0)", "_pragma=busy_timeout("+strconv.Itoa(int(slowed(readBusyWait)/time.Millisecond))+")")
 	db.SetMaxOpenConns(1)
 	conn, err := limitedConn(ctx, db)
 	if err != nil {
