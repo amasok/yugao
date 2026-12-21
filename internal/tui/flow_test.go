@@ -37,32 +37,39 @@ func TestMainFlow(t *testing.T) {
 	r.waitFor("a.go の 3〜4 行 (RIGHT) に付けます")
 	r.typeText("境界を見て")
 	r.key("ctrl+s")
-	r.waitFor("下書きを保存しました")
-	r.waitFor("✎ あなた (下書き)")
+	// One's own change's thread is a talk with the agent from its first word
+	// (openspec/changes/review-layout design-local.md 3 章): a say on it, no comment.
+	r.waitFor("会話に置きました")
+	r.waitFor("境界を見て")
 
 	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
 	if err != nil || len(ths) != 1 {
 		t.Fatalf("threads = %+v, %v", ths, err)
 	}
 	a := ths[0].Anchor
-	if a == nil || a.Side != "RIGHT" || a.StartLine != 3 || a.Line != 4 || !ths[0].Comments[0].Draft || ths[0].Comments[0].Body != "境界を見て" {
+	if a == nil || a.Side != "RIGHT" || a.StartLine != 3 || a.Line != 4 || len(ths[0].Comments) != 0 {
 		t.Fatalf("thread = %+v (anchor %+v)", ths[0], a)
 	}
-	// The draft shows under line 4 ("four"), the range's last line: the thread's heading,
-	// then the draft's frame.
+	ms, err := f.tui.Query.Messages(ctx, me, f.change, "")
+	if err != nil || len(ms.Messages) != 1 || ms.Messages[0].Thread != ths[0].ID || ms.Messages[0].Body != "境界を見て" ||
+		ms.Messages[0].Kind != "say" || ms.Messages[0].Path != "a.go" || ms.Messages[0].Line != 4 {
+		t.Fatalf("messages = %+v, %v", ms, err)
+	}
+	// The word shows under line 4 ("four"), the range's last line: the thread's heading,
+	// then the word's frame headed by who said it.
 	lines := strings.Split(r.screen(), "\n")
 	for i, l := range lines {
 		if strings.Contains(l, "+ four") {
-			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "✎ あなた (下書き)") {
-				t.Fatalf("the draft is not under line 4:\n%s", r.screen())
+			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "─ あなた ・ ") {
+				t.Fatalf("the word is not under line 4:\n%s", r.screen())
 			}
 		}
 	}
 
 	r.key("1") // the overview's tab
-	r.waitFor("s エージェントに渡す (下書き 1)")
+	r.waitFor("s エージェントに渡す")
 	r.key("s")
-	r.waitFor("下書き 1 件を渡します。よろしいですか (y/N)")
+	r.waitFor("エージェントの返事を待つスレッド 1 件を渡します。よろしいですか (y/N)")
 	r.key("y")
 	r.waitFor("エージェントに渡しました")
 	r.waitFor("番: エージェント")
@@ -84,9 +91,9 @@ func TestMainFlow(t *testing.T) {
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
-	r.waitFor("r 返信") // the thread screen (the comments' tab draws the comments too)
+	r.waitFor("r 書く") // the thread screen (the comments' tab draws the comments too)
 	r.waitFor("◆ agent:mcp:claude-code")
-	r.waitFor("│ ● あなた 承認します[2J") // drawn as Markdown off the UI's goroutine
+	r.waitFor("● あなた 承認します[2J") // drawn as Markdown off the UI's goroutine
 	scr := r.screen()
 	// The agent's comment's heading is its author's, in the top edge of its frame; "● あなた"
 	// of its body is inside the frame, below that heading (#204).
@@ -97,7 +104,11 @@ func TestMainFlow(t *testing.T) {
 		}
 	}
 	// The body is drawn as Markdown: its two lines are one paragraph.
-	if heads != 1 || !strings.Contains(scr, "│ ● あなた 承認します[2J") || !strings.Contains(scr, "─ ◆ agent:mcp:claude-code") {
+	// (the user's own word is a say, headed "あなた" with no mark)
+	// (the selected frame is heavy: ┃ and ━). The user's word, said first, is above the
+	// agent's answer.
+	word, answer := strings.Index(scr, "あなた ・ "), strings.Index(scr, "◆ agent:mcp:claude-code")
+	if heads != 0 || !strings.Contains(scr, "│ ● あなた 承認します[2J") || word < 0 || answer < word {
 		t.Fatalf("the agent's body is drawn as a heading (%d user headings):\n%s", heads, scr)
 	}
 	if strings.Contains(r.raw(), "\x1b[2J") {

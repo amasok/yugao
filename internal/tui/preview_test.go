@@ -55,7 +55,7 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	r.waitFor("docs/design.md の 9〜10 行 (RIGHT) に付けます")
 	r.typeText("ここを直して")
 	r.key("ctrl+s")
-	r.waitFor("下書きを保存しました")
+	r.waitFor("会話に置きました") // (one's own change: a talk with the agent, design-local.md 3 章)
 	r.waitFor("ここを直して")
 
 	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
@@ -69,13 +69,13 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 
 	r.key("p")
 	r.waitFor("docs/design.md (1/1)")
-	r.waitFor("✎ あなた (下書き)")
+	r.waitFor("あなた ・ ")
 	lines := strings.Split(r.screen(), "\n")
 	found := false
 	for i, l := range lines {
 		if strings.Contains(l, "+ 足した段落の二行目。") {
 			found = true
-			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "✎ あなた (下書き)") {
+			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "あなた ・ ") {
 				t.Fatalf("the thread is not under line 10 on the diff:\n%s", r.screen())
 			}
 		}
@@ -87,13 +87,13 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	// And a thread put on the diff shows under its block in the preview.
 	r.key("p")
 	r.waitFor("プレビュー (head ")
-	r.waitFor("✎ あなた (下書き)")
+	r.waitFor("ここを直して  (1 件)") // (a talk with no comment: its first word, folded)
 	lines = strings.Split(r.screen(), "\n")
 	found = false
 	for i, l := range lines {
 		if strings.Contains(l, "足した段落の二行目。") {
 			found = true
-			if i+1 >= len(lines) || !strings.Contains(lines[i+1], "✎ あなた (下書き)") {
+			if i+1 >= len(lines) || !strings.Contains(lines[i+1], "ここを直して  (1 件)") {
 				t.Fatalf("the thread is not under its block in the preview:\n%s", r.screen())
 			}
 		}

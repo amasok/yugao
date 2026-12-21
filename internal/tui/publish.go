@@ -385,7 +385,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
 	}
 	// The same words approval show prints (readmodel.ApprovalOf).
-	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
+	notes := readmodel.PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)
 	if len(notes) > 0 {
 		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range notes {

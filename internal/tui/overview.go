@@ -105,6 +105,9 @@ func (m *Model) overviewKeysBody() string {
 			s += k(tKeyCopyPaste)
 		}
 		s += k(tKeyDiffComments)
+		if m.canWholeComment() {
+			s += k(tKeyWholeComment)
+		}
 		if m.opt.FastForward != nil {
 			s += k(tKeyFastForward)
 		}

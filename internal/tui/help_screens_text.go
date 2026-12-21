@@ -22,7 +22,10 @@ var (
 		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  p Markdown のプレビュー (.md のとき)\n"+
 		"            z カーソルのスレッド (差分の行ではその行のスレッド) を畳む / 開く  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
-		"            i 今の行について書く  a・e・x 会話の欄の提案を受け入れる・直す・捨てる  H・esc 送る前の確認に戻る (そこから来たとき)\n"+
+		"            r スレッドに書く (ローカルは agent との会話、GitHub は返事の下書き)  i スレッドの agent に質問 (送らない。ローカルは r と同じ)\n"+
+		"            a・e・x スレッドの案を受け入れる・直す・捨てる (案がなければ e は下書きを直す)  tab 案を替える  X 解決 / 開き直す\n"+
+		"            i 今の行について書く (会話の欄 A を出しているとき、スレッドの外)  a・e・x 欄の提案を受け入れる・直す・捨てる  m 整形 / 生\n"+
+		"            H・esc 送る前の確認に戻る (そこから来たとき)\n"+
 		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
 		" Diff       V range  c comment  C whole comment  enter thread / open folded file  esc drop range\n"+
@@ -30,7 +33,10 @@ var (
 			"            f file list (with no tree shown)  t file tree (narrower than 100)  p Markdown preview (on .md)\n"+
 			"            z fold/open the thread at the cursor (on a diff line: its thread)  Z fold/open all (folds if any is open)\n"+
 			"            R range (all / since last)  F a thread's fix diff (esc back)\n"+
-			"            i write on this line  a, e, x accept, edit, drop the pane's proposal  H, esc back to sending (from there)\n"+
+			"            r write on a thread (local: talk with the agent; GitHub: reply draft)  i ask the agent on it (not sent; local: as r)\n"+
+			"            a, e, x accept, edit, drop its proposal (none: e edits the draft)  tab switch proposal  X resolve / reopen\n"+
+			"            i write on this line (pane A shown, off threads)  a, e, x accept, edit, drop the pane's proposal  m drawn / raw\n"+
+			"            H, esc back to sending (from there)\n"+
 			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+
 			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
 
@@ -55,8 +61,10 @@ var (
 			"            F fast-forward (pull commits only on GitHub)\n"+
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
 
-	tThreadHelp = i18n.New(" スレッド   r 返信  e 下書きを直す  D 下書きを消す  x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント",
-		" Thread     r reply  e edit draft  D delete draft  x resolve/reopen  F fix commits' diff  m drawn / raw  n/p next/prev comment")
+	tThreadHelp = i18n.New(" スレッド   r 書く (自分の変更のスレッドは agent との会話。ほかは返信)  i 同じ (ほかの人の PR では agent に質問)  e 下書きを直す  D 下書きを消す\n"+
+		"            X・x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント",
+		" Thread     r write (your change: talk with the agent; else a reply)  i same (others' PRs: ask the agent)  e edit draft  D delete draft\n"+
+			"            X, x resolve/reopen  F fix diff  m drawn / raw  n/p next/prev comment")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
@@ -81,10 +89,10 @@ var (
 		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r reviewers (space add / remove)  + add\n"+
 			"            d the diff not reviewed  m body formatted / raw  esc cancel")
 
-	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  Q エージェントに質問 (ローカル)  D 消す\n"+
+	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i・Q agent に質問 (送らない)  D 消す\n"+
 		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ\n"+
 		"            F 修正の差分を全部  m 整形 / 生  o GitHub で開く",
-		" Responses  a put in / take out of the send  x resolve as well on sending (threads you started)  e edit (or write)  r reply  Q ask the agent (local)  D delete\n"+
+		" Responses  a put in / take out of the send  x resolve as well on sending (threads you started)  e edit (or write)  r reply  i, Q ask the agent (not sent)  D delete\n"+
 			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve  enter to the line in the diff\n"+
 			"            F all the fix diffs  m formatted / raw  o open on GitHub")
 

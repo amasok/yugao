@@ -67,7 +67,7 @@ func (tv *threadView) lines(m *Model, w, room int) []string {
 	if th == nil {
 		return []string{tThreadGone.In(m.lang)}
 	}
-	tv.sel = max(min(tv.sel, commentCount(*th)-1), 0)
+	tv.sel = max(min(tv.sel, len(threadFlow(m, *th))-1), 0)
 	out, spans := m.threadBody(*th, w, tv.sel)
 	tv.spans = spans
 	return scrolled(out, &tv.off, room)
@@ -100,6 +100,29 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 	l := m.lang
 	if th == nil {
 		return "" // (gone: q goes back, in ?)
+	}
+	if th.Talk != nil {
+		// A local thread of one's own change (design-screens.md 1.7 after review-layout's
+		// stage 3): r writes in its talk with the agent (its drafts of before shown with it).
+		x := tKeyResolveX
+		if th.State == "resolved" {
+			x = tKeyReopenX
+		}
+		if onlyDrafts(*th) && th.Talk.Says == 0 {
+			return hintJoin(l, tThKeyEditDraft, tThKeyDelDraft, tKeyTalk, tKeyRaw)
+		}
+		items := []i18n.Text{tKeyTalk}
+		if hasDraft(*th) {
+			items = append(items, tThKeyEditDraft, tThKeyDelDraft)
+		}
+		items = append(items, x)
+		if len(th.FixCommits) > 0 {
+			items = append(items, tKeyFixCommits)
+		}
+		if len(items) < hintMax-1 {
+			items = append(items, tKeyRaw)
+		}
+		return hintJoin(l, items...)
 	}
 	// design-screens.md 1.7: a thread of drafts only takes neither r nor x.
 	if onlyDrafts(*th) {
@@ -183,28 +206,41 @@ func fmtNum(n int) string {
 	return s
 }
 
-// threadLines are the thread screen's body: the code, then every comment whole in a frame
-// headed by its writer's mark from the author column (spec: 書き手の印は記録から描く) and
-// its time, none selected.
+// threadLines are the thread screen's body: the code, then the thread's whole flow (its
+// comments, the words said on it and its records, threadcard.go) in frames headed by the
+// writer's mark from the author column (spec: 書き手の印は記録から描く) and the time, none
+// selected.
 func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 	out, _ := m.threadBody(th, w, -1)
 	return out
 }
 
-// threadBody is threadLines with the sel-th comment framed as selected (-1: none), and
-// where each comment's lines are (#204: every comment whole, in a frame).
+// threadBody is threadLines with the sel-th element of the flow framed as selected (-1:
+// none), and where each element's lines are (#204: every comment whole, in a frame;
+// openspec/changes/review-layout design-thread.md 2.2: the flow is not cut here).
 func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {
 	if code := m.codeLines(th, w); len(code) > 0 {
 		out = append(out, code...)
 		out = append(out, rule("", w))
 	}
-	boxes, spans := m.boxLines(th, w-2, sel)
-	for i := range spans {
-		spans[i][0] += len(out)
-		spans[i][1] += len(out)
+	flow := threadFlow(m, th)
+	selID := ""
+	if sel >= 0 && sel < len(flow) {
+		selID = flow[sel].id
 	}
-	for _, l := range boxes {
-		out = append(out, " "+l)
+	at := make(map[string]int, len(flow))
+	for i, it := range flow {
+		at[it.id] = i
+	}
+	spans = make([][2]int, len(flow))
+	for _, l := range cardLines(m, th, flow, cardOpt{width: w - 2, sel: selID}) {
+		if i, ok := at[l.block]; ok {
+			if spans[i][1] == 0 {
+				spans[i][0] = len(out)
+			}
+			spans[i][1] = len(out) + 1
+		}
+		out = append(out, " "+l.text)
 	}
 	for _, fc := range th.FixCommits {
 		out = append(out, cut(" "+fixLine(m.lang, fc)+" ("+fc.Source+")", w-1))
@@ -294,7 +330,12 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 		return m.askThread(id)
 	case "F":
 		return m.showFixes(id, true)
-	case "r":
+	case "r", "i":
+		// A local thread of one's own change: its talk with the agent, i the same (design-local.md
+		// 3 章). Another (a line draft's of another person's pull request): r replies, i asks.
+		if th.Talk != nil || s == "i" {
+			return m.writeOn(*th, s == "i")
+		}
 		return m.openInput(inputState{kind: inReply, thread: id, title: tThReplyTitle.F(m.lang, short(id))})
 	case "e":
 		d := myDraft(*th)
@@ -322,21 +363,10 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 				}
 			})
 		})
-	case "x":
-		if onlyDrafts(*th) {
-			m.setStatus(tComNoDraftHere.In(m.lang))
-			return nil
-		}
-		if th.State == "resolved" {
-			return m.write(tThReopened.In(m.lang), func(ctx context.Context) error {
-				_, err := m.opt.Review.Reopen(ctx, me, id)
-				return err
-			}, nil)
-		}
-		return m.write(tThResolved.In(m.lang), func(ctx context.Context) error {
-			_, err := m.opt.Review.Resolve(ctx, me, id)
-			return err
-		}, nil)
+	case "x", "X":
+		// Resolved or opened again; X as on the diff (design-local.md 3 章: x never throws a
+		// proposal away here).
+		return m.resolveThread(*th)
 	}
 	return nil
 }
