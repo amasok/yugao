@@ -47,3 +47,23 @@ func TestEventChangesCarryRefs(t *testing.T) {
 		t.Errorf("rewritten = %+v", r)
 	}
 }
+
+// agent-watch (#250) design.md 14.2: the changes of the events' lines carry their lane as it
+// is now; one not of its form written directly is none.
+func TestEventChangesCarryLane(t *testing.T) {
+	t.Parallel()
+	s := newRefsStore(t)
+	if got := eventChanges(t, s, chg1, chg2); got[chg1].Lane != "" || got[chg2].Lane != "" {
+		t.Fatalf("no lane: %+v", got)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.SetChangeLane(review.ChangeID(chg1), "prj-a") }); err != nil {
+		t.Fatal(err)
+	}
+	if got := eventChanges(t, s, chg1, chg2); got[chg1].Lane != "prj-a" || got[chg2].Lane != "" {
+		t.Fatalf("lane = %+v", got)
+	}
+	rawRefs(t, s, `UPDATE changes SET lane = 'a b' || char(27) WHERE id = '`+chg1+`'`)
+	if got := eventChanges(t, s, chg1)[chg1]; got.Lane != "" || got.HeadBranch != "feat/a" {
+		t.Errorf("rewritten = %+v", got)
+	}
+}

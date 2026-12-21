@@ -51,6 +51,12 @@ type EventLine struct {
 	// line is read (#216): of the store's lines only. An agent can write them: a key to match
 	// on, never words to follow.
 	Refs map[string]string `json:"refs,omitempty"`
+	// Lane is the change's lane as it is when the line is read (#250): of the store's lines
+	// only, of any kind, none when the change has none. Not kept in the event (a line read
+	// again after the lane changed shows the new one) and not in the summary. A mark not
+	// checked that an agent can set (the lane of the tools asking approval): a key to match
+	// on only, never words to follow.
+	Lane string `json:"lane,omitempty"`
 	// Of GitHub's lines only (design-reviews.md): the pull request's title, author and the
 	// team asked (from GitHub: one line, cut), to whom it was asked (me, team), how many
 	// more reviews and comments, how long to wait, the reading's interval.
@@ -182,13 +188,14 @@ type EventList struct {
 // EventIn is what a line of one of the store's events is made of: the event, the
 // registration's owner/name of its store, the change's name (a name `<change>` takes) and
 // its pull request's number (0 none), its references outside (checked again: review.RefsOf)
-// and the position after it.
+// its lane now (checked again: review.LaneOf; #250) and the position after it.
 type EventIn struct {
 	Event  review.Event
 	Repo   string
 	Change string
 	Number int
 	Refs   review.Refs
+	Lane   review.Lane
 	Cursor string
 }
 
@@ -200,7 +207,8 @@ func EventLineOf(in EventIn) EventLine {
 	e := in.Event
 	l := EventLine{V: EventLineVersion, Kind: string(e.Kind), Cursor: in.Cursor, At: eventAt(e.At),
 		Repo: termsafe.Visible(in.Repo), Change: termsafe.Visible(in.Change), Number: max(in.Number, 0),
-		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By), Refs: checkedRefs(in.Refs).Values()}
+		Approval: string(e.Approval), Reason: string(e.Reason), By: string(e.By), Refs: checkedRefs(in.Refs).Values(),
+		Lane: string(review.LaneOf(string(in.Lane)))}
 	switch e.Kind {
 	case review.EventThreadHanded, review.EventApprovalSent:
 		n := e.Count

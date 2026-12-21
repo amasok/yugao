@@ -45,7 +45,8 @@ func laneNow(tx Tx, c *review.Change) error {
 // call's lane on the change (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.2): an agent's
 // lane replaces the change's; the user's is put only when the change has none (an agent's
 // lane is not changed by the user's screen). An empty lane changes nothing. The lane is
-// not in the event.
+// not kept in the event's row: a line reads the change's lane as it is now (#250,
+// store's EventChanges).
 func approvalQueued(tx Tx, by actor.Actor, lane review.Lane, now time.Time, id review.ChangeID, a review.EventApproval) error {
 	if lane != "" {
 		if !review.ValidLane(string(lane)) {

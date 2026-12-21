@@ -70,8 +70,8 @@
 
 ## 7. 出来事のレーン (#250、design.md 14 章。段 1 の後)
 
-- [ ] 7.1 `internal/store/events.go`: `EventChanges` の SELECT に `lane` (`review.LaneOf` を通す)。`internal/domain/review/event.go` の `EventChange.Lane`。`internal/app/events_write.go` のコメント「The lane is not in the event」を「行には持たず、読むときに引く」に直す
-- [ ] 7.2 `internal/readmodel` の出来事の行 (`EventLine`) に `lane` (`omitempty`) と注記 (照合の鍵だけに使う)。`internal/wire/events.go` が写す。`yugao events` と `list_events` は同じ型のまま
-- [ ] 7.3 文書: `docs/cli.md`・`docs/mcp.md` の出来事の行の欄 (照合の鍵としてだけ使う)、`docs/usecases.md` (hub がレーンで起こす例) と `docs/en/`
-- [ ] 7.4 テスト: design.md 14.3
+- [x] 7.1 `internal/store/events.go`: `EventChanges` の SELECT に `lane` (`review.LaneOf` を通す)。`internal/domain/review/event.go` の `EventChange.Lane`。`internal/app/events_write.go` のコメント「The lane is not in the event」を「行には持たず、読むときに引く」に直す
+- [x] 7.2 `internal/readmodel` の出来事の行 (`EventLine`) に `lane` (`omitempty`) と注記 (照合の鍵だけに使う)。`internal/wire/events.go` が写す。`yugao events` と `list_events` は同じ型のまま
+- [x] 7.3 文書: `docs/cli.md`・`docs/mcp.md` の出来事の行の欄 (照合の鍵としてだけ使う)、`docs/usecases.md` (hub がレーンで起こす例) と `docs/en/`
+- [x] 7.4 テスト: design.md 14.3
 - [ ] 7.5 archive (最後の段のあと、`.claude/agents/yugao-coder.md` の 6.)
