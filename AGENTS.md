@@ -14,7 +14,8 @@ GitHub の PR レビューを、エージェントとユーザーがまず「ロ
 
 ```sh
 gofmt -l ./cmd ./internal   # 何も出なければよい
-go build ./... && go vet ./... && go test -race ./...
+go build ./... && go vet ./...
+go test -race ./internal/<pkg>/ -run '<テスト名>'   # 変えた所だけ。全体は PR の CI で回す
 npm run -s spec:validate    # 仕様を変えたとき
 ```
 
@@ -51,4 +52,4 @@ npm run -s spec:validate    # 仕様を変えたとき
   - `issue`: GitHub Issue の作成テンプレートと重複確認手順
   - `mutation`: 一時 worktree での mutation テスト手順
 - 同時に動かすのは 2 本までを目安にし、3 名の編成 (実装・テスト・レビュー) は store・マイグレーション・GitHub への書き込み・セキュリティ・複数層の変更に限る。
-- 全パッケージの `go test -race ./...` は PR を出す直前の 1 回 (`scripts/land.sh pr`) に集約し、作業中は変更したパッケージだけを回す。
+- 全パッケージの `go test -race ./...` は手元で回さず PR の CI に任せる。作業中は変更したパッケージだけを回し、重い `internal/tui` と `internal/wire` は `-run` で絞る。
