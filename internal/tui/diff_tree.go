@@ -107,6 +107,19 @@ func threadRowText(r row, w int) string {
 // statusMarks are the marks of a thread's state as the user sees it (design-review.md 3.1):
 // ● a new reply, ! awaiting you, … awaiting the other, + fixed, ✓ resolved.
 func statusMarks(th readmodel.Thread) string {
+	if th.Talk != nil {
+		// A local thread of one's own change: the mark of its state of four, never ! (no
+		// turn of its own, design-local.md 6.1).
+		switch th.Talk.State {
+		case "resolved":
+			return "✓"
+		case "awaiting_agent":
+			return gl().Waiting
+		case "plan_waiting":
+			return gl().Agent
+		}
+		return gl().New
+	}
 	var b strings.Builder
 	for _, s := range th.Status {
 		switch s {
@@ -167,7 +180,7 @@ func threadHead(l i18n.Lang, th readmodel.Thread) string {
 	if s := statusMarks(th); s != "" {
 		state = s + " " + state
 	}
-	n := commentCount(th)
+	n := wordCount(th)
 	return strings.Join(append(parts, state, tCardCount.N(l, n, n)), tSep.In(l))
 }
 

@@ -57,7 +57,7 @@ func TestCan(t *testing.T) {
 		OpFastForward: true, OpPickReply: true, OpApproveRespond: true, OpApproveMerge: true, OpRegisterRepo: true,
 		OpApproveReview: true, OpApproveEdit: true, OpApproveLink: true, OpMarkHeadSeen: true,
 		OpAcceptProposal: true, OpDiscardProposal: true, OpRequest: true, OpCancelRequest: true,
-		OpExcludeGroupItem: true, OpDiscardGroup: true, OpReadConversation: true}
+		OpExcludeGroupItem: true, OpDiscardGroup: true, OpReadConversation: true, OpStartThread: true}
 	agentOnly := map[Op]bool{OpMarkAddressed: true, OpRequestReview: true, OpProposeReviewers: true,
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
 		OpGroupApprovals: true}

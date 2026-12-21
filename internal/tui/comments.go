@@ -183,6 +183,9 @@ func (c *commentsTab) entries(m *Model) []comEntry {
 
 // firstTime is when th's first comment was written.
 func firstTime(th readmodel.Thread) time.Time {
+	if f := firstSay(th); f != nil {
+		return f.CreatedAt // a thread made by a say (design-local.md 6.1)
+	}
 	if len(th.Comments) == 0 {
 		return time.Time{}
 	}
@@ -585,6 +588,8 @@ func threadWho(m *Model, th readmodel.Thread) string {
 		if r := roleWord(m.lang, th.Role); r != "" && r != who {
 			who += "(" + r + ")"
 		}
+	} else if f := firstSay(th); f != nil {
+		who = sayWriter(m.lang, *f) // a thread made by a say (design-local.md 6.1)
 	}
 	if last := lastWord(th); last != nil && len(th.Comments) > 1 {
 		who += " " + gl().RightArrow + " " + writerName(m.lang, *last)

@@ -67,11 +67,24 @@ type GHSide struct {
 	// thread's state as the viewer sees it is read from (ThreadStatus).
 	Mark     ThreadMark
 	PRAuthor string
+	// Talk is the thread's talk with the agent (Talk.Local: a local thread of one's own
+	// change, whose state is TalkStateOf's; openspec/changes/review-layout design-local.md 6 章).
+	Talk ThreadTalk
 }
 
-// StatusOf is thread th's state as side's viewer sees it.
+// StatusOf is thread th's state as side's viewer sees it: a local talk thread's from its
+// talk (TalkStateOf), the others' from their comments (ThreadStatus).
 func (s GHSide) StatusOf(th Thread, comments []Comment) Status {
-	return ThreadStatus(th, comments, s.Mark, s.Viewer, s.PRAuthor)
+	return StatusWithTalk(th, comments, s.Mark, s.Viewer, s.PRAuthor, s.Talk)
+}
+
+// StatusWithTalk is ThreadStatus, or for a local talk thread (talk.Local) its state worked
+// out from its talk: the one place both are chosen (the store's counts use it too).
+func StatusWithTalk(th Thread, comments []Comment, mark ThreadMark, viewer, prAuthor string, talk ThreadTalk) Status {
+	if talk.Local && !th.IsGitHub() {
+		return talkStatus(th, comments, mark, talk)
+	}
+	return ThreadStatus(th, comments, mark, viewer, prAuthor)
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }

@@ -139,7 +139,9 @@ func (q *Query) diffSubject(ctx context.Context, viewer actor.Actor, in DiffInpu
 		if err != nil {
 			return err
 		}
-		if !anyVisible(cms, viewer) || (want != "" && th.ChangeID != want) {
+		if ok, err := reaches(tx, th, ch, cms, viewer); err != nil {
+			return err
+		} else if !ok || (want != "" && th.ChangeID != want) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		c = ch

@@ -124,29 +124,43 @@ func (t *ReadTx) MessagesAfterRow(changeID review.ChangeID, row int64) ([]review
 	defer rows.Close()
 	var out []review.Message
 	for rows.Next() {
-		var m review.Message
-		var chg, author, kind, th, created, req string
-		if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created, &req); err != nil {
+		m, ok, err := scanMessage(rows)
+		if err != nil {
 			return nil, err
 		}
-		m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
-		if !review.ValidID(review.PrefixMessage, m.ID) || chg != string(changeID) || !review.ValidMessageKind(m.Kind) {
+		if !ok || m.ChangeID != changeID {
 			continue
 		}
-		m.ChangeID = changeID
-		if id, err := threadID(th); err == nil {
-			m.ThreadID = id
-		}
-		if review.ValidID(review.PrefixRequest, req) {
-			m.RequestID = req
-		}
-		if m.Path == "" {
-			m.Line = 0
-		}
-		m.CreatedAt = parseTime(created)
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// scanMessage reads a row of messageCols: false when it is of no message's form (its id,
+// change or kind does not read).
+func scanMessage(rows *sql.Rows) (review.Message, bool, error) {
+	var m review.Message
+	var chg, author, kind, th, created, req string
+	if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created, &req); err != nil {
+		return m, false, err
+	}
+	m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
+	cid, err := changeID(chg)
+	if err != nil || !review.ValidID(review.PrefixMessage, m.ID) || !review.ValidMessageKind(m.Kind) {
+		return m, false, nil
+	}
+	m.ChangeID = cid
+	if id, err := threadID(th); err == nil {
+		m.ThreadID = id
+	}
+	if review.ValidID(review.PrefixRequest, req) {
+		m.RequestID = req
+	}
+	if m.Path == "" {
+		m.Line = 0
+	}
+	m.CreatedAt = parseTime(created)
+	return m, true, nil
 }
 
 // ReadConversation moves where the user has read change changeID's conversation to upTo

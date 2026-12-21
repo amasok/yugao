@@ -136,14 +136,16 @@ func TestAttackStatusLocalDraftIsNoWord(t *testing.T) {
 		t.Fatalf("%s: no thread", by)
 		return nil
 	}
-	if got := status(pubUser); !slices.Contains(got, "unreplied") || slices.Contains(got, "waiting") {
+	// A local thread of one's own change has no turn of its own (no "unreplied",
+	// openspec/changes/review-layout design-local.md 6.1): the agent spoke last, so it is open.
+	if got := status(pubUser); slices.Contains(got, "unreplied") || slices.Contains(got, "waiting") {
 		t.Fatalf("the agent spoke last: %v", got)
 	}
 	if _, err := f.review.Reply(ctx, pubUser, string(th.ID), "直してください"); err != nil {
 		t.Fatal(err)
 	}
 	for _, by := range []actor.Actor{pubUser, pubAgent, pubMCP} {
-		if got := status(by); !slices.Contains(got, "unreplied") || slices.Contains(got, "waiting") {
+		if got := status(by); slices.Contains(got, "unreplied") || slices.Contains(got, "waiting") {
 			t.Errorf("%s: a draft counted as a word: %v", by, got)
 		}
 	}

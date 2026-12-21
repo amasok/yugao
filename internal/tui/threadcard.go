@@ -196,7 +196,7 @@ func waitingProposal(th readmodel.Thread) bool {
 // leaves, so that the state is not cut away.
 func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 	sep := tSep.In(l)
-	n := commentCount(th)
+	n := wordCount(th)
 	state := threadState(l, th)
 	if s := statusMarks(th); s != "" {
 		state = s + " " + state
@@ -211,6 +211,8 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 		writer := ""
 		if len(th.Comments) > 0 {
 			writer = cardWriter(l, th.Comments[0])
+		} else if f := firstSay(th); f != nil {
+			writer = sayWriter(l, *f)
 		}
 		// 12 cells at least: what the thread is about matters more than its state's words.
 		room := max(min(w-cellWidth(head)-cellWidth(rest)-cellWidth(sep)-cellWidth(tCardQuote.F(l, writer, "")), 30), 12)

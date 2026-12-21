@@ -42,7 +42,9 @@ func (q *Query) visibleThread(ctx context.Context, viewer actor.Actor, ref strin
 		if err != nil {
 			return err
 		}
-		if !anyVisible(cms, viewer) {
+		if ok, err := reaches(tx, th, c, cms, viewer); err != nil {
+			return err
+		} else if !ok {
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		return nil

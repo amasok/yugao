@@ -198,12 +198,16 @@ func (c *Comment) VisibleTo(viewer actor.Actor) bool {
 	return c.State == SentLocal || c.Author == viewer
 }
 
-// NeedsAgent reports whether the thread waits for the agent. A local thread: it is open
-// and its last sent comment is the user's. A GitHub thread: NeedsAgentGH with side.
-// comments are the thread's, oldest first.
+// NeedsAgent reports whether the thread waits for the agent. A local talk thread
+// (side.Talk.Local): its TalkStateOf is TalkAwaitingAgent (the says count, design-local.md
+// 6.2). Another local thread: it is open and its last sent comment is the user's. A GitHub
+// thread: NeedsAgentGH with side. comments are the thread's, oldest first.
 func NeedsAgent(t Thread, comments []Comment, side GHSide) bool {
 	if t.IsGitHub() {
 		return NeedsAgentGH(t, comments, side)
+	}
+	if side.Talk.Local {
+		return TalkStateOf(t, comments, side.Talk) == TalkAwaitingAgent
 	}
 	if t.State != ThreadOpen {
 		return false

@@ -345,6 +345,9 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 	for i, th := range ov.Threads {
 		if th.Status == nil {
 			th.Status, th.Role = fakeStatus(th)
+			if th.GitHub == nil && ov.Role != string(review.RoleTheirs) {
+				th.Status, th.Talk = fakeTalk(th, th.Status)
+			}
 			ov.Threads[i] = th
 		}
 		for _, s := range th.Status {
@@ -404,6 +407,26 @@ func fakeStatus(th readmodel.Thread) ([]string, string) {
 		}
 	}
 	return status, role
+}
+
+// fakeTalk is a fake local thread of one's own change as a talk (review.TalkStateOf, with
+// no says): resolved; awaiting the agent when its last comment sent is the user's; else
+// open. Its marks (status, as fakeStatus made them) lose the user's turn (!), which a talk
+// has not.
+func fakeTalk(th readmodel.Thread, status []string) ([]string, *readmodel.ThreadTalk) {
+	talk := &readmodel.ThreadTalk{State: string(review.TalkOpen)}
+	if th.State == string(review.ThreadResolved) {
+		talk.State = string(review.TalkResolved)
+	} else if last := lastWord(th); last != nil && last.AuthorKind == string(actor.KindUser) {
+		talk.State = string(review.TalkAwaitingAgent)
+	}
+	out := []string{}
+	for _, s := range status {
+		if s != string(review.StatusUnreplied) {
+			out = append(out, s)
+		}
+	}
+	return out, talk
 }
 
 // fakeComment is a comment by by as the store gives it back (readmodel.FromComment: the

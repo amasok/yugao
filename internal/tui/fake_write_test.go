@@ -52,7 +52,7 @@ func (q *fakeQuery) writes() *fakeReview { return &fakeReview{q: q} }
 // change is c as the domain has it (made from its overview on the first write).
 func (c *fakeChange) change() *review.Change {
 	if c.chg == nil {
-		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
+		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), Role: review.Role(c.ov.Role), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
 			State: review.State(c.ov.State), Title: string(c.ov.Title), Body: string(c.ov.Body), CreatedBy: actor.Actor(c.ov.CreatedBy),
 			UpdatedAt: c.ov.UpdatedAt, Refs: refsOfSummary(c.ov.ChangeSummary)}
@@ -73,7 +73,7 @@ func (c *fakeChange) current() readmodel.Overview {
 				cms[i].Seen = true
 			}
 		}
-		ov.Threads = append(ov.Threads, readmodel.FromThread(ft.th, cms, me, review.GHSide{}))
+		ov.Threads = append(ov.Threads, readmodel.FromThread(ft.th, cms, me, c.side(ft)))
 	}
 	if ch := c.chg; ch != nil {
 		ov.Turn, ov.Round, ov.ReviewedOID, ov.UpdatedAt = string(ch.Turn), ch.Round, ch.ReviewedOID, ch.UpdatedAt.UTC()
@@ -99,6 +99,12 @@ func (c *fakeChange) current() readmodel.Overview {
 		}
 	}
 	return ov
+}
+
+// side is what the rules of thread ft read besides it, as app's loadView gives it: on one's
+// own change a local thread is a talk (no says: the fake writes none).
+func (c *fakeChange) side(ft *fakeThread) review.GHSide {
+	return review.GHSide{Talk: review.ThreadTalk{Local: ft.th.IsTalkThread(*c.change())}}
 }
 
 // open is c's open round (nil: none).
@@ -345,7 +351,7 @@ func (w *fakeReview) HandOff(_ context.Context, by actor.Actor, ref string) (rou
 			for _, cm := range ft.cms {
 				work = work || cm.State == review.Draft && cm.Author.IsUser()
 			}
-			work = work || review.NeedsAgent(ft.th, ft.cms, review.GHSide{})
+			work = work || review.NeedsAgent(ft.th, ft.cms, c.side(ft))
 		}
 		next := *ch
 		now := time.Now()

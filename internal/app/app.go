@@ -155,6 +155,10 @@ type ReadTx interface {
 	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.1).
 	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
+	// ThreadTalks are the talks with the agent of the change's threads, by thread (the says,
+	// the open requests that name a thread, the fixes' times; Local is left to the caller,
+	// openspec/changes/review-layout design-local.md 6 章).
+	ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
 	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order

@@ -219,6 +219,18 @@ func stateWord(l i18n.Lang, th readmodel.Thread) string {
 	if onlyDrafts(th) || onlyGHDraft(th) {
 		return tStateDraft.In(l)
 	}
+	if th.Talk != nil {
+		// A local thread of one's own change: one of four, never the turn (design-local.md 6.1).
+		switch th.Talk.State {
+		case "resolved":
+			return tStateResolved.In(l)
+		case "awaiting_agent":
+			return tTalkAwaiting.In(l)
+		case "plan_waiting":
+			return tTalkPlan.In(l)
+		}
+		return tTalkOpen.In(l)
+	}
 	switch th.State {
 	case "open":
 		return tStateOpen.In(l)
@@ -320,6 +332,9 @@ func firstLine(th readmodel.Thread) string {
 		// A local thread made by a line draft of the review of another person's pull
 		// request has no comment: its draft is what it says (#81).
 		body = ghDraft(th).Body
+	case th.Talk != nil && th.Talk.First != nil:
+		// A thread made by a say (design-local.md 6.1): the user's first say.
+		body = th.Talk.First.Body
 	}
 	s, _, _ := strings.Cut(body.String(), "\n")
 	return s
