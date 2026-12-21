@@ -90,7 +90,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.key("Q")
 	r.waitFor("エージェントへの質問 (ローカル。GitHub には送りません)")
 	r.key("esc")
-	r.waitFor("a 送るに入れる / 外す")
+	r.waitFor("a 送るに入れる")
 	r.key("e")
 	r.waitFor("GitHub に送る返信 (承認するまで送りません)")
 	r.waitFor("┃ 3 にしました")

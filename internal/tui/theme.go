@@ -214,40 +214,6 @@ func keyStyled(keys string) string {
 	return out
 }
 
-// closeStyles is lines (a styled text wrapped) each with its styles closed at its end and
-// opened again at the next line's start: a line does not leave its style on for what the
-// terminal draws after it, and a key cut onto the next line keeps its style.
-func closeStyles(lines []string) []string {
-	carry := ""
-	for i, l := range lines {
-		open := carry
-		for rest := l; ; {
-			j := strings.Index(rest, "\x1b[")
-			if j < 0 {
-				break
-			}
-			seq, _, n, _ := ansi.DecodeSequence(rest[j:], 0, nil)
-			if n <= 0 {
-				break
-			}
-			if strings.HasSuffix(seq, "m") {
-				if seq == "\x1b[m" || seq == "\x1b[0m" {
-					open = ""
-				} else {
-					open += seq
-				}
-			}
-			rest = rest[j+n:]
-		}
-		l = carry + l
-		if open != "" {
-			l += "\x1b[m"
-		}
-		lines[i], carry = l, open
-	}
-	return lines
-}
-
 // styledKeys is a line of keys styled by keyStyled.
 type styledKeys struct {
 	t         *theme

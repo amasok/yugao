@@ -41,7 +41,7 @@ func TestThreadViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go:3-4 (RIGHT)") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); !strings.HasPrefix(got, "r 返信") || !strings.HasSuffix(got, "q 戻る") {
+	if got := sv.keys(m); got != "r 返信  x 解決  m 整形/生" { // (design-screens.md 1.7)
 		t.Errorf("keys = %q", got)
 	}
 	all := m.threadLines(*m.findThread(v.thread), 80)
@@ -79,7 +79,7 @@ func TestThreadViewLines(t *testing.T) {
 	if ls := gone.under(m, 80, 3); ls != nil {
 		t.Errorf("gone under = %q", ls)
 	}
-	if got := gone.keys(m); got != "q 戻る" {
+	if got := gone.keys(m); got != "" { // (q goes back: in ?)
 		t.Errorf("gone keys = %q", got)
 	}
 }
@@ -145,7 +145,7 @@ func TestResponseViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go:3 (RIGHT)") || !strings.Contains(got, "1/2") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); !strings.HasPrefix(got, "a 送るに入れる / 外す") || !strings.HasSuffix(got, "q 戻る") {
+	if got := sv.keys(m); got != "e 書く  r 返事  Q 質問  s 渡す  enter 差分へ" { // (no draft: design-screens.md 1.6)
 		t.Errorf("keys = %q", got)
 	}
 	ls := sv.lines(m, 80, 100)

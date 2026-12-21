@@ -43,10 +43,7 @@ var (
 	// The keys on the file tree (#205).
 	tTreeFocused  = i18n.New("▸ ファイル (%d)", "▸ Files (%d)")
 	tTreeNotShown = i18n.New("ファイルの木が出ていません (t で出す・f でファイル一覧)", "the file tree is not shown (t shows it, f lists the files)")
-	tTreeKeys     = i18n.New("ファイルの木  j/k 動く  enter そのファイルへ  l/esc 差分へ戻る  q 戻る",
-		"file tree  j/k move  enter show the file  l/esc back to the diff  q back")
-	tTreeKeyHint  = i18n.New("h/f ファイルの木", "h/f file tree")
-	tFilesKeyHint = i18n.New("f ファイル一覧", "f file list")
+	tKeyTreeBack  = i18n.New("l/esc 差分へ", "l/esc to the diff")
 
 	tRoleAuthor   = i18n.New("作成者", "author")
 	tRoleYou      = i18n.New("あなた", "you")

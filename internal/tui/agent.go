@@ -33,9 +33,10 @@ var (
 	tConvAccepted   = i18n.New("✓ 受け入れた", "✓ accepted")
 	tConvWhole      = i18n.New("レビュー全体のコメント", "the review's body")
 	tConvReply      = i18n.New("スレッドへの返事", "a reply to a thread")
-	tConvKeys       = i18n.New("i 書く  a 受け入れる  e 直す  x 捨てる  d 差分のその行へ  j/k 次・前の提案  ctrl+d/ctrl+u 会話をスクロール  q 戻る",
-		"i write  a accept  e edit  x throw away  d its line in the diff  j/k next/previous proposal  ctrl+d/ctrl+u scroll the conversation  q back")
-	tConvHelp = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
+	// The items of the keys' line (openspec key-hints design-screens.md 1.8).
+	tConvKeyWrite = i18n.New("i 書く", "i write")
+	tConvKeyLine  = i18n.New("d 差分のその行へ", "d its line in the diff")
+	tConvHelp     = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
 		"           j/k・]p/[p 次・前の提案  d 差分のその行へ  ctrl+d/ctrl+u・ctrl+f/ctrl+b 会話をスクロール (gg で最初へ、G で最後へ)",
 		" agent     i write (kept in the conversation; the agent reads it with list_messages)  a accept a proposal  e edit and accept  x throw it away (its text stays in the conversation)\n"+
 			"           j/k, ]p/[p next/previous proposal  d its line in the diff  ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the conversation (gg to the start, G to the end)")
@@ -165,7 +166,19 @@ func (t *agentTab) picked(m *Model) (readmodel.DraftItem, int, bool) {
 
 func (*agentTab) title(m *Model) string { return tConvTitle.In(m.lang) }
 
-func (*agentTab) keys(m *Model) string { return tConvKeys.In(m.lang) }
+// keys: design-screens.md 1.8, by the proposal picked.
+func (t *agentTab) keys(m *Model) string {
+	p, _, ok := t.picked(m)
+	var items []i18n.Text
+	if ok && p.Proposal == "waiting" {
+		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+	}
+	items = append(items, tConvKeyWrite)
+	if ok && p.Path != "" && p.Line > 0 {
+		items = append(items, tConvKeyLine)
+	}
+	return hintJoin(m.lang, items...)
+}
 
 func (*agentTab) help(m *Model) []string { return strings.Split(tConvHelp.In(m.lang), "\n") }
 
@@ -435,14 +448,8 @@ func (m *Model) openSay(in app.SayInput) tea.Cmd {
 	return m.openInput(inputState{kind: inSay, say: in, title: title, header: tConvSayHead.In(m.lang)})
 }
 
-// askKey is the A of the keys' line: the conversation.
+// askKey is the A of the key list (?): the conversation.
 func (m *Model) askKey() string { return tConvAskKey.In(m.lang) }
-
-// askThenBack ends keys (without them) with A, then q (tKeyBack): the keys are put
-// together in order, never found in the words shown.
-func (m *Model) askThenBack(keys string) string {
-	return keys + "  " + m.askKey() + "  " + tKeyBack.In(m.lang)
-}
 
 // askChange opens the agent tab of the open change (A on the overview, a thread, a response).
 func (m *Model) askChange() tea.Cmd {

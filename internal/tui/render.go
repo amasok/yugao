@@ -472,17 +472,25 @@ func (m *Model) topLines() int {
 	return 2
 }
 
-// keyLines are the keys wrapped to the width, as many as leave the body a line on a
-// small terminal.
+// keyLines is the keys' one line (fitKeys, openspec key-hints): at most six items, "?
+// all keys" last where ? opens the key list.
 func (m *Model) keyLines(keys string) []string {
-	h := max(m.height, 6)
-	// The keys styled before they are wrapped (#209): a key and its words keep their
-	// styles on whichever line they go.
-	lines := closeStyles(wrap(keyStyled(keys), " ", max(m.width, 20)))
-	if n := max(h-m.topLines()-3, 1); len(lines) > n {
-		lines = lines[:n]
+	return []string{" " + keyStyled(fitKeys(keys, max(m.width, 20), m.helpReachable(), m.lang))}
+}
+
+// helpReachable reports whether ? opens the key list now (key, tui.go): no dialog, entry
+// or picker is open and the screen on top is not taking the keys (K7).
+func (m *Model) helpReachable() bool {
+	if m.help || m.wk != nil || m.confirm != nil || m.input != nil || m.gh.pick != nil || m.others != nil {
+		return false
 	}
-	return lines
+	if len(m.stack) == 0 {
+		return true
+	}
+	if v, ok := m.top().(grabView); ok && v.grabbing() {
+		return false
+	}
+	return true
 }
 
 // frameRoom is how many body lines frame has room for with keys.
