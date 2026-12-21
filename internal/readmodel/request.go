@@ -156,7 +156,7 @@ func CrossRequestsOf(rs []review.CrossRequest) []CrossRequest {
 		}
 		out = append(out, CrossRequest{ID: id, ChangeID: ch, PR: prNumber(r.PRNumber),
 			Title: termsafe.VisibleText(r.Title).Clip(review.MaxCrossText),
-			Kind:  oneOf(r.Kind, false, string(review.RequestReply), string(review.RequestFix), string(review.RequestReview)),
+			Kind:  oneOf(r.Kind, false, string(review.RequestReply), string(review.RequestFix), string(review.RequestReview), string(review.RequestAsk)),
 			State: oneOf(r.State, false, string(review.RequestQueued), string(review.RequestTaken), string(review.RequestDone),
 				string(review.RequestFailed), string(review.RequestWithdrawn), string(review.RequestCanceled)),
 			Note:       termsafe.TextOf(r.Note).Clip(review.MaxCrossText),

@@ -150,19 +150,21 @@ func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time)
 }
 
 // dashAskBox is the preview's field of asking the agent (design-dashboard.md 4 章) of row
-// r of section 1 or 2, made of its counts.
+// r of section 1 or 2, made of its counts, or of section 3 (a change before its pull
+// request: in one line only).
 func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
 	l := c.lang
-	var body string
+	out := []string{" " + stHeader.Render(cut(tAskBoxTitle.In(l), w-1))}
 	switch {
 	case r.Kind == readmodel.DashOther || r.Kind == readmodel.DashTheirs:
-		body = tAskBoxReview.In(l)
+		out = append(out, " "+cut(tAskBoxReview.In(l), w-1))
 	case r.Section == readmodel.DashMine:
-		body = tAskBoxReply.F(l, r.States.Unreplied, r.States.New)
+		out = append(out, " "+cut(tAskBoxReply.F(l, r.States.Unreplied, r.States.New), w-1))
+	case r.Section == readmodel.DashLocal && r.Kind == readmodel.DashChange && r.Number <= 0:
 	default:
 		return nil
 	}
-	return []string{" " + stHeader.Render(cut(tAskBoxTitle.In(l), w-1)), " " + cut(body, w-1), ""}
+	return append(out, " "+cut(tAskBoxAsk.In(l), w-1), "")
 }
 
 // dashAsk is @ on row r: its change opened with the screen of asking the agent on top.
@@ -175,8 +177,12 @@ func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
 			return nil
 		}
 		r = under
-	case r.Kind == readmodel.DashPlanned || r.Number <= 0 || r.Closed ||
-		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashApprovals):
+	// A change before its pull request (yours, or one waiting to be published) takes a
+	// request in one line (design-ask.md 5.2); a planned branch has no change.
+	case r.Kind == readmodel.DashPlanned || r.Kind == readmodel.DashGroup || r.Closed ||
+		(r.Number <= 0 && !r.Imported()) ||
+		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashLocal &&
+			r.Section != readmodel.DashApprovals):
 		c.setStatus(tDashAskNotHere.In(c.lang))
 		return nil
 	case !r.Imported():

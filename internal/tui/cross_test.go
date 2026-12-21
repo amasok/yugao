@@ -263,13 +263,13 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (undoneMigration: 25, the
-// approvals whose revocations are settled, #237) added, so that one set to the version
-// before migrates again.
-const undoLastMigration = `DROP INDEX outbox_unsettled; ALTER TABLE outbox DROP COLUMN revoke_settled`
+// undoLastMigration takes out of a store what the last migration (undoneMigration: 26, ask
+// and the reads of the conversation, #243) added, so that one set to the version before
+// migrates again (the kinds' CHECK with ask is kept: 26 makes the tables again anyway).
+const undoLastMigration = `DROP TABLE message_reads`
 
 // undoneMigration is the migration undoLastMigration knows.
-const undoneMigration = 25
+const undoneMigration = 26
 
 // knowsLastMigration stops a test that makes an older store when a migration was added
 // since undoLastMigration was written (change-refs design.md 9.2): it would fail later

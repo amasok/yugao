@@ -29,13 +29,13 @@
 
 ## 3. マイグレーション 26 と一言で頼む `ask` (#243、design.md 6 章・design-ask.md 5 章)
 
-- [ ] 3.1 `internal/store/schema.go`: マイグレーション 26 (design.md 6 章。`ask` の CHECK と `message_reads`。`message_reads` を使うのは段 4)。`internal/store/migrate_26_test.go` (新)
-- [ ] 3.2 `internal/domain/review/request.go`: `RequestAsk`、`ValidRequestKind`、`NewRequest` (`ask` は PR の有無と役割 (自分の PR か他人の PR か) を見ない・スレッドを断る・空の一言を断る)、文 `ErrRequestAskNote`・`ErrRequestAskThreads`。`internal/domain/review/event.go` の `request_kind` の確かめに `ask`
-- [ ] 3.3 `internal/store/request.go`・`events.go`: 読むときの種類の確かめに `ask` (`ValidRequestKind` を使っていれば何もしない)
-- [ ] 3.4 `internal/tui/ask_agent.go`: `askable` (PR の前でも開ける)、`fill`・`view`・`press`・`step` に `a`、見出しの「PR の前」、`reqKindWord`、概要の箱の `@a`。`dash_approvals.go` の `dashAsk`・`dashAskBox` (PR の前の変更のある行)。PR の前の頼みごとの行は `#0` と出さず題で出す (`crossRequests` の `pr_number` が 0)
-- [ ] 3.5 `internal/mcpserver/text_tools.go`: `dWaitForRequest`・`dTakeRequest` の `kind` の並びに `ask`。`internal/cli/text_help_agent.go`
-- [ ] 3.6 文書: `docs/tui.md` (`@` の画面と `a`)・`docs/agents.md`・`docs/mcp.md` と `docs/en/`
-- [ ] 3.7 テスト: design-ask.md 5.4 と design.md 6 章のマイグレーション
+- [x] 3.1 `internal/store/schema.go`: マイグレーション 26 (design.md 6 章。`ask` の CHECK と `message_reads`。`message_reads` を使うのは段 4)。`internal/store/migrate_26_test.go` (新)
+- [x] 3.2 `internal/domain/review/request.go`: `RequestAsk`、`ValidRequestKind`、`NewRequest` (`ask` は PR の有無と役割 (自分の PR か他人の PR か) を見ない・スレッドを断る・空の一言を断る)、文 `ErrRequestAskNote`・`ErrRequestAskThreads`。`internal/domain/review/event.go` の `request_kind` の確かめに `ask`
+- [x] 3.3 `internal/store/request.go`・`events.go`: 読むときの種類の確かめに `ask` (`ValidRequestKind` を使っていれば何もしない)
+- [x] 3.4 `internal/tui/ask_agent.go`: `askable` (PR の前でも開ける)、`fill`・`view`・`press`・`step` に `a`、見出しの「PR の前」、`reqKindWord`、概要の箱の `@a`。`dash_approvals.go` の `dashAsk`・`dashAskBox` (PR の前の変更のある行)。PR の前の頼みごとの行は `#0` と出さず題で出す (`crossRequests` の `pr_number` が 0)
+- [x] 3.5 `internal/mcpserver/text_tools.go`: `dWaitForRequest`・`dTakeRequest` の `kind` の並びに `ask`。`internal/cli/text_help_agent.go`
+- [x] 3.6 文書: `docs/tui.md` (`@` の画面と `a`)・`docs/agents.md`・`docs/mcp.md` と `docs/en/`
+- [x] 3.7 テスト: design-ask.md 5.4 と design.md 6 章のマイグレーション
 
 ## 4. 未読と返事待ち (#246、design-status.md 11 章。段 3 と同じリリースに入れる)
 
