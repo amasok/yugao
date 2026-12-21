@@ -198,6 +198,12 @@ add_comment、reply、mark_addressed、request_review、wait_for_review、…)�
 形も同じです。agent:mcp:<クライアントの名前> として書きます。CLI と同じく、ユーザーが TUI
 で承認しないものは GitHub に何も送りません。
 
+道具は組に分かれ、既定で出すのは core・review・approval・request・conversation です。
+watch (list_events・get_status) と openspec (get_openspec) は、--tools default,watch のように
+足すか、config.toml の [mcp] tools に書きます (--tools があれば、それだけを使います)。
+--tools all ですべてを出します。出していない道具を呼ぶと、その組を足すよう案内して断ります。
+組は一覧を短くするためのもので、守りではありません。
+
 --tool-prefix P を付けると、どの道具とプロンプトの名前も P + 名前 (例: yugao_start_review)
 で出し、その名前で呼びます。説明・instructions・エラー・結果の案内の中の道具の名前も
 それに合わせます。P のない名前は、知らない道具として断ります。ゲートウェイがいくつかの
@@ -216,6 +222,12 @@ add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and re
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
 sends anything to GitHub without the user's approval in the TUI.
 
+The tools are in groups; core, review, approval, request and conversation are listed by
+default. Add watch (list_events, get_status) and openspec (get_openspec) as in --tools
+default,watch, or write them in [mcp] tools of config.toml (with --tools, only it is
+used). --tools all lists every tool. A tool not listed is refused when called, with the
+group to add. The groups only make the list short; they are no guard.
+
 With --tool-prefix P, every tool's and prompt's name is shown and called as P + name
 (e.g. yugao_start_review), and the tool names in descriptions, instructions, errors and
 results' guides follow; a name without P is refused as an unknown tool. Use it when a
@@ -225,6 +237,8 @@ client's per-tool permission rules (deny first) and hooks' matchers for the new 
 The author, the limits and the records keep the names without P.
 
 Register it with the agent's MCP client; it is not meant to be run by hand.`)
+	hMCPTools = i18n.New("出す道具の組か道具の名前 (既定: default = core,review,approval,request,conversation)。all ですべて。watch (list_events・get_status)・openspec (get_openspec) は既定で出ない。出していない道具は呼ぶと断られる。config.toml の [mcp] tools より勝つ",
+		"the groups or tools to list (default: default = core,review,approval,request,conversation). all lists every tool. watch (list_events, get_status) and openspec (get_openspec) are not listed by default. A tool not listed is refused when called. Wins over [mcp] tools in config.toml")
 	hMCPToolPrefix = i18n.New("どの道具とプロンプトの名前の前にも、これを付ける (a-z、0-9、_ の 16 字まで。例: yugao_)",
 		"put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
 

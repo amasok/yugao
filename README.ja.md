@@ -25,7 +25,7 @@ Claude Code などのエージェントに実装を任せると、PR を出し�
 | 届いたレビューに対応して merge する | PR の指摘を取り込み、渡すスレッドを選び、エージェントが下書きした返信を読んでから送る。CI と承認がそろったら merge | TUI・CLI `thread draft-reply`・MCP `draft_reply` / `sync_reviews` |
 | ほかの人の PR を読む | head をチェックアウトせずに取ってきて、行のコメントと本文を下書きし、承認・変更の依頼をまとめて送る | TUI `O`・MCP `start_review` の `pr` |
 | sandbox の中のエージェントと使う | Docker Sandboxes (sbx) の中のエージェントに、ホストの yugao を MCP gateway 越しに見せる。トークンは sandbox に入らず、承認にはホストだけが持つ鍵の署名を付ける | MCP |
-| いくつものリポジトリをまとめて見る | リポジトリでないフォルダで開くと、登録したリポジトリの変更と、レビューを頼まれた PR を 1 つの一覧に出す。状態は `status` でも読める | TUI・CLI `yugao status`・MCP `get_status` (そのリポジトリだけ) |
+| いくつものリポジトリをまとめて見る | リポジトリでないフォルダで開くと、登録したリポジトリの変更と、レビューを頼まれた PR を 1 つの一覧に出す。状態は `status` でも読める | TUI・CLI `yugao status`・MCP `get_status` (そのリポジトリだけ。組 watch を `--tools` で足したとき) |
 
 場面ごとの流れは [利用シーン](docs/usecases.md) にあります。
 

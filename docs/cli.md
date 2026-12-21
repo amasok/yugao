@@ -130,7 +130,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
 - 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
-- `--json` は MCP の `get_openspec` と同じ形です。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
+- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
 
 ## status (読むだけ)
 
@@ -167,7 +167,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 `yugao status [--json] --reviews` は、自分の変更の出力に、登録したリポジトリのほかの人の開いた PR と、まだ yugao にない自分の開いた PR を足します。ほかの人の PR は横断の画面の 3 段と同じく「あなたに依頼」「チームに依頼」「指定なし・見るだけ」の順で、それぞれ新しい順です。GitHub を読むだけで、GitHub にも store にも書きません。`--reviews` を付けないときは、今までどおり GitHub に問い合わせず、ファイルも書きません。自分の PR から始める口は作らず、TUI で `enter` (または `N`) から始めます。
 
 - 読む先は、横断の画面で GitHub の `owner/name` を登録したリポジトリだけです。リポジトリの外では全体の登録のうち `owner/name` があるもの (1 回で 100 リポジトリまで。超えた数は `reviews.more_repos` に出ます)、リポジトリの中 (bare の worktree を含む) では登録した `path` の共通ディレクトリと `os.SameFile` で一致する 1 項目があるときだけ読みます (2 項目が同じ共通ディレクトリなら読まず、`unavailable` です)。`.git/config` の remote や store の中身は、sandbox から書き換えられるので使いません。登録がなければ GitHub に問い合わせず `unavailable` です。
-- トークンは `gh auth token` を、`--reviews` で読むときだけ借ります。sandbox の中ではトークンも state のフォルダもないので `unavailable` になります。ホストで動くダッシュボード向けの口で、エージェントは MCP の `get_status` を使います。
+- トークンは `gh auth token` を、`--reviews` で読むときだけ借ります。sandbox の中ではトークンも state のフォルダもないので `unavailable` になります。ホストで動くダッシュボード向けの口で、エージェントは MCP の `get_status` を使います (既定では出ない組 watch にあり、`yugao mcp --tools default,watch` で出ます。[道具の組](mcp.md#道具の組---tools))。
 - 終了コードは `--reviews` なしと同じです (出せたら 0)。GitHub が読めないことは `reviews.state` で分かります。
 
 **間隔とポーリング**: GitHub に問い合わせるのは、同じ範囲 (全体の登録、またはリポジトリ) で 60 秒に 1 回までです。プロセスをまたいで守るため、最後に読んだ時刻と、組織のチームの読みを断られたときは入り口ごとの時刻 (24 時間は組織のチームを付けない) だけを `$XDG_STATE_HOME/yugao/others-read.json` (0600。PR・題・login・チームは書かない) に持ちます。60 秒以内にもう一度呼ぶと、GitHub に問い合わせずに `state: "wait"` と `retry_after_sec` を返します。GitHub の上限を受けたとき (休みは 1 分から倍に、15 分まで) と、GitHub の残りが 2 割を切ったときも `wait` です。加えて、エージェントの GitHub の読みの回数 (`$XDG_STATE_HOME/yugao/agent-sync.json`、1 時間 30 回) に、GraphQL の問い合わせ 1 回を 1 として数えます。読む前に要る回数 (viewer 1・10 リポジトリごとに 1・owner ごとに 1) を見積もってまとめて取り、残りに収まらないときは GitHub に問い合わせずに `wait` です。1 回の読みが 30 回を超えるときは、登録の後ろの owner から、その owner のリポジトリをまとめて読まず、その数を `reviews.more_repos` に足し、`reviews.notes` に owner ごとに出します (呼ぶたびに同じ owner が外れます)。これらのファイルが使えない (壊れている・大きすぎる・リポジトリの中にある・ロックが取れない) ときは、上限を守れないので読まずに `unavailable` です (壊れた `others-read.json` は次から直ります)。

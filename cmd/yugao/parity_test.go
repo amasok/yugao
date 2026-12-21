@@ -139,12 +139,14 @@ type reposOn struct{ mcpserver.RepoBook }
 
 func (reposOn) Enabled() bool { return true }
 
-// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty.
+// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty, with
+// --tools all: the table's MCP column is what all lists (openspec/changes/mcp-tool-groups
+// design.md 6 章; the default lists fewer, and every tool can be listed by the settings).
 func mcpTools(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := (&mcpserver.Server{Repos: reposOn{}}).New().Connect(ctx, st, nil)
+	ss, err := (&mcpserver.Server{Repos: reposOn{}, Tools: mcpserver.AllTools()}).New().Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

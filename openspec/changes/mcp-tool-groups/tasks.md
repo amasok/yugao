@@ -4,14 +4,14 @@
 
 ## 1. 組と設定 (design.md 1〜7 章)
 
-- [ ] 1.1 `internal/mcpserver/groups.go` (新): `toolGroups` (design.md 1.1 の表)・`groupOrder`・`DefaultGroups`・`ToolSet`・`ParseToolSet` (組・道具の名前・`all`・`default`、接頭辞つきと `retiredTools` の名前を断る)・`AllTools`・`Has` (nil はすべて)・`Names`・`GroupOf`。断る文の組 (design.md 2.4) は `internal/mcpserver/text.go`
-- [ ] 1.2 `internal/mcpserver/listed.go` (新): `refuseNotListed` (道具のエラー、文は `tToolNotListed`、`ToolPrefix.Text` を通す)・`retiredTools` (`open_approval_page` は段 2 で足す)。`server.go`: `Server.Tools`、`New` で `s.notListed` を作って `srv.RemoveTools` (`list_repos` は外さない、design.md 1.2)、middleware の順 `safeErrors` → `refuseNotListed` → `publicNames`。`toolnames.go`: `publicNames` が `retiredTools` の名前も中の名前に戻して通す、`names()` は登録する名前のまま、重なりの確かめと `textNames` には `names()` + `retiredTools` の並び (`allNames()`、新) を使う
-- [ ] 1.3 `internal/mcpserver/server.go` の `tInstructions` を `tInstrCommon`・`tInstrCore`・`tInstrReview`・`tInstrApproval`・`tInstrWatch` に分け、`instructions()` で出している組だけをつなぐ (design.md 5.1。文はこの段では今の行を振り分けるだけで、短くするのは段 3)。いつも出す段落に「出ていない道具は `yugao mcp --tools`」の 1 行
-- [ ] 1.4 `internal/settings/settings.go`: `MCPConfig.Tools []string` (`toml:"tools"`)。`internal/config` は確かめない
-- [ ] 1.5 `cmd/yugao/mcp.go`: `--tools` (`StringArray`)、`mcpToolSet` (フラグ > 設定 > 既定)、`ParseToolPrefix` の後・`openMCP` の前で断る、`prepareMCP` で `srv.Tools`、既定と違うときの標準エラーの 1 行 (`openMCP` の後)、`config.toml` を読めないときの 1 行 (D12)。`cmd/yugao/text_help.go` の `hMCP` と `hMCPTools`
-- [ ] 1.6 `cmd/yugao/parity_test.go`: `mcpTools` に `Tools: mcpserver.AllTools()`、コメント (`all` で照らす)。`TestDefaultTools` (design.md 6 章)
-- [ ] 1.7 文書: `docs/mcp.md` (組の表・`--tools`・`[mcp] tools`・`default`/`all`・断り方・守りではないこと・既定が変わったこと)・`docs/agents.md` (道具が見えないときは利用者に頼む)・`docs/usecases.md` (`get_status`・`list_events` と hub の例に `--tools default,watch` が要ること)・`docs/cli.md` (MCP の `get_openspec`・`get_status` に触れる所に組を添える)・`README.ja.md` の機能の表 (MCP `get_status`) と、英語版 (`docs/en/`・`README.md`)。`CLAUDE.md` の `internal/mcpserver` の行 (道具の数と組)
-- [ ] 1.8 テスト: design.md 9 章の 1〜3・5〜8
+- [x] 1.1 `internal/mcpserver/groups.go` (新): `toolGroups` (design.md 1.1 の表)・`groupOrder`・`DefaultGroups`・`ToolSet`・`ParseToolSet` (組・道具の名前・`all`・`default`、接頭辞つきと `retiredTools` の名前を断る)・`AllTools`・`Has` (nil はすべて)・`Names`・`GroupOf`。断る文の組 (design.md 2.4) は `internal/mcpserver/text.go`
+- [x] 1.2 `internal/mcpserver/listed.go` (新): `refuseNotListed` (道具のエラー、文は `tToolNotListed`、`ToolPrefix.Text` を通す)・`retiredTools` (`open_approval_page` は段 2 で足す)。`server.go`: `Server.Tools`、`New` で `s.notListed` を作って `srv.RemoveTools` (`list_repos` は外さない、design.md 1.2)、middleware の順 `safeErrors` → `refuseNotListed` → `publicNames`。`toolnames.go`: `publicNames` が `retiredTools` の名前も中の名前に戻して通す、`names()` は登録する名前のまま、重なりの確かめと `textNames` には `names()` + `retiredTools` の並び (`allNames()`、新) を使う
+- [x] 1.3 `internal/mcpserver/server.go` の `tInstructions` を `tInstrCommon`・`tInstrCore`・`tInstrReview`・`tInstrApproval`・`tInstrWatch` に分け、`instructions()` で出している組だけをつなぐ (design.md 5.1。文はこの段では今の行を振り分けるだけで、短くするのは段 3)。いつも出す段落に「出ていない道具は `yugao mcp --tools`」の 1 行
+- [x] 1.4 `internal/settings/settings.go`: `MCPConfig.Tools []string` (`toml:"tools"`)。`internal/config` は確かめない
+- [x] 1.5 `cmd/yugao/mcp.go`: `--tools` (`StringArray`)、`mcpToolSet` (フラグ > 設定 > 既定)、`ParseToolPrefix` の後・`openMCP` の前で断る、`prepareMCP` で `srv.Tools`、既定と違うときの標準エラーの 1 行 (`openMCP` の後)、`config.toml` を読めないときの 1 行 (D12)。`cmd/yugao/text_help.go` の `hMCP` と `hMCPTools`
+- [x] 1.6 `cmd/yugao/parity_test.go`: `mcpTools` に `Tools: mcpserver.AllTools()`、コメント (`all` で照らす)。`TestDefaultTools` (design.md 6 章)
+- [x] 1.7 文書: `docs/mcp.md` (組の表・`--tools`・`[mcp] tools`・`default`/`all`・断り方・守りではないこと・既定が変わったこと)・`docs/agents.md` (道具が見えないときは利用者に頼む)・`docs/usecases.md` (`get_status`・`list_events` と hub の例に `--tools default,watch` が要ること)・`docs/cli.md` (MCP の `get_openspec`・`get_status` に触れる所に組を添える)・`README.ja.md` の機能の表 (MCP `get_status`) と、英語版 (`docs/en/`・`README.md`)。`CLAUDE.md` の `internal/mcpserver` の行 (道具の数と組)
+- [x] 1.8 テスト: design.md 9 章の 1〜3・5〜8
 
 ## 2. `open_in_tui` の `web: true` (design-text.md 1 章)
 
