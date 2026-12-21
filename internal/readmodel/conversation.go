@@ -43,6 +43,9 @@ type Messages struct {
 	// More: there are more after the last one, left out to keep the answer small; read them
 	// with after = the last one's id.
 	More bool `json:"more,omitempty"`
+	// Hidden counts the messages left out for being on a thread the agent does not reach
+	// (openspec/changes/review-layout design-thread.md 2.1).
+	Hidden int `json:"hidden,omitempty"`
 	// Status is how a wait for the user ended (MessagesSaid or MessagesTimeout); none when
 	// the read did not wait (design-wait.md 2.3).
 	Status string `json:"status,omitempty"`

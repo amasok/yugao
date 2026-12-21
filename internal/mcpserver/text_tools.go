@@ -27,11 +27,11 @@ var (
 	dListThreads = i18n.New("変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。"+
 		"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。"+
 		"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。"+
-		"status はユーザーから見たスレッドの状態 (new: ユーザーが前に開いたあとに返事が来た、unreplied: ユーザーの返事待ち、waiting: 相手の返事待ち、fixed: あとのコミットが行を変えた (touched_oid)、resolved、others: ユーザーが関わっていない)。あなたに渡されたコメントだけから決める。role はスレッドを始めた人 (author・you・reviewer・bot・agent)。%s",
+		"status はユーザーから見たスレッドの状態 (new: ユーザーが前に開いたあとに返事が来た、unreplied: ユーザーの返事待ち、waiting: 相手の返事待ち、fixed: あとのコミットが行を変えた (touched_oid)、resolved、others: ユーザーが関わっていない)。あなたに渡されたコメントだけから決める。role はスレッドを始めた人 (author・you・reviewer・bot・agent)。messages はスレッドでの会話の数で、list_messages の thread で読む。%s",
 		"The change's threads (default: unresolved and addressed). needs_agent: true marks those waiting for you. The user's drafts are not shown. "+
 			"Threads with origin: github are copies of GitHub's reviews: only those the user handed over are shown, with the comments up to when they were handed over. reply_draft is the draft reply to GitHub (the user's too). "+
 			"reply_draft with state: posted and on_pending: true is an answer the user added to a pending review on GitHub (not submitted yet; answered). "+
-			"status is the thread's state as the user sees it (new: an answer came after the user last opened it, unreplied: waits for the user's answer, waiting: waits for the other side's answer, fixed: a later commit changed the line (touched_oid), resolved, others: the user is not involved), decided only from the comments handed to you. role is who started the thread (author, you, reviewer, bot, agent).%s")
+			"status is the thread's state as the user sees it (new: an answer came after the user last opened it, unreplied: waits for the user's answer, waiting: waits for the other side's answer, fixed: a later commit changed the line (touched_oid), resolved, others: the user is not involved), decided only from the comments handed to you. role is who started the thread (author, you, reviewer, bot, agent). messages counts what was said on the thread: read it with list_messages' thread.%s")
 	dGetDiff = i18n.New("変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: "+
 		"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット。ほかの人の PR の GitHub のスレッドでは、スレッドを立てたコミットから今の head までの、そのファイルだけの差分)。note があれば、頼んだ範囲の代わりに何を出したか。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。"+
 		"差分が変わったあとの cursor は断る。%s",
@@ -139,16 +139,16 @@ var (
 		"author_kind は user (ユーザー) か agent。kind は say (発言)・discarded (ユーザーが捨てた提案の文)・edited (ユーザーが直して受け入れた提案の、もとの文)・accepted・request。"+
 		"path・line があれば差分のその行を指した発言。会話は GitHub には送らない。"+
 		"wait_sec: after より後にユーザーが何か言うまで待つ (after を省くと今から)。status (said か timeout) と cursor (次の after に渡す) を返す。"+
-		"スレッドに結ばれた発言には thread が付き、thread 付きのユーザーの say はそのスレッドでの質問。%s",
+		"スレッドに結ばれた発言には thread が付き、thread 付きのユーザーの say はそのスレッドでの質問。あなたに渡されていないスレッドの発言は出さず、hidden に数だけ。%s",
 		"Read the conversation with the user (per change, in the order said). With after set to the id of the last message read, only what came after it. "+
 			"author_kind is user or agent. kind is say (a message), discarded (the text of a proposal the user discarded), edited (the original text of a proposal the user fixed and accepted), accepted or request. "+
 			"With path and line, the message points at that line of the diff. The conversation is never sent to GitHub. "+
 			"wait_sec: wait until the user says something after after (omitted: from now); returns status said or timeout and cursor (pass it as after next). "+
-			"Messages carry thread when tied to a thread; a user's say with thread is a question on it.%s")
+			"Messages carry thread when tied to a thread; a user's say with thread is a question on it. Messages on threads not handed to you are left out, counted in hidden.%s")
 	dPostMessage = i18n.New("ユーザーとの会話に発言する (GitHub には送らない)。path と line で差分の行を指せる (今の head の側の、差分の hunk の中の行だけ)。"+
-		"書き手はこのサーバー (agent:mcp:<クライアントの名前>) で、引数では選べない。1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消える。",
+		"書き手はこのサーバー (agent:mcp:<クライアントの名前>) で、引数では選べない。1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消える。thread でスレッドに答える。",
 		"Say something in the conversation with the user (never sent to GitHub). path and line point at a line of the diff (only on the current head's side, inside a hunk of the diff). "+
-			"The writer is this server (agent:mcp:<the client's name>), not chosen by an argument. A change's conversation keeps up to 2,000 messages; beyond that, the agents' oldest messages go first.")
+			"The writer is this server (agent:mcp:<the client's name>), not chosen by an argument. A change's conversation keeps up to 2,000 messages; beyond that, the agents' oldest messages go first. thread answers on a thread.")
 	dListDrafts = i18n.New("GitHub に送る前の下書きと、あなたたち agent の提案の状態を読む (proposal: waiting はユーザーの受け入れ待ち、accepted は受け入れ済みで書き換えられない、空はユーザーの下書き)。"+
 		"kind は thread_reply (GitHub のスレッドへの返信)・line (ほかの人の PR の行のコメント)・review_body (レビューの本文)・memo。"+
 		"ユーザーが渡したスレッドと会話・行の下書きだけを出し、ほかは hidden に数だけ。受け入れ・捨てるのはユーザーだけ。%s",

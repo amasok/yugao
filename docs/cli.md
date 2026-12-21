@@ -98,9 +98,9 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## agent (会話)
 
-`yugao agent messages [<change>] [--after <id>] [--wait <秒>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。長い会話は途中で切って `more` を付けるので、最後の id を `--after` に渡して続きを読みます。`--after start` は初めからです。会話は GitHub に送りません。
+`yugao agent messages [<change>] [--thread <id>] [--after <id>] [--wait <秒>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N | --thread <id>] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。`--thread` はスレッドの会話だけを読む・そのスレッドで答えます (`say` の `--thread` は `--path`・`--line` と一緒に使えず、スレッドの今の位置が入ります)。エージェントに渡されていないスレッドの発言は出さず、数 (`hidden`) だけを出します。渡されていないスレッドの `--thread` は、無いスレッドと同じ答えです。長い会話は途中で切って `more` を付けるので、最後の id を `--after` に渡して続きを読みます。`--after start` は初めからです。会話は GitHub に送りません。
 
-`--wait <秒>` (1〜600) は、`--after` より後にユーザーが何か言う (発言か `@` の頼みごと) まで待ちます (`--after` を省くと今から。MCP の `list_messages` の `wait_sec`)。エージェントの発言では返りません。返ると `status` (`said`) と `cursor` (次の `--after` に渡す id) を出し、時間切れは `agent wait` と同じ終了コード 3 で、`cursor` は進みません。
+`--wait <秒>` (1〜600) は、`--after` より後にユーザーが何か言う (発言か `@` の頼みごと) まで待ちます (`--after` を省くと今から。MCP の `list_messages` の `wait_sec`)。エージェントの発言では返りません。`--thread` と一緒なら、そのスレッドのユーザーの発言で返ります。返ると `status` (`said`) と `cursor` (次の `--after` に渡す id) を出し、時間切れは `agent wait` と同じ終了コード 3 で、`cursor` は進みません。
 
 - 発言は 64 KiB まで。`--path`・`--line` は差分の行を指すとき (今の head の側の、hunk の中の行だけ)。
 - 1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消えます (ユーザーの発言は消えません)。

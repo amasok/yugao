@@ -194,6 +194,9 @@ type ListMessagesInput struct {
 	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"change_any"`
 	After  string `json:"after,omitempty" jsonschema:"after"`
+	// Thread reads only what was said on that thread (openspec/changes/review-layout
+	// design-thread.md 5 章).
+	Thread string `json:"thread,omitempty" jsonschema:"list_thread"`
 	// WaitSec above 0 waits for the user's message (design-wait.md 2 章).
 	WaitSec *int `json:"wait_sec,omitempty" jsonschema:"wait_message"`
 }
@@ -206,6 +209,8 @@ type PostMessageInput struct {
 	Body   string `json:"body" jsonschema:"say_body"`
 	Path   string `json:"path,omitempty" jsonschema:"say_path"`
 	Line   int    `json:"line,omitempty" jsonschema:"say_line"`
+	// Thread says it on that thread (openspec/changes/review-layout design-thread.md 2.1).
+	Thread string `json:"thread,omitempty" jsonschema:"say_thread"`
 }
 
 // ListDraftsInput is list_drafts' input: the change.
@@ -561,26 +566,26 @@ func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessag
 		}
 		defer leave()
 	}
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, false)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
 	defer release()
 	if wait > 0 {
-		return f.Agent.Query.WaitMessages(ctx, by, in.Change, in.After, time.Duration(wait)*time.Second)
+		return f.Agent.Query.WaitThreadMessages(ctx, by, in.Change, in.Thread, in.After, time.Duration(wait)*time.Second)
 	}
-	return f.Agent.Query.Messages(ctx, by, in.Change, in.After)
+	return f.Agent.Query.ThreadMessages(ctx, by, in.Change, in.Thread, in.After)
 }
 
 // postMessage says something in the conversation, as the server's writer (by), never the
 // input's.
 func (s *Server) postMessage(ctx context.Context, by actor.Actor, in PostMessageInput) (readmodel.MessageResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, true)
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, true)
 	if err != nil {
 		return readmodel.MessageResult{}, err
 	}
 	defer release()
-	m, err := f.Agent.Review.Say(ctx, by, app.SayInput{Change: in.Change, Body: in.Body, Path: in.Path, Line: in.Line})
+	m, err := f.Agent.Review.Say(ctx, by, app.SayInput{Change: in.Change, Body: in.Body, Path: in.Path, Line: in.Line, Thread: in.Thread})
 	if err != nil {
 		return readmodel.MessageResult{}, err
 	}

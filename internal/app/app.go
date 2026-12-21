@@ -149,7 +149,7 @@ type ReadTx interface {
 	// for none; the id is the last of a writer shown says yes to), and the messages after a
 	// position (all for 0).
 	MessageRow(changeID review.ChangeID, id string) (int64, error)
-	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
+	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor, review.ThreadID) bool) (int64, string, error)
 	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
 	// ConversationMarks are the change's unread words of the agents, since when the user
 	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch

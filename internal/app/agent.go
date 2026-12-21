@@ -77,10 +77,11 @@ type AgentQuery interface {
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 	// Messages and Drafts read the conversation and the drafts (without what is not the
-	// agent's to see, converse.go).
-	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
-	// WaitMessages waits for the user's message (list_messages' wait_sec, design-wait.md 2 章).
-	WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error)
+	// agent's to see, converse.go); the messages of one thread with threadRef.
+	ThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string) (readmodel.Messages, error)
+	// WaitThreadMessages waits for the user's message (list_messages' wait_sec, design-wait.md
+	// 2 章), on thread threadRef when it is not "".
+	WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	// Requests, RequestTaken and WaitRequests read what the user asked (requests.go).
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)

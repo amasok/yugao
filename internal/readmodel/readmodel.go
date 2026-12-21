@@ -90,6 +90,10 @@ type Thread struct {
 	Role   string   `json:"role"`
 	// Touched is the newest commit that changed the thread's lines (fixed), "" for none.
 	Touched string `json:"touched_oid,omitempty"`
+	// Messages is how many times the user and the agents said something on the thread,
+	// none for 0: its talk is read with list_messages' thread (openspec/changes/review-layout
+	// design-local.md 4 章).
+	Messages int `json:"messages,omitempty"`
 	// Talk is a local thread's talk with the agent, on one's own change (nil for another
 	// thread; openspec/changes/review-layout design-local.md 6 章). The screens' only: the
 	// agent's way to it comes with the thread's messages (stage 4).

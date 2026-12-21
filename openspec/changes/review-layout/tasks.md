@@ -33,12 +33,12 @@
 
 段 3 の後に始め、段 3 と同じリリースに入れる。agent-watch は待たない。
 
-- [ ] 4.1 `internal/app/converse.go`: `Query.Messages` に `thread` の絞り (agent は `draftReachable` のスレッドだけ。ほかは `ErrThreadNotFound` と同じ)。`thread` が無いときも、agent には届かないスレッドの発言を出さず `hidden` に数える (`readmodel.Messages.Hidden`、新)。agent-watch の `WaitMessages` (実装済み) に `thread` を渡し、そのスレッドの人の発言だけで返す
-- [ ] 4.2 `internal/mcpserver/tools.go`: `PostMessageInput.Thread`・`ListMessagesInput.Thread`。`text_tools.go`・`text_schema.go` の説明 (1 文ずつ)、`server.go` の instructions に 3 行 (design-thread.md 2.6 の 2 行と design-local.md 4 章の 1 行)。`list_threads` のスレッドに `messages` (`readmodel.Thread.Messages`、会話だけのローカルのスレッドも出す)。`internal/mcpserver/testdata/*.golden.json` を作り直す
-- [ ] 4.3 `internal/cli/agent.go`: `agent say --thread`・`agent messages --thread`。`text_help_agent.go`
-- [ ] 4.4 `cmd/yugao/parity_test.go` の行。#240 の instructions と説明の上限のテスト (`budget_test.go`) が通ること
-- [ ] 4.5 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md` と英語版
-- [ ] 4.6 テスト: design-thread.md 8 章の段 4、design-local.md 9 章の段 4
+- [x] 4.1 `internal/app/converse.go`: `Query.Messages` に `thread` の絞り (agent は `draftReachable` のスレッドだけ。ほかは `ErrThreadNotFound` と同じ)。`thread` が無いときも、agent には届かないスレッドの発言を出さず `hidden` に数える (`readmodel.Messages.Hidden`、新)。agent-watch の `WaitMessages` (実装済み) に `thread` を渡し、そのスレッドの人の発言だけで返す
+- [x] 4.2 `internal/mcpserver/tools.go`: `PostMessageInput.Thread`・`ListMessagesInput.Thread`。`text_tools.go`・`text_schema.go` の説明 (1 文ずつ)、`server.go` の instructions に 3 行 (design-thread.md 2.6 の 2 行と design-local.md 4 章の 1 行)。`list_threads` のスレッドに `messages` (`readmodel.Thread.Messages`、会話だけのローカルのスレッドも出す)。`internal/mcpserver/testdata/*.golden.json` を作り直す
+- [x] 4.3 `internal/cli/agent.go`: `agent say --thread`・`agent messages --thread`。`text_help_agent.go`
+- [x] 4.4 `cmd/yugao/parity_test.go` の行。#240 の instructions と説明の上限のテスト (`budget_test.go`) が通ること
+- [x] 4.5 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md` と英語版
+- [x] 4.6 テスト: design-thread.md 8 章の段 4、design-local.md 9 章の段 4
 
 ## 5. agent タブをスレッドの一覧にする (#249、design-agent.md)
 

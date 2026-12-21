@@ -151,6 +151,11 @@ func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
 func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
 	out := readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
 	out.Reached = draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], anyAgent)
+	// The says on it, for the agent to read them with list_messages' thread (design-local.md
+	// 4 章): an agent counts them only on a thread whose messages it is shown.
+	if viewer.IsUser() || draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
+		out.Messages = v.talks[th.ID].Says()
+	}
 	return out
 }
 
