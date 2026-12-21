@@ -58,12 +58,16 @@ var (
 	tReplyDraft      = i18n.New("GitHub への返信の下書き", "draft reply to GitHub")
 	tReplyStacked    = i18n.New("GitHub の下書きのレビューに積んだ返信 (未提出)", "reply stacked on the pending GitHub review (not submitted)")
 	tReplyLost       = i18n.New("GitHub の下書きのレビューから消えた返信 (届いていない)", "reply gone from the pending GitHub review (not delivered)")
-	tThreadOrPlace   = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
-	tReplyDrafted    = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
-	tThreadMade      = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
-	tReplied         = i18n.New("返信しました: %s", "Replied: %s")
-	tDiffFixCommits  = i18n.New("# 修正コミット %s..%s", "# fix commits %s..%s")
-	tDiffBinary      = i18n.New("(バイナリ)", "(binary)")
+	// The thread's plan (openspec/changes/review-layout design-thread.md 4 章): its version,
+	// its writer and whether the user accepted it.
+	tPlanWaiting    = i18n.New("対応案 v%d (%s) [受け入れ待ち]", "plan v%d (%s) [waiting to be accepted]")
+	tPlanAccepted   = i18n.New("対応案 v%d (%s) [受け入れた]", "plan v%d (%s) [accepted]")
+	tThreadOrPlace  = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
+	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
+	tThreadMade     = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
+	tReplied        = i18n.New("返信しました: %s", "Replied: %s")
+	tDiffFixCommits = i18n.New("# 修正コミット %s..%s", "# fix commits %s..%s")
+	tDiffBinary     = i18n.New("(バイナリ)", "(binary)")
 
 	// review.go
 	tReviewerBoth     = i18n.New("--reviewer と --clear は一緒に使えません", "--reviewer and --clear cannot be used together")

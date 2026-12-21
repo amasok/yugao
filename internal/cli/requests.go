@@ -25,7 +25,7 @@ var (
 	tRequestThreads    = i18n.NewN("対象のスレッド %d", "%d thread", "%d threads")
 	tRequestTook       = i18n.New("受け取りました: %s", "took %s")
 	tRequestFinished   = i18n.New("終えました: %s (%s)", "finished %s (%s)")
-	tThreadsOmitted    = i18n.New("(スレッドは多すぎて省きました: yugao thread show で読みます)", "(threads left out: read them with yugao thread show)")
+	tThreadsOmitted    = i18n.New("(スレッドは多すぎて省きました: yugao thread list --state all で読みます)", "(threads left out: read them with yugao thread list --state all)")
 	tAgentSaid         = i18n.New("agent の申告:", "the agent says:")
 	tRequestReleasedBy = i18n.New("戻した: %s", "released by %s")
 	tMoreRequests      = i18n.New("ほかにもあります (省きました)", "there are more (left out)")

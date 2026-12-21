@@ -15,7 +15,8 @@ const maxDashRows = 200_000
 
 // dashCounts counts the threads of changes ids by their state as the user sees them
 // (review.ThreadStatus, openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3 章), with their
-// drafts and the agent's proposals (review.DashCount, design-dashboard.md 6 章), for the
+// drafts and the agent's proposals (review.DashCount, design-dashboard.md 6 章: reply
+// proposals and plans waiting, openspec/changes/review-layout design-thread.md 4 章), for the
 // cross-repo reading and the dashboard: of the store alone (no git, no GitHub), in one
 // query, reading only what the counts need, cut in the SQL (no bodies: only whether one
 // is empty). many: there are more than review.MaxDashThreads threads (or maxDashRows
@@ -42,7 +43,8 @@ SELECT `+txt("th.change_id", "64")+`, `+txt("c.role", "16")+`, `+txt("s.viewer_l
     AND (substr(CAST(g.written_by AS TEXT), 1, 5) = 'user:' OR ifnull(g.picked = 1, 0) = 1 OR g.accepted_at IS NOT NULL)),
   (SELECT count(*) FROM gh_replies g WHERE g.thread_id = th.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
     AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
-    AND g.accepted_at IS NULL),
+    AND g.accepted_at IS NULL)
+    + (SELECT count(*) FROM thread_plans p WHERE p.thread_id = th.id AND p.change_id = th.change_id AND p.state = 'waiting'),
   cm.rowid IS NOT NULL, `+txt("cm.id", "64")+`, `+txt("cm.author", "128")+`, `+txt("cm.origin", "16")+`,
   `+txt("cm.state", "16")+`, `+txt("cm.gh_kind", "32")+`, `+txt("cm.gh_review_state", "32")+`, `+txt("cm.gh_author_type", "32")+`,
   ifnull(cm.seen = 1, 0), `+txt("cm.imported_at", "64")+`, `+txt("cm.created_at", "64")+`, `+txt("cm.updated_at", "64")+`,

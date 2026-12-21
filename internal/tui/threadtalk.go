@@ -31,6 +31,8 @@ var (
 	tConvAskTitle  = i18n.New("スレッド %s について agent に質問 (送りません)", "ask the agent about thread %s (not sent)")
 	tThreadKeysOn  = i18n.New("スレッドの上で押します", "press it on a thread")
 	tThreadNoOther = i18n.New("替える案はありません", "no other proposal to switch to")
+	tThreadToPlan  = i18n.New("a/e/x → 対応案", "a/e/x → the plan")
+	tThreadToReply = i18n.New("a/e/x → 返信案", "a/e/x → the reply proposal")
 	// The keys' line of a thread in the diff after review-layout's stage 3 (openspec
 	// key-hints design-screens.md 1.4) and the thread screen's (1.7).
 	tKeyTalk      = i18n.New("r 書く", "r write")
@@ -38,6 +40,8 @@ var (
 	tKeyResolveX  = i18n.New("X 解決", "X resolve")
 	tKeyReopenX   = i18n.New("X 開き直す", "X reopen")
 	tKeyEditDraft = i18n.New("e 下書きを直す", "e edit draft")
+	// tab between a thread's reply proposal and its plan (design-thread.md 4 章).
+	tKeySwitchProp = i18n.New("tab 案を替える", "tab switch proposal")
 )
 
 // userDrafts is how many drafts of the user's th has (local comments not handed yet).
@@ -93,15 +97,85 @@ func (m *Model) openSayOn(th readmodel.Thread, show, ask bool) tea.Cmd {
 		title: title, header: tConvSayHead.In(m.lang)}))
 }
 
-// threadProposal is th's proposal by the agent (the reply proposal; plans come with stage
-// 6): waiting for the user, or accepted. false when it has none.
-func threadProposal(th readmodel.Thread) (readmodel.DraftItem, bool) {
-	r := th.Draft()
-	if r == nil || r.Proposal == "" {
+// threadProposals are th's proposals (openspec/changes/review-layout design-thread.md 4 章):
+// its reply proposal by the agent (waiting or accepted), then its plan (waiting, accepted,
+// or the user's own, accepted).
+func threadProposals(th readmodel.Thread) []readmodel.DraftItem {
+	var out []readmodel.DraftItem
+	if r := th.Draft(); r != nil && r.Proposal != "" {
+		out = append(out, readmodel.DraftItem{Thread: th.ID, ReplyID: r.ID, Kind: "thread_reply", Body: r.Body, WrittenBy: r.WrittenBy,
+			AuthorKind: r.AuthorKind, Proposal: r.Proposal, Picked: r.Picked, Memo: r.Memo, Version: r.Version})
+	}
+	if p := th.Plan; p != nil {
+		out = append(out, readmodel.DraftItem{Thread: th.ID, Kind: kindPlan, Body: p.Body, WrittenBy: p.WrittenBy,
+			AuthorKind: p.AuthorKind, Proposal: p.State, Version: p.Version, Request: p.Request})
+	}
+	return out
+}
+
+// kindPlan is DraftItem.Kind of a thread's plan.
+const kindPlan = "plan"
+
+// isPlan reports whether proposal p is a thread's plan (not a draft to GitHub).
+func isPlan(p readmodel.DraftItem) bool { return p.Kind == kindPlan }
+
+// pickOf is the proposal of ps (a thread's, as threadProposals orders them) that a, e and x
+// act on: the kind tab picked on the thread (Model.propPick) when it has one of it, else
+// the first waiting, else the first. false when ps is empty.
+func (m *Model) pickOf(thread string, ps []readmodel.DraftItem) (readmodel.DraftItem, bool) {
+	if len(ps) == 0 {
 		return readmodel.DraftItem{}, false
 	}
-	return readmodel.DraftItem{Thread: th.ID, ReplyID: r.ID, Kind: "thread_reply", Body: r.Body, WrittenBy: r.WrittenBy,
-		AuthorKind: r.AuthorKind, Proposal: r.Proposal, Picked: r.Picked, Memo: r.Memo, Version: r.Version}, true
+	if k, ok := m.propPick[thread]; ok {
+		for _, p := range ps {
+			if isPlan(p) == (k == kindPlan) {
+				return p, true
+			}
+		}
+	}
+	for _, p := range ps {
+		if p.Proposal == "waiting" {
+			return p, true
+		}
+	}
+	return ps[0], true
+}
+
+// threadProposal is the proposal of th a, e and x act on (pickOf). false when it has none.
+func (m *Model) threadProposal(th readmodel.Thread) (readmodel.DraftItem, bool) {
+	return m.pickOf(th.ID, threadProposals(th))
+}
+
+// switchProposal is tab on a thread with proposals ps: a, e and x go to the other one (its
+// reply proposal and its plan). Nothing to switch to with one or none.
+func (m *Model) switchProposal(thread string, ps []readmodel.DraftItem) {
+	cur, ok := m.pickOf(thread, ps)
+	if !ok || len(ps) < 2 {
+		m.setStatus(tThreadNoOther.In(m.lang))
+		return
+	}
+	if m.propPick == nil {
+		m.propPick = map[string]string{}
+	}
+	if isPlan(cur) {
+		m.propPick[thread] = "reply"
+		m.setStatus(tThreadToReply.In(m.lang))
+		return
+	}
+	m.propPick[thread] = kindPlan
+	m.setStatus(tThreadToPlan.In(m.lang))
+}
+
+// proposalWord is what proposal p is, with its version: "返信案 v2", "対応案 v1".
+func proposalWord(l i18n.Lang, p readmodel.DraftItem) string {
+	w := tAgentReplyProp.In(l)
+	if isPlan(p) {
+		w = tAgentPlanProp.In(l)
+	}
+	if p.Version > 0 {
+		w += " v" + itoa(p.Version)
+	}
+	return w
 }
 
 // threadKey takes the keys of the thread at the diff's cursor (design-diff.md 4 章): r, i,
@@ -120,13 +194,14 @@ func (m *Model) threadKey(th readmodel.Thread, s string) (tea.Cmd, bool) {
 	case "X":
 		return m.resolveThread(th), true
 	case "tab":
-		// One proposal at most before plans (stage 6): nothing to switch to.
-		m.setStatus(tThreadNoOther.In(l))
+		// Its reply proposal and its plan: a, e and x go to the other (design-thread.md 4 章).
+		m.switchProposal(th.ID, threadProposals(th))
 		return nil, true
 	case "a", "e", "x":
-		// a and e act on a proposal waiting to be accepted only: an accepted one is the
-		// user's draft now, which a puts in the send and e edits (design-local.md 3 章).
-		if p, ok := threadProposal(th); ok && (p.Proposal == "waiting" || s == "x") {
+		// a and e act on a proposal waiting to be accepted only: an accepted reply proposal
+		// is the user's draft now, which a puts in the send and e edits (design-local.md 3
+		// 章); x throws an accepted plan away too.
+		if p, ok := m.threadProposal(th); ok && (p.Proposal == "waiting" || s == "x") {
 			return m.actOnProposal(s, p), true
 		}
 		switch {
@@ -195,14 +270,22 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 	if local && th.State == "resolved" {
 		x = tKeyReopenX
 	}
-	if p, ok := threadProposal(th); ok && p.Proposal == "waiting" {
-		out = append(out, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+	ps := threadProposals(th)
+	if p, ok := m.pickOf(th.ID, ps); ok && (p.Proposal == "waiting" || isPlan(p)) {
+		if p.Proposal == "waiting" {
+			out = append(out, tKeyAccept, tKeyEditIt)
+		}
+		out = append(out, tKeyDropProposal)
+		if len(ps) > 1 {
+			out = append(out, tKeySwitchProp)
+		}
 		add(!local, tKeyAsk)
 		add(reply, write)
 		add(local, x)
 		return out
 	}
 	if !local && th.GitHub != nil && th.Draft() != nil {
+		add(len(ps) > 1, tKeySwitchProp) // (both accepted: tab, then x throws the plan away)
 		add(reply, tRespKeysPick, tKeyEditDraft, tKeyReplyIt)
 		out = append(out, tKeyAsk)
 		add(canResolve(th), x)

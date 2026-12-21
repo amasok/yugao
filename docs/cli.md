@@ -85,7 +85,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `yugao thread comment [<change>] [--path P --line N [--start-line M] [--side LEFT\|RIGHT]] (--body B \| --body-file F)` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る (GitHub には送らない) |
 | `yugao thread reply <thread> (--body B \| --body-file F)` | yugao の中のスレッドに返信する (GitHub には送らない。GitHub のスレッドへの返信は `draft-reply`) |
 | `yugao thread addressed <thread> [--commit <oid>]... [--body B \| --body-file F]` | 対応済みにする (修正コミットか説明のどちらかが要る。trailer `Yugao-Thread:` を書いたコミットは `review request` のときに結び付くので、`--commit` は要らない) |
-| `yugao thread draft-reply <thread> [--body B \| --body-file F] [--plan-file F]` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない。開いたスレッドは対応済みになる。`--plan-file` (`-` で標準入力、16 KiB まで) はスレッドの直し方の対応案 (受け入れ待ち) を置く (MCP の `draft_reply` の `plan`)。返信と対応案はどちらか一方でも両方でもよく、`--plan-file` だけならローカルのスレッドにも置ける。位置 (`--path` など) とは使えない |
+| `yugao thread draft-reply <thread> [--body B \| --body-file F] [--plan-file F]` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない。開いたスレッドは対応済みになる。`--plan-file` (`-` で標準入力、16 KiB まで) はスレッドの直し方の対応案 (受け入れ待ち) を置く (MCP の `draft_reply` の `plan`)。返信と対応案はどちらか一方でも両方でもよく、`--plan-file` だけならローカルのスレッドにも置ける。位置 (`--path` など) とは使えない。受け入れられた対応案は書き換えられない (ユーザーが捨てたあとは新しい対応案を置ける)。置いた対応案は `yugao thread list` の文の出力に版と状態つきで出る (`--json` は `plan`) |
 | `yugao thread draft-reply pr:<番号> --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR の差分の行に、レビューの行のコメントを下書きする。`pr:<番号>` (か変更の id) を渡す (省くと今のブランチの自分の変更になる)。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
 
 ## diff
@@ -122,7 +122,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## draft (下書きと提案)
 
-`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、`version` は案の版です。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread show --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、`version` は案の版です。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread list --state all --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
 
 ## openspec (読むだけ)
 

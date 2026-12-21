@@ -193,6 +193,16 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
 	}
+	if p := th.Plan; p != nil {
+		head := tPlanWaiting
+		if p.State == string(review.PlanAccepted) {
+			head = tPlanAccepted
+		}
+		fmt.Fprintf(w, "  ── %s\n", head.F(l, p.Version, p.WrittenBy))
+		for _, line := range strings.Split(strings.TrimRight(p.Body.String(), "\n"), "\n") {
+			fmt.Fprintf(w, "     %s\n", line)
+		}
+	}
 }
 
 func (c *commands) threadDraftReply() *cobra.Command {

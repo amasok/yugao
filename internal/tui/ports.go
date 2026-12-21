@@ -103,6 +103,9 @@ type Reads interface {
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
+	// ProposalVersions are the versions kept of a thread's proposals (the thread screen's,
+	// openspec/changes/review-layout design-thread.md 3 章).
+	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

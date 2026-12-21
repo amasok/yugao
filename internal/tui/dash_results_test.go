@@ -42,7 +42,8 @@ func (w *resWrites) Cancel(_ context.Context, by actor.Actor, id string) (review
 // hereResults is the TUI opened in api with its change c1 (#61, published, turn) having two
 // requests: B taken with a reply to th_b waiting, A done with a reply to th_a (bob's
 // comment) waiting and a line proposal thrown away; and a draft tied to no request.
-func hereResults(t *testing.T, w, h int, turn string) (*hereView, *resWrites) {
+// edit (if any) changes c1 before the dashboard reads it.
+func hereResults(t *testing.T, w, h int, turn string, edit ...func(*fakeChange)) (*hereView, *resWrites) {
 	t.Helper()
 	hv := newHere(t, true)
 	c := hv.c
@@ -66,6 +67,9 @@ func hereResults(t *testing.T, w, h int, turn string) (*hereView, *resWrites) {
 		{ID: "msg_1", Author: "agent:mcp:claude", AuthorKind: "agent", Kind: "discarded", Body: "捨てた文", Path: "a.go", Line: 9,
 			Thread: "th_d", Request: resReqA},
 		{ID: "msg_2", Author: "agent:mcp:claude", AuthorKind: "agent", Kind: "say", Body: "ほかの話", Thread: "th_c"},
+	}
+	for _, f := range edit {
+		f(ch)
 	}
 	hv.q.changes = append(hv.q.changes, ch)
 	wr := &resWrites{convWrites: &convWrites{}}

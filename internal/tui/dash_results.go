@@ -235,8 +235,14 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 			// The user's now: edited and so accepted.
 			st = "edited"
 		}
-		it := readmodel.DashResultItem{ID: d.Thread, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st}
-		if f, ok := first[d.Thread]; ok && d.Kind == "thread_reply" {
+		// A thread's plan has an id of its own: the thread may have a reply proposal too
+		// (design-agent.md 4 章).
+		rid := d.Thread
+		if isPlan(d) {
+			rid = "p" + d.Thread
+		}
+		it := readmodel.DashResultItem{ID: rid, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st}
+		if f, ok := first[d.Thread]; ok && (d.Kind == "thread_reply" || isPlan(d)) {
 			it.Author, it.Said = f.Author, f.Body
 		}
 		add(d.Request, it)
@@ -245,8 +251,12 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		if m.Kind != "discarded" || m.Request == "" {
 			continue
 		}
-		add(m.Request, readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
-			State: "discarded"})
+		it := readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
+			State: "discarded"}
+		if m.ProposalKind == kindPlan {
+			it.Kind = kindPlan // (a plan thrown away: told as one)
+		}
+		add(m.Request, it)
 	}
 	// A fix's commit yugao checked, while its worktree is there (thrown away, it goes).
 	rs, err := q.Requests(ctx, me, id)
@@ -358,7 +368,20 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		return nil
 	}
 	pm.reqFilter, t.agent.sel = r.Request.ID, it.Thread
-	p, _, ok := t.agent.picked(pm)
+	// The row's kind is the one acted on: a thread's reply proposal or its plan (never the
+	// reply's Discard for a plan, design-agent.md 4 章).
+	// Found here and not kept as the thread's pick (propPick): the preview has no tab to
+	// take a pick back with, and would stay on this kind once it is decided.
+	var p readmodel.DraftItem
+	ok = false
+	if es, at := t.agent.current(pm); at >= 0 {
+		for _, x := range es[at].props {
+			if isPlan(x) == (it.Kind == kindPlan) {
+				p, ok = x, true
+				break
+			}
+		}
+	}
 	if !ok || p.Thread != it.Thread || p.Body != it.Body {
 		// Not read so on the preview's screen yet (or gone since), or rewritten since the
 		// row was read: what the row shows is what is acted on, never another text.
@@ -673,6 +696,8 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 		what = tDashResReply.In(l)
 	case "review_body":
 		what = tDashResBody.In(l)
+	case kindPlan:
+		what = tAgentPlanProp.In(l)
 	}
 	var st string
 	switch it.State {

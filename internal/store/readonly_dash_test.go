@@ -29,6 +29,10 @@ func TestCrossSummaryDashCounts(t *testing.T) {
 		return `INSERT INTO comments (id, thread_id, author, state, body, round, created_at, updated_at) VALUES ('` + id + `','` + thread +
 			`','` + author + `','` + state + `','b',1,'` + ts + `','` + ts + `')`
 	}
+	plan := func(thread, chg, state string) string {
+		return `INSERT INTO thread_plans (thread_id, change_id, body, written_by, version, state, created_at, updated_at) VALUES ('` +
+			thread + `','` + chg + `','p','agent:cli',1,'` + state + `','` + ts + `','` + ts + `')`
+	}
 	thA, thB, thC, thD, thE := "th_01J0000000000000000000000A", "th_01J0000000000000000000000B", "th_01J0000000000000000000000C",
 		"th_01J0000000000000000000000D", "th_01J0000000000000000000000E"
 	thF := "th_01J0000000000000000000000F"
@@ -47,6 +51,9 @@ func TestCrossSummaryDashCounts(t *testing.T) {
 		comment("cm_01J0000000000000000000000F2", thF, "user:tui", "draft"),      // the user's, not handed off: a draft
 		comment("cm_01J0000000000000000000000F3", thF, "agent:cli", "draft"),     // the agent's: not the user's draft
 		comment("cm_01J0000000000000000000000F4", thF, "user:tui", "sent_local"), // handed off
+		// The plans (review-layout design-thread.md 4 章): one waiting is the agent's
+		// proposal, one accepted is neither.
+		plan(thF, chg2, "waiting"), plan(thA, chg1, "accepted"),
 	)
 	r, err := heldDeadline(t).openReadOnly(bg, foundAt(c))
 	if err != nil {
@@ -67,8 +74,8 @@ func TestCrossSummaryDashCounts(t *testing.T) {
 	if got[chg1] != [2]int64{2, 1} {
 		t.Errorf("published change: drafts, proposals = %v, want [2 1]", got[chg1])
 	}
-	if got[chg2] != [2]int64{1, 0} {
-		t.Errorf("local change: drafts, proposals = %v, want [1 0]", got[chg2])
+	if got[chg2] != [2]int64{1, 1} {
+		t.Errorf("local change: drafts, proposals = %v, want [1 1] (its plan waiting)", got[chg2])
 	}
 }
 

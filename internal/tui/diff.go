@@ -46,6 +46,9 @@ type row struct {
 	// again (openspec/changes/review-layout design-diff.md 5 章).
 	block string
 	nth   int
+	// picked is text with its heading marked as the proposal a, e and x act on: the first
+	// row of a proposal of a thread that has two ("" for the others).
+	picked string
 	// indent is how far a thread's heading is put in, numW the cells of a line's numbers
 	// (4, or 5 in a file of 10000 lines and more).
 	indent int
@@ -580,8 +583,23 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 		// Where it was made, before its frames (design-diff.md 2.6).
 		rows = append(rows, d.originRows(m, th, col, cardW)...)
 	}
-	for _, l := range cardLines(m, th, threadFlow(m, th), cardOpt{width: cardW, cut: true}) {
-		rows = append(rows, row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text})
+	// The proposal tab picked is marked when the rows are drawn (drawnRow), not here: the
+	// rows are not made again for it.
+	flow := flowOf(m, th)
+	picks := map[string]string{}
+	if m.pickedBlock(th) != "" {
+		for _, it := range flow {
+			if it.tail {
+				picks[it.id] = pad + m.pickedLine(it, cardW)
+			}
+		}
+	}
+	for _, l := range cardLines(m, th, flow, cardOpt{width: cardW, cut: true}) {
+		r := row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text}
+		if l.nth == 0 {
+			r.picked = picks[l.block]
+		}
+		rows = append(rows, r)
 	}
 	for _, fc := range th.FixCommits {
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
@@ -852,7 +870,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		r := d.rows[i]
+		r := d.drawnRow(m, i)
 		sel := d.anchor >= 0 && i >= lo && i <= hi
 		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
 			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
@@ -880,7 +898,7 @@ func (d *diffView) under(m *Model, w, room int) []string {
 	var out []string
 	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	for i := off; i < len(d.rows) && i < off+room; i++ {
-		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
+		out = append(out, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
 	}
 	return out
 }
@@ -905,10 +923,10 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 	}
 	from := max(end-top+1, 0)
 	for i := from; i <= end && i < len(d.rows); i++ {
-		above = append(above, renderRow(d.rows[i], i == d.cursor, false, w))
+		above = append(above, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
 	}
 	for i := end + 1; i < len(d.rows) && i <= end+n; i++ {
-		below = append(below, renderRow(d.rows[i], false, false, w))
+		below = append(below, renderRow(d.drawnRow(m, i), false, false, w))
 	}
 	return above, below
 }
@@ -917,6 +935,19 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 // diff opened from it (R6-2).
 func (d *diffView) sentRow(r row) bool {
 	return d.fromSend != nil && r.inThread() && d.fromSend.threads[r.thread]
+}
+
+// drawnRow is row i as it is drawn now: a proposal's heading marked when it is the one a, e
+// and x act on (tab moves the mark with no row made again).
+func (d *diffView) drawnRow(m *Model, i int) row {
+	r := d.rows[i]
+	if r.picked == "" {
+		return r
+	}
+	if th := m.findThread(r.thread); th != nil && m.pickedBlock(*th) == r.block {
+		r.text = r.picked
+	}
+	return r
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {

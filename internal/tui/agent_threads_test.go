@@ -78,11 +78,31 @@ func agentThreadsModel(t *testing.T) (*Model, *fakeChange, *convWrites) {
 		{Thread: "th_res", Kind: "thread_reply", Body: "良いです", AuthorKind: "agent", Proposal: "accepted"},
 		{Thread: "th_body", Kind: "review_body", Body: "全体として良い", AuthorKind: "agent", Proposal: "waiting"},
 	}
+	setStages(m, c)
 	m.stack[len(m.stack)-1] = m.newTabs(tabAgent)
 	navPump(m, m.loadConv())
 	navPump(m, m.loadGit(false))
 	m.width, m.height = 140, 40
 	return m, c, w
+}
+
+// restage reads the threads' states again, as the overview read again after a write has
+// them (fakeChange.stage).
+func restage(m *Model, c *fakeChange) {
+	for i := range m.ov.Threads {
+		m.ov.Threads[i].Stage = ""
+	}
+	setStages(m, c)
+}
+
+// setStages gives the threads of m's overview (made by the test, not read from the fake)
+// their state in the agent tab as app does (fakeChange.stage), when they have none.
+func setStages(m *Model, c *fakeChange) {
+	for i := range m.ov.Threads {
+		if m.ov.Threads[i].Stage == "" {
+			m.ov.Threads[i].Stage = c.stage(m.ov.Threads[i])
+		}
+	}
 }
 
 // entryIDs are the agent tab's rows by section: "plan:th_plan" and so on.
@@ -155,6 +175,7 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_o3", AuthorKind: "user", Author: "user:tui", Kind: "say", Thread: "th_open",
 		Body: "了解、もう一つ", CreatedAt: time.Now()})
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	if s := stageOf("th_open"); s != stageAwaiting {
 		t.Fatalf("written on, th_open is %d", s)
@@ -169,6 +190,7 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	}
 	c.drafts[0].Proposal = "accepted"
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	if s := stageOf("th_plan"); s != stageAwaiting {
 		t.Fatalf("accepted, th_plan is %d", s)
@@ -176,13 +198,20 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	if out := screenOf(m); !strings.Contains(out, "受け入れて たった今") {
 		t.Errorf("accepted: no words of it:\n%s", out)
 	}
-	// Edited and accepted (e): the agent's text is kept as a word by the agent, kind edited;
-	// the user's move all the same.
-	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_e1", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "edited", Thread: "th_open",
-		Body: "直す前の文", CreatedAt: time.Now().Add(time.Second)})
+	// Edited and accepted (e): the agent's text is kept as a word by the agent, kind edited,
+	// and its proposal accepted then; the user's move all the same, after the agent's say.
 	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_o4", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "say", Thread: "th_open",
 		Body: "答えます", CreatedAt: time.Now()})
+	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_e1", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "edited", Thread: "th_open",
+		Body: "直す前の文", CreatedAt: time.Now().Add(time.Second)})
+	for i := range m.ov.Threads {
+		if m.ov.Threads[i].ID == "th_open" {
+			m.ov.Threads[i].ReplyDraft = &readmodel.ReplyDraft{ID: "r_open", Body: "直した文", WrittenBy: "agent:mcp:claude", AuthorKind: "agent",
+				Proposal: "accepted", State: "draft", At: time.Now(), AcceptedAt: time.Now().Add(time.Second)}
+		}
+	}
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	if s := stageOf("th_open"); s != stageAwaiting {
 		t.Fatalf("edited and accepted, th_open is %d", s)
@@ -197,6 +226,7 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	}
 	c.drafts = c.drafts[2:]
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	if s := stageOf("th_old"); s != stageOpen {
 		t.Fatalf("thrown away, th_old is %d", s)
@@ -204,6 +234,7 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	// An open request on a thread: awaiting the agent.
 	c.reqs = []readmodel.Request{{ID: "req_1", Kind: "reply", State: "queued", Threads: []string{"th_old"}}}
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	if s := stageOf("th_old"); s != stageAwaiting {
 		t.Fatalf("requested, th_old is %d", s)
@@ -357,6 +388,7 @@ func TestAgentTabRequestFilter(t *testing.T) {
 	c.msgs[4].Request = "req_9" // th_open's answer
 	c.drafts[3].Request = "req_9"
 	m.ovGen++
+	restage(m, c)
 	navPump(m, m.loadConv())
 	m.reqFilter = "req_9"
 	if got := strings.Join(entryIDs(m), " "); got != "plan:th_body open:th_open whole:-" {

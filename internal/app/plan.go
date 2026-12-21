@@ -6,6 +6,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The threads' plans (openspec/changes/review-layout design-thread.md 4 章): how a thread is
@@ -169,6 +170,34 @@ func (r *Review) decidePlan(ctx context.Context, by actor.Actor, threadRef strin
 			return err
 		}
 		out = p
+		return nil
+	})
+	return out, err
+}
+
+// ProposalVersions are the versions kept of the proposals of the thread threadRef names
+// (its reply proposal's, then its plan's, each the oldest first), for the user's thread
+// screen (design-thread.md 3 章: the versions' texts are the user's only; an agent is told
+// their numbers alone). An agent asking is refused as the thread not found.
+func (q *Query) ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error) {
+	if !viewer.IsUser() {
+		return nil, inputErr("thread", ErrThreadNotFound)
+	}
+	var out []readmodel.ProposalVersion
+	err := q.store.View(ctx, func(tx ReadTx) error {
+		th, _, err := loadThread(tx, threadRef)
+		if err != nil {
+			return err
+		}
+		for _, k := range []review.ProposalKind{review.ProposalReply, review.ProposalPlan} {
+			vs, err := tx.ProposalVersions(th.ID, k)
+			if err != nil {
+				return err
+			}
+			for _, v := range vs {
+				out = append(out, readmodel.ProposalVersionOf(v))
+			}
+		}
 		return nil
 	})
 	return out, err

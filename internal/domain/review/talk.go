@@ -115,8 +115,9 @@ func talkStatus(th Thread, comments []Comment, mark ThreadMark, t ThreadTalk) St
 		s.Fixed, s.FixedSeen, s.TouchedOID = true, mark.TouchedSeen, mark.TouchedOID
 	}
 	if mark.SeenAt.IsZero() {
-		// Never opened: the agent's word after the user's last one is the new one.
-		userAt, agentAt := t.UserAt, t.AgentAt
+		// Never opened: the agent's word (or plan put) after the user's last one is the new
+		// one.
+		userAt, agentAt := later(t.UserAt, t.PlanAcceptedAt), later(t.AgentAt, t.PlanWaitingAt)
 		for _, c := range comments {
 			if c.State == Draft {
 				continue
@@ -135,9 +136,48 @@ func talkStatus(th Thread, comments []Comment, mark ThreadMark, t ThreadTalk) St
 				s.New = true
 			}
 		}
-		if t.AgentAt.After(mark.SeenAt) {
+		// A word said or a plan put or rewritten since it was opened.
+		if t.AgentAt.After(mark.SeenAt) || t.PlanWaitingAt.After(mark.SeenAt) {
 			s.New = true
 		}
 	}
 	return s
+}
+
+// later is the later of a and b.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// AgentStateOf is thread th's state in the agent tab (openspec/changes/review-layout
+// design-agent.md 1.2): TalkStateOf for every thread, a GitHub thread's and another
+// person's pull request's too, its reply proposal counted as its plan is (waiting: the
+// agent's move and a proposal waiting; accepted: the user's move). A GitHub thread's
+// comments are no moves (the replies to GitHub are not the talk).
+func AgentStateOf(th Thread, comments []Comment, side GHSide) TalkState {
+	t := side.Talk
+	if r := side.Reply; r != nil && r.State == ReplyDraft {
+		switch {
+		case r.ProposalState() == ProposalWaiting:
+			t.PlanWaitingAt = later(t.PlanWaitingAt, r.UpdatedAt)
+			if t.PlanWaitingAt.IsZero() {
+				t.PlanWaitingAt = time.Unix(0, 1) // (a time not read: still a proposal waiting)
+			}
+		case !r.AcceptedAt.IsZero():
+			// Accepted as it was or edited (the user's text now): the user's move.
+			t.PlanAcceptedAt = later(t.PlanAcceptedAt, r.AcceptedAt)
+		}
+	}
+	if th.IsGitHub() {
+		comments = nil // (resolved on GitHub: its state, SyncState)
+		if th.State == ThreadAddressed {
+			// Its last change is no agent's move: each sync writes it, and so do the user's
+			// hold and pick to resolve. The agent's moves are its words, proposals and fixes.
+			th.State = ThreadOpen
+		}
+	}
+	return TalkStateOf(th, comments, t)
 }

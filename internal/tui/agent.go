@@ -194,6 +194,11 @@ func (t *agentTab) keys(m *Model) string {
 	waiting := e.prop != nil && e.prop.Proposal == "waiting"
 	if waiting {
 		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+	} else if e.prop != nil && isPlan(*e.prop) {
+		items = append(items, tKeyDropProposal) // (an accepted plan: x throws it away)
+	}
+	if len(e.props) > 1 {
+		items = append(items, tKeySwitchProp)
 	}
 	if e.th == nil {
 		items = append(items, tConvKeyWrite)
@@ -346,6 +351,8 @@ func proposalWhere(m *Model, p readmodel.DraftItem) string {
 		return oneLine(p.Path) + ":" + itoa(p.Line)
 	case p.Kind == "review_body":
 		return tConvWhole.In(m.lang)
+	case isPlan(p):
+		return tAgentPlanProp.In(m.lang)
 	}
 	return tConvReply.In(m.lang)
 }
@@ -489,7 +496,7 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		}
 		return m.write(tConvAcceptedOK.In(m.lang), func(ctx context.Context) error {
 			// As it was read: a proposal rewritten since is refused (the screen reads it again).
-			if p.Kind == "plan" {
+			if isPlan(p) {
 				_, err := rv.AcceptPlan(ctx, me, p.Thread, p.Version)
 				return err
 			}
@@ -501,16 +508,17 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
-		return m.openInput(inputState{kind: inAcceptEdit, thread: p.Thread, initial: p.Body.String(), version: p.Version, plan: p.Kind == "plan",
+		return m.openInput(inputState{kind: inAcceptEdit, thread: p.Thread, initial: p.Body.String(), version: p.Version, plan: isPlan(p),
 			title: proposalWhere(m, p), header: tConvEditHead.In(m.lang)})
 	case "x":
-		if p.Proposal == "accepted" {
-			// (an accepted one is the user's draft now: D on its thread deletes it)
+		if p.Proposal == "accepted" && !isPlan(p) {
+			// (an accepted reply is the user's draft now: D on its thread deletes it; an
+			// accepted plan is thrown away as one waiting, so that the agent can put another)
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
 		return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-			if p.Kind == "plan" {
+			if isPlan(p) {
 				return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
 			}
 			return rv.Discard(ctx, me, p.Thread, p.Version)
