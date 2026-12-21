@@ -117,7 +117,11 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 	if len(th.FixCommits) > 0 {
 		items = append(items, tKeyFixCommits)
 	}
-	return hintJoin(l, append(items, tKeyRaw)...)
+	// Five keys and "? all keys" fill the line (design.md 2 章): m waits in ?.
+	if len(items) < hintMax-1 {
+		items = append(items, tKeyRaw)
+	}
+	return hintJoin(l, items...)
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.

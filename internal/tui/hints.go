@@ -34,8 +34,16 @@ func hintItems(keys string) []string {
 // items, "? all keys" the last when all, and items dropped from the right (before it)
 // until the line is no wider than w (20 at least) less 2 cells. When "? all keys" alone
 // does not fit, it is cut (design.md 2 章).
+//
+// An item of ? that keys carry (a screen's older words, "? help") is dropped: the line's
+// ? is "? all keys" alone, so it is never twice nor where ? does not open the list.
 func fitKeys(keys string, w int, all bool, l i18n.Lang) string {
-	items := hintItems(keys)
+	var items []string
+	for _, it := range hintItems(keys) {
+		if k, _, _ := strings.Cut(it, " "); k != "?" {
+			items = append(items, it)
+		}
+	}
 	n := hintMax
 	if all {
 		n--

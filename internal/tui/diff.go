@@ -689,6 +689,9 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	case d.rng.mode == app.RangeThread:
 		return []i18n.Text{tKeyFixBack, tKeyFiles}
 	case d.anchor >= 0:
+		if !m.canLineComment() {
+			return []i18n.Text{tKeyWiden, tKeyCancel}
+		}
 		return []i18n.Text{tKeyWiden, tKeyRangeComment, tKeyCancel}
 	case d.fromSend != nil:
 		return []i18n.Text{tKeySendComments, tKeyThread, tKeySendBack}
@@ -760,12 +763,21 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 }
 
 // canLineComment reports whether c may put a comment on a line of the open change (the
-// way c goes, key): an open change, or one's own published pull request's local memo.
+// way c goes, key): an open change, or one's own published pull request's local memo. A
+// draft for a pull request (theirs, or one's own published) takes the whole diff only, so
+// it is refused in a range (openLineDraft).
 func (m *Model) canLineComment() bool {
 	if m.ov == nil {
 		return false
 	}
-	return m.ov.State == "open" || (!isTheirs(m.ov.BoardItem) && m.ov.State == "published")
+	theirs := isTheirs(m.ov.BoardItem)
+	if !theirs && m.ov.State != "published" {
+		return m.ov.State == "open"
+	}
+	if theirs && m.ov.State != "open" {
+		return false
+	}
+	return !m.inRange()
 }
 
 // hintJoin is items in l as a keys' line (two spaces between).

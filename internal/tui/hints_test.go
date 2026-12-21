@@ -37,6 +37,8 @@ func TestFitKeys(t *testing.T) {
 		{"20", "aaaa 1  bbbb 2  cccc 3", 20, true, "aaaa 1  ? すべて"},
 		{"under 20 is 20", "aaaa 1  bbbb 2  cccc 3", 5, true, "aaaa 1  ? すべて"},
 		{"one item too wide, not all", strings.Repeat("x", 30), 20, false, ""},
+		{"the screen's own ?", "enter 開く  ? ヘルプ  q 終わる", 100, true, "enter 開く  q 終わる  ? すべて"},
+		{"the screen's own ?, not all", "enter 開く  ? ヘルプ", 100, false, "enter 開く"},
 	} {
 		if got := fitKeys(tc.keys, tc.w, tc.all, i18n.Ja); got != tc.want {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
@@ -243,7 +245,17 @@ func TestKeyHintsTable(t *testing.T) {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 				label := fmt.Sprintf("%s %dx%d %v", tc.name, sz[0], sz[1], l)
 				m := tc.make(t, l, sz[0], sz[1])
-				lines := m.keyLines(m.top().keys(m))
+				raw := m.top().keys(m)
+				// The screen hands over at most six items, five where "? all keys" joins
+				// them (design.md 2 章): fitKeys dropping more is a mistake to stop here.
+				most := hintMax
+				if m.helpReachable() {
+					most--
+				}
+				if n := len(hintItems(raw)); n > most {
+					t.Errorf("%s: %d items handed over, at most %d: %q", label, n, most, raw)
+				}
+				lines := m.keyLines(raw)
 				if len(lines) != 1 {
 					t.Fatalf("%s: %d lines", label, len(lines))
 				}

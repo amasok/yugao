@@ -5,6 +5,7 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -23,14 +24,17 @@ import (
 var keyRoots = []struct {
 	fn string
 	v  view
+	// own are keys of anywhereKeys that mean another thing on this screen (design.md 4
+	// 章): looked for in the screen's part only.
+	own []string
 }{
-	{"diffView.key", &diffView{}},
-	{"filesView.key", &filesView{}},
-	{"previewView.key", &previewView{}},
-	{"commentsTab.key", &commentsTab{}},
-	{"responseView.key", &responseView{}},
-	{"threadView.key", &threadView{}},
-	{"agentTab.key", &agentTab{}},
+	{"diffView.key", &diffView{}, []string{"H"}}, // H: back to sending
+	{"filesView.key", &filesView{}, nil},
+	{"previewView.key", &previewView{}, nil},
+	{"commentsTab.key", &commentsTab{}, nil},
+	{"responseView.key", &responseView{}, []string{"n"}}, // n: do not hand
+	{"threadView.key", &threadView{}, nil},
+	{"agentTab.key", &agentTab{}, nil},
 	// Stage 2 adds the other screens' (the list, the overview, the confirmation screens,
 	// the dashboard's pages, …).
 }
@@ -93,7 +97,8 @@ func TestKeysTakenAreInHelp(t *testing.T) {
 			if a, ok := keyAliases[k]; ok {
 				k = a
 			}
-			if !helpHasKey(m, root.v, k) && !(anywhereKeys[k] && helpListHasKey(m, root.v, k)) {
+			anywhere := anywhereKeys[k] && !slices.Contains(root.own, k)
+			if !helpHasKey(m, root.v, k) && !(anywhere && helpListHasKey(m, root.v, k)) {
 				missing = append(missing, k)
 			}
 		}
