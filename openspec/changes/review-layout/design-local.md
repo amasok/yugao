@@ -37,7 +37,7 @@ design.md・design-thread.md の続き。Q13〜Q18 は design.md 3.2。
 
 ## 4. agent の側 (段 4・6)
 
-- **届くか**: ローカルのスレッドは、見えるコメントがあるか、人の `say` が 1 つでもあれば agent に届く。届かないのは、人の下書きだけの今までのスレッドだけ。この判定を 1 つの関数 (`agentReaches`、新) にまとめ、今 `anyVisible` で確かめている agent の口すべてで使う: `draftReachable`・`Reply` (`internal/app/review.go`)・`MarkAddressed` (`addressed.go`)・`OriginCode` (`origincode.go`)・スレッドの差分 (`diff.go`)・`githubThread` (`reply.go`)。会話だけのスレッドにも agent が `reply`・`mark_addressed` できる。
+- **届くか**: ローカルのスレッドは、見えるコメントがあるか、人の `say` が 1 つでもあれば agent に届く。届かないのは、人の下書きだけの今までのスレッドだけ。この判定を 1 つの関数 (`agentReaches`、新) にまとめ、今 `anyVisible` で確かめている agent の口すべてで使う: `draftReachable`・`Reply` (`internal/app/review.go`)・`MarkAddressed` (`addressed.go`)・`OriginCode` (`origincode.go`)・スレッドの差分 (`diff.go`)・`githubThread` (`reply.go`)。読みの側の見えるかも同じ決まりにそろえる: `changeView.visible`・`Query.Thread`・`visibleToAnyAgent` (`internal/app/query.go`。今は `anyVisible || draftOnly` で、`draftOnly` は位置のあるスレッドだけ)。人には「見えるコメント・下書きだけ・人の `say`」のどれかがあれば見える。会話だけのスレッド (位置のない全体のスレッドも) が一覧・概要・`list_threads`・`thread show` に出て、agent が `reply`・`mark_addressed` できる。
 - **`list_threads`**: コメントが無く会話だけのローカルのスレッドも出す。スレッドに `messages` (そのスレッドの agent に見える発言の数、0 なら出さない) を足し、agent が `list_messages` の `thread` で読めばよいと分かるようにする。
 - **答える**: 答えは `post_message` の `thread`、直し方は `draft_reply` の `plan` (段 6。`body` は今と同じく断る)。`reply`・`mark_addressed` も今のまま使え、流れにはコメントと修正コミットとして出る。
 - **受け入れで起きる** (Q16): 人が対応案を `a`・`e` で受け入れると、会話に `accepted`・`edited` の記録 (`proposal_kind = plan`) が入る。`list_messages` の `wait_sec` が返る条件に「対応案を受け入れた記録」を足す (今は書き手がユーザーの `say`・`request` だけ。記録の書き手は案の書き手なので、種類と `proposal_kind` で見る)。捨てる (`x`) では起こさない (捨てた理由は人が `r` で書く。何も書かなければ「未解決」のまま)。段 6 で足す。
@@ -113,6 +113,6 @@ design.md・design-thread.md の続き。Q13〜Q18 は design.md 3.2。
 
 ## 9. テスト
 
-- 段 3: `c`・全体の `C`・PR のあとの自分の PR の新しい行の `c` でスレッドの行と初めの `say` が 1 つの Tx でできる・会話だけのスレッドに agent が `reply`・`mark_addressed`・`OriginCode` を使える・見出しと畳んだ行が初めの `say` から描かれ件数が合計・コメントのタブ・差分の木・ダッシュボードの数がローカルのスレッドで `TalkState` と同じ (`!` が出ない)・同じ時刻は返事待ち・頼みごとの対象は返事待ち・会話のあるスレッドは `DeleteDraft` で消えない・閉じた変更の `r` は断る・`c` (コメントの行は無い、上限で断ると何も残らない)・`r` が `say` (`thread_id`) になり番とラウンドが動かない・解決のスレッドに `r` で `open` に戻る・ローカルの `i` は `r` と同じ・確かめを聞かない・下書きのあるスレッドの `r` で入力欄の前に y/N (y で下書きが `sent_local`、N で入力欄を開かない)・今のコメントと下書きが流れに出る・`TalkState` の 4 つ (上の行が先・人の書き込みが案より後なら返事待ち・`x` は人の動きに数えない・頼みごとの対象は返事待ち)・`needs_agent` が会話の発言を数え `s` で渡る・見出しに番もラウンドも出ない・確認の画面の文。
+- 段 3: `c`・全体の `C`・PR のあとの自分の PR の新しい行の `c` でスレッドの行と初めの `say` が 1 つの Tx でできる・会話だけのスレッドに agent が `reply`・`mark_addressed`・`OriginCode` を使える・全体の `C` で立てたスレッドが TUI の概要と agent の `list_threads` に出る・見出しと畳んだ行が初めの `say` から描かれ件数が合計・コメントのタブ・差分の木・ダッシュボードの数がローカルのスレッドで `TalkState` と同じ (`!` が出ない)・同じ時刻は返事待ち・頼みごとの対象は返事待ち・会話のあるスレッドは `DeleteDraft` で消えない・閉じた変更の `r` は断る・`c` (コメントの行は無い、上限で断ると何も残らない)・`r` が `say` (`thread_id`) になり番とラウンドが動かない・解決のスレッドに `r` で `open` に戻る・ローカルの `i` は `r` と同じ・確かめを聞かない・下書きのあるスレッドの `r` で入力欄の前に y/N (y で下書きが `sent_local`、N で入力欄を開かない)・今のコメントと下書きが流れに出る・`TalkState` の 4 つ (上の行が先・人の書き込みが案より後なら返事待ち・`x` は人の動きに数えない・頼みごとの対象は返事待ち)・`needs_agent` が会話の発言を数え `s` で渡る・見出しに番もラウンドも出ない・確認の画面の文。
 - 段 4: 会話だけのローカルのスレッドが `list_threads` に `messages` 付きで出る・agent の `post_message` の `thread` が通る・下書きだけのスレッドは無いものと同じ答え・人の `say` で `list_messages` の待ちが返る。
 - 段 6: 対応案の `a`・`e` の記録で `list_messages` の待ちが返る・`x` では返らない・受け入れたあとの `TalkState` が返事待ち・修正を結ぶと未解決。
