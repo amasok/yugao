@@ -180,3 +180,34 @@ func TestMigration26ReadsAreTheLastMessage(t *testing.T) {
 		t.Error("a second read of a change")
 	}
 }
+
+// A created_at that message_reads' CHECK refuses (a .git rewritten by hand: empty, over 40
+// characters, not text) is skipped, not a rolled back migration that leaves the store
+// unopenable: a change with only such messages gets no read, and the others' max ignores it.
+func TestMigration26SkipsBadMessageTimes(t *testing.T) {
+	all := migrations
+	_, path := store25(t, false)
+	s, err := Open(ctx, path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Update(ctx, func(tx *Tx) error { return tx.InsertChange(sampleChange(chg3, "feat/c")) }); err != nil {
+		t.Fatal(err)
+	}
+	for i, at := range []string{`''`, `'` + strings.Repeat("z", 41) + `'`, `X'7A7A'`} {
+		id := []string{"msg_a", "msg_b", "msg_c"}[i]
+		chg := chg3
+		if i == 1 {
+			chg = chg1 // greater than chg1's real times: the max must not take it
+		}
+		if _, err := s.db.Exec(`INSERT INTO agent_messages (id, change_id, author, body, created_at) VALUES ('` + id + `','` + chg + `','user:tui','z',` + at + `)`); err != nil {
+			t.Skipf("agent_messages refuses created_at %s itself: %v", at, err)
+		}
+	}
+	s.Close()
+	s = migrate26(t, all, path)
+	want := "change_id=" + chg1 + "|read_at=2026-01-03T00:00:00.000000000Z|\nchange_id=" + chg2 + "|read_at=2026-01-01T00:00:00.000000000Z|\n"
+	if got := rowsDump(t, s, `SELECT * FROM message_reads ORDER BY change_id`); got != want {
+		t.Errorf("message_reads:\n%s\nwant\n%s", got, want)
+	}
+}
