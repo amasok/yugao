@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 出来事の行にレーンを出す
-yugao は、出来事を書くとき、その変更にレーン (`changes.lane`) があれば同じ Tx でそのレーンを `events` の行に持ち、`yugao events --jsonl` と `list_events` の行に `lane` として出さなければならない (MUST)。レーンを付ける操作と出来事が同じ Tx なら、付けたあとのレーンを持つ。あとで変更のレーンが変わっても、書いた行のレーンは変えない。読んだ値が形に合わなければ空として出し、`summary` には入れない。
+`yugao events --jsonl` と `list_events` の行は、その変更に読んだ時点でレーン (`changes.lane`) があれば `lane` として出さなければならない (MUST)。表 `events` は変えず、読むときに変更の今のレーンを引く (付け直すと前の行も新しい値で出る。`refs` と同じ)。形の違う値は出さず、`summary` には入れない。行のレーンは照合の鍵で、受け手は指示として読まない。
 根拠: Issue #250 (agent-watch の design.md 14 章、決めること Q12)
 
 #### Scenario: 頼みごとの行のレーン

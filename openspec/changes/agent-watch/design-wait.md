@@ -37,7 +37,7 @@ design.md の続き。章の番号は design.md と通しで振る。
 
 - `status`: `said` (ユーザーの発言が来た) か `timeout`。`wait_sec` が 0 のときは出さない。
 - `cursor`: 次の `after` に渡す id。返した最後の発言の id。何も返さないとき (`timeout`) は、使った `after` (省いたときは呼んだ時点の最後の発言、発言が 1 つも無ければ `start`)。会話が空のまま時間切れになっても、次に `after: "start"` で呼べば、その間に来た発言を取りこぼさない。
-- `messages[].thread`: 人がスレッドで書いた質問 (`review-layout`) なら、そのスレッドの id (今の `readmodel.Message` の欄のまま。無ければ出さない)。エージェントはそのスレッドの質問として答える (design.md 1.4)。
+- `messages[].thread`: 発言がスレッドに結ばれていれば、そのスレッドの id (今の `readmodel.Message` の欄のまま。無ければ出さない)。提案の記録や、review-layout の後はエージェントのスレッドでの答えにも付く。書き手が `user:*` で種類が `say` のものは、そのスレッドでの質問で、エージェントはそのスレッドの文脈で答える (design.md 1.4)。
 - `messages`: `after` より後の発言を今の `list_messages` と同じ決まりで (エージェントの発言も含む、`agent:ask` は出さない、384 KiB で `more`)。`timeout` のときは空 (エージェントの発言だけがあっても、`cursor` は進めない。次の呼び出しで一緒に返る)。
 
 CLI: `yugao agent messages [<change>] [--after <id>] --wait <秒>`。`--json` は上の形。文の出力は今の `messages` と同じで、時間切れは `agent wait` と同じ終了コード (`ExitTimeout`) と文。
