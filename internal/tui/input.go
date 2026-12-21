@@ -135,9 +135,20 @@ func (m *Model) openLineComment() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// canWholeComment reports whether C (a comment on the whole change) may be written: an open
+// change, or one's own published pull request not closed, where it is a talk with the agent
+// as any local thread of one's own change (openspec/changes/review-layout design-local.md
+// 2・3 章).
+func (m *Model) canWholeComment() bool {
+	if m.ov == nil {
+		return false
+	}
+	return m.ov.State == "open" || (!isTheirs(m.ov.BoardItem) && m.localWritable())
+}
+
 // openWholeComment opens the textarea for a comment on the whole change.
 func (m *Model) openWholeComment() tea.Cmd {
-	if m.ov == nil || m.ov.State != "open" {
+	if !m.canWholeComment() {
 		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}

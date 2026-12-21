@@ -76,12 +76,7 @@ func (c *fakeChange) current() readmodel.Overview {
 		}
 		side := c.side(ft)
 		th := readmodel.FromThread(ft.th, cms, me, side)
-		// The agents reach a local thread of one's own with a word sent or said (app's
-		// agentReaches).
-		th.Reached = side.Talk.UserSays > 0
-		for _, cm := range cms {
-			th.Reached = th.Reached || cm.State == review.SentLocal || cm.Author.IsAgent()
-		}
+		th.Reached = c.reaches(ft.th, cms, side.Talk)
 		ov.Threads = append(ov.Threads, th)
 	}
 	if ch := c.chg; ch != nil {
@@ -125,6 +120,25 @@ func (c *fakeChange) side(ft *fakeThread) review.GHSide {
 		}
 	}
 	return review.GHSide{Talk: t}
+}
+
+// reaches is app's draftReachable for any agent (agent:cli): whether the agents reach
+// thread th of c, with comments cms and talk. A comment sent (or the agent's own draft), a
+// GitHub one handed to it, or a local talk thread the user said a word on; on another
+// person's pull request, not its conversation nor a line draft's empty thread.
+func (c *fakeChange) reaches(th review.Thread, cms []review.Comment, talk review.ThreadTalk) bool {
+	ch := c.change()
+	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
+	if ch.IsTheirs() && (conv || !th.IsGitHub() && len(cms) == 0) {
+		return true
+	}
+	reach := talk.Local && !th.IsGitHub() && talk.UserSays > 0
+	handed := false
+	for i := range cms {
+		reach = reach || cms[i].VisibleTo(actor.AgentCLI)
+		handed = handed || cms[i].IsGitHub() && cms[i].AgentVisible
+	}
+	return reach && (!th.IsGitHub() || handed)
 }
 
 // open is c's open round (nil: none).
@@ -236,28 +250,59 @@ func (w *fakeReview) Say(_ context.Context, by actor.Actor, in app.SayInput) (m 
 		if err != nil {
 			return err
 		}
+		if err := review.ValidateCommentBody(in.Body); err != nil {
+			return &app.InputError{Field: "body", Err: err}
+		}
+		if in.Show && !by.IsUser() {
+			return actor.ErrUserOnly
+		}
 		ft := c.dom[i]
 		ch := c.change()
+		if ch.State == review.StateClosed {
+			return review.ErrChangeClosed
+		}
 		if ft.th.IsTalkThread(*ch) {
 			if err := ch.CheckLocal(""); err != nil {
 				return err
 			}
+			drafts := false
 			for j := range ft.cms {
-				if ft.cms[j].State == review.Draft {
-					if !in.Show {
-						return app.ErrThreadHasDrafts
-					}
+				drafts = drafts || ft.cms[j].State == review.Draft && ft.cms[j].Author.IsUser()
+			}
+			if drafts && !in.Show {
+				return app.ErrThreadHasDrafts
+			}
+			for j := range ft.cms {
+				if ft.cms[j].State == review.Draft && ft.cms[j].Author.IsUser() {
 					ft.cms[j].Send(ch.Round, time.Now())
 				}
 			}
 			ft.th.ReopenForUserReply(time.Now())
-		} else if !in.Show {
-			return app.ErrThreadNotShown
+		} else if by.IsUser() && !c.reaches(ft.th, ft.cms, c.side(ft).Talk) {
+			if !in.Show {
+				return app.ErrThreadNotShown
+			}
+			// Shown as app's showThread: the GitHub comments handed to the agent.
+			if ft.th.IsGitHub() {
+				for _, id := range review.HandedComments(ft.th, ft.cms, "") {
+					for j := range ft.cms {
+						if ft.cms[j].ID == id {
+							ft.cms[j].AgentVisible = true
+						}
+					}
+				}
+			}
+			if !c.reaches(ft.th, ft.cms, c.side(ft).Talk) {
+				return app.ErrThreadNotReachable
+			}
 		}
 		if m, err = review.NewMessage(fakeID("ms_"), ch.ID, by, review.MessageSay, in.Body, time.Now()); err != nil {
 			return &app.InputError{Field: "body", Err: err}
 		}
 		m.ThreadID = ft.th.ID
+		if p := ft.th.Current; p != nil && !ft.th.Outdated {
+			m.Path, m.Line = p.Path, p.Line
+		}
 		ft.says = append(ft.says, m)
 		c.msgs = append(c.msgs, readmodel.MessageOf(m))
 		return nil

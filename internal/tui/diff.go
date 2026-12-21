@@ -759,7 +759,7 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 		out = append(out, tKeyComment, tKeyRange)
 	}
 	out = append(out, tKeyThreads, files)
-	if len(rk) == 0 && m.ov != nil && m.ov.State == "open" {
+	if len(rk) == 0 && m.canWholeComment() {
 		// No last review: R is refused, so the comment on the whole takes its place.
 		return append(out, tKeyWholeComment)
 	}

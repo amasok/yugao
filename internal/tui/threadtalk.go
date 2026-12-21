@@ -124,7 +124,9 @@ func (m *Model) threadKey(th readmodel.Thread, s string) (tea.Cmd, bool) {
 		m.setStatus(tThreadNoOther.In(l))
 		return nil, true
 	case "a", "e", "x":
-		if p, ok := threadProposal(th); ok {
+		// a and e act on a proposal waiting to be accepted only: an accepted one is the
+		// user's draft now, which a puts in the send and e edits (design-local.md 3 章).
+		if p, ok := threadProposal(th); ok && (p.Proposal == "waiting" || s == "x") {
 			return m.actOnProposal(s, p), true
 		}
 		switch {
