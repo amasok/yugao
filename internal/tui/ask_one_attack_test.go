@@ -394,4 +394,8 @@ func TestDashRequestRowNoPRNumber(t *testing.T) {
 	if strings.Contains(s, "#0") {
 		t.Errorf("a request before the PR reads #0:\n%s", s)
 	}
+	// Its band names the change by its title in place of the number.
+	if !strings.Contains(s, "api Local only") {
+		t.Errorf("the band lacks the change's title:\n%s", s)
+	}
 }

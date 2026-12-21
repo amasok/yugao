@@ -719,7 +719,7 @@ INSERT INTO agent_requests_v2 (id, change_id, kind, note, threads, head_oid, sta
   result_oid, result_note, created_by, created_at, updated_at, accepted_oid, pushed_oid)
 SELECT id, change_id, kind, note, threads, head_oid, state, taken_by, taken_at, worktree,
   result_oid, result_note, created_by, created_at, updated_at, accepted_oid, pushed_oid
-FROM agent_requests;
+FROM agent_requests ORDER BY rowid;
 DROP TABLE agent_requests;
 ALTER TABLE agent_requests_v2 RENAME TO agent_requests;
 CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
