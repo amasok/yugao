@@ -14,9 +14,9 @@
 
 ## 2. outdated のスレッドの元の行と差分の外の行の中身 (#248、design-diff.md 2.5・2.6)
 
-- [ ] 2.1 `internal/app/origincode.go`: 今の `OriginCode` の読みを分け、差分の外の行を head の oid と今の path から読む `Query.HeadCode(ctx, viewer, thread)` (新、同じ確かめ: `HasCommit`・1 MiB・RIGHT だけ) を足す。`internal/tui/ports.go` の Query の interface に足す
-- [ ] 2.2 `internal/tui/diff.go`: outdated を開いたときに `OriginCode`、差分の外の帯で `HeadCode` を goroutine で読み、スレッドの id と `ovGen` で覚える (`build` の鍵に読みの世代)。読み中・読めないときの文 (`text_read.go`)
-- [ ] 2.3 テスト: outdated の元の行が `OriginCode` と同じ (RIGHT・LEFT・名前の変わったファイル)・読めないとき・差分の外の head の行・LEFT の差分の外は帯だけ。TUI の描画
+- [x] 2.1 `internal/app/origincode.go`: 今の `OriginCode` の読みを分け、差分の外の行を head の oid と今の path から読む `Query.HeadCode(ctx, viewer, thread)` (新、同じ確かめ: `HasCommit`・1 MiB・RIGHT だけ) を足す。`internal/tui/ports.go` の Query の interface に足す
+- [x] 2.2 `internal/tui/diff.go`: outdated を開いたときに `OriginCode`、差分の外の帯で `HeadCode` を goroutine で読み、スレッドの id と `ovGen` で覚える (`build` の鍵に読みの世代)。読み中・読めないときの文 (`text_read.go`)
+- [x] 2.3 テスト: outdated の元の行が `OriginCode` と同じ (RIGHT・LEFT・名前の変わったファイル)・読めないとき・差分の外の head の行・LEFT の差分の外は帯だけ。TUI の描画
 
 ## 3. その場の操作とスレッドの会話 (#248、design-diff.md 4 章・design-thread.md 2 章)
 

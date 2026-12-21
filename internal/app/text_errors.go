@@ -48,6 +48,10 @@ var (
 	tOriginTooLarge = i18n.New("ファイルが大きすぎるので抜き出しません", "the file is too large to take lines from")
 	tOriginNoFile   = i18n.New("元のコミットからファイルを読めませんでした", "could not read the file from the original commit")
 	tOriginNoLine   = i18n.New("元のコミットにこの位置の行がありません", "the original commit has no line at this place")
+	tOriginBinary   = i18n.New("バイナリのファイルなので抜き出しません", "the file is binary; no lines are taken from it")
+	tHeadNoCommit   = i18n.New("head のコミットが手元にありません", "the head commit is not here")
+	tHeadNoFile     = i18n.New("head からファイルを読めませんでした", "could not read the file from the head")
+	tHeadNoLine     = i18n.New("今の head にこの位置の行がありません", "the head has no line at this place")
 
 	// webactor.go, webapprove.go, webregister.go
 	tWebApproveNeedsProof  = i18n.New("ブラウザの承認は本人確認を通してだけできます", "the browser approves only through the passkey check")
