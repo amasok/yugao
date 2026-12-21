@@ -14,9 +14,7 @@ var (
 	tTUINoTerminal = i18n.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います",
 		"open the TUI in a terminal; agents use yugao review, yugao thread and yugao diff (or yugao mcp)")
 	tEditorNotFound = i18n.New("エディター (%s) が見つかりません", "the editor (%s) is not found")
-	tWebNotRunning  = i18n.New("yugao web が動いていません。利用者に yugao web を起動してもらってください",
-		"yugao web is not running; ask the user to start yugao web")
-	tWebDisabled = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください",
+	tWebDisabled    = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください",
 		"approval in the browser is off; write [web_approval] enabled = true in config.toml")
 	tWebDisabledWhy = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください (%s)",
 		"approval in the browser is off; write [web_approval] enabled = true in config.toml (%s)")

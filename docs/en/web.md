@@ -156,7 +156,7 @@ held: another yugao web has that repository open; open it in that yugao web's pa
 - It talks to `yugao web` over `$XDG_RUNTIME_DIR/yugao/web.sock` and `$XDG_STATE_HOME/yugao/run/web.sock` (in a 0700 folder of the user's own, 0600, the peer's uid checked). At most 10 requests a minute (callers of the same user cannot be told apart, so they are counted together). Making a token does not count as using the server for its 15 minutes, but it does not stop within 90 seconds of one.
 - When the running `yugao web` was started with other settings folders (a different `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME` or `HOME`), it is not used: the request is refused with `other_home` (exit code 2). Stop that web (ctrl+c where it runs in the foreground, or stop the process of `yugao web --serve` started in the background; it stops after 15 minutes unused) and try again.
 - Not available on Windows (use `yugao web --print-url`).
-- The MCP tool `open_approval_page` opens screens the same way ([mcp.md](mcp.md)).
+- The MCP tool `open_in_tui` with `web: true` opens screens the same way ([mcp.md](mcp.md)).
 
 #### Rules for a dashboard that uses it
 

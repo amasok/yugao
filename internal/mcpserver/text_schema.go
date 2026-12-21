@@ -36,8 +36,6 @@ var (
 		"The change's id when a place is given (another person's pull request, role: theirs). Left out, the change of the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form)")
 	sChangeGroup = i18n.New("変更の id・ブランチの名前・pr:<番号> (get_approval の change と同じ読み方)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
 		"The change's id, a branch's name or pr:<number> (read as get_approval's change). Left out, the change of the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form)")
-	sChangePage = i18n.New("変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ",
-		"The change's id (list_approvals' change_id). Only a change of this repository waiting for approval")
 
 	sState = i18n.New("open (既定: 未解決と対応済み)・addressed・resolved・all のどれか、またはユーザーから見た状態 new・unreplied・waiting・fixed・resolved・others を , で並べたもの (どれかを持つスレッドを出す)",
 		"One of open (default: unresolved and addressed), addressed, resolved, all; or the states as the user sees them (new, unreplied, waiting, fixed, resolved, others) joined with , (threads with any of them)")
@@ -168,6 +166,8 @@ var (
 		"Send to the TUI started with yugao tui --lane with this lane (no other TUI is reached). Give it only when the user says so. Not with to_pid")
 	sToPid = i18n.New("この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
 		"Send to the TUI with this pid, or whose parent has it (the shell of a multiplexer's pane). Not with lane")
+	sWeb = i18n.New("true: TUI の代わりに、動いている yugao web が利用者のブラウザで target (<owner/name>:<change>、承認を待っている変更) の承認の画面を開く。target・repo とだけ使える",
+		"true: the running yugao web opens the approval screen of target (<owner/name>:<change>, a change waiting for approval) in the user's browser instead of the TUI. Only with target and repo")
 )
 
 // schemaTexts are the texts by key.
@@ -184,7 +184,6 @@ var schemaTexts = map[string]i18n.Text{
 	"change_propose":          sChangePropose,
 	"change_place":            sChangePlace,
 	"change_group":            sChangeGroup,
-	"change_page":             sChangePage,
 	"state":                   sState,
 	"needs_agent":             sNeedsAgent,
 	"origin":                  sOrigin,
@@ -253,6 +252,7 @@ var schemaTexts = map[string]i18n.Text{
 	"approvals_lane":          sApprovalsLane,
 	"tui_lane":                sTuiLane,
 	"to_pid":                  sToPid,
+	"web":                     sWeb,
 }
 
 // describeSchema puts the texts of s's descriptions in l: each description is a key of

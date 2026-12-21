@@ -143,7 +143,7 @@ func TestGroupApprovalsPrefixed(t *testing.T) {
 	var out readmodel.GroupCreated
 	mustCall(t, cs, "yg_group_approvals", map[string]any{"items": []any{map[string]any{"change": id, "kind": "publish_pr"}}}, &out)
 	n := string(out.NextAction)
-	if !strings.Contains(n, "yg_get_approval") || !strings.Contains(n, "yg_open_approval_page") || strings.Contains(strings.ReplaceAll(n, "yg_get_approval", ""), "get_approval") {
+	if !strings.Contains(n, "yg_get_approval") || !strings.Contains(n, "yg_open_in_tui") || strings.Contains(strings.ReplaceAll(n, "yg_get_approval", ""), "get_approval") {
 		t.Errorf("next_action = %q", n)
 	}
 }

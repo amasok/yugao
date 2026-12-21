@@ -172,7 +172,7 @@ func TestReposOutsideWriting(t *testing.T) {
 		"draft_reply":        {"thread": "x", "body": "x"},
 		"propose_reviewers":  {"change": f.webID, "reviewers": []string{}},
 		"sync_reviews":       {"change": f.webID},
-		"open_approval_page": {"change": f.webID},
+		"open_in_tui":        {"web": true, "target": "acme/web:" + f.webID},
 	} {
 		if res := call(t, cs, tool, args, nil); !res.IsError || text(res) != want {
 			t.Errorf("%s = %q", tool, text(res))
@@ -233,18 +233,26 @@ func TestReposPrompt(t *testing.T) {
 	}
 }
 
-// open_approval_page with repo opens the screen of that repository's change, of its scope.
-func TestReposOpenApprovalPage(t *testing.T) {
+// open_in_tui's web: true with repo opens the screen of that repository's change, of its
+// scope; without repo, the server's repository is another: not_allowed.
+func TestReposOpenInWeb(t *testing.T) {
 	t.Parallel()
 	f := newReposFix(t, `"acme/web"`)
 	srv := f.server(t, f.book(t, f.home))
 	spy := &pageSpy{}
 	srv.OpenPage = spy.open
 	cs := connect(t, srv, "c")
-	if res := call(t, cs, "open_approval_page", map[string]any{"change": f.webID}, nil); !res.IsError {
-		t.Errorf("web's change opened from the home: %s", text(res))
+	target := "acme/web:" + f.webID
+	var out readmodel.TUIOpened
+	mustCall(t, cs, "open_in_tui", map[string]any{"web": true, "target": target}, &out)
+	if out.Delivered || out.Reason != "refused" || out.Detail != "not_allowed" || len(spy.got()) != 0 {
+		t.Errorf("web's change from the home: %+v, asked %q", out, spy.got())
 	}
-	mustCall(t, cs, "open_approval_page", map[string]any{"repo": "acme/web", "change": f.webID}, nil)
+	out = readmodel.TUIOpened{}
+	mustCall(t, cs, "open_in_tui", map[string]any{"repo": "acme/web", "web": true, "target": target}, &out)
+	if !out.Delivered || out.Via != "web" {
+		t.Errorf("%+v", out)
+	}
 	if got := spy.got(); len(got) != 1 || got[0] != readmodel.WebPath("acme/web", f.webID) {
 		t.Errorf("asked %q", got)
 	}

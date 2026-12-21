@@ -11,8 +11,8 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// open_approval_page refuses a change of a bare repository (its rows have no web_path), and
-// never asks the web.
+// open_in_tui's web: true refuses a change of a bare repository (its rows have no
+// web_path: detail no_web_path), and never asks the web.
 func TestReposBareAttackOpenPageRefused(t *testing.T) {
 	t.Parallel()
 	f := newReposFix(t, `"acme/infra"`)
@@ -29,9 +29,10 @@ func TestReposBareAttackOpenPageRefused(t *testing.T) {
 	cs := connect(t, srv, "c")
 	var started readmodel.ChangeResult
 	mustCall(t, cs, "start_review", map[string]any{"repo": "acme/infra", "head": "feat/x", "title": "X"}, &started)
-	res := call(t, cs, "open_approval_page", map[string]any{"repo": "acme/infra", "change": started.Change.ID}, nil)
-	if !res.IsError {
-		t.Errorf("opened: %s", text(res))
+	var out readmodel.TUIOpened
+	mustCall(t, cs, "open_in_tui", map[string]any{"repo": "acme/infra", "web": true, "target": "acme/infra:" + started.Change.ID}, &out)
+	if out.Delivered || out.Reason != "refused" || out.Detail != "no_web_path" || out.Via != "web" {
+		t.Errorf("%+v", out)
 	}
 	if opened {
 		t.Error("the web was asked to open a bare repository's page")

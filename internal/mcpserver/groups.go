@@ -26,7 +26,7 @@ var toolGroups = []toolGroup{
 		"mark_addressed", "request_review", "wait_for_review", "update_description", "sync_reviews",
 		"set_change_refs", "list_repos"}},
 	{"review", []string{"propose_review", "propose_reviewers", "list_drafts", "draft_reply"}},
-	{"approval", []string{"list_approvals", "get_approval", "group_approvals", "open_in_tui", "open_approval_page"}},
+	{"approval", []string{"list_approvals", "get_approval", "group_approvals", "open_in_tui"}},
 	{"request", []string{"wait_for_request", "take_request", "finish_request"}},
 	{"conversation", []string{"post_message", "list_messages"}},
 	{"watch", []string{"list_events", "get_status"}},

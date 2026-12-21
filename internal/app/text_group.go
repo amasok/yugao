@@ -9,8 +9,8 @@ var (
 	tGroupNoItem     = i18n.New("組に %d 件目はありません", "the group has no item %d")
 	tGroupNotFound   = i18n.New("組がありません", "there is no such group")
 	tGroupNext       = i18n.New(
-		"人が TUI のダッシュボードか yugao web で組を見て承認します。open_approval_page で web に開けます。状態は get_approval で読めます。",
-		"The user sees the group in the TUI's dashboard or in yugao web and approves it. open_approval_page opens it in the browser; get_approval reads its state.")
+		"人が TUI のダッシュボードか yugao web で組を見て承認します。open_in_tui を web: true で呼ぶと web に開けます。状態は get_approval で読めます。",
+		"The user sees the group in the TUI's dashboard or in yugao web and approves it. open_in_tui with web: true opens it in the browser; get_approval reads its state.")
 	tGroupLabelHeld = i18n.New("group %s の件が変わったか開かないので、一緒の件も入れません", "an item of group %s changed or does not open: the items with it are left out too")
 )
 

@@ -698,7 +698,7 @@ var serialTests = map[string]map[string]string{
 		"TestServerZeroLangIsJapanese": langDefault,
 		"TestToolErrorsInServerLang":   langDefault,
 		// retiredTools: a package map ParseToolSet and the servers' middleware read
-		// (open_approval_page is put in it by mcp-tool-groups stage 2).
+		// (open_approval_page is in it, and these tests put old_tool in it too).
 		"TestParseToolSetRetired": "retiredTools changed for the test",
 		"TestRetiredRefused":      "retiredTools changed for the test",
 		// Time: wait_for_review against a bound (its timeout, a hand-off, a cancel).

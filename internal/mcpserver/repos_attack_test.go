@@ -36,8 +36,8 @@ func readingTools(repo, change string) map[string]map[string]any {
 		"get_status":     {"repo": repo},
 		"list_approvals": {"repo": repo},
 		// The waiting tool and the page opened read too (段 b).
-		"wait_for_review":    {"repo": repo, "change": change, "timeout_sec": 1},
-		"open_approval_page": {"repo": repo, "change": change},
+		"wait_for_review": {"repo": repo, "change": change, "timeout_sec": 1},
+		"open_in_tui":     {"repo": repo, "web": true, "target": "acme/web:" + change},
 	}
 }
 

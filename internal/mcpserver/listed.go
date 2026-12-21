@@ -21,7 +21,17 @@ type retiredTool struct {
 
 // retiredTools are the tools yugao no longer has, by inner name (design.md 3.2). Only read
 // after the package is set up.
-var retiredTools = map[string]retiredTool{}
+var retiredTools = map[string]retiredTool{
+	// open_approval_page was merged into open_in_tui's web: true (design-text.md 1 章).
+	"open_approval_page": {call: tOpenPageRetiredCall, start: tOpenPageRetiredStart},
+}
+
+var (
+	tOpenPageRetiredCall = i18n.New("%[1]s は open_in_tui にまとめました。web: true と target (<owner/name>:<change>) で呼んでください。",
+		"%[1]s was merged into open_in_tui: call it with web: true and target (<owner/name>:<change>).")
+	tOpenPageRetiredStart = i18n.New("open_approval_page は open_in_tui にまとめました (web: true)",
+		"open_approval_page was merged into open_in_tui (web: true)")
+)
 
 // retiredNames are the names of retiredTools.
 func retiredNames() []string {
