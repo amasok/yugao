@@ -259,12 +259,17 @@ func (m *Model) fillFixSubjects() {
 	for _, c := range m.commits {
 		subj[c.OID] = c.Subject
 	}
-	for i := range m.ov.Threads {
-		fcs := m.ov.Threads[i].FixCommits
+	fill := func(fcs []readmodel.FixCommit) {
 		for j := range fcs {
 			if fcs[j].Subject == "" {
 				fcs[j].Subject = subj[fcs[j].OID]
 			}
+		}
+	}
+	for i := range m.ov.Threads {
+		fill(m.ov.Threads[i].FixCommits)
+		if p := m.ov.Threads[i].Plan; p != nil {
+			fill(p.Fixes)
 		}
 	}
 }

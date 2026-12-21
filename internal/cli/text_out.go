@@ -62,6 +62,7 @@ var (
 	// its writer and whether the user accepted it.
 	tPlanWaiting    = i18n.New("対応案 v%d (%s) [受け入れ待ち]", "plan v%d (%s) [waiting to be accepted]")
 	tPlanAccepted   = i18n.New("対応案 v%d (%s) [受け入れた]", "plan v%d (%s) [accepted]")
+	tPlanFix        = i18n.New("     この案のあとの修正: %s %s (%s)%s", "     fix linked after this plan: %s %s (%s)%s")
 	tThreadOrPlace  = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
 	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
 	tThreadMade     = i18n.New("スレッドを作りました: %s", "Made a thread: %s")

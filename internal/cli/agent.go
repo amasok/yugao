@@ -202,6 +202,7 @@ func (c *commands) draftList() *cobra.Command {
 						where = fmt.Sprintf(" %s:%d", d.Path, d.Line)
 					}
 					fmt.Fprintf(w, "%s %s [%s] %s%s\n", d.Thread, d.Kind, state, d.WrittenBy, where)
+					writePlanFixes(w, l, d.Fixes)
 					body := d.Body.String()
 					if d.BodyOmitted {
 						body = tBodyOmitted.F(l, d.Thread)

@@ -81,9 +81,97 @@ func TestPlanKeys(t *testing.T) {
 	if got := w.got(); got != "" {
 		t.Errorf("a on an accepted plan wrote %q", got)
 	}
+	// x on an accepted plan asks first: any key but y leaves it.
 	runCmd(m, keyCmd(m, "x"))
+	if got := w.got(); got != "" || m.confirm == nil || !strings.Contains(screenOf(m), "受け入れた対応案を捨てます") {
+		t.Fatalf("x on an accepted plan wrote %q without asking (%+v)", got, m.confirm)
+	}
+	runCmd(m, keyCmd(m, "x"))
+	if got := w.got(); got != "" || m.confirm != nil {
+		t.Errorf("x, x wrote %q (%+v)", got, m.confirm)
+	}
+	runCmd(m, keyCmd(m, "x"))
+	runCmd(m, keyCmd(m, "y"))
 	if got := w.got(); got != "discard-plan user:tui th_plan0000001 v1" {
-		t.Errorf("x on an accepted plan wrote %q (status %q)", got, m.status)
+		t.Errorf("x, y on an accepted plan wrote %q (status %q)", got, m.status)
+	}
+}
+
+// x on a reply proposal waiting throws it away at once; the next x, which now comes to the
+// accepted plan, asks.
+func TestPlanSecondXAsks(t *testing.T) {
+	t.Parallel()
+	m, w := planModel(t, bothThread("waiting", "accepted"))
+	runCmd(m, keyCmd(m, "x"))
+	if got := w.got(); got != "discard user:tui th_gh00000001" || m.confirm != nil {
+		t.Fatalf("x on the reply proposal wrote %q (%+v)", got, m.confirm)
+	}
+	m.ov.Threads[0].ReplyDraft = nil // (the overview read again)
+	m.ovGen++
+	runCmd(m, keyCmd(m, "x"))
+	if got := w.got(); got != "discard user:tui th_gh00000001" || m.confirm == nil {
+		t.Errorf("the second x wrote %q (%+v)", got, m.confirm)
+	}
+}
+
+// Under an accepted plan: the fixes linked after it, once each, those before it with the
+// thread's as they were; and that no agent watches, once the watchers are read and none is.
+func TestPlanNotes(t *testing.T) {
+	t.Parallel()
+	before := readmodel.FixCommit{OID: strings.Repeat("a", 40), Subject: "先の修正", Source: "trailer"}
+	after := readmodel.FixCommit{OID: strings.Repeat("b", 40), Source: "trailer"}
+	lost := readmodel.FixCommit{OID: strings.Repeat("c", 40), Subject: "消えた修正", Source: "explicit", Lost: true}
+	th := planThread("th_plan0000001", planOf("accepted", 2, "直します"))
+	th.FixCommits = []readmodel.FixCommit{before, after, lost}
+	th.Plan.Fixes = []readmodel.FixCommit{after, lost}
+	m, _ := planModel(t, th)
+	m.commits = []readmodel.Commit{{OID: after.OID, Subject: "あとの修正"}}
+	m.fillFixSubjects()
+	m.ovGen++
+	lines := func(s string) (n int, at int) {
+		at = -1
+		for i, l := range strings.Split(screenOf(m), "\n") {
+			if strings.Contains(l, s) {
+				n, at = n+1, i
+			}
+		}
+		return n, at
+	}
+	check := func(where string) {
+		t.Helper()
+		_, plan := lines("◆ 対応案 v2")
+		for _, s := range []string{"この案のあとの修正: bbbbbbb あとの修正", "この案のあとの修正: ccccccc 消えた修正 (見つからない)", "修正コミット: aaaaaaa 先の修正"} {
+			if n, at := lines(s); n != 1 || at <= plan {
+				t.Errorf("%s: %q on %d lines, at %d (the plan at %d):\n%s", where, s, n, at, plan, screenOf(m))
+			}
+		}
+		for _, s := range []string{"bbbbbbb", "ccccccc"} {
+			if n, _ := lines(s); n != 1 {
+				t.Errorf("%s: %s on %d lines", where, s, n)
+			}
+		}
+	}
+	check("the diff")
+	if n, _ := lines("agent は見張っていません"); n != 0 {
+		t.Error("said unwatched before the watchers were read")
+	}
+	watchAt(m, readmodel.ChangeWatchers{})
+	if n, _ := lines("agent は見張っていません"); n != 1 {
+		t.Errorf("unwatched on %d lines:\n%s", n, screenOf(m))
+	}
+	watchAt(m, readmodel.ChangeWatchers{Watchers: []readmodel.Watcher{{Writer: "agent:cli", State: readmodel.WatchStateWatching, Since: time.Now()}}})
+	if n, _ := lines("agent は見張っていません"); n != 0 {
+		t.Error("said unwatched while an agent watches")
+	}
+	m.pushView(&threadView{thread: th.ID})
+	m.height = 60
+	check("the thread's screen")
+
+	// A plan waiting has no notes.
+	m2, _ := planModel(t, planThread("th_plan0000002", planOf("waiting", 1, "案")))
+	watchAt(m2, readmodel.ChangeWatchers{})
+	if out := screenOf(m2); strings.Contains(out, "見張っていません") {
+		t.Errorf("a waiting plan says unwatched:\n%s", out)
 	}
 }
 

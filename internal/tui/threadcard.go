@@ -41,6 +41,10 @@ var (
 	tCardPlanWaiting  = i18n.New("受け入れ待ち", "waiting to be accepted")
 	tCardPlanAccepted = i18n.New("✓ 受け入れた (%s)", "✓ accepted (%s)")
 	tCardPlanYours    = i18n.New("あなたの対応案", "your plan")
+	// The lines under an accepted plan (design-thread.md 4.3).
+	tCardPlanFix       = i18n.New("この案のあとの修正: %s", "fix linked after this plan: %s")
+	tCardPlanFixLost   = i18n.New("この案のあとの修正: %s (見つからない)", "fix linked after this plan: %s (not found)")
+	tCardPlanUnwatched = i18n.New("agent は見張っていません", "no agent is watching")
 	// The one of a thread's two proposals a, e and x act on (key-hints design.md 6 章).
 	tCardPicked = i18n.New("(選んでいる)", "(picked)")
 	// A version kept of a proposal (design-thread.md 3 章): folded to one line, enter opens.
@@ -71,6 +75,14 @@ type flowItem struct {
 	// picked: of a thread's two proposals the one a, e and x act on (its heading is marked).
 	picked bool
 	at     time.Time // when it was written (the order of the flow)
+	// notes are lines under its frame (an accepted plan's: planNotes).
+	notes []flowNote
+}
+
+// flowNote is a line under an element's frame, of its own block id; fix: a fix commit's.
+type flowNote struct {
+	id, text string
+	fix      bool
 }
 
 // threadFlow is th's flow (openspec/changes/review-layout design-thread.md 2.2): its
@@ -179,8 +191,35 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 	}
 	body := p.Body
 	return flowItem{id: "plan", tail: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
+		notes: m.planNotes(p),
 		block: commentBlock{head: head, tone: tone, src: body, keep: true,
 			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
+}
+
+// planNotes are the lines under accepted plan p (design-thread.md 4.3): the fix commits
+// linked after it was accepted (when yugao linked them, not when they were made), and that
+// no agent watches the change, so that none is told of it now.
+func (m *Model) planNotes(p *readmodel.Plan) []flowNote {
+	if p.State != "accepted" {
+		return nil
+	}
+	l := m.lang
+	var out []flowNote
+	for _, fc := range p.Fixes {
+		s := shortOID(fc.OID)
+		if fc.Subject != "" {
+			s += " " + oneLine(fc.Subject)
+		}
+		t := tCardPlanFix
+		if fc.Lost {
+			t = tCardPlanFixLost
+		}
+		out = append(out, flowNote{id: "planfix:" + fc.OID, text: "+ " + t.F(l, s), fix: true})
+	}
+	if m.unwatched() {
+		out = append(out, flowNote{id: "plan-unwatched", text: tCardPlanUnwatched.In(l)})
+	}
+	return out
 }
 
 // versionItems are the versions kept of th's proposals (Model.versions, read when its
@@ -323,6 +362,8 @@ type cardOpt struct {
 	cut   bool // a long thread cut (design-diff.md 2.4), each body cut to its lines
 	// sel is the element selected (the thread screen's n/p): framed heavy ("": none).
 	sel string
+	// fixKey: F shows the fix commits' diff here (said on their lines under a plan).
+	fixKey bool
 }
 
 // cardGap starts the block of the line of the elements left out (cardLine.block): it is not
@@ -389,6 +430,13 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 		}
 		for j, l := range m.cardBlockLines(it, opt.width, limit, it.id == opt.sel) {
 			out = append(out, cardLine{text: l, block: it.id, nth: j})
+		}
+		for _, n := range it.notes {
+			s := " " + n.text
+			if n.fix && opt.fixKey {
+				s += tFixLineKey.In(m.lang)
+			}
+			out = append(out, cardLine{text: stDim.Render(cut(s, opt.width)), block: n.id})
 		}
 	}
 	more("")

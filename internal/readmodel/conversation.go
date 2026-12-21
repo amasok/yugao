@@ -101,8 +101,18 @@ type DraftItem struct {
 	Proposal string `json:"proposal,omitempty"`
 	Picked   bool   `json:"picked"`
 	Memo     bool   `json:"memo,omitempty"`
+	// AcceptedAt is when the user accepted the plan, and Fixes are the thread's fix commits
+	// linked after it (a plan's only; design-thread.md 4.3). Fixes are left out with the body
+	// (BodyOmitted).
+	AcceptedAt *time.Time  `json:"accepted_at,omitempty"`
+	Fixes      []FixCommit `json:"fixes,omitempty"`
 	// Request is the request to the agents the draft answers ("" none).
 	Request string `json:"request,omitempty"`
+}
+
+// SetPlanFixes shows of links (the thread's) those made after plan d was accepted.
+func (d *DraftItem) SetPlanFixes(links []review.FixLink, subjects map[string]string) {
+	d.Fixes = planFixes(d.Proposal, d.AcceptedAt, links, subjects)
 }
 
 // Drafts are a change's drafts. Hidden counts the drafts of threads an agent was not handed,

@@ -771,13 +771,18 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 	if err != nil {
 		return readmodel.Drafts{}, err
 	}
+	subjects := q.planFixSubjects(ctx, v)
 	out := readmodel.Drafts{SchemaVersion: 1, ChangeID: string(v.change.ID), Drafts: []readmodel.DraftItem{}}
 	size := 0
 	add := func(it readmodel.DraftItem, body string) {
 		if viewer != actor.UserTUI {
+			size += listedBytes(body, it.Path.String())
+			for _, f := range it.Fixes {
+				size += listedBytes(f.Subject.String(), f.OID)
+			}
 			// The first is shown whole (one draft is within the tool's limit).
-			if size += listedBytes(body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
-				it.Body, it.BodyOmitted = termsafe.TextOf(""), true
+			if size > listBodyBudget && len(out.Drafts) > 0 {
+				it.Body, it.BodyOmitted, it.Fixes = termsafe.TextOf(""), true, nil
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
@@ -803,6 +808,11 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			it := readmodel.DraftItem{Thread: string(th.ID), Kind: "plan", Version: plan.Version, Body: termsafe.TextOf(plan.Body),
 				WrittenBy: termsafe.TextOf(string(plan.WrittenBy)), AuthorKind: string(plan.WrittenBy.Kind()),
 				Proposal: string(plan.State), Request: plan.RequestID}
+			if !plan.AcceptedAt.IsZero() {
+				at := plan.AcceptedAt.UTC()
+				it.AcceptedAt = &at
+			}
+			it.SetPlanFixes(v.links[th.ID], subjects)
 			if th.Anchor != nil {
 				it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
 			}
@@ -810,6 +820,30 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		}
 	}
 	return out, nil
+}
+
+// planFixSubjects are the subjects of the commits linked after v's plans were accepted, read
+// from git outside any transaction (git is not asked when there are none). The drafts are
+// listed without them when git does not read.
+func (q *Query) planFixSubjects(ctx context.Context, v *changeView) map[string]string {
+	var oids []string
+	seen := map[string]bool{}
+	for id, p := range v.plans {
+		for _, l := range review.FixesSince(v.links[id], p.AcceptedAt) {
+			if !seen[l.OID] {
+				seen[l.OID] = true
+				oids = append(oids, l.OID)
+			}
+		}
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	subjects, err := q.git.Subjects(ctx, oids)
+	if err != nil {
+		return nil
+	}
+	return subjects
 }
 
 // draftItemOf is reply draft rp of thread th of change c as listed, tied to request req.

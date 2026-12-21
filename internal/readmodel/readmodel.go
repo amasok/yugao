@@ -184,6 +184,9 @@ type Plan struct {
 	State      string        `json:"state"`
 	Version    int           `json:"version"`
 	AcceptedAt *time.Time    `json:"accepted_at,omitempty"`
+	// Fixes are the thread's fix commits linked after the plan was accepted (none while it
+	// waits; design-thread.md 4.3). They are in the thread's fix_commits too.
+	Fixes []FixCommit `json:"fixes,omitempty"`
 	// Request is the request to the agents it answers ("" none).
 	Request string `json:"request,omitempty"`
 	// At is when it was last written. The screens' only.
@@ -563,6 +566,42 @@ func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommi
 	out := make([]FixCommit, 0, len(links))
 	for _, l := range links {
 		out = append(out, FixCommit{OID: l.OID, Subject: termsafe.TextOf(subjects[l.OID]), Source: string(l.Source), Lost: l.Lost})
+	}
+	return out
+}
+
+// SetFixes shows links as t's fix commits, and those linked after its plan was accepted as
+// the plan's too (openspec/changes/review-layout design-thread.md 4.3).
+func (t *Thread) SetFixes(links []review.FixLink, subjects map[string]string) {
+	t.FixCommits = FromFixLinks(links, subjects)
+	if t.Plan != nil {
+		t.Plan.Fixes = planFixes(t.Plan.State, t.Plan.AcceptedAt, links, subjects)
+	}
+}
+
+// planFixes are the fixes of links made after a plan of state was accepted at at.
+func planFixes(state string, at *time.Time, links []review.FixLink, subjects map[string]string) []FixCommit {
+	if state != string(review.PlanAccepted) || at == nil {
+		return nil
+	}
+	return FromFixLinks(review.FixesSince(links, *at), subjects)
+}
+
+// OtherFixes are t's fix commits that are not its plan's (Plan.Fixes): what a screen lists
+// besides those under the plan.
+func (t Thread) OtherFixes() []FixCommit {
+	if t.Plan == nil || len(t.Plan.Fixes) == 0 {
+		return t.FixCommits
+	}
+	after := make(map[string]bool, len(t.Plan.Fixes))
+	for _, f := range t.Plan.Fixes {
+		after[f.OID] = true
+	}
+	var out []FixCommit
+	for _, f := range t.FixCommits {
+		if !after[f.OID] {
+			out = append(out, f)
+		}
 	}
 	return out
 }

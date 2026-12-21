@@ -234,9 +234,9 @@ func (d *diffState) build(m *Model) {
 		mdGen = m.md.gen
 	}
 	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
-	// the overview.
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs))
+	// the overview; whether an agent watches is said under the accepted plans (planNotes).
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched())
 	if key == d.built {
 		return
 	}
@@ -594,14 +594,14 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 			}
 		}
 	}
-	for _, l := range cardLines(m, th, flow, cardOpt{width: cardW, cut: true}) {
+	for _, l := range cardLines(m, th, flow, cardOpt{width: cardW, cut: true, fixKey: true}) {
 		r := row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text}
 		if l.nth == 0 {
 			r.picked = picks[l.block]
 		}
 		rows = append(rows, r)
 	}
-	for _, fc := range th.FixCommits {
+	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
 			text: pad + stDim.Render(cut(" + "+fixLine(m.lang, fc)+tFixLineKey.In(m.lang), cardW))})
 	}

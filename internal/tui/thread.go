@@ -318,7 +318,7 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 		}
 		out = append(out, " "+l.text)
 	}
-	for _, fc := range th.FixCommits {
+	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		out = append(out, cut(" "+fixLine(m.lang, fc)+" ("+fc.Source+")", w-1))
 	}
 	return out, spans
