@@ -10,7 +10,7 @@ import (
 // reachedEverywhere reads thread id as the user does in the overview, in the list of all
 // threads and as one thread, and fails unless the three say the same Reached; it also
 // checks that Reached is true exactly when the agent (the MCP) can read the thread
-// (openspec/changes/review-layout design-thread.md 2.3: the TUI asks before it shows a
+// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.3: the TUI asks before it shows a
 // thread the agent does not reach).
 func (f *sendFix) reachedEverywhere(t *testing.T, id string) bool {
 	t.Helper()

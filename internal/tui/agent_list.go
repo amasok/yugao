@@ -1,7 +1,7 @@
 package tui
 
 // The agent tab as the list of the threads talked over with the agent (openspec/changes/
-// review-layout design-agent.md 1・2 章, Issue #249): on the left the threads in four
+// archive/2026-12-22-review-layout design-agent.md 1・2 章, Issue #249): on the left the threads in four
 // sections of their state (review.TalkState's names: a proposal waiting, open, awaiting
 // the agent, resolved) and the change's whole talk last; on the right the thread picked,
 // its lines and its flow of frames (threadcard.go), the proposal at the bottom.

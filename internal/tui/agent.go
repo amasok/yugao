@@ -16,7 +16,7 @@ import (
 // design-agent.md 1・2 章): the agent tab (5, R3-5) and the diff's side pane (A, R5). What
 // is said is kept in the store (agent_messages) and read by the agent with list_messages; it
 // is never sent to GitHub. Accepting, editing and throwing a proposal away are the user's.
-// The tab lists the threads talked over (openspec/changes/review-layout design-agent.md,
+// The tab lists the threads talked over (openspec/changes/archive/2026-12-22-review-layout design-agent.md,
 // agent_list.go).
 
 var (
@@ -49,14 +49,16 @@ var (
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
 	tConvDiscardOK  = i18n.New("提案を捨てました (文は会話に残ります)", "threw the proposal away (its text stays in the conversation)")
-	tConvSaid       = i18n.New("会話に置きました (agent は list_messages で読みます)", "said (the agent reads it with list_messages)")
-	tConvEditOK     = i18n.New("提案を直して受け入れました", "edited and accepted the proposal")
-	tConvSayHead    = i18n.New("agent に書く (会話に置くだけで、GitHub には送りません)", "write to the agent (kept in the conversation, never sent to GitHub)")
-	tConvEditHead   = i18n.New("提案を直す (保存すると受け入れたことになります)", "edit the proposal (saving accepts it)")
-	tConvNoLine     = i18n.New("この提案は差分の行を指していません", "this proposal points at no line of the diff")
-	tConvLeftSide   = i18n.New("指せるのは head の側 (右) の行だけです。行を指さずに書きます", "only a line of the head's side can be pointed at: written without a line")
-	tConvAskKey     = i18n.New("A agent との会話", "A the conversation with the agent")
-	tConvPaneKeys   = i18n.New("i 今の行について書く  a/e/x 提案", "i write on this line  a/e/x the proposal")
+	// An accepted plan is thrown away only on the user's yes.
+	tConvDropPlanAsk = i18n.New("受け入れた対応案を捨てます。よろしいですか (y/N)", "throw the accepted plan away? (y/N)")
+	tConvSaid        = i18n.New("会話に置きました (agent は list_messages で読みます)", "said (the agent reads it with list_messages)")
+	tConvEditOK      = i18n.New("提案を直して受け入れました", "edited and accepted the proposal")
+	tConvSayHead     = i18n.New("agent に書く (会話に置くだけで、GitHub には送りません)", "write to the agent (kept in the conversation, never sent to GitHub)")
+	tConvEditHead    = i18n.New("提案を直す (保存すると受け入れたことになります)", "edit the proposal (saving accepts it)")
+	tConvNoLine      = i18n.New("この提案は差分の行を指していません", "this proposal points at no line of the diff")
+	tConvLeftSide    = i18n.New("指せるのは head の側 (右) の行だけです。行を指さずに書きます", "only a line of the head's side can be pointed at: written without a line")
+	tConvAskKey      = i18n.New("A agent との会話", "A the conversation with the agent")
+	tConvPaneKeys    = i18n.New("i 今の行について書く  a/e/x 提案", "i write on this line  a/e/x the proposal")
 )
 
 // convState is the open change's conversation and drafts, read for key (the change and the
@@ -512,17 +514,25 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			title: proposalWhere(m, p), header: tConvEditHead.In(m.lang)})
 	case "x":
 		if p.Proposal == "accepted" && !isPlan(p) {
-			// (an accepted reply is the user's draft now: D on its thread deletes it; an
-			// accepted plan is thrown away as one waiting, so that the agent can put another)
+			// (an accepted reply is the user's draft now: D on its thread deletes it)
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
-		return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-			if isPlan(p) {
-				return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
-			}
-			return rv.Discard(ctx, me, p.Thread, p.Version)
-		}, nil)
+		drop := func() tea.Cmd {
+			return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
+				if isPlan(p) {
+					return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
+				}
+				return rv.Discard(ctx, me, p.Thread, p.Version)
+			}, nil)
+		}
+		if p.Proposal == "accepted" {
+			// An accepted plan is thrown away too, so that the agent can put another, but
+			// asked first: a second x after a reply proposal's comes here.
+			m.ask(tConvDropPlanAsk.In(m.lang), drop)
+			return nil
+		}
+		return drop()
 	}
 	return nil
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -30,7 +31,28 @@ func (planQuery) Thread(_ context.Context, _ actor.Actor, id string) (readmodel.
 	return readmodel.Thread{ID: id}, nil
 }
 
-// thread draft-reply --plan-file (openspec/changes/review-layout design-thread.md 4 章): the
+// The text of a thread puts the fixes linked after its plan was accepted under the plan, and
+// only the others with the thread's.
+func TestWriteThreadPlanFixes(t *testing.T) {
+	before := readmodel.FixCommit{OID: strings.Repeat("a", 40), Subject: "Before", Source: "trailer"}
+	after := readmodel.FixCommit{OID: strings.Repeat("b", 40), Subject: "After", Source: "explicit", Lost: true}
+	th := readmodel.Thread{ID: "th_1", State: "open", FixCommits: []readmodel.FixCommit{before, after},
+		Plan: &readmodel.Plan{Body: "Plan", WrittenBy: "agent:cli", State: "accepted", Version: 1, Fixes: []readmodel.FixCommit{after}}}
+	en := bothLangs(t, "writeThread", func(l i18n.Lang) string {
+		var b strings.Builder
+		writeThread(&b, l, th)
+		return b.String()
+	})
+	plan := strings.Index(en, "plan v1")
+	if i := strings.Index(en, "fix commit aaaaaaa Before"); i < 0 || i > plan {
+		t.Errorf("the fix before:\n%s", en)
+	}
+	if i := strings.Index(en, "fix linked after this plan: bbbbbbb After (explicit) [lost]"); i < plan || strings.Count(en, "bbbbbbb") != 1 {
+		t.Errorf("the fix after:\n%s", en)
+	}
+}
+
+// thread draft-reply --plan-file (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): the
 // plan alone or with the body goes to DraftReplyFor; with a place, with neither, or empty, it
 // is refused before the store is opened.
 func TestDraftReplyPlanFile(t *testing.T) {

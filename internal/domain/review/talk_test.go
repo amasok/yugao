@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// A local thread's four states (openspec/changes/review-layout design-local.md 6.1), the
+// A local thread's four states (openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1), the
 // first row that holds: resolved; a request names it; the user moved last (the same time is
 // the user's); open. A draft is no move; marking it addressed and linking a fix are the
 // agent's.

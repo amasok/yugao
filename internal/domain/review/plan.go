@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// A thread's plan and the proposals' versions (openspec/changes/review-layout
+// A thread's plan and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 3・4・6 章). A plan is how a thread is to be fixed (where and how, or why
 // not), never sent to GitHub: one a thread, put by an agent (or the user) and accepted by
 // the user, which is the word "fix it this way". An agent may rewrite its plan while it

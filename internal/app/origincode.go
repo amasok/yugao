@@ -123,7 +123,7 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 }
 
 // HeadCode is the lines thread threadRef points at now on the change's head, as viewer may
-// read it (openspec/changes/review-layout design-diff.md 2.5: a thread on a line outside
+// read it (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2.5: a thread on a line outside
 // the diff's hunks shows that line under its band): its line and the range's, the last
 // maxHeadLines of them. Only a RIGHT thread with a place now has them: a LEFT line is not
 // on the head, an outdated thread has no place there. The oid and the path are the

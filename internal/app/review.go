@@ -242,7 +242,7 @@ var (
 )
 
 // StartThread makes a local thread of one's own change whose first word is said to the
-// agent (openspec/changes/review-layout design-local.md 3 章: the diff's c, the whole
+// agent (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章: the diff's c, the whole
 // change's C, a new line of one's own pull request after it is published): the thread and
 // its first say (on the thread, at its place) in one transaction, no comment. The place is
 // checked as AddComment's, and the change's threads counted (review.MaxThreadsPerChange) in
@@ -550,7 +550,7 @@ func (r *Review) DeleteDraft(ctx context.Context, by actor.Actor, commentRef str
 			return nil
 		}
 		// A thread with a talk (a say on it) stays: only a thread of drafts alone goes
-		// (openspec/changes/review-layout design-local.md 3 章).
+		// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章).
 		th, err := tx.Thread(cm.ThreadID)
 		if err != nil {
 			return err

@@ -153,12 +153,9 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 		mark = tNeedsAgentMark.In(l)
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s%s\n", th.ID, threadStateText(l, th.State), where, mark)
-	for _, f := range th.FixCommits {
-		lost := ""
-		if f.Lost {
-			lost = tFixLost.In(l)
-		}
-		fmt.Fprintln(w, tFixCommit.F(l, shortOID(f.OID), f.Subject, f.Source, lost))
+	// Those linked after the plan was accepted are under it (writePlanFixes).
+	for _, f := range th.OtherFixes() {
+		fmt.Fprintln(w, tFixCommit.F(l, shortOID(f.OID), f.Subject, f.Source, fixLost(l, f)))
 	}
 	for _, cm := range th.Comments {
 		who := cm.Author.String()
@@ -202,7 +199,23 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 		for _, line := range strings.Split(strings.TrimRight(p.Body.String(), "\n"), "\n") {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
+		writePlanFixes(w, l, p.Fixes)
 	}
+}
+
+// writePlanFixes writes the fix commits linked after a plan was accepted, under the plan.
+func writePlanFixes(w io.Writer, l i18n.Lang, fixes []readmodel.FixCommit) {
+	for _, f := range fixes {
+		fmt.Fprintln(w, tPlanFix.F(l, shortOID(f.OID), f.Subject, f.Source, fixLost(l, f)))
+	}
+}
+
+// fixLost is the mark of a fix commit no longer in the change ("" for one that is).
+func fixLost(l i18n.Lang, f readmodel.FixCommit) string {
+	if f.Lost {
+		return tFixLost.In(l)
+	}
+	return ""
 }
 
 func (c *commands) threadDraftReply() *cobra.Command {

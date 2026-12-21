@@ -388,6 +388,12 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		c.setStatus(tDashResReading.In(c.lang))
 		return nil
 	}
+	if p.Proposal != "waiting" {
+		// Accepted since the row was read: said here, as the row would be. (x on an accepted
+		// plan asks first, on the screens of its change only.)
+		c.setStatus(tConvAlready.In(c.lang))
+		return nil
+	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
 }
 

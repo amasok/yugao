@@ -12,7 +12,7 @@ import (
 )
 
 // The thread's state in the agent tab as app gives it (readmodel.Thread.Stage) and the
-// versions' reading (openspec/changes/review-layout design-thread.md 3・4 章).
+// versions' reading (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3・4 章).
 
 func (f *sendFix) wantStage(t *testing.T, id, when string, want review.TalkState) {
 	t.Helper()

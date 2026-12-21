@@ -344,7 +344,7 @@ func (d *deps) withFixes(ctx context.Context, out []readmodel.Thread, links map[
 		return err
 	}
 	for i := range out {
-		out[i].FixCommits = readmodel.FromFixLinks(byID[out[i].ID], subjects)
+		out[i].SetFixes(byID[out[i].ID], subjects)
 	}
 	return nil
 }

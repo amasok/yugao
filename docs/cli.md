@@ -122,7 +122,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## draft (下書きと提案)
 
-`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、`version` は案の版です。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread list --state all --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、受け入れたあとに結ばれた修正コミットが `fixes` に付きます。`version` は案の版です。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread list --state all --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
 
 ## openspec (読むだけ)
 

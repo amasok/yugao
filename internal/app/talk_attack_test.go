@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The attacking side of the local threads as talks (openspec/changes/review-layout
+// The attacking side of the local threads as talks (openspec/changes/archive/2026-12-22-review-layout
 // design-local.md 3〜6 章): what reaches an agent, StartThread's refusals, Say's inputs,
 // DeleteDraft, the hand-off, and the dashboard's counts against the screens'.
 

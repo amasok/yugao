@@ -128,7 +128,7 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 
 // handBack gives the turn to the agent again: the user says something on thread th, then
 // hands off. A fix linked to a local thread is the agent's move (openspec/changes/
-// review-layout design-local.md 6.1), so the thread needs the user's word to be handed.
+// archive/2026-12-22-review-layout design-local.md 6.1), so the thread needs the user's word to be handed.
 func handBack(t *testing.T, s *Services, c review.Change, th review.Thread) {
 	t.Helper()
 	if _, err := s.Review.Say(ctx, user, app.SayInput{Change: string(c.ID), Thread: string(th.ID), Body: "まだです"}); err != nil {

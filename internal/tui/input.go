@@ -139,7 +139,7 @@ func (m *Model) openLineComment() tea.Cmd {
 
 // canWholeComment reports whether C (a comment on the whole change) may be written: an open
 // change, or one's own published pull request not closed, where it is a talk with the agent
-// as any local thread of one's own change (openspec/changes/review-layout design-local.md
+// as any local thread of one's own change (openspec/changes/archive/2026-12-22-review-layout design-local.md
 // 2・3 章).
 func (m *Model) canWholeComment() bool {
 	if m.ov == nil {
@@ -183,7 +183,7 @@ func (m *Model) openLineDraft() tea.Cmd {
 	theirs := isTheirs(m.ov.BoardItem)
 	if !theirs {
 		// One's own, before or after the pull request: a thread of talk with the agent
-		// (openspec/changes/review-layout design-local.md 3 章; the memos of before stay).
+		// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章; the memos of before stay).
 		return m.openLineComment()
 	}
 	if theirs && m.ov.State != "open" {
@@ -358,7 +358,7 @@ func (m *Model) save() tea.Cmd {
 	lang := m.lang
 	target.Body = body
 	// A thread on one's own change is a talk with the agent from its first word
-	// (openspec/changes/review-layout design-local.md 3 章); on another person's pull
+	// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章); on another person's pull
 	// request, a comment.
 	talk := m.ov != nil && !isTheirs(m.ov.BoardItem)
 	return func() tea.Msg {

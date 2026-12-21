@@ -10,7 +10,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The agent tab as the list of threads (openspec/changes/review-layout design-agent.md 7 章).
+// The agent tab as the list of threads (openspec/changes/archive/2026-12-22-review-layout design-agent.md 7 章).
 
 // agentThreadsModel is the fake change's agent tab with threads in each section:
 //

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on the threads' plans and the proposals' versions (openspec/changes/review-layout
+// Attacks on the threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 3・4・6 章, design-local.md 4・9 章).
 
 func (f *sendFix) putPlan(t *testing.T, by actor.Actor, id, body string) error {

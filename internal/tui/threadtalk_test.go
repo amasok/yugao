@@ -15,7 +15,7 @@ import (
 )
 
 // talkRec records the words said and the threads started from the keys (openspec/changes/
-// review-layout 段 3), and fails Say with sayErr.
+// archive/2026-12-22-review-layout 段 3), and fails Say with sayErr.
 type talkRec struct {
 	Threads
 	says    []app.SayInput

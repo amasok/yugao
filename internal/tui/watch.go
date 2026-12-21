@@ -116,6 +116,10 @@ func (m *Model) watchShown() string {
 	return watchLine(m.lang, m.watch, m.opt.Now())
 }
 
+// unwatched reports whether no agent watches the open change nor replies, as last read
+// (false when none was read).
+func (m *Model) unwatched() bool { return m.watchShown() != "" && len(m.watch.Watchers) == 0 }
+
 // crossWatchMsg is the watches read for the dashboard.
 type crossWatchMsg struct{ ws []app.Watch }
 

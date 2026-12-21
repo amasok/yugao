@@ -40,7 +40,7 @@ type SayInput struct {
 	Path   string
 	Line   int
 	// Thread is the thread the message is said on ("": the change's conversation,
-	// openspec/changes/review-layout design-thread.md 2.1).
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1).
 	Thread string
 	// Show is the user's yes to what saying on Thread needs first (the user's only): on a
 	// thread no agent reaches, its GitHub comments are shown to the agent and its mark of
@@ -450,7 +450,7 @@ func conversationThread(tx ReadTx, id review.ChangeID) (review.Thread, error) {
 // of that id). An agent (any viewer but the user) is shown only what a user or an agent
 // wrote: not a configured command's answer (agent:ask), which may carry text not handed to
 // it, nor a writer of no known kind; and nothing said on a thread it does not reach
-// (draftReachable), only counted (Hidden; openspec/changes/review-layout design-thread.md
+// (draftReachable), only counted (Hidden; openspec/changes/archive/2026-12-22-review-layout design-thread.md
 // 2.1).
 func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error) {
 	return q.ThreadMessages(ctx, viewer, changeRef, "", after)
@@ -704,7 +704,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 }
 
 // userSpoke reports whether a user said or asked something in ms, or accepted a plan (as it
-// is or edited; openspec/changes/review-layout design-local.md 4 章): the record of a plan
+// is or edited; openspec/changes/archive/2026-12-22-review-layout design-local.md 4 章): the record of a plan
 // accepted is the user's doing though its writer is the plan's. The other records of
 // proposals (a plan thrown away, a reply draft's) are not.
 func userSpoke(ms []review.Message) bool {
@@ -771,13 +771,25 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 	if err != nil {
 		return readmodel.Drafts{}, err
 	}
+	subjects := q.planFixSubjects(ctx, v)
 	out := readmodel.Drafts{SchemaVersion: 1, ChangeID: string(v.change.ID), Drafts: []readmodel.DraftItem{}}
 	size := 0
 	add := func(it readmodel.DraftItem, body string) {
 		if viewer != actor.UserTUI {
-			// The first is shown whole (one draft is within the tool's limit).
-			if size += listedBytes(body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
-				it.Body, it.BodyOmitted = termsafe.TextOf(""), true
+			size += listedBytes(body, it.Path.String())
+			for _, f := range it.Fixes {
+				size += listedBytes(f.Subject.String(), f.OID)
+			}
+			switch {
+			case size <= listBodyBudget:
+			case len(out.Drafts) > 0:
+				it.Body, it.BodyOmitted, it.Fixes = termsafe.TextOf(""), true, nil
+			default:
+				// The first keeps its body (one is within the tool's limit), and its fixes
+				// without their subjects, whose length nothing bounds.
+				for i := range it.Fixes {
+					it.Fixes[i].Subject = termsafe.TextOf("")
+				}
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
@@ -803,6 +815,11 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			it := readmodel.DraftItem{Thread: string(th.ID), Kind: "plan", Version: plan.Version, Body: termsafe.TextOf(plan.Body),
 				WrittenBy: termsafe.TextOf(string(plan.WrittenBy)), AuthorKind: string(plan.WrittenBy.Kind()),
 				Proposal: string(plan.State), Request: plan.RequestID}
+			if !plan.AcceptedAt.IsZero() {
+				at := plan.AcceptedAt.UTC()
+				it.AcceptedAt = &at
+			}
+			it.SetPlanFixes(v.links[th.ID], subjects)
 			if th.Anchor != nil {
 				it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
 			}
@@ -810,6 +827,30 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		}
 	}
 	return out, nil
+}
+
+// planFixSubjects are the subjects of the commits linked after v's plans were accepted, read
+// from git outside any transaction (git is not asked when there are none). The drafts are
+// listed without them when git does not read.
+func (q *Query) planFixSubjects(ctx context.Context, v *changeView) map[string]string {
+	var oids []string
+	seen := map[string]bool{}
+	for id, p := range v.plans {
+		for _, l := range review.FixesSince(v.links[id], p.AcceptedAt) {
+			if !seen[l.OID] {
+				seen[l.OID] = true
+				oids = append(oids, l.OID)
+			}
+		}
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	subjects, err := q.git.Subjects(ctx, oids)
+	if err != nil {
+		return nil
+	}
+	return subjects
 }
 
 // draftItemOf is reply draft rp of thread th of change c as listed, tied to request req.

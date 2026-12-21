@@ -83,7 +83,7 @@ type Thread struct {
 	// none): an agent sees the user's too, so that it does not write over it (design.md
 	// 7.2).
 	ReplyDraft *ReplyDraft `json:"reply_draft"`
-	// Plan is the thread's plan (none when it has none; openspec/changes/review-layout
+	// Plan is the thread's plan (none when it has none; openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 4 章).
 	Plan *Plan `json:"plan,omitempty"`
 	// Status is the thread's state as the user sees it (openspec/changes/archive/2026-12-17-tui-redesign
@@ -94,20 +94,20 @@ type Thread struct {
 	// Touched is the newest commit that changed the thread's lines (fixed), "" for none.
 	Touched string `json:"touched_oid,omitempty"`
 	// Messages is how many times the user and the agents said something on the thread,
-	// none for 0: its talk is read with list_messages' thread (openspec/changes/review-layout
+	// none for 0: its talk is read with list_messages' thread (openspec/changes/archive/2026-12-22-review-layout
 	// design-local.md 4 章).
 	Messages int `json:"messages,omitempty"`
 	// Talk is a local thread's talk with the agent, on one's own change (nil for another
-	// thread; openspec/changes/review-layout design-local.md 6 章). The screens' only: the
+	// thread; openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章). The screens' only: the
 	// agent's way to it comes with the thread's messages (stage 4).
 	Talk *ThreadTalk `json:"-"`
 	// Stage is the thread's state of four in the agent tab (review.AgentStateOf: resolved,
 	// awaiting_agent, plan_waiting, open), of every thread: its reply proposal and its plan
-	// are the proposals (openspec/changes/review-layout design-agent.md 1.2). The screens'
+	// are the proposals (openspec/changes/archive/2026-12-22-review-layout design-agent.md 1.2). The screens'
 	// only.
 	Stage string `json:"-"`
 	// Reached: the agents reach the thread, so that the user's question on it is written
-	// without showing it first (openspec/changes/review-layout design-thread.md 2.3). The
+	// without showing it first (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.3). The
 	// screens' only.
 	Reached bool `json:"-"`
 }
@@ -164,18 +164,18 @@ type ReplyDraft struct {
 	PendingGone bool `json:"pending_gone,omitempty"`
 	// At is when the draft was last written (a proposal: when the agent wrote it). The
 	// screens' only: the agent tab's sections tell from it who moved last
-	// (openspec/changes/review-layout design-agent.md 1.2).
+	// (openspec/changes/archive/2026-12-22-review-layout design-agent.md 1.2).
 	At time.Time `json:"-"`
 	// AcceptedAt is when the user took the agent's proposal (zero: not taken). The screens'
 	// only, as At: a proposal accepted is the user's move.
 	AcceptedAt time.Time `json:"-"`
 	// Version is a draft's version (from 1; none for a reply sent): an agent's rewrite of
-	// its proposal makes the next (openspec/changes/review-layout design-thread.md 3 章).
+	// its proposal makes the next (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	Version int `json:"version,omitempty"`
 }
 
 // Plan is a thread's plan: how it is to be fixed, never sent to GitHub
-// (openspec/changes/review-layout design-thread.md 4 章). State is waiting (for the user
+// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章). State is waiting (for the user
 // to accept it) or accepted.
 type Plan struct {
 	Body       termsafe.Text `json:"body"`
@@ -184,6 +184,9 @@ type Plan struct {
 	State      string        `json:"state"`
 	Version    int           `json:"version"`
 	AcceptedAt *time.Time    `json:"accepted_at,omitempty"`
+	// Fixes are the thread's fix commits linked after the plan was accepted (none while it
+	// waits; design-thread.md 4.3). They are in the thread's fix_commits too.
+	Fixes []FixCommit `json:"fixes,omitempty"`
 	// Request is the request to the agents it answers ("" none).
 	Request string `json:"request,omitempty"`
 	// At is when it was last written. The screens' only.
@@ -191,7 +194,7 @@ type Plan struct {
 }
 
 // ProposalVersion is a version kept of a thread's proposal (its reply proposal or its plan)
-// before it was rewritten or thrown away (openspec/changes/review-layout design-thread.md 3
+// before it was rewritten or thrown away (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3
 // 章). The user's screens' only: an agent is told the version's number alone.
 type ProposalVersion struct {
 	// Kind is reply or plan.
@@ -563,6 +566,42 @@ func FromFixLinks(links []review.FixLink, subjects map[string]string) []FixCommi
 	out := make([]FixCommit, 0, len(links))
 	for _, l := range links {
 		out = append(out, FixCommit{OID: l.OID, Subject: termsafe.TextOf(subjects[l.OID]), Source: string(l.Source), Lost: l.Lost})
+	}
+	return out
+}
+
+// SetFixes shows links as t's fix commits, and those linked after its plan was accepted as
+// the plan's too (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3).
+func (t *Thread) SetFixes(links []review.FixLink, subjects map[string]string) {
+	t.FixCommits = FromFixLinks(links, subjects)
+	if t.Plan != nil {
+		t.Plan.Fixes = planFixes(t.Plan.State, t.Plan.AcceptedAt, links, subjects)
+	}
+}
+
+// planFixes are the fixes of links made after a plan of state was accepted at at.
+func planFixes(state string, at *time.Time, links []review.FixLink, subjects map[string]string) []FixCommit {
+	if state != string(review.PlanAccepted) || at == nil {
+		return nil
+	}
+	return FromFixLinks(review.FixesSince(links, *at), subjects)
+}
+
+// OtherFixes are t's fix commits that are not its plan's (Plan.Fixes): what a screen lists
+// besides those under the plan.
+func (t Thread) OtherFixes() []FixCommit {
+	if t.Plan == nil || len(t.Plan.Fixes) == 0 {
+		return t.FixCommits
+	}
+	after := make(map[string]bool, len(t.Plan.Fixes))
+	for _, f := range t.Plan.Fixes {
+		after[f.OID] = true
+	}
+	var out []FixCommit
+	for _, f := range t.FixCommits {
+		if !after[f.OID] {
+			out = append(out, f)
+		}
 	}
 	return out
 }

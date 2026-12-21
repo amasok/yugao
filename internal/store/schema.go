@@ -753,7 +753,7 @@ INSERT INTO message_reads (change_id, read_at)
 SELECT change_id, max(created_at) FROM agent_messages
 WHERE typeof(created_at) = 'text' AND length(created_at) BETWEEN 1 AND 40
 GROUP BY change_id;`,
-	// 27: the threads' plans and the proposals' versions (openspec/changes/review-layout
+	// 27: the threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3・4・6 章). A plan is a thread's (one at most); a proposal rewritten
 	// or thrown away keeps its text in proposal_versions. gh_replies keeps its draft's
 	// version (1 for the rows before), and the records of the proposals which proposal they

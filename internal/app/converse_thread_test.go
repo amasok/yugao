@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The agents' way into a thread's talk (openspec/changes/review-layout design-thread.md
+// The agents' way into a thread's talk (openspec/changes/archive/2026-12-22-review-layout design-thread.md
 // 2.1・5 章, design-local.md 4 章, stage 4): list_messages' and agent messages' thread,
 // what is hidden from an agent, the wait on one thread and list_threads' messages.
 

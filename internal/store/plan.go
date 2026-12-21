@@ -10,7 +10,7 @@ import (
 )
 
 // The threads' plans and the proposals' versions (thread_plans, proposal_versions;
-// migration 27, openspec/changes/review-layout design-thread.md 3・4・6 章). The rows are not
+// migration 27, openspec/changes/archive/2026-12-22-review-layout design-thread.md 3・4・6 章). The rows are not
 // trusted: a plan of no known state, or whose ids do not read, is none; a version that is no
 // positive integer is 1.
 

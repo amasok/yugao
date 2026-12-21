@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 27 (openspec/changes/review-layout design-thread.md 6 章): thread_plans,
+// Migration 27 (openspec/changes/archive/2026-12-22-review-layout design-thread.md 6 章): thread_plans,
 // proposal_versions, gh_replies.version and agent_messages' proposal_kind and
 // proposal_version. The rows before it read as version 1 and as no kind.
 func TestMigration27KeepsTheRows(t *testing.T) {

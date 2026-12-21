@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The threads' talks (openspec/changes/review-layout design-local.md 6 章): the says on each
+// The threads' talks (openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章): the says on each
 // thread counted by the writer's kind with the last times and the user's first say; an
 // open request (reply or fix, queued or taken) that names a thread; the last fix linked. A
 // row that names a thread of another change, a writer of no known kind and a record that

@@ -2,7 +2,7 @@ package review
 
 import "time"
 
-// A local thread as a talk with the agent (openspec/changes/review-layout design-local.md
+// A local thread as a talk with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md
 // 3・6 章): on one's own change, every word the user writes on a thread not of GitHub is said
 // to the agent (agent_messages, kind say, thread_id), and the thread's state is one of four
 // worked out from who moved last. Pure: no store, no git, no clock.
@@ -152,7 +152,7 @@ func later(a, b time.Time) time.Time {
 	return a
 }
 
-// AgentStateOf is thread th's state in the agent tab (openspec/changes/review-layout
+// AgentStateOf is thread th's state in the agent tab (openspec/changes/archive/2026-12-22-review-layout
 // design-agent.md 1.2): TalkStateOf for every thread, a GitHub thread's and another
 // person's pull request's too, its reply proposal counted as its plan is (waiting: the
 // agent's move and a proposal waiting; accepted: the user's move). A GitHub thread's

@@ -122,7 +122,7 @@ Tie answers to the request taken with `yugao thread draft-reply <thread> --reque
 
 ## draft (drafts and proposals)
 
-`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Plans are rows with `kind: plan`, and `version` is the proposal's version. Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. In a long list the later drafts' bodies are left out (`body_omitted`; `yugao thread list --state all --json` has them in `reply_draft` and `plan`). Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
+`yugao draft list [<change>] [--json]` lists the drafts to GitHub not sent and the state of the agents' proposals (MCP's `list_drafts`). `proposal` is `waiting` (for the user to accept), `accepted` (an agent can no longer rewrite it) or empty (the user's draft). Plans are rows with `kind: plan`, with the fix commits linked after they were accepted in `fixes`, and `version` is the proposal's version. Only the drafts of the threads handed over, the conversation and the line drafts are shown; the others are counted in `hidden`. In a long list the later drafts' bodies are left out (`body_omitted`; `yugao thread list --state all --json` has them in `reply_draft` and `plan`). Only the user accepts, edits or throws a proposal away (the TUI's agent tab).
 
 ## openspec (read-only)
 

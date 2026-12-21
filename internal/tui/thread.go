@@ -40,7 +40,7 @@ type versionsMsg struct {
 }
 
 // loadVersions reads the versions kept of the proposals of the thread whose screen is on
-// top (openspec/changes/review-layout design-thread.md 3 章); nil when none is.
+// top (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章); nil when none is.
 func (m *Model) loadVersions() tea.Cmd {
 	tv, ok := m.top().(*threadView)
 	if !ok || m.opt.Query == nil {
@@ -293,7 +293,7 @@ func (m *Model) threadLines(th readmodel.Thread, w int) []string {
 
 // threadBody is threadLines with the sel-th element of the flow framed as selected (-1:
 // none), and where each element's lines are (#204: every comment whole, in a frame;
-// openspec/changes/review-layout design-thread.md 2.2: the flow is not cut here).
+// openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.2: the flow is not cut here).
 func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {
 	if code := m.codeLines(th, w); len(code) > 0 {
 		out = append(out, code...)
@@ -318,7 +318,7 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 		}
 		out = append(out, " "+l.text)
 	}
-	for _, fc := range th.FixCommits {
+	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		out = append(out, cut(" "+fixLine(m.lang, fc)+" ("+fc.Source+")", w-1))
 	}
 	return out, spans

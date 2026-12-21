@@ -5,7 +5,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The local threads as talks with the agent (openspec/changes/review-layout design-local.md
+// The local threads as talks with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md
 // 3〜6 章): on one's own change, a word the user says on a local thread reaches the agent at
 // once, and the thread's state is worked out from who moved last (review.TalkStateOf).
 

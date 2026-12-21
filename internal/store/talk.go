@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The threads' talks with the agent (openspec/changes/review-layout design-local.md 6 章):
+// The threads' talks with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章):
 // what a local thread's state is worked out from besides its comments. The rows are not
 // trusted: a message, a request or a fix link only counts for a thread of its own change,
 // a writer of no known kind is no one's word, and a time that does not read is none.

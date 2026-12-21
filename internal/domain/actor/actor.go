@@ -199,11 +199,11 @@ const (
 	// mark of what a person read, no agent's).
 	OpReadConversation Op = "read_conversation"
 	// OpStartThread makes a local thread of one's own change whose first word is said to the
-	// agent (openspec/changes/review-layout design-local.md 3 章): the user's only (an agent
+	// agent (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章): the user's only (an agent
 	// makes its threads with OpComment).
 	OpStartThread Op = "start_thread"
 	// OpAcceptPlan accepts an agent's plan of a thread (how it is to be fixed), as it is or
-	// edited, and OpDiscardPlan throws it away (openspec/changes/review-layout
+	// edited, and OpDiscardPlan throws it away (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 4 章): the user's only, the TUI's. Putting and rewriting a plan is
 	// OpDraftReply's.
 	OpAcceptPlan  Op = "accept_plan"

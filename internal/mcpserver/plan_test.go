@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// draft_reply's plan (openspec/changes/review-layout design-thread.md 4 章): a plan alone on a
+// draft_reply's plan (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): a plan alone on a
 // local thread, refused with a place and with neither body nor plan; list_drafts shows it as
 // kind plan with its version; an accepted one is not rewritten.
 func TestDraftReplyPlan(t *testing.T) {

@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the plans and the versions in the TUI (openspec/changes/review-layout
+// Attacks on the plans and the versions in the TUI (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 3・4 章, design-agent.md 4 章).
 
 // bothThread is a GitHub thread with a reply proposal (state rs) and a plan (state ps).
@@ -88,6 +88,7 @@ func TestAttackPlanBothAcceptedHintsTab(t *testing.T) {
 	}
 	runCmd(m, keyCmd(m, "tab"))
 	runCmd(m, keyCmd(m, "x"))
+	runCmd(m, keyCmd(m, "y")) // (asked first)
 	if got := w.got(); got != "discard-plan user:tui th_gh00000001 v2" {
 		t.Errorf("tab, x wrote %q (%q)", got, m.status)
 	}
