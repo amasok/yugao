@@ -64,7 +64,7 @@ var (
 	tThreadHelp = i18n.New(" スレッド   r 書く (自分の変更のスレッドは agent との会話。ほかは返信)  i 同じ (ほかの人の PR では agent に質問)  e 下書きを直す  D 下書きを消す\n"+
 		"            X・x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント  enter 前の版を開く / 畳む",
 		" Thread     r write (your change: talk with the agent; else a reply)  i same (others' PRs: ask the agent)  e edit draft  D delete draft\n"+
-			"            X, x resolve/reopen  F fix diff  m drawn / raw  n/p next/prev comment  enter open / fold an earlier version")
+			"            X, x resolve/reopen  F fix diff  m drawn / raw  n/p next/prev comment  enter open/fold a past version")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",

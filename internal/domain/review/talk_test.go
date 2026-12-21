@@ -148,6 +148,10 @@ func TestAgentStateOf(t *testing.T) {
 		{"a plan waiting besides", gh, nil, GHSide{Talk: ThreadTalk{PlanWaitingAt: at(1)}}, TalkPlanWaiting},
 		{"the agent answered the question", gh, nil, GHSide{Talk: ThreadTalk{UserAt: at(1), AgentAt: at(2)}}, TalkOpen},
 		{"resolved on GitHub", Thread{State: ThreadResolved, Origin: OriginGitHub}, nil, GHSide{Reply: waiting}, TalkResolved},
+		{"a sync or a hold after the question is no move", Thread{State: ThreadAddressed, Origin: OriginGitHub, UpdatedAt: at(8)}, nil,
+			GHSide{Reply: waiting, Talk: ThreadTalk{UserAt: at(4)}}, TalkAwaitingAgent},
+		{"a sync or a hold after accepting is no move", Thread{State: ThreadAddressed, Origin: OriginGitHub, UpdatedAt: at(8)}, nil,
+			GHSide{Reply: accepted}, TalkAwaitingAgent},
 		{"a reply sent is not a proposal", gh, nil, GHSide{Reply: &GHReply{State: ReplyPosted, WrittenBy: agent, UpdatedAt: at(2)}}, TalkOpen},
 	}
 	for _, c := range cases {

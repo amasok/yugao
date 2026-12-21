@@ -27,7 +27,7 @@ var (
 	tDraftUsers       = i18n.New("ユーザー", "the user's")
 	tMessagesHidden   = i18n.NewN("渡されていないスレッドの発言が %d 件", "%d message on threads not handed over", "%d messages on threads not handed over")
 	tMoreMessages     = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
-	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread show %s で読みます)", "(body left out: read it with yugao thread show %s)")
+	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread list --state all の %s で読みます)", "(body left out: read %s in yugao thread list --state all)")
 	tMessagesTimeout  = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
 		"the user said nothing in time (wait again with --after %s)")
 	tMessagesSaid        = i18n.New("status: said (次は --after %s で待ちます)", "status: said (wait again with --after %s)")

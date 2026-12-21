@@ -285,6 +285,7 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 		return out
 	}
 	if !local && th.GitHub != nil && th.Draft() != nil {
+		add(len(ps) > 1, tKeySwitchProp) // (both accepted: tab, then x throws the plan away)
 		add(reply, tRespKeysPick, tKeyEditDraft, tKeyReplyIt)
 		out = append(out, tKeyAsk)
 		add(canResolve(th), x)

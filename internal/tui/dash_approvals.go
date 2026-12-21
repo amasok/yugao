@@ -33,7 +33,6 @@ var (
 	tDashKeyGitHub    = i18n.New("g GitHub", "g GitHub")
 	tDashKeyTabs      = i18n.New("gt/gT タブ", "gt/gT tab")
 	tDashKeyProposals = i18n.New("]p/[p 提案", "]p/[p proposal")
-	tDashKeyActsOn    = i18n.New("a/e/x → %s", "a/e/x → %s")
 	tDashKeyPlace     = i18n.New("enter その場所へ", "enter its place")
 	tDashKeySend      = i18n.New("S 送る前の確認", "S confirm to send")
 	tDashKeyCancelReq = i18n.New("c 取り消す", "c cancel")
@@ -112,11 +111,8 @@ func (c *CrossModel) dashKeys() string {
 	if !c.dashPreviewOn() {
 		return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyPreview, filter, tDashKeyRepos)...)
 	}
-	if p, ok := c.peekProposal(r); ok {
-		// What a, e and x act on: the thread's reply proposal waiting, else its plan
-		// (design-agent.md 4 章: enter opens the change to act on the other).
-		return tDashKeyActsOn.F(c.lang, proposalWord(c.lang, p)) + "  " +
-			hintJoin(c.lang, tKeyAccept, tKeyEditIt, tKeyDropProposal, tDashKeyProposals, tKeyOpenLarge)
+	if c.peekWaiting(r) {
+		return hintJoin(c.lang, tKeyAccept, tKeyEditIt, tKeyDropProposal, tDashKeyProposals, tKeyOpenLarge)
 	}
 	return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyTabs, tDashKeyHide, filter)...)
 }
@@ -158,27 +154,20 @@ func (c *CrossModel) dashKeys4(r readmodel.DashRow) []i18n.Text {
 // peekWaiting reports whether the preview shows row r's agent tab with its proposal picked
 // waiting: a, e and x act on it (peekKey).
 func (c *CrossModel) peekWaiting(r readmodel.DashRow) bool {
-	_, ok := c.peekProposal(r)
-	return ok
-}
-
-// peekProposal is the proposal waiting that a, e and x act on in the preview of row r
-// (peekWaiting); false when there is none.
-func (c *CrossModel) peekProposal(r readmodel.DashRow) (readmodel.DraftItem, bool) {
 	pr, ok := c.peekRow()
 	if !ok || pr.ID() != r.ID() || c.dashTabFor(r) != tabAgent {
-		return readmodel.DraftItem{}, false
+		return false
 	}
 	pm := c.peekShown(r)
 	if pm == nil || !pm.convHere() {
-		return readmodel.DraftItem{}, false
+		return false
 	}
 	t, ok := pm.stack[len(pm.stack)-1].(*tabsView)
 	if !ok {
-		return readmodel.DraftItem{}, false
+		return false
 	}
 	p, _, ok := t.agent.picked(pm)
-	return p, ok && p.Proposal == "waiting"
+	return ok && p.Proposal == "waiting"
 }
 
 // dashTabFor is the preview's tab of row r: a request's row shows its change's agent tab.

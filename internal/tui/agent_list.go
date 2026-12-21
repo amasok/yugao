@@ -114,7 +114,7 @@ func agentEntries(m *Model) []agentEntry {
 	seen := map[string]bool{}
 	for i := range m.ov.Threads {
 		th := &m.ov.Threads[i]
-		tp, ms := props[th.ID], talk[th.ID]
+		tp, ms := m.asDrawn(*th, props[th.ID]), talk[th.ID]
 		if len(tp) == 0 && len(ms) == 0 && (m.reqFilter != "" || th.Messages == 0) {
 			continue // no proposal nor talk: the comments' tab shows it
 		}
@@ -139,6 +139,27 @@ func agentEntries(m *Model) []agentEntry {
 		return b.at.Compare(a.at)
 	})
 	return append(out, m.wholeEntry())
+}
+
+// asDrawn are th's proposals as its flow draws them (th's own, threadProposals), with the
+// place and the request of the drafts read, ds. The overview and the conversation are two
+// readings: a proposal rewritten between them must be acted on in the version shown (the
+// store then refuses it as moved), never in one the user has not seen. A draft its thread
+// does not show yet is left out until the overview is read again; with a request's filter,
+// so is a proposal not among the request's.
+func (m *Model) asDrawn(th readmodel.Thread, ds []readmodel.DraftItem) []readmodel.DraftItem {
+	var out []readmodel.DraftItem
+	for _, p := range threadProposals(th) {
+		i := slices.IndexFunc(ds, func(d readmodel.DraftItem) bool { return isPlan(d) == isPlan(p) })
+		switch {
+		case i >= 0:
+			p.Kind, p.Path, p.Line, p.Request = ds[i].Kind, ds[i].Path, ds[i].Line, ds[i].Request
+		case m.reqFilter != "":
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
 }
 
 // threadEntry is th's row: its section (th.Stage, review.AgentStateOf: the same rule for

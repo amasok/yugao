@@ -173,6 +173,11 @@ func AgentStateOf(th Thread, comments []Comment, side GHSide) TalkState {
 	}
 	if th.IsGitHub() {
 		comments = nil // (resolved on GitHub: its state, SyncState)
+		if th.State == ThreadAddressed {
+			// Its last change is no agent's move: each sync writes it, and so do the user's
+			// hold and pick to resolve. The agent's moves are its words, proposals and fixes.
+			th.State = ThreadOpen
+		}
 	}
 	return TalkStateOf(th, comments, t)
 }

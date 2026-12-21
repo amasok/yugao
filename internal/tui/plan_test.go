@@ -207,8 +207,41 @@ func TestPlanInTheAgentList(t *testing.T) {
 	}
 }
 
-// The dashboard's preview of the agent tab says what a, e and x act on: the plan when no
-// reply proposal waits (design-agent.md 4 章), and a accepts it as read.
+// The overview and the conversation are two readings: with a plan rewritten between them,
+// the agent tab's a acts on the version drawn (which the store refuses as moved), never on
+// the one the user has not seen; nor on a plan not drawn yet.
+func TestPlanActsOnTheOneDrawn(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		drawn *readmodel.Plan
+		want  string
+	}{
+		{planOf("waiting", 1, "前の文"), "accept-plan user:tui th_loc v1"},
+		{nil, ""},
+	} {
+		m, ch, w := agentThreadsModel(t)
+		for i := range m.ov.Threads {
+			if m.ov.Threads[i].ID == "th_loc" {
+				m.ov.Threads[i].Plan = c.drawn
+			}
+		}
+		ch.drafts = append(ch.drafts, readmodel.DraftItem{Thread: "th_loc", Kind: "plan", Body: "書き直した文", WrittenBy: "agent:mcp:claude",
+			AuthorKind: "agent", Proposal: "waiting", Version: 2})
+		navPump(m, m.loadConv())
+		tv, ok := m.top().(*tabsView)
+		if !ok {
+			t.Fatalf("top %T", m.top())
+		}
+		tv.agent.sel = "th_loc"
+		runCmd(m, tv.agent.key(m, "a"))
+		if got := w.got(); got != c.want {
+			t.Errorf("drawn %+v: a wrote %q, want %q (status %q)", c.drawn, got, c.want, m.status)
+		}
+	}
+}
+
+// The dashboard's preview of the agent tab: a acts on the plan when no reply proposal waits
+// (design-agent.md 4 章), in the version read.
 func TestPlanPreviewKeys(t *testing.T) {
 	t.Parallel()
 	c, wr, _ := peekDash(t, 140, 40, func(ch *fakeChange) {
@@ -218,8 +251,8 @@ func TestPlanPreviewKeys(t *testing.T) {
 	})
 	c.dash.tab = tabAgent
 	peekPress(c, "k", "j")
-	if s := crossScreen(c); !strings.Contains(s, "a/e/x → 対応案 v2") {
-		t.Fatalf("no key of the plan:\n%s", s)
+	if s := crossScreen(c); !strings.Contains(s, "◆ 対応案 v2") {
+		t.Fatalf("the plan is not drawn:\n%s", s)
 	}
 	peekPress(c, "a")
 	if got := wr.got(); got != "accept-plan user:tui th_1 v2" {
@@ -241,6 +274,7 @@ func TestPlanNotSendable(t *testing.T) {
 func TestPlanDashResults(t *testing.T) {
 	t.Parallel()
 	hv, wr := hereResults(t, 160, 44, "user", func(ch *fakeChange) {
+		ch.ov.Threads[0].Plan = planOf("waiting", 2, "対応の文")
 		ch.drafts = append(ch.drafts, readmodel.DraftItem{Thread: "th_a", Kind: "plan", Path: "a.go", Line: 42, Body: "対応の文",
 			WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting", Request: resReqA, Version: 2})
 	})

@@ -41,6 +41,8 @@ var (
 	tCardPlanWaiting  = i18n.New("受け入れ待ち", "waiting to be accepted")
 	tCardPlanAccepted = i18n.New("✓ 受け入れた (%s)", "✓ accepted (%s)")
 	tCardPlanYours    = i18n.New("あなたの対応案", "your plan")
+	// The one of a thread's two proposals a, e and x act on (key-hints design.md 6 章).
+	tCardPicked = i18n.New("(選んでいる)", "(picked)")
 	// A version kept of a proposal (design-thread.md 3 章): folded to one line, enter opens.
 	tCardVerReply = i18n.New("前の版 返信案", "earlier version, reply proposal")
 	tCardVerPlan  = i18n.New("前の版 対応案", "earlier version, plan")
@@ -75,6 +77,27 @@ type flowItem struct {
 // GitHub and its plan (4 章). With both a proposal of the two is picked for a, e and x (tab):
 // its heading is marked.
 func threadFlow(m *Model, th readmodel.Thread) []flowItem {
+	out := flowOf(m, th)
+	ps := threadProposals(th)
+	p, ok := m.pickOf(th.ID, ps)
+	if !ok || len(ps) < 2 {
+		return out
+	}
+	want := "draft"
+	if isPlan(p) {
+		want = "plan"
+	}
+	for i := range out {
+		if out[i].tail && out[i].id == want {
+			out[i].block.head = gl().Here + " " + out[i].block.head + " " + tCardPicked.In(m.lang)
+		}
+	}
+	return out
+}
+
+// flowOf is threadFlow with no proposal marked (the response screen's, where a, e and x are
+// the reply's keys).
+func flowOf(m *Model, th readmodel.Thread) []flowItem {
 	blocks := m.commentBlocks(th)
 	out := make([]flowItem, 0, len(blocks)+1)
 	var tail []flowItem
@@ -101,20 +124,6 @@ func threadFlow(m *Model, th readmodel.Thread) []flowItem {
 		}
 		// The comments and the words in the order written (each kind is in order already).
 		slices.SortStableFunc(out, func(a, b flowItem) int { return a.at.Compare(b.at) })
-	}
-	if ps := threadProposals(th); len(ps) > 1 {
-		// Both a reply proposal and a plan: the one a, e and x act on is marked.
-		if p, ok := m.pickOf(th.ID, ps); ok {
-			want := "draft"
-			if isPlan(p) {
-				want = "plan"
-			}
-			for i := range tail {
-				if tail[i].id == want {
-					tail[i].block.head = gl().Here + " " + tail[i].block.head
-				}
-			}
-		}
 	}
 	return append(out, tail...) // what is to be decided now is always at the bottom
 }

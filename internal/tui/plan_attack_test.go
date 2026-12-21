@@ -123,6 +123,9 @@ func TestAttackPlanDashRowsNotMixed(t *testing.T) {
 		{"th_a", "a", "accept user:tui th_a"},
 	} {
 		hv, wr := hereResults(t, 160, 44, "user", func(ch *fakeChange) {
+			ch.ov.Threads[0].Plan = planOf("waiting", 2, "対応の文")
+			ch.ov.Threads[0].ReplyDraft = &readmodel.ReplyDraft{ID: "r_a", Body: ch.drafts[0].Body, WrittenBy: "agent:mcp:claude",
+				AuthorKind: "agent", Proposal: "waiting", State: "draft", Version: 1, At: time.Now()}
 			ch.drafts = append(ch.drafts, readmodel.DraftItem{Thread: "th_a", Kind: "plan", Path: "a.go", Line: 42, Body: "対応の文",
 				WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting", Request: resReqA, Version: 2})
 		})
@@ -170,8 +173,8 @@ func TestAttackPlanDashDiscardedRow(t *testing.T) {
 func TestAttackPlanPreviewTarget(t *testing.T) {
 	t.Parallel()
 	for _, c2 := range []struct{ reply, hint, want string }{
-		{"waiting", "a/e/x → 返信案", "accept user:tui th_1"},
-		{"accepted", "a/e/x → 対応案 v2", "accept-plan user:tui th_1 v2"},
+		{"waiting", "▶ ✎ ", "accept user:tui th_1"},
+		{"accepted", "▶ ◆ 対応案 v2", "accept-plan user:tui th_1 v2"},
 	} {
 		c, wr, _ := peekDash(t, 140, 40, func(ch *fakeChange) {
 			th := ch.ov.Threads[0]
