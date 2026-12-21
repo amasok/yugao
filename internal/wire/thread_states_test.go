@@ -14,7 +14,7 @@ func TestStatusThreadsAreTheBoards(t *testing.T) {
 	t.Parallel()
 	f := published(t)
 	s := f.s
-	// An agent's thread (unreplied), one resolved, one the user wrote a draft on, a line
+	// An agent's thread (new), one resolved, one the user wrote a draft on, a line
 	// thread of the agent's, and the user's own draft thread.
 	for i, body := range []string{"一つ目", "解く", "下書きを足す"} {
 		th, err := s.Review.AddComment(ctx, agent, app.CommentInput{Change: f.change, Body: body})
@@ -43,8 +43,10 @@ func TestStatusThreadsAreTheBoards(t *testing.T) {
 	for _, it := range board {
 		want = want.Plus(it.ThreadStates)
 	}
-	if want.Unreplied == 0 || want.Resolved == 0 {
-		t.Fatalf("board counts = %+v, want unreplied and resolved", want)
+	// A local thread of one's own change never has the user's turn (unreplied): its state
+	// is its talk's (openspec/changes/review-layout design-local.md 6.1).
+	if want.New == 0 || want.Resolved == 0 || want.Unreplied != 0 {
+		t.Fatalf("board counts = %+v, want new and resolved, no unreplied", want)
 	}
 	got := readStatus(t, f.repo.Dir)
 	if len(got.Repos) != 1 || got.Repos[0].Threads == nil {

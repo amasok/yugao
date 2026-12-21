@@ -557,10 +557,8 @@ func TestAskAttackThreadHasFixCommitDiff(t *testing.T) {
 			t.Errorf("no %q in\n%s", want, text)
 		}
 	}
-	// The same through the CLI's reader once the thread is handed off.
-	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
-		t.Fatal(err)
-	}
+	// The same through the CLI's reader: the thread was handed off (setup60). Its fix
+	// linked is the agent's move, so there is nothing to hand off again (design-local.md 6.1).
 	if text, err := s.Query.AskText(ctx, agent, app.AskInput{Target: app.AskTarget{Thread: string(th.ID)}, Question: "q"}); err != nil || !strings.Contains(text, "+FIXED-FIFTY") {
 		t.Errorf("CLI reads: %v", err)
 	}
