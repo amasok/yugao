@@ -98,36 +98,36 @@ func lastAgentSay(msgs []readmodel.Message) time.Time {
 	return last
 }
 
-// shownMsgs are the messages of the conversation the agent tab shows (a request's only on
-// the dashboard's preview of it).
-func (m *Model) shownMsgs() []readmodel.Message {
-	if m.reqFilter == "" {
-		return m.conv.msgs
-	}
-	var out []readmodel.Message
-	for _, msg := range m.conv.msgs {
-		if msg.Request == m.reqFilter {
-			out = append(out, msg)
-		}
-	}
-	return out
-}
-
-// readConv marks the open change's conversation read up to the last of the agents' words
-// shown, when the agent tab is on show with the conversation read and those words are
-// later than where the user read (Overview.ReadAt): only then, so that the write, which
-// makes the screens read again, does not come back to write again.
+// readConv marks the open change's conversation read up to the last of the agents' words,
+// when the agent tab is on show with the whole conversation read (not a request's part on
+// the dashboard's preview) and those words are later than where the user read
+// (Overview.ReadAt): only then, so that the write, which makes the screens read again, does
+// not come back to write again. Update runs it after every message: the last of the
+// agents' words is found once a conversation read (the conv's key).
 func (m *Model) readConv() tea.Cmd {
 	sn := m.opt.Seen
-	if sn == nil || m.ov == nil || !m.convHere() || m.conv.err != "" || !onTop[*agentTab](m) {
+	if sn == nil || m.ov == nil || m.reqFilter != "" || !m.convHere() || m.conv.err != "" || !onTop[*agentTab](m) {
 		return nil
 	}
-	last := lastAgentSay(m.shownMsgs())
-	if last.IsZero() || !last.After(m.ov.ReadAt) || (m.reading.change == m.changeID && !last.After(m.reading.upTo)) {
+	if k := m.conv.key + "|" + itoa(len(m.conv.msgs)); m.reading.lastKey != k {
+		m.reading.lastKey, m.reading.last = k, lastAgentSay(m.conv.msgs)
+	}
+	last := m.reading.last
+	if last.IsZero() || !last.After(m.ov.ReadAt) {
 		return nil
+	}
+	retry := false
+	if m.reading.change == m.changeID && !last.After(m.reading.upTo) {
+		// On its way, or failed: a failed one is tried once more, once the overview is read
+		// again (ovGen moved), never on every message nor on every reading.
+		if !m.reading.failed || m.reading.retried || m.reading.gen == m.ovGen {
+			return nil
+		}
+		retry = true
 	}
 	id := m.changeID
-	m.reading.change, m.reading.upTo = id, last
+	m.reading.change, m.reading.upTo, m.reading.failed, m.reading.gen = id, last, false, m.ovGen
+	m.reading.retried = retry
 	return m.track(func() tea.Msg {
 		moved, err := sn.ReadConversation(m.ctx, me, id, last)
 		return readMsg{change: id, upTo: last, moved: moved, err: err}
@@ -137,14 +137,18 @@ func (m *Model) readConv() tea.Cmd {
 // gotRead puts what was marked read in the overview read, in place: where the user read and
 // the unread count (of the conversation read), with nothing read again.
 func (m *Model) gotRead(msg readMsg) tea.Cmd {
+	same := m.reading.change == msg.change && m.reading.upTo.Equal(msg.upTo)
 	if msg.err != nil {
-		// The mark stays on its way: the same words are not tried again on every message
-		// (newer words are).
+		// The mark stays, failed: the same words are tried once more on the next reading of
+		// the overview, not on every message (newer words are tried at once).
+		if same {
+			m.reading.failed = true
+		}
 		m.setErr(msg.err)
 		return nil
 	}
-	if m.reading.change == msg.change && m.reading.upTo.Equal(msg.upTo) {
-		m.reading = readState{}
+	if same {
+		m.reading.change, m.reading.upTo, m.reading.failed, m.reading.retried = "", time.Time{}, false, false
 	}
 	if m.ov == nil || m.ov.ID != msg.change || !msg.upTo.After(m.ov.ReadAt) {
 		return nil
@@ -162,9 +166,16 @@ func (m *Model) gotRead(msg readMsg) tea.Cmd {
 	return nil
 }
 
-// readState is the ReadConversation on its way (none when change is ""): another for the
-// same words is not sent meanwhile.
+// readState is the ReadConversation on its way or failed (none when change is ""): another
+// for the same words is not sent meanwhile; a failed one is sent once more when the
+// overview of a generation other than gen is read. lastKey and last are the last of the agents' words
+// of the conversation read for that key.
 type readState struct {
-	change string
-	upTo   time.Time
+	change  string
+	upTo    time.Time
+	failed  bool
+	retried bool // the failed one was tried once more already: newer words only now
+	gen     int
+	lastKey string
+	last    time.Time
 }

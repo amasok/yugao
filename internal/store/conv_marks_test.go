@@ -81,6 +81,33 @@ func TestConversationMarks(t *testing.T) {
 	}
 }
 
+// The unread are counted up to maxUnreadCounted (a row shows 99+): no more are read.
+func TestConversationMarksUnreadBounded(t *testing.T) {
+	t.Parallel()
+	s := openAgentStore(t)
+	if err := s.Update(ctx, func(tx *Tx) error {
+		for i := 1; i <= maxUnreadCounted+50; i++ {
+			if err := tx.InsertMessage(newMsg(i, chg1, actor.AgentMCP("claude"), review.MessageSay)); err != nil {
+				return err
+			}
+		}
+		return nil
+	}); err != nil {
+		t.Fatal(err)
+	}
+	var m review.ConversationMarks
+	if err := s.View(ctx, func(tx *Tx) error {
+		var err error
+		m, err = tx.ConversationMarks(chg1)
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if m.Unread != maxUnreadCounted {
+		t.Errorf("unread = %d, want %d", m.Unread, maxUnreadCounted)
+	}
+}
+
 // ReadConversation moves forward only, and writes only then: the same time twice moves
 // data_version once (11.2), an older time not at all.
 func TestReadConversationForwardOnly(t *testing.T) {

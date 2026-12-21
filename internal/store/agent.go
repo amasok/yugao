@@ -169,23 +169,33 @@ func (t *ReadTx) ConversationMarks(changeID review.ChangeID) (review.Conversatio
 	return conversationMarks(t.ctx, t.tx, string(changeID))
 }
 
+// maxUnreadCounted is how many unread words of the agents conversationMarks counts at most.
+const maxUnreadCounted = 100
+
 // conversationMarks reads change id's marks of the conversation in one query: the agents'
 // words (kind say, a writer agent:*) after the place read (all when there is none; a
 // proposal's record, discarded, accepted or edited, is the user's doing and not counted),
 // the times of the user's last say or request and the agents' last say, and the place
-// read. The times are compared as the store writes them (fmtTime, fixed width), on the
-// index agent_messages(change_id, created_at).
+// read. The times are compared as the store writes them (fmtTime, fixed width), text only
+// (a read_at of another type is none, as ReadConversation takes it; a created_at of
+// another type is no message's time), on the index agent_messages(change_id, created_at):
+// the agents' last say is the first met from the end, the user's last only looked for
+// after it, and the unread counted up to maxUnreadCounted (a row shows 99+).
 func conversationMarks(ctx context.Context, q querier, id string) (review.ConversationMarks, error) {
 	var out review.ConversationMarks
-	rows, err := q.QueryContext(ctx, `SELECT
-  (SELECT count(*) FROM agent_messages WHERE change_id = ?1 AND kind = 'say'
-    AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'
-    AND created_at > ifnull((SELECT read_at FROM message_reads WHERE change_id = ?1), '')),
-  ifnull((SELECT substr(CAST(max(created_at) AS TEXT), 1, 64) FROM agent_messages WHERE change_id = ?1
-    AND kind IN ('say', 'request') AND substr(CAST(author AS TEXT), 1, 5) = 'user:'), ''),
-  ifnull((SELECT substr(CAST(max(created_at) AS TEXT), 1, 64) FROM agent_messages WHERE change_id = ?1
-    AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'), ''),
-  ifnull((SELECT substr(CAST(read_at AS TEXT), 1, 64) FROM message_reads WHERE change_id = ?1), '')`, id)
+	rows, err := q.QueryContext(ctx, `WITH
+  r AS (SELECT CASE WHEN typeof(read_at) = 'text' THEN read_at ELSE '' END AS at FROM message_reads WHERE change_id = ?1),
+  a AS (SELECT created_at AS at FROM agent_messages WHERE change_id = ?1 AND typeof(created_at) = 'text'
+    AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:' ORDER BY created_at DESC LIMIT 1)
+SELECT
+  (SELECT count(*) FROM (SELECT 1 FROM agent_messages WHERE change_id = ?1 AND typeof(created_at) = 'text'
+    AND created_at > ifnull((SELECT at FROM r), '') AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'
+    LIMIT ?2)),
+  ifnull((SELECT substr(created_at, 1, 64) FROM agent_messages WHERE change_id = ?1 AND typeof(created_at) = 'text'
+    AND created_at > ifnull((SELECT at FROM a), '') AND kind IN ('say', 'request')
+    AND substr(CAST(author AS TEXT), 1, 5) = 'user:' ORDER BY created_at DESC LIMIT 1), ''),
+  ifnull((SELECT substr(at, 1, 64) FROM a), ''),
+  ifnull((SELECT substr(at, 1, 64) FROM r), '')`, id, maxUnreadCounted)
 	if err != nil {
 		return out, err
 	}

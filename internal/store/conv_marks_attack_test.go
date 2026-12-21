@@ -82,8 +82,8 @@ func TestAttackMarksHostileMessageColumns(t *testing.T) {
 	}
 }
 
-// Rows by the thousands: the count the store gives is what is there, and the row shows it
-// bounded.
+// Rows by the thousands: the store counts up to maxUnreadCounted (no more are read), and
+// the row shows it bounded.
 func TestAttackMarksUnreadCountBounded(t *testing.T) {
 	t.Parallel()
 	ok := fmtTime(t0.Add(time.Second))
@@ -91,11 +91,11 @@ func TestAttackMarksUnreadCountBounded(t *testing.T) {
 INSERT INTO agent_messages (id, change_id, author, kind, body, created_at)
 SELECT 'msg_big' || i, '`+chg1+`', 'agent:cli', 'say', 'b', '`+ok+`' FROM n`)
 	m := s.Changes[0].Marks
-	if m.Unread != 3000 {
-		t.Fatalf("unread = %d, want 3000", m.Unread)
+	if m.Unread != maxUnreadCounted {
+		t.Fatalf("unread = %d, want %d", m.Unread, maxUnreadCounted)
 	}
 	unread, _ := readmodel.ConvMarksOf(m)
-	if unread != min(3000, readmodel.MaxCount+1) {
+	if unread != maxUnreadCounted {
 		t.Errorf("a row's unread = %d", unread)
 	}
 	if neg, _ := readmodel.ConvMarksOf(review.ConversationMarks{Unread: -7}); neg != 0 {

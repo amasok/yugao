@@ -51,8 +51,9 @@ func (s *failingSeen) ReadConversation(context.Context, actor.Actor, string, tim
 	return false, errors.New("disk full")
 }
 
-// A failed mark is not tried again on every message: the same words wait for newer words
-// (design-status.md 11.2: no loop of writes).
+// A failed mark is not tried again on every message nor on every reading: once more on the
+// next reading of the overview, then the same words wait for newer words (design-status.md
+// 11.2: no loop of writes).
 func TestAttackReadConvFailureDoesNotRetryEveryMessage(t *testing.T) {
 	t.Parallel()
 	m, seen, c, last := convReadModel(t, tabAgent)
@@ -67,15 +68,15 @@ func TestAttackReadConvFailureDoesNotRetryEveryMessage(t *testing.T) {
 		m.Update(keyMsg("down"))
 		pumpUpdate(m, m.reload())
 	}
-	if fs.calls != 1 {
-		t.Errorf("the failed mark was written again %d times", fs.calls-1)
+	if fs.calls != 2 {
+		t.Errorf("the failed mark was written again %d times, want once", fs.calls-1)
 	}
 	// Newer words of the agent are tried.
 	m.conv.msgs = append(m.conv.msgs, readmodel.Message{ID: "msg_9", Author: "agent:mcp:claude", AuthorKind: "agent",
 		Kind: "say", Body: "また", CreatedAt: last.Add(time.Hour)})
 	_ = c
 	pumpUpdate(m, m.readConv())
-	if fs.calls != 2 {
+	if fs.calls != 3 {
 		t.Errorf("newer words were not tried: calls = %d", fs.calls)
 	}
 }
