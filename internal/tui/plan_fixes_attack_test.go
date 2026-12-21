@@ -54,7 +54,8 @@ func TestAttackPlanAskAgentTab(t *testing.T) {
 	}
 }
 
-// x on the dashboard on a plan read as accepted does nothing, and asks nothing.
+// x on a dashboard row read as waiting, whose plan the preview reads as accepted since,
+// does nothing but say so.
 func TestAttackPlanDashAccepted(t *testing.T) {
 	t.Parallel()
 	hv, wr := hereResults(t, 160, 44, "user", func(ch *fakeChange) {
@@ -63,22 +64,23 @@ func TestAttackPlanDashAccepted(t *testing.T) {
 			WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "accepted", Request: resReqA, Version: 2})
 	})
 	c := hv.c
-	found := false
 	for range 12 {
 		rows := c.dashRows()
-		if r := rows[c.dash.cursor(rows)]; r.Kind == readmodel.DashResult && r.Result.ID == "pth_a" {
-			found = true
-			break
+		r := rows[c.dash.cursor(rows)]
+		if r.Kind == readmodel.DashResult && r.Result.ID == "pth_a" {
+			res := *r.Result
+			res.State = "waiting" // (as the row was read, before the plan was accepted)
+			r.Result = &res
+			c.status = ""
+			runCmd2 := c.dashResultKey(r, "x")
+			if c.status != tConvAlready.In(c.lang) || runCmd2 != nil || wr.got() != "" {
+				t.Errorf("status %q, cmd %v, wrote %q", c.status, runCmd2 != nil, wr.got())
+			}
+			return
 		}
 		press2(c, "j")
 	}
-	if !found {
-		t.Skip("an accepted plan has no row")
-	}
-	press2(c, "x", "y")
-	if got := wr.got(); got != "" {
-		t.Errorf("wrote %q (%q)", got, c.status)
-	}
+	t.Fatal("no row of the plan")
 }
 
 // n, esc and enter leave the accepted plan.
