@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 	"strings"
 	"sync"
 	"testing"
@@ -44,7 +45,7 @@ func (w *convWrites) Say(_ context.Context, by actor.Actor, in app.SayInput) (re
 	return review.Message{}, nil
 }
 
-func (w *convWrites) AcceptSeen(_ context.Context, by actor.Actor, th, seen string) (review.GHReply, error) {
+func (w *convWrites) AcceptSeen(_ context.Context, by actor.Actor, th, seen string, _ int) (review.GHReply, error) {
 	w.mu.Lock()
 	w.seen = append(w.seen, seen)
 	w.mu.Unlock()
@@ -52,13 +53,28 @@ func (w *convWrites) AcceptSeen(_ context.Context, by actor.Actor, th, seen stri
 	return review.GHReply{}, nil
 }
 
-func (w *convWrites) EditAccept(_ context.Context, by actor.Actor, th, body string) (review.GHReply, error) {
+func (w *convWrites) EditAccept(_ context.Context, by actor.Actor, th, body string, _ int) (review.GHReply, error) {
 	w.rec("edit " + string(by) + " " + th + " " + body)
 	return review.GHReply{}, nil
 }
 
-func (w *convWrites) Discard(_ context.Context, by actor.Actor, th string) error {
+func (w *convWrites) Discard(_ context.Context, by actor.Actor, th string, _ int) error {
 	w.rec("discard " + string(by) + " " + th)
+	return nil
+}
+
+func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, th string, v int) (review.ThreadPlan, error) {
+	w.rec(fmt.Sprintf("accept-plan %s %s v%d", by, th, v))
+	return review.ThreadPlan{}, nil
+}
+
+func (w *convWrites) EditPlan(_ context.Context, by actor.Actor, th string, v int, body string) (review.ThreadPlan, error) {
+	w.rec(fmt.Sprintf("edit-plan %s %s v%d %s", by, th, v, body))
+	return review.ThreadPlan{}, nil
+}
+
+func (w *convWrites) DiscardPlan(_ context.Context, by actor.Actor, th string, v int) error {
+	w.rec(fmt.Sprintf("discard-plan %s %s v%d", by, th, v))
 	return nil
 }
 

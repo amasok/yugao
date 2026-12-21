@@ -64,7 +64,7 @@ func TestAttackRequestEndToEndDashboard(t *testing.T) {
 	if _, err := f.s.Review.Take(ctx, agent, req.ID); err != nil {
 		t.Fatalf("take: %v", err)
 	}
-	if _, err := f.s.Review.DraftReplyFor(ctx, agent, line.ID, "2 にしました", req.ID); err != nil {
+	if _, err := f.s.Review.DraftReplyFor(ctx, agent, line.ID, "2 にしました", "", req.ID); err != nil {
 		t.Fatalf("draft for: %v", err)
 	}
 	if rows = reqRows(f.crossRepos(t, cs), now); len(rows) != 1 || rows[0].Request.State != "taken" || rows[0].Request.Waiting != 1 {
@@ -88,7 +88,7 @@ func TestAttackRequestEndToEndDashboard(t *testing.T) {
 		t.Fatalf("request review: %v", err)
 	}
 	// Accept: nothing waits, and the reply is among those to send.
-	if _, err := f.s.Review.AcceptSeen(ctx, user, line.ID, "2 にしました"); err != nil {
+	if _, err := f.s.Review.AcceptSeen(ctx, user, line.ID, "2 にしました", 1); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	rows = reqRows(f.crossRepos(t, cs), now)
@@ -207,7 +207,7 @@ func TestAttackRequestCanceledWhileTaken(t *testing.T) {
 	if _, err := f.s.Review.Finish(ctx, agent, app.FinishInput{Request: req.ID, Result: "done"}); !errors.Is(err, review.ErrRequestCanceled) {
 		t.Errorf("finish after cancel: %v", err)
 	}
-	if _, err := f.s.Review.DraftReplyFor(ctx, agent, line.ID, "遅い返事", req.ID); err == nil {
+	if _, err := f.s.Review.DraftReplyFor(ctx, agent, line.ID, "遅い返事", "", req.ID); err == nil {
 		t.Error("a draft was tied to a canceled request")
 	}
 }

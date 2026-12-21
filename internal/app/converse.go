@@ -334,6 +334,7 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 	if th.Anchor != nil {
 		m.Path, m.Line = th.Anchor.Path, th.Anchor.Line
 	}
+	m.ProposalKind, m.ProposalVersion = review.ProposalReply, max(cur.Version, 1)
 	return tx.InsertMessage(m)
 }
 
@@ -343,14 +344,21 @@ func (r *Review) Accept(ctx context.Context, by actor.Actor, threadRef string) (
 	return r.accept(ctx, by, threadRef, nil)
 }
 
-// AcceptSeen is Accept of the proposal only as the user saw it: when the agent rewrote it
-// since (its body is not seen), it is refused (review.ErrProposalChanged) and nothing is
-// accepted, so that what the user did not read is never taken (the TUI's a).
-func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error) {
-	return r.accept(ctx, by, threadRef, &seen)
+// seenProposal is a proposal as the user read it: its body and its version.
+type seenProposal struct {
+	body    string
+	version int
 }
 
-func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, seen *string) (review.GHReply, error) {
+// AcceptSeen is Accept of the proposal only as the user saw it, of body seen and version
+// seenVersion: when the agent rewrote it since, it is refused (review.ErrProposalChanged
+// for another body, review.ErrProposalMoved for another version) and nothing is accepted,
+// so that what the user did not read is never taken (the TUI's a).
+func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error) {
+	return r.accept(ctx, by, threadRef, &seenProposal{body: seen, version: seenVersion})
+}
+
+func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, seen *seenProposal) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
@@ -364,7 +372,10 @@ func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, s
 		if err != nil {
 			return err
 		}
-		if seen != nil && cur.Body != *seen {
+		if seen != nil && cur.Version != seen.version {
+			return review.ErrProposalMoved
+		}
+		if seen != nil && cur.Body != seen.body {
 			return review.ErrProposalChanged
 		}
 		if err := cur.Accept(th, c, busy, r.now()); err != nil {
@@ -376,20 +387,22 @@ func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, s
 	return out, err
 }
 
-// EditAccept writes body over the agent's proposal on the thread threadRef names and so
-// accepts it (the user's e): the writer becomes the user, and the agent's text stays in the
+// EditAccept writes body over the agent's proposal on the thread threadRef names, of
+// version seenVersion as the user read it (else review.ErrProposalMoved), and so accepts it
+// (the user's e): the writer becomes the user, and the agent's text stays in the
 // conversation (edited).
-func (r *Review) EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error) {
+func (r *Review) EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, true, "")
+	return r.draftReply(ctx, by, threadRef, body, &seenVersion, "")
 }
 
-// Discard throws the agent's proposal on the thread threadRef names away (the user's x):
-// its text goes to the conversation (discarded) and the draft is removed, so that the
-// thread may have a new one.
-func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string) error {
+// Discard throws the agent's proposal on the thread threadRef names away, of version
+// seenVersion as the user read it (else review.ErrProposalMoved, and nothing changes; the
+// user's x): its text goes to the conversation (discarded) and to the versions kept, and
+// the draft is removed, so that the thread may have a new one, of the next version.
+func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error {
 	if err := actor.Check(by, actor.OpDiscardProposal); err != nil {
 		return err
 	}
@@ -405,7 +418,13 @@ func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string) 
 		if err := cur.CheckDiscardable(busy); err != nil {
 			return err
 		}
+		if cur.Version != seenVersion {
+			return review.ErrProposalMoved
+		}
 		if err := r.keepProposal(tx, cur, th, review.MessageDiscarded, r.now()); err != nil {
+			return err
+		}
+		if err := tx.KeepVersion(review.ReplyVersionOf(cur)); err != nil {
 			return err
 		}
 		return tx.DeleteReply(cur.ID)
@@ -684,11 +703,16 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 	return pollUntil(ctx, q, timeout, look)
 }
 
-// userSpoke reports whether a user said or asked something in ms (not a proposal's record,
-// which is its agent's).
+// userSpoke reports whether a user said or asked something in ms, or accepted a plan (as it
+// is or edited; openspec/changes/review-layout design-local.md 4 章): the record of a plan
+// accepted is the user's doing though its writer is the plan's. The other records of
+// proposals (a plan thrown away, a reply draft's) are not.
 func userSpoke(ms []review.Message) bool {
 	for _, m := range ms {
-		if m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest) {
+		switch {
+		case m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest):
+			return true
+		case m.ProposalKind == review.ProposalPlan && (m.Kind == review.MessageAccepted || m.Kind == review.MessageEdited):
 			return true
 		}
 	}
@@ -749,39 +773,63 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 	}
 	out := readmodel.Drafts{SchemaVersion: 1, ChangeID: string(v.change.ID), Drafts: []readmodel.DraftItem{}}
 	size := 0
-	for _, th := range v.threads {
-		rp := v.replies[th.ID]
-		if rp == nil {
-			continue
-		}
-		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
-			out.Hidden++
-			continue
-		}
-		it := readmodel.DraftItem{Thread: string(th.ID), ReplyID: rp.ID, Body: termsafe.TextOf(rp.Body),
-			WrittenBy: termsafe.TextOf(string(rp.WrittenBy)), AuthorKind: string(rp.WrittenBy.Kind()),
-			Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo, Request: reqs[rp.ID]}
-		switch {
-		case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
-			it.Kind = "review_body"
-		case th.IsGitHub():
-			it.Kind = "thread_reply"
-			it.Path = termsafe.PathText(th.GH.Path)
-		case th.IsOwnLineThread(v.change):
-			it.Kind = "memo"
-		default:
-			it.Kind = "line"
-		}
-		if th.Anchor != nil {
-			it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
-		}
+	add := func(it readmodel.DraftItem, body string) {
 		if viewer != actor.UserTUI {
 			// The first is shown whole (one draft is within the tool's limit).
-			if size += listedBytes(rp.Body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
+			if size += listedBytes(body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
 				it.Body, it.BodyOmitted = termsafe.TextOf(""), true
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
 	}
+	for _, th := range v.threads {
+		rp := v.replies[th.ID]
+		plan, hasPlan := v.plans[th.ID]
+		if rp == nil && !hasPlan {
+			continue
+		}
+		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
+			out.Hidden++
+			if rp != nil && hasPlan {
+				out.Hidden++
+			}
+			continue
+		}
+		if rp != nil {
+			add(draftItemOf(th, v.change, *rp, reqs[rp.ID]), rp.Body)
+		}
+		if hasPlan {
+			// The plan (design-thread.md 4.2), after the thread's reply draft.
+			it := readmodel.DraftItem{Thread: string(th.ID), Kind: "plan", Version: plan.Version, Body: termsafe.TextOf(plan.Body),
+				WrittenBy: termsafe.TextOf(string(plan.WrittenBy)), AuthorKind: string(plan.WrittenBy.Kind()),
+				Proposal: string(plan.State), Request: plan.RequestID}
+			if th.Anchor != nil {
+				it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
+			}
+			add(it, plan.Body)
+		}
+	}
 	return out, nil
+}
+
+// draftItemOf is reply draft rp of thread th of change c as listed, tied to request req.
+func draftItemOf(th review.Thread, c review.Change, rp review.GHReply, req string) readmodel.DraftItem {
+	it := readmodel.DraftItem{Thread: string(th.ID), ReplyID: rp.ID, Body: termsafe.TextOf(rp.Body),
+		WrittenBy: termsafe.TextOf(string(rp.WrittenBy)), AuthorKind: string(rp.WrittenBy.Kind()),
+		Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo, Request: req, Version: max(rp.Version, 1)}
+	switch {
+	case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
+		it.Kind = "review_body"
+	case th.IsGitHub():
+		it.Kind = "thread_reply"
+		it.Path = termsafe.PathText(th.GH.Path)
+	case th.IsOwnLineThread(c):
+		it.Kind = "memo"
+	default:
+		it.Kind = "line"
+	}
+	if th.Anchor != nil {
+		it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
+	}
+	return it
 }

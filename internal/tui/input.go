@@ -57,6 +57,8 @@ type inputState struct {
 	under   string
 	memo    bool         // inLineDraft: a local memo of one's own pull request (not sent, decision 7)
 	say     app.SayInput // inSay: the change and the line it is said on
+	version int          // inAcceptEdit: the proposal's version read
+	plan    bool         // inAcceptEdit: the proposal is the thread's plan
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -351,7 +353,7 @@ func (m *Model) save() tea.Cmd {
 	}
 	in.saving = true
 	rv := m.opt.Review
-	kind, target, thread, comment, memo, say := in.kind, in.target, in.thread, in.comment, in.memo, in.say
+	kind, target, thread, comment, memo, say, version, plan := in.kind, in.target, in.thread, in.comment, in.memo, in.say, in.version, in.plan
 	say.Body = body
 	lang := m.lang
 	target.Body = body
@@ -390,7 +392,11 @@ func (m *Model) save() tea.Cmd {
 			_, err = rv.Say(ctx, me, say)
 			status = tConvSaid.In(lang)
 		case inAcceptEdit:
-			_, err = rv.EditAccept(ctx, me, thread, body)
+			if plan {
+				_, err = rv.EditPlan(ctx, me, thread, version, body)
+			} else {
+				_, err = rv.EditAccept(ctx, me, thread, body, version)
+			}
 			status = tConvEditOK.In(lang)
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) {

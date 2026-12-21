@@ -140,6 +140,14 @@ type ReadTx interface {
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
+	// The threads' plans and the proposals' versions (openspec/changes/review-layout
+	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
+	// a thread keeps of a kind (0: none) and those it keeps, the oldest first.
+	Plan(threadID review.ThreadID) (review.ThreadPlan, bool, error)
+	PlansOfChange(changeID review.ChangeID) (map[review.ThreadID]review.ThreadPlan, error)
+	LastVersion(threadID review.ThreadID, kind review.ProposalKind) (int, error)
+	ProposalVersions(threadID review.ThreadID, kind review.ProposalKind) ([]review.ProposalVersion, error)
+
 	// Messages are the change's conversation with the agent in the order said (after: only
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
@@ -254,6 +262,12 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
+	// A thread's plan put, written over and removed, and a version of a proposal kept (the
+	// oldest past review.MaxProposalVersions go).
+	InsertPlan(p review.ThreadPlan) error
+	UpdatePlan(p review.ThreadPlan) error
+	DeletePlan(threadID review.ThreadID) error
+	KeepVersion(v review.ProposalVersion) error
 	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
 	// the limit; review.ErrTooManyMessages when none can).
 	InsertMessage(m review.Message) error

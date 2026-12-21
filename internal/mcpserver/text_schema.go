@@ -65,8 +65,10 @@ var (
 	sAfterPublish  = i18n.New("true: PR を出した変更でも、ユーザーが指摘を渡す (あなたの番になる) まで待つ。既定 (false) はすぐ published を返す",
 		"true: wait on a published change too, until the user hands over feedback (it becomes your turn). The default (false) returns published at once")
 
-	sDraftThread = i18n.New("GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。位置 (path・line) とは一緒に渡さない",
-		"The id of a GitHub thread (origin: github), or in another person's pull request, of the conversation or a local line thread. Not with a place (path, line)")
+	sDraftThread = i18n.New("GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。plan だけならローカルのスレッドも。位置 (path・line) とは一緒に渡さない",
+		"The id of a GitHub thread (origin: github), or in another person's pull request, of the conversation or a local line thread; with plan only, a local thread too. Not with a place (path, line)")
+	sDraftPlan = i18n.New("スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ",
+		"The thread's plan (how to fix it, Markdown, up to 16 KiB), never sent to GitHub. Once the user accepts it, fix and link the commit with Yugao-Thread")
 	sDraftBody = i18n.New("GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない",
 		"The text to send to GitHub (Markdown, up to 65,000 bytes). Do not write links to the fix commits: yugao adds them. No hidden parts (link reference definitions, HTML comments) and no outside images")
 	sDraftPath = i18n.New("ほかの人の PR の行のコメント: 差分のファイルのパス",
@@ -219,6 +221,7 @@ var schemaTexts = map[string]i18n.Text{
 	"after_publish":           sAfterPublish,
 	"draft_thread":            sDraftThread,
 	"draft_body":              sDraftBody,
+	"draft_plan":              sDraftPlan,
 	"draft_path":              sDraftPath,
 	"draft_line":              sDraftLine,
 	"draft_start_line":        sDraftStartLine,

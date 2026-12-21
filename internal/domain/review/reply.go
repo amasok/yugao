@@ -70,6 +70,8 @@ type GHSide struct {
 	// Talk is the thread's talk with the agent (Talk.Local: a local thread of one's own
 	// change, whose state is TalkStateOf's; openspec/changes/review-layout design-local.md 6 章).
 	Talk ThreadTalk
+	// Plan is the thread's plan (nil: none; design-thread.md 4 章).
+	Plan *ThreadPlan
 }
 
 // StatusOf is thread th's state as side's viewer sees it: a local talk thread's from its
@@ -233,7 +235,10 @@ type GHReply struct {
 	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
 	// OnPending is where a posted reply is on the viewer's pending review.
-	OnPending            PendingState
+	OnPending PendingState
+	// Version is the draft's version (from 1; openspec/changes/review-layout
+	// design-thread.md 3 章): an agent's rewrite of its proposal makes the next one.
+	Version              int
 	CreatedAt, UpdatedAt time.Time
 }
 

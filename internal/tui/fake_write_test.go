@@ -77,6 +77,7 @@ func (c *fakeChange) current() readmodel.Overview {
 		side := c.side(ft)
 		th := readmodel.FromThread(ft.th, cms, me, side)
 		th.Reached = c.reaches(ft.th, cms, side.Talk)
+		th.Messages = side.Talk.Says() // the user reads the count of every thread (app's changeView.thread)
 		ov.Threads = append(ov.Threads, th)
 	}
 	if ch := c.chg; ch != nil {

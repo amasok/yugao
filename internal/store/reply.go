@@ -12,14 +12,17 @@ import (
 // The replies to GitHub drafted here (openspec/changes/archive/2026-12-04-review-response design.md 3.2, 4.4):
 // one draft not sent per thread.
 
-const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, on_pending, created_at, updated_at, memo, accepted_at`
+// The version is read as 1 when it is no positive integer (a row is not trusted).
+const replyCols = `id, change_id, thread_id, body, written_by, picked, state, posted_node_id, posted_url, on_pending, created_at, updated_at, memo, accepted_at,
+  CASE WHEN typeof(version) = 'integer' AND version BETWEEN 1 AND 1000000000 THEN version ELSE 1 END`
 
 func scanReply(sc interface{ Scan(...any) error }) (review.GHReply, error) {
 	var r review.GHReply
 	var chg, th, by, state, created, updated string
 	var nodeID, url, accepted sql.NullString
 	var onPending int
-	err := sc.Scan(&r.ID, &chg, &th, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated, &r.Memo, &accepted)
+	err := sc.Scan(&r.ID, &chg, &th, &r.Body, &by, &r.Picked, &state, &nodeID, &url, &onPending, &created, &updated, &r.Memo, &accepted,
+		&r.Version)
 	if err == nil && accepted.Valid {
 		r.AcceptedAt = parseTime(accepted.String)
 	}
@@ -69,18 +72,18 @@ func (t *ReadTx) RepliesOfChange(changeID review.ChangeID) ([]review.GHReply, er
 // unique index of the live drafts).
 func (t *Tx) InsertReply(r review.GHReply) error {
 	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO gh_replies (id, change_id, thread_id, body, written_by, picked, state,
-  created_at, updated_at, memo, accepted_at) VALUES (?,?,?,?,?,?,'draft',?,?,?,?)`,
+  created_at, updated_at, memo, accepted_at, version) VALUES (?,?,?,?,?,?,'draft',?,?,?,?,?)`,
 		r.ID, r.ChangeID, r.ThreadID, r.Body, string(r.WrittenBy), r.Picked, fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt), r.Memo,
-		nullTime(r.AcceptedAt))
+		nullTime(r.AcceptedAt), max(r.Version, 1))
 	return err
 }
 
-// UpdateReply writes a draft's body, writer, pick, memo and acceptance (only while it is a
-// draft).
+// UpdateReply writes a draft's body, writer, pick, memo, acceptance and version (only
+// while it is a draft).
 func (t *Tx) UpdateReply(r review.GHReply) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET body = ?, written_by = ?, picked = ?, memo = ?, updated_at = ?,
-  accepted_at = ? WHERE id = ? AND state = 'draft'`, r.Body, string(r.WrittenBy), r.Picked, r.Memo, fmtTime(r.UpdatedAt),
-		nullTime(r.AcceptedAt), r.ID)
+  accepted_at = ?, version = ? WHERE id = ? AND state = 'draft'`, r.Body, string(r.WrittenBy), r.Picked, r.Memo, fmtTime(r.UpdatedAt),
+		nullTime(r.AcceptedAt), max(r.Version, 1), r.ID)
 	return affectedOne(res, err)
 }
 

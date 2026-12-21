@@ -311,7 +311,7 @@ func TestAttackReleaseVsDraft(t *testing.T) {
 		}()
 		go func() {
 			defer wg.Done()
-			_, _ = f.review.DraftReplyFor(ctx, pubMCP, line, "下書き", req.ID)
+			_, _ = f.review.DraftReplyFor(ctx, pubMCP, line, "下書き", "", req.ID)
 		}()
 		wg.Wait()
 		var state string

@@ -54,10 +54,10 @@ func TestConverseForgedWritersAttack(t *testing.T) {
 		if _, err := f.review.Accept(ctx, by, line.ID); err == nil {
 			t.Errorf("%q accepted", by)
 		}
-		if _, err := f.review.EditAccept(ctx, by, line.ID, "乗っ取り"); err == nil {
+		if _, err := f.review.EditAccept(ctx, by, line.ID, "乗っ取り", 1); err == nil {
 			t.Errorf("%q edited and accepted", by)
 		}
-		if err := f.review.Discard(ctx, by, line.ID); err == nil {
+		if err := f.review.Discard(ctx, by, line.ID, 1); err == nil {
 			t.Errorf("%q discarded", by)
 		}
 	}
@@ -288,7 +288,7 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.Accept(ctx, pubUser, line.ID); err == nil {
 		t.Error("accepted where there is no draft")
 	}
-	if err := f.review.Discard(ctx, pubUser, line.ID); err == nil {
+	if err := f.review.Discard(ctx, pubUser, line.ID, 1); err == nil {
 		t.Error("discarded where there is no draft")
 	}
 	if _, err := f.review.DraftReply(ctx, pubUser, line.ID, "私の下書き"); err != nil {
@@ -297,10 +297,10 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.Accept(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("accepted the user's own draft: %v", err)
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "x"); !errors.Is(err, review.ErrNotProposal) {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "x", 1); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("edit-accepted the user's own draft: %v", err)
 	}
-	if err := f.review.Discard(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
+	if err := f.review.Discard(ctx, pubUser, line.ID, 1); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("discarded the user's own draft: %v", err)
 	}
 	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Body != "私の下書き" {
@@ -318,16 +318,17 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "agent の案"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, ""); err == nil {
+	// A draft deleted (D) keeps no version: the new one is 1 again.
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "", 1); err == nil {
 		t.Error("edit-accepted with an empty body")
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, strings.Repeat("a", review.MaxReplyBytes+1)); err == nil {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, strings.Repeat("a", review.MaxReplyBytes+1), 1); err == nil {
 		t.Error("edit-accepted with a body past the limit")
 	}
 	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Proposal != "waiting" || got.Body != "agent の案" {
 		t.Fatalf("refused edits changed the proposal: %+v", got)
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "直した案"); err != nil {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "直した案", 1); err != nil {
 		t.Fatalf("edit-accept: %v", err)
 	}
 	got := f.thread(t, line.ID).ReplyDraft
@@ -343,7 +344,7 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "また上書き"); err == nil {
 		t.Error("agent rewrote the draft the user edited")
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "もう一度"); !errors.Is(err, review.ErrNotProposal) {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "もう一度", 1); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("edit-accept of the user's own: %v", err)
 	}
 }
@@ -395,7 +396,7 @@ func TestAcceptedProposalNotRewrittenAttack(t *testing.T) {
 				t.Errorf("draft after the refused rewrites: %+v", got)
 			}
 			// The accepted one is no proposal any more: x cannot throw it away.
-			if err := f.review.Discard(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
+			if err := f.review.Discard(ctx, pubUser, line.ID, 1); !errors.Is(err, review.ErrNotProposal) {
 				t.Errorf("discarded an accepted draft: %v", err)
 			}
 			if f.messageCount(t) != 0 {

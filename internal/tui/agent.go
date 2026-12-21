@@ -489,7 +489,11 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		}
 		return m.write(tConvAcceptedOK.In(m.lang), func(ctx context.Context) error {
 			// As it was read: a proposal rewritten since is refused (the screen reads it again).
-			_, err := rv.AcceptSeen(ctx, me, p.Thread, p.Body.String())
+			if p.Kind == "plan" {
+				_, err := rv.AcceptPlan(ctx, me, p.Thread, p.Version)
+				return err
+			}
+			_, err := rv.AcceptSeen(ctx, me, p.Thread, p.Body.String(), p.Version)
 			return err
 		}, nil)
 	case "e":
@@ -497,7 +501,7 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
-		return m.openInput(inputState{kind: inAcceptEdit, thread: p.Thread, initial: p.Body.String(),
+		return m.openInput(inputState{kind: inAcceptEdit, thread: p.Thread, initial: p.Body.String(), version: p.Version, plan: p.Kind == "plan",
 			title: proposalWhere(m, p), header: tConvEditHead.In(m.lang)})
 	case "x":
 		if p.Proposal == "accepted" {
@@ -506,7 +510,10 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			return nil
 		}
 		return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-			return rv.Discard(ctx, me, p.Thread)
+			if p.Kind == "plan" {
+				return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
+			}
+			return rv.Discard(ctx, me, p.Thread, p.Version)
 		}, nil)
 	}
 	return nil

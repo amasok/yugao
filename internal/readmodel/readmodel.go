@@ -83,6 +83,9 @@ type Thread struct {
 	// none): an agent sees the user's too, so that it does not write over it (design.md
 	// 7.2).
 	ReplyDraft *ReplyDraft `json:"reply_draft"`
+	// Plan is the thread's plan (none when it has none; openspec/changes/review-layout
+	// design-thread.md 4 章).
+	Plan *Plan `json:"plan,omitempty"`
 	// Status is the thread's state as the user sees it (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-review.md 3 章): new, unreplied, waiting, fixed, resolved, others (never
 	// null). Role is the part of who started it: author, you, reviewer, bot or agent.
@@ -161,6 +164,36 @@ type ReplyDraft struct {
 	// AcceptedAt is when the user took the agent's proposal (zero: not taken). The screens'
 	// only, as At: a proposal accepted is the user's move.
 	AcceptedAt time.Time `json:"-"`
+	// Version is a draft's version (from 1; none for a reply sent): an agent's rewrite of
+	// its proposal makes the next (openspec/changes/review-layout design-thread.md 3 章).
+	Version int `json:"version,omitempty"`
+}
+
+// Plan is a thread's plan: how it is to be fixed, never sent to GitHub
+// (openspec/changes/review-layout design-thread.md 4 章). State is waiting (for the user
+// to accept it) or accepted.
+type Plan struct {
+	Body       termsafe.Text `json:"body"`
+	WrittenBy  termsafe.Text `json:"written_by"`
+	AuthorKind string        `json:"author_kind"`
+	State      string        `json:"state"`
+	Version    int           `json:"version"`
+	AcceptedAt *time.Time    `json:"accepted_at,omitempty"`
+	// Request is the request to the agents it answers ("" none).
+	Request string `json:"request,omitempty"`
+	// At is when it was last written. The screens' only.
+	At time.Time `json:"-"`
+}
+
+// PlanOf is p as shown.
+func PlanOf(p review.ThreadPlan) *Plan {
+	out := &Plan{Body: termsafe.TextOf(p.Body), WrittenBy: termsafe.TextOf(string(p.WrittenBy)), AuthorKind: string(p.WrittenBy.Kind()),
+		State: string(p.State), Version: p.Version, Request: p.RequestID, At: p.UpdatedAt}
+	if !p.AcceptedAt.IsZero() {
+		at := p.AcceptedAt.UTC()
+		out.AcceptedAt = &at
+	}
+	return out
 }
 
 // Draft is t's reply draft not sent (nil: none, or what it shows is a reply stacked on the
@@ -474,6 +507,12 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 			}
 			out.Comments = append(out.Comments, cm)
 		}
+	}
+	if out.ReplyDraft != nil && out.ReplyDraft.State == string(review.ReplyDraft) && side.Reply != nil {
+		out.ReplyDraft.Version = max(side.Reply.Version, 1)
+	}
+	if side.Plan != nil {
+		out.Plan = PlanOf(*side.Plan)
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
 	if side.Talk.Local && !th.IsGitHub() {

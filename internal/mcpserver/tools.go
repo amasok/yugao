@@ -126,7 +126,10 @@ type WaitInput struct {
 type DraftReplyInput struct {
 	RepoArg
 	Thread string `json:"thread,omitempty" jsonschema:"draft_thread"`
-	Body   string `json:"body" jsonschema:"draft_body"`
+	Body   string `json:"body,omitempty" jsonschema:"draft_body"`
+	// Plan is the thread's plan (openspec/changes/review-layout design-thread.md 4.2): body
+	// or plan is needed, both are written together.
+	Plan string `json:"plan,omitempty" jsonschema:"draft_plan"`
 	// The place of a line comment of the review of another person's pull request
 	// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): a local thread is made there.
 	Change    string `json:"change,omitempty" jsonschema:"change_place"`
@@ -141,6 +144,9 @@ var (
 	tThreadAndPlace = i18n.New("thread と位置 (path・line) は一緒に渡せません。どちらか 1 つにしてください",
 		"thread and a place (path, line) cannot be given together. Give one of them")
 	errThreadAndPlace = i18n.Errorf(tThreadAndPlace)
+	tPlanAndPlace     = i18n.New("plan はスレッドに置きます。位置 (path・line) とは一緒に渡せません",
+		"plan is put on a thread: it cannot be given with a place (path, line)")
+	errPlanAndPlace = i18n.Errorf(tPlanAndPlace)
 )
 
 type UpdateDescriptionInput struct {
@@ -733,28 +739,25 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 	if placed && in.Thread != "" {
 		return readmodel.ThreadResult{}, errThreadAndPlace
 	}
+	if placed && in.Plan != "" {
+		// A plan is a thread's: a new line draft's thread takes its plan in a second call.
+		return readmodel.ThreadResult{}, errPlanAndPlace
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, true)
 	if err != nil {
 		return readmodel.ThreadResult{}, err
 	}
 	defer release()
 	thread := in.Thread
-	switch {
-	case placed:
+	if placed {
 		th, _, err := f.Agent.Review.DraftReplyAt(ctx, by, app.DraftAtInput{Change: in.Change, Path: in.Path, Line: in.Line,
 			StartLine: in.StartLine, Side: in.Side, Body: in.Body, Request: in.Request})
 		if err != nil {
 			return readmodel.ThreadResult{}, err
 		}
 		thread = string(th.ID)
-	case in.Request != "":
-		if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Request); err != nil {
-			return readmodel.ThreadResult{}, err
-		}
-	default:
-		if _, err := f.Agent.Review.DraftReply(ctx, by, in.Thread, in.Body); err != nil {
-			return readmodel.ThreadResult{}, err
-		}
+	} else if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
+		return readmodel.ThreadResult{}, err
 	}
 	view, err := f.Agent.Query.Thread(ctx, by, thread)
 	return readmodel.ThreadResult{Thread: view}, err
