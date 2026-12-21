@@ -183,6 +183,21 @@ func TestPlanAttackAcceptedPlanRoutes(t *testing.T) {
 	}
 }
 
+// A row that says waiting but was written by the user is the user's: no agent rewrites it.
+func TestPlanAttackWaitingRowOfTheUser(t *testing.T) {
+	t.Parallel()
+	f, id := localTalk(t)
+	if err := f.putPlan(t, pubMCP, id, "案"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.sqlDB(t).Exec(`UPDATE thread_plans SET written_by = 'user:tui'`); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.putPlan(t, pubMCP, id, "上書き"); !errors.Is(err, review.ErrAcceptedPlan) {
+		t.Errorf("agent over a plan written by the user: %v", err)
+	}
+}
+
 // Another agent may rewrite an agent's plan waiting (it is not owned by a name); each
 // rewrite keeps the text before with its writer.
 func TestPlanAttackOtherAgentRewritesWaiting(t *testing.T) {
