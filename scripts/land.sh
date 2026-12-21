@@ -2,11 +2,11 @@
 # land.sh: 作業ブランチを main に取り込み、確かめて、PR にする。
 #
 #   scripts/land.sh merge <branch>...
-#       main に各ブランチを --no-ff で取り込み、build / vet を回す (全体のテストは pr で回す)。
+#       main に各ブランチを --no-ff で取り込み、build / vet を回す (全体のテストは PR の CI で回す)。
 #       通ったら、そのブランチの worktree (パスはブランチ名と違ってよい) とローカルのブランチを消す。
 #       push はしない。
 #   scripts/land.sh pr <pr-branch> <title> <body-file>
-#       build / vet / test -race (全体のテスト) を 1 回回してから、
+#       build / vet を回してから (全体のテスト go test -race ./... は CI に任せる)、
 #       ローカルの main を origin/<pr-branch> として push し、PR を作って CI を待つ。
 #       ローカルの main は戻さない (マージ後の git pull で揃う)。
 #   scripts/land.sh status
@@ -44,23 +44,6 @@ worktree_of() {
 build_vet() {
 	echo "== build / vet"
 	go build ./... && go vet ./...
-}
-
-# check: 全体のテスト。PR を出す直前の 1 回だけ回す (取り込むたびには回さない)。
-check() {
-	build_vet
-	echo "== test -race"
-	local out
-	# -race で重いパッケージがあると、全パッケージを並べて
-	# 回すと遅くなるので、既定の 10 分より長めの上限を明示する。
-	# internal/wire だけで -race で 14 分ほどかかり (git を動かす時間が大半で、
-	# 並列を増やすと macOS ではかえって遅い)、別の go test と重なると 20 分を
-	# 超えた (#43)。.claude/settings.json の GOFLAGS と同じ値にする (land_test.sh)。
-	if ! out=$(go test -race -timeout 40m ./... 2>&1); then
-		echo "$out" | grep -v '^ok\|no test files'
-		die "テストが失敗しました"
-	fi
-	echo "ok"
 }
 
 status() {
@@ -142,7 +125,7 @@ merge)
 pr)
 	[ $# -eq 3 ] || die "usage: land.sh pr <pr-branch> <title> <body-file>"
 	[ "$(git branch --show-current)" = main ] || die "main にいません"
-	check
+	build_vet || die "build / vet が失敗しました"
 	git -c http.postBuffer="$LAND_POST_BUFFER" push -q origin "main:refs/heads/$1"
 	url=$(gh pr create --base main --head "$1" --title "$2" --body-file "$3")
 	echo "$url"
