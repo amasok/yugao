@@ -242,16 +242,12 @@ func pageMove(cursor, n, room int, key string) int {
 // keys are the list's keys; while typing the filter, the ones that work there.
 func (l *listView) keys(m *Model) string {
 	if l.filtering {
-		return tListFilterKeys.In(m.lang)
+		return hintJoin(m.lang, tListKeyType, tKeySet, tKeyClearIt)
 	}
-	keys := tListKeys.In(m.lang)
 	if m.opt.Sync != nil {
-		keys = tListKeysSync.In(m.lang)
+		return hintJoin(m.lang, tKeyOpenLarge, tListKeyStart, tListKeyTheirs, tListKeyPull, tListKeyFilter)
 	}
-	if m.opt.Crumb != "" {
-		keys = tListKeysBack.F(m.lang, keys)
-	}
-	return keys
+	return hintJoin(m.lang, tKeyOpenLarge, tListKeyFilter)
 }
 
 // title is the repository and the count of the changes in each turn.

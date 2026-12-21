@@ -38,7 +38,7 @@ func englishScreen(t *testing.T, name, s string, w int, footer bool) {
 			t.Errorf("%s: the keys are cut: %q", name, last)
 		}
 		found := false
-		for _, k := range []string{"? all keys", "q back", "q quit", "esc cancel", "n cancel", "esc close", "esc clear the filter"} {
+		for _, k := range []string{"? all keys", "q back", "q quit", "esc cancel", "n cancel", "esc close", "esc clear"} {
 			found = found || strings.Contains(last, k)
 		}
 		if !found {

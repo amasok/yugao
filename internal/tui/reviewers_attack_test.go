@@ -175,7 +175,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 		t.Errorf("ghost has no box: %q", l)
 	}
 	r.key("r")
-	r.waitFor("r/esc 段から出る")
+	r.waitFor("r 段から出る")
 	goTo(t, r, "bob")
 	r.key("space") // bob out
 	r.waitUntil("bob out", slow(5*time.Second), func(s string) bool { return !picked(s, "bob") && rowOf(s, "bob") != "" })
@@ -190,7 +190,7 @@ func TestPublishReviewersOnlyPickedAreAsked(t *testing.T) {
 	}
 	r.waitFor("レビューを頼む (3)")
 	r.key("esc") // out of the section: the screen stays
-	r.waitUntil("out of the section", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("out of the section", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r 段から出る") })
 	r.waitFor("レビューを頼む (3)")
 	r.key("y")
 	r.waitFor("PR #1 を作りました")
@@ -214,16 +214,16 @@ func TestPublishReviewersEscLeavesSectionOnly(t *testing.T) {
 	r := start(t, f.options())
 	openPublish(r)
 	r.key("r")
-	r.waitFor("r/esc 段から出る")
+	r.waitFor("r 段から出る")
 	r.key("esc")
-	r.waitUntil("keys of the screen", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("keys of the screen", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r 段から出る") })
 	if !strings.Contains(r.screen(), "PR を出す ─ octo/hello") {
 		t.Fatalf("the screen was closed:\n%s", r.screen())
 	}
 	r.key("r")
-	r.waitFor("r/esc 段から出る")
+	r.waitFor("r 段から出る")
 	r.key("r")
-	r.waitUntil("out by r", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r/esc 段から出る") })
+	r.waitUntil("out by r", slow(5*time.Second), func(s string) bool { return !strings.Contains(s, "r 段から出る") })
 }
 
 // None picked: nothing is asked.
@@ -236,7 +236,7 @@ func TestPublishReviewersNonePickedAsksNobody(t *testing.T) {
 	openPublish(r)
 	r.waitFor("レビューを頼む (2)")
 	r.key("r")
-	r.waitFor("r/esc 段から出る")
+	r.waitFor("r 段から出る")
 	goTo(t, r, "alice")
 	r.key("space")
 	r.waitFor("レビューを頼む (1)")

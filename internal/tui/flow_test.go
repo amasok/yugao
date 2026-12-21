@@ -67,7 +67,7 @@ func TestMainFlow(t *testing.T) {
 	}
 
 	r.key("1") // the overview's tab
-	r.waitFor("s エージェントに渡す")
+	r.waitFor("s 渡す")
 	r.key("s")
 	r.waitFor("エージェントの返事を待つスレッド 1 件を渡します。よろしいですか (y/N)")
 	r.key("y")
@@ -190,7 +190,7 @@ func TestCloseAsks(t *testing.T) {
 	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
-	r.waitFor("X 閉じる")
+	r.waitFor("t コメント") // (X is in ?: openspec key-hints design-screens.md 2.4)
 	r.key("X")
 	r.waitFor("この変更を閉じます。スレッドは残りますが、編集できなくなります (y/N)")
 	r.key("n")

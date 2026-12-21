@@ -42,8 +42,9 @@ var (
 	tGroupBlockedN  = i18n.New("開けない %d", "%d blocked")
 	tGroupSentN     = i18n.New("送った %d/%d", "sent %d/%d")
 	tGroupFailedN   = i18n.New("失敗 %d", "%d failed")
-	tGroupKeys      = i18n.New("j/k 選ぶ  enter 件の確認の画面  x 外す  u 戻す  y まとめて承認  d 組を捨てる  esc 戻る  ? キー",
-		"j/k pick  enter the item's confirmation  x exclude  u restore  y approve them all  d discard the group  esc back  ? keys")
+	// openspec key-hints design-screens.md 2.7.
+	tGroupKeys = i18n.New("enter 件の確認  y まとめて承認  x 外す  u 戻す  d 組を捨てる",
+		"enter the item  y approve all  x exclude  u restore  d drop group")
 	tGroupLoading      = i18n.New("組を読んでいます…", "reading the group…")
 	tGroupNone         = i18n.New("このリポジトリでは組を開けません", "groups cannot be opened in this repository")
 	tGroupChangedAt    = i18n.New("組を作ったあとに中身が変わりました", "its contents changed after the group was made")

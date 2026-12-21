@@ -35,21 +35,20 @@ var keyRoots = []struct {
 	{"responseView.key", &responseView{}, []string{"n"}}, // n: do not hand
 	{"threadView.key", &threadView{}, nil},
 	{"agentTab.key", &agentTab{}, nil},
-	// Stage 2 adds the other screens' (the list, the overview, the confirmation screens,
-	// the dashboard's pages, …).
+	// The other screens' (stage 2) are keyRoots2 and crossKeyRoots (hints2_help_test.go).
 }
 
 // keyAliases are the names a key function takes for the key the list calls otherwise.
 var keyAliases = map[string]string{
 	"down": "j", "up": "k", "pgdown": "ctrl+d", "pgup": "ctrl+u", "home": "gg", "end": "G",
-	"ctrl+w h": "h", "ctrl+w l": "l", "shift+tab": "tab",
+	"ctrl+w h": "h", "ctrl+w l": "l", "shift+tab": "tab", " ": "space", "ctrl+h": "backspace",
 }
 
 // keyAllow are the keys taken without being in the list, with why.
 var keyAllow = map[string]string{
-	"ctrl+r": "read again: in the anywhere part (the screens hand it on)",
-	"]p":     "the agent tab's next proposal: told with j/k in its list (]p/[p)",
-	"[p":     "the agent tab's previous proposal: told with j/k in its list (]p/[p)",
+	"backspace": "a letter deleted in a name typed (+, a): ? is a letter there (K7)",
+	"]p":        "the agent tab's next proposal: told with j/k in its list (]p/[p)",
+	"[p":        "the agent tab's previous proposal: told with j/k in its list (]p/[p)",
 }
 
 // anywhereKeys mean the same on every screen (K3): looked for in the whole key list (the
@@ -58,6 +57,7 @@ var anywhereKeys = map[string]bool{
 	"j": true, "k": true, "gg": true, "G": true, "ctrl+d": true, "ctrl+u": true, "ctrl+f": true, "ctrl+b": true,
 	"n": true, "N": true, "}": true, "{": true, "]u": true, "[u": true, "]r": true, "[r": true,
 	"q": true, "esc": true, "?": true, "H": true, "L": true, "A": true,
+	"ctrl+r": true, // read again (the screens hand it on)
 }
 
 // helpListHasKey is helpHasKey on the whole key list of v (helpLines).
@@ -91,11 +91,11 @@ func TestKeysTakenAreInHelp(t *testing.T) {
 		}
 		var missing []string
 		for k := range keys {
-			if _, ok := keyAllow[k]; ok {
-				continue
-			}
 			if a, ok := keyAliases[k]; ok {
 				k = a
+			}
+			if _, ok := keyAllow[k]; ok {
+				continue
 			}
 			anywhere := anywhereKeys[k] && !slices.Contains(root.own, k)
 			if !helpHasKey(m, root.v, k) && !(anywhere && helpListHasKey(m, root.v, k)) {
@@ -214,6 +214,26 @@ func collectKeys(funcs map[string][]*ast.FuncDecl, fd *ast.FuncDecl, kv string, 
 					name = f.Name
 				case *ast.SelectorExpr:
 					name = "." + f.Sel.Name
+					// A method of the function's own receiver: that type's only (ps.nameKey
+					// is pubView's, not every nameKey).
+					x := f.X
+					for {
+						if p, ok := x.(*ast.ParenExpr); ok {
+							x = p.X
+						} else if s, ok := x.(*ast.StarExpr); ok {
+							x = s.X
+						} else {
+							break
+						}
+					}
+					if id, ok := x.(*ast.Ident); ok {
+						if typ := identType(fd, id.Name); typ != "" && len(funcs[typ+name]) > 0 {
+							name = typ + name
+						}
+					}
+				}
+				if keyWalkStop[name] != "" {
+					continue
 				}
 				for _, callee := range funcs[name] {
 					collectKeys(funcs, callee, paramAt(callee, i), depth+1, keys, seen)
@@ -222,6 +242,44 @@ func collectKeys(funcs map[string][]*ast.FuncDecl, fd *ast.FuncDecl, kv string, 
 		}
 		return true
 	})
+}
+
+// keyWalkStop are the calls collectKeys does not follow, with why.
+var keyWalkStop = map[string]string{
+	// The dashboard's preview: the agent tab's keys, of which dashKey hands on only a, e,
+	// x, ]p and [p (compared before the call).
+	".peekKey":           "the preview's agent tab",
+	"CrossModel.peekKey": "the preview's agent tab",
+}
+
+// identType is the type of fd's receiver or parameter named name ("" when it is neither,
+// or not of a named type of the package).
+func identType(fd *ast.FuncDecl, name string) string {
+	var fields []*ast.Field
+	if fd.Recv != nil {
+		fields = append(fields, fd.Recv.List...)
+	}
+	fields = append(fields, fd.Type.Params.List...)
+	for _, f := range fields {
+		for _, n := range f.Names {
+			if n.Name != name {
+				continue
+			}
+			t := f.Type
+			for {
+				s, ok := t.(*ast.StarExpr)
+				if !ok {
+					break
+				}
+				t = s.X
+			}
+			if id, ok := t.(*ast.Ident); ok {
+				return id.Name
+			}
+			return ""
+		}
+	}
+	return ""
 }
 
 // paramAt is the name of fd's i-th parameter.

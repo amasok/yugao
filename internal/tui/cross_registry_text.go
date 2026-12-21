@@ -32,22 +32,25 @@ var (
 // The registration screen's GitHub tab, the fetch with ghq get and the enter on a status
 // row (openspec/changes/archive/2026-12-14-ghq-anywhere design-tui.md 1・2 章, design-github.md 3 章).
 var (
-	tGhTabs        = i18n.New("リポジトリを登録する   [GitHub]  フォルダ", "Register repositories   [GitHub]  Folder")
-	tFolderTabs    = i18n.New("リポジトリを登録する   GitHub  [フォルダ] (%s の直下)", "Register repositories   GitHub  [Folder] (under %s)")
-	tFolderTabKey  = i18n.New("tab GitHub のタブ", "tab GitHub tab")
-	tGhChosen      = i18n.New("選んだもの %d", "chosen %d")
-	tGhOwner       = i18n.New(" owner: %s", " owner: %s")
-	tGhReadNow     = i18n.New("今読みました", "read just now")
-	tGhReadAgo     = i18n.NewN("%d 分前に読みました", "read %d minute ago", "read %d minutes ago")
-	tGhHint        = i18n.New("   (owner か owner/name を打って enter で GitHub から読みます)", "   (type an owner or owner/name and press enter to read it from GitHub)")
-	tGhReading     = i18n.New("   %s を読んでいます…", "   reading %s…")
-	tGhNoGitHub    = i18n.New("GitHub から読めません (gh auth login)", "cannot read GitHub (gh auth login)")
-	tGhNoRows      = i18n.New("   リポジトリがありません", "   no repositories")
-	tGhTotal       = i18n.New("   %[1]s の %[2]d 件 (更新の新しい順)", "   %[2]d of %[1]s (most recently pushed first)")
-	tGhHidden      = i18n.NewN("archived %d 件を隠しています (. で出す)", "%d archived hidden (. shows it)", "%d archived hidden (. shows them)")
-	tGhMore        = i18n.NewN("ほか %d 件 (owner/name で読んでください)", "%d more (read it by owner/name)", "%d more (read them by owner/name)")
-	tGhInputKeys   = i18n.New("enter 読む  tab フォルダのタブ  esc やめる", "enter read  tab folder tab  esc cancel")
-	tGhListKeys    = i18n.New("space 選ぶ  enter 登録する  / 名前で絞る  . archived  g 読み直す  i owner を打つ  tab フォルダ  esc やめる", "space choose  enter register  / filter by name  . archived  g read again  i type owner  tab folder  esc cancel")
+	tGhTabs       = i18n.New("リポジトリを登録する   [GitHub]  フォルダ", "Register repositories   [GitHub]  Folder")
+	tFolderTabs   = i18n.New("リポジトリを登録する   GitHub  [フォルダ] (%s の直下)", "Register repositories   GitHub  [Folder] (under %s)")
+	tFolderTabKey = i18n.New("tab GitHub のタブ", "tab GitHub tab")
+	tGhChosen     = i18n.New("選んだもの %d", "chosen %d")
+	tGhOwner      = i18n.New(" owner: %s", " owner: %s")
+	tGhReadNow    = i18n.New("今読みました", "read just now")
+	tGhReadAgo    = i18n.NewN("%d 分前に読みました", "read %d minute ago", "read %d minutes ago")
+	tGhHint       = i18n.New("   (owner か owner/name を打って enter で GitHub から読みます)", "   (type an owner or owner/name and press enter to read it from GitHub)")
+	tGhReading    = i18n.New("   %s を読んでいます…", "   reading %s…")
+	tGhNoGitHub   = i18n.New("GitHub から読めません (gh auth login)", "cannot read GitHub (gh auth login)")
+	tGhNoRows     = i18n.New("   リポジトリがありません", "   no repositories")
+	tGhTotal      = i18n.New("   %[1]s の %[2]d 件 (更新の新しい順)", "   %[2]d of %[1]s (most recently pushed first)")
+	tGhHidden     = i18n.NewN("archived %d 件を隠しています (. で出す)", "%d archived hidden (. shows it)", "%d archived hidden (. shows them)")
+	tGhMore       = i18n.NewN("ほか %d 件 (owner/name で読んでください)", "%d more (read it by owner/name)", "%d more (read them by owner/name)")
+	tGhInputKeys  = i18n.New("enter 読む  tab フォルダのタブ  esc やめる", "enter read  tab folder tab  esc cancel")
+	// The list's keys (openspec key-hints design-screens.md 2.10): tab and i are on the
+	// heading's line (tGhTabsKeys), ? does not open the key list here.
+	tGhListKeys    = i18n.New("space 選ぶ  enter 登録する  / 絞る  . archived  g 読み直す  esc やめる", "space choose  enter register  / filter  . archived  g read again  esc cancel")
+	tGhTabsKeys    = i18n.New("tab フォルダ ・ i owner を打ち直す", "tab folder, i type the owner again")
 	tGhFilterKeys  = i18n.New("文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す", "type to filter  space choose  ↑/↓ move  enter keep the filter  esc clear the filter")
 	tGhLocalHere   = i18n.New("手元", "here")
 	tGhLocalBare   = i18n.New("手元 (bare)", "here (bare)")
@@ -65,7 +68,7 @@ var (
 
 	// Choosing one of two places (design-tui.md 1.3).
 	tPlaceTitle = i18n.New("%s は手元の %d か所にあります。登録する場所を選んでください", "%s is in %d places here; choose the one to register")
-	tPlaceKeys  = i18n.New("j/k 動く  enter 選ぶ  esc やめる", "j/k move  enter choose  esc cancel")
+	tPlaceKeys  = i18n.New("enter 選ぶ  esc やめる", "enter choose  esc cancel")
 
 	// The confirmation before ghq get (design-github.md 3 章).
 	tGetTitle    = i18n.New("リポジトリを登録する", "Register repositories")

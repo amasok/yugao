@@ -18,7 +18,7 @@ var (
 	tPlaceSend     = i18n.New("送る前の確認", "before sending")
 
 	tHistoryTitle = i18n.New("移動の履歴 (%d)", "history (%d)")
-	tHistoryKeys  = i18n.New("j/k 動く  enter 移る  gg/G 先頭/最後  esc 閉じる", "j/k move  enter go  gg/G first/last  esc close")
+	tHistoryKeys  = i18n.New("enter 移る", "enter go")
 	tHistoryHelp  = i18n.New(" 移動の履歴 j/k 動く  enter その場所へ  ● 今の場所  灰色はもう開けない変更",
 		" history   j/k move  enter go there  ● the place on show  grey: a change that cannot be opened any more")
 	tHistoryEmpty = i18n.New(" まだ移動していません", " no moves yet")

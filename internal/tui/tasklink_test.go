@@ -23,7 +23,7 @@ func TestPublishTaskLinkKey(t *testing.T) {
 	r.waitFor("[x] https://app.asana.com/0/0/1203455468597469")
 	r.waitFor(".asana.json から")
 	r.waitFor("Asana のタスク: https://app.asana.com/0/0/1203455468597469")
-	r.waitFor("t Asana")
+	r.waitFor("y 承認して送る") // (t Asana is in ?: openspec key-hints design-screens.md 2.6)
 	r.key("t")
 	r.waitFor("[ ] 外しました")
 	if strings.Contains(r.screen(), "Asana のタスク: https://") {

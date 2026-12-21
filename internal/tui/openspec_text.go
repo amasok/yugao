@@ -6,10 +6,9 @@ import "github.com/amasok/yugao/internal/i18n"
 var (
 	tSpecTitle     = i18n.New("openspec (見つけた変更 %d)", "openspec (%d changes found)")
 	tSpecTitleBare = i18n.New("openspec", "openspec")
-	tSpecKeys      = i18n.New("j/k 動く  enter 開く  tab 木・中身  m 原文  d 差分へ  esc 戻る", "j/k move  enter open  tab tree/file  m raw  d to the diff  esc back")
-	tSpecKeysShort = i18n.New("enter 開く tab 木・中身 m 原文 d 差分", "enter open tab tree/file m raw d diff")
-	tSpecHelp      = i18n.New(" openspec   j/k ファイルを選ぶ (中身では送る)  enter 開く  tab 木と中身  m 原文・整えた表示  d 差分のタブのそのファイルへ (差分にあるものだけ)",
-		" openspec   j/k pick a file (scroll in the file)  enter open  tab tree and file  m raw/drawn  d that file on the diff tab (files in the diff only)")
+	tSpecKeys      = i18n.New("enter 開く  tab 木・中身  m 原文  d 差分へ", "enter open  tab tree/file  m raw  d to the diff")
+	tSpecHelp      = i18n.New(" openspec   j/k ファイルを選ぶ (中身では送る)  enter 開く  tab 木と中身  m 原文・整えた表示  d 差分のタブのそのファイルへ (差分にあるものだけ)  space 中身を送る",
+		" openspec   j/k pick a file (scroll in the file)  enter open  tab tree and file  m raw/drawn  d that file on the diff tab (files in the diff only)  space page the file")
 	tSpecNone = i18n.New("openspec の変更は見つかりません (PR の説明とコメントに openspec/changes/<名前>/ がありません)",
 		"no openspec change found (the PR's description and comments have no openspec/changes/<name>/)")
 	tSpecNotInTree    = i18n.New("見つかりません", "not found")

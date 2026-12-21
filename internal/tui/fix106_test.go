@@ -131,7 +131,8 @@ func TestListArrowsMoveWhileFiltering(t *testing.T) {
 	if m.theList().cursor != 1 {
 		t.Fatalf("cursor after up = %d, want 1", m.theList().cursor)
 	}
-	if k := m.theList().keys(m); !strings.Contains(k, "↑/↓ 動く") || !strings.Contains(k, "enter 絞り込みを決める") {
+	// (the list's line while filtering: openspec key-hints design-screens.md 2.3)
+	if k := m.theList().keys(m); k != "文字 絞り込む  enter 決める  esc 消す" {
 		t.Errorf("keys while filtering = %q", k)
 	}
 }
@@ -148,7 +149,7 @@ func TestCrossArrowsMoveWhileFiltering(t *testing.T) {
 	r.key("enter")
 	r.waitFor("データなし")
 	r.key("home", "/")
-	r.waitFor("↑/↓ 動く")
+	r.waitFor("enter 決める  esc 消す") // (openspec key-hints design-screens.md 2.2)
 	cursorLine := func(s string) string {
 		for _, l := range strings.Split(s, "\n") {
 			if l = unframed(l); strings.HasPrefix(l, "▌") { // (in a panel, #209)

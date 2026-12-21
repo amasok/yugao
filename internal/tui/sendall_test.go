@@ -92,8 +92,9 @@ func TestSendAllNarrowTab(t *testing.T) {
 	if !strings.Contains(out, "送るもの") || strings.Contains(out, "送る文 (全文)") {
 		t.Fatalf("list: %s", out)
 	}
-	if !strings.Contains(ss.keys(m), "tab 全文へ") {
-		t.Errorf("keys %q", ss.keys(m))
+	// tab is in ? (openspec key-hints design-screens.md 2.6), not on the line.
+	if !helpHasKey(m, ss, "tab") {
+		t.Errorf("no tab in the key list")
 	}
 	ss.key(m, "tab")
 	out = ansiStrip(strings.Join(ss.lines(m, 80, 20), "\n"))

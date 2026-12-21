@@ -26,12 +26,11 @@ var (
 	tPubRevokeFailed = i18n.NewN("済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"could not record the revocation of %d approval done; it is recorded again at the next send",
 		"could not record the revocation of %d approvals done; they are recorded again at the next send")
-	tPubKeysRev       = i18n.New("j/k 動く  space 入れる / 外す  + 足す  r/esc 段から出る", "j/k move  space put in / out  + add  r/esc leave the section")
-	tPubKeysDiff      = i18n.New("d 本文に戻る  j/k スクロール  esc やめる", "d back to the body  j/k scroll  esc cancel")
-	tPubKeysY         = i18n.New("y 承認して送る  e 題と本文を直す  D draft", "y approve and send  e edit title and body  D draft")
-	tPubKeysRevAdd    = i18n.New("  r レビュアー  + 足す", "  r reviewers  + add")
-	tPubKeysUnrev     = i18n.New("  d 未レビューの差分", "  d unreviewed diff")
-	tPubKeysEnd       = i18n.New("  m 整形 / 生  j/k スクロール  esc やめる", "  m drawn / raw  j/k scroll  esc cancel")
+	// The keys' lines of the screen (openspec key-hints design-screens.md 2.6).
+	tPubKeysRev       = i18n.New("space 入れる/外す  + 足す  r 段から出る", "space in/out  + add  r leave the section")
+	tPubKeysDiff      = i18n.New("d 本文に戻る  esc やめる", "d back to the body  esc cancel")
+	tPubKeys          = i18n.New("y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる", "y approve and send  e edit  r reviewers  D draft  esc cancel")
+	tPubKeysUnrev     = i18n.New("y 承認して送る  e 直す  d 未レビュー  r レビュアー  esc やめる", "y approve and send  e edit  d unreviewed  r reviewers  esc cancel")
 	tPubTitleAgain    = i18n.New("承認し直す ─ ", "approve again ─ ")
 	tPubTitle         = i18n.New("PR を出す ─ ", "open a pull request ─ ")
 	tPubAs            = i18n.New("@%s として作る", "made as @%s")
@@ -118,7 +117,7 @@ var (
 
 	// The screen to merge.
 	tMergeTitleAgain = i18n.New("merge (承認し直す) ─ ", "merge (approve again) ─ ")
-	tMergeKeys       = i18n.New("y 承認して merge する  1/2/3 方法  esc やめる", "y approve and merge  1/2/3 method  esc cancel")
+	tMergeKeys       = i18n.New("y 承認して merge  1/2/3 方法  esc やめる", "y approve and merge  1/2/3 method  esc cancel")
 	tMergeAs         = i18n.New("@%s として merge する", "merged as @%s")
 	tMergeHead       = i18n.New("%s (GitHub と手元が同じ。この head のときだけ merge します)", "%s (GitHub and here agree; merged only at this head)")
 	tMergeNoDecision = i18n.New("判定なし", "no decision")
@@ -135,8 +134,7 @@ var (
 	tFFOnlyPublished = i18n.New("PR を出した変更で使えます (GitHub のブランチにだけあるコミットを取り込む)", "for a change with a pull request (takes in the commits only GitHub's branch has)")
 	tFFDone          = i18n.NewN("GitHub のコミットを %d つ取り込みました", "took in %d commit from GitHub", "took in %d commits from GitHub")
 	tFFTitle         = i18n.New("GitHub のコミットを取り込む (早送り) ─ ", "take in GitHub's commits (fast-forward) ─ ")
-	tFFKeysGuide     = i18n.New("j/k スクロール  esc 戻る", "j/k scroll  esc back")
-	tFFKeys          = i18n.New("y 取り込む  j/k スクロール  esc やめる", "y take in  j/k scroll  esc cancel")
+	tFFKeys          = i18n.New("y 取り込む  esc やめる", "y take in  esc cancel")
 	tFFTaking        = i18n.New("GitHub のコミットを取り込んでいます…", "taking in GitHub's commits…")
 	tFFCannot        = i18n.New("早送りできません", "cannot fast-forward")
 	tFFCommits       = i18n.New("取り込むコミット (%d)", "commits to take in (%d)")
@@ -199,7 +197,7 @@ var (
 	// The reviewers' section.
 	tRevNameLine  = i18n.New(" + 名前 (octocat か org/team): %s", " + name (octocat or org/team): %s")
 	tRevAsking    = i18n.New("   GitHub に問い合わせています…", "   asking GitHub…")
-	tAddNameKeys  = i18n.New("enter 足す  backspace 消す  esc やめる", "enter add  backspace delete  esc cancel")
+	tAddNameKeys  = i18n.New("enter 足す  esc やめる", "enter add  esc cancel")
 	tRevSrcAgent  = i18n.New("%s agent の案", "%s agent's")
 	tRevSrcConfig = i18n.New("設定", "settings")
 	tRevSrcBefore = i18n.New("前の承認", "last approval")

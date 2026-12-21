@@ -44,7 +44,7 @@ var (
 
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
-		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)  R 参照 (外のキーと値)\n"+
+		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)  R 参照 (外のキーと値)  @ agent に頼む\n"+
 		" PR を出した変更  enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
 		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)\n"+
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
@@ -53,7 +53,7 @@ var (
 		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
-			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)\n"+
+			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
 			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
 			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
 			"            o open the PR  X close the change (PR closed)\n"+
@@ -84,10 +84,10 @@ var (
 	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  esc やめる",
 		" Merge      y approve and merge  1/2/3 how (merge commit, squash, rebase)  esc cancel")
 
-	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアー (space 入れる / 外す)  + 足す\n"+
-		"            d 未レビューの差分  m 本文の整形 / 生  esc やめる",
-		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r reviewers (space add / remove)  + add\n"+
-			"            d the diff not reviewed  m body formatted / raw  esc cancel")
+	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
+		"            space レビュアーを入れる / 外す  + 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",
+		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r enter / leave the reviewers\n"+
+			"            space put a reviewer in / out  + add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
 
 	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i・Q agent に質問 (送らない)  D 消す\n"+
 		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ\n"+
