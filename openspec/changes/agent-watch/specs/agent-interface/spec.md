@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 会話の発言を待つ
-`list_messages` (と `yugao agent messages`) は `wait_sec` (CLI は `--wait`、0〜600) が 0 より大きいとき、`after` (省けば呼んだ時点の最後の発言) より後に書き手がユーザー (`user:*`) の発言が来るまで待たなければならない (MUST)。来たら `status: "said"` と `after` より後の発言と次に渡す `cursor` を、時間切れは `status: "timeout"`・`messages: []`・進めない `cursor` を返す。範囲の外・無い `after` は待たずに引数のエラー。待つ数は `wait_for_review` などと同じ枠 (同時に 4 つ) で、書き込みに数えない。`wait_sec` が 0 なら今と同じ形。
+`list_messages` (と `yugao agent messages`) は `wait_sec` (CLI は `--wait`、0〜600) が 0 より大きいとき、`after` (省けば呼んだ時点の最後の発言) より後に書き手がユーザー (`user:*`) で種類が `say` か `request` の発言が来るまで待たなければならない (MUST)。`after: "start"` は会話の頭から。来たら `status: "said"` と `after` より後の発言と次に渡す `cursor` を、時間切れは `status: "timeout"`・`messages: []`・進めない `cursor` (会話が空なら `start`) を返す。範囲の外・無い `after` は待たずに引数のエラー。待つ数は `wait_for_review` と同じ枠 (同時に 4 つ)。
 根拠: Issue #241 (agent-watch の design-wait.md 2 章、決めること Q1・Q2)
 
 #### Scenario: ユーザーの発言で返る
@@ -15,6 +15,10 @@
 #### Scenario: エージェントの発言では返らない
 - **WHEN** 待っている間に、別の agent が `post_message` で書き、そのまま時間切れになる
 - **THEN** `status: "timeout"`・`messages: []` が返り、`cursor` は呼んだときの位置のまま
+
+#### Scenario: 待たない呼び方は今のまま
+- **WHEN** `wait_sec` なしで `list_messages` を呼ぶ
+- **THEN** 答えに `status`・`cursor` は無く、今と同じ形
 
 #### Scenario: 範囲の外
 - **WHEN** `wait_sec: 601` か、無い `after` で呼ぶ
@@ -33,7 +37,7 @@
 - **THEN** `prj-a` の変更の頼みごとだけがすぐ返る
 
 ### Requirement: 受け取った頼みごとを戻す
-`finish_request` (と `yugao agent finish`) は `result: "release"` を受け、受け取った書き手の `taken` の頼みごとを `queued` に戻し、受け取った書き手と時刻を消し、`note` を戻した理由として残さなければならない (MUST)。`note` が空・`commit` と一緒・その頼みごとに結んだ下書きか提案があるときは断る。戻しても出来事は出さない。`fix` の worktree とそのコミットは残す。
+`finish_request` (と `yugao agent finish`) は `result: "release"` を受け、受け取った書き手の `taken` の頼みごとを `queued` に戻し、受け取った`note` を戻した理由として残さなければならない (MUST)。戻した書き手の `wait_for_request` にはその頼みごとを返さない。`note` が空・`commit` と一緒・受け取ってから下書きか提案を置いたときは断る。戻しても出来事は出さない。`fix` の worktree とそのコミットは残す。
 根拠: Issue #242 (agent-watch の design-wait.md 4 章、決めること Q3)
 
 #### Scenario: 担当でない頼みごとを戻す
@@ -45,11 +49,11 @@
 - **THEN** 「作ったものがある頼みごとは戻せません」で断られ、頼みごとは `taken` のまま
 
 ### Requirement: 待っているエージェントを記録する
-待つ呼び出し (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と同じ CLI) は、書き手・リポジトリ・絞りのレーンと変更・待ち始めと期限・待ち終えた時刻を、yugao の state のフォルダの `agent-watch.json` に残さなければならない (MUST)。store には書かない。同じ書き手と絞りは 10 秒に 1 回まで、64 件まで。書けなくても待つ呼び出しの答えは変えず、記録は表示だけに使う。`yugao agent watchers [--json]` はその記録を状態 (`watching`・`replying`・`none`) つきで読むだけで出す。
+待つ呼び出し (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と同じ CLI) は、書き手・リポジトリ・絞りのレーンと変更・待ち始めと期限・待ち終えた時刻を、yugao の state のフォルダの `agent-watch.json` に残さなければならない (MUST)。store には書かない。同じ書き手と絞りは 10 秒に 1 回まで、64 件まで。書けなくても待つ呼び出しの答えは変えず、記録は表示だけに使う。`get_status` の `watchers: true` と `yugao status --watchers` は、その記録を状態 (`watching`・`replying`) つきで読むだけで返す。
 根拠: Issue #244 (agent-watch の design-status.md 10 章、決めること Q6・Q8)
 
 #### Scenario: 待っている間の記録
-- **WHEN** `yugao mcp` (クライアントの名前 `claude-code`) の agent が `wait_for_request` を `lane: "prj-a"` で呼んでいる間に、`yugao agent watchers --json` を動かす
+- **WHEN** `yugao mcp` (クライアントの名前 `claude-code`) の agent が `wait_for_request` を `lane: "prj-a"` で呼んでいる間に、`yugao status --watchers --json` を動かす
 - **THEN** `writer: "agent:mcp:claude-code"`・`lane: "prj-a"`・`state: "watching"` の行が出て、store の `data_version` は変わっていない
 
 #### Scenario: 壊れた記録のファイル

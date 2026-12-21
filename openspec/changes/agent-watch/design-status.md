@@ -13,7 +13,7 @@ design.md の続き。章の番号は design.md と通しで振る。
 ```json
 {"v":1,"watches":[
  {"scope":"acme/api","writer":"agent:mcp:claude-code","via":"wait_for_request",
-  "lane":"prj-a","change":"","since":"2026-12-21T10:00:00Z","until":"2026-12-21T10:05:00Z","ended":""}]}
+  "lane":"prj-a","change":"","server_lane":"prj-a","since":"2026-12-21T10:00:00Z","until":"2026-12-21T10:05:00Z","ended":""}]}
 ```
 
 | 欄 | 中身 |
@@ -21,20 +21,21 @@ design.md の続き。章の番号は design.md と通しで振る。
 | `scope` | リポジトリの `owner/name` (store の `repo_meta` から。読めなければ書かない) |
 | `writer` | 待つ入り口の書き手 (`agent:mcp:<名前>`・`agent:cli`)。128 バイトで切る |
 | `via` | `wait_for_request`・`wait_for_review`・`list_messages` (CLI は `agent wait`・`review wait`・`agent messages`) |
-| `lane`・`change` | 絞り (無ければ空)。`wait_for_review` は `change` |
+| `lane`・`change` | 絞り (無ければ空)。`change` は引いたあとの `chg_…` の id を書く (エージェントが渡した `pr:N`・ブランチの名前・id の頭のままにしない)。`wait_for_review` は `change` |
+| `server_lane` | 起動の `yugao mcp --lane` (CLI は `YUGAO_LANE` を読まないので空)。絞りではなく、見え方の手がかり (10.4) |
 | `since` | 待ち始めた時刻 |
 | `until` | 待つ期限 (`since` + 待つ秒) |
 | `ended` | 待ち終えた時刻 (まだなら空) |
 
 - 鍵は (`scope`, `writer`, `lane`, `change`)。同じ鍵は上書きする。64 件を超えたら `since` の古いものから消す。
-- 書くとき: 待ち始め (同じ鍵の記録が 10 秒以内に書かれていて終わっていなければ書かない) と、待ち終わり (10 秒以上待ったときだけ `ended` を書く)。どちらも失敗しても待つ呼び出しは止めない (ログにも出さない)。待つ呼び出しの答えは変わらない。
-- ファイルは 0600、`filelock` で書き、`safefile` で 64 KiB まで読む。形の違うファイルは空として読み、次に書くときに作り直す。
+- 書くとき: 待ち始め (同じ鍵の記録が 10 秒以内に書かれていて終わっていなければ書かない) と、待ち終わり (始めを書いた呼び出しは、終わりも必ず `ended` を書く。始めを間引いた呼び出しは終わりも書かない)。落ちたときは `until` で切れる。どちらも失敗しても待つ呼び出しは止めない (ログにも出さない)。待つ呼び出しの答えは変わらない。
+- ファイルは 0600、`filelock` で書き、`safefile` で 64 KiB まで読む。形の違うファイルは空として読み、次に書くときに作り直す。件ごとにも形を確かめ (`lane`・`server_lane` は `ValidLane`、`change` は `ValidID`、`scope` は `owner/name` の形、`via` は決まった値、時刻は読めて `since` ≤ `until`、`until` は `since` + 30 分まで)、合わない件は捨てる。
 - 時計はサーバーの時計 (`Server.Now`・`app` の `now`)。
 - 置き場所のポートは `app` に `WatchLog` (interface、`Mark(app.Watch)`・`Watches(scope)`) として置き、`wire` が `approvalkey` の隣の実装 (`internal/approvalkey/agentwatch.go`、新) を渡す。nil なら書かない (テストと、state のフォルダが無いとき)。
 
 ### 10.3 見張り中の決め方
 
-ある変更 C (レーン L) を見張っている記録: 同じ `scope` で、`change` が C か、`change` が空で `lane` が空か L のもの。そのうち:
+ある変更 C (レーン L) を見張っている記録: 同じ `scope` で、`change` が C か、`change` が空で `lane` が空か L のもの (`lane` も `change` も空の記録は、そのリポジトリの全部を見張っている)。そのうち:
 
 | 状態 | 条件 | 出し方 |
 |---|---|---|
@@ -54,7 +55,7 @@ agent タブの見出しの下に 1 行:
  未読 2 ・ 返事待ち 3 分                       ← 11 章
 ```
 
-ダッシュボードの上の行に、見張っているレーンを出す (見張り中と返事を書いているもの。4 つまで、ほかは `+N`。レーンなしの見張りは「全体」):
+ダッシュボードの上の行に、見張っているレーンを出す (見張り中と返事を書いているもの。4 つまで、ほかは `+N`)。レーンの数え方: `lane` があればそのレーン、`change` だけならその変更の今のレーン (無ければ出さない)、どちらも空なら「全体」(`server_lane` があれば「全体 (prj-a)」):
 
 ```
  yugao ・ 1 レビュー待ち 3  2 自分 5  3 予定 1  4 承認待ち 2   見張り: prj-a ◉ prj-b ◉ 全体 ◉
@@ -62,9 +63,9 @@ agent タブの見出しの下に 1 行:
 
 `f` の画面の 4 承認待ちのレーンの欄で、見張りのあるレーンに `◉` を付ける。ダッシュボードは 1 秒ごとの見回りのときにファイルを読み直す (変わった時刻を `Lstat` で見て、変わったときだけ読む)。
 
-### 10.5 CLI (Q8)
+### 10.5 MCP・CLI (Q8)
 
-`yugao agent watchers [--json]`: そのリポジトリ (外では登録したすべて) の記録を 10.3 の状態つきで出す。読むだけ。MCP の道具は足さない (hub は CLI で読む。parity の行の `why` に書く)。
+hub はふつう MCP で動くので、MCP からも読めるようにする。道具は足さず、`get_status` に `watchers: true` (`watch` の組。既定では出さないが `--tools` で出せる)、CLI は `yugao status --watchers [--json]` を足す。どちらもそのリポジトリ (`repo` を省けば今の `get_status` と同じ範囲、外では許したもの・登録したすべて) の記録を 10.3 の状態つきで、読むだけで返す。`get_status` の説明に足すのは英語で 1 文 (100 字ほど) にし、#240 の段 3 の `get_status` の上限 1,200 字の中に収める (段 5 を #240 の段 3 の後にする)。答えの `watchers` は `watchers: true` のときだけ出す:
 
 ```json
 {"schema_version":1,"watchers":[{"repo":"acme/api","writer":"agent:mcp:claude-code","via":"wait_for_request",
@@ -73,23 +74,24 @@ agent タブの見出しの下に 1 行:
 
 ### 10.6 テスト
 
-待ち始めと終わりの記録・10 秒の間引き・64 件・壊れたファイル・大きすぎるファイル・シンボリックリンク・書き手の名前の制御文字・10.3 の 3 つの状態と合い方 (変更・レーン・全体)・ほかのリポジトリの記録を出さない・書けなくても待つ呼び出しは同じ答え・TUI の見出しとダッシュボードの上の行・`agent watchers --json`。
+待ち始めと終わりの記録・10 秒の間引き・64 件・壊れたファイル・大きすぎるファイル・シンボリックリンク・書き手の名前の制御文字・10.3 の 3 つの状態と合い方 (変更・レーン・全体)・ほかのリポジトリの記録を出さない・書けなくても待つ呼び出しは同じ答え・TUI の見出しとダッシュボードの上の行・`status --watchers --json` と `get_status` の `watchers: true` が同じ形・`watchers` なしでは今と同じ答え。
 
 ## 11. 未読と返事待ち (#246)
 
 ### 11.1 数え方 (Q9)
 
 - 既読の位置は store の `message_reads.read_at` (変更ごとに 1 つ、design.md 6 章)。
-- 未読: その変更の発言のうち、書き手がエージェント (`agent:*`) で `created_at` が `read_at` より後のもの。`message_reads` の行が無い変更は、全部を未読とする (26 の後に作られた変更の初めの返事も数える)。
-- 返事待ち: 会話の最後の発言の書き手がユーザー (`say` か `request`) のとき、その時刻から。エージェントが何か言えば消える。
+- 未読: その変更の発言のうち、種類が `say` で書き手がエージェント (`agent:*`) で `created_at` が `read_at` より後のもの。提案を捨てた・受け入れた・直した記録 (`discarded`・`accepted`・`edited`。`keepProposal` が書き手をエージェントにして積む) は人の操作なので数えない。`message_reads` の行が無い変更は、全部を未読とする (26 の後に作られた変更の初めの返事も数える)。
+- 返事待ち: 人の `say`・`request` の最新が、エージェントの `say` の最新より後のとき、その人の発言の時刻から。エージェントが `say` すれば消える (提案の記録では消えない)。
 
-`app.Query.Board` (と横断の `Cross` の読み) で、変更ごとに 2 つを数える (`agent_messages(change_id, created_at)` の索引)。`readmodel.BoardItem` に `Unread int` (`unread,omitempty`)・`AwaitingSince *time.Time` (`awaiting_since,omitempty`) を足し、`DashRows` が行に写す。`Overview` にも同じ 2 つを足す。
+ダッシュボードの行の元は `store.ReadOnly.CrossSummary` (`internal/store/readonly.go`) で、`BoardItem` は通らない。そこで `readonly.go` の `crossColumns` に `agent_messages` (`change_id`・`author`・`kind`・`created_at`) と `message_reads` を足し、`crossCounts` で変更ごとに 2 つを数え (`agent_messages(change_id, created_at)` の索引)、`review.CrossChange` → `readmodel.CrossRow`・`TheirsRow` (`CrossRowOf`) → `DashRows` → `DashRow` と写す (欄は `Unread int`・`AwaitingSince *time.Time`、JSON は `unread,omitempty`・`awaiting_since,omitempty`)。他人の PR の行にも付ける。agent タブの見出しは `Overview` に同じ 2 つと既読の時刻 `ReadAt` を足して使う (`app.Query.Overview`)。
 
 ### 11.2 既読にする (Q10)
 
 - 新しいユースケース `Review.ReadConversation(ctx, by, change, upTo time.Time)`。`actor.OpReadConversation` (ユーザーだけ) を表に足す。
 - `read_at` を `upTo` に進めるときだけ書く (`INSERT … ON CONFLICT DO UPDATE SET read_at = excluded.read_at WHERE excluded.read_at > read_at`)。戻さない。進めないときは書かないので、書き込み → `data_version` → 読み直し → また書く、の輪にならない。
-- TUI は、agent タブが画面の一番上に出ていて会話を読み終えたとき (`gotConv`)、読んだ最後の発言の `created_at` を `upTo` にして呼ぶ。下書き・提案の欄を見ているときも同じ (同じタブのため)。
+- TUI は、agent タブが画面の一番上に出ていて会話を読み終えたとき (`gotConv`)、読んだ最後のエージェントの `say` の `created_at` が `Overview.ReadAt` より後のときだけ、それを `upTo` にして呼ぶ。下書き・提案の欄を見ているときも同じ (同じタブのため)。
+- 結果は書き込みの `doneMsg` ではなく、読み直しをしない専用のメッセージ (`readMsg`) で受け、`Overview.ReadAt` と見出しの数だけをその場で直す。`doneMsg` は成功すると必ず `reload` を呼ぶので、そこを通すと「読み直し → `gotConv` → 既読 → 読み直し」の輪になる。
 - web・CLI・MCP は既読にしない。
 
 ### 11.3 表示
@@ -137,7 +139,7 @@ agent タブの見出しの下に 1 行:
 
 ### 12.3 届け方
 
-- `tuiopen.Place` に `Tab string` を足し、要求の行に `tab` (`json:"tab,omitempty"`)。TUI の側は `agent` だけを受け、ほかは `bad` で断る。
+- `tuiopen.Place` に `Tab string` を足し、要求の行に `tab` (`json:"tab,omitempty"`)。TUI の側は `agent` だけを受け、ほかは新しい印 `bad_tab` (`RefBadTab`) で断る (古い TUI の `bad` と見分けるため)。
 - `tab` を知らない古い TUI は、要求の知らない欄で断る (`DisallowUnknownFields`)。呼ぶ側はその答えを今の `refused` として返し、`detail` に `old_tui` を入れる (古い TUI に概要で開かせない)。
 - TUI は今と同じく表示を移さず、下の行の右に印を出す。`ctrl+o` で移ると、その変更を agent タブで開く (`m.open(id)` の代わりに `m.newTabs(tabAgent)`)。印の文に「(agent)」を添える。
 - 答えの形は変えない (`yugao tui open --json` と `open_in_tui` は同じ)。

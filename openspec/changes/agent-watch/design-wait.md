@@ -14,7 +14,7 @@ design.md の続き。章の番号は design.md と通しで振る。
 
 ### 2.2 何で返るか
 
-`wait_sec` > 0 のとき、`after` より後に**書き手がユーザー** (`user:*`) の発言が 1 つでもあれば返る。ユーザーの発言は今 2 種類: TUI の `i` の `say` と、`@` で頼んだときに会話に残る `request` (本文は一言、無ければ `@<種類>`)。だから見張るエージェントは、これ 1 つで「話しかけられた」と「頼まれた」の両方で起きる。エージェント (ほかのエージェントを含む) の発言では起きない (自分の `post_message` で起きて空回りしないため)。
+`wait_sec` > 0 のとき、`after` より後に**書き手がユーザー** (`user:*`) で種類が `say` か `request` の発言が 1 つでもあれば返る (提案を捨てた・受け入れた・直した記録 `discarded`・`accepted`・`edited` は書き手がエージェントなので数えない)。ユーザーの発言は今 2 種類: TUI の `i` の `say` と、`@` で頼んだときに会話に残る `request` (本文は一言、無ければ `@<種類>`)。だから見張るエージェントは、これ 1 つで「話しかけられた」と「頼まれた」の両方で起きる。エージェント (ほかのエージェントを含む) の発言では起きない (自分の `post_message` で起きて空回りしないため)。
 
 ### 2.3 入力と答え
 
@@ -25,6 +25,7 @@ design.md の続き。章の番号は design.md と通しで振る。
 | `wait_sec` が 0 | 今と同じ (`after` を省けば初めから全部) |
 | `wait_sec` > 0、`after` あり | `after` を先に確かめ (無い id は今と同じ引数のエラーで、待たない)、その後ろを待つ |
 | `wait_sec` > 0、`after` なし | 呼んだ時点の最後の発言を `after` とみなす (初めからは返さない。`list_events` の `since` を省いたときと同じ「今から」) |
+| `after: "start"` | 初めから (会話の頭)。`wait_sec` が 0 なら `after` を省いたのと同じ |
 | 範囲の外 (負・601 以上) | 引数のエラー `wait_sec` (待たない) |
 
 答え (`readmodel.Messages` に 2 つ足す。`omitempty` なので `wait_sec` なしの形は今と同じ):
@@ -35,7 +36,7 @@ design.md の続き。章の番号は design.md と通しで振る。
 ```
 
 - `status`: `said` (ユーザーの発言が来た) か `timeout`。`wait_sec` が 0 のときは出さない。
-- `cursor`: 次の `after` に渡す id。返した最後の発言の id。何も返さないとき (`timeout`) は、使った `after` (省いたときは呼んだ時点の最後の発言、発言が 1 つも無ければ空)。
+- `cursor`: 次の `after` に渡す id。返した最後の発言の id。何も返さないとき (`timeout`) は、使った `after` (省いたときは呼んだ時点の最後の発言、発言が 1 つも無ければ `start`)。会話が空のまま時間切れになっても、次に `after: "start"` で呼べば、その間に来た発言を取りこぼさない。
 - `messages`: `after` より後の発言を今の `list_messages` と同じ決まりで (エージェントの発言も含む、`agent:ask` は出さない、384 KiB で `more`)。`timeout` のときは空 (エージェントの発言だけがあっても、`cursor` は進めない。次の呼び出しで一緒に返る)。
 
 CLI: `yugao agent messages [<change>] [--after <id>] --wait <秒>`。`--json` は上の形。文の出力は今の `messages` と同じで、時間切れは `agent wait` と同じ終了コード (`ExitTimeout`) と文。
@@ -49,7 +50,7 @@ CLI: `yugao agent messages [<change>] [--after <id>] --wait <秒>`。`--json` �
 
 ### 2.5 テスト
 
-ユーザーの `say` で返る・`@` の頼みごとで返る・エージェントの発言では返らない・`after` なしは「今から」・`cursor` を次に渡すと取りこぼさない (返った直後に来た発言)・時間切れは `messages: []` で `cursor` が進まない・`wait_sec` の範囲・無い `after` は待たずに断る・同時 5 つ目は断る・`wait_sec` 0 は今と同じ形 (`status`・`cursor` なし)・CLI `agent messages --wait`。
+ユーザーの `say` で返る・`@` の頼みごとで返る・エージェントの発言では返らない・`after` なしは「今から」・`cursor` を次に渡すと取りこぼさない (返った直後に来た発言)・時間切れは `messages: []` で `cursor` が進まない・空の会話で時間切れ (`cursor: start`) → 次の呼び出しの前に発言 → `after: "start"` で返る・提案を捨てた・受け入れた記録では返らない・`wait_sec` の範囲・無い `after` は待たずに断る・同時 5 つ目は断る・`wait_sec` 0 は今と同じ形 (`status`・`cursor` なし)・CLI `agent messages --wait`。
 
 ## 3. 頼みごとを変更とレーンで絞って待つ (#242)
 
@@ -89,19 +90,20 @@ CLI: `yugao agent wait [<change>] [--lane <レーン>] [--timeout <秒>]`。`--l
 `finish_request` の `result` に `release` を足す (`review.FinishRelease`)。
 
 ```
-taken --(受け取った書き手の release)--> queued   (taken_by・taken_at を空に、result_note に note)
+taken --(受け取った書き手の release)--> queued   (taken_by は戻した書き手のまま残し、taken_at を空に、result_note に note)
 ```
 
 - 受け取った書き手だけ、`taken` の間だけ (`CheckFinish` と同じ)。取り消し済みは今と同じく断る。
 - `note` が要る (1 バイト〜4 KiB。空は引数のエラー `note`)。なぜ戻すかを人に見せるため。
 - `commit` と一緒は断る (引数のエラー `commit`)。
-- **その頼みごとに結んだ下書き・提案があれば断る** (`gh_replies.request_id` が同じ行が 1 つでもある。文「作ったものがある頼みごとは戻せません (done か failed で終える)」)。次のエージェントの下書きとぶつからないように、また、作ったものを人が見失わないように。
+- **受け取ってから何かを置いた頼みごとは断る**: `draft_reply`・`propose_review` (本文なしを含む) に `request` を付けると `touchRequest` が `updated_at` を進めるので、`updated_at > taken_at` なら「作ったものがある頼みごとは戻せません (done か failed で終える)」で断る (列は要らない。`gh_replies` だけを見ると、本文なしの `propose_review` を見落とすため)。次のエージェントの下書き・提案とぶつからないように、また、作ったものを人が見失わないように。
+- **戻した書き手には返さない**: `queued` で `taken_by` が残っているのは「その書き手が戻した」印。`wait_for_request` (絞りの有無によらず) は、呼んだ書き手が戻した頼みごとを返さない (2 つのエージェントのあいだで受け取りと戻しが続かないように)。`take_request` で id を名指しすれば受け取れる。ほかの書き手には今と同じく返る。`TakeRequest` は `taken_by` を受け取った書き手で上書きする。
 - `fix` の worktree はそのまま残す (yugao が頼んだときに作ったもの)。戻す前のコミットも残り、次のエージェントはそこから続ける。結果を確かめるのは今と同じく `finish_request` の `done` のとき (spec `local-review`「指摘を直した結果を確かめる」)。
 - 戻すときは `updated_at` を進める。`Stale` (30 分動かない) の数え直しになる。
 
 ### 4.2 見え方
 
-- `wait_for_request`・`agent requests`: `state: queued` で、`result_note` に戻した理由が出る (今の欄のまま。「agent の申告」として termsafe を通す)。次に受け取られて終わると、`result_note` は終えたときの `note` で上書きされる。
+- `wait_for_request`・`agent requests`: `state: queued` で、`taken_by` に戻した書き手、`result_note` に戻した理由が出る (今の欄のまま。「agent の申告」として termsafe を通す)。次に受け取られて終わると、`result_note` は終えたときの `note` で上書きされる。
 - TUI (4 承認待ちの頼みごとの行と、概要の `@` の箱の「前回」): `queued` で `result_note` があれば「戻されました (agent の申告: …)」と出す。
 
 ```
@@ -111,7 +113,7 @@ taken --(受け取った書き手の release)--> queued   (taken_by・taken_at �
 
 ### 4.3 出来事を出さない (D3)
 
-戻した頼みごとは `queued` に戻るので、`wait_for_request` で待っているほかのエージェントは store の変化で拾う。出来事 (`agent_request`) は出さない。出すと、受け取りと戻しをくり返すエージェントが出来事の表 (10,000 行) を古いものから押し出せるため。
+戻した頼みごとは `queued` に戻るので、`wait_for_request` で待っているほかのエージェントは store の変化で拾う。出来事 (`agent_request`) は出さない。出すと、受け取りと戻しをくり返すエージェントが出来事の表 (10,000 行) を古いものから押し出せるため。hub が `list_events` で戻されたことを知る口 (`reason: released` など) は今回入れない (入れるならマイグレーション 26 で `events` を作り直すときに CHECK を足すのが安い。Q3 の別案として依頼者に知らせる)。
 
 ### 4.4 CLI
 
@@ -119,4 +121,4 @@ taken --(受け取った書き手の release)--> queued   (taken_by・taken_at �
 
 ### 4.5 テスト
 
-`queued` に戻り、ほかのエージェントが受け取れる・`note` が要る・下書きを結んだあとは断る・受け取っていない書き手は断る・取り消し済みは断る・`commit` と一緒は断る・出来事が増えない・待っている `wait_for_request` が拾う・TUI の「戻されました」・CLI `agent finish --result release`。
+`queued` に戻り、ほかのエージェントが受け取れる・`note` が要る・下書きを結んだあと・本文なしの `propose_review` のあとは断る・戻した書き手の `wait_for_request` には返らずほかの書き手には返る・受け取っていない書き手は断る・取り消し済みは断る・`commit` と一緒は断る・出来事が増えない・待っている `wait_for_request` が拾う・TUI の「戻されました」・CLI `agent finish --result release`。
