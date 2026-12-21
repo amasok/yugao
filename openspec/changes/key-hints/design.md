@@ -76,7 +76,7 @@
 ## 5. 作り
 
 - `internal/tui/hints.go` (新): `fitKeys(keys string, w int, all bool, l i18n.Lang) string`。`keys` を 2 つの空白で項目に分け (空は捨てる)、6 個目以降を捨て、`all` なら `tKeysAll` (`? すべて` / `? all keys`) を最後に足し、2 章のとおり右から落とす。項目の頭の語を返す `hintKeys(line) []string` (テスト用にも使う)。
-- `render.go` の `keyLines`: `fitKeys` の 1 行を `keyStyled` に通して返す (折り返さない)。`all` は `m.helpReachable()` (新): 入力欄・y/N・`gh.pick`・`others`・Web の承認の鍵 (`m.wk`) が無く、上の画面が `grabView` なら今キーを取っていない (`grabbing()`、新のメソッド。`askView`・`refsView`・名前を打っている `pubView`・`sendAllView`・絞り込みの入力中の `listView` は true)。`frameRoom`・`room` は今のまま (行数が 1 になるだけ)。
+- `render.go` の `keyLines`: `fitKeys` の 1 行を `keyStyled` に通して返す (折り返さない)。`all` は `m.helpReachable()` (新): 入力欄・y/N・`gh.pick`・`others`・Web の承認の鍵 (`m.wk`) が無く、上の画面が `grabView` なら今キーを取っていない (既存の `grabbing()`。`askView`・`refsView`・名前を打っている `pubView`・`sendAllView`・絞り込みの入力中の `listView` は true)。`frameRoom`・`room` は今のまま (行数が 1 になるだけ)。
 - `cross_render.go` の `keyLines`: 同じ `fitKeys`。`all` はダッシュボードとリポジトリの管理のページで、次のどれも無いとき: 登録・選ぶ・場所の窓、`mig`・`wtPick`・`planAsk`・`mineAsk`・`getAsk`・`places`・`c.wk`、ダッシュボードの `/` の入力 (`d.typing`)・プレビューの `e` の入力 (`peekTyping`)、リポジトリの管理の `/` の入力 (`c.filtering`)。条件は `c.helpReachable()` (新) の 1 か所に書き、`?` を受ける `dash.go`・`cross_repos.go` の分岐と同じ順にする (テスト T1 で、`? すべて` が出る状態で `?` を押すとヘルプが開くことを確かめる)。
 - `hintKeys` は項目の頭の空白を落とす (`tGetKeys` のように区切りが 3 つの空白の文があるため)。
 - 各画面の `keys(m)`: design-screens.md の表のとおり、場所と状態で項目を選んで返す。文は今の組を使い回し、足りないものだけ新しい組 (`tKey…`) を足す。今の長い組 (`tDiffKeys` など) は消すか短くする。`askThenBack` (`A` と `q` を足す) は使わなくなるので消す。
