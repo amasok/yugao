@@ -283,7 +283,7 @@ func Send(ctx context.Context, r Running, p Place, from string) (string, error) 
 		case RefBadRequest, RefOtherHome, RefTooMany, RefOff, RefBadTarget, RefOtherRepo, RefNotRegistered, RefBadTab:
 			rr := r
 			detail := Detail(a.Error)
-			if a.Error == RefBadRequest && p.Tab != "" {
+			if a.Error == RefBadRequest && p.Tab != "" && p.Target != "" && !p.Approval && !p.Approvals && p.ApprovalsLane == "" {
 				// A TUI too old to know tab refuses its key (design-status.md 12.3): said
 				// as such, and not sent again without it.
 				detail = DetailOldTUI
