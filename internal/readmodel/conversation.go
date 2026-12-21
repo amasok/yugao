@@ -26,7 +26,7 @@ type Message struct {
 	Thread  string        `json:"thread,omitempty"`
 	Request string        `json:"request,omitempty"`
 	// ProposalKind and ProposalVersion are, of a proposal's record, which proposal (reply
-	// or plan) and its version (none for the records kept before them; openspec/changes/review-layout
+	// or plan) and its version (none for the records kept before them; openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3 章).
 	ProposalKind    string    `json:"proposal_kind,omitempty"`
 	ProposalVersion int       `json:"proposal_version,omitempty"`
@@ -50,7 +50,7 @@ type Messages struct {
 	// with after = the last one's id.
 	More bool `json:"more,omitempty"`
 	// Hidden counts the messages left out for being on a thread the agent does not reach
-	// (openspec/changes/review-layout design-thread.md 2.1), in the range this read went
+	// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1), in the range this read went
 	// through: one after the last message shown is counted again by a next read from it.
 	Hidden int `json:"hidden,omitempty"`
 	// Status is how a wait for the user ended (MessagesSaid or MessagesTimeout); none when
@@ -83,7 +83,7 @@ type DraftItem struct {
 	// Kind is thread_reply (to a GitHub thread), line (a line comment of the review of another
 	// person's pull request), review_body (the conversation's: the review's body), memo
 	// (a line memo of one's own pull request) or plan (the thread's plan, never sent;
-	// openspec/changes/review-layout design-thread.md 4 章).
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章).
 	Kind string `json:"kind"`
 	// Version is the draft's or the plan's version (from 1): an agent's rewrite of its
 	// proposal makes the next (design-thread.md 3 章).

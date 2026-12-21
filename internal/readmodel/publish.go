@@ -41,7 +41,7 @@ type PublishPreview struct {
 	Commits    []PublishCommit `json:"commits"`
 	Unresolved int             `json:"unresolved"`
 	// Local is how many local threads (and their talks with the agent) stay off the pull
-	// request, resolved or not (openspec/changes/review-layout design-local.md 7 章). The
+	// request, resolved or not (openspec/changes/archive/2026-12-22-review-layout design-local.md 7 章). The
 	// screens' only.
 	Local        int             `json:"-"`
 	Unreviewed   int             `json:"unreviewed"`

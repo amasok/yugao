@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The threads' plans (openspec/changes/review-layout design-thread.md 4 章): how a thread is
+// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): how a thread is
 // to be fixed, never sent to GitHub. An agent puts or rewrites one with draft_reply's plan
 // (DraftReplyFor), on any thread it reaches, a local one too; only the user accepts, edits
 // and so accepts, or throws one away, and only as the version read (review.ErrProposalMoved

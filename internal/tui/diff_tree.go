@@ -83,7 +83,7 @@ func threadShape(th readmodel.Thread) lineShape {
 }
 
 // threadRowText is a thread's heading row of w cells (▾ open, ▸ folded) put in by its
-// indent, in the shape's color (openspec/changes/review-layout design-diff.md 2.1). A row
+// indent, in the shape's color (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2.1). A row
 // of the older form (the preview's threadRows) has the shape's line before its text: the
 // line in the shape's color, the text after it in the draft's and the proposal's color.
 func threadRowText(r row, w int) string {
@@ -173,7 +173,7 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 }
 
 // threadHead is the heading of an open thread under a diff's line (openspec/changes/
-// review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
+// archive/2026-12-22-review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
 // its marks and state, how many comments.
 func threadHead(l i18n.Lang, th readmodel.Thread) string {
 	parts := []string{short(th.ID), cardWhere(l, th)}

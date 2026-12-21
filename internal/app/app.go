@@ -140,7 +140,7 @@ type ReadTx interface {
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
-	// The threads' plans and the proposals' versions (openspec/changes/review-layout
+	// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
 	// a thread keeps of a kind (0: none) and those it keeps, the oldest first.
 	Plan(threadID review.ThreadID) (review.ThreadPlan, bool, error)
@@ -165,7 +165,7 @@ type ReadTx interface {
 	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
 	// ThreadTalks are the talks with the agent of the change's threads, by thread (the says,
 	// the open requests that name a thread, the fixes' times; Local is left to the caller,
-	// openspec/changes/review-layout design-local.md 6 章).
+	// openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章).
 	ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):

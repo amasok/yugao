@@ -127,7 +127,7 @@ type DraftReplyInput struct {
 	RepoArg
 	Thread string `json:"thread,omitempty" jsonschema:"draft_thread"`
 	Body   string `json:"body,omitempty" jsonschema:"draft_body"`
-	// Plan is the thread's plan (openspec/changes/review-layout design-thread.md 4.2): body
+	// Plan is the thread's plan (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.2): body
 	// or plan is needed, both are written together.
 	Plan string `json:"plan,omitempty" jsonschema:"draft_plan"`
 	// The place of a line comment of the review of another person's pull request
@@ -200,7 +200,7 @@ type ListMessagesInput struct {
 	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"change_any"`
 	After  string `json:"after,omitempty" jsonschema:"after"`
-	// Thread reads only what was said on that thread (openspec/changes/review-layout
+	// Thread reads only what was said on that thread (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 5 章).
 	Thread string `json:"thread,omitempty" jsonschema:"list_thread"`
 	// WaitSec above 0 waits for the user's message (design-wait.md 2 章).
@@ -215,7 +215,7 @@ type PostMessageInput struct {
 	Body   string `json:"body" jsonschema:"say_body"`
 	Path   string `json:"path,omitempty" jsonschema:"say_path"`
 	Line   int    `json:"line,omitempty" jsonschema:"say_line"`
-	// Thread says it on that thread (openspec/changes/review-layout design-thread.md 2.1).
+	// Thread says it on that thread (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1).
 	Thread string `json:"thread,omitempty" jsonschema:"say_thread"`
 }
 

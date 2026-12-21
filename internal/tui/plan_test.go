@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A thread's plan in the TUI (openspec/changes/review-layout design-thread.md 3・4 章,
+// A thread's plan in the TUI (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3・4 章,
 // design-agent.md 4 章, tasks.md 6.6).
 
 // planOf is a plan of the agent's, in state st ("waiting" or "accepted"), at version v.

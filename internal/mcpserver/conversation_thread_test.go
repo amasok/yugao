@@ -10,7 +10,7 @@ import (
 )
 
 // post_message's and list_messages' thread, and list_threads' messages
-// (openspec/changes/review-layout design-thread.md 5 章, design-local.md 4 章).
+// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 5 章, design-local.md 4 章).
 func TestConversationThread(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

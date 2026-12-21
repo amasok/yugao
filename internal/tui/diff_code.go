@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The lines the diff reads for its threads (openspec/changes/review-layout design-diff.md
+// The lines the diff reads for its threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md
 // 2.5・2.6): an outdated thread's lines where it was made (Query.OriginCode, when it is
 // opened), and the head's lines of a thread outside the hunks (Query.HeadCode, under its
 // band). Each is read once a thread and an overview read (ovGen), in the background.

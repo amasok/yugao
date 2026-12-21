@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The threads' plans and the proposals' versions (openspec/changes/review-layout
+// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 3・4 章 and 8 章 段 6, design-local.md 4 章 and 9 章 段 6).
 
 // localTalk is a local thread the user started with c on a line of an unpublished change.

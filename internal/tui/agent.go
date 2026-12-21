@@ -16,7 +16,7 @@ import (
 // design-agent.md 1・2 章): the agent tab (5, R3-5) and the diff's side pane (A, R5). What
 // is said is kept in the store (agent_messages) and read by the agent with list_messages; it
 // is never sent to GitHub. Accepting, editing and throwing a proposal away are the user's.
-// The tab lists the threads talked over (openspec/changes/review-layout design-agent.md,
+// The tab lists the threads talked over (openspec/changes/archive/2026-12-22-review-layout design-agent.md,
 // agent_list.go).
 
 var (

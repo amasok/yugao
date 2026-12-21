@@ -52,7 +52,7 @@ func TestWriteThreadPlanFixes(t *testing.T) {
 	}
 }
 
-// thread draft-reply --plan-file (openspec/changes/review-layout design-thread.md 4 章): the
+// thread draft-reply --plan-file (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): the
 // plan alone or with the body goes to DraftReplyFor; with a place, with neither, or empty, it
 // is refused before the store is opened.
 func TestDraftReplyPlanFile(t *testing.T) {

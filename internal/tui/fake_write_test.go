@@ -213,7 +213,7 @@ func (w *fakeReview) AddComment(_ context.Context, by actor.Actor, in app.Commen
 }
 
 // StartThread is app's: a local thread of one's own change and its first say, no comment
-// (openspec/changes/review-layout design-local.md 3 章).
+// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章).
 func (w *fakeReview) StartThread(_ context.Context, by actor.Actor, in app.CommentInput) (th review.Thread, m review.Message, err error) {
 	err = w.update(by, actor.OpStartThread, func() error {
 		c, err := w.q.find(in.Change)

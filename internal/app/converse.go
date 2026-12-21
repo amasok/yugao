@@ -40,7 +40,7 @@ type SayInput struct {
 	Path   string
 	Line   int
 	// Thread is the thread the message is said on ("": the change's conversation,
-	// openspec/changes/review-layout design-thread.md 2.1).
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1).
 	Thread string
 	// Show is the user's yes to what saying on Thread needs first (the user's only): on a
 	// thread no agent reaches, its GitHub comments are shown to the agent and its mark of
@@ -450,7 +450,7 @@ func conversationThread(tx ReadTx, id review.ChangeID) (review.Thread, error) {
 // of that id). An agent (any viewer but the user) is shown only what a user or an agent
 // wrote: not a configured command's answer (agent:ask), which may carry text not handed to
 // it, nor a writer of no known kind; and nothing said on a thread it does not reach
-// (draftReachable), only counted (Hidden; openspec/changes/review-layout design-thread.md
+// (draftReachable), only counted (Hidden; openspec/changes/archive/2026-12-22-review-layout design-thread.md
 // 2.1).
 func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error) {
 	return q.ThreadMessages(ctx, viewer, changeRef, "", after)
@@ -704,7 +704,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 }
 
 // userSpoke reports whether a user said or asked something in ms, or accepted a plan (as it
-// is or edited; openspec/changes/review-layout design-local.md 4 章): the record of a plan
+// is or edited; openspec/changes/archive/2026-12-22-review-layout design-local.md 4 章): the record of a plan
 // accepted is the user's doing though its writer is the plan's. The other records of
 // proposals (a plan thrown away, a reply draft's) are not.
 func userSpoke(ms []review.Message) bool {

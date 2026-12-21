@@ -43,7 +43,7 @@ type row struct {
 	dim    bool      // an info row in grey: a band, the line of the whole PR's comments
 	// block is the element of a thread's flow a card row is of (threadcard.go's flowItem
 	// id), nth its line in that element: the cursor stays on it when the rows are made
-	// again (openspec/changes/review-layout design-diff.md 5 章).
+	// again (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
 	block string
 	nth   int
 	// picked is text with its heading marked as the proposal a, e and x act on: the first
@@ -118,7 +118,7 @@ func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}
 func (*diffView) asksAgent() {}
 
 // showsMD: the threads' frames under the lines draw their comments as Markdown
-// (openspec/changes/review-layout design-diff.md 5 章).
+// (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
 func (d *diffView) showsMD(m *Model) bool {
 	d.build(m) // (made only when what they show changed)
 	return d.cards

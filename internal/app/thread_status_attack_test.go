@@ -137,7 +137,7 @@ func TestAttackStatusLocalDraftIsNoWord(t *testing.T) {
 		return nil
 	}
 	// A local thread of one's own change has no turn of its own (no "unreplied",
-	// openspec/changes/review-layout design-local.md 6.1): the agent spoke last, so it is open.
+	// openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1): the agent spoke last, so it is open.
 	if got := status(pubUser); slices.Contains(got, "unreplied") || slices.Contains(got, "waiting") {
 		t.Fatalf("the agent spoke last: %v", got)
 	}

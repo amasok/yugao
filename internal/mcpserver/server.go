@@ -81,7 +81,7 @@ var (
 		`- The user approves. lane only marks what waits for approval, to filter the user's TUI and web (left out, yugao mcp --lane).
 - open_in_tui only tells the user's yugao tui (with web: true, yugao web) what to open.`)
 
-	// The conversation's (openspec/changes/review-layout design-thread.md 2.6, design-local.md
+	// The conversation's (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.6, design-local.md
 	// 4 章).
 	tInstrConversation = i18n.New(`- thread 付きのユーザーの say は、そのスレッドでの質問です。会話は list_messages の thread、コメントと案は list_threads で読みます。
 - post_message の thread で答え、直し方は draft_reply の plan で案にします。受け入れられたら直して Yugao-Thread で結びます。

@@ -71,7 +71,7 @@ var (
 	tStateResolved  = i18n.New("解決", "resolved")
 	tStateOutdated  = i18n.New("outdated ・ %s", "outdated · %s")
 
-	// A local thread's four states (openspec/changes/review-layout design-local.md 6.1).
+	// A local thread's four states (openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1).
 	tTalkOpen     = i18n.New("未解決", "unresolved")
 	tTalkAwaiting = i18n.New("agent の返事待ち", "awaiting the agent")
 	tTalkPlan     = i18n.New("案が受け入れ待ち", "a plan to accept")

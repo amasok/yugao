@@ -64,7 +64,7 @@ var (
 	tSchemaVersion = i18n.New("schema_version は 1 か 2 です", "schema_version is 1 or 2")
 	tNextEdit      = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
 		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
-	// The local threads, their talks with the agent with them (openspec/changes/review-layout
+	// The local threads, their talks with the agent with them (openspec/changes/archive/2026-12-22-review-layout
 	// design-local.md 7 章): how many, and how many of them are not resolved.
 	tNoteLocal = i18n.NewN("ローカルのスレッド %d 件 (agent との会話を含む) は PR に載りません",
 		"%d local thread (with its talk with the agent) is not put on the PR",

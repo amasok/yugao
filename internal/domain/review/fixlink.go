@@ -34,7 +34,7 @@ type FixLink struct {
 }
 
 // FixesSince are the links made after at, in their order: with at when a plan was accepted,
-// the fixes linked after it (openspec/changes/review-layout design-thread.md 4.3). A link
+// the fixes linked after it (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3). A link
 // made at the same time is not after it. None for a zero at.
 func FixesSince(links []FixLink, at time.Time) []FixLink {
 	if at.IsZero() {

@@ -66,7 +66,7 @@ func TestWriteThreadInEnglish(t *testing.T) {
 }
 
 // The thread's plan is in its text: its body, its version, its writer and whether it was
-// accepted (openspec/changes/review-layout, the lead's L5), in both languages.
+// accepted (openspec/changes/archive/2026-12-22-review-layout, the lead's L5), in both languages.
 func TestWriteThreadPlan(t *testing.T) {
 	for _, c := range []struct {
 		state, ja, en string

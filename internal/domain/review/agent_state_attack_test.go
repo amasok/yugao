@@ -7,7 +7,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// AgentStateOf at the boundaries of the times (openspec/changes/review-layout
+// AgentStateOf at the boundaries of the times (openspec/changes/archive/2026-12-22-review-layout
 // design-agent.md 1.2): the same time is the user's move, and a time that did not read
 // still is a proposal waiting.
 func TestAttackAgentStateTimes(t *testing.T) {

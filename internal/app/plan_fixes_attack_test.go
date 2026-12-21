@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// Attacks on the fixes linked after a plan was accepted (openspec/changes/review-layout
+// Attacks on the fixes linked after a plan was accepted (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 4.3).
 
 func draftsJSON(t *testing.T, q *Query, f *refFix) string {

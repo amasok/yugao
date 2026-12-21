@@ -79,7 +79,7 @@ type Message struct {
 	RequestID string
 	// ProposalKind and ProposalVersion are, of a proposal's record (discarded, accepted,
 	// edited), which proposal it was and its version ("" and 0: none, or a record before
-	// they were kept, read as a reply draft's; openspec/changes/review-layout
+	// they were kept, read as a reply draft's; openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3 章).
 	ProposalKind    ProposalKind
 	ProposalVersion int

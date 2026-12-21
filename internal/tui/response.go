@@ -608,7 +608,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 
 	head(secLocal, tRespSecLocal.In(l))
 	// The local exchange: the local comments of before and the words said on the thread with
-	// the agent (i, the question not sent), in the order written (openspec/changes/review-layout
+	// the agent (i, the question not sent), in the order written (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 2.5). GitHub's comments are the review's above, the reply below.
 	isLocal := make(map[string]bool, len(local))
 	for _, c := range local {

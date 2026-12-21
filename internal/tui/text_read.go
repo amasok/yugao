@@ -109,7 +109,7 @@ var (
 	tGroupFile       = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
 	tGroupOutdated   = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
 	tGroupLost       = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
-	// The diff's threads (openspec/changes/review-layout design-diff.md 2・3 章).
+	// The diff's threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2・3 章).
 	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
 		"%d comments on the whole PR · 2 shows them")
 	tDiffOutside = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")

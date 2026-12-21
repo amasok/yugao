@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The fixes linked after a plan was accepted (openspec/changes/review-layout design-thread.md
+// The fixes linked after a plan was accepted (openspec/changes/archive/2026-12-22-review-layout design-thread.md
 // 4.3 and 8 章 段 7).
 
 // planOn has the agent put plan on f's thread and, with accept, the user accept it.

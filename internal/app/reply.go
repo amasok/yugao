@@ -289,7 +289,7 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 	return r.draftReply(ctx, by, threadRef, body, nil, "")
 }
 
-// DraftReplyFor is DraftReply with the thread's plan (openspec/changes/review-layout
+// DraftReplyFor is DraftReply with the thread's plan (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 4.2) and of what answers request (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1). Body and plan are each optional, but one is needed
 // (review.ErrNoProposalText); with both, both are written in one transaction or neither.

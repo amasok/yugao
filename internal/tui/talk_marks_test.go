@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// A local thread of one's own change shows its state of four (openspec/changes/review-layout
+// A local thread of one's own change shows its state of four (openspec/changes/archive/2026-12-22-review-layout
 // design-local.md 6.1) and never the user's turn (!), whatever its status says; a thread made
 // by a say takes its head, writer, time and count from the say (6.1 の 見出しと畳んだ行).
 func TestTalkMarksAndHead(t *testing.T) {

@@ -1,6 +1,6 @@
 package tui
 
-// Writing on a thread where it is (openspec/changes/review-layout design-diff.md 4 章,
+// Writing on a thread where it is (openspec/changes/archive/2026-12-22-review-layout design-diff.md 4 章,
 // design-thread.md 2 章, design-local.md 3・5 章): on a local thread of one's own change
 // every word goes to the talk with the agent (r, and i the same); on a GitHub thread and on
 // another person's pull request r is the reply to send and i the question to the agent,
@@ -97,7 +97,7 @@ func (m *Model) openSayOn(th readmodel.Thread, show, ask bool) tea.Cmd {
 		title: title, header: tConvSayHead.In(m.lang)}))
 }
 
-// threadProposals are th's proposals (openspec/changes/review-layout design-thread.md 4 章):
+// threadProposals are th's proposals (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章):
 // its reply proposal by the agent (waiting or accepted), then its plan (waiting, accepted,
 // or the user's own, accepted).
 func threadProposals(th readmodel.Thread) []readmodel.DraftItem {

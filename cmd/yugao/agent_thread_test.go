@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// yugao agent say --thread and agent messages --thread (openspec/changes/review-layout
+// yugao agent say --thread and agent messages --thread (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 5 章): the same shape as post_message's and list_messages' thread; a
 // thread with --path and --line is refused, and one not there is not found.
 func TestAgentThreadFlags(t *testing.T) {

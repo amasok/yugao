@@ -38,7 +38,7 @@ func TestMainFlow(t *testing.T) {
 	r.typeText("境界を見て")
 	r.key("ctrl+s")
 	// One's own change's thread is a talk with the agent from its first word
-	// (openspec/changes/review-layout design-local.md 3 章): a say on it, no comment.
+	// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章): a say on it, no comment.
 	r.waitFor("会話に置きました")
 	r.waitFor("境界を見て")
 

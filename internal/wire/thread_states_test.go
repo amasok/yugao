@@ -44,7 +44,7 @@ func TestStatusThreadsAreTheBoards(t *testing.T) {
 		want = want.Plus(it.ThreadStates)
 	}
 	// A local thread of one's own change never has the user's turn (unreplied): its state
-	// is its talk's (openspec/changes/review-layout design-local.md 6.1).
+	// is its talk's (openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1).
 	if want.New == 0 || want.Resolved == 0 || want.Unreplied != 0 {
 		t.Fatalf("board counts = %+v, want new and resolved, no unreplied", want)
 	}

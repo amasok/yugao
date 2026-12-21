@@ -8,7 +8,7 @@ import (
 )
 
 // Attacks on the question before an accepted plan is thrown away, and on the lines under it
-// (openspec/changes/review-layout design-thread.md 4.3).
+// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3).
 
 // The plan thrown away and put again, and accepted, while the question is up: y throws away
 // the version the question was about, which the store refuses, never the new one.

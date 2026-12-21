@@ -22,7 +22,7 @@ import (
 type ThreadOps interface {
 	AddComment(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, error)
 	// StartThread makes a local thread of one's own change whose first word is said to the
-	// agent (openspec/changes/review-layout design-local.md 3 章).
+	// agent (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章).
 	StartThread(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, review.Message, error)
 	Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error)
 	EditDraft(ctx context.Context, by actor.Actor, commentRef, body string) (review.Comment, error)
@@ -41,7 +41,7 @@ type ThreadOps interface {
 	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error)
 	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error)
 	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
-	// The threads' plans (openspec/changes/review-layout design-thread.md 4.3), as the
+	// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3), as the
 	// version read.
 	AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error)
 	EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error)
@@ -104,7 +104,7 @@ type Reads interface {
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 	// ProposalVersions are the versions kept of a thread's proposals (the thread screen's,
-	// openspec/changes/review-layout design-thread.md 3 章).
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)
 }
 

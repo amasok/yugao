@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The local threads as talks with the agent (openspec/changes/review-layout design-local.md
+// The local threads as talks with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md
 // 3〜6 章, design-thread.md 2.1・2.3): StartThread, Say on a thread, what reaches an agent,
 // the state of four.
 

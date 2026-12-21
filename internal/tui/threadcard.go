@@ -1,6 +1,6 @@
 package tui
 
-// A thread drawn as its flow of frames (openspec/changes/review-layout design-diff.md 2 章,
+// A thread drawn as its flow of frames (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2 章,
 // 5 章): each comment in a frame of its writer's tone (boxLines' frames), the draft to
 // GitHub or the agent's proposal last, a proposal waiting for the user in a heavy frame.
 // Under a diff's line the long threads are cut: the first comment, the last two, the last
@@ -85,7 +85,7 @@ type flowNote struct {
 	fix      bool
 }
 
-// threadFlow is th's flow (openspec/changes/review-layout design-thread.md 2.2): its
+// threadFlow is th's flow (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.2): its
 // comments, the words said on it (and the words that pointed at its lines before they were
 // said on threads) and the records of its proposals, in the order written, then its draft to
 // GitHub and its plan (4 章). With both a proposal of the two is picked for a, e and x (tab):

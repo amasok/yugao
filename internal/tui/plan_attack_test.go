@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the plans and the versions in the TUI (openspec/changes/review-layout
+// Attacks on the plans and the versions in the TUI (openspec/changes/archive/2026-12-22-review-layout
 // design-thread.md 3・4 章, design-agent.md 4 章).
 
 // bothThread is a GitHub thread with a reply proposal (state rs) and a plan (state ps).
