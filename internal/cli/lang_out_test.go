@@ -65,6 +65,28 @@ func TestWriteThreadInEnglish(t *testing.T) {
 	}
 }
 
+// The thread's plan is in its text: its body, its version, its writer and whether it was
+// accepted (openspec/changes/review-layout, the lead's L5), in both languages.
+func TestWriteThreadPlan(t *testing.T) {
+	for _, c := range []struct {
+		state, ja, en string
+	}{
+		{"waiting", "対応案 v2 (agent:cli) [受け入れ待ち]", "plan v2 (agent:cli) [waiting to be accepted]"},
+		{"accepted", "対応案 v2 (agent:cli) [受け入れた]", "plan v2 (agent:cli) [accepted]"},
+	} {
+		th := readmodel.Thread{ID: "thr_1", State: "open",
+			Plan: &readmodel.Plan{Body: "byDue を SliceStable にする\n2 行目", WrittenBy: "agent:cli", State: c.state, Version: 2}}
+		for l, want := range map[i18n.Lang]string{i18n.Ja: c.ja, i18n.En: c.en} {
+			var b bytes.Buffer
+			writeThread(&b, l, th)
+			out := b.String()
+			if !strings.Contains(out, want) || !strings.Contains(out, "     byDue を SliceStable にする\n     2 行目\n") {
+				t.Errorf("%s %v:\n%s", c.state, l, out)
+			}
+		}
+	}
+}
+
 // approval show's text with screens that do not open, sends of each kind, a proposal of
 // a link and the record is written in the language given (#46 段 12).
 func TestWriteApprovalInEnglish(t *testing.T) {
