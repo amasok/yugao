@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"fmt"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -111,7 +110,7 @@ func (d *diffState) gotCode(m *Model, msg codeMsg) {
 	}
 	code := msg.code
 	if msg.err != nil {
-		code = readmodel.OriginCode{Missing: tDiffCodeErr.F(m.lang, termsafe.ErrorText(msg.err).String())}
+		code = readmodel.OriginCode{Missing: termsafe.ErrorText(msg.err).String()}
 	}
 	c.gen, c.code = msg.gen, &code
 	d.codeGen++
@@ -169,7 +168,11 @@ func (d *diffState) headRows(m *Model, th readmodel.Thread, block string, numW i
 	for i, l := range code.Lines {
 		// The cells of a line of the diff (renderRowIn): the old number's, the new one, the
 		// sign's, and the text.
-		rows = append(rows, info(i, pad+fmt.Sprintf("%*d", numW, l.N)+"   "+expandTabs(l.Text)))
+		// A number wider than the diff's (a line past 9999 outside 4-digit hunks) takes
+		// cells from the old numbers' column, so that the text stays in the text's.
+		n := itoa(l.N)
+		lead := strings.Repeat(" ", max(2*numW-len(n), 0))
+		rows = append(rows, info(i, lead+n+"   "+expandTabs(l.Text)))
 	}
 	return rows
 }

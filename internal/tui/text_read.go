@@ -124,7 +124,6 @@ var (
 	tDiffOriginMissing = i18n.New("元の行は読めません (%s)", "the lines it was made on cannot be read (%s)")
 	tDiffHeadReading   = i18n.New("head の行を読んでいます…", "reading the head's lines…")
 	tDiffHeadMissing   = i18n.New("head の行は読めません (%s)", "the head's lines cannot be read (%s)")
-	tDiffCodeErr       = i18n.New("読めませんでした: %s", "could not read them: %s")
 	tDiffNoThreadHere  = i18n.New("この行にスレッドはありません", "no thread on this line")
 	tBinary            = i18n.New("バイナリ", "binary")
 	tDiffLarge         = i18n.New("大きいので畳んだ (%d 行。enter で開く)", "folded as it is large (%d lines; enter opens it)")

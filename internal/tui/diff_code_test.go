@@ -135,7 +135,7 @@ func TestDiffCodeOutdatedMissing(t *testing.T) {
 	m2.dview.setOpen(m2, "th_OLD", true)
 	readCodes(m2)
 	s := strings.Join(rowStrings(m2), "\n")
-	if !strings.Contains(s, "元の行は読めません (読めませんでした: boom") || strings.Contains(s, "\x1b[31m") {
+	if !strings.Contains(s, "元の行は読めません (boom") || strings.Contains(s, "\x1b[31m") {
 		t.Errorf("no error line, or the error's escape drawn:\n%q", s)
 	}
 }
@@ -177,6 +177,22 @@ func TestDiffCodeOutsideHead(t *testing.T) {
 	}
 	if n := q.reads("head/th_OUT"); n != 1 {
 		t.Errorf("the head was read %d times, want once", n)
+	}
+}
+
+// A head's line past 9999 in a file whose hunks have 4-digit numbers keeps its text in the
+// column of the diff's text: the number takes the old numbers' cells.
+func TestDiffCodeOutsideWideNumber(t *testing.T) {
+	t.Parallel()
+	q := &fakeQuery{}
+	q.setCode("head/th_FAR", originOf(codeLine(12345, "far away", true)))
+	far := lineThread("th_FAR", "RIGHT", 12345, 12345, false, userSays("c1", "遠い本文"))
+	m := codeModel(q, far)
+	readCodes(m)
+	rows := rowStrings(m)
+	line := rowWith(rows, "far away")
+	if line < 0 || strings.Index(rows[line], "far away") != 13 || !strings.Contains(rows[line], "12345   far away") {
+		t.Errorf("the head's line is out of the text's column:\n%s", strings.Join(rows, "\n"))
 	}
 }
 
