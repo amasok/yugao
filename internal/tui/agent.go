@@ -16,30 +16,35 @@ import (
 // design-agent.md 1・2 章): the agent tab (5, R3-5) and the diff's side pane (A, R5). What
 // is said is kept in the store (agent_messages) and read by the agent with list_messages; it
 // is never sent to GitHub. Accepting, editing and throwing a proposal away are the user's.
+// The tab lists the threads talked over (openspec/changes/review-layout design-agent.md,
+// agent_list.go).
 
 var (
-	tConvTitle      = i18n.New("agent との会話", "the conversation with the agent")
-	tConvProposals  = i18n.NewN("提案 (%d ・ 受け入れ待ち %d)", "proposal (%d, %d waiting)", "proposals (%d, %d waiting)")
+	tConvTitle = i18n.New("agent との会話", "the conversation with the agent")
+	// tConvProposals is the heading of the agent tab's list: how many threads it has.
+	tConvProposals  = i18n.NewN("スレッド (%d)", "thread (%d)", "threads (%d)")
 	tConvLoading    = i18n.New("会話を読み込み中…", "reading the conversation…")
 	tConvEmpty      = i18n.New("まだ何も話していません (i で書く)", "nothing said yet (i writes)")
-	tConvNoProposal = i18n.New("提案はありません", "no proposal")
-	tConvPicked     = i18n.New("選んだ提案", "the proposal picked")
 	tConvYou        = i18n.New("あなた", "you")
 	tConvPoints     = i18n.New("%s:%d を指す", "points at %s:%d")
 	tConvDiscarded  = i18n.New("✗ 捨てた提案", "✗ a proposal thrown away")
 	tConvEdited     = i18n.New("直して受け入れた提案 (もとの文)", "a proposal edited and accepted (the agent's text)")
 	tConvRequested  = i18n.New("@ agent に頼んだ", "@ asked the agent")
 	tConvWaiting    = i18n.New("受け入れ待ち", "waiting")
-	tConvAccepted   = i18n.New("✓ 受け入れた", "✓ accepted")
 	tConvWhole      = i18n.New("レビュー全体のコメント", "the review's body")
 	tConvReply      = i18n.New("スレッドへの返事", "a reply to a thread")
-	// The items of the keys' line (openspec key-hints design-screens.md 1.8).
-	tConvKeyWrite = i18n.New("i 書く", "i write")
-	tConvKeyLine  = i18n.New("d 差分のその行へ", "d its line in the diff")
-	tConvHelp     = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
-		"           j/k・]p/[p 次・前の提案  d 差分のその行へ  ctrl+d/ctrl+u・ctrl+f/ctrl+b 会話をスクロール (gg で最初へ、G で最後へ)",
-		" agent     i write (kept in the conversation; the agent reads it with list_messages)  a accept a proposal  e edit and accept  x throw it away (its text stays in the conversation)\n"+
-			"           j/k, ]p/[p next/previous proposal  d its line in the diff  ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the conversation (gg to the start, G to the end)")
+	tConvKeyWrite   = i18n.New("i 書く", "i write")
+	tAgentKeyDiff   = i18n.New("enter 差分へ", "enter to the diff")
+	tAgentNotInDiff = i18n.New("このスレッドは差分の中にありません (PR 全体へのコメント)", "this thread is not in the diff (a comment on the whole pull request)")
+	tAgentXLocal    = i18n.New("X はローカルのスレッドで効きます", "X works on a local thread")
+	// The items of the keys' line (openspec key-hints design-screens.md 1.8, after
+	// review-layout's stage 5).
+	tConvHelp = i18n.New(" agent     j/k・]p/[p 次・前のスレッド (段の見出しは飛ばす)  enter/d 差分のこのスレッドへ  i 質問 (ローカルのスレッドと変更全体の会話では書く)  r 書く・返事\n"+
+		"           a 案を受け入れる  e 直して受け入れる  x 案を捨てる (文は会話に残る)  tab 案を替える  X ローカルのスレッドを解決 / 開き直す\n"+
+		"           ctrl+d/ctrl+u・ctrl+f/ctrl+b 右の流れを送る (gg で最初へ、G で最後へ)",
+		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
+			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
+			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
 	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
@@ -137,45 +142,88 @@ func (m *Model) proposals() []readmodel.DraftItem {
 	return out
 }
 
-// agentTab is the agent tab (a view): the proposal picked (by its thread, so that a reread
-// keeps it) and the conversation's scroll from its end.
+// agentTab is the agent tab (a view): the row picked (by its thread's id, so that a reread
+// keeps it) and the flow's scroll on the right from its end.
 type agentTab struct {
+	// sel is the row picked: a thread's id, agentWholeID for the change's whole talk, ""
+	// for the first.
 	sel  string
 	back int
-	// propOff is the first line shown of the proposals' list (#206).
-	propOff int
-	// convRoom is how many lines of the conversation were last shown: ctrl+d/ctrl+u move
-	// half of it (#247).
+	// listOff is the first line shown of the list (#206).
+	listOff int
+	// convRoom is how many lines of the flow were last shown: ctrl+d/ctrl+u move half of it
+	// (#247).
 	convRoom int
 }
 
-// picked is the proposal picked (the first when none or a gone one is).
-func (t *agentTab) picked(m *Model) (readmodel.DraftItem, int, bool) {
-	ps := m.proposals()
-	for i, p := range ps {
-		if p.Thread == t.sel {
-			return p, i, true
+// current is the list's rows and the one picked (the first when none or a gone one is; -1
+// before the conversation is read).
+func (t *agentTab) current(m *Model) ([]agentEntry, int) {
+	es := agentEntries(m)
+	if len(es) == 0 {
+		return nil, -1
+	}
+	for i, e := range es {
+		if e.id == t.sel {
+			return es, i
 		}
 	}
-	if len(ps) == 0 {
+	t.sel = es[0].id
+	return es, 0
+}
+
+// picked is the proposal of the row picked (false when it has none).
+func (t *agentTab) picked(m *Model) (readmodel.DraftItem, int, bool) {
+	es, at := t.current(m)
+	if at < 0 || es[at].prop == nil {
 		return readmodel.DraftItem{}, -1, false
 	}
-	t.sel = ps[0].Thread
-	return ps[0], 0, true
+	return *es[at].prop, at, true
 }
 
 func (*agentTab) title(m *Model) string { return tConvTitle.In(m.lang) }
 
-// keys: design-screens.md 1.8, by the proposal picked.
+// keys: design-screens.md 1.8 (after review-layout's stage 5), by the row picked.
 func (t *agentTab) keys(m *Model) string {
-	p, _, ok := t.picked(m)
+	es, at := t.current(m)
+	if at < 0 || es[at].stage == stageWhole {
+		return hintJoin(m.lang, tConvKeyWrite)
+	}
+	e := es[at]
 	var items []i18n.Text
-	if ok && p.Proposal == "waiting" {
+	waiting := e.prop != nil && e.prop.Proposal == "waiting"
+	if waiting {
 		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
 	}
-	items = append(items, tConvKeyWrite)
-	if ok && p.Path != "" && p.Line > 0 {
-		items = append(items, tConvKeyLine)
+	if e.th == nil {
+		items = append(items, tConvKeyWrite)
+		if e.prop != nil && e.prop.Path != "" && e.prop.Line > 0 {
+			items = append(items, tAgentKeyDiff)
+		}
+		return hintJoin(m.lang, items...)
+	}
+	th := *e.th
+	local := th.Talk != nil
+	switch {
+	case local:
+		items = append(items, tKeyTalk)
+		if !waiting && canResolve(th) {
+			x := tKeyResolveX
+			if th.State == "resolved" {
+				x = tKeyReopenX
+			}
+			items = append(items, x)
+		}
+	case waiting:
+		items = append(items, tKeyAsk)
+	default:
+		items = append(items, tKeyAsk)
+		if canReply(th) {
+			items = append(items, tKeyReplyIt)
+		}
+	}
+	if entryThreadPath(th) != "" {
+		items = append(items, tAgentKeyDiff)
 	}
 	return hintJoin(m.lang, items...)
 }
@@ -200,21 +248,27 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 			head = append(head, " "+stDim.Render(cut(s, w-2)))
 		}
 	}
-	return append(head, t.convAndProposals(m, w, room-len(head))...)
+	return append(head, t.listAndFlow(m, w, room-len(head))...)
 }
 
-// convAndProposals are the conversation and the proposals in room lines.
-func (t *agentTab) convAndProposals(m *Model, w, room int) []string {
-	if w < navWide {
-		right := t.proposalLines(m, w-1, max(room/2, 3))
-		t.convRoom = max(room-len(right)-1, 3)
-		left := m.convLines(w-1, t.convRoom, &t.back)
-		return append(append(right, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), left...)
+// listAndFlow are the list of threads and the flow of the one picked in room lines: side by
+// side from a width of 100 (the list on the left, 2/5 of it), the list above under it
+// (design-agent.md 1.1・1.3).
+func (t *agentTab) listAndFlow(m *Model, w, room int) []string {
+	es, at := t.current(m)
+	if at < 0 {
+		return []string{" " + tConvLoading.In(m.lang)}
 	}
-	rw := max(w*2/5, 30)
-	lw := w - rw - 3
+	if w < navWide {
+		list := t.threadListLines(m, es, at, w-1, max(room/3, 4))
+		t.convRoom = max(room-len(list)-1, 3)
+		flow := m.flowLines(es[at], w-1, t.convRoom, &t.back)
+		return append(append(list, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), flow...)
+	}
+	lw := max(w*2/5, 30)
+	rw := w - lw - 3
 	t.convRoom = room
-	return sideBySide(m.convLines(lw, room, &t.back), t.proposalLines(m, rw, room), lw, rw, room)
+	return sideBySide(t.threadListLines(m, es, at, lw, room), m.flowLines(es[at], rw, room, &t.back), lw, rw, room)
 }
 
 // agentPointed are the lines (of the head's side) of file path the agents' messages and
@@ -235,25 +289,6 @@ func (m *Model) agentPointed(path termsafe.Text) map[int]bool {
 		}
 	}
 	return out
-}
-
-// convLines are the conversation's last lines that fit room (back lines up from its end;
-// back is brought down to the conversation's first line when it goes past it).
-func (m *Model) convLines(w, room int, back *int) []string {
-	if !m.convHere() {
-		return m.msgLines(nil, w, room, back)
-	}
-	if m.reqFilter != "" {
-		// The request's messages only (the dashboard's preview of a request).
-		var msgs []readmodel.Message
-		for _, msg := range m.conv.msgs {
-			if msg.Request == m.reqFilter {
-				msgs = append(msgs, msg)
-			}
-		}
-		return m.msgLines(msgs, w, room, back)
-	}
-	return m.msgLines(m.conv.msgs, w, room, back)
 }
 
 // msgLines are the last lines of msgs that fit room (back lines up from their end, none
@@ -304,51 +339,6 @@ func (m *Model) messageLines(msg readmodel.Message, w int) []string {
 	return append(out, wrap(msg.Body, "   ", w)...)
 }
 
-// proposalLines are the proposals, the picked one marked, then its whole text.
-func (t *agentTab) proposalLines(m *Model, w, room int) []string {
-	ps := m.proposals()
-	waiting := 0
-	for _, p := range ps {
-		if p.Proposal == "waiting" {
-			waiting++
-		}
-	}
-	out := []string{stHeader.Render(cut(" "+tConvProposals.N(m.lang, len(ps), len(ps), waiting), w))}
-	if len(ps) == 0 {
-		return append(out, " "+stDim.Render(tConvNoProposal.In(m.lang)))
-	}
-	sel, at, _ := t.picked(m)
-	// The list takes half the room at most and scrolls, so that the one picked and some of
-	// its whole text below always show. With room for it, a proposal takes 2 lines (#206):
-	// its number, where it goes and its state, then dim its text's first line.
-	listRoom := max(min(len(ps)*2, (room-2)/2), 1)
-	tall := 2*len(ps) <= listRoom || tallRows(listRoom)
-	if !tall {
-		listRoom = max(min(len(ps), (room-2)/2), 1)
-	}
-	var items itemLines
-	for i, p := range ps {
-		state := tConvWaiting.In(m.lang)
-		if p.Proposal == "accepted" {
-			state = tConvAccepted.In(m.lang)
-		}
-		if tall {
-			items.add(spread(cut("  "+itoa(i+1)+" "+proposalWhere(m, p), max(w-cellWidth(state)-2, 4)), state, w),
-				metaLine("    ", w, firstBodyLine(string(p.Body))))
-			continue
-		}
-		line := "  " + itoa(i+1) + " " + proposalWhere(m, p) + " " + oneLine(p.Body)
-		items.add(spread(cut(line, max(w-cellWidth(state)-2, 4)), state, w))
-	}
-	out = append(out, items.view(&t.propOff, at, listRoom, w)...)
-	out = append(out, stDim.Render(cut(" "+gl().Rule+gl().Rule+" "+tConvPicked.In(m.lang)+" "+gl().Rule+gl().Rule+" "+proposalWhere(m, sel), w)))
-	out = append(out, wrap(sel.Body, "  ", w)...)
-	if len(out) > room {
-		out = out[:room]
-	}
-	return out
-}
-
 // proposalWhere is where a proposal goes: its line, or what it is.
 func proposalWhere(m *Model, p readmodel.DraftItem) string {
 	switch {
@@ -360,30 +350,15 @@ func proposalWhere(m *Model, p readmodel.DraftItem) string {
 	return tConvReply.In(m.lang)
 }
 
+// key takes the agent tab's keys (design.md 4.2, design-agent.md 3 章).
 func (t *agentTab) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "q", "esc":
 		m.pop()
 		return nil
-	case "i":
-		return m.openSay(app.SayInput{})
-	case "j", "down", "]p", "k", "up", "[p":
-		// The proposals on the right are picked with j/k as with ]p/[p (#247).
-		ps := m.proposals()
-		_, at, ok := t.picked(m)
-		if !ok {
-			return nil
-		}
-		if s == "j" || s == "down" || s == "]p" {
-			at = min(at+1, len(ps)-1)
-		} else {
-			at = max(at-1, 0)
-		}
-		t.sel = ps[at].Thread
-		return nil
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
-		// The conversation scrolls by half of it (ctrl+f/ctrl+b: all of it; back counts up
-		// from its end; the rendering stops it at the first line).
+		// The flow on the right scrolls by half of it (ctrl+f/ctrl+b: all of it; back counts
+		// up from its end; the rendering stops it at the first line).
 		t.back = max(t.back-pageStep(max(t.convRoom, 2), s), 0)
 		return nil
 	case "home": // (gg is handed as home, motion.go)
@@ -392,29 +367,115 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 	case "G", "end":
 		t.back = 0
 		return nil
-	case "a", "e", "x":
-		p, _, ok := t.picked(m)
-		if !ok {
-			m.setStatus(tConvNoneHere.In(m.lang))
-			return nil
+	}
+	es, at := t.current(m)
+	if at < 0 {
+		if s == "i" {
+			return m.openSay(app.SayInput{})
 		}
-		return m.actOnProposal(s, p)
-	case "d":
-		p, _, ok := t.picked(m)
-		if !ok || p.Path == "" || p.Line <= 0 {
+		return nil
+	}
+	e := es[at]
+	switch s {
+	case "j", "down", "]p", "k", "up", "[p":
+		// The rows are picked with j/k as with ]p/[p (#247); the sections' headings are not
+		// rows. Another row's flow shows from its end (its proposal).
+		next := at - 1
+		if s == "j" || s == "down" || s == "]p" {
+			next = at + 1
+		}
+		next = min(max(next, 0), len(es)-1)
+		if es[next].id != t.sel {
+			t.sel, t.back = es[next].id, 0
+			t.wantCode(m, es[next])
+		}
+		return nil
+	case "enter", "d":
+		switch {
+		case e.th != nil:
+			return m.threadToDiff(*e.th)
+		case e.prop != nil && e.prop.Path != "" && e.prop.Line > 0:
+			return m.lineToDiff(e.prop.Path, e.prop.Line)
+		case e.prop != nil:
 			m.setStatus(tConvNoLine.In(m.lang))
+		}
+		return nil // (the change's whole talk: nothing)
+	case "i":
+		if e.th != nil {
+			return m.writeOn(*e.th, true)
+		}
+		return m.openSay(app.SayInput{})
+	case "r":
+		if e.th == nil {
+			m.setStatus(tThreadKeysOn.In(m.lang))
 			return nil
 		}
-		tabs, ok := topAs[*tabsView](m)
-		if !ok {
-			return nil
-		}
-		cmd := tabs.switchTo(m, tabDiff)
-		m.dview.want = &navPlace{kind: navDiff, change: m.changeID, file: p.Path, line: p.Line}
-		m.applyDiffWant()
+		cmd, _ := m.threadKey(*e.th, s)
 		return cmd
+	case "X":
+		if e.th == nil || e.th.Talk == nil {
+			m.setStatus(tAgentXLocal.In(m.lang))
+			return nil
+		}
+		return m.resolveThread(*e.th)
+	case "tab":
+		if e.th == nil {
+			m.setStatus(tThreadNoOther.In(m.lang))
+			return nil
+		}
+		cmd, _ := m.threadKey(*e.th, s)
+		return cmd
+	case "a", "e", "x":
+		switch p := e.prop; {
+		case p != nil && (p.Proposal == "waiting" || e.th == nil || s == "x"):
+			return m.actOnProposal(s, *p)
+		case e.th != nil:
+			cmd, _ := m.threadKey(*e.th, s)
+			return cmd
+		}
+		m.setStatus(tConvNoneHere.In(m.lang))
 	}
 	return nil
+}
+
+// wantCode asks for the lines row e's flow shows that are read (an outdated thread's where
+// it was made), so that the read starts with the key (diffCodeCmd).
+func (t *agentTab) wantCode(m *Model, e agentEntry) {
+	if e.th != nil && isOutdated(*e.th) && e.th.Anchor != nil && m.opt.Query != nil {
+		m.dview.codeOf(m, codeOrigin, e.th.ID)
+	}
+}
+
+// threadToDiff goes to thread th in the diff's tab (design-agent.md 3 章): the cursor on its
+// heading, the thread opened when it was folded; an outdated thread and one outside the
+// hunks too, where the diff shows them.
+func (m *Model) threadToDiff(th readmodel.Thread) tea.Cmd {
+	path := entryThreadPath(th)
+	if path == "" {
+		m.setStatus(tAgentNotInDiff.In(m.lang))
+		return nil
+	}
+	tabs, ok := topAs[*tabsView](m)
+	if !ok {
+		return nil
+	}
+	cmd := tabs.switchTo(m, tabDiff)
+	m.dview.setOpen(m, th.ID, true)
+	m.dview.want = &navPlace{kind: navDiff, change: m.changeID, file: path, thread: th.ID}
+	m.applyDiffWant()
+	return cmd
+}
+
+// lineToDiff goes to line of path in the diff's tab (a proposal of no thread read).
+func (m *Model) lineToDiff(path termsafe.Text, line int) tea.Cmd {
+	tabs, ok := topAs[*tabsView](m)
+	if !ok {
+		return nil
+	}
+	cmd := tabs.switchTo(m, tabDiff)
+	m.dview.want = &navPlace{kind: navDiff, change: m.changeID, file: path, line: line}
+	m.applyDiffWant()
+	return cmd
 }
 
 // actOnProposal accepts (a), edits (e) or throws away (x) proposal p: the user's only.
@@ -480,11 +541,11 @@ func (m *Model) askChange() tea.Cmd {
 	return m.loadConv()
 }
 
-// askThread opens the agent tab with thread id's proposal picked (if it has one).
+// askThread opens the agent tab with thread id picked (if it is in the list).
 func (m *Model) askThread(id string) tea.Cmd {
 	cmd := m.askChange()
 	if tabs, ok := topAs[*tabsView](m); ok {
-		tabs.agent.sel = id
+		tabs.agent.sel, tabs.agent.back = id, 0
 	}
 	return cmd
 }
@@ -513,13 +574,18 @@ func (m *Model) withConvPane(d *diffView, w, room int) []string {
 	return append(append(top, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), m.paneLines(w-1, ph)...)
 }
 
+// paneFile is the path of the diff's file on show ("" for none).
+func (m *Model) paneFile() termsafe.Text {
+	if f := m.diffFile(); f != nil {
+		return f.Path
+	}
+	return ""
+}
+
 // paneProposal is the proposal the pane's a/e/x act on: the first waiting one of the file
 // on show, else the first waiting one.
 func (m *Model) paneProposal() (readmodel.DraftItem, bool) {
-	var file termsafe.Text
-	if f := m.diffFile(); f != nil {
-		file = f.Path
-	}
+	file := m.paneFile()
 	var first *readmodel.DraftItem
 	ps := m.proposals()
 	for i := range ps {
@@ -539,7 +605,8 @@ func (m *Model) paneProposal() (readmodel.DraftItem, bool) {
 	return *first, true
 }
 
-// paneLines are the side pane: the proposal a/e/x act on, then the conversation's end.
+// paneLines are the side pane (design-agent.md 5 章): the threads of the file on show whose
+// proposal waits, a line each (their flows are in the diff), then the change's whole talk.
 func (m *Model) paneLines(w, room int) []string {
 	out := []string{stHeader.Render(cut(" "+tConvTitle.In(m.lang)+"  "+tConvPaneKeys.In(m.lang), w))}
 	if !m.convHere() {
@@ -548,35 +615,25 @@ func (m *Model) paneLines(w, room int) []string {
 	if m.conv.err != "" {
 		return append(out, " "+cut(m.conv.err, w-2))
 	}
-	if p, ok := m.paneProposal(); ok {
-		out = append(out, stDim.Render(cut(" "+gl().Here+" "+proposalWhere(m, p)+"  "+tConvWaiting.In(m.lang), w)))
-		body := wrap(p.Body, "   ", w)
-		if len(body) > max(room/3, 2) {
-			body = body[:max(room/3, 2)]
-		}
-		out = append(out, body...)
-	}
-	// The messages of the file on show first (design-agent.md), then the others' end.
-	var file termsafe.Text
-	if f := m.diffFile(); f != nil {
-		file = f.Path
-	}
-	var here, rest []readmodel.Message
-	for _, msg := range m.conv.msgs {
-		if file != "" && msg.Path == file {
-			here = append(here, msg)
-		} else {
-			rest = append(rest, msg)
+	if file := m.paneFile(); file != "" {
+		for _, e := range agentEntries(m) {
+			if e.stage != stagePlan || len(out) > max(room/3, 2) {
+				continue
+			}
+			var path termsafe.Text
+			switch {
+			case e.th != nil:
+				path = entryThreadPath(*e.th)
+			case e.prop != nil:
+				path = e.prop.Path
+			}
+			if path == file {
+				out = append(out, spread(cut(" "+gl().Agent+" "+m.entryWhere(e), max(w-cellWidth(e.right)-2, 4)), e.right, w))
+			}
 		}
 	}
-	if len(here) > 0 {
-		out = append(out, m.msgLines(here, w, max((room-len(out))/2, 2), nil)...)
-		if len(rest) == 0 {
-			return out
-		}
-		out = append(out, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1))))
-	}
-	return append(out, m.msgLines(rest, w, max(room-len(out), 1), nil)...)
+	out = append(out, stDim.Render(cut(" "+band(tAgentWholeTalk.In(m.lang), max(w-2, 1)), w)))
+	return append(out, m.msgLines(m.wholeMsgs(), w, max(room-len(out), 1), nil)...)
 }
 
 // paneKey takes the side pane's keys on the diff: i writes on the line under the cursor,

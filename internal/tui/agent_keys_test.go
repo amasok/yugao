@@ -59,10 +59,11 @@ func TestAgentTabJKPickProposals(t *testing.T) {
 			if got := pick("down"); got != "th_3" {
 				t.Fatalf("down: %q", got)
 			}
-			if got := pick("j"); got != "th_3" {
+			// The change's whole talk is the last row.
+			if got := pick("j", "j"); got != agentWholeID {
 				t.Fatalf("j at the end: %q", got)
 			}
-			if got := pick("k"); got != "th_2" {
+			if got := pick("k", "k"); got != "th_2" {
 				t.Fatalf("k: %q", got)
 			}
 			if got := pick("up", "k"); got != "th_1" {
@@ -101,9 +102,13 @@ func TestAgentTabJKFewProposals(t *testing.T) {
 	m.width = 80
 	screenOf(m)
 	tabs := m.top().(*tabsView)
-	for _, k := range []string{"j", "k", "j"} {
+	for _, k := range []string{"k", "j", "k"} {
 		typ(m, k)
-		if tabs.agent.sel != "th_1" {
+		want := "th_1"
+		if k == "j" {
+			want = agentWholeID // (the change's whole talk, after it)
+		}
+		if tabs.agent.sel != want {
 			t.Fatalf("%s with one proposal: %q", k, tabs.agent.sel)
 		}
 	}
@@ -122,11 +127,12 @@ func TestAgentTabCtrlDUScrollConversation(t *testing.T) {
 			t.Parallel()
 			m, _ := agentLongModel(t, threeProposals())
 			m.width = width
+			tabs := m.top().(*tabsView)
+			tabs.agent.sel = agentWholeID // (the words on no thread are the whole talk's flow)
 			out := screenOf(m)
 			if !strings.Contains(out, "発言 60") || strings.Contains(out, "発言 01") {
 				t.Fatalf("not at the end:\n%s", out)
 			}
-			tabs := m.top().(*tabsView)
 			typ(m, "ctrl+u")
 			out = screenOf(m)
 			if strings.Contains(out, "発言 60") {
@@ -174,7 +180,7 @@ func TestAgentTabCtrlDUScrollConversation(t *testing.T) {
 			if tabs.agent.back != 0 {
 				t.Errorf("ctrl+f: back %d", tabs.agent.back)
 			}
-			if tabs.agent.sel != "" && tabs.agent.sel != "th_1" {
+			if tabs.agent.sel != agentWholeID {
 				t.Errorf("scrolling moved the proposal: %q", tabs.agent.sel)
 			}
 		})

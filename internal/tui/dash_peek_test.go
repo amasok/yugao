@@ -102,7 +102,8 @@ func TestDashPeekTabsShowTheChange(t *testing.T) {
 	}
 	peekPress(c, "g", "t", "g", "t")
 	s = crossScreen(c)
-	for _, want := range []string{"止める側に倒す", "a.go を見ました", "a 受け入れる"} {
+	// (the words on no thread are the change's whole talk's, its row in the list)
+	for _, want := range []string{"止める側に倒す", "変更全体の会話", "(1)", "a 受け入れる"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("agent tab: no %q:\n%s", want, s)
 		}
@@ -232,7 +233,7 @@ func TestDashPeekReadsAgainOnNewCounts(t *testing.T) {
 	c.repos["api"] = api
 	_, cmd := c.Update(crossAutoMsg{}) // any message: the row's counts are looked at
 	peekPump(c, cmd, 0)
-	if s := crossScreen(c); !strings.Contains(s, "新しい提案") {
+	if s := crossScreen(c); !strings.Contains(s, "a.go:4") {
 		t.Errorf("not read again:\n%s", s)
 	}
 }

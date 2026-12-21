@@ -44,11 +44,11 @@
 
 #247 と段 3 の後に始める。
 
-- [ ] 5.1 `internal/tui/agent.go`: `agentEntries` (新、段の分け方。`review.TalkState` で 4 つの段)・`threadListLines` (一覧)・右の流れ (`codeLines` と `cardLines`、outdated は段 2 の元の行)。`agentTab.sel` をスレッド、`back` を流れの送りに。`picked` はスレッドの選んでいる案
-- [ ] 5.2 `internal/tui/agent.go` の `key`: `j`/`k`・`]p`/`[p` (見出しを飛ばす)・`ctrl+d`/`ctrl+u`・`gg`/`G` (流れ)・`enter`/`d` (差分のスレッドへ、`navPlace` にスレッド)・`i`・`r`・`a`/`e`/`x`/`tab`・ローカルのスレッドの `X` (解決 / 開き直す)
-- [ ] 5.3 `internal/tui/agent.go` の `paneLines`: 変更全体の会話と見ているファイルの受け入れ待ちのスレッドの一覧に (design-agent.md 5 章)。ダッシュボードのプレビュー (`dash_preview.go`) が `]p`/`[p` で選ぶこと
-- [ ] 5.4 文: `agent.go` の `tConvKeys`・`tConvHelp`・`tConvProposals`、段の見出しと行の右の文。文書 `docs/tui.md` の「agent との会話」・`docs/en/tui.md`
-- [ ] 5.5 テスト: design-agent.md 7 章
+- [x] 5.1 `internal/tui/agent.go`: `agentEntries` (新、段の分け方。`review.TalkState` で 4 つの段)・`threadListLines` (一覧)・右の流れ (`codeLines` と `cardLines`、outdated は段 2 の元の行)。`agentTab.sel` をスレッド、`back` を流れの送りに。`picked` はスレッドの選んでいる案
+- [x] 5.2 `internal/tui/agent.go` の `key`: `j`/`k`・`]p`/`[p` (見出しを飛ばす)・`ctrl+d`/`ctrl+u`・`gg`/`G` (流れ)・`enter`/`d` (差分のスレッドへ、`navPlace` にスレッド)・`i`・`r`・`a`/`e`/`x`/`tab`・ローカルのスレッドの `X` (解決 / 開き直す)
+- [x] 5.3 `internal/tui/agent.go` の `paneLines`: 変更全体の会話と見ているファイルの受け入れ待ちのスレッドの一覧に (design-agent.md 5 章)。ダッシュボードのプレビュー (`dash_preview.go`) が `]p`/`[p` で選ぶこと
+- [x] 5.4 文: `agent.go` の `tConvKeys`・`tConvHelp`・`tConvProposals`、段の見出しと行の右の文。文書 `docs/tui.md` の「agent との会話」・`docs/en/tui.md`
+- [x] 5.5 テスト: design-agent.md 7 章
 
 ## 6. 案の版と対応案 (#248、design-thread.md 3・4・6 章)
 

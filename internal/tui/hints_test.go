@@ -253,7 +253,7 @@ func hintCases() []hintCase {
 		{"thread screen", push(&threadView{thread: "th_f"}, hintThread("th_f", 1)), []string{"r", "X", "F", "m", "?"}, []i18n.Text{tKeyTalk}},
 		{"thread screen, drafts only", push(&threadView{thread: "th_d"}, draftOnly), []string{"e", "D", "r", "m", "?"}, []i18n.Text{tKeyTalk}},
 		// 1.8
-		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "d", "?"}, nil},
+		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "enter", "?"}, nil},
 		{"agent tab, none", tab(tabAgent, pane()), []string{"i", "?"}, nil},
 	}
 }
