@@ -780,9 +780,16 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			for _, f := range it.Fixes {
 				size += listedBytes(f.Subject.String(), f.OID)
 			}
-			// The first is shown whole (one draft is within the tool's limit).
-			if size > listBodyBudget && len(out.Drafts) > 0 {
+			switch {
+			case size <= listBodyBudget:
+			case len(out.Drafts) > 0:
 				it.Body, it.BodyOmitted, it.Fixes = termsafe.TextOf(""), true, nil
+			default:
+				// The first keeps its body (one is within the tool's limit), and its fixes
+				// without their subjects, whose length nothing bounds.
+				for i := range it.Fixes {
+					it.Fixes[i].Subject = termsafe.TextOf("")
+				}
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
