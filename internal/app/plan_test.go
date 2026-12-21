@@ -220,15 +220,38 @@ func TestAcceptedPlanNotRewritten(t *testing.T) {
 					t.Errorf("%s rewrote an accepted plan: %v", by, err)
 				}
 			}
-			if err := f.review.DiscardPlan(ctx, pubUser, id, 1); !errors.Is(err, review.ErrNotProposal) {
-				t.Errorf("discarded an accepted plan: %v", err)
-			}
 			if after := f.plan(t, id); after.Body != before.Body || after.Version != 1 {
 				t.Errorf("accepted plan moved: %+v", after)
 			}
 			// Accepted: the agent's turn.
 			if got := f.talkState(t, id); got != string(review.TalkAwaitingAgent) {
 				t.Errorf("talk state after accepting = %s", got)
+			}
+			// The user may throw an accepted plan away (L3), as the version read only and
+			// never an agent; its text is kept as a version, and the agent may put a new one,
+			// the next version.
+			for _, by := range []actor.Actor{pubMCP, pubAgent} {
+				if err := f.review.DiscardPlan(ctx, by, id, 1); err == nil {
+					t.Errorf("%s discarded an accepted plan", by)
+				}
+			}
+			if err := f.review.DiscardPlan(ctx, pubUser, id, 2); !errors.Is(err, review.ErrProposalMoved) {
+				t.Errorf("discarded an accepted plan of another version: %v", err)
+			}
+			if err := f.review.DiscardPlan(ctx, pubUser, id, 1); err != nil {
+				t.Fatalf("the user's discard of an accepted plan: %v", err)
+			}
+			if p := f.plan(t, id); p != nil {
+				t.Errorf("plan after the discard = %+v", p)
+			}
+			if n := f.countRows(t, `SELECT count(*) FROM proposal_versions WHERE kind = 'plan' AND version = 1`); n != 1 {
+				t.Errorf("%d versions kept of the accepted plan", n)
+			}
+			if _, err := f.review.DraftReplyFor(ctx, pubMCP, id, "", "新しい案", ""); err != nil {
+				t.Fatalf("a new plan after the discard: %v", err)
+			}
+			if p := f.plan(t, id); p == nil || p.Version != 2 || p.State != string(review.PlanWaiting) {
+				t.Errorf("new plan = %+v", p)
 			}
 		})
 	}

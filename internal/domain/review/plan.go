@@ -201,10 +201,12 @@ func (p *ThreadPlan) EditPlan(by actor.Actor, seen int, body string, now time.Ti
 }
 
 // DiscardPlan checks that plan p, of version seen, may be thrown away (the user's x) and
-// is the version to keep of it.
+// is the version to keep of it. An accepted plan may be thrown away too (the user's only:
+// actor.OpDiscardPlan), so that the agent can put a new one; the agent still never rewrites
+// an accepted plan (WritePlan).
 func (p ThreadPlan) DiscardPlan(seen int) (ProposalVersion, error) {
-	if err := p.checkSeen(seen); err != nil {
-		return ProposalVersion{}, err
+	if p.Version != seen {
+		return ProposalVersion{}, ErrProposalMoved
 	}
 	return p.versionOf(), nil
 }
