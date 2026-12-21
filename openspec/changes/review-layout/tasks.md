@@ -60,9 +60,9 @@ agent-watch のマイグレーション 26 を取り込んだ後に始める (�
 - [x] 6.3 `internal/app/reply.go`: `DraftReplyFor` に `plan` (どちらかは要る、1 つの Tx)、返信案の書き直しで版を写す。`internal/app/plan.go` (新): `AcceptPlan`・`EditPlan`・`DiscardPlan` (人だけ、読んだ版の番号を受けて違えば `ErrProposalMoved`)。返信案の `AcceptSeen`・`Discard` にも読んだ版を足す。`keepProposal` の記録に案の種類と版。`internal/app/converse.go` の `Drafts` に `kind: plan` と `version`
 - [x] 6.4 `internal/readmodel`: `Plan`・`DraftItem.Version`・`Thread.Plan`
 - [x] 6.5 `internal/mcpserver/tools.go`: `DraftReplyInput.Plan` (`body` を省けるように)、説明。`internal/cli/thread.go`: `thread draft-reply --plan-file`。`cmd/yugao/parity_test.go`。golden を作り直す
-- [ ] 6.6 `internal/tui/threadcard.go`: 対応案の枠と版の見出し。`a`/`e`/`x`/`tab` が対応案にも効く (`actOnProposal` を `DraftItem.Kind` で分け、読んだ版を渡す)。スレッドの画面に前の版 (畳んだ 1 行、`enter` で開く)。`Query.Drafts` を読むほかの所も `kind: plan` を受ける: `internal/tui/dash_results.go` (4 承認待ちの結果の行の表示と `a`/`e`/`x`)・`internal/tui/group.go`・`dash_preview.go` (design-agent.md 4 章)
-- [ ] 6.7 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md` と英語版
-- [ ] 6.8 テスト: design-thread.md 8 章の段 6、design-local.md 9 章の段 6
+- [x] 6.6 `internal/tui/threadcard.go`: 対応案の枠と版の見出し。`a`/`e`/`x`/`tab` が対応案にも効く (`actOnProposal` を `DraftItem.Kind` で分け、読んだ版を渡す)。スレッドの画面に前の版 (畳んだ 1 行、`enter` で開く)。`Query.Drafts` を読むほかの所も `kind: plan` を受ける: `internal/tui/dash_results.go` (4 承認待ちの結果の行の表示と `a`/`e`/`x`)・`internal/tui/group.go`・`dash_preview.go` (design-agent.md 4 章)
+- [x] 6.7 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md` と英語版
+- [x] 6.8 テスト: design-thread.md 8 章の段 6、design-local.md 9 章の段 6
 
 ## 7. 対応案と修正コミット (#248、design-thread.md 4.3)
 

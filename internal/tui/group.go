@@ -388,11 +388,12 @@ func (g *groupView) gist(m *Model, it readmodel.GroupItemView) string {
 	return ""
 }
 
-// sendableDrafts are the drafts of ds that are not memos.
+// sendableDrafts are the drafts of ds that are not memos nor plans (a thread's plan is
+// never sent: openspec/changes/review-layout design-thread.md 4 章).
 func sendableDrafts(ds []readmodel.DraftItem) []readmodel.DraftItem {
 	var out []readmodel.DraftItem
 	for _, d := range ds {
-		if !d.Memo {
+		if !d.Memo && !isPlan(d) {
 			out = append(out, d)
 		}
 	}

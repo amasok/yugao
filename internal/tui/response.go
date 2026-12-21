@@ -616,7 +616,8 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	}
 	var talk []flowItem
 	for _, it := range threadFlow(m, th) {
-		if isLocal[it.id] || strings.HasPrefix(it.id, "m:") {
+		// (and its plan, never sent: design-thread.md 4 章)
+		if isLocal[it.id] || strings.HasPrefix(it.id, "m:") || it.id == "plan" {
 			talk = append(talk, it)
 		}
 	}

@@ -32,6 +32,18 @@ var (
 	tCardRecDiscarded = i18n.New("✗ 捨てた返信案", "✗ reply proposal thrown away")
 	tCardRecAccepted  = i18n.New("✓ 受け入れた返信案", "✓ reply proposal accepted")
 	tCardRecEdited    = i18n.New("直して受け入れた返信案 (もとの文)", "reply proposal edited and accepted (the agent's text)")
+	// The records of a plan (design-thread.md 3 章).
+	tCardRecPlanDiscarded = i18n.New("✗ 捨てた対応案", "✗ plan thrown away")
+	tCardRecPlanAccepted  = i18n.New("✓ 受け入れた対応案", "✓ plan accepted")
+	tCardRecPlanEdited    = i18n.New("直して受け入れた対応案 (もとの文)", "plan edited and accepted (the agent's text)")
+	// The thread's plan (design-thread.md 4 章): its heading, waiting or accepted.
+	tCardPlan         = i18n.New("◆ 対応案", "◆ plan")
+	tCardPlanWaiting  = i18n.New("受け入れ待ち", "waiting to be accepted")
+	tCardPlanAccepted = i18n.New("✓ 受け入れた (%s)", "✓ accepted (%s)")
+	tCardPlanYours    = i18n.New("あなたの対応案", "your plan")
+	// A version kept of a proposal (design-thread.md 3 章): folded to one line, enter opens.
+	tCardVerReply = i18n.New("前の版 返信案", "earlier version, reply proposal")
+	tCardVerPlan  = i18n.New("前の版 対応案", "earlier version, plan")
 )
 
 // How much of a long thread is drawn under a diff's line (design-diff.md 2.4).
@@ -51,17 +63,21 @@ type flowItem struct {
 	other bool
 	// line: drawn as one grey line, its heading alone (a record of a proposal).
 	line bool
+	// tail: what is to be decided now (its draft to GitHub, its plan): always at the bottom
+	// and never cut away.
+	tail bool
 	at   time.Time // when it was written (the order of the flow)
 }
 
 // threadFlow is th's flow (openspec/changes/review-layout design-thread.md 2.2): its
 // comments, the words said on it (and the words that pointed at its lines before they were
 // said on threads) and the records of its proposals, in the order written, then its draft to
-// GitHub. Plans come with stage 6.
+// GitHub and its plan (4 章). With both a proposal of the two is picked for a, e and x (tab):
+// its heading is marked.
 func threadFlow(m *Model, th readmodel.Thread) []flowItem {
 	blocks := m.commentBlocks(th)
-	out := make([]flowItem, 0, len(blocks))
-	var draft *flowItem
+	out := make([]flowItem, 0, len(blocks)+1)
+	var tail []flowItem
 	for i, b := range blocks {
 		if i < len(th.Comments) {
 			c := th.Comments[i]
@@ -74,7 +90,10 @@ func threadFlow(m *Model, th readmodel.Thread) []flowItem {
 			continue
 		}
 		r := ghDraft(th)
-		draft = &flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting"}
+		tail = append(tail, flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting", tail: true})
+	}
+	if th.Plan != nil {
+		tail = append(tail, m.planItem(th))
 	}
 	if says := m.threadSays(th); len(says) > 0 {
 		for _, s := range says {
@@ -83,8 +102,78 @@ func threadFlow(m *Model, th readmodel.Thread) []flowItem {
 		// The comments and the words in the order written (each kind is in order already).
 		slices.SortStableFunc(out, func(a, b flowItem) int { return a.at.Compare(b.at) })
 	}
-	if draft != nil {
-		out = append(out, *draft) // what is to be decided now is always at the bottom
+	if ps := threadProposals(th); len(ps) > 1 {
+		// Both a reply proposal and a plan: the one a, e and x act on is marked.
+		if p, ok := m.pickOf(th.ID, ps); ok {
+			want := "draft"
+			if isPlan(p) {
+				want = "plan"
+			}
+			for i := range tail {
+				if tail[i].id == want {
+					tail[i].block.head = gl().Here + " " + tail[i].block.head
+				}
+			}
+		}
+	}
+	return append(out, tail...) // what is to be decided now is always at the bottom
+}
+
+// planItem is th's plan in its flow (design-thread.md 4 章): headed by its version and who
+// wrote it, waiting for the user (a heavy frame) or accepted and when.
+func (m *Model) planItem(th readmodel.Thread) flowItem {
+	l := m.lang
+	p := th.Plan
+	sep := tSep.In(l)
+	head := tCardPlan.In(l) + " v" + itoa(max(p.Version, 1))
+	switch {
+	case p.State == "waiting":
+		head += sep + gl().Agent + " " + oneLine(p.WrittenBy) + sep + tCardPlanWaiting.In(l)
+	case p.AuthorKind == "user" && p.AcceptedAt == nil:
+		head += sep + tCardPlanYours.In(l)
+	default:
+		when := ""
+		if p.AcceptedAt != nil {
+			when = ago(l, m.opt.Now(), *p.AcceptedAt)
+		}
+		head += sep + tCardPlanAccepted.F(l, when)
+	}
+	tone := toneAgent
+	if p.AuthorKind == "user" {
+		tone = toneYou
+	}
+	body := p.Body
+	return flowItem{id: "plan", tail: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
+		block: commentBlock{head: head, tone: tone, src: body, keep: true,
+			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
+}
+
+// versionItems are the versions kept of th's proposals (Model.versions, read when its
+// screen opened), each folded to one grey line; enter on one opens it (Model.verOpen).
+// Its thread screen's only (design-thread.md 3 章).
+func (m *Model) versionItems(th readmodel.Thread) []flowItem {
+	l := m.lang
+	sep := tSep.In(l)
+	var out []flowItem
+	for _, v := range m.versions[th.ID] {
+		word := tCardVerReply
+		if v.Kind == kindPlan {
+			word = tCardVerPlan
+		}
+		id := "v:" + v.Kind + ":" + itoa(v.Version)
+		who := tConvYou.In(l)
+		if v.AuthorKind != "user" {
+			who = gl().Agent + " " + oneLine(v.WrittenBy)
+		}
+		head := word.In(l) + " v" + itoa(v.Version) + sep + who + sep + ago(l, m.opt.Now(), v.At)
+		if !m.verOpen[th.ID+"\x00"+id] {
+			out = append(out, flowItem{id: id, line: true, at: v.At,
+				block: commentBlock{head: gl().Folded + " " + head + " " + tCardQuote.F(l, "", oneLine(v.Body)), tone: stDim}})
+			continue
+		}
+		body := v.Body
+		out = append(out, flowItem{id: id, at: v.At, block: commentBlock{head: gl().Unfold + " " + head, tone: stDim, src: body, keep: true,
+			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}})
 	}
 	return out
 }
@@ -153,13 +242,23 @@ func (m *Model) sayItem(th readmodel.Thread, msg readmodel.Message, pointed bool
 	switch msg.Kind {
 	case "discarded", "accepted", "edited":
 		word := tCardRecDiscarded
-		switch msg.Kind {
-		case "accepted":
+		switch {
+		case msg.Kind == "accepted" && msg.ProposalKind == kindPlan:
+			word = tCardRecPlanAccepted
+		case msg.Kind == "edited" && msg.ProposalKind == kindPlan:
+			word = tCardRecPlanEdited
+		case msg.ProposalKind == kindPlan:
+			word = tCardRecPlanDiscarded
+		case msg.Kind == "accepted":
 			word = tCardRecAccepted
-		case "edited":
+		case msg.Kind == "edited":
 			word = tCardRecEdited
 		}
-		head := word.In(l) + sep + who + sep + when + " " + tCardQuote.F(l, "", oneLine(msg.Body))
+		head := word.In(l)
+		if msg.ProposalVersion > 0 {
+			head += " v" + itoa(msg.ProposalVersion) // (the version, design-thread.md 3 章)
+		}
+		head += sep + who + sep + when + " " + tCardQuote.F(l, "", oneLine(msg.Body))
 		return flowItem{id: id, line: true, at: msg.CreatedAt, block: commentBlock{head: head, tone: stDim}}
 	}
 	head := who + sep + when
@@ -214,9 +313,9 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 		shown[i] = !opt.cut
 	}
 	if opt.cut {
-		// The proposal is always last (threadFlow) and always shown.
+		// The draft and the plan are always last (threadFlow) and always shown.
 		n := len(flow)
-		if flow[n-1].proposal {
+		for n > 0 && flow[n-1].tail {
 			shown[n-1] = true
 			n--
 		}
@@ -317,10 +416,11 @@ func cardWhere(l i18n.Lang, th readmodel.Thread) string {
 	return tCardLine.F(l, line) + side
 }
 
-// waitingProposal reports whether th has an agent's proposal waiting for the user.
+// waitingProposal reports whether th has an agent's proposal waiting for the user: its reply
+// proposal or its plan.
 func waitingProposal(th readmodel.Thread) bool {
 	r := ghDraft(th)
-	return r != nil && r.Proposal == "waiting"
+	return r != nil && r.Proposal == "waiting" || th.Plan != nil && th.Plan.State == "waiting"
 }
 
 // cardFolded is a folded thread's one line of w cells at most (design-diff.md 3 章): its id,

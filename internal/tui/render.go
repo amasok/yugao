@@ -371,6 +371,9 @@ func ghDraftHead(l i18n.Lang, th readmodel.Thread) string {
 		if r.AuthorKind == "agent" {
 			mark = gl().Agent + " " + oneLine(r.WrittenBy)
 		}
+		if r.Proposal != "" && r.Version > 0 {
+			mark += " v" + itoa(r.Version) // the proposal's version (design-thread.md 3 章)
+		}
 		if r.Picked {
 			return "✎ " + mark + " " + gl().Rule + " " + tDraftUnsentPicked.F(l, what)
 		}

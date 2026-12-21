@@ -56,8 +56,8 @@ func peekPress(c *CrossModel, keys ...string) {
 
 // peekDash is the dashboard (dashModel) with the cursor on #52, whose change in api's
 // store the preview opens with the fake: a thread on a.go, the conversation and a
-// proposal waiting. opens counts the openings.
-func peekDash(t *testing.T, w, h int) (*CrossModel, *convWrites, *atomic.Int32) {
+// proposal waiting. opens counts the openings. edit (if any) changes the change first.
+func peekDash(t *testing.T, w, h int, edit ...func(*fakeChange)) (*CrossModel, *convWrites, *atomic.Int32) {
 	t.Helper()
 	q, ch := fakeFixture()
 	ch.ov.ID = theirID
@@ -65,6 +65,9 @@ func peekDash(t *testing.T, w, h int) (*CrossModel, *convWrites, *atomic.Int32) 
 	ch.msgs = []readmodel.Message{{ID: "msg_1", Author: "agent:mcp:claude", AuthorKind: "agent", Kind: "say", Body: "a.go を見ました", Path: "a.go", Line: 3}}
 	ch.drafts = []readmodel.DraftItem{{Thread: "th_wait", Kind: "line", Path: "a.go", Line: 3, Body: "止める側に倒す",
 		WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting"}}
+	for _, f := range edit {
+		f(ch)
+	}
 	wr := &convWrites{}
 	opens := &atomic.Int32{}
 	c := dashModel(t, w, h)

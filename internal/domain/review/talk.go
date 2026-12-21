@@ -160,13 +160,14 @@ func later(a, b time.Time) time.Time {
 func AgentStateOf(th Thread, comments []Comment, side GHSide) TalkState {
 	t := side.Talk
 	if r := side.Reply; r != nil && r.State == ReplyDraft {
-		switch r.ProposalState() {
-		case ProposalWaiting:
+		switch {
+		case r.ProposalState() == ProposalWaiting:
 			t.PlanWaitingAt = later(t.PlanWaitingAt, r.UpdatedAt)
 			if t.PlanWaitingAt.IsZero() {
 				t.PlanWaitingAt = time.Unix(0, 1) // (a time not read: still a proposal waiting)
 			}
-		case ProposalAccepted:
+		case !r.AcceptedAt.IsZero():
+			// Accepted as it was or edited (the user's text now): the user's move.
 			t.PlanAcceptedAt = later(t.PlanAcceptedAt, r.AcceptedAt)
 		}
 	}

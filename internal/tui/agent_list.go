@@ -25,6 +25,8 @@ var (
 	tAgentSecWhole    = i18n.New("変更全体", "the whole change")
 	// The right of a thread's row: what waits, or the last move.
 	tAgentReplyProp = i18n.New("返信案", "reply proposal")
+	tAgentPlanProp  = i18n.New("対応案", "plan")
+	tAgentAccPlan   = i18n.New("対応案を受け入れた", "plan accepted")
 	tAgentAnswered  = i18n.New("答え %s", "answered %s")
 	tAgentWrote     = i18n.New("書いて %s", "written %s")
 	tAgentAcceptAgo = i18n.New("受け入れて %s", "accepted %s")
@@ -60,9 +62,11 @@ type agentEntry struct {
 	id    string // the thread's (or the proposal's) id; agentWholeID for the whole talk
 	stage agentStage
 	th    *readmodel.Thread    // nil: no thread read (the review's body, the whole talk)
-	prop  *readmodel.DraftItem // the agent's proposal on it (waiting or accepted), nil: none
-	at    time.Time            // its last move (the order in its section: newest first)
-	right string               // the right of its first line
+	prop  *readmodel.DraftItem // the proposal on it a, e and x act on (pickOf), nil: none
+	// props are all its proposals: its reply proposal and its plan (design-thread.md 4 章).
+	props []readmodel.DraftItem
+	at    time.Time // its last move (the order in its section: newest first)
+	right string    // the right of its first line
 }
 
 // threadTalkMsgs are the conversation's words said on each thread (the requests are not
@@ -95,31 +99,36 @@ func agentEntries(m *Model) []agentEntry {
 	if !m.convHere() || m.ov == nil {
 		return nil
 	}
-	props := map[string]*readmodel.DraftItem{}
+	// A thread's proposals, both when it has a reply proposal and a plan (design-thread.md 4
+	// 章): the reply proposal first, as threadProposals orders them.
+	props := map[string][]readmodel.DraftItem{}
 	ps := m.proposals()
-	for i := range ps {
-		props[ps[i].Thread] = &ps[i]
+	for _, p := range ps {
+		props[p.Thread] = append(props[p.Thread], p)
+	}
+	for id := range props {
+		slices.SortStableFunc(props[id], func(a, b readmodel.DraftItem) int { return cmpBool(isPlan(a), isPlan(b)) })
 	}
 	talk := m.threadTalkMsgs()
 	var out []agentEntry
 	seen := map[string]bool{}
 	for i := range m.ov.Threads {
 		th := &m.ov.Threads[i]
-		p, ms := props[th.ID], talk[th.ID]
-		if p == nil && len(ms) == 0 && (m.reqFilter != "" || th.Messages == 0) {
+		tp, ms := props[th.ID], talk[th.ID]
+		if len(tp) == 0 && len(ms) == 0 && (m.reqFilter != "" || th.Messages == 0) {
 			continue // no proposal nor talk: the comments' tab shows it
 		}
 		seen[th.ID] = true
-		out = append(out, m.threadEntry(th, p, ms))
+		out = append(out, m.threadEntry(th, tp, ms))
 	}
 	for i := range ps {
 		p := &ps[i]
 		if seen[p.Thread] || (p.Kind == "review_body" && p.Proposal != "waiting") {
 			continue // (an accepted review's body is in the whole talk's flow)
 		}
-		e := agentEntry{id: p.Thread, stage: stagePlan, prop: p, right: tAgentReplyProp.In(m.lang)}
+		e := agentEntry{id: p.Thread, stage: stagePlan, prop: p, props: []readmodel.DraftItem{*p}, right: proposalWord(m.lang, *p)}
 		if p.Proposal != "waiting" {
-			e.stage, e.right = stageResolved, tAgentAccReply.In(m.lang)
+			e.stage, e.right = stageResolved, acceptedWord(m.lang, *p)
 		}
 		out = append(out, e)
 	}
@@ -132,14 +141,19 @@ func agentEntries(m *Model) []agentEntry {
 	return append(out, m.wholeEntry())
 }
 
-// threadEntry is th's row: its section and the words on its right (design-agent.md 1.2).
-func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []readmodel.Message) agentEntry {
+// threadEntry is th's row: its section (th.Stage, review.AgentStateOf: the same rule for
+// every thread, design-agent.md 1.2), its proposals ps (threadProposals' order; the one a,
+// e and x act on picked) and the words on its right.
+func (m *Model) threadEntry(th *readmodel.Thread, ps []readmodel.DraftItem, ms []readmodel.Message) agentEntry {
 	l := m.lang
-	e := agentEntry{id: th.ID, th: th, prop: p}
-	waiting := p != nil && p.Proposal == "waiting"
-	// The last moves: the user's (a word, a proposal accepted: its time on the draft, or the
-	// record of the agent's text when it was edited) and the agents' (a word, the proposal
-	// waiting). A proposal thrown away is not a move (design-agent.md 1.2).
+	e := agentEntry{id: th.ID, th: th, props: ps}
+	if p, ok := m.pickOf(th.ID, ps); ok {
+		e.prop = &p
+	}
+	// The last moves, for the order in the section and the words on the right: the user's
+	// (a word, a proposal accepted: its time on the draft or the plan, or the record of the
+	// agent's text when it was edited) and the agents' (a word, a proposal waiting). A
+	// proposal thrown away is not a move (design-agent.md 1.2).
 	var userAt, agentAt, acceptedAt time.Time
 	var last *readmodel.Message
 	for i := range ms {
@@ -158,11 +172,19 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 		}
 	}
 	if r := th.ReplyDraft; r != nil {
-		if waiting {
+		switch r.Proposal {
+		case "waiting":
 			agentAt = later(agentAt, r.At)
-		}
-		if r.Proposal == "accepted" {
+		case "accepted":
 			acceptedAt = later(acceptedAt, r.AcceptedAt)
+		}
+	}
+	if pl := th.Plan; pl != nil {
+		switch {
+		case pl.State == "waiting":
+			agentAt = later(agentAt, pl.At)
+		case pl.AcceptedAt != nil:
+			acceptedAt = later(acceptedAt, *pl.AcceptedAt)
 		}
 	}
 	userAt = later(userAt, acceptedAt)
@@ -170,39 +192,26 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 	for _, c := range th.Comments {
 		e.at = later(e.at, c.At)
 	}
-	resolved := th.State == "resolved" || (th.GitHub != nil && th.GitHub.Resolved)
-	switch {
-	case th.Talk != nil:
-		// A local thread of one's own change: its state of four is the store's.
-		switch th.Talk.State {
-		case "resolved":
-			e.stage = stageResolved
-		case "awaiting_agent":
-			e.stage = stageAwaiting
-		case "plan_waiting":
-			e.stage = stagePlan
-		default:
-			e.stage = stageOpen
-			if waiting {
-				e.stage = stagePlan
-			}
-		}
-	case resolved:
-		e.stage = stageResolved
-	case m.requested(th.ID) || (!userAt.IsZero() && !userAt.Before(agentAt)):
-		e.stage = stageAwaiting
-	case waiting:
-		e.stage = stagePlan
-	default:
-		e.stage = stageOpen
-	}
+	e.stage = stageOf(th.Stage)
 	switch e.stage {
 	case stagePlan:
-		e.right = tAgentReplyProp.In(l)
+		var words []string
+		for _, p := range ps {
+			if p.Proposal == "waiting" {
+				words = append(words, proposalWord(l, p))
+			}
+		}
+		if len(words) == 0 { // (the drafts not read yet, or read before the thread)
+			words = append(words, tAgentReplyProp.In(l))
+		}
+		e.right = strings.Join(words, tSep.In(l))
 	case stageResolved:
 		e.right = tAgentResolved.In(l)
-		if p != nil && p.Proposal == "accepted" {
-			e.right = tAgentAccReply.In(l)
+		for _, p := range ps {
+			if p.Proposal == "accepted" {
+				e.right = acceptedWord(l, p)
+				break
+			}
 		}
 	default:
 		if !acceptedAt.IsZero() && (last == nil || acceptedAt.After(last.CreatedAt)) {
@@ -212,6 +221,38 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 		e.right = m.lastMove(th, last)
 	}
 	return e
+}
+
+// stageOf is the section of a thread's state of four (review.TalkState's names).
+func stageOf(state string) agentStage {
+	switch state {
+	case "resolved":
+		return stageResolved
+	case "awaiting_agent":
+		return stageAwaiting
+	case "plan_waiting":
+		return stagePlan
+	}
+	return stageOpen
+}
+
+// acceptedWord is the words of proposal p accepted: "返信案を受け入れた", "対応案を受け入れた".
+func acceptedWord(l i18n.Lang, p readmodel.DraftItem) string {
+	if isPlan(p) {
+		return tAgentAccPlan.In(l)
+	}
+	return tAgentAccReply.In(l)
+}
+
+// cmpBool orders false before true.
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
 }
 
 // later is the later of a and b.
