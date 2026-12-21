@@ -230,8 +230,10 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen)
+	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
+	// the overview.
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs))
 	if key == d.built {
 		return
 	}
@@ -616,7 +618,11 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	if fold || (len(th.Comments) == 0 && draft == "") {
 		shape := threadShape(th)
 		bar := threadIndent + shape.bar()
-		what := tFoldCount.N(l, len(th.Comments), len(th.Comments))
+		n := len(th.Comments)
+		if th.Talk != nil {
+			n += th.Talk.Says // (a talk's words are in its flow too)
+		}
+		what := tFoldCount.N(l, n, n)
 		if onlyGHDraft(th) {
 			what = tFoldUnsent.In(l)
 			if th.Lost() != nil {
@@ -705,11 +711,9 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 			if !d.threadOpen(m, *th) {
 				return []i18n.Text{tKeyUnfold, tKeyReadAll, tKeyThreads}
 			}
-			out := []i18n.Text{tKeyReadAll, tKeyFold, tKeyThreads}
-			if m.fixKey(*th) != "" {
-				out = append(out, tKeyFixCommits)
-			}
-			return out
+			// After review-layout's stage 3 (design-screens.md 1.4): what is written on it
+			// first; F, }/{, Z and m wait in ?.
+			return m.threadHints(*th)
 		}
 	}
 	f := m.diffFile()
@@ -890,11 +894,20 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 	d.build(m)
 	n := min(3, room/3)
 	top := max(room-n, 1)
-	from := max(d.cursor-top+1, 0)
-	for i := from; i <= d.cursor && i < len(d.rows); i++ {
+	// Written on a thread: under its last row (its frames, design-diff.md 4 章).
+	end := d.cursor
+	if in := m.input; in != nil && in.thread != "" {
+		for i, r := range d.rows {
+			if r.inThread() && r.thread == in.thread {
+				end = i
+			}
+		}
+	}
+	from := max(end-top+1, 0)
+	for i := from; i <= end && i < len(d.rows); i++ {
 		above = append(above, renderRow(d.rows[i], i == d.cursor, false, w))
 	}
-	for i := d.cursor + 1; i < len(d.rows) && i <= d.cursor+n; i++ {
+	for i := end + 1; i < len(d.rows) && i <= end+n; i++ {
 		below = append(below, renderRow(d.rows[i], false, false, w))
 	}
 	return above, below
@@ -1026,7 +1039,24 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	if s == "A" {
 		return m.askFromDiff()
 	}
-	if cmd, took := m.paneKey(s); took {
+	if s == "m" {
+		toggleRaw(m) // the frames' Markdown drawn or raw
+		return nil
+	}
+	if sd != nil {
+		d.build(m)
+	}
+	// The keys of the thread the cursor is in come first; the conversation's pane takes its
+	// keys outside the threads only (design-diff.md 4 章).
+	var at *readmodel.Thread
+	if sd != nil && d.anchor < 0 && d.cursor < len(d.rows) && d.rows[d.cursor].inThread() && d.rng.mode != app.RangeThread {
+		at = m.findThread(d.rows[d.cursor].thread)
+	}
+	if at != nil {
+		if cmd, took := m.threadKey(*at, s); took {
+			return cmd
+		}
+	} else if cmd, took := m.paneKey(s); took {
 		return cmd
 	}
 	if sd == nil {
@@ -1035,7 +1065,13 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	}
-	d.build(m)
+	switch s {
+	case "r", "i", "a", "e", "x", "X", "tab":
+		if d.anchor < 0 && d.rng.mode != app.RangeThread {
+			m.setStatus(tThreadKeysOn.In(m.lang))
+			return nil
+		}
+	}
 	room := m.diffRoom(max(m.width, 20), m.frameRoom(d.keys(m)))
 	switch s {
 	case "q":

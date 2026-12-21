@@ -563,7 +563,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			}
 			s.Sends = append(s.Sends, req)
 		}
-		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.Unresolved, pv.Unreviewed)...)
+		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)...)
 	case in.Respond != nil:
 		pv := in.Respond
 		s.Reapprove = new(pv.Reapprove)
@@ -723,12 +723,16 @@ func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
 	x.External, x.LabelExternal = new(external), new(labelExternal)
 }
 
-// PublishNotes are what the screen to publish says of the unresolved threads and the
-// commits not reviewed (the TUI's words).
-func PublishNotes(unresolved, unreviewed int) []string {
+// PublishNotes are what the screen to publish says of the local threads (local of them,
+// unresolved of those not resolved) and the commits not reviewed (the TUI's words).
+func PublishNotes(local, unresolved, unreviewed int) []string {
 	var out []string
-	if unresolved > 0 {
-		out = append(out, tNoteUnresolved.N(i18n.Default(), unresolved, unresolved))
+	local = max(local, unresolved)
+	switch {
+	case unresolved > 0:
+		out = append(out, tNoteUnresolved.N(i18n.Default(), local, local, unresolved))
+	case local > 0:
+		out = append(out, tNoteLocal.N(i18n.Default(), local, local))
 	}
 	return append(out, RespondNotes(unreviewed)...)
 }

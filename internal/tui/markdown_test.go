@@ -24,7 +24,7 @@ func TestThreadMarkdownToggle(t *testing.T) {
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
-	r.waitFor("r 返信") // the thread screen (the comments' tab draws the comments too)
+	r.waitFor("r 書く") // the thread screen (the comments' tab draws the comments too)
 	r.waitFor("◆ agent:mcp:claude-code")
 	r.waitFor("• a")
 	r.waitFor("見える文字 ⟨https://evil.example/x⟩")

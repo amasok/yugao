@@ -269,7 +269,7 @@ func TestEmptyDiff(t *testing.T) {
 	rr.waitFor("全体のコメント")
 	rr.typeText("全体")
 	rr.key("ctrl+s")
-	rr.waitFor("下書きを保存しました")
+	rr.waitFor("会話に置きました") // (one's own change: a talk with the agent)
 }
 
 func openEmpty(t *testing.T, r *gitfixture.Repo, head string) *fixture {

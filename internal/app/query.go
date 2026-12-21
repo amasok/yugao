@@ -149,7 +149,9 @@ func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
 
 // thread shows th as viewer sees it.
 func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
-	return readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
+	out := readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
+	out.Reached = draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], anyAgent)
+	return out
 }
 
 // visible are the threads viewer reaches (agentReaches), and those every viewer reads
@@ -711,6 +713,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		out = readmodel.FromThread(th, cms, viewer, side)
+		out.Reached = draftReachable(th, c, cms, side.Talk, anyAgent)
 		links, err = tx.FixLinks(th.ID)
 		return err
 	})

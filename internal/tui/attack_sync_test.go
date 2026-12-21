@@ -126,7 +126,7 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 		t.Fatalf("the input lost its text:\n%s", r.screen())
 	}
 	r.key("ctrl+s")
-	r.waitFor("下書きを保存しました")
+	r.waitFor("会話に置きました") // (one's own change: a talk with the agent)
 	r.key("esc")
 	if ths := q.fakeThreads(c.ov.ID); len(ths) != 2 {
 		t.Fatalf("threads = %d", len(ths))

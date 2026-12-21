@@ -63,10 +63,14 @@ func TestEditor(t *testing.T) {
 		t.Errorf("left behind: %v", ents)
 	}
 	r.key("ctrl+s")
-	r.waitFor("下書きを保存しました")
+	r.waitFor("会話に置きました") // (one's own change: a talk with the agent)
 	ths := q.fakeThreads(c.ov.ID)
-	if len(ths) != 1 || ths[0].Anchor != nil || ths[0].Comments[0].Body != "エディターで]52;c;aGk=書いた" {
-		t.Fatalf("threads = %+v", ths)
+	q.mu.Lock()
+	msgs := append([]readmodel.Message{}, c.msgs...)
+	q.mu.Unlock()
+	if len(ths) != 1 || ths[0].Anchor != nil || len(ths[0].Comments) != 0 || len(msgs) != 1 ||
+		msgs[0].Thread != ths[0].ID || msgs[0].Body.String() != "エディターで]52;c;aGk=書いた" {
+		t.Fatalf("threads = %+v, messages %+v", ths, msgs)
 	}
 }
 

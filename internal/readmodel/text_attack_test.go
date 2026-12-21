@@ -13,21 +13,22 @@ import (
 func TestAttackPublishNotesPlural(t *testing.T) {
 	i18n.SetDefaultForTests(t, i18n.En)
 	cases := []struct {
-		unresolved, unreviewed int
-		want                   []string
+		local, unresolved, unreviewed int
+		want                          []string
 	}{
-		{0, 0, nil},
-		{1, 0, []string{"1 thread is unresolved (it stays local and is not put on the PR)"}},
-		{0, 1, []string{"1 commit is not reviewed"}},
-		{2, 0, []string{"2 threads are unresolved (they stay local and are not put on the PR)"}},
-		{0, 2, []string{"2 commits are not reviewed"}},
-		{11, 21, []string{"11 threads are unresolved (they stay local and are not put on the PR)", "21 commits are not reviewed"}},
-		{-1, -1, nil},
+		{0, 0, 0, nil},
+		{1, 1, 0, []string{"1 local thread (with its talk with the agent) is not put on the PR · 1 unresolved"}},
+		{1, 0, 0, []string{"1 local thread (with its talk with the agent) is not put on the PR"}},
+		{0, 0, 1, []string{"1 commit is not reviewed"}},
+		{2, 2, 0, []string{"2 local threads (with their talks with the agent) are not put on the PR · 2 unresolved"}},
+		{0, 0, 2, []string{"2 commits are not reviewed"}},
+		{11, 11, 21, []string{"11 local threads (with their talks with the agent) are not put on the PR · 11 unresolved", "21 commits are not reviewed"}},
+		{-1, -1, -1, nil},
 	}
 	for _, c := range cases {
-		got := PublishNotes(c.unresolved, c.unreviewed)
+		got := PublishNotes(c.local, c.unresolved, c.unreviewed)
 		if strings.Join(got, "|") != strings.Join(c.want, "|") {
-			t.Errorf("PublishNotes(%d, %d) = %q, want %q", c.unresolved, c.unreviewed, got, c.want)
+			t.Errorf("PublishNotes(%d, %d, %d) = %q, want %q", c.local, c.unresolved, c.unreviewed, got, c.want)
 		}
 	}
 	if got := RespondNotes(1); len(got) != 1 || got[0] != "1 commit is not reviewed" {

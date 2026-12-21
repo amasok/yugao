@@ -37,6 +37,9 @@ type Comment struct {
 	GitHub   *CommentGitHub `json:"github,omitempty"`
 	// New: a GitHub comment the user has not seen (the TUI's 新).
 	New bool `json:"-"`
+	// At is CreatedAt as stored (finer than the second of CreatedAt): the TUI puts the
+	// comments and the words said on a thread in the order written with it.
+	At time.Time `json:"-"`
 }
 
 // Position is where a thread points now.
@@ -91,6 +94,10 @@ type Thread struct {
 	// thread; openspec/changes/review-layout design-local.md 6 章). The screens' only: the
 	// agent's way to it comes with the thread's messages (stage 4).
 	Talk *ThreadTalk `json:"-"`
+	// Reached: the agents reach the thread, so that the user's question on it is written
+	// without showing it first (openspec/changes/review-layout design-thread.md 2.3). The
+	// screens' only.
+	Reached bool `json:"-"`
 }
 
 // ThreadTalk is a local thread's talk with the agent as the screens show it: its state of
@@ -365,6 +372,7 @@ func FromComment(c review.Comment) Comment {
 		Body:       termsafe.TextOf(c.Body),
 		Draft:      c.State == review.Draft,
 		CreatedAt:  timeText(c.CreatedAt),
+		At:         c.CreatedAt.UTC(),
 	}
 	if c.Round > 0 {
 		r := c.Round

@@ -21,6 +21,9 @@ import (
 // ThreadOps writes a thread's comments and states (the thread and input screens).
 type ThreadOps interface {
 	AddComment(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, error)
+	// StartThread makes a local thread of one's own change whose first word is said to the
+	// agent (openspec/changes/review-layout design-local.md 3 章).
+	StartThread(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, review.Message, error)
 	Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error)
 	EditDraft(ctx context.Context, by actor.Actor, commentRef, body string) (review.Comment, error)
 	DraftReply(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)

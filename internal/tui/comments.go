@@ -276,21 +276,23 @@ func (c *commentsTab) keys(m *Model) string {
 	return hintJoin(m.lang, append(items, filter)...)
 }
 
-// canReply reports whether r writes a reply on th (replyTo): a GitHub thread that takes
-// one, or a local thread that is not drafts only.
+// canReply reports whether r writes on th (writeOn): a GitHub thread that takes a reply, a
+// local thread of one's own change always (its talk with the agent, design-local.md 3 章),
+// another local thread that is not drafts only.
 func canReply(th readmodel.Thread) bool {
 	if th.GitHub != nil {
 		return th.GitHub.CanReply
 	}
-	return !onlyDrafts(th)
+	return th.Talk != nil || !onlyDrafts(th)
 }
 
-// canResolve reports whether X resolves th or takes it back (resolveThread).
+// canResolve reports whether X resolves th or takes it back (resolveThread): a local
+// thread with a word sent (a comment, or a word of its talk).
 func canResolve(th readmodel.Thread) bool {
 	if g := th.GitHub; g != nil {
 		return g.Subject != string(review.SubjectConversation) && (g.ResolveChosen || (g.Mine && g.CanResolve))
 	}
-	return !onlyDrafts(th)
+	return !onlyDrafts(th) || (th.Talk != nil && th.Talk.Says > 0)
 }
 
 func (*commentsTab) help(m *Model) []string { return helpOf(m, tComHelp) }
@@ -871,7 +873,7 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	case "d":
 		return m.diffAtThread(th)
 	case "r":
-		return m.replyTo(th)
+		return m.writeOn(th, false) // a local thread's talk, or the reply
 	case "X":
 		return m.resolveThread(th)
 	}
@@ -923,7 +925,8 @@ func (m *Model) resolveThread(th readmodel.Thread) tea.Cmd {
 			return err
 		}, nil)
 	}
-	if onlyDrafts(th) {
+	if onlyDrafts(th) && (th.Talk == nil || th.Talk.Says == 0) {
+		// (a local thread's talk is a word sent: its drafts of before do not stop it)
 		m.setStatus(tComNoDraftHere.In(m.lang))
 		return nil
 	}

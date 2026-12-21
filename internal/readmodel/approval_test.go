@@ -41,7 +41,7 @@ var previewFields = map[string]map[string]string{
 	"PublishPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "RepoID": fieldGitHub, "Viewer": fieldGitHub,
 		"ViewerID": fieldGitHub, "Remote": fieldOut, "PushURL": fieldOut, "RemoteHas": fieldGitHub, "RemoteOID": fieldGitHub,
 		"Base": fieldOut, "BaseOID": fieldOut, "BaseRef": fieldOut, "Head": fieldOut, "HeadOID": fieldOut, "Title": fieldOut,
-		"Body": fieldOut, "Draft": fieldOut, "Commits": fieldOut, "Unresolved": fieldOut, "Unreviewed": fieldOut,
+		"Body": fieldOut, "Draft": fieldOut, "Commits": fieldOut, "Unresolved": fieldOut, "Local": fieldOut, "Unreviewed": fieldOut,
 		"UnreviewedOf": fieldScreen, "Warnings": fieldOut, "Reapprove": fieldOut, "Changed": fieldOut, "PushRuns": fieldOut,
 		"MorePushRuns": fieldOut, "PushRunsOf": fieldSecret, "TaskLink": fieldOut, "TaskFrom": fieldScreen,
 		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut},

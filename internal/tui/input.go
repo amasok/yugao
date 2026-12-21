@@ -113,7 +113,9 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 
 // openLineComment opens the textarea for the line or range under the cursor.
 func (m *Model) openLineComment() tea.Cmd {
-	if m.ov == nil || m.ov.State != "open" {
+	// One's own published pull request's new line too: a talk with the agent (design-local.md
+	// 3 章, Q13).
+	if m.ov == nil || !(m.ov.State == "open" || m.ov.State == "published" && !isTheirs(m.ov.BoardItem)) {
 		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
@@ -166,7 +168,9 @@ func (m *Model) openLineDraft() tea.Cmd {
 		return nil
 	}
 	theirs := isTheirs(m.ov.BoardItem)
-	if !theirs && m.ov.State != "published" {
+	if !theirs {
+		// One's own, before or after the pull request: a thread of talk with the agent
+		// (openspec/changes/review-layout design-local.md 3 章; the memos of before stay).
 		return m.openLineComment()
 	}
 	if theirs && m.ov.State != "open" {
@@ -340,12 +344,21 @@ func (m *Model) save() tea.Cmd {
 	say.Body = body
 	lang := m.lang
 	target.Body = body
+	// A thread on one's own change is a talk with the agent from its first word
+	// (openspec/changes/review-layout design-local.md 3 章); on another person's pull
+	// request, a comment.
+	talk := m.ov != nil && !isTheirs(m.ov.BoardItem)
 	return func() tea.Msg {
 		ctx := m.ctx
 		var err error
 		status := tInputSaved.In(lang)
 		switch kind {
 		case inLine, inWhole:
+			if talk {
+				_, _, err = rv.StartThread(ctx, me, target)
+				status = tConvSaid.In(lang)
+				break
+			}
 			_, err = rv.AddComment(ctx, me, target)
 		case inReply:
 			_, err = rv.Reply(ctx, me, thread, body)
@@ -369,7 +382,15 @@ func (m *Model) save() tea.Cmd {
 			_, err = rv.EditAccept(ctx, me, thread, body)
 			status = tConvEditOK.In(lang)
 		}
-		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
+		done := doneMsg{status: status, err: err, after: func(m *Model) {
+			m.input = nil
+			if kind == inSay && say.Thread != "" && onTop[*diffView](m) {
+				// The cursor stays on the thread's heading (design-diff.md 4 章).
+				if i := m.dview.find(rowID{kind: rowThread, thread: say.Thread}); i >= 0 {
+					m.dview.cursor = i
+				}
+			}
+		}, saved: true}
 		if kind == inGHReply {
 			// Written from the screen to send: the screen is read again with the new body.
 			done.then = func(m *Model) tea.Cmd {

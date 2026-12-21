@@ -211,7 +211,7 @@ func TestPublishNotes(t *testing.T) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	r.key("P")
-	r.waitFor("未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)")
+	r.waitFor("ローカルのスレッド 1 件 (agent との会話を含む) は PR に載りません ・ 未解決 1")
 	r.waitFor("レビューしていないコミットが 1 件あります")
 	r.waitFor("after the request  ← 最後に頼まれたあとのコミット (未レビュー)")
 	r.key("d")
