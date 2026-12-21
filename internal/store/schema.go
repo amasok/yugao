@@ -750,7 +750,9 @@ CREATE TABLE message_reads (
   read_at   TEXT NOT NULL CHECK (length(read_at) BETWEEN 1 AND 40)
 ) WITHOUT ROWID;
 INSERT INTO message_reads (change_id, read_at)
-SELECT change_id, max(created_at) FROM agent_messages GROUP BY change_id;`,
+SELECT change_id, max(created_at) FROM agent_messages
+WHERE typeof(created_at) = 'text' AND length(created_at) BETWEEN 1 AND 40
+GROUP BY change_id;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the
