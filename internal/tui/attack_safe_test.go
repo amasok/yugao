@@ -254,16 +254,18 @@ func TestWriterMarkIgnoresBodyInDiff(t *testing.T) {
 	for _, l := range strings.Split(r.screen(), "\n") {
 		// The diff's panel is right of the file tree's (after their sides ││, #209): the
 		// comment's frame is in it (review-layout), its heading from the author column.
+		// The frame draws the body as Markdown, which joins the two lines into one
+		// paragraph: count the marks, not the lines.
 		_, body, _ := strings.Cut(l, "││")
 		if strings.Contains(body, "● あなた") {
 			if strings.Contains(body, "╭") || !strings.HasPrefix(strings.TrimSpace(body), "│ ● あなた") {
 				t.Errorf("a body line is a heading: %q", l)
 			}
-			n++
+			n += strings.Count(body, "● あなた")
 		}
 	}
 	if n != 2 {
-		t.Errorf("body lines = %d:\n%s", n, r.screen())
+		t.Errorf("body marks = %d:\n%s", n, r.screen())
 	}
 }
 
