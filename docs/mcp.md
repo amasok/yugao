@@ -250,6 +250,25 @@ PR を出したあとに題や本文を直したいとき (タスクの URL を�
 - PR の結び付きを確かめられないときは断ります (「PR の結び付きが確かめられません。概要の B で結び直してください」)。結び付きを確かめる鍵がまだないときも断ります (「PR の結び付きを確かめる鍵がありません。TUI で一度 PR を結んでください」)。
 - 取り込んだ指摘の中身は、ユーザーが TUI で読んで渡したスレッドの分だけが `list_threads`・`wait_for_review` で見えます。
 
+## get_status・list_events の結果の欄
+
+この 2 つの道具の説明は短くしてあり、結果の欄の意味はここに書きます。形は `yugao status --json`・`yugao events --jsonl` と同じです ([cli.md](cli.md))。
+
+`get_status`:
+
+- `totals.needs_you` は、ユーザーが TUI で開いて承認などをするものの数です。
+- `repos[].threads` は、読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの (`{new, unreplied, waiting, fixed, resolved, others}`) です。1 つのスレッドが複数に入ります。スレッドが多すぎて数えないリポジトリには `threads` が無く、0 ではありません。
+- `repos[].summary` は TUI の横断の画面 (リポジトリを選ぶ画面) と同じ数です: `state`、自分の変更の印ごとの数 (`failed`・`held`・`sending`・`user`・`agent`・`pr_closed`)、返事がまだ (`awaiting`)、ほかの人の PR のあなたの番 (`theirs_user`)・返事あり (`answered`)・新しい push (`new_push`)。依頼 (`asks`・`asks_you`)・自分の PR (`mine`) は `reviews: true`、PR 予定 (`planned`) は `planned: true` で読めたときだけで、読んでいない数はキーがありません。
+- `attention` はやることの組で、`act`・`you`・`later`・`state`・`nothing` の順に急ぎます。
+- `author` で絞ったときは `filter: {repo, author, before}` が付き、`totals`・`reviews` の数は絞ったあと、`filter.before` は絞る前の `reviews` の数 (`{direct, team, none, mine}`) です。`attention` と `summary` も絞ったあとから数えます。自分の行には `@me` を使ってください (自分の login が `@me` と同じになるのは `reviews` を読めたときだけです)。
+- PR の本文とコメントは出しません。
+
+`list_events`:
+
+- `events` の 1 つは `yugao events --jsonl` の 1 行と同じ形です (`{v, cursor, at, kind, repo, change, number, approval, reason, request, request_kind, count, by, refs, summary}`。無い欄は出しません)。
+- `kind` は `thread_handed` (ユーザーがスレッドを渡した)・`approval_queued` (承認待ちになった)・`approval_sent` (送った)・`approval_rejected` (捨てた)・`approval_failed` (送れなかった)・`agent_request` (ユーザーが agent に頼んだ) です。`gap` は出来事が消えた (store を作り直した・古いものを消した) ことで、`get_status` を読み直します。
+- 範囲はこのサーバーのリポジトリです (`[mcp] repos` では `repo`。省くとサーバーのリポジトリ、リポジトリの外では許したもの全部)。
+
 ## 上限
 
 - 結果は 512 KiB まで (`get_diff` は 256 KiB ずつ)

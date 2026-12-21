@@ -27,10 +27,10 @@
 
 ## 3. 説明と instructions を短くする (design-text.md 2 章)
 
-- [ ] 3.1 `internal/mcpserver/text_tools.go`: `dGetStatus`・`dListEvents` を書き直す (design-text.md 2.2 の下書き、日本語と英語)
-- [ ] 3.2 `internal/mcpserver/server.go`: 段 1 で分けた instructions の段落を短くする (design-text.md 2.3)
-- [ ] 3.3 `internal/mcpserver/budget_test.go` (新): design-text.md 2.1 の表の上限を、日本語と英語、`[mcp] repos` のありなしで確かめる。design.md 5.2 の名前の検査 (既定の組の文に `get_status`・`list_events`・`get_openspec` が語として無い)
-- [ ] 3.4 文書: `docs/mcp.md` の `get_status`・`list_events` の節に、説明から削った欄の意味を移す。`docs/en/mcp.md`
+- [x] 3.1 `internal/mcpserver/text_tools.go`: `dGetStatus`・`dListEvents` を書き直す (design-text.md 2.2 の下書き、日本語と英語)
+- [x] 3.2 `internal/mcpserver/server.go`: 段 1 で分けた instructions の段落を短くする (design-text.md 2.3)
+- [x] 3.3 `internal/mcpserver/budget_test.go` (新): design-text.md 2.1 の表の上限を、日本語と英語、`[mcp] repos` のありなしで確かめる。design.md 5.2 の名前の検査 (既定の組の文に `get_status`・`list_events`・`get_openspec` が語として無い)
+- [x] 3.4 文書: `docs/mcp.md` の `get_status`・`list_events` の節に、説明から削った欄の意味を移す。`docs/en/mcp.md`
 
 ## 4. outputSchema (design-text.md 3 章、#240 の質問者の返事待ち)
 

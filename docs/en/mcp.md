@@ -250,6 +250,25 @@ To change the title or body after the PR is opened (adding a task's URL, for exa
 - It refuses when the PR link cannot be confirmed ("the link to the PR cannot be verified; link it again with B on the overview"), and when there is no key yet to confirm the link ("there is no key to check links to pull requests with; link a pull request once in the TUI").
 - Of the pulled-in comments, only the content of threads the user read and handed over in the TUI is visible through `list_threads` and `wait_for_review`.
 
+## The result fields of get_status and list_events
+
+The descriptions of these two tools are kept short; what the result fields mean is written here. The shapes are the same as `yugao status --json` and `yugao events --jsonl` ([cli.md](cli.md)).
+
+`get_status`:
+
+- `totals.needs_you` is how many things the user is to open and approve (or the like) in the TUI.
+- `repos[].threads` counts the threads of the changes and of other people's pull requests under review in the repositories read, by state as the user sees them (`{new, unreplied, waiting, fixed, resolved, others}`). One thread may be in several. A repository with too many threads to count has no `threads` (not 0).
+- `repos[].summary` has the counts of the TUI's cross-repository screen (where a repository is chosen): `state`; your changes by mark (`failed`, `held`, `sending`, `user`, `agent`, `pr_closed`); not answered yet (`awaiting`); on other people's pull requests, your turn (`theirs_user`), answered (`answered`) and new push (`new_push`). Requests (`asks`, `asks_you`) and your own pull requests (`mine`) are there only when read with `reviews: true`, planned pull requests (`planned`) only when read with `planned: true`; counts not read have no key.
+- `attention` groups what to do, most urgent first: `act`, `you`, `later`, `state`, `nothing`.
+- With `author`, `filter: {repo, author, before}` is added: the counts of `totals` and `reviews` are after the filter, and `filter.before` is the `reviews` counts before it (`{direct, team, none, mine}`). `attention` and `summary` are counted after the filter too. Use `@me` for your own rows (your login matches `@me` only when `reviews` could be read).
+- Pull request bodies and comments are not shown.
+
+`list_events`:
+
+- Each of `events` has the shape of one line of `yugao events --jsonl` (`{v, cursor, at, kind, repo, change, number, approval, reason, request, request_kind, count, by, refs, summary}`; fields not there are left out).
+- `kind` is `thread_handed` (the user handed over a thread), `approval_queued` (something began waiting for approval), `approval_sent` (sent), `approval_rejected` (discarded), `approval_failed` (could not be sent) or `agent_request` (the user asked an agent). `gap` means events were lost (the store was made again, or old ones were removed): read `get_status` again.
+- The scope is this server's repository (with `[mcp] repos`, `repo`; left out, the server's repository, or outside a repository every one allowed).
+
 ## Limits
 
 - Results up to 512 KiB (`get_diff` in 256 KiB pieces)
