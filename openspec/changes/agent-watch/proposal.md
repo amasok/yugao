@@ -1,6 +1,6 @@
 # 変更ごとにエージェントを置いて、会話と頼みごとを見張らせる (`agent-watch`)
 
-振る舞いを変える変更。Issue #241〜#246 に応える。6 つとも同じ依頼者で、「prj (変更) ごとにエージェントを 1 つ置き、hub がそのエージェントに『この change の会話と頼みごとを見張って』と頼む」使い方から来ている。
+振る舞いを変える変更。Issue #241〜#246・#250 に応える。7 つとも同じ依頼者で、「prj (変更) ごとにエージェントを 1 つ置き、hub がそのエージェントに『この change の会話と頼みごとを見張って』と頼む」使い方から来ている。
 
 ## なぜ
 
@@ -20,8 +20,9 @@
 5. **見張りの記録と表示** (design-status.md 10 章、#244): 待つ呼び出し (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と同じ CLI) が、書き手・レーン・変更・待ち始めと期限を、state のフォルダの `agent-watch.json` に残す (読む道具は store に書かないため、`agent-seen.json` と同じ置き場所)。agent タブの見出しに「見張り中: <名前> (lane・N 秒前から)」/「見張っているエージェントはいません」、ダッシュボードの上の行に見張っているレーンを出す。エージェント (hub) は `get_status` の `watchers: true` (`watch` の組) と CLI `yugao status --watchers` で読む。
 6. **未読と返事待ち** (design-status.md 11 章、#246): 変更ごとの既読の時刻を store に持ち、エージェントの発言の未読の数と「返事待ち」(最後の発言が人) を、ダッシュボードの行と agent タブの見出しに出す。agent タブが出ている間に読んだところまで既読にする。開いている agent タブは今もほかのプロセスの書き込みで描き直しているので、テストで固定する。
 7. **`tui open` のタブ** (design-status.md 12 章、#245): `yugao tui open <target> --tab agent` と `open_in_tui` の `tab: "agent"`。確認の画面 (`--approval`)・4 承認待ち・`web: true` とは一緒に使えない。
-8. **store** (design.md 6 章): マイグレーション 26 の 1 つで、`agent_requests.kind` と `events.request_kind` の CHECK に `ask` を足し (表の作り直し)、既読の表 `message_reads` を作る。
-9. **文書**: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md`・`docs/usecases.md` (見張りの例) と英語版。
+8. **store** (design.md 6 章): マイグレーション 26 の 1 つで、`agent_requests.kind` と `events.request_kind` の CHECK に `ask` を足し (表の作り直し)、`events` に `lane` の列を足し、既読の表 `message_reads` を作る。`review-layout` のマイグレーションは 26 の後に別に取る。
+9. **出来事のレーン** (design.md 14 章、#250): `events` の行に、書いたときの変更のレーン (`lane`) を持たせ、`yugao events --jsonl`・`list_events` に出す。hub は行のレーンで起こす作業場を決められる。
+10. **文書**: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md`・`docs/usecases.md` (見張りの例) と英語版。
 
 ## やらないこと
 

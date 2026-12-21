@@ -1,6 +1,6 @@
 # タスク
 
-設計のレビューと利用者の確認 (`APPROVED`) の後に実装する。6 つの段に分け、1 段 1 PR にする (段ごとに担当を替える。順は design.md 13 章)。#240 (`mcp-tool-groups`) の段 1 を main に入れてから始める (design.md 1.3)。マイグレーション 26 は段 3 だけが持つ。段 6 は #240 の段 2 の後。変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。新しい文言は `internal/i18n` の組で書く。文書は日本語版と `docs/en/` を同じコミットで。
+設計のレビューと利用者の確認 (`APPROVED`) の後に実装する。7 つの段に分け、1 段 1 PR にする (段ごとに担当を替える。順は design.md 13 章)。#240 (`mcp-tool-groups`) の段 1 を main に入れてから始める (design.md 1.3)。マイグレーション 26 は段 3 だけが持つ。段 6 は #240 の段 2 の後。変えたパッケージの `go test -race` と `go build ./... && go vet ./...` が通る単位にする。新しい文言は `internal/i18n` の組で書く。文書は日本語版と `docs/en/` を同じコミットで。
 
 ## 1. 頼みごとの絞りと戻す (#242、design-wait.md 3・4 章)
 
@@ -29,7 +29,7 @@
 
 ## 3. マイグレーション 26 と一言で頼む `ask` (#243、design.md 6 章・design-ask.md 5 章)
 
-- [ ] 3.1 `internal/store/schema.go`: マイグレーション 26 (design.md 6 章。`ask` の CHECK と `message_reads`。`message_reads` を使うのは段 4)。`internal/store/migrate_26_test.go` (新)
+- [ ] 3.1 `internal/store/schema.go`: マイグレーション 26 (design.md 6 章。`ask` の CHECK・`message_reads`・`events.lane`。`message_reads` を使うのは段 4、`events.lane` を書くのは段 7)。`internal/store/migrate_26_test.go` (新)
 - [ ] 3.2 `internal/domain/review/request.go`: `RequestAsk`、`ValidRequestKind`、`NewRequest` (`ask` は PR の有無と役割 (自分の PR か他人の PR か) を見ない・スレッドを断る・空の一言を断る)、文 `ErrRequestAskNote`・`ErrRequestAskThreads`。`internal/domain/review/event.go` の `request_kind` の確かめに `ask`
 - [ ] 3.3 `internal/store/request.go`・`events.go`: 読むときの種類の確かめに `ask` (`ValidRequestKind` を使っていれば何もしない)
 - [ ] 3.4 `internal/tui/ask_agent.go`: `askable` (PR の前でも開ける)、`fill`・`view`・`press`・`step` に `a`、見出しの「PR の前」、`reqKindWord`、概要の箱の `@a`。`dash_approvals.go` の `dashAsk`・`dashAskBox` (PR の前の変更のある行)。PR の前の頼みごとの行は `#0` と出さず題で出す (`crossRequests` の `pr_number` が 0)
@@ -67,4 +67,12 @@
 - [ ] 6.4 `internal/tui/remote.go`・`remote_keys.go`: `RemotePlace.Tab`、印の文、`ctrl+o` で agent タブ
 - [ ] 6.5 文書: `docs/tui.md`・`docs/mcp.md`・`docs/cli.md` と `docs/en/`
 - [ ] 6.6 テスト: design-status.md 12.4
-- [ ] 6.7 archive (最後の段のあと、`.claude/agents/yugao-coder.md` の 6.)
+
+## 7. 出来事のレーン (#250、design.md 14 章。段 3 の後)
+
+- [ ] 7.1 `internal/domain/review/event.go`: `Event.Lane`。`internal/app/events_write.go` の `addEvent` が同じ Tx で変更のレーンを読んで入れる (コメント「The lane is not in the event」を直す)。`Review.Request` はレーンを付けてから出来事を書く (段 1 の 1.5 の順を確かめる)
+- [ ] 7.2 `internal/store/events.go`: 書く・読むに `lane` (読んだ値は `ValidLane`、合わなければ空)
+- [ ] 7.3 `internal/readmodel` の出来事の行に `lane` (`omitempty`)。`yugao events` と `list_events` は同じ型のまま
+- [ ] 7.4 文書: `docs/cli.md`・`docs/mcp.md` の出来事の行の欄、`docs/usecases.md` (hub がレーンで起こす例) と `docs/en/`
+- [ ] 7.5 テスト: design.md 14.3
+- [ ] 7.6 archive (最後の段のあと、`.claude/agents/yugao-coder.md` の 6.)
