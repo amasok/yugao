@@ -49,6 +49,8 @@ func agentThreadsModel(t *testing.T) (*Model, *fakeChange, *convWrites) {
 	res := gh("th_res", 5, "ここは良い?")
 	res.State = "resolved"
 	res.GitHub.Resolved = true
+	res.ReplyDraft = &readmodel.ReplyDraft{ID: "r_res", Body: "良いです", WrittenBy: "agent:mcp:claude", AuthorKind: "agent",
+		Proposal: "accepted", State: "draft", At: ago(time.Hour), AcceptedAt: ago(30 * time.Minute)}
 	loc := lineThread("th_loc", "RIGHT", 3, 3, false)
 	loc.Talk = &readmodel.ThreadTalk{State: "awaiting_agent", Says: 1,
 		First: &readmodel.Message{ID: "msg_l", AuthorKind: "user", Kind: "say", Body: "ローカルの問い", Thread: "th_loc", CreatedAt: ago(time.Minute)}}
@@ -69,7 +71,6 @@ func agentThreadsModel(t *testing.T) (*Model, *fakeChange, *convWrites) {
 		say("msg_o2", "th_open", "say", "agent:mcp:claude", ago(3*time.Minute), "nil だと止まりません"),
 		say("msg_t2", "th_wait", "say", "user:tui", ago(time.Minute), "ほかにも?"),
 		say("msg_l", "th_loc", "say", "user:tui", ago(time.Minute), "ローカルの問い"),
-		say("msg_r1", "th_res", "accepted", "user:tui", ago(30*time.Minute), "良いです"),
 	}
 	c.drafts = []readmodel.DraftItem{
 		{Thread: "th_plan", ReplyID: "r_plan", Kind: "thread_reply", Body: "止める側に倒しました。", AuthorKind: "agent", Proposal: "waiting"},
@@ -158,12 +159,12 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	if s := stageOf("th_open"); s != stageAwaiting {
 		t.Fatalf("written on, th_open is %d", s)
 	}
-	// A proposal accepted: the user's move, after the agent's.
-	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_p1", AuthorKind: "user", Author: "user:tui", Kind: "accepted", Thread: "th_plan",
-		Body: "止める側に倒しました。", CreatedAt: time.Now()})
+	// A proposal accepted (a): the user's move, after the agent's. The app writes no word
+	// then: the draft's time of acceptance tells it.
 	for i := range m.ov.Threads {
 		if m.ov.Threads[i].ID == "th_plan" {
 			m.ov.Threads[i].ReplyDraft.Proposal = "accepted"
+			m.ov.Threads[i].ReplyDraft.AcceptedAt = time.Now()
 		}
 	}
 	c.drafts[0].Proposal = "accepted"
@@ -172,8 +173,22 @@ func TestAgentTabSectionsMoveOnTheUsersMove(t *testing.T) {
 	if s := stageOf("th_plan"); s != stageAwaiting {
 		t.Fatalf("accepted, th_plan is %d", s)
 	}
-	// A proposal thrown away is not a move: the thread is open.
-	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_x", AuthorKind: "user", Author: "user:tui", Kind: "discarded", Thread: "th_old",
+	if out := screenOf(m); !strings.Contains(out, "受け入れて たった今") {
+		t.Errorf("accepted: no words of it:\n%s", out)
+	}
+	// Edited and accepted (e): the agent's text is kept as a word by the agent, kind edited;
+	// the user's move all the same.
+	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_e1", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "edited", Thread: "th_open",
+		Body: "直す前の文", CreatedAt: time.Now().Add(time.Second)})
+	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_o4", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "say", Thread: "th_open",
+		Body: "答えます", CreatedAt: time.Now()})
+	m.ovGen++
+	navPump(m, m.loadConv())
+	if s := stageOf("th_open"); s != stageAwaiting {
+		t.Fatalf("edited and accepted, th_open is %d", s)
+	}
+	// A proposal thrown away (its text kept by its agent) is not a move: the thread is open.
+	c.msgs = append(c.msgs, readmodel.Message{ID: "msg_x", AuthorKind: "agent", Author: "agent:mcp:claude", Kind: "discarded", Thread: "th_old",
 		Body: "古い案", CreatedAt: time.Now()})
 	for i := range m.ov.Threads {
 		if m.ov.Threads[i].ID == "th_old" {
@@ -353,6 +368,36 @@ func TestAgentTabRequestFilter(t *testing.T) {
 	tabs.agent.key(m, "]p")
 	if tabs.agent.sel != "th_open" {
 		t.Errorf("]p: %q", tabs.agent.sel)
+	}
+}
+
+// The pane beside the diff acts only on what it lists: a proposal waiting on another file
+// is not accepted from it (design-agent.md 5 章); the file's is, marked.
+func TestDiffPaneActsOnItsRowsOnly(t *testing.T) {
+	t.Parallel()
+	w := &convWrites{}
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m.opt.Review = w
+	m.width, m.height = 160, 30
+	m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{
+		{Thread: "th_b", Kind: "line", Path: "b.go", Line: 3, Body: "別のファイルの案", AuthorKind: "agent", Proposal: "waiting"}}}
+	typ(m, "A")
+	if cmd := keyCmd(m, "a"); cmd != nil {
+		cmd()
+	}
+	if got := w.got(); got != "" || m.status != tConvNoneHere.In(m.lang) {
+		t.Fatalf("a with no proposal of the file: %q status %q", got, m.status)
+	}
+	m.conv.drafts = append(m.conv.drafts, readmodel.DraftItem{Thread: "th_a", Kind: "line", Path: "a.go", Line: 3, Body: "この案",
+		AuthorKind: "agent", Proposal: "waiting"})
+	if s := ansi.Strip(strings.Join(m.paneLines(60, 20), "\n")); !strings.Contains(s, gl().Here+gl().Agent+" a.go:3") || strings.Contains(s, "b.go:3") {
+		t.Errorf("the pane's rows:\n%s", s)
+	}
+	if cmd := keyCmd(m, "a"); cmd != nil {
+		cmd()
+	}
+	if got := w.got(); got != "accept user:tui th_a" {
+		t.Errorf("a: %q", got)
 	}
 }
 

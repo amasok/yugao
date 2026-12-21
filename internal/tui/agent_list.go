@@ -137,9 +137,10 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 	l := m.lang
 	e := agentEntry{id: th.ID, th: th, prop: p}
 	waiting := p != nil && p.Proposal == "waiting"
-	// The last moves: the user's (a word, a proposal accepted) and the agents' (a word, the
-	// proposal waiting). A proposal thrown away is not a move (design-agent.md 1.2).
-	var userAt, agentAt time.Time
+	// The last moves: the user's (a word, a proposal accepted: its time on the draft, or the
+	// record of the agent's text when it was edited) and the agents' (a word, the proposal
+	// waiting). A proposal thrown away is not a move (design-agent.md 1.2).
+	var userAt, agentAt, acceptedAt time.Time
 	var last *readmodel.Message
 	for i := range ms {
 		msg := &ms[i]
@@ -147,15 +148,24 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 			last = msg
 		}
 		switch {
-		case msg.AuthorKind == "user" && msg.Kind != "discarded":
+		case msg.Kind == "edited" || msg.Kind == "accepted":
+			// (kept as the agent's text, by the agent: the user's move all the same)
+			acceptedAt = later(acceptedAt, msg.CreatedAt)
+		case msg.Kind == "say" && msg.AuthorKind == "user":
 			userAt = later(userAt, msg.CreatedAt)
-		case msg.AuthorKind != "user" && msg.Kind == "say":
+		case msg.Kind == "say":
 			agentAt = later(agentAt, msg.CreatedAt)
 		}
 	}
-	if r := th.ReplyDraft; waiting && r != nil {
-		agentAt = later(agentAt, r.At)
+	if r := th.ReplyDraft; r != nil {
+		if waiting {
+			agentAt = later(agentAt, r.At)
+		}
+		if r.Proposal == "accepted" {
+			acceptedAt = later(acceptedAt, r.AcceptedAt)
+		}
 	}
+	userAt = later(userAt, acceptedAt)
 	e.at = later(userAt, agentAt)
 	for _, c := range th.Comments {
 		e.at = later(e.at, c.At)
@@ -195,6 +205,10 @@ func (m *Model) threadEntry(th *readmodel.Thread, p *readmodel.DraftItem, ms []r
 			e.right = tAgentAccReply.In(l)
 		}
 	default:
+		if !acceptedAt.IsZero() && (last == nil || acceptedAt.After(last.CreatedAt)) {
+			e.right = tAgentAcceptAgo.F(l, ago(l, m.opt.Now(), acceptedAt))
+			break
+		}
 		e.right = m.lastMove(th, last)
 	}
 	return e

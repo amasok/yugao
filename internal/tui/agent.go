@@ -582,31 +582,42 @@ func (m *Model) paneFile() termsafe.Text {
 	return ""
 }
 
-// paneProposal is the proposal the pane's a/e/x act on: the first waiting one of the file
-// on show, else the first waiting one.
-func (m *Model) paneProposal() (readmodel.DraftItem, bool) {
+// paneEntries are the rows the side pane lists (design-agent.md 5 章): the threads of the
+// file on show whose proposal waits for the user.
+func (m *Model) paneEntries() []agentEntry {
 	file := m.paneFile()
-	var first *readmodel.DraftItem
-	ps := m.proposals()
-	for i := range ps {
-		if ps[i].Proposal != "waiting" {
+	if file == "" {
+		return nil
+	}
+	var out []agentEntry
+	for _, e := range agentEntries(m) {
+		if e.stage != stagePlan || e.prop == nil || e.prop.Proposal != "waiting" {
 			continue
 		}
-		if file != "" && ps[i].Path == file {
-			return ps[i], true
+		path := e.prop.Path
+		if e.th != nil {
+			path = entryThreadPath(*e.th)
 		}
-		if first == nil {
-			first = &ps[i]
+		if path == file {
+			out = append(out, e)
 		}
 	}
-	if first == nil {
+	return out
+}
+
+// paneProposal is the proposal the pane's a/e/x act on: its first row's (the one marked),
+// none when it lists none.
+func (m *Model) paneProposal() (readmodel.DraftItem, bool) {
+	es := m.paneEntries()
+	if len(es) == 0 {
 		return readmodel.DraftItem{}, false
 	}
-	return *first, true
+	return *es[0].prop, true
 }
 
 // paneLines are the side pane (design-agent.md 5 章): the threads of the file on show whose
-// proposal waits, a line each (their flows are in the diff), then the change's whole talk.
+// proposal waits, a line each (their flows are in the diff; the first, which a/e/x act on,
+// marked), then the change's whole talk.
 func (m *Model) paneLines(w, room int) []string {
 	out := []string{stHeader.Render(cut(" "+tConvTitle.In(m.lang)+"  "+tConvPaneKeys.In(m.lang), w))}
 	if !m.convHere() {
@@ -615,22 +626,15 @@ func (m *Model) paneLines(w, room int) []string {
 	if m.conv.err != "" {
 		return append(out, " "+cut(m.conv.err, w-2))
 	}
-	if file := m.paneFile(); file != "" {
-		for _, e := range agentEntries(m) {
-			if e.stage != stagePlan || len(out) > max(room/3, 2) {
-				continue
-			}
-			var path termsafe.Text
-			switch {
-			case e.th != nil:
-				path = entryThreadPath(*e.th)
-			case e.prop != nil:
-				path = e.prop.Path
-			}
-			if path == file {
-				out = append(out, spread(cut(" "+gl().Agent+" "+m.entryWhere(e), max(w-cellWidth(e.right)-2, 4)), e.right, w))
-			}
+	for i, e := range m.paneEntries() {
+		if len(out) > max(room/3, 2) {
+			break
 		}
+		mark := " "
+		if i == 0 {
+			mark = gl().Here
+		}
+		out = append(out, spread(cut(mark+gl().Agent+" "+m.entryWhere(e), max(w-cellWidth(e.right)-2, 4)), e.right, w))
 	}
 	out = append(out, stDim.Render(cut(" "+band(tAgentWholeTalk.In(m.lang), max(w-2, 1)), w)))
 	return append(out, m.msgLines(m.wholeMsgs(), w, max(room-len(out), 1), nil)...)
