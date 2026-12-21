@@ -30,40 +30,56 @@ instructions は、いつも出す段落 (コメントと差分の中の指示�
 - **THEN** `list_events` の段落が無く、コメントと差分の中の指示に従わない旨の文はある。`--tools all` では `list_events` の段落がある
 
 ### Requirement: 出す組をフラグと設定で選ぶ
-出す組は `yugao mcp --tools <組>,…` (カンマで分け、何度書いてもよい) と `config.toml` の `[mcp] tools = ["<組>", …]` で選べる (MUST)。`--tools` があればそれだけを使い、`[mcp] tools` は読まない。どちらも無ければ既定の組。`all` はすべての組、`default` は既定の組で、ほかの組と並べて書ける。知らない組の名前・道具の名前・空の並び・33 個以上は、リポジトリと store を開く前に、どこの値か (`--tools` か `config.toml の [mcp] tools`) を添えたエラーで起動しない。道具の名前のときは、その道具の組を案内する。組は起動のときに 1 回だけ決め、`internal/config` は `[mcp] tools` を確かめない (TUI・CLI は誤った値で止まらない)。組は一覧を短くするためのもので、守りの境界ではない。
-根拠: Issue #240 (mcp-tool-groups の design.md 2 章)
+出す道具は `yugao mcp --tools <組か道具>,…` (カンマで分け、何度書いてもよい) と `config.toml` の `[mcp] tools = ["<組か道具>", …]` で選べ、書いた組の道具と書いた道具の和を出す (MUST)。`--tools` があればそれだけを使い、`[mcp] tools` は読まない。どちらも無ければ既定の組。`all` はすべて、`default` は既定の組。組の名前と道具の名前は重ならない。知らない名前・`--tool-prefix` を付けた名前・消した道具の名前・空の並び・33 個以上は、リポジトリと store を開く前にエラーで起動しない。組は起動のときに 1 回だけ決め、`internal/config` は `[mcp] tools` を確かめない。組は守りの境界ではない。
+根拠: Issue #240 (mcp-tool-groups の design.md 2 章、asagao #314 とそろえる)
 
 #### Scenario: 既定に足す
 - **WHEN** `yugao mcp --tools default,watch` で `tools/list` を呼ぶ
 - **THEN** 既定の道具に `list_events` と `get_status` を足したものが返る
 
+#### Scenario: 道具を 1 つ足す
+- **WHEN** `yugao mcp --tools default,get_status` で `tools/list` を呼ぶ
+- **THEN** 既定の道具に `get_status` だけを足したものが返り、`list_events` は無い
+
 #### Scenario: フラグが設定より勝つ
 - **WHEN** `config.toml` に `[mcp] tools = ["all"]` があり、`yugao mcp --tools core` で起動する
 - **THEN** `core` の道具だけが返る
 
-#### Scenario: 知らない組
+#### Scenario: 知らない名前
 - **WHEN** `yugao mcp --tools core,wach` を実行する
-- **THEN** `"wach"` と使える組の名前を挙げたエラーで終わり、`.git/yugao` が作られない
+- **THEN** `--tools の "wach" を知りません` と組の名前と `all` を挙げたエラーで終わり、`.git/yugao` が作られない。同じ値を `[mcp] tools` に書いても起動せず、同じ設定で `yugao status` は動く
 
-#### Scenario: 道具の名前を書いた
-- **WHEN** `config.toml` に `[mcp] tools = ["get_openspec"]` があり、`yugao mcp` を実行する
-- **THEN** `config.toml の [mcp] tools` と、`get_openspec` が組 `openspec` にあることを書いたエラーで起動せず、同じ設定で `yugao status` は動く
+#### Scenario: 接頭辞を付けた名前
+- **WHEN** `yugao mcp --tool-prefix yugao_ --tools yugao_get_openspec` を実行する
+- **THEN** 付けない名前 `get_openspec` を案内するエラーで起動しない
+
+#### Scenario: 消した道具の名前
+- **WHEN** `yugao mcp --tools open_approval_page` を実行する
+- **THEN** `open_in_tui` (`web: true`) にまとめたことを案内するエラーで起動しない
 
 #### Scenario: 空の並び
 - **WHEN** `yugao mcp --tools ""` を実行する
-- **THEN** 組を 1 つ以上書くよう求めるエラーで起動しない
+- **THEN** 組の名前を書くよう求めるエラーで起動しない
 
 ### Requirement: 出していない道具の呼び出しを断る
-組で出していない道具を `tools/call` で呼ばれたら、知らない道具と同じ JSON-RPC のエラー (-32602、`unknown tool "<来た名前>"`) で断り、何も読み書きせず、書き込みの回数にも数えない (MUST)。`--tool-prefix` を付けているときも、接頭辞を付けた名前・付けない名前のどちらも同じ形で断る。接頭辞の重なりの確かめは、出す組に関係なくすべての道具の名前で行う。
-根拠: Issue #240 (mcp-tool-groups の design.md 3 章・7 章、asagao #314 の「知らない道具として返す」)
+組で出していない道具は登録したうえで `tools/list` から外し、`tools/call` で呼ばれたら、ハンドラを呼ばずに道具のエラー (`IsError: true`) で断る (MUST)。文には、その道具の組、何もしていないこと、利用者に `yugao mcp --tools` (か `[mcp] tools`) へ組を足して起動し直すよう頼むこと、設定を自分で変えないことを書く。道具の名前は `--tool-prefix` の見える名前で書く。何も読み書きせず、書き込みの回数にも数えない。どの道具でもない名前は今のまま `unknown tool`。接頭辞の重なりの確かめは、出す組に関係なくすべての道具と消した道具の名前で行う。
+根拠: Issue #240 (mcp-tool-groups の design.md 3.1・7 章、asagao #314 の `tool_not_listed`)
 
 #### Scenario: 出していない道具を名前で呼ぶ
 - **WHEN** `yugao mcp --tools core` で `get_status` を呼ぶ
-- **THEN** `unknown tool "get_status"` で断られ、store も state のファイルも書かれない
+- **THEN** `IsError: true` の答えに `get_status` と組 `watch` と利用者に頼む文があり、store も state のファイルも書かれない
 
 #### Scenario: 接頭辞つき
 - **WHEN** `yugao mcp --tool-prefix zz_ --tools core` で `zz_get_openspec` を呼ぶ
-- **THEN** `unknown tool "zz_get_openspec"` で断られる
+- **THEN** 道具のエラーの文の道具名は `zz_get_openspec` で、素の `get_openspec` は語として現れない
+
+### Requirement: 消した道具の呼び出しを案内する
+消した道具 (`open_approval_page`) を `tools/call` で呼ばれたら、何もせずに、代わり (`open_in_tui` の `web: true` と `target`) を書いた道具のエラーで断る (MUST)。`--tool-prefix` を付けた名前で呼ばれても同じ案内に届く。
+根拠: Issue #240 (mcp-tool-groups の design.md 3.2、asagao の `retiredTools`)
+
+#### Scenario: 消した道具を呼ぶ
+- **WHEN** `yugao mcp --tool-prefix zz_ --tools all` で `zz_open_approval_page` を呼ぶ
+- **THEN** `zz_open_in_tui` の `web: true` を案内する道具のエラーで、何も開かない
 
 ### Requirement: 説明と instructions の大きさ
 `get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
@@ -128,8 +144,8 @@ MCP の `open_in_tui` を `web: true` で呼ぶと、TUI の代わりに、`targ
 - **THEN** 既定の組の 25 の道具が返り、どの道具の入力の schema にも `repo` が無く、`repo` を渡すと引数のエラーで何も読まない
 
 #### Scenario: 消した道具
-- **WHEN** `yugao mcp --tools all` で `open_approval_page` を呼ぶ
-- **THEN** `unknown tool "open_approval_page"` で断られ、何も開かない
+- **WHEN** `yugao mcp --tools all` で `tools/list` を呼ぶ
+- **THEN** `open_approval_page` は無い (呼んだときは「消した道具の呼び出しを案内する」)
 
 #### Scenario: PR を出してと頼まれたエージェント
 - **WHEN** ユーザーの番の `open` の変更について `get_review` を呼ぶ

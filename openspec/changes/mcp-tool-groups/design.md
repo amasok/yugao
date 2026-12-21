@@ -1,6 +1,6 @@
 # 設計: MCP の道具を組に分ける (Issue #240)
 
-この文書は組・設定・断り方・instructions の切り分け・asagao との揃えを書く。`open_in_tui` の `web: true`・説明の短縮・outputSchema は design-text.md に書く。
+この文書は組・設定・断り方・instructions の切り分けを書く。asagao との揃えは design-asagao.md。`open_in_tui` の `web: true`・説明の短縮・outputSchema は design-text.md に書く。
 
 ## 0. 決めたこと
 
@@ -15,13 +15,13 @@
 | # | 決めたこと | 章 |
 |---|---|---|
 | D1 | フラグと設定の両方があれば、フラグだけを使う (足し合わせない) | 2.2 |
-| D2 | `all` はすべての組、`default` は既定の組。ほかの組と並べて書ける (`default,watch`) | 2.3 |
-| D3 | 知らない組の名前・道具の名前・空の並びは、起動しない (フラグも設定も)。道具の名前なら、その道具の組を案内する | 2.4 |
-| D4 | 出していない道具の呼び出しは、知らない道具と同じ `unknown tool "<来た名前>"` (JSON-RPC -32602) で断る。組の名前は添えない | 3 章 |
+| D2 | 値は組の名前・道具の名前・`all`・`default` で、出すのは書いた組の道具と書いた道具の和 (`default,get_status`)。`all` はすべて、`default` は既定の組 | 2.3 |
+| D3 | 知らない名前・接頭辞つきの道具の名前・消した道具の名前・空の並びは、起動しない (フラグも設定も。文は asagao の言い回し) | 2.4 |
+| D4 | 出していない道具の呼び出しは、道具のエラー (`IsError: true`) で断り、その道具の組と「利用者に `--tools` へ足すよう頼む。自分で設定を変えない」を書く (asagao の `tool_not_listed` と同じ形) | 3 章 |
 | D5 | `list_repos` は、`[mcp] repos` があればどの組を選んでも出す (表では core に数える) | 1.2 |
 | D6 | instructions は出している組の段落だけをつなぐ | 5 章 |
 | D7 | `ask_review` (prompt) は組に入れず、いつも出す | 1.3 |
-| D8 | `open_approval_page` は別名を残さずに消す | design-text.md 1 章 |
+| D8 | `open_approval_page` は別名を残さずに消す。呼ばれたら「`open_in_tui` の `web: true` にまとめた」と案内して断る (asagao の `retiredTools`) | 3.2・design-text.md 1 章 |
 | D9 | `open_in_tui` の `web: true` で web が動いていないときは、エラーではなく `delivered: false`・`reason: "not_running"` で答える (今の `open_approval_page` はエラー) | design-text.md 1.3 |
 | D10 | 字数の目標: `get_status` 1,200 字・`list_events` 1,000 字・既定の組の instructions 3,000 字・すべての組の instructions 4,000 字まで | design-text.md 2 章 |
 | D11 | 組の設定は起動のときに 1 回だけ読む (`[mcp] repos` のように呼び出しごとには読み直さない) | 2.5 |
@@ -61,6 +61,7 @@
 ```
 yugao mcp --tools core,review          # 組をカンマで (フラグを何度書いてもよい)
 yugao mcp --tools default,watch        # 既定に watch を足す
+yugao mcp --tools default,get_status   # 既定に get_status だけを足す
 yugao mcp --tools all                  # 今と同じ 29 個
 ```
 
@@ -69,8 +70,10 @@ yugao mcp --tools all                  # 今と同じ 29 個
 tools = ["default", "openspec"]
 ```
 
-- フラグは cobra の `StringSlice` (カンマで分け、何度書いてもよい)。前後の空白は落とす。大文字は小文字にしない (知らない名前として断る)。
-- 同じ組を 2 度書いても 1 度と同じ。並びの順は意味を持たない (出す順は今の登録の順のまま)。
+- 値は、組の名前・道具の中の名前 (接頭辞なし)・`all`・`default` のどれか。出すのは、書いた組の道具と、書いた道具の和 (asagao と同じ)。
+- フラグは cobra の `StringArray` で、値の中の `,` は mcpserver が分ける (asagao と同じ。くり返しても `,` でつないでもよい)。前後の空白は落とす。大文字は小文字にしない (知らない名前として断る)。
+- 同じ名前を 2 度書いても 1 度と同じ。並びの順は意味を持たない (出す順は今の登録の順のまま)。
+- 組の名前と道具の名前は重ならない (同じ口で受けるため。テストで確かめる)。
 
 ### 2.2 どちらを使うか
 
@@ -82,37 +85,46 @@ tools = ["default", "openspec"]
 
 ### 2.3 `all` と `default`
 
-- `all` はすべての組。これからできる組も入る。
-- `default` は 1.1 の「出す」の組。既定が変わればついて変わる。
-- どちらもほかの組と並べて書ける (`all,watch` は `all` と同じ)。
+- `all` はすべての道具。これからできる組と道具も入る。
+- `default` は 1.1 の「出す」の組。既定が変わればついて変わる (asagao には無い。asagao の既定は core だけで `core,time` と書けば足りるため)。
+- どちらもほかの値と並べて書ける (`all,watch` は `all` と同じ)。
 
 ### 2.4 断る値
 
 | 値 | 扱い |
 |---|---|
-| 知らない組の名前 (`--tools core,wach`) | 起動しない。使える名前を並べる |
-| 道具の名前 (`--tools get_openspec`) | 起動しない。「`get_openspec` は組 `openspec` にあります」と案内する。`--tool-prefix` を付けた名前 (`yugao_get_openspec`) も、外した名前で引いて同じく案内する |
-| 空 (`--tools ""`・`[mcp] tools = []`・`,` だけ) | 起動しない。「少なくとも 1 つの組」 |
-| 33 個以上 (並びの長さ) | 起動しない (無駄に長い値を読まないため) |
+| 知らない名前 (`--tools core,wach`) | 起動しない。組の名前を並べる |
+| `--tool-prefix` を付けた道具の名前 (`yugao_get_openspec`) | 起動しない。付けない名前を案内する (asagao と同じ) |
+| 消した道具の名前 (`open_approval_page`) | 起動しない。代わりを案内する (3.2 の `retiredTools`) |
+| 空 (`--tools ""`・`[mcp] tools = []`・`,` だけ) | 起動しない |
+| 33 個以上 (`,` で分けた後の数) | 起動しない (無駄に長い値を読まないため。asagao には無い) |
 
-- 確かめるのは `mcpserver.ParseToolGroups(names []string, prefix ToolPrefix) (ToolGroups, error)` (接頭辞は、道具の名前を書いたときに外して組を引くため) の 1 か所。値は termsafe を通して `%q` で引く。
+- 確かめるのは `mcpserver.ParseToolSet(values []string, prefix ToolPrefix) (*ToolSet, error)` の 1 か所 (asagao の `ParseToolSet` と同じ名前。接頭辞は、付けた名前を見分けて案内するため)。値は termsafe を通して `%q` で引く。
 - 断るのは `cmd/yugao/mcp.go` の `RunE` で、`ParseToolPrefix` のすぐ後、`openMCP` (リポジトリ・store を開く) より前。終了コードは今の起動の誤りと同じ (1)。
-- どこの値かが分かるよう、`ParseToolGroups` の誤りを `%w` を持つ i18n の組 (`tMCPToolsFlag`「--tools: %w」・`tMCPToolsConfig`「config.toml の [mcp] tools: %w」、`cmd/yugao/text.go`) で包む (文を足し合わせない)。設定ファイルの誤りで TUI や CLI まで止めないよう、`internal/config` は `tools` を確かめずに持つだけにする (`[keys]` と同じ。確かめるのは `yugao mcp` だけ)。
+- 設定の値のときは、空の文だけを設定の文 (`[mcp] tools が空です`) にし、ほかは同じ文 (asagao と同じ。値の名前で分かる)。設定ファイルの誤りで TUI や CLI まで止めないよう、`internal/config` は `tools` を確かめずに持つだけにする (`[keys]` と同じ。確かめるのは `yugao mcp` だけ)。
 
-エラーの文 (i18n の組、`internal/mcpserver/text.go`。英語は asagao とそろえる。8 章):
+エラーの文 (i18n の組、`internal/mcpserver/text.go`。日本語は asagao の design.md 2.2 の言い回し。英語は asagao にまだ無いので直訳で決め、design-asagao.md に残す):
 
 ```
 $ yugao mcp --tools core,wach
-Error: --tools: unknown group "wach" (groups: core, review, approval, request, conversation, watch, openspec, default, all)
-エラー: --tools: 知らない組 "wach" です (組: core, review, approval, request, conversation, watch, openspec, default, all)
+エラー: --tools の "wach" を知りません。組: core, review, approval, request, conversation, watch, openspec。all で全部、default で既定
+Error: --tools: "wach" is not known. Groups: core, review, approval, request, conversation, watch, openspec. all for every tool, default for the default
 
-$ yugao mcp --tools get_openspec
-Error: --tools takes groups, not tools: "get_openspec" is in the group "openspec"
-エラー: --tools には道具ではなく組を書きます: "get_openspec" は組 "openspec" にあります
+$ yugao mcp --tools yugao_get_openspec
+エラー: --tools には接頭辞を付けない名前を書きます: get_openspec
+Error: --tools takes the name without --tool-prefix: get_openspec
 
-$ yugao mcp            # config.toml に tools = []
-Error: config.toml [mcp] tools: name at least one group
-エラー: config.toml の [mcp] tools: 組を 1 つ以上書いてください
+$ yugao mcp --tools open_approval_page
+エラー: open_approval_page は open_in_tui にまとめました (web: true)
+Error: open_approval_page was merged into open_in_tui (web: true)
+
+$ yugao mcp --tools ""
+エラー: --tools に組の名前を書いてください          (設定のときは: [mcp] tools が空です)
+Error: --tools: write the name of a group          ([mcp] tools is empty)
+
+$ yugao mcp --tools a,b,…(33 個)
+エラー: --tools に書けるのは 32 個までです
+Error: --tools takes at most 32 names
 ```
 
 ### 2.5 読むとき
@@ -133,31 +145,60 @@ yugao mcp: config.toml could not be read; starting with the default groups: <rea
 既定と違う組で起動したときだけ、標準エラーに 1 行出す (クライアントのログに残る。`openMCP` の後で、`list_repos` を出すかが決まってから数える):
 
 ```
-yugao mcp: tools: core, review, approval, request, conversation, watch (27)
+yugao mcp: tools: core, review, approval, request, conversation, watch, get_openspec (28)
 ```
 
 `yugao mcp --help` (`hMCP`・新しい `hMCPTools`、`cmd/yugao/text_help.go`):
 
 ```
---tools 組,…   出す道具の組 (既定: default = core,review,approval,request,conversation)。
-               all ですべて。watch (list_events・get_status)・openspec (get_openspec) は既定で出ない。
-               config.toml の [mcp] tools より勝つ
+--tools 組か道具,…   出す道具の組か道具の名前 (既定: default = core,review,approval,request,conversation)。
+                     all ですべて。watch (list_events・get_status)・openspec (get_openspec) は既定で出ない。
+                     出していない道具は呼ぶと断られる。config.toml の [mcp] tools より勝つ
 ```
 
 ## 3. 出していない道具の扱い
 
-- 組に入らない道具は `addTool` で登録しない (`mcp.AddTool` を呼ばず、`outTypes`・`publicTools` にも入れない)。`tools/list` に出ず、名前で呼ばれると SDK が `unknown tool "<名前>"` (-32602) で断る。何も読み書きせず、書き込みの回数・`agent-seen.json` にも数えない。
-- `--tool-prefix` があるときは、一番外の `publicNames` が `publicTools` に無い名前として同じ文で断る (来た名前を、接頭辞つきのまま引く)。今の「付けない名前」の断り方と同じ形。
-- 組の名前を添えないのは、asagao の `--allow-write` で隠した道具と同じ形にするため (#314 の決めてほしいこと 2 の A「知らない道具として返す」)。エージェントには、利用者に `--tools` を頼むよう docs/mcp.md と instructions (5.2) で知らせる。
-- 出していない道具のための入力の検査・ハンドラ・ポート (`Server.Status` など) はそのまま持つ (`all` で出すため)。
+### 3.1 外して、呼ばれたら断る
+
+asagao の design.md 3.1 と同じ形にする。
+
+- **登録はすべてする**: `addTool` は今までどおり 29 個を登録する (`outTypes`・`publicTools` にも入れる)。
+- **一覧から外す**: `New` の最後 (`addTools`・`addPrompts` の後) で、出していない道具を `srv.RemoveTools(...)` で外す。`tools/list` に出ない。`list_repos` は外さない (1.2)。
+- **呼ばれたら断る口**: 受け取りの middleware `refuseNotListed` (新、`internal/mcpserver/listed.go`) を、`safeErrors` の後・`publicNames` の前に足す (go-sdk は後に足したものを外側に巻くので、`publicNames` が名前を中の名前に戻した後に当たる)。`tools/call` の名前が「登録したうえで外した道具」なら、ハンドラを呼ばずに `&mcp.CallToolResult{IsError: true, Content: [文]}` を返す。何も読み書きせず、書き込みの回数・同時の数・`agent-seen.json` にも数えない。
+- 外した道具は SDK の表に無いので、`refuseNotListed` が先に答えないと SDK の `unknown tool` になる。`refuseNotListed` が答えるのは、`Server` が覚えた外した名前 (`s.notListed`、`New` が作る) だけ。どれにも当たらない名前は今のまま SDK の `unknown tool`。
+- `--tool-prefix` のとき: `publicNames` は `publicTools` (登録したすべて) で名前を引くので、外した道具の見える名前も中の名前に戻って `refuseNotListed` に届く。文の道具名は `ToolPrefix.Text` を通して見える名前にする (`publicNames` が道具のエラーの文を替える今の動きのまま)。
+
+文 (`tToolNotListed`、`internal/mcpserver/text.go`。asagao の文の「asagao」を「yugao」に替えただけ):
+
+```
+get_status はこのサーバーにありません (組 "watch" を出していません)。何もしていません。必要なら、yugao mcp --tools (か config.toml の [mcp] tools) に "watch" を足してサーバーを起動し直すよう、利用者に頼んでください。設定を自分で変えないでください。
+
+get_status is not on this server: its group "watch" is not enabled. Nothing was done. If the user needs it, ask the user to add "watch" to yugao mcp --tools (or [mcp] tools in config.toml) and restart the server; do not change the settings yourself.
+```
+
+- yugao の道具のエラーには、asagao の `RefusalCode` (`tool_not_listed`) のような機械向けの欄が無い (今のどの道具のエラーも文だけ)。そのため文だけで返し、欄は足さない (design-asagao.md)。
+
+### 3.2 消した道具
+
+`retiredTools` (`internal/mcpserver/listed.go`、中の名前 → 代わりの案内の組) に `open_approval_page` を置く。
+
+- 呼ばれたら、`refuseNotListed` が同じ口で道具のエラーを返す: 「open_approval_page は open_in_tui にまとめました。web: true と target (<owner/name>:<change>) で呼んでください。」/ "open_approval_page was merged into open_in_tui: call it with web: true and target (<owner/name>:<change>)."
+- `--tool-prefix` のとき: `publicNames` は登録していない名前を先に断るので、`retiredTools` の名前も中の名前に戻して通す (`yugao_open_approval_page` も案内に届く。asagao と同じ)。
+- `--tools` に書かれたら 2.4 の文で起動しない。
+- `names()` (登録する名前。`TestNamesAreRegistered` が登録と等しいことを確かめる) は変えない。接頭辞の重なりの確かめ (`ParseToolPrefix`) と、文の道具名を替える `textNames` には、`names()` に `retiredTools` を足した並び (`allNames()`、新) を使う (接頭辞を付けた名前が消した名前と重なるのを防ぎ、案内の文の `open_approval_page` にも接頭辞が付く)。
+
+### 3.3 持つもの
+
+出していない道具のための入力の検査・ハンドラ・ポート (`Server.Status` など) はそのまま持つ (登録はするため)。
 
 ## 4. 実装の形
 
-- `internal/mcpserver/groups.go` (新): `toolGroups` (組の名前 → 道具の名前の並び)、`DefaultGroups`、`ToolGroups` (選んだ組の集まり。**ゼロの値はすべての組**)、`ParseToolGroups`、`(ToolGroups) Has(tool string) bool`、`(ToolGroups) Names() []string` (起動の 1 行のため)、`GroupOf(tool string) (string, bool)`。
-- `Server.Tools ToolGroups` (新)。ゼロの値をすべての組にするのは、今のテストの `&Server{…}` が 29 個を前提に書かれていて、そのまま通すため。既定に絞るのは `cmd/yugao` だけで、本番の入り口は必ず `ParseToolGroups` の値を渡す (`prepareMCP`)。既定の 26 個になることは `cmd/yugao` のテストで確かめる。
-- `addTool` の頭で `if !s.Tools.Has(t.Name) && t.Name != "list_repos" { return }`。`addOpenPage`・`addEvents`・`addOpenInTUI` も `addTool` を通るので、ここ 1 か所で済む。
+- `internal/mcpserver/groups.go` (新): `toolGroups` (組の名前 → 道具の名前の並び)、`groupOrder`、`DefaultGroups`、`ToolSet` (出す道具の集まり)、`ParseToolSet`、`AllTools() *ToolSet`、`(*ToolSet) Has(tool string) bool` (**nil はすべて**)、`(*ToolSet) Names() []string` (起動の 1 行のため)、`GroupOf(tool string) (string, bool)`。
+- `internal/mcpserver/listed.go` (新): `refuseNotListed`、`retiredTools`、`tToolNotListed` などの文は `text.go`。
+- `Server.Tools *ToolSet` (新)。nil をすべてにするのは、今のテストの `&Server{…}` が 29 個を前提に書かれていて、そのまま通すため (asagao と同じ)。既定に絞るのは `cmd/yugao` だけで、本番の入り口は必ず `ParseToolSet` の値を渡す (`prepareMCP`)。既定の 26 個になることは `cmd/yugao` のテストで確かめる。
+- `New`: `publicTools` と同じく、middleware を足す前に `s.notListed` の map を作り (`refuseNotListed` はその map を足すときに写し取る)、`addTools` の後で埋めて `srv.RemoveTools`。別の `New` は別の map を作るので、前の server の middleware は変わらない。middleware の順は `safeErrors` → `refuseNotListed` → (`publicNames`)。
 - `internal/settings/settings.go` の `MCPConfig` に `Tools []string \`toml:"tools"\``。キーがあるかは `nil` かどうかで見る (`tools = []` は空の並びで、2.4 で断る)。
-- `cmd/yugao/mcp.go`: `--tools` (`StringSlice`)、`mcpToolGroups(cmd, flag, cfg) (mcpserver.ToolGroups, error)` で 2.2 の順に決めて `prepareMCP` に渡す。設定は `config.Load(e)` を 1 回読む (`openMCP` と同じ読み方)。
+- `cmd/yugao/mcp.go`: `--tools` (`StringArray`)、`mcpToolSet(cmd, flag, cfg, prefix) (*mcpserver.ToolSet, error)` で 2.2 の順に決めて `prepareMCP` に渡す。設定は `config.Load(e)` を 1 回読む (`openMCP` と同じ読み方)。
 
 ## 5. instructions の切り分け
 
@@ -182,7 +223,7 @@ yugao mcp: tools: core, review, approval, request, conversation, watch (27)
 ## 6. parity の表と既存の決まり
 
 - 「TUI・CLI・MCP でできることをそろえる」の決まりは、`--tools all` で守る。既定を絞っても、どの道具も設定で出せる。
-- `cmd/yugao/parity_test.go` の `mcpTools` は `&mcpserver.Server{Repos: reposOn{}}` で作る。ゼロの値がすべての組なので変えなくてよいが、意味が分かるよう `Tools: mcpserver.AllGroups()` を明示する。表の MCP の欄は「`all` で出る道具」と照らすとコメントに書く。
+- `cmd/yugao/parity_test.go` の `mcpTools` は `&mcpserver.Server{Repos: reposOn{}}` で作る。nil がすべてなので変えなくてよいが、意味が分かるよう `Tools: mcpserver.AllTools()` を明示する。表の MCP の欄は「`all` で出る道具」と照らすとコメントに書く。
 - `open_approval_page` の行 (`web open`) は MCP の欄を空にし、`why` に「MCP: `open_in_tui` の `web: true` (`tui open` の行)」と書く (`openspec list` の行と同じ書き方)。
 - 新しいテスト `TestDefaultTools` (`cmd/yugao`): フラグも設定も無いときの `prepareMCP` の server が 26 個 (`repos` あり) / 25 個 (なし) を出し、それが 1.1 の「出す」の組と同じ。
 
@@ -190,39 +231,25 @@ yugao mcp: tools: core, review, approval, request, conversation, watch (27)
 
 | 組み合わせ | 動き |
 |---|---|
-| `--tool-prefix yugao_ --tools default,watch` | 出す道具を決めてから接頭辞を付ける。`--tools` には付けない名前 (組の名前) を書く。`yugao_list_events` が出る |
-| `--tool-prefix` + 出していない道具 | `yugao_get_openspec` も `get_openspec` も `unknown tool "<来た名前>"` |
-| `ParseToolPrefix` の重なりの確かめ | 今までどおり、出す組に関係なくすべての道具の名前 (`names()`) で確かめる。組で道具を減らしても、断る接頭辞は変わらない (起動の設定で可否が変わらないように) |
+| `--tool-prefix yugao_ --tools default,watch,get_openspec` | 出す道具を決めてから接頭辞を付ける。`--tools` には付けない名前を書く (付けた名前は 2.4 で起動しない)。`yugao_list_events` が出る |
+| `--tool-prefix` + 出していない道具 | `yugao_get_openspec` は 3.1 の道具のエラー (文の道具名は `yugao_get_openspec`)。付けない `get_openspec` は今のまま `publicNames` の `unknown tool` |
+| `--tool-prefix` + 消した道具 | `yugao_open_approval_page` は 3.2 の案内 |
+| `ParseToolPrefix` の重なりの確かめ | 今までどおり、出す組に関係なくすべての道具の名前と `retiredTools` の名前 (`allNames()`) で確かめる。組で道具を減らしても、断る接頭辞は変わらない (起動の設定で可否が変わらないように) |
 | `[mcp] repos` あり | 出している道具だけに `repo` が付く。`list_repos` はどの組でも出す (1.2)。`tReposNote` はいつも足す |
 | リポジトリの外で起動 | 今と同じ。`get_status` (watch) を出していなければ、外で `repo` なしで読める道具は `list_repos` だけになる |
 | 入力の golden (`testdata/repos_off.golden.json`・`names_off.golden.json`) | `all` で作る (今と同じ中身。`open_approval_page` の分と `open_in_tui` の `web` だけが変わる) |
 
 ## 8. asagao とそろえる点
 
-asagao の設計 (asagao #314) はまだ openspec に無い (2026-12-21 に asagao の `.worktrees/mcp-tool-groups` と `openspec/changes/` を見た)。#314 の本文から読めるもの (`asagao mcp --tools core,time`・`[mcp] tools = ["core", "time"]`・`all` で今と同じ・断るときは知らない道具として返す) には合わせた。次の点は、asagao の設計ができたら突き合わせ、違えば片方を直す:
-
-| 項目 | yugao の案 | asagao #314 に書いてあること |
-|---|---|---|
-| フラグ名 | `--tools` (カンマ・何度でも) | `--tools core,time` |
-| 設定のキー | `[mcp] tools` (文字列の並び) | `[mcp] tools = ["core", "time"]` |
-| すべて | `all` | `all` で今と同じ |
-| 既定に足す書き方 | `default` | 書いてない (asagao の既定は core だけなので `core,time` で足りるが、名前はそろえたい) |
-| フラグと設定の両方 | フラグだけ (D1) | 書いてない |
-| 知らない組・道具の名前・空 | 起動しない (D3)。英語の文は 2.4 | 書いてない (`--allow-write` の誤りは起動しない) |
-| 出していない道具を呼ぶ | `unknown tool "<来た名前>"` (-32602) | 「知らない道具として返す」 |
-| 起動の 1 行 | 既定と違うときだけ `tools: …` | 書いてない |
-| `--tool-prefix` との関係 | 組は接頭辞なし、重なりの確かめはすべての名前で | 書いてない |
-| instructions を組で変えるか | 変える (D6) | 書いてない |
-| outputSchema | design-text.md 3 章 (asagao は #239 で出していない) | — |
-
-asagao に固有で、yugao にないもの: `--read-only`・`--allow-write`・`--pull-only`・承認必須で隠す道具との重なり (asagao は「組で出して、そのうえで隠す」順になるはず)。
+design-asagao.md に書く (asagao の今の設計と突き合わせた表と、そろえられなかった点)。
 
 ## 9. テスト
 
-1. 組の表: どの道具もちょうど 1 つの組に入る。表に無い道具を登録すると失敗する。既定は 26 / 25。
-2. `ParseToolGroups`: `core,review`・`default,watch`・`all`・重なり・空白の前後。知らない名前・道具の名前 (接頭辞つきも)・空・33 個以上は 2.4 の文で断る。
-3. 出していない道具: `--tools core` で `get_status` を呼ぶと `unknown tool "get_status"`、store に何も書かず、書き込みの回数が減らない。`--tool-prefix zz_` でも同じ。
-4. `cmd/yugao`: フラグが設定より勝つ・設定だけ・どちらも無い。設定の誤りは `.git/yugao` を作る前に終わる。
-5. instructions: 既定の組で `list_events` の段落が無く、`all` で有る (5.2 の名前の検査は段 3 で入れる)。
+1. 組の表: どの道具もちょうど 1 つの組に入る。表に無い道具を登録すると失敗する。組の名前と道具の名前が重ならない。既定は 26 / 25。
+2. `ParseToolSet`: `core,review`・`default,watch`・`default,get_status` (組と道具の和)・`all`・重なり・`,` とくり返し・空白の前後。知らない名前・接頭辞つきの名前・`open_approval_page`・空・33 個以上は 2.4 の文で断る。
+3. 出していない道具: `--tools core` で `get_status` を呼ぶと `IsError: true` で 3.1 の文 (組 `watch`)、ハンドラが呼ばれず、store に何も書かず、書き込みの回数が減らない。`tools/list` に無い。`--tool-prefix zz_` で `zz_get_status` を呼ぶと、文の道具名が `zz_get_status`。
+4. 消した道具: `open_approval_page` (と `zz_open_approval_page`) を呼ぶと 3.2 の案内で、何も開かない。
+5. `cmd/yugao`: フラグが設定より勝つ・設定だけ・どちらも無い。設定の誤りは `.git/yugao` を作る前に終わる。
+6. instructions: 既定の組で `list_events` の段落が無く、`all` で有る (5.2 の名前の検査は段 3 で入れる)。
 7. `config.toml` を読めない (`tools = "all"`) と、既定の組で起動して標準エラーに D12 の 1 行が出る。
-6. parity: `TestParityTable` が通る (`all` で照らす)。
+8. parity: `TestParityTable` が通る (`all` で照らす)。

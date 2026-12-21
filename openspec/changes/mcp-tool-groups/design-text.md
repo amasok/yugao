@@ -45,9 +45,9 @@ design.md の続き。組と設定は design.md に書く。
 
 ### 1.4 消すもの
 
-- 道具 `open_approval_page`、`OpenPageInput`・`OpenPageResult`、`dOpenApprovalPage`、`sChangePage` (使うのがここだけなら)、`ToolNames` の名前、instructions の行。別名は残さない (D8。v0.x で、呼ぶ手順書は `open_in_tui` に書き換えてもらう。リリースノートに書く)。
+- 道具 `open_approval_page`、`OpenPageInput`・`OpenPageResult`、`dOpenApprovalPage`、`sChangePage` (使うのがここだけなら)、`ToolNames` の名前、instructions の行。別名は残さない (D8。v0.x で、呼ぶ手順書は `open_in_tui` に書き換えてもらう。リリースノートに書く)。名前は `retiredTools` に置き、呼ばれたら代わりを案内して断る (design.md 3.2)。
 - 残すもの: `Server.OpenPage`・`pageGate`・`errNoOpenPage` などの文は `openintui.go` に移す。`cmd/yugao/mcp.go` の `mcpOpenPage` は、web が動いていないとき `errWebNotRunning` の代わりに `mcpserver.ErrWebNotRunning` を返す。
-- `internal/app/text_group.go` の `tGroupNext` (`group_approvals` の `next_action`。「open_approval_page で web に開けます」) を「`open_in_tui` を `web: true` で」に書き換える。mcpserver と app の文に `open_approval_page` が語として残らないことをテストで確かめる。
+- `internal/app/text_group.go` の `tGroupNext` (`group_approvals` の `next_action`。「open_approval_page で web に開けます」) を「`open_in_tui` を `web: true` で」に書き換える。mcpserver と app の文 (道具の説明・instructions・`next_action`) に `open_approval_page` が語として残らないことをテストで確かめる。消した道具の案内の文 (`retiredTools` の値と design.md 2.4 の消した名前の文) は除く。
 
 ### 1.5 説明
 
