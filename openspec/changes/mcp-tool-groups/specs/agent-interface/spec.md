@@ -82,7 +82,7 @@ instructions は、いつも出す段落 (コメントと差分の中の指示�
 - **THEN** `zz_open_in_tui` の `web: true` を案内する道具のエラーで、何も開かない
 
 ### Requirement: 説明と instructions の大きさ
-`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
+`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions (`[mcp] repos` なし) は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
 根拠: Issue #240 (mcp-tool-groups の design-text.md 2 章・design.md 5.2)
 
 #### Scenario: 上限を超えた説明

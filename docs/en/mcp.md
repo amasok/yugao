@@ -259,19 +259,19 @@ The descriptions of these two tools are kept short; what the result fields mean 
 - `totals.needs_you` is how many things the user is to open and approve (or the like) in the TUI.
 - `repos[].threads` counts the threads of the changes and of other people's pull requests under review in the repositories read, by state as the user sees them (`{new, unreplied, waiting, fixed, resolved, others}`). One thread may be in several. A repository with too many threads to count has no `threads` (not 0).
 - `repos[].summary` has the counts of the TUI's cross-repository screen (where a repository is chosen): `state`; your changes by mark (`failed`, `held`, `sending`, `user`, `agent`, `pr_closed`); not answered yet (`awaiting`); on other people's pull requests, your turn (`theirs_user`), answered (`answered`) and new push (`new_push`). Requests (`asks`, `asks_you`) and your own pull requests (`mine`) are there only when read with `reviews: true`, planned pull requests (`planned`) only when read with `planned: true`; counts not read have no key.
-- `attention` groups what to do, most urgent first: `act`, `you`, `later`, `state`, `nothing`.
-- With `author`, `filter: {repo, author, before}` is added: the counts of `totals` and `reviews` are after the filter, and `filter.before` is the `reviews` counts before it (`{direct, team, none, mine}`). `attention` and `summary` are counted after the filter too. Use `@me` for your own rows (your login matches `@me` only when `reviews` could be read).
+- `repos[].summary.attention` groups what to do, most urgent first: `act`, `you`, `later`, `state`, `nothing`.
+- With `author`, `filter: {repo, author, before}` is added: the counts of `totals` and `reviews` are after the filter, and `filter.before` is the `reviews` counts before it (`{direct, team, none, mine}`). `repos[].summary` (with `attention`) is counted after the filter too. Use `@me` for your own rows (your login matches `@me` only when `reviews` could be read).
 - Pull request bodies and comments are not shown.
 
 `list_events`:
 
 - Each of `events` has the shape of one line of `yugao events --jsonl` (`{v, cursor, at, kind, repo, change, number, approval, reason, request, request_kind, count, by, refs, summary}`; fields not there are left out).
-- `kind` is `thread_handed` (the user handed over a thread), `approval_queued` (something began waiting for approval), `approval_sent` (sent), `approval_rejected` (discarded), `approval_failed` (could not be sent) or `agent_request` (the user asked an agent). `gap` means events were lost (the store was made again, or old ones were removed): read `get_status` again.
+- The `kind` of a store line is `thread_handed` (the user handed over a thread), `approval_queued` (something began waiting for approval), `approval_sent` (sent), `approval_rejected` (discarded), `approval_failed` (could not be sent) or `agent_request` (the user asked an agent). `gap` means events were lost (the store was made again, or old ones were removed): read `get_status` again. For the kinds and fields of GitHub's lines (`reviews: true`), see the `list_events` row of the table above.
 - The scope is this server's repository (with `[mcp] repos`, `repo`; left out, the server's repository, or outside a repository every one allowed).
 
 ## Result shape and size (no outputSchema)
 
-`tools/list` does not show the tools' output schemas (`outputSchema`). Earlier versions did, but they were about half of the `tools/list` response (some 70,000 characters) and no client read them, so they were dropped (#240). Tool results are returned as before, as both `structuredContent` (JSON) and the same JSON as text. For the shape of a result, see this document and the CLI's `--json`, which prints the same shape ([cli.md](cli.md)). A client or script that checks results against `outputSchema` can no longer do so.
+`tools/list` does not show the tools' output schemas (`outputSchema`). Earlier versions did, but they were about half of the `tools/list` response (some 70,000 characters) and many clients do not put them in the model's context either, so they were dropped (#240). Tool results are returned as before, as both `structuredContent` (JSON) and the same JSON as text. For the shape of a result, see this document and the CLI's `--json`, which prints the same shape ([cli.md](cli.md)). A client or script that checks results against `outputSchema` can no longer do so.
 
 ## Limits
 
