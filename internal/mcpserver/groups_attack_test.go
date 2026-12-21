@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// Attack tests of the groups (Issue #240 stage 1; openspec/changes/mcp-tool-groups
+// Attack tests of the groups (Issue #240 stage 1; openspec/changes/archive/2026-12-21-mcp-tool-groups
 // design.md 2・3・7 章).
 
 func mustJSON(t *testing.T, v any) []byte {

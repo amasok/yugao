@@ -21,7 +21,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// open_in_tui with web: true (openspec/changes/mcp-tool-groups design-text.md 1 章,
+// open_in_tui with web: true (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1 章,
 // formerly open_approval_page): it asks the web to open a screen's web_path of the
 // server's repository (the socket's open only), answers as open_in_tui does with via:
 // "web" and nothing of the URL, once a minute, only for a change waiting.

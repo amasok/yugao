@@ -38,7 +38,7 @@ import (
 
 // The server's instructions (openspec/changes/archive/2026-12-20-i18n/design.md 4.2), in
 // the language the server was started in, in paragraphs: tInstrCommon always, and the
-// paragraph of each group listed, in the groups' order (openspec/changes/mcp-tool-groups
+// paragraph of each group listed, in the groups' order (openspec/changes/archive/2026-12-21-mcp-tool-groups
 // design.md 5 章; request, conversation and openspec have none).
 var (
 	tInstrCommon = i18n.New(`yugao はローカルのレビューです。GitHub には何も届きません。
@@ -156,7 +156,7 @@ type Server struct {
 	// wait for approval when the call gives none. "" is none. Never list_approvals' filter.
 	Lane review.Lane
 	// Tools are the tools listed (`yugao mcp --tools`, else [mcp] tools;
-	// openspec/changes/mcp-tool-groups design.md 2 章): the others are registered, taken
+	// openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2 章): the others are registered, taken
 	// out of tools/list and refused when called (listed.go). nil is every tool, as before;
 	// cmd/yugao always gives the set ParseToolSet made. list_repos is listed whatever it
 	// says (design.md 1.2).
@@ -493,7 +493,7 @@ type inputSchemaFixer interface {
 // addTool adds a tool whose result is Out. The result is written by the server itself:
 // through termsafe.JSON, compact, at most maxOutput bytes, as both the structured content
 // and its text. A write tool takes one of the hour's writes first. tools/list shows no
-// output schema (openspec/changes/mcp-tool-groups design-text.md 3.1): the result's shape
+// output schema (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 3.1): the result's shape
 // is in docs/mcp.md and the CLI's --json.
 func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h handler[In, Out]) {
 	t.OutputSchema = nil

@@ -9,7 +9,7 @@ import (
 )
 
 // group_approvals' next_action names open_in_tui's web: true, not the retired
-// open_approval_page (openspec/changes/mcp-tool-groups design-text.md 1.4).
+// open_approval_page (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1.4).
 func TestGroupNextNamesOpenInTUI(t *testing.T) {
 	t.Parallel()
 	word := regexp.MustCompile(`\bopen_approval_page\b`)

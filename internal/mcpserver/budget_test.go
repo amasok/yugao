@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The sizes of the texts a client reads (openspec/changes/mcp-tool-groups design-text.md
+// The sizes of the texts a client reads (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md
 // 2.1), in runes, in both languages, with and without [mcp] repos, as tools/list and
 // initialize give them.
 func TestTextBudget(t *testing.T) {

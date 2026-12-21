@@ -35,7 +35,7 @@ type OpenInTUIInput struct {
 	Lane          string `json:"lane,omitempty" jsonschema:"tui_lane"`
 	ToPID         int    `json:"to_pid,omitempty" jsonschema:"to_pid"`
 	// Web opens target's approval screen in the user's browser through the running
-	// cross-repo `yugao web` instead (openspec/changes/mcp-tool-groups design-text.md 1 章).
+	// cross-repo `yugao web` instead (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1 章).
 	Web bool `json:"web,omitempty" jsonschema:"web"`
 }
 

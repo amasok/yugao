@@ -38,7 +38,7 @@ var (
 		"yugao mcp: tool names are %[1]s<tool> (e.g. %[1]sstart_review). Rewrite the permission rules (allow, deny, ask) and the hooks' matchers for them.")
 )
 
-// The texts of the groups (openspec/changes/mcp-tool-groups design.md 2.4・2.7・3.1).
+// The texts of the groups (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2.4・2.7・3.1).
 // The names quoted are put through termsafe first; a tool's or a group's name is one
 // yugao knows.
 var (

@@ -10,7 +10,7 @@ import (
 )
 
 // tools/list shows no output schema for any tool, in any language, with or without a
-// prefix and [mcp] repos (openspec/changes/mcp-tool-groups design-text.md 3.1).
+// prefix and [mcp] repos (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 3.1).
 func TestToolsListHasNoOutputSchema(t *testing.T) {
 	t.Parallel()
 	prefix, err := ParseToolPrefix("zz_")

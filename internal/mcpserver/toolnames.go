@@ -36,7 +36,7 @@ func names() []string {
 	return append(ToolNamesFor(true), PromptNames...)
 }
 
-// allNames are names and the retired tools' (openspec/changes/mcp-tool-groups design.md
+// allNames are names and the retired tools' (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md
 // 3.2): what a prefix may not collide with, and what Text puts the prefix on.
 func allNames() []string {
 	return append(names(), retiredNames()...)
