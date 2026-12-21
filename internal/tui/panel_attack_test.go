@@ -456,7 +456,7 @@ func TestTabsAttackBarWidths(t *testing.T) {
 // Checked with colours and with NO_COLOR, for the review's line of keys and the cross view's.
 func TestKeysAttackLineFits(t *testing.T) {
 	defer useColors(Colors{})
-	keys := "j/k 行  V 範囲  enter 開く  ? ヘルプ  F 外す  s 並び  ctrl+d/ctrl+u ページ  verylongkeynamewithoutspaces… a 日本語の長い説明がずっと続く  q"
+	keys := "j/k 行  V 範囲  enter 開く  F 外す  s 並び  ctrl+d/ctrl+u ページ  verylongkeynamewithoutspaces… a 日本語の長い説明がずっと続く  q"
 	for _, colors := range []Colors{{}, {Light: true}, {NoColor: true}} {
 		useColors(colors)
 		for _, ascii := range []bool{false, true} {
