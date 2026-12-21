@@ -24,8 +24,14 @@ var (
 	TextOff             = i18n.New("動いている yugao tui は外から開くのを断っています ([ui] remote_open = false)",
 		"the running yugao tui take no places from outside ([ui] remote_open = false)")
 	TextLaneAndTo = i18n.New("--lane と --to は一緒に使えません", "--lane and --to cannot be used together")
-	TextListArgs  = i18n.New("--list は開く先・--lane・--to・--approval・--approvals と一緒に使えません",
-		"--list cannot be used with a place, --lane, --to, --approval or --approvals")
+	TextListArgs  = i18n.New("--list は開く先・--lane・--to・--approval・--approvals・--tab と一緒に使えません",
+		"--list cannot be used with a place, --lane, --to, --approval, --approvals or --tab")
+	// --tab (agent-watch design-status.md 12 章).
+	TextBadTab  = i18n.New("--tab は agent だけです", "--tab takes agent only")
+	TextTabWith = i18n.New("--tab は開く先とだけ使えます (--approval・--approvals・--approvals-lane とは使えません)",
+		"--tab goes with a place to open only (not with --approval, --approvals or --approvals-lane)")
+	TextOldTUI = i18n.New("yugao tui (%s) は --tab を知りません (古い版)。yugao tui を始め直してください",
+		"yugao tui (%s) does not know --tab (an older version): start yugao tui again")
 	TextNoTarget = i18n.New("開く先を 1 つ渡してください (<owner/name>:<変更>・<owner/name>#<番号>・--approvals)",
 		"give one place to open (<owner/name>:<change>, <owner/name>#<number>, --approvals)")
 	TextApprovalsAndTarget = i18n.New("--approvals・--approvals-lane は開く先・--approval と一緒に使えません",

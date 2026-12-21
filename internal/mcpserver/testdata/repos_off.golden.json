@@ -428,6 +428,10 @@
             "description": "yugao tui --lane でレーンを付けた TUI に渡す (ほかの TUI にはつながない)。利用者に言われたときだけ渡す。to_pid と一緒には使えない",
             "type": "string"
           },
+          "tab": {
+            "description": "agent: target の変更を TUI の agent タブで開く (値は agent だけ)。target とだけ使える (approval・approvals・web とは使えない)",
+            "type": "string"
+          },
           "target": {
             "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで。approvals とどちらか 1 つ",
             "type": "string"

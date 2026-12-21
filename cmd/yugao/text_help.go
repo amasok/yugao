@@ -145,16 +145,19 @@ TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。
 それ、なければ場所のリポジトリで始めたもののうち最後に使ったもの、なければ最後に使った
 もの。--lane は TUI を選び、--approvals-lane はその 4 の欄を絞ります: 同じではありません。
 --approval は変更の確認の画面を開きます (yugao tui --approvals とも、ここの --approvals
-とも違う)。--list は動いている TUI を一覧にし、何も渡しません。
+とも違う)。--tab agent は場所の変更を agent タブで開きます (--approval・--approvals とは
+使えない。--tab を知らない古い TUI は断り、detail は old_tui)。--list は動いている TUI を
+一覧にし、何も渡しません。
 
 標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (MCP の
 open_in_tui と同じ): v、delivered、state、reason、detail、pid、lane、scope、chosen_by、
 candidates、tui。
 
 終了コード: 0 開いた・渡した (取っておかれた、並んだ)。2 TUI が断った (切ってある、多すぎる、
-指すものが悪い、ほかのリポジトリ、登録されていない)、レーンの TUI が答えない、形の誤り
-(300 バイトを超える場所、レーンも)、--lane と --to を一緒に、--approvals (--approvals-lane)
-と場所か --approval を一緒に。3 TUI が動いていない (レーンの、または --to の。Windows でも)。
+指すものが悪い、ほかのリポジトリ、登録されていない、--tab を知らない)、レーンの TUI が答えない、
+形の誤り (300 バイトを超える場所、レーンも)、--lane と --to を一緒に、--approvals
+(--approvals-lane) と場所か --approval を一緒に、--tab に agent 以外か、--approval・
+--approvals を一緒に。3 TUI が動いていない (レーンの、または --to の。Windows でも)。
 1 そのほか (形の違う答え、5 秒たっても答えがない)。`,
 		`Give a running yugao tui a place to open, through its socket: <owner/name>:<change> or
 <owner/name>#<number> of a registered repository, or --approvals (the dashboard's
@@ -168,23 +171,26 @@ else among the TUIs with no lane that did not start in another repository (any, 
 --approvals), the only one, else the last used of those started in the place's
 repository, else the last used. --lane chooses the TUI, --approvals-lane narrows its
 section 4: they are not the same. --approval opens the change's confirmation screen (not
-the same as yugao tui --approvals, nor --approvals here). --list lists the running TUIs
-and gives nothing.
+the same as yugao tui --approvals, nor --approvals here). --tab agent opens the place's
+change on its agent tab (not with --approval or --approvals; a TUI too old to know --tab
+refuses, detail old_tui). --list lists the running TUIs and gives nothing.
 
 One line goes to the standard error; with --json one line of JSON to the standard
 output (the same as MCP's open_in_tui): v, delivered, state, reason, detail, pid, lane,
 scope, chosen_by, candidates, tui.
 
 Exit codes: 0 opened or given (held, queued); 2 refused by the TUI (off, too many, bad
-target, other repo, not registered), the TUI of the lane not answering, a wrong form (a
-place over 300 bytes, a lane too), --lane with --to, or --approvals (--approvals-lane)
-with a place or --approval; 3 no TUI runs (of the lane, or of --to; also on Windows); 1
+target, other repo, not registered, not knowing --tab), the TUI of the lane not
+answering, a wrong form (a place over 300 bytes, a lane too), --lane with --to,
+--approvals (--approvals-lane) with a place or --approval, or --tab other than agent or
+with --approval or --approvals; 3 no TUI runs (of the lane, or of --to; also on Windows); 1
 otherwise (an answer of a wrong form, no answer in 5 seconds).`)
 	hTUIOpenTo            = i18n.New("この pid の TUI か、親がこの pid の TUI", "the TUI of this pid, or whose parent is this pid")
 	hTUIOpenApproval      = i18n.New("変更の確認の画面を開く", "open the change's confirmation screen")
 	hTUIOpenApprovals     = i18n.New("ダッシュボードの 4 の欄 (承認) を開く (場所なし)", "open the dashboard's section 4, the approvals (no place)")
 	hTUIOpenApprovalsLane = i18n.New("--approvals と一緒に (これだけでもその意味になる): 4 の欄を lane:<lane> に絞る",
 		"with --approvals (alone, it means it too): narrow section 4 to lane:<lane>")
+	hTUIOpenTab  = i18n.New("開く先の変更を開くタブ (agent だけ)", "the tab to open the place's change on (agent only)")
 	hTUIOpenJSON = i18n.New("標準出力に JSON を 1 行出す", "one line of JSON on the standard output")
 	hTUIOpenList = i18n.New("動いている TUI を一覧にする (何も渡さない)", "list the running TUIs, give nothing")
 

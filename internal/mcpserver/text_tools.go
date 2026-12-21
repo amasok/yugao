@@ -215,11 +215,13 @@ var (
 		"approvals: true なら変更の代わりに 4 承認待ちを、approvals_lane (省くと起動のレーン) で絞って開く。store に書かず、書き込みに数えない。"+
 		"答えは yugao tui open --json と同じ形: 届けば delivered: true・state (held など)、届かなければ delivered: false と reason (not_running・not_answering・refused) と detail。"+
 		"届かなくてもエラーにはしない。TUI が動いていなければ、利用者に yugao tui を起動してもらう。"+
-		"web: true なら、TUI の代わりに、動いている yugao web が target (承認を待っている <owner/name>:<change>) の承認の画面を利用者のブラウザで開く。1 分に 1 回まで。動いていなければ delivered: false。承認はできない。",
+		"web: true なら、TUI の代わりに、動いている yugao web が target (承認を待っている <owner/name>:<change>) の承認の画面を利用者のブラウザで開く。1 分に 1 回まで。動いていなければ delivered: false。承認はできない。"+
+		"tab: agent なら target を agent タブで開く (approval・approvals・web とは使えない)。",
 		"Tell the user's yugao tui a place to open. The screen moves only when the user presses ctrl+o. It cannot approve. "+
 			"Only a change or pull request of this repository (another owner/name in target: reason: refused, detail: not_allowed). "+
 			"With approvals: true, section 4 (the approvals) is opened instead of a change, filtered by approvals_lane (left out, the server's lane). Nothing is written to the store and no write is counted. "+
 			"The answer has the shape of yugao tui open --json: delivered, delivered: true and state (held and so on); not delivered, delivered: false with reason (not_running, not_answering, refused) and detail. "+
 			"Not delivered is no error. If no TUI is running, ask the user to start yugao tui. "+
-			"With web: true, the running yugao web opens the approval screen of target (<owner/name>:<change> waiting for approval) in the user's browser instead; at most once a minute; not running: delivered: false. It cannot approve.")
+			"With web: true, the running yugao web opens the approval screen of target (<owner/name>:<change> waiting for approval) in the user's browser instead; at most once a minute; not running: delivered: false. It cannot approve. "+
+			"tab: agent opens target on the agent tab (not with approval, approvals or web).")
 )

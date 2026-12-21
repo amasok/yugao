@@ -34,6 +34,9 @@ type OpenInTUIInput struct {
 	ApprovalsLane string `json:"approvals_lane,omitempty" jsonschema:"approvals_lane"`
 	Lane          string `json:"lane,omitempty" jsonschema:"tui_lane"`
 	ToPID         int    `json:"to_pid,omitempty" jsonschema:"to_pid"`
+	// Tab opens target on that tab of the TUI (agent only: agent-watch design-status.md
+	// 12 章); not with approval, approvals nor web.
+	Tab string `json:"tab,omitempty" jsonschema:"tui_tab"`
 	// Web opens target's approval screen in the user's browser through the running
 	// cross-repo `yugao web` instead (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1 章).
 	Web bool `json:"web,omitempty" jsonschema:"web"`
@@ -44,6 +47,9 @@ type OpenInTUIInput struct {
 // user's browser by the running cross-repo `yugao web` itself, through its socket. The
 // server never gets the URL or its token; the agent cannot approve (the user's Touch ID
 // is needed). It does not start a web, and is not counted as a write.
+
+// tabAgent is the one tab open_in_tui's tab takes (tuiopen.TabAgent).
+const tabAgent = "agent"
 
 // OpenPageGap is the least time between two pages opened by one server.
 const OpenPageGap = time.Minute
@@ -86,8 +92,10 @@ type TUIOpenRequest struct {
 	Approval      bool
 	Approvals     bool
 	ApprovalsLane string
-	Lane          string
-	ToPID         int
+	// Tab is the tab target is opened on ("" its overview, or agent).
+	Tab   string
+	Lane  string
+	ToPID int
 	// From is mcp:<the client's name>.
 	From string
 }
@@ -103,7 +111,10 @@ var (
 	tOpenLaneOnlyWith = i18n.New("approvals_lane は approvals とだけ使えます", "approvals_lane goes with approvals only")
 	tOpenBadApprLane  = i18n.New("approvals_lane は英数字で始まり、英数字と - _ . の 64 字までです",
 		"approvals_lane is a letter or digit first, then letters, digits and - _ . up to 64")
-	tOpenWebWith   = i18n.New("web は target・repo とだけ使えます", "web goes with target and repo only")
+	tOpenWebWith = i18n.New("web は target・repo とだけ使えます", "web goes with target and repo only")
+	tOpenBadTab  = i18n.New("tab は agent だけです", "tab takes agent only")
+	tOpenTabWith = i18n.New("tab は target とだけ使えます (approval・approvals とは使えません)",
+		"tab goes with target only (not with approval or approvals)")
 	tOpenWebTarget = i18n.New("web: true の target は <owner/name>:<change> です",
 		"web: true takes a target of <owner/name>:<change>")
 	tOpenPageSoon = i18n.New("承認の画面を開くのは 1 分に 1 回までです。少し待ってください",
@@ -145,6 +156,10 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 		return readmodel.TUIOpened{}, i18n.Errorf(tOpenLaneOnlyWith)
 	case in.ApprovalsLane != "" && !review.ValidLane(in.ApprovalsLane):
 		return readmodel.TUIOpened{}, i18n.Errorf(tOpenBadApprLane)
+	case in.Tab != "" && (in.Approval || in.Approvals):
+		return readmodel.TUIOpened{}, i18n.Errorf(tOpenTabWith)
+	case in.Tab != "" && in.Tab != tabAgent:
+		return readmodel.TUIOpened{}, i18n.Errorf(tOpenBadTab)
 	}
 	from := "mcp:" + strings.TrimPrefix(string(by), "agent:mcp:")
 	if in.Approvals {
@@ -180,8 +195,8 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 	if s.OpenInTUI == nil {
 		return readmodel.TUIOpened{V: 1, Reason: "not_running", Lane: in.Lane}, nil
 	}
-	out, err := s.OpenInTUI(ctx, TUIOpenRequest{Target: in.Target, Approval: in.Approval, Lane: in.Lane, ToPID: in.ToPID,
-		From: from})
+	out, err := s.OpenInTUI(ctx, TUIOpenRequest{Target: in.Target, Approval: in.Approval, Tab: in.Tab, Lane: in.Lane,
+		ToPID: in.ToPID, From: from})
 	return s.narrowOpened(ctx, out, err)
 }
 
@@ -190,7 +205,7 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 // that repo names (its web_path, of the registration's scope), then asks the running web
 // to open it. Not running is an answer, not an error, and gives the minute back.
 func (s *Server) openInWeb(ctx context.Context, in OpenInTUIInput) (readmodel.TUIOpened, error) {
-	if in.Approval || in.Approvals || in.ApprovalsLane != "" || in.Lane != "" || in.ToPID != 0 {
+	if in.Approval || in.Approvals || in.ApprovalsLane != "" || in.Lane != "" || in.ToPID != 0 || in.Tab != "" {
 		return readmodel.TUIOpened{}, i18n.Errorf(tOpenWebWith)
 	}
 	t, err := readmodel.ParseRemoteTarget(in.Target)

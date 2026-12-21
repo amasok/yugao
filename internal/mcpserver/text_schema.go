@@ -175,6 +175,8 @@ var (
 		"Send to the TUI with this pid, or whose parent has it (the shell of a multiplexer's pane). Not with lane")
 	sWeb = i18n.New("true: TUI の代わりに、動いている yugao web が利用者のブラウザで target (<owner/name>:<change>、承認を待っている変更) の承認の画面を開く。target・repo とだけ使える",
 		"true: the running yugao web opens the approval screen of target (<owner/name>:<change>, a change waiting for approval) in the user's browser instead of the TUI. Only with target and repo")
+	sTuiTab = i18n.New("agent: target の変更を TUI の agent タブで開く (値は agent だけ)。target とだけ使える (approval・approvals・web とは使えない)",
+		"agent: open target's change on the TUI's agent tab (agent only). Only with target (not with approval, approvals or web)")
 )
 
 // schemaTexts are the texts by key.
@@ -263,6 +265,7 @@ var schemaTexts = map[string]i18n.Text{
 	"tui_lane":                sTuiLane,
 	"to_pid":                  sToPid,
 	"web":                     sWeb,
+	"tui_tab":                 sTuiTab,
 }
 
 // describeSchema puts the texts of s's descriptions in l: each description is a key of
