@@ -80,7 +80,7 @@ func TestThreadMessagesNotReached(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, ref := range []string{string(drafts.ID), "thr_01J0000000000000000000ZZZZ"} {
+	for _, ref := range []string{string(drafts.ID), "th_01J0000000000000000000ZZZZ"} {
 		if _, err := f.query.ThreadMessages(ctx, pubMCP, f.change, ref, ""); !errors.Is(err, ErrThreadNotFound) {
 			t.Errorf("%s: %v", ref, err)
 		}
@@ -125,7 +125,7 @@ func TestMessagesHideThreadsNotReached(t *testing.T) {
 	if err != nil || len(user.Messages) != 2 || user.Hidden != 0 {
 		t.Errorf("the user reads %v hidden %d %v", ids(user.Messages), user.Hidden, err)
 	}
-	if lt, ok := talkThread(t, f.query, pubUser, f.change, line.ID); ok && lt.Messages != 1 {
+	if lt, ok := talkThread(t, f.query, pubUser, f.change, line.ID); !ok || lt.Messages != 1 {
 		t.Errorf("the user's list_threads messages = %d", lt.Messages)
 	}
 	// A wait from now: the cursor is the last message shown, not the hidden one.

@@ -63,7 +63,7 @@ func (c *commands) agentMessages() *cobra.Command {
 		Example: `  yugao agent messages
   yugao agent messages pr:42 --after msg_01J00000000000000000000000 --json
   yugao agent messages pr:42 --wait 600 --json
-  yugao agent messages --thread thr_01J00000000000000000000000 --wait 600 --json`,
+  yugao agent messages --thread th_01J00000000000000000000000 --wait 600 --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
@@ -135,7 +135,7 @@ func (c *commands) agentSay() *cobra.Command {
 		Use: "say <text> [--change <change>] [--path P --line N | --thread <id>] [--json]",
 		Example: `  yugao agent say "I looked at the four points; the limiter is the one that matters"
   yugao agent say "This fails open" --change pr:42 --path limiter.go --line 30 --json
-  yugao agent say "It fails open when the clock goes back" --thread thr_01J00000000000000000000000`,
+  yugao agent say "It fails open when the clock goes back" --thread th_01J00000000000000000000000`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
