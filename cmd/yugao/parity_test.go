@@ -102,9 +102,10 @@ var parity = []parityRow{
 		why: "MCP: only the user fetches (design-cli.md 1.1)"},
 	{useCase: "ask an agent about a change", cli: "review ask", tui: "A (overview, diff, thread)",
 		why: "MCP: the MCP client is the agent itself; the CLI only prints the text to pass to one"},
-	{useCase: "mark the conversation read and see its unread words and the wait for the agent's answer (#246)",
-		tui: "the agent tab on show (marks it read); ✉N ⏳ on the dashboard's rows, the line under the agent tab's title",
-		why: "CLI, MCP: a mark of what a person read, not the agents' (status --json and get_status leave it out; openspec/changes/agent-watch design-status.md 11.5)"},
+	// Not a row: the unread words and the wait for the agent's answer (#246, ✉N ⏳ and the
+	// agent tab marking it read) are a mark of what a person read, shown in the TUI only.
+	// status --json and get_status leave it out (openspec/changes/agent-watch
+	// design-status.md 11.5), and every row needs the CLI or MCP.
 }
 
 // entryOnly are the commands that are not a use case of the table: they start an entry
