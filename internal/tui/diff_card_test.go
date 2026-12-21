@@ -374,14 +374,18 @@ func TestCardMarkdownDrawn(t *testing.T) {
 func TestCardZIgnoresPRWide(t *testing.T) {
 	t.Parallel()
 	a := lineThread("th_A", "RIGHT", 1, 1, false, userSays("c1", "A の本文"))
+	a.State = "resolved" // folded at first
 	pr := readmodel.Thread{ID: "th_PR", State: "open", Comments: []readmodel.Comment{userSays("c9", "PR 全体")}}
 	m := diffModel([]readmodel.DiffFile{sampleFile()}, a, pr)
-	press(m, "Z") // A open: all fold
 	if s := strings.Join(rowStrings(m), "\n"); strings.Contains(s, "│ A の本文") {
-		t.Fatalf("Z did not fold:\n%s", s)
+		t.Fatalf("a resolved thread is open at first:\n%s", s)
 	}
 	press(m, "Z") // none open here: all open
 	if s := strings.Join(rowStrings(m), "\n"); !strings.Contains(s, "│ A の本文") {
 		t.Fatalf("the PR-wide thread kept Z folding:\n%s", s)
+	}
+	press(m, "Z") // A open: all fold
+	if s := strings.Join(rowStrings(m), "\n"); strings.Contains(s, "│ A の本文") {
+		t.Fatalf("Z did not fold:\n%s", s)
 	}
 }
