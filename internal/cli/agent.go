@@ -25,6 +25,7 @@ var (
 	tProposalWaiting  = i18n.New("受け入れ待ち", "waiting")
 	tProposalAccepted = i18n.New("受け入れ済み", "accepted")
 	tDraftUsers       = i18n.New("ユーザー", "the user's")
+	tMessagesHidden   = i18n.NewN("渡されていないスレッドの発言が %d 件", "%d message on threads not handed over", "%d messages on threads not handed over")
 	tMoreMessages     = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
 	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread show %s で読みます)", "(body left out: read it with yugao thread show %s)")
 	tMessagesTimeout  = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
@@ -54,14 +55,15 @@ func (c *commands) agent() *cobra.Command {
 }
 
 func (c *commands) agentMessages() *cobra.Command {
-	var after string
+	var after, thread string
 	var wait int
 	var asJSON bool
 	cmd := hAgentMessages.set(&cobra.Command{
-		Use: "messages [<change>] [--after <id>] [--wait <seconds>] [--json]",
+		Use: "messages [<change>] [--thread <id>] [--after <id>] [--wait <seconds>] [--json]",
 		Example: `  yugao agent messages
   yugao agent messages pr:42 --after msg_01J00000000000000000000000 --json
-  yugao agent messages pr:42 --wait 600 --json`,
+  yugao agent messages pr:42 --wait 600 --json
+  yugao agent messages --thread th_01J00000000000000000000000 --wait 600 --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
@@ -71,9 +73,9 @@ func (c *commands) agentMessages() *cobra.Command {
 				var res readmodel.Messages
 				var err error
 				if wait > 0 {
-					res, err = s.Query.WaitMessages(cmd.Context(), by, argOr(args), after, time.Duration(wait)*time.Second)
+					res, err = s.Query.WaitThreadMessages(cmd.Context(), by, argOr(args), thread, after, time.Duration(wait)*time.Second)
 				} else {
-					res, err = s.Query.Messages(cmd.Context(), by, argOr(args), after)
+					res, err = s.Query.ThreadMessages(cmd.Context(), by, argOr(args), thread, after)
 				}
 				if err != nil {
 					return err
@@ -90,14 +92,20 @@ func (c *commands) agentMessages() *cobra.Command {
 					return writeJSON(cmd, res)
 				}
 				w, l := out(cmd), Lang(cmd)
+				if res.Hidden > 0 {
+					defer fmt.Fprintln(w, tMessagesHidden.N(l, res.Hidden, res.Hidden))
+				}
 				if len(res.Messages) == 0 {
 					fmt.Fprintln(w, tNoMessages.In(l))
 					return nil
 				}
 				for _, m := range res.Messages {
 					where := ""
+					if m.Thread != "" {
+						where = " " + m.Thread
+					}
 					if m.Path != "" {
-						where = fmt.Sprintf(" %s:%d", m.Path, m.Line)
+						where += fmt.Sprintf(" %s:%d", m.Path, m.Line)
 					}
 					fmt.Fprintf(w, "%s %s %s [%s]%s\n", m.ID, m.CreatedAt.Local().Format(time.DateTime), m.Author, m.Kind, where)
 					writeBody(w, m.Body.String())
@@ -112,6 +120,7 @@ func (c *commands) agentMessages() *cobra.Command {
 			})
 		},
 	})
+	cmd.Flags().StringVar(&thread, "thread", "", hl(hfMessagesThread))
 	cmd.Flags().StringVar(&after, "after", "", hl(hfMessagesAfter))
 	cmd.Flags().IntVar(&wait, "wait", 0, hl(hfMessagesWait))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
@@ -119,17 +128,18 @@ func (c *commands) agentMessages() *cobra.Command {
 }
 
 func (c *commands) agentSay() *cobra.Command {
-	var change, path string
+	var change, path, thread string
 	var line int
 	var asJSON bool
 	cmd := hAgentSay.set(&cobra.Command{
-		Use: "say <text> [--change <change>] [--path P --line N] [--json]",
+		Use: "say <text> [--change <change>] [--path P --line N | --thread <id>] [--json]",
 		Example: `  yugao agent say "I looked at the four points; the limiter is the one that matters"
-  yugao agent say "This fails open" --change pr:42 --path limiter.go --line 30 --json`,
+  yugao agent say "This fails open" --change pr:42 --path limiter.go --line 30 --json
+  yugao agent say "It fails open when the clock goes back" --thread th_01J00000000000000000000000`,
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
-				m, err := s.Review.Say(cmd.Context(), by, app.SayInput{Change: change, Body: args[0], Path: path, Line: line})
+				m, err := s.Review.Say(cmd.Context(), by, app.SayInput{Change: change, Body: args[0], Path: path, Line: line, Thread: thread})
 				if err != nil {
 					return err
 				}
@@ -145,6 +155,7 @@ func (c *commands) agentSay() *cobra.Command {
 	cmd.Flags().StringVar(&change, "change", "", hl(hfSayChange))
 	cmd.Flags().StringVar(&path, "path", "", hl(hfSayPath))
 	cmd.Flags().IntVar(&line, "line", 0, hl(hfSayLine))
+	cmd.Flags().StringVar(&thread, "thread", "", hl(hfSayThread))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }

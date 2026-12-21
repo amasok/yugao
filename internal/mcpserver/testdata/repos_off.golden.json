@@ -342,6 +342,10 @@
             "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
           },
+          "thread": {
+            "description": "このスレッドの発言だけを読む (スレッドの id)。wait_sec と一緒なら、このスレッドのユーザーの発言で返る",
+            "type": "string"
+          },
           "wait_sec": {
             "description": "0〜600 (既定 0)。0 より大きければ、ユーザーの発言が 1 つ来るまでその秒数まで待つ",
             "type": [
@@ -471,6 +475,10 @@
           },
           "path": {
             "description": "行を指すときの、差分のファイルのパス (line と一緒に)",
+            "type": "string"
+          },
+          "thread": {
+            "description": "このスレッドで答える (スレッドの id)。path・line とは一緒に渡さない (スレッドの今の位置が入る)",
             "type": "string"
           }
         },

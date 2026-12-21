@@ -68,6 +68,7 @@ var keepFields = map[fieldKey]bool{
 	// The conversation (the user's and the agents' words).
 	field[readmodel.Messages]("Messages"):     true,
 	field[readmodel.MessageResult]("Message"): true,
+	field[readmodel.Thread]("Messages"):       true, // a count
 	// The user's note on a request and the agent's own word on how it went.
 	field[readmodel.Request]("Note"):       true,
 	field[readmodel.Request]("ResultNote"): true,

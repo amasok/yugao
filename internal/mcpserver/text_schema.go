@@ -103,6 +103,10 @@ var (
 		"Read only what came after the message with this id (the id of the last message read, or cursor); start reads from the conversation's start")
 	sWaitMessage = i18n.New("0〜600 (既定 0)。0 より大きければ、ユーザーの発言が 1 つ来るまでその秒数まで待つ",
 		"0 to 600 (default 0). Above 0, waits up to that many seconds for the user's message")
+	sListThread = i18n.New("このスレッドの発言だけを読む (スレッドの id)。wait_sec と一緒なら、このスレッドのユーザーの発言で返る",
+		"Read only what was said on this thread (its id); with wait_sec, returns on the user's message on it")
+	sSayThread = i18n.New("このスレッドで答える (スレッドの id)。path・line とは一緒に渡さない (スレッドの今の位置が入る)",
+		"Answer on this thread (its id); not with path and line (the thread's place now is used)")
 	sSayBody = i18n.New("言うこと (Markdown・64 KiB まで)", "What to say (Markdown, up to 64 KiB)")
 	sSayPath = i18n.New("行を指すときの、差分のファイルのパス (line と一緒に)", "To point at a line: the path of the diff's file (with line)")
 	sSayLine = i18n.New("行を指すときの行 (今の head の側、差分の hunk の中の行だけ)",
@@ -232,6 +236,8 @@ var schemaTexts = map[string]i18n.Text{
 	"request_proposal":        sRequestProposal,
 	"after":                   sAfter,
 	"wait_message":            sWaitMessage,
+	"list_thread":             sListThread,
+	"say_thread":              sSayThread,
 	"say_body":                sSayBody,
 	"say_path":                sSayPath,
 	"say_line":                sSayLine,

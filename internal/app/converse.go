@@ -430,9 +430,18 @@ func conversationThread(tx ReadTx, id review.ChangeID) (review.Thread, error) {
 // Messages are the change's conversation in the order said (after: those after the message
 // of that id). An agent (any viewer but the user) is shown only what a user or an agent
 // wrote: not a configured command's answer (agent:ask), which may carry text not handed to
-// it, nor a writer of no known kind.
+// it, nor a writer of no known kind; and nothing said on a thread it does not reach
+// (draftReachable), only counted (Hidden; openspec/changes/review-layout design-thread.md
+// 2.1).
 func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error) {
-	id, err := q.changeID(ctx, changeRef)
+	return q.ThreadMessages(ctx, viewer, changeRef, "", after)
+}
+
+// ThreadMessages are Messages, of thread threadRef only when it is not "" (those said on
+// it; design-thread.md 5 章). A thread not of the change, or one an agent does not reach,
+// is not found.
+func (q *Query) ThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string) (readmodel.Messages, error) {
+	id, err := q.messagesChange(ctx, changeRef, threadRef)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
@@ -440,8 +449,12 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 		after = ""
 	}
 	var ms []review.Message
+	var sc messageScope
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		var err error
+		if sc, err = scopeOf(tx, viewer, id, threadRef); err != nil {
+			return err
+		}
 		ms, err = tx.Messages(id, after)
 		return err
 	})
@@ -452,28 +465,124 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 		return readmodel.Messages{}, err
 	}
 	out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id)}
-	out.Messages, out.More = shownMessages(viewer, ms)
+	out.Messages, out.More, out.Hidden = sc.shownMessages(ms)
 	return out, nil
 }
 
-// shownMessages are ms as viewer is shown them (Messages), and whether some were left out
-// to keep an agent's answer small.
-func shownMessages(viewer actor.Actor, ms []review.Message) ([]readmodel.Message, bool) {
-	out := []readmodel.Message{}
-	size := 0
+// messagesChange is the change whose messages are read: changeRef's, or (changeRef "" and
+// a thread named) the thread's, so that the thread alone names it.
+func (q *Query) messagesChange(ctx context.Context, changeRef, threadRef string) (review.ChangeID, error) {
+	if changeRef != "" || threadRef == "" {
+		return q.changeID(ctx, changeRef)
+	}
+	var id review.ChangeID
+	err := q.store.View(ctx, func(tx ReadTx) error {
+		th, err := loadThreadOnly(tx, threadRef)
+		id = th.ChangeID
+		return err
+	})
+	return id, err
+}
+
+// messageScope is which messages of a change viewer is shown: those of writers it is shown
+// (shownTo), on thread only when it is not "", and for an agent none said on a thread it
+// does not reach (reach, nil for the user).
+type messageScope struct {
+	viewer actor.Actor
+	thread review.ThreadID
+	reach  map[review.ThreadID]bool
+}
+
+// scopeOf reads viewer's messageScope of change id, on thread threadRef ("" for all): a
+// thread not of the change, or one an agent does not reach, is not found.
+func scopeOf(tx ReadTx, viewer actor.Actor, id review.ChangeID, threadRef string) (messageScope, error) {
+	sc := messageScope{viewer: viewer}
+	if threadRef != "" {
+		th, err := loadThreadOnly(tx, threadRef)
+		if err != nil {
+			return sc, err
+		}
+		if th.ChangeID != id {
+			return sc, inputErr("thread", ErrThreadNotFound)
+		}
+		sc.thread = th.ID
+	}
+	if viewer.IsUser() {
+		return sc, nil
+	}
+	c, err := tx.Change(id)
+	if err != nil {
+		return sc, err
+	}
+	v, err := loadView(tx, c)
+	if err != nil {
+		return sc, err
+	}
+	sc.reach = make(map[review.ThreadID]bool, len(v.threads))
+	for _, th := range v.threads {
+		if draftReachable(th, c, v.comments[th.ID], v.talks[th.ID], viewer) {
+			sc.reach[th.ID] = true
+		}
+	}
+	if sc.thread != "" && !sc.reach[sc.thread] {
+		return sc, inputErr("thread", ErrThreadNotFound)
+	}
+	return sc, nil
+}
+
+// in reports whether a message of author on thread th is of the scope, and whether it is
+// left out only for being on a thread the agent does not reach (hidden).
+func (sc messageScope) in(author actor.Actor, th review.ThreadID) (shown, hidden bool) {
+	if !shownTo(sc.viewer, author) {
+		return false, false
+	}
+	if sc.thread != "" && th != sc.thread {
+		return false, false
+	}
+	if sc.reach != nil && th != "" && !sc.reach[th] {
+		return false, true
+	}
+	return true, false
+}
+
+// of are ms of the scope (the order kept), and how many were hidden.
+func (sc messageScope) of(ms []review.Message) ([]review.Message, int) {
+	var out []review.Message
+	hidden := 0
 	for _, m := range ms {
-		if !shownTo(viewer, m.Author) {
+		ok, h := sc.in(m.Author, m.ThreadID)
+		if h {
+			hidden++
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out, hidden
+}
+
+// shownMessages are ms as the scope's viewer is shown them (Messages), whether some were
+// left out to keep an agent's answer small, and how many were hidden before that.
+func (sc messageScope) shownMessages(ms []review.Message) ([]readmodel.Message, bool, int) {
+	out := []readmodel.Message{}
+	size, hidden := 0, 0
+	for _, m := range ms {
+		ok, h := sc.in(m.Author, m.ThreadID)
+		if h {
+			hidden++
+		}
+		if !ok {
 			continue
 		}
 		// An agent's answer is kept within the MCP tool's limit: the rest is read with after.
 		// The user's screen reads them all (it shows the last ones).
 		size += listedBytes(m.Body, m.Path)
-		if !viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
-			return out, true
+		if !sc.viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
+			return out, true, hidden
 		}
 		out = append(out, readmodel.MessageOf(m))
 	}
-	return out, false
+	return out, false, hidden
 }
 
 // shownTo reports whether viewer is shown a message of author: the user all, an agent only a
@@ -497,25 +606,41 @@ var (
 // the last message when called (from now), MessagesFromStart the conversation's start. An
 // agent's message (the waiting agent's own included) does not end the wait. It reads on
 // from the position after had when it started, so a message removed meanwhile does not stop
-// it; it holds no transaction while it waits and stops when ctx is done.
+// it; it holds no transaction while it waits and stops when ctx is done. A user's word on a
+// thread an agent does not reach does not end the agent's wait (it is not shown to it).
 func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error) {
+	return q.WaitThreadMessages(ctx, viewer, changeRef, "", after, timeout)
+}
+
+// WaitThreadMessages is WaitMessages, of thread threadRef only when it is not "": it ends on
+// the user's word on that thread, and returns what was said on it (design-thread.md 5 章).
+// Which threads an agent reaches is read again at each look.
+func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (readmodel.Messages, error) {
 	if timeout < MinWait || timeout > MaxMessageWait {
 		return readmodel.Messages{}, inputErr("timeout", errMessageWaitRange)
 	}
-	id, err := q.changeID(ctx, changeRef)
+	id, err := q.messagesChange(ctx, changeRef, threadRef)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
 	var row int64
 	cursor := after
 	err = q.store.View(ctx, func(tx ReadTx) error {
-		var err error
+		sc, err := scopeOf(tx, viewer, id, threadRef)
+		if err != nil {
+			return err
+		}
+		// The thread as its id, so that each look needs not resolve the reference again.
+		threadRef = string(sc.thread)
 		switch after {
 		case readmodel.MessagesFromStart:
 		case "":
 			// From the last row; the cursor is the last message viewer is shown (not an
-			// agent:ask it is not to see), or the start.
-			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor) bool { return shownTo(viewer, a) })
+			// agent:ask it is not to see, nor one on a thread it does not reach), or the start.
+			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor, th review.ThreadID) bool {
+				ok, _ := sc.in(a, th)
+				return ok
+			})
 			if cursor == "" {
 				cursor = readmodel.MessagesFromStart
 			}
@@ -535,15 +660,24 @@ func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef,
 		out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{},
 			Status: readmodel.MessagesTimeout, Cursor: cursor}
 		var ms []review.Message
+		var sc messageScope
 		err := q.store.View(ctx, func(tx ReadTx) error {
 			var err error
+			if sc, err = scopeOf(tx, viewer, id, threadRef); err != nil {
+				return err
+			}
 			ms, err = tx.MessagesAfterRow(id, row)
 			return err
 		})
-		if err != nil || !userSpoke(ms) {
+		if err != nil {
 			return out, false, err
 		}
-		out.Messages, out.More = shownMessages(viewer, ms)
+		// Only a word the viewer is shown ends the wait: one on another thread, or on a
+		// thread an agent does not reach, does not.
+		if mine, _ := sc.of(ms); !userSpoke(mine) {
+			return out, false, nil
+		}
+		out.Messages, out.More, out.Hidden = sc.shownMessages(ms)
 		out.Status, out.Cursor = readmodel.MessagesSaid, out.Messages[len(out.Messages)-1].ID
 		return out, true, nil
 	}

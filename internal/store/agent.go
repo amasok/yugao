@@ -79,11 +79,12 @@ func (t *ReadTx) MessageRow(changeID review.ChangeID, id string) (int64, error) 
 
 // LastMessageRow is the position of change changeID's last message of an id that reads (0
 // when it has none): where a wait from now starts. The id is that of the last such message
-// whose writer shown says yes to ("" for none): the cursor of a wait from now, which names
-// no message its reader is not shown. Only the ids and the writers are read.
-func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error) {
+// whose writer and thread ("" for none) shown says yes to ("" for none): the cursor of a
+// wait from now, which names no message its reader is not shown. Only the ids, the writers
+// and the threads are read.
+func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor, review.ThreadID) bool) (int64, string, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT rowid, ifnull(CAST(id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
-  ifnull(CAST(kind AS TEXT), '') FROM agent_messages WHERE change_id = ? ORDER BY rowid DESC`, changeID)
+  ifnull(CAST(kind AS TEXT), ''), ifnull(CAST(thread_id AS TEXT), '') FROM agent_messages WHERE change_id = ? ORDER BY rowid DESC`, changeID)
 	if err != nil {
 		return 0, "", err
 	}
@@ -91,8 +92,8 @@ func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor
 	var row int64
 	for rows.Next() {
 		var r int64
-		var id, author, kind string
-		if err := rows.Scan(&r, &id, &author, &kind); err != nil {
+		var id, author, kind, th string
+		if err := rows.Scan(&r, &id, &author, &kind, &th); err != nil {
 			return 0, "", err
 		}
 		if !review.ValidID(review.PrefixMessage, id) || !review.ValidMessageKind(review.MessageKind(kind)) {
@@ -101,7 +102,9 @@ func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor
 		if row == 0 {
 			row = r
 		}
-		if shown(actor.Actor(author)) {
+		// The thread as scanMessage reads it (none when of no id's form).
+		tid, _ := threadID(th)
+		if shown(actor.Actor(author), tid) {
 			return row, id, nil
 		}
 	}
