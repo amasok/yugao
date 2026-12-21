@@ -26,6 +26,7 @@ In this repository, implementation is reviewed locally with yugao. Only the user
 - What happened (threads handed to you, waiting for approval, sent, not sent, requests) can be read with `list_events` (`yugao events --jsonl`), passing the `cursor` returned to the next `since` (`--since`) to read on. The lines hold nothing of the contents: read requests with `wait_for_request` and `take_request` (`yugao agent wait`, `take`). Do not write the events' output inside a repository. With `reviews: true` GitHub's news (pull requests you were asked to review, and so on) come too; pass it up to about 15 times an hour (it shares GitHub's reading limit with `sync_reviews`).
 - Do not read or write files inside `.git/yugao/`. Do not run yugao inside a sandbox (use the MCP tools).
 - When the MCP server is started with `--tool-prefix`, the tools' and prompts' names start with that prefix (such as `yugao_start_review`). Read the names in this block with the prefix.
+- When a tool you want is not in the MCP list (calling it is refused with "is not on this server: its group "…" is not enabled"), ask the user to add its group to `yugao mcp --tools` (or `[mcp] tools` in `config.toml`) and restart the server. Do not rewrite the settings yourself. `list_events` is in the group watch, not listed by default.
 ````
 
 - Paste the block again when an upgrade of yugao changes the tools or commands.

@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # Claude Code の例
+claude mcp add yugao -- yugao mcp --tools default,watch     # 既定の道具に get_status・list_events を足す (下の「道具の組」)
 claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭辞を付ける (下の「道具名に接頭辞を付ける」)
 ```
 
@@ -48,11 +49,58 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `open_in_tui` | 知らせる | 利用者の動いている `yugao tui` に、このリポジトリの変更か PR を開く先として知らせる (`yugao tui open --json` と同じ選び方と答え。[tui.md](tui.md#動いている-tui-に開く先を渡す-yugao-tui-open))。引数は `target` (`<owner/name>:<変更>` か `<owner/name>#<番号>`、300 バイトまで)・`approval` (承認の確認画面まで開く)・`lane` (`yugao tui --lane` の TUI だけ。利用者に言われたときだけ渡す。起動のレーンでは選ばない)・`to_pid` (その pid か親の pid の TUI)。`lane` と `to_pid` は一緒に使えない。`target` の代わりに `approvals: true` で 4 承認待ちを開かせ、`approvals_lane` (省くと起動のレーン、それも無ければ絞りを変えない) でその絞り込みを `lane:<レーン>` にする (`target` と `approvals` はどちらか 1 つ。`approvals_lane` は `approvals` とだけ、`approvals` は `approval`・`repo` と一緒に使えない。4 はリポジトリを選ばず、表示を移すだけ)。前の版の `name` は `lane` になった (答えの `name`・`chosen_by: "name"`・`name_mismatch` も `lane` に)。`target` の `owner/name` がこのリポジトリ (`repo` を渡したときはそのリポジトリ) でなければ、`{"delivered": false, "reason": "refused", "detail": "not_allowed"}`。TUI はエージェントから届いた先へは移らず、下の行の印で知らせるだけで、移るのは利用者が `ctrl+o` を押したとき。届かないときもエラーにせず `delivered: false` と `reason` (`not_running`・`not_answering`・`refused`) を返す。選ばれた TUI がサーバーの扱ってよいリポジトリ (このリポジトリと `[mcp] repos`) の外で起動したものなら、答えに `scope`・`tui`・`chosen_by`・`candidates` を載せない (`delivered`・`state`・`pid`・`lane` と届かなかったわけだけ)。store に書かず、書き込みの回数に数えない。承認はできない |
 | `list_repos` | 読む | `[mcp] repos` があるときだけある。利用者が許したリポジトリ (`scope`: `owner/name`) の一覧で、ほかの道具の `repo` に渡せる。`missing: true` は手元に無いもの、`bare: true` は bare の形で登録したもの (`repo` では、git を動かす道具に `head` (`start_review`)・`change`・`thread` のどれかが要る。[bare の形の登録](#bare-の形の登録))。パスは出さない。書き込みの回数に数えない |
 
-道具は 29 あります (`[mcp] repos` があるときは `list_repos` を足して 30)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と、`get_status`・`list_events` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
+道具は 29 あります (`[mcp] repos` があるときは `list_repos` を足して 30)。既定で出すのはそのうちの組 core・review・approval・request・conversation の道具で、`get_status`・`list_events` (組 watch) と `get_openspec` (組 openspec) は設定で足したときだけ出ます (下の「[道具の組 (`--tools`)](#道具の組---tools)」)。GitHub に問い合わせるのは `sync_reviews` と `start_review` の `pr` と、`get_status`・`list_events` の `reviews: true` だけで、ほかの道具はローカルの store を読み書きするだけです。
 
 MCP に登録・検索・取ってくる道具を持たず、ほかのリポジトリは利用者が `[mcp] repos` で 1 つずつ許したものだけを扱うのは、ホストの権限で動く MCP サーバーから、ほかのリポジトリの情報やトークンを使った検索先をエージェントに広げさせないためです (許す・登録する・取ってくるのは利用者が行います)。sandbox の中で CLI の `yugao status` を動かせば、sandbox から見えるファイルは読めます。ほかのリポジトリをエージェントから隠すのは sandbox の役目 (どのフォルダと設定を見せるか) です。
 
 `change` には、変更の id のほかにブランチの名前 (`feat/x`) と `pr:<番号>` (ほかの人の PR の開いた変更) も渡せます。省くと今のブランチの変更 (開いたものか、PR を出したもの) です。
+
+## 道具の組 (`--tools`)
+
+道具は組に分かれています。クライアントの道具の一覧 (と、そのたびに読まれる説明) を短くするため、既定ではよく使う組だけを出します。
+
+| 組 | 既定 | 道具 |
+|---|---|---|
+| `core` | 出す | `start_review`・`get_review`・`get_diff`・`list_threads`・`add_comment`・`reply`・`mark_addressed`・`request_review`・`wait_for_review`・`update_description`・`sync_reviews`・`set_change_refs`・`list_repos` |
+| `review` | 出す | `propose_review`・`propose_reviewers`・`list_drafts`・`draft_reply` |
+| `approval` | 出す | `list_approvals`・`get_approval`・`group_approvals`・`open_in_tui`・`open_approval_page` |
+| `request` | 出す | `wait_for_request`・`take_request`・`finish_request` |
+| `conversation` | 出す | `post_message`・`list_messages` |
+| `watch` | 出さない | `list_events`・`get_status` |
+| `openspec` | 出さない | `get_openspec` |
+
+出す組は、`yugao mcp` のフラグ `--tools` か、設定ファイルの `[mcp] tools` で選びます。
+
+```sh
+yugao mcp --tools default,watch        # 既定に watch を足す (hub や監視の例は usecases.md)
+yugao mcp --tools default,get_status   # 既定に get_status だけを足す
+yugao mcp --tools core,review          # 組をカンマで (フラグを何度書いてもよい)
+yugao mcp --tools all                  # すべての道具
+```
+
+```toml
+[mcp]
+tools = ["default", "openspec"]
+```
+
+- 値は、組の名前・道具の名前 (`--tool-prefix` を付けない名前)・`all` (すべて)・`default` (既定の組。既定が変わればついて変わる) で、出すのは書いた組の道具と書いた道具を合わせたものです。前後の空白は落とします。大文字は小文字にしません。
+- `--tools` があれば、それだけを使い、`[mcp] tools` は読みません (足し合わせません)。どちらも無ければ既定の組です。
+- 知らない名前・接頭辞を付けた道具の名前・空 (`--tools ""`・`tools = []`)・33 個以上は、`yugao mcp` が起動せずにわけを出します (終了コード 1)。
+- `--tools` が無く `config.toml` を読めないとき (`tools = "all"` のような型の誤りも) は、既定の組で起動し、標準エラーに読めないわけを 1 行出します。
+- 既定と違う組で起動したときは、標準エラーに `yugao mcp: tools: core, watch (14)` のように出している組と道具の数を 1 行出します (クライアントのログに残ります)。
+- 組は起動のときに 1 回だけ決めます。変えたらサーバーを起動し直してください。
+- `[mcp] repos` があるときの `list_repos` は、どの組を選んでも出します。プロンプト `ask_review` は組に入らず、いつも出します。
+- instructions は、出している組の段落だけを渡します。
+
+出していない道具を名前で呼ぶと、何もせずに道具のエラー (`isError: true`) で断ります。文には道具の組と、利用者に `--tools` (か `[mcp] tools`) へその組を足して起動し直してもらうよう頼むこと (エージェントが自分で設定を変えないこと) が書いてあります。
+
+```
+get_status はこのサーバーにありません (組 "watch" を出していません)。何もしていません。必要なら、yugao mcp --tools (か config.toml の [mcp] tools) に "watch" を足して (例: --tools default,watch) サーバーを起動し直すよう、利用者に頼んでください。設定を自分で変えないでください。
+```
+
+組は一覧を短くするためのもので、守りではありません。出していない道具の中身も、CLI (`yugao status`・`yugao events` など) からは読めます。そのため `[mcp] repos` と違い、`config.toml` をほかの人が書けても `tools` は断りません。エージェントに使わせたくない道具は、クライアントの許可の設定 (deny) で止めてください。
+
+前の版は 29 の道具をすべて出していました。今の版から、既定では `get_status`・`list_events`・`get_openspec` が出ません。使っていたときは、`--tools default,watch,openspec` (か `[mcp] tools = ["default", "watch", "openspec"]`) を足してください。
 
 ## ほかのリポジトリ (`[mcp] repos`)
 
@@ -224,6 +272,7 @@ yugao mcp --tool-prefix yugao_
 - **形**: 使えるのは `a-z`・`0-9`・`_` だけで、1〜16 文字です。英小文字で始まり `_` で終わる形 (`yugao_` など) を勧めます。空 (`--tool-prefix ""`) は付けないのと同じです。設定ファイルや環境変数では指定できません。
 - **断る値**: 形に合わない値と、付けると別の道具の名前になる値 (`draft_`。`draft_` + `reply` が `draft_reply` になる) は、リポジトリも store も開かずに終了コード 1 で断ります。
 - **名前の長さ**: 一番長い名前は `open_approval_page` の 18 文字で (`open_in_tui` は 11 文字)、接頭辞を足しても 34 文字です。Claude Code の `mcp__<サーバー>__<道具>` の 64 文字に収まるのは、サーバー名が 23 文字までのときです。
+- **`--tools` には付けない名前を書きます** ([道具の組](#道具の組---tools))。付けた名前 (`yugao_get_openspec`) は起動せずに断ります。出していない道具を付けた名前で呼ぶと、組の案内の道具のエラーになります (文の道具名は付けた名前)。組で道具を減らしても、断る接頭辞は変わりません。
 - **呼べるのは付けた名前だけです。** 付けない名前 (`start_review`) で呼ぶと `unknown tool "start_review"` (prompt は `unknown prompt`) で断られます。sbx では gateway が先に断ることもあります。
 - **案内の文も付けた名前になります。** 道具と引数の説明、instructions、`ask_review` の本文の決まった部分、道具のエラー、結果の `next_action` などの案内の欄の中の道具名は、付けた名前で書かれます。`_` を含む名前は語としてちょうど当たる所を替え、`reply` はバッククォートで囲んだ `` `reply` `` だけを替えます。`yugao <コマンド>`、引用符やパスの区切り (`/` など) のすぐ隣、「」の中は替えません (空白を含む引用の中の語は替わることがあります)。エージェントや GitHub から来た値 (質問・`repo`・コメントの本文・コミットメッセージ・`propose_review` の理由) は替えません。ただし、yugao の決まった文 (エラー・案内の欄) に埋め込まれた外の値が、`_` を含む道具名とちょうど同じ語を引用符やパスの区切りに接さずにそのまま含むときは、その語も替わります。
 - **変わらないもの**: 書き手 (`agent:mcp:<クライアントの名前>`)・書き込みの回数と同時の数・結果の上限・監査と承認の記録は、付けない名前で数え、記録します。サーバー名・道具の引数名・JSON のキーも変わりません。CLI・TUI・`yugao web` の文 (TUI の概要の `wait_for_review` など) は付けない名前のままなので、読み替えてください。

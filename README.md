@@ -25,7 +25,7 @@ When you hand implementation to Claude Code or another agent, you often end up g
 | Respond to incoming reviews and merge | Pull in the PR's comments, choose the threads to hand over, read the replies the agent drafted before sending them, and merge when CI and approval are in place | TUI, CLI `thread draft-reply`, MCP `draft_reply` / `sync_reviews` |
 | Read other people's PRs | Fetch the head without checking it out, draft line comments and a body, and send an approval or a change request in one go | TUI `O`, MCP `start_review` with `pr` |
 | Work with an agent in a sandbox | An agent inside Docker Sandboxes (sbx) sees yugao on the host through the MCP gateway. Your token never enters the sandbox, and approvals carry a signature from a key only the host has | MCP |
-| See many repositories at once | Open yugao in a folder that is not a repository: the changes in the repositories you registered and the PRs you were asked to review, in one list. The state can also be read with `status` | TUI, CLI `yugao status`, MCP `get_status` (its repository only) |
+| See many repositories at once | Open yugao in a folder that is not a repository: the changes in the repositories you registered and the PRs you were asked to review, in one list. The state can also be read with `status` | TUI, CLI `yugao status`, MCP `get_status` (its repository only; when the group watch is added with `--tools`) |
 
 How each scene goes, step by step, is in [Use cases](docs/en/usecases.md).
 
