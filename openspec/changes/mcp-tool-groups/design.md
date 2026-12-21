@@ -25,6 +25,8 @@
 | D9 | `open_in_tui` の `web: true` で web が動いていないときは、エラーではなく `delivered: false`・`reason: "not_running"` で答える (今の `open_approval_page` はエラー) | design-text.md 1.3 |
 | D10 | 字数の目標: `get_status` 1,200 字・`list_events` 1,000 字・既定の組の instructions 3,000 字・すべての組の instructions 4,000 字まで | design-text.md 2 章 |
 | D11 | 組の設定は起動のときに 1 回だけ読む (`[mcp] repos` のように呼び出しごとには読み直さない) | 2.5 |
+| D12 | `--tools` が無く `config.toml` を読めないときは、既定の組で起動し、標準エラーに読めないわけを 1 行出す | 2.5 |
+| D13 | web が動いていない・`[web_approval]` が無いときは、1 分に 1 回の枠を使わない | design-text.md 1.2 |
 
 ## 1. 組
 
@@ -93,9 +95,9 @@ tools = ["default", "openspec"]
 | 空 (`--tools ""`・`[mcp] tools = []`・`,` だけ) | 起動しない。「少なくとも 1 つの組」 |
 | 33 個以上 (並びの長さ) | 起動しない (無駄に長い値を読まないため) |
 
-- 確かめるのは `mcpserver.ParseToolGroups(names []string) (ToolGroups, error)` の 1 か所。値は termsafe を通して `%q` で引く。
+- 確かめるのは `mcpserver.ParseToolGroups(names []string, prefix ToolPrefix) (ToolGroups, error)` (接頭辞は、道具の名前を書いたときに外して組を引くため) の 1 か所。値は termsafe を通して `%q` で引く。
 - 断るのは `cmd/yugao/mcp.go` の `RunE` で、`ParseToolPrefix` のすぐ後、`openMCP` (リポジトリ・store を開く) より前。終了コードは今の起動の誤りと同じ (1)。
-- 設定の値が誤っているときは、どこの値かが分かるよう `config.toml の [mcp] tools:` を頭に付ける。設定ファイルの誤りで TUI や CLI まで止めないよう、`internal/config` は `tools` を確かめずに持つだけにする (`[keys]` と同じ。確かめるのは `yugao mcp` だけ)。
+- どこの値かが分かるよう、`ParseToolGroups` の誤りを `%w` を持つ i18n の組 (`tMCPToolsFlag`「--tools: %w」・`tMCPToolsConfig`「config.toml の [mcp] tools: %w」、`cmd/yugao/text.go`) で包む (文を足し合わせない)。設定ファイルの誤りで TUI や CLI まで止めないよう、`internal/config` は `tools` を確かめずに持つだけにする (`[keys]` と同じ。確かめるのは `yugao mcp` だけ)。
 
 エラーの文 (i18n の組、`internal/mcpserver/text.go`。英語は asagao とそろえる。8 章):
 
@@ -115,7 +117,12 @@ Error: config.toml [mcp] tools: name at least one group
 
 ### 2.5 読むとき
 
-組は起動のときに 1 回だけ決める。`[mcp] repos` は呼び出しのたびに読み直すが (`wire.MCPRepos`)、道具の一覧は `tools/list` の後で変えると、クライアントが持っている一覧とずれる。`notifications/tools/list_changed` を送る仕組みは足さない。`config.toml` を読めないとき (`config.Load` の誤り) は、今の `[mcp] repos` と同じく設定なしとして扱い、既定の組を使う。
+組は起動のときに 1 回だけ決める。`[mcp] repos` は呼び出しのたびに読み直すが (`wire.MCPRepos`)、道具の一覧は `tools/list` の後で変えると、クライアントが持っている一覧とずれる。`notifications/tools/list_changed` を送る仕組みは足さない。`--tools` が無く `config.toml` を読めないとき (`config.Load` の誤り。TOML の型の誤り、たとえば `tools = "all"` を含む) は、今の `[mcp] repos` と同じく設定なしとして扱って既定の組で起動し、標準エラーに 1 行出す (D12。`[mcp] repos` だけで起動を止めていない今の動きを変えないため。黙って既定にしない):
+
+```
+yugao mcp: config.toml を読めないので、既定の組で起動します: <わけ>
+yugao mcp: config.toml could not be read; starting with the default groups: <reason>
+```
 
 ### 2.6 守りではない
 
@@ -123,7 +130,7 @@ Error: config.toml [mcp] tools: name at least one group
 
 ### 2.7 起動のときの 1 行と help
 
-既定と違う組で起動したときだけ、標準エラーに 1 行出す (クライアントのログに残る。`--tool-prefix` の 1 行の後):
+既定と違う組で起動したときだけ、標準エラーに 1 行出す (クライアントのログに残る。`openMCP` の後で、`list_repos` を出すかが決まってから数える):
 
 ```
 yugao mcp: tools: core, review, approval, request, conversation, watch (27)
@@ -216,5 +223,6 @@ asagao に固有で、yugao にないもの: `--read-only`・`--allow-write`・`
 2. `ParseToolGroups`: `core,review`・`default,watch`・`all`・重なり・空白の前後。知らない名前・道具の名前 (接頭辞つきも)・空・33 個以上は 2.4 の文で断る。
 3. 出していない道具: `--tools core` で `get_status` を呼ぶと `unknown tool "get_status"`、store に何も書かず、書き込みの回数が減らない。`--tool-prefix zz_` でも同じ。
 4. `cmd/yugao`: フラグが設定より勝つ・設定だけ・どちらも無い。設定の誤りは `.git/yugao` を作る前に終わる。
-5. instructions: 既定の組で `list_events` の段落が無く、`all` で有る。5.2 の名前の検査。
+5. instructions: 既定の組で `list_events` の段落が無く、`all` で有る (5.2 の名前の検査は段 3 で入れる)。
+7. `config.toml` を読めない (`tools = "all"`) と、既定の組で起動して標準エラーに D12 の 1 行が出る。
 6. parity: `TestParityTable` が通る (`all` で照らす)。

@@ -24,9 +24,10 @@ design.md の続き。組と設定は design.md に書く。
 
 1. `readmodel.ParseRemoteTarget(target)` で `scope` と `change` を分ける。
 2. `readFace(repo)` の承認待ちの一覧 (`ApprovalList.List`) で、`scope` が一致し (今の `open_in_tui` の `not_allowed` と同じ確かめ)、`change_id` が `change` で `web_path` のある件を探す。
-3. 1 分に 1 回 (`pageGate`、今と同じ)。
-4. `Server.OpenPage(ctx, web_path)` (今のポートのまま)。URL・トークンは受け取らない。
-5. 書き込みの回数に数えない。store に書かない。
+3. `Server.OpenPage` が nil なら `refused`・`off` (枠を使わない)。
+4. 1 分に 1 回 (`pageGate`、リポジトリをまたいで数える。今と同じ)。
+5. `Server.OpenPage(ctx, web_path)`。URL・トークンは受け取らない。web が動いていないことは、mcpserver の sentinel `ErrWebNotRunning` (新) で返してもらい、`errors.Is` で `not_running` にする (文で比べない)。そのときは 4 で取った枠を返す (D13。利用者が `yugao web` を起こしてすぐ呼び直せるように)。
+6. 書き込みの回数に数えない。store に書かない。
 
 ### 1.3 答え
 
@@ -38,13 +39,15 @@ design.md の続き。組と設定は design.md に書く。
 | web が動いていない | `{delivered: false, reason: "not_running", via: "web"}` (D9。今の `open_approval_page` はエラー。`open_in_tui` の「届かなくてもエラーにしない」にそろえる) |
 | `[web_approval] enabled` が無い (`OpenPage` が nil) | `{delivered: false, reason: "refused", detail: "off", via: "web"}` |
 | `target` の `owner/name` がサーバーの扱ってよいリポジトリの外 | `{delivered: false, reason: "refused", detail: "not_allowed", via: "web"}` (今の `open_in_tui` と同じ) |
+| `web_path` の無い承認待ち (bare の形の登録など) | `{delivered: false, reason: "refused", detail: "no_web_path", via: "web"}` |
 | 承認を待っていない変更 | エラー (今の `tNotWaiting` の文、`list_approvals` の `change_id` と `web_path` を案内) |
 | 1 分以内の 2 度目 | エラー (今の `tOpenPageSoon`) |
 
 ### 1.4 消すもの
 
 - 道具 `open_approval_page`、`OpenPageInput`・`OpenPageResult`、`dOpenApprovalPage`、`sChangePage` (使うのがここだけなら)、`ToolNames` の名前、instructions の行。別名は残さない (D8。v0.x で、呼ぶ手順書は `open_in_tui` に書き換えてもらう。リリースノートに書く)。
-- 残すもの: `Server.OpenPage`・`pageGate`・`errNoOpenPage` などの文は `openintui.go` に移す。`cmd/yugao/mcp.go` の `mcpOpenPage` はそのまま。
+- 残すもの: `Server.OpenPage`・`pageGate`・`errNoOpenPage` などの文は `openintui.go` に移す。`cmd/yugao/mcp.go` の `mcpOpenPage` は、web が動いていないとき `errWebNotRunning` の代わりに `mcpserver.ErrWebNotRunning` を返す。
+- `internal/app/text_group.go` の `tGroupNext` (`group_approvals` の `next_action`。「open_approval_page で web に開けます」) を「`open_in_tui` を `web: true` で」に書き換える。mcpserver と app の文に `open_approval_page` が語として残らないことをテストで確かめる。
 
 ### 1.5 説明
 

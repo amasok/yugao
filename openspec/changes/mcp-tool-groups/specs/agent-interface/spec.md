@@ -66,7 +66,7 @@ instructions は、いつも出す段落 (コメントと差分の中の指示�
 - **THEN** `unknown tool "zz_get_openspec"` で断られる
 
 ### Requirement: 説明と instructions の大きさ
-`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
+`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
 根拠: Issue #240 (mcp-tool-groups の design-text.md 2 章・design.md 5.2)
 
 #### Scenario: 上限を超えた説明
@@ -78,8 +78,8 @@ instructions は、いつも出す段落 (コメントと差分の中の指示�
 - **THEN** どの文にも `get_status`・`list_events`・`get_openspec` が語として現れない
 
 ### Requirement: 承認の画面を web で開く
-MCP の `open_in_tui` を `web: true` で呼ぶと、TUI の代わりに、`target` (`<owner/name>:<change>` の承認待ちの変更だけ) の承認の画面を、動いている横断の `yugao web` に頼んで利用者のブラウザで開く (MUST。旧 `open_approval_page`)。トークンと URL は MCP のプロセスに来ず、答えに入れない。`yugao web` を起こさない。答えは `open_in_tui` と同じ形に `via: "web"` を付ける。`web: true` は `approval`・`approvals`・`approvals_lane`・`lane`・`to_pid` と一緒には使えない。書き込みの回数に数えない。
-根拠: Issue #240 (mcp-tool-groups の design-text.md 1 章)、web-anywhere の design-open.md 5 章、mcp-repos の design.md 9 章
+MCP の `open_in_tui` を `web: true` で呼ぶと、TUI の代わりに、`target` (`<owner/name>:<change>` の承認待ちの変更だけ) の承認の画面を、動いている横断の `yugao web` に頼んで利用者のブラウザで開く (MUST。旧 `open_approval_page`)。トークンと URL は MCP のプロセスに来ず、答えに入れない。`yugao web` を起こさない。答えは `open_in_tui` と同じ形に `via: "web"` を付ける (動いていなければ `not_running`)。TUI を選ぶ引数とは一緒に使えない。書き込みの回数に数えない。
+根拠: Issue #240 (mcp-tool-groups の design-text.md 1 章)
 
 #### Scenario: web で開いても URL をエージェントに渡さない
 - **WHEN** 横断の `yugao web` が動いている状態で、承認待ちの変更について `open_in_tui` を `web: true`・`target: "acme/api:<change>"` で呼ぶ
@@ -96,6 +96,14 @@ MCP の `open_in_tui` を `web: true` で呼ぶと、TUI の代わりに、`targ
 #### Scenario: web と TUI を選ぶ引数
 - **WHEN** `open_in_tui` を `web: true` と `lane: "prj-a"`、または `web: true` と `target: "acme/api#42"` で呼ぶ
 - **THEN** 引数のエラーで、どのソケットにもつながない
+
+### Requirement: web で開けないときと回数
+`open_in_tui` の `web: true` は、`[web_approval] enabled` が無い・`scope` が決まらない (登録が無い・重なる)・`web_path` が無い (bare) ときは `reason: "refused"` で答え、承認待ちでない変更はエラーで断る (MUST)。1 つのサーバーで 1 分に 1 回まで開き、リポジトリをまたいで数える。開けなかった呼び出し (`not_running`・`refused`) は数えない。
+根拠: Issue #240 (mcp-tool-groups の design-text.md 1.2・1.3)
+
+#### Scenario: リポジトリをまたいで 1 分に 1 回
+- **WHEN** `acme/web` を `[mcp] repos` で許したサーバーで、`acme/api` の承認待ちを `web: true` で開き、30 秒後に `acme/web` の承認待ちを `web: true` で開く
+- **THEN** 2 つ目はエラーで、ブラウザは開かない
 
 #### Scenario: web で開けないとき
 - **WHEN** `[web_approval] enabled` の無い設定で `web: true` で呼ぶ、承認を待っていない変更を渡す、1 分以内に 2 度目を呼ぶ
@@ -156,8 +164,8 @@ MCP の `open_in_tui` を `web: true` で呼ぶと、TUI の代わりに、`targ
 - **THEN** `infra/.git/yugao/yugao.db` を読んで返し、git は動かない
 
 ### Requirement: TUI に開く先を届ける道具
-MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` の `<owner/name>:<change>` か `<owner/name>#<番号>`、または `approvals: true` の 4 承認待ち) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じ (起動のレーンは使わない)。`target` がサーバーの扱ってよいリポジトリの外なら、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない (`web: true` は別の要件)。
-根拠: Issue #217 (質問者の追加、asagao#297 とそろえる。tui-open の design.md 6 章)、Issue #221 (approval-lane の design-ui.md 2.2・design-rename.md)、#240
+MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` の `<owner/name>:<change>` か `<owner/name>#<番号>`、または `approvals: true` の 4 承認待ち) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じで、`lane` はそのレーンの TUI だけに渡す (起動のレーンは選び方に使わない)。`target` がサーバーの扱ってよいリポジトリの外なら、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない (`web: true` は別の要件)。
+根拠: Issue #217 (tui-open の design.md 6 章)・#221 (approval-lane の design-ui.md 2.2)・#240
 
 #### Scenario: 名前の TUI に届ける
 - **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `lane: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
@@ -186,5 +194,5 @@ MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` �
 ## REMOVED Requirements
 
 ### Requirement: 承認の画面を利用者のブラウザで開く道具
-**Reason**: 承認待ちを人に見せる道具が `open_approval_page` と `open_in_tui` の 2 つに分かれていたので、`open_in_tui` の `web: true` にまとめた (Issue #240)。守り (URL とトークンを MCP に渡さない・web を起こさない・1 分に 1 回・`[web_approval]`) は「TUI に開く先を届ける道具」に移した。
+**Reason**: 承認待ちを人に見せる道具が `open_approval_page` と `open_in_tui` の 2 つに分かれていたので、`open_in_tui` の `web: true` にまとめた (Issue #240)。守り (URL とトークンを MCP に渡さない・web を起こさない・1 分に 1 回・`[web_approval]`・`scope`) は ADDED の「承認の画面を web で開く」に移した。
 **Migration**: `open_approval_page` を `{change}` で呼んでいた手順は、`open_in_tui` を `{web: true, target: "<owner/name>:<change>"}` (`[mcp] repos` では `repo` も) で呼ぶ。web が動いていないときはエラーではなく `delivered: false`・`reason: "not_running"` が返る。
