@@ -58,6 +58,10 @@ type mdState struct {
 	wantSet map[mdJob]bool
 	busy    bool // a drawing command runs (or waits to retry)
 	gen     int  // counts the drawing commands ended, so that the preview lays out again
+	// record, when set, takes every body asked for (mdWant): the diff keeps those its frames
+	// drew raw for want of their drawing, asks for them again each time it is drawn, and
+	// makes its rows again when a drawing ends (diffState.mdJobs).
+	record *[]mdJob
 }
 
 // toggleRaw switches the screens between the drawn and the raw Markdown (m). The choice is
@@ -118,6 +122,9 @@ func greyMarks(s string) string {
 // mdWant asks for body to be drawn at width.
 func (m *Model) mdWant(body string, width int) {
 	j := mdJob{body: body, width: width}
+	if m.md.record != nil {
+		*m.md.record = append(*m.md.record, j)
+	}
 	if m.md.wantSet[j] || len(m.md.want) >= mdBatch {
 		return
 	}

@@ -77,8 +77,13 @@ type diffState struct {
 	// and thread (foldKey): kept when the file changes and over a read again (ovGen), for the
 	// process only. A thread not in it has its first way (defaultOpen). foldGen counts the
 	// changes, so that the rows are made again.
-	folds    map[string]bool
-	foldGen  int
+	folds   map[string]bool
+	foldGen int
+	// mdJobs are the frames' bodies drawn raw for want of their drawing: asked for again each
+	// time the diff is drawn, and the rows are made again when a drawing ends (Model.md.gen).
+	// cards: the rows have frames (showsMD).
+	mdJobs   []mdJob
+	cards    bool
 	rows     []row
 	built    string // what rows were made for
 	rowsPath string // the file rows were made of
@@ -103,6 +108,21 @@ func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}
 
 func (*diffView) asksAgent() {}
 
+// showsMD: the threads' frames under the lines draw their comments as Markdown
+// (openspec/changes/review-layout design-diff.md 5 章).
+func (d *diffView) showsMD(m *Model) bool {
+	d.build(m) // (made only when what they show changed)
+	return d.cards
+}
+
+// askMD asks again for the frames' bodies not drawn yet (build asked for them once; the
+// drawing command collects what a drawing of the screen asks for).
+func (d *diffState) askMD(m *Model) {
+	for _, j := range d.mdJobs {
+		m.mdWant(j.body, j.width)
+	}
+}
+
 // rowID is what a row is, apart from where it is: a line by its kind and numbers, a
 // thread's heading by its id, a line of its frames by the thread, the flow's element and
 // the line in it.
@@ -124,6 +144,10 @@ func idOf(r row) rowID {
 		return rowID{kind: rowThread, thread: r.thread}
 	case rowCard:
 		return rowID{kind: rowCard, thread: r.thread, block: r.block, nth: r.nth}
+	case rowInfo:
+		if r.block != "" { // a band (build)
+			return rowID{kind: rowInfo, block: r.block}
+		}
 	}
 	return rowID{kind: r.kind, text: r.text}
 }
@@ -189,19 +213,26 @@ type place struct {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.built = nil, ""
+		d.rows, d.built, d.cards, d.mdJobs = nil, "", false, nil
 		return
 	}
 	w := m.diffWidth(max(m.width, 20))
 	sd := m.shown()
 	// The frames are drawn in the rows: made again when the threads fold, the Markdown is
 	// drawn or raw, or the glyphs and the theme change (not when the cursor moves).
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th())
+	mdGen := -1 // (every frame drawn: a drawing of another screen ending changes nothing)
+	if len(d.mdJobs) > 0 {
+		mdGen = m.md.gen
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen)
 	if key == d.built {
 		return
 	}
 	d.built = key
+	var jobs []mdJob
+	record := m.md.record
+	m.md.record = &jobs
 	// The cursor and the range's start stay on the same line when the rows are made
 	// again (a thread added above them, z, a new width), not on the same row number.
 	var cur, anc rowID
@@ -215,6 +246,14 @@ func (d *diffState) build(m *Model) {
 	sameDiff := d.rowsDiff == sd
 	defer func() {
 		d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
+		m.md.record, d.mdJobs = record, jobs
+		d.cards = false
+		for _, r := range d.rows {
+			if r.kind == rowCard {
+				d.cards = true
+				break
+			}
+		}
 		if !keep {
 			// Another file: a range on the file before means nothing here.
 			if d.anchor >= 0 {
@@ -303,11 +342,13 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
 	thread := func(th readmodel.Thread) []row { return d.threadCard(m, th, col, cardW) }
-	group := func(title string, ths []readmodel.Thread) []row {
+	// A band's row is told by its id (block), not by its text of counts and rules, so that
+	// the cursor on it stays there when the rows are made again.
+	group := func(id, title string, ths []readmodel.Thread) []row {
 		if len(ths) == 0 {
 			return nil
 		}
-		out := []row{{kind: rowInfo, dim: true, text: band(title, w)}}
+		out := []row{{kind: rowInfo, dim: true, block: "band:" + id, text: band(title, w)}}
 		for _, th := range ths {
 			out = append(out, thread(th)...)
 		}
@@ -315,10 +356,10 @@ func (d *diffState) build(m *Model) {
 	}
 	// A file's comments (GitHub's file threads) at its top, before the hunks (design-diff.md
 	// 2.7).
-	rows = append(rows, group(tGroupFile.F(m.lang, len(fileThs)), fileThs)...)
+	rows = append(rows, group("file", tGroupFile.F(m.lang, len(fileThs)), fileThs)...)
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: tBinary.In(m.lang)})
-		d.rows = append(rows, group(tGroupFile.F(m.lang, len(ths)), ths)...)
+		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
 	n := 0
@@ -327,7 +368,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if n > largeLines && !d.open[m.rowsKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: tDiffLarge.F(m.lang, n)})
-		d.rows = append(rows, group(tGroupFile.F(m.lang, len(ths)), ths)...)
+		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
 
@@ -430,11 +471,12 @@ func (d *diffState) build(m *Model) {
 	}
 	outside := func(ths []readmodel.Thread) []row {
 		var out []row
-		last := -1
+		last := ""
 		for _, th := range ths {
-			if line := th.Anchor.Current.Line; line != last {
-				out = append(out, row{kind: rowInfo, dim: true, text: band(tDiffOutside.F(m.lang, line), w)})
-				last = line
+			line := th.Anchor.Current.Line
+			if id := "band:out:" + th.Anchor.Side + ":" + itoa(line); id != last {
+				out = append(out, row{kind: rowInfo, dim: true, block: id, text: band(tDiffOutside.F(m.lang, line), w)})
+				last = id
 			}
 			out = append(out, thread(th)...)
 		}
@@ -446,7 +488,7 @@ func (d *diffState) build(m *Model) {
 	}
 	rows = append(rows, outside(before[len(f.Hunks)])...)
 	// The outdated threads at the file's end (design-diff.md 2.6), folded at first.
-	d.rows = append(rows, group(tGroupOutdated.F(m.lang, len(outdated)), outdated)...)
+	d.rows = append(rows, group("outdated", tGroupOutdated.F(m.lang, len(outdated)), outdated)...)
 }
 
 // fileThread reports whether th is GitHub's thread on a whole file (no line).
@@ -691,6 +733,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	rows := room
 	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
+	d.askMD(m)
 	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
@@ -711,7 +754,8 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
 		r := d.rows[i]
 		sel := d.anchor >= 0 && i >= lo && i <= hi
-		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
+		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
+			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
 		// With the keys on the file tree, its cursor is the one shown (#205).
 		s := renderRowIn(r, i == d.cursor && !d.treeFocus, inCard, sel, dw)
 		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
@@ -978,15 +1022,21 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		if m.ov == nil {
 			return nil
 		}
+		// Judged on the threads this file shows (the whole PR's comments, other files' and
+		// the hidden ones do not count); set on every thread the diff shows somewhere.
 		anyOpen := false
-		for _, th := range m.ov.Threads {
-			if d.threadOpen(m, th) {
-				anyOpen = true
-				break
+		for _, r := range d.rows {
+			if r.kind == rowThread {
+				if th := m.findThread(r.thread); th != nil && d.threadOpen(m, *th) {
+					anyOpen = true
+					break
+				}
 			}
 		}
 		for _, th := range m.ov.Threads {
-			d.setOpen(m, th.ID, !anyOpen)
+			if th.Anchor != nil || fileThread(th) {
+				d.setOpen(m, th.ID, !anyOpen)
+			}
 		}
 		d.anchor = -1
 		d.build(m)

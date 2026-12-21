@@ -343,3 +343,45 @@ func TestCardWriterFromColumn(t *testing.T) {
 		}
 	}
 }
+
+// The frames draw their comments as Markdown: asked for when the rows are made, drawn by the
+// program's command, and the rows made again with the drawing (the markers gone).
+func TestCardMarkdownDrawn(t *testing.T) {
+	t.Parallel()
+	m := diffModel([]readmodel.DiffFile{sampleFile()},
+		lineThread("th_A", "RIGHT", 1, 1, false, userSays("c1", "とても **太い** 字")))
+	m.raw = false
+	_ = m.render()
+	if !m.showsMD() {
+		t.Fatal("the diff with frames does not draw Markdown")
+	}
+	if !drawMD(m) {
+		t.Fatal("the frame's Markdown was not drawn")
+	}
+	s := ansi.Strip(m.render())
+	if strings.Contains(s, "**太い**") || !strings.Contains(s, "太い") {
+		t.Fatalf("the frame keeps the raw Markdown:\n%s", s)
+	}
+	// m: raw again.
+	m.raw = true
+	if s := ansi.Strip(m.render()); !strings.Contains(s, "**太い**") {
+		t.Fatalf("raw does not show the markers:\n%s", s)
+	}
+}
+
+// Z is judged on the threads this file shows: a whole PR's comment left open does not
+// make Z fold what is already folded here.
+func TestCardZIgnoresPRWide(t *testing.T) {
+	t.Parallel()
+	a := lineThread("th_A", "RIGHT", 1, 1, false, userSays("c1", "A の本文"))
+	pr := readmodel.Thread{ID: "th_PR", State: "open", Comments: []readmodel.Comment{userSays("c9", "PR 全体")}}
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, a, pr)
+	press(m, "Z") // A open: all fold
+	if s := strings.Join(rowStrings(m), "\n"); strings.Contains(s, "│ A の本文") {
+		t.Fatalf("Z did not fold:\n%s", s)
+	}
+	press(m, "Z") // none open here: all open
+	if s := strings.Join(rowStrings(m), "\n"); !strings.Contains(s, "│ A の本文") {
+		t.Fatalf("the PR-wide thread kept Z folding:\n%s", s)
+	}
+}

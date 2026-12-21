@@ -65,8 +65,13 @@ type cardOpt struct {
 	cut   bool // a long thread cut (design-diff.md 2.4), each body cut to its lines
 }
 
+// cardGap starts the block of the line of the elements left out (cardLine.block): it is not
+// a frame (its rows are not marked as the frame the cursor is in).
+const cardGap = "gap:"
+
 // cardLine is one line of a thread's frames: what it shows, the flow element it is of
-// ("" for the line of the elements left out) and its place in that element's lines.
+// (cardGap and the next element's id for the line of the elements left out) and its place
+// in that element's lines.
 type cardLine struct {
 	text  string
 	block string
@@ -101,9 +106,11 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 	}
 	var out []cardLine
 	hidden := 0
-	more := func() {
+	// The line of the elements left out is told apart by the element after it (a thread may
+	// have two such lines), so that the cursor on it stays there when the rows are made again.
+	more := func(next string) {
 		if hidden > 0 {
-			out = append(out, cardLine{text: stDim.Render(cut(" "+tCardMore.N(m.lang, hidden, hidden), opt.width))})
+			out = append(out, cardLine{text: stDim.Render(cut(" "+tCardMore.N(m.lang, hidden, hidden), opt.width)), block: cardGap + next})
 			hidden = 0
 		}
 	}
@@ -112,7 +119,7 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 			hidden++
 			continue
 		}
-		more()
+		more(it.id)
 		limit := 0
 		if opt.cut {
 			limit = cardBodyLines
@@ -124,7 +131,7 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 			out = append(out, cardLine{text: l, block: it.id, nth: j})
 		}
 	}
-	more()
+	more("")
 	return out
 }
 
