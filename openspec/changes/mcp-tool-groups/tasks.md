@@ -32,11 +32,11 @@
 - [x] 3.3 `internal/mcpserver/budget_test.go` (新): design-text.md 2.1 の表の上限を、日本語と英語、`[mcp] repos` のありなしで確かめる。design.md 5.2 の名前の検査 (既定の組の文に `get_status`・`list_events`・`get_openspec` が語として無い)
 - [x] 3.4 文書: `docs/mcp.md` の `get_status`・`list_events` の節に、説明から削った欄の意味を移す。`docs/en/mcp.md`
 
-## 4. outputSchema (design-text.md 3 章、#240 の質問者の返事待ち)
+## 4. outputSchema (design-text.md 3 章。#240 の質問者の返事を受けて「やめる」に決めた)
 
 返事を見てリーダーが「やめる」か「残す」を決める。残すなら 4.4 だけをして閉じる。段 4 が決まるまで、この変更は archive しない (4.2 で specs に足す先が要るため)。段 1〜3 を出したあとも返事が来ないときは、段 4 を別の変更に切り出してから archive する。
 
-- [ ] 4.1 (やめる) `internal/mcpserver/server.go` の `addTool`: `t.OutputSchema` を作らない。`toolnames.go` の出力の schema の置き換え (`schemaText` の出力の側) を消す
-- [ ] 4.2 (やめる) この変更の `specs/agent-interface/spec.md` に、「案内の文の道具名を見える名前に合わせる」の MODIFIED (「入力と出力の schema」→「入力の schema」) を足す
-- [ ] 4.3 (やめる) テスト: `tools/list` に `outputSchema` が無い・`structuredContent` が今と同じ
-- [ ] 4.4 文書: `docs/mcp.md` の大きさの節 (やめた / 残した理由)、`docs/en/mcp.md`
+- [x] 4.1 (やめる) `internal/mcpserver/server.go` の `addTool`: `t.OutputSchema` を作らない。`toolnames.go` の出力の schema の置き換え (`schemaText` の出力の側) を消す
+- [x] 4.2 (やめる) この変更の `specs/agent-interface/spec.md` に、「案内の文の道具名を見える名前に合わせる」の MODIFIED (「入力と出力の schema」→「入力の schema」) を足す
+- [x] 4.3 (やめる) テスト: `tools/list` に `outputSchema` が無い・`structuredContent` が今と同じ
+- [x] 4.4 文書: `docs/mcp.md` の大きさの節 (やめた / 残した理由)、`docs/en/mcp.md`

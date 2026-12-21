@@ -269,6 +269,10 @@ The descriptions of these two tools are kept short; what the result fields mean 
 - `kind` is `thread_handed` (the user handed over a thread), `approval_queued` (something began waiting for approval), `approval_sent` (sent), `approval_rejected` (discarded), `approval_failed` (could not be sent) or `agent_request` (the user asked an agent). `gap` means events were lost (the store was made again, or old ones were removed): read `get_status` again.
 - The scope is this server's repository (with `[mcp] repos`, `repo`; left out, the server's repository, or outside a repository every one allowed).
 
+## Result shape and size (no outputSchema)
+
+`tools/list` does not show the tools' output schemas (`outputSchema`). Earlier versions did, but they were about half of the `tools/list` response (some 70,000 characters) and no client read them, so they were dropped (#240). Tool results are returned as before, as both `structuredContent` (JSON) and the same JSON as text. For the shape of a result, see this document and the CLI's `--json`, which prints the same shape ([cli.md](cli.md)). A client or script that checks results against `outputSchema` can no longer do so.
+
 ## Limits
 
 - Results up to 512 KiB (`get_diff` in 256 KiB pieces)

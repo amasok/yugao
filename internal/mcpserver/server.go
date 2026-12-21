@@ -492,13 +492,11 @@ type inputSchemaFixer interface {
 
 // addTool adds a tool whose result is Out. The result is written by the server itself:
 // through termsafe.JSON, compact, at most maxOutput bytes, as both the structured content
-// and its text. A write tool takes one of the hour's writes first.
+// and its text. A write tool takes one of the hour's writes first. tools/list shows no
+// output schema (openspec/changes/mcp-tool-groups design-text.md 3.1): the result's shape
+// is in docs/mcp.md and the CLI's --json.
 func addTool[In, Out any](s *Server, srv *mcp.Server, t *mcp.Tool, write bool, h handler[In, Out]) {
-	schema, err := jsonschema.For[Out](nil)
-	if err != nil {
-		panic("mcpserver: output schema of " + t.Name + ": " + err.Error())
-	}
-	t.OutputSchema = schema
+	t.OutputSchema = nil
 	if reflect.TypeFor[Out]().Kind() != reflect.Struct {
 		panic("mcpserver: the result of " + t.Name + " is not an object")
 	}

@@ -234,16 +234,15 @@ func (p ToolPrefix) schemaText(v any) any {
 }
 
 // publicTool keeps what a client sees of the tool t just registered: a copy with the
-// public name, and its description and its schemas' descriptions through Text. t itself,
-// which the SDK hands out, is not changed. It also finds where the guide fields of the
-// tool's result are.
+// public name, and its description and its input schema's descriptions through Text (there
+// is no output schema, mcp-tool-groups design-text.md 3.1). t itself, which the SDK hands
+// out, is not changed. It also finds where the guide fields of the tool's result are.
 func (s *Server) publicTool(t *mcp.Tool) {
 	p := s.ToolPrefix
 	c := *t
 	c.Name = p.Public(t.Name)
 	c.Description = p.Text(t.Description)
 	c.InputSchema = p.schemaText(t.InputSchema)
-	c.OutputSchema = p.schemaText(t.OutputSchema)
 	s.publicTools[t.Name] = &c
 	if p.on() {
 		s.guides[t.Name] = guidePlan(s.outTypes[t.Name])

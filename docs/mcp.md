@@ -269,6 +269,10 @@ PR を出したあとに題や本文を直したいとき (タスクの URL を�
 - `kind` は `thread_handed` (ユーザーがスレッドを渡した)・`approval_queued` (承認待ちになった)・`approval_sent` (送った)・`approval_rejected` (捨てた)・`approval_failed` (送れなかった)・`agent_request` (ユーザーが agent に頼んだ) です。`gap` は出来事が消えた (store を作り直した・古いものを消した) ことで、`get_status` を読み直します。
 - 範囲はこのサーバーのリポジトリです (`[mcp] repos` では `repo`。省くとサーバーのリポジトリ、リポジトリの外では許したもの全部)。
 
+## 結果の形と大きさ (outputSchema を出さない)
+
+`tools/list` には、道具の出力の schema (`outputSchema`) を出しません。前の版では出していましたが、`tools/list` の応答の半分ほど (約 7 万字) を占めていて、それを読むクライアントがなかったため、やめました (#240)。道具の結果は今までどおり、`structuredContent` (JSON) と、同じ JSON の文の両方で返します。結果の形は、この文書と、同じ形を出す CLI の `--json` ([cli.md](cli.md)) を見てください。結果を `outputSchema` で確かめるクライアントやスクリプトでは、確かめられなくなります。
+
 ## 上限
 
 - 結果は 512 KiB まで (`get_diff` は 256 KiB ずつ)
