@@ -48,6 +48,17 @@ type CrossServices struct {
 	Here *HereCross
 	// here is the repository the TUI started in (OpenCrossHere; nil otherwise).
 	here *hereEntry
+	// watch is the record of the agents' waits, only read here (nil: none).
+	watch app.WatchLog
+}
+
+// Watches are the agents' waits of every repository (agent_watch.go), for the dashboard:
+// the file is read again only when it changed.
+func (c *CrossServices) Watches() []app.Watch {
+	if c.watch == nil {
+		return nil
+	}
+	return c.watch.Watches()
 }
 
 // OpenCross builds the global cross-repo view (launched from folder), using repos.toml
@@ -88,7 +99,7 @@ func openCross(folder string, o options, here *Services) (*CrossServices, error)
 	// pause after GitHub's rate limit (design-github.md 1 章).
 	search := app.NewRepoSearch(reader, clock, cross.GitHubGate())
 	cs := &CrossServices{Cross: cross, Search: search, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
-		env: o.env, here: h}
+		env: o.env, here: h, watch: watchLogOf(o, approvalkey.NoRepo())}
 	if h != nil {
 		cs.Here = &HereCross{hereView: hereView{cross}, key: h.key,
 			// The syncs of the user's own pull requests leave this repository to its screen

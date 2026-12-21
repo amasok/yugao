@@ -208,6 +208,10 @@
           "reviews": {
             "description": "真なら、このリポジトリのレビューを頼まれた PR・ほかの人の開いた PR・まだ yugao にない自分の PR を GitHub から読んで reviews に足す (読むだけ。60 秒に 1 回まで)",
             "type": "boolean"
+          },
+          "watchers": {
+            "description": "真なら、このリポジトリを待っている agent (wait_for_request などで見張っているもの) を watchers に足す (読むだけ。表示のためだけの記録)",
+            "type": "boolean"
           }
         },
         "type": "object"

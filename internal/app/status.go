@@ -33,12 +33,20 @@ type Status struct {
 	reviewsMax time.Duration
 	// planned reads the planned branches (planned.go; nil: none to read).
 	planned StatusPlannedReader
+	// watch is the record of the agents' waits (WithWatchers; nil: none); watchHere is the
+	// owner/name the repository's store sends to, for a repository with no registration
+	// (nil: none).
+	watch     WatchLog
+	watchHere func(context.Context) string
 }
 
 // StatusAsk is what a status reads besides the stores.
 type StatusAsk struct {
 	Reviews bool // the other people's pull requests, from GitHub (ReadWithReviews)
 	Planned bool // the planned branches (WithPlanned), never from GitHub
+	// Watchers: the agents waiting on the repositories read (WithWatchers), from the state
+	// folder's file only.
+	Watchers bool
 	// Repo and Author filter what was read (openspec/changes/archive/2026-12-10-cross-organize/design.md 6
 	// 章), as the cross-repo view's r and u do: Repo a registered name (a folder's status
 	// only), Author readmodel.AuthorMe or a login. Neither changes what is read.
@@ -186,6 +194,41 @@ func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) 
 // Its filters (ask.Repo, ask.Author) are checked before anything is read, and applied to
 // what was read before it is cut to its bounds: Filter says them.
 func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
+	out, err := s.readWith(ctx, ask)
+	if err != nil || !ask.Watchers {
+		return out, err
+	}
+	// The watchers of the repositories read (design-status.md 10.5): only read, after them.
+	var scopes []string
+	for _, r := range out.Repos {
+		if r.Scope != "" {
+			scopes = append(scopes, r.Scope)
+		}
+	}
+	// A repository with no registration has no row scope: its waits were written with the
+	// owner/name its store sends to (watchStart), which is read here then.
+	if len(scopes) == 0 && s.mode == readmodel.StatusRepo && s.watch != nil && s.watchHere != nil {
+		if h := s.watchHere(ctx); h != "" {
+			scopes = append(scopes, h)
+		}
+	}
+	out.Watchers = watchersOf(s.watch, scopes, s.clock.Now())
+	return out, nil
+}
+
+// WithWatchers gives the status the record of the agents' waits, read when asked for
+// (StatusAsk.Watchers; without it, none are).
+//
+// here, for a repository's status, is the owner/name its store sends to, used when the
+// repository has no registration (nil: none).
+func (s *Status) WithWatchers(log WatchLog, here func(context.Context) string) *Status {
+	s.watch = log
+	s.watchHere = here
+	return s
+}
+
+// readWith is ReadWith without the watchers.
+func (s *Status) readWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
 	if ask.Repo != "" && s.mode != readmodel.StatusFolder {
 		return readmodel.Status{}, ErrStatusRepoInRepo
 	}

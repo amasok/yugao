@@ -123,6 +123,14 @@ yugao review request --lane prj-a                  # CLI は --lane か YUGAO_LA
 - 付けるのは承認を頼む道具 (`request_review`・`update_description`・`propose_review`・`start_review` の `pr`・`group_approvals`、CLI の `review request|describe|propose`・`approval group`) です。省くと起動のレーン (`yugao mcp --lane`) を使い、それも無ければ今のレーンのままです。別のレーンで頼み直すと、そのレーンに替わります。
 - **レーンは確かめていない目印です。** 絞りにだけ使い、承認には効きません (承認の指紋にも入りません)。ほかのセッションのレーンを名乗ることもできるので、人はレーンで承認を決めません。
 
+## 見張っていることの見え方
+
+待つ道具 (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec`) と CLI の `agent wait`・`review wait`・`agent messages --wait` で待っている間、yugao は書き手・リポジトリ・絞り (レーンと変更)・待ち始めと期限を、state のフォルダの `agent-watch.json` に残します (同じ書き手と絞りは 10 秒に 1 回、64 件まで)。ユーザーは TUI の agent のタブとダッシュボードで「見張り中」を見て、頼みごとを受け取るエージェントがいるかを知ります ([tui.md](tui.md#見張っているエージェント-見張り中))。
+
+- 見張っていると見えるのは、待っている間と、待ち終えて 2 分の間 (返事を書いている) です。頼みごとを待つときは、終えたら次の待ちにすぐ戻ってください。
+- 記録は表示のためだけで、受け取り・承認には使いません。store にも書かず、待つ呼び出しの答えも変わりません。
+- hub は `get_status` の `watchers: true` (CLI は `yugao status --watchers --json`) で、どのレーンを誰が見張っているかを読めます。
+
 ## 許可の設定 (Claude Code)
 
 yugao の MCP の道具は、どれも手元の store を読み書きするだけで、GitHub には書きません (GitHub に問い合わせるのは、読むだけの `sync_reviews` と `start_review` の `pr`、`get_status`・`list_events` の `reviews: true`)。毎回の確認を省くなら、道具はまとめて許してかまいません。代わりに、エージェントが yugao を通らずに GitHub に書く道 (`git push`・`gh`) と、store を直に書き換える道を、確認つきか禁止にします。

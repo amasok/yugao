@@ -248,6 +248,29 @@ Planned PRs (worktrees with no yugao change)
   web  excluded 1, no branch 1
 ```
 
+### `--watchers` (agents watching)
+
+`yugao status [--json] --watchers` adds the agents waiting on the repositories read (`agent wait`, `review wait`, `agent messages --wait` and MCP's `wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`) (#244). It only reads `agent-watch.json` in yugao's state folder, and touches neither the store nor GitHub. The range is the same as `status`'s, of the repositories with a registered `owner/name`.
+
+With `--json`, `watchers` is added outside (no key without the flag; `[]` with none). It has the shape of MCP `get_status`'s `watchers: true`.
+
+| Key | What |
+|---|---|
+| `watchers[].repo` | The repository's `owner/name` |
+| `watchers[].writer` | The writer waiting (`agent:mcp:<name>`, `agent:cli`): the name the agent calls itself, not checked |
+| `watchers[].via` | `wait_for_request`, `wait_for_review`, `list_messages` (the commands `agent wait`, `review wait`, `agent messages --wait` give the same values) |
+| `watchers[].lane`, `change` | The narrowing (`""` for none). `change` is a `chg_…` id |
+| `watchers[].server_lane` | `yugao mcp --lane` (only when there is one). Not a narrowing |
+| `watchers[].state` | `watching` (waiting), `replying` (ended less than 2 minutes ago) |
+| `watchers[].since`, `until`, `ended` | When the wait began, its limit, and when it ended (`ended` with `replying` only) |
+
+```json
+"watchers":[{"repo":"acme/api","writer":"agent:mcp:claude-code","via":"wait_for_request",
+  "lane":"prj-a","change":"","state":"watching","since":"…","until":"…"}]
+```
+
+The record is for display only; nothing is decided by it. When it cannot be written, the waiting commands answer the same.
+
 ### `--repo` and `--author` (filters)
 
 `yugao status --repo <registered name>` and `--author <login|@me>` filter what was read. `--repo` takes a registration key or a registered name that names one repository, and keeps that repository's rows only (in a folder only; inside a repository it is as without it). `--author` with `@me` (or your own login) keeps your changes, planned branches and your PRs; with another login (case ignored), that person's pull requests only. They only filter after reading: how GitHub is read, how often, and the gap's file do not change. The two can be used together, and they apply to `--reviews` and `--planned` too.

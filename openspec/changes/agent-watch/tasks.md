@@ -50,14 +50,14 @@
 
 ## 5. 見張りの記録と表示 (#244、design-status.md 10 章。#240 の段 3 の後)
 
-- [ ] 5.1 `internal/approvalkey/agentwatch.go` (新): `AgentWatchFile`・記録の型・`Mark`・`Read` (0600・`filelock`・`safefile`・64 KiB・64 件・10 秒の間引き)
-- [ ] 5.2 `internal/app/watch.go` (新): ポート `WatchLog`・`Watch`・状態の決め方 `WatchState` (design-status.md 10.3)。`Query.WaitRequests`・`Query.Wait`・`Query.WaitMessages` の頭と終わりで記録 (nil なら何もしない)
-- [ ] 5.3 `internal/wire`: `WatchLog` の実装を渡す (`agent_seen.go` の隣、`scope` は `repo_meta` の `owner/name`)。MCP の `[mcp] repos` の面と CLI の面の両方
-- [ ] 5.4 `internal/app` の `Status` (`get_status`・`status`) に `Watchers` の読み (読むだけ)。`internal/mcpserver`: `get_status` の `watchers: true` と `dGetStatus` に 1 文 (#240 の段 3 の上限の中、design.md 1.2)。`internal/cli/status.go`: `--watchers`。`internal/readmodel` の `Watcher`
-- [ ] 5.5 `internal/tui`: agent タブの見出しの下の行 (`agent.go`)、ダッシュボードの上の行 (`dash.go`)、`f` の画面のレーンの欄の印 (`dash_filter.go`)。ファイルの読み直しは 1 秒の見回りで `Lstat` が変わったときだけ
-- [ ] 5.6 `cmd/yugao/parity_test.go`: `get_status` と `status` の行の文に見張りを足す
-- [ ] 5.7 文書: `docs/tui.md`・`docs/cli.md`・`docs/agents.md`・`docs/usecases.md` (見張りの見え方) と `docs/en/`
-- [ ] 5.8 テスト: design-status.md 10.6
+- [x] 5.1 `internal/approvalkey/agentwatch.go` (新): `AgentWatchFile`・記録の型・`Mark`・`Read` (0600・`filelock`・`safefile`・64 KiB・64 件・10 秒の間引き)
+- [x] 5.2 `internal/app/watch.go` (新): ポート `WatchLog`・`Watch`・状態の決め方 `WatchState` (design-status.md 10.3)。`Query.WaitRequests`・`Query.Wait`・`Query.WaitMessages` の頭と終わりで記録 (nil なら何もしない)
+- [x] 5.3 `internal/wire`: `WatchLog` の実装を渡す (`agent_seen.go` の隣、`scope` は `repo_meta` の `owner/name`)。MCP の `[mcp] repos` の面と CLI の面の両方
+- [x] 5.4 `internal/app` の `Status` (`get_status`・`status`) に `Watchers` の読み (読むだけ)。`internal/mcpserver`: `get_status` の `watchers: true` と `dGetStatus` に 1 文 (#240 の段 3 の上限の中、design.md 1.2)。`internal/cli/status.go`: `--watchers`。`internal/readmodel` の `Watcher`
+- [x] 5.5 `internal/tui`: agent タブの見出しの下の行 (`agent.go`)、ダッシュボードの上の行 (`dash.go`)、`f` の画面のレーンの欄の印 (`dash_filter.go`)。ファイルの読み直しは 1 秒の見回りで `Lstat` が変わったときだけ
+- [x] 5.6 `cmd/yugao/parity_test.go`: `get_status` と `status` の行の文に見張りを足す
+- [x] 5.7 文書: `docs/tui.md`・`docs/cli.md`・`docs/agents.md`・`docs/usecases.md` (見張りの見え方) と `docs/en/`
+- [x] 5.8 テスト: design-status.md 10.6
 
 ## 6. `tui open` のタブ (#245、design-status.md 12 章。#240 の段 2 の後)
 

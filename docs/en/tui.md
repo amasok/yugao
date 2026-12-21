@@ -327,6 +327,22 @@ Whether you have not read what the agent said yet, or are waiting for its answer
 - The mark is yours, so the agents' tools (`list_messages`, `get_status`, `status --json`) leave it out.
 - On a terminal with the ASCII set, `✉` is drawn as `m` and `⏳` as `w`.
 
+### Agents watching (`watching`)
+
+Shows whether an agent waits for the conversation or the requests (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`, and the commands `agent wait`, `review wait`, `agent messages --wait`) (#244; the design is `openspec/changes/agent-watch/design-status.md` section 10).
+
+```
+ 5 agent · acme/api #42 Add the limiter
+ watching: agent:mcp:claude-code (lane: prj-a, for 12 s) and 1 more
+ 2 unread · waiting 3 min for the answer
+```
+
+- Under the agent tab's title, one line says the agents watching the change: those waiting on the change, on its lane, or on the whole repository (no change nor lane narrowing). For 2 minutes after a wait ended it says "replying, N s ago"; with none, "no agent is watching" ("last: N min ago" when one was there in the last hour).
+- The dashboard's top line says the lanes watched, as `watching: prj-a ◉ prj-b ◉ all ◉`, up to 4 (`+N` for the rest). An agent waiting on a change only counts for the change's current lane; one waiting on the whole repository is "all" ("all (prj-a)" for a server started with `yugao mcp --lane`).
+- The `f` screen marks the lanes watched with `◉` in section 4's column of lanes.
+- The record is `agent-watch.json` (0600) in yugao's state folder, not in the store. It is read again each second (on the dashboard, each look), only when the file changed.
+- **The record is for display only.** The writer's name is what the agent calls itself, not checked (control characters are taken out and it is folded on one line). Nothing is taken, approved or sent by it.
+
 ### Asking the agent (`@`)
 
 On any open change (your change before its PR, your published change, another person's PR under review), `@` on the overview and on the dashboard's row queues a request to the agent connected over MCP (the design is `openspec/changes/archive/2026-12-17-tui-redesign/design-agent.md` sections 3 and 4). The field "ask the agent" (what can be asked, and how the last request went) shows at the top right of the overview and in the dashboard's preview.

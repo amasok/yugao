@@ -150,6 +150,8 @@ var (
 		"When true, the pull requests of this repository whose review is requested, other people's open pull requests and your own pull requests not yet in yugao are read from GitHub and added to reviews (read only; at most once in 60 seconds)")
 	sPlanned = i18n.New("真なら、このリポジトリの PR 予定 (worktree のうち yugao の変更がまだ無いブランチ) を planned に足す (読むだけ。GitHub には問い合わせない)",
 		"When true, this repository's planned pull requests (the worktrees' branches with no yugao change yet) are added to planned (read only; GitHub is not asked)")
+	sWatchers = i18n.New("真なら、このリポジトリを待っている agent (wait_for_request などで見張っているもの) を watchers に足す (読むだけ。表示のためだけの記録)",
+		"When true, the agents waiting on this repository (watching with wait_for_request and the like) are added to watchers (read only; a record for display only)")
 	sAuthor = i18n.New("作者で絞る: @me (ユーザーの変更・PR 予定・まだ yugao にない自分の PR だけ) か GitHub のログイン名 (その人の PR だけ)。読んだあとに絞るだけで、GitHub の読みは変わらない",
 		"Filter by author: @me (only the user's changes, planned pull requests and own pull requests not yet in yugao) or a GitHub login (only that person's pull requests). Filters only after reading; what is read from GitHub does not change")
 
@@ -253,6 +255,7 @@ var schemaTexts = map[string]i18n.Text{
 	"lane_filter":             sLaneFilter,
 	"reviews":                 sReviews,
 	"planned":                 sPlanned,
+	"watchers":                sWatchers,
 	"author":                  sAuthor,
 	"since":                   sSince,
 	"wait_sec":                sWaitSec,

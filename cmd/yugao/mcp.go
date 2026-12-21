@@ -133,7 +133,8 @@ func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.Tool
 // apart from that. With some, the server starts outside a repository too (where git says
 // dir is in none), without one of its own. The lines for the user go to log.
 func openMCP(ctx context.Context, e env.Env, dir string, log io.Writer, srv *mcpserver.Server) (func(), error) {
-	opts := []wire.Option{wire.WithEnv(e), sendModeSetting(e)}
+	// The server's lane is written with its waits (agent-watch design-status.md 10.2).
+	opts := []wire.Option{wire.WithEnv(e), sendModeSetting(e), wire.WithWatchLane(srv.Lane)}
 	if cfg, err := config.Load(e); err != nil || len(cfg.MCP.Repos) == 0 && cfg.MCPReposRefused == "" {
 		s, err := wire.OpenMCP(ctx, dir, opts...)
 		if err != nil {

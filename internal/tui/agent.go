@@ -189,13 +189,18 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 	if m.conv.err != "" {
 		return []string{" " + cut(m.conv.err, w-2)}
 	}
-	// Under the title: 未読 2 ・ 返事待ち 3 分 (conv_read.go, agent-watch design-status.md 11.3).
-	if m.ov != nil && room > 3 {
+	// Under the title: 見張り中: … (watch.go, design-status.md 10.4), then 未読 2 ・ 返事待ち
+	// 3 分 (conv_read.go, 11.3).
+	var head []string
+	if s := m.watchShown(); s != "" && room > 3 {
+		head = append(head, " "+stDim.Render(cut(s, w-2)))
+	}
+	if m.ov != nil && room-len(head) > 3 {
 		if s := convMarksLine(m.lang, m.ov.Unread, m.ov.AwaitingSince, m.opt.Now()); s != "" {
-			return append([]string{" " + stDim.Render(cut(s, w-2))}, t.convAndProposals(m, w, room-1)...)
+			head = append(head, " "+stDim.Render(cut(s, w-2)))
 		}
 	}
-	return t.convAndProposals(m, w, room)
+	return append(head, t.convAndProposals(m, w, room-len(head))...)
 }
 
 // convAndProposals are the conversation and the proposals in room lines.

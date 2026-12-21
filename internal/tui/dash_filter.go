@@ -728,6 +728,9 @@ func (c *CrossModel) pickLanes(p *dashPick, base []readmodel.DashRow) []pickOpt 
 		if l == string(c.opt.Lane) {
 			label += " " + tDashLaneSelf.In(c.lang)
 		}
+		if c.laneWatched(l) {
+			label += " " + watchMark // an agent watches it (watch.go)
+		}
 		mid = append(mid, pickOpt{val: l, label: label, n: count(l)})
 	}
 	slices.SortStableFunc(mid, func(a, b pickOpt) int {
