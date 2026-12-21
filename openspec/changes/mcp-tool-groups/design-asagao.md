@@ -17,7 +17,7 @@ asagao の承認済みの設計 (asagao のブランチ `mcp-tool-groups` の `o
 | 知らない名前・接頭辞つき・消した名前・空 | 起動しない、文は 2.4 (知らない名前の文に yugao だけ「default で既定」) | 同じ (asagao の 2.2) | 日本語は同じ。**英語は asagao にまだ無いので直訳で決めた。asagao の英語の文が決まったら合わせる** |
 | 33 個以上 | 起動しない | 無い | yugao だけ |
 | 出していない道具を呼ぶ | 外して (`RemoveTools`)、受け取りの口で道具のエラー。組と「利用者に頼む」の文 | 同じ (`tool_not_listed`) | 文は同じ。yugao には `RefusalCode` の欄と書き込みの記録 (`auditCall`) が無いので、文だけ |
-| 断りの文の「足して」 | asagao と同じ文 (`--tools` は既定を置き換えるので、書いていない利用者が `--tools watch` とすると既定が消える。yugao は `default,watch` と書けるが、文には入れない) | 同じ文 (core は自動で入らない) | 同じ。文に `default` を足すかは次の突き合わせで asagao と決める |
+| 断りの文の「足して」 | asagao と同じ文に、例 `--tools default,watch` を添える (`--tools` は既定を置き換えるので、`--tools watch` とすると既定が消えるため。yugao だけが `default` を持つ) | 同じ文 (core は自動で入らない) | 違う (yugao だけ例を添える。asagao は承認済みの設計のまま。12/21 リーダー決定) |
 | 道具のエラーの文の道具名 | `--tool-prefix` の見える名前 | 同じ (`ToolPrefix.Text`) | 同じ |
 | 消した道具 | `retiredTools` で案内 (`open_approval_page`) | 同じ (`get_project_brief`) | 同じ |
 | 既定 | core・review・approval・request・conversation | core だけ | 道具の性格で違う |

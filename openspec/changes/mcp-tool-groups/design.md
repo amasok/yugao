@@ -171,9 +171,9 @@ asagao の design.md 3.1 と同じ形にする。
 文 (`tToolNotListed`、`internal/mcpserver/text.go`。asagao の文の「asagao」を「yugao」に替えただけ):
 
 ```
-get_status はこのサーバーにありません (組 "watch" を出していません)。何もしていません。必要なら、yugao mcp --tools (か config.toml の [mcp] tools) に "watch" を足してサーバーを起動し直すよう、利用者に頼んでください。設定を自分で変えないでください。
+get_status はこのサーバーにありません (組 "watch" を出していません)。何もしていません。必要なら、yugao mcp --tools (か config.toml の [mcp] tools) に "watch" を足して (例: --tools default,watch) サーバーを起動し直すよう、利用者に頼んでください。設定を自分で変えないでください。
 
-get_status is not on this server: its group "watch" is not enabled. Nothing was done. If the user needs it, ask the user to add "watch" to yugao mcp --tools (or [mcp] tools in config.toml) and restart the server; do not change the settings yourself.
+get_status is not on this server: its group "watch" is not enabled. Nothing was done. If the user needs it, ask the user to add "watch" to yugao mcp --tools (or [mcp] tools in config.toml; for example --tools default,watch) and restart the server; do not change the settings yourself.
 ```
 
 - yugao の道具のエラーには、asagao の `RefusalCode` (`tool_not_listed`) のような機械向けの欄が無い (今のどの道具のエラーも文だけ)。そのため文だけで返し、欄は足さない (design-asagao.md)。
