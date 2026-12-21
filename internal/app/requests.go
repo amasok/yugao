@@ -417,7 +417,13 @@ func (r *Review) touchRequest(tx Tx, by actor.Actor, id string, c review.ChangeI
 	if err := req.CheckLink(by, c); err != nil {
 		return inputErr("request", err)
 	}
-	return tx.TouchRequest(id, by, r.now())
+	// After when it was taken, even when the clock went back or did not move: a request
+	// something was tied to is then not released (Request.Made).
+	now := r.now()
+	if !now.After(req.TakenAt) {
+		now = req.TakenAt.Add(time.Nanosecond)
+	}
+	return tx.TouchRequest(id, by, now)
 }
 
 // listRequests are the requests as shown, within the MCP tool's limit (More past it):

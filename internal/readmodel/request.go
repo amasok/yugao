@@ -58,8 +58,9 @@ func RequestOf(r review.Request, pr int, refs review.Refs, now time.Time) Reques
 		Note: termsafe.TextOf(r.Note), Threads: []string{}, HeadOID: termsafe.Visible(r.HeadOID),
 		TakenBy: termsafe.TextOf(string(r.TakenBy)), ResultNote: termsafe.TextOf(r.ResultNote),
 		Stale: r.Stale(now), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
-	if r.State == review.RequestQueued {
-		// Queued with a taker: released by it (design-wait.md 4.2).
+	if r.State == review.RequestQueued || (r.State == review.RequestCanceled && r.TakenAt.IsZero()) {
+		// Queued with a taker: released by it (design-wait.md 4.2); canceled after it was
+		// released, the same.
 		out.ReleasedBy, out.TakenBy = out.TakenBy, ""
 	}
 	for _, id := range r.Threads {

@@ -119,9 +119,10 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 }
 
 // TakeRequest makes request id taken by `by` when it is queued: false when it is not (another
-// agent took it first, or it was canceled).
+// agent took it first, or it was canceled). The word of an agent that released it before
+// goes (it is not the taker's).
 func (t *Tx) TakeRequest(id string, by actor.Actor, now time.Time) (bool, error) {
-	return t.moveRequest(`UPDATE agent_requests SET state = 'taken', taken_by = ?, taken_at = ?, updated_at = ?
+	return t.moveRequest(`UPDATE agent_requests SET state = 'taken', taken_by = ?, taken_at = ?, updated_at = ?, result_note = NULL
   WHERE id = ? AND state = 'queued'`, string(by), fmtTime(now), fmtTime(now), id)
 }
 

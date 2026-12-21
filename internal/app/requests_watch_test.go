@@ -174,6 +174,57 @@ func TestRequestReleaseNoPingPong(t *testing.T) {
 	}
 }
 
+// A released request: returned to a wait narrowed by its lane; the next taker does not
+// carry the releaser's word; canceled after the release, the releaser is not shown as its
+// taker. A draft tied at the very time it was taken (the clock not moved) still keeps it
+// from being released.
+func TestRequestReleaseAfterwards(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	req, line := f.askReply(t)
+	f.updateStore(t, func(tx Tx) error { return tx.SetChangeLane(review.ChangeID(f.change), "prj-a") })
+	other := actor.AgentMCP("other")
+	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Finish(ctx, pubMCP, FinishInput{Request: req.ID, Result: "release", Note: "担当外"}); err != nil {
+		t.Fatal(err)
+	}
+	if w, err := f.query.WaitRequests(ctx, other, RequestFilter{Lane: "prj-a"}, MinWait); err != nil || len(w.Requests) != 1 {
+		t.Errorf("a released request to a wait narrowed by its lane: %+v %v", w, err)
+	}
+	f.later(time.Second)
+	got, err := f.review.Take(ctx, other, req.ID)
+	if err != nil || got.ResultNote != "" {
+		t.Errorf("the next taker carries the releaser's word: %+v %v", got, err)
+	}
+	// Tied at the time it was taken (the clock stands still): not released.
+	if _, err := f.review.DraftReplyFor(ctx, other, line, "下書き", req.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Finish(ctx, other, FinishInput{Request: req.ID, Result: "release", Note: "x"}); !errors.Is(err, review.ErrRequestReleaseMade) {
+		t.Errorf("released after a draft at the same time: %v", err)
+	}
+
+	// Another request, released and then canceled by the user.
+	g := publishedReviewed(t, false)
+	req2, _ := g.askReply(t)
+	if _, err := g.review.Take(ctx, pubMCP, req2.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.review.Finish(ctx, pubMCP, FinishInput{Request: req2.ID, Result: "release", Note: "担当外"}); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := g.review.Cancel(ctx, pubUser, req2.ID); err != nil {
+		t.Fatal(err)
+	}
+	rs, err := g.query.Requests(ctx, pubMCP, "")
+	if err != nil || len(rs.Requests) != 1 || rs.Requests[0].TakenBy != "" || rs.Requests[0].ReleasedBy.String() != string(pubMCP) {
+		t.Errorf("canceled after release: %+v %v", rs, err)
+	}
+}
+
 // A wait that is waiting picks up a request released meanwhile (narrowed).
 func TestRequestReleasePickedUp(t *testing.T) {
 	t.Parallel()

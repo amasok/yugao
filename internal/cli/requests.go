@@ -73,7 +73,7 @@ func (c *commands) agentWait() *cobra.Command {
 	cmd := hAgentWait.set(&cobra.Command{
 		Use: "wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]",
 		Example: `  yugao agent wait --json
-  yugao agent wait pr:42 --timeout 600
+  yugao agent wait feat/retry --timeout 600
   yugao agent wait --lane prj-a`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
