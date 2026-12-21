@@ -522,8 +522,8 @@ func TestPeekAttackAgentLineGround(t *testing.T) {
 	}
 }
 
-// The conversation beside the diff: the file on show's messages first, each message once,
-// then the others; with the file not named in any, only the others.
+// The conversation beside the diff: the words on no thread, each once, in the order said,
+// whichever file they point at.
 func TestPeekAttackSidePaneOrder(t *testing.T) {
 	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
@@ -545,7 +545,9 @@ func TestPeekAttackSidePaneOrder(t *testing.T) {
 	i1, i2, i3, i4 := strings.Index(s, "HEREONE"), strings.Index(s, "HERETWO"), strings.Index(s, "OTHERFIRST"), strings.Index(s, "NOPATH")
 	// The side pane is a column: compare by lines.
 	lineOf := func(w string) int { return strings.Count(s[:strings.Index(s, w)], "\n") }
-	if !(lineOf("HEREONE") < lineOf("HERETWO") && lineOf("HERETWO") < lineOf("OTHERFIRST") && lineOf("OTHERFIRST") < lineOf("NOPATH")) {
+	// The words on no thread are the change's whole talk, in the order said
+	// (openspec/changes/review-layout design-agent.md 5 章).
+	if !(lineOf("OTHERFIRST") < lineOf("HEREONE") && lineOf("HEREONE") < lineOf("NOPATH") && lineOf("NOPATH") < lineOf("HERETWO")) {
 		t.Errorf("order: here %d %d, others %d %d:\n%s", i1, i2, i3, i4, s)
 	}
 	// Narrow (under the diff): the same order.

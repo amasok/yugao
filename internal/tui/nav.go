@@ -365,6 +365,13 @@ func (m *Model) applyDiffWant() {
 	if !found {
 		return
 	}
+	if p.thread != "" {
+		// A thread (the agent tab's enter, agent.go): the cursor on its heading.
+		if i := d.find(rowID{kind: rowThread, thread: p.thread}); i >= 0 {
+			d.cursor = i
+		}
+		return
+	}
 	if p.line > 0 {
 		// A thread's line (the comments' tab's d, comments.go): the head's line, or the
 		// nearest the diff shows.

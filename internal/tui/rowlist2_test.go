@@ -198,7 +198,7 @@ func TestAgentProposalsKeepThePickedAndItsText(t *testing.T) {
 		for _, w := range []int{80, 140} {
 			m.width, m.height = w, h
 			s := screenOf(m)
-			if !strings.Contains(s, "p14.go:1") || !strings.Contains(s, "選んだ提案") || !strings.Contains(s, "本文 14") {
+			if !strings.Contains(s, "p14.go:1") || !strings.Contains(s, "本文 14") {
 				t.Errorf("%dx%d: the picked proposal or its text is not in sight:\n%s", w, h, s)
 			}
 		}

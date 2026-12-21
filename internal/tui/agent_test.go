@@ -84,15 +84,15 @@ func agentTabModel(t *testing.T) (*Model, *convWrites) {
 	return m, w
 }
 
-// The agent tab shows the conversation (who, the line pointed at, a thrown-away proposal)
-// and the agents' proposals only, with their states; the user's draft is not one.
+// The agent tab lists the agents' proposals only (the user's draft is not one), and the
+// change's whole talk shows the conversation (who, the line pointed at, a thrown-away
+// proposal) and the review's body accepted.
 func TestAgentTabShowsConversationAndProposals(t *testing.T) {
 	t.Parallel()
 	m, _ := agentTabModel(t)
 	m.width = 140
 	out := screenOf(m)
-	for _, want := range []string{"あなた", "PR 全体を見て", "◆ agent:mcp:claude", "a.go:3 を指す", "✗ 捨てた提案",
-		"提案 (2 ・ 受け入れ待ち 1)", "止める側に倒す", "受け入れ待ち", "✓ 受け入れた", "選んだ提案"} {
+	for _, want := range []string{"スレッド (1)", "案が受け入れ待ち 1", "a.go:3", "止める側に倒す", "変更全体の会話"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("no %q:\n%s", want, out)
 		}
@@ -100,7 +100,15 @@ func TestAgentTabShowsConversationAndProposals(t *testing.T) {
 	if strings.Contains(out, "私の下書き") {
 		t.Errorf("the user's draft is shown as a proposal:\n%s", out)
 	}
-	// Narrow: the proposals above the conversation.
+	m.top().(*tabsView).agent.sel = agentWholeID
+	out = screenOf(m)
+	for _, want := range []string{"あなた", "PR 全体を見て", "◆ agent:mcp:claude", "a.go:3 を指す", "✗ 捨てた提案",
+		"✓ 受け入れた ・ レビュー全体のコメント", "全体として良い"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q:\n%s", want, out)
+		}
+	}
+	// Narrow: the list above the flow.
 	m.width = 80
 	if out := screenOf(m); !strings.Contains(out, "止める側に倒す") || !strings.Contains(out, "4 点を見ました") {
 		t.Errorf("narrow:\n%s", out)
@@ -123,13 +131,14 @@ func TestAgentTabKeysWriteAsTheUser(t *testing.T) {
 	if seen != "止める側に倒す" {
 		t.Fatalf("a accepts the body read: %q", seen)
 	}
+	// The change's whole talk (the accepted review's body is in its flow): nothing to act on.
 	typ(m, "]", "p", "a")
-	if got := w.got(); got != "accept user:tui th_wait" || m.status != tConvAlready.In(m.lang) {
-		t.Fatalf("a on the accepted one: %q status %q", got, m.status)
+	if got := w.got(); got != "accept user:tui th_wait" || m.status != tConvNoneHere.In(m.lang) {
+		t.Fatalf("a on the whole talk: %q status %q", got, m.status)
 	}
 	typ(m, "x")
 	if got := w.got(); got != "accept user:tui th_wait" {
-		t.Fatalf("x on the accepted one: %q", got)
+		t.Fatalf("x on the whole talk: %q", got)
 	}
 	typ(m, "[", "p", "x")
 	if got := w.got(); !strings.HasSuffix(got, ";discard user:tui th_wait") {

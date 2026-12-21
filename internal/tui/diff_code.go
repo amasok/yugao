@@ -66,11 +66,17 @@ func (d *diffState) codeOf(m *Model, kind codeKind, id string) *readmodel.Origin
 // diffCodeCmd starts the reads the diff on the screen wants and are not running.
 func (m *Model) diffCodeCmd() tea.Cmd {
 	q := m.opt.Query
-	if q == nil || !onTop[*diffView](m) {
+	// The agent tab reads an outdated thread's lines for its flow too (agent_list.go).
+	agent := onTop[*agentTab](m)
+	if q == nil || (!onTop[*diffView](m) && !agent) {
 		return nil
 	}
 	d := m.dview
-	d.build(m)
+	if agent {
+		defer func() { d.codeWants = nil }() // (asked again each time the tab is drawn)
+	} else {
+		d.build(m)
+	}
 	var cmds []tea.Cmd
 	for _, w := range d.codeWants {
 		if d.codes == nil {

@@ -223,7 +223,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 | Rewriting the title and body | `y` approve and send, `e` edit (it becomes your proposal), `d` diff / whole, `x` discard the proposal, `j`/`k` scroll, `esc` back. When it does not open: `e` write it again on GitHub's current title and body (only when GitHub changed after the proposal) |
 | Response screen | `A` the agent's tab (this thread's proposal picked). Shows the comment (GitHub), the local discussion, the reply draft and the diff of the fix (side by side from 120 columns, from top to bottom when narrower). `a` include in / exclude from "send", `x` resolve too when sending (only threads you started; threads others started are resolved by whoever started them, so pressing it shows "only the person who started the thread resolves it"), `e` edit (in the reply section, the reply to send to GitHub; writes one if there is none), `r` write a reply, `X` resolve (as on the comments' tab), `v` switch the fix's diff between "commit that changed it" and "since comment", `enter` this line on the diff's tab, `i` and `Q` ask the agent (local; not sent to GitHub), `D` delete, `s` hand over, `n` don't hand over, `tab` section, `F` the whole diff of the fix, `]u`/`[u` and `]r`/`[r` next / previous thread, `m` rendered / raw, `o` open on GitHub, `j`/`k`/`ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`gg`/`G` scroll. External comments show the kind of author (you, collaborator, outside person, bot) and a note; HTML comments that are not visible on GitHub (other than yugao's matching marker) are marked ⚠ |
 | Fast-forward | `y` pull in, `j`/`k` scroll, `esc` cancel |
-| Agent's tab | `i` write, `a` accept, `e` edit, `x` throw away, `j`/`k` (also `]p`/`[p`) next / previous proposal, `d` its line in the diff, `ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`gg`/`G` scroll the conversation ([below](#the-conversation-with-the-agent-5-a)) |
+| Agent's tab | `j`/`k` (also `]p`/`[p`) next / previous thread, `enter`/`d` the thread in the diff, `i` ask (write, on a local thread and the change's talk), `r` write, `a` accept, `e` edit, `x` throw the proposal away, `tab` switch proposals, `X` resolve / reopen a local thread, `ctrl+d`/`ctrl+u`/`ctrl+f`/`ctrl+b`/`gg`/`G` scroll the flow on the right ([below](#the-conversation-with-the-agent-5-a)) |
 
 - `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the overview, a thread and the agent's tab's conversation they scroll; on the list, the file list, the history list (`gh`), the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. On the comments' tab they move to the thread half a screen (a screen for `ctrl+f`/`ctrl+b`) away by the height of the lines drawn (one thread at a time over threads with long comments, several over short ones). They do nothing inside an input (a comment, a filter and so on).
 - Every list marks the item under the cursor with a bar `▌` on the left and a grey ground. The lists with details to an item (the list of changes, the dashboard, the repositories, the comments' tab's threads, the file list, the screen to send, the agent's proposals, the worktrees, registering from GitHub, the candidates under a folder, the screens to pick a pull request, the Web approval keys) draw an item on 2 lines: its title or name, then dim its details. On a terminal too low (room for fewer than 4 items of 2 lines) an item takes 1 line. The file tree, the openspec tree, the history and the dashboard's "4 approvals" keep 1 line an item.
@@ -293,24 +293,37 @@ A change takes up to 8 references outside (any keys with values, such as `prj=pr
 
 ## The conversation with the agent (`5`, `A`)
 
-On the review screen, `5` (the agent's tab) is the conversation with the agent connected over MCP. What is said is kept in the local store only and never sent to GitHub. The agent reads it with `list_messages` and answers with `post_message` ([mcp.md](mcp.md)). `A` on the overview, a thread and the response screen opens the agent's tab (from a thread, with that thread's proposal picked).
+On the review screen, `5` (the agent's tab) lists the threads talked over with the agent connected over MCP. What is said is kept in the local store only and never sent to GitHub. The agent reads it with `list_messages` and answers with `post_message` ([mcp.md](mcp.md)). `A` on the overview, a thread and the response screen opens the agent's tab (from a thread, with that thread picked).
 
 ```
- the conversation with the agent                      │ proposals (2, 1 waiting)
- you 12/17 10:00                                      │▌ 1 limiter.go:30           waiting
-    Look at the whole PR                              │▌   Lean to the side that stops…
- ◆ agent:mcp:claude 12/17 10:03                       │  2 the review's body       ✓ accepted
-    points at limiter.go:30                           │    As a whole…
-    I looked at 4 points. The heaviest is…            │ ── the proposal picked ── limiter.go:30
+ threads (4)                           │ limiter.go:30 · th_9F2A · reviewer · ! awaiting you
+ ── proposals waiting 2 ──              │    28   28   if n > max {
+▌◆ limiter.go:30       reply proposal  │ ▍     29 +     return ErrLimit
+   @alice "Lean to the side that…"     │ ╭─ @alice · reviewer · 2h ago ────────────╮
+ ◆ the review's body   reply proposal  │ │ Shouldn't it stop instead?               │
+ ── open 1 ──                           │ ╰─────────────────────────────────────────╯
+ ● api.go:52            answered 3m ago │ ╭─ ◆ agent:mcp:claude · 3m ago · answer ──╮
+   you "this nil…" · local              │ │ The callers check err in 2 places. …     │
+ ── resolved 1 ──                       │ ╰─────────────────────────────────────────╯
+ ✓ util.go:3   reply proposal accepted  │ ┏━ ◆ reply proposal · waiting ━━━━━━━━━━━━┓
+ ── the whole change ──                 │ ┃ It stops now.                            ┃
+   the change's talk   (4), last 10m ago│ ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 
-- On the left the conversation (in the order said; a message pointing at a line shows `points at path:line`), on the right the agent's proposals (drafts to GitHub the agent wrote, not sent) and the whole text of the one picked. Narrower than 100 columns, the proposals are above and the conversation below.
-- `i` write (in the input box, then `ctrl+s`; only kept in the conversation).
-- `a` accept: the proposal picked goes into what is sent. The agent can no longer rewrite an accepted proposal. The writer recorded stays the agent.
+- On the left the threads with a proposal of the agent's (a draft to GitHub the agent wrote, not sent) or a talk. A thread with neither is seen on the comments' tab. The threads are in four sections by their state, what you decide first: **proposals waiting** (`◆`, a reply proposal waits), **open** (`●`, the agent answered and you have not decided yet), **awaiting the agent** (`…`, your word, question, proposal accepted or request is after the agent's last move) and **resolved** (`✓`). Last, "the change's talk" is the talk on no thread. In a section the threads are by their last move, newest first, and an empty section is not shown. No turn nor round is shown. Reading does not move a thread to another section; writing, accepting or resolving on it does.
+- On the right the thread picked: the lines it points at (two lines before and its range; an outdated thread's lines where it was made), then its comments, words and proposals in the order written, in frames. A proposal waiting is the heavy frame at the bottom. Narrower than 100 columns, the list is above and the flow below.
+- `j`/`k` (`↓`/`↑`, also `]p`/`[p`) next / previous thread (the sections' headings are passed over). Another thread's flow shows from its end (where its proposal is).
+- `ctrl+d`/`ctrl+u` scroll the flow on the right by half a page (`ctrl+f`/`ctrl+b` a page, `gg` to its start, `G` to its end).
+- `enter`, `d` the thread on the diff's tab (the cursor on its heading, opened when it was folded; an outdated thread and one outside the hunks too, where the diff shows them). Nothing on the change's talk.
+- `i` on a GitHub thread, a question to the agent about it (not sent). On a local thread of your own change, the same as `r`. On the change's talk, write in the change's talk.
+- `r` write on the thread (a local thread of your own change: the talk with the agent; a GitHub thread: the draft of the reply to send).
+- `a` accept: the picked thread's proposal goes into what is sent. The agent can no longer rewrite an accepted proposal. The writer recorded stays the agent.
 - `e` edit: opens the input box with the proposal's text. Saving accepts it, written as yours (the agent's text stays in the conversation as "a proposal edited and accepted (the agent's text)").
-- `x` throw away: deletes the proposal's draft. Its text stays in the conversation as "✗ a proposal thrown away".
-- `j`/`k` (`↓`/`↑`, also `]p`/`[p`) next / previous proposal, `d` its line on the diff's tab (a proposal on a line only), `ctrl+d`/`ctrl+u` scroll the conversation by half a page (`gg` to its start, `G` to its end).
+- `x` throw the proposal away: deletes the proposal's draft. Its text stays in the conversation as "✗ a proposal thrown away".
+- `tab` switch proposals (when a thread has both a reply proposal and a plan). `X` resolve / reopen a local thread.
 - Only you accept, edit or throw away a proposal (the agent cannot, from MCP or the CLI).
+- The dashboard's preview draws the same list on its agent tab, narrow. There `j`/`k` move the dashboard's rows, so a thread is picked with `]p`/`[p`.
+- The conversation's pane beside the diff (`A`) shows the threads of the file on show whose proposal waits, a line each, and the change's talk (the threads' flows are under the diff's lines).
 
 ### Unread and waiting for an answer (`✉`, `⏳`)
 
@@ -381,10 +394,10 @@ An approval waiting can carry a mark, its "lane" (such as `prj-security`). It is
 
 ### The conversation beside the diff (`A`)
 
-`A` on the diff's tab shows the conversation beside the diff, and `A` again hides it (on the right from 120 columns, below when narrower). It shows the waiting proposal of the file on show (else another waiting one) and the conversation: the messages pointing at the file on show first, then the end of the others. The lines an agent's message or a waiting proposal points at are on a purple ground in the diff (when the range is the whole change).
+`A` on the diff's tab shows the conversation beside the diff, and `A` again hides it (on the right from 120 columns, below when narrower). It shows the threads of the file on show whose proposal waits, a line each (their flows are under the diff's lines), and the change's talk (the words on no thread). The lines an agent's message or a waiting proposal points at are on a purple ground in the diff (when the range is the whole change).
 
 - `i` writes pointing at the cursor's line (a line of the current head's side only; on a removed line it writes without a line and says so).
-- `a`, `e` and `x` act on the proposal shown.
+- `a`, `e` and `x` act on the waiting proposal of the file on show (else another waiting one), outside the threads.
 
 ## Reloading, diff ranges and fix commits
 

@@ -154,6 +154,13 @@ type ReplyDraft struct {
 	// PendingGone: posted, it was stacked and the pending review was deleted or lost on
 	// GitHub (never reached; the thread is not answered).
 	PendingGone bool `json:"pending_gone,omitempty"`
+	// At is when the draft was last written (a proposal: when the agent wrote it). The
+	// screens' only: the agent tab's sections tell from it who moved last
+	// (openspec/changes/review-layout design-agent.md 1.2).
+	At time.Time `json:"-"`
+	// AcceptedAt is when the user took the agent's proposal (zero: not taken). The screens'
+	// only, as At: a proposal accepted is the user's move.
+	AcceptedAt time.Time `json:"-"`
 }
 
 // Draft is t's reply draft not sent (nil: none, or what it shows is a reply stacked on the
@@ -434,7 +441,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
-				Proposal: string(r.ProposalState())}
+				Proposal: string(r.ProposalState()), At: r.UpdatedAt, AcceptedAt: r.AcceptedAt}
 		} else if r := side.Stacked; r != nil {
 			// Stacked on the viewer's pending review, not submitted (openspec/changes/archive/2026-12-06-review-others
 			// design-pending.md 5 章): the agent sees it is answered.
@@ -452,7 +459,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		if r := side.Reply; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), Picked: r.Picked, Memo: r.Memo, State: string(review.ReplyDraft),
-				Proposal: string(r.ProposalState())}
+				Proposal: string(r.ProposalState()), At: r.UpdatedAt, AcceptedAt: r.AcceptedAt}
 		} else if r := side.Posted; r != nil {
 			out.ReplyDraft = &ReplyDraft{ID: r.ID, Body: termsafe.TextOf(r.Body), WrittenBy: termsafe.TextOf(string(r.WrittenBy)),
 				AuthorKind: string(r.WrittenBy.Kind()), State: string(review.ReplyPosted), OnPending: r.OnPending == review.StackedPending,
