@@ -354,6 +354,7 @@ func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef,
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
+	defer q.watchStart(ctx, viewer, WatchViaMessages, "", id, timeout)()
 	look := func() (readmodel.Messages, bool, error) {
 		out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{},
 			Status: readmodel.MessagesTimeout, Cursor: cursor}

@@ -248,6 +248,29 @@ PR 予定 (worktree・yugao の変更なし)
   web  対象外 1・ブランチなし 1
 ```
 
+### `--watchers` (見張っているエージェント)
+
+`yugao status [--json] --watchers` は、読んだリポジトリを待っているエージェント (`agent wait`・`review wait`・`agent messages --wait` と MCP の `wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec`) を足します (#244)。yugao の state のフォルダの `agent-watch.json` を読むだけで、store にも GitHub にも触れません。範囲は今の `status` と同じで、登録の `owner/name` があるリポジトリだけです。
+
+`--json` では、外側に `watchers` が足されます (付けないときはキーがありません。いなければ `[]`)。MCP の `get_status` の `watchers: true` と同じ形です。
+
+| キー | 中身 |
+|---|---|
+| `watchers[].repo` | リポジトリの `owner/name` |
+| `watchers[].writer` | 待っている書き手 (`agent:mcp:<名前>`・`agent:cli`)。エージェントが名乗る名前で、確かめていません |
+| `watchers[].via` | `wait_for_request`・`wait_for_review`・`list_messages` (CLI の `agent wait`・`review wait`・`agent messages --wait` も同じ値) |
+| `watchers[].lane`・`change` | 絞り (無ければ `""`)。`change` は `chg_…` の id |
+| `watchers[].server_lane` | `yugao mcp --lane` (あるときだけ)。絞りではない |
+| `watchers[].state` | `watching` (待っている)・`replying` (待ち終えて 2 分以内) |
+| `watchers[].since`・`until`・`ended` | 待ち始め・待つ期限・待ち終えた時刻 (`ended` は `replying` のときだけ) |
+
+```json
+"watchers":[{"repo":"acme/api","writer":"agent:mcp:claude-code","via":"wait_for_request",
+  "lane":"prj-a","change":"","state":"watching","since":"…","until":"…"}]
+```
+
+記録は表示のためだけで、何かを決めるのには使いません。書けなかったときも、待つコマンドの答えは変わりません。
+
 ### `--repo`・`--author` (絞り込み)
 
 `yugao status --repo <登録の名前>` と `--author <login|@me>` は、読んだものを絞ります。`--repo` は登録のキーか、1 つに決まる登録の名前で、そのリポジトリの行だけにします (リポジトリの外で開いたときだけ効き、中では付けないのと同じ)。`--author` は `@me` (または自分の login) なら自分の変更・PR 予定・自分の PR だけ、ほかの login (大文字と小文字は区別しない) ならその人の PR だけにします。読んでから絞るだけで、GitHub の読み方・回数・間隔のファイルは変わりません。2 つは一緒に使えて、`--reviews`・`--planned` にも効きます。

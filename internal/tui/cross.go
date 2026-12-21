@@ -70,6 +70,9 @@ type CrossOptions struct {
 	Auto time.Duration
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
+	// Watches reads the agents' waits of every repository (wire.CrossServices.Watches; nil:
+	// the dashboard says none), each Poll (openspec/changes/agent-watch design-status.md 10.4).
+	Watches func() []app.Watch
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// StartPlanned builds the screen of the registered repository name to start the
@@ -181,6 +184,7 @@ type CrossModel struct {
 	bgCancel context.CancelFunc
 
 	// What was read.
+	watches   []app.Watch // the agents' waits (watch.go)
 	reg       app.Registration
 	regOK     bool
 	regErr    string
@@ -486,7 +490,7 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches()}
 	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
@@ -719,7 +723,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case hereMsg:
 		return c, c.gotHere(msg)
 	case crossTickMsg:
-		return c, tea.Batch(c.watch(), c.tick())
+		return c, tea.Batch(c.watch(), c.readWatches(), c.tick())
+	case crossWatchMsg:
+		c.watches = msg.ws
+		return c, nil
 	case crossAutoMsg:
 		var cmd tea.Cmd
 		if c.inner == nil && c.waitIn == nil && c.opening == "" {

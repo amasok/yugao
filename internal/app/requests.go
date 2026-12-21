@@ -554,6 +554,7 @@ func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, f RequestF
 		}
 		return f.narrows() || !r.Released()
 	}
+	defer q.watchStart(ctx, viewer, WatchViaRequest, f.Lane, id, timeout)()
 	look := func() (readmodel.RequestWait, bool, error) {
 		res := readmodel.RequestWait{Status: readmodel.RequestWaitTimeout, Requests: []readmodel.Request{}}
 		err := q.store.View(ctx, func(tx ReadTx) error {

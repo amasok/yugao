@@ -281,6 +281,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	}
 	if s.Query != nil {
 		o.Query = s.Query
+		o.Watchers = s.Query.ChangeWatchers // the agents watching (agent-watch design-status.md 10.4)
 	}
 	if s.Publish != nil {
 		o.Publish = s.Publish
@@ -343,6 +344,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		InputKeys:      theme.inputKeys,
 		StartNotes:     notes,
 		Lane:           theme.lane,
+		Watches:        cs.Watches,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

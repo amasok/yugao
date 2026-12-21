@@ -381,6 +381,10 @@ type Query struct {
 	waitPoll time.Duration
 	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
 	diffs *diffMemo
+	// watch keeps who waits (WithWatch; nil: nothing is written), watchLane the MCP
+	// server's lane written with it.
+	watch     WatchLog
+	watchLane review.Lane
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.

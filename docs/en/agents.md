@@ -123,6 +123,14 @@ yugao review request --lane prj-a                  # the CLI takes --lane or YUG
 - The tools that ask for approval put it (`request_review`, `update_description`, `propose_review`, `start_review` with `pr`, `group_approvals`; on the CLI `review request|describe|propose` and `approval group`). Without one, the server's lane (`yugao mcp --lane`) is used; without that either, the lane stays as it is. Asking again in another lane moves it to that lane.
 - **A lane is a mark nobody checked.** It only narrows lists and has no effect on approving (it is not part of the approval's fingerprint). A session can name another session's lane, so the user does not approve by lane.
 
+## How watching shows
+
+While an agent waits with the waiting tools (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`) or the commands `agent wait`, `review wait`, `agent messages --wait`, yugao keeps the writer, the repository, the narrowing (lane and change), and when the wait began and ends, in `agent-watch.json` in the state folder (the same writer and narrowing once in 10 seconds, up to 64). The user sees "watching" on the TUI's agent tab and dashboard, and knows whether an agent is there to take a request ([tui.md](tui.md#agents-watching-watching)).
+
+- An agent shows as watching while it waits, and for 2 minutes after a wait ended (replying). When you wait for requests, go back to the next wait soon after finishing.
+- The record is for display only: nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
+- A hub reads who watches which lane with `get_status`'s `watchers: true` (on the command line, `yugao status --watchers --json`).
+
 ## Permission settings (Claude Code)
 
 yugao's MCP tools only read and write the local store and never write to GitHub (the only ones that ask GitHub are the read-only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true`). To skip confirming every call, you may allow all the tools. In exchange, put the ways an agent could write to GitHub without going through yugao (`git push`, `gh`) and the ways to rewrite the store directly behind a confirmation, or deny them.

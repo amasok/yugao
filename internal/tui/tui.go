@@ -68,6 +68,9 @@ type Options struct {
 	TempDir string
 	// Now is the clock for "5 分前" (nil: time.Now).
 	Now func() time.Time
+	// Watchers reads the agents watching a change (app.Query.ChangeWatchers; nil: the
+	// agent tab says nothing of them; openspec/changes/agent-watch design-status.md 10.4).
+	Watchers func(ctx context.Context, change string) (readmodel.ChangeWatchers, error)
 	// Theme is the style Markdown is drawn with (ui.theme).
 	Theme mdrender.Theme
 	// Colors are the screens' colours (ColorsFor, #209), put in use by Run.
@@ -187,14 +190,19 @@ type Model struct {
 	inflight int
 	input    *inputState
 	conv     convState // the conversation with the agent and the drafts (agent.go)
-	reading  readState // the conversation's read mark on its way (conv_read.go)
-	convPane bool      // the conversation is shown beside the diff (A, agent.go)
-	confirm  *confirmState
-	wk       *webKeys // the key screen of the browser's approvals (W)
-	help     bool
-	status   string
-	isErr    bool
-	banner   string
+	// watch are the agents watching the change watchOf, read each tick (watch.go);
+	// watchBusy while a reading runs.
+	watch     readmodel.ChangeWatchers
+	watchOf   string
+	watchBusy bool
+	reading   readState // the conversation's read mark on its way (conv_read.go)
+	convPane  bool      // the conversation is shown beside the diff (A, agent.go)
+	confirm   *confirmState
+	wk        *webKeys // the key screen of the browser's approvals (W)
+	help      bool
+	status    string
+	isErr     bool
+	banner    string
 
 	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
 	// mark and the y/N the view puts on the line below; what is said before a y/N's text
@@ -625,7 +633,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			m.dvLost = true
 		}
-		return m, tea.Batch(cmd, m.tick())
+		// The agents watching are read each tick (watch.go): their file changes out of the store.
+		return m, tea.Batch(cmd, m.loadWatch(), m.tick())
 	case doneMsg:
 		if msg.saved && m.input != nil {
 			m.input.saving = false
@@ -707,7 +716,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case editorDoneMsg:
 		return m, m.editorDone(msg)
 	case convMsg:
-		return m, m.gotConv(msg)
+		return m, tea.Batch(m.gotConv(msg), m.loadWatch())
+	case watchMsg:
+		m.gotWatch(msg)
+		return m, nil
 	case readMsg:
 		return m, m.gotRead(msg)
 	case refsDoneMsg:

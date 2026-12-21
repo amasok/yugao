@@ -135,11 +135,12 @@ your PRs (reviews.mine) only; --author <login> keeps that person's pull requests
 author, before} is added; repos, totals, reviews (counts and more) and planned are then
 of what passes, before cutting to their bounds, and filter.before: {direct, team, none,
 mine} counts the reviews' rows read before filtering.`)
-	hfStatusJSON    = i18n.New("状態を JSON で出す (MCP の道具 get_status と同じ形)", "print the status as JSON (the same shape as the MCP tool get_status)")
-	hfStatusReviews = i18n.New("あなたがレビューを頼まれた PR、ほかの人の開いた PR、結ばれていないあなたの開いた PR も GitHub から読む (読むだけ。1 分に 1 回)", "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
-	hfStatusPlanned = i18n.New("PR 予定のブランチも読む: 登録したリポジトリの、yugao の変更がまだない worktree (読むだけ。GitHub なし)", "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
-	hfStatusRepo    = i18n.New("この登録の鍵か紛れのない名前の、登録したリポジトリだけを出す (フォルダでだけ。読むのは付けないときと同じ)", "show only the registered repository of this registration key or unambiguous name (in a folder only; read as without it)")
-	hfStatusAuthor  = i18n.New("この作者の行だけを出す: @me (あなたの変更・予定のブランチ・あなたの PR) か GitHub の login (その人の PR)", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
+	hfStatusJSON     = i18n.New("状態を JSON で出す (MCP の道具 get_status と同じ形)", "print the status as JSON (the same shape as the MCP tool get_status)")
+	hfStatusReviews  = i18n.New("あなたがレビューを頼まれた PR、ほかの人の開いた PR、結ばれていないあなたの開いた PR も GitHub から読む (読むだけ。1 分に 1 回)", "also read the pull requests asked of you, the other people's open ones, and your unlinked open PRs from GitHub (read only, once a minute)")
+	hfStatusPlanned  = i18n.New("PR 予定のブランチも読む: 登録したリポジトリの、yugao の変更がまだない worktree (読むだけ。GitHub なし)", "also read the planned branches: the registered repositories' worktrees with no yugao change yet (read only, no GitHub)")
+	hfStatusWatchers = i18n.New("このリポジトリを待っている agent (agent wait・review wait・wait_for_request など) も出す (読むだけ。表示のためだけの記録)", "also show the agents waiting on the repositories (agent wait, review wait, wait_for_request and the like; read only, a record for display only)")
+	hfStatusRepo     = i18n.New("この登録の鍵か紛れのない名前の、登録したリポジトリだけを出す (フォルダでだけ。読むのは付けないときと同じ)", "show only the registered repository of this registration key or unambiguous name (in a folder only; read as without it)")
+	hfStatusAuthor   = i18n.New("この作者の行だけを出す: @me (あなたの変更・予定のブランチ・あなたの PR) か GitHub の login (その人の PR)", "show only the rows of this author: @me (your changes, planned branches and your PRs) or a GitHub login (their pull requests)")
 
 	// approval has no Long: it only holds show, list and group.
 	hApprovalShort = i18n.New("TUI の確認の画面が承認するものを出す (読むだけ)", "Show what the TUI's confirmation screens would approve (read only)")

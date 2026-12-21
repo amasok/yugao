@@ -340,9 +340,11 @@ func versionOf(v *int) int {
 // openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2).
 type StatusInput struct {
 	RepoArg
-	Reviews bool   `json:"reviews,omitempty" jsonschema:"reviews"`
-	Planned bool   `json:"planned,omitempty" jsonschema:"planned"`
-	Author  string `json:"author,omitempty" jsonschema:"author"`
+	Reviews bool `json:"reviews,omitempty" jsonschema:"reviews"`
+	Planned bool `json:"planned,omitempty" jsonschema:"planned"`
+	// Watchers adds the agents waiting (openspec/changes/agent-watch design-status.md 10.5).
+	Watchers bool   `json:"watchers,omitempty" jsonschema:"watchers"`
+	Author   string `json:"author,omitempty" jsonschema:"author"`
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
@@ -688,7 +690,7 @@ func (s *Server) getStatus(ctx context.Context, _ actor.Actor, in StatusInput) (
 	if status == nil {
 		return readmodel.Status{}, errNoStatus
 	}
-	st, err := status.ReadWith(ctx, app.StatusAsk{Reviews: in.Reviews, Planned: in.Planned, Author: in.Author})
+	st, err := status.ReadWith(ctx, app.StatusAsk{Reviews: in.Reviews, Planned: in.Planned, Watchers: in.Watchers, Author: in.Author})
 	if errors.Is(err, app.ErrStatusBadAuthor) {
 		return st, &app.InputError{Field: "author", Err: err}
 	}

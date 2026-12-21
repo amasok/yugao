@@ -604,6 +604,13 @@ func (c *CrossModel) renderDash() string {
 		tabs = append(tabs, t)
 	}
 	sections := strings.Join(tabs, " ")
+	if s := c.watchDashText(); s != "" {
+		// The lanes the agents watch (watch.go, agent-watch design-status.md 10.4), cut to
+		// what is left of the line.
+		if room := w - 1 - cellWidth(sections) - 3; room >= 8 {
+			sections += "   " + stDim.Render(cut(s, room))
+		}
+	}
 	if d.typing {
 		left = append(left, c.typedLine(lw))
 	} else {
