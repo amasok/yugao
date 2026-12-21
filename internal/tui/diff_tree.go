@@ -109,7 +109,11 @@ func threadRowText(r row, w int) string {
 func statusMarks(th readmodel.Thread) string {
 	if th.Talk != nil {
 		// A local thread of one's own change: the mark of its state of four, never ! (no
-		// turn of its own, design-local.md 6.1).
+		// turn of its own, design-local.md 6.1). A thread of drafts alone is a draft (its
+		// state's word says so), no state yet.
+		if onlyDrafts(th) && th.Talk.Says == 0 {
+			return ""
+		}
 		switch th.Talk.State {
 		case "resolved":
 			return "✓"

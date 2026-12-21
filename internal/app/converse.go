@@ -63,7 +63,13 @@ var (
 		"this thread has drafts not handed to the agent (hand them first)")
 	// ErrThreadHasDrafts is why the user's message on a local thread with drafts of the
 	// user's not handed off is not written without SayInput.Show (design-local.md 5 章).
-	ErrThreadHasDrafts = i18n.Errorf(tThreadHasDrafts)
+	ErrThreadHasDrafts  = i18n.Errorf(tThreadHasDrafts)
+	tThreadNotReachable = i18n.New("このスレッドは agent に見せられるコメントがないので、ここでは書けません",
+		"this thread has no comment the agent may be shown, so nothing is said on it")
+	// ErrThreadNotReachable is why the user's message is not written on a thread the agent
+	// does not reach even once shown (only outsiders' comments, a memo of another person's
+	// pull request): nothing is written.
+	ErrThreadNotReachable = i18n.Errorf(tThreadNotReachable)
 )
 
 // Say writes by's message in the change's conversation, or on a thread (in.Thread).
@@ -150,7 +156,8 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 
 // anyAgent stands for every agent when the user asks whether a thread reaches the agents:
 // an agent of no comment's own reads what every agent reads (a comment sent, a GitHub
-// comment handed).
+// comment handed). A draft comment of agent:cli's own would count as read too; an agent's
+// comment is sent as it is written, so there is none.
 const anyAgent = actor.AgentCLI
 
 // sayOnThread writes by's message on thread in.Thread (design-thread.md 2.1, design-local.md
@@ -214,6 +221,15 @@ func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (
 			}
 			if err := showThread(tx, th, cms, side.Viewer); err != nil {
 				return err
+			}
+			// Shown, it must reach the agents now: a thread with nothing to show (only
+			// outsiders' comments, a memo of another person's pull request) takes no word
+			// the agent could not read nor answer.
+			if cms, err = tx.Comments(th.ID); err != nil {
+				return err
+			}
+			if !draftReachable(th, c, cms, side.Talk, anyAgent) {
+				return ErrThreadNotReachable
 			}
 		}
 		if m, err = review.NewMessage(msgID, th.ChangeID, by, review.MessageSay, in.Body, now); err != nil {
