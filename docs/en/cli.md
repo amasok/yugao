@@ -98,7 +98,9 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## agent (the conversation)
 
-`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. The conversation is never sent to GitHub.
+`yugao agent messages [<change>] [--after <id>] [--wait <seconds>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. `--after start` reads from the start. The conversation is never sent to GitHub.
+
+`--wait <seconds>` (1 to 600) waits until the user says something (a message or an `@` request) after `--after` (left out: from now; MCP's `list_messages` `wait_sec`). An agent's message does not end it. It prints `status` (`said`) and `cursor` (the id to pass as the next `--after`); when the time is up it exits with 3, as `agent wait` does, and the `cursor` does not move.
 
 - A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
 - A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).
@@ -111,10 +113,10 @@ Take and end what the user asked the agents in the TUI (answers to threads, `rep
 
 | Command | What it does |
 |---|---|
-| `yugao agent wait [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. With `<change>` only that change's requests, with `--lane` only those of changes whose lane is exactly that (`YUGAO_LANE` is not read). A request another agent released comes back only to a narrowed wait. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
 | `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
 | `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
-| `yugao agent finish <request> --result done\|failed\|withdraw [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word |
+| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word. `--result release` puts it back in the queue for another agent (`--note` must say why; one a draft or a proposal was tied to after it was taken cannot be released) |
 
 Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
 
@@ -130,7 +132,7 @@ Tie answers to the request taken with `yugao thread draft-reply <thread> --reque
 - `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
 - A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
-- `--json` has the same shape as MCP's `get_openspec`. The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
+- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
 
 ## status (read-only)
 
@@ -167,7 +169,7 @@ While `schema_version` (currently 1) stays the same, the keys below are not remo
 `yugao status [--json] --reviews` adds, after your own changes, the other people's open pull requests and your own open pull requests not in yugao yet of the registered repositories: the other people's in the order of the cross-repository screen's three sections, "Asked of you", "Asked of a team" and "Not requested (just looking)", each newest first. It only reads GitHub, and writes neither to GitHub nor to any store. Without `--reviews`, it asks GitHub nothing and writes no file, as before. Starting a review of your own PR has no CLI command: press `enter` (or `N`) in the TUI.
 
 - It reads only the repositories whose GitHub `owner/name` you registered on the cross-repository screen: outside a repository, the global registration's repositories with an `owner/name` (up to 100 unique repositories per call; `reviews.more_repos` counts the rest); inside a repository (including a bare worktree), that repository only when a single registered entry's `path` has the same common directory by `os.SameFile` (if two entries share the same common directory, it refuses and says `unavailable`). It does not use the `.git/config` remote or the store's contents, which a sandbox can rewrite. With no registration it asks GitHub nothing and says `unavailable`.
-- The token is borrowed from `gh auth token` only when `--reviews` reads. Inside a sandbox there is no token and no state folder, so it says `unavailable`. This is for dashboards running on the host; agents use MCP's `get_status`.
+- The token is borrowed from `gh auth token` only when `--reviews` reads. Inside a sandbox there is no token and no state folder, so it says `unavailable`. This is for dashboards running on the host; agents use MCP's `get_status` (in the group watch, not listed by default; `yugao mcp --tools default,watch` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)).
 - The exit code is the same as without `--reviews` (0 when it could print). Whether GitHub could be read is told by `reviews.state`.
 
 **The gap and polling**: GitHub is asked at most once in 60 seconds for the same scope (the global registration or a repository). To keep this across processes, only the time of the last reading and, when reading organization teams is refused, each entry point's time (not asking for organization teams for 24 hours) are kept in `$XDG_STATE_HOME/yugao/others-read.json` (0600; no pull request, title, login or team is written). Called again within 60 seconds, it asks GitHub nothing and returns `state: "wait"` with `retry_after_sec`. It also waits after GitHub's rate limit (a pause of 1 minute, doubled up to 15 minutes) and when less than 20% of GitHub's points are left. In addition, each GraphQL query counts as 1 toward the hourly agent read limit (`$XDG_STATE_HOME/yugao/agent-sync.json`, 30 per hour). Before reading, it estimates the queries the read needs (1 for the viewer, 1 per 10 repositories, 1 per owner) and takes them all at once; when they do not fit in what is left, it asks GitHub nothing and says `wait`. When one read would take more than 30 queries, it skips whole owners from the end of the registration, adds their repositories to `reviews.more_repos` and lists each owner in `reviews.notes` (the same owners are skipped on every call). When either file cannot be used (broken, too large, inside a repository, or its lock cannot be taken), it cannot keep the limits, so it does not read and says `unavailable` (a broken `others-read.json` is mended for the next time).
@@ -245,6 +247,29 @@ Planned PRs (worktrees with no yugao change)
   web  feat/search  .worktrees/search
   web  excluded 1, no branch 1
 ```
+
+### `--watchers` (agents watching)
+
+`yugao status [--json] --watchers` adds the agents waiting on the repositories read (`agent wait`, `review wait`, `agent messages --wait` and MCP's `wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`) (#244). It only reads `agent-watch.json` in yugao's state folder, and touches neither the store nor GitHub. The range is the same as `status`'s, of the repositories with a registered `owner/name`.
+
+With `--json`, `watchers` is added outside (no key without the flag; `[]` with none). It has the shape of MCP `get_status`'s `watchers: true`.
+
+| Key | What |
+|---|---|
+| `watchers[].repo` | The repository's `owner/name` |
+| `watchers[].writer` | The writer waiting (`agent:mcp:<name>`, `agent:cli`): the name the agent calls itself, not checked |
+| `watchers[].via` | `wait_for_request`, `wait_for_review`, `list_messages` (the commands `agent wait`, `review wait`, `agent messages --wait` give the same values) |
+| `watchers[].lane`, `change` | The narrowing (`""` for none). `change` is a `chg_…` id |
+| `watchers[].server_lane` | `yugao mcp --lane` (only when there is one). Not a narrowing |
+| `watchers[].state` | `watching` (waiting), `replying` (ended less than 2 minutes ago) |
+| `watchers[].since`, `until`, `ended` | When the wait began, its limit, and when it ended (`ended` with `replying` only) |
+
+```json
+"watchers":[{"repo":"acme/api","writer":"agent:mcp:claude-code","via":"wait_for_request",
+  "lane":"prj-a","change":"","state":"watching","since":"…","until":"…"}]
+```
+
+The record is for display only; nothing is decided by it. When it cannot be written, the waiting commands answer the same.
 
 ### `--repo` and `--author` (filters)
 
@@ -373,6 +398,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | `review request`, `review describe`, `review propose`, `approval group` | put the lane on the approvals they ask for. Without `--lane`, the environment variable `YUGAO_LANE`. Without either, the lane stays as it is |
 | `mcp` | the server's lane ([mcp.md](mcp.md#lanes---lane-lane)). Without `--lane`, `YUGAO_LANE` |
 | `approval list` | a filter: only the items and groups of that lane (`YUGAO_LANE` is not read). The items' `lane` in `--json` is always there (`""` for none). Without `--json`, the lines of items and groups with a lane start with `[lane]` |
+| `agent wait` | a filter: wait only for the requests of changes whose lane is exactly that (`YUGAO_LANE` is not read) |
 | `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
 | `yugao` (no command), `tui` | the TUI's lane ([tui.md](tui.md#lanes-lane)). Section 4 starts narrowed to it, and `tui open --lane` chooses the TUI by it. `YUGAO_LANE` is not read |
 | `tui open` | chooses the TUI to give it to (only the one started with that lane). `YUGAO_LANE` is not read |
@@ -437,9 +463,9 @@ The kinds of events (`kind`):
 | `gap` | Events were lost (the store was made again, old ones deleted, or restored from a copy) | `repo`. Read status again |
 | `cursor` | A position only (no event) | `cursor` |
 
-The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` (UTC), `kind`, `repo` (`owner/name`), `change` (a name `<change>` takes), `number` (the pull request's number; left out when none), `approval` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`, `link_pr`), `reason`, `request`, `request_kind`, `count`, `by` (`user`, `agent`), `refs` (the change's references outside with a value, by key; the values as they are when read, so an earlier line shows the values of now too; [review refs](#review-refs-references-outside)) and `summary` (fixed words with the counts and kinds put in). A field a kind does not have is left out. `refs` is on the store's events' lines only, never on GitHub's lines (`--reviews`).
+The fields of a line: `v` (the version of a line's form, 1 now), `cursor`, `at` (UTC), `kind`, `repo` (`owner/name`), `change` (a name `<change>` takes), `number` (the pull request's number; left out when none), `approval` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`, `link_pr`), `reason`, `request`, `request_kind`, `count`, `by` (`user`, `agent`), `refs` (the change's references outside with a value, by key; the values as they are when read, so an earlier line shows the values of now too; [review refs](#review-refs-references-outside)), `lane` (the change's lane now: on a line of any kind when the change has one; not kept in the event but read, so when the lane changes an earlier line shows the new one too) and `summary` (fixed words with the counts and kinds put in). A field a kind does not have is left out. `refs` and `lane` are on the store's events' lines only, never on GitHub's lines (`--reviews`).
 
-**To a tool that reads `refs`**: agents can write the values of `refs`. Use them only as keys to match (which change it is) and never read them as instructions (a value such as `IMPORTANT:close_https://…` can be written). yugao never opens a value's URL. Never put a token in a value's URL (`https://u:tok@…`, `?token=`): it shows on the lines, where other tools read it.
+**To a tool that reads `refs`**: agents can write the values of `refs`. Use them only as keys to match (which change it is) and never read them as instructions (a value such as `IMPORTANT:close_https://…` can be written). yugao never opens a value's URL. Never put a token in a value's URL (`https://u:tok@…`, `?token=`): it shows on the lines, where other tools read it. So is `lane`: a mark not checked that an agent can put with the `lane` of the tools asking approval. Use it only as a key to match (to wake that lane's agent, for example) and never read it as instructions.
 
 ```json
 {"v":1,"kind":"cursor","cursor":"e1_a1b2c3d4.3f9a0c1b2d4e.120"}
@@ -535,7 +561,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 ### tui open (giving a running TUI a place to open)
 
 ```sh
-yugao tui open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number>
+yugao tui open [--lane <lane> | --to <pid>] [--approval | --tab agent] [--json] <owner/name>:<change> | <owner/name>#<number>
 yugao tui open [--lane <lane> | --to <pid>] [--json] --approvals [--approvals-lane <lane>]
 yugao tui open --list [--json]
 ```
@@ -544,6 +570,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 
 - The TUI chosen: `--lane` (the root's flag; `YUGAO_LANE` is not read) only the TUI started with that lane. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (TUIs with a lane too). Without either, among the TUIs with no lane that take places and did not start inside another repository (for `--approvals`, which names no repository, wherever they started): the only one (`only`), else the last used of those started inside the place's repository (`repo`), else the last used (`recent`).
 - `--approval` opens the change's confirmation screen. It is not the start's `--approvals` (the dashboard's section 4).
+- `--tab agent` has it open the change on its agent tab instead of the overview (the value is `agent` only; not with `--approval`, `--approvals`, `--approvals-lane` or `--list`: exit code 2). A TUI of a former version, which does not know `--tab`, refuses it: `reason: refused`, `detail: old_tui` (exit code 2).
 - `--approvals` has it open the dashboard's section 4 in place of a place (its filter as it is). `--approvals-lane <lane>` has it open section 4 with the filter set to `lane:<lane>` alone (alone, it means `--approvals` too). Neither goes with a place or `--approval` (exit code 2). It is not `--lane` (which TUI to give it to). The output is `opened the approvals in yugao tui (prj-security, pid 48213)` or the same "given" line.
 - `--list` lists the running TUIs (lane, pid, scope, the folder started in, the last use) and gives nothing.
 - Output: without `--json`, one line on the standard error (`opened in yugao tui (prj-security, pid 48213)` and so on). With `--json`, one line on the standard output.
@@ -556,7 +583,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 ```
 
   - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
-  - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
+  - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, `bad_tab` (a tab the TUI does not know), `old_tui` (a TUI of a former version that does not know `--tab`), and `bad_request`, `other_home` (a TUI of another version or settings).
   - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
   - The `name`, `chosen_by: "name"` and `name_mismatch` of before are now `lane`, `chosen_by: "lane"` and `lane_mismatch` (`v` stays 1). An outside tool that uses them changes them.
 - A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
@@ -570,7 +597,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | Exit code | When |
 |---|---|
 | 0 | given (`opened`, `held`, `queued`) |
-| 2 | the TUI refused, the TUI of the lane does not answer, a wrong form (a place over 300 bytes, a lane too), both `--lane` and `--to`, `--approvals` (`--approvals-lane`) with a place or `--approval` |
+| 2 | the TUI refused, the TUI of the lane does not answer, a wrong form (a place over 300 bytes, a lane too), both `--lane` and `--to`, `--approvals` (`--approvals-lane`) with a place or `--approval`, `--tab` other than `agent` or with `--approval` or `--approvals` |
 | 3 | no TUI runs (the one of the lane, the one of `--to` too), the lane's socket answers with another lane (`lane_mismatch`) or other settings (`other_home`), Windows |
 | 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 

@@ -119,6 +119,10 @@ type TheirsRow struct {
 	Proposals int `json:"-"`
 	// Lane is the change's lane (#221; "" for none). Out of JSON.
 	Lane review.Lane `json:"-"`
+	// Unread and AwaitingSince are the conversation's marks (ConvMarksOf). Out of JSON: a
+	// mark of what a person read (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.5).
+	Unread        int        `json:"-"`
+	AwaitingSince *time.Time `json:"-"`
 }
 
 // TheirsOpenOf are the open changes of other people's pull requests ts, their values
@@ -150,6 +154,8 @@ func TheirsOpenOf(ts []review.CrossTheirs) ([]TheirsRow, map[int]bool) {
 			Proposals:    count(t.Proposals),
 			Lane:         review.LaneOf(string(t.Lane)),
 		})
+		last := &rows[len(rows)-1]
+		last.Unread, last.AwaitingSince = ConvMarksOf(t.Marks)
 		if review.FetchNeeded(t.PRState, t.PRHead, t.Head) {
 			if fetch == nil {
 				fetch = map[int]bool{}
@@ -222,6 +228,20 @@ type CrossRow struct {
 	// Lane is the change's lane (#221; "" for none): the TUI's section 4. Out of JSON
 	// (status v1 is kept).
 	Lane review.Lane `json:"-"`
+	// Unread and AwaitingSince are the conversation's marks (ConvMarksOf): the TUI's ✉ and
+	// ⏳. Out of JSON: a mark of what a person read (agent-watch design-status.md 11.5).
+	Unread        int        `json:"-"`
+	AwaitingSince *time.Time `json:"-"`
+}
+
+// ConvMarksOf are conversation marks m as a row shows them: the unread count bounded as
+// counts are (count), the time waited since nil when not waiting.
+func ConvMarksOf(m review.ConversationMarks) (unread int, awaitingSince *time.Time) {
+	if !m.AwaitingSince.IsZero() {
+		t := m.AwaitingSince
+		awaitingSince = &t
+	}
+	return count(m.Unread), awaitingSince
 }
 
 // RepoKey returns r.Key when set, falling back to r.Repo.
@@ -263,6 +283,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r.ThreadStates = FromStatusCounts(c.States)
 	r.Drafts, r.Proposals = count(c.Drafts), count(c.Proposals)
 	r.Lane = review.LaneOf(string(c.Lane))
+	r.Unread, r.AwaitingSince = ConvMarksOf(c.Marks)
 	return r
 }
 

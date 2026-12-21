@@ -98,7 +98,7 @@
             "type": "string"
           },
           "result": {
-            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
+            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる)・release (待ちに戻す。note に理由) のどれか",
             "type": "string"
           }
         },
@@ -207,6 +207,10 @@
           },
           "reviews": {
             "description": "真なら、このリポジトリのレビューを頼まれた PR・ほかの人の開いた PR・まだ yugao にない自分の PR を GitHub から読んで reviews に足す (読むだけ。60 秒に 1 回まで)",
+            "type": "boolean"
+          },
+          "watchers": {
+            "description": "真なら、このリポジトリを待っている agent (wait_for_request などで見張っているもの) を watchers に足す (読むだけ。表示のためだけの記録)",
             "type": "boolean"
           }
         },
@@ -331,12 +335,19 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id)",
+            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id か cursor)。start は会話の初めから",
             "type": "string"
           },
           "change": {
             "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
+          },
+          "wait_sec": {
+            "description": "0〜600 (既定 0)。0 より大きければ、ユーザーの発言が 1 つ来るまでその秒数まで待つ",
+            "type": [
+              "null",
+              "integer"
+            ]
           }
         },
         "type": "object"
@@ -401,22 +412,6 @@
       }
     },
     {
-      "name": "open_approval_page",
-      "input": {
-        "additionalProperties": false,
-        "properties": {
-          "change": {
-            "description": "変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ",
-            "type": "string"
-          }
-        },
-        "required": [
-          "change"
-        ],
-        "type": "object"
-      }
-    },
-    {
       "name": "open_in_tui",
       "input": {
         "additionalProperties": false,
@@ -437,6 +432,10 @@
             "description": "yugao tui --lane でレーンを付けた TUI に渡す (ほかの TUI にはつながない)。利用者に言われたときだけ渡す。to_pid と一緒には使えない",
             "type": "string"
           },
+          "tab": {
+            "description": "agent: target の変更を TUI の agent タブで開く (値は agent だけ)。target とだけ使える (approval・approvals・web とは使えない)",
+            "type": "string"
+          },
           "target": {
             "description": "開く先: \u003cowner/name\u003e:\u003c変更の id かブランチ\u003e か \u003cowner/name\u003e#\u003cPR の番号\u003e。owner/name はこのサーバーのリポジトリ (repo を渡したときはそのリポジトリ) だけ。300 バイトまで。approvals とどちらか 1 つ",
             "type": "string"
@@ -444,6 +443,10 @@
           "to_pid": {
             "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
             "type": "integer"
+          },
+          "web": {
+            "description": "true: TUI の代わりに、動いている yugao web が利用者のブラウザで target (\u003cowner/name\u003e:\u003cchange\u003e、承認を待っている変更) の承認の画面を開く。target・repo とだけ使える",
+            "type": "boolean"
           }
         },
         "type": "object"
@@ -712,6 +715,14 @@
       "input": {
         "additionalProperties": false,
         "properties": {
+          "change": {
+            "description": "その変更 (id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)) の頼みごとだけを待つ。省くと全部の変更 (今のブランチにしない)",
+            "type": "string"
+          },
+          "lane": {
+            "description": "レーンがこれと完全に一致する変更の頼みごとだけを待つ。省くと全部 (yugao mcp --lane を既定にしない)",
+            "type": "string"
+          },
           "timeout_sec": {
             "description": "待つ秒数 (既定 300、1〜600)",
             "type": [

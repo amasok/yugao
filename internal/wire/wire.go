@@ -15,6 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/config"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/ghq"
 	"github.com/amasok/yugao/internal/ghsync"
@@ -141,6 +142,9 @@ type options struct {
 
 	// peek: OpenPeek's services, the reads and the answers to the proposals only.
 	peek bool
+
+	// watchLane is the MCP server's lane written with its waits (WithWatchLane).
+	watchLane review.Lane
 }
 
 // hooked gives s the test's hook f (beforeApply), when there is one.
@@ -389,6 +393,10 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithWebScope(webScope(repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})))
 	rv.WithGroups(groups)
 	q.WithSendMode(o.sendMode)
+	// Who waits is written in the state folder (agent_watch.go): the waits are reads, and
+	// write no store.
+	watches := watchLogOf(o, []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}})
+	q.WithWatch(watches, o.watchLane)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	s := &Services{Review: rv, Query: q, Groups: groups, agent: app.Agent{Review: rv, Query: q}, store: st, common: repo.CommonDir(), top: wt}
 	if repo.Bare() {
@@ -412,7 +420,7 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
-			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt))
+			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt)).WithWatchers(watches, storeScopeOf(repo.CommonDir()))
 		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
 		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
 		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))

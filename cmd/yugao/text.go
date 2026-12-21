@@ -6,12 +6,15 @@ import "github.com/amasok/yugao/internal/i18n"
 // 段 12, #182). main is not imported by archtest, so this package checks its own pairs
 // (text_test.go).
 var (
+	// tMCPToolsNoConfig is the line when yugao mcp starts with the default groups because
+	// config.toml could not be read (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2.5): the
+	// reason.
+	tMCPToolsNoConfig = i18n.New("yugao mcp: config.toml を読めないので、既定の組で起動します: %s",
+		"yugao mcp: config.toml could not be read; starting with the default groups: %s")
 	tTUINoTerminal = i18n.New("TUI は端末で開いてください。エージェントからは yugao review・yugao thread・yugao diff (または yugao mcp) を使います",
 		"open the TUI in a terminal; agents use yugao review, yugao thread and yugao diff (or yugao mcp)")
 	tEditorNotFound = i18n.New("エディター (%s) が見つかりません", "the editor (%s) is not found")
-	tWebNotRunning  = i18n.New("yugao web が動いていません。利用者に yugao web を起動してもらってください",
-		"yugao web is not running; ask the user to start yugao web")
-	tWebDisabled = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください",
+	tWebDisabled    = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください",
 		"approval in the browser is off; write [web_approval] enabled = true in config.toml")
 	tWebDisabledWhy = i18n.New("ブラウザの承認は無効です。config.toml に [web_approval] enabled = true を書いてください (%s)",
 		"approval in the browser is off; write [web_approval] enabled = true in config.toml (%s)")

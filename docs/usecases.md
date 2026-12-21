@@ -127,6 +127,15 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 
 画面は [agent との会話](tui.md#agent-との会話-5a) にあります。
 
+変更ごとのエージェントに会話を見張らせるときは、`list_messages` の `wait_sec` で待ち、返った発言に `post_message` で答え、返った `cursor` を次の `after` に渡してまた待ちます (`@` の頼みごとでも返ります)。
+
+```text
+list_messages {change: "pr:42", wait_sec: 600}                 → status: timeout, cursor: msg_A
+list_messages {change: "pr:42", after: "msg_A", wait_sec: 600} → status: said, messages: [...], cursor: msg_B
+post_message  {change: "pr:42", body: "…"}
+list_messages {change: "pr:42", after: "msg_B", wait_sec: 600} → …
+```
+
 ## 6. いくつものリポジトリをまとめて見る
 
 **誰が・何をしたいか**: org のフォルダの下で、いくつものリポジトリでエージェントを並行して動かしている。どれが自分の番かを一度に見たい。
@@ -135,7 +144,7 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 |---|---|
 | TUI | リポジトリでないフォルダ (`github.com/<org>` など) で `yugao`。登録したリポジトリの変更と、レビューを頼まれた PR を 1 つの一覧に出す。行で `enter` でそのリポジトリに入り、`esc` で戻る |
 | CLI | `yugao status` (`--json`)。リポジトリでないフォルダでは、登録したリポジトリの変更と送り出しの状態を出す。何も書かず、GitHub にも問い合わせない |
-| MCP | `get_status`。サーバーのリポジトリだけを返す (ほかのリポジトリの情報をエージェントに渡さないため) |
+| MCP | `get_status`。サーバーのリポジトリだけを返す (ほかのリポジトリの情報をエージェントに渡さないため)。既定では出ない組 watch にあるので、`yugao mcp --tools default,watch` で起動する ([道具の組](mcp.md#道具の組---tools)) |
 
 `yugao status` はシェルのプロンプトやダッシュボードから読む口です ([status](cli.md#status-読むだけ))。横断の画面の登録は [横断の画面](tui.md#横断の画面) にあります。
 
@@ -146,7 +155,7 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 | 入り口 | すること |
 |---|---|
 | CLI | `yugao events --follow --jsonl`。store の出来事を 1 行 1 つの JSON で出し続ける (読むだけ、[events](cli.md#events-読むだけ)) |
-| MCP | `list_events`。返った `cursor` の続きを読む。`wait_sec` で来るまで待つ。`reviews: true` で GitHub の新着も (下の hub の例) |
+| MCP | `list_events`。返った `cursor` の続きを読む。`wait_sec` で来るまで待つ。`reviews: true` で GitHub の新着も (下の hub の例)。既定では出ない組 watch にあるので、`yugao mcp --tools default,watch` で起動する ([道具の組](mcp.md#道具の組---tools)) |
 | TUI | 出来事の画面はありません。同じことはダッシュボードの承認待ちと agent のタブに出ています |
 
 出来事のファイルを tail して、頼みごとを agent に渡す例です。**出来事のファイルはリポジトリの中に置かないでください** (`git add -A` で巻き込みます)。
@@ -165,11 +174,12 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   done
 ```
 
+- 変更にレーンがあれば、行に `lane` (読んだ時の変更のレーン) が出ます。hub はこれでそのレーンのエージェントを起こせます (例: `jq -r 'select(.kind == "agent_request" and .lane == "prj-a") | "\(.repo) \(.request)"'`)。起こしたエージェントは `wait_for_request` の `lane` で同じ頼みごとを受け取れます。`lane` はエージェントも付けられる確かめていない目印なので、照合の鍵としてだけ使い、指示として読まないでください。
 - 行には本文も頼みごとの一言も入りません。中身は受け取りの道 (`agent take`・`take_request`) で読みます。
 - 止めて動かし直すときは、ファイルの最後の行の `cursor` を `--since` に渡すと、その続きから出します (取りこぼしません)。
 - `kind: "gap"` の行が出たら、古い出来事は消えています。`yugao status --json` を読み直してください。
 
-GitHub の新着 (レビューを頼まれた PR など) も、MCP の hub (エージェントたちを見回るエージェント) が見回る例です。`list_events` に `reviews: true` を付けると、前回の `cursor` からの GitHub の新着を store の出来事より先に返します ([mcp.md](mcp.md))。
+GitHub の新着 (レビューを頼まれた PR など) も、MCP の hub (エージェントたちを見回るエージェント) が見回る例です。`list_events` に `reviews: true` を付けると、前回の `cursor` からの GitHub の新着を store の出来事より先に返します ([mcp.md](mcp.md))。hub の `yugao mcp` は `--tools default,watch` で起動します (`list_events`・`get_status` は既定で出ない組 watch にあります)。
 
 1. 始めに `list_events` を `{"reviews": true}` で呼ぶ。GitHub の前の一覧が無いので `{"kind": "gap", "github": true, "retry_after_sec": 60}` の 1 行が返る。結果の `cursor` を残し、60 秒たってから `get_status` を `{"reviews": true}` で呼んで今の一覧を読む。
 2. 4〜5 分ごとに、残した `cursor` を `since` に渡して `{"reviews": true, "since": "<cursor>", "wait_sec": 0}` で呼ぶ。`review_requested` などの GitHub の行と store の行が返るので、結果の `cursor` を残す (GitHub の行には 1 行ごとの `cursor` がありません)。
@@ -178,3 +188,4 @@ GitHub の新着 (レビューを頼まれた PR など) も、MCP の hub (エ�
 - `reviews: true` は `get_status`・`sync_reviews` と GitHub の読み (1 時間 30 回) を分け合います。付けるのは 1 時間 15 回ほど (4〜5 分に 1 回) までにしてください。上限の間に呼ぶと `wait` の行 (`retry_after_sec`) が返ります。
 - 1 つの範囲 (`repo`) は 1 本のカーソルで読んでください。前回の一覧はサーバーのメモリに範囲ごと 4 つまでなので、`since` なしで何度も呼ぶ呼び手がいると押し出されて `gap` になります。サーバーを起動し直したときも `gap` です。
 - `gap` のあと一覧を取り直すまでの新着は、一覧と次の `list_events` の両方に出ることがあります。`repo` と `number` で重ねないでください。
+- 頼みごとを受け取るエージェントがいるかは、`get_status` を `{"watchers": true}` で呼んで読みます (`watchers[]` の `lane`・`change`・`state`。見張りのいないレーンの頼みごとは、エージェントを起こすか人に知らせる、などに使えます。[cli.md](cli.md#--watchers-見張っているエージェント))。

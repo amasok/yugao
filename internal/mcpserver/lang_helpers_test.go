@@ -13,8 +13,9 @@ import (
 // cutMark ends a line cut because it is too long for any page, in Japanese.
 var cutMark = tCutMark.In(i18n.Ja)
 
-// instructions are the server's instructions without the paragraph on repo, in Japanese.
-var instructions = tInstructions.In(i18n.Ja)
+// instructions are the server's instructions without the paragraph on repo, in Japanese,
+// with every group listed.
+var instructions = (&Server{Lang: i18n.Ja}).instructions()
 
 // page is pageIn in Japanese.
 func page(files []readmodel.DiffFile, start pos, budget int) ([]readmodel.DiffFile, *pos) {

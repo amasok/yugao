@@ -143,6 +143,18 @@ type ReadTx interface {
 	// Messages are the change's conversation with the agent in the order said (after: only
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
+	// The same read from a position (rowid), for a wait that reads on though the message it
+	// started after is removed (design-wait.md 2.4): the position of a message
+	// (review.ErrNoMessage when there is none), the last message's position and id (0 and ""
+	// for none; the id is the last of a writer shown says yes to), and the messages after a
+	// position (all for 0).
+	MessageRow(changeID review.ChangeID, id string) (int64, error)
+	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
+	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
+	// ConversationMarks are the change's unread words of the agents, since when the user
+	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch
+	// design-status.md 11.1).
+	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
 	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
@@ -241,11 +253,17 @@ type Tx interface {
 	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
 	// the limit; review.ErrTooManyMessages when none can).
 	InsertMessage(m review.Message) error
+	// ReadConversation moves where the user read the change's conversation forward to upTo,
+	// writing only then (false when it was there or later already, design-status.md 11.2).
+	ReadConversation(changeID review.ChangeID, upTo time.Time) (bool, error)
 	// The requests' writes: each move is a conditional update, false when the request was
 	// not in the state expected (taken by another agent, canceled, ended).
 	InsertRequest(r review.Request) error
 	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
 	FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error)
+	// ReleaseRequest puts a request taken by `by` back in the queue (false when it is not
+	// taken by by, or something was tied to it since it was taken).
+	ReleaseRequest(id string, by actor.Actor, note string, now time.Time) (bool, error)
 	// The fixes' (@f): the worktree made, the commit accepted, the worktree thrown away.
 	SetRequestWorktree(id, path string) error
 	AcceptFix(id, oid string, now time.Time) (bool, error)
@@ -363,6 +381,10 @@ type Query struct {
 	waitPoll time.Duration
 	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
 	diffs *diffMemo
+	// watch keeps who waits (WithWatch; nil: nothing is written), watchLane the MCP
+	// server's lane written with it.
+	watch     WatchLog
+	watchLane review.Lane
 }
 
 // WithSendMode makes get_review show how the user's approval sends the replies at first.

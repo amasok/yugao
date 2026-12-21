@@ -13,18 +13,28 @@ order said. It is never sent to GitHub. The user reads it in the TUI's agent tab
 
 	hAgentMessagesShort = i18n.New("ユーザーとの会話を読む", "Read the conversation with the user")
 	hAgentMessagesLong  = i18n.New(`ユーザーとの会話を、言った順に読みます。--after <id> は、その発言 (前に読んだ最後の
-もの) よりあとだけを読みます。
+もの) よりあとだけを読みます。--after start は初めからです。
+
+--wait <秒> (1〜600) は、--after より後にユーザーが何か言う (発言か @ の頼みごと) まで待ちます。
+--after を省くと今から待ちます。エージェントの発言では返りません。返ったら status said と
+cursor (次の --after に渡す id) を出します。時間切れは終了コード 3 で、cursor は進みません。
 
 %s
 
 --json は MCP の道具 list_messages と同じ形を出します。`,
 		`Read the conversation with the user, in the order said. --after <id> reads only what
-came after that message (the last one read).
+came after that message (the last one read); --after start reads from the start.
+
+--wait <seconds> (1 to 600) waits until the user says something (a message or an @
+request) after --after; without --after it waits from now. An agent's message does not
+end it. It returns status said and cursor (the id to pass as the next --after). When the
+time is up it exits with 3 and the cursor does not move.
 
 %s
 
 --json prints the same shape as the MCP tool list_messages.`)
-	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む", "read only what came after this message's id")
+	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む (start は初めから)", "read only what came after this message's id (start: from the start)")
+	hfMessagesWait  = i18n.New("ユーザーの発言をこの秒数まで待つ (1〜600。0 は待たない)", "wait up to this many seconds for the user's message (1 to 600; 0 does not wait)")
 
 	hAgentSayShort = i18n.New("ユーザーに言う (GitHub には送らない)", "Say something to the user (never sent to GitHub)")
 	hAgentSayLong  = i18n.New(`ユーザーとの会話で発言します (64 KiB まで)。--path と --line は差分の行を指します
@@ -72,16 +82,27 @@ others are counted. Accepting and throwing away are the user's.
 --json prints the same shape as the MCP tool list_drafts.`)
 
 	hAgentWaitShort = i18n.New("ユーザーがエージェントに頼みごとをするまで待つ (時間切れは終了コード 3)", "Wait until the user asks the agents something (exit code 3 when the time is up)")
-	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、ほかの人の PR のレビュー) を
-するか、--timeout の秒数 (1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、
-すぐに返ります。
+	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、指摘の修正、ほかの人の PR の
+レビュー、一言の頼み ask。ask は PR の前の変更にも来ます) をするか、--timeout の秒数
+(1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、すぐに返ります。
+
+<change> (id・ブランチ・pr:<番号>) を渡すと、その変更の頼みごとだけを待ちます。--lane は、
+レーンがそれと完全に一致する変更の頼みごとだけを待ちます (YUGAO_LANE は読みません)。
+自分の変更だけを見張るなら <change> を渡します。ほかのエージェントが戻した頼みごとは、
+絞ったときだけ返ります。
 
 終了コードは、頼みごとが来たら 0、時間切れなら 3 です。--json は MCP の道具
 wait_for_request と同じ形を出します: {"status": "queued" | "timeout", "requests": [...]}。
 yugao agent take <id> で 1 つ受け取ります。`,
-		`Wait until the user asks the agents something in the TUI (answers to threads, or a review
-of another person's pull request), or --timeout seconds pass (1 to 600). It returns at once
-when a request is already waiting.
+		`Wait until the user asks the agents something in the TUI (answers to threads, a fix of
+feedback, a review of another person's pull request, or a request in one line, ask, which
+may come for a change before its pull request too), or --timeout seconds pass (1 to 600).
+It returns at once when a request is already waiting.
+
+Given <change> (its id, its branch or pr:<number>), it waits only for that change's requests.
+--lane waits only for the requests of changes whose lane is exactly that (YUGAO_LANE is not
+read). To watch only your own change, give <change>. A request another agent released
+comes back only to a wait narrowed so.
 
 The exit code is 0 when a request came, and 3 when the time was up. --json prints the same
 shape as the MCP tool wait_for_request: {"status": "queued" | "timeout", "requests": [...]}.
@@ -106,12 +127,15 @@ for 30 minutes is marked stale.
 	hAgentTakeShort = i18n.New("ユーザーが頼んだことを受け取る (1 つのエージェントだけ)", "Take a request the user queued (one agent only)")
 	hAgentTakeLong  = i18n.New(`ユーザーが頼んだことを受け取ります。ほかのエージェントが先に受け取っていれば断ります。
 頼みごとと、それが名指すスレッド (渡されたコメントだけ) を出します。yugao thread
-draft-reply --request <id> で答え、yugao agent finish で終えます。
+draft-reply --request <id> で答え、yugao agent finish で終えます。一言の頼み (kind: ask)
+はスレッドを名指さず、PR の前の変更なら pr を出しません。一言のとおりに今の道具で応えます。
 
 --json は MCP の道具 take_request と同じ形を出します。`,
 		`Take a request the user queued. When another agent took it first, it is refused. It
 prints the request and the threads it names, with only the comments handed over.
 Answer with yugao thread draft-reply --request <id>, and end it with yugao agent finish.
+A request in one line (kind: ask) names no threads, and has no pr before a pull request:
+do what its note says with the commands there are.
 
 --json prints the same shape as the MCP tool take_request.`)
 
@@ -121,13 +145,21 @@ Answer with yugao thread draft-reply --request <id>, and end it with yugao agent
 見せます。終えられるのは受け取ったエージェントだけで、受け取っている間だけです:
 ユーザーが取り消した頼みごとは断ります。
 
+--result release は、ほかのエージェントのために頼みごとを待ちに戻します。--note に
+なぜ戻すかを書きます。受け取ってから下書きや提案を結んだ頼みごとは戻せません
+(done か failed で終えます)。
+
 --json は MCP の道具 finish_request と同じ形を出します。`,
 		`End a request this agent took: --result done, failed or withdraw. --note (up to 4 KiB) is
 shown to the user as the agent's own word, not checked. Only the agent that took it ends
 it, and only while it is taken: a request the user canceled is refused.
 
+--result release puts the request back in the queue for another agent; --note says why.
+A request a draft or a proposal was tied to after it was taken cannot be released (end it
+done or failed).
+
 --json prints the same shape as the MCP tool finish_request.`)
-	hfFinishResult = i18n.New("done・failed・withdraw のどれか", "done, failed or withdraw")
+	hfFinishResult = i18n.New("done・failed・withdraw・release のどれか", "done, failed, withdraw or release")
 	hfFinishNote   = i18n.New("ユーザーへのひとこと (4 KiB まで)", "a word to the user (up to 4 KiB)")
 	hfFinishCommit = i18n.New("頼みごとのブランチの、直したコミット (直しの頼みごとだけ)", "the fix's commit on the request's branch (fix requests only)")
 )

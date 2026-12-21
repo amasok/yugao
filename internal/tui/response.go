@@ -825,17 +825,33 @@ func diffLines(files []readmodel.DiffFile, w, maxLines, maxBytes int) ([]string,
 func (m *Model) respKeys(th *readmodel.Thread) string {
 	l := m.lang
 	if th == nil {
-		return tKeyBack.In(l)
+		return "" // (gone: q goes back, in ?)
 	}
-	s := tRespKeysPick.In(l)
-	if th.GitHub != nil && th.GitHub.Subject != string(review.SubjectConversation) && th.GitHub.Mine {
-		s += tRespKeysResolve.In(l)
+	// design-screens.md 1.6: with one's draft, putting it in to send comes first.
+	reply := th.GitHub == nil || th.GitHub.CanReply
+	var items []i18n.Text
+	if th.Draft() != nil {
+		if reply {
+			items = append(items, tRespKeysPick, tKeyEditIt)
+		}
+		// x is refused on another's thread and where GitHub would not resolve it, unless it
+		// takes off a choice already made (the x key).
+		if g := th.GitHub; g != nil && g.Subject != string(review.SubjectConversation) && (g.ResolveChosen || (g.Mine && g.CanResolve)) {
+			items = append(items, tRespKeyResolve)
+		}
+		if reply {
+			items = append(items, tKeyReplyIt)
+		}
+	} else {
+		if reply {
+			items = append(items, tRespKeyWrite, tKeyReplyIt)
+		}
+		items = append(items, tRespKeyAsk, tRespKeyHand)
 	}
-	s += tRespKeysMid.In(l)
-	if len(th.FixCommits) > 0 || (theirsThread(*th) && m.fixKey(*th) != "") {
-		s += tRespKeysFixAll.In(l)
+	if th.Anchor != nil {
+		items = append(items, tRespKeyToDiff)
 	}
-	return s + tRespKeysEnd.F(l, m.askKey())
+	return hintJoin(l, items...)
 }
 
 // step moves to the next (d 1) or the previous (d -1) GitHub thread, in place.

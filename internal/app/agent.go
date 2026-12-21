@@ -79,11 +79,13 @@ type AgentQuery interface {
 	// Messages and Drafts read the conversation and the drafts (without what is not the
 	// agent's to see, converse.go).
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
+	// WaitMessages waits for the user's message (list_messages' wait_sec, design-wait.md 2 章).
+	WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	// Requests, RequestTaken and WaitRequests read what the user asked (requests.go).
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 	RequestTaken(ctx context.Context, viewer actor.Actor, id string) (readmodel.RequestTaken, error)
-	WaitRequests(ctx context.Context, viewer actor.Actor, timeout time.Duration) (readmodel.RequestWait, error)
+	WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (readmodel.RequestWait, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

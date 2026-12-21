@@ -7,6 +7,7 @@ import (
 	"io"
 	"sort"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
@@ -27,7 +28,7 @@ type StatusOpener func(ctx context.Context, ask app.StatusAsk) (*app.Status, err
 // StatusCommand is `yugao status [--json]`: the state of the changes and their
 // operations, only read. It has no writer: it writes nothing, so it is not agent:cli's.
 func StatusCommand(open StatusOpener) *cobra.Command {
-	var asJSON, reviews, planned bool
+	var asJSON, reviews, planned, watchers bool
 	var repo, author string
 	cmd := hStatus.set(&cobra.Command{
 		Use: "status",
@@ -35,11 +36,12 @@ func StatusCommand(open StatusOpener) *cobra.Command {
   yugao status --json
   yugao status --reviews
   yugao status --planned
+  yugao status --watchers --json
   cd ~/src && yugao status --json --reviews --planned
   cd ~/src && yugao status --reviews --repo api --author alice`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			ask := app.StatusAsk{Reviews: reviews, Planned: planned, Repo: repo, Author: author}
+			ask := app.StatusAsk{Reviews: reviews, Planned: planned, Watchers: watchers, Repo: repo, Author: author}
 			s, err := open(cmd.Context(), ask)
 			if err != nil {
 				return err
@@ -62,6 +64,7 @@ func StatusCommand(open StatusOpener) *cobra.Command {
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hfStatusJSON))
 	cmd.Flags().BoolVar(&reviews, "reviews", false, hl(hfStatusReviews))
 	cmd.Flags().BoolVar(&planned, "planned", false, hl(hfStatusPlanned))
+	cmd.Flags().BoolVar(&watchers, "watchers", false, hl(hfStatusWatchers))
 	cmd.Flags().StringVar(&repo, "repo", "", hl(hfStatusRepo))
 	cmd.Flags().StringVar(&author, "author", "", hl(hfStatusAuthor))
 	return cmd
@@ -127,6 +130,44 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	}
 	if st.Reviews != nil {
 		writeReviews(w, l, *st.Reviews, st.Mode == readmodel.StatusFolder)
+	}
+	if st.Watchers != nil {
+		writeWatchers(w, l, st.Watchers, st.ReadAt)
+	}
+}
+
+// The words of the watchers (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.3).
+var (
+	tWatchersHead     = i18n.New("見張っているエージェント", "Agents watching")
+	tWatchersNone     = i18n.New("  見張っているエージェントはいません", "  no agent is watching")
+	tWatcherWatching  = i18n.New("  %s  見張り中: %s (%s・%d 秒前から)", "  %s  watching: %s (%s, for %d s)")
+	tWatcherReplying  = i18n.New("  %s  見張り中: %s (返事を書いています・%d 秒前)", "  %s  watching: %s (replying, %d s ago)")
+	tWatcherLane      = i18n.New("lane: %s", "lane: %s")
+	tWatcherChange    = i18n.New("変更 %s", "change %s")
+	tWatcherAllOfRepo = i18n.New("全体", "all")
+)
+
+// writeWatchers writes the watchers ws, read at now.
+func writeWatchers(w io.Writer, l i18n.Lang, ws []readmodel.Watcher, now time.Time) {
+	fmt.Fprintln(w)
+	fmt.Fprintln(w, tWatchersHead.In(l))
+	if len(ws) == 0 {
+		fmt.Fprintln(w, tWatchersNone.In(l))
+		return
+	}
+	for _, x := range ws {
+		on := tWatcherAllOfRepo.In(l)
+		switch {
+		case x.Change != "":
+			on = tWatcherChange.F(l, x.Change)
+		case x.Lane != "":
+			on = tWatcherLane.F(l, x.Lane)
+		}
+		if x.State == readmodel.WatchStateReplying && x.Ended != nil {
+			fmt.Fprintln(w, tWatcherReplying.F(l, oneLine(x.Repo), oneLine(x.Writer), max(int(now.Sub(*x.Ended)/time.Second), 0)))
+			continue
+		}
+		fmt.Fprintln(w, tWatcherWatching.F(l, oneLine(x.Repo), oneLine(x.Writer), on, max(int(now.Sub(x.Since)/time.Second), 0)))
 	}
 }
 

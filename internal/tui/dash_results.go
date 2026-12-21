@@ -527,6 +527,9 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 	where := c.repoLabel(r.Key, r.Repo)
 	if r.Number > 0 {
 		where += " #" + itoa(r.Number)
+	} else if r.Kind == readmodel.DashRequest && r.Title != "" {
+		// A request of a change before its PR names the change by its title (#243).
+		where += " " + oneLine(r.Title)
 	}
 	switch r.Kind {
 	case readmodel.DashRequest:
@@ -550,6 +553,9 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 			st = "⚠ " + st
 		}
 		parts = append(parts, st)
+		if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
+			parts = append(parts, rel)
+		}
 		if q.Threads > 0 {
 			parts = append(parts, tDashReqThreads.F(l, q.Threads))
 		}

@@ -36,8 +36,6 @@ var (
 		"The change's id when a place is given (another person's pull request, role: theirs). Left out, the change of the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form)")
 	sChangeGroup = i18n.New("変更の id・ブランチの名前・pr:<番号> (get_approval の change と同じ読み方)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
 		"The change's id, a branch's name or pr:<number> (read as get_approval's change). Left out, the change of the current branch of the directory the server was started in (with repo, that repository's registered path; it cannot be left out for a repo in bare form)")
-	sChangePage = i18n.New("変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ",
-		"The change's id (list_approvals' change_id). Only a change of this repository waiting for approval")
 
 	sState = i18n.New("open (既定: 未解決と対応済み)・addressed・resolved・all のどれか、またはユーザーから見た状態 new・unreplied・waiting・fixed・resolved・others を , で並べたもの (どれかを持つスレッドを出す)",
 		"One of open (default: unresolved and addressed), addressed, resolved, all; or the states as the user sees them (new, unreplied, waiting, fixed, resolved, others) joined with , (threads with any of them)")
@@ -101,7 +99,10 @@ var (
 	sRequestProposal = i18n.New("この案が答えるレビューの頼みごとの id (あなたが take_request で受け取ったもの)",
 		"The id of the review request this proposal answers (one you took with take_request)")
 
-	sAfter   = i18n.New("この id の発言より後だけを読む (前に読んだ最後の発言の id)", "Read only what came after the message with this id (the id of the last message read)")
+	sAfter = i18n.New("この id の発言より後だけを読む (前に読んだ最後の発言の id か cursor)。start は会話の初めから",
+		"Read only what came after the message with this id (the id of the last message read, or cursor); start reads from the conversation's start")
+	sWaitMessage = i18n.New("0〜600 (既定 0)。0 より大きければ、ユーザーの発言が 1 つ来るまでその秒数まで待つ",
+		"0 to 600 (default 0). Above 0, waits up to that many seconds for the user's message")
 	sSayBody = i18n.New("言うこと (Markdown・64 KiB まで)", "What to say (Markdown, up to 64 KiB)")
 	sSayPath = i18n.New("行を指すときの、差分のファイルのパス (line と一緒に)", "To point at a line: the path of the diff's file (with line)")
 	sSayLine = i18n.New("行を指すときの行 (今の head の側、差分の hunk の中の行だけ)",
@@ -110,8 +111,12 @@ var (
 	sTimeoutRequest = i18n.New("待つ秒数 (既定 300、1〜600)", "Seconds to wait (default 300, 1 to 600)")
 	sRequestTake    = i18n.New("受け取る頼みごとの id (wait_for_request が返したもの)", "The id of the request to take (as wait_for_request returned it)")
 	sRequestFinish  = i18n.New("あなたが受け取った頼みごとの id", "The id of the request you took")
-	sResult         = i18n.New("done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
-		"One of done, failed (could not do it) or withdraw")
+	sResult         = i18n.New("done (終わった)・failed (できなかった)・withdraw (取り下げる)・release (待ちに戻す。note に理由) のどれか",
+		"One of done, failed (could not do it), withdraw or release (back in the queue; note says why)")
+	sChangeRequest = i18n.New("その変更 (id・ブランチの名前・pr:<番号> (ほかの人の PR)) の頼みごとだけを待つ。省くと全部の変更 (今のブランチにしない)",
+		"Wait only for the requests of this change (id, branch name or pr:<number> (another person's PR)). Left out, any change (not the current branch's)")
+	sLaneRequest = i18n.New("レーンがこれと完全に一致する変更の頼みごとだけを待つ。省くと全部 (yugao mcp --lane を既定にしない)",
+		"Wait only for the requests of changes whose lane is exactly this. Left out, all (yugao mcp --lane is not the default)")
 	sNote = i18n.New("ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る",
 		"A note to the user (up to 4 KiB). Test results and the like are shown as unverified claims")
 	sCommit = i18n.New("修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
@@ -145,6 +150,8 @@ var (
 		"When true, the pull requests of this repository whose review is requested, other people's open pull requests and your own pull requests not yet in yugao are read from GitHub and added to reviews (read only; at most once in 60 seconds)")
 	sPlanned = i18n.New("真なら、このリポジトリの PR 予定 (worktree のうち yugao の変更がまだ無いブランチ) を planned に足す (読むだけ。GitHub には問い合わせない)",
 		"When true, this repository's planned pull requests (the worktrees' branches with no yugao change yet) are added to planned (read only; GitHub is not asked)")
+	sWatchers = i18n.New("真なら、このリポジトリを待っている agent (wait_for_request などで見張っているもの) を watchers に足す (読むだけ。表示のためだけの記録)",
+		"When true, the agents waiting on this repository (watching with wait_for_request and the like) are added to watchers (read only; a record for display only)")
 	sAuthor = i18n.New("作者で絞る: @me (ユーザーの変更・PR 予定・まだ yugao にない自分の PR だけ) か GitHub のログイン名 (その人の PR だけ)。読んだあとに絞るだけで、GitHub の読みは変わらない",
 		"Filter by author: @me (only the user's changes, planned pull requests and own pull requests not yet in yugao) or a GitHub login (only that person's pull requests). Filters only after reading; what is read from GitHub does not change")
 
@@ -168,6 +175,10 @@ var (
 		"Send to the TUI started with yugao tui --lane with this lane (no other TUI is reached). Give it only when the user says so. Not with to_pid")
 	sToPid = i18n.New("この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
 		"Send to the TUI with this pid, or whose parent has it (the shell of a multiplexer's pane). Not with lane")
+	sWeb = i18n.New("true: TUI の代わりに、動いている yugao web が利用者のブラウザで target (<owner/name>:<change>、承認を待っている変更) の承認の画面を開く。target・repo とだけ使える",
+		"true: the running yugao web opens the approval screen of target (<owner/name>:<change>, a change waiting for approval) in the user's browser instead of the TUI. Only with target and repo")
+	sTuiTab = i18n.New("agent: target の変更を TUI の agent タブで開く (値は agent だけ)。target とだけ使える (approval・approvals・web とは使えない)",
+		"agent: open target's change on the TUI's agent tab (agent only). Only with target (not with approval, approvals or web)")
 )
 
 // schemaTexts are the texts by key.
@@ -184,7 +195,6 @@ var schemaTexts = map[string]i18n.Text{
 	"change_propose":          sChangePropose,
 	"change_place":            sChangePlace,
 	"change_group":            sChangeGroup,
-	"change_page":             sChangePage,
 	"state":                   sState,
 	"needs_agent":             sNeedsAgent,
 	"origin":                  sOrigin,
@@ -221,10 +231,13 @@ var schemaTexts = map[string]i18n.Text{
 	"discard_proposal":        sDiscardProposal,
 	"request_proposal":        sRequestProposal,
 	"after":                   sAfter,
+	"wait_message":            sWaitMessage,
 	"say_body":                sSayBody,
 	"say_path":                sSayPath,
 	"say_line":                sSayLine,
 	"timeout_request":         sTimeoutRequest,
+	"change_request":          sChangeRequest,
+	"lane_request":            sLaneRequest,
 	"request_take":            sRequestTake,
 	"request_finish":          sRequestFinish,
 	"result":                  sResult,
@@ -242,6 +255,7 @@ var schemaTexts = map[string]i18n.Text{
 	"lane_filter":             sLaneFilter,
 	"reviews":                 sReviews,
 	"planned":                 sPlanned,
+	"watchers":                sWatchers,
 	"author":                  sAuthor,
 	"since":                   sSince,
 	"wait_sec":                sWaitSec,
@@ -253,6 +267,8 @@ var schemaTexts = map[string]i18n.Text{
 	"approvals_lane":          sApprovalsLane,
 	"tui_lane":                sTuiLane,
 	"to_pid":                  sToPid,
+	"web":                     sWeb,
+	"tui_tab":                 sTuiTab,
 }
 
 // describeSchema puts the texts of s's descriptions in l: each description is a key of

@@ -2,11 +2,14 @@ package tui
 
 import (
 	"fmt"
+	"sort"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -22,8 +25,9 @@ const (
 	rowInfo   rowKind = iota // a note: renamed, binary, direction controls, a group's title
 	rowHunk                  // @@ -a,b +c,d @@
 	rowLine                  // a line of a hunk
-	rowThread                // a line of a thread put in the diff
+	rowThread                // a thread's heading (▾ open, ▸ folded) put in the diff
 	rowLarge                 // the folded big file (enter opens it)
+	rowCard                  // a line of a thread's frames (threadcard.go), drawn already
 )
 
 // row is one line of the diff screen.
@@ -31,20 +35,36 @@ type row struct {
 	kind   rowKind
 	hunk   int // the hunk of a line row
 	line   readmodel.DiffLine
-	thread string    // the thread of a thread row
+	thread string    // the thread of a thread or card row
 	head   bool      // the first row of a thread
 	shape  lineShape // a thread row's line (diff_tree.go)
-	text   string    // what an info, hunk or thread row says
+	text   string    // what an info, hunk or thread row says; a card row's drawn line
 	warn   bool      // an info row to stand out
+	dim    bool      // an info row in grey: a band, the line of the whole PR's comments
+	// block is the element of a thread's flow a card row is of (threadcard.go's flowItem
+	// id), nth its line in that element: the cursor stays on it when the rows are made
+	// again (openspec/changes/review-layout design-diff.md 5 章).
+	block string
+	nth   int
+	// indent is how far a thread's heading is put in, numW the cells of a line's numbers
+	// (4, or 5 in a file of 10000 lines and more).
+	indent int
+	numW   int
+	// ranged: a line of a range thread (start_line to line), its bar in rangeShape's color
+	// (design-diff.md 2.3).
+	ranged     bool
+	rangeShape lineShape
 }
+
+// inThread reports whether r is a thread's row: its heading or a line of its frames.
+func (r row) inThread() bool { return r.kind == rowThread || r.kind == rowCard }
 
 // diffState is the diff screen's place.
 type diffState struct {
 	file   int
 	cursor int
 	off    int
-	anchor int // where the range V started (-1: no range)
-	fold   bool
+	anchor int  // where the range V started (-1: no range)
 	tree   bool // t: the file tree shown under a width of 100 (diff_tree.go)
 	// treeFocus: the keys go to the file tree left of the diff (h, ctrl+w h; #205), where
 	// treeCur is the file under its cursor. treeW is the tree's width when the diff was last
@@ -53,10 +73,27 @@ type diffState struct {
 	treeCur   int
 	treeW     int
 	open      map[string]bool // big files opened
-	rows      []row
-	built     string // what rows were made for
-	rowsPath  string // the file rows were made of
-	rowsDiff  *readmodel.Diff
+	// folds are the threads the user opened (true) or folded (false) with z or Z, by change
+	// and thread (foldKey): kept when the file changes and over a read again (ovGen), for the
+	// process only. A thread not in it has its first way (defaultOpen). foldGen counts the
+	// changes, so that the rows are made again.
+	folds   map[string]bool
+	foldGen int
+	// codes are the lines read for the threads (diff_code.go) by codeKey, codeWants the
+	// reads the rows last made asked for, and codeGen counts the reads ended, so that the
+	// rows are made again.
+	codes     map[string]*codeRead
+	codeWants []codeWant
+	codeGen   int
+	// mdJobs are the frames' bodies drawn raw for want of their drawing: asked for again each
+	// time the diff is drawn, and the rows are made again when a drawing ends (Model.md.gen).
+	// cards: the rows have frames (showsMD).
+	mdJobs   []mdJob
+	cards    bool
+	rows     []row
+	built    string // what rows were made for
+	rowsPath string // the file rows were made of
+	rowsDiff *readmodel.Diff
 }
 
 // diffView is the diff screen (a view, an underView and an agentView, view.go): its place and the
@@ -77,13 +114,31 @@ func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}
 
 func (*diffView) asksAgent() {}
 
+// showsMD: the threads' frames under the lines draw their comments as Markdown
+// (openspec/changes/review-layout design-diff.md 5 章).
+func (d *diffView) showsMD(m *Model) bool {
+	d.build(m) // (made only when what they show changed)
+	return d.cards
+}
+
+// askMD asks again for the frames' bodies not drawn yet (build asked for them once; the
+// drawing command collects what a drawing of the screen asks for).
+func (d *diffState) askMD(m *Model) {
+	for _, j := range d.mdJobs {
+		m.mdWant(j.body, j.width)
+	}
+}
+
 // rowID is what a row is, apart from where it is: a line by its kind and numbers, a
-// thread by its id.
+// thread's heading by its id, a line of its frames by the thread, the flow's element and
+// the line in it.
 type rowID struct {
 	kind     rowKind
 	lineKind string
 	old, new int
 	thread   string
+	block    string
+	nth      int
 	text     string
 }
 
@@ -93,6 +148,12 @@ func idOf(r row) rowID {
 		return rowID{kind: rowLine, lineKind: r.line.Kind, old: r.line.Old, new: r.line.New}
 	case rowThread:
 		return rowID{kind: rowThread, thread: r.thread}
+	case rowCard:
+		return rowID{kind: rowCard, thread: r.thread, block: r.block, nth: r.nth}
+	case rowInfo:
+		if r.block != "" { // a band (build)
+			return rowID{kind: rowInfo, block: r.block}
+		}
 	}
 	return rowID{kind: r.kind, text: r.text}
 }
@@ -158,16 +219,27 @@ type place struct {
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
 	if f == nil {
-		d.rows, d.built = nil, ""
+		d.rows, d.built, d.cards, d.mdJobs = nil, "", false, nil
 		return
 	}
 	w := m.diffWidth(max(m.width, 20))
 	sd := m.shown()
-	key := fmt.Sprintf("%p/%s/%d/%d/%v/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.fold, d.open[m.rowsKey(f)], w)
+	// The frames are drawn in the rows: made again when the threads fold, the Markdown is
+	// drawn or raw, or the glyphs and the theme change (not when the cursor moves).
+	mdGen := -1 // (every frame drawn: a drawing of another screen ending changes nothing)
+	if len(d.mdJobs) > 0 {
+		mdGen = m.md.gen
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen)
 	if key == d.built {
 		return
 	}
 	d.built = key
+	d.codeWants = nil
+	var jobs []mdJob
+	record := m.md.record
+	m.md.record = &jobs
 	// The cursor and the range's start stay on the same line when the rows are made
 	// again (a thread added above them, z, a new width), not on the same row number.
 	var cur, anc rowID
@@ -181,6 +253,14 @@ func (d *diffState) build(m *Model) {
 	sameDiff := d.rowsDiff == sd
 	defer func() {
 		d.rowsPath, d.rowsDiff = m.rowsKey(f), sd
+		m.md.record, d.mdJobs = record, jobs
+		d.cards = false
+		for _, r := range d.rows {
+			if r.kind == rowCard {
+				d.cards = true
+				break
+			}
+		}
 		if !keep {
 			// Another file: a range on the file before means nothing here.
 			if d.anchor >= 0 {
@@ -192,6 +272,11 @@ func (d *diffState) build(m *Model) {
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
 		if i := d.find(cur); i >= 0 {
 			d.cursor = i
+		} else if cur.kind == rowCard {
+			// Its frame is gone (folded, or the comment deleted): to the thread's heading.
+			if i := d.find(rowID{kind: rowThread, thread: cur.thread}); i >= 0 {
+				d.cursor = i
+			}
 		}
 		if d.anchor < 0 {
 			return
@@ -204,19 +289,39 @@ func (d *diffState) build(m *Model) {
 		}
 	}()
 	d.rows = nil
-	var ths []readmodel.Thread
+	var ths, fileThs []readmodel.Thread
+	wide := 0 // the comments on the whole pull request
 	// The fix commits' diff has the lines of each commit, not the head's: no thread is
 	// at its lines.
-	if m.ov != nil && m.dview.rng.mode != app.RangeThread {
+	threads := m.ov != nil && m.dview.rng.mode != app.RangeThread
+	if threads {
 		for _, th := range m.ov.Threads {
-			if th.Anchor != nil && threadPath(th) == f.Path {
-				ths = append(ths, th)
+			switch {
+			case th.Anchor != nil:
+				if threadPath(th) == f.Path {
+					ths = append(ths, th)
+				}
+			case fileThread(th):
+				if th.GitHub.Path == f.Path {
+					fileThs = append(fileThs, th)
+				}
+			default:
+				wide += commentCount(th)
 			}
 		}
 	}
+	numW := numWidth(f)
+	col := 2*numW + 4 // the cells after the cursor's mark to the start of a line's text
+	if w < 60 {
+		col = 1
+	}
+	cardW := max(w-1-col, 1)
 	var rows []row
 	if sd.Note != "" {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
+	}
+	if wide > 0 {
+		rows = append(rows, row{kind: rowInfo, dim: true, text: tDiffPRWide.N(m.lang, wide, wide)})
 	}
 	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
@@ -243,9 +348,25 @@ func (d *diffState) build(m *Model) {
 	if f.OldPath != "" {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
+	thread := func(th readmodel.Thread) []row { return d.threadCard(m, th, col, cardW) }
+	// A band's row is told by its id (block), not by its text of counts and rules, so that
+	// the cursor on it stays there when the rows are made again.
+	group := func(id, title string, ths []readmodel.Thread) []row {
+		if len(ths) == 0 {
+			return nil
+		}
+		out := []row{{kind: rowInfo, dim: true, block: "band:" + id, text: band(title, w)}}
+		for _, th := range ths {
+			out = append(out, thread(th)...)
+		}
+		return out
+	}
+	// A file's comments (GitHub's file threads) at its top, before the hunks (design-diff.md
+	// 2.7).
+	rows = append(rows, group("file", tGroupFile.F(m.lang, len(fileThs)), fileThs)...)
 	if f.Binary {
 		rows = append(rows, row{kind: rowInfo, text: tBinary.In(m.lang)})
-		d.rows = append(rows, groupRows(m.lang, tGroupFile, ths, w)...)
+		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
 	n := 0
@@ -254,7 +375,7 @@ func (d *diffState) build(m *Model) {
 	}
 	if n > largeLines && !d.open[m.rowsKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: tDiffLarge.F(m.lang, n)})
-		d.rows = append(rows, groupRows(m.lang, tGroupFile, ths, w)...)
+		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
 
@@ -264,6 +385,12 @@ func (d *diffState) build(m *Model) {
 	narrow := m.sinceNarrowed()
 	at := map[place][]readmodel.Thread{}
 	var outdated []readmodel.Thread
+	type span struct {
+		side      string
+		from, to  int
+		shapeOfIt lineShape
+	}
+	var spans []span
 	for _, th := range ths {
 		if isOutdated(th) {
 			outdated = append(outdated, th)
@@ -272,15 +399,40 @@ func (d *diffState) build(m *Model) {
 		if narrow && th.Anchor.Side == "LEFT" {
 			continue
 		}
-		p := place{th.Anchor.Side, th.Anchor.Current.Line}
+		cur := th.Anchor.Current
+		p := place{th.Anchor.Side, cur.Line}
 		at[p] = append(at[p], th)
+		if cur.StartLine > 0 && cur.StartLine < cur.Line {
+			spans = append(spans, span{th.Anchor.Side, cur.StartLine, cur.Line, threadShape(th)})
+		}
+	}
+	// ranged is the shape of the first range thread over line l (design-diff.md 2.3: one bar
+	// when they overlap, in the first one's color).
+	ranged := func(l readmodel.DiffLine) (lineShape, bool) {
+		for _, s := range spans {
+			n := l.New
+			if s.side == "LEFT" {
+				if l.Kind == "add" {
+					continue
+				}
+				n = l.Old
+			} else if l.Kind == "del" {
+				continue
+			}
+			if n >= s.from && n <= s.to {
+				return s.shapeOfIt, true
+			}
+		}
+		return 0, false
 	}
 	placed := map[string]bool{}
-	var body []row
+	var body [][]row // each hunk's rows
 	for hi, h := range f.Hunks {
-		body = append(body, row{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)})
+		hr := []row{{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}}
 		for _, l := range h.Lines {
-			body = append(body, row{kind: rowLine, hunk: hi, line: l})
+			r := row{kind: rowLine, hunk: hi, line: l, numW: numW}
+			r.rangeShape, r.ranged = ranged(l)
+			hr = append(hr, r)
 			var here []readmodel.Thread
 			if l.Kind != "del" {
 				here = append(here, at[place{"RIGHT", l.New}]...)
@@ -291,23 +443,153 @@ func (d *diffState) build(m *Model) {
 			for _, th := range here {
 				if !placed[th.ID] {
 					placed[th.ID] = true
-					body = append(body, threadRows(m.lang, th, d.fold, w)...)
+					hr = append(hr, thread(th)...)
 				}
 			}
 		}
+		body = append(body, hr)
 	}
-	var lost []readmodel.Thread
-	for _, th := range ths {
-		if !narrow && !placed[th.ID] && !isOutdated(th) {
-			lost = append(lost, th)
+	// The threads on lines outside the hunks, in the order of their lines between the hunks
+	// before and after them, each under a band naming its line (design-diff.md 2.5; the
+	// line itself is read in stage 2).
+	before := make([][]readmodel.Thread, len(f.Hunks)+1)
+	if !narrow {
+		var lost []readmodel.Thread
+		for _, th := range ths {
+			if !placed[th.ID] && !isOutdated(th) {
+				lost = append(lost, th)
+			}
+		}
+		sort.SliceStable(lost, func(i, j int) bool { return lost[i].Anchor.Current.Line < lost[j].Anchor.Current.Line })
+		for _, th := range lost {
+			line, hi := th.Anchor.Current.Line, len(f.Hunks)
+			for i, h := range f.Hunks {
+				start := h.NewStart
+				if th.Anchor.Side == "LEFT" {
+					start = h.OldStart
+				}
+				if start > line {
+					hi = i
+					break
+				}
+			}
+			before[hi] = append(before[hi], th)
 		}
 	}
-	rows = append(rows, groupRows(m.lang, tGroupOutdated, outdated, w)...)
-	rows = append(rows, groupRows(m.lang, tGroupLost, lost, w)...)
-	d.rows = append(rows, body...)
+	outside := func(ths []readmodel.Thread) []row {
+		var out []row
+		last := ""
+		for _, th := range ths {
+			line := th.Anchor.Current.Line
+			if id := "band:out:" + th.Anchor.Side + ":" + itoa(line); id != last {
+				out = append(out, row{kind: rowInfo, dim: true, block: id, text: band(tDiffOutside.F(m.lang, line), w)})
+				last = id
+				// The head's line under the band (design-diff.md 2.5): a LEFT line is not on
+				// the head, so its band is all.
+				if th.Anchor.Side == "RIGHT" {
+					out = append(out, d.headRows(m, th, id, numW)...)
+				}
+			}
+			out = append(out, thread(th)...)
+		}
+		return out
+	}
+	for hi, hr := range body {
+		rows = append(rows, outside(before[hi])...)
+		rows = append(rows, hr...)
+	}
+	rows = append(rows, outside(before[len(f.Hunks)])...)
+	// The outdated threads at the file's end (design-diff.md 2.6), folded at first.
+	d.rows = append(rows, group("outdated", tGroupOutdated.F(m.lang, len(outdated)), outdated)...)
 }
 
-// groupRows is a title and ths folded to one row each.
+// fileThread reports whether th is GitHub's thread on a whole file (no line).
+func fileThread(th readmodel.Thread) bool {
+	return th.Anchor == nil && th.GitHub != nil && th.GitHub.Subject == string(review.SubjectFile)
+}
+
+// numWidth is the cells of f's line numbers: 4, more for a file of 10000 lines and more.
+func numWidth(f *readmodel.DiffFile) int {
+	most := 0
+	for _, h := range f.Hunks {
+		most = max(most, h.OldStart+h.OldLines, h.NewStart+h.NewLines)
+	}
+	return max(len(itoa(most)), 4)
+}
+
+// band is a title with a rule after it to w cells: the line above a group of threads.
+func band(title string, w int) string {
+	s := gl().Rule + gl().Rule + " " + title + " "
+	return s + strings.Repeat(gl().Rule, max(w-2-cellWidth(s), 0))
+}
+
+// foldKey is the key of th's fold in diffState.folds: the change and the thread.
+func (m *Model) foldKey(id string) string {
+	if m.ov == nil {
+		return "/" + id
+	}
+	return m.ov.ID + "/" + id
+}
+
+// defaultOpen is how a thread is shown at first (design-diff.md 3 章, Q1): open, but
+// resolved, outdated and gone ones are folded, unless a proposal waits on them.
+func defaultOpen(th readmodel.Thread) bool {
+	switch {
+	case waitingProposal(th):
+		return true
+	case isOutdated(th), th.State == "resolved", th.GitHub != nil && (th.GitHub.Gone || th.GitHub.Resolved):
+		return false
+	}
+	return true
+}
+
+// threadOpen reports whether th is open in the diff: as z or Z left it, or as at first.
+func (d *diffState) threadOpen(m *Model, th readmodel.Thread) bool {
+	if v, ok := d.folds[m.foldKey(th.ID)]; ok {
+		return v
+	}
+	return defaultOpen(th)
+}
+
+// setOpen opens or folds the thread id, and has the rows made again.
+func (d *diffState) setOpen(m *Model, id string, open bool) {
+	if d.folds == nil {
+		d.folds = map[string]bool{}
+	}
+	d.folds[m.foldKey(id)] = open
+	d.foldGen++
+}
+
+// threadCard is th's rows in the diff: its heading (▾ open, ▸ folded) and, open, its frames
+// (threadcard.go) col cells in, cardW wide, and its fix commits.
+func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []row {
+	open := d.threadOpen(m, th)
+	shape := threadShape(th)
+	head := gl().Folded + " " + cardFolded(m.lang, th, cardW-2)
+	if open {
+		head = gl().Unfold + " " + threadHead(m.lang, th)
+	}
+	rows := []row{{kind: rowThread, thread: th.ID, head: true, shape: shape, indent: col, text: head}}
+	if !open {
+		return rows
+	}
+	pad := strings.Repeat(" ", col)
+	if isOutdated(th) {
+		// Where it was made, before its frames (design-diff.md 2.6).
+		rows = append(rows, d.originRows(m, th, col, cardW)...)
+	}
+	for _, l := range cardLines(m, th, threadFlow(m, th), cardOpt{width: cardW, cut: true}) {
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text})
+	}
+	for _, fc := range th.FixCommits {
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
+			text: pad + stDim.Render(cut(" + "+fixLine(m.lang, fc)+tFixLineKey.In(m.lang), cardW))})
+	}
+	return rows
+}
+
+// groupRows is a title and ths folded to one row each: the Markdown preview's (preview.go;
+// the diff draws its threads with threadCard).
 func groupRows(l i18n.Lang, title i18n.Text, ths []readmodel.Thread, w int) []row {
 	if len(ths) == 0 {
 		return nil
@@ -319,13 +601,14 @@ func groupRows(l i18n.Lang, title i18n.Text, ths []readmodel.Thread, w int) []ro
 	return rows
 }
 
-// threadRows are the rows of a thread under its line: every comment with its writer's
+// threadRows are the rows of a thread under a block of the Markdown preview (preview.go;
+// the diff draws its threads framed, threadCard): every comment with its writer's
 // mark (from the author column) on a line of its own and the body indented below it, or
 // one row when folded. Each comment's rows have its line's shape (diff_tree.go): a draft
 // ┃ and "未送信", a sent one │, the agent's draft ◆. The first row names who started the
 // thread and its state (threadHead).
 func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
-	right := threadHead(l, th)
+	right := threadHeadShort(l, th)
 	draft := ghDraftHead(l, th)
 	add := func(rows []row, shape lineShape, head bool, text string) []row {
 		return append(rows, row{kind: rowThread, thread: th.ID, head: head, shape: shape, text: text})
@@ -393,37 +676,117 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (d *diffView) keys(m *Model) string {
-	if d.treeFocus {
-		return tTreeKeys.In(m.lang)
-	}
-	keys := m.diffKeysBody()
-	if m.convPane {
-		keys = tConvPaneKeys.In(m.lang) + "  " + keys
-	}
-	return m.askThenBack(keys)
-}
+func (d *diffView) keys(m *Model) string { return hintJoin(m.lang, d.hintItems(m)...) }
 
 func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
-// diffKeysBody are the diff's keys without A and q (askThenBack puts them at the end).
-func (m *Model) diffKeysBody() string {
-	// f goes to the file tree when it is beside the diff, to the full list when not (#205).
-	files := tFilesKeyHint.In(m.lang)
-	if m.dview.treeW > 0 {
-		files = tTreeKeyHint.In(m.lang)
+// hintItems are the keys' line of the diff by where the cursor is and the state (openspec
+// key-hints design-screens.md 1.1〜1.4), the most used first.
+func (d *diffView) hintItems(m *Model) []i18n.Text {
+	switch {
+	case d.treeFocus:
+		return []i18n.Text{tKeyToFile, tKeyTreeBack}
+	case d.rng.mode == app.RangeThread:
+		return []i18n.Text{tKeyFixBack, tKeyFiles}
+	case d.anchor >= 0:
+		if !m.canLineComment() {
+			return []i18n.Text{tKeyWiden, tKeyCancel}
+		}
+		return []i18n.Text{tKeyWiden, tKeyRangeComment, tKeyCancel}
+	case d.fromSend != nil:
+		return []i18n.Text{tKeySendComments, tKeyThread, tKeySendBack}
 	}
-	if m.dview.rng.mode == app.RangeThread {
-		return tDiffKeysFix.F(m.lang, files)
+	var r *row
+	if d.cursor >= 0 && d.cursor < len(d.rows) {
+		r = &d.rows[d.cursor]
 	}
-	keys := tDiffKeys.F(m.lang, files)
-	if m.dview.fromSend != nil {
-		keys = tDiffKeysSend.In(m.lang)
+	if r != nil && r.inThread() {
+		if th := m.findThread(r.thread); th != nil {
+			if !d.threadOpen(m, *th) {
+				return []i18n.Text{tKeyUnfold, tKeyReadAll, tKeyThreads}
+			}
+			out := []i18n.Text{tKeyReadAll, tKeyFold, tKeyThreads}
+			if m.fixKey(*th) != "" {
+				out = append(out, tKeyFixCommits)
+			}
+			return out
+		}
 	}
-	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
-		keys += "  " + tDiffKeyPreview.In(m.lang)
+	f := m.diffFile()
+	line := r != nil && r.kind == rowLine
+	// R: since the last review and back; none when there is no last review (it is refused).
+	var rk []i18n.Text
+	switch {
+	case d.rng.mode == app.RangeSinceReview:
+		rk = []i18n.Text{tKeyWholeRange}
+	case m.ov != nil && m.ov.ReviewedOID != "":
+		rk = []i18n.Text{tKeySince}
 	}
-	return keys
+	comment := line && m.canLineComment()
+	// p works on any row of a Markdown file: it takes n/N's place.
+	files := tKeyFiles
+	if f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" && !f.PathAltered {
+		files = tDiffKeyPreview
+	}
+	if m.convPane {
+		out := []i18n.Text{tKeyOnLine}
+		if _, ok := m.paneProposal(); ok {
+			out = append(out, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+			if comment {
+				out = append(out, tKeyComment)
+			}
+			return out
+		}
+		if comment {
+			out = append(out, tKeyComment, tKeyRange)
+		}
+		return append(out, tKeyThreads, tKeyFiles)
+	}
+	switch {
+	case r != nil && r.kind == rowLarge:
+		return []i18n.Text{tKeyOpenLarge, files}
+	case f != nil && f.Binary:
+		return []i18n.Text{tKeyFiles}
+	case !line:
+		return append([]i18n.Text{tKeyThreads, files}, rk...)
+	}
+	var out []i18n.Text
+	if comment {
+		out = append(out, tKeyComment, tKeyRange)
+	}
+	out = append(out, tKeyThreads, files)
+	if len(rk) == 0 && m.ov != nil && m.ov.State == "open" {
+		// No last review: R is refused, so the comment on the whole takes its place.
+		return append(out, tKeyWholeComment)
+	}
+	return append(out, rk...)
+}
+
+// canLineComment reports whether c may put a comment on a line of the open change (the
+// way c goes, key): an open change, or one's own published pull request's local memo. A
+// draft for a pull request (theirs, or one's own published) takes the whole diff only, so
+// it is refused in a range (openLineDraft).
+func (m *Model) canLineComment() bool {
+	if m.ov == nil {
+		return false
+	}
+	theirs := isTheirs(m.ov.BoardItem)
+	if !theirs && m.ov.State != "published" {
+		return m.ov.State == "open"
+	}
+	if theirs && m.ov.State != "open" {
+		return false
+	}
+	return !m.inRange()
+}
+
+// hintJoin is items in l as a keys' line (two spaces between).
+func hintJoin(l i18n.Lang, items ...i18n.Text) string {
+	parts := make([]string, 0, len(items))
+	for _, t := range items {
+		parts = append(parts, t.In(l))
+	}
+	return strings.Join(parts, "  ")
 }
 
 // title is the change's branches and the range, with the file and its number when there
@@ -466,6 +829,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	rows := room
 	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
+	d.askMD(m)
 	d.off = scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	lo, hi := d.cursor, d.cursor
 	if d.anchor >= 0 {
@@ -476,12 +840,20 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	if !m.inRange() { // (the lines are the head's in the whole change's diff only)
 		pointed = m.agentPointed(m.diffFile().Path)
 	}
+	// The frame the cursor is in: its rows marked when they are drawn, so that j and k do
+	// not make the rows again (design-diff.md 5 章).
+	var cur row
+	if d.cursor < len(d.rows) {
+		cur = d.rows[d.cursor]
+	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
 		r := d.rows[i]
 		sel := d.anchor >= 0 && i >= lo && i <= hi
+		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
+			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
 		// With the keys on the file tree, its cursor is the one shown (#205).
-		s := renderRow(r, i == d.cursor && !d.treeFocus, sel, dw)
+		s := renderRowIn(r, i == d.cursor && !d.treeFocus, inCard, sel, dw)
 		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
 			// A line an agent pointed at (design-agent.md): on a purple ground.
 			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
@@ -531,22 +903,29 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 // sentRow reports whether r is a row of a thread the screen to send had selected, the
 // diff opened from it (R6-2).
 func (d *diffView) sentRow(r row) bool {
-	return d.fromSend != nil && r.kind == rowThread && d.fromSend.threads[r.thread]
+	return d.fromSend != nil && r.inThread() && d.fromSend.threads[r.thread]
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {
+	return renderRowIn(r, cursor, false, selected, w)
+}
+
+// renderRowIn is renderRow with the mark of the frame the cursor is in (inCard): its rows
+// have the cursor's bar, dim, in the mark's column (design-diff.md 2.1).
+func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 	mark := " "
-	if cursor {
+	if cursor || inCard {
 		mark = gl().Bar
 	}
 	var s string
 	switch r.kind {
 	case rowLine:
+		nw := max(r.numW, 4)
 		num := func(n int) string {
 			if n == 0 {
-				return "    "
+				return strings.Repeat(" ", nw)
 			}
-			return fmt.Sprintf("%4d", n)
+			return fmt.Sprintf("%*d", nw, n)
 		}
 		sign := " "
 		switch r.line.Kind {
@@ -555,29 +934,46 @@ func renderRow(r row, cursor, selected bool, w int) string {
 		case "del":
 			sign = "-"
 		}
-		text := fit(num(r.line.Old)+" "+num(r.line.New)+" "+sign+" "+expandTabs(r.line.Text), w-1)
-		switch {
-		case selected:
-			text = stSelect.Render(text)
-		case r.line.Kind == "add":
-			text = stAdd.Render(text)
-		case r.line.Kind == "del":
-			text = stDel.Render(text)
+		style := func(t string) string {
+			switch {
+			case selected:
+				return stSelect.Render(t)
+			case r.line.Kind == "add":
+				return stAdd.Render(t)
+			case r.line.Kind == "del":
+				return stDel.Render(t)
+			}
+			return t
 		}
-		s = text
+		nums := num(r.line.Old) + " " + num(r.line.New)
+		rest := sign + " " + expandTabs(r.line.Text)
+		if r.ranged && w-1 > cellWidth(nums)+1 {
+			// A range thread's line: its bar between the numbers and the sign (design-diff.md 2.3).
+			s = style(nums) + r.rangeShape.style().Render(gl().RangeBar) + style(fit(rest, w-2-cellWidth(nums)))
+		} else {
+			s = style(fit(nums+" "+rest, w-1))
+		}
 	case rowHunk:
 		s = stHunk.Render(cut(" "+r.text, w-1))
 	case rowThread:
 		s = threadRowText(r, w)
+	case rowCard:
+		s = r.text // drawn when the rows were made, w-1 cells
 	default:
 		t := cut(" "+r.text, w-1)
-		if r.warn {
+		switch {
+		case r.warn:
 			t = stWarn.Render(t)
+		case r.dim:
+			t = stDim.Render(t)
 		}
 		s = t
 	}
-	if cursor {
+	switch {
+	case cursor:
 		return stCursor.Render(mark) + s
+	case inCard:
+		return stDim.Render(mark) + s
 	}
 	return mark + s
 }
@@ -654,7 +1050,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		m.pop()
 	case "F":
-		if d.cursor < len(d.rows) && d.rows[d.cursor].kind == rowThread {
+		if d.cursor < len(d.rows) && d.rows[d.cursor].inThread() {
 			return m.showFixes(d.rows[d.cursor].thread, false)
 		}
 		if d.rng.mode == app.RangeThread {
@@ -707,10 +1103,39 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		m.setStatus(tDiffNoMoreThreads.In(m.lang))
 	case "z":
-		d.fold = !d.fold
+		// The thread at the cursor, or under the diff's line it is on (design-diff.md 3 章).
+		id := d.threadAt()
+		th := m.findThread(id)
+		if th == nil {
+			m.setStatus(tDiffNoThreadHere.In(m.lang))
+			return nil
+		}
+		d.setOpen(m, id, !d.threadOpen(m, *th))
 		d.anchor = -1
 		d.build(m)
-		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+	case "Z":
+		// Fold every thread when one is open, open them all when none is.
+		if m.ov == nil {
+			return nil
+		}
+		// Judged on the threads this file shows (the whole PR's comments, other files' and
+		// the hidden ones do not count); set on every thread the diff shows somewhere.
+		anyOpen := false
+		for _, r := range d.rows {
+			if r.kind == rowThread {
+				if th := m.findThread(r.thread); th != nil && d.threadOpen(m, *th) {
+					anyOpen = true
+					break
+				}
+			}
+		}
+		for _, th := range m.ov.Threads {
+			if th.Anchor != nil || fileThread(th) {
+				d.setOpen(m, th.ID, !anyOpen)
+			}
+		}
+		d.anchor = -1
+		d.build(m)
 	case "h":
 		// To the file tree left of the diff (#205); with none beside it, f's list.
 		if !d.focusTree(len(sd.Files)) {
@@ -771,7 +1196,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		r := d.rows[d.cursor]
 		switch r.kind {
-		case rowThread:
+		case rowThread, rowCard:
 			return m.openThread(r.thread)
 		case rowLarge:
 			if d.open == nil {
@@ -782,6 +1207,25 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 	}
 	return nil
+}
+
+// threadAt is the thread the cursor is in (its heading or its frames), or, on a diff's line,
+// the first thread under that line ("" for none).
+func (d *diffState) threadAt() string {
+	if d.cursor >= len(d.rows) {
+		return ""
+	}
+	if r := d.rows[d.cursor]; r.inThread() {
+		return r.thread
+	} else if r.kind != rowLine {
+		return ""
+	}
+	for i := d.cursor + 1; i < len(d.rows) && d.rows[i].inThread(); i++ {
+		if d.rows[i].kind == rowThread {
+			return d.rows[i].thread
+		}
+	}
+	return ""
 }
 
 // gotoFile shows file i of the diff from its top.
@@ -897,7 +1341,7 @@ func (*filesView) title(m *Model) string {
 	return tTreeTitle.F(m.lang, len(sd.Files))
 }
 
-func (*filesView) keys(m *Model) string { return tFilesKeys.In(m.lang) }
+func (*filesView) keys(m *Model) string { return tKeyToFile.In(m.lang) }
 
 func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 

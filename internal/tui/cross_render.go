@@ -450,8 +450,24 @@ func (c *CrossModel) fitHereLines(keys string) []string {
 	return lines
 }
 
+// keyLines is the keys' one line, as Model.keyLines.
 func (c *CrossModel) keyLines(keys string) []string {
-	return closeStyles(wrap(keyStyled(keys), " ", max(c.width, 20))) // styled as Model.keyLines (#209)
+	return []string{" " + keyStyled(fitKeys(keys, max(c.width, 20), c.helpReachable(), c.lang))}
+}
+
+// helpReachable reports whether ? opens the key list now: in the order key (cross_keys.go)
+// and dashKeyMsg (dash.go) take a key, none of what comes before the page's ? is open.
+func (c *CrossModel) helpReachable() bool {
+	switch {
+	case c.opening != "", c.wk != nil, c.confirm != nil, c.help,
+		c.mig != nil, c.wtPick != nil, c.planAsk != nil, c.mineAsk != nil,
+		c.place != nil, c.places != nil, c.getAsk != nil,
+		c.ghReg != nil && !c.ghReg.away, c.pick != nil, c.filtering, c.peekTyping():
+		return false
+	case c.page == pageDash && c.dash != nil:
+		return c.dash.pick == nil && !c.dash.typing
+	}
+	return true
 }
 
 // frame is the screen: header, a rule, body, a rule, the status line and the keys.

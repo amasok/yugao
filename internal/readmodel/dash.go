@@ -107,6 +107,11 @@ type DashRow struct {
 	Drafts, Proposals int
 	// Many: the store has too many threads to count (多数).
 	Many bool
+	// Unread and AwaitingSince are the change's conversation's marks (ConvMarksOf; none
+	// when ChangeID is ""): the row's ✉N and ⏳ (openspec/changes/archive/2026-12-22-agent-watch
+	// design-status.md 11.3).
+	Unread        int
+	AwaitingSince *time.Time
 	// Lane is the lane section 4 narrows the row by (#221, approval-lane design.md 5.1,
 	// review.ItemLane): an approval's the change's, a group's band the group's, a group's
 	// item the group's while it waits in it (else the change's), a request's the change's
@@ -206,6 +211,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				if t := theirsOf(cr, p.Number); t != nil {
 					r.ChangeID, r.Turn = t.ChangeID, t.Turn
 					r.States, r.Drafts, r.Proposals, r.Many = t.ThreadStates, t.Drafts, t.Proposals, cr.DashMany
+					r.Unread, r.AwaitingSince = t.Unread, t.AwaitingSince
 				}
 			}
 			out[DashReview] = append(out[DashReview], r)
@@ -221,7 +227,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			}
 			out[DashReview] = append(out[DashReview], DashRow{Section: DashReview, Kind: DashTheirs, Key: k, Repo: cr.Name,
 				Number: t.Number, Title: t.Title, Updated: t.Updated, ChangeID: t.ChangeID, Turn: t.Turn,
-				States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Theirs: &t})
+				States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Unread: t.Unread, AwaitingSince: t.AwaitingSince, Theirs: &t})
 		}
 		add := func(c CrossRow, closed bool) {
 			sec := DashLocal
@@ -237,7 +243,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			out[sec] = append(out[sec], DashRow{Section: sec, Kind: DashChange, Key: k, Repo: cr.Name, Number: c.PRNumber,
 				Title: c.Title, Author: author, Head: c.Head, Updated: c.Updated, Checks: c.Checks, Turn: c.Turn,
 				ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals, Many: cr.DashMany,
-				Closed: closed, Change: &c})
+				Closed: closed, Unread: c.Unread, AwaitingSince: c.AwaitingSince, Change: &c})
 		}
 		for _, c := range cr.Rows {
 			add(c, c.State == "published" && c.PRState != "" && c.PRState != review.PROpen)

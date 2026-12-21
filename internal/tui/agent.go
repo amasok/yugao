@@ -33,12 +33,13 @@ var (
 	tConvAccepted   = i18n.New("✓ 受け入れた", "✓ accepted")
 	tConvWhole      = i18n.New("レビュー全体のコメント", "the review's body")
 	tConvReply      = i18n.New("スレッドへの返事", "a reply to a thread")
-	tConvKeys       = i18n.New("i 書く  a 受け入れる  e 直す  x 捨てる  d 差分のその行へ  ]p/[p 次・前の提案  j/k 会話を送る  q 戻る",
-		"i write  a accept  e edit  x throw away  d its line in the diff  ]p/[p next/previous proposal  j/k scroll  q back")
-	tConvHelp = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
-		"           ]p/[p 次・前の提案  d 差分のその行へ  j/k 会話を送る (G で最後へ)",
+	// The items of the keys' line (openspec key-hints design-screens.md 1.8).
+	tConvKeyWrite = i18n.New("i 書く", "i write")
+	tConvKeyLine  = i18n.New("d 差分のその行へ", "d its line in the diff")
+	tConvHelp     = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
+		"           j/k・]p/[p 次・前の提案  d 差分のその行へ  ctrl+d/ctrl+u・ctrl+f/ctrl+b 会話をスクロール (gg で最初へ、G で最後へ)",
 		" agent     i write (kept in the conversation; the agent reads it with list_messages)  a accept a proposal  e edit and accept  x throw it away (its text stays in the conversation)\n"+
-			"           ]p/[p next/previous proposal  d its line in the diff  j/k scroll the conversation (G to the end)")
+			"           j/k, ]p/[p next/previous proposal  d its line in the diff  ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the conversation (gg to the start, G to the end)")
 	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
@@ -143,6 +144,9 @@ type agentTab struct {
 	back int
 	// propOff is the first line shown of the proposals' list (#206).
 	propOff int
+	// convRoom is how many lines of the conversation were last shown: ctrl+d/ctrl+u move
+	// half of it (#247).
+	convRoom int
 }
 
 // picked is the proposal picked (the first when none or a gone one is).
@@ -162,7 +166,19 @@ func (t *agentTab) picked(m *Model) (readmodel.DraftItem, int, bool) {
 
 func (*agentTab) title(m *Model) string { return tConvTitle.In(m.lang) }
 
-func (*agentTab) keys(m *Model) string { return tConvKeys.In(m.lang) }
+// keys: design-screens.md 1.8, by the proposal picked.
+func (t *agentTab) keys(m *Model) string {
+	p, _, ok := t.picked(m)
+	var items []i18n.Text
+	if ok && p.Proposal == "waiting" {
+		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+	}
+	items = append(items, tConvKeyWrite)
+	if ok && p.Path != "" && p.Line > 0 {
+		items = append(items, tConvKeyLine)
+	}
+	return hintJoin(m.lang, items...)
+}
 
 func (*agentTab) help(m *Model) []string { return strings.Split(tConvHelp.In(m.lang), "\n") }
 
@@ -173,14 +189,32 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 	if m.conv.err != "" {
 		return []string{" " + cut(m.conv.err, w-2)}
 	}
+	// Under the title: 見張り中: … (watch.go, design-status.md 10.4), then 未読 2 ・ 返事待ち
+	// 3 分 (conv_read.go, 11.3).
+	var head []string
+	if s := m.watchShown(); s != "" && room > 3 {
+		head = append(head, " "+stDim.Render(cut(s, w-2)))
+	}
+	if m.ov != nil && room-len(head) > 3 {
+		if s := convMarksLine(m.lang, m.ov.Unread, m.ov.AwaitingSince, m.opt.Now()); s != "" {
+			head = append(head, " "+stDim.Render(cut(s, w-2)))
+		}
+	}
+	return append(head, t.convAndProposals(m, w, room-len(head))...)
+}
+
+// convAndProposals are the conversation and the proposals in room lines.
+func (t *agentTab) convAndProposals(m *Model, w, room int) []string {
 	if w < navWide {
 		right := t.proposalLines(m, w-1, max(room/2, 3))
-		left := m.convLines(w-1, max(room-len(right)-1, 3), t.back)
+		t.convRoom = max(room-len(right)-1, 3)
+		left := m.convLines(w-1, t.convRoom, &t.back)
 		return append(append(right, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), left...)
 	}
 	rw := max(w*2/5, 30)
 	lw := w - rw - 3
-	return sideBySide(m.convLines(lw, room, t.back), t.proposalLines(m, rw, room), lw, rw, room)
+	t.convRoom = room
+	return sideBySide(m.convLines(lw, room, &t.back), t.proposalLines(m, rw, room), lw, rw, room)
 }
 
 // agentPointed are the lines (of the head's side) of file path the agents' messages and
@@ -203,8 +237,9 @@ func (m *Model) agentPointed(path termsafe.Text) map[int]bool {
 	return out
 }
 
-// convLines are the conversation's last lines that fit room (back lines up from its end).
-func (m *Model) convLines(w, room, back int) []string {
+// convLines are the conversation's last lines that fit room (back lines up from its end;
+// back is brought down to the conversation's first line when it goes past it).
+func (m *Model) convLines(w, room int, back *int) []string {
 	if !m.convHere() {
 		return m.msgLines(nil, w, room, back)
 	}
@@ -221,13 +256,24 @@ func (m *Model) convLines(w, room, back int) []string {
 	return m.msgLines(m.conv.msgs, w, room, back)
 }
 
-// msgLines are the last lines of msgs that fit room (back lines up from their end).
-func (m *Model) msgLines(msgs []readmodel.Message, w, room, back int) []string {
+// msgLines are the last lines of msgs that fit room (back lines up from their end, none
+// when back is nil). A back past the first line is brought down to it (gg, then ctrl+d
+// moves at once).
+func (m *Model) msgLines(msgs []readmodel.Message, w, room int, backp *int) []string {
+	back := 0
+	if backp != nil {
+		back = max(*backp, 0)
+	}
 	// From the end, only the messages that can be on show (2,000 of 64 KiB are not all
 	// wrapped on every frame).
 	var all []string
 	for i := len(msgs) - 1; i >= 0 && len(all) < room+back; i-- {
 		all = append(m.messageLines(msgs[i], w), all...)
+	}
+	if backp != nil && len(all) < room+back {
+		// Every message is read: back stops at the first line.
+		back = min(back, max(len(all)-room, 0))
+		*backp = back
 	}
 	if len(all) == 0 {
 		return []string{" " + stDim.Render(tConvEmpty.In(m.lang))}
@@ -321,24 +367,27 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "i":
 		return m.openSay(app.SayInput{})
-	case "]p", "[p":
+	case "j", "down", "]p", "k", "up", "[p":
+		// The proposals on the right are picked with j/k as with ]p/[p (#247).
 		ps := m.proposals()
 		_, at, ok := t.picked(m)
 		if !ok {
 			return nil
 		}
-		if s == "]p" {
+		if s == "j" || s == "down" || s == "]p" {
 			at = min(at+1, len(ps)-1)
 		} else {
 			at = max(at-1, 0)
 		}
 		t.sel = ps[at].Thread
 		return nil
-	case "j", "down":
-		t.back = max(t.back-1, 0)
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		// The conversation scrolls by half of it (ctrl+f/ctrl+b: all of it; back counts up
+		// from its end; the rendering stops it at the first line).
+		t.back = max(t.back-pageStep(max(t.convRoom, 2), s), 0)
 		return nil
-	case "k", "up":
-		t.back++
+	case "home": // (gg is handed as home, motion.go)
+		t.back = 1 << 30
 		return nil
 	case "G", "end":
 		t.back = 0
@@ -415,14 +464,8 @@ func (m *Model) openSay(in app.SayInput) tea.Cmd {
 	return m.openInput(inputState{kind: inSay, say: in, title: title, header: tConvSayHead.In(m.lang)})
 }
 
-// askKey is the A of the keys' line: the conversation.
+// askKey is the A of the key list (?): the conversation.
 func (m *Model) askKey() string { return tConvAskKey.In(m.lang) }
-
-// askThenBack ends keys (without them) with A, then q (tKeyBack): the keys are put
-// together in order, never found in the words shown.
-func (m *Model) askThenBack(keys string) string {
-	return keys + "  " + m.askKey() + "  " + tKeyBack.In(m.lang)
-}
 
 // askChange opens the agent tab of the open change (A on the overview, a thread, a response).
 func (m *Model) askChange() tea.Cmd {
@@ -527,13 +570,13 @@ func (m *Model) paneLines(w, room int) []string {
 		}
 	}
 	if len(here) > 0 {
-		out = append(out, m.msgLines(here, w, max((room-len(out))/2, 2), 0)...)
+		out = append(out, m.msgLines(here, w, max((room-len(out))/2, 2), nil)...)
 		if len(rest) == 0 {
 			return out
 		}
 		out = append(out, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1))))
 	}
-	return append(out, m.msgLines(rest, w, max(room-len(out), 1), 0)...)
+	return append(out, m.msgLines(rest, w, max(room-len(out), 1), nil)...)
 }
 
 // paneKey takes the side pane's keys on the diff: i writes on the line under the cursor,

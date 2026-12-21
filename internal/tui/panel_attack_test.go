@@ -7,12 +7,14 @@ package tui
 import (
 	"fmt"
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -449,12 +451,12 @@ func TestTabsAttackBarWidths(t *testing.T) {
 	}
 }
 
-// The keys wrapped to a width keep every word, take no more than the width, and each line
-// closes its styles (a wrapped key's style does not run on into the next line or the status).
+// The keys' one line (openspec key-hints) takes no more than the width less 2, has no
+// broken escape, and its items are the first of keys, whole, with "? すべて" last.
 // Checked with colours and with NO_COLOR, for the review's line of keys and the cross view's.
-func TestKeysAttackWrapKeepsText(t *testing.T) {
+func TestKeysAttackLineFits(t *testing.T) {
 	defer useColors(Colors{})
-	keys := "j/k 行  V 範囲  enter 開く  ? ヘルプ  F 外す  s 並び  ctrl+d/ctrl+u ページ  verylongkeynamewithoutspaces… a 日本語の長い説明がずっと続く  q"
+	keys := "j/k 行  V 範囲  enter 開く  F 外す  s 並び  ctrl+d/ctrl+u ページ  verylongkeynamewithoutspaces… a 日本語の長い説明がずっと続く  q"
 	for _, colors := range []Colors{{}, {Light: true}, {NoColor: true}} {
 		useColors(colors)
 		for _, ascii := range []bool{false, true} {
@@ -465,46 +467,28 @@ func TestKeysAttackWrapKeepsText(t *testing.T) {
 					"cross":  (&CrossModel{width: w, height: 60}).keyLines(keys),
 				} {
 					label := fmt.Sprintf("%+v ascii=%v w=%d %s", colors, ascii, w, name)
-					var words []string
-					for _, l := range lines {
-						if n := cellWidth(l); n > max(w, 20) {
-							t.Errorf("%s: a line takes %d cells: %q", label, n, ansi.Strip(l))
-						}
-						if brokenEscape(l) {
-							t.Errorf("%s: a broken escape: %q", label, l)
-						}
-						words = append(words, strings.Fields(ansi.Strip(l))...)
+					if len(lines) != 1 {
+						t.Fatalf("%s: %d lines", label, len(lines))
 					}
-					// Words broken at the width come in pieces: the text is the same without the spaces.
-					if got, want := strings.Join(words, ""), strings.Join(strings.Fields(keys), ""); got != want {
-						t.Errorf("%s: the text changed:\n got %q\nwant %q", label, got, want)
+					l := lines[0]
+					if n := cellWidth(l); n > max(w, 20)-1 {
+						t.Errorf("%s: the line takes %d cells: %q", label, n, ansi.Strip(l))
+					}
+					if brokenEscape(l) || sgrOpenAtEnd(l) {
+						t.Errorf("%s: a broken escape or a style left on: %q", label, l)
+					}
+					items := hintItems(ansi.Strip(l))
+					if len(items) == 0 || items[len(items)-1] != tKeysAll.In(i18n.Ja) {
+						t.Fatalf("%s: not ending with ? すべて: %q", label, items)
+					}
+					if want := hintItems(keys); !slices.Equal(items[:len(items)-1], want[:len(items)-1]) {
+						t.Errorf("%s: the items are not the first of keys: %q", label, items)
 					}
 				}
 			}
 		}
 	}
 	useASCIIGlyphs(false)
-}
-
-// A line of keys wrapped ends with its styles closed (the last line is the screen's last
-// but one: a style left on runs into what is drawn after it), and a line that carries
-// the style of the line above it (a wrapped piece) begins by setting it again, so that
-// the lines stay whole when they are cut or moved one by one. Each line closes its own.
-func TestKeysAttackWrappedLinesCloseTheirStyles(t *testing.T) {
-	defer useColors(Colors{})
-	useColors(Colors{})
-	keys := "j/k 行  V 範囲  enter 開く  ? ヘルプ  F 外す  s 並び  ctrl+d/ctrl+u ページ  a 日本語の長い説明がずっと続く  q"
-	for _, w := range []int{20, 24, 30, 40} {
-		lines := (&Model{width: w, height: 60}).keyLines(keys)
-		if len(lines) < 2 {
-			t.Fatalf("w=%d: the keys did not wrap: %q", w, lines)
-		}
-		for i, l := range lines {
-			if sgrOpenAtEnd(l) {
-				t.Errorf("w=%d: line %d of the keys leaves a style on: %q", w, i, l)
-			}
-		}
-	}
 }
 
 // A key on a line that was wrapped is still in the key's style, and its words still dim:

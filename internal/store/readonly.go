@@ -184,6 +184,9 @@ var crossColumns = map[string][]string{
 	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
 	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
 		"updated_at"},
+	// The conversation's marks (conversationMarks): no body is read.
+	"agent_messages": {"change_id", "author", "kind", "created_at"},
+	"message_reads":  {"change_id", "read_at"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one
@@ -371,8 +374,14 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 		}
 		ids = append(ids, out.Changes[i].ID)
 	}
-	for _, t := range out.TheirsOpen {
-		ids = append(ids, t.ID)
+	for i := range out.TheirsOpen {
+		// Other people's pull requests have the conversation's marks too (design-status.md 11.1).
+		m, err := conversationMarks(ctx, tx, out.TheirsOpen[i].ID)
+		if err != nil {
+			return out, err
+		}
+		out.TheirsOpen[i].Marks = m
+		ids = append(ids, out.TheirsOpen[i].ID)
 	}
 	// The threads' states, drafts and proposals of every change read, in one query
 	// (tui-redesign design-dashboard.md 6 章).
@@ -642,5 +651,11 @@ WHERE e.change_id = ? AND c.state = 'published'`, c.ID).Scan(&edits); err != nil
 		return err
 	}
 	c.Edit = edits > 0
+	// The conversation's marks (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1: ✉ and ⏳).
+	m, err := conversationMarks(ctx, tx, c.ID)
+	if err != nil {
+		return err
+	}
+	c.Marks = m
 	return nil
 }

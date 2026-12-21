@@ -1,0 +1,218 @@
+package tui
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// The agents watching (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4): the agent tab's
+// line under its title, the dashboard's lanes watched on its top line, and the mark of the
+// f screen's column of lanes. They are shown only.
+
+var (
+	tWatchOn       = i18n.New("見張り中: %s (%s)", "watching: %s (%s)")
+	tWatchLaneFor  = i18n.New("lane: %s・%s前から", "lane: %s, for %s")
+	tWatchFor      = i18n.New("%s前から", "for %s")
+	tWatchReplying = i18n.New("返事を書いています・%s前", "replying, %s ago")
+	tWatchMore     = i18n.New(" ほか %d", " and %d more")
+	tWatchNone     = i18n.New("見張っているエージェントはいません", "no agent is watching")
+	tWatchLast     = i18n.New("見張っているエージェントはいません (最後: %s前)", "no agent is watching (last: %s ago)")
+	tWatchSecs     = i18n.New("%d 秒", "%d s")
+	tWatchMins     = i18n.New("%d 分", "%d min")
+	tWatchHours    = i18n.New("%d 時間", "%d h")
+	tWatchDash     = i18n.New("見張り:", "watching:")
+	tWatchAll      = i18n.New("全体", "all")
+	tWatchAllOf    = i18n.New("全体 (%s)", "all (%s)")
+	tWatchDashMore = i18n.New("+%d", "+%d")
+)
+
+// watchMark is the mark of a lane watched.
+const watchMark = "◉"
+
+// watchFor is how long d is, in seconds, minutes or hours.
+func watchFor(l i18n.Lang, d time.Duration) string {
+	d = max(d, 0)
+	switch {
+	case d < time.Minute:
+		return tWatchSecs.F(l, int(d/time.Second))
+	case d < time.Hour:
+		return tWatchMins.F(l, int(d/time.Minute))
+	}
+	return tWatchHours.F(l, int(d/time.Hour))
+}
+
+// watchLine is the agent tab's line of the watchers w at now.
+func watchLine(l i18n.Lang, w readmodel.ChangeWatchers, now time.Time) string {
+	if len(w.Watchers) == 0 {
+		if !w.Last.IsZero() {
+			return tWatchLast.F(l, watchFor(l, now.Sub(w.Last)))
+		}
+		return tWatchNone.In(l)
+	}
+	x := w.Watchers[0]
+	var how string
+	switch {
+	case x.State == readmodel.WatchStateReplying && x.Ended != nil:
+		how = tWatchReplying.F(l, watchFor(l, now.Sub(*x.Ended)))
+	case x.Lane != "":
+		how = tWatchLaneFor.F(l, oneLine(termsafe.Visible(x.Lane)), watchFor(l, now.Sub(x.Since)))
+	default:
+		how = tWatchFor.F(l, watchFor(l, now.Sub(x.Since)))
+	}
+	s := tWatchOn.F(l, oneLine(termsafe.Visible(x.Writer)), how)
+	if n := len(w.Watchers) - 1; n > 0 {
+		s += tWatchMore.F(l, n)
+	}
+	return s
+}
+
+// watchMsg is the watchers of change read.
+type watchMsg struct {
+	change string
+	w      readmodel.ChangeWatchers
+	err    error
+}
+
+// loadWatch reads the watchers of the open change (every tick: the file is read again only
+// when it changed).
+func (m *Model) loadWatch() tea.Cmd {
+	if m.opt.Watchers == nil || m.changeID == "" || m.watchBusy {
+		return nil
+	}
+	m.watchBusy = true
+	id, read, ctx := m.changeID, m.opt.Watchers, m.ctx
+	return func() tea.Msg {
+		w, err := read(ctx, id)
+		return watchMsg{change: id, w: w, err: err}
+	}
+}
+
+// gotWatch keeps the watchers read, when they are of the change open.
+func (m *Model) gotWatch(msg watchMsg) {
+	m.watchBusy = false
+	if msg.change != m.changeID {
+		m.watch, m.watchOf = readmodel.ChangeWatchers{}, ""
+		return
+	}
+	if msg.err != nil {
+		return // the line keeps what it had: it is shown only
+	}
+	m.watch, m.watchOf = msg.w, msg.change
+}
+
+// watchShown is the agent tab's line, "" when none was read for the open change.
+func (m *Model) watchShown() string {
+	if m.opt.Watchers == nil || m.watchOf == "" || m.watchOf != m.changeID {
+		return ""
+	}
+	return watchLine(m.lang, m.watch, m.opt.Now())
+}
+
+// crossWatchMsg is the watches read for the dashboard.
+type crossWatchMsg struct{ ws []app.Watch }
+
+// readWatches reads the watches (CrossOptions.Watches), each tick.
+func (c *CrossModel) readWatches() tea.Cmd {
+	read := c.opt.Watches
+	if read == nil {
+		return nil
+	}
+	return func() tea.Msg { return crossWatchMsg{ws: read()} }
+}
+
+// watchedLanes are the lanes watched now, as the dashboard's top line says them
+// (design-status.md 10.4): a watch's lane, the lane of the change it watches (none when it
+// is not known), or 全体 (with the MCP server's lane, when it has one) for a watch of a
+// whole repository. Only the registered repositories' (the one of the dashboard, when it is
+// narrowed to one) are counted. The order is the newest watch's first.
+func (c *CrossModel) watchedLanes() []string {
+	if len(c.watches) == 0 {
+		return nil
+	}
+	var scopes []string
+	one := ""
+	if c.dash != nil {
+		one = c.dash.oneRepo()
+	}
+	for _, r := range c.reg.Repos {
+		if r.GitHub != "" && (one == "" || r.RepoKey() == one) {
+			scopes = append(scopes, r.GitHub)
+		}
+	}
+	if c.opt.Here != nil && (one == "" || one == c.opt.Here.Key) {
+		if s := c.scopeOf(c.opt.Here.Key); s != "" {
+			scopes = append(scopes, s)
+		}
+	}
+	now := c.opt.Now()
+	ws := slices.Clone(c.watches)
+	slices.SortStableFunc(ws, func(a, b app.Watch) int { return b.Since.Compare(a.Since) })
+	var out []string
+	for _, w := range ws {
+		if app.WatchState(w, now) == "" || !slices.ContainsFunc(scopes, func(s string) bool { return app.SameScope(s, w.Scope) }) {
+			continue
+		}
+		var lane string
+		switch {
+		case w.Lane != "":
+			lane = string(w.Lane)
+		case w.Change != "":
+			lane = c.changeLane(w)
+			if lane == "" {
+				continue
+			}
+		case w.ServerLane != "":
+			lane = tWatchAllOf.F(c.lang, string(w.ServerLane))
+		default:
+			lane = tWatchAll.In(c.lang)
+		}
+		if !slices.Contains(out, lane) {
+			out = append(out, lane)
+		}
+	}
+	return out
+}
+
+// changeLane is the lane of the change w watches, from the dashboard's rows ("" when it is
+// not there or has none).
+func (c *CrossModel) changeLane(w app.Watch) string {
+	for _, rows := range c.dashAll() {
+		for _, r := range rows {
+			if r.ChangeID == string(w.Change) && r.Change != nil && app.SameScope(c.scopeOf(r.Key), w.Scope) {
+				return string(r.Change.Lane)
+			}
+		}
+	}
+	return ""
+}
+
+// laneWatched reports whether lane is watched now (the f screen's mark).
+func (c *CrossModel) laneWatched(lane string) bool {
+	return lane != "" && slices.Contains(c.watchedLanes(), lane)
+}
+
+// watchDashText is the dashboard's words of the lanes watched, at most 4 and +N: "" for none.
+func (c *CrossModel) watchDashText() string {
+	lanes := c.watchedLanes()
+	if len(lanes) == 0 {
+		return ""
+	}
+	shown := lanes[:min(len(lanes), 4)]
+	parts := make([]string, 0, len(shown)+2)
+	parts = append(parts, tWatchDash.In(c.lang))
+	for _, l := range shown {
+		parts = append(parts, oneLine(termsafe.Visible(l))+" "+watchMark)
+	}
+	if n := len(lanes) - len(shown); n > 0 {
+		parts = append(parts, tWatchDashMore.F(c.lang, n))
+	}
+	return strings.Join(parts, " ")
+}

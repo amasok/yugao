@@ -209,13 +209,21 @@ func TestAskRefusals(t *testing.T) {
 	t.Run("no PR", func(t *testing.T) {
 		t.Parallel()
 		m, w, _ := askModel(t, false)
+		// Before its PR a change takes a request in one line only (#243): r is refused, and
+		// an empty note is not sent.
 		m.ov.PRNumber = 0
 		keyCmd(m, "@")
-		if _, ok := m.top().(*askView); ok || !strings.Contains(m.status, "PR の前の変更には頼めません") {
-			t.Errorf("top %T, status %q", m.top(), m.status)
+		v, ok := m.top().(*askView)
+		if !ok || v.kind != review.RequestAsk {
+			t.Fatalf("top %T, status %q", m.top(), m.status)
 		}
-		if len(w.asked) != 0 {
-			t.Error("asked")
+		keyCmd(m, "r")
+		if v.kind != review.RequestAsk || !strings.Contains(m.status, "PR の前の変更には一言 (a) で頼みます") {
+			t.Errorf("kind %q, status %q", v.kind, m.status)
+		}
+		askRun(m, keyCmd(m, "ctrl+s"))
+		if len(w.asked) != 0 || !strings.Contains(m.status, "一言を書いてください") {
+			t.Errorf("asked %+v, status %q", w.asked, m.status)
 		}
 	})
 	t.Run("@f on another person's PR", func(t *testing.T) {
@@ -297,9 +305,14 @@ func TestAskBoxOnOverview(t *testing.T) {
 			t.Errorf("overview lacks %q:\n%s", want, s)
 		}
 	}
+	if !strings.Contains(s, "@a 一言で頼む") {
+		t.Errorf("overview lacks @a:\n%s", s)
+	}
+	// Before its PR the field has the request in one line only (#243).
 	m.ov.PRNumber = 0
-	if s := screenOf(m); strings.Contains(s, "agent に頼む (@)") {
-		t.Errorf("a change before its PR has the field:\n%s", s)
+	s = screenOf(m)
+	if !strings.Contains(s, "@a 一言で頼む") || strings.Contains(s, "@r 返信案") || strings.Contains(s, "@f 指摘") {
+		t.Errorf("a change before its PR:\n%s", s)
 	}
 }
 

@@ -43,7 +43,21 @@ type Messages struct {
 	// More: there are more after the last one, left out to keep the answer small; read them
 	// with after = the last one's id.
 	More bool `json:"more,omitempty"`
+	// Status is how a wait for the user ended (MessagesSaid or MessagesTimeout); none when
+	// the read did not wait (design-wait.md 2.3).
+	Status string `json:"status,omitempty"`
+	// Cursor is the after of a next wait: the last message returned, or (none returned) the
+	// after the wait used (MessagesFromStart for the conversation's start). None when the
+	// read did not wait.
+	Cursor string `json:"cursor,omitempty"`
 }
+
+// How a wait for the user's message ends, and the after of the conversation's start.
+const (
+	MessagesSaid      = "said"
+	MessagesTimeout   = "timeout"
+	MessagesFromStart = "start"
+)
 
 // MessageResult is what saying something wrote.
 type MessageResult struct {

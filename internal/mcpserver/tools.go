@@ -194,6 +194,8 @@ type ListMessagesInput struct {
 	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"change_any"`
 	After  string `json:"after,omitempty" jsonschema:"after"`
+	// WaitSec above 0 waits for the user's message (design-wait.md 2 章).
+	WaitSec *int `json:"wait_sec,omitempty" jsonschema:"wait_message"`
 }
 
 // PostMessageInput is post_message's input: the change, what to say and the line of the
@@ -213,10 +215,14 @@ type ListDraftsInput struct {
 }
 
 // WaitRequestInput is wait_for_request's input (openspec/changes/archive/2026-12-17-tui-redesign
-// design-agent.md 3.1): how long to wait.
+// design-agent.md 3.1): how long to wait, and the change and the lane to wait for
+// (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3.1; left out, any: the server's lane
+// does not narrow).
 type WaitRequestInput struct {
 	RepoArg
-	TimeoutSec *int `json:"timeout_sec,omitempty" jsonschema:"timeout_request"`
+	Change     string `json:"change,omitempty" jsonschema:"change_request"`
+	Lane       string `json:"lane,omitempty" jsonschema:"lane_request"`
+	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"timeout_request"`
 }
 
 // TakeRequestInput is take_request's input: the request. It takes no writer.
@@ -255,7 +261,7 @@ func (SetRefsInput) fixInputSchema(s *jsonschema.Schema) {
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
-	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
+	"get_status", "propose_reviewers", "get_approval", "list_approvals", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 	"list_events", "set_change_refs", "open_in_tui", "group_approvals",
 }
@@ -334,9 +340,11 @@ func versionOf(v *int) int {
 // openspec/changes/archive/2026-12-15-mcp-repos design-mcp.md 2.2).
 type StatusInput struct {
 	RepoArg
-	Reviews bool   `json:"reviews,omitempty" jsonschema:"reviews"`
-	Planned bool   `json:"planned,omitempty" jsonschema:"planned"`
-	Author  string `json:"author,omitempty" jsonschema:"author"`
+	Reviews bool `json:"reviews,omitempty" jsonschema:"reviews"`
+	Planned bool `json:"planned,omitempty" jsonschema:"planned"`
+	// Watchers adds the agents waiting (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.5).
+	Watchers bool   `json:"watchers,omitempty" jsonschema:"watchers"`
+	Author   string `json:"author,omitempty" jsonschema:"author"`
 }
 
 func (s *Server) addTools(srv *mcp.Server) {
@@ -365,7 +373,6 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Annotations: write, Description: dProposeReviewers.F(l)}, true, s.proposeReviewers)
 	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: read, Description: dGetApproval.F(l)}, false, s.getApproval)
 	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Annotations: read, Description: dListApprovals.F(l)}, false, s.listApprovals)
-	s.addOpenPage(srv)
 	addTool(s, srv, &mcp.Tool{Name: "propose_review", Annotations: write, Description: dProposeReview.F(l)}, true, s.proposeReview)
 	addTool(s, srv, &mcp.Tool{Name: "get_openspec", Annotations: read, Description: dGetOpenspec.F(l, trust)}, false, s.getOpenspec)
 	addTool(s, srv, &mcp.Tool{Name: "list_messages", Annotations: read, Description: dListMessages.F(l, trust)}, false, s.listMessages)
@@ -536,12 +543,32 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 // listMessages reads the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): without a configured command's answer (agent:ask), which may carry
 // text not handed to the agent (app.Query.Messages).
+//
+// wait_sec above 0 waits for the user's message (design-wait.md 2 章): it takes a place of
+// the waits (maxWaits) and is not a write.
 func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (readmodel.Messages, error) {
+	wait := 0
+	if in.WaitSec != nil {
+		wait = *in.WaitSec
+		if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
+			return readmodel.Messages{}, &app.InputError{Field: "wait_sec", Err: errEventsWait}
+		}
+	}
+	if wait > 0 {
+		leave, ok := s.busy.enter(waitsKey, maxWaits)
+		if !ok {
+			return readmodel.Messages{}, errTooManyWaits
+		}
+		defer leave()
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
 	defer release()
+	if wait > 0 {
+		return f.Agent.Query.WaitMessages(ctx, by, in.Change, in.After, time.Duration(wait)*time.Second)
+	}
 	return f.Agent.Query.Messages(ctx, by, in.Change, in.After)
 }
 
@@ -587,17 +614,21 @@ func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequ
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
-	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	// The lane narrows (the server's lane is no default, as list_approvals).
+	if in.Lane != "" && !review.ValidLane(in.Lane) {
+		return readmodel.RequestWait{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
+	}
+	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
 		return readmodel.RequestWait{}, errTooManyWaits
 	}
 	defer leave()
-	f, release, err := s.face(ctx, in.Repo, Target{}, false)
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
 	if err != nil {
 		return readmodel.RequestWait{}, err
 	}
 	defer release()
-	return f.Agent.Query.WaitRequests(ctx, by, timeout)
+	return f.Agent.Query.WaitRequests(ctx, by, app.RequestFilter{Change: in.Change, Lane: review.Lane(in.Lane)}, timeout)
 }
 
 // takeRequest takes a queued request as the server's writer and answers it with its
@@ -659,7 +690,7 @@ func (s *Server) getStatus(ctx context.Context, _ actor.Actor, in StatusInput) (
 	if status == nil {
 		return readmodel.Status{}, errNoStatus
 	}
-	st, err := status.ReadWith(ctx, app.StatusAsk{Reviews: in.Reviews, Planned: in.Planned, Author: in.Author})
+	st, err := status.ReadWith(ctx, app.StatusAsk{Reviews: in.Reviews, Planned: in.Planned, Watchers: in.Watchers, Author: in.Author})
 	if errors.Is(err, app.ErrStatusBadAuthor) {
 		return st, &app.InputError{Field: "author", Err: err}
 	}
@@ -882,7 +913,7 @@ func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
-	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
 		return readmodel.WaitResult{}, errTooManyWaits
 	}

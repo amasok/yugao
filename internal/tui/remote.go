@@ -40,10 +40,15 @@ const (
 	remoteBadTarget     = "bad target"
 	remoteOtherRepo     = "other repo"
 	remoteNotRegistered = "not registered"
+	remoteBadTab        = "bad tab"
 )
+
+// remoteTabAgent is the one tab a place may be opened on (agent-watch design-status.md 12 章).
+const remoteTabAgent = "agent"
 
 var (
 	tRemoteMark      = i18n.New("↪ 開く先が届きました (ctrl+o)", "↪ a place to open arrived (ctrl+o)")
+	tRemoteMarkAgent = i18n.New("↪ 開く先が届きました (agent) (ctrl+o)", "↪ a place to open arrived (agent) (ctrl+o)")
 	tRemoteMarkInput = i18n.New("↪ 開く先が届きました (入力欄を閉じてから ctrl+o)",
 		"↪ a place to open arrived (close the input, then ctrl+o)")
 	tRemoteAsk         = i18n.New("開く先が届いています: %s へ移りますか (y/N)", "a place to open arrived: go to %s? (y/N)")
@@ -90,12 +95,14 @@ func NewRemote() *Remote {
 // RemotePlace is a place given through the socket (tuiopen's Place, which cmd/yugao hands
 // over: tui imports nothing of tuiopen): a target (with Approval, its approval's screen),
 // or section 4 (Approvals) narrowed to ApprovalsLane when it is not "" (approval-lane
-// design-ui.md 2.1). The view checks its forms again.
+// design-ui.md 2.1). Tab is the tab the target is opened on ("" its overview, or agent:
+// agent-watch design-status.md 12.3). The view checks its forms again.
 type RemotePlace struct {
 	Target        string
 	Approval      bool
 	Approvals     bool
 	ApprovalsLane string
+	Tab           string
 }
 
 // remoteMsg is a place given to the view, received at at; the view answers on reply.
@@ -105,6 +112,7 @@ type remoteMsg struct {
 	// approvals: section 4 (no target), narrowed to approvalsLane when it is not "".
 	approvals     bool
 	approvalsLane string
+	tab           string // "" or agent
 	from          string
 	at            time.Time
 	reply         chan remoteReply
@@ -130,7 +138,7 @@ func (r *Remote) Deliver(p RemotePlace, from string, at time.Time) (state, refus
 	default:
 	}
 	r.ch <- remoteMsg{target: p.Target, approval: p.Approval, approvals: p.Approvals, approvalsLane: p.ApprovalsLane,
-		from: from, at: at, reply: reply}
+		tab: p.Tab, from: from, at: at, reply: reply}
 	r.mu.Unlock()
 	t := time.NewTimer(r.wait)
 	defer t.Stop()
@@ -232,6 +240,13 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 	}
 	var s StartAt
 	switch {
+	case msg.tab != "" && (msg.approvals || msg.approval):
+		// A tab goes with a target only (agent-watch design-status.md 12.2).
+		answer("", remoteBadTarget)
+		return nil
+	case msg.tab != "" && msg.tab != remoteTabAgent:
+		answer("", remoteBadTab)
+		return nil
 	case msg.approvals:
 		// Section 4 (approval-lane design-ui.md 2.1): it names no repository, so neither
 		// other repo nor not registered; its lane checked again.
@@ -256,6 +271,7 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		}
 		s = StartAtOf(t)
 		s.Approval = msg.approval
+		s.agentTab = msg.tab == remoteTabAgent
 	}
 	s.remote = true
 	agent := strings.HasPrefix(msg.from, "mcp:")

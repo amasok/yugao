@@ -1,6 +1,7 @@
 package app
 
 import (
+	"bytes"
 	"context"
 	"strings"
 
@@ -24,6 +25,8 @@ const (
 	maxOriginLines = 40
 	// originBefore is how many lines before the thread's are given.
 	originBefore = 2
+	// maxHeadLines is the most lines HeadCode gives (design-diff.md 2.5: 6 行まで).
+	maxHeadLines = 6
 )
 
 // visibleThread is thread ref and its change, when viewer may read one of its comments.
@@ -67,19 +70,9 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 			oid = c.BaseOID
 		}
 	}
-	for _, o := range []string{a.CommitOID, oid} {
-		if o == "" {
-			out.Missing = tOriginNoCommit.In(i18n.Default())
-			return out, nil
-		}
-		ok, err := q.git.HasCommit(ctx, o)
-		if err != nil {
-			return out, err
-		}
-		if !ok {
-			out.Missing = tOriginNoCommit.In(i18n.Default())
-			return out, nil
-		}
+	if missing, err := q.commitsHere(ctx, tOriginNoCommit, a.CommitOID, oid); missing != "" || err != nil {
+		out.Missing = missing
+		return out, err
 	}
 	if a.Side == anchor.Left {
 		// The line's file on the merge-base: a renamed file's old name.
@@ -89,23 +82,10 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 		}
 		path = anchor.OldPath(a.Path, files)
 	}
-	n, err := q.git.FileSize(ctx, oid, path)
-	if err != nil {
-		out.Missing = tOriginNoFile.In(i18n.Default())
+	lines, missing := q.fileLines(ctx, tOriginNoFile, oid, path)
+	if missing != "" {
+		out.Missing = missing
 		return out, nil
-	}
-	if n > maxOriginFile {
-		out.Missing = tOriginTooLarge.In(i18n.Default())
-		return out, nil
-	}
-	data, err := q.git.File(ctx, oid, path, maxOriginFile)
-	if err != nil || len(data) > maxOriginFile {
-		out.Missing = tOriginNoFile.In(i18n.Default())
-		return out, nil
-	}
-	lines := strings.Split(string(data), "\n")
-	if len(lines) > 0 && lines[len(lines)-1] == "" {
-		lines = lines[:len(lines)-1]
 	}
 	if a.StartLine < 1 || a.StartLine > len(lines) {
 		out.Missing = tOriginNoLine.In(i18n.Default())
@@ -138,4 +118,85 @@ func (q *Query) OriginCode(ctx context.Context, viewer actor.Actor, threadRef st
 		out.Lines = append(out.Lines, l)
 	}
 	return out, nil
+}
+
+// HeadCode is the lines thread threadRef points at now on the change's head, as viewer may
+// read it (openspec/changes/review-layout design-diff.md 2.5: a thread on a line outside
+// the diff's hunks shows that line under its band): its line and the range's, the last
+// maxHeadLines of them. Only a RIGHT thread with a place now has them: a LEFT line is not
+// on the head, an outdated thread has no place there. The oid and the path are the
+// change's head and the thread's place now, both from the record (nothing the caller
+// names), read as OriginCode reads (a commit here, a file of maxOriginFile at most).
+func (q *Query) HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error) {
+	out := readmodel.OriginCode{Lines: []readmodel.OriginLine{}}
+	th, c, err := q.visibleThread(ctx, viewer, threadRef)
+	if err != nil || th.Anchor == nil || th.Anchor.Side != anchor.Right || th.Current == nil || th.Outdated {
+		return out, err
+	}
+	cur := *th.Current
+	if missing, err := q.commitsHere(ctx, tHeadNoCommit, c.HeadOID); missing != "" || err != nil {
+		out.Missing = missing
+		return out, err
+	}
+	lines, missing := q.fileLines(ctx, tHeadNoFile, c.HeadOID, cur.Path)
+	if missing != "" {
+		out.Missing = missing
+		return out, nil
+	}
+	if cur.Line < 1 || cur.Line > len(lines) {
+		out.Missing = tHeadNoLine.In(i18n.Default())
+		return out, nil
+	}
+	from := max(1, cur.Line-maxHeadLines+1)
+	if cur.StartLine > 0 {
+		from = max(from, min(cur.StartLine, cur.Line))
+	}
+	for i := from; i <= cur.Line; i++ {
+		out.Lines = append(out.Lines, readmodel.OriginLine{N: i, Text: termsafe.VisibleText(strings.TrimSuffix(lines[i-1], "\r")),
+			Target: true})
+	}
+	return out, nil
+}
+
+// commitsHere is why no lines are read when one of oids is not a commit here ("" when all
+// are): a commit not fetched, or missing in a partial clone.
+func (q *Query) commitsHere(ctx context.Context, noCommit i18n.Text, oids ...string) (string, error) {
+	for _, o := range oids {
+		if o == "" {
+			return noCommit.In(i18n.Default()), nil
+		}
+		ok, err := q.git.HasCommit(ctx, o)
+		if err != nil {
+			return "", err
+		}
+		if !ok {
+			return noCommit.In(i18n.Default()), nil
+		}
+	}
+	return "", nil
+}
+
+// fileLines is path's lines at commit oid (the last line's newline dropped), or why there
+// are none: a file that is not there (noFile), of more than maxOriginFile bytes, or binary
+// (a NUL in it). OriginCode and HeadCode read through it.
+func (q *Query) fileLines(ctx context.Context, noFile i18n.Text, oid, path string) ([]string, string) {
+	n, err := q.git.FileSize(ctx, oid, path)
+	if err != nil {
+		return nil, noFile.In(i18n.Default())
+	}
+	if n > maxOriginFile {
+		return nil, tOriginTooLarge.In(i18n.Default())
+	}
+	data, err := q.git.File(ctx, oid, path, maxOriginFile)
+	if err != nil || len(data) > maxOriginFile {
+		return nil, noFile.In(i18n.Default())
+	}
+	if bytes.IndexByte(data, 0) >= 0 {
+		return nil, tOriginBinary.In(i18n.Default())
+	}
+	lines := strings.Split(string(data), "\n")
+	if len(lines) > 0 && lines[len(lines)-1] == "" {
+		lines = lines[:len(lines)-1]
+	}
+	return lines, ""
 }

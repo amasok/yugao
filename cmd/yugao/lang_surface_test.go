@@ -46,7 +46,7 @@ func TestSurfaceLangIsDefault(t *testing.T) {
 				t.Fatalf("no mcp command: %v", err)
 			}
 			mcpCmd.SetContext(context.Background())
-			srv, closeAll, err := prepareMCP(mcpCmd, env.OS(), r.Dir, mcpserver.ToolPrefix{})
+			srv, closeAll, err := prepareMCP(mcpCmd, env.OS(), r.Dir, mcpserver.ToolPrefix{}, nil)
 			if err != nil {
 				t.Fatal(err)
 			}

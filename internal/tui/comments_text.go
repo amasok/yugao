@@ -18,12 +18,18 @@ var (
 	tComSelected   = i18n.New("選んでいるスレッド", "The thread selected")
 	tComPeople     = i18n.New("この PR の人", "People on this PR")
 	tComCount      = i18n.NewN("%d 件", "%d comment", "%d comments")
-	tComKeys       = i18n.New("j/k スレッド  n/p コメント  enter 開く  d 差分へ  r 返事  X 解決  c 全体のコメント  f/F 絞る・外す  s 並び  ]u/]r 次の新しい返事・返事待ち  }/{ 次・前", "j/k thread  n/p comment  enter open  d to the diff  r reply  X resolve  c whole comment  f/F filter/clear  s order  ]u/]r next new/unreplied  }/{ next/previous")
-	tComKeysShort  = i18n.New("n/p コメント enter 開く d 差分 r 返事 X 解決 f/F 絞る s 並び", "n/p comment enter open d diff r reply X resolve f/F filter s order")
+	// The items of the keys' line (openspec key-hints design-screens.md 1.5).
+	tKeyOpenThread = i18n.New("enter 開く", "enter open")
+	tKeyReplyIt    = i18n.New("r 返事", "r reply")
+	tKeyResolveIt  = i18n.New("X 解決", "X resolve")
+	tKeyToDiff     = i18n.New("d 差分へ", "d to the diff")
+	tKeyFilter     = i18n.New("f 絞る", "f filter")
+	tKeyUnfilter   = i18n.New("F 絞りを外す", "F clear the filter")
+	tKeyWholeCmt   = i18n.New("c 全体のコメント", "c whole comment")
 	tComHelp       = i18n.New(" コメント   enter 開く  n/p 次・前のコメント (長いコメントは半画面ずつ送る)  d 差分のその行へ  r 返事  X 解決にする  c レビュー全体のコメント  f 状態の札で絞る  F 外す  s 状態ごと / 時刻の順\n"+
-		"            印: ●新しい返事  !自分の返事待ち  …相手の返事待ち  ✓解決  +修正が入った",
+		"            m 整形 / 生  印: ●新しい返事  !自分の返事待ち  …相手の返事待ち  ✓解決  +修正が入った",
 		" Comments   enter open  n/p next/previous comment (a long one half a screen at a time)  d to its line in the diff  r reply  X resolve  c whole-review comment  f filter by a mark  F clear  s by state / by time\n"+
-			"            Marks: ●new reply  !awaiting you  …awaiting them  ✓resolved  +fixed")
+			"            m drawn / raw  Marks: ●new reply  !awaiting you  …awaiting them  ✓resolved  +fixed")
 	tComFiltered    = i18n.New("絞り込み: %s", "filter: %s")
 	tComUnfiltered  = i18n.New("絞り込みを外しました", "the filter is off")
 	tComNoNext      = i18n.New("この先にはありません", "none further")

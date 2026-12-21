@@ -53,7 +53,8 @@ var parity = []parityRow{
 	{useCase: "propose the kind and the way of sending of another person's PR's review (--discard / discard to take it away)",
 		cli: "review propose", mcp: "propose_review",
 		why: "TUI: only an agent proposes (OpProposeReview); the user picks with v / p on the review's confirmation screen (S), where the proposal is marked (#168)"},
-	{useCase: "the state of the changes", cli: "status", mcp: "get_status", tui: "the cross screen and the list"},
+	{useCase: "the state of the changes, and the agents watching (--watchers / watchers: true; agent-watch design-status.md 10 章)", cli: "status", mcp: "get_status",
+		tui: "the cross screen and the list; the agent tab's line under its title and the dashboard's top line (見張り中, 見張り:)"},
 	{useCase: "what an approval would send", cli: "approval show", mcp: "get_approval", tui: "P / S / M / E (overview: the confirmation screens)"},
 	{useCase: "list the approvals waiting", cli: "approval list", mcp: "list_approvals", tui: "the cross screen's ● / ⏸ / ✗ / ✎ rows and the list"},
 	{useCase: "group approvals with the reason an agent asks for them (#213)", cli: "approval group", mcp: "group_approvals",
@@ -63,26 +64,26 @@ var parity = []parityRow{
 		why: "TUI: it is what is opened (ctrl+o goes to a place kept; openspec/changes/archive/2026-12-18-tui-open/ design-tui.md 6 章)"},
 	{useCase: "set or clear a change's references (key=value, #216)", cli: "review refs", mcp: "set_change_refs",
 		tui: "R (overview: the references' band)"},
-	{useCase: "open an approval's screen in the browser", cli: "web open", mcp: "open_approval_page",
-		why: "TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
+	{useCase: "open an approval's screen in the browser", cli: "web open",
+		why: "MCP: open_in_tui with web: true (the tui open row; openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1 章); TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
 	{useCase: "list the openspec changes the review names", cli: "openspec list", tui: "4 (review screen: openspec tab)",
 		why: "MCP: get_openspec without name is the list (the row below)"},
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
 		tui: "4 → enter (review screen: openspec tab)"},
-	{useCase: "read the conversation with the agent", cli: "agent messages", mcp: "list_messages",
-		tui: "5 (review screen: agent tab), A (diff: the conversation beside it)"},
+	{useCase: "read the conversation with the agent (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",
+		tui: "5 (review screen: agent tab), A (diff: the conversation beside it); waiting for the user is the agents' (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 2 章)"},
 	{useCase: "say something in the conversation", cli: "agent say", mcp: "post_message",
 		tui: "i (agent tab, or the diff's conversation: pointing at the line)"},
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
 		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
-	{useCase: "wait for what the user asked the agents", cli: "agent wait", mcp: "wait_for_request",
-		why: "TUI: the user asks (@); waiting for it is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1)"},
+	{useCase: "wait for what the user asked the agents (of a change, of a lane)", cli: "agent wait", mcp: "wait_for_request",
+		why: "TUI: the user asks (@; a lane TUI puts its lane on a change with none); waiting for it, narrowed by the change (CLI <change>, MCP change) and the lane (CLI --lane, MCP lane), is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1, openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3 章)"},
 	{useCase: "list what the user asked the agents", cli: "agent requests",
 		why: "MCP: wait_for_request lists those waiting, take_request and finish_request answer the one moved; TUI: the dashboard's 4 (stage 10)"},
 	{useCase: "take a request the user queued", cli: "agent take", mcp: "take_request",
 		why: "TUI: taking a request is the agents'; the user asks (@) and cancels (c)"},
-	{useCase: "finish a request the agent took", cli: "agent finish", mcp: "finish_request",
-		why: "TUI: finishing a request is the agents'; the user accepts what it made (a)"},
+	{useCase: "finish a request the agent took, or release it back to the queue", cli: "agent finish", mcp: "finish_request",
+		why: "TUI: finishing and releasing a request (CLI --result release, MCP result release) is the agents'; the user accepts what it made (a) and sees a released one (design-wait.md 4.2)"},
 	{useCase: "pull in GitHub's reviews", mcp: "sync_reviews", tui: "g (overview)",
 		why: "CLI: agent:cli does not read GitHub to sync (openspec/changes/archive/2026-12-06-review-others)"},
 	// MCP lists only the repositories the user allowed ([mcp] repos), by owner/name, and
@@ -101,6 +102,10 @@ var parity = []parityRow{
 		why: "MCP: only the user fetches (design-cli.md 1.1)"},
 	{useCase: "ask an agent about a change", cli: "review ask", tui: "A (overview, diff, thread)",
 		why: "MCP: the MCP client is the agent itself; the CLI only prints the text to pass to one"},
+	// Not a row: the unread words and the wait for the agent's answer (#246, ✉N ⏳ and the
+	// agent tab marking it read) are a mark of what a person read, shown in the TUI only.
+	// status --json and get_status leave it out (openspec/changes/archive/2026-12-22-agent-watch
+	// design-status.md 11.5), and every row needs the CLI or MCP.
 }
 
 // entryOnly are the commands that are not a use case of the table: they start an entry
@@ -139,12 +144,14 @@ type reposOn struct{ mcpserver.RepoBook }
 
 func (reposOn) Enabled() bool { return true }
 
-// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty.
+// mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty, with
+// --tools all: the table's MCP column is what all lists (openspec/changes/archive/2026-12-21-mcp-tool-groups
+// design.md 6 章; the default lists fewer, and every tool can be listed by the settings).
 func mcpTools(t *testing.T) []string {
 	t.Helper()
 	ctx := context.Background()
 	st, ct := mcp.NewInMemoryTransports()
-	ss, err := (&mcpserver.Server{Repos: reposOn{}}).New().Connect(ctx, st, nil)
+	ss, err := (&mcpserver.Server{Repos: reposOn{}, Tools: mcpserver.AllTools()}).New().Connect(ctx, st, nil)
 	if err != nil {
 		t.Fatal(err)
 	}

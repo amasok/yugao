@@ -145,16 +145,19 @@ TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。
 それ、なければ場所のリポジトリで始めたもののうち最後に使ったもの、なければ最後に使った
 もの。--lane は TUI を選び、--approvals-lane はその 4 の欄を絞ります: 同じではありません。
 --approval は変更の確認の画面を開きます (yugao tui --approvals とも、ここの --approvals
-とも違う)。--list は動いている TUI を一覧にし、何も渡しません。
+とも違う)。--tab agent は場所の変更を agent タブで開きます (--approval・--approvals とは
+使えない。--tab を知らない古い TUI は断り、detail は old_tui)。--list は動いている TUI を
+一覧にし、何も渡しません。
 
 標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (MCP の
 open_in_tui と同じ): v、delivered、state、reason、detail、pid、lane、scope、chosen_by、
 candidates、tui。
 
 終了コード: 0 開いた・渡した (取っておかれた、並んだ)。2 TUI が断った (切ってある、多すぎる、
-指すものが悪い、ほかのリポジトリ、登録されていない)、レーンの TUI が答えない、形の誤り
-(300 バイトを超える場所、レーンも)、--lane と --to を一緒に、--approvals (--approvals-lane)
-と場所か --approval を一緒に。3 TUI が動いていない (レーンの、または --to の。Windows でも)。
+指すものが悪い、ほかのリポジトリ、登録されていない、--tab を知らない)、レーンの TUI が答えない、
+形の誤り (300 バイトを超える場所、レーンも)、--lane と --to を一緒に、--approvals
+(--approvals-lane) と場所か --approval を一緒に、--tab に agent 以外か、--approval・
+--approvals を一緒に。3 TUI が動いていない (レーンの、または --to の。Windows でも)。
 1 そのほか (形の違う答え、5 秒たっても答えがない)。`,
 		`Give a running yugao tui a place to open, through its socket: <owner/name>:<change> or
 <owner/name>#<number> of a registered repository, or --approvals (the dashboard's
@@ -168,23 +171,26 @@ else among the TUIs with no lane that did not start in another repository (any, 
 --approvals), the only one, else the last used of those started in the place's
 repository, else the last used. --lane chooses the TUI, --approvals-lane narrows its
 section 4: they are not the same. --approval opens the change's confirmation screen (not
-the same as yugao tui --approvals, nor --approvals here). --list lists the running TUIs
-and gives nothing.
+the same as yugao tui --approvals, nor --approvals here). --tab agent opens the place's
+change on its agent tab (not with --approval or --approvals; a TUI too old to know --tab
+refuses, detail old_tui). --list lists the running TUIs and gives nothing.
 
 One line goes to the standard error; with --json one line of JSON to the standard
 output (the same as MCP's open_in_tui): v, delivered, state, reason, detail, pid, lane,
 scope, chosen_by, candidates, tui.
 
 Exit codes: 0 opened or given (held, queued); 2 refused by the TUI (off, too many, bad
-target, other repo, not registered), the TUI of the lane not answering, a wrong form (a
-place over 300 bytes, a lane too), --lane with --to, or --approvals (--approvals-lane)
-with a place or --approval; 3 no TUI runs (of the lane, or of --to; also on Windows); 1
+target, other repo, not registered, not knowing --tab), the TUI of the lane not
+answering, a wrong form (a place over 300 bytes, a lane too), --lane with --to,
+--approvals (--approvals-lane) with a place or --approval, or --tab other than agent or
+with --approval or --approvals; 3 no TUI runs (of the lane, or of --to; also on Windows); 1
 otherwise (an answer of a wrong form, no answer in 5 seconds).`)
 	hTUIOpenTo            = i18n.New("この pid の TUI か、親がこの pid の TUI", "the TUI of this pid, or whose parent is this pid")
 	hTUIOpenApproval      = i18n.New("変更の確認の画面を開く", "open the change's confirmation screen")
 	hTUIOpenApprovals     = i18n.New("ダッシュボードの 4 の欄 (承認) を開く (場所なし)", "open the dashboard's section 4, the approvals (no place)")
 	hTUIOpenApprovalsLane = i18n.New("--approvals と一緒に (これだけでもその意味になる): 4 の欄を lane:<lane> に絞る",
 		"with --approvals (alone, it means it too): narrow section 4 to lane:<lane>")
+	hTUIOpenTab  = i18n.New("開く先の変更を開くタブ (agent だけ)", "the tab to open the place's change on (agent only)")
 	hTUIOpenJSON = i18n.New("標準出力に JSON を 1 行出す", "one line of JSON on the standard output")
 	hTUIOpenList = i18n.New("動いている TUI を一覧にする (何も渡さない)", "list the running TUIs, give nothing")
 
@@ -197,6 +203,12 @@ repo も受け取ってそれらのリポジトリでも働き、list_repos が�
 add_comment、reply、mark_addressed、request_review、wait_for_review、…)。返す JSON の
 形も同じです。agent:mcp:<クライアントの名前> として書きます。CLI と同じく、ユーザーが TUI
 で承認しないものは GitHub に何も送りません。
+
+道具は組に分かれ、既定で出すのは core・review・approval・request・conversation です。
+watch (list_events・get_status) と openspec (get_openspec) は、--tools default,watch のように
+足すか、config.toml の [mcp] tools に書きます (--tools があれば、それだけを使います)。
+--tools all ですべてを出します。出していない道具を呼ぶと、その組を足すよう案内して断ります。
+組は一覧を短くするためのもので、守りではありません。
 
 --tool-prefix P を付けると、どの道具とプロンプトの名前も P + 名前 (例: yugao_start_review)
 で出し、その名前で呼びます。説明・instructions・エラー・結果の案内の中の道具の名前も
@@ -216,6 +228,12 @@ add_comment, reply, mark_addressed, request_review, wait_for_review, ...) and re
 the same JSON shapes; it writes as agent:mcp:<client name>. Like the CLI, it never
 sends anything to GitHub without the user's approval in the TUI.
 
+The tools are in groups; core, review, approval, request and conversation are listed by
+default. Add watch (list_events, get_status) and openspec (get_openspec) as in --tools
+default,watch, or write them in [mcp] tools of config.toml (with --tools, only it is
+used). --tools all lists every tool. A tool not listed is refused when called, with the
+group to add. The groups only make the list short; they are no guard.
+
 With --tool-prefix P, every tool's and prompt's name is shown and called as P + name
 (e.g. yugao_start_review), and the tool names in descriptions, instructions, errors and
 results' guides follow; a name without P is refused as an unknown tool. Use it when a
@@ -225,6 +243,8 @@ client's per-tool permission rules (deny first) and hooks' matchers for the new 
 The author, the limits and the records keep the names without P.
 
 Register it with the agent's MCP client; it is not meant to be run by hand.`)
+	hMCPTools = i18n.New("出す道具の組か道具の名前 (既定: default = core,review,approval,request,conversation)。all ですべて。watch (list_events・get_status)・openspec (get_openspec) は既定で出ない。出していない道具は呼ぶと断られる。config.toml の [mcp] tools より勝つ",
+		"the groups or tools to list (default: default = core,review,approval,request,conversation). all lists every tool. watch (list_events, get_status) and openspec (get_openspec) are not listed by default. A tool not listed is refused when called. Wins over [mcp] tools in config.toml")
 	hMCPToolPrefix = i18n.New("どの道具とプロンプトの名前の前にも、これを付ける (a-z、0-9、_ の 16 字まで。例: yugao_)",
 		"put this before every tool's and prompt's name (a-z, 0-9 and _, at most 16 characters; e.g. yugao_)")
 

@@ -41,6 +41,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		if o.planned {
 			st.WithPlanned(registryPlanned(book))
 		}
+		st.WithWatchers(watchReaderOf(o), nil) // read only when asked
 		return st, nil
 	}
 	// Place keeps no common directory: git is asked again, as Open asks it.
@@ -70,6 +71,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	if o.planned {
 		st.WithPlanned(repoPlanned(o, registry, loc.Common, loc.Top))
 	}
+	st.WithWatchers(watchReaderOf(o), storeScopeOf(loc.Common)) // read only when asked
 	return st, nil
 }
 

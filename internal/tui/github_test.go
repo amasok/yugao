@@ -150,7 +150,7 @@ func TestLinkOnScreen(t *testing.T) {
 	r := start(t, f.syncOptions())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("B PR を結ぶ")
+	r.waitFor("P PR を出す") // (B is in ?: the keys' line keeps six, openspec key-hints)
 	r.key("B")
 	r.waitFor("made in the browser")
 	r.waitFor("octo/hello の PR #1") // the repository it signs a link to (design.md 2.5)

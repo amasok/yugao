@@ -2,6 +2,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,13 +19,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// errWebNotRunning is open_approval_page's words when no cross-repo web runs: it does not
-// start one (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章).
-var errWebNotRunning = i18n.Errorf(tWebNotRunning)
-
-// mcpOpenPage is open_approval_page's way to the running cross-repo web: its socket's open
-// only (the web's process opens the browser, no URL comes back). nil when the settings'
-// [web_approval] is not enabled.
+// mcpOpenPage is open_in_tui's way (web: true) to the running cross-repo web: its socket's
+// open only (the web's process opens the browser, no URL comes back). It does not start a
+// web: when none runs, it returns mcpserver.ErrWebNotRunning (openspec/changes/
+// mcp-tool-groups design-text.md 1.2). nil when the settings' [web_approval] is not enabled.
 func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 	cfg, err := config.Load(e)
 	if err != nil || !cfg.WebApproval.Enabled {
@@ -33,7 +31,7 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 	return func(ctx context.Context, webPath string) error {
 		err := webui.RequestOpen(ctx, e, webPath)
 		if webui.ErrorCode(err) == webui.CodeNotRunning {
-			return errWebNotRunning
+			return mcpserver.ErrWebNotRunning
 		}
 		return err
 	}
@@ -43,15 +41,22 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 // directory (design.md 6 章).
 func mcpCommand(e env.Env) *cobra.Command {
 	var toolPrefix string
+	var tools []string
 	cmd := &cobra.Command{
 		Use: "mcp",
 		Example: `  claude mcp add yugao -- yugao mcp
+  claude mcp add yugao -- yugao mcp --tools default,watch
   claude mcp add yugao -- yugao mcp --tool-prefix yugao_`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			// The prefix is checked before anything is opened (openspec/changes/
-			// archive/2026-12-15-mcp-tool-prefix design.md 1 章).
+			// The prefix and the tools are checked before anything is opened
+			// (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1 章,
+			// openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2.4).
 			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
+			if err != nil {
+				return err
+			}
+			set, err := mcpToolSet(cmd, e, tools, prefix)
 			if err != nil {
 				return err
 			}
@@ -59,7 +64,7 @@ func mcpCommand(e env.Env) *cobra.Command {
 			if err != nil {
 				return err
 			}
-			srv, closeAll, err := prepareMCP(cmd, e, dir, prefix)
+			srv, closeAll, err := prepareMCP(cmd, e, dir, prefix, set)
 			if err != nil {
 				return err
 			}
@@ -69,21 +74,52 @@ func mcpCommand(e env.Env) *cobra.Command {
 	}
 	hMCP.set(cmd)
 	cmd.Flags().StringVar(&toolPrefix, "tool-prefix", "", hl(hMCPToolPrefix))
+	cmd.Flags().StringArrayVar(&tools, "tools", nil, hl(hMCPTools))
 	// The server's lane (#221): --lane, else YUGAO_LANE; one not of its form stops it (2).
 	return cli.MarkLane(cmd, cli.LaneEnv)
 }
 
-// prepareMCP is the server of `yugao mcp` in dir, with the prefix prefix, ready to run.
-// With a prefix, it says the names on standard error first.
-func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.ToolPrefix) (*mcpserver.Server, func(), error) {
+// mcpToolSet is the tools `yugao mcp` lists (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md
+// 2.2): --tools when it is given (the settings are then not read), else [mcp] tools of
+// config.toml when the key is there, else the default groups. config.toml not read is
+// the default, with a line on standard error (D12).
+func mcpToolSet(cmd *cobra.Command, e env.Env, flag []string, prefix mcpserver.ToolPrefix) (*mcpserver.ToolSet, error) {
+	if cmd.Flags().Changed("tools") {
+		return mcpserver.ParseToolSet(flag, prefix)
+	}
+	cfg, err := config.Load(e)
+	if err != nil {
+		l := cli.Lang(cmd)
+		fmt.Fprintln(cmd.ErrOrStderr(), tMCPToolsNoConfig.F(l, i18n.Message(l, err)))
+		return mcpserver.ParseToolSet([]string{"default"}, prefix)
+	}
+	if cfg.MCP.Tools == nil {
+		return mcpserver.ParseToolSet([]string{"default"}, prefix)
+	}
+	set, err := mcpserver.ParseToolSet(cfg.MCP.Tools, prefix)
+	if errors.Is(err, mcpserver.ErrToolsEmpty) {
+		return nil, mcpserver.ErrConfigToolsEmpty
+	}
+	return set, err
+}
+
+// prepareMCP is the server of `yugao mcp` in dir, with the prefix prefix and the tools
+// tools, ready to run. With a prefix, it says the names on standard error first; with
+// tools not the default's, it says them once the repositories are open.
+func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.ToolPrefix, tools *mcpserver.ToolSet) (*mcpserver.Server, func(), error) {
 	srv := &mcpserver.Server{Version: versionString(), Lang: cli.Lang(cmd), ToolPrefix: prefix, // (decided once, at the start: design.md 4.2)
-		Lane: cli.LaneOf(cmd)} // --lane, else YUGAO_LANE, checked before (#221)
+		Lane:  cli.LaneOf(cmd), // --lane, else YUGAO_LANE, checked before (#221)
+		Tools: tools}
 	if n := prefix.Notice(srv.Lang); n != "" {
 		fmt.Fprintln(cmd.ErrOrStderr(), n)
 	}
 	closeAll, err := openMCP(cmd.Context(), e, dir, cmd.ErrOrStderr(), srv)
 	if err != nil {
 		return nil, nil, err
+	}
+	// After openMCP: list_repos is counted only when [mcp] repos is used.
+	if n := tools.Notice(srv.Lang, srv.Repos != nil && srv.Repos.Enabled()); n != "" {
+		fmt.Fprintln(cmd.ErrOrStderr(), n)
 	}
 	srv.OpenPage = mcpOpenPage(e)
 	srv.OpenInTUI = mcpOpenInTUI(e)
@@ -97,7 +133,8 @@ func prepareMCP(cmd *cobra.Command, e env.Env, dir string, prefix mcpserver.Tool
 // apart from that. With some, the server starts outside a repository too (where git says
 // dir is in none), without one of its own. The lines for the user go to log.
 func openMCP(ctx context.Context, e env.Env, dir string, log io.Writer, srv *mcpserver.Server) (func(), error) {
-	opts := []wire.Option{wire.WithEnv(e), sendModeSetting(e)}
+	// The server's lane is written with its waits (agent-watch design-status.md 10.2).
+	opts := []wire.Option{wire.WithEnv(e), sendModeSetting(e), wire.WithWatchLane(srv.Lane)}
 	if cfg, err := config.Load(e); err != nil || len(cfg.MCP.Repos) == 0 && cfg.MCPReposRefused == "" {
 		s, err := wire.OpenMCP(ctx, dir, opts...)
 		if err != nil {

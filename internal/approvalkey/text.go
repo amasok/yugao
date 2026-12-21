@@ -36,6 +36,8 @@ var (
 	tWebCredsBusy = i18n.New("本人確認の鍵のファイルを、ほかのプロセスが使っています", "another process is using the file of the identity check keys")
 	tOthersBusy   = i18n.New("読んだ時刻のファイルを、ほかのプロセスが使っています", "another process is using the file of the reading times")
 	tOthersInRepo = i18n.New("%s がリポジトリの中にあるので使いません。XDG_STATE_HOME をリポジトリの外にしてください", "%s is inside the repository, so it is not used; set XDG_STATE_HOME outside the repository")
+	tWatchWhat    = i18n.New("見張りの記録のファイル", "the file of the agents' waits")
+	tWatchBusy    = i18n.New("見張りの記録のファイルを、ほかのプロセスが使っています", "another process is using the file of the agents' waits")
 	tOthersBroken = i18n.New("読んだ時刻のファイルが壊れていたので、空にしました。次から読めます", "the file of the reading times was broken, so it was emptied; it can be read from the next time")
 
 	// webcreds.go

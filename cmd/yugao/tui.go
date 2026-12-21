@@ -87,7 +87,7 @@ type remoteDesk struct{ *tui.Remote }
 // Deliver gives the place p to the view (tui.Remote.Deliver).
 func (d remoteDesk) Deliver(p tuiopen.Place, from string, at time.Time) (string, string) {
 	return d.Remote.Deliver(tui.RemotePlace{Target: p.Target, Approval: p.Approval, Approvals: p.Approvals,
-		ApprovalsLane: p.ApprovalsLane}, from, at)
+		ApprovalsLane: p.ApprovalsLane, Tab: p.Tab}, from, at)
 }
 
 // serveRemote makes the TUI's socket (tuiopen, openspec/changes/archive/2026-12-18-tui-open design.md 2.2)
@@ -281,6 +281,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 	}
 	if s.Query != nil {
 		o.Query = s.Query
+		o.Watchers = s.Query.ChangeWatchers // the agents watching (agent-watch design-status.md 10.4)
 	}
 	if s.Publish != nil {
 		o.Publish = s.Publish
@@ -343,6 +344,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		InputKeys:      theme.inputKeys,
 		StartNotes:     notes,
 		Lane:           theme.lane,
+		Watches:        cs.Watches,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

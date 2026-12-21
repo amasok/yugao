@@ -245,7 +245,7 @@ func TestPickRefusals(t *testing.T) {
 	f.srv.mu.Unlock()
 }
 
-// The cross-repo web reads its sections again (yugao web open, open_approval_page): a pick
+// The cross-repo web reads its sections again (yugao web open, open_in_tui's web: true): a pick
 // after it is kept by the server, and begin takes it at its new rev.
 func TestCrossPickAfterSectionsReadAgain(t *testing.T) {
 	t.Parallel()

@@ -170,8 +170,9 @@ const maxEventBranch = 255
 
 // EventChanges are what the lines of events name of the changes ids (those there are):
 // role, state, head branch (cut at 255 characters), pull request's number and the
-// references outside (refsFor, in the same transaction). Only those columns are read: no
-// title, body or path.
+// references outside (refsFor, in the same transaction) and its lane as it is now (#250:
+// not kept in the event but read when the line is; review.LaneOf, one not of its form is
+// none). Only those columns are read: no title, body or path.
 func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review.EventChange, error) {
 	out := map[review.ChangeID]review.EventChange{}
 	const batch = 200
@@ -187,15 +188,15 @@ func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review
 			marks = append(marks, '?')
 		}
 		rows, err := t.tx.QueryContext(t.ctx, `SELECT `+txt("id", "40")+`, `+txt("role", "16")+`, `+txt("state", "16")+`, `+
-			txt("head_branch", "256")+`, CASE WHEN typeof(pr_number) = 'integer' THEN pr_number END
+			txt("head_branch", "256")+`, CASE WHEN typeof(pr_number) = 'integer' THEN pr_number END, `+txt("lane", "128")+`
   FROM changes WHERE id IN (`+string(marks)+`)`, args...)
 		if err != nil {
 			return nil, err
 		}
 		for rows.Next() {
-			var id, role, state, head string
+			var id, role, state, head, lane string
 			var pr sql.NullInt64
-			if err := rows.Scan(&id, &role, &state, &head, &pr); err != nil {
+			if err := rows.Scan(&id, &role, &state, &head, &pr, &lane); err != nil {
 				rows.Close()
 				return nil, err
 			}
@@ -203,7 +204,7 @@ func (t *ReadTx) EventChanges(ids []review.ChangeID) (map[review.ChangeID]review
 			if err != nil {
 				continue
 			}
-			c := review.EventChange{Role: review.Role(role), State: review.State(state)}
+			c := review.EventChange{Role: review.Role(role), State: review.State(state), Lane: review.LaneOf(lane)}
 			if len(head) <= maxEventBranch {
 				c.HeadBranch = head
 			}

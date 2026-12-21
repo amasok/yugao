@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -84,18 +85,22 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		},
 		"DiscardReviewProposal": func() error { _, err := rv.DiscardReviewProposal(ctx, by, "c"); return err },
 		"Say":                   func() error { _, err := rv.Say(ctx, by, SayInput{Change: "c", Body: "b"}); return err },
-		"Accept":                func() error { _, err := rv.Accept(ctx, by, "t"); return err },
-		"EditAccept":            func() error { _, err := rv.EditAccept(ctx, by, "t", "b"); return err },
-		"DiscardProposal":       func() error { return rv.Discard(ctx, by, "t") },
-		"AcceptSeen":            func() error { _, err := rv.AcceptSeen(ctx, by, "t", "b"); return err },
-		"DraftReplyFor":         func() error { _, err := rv.DraftReplyFor(ctx, by, "t", "b", "r"); return err },
-		"Request":               func() error { _, err := rv.Request(ctx, by, RequestInput{Change: "c", Kind: "reply"}); return err },
-		"Cancel":                func() error { _, err := rv.Cancel(ctx, by, "r"); return err },
-		"Take":                  func() error { _, err := rv.Take(ctx, by, "r"); return err },
-		"Finish":                func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
-		"AcceptFix":             func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
-		"DiscardFix":            func() error { return rv.DiscardFix(ctx, by, "r") },
-		"SetRefs":               func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
+		"ReadConversation": func() error {
+			_, err := rv.ReadConversation(ctx, by, "c", time.Unix(1, 0))
+			return err
+		},
+		"Accept":          func() error { _, err := rv.Accept(ctx, by, "t"); return err },
+		"EditAccept":      func() error { _, err := rv.EditAccept(ctx, by, "t", "b"); return err },
+		"DiscardProposal": func() error { return rv.Discard(ctx, by, "t") },
+		"AcceptSeen":      func() error { _, err := rv.AcceptSeen(ctx, by, "t", "b"); return err },
+		"DraftReplyFor":   func() error { _, err := rv.DraftReplyFor(ctx, by, "t", "b", "r"); return err },
+		"Request":         func() error { _, err := rv.Request(ctx, by, RequestInput{Change: "c", Kind: "reply"}); return err },
+		"Cancel":          func() error { _, err := rv.Cancel(ctx, by, "r"); return err },
+		"Take":            func() error { _, err := rv.Take(ctx, by, "r"); return err },
+		"Finish":          func() error { _, err := rv.Finish(ctx, by, FinishInput{Request: "r"}); return err },
+		"AcceptFix":       func() error { _, err := rv.AcceptFix(ctx, by, "r"); return err },
+		"DiscardFix":      func() error { return rv.DiscardFix(ctx, by, "r") },
+		"SetRefs":         func() error { _, err := rv.SetRefs(ctx, by, "c", review.RefsInput{}); return err },
 		// An agent's group of approvals (#213): the agents' only.
 		"GroupApprovals": func() error { _, err := rv.GroupApprovals(ctx, by, GroupInput{}); return err },
 		// The TUI's approval of a group: the browser approves one with its proof only.

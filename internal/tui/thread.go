@@ -5,6 +5,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -98,23 +99,29 @@ func (tv *threadView) under(m *Model, w, room int) []string {
 func (m *Model) threadKeys(th *readmodel.Thread) string {
 	l := m.lang
 	if th == nil {
-		return tKeyBack.In(l)
+		return "" // (gone: q goes back, in ?)
 	}
-	s := tThKeyReply.In(l)
+	// design-screens.md 1.7: a thread of drafts only takes neither r nor x.
+	if onlyDrafts(*th) {
+		return hintJoin(l, tThKeyEditDraft, tThKeyDelDraft, tKeyRaw)
+	}
+	items := []i18n.Text{tThKeyReply}
 	if hasDraft(*th) {
-		s += "  " + tThKeyDrafts.In(l)
+		items = append(items, tThKeyEditDraft, tThKeyDelDraft)
 	}
-	switch {
-	case onlyDrafts(*th):
-	case th.State == "resolved":
-		s += "  " + tThKeyReopen.In(l)
-	default:
-		s += "  " + tThKeyResolve.In(l)
+	if th.State == "resolved" {
+		items = append(items, tThKeyReopen)
+	} else {
+		items = append(items, tThKeyResolve)
 	}
 	if len(th.FixCommits) > 0 {
-		s += "  " + tThKeyFixes.In(l)
+		items = append(items, tKeyFixCommits)
 	}
-	return s + "  " + tThKeyScroll.In(l) + "  " + tThreadCommentKeys.In(l) + "  " + m.askKey() + "  " + tKeyBack.In(l)
+	// Five keys and "? all keys" fill the line (design.md 2 章): m waits in ?.
+	if len(items) < hintMax-1 {
+		items = append(items, tKeyRaw)
+	}
+	return hintJoin(l, items...)
 }
 
 // codeLines are the lines of the diff a thread points at, with two lines before them.

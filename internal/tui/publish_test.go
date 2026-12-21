@@ -136,7 +136,6 @@ func TestPublishBodyMarkdown(t *testing.T) {
 	r.waitFor("P PR を出す")
 	r.key("P")
 	r.waitFor("PR を出す ─ octo/hello")
-	r.waitFor("m 整形 / 生")
 	r.waitFor("• a")
 	r.waitFor("見える文字 ⟨https://evil.example/x⟩")
 	r.key("m")

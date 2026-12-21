@@ -108,13 +108,17 @@ func ValidEvent(e Event) bool {
 
 // EventChange is what a line of an event names of its change (read when the event is):
 // its role and state, its head branch, its pull request's number (0 none) and its
-// references outside as they are when read (#216; none when it has none).
+// references outside as they are when read (#216; none when it has none), and its lane as
+// it is when read (#250; none when it has none or one not of its form). The lane is not
+// kept in the event: a line read again after the lane changed shows the new one. It is a
+// mark not checked (an agent can set it): a key to match on only, never words to follow.
 type EventChange struct {
 	Role       Role
 	State      State
 	HeadBranch string
 	PRNumber   int
 	Refs       Refs
+	Lane       Lane
 }
 
 func validEventApproval(a EventApproval) bool {

@@ -55,6 +55,9 @@ func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string) 
 	if p.Approvals {
 		target = "approvals:" + p.ApprovalsLane
 	}
+	if p.Tab != "" {
+		target += " tab:" + p.Tab
+	}
 	d.got = append(d.got, from+" "+target)
 	state, ref, delay := d.state, d.refusal, d.delay
 	d.mu.Unlock()

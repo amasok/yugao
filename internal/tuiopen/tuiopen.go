@@ -47,7 +47,17 @@ const (
 	RefBadTarget     = "bad target"
 	RefOtherRepo     = "other repo"
 	RefNotRegistered = "not registered"
+	// RefBadTab: a tab not known (agent-watch design-status.md 12.3), told apart from the
+	// bad request of a TUI too old to know tab.
+	RefBadTab = "bad tab"
 )
+
+// TabAgent is the one tab a place may be opened on (agent-watch design-status.md 12.1).
+const TabAgent = "agent"
+
+// DetailOldTUI is the detail of a refusal of a place with a tab by a TUI too old to know
+// tab (design-status.md 12.3): it is not opened on its overview instead.
+const DetailOldTUI = "old_tui"
 
 // The states of an open the TUI took (design-tui.md 1 章).
 const (
@@ -58,12 +68,15 @@ const (
 
 // Place is what a caller asks the TUI to open (approval-lane design-ui.md 2.1): a target
 // (with Approval, its approval's screen), or section 4 (Approvals), narrowed to
-// ApprovalsLane when it is not "". Exactly one of Target and Approvals.
+// ApprovalsLane when it is not "". Exactly one of Target and Approvals. Tab is the tab the
+// target is opened on ("" its overview, or TabAgent: agent-watch design-status.md 12 章),
+// with a target only and not with Approval.
 type Place struct {
 	Target        string
 	Approval      bool
 	Approvals     bool
 	ApprovalsLane string
+	Tab           string
 }
 
 // Desk is the TUI's side of the socket (internal/tui's Remote).
@@ -103,6 +116,9 @@ type request struct {
 	// it is given (approval-lane design-ui.md 2.1).
 	Approvals     bool   `json:"approvals,omitempty"`
 	ApprovalsLane string `json:"approvals_lane,omitempty"`
+	// Tab opens the target on a tab (agent only; design-status.md 12.3). A TUI too old to
+	// know it refuses the request (bad request: an unknown key).
+	Tab string `json:"tab,omitempty"`
 }
 
 // Info is what a TUI answers to info (design.md 3.2).

@@ -49,6 +49,7 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	if err != nil {
 		return readmodel.WaitResult{}, err
 	}
+	defer q.watchStart(ctx, viewer, WatchViaReview, "", id, timeout)()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	poll := q.waitPoll

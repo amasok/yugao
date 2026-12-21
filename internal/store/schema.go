@@ -691,6 +691,68 @@ ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
 	// fingerprint, a signature or what is approved.
 	`ALTER TABLE outbox ADD COLUMN revoke_settled INTEGER NOT NULL DEFAULT 0 CHECK (revoke_settled IN (0,1));
 CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;`,
+	// 26: a request in one line, ask (#243), and when the user last read a change's
+	// conversation (#246; openspec/changes/archive/2026-12-22-agent-watch design.md 6 章). agent_requests and
+	// events are made again with 'ask' in their kinds, every column and row copied as it is
+	// (no table refers to either). events keeps its next seq: a seq deleted is never used
+	// again, and sqlite_sequence keeps one row for it. The messages before are taken as read.
+	`CREATE TABLE agent_requests_v2 (
+  id          TEXT PRIMARY KEY,
+  change_id   TEXT NOT NULL REFERENCES changes(id),
+  kind        TEXT NOT NULL CHECK (kind IN ('reply','fix','review','ask')),
+  note        TEXT NOT NULL DEFAULT '' CHECK (length(CAST(note AS BLOB)) <= 2048),
+  threads     TEXT NOT NULL DEFAULT '[]',
+  head_oid    TEXT NOT NULL,
+  state       TEXT NOT NULL CHECK (state IN ('queued','taken','done','failed','withdrawn','canceled')),
+  taken_by    TEXT,
+  taken_at    TEXT,
+  worktree    TEXT,
+  result_oid  TEXT,
+  result_note TEXT CHECK (result_note IS NULL OR length(CAST(result_note AS BLOB)) <= 4096),
+  created_by  TEXT NOT NULL CHECK (substr(created_by, 1, 5) = 'user:'),
+  created_at  TEXT NOT NULL,
+  updated_at  TEXT NOT NULL,
+  accepted_oid TEXT,
+  pushed_oid   TEXT
+);
+INSERT INTO agent_requests_v2 (id, change_id, kind, note, threads, head_oid, state, taken_by, taken_at, worktree,
+  result_oid, result_note, created_by, created_at, updated_at, accepted_oid, pushed_oid)
+SELECT id, change_id, kind, note, threads, head_oid, state, taken_by, taken_at, worktree,
+  result_oid, result_note, created_by, created_at, updated_at, accepted_oid, pushed_oid
+FROM agent_requests ORDER BY rowid;
+DROP TABLE agent_requests;
+ALTER TABLE agent_requests_v2 RENAME TO agent_requests;
+CREATE INDEX agent_requests_change ON agent_requests(change_id, state);
+CREATE TABLE events_v2 (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL CHECK (length(at) <= 40),
+  kind TEXT NOT NULL CHECK (kind IN ('thread_handed','approval_queued','approval_sent',
+                                     'approval_rejected','approval_failed','agent_request')),
+  change_id TEXT NOT NULL CHECK (length(change_id) <= 40),
+  approval TEXT CHECK (approval IS NULL OR approval IN
+    ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr')),
+  reason TEXT CHECK (reason IS NULL OR reason IN ('failed','held')),
+  request TEXT CHECK (request IS NULL OR (length(request) <= 64 AND substr(request,1,4) = 'req_')),
+  request_kind TEXT CHECK (request_kind IS NULL OR request_kind IN ('reply','fix','review','ask')),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count BETWEEN 0 AND 100000),
+  by TEXT NOT NULL CHECK (by IN ('user','agent'))
+);
+INSERT INTO events_v2 (seq, at, kind, change_id, approval, reason, request, request_kind, count, by)
+SELECT seq, at, kind, change_id, approval, reason, request, request_kind, count, by FROM events;
+UPDATE sqlite_sequence SET seq = max(seq, (SELECT seq FROM sqlite_sequence WHERE name = 'events'))
+WHERE name = 'events_v2' AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events');
+INSERT INTO sqlite_sequence (name, seq) SELECT 'events_v2', seq FROM sqlite_sequence
+WHERE name = 'events' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events_v2');
+DROP TABLE events;
+ALTER TABLE events_v2 RENAME TO events;
+CREATE TABLE message_reads (
+  change_id TEXT PRIMARY KEY REFERENCES changes(id),
+  read_at   TEXT NOT NULL CHECK (length(read_at) BETWEEN 1 AND 40)
+) WITHOUT ROWID;
+INSERT INTO message_reads (change_id, read_at)
+SELECT change_id, max(created_at) FROM agent_messages
+WHERE typeof(created_at) = 'text' AND length(created_at) BETWEEN 1 AND 40
+GROUP BY change_id;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

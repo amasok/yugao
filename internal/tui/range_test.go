@@ -94,8 +94,9 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 			t.Fatalf("since the last hand-off shows %q, which did not change since:\n%s", gone, s)
 		}
 	}
-	// The thread's heading: its id, who started it, its marks and its state.
-	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " あなた", "outdated ・"} {
+	// The thread's heading, folded at the file's end: its id, where it was, who wrote first,
+	// its state.
+	for _, want := range []string{"- fifteen", "古くなったスレッド (1)", "▸ " + short(f.th15) + " ・ ", "あなた「"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("since the last hand-off does not show %q:\n%s", want, s)
 		}
@@ -105,10 +106,10 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 	r.key("}", "F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
-	// The keys name one way back (q, after A), not esc as well.
-	r.waitFor("R 全体に")
-	if s := r.screen(); strings.Contains(s, "esc 戻る") || strings.Count(s, "q 戻る") != 1 {
-		t.Fatalf("the fix commits' keys name the way back other than once, by q:\n%s", s)
+	// The keys name one way back: esc to the range before F (key-hints design-screens.md 1.2).
+	r.waitFor("esc 元の範囲に戻る")
+	if s := r.screen(); strings.Count(s, "esc 元の範囲に戻る") != 1 || strings.Contains(s, "q 戻る") {
+		t.Fatalf("the fix commits' keys name the way back other than once, by esc:\n%s", s)
 	}
 	r.key("esc")
 	r.waitFor("範囲: [前回から]")
@@ -155,13 +156,13 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 	r.key("t")
 	r.waitFor("スレッド (2)")
 	r.key("j", "enter")
-	r.waitFor("F 修正コミットの差分")
+	r.waitFor("F 修正コミット  m 整形/生")
 	r.waitFor("修正コミット: " + shortOID(f.fix) + " fix fifteen")
 	r.key("F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	r.waitFor("+ FIFTEEN")
 	r.key("esc")
-	r.waitFor("F 修正コミットの差分")
+	r.waitFor("F 修正コミット  m 整形/生")
 	if strings.Contains(r.screen(), "範囲:") {
 		t.Fatalf("esc did not go back to the thread screen:\n%s", r.screen())
 	}
@@ -184,14 +185,14 @@ func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
 	r.key("t")
 	r.waitFor("スレッド (2)")
 	r.key("j", "enter")
-	r.waitFor("F 修正コミットの差分")
+	r.waitFor("F 修正コミット  m 整形/生")
 	r.key("F")
 	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
 	// H after the fix commits' diff is read (the place F recorded had no file then):
 	// it still goes back to the thread, not to the same diff once more.
 	r.waitFor("+ FIFTEEN")
 	r.key("H")
-	r.waitFor("F 修正コミットの差分")
+	r.waitFor("F 修正コミット  m 整形/生")
 	r.key("esc")
 	r.waitFor("1 概要")
 	r.key("3")
@@ -311,9 +312,9 @@ func TestRangeLimits(t *testing.T) {
 	r2.key("R")
 	r2.waitFor("範囲: [前回から]")
 	r2.waitFor("- fifteen")
-	r2.waitFor("outdated のスレッド (1)")
-	// The rows: the outdated group (title and thread), the hunk, the context lines 12 to
-	// 14, then "- fifteen".
-	r2.key("j", "j", "j", "j", "j", "j", "c")
+	r2.waitFor("古くなったスレッド (1)")
+	// The rows: the hunk, the context lines 12 to 14, then "- fifteen" (the outdated group
+	// is at the file's end).
+	r2.key("j", "j", "j", "j", "c")
 	r2.waitFor("消した行にはコメントを付けられません")
 }

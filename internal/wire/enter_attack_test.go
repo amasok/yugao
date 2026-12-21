@@ -43,10 +43,10 @@ func oldStore(t *testing.T) migRepo {
 	// The last migration is taken out too, so that migrating it again would succeed: a
 	// test that the store is not migrated cannot pass by an error of SQL (change-refs
 	// design.md 9.2).
-	if v := StoreVersion(); v != 25 {
-		t.Fatalf("the store's migrations are %d, oldStore knows 25: take out the last one again", v)
+	if v := StoreVersion(); v != 26 {
+		t.Fatalf("the store's migrations are %d, oldStore knows 26: take out the last one again", v)
 	}
-	m.sql(t, `DROP INDEX outbox_unsettled; ALTER TABLE outbox DROP COLUMN revoke_settled`) // 25: revocations settled (#237)
+	m.sql(t, `DROP TABLE message_reads`) // 26: ask and the reads of the conversation (#243)
 	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()-1))
 	if err := os.RemoveAll(filepath.Join(common, "yugao", "backups")); err != nil {
 		t.Fatal(err)
