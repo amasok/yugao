@@ -133,8 +133,8 @@ func TestAgentTabCtrlDUScrollConversation(t *testing.T) {
 				t.Fatalf("ctrl+u did not scroll up:\n%s", out)
 			}
 			up := tabs.agent.back
-			if up <= 0 {
-				t.Fatalf("ctrl+u: back %d", up)
+			if up <= 0 || up != tabs.agent.convRoom/2 {
+				t.Fatalf("ctrl+u: back %d, want half of %d", up, tabs.agent.convRoom)
 			}
 			typ(m, "ctrl+u")
 			screenOf(m)
@@ -163,6 +163,16 @@ func TestAgentTabCtrlDUScrollConversation(t *testing.T) {
 			typ(m, "G")
 			if out := screenOf(m); !strings.Contains(out, "発言 60") || tabs.agent.back != 0 {
 				t.Errorf("G: back %d\n%s", tabs.agent.back, out)
+			}
+			typ(m, "ctrl+b")
+			screenOf(m)
+			if tabs.agent.back != tabs.agent.convRoom {
+				t.Errorf("ctrl+b: back %d, want %d", tabs.agent.back, tabs.agent.convRoom)
+			}
+			typ(m, "ctrl+f")
+			screenOf(m)
+			if tabs.agent.back != 0 {
+				t.Errorf("ctrl+f: back %d", tabs.agent.back)
 			}
 			if tabs.agent.sel != "" && tabs.agent.sel != "th_1" {
 				t.Errorf("scrolling moved the proposal: %q", tabs.agent.sel)

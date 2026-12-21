@@ -36,9 +36,9 @@ var (
 	tConvKeys       = i18n.New("i 書く  a 受け入れる  e 直す  x 捨てる  d 差分のその行へ  j/k 次・前の提案  ctrl+d/ctrl+u 会話をスクロール  q 戻る",
 		"i write  a accept  e edit  x throw away  d its line in the diff  j/k next/previous proposal  ctrl+d/ctrl+u scroll the conversation  q back")
 	tConvHelp = i18n.New(" agent     i 書く (会話に置く。agent は list_messages で読む)  a 提案を受け入れる  e 直して受け入れる  x 捨てる (文は会話に残る)\n"+
-		"           j/k・]p/[p 次・前の提案  d 差分のその行へ  ctrl+d/ctrl+u 会話をスクロール (gg で最初へ、G で最後へ)",
+		"           j/k・]p/[p 次・前の提案  d 差分のその行へ  ctrl+d/ctrl+u・ctrl+f/ctrl+b 会話をスクロール (gg で最初へ、G で最後へ)",
 		" agent     i write (kept in the conversation; the agent reads it with list_messages)  a accept a proposal  e edit and accept  x throw it away (its text stays in the conversation)\n"+
-			"           j/k, ]p/[p next/previous proposal  d its line in the diff  ctrl+d/ctrl+u scroll the conversation (gg to the start, G to the end)")
+			"           j/k, ]p/[p next/previous proposal  d its line in the diff  ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the conversation (gg to the start, G to the end)")
 	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
@@ -352,9 +352,9 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 		}
 		t.sel = ps[at].Thread
 		return nil
-	case "ctrl+d", "ctrl+u":
-		// The conversation scrolls by half of it (back counts up from its end; the
-		// rendering stops it at the first line).
+	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
+		// The conversation scrolls by half of it (ctrl+f/ctrl+b: all of it; back counts up
+		// from its end; the rendering stops it at the first line).
 		t.back = max(t.back-pageStep(max(t.convRoom, 2), s), 0)
 		return nil
 	case "home": // (gg is handed as home, motion.go)
