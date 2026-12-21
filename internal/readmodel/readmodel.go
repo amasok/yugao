@@ -101,6 +101,11 @@ type Thread struct {
 	// thread; openspec/changes/review-layout design-local.md 6 章). The screens' only: the
 	// agent's way to it comes with the thread's messages (stage 4).
 	Talk *ThreadTalk `json:"-"`
+	// Stage is the thread's state of four in the agent tab (review.AgentStateOf: resolved,
+	// awaiting_agent, plan_waiting, open), of every thread: its reply proposal and its plan
+	// are the proposals (openspec/changes/review-layout design-agent.md 1.2). The screens'
+	// only.
+	Stage string `json:"-"`
 	// Reached: the agents reach the thread, so that the user's question on it is written
 	// without showing it first (openspec/changes/review-layout design-thread.md 2.3). The
 	// screens' only.
@@ -183,6 +188,25 @@ type Plan struct {
 	Request string `json:"request,omitempty"`
 	// At is when it was last written. The screens' only.
 	At time.Time `json:"-"`
+}
+
+// ProposalVersion is a version kept of a thread's proposal (its reply proposal or its plan)
+// before it was rewritten or thrown away (openspec/changes/review-layout design-thread.md 3
+// 章). The user's screens' only: an agent is told the version's number alone.
+type ProposalVersion struct {
+	// Kind is reply or plan.
+	Kind       string        `json:"kind"`
+	Version    int           `json:"version"`
+	Body       termsafe.Text `json:"body"`
+	WrittenBy  termsafe.Text `json:"written_by"`
+	AuthorKind string        `json:"author_kind"`
+	At         time.Time     `json:"at"`
+}
+
+// ProposalVersionOf is v as shown.
+func ProposalVersionOf(v review.ProposalVersion) ProposalVersion {
+	return ProposalVersion{Kind: string(v.Kind), Version: v.Version, Body: termsafe.TextOf(v.Body),
+		WrittenBy: termsafe.TextOf(string(v.WrittenBy)), AuthorKind: string(v.WrittenBy.Kind()), At: v.CreatedAt}
 }
 
 // PlanOf is p as shown.
@@ -515,6 +539,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		out.Plan = PlanOf(*side.Plan)
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
+	out.Stage = string(review.AgentStateOf(th, comments, side))
 	if side.Talk.Local && !th.IsGitHub() {
 		out.Talk = &ThreadTalk{State: string(review.TalkStateOf(th, comments, side.Talk)), Says: side.Talk.Says()}
 		if f := side.Talk.First; f != nil {

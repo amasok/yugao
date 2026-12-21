@@ -156,6 +156,22 @@ func TestPlanVersions(t *testing.T) {
 	if p := f.plan(t, id); p.Version != 3 {
 		t.Errorf("the plan after a discard is version %d, want 3", p.Version)
 	}
+	// The versions kept, read by the user's screen (the rewritten and the thrown away);
+	// an agent is not given their texts.
+	vs, err := f.query.ProposalVersions(ctx, pubUser, id)
+	if err != nil || len(vs) != 2 {
+		t.Fatalf("versions = %+v, %v", vs, err)
+	}
+	for i, want := range []string{"案 1", "案 2"} {
+		if v := vs[i]; v.Kind != "plan" || v.Version != i+1 || v.Body.String() != want || v.AuthorKind != "agent" {
+			t.Errorf("version %d = %+v", i+1, v)
+		}
+	}
+	for _, by := range []actor.Actor{pubMCP, pubAgent} {
+		if vs, err := f.query.ProposalVersions(ctx, by, id); err == nil || len(vs) != 0 {
+			t.Errorf("%s read the versions: %+v", by, vs)
+		}
+	}
 }
 
 // Only up to MaxProposalVersions versions are kept per thread and kind, the oldest going.

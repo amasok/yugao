@@ -93,6 +93,66 @@ func TestStatusWithTalk(t *testing.T) {
 	}
 }
 
+// A plan put or rewritten is the agent's new word in the marks (the 6a hole): never opened,
+// it is new after the user's last move; opened, it is new when put since. Accepting it is
+// the user's move.
+func TestStatusWithTalkPlan(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	th := Thread{State: ThreadOpen}
+	talk := ThreadTalk{Local: true, UserAt: t0, UserSays: 1, PlanWaitingAt: t0.Add(time.Minute)}
+	if s := StatusWithTalk(th, nil, ThreadMark{}, "", "", talk); !s.New || s.Waiting {
+		t.Errorf("a plan after the say, never opened: %+v", s)
+	}
+	if s := StatusWithTalk(th, nil, ThreadMark{SeenAt: t0.Add(30 * time.Second)}, "", "", talk); !s.New {
+		t.Errorf("a plan put since it was opened: %+v", s)
+	}
+	if s := StatusWithTalk(th, nil, ThreadMark{SeenAt: t0.Add(2 * time.Minute)}, "", "", talk); s.New {
+		t.Errorf("a plan seen: %+v", s)
+	}
+	accepted := ThreadTalk{Local: true, AgentAt: t0, PlanAcceptedAt: t0.Add(time.Minute)}
+	if s := StatusWithTalk(th, nil, ThreadMark{}, "", "", accepted); s.New || !s.Waiting {
+		t.Errorf("a plan accepted after the agent's word: %+v", s)
+	}
+}
+
+// The agent tab's state of every thread (design-agent.md 1.2): a GitHub thread's reply
+// proposal waiting is a proposal waiting and the agent's move, accepted the user's move; its
+// GitHub comments are no moves; resolved on GitHub is resolved. A local thread's is
+// TalkStateOf with its reply proposal (a memo's) counted the same.
+func TestAgentStateOf(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	at := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
+	gh := Thread{State: ThreadOpen, Origin: OriginGitHub}
+	agent := actor.AgentMCP("claude")
+	waiting := &GHReply{State: ReplyDraft, WrittenBy: agent, UpdatedAt: at(2)}
+	accepted := &GHReply{State: ReplyDraft, WrittenBy: agent, UpdatedAt: at(2), AcceptedAt: at(3)}
+	ghComment := []Comment{{Author: actor.Actor("github:octocat"), State: CommentState("github"), CreatedAt: at(9), UpdatedAt: at(9)}}
+	cases := []struct {
+		name string
+		th   Thread
+		cms  []Comment
+		side GHSide
+		want TalkState
+	}{
+		{"nothing", gh, ghComment, GHSide{}, TalkOpen},
+		{"a reply proposal waiting", gh, ghComment, GHSide{Reply: waiting}, TalkPlanWaiting},
+		{"asked after the proposal", gh, nil, GHSide{Reply: waiting, Talk: ThreadTalk{UserAt: at(4)}}, TalkAwaitingAgent},
+		{"the proposal after the question", gh, nil, GHSide{Reply: waiting, Talk: ThreadTalk{UserAt: at(1)}}, TalkPlanWaiting},
+		{"the proposal accepted", gh, nil, GHSide{Reply: accepted, Talk: ThreadTalk{AgentAt: at(1)}}, TalkAwaitingAgent},
+		{"a plan waiting besides", gh, nil, GHSide{Talk: ThreadTalk{PlanWaitingAt: at(1)}}, TalkPlanWaiting},
+		{"the agent answered the question", gh, nil, GHSide{Talk: ThreadTalk{UserAt: at(1), AgentAt: at(2)}}, TalkOpen},
+		{"resolved on GitHub", Thread{State: ThreadResolved, Origin: OriginGitHub}, nil, GHSide{Reply: waiting}, TalkResolved},
+		{"a reply sent is not a proposal", gh, nil, GHSide{Reply: &GHReply{State: ReplyPosted, WrittenBy: agent, UpdatedAt: at(2)}}, TalkOpen},
+	}
+	for _, c := range cases {
+		if got := AgentStateOf(c.th, c.cms, c.side); got != c.want {
+			t.Errorf("%s: %s, want %s", c.name, got, c.want)
+		}
+	}
+}
+
 // IsTalkThread: a local thread of one's own change (published too), not GitHub's nor one of
 // another person's pull request.
 func TestIsTalkThread(t *testing.T) {
