@@ -263,4 +263,9 @@ func TestPlanDashResults(t *testing.T) {
 	if got := wr.got(); got != "accept-plan user:tui th_a v2" {
 		t.Errorf("a on the plan's row wrote %q (status %q)", got, c.status)
 	}
+	// The preview has no tab to take a pick back with: a row's key leaves none behind.
+	rows := c.dashRows()
+	if pm := c.peekShown(rows[c.dash.cursor(rows)]); pm == nil || len(pm.propPick) != 0 {
+		t.Errorf("the row's key left a pick on the preview's screen")
+	}
 }

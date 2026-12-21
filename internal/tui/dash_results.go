@@ -370,15 +370,19 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 	pm.reqFilter, t.agent.sel = r.Request.ID, it.Thread
 	// The row's kind is the one acted on: a thread's reply proposal or its plan (never the
 	// reply's Discard for a plan, design-agent.md 4 章).
-	if pm.propPick == nil {
-		pm.propPick = map[string]string{}
+	// Found here and not kept as the thread's pick (propPick): the preview has no tab to
+	// take a pick back with, and would stay on this kind once it is decided.
+	var p readmodel.DraftItem
+	ok = false
+	if es, at := t.agent.current(pm); at >= 0 {
+		for _, x := range es[at].props {
+			if isPlan(x) == (it.Kind == kindPlan) {
+				p, ok = x, true
+				break
+			}
+		}
 	}
-	pm.propPick[it.Thread] = "reply"
-	if it.Kind == kindPlan {
-		pm.propPick[it.Thread] = kindPlan
-	}
-	p, _, ok := t.agent.picked(pm)
-	if !ok || p.Thread != it.Thread || p.Body != it.Body || isPlan(p) != (it.Kind == kindPlan) {
+	if !ok || p.Thread != it.Thread || p.Body != it.Body {
 		// Not read so on the preview's screen yet (or gone since), or rewritten since the
 		// row was read: what the row shows is what is acted on, never another text.
 		c.setStatus(tDashResReading.In(c.lang))
