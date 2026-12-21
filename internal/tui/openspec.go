@@ -197,12 +197,8 @@ func (*openspecTab) title(m *Model) string {
 	return tSpecTitleBare.In(m.lang)
 }
 
-func (*openspecTab) keys(m *Model) string {
-	if m.width < navWide {
-		return tSpecKeysShort.In(m.lang)
-	}
-	return tSpecKeys.In(m.lang)
-}
+// keys: design-screens.md 2.5 (a narrow screen drops them from the right).
+func (*openspecTab) keys(m *Model) string { return tSpecKeys.In(m.lang) }
 
 func (*openspecTab) help(m *Model) []string { return []string{tSpecHelp.In(m.lang)} }
 

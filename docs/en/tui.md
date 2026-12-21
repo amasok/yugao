@@ -232,6 +232,7 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 
 - The last line of the screen shows the keys used most where you are (a line of the diff, a range, a thread's frame, the file tree, a row of a list, …) and in the state you are in: one line, at most six. The last one is `? all keys`: `?` opens the key list.
 - A key that would do nothing or only be refused is not shown (`R` with no last review, `a` with no proposal, …). Neither are the moves that mean the same everywhere (`j`/`k`, `gg`/`G`, `ctrl+d`/`ctrl+u`, `1`-`5`, `H`/`L`, …), `q` to go back, `ctrl+r`, `y`/`Y` and `A`. All of them are in the key list (`?`).
+- On the dashboard it follows the selected row (`@ ask` only on a row that can be asked about; on 4 approvals `a`, `e`, `x` on a result, `c` and `}`/`{` on a request, `enter open the group` on a group). On the overview it follows the change's state (open, with a PR, not sent, closed, someone else's PR).
 - When the width is short, the items left of `? all keys` are dropped one by one from the right (`? all keys` stays to the last).
 - The key list (`?`) shows the section "This screen" first, then "Anywhere" and "Vim keys". The keys the line leaves out are all in "This screen".
 - Where `?` is typed as a letter (an entry, the filter being typed, the `@` screen, the references, a name being typed on the screen to approve, …), `? all keys` is not shown and the keys that work there fit in six.

@@ -40,9 +40,12 @@ var (
 	tReposNone = i18n.New(" 絞り込みに合うリポジトリはありません (esc で戻す)", " No repository matches the filter (esc to clear)")
 
 	// The keys and the help of screen 1 (design.md 2.1).
-	tReposKeys = i18n.New(
-		"enter 開く  / 名前で絞る  a 登録  x 外す  p・P PR 予定の場所  W Web の鍵  g GitHub  esc ダッシュボード  ? ヘルプ  q 終わる",
-		"enter open  / filter by name  a register  x unregister  p/P planned place  W web keys  g GitHub  esc dashboard  ? help  q quit")
+	// The items of its keys' line (openspec key-hints design-screens.md 2.2).
+	tReposKeyFilter = i18n.New("/ 名前で絞る", "/ filter")
+	tReposKeyAdd    = i18n.New("a 登録", "a register")
+	tReposKeyDrop   = i18n.New("x 外す", "x unregister")
+	tReposKeyPlace  = i18n.New("p PR 予定の場所", "p planned place")
+	tKeyClearIt     = i18n.New("esc 消す", "esc clear")
 	tReposHelpTitle = i18n.New("yugao ─ キー (リポジトリの管理)", "yugao ─ keys (repositories)")
 	tReposHelp1     = i18n.New(" リポジトリの管理", " Repositories")
 	tReposHelp2     = i18n.New("             enter そのリポジトリの画面を開く (データなし・手元にない・版が違うときは、先に確かめる。畳んだ行では、畳んだリポジトリを出す)",

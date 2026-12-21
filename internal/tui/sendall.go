@@ -337,32 +337,20 @@ func (ss *sendAllView) keys(m *Model) string {
 	if ss.showDiff {
 		return tSendKeysDiff.In(l)
 	}
-	y := tSendKeysY.In(l)
+	// design-screens.md 2.6: + all, - none, a reviewer, enter its line, m, ctrl+d/u, x
+	// resolve too, d unreviewed and tab (narrow) are in ?.
+	items := []i18n.Text{tSendKeysY}
 	if ss.pending() {
-		y = tSendKeysYStack.In(l)
+		items[0] = tSendKeysYStack
 	}
-	s := y + tSendKeysWay.In(l)
-	if ss.rev != nil && !ss.pending() {
-		s += tSendKeysKind.In(l)
+	items = append(items, tSendKeysPick, tSendKeysWay)
+	switch {
+	case ss.rev != nil && !ss.pending():
+		items = append(items, tSendKeysKind)
+	case ss.resp != nil:
+		items = append(items, tKeyEditIt)
 	}
-	s += tSendKeysPick.In(l)
-	if ss.rev != nil && len(ss.rev.Replies) > 0 {
-		s += tRespKeysResolve.In(l)
-	}
-	if ss.resp != nil {
-		s += tSendKeysAddRev.In(l)
-		if ss.resp.Unreviewed > 0 {
-			s += tPubKeysUnrev.In(l)
-		}
-	}
-	tab := ""
-	if max(m.width, 20) < navWide {
-		tab = "  " + tSendTabList.In(m.lang)
-		if ss.text {
-			tab = "  " + tSendTabText.In(m.lang)
-		}
-	}
-	return s + tab + tSendKeysEnd.In(l)
+	return hintJoin(l, append(items, tKeyCancel)...)
 }
 
 func (*sendAllView) help(m *Model) []string { return helpOf(m, tSendAllHelp) }

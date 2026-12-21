@@ -426,11 +426,11 @@ func (c *CrossModel) panelRoom(keys string) int { return panelRoom(max(c.width, 
 func (c *CrossModel) viewKeys() string {
 	switch {
 	case c.filtering:
-		return tListFilterKeys.In(c.lang)
+		return hintJoin(c.lang, tKeySet, tKeyClearIt)
 	case !c.regOK || len(c.reg.Repos) == 0:
 		return tCrossKeysEmpty.In(c.lang)
 	}
-	return tReposKeys.In(c.lang)
+	return hintJoin(c.lang, tKeyOpenLarge, tReposKeyFilter, tReposKeyAdd, tReposKeyDrop, tReposKeyPlace)
 }
 
 // room is how many lines of body fit with keys.

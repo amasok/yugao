@@ -31,8 +31,6 @@ var (
 	tSendResolveText  = i18n.New("GitHub でこのスレッドを解決にします (文はありません)", "The thread is resolved on GitHub (no text)")
 	tSendReviewerText = i18n.New("GitHub でこの人にレビューを頼みます", "This one is asked to review on GitHub")
 	tSendPlace        = i18n.New("指している行 (head %s)", "the lines it is on (head %s)")
-	tSendTabList      = i18n.New("tab 全文へ", "tab the text")
-	tSendTabText      = i18n.New("tab 一覧へ", "tab the list")
 	tSendNoDiff       = i18n.New("差分の行がない項目です (行のコメントとスレッドへの返事の行で enter)", "this has no line of the diff (enter on a line comment or a reply)")
 	tSendAllIn        = i18n.New("入れました (agent の提案は space で 1 つずつ)", "put in (an agent's proposal one at a time with space)")
 	tSendAllOut       = i18n.New("すべて外しました (承認するまで何も書きません)", "all left out (nothing is written until you approve)")

@@ -65,6 +65,10 @@ type hintCase struct {
 	has []i18n.Text
 }
 
+// notKeyHeads are the heads of items that are no key ("文字 絞り込む": type to filter), in
+// English.
+var notKeyHeads = map[string]string{"文字": "type"}
+
 // onRow puts the diff's cursor on the first row ok takes.
 func onRow(t *testing.T, m *Model, ok func(r row) bool) {
 	t.Helper()
@@ -259,7 +263,7 @@ func hintCases() []hintCase {
 // on it is in the screen's part of the key list (?).
 func TestKeyHintsTable(t *testing.T) {
 	t.Parallel()
-	for _, tc := range hintCases() {
+	for _, tc := range append(hintCases(), hintCases2()...) {
 		for _, sz := range [][2]int{{80, 24}, {100, 30}} {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 				label := fmt.Sprintf("%s %dx%d %v", tc.name, sz[0], sz[1], l)
@@ -288,15 +292,23 @@ func TestKeyHintsTable(t *testing.T) {
 					t.Errorf("%s: the frame's last line %q, not %q", label, got, line)
 				}
 				keys := hintKeys(line)
-				if len(keys) > hintMax || !slices.Equal(keys, tc.keys) {
-					t.Errorf("%s: keys %q, want %q (%q)", label, keys, tc.keys, line)
+				want := slices.Clone(tc.keys)
+				for i, k := range want {
+					if en, ok := notKeyHeads[k]; ok && l == i18n.En {
+						want[i] = en
+					}
+				}
+				if len(keys) > hintMax || !slices.Equal(keys, want) {
+					t.Errorf("%s: keys %q, want %q (%q)", label, keys, want, line)
 				}
 				for _, h := range tc.has {
 					if !strings.Contains(line, h.In(l)) {
 						t.Errorf("%s: no %q in %q", label, h.In(l), line)
 					}
 				}
-				if l != i18n.Ja {
+				// Where ? does not open the key list (K7: typing, a name, @), the line has
+				// every key there is: none is left to the list.
+				if l != i18n.Ja || !m.helpReachable() {
 					continue
 				}
 				for _, k := range keys {

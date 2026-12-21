@@ -46,8 +46,12 @@ var (
 	tAskNote  = i18n.New("一言 (なくてもよい、2 KiB まで)", "a note (may be empty, up to 2 KiB)")
 	tAskWhere = i18n.New("結果は 4 承認待ちと agent のタブに出ます。agent は GitHub に送れません。",
 		"the result shows in 4 approvals and on the agent tab: the agent cannot send to GitHub.")
-	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
-		"tab field  j/k move  r/f/v/a what to ask  space put in/out  %s ask  esc cancel")
+	// The keys of one's own PR and of another's (openspec key-hints design-screens.md 2.9):
+	// the kinds that work on the change only.
+	tAskKeys = i18n.New("tab 欄  r/f/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  r/f/a what to ask  space put in/out  %s ask  esc cancel")
+	tAskKeysTheirs = i18n.New("tab 欄  v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  v/a what to ask  space put in/out  %s ask  esc cancel")
 	tAskKeysOne = i18n.New("tab 欄  a 何を頼むか  %s 頼む  esc やめる", "tab field  a what to ask  %s ask  esc cancel")
 	// A request in one line (a, #243; openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5.2).
 	tAskHeadNoPR  = i18n.New("agent に頼む ・ PR の前 (%s)", "ask the agent: before the PR (%s)")
@@ -70,7 +74,6 @@ var (
 	tAskBoxReview = i18n.New("│ @v PR 全体のレビュー ・ 一言を添えて", "│ @v review the whole PR, with a note")
 	tAskBoxLast   = i18n.New("│ 前回 %s %s → %s", "│ last %s %s → %s")
 	tAskBoxStale  = i18n.New("│ 止まっているかもしれません (4 承認待ちの c で取り消す)", "│ maybe stuck (c on 4 approvals cancels it)")
-	tAskKey       = i18n.New("@ agent に頼む", "@ ask the agent")
 
 	tReqKindReply  = i18n.New("返信案", "replies")
 	tReqKindFix    = i18n.New("修正", "fix")
@@ -299,6 +302,9 @@ func (*askView) title(m *Model) string { return tAskTitle.In(m.lang) }
 func (*askView) keys(m *Model) string {
 	if m.ov != nil && askNoPR(m.ov) {
 		return tAskKeysOne.F(m.lang, m.inKeys.shown(settings.InputSave))
+	}
+	if m.ov != nil && isTheirs(m.ov.BoardItem) {
+		return tAskKeysTheirs.F(m.lang, m.inKeys.shown(settings.InputSave))
 	}
 	return tAskKeys.F(m.lang, m.inKeys.shown(settings.InputSave))
 }

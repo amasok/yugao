@@ -17,7 +17,7 @@ func TestAttackMergeScreenChangesRequested(t *testing.T) {
 	r, h, _ := mergeableOnScreen(t, func(d *fakegithub.ReviewData) { d.ReviewDecision = "CHANGES_REQUESTED" })
 	r.key("M")
 	r.waitFor("変更の依頼が残っています")
-	if strings.Contains(r.screen(), "y 承認して merge する") {
+	if strings.Contains(r.screen(), "y 承認して merge") {
 		t.Error("the screen opened")
 	}
 	if ms := h.Merges(); len(ms) != 0 {
@@ -32,7 +32,7 @@ func TestAttackMergeScreenNotGivenPending(t *testing.T) {
 	r, _, _ := mergeableOnScreen(t, func(d *fakegithub.ReviewData) { d.NoMergeState, d.ChecksState = true, "PENDING" })
 	r.key("M")
 	r.waitFor("CI が成功していません")
-	if strings.Contains(r.screen(), "y 承認して merge する") {
+	if strings.Contains(r.screen(), "y 承認して merge") {
 		t.Error("the screen opened")
 	}
 }

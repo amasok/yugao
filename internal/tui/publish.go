@@ -296,15 +296,11 @@ func (ps *pubView) keys(m *Model) string {
 	if ps.showDiff {
 		return tPubKeysDiff.In(l)
 	}
-	s := tPubKeysY.In(l)
-	if ps.pv.TaskLink != "" {
-		s += "  t Asana"
-	}
-	s += tPubKeysRevAdd.In(l)
+	// t Asana, + add, m drawn/raw are in ? (design-screens.md 2.6).
 	if ps.pv.Unreviewed > 0 {
-		s += tPubKeysUnrev.In(l)
+		return tPubKeysUnrev.In(l)
 	}
-	return s + tPubKeysEnd.In(l)
+	return tPubKeys.In(l)
 }
 
 func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }

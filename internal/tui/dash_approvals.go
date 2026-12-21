@@ -25,12 +25,25 @@ var (
 	tDashSec4     = i18n.New("承認待ち", "approvals")
 	tDashByAsked  = i18n.New("頼んだことが上", "requests first")
 	tDashReqNoRow = i18n.New("この頼みごとの変更が見つかりません (読み直してください)", "the request's change is not found (read again)")
-	tDashKeys4    = i18n.New("j/k 選ぶ  }/{ 次・前の頼んだこと  a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  S 送る前の確認  c 取り消す  ? キー",
-		"j/k pick  }/{ next/previous request  a accept  e edit  x throw away  enter its place in the PR  S confirm to send  c cancel  ? keys")
-	// tDashKeys4Group is section 4's line of keys on a group's band or item.
-	tDashKeys4Group = i18n.New("j/k 選ぶ  enter 組を開く  S 件の送る前の確認  ? キー", "j/k pick  enter open the group  S the item's confirmation  ? keys")
-	tDashHelpSec4   = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)、}/{ 次・前の頼んだこと、S 送る前の確認、c 取り消す。下に approval list の承認待ち",
-		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR), }/{ next/previous request, S confirm to send, c cancel; below, the approvals waiting as in approval list")
+	// The items of the dashboard's keys' line (openspec key-hints design-screens.md 2.1).
+	tDashKeyAsk       = i18n.New("@ 頼む", "@ ask")
+	tDashKeyPreview   = i18n.New("p プレビュー", "p preview")
+	tDashKeyHide      = i18n.New("p 隠す", "p hide")
+	tDashKeyRepos     = i18n.New("R リポジトリ", "R repositories")
+	tDashKeyGitHub    = i18n.New("g GitHub", "g GitHub")
+	tDashKeyTabs      = i18n.New("gt/gT タブ", "gt/gT tab")
+	tDashKeyProposals = i18n.New("]p/[p 提案", "]p/[p proposal")
+	tDashKeyPlace     = i18n.New("enter その場所へ", "enter its place")
+	tDashKeySend      = i18n.New("S 送る前の確認", "S confirm to send")
+	tDashKeyCancelReq = i18n.New("c 取り消す", "c cancel")
+	tDashKeyRequests  = i18n.New("}/{ 頼んだこと", "}/{ request")
+	tDashKeyGroup     = i18n.New("enter 組を開く", "enter open the group")
+	tDashKeyItem      = i18n.New("S 件の確認", "S the item's")
+	tKeySet           = i18n.New("enter 決める", "enter set")
+	tDashHelpSec4     = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)。下に approval list の承認待ち",
+		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting as in approval list")
+	tDashHelpSec4Keys = i18n.New("               a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  }/{ 次・前の頼んだこと  S 送る前の確認  c 頼みごとを取り消す",
+		"               a accept  e edit  x throw away  enter its place in the PR  }/{ next/previous request  S confirm to send  c cancel the request")
 	tDashHelpSec4Group = i18n.New("               組の帯と件 (◆ 組: agent がまとめて承認を頼んだもの。enter 組の画面、件の S 送る前の確認。a・e・x は効かない)",
 		"               the groups' bands and items (◆ group: what an agent asked to approve together; enter the group's screen, S on an item its confirmation; a, e and x do nothing there)")
 	tDashReqWaiting = i18n.New("受け入れ待ち %d", "%d waiting")
@@ -60,15 +73,90 @@ type dashCanceledMsg struct {
 	err error
 }
 
-// dashKeys is the dashboard's line of keys (section 4 has its own).
+// dashKeys is the dashboard's line of keys (openspec key-hints design-screens.md 2.1), by
+// the section, the row and the preview.
 func (c *CrossModel) dashKeys() string {
-	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
-		if rows := c.dashRows(); len(rows) > 0 && rows[c.dash.cursor(rows)].IsGroup() {
-			return tDashKeys4Group.In(c.lang)
-		}
-		return tDashKeys4.In(c.lang)
+	d := c.dash
+	if d == nil {
+		return ""
 	}
-	return tDashKeys.In(c.lang)
+	if d.typing {
+		return hintJoin(c.lang, tKeySet, tKeyCancel)
+	}
+	rows := c.dashRows()
+	if len(rows) == 0 {
+		return hintJoin(c.lang, tDashKeyRepos, tDashKeyGitHub)
+	}
+	r := rows[d.cursor(rows)]
+	if d.sec == readmodel.DashApprovals {
+		return hintJoin(c.lang, c.dashKeys4(r)...)
+	}
+	filter := tKeyFilter
+	if !d.filters[d.sec].empty() {
+		filter = tKeyUnfilter
+	}
+	ask := func(items []i18n.Text) []i18n.Text {
+		if _, _, ok := c.dashAskRow(r); ok {
+			return append(items, tDashKeyAsk)
+		}
+		return items
+	}
+	if !c.dashPreviewOn() || max(c.width, 20) < 60 {
+		return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyPreview, filter, tDashKeyRepos)...)
+	}
+	if c.peekWaiting(r) {
+		return hintJoin(c.lang, tKeyAccept, tKeyEditIt, tKeyDropProposal, tDashKeyProposals, tKeyOpenLarge)
+	}
+	return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyTabs, tDashKeyHide, filter)...)
+}
+
+// dashKeys4 are the items of section 4's line on row r: a request, its result, a group's
+// band or item, an approval waiting. S is there only where it opens the confirmation.
+func (c *CrossModel) dashKeys4(r readmodel.DashRow) []i18n.Text {
+	var items []i18n.Text
+	send := c.dashCanSend(r)
+	switch {
+	case r.Kind == readmodel.DashGroup || r.Kind == readmodel.DashGroupItem:
+		items = append(items, tDashKeyGroup)
+		if send {
+			items = append(items, tDashKeyItem)
+		}
+		return items
+	case r.Kind == readmodel.DashResult:
+		if it := r.Result; it != nil && (it.Kind == "fix" ||
+			(it.State != "discarded" && it.State != "accepted" && it.State != "edited")) {
+			items = append(items, tKeyAccept, tKeyEditIt, tKeyDiscard)
+		}
+	case r.Kind == readmodel.DashRequest:
+		if q := r.Request; q != nil && q.Open() && !c.dash.canceled[q.ID] {
+			items = append(items, tDashKeyCancelReq)
+		}
+		items = append(items, tDashKeyRequests)
+	}
+	items = append(items, tDashKeyPlace)
+	if send {
+		items = append(items, tDashKeySend)
+	}
+	return items
+}
+
+// peekWaiting reports whether the preview shows row r's agent tab with its proposal picked
+// waiting: a, e and x act on it (peekKey).
+func (c *CrossModel) peekWaiting(r readmodel.DashRow) bool {
+	pr, ok := c.peekRow()
+	if !ok || pr.ID() != r.ID() || c.dashTabFor(r) != tabAgent {
+		return false
+	}
+	pm := c.peekShown(r)
+	if pm == nil || !pm.convHere() {
+		return false
+	}
+	t, ok := pm.stack[len(pm.stack)-1].(*tabsView)
+	if !ok {
+		return false
+	}
+	p, _, ok := t.agent.picked(pm)
+	return ok && p.Proposal == "waiting"
 }
 
 // dashTabFor is the preview's tab of row r: a request's row shows its change's agent tab.
@@ -167,26 +255,34 @@ func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
 	return append(out, " "+cut(tAskBoxAsk.In(l), w-1), "")
 }
 
-// dashAsk is @ on row r: its change opened with the screen of asking the agent on top.
-func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
+// dashAskRow is the row whose change @ on row r opens (a request's: its change's row),
+// or why @ is refused there (ok false). dashAsk and the keys' line (dashKeys) both ask it.
+func (c *CrossModel) dashAskRow(r readmodel.DashRow) (under readmodel.DashRow, why i18n.Text, ok bool) {
 	switch {
 	case r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult:
-		under, ok := c.dashRowOf(r)
-		if !ok {
-			c.setStatus(tDashReqNoRow.In(c.lang))
-			return nil
+		o, found := c.dashRowOf(r)
+		if !found {
+			return r, tDashReqNoRow, false
 		}
-		r = under
+		return o, why, true
 	// A change before its pull request (yours, or one waiting to be published) takes a
 	// request in one line (design-ask.md 5.2); a planned branch has no change.
 	case r.Kind == readmodel.DashPlanned || r.Kind == readmodel.DashGroup || r.Closed ||
 		(r.Number <= 0 && !r.Imported()) ||
 		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashLocal &&
 			r.Section != readmodel.DashApprovals):
-		c.setStatus(tDashAskNotHere.In(c.lang))
-		return nil
+		return r, tDashAskNotHere, false
 	case !r.Imported():
-		c.setStatus(tDashAskNotIn.In(c.lang))
+		return r, tDashAskNotIn, false
+	}
+	return r, why, true
+}
+
+// dashAsk is @ on row r: its change opened with the screen of asking the agent on top.
+func (c *CrossModel) dashAsk(r readmodel.DashRow) tea.Cmd {
+	r, why, ok := c.dashAskRow(r)
+	if !ok {
+		c.setStatus(why.In(c.lang))
 		return nil
 	}
 	sel := c.dash.sel[c.dash.sec]

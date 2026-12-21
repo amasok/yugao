@@ -92,8 +92,6 @@ var (
 	tDashMany    = i18n.New("多数", "many")
 	tDashOthers  = i18n.New("ほか%d", "others %d")
 	tDashPlanned = i18n.New("PR 予定", "planned")
-	tDashKeys    = i18n.New("j/k 動く  1-4・h/l セクション  ]u/]r 新しい返事・未返信の PR  f 絞る  / 文字で  F 外す  s 並び  p プレビュー  gt/gT タブ  enter 開く  @ 頼む  R リポジトリの管理  g GitHub  ? キー  q 終わる",
-		"j/k move  1-4/h/l section  ]u/]r new reply/unreplied PR  f filter  / type  F off  s order  p preview  gt/gT tab  enter open  @ ask  R repositories  g GitHub  ? keys  q quit")
 	tDashTitleOf = i18n.New("yugao ─ ダッシュボード (%s だけ)", "yugao ─ dashboard (%s only)")
 	// tDashTitleLane is the heading of a TUI of a lane (#221).
 	tDashTitleLane = i18n.New("%s ・ レーン %s", "%s, lane %s")
@@ -117,8 +115,8 @@ var (
 	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
 	tDashHelpLane = i18n.New("             lane:<レーン>・lane:- (4 承認待ちだけ。レーンは確かめていない目印。頼んだことの行は絞らない)",
 		"             lane:<lane>, lane:- (section 4 only; a lane is a mark not checked; the requests' rows are not narrowed)")
-	tDashHelpTabs = i18n.New("             gt・gT プレビューのタブを替える (enter はそのタブで開く)",
-		"             gt/gT change the preview's tab (enter opens on it)")
+	tDashHelpTabs = i18n.New("             gt・gT プレビューのタブを替える (enter はそのタブで開く)  a・e・x・]p/[p プレビューの agent タブの提案を受け入れる・直す・捨てる・次・前",
+		"             gt/gT change the preview's tab (enter opens on it)  a/e/x/]p/[p accept, edit, drop, next, previous proposal on the preview's agent tab")
 	tDashHelp4 = i18n.New(" 並べ直すのは、開いたとき・セクションを替えたとき・s・ctrl+r だけです。数は store だけから作ります。",
 		" Rows are sorted only on opening, on changing the section, on s and on ctrl+r. The counts are the stores' only.")
 	tDashNoNew       = i18n.New("新しい返事のある PR はほかにありません", "no other PR has a new reply")
@@ -910,6 +908,10 @@ func dashLocal(r readmodel.DashRow) string {
 // renderDashHelp is the dashboard's keys.
 func (c *CrossModel) renderDashHelp() string {
 	help := helpSections(c.lang, texts(c.lang, tCrossHelpAnywhere), texts(c.lang, tDashHelpVim, tDashHelpVim2),
-		texts(c.lang, tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs, tDashHelpSec4, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6))
+		texts(c.lang, dashHelpTexts...))
 	return c.frame(tDashHelpTitle.In(c.lang), help, tDashHelpBack.In(c.lang))
 }
+
+// dashHelpTexts are the dashboard's own part of its key list.
+var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs,
+	tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}

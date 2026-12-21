@@ -902,7 +902,13 @@ func (c *CrossModel) localMark(r readmodel.OwnerRepo) string {
 func (c *CrossModel) renderGh() string {
 	g := c.ghReg
 	w := max(c.width, 20)
-	header := spread(tGhTabs.In(c.lang), tGhChosen.F(c.lang, len(g.chosen)), w-1)
+	tabs, chosen := tGhTabs.In(c.lang), tGhChosen.F(c.lang, len(g.chosen))
+	if more := tabs + "   " + tGhTabsKeys.In(c.lang); g.list && !g.filtering && cellWidth(more)+2+cellWidth(chosen) <= w-1 {
+		// The keys the line below leaves out (design-screens.md 2.10), where they fit
+		// with the count.
+		tabs = more
+	}
+	header := spread(tabs, chosen, w-1)
 	keys := c.ghKeys()
 	// The owner, the filter and the repositories in a panel (#209).
 	return c.frame(header, c.inPanel("", keys, c.ghLines), keys)

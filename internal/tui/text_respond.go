@@ -86,7 +86,7 @@ var (
 	tGhNoCandidates   = i18n.New("始められる PR がありません (あなたが作った、このリポジトリのブランチの、まだ結んでいない開いた PR)", "no pull request to start from (an open one you made, of this repository's branch, not linked yet)")
 	tGhStartAsk       = i18n.New("PR #%d「%s」(%s → %s) のレビューを始めて取り込みます (y/N)", "start the review of PR #%d \"%s\" (%s → %s) and pull it in? (y/N)")
 	tGhStarted        = i18n.New("PR #%d から始めました", "started from PR #%d")
-	tGhPickKeys       = i18n.New("j/k 選ぶ  enter 始める  esc やめる", "j/k choose  enter start  esc cancel")
+	tGhPickKeys       = i18n.New("enter 始める  esc やめる", "enter start  esc cancel")
 	tGhPickTitle      = i18n.New("始める PR を選んでください", "choose the pull request to start from")
 	tGhPickFrame      = i18n.New("PR から始める", "start from a pull request")
 	tGhListUnverified = i18n.New("  結び付きを確かめられません (B)", "  the link cannot be checked (B)")
@@ -139,7 +139,6 @@ var (
 	tRespNoDiff        = i18n.New("   (差分はありません)", "   (no diff)")
 	// The items of the keys' line (openspec key-hints design-screens.md 1.6).
 	tRespKeysPick      = i18n.New("a 送るに入れる", "a to send")
-	tRespKeysResolve   = i18n.New("  x 解決も", "  x resolve too")
 	tRespKeyResolve    = i18n.New("x 解決も", "x resolve too")
 	tRespKeyWrite      = i18n.New("e 書く", "e write")
 	tRespKeyHand       = i18n.New("s 渡す", "s hand over")
@@ -166,15 +165,14 @@ var (
 	tRespNoURL         = i18n.New("開ける GitHub の URL がありません", "no GitHub URL to open")
 
 	// The screen to send (sendall.go).
-	tSendRequested        = i18n.New("頼み済みです", "already requested")
-	tSendKeysDiff         = i18n.New("d 戻る  j/k スクロール  esc やめる", "d back  j/k scroll  esc cancel")
+	tSendRequested = i18n.New("頼み済みです", "already requested")
+	// The items of its keys' line (openspec key-hints design-screens.md 2.6).
+	tSendKeysDiff         = i18n.New("d 戻る  esc やめる", "d back  esc cancel")
 	tSendKeysY            = i18n.New("y 承認して送る", "y approve and send")
 	tSendKeysYStack       = i18n.New("y 承認して積む", "y approve and stack")
-	tSendKeysWay          = i18n.New("  p 送り方", "  p way")
-	tSendKeysKind         = i18n.New("  v 種類", "  v kind")
-	tSendKeysPick         = i18n.New("  space 入れる/外す  + 全部  - 全部外す", "  space in/out  + all  - none")
-	tSendKeysAddRev       = i18n.New("  a レビュアーを足す", "  a add a reviewer")
-	tSendKeysEnd          = i18n.New("  enter 差分のその行へ  e 直す  m 原文/整形  ctrl+d/u 全文  esc やめる", "  enter to its line  e edit  m raw/drawn  ctrl+d/u text  esc cancel")
+	tSendKeysWay          = i18n.New("p 送り方", "p way")
+	tSendKeysKind         = i18n.New("v 種類", "v kind")
+	tSendKeysPick         = i18n.New("space 入れる/外す", "space in/out")
 	tSendWay              = i18n.New("送り方", "way")
 	tSendWayPending       = i18n.New("◉ 下書きのレビューに積む (pending)   ○ すぐ送る   p で切り替え", "◉ stack on the pending review   ○ send now   p toggles")
 	tSendWayNow           = i18n.New("○ 下書きのレビューに積む (pending)   ◉ すぐ送る   p で切り替え", "○ stack on the pending review   ◉ send now   p toggles")

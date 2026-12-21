@@ -28,7 +28,7 @@ func TestListViewLines(t *testing.T) {
 	if len(ls) != 3 || !strings.Contains(ls[0], "▌") || !strings.Contains(ls[0], "feat/0") {
 		t.Errorf("lines = %q", ls)
 	}
-	if got := sv.keys(m); !strings.HasPrefix(got, "enter 開く") || !strings.HasSuffix(got, "q 終わる") {
+	if got := sv.keys(m); got != "enter 開く  / 絞り込み" {
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, sv, "A 相談"), "\n")

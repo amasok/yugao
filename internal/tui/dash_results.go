@@ -469,22 +469,13 @@ func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFr
 // dashSendFrom is dashSend; band ("" none) says on top of the confirmation screen that it
 // was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
 func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
-	under := r
-	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
-		var ok bool
-		if under, ok = c.dashRowOf(r); !ok {
-			c.setStatus(tDashReqNoRow.In(c.lang))
-			return nil
-		}
-	}
+	under, why, err := c.dashSendRow(r)
 	switch {
-	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
-		!under.Imported():
-		c.setStatus(tDashNoSend.In(c.lang))
+	case err != nil:
+		c.setErr(err)
 		return nil
-	case under.Turn == "agent":
-		// The agent's turn: not opened (a request does not change the turn).
-		c.setErr(app.ErrAgentTurnRespond)
+	case why != (i18n.Text{}):
+		c.setStatus(why.In(c.lang))
 		return nil
 	}
 	c.enterThen = func(m *Model) tea.Cmd {
@@ -502,6 +493,34 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 		c.enterThen = nil
 	}
 	return cmd
+}
+
+// dashSendRow is the row whose change S on row r opens with the confirmation to send, or
+// why it is refused: a status (why) or an error. dashSendFrom and the keys' line
+// (dashKeys) both ask it.
+func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, why i18n.Text, err error) {
+	under = r
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
+		var ok bool
+		if under, ok = c.dashRowOf(r); !ok {
+			return r, tDashReqNoRow, nil
+		}
+	}
+	switch {
+	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
+		!under.Imported():
+		return under, tDashNoSend, nil
+	case under.Turn == "agent":
+		// The agent's turn: not opened (a request does not change the turn).
+		return under, why, app.ErrAgentTurnRespond
+	}
+	return under, why, nil
+}
+
+// dashCanSend reports whether S on row r opens the confirmation to send (dashSendRow).
+func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
+	_, why, err := c.dashSendRow(r)
+	return err == nil && why == (i18n.Text{})
 }
 
 // dashApprovalBody is section 4's table, w cells wide: the line saying what it is, then

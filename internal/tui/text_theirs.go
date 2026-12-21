@@ -6,7 +6,7 @@ import "github.com/amasok/yugao/internal/i18n"
 var (
 	tTheirsReading   = i18n.New("GitHub からほかの人の PR を読んでいます…", "reading the others' pull requests on GitHub…")
 	tTheirsNone      = i18n.New("ほかの人の開いた PR はありません", "no open pull requests by others")
-	tTheirsKeys      = i18n.New("j/k 選ぶ  enter レビューを始める  esc やめる", "j/k choose  enter start the review  esc cancel")
+	tTheirsKeys      = i18n.New("enter レビューを始める  esc やめる", "enter start the review  esc cancel")
 	tTheirsPanel     = i18n.New("ほかの人の開いた PR (GitHub から読んだもの)", "the others' open pull requests (read on GitHub)")
 	tTheirsAskDirect = i18n.New("あなたに依頼", "asks you")
 	tTheirsAskTeam   = i18n.New("チームに依頼", "asks your team")

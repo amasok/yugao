@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -60,104 +61,87 @@ func (o *overviewView) clampSel(n int) {
 	}
 }
 
+// overviewKeys is the overview's keys' line (openspec key-hints design-screens.md 2.4): the
+// state's own keys first, then the diff and the comments. @ is in the overview's box (@a)
+// and in ?; A and q are in ? (K3).
 func (m *Model) overviewKeys() string {
-	// A and q are not on the keys' line (openspec key-hints K3): they are in ?.
-	keys := m.overviewKeysBody()
-	if m.ov == nil {
-		return keys
-	}
-	if askable(m.lang, m.ov) == "" && m.opt.Review != nil {
-		keys += "  " + tAskKey.In(m.lang)
-	}
-	return keys
+	return hintJoin(m.lang, m.overviewKeysBody()...)
 }
 
-// overviewKeysBody are the overview's keys, without @ (overviewKeys puts it at the end).
-func (m *Model) overviewKeysBody() string {
-	l := m.lang
+// overviewKeysBody are the items of the overview's keys' line, five at most (the sixth is
+// "? all keys"). C (a comment on the whole change) joins where it is written and there is
+// room (canWholeComment).
+func (m *Model) overviewKeysBody() []i18n.Text {
 	ov := m.ov
-	k := func(t i18n.Text) string { return "  " + t.In(l) }
-	retry := func(t i18n.Text) string { return k(t) + k(tKeyRetry) + k(tKeyDiscard) }
-	if ov != nil && ov.State == "published" {
-		// The state's own key first: the keys' line keeps the first six (key-hints K2).
-		s := ""
-		switch {
-		case m.prClosed():
-		case ov.Turn == "agent":
-			s += k(tKeyTakeBack)
-		default:
-			if m.opt.Publish != nil {
-				switch {
-				case m.stuck() && m.merging():
-					s += retry(tKeyReapproveM)
-				case m.stuck() && m.editing():
-					s += retry(tKeyReapproveE)
-				case m.stuck():
-					s += retry(tKeyReapproveS)
-				case !m.unfinishedOutbox():
-					s += k(tOvKeysSend)
-				}
-			}
-			s += k(tKeyHandShort)
+	diff := []i18n.Text{tKeyDiffOnly, tKeyCommentsOnly}
+	whole := func(items []i18n.Text) []i18n.Text {
+		if m.canWholeComment() && len(items) < hintMax-1 && !slices.Contains(items, tKeyWholeComment) {
+			return append(items, tKeyWholeComment)
 		}
-		s += k(tOvKeysPublished)
-		if m.paste[ov.ID] != "" {
-			s += k(tKeyCopyPaste)
-		}
-		s += k(tKeyDiffComments)
-		if m.canWholeComment() {
-			s += k(tKeyWholeComment)
-		}
-		if m.opt.FastForward != nil {
-			s += k(tKeyFastForward)
-		}
-		s += k(tKeyOpenPR)
-		if ov.GH != nil && ov.GH.LinkUnverified {
-			s += k(tKeyRelink)
-		}
-		if m.prClosed() || (ov.GH != nil && ov.GH.LinkUnverified) {
-			s += k(tKeyClose)
-		}
-		return s
+		return items
 	}
-	tail := k(tKeyClose) + k(tKeyScroll)
-	if ov == nil || ov.State != "open" {
-		return tKeyDiffComments.In(l) + k(tKeyScroll)
+	retry := func(t i18n.Text) []i18n.Text { return append([]i18n.Text{t, tKeyRetry, tKeyDiscard}, diff...) }
+	if ov == nil || (ov.State != "open" && ov.State != "published") {
+		return append(diff, tKeyRaw)
+	}
+	if ov.State == "published" {
+		unverified := ov.GH != nil && ov.GH.LinkUnverified
+		switch {
+		case m.prClosed() || unverified:
+			items := []i18n.Text{tKeyClose}
+			if unverified {
+				items = append(items, tKeyRelink)
+			}
+			return whole(append(append(items, diff...), tKeyOpenPR))
+		case ov.Turn == "agent":
+			return whole(append(append([]i18n.Text{tKeyTakeBack, tKeyOpenThread}, diff...), tKeyOpenPR))
+		}
+		if m.opt.Publish != nil && m.stuck() {
+			switch {
+			case m.merging():
+				return retry(tKeyReapproveM)
+			case m.editing():
+				return retry(tKeyReapproveE)
+			}
+			return retry(tKeyReapproveS)
+		}
+		var items []i18n.Text
+		if m.opt.Publish != nil && !m.unfinishedOutbox() {
+			items = append(items, tKeySendReplies)
+		}
+		items = append(append(items, tKeyOpenThread), diff...)
+		if m.paste[ov.ID] != "" {
+			items = append(items, tKeyCopyPaste)
+		} else {
+			items = append(items, tKeyHandShort)
+		}
+		return whole(items)
 	}
 	if isTheirs(ov.BoardItem) {
-		s := tKeyDiffComments.In(l) + k(tKeyWholeComment)
+		items := append(diff, tKeyWholeComment)
 		if ov.Turn == "agent" {
-			s += k(tKeyTakeBack)
+			items = append(items, tKeyTakeBack)
 		} else {
-			s += k(tKeyHand)
+			items = append(items, tKeyHandShort)
 		}
 		if m.opt.Sync != nil {
-			s += k(tKeySyncFetch)
+			items = append(items, tKeyNewPush)
 		}
-		return s + tail
-	}
-	link := ""
-	if m.opt.Sync != nil {
-		link = k(tKeyLinkPR)
+		return items
 	}
 	if ov.Turn == "agent" {
-		return tKeyDiffComments.In(l) + k(tKeyWholeComment) + k(tKeyTakeBack) + link + tail
+		return append(append([]i18n.Text{tKeyTakeBack}, diff...), tKeyWholeComment)
 	}
-	// The state's own key first: the keys' line keeps the first six (key-hints K2).
-	s := ""
+	var items []i18n.Text
 	if m.opt.Publish != nil {
 		switch {
 		case m.stuck():
-			s += retry(tKeyReapproveP)
+			return retry(tKeyReapproveP)
 		case len(ov.Outbox) == 0 || !m.unfinishedOutbox():
-			s += k(tKeyPublish)
+			items = append(items, tKeyPublish)
 		}
 	}
-	s += k(tKeyDiffComments) + k(tKeyWholeComment) + k(tKeyHand) + link
-	if ov.Drafts > 0 {
-		s += tOvKeysDrafts.F(l, ov.Drafts)
-	}
-	return s + tail
+	return append(append(items, diff...), tKeyHandShort, tKeyWholeComment)
 }
 
 // unfinishedOutbox reports whether the latest approval has an operation not finished.
