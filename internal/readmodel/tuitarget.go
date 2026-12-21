@@ -175,7 +175,7 @@ type TUIOpened struct {
 	Candidates int      `json:"candidates"`
 	TUI        *TUIInfo `json:"tui,omitempty"`
 	// Via is where it was opened when not the TUI: "web" for MCP's open_in_tui with
-	// web: true only (openspec/changes/mcp-tool-groups design-text.md 1.3). The CLI leaves
+	// web: true only (openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1.3). The CLI leaves
 	// it empty.
 	Via string `json:"via,omitempty"`
 }

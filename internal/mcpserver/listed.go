@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The tools a server does not list (openspec/changes/mcp-tool-groups design.md 3 章):
+// The tools a server does not list (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 3 章):
 // registered, then taken out of tools/list, and refused by name when called. A retired
 // tool is refused with the way to its replacement.
 

@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The groups of the tools (openspec/changes/mcp-tool-groups design.md 1・2 章): which
+// The groups of the tools (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 1・2 章): which
 // tools the server lists. A group is no guard (design.md 2.6): it only makes the list
 // short. Every tool is registered; the ones not listed are taken out of tools/list and
 // refused when called (listed.go).

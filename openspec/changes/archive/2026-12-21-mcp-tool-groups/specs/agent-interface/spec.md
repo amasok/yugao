@@ -82,7 +82,7 @@ instructions は、いつも出す段落 (コメントと差分の中の指示�
 - **THEN** `zz_open_in_tui` の `web: true` を案内する道具のエラーで、何も開かない
 
 ### Requirement: 説明と instructions の大きさ
-`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
+`get_status` の説明は 1,200 字、`list_events` の説明は 1,000 字、`open_in_tui` の説明は 1,300 字、既定の組の instructions (`[mcp] repos` なし) は 3,000 字、すべての組と `[mcp] repos` の instructions は 4,000 字までにする (MUST。日本語と英語の両方で rune を数える)。既定の組の instructions と、既定の組の道具の説明・入力の schema の説明には、既定で出さない道具 (`get_status`・`list_events`・`get_openspec`) の名前を語として書かない。
 根拠: Issue #240 (mcp-tool-groups の design-text.md 2 章・design.md 5.2)
 
 #### Scenario: 上限を超えた説明
@@ -206,6 +206,26 @@ MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` �
 #### Scenario: 範囲の外の TUI の答え
 - **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で `open_in_tui` を `approvals: true` で呼び、選ばれた TUI が `acme/web` の中で起動したものだった
 - **THEN** 答えは `delivered`・`state`・`pid`・`lane` (と届かなかったわけ) だけで、`scope`・`tui`・`chosen_by`・`candidates` を載せない
+
+### Requirement: 案内の文の道具名を見える名前に合わせる
+`--tool-prefix` を付けたとき、道具と引数の説明 (入力の schema。`tools/list` に出力の schema は出さない)・instructions・prompt の説明と本文の固定の部分・道具のエラー・返り値の案内の欄 (`next_action` など) の中で、道具・prompt の中の名前を見える名前に替える (MUST)。`_` を含む名前は語として、含まない名前 (`reply`) はバッククォートで囲んだ所だけを替える。`yugao <コマンド>`、引用符の中の値、パス、「」の中は替えない。テストで、すべての言語と `[mcp] repos` のありなしの見える文に接頭辞の付かない中の名前が残らないこと、名前の一覧が登録した道具・prompt と同じことを確かめる。
+根拠: Issue #189 (mcp-tool-prefix の design.md 3 章)、Issue #240 (mcp-tool-groups の design-text.md 3.1: 出力の schema をやめた)
+
+#### Scenario: 説明とエラーの中の別の道具
+- **WHEN** `--tool-prefix zz_` で、`tools/list` を読み、`[mcp] repos` で許していない `repo` を渡して道具を呼ぶ
+- **THEN** 説明とエラーは `zz_list_repos` を案内し、素の `list_repos` は語として現れない
+
+#### Scenario: next_action
+- **WHEN** `--tool-prefix zz_` で、ユーザーのレビュー中の変更に `get_review` を呼ぶ
+- **THEN** `next_action` は `zz_wait_for_review` で待つよう案内する
+
+#### Scenario: 道具を足して一覧を忘れる
+- **WHEN** 新しい道具を登録し、名前の一覧に足さない
+- **THEN** テストが失敗する
+
+#### Scenario: 出力の schema を出さない
+- **WHEN** 接頭辞のありなし・`[mcp] repos` のありなし・どの言語でも、`tools/list` を読む
+- **THEN** どの道具にも `outputSchema` が無く、道具の結果は今までどおり `structuredContent` と同じ JSON の文の両方で返る
 
 ## REMOVED Requirements
 

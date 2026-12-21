@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/mcpserver"
 )
 
-// `yugao mcp --tools` and [mcp] tools (openspec/changes/mcp-tool-groups design.md 2 章).
+// `yugao mcp --tools` and [mcp] tools (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2 章).
 
 // mcpToolsRepo is mcpRepo with config as config.toml ("" none).
 func mcpToolsRepo(t *testing.T, config string) string {

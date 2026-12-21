@@ -177,10 +177,8 @@ func TestNamesAndKeysAreTheSameInBothLanguages(t *testing.T) {
 			if !slices.Equal(kj, ke) {
 				t.Errorf("%s: %v / %v", ja.tools[i].Name, kj, ke)
 			}
-			oj, _ := json.Marshal(ja.tools[i].OutputSchema)
-			oe, _ := json.Marshal(en.tools[i].OutputSchema)
-			if string(oj) != string(oe) {
-				t.Errorf("%s: the output schemas differ", ja.tools[i].Name)
+			if ja.tools[i].OutputSchema != nil || en.tools[i].OutputSchema != nil {
+				t.Errorf("%s: an output schema", ja.tools[i].Name)
 			}
 		}
 		if len(ja.prompts) != len(en.prompts) {

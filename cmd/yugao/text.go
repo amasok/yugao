@@ -7,7 +7,7 @@ import "github.com/amasok/yugao/internal/i18n"
 // (text_test.go).
 var (
 	// tMCPToolsNoConfig is the line when yugao mcp starts with the default groups because
-	// config.toml could not be read (openspec/changes/mcp-tool-groups design.md 2.5): the
+	// config.toml could not be read (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2.5): the
 	// reason.
 	tMCPToolsNoConfig = i18n.New("yugao mcp: config.toml を読めないので、既定の組で起動します: %s",
 		"yugao mcp: config.toml could not be read; starting with the default groups: %s")

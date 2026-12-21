@@ -64,7 +64,7 @@ var parity = []parityRow{
 	{useCase: "set or clear a change's references (key=value, #216)", cli: "review refs", mcp: "set_change_refs",
 		tui: "R (overview: the references' band)"},
 	{useCase: "open an approval's screen in the browser", cli: "web open",
-		why: "MCP: open_in_tui with web: true (the tui open row; openspec/changes/mcp-tool-groups design-text.md 1 章); TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
+		why: "MCP: open_in_tui with web: true (the tui open row; openspec/changes/archive/2026-12-21-mcp-tool-groups design-text.md 1 章); TUI: it shows the confirmation screens itself (P / S / M / E); the browser's screen is the cross-repo yugao web's (openspec/changes/archive/2026-12-15-web-anywhere design-open.md)"},
 	{useCase: "list the openspec changes the review names", cli: "openspec list", tui: "4 (review screen: openspec tab)",
 		why: "MCP: get_openspec without name is the list (the row below)"},
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
@@ -140,7 +140,7 @@ type reposOn struct{ mcpserver.RepoBook }
 func (reposOn) Enabled() bool { return true }
 
 // mcpTools are the names of the tools the MCP server lists, [mcp] repos not empty, with
-// --tools all: the table's MCP column is what all lists (openspec/changes/mcp-tool-groups
+// --tools all: the table's MCP column is what all lists (openspec/changes/archive/2026-12-21-mcp-tool-groups
 // design.md 6 章; the default lists fewer, and every tool can be listed by the settings).
 func mcpTools(t *testing.T) []string {
 	t.Helper()

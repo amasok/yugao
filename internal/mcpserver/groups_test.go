@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The groups of the tools (openspec/changes/mcp-tool-groups design.md 1・2 章, 9 章の 1・2・3・6).
+// The groups of the tools (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 1・2 章, 9 章の 1・2・3・6).
 
 // Every tool registered is in exactly one group, and the groups have no other name; no
 // group's name is a tool's; the default is the groups the design names.

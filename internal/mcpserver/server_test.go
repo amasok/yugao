@@ -189,8 +189,9 @@ func TestToolList(t *testing.T) {
 		} else if a == nil || a.ReadOnlyHint != readOnly[tool.Name] || a.OpenWorldHint == nil || *a.OpenWorldHint {
 			t.Errorf("%s: annotations %+v", tool.Name, a)
 		}
-		if tool.OutputSchema == nil {
-			t.Errorf("%s: no output schema", tool.Name)
+		// No output schema (mcp-tool-groups design-text.md 3.1).
+		if tool.OutputSchema != nil {
+			t.Errorf("%s: an output schema", tool.Name)
 		}
 		in, _ := json.Marshal(tool.InputSchema)
 		for _, w := range []string{"author", "actor", "by\""} {

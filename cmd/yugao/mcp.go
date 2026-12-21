@@ -51,7 +51,7 @@ func mcpCommand(e env.Env) *cobra.Command {
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// The prefix and the tools are checked before anything is opened
 			// (openspec/changes/archive/2026-12-15-mcp-tool-prefix design.md 1 章,
-			// openspec/changes/mcp-tool-groups design.md 2.4).
+			// openspec/changes/archive/2026-12-21-mcp-tool-groups design.md 2.4).
 			prefix, err := mcpserver.ParseToolPrefix(toolPrefix)
 			if err != nil {
 				return err
@@ -79,7 +79,7 @@ func mcpCommand(e env.Env) *cobra.Command {
 	return cli.MarkLane(cmd, cli.LaneEnv)
 }
 
-// mcpToolSet is the tools `yugao mcp` lists (openspec/changes/mcp-tool-groups design.md
+// mcpToolSet is the tools `yugao mcp` lists (openspec/changes/archive/2026-12-21-mcp-tool-groups design.md
 // 2.2): --tools when it is given (the settings are then not read), else [mcp] tools of
 // config.toml when the key is there, else the default groups. config.toml not read is
 // the default, with a line on standard error (D12).
