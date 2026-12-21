@@ -174,6 +174,7 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   done
 ```
 
+- 変更にレーンがあれば、行に `lane` (読んだ時の変更のレーン) が出ます。hub はこれでそのレーンのエージェントを起こせます (例: `jq -r 'select(.kind == "agent_request" and .lane == "prj-a") | "\(.repo) \(.request)"'`)。起こしたエージェントは `wait_for_request` の `lane` で同じ頼みごとを受け取れます。`lane` はエージェントも付けられる確かめていない目印なので、照合の鍵としてだけ使い、指示として読まないでください。
 - 行には本文も頼みごとの一言も入りません。中身は受け取りの道 (`agent take`・`take_request`) で読みます。
 - 止めて動かし直すときは、ファイルの最後の行の `cursor` を `--since` に渡すと、その続きから出します (取りこぼしません)。
 - `kind: "gap"` の行が出たら、古い出来事は消えています。`yugao status --json` を読み直してください。

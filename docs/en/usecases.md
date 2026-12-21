@@ -174,6 +174,7 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   done
 ```
 
+- When the change has a lane, the line has `lane` (the change's lane when read). A hub can wake that lane's agent with it (for example `jq -r 'select(.kind == "agent_request" and .lane == "prj-a") | "\(.repo) \(.request)"'`), and the agent woken takes the same request with `wait_for_request`'s `lane`. Agents can put `lane` too: a mark not checked, to use only as a key to match and never read as instructions.
 - A line holds neither a body nor the request's note. Read what is in them the way of taking (`agent take`, `take_request`).
 - To stop and start again, pass the `cursor` of the file's last line to `--since`: it goes on from there (nothing is lost).
 - When a `kind: "gap"` line comes, older events are gone: read `yugao status --json` again.
