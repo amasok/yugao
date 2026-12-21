@@ -28,6 +28,9 @@ type Request struct {
 	Threads []string      `json:"threads"`
 	HeadOID string        `json:"head_oid"`
 	TakenBy termsafe.Text `json:"taken_by,omitempty"`
+	// ReleasedBy is the agent that took it and put it back in the queue (queued only; its
+	// note is ResultNote).
+	ReleasedBy termsafe.Text `json:"released_by,omitempty"`
 	// TakenAt is when it was taken (nil before).
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 	// Worktree and Branch are where a fix (@f) is made: the worktree yugao made at HeadOID,
@@ -55,6 +58,10 @@ func RequestOf(r review.Request, pr int, refs review.Refs, now time.Time) Reques
 		Note: termsafe.TextOf(r.Note), Threads: []string{}, HeadOID: termsafe.Visible(r.HeadOID),
 		TakenBy: termsafe.TextOf(string(r.TakenBy)), ResultNote: termsafe.TextOf(r.ResultNote),
 		Stale: r.Stale(now), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
+	if r.State == review.RequestQueued {
+		// Queued with a taker: released by it (design-wait.md 4.2).
+		out.ReleasedBy, out.TakenBy = out.TakenBy, ""
+	}
 	for _, id := range r.Threads {
 		out.Threads = append(out.Threads, string(id))
 	}

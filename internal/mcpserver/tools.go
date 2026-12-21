@@ -213,10 +213,14 @@ type ListDraftsInput struct {
 }
 
 // WaitRequestInput is wait_for_request's input (openspec/changes/archive/2026-12-17-tui-redesign
-// design-agent.md 3.1): how long to wait.
+// design-agent.md 3.1): how long to wait, and the change and the lane to wait for
+// (openspec/changes/agent-watch design-wait.md 3.1; left out, any: the server's lane
+// does not narrow).
 type WaitRequestInput struct {
 	RepoArg
-	TimeoutSec *int `json:"timeout_sec,omitempty" jsonschema:"timeout_request"`
+	Change     string `json:"change,omitempty" jsonschema:"change_request"`
+	Lane       string `json:"lane,omitempty" jsonschema:"lane_request"`
+	TimeoutSec *int   `json:"timeout_sec,omitempty" jsonschema:"timeout_request"`
 }
 
 // TakeRequestInput is take_request's input: the request. It takes no writer.
@@ -586,17 +590,21 @@ func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequ
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
+	// The lane narrows (the server's lane is no default, as list_approvals).
+	if in.Lane != "" && !review.ValidLane(in.Lane) {
+		return readmodel.RequestWait{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
+	}
 	leave, ok := s.busy.enter("wait_for_review", maxWaits)
 	if !ok {
 		return readmodel.RequestWait{}, errTooManyWaits
 	}
 	defer leave()
-	f, release, err := s.face(ctx, in.Repo, Target{}, false)
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
 	if err != nil {
 		return readmodel.RequestWait{}, err
 	}
 	defer release()
-	return f.Agent.Query.WaitRequests(ctx, by, timeout)
+	return f.Agent.Query.WaitRequests(ctx, by, app.RequestFilter{Change: in.Change, Lane: review.Lane(in.Lane)}, timeout)
 }
 
 // takeRequest takes a queued request as the server's writer and answers it with its

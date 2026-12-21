@@ -82,7 +82,7 @@ func TestAttackRewrittenRefsInEveryOutput(t *testing.T) {
 	if len(rs.Requests[0].Refs) != review.MaxRefs || strings.Contains(jsonOf(t, rs.Requests[0]), "refs_by") {
 		t.Errorf("request: %s", jsonOf(t, rs.Requests[0]))
 	}
-	w, err := f.query.WaitRequests(ctx, pubMCP, time.Second)
+	w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, time.Second)
 	if err != nil || len(w.Requests) != 1 {
 		t.Fatalf("wait %v %v", w, err)
 	}

@@ -4,17 +4,17 @@
 
 ## 1. 頼みごとの絞りと戻す (#242、design-wait.md 3・4 章)
 
-- [ ] 1.1 `internal/app/requests.go`: `WaitRequests` に絞り `RequestFilter{Change string; Lane review.Lane}` を足す (`change` は待つ前に `q.changeID` で引く、`look` の `keep` で変更とレーンを見る。変更のレーンは `listRequests` が引く `tx.Change` から)。`internal/app/agent.go` の面のメソッドの形を合わせ、`internal/archtest/agentface_test.go` の固定を直す。`listRequests` は今 `keep(r)` を変更を引く前に呼ぶので、レーンを見るために変更を先に引く (か `keep` に変更を渡す) 順に直す。`change` を省いたときは絞らない (`changeIDOf("")` の今のブランチの変更を使わない)
-- [ ] 1.2 `internal/domain/review/request.go`: `FinishRelease` (`State()` は `RequestQueued`)、`ErrRequestReleaseNote`・`ErrRequestReleaseMade` (文は design-wait.md 4.1)
-- [ ] 1.3 `internal/store/request.go`: `ReleaseRequest(id, by, note, now) (bool, error)` (`state = 'taken' AND taken_by = ? AND updated_at <= taken_at` の条件付き更新で `queued`・`taken_at` を NULL・`taken_by` は残す・`result_note`・`updated_at`)。`TakeRequest` は `taken_by` を上書きする (今のまま)。`internal/app` の `Tx` のポートに足す
-- [ ] 1.4 `internal/app/requests.go` の `Finish`: `release` の枝 (`note` が要る・`commit` を断る・Tx の中で `updated_at > taken_at` (受け取ってから動いた) を断る・`ReleaseRequest`。出来事は出さない)。`WaitRequests` は絞りが無いとき、戻された `queued` (`taken_by` が残るもの) を返さない。`readmodel.Request` に `ReleasedBy` (`released_by,omitempty`) を足し、`queued` のときは `TakenBy` を空にして写す
-- [ ] 1.5 `internal/app/requests.go` の `Review.Request`: `RequestInput.Lane` を足し、変更のレーンが空なら付ける (Q5)。`internal/tui/ask_agent.go` の `submit` が TUI のレーンを渡す
-- [ ] 1.6 `internal/mcpserver/tools.go`: `WaitRequestInput` に `Change`・`LaneArg`、`waitForRequest` で `s.face(ctx, in.Repo, Target{Change: in.Change}, false)` と絞り (起動の `Server.Lane` は使わない)。`text_tools.go` の `dWaitForRequest`・`dFinishRequest` (design.md 1.2 の字数)、`text_schema.go` の `result` の説明に `release`
-- [ ] 1.7 `internal/cli/requests.go`: `agentWait` に `[<change>]` (`cobra.MaximumNArgs(1)`) と `--lane` の印 (`internal/cli/lane.go` の絞りの印。`YUGAO_LANE` は読まない)、`agentFinish` の `--result release`。`text_help_agent.go` の文
-- [ ] 1.8 `internal/tui`: 頼みごとの行と概要の `@` の箱で、`queued` かつ `result_note` ありを「戻されました (agent の申告: …)」 (`dash_approvals.go`・`ask_agent.go`)
-- [ ] 1.9 `cmd/yugao/parity_test.go`: `wait for what the user asked the agents` の行の文
-- [ ] 1.10 文書: `docs/mcp.md`・`docs/agents.md` (自分の変更だけを見張るなら `change`・戻す)・`docs/cli.md`・`docs/tui.md` (戻された頼みごと) と `docs/en/`
-- [ ] 1.11 テスト: design-wait.md 3.4・4.5
+- [x] 1.1 `internal/app/requests.go`: `WaitRequests` に絞り `RequestFilter{Change string; Lane review.Lane}` を足す (`change` は待つ前に `q.changeID` で引く、`look` の `keep` で変更とレーンを見る。変更のレーンは `listRequests` が引く `tx.Change` から)。`internal/app/agent.go` の面のメソッドの形を合わせ、`internal/archtest/agentface_test.go` の固定を直す。`listRequests` は今 `keep(r)` を変更を引く前に呼ぶので、レーンを見るために変更を先に引く (か `keep` に変更を渡す) 順に直す。`change` を省いたときは絞らない (`changeIDOf("")` の今のブランチの変更を使わない)
+- [x] 1.2 `internal/domain/review/request.go`: `FinishRelease` (`State()` は `RequestQueued`)、`ErrRequestReleaseNote`・`ErrRequestReleaseMade` (文は design-wait.md 4.1)
+- [x] 1.3 `internal/store/request.go`: `ReleaseRequest(id, by, note, now) (bool, error)` (`state = 'taken' AND taken_by = ? AND updated_at <= taken_at` の条件付き更新で `queued`・`taken_at` を NULL・`taken_by` は残す・`result_note`・`updated_at`)。`TakeRequest` は `taken_by` を上書きする (今のまま)。`internal/app` の `Tx` のポートに足す
+- [x] 1.4 `internal/app/requests.go` の `Finish`: `release` の枝 (`note` が要る・`commit` を断る・Tx の中で `updated_at > taken_at` (受け取ってから動いた) を断る・`ReleaseRequest`。出来事は出さない)。`WaitRequests` は絞りが無いとき、戻された `queued` (`taken_by` が残るもの) を返さない。`readmodel.Request` に `ReleasedBy` (`released_by,omitempty`) を足し、`queued` のときは `TakenBy` を空にして写す
+- [x] 1.5 `internal/app/requests.go` の `Review.Request`: `RequestInput.Lane` を足し、変更のレーンが空なら付ける (Q5)。`internal/tui/ask_agent.go` の `submit` が TUI のレーンを渡す
+- [x] 1.6 `internal/mcpserver/tools.go`: `WaitRequestInput` に `Change`・`LaneArg`、`waitForRequest` で `s.face(ctx, in.Repo, Target{Change: in.Change}, false)` と絞り (起動の `Server.Lane` は使わない)。`text_tools.go` の `dWaitForRequest`・`dFinishRequest` (design.md 1.2 の字数)、`text_schema.go` の `result` の説明に `release`
+- [x] 1.7 `internal/cli/requests.go`: `agentWait` に `[<change>]` (`cobra.MaximumNArgs(1)`) と `--lane` の印 (`internal/cli/lane.go` の絞りの印。`YUGAO_LANE` は読まない)、`agentFinish` の `--result release`。`text_help_agent.go` の文
+- [x] 1.8 `internal/tui`: 頼みごとの行と概要の `@` の箱で、`queued` かつ `result_note` ありを「戻されました (agent の申告: …)」 (`dash_approvals.go`・`ask_agent.go`)
+- [x] 1.9 `cmd/yugao/parity_test.go`: `wait for what the user asked the agents` の行の文
+- [x] 1.10 文書: `docs/mcp.md`・`docs/agents.md` (自分の変更だけを見張るなら `change`・戻す)・`docs/cli.md`・`docs/tui.md` (戻された頼みごと) と `docs/en/`
+- [x] 1.11 テスト: design-wait.md 3.4・4.5
 
 ## 2. 会話の発言を待つ (#241、design-wait.md 2 章)
 

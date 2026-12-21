@@ -111,10 +111,10 @@ Take and end what the user asked the agents in the TUI (answers to threads, `rep
 
 | Command | What it does |
 |---|---|
-| `yugao agent wait [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. With `<change>` only that change's requests, with `--lane` only those of changes whose lane is exactly that (`YUGAO_LANE` is not read). A request another agent released comes back only to a narrowed wait. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
 | `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
 | `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
-| `yugao agent finish <request> --result done\|failed\|withdraw [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word |
+| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word. `--result release` puts it back in the queue for another agent (`--note` must say why; one a draft or a proposal was tied to after it was taken cannot be released) |
 
 Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
 
@@ -373,6 +373,7 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | `review request`, `review describe`, `review propose`, `approval group` | put the lane on the approvals they ask for. Without `--lane`, the environment variable `YUGAO_LANE`. Without either, the lane stays as it is |
 | `mcp` | the server's lane ([mcp.md](mcp.md#lanes---lane-lane)). Without `--lane`, `YUGAO_LANE` |
 | `approval list` | a filter: only the items and groups of that lane (`YUGAO_LANE` is not read). The items' `lane` in `--json` is always there (`""` for none). Without `--json`, the lines of items and groups with a lane start with `[lane]` |
+| `agent wait` | a filter: wait only for the requests of changes whose lane is exactly that (`YUGAO_LANE` is not read) |
 | `approval show` | has no `--lane`. The change's lane is in the heading (`lane <lane>`) and in `--json`'s `lane` |
 | `yugao` (no command), `tui` | the TUI's lane ([tui.md](tui.md#lanes-lane)). Section 4 starts narrowed to it, and `tui open --lane` chooses the TUI by it. `YUGAO_LANE` is not read |
 | `tui open` | chooses the TUI to give it to (only the one started with that lane). `YUGAO_LANE` is not read |

@@ -246,6 +246,9 @@ type Tx interface {
 	InsertRequest(r review.Request) error
 	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
 	FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error)
+	// ReleaseRequest puts a request taken by `by` back in the queue (false when it is not
+	// taken by by, or something was tied to it since it was taken).
+	ReleaseRequest(id string, by actor.Actor, note string, now time.Time) (bool, error)
 	// The fixes' (@f): the worktree made, the commit accepted, the worktree thrown away.
 	SetRequestWorktree(id, path string) error
 	AcceptFix(id, oid string, now time.Time) (bool, error)

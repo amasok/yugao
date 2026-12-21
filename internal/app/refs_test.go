@@ -267,7 +267,7 @@ func TestRequestsCarryRefs(t *testing.T) {
 			t.Errorf("%s: %s", what, js)
 		}
 	}
-	w, err := f.query.WaitRequests(ctx, pubMCP, time.Second)
+	w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, time.Second)
 	if err != nil || len(w.Requests) != 1 {
 		t.Fatalf("wait = %+v %v", w, err)
 	}

@@ -83,7 +83,7 @@ type AgentQuery interface {
 	// Requests, RequestTaken and WaitRequests read what the user asked (requests.go).
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
 	RequestTaken(ctx context.Context, viewer actor.Actor, id string) (readmodel.RequestTaken, error)
-	WaitRequests(ctx context.Context, viewer actor.Actor, timeout time.Duration) (readmodel.RequestWait, error)
+	WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (readmodel.RequestWait, error)
 }
 
 // AgentSync are the syncs an agent may run (sync_reviews and start_review {pr}): never

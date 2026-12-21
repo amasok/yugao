@@ -111,10 +111,10 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 | コマンド | すること |
 |---|---|
-| `yugao agent wait [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
+| `yugao agent wait [<change>] [--lane <レーン>] [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。`<change>` でその変更の、`--lane` でレーンが完全に一致する変更の頼みごとだけを待つ (`YUGAO_LANE` は読まない)。ほかの agent が戻した頼みごとは、絞ったときだけ返る。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
 | `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true` |
 | `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
-| `yugao agent finish <request> --result done\|failed\|withdraw [--note <文>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる |
+| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <文>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる。`--result release` はほかの agent のために待ちに戻す (`--note` に理由が要る。受け取ってから下書き・提案を結んだものは戻せない) |
 
 返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。
 
@@ -373,6 +373,7 @@ sequenceDiagram
 | `review request`・`review describe`・`review propose`・`approval group` | 頼む承認待ちにレーンを付ける。`--lane` が無ければ環境変数 `YUGAO_LANE`。どちらも無ければ今のレーンのまま |
 | `mcp` | サーバーのレーン ([mcp.md](mcp.md#レーン---lanelane))。`--lane` が無ければ `YUGAO_LANE` |
 | `approval list` | そのレーンの件と組だけを出す絞り (`YUGAO_LANE` は読まない)。`--json` の件の `lane` はいつも出る (無ければ `""`)。`--json` なしでは、レーンのある件と組の行の頭に `[レーン]` を出す |
+| `agent wait` | レーンが完全に一致する変更の頼みごとだけを待つ絞り (`YUGAO_LANE` は読まない) |
 | `approval show` | `--lane` は無い。変更のレーンを見出しの `レーン <レーン>` と `--json` の `lane` に出す |
 | `yugao` (コマンドなし)・`tui` | その TUI のレーン ([tui.md](tui.md#レーン-lane))。4 承認待ちをそのレーンで絞って始まり、`tui open --lane` で選べる。`YUGAO_LANE` は読まない |
 | `tui open` | 渡す TUI を選ぶ (そのレーンで起動した TUI だけ)。`YUGAO_LANE` は読まない |

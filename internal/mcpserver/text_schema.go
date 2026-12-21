@@ -108,8 +108,12 @@ var (
 	sTimeoutRequest = i18n.New("待つ秒数 (既定 300、1〜600)", "Seconds to wait (default 300, 1 to 600)")
 	sRequestTake    = i18n.New("受け取る頼みごとの id (wait_for_request が返したもの)", "The id of the request to take (as wait_for_request returned it)")
 	sRequestFinish  = i18n.New("あなたが受け取った頼みごとの id", "The id of the request you took")
-	sResult         = i18n.New("done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
-		"One of done, failed (could not do it) or withdraw")
+	sResult         = i18n.New("done (終わった)・failed (できなかった)・withdraw (取り下げる)・release (待ちに戻す。note に理由) のどれか",
+		"One of done, failed (could not do it), withdraw or release (back in the queue; note says why)")
+	sChangeRequest = i18n.New("その変更 (id・ブランチの名前・pr:<番号>) の頼みごとだけを待つ。省くと全部の変更 (今のブランチにしない)",
+		"Wait only for the requests of this change (id, branch name or pr:<number>). Left out, any change (not the current branch's)")
+	sLaneRequest = i18n.New("レーンがこれと完全に一致する変更の頼みごとだけを待つ。省くと全部 (yugao mcp --lane を既定にしない)",
+		"Wait only for the requests of changes whose lane is exactly this. Left out, all (yugao mcp --lane is not the default)")
 	sNote = i18n.New("ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る",
 		"A note to the user (up to 4 KiB). Test results and the like are shown as unverified claims")
 	sCommit = i18n.New("修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
@@ -224,6 +228,8 @@ var schemaTexts = map[string]i18n.Text{
 	"say_path":                sSayPath,
 	"say_line":                sSayLine,
 	"timeout_request":         sTimeoutRequest,
+	"change_request":          sChangeRequest,
+	"lane_request":            sLaneRequest,
 	"request_take":            sRequestTake,
 	"request_finish":          sRequestFinish,
 	"result":                  sResult,

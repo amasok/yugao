@@ -51,7 +51,7 @@ func TestRequestRoundTrip(t *testing.T) {
 	if res, err := f.query.Wait(ctx, pubMCP, f.change, time.Second, WaitOptions{AfterPublish: true}); err != nil || res.Requests != 1 {
 		t.Errorf("wait_for_review's requests = %d %v", res.Requests, err)
 	}
-	w, err := f.query.WaitRequests(ctx, pubMCP, time.Second)
+	w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, time.Second)
 	if err != nil || w.Status != "queued" || len(w.Requests) != 1 || w.Requests[0].ID != req.ID || w.Requests[0].Note.String() != in.Note {
 		t.Fatalf("wait for a request = %+v %v", w, err)
 	}
@@ -149,7 +149,7 @@ func TestRequestCancelAndStale(t *testing.T) {
 	if _, err := f.review.Request(ctx, pubUser, in); err != nil {
 		t.Errorf("ask again: %v", err)
 	}
-	if w, err := f.query.WaitRequests(ctx, pubMCP, MinWait); err != nil || len(w.Requests) != 1 {
+	if w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, MinWait); err != nil || len(w.Requests) != 1 {
 		t.Errorf("queued after asking again: %+v %v", w, err)
 	}
 }
