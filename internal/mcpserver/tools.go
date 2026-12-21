@@ -194,6 +194,8 @@ type ListMessagesInput struct {
 	RepoArg
 	Change string `json:"change,omitempty" jsonschema:"change_any"`
 	After  string `json:"after,omitempty" jsonschema:"after"`
+	// WaitSec above 0 waits for the user's message (design-wait.md 2 章).
+	WaitSec *int `json:"wait_sec,omitempty" jsonschema:"wait_message"`
 }
 
 // PostMessageInput is post_message's input: the change, what to say and the line of the
@@ -539,12 +541,32 @@ func (s *Server) proposeReview(ctx context.Context, by actor.Actor, in ProposeRe
 // listMessages reads the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): without a configured command's answer (agent:ask), which may carry
 // text not handed to the agent (app.Query.Messages).
+//
+// wait_sec above 0 waits for the user's message (design-wait.md 2 章): it takes a place of
+// the waits (maxWaits) and is not a write.
 func (s *Server) listMessages(ctx context.Context, by actor.Actor, in ListMessagesInput) (readmodel.Messages, error) {
+	wait := 0
+	if in.WaitSec != nil {
+		wait = *in.WaitSec
+		if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
+			return readmodel.Messages{}, &app.InputError{Field: "wait_sec", Err: errEventsWait}
+		}
+	}
+	if wait > 0 {
+		leave, ok := s.busy.enter(waitsKey, maxWaits)
+		if !ok {
+			return readmodel.Messages{}, errTooManyWaits
+		}
+		defer leave()
+	}
 	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
 	defer release()
+	if wait > 0 {
+		return f.Agent.Query.WaitMessages(ctx, by, in.Change, in.After, time.Duration(wait)*time.Second)
+	}
 	return f.Agent.Query.Messages(ctx, by, in.Change, in.After)
 }
 
@@ -594,7 +616,7 @@ func (s *Server) waitForRequest(ctx context.Context, by actor.Actor, in WaitRequ
 	if in.Lane != "" && !review.ValidLane(in.Lane) {
 		return readmodel.RequestWait{}, &app.InputError{Field: "lane", Err: review.ErrBadLane}
 	}
-	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
 		return readmodel.RequestWait{}, errTooManyWaits
 	}
@@ -889,7 +911,7 @@ func (s *Server) waitForReview(ctx context.Context, by actor.Actor, in WaitInput
 		}
 		timeout = time.Duration(sec) * time.Second
 	}
-	leave, ok := s.busy.enter("wait_for_review", maxWaits)
+	leave, ok := s.busy.enter(waitsKey, maxWaits)
 	if !ok {
 		return readmodel.WaitResult{}, errTooManyWaits
 	}

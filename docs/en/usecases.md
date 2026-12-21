@@ -127,6 +127,15 @@ Do not run yugao (the CLI included) inside the sandbox; have the agent use the M
 
 The screen is in [The conversation with the agent](tui.md#the-conversation-with-the-agent-5-a).
 
+To have a change's agent watch the conversation, it waits with `list_messages`' `wait_sec`, answers what came with `post_message`, and waits again passing the `cursor` returned as the next `after` (an `@` request ends the wait too).
+
+```text
+list_messages {change: "pr:42", wait_sec: 600}                 → status: timeout, cursor: msg_A
+list_messages {change: "pr:42", after: "msg_A", wait_sec: 600} → status: said, messages: [...], cursor: msg_B
+post_message  {change: "pr:42", body: "…"}
+list_messages {change: "pr:42", after: "msg_B", wait_sec: 600} → …
+```
+
 ## 6. See many repositories at once
 
 **Who wants what**: You run agents in several repositories at once under an org's folder, and want to see at a glance which are on your turn.

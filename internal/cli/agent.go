@@ -27,6 +27,10 @@ var (
 	tDraftUsers       = i18n.New("ユーザー", "the user's")
 	tMoreMessages     = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
 	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread show %s で読みます)", "(body left out: read it with yugao thread show %s)")
+	tMessagesTimeout  = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
+		"the user said nothing in time (wait again with --after %s)")
+	tMessagesWaitRange   = i18n.New("0〜600 秒です", "0 to 600 seconds")
+	errMessagesWaitRange = i18n.Errorf(tMessagesWaitRange)
 )
 
 // writeBody writes a message's or draft's body indented under its header, so that no line
@@ -50,17 +54,36 @@ func (c *commands) agent() *cobra.Command {
 
 func (c *commands) agentMessages() *cobra.Command {
 	var after string
+	var wait int
 	var asJSON bool
 	cmd := hAgentMessages.set(&cobra.Command{
-		Use: "messages [<change>] [--after <id>] [--json]",
+		Use: "messages [<change>] [--after <id>] [--wait <seconds>] [--json]",
 		Example: `  yugao agent messages
-  yugao agent messages pr:42 --after msg_01J00000000000000000000000 --json`,
+  yugao agent messages pr:42 --after msg_01J00000000000000000000000 --json
+  yugao agent messages pr:42 --wait 600 --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if wait < 0 || wait > int(app.MaxMessageWait/time.Second) {
+				return fmt.Errorf("--wait: %w", errMessagesWaitRange)
+			}
 			return c.run(cmd, func(s *Services) error {
-				res, err := s.Query.Messages(cmd.Context(), by, argOr(args), after)
+				var res readmodel.Messages
+				var err error
+				if wait > 0 {
+					res, err = s.Query.WaitMessages(cmd.Context(), by, argOr(args), after, time.Duration(wait)*time.Second)
+				} else {
+					res, err = s.Query.Messages(cmd.Context(), by, argOr(args), after)
+				}
 				if err != nil {
 					return err
+				}
+				if res.Status == readmodel.MessagesTimeout {
+					if asJSON {
+						if err := writeJSON(cmd, res); err != nil {
+							return err
+						}
+					}
+					return &ExitError{Code: ExitTimeout, Err: i18n.Errorf(tMessagesTimeout, res.Cursor)}
 				}
 				if asJSON {
 					return writeJSON(cmd, res)
@@ -86,6 +109,7 @@ func (c *commands) agentMessages() *cobra.Command {
 		},
 	})
 	cmd.Flags().StringVar(&after, "after", "", hl(hfMessagesAfter))
+	cmd.Flags().IntVar(&wait, "wait", 0, hl(hfMessagesWait))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }

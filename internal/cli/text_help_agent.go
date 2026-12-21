@@ -13,18 +13,28 @@ order said. It is never sent to GitHub. The user reads it in the TUI's agent tab
 
 	hAgentMessagesShort = i18n.New("ユーザーとの会話を読む", "Read the conversation with the user")
 	hAgentMessagesLong  = i18n.New(`ユーザーとの会話を、言った順に読みます。--after <id> は、その発言 (前に読んだ最後の
-もの) よりあとだけを読みます。
+もの) よりあとだけを読みます。--after start は初めからです。
+
+--wait <秒> (1〜600) は、--after より後にユーザーが何か言う (発言か @ の頼みごと) まで待ちます。
+--after を省くと今から待ちます。エージェントの発言では返りません。返ったら status said と
+cursor (次の --after に渡す id) を出します。時間切れは終了コード 3 で、cursor は進みません。
 
 %s
 
 --json は MCP の道具 list_messages と同じ形を出します。`,
 		`Read the conversation with the user, in the order said. --after <id> reads only what
-came after that message (the last one read).
+came after that message (the last one read); --after start reads from the start.
+
+--wait <seconds> (1 to 600) waits until the user says something (a message or an @
+request) after --after; without --after it waits from now. An agent's message does not
+end it. It returns status said and cursor (the id to pass as the next --after). When the
+time is up it exits with 3 and the cursor does not move.
 
 %s
 
 --json prints the same shape as the MCP tool list_messages.`)
-	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む", "read only what came after this message's id")
+	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む (start は初めから)", "read only what came after this message's id (start: from the start)")
+	hfMessagesWait  = i18n.New("ユーザーの発言をこの秒数まで待つ (1〜600。0 は待たない)", "wait up to this many seconds for the user's message (1 to 600; 0 does not wait)")
 
 	hAgentSayShort = i18n.New("ユーザーに言う (GitHub には送らない)", "Say something to the user (never sent to GitHub)")
 	hAgentSayLong  = i18n.New(`ユーザーとの会話で発言します (64 KiB まで)。--path と --line は差分の行を指します

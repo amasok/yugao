@@ -52,19 +52,59 @@ func (t *Tx) InsertMessage(m review.Message) error {
 // Messages are change changeID's messages in the order said; with after, only those said
 // after the message of that id (review.ErrNoMessage when the change has none of it).
 func (t *ReadTx) Messages(changeID review.ChangeID, after string) ([]review.Message, error) {
-	q := `SELECT ` + messageCols + ` FROM agent_messages WHERE change_id = ?`
-	args := []any{changeID}
+	var row int64
 	if after != "" {
-		var r int64
-		err := t.tx.QueryRowContext(t.ctx, `SELECT rowid FROM agent_messages WHERE change_id = ? AND id = ?`, changeID, after).Scan(&r)
-		if errors.Is(err, sql.ErrNoRows) {
-			return nil, review.ErrNoMessage
-		}
+		r, err := t.MessageRow(changeID, after)
 		if err != nil {
 			return nil, err
 		}
+		row = r
+	}
+	return t.MessagesAfterRow(changeID, row)
+}
+
+// MessageRow is the position (rowid) of change changeID's message id, review.ErrNoMessage
+// when the change has none of it. A wait reads on from the position, so a message removed
+// meanwhile (review.MaxMessagesPerChange) does not stop it (design-wait.md 2.4).
+func (t *ReadTx) MessageRow(changeID review.ChangeID, id string) (int64, error) {
+	var r int64
+	err := t.tx.QueryRowContext(t.ctx, `SELECT rowid FROM agent_messages WHERE change_id = ? AND id = ?`, changeID, id).Scan(&r)
+	if errors.Is(err, sql.ErrNoRows) {
+		return 0, review.ErrNoMessage
+	}
+	return r, err
+}
+
+// LastMessageRow is the position and the id of change changeID's last message of an id that
+// reads (0 and "" when it has none): where a wait from now starts.
+func (t *ReadTx) LastMessageRow(changeID review.ChangeID) (int64, string, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT rowid, ifnull(CAST(id AS TEXT), '') FROM agent_messages
+  WHERE change_id = ? ORDER BY rowid DESC`, changeID)
+	if err != nil {
+		return 0, "", err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var r int64
+		var id string
+		if err := rows.Scan(&r, &id); err != nil {
+			return 0, "", err
+		}
+		if review.ValidID(review.PrefixMessage, id) {
+			return r, id, nil
+		}
+	}
+	return 0, "", rows.Err()
+}
+
+// MessagesAfterRow are change changeID's messages said after position row (all for 0), in
+// the order said: Messages read from a position (MessageRow, LastMessageRow).
+func (t *ReadTx) MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error) {
+	q := `SELECT ` + messageCols + ` FROM agent_messages WHERE change_id = ?`
+	args := []any{changeID}
+	if row > 0 {
 		q += ` AND rowid > ?`
-		args = append(args, r)
+		args = append(args, row)
 	}
 	rows, err := t.tx.QueryContext(t.ctx, q+` ORDER BY rowid`, args...)
 	if err != nil {

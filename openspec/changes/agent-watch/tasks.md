@@ -18,14 +18,14 @@
 
 ## 2. 会話の発言を待つ (#241、design-wait.md 2 章)
 
-- [ ] 2.1 `internal/store/agent.go`: `Messages` を位置 (`rowid`) から読む内向けの `MessagesAfterRow(change, row)` と、`after` の id から位置を引く `MessageRow(change, id)`・最後の位置を引く `LastMessageRow(change)`。`internal/app` の `ReadTx` のポートに足す
-- [ ] 2.2 `internal/app/converse.go`: `Query.WaitMessages(ctx, viewer, changeRef, after, timeout)` (`pollUntil`、ユーザーの発言があれば返す、`Status`・`Cursor`)。`MaxMessageWait = 600 * time.Second`。面 (`agent.go`) と `agentface_test.go`。review-layout の段 4 が先に main に入っていれば `thread` も渡し、そのスレッドの人の `say` だけで返す (届かないスレッドの発言では起きない。design.md 1.4)
-- [ ] 2.3 `internal/readmodel/conversation.go`: `Messages.Status` (`said`・`timeout`、`omitempty`)・`Messages.Cursor` (`omitempty`)
-- [ ] 2.4 `internal/mcpserver/tools.go`: `ListMessagesInput.WaitSec *int`、`listMessages` で `wait_sec` > 0 のときだけ枠を取って `WaitMessages`。`server.go`: 枠の鍵を `"wait"` にまとめ (`tools.go`・`events.go` の 4 か所)、`tTooManyWaits` の文 (design-wait.md 2.4)。`text_tools.go` の `dListMessages`、`text_schema.go` の `wait_sec` の説明
-- [ ] 2.5 `internal/cli/agent.go`: `messages` に `--wait <秒>` (時間切れは `ExitTimeout`)。`text_help_agent.go`
-- [ ] 2.6 `cmd/yugao/parity_test.go`: `read the conversation with the agent` の行に待ちの文
-- [ ] 2.7 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/usecases.md` (変更ごとのエージェントが `list_messages` の `wait_sec` で見張り `post_message` で返す例) と `docs/en/`
-- [ ] 2.8 テスト: design-wait.md 2.5
+- [x] 2.1 `internal/store/agent.go`: `Messages` を位置 (`rowid`) から読む内向けの `MessagesAfterRow(change, row)` と、`after` の id から位置を引く `MessageRow(change, id)`・最後の位置を引く `LastMessageRow(change)`。`internal/app` の `ReadTx` のポートに足す
+- [x] 2.2 `internal/app/converse.go`: `Query.WaitMessages(ctx, viewer, changeRef, after, timeout)` (`pollUntil`、ユーザーの発言があれば返す、`Status`・`Cursor`)。`MaxMessageWait = 600 * time.Second`。面 (`agent.go`) と `agentface_test.go`。review-layout の段 4 が先に main に入っていれば `thread` も渡し、そのスレッドの人の `say` だけで返す (届かないスレッドの発言では起きない。design.md 1.4)
+- [x] 2.3 `internal/readmodel/conversation.go`: `Messages.Status` (`said`・`timeout`、`omitempty`)・`Messages.Cursor` (`omitempty`)
+- [x] 2.4 `internal/mcpserver/tools.go`: `ListMessagesInput.WaitSec *int`、`listMessages` で `wait_sec` > 0 のときだけ枠を取って `WaitMessages`。`server.go`: 枠の鍵を `"wait"` にまとめ (`tools.go`・`events.go` の 4 か所)、`tTooManyWaits` の文 (design-wait.md 2.4)。`text_tools.go` の `dListMessages`、`text_schema.go` の `wait_sec` の説明
+- [x] 2.5 `internal/cli/agent.go`: `messages` に `--wait <秒>` (時間切れは `ExitTimeout`)。`text_help_agent.go`
+- [x] 2.6 `cmd/yugao/parity_test.go`: `read the conversation with the agent` の行に待ちの文
+- [x] 2.7 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/usecases.md` (変更ごとのエージェントが `list_messages` の `wait_sec` で見張り `post_message` で返す例) と `docs/en/`
+- [x] 2.8 テスト: design-wait.md 2.5
 
 ## 3. マイグレーション 26 と一言で頼む `ask` (#243、design.md 6 章・design-ask.md 5 章)
 

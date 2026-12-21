@@ -82,7 +82,7 @@ func seats(t *testing.T, s *Server, n int) {
 	deadline := time.Now().Add(10 * time.Second)
 	for {
 		s.busy.mu.Lock()
-		got := s.busy.n["wait_for_review"]
+		got := s.busy.n[waitsKey]
 		s.busy.mu.Unlock()
 		if got == n {
 			return

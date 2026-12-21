@@ -85,7 +85,7 @@ func (s *Server) listEvents(ctx context.Context, _ actor.Actor, in ListEventsInp
 		return readmodel.EventList{}, err
 	}
 	if wait > 0 {
-		leave, ok := s.busy.enter("wait_for_review", maxWaits)
+		leave, ok := s.busy.enter(waitsKey, maxWaits)
 		if !ok {
 			return readmodel.EventList{}, errTooManyWaits
 		}
