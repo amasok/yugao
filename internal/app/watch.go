@@ -27,7 +27,7 @@ const WatchReplying = 2 * time.Minute
 // WatchLastShown is how long the screens say when the last watcher left.
 const WatchLastShown = time.Hour
 
-// Watch is one agent's wait (openspec/changes/agent-watch design-status.md 10.2): who waits
+// Watch is one agent's wait (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.2): who waits
 // (Writer), on what (Scope, the repository's owner/name; Lane and Change narrow it, "" for
 // none), through what (Via) and when. ServerLane is the MCP server's lane, a hint for the
 // screens. Ended is zero while it waits. It is shown only: nothing is decided by it.

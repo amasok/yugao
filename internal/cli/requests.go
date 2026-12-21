@@ -83,7 +83,7 @@ func (c *commands) agentWait() *cobra.Command {
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
-				// The change and the lane narrow (openspec/changes/agent-watch design-wait.md
+				// The change and the lane narrow (openspec/changes/archive/2026-12-22-agent-watch design-wait.md
 				// 3.1): none named, any (YUGAO_LANE is not read).
 				f := app.RequestFilter{Lane: LaneOf(cmd)}
 				if len(args) == 1 {

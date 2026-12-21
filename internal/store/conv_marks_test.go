@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The conversation's marks (openspec/changes/agent-watch design-status.md 11.1): the agents'
+// The conversation's marks (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1): the agents'
 // say only, after read_at only, all of them with no read_at; the wait from the user's last
 // say or request until an agent says something (a proposal's record does not end it).
 func TestConversationMarks(t *testing.T) {

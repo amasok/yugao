@@ -37,7 +37,7 @@ type Status struct {
 	// repos, totals, reviews and planned are then of what passes it.
 	Filter *StatusFilter `json:"filter,omitempty"`
 	// Watchers are there only when asked for (--watchers, get_status {watchers: true}): the
-	// agents waiting on the repositories read (openspec/changes/agent-watch design-status.md
+	// agents waiting on the repositories read (openspec/changes/archive/2026-12-22-agent-watch design-status.md
 	// 10.5), an empty list when none.
 	Watchers []Watcher `json:"watchers,omitzero"`
 }

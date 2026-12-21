@@ -133,7 +133,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 				return err
 			}
 		}
-		// The conversation's marks (openspec/changes/agent-watch design-status.md 11.1).
+		// The conversation's marks (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1).
 		marks, err := tx.ConversationMarks(c.ID)
 		if err != nil {
 			return err

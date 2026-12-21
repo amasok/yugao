@@ -11,7 +11,7 @@ import (
 
 // ReadConversation is the user's only (the TUI's: not an agent's, not the browser's), moves
 // forward only, and the overview shows the marks: unread, the wait and where the user read
-// (openspec/changes/agent-watch design-status.md 11.1・11.2).
+// (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1・11.2).
 func TestReadConversation(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()

@@ -33,7 +33,7 @@ type RequestInput struct {
 	Threads []string
 	Note    string
 	// Lane is the lane of the TUI the user asked from: put on the change when it has none
-	// (an agent's lane is not changed; openspec/changes/agent-watch design-wait.md 3.3).
+	// (an agent's lane is not changed; openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3.3).
 	Lane review.Lane
 }
 
@@ -360,7 +360,7 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 }
 
 // release puts the request by took back in the queue for another agent (Finish's release,
-// openspec/changes/agent-watch design-wait.md 4 章): a note saying why, no commit, and
+// openspec/changes/archive/2026-12-22-agent-watch design-wait.md 4 章): a note saying why, no commit, and
 // nothing tied to it since it was taken (a draft or a proposal: finish it done or failed
 // then). The fix's worktree stays; no event is written (4.3).
 func (r *Review) release(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error) {
@@ -514,7 +514,7 @@ func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string)
 	return out, nil
 }
 
-// RequestFilter narrows what WaitRequests waits for (openspec/changes/agent-watch
+// RequestFilter narrows what WaitRequests waits for (openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 3 章): the change's requests (Change, a change reference; "" any change)
 // and those of changes whose lane is Lane exactly ("" any lane).
 type RequestFilter struct {

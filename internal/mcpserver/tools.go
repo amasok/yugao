@@ -216,7 +216,7 @@ type ListDraftsInput struct {
 
 // WaitRequestInput is wait_for_request's input (openspec/changes/archive/2026-12-17-tui-redesign
 // design-agent.md 3.1): how long to wait, and the change and the lane to wait for
-// (openspec/changes/agent-watch design-wait.md 3.1; left out, any: the server's lane
+// (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3.1; left out, any: the server's lane
 // does not narrow).
 type WaitRequestInput struct {
 	RepoArg
@@ -342,7 +342,7 @@ type StatusInput struct {
 	RepoArg
 	Reviews bool `json:"reviews,omitempty" jsonschema:"reviews"`
 	Planned bool `json:"planned,omitempty" jsonschema:"planned"`
-	// Watchers adds the agents waiting (openspec/changes/agent-watch design-status.md 10.5).
+	// Watchers adds the agents waiting (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.5).
 	Watchers bool   `json:"watchers,omitempty" jsonschema:"watchers"`
 	Author   string `json:"author,omitempty" jsonschema:"author"`
 }

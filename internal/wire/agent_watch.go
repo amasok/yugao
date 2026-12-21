@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The record of the agents' waits (openspec/changes/agent-watch design-status.md 10 章):
+// The record of the agents' waits (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10 章):
 // the state folder's agent-watch.json (approvalkey.AgentWatchFile), next to agent-seen.json.
 // The waits write it (app.Query.WithWatch); get_status's and `yugao status`'s watchers and
 // the TUI read it.

@@ -120,7 +120,7 @@ type TheirsRow struct {
 	// Lane is the change's lane (#221; "" for none). Out of JSON.
 	Lane review.Lane `json:"-"`
 	// Unread and AwaitingSince are the conversation's marks (ConvMarksOf). Out of JSON: a
-	// mark of what a person read (openspec/changes/agent-watch design-status.md 11.5).
+	// mark of what a person read (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.5).
 	Unread        int        `json:"-"`
 	AwaitingSince *time.Time `json:"-"`
 }

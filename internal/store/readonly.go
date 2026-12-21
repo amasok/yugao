@@ -651,7 +651,7 @@ WHERE e.change_id = ? AND c.state = 'published'`, c.ID).Scan(&edits); err != nil
 		return err
 	}
 	c.Edit = edits > 0
-	// The conversation's marks (openspec/changes/agent-watch design-status.md 11.1: ✉ and ⏳).
+	// The conversation's marks (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1: ✉ and ⏳).
 	m, err := conversationMarks(ctx, tx, c.ID)
 	if err != nil {
 		return err

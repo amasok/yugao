@@ -69,7 +69,7 @@ type Options struct {
 	// Now is the clock for "5 分前" (nil: time.Now).
 	Now func() time.Time
 	// Watchers reads the agents watching a change (app.Query.ChangeWatchers; nil: the
-	// agent tab says nothing of them; openspec/changes/agent-watch design-status.md 10.4).
+	// agent tab says nothing of them; openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4).
 	Watchers func(ctx context.Context, change string) (readmodel.ChangeWatchers, error)
 	// Theme is the style Markdown is drawn with (ui.theme).
 	Theme mdrender.Theme

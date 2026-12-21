@@ -49,7 +49,7 @@ var (
 	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
 		"tab field  j/k move  r/f/v/a what to ask  space put in/out  %s ask  esc cancel")
 	tAskKeysOne = i18n.New("tab 欄  a 何を頼むか  %s 頼む  esc やめる", "tab field  a what to ask  %s ask  esc cancel")
-	// A request in one line (a, #243; openspec/changes/agent-watch design-ask.md 5.2).
+	// A request in one line (a, #243; openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5.2).
 	tAskHeadNoPR  = i18n.New("agent に頼む ・ PR の前 (%s)", "ask the agent: before the PR (%s)")
 	tAskMineLocal = i18n.New("あなたの変更", "your change")
 	tAskOne       = i18n.New("a 一言で頼む", "a ask in one line")
@@ -103,7 +103,7 @@ func reqKindWord(l i18n.Lang, kind string) string {
 var tReqReleased = i18n.New("戻されました (agent の申告: %s)", "released (the agent says: %s)")
 
 // reqReleasedWord is what a request queued with the agent's word (released by the agent
-// that took it, openspec/changes/agent-watch design-wait.md 4.2) shows: "" for another.
+// that took it, openspec/changes/archive/2026-12-22-agent-watch design-wait.md 4.2) shows: "" for another.
 // The word is the agent's own (termsafe already, made one line here).
 func reqReleasedWord(l i18n.Lang, state, resultNote string) string {
 	if review.RequestState(state) != review.RequestQueued || resultNote == "" {

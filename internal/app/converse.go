@@ -114,7 +114,7 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 }
 
 // ReadConversation moves where the user has read the change's conversation to upTo (the
-// time of the last of the agents' words read; openspec/changes/agent-watch design-status.md
+// time of the last of the agents' words read; openspec/changes/archive/2026-12-22-agent-watch design-status.md
 // 11.2): the user's only, the TUI's. It is only moved forward, and written only then: false
 // when it was upTo or later already. A zero upTo is refused.
 func (r *Review) ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error) {

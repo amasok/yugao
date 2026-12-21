@@ -11,7 +11,7 @@ import (
 )
 
 // The wait for a request narrowed by the change and the lane, and a request put back in
-// the queue (openspec/changes/agent-watch design-wait.md 3・4 章, #242).
+// the queue (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3・4 章, #242).
 
 func (f *sendFix) later(d time.Duration) {
 	f.clock.mu.Lock()

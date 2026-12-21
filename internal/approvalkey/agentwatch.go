@@ -15,7 +15,7 @@ import (
 )
 
 // AgentWatchFile is the file that keeps which agents wait on what (wait_for_request,
-// wait_for_review, list_messages' wait_sec and their commands; openspec/changes/agent-watch
+// wait_for_review, list_messages' wait_sec and their commands; openspec/changes/archive/2026-12-22-agent-watch
 // design-status.md 10 章), in yugao's state folder: the waits are reads, and the stores of
 // the other repositories are opened only to read, so they are not written in a store. It is
 // shown only: nothing is decided by it.

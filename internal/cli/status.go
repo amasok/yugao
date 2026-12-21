@@ -136,7 +136,7 @@ func writeStatus(cmd *cobra.Command, st readmodel.Status) {
 	}
 }
 
-// The words of the watchers (openspec/changes/agent-watch design-status.md 10.3).
+// The words of the watchers (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.3).
 var (
 	tWatchersHead     = i18n.New("見張っているエージェント", "Agents watching")
 	tWatchersNone     = i18n.New("  見張っているエージェントはいません", "  no agent is watching")

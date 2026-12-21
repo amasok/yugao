@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// A request in one line (ask, #243, openspec/changes/agent-watch design-ask.md 5 章) at the
+// A request in one line (ask, #243, openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5 章) at the
 // use-case layer: a change before its pull request, one's own pull request and another
 // person's.
 

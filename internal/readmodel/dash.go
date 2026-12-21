@@ -108,7 +108,7 @@ type DashRow struct {
 	// Many: the store has too many threads to count (多数).
 	Many bool
 	// Unread and AwaitingSince are the change's conversation's marks (ConvMarksOf; none
-	// when ChangeID is ""): the row's ✉N and ⏳ (openspec/changes/agent-watch
+	// when ChangeID is ""): the row's ✉N and ⏳ (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.3).
 	Unread        int
 	AwaitingSince *time.Time

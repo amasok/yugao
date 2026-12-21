@@ -11,7 +11,7 @@ import (
 )
 
 // What of the conversation with the agent the user has not read, and since when the user
-// waits for the agent's answer (openspec/changes/agent-watch design-status.md 11 章): the
+// waits for the agent's answer (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11 章): the
 // dashboard's rows (✉N ⏳…) and the agent tab's line under its title. The TUI marks the
 // conversation read when the agent tab is on show with it read; nothing else does (web, CLI
 // and MCP never do).

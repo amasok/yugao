@@ -2,7 +2,7 @@ package readmodel
 
 import "time"
 
-// The states of a watcher (openspec/changes/agent-watch design-status.md 10.3).
+// The states of a watcher (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.3).
 const (
 	// WatchStateWatching: it waits now.
 	WatchStateWatching = "watching"

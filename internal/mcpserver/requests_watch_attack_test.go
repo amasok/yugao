@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// Attacks on wait_for_request's change and lane and on release (openspec/changes/agent-watch
+// Attacks on wait_for_request's change and lane and on release (openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 3.4・4.5, #242): the face chosen by the change with [mcp] repos, the lane's
 // form, and control characters of who released and why.
 

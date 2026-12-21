@@ -9,7 +9,7 @@ import (
 )
 
 // The overview's field of asking the agent says a request was released, with the agent's
-// word (openspec/changes/agent-watch design-wait.md 4.2).
+// word (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 4.2).
 func TestAskBoxShowsReleased(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)

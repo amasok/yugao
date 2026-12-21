@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// yugao agent messages --wait waits for the user's message (openspec/changes/agent-watch
+// yugao agent messages --wait waits for the user's message (openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 2.3): the time up is exit code 3 with status timeout and the cursor, the
 // user's message ends it, --wait 0 is the read as it was, out of range is refused at once.
 func TestAgentMessagesWait(t *testing.T) {

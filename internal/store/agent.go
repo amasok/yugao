@@ -150,7 +150,7 @@ func (t *ReadTx) MessagesAfterRow(changeID review.ChangeID, row int64) ([]review
 }
 
 // ReadConversation moves where the user has read change changeID's conversation to upTo
-// (message_reads, openspec/changes/agent-watch design-status.md 11.2), only forward: it
+// (message_reads, openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2), only forward: it
 // writes nothing, and is false, when the place is upTo or later already, so that a write
 // does not wake the readers (data_version) to write again.
 func (t *Tx) ReadConversation(changeID review.ChangeID, upTo time.Time) (bool, error) {

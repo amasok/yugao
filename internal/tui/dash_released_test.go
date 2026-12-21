@@ -11,7 +11,7 @@ import (
 
 // A request an agent put back in the queue (queued, with the agent's word) says so on its
 // row of section 4 and in its preview, the word as the agent's own and made safe
-// (openspec/changes/agent-watch design-wait.md 4.2).
+// (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 4.2).
 func TestDashApprovalsReleased(t *testing.T) {
 	t.Parallel()
 	pub := xrow("api", dashPubID, "user")

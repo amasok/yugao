@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The attack side of the narrowed wait and the release (openspec/changes/agent-watch
+// The attack side of the narrowed wait and the release (openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 3.4・4.5, #242): other changes' requests, what a release is refused after,
 // races with take/cancel/draft, rows written to the store's file, and control characters.
 
