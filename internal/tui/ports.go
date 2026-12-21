@@ -83,6 +83,7 @@ type Reads interface {
 	DiffRange(ctx context.Context, viewer actor.Actor, in app.DiffInput) (readmodel.Diff, error)
 	File(ctx context.Context, changeRef, path string, limit int) (app.FileContent, error)
 	OriginCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
+	HeadCode(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.OriginCode, error)
 	TouchedDiff(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.TouchedDiff, error)
 	AskText(ctx context.Context, viewer actor.Actor, in app.AskInput) (string, error)
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)

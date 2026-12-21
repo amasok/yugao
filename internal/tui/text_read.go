@@ -116,11 +116,19 @@ var (
 	// The diff's threads (openspec/changes/review-layout design-diff.md 2・3 章).
 	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
 		"%d comments on the whole PR · 2 shows them")
-	tDiffOutside      = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")
-	tDiffNoThreadHere = i18n.New("この行にスレッドはありません", "no thread on this line")
-	tBinary           = i18n.New("バイナリ", "binary")
-	tDiffLarge        = i18n.New("大きいので畳んだ (%d 行。enter で開く)", "folded as it is large (%d lines; enter opens it)")
-	tDiffMarked       = i18n.New("⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)",
+	tDiffOutside = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")
+	// The lines read for a thread (design-diff.md 2.5・2.6): an outdated thread's lines where
+	// it was made, a thread outside the hunks' lines on the head.
+	tDiffOriginTitle   = i18n.New("元の行 (%s の %s)", "the lines it was made on (%s, %s)")
+	tDiffOriginReading = i18n.New("元の行を読んでいます…", "reading the lines it was made on…")
+	tDiffOriginMissing = i18n.New("元の行は読めません (%s)", "the lines it was made on cannot be read (%s)")
+	tDiffHeadReading   = i18n.New("head の行を読んでいます…", "reading the head's lines…")
+	tDiffHeadMissing   = i18n.New("head の行は読めません (%s)", "the head's lines cannot be read (%s)")
+	tDiffCodeErr       = i18n.New("読めませんでした: %s", "could not read them: %s")
+	tDiffNoThreadHere  = i18n.New("この行にスレッドはありません", "no thread on this line")
+	tBinary            = i18n.New("バイナリ", "binary")
+	tDiffLarge         = i18n.New("大きいので畳んだ (%d 行。enter で開く)", "folded as it is large (%d lines; enter opens it)")
+	tDiffMarked        = i18n.New("⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)",
 		"⚠ has invisible characters, characters that change direction, line breaks or the like (shown visibly, as ⟨U+202E⟩)")
 	tDiffRangeDropped = i18n.New("差分が変わったので、範囲をやめました", "the diff changed, so the range was dropped")
 	tDiffKeysFix      = i18n.New("j/k 行  n/N ファイル  %s  R 全体に", "j/k line  n/N file  %s  R whole")

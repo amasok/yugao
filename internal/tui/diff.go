@@ -79,6 +79,12 @@ type diffState struct {
 	// changes, so that the rows are made again.
 	folds   map[string]bool
 	foldGen int
+	// codes are the lines read for the threads (diff_code.go) by codeKey, codeWants the
+	// reads the rows last made asked for, and codeGen counts the reads ended, so that the
+	// rows are made again.
+	codes     map[string]*codeRead
+	codeWants []codeWant
+	codeGen   int
 	// mdJobs are the frames' bodies drawn raw for want of their drawing: asked for again each
 	// time the diff is drawn, and the rows are made again when a drawing ends (Model.md.gen).
 	// cards: the rows have frames (showsMD).
@@ -224,12 +230,13 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen)
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen)
 	if key == d.built {
 		return
 	}
 	d.built = key
+	d.codeWants = nil
 	var jobs []mdJob
 	record := m.md.record
 	m.md.record = &jobs
@@ -477,6 +484,11 @@ func (d *diffState) build(m *Model) {
 			if id := "band:out:" + th.Anchor.Side + ":" + itoa(line); id != last {
 				out = append(out, row{kind: rowInfo, dim: true, block: id, text: band(tDiffOutside.F(m.lang, line), w)})
 				last = id
+				// The head's line under the band (design-diff.md 2.5): a LEFT line is not on
+				// the head, so its band is all.
+				if th.Anchor.Side == "RIGHT" {
+					out = append(out, d.headRows(m, th, id, numW)...)
+				}
 			}
 			out = append(out, thread(th)...)
 		}
@@ -562,6 +574,10 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 		return rows
 	}
 	pad := strings.Repeat(" ", col)
+	if isOutdated(th) {
+		// Where it was made, before its frames (design-diff.md 2.6).
+		rows = append(rows, d.originRows(m, th, col, cardW)...)
+	}
 	for _, l := range cardLines(m, th, threadFlow(m, th), cardOpt{width: cardW, cut: true}) {
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text})
 	}

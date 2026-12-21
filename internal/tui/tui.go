@@ -460,6 +460,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if gc := m.confirmGroupCmd(); gc != nil {
 		cmd = tea.Batch(cmd, gc)
 	}
+	if cc := m.diffCodeCmd(); cc != nil {
+		cmd = tea.Batch(cmd, cc)
+	}
 	return m, cmd
 }
 
@@ -678,6 +681,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotFixDiff(msg)
 	case originMsg:
 		return m, m.gotOrigin(msg)
+	case codeMsg:
+		m.dview.gotCode(m, msg)
+		return m, nil
 	case touchedMsg:
 		return m, m.gotTouched(msg)
 	case ffDoneMsg:

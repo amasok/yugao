@@ -45,6 +45,11 @@ type fakeQuery struct {
 	version atomic.Int64
 	// refsCalls counts fakeReview.SetRefs's calls.
 	refsCalls int
+	// codes are what OriginCode and HeadCode give, codeErr their error, codeReads their
+	// reads counted (fakeQuery.code).
+	codes     map[string]readmodel.OriginCode
+	codeErr   error
+	codeReads map[string]int
 }
 
 // fakeChange is one change in a fakeQuery.
@@ -223,6 +228,50 @@ func (q *fakeQuery) File(_ context.Context, ref, path string, limit int) (app.Fi
 		return app.FileContent{}, app.ErrFileTooLarge
 	}
 	return app.FileContent{HeadOID: c.ov.HeadOID, Data: []byte(data)}, nil
+}
+
+// OriginCode is the lines set for the thread in codes ("origin/<id>"; none: no lines), or
+// codeErr. Each read is counted in codeReads.
+func (q *fakeQuery) OriginCode(_ context.Context, _ actor.Actor, id string) (readmodel.OriginCode, error) {
+	return q.code("origin/" + id)
+}
+
+// HeadCode is OriginCode's of the head ("head/<id>").
+func (q *fakeQuery) HeadCode(_ context.Context, _ actor.Actor, id string) (readmodel.OriginCode, error) {
+	return q.code("head/" + id)
+}
+
+func (q *fakeQuery) code(k string) (readmodel.OriginCode, error) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.codeReads == nil {
+		q.codeReads = map[string]int{}
+	}
+	q.codeReads[k]++
+	if q.codeErr != nil {
+		return readmodel.OriginCode{}, q.codeErr
+	}
+	if c, ok := q.codes[k]; ok {
+		return c, nil
+	}
+	return readmodel.OriginCode{Lines: []readmodel.OriginLine{}}, nil
+}
+
+// setCode sets what OriginCode or HeadCode gives (k "origin/<id>" or "head/<id>").
+func (q *fakeQuery) setCode(k string, c readmodel.OriginCode) {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	if q.codes == nil {
+		q.codes = map[string]readmodel.OriginCode{}
+	}
+	q.codes[k] = c
+}
+
+// reads is how many times k was read.
+func (q *fakeQuery) reads(k string) int {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return q.codeReads[k]
 }
 
 // DataVersion is Options.DataVersion: it moves on every write.
