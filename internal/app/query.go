@@ -31,6 +31,7 @@ type changeView struct {
 	marks    map[review.ThreadID]review.ThreadMark // each thread's marks of the viewer
 	prAuthor string                                // the pull request's author (the viewer, on one's own)
 	talks    map[review.ThreadID]review.ThreadTalk // each thread's talk with the agent, Local set (every thread's)
+	plans    map[review.ThreadID]review.ThreadPlan // each thread's plan (design-thread.md 4 章)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -47,6 +48,9 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 func (v *changeView) side(id review.ThreadID) review.GHSide {
 	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id],
 		Mark: v.marks[id], PRAuthor: v.prAuthor, Talk: v.talks[id]}
+	if p, ok := v.plans[id]; ok {
+		s.Plan = &p
+	}
 	if v.change.IsTheirs() {
 		s.Head = v.change.HeadOID
 	}
@@ -108,6 +112,11 @@ func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error)
 	side.Mark = marks[th.ID]
 	if side.Talk, err = threadTalk(tx, th, c); err != nil {
 		return side, err
+	}
+	if p, ok, err := tx.Plan(th.ID); err != nil {
+		return side, err
+	} else if ok {
+		side.Plan = &p
 	}
 	if !th.IsGitHub() && !th.IsLineDraftThread(c) && !th.IsOwnLineThread(c) {
 		return side, nil
@@ -272,6 +281,9 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	v.talks = make(map[review.ThreadID]review.ThreadTalk, len(ths))
 	for _, th := range ths {
 		v.talks[th.ID] = talkOf(talks, th, c)
+	}
+	if v.plans, err = tx.PlansOfChange(c.ID); err != nil {
+		return nil, err
 	}
 	if c.State == review.StateOpen && !c.IsTheirs() {
 		p, ok, err := tx.LinkProposal(c.ID)

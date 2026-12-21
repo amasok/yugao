@@ -16,7 +16,7 @@ const (
 	// TalkAwaitingAgent: the user moved last (or asked the agent about it): the agent's
 	// answer is awaited.
 	TalkAwaitingAgent TalkState = "awaiting_agent"
-	// TalkPlanWaiting: a plan of the agent's waits to be accepted (stage 6: not made yet).
+	// TalkPlanWaiting: a plan of the agent's waits to be accepted.
 	TalkPlanWaiting TalkState = "plan_waiting"
 	// TalkOpen: none of the others (open or addressed).
 	TalkOpen TalkState = "open"
@@ -39,6 +39,10 @@ type ThreadTalk struct {
 	Requested bool
 	// FixedAt is when the latest fix commit was linked to the thread (zero: none).
 	FixedAt time.Time
+	// PlanWaitingAt is when the thread's plan waiting for the user was last put or
+	// rewritten (zero: no plan waits): an agent's move. PlanAcceptedAt is when its plan
+	// was accepted (zero: none accepted): the user's move (design-local.md 6.1).
+	PlanWaitingAt, PlanAcceptedAt time.Time
 }
 
 // Says is how many times the user and the agents said something on the thread.
@@ -54,9 +58,11 @@ func (t Thread) IsTalkThread(c Change) bool {
 // TalkStateOf is local thread th's state (design-local.md 6.1), from its comments (all of
 // them) and its talk, the first that holds: resolved; awaiting the agent when a request
 // names it or when the user moved last (the same time counts as the user's, so that the
-// user never misses that the agent is to answer); open otherwise. The user's moves are its
-// says and its comments sent; the agents' their says, their comments sent, a fix linked and
-// marking it addressed (the thread's last change while addressed).
+// user never misses that the agent is to answer); a plan waiting when one waits; open
+// otherwise. The user's moves are its says, its comments sent and accepting the plan; the
+// agents' their says, their comments sent, a plan put or rewritten, a fix linked and
+// marking it addressed (the thread's last change while addressed). Throwing a plan away is
+// no one's move.
 func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
 	if th.State == ThreadResolved {
 		return TalkResolved
@@ -77,14 +83,22 @@ func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
 			agentAt = at
 		}
 	}
-	if t.FixedAt.After(agentAt) {
-		agentAt = t.FixedAt
+	if t.PlanAcceptedAt.After(userAt) {
+		userAt = t.PlanAcceptedAt
+	}
+	for _, at := range []time.Time{t.FixedAt, t.PlanWaitingAt} {
+		if at.After(agentAt) {
+			agentAt = at
+		}
 	}
 	if th.State == ThreadAddressed && th.UpdatedAt.After(agentAt) {
 		agentAt = th.UpdatedAt
 	}
 	if !userAt.IsZero() && !userAt.Before(agentAt) {
 		return TalkAwaitingAgent
+	}
+	if !t.PlanWaitingAt.IsZero() {
+		return TalkPlanWaiting
 	}
 	return TalkOpen
 }

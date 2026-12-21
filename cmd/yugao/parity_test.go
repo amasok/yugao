@@ -48,7 +48,9 @@ var parity = []parityRow{
 		why: "TUI: the user does not wait; the TUI shows other processes' writes by watching data_version"},
 	{useCase: "change the title and description (after the PR is made: propose a rewrite, --discard / discard to take it away)",
 		cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen)"},
-	{useCase: "draft a reply to GitHub", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
+	// A thread's plan (--plan-file / plan) is put the same way; only the user accepts, edits
+	// or throws it away, with a / e / x on the agent tab (review-layout design-thread.md 4 章).
+	{useCase: "draft a reply to GitHub, or put a plan for the thread", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
 	{useCase: "propose reviewers", cli: "review reviewers", mcp: "propose_reviewers", tui: "+ (confirmation screen)"},
 	{useCase: "propose the kind and the way of sending of another person's PR's review (--discard / discard to take it away)",
 		cli: "review propose", mcp: "propose_review",

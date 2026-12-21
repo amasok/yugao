@@ -69,12 +69,16 @@ var (
 		"GitHub には送らない: 送るのはユーザーが TUI で承認したとき。open のスレッドは対応済みになる。ユーザーが書いた下書きは置き換えられない (`reply` でユーザーに伝える)。"+
 		"修正コミットへのリンクは yugao が足すので、本文に書かなくてよい。"+
 		"ほかの人の PR (role: theirs) では、thread の代わりに位置 (path・line・start_line・side) を渡すと、その行にレビューの行のコメントの下書きを作る (差分の中の行だけ)。"+
-		"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。%s",
+		"会話のスレッドへの下書きはレビューの本文になる。送るか、レビューの種類 (コメント・承認・変更の依頼) を決めるのはユーザーだけ。"+
+		"plan はスレッドの対応案 (直し方の方針、GitHub に送らない) で、ローカルのスレッドにも置ける。body と plan のどちらかが要り、両方なら一緒に置く。"+
+		"受け入れ待ちの自分の案を書き直すと版が上がる。ユーザーが受け入れた案は書き換えられない。%s",
 		"Write a draft reply to GitHub in a GitHub thread the user handed over (origin: github, the conversation included), replacing any draft there. "+
 			"Nothing is sent to GitHub: it is sent when the user approves in the TUI. An open thread becomes addressed. A draft the user wrote cannot be replaced (tell the user with `reply`). "+
 			"Links to the fix commits are added by yugao: no need to write them in the body. "+
 			"On another person's pull request (role: theirs), giving a place (path, line, start_line, side) instead of thread drafts a line comment of the review there (only a line in the diff). "+
-			"A draft in the conversation thread becomes the review's body. Only the user sends it and decides the review's kind (comment, approve, request changes).%s")
+			"A draft in the conversation thread becomes the review's body. Only the user sends it and decides the review's kind (comment, approve, request changes). "+
+			"plan is the thread's plan (how to fix it, never sent to GitHub), which a local thread takes too. body or plan is needed; with both, both are put together. "+
+			"Rewriting your proposal while it waits makes its next version. A proposal the user accepted cannot be rewritten.%s")
 	dSyncReviews = i18n.New("PR を出した変更の、GitHub の新しいレビューを取り込む (GitHub は読むだけ)。同じ変更は 60 秒に 1 回まで (それより早いと問い合わせずに fresh: false と retry_after_sec)。"+
 		"結果は数と PR の様子だけで、指摘の中身は出さない。中身は、ユーザーが TUI で読んで渡したものだけが wait_for_review で届く。番は変えない。",
 		"Fetch the new reviews on GitHub of a published change (GitHub is only read). At most once in 60 seconds for the same change (sooner: fresh: false and retry_after_sec, without asking). "+
@@ -150,10 +154,10 @@ var (
 		"Say something in the conversation with the user (never sent to GitHub). path and line point at a line of the diff (only on the current head's side, inside a hunk of the diff). "+
 			"The writer is this server (agent:mcp:<the client's name>), not chosen by an argument. A change's conversation keeps up to 2,000 messages; beyond that, the agents' oldest messages go first. thread answers on a thread.")
 	dListDrafts = i18n.New("GitHub に送る前の下書きと、あなたたち agent の提案の状態を読む (proposal: waiting はユーザーの受け入れ待ち、accepted は受け入れ済みで書き換えられない、空はユーザーの下書き)。"+
-		"kind は thread_reply (GitHub のスレッドへの返信)・line (ほかの人の PR の行のコメント)・review_body (レビューの本文)・memo。"+
+		"kind は thread_reply (GitHub のスレッドへの返信)・line (ほかの人の PR の行のコメント)・review_body (レビューの本文)・memo・plan (スレッドの対応案)。version は案の版。"+
 		"ユーザーが渡したスレッドと会話・行の下書きだけを出し、ほかは hidden に数だけ。受け入れ・捨てるのはユーザーだけ。%s",
 		"Read the drafts not yet sent to GitHub and the state of your (the agents') proposals (proposal: waiting waits for the user to accept, accepted is accepted and cannot be rewritten, empty is the user's draft). "+
-			"kind is thread_reply (an answer in a GitHub thread), line (a line comment on another person's pull request), review_body (the review's body) or memo. "+
+			"kind is thread_reply (an answer in a GitHub thread), line (a line comment on another person's pull request), review_body (the review's body), memo or plan (the thread's plan). version is the proposal's version. "+
 			"Only the drafts of the threads the user handed over, of the conversation and of lines are shown; the others are only counted in hidden. Only the user accepts or discards.%s")
 	dWaitForRequest = i18n.New("ユーザーが TUI であなたたち agent に頼んだこと (スレッドへの返信案・指摘の修正・PR のレビュー・一言の ask) が来るまで待つ (timeout_sec、既定 300、1〜600)。"+
 		"来たら status: queued と、待っている頼みごとの一覧 (id・kind (種類)・pr・note (ユーザーの一言)・threads) を返す。時間切れは timeout。"+

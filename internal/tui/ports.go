@@ -38,9 +38,14 @@ type ThreadOps interface {
 	// The conversation with the agent and its proposals (agent.go, openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1・2 章).
 	Say(ctx context.Context, by actor.Actor, in app.SayInput) (review.Message, error)
-	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error)
-	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
-	Discard(ctx context.Context, by actor.Actor, threadRef string) error
+	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error)
+	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error)
+	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
+	// The threads' plans (openspec/changes/review-layout design-thread.md 4.3), as the
+	// version read.
+	AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error)
+	EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error)
+	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).
 	Request(ctx context.Context, by actor.Actor, in app.RequestInput) (review.Request, error)
 	Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error)

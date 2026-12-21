@@ -84,10 +84,10 @@ var (
 	// The conversation's (openspec/changes/review-layout design-thread.md 2.6, design-local.md
 	// 4 章).
 	tInstrConversation = i18n.New(`- thread 付きのユーザーの say は、そのスレッドでの質問です。会話は list_messages の thread、コメントと案は list_threads で読みます。
-- そのスレッドの文脈で post_message の thread で答え、案を書き直すときは draft_reply を使います。
+- post_message の thread で答え、直し方は draft_reply の plan で案にします。受け入れられたら直して Yugao-Thread で結びます。
 - ローカルのスレッドへのユーザーの書き込みは、すべてあなたへの話しかけです。wait_for_review で起きたら、答えたあと request_review を呼びます。`,
-		`- A user's say with thread asks on that thread: read it with list_messages' thread and list_threads.
-- Answer in its context with post_message's thread; rewrite the draft with draft_reply.
+		`- A user's say with thread asks on it; read with list_messages' thread and list_threads.
+- Answer with post_message's thread; propose fixes as draft_reply's plan; fix accepted ones with Yugao-Thread.
 - All the user writes on a local thread is to you. If wait_for_review woke you, end with request_review.`)
 
 	tInstrWatch = i18n.New(`- list_events は、返った cursor を次の since に渡すと、取りこぼさず 2 度も返しません。頼みごとの中身は take_request で読みます。`,

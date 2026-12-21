@@ -19,20 +19,26 @@ type Message struct {
 	AuthorKind string        `json:"author_kind"`
 	// Kind is say, discarded (a proposal the user threw away), accepted, edited (a proposal
 	// the user edited and so accepted: the agent's text) or request.
-	Kind      string        `json:"kind"`
-	Body      termsafe.Text `json:"body"`
-	Path      termsafe.Text `json:"path,omitempty"`
-	Line      int           `json:"line,omitempty"`
-	Thread    string        `json:"thread,omitempty"`
-	Request   string        `json:"request,omitempty"`
-	CreatedAt time.Time     `json:"created_at"`
+	Kind    string        `json:"kind"`
+	Body    termsafe.Text `json:"body"`
+	Path    termsafe.Text `json:"path,omitempty"`
+	Line    int           `json:"line,omitempty"`
+	Thread  string        `json:"thread,omitempty"`
+	Request string        `json:"request,omitempty"`
+	// ProposalKind and ProposalVersion are, of a proposal's record, which proposal (reply
+	// or plan) and its version (none for the records kept before them; openspec/changes/review-layout
+	// design-thread.md 3 章).
+	ProposalKind    string    `json:"proposal_kind,omitempty"`
+	ProposalVersion int       `json:"proposal_version,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // MessageOf is m as shown.
 func MessageOf(m review.Message) Message {
 	return Message{ID: m.ID, Author: termsafe.TextOf(string(m.Author)), AuthorKind: string(m.Author.Kind()),
 		Kind: string(m.Kind), Body: termsafe.TextOf(m.Body), Path: termsafe.PathText(m.Path), Line: m.Line,
-		Thread: string(m.ThreadID), Request: m.RequestID, CreatedAt: m.CreatedAt.UTC()}
+		Thread: string(m.ThreadID), Request: m.RequestID, ProposalKind: string(m.ProposalKind),
+		ProposalVersion: m.ProposalVersion, CreatedAt: m.CreatedAt.UTC()}
 }
 
 // Messages is a change's conversation in the order said.
@@ -69,17 +75,22 @@ type MessageResult struct {
 	Message  Message `json:"message"`
 }
 
-// DraftItem is a draft to GitHub not sent, the user's or an agent's.
+// DraftItem is a draft to GitHub not sent, the user's or an agent's, or a thread's plan.
 type DraftItem struct {
-	Thread  string `json:"thread"`
+	Thread string `json:"thread"`
+	// ReplyID is the reply draft's id ("" for a plan, which is the thread's).
 	ReplyID string `json:"reply_id"`
 	// Kind is thread_reply (to a GitHub thread), line (a line comment of the review of another
-	// person's pull request), review_body (the conversation's: the review's body) or memo
-	// (a line memo of one's own pull request).
-	Kind string        `json:"kind"`
-	Path termsafe.Text `json:"path,omitempty"`
-	Line int           `json:"line,omitempty"`
-	Body termsafe.Text `json:"body"`
+	// person's pull request), review_body (the conversation's: the review's body), memo
+	// (a line memo of one's own pull request) or plan (the thread's plan, never sent;
+	// openspec/changes/review-layout design-thread.md 4 章).
+	Kind string `json:"kind"`
+	// Version is the draft's or the plan's version (from 1): an agent's rewrite of its
+	// proposal makes the next (design-thread.md 3 章).
+	Version int           `json:"version"`
+	Path    termsafe.Text `json:"path,omitempty"`
+	Line    int           `json:"line,omitempty"`
+	Body    termsafe.Text `json:"body"`
 	// BodyOmitted: the body is left out to keep the answer small; the thread's reply_draft
 	// (get_thread, yugao thread show) has it.
 	BodyOmitted bool          `json:"body_omitted,omitempty"`

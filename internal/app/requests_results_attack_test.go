@@ -19,7 +19,7 @@ func takenReply(t *testing.T) (*sendFix, string, string) {
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "上限を 5 分に", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "上限を 5 分に", "", req.ID); err != nil {
 		t.Fatal(err)
 	}
 	return f, line.ID, req.ID
@@ -45,7 +45,7 @@ func TestAttackResultsKeepTieAfterEditAccept(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f, th, req := takenReply(t)
-	if _, err := f.review.EditAccept(ctx, pubUser, th, "直した文"); err != nil {
+	if _, err := f.review.EditAccept(ctx, pubUser, th, "直した文", 1); err != nil {
 		t.Fatal(err)
 	}
 	ds, err := f.query.Drafts(ctx, pubUser, f.change)
@@ -80,7 +80,7 @@ func TestAttackResultsDiscardNamesItsOwnRequest(t *testing.T) {
 	if _, err := f.review.Finish(ctx, pubMCP, FinishInput{Request: reqA, Result: "done"}); err != nil {
 		t.Fatal(err)
 	}
-	if err := f.review.Discard(ctx, pubUser, th); err != nil {
+	if err := f.review.Discard(ctx, pubUser, th, 1); err != nil {
 		t.Fatal(err)
 	}
 	// A second round on the same thread, tied to request B.
@@ -91,14 +91,15 @@ func TestAttackResultsDiscardNamesItsOwnRequest(t *testing.T) {
 	if _, err := f.review.Take(ctx, pubMCP, reqB.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, th, "二度目", reqB.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, th, "二度目", "", reqB.ID); err != nil {
 		t.Fatal(err)
 	}
 	ds, err := f.query.Drafts(ctx, pubUser, f.change)
 	if err != nil || len(ds.Drafts) != 1 || ds.Drafts[0].Request != reqB.ID {
 		t.Fatalf("second draft: %+v %v (request A must not leak: %s)", ds, err, reqA)
 	}
-	if err := f.review.Discard(ctx, pubUser, th); err != nil {
+	// The second draft goes on from the version thrown away.
+	if err := f.review.Discard(ctx, pubUser, th, 2); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := f.query.Messages(ctx, pubUser, f.change, "")
@@ -122,7 +123,7 @@ func TestAttackResultsRedraftAfterDiscardUntied(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f, th, _ := takenReply(t)
-	if err := f.review.Discard(ctx, pubUser, th); err != nil {
+	if err := f.review.Discard(ctx, pubUser, th, 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.review.DraftReply(ctx, pubMCP, th, "結ばない"); err != nil {

@@ -187,6 +187,8 @@ var crossColumns = map[string][]string{
 	// The conversation's marks (conversationMarks): no body is read.
 	"agent_messages": {"change_id", "author", "kind", "created_at"},
 	"message_reads":  {"change_id", "read_at"},
+	// The plans' states and times (threadTalks): no body is read.
+	"thread_plans": {"thread_id", "change_id", "state", "updated_at", "accepted_at"},
 }
 
 // CrossSummary reads what the cross-repo view shows of the store (design.md 5.2), in one

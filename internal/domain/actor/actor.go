@@ -202,6 +202,12 @@ const (
 	// agent (openspec/changes/review-layout design-local.md 3 章): the user's only (an agent
 	// makes its threads with OpComment).
 	OpStartThread Op = "start_thread"
+	// OpAcceptPlan accepts an agent's plan of a thread (how it is to be fixed), as it is or
+	// edited, and OpDiscardPlan throws it away (openspec/changes/review-layout
+	// design-thread.md 4 章): the user's only, the TUI's. Putting and rewriting a plan is
+	// OpDraftReply's.
+	OpAcceptPlan  Op = "accept_plan"
+	OpDiscardPlan Op = "discard_plan"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -213,6 +219,7 @@ var Ops = []Op{
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
+	OpAcceptPlan, OpDiscardPlan,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -262,6 +269,8 @@ var table = map[Op][]Kind{
 	OpDiscardGroup:      {KindUser},
 	OpReadConversation:  {KindUser},
 	OpStartThread:       {KindUser},
+	OpAcceptPlan:        {KindUser},
+	OpDiscardPlan:       {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

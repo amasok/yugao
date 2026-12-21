@@ -54,12 +54,12 @@
 
 agent-watch のマイグレーション 26 を取り込んだ後に始める (番号はリーダーが決める)。
 
-- [ ] 6.1 `internal/store/schema.go` の末尾: `thread_plans`・`proposal_versions`・`gh_replies.version`・`agent_messages.proposal_kind`・`proposal_version` (design-thread.md 6 章)。`internal/store/plan.go` (新): 対応案の置く・書き直す・受け入れる・消す、版の写し (書き直しと捨てるの両方) と 20 版の刈り込み。`internal/store/review.go` の `DeleteThread` で `thread_plans`・`proposal_versions` を先に消す
-- [ ] 6.2 `internal/domain/review`: 対応案の型と決まり (16 KiB・受け入れた案は agent が書き換えられない)。`internal/domain/actor`: `OpAcceptPlan`・`OpDiscardPlan` (人だけ)
-- [ ] 6.2b agent-watch の `WaitMessages` の返る条件 (`internal/app/converse.go` の `userSpoke`) に、対応案を受け入れた・直して受け入れた記録 (`proposal_kind = plan`) を足す (design-local.md 4 章)。`TalkState` に対応案 (受け入れ待ち・受け入れ) を足す。agent-watch を archive したあとで、specs の ADDED「対応案の受け入れで待っている agent が起きる」を「会話の発言を待つ」の MODIFIED に書き換える (design.md 6 章)
-- [ ] 6.3 `internal/app/reply.go`: `DraftReplyFor` に `plan` (どちらかは要る、1 つの Tx)、返信案の書き直しで版を写す。`internal/app/plan.go` (新): `AcceptPlan`・`EditPlan`・`DiscardPlan` (人だけ、読んだ版の番号を受けて違えば `ErrProposalMoved`)。返信案の `AcceptSeen`・`Discard` にも読んだ版を足す。`keepProposal` の記録に案の種類と版。`internal/app/converse.go` の `Drafts` に `kind: plan` と `version`
-- [ ] 6.4 `internal/readmodel`: `Plan`・`DraftItem.Version`・`Thread.Plan`
-- [ ] 6.5 `internal/mcpserver/tools.go`: `DraftReplyInput.Plan` (`body` を省けるように)、説明。`internal/cli/thread.go`: `thread draft-reply --plan-file`。`cmd/yugao/parity_test.go`。golden を作り直す
+- [x] 6.1 `internal/store/schema.go` の末尾: `thread_plans`・`proposal_versions`・`gh_replies.version`・`agent_messages.proposal_kind`・`proposal_version` (design-thread.md 6 章)。`internal/store/plan.go` (新): 対応案の置く・書き直す・受け入れる・消す、版の写し (書き直しと捨てるの両方) と 20 版の刈り込み。`internal/store/review.go` の `DeleteThread` で `thread_plans`・`proposal_versions` を先に消す
+- [x] 6.2 `internal/domain/review`: 対応案の型と決まり (16 KiB・受け入れた案は agent が書き換えられない)。`internal/domain/actor`: `OpAcceptPlan`・`OpDiscardPlan` (人だけ)
+- [x] 6.2b agent-watch の `WaitMessages` の返る条件 (`internal/app/converse.go` の `userSpoke`) に、対応案を受け入れた・直して受け入れた記録 (`proposal_kind = plan`) を足す (design-local.md 4 章)。`TalkState` に対応案 (受け入れ待ち・受け入れ) を足す。agent-watch を archive したあとで、specs の ADDED「対応案の受け入れで待っている agent が起きる」を「会話の発言を待つ」の MODIFIED に書き換える (design.md 6 章)
+- [x] 6.3 `internal/app/reply.go`: `DraftReplyFor` に `plan` (どちらかは要る、1 つの Tx)、返信案の書き直しで版を写す。`internal/app/plan.go` (新): `AcceptPlan`・`EditPlan`・`DiscardPlan` (人だけ、読んだ版の番号を受けて違えば `ErrProposalMoved`)。返信案の `AcceptSeen`・`Discard` にも読んだ版を足す。`keepProposal` の記録に案の種類と版。`internal/app/converse.go` の `Drafts` に `kind: plan` と `version`
+- [x] 6.4 `internal/readmodel`: `Plan`・`DraftItem.Version`・`Thread.Plan`
+- [x] 6.5 `internal/mcpserver/tools.go`: `DraftReplyInput.Plan` (`body` を省けるように)、説明。`internal/cli/thread.go`: `thread draft-reply --plan-file`。`cmd/yugao/parity_test.go`。golden を作り直す
 - [ ] 6.6 `internal/tui/threadcard.go`: 対応案の枠と版の見出し。`a`/`e`/`x`/`tab` が対応案にも効く (`actOnProposal` を `DraftItem.Kind` で分け、読んだ版を渡す)。スレッドの画面に前の版 (畳んだ 1 行、`enter` で開く)。`Query.Drafts` を読むほかの所も `kind: plan` を受ける: `internal/tui/dash_results.go` (4 承認待ちの結果の行の表示と `a`/`e`/`x`)・`internal/tui/group.go`・`dash_preview.go` (design-agent.md 4 章)
 - [ ] 6.7 文書: `docs/mcp.md`・`docs/agents.md`・`docs/cli.md`・`docs/tui.md` と英語版
 - [ ] 6.8 テスト: design-thread.md 8 章の段 6、design-local.md 9 章の段 6

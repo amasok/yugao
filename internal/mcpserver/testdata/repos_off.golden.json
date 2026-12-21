@@ -57,6 +57,10 @@
             "description": "ほかの人の PR の行のコメント: 差分のファイルのパス",
             "type": "string"
           },
+          "plan": {
+            "description": "スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ",
+            "type": "string"
+          },
           "request": {
             "description": "この下書きが答える頼みごとの id (あなたが take_request で受け取ったもの)",
             "type": "string"
@@ -70,13 +74,10 @@
             "type": "integer"
           },
           "thread": {
-            "description": "GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。位置 (path・line) とは一緒に渡さない",
+            "description": "GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。plan だけならローカルのスレッドも。位置 (path・line) とは一緒に渡さない",
             "type": "string"
           }
         },
-        "required": [
-          "body"
-        ],
         "type": "object"
       }
     },

@@ -450,7 +450,7 @@ VALUES (?,?,'reply',?, 'x','queued',?,'2031-05-05T12:00:00Z','2031-05-05T12:00:0
 		}
 	}
 	// A draft on a thread not handed is not possible through a request either.
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "x", reqID(1)); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "x", "", reqID(1)); err == nil {
 		t.Error("a draft on a thread not handed, through a forged request")
 	}
 	// The list does not break on the broken row.
@@ -465,21 +465,21 @@ func TestRequestAttackDraftLinks(t *testing.T) {
 	ctx := context.Background()
 	f := publishedReviewed(t, false)
 	req, line := f.askReply(t)
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "未受領", req.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "未受領", "", req.ID); err == nil {
 		t.Error("a draft tied to a queued request")
 	}
 	for _, bad := range []string{"x", "", reqID(404), "thr_" + req.ID[4:]} {
 		if bad == "" {
 			continue
 		}
-		if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "x", bad); err == nil {
+		if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "x", "", bad); err == nil {
 			t.Errorf("a draft tied to %q", bad)
 		}
 	}
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubUser, line, "x", req.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubUser, line, "x", "", req.ID); err == nil {
 		t.Error("the user tied a draft to a request")
 	}
 	// A request of another change: the same writer took it, the thread is not its.
@@ -493,14 +493,14 @@ func TestRequestAttackDraftLinks(t *testing.T) {
 VALUES (?, ?, 'reply','x','taken',?, 'user:tui','2031-05-05T12:00:00Z','2031-05-05T12:00:00Z')`, reqID(9), string(c2.ID), string(pubMCP)); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "x", reqID(9)); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "x", "", reqID(9)); err == nil {
 		t.Error("a draft tied to a request of another change")
 	}
 	// A canceled one, and a finished one, take no draft; and no row is left tied.
 	if _, err := f.review.Cancel(ctx, pubUser, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "取り消し後", req.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "取り消し後", "", req.ID); err == nil {
 		t.Error("a draft after cancel")
 	}
 	if n := f.countRows(t, `SELECT count(*) FROM gh_replies WHERE request_id = ?`, req.ID); n != 0 {
@@ -518,16 +518,16 @@ VALUES (?, ?, 'reply','x','taken',?, 'user:tui','2031-05-05T12:00:00Z','2031-05-
 	if _, err := f.review.Take(ctx, other, req2.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "横取り", req2.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "横取り", "", req2.ID); err == nil {
 		t.Error("another writer's draft tied")
 	}
-	if _, err := f.review.DraftReplyFor(ctx, other, line, "ok", req2.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, other, line, "ok", "", req2.ID); err != nil {
 		t.Fatalf("the taker's draft: %v", err)
 	}
 	if _, err := f.review.Finish(ctx, other, FinishInput{Request: req2.ID, Result: "done"}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, other, line, "ok2", req2.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, other, line, "ok2", "", req2.ID); err == nil {
 		t.Error("a draft tied to a finished request")
 	}
 }
@@ -561,7 +561,7 @@ func TestRequestAttackStaleBoundary(t *testing.T) {
 	if stale() {
 		t.Error("stale before 30 minutes")
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "動いた", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "動いた", "", req.ID); err != nil {
 		t.Fatal(err)
 	}
 	advance(review.RequestStaleAfter - 2*time.Second)

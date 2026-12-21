@@ -135,5 +135,43 @@ WHERE th.change_id IN `+inIDs+` GROUP BY f.thread_id`, string(list))
 		}
 		out[id] = tk
 	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	// The plans: when one waiting was last put or rewritten, and when one was accepted.
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("p.thread_id", "64")+`, `+txt("p.state", "16")+`, `+txt("p.updated_at", "64")+`,
+  `+txt("p.accepted_at", "64")+` FROM thread_plans p JOIN threads th ON th.id = p.thread_id AND th.change_id = p.change_id
+WHERE p.change_id IN `+inIDs, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid, state, updated, accepted string
+		if err := rows.Scan(&tid, &state, &updated, &accepted); err != nil {
+			return nil, err
+		}
+		id, err := threadID(tid)
+		if err != nil {
+			continue
+		}
+		tk := get(id)
+		switch review.PlanState(state) {
+		case review.PlanWaiting:
+			tk.PlanWaitingAt = parseTime(updated)
+			if tk.PlanWaitingAt.IsZero() {
+				continue // a time that does not read: no move to compare
+			}
+		case review.PlanAccepted:
+			if tk.PlanAcceptedAt = parseTime(accepted); tk.PlanAcceptedAt.IsZero() {
+				continue
+			}
+		default:
+			continue
+		}
+		out[id] = tk
+	}
 	return out, rows.Err()
 }

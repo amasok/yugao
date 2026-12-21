@@ -197,11 +197,13 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 
 func (c *commands) threadDraftReply() *cobra.Command {
 	var body bodyFlags
+	var planFile string
 	var asJSON bool
 	var at app.DraftAtInput
 	cmd := hThreadDraftReply.set(&cobra.Command{
-		Use: "draft-reply <thread> --body-file F\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
 		Example: `  yugao thread draft-reply K7W2QX --body "Fixed in 3c9e1f2: it retries only on 503 now."
+  yugao thread draft-reply K7W2QX --plan-file plan.md
   yugao thread draft-reply pr:123 --path internal/app/wait.go --line 42 --body-file comment.md
   yugao thread draft-reply pr:123 --path README.md --start-line 3 --line 5 --side LEFT --body "Why remove this?"`,
 		Args: cobra.MaximumNArgs(1),
@@ -210,10 +212,24 @@ func (c *commands) threadDraftReply() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !set {
-				return i18n.Errorf(tBodyNeeded)
+			plan := ""
+			if cmd.Flags().Changed("plan-file") {
+				if plan, err = readTextFile(cmd, "--plan-file", planFile); err != nil {
+					return err
+				}
+				if plan == "" {
+					return fmt.Errorf("--plan-file: %w", review.ErrBodyEmpty)
+				}
 			}
 			placed := at.Path != "" || at.Line != 0 || at.StartLine != 0 || at.Side != ""
+			switch {
+			case placed && cmd.Flags().Changed("plan-file"):
+				return i18n.Errorf(tPlanAndPlace)
+			case !set && !cmd.Flags().Changed("plan-file"):
+				return i18n.Errorf(tBodyOrPlanNeeded)
+			case placed && !set:
+				return i18n.Errorf(tBodyNeeded)
+			}
 			if !placed && len(args) == 0 {
 				return i18n.Errorf(tThreadOrPlace)
 			}
@@ -230,12 +246,9 @@ func (c *commands) threadDraftReply() *cobra.Command {
 						return err
 					}
 					thread = string(th.ID)
-				} else if thread = args[0]; at.Request != "" {
-					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, at.Request); err != nil {
-						return err
-					}
 				} else {
-					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
+					thread = args[0]
+					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, plan, at.Request); err != nil {
 						return err
 					}
 				}
@@ -258,6 +271,7 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	cmd.Flags().IntVar(&at.StartLine, "start-line", 0, hl(hfRangeStart))
 	cmd.Flags().StringVar(&at.Side, "side", "", hl(hfDraftReplySide))
 	cmd.Flags().StringVar(&at.Request, "request", "", hl(hfDraftReplyRequest))
+	cmd.Flags().StringVar(&planFile, "plan-file", "", hl(hfDraftReplyPlanFile))
 	return cmd
 }
 
