@@ -62,6 +62,8 @@ type glyphSet struct {
 	Unfold   string // ▾ a thread open under a diff's line
 	Folded   string // ▸ a thread folded to one line
 	RangeBar string // ▍ the lines of a range thread, beside their numbers
+	Unread   string // ✉ the agents' words not read (agent-watch design-status.md 11.3)
+	Awaiting string // ⏳ waiting for the agent's answer
 
 	RightArrow, LeftArrow, UpArrow, DownArrow string // → ← ↑ ↓
 }
@@ -78,6 +80,7 @@ var glyphASCII = map[string]string{
 	"…": "...", "⋯": "...",
 	"▾": "v", "▸": ">", "▍": "|",
 	"→": ">", "←": "<", "↑": "^", "↓": "v",
+	"✉": "m", "⏳": "w",
 	// Not drawn by the screens' code, but in their texts and in the Markdown drawn.
 	"–": "-", "—": "-", "ⓘ": "i", "•": "*",
 }
@@ -104,7 +107,7 @@ func makeGlyphs(ascii bool) *glyphSet {
 
 		New: g("●"), Other: g("○"), Agent: g("◆"), Here: g("▶"), More: g("▼"),
 		Full: g("■"), Empty: g("□"), Dot: g("·"), Ellipsis: g("…"), Waiting: "…",
-		Unfold: g("▾"), Folded: g("▸"), RangeBar: g("▍"),
+		Unfold: g("▾"), Folded: g("▸"), RangeBar: g("▍"), Unread: g("✉"), Awaiting: g("⏳"),
 
 		RightArrow: g("→"), LeftArrow: g("←"), UpArrow: g("↑"), DownArrow: g("↓"),
 	}

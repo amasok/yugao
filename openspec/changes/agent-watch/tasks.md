@@ -39,14 +39,14 @@
 
 ## 4. 未読と返事待ち (#246、design-status.md 11 章。段 3 と同じリリースに入れる)
 
-- [ ] 4.1 `internal/domain/actor/actor.go`: `OpReadConversation` (`KindUser`)。`actor_test.go` の表
-- [ ] 4.2 `internal/store/agent.go`: `ReadConversation(change, upTo) (bool, error)` (進めるときだけ書く)・`ConversationMarks(change)` (未読の数・返事待ちの時刻・`read_at`。未読は `kind = 'say'` のエージェントの発言だけ)。`internal/store/readonly.go`: `crossColumns` に `agent_messages` (`change_id`・`author`・`kind`・`created_at`) と `message_reads`、`crossCounts` で変更ごとに数える。`internal/app` のポート
-- [ ] 4.3 `internal/app/converse.go`: `Review.ReadConversation`。`app.Query.Overview` に `Unread`・`AwaitingSince`・`ReadAt`。`internal/domain/review` の `CrossChange` に 2 つの欄
-- [ ] 4.4 `internal/readmodel`: `Overview`・`CrossRow`・`TheirsRow` (`CrossRowOf`)・`DashRow` に 2 つの欄、`DashRows` で写す
-- [ ] 4.5 `internal/tui/agent.go`: `gotConv` のあと、agent タブが上で最後のエージェントの `say` が `Overview.ReadAt` より後のときだけ `ReadConversation`。結果は読み直しをしない `readMsg` で受ける (`doneMsg` を通さない、design-status.md 11.2)。見出しの下の行。`dash.go` の行の印、`glyph.go` の置き換え。`ports.go` の interface
-- [ ] 4.6 `cmd/yugao/parity_test.go`: 行 (TUI だけ、`why`: 人の読んだ印)
-- [ ] 4.7 文書: `docs/tui.md` (印の意味と既読になる時) と `docs/en/`
-- [ ] 4.8 テスト: design-status.md 11.6
+- [x] 4.1 `internal/domain/actor/actor.go`: `OpReadConversation` (`KindUser`)。`actor_test.go` の表
+- [x] 4.2 `internal/store/agent.go`: `ReadConversation(change, upTo) (bool, error)` (進めるときだけ書く)・`ConversationMarks(change)` (未読の数・返事待ちの時刻・`read_at`。未読は `kind = 'say'` のエージェントの発言だけ)。`internal/store/readonly.go`: `crossColumns` に `agent_messages` (`change_id`・`author`・`kind`・`created_at`) と `message_reads`、`crossCounts` で変更ごとに数える。`internal/app` のポート
+- [x] 4.3 `internal/app/converse.go`: `Review.ReadConversation`。`app.Query.Overview` に `Unread`・`AwaitingSince`・`ReadAt`。`internal/domain/review` の `CrossChange` に 2 つの欄
+- [x] 4.4 `internal/readmodel`: `Overview`・`CrossRow`・`TheirsRow` (`CrossRowOf`)・`DashRow` に 2 つの欄、`DashRows` で写す
+- [x] 4.5 `internal/tui/agent.go`: `gotConv` のあと、agent タブが上で最後のエージェントの `say` が `Overview.ReadAt` より後のときだけ `ReadConversation`。結果は読み直しをしない `readMsg` で受ける (`doneMsg` を通さない、design-status.md 11.2)。見出しの下の行。`dash.go` の行の印、`glyph.go` の置き換え。`ports.go` の interface
+- [x] 4.6 `cmd/yugao/parity_test.go`: 行 (TUI だけ、`why`: 人の読んだ印)
+- [x] 4.7 文書: `docs/tui.md` (印の意味と既読になる時) と `docs/en/`
+- [x] 4.8 テスト: design-status.md 11.6
 
 ## 5. 見張りの記録と表示 (#244、design-status.md 10 章。#240 の段 3 の後)
 

@@ -49,6 +49,7 @@ type fakeSeen struct {
 	mu    sync.Mutex
 	seen  []string
 	heads []string
+	reads []time.Time // ReadConversation's upTo, in the order called
 }
 
 func (s *fakeSeen) MarkSeen(_ context.Context, by actor.Actor, ref string) error {
@@ -69,6 +70,24 @@ func (s *fakeSeen) MarkSeen(_ context.Context, by actor.Actor, ref string) error
 		})
 	}
 	return nil
+}
+
+// ReadConversation moves the fake overview's read mark forward, as the store does
+// (forward only, false when it was there already), and records each call.
+func (s *fakeSeen) ReadConversation(_ context.Context, by actor.Actor, ref string, upTo time.Time) (bool, error) {
+	if by != me {
+		return false, fmt.Errorf("read written as %s", by)
+	}
+	s.mu.Lock()
+	s.reads = append(s.reads, upTo)
+	s.mu.Unlock()
+	moved := false
+	s.q.write(ref, func(c *fakeChange) {
+		if upTo.After(c.ov.ReadAt) {
+			c.ov.ReadAt, moved = upTo, true
+		}
+	})
+	return moved, nil
 }
 
 func (s *fakeSeen) MarkHeadSeen(_ context.Context, by actor.Actor, ref string) (string, error) {

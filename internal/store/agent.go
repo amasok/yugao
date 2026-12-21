@@ -1,8 +1,10 @@
 package store
 
 import (
+	"context"
 	"database/sql"
 	"errors"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -144,6 +146,61 @@ func (t *ReadTx) MessagesAfterRow(changeID review.ChangeID, row int64) ([]review
 		m.CreatedAt = parseTime(created)
 		out = append(out, m)
 	}
+	return out, rows.Err()
+}
+
+// ReadConversation moves where the user has read change changeID's conversation to upTo
+// (message_reads, openspec/changes/agent-watch design-status.md 11.2), only forward: it
+// writes nothing, and is false, when the place is upTo or later already, so that a write
+// does not wake the readers (data_version) to write again.
+func (t *Tx) ReadConversation(changeID review.ChangeID, upTo time.Time) (bool, error) {
+	res, err := t.tx.ExecContext(t.ctx, `INSERT INTO message_reads (change_id, read_at) VALUES (?1, ?2)
+ON CONFLICT (change_id) DO UPDATE SET read_at = excluded.read_at
+WHERE typeof(message_reads.read_at) <> 'text' OR excluded.read_at > message_reads.read_at`, changeID, fmtTime(upTo))
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
+}
+
+// ConversationMarks are change changeID's marks of the conversation (design-status.md 11.1).
+func (t *ReadTx) ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error) {
+	return conversationMarks(t.ctx, t.tx, string(changeID))
+}
+
+// conversationMarks reads change id's marks of the conversation in one query: the agents'
+// words (kind say, a writer agent:*) after the place read (all when there is none; a
+// proposal's record, discarded, accepted or edited, is the user's doing and not counted),
+// the times of the user's last say or request and the agents' last say, and the place
+// read. The times are compared as the store writes them (fmtTime, fixed width), on the
+// index agent_messages(change_id, created_at).
+func conversationMarks(ctx context.Context, q querier, id string) (review.ConversationMarks, error) {
+	var out review.ConversationMarks
+	rows, err := q.QueryContext(ctx, `SELECT
+  (SELECT count(*) FROM agent_messages WHERE change_id = ?1 AND kind = 'say'
+    AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'
+    AND created_at > ifnull((SELECT read_at FROM message_reads WHERE change_id = ?1), '')),
+  ifnull((SELECT substr(CAST(max(created_at) AS TEXT), 1, 64) FROM agent_messages WHERE change_id = ?1
+    AND kind IN ('say', 'request') AND substr(CAST(author AS TEXT), 1, 5) = 'user:'), ''),
+  ifnull((SELECT substr(CAST(max(created_at) AS TEXT), 1, 64) FROM agent_messages WHERE change_id = ?1
+    AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'), ''),
+  ifnull((SELECT substr(CAST(read_at AS TEXT), 1, 64) FROM message_reads WHERE change_id = ?1), '')`, id)
+	if err != nil {
+		return out, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		return out, rows.Err()
+	}
+	var user, agent, read string
+	if err := rows.Scan(&out.Unread, &user, &agent, &read); err != nil {
+		return out, err
+	}
+	if u := parseTime(user); !u.IsZero() && (agent == "" || u.After(parseTime(agent))) {
+		out.AwaitingSince = u
+	}
+	out.ReadAt = parseTime(read)
 	return out, rows.Err()
 }
 

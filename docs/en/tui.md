@@ -301,6 +301,22 @@ On the review screen, `5` (the agent's tab) is the conversation with the agent c
 - `j`/`k` (`↓`/`↑`, also `]p`/`[p`) next / previous proposal, `d` its line on the diff's tab (a proposal on a line only), `ctrl+d`/`ctrl+u` scroll the conversation by half a page (`gg` to its start, `G` to its end).
 - Only you accept, edit or throw away a proposal (the agent cannot, from MCP or the CLI).
 
+### Unread and waiting for an answer (`✉`, `⏳`)
+
+Whether you have not read what the agent said yet, or are waiting for its answer, is shown on the dashboard's rows and on the agent tab (#246).
+
+```
+ 2 mine
+   ● #42  add the limiter           ✉2 ⏳3m   …
+```
+
+- **Unread** `✉N`: how many of the agent's words (written with `post_message` and the like) came after you last read (over 99 shows `✉99+`). The records of your accepting, editing or throwing away a proposal are not counted.
+- **Waiting** `⏳<time>`: when your last word or request (`@`) is later than the agent's last word, the time since it. It goes once the agent says something (writing a proposal alone does not end it). Other people's pull requests' rows have it too.
+- The agent tab shows "2 unread · waiting 3m for the answer" under its title (nothing when there is neither). The tab's count (`5 agent (N)`) stays the number of proposals.
+- **When it is read**: when the agent tab is on show with the conversation read (opening the tab, coming back to it, reading the agent's new words again), the words up to then are marked read. The same holds while you look at the drafts and proposals pane. The dashboard's preview, the web, the CLI and MCP never mark it read.
+- The mark is yours, so the agents' tools (`list_messages`, `get_status`, `status --json`) leave it out.
+- On a terminal with the ASCII set, `✉` is drawn as `m` and `⏳` as `w`.
+
 ### Asking the agent (`@`)
 
 On any open change (your change before its PR, your published change, another person's PR under review), `@` on the overview and on the dashboard's row queues a request to the agent connected over MCP (the design is `openspec/changes/archive/2026-12-17-tui-redesign/design-agent.md` sections 3 and 4). The field "ask the agent" (what can be asked, and how the last request went) shows at the top right of the overview and in the dashboard's preview.

@@ -151,6 +151,10 @@ type ReadTx interface {
 	MessageRow(changeID review.ChangeID, id string) (int64, error)
 	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
 	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
+	// ConversationMarks are the change's unread words of the agents, since when the user
+	// waits for an answer and where the user read (openspec/changes/agent-watch
+	// design-status.md 11.1).
+	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
 	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
@@ -249,6 +253,9 @@ type Tx interface {
 	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
 	// the limit; review.ErrTooManyMessages when none can).
 	InsertMessage(m review.Message) error
+	// ReadConversation moves where the user read the change's conversation forward to upTo,
+	// writing only then (false when it was there or later already, design-status.md 11.2).
+	ReadConversation(changeID review.ChangeID, upTo time.Time) (bool, error)
 	// The requests' writes: each move is a conditional update, false when the request was
 	// not in the state expected (taken by another agent, canceled, ended).
 	InsertRequest(r review.Request) error
