@@ -1,6 +1,7 @@
 package review
 
 import (
+	"strings"
 	"time"
 	"unicode/utf8"
 
@@ -24,12 +25,18 @@ const (
 	RequestReply  RequestKind = "reply"
 	RequestFix    RequestKind = "fix"
 	RequestReview RequestKind = "review"
+	// RequestAsk is a request in one line (@a, #243; openspec/changes/agent-watch
+	// design-ask.md 5 章): any open change, before a pull request too, no threads, a note.
+	RequestAsk RequestKind = "ask"
 )
 
 // ValidRequestKind reports whether k is one of the kinds.
 func ValidRequestKind(k RequestKind) bool {
-	return k == RequestReply || k == RequestFix || k == RequestReview
+	return k == RequestReply || k == RequestFix || k == RequestReview || k == RequestAsk
 }
+
+// TakesThreads reports whether a request of kind k names threads (answers and a fix).
+func (k RequestKind) TakesThreads() bool { return k == RequestReply || k == RequestFix }
 
 // RequestState is where a request is.
 type RequestState string
@@ -75,7 +82,7 @@ var (
 	ErrRequestNote         = i18n.Errorf(tRequestNote)
 	tRequestResult         = i18n.New("結果の文は 4 KiB までの UTF-8 です", "the result's note is UTF-8 of at most 4 KiB")
 	ErrRequestResult       = i18n.Errorf(tRequestResult)
-	tRequestKind           = i18n.New("頼みごとの種類が違います (返信案・修正・レビュー)", "not a kind of request (answers, a fix, a review)")
+	tRequestKind           = i18n.New("頼みごとの種類が違います (返信案・修正・レビュー・一言)", "not a kind of request (answers, a fix, a review, a request in one line)")
 	ErrRequestKind         = i18n.Errorf(tRequestKind)
 	tRequestThreads        = i18n.New("対象のスレッドは 50 までです", "at most 50 threads")
 	ErrRequestThreads      = i18n.Errorf(tRequestThreads)
@@ -101,7 +108,7 @@ var (
 	ErrRequestResultKind   = i18n.Errorf(tRequestResultKind)
 	tRequestCommit         = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
 	ErrRequestCommit       = i18n.Errorf(tRequestCommit)
-	tRequestNoPR           = i18n.New("PR の前の変更には頼めません (渡すを使う)", "a change with no pull request cannot be asked (hand it over instead)")
+	tRequestNoPR           = i18n.New("PR の前の変更には一言 (a) で頼みます", "a change with no pull request takes a request in one line (a) only")
 	ErrRequestNoPR         = i18n.Errorf(tRequestNoPR)
 	tRequestKindRole       = i18n.New("自分の PR では返信案・修正、ほかの人の PR ではレビューだけを頼めます", "one's own pull request takes answers and fixes, another person's a review")
 	ErrRequestKindRole     = i18n.Errorf(tRequestKindRole)
@@ -116,6 +123,11 @@ var (
 	ErrRequestReleaseCommit = i18n.Errorf(tRequestReleaseCommit)
 	tRequestNotOpen         = i18n.New("取り消せるのは待っているか作業中の頼みごとだけです", "only a queued or taken request can be canceled")
 	ErrRequestNotOpen       = i18n.Errorf(tRequestNotOpen)
+	tRequestAskNote         = i18n.New("一言を書いてください", "write the request in one line")
+	// ErrRequestAskNote is a request in one line with no note.
+	ErrRequestAskNote    = i18n.Errorf(tRequestAskNote)
+	tRequestAskThreads   = i18n.New("一言で頼むときはスレッドを取りません", "a request in one line takes no threads")
+	ErrRequestAskThreads = i18n.Errorf(tRequestAskThreads)
 )
 
 // Request is one request of a change.
@@ -163,6 +175,7 @@ func ValidateRequestResult(s string) error {
 // NewRequest is the user's request of kind on change c, queued: by must be the user; the
 // kind must fit the change (reply and fix on one's own pull request, review on another
 // person's, never before a pull request) and its threads (none for a review, 1 to 50 else).
+// A request in one line (ask) fits any open change, takes no threads and needs a note.
 func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads []ThreadID, note string, now time.Time) (Request, error) {
 	if !by.IsUser() {
 		return Request{}, actor.ErrUserOnly
@@ -172,6 +185,19 @@ func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads [
 	}
 	if c.State == StateClosed {
 		return Request{}, ErrChangeClosed
+	}
+	if kind == RequestAsk {
+		switch {
+		case len(threads) > 0:
+			return Request{}, ErrRequestAskThreads
+		case strings.TrimSpace(note) == "":
+			return Request{}, ErrRequestAskNote
+		}
+		if err := ValidateRequestNote(note); err != nil {
+			return Request{}, err
+		}
+		return Request{ID: id, ChangeID: c.ID, Kind: kind, Note: note, HeadOID: c.HeadOID,
+			State: RequestQueued, CreatedBy: by, CreatedAt: now, UpdatedAt: now}, nil
 	}
 	if c.PRNumber <= 0 {
 		return Request{}, ErrRequestNoPR

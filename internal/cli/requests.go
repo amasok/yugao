@@ -49,7 +49,12 @@ func writeRequests(w io.Writer, l i18n.Lang, rs []readmodel.Request, more bool) 
 		if r.Stale {
 			stale = " " + tRequestStale.In(l)
 		}
-		fmt.Fprintf(w, "%s %s %s pr:%d %s %s%s\n", r.ID, r.CreatedAt.Local().Format(time.DateTime), r.Kind, r.PR, r.State,
+		// A change before its PR (a request in one line, #243) is named by its id.
+		where := r.ChangeID
+		if r.PR > 0 {
+			where = fmt.Sprintf("pr:%d", r.PR)
+		}
+		fmt.Fprintf(w, "%s %s %s %s %s %s%s\n", r.ID, r.CreatedAt.Local().Format(time.DateTime), r.Kind, where, r.State,
 			tRequestThreads.N(l, len(r.Threads), len(r.Threads)), stale)
 		if r.Note != "" {
 			writeBody(w, r.Note.String())

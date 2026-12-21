@@ -97,6 +97,7 @@ var (
 	tEventAskReply  = i18n.NewN("agent に返信案を頼みました (スレッド %d)", "asked the agent for answers (%d thread)", "asked the agent for answers (%d threads)")
 	tEventAskFix    = i18n.NewN("agent に修正を頼みました (スレッド %d)", "asked the agent for a fix (%d thread)", "asked the agent for a fix (%d threads)")
 	tEventAskReview = i18n.New("agent にレビューを頼みました", "asked the agent for a review")
+	tEventAskOne    = i18n.New("agent に一言で頼みました", "asked the agent in one line")
 	tEventPublish   = i18n.New("PR を出す", "publish PR")
 	tEventRespond   = i18n.New("返信を送る", "send replies")
 	tEventMerge     = i18n.New("merge", "merge")

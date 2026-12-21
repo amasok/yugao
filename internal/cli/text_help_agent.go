@@ -82,9 +82,9 @@ others are counted. Accepting and throwing away are the user's.
 --json prints the same shape as the MCP tool list_drafts.`)
 
 	hAgentWaitShort = i18n.New("ユーザーがエージェントに頼みごとをするまで待つ (時間切れは終了コード 3)", "Wait until the user asks the agents something (exit code 3 when the time is up)")
-	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、ほかの人の PR のレビュー) を
-するか、--timeout の秒数 (1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、
-すぐに返ります。
+	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、指摘の修正、ほかの人の PR の
+レビュー、一言の頼み ask。ask は PR の前の変更にも来ます) をするか、--timeout の秒数
+(1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、すぐに返ります。
 
 <change> (id・ブランチ・pr:<番号>) を渡すと、その変更の頼みごとだけを待ちます。--lane は、
 レーンがそれと完全に一致する変更の頼みごとだけを待ちます (YUGAO_LANE は読みません)。
@@ -94,9 +94,10 @@ others are counted. Accepting and throwing away are the user's.
 終了コードは、頼みごとが来たら 0、時間切れなら 3 です。--json は MCP の道具
 wait_for_request と同じ形を出します: {"status": "queued" | "timeout", "requests": [...]}。
 yugao agent take <id> で 1 つ受け取ります。`,
-		`Wait until the user asks the agents something in the TUI (answers to threads, or a review
-of another person's pull request), or --timeout seconds pass (1 to 600). It returns at once
-when a request is already waiting.
+		`Wait until the user asks the agents something in the TUI (answers to threads, a fix of
+feedback, a review of another person's pull request, or a request in one line, ask, which
+may come for a change before its pull request too), or --timeout seconds pass (1 to 600).
+It returns at once when a request is already waiting.
 
 Given <change> (its id, its branch or pr:<number>), it waits only for that change's requests.
 --lane waits only for the requests of changes whose lane is exactly that (YUGAO_LANE is not
@@ -126,12 +127,15 @@ for 30 minutes is marked stale.
 	hAgentTakeShort = i18n.New("ユーザーが頼んだことを受け取る (1 つのエージェントだけ)", "Take a request the user queued (one agent only)")
 	hAgentTakeLong  = i18n.New(`ユーザーが頼んだことを受け取ります。ほかのエージェントが先に受け取っていれば断ります。
 頼みごとと、それが名指すスレッド (渡されたコメントだけ) を出します。yugao thread
-draft-reply --request <id> で答え、yugao agent finish で終えます。
+draft-reply --request <id> で答え、yugao agent finish で終えます。一言の頼み (kind: ask)
+はスレッドを名指さず、PR の前の変更なら pr を出しません。一言のとおりに今の道具で応えます。
 
 --json は MCP の道具 take_request と同じ形を出します。`,
 		`Take a request the user queued. When another agent took it first, it is refused. It
 prints the request and the threads it names, with only the comments handed over.
 Answer with yugao thread draft-reply --request <id>, and end it with yugao agent finish.
+A request in one line (kind: ask) names no threads, and has no pr before a pull request:
+do what its note says with the commands there are.
 
 --json prints the same shape as the MCP tool take_request.`)
 

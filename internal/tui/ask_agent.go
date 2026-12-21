@@ -46,10 +46,18 @@ var (
 	tAskNote  = i18n.New("一言 (なくてもよい、2 KiB まで)", "a note (may be empty, up to 2 KiB)")
 	tAskWhere = i18n.New("結果は 4 承認待ちと agent のタブに出ます。agent は GitHub に送れません。",
 		"the result shows in 4 approvals and on the agent tab: the agent cannot send to GitHub.")
-	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
-		"tab field  j/k move  r/f/v what to ask  space put in/out  %s ask  esc cancel")
+	tAskKeys = i18n.New("tab 欄  j/k 選ぶ  r/f/v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
+		"tab field  j/k move  r/f/v/a what to ask  space put in/out  %s ask  esc cancel")
+	tAskKeysOne = i18n.New("tab 欄  a 何を頼むか  %s 頼む  esc やめる", "tab field  a what to ask  %s ask  esc cancel")
+	// A request in one line (a, #243; openspec/changes/agent-watch design-ask.md 5.2).
+	tAskHeadNoPR  = i18n.New("agent に頼む ・ PR の前 (%s)", "ask the agent: before the PR (%s)")
+	tAskMineLocal = i18n.New("あなたの変更", "your change")
+	tAskOne       = i18n.New("a 一言で頼む", "a ask in one line")
+	tAskOneNote   = i18n.New("スレッドは取りません。一言が要ります", "takes no threads: the note is needed")
+	tAskNoteOne   = i18n.New("一言 (2 KiB まで)", "the request in one line (up to 2 KiB)")
+	tAskOneHint   = i18n.New("頼みたいことは 1 つの一言にまとめます", "put all you ask in the one note")
+	tAskBoxAsk    = i18n.New("│ @a 一言で頼む", "│ @a ask in one line")
 	tAskLoading   = i18n.New("  読み込み中…", "  reading…")
-	tAskNoPR      = i18n.New("PR の前の変更には頼めません (s で渡す)", "a change with no PR cannot be asked (s hands it over)")
 	tAskClosed    = i18n.New("閉じた変更には頼めません", "a closed change cannot be asked")
 	tAskNoWrite   = i18n.New("この画面からは頼めません", "nothing can be asked from here")
 	tAskNoneOn    = i18n.New("対象のスレッドを 1 つ以上入れてください", "put in one thread or more")
@@ -67,6 +75,7 @@ var (
 	tReqKindReply  = i18n.New("返信案", "replies")
 	tReqKindFix    = i18n.New("修正", "fix")
 	tReqKindReview = i18n.New("レビュー", "review")
+	tReqKindAsk    = i18n.New("一言", "ask")
 	tReqQueued     = i18n.New("待っている", "queued")
 	tReqTaken      = i18n.New("agent が作業中", "the agent is on it")
 	tReqDone       = i18n.New("終わった", "done")
@@ -85,6 +94,8 @@ func reqKindWord(l i18n.Lang, kind string) string {
 		return tReqKindFix.In(l)
 	case review.RequestReview:
 		return tReqKindReview.In(l)
+	case review.RequestAsk:
+		return tReqKindAsk.In(l)
 	}
 	return "?"
 }
@@ -166,6 +177,9 @@ type askIgnoredMsg struct {
 // pick makes kind the request's kind: a fix reads once whether .worktrees/ is ignored.
 func (v *askView) pick(m *Model, kind review.RequestKind) tea.Cmd {
 	v.kind = kind
+	if v.field == askThreads && !kind.TakesThreads() {
+		v.field = askKinds
+	}
 	if kind != review.RequestFix {
 		return nil
 	}
@@ -182,16 +196,17 @@ func (v *askView) readIgnored(m *Model) tea.Cmd {
 	return func() tea.Msg { return askIgnoredMsg{v: v, not: rv.FixNotIgnored(ctx)} }
 }
 
-// askable is "" when change ov can be asked about, else why not.
+// askable is "" when change ov can be asked about, else why not: any open change, before
+// a pull request too (in one line only, design-ask.md 5.1).
 func askable(l i18n.Lang, ov *readmodel.Overview) string {
-	switch {
-	case ov.State == string(review.StateClosed):
+	if ov.State == string(review.StateClosed) {
 		return tAskClosed.In(l)
-	case ov.PRNumber <= 0:
-		return tAskNoPR.In(l)
 	}
 	return ""
 }
+
+// askNoPR reports whether ov has no pull request yet: it takes a request in one line only.
+func askNoPR(ov *readmodel.Overview) bool { return ov.PRNumber <= 0 }
 
 // openAsk opens the screen of asking the agent about the open change, want the kind
 // picked first ("" none).
@@ -222,12 +237,19 @@ func (v *askView) fill(m *Model) {
 		return
 	}
 	v.kind = review.RequestReply
-	if isTheirs(m.ov.BoardItem) {
+	switch {
+	case askNoPR(m.ov):
+		v.kind = review.RequestAsk
+		return
+	case isTheirs(m.ov.BoardItem):
 		v.kind = review.RequestReview
+		if v.want == review.RequestAsk {
+			v.kind = review.RequestAsk
+		}
 		return
 	}
-	if v.want == review.RequestFix {
-		v.kind = review.RequestFix
+	if v.want == review.RequestFix || v.want == review.RequestAsk {
+		v.kind = v.want
 	}
 	for _, th := range m.ov.Threads {
 		gh := th.GitHub
@@ -274,7 +296,12 @@ func (m *Model) askCounts() (unreplied, fresh int) {
 func (*askView) title(m *Model) string { return tAskTitle.In(m.lang) }
 
 // keys has input_save's key ([keys], input_keys.go) as the key that asks.
-func (*askView) keys(m *Model) string { return tAskKeys.F(m.lang, m.inKeys.shown(settings.InputSave)) }
+func (*askView) keys(m *Model) string {
+	if m.ov != nil && askNoPR(m.ov) {
+		return tAskKeysOne.F(m.lang, m.inKeys.shown(settings.InputSave))
+	}
+	return tAskKeys.F(m.lang, m.inKeys.shown(settings.InputSave))
+}
 
 func (v *askView) help(m *Model) []string { return []string{" " + v.keys(m)} }
 
@@ -294,7 +321,11 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	if isTheirs(m.ov.BoardItem) {
 		whose = tAskTheirs.In(l)
 	}
-	out := []string{stHeader.Render(cut(" "+tAskHead.F(l, m.ov.PRNumber, whose)+tSep.In(l)+oneLine(m.ov.Title), w)), ""}
+	headline := tAskHead.F(l, m.ov.PRNumber, whose)
+	if askNoPR(m.ov) {
+		headline = tAskHeadNoPR.F(l, tAskMineLocal.In(l))
+	}
+	out := []string{stHeader.Render(cut(" "+headline+tSep.In(l)+oneLine(m.ov.Title), w)), ""}
 	head := func(t i18n.Text, f askField) {
 		s := " " + t.In(l)
 		if v.field == f {
@@ -304,21 +335,28 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		out = append(out, stHeader.Render(cut(s, w)))
 	}
 	head(tAskWhat, askKinds)
-	if v.kind == review.RequestReview {
-		out = append(out, cut(askPicked()+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w))
-	} else {
-		u, n := m.askCounts()
-		dot := func(k review.RequestKind) string {
-			if v.kind == k {
-				return askPicked()
-			}
-			return "   ( ) "
+	dot := func(k review.RequestKind) string {
+		if v.kind == k {
+			return askPicked()
 		}
+		return "   ( ) "
+	}
+	oneLineAsk := cut(dot(review.RequestAsk)+tAskOne.In(l)+"   "+tAskOneNote.In(l), w)
+	switch {
+	case askNoPR(m.ov):
+		out = append(out, oneLineAsk)
+	case isTheirs(m.ov.BoardItem):
+		out = append(out, cut(dot(review.RequestReview)+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w), oneLineAsk)
+	default:
+		u, n := m.askCounts()
 		out = append(out, cut(dot(review.RequestReply)+tAskReply.In(l)+"   "+tAskReplyCount.F(l, u, n), w))
 		out = append(out, cut(dot(review.RequestFix)+tAskFix.In(l)+"   "+tAskFixNote.In(l), w))
 		if v.kind == review.RequestFix && v.notIgnored {
 			out = append(out, stWarn.Render(cut("   ⚠ "+i18n.Message(l, review.WarnFixNotIgnored), w)))
 		}
+		out = append(out, oneLineAsk)
+	}
+	if v.kind.TakesThreads() {
 		out = append(out, "")
 		head(tAskThreads, askThreads)
 		if len(v.ths) == 0 {
@@ -342,9 +380,16 @@ func (v *askView) lines(m *Model, w, room int) []string {
 		out = append(out, items.viewMarked(&off, v.cur, rows, w, v.field == askThreads)...)
 	}
 	out = append(out, "")
-	head(tAskNote, askNote)
+	if v.kind == review.RequestAsk {
+		head(tAskNoteOne, askNote)
+	} else {
+		head(tAskNote, askNote)
+	}
 	v.ta.SetWidth(max(w-4, 10))
 	out = append(out, strings.Split(taView(&v.ta), "\n")...)
+	if v.kind == review.RequestAsk {
+		out = append(out, stDim.Render(cut(" "+tAskOneHint.In(l), w)))
+	}
 	return append(out, "", stDim.Render(cut(" "+tAskWhere.In(l), w)))
 }
 
@@ -383,23 +428,22 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		return cmd
 	}
 	switch s {
-	case "r", "f":
-		if v.kind == review.RequestReview {
+	case "r", "f", "v", "a":
+		if v.kind == "" || m.ov == nil || m.ov.ID != v.change {
+			return nil
+		}
+		k := map[string]review.RequestKind{"r": review.RequestReply, "f": review.RequestFix,
+			"v": review.RequestReview, "a": review.RequestAsk}[s]
+		switch {
+		case k == review.RequestAsk:
+		case askNoPR(m.ov):
+			m.setStatus(i18n.Message(m.lang, review.ErrRequestNoPR))
+			return nil
+		case (k == review.RequestReview) != isTheirs(m.ov.BoardItem):
 			m.setStatus(i18n.Message(m.lang, review.ErrRequestKindRole))
 			return nil
-		}
-		if v.kind == "" {
-			return nil
-		}
-		k := review.RequestReply
-		if s == "f" {
-			k = review.RequestFix
 		}
 		return v.pick(m, k)
-	case "v":
-		if v.kind != review.RequestReview && v.kind != "" {
-			m.setStatus(i18n.Message(m.lang, review.ErrRequestKindRole))
-		}
 	case "j", "down":
 		if v.field == askThreads {
 			v.cur = min(v.cur+1, max(len(v.ths)-1, 0))
@@ -423,7 +467,7 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 // step moves to the next field (or the previous): the threads only for answers.
 func (v *askView) step(next bool) {
 	fields := []askField{askKinds, askNote}
-	if v.kind == review.RequestReply || v.kind == review.RequestFix {
+	if v.kind.TakesThreads() {
 		fields = []askField{askKinds, askThreads, askNote}
 	}
 	i := slices.Index(fields, v.field)
@@ -455,7 +499,11 @@ func (v *askView) submit(m *Model) tea.Cmd {
 		m.setStatus(tAskTooLong.In(m.lang))
 		return nil
 	}
-	if v.kind == review.RequestReply || v.kind == review.RequestFix {
+	if v.kind == review.RequestAsk && strings.TrimSpace(in.Note) == "" {
+		m.setStatus(i18n.Message(m.lang, review.ErrRequestAskNote))
+		return nil
+	}
+	if v.kind.TakesThreads() {
 		for _, t := range v.ths {
 			if t.on {
 				in.Threads = append(in.Threads, t.id)
@@ -497,12 +545,15 @@ func (m *Model) askBox(w int, now time.Time) []string {
 	}
 	l := m.lang
 	out := []string{stHeader.Render(cut(tAskBoxTitle.In(l)+strings.Repeat(gl().Square.Top, 8), w))}
-	if isTheirs(ov.BoardItem) {
+	switch {
+	case askNoPR(ov):
+	case isTheirs(ov.BoardItem):
 		out = append(out, cut(tAskBoxReview.In(l), w))
-	} else {
+	default:
 		u, n := m.askCounts()
 		out = append(out, cut(tAskBoxReply.F(l, u, n), w), cut(tAskBoxFix.In(l), w))
 	}
+	out = append(out, cut(tAskBoxAsk.In(l), w))
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]
 		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))

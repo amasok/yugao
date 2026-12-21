@@ -248,6 +248,8 @@ func eventSummary(l i18n.Lang, e review.Event) string {
 			return tEventAskReply.N(l, e.Count, e.Count)
 		case review.RequestFix:
 			return tEventAskFix.N(l, e.Count, e.Count)
+		case review.RequestAsk:
+			return tEventAskOne.In(l)
 		}
 		return tEventAskReview.In(l)
 	}
