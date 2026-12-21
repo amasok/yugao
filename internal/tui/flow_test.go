@@ -48,11 +48,12 @@ func TestMainFlow(t *testing.T) {
 	if a == nil || a.Side != "RIGHT" || a.StartLine != 3 || a.Line != 4 || !ths[0].Comments[0].Draft || ths[0].Comments[0].Body != "境界を見て" {
 		t.Fatalf("thread = %+v (anchor %+v)", ths[0], a)
 	}
-	// The draft shows under line 4 ("four"), the range's last line.
+	// The draft shows under line 4 ("four"), the range's last line: the thread's heading,
+	// then the draft's frame.
 	lines := strings.Split(r.screen(), "\n")
 	for i, l := range lines {
 		if strings.Contains(l, "+ four") {
-			if i+1 >= len(lines) || !strings.Contains(lines[i+1], "✎ あなた (下書き)") {
+			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "✎ あなた (下書き)") {
 				t.Fatalf("the draft is not under line 4:\n%s", r.screen())
 			}
 		}

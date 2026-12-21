@@ -75,7 +75,7 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	for i, l := range lines {
 		if strings.Contains(l, "+ 足した段落の二行目。") {
 			found = true
-			if i+1 >= len(lines) || !strings.Contains(lines[i+1], "✎ あなた (下書き)") {
+			if i+2 >= len(lines) || !strings.Contains(lines[i+1], "▾ ") || !strings.Contains(lines[i+2], "✎ あなた (下書き)") {
 				t.Fatalf("the thread is not under line 10 on the diff:\n%s", r.screen())
 			}
 		}

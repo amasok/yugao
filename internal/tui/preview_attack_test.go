@@ -507,10 +507,10 @@ func TestPreviewThreadBetweenBlocksAndOutside(t *testing.T) {
 	if ia < 0 || ig < ia || ib < ig {
 		t.Errorf("gap thread: a %d gap %d b %d:\n%s", ia, ig, ib, scr)
 	}
-	if g, past := strings.Index(scr, "差分の中にない行のスレッド"), strings.Index(scr, "範囲の外"); g < 0 || past < g || past > ia {
+	if g, past := strings.Index(scr, "差分の外の行のスレッド"), strings.Index(scr, "範囲の外"); g < 0 || past < g || past > ia {
 		t.Errorf("a thread past the end is not in the lost group: group %d thread %d a %d:\n%s", g, past, ia, scr)
 	}
-	for _, s := range []string{"範囲の外", "ゼロ行", "古い", "outdated のスレッド", "差分の中にない行のスレッド"} {
+	for _, s := range []string{"範囲の外", "ゼロ行", "古い", "古くなったスレッド", "差分の外の行のスレッド"} {
 		if !strings.Contains(scr, s) {
 			t.Errorf("%q is not on the screen:\n%s", s, scr)
 		}

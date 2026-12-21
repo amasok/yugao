@@ -413,9 +413,12 @@ func TestAttackShowsMDUnderInput(t *testing.T) {
 	}
 	m.input = nil
 
+	// The diff draws Markdown in its threads' frames only (review-layout): none here.
 	m = localThreadModel()
+	m.diff = &readmodel.Diff{}
 	m.pushView(m.dview)
 	m.openInput(inputState{kind: inReply, thread: "th_first000001"})
+	_ = m.render()
 	if m.showsMD() {
 		t.Error("diff: true")
 	}

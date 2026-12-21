@@ -266,7 +266,7 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 	rowsOf := func(id string) []row {
 		var out []row
 		for _, r := range m.dview.rows {
-			if r.kind == rowThread && r.thread == id {
+			if r.inThread() && r.thread == id {
 				out = append(out, r)
 			}
 		}
@@ -279,10 +279,12 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		bar   string
 		words []string
 	}{
-		{"th_SENT", shapeSent, "│ ", []string{"th_SENT agent ●!"}},
-		{"th_DRFT", shapeDraft, "┃ ", []string{"未送信", "あなた"}},
-		{"th_PROP", shapeProposal, "◆ ", []string{"案です"}},
-		{"th_TOOK", shapeDraft, "┃ ", []string{"受けた案"}},
+		// The heading (review-layout design-diff.md 2.1): id, line, who started it, marks and
+		// state, count; the frames under it from the author column.
+		{"th_SENT", shapeSent, "", []string{"th_SENT ・ 3 行目 ・ agent ・ ●! 未対応 ・ 1 件", "agent:mcp:x", "送った"}},
+		{"th_DRFT", shapeDraft, "", []string{"✎ あなた (下書き)", "まだ"}},
+		{"th_PROP", shapeProposal, "┏", []string{"未送信", "案です"}},
+		{"th_TOOK", shapeDraft, "╭", []string{"受けた案"}},
 	} {
 		rows := rowsOf(c.id)
 		if len(rows) == 0 {
@@ -290,20 +292,24 @@ func TestDiffCommentShapesAndHead(t *testing.T) {
 		}
 		all := ""
 		for _, r := range rows {
-			if r.shape != c.shape || !strings.HasPrefix(r.text, threadIndent+c.bar) {
+			if r.kind == rowThread && r.shape != c.shape {
 				t.Errorf("%s: row %q shape %d", c.id, r.text, r.shape)
 			}
-			all += r.text + "\n"
+			all += ansi.Strip(r.text) + "\n"
 		}
-		for _, w := range c.words {
+		for _, w := range append(c.words, c.bar) {
 			if !strings.Contains(all, w) {
 				t.Errorf("%s lacks %q:\n%s", c.id, w, all)
 			}
 		}
 	}
-	s := m.render()
-	if !strings.Contains(s, stProposal.Render("◆ ")) || !strings.Contains(s, stDim.Render("│ ")) {
-		t.Errorf("the lines' colors:\n%q", s)
+	// Only a proposal waiting has a heavy frame.
+	for _, id := range []string{"th_SENT", "th_DRFT", "th_TOOK"} {
+		for _, r := range rowsOf(id) {
+			if strings.Contains(ansi.Strip(r.text), "┏") {
+				t.Errorf("%s has a heavy frame: %q", id, r.text)
+			}
+		}
 	}
 	// The tree marks the file's threads: a draft, a proposal.
 	if tree := ansi.Strip(strings.Join(m.treeLines(30, 10), "\n")); !strings.Contains(tree, "✎2") || !strings.Contains(tree, "◆1") {
