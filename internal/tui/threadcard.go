@@ -68,7 +68,9 @@ type flowItem struct {
 	// tail: what is to be decided now (its draft to GitHub, its plan): always at the bottom
 	// and never cut away.
 	tail bool
-	at   time.Time // when it was written (the order of the flow)
+	// picked: of a thread's two proposals the one a, e and x act on (its heading is marked).
+	picked bool
+	at     time.Time // when it was written (the order of the flow)
 }
 
 // threadFlow is th's flow (openspec/changes/review-layout design-thread.md 2.2): its
@@ -78,21 +80,45 @@ type flowItem struct {
 // its heading is marked.
 func threadFlow(m *Model, th readmodel.Thread) []flowItem {
 	out := flowOf(m, th)
-	ps := threadProposals(th)
-	p, ok := m.pickOf(th.ID, ps)
-	if !ok || len(ps) < 2 {
-		return out
-	}
-	want := "draft"
-	if isPlan(p) {
-		want = "plan"
-	}
+	want := m.pickedBlock(th)
 	for i := range out {
-		if out[i].tail && out[i].id == want {
-			out[i].block.head = gl().Here + " " + out[i].block.head + " " + tCardPicked.In(m.lang)
-		}
+		out[i].picked = want != "" && out[i].tail && out[i].id == want
 	}
 	return out
+}
+
+// pickedBlock is the element of th's flow whose heading is marked as the one a, e and x act
+// on: "draft" or "plan" when th has both a reply proposal and a plan, "" otherwise.
+func (m *Model) pickedBlock(th readmodel.Thread) string {
+	ps := threadProposals(th)
+	p, ok := m.pickOf(th.ID, ps)
+	switch {
+	case !ok || len(ps) < 2:
+		return ""
+	case isPlan(p):
+		return "plan"
+	}
+	return "draft"
+}
+
+// pickedHead is heading s marked as the one picked, in w cells: s is cut, not the mark.
+func pickedHead(l i18n.Lang, s string, w int) string {
+	pre, post := gl().Here+" ", " "+tCardPicked.In(l)
+	if room := w - cellWidth(pre) - cellWidth(post); room >= cardPickedLeast {
+		return pre + cut(s, room) + post
+	}
+	return pre + s // (too narrow for the words: the mark before it tells)
+}
+
+// cardPickedLeast is the least of a heading kept beside the words of its mark.
+const cardPickedLeast = 12
+
+// pickedLine is the first line of it drawn in w cells as the one picked, its body not
+// drawn: the diff puts it over the line made with its rows (diffState.drawnRow).
+func (m *Model) pickedLine(it flowItem, w int) string {
+	it.picked = true
+	it.block.src, it.block.body = "", func(string, int) []string { return nil }
+	return m.cardBlockLines(it, w, 0, false)[0]
 }
 
 // flowOf is threadFlow with no proposal marked (the response screen's, where a, e and x are
@@ -380,6 +406,9 @@ func (m *Model) cardBlockLines(it flowItem, w, limit int, selected bool) []strin
 			mark = gl().Here
 		}
 		return []string{stDim.Render(cut(mark+b.head, max(w-1, 1)))}
+	}
+	if it.picked {
+		b.head = pickedHead(m.lang, b.head, w-6) // (the cells of a frame's heading: frameRows)
 	}
 	if w < boxMin {
 		body := b.body("   ", w-1)

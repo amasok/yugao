@@ -101,9 +101,29 @@ func TestPlanTabSwitches(t *testing.T) {
 	if !strings.Contains(out, "◆ 対応案 v2") || !strings.Contains(out, "返します") {
 		t.Fatalf("both proposals are not drawn:\n%s", out)
 	}
+	// The mark is on the one a, e and x act on, and tab moves it at once, the rows not made
+	// again.
+	marked := func(when, want string) {
+		t.Helper()
+		var got []string
+		for _, l := range strings.Split(screenOf(m), "\n") {
+			if strings.Contains(l, "(選んでいる)") {
+				got = append(got, l)
+			}
+		}
+		if len(got) != 1 || !strings.Contains(got[0], want) || !strings.Contains(got[0], gl().Here+" ") {
+			t.Errorf("%s: marked %q, want one with %q", when, got, want)
+		}
+	}
+	marked("at first", "✎")
+	built := m.dview.built
 	runCmd(m, keyCmd(m, "tab"))
 	if !strings.Contains(m.status, "対応案") {
 		t.Errorf("tab: status %q", m.status)
+	}
+	marked("after tab", "◆ 対応案 v2")
+	if m.dview.built != built {
+		t.Errorf("tab made the rows again")
 	}
 	runCmd(m, keyCmd(m, "a"))
 	if got := w.got(); got != "accept-plan user:tui th_gh00000001 v2" {
