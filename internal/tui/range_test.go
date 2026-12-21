@@ -94,8 +94,9 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 			t.Fatalf("since the last hand-off shows %q, which did not change since:\n%s", gone, s)
 		}
 	}
-	// The thread's heading: its id, who started it, its marks and its state.
-	for _, want := range []string{"- fifteen", "outdated のスレッド (1)", short(f.th15) + " あなた", "outdated ・"} {
+	// The thread's heading, folded at the file's end: its id, where it was, who wrote first,
+	// its state.
+	for _, want := range []string{"- fifteen", "古くなったスレッド (1)", "▸ " + short(f.th15) + " ・ ", "あなた「"} {
 		if !strings.Contains(s, want) {
 			t.Fatalf("since the last hand-off does not show %q:\n%s", want, s)
 		}
@@ -311,9 +312,9 @@ func TestRangeLimits(t *testing.T) {
 	r2.key("R")
 	r2.waitFor("範囲: [前回から]")
 	r2.waitFor("- fifteen")
-	r2.waitFor("outdated のスレッド (1)")
-	// The rows: the outdated group (title and thread), the hunk, the context lines 12 to
-	// 14, then "- fifteen".
-	r2.key("j", "j", "j", "j", "j", "j", "c")
+	r2.waitFor("古くなったスレッド (1)")
+	// The rows: the hunk, the context lines 12 to 14, then "- fifteen" (the outdated group
+	// is at the file's end).
+	r2.key("j", "j", "j", "j", "c")
 	r2.waitFor("消した行にはコメントを付けられません")
 }

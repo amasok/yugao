@@ -110,17 +110,22 @@ var (
 	tFoldLost        = i18n.New("  (下書き・届いていません)", "  (draft, not reached)")
 	tRoundParen      = i18n.New(" (ラウンド %d)", " (round %d)")
 	tFixLineKey      = i18n.New("  (F で差分)", "  (F for its diff)")
-	tGroupFile       = i18n.New("このファイルのスレッド (%d)", "threads on this file (%d)")
-	tGroupOutdated   = i18n.New("outdated のスレッド (%d)", "outdated threads (%d)")
-	tGroupLost       = i18n.New("差分の中にない行のスレッド (%d)", "threads on lines not in the diff (%d)")
-	tBinary          = i18n.New("バイナリ", "binary")
-	tDiffLarge       = i18n.New("大きいので畳んだ (%d 行。enter で開く)", "folded as it is large (%d lines; enter opens it)")
-	tDiffMarked      = i18n.New("⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)",
+	tGroupFile       = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
+	tGroupOutdated   = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
+	tGroupLost       = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
+	// The diff's threads (openspec/changes/review-layout design-diff.md 2・3 章).
+	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
+		"%d comments on the whole PR · 2 shows them")
+	tDiffOutside      = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")
+	tDiffNoThreadHere = i18n.New("この行にスレッドはありません", "no thread on this line")
+	tBinary           = i18n.New("バイナリ", "binary")
+	tDiffLarge        = i18n.New("大きいので畳んだ (%d 行。enter で開く)", "folded as it is large (%d lines; enter opens it)")
+	tDiffMarked       = i18n.New("⚠ 見えない文字・向きを変える文字・改行などを含む (⟨U+202E⟩ のように見える形で出す)",
 		"⚠ has invisible characters, characters that change direction, line breaks or the like (shown visibly, as ⟨U+202E⟩)")
 	tDiffRangeDropped = i18n.New("差分が変わったので、範囲をやめました", "the diff changed, so the range was dropped")
 	tDiffKeysFix      = i18n.New("j/k 行  n/N ファイル  %s  R 全体に", "j/k line  n/N file  %s  R whole")
-	tDiffKeys         = i18n.New("j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  %s  z スレッドを畳む",
-		"j/k line  V range  c comment  C comment on the whole  enter thread  }/{ thread  n/N file  R range  F fix commits  %s  z fold threads")
+	tDiffKeys         = i18n.New("j/k 行  V 範囲  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  n/N ファイル  R 範囲  F 修正コミット  %s  z スレッドを畳む・開く  Z 全部",
+		"j/k line  V range  c comment  C comment on the whole  enter thread  }/{ thread  n/N file  R range  F fix commits  %s  z fold/open thread  Z all")
 	tDiffKeysSend = i18n.New("H/esc 送る前の確認に戻る  }/{ 送るコメント  j/k 行  n/N ファイル  enter スレッド",
 		"H/esc back to the screen before sending  }/{ comment to send  j/k line  n/N file  enter thread")
 	tDiffKeyPreview       = i18n.New("p プレビュー", "p preview")

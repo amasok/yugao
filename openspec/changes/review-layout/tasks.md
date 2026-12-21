@@ -4,13 +4,13 @@
 
 ## 1. 差分の行の下にスレッドを枠で出す (読むだけ、#248、design-diff.md 2〜3・5 章)
 
-- [ ] 1.1 `internal/tui/threadcard.go` (新): `threadFlow` (コメント・今の下書きと案の並び。案は最後) と `cardLines(m, th, flow, opt)` (枠の行と枠ごとの範囲。`opt`: 幅・字下げ・畳む・長いスレッドの切り方 (初め 1・最後 2・本文 12 行・案 20 行)・選んでいる枠)。中で `commentbox.go` の `boxLines`・`framedBody` を使う
-- [ ] 1.2 `internal/tui/diff.go`: `row` に `rowCard` と `block`、`diffState.folds` (開き方の map。今の `open` とは別、変更・スレッドごと、`ovGen` を越えて残す)。`row` と `rowID` (`idOf`) に `block` (流れの要素の id) と `nth` (枠の中の行) を持たせ、作り直してもカーソルが同じ枠の同じ行に残るように。`build` の鍵に開き方の世代・`m.raw` を足す (段 3 で `m.conv.key`)。選んでいる枠の印は描くときに付け、`j`/`k` で作り直さない。`build` で `threadRows` を `cardLines` に替え、枠の左を 14 桁目 (幅 60 未満は 2。5 桁の番号はずらす) にそろえる。範囲のスレッドの線 (`renderRow` の新番号の後、`glyph.go` に `RangeBar`)。差分の外のスレッドを行の順の hunk の間に帯つきで (中身は段 2)。outdated の帯をファイルの最後に。PR 全体の案内の行・ファイルのコメント。`groupRows` を消す
-- [ ] 1.3 `internal/tui/diff.go` の `key`: `z` (カーソルのスレッド / 行の下のスレッド)・`Z` (全部)。`}`/`{` が畳んだスレッド・差分の外・outdated にも止まる。畳んだときにカーソルが枠の中なら見出しへ
-- [ ] 1.4 `internal/tui/diff_tree.go`: `threadRowText` を見出しの 1 行だけに。`threadHead` の並びを design-diff.md 2.1 の順に
-- [ ] 1.5 文: `internal/tui/text_read.go` (`tGroupOutdated`・`tGroupLost`・`tGroupFile` の書き直し、`tDiffPRWide`・`tDiffOutside`・`tCardMore`・`tCardCut`・`tDiffNoThreadHere`、`tDiffKeys` の `z`・`Z`)、`internal/tui/help_screens_text.go` の `tDiffHelp`
-- [ ] 1.6 文書: `docs/tui.md` (キーの表の差分の行・「差分のタブ」) と `docs/en/tui.md`。リリースノート用に `z` の意味の変化をコミットメッセージに書く
-- [ ] 1.7 テスト: design-diff.md 6 章の描画とキー。`scripts/demodata/screenshot.tape` で `docs/images/tui-diff.png` と英語版を撮り直す
+- [x] 1.1 `internal/tui/threadcard.go` (新): `threadFlow` (コメント・今の下書きと案の並び。案は最後) と `cardLines(m, th, flow, opt)` (枠の行と枠ごとの範囲。`opt`: 幅・字下げ・畳む・長いスレッドの切り方 (初め 1・最後 2・本文 12 行・案 20 行)・選んでいる枠)。中で `commentbox.go` の `boxLines`・`framedBody` を使う
+- [x] 1.2 `internal/tui/diff.go`: `row` に `rowCard` と `block`、`diffState.folds` (開き方の map。今の `open` とは別、変更・スレッドごと、`ovGen` を越えて残す)。`row` と `rowID` (`idOf`) に `block` (流れの要素の id) と `nth` (枠の中の行) を持たせ、作り直してもカーソルが同じ枠の同じ行に残るように。`build` の鍵に開き方の世代・`m.raw` を足す (段 3 で `m.conv.key`)。選んでいる枠の印は描くときに付け、`j`/`k` で作り直さない。`build` で `threadRows` を `cardLines` に替え、枠の左を 14 桁目 (幅 60 未満は 2。5 桁の番号はずらす) にそろえる。範囲のスレッドの線 (`renderRow` の新番号の後、`glyph.go` に `RangeBar`)。差分の外のスレッドを行の順の hunk の間に帯つきで (中身は段 2)。outdated の帯をファイルの最後に。PR 全体の案内の行・ファイルのコメント。`groupRows` を消す
+- [x] 1.3 `internal/tui/diff.go` の `key`: `z` (カーソルのスレッド / 行の下のスレッド)・`Z` (全部)。`}`/`{` が畳んだスレッド・差分の外・outdated にも止まる。畳んだときにカーソルが枠の中なら見出しへ
+- [x] 1.4 `internal/tui/diff_tree.go`: `threadRowText` を見出しの 1 行だけに。`threadHead` の並びを design-diff.md 2.1 の順に
+- [x] 1.5 文: `internal/tui/text_read.go` (`tGroupOutdated`・`tGroupLost`・`tGroupFile` の書き直し、`tDiffPRWide`・`tDiffOutside`・`tCardMore`・`tCardCut`・`tDiffNoThreadHere`、`tDiffKeys` の `z`・`Z`)、`internal/tui/help_screens_text.go` の `tDiffHelp`
+- [x] 1.6 文書: `docs/tui.md` (キーの表の差分の行・「差分のタブ」) と `docs/en/tui.md`。リリースノート用に `z` の意味の変化をコミットメッセージに書く
+- [x] 1.7 テスト: design-diff.md 6 章の描画とキー。`scripts/demodata/screenshot.tape` で `docs/images/tui-diff.png` と英語版を撮り直す
 
 ## 2. outdated のスレッドの元の行と差分の外の行の中身 (#248、design-diff.md 2.5・2.6)
 

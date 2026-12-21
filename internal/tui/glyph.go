@@ -59,6 +59,9 @@ type glyphSet struct {
 	Dot      string // · between the parts of a line
 	Ellipsis string // … what was cut off
 	Waiting  string // … the mark of a thread awaiting the other side: one cell in both sets
+	Unfold   string // ▾ a thread open under a diff's line
+	Folded   string // ▸ a thread folded to one line
+	RangeBar string // ▍ the lines of a range thread, beside their numbers
 
 	RightArrow, LeftArrow, UpArrow, DownArrow string // → ← ↑ ↓
 }
@@ -72,7 +75,8 @@ var glyphASCII = map[string]string{
 	"┌": ".", "┐": ".", "└": "'", "┘": "'",
 	"▌": ">", "▏": "|", "█": "#",
 	"●": "*", "○": "o", "◆": "@", "▶": ">", "▼": "v", "■": "#", "□": "-", "·": "-",
-	"…": "...",
+	"…": "...", "⋯": "...",
+	"▾": "v", "▸": ">", "▍": "|",
 	"→": ">", "←": "<", "↑": "^", "↓": "v",
 	// Not drawn by the screens' code, but in their texts and in the Markdown drawn.
 	"–": "-", "—": "-", "ⓘ": "i", "•": "*",
@@ -100,6 +104,7 @@ func makeGlyphs(ascii bool) *glyphSet {
 
 		New: g("●"), Other: g("○"), Agent: g("◆"), Here: g("▶"), More: g("▼"),
 		Full: g("■"), Empty: g("□"), Dot: g("·"), Ellipsis: g("…"), Waiting: "…",
+		Unfold: g("▾"), Folded: g("▸"), RangeBar: g("▍"),
 
 		RightArrow: g("→"), LeftArrow: g("←"), UpArrow: g("↑"), DownArrow: g("↓"),
 	}

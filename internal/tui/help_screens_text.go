@@ -19,14 +19,18 @@ var (
 
 	tDiffHelp = i18n.New(" 差分       V 範囲  c コメント  C 全体のコメント  enter スレッド / 畳んだファイルを開く  esc 範囲をやめる\n"+
 		"            h・ctrl+w h・f 左のファイルの木へ (木の中: enter そのファイルへ  l・ctrl+w l・esc 差分へ戻る)\n"+
-		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  z スレッドを畳む  p Markdown のプレビュー (.md のとき)\n"+
+		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  p Markdown のプレビュー (.md のとき)\n"+
+		"            z カーソルのスレッド (差分の行ではその行のスレッド) を畳む / 開く  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
-		"            線: ┃ 下書き (未送信)  │ 送ったもの・GitHub  ◆ agent の提案",
+		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
+		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
 		" Diff       V range  c comment  C whole comment  enter thread / open folded file  esc drop range\n"+
 			"            h, ctrl+w h, f to the file tree (in it: enter the file  l, ctrl+w l, esc back)\n"+
-			"            f file list (with no tree shown)  t file tree (narrower than 100)  z fold threads  p Markdown preview (on .md)\n"+
+			"            f file list (with no tree shown)  t file tree (narrower than 100)  p Markdown preview (on .md)\n"+
+			"            z fold/open the thread at the cursor (on a diff line: its thread)  Z fold/open all (folds if any is open)\n"+
 			"            R range (all / since last)  F a thread's fix diff (esc back)\n"+
-			"            Bars: ┃ draft (unsent)  │ sent / GitHub  ◆ agent's proposal")
+			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+
+			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
 
 	tFilesHelp = i18n.New(" ファイル   enter そのファイルの差分へ", " Files      enter to the file's diff")
 

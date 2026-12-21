@@ -29,9 +29,10 @@ func readyRange(t *testing.T, f *rangeFixture) *run {
 func toThread15(r *run) {
 	r.key("d")
 	r.waitFor("範囲: [全体]")
-	r.waitFor("outdated のスレッド")
+	r.waitFor("古くなったスレッド")
 	r.waitFor("+ FIFTEEN")
-	r.key("}", "{")
+	// The outdated thread is folded at the file's end (review-layout): the second thread.
+	r.key("}", "}")
 }
 
 // Two fix commits of one thread change the same file: they show as one diff, from the
@@ -66,7 +67,7 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	r.waitFor("範囲: [全体]")
 	// Wait until the diff is read again after leaving, and check that it stays: a
 	// screen that showed the whole range only on its way out to the list (#208) does not pass.
-	r.waitFor("outdated のスレッド")
+	r.waitFor("古くなったスレッド")
 	time.Sleep(200 * time.Millisecond)
 	if s := r.screen(); !strings.Contains(s, "範囲: [全体]") {
 		t.Fatalf("esc on the fix commits did not stay on the diff:\n%s", s)

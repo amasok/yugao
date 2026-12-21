@@ -132,23 +132,31 @@ func TestThreadsInDiff(t *testing.T) {
 		t.Fatalf("no %q in:\n%s", sub, strings.Join(lines, "\n"))
 		return -1
 	}
-	if i := index("outdated のスレッド (1)"); index("th_000009") != i+1 || i > index("@@ -1,5 +1,5 @@") {
-		t.Fatalf("outdated thread is not at the top:\n%s", strings.Join(lines, "\n"))
+	// The outdated thread is folded at the file's end, under its band (review-layout
+	// design-diff.md 2.6).
+	if i := index("古くなったスレッド (1)"); index("▸ th_000009") != i+1 || i < index("twenty") {
+		t.Fatalf("outdated thread is not at the end:\n%s", strings.Join(lines, "\n"))
 	}
-	if index("- 3") != index("✎ あなた (下書き)")-1 {
+	if index("- 3") != index("▾ th_000003")-1 || index("✎ あなた (下書き)") != index("▾ th_000003")+1 {
 		t.Fatalf("the LEFT thread is not under removed line 3:\n%s", strings.Join(lines, "\n"))
 	}
+	// The agent's comment in a frame headed by the author column, the body inside it.
 	four := index("+ four")
-	if !strings.Contains(lines[four+1], "◆ agent:mcp:x") || !strings.Contains(lines[four+2], "│   ● あなた") {
-		t.Fatalf("the agent's comment is not under line 4 with its body indented:\n%s", strings.Join(lines, "\n"))
+	if !strings.Contains(lines[four+1], "▾ th_000004") || !strings.Contains(lines[four+2], "╭─ ◆ agent:mcp:x") ||
+		!strings.Contains(lines[four+3], "│ ● あなた") {
+		t.Fatalf("the agent's comment is not under line 4 in its frame:\n%s", strings.Join(lines, "\n"))
 	}
-	// z folds every thread to one row.
+	// z on the line folds the thread under it, only that one.
+	press(m, "j", "j", "j", "j", "j", "j", "j", "j", "j", "j")
+	if r := m.dview.rows[m.dview.cursor]; r.kind != rowLine || r.line.Text != "four" {
+		t.Fatalf("cursor on %+v", r)
+	}
 	press(m, "z")
-	if s := screenOf(m); strings.Contains(s, "承認します") || !strings.Contains(s, "(1 件)") {
-		t.Fatalf("z did not fold:\n%s", s)
+	if s := screenOf(m); strings.Contains(s, "承認します") || !strings.Contains(s, "▸ th_000004") || !strings.Contains(s, "消すの?") {
+		t.Fatalf("z did not fold the line's thread only:\n%s", s)
 	}
-	// ] goes to the next thread and enter opens it.
-	press(m, "g", "g", "}", "}", "enter")
+	// } goes to the next thread and enter opens it.
+	press(m, "g", "g", "}", "enter")
 	if tv, ok := m.top().(*threadView); !ok || tv.thread != "th_LEFT0000003" {
 		t.Fatalf("top %#v", m.top())
 	}

@@ -82,9 +82,15 @@ func threadShape(th readmodel.Thread) lineShape {
 	return shapeSent
 }
 
-// threadRowText is a thread's row of w cells: its line in the shape's color, the text after
-// it in the draft's and the proposal's color (a sent comment's text stays plain).
+// threadRowText is a thread's heading row of w cells (▾ open, ▸ folded) put in by its
+// indent, in the shape's color (openspec/changes/review-layout design-diff.md 2.1). A row
+// of the older form (the preview's threadRows) has the shape's line before its text: the
+// line in the shape's color, the text after it in the draft's and the proposal's color.
 func threadRowText(r row, w int) string {
+	if !strings.HasPrefix(r.text, threadIndent+r.shape.bar()) {
+		pad := strings.Repeat(" ", r.indent)
+		return pad + r.shape.style().Bold(r.shape != shapeSent).Render(cut(r.text, w-1-r.indent))
+	}
 	s := cut(r.text, w-1)
 	pre := threadIndent + r.shape.bar()
 	rest, ok := strings.CutPrefix(s, pre)
@@ -136,9 +142,9 @@ func roleWord(l i18n.Lang, role string) string {
 	return ""
 }
 
-// threadHead is the right of a thread's first row: its id, who started it, its marks and
-// its state.
-func threadHead(l i18n.Lang, th readmodel.Thread) string {
+// threadHeadShort is the right of a thread's first row in the Markdown preview (threadRows):
+// its id, who started it, its marks and its state.
+func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 	parts := []string{short(th.ID)}
 	if r := roleWord(l, th.Role); r != "" {
 		parts = append(parts, r)
@@ -147,6 +153,22 @@ func threadHead(l i18n.Lang, th readmodel.Thread) string {
 		parts = append(parts, s)
 	}
 	return strings.Join(append(parts, threadState(l, th)), " ")
+}
+
+// threadHead is the heading of an open thread under a diff's line (openspec/changes/
+// review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
+// its marks and state, how many comments.
+func threadHead(l i18n.Lang, th readmodel.Thread) string {
+	parts := []string{short(th.ID), cardWhere(l, th)}
+	if r := roleWord(l, th.Role); r != "" {
+		parts = append(parts, r)
+	}
+	state := threadState(l, th)
+	if s := statusMarks(th); s != "" {
+		state = s + " " + state
+	}
+	n := commentCount(th)
+	return strings.Join(append(parts, state, tCardCount.N(l, n, n)), tSep.In(l))
 }
 
 // treeShown reports whether the file tree is beside the diff of w cells: always from a
