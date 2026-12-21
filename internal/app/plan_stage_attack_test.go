@@ -77,6 +77,11 @@ func TestPlanAttackStageOfGitHubThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantStage(t, id, "a plan after the accepted reply", review.TalkPlanWaiting)
+	// The agent moved last: only the plan's acceptance makes it the user's move again.
+	if _, err := f.review.Say(ctx, pubMCP, SayInput{Change: f.change, Thread: id, Body: "見てください"}); err != nil {
+		t.Fatal(err)
+	}
+	f.wantStage(t, id, "the agent said more", review.TalkPlanWaiting)
 	if _, err := f.review.AcceptPlan(ctx, pubUser, id, 2); err != nil {
 		t.Fatal(err)
 	}
