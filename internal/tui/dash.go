@@ -765,7 +765,12 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	if r.Section == readmodel.DashApprovals {
 		title, talk = c.dashApprovalCols(r, now)
 	}
-	s += fit(num, k.num) + " " + fit(title, k.title) + " "
+	if cm := convMarks(c.lang, r.Unread, r.AwaitingSince, now); cm != "" && k.title > cellWidth(cm)+8 {
+		// After the title, kept in sight (conv_read.go, agent-watch design-status.md 11.3).
+		s += fit(num, k.num) + " " + fit(title, k.title-cellWidth(cm)-1) + " " + cm + " "
+	} else {
+		s += fit(num, k.num) + " " + fit(title, k.title) + " "
+	}
 	if k.who > 0 {
 		s += fit(r.Author, k.who) + " "
 	}
@@ -794,7 +799,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 		local = m
 	}
 	var marks []string
-	for _, s := range []string{talk, local} {
+	for _, s := range []string{convMarks(c.lang, r.Unread, r.AwaitingSince, now), talk, local} {
 		if s != "" && s != "-" {
 			marks = append(marks, s)
 		}

@@ -187,6 +187,7 @@ type Model struct {
 	inflight int
 	input    *inputState
 	conv     convState // the conversation with the agent and the drafts (agent.go)
+	reading  readState // the conversation's read mark on its way (conv_read.go)
 	convPane bool      // the conversation is shown beside the diff (A, agent.go)
 	confirm  *confirmState
 	wk       *webKeys // the key screen of the browser's approvals (W)
@@ -463,6 +464,11 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cc := m.diffCodeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
+	// The conversation on show on the agent tab, read (gotConv) or come to (a tab, a
+	// screen closed), is marked read (conv_read.go, agent-watch design-status.md 11.2).
+	if rc := m.readConv(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
+	}
 	return m, cmd
 }
 
@@ -702,6 +708,8 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.editorDone(msg)
 	case convMsg:
 		return m, m.gotConv(msg)
+	case readMsg:
+		return m, m.gotRead(msg)
 	case refsDoneMsg:
 		return m, m.gotRefs(msg)
 	case askDoneMsg:

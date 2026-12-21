@@ -512,6 +512,7 @@ var serialTests = map[string]map[string]string{
 		"TestASCIIGlyphsCut":                  "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsParts":                "useASCIIGlyphs: the process's set of glyphs",
 		"TestGlyphProbe":                      "useASCIIGlyphs: the process's set of glyphs",
+		"TestAttackConvMarksASCIIAndNarrow":   "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsMoreScreens":          "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsFrameEdgesAlign":      "useASCIIGlyphs: the process's set of glyphs",
 		"TestASCIIGlyphsEveryGlyphEveryWidth": "useASCIIGlyphs: the process's set of glyphs",

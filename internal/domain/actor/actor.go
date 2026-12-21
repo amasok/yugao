@@ -194,6 +194,10 @@ const (
 	// the TUI and the browser, as they only narrow what is approved.
 	OpExcludeGroupItem Op = "exclude_group_item"
 	OpDiscardGroup     Op = "discard_group"
+	// OpReadConversation moves where the user has read a change's conversation to
+	// (openspec/changes/agent-watch design-status.md 11.2): the user's only, the TUI's (a
+	// mark of what a person read, no agent's).
+	OpReadConversation Op = "read_conversation"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -204,7 +208,7 @@ var Ops = []Op{
 	OpApproveMerge, OpRegisterRepo, OpProposeReviewers, OpApproveReview, OpApproveEdit,
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
-	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup,
+	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -252,6 +256,7 @@ var table = map[Op][]Kind{
 	OpGroupApprovals:    {KindAgent},
 	OpExcludeGroupItem:  {KindUser},
 	OpDiscardGroup:      {KindUser},
+	OpReadConversation:  {KindUser},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):

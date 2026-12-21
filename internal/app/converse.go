@@ -27,6 +27,8 @@ var (
 	tNoConversation = i18n.New("この変更には会話のスレッドがありません (ほかの人の PR を取り込んでから)",
 		"this change has no conversation thread (sync the other person's pull request first)")
 	errNoConversation = i18n.Errorf(tNoConversation)
+	tNoReadTime       = i18n.New("どこまで読んだかの時刻が要ります", "the time read up to is needed")
+	errNoReadTime     = i18n.Errorf(tNoReadTime)
 )
 
 // SayInput is a message: its change, its body and the line of the diff it points at (Path
@@ -109,6 +111,32 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 		return review.Message{}, err
 	}
 	return m, nil
+}
+
+// ReadConversation moves where the user has read the change's conversation to upTo (the
+// time of the last of the agents' words read; openspec/changes/agent-watch design-status.md
+// 11.2): the user's only, the TUI's. It is only moved forward, and written only then: false
+// when it was upTo or later already. A zero upTo is refused.
+func (r *Review) ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error) {
+	if err := actor.Check(by, actor.OpReadConversation); err != nil {
+		return false, err
+	}
+	if upTo.IsZero() {
+		return false, inputErr("up_to", errNoReadTime)
+	}
+	id, err := r.changeID(ctx, changeRef)
+	if err != nil {
+		return false, err
+	}
+	var moved bool
+	err = r.store.Update(ctx, func(tx Tx) error {
+		if _, err := tx.Change(id); err != nil {
+			return err
+		}
+		moved, err = tx.ReadConversation(id, upTo)
+		return err
+	})
+	return moved, err
 }
 
 // keepProposal copies the proposal cur of thread th into the conversation as kind, by its

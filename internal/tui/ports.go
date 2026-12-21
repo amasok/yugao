@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -72,6 +73,9 @@ type Threads interface {
 type SeenMarker interface {
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
 	MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (string, error)
+	// ReadConversation marks the change's conversation read up to upTo, forward only
+	// (conv_read.go, openspec/changes/agent-watch design-status.md 11.2).
+	ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error)
 }
 
 // Reads is Options.Query (*app.Query): what every screen reads.

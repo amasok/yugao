@@ -133,6 +133,13 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 				return err
 			}
 		}
+		// The conversation's marks (openspec/changes/agent-watch design-status.md 11.1).
+		marks, err := tx.ConversationMarks(c.ID)
+		if err != nil {
+			return err
+		}
+		out.Unread, out.AwaitingSince = readmodel.ConvMarksOf(marks)
+		out.ReadAt = marks.ReadAt
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb, err = q.opsOf(tx, c.ID)
 		return err
 	})
