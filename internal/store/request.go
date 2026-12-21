@@ -119,9 +119,10 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 }
 
 // TakeRequest makes request id taken by `by` when it is queued: false when it is not (another
-// agent took it first, or it was canceled).
+// agent took it first, or it was canceled). The word of an agent that released it before
+// goes (it is not the taker's).
 func (t *Tx) TakeRequest(id string, by actor.Actor, now time.Time) (bool, error) {
-	return t.moveRequest(`UPDATE agent_requests SET state = 'taken', taken_by = ?, taken_at = ?, updated_at = ?
+	return t.moveRequest(`UPDATE agent_requests SET state = 'taken', taken_by = ?, taken_at = ?, updated_at = ?, result_note = NULL
   WHERE id = ? AND state = 'queued'`, string(by), fmtTime(now), fmtTime(now), id)
 }
 
@@ -130,6 +131,15 @@ func (t *Tx) TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
 func (t *Tx) FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error) {
 	return t.moveRequest(`UPDATE agent_requests SET state = ?, result_note = ?, result_oid = ?, updated_at = ?
   WHERE id = ? AND state = 'taken' AND taken_by = ?`, string(state), nullString(note), nullString(resultOID), fmtTime(now), id, string(by))
+}
+
+// ReleaseRequest puts request id back in the queue when it is taken by `by` and nothing
+// moved it since it was taken (no draft nor proposal tied to it): taken_by stays as who
+// released it, taken_at goes, and note is why. False when it is not so.
+func (t *Tx) ReleaseRequest(id string, by actor.Actor, note string, now time.Time) (bool, error) {
+	return t.moveRequest(`UPDATE agent_requests SET state = 'queued', taken_at = NULL, result_note = ?, updated_at = ?
+  WHERE id = ? AND state = 'taken' AND taken_by = ? AND taken_at IS NOT NULL AND updated_at <= taken_at`,
+		nullString(note), fmtTime(now), id, string(by))
 }
 
 // SetRequestWorktree records the worktree yugao made for fix request id.

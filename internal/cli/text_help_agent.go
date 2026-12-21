@@ -76,12 +76,22 @@ others are counted. Accepting and throwing away are the user's.
 するか、--timeout の秒数 (1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、
 すぐに返ります。
 
+<change> (id・ブランチ・pr:<番号>) を渡すと、その変更の頼みごとだけを待ちます。--lane は、
+レーンがそれと完全に一致する変更の頼みごとだけを待ちます (YUGAO_LANE は読みません)。
+自分の変更だけを見張るなら <change> を渡します。ほかのエージェントが戻した頼みごとは、
+絞ったときだけ返ります。
+
 終了コードは、頼みごとが来たら 0、時間切れなら 3 です。--json は MCP の道具
 wait_for_request と同じ形を出します: {"status": "queued" | "timeout", "requests": [...]}。
 yugao agent take <id> で 1 つ受け取ります。`,
 		`Wait until the user asks the agents something in the TUI (answers to threads, or a review
 of another person's pull request), or --timeout seconds pass (1 to 600). It returns at once
 when a request is already waiting.
+
+Given <change> (its id, its branch or pr:<number>), it waits only for that change's requests.
+--lane waits only for the requests of changes whose lane is exactly that (YUGAO_LANE is not
+read). To watch only your own change, give <change>. A request another agent released
+comes back only to a wait narrowed so.
 
 The exit code is 0 when a request came, and 3 when the time was up. --json prints the same
 shape as the MCP tool wait_for_request: {"status": "queued" | "timeout", "requests": [...]}.
@@ -121,13 +131,21 @@ Answer with yugao thread draft-reply --request <id>, and end it with yugao agent
 見せます。終えられるのは受け取ったエージェントだけで、受け取っている間だけです:
 ユーザーが取り消した頼みごとは断ります。
 
+--result release は、ほかのエージェントのために頼みごとを待ちに戻します。--note に
+なぜ戻すかを書きます。受け取ってから下書きや提案を結んだ頼みごとは戻せません
+(done か failed で終えます)。
+
 --json は MCP の道具 finish_request と同じ形を出します。`,
 		`End a request this agent took: --result done, failed or withdraw. --note (up to 4 KiB) is
 shown to the user as the agent's own word, not checked. Only the agent that took it ends
 it, and only while it is taken: a request the user canceled is refused.
 
+--result release puts the request back in the queue for another agent; --note says why.
+A request a draft or a proposal was tied to after it was taken cannot be released (end it
+done or failed).
+
 --json prints the same shape as the MCP tool finish_request.`)
-	hfFinishResult = i18n.New("done・failed・withdraw のどれか", "done, failed or withdraw")
+	hfFinishResult = i18n.New("done・failed・withdraw・release のどれか", "done, failed, withdraw or release")
 	hfFinishNote   = i18n.New("ユーザーへのひとこと (4 KiB まで)", "a word to the user (up to 4 KiB)")
 	hfFinishCommit = i18n.New("頼みごとのブランチの、直したコミット (直しの頼みごとだけ)", "the fix's commit on the request's branch (fix requests only)")
 )

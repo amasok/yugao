@@ -98,7 +98,7 @@
             "type": "string"
           },
           "result": {
-            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる) のどれか",
+            "description": "done (終わった)・failed (できなかった)・withdraw (取り下げる)・release (待ちに戻す。note に理由) のどれか",
             "type": "string"
           }
         },
@@ -700,6 +700,14 @@
       "input": {
         "additionalProperties": false,
         "properties": {
+          "change": {
+            "description": "その変更 (id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)) の頼みごとだけを待つ。省くと全部の変更 (今のブランチにしない)",
+            "type": "string"
+          },
+          "lane": {
+            "description": "レーンがこれと完全に一致する変更の頼みごとだけを待つ。省くと全部 (yugao mcp --lane を既定にしない)",
+            "type": "string"
+          },
           "timeout_sec": {
             "description": "待つ秒数 (既定 300、1〜600)",
             "type": [

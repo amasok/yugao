@@ -97,6 +97,9 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 	l := c.lang
 	if q := r.Request; q != nil {
 		talk = reqStateWord(l, q.State)
+		if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
+			talk += tSep.In(l) + rel
+		}
 		if q.Stale(now) {
 			talk = "⚠ " + talk
 		}
@@ -135,7 +138,9 @@ func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time)
 	if q.Note != "" {
 		out = append(out, stDim.Render(line(tDashReqNote.F(l, oneLine(q.Note)))))
 	}
-	if q.ResultNote != "" {
+	if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
+		out = append(out, line(rel))
+	} else if q.ResultNote != "" {
 		out = append(out, line(tDashReqResult.F(l, oneLine(q.ResultNote))))
 	}
 	if q.Stale(now) {

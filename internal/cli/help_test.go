@@ -25,6 +25,14 @@ func helpRoot() *cobra.Command {
 	return root
 }
 
+// laneHelpRoot is helpRoot with the root's --lane, as cmd/yugao has it (agent wait names
+// it, #242).
+func laneHelpRoot() *cobra.Command {
+	root := helpRoot()
+	AddLaneFlag(root, nil)
+	return root
+}
+
 // walk calls fn on cmd and every command under it.
 func walk(cmd *cobra.Command, fn func(*cobra.Command)) {
 	fn(cmd)
@@ -164,6 +172,7 @@ func checkHelpIn(t *testing.T, l i18n.Lang, newRoot func() *cobra.Command, skip 
 	all := map[string]bool{"--help": true}
 	walk(root, func(c *cobra.Command) {
 		c.Flags().VisitAll(func(f *pflag.Flag) { all["--"+f.Name] = true })
+		c.PersistentFlags().VisitAll(func(f *pflag.Flag) { all["--"+f.Name] = true })
 	})
 	walk(root, func(c *cobra.Command) {
 		if skip(c) {
@@ -212,7 +221,8 @@ func checkHelpIn(t *testing.T, l i18n.Lang, newRoot func() *cobra.Command, skip 
 func TestHelp(t *testing.T) {
 	for _, l := range []i18n.Lang{i18n.En, i18n.Ja} {
 		t.Run(l.String(), func(t *testing.T) {
-			checkHelpIn(t, l, helpRoot, func(c *cobra.Command) bool { return !c.HasParent() })
+			// With the root's --lane, as cmd/yugao has it (agent wait names it, #242).
+			checkHelpIn(t, l, laneHelpRoot, func(c *cobra.Command) bool { return !c.HasParent() })
 		})
 	}
 }
@@ -342,7 +352,7 @@ func TestDocsCLIMatchesCommands(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	root := helpRoot()
+	root := laneHelpRoot()
 	named := map[string]bool{}
 	spanRE := regexp.MustCompile("`(yugao [^`]+)`")
 	strip := strings.NewReplacer(`\|`, " ", "[", " ", "]", " ", "(", " ", ")", " ", "|", " ", "...", " ")

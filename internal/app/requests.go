@@ -32,6 +32,9 @@ type RequestInput struct {
 	Kind    string
 	Threads []string
 	Note    string
+	// Lane is the lane of the TUI the user asked from: put on the change when it has none
+	// (an agent's lane is not changed; openspec/changes/agent-watch design-wait.md 3.3).
+	Lane review.Lane
 }
 
 // Request asks an agent: the request is queued, the threads are handed to the agent, and
@@ -49,6 +52,9 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 	}
 	if len(in.Threads) > review.MaxRequestThreads {
 		return review.Request{}, inputErr("threads", review.ErrRequestThreads)
+	}
+	if err := checkLane(in.Lane); err != nil {
+		return review.Request{}, err
 	}
 	var ths []review.ThreadID
 	seen := map[review.ThreadID]bool{}
@@ -107,6 +113,11 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		}
 		if err := tx.InsertRequest(req); err != nil {
 			return err
+		}
+		if in.Lane != "" && c.Lane == "" {
+			if err := tx.SetChangeLane(id, in.Lane); err != nil {
+				return err
+			}
 		}
 		if worktree != "" {
 			// The head the worktree was made at is the one asked on (the change read again).
@@ -286,6 +297,9 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 	if err := review.ValidateRequestResult(in.Note); err != nil {
 		return review.Request{}, inputErr("note", err)
 	}
+	if review.FinishResult(in.Result) == review.FinishRelease {
+		return r.release(ctx, by, in)
+	}
 	// A fix's commit is checked before the transaction (git reads the objects): the request
 	// as read then, and read again in the transaction.
 	var before review.Request
@@ -345,6 +359,42 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 	return out, err
 }
 
+// release puts the request by took back in the queue for another agent (Finish's release,
+// openspec/changes/agent-watch design-wait.md 4 章): a note saying why, no commit, and
+// nothing tied to it since it was taken (a draft or a proposal: finish it done or failed
+// then). The fix's worktree stays; no event is written (4.3).
+func (r *Review) release(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error) {
+	if in.Note == "" {
+		return review.Request{}, inputErr("note", review.ErrRequestReleaseNote)
+	}
+	if in.Commit != "" {
+		return review.Request{}, inputErr("commit", review.ErrRequestReleaseCommit)
+	}
+	var out review.Request
+	err := r.store.Update(ctx, func(tx Tx) error {
+		cur, err := requestOf(tx, in.Request)
+		if err != nil {
+			return err
+		}
+		if err := cur.CheckFinish(by); err != nil {
+			return err
+		}
+		if cur.Made() {
+			return review.ErrRequestReleaseMade
+		}
+		ok, err := tx.ReleaseRequest(in.Request, by, in.Note, r.now())
+		if err != nil {
+			return err
+		}
+		if !ok {
+			return review.ErrRequestReleaseMade
+		}
+		out, err = requestOf(tx, in.Request)
+		return err
+	})
+	return out, err
+}
+
 // tieToRequest checks that by took request id of change c and is still on it, ties reply
 // draft replyID to it and records the move.
 func (r *Review) tieToRequest(tx Tx, by actor.Actor, id string, c review.ChangeID, replyID string) error {
@@ -367,39 +417,43 @@ func (r *Review) touchRequest(tx Tx, by actor.Actor, id string, c review.ChangeI
 	if err := req.CheckLink(by, c); err != nil {
 		return inputErr("request", err)
 	}
-	return tx.TouchRequest(id, by, r.now())
+	// After when it was taken, even when the clock went back or did not move: a request
+	// something was tied to is then not released (Request.Made).
+	now := r.now()
+	if !now.After(req.TakenAt) {
+		now = req.TakenAt.Add(time.Nanosecond)
+	}
+	return tx.TouchRequest(id, by, now)
 }
 
-// listRequests are the requests as shown, within the MCP tool's limit (More past it).
-func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Request) bool) ([]readmodel.Request, bool, error) {
+// listRequests are the requests as shown, within the MCP tool's limit (More past it):
+// those keep keeps, given the request's change.
+func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Request, review.Change) bool) ([]readmodel.Request, bool, error) {
 	out := []readmodel.Request{}
 	type changeOf struct {
-		pr   int
-		refs review.Refs
+		c    review.Change
+		gone bool
 	}
 	changes := map[review.ChangeID]changeOf{}
 	size := 0
 	now := q.now()
 	for _, r := range rs {
-		if !keep(r) {
-			continue
-		}
 		ch, ok := changes[r.ChangeID]
 		if !ok {
 			c, err := tx.Change(r.ChangeID)
-			if errors.Is(err, review.ErrNotFound) {
-				continue
-			}
-			if err != nil {
+			if err != nil && !errors.Is(err, review.ErrNotFound) {
 				return nil, false, err
 			}
-			ch = changeOf{pr: c.PRNumber, refs: c.Refs}
+			ch = changeOf{c: c, gone: err != nil}
 			changes[r.ChangeID] = ch
+		}
+		if ch.gone || !keep(r, ch.c) {
+			continue
 		}
 		if size += listedBytes(r.Note, r.ResultNote); size > listBodyBudget && len(out) > 0 {
 			return out, true, nil
 		}
-		out = append(out, readmodel.RequestOf(r, ch.pr, ch.refs, now))
+		out = append(out, readmodel.RequestOf(r, ch.c.PRNumber, ch.c.Refs, now))
 	}
 	return out, false, nil
 }
@@ -420,7 +474,7 @@ func (q *Query) Requests(ctx context.Context, viewer actor.Actor, changeRef stri
 		if err != nil {
 			return err
 		}
-		out.Requests, out.More, err = q.listRequests(tx, rs, func(review.Request) bool { return true })
+		out.Requests, out.More, err = q.listRequests(tx, rs, func(review.Request, review.Change) bool { return true })
 		return err
 	})
 	return out, err
@@ -460,21 +514,54 @@ func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string)
 	return out, nil
 }
 
+// RequestFilter narrows what WaitRequests waits for (openspec/changes/agent-watch
+// design-wait.md 3 章): the change's requests (Change, a change reference; "" any change)
+// and those of changes whose lane is Lane exactly ("" any lane).
+type RequestFilter struct {
+	Change string
+	Lane   review.Lane
+}
+
+// narrows reports whether f narrows at all.
+func (f RequestFilter) narrows() bool { return f.Change != "" || f.Lane != "" }
+
 // WaitRequests waits, at most timeout (1 second to 10 minutes), until a request is queued
-// in the repository, and returns those queued; timeout when none came. It holds no
-// transaction while it waits and stops when ctx is done.
-func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, timeout time.Duration) (readmodel.RequestWait, error) {
+// in the repository (of the change and the lane f names), and returns those queued; timeout
+// when none came. A request released by an agent is returned only to a wait that narrows
+// (design-wait.md 4.1). It holds no transaction while it waits and stops when ctx is done.
+func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (readmodel.RequestWait, error) {
 	if timeout < MinWait || timeout > MaxRequestWait {
 		return readmodel.RequestWait{}, inputErr("timeout", errRequestWaitRange)
+	}
+	if err := checkLane(f.Lane); err != nil {
+		return readmodel.RequestWait{}, err
+	}
+	// The change is looked up before the wait (one not there is refused, not waited for);
+	// none named narrows to no change (not the branch's).
+	var id review.ChangeID
+	if f.Change != "" {
+		var err error
+		if id, err = q.changeID(ctx, f.Change); err != nil {
+			return readmodel.RequestWait{}, err
+		}
+	}
+	keep := func(r review.Request, c review.Change) bool {
+		switch {
+		case r.State != review.RequestQueued:
+			return false
+		case f.Lane != "" && c.Lane != f.Lane:
+			return false
+		}
+		return f.narrows() || !r.Released()
 	}
 	look := func() (readmodel.RequestWait, bool, error) {
 		res := readmodel.RequestWait{Status: readmodel.RequestWaitTimeout, Requests: []readmodel.Request{}}
 		err := q.store.View(ctx, func(tx ReadTx) error {
-			rs, err := tx.Requests("")
+			rs, err := tx.Requests(id)
 			if err != nil {
 				return err
 			}
-			res.Requests, res.More, err = q.listRequests(tx, rs, func(r review.Request) bool { return r.State == review.RequestQueued })
+			res.Requests, res.More, err = q.listRequests(tx, rs, keep)
 			return err
 		})
 		if len(res.Requests) > 0 {

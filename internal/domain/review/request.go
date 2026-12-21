@@ -15,6 +15,7 @@ import (
 //
 //	queued → taken → done | failed | withdrawn
 //	queued | taken → canceled (the user's)
+//	taken → queued (released by the agent that took it: TakenBy stays as who released it)
 
 // RequestKind is what is asked.
 type RequestKind string
@@ -96,7 +97,7 @@ var (
 	ErrRequestNotYours     = i18n.Errorf(tRequestNotYours)
 	tRequestEnded          = i18n.New("終わった頼みごとです", "the request has ended")
 	ErrRequestEnded        = i18n.Errorf(tRequestEnded)
-	tRequestResultKind     = i18n.New("result は done・failed・withdraw のどれかです", "result is done, failed or withdraw")
+	tRequestResultKind     = i18n.New("result は done・failed・withdraw・release のどれかです", "result is done, failed, withdraw or release")
 	ErrRequestResultKind   = i18n.Errorf(tRequestResultKind)
 	tRequestCommit         = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
 	ErrRequestCommit       = i18n.Errorf(tRequestCommit)
@@ -104,8 +105,17 @@ var (
 	ErrRequestNoPR         = i18n.Errorf(tRequestNoPR)
 	tRequestKindRole       = i18n.New("自分の PR では返信案・修正、ほかの人の PR ではレビューだけを頼めます", "one's own pull request takes answers and fixes, another person's a review")
 	ErrRequestKindRole     = i18n.Errorf(tRequestKindRole)
-	tRequestNotOpen        = i18n.New("取り消せるのは待っているか作業中の頼みごとだけです", "only a queued or taken request can be canceled")
-	ErrRequestNotOpen      = i18n.Errorf(tRequestNotOpen)
+	tRequestReleaseNote    = i18n.New("戻すときは、なぜ戻すかを note に書きます", "releasing takes a note saying why")
+	// ErrRequestReleaseNote is a release with no note.
+	ErrRequestReleaseNote = i18n.Errorf(tRequestReleaseNote)
+	tRequestReleaseMade   = i18n.New("作ったものがある頼みごとは戻せません (done か failed で終える)", "a request something was made for cannot be released (finish it done or failed)")
+	// ErrRequestReleaseMade is a release of a request something was tied to after it was
+	// taken (a draft, a proposal).
+	ErrRequestReleaseMade   = i18n.Errorf(tRequestReleaseMade)
+	tRequestReleaseCommit   = i18n.New("戻すときは commit を渡せません", "releasing takes no commit")
+	ErrRequestReleaseCommit = i18n.Errorf(tRequestReleaseCommit)
+	tRequestNotOpen         = i18n.New("取り消せるのは待っているか作業中の頼みごとだけです", "only a queued or taken request can be canceled")
+	ErrRequestNotOpen       = i18n.Errorf(tRequestNotOpen)
 )
 
 // Request is one request of a change.
@@ -203,6 +213,14 @@ func CheckOpenRequests(open []Request, kind RequestKind) error {
 	return nil
 }
 
+// Released reports whether r was taken and put back in the queue (queued, TakenBy kept as
+// who released it).
+func (r Request) Released() bool { return r.State == RequestQueued && r.TakenBy != "" }
+
+// Made reports whether something was tied to r after it was taken (a draft or a proposal
+// moved UpdatedAt past TakenAt): it may not be released then.
+func (r Request) Made() bool { return r.UpdatedAt.After(r.TakenAt) }
+
 // Stale reports whether r is taken and has not moved for RequestStaleAfter at now.
 func (r Request) Stale(now time.Time) bool {
 	return r.State == RequestTaken && now.Sub(r.UpdatedAt) >= RequestStaleAfter
@@ -215,6 +233,9 @@ const (
 	FinishDone     FinishResult = "done"
 	FinishFailed   FinishResult = "failed"
 	FinishWithdraw FinishResult = "withdraw"
+	// FinishRelease puts the request back in the queue for another agent (TakenBy stays, as
+	// who released it; openspec/changes/agent-watch design-wait.md 4 章).
+	FinishRelease FinishResult = "release"
 )
 
 // State is the request's state after result ("" for none of the results).
@@ -226,6 +247,8 @@ func (f FinishResult) State() RequestState {
 		return RequestFailed
 	case FinishWithdraw:
 		return RequestWithdrawn
+	case FinishRelease:
+		return RequestQueued
 	}
 	return ""
 }

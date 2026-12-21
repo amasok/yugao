@@ -102,6 +102,6 @@ of the current branch (open or published; never another person's pull request).`
 	hBodyFile = i18n.New("%sをこのファイルから読む (- で標準入力。%d バイトまで。--body とは一緒に使えない)", "read %s from this file (- for stdin; up to %d bytes; not with --body)")
 
 	// --lane (AddLaneFlag).
-	hLane = i18n.New("承認待ちのレーン。一覧を絞る印 (英数字で始まり、英数字と - _ . の 64 字まで)。受け付けるのは review request|describe|propose・approval group|list・mcp・tui (と yugao だけ)・tui open・web open だけ",
-		"the lane of an approval waiting, a mark to narrow the list by (a letter or digit first, then letters, digits and - _ . up to 64); only review request|describe|propose, approval group|list, mcp, tui (and yugao alone), tui open and web open take it")
+	hLane = i18n.New("承認待ちのレーン。一覧を絞る印 (英数字で始まり、英数字と - _ . の 64 字まで)。受け付けるのは review request|describe|propose・approval group|list・agent wait・mcp・tui (と yugao だけ)・tui open・web open だけ",
+		"the lane of an approval waiting, a mark to narrow the list by (a letter or digit first, then letters, digits and - _ . up to 64); only review request|describe|propose, approval group|list, agent wait, mcp, tui (and yugao alone), tui open and web open take it")
 )

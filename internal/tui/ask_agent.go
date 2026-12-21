@@ -89,6 +89,18 @@ func reqKindWord(l i18n.Lang, kind string) string {
 	return "?"
 }
 
+var tReqReleased = i18n.New("戻されました (agent の申告: %s)", "released (the agent says: %s)")
+
+// reqReleasedWord is what a request queued with the agent's word (released by the agent
+// that took it, openspec/changes/agent-watch design-wait.md 4.2) shows: "" for another.
+// The word is the agent's own (termsafe already, made one line here).
+func reqReleasedWord(l i18n.Lang, state, resultNote string) string {
+	if review.RequestState(state) != review.RequestQueued || resultNote == "" {
+		return ""
+	}
+	return tReqReleased.F(l, oneLine(resultNote))
+}
+
 // reqStateWord is state in words.
 func reqStateWord(l i18n.Lang, state string) string {
 	switch review.RequestState(state) {
@@ -437,7 +449,8 @@ func (v *askView) submit(m *Model) tea.Cmd {
 		m.setStatus(why)
 		return nil
 	}
-	in := app.RequestInput{Change: v.change, Kind: string(v.kind), Note: v.ta.Value()}
+	// The TUI's lane goes on a change with none (design-wait.md 3.3, Q5).
+	in := app.RequestInput{Change: v.change, Kind: string(v.kind), Note: v.ta.Value(), Lane: m.opt.Lane}
 	if len(in.Note) > review.MaxRequestNoteBytes {
 		m.setStatus(tAskTooLong.In(m.lang))
 		return nil
@@ -493,6 +506,9 @@ func (m *Model) askBox(w int, now time.Time) []string {
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]
 		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))
+		if rel := reqReleasedWord(l, r.State, r.ResultNote.String()); rel != "" {
+			out = append(out, cut(gl().Square.Left+" "+rel, w))
+		}
 		if r.Stale {
 			out = append(out, stWarn.Render(cut(tAskBoxStale.In(l), w)))
 		}

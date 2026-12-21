@@ -586,7 +586,7 @@ func TestRequestAttackWait(t *testing.T) {
 	ctx := context.Background()
 	f := publishedReviewed(t, false)
 	for _, d := range []time.Duration{0, -time.Second, MinWait - time.Millisecond, MaxRequestWait + time.Second} {
-		if _, err := f.query.WaitRequests(ctx, pubMCP, d); err == nil {
+		if _, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, d); err == nil {
 			t.Errorf("a wait of %v", d)
 		}
 	}
@@ -594,13 +594,13 @@ func TestRequestAttackWait(t *testing.T) {
 	if _, err := f.review.Cancel(ctx, pubUser, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	w, err := f.query.WaitRequests(ctx, pubMCP, MinWait)
+	w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, MinWait)
 	if err != nil || w.Status != "timeout" || len(w.Requests) != 0 {
 		t.Errorf("a canceled request was returned: %+v %v", w, err)
 	}
 	cctx, cancel := context.WithCancel(ctx)
 	cancel()
-	if _, err := f.query.WaitRequests(cctx, pubMCP, MaxRequestWait); err == nil {
+	if _, err := f.query.WaitRequests(cctx, pubMCP, RequestFilter{}, MaxRequestWait); err == nil {
 		t.Error("a wait did not stop with its context")
 	}
 }

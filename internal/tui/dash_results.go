@@ -550,6 +550,9 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 			st = "⚠ " + st
 		}
 		parts = append(parts, st)
+		if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
+			parts = append(parts, rel)
+		}
 		if q.Threads > 0 {
 			parts = append(parts, tDashReqThreads.F(l, q.Threads))
 		}

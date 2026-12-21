@@ -19,16 +19,17 @@ import (
 // finish_request show it. The writer is agent:cli. Asking and canceling are the user's.
 
 var (
-	tNoRequests      = i18n.New("頼みごとはありません", "no requests")
-	tRequestTimeout  = i18n.New("時間内に頼みごとが来ませんでした", "no request came in time")
-	tRequestStale    = i18n.New("(止まっているかもしれません)", "(maybe stuck)")
-	tRequestThreads  = i18n.NewN("対象のスレッド %d", "%d thread", "%d threads")
-	tRequestTook     = i18n.New("受け取りました: %s", "took %s")
-	tRequestFinished = i18n.New("終えました: %s (%s)", "finished %s (%s)")
-	tThreadsOmitted  = i18n.New("(スレッドは多すぎて省きました: yugao thread show で読みます)", "(threads left out: read them with yugao thread show)")
-	tAgentSaid       = i18n.New("agent の申告:", "the agent says:")
-	tMoreRequests    = i18n.New("ほかにもあります (省きました)", "there are more (left out)")
-	tWaitRequestNext = i18n.New("yugao agent wait で頼みごとを読み、yugao agent take で受け取ります",
+	tNoRequests        = i18n.New("頼みごとはありません", "no requests")
+	tRequestTimeout    = i18n.New("時間内に頼みごとが来ませんでした", "no request came in time")
+	tRequestStale      = i18n.New("(止まっているかもしれません)", "(maybe stuck)")
+	tRequestThreads    = i18n.NewN("対象のスレッド %d", "%d thread", "%d threads")
+	tRequestTook       = i18n.New("受け取りました: %s", "took %s")
+	tRequestFinished   = i18n.New("終えました: %s (%s)", "finished %s (%s)")
+	tThreadsOmitted    = i18n.New("(スレッドは多すぎて省きました: yugao thread show で読みます)", "(threads left out: read them with yugao thread show)")
+	tAgentSaid         = i18n.New("agent の申告:", "the agent says:")
+	tRequestReleasedBy = i18n.New("戻した: %s", "released by %s")
+	tMoreRequests      = i18n.New("ほかにもあります (省きました)", "there are more (left out)")
+	tWaitRequestNext   = i18n.New("yugao agent wait で頼みごとを読み、yugao agent take で受け取ります",
 		"read the request with yugao agent wait and take it with yugao agent take")
 	tWaitRequest = i18n.New("ユーザーが agent に頼みました (yugao agent wait で読み、yugao agent take で受け取ります)",
 		"the user asked the agents something (read it with yugao agent wait, take it with yugao agent take)")
@@ -53,6 +54,9 @@ func writeRequests(w io.Writer, l i18n.Lang, rs []readmodel.Request, more bool) 
 		if r.Note != "" {
 			writeBody(w, r.Note.String())
 		}
+		if r.ReleasedBy != "" {
+			fmt.Fprintf(w, "    %s\n", tRequestReleasedBy.F(l, r.ReleasedBy.String()))
+		}
 		if r.ResultNote != "" {
 			fmt.Fprintf(w, "    %s\n", tAgentSaid.In(l))
 			writeBody(w, r.ResultNote.String())
@@ -67,13 +71,20 @@ func (c *commands) agentWait() *cobra.Command {
 	var timeout int
 	var asJSON bool
 	cmd := hAgentWait.set(&cobra.Command{
-		Use: "wait [--timeout <seconds>] [--json]",
+		Use: "wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]",
 		Example: `  yugao agent wait --json
-  yugao agent wait --timeout 600`,
-		Args: cobra.NoArgs,
+  yugao agent wait feat/retry --timeout 600
+  yugao agent wait --lane prj-a`,
+		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
-				res, err := s.Query.WaitRequests(cmd.Context(), by, time.Duration(timeout)*time.Second)
+				// The change and the lane narrow (openspec/changes/agent-watch design-wait.md
+				// 3.1): none named, any (YUGAO_LANE is not read).
+				f := app.RequestFilter{Lane: LaneOf(cmd)}
+				if len(args) == 1 {
+					f.Change = args[0]
+				}
+				res, err := s.Query.WaitRequests(cmd.Context(), by, f, time.Duration(timeout)*time.Second)
 				var ie *app.InputError
 				if errors.As(err, &ie) && ie.Field == "timeout" {
 					return fmt.Errorf("--timeout: %w", ie.Err)
@@ -97,7 +108,7 @@ func (c *commands) agentWait() *cobra.Command {
 	})
 	cmd.Flags().IntVar(&timeout, "timeout", int(app.DefaultWait/time.Second), hl(hfAgentWaitTimeout))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
-	return cmd
+	return MarkLane(cmd, LaneFlag) // --lane narrows the wait (#242)
 }
 
 func (c *commands) agentRequests() *cobra.Command {
@@ -168,9 +179,10 @@ func (c *commands) agentFinish() *cobra.Command {
 	var result, note, commit string
 	var asJSON bool
 	cmd := hAgentFinish.set(&cobra.Command{
-		Use:     "finish <request> --result done|failed|withdraw [--note <text>] [--json]",
-		Example: `  yugao agent finish req_01J00000000000000000000000 --result done --note "Answered both threads"`,
-		Args:    cobra.ExactArgs(1),
+		Use: "finish <request> --result done|failed|withdraw|release [--note <text>] [--json]",
+		Example: `  yugao agent finish req_01J00000000000000000000000 --result done --note "Answered both threads"
+  yugao agent finish req_01J00000000000000000000000 --result release --note "prj-b's change: not mine"`,
+		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			return c.run(cmd, func(s *Services) error {
 				r, err := s.Review.Finish(cmd.Context(), by, app.FinishInput{Request: args[0], Result: result, Note: note, Commit: commit})
