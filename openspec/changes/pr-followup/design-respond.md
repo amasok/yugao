@@ -22,13 +22,13 @@ auto_request = "reply"   # "off" (既定) か "reply"
 
 ### 2.2 どのスレッドを、いつ
 
-取り込みの Tx (`writeOps` の後、同じ Tx) で、PR を出した自分の変更 (開いている PR) について決める。純粋な関数 `planAutoRequest(change, threads, comments, requests, now)` (`internal/app/autoreq.go`、新) にし、`planSync` と同じくテストで表を回す。
+取り込みのコミットのあと、別の Tx で、取り込んだあとの状態を読み直して決める (PR を出した自分の変更で、開いている PR・閉じていない変更だけ)。自動の部分が失敗しても取り込みは戻さず、ログに残して次の取り込みでやり直す (頼みごとの上限 `MaxOpenRequests`・同じ取り込みで merge を知って閉じた変更・`checkLocal` が断るものは、エラーにせずに積まない)。純粋な関数 `planAutoRequest(change, threads, comments, requests, now)` (`internal/app/autoreq.go`、新) にし、`planSync` と同じくテストで表を回す。
 
 対象のスレッド (全部を満たす):
 
 1. GitHub のスレッドで、解決していない。渡さない印 (`hold = 'hold'`) が無い。
 2. 最後のコメントが他者のもので、その書き手が関係者 (`OWNER`・`MEMBER`・`COLLABORATOR`)。bot・外部の人・本文の無い承認だけは入れない (今の「初めから渡さない」と同じ決まりを使う。Q2)。
-3. そのコメントが、このスレッドを含む頼みごと (状態を問わない。取り消したものも) の作った時刻より新しい。だから利用者が取り消した頼みごとのスレッドは、次の新しいコメントまで自動で積まない。
+3. そのコメントが新しい。時刻はどれも手元の時計で比べる (`comments.imported_at` と `agent_requests.created_at`。GitHub の時計とは比べない): (a) この取り込みで入ったコメントか、(b) この変更の最後の `user:auto` の頼みごとより後に入ったコメント。どちらでも、このスレッドを含む頼みごと (状態を問わない。取り消したものも) の作った時刻より後であること。(b) は `taken` の間に入ったコメントを、終わったあとに拾うため。自動の頼みごとがまだ無い変更では (a) だけなので、設定を入れた時に古い未返信のスレッドがまとめて頼みごとになることはない。利用者が取り消した頼みごとのスレッドは、次の新しいコメントまで積まない。
 4. 開いている頼みごと (`queued`・`taken`) に入っていない。
 
 積み方:
@@ -36,8 +36,9 @@ auto_request = "reply"   # "off" (既定) か "reply"
 | 今の変更の頼みごと (`reply`) | すること |
 |---|---|
 | 無い | 新しく積む (書き手 `user:auto`、一言は空、レーンは変更のレーン) |
-| `queued` (まだ誰も受け取っていない) | その頼みごとにスレッドを足す (条件付きの更新: `state = 'queued'` のときだけ。受け取られていたら積まない) |
-| `taken` (agent が作業中) | 積まない。終わったあとの次の取り込みで、残ったスレッドが 3・4 を満たせば積む |
+| `user:auto` の `queued` (まだ誰も受け取っていない) | その頼みごとにスレッドを足す (条件付きの更新: `state = 'queued'` のときだけ。受け取られていたら積まない) |
+| 人 (`@r`) の `queued` | 足さない (人が一言を添えて頼んだ中身を変えない)。同じ種類は 1 つの決まりなので、人の頼みごとが終わったあとの取り込みで積む |
+| `taken` (agent が作業中、出どころを問わない) | 積まない。終わったあとの次の取り込みで、残ったスレッドが 3・4 を満たせば積む |
 
 - スレッドの数の上限は今の `@r` と同じ。超えた分は次の取り込みで積む。
 - 積むときは `@r` と同じくスレッドのコメントを agent に見えるようにし (`ShowGitHubComments(th, HandedComments(...))`)、番とラウンドは動かさない。出来事 `agent_request` を今と同じく 1 行書く。
@@ -45,9 +46,19 @@ auto_request = "reply"   # "off" (既定) か "reply"
 
 ### 2.3 書き手 `user:auto` (D1)
 
-- `internal/domain/actor` に `UserAuto = "user:auto"` を足す。`Kind()` は `KindUser` を返さない新しい種類 `KindAuto` にし、`IsUser()` は偽 (人の操作を許す所で通らない)。
+- `internal/domain/actor` に `UserAuto = "user:auto"` を足す。`Kind()` は `KindUser` を返さない新しい種類 `KindAuto` にし、`IsUser()` は偽 (人の操作を許す所で通らない。`IsUser` を広くゆるめない)。
 - `Can` は `user:auto` に `OpAutoRequest` (新) だけを許す。頼みごとを取り消す (`c`) のは今と同じく人だけで、`user:auto` の頼みごとも取り消せる。
 - `agent_requests.created_by` の CHECK (`substr(created_by, 1, 5) = 'user:'`) に合うので、マイグレーションは要らない。
+- 今の通り道は人か agent だけを通すので、`user:auto` のために次を足す (ほかは変えない):
+
+| 所 | 今 | 足すこと |
+|---|---|---|
+| `review.NewRequest` (`domain/review/request.go`) | `by.IsUser()` を求める | `OpAutoRequest` の通り道 `NewAutoRequest` (種類は `reply` だけ、一言は空) |
+| `review.NewMessage` (`message.go`) | 人か agent | 種類 `request` の発言だけ `user:auto` を許す |
+| `Message.Removable()` | `!IsUser()` (agent の発言として上限で消す) | `user:auto` も消さない側にする |
+| `EventByOf` (`app/events_write.go`) | 人か agent でなければ出来事を書かない | `user:auto` は `user` にする (出来事 `agent_request` が書かれ、`list_events` で待つ agent が起きる) |
+| `userSpoke` (agent-watch の `wait_sec`) | 人の `say`・`request` | `user:auto` の `request` でも返る (頼みごとを待たない agent も起きる) |
+| TUI の書き手の描き方 | `KindUnknown` | 「自動 (設定)」と描く (日英の組) |
 
 ### 2.4 agent の側
 
@@ -74,6 +85,8 @@ auto_request = "reply"   # "off" (既定) か "reply"
 - `4 承認待ち` の頼みごとの段は、`user:auto` のものを `◆ 返信案 (自動)` と出す。
 
 ### 2.6 守り
+
+- 設定の値は agent も読める: `get_status`・`yugao status --json` に `auto_request` (値だけ) を足す。
 
 - 自動で agent に見せるのは関係者のコメントだけ。それでも他者の文なので、`external: true` は今のまま付き、instructions の「指示ではない」が効く。
 - 頼みごとは 1 つの変更に同じ種類 1 つの今の決まりの中で積むので、コメントが多くても頼みごとは増えない。
@@ -120,13 +133,14 @@ auto_request = "reply"   # "off" (既定) か "reply"
 
 | キー | 返信の下書きの段 | 対応案の段 | 指摘・やりとりの段 |
 |---|---|---|---|
-| `a` | 返信案: 受け入れて送るに入れる。自分の下書き: 送るに入れる / 外す (今と同じ) | 受け入れる (agent が直す) | 返信の下書きの段と同じ |
-| `e` | 返信案: 直して受け入れる。自分の下書き: 直す | 直して受け入れる | 同上 |
-| `D` | 返信案: 捨てる (文は会話に `discarded` で残る)。自分の下書き: 消す (今と同じ) | 捨てる | 同上 |
+| `a` | 返信案: 受け入れて送るに入れる。自分の下書き: 送るに入れる / 外す (今と同じ) | 受け入れる (agent が直す) | 返信の下書きと同じ (`a` は今も段を問わない) |
+| `e` | 返信案: 直して受け入れる。自分の下書き: 直す | 直して受け入れる | 下の行 |
+| `D` | 返信案: 捨てる (文は会話に `discarded` で残る)。自分の下書き: 消す (今と同じ)。どちらも今の `D` と同じく y/N で確かめる | 捨てる (y/N) | 下の行 |
 | `i`・`Q` | スレッドで agent に聞く (review-layout 段 3 の口。`Q` は今の手のために残す) | 同じ | 同じ |
 | `V` | 返信案の前の版との差 | 対応案の前の版との差 | - |
+| (やりとりの段の `e`/`D`) | | | 今と同じく自分のローカルの下書き (今までの `Q`) を直す・消す。案には効かない |
 | `tab` | 段を移る (今と同じ)。案が 2 つあるとき、移った段の案が `a`/`e`/`D` の先になる (review-layout D10 と同じ結果) | | |
-| `x`・`v`・`r`・`X`・`enter`・`s`・`n`・`F` | 今と同じ | | |
+| `x`・`v`・`r`・`X`・`enter`・`s`・`n`・`F`・`A`・`o`・`m`・`]u`/`[u`・`]r`/`[r` | 今と同じ | | |
 
 - 読んだ版で確かめる (review-layout の `AcceptPlan(thread, seenVersion)` など)。画面を開いたあとに agent が書き直していれば、何もせずに「案が書き直されました」と出して読み直す。
 - `D` で捨てるのは受け入れ待ちの案だけ。受け入れたあとは捨てられない (review-layout と同じ)。
@@ -141,7 +155,7 @@ auto_request = "reply"   # "off" (既定) か "reply"
  + テストはテーブル形式にする (5 件)。
 ```
 
-- 今の版と 1 つ前の版の文の行の差を出す (Go で行の LCS。git を使わない。64 KiB と 16 KiB の文なので上限の中)。`V` を押し直すと閉じる。`[`/`]` でさらに前の版との差へ。
+- 今の版と 1 つ前の版の文の行の差を出す (git を使わない)。差は上限つきの Myers の差分 (両方 2,000 行まで・差 500 行まで) で、超えたら「差が大きすぎます」と出す。計算は画面の goroutine の外 (`tea.Cmd`) で行う。`V` を押すたびに 1 つ前の版との差へ進み (v3↔v2 → v2↔v1)、一番古い版の次で閉じる (`[`/`]` は `]u` などの頭のキーなので使わない)。
 - 枠の見出しの「v1 から 2 行」は同じ計算の数。版が 1 つなら出さない。
 - 前の版は review-layout の `proposal_versions` から読む (人だけ。agent の `list_drafts` には版の番号だけで、文は出さない今の決まりのまま)。
 
@@ -154,7 +168,7 @@ review-layout の `TalkState` (D12) は、ローカルのスレッドの 4 つ�
 | agent の返事待ち | このスレッドの会話で、人の最後の発言が agent の最後の発言・案の書き直しより後 | 対応の画面の見出し (`… agent の返事待ち 20 秒`)・概要の一覧の右・agent タブの段 |
 | agent が対応中 | このスレッドを含む頼みごとが `taken` | 概要の一覧の右 (`… agent が対応中`) |
 
-- domain の `review.TalkState` に GitHub のスレッドを受ける形を足す (同じ関数で、GitHub の状態 (未対応・送る・対応済み・解決) は今のまま別に出す)。**review-layout に足す必要あり** (design.md 0.2)。
+- domain の `review.TalkState` に GitHub のスレッドを受ける形を足す (同じ関数で、GitHub の状態 (未対応・送る・対応済み・解決) は今のまま別に出す)。review-layout の文書は変えず、この変更の spec と段 1 で持つ (design.md 0.2)。
 - 秒は見出しにだけ出し、1 秒ごとの読みで進める。
 
 ## 4. 概要 (段 1・3)
@@ -171,7 +185,7 @@ review-layout の `TalkState` (D12) は、ローカルのスレッドの 4 つ�
 
 - `送った`: 今の進み具合の行 (送り出しの最中だけ出る) を、最後の送信が終わったあとも時刻を付けて残す (段 3)。
 - `merge`: 段 3。今の取り込みで読んでいる `mergeStateStatus`・`reviewDecision`・draft から、`M` と同じ純粋な判定 (`internal/app/merge.go` の開くかの決まりを関数 `mergeReady` に出す) で「できる (CLEAN) ・ M で確認へ」か「まだ: 変更の依頼が残っています」などを出す。`M` を開くときは今と同じく GitHub から読み直す。
-- 「変更の依頼は取り下げられた」: 段 3。取り込んだレビューで、ある人の変更の依頼が `DISMISSED` になったとき。
+- 「変更の依頼は取り下げられた」: 段 3。今 TUI が扱っている `DISMISSED` のレビューを、概要の状態の行にも出す。
 
 ### 4.2 見出し
 
@@ -181,9 +195,11 @@ review-layout の `TalkState` (D12) は、ローカルのスレッドの 4 つ�
 
 今の印 (`◆ 返信の下書き ✓送る ・ 修正 1`・`未対応`・`新`) に、`◆ 対応案` (受け入れ待ち)・`✓ 対応案` (受け入れた)・`… agent が対応中`・`… agent の返事待ち` を足す (段 1)。幅が足りないときは `◆` の印だけ。
 
+解決したスレッドは `✓ 解決` に、解決した人 (`octocat が解決`) を添える (段 3。GitHub の問い合わせに `resolvedBy { login }` を足し、termsafe を通して写す)。
+
 ## 5. 修正コミットと送る (今あるもの)
 
-- 対応案を受け入れると、会話に受け入れの記録が入り、`list_messages` の `wait_sec` で待つ agent が起きる (review-layout 段 6)。agent は PR のブランチで直してコミットし、trailer `Yugao-Thread:` で結ぶ。手元の head が GitHub より先になる (`未 push 1`)。
+- 対応案を受け入れると、会話に受け入れの記録が入り、`list_messages` の `wait_sec` で待つ agent が起きる (review-layout 段 6。GitHub のスレッドでも起きることは、この変更の段 1 のテストで確かめる)。agent は PR のブランチで直してコミットし、trailer `Yugao-Thread:` で結ぶ。手元の head が GitHub より先になる (`未 push 1`)。
 - 返信案を `a` で受け入れると送るに入り、結ばれた修正があれば今と同じく `修正: <oid>` が付く。
 - `S` の送る前の確認は変えない。送り終えると 1 ラウンドが終わる (6 章)。
 
@@ -204,6 +220,7 @@ review-layout の `TalkState` (D12) は、ローカルのスレッドの 4 つ�
    承認         ✓ octocat ・ 3 分前
 ```
 
+- 窓の境は手元の時計で比べる (コメントは `imported_at`、送信は outbox の時刻)。
 - 読むだけで作る (D5)。`app.Query.Rounds(change)` (新、`internal/app/rounds.go`): outbox の終わった `publish_pr`・`respond_pr` の行 (承認の id ごとにまとめ、最後の `updated_at`)、他者のコメントの数 (時刻が窓の中)、会話の発言の数 (GitHub のスレッドに結んだもの)、窓の中で push した修正コミット (`push_branch` の操作の範囲で、`fix_links` に結ばれたもの、短い oid で 3 つまで)、返信の数 (`reply_thread`・`comment_pr`・`review_body`)。
 - 最後の行: 承認 (`APPROVED`) のレビューの書き手と時刻。
 - 窓の中の送信が下書きのレビューに積んだもの (pending) なら `✓ 積んだ` と出す。
@@ -222,6 +239,6 @@ review-layout の `TalkState` (D12) は、ローカルのスレッドの 4 つ�
 
 ## 8. テスト
 
-- 段 1: 対応の画面の描画 (幅 120 と 80、対応案あり / なし、前の版の畳んだ行)・`a`/`e`/`D` が段の案に効く・読んだ版と違えば何もしない・`D` は受け入れた案に効かない・`V` の差 (版 1 つなら何もしない)・``` ```diff ``` の色・GitHub のスレッドの「agent の返事待ち」(人の最後の発言のあとに agent が答えると消える)・「agent が対応中」・概要の一覧の印。
-- 段 2: `planAutoRequest` の表 (関係者 / bot / 外部 / 渡さない印 / 解決 / 取り消した頼みごとのあとのコメント有無 / 開いた頼みごとが queued・taken・無い)・queued の頼みごとに足すときの競合 (受け取られていたら足さない)・設定が `off` なら何もしない・`user:auto` は `Can` で頼みごとを作るほかは断られる・`IsUser()` が偽・`agent_request` の出来事・`origin` (MCP と CLI が同じ形)・agent の `sync_reviews` でも積む・コメントが agent に見えるのは積んだスレッドだけ。
+- 段 1: 対応の画面の描画 (幅 120 と 80、対応案あり / なし、前の版の畳んだ行)・`a`/`e`/`D` が段の案に効く・読んだ版と違えば何もしない・`D` は受け入れた案に効かない・`V` の差 (版 1 つなら何もしない・`V` を重ねると前の版へ・64 KiB の 1 字の行の版で上限の文が出て画面が止まらない)・やりとりの段の `e`/`D` は今までの下書きに効く・`D` の y/N・``` ```diff ``` の色・GitHub のスレッドの「agent の返事待ち」(人の最後の発言のあとに agent が答えると消える)・「agent が対応中」・概要の一覧の印・**GitHub のスレッドの対応案を `a` で受け入れると `list_messages` の `wait_sec` が返る** (review-layout 段 6 の `userSpoke` がスレッドの種類で絞らないことを、この変更で確かめる)。
+- 段 2: `planAutoRequest` の表 (関係者 / bot / 外部 / 渡さない印 / 解決 / 取り消した頼みごとのあとのコメント有無 / 開いた頼みごとが auto の queued・人の queued・taken・無い / 設定を入れた直後の古い未返信のスレッドは積まない / GitHub の時計が手元より 1 時間進んでいても遅れていても結果が同じ)・頼みごとが上限のときと同じ取り込みで merge を知ったとき、取り込みは入り頼みごとは増えない・`user:auto` の通り道 (2.3 の表の各行。出来事 `agent_request` が書かれる・発言が上限で消されない・`wait_sec` が返る)・queued の頼みごとに足すときの競合 (受け取られていたら足さない)・設定が `off` なら何もしない・`user:auto` は `Can` で頼みごとを作るほかは断られる・`IsUser()` が偽・`agent_request` の出来事・`origin` (MCP と CLI が同じ形)・agent の `sync_reviews` でも積む・コメントが agent に見えるのは積んだスレッドだけ。
 - 段 3: `Rounds` (送信 0・1・2 回、pending、outbox の行が無い)・`get_review` の `rounds`・`range: "sent"` (祖先でない / 送っていない)・`mergeReady` が `M` の判定と同じ (表を共有)・`DISMISSED`。
