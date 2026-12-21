@@ -53,6 +53,50 @@ func TestThreadKeysOnAcceptedProposal(t *testing.T) {
 	}
 }
 
+// verRec is talkRec with the versions a and x pass recorded.
+type verRec struct {
+	*talkRec
+	seen []int
+}
+
+func (r *verRec) AcceptSeen(_ context.Context, _ actor.Actor, _, _ string, v int) (review.GHReply, error) {
+	r.seen = append(r.seen, v)
+	return review.GHReply{}, nil
+}
+
+func (r *verRec) Discard(_ context.Context, _ actor.Actor, _ string, v int) error {
+	r.seen = append(r.seen, -v)
+	return nil
+}
+
+// a and x on the diff's thread pane pass the proposal's version as read, not 0 (which the
+// store never has, so every act would be refused as moved; review-layout 段 6a, M1).
+func TestThreadKeysPassTheVersionRead(t *testing.T) {
+	t.Parallel()
+	waiting := func() readmodel.Thread {
+		th := hintGHThread("th_gh00000009", false, false)
+		th.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "案", WrittenBy: "agent:mcp:x", AuthorKind: "agent",
+			State: "draft", Proposal: "waiting", Version: 3}
+		return th
+	}
+	for _, key := range []string{"a", "x"} {
+		m, tr := talkModel(waiting())
+		rec := &verRec{talkRec: tr}
+		m.opt.Review = rec
+		onHeading(t, m, "th_gh00000009")
+		for _, msg := range msgsOf(keyCmd(m, key)) {
+			m.update(msg)
+		}
+		want := 3
+		if key == "x" {
+			want = -3
+		}
+		if len(rec.seen) != 1 || rec.seen[0] != want {
+			t.Errorf("%s: versions passed %v, status %q", key, rec.seen, m.status)
+		}
+	}
+}
+
 // C on one's own published pull request, not closed, starts a talk thread on the whole
 // change; on a closed one it is refused (review-layout 段 3b, M2).
 func TestWholeCommentAfterPublish(t *testing.T) {

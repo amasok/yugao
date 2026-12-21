@@ -101,7 +101,7 @@ func threadProposal(th readmodel.Thread) (readmodel.DraftItem, bool) {
 		return readmodel.DraftItem{}, false
 	}
 	return readmodel.DraftItem{Thread: th.ID, ReplyID: r.ID, Kind: "thread_reply", Body: r.Body, WrittenBy: r.WrittenBy,
-		AuthorKind: r.AuthorKind, Proposal: r.Proposal, Picked: r.Picked, Memo: r.Memo}, true
+		AuthorKind: r.AuthorKind, Proposal: r.Proposal, Picked: r.Picked, Memo: r.Memo, Version: r.Version}, true
 }
 
 // threadKey takes the keys of the thread at the diff's cursor (design-diff.md 4 章): r, i,

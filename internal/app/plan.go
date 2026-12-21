@@ -181,7 +181,9 @@ func (r *Review) keepPlan(tx Tx, p review.ThreadPlan, th review.Thread, kind rev
 	if err != nil {
 		return err
 	}
-	m, err := review.NewMessage(id, p.ChangeID, p.WrittenBy, kind, p.Body, now)
+	// The thread's change, not the row's: a row written over by hand cannot put the record
+	// in another change's conversation.
+	m, err := review.NewMessage(id, th.ChangeID, p.WrittenBy, kind, p.Body, now)
 	if err != nil {
 		return err
 	}
