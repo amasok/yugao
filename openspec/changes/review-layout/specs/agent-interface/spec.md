@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: スレッドの会話を書いて読む
-MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao agent messages` は、`thread` (`--thread`) を受け、`post_message` はその発言をスレッドに結び (行はスレッドの位置から yugao が入れ、`path`・`line` と一緒は断る)、`list_messages` はそのスレッドの発言だけを返す (MUST)。agent が名指せるのは、渡したスレッド・自分の案のあるスレッド・ローカルのスレッドだけで、ほかは無いスレッドと同じ答えにする。道具の数は変えない。
+MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao agent messages` は、`thread` (`--thread`) を受け、`post_message` はその発言をスレッドに結び (行はスレッドの位置から yugao が入れ、`path`・`line` と一緒は断る)、`list_messages` はそのスレッドの発言だけを返す (MUST)。agent が名指せるのは、下書きを置けるスレッドと同じ決まりで届くスレッドだけで、ほかは無いスレッドと同じ答えにし、`thread` を付けない `list_messages` でも届かないスレッドに結んだ発言は出さずに数だけを返す。道具の数は変えない。
 根拠: review-layout の design-thread.md 2・5 章 (#248)
 
 #### Scenario: スレッドで答える
@@ -11,6 +11,10 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 #### Scenario: 渡していないスレッド
 - **WHEN** agent が人の渡していない GitHub のスレッドの id で `list_messages` を呼ぶ
 - **THEN** 無いスレッドの id と同じエラーが返り、そのスレッドの発言は返らない
+
+#### Scenario: 絞らない読みでも届かないスレッドの発言を出さない
+- **WHEN** 人が渡していない GitHub のスレッドに結んだ発言があり、agent が `thread` を付けずに `list_messages` を呼ぶ
+- **THEN** その発言の本文と行は返らず、`hidden` にその数が入る
 
 #### Scenario: CLI と MCP が同じ形
 - **WHEN** 同じスレッドについて `yugao agent messages --thread <id> --json` と `list_messages` の `thread` を呼ぶ
