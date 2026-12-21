@@ -146,9 +146,10 @@ type ReadTx interface {
 	// The same read from a position (rowid), for a wait that reads on though the message it
 	// started after is removed (design-wait.md 2.4): the position of a message
 	// (review.ErrNoMessage when there is none), the last message's position and id (0 and ""
-	// for none), and the messages after a position (all for 0).
+	// for none; the id is the last of a writer shown says yes to), and the messages after a
+	// position (all for 0).
 	MessageRow(changeID review.ChangeID, id string) (int64, error)
-	LastMessageRow(changeID review.ChangeID) (int64, string, error)
+	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
 	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):

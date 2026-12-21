@@ -112,6 +112,25 @@ func TestWaitMessagesFromNow(t *testing.T) {
 	}
 }
 
+// A wait from now names no message the agent is not shown (agent:ask) as its cursor.
+func TestWaitMessagesFromNowCursorHidesAsk(t *testing.T) {
+	t.Parallel()
+	f := publishedReviewed(t, false)
+	seen := f.say(t, "user", "shown")
+	f.fillMessages(t, 1, string(review.MessageSay), "agent:ask")
+	res, err := f.query.WaitMessages(context.Background(), pubMCP, f.change, "", MinWait)
+	if err != nil || res.Status != readmodel.MessagesTimeout || res.Cursor != seen.ID {
+		t.Fatalf("cursor %q, want %s: %+v %v", res.Cursor, seen.ID, res, err)
+	}
+	// Only agent:ask's: the cursor is the start, and the wait still starts after it.
+	g := publishedReviewed(t, false)
+	g.fillMessages(t, 1, string(review.MessageSay), "agent:ask")
+	res, err = g.query.WaitMessages(context.Background(), pubMCP, g.change, "", MinWait)
+	if err != nil || res.Cursor != readmodel.MessagesFromStart || len(res.Messages) != 0 {
+		t.Fatalf("only agent:ask: %+v %v", res, err)
+	}
+}
+
 func TestWaitMessagesEmptyConversationStart(t *testing.T) {
 	t.Parallel()
 	f := publishedReviewed(t, false)

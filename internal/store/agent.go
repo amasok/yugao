@@ -75,26 +75,35 @@ func (t *ReadTx) MessageRow(changeID review.ChangeID, id string) (int64, error) 
 	return r, err
 }
 
-// LastMessageRow is the position and the id of change changeID's last message of an id that
-// reads (0 and "" when it has none): where a wait from now starts.
-func (t *ReadTx) LastMessageRow(changeID review.ChangeID) (int64, string, error) {
-	rows, err := t.tx.QueryContext(t.ctx, `SELECT rowid, ifnull(CAST(id AS TEXT), '') FROM agent_messages
-  WHERE change_id = ? ORDER BY rowid DESC`, changeID)
+// LastMessageRow is the position of change changeID's last message of an id that reads (0
+// when it has none): where a wait from now starts. The id is that of the last such message
+// whose writer shown says yes to ("" for none): the cursor of a wait from now, which names
+// no message its reader is not shown. Only the ids and the writers are read.
+func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT rowid, ifnull(CAST(id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
+  ifnull(CAST(kind AS TEXT), '') FROM agent_messages WHERE change_id = ? ORDER BY rowid DESC`, changeID)
 	if err != nil {
 		return 0, "", err
 	}
 	defer rows.Close()
+	var row int64
 	for rows.Next() {
 		var r int64
-		var id string
-		if err := rows.Scan(&r, &id); err != nil {
+		var id, author, kind string
+		if err := rows.Scan(&r, &id, &author, &kind); err != nil {
 			return 0, "", err
 		}
-		if review.ValidID(review.PrefixMessage, id) {
-			return r, id, nil
+		if !review.ValidID(review.PrefixMessage, id) || !review.ValidMessageKind(review.MessageKind(kind)) {
+			continue
+		}
+		if row == 0 {
+			row = r
+		}
+		if shown(actor.Actor(author)) {
+			return row, id, nil
 		}
 	}
-	return 0, "", rows.Err()
+	return row, "", rows.Err()
 }
 
 // MessagesAfterRow are change changeID's messages said after position row (all for 0), in

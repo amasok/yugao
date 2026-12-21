@@ -258,7 +258,7 @@ func shownMessages(viewer actor.Actor, ms []review.Message) ([]readmodel.Message
 	out := []readmodel.Message{}
 	size := 0
 	for _, m := range ms {
-		if !viewer.IsUser() && !m.Author.IsUser() && !m.Author.IsAgent() {
+		if !shownTo(viewer, m.Author) {
 			continue
 		}
 		// An agent's answer is kept within the MCP tool's limit: the rest is read with after.
@@ -270,6 +270,12 @@ func shownMessages(viewer actor.Actor, ms []review.Message) ([]readmodel.Message
 		out = append(out, readmodel.MessageOf(m))
 	}
 	return out, false
+}
+
+// shownTo reports whether viewer is shown a message of author: the user all, an agent only a
+// user's or an agent's (not agent:ask's, nor a writer of no known kind).
+func shownTo(viewer, author actor.Actor) bool {
+	return viewer.IsUser() || author.IsUser() || author.IsAgent()
 }
 
 // MaxMessageWait is the longest WaitMessages waits (list_messages' wait_sec).
@@ -303,7 +309,9 @@ func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef,
 		switch after {
 		case readmodel.MessagesFromStart:
 		case "":
-			row, cursor, err = tx.LastMessageRow(id)
+			// From the last row; the cursor is the last message viewer is shown (not an
+			// agent:ask it is not to see), or the start.
+			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor) bool { return shownTo(viewer, a) })
 			if cursor == "" {
 				cursor = readmodel.MessagesFromStart
 			}

@@ -29,6 +29,7 @@ var (
 	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread show %s で読みます)", "(body left out: read it with yugao thread show %s)")
 	tMessagesTimeout  = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
 		"the user said nothing in time (wait again with --after %s)")
+	tMessagesSaid        = i18n.New("status: said (次は --after %s で待ちます)", "status: said (wait again with --after %s)")
 	tMessagesWaitRange   = i18n.New("0〜600 秒です", "0 to 600 seconds")
 	errMessagesWaitRange = i18n.Errorf(tMessagesWaitRange)
 )
@@ -103,6 +104,9 @@ func (c *commands) agentMessages() *cobra.Command {
 				}
 				if res.More {
 					fmt.Fprintln(w, tMoreMessages.F(l, res.Messages[len(res.Messages)-1].ID))
+				}
+				if res.Status == readmodel.MessagesSaid {
+					fmt.Fprintln(w, tMessagesSaid.F(l, res.Cursor))
 				}
 				return nil
 			})
