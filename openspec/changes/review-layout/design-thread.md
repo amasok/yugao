@@ -1,6 +1,6 @@
 # 設計: スレッドの会話・案と版・agent の口 (段 3・4・6・7)
 
-design.md の続き。
+design.md の続き。ローカルのスレッド (PR を出す前の自分の変更のスレッド) の書き方・状態は design-local.md (2026-12-21 の見直し)。
 
 ## 1. 今の作り
 
@@ -10,6 +10,8 @@ design.md の続き。
 - 修正コミットは `fix_links` (trailer `Yugao-Thread:` か `mark_addressed` の `commits`)。
 
 ## 2. スレッドの会話 (段 3・4)
+
+この章の `i` の質問・2.3 の y/N・2.5 は、GitHub のスレッドとほかの人の PR のスレッドのこと。ローカルのスレッドは `r` 1 つで、書いたものをすべて会話にする (design-local.md 2・3 章)。2.1・2.2・2.6 は両方に効く。
 
 ### 2.1 書く
 
@@ -25,8 +27,8 @@ design.md の続き。
 | 元 | 枠の見出し | 色 |
 |---|---|---|
 | コメント (`comments`、GitHub のコメント) | `@login ・ 役 ・ いつ` (今の `boxHead`) | 書き手の色 |
-| 人の `say` (`thread_id` が このスレッド) | `あなた ・ いつ ・ 質問` | 緑 |
-| agent の `say` (同) | `◆ agent:mcp:<名前> ・ いつ ・ 答え` | 水色 |
+| 人の `say` (`thread_id` が このスレッド) | `あなた ・ いつ ・ 質問` (ローカルは `質問` を付けない) | 緑 |
+| agent の `say` (同) | `◆ agent:mcp:<名前> ・ いつ ・ 答え` (ローカルは `答え` を付けない) | 水色 |
 | `discarded`・`edited`・`accepted` の記録 (同) | `✗ 捨てた返信案 v2`・`直して受け入れた返信案 (もとの文)` など | 灰色 (畳んだ 1 行) |
 | 案の今の版 (返信案・対応案) | `◆ 返信案 v2 ・ 受け入れ待ち` / `✓ 受け入れた` | 太い水色の枠 (受け入れ待ち) |
 
@@ -34,7 +36,9 @@ design.md の続き。
 - スレッドに結んでいない発言で、`path:line` がスレッドの範囲を指すもの (段 4 より前の agent の発言) も、流れに「(行を指した発言)」と添えて出す。同じ行に範囲の重なるスレッドが複数あれば、その行を範囲に含むスレッドのうち、一番先に作られたものにだけ出す (重ねて出さない)。
 - 書き手の見出しは記録 (`author`) から描き、本文は termsafe を通して Markdown で描く (今の会話と同じ)。
 
-### 2.3 agent にまだ見せていないスレッド (Q4)
+### 2.3 agent にまだ見せていない GitHub のスレッド (Q4)
+
+ローカルのスレッドでは聞かない (design-local.md 5 章)。
 
 今の「渡す」は 2 つある: 概要の `s` (`HandOff`、変更ごと、番を agent にしてラウンドを進め、渡すスレッドのコメントを見えるようにする) と、`@r` の頼みごと (`internal/app/requests.go`、選んだスレッドのコメントを `ShowGitHubComments(th, HandedComments(...))` で見えるようにし、番は動かさない)。スレッドの質問は後者と同じにする。
 
@@ -56,7 +60,7 @@ design.md の続き。
 
 ### 2.6 agent はどのスレッドで質問が来たかをどう知るか
 
-- 待つ: agent-watch の `list_messages` の `wait_sec` (人の `say`・`request` で返る)。返った発言に `thread` があれば、そのスレッドの質問。
+- 待つ: agent-watch の `list_messages` の `wait_sec` (人の `say`・`request` で返る。段 6 から対応案を受け入れた記録でも返る、design-local.md 4 章)。返った発言に `thread` があれば、そのスレッドの質問 (ローカルのスレッドでは書き込み)。
 - 読む: `list_messages` の `thread` (段 4) でそのスレッドの会話だけ、`list_threads` でスレッドのコメントと今の案 (`reply_draft`)・対応案 (`plan`、段 6)。
 - 答える: `post_message` の `thread` で答え、`draft_reply` (`plan` も、段 6) で案を書き直す。
 - instructions に 2 行足す (英語と日本語): 「人がスレッドで質問したら、そのスレッドの文脈で `post_message` の `thread` で答え、案を書き直すときは `draft_reply` で」。#240 の instructions の上限 (既定の組 3,000 字) に収める。
@@ -100,7 +104,7 @@ design.md の続き。
 - agent は `list_drafts`・`list_threads` で受け入れを知り、直しにかかる。直したコミットは今と同じく trailer `Yugao-Thread:` か `mark_addressed` の `commits` で結ぶ。
 - 流れでは、受け入れた対応案の下に、`accepted_at` より後に結ばれた `fix_links` を「この案のあとに結んだ修正: a1b2c3d 期限のないものを最後に」と出す (表示だけ。結び付けの記録は今の `fix_links` のまま、新しい列は要らない)。`accepted_at` より前に結ばれたものは今と同じくスレッドの修正コミットとして出す。
 - `fix_links.linked_at` は yugao が結んだ時刻で、コミットを作った時刻ではない。受け入れる前に作ったコミットを後から取り込んでも「この案のあとに結んだ」に入る。文言を「結んだ」にして、作った時刻とは言わない。
-- 受け入れても頼みごとは積まない (推し案)。agent が見張っていない (agent-watch の「いない」) ときは、案の下に「agent は見張っていません」と出す (agent-watch の段の後)。
+- 受け入れても頼みごとは積まない (推し案)。受け入れ・直して受け入れの記録で、`list_messages` の `wait_sec` で待つ agent が起きる (design-local.md 4 章、Q16)。agent が見張っていない (agent-watch の「いない」) ときは、案の下に「agent は見張っていません」と出す (agent-watch の段の後)。
 
 ```
              ┏━ ◆ 対応案 v2 ・ ✓ 受け入れた (10 分前) ━━━━━━━━━━━━━━━━━━━━━┓
@@ -167,12 +171,12 @@ ALTER TABLE agent_messages ADD COLUMN proposal_version INTEGER;
 - agent の文 (答え・案・版) は termsafe を通し、書き手は記録から描く。本文に「あなた」「✓ 受け入れた」と書いても、枠の見出しと状態は記録から。
 - 渡していないスレッドの文を agent の答えに出さない (2.1・5 章)。
 - 元の行と差分の外の行は、今の `OriginCode` の確かめ (`HasCommit`・1 MiB・oid と path はスレッドの記録から) で読み、agent の入力から oid を受けない (design-diff.md 2.5・2.6)。
-- 質問のときにスレッドを agent に見せるのは人の `y` だけで、agent からは見せられない (2.3)。
+- 質問のときに GitHub のスレッドを agent に見せるのは人の `y` だけで、agent からは見せられない (2.3)。ローカルのスレッドは人が書いたらすぐ見える (design-local.md 5 章)。
 - 版は 20・対応案は 16 KiB で、store を大きくしすぎない。
 
 ## 8. テスト
 
-- 段 3: TUI の `i` でスレッドに結んだ発言・`path`/`line` はスレッドの今の位置から (outdated は入れない)・届かないスレッドの確かめ (y でコメントが見え、番とラウンドが動かない・N で何も書かない)・agent の `Show` は断る・流れの順 (案は最後)・行を指した古い発言は一番先のスレッドにだけ出る・対応の画面の `Q` と `i` が同じ口。
+- 段 3 (ローカルのスレッドは design-local.md 9 章): TUI の `i` で GitHub のスレッドに結んだ発言・`path`/`line` はスレッドの今の位置から (outdated は入れない)・届かないスレッドの確かめ (y でコメントが見え、番とラウンドが動かない・N で何も書かない)・agent の `Show` は断る・流れの順 (案は最後)・行を指した古い発言は一番先のスレッドにだけ出る・対応の画面の `Q` と `i` が同じ口。
 - 段 4: `thread` の `post_message`・`list_messages` (MCP と CLI が同じ形)・`path` と一緒は断る・届かないスレッドは無いものと同じ答え・**`thread` を付けない `list_messages` に届かないスレッドの発言が出ない (`hidden` の数だけ)**・`wait_sec` と `thread` (後から入るほうで)・道具の数が変わらない。
 - 段 6: マイグレーション (今の最後の版の store に行を入れて上げる、`gh_replies.version` が 1、記録の `proposal_kind` が空)・版が上がる・捨てたあと置き直すと続きの番号 (v1 を捨てて v2)・20 版で古いものが消える・受け入れた対応案は agent が書き換えられない・読んだ版と違う `a`/`e`/`x` は断る (返信案も)・`plan` だけ / 両方 / どちらも無いと断る・ローカルのスレッドに `body` は断り `plan` は受ける・`actor` (agent が受け入れられない)・`list_drafts` の `kind: plan` と `version`・対応案のあるローカルのスレッドの最後の下書きを消せる (外部キー)。
 - 段 7: `accepted_at` の後に結ばれた修正だけが案の下に出る・前のものは今のまま。
