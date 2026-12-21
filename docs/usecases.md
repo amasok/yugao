@@ -127,6 +127,15 @@ sandbox の中で yugao (CLI を含む) は動かしません。エージェン�
 
 画面は [agent との会話](tui.md#agent-との会話-5a) にあります。
 
+変更ごとのエージェントに会話を見張らせるときは、`list_messages` の `wait_sec` で待ち、返った発言に `post_message` で答え、返った `cursor` を次の `after` に渡してまた待ちます (`@` の頼みごとでも返ります)。
+
+```text
+list_messages {change: "pr:42", wait_sec: 600}                 → status: timeout, cursor: msg_A
+list_messages {change: "pr:42", after: "msg_A", wait_sec: 600} → status: said, messages: [...], cursor: msg_B
+post_message  {change: "pr:42", body: "…"}
+list_messages {change: "pr:42", after: "msg_B", wait_sec: 600} → …
+```
+
 ## 6. いくつものリポジトリをまとめて見る
 
 **誰が・何をしたいか**: org のフォルダの下で、いくつものリポジトリでエージェントを並行して動かしている。どれが自分の番かを一度に見たい。

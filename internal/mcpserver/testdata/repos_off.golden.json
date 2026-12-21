@@ -331,12 +331,19 @@
         "additionalProperties": false,
         "properties": {
           "after": {
-            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id)",
+            "description": "この id の発言より後だけを読む (前に読んだ最後の発言の id か cursor)。start は会話の初めから",
             "type": "string"
           },
           "change": {
             "description": "変更の id・ブランチの名前・pr:\u003c番号\u003e (ほかの人の PR)。省くと、サーバーを起動したディレクトリ (repo を渡したときは、そのリポジトリの登録の path。bare の形の repo では省けない) の今のブランチの変更",
             "type": "string"
+          },
+          "wait_sec": {
+            "description": "0〜600 (既定 0)。0 より大きければ、ユーザーの発言が 1 つ来るまでその秒数まで待つ",
+            "type": [
+              "null",
+              "integer"
+            ]
           }
         },
         "type": "object"

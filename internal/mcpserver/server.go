@@ -278,9 +278,13 @@ const (
 	maxDiffs = 2
 )
 
+// waitsKey is the place the waits share (wait_for_review, wait_for_request, and list_events
+// and list_messages with wait_sec): maxWaits of them run at once.
+const waitsKey = "wait"
+
 var (
-	tTooManyWaits = i18n.New("wait_for_review が同時に多すぎます。前の呼び出しが終わってから呼んでください",
-		"Too many wait_for_review calls at once. Call again after the earlier calls end")
+	tTooManyWaits = i18n.New("待つ呼び出し (wait_for_review・wait_for_request・list_events・list_messages の待ち) が同時に多すぎます。前の呼び出しが終わってから呼んでください",
+		"Too many waiting calls (wait_for_review, wait_for_request, list_events and list_messages waits) at once. Call again after the earlier calls end")
 	tTooManyDiffs = i18n.New("get_diff が同時に多すぎます。前の呼び出しが終わってから呼んでください",
 		"Too many get_diff calls at once. Call again after the earlier calls end")
 	errTooManyWaits = i18n.Errorf(tTooManyWaits)

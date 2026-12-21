@@ -232,6 +232,9 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
+	if after == readmodel.MessagesFromStart {
+		after = ""
+	}
 	var ms []review.Message
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		var err error
@@ -244,22 +247,113 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
-	out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{}}
+	out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id)}
+	out.Messages, out.More = shownMessages(viewer, ms)
+	return out, nil
+}
+
+// shownMessages are ms as viewer is shown them (Messages), and whether some were left out
+// to keep an agent's answer small.
+func shownMessages(viewer actor.Actor, ms []review.Message) ([]readmodel.Message, bool) {
+	out := []readmodel.Message{}
 	size := 0
 	for _, m := range ms {
-		if !viewer.IsUser() && !m.Author.IsUser() && !m.Author.IsAgent() {
+		if !shownTo(viewer, m.Author) {
 			continue
 		}
 		// An agent's answer is kept within the MCP tool's limit: the rest is read with after.
 		// The user's screen reads them all (it shows the last ones).
 		size += listedBytes(m.Body, m.Path)
-		if !viewer.IsUser() && size > listBodyBudget && len(out.Messages) > 0 {
-			out.More = true
-			break
+		if !viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
+			return out, true
 		}
-		out.Messages = append(out.Messages, readmodel.MessageOf(m))
+		out = append(out, readmodel.MessageOf(m))
 	}
-	return out, nil
+	return out, false
+}
+
+// shownTo reports whether viewer is shown a message of author: the user all, an agent only a
+// user's or an agent's (not agent:ask's, nor a writer of no known kind).
+func shownTo(viewer, author actor.Actor) bool {
+	return viewer.IsUser() || author.IsUser() || author.IsAgent()
+}
+
+// MaxMessageWait is the longest WaitMessages waits (list_messages' wait_sec).
+const MaxMessageWait = 600 * time.Second
+
+var (
+	tMessageWaitRange   = i18n.New("1〜600 秒です", "1 to 600 seconds")
+	errMessageWaitRange = i18n.Errorf(tMessageWaitRange)
+)
+
+// WaitMessages waits, at most timeout (1 second to 10 minutes), until the user says or asks
+// something (a user's say or request) after the message after, and returns the messages
+// after it as Messages does, with Status said and Cursor the last one's id; Status timeout,
+// no messages and Cursor the after used when none came (design-wait.md 2.3). after "" is
+// the last message when called (from now), MessagesFromStart the conversation's start. An
+// agent's message (the waiting agent's own included) does not end the wait. It reads on
+// from the position after had when it started, so a message removed meanwhile does not stop
+// it; it holds no transaction while it waits and stops when ctx is done.
+func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error) {
+	if timeout < MinWait || timeout > MaxMessageWait {
+		return readmodel.Messages{}, inputErr("timeout", errMessageWaitRange)
+	}
+	id, err := q.changeID(ctx, changeRef)
+	if err != nil {
+		return readmodel.Messages{}, err
+	}
+	var row int64
+	cursor := after
+	err = q.store.View(ctx, func(tx ReadTx) error {
+		var err error
+		switch after {
+		case readmodel.MessagesFromStart:
+		case "":
+			// From the last row; the cursor is the last message viewer is shown (not an
+			// agent:ask it is not to see), or the start.
+			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor) bool { return shownTo(viewer, a) })
+			if cursor == "" {
+				cursor = readmodel.MessagesFromStart
+			}
+		default:
+			row, err = tx.MessageRow(id, after)
+		}
+		return err
+	})
+	if errors.Is(err, review.ErrNoMessage) {
+		return readmodel.Messages{}, inputErr("after", err)
+	}
+	if err != nil {
+		return readmodel.Messages{}, err
+	}
+	look := func() (readmodel.Messages, bool, error) {
+		out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{},
+			Status: readmodel.MessagesTimeout, Cursor: cursor}
+		var ms []review.Message
+		err := q.store.View(ctx, func(tx ReadTx) error {
+			var err error
+			ms, err = tx.MessagesAfterRow(id, row)
+			return err
+		})
+		if err != nil || !userSpoke(ms) {
+			return out, false, err
+		}
+		out.Messages, out.More = shownMessages(viewer, ms)
+		out.Status, out.Cursor = readmodel.MessagesSaid, out.Messages[len(out.Messages)-1].ID
+		return out, true, nil
+	}
+	return pollUntil(ctx, q, timeout, look)
+}
+
+// userSpoke reports whether a user said or asked something in ms (not a proposal's record,
+// which is its agent's).
+func userSpoke(ms []review.Message) bool {
+	for _, m := range ms {
+		if m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest) {
+			return true
+		}
+	}
+	return false
 }
 
 // listBodyBudget is the most body bytes an agent's list of messages or drafts carries, well

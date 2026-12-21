@@ -321,6 +321,34 @@ func TestMessagesRowTrustAttack(t *testing.T) {
 		if _, err := tx.Messages(chg1, "x'; DROP TABLE agent_messages; --"); err != review.ErrNoMessage {
 			t.Errorf("after an injected id: %v", err)
 		}
+		// The positions a wait reads from (design-wait.md 2.4): the last of an id that
+		// reads (not the rows of no id after it), the change's own only.
+		if _, err := tx.MessageRow(chg1, msgID(8)); err != review.ErrNoMessage {
+			t.Errorf("the row of another change's id: %v", err)
+		}
+		all := func(actor.Actor) bool { return true }
+		last, id, err := tx.LastMessageRow(chg1, all)
+		if err != nil || id != msgID(6) || last <= 0 {
+			t.Errorf("last of chg1: %d %q %v", last, id, err)
+		}
+		// A writer not shown: the position stays the last, the id names none.
+		if r, id, err := tx.LastMessageRow(chg1, func(actor.Actor) bool { return false }); err != nil || id != "" || r != last {
+			t.Errorf("none shown: %d %q %v", r, id, err)
+		}
+		if r, id, err := tx.LastMessageRow("chg_none", all); err != nil || id != "" || r != 0 {
+			t.Errorf("last of none: %d %q %v", r, id, err)
+		}
+		r4, err := tx.MessageRow(chg1, msgID(4))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ms, err := tx.MessagesAfterRow(chg1, r4)
+		if err != nil || len(ms) != 2 || ms[0].ID != msgID(5) || ms[1].ID != msgID(6) {
+			t.Errorf("after the row of 4: %+v %v", ms, err)
+		}
+		if all, err := tx.MessagesAfterRow(chg1, 0); err != nil || len(all) != 6 {
+			t.Errorf("after 0: %d %v", len(all), err)
+		}
 		return nil
 	}); err != nil {
 		t.Fatal(err)

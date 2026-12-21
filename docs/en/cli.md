@@ -98,7 +98,9 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## agent (the conversation)
 
-`yugao agent messages [<change>] [--after <id>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. The conversation is never sent to GitHub.
+`yugao agent messages [<change>] [--after <id>] [--wait <seconds>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). A long conversation is cut with `more`: pass the last id to `--after` to read on. `--after start` reads from the start. The conversation is never sent to GitHub.
+
+`--wait <seconds>` (1 to 600) waits until the user says something (a message or an `@` request) after `--after` (left out: from now; MCP's `list_messages` `wait_sec`). An agent's message does not end it. It prints `status` (`said`) and `cursor` (the id to pass as the next `--after`); when the time is up it exits with 3, as `agent wait` does, and the `cursor` does not move.
 
 - A message is up to 64 KiB. `--path` and `--line` point at a line of the diff (the head's side, a line in a hunk only).
 - A change keeps 2,000 messages; past that, the agents' oldest go (the user's never do).

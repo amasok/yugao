@@ -135,10 +135,14 @@ var (
 			"A change found in comments not handed over has only its name and count (hidden_places), never where it was.%s")
 	dListMessages = i18n.New("ユーザーとの会話 (変更ごと、言った順) を読む。after に前に読んだ最後の発言の id を渡すと、その後だけ。"+
 		"author_kind は user (ユーザー) か agent。kind は say (発言)・discarded (ユーザーが捨てた提案の文)・edited (ユーザーが直して受け入れた提案の、もとの文)・accepted・request。"+
-		"path・line があれば差分のその行を指した発言。会話は GitHub には送らない。%s",
+		"path・line があれば差分のその行を指した発言。会話は GitHub には送らない。"+
+		"wait_sec: after より後にユーザーが何か言うまで待つ (after を省くと今から)。status (said か timeout) と cursor (次の after に渡す) を返す。"+
+		"スレッドに結ばれた発言には thread が付き、thread 付きのユーザーの say はそのスレッドでの質問。%s",
 		"Read the conversation with the user (per change, in the order said). With after set to the id of the last message read, only what came after it. "+
 			"author_kind is user or agent. kind is say (a message), discarded (the text of a proposal the user discarded), edited (the original text of a proposal the user fixed and accepted), accepted or request. "+
-			"With path and line, the message points at that line of the diff. The conversation is never sent to GitHub.%s")
+			"With path and line, the message points at that line of the diff. The conversation is never sent to GitHub. "+
+			"wait_sec: wait until the user says something after after (omitted: from now); returns status said or timeout and cursor (pass it as after next). "+
+			"Messages carry thread when tied to a thread; a user's say with thread is a question on it.%s")
 	dPostMessage = i18n.New("ユーザーとの会話に発言する (GitHub には送らない)。path と line で差分の行を指せる (今の head の側の、差分の hunk の中の行だけ)。"+
 		"書き手はこのサーバー (agent:mcp:<クライアントの名前>) で、引数では選べない。1 つの変更の会話は 2,000 件までで、超えると agent の古い発言から消える。",
 		"Say something in the conversation with the user (never sent to GitHub). path and line point at a line of the diff (only on the current head's side, inside a hunk of the diff). "+
