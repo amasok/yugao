@@ -49,11 +49,12 @@ type WatchLog interface {
 	Watches() []Watch
 }
 
-// WatchState is the state of w at now (design-status.md 10.3): watching while it waits,
+// WatchState is the state of w at now (design-status.md 10.3): watching while it waits
+// (not one that begins after now: a clock gone back),
 // replying for WatchReplying after it ended, else "".
 func WatchState(w Watch, now time.Time) string {
 	switch {
-	case w.Ended.IsZero() && w.Until.After(now):
+	case w.Ended.IsZero() && w.Until.After(now) && !w.Since.After(now):
 		return readmodel.WatchStateWatching
 	case !w.Ended.IsZero() && now.Sub(w.Ended) <= WatchReplying:
 		return readmodel.WatchStateReplying

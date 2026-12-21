@@ -22,6 +22,7 @@ import (
 // design-status.md 10 章): an MCP server's wait writes the state folder's agent-watch.json,
 // and `yugao status --watchers` and get_status's watchers read it, the same shape.
 func TestAgentWatchThroughTheWiring(t *testing.T) {
+	t.Parallel()
 	f := published(t)
 	f.quiesce(t)
 	removeReposTOML(t)
@@ -109,5 +110,53 @@ func TestAgentWatchThroughTheWiring(t *testing.T) {
 	}
 	if len(st.Watchers) != 1 || st.Watchers[0].State != readmodel.WatchStateReplying || st.Watchers[0].Ended == nil {
 		t.Errorf("after the wait: %+v", st.Watchers)
+	}
+}
+
+// A repository with no registration: its rows have no scope, so the watchers are those of
+// the owner/name its store sends to (the waits write that one).
+func TestAgentWatchUnregisteredRepo(t *testing.T) {
+	t.Parallel()
+	f := published(t)
+	f.quiesce(t)
+	removeReposTOML(t)
+	t.Cleanup(func() { removeReposTOML(t) })
+	s, err := OpenMCP(ctx, f.repo.Dir, WithEnv(tenv(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { s.Close() })
+
+	wctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	done := make(chan error, 1)
+	go func() {
+		_, err := s.Agent().Query.WaitRequests(wctx, actor.AgentMCP("claude-code"), app.RequestFilter{}, time.Minute)
+		done <- err
+	}()
+	defer func() { cancel(); <-done }()
+	file := filepath.Join(xdg.StateDir(tenv(t)), approvalkey.AgentWatchFile)
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		if _, err := os.Lstat(file); err == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatal("agent-watch.json was not written")
+		}
+		time.Sleep(20 * time.Millisecond)
+	}
+	cli, err := OpenStatus(ctx, f.repo.Dir, WithEnv(tenv(t)))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, st := range map[string]*app.Status{"status": cli, "get_status": s.Status} {
+		got, err := st.ReadWith(ctx, app.StatusAsk{Watchers: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if len(got.Watchers) != 1 || got.Watchers[0].Repo != "octo/hello" || got.Watchers[0].State != readmodel.WatchStateWatching {
+			t.Errorf("%s: watchers = %+v", name, got.Watchers)
+		}
 	}
 }

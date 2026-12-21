@@ -5,7 +5,6 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
-	"github.com/amasok/yugao/internal/approvalkey"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/repopath"
@@ -42,7 +41,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 		if o.planned {
 			st.WithPlanned(registryPlanned(book))
 		}
-		st.WithWatchers(watchLogOf(o, approvalkey.NoRepo())) // read only when asked
+		st.WithWatchers(watchReaderOf(o), nil) // read only when asked
 		return st, nil
 	}
 	// Place keeps no common directory: git is asked again, as Open asks it.
@@ -72,7 +71,7 @@ func OpenStatus(ctx context.Context, dir string, opts ...Option) (*app.Status, e
 	if o.planned {
 		st.WithPlanned(repoPlanned(o, registry, loc.Common, loc.Top))
 	}
-	st.WithWatchers(watchLogOf(o, approvalkey.NoRepo())) // read only when asked
+	st.WithWatchers(watchReaderOf(o), storeScopeOf(loc.Common)) // read only when asked
 	return st, nil
 }
 

@@ -41,7 +41,7 @@ var agentFace = map[string][]string{
 		"Messages", "OpenspecFile", "RequestTaken", "Requests", "Summary", "Thread", "Threads", "Wait", "WaitMessages", "WaitRequests"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
-	"Status":       {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews"},
+	"Status":       {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithPlanned", "WithReviews", "WithWatchers"},
 	"ApprovalShow": {"Show", "ShowAt", "WithRegisteredRepo"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},

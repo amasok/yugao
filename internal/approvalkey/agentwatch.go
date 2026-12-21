@@ -215,7 +215,8 @@ func (a *AgentWatches) Mark(r WatchRecord, now time.Time) (wrote bool, err error
 	case r.Ended.IsZero():
 		if i >= 0 {
 			o := recs[i]
-			if o.Ended.IsZero() && o.Until.After(now) && now.Sub(o.Since) < watchThin {
+			// A record of a time ahead (a clock gone back) thins nothing.
+			if d := now.Sub(o.Since); o.Ended.IsZero() && o.Until.After(now) && d >= 0 && d < watchThin {
 				return false, nil
 			}
 			recs[i] = r

@@ -33,8 +33,11 @@ type Status struct {
 	reviewsMax time.Duration
 	// planned reads the planned branches (planned.go; nil: none to read).
 	planned StatusPlannedReader
-	// watch is the record of the agents' waits (WithWatchers; nil: none).
-	watch WatchLog
+	// watch is the record of the agents' waits (WithWatchers; nil: none); watchHere is the
+	// owner/name the repository's store sends to, for a repository with no registration
+	// (nil: none).
+	watch     WatchLog
+	watchHere func(context.Context) string
 }
 
 // StatusAsk is what a status reads besides the stores.
@@ -202,14 +205,25 @@ func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status,
 			scopes = append(scopes, r.Scope)
 		}
 	}
+	// A repository with no registration has no row scope: its waits were written with the
+	// owner/name its store sends to (watchStart), which is read here then.
+	if len(scopes) == 0 && s.mode == readmodel.StatusRepo && s.watch != nil && s.watchHere != nil {
+		if h := s.watchHere(ctx); h != "" {
+			scopes = append(scopes, h)
+		}
+	}
 	out.Watchers = watchersOf(s.watch, scopes, s.clock.Now())
 	return out, nil
 }
 
 // WithWatchers gives the status the record of the agents' waits, read when asked for
 // (StatusAsk.Watchers; without it, none are).
-func (s *Status) WithWatchers(log WatchLog) *Status {
+//
+// here, for a repository's status, is the owner/name its store sends to, used when the
+// repository has no registration (nil: none).
+func (s *Status) WithWatchers(log WatchLog, here func(context.Context) string) *Status {
 	s.watch = log
+	s.watchHere = here
 	return s
 }
 

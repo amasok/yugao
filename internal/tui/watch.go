@@ -63,7 +63,7 @@ func watchLine(l i18n.Lang, w readmodel.ChangeWatchers, now time.Time) string {
 	case x.State == readmodel.WatchStateReplying && x.Ended != nil:
 		how = tWatchReplying.F(l, watchFor(l, now.Sub(*x.Ended)))
 	case x.Lane != "":
-		how = tWatchLaneFor.F(l, x.Lane, watchFor(l, now.Sub(x.Since)))
+		how = tWatchLaneFor.F(l, oneLine(termsafe.Visible(x.Lane)), watchFor(l, now.Sub(x.Since)))
 	default:
 		how = tWatchFor.F(l, watchFor(l, now.Sub(x.Since)))
 	}
@@ -209,7 +209,7 @@ func (c *CrossModel) watchDashText() string {
 	parts := make([]string, 0, len(shown)+2)
 	parts = append(parts, tWatchDash.In(c.lang))
 	for _, l := range shown {
-		parts = append(parts, oneLine(l)+" "+watchMark)
+		parts = append(parts, oneLine(termsafe.Visible(l))+" "+watchMark)
 	}
 	if n := len(lanes) - len(shown); n > 0 {
 		parts = append(parts, tWatchDashMore.F(c.lang, n))
