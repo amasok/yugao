@@ -271,7 +271,7 @@ func Send(ctx context.Context, r Running, p Place, from string) (string, error) 
 	}
 	defer conn.Close()
 	a, err := exchange(ctx, conn, request{V: 1, Op: "open", Home: r.home, From: from, Target: p.Target,
-		Approval: p.Approval, Approvals: p.Approvals, ApprovalsLane: p.ApprovalsLane}, sendWait)
+		Approval: p.Approval, Approvals: p.Approvals, ApprovalsLane: p.ApprovalsLane, Tab: p.Tab}, sendWait)
 	if err != nil {
 		return "", err
 	}
@@ -280,9 +280,15 @@ func Send(ctx context.Context, r Running, p Place, from string) (string, error) 
 		return "", errBadAnswer
 	case a.Error != "" && a.State == "":
 		switch a.Error {
-		case RefBadRequest, RefOtherHome, RefTooMany, RefOff, RefBadTarget, RefOtherRepo, RefNotRegistered:
+		case RefBadRequest, RefOtherHome, RefTooMany, RefOff, RefBadTarget, RefOtherRepo, RefNotRegistered, RefBadTab:
 			rr := r
-			return "", &Failure{Code: 2, Reason: ReasonRefused, Detail: Detail(a.Error), Running: &rr}
+			detail := Detail(a.Error)
+			if a.Error == RefBadRequest && p.Tab != "" {
+				// A TUI too old to know tab refuses its key (design-status.md 12.3): said
+				// as such, and not sent again without it.
+				detail = DetailOldTUI
+			}
+			return "", &Failure{Code: 2, Reason: ReasonRefused, Detail: detail, Running: &rr}
 		}
 		return "", errBadAnswer
 	}

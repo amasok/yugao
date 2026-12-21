@@ -538,7 +538,7 @@ The fields added to the `--json` output after a PR is opened (`external` and `gi
 ### tui open (giving a running TUI a place to open)
 
 ```sh
-yugao tui open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number>
+yugao tui open [--lane <lane> | --to <pid>] [--approval | --tab agent] [--json] <owner/name>:<change> | <owner/name>#<number>
 yugao tui open [--lane <lane> | --to <pid>] [--json] --approvals [--approvals-lane <lane>]
 yugao tui open --list [--json]
 ```
@@ -547,6 +547,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 
 - The TUI chosen: `--lane` (the root's flag; `YUGAO_LANE` is not read) only the TUI started with that lane. `--to <pid>` the TUI of that pid, or whose parent (the pane's shell) has that pid (TUIs with a lane too). Without either, among the TUIs with no lane that take places and did not start inside another repository (for `--approvals`, which names no repository, wherever they started): the only one (`only`), else the last used of those started inside the place's repository (`repo`), else the last used (`recent`).
 - `--approval` opens the change's confirmation screen. It is not the start's `--approvals` (the dashboard's section 4).
+- `--tab agent` has it open the change on its agent tab instead of the overview (the value is `agent` only; not with `--approval`, `--approvals`, `--approvals-lane` or `--list`: exit code 2). A TUI of a former version, which does not know `--tab`, refuses it: `reason: refused`, `detail: old_tui` (exit code 2).
 - `--approvals` has it open the dashboard's section 4 in place of a place (its filter as it is). `--approvals-lane <lane>` has it open section 4 with the filter set to `lane:<lane>` alone (alone, it means `--approvals` too). Neither goes with a place or `--approval` (exit code 2). It is not `--lane` (which TUI to give it to). The output is `opened the approvals in yugao tui (prj-security, pid 48213)` or the same "given" line.
 - `--list` lists the running TUIs (lane, pid, scope, the folder started in, the last use) and gives nothing.
 - Output: without `--json`, one line on the standard error (`opened in yugao tui (prj-security, pid 48213)` and so on). With `--json`, one line on the standard output.
@@ -559,7 +560,7 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 ```
 
   - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
-  - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, and `bad_request`, `other_home` (a TUI of another version or settings).
+  - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, `bad_tab` (a tab the TUI does not know), `old_tui` (a TUI of a former version that does not know `--tab`), and `bad_request`, `other_home` (a TUI of another version or settings).
   - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
   - The `name`, `chosen_by: "name"` and `name_mismatch` of before are now `lane`, `chosen_by: "lane"` and `lane_mismatch` (`v` stays 1). An outside tool that uses them changes them.
 - A TUI takes `open` 10 times a minute (`too_many`). `from` is always `cli` for `yugao tui open`.
@@ -573,7 +574,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | Exit code | When |
 |---|---|
 | 0 | given (`opened`, `held`, `queued`) |
-| 2 | the TUI refused, the TUI of the lane does not answer, a wrong form (a place over 300 bytes, a lane too), both `--lane` and `--to`, `--approvals` (`--approvals-lane`) with a place or `--approval` |
+| 2 | the TUI refused, the TUI of the lane does not answer, a wrong form (a place over 300 bytes, a lane too), both `--lane` and `--to`, `--approvals` (`--approvals-lane`) with a place or `--approval`, `--tab` other than `agent` or with `--approval` or `--approvals` |
 | 3 | no TUI runs (the one of the lane, the one of `--to` too), the lane's socket answers with another lane (`lane_mismatch`) or other settings (`other_home`), Windows |
 | 1 | otherwise (an answer of a wrong form, no answer in 5 seconds) |
 

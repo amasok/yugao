@@ -42,6 +42,9 @@ type StartAt struct {
 	// by is the agent's name of a place an agent gave (from mcp:<name>), safe and cut to
 	// 16 characters ("" given by another).
 	by string
+	// agentTab: the change is opened on its agent tab (`yugao tui open --tab agent`,
+	// agent-watch design-status.md 12.3).
+	agentTab bool
 }
 
 // StartAtOf is the place t points at, as `yugao tui` opens it.
@@ -232,6 +235,9 @@ func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	d.live = false
 	d.sel[d.sec] = r.ID()
 	if !s.Approval {
+		if s.agentTab {
+			return c.dashEnterOn(r, tabAgent)
+		}
 		return c.dashEnter(r)
 	}
 	band := ""

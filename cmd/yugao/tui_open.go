@@ -47,17 +47,21 @@ var (
 	tOpenFailed          = tuiopen.TextFailed
 	tOpenNoTUIs          = tuiopen.TextNone
 	tOpenListHdr         = tuiopen.TextListHead
+	tOpenBadTab          = tuiopen.TextBadTab
+	tOpenTabWith         = tuiopen.TextTabWith
+	tOpenOldTUI          = tuiopen.TextOldTUI
 )
 
 func tuiOpenCommand(e env.Env) *cobra.Command {
 	var (
 		to                                int
 		approval, approvals, asJSON, list bool
-		approvalsLane                     string
+		approvalsLane, tab                string
 	)
 	cmd := &cobra.Command{
-		Use: "open [--lane <lane> | --to <pid>] [--approval] [--json] <owner/name>:<change> | <owner/name>#<number> | --approvals [--approvals-lane <lane>]",
+		Use: "open [--lane <lane> | --to <pid>] [--approval | --tab agent] [--json] <owner/name>:<change> | <owner/name>#<number> | --approvals [--approvals-lane <lane>]",
 		Example: `  yugao tui open acme/api:add-limiter
+  yugao tui open --tab agent acme/api:add-limiter
   yugao tui open --lane prj-security acme/api#42
   yugao tui open --to "$(tmux display -p -t {last} '#{pane_pid}')" acme/api#42
   yugao tui open --approval --json acme/api:add-limiter
@@ -72,13 +76,18 @@ func tuiOpenCommand(e env.Env) *cobra.Command {
 			if approvalsLane != "" {
 				approvals = true
 			}
+			tabSet := cmd.Flags().Changed("tab")
 			if list {
-				if len(args) > 0 || lane != "" || to != 0 || approval || approvals {
+				if len(args) > 0 || lane != "" || to != 0 || approval || approvals || tabSet {
 					return o.fail(2, i18n.Errorf(tOpenListArgs))
 				}
 				return o.list()
 			}
 			switch {
+			case tabSet && (approval || approvals):
+				return o.fail(2, i18n.Errorf(tOpenTabWith))
+			case tabSet && tab != tuiopen.TabAgent:
+				return o.fail(2, i18n.Errorf(tOpenBadTab))
 			case approvals && (len(args) > 0 || approval):
 				return o.fail(2, i18n.Errorf(tOpenApprovalsAnd))
 			case !approvals && len(args) != 1:
@@ -95,7 +104,7 @@ func tuiOpenCommand(e env.Env) *cobra.Command {
 				if _, err := readmodel.ParseRemoteTarget(args[0]); err != nil {
 					return o.fail(2, err)
 				}
-				p = tuiopen.Place{Target: args[0], Approval: approval}
+				p = tuiopen.Place{Target: args[0], Approval: approval, Tab: tab}
 			}
 			return o.open(p, lane, to)
 		},
@@ -111,6 +120,7 @@ func tuiOpenCommand(e env.Env) *cobra.Command {
 	cmd.Flags().BoolVar(&approval, "approval", false, hl(hTUIOpenApproval))
 	cmd.Flags().BoolVar(&approvals, "approvals", false, hl(hTUIOpenApprovals))
 	cmd.Flags().StringVar(&approvalsLane, "approvals-lane", "", hl(hTUIOpenApprovalsLane))
+	cmd.Flags().StringVar(&tab, "tab", "", hl(hTUIOpenTab))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hTUIOpenJSON))
 	cmd.Flags().BoolVar(&list, "list", false, hl(hTUIOpenList))
 	return cmd
@@ -196,7 +206,8 @@ func failedJSON(f *tuiopen.Failure, lane string, cands int) readmodel.TUIOpened 
 // mcp:<the client's name>. A TUI not reached is an answer, not an error.
 func mcpOpenInTUI(e env.Env) func(ctx context.Context, req mcpserver.TUIOpenRequest) (readmodel.TUIOpened, error) {
 	return func(ctx context.Context, req mcpserver.TUIOpenRequest) (readmodel.TUIOpened, error) {
-		p := tuiopen.Place{Target: req.Target, Approval: req.Approval, Approvals: req.Approvals, ApprovalsLane: req.ApprovalsLane}
+		p := tuiopen.Place{Target: req.Target, Approval: req.Approval, Approvals: req.Approvals, ApprovalsLane: req.ApprovalsLane,
+			Tab: req.Tab}
 		out, _, cands, err := giveTUI(ctx, tuiopen.Dir(xdg.StateDir(e)), localsock.HomeMark(e), p, req.Lane, req.ToPID, req.From)
 		var f *tuiopen.Failure
 		if errors.As(err, &f) {
@@ -247,6 +258,8 @@ func (o tuiOpen) failed(err error, lane string, cands int) error {
 	var line string
 	l := o.lang()
 	switch {
+	case f.Running != nil && f.Detail == tuiopen.DetailOldTUI:
+		line = tOpenOldTUI.F(l, o.label(*f.Running))
 	case f.Running != nil:
 		line = tOpenRefused.F(l, o.label(*f.Running), strings.ReplaceAll(f.Detail, "_", " "))
 	case f.Reason == tuiopen.ReasonNotAnswering:

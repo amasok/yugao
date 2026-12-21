@@ -61,12 +61,12 @@
 
 ## 6. `tui open` のタブ (#245、design-status.md 12 章。#240 の段 2 の後)
 
-- [ ] 6.1 `internal/tuiopen/tuiopen.go`: `Place.Tab`、要求の `tab`。`server.go` の確かめ (`agent` だけ)。呼ぶ側で古い TUI の断りを `old_tui` に
-- [ ] 6.2 `cmd/yugao/tui_open.go`: `--tab` と組み合わせの断り (終了コード 2)。`text_help.go`
-- [ ] 6.3 `internal/mcpserver/openintui.go`: `OpenInTUIInput.Tab`、組み合わせの断り (`web: true` を含む)。`text_tools.go` の `dOpenInTUI` (design.md 1.2)、`text_schema.go`
-- [ ] 6.4 `internal/tui/remote.go`・`remote_keys.go`: `RemotePlace.Tab`、印の文、`ctrl+o` で agent タブ
-- [ ] 6.5 文書: `docs/tui.md`・`docs/mcp.md`・`docs/cli.md` と `docs/en/`
-- [ ] 6.6 テスト: design-status.md 12.4
+- [x] 6.1 `internal/tuiopen/tuiopen.go`: `Place.Tab`、要求の `tab`。`server.go` の確かめ (`agent` だけ)。呼ぶ側で古い TUI の断りを `old_tui` に
+- [x] 6.2 `cmd/yugao/tui_open.go`: `--tab` と組み合わせの断り (終了コード 2)。`text_help.go`
+- [x] 6.3 `internal/mcpserver/openintui.go`: `OpenInTUIInput.Tab`、組み合わせの断り (`web: true` を含む)。`text_tools.go` の `dOpenInTUI` (design.md 1.2)、`text_schema.go`
+- [x] 6.4 `internal/tui/remote.go`・`remote_keys.go`: `RemotePlace.Tab`、印の文、`ctrl+o` で agent タブ
+- [x] 6.5 文書: `docs/tui.md`・`docs/mcp.md`・`docs/cli.md` と `docs/en/`
+- [x] 6.6 テスト: design-status.md 12.4
 
 ## 7. 出来事のレーン (#250、design.md 14 章。段 1 の後)
 

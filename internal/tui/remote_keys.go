@@ -34,6 +34,10 @@ func (c *CrossModel) remoteMark() string {
 		// ↪ 承認待ち (<lane>) (approval-lane design-ui.md 2.1).
 		return "↪ " + a.at.Typed
 	}
+	if c.arrived.at.agentTab {
+		// (agent): ctrl+o opens it on the agent tab (agent-watch design-status.md 12.3).
+		return tRemoteMarkAgent.In(c.lang)
+	}
 	return tRemoteMark.In(c.lang)
 }
 

@@ -538,7 +538,7 @@ CLI には GitHub を取り込むコマンドはありません。sbx では CLI
 ### tui open (動いている TUI に開く先を渡す)
 
 ```sh
-yugao tui open [--lane <レーン> | --to <pid>] [--approval] [--json] <owner/name>:<変更> | <owner/name>#<番号>
+yugao tui open [--lane <レーン> | --to <pid>] [--approval | --tab agent] [--json] <owner/name>:<変更> | <owner/name>#<番号>
 yugao tui open [--lane <レーン> | --to <pid>] [--json] --approvals [--approvals-lane <レーン>]
 yugao tui open --list [--json]
 ```
@@ -547,6 +547,7 @@ yugao tui open --list [--json]
 
 - 選ばれる TUI: `--lane` (ルートのフラグ。`YUGAO_LANE` は読まない) はそのレーンで起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (レーンのある TUI も)。どちらも無ければ、レーンの無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないもの (`--approvals` はリポジトリを名指さないので、どこで起動したものでも) から: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
 - `--approval` は、その変更の承認の確認画面を開きます。起動の `--approvals` (ダッシュボードのセクション 4) とは別のものです。
+- `--tab agent` は、その変更を概要の代わりに agent タブで開かせます (値は `agent` だけ。`--approval`・`--approvals`・`--approvals-lane`・`--list` とは一緒に使えず、終了コード 2)。`--tab` を知らない前の版の TUI は断り、`reason: refused`・`detail: old_tui` (終了コード 2) になります。
 - `--approvals` は、開く先の代わりにダッシュボードのセクション 4 を開かせます (絞りはその TUI の今のまま)。`--approvals-lane <レーン>` は 4 の絞り込みを `lane:<レーン>` だけにして開かせます (単独でもよく、`--approvals` とみなす)。開く先の引数・`--approval` とは一緒に使えません (終了コード 2)。`--lane` (渡す TUI を選ぶ) とは別のものです。出力は `yugao tui (prj-security, pid 48213) の承認待ちを開きました` か `…に届けました。TUI で移るかを聞きます`。
 - `--list` は動いている TUI を、レーン・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
 - 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-security, pid 48213) に開きました` など)。`--json` は標準出力に 1 行です。
@@ -559,7 +560,7 @@ yugao tui open --list [--json]
 ```
 
   - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
-  - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
+  - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`・`bad_tab` (TUI が知らないタブ)・`old_tui` (`--tab` を知らない前の版の TUI)、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
   - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
   - 前の版の `name`・`chosen_by: "name"`・`name_mismatch` は、`lane`・`chosen_by: "lane"`・`lane_mismatch` になりました (`v` は 1 のまま)。外のツールで使っていれば直してください。
 - TUI は `open` を 1 分に 10 回まで受けます (`too_many`)。`from` は `yugao tui open` ではいつも `cli` です。
@@ -573,7 +574,7 @@ yugao tui open --to "$(tmux display -p -t '{last}' '#{pane_pid}')" acme/api#42
 | 終了コード | とき |
 |---|---|
 | 0 | 渡した (`opened`・`held`・`queued`) |
-| 2 | TUI が断った・レーンの TUI が答えない・形の誤り (300 バイトを超える開く先・レーンも)・`--lane` と `--to` の両方・`--approvals` (`--approvals-lane`) と開く先か `--approval` を一緒に使った |
+| 2 | TUI が断った・レーンの TUI が答えない・形の誤り (300 バイトを超える開く先・レーンも)・`--lane` と `--to` の両方・`--approvals` (`--approvals-lane`) と開く先か `--approval` を一緒に使った・`--tab` に `agent` 以外か、`--approval`・`--approvals` と一緒に使った |
 | 3 | TUI が動いていない (レーンの TUI・`--to` の pid も)・レーンのソケットが別のレーン (`lane_mismatch`) か別の設定 (`other_home`) で答えた・Windows |
 | 1 | そのほか (答えの形が違う・5 秒で答えない) |
 

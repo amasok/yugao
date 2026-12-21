@@ -87,7 +87,7 @@ type remoteDesk struct{ *tui.Remote }
 // Deliver gives the place p to the view (tui.Remote.Deliver).
 func (d remoteDesk) Deliver(p tuiopen.Place, from string, at time.Time) (string, string) {
 	return d.Remote.Deliver(tui.RemotePlace{Target: p.Target, Approval: p.Approval, Approvals: p.Approvals,
-		ApprovalsLane: p.ApprovalsLane}, from, at)
+		ApprovalsLane: p.ApprovalsLane, Tab: p.Tab}, from, at)
 }
 
 // serveRemote makes the TUI's socket (tuiopen, openspec/changes/archive/2026-12-18-tui-open design.md 2.2)

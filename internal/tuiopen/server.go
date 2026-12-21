@@ -310,8 +310,15 @@ func (s *Server) handle(conn *net.UnixConn) {
 // 2.1): a target (bad target when not of its form), or section 4 (approvals) with no
 // target nor approval, and its lane, when given, a lane (bad target). Both or neither of
 // target and approvals, or a lane with no approvals, is a bad request.
+//
+// A tab (agent-watch design-status.md 12.3) goes with a target only, not with approval nor
+// approvals (bad request); its value is agent only (bad tab).
 func placeOf(req request) (Place, string) {
 	switch {
+	case req.Tab != "" && (req.Approvals || req.Approval || req.Target == ""):
+		return Place{}, RefBadRequest
+	case req.Tab != "" && req.Tab != TabAgent:
+		return Place{}, RefBadTab
 	case req.Approvals && (req.Target != "" || req.Approval):
 		return Place{}, RefBadRequest
 	case req.Approvals:
@@ -327,7 +334,7 @@ func placeOf(req request) (Place, string) {
 	if _, err := readmodel.ParseRemoteTarget(req.Target); err != nil {
 		return Place{}, RefBadTarget
 	}
-	return Place{Target: req.Target, Approval: req.Approval}, ""
+	return Place{Target: req.Target, Approval: req.Approval, Tab: req.Tab}, ""
 }
 
 // decodeRequest reads one request: no key not known, nothing after it, v 1, op info or
