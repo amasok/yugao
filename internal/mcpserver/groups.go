@@ -49,6 +49,9 @@ var DefaultGroups = []string{"core", "review", "approval", "request", "conversat
 // maxToolNames is the most names --tools and [mcp] tools may hold (design.md 2.4).
 const maxToolNames = 32
 
+// maxQuotedName is the most characters of a name not known that its error quotes.
+const maxQuotedName = 64
+
 // The words of --tools that are no group or tool.
 const (
 	toolsAll     = "all"
@@ -134,7 +137,7 @@ func (t *ToolSet) Names() []string {
 		}
 	}
 	for _, n := range ToolNamesFor(true) {
-		if g, _ := GroupOf(n); t.tools[n] && !whole[g] && n != "list_repos" {
+		if g, _ := GroupOf(n); t.tools[n] && !whole[g] {
 			out = append(out, n)
 		}
 	}
@@ -216,7 +219,7 @@ func ParseToolSet(values []string, prefix ToolPrefix) (*ToolSet, error) {
 			if inner, ok := prefix.Internal(n); prefix.on() && ok && slices.Contains(known, inner) {
 				return nil, i18n.Errorf(tToolsPrefixed, inner)
 			}
-			return nil, i18n.Errorf(tToolsUnknown, termsafe.String(n), strings.Join(groupOrder, ", "))
+			return nil, i18n.Errorf(tToolsUnknown, termsafe.Clip(n, maxQuotedName), strings.Join(groupOrder, ", "))
 		}
 	}
 	return t, nil

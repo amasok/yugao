@@ -194,7 +194,7 @@ func TestToolSetNames(t *testing.T) {
 		{"default,get_status", "core, review, approval, request, conversation, get_status", 28},
 		{"core", "core", 13},
 		{"get_diff,watch", "watch, get_diff", 4},
-		{"list_repos", "", 1},
+		{"list_repos", "list_repos", 1},
 	} {
 		s, err := ParseToolSet([]string{c.in}, ToolPrefix{})
 		if err != nil {
