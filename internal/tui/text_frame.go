@@ -71,6 +71,11 @@ var (
 	tStateResolved  = i18n.New("解決", "resolved")
 	tStateOutdated  = i18n.New("outdated ・ %s", "outdated · %s")
 
+	// A local thread's four states (openspec/changes/review-layout design-local.md 6.1).
+	tTalkOpen     = i18n.New("未解決", "unresolved")
+	tTalkAwaiting = i18n.New("agent の返事待ち", "awaiting the agent")
+	tTalkPlan     = i18n.New("案が受け入れ待ち", "a plan to accept")
+
 	tFixLine     = i18n.New("修正コミット: %s", "fix commit: %s")
 	tFixLineLost = i18n.New("修正コミット: %s (見つからない)", "fix commit: %s (not found)")
 	tWhereWhole  = i18n.New("全体", "whole")

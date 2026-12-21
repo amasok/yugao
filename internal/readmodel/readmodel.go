@@ -87,6 +87,19 @@ type Thread struct {
 	Role   string   `json:"role"`
 	// Touched is the newest commit that changed the thread's lines (fixed), "" for none.
 	Touched string `json:"touched_oid,omitempty"`
+	// Talk is a local thread's talk with the agent, on one's own change (nil for another
+	// thread; openspec/changes/review-layout design-local.md 6 章). The screens' only: the
+	// agent's way to it comes with the thread's messages (stage 4).
+	Talk *ThreadTalk `json:"-"`
+}
+
+// ThreadTalk is a local thread's talk with the agent as the screens show it: its state of
+// four (review.TalkState: resolved, awaiting_agent, plan_waiting, open), the user's first
+// say on it (nil: none; what a thread made by a say is about) and how many says it has.
+type ThreadTalk struct {
+	State string
+	First *Message
+	Says  int
 }
 
 // ThreadStateCounts are how many threads have each state as the user sees it (a thread
@@ -444,6 +457,13 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		}
 	}
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
+	if side.Talk.Local && !th.IsGitHub() {
+		out.Talk = &ThreadTalk{State: string(review.TalkStateOf(th, comments, side.Talk)), Says: side.Talk.Says()}
+		if f := side.Talk.First; f != nil {
+			m := MessageOf(*f)
+			out.Talk.First = &m
+		}
+	}
 	if a := th.Anchor; a != nil {
 		out.Anchor = &Anchor{Path: termsafe.PathText(a.Path), Side: string(a.Side), StartLine: a.StartLine, Line: a.Line,
 			CommitOID: a.CommitOID, Outdated: th.Outdated}

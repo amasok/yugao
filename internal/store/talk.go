@@ -1,0 +1,139 @@
+package store
+
+import (
+	"context"
+	"encoding/json"
+
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// The threads' talks with the agent (openspec/changes/review-layout design-local.md 6 章):
+// what a local thread's state is worked out from besides its comments. The rows are not
+// trusted: a message, a request or a fix link only counts for a thread of its own change,
+// a writer of no known kind is no one's word, and a time that does not read is none.
+
+// ThreadTalks are the talks of change changeID's threads, by thread (a thread with none is
+// not in it). Local is left to the caller (review.Thread.IsTalkThread).
+func (t *ReadTx) ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error) {
+	return threadTalks(t.ctx, t.tx, []string{string(changeID)})
+}
+
+// threadTalks reads the talks of the threads of changes ids: the says on each thread (the
+// user's and the agents' times and counts, and the user's first), the open requests (reply
+// or fix, queued or taken) that name it, and when a fix was last linked to it.
+func threadTalks(ctx context.Context, q querier, ids []string) (map[review.ThreadID]review.ThreadTalk, error) {
+	out := map[review.ThreadID]review.ThreadTalk{}
+	if len(ids) == 0 {
+		return out, nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	const inIDs = `(SELECT DISTINCT CAST(value AS TEXT) FROM json_each(?1))`
+	get := func(id review.ThreadID) review.ThreadTalk { return out[id] }
+
+	// The says: only the writers' kinds and the times are read.
+	rows, err := q.QueryContext(ctx, `SELECT `+txt("m.thread_id", "64")+`, `+txt("m.author", "128")+`, `+txt("m.created_at", "64")+`
+FROM agent_messages m JOIN threads th ON th.id = m.thread_id AND th.change_id = m.change_id
+WHERE m.change_id IN `+inIDs+` AND m.kind = 'say' ORDER BY m.rowid`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	err = func() error {
+		defer rows.Close()
+		for rows.Next() {
+			var tid, author, created string
+			if err := rows.Scan(&tid, &author, &created); err != nil {
+				return err
+			}
+			id, err := threadID(tid)
+			if err != nil {
+				continue
+			}
+			a, at := actor.Actor(author), parseTime(created)
+			tk := get(id)
+			switch {
+			case a.IsUser():
+				tk.UserSays++
+				if at.After(tk.UserAt) {
+					tk.UserAt = at
+				}
+			case a.IsAgent():
+				tk.AgentSays++
+				if at.After(tk.AgentAt) {
+					tk.AgentAt = at
+				}
+			default:
+				continue
+			}
+			out[id] = tk
+		}
+		return rows.Err()
+	}()
+	if err != nil {
+		return nil, err
+	}
+
+	// The user's first say on each thread: what a thread made by a say is about.
+	rows, err = q.QueryContext(ctx, `SELECT `+messageCols+` FROM agent_messages WHERE rowid IN (
+  SELECT min(m.rowid) FROM agent_messages m JOIN threads th ON th.id = m.thread_id AND th.change_id = m.change_id
+  WHERE m.change_id IN `+inIDs+` AND m.kind = 'say' AND substr(CAST(m.author AS TEXT), 1, 5) = 'user:'
+  GROUP BY m.thread_id)`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	err = func() error {
+		defer rows.Close()
+		for rows.Next() {
+			m, ok, err := scanMessage(rows)
+			if err != nil {
+				return err
+			}
+			if !ok || m.ThreadID == "" || !m.Author.IsUser() {
+				continue
+			}
+			if tk, ok := out[m.ThreadID]; ok {
+				tk.First = &m
+				out[m.ThreadID] = tk
+			}
+		}
+		return rows.Err()
+	}()
+	if err != nil {
+		return nil, err
+	}
+
+	// The open requests that name a thread, and the fix links' last time.
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("th.id", "64")+`, 1, '' FROM agent_requests r,
+  json_each(CASE WHEN json_valid(r.threads) AND json_type(r.threads) = 'array' THEN r.threads ELSE '[]' END) j
+  JOIN threads th ON th.id = CAST(j.value AS TEXT) AND th.change_id = r.change_id
+WHERE r.change_id IN `+inIDs+` AND r.state IN ('queued', 'taken') AND r.kind IN ('reply', 'fix')
+UNION ALL
+SELECT `+txt("f.thread_id", "64")+`, 0, max(`+txt("f.linked_at", "64")+`) FROM fix_links f JOIN threads th ON th.id = f.thread_id
+WHERE th.change_id IN `+inIDs+` GROUP BY f.thread_id`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid, linked string
+		var requested bool
+		if err := rows.Scan(&tid, &requested, &linked); err != nil {
+			return nil, err
+		}
+		id, err := threadID(tid)
+		if err != nil {
+			continue
+		}
+		tk := get(id)
+		if requested {
+			tk.Requested = true
+		} else if at := parseTime(linked); at.After(tk.FixedAt) {
+			tk.FixedAt = at
+		}
+		out[id] = tk
+	}
+	return out, rows.Err()
+}

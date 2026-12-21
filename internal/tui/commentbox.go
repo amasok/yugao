@@ -131,6 +131,34 @@ func commentCount(th readmodel.Thread) int {
 	return n
 }
 
+// wordCount is how many words a thread's heading counts: its blocks (commentCount) and, on
+// a local thread of one's own change, its says (design-local.md 6.1: records and plans are
+// not counted).
+func wordCount(th readmodel.Thread) int {
+	n := commentCount(th)
+	if th.Talk != nil {
+		n += th.Talk.Says
+	}
+	return n
+}
+
+// firstSay is the user's first say on a local thread that has no comment (nil: none, or
+// the thread's first comment comes first): what a thread made by a say is about.
+func firstSay(th readmodel.Thread) *readmodel.Message {
+	if len(th.Comments) > 0 || th.Talk == nil {
+		return nil
+	}
+	return th.Talk.First
+}
+
+// sayWriter is who said m, from its author column (never from its body).
+func sayWriter(l i18n.Lang, m readmodel.Message) string {
+	if m.AuthorKind == "user" {
+		return tRoleYou.In(l)
+	}
+	return oneLine(m.Author.String())
+}
+
 // boxLines are th's comments drawn in w cells, the sel-th framed as selected (-1: none),
 // and where each comment's lines are (start, end).
 func (m *Model) boxLines(th readmodel.Thread, w, sel int) (out []string, spans [][2]int) {

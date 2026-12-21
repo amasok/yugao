@@ -30,6 +30,7 @@ type changeView struct {
 	link     *review.LinkProposal                  // the live proposal of linking the change (nil: none)
 	marks    map[review.ThreadID]review.ThreadMark // each thread's marks of the viewer
 	prAuthor string                                // the pull request's author (the viewer, on one's own)
+	talks    map[review.ThreadID]review.ThreadTalk // each thread's talk with the agent, Local set (every thread's)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -45,7 +46,7 @@ func (v *changeView) summary(viewer actor.Actor) readmodel.ChangeSummary {
 // side is what the rules of GitHub thread id read besides it (its reply draft, the viewer).
 func (v *changeView) side(id review.ThreadID) review.GHSide {
 	s := review.GHSide{Reply: v.replies[id], Viewer: v.viewer, Stacked: v.stacked[id], Lost: v.lost[id], Posted: v.posted[id],
-		Mark: v.marks[id], PRAuthor: v.prAuthor}
+		Mark: v.marks[id], PRAuthor: v.prAuthor, Talk: v.talks[id]}
 	if v.change.IsTheirs() {
 		s.Head = v.change.HeadOID
 	}
@@ -105,6 +106,9 @@ func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error)
 		return side, err
 	}
 	side.Mark = marks[th.ID]
+	if side.Talk, err = threadTalk(tx, th, c); err != nil {
+		return side, err
+	}
 	if !th.IsGitHub() && !th.IsLineDraftThread(c) && !th.IsOwnLineThread(c) {
 		return side, nil
 	}
@@ -148,10 +152,12 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	return readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
 }
 
+// visible are the threads viewer reaches (agentReaches), and those every viewer reads
+// (draftOnly).
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	var out []review.Thread
 	for _, th := range v.threads {
-		if anyVisible(v.comments[th.ID], viewer) || draftOnly(th, v.comments[th.ID]) {
+		if agentReaches(th, v.comments[th.ID], v.talks[th.ID], viewer) || draftOnly(th, v.comments[th.ID]) {
 			out = append(out, th)
 		}
 	}
@@ -162,13 +168,15 @@ func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 // (openspec/changes/archive/2026-12-07-approval-show design.md 4.1): a thread with a comment sent, or an
 // agent's draft (a GitHub comment only once the user handed its thread off), and the
 // threads every viewer reads (a line draft's, the empty conversation). A user's draft not
-// handed off makes none visible. Who reads (approval show) has no writer, so it is not
-// visible's: no agent's own drafts are told apart.
+// handed off makes none visible; a say of the user's on a local talk thread does
+// (agentReaches). Who reads (approval show) has no writer, so it is not visible's: no
+// agent's own drafts are told apart.
 func (v *changeView) visibleToAnyAgent() map[string]bool {
 	out := map[string]bool{}
 	for _, th := range v.threads {
 		cms := v.comments[th.ID]
-		ok := draftOnly(th, cms)
+		talk := v.talks[th.ID]
+		ok := draftOnly(th, cms) || talk.Local && !th.IsGitHub() && talk.UserSays > 0
 		for i := range cms {
 			c := &cms[i]
 			if c.IsGitHub() && !c.AgentVisible {
@@ -249,6 +257,14 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	if v.marks, err = tx.ThreadMarks(c.ID); err != nil {
 		return nil, err
+	}
+	talks, err := tx.ThreadTalks(c.ID)
+	if err != nil {
+		return nil, err
+	}
+	v.talks = make(map[review.ThreadID]review.ThreadTalk, len(ths))
+	for _, th := range ths {
+		v.talks[th.ID] = talkOf(talks, th, c)
 	}
 	if c.State == review.StateOpen && !c.IsTheirs() {
 		p, ok, err := tx.LinkProposal(c.ID)
@@ -687,12 +703,12 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if err != nil {
 			return err
 		}
-		if !anyVisible(cms, viewer) && !draftOnly(th, cms) {
-			return inputErr("thread", ErrThreadNotFound)
-		}
 		side, err := sideOf(tx, c, th)
 		if err != nil {
 			return err
+		}
+		if !agentReaches(th, cms, side.Talk, viewer) && !draftOnly(th, cms) {
+			return inputErr("thread", ErrThreadNotFound)
 		}
 		out = readmodel.FromThread(th, cms, viewer, side)
 		links, err = tx.FixLinks(th.ID)

@@ -210,17 +210,136 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 	if err := actor.Check(by, actor.OpComment); err != nil {
 		return review.Thread{}, err
 	}
-	if err := review.ValidateCommentBody(in.Body); err != nil {
-		return review.Thread{}, inputErr("body", err)
+	th, c, err := r.prepareThread(ctx, by, in)
+	if err != nil {
+		return review.Thread{}, err
 	}
+	cmID, err := r.newCommentID()
+	if err != nil {
+		return review.Thread{}, err
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		cur, err := checkNewThread(tx, th, c)
+		if err != nil {
+			return err
+		}
+		cm, err := review.NewComment(cmID, th.ID, by, in.Body, cur.Round, th.CreatedAt)
+		if err != nil {
+			return inputErr("body", err)
+		}
+		if err := tx.InsertThread(th); err != nil {
+			return err
+		}
+		return tx.InsertComment(cm)
+	})
+	return th, err
+}
+
+var (
+	tStartThreadTheirs = i18n.New("ほかの人の PR では、agent との会話のスレッドを立てられません",
+		"a thread of talk with the agent is not made on another person's pull request")
+	errStartThreadTheirs = i18n.Errorf(tStartThreadTheirs)
+)
+
+// StartThread makes a local thread of one's own change whose first word is said to the
+// agent (openspec/changes/review-layout design-local.md 3 章: the diff's c, the whole
+// change's C, a new line of one's own pull request after it is published): the thread and
+// its first say (on the thread, at its place) in one transaction, no comment. The place is
+// checked as AddComment's, and the change's threads counted (review.MaxThreadsPerChange) in
+// the same transaction: a refusal leaves nothing. The user's only; the turn and the round do
+// not move.
+func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Message, error) {
+	if err := actor.Check(by, actor.OpStartThread); err != nil {
+		return review.Thread{}, review.Message{}, err
+	}
+	th, c, err := r.prepareThread(ctx, by, in)
+	if err != nil {
+		return review.Thread{}, review.Message{}, err
+	}
+	if c.IsTheirs() {
+		return review.Thread{}, review.Message{}, inputErr("change", errStartThreadTheirs)
+	}
+	msgID, err := r.newID(review.PrefixMessage)
+	if err != nil {
+		return review.Thread{}, review.Message{}, err
+	}
+	m, err := review.NewMessage(msgID, th.ChangeID, by, review.MessageSay, in.Body, th.CreatedAt)
+	if err != nil {
+		return review.Thread{}, review.Message{}, inputErr("body", err)
+	}
+	m.ThreadID = th.ID
+	if p := th.Current; p != nil {
+		m.Path, m.Line = p.Path, p.Line
+	}
+	err = r.store.Update(ctx, func(tx Tx) error {
+		if _, err := checkNewThread(tx, th, c); err != nil {
+			return err
+		}
+		if err := tx.InsertThread(th); err != nil {
+			return err
+		}
+		return tx.InsertMessage(m)
+	})
+	if err != nil {
+		return review.Thread{}, review.Message{}, err
+	}
+	return th, m, nil
+}
+
+// checkNewThread is the change of new thread th as the transaction reads it, when th may be
+// made on it: its round trip may go on, a line thread's diff did not move since c was read,
+// and the change has room for one more thread.
+func checkNewThread(tx Tx, th review.Thread, c review.Change) (review.Change, error) {
+	cur, err := tx.Change(th.ChangeID)
+	if err != nil {
+		return cur, err
+	}
+	if err := checkLocal(tx, cur); err != nil {
+		return cur, err
+	}
+	if th.Anchor != nil && (cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID) {
+		return cur, ErrHeadMoved
+	}
+	ths, err := tx.Threads(th.ChangeID)
+	if err != nil {
+		return cur, err
+	}
+	if len(ths) >= review.MaxThreadsPerChange {
+		return cur, review.ErrTooManyThreads
+	}
+	return cur, nil
+}
+
+// prepareThread is new thread in by `by` and its change as read, once its body and its
+// place are checked: a line thread only on lines of the diff of the change's head.
+func (r *Review) prepareThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Change, error) {
+	if err := review.ValidateCommentBody(in.Body); err != nil {
+		return review.Thread{}, review.Change{}, inputErr("body", err)
+	}
+	th, c, err := r.threadPlace(ctx, in)
+	if err != nil {
+		return review.Thread{}, review.Change{}, err
+	}
+	thID, err := r.newThreadID()
+	if err != nil {
+		return review.Thread{}, review.Change{}, err
+	}
+	now := r.now()
+	th.ID, th.ChangeID, th.State, th.CreatedBy, th.CreatedAt, th.UpdatedAt = thID, c.ID, review.ThreadOpen, by, now, now
+	return th, c, nil
+}
+
+// threadPlace is where a new thread of in goes (its anchor, base and place now; none for the
+// whole change) and its change as read.
+func (r *Review) threadPlace(ctx context.Context, in CommentInput) (review.Thread, review.Change, error) {
 	var a *anchor.Anchor
 	switch {
 	case in.Path != "":
 		if len(in.Path) > review.MaxPathBytes || !termsafe.Safe(in.Path) || strings.ContainsAny(in.Path, "\n\t") {
-			return review.Thread{}, inputErr("path", errUnsafePath)
+			return review.Thread{}, review.Change{}, inputErr("path", errUnsafePath)
 		}
 		if in.Line == 0 {
-			return review.Thread{}, inputErr("line", errNoLine)
+			return review.Thread{}, review.Change{}, inputErr("line", errNoLine)
 		}
 		side := anchor.Side(in.Side)
 		if in.Side == "" {
@@ -232,11 +351,11 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 		}
 		a = &anchor.Anchor{Path: in.Path, Side: side, StartLine: start, Line: in.Line}
 	case in.Line != 0 || in.StartLine != 0 || in.Side != "":
-		return review.Thread{}, inputErr("path", errLineNoPath)
+		return review.Thread{}, review.Change{}, inputErr("path", errLineNoPath)
 	}
 	id, err := r.changeID(ctx, in.Change)
 	if err != nil {
-		return review.Thread{}, err
+		return review.Thread{}, review.Change{}, err
 	}
 	var c review.Change
 	if err := r.store.View(ctx, func(tx ReadTx) error {
@@ -246,15 +365,15 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 		}
 		return checkLocal(tx, c)
 	}); err != nil {
-		return review.Thread{}, err
+		return review.Thread{}, review.Change{}, err
 	}
 	if a != nil && in.HeadOID != "" && in.HeadOID != c.HeadOID {
-		return review.Thread{}, inputErr("line", ErrDiffMoved)
+		return review.Thread{}, review.Change{}, inputErr("line", ErrDiffMoved)
 	}
 	if a != nil {
 		files, err := r.git.Diff(ctx, c.BaseOID, c.HeadOID)
 		if err != nil {
-			return review.Thread{}, err
+			return review.Thread{}, review.Change{}, err
 		}
 		a.CommitOID = c.HeadOID
 		if err := anchor.Validate(*a, files); err != nil {
@@ -264,51 +383,15 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 			} else if errors.Is(err, anchor.ErrBadSide) {
 				field = "side"
 			}
-			return review.Thread{}, inputErr(field, err)
+			return review.Thread{}, review.Change{}, inputErr(field, err)
 		}
 	}
-	thID, err := r.newThreadID()
-	if err != nil {
-		return review.Thread{}, err
-	}
-	cmID, err := r.newCommentID()
-	if err != nil {
-		return review.Thread{}, err
-	}
-	now := r.now()
-	th := review.Thread{ID: thID, ChangeID: id, State: review.ThreadOpen, Anchor: a, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+	th := review.Thread{Anchor: a}
 	if a != nil {
 		th.BaseOID = c.BaseOID
 		th.Current = &review.Position{Path: a.Path, StartLine: a.StartLine, Line: a.Line}
 	}
-	err = r.store.Update(ctx, func(tx Tx) error {
-		cur, err := tx.Change(id)
-		if err != nil {
-			return err
-		}
-		if err := checkLocal(tx, cur); err != nil {
-			return err
-		}
-		if a != nil && (cur.HeadOID != c.HeadOID || cur.BaseOID != c.BaseOID) {
-			return ErrHeadMoved
-		}
-		ths, err := tx.Threads(id)
-		if err != nil {
-			return err
-		}
-		if len(ths) >= review.MaxThreadsPerChange {
-			return review.ErrTooManyThreads
-		}
-		cm, err := review.NewComment(cmID, thID, by, in.Body, cur.Round, now)
-		if err != nil {
-			return inputErr("body", err)
-		}
-		if err := tx.InsertThread(th); err != nil {
-			return err
-		}
-		return tx.InsertComment(cm)
-	})
-	return th, err
+	return th, c, nil
 }
 
 // Reply adds a comment to a thread. It does not change the thread's state: a reply of the
@@ -335,7 +418,9 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 		if err != nil {
 			return err
 		}
-		if !anyVisible(comments, by) {
+		if ok, err := reaches(tx, th, c, comments, by); err != nil {
+			return err
+		} else if !ok {
 			return inputErr("thread", ErrThreadNotFound)
 		}
 		if err := checkLocal(tx, c); err != nil {
@@ -461,11 +546,24 @@ func (r *Review) DeleteDraft(ctx context.Context, by actor.Actor, commentRef str
 		if err != nil {
 			return err
 		}
-		if len(rest) == 0 {
-			threadDeleted = true
-			return tx.DeleteThread(cm.ThreadID)
+		if len(rest) > 0 {
+			return nil
 		}
-		return nil
+		// A thread with a talk (a say on it) stays: only a thread of drafts alone goes
+		// (openspec/changes/review-layout design-local.md 3 章).
+		th, err := tx.Thread(cm.ThreadID)
+		if err != nil {
+			return err
+		}
+		talks, err := tx.ThreadTalks(th.ChangeID)
+		if err != nil {
+			return err
+		}
+		if talks[th.ID].Says() > 0 {
+			return nil
+		}
+		threadDeleted = true
+		return tx.DeleteThread(cm.ThreadID)
 	})
 	return threadDeleted, err
 }

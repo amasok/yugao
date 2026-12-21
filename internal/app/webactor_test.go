@@ -65,6 +65,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"StartMine":           func() error { _, _, err := sy.StartMine(ctx, by, StartMineInput{}); return err },
 		"StartReview":         func() error { _, err := rv.StartReview(ctx, by, StartInput{}); return err },
 		"AddComment":          func() error { _, err := rv.AddComment(ctx, by, CommentInput{}); return err },
+		"StartThread":         func() error { _, _, err := rv.StartThread(ctx, by, CommentInput{}); return err },
 		"Reply":               func() error { _, err := rv.Reply(ctx, by, "t", "b"); return err },
 		"EditDraft":           func() error { _, err := rv.EditDraft(ctx, by, "cm", "b"); return err },
 		"DeleteDraft":         func() error { _, err := rv.DeleteDraft(ctx, by, "cm"); return err },

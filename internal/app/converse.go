@@ -32,21 +32,62 @@ var (
 )
 
 // SayInput is a message: its change, its body and the line of the diff it points at (Path
-// and Line, both or neither; the head's side, in the diff only).
+// and Line, both or neither; the head's side, in the diff only), or the thread it is said
+// on (Thread; not with Path and Line, which yugao takes from the thread's place now).
 type SayInput struct {
 	Change string
 	Body   string
 	Path   string
 	Line   int
+	// Thread is the thread the message is said on ("": the change's conversation,
+	// openspec/changes/review-layout design-thread.md 2.1).
+	Thread string
+	// Show is the user's yes to what saying on Thread needs first (the user's only): on a
+	// thread no agent reaches, its GitHub comments are shown to the agent and its mark of
+	// not handing it taken off (ErrThreadNotShown without it); on a local thread with drafts
+	// of the user's, they are handed to the agent (ErrThreadHasDrafts without it). Neither
+	// moves the turn nor the round.
+	Show bool
 }
 
-// Say writes by's message in the change's conversation.
+var (
+	tThreadWithLine = i18n.New("スレッドを指すときは、パスと行は付けません (スレッドの今の位置から入ります)",
+		"a thread takes no path and line (they come from the thread's place now)")
+	errThreadWithLine = i18n.Errorf(tThreadWithLine)
+	tThreadNotShown   = i18n.New("このスレッドは agent に渡していません (見せてから書きます)",
+		"this thread is not handed to the agent (show it first)")
+	// ErrThreadNotShown is why the user's message on a thread no agent reaches is not
+	// written without SayInput.Show (design-thread.md 2.3): the TUI asks first.
+	ErrThreadNotShown = i18n.Errorf(tThreadNotShown)
+	tThreadHasDrafts  = i18n.New("このスレッドには agent に渡していない下書きがあります (渡してから書きます)",
+		"this thread has drafts not handed to the agent (hand them first)")
+	// ErrThreadHasDrafts is why the user's message on a local thread with drafts of the
+	// user's not handed off is not written without SayInput.Show (design-local.md 5 章).
+	ErrThreadHasDrafts  = i18n.Errorf(tThreadHasDrafts)
+	tThreadNotReachable = i18n.New("このスレッドは agent に見せられるコメントがないので、ここでは書けません",
+		"this thread has no comment the agent may be shown, so nothing is said on it")
+	// ErrThreadNotReachable is why the user's message is not written on a thread the agent
+	// does not reach even once shown (only outsiders' comments, a memo of another person's
+	// pull request): nothing is written.
+	ErrThreadNotReachable = i18n.Errorf(tThreadNotReachable)
+)
+
+// Say writes by's message in the change's conversation, or on a thread (in.Thread).
 func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error) {
 	if err := actor.Check(by, actor.OpSay); err != nil {
 		return review.Message{}, err
 	}
 	if err := review.ValidateCommentBody(in.Body); err != nil {
 		return review.Message{}, inputErr("body", err)
+	}
+	if in.Show && !by.IsUser() {
+		return review.Message{}, actor.ErrUserOnly
+	}
+	if in.Thread != "" {
+		if in.Path != "" || in.Line != 0 {
+			return review.Message{}, inputErr("thread", errThreadWithLine)
+		}
+		return r.sayOnThread(ctx, by, in)
 	}
 	if in.Path != "" || in.Line != 0 {
 		if in.Path == "" || in.Line <= 0 {
@@ -111,6 +152,141 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 		return review.Message{}, err
 	}
 	return m, nil
+}
+
+// anyAgent stands for every agent when the user asks whether a thread reaches the agents:
+// an agent of no comment's own reads what every agent reads (a comment sent, a GitHub
+// comment handed). A draft comment of agent:cli's own would count as read too; an agent's
+// comment is sent as it is written, so there is none.
+const anyAgent = actor.AgentCLI
+
+// sayOnThread writes by's message on thread in.Thread (design-thread.md 2.1, design-local.md
+// 3・5 章), in one transaction with what it needs: the message's path and line are the
+// thread's place now (none when outdated or on the whole change). An agent says only on a
+// thread it reaches (draftReachable; another is not found to it). On a local thread of one's
+// own change, the user's word reaches the agent at once: drafts of the user's on it are
+// handed with it (in.Show, else ErrThreadHasDrafts), and a resolved or addressed thread is
+// opened again; it is refused on a change whose round trip is over (checkLocal). On another
+// thread the user writes only once the agent reaches it: with in.Show its GitHub comments
+// are shown to the agent and its mark of not handing it is taken off, as a request does
+// (else ErrThreadNotShown). The turn and the round never move.
+func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error) {
+	var want review.ChangeID
+	if in.Change != "" {
+		var err error
+		if want, err = r.changeID(ctx, in.Change); err != nil {
+			return review.Message{}, err
+		}
+	}
+	msgID, err := r.newID(review.PrefixMessage)
+	if err != nil {
+		return review.Message{}, err
+	}
+	var m review.Message
+	err = r.store.Update(ctx, func(tx Tx) error {
+		th, c, err := loadThread(tx, in.Thread)
+		if err != nil {
+			return err
+		}
+		if want != "" && th.ChangeID != want {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		cms, err := tx.Comments(th.ID)
+		if err != nil {
+			return err
+		}
+		side, err := sideOf(tx, c, th)
+		if err != nil {
+			return err
+		}
+		if !by.IsUser() && !draftReachable(th, c, cms, side.Talk, by) {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		if c.State == review.StateClosed {
+			return review.ErrChangeClosed
+		}
+		now := r.now()
+		if th.IsTalkThread(c) {
+			if err := checkLocal(tx, c); err != nil {
+				return err
+			}
+			if by.IsUser() {
+				if err := r.handDrafts(tx, &th, c, cms, in.Show, now); err != nil {
+					return err
+				}
+			}
+		} else if by.IsUser() && !draftReachable(th, c, cms, side.Talk, anyAgent) {
+			if !in.Show {
+				return ErrThreadNotShown
+			}
+			if err := showThread(tx, th, cms, side.Viewer); err != nil {
+				return err
+			}
+			// Shown, it must reach the agents now: a thread with nothing to show (only
+			// outsiders' comments, a memo of another person's pull request) takes no word
+			// the agent could not read nor answer.
+			if cms, err = tx.Comments(th.ID); err != nil {
+				return err
+			}
+			if !draftReachable(th, c, cms, side.Talk, anyAgent) {
+				return ErrThreadNotReachable
+			}
+		}
+		if m, err = review.NewMessage(msgID, th.ChangeID, by, review.MessageSay, in.Body, now); err != nil {
+			return inputErr("body", err)
+		}
+		m.ThreadID = th.ID
+		if p := th.Current; p != nil && !th.Outdated {
+			m.Path, m.Line = p.Path, p.Line
+		}
+		return tx.InsertMessage(m)
+	})
+	if err != nil {
+		return review.Message{}, err
+	}
+	return m, nil
+}
+
+// handDrafts makes ready local thread th (of change c, with its comments cms) for a word of
+// the user's: its drafts of the user's are handed to the agent in the change's round now when
+// show says so (ErrThreadHasDrafts when there are some and it does not), and it is opened
+// again when it was resolved or addressed (the user did not take it as settled).
+func (r *Review) handDrafts(tx Tx, th *review.Thread, c review.Change, cms []review.Comment, show bool, now time.Time) error {
+	var drafts []review.Comment
+	for _, cm := range cms {
+		if cm.State == review.Draft && cm.Author.IsUser() {
+			drafts = append(drafts, cm)
+		}
+	}
+	if len(drafts) > 0 && !show {
+		return ErrThreadHasDrafts
+	}
+	for _, cm := range drafts {
+		cm.Send(c.Round, now)
+		if err := tx.UpdateComment(cm); err != nil {
+			return err
+		}
+	}
+	if th.ReopenForUserReply(now) {
+		return tx.UpdateThread(*th)
+	}
+	return nil
+}
+
+// showThread shows GitHub thread th's comments (cms) to the agent, as a request does
+// (review.HandedComments, of viewer: the pull request's viewer), and takes its mark of not
+// handing it off (design-thread.md 2.3). Another thread has nothing to show.
+func showThread(tx Tx, th review.Thread, cms []review.Comment, viewer string) error {
+	if !th.IsGitHub() {
+		return nil
+	}
+	if th.Hold == review.HoldHold {
+		th.Hold = review.HoldAuto
+		if err := tx.SetThreadChoices(th); err != nil {
+			return err
+		}
+	}
+	return tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, viewer))
 }
 
 // ReadConversation moves where the user has read the change's conversation to upTo (the
@@ -444,7 +620,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 		if rp == nil {
 			continue
 		}
-		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], viewer) {
+		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
 			out.Hidden++
 			continue
 		}
