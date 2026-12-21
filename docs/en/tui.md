@@ -226,6 +226,14 @@ Fetch a PR someone else opened and review it locally (the design is in `openspec
 - `ctrl+f`/`ctrl+b` move a screen down / up, and `ctrl+d`/`ctrl+u` half a screen. On the overview, a thread and the agent's tab's conversation they scroll; on the list, the file list, the history list (`gh`), the cross-repository screen and the screen to register repositories, they move the cursor by the number of rows shown and stop at the ends. On the comments' tab they move to the thread half a screen (a screen for `ctrl+f`/`ctrl+b`) away by the height of the lines drawn (one thread at a time over threads with long comments, several over short ones). They do nothing inside an input (a comment, a filter and so on).
 - Every list marks the item under the cursor with a bar `▌` on the left and a grey ground. The lists with details to an item (the list of changes, the dashboard, the repositories, the comments' tab's threads, the file list, the screen to send, the agent's proposals, the worktrees, registering from GitHub, the candidates under a folder, the screens to pick a pull request, the Web approval keys) draw an item on 2 lines: its title or name, then dim its details. On a terminal too low (room for fewer than 4 items of 2 lines) an item takes 1 line. The file tree, the openspec tree, the history and the dashboard's "4 approvals" keep 1 line an item.
 
+### The keys' line at the foot
+
+- The last line of the screen shows the keys used most where you are (a line of the diff, a range, a thread's frame, the file tree, a row of a list, …) and in the state you are in: one line, at most six. The last one is `? all keys`: `?` opens the key list.
+- A key that would do nothing or only be refused is not shown (`R` with no last review, `a` with no proposal, …). Neither are the moves that mean the same everywhere (`j`/`k`, `gg`/`G`, `ctrl+d`/`ctrl+u`, `1`-`5`, `H`/`L`, …), `q` to go back, `ctrl+r`, `y`/`Y` and `A`. All of them are in the key list (`?`).
+- When the width is short, the items left of `? all keys` are dropped one by one from the right (`? all keys` stays to the last).
+- The key list (`?`) shows the section "This screen" first, then "Anywhere" and "Vim keys". The keys the line leaves out are all in "This screen".
+- Where `?` is typed as a letter (an entry, the filter being typed, the `@` screen, the references, a name being typed on the screen to approve, …), `? all keys` is not shown and the keys that work there fit in six.
+
 ## Moving
 
 On the repository's screens (the list, the overview, the comments' tab, a thread, the diff, the preview), the places you moved to are remembered. The design is chapter 3 of design.md in `openspec/changes/archive/2026-12-17-tui-redesign/`.

@@ -9,6 +9,9 @@ var (
 	// The English lines of the key list are not wider than the Japanese ones (width_test.go).
 	tHelpSecVim    = i18n.New("── vim の動き", "── Vim keys")
 	tHelpSecScreen = i18n.New("── この画面 (キーと印)", "── This screen")
+	// tHelpHintNote heads the list: the keys' line at the foot shows only some (key-hints).
+	tHelpHintNote = i18n.New(" 下の行には今の場所でよく使うキーだけを出します。ほかはこの一覧にあります",
+		" The line at the foot shows the keys used most here; all are in this list")
 
 	tHelpAnywhere = i18n.New(" ? キーの一覧  esc 閉じる・上の階層へ  q 戻る (一覧では終わる)  ctrl+r 読み直す  ctrl+c 終わる",
 		" ? the key list  esc close / go up  q back (quits on the list)  ctrl+r read again  ctrl+c quit")
@@ -39,19 +42,19 @@ var (
 		" j/k one  home/G first / last  ctrl+d/ctrl+u half a screen  ctrl+f/ctrl+b a screen")
 )
 
-// helpSections lays the key list out: a heading, then its lines, for each part not empty.
+// helpSections lays the key list out: the note on the keys' line, then a heading and its
+// lines for each part not empty, the screen's first (openspec key-hints design.md 3 章):
+// the keys the line leaves out are there.
 func helpSections(l i18n.Lang, anywhere, vim, screen []string) []string {
-	var out []string
+	out := []string{tHelpHintNote.In(l)}
 	for _, s := range []struct {
 		head  i18n.Text
 		lines []string
-	}{{tHelpSecAnywhere, anywhere}, {tHelpSecVim, vim}, {tHelpSecScreen, screen}} {
+	}{{tHelpSecScreen, screen}, {tHelpSecAnywhere, anywhere}, {tHelpSecVim, vim}} {
 		if len(s.lines) == 0 {
 			continue
 		}
-		if len(out) > 0 {
-			out = append(out, "")
-		}
+		out = append(out, "")
 		out = append(out, s.head.In(l))
 		out = append(out, s.lines...)
 	}

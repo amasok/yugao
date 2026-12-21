@@ -321,7 +321,7 @@ func TestDiffViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go (1/3)") || !strings.Contains(got, "範囲: [全体]") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); !strings.Contains(got, "V 範囲") || !strings.HasSuffix(got, "q 戻る") {
+	if got := sv.keys(m); got != "}/{ スレッド  n/N ファイル" { // (on the hunk's heading: design-screens.md 1.1)
 		t.Errorf("keys = %q", got)
 	}
 	ls := sv.lines(m, 80, 3)
@@ -399,7 +399,7 @@ func TestFilesViewLines(t *testing.T) {
 	if got := v.title(m); got != "ファイル (3)" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "j/k 動く  enter そのファイルへ  q 戻る" {
+	if got := v.keys(m); got != "enter そのファイルへ" {
 		t.Errorf("keys = %q", got)
 	}
 	// Room for 4 files of 2 lines: a file's path, then its counts (#206).
@@ -521,7 +521,7 @@ func TestThreadsViewOnModel(t *testing.T) {
 	if !onTop[*commentsTab](m) || v == nil || v.cur != 0 {
 		t.Fatalf("t: %v", m.stack)
 	}
-	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "c 全体のコメント") {
+	if out := screenOf(m); !strings.Contains(out, "feat/x → main  スレッド (2)") || !strings.Contains(out, "enter 開く  r 返事  X 解決  d 差分へ  f 絞る  ? すべて") {
 		t.Fatalf("screen:\n%s", out)
 	}
 	m.help = true

@@ -61,31 +61,31 @@ func (o *overviewView) clampSel(n int) {
 }
 
 func (m *Model) overviewKeys() string {
+	// A and q are not on the keys' line (openspec key-hints K3): they are in ?.
+	keys := m.overviewKeysBody()
 	if m.ov == nil {
-		return m.overviewKeysBody() + "  " + tKeyBack.In(m.lang)
+		return keys
 	}
-	keys := m.askThenBack(m.overviewKeysBody())
 	if askable(m.lang, m.ov) == "" && m.opt.Review != nil {
 		keys += "  " + tAskKey.In(m.lang)
 	}
 	return keys
 }
 
-// overviewKeysBody are the overview's keys without A and q (overviewKeys puts them at the
-// end).
+// overviewKeysBody are the overview's keys, without @ (overviewKeys puts it at the end).
 func (m *Model) overviewKeysBody() string {
 	l := m.lang
 	ov := m.ov
 	k := func(t i18n.Text) string { return "  " + t.In(l) }
 	retry := func(t i18n.Text) string { return k(t) + k(tKeyRetry) + k(tKeyDiscard) }
 	if ov != nil && ov.State == "published" {
-		s := tOvKeysPublished.In(l)
+		// The state's own key first: the keys' line keeps the first six (key-hints K2).
+		s := ""
 		switch {
 		case m.prClosed():
 		case ov.Turn == "agent":
 			s += k(tKeyTakeBack)
 		default:
-			s += k(tKeyHandShort)
 			if m.opt.Publish != nil {
 				switch {
 				case m.stuck() && m.merging():
@@ -98,7 +98,9 @@ func (m *Model) overviewKeysBody() string {
 					s += k(tOvKeysSend)
 				}
 			}
+			s += k(tKeyHandShort)
 		}
+		s += k(tOvKeysPublished)
 		if m.paste[ov.ID] != "" {
 			s += k(tKeyCopyPaste)
 		}
@@ -138,10 +140,8 @@ func (m *Model) overviewKeysBody() string {
 	if ov.Turn == "agent" {
 		return tKeyDiffComments.In(l) + k(tKeyWholeComment) + k(tKeyTakeBack) + link + tail
 	}
-	s := tKeyDiffComments.In(l) + k(tKeyWholeComment) + k(tKeyHand) + link
-	if ov.Drafts > 0 {
-		s += tOvKeysDrafts.F(l, ov.Drafts)
-	}
+	// The state's own key first: the keys' line keeps the first six (key-hints K2).
+	s := ""
 	if m.opt.Publish != nil {
 		switch {
 		case m.stuck():
@@ -149,6 +149,10 @@ func (m *Model) overviewKeysBody() string {
 		case len(ov.Outbox) == 0 || !m.unfinishedOutbox():
 			s += k(tKeyPublish)
 		}
+	}
+	s += k(tKeyDiffComments) + k(tKeyWholeComment) + k(tKeyHand) + link
+	if ov.Drafts > 0 {
+		s += tOvKeysDrafts.F(l, ov.Drafts)
 	}
 	return s + tail
 }

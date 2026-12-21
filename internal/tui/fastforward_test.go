@@ -75,8 +75,9 @@ func (f *pubFixture) ffOptions(t *testing.T) Options {
 
 // publishedOnFakes is fakeFixture's change with its pull request made (P, y:
 // TestPublishFlow on wire), its overview open: the hub and the change.
-// "F 早送り" is in the overview's keys only once the change is read back as published (F
-// before that finds the change still open and only says so: #43 item 15).
+// "S 返信を送る" is in the overview's keys only once the change is read back as published (F
+// before that finds the change still open and only says so: #43 item 15). (F itself is
+// in ?: the keys' line keeps six, openspec key-hints.)
 func publishedOnFakes(t *testing.T) (*run, *fakeHub, string) {
 	t.Helper()
 	q, c := fakeFixture()
@@ -86,7 +87,7 @@ func publishedOnFakes(t *testing.T) (*run, *fakeHub, string) {
 	r.key("enter")
 	r.waitFor("P PR を出す")
 	h.publish(c.ov.ID)
-	r.waitFor("F 早送り")
+	r.waitFor("S 返信を送る")
 	return r, h, c.ov.ID
 }
 
@@ -129,5 +130,5 @@ func TestFastForwardGuideOnScreen(t *testing.T) {
 		t.Errorf("feat/x moved to %s", got)
 	}
 	r.key("esc")
-	r.waitFor("F 早送り")
+	r.waitFor("S 返信を送る")
 }

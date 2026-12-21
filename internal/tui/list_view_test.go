@@ -139,7 +139,7 @@ func TestOverviewViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "feat/x → main (octo/hello)") || !strings.Contains(got, "番: あなた") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); !strings.HasPrefix(got, "d 差分") || !strings.HasSuffix(got, "q 戻る") {
+	if got := sv.keys(m); !strings.Contains(got, "d 差分") || strings.Contains(got, "q 戻る") {
 		t.Errorf("keys = %q", got)
 	}
 	if ls := sv.lines(m, 100, 10); len(ls) == 0 || !strings.Contains(ls[0], "直す") {

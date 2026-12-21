@@ -560,7 +560,13 @@ func (p *previewView) cursorRows() (lo, hi int) {
 	return lo, hi
 }
 
-func (*previewView) keys(m *Model) string { return tPrevKeys.In(m.lang) }
+// keys: design-screens.md 1.3 (C is in ?).
+func (*previewView) keys(m *Model) string {
+	if !m.canLineComment() {
+		return hintJoin(m.lang, tKeyThreads, tKeyThread, tKeyPrevBack, tKeyRaw)
+	}
+	return hintJoin(m.lang, tKeyComment, tKeyThreads, tKeyThread, tKeyPrevBack, tKeyRaw)
+}
 
 func (*previewView) help(m *Model) []string { return helpOf(m, tPreviewHelp) }
 

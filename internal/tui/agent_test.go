@@ -189,7 +189,7 @@ func TestDiffConversationPane(t *testing.T) {
 	if !m.convPane {
 		t.Fatal("A did not show the pane")
 	}
-	if got := m.top().keys(m); !strings.Contains(got, tConvPaneKeys.In(m.lang)) {
+	if got := m.top().keys(m); !strings.HasPrefix(got, hintJoin(m.lang, tKeyOnLine, tKeyAccept, tKeyEditIt, tKeyDropProposal)) {
 		t.Errorf("keys: %q", got)
 	}
 	m.dview.build(m)

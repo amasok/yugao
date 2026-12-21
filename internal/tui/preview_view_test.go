@@ -32,7 +32,7 @@ func TestPreviewViewLines(t *testing.T) {
 	if !mv.showsMD(m) {
 		t.Error("the preview draws Markdown")
 	}
-	if got := sv.keys(m); !strings.HasPrefix(got, "j/k ブロック") || !strings.HasSuffix(got, "q 戻る") {
+	if got := sv.keys(m); got != "c コメント  }/{ スレッド  enter スレッド  p 差分に戻る  m 整形/生" { // (design-screens.md 1.3)
 		t.Errorf("keys = %q", got)
 	}
 	help := strings.Join(helpLines(m, &none, "A 相談"), "\n")

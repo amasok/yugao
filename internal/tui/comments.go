@@ -241,11 +241,53 @@ func (*commentsTab) title(m *Model) string {
 	return oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + tComTitle.F(m.lang, len(m.ov.Threads))
 }
 
-func (*commentsTab) keys(m *Model) string {
-	if m.width < navWide {
-		return tComKeysShort.In(m.lang)
+// keys: design-screens.md 1.5, by the thread selected.
+func (c *commentsTab) keys(m *Model) string {
+	filter := tKeyFilter
+	if c.filter != "" {
+		filter = tKeyUnfilter
 	}
-	return tComKeys.In(m.lang)
+	// The thread kept selected, found without ordering them all again (a change may have
+	// thousands, and the line is made for each frame).
+	sel := m.findThread(c.sel)
+	if sel == nil || (c.filter != "" && !hasMark(*sel, c.filter)) {
+		sel = c.selected(m)
+	}
+	if sel == nil {
+		if c.filter != "" {
+			return hintJoin(m.lang, tKeyUnfilter, tKeyWholeCmt)
+		}
+		return hintJoin(m.lang, tKeyWholeCmt)
+	}
+	th := *sel
+	items := []i18n.Text{tKeyOpenThread}
+	if canReply(th) {
+		items = append(items, tKeyReplyIt)
+	}
+	if canResolve(th) {
+		items = append(items, tKeyResolveIt)
+	}
+	if th.Anchor != nil {
+		items = append(items, tKeyToDiff)
+	}
+	return hintJoin(m.lang, append(items, filter)...)
+}
+
+// canReply reports whether r writes a reply on th (replyTo): a GitHub thread that takes
+// one, or a local thread that is not drafts only.
+func canReply(th readmodel.Thread) bool {
+	if th.GitHub != nil {
+		return th.GitHub.CanReply
+	}
+	return !onlyDrafts(th)
+}
+
+// canResolve reports whether X resolves th or takes it back (resolveThread).
+func canResolve(th readmodel.Thread) bool {
+	if g := th.GitHub; g != nil {
+		return g.Subject != string(review.SubjectConversation) && (g.ResolveChosen || (g.Mine && g.CanResolve))
+	}
+	return !onlyDrafts(th)
 }
 
 func (*commentsTab) help(m *Model) []string { return helpOf(m, tComHelp) }

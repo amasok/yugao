@@ -30,19 +30,19 @@ func englishScreen(t *testing.T, name, s string, w int, footer bool) {
 		}
 	}
 	if footer {
-		// The keys end with the key that goes back or quits (or cancels on a confirmation):
-		// it shows whole at the end, not cut away.
+		// The keys' one line (openspec key-hints) ends with "? all keys" where ? opens the
+		// key list, or with the key that cancels or goes back where it does not: it shows
+		// whole at the end, not cut away.
 		last := strings.TrimRight(lines[len(lines)-1], " ")
 		if strings.HasSuffix(last, "…") || strings.HasSuffix(last, "...") {
 			t.Errorf("%s: the keys are cut: %q", name, last)
 		}
-		tail := strings.Join(lines[max(len(lines)-3, 0):], "\n")
 		found := false
-		for _, k := range []string{"q back", "q quit", "esc cancel", "n cancel", "esc close", "esc clear the filter"} {
-			found = found || strings.Contains(tail, k)
+		for _, k := range []string{"? all keys", "q back", "q quit", "esc cancel", "n cancel", "esc close", "esc clear the filter"} {
+			found = found || strings.Contains(last, k)
 		}
 		if !found {
-			t.Errorf("%s: no key to go back at the end:\n%s", name, tail)
+			t.Errorf("%s: no ? all keys nor a key to go back at the end:\n%s", name, last)
 		}
 	}
 }

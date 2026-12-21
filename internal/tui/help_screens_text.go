@@ -22,6 +22,7 @@ var (
 		"            f ファイル一覧 (木が出ていないとき)  t ファイルの木 (幅 100 未満)  p Markdown のプレビュー (.md のとき)\n"+
 		"            z カーソルのスレッド (差分の行ではその行のスレッド) を畳む / 開く  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
 		"            R 範囲 (全体 / 前回から)  F スレッドの修正コミットの差分 (esc で戻る)\n"+
+		"            i 今の行について書く  a・e・x 会話の欄の提案を受け入れる・直す・捨てる  H・esc 送る前の確認に戻る (そこから来たとき)\n"+
 		"            スレッド: 行の下に枠で出す (枠の色は書き手。太い枠は受け入れ待ちの案)  ▾ 開いている  ▸ 畳んでいる  ▍ 範囲の行\n"+
 		"            解決・古くなった (ファイルの最後) スレッドは初め畳む  ⋯ 差分の外の行のスレッド",
 		" Diff       V range  c comment  C whole comment  enter thread / open folded file  esc drop range\n"+
@@ -29,6 +30,7 @@ var (
 			"            f file list (with no tree shown)  t file tree (narrower than 100)  p Markdown preview (on .md)\n"+
 			"            z fold/open the thread at the cursor (on a diff line: its thread)  Z fold/open all (folds if any is open)\n"+
 			"            R range (all / since last)  F a thread's fix diff (esc back)\n"+
+			"            i write on this line  a, e, x accept, edit, drop the pane's proposal  H, esc back to sending (from there)\n"+
 			"            Threads: framed under their line (writer's color; heavy: proposal waiting)  ▾ open  ▸ folded  ▍ range\n"+
 			"            resolved/outdated (at file end) start folded  ⋯ thread outside the diff")
 

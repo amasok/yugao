@@ -676,37 +676,105 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (d *diffView) keys(m *Model) string {
-	if d.treeFocus {
-		return tTreeKeys.In(m.lang)
-	}
-	keys := m.diffKeysBody()
-	if m.convPane {
-		keys = tConvPaneKeys.In(m.lang) + "  " + keys
-	}
-	return m.askThenBack(keys)
-}
+func (d *diffView) keys(m *Model) string { return hintJoin(m.lang, d.hintItems(m)...) }
 
 func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
-// diffKeysBody are the diff's keys without A and q (askThenBack puts them at the end).
-func (m *Model) diffKeysBody() string {
-	// f goes to the file tree when it is beside the diff, to the full list when not (#205).
-	files := tFilesKeyHint.In(m.lang)
-	if m.dview.treeW > 0 {
-		files = tTreeKeyHint.In(m.lang)
+// hintItems are the keys' line of the diff by where the cursor is and the state (openspec
+// key-hints design-screens.md 1.1〜1.4), the most used first.
+func (d *diffView) hintItems(m *Model) []i18n.Text {
+	switch {
+	case d.treeFocus:
+		return []i18n.Text{tKeyToFile, tKeyTreeBack}
+	case d.rng.mode == app.RangeThread:
+		return []i18n.Text{tKeyFixBack, tKeyFiles}
+	case d.anchor >= 0:
+		return []i18n.Text{tKeyWiden, tKeyRangeComment, tKeyCancel}
+	case d.fromSend != nil:
+		return []i18n.Text{tKeySendComments, tKeyThread, tKeySendBack}
 	}
-	if m.dview.rng.mode == app.RangeThread {
-		return tDiffKeysFix.F(m.lang, files)
+	var r *row
+	if d.cursor >= 0 && d.cursor < len(d.rows) {
+		r = &d.rows[d.cursor]
 	}
-	keys := tDiffKeys.F(m.lang, files)
-	if m.dview.fromSend != nil {
-		keys = tDiffKeysSend.In(m.lang)
+	if r != nil && r.inThread() {
+		if th := m.findThread(r.thread); th != nil {
+			if !d.threadOpen(m, *th) {
+				return []i18n.Text{tKeyUnfold, tKeyReadAll, tKeyThreads}
+			}
+			out := []i18n.Text{tKeyReadAll, tKeyFold, tKeyThreads}
+			if m.fixKey(*th) != "" {
+				out = append(out, tKeyFixCommits)
+			}
+			return out
+		}
 	}
-	if f := m.diffFile(); f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" {
-		keys += "  " + tDiffKeyPreview.In(m.lang)
+	f := m.diffFile()
+	line := r != nil && r.kind == rowLine
+	// R: since the last review and back; none when there is no last review (it is refused).
+	var rk []i18n.Text
+	switch {
+	case d.rng.mode == app.RangeSinceReview:
+		rk = []i18n.Text{tKeyWholeRange}
+	case m.ov != nil && m.ov.ReviewedOID != "":
+		rk = []i18n.Text{tKeySince}
 	}
-	return keys
+	comment := line && m.canLineComment()
+	// p works on any row of a Markdown file: it takes n/N's place.
+	files := tKeyFiles
+	if f != nil && !m.inRange() && isMarkdown(f.Path) && f.Status != "deleted" && !f.PathAltered {
+		files = tDiffKeyPreview
+	}
+	if m.convPane {
+		out := []i18n.Text{tKeyOnLine}
+		if _, ok := m.paneProposal(); ok {
+			out = append(out, tKeyAccept, tKeyEditIt, tKeyDropProposal)
+			if comment {
+				out = append(out, tKeyComment)
+			}
+			return out
+		}
+		if comment {
+			out = append(out, tKeyComment, tKeyRange)
+		}
+		return append(out, tKeyThreads, tKeyFiles)
+	}
+	switch {
+	case r != nil && r.kind == rowLarge:
+		return []i18n.Text{tKeyOpenLarge, files}
+	case f != nil && f.Binary:
+		return []i18n.Text{tKeyFiles}
+	case !line:
+		return append([]i18n.Text{tKeyThreads, files}, rk...)
+	}
+	var out []i18n.Text
+	if comment {
+		out = append(out, tKeyComment, tKeyRange)
+	}
+	out = append(out, tKeyThreads, files)
+	if len(rk) == 0 && m.ov != nil && m.ov.State == "open" {
+		// No last review: R is refused, so the comment on the whole takes its place.
+		return append(out, tKeyWholeComment)
+	}
+	return append(out, rk...)
+}
+
+// canLineComment reports whether c may put a comment on a line of the open change (the
+// way c goes, key): an open change, or one's own published pull request's local memo.
+func (m *Model) canLineComment() bool {
+	if m.ov == nil {
+		return false
+	}
+	return m.ov.State == "open" || (!isTheirs(m.ov.BoardItem) && m.ov.State == "published")
+}
+
+// hintJoin is items in l as a keys' line (two spaces between).
+func hintJoin(l i18n.Lang, items ...i18n.Text) string {
+	parts := make([]string, 0, len(items))
+	for _, t := range items {
+		parts = append(parts, t.In(l))
+	}
+	return strings.Join(parts, "  ")
 }
 
 // title is the change's branches and the range, with the file and its number when there
@@ -1261,7 +1329,7 @@ func (*filesView) title(m *Model) string {
 	return tTreeTitle.F(m.lang, len(sd.Files))
 }
 
-func (*filesView) keys(m *Model) string { return tFilesKeys.In(m.lang) }
+func (*filesView) keys(m *Model) string { return tKeyToFile.In(m.lang) }
 
 func (*filesView) help(m *Model) []string { return helpOf(m, tFilesHelp) }
 

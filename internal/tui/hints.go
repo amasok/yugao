@@ -1,0 +1,76 @@
+package tui
+
+import (
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// The keys' line at the foot of a screen (openspec key-hints, design.md 1・2 章): one line
+// of at most six items, the place's most used keys first and "? all keys" last; the rest
+// are in the key list (?).
+
+// tKeysAll is the last item where ? opens the key list (K7).
+var tKeysAll = i18n.New("? すべて", "? all keys")
+
+// hintMax is how many items the line has at most, "? all keys" counted (K1).
+const hintMax = 6
+
+// hintItems are keys split into their items (two spaces between), the empty ones dropped
+// and each trimmed.
+func hintItems(keys string) []string {
+	var out []string
+	for _, p := range strings.Split(keys, "  ") {
+		if p = strings.TrimSpace(p); p != "" {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// fitKeys is keys as the one line of the foot (not indented, not styled): at most six
+// items, "? all keys" the last when all, and items dropped from the right (before it)
+// until the line is no wider than w (20 at least) less 2 cells. When "? all keys" alone
+// does not fit, it is cut (design.md 2 章).
+func fitKeys(keys string, w int, all bool, l i18n.Lang) string {
+	items := hintItems(keys)
+	n := hintMax
+	if all {
+		n--
+	}
+	if len(items) > n {
+		items = items[:n]
+	}
+	room := max(w, 20) - 2
+	tail := ""
+	if all {
+		tail = tKeysAll.In(l)
+	}
+	join := func(items []string) string {
+		s := strings.Join(items, "  ")
+		if tail != "" {
+			if s != "" {
+				s += "  "
+			}
+			s += tail
+		}
+		return s
+	}
+	for len(items) > 0 && cellWidth(join(items)) > room {
+		items = items[:len(items)-1]
+	}
+	return cut(join(items), room)
+}
+
+// hintKeys are the keys of a keys' line (the first word of each item), its styles
+// dropped.
+func hintKeys(line string) []string {
+	var out []string
+	for _, it := range hintItems(ansi.Strip(line)) {
+		k, _, _ := strings.Cut(it, " ")
+		out = append(out, k)
+	}
+	return out
+}
