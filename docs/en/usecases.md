@@ -135,7 +135,7 @@ The screen is in [The conversation with the agent](tui.md#the-conversation-with-
 |---|---|
 | TUI | `yugao` in a folder that is not a repository (`github.com/<org>` and so on): the changes in the repositories you registered and the PRs you were asked to review, in one list. `enter` on a row goes into that repository, `esc` comes back |
 | CLI | `yugao status` (`--json`). In a folder that is not a repository, it shows the state of the changes and of what is being sent in the registered repositories. It writes nothing and asks GitHub nothing |
-| MCP | `get_status`: the server's repository only (so that the agent is not given other repositories' information) |
+| MCP | `get_status`: the server's repository only (so that the agent is not given other repositories' information). It is in the group watch, not listed by default: start `yugao mcp --tools default,watch` ([Groups of tools](mcp.md#groups-of-tools---tools)) |
 
 `yugao status` is meant to be read from a shell prompt or a dashboard ([status](cli.md#status-read-only)). Registering repositories is described in [Cross-repository screen](tui.md#cross-repository-screen).
 
@@ -146,7 +146,7 @@ The screen is in [The conversation with the agent](tui.md#the-conversation-with-
 | Entry point | What to do |
 |---|---|
 | CLI | `yugao events --follow --jsonl`. Prints the stores' events, one JSON object a line, as they happen (read-only, [events](cli.md#events-read-only)) |
-| MCP | `list_events`. Reads on from the `cursor` returned; `wait_sec` waits until one comes. With `reviews: true`, GitHub's news too (the hub example below) |
+| MCP | `list_events`. Reads on from the `cursor` returned; `wait_sec` waits until one comes. With `reviews: true`, GitHub's news too (the hub example below). It is in the group watch, not listed by default: start `yugao mcp --tools default,watch` ([Groups of tools](mcp.md#groups-of-tools---tools)) |
 | TUI | There is no screen of events. The same shows on the dashboard's approvals and the agent tab |
 
 An example that tails the events' file and hands requests to an agent. **Do not put the events' file inside a repository** (`git add -A` would take it).
@@ -169,7 +169,7 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
 - To stop and start again, pass the `cursor` of the file's last line to `--since`: it goes on from there (nothing is lost).
 - When a `kind: "gap"` line comes, older events are gone: read `yugao status --json` again.
 
-An example of an MCP hub (an agent that watches over the agents) watching GitHub's news too (pull requests you were asked to review, and so on). With `reviews: true`, `list_events` returns what is new on GitHub since the earlier `cursor` before the stores' events ([mcp.md](mcp.md)).
+An example of an MCP hub (an agent that watches over the agents) watching GitHub's news too (pull requests you were asked to review, and so on). With `reviews: true`, `list_events` returns what is new on GitHub since the earlier `cursor` before the stores' events ([mcp.md](mcp.md)). Start the hub's `yugao mcp` with `--tools default,watch` (`list_events` and `get_status` are in the group watch, not listed by default).
 
 1. First call `list_events` with `{"reviews": true}`. There is no earlier list of GitHub's, so one line `{"kind": "gap", "github": true, "retry_after_sec": 60}` comes. Keep the result's `cursor`, and after 60 seconds read the list of now with `get_status` and `{"reviews": true}`.
 2. Every 4 to 5 minutes, pass the kept `cursor` as `since`: `{"reviews": true, "since": "<cursor>", "wait_sec": 0}`. GitHub's lines such as `review_requested` and the stores' lines come; keep the result's `cursor` (GitHub's lines have no `cursor` of their own).

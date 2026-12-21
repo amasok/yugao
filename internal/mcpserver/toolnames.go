@@ -36,6 +36,12 @@ func names() []string {
 	return append(ToolNamesFor(true), PromptNames...)
 }
 
+// allNames are names and the retired tools' (openspec/changes/mcp-tool-groups design.md
+// 3.2): what a prefix may not collide with, and what Text puts the prefix on.
+func allNames() []string {
+	return append(names(), retiredNames()...)
+}
+
 // ParseToolPrefix is the prefix s: "" is none. It refuses s not of the form and s that
 // would make one name another's (P + a name is another name, such as draft_ + reply).
 func ParseToolPrefix(s string) (ToolPrefix, error) {
@@ -45,7 +51,7 @@ func ParseToolPrefix(s string) (ToolPrefix, error) {
 	if !toolPrefixForm.MatchString(s) {
 		return ToolPrefix{}, i18n.Errorf(tBadToolPrefix, termsafe.String(s))
 	}
-	all := names()
+	all := allNames()
 	for _, n := range all {
 		if slices.Contains(all, s+n) {
 			return ToolPrefix{}, i18n.Errorf(tToolPrefixCollides, s, s, n, s+n)
@@ -86,7 +92,7 @@ func (p ToolPrefix) Internal(name string) (string, bool) {
 
 // textNames are the names Text looks for, the longest first: one match per place, so a
 // name that is the end of a longer one (reply of draft_reply) is not taken from it.
-var textNames = longestFirst(names())
+var textNames = longestFirst(allNames())
 
 // longestFirst is names sorted by length, the longest first.
 func longestFirst(names []string) []string {
@@ -262,7 +268,8 @@ func (s *Server) publicPrompt(pr *mcp.Prompt) {
 // publicNames is the middleware of a server with a prefix: the lists show the public
 // names, and a call's or get's name is taken back to the inner name before anything
 // else sees it. A name without P, or whose inner name was not registered, is refused as
-// the SDK refuses an unknown one, quoting the name as it came. It reads the maps New made
+// the SDK refuses an unknown one, quoting the name as it came (a retired tool's goes on,
+// to be refused by refuseNotListed). It reads the maps New made
 // for this server (a later New makes others).
 func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 	prefix, tools, prompts, guides := s.ToolPrefix, s.publicTools, s.publicPrompts, s.guides
@@ -274,7 +281,11 @@ func (s *Server) publicNames(next mcp.MethodHandler) mcp.MethodHandler {
 				return nil, unknownName("unknown tool %q", "")
 			}
 			name, ok := prefix.Internal(r.Params.Name)
-			if _, known := tools[name]; !ok || !known {
+			_, known := tools[name]
+			// A retired tool's name goes on to refuseNotListed's guide (mcp-tool-groups
+			// design.md 3.2).
+			_, retired := retiredTools[name]
+			if !ok || !known && !retired {
 				return nil, unknownName("unknown tool %q", r.Params.Name)
 			}
 			p := *r.Params

@@ -6,6 +6,7 @@
 
 ```sh
 claude mcp add yugao -- yugao mcp     # example for Claude Code
+claude mcp add yugao -- yugao mcp --tools default,watch     # add get_status and list_events to the default tools (see "Groups of tools" below)
 claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # with a prefix before the tool names (see "Putting a prefix before the tool names" below)
 ```
 
@@ -48,11 +49,58 @@ The tool and field names are in English. The tools' descriptions, the instructio
 | `open_in_tui` | Notify | Tells the user's running `yugao tui` of a change or a PR of this repository as a place to open (chosen and answered as `yugao tui open --json` does; [tui.md](tui.md#giving-a-running-tui-a-place-to-open-yugao-tui-open)). It takes `target` (`<owner/name>:<change>` or `<owner/name>#<number>`, 300 bytes at most), `approval` (open the approval confirmation screen), `lane` (only the TUI of `yugao tui --lane`; pass it only when the user says so: the server's lane does not choose the TUI) and `to_pid` (the TUI of that pid, or whose parent is that pid); `lane` and `to_pid` do not go together. In place of `target`, `approvals: true` has it open section 4, the approvals, with its filter set to `lane:<lane>` by `approvals_lane` (else the server's lane, else the filter is not changed). Exactly one of `target` and `approvals`; `approvals_lane` goes with `approvals` only, and `approvals` not with `approval` or `repo` (section 4 chooses no repository; it only moves what is shown). The `name` of before is now `lane` (the answer's `name`, `chosen_by: "name"` and `name_mismatch` too). When the `owner/name` of `target` is not this repository (or `repo`'s), the answer is `{"delivered": false, "reason": "refused", "detail": "not_allowed"}`. The TUI does not go to a place from an agent: it only marks it on its bottom line, and goes there when the user presses `ctrl+o`. A TUI not reached is no error either: `delivered: false` with `reason` (`not_running`, `not_answering`, `refused`). When the TUI chosen was started in a repository outside the server's (this repository and `[mcp] repos`), the answer has no `scope`, `tui`, `chosen_by` or `candidates` (only `delivered`, `state`, `pid`, `lane` and why it was not reached). It writes no store and is not counted as a write. It cannot approve |
 | `list_repos` | Read | Only with `[mcp] repos`. The repositories the user allowed (`scope`: `owner/name`), to pass as the other tools' `repo`. `missing: true` is one not on this machine, `bare: true` one registered in bare form (with `repo`, the tools that run git need `head` (`start_review`), `change` or `thread`; see [Registrations in bare form](#registrations-in-bare-form)). No paths. Not counted as a write |
 
-There are 29 tools (30 with `[mcp] repos`, adding `list_repos`). Only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true` ask GitHub; the other tools only read and write the local store.
+There are 29 tools (30 with `[mcp] repos`, adding `list_repos`). By default, the tools of the groups core, review, approval, request and conversation are listed; `get_status` and `list_events` (group watch) and `get_openspec` (group openspec) are listed only when the settings add them (see "[Groups of tools (`--tools`)](#groups-of-tools---tools)" below). Only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true` ask GitHub; the other tools only read and write the local store.
 
 MCP has no tools to register, search, or fetch repositories, and works on other repositories only when the user allows them one by one in `[mcp] repos`, so that an MCP server running with the host's permissions does not hand information about other repositories or expand what your token reads (allowing, registering and fetching are done by the user). Running the CLI's `yugao status` inside a sandbox reads whatever files the sandbox can see. Hiding other repositories from agents is the sandbox's job (which folders and settings it exposes).
 
 `change` accepts, besides a change id, a branch name (`feat/x`) and `pr:<number>` (the open change for someone else's PR). If omitted, it is the current branch's change (an open one, or one with an opened PR).
+
+## Groups of tools (`--tools`)
+
+The tools are in groups. To keep the client's list of tools (and the descriptions read with it every time) short, only the groups used most are listed by default.
+
+| Group | Default | Tools |
+|---|---|---|
+| `core` | listed | `start_review`, `get_review`, `get_diff`, `list_threads`, `add_comment`, `reply`, `mark_addressed`, `request_review`, `wait_for_review`, `update_description`, `sync_reviews`, `set_change_refs`, `list_repos` |
+| `review` | listed | `propose_review`, `propose_reviewers`, `list_drafts`, `draft_reply` |
+| `approval` | listed | `list_approvals`, `get_approval`, `group_approvals`, `open_in_tui`, `open_approval_page` |
+| `request` | listed | `wait_for_request`, `take_request`, `finish_request` |
+| `conversation` | listed | `post_message`, `list_messages` |
+| `watch` | not listed | `list_events`, `get_status` |
+| `openspec` | not listed | `get_openspec` |
+
+Choose the groups with `yugao mcp`'s flag `--tools`, or with `[mcp] tools` in the settings file.
+
+```sh
+yugao mcp --tools default,watch        # add watch to the default (examples of a hub and watching are in usecases.md)
+yugao mcp --tools default,get_status   # add only get_status to the default
+yugao mcp --tools core,review          # groups separated by commas (the flag may be repeated)
+yugao mcp --tools all                  # every tool
+```
+
+```toml
+[mcp]
+tools = ["default", "openspec"]
+```
+
+- A value is a group's name, a tool's name (without `--tool-prefix`), `all` (every tool) or `default` (the default groups; it follows when the default changes). What is listed is the tools of the groups written together with the tools written. Spaces around a name are dropped; capitals are not made lowercase.
+- With `--tools`, only it is used and `[mcp] tools` is not read (they are not added together). With neither, the default groups are listed.
+- A name not known, a tool's name with the prefix, an empty value (`--tools ""`, `tools = []`) and 33 names or more make `yugao mcp` stop without starting and say why (exit code 1).
+- Without `--tools`, when `config.toml` cannot be read (a wrong type such as `tools = "all"` too), the server starts with the default groups and writes one line to standard error saying why.
+- When the groups are not the default's, one line on standard error says the groups and the number of tools listed, such as `yugao mcp: tools: core, watch (14)` (it stays in the client's log).
+- The groups are decided once, when the server starts. Restart the server after changing them.
+- `list_repos`, with `[mcp] repos`, is listed whatever groups are chosen. The prompt `ask_review` is in no group and always listed.
+- The instructions have only the paragraphs of the groups listed.
+
+Calling a tool not listed by its name does nothing and is refused with a tool error (`isError: true`). The text names the tool's group and asks the agent to have the user add that group to `--tools` (or `[mcp] tools`) and restart (not to change the settings itself).
+
+```
+get_status is not on this server: its group "watch" is not enabled. Nothing was done. If the user needs it, ask the user to add "watch" to yugao mcp --tools (or [mcp] tools in config.toml; for example --tools default,watch) and restart the server; do not change the settings yourself.
+```
+
+The groups only make the list short; they are no guard. What the tools not listed read can still be read from the CLI (`yugao status`, `yugao events` and so on). So, unlike `[mcp] repos`, `tools` is not refused when others can write `config.toml`. Stop the tools you do not want agents to use with the client's permission settings (deny).
+
+Earlier versions listed all 29 tools. From this version, `get_status`, `list_events` and `get_openspec` are not listed by default. If you used them, add `--tools default,watch,openspec` (or `[mcp] tools = ["default", "watch", "openspec"]`).
 
 ## Other repositories (`[mcp] repos`)
 
@@ -224,6 +272,7 @@ Shows the tools' and prompts' names with a prefix before them (`yugao_start_revi
 - **Form**: only `a-z`, `0-9` and `_`, 1 to 16 characters. A form that starts with a lowercase letter and ends with `_` (such as `yugao_`) is recommended. Empty (`--tool-prefix ""`) is the same as not setting it. It cannot be set in the settings file or an environment variable.
 - **Refused values**: a value not in the form, and a value that would make another tool's name (`draft_`: `draft_` + `reply` is `draft_reply`), are refused with exit code 1 before the repository or the store is opened.
 - **Name length**: the longest name is `open_approval_page`, 18 characters (`open_in_tui` is 11); with the prefix it is at most 34. It fits in Claude Code's 64 characters for `mcp__<server>__<tool>` when the server name is at most 23 characters.
+- **`--tools` takes the names without the prefix** ([Groups of tools](#groups-of-tools---tools)). A prefixed name (`yugao_get_openspec`) is refused and the server does not start. Calling a tool not listed by its prefixed name is a tool error naming its group (with the prefixed name in the text). Listing fewer groups does not change which prefixes are refused.
 - **Only the prefixed names can be called.** Calling a name without the prefix (`start_review`) is refused with `unknown tool "start_review"` (`unknown prompt` for a prompt). In sbx, the gateway may refuse it first.
 - **The guiding text uses the prefixed names too.** Tool names in the tools' and arguments' descriptions, the instructions, the fixed parts of `ask_review`'s text, the tools' errors and the guide fields of results such as `next_action` are written with the prefix. A name with `_` is replaced where it is exactly a word, and `reply` only where it is in backquotes (`` `reply` ``). `yugao <command>`, a name right next to a quote or a path's separator (such as `/`), and text inside 「」 are not replaced (a word inside a quoted text with spaces can be). Values from the agent or GitHub (the question, `repo`, comment bodies, commit messages, `propose_review`'s reason) are not replaced. However, when an outside value embedded in one of yugao's fixed texts (an error or a guide field) contains, bare and not right next to a quote or a path's separator, a word that is exactly a tool name with `_`, that word is replaced too.
 - **What does not change**: the author (`agent:mcp:<client name>`), the write count and the number of concurrent calls, the result limit, and the audit and approval records count and record the names without the prefix. The server name, the tools' argument names and the JSON keys do not change either. The CLI, the TUI and `yugao web` keep the names without the prefix (for example `wait_for_review` in the TUI's overview), so read them with the prefix.

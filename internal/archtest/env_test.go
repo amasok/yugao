@@ -697,6 +697,10 @@ var serialTests = map[string]map[string]string{
 		// The default language (i18n.SetDefaultForTests: a server's zero Lang follows it).
 		"TestServerZeroLangIsJapanese": langDefault,
 		"TestToolErrorsInServerLang":   langDefault,
+		// retiredTools: a package map ParseToolSet and the servers' middleware read
+		// (open_approval_page is put in it by mcp-tool-groups stage 2).
+		"TestParseToolSetRetired": "retiredTools changed for the test",
+		"TestRetiredRefused":      "retiredTools changed for the test",
 		// Time: wait_for_review against a bound (its timeout, a hand-off, a cancel).
 		"TestWaitTimeout":                    "a time measured: a 1 s timeout ends within 1 to 3 s",
 		"TestWaitSeesHandOff":                "a time measured: 2 seconds",

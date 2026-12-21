@@ -26,6 +26,7 @@
 - 何が起きたか (スレッドを渡された・承認待ち・送った・送れなかった・頼みごと) は `list_events` (`yugao events --jsonl`) で、返った `cursor` を次の `since` (`--since`) に渡して続きを読める。行に中身は無いので、頼みごとは `wait_for_request`・`take_request` (`yugao agent wait`・`take`) で読む。出来事の出力をリポジトリの中に書かない。`reviews: true` を付けると GitHub の新着 (レビューを頼まれた PR など) も返るが、付けるのは 1 時間 15 回ほどまで (GitHub の読みの上限を `sync_reviews` と分け合う)。
 - `.git/yugao/` の中のファイルを読み書きしない。yugao を sandbox の中で動かさない (MCP の道具を使う)。
 - MCP サーバーを `--tool-prefix` で起動したときは、道具と prompt の名前がその接頭辞で始まる (`yugao_start_review` など)。このブロックの名前は、接頭辞を付けて読む。
+- 使いたい道具が MCP の一覧に無い (呼ぶと「このサーバーにありません (組 "…" を出していません)」と断られる) ときは、利用者に `yugao mcp --tools` (か `config.toml` の `[mcp] tools`) へその組を足して起動し直すよう頼む。設定を自分で書き換えない。`list_events` は既定で出ない組 watch にある。
 ````
 
 - ブロックは、yugao の版を上げて道具やコマンドが変わったら貼り直してください。

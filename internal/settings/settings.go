@@ -59,6 +59,11 @@ type MCPConfig struct {
 	// Repos are the GitHub owner/name of the registered repositories the MCP server may
 	// handle besides its own, at most MaxMCPRepos.
 	Repos []string `toml:"repos"`
+	// Tools are the groups and tools the MCP server lists (openspec/changes/mcp-tool-groups
+	// design.md 2 章): nil when the key is not there (the default groups), [] when it is
+	// empty (refused). Only `yugao mcp` checks them (mcpserver.ParseToolSet), when no
+	// --tools is given: internal/config keeps them as they are.
+	Tools []string `toml:"tools"`
 }
 
 // MaxMCPRepos is the most [mcp] repos may list: more is refused whole.
