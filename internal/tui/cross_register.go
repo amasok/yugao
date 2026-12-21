@@ -903,15 +903,16 @@ func (c *CrossModel) renderGh() string {
 	g := c.ghReg
 	w := max(c.width, 20)
 	tabs, chosen := tGhTabs.In(c.lang), tGhChosen.F(c.lang, len(g.chosen))
-	if more := tabs + "   " + tGhTabsKeys.In(c.lang); g.list && !g.filtering && cellWidth(more)+2+cellWidth(chosen) <= w-1 {
-		// The keys the line below leaves out (design-screens.md 2.10), where they fit
-		// with the count.
-		tabs = more
-	}
 	header := spread(tabs, chosen, w-1)
+	title := ""
+	if more := tabs + "   " + tGhTabsKeys.In(c.lang); g.list && !g.filtering && cellWidth(more) <= w-1 {
+		// The keys the line below leaves out (design-screens.md 2.10) on the header's
+		// line; the count goes to the panel's title.
+		header, title = more, chosen
+	}
 	keys := c.ghKeys()
 	// The owner, the filter and the repositories in a panel (#209).
-	return c.frame(header, c.inPanel("", keys, c.ghLines), keys)
+	return c.frame(header, c.inPanel(title, keys, c.ghLines), keys)
 }
 
 // ghLines are the lines of the screen to register from GitHub in room lines of w cells:

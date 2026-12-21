@@ -38,7 +38,7 @@ var (
 	tDashKeyCancelReq = i18n.New("c 取り消す", "c cancel")
 	tDashKeyRequests  = i18n.New("}/{ 頼んだこと", "}/{ request")
 	tDashKeyGroup     = i18n.New("enter 組を開く", "enter open the group")
-	tDashKeyItem      = i18n.New("S 件の確認", "S the item's")
+	tDashKeyItem      = i18n.New("S 件の確認", "S confirm the item")
 	tKeySet           = i18n.New("enter 決める", "enter set")
 	tDashHelpSec4     = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)。下に approval list の承認待ち",
 		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting as in approval list")
@@ -85,6 +85,9 @@ func (c *CrossModel) dashKeys() string {
 	}
 	rows := c.dashRows()
 	if len(rows) == 0 {
+		if !d.filters[d.sec].empty() {
+			return hintJoin(c.lang, tKeyUnfilter, tDashKeyRepos, tDashKeyGitHub) // the filter left none
+		}
 		return hintJoin(c.lang, tDashKeyRepos, tDashKeyGitHub)
 	}
 	r := rows[d.cursor(rows)]
@@ -101,7 +104,11 @@ func (c *CrossModel) dashKeys() string {
 		}
 		return items
 	}
-	if !c.dashPreviewOn() || max(c.width, 20) < 60 {
+	if max(c.width, 20) < 60 {
+		// no preview this narrow: p changes nothing shown
+		return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), filter, tDashKeyRepos)...)
+	}
+	if !c.dashPreviewOn() {
 		return hintJoin(c.lang, append(ask([]i18n.Text{tKeyOpenLarge}), tDashKeyPreview, filter, tDashKeyRepos)...)
 	}
 	if c.peekWaiting(r) {
@@ -123,8 +130,12 @@ func (c *CrossModel) dashKeys4(r readmodel.DashRow) []i18n.Text {
 		}
 		return items
 	case r.Kind == readmodel.DashResult:
-		if it := r.Result; it != nil && (it.Kind == "fix" ||
-			(it.State != "discarded" && it.State != "accepted" && it.State != "edited")) {
+		switch it := r.Result; {
+		case it == nil:
+		case it.Kind == "fix" && (it.State == "accepted" || it.State == "pushed"):
+			// a: accepted already (actOnFix)
+			items = append(items, tKeyEditIt, tKeyDiscard)
+		case it.Kind == "fix" || (it.State != "discarded" && it.State != "accepted" && it.State != "edited"):
 			items = append(items, tKeyAccept, tKeyEditIt, tKeyDiscard)
 		}
 	case r.Kind == readmodel.DashRequest:

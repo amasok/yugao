@@ -100,6 +100,8 @@ func hintCases2() []hintCase {
 		{"publish, the diff", push(func() view { return &pubView{pv: plain, showDiff: true} }, nil), []string{"d", "esc", "?"}, nil},
 		{"send, another's PR", push(func() view { return reviewSend(sendAllPV("chg_x")) }, nil), []string{"y", "space", "p", "v", "esc", "?"}, nil},
 		{"send, one's PR", push(func() view { return respSend(respPV("chg_x")) }, nil), []string{"y", "space", "p", "e", "esc", "?"}, nil},
+		{"send, stacked", push(func() view { pv := sendAllPV("chg_x"); pv.SendMode = readmodel.SendPending; return reviewSend(pv) }, nil),
+			[]string{"y", "space", "p", "esc", "?"}, []i18n.Text{tSendKeysYStack}},
 		{"send, the diff", push(func() view { v := respSend(respPV("chg_x")); v.showDiff = true; return v }, nil), []string{"d", "esc", "?"}, nil},
 		{"send, a name", push(func() view { v := respSend(respPV("chg_x")); v.add = &nameInput{}; return v }, nil), []string{"enter", "esc"}, nil},
 		{"edit", push(func() view { return &editView{} }, nil), []string{"y", "e", "d", "x", "?"}, nil},
@@ -196,7 +198,7 @@ func crossCases() []crossCase {
 			if len(c.dashRows()) != 0 {
 				t.Fatalf("rows left: %d", len(c.dashRows()))
 			}
-		}), []string{"R", "g", "?"}, nil, dashHelpTexts},
+		}), []string{"F", "R", "g", "?"}, []i18n.Text{tKeyUnfilter}, dashHelpTexts}, // the filter left none
 		{"section 4, a request", sec4(readmodel.DashRequest), []string{"c", "}/{", "enter", "S", "?"}, []i18n.Text{tDashKeySend}, dashHelpTexts},
 		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
 		// 2.2
