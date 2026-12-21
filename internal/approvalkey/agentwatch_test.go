@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// The record of the agents' waits (openspec/changes/agent-watch design-status.md 10.2).
+// The record of the agents' waits (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.2).
 
 func newWatches(t *testing.T) (*AgentWatches, string) {
 	t.Helper()

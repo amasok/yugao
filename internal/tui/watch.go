@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The agents watching (openspec/changes/agent-watch design-status.md 10.4): the agent tab's
+// The agents watching (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4): the agent tab's
 // line under its title, the dashboard's lanes watched on its top line, and the mark of the
 // f screen's column of lanes. They are shown only.
 

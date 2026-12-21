@@ -12,7 +12,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 )
 
-// list_messages' wait_sec (openspec/changes/agent-watch design-wait.md 2 章, #241).
+// list_messages' wait_sec (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 2 章, #241).
 
 func TestListMessagesWaitSec(t *testing.T) {
 	t.Parallel()

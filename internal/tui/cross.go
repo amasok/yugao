@@ -71,7 +71,7 @@ type CrossOptions struct {
 	// Now is the clock (nil: time.Now).
 	Now func() time.Time
 	// Watches reads the agents' waits of every repository (wire.CrossServices.Watches; nil:
-	// the dashboard says none), each Poll (openspec/changes/agent-watch design-status.md 10.4).
+	// the dashboard says none), each Poll (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4).
 	Watches func() []app.Watch
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys

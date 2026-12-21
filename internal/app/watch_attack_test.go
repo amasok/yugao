@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the record of the agents' waits (openspec/changes/agent-watch design-status.md
+// Attacks on the record of the agents' waits (openspec/changes/archive/2026-12-22-agent-watch design-status.md
 // 10.2, 10.3, 10.6).
 
 // hookLog is a WatchLog that runs onStart in a wait's start.

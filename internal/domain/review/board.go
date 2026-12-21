@@ -37,7 +37,7 @@ type CrossChange struct {
 }
 
 // ConversationMarks are a change's marks of the conversation with the agent
-// (openspec/changes/agent-watch design-status.md 11.1): how many of the agents' words
+// (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.1): how many of the agents' words
 // (kind say) were said after where the user read (all of them when the change has no such
 // place), since when the user waits for the agent (the user's last say or request later
 // than the agents' last say; zero when not waiting), and where the user read (zero when

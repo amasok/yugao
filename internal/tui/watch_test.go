@@ -12,7 +12,7 @@ import (
 	"github.com/charmbracelet/x/ansi"
 )
 
-// The agents watching on the screens (openspec/changes/agent-watch design-status.md 10.4).
+// The agents watching on the screens (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4).
 
 func watchAt(m *Model, w readmodel.ChangeWatchers) {
 	m.opt.Watchers = func(context.Context, string) (readmodel.ChangeWatchers, error) { return w, nil }

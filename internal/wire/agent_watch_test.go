@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/xdg"
 )
 
-// The record of the agents' waits through the wiring (openspec/changes/agent-watch
+// The record of the agents' waits through the wiring (openspec/changes/archive/2026-12-22-agent-watch
 // design-status.md 10 章): an MCP server's wait writes the state folder's agent-watch.json,
 // and `yugao status --watchers` and get_status's watchers read it, the same shape.
 func TestAgentWatchThroughTheWiring(t *testing.T) {

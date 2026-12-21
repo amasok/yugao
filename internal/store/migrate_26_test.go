@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Migration 26 (#243・#246, openspec/changes/agent-watch design.md 6 章): agent_requests and
+// Migration 26 (#243・#246, openspec/changes/archive/2026-12-22-agent-watch design.md 6 章): agent_requests and
 // events made again with ask in their kinds, and message_reads.
 
 // store25 is a store at migration 25 (the migrations after it not this test's) with a

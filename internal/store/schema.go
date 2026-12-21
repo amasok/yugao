@@ -692,7 +692,7 @@ ALTER TABLE approval_groups ADD COLUMN lane TEXT NOT NULL DEFAULT ''
 	`ALTER TABLE outbox ADD COLUMN revoke_settled INTEGER NOT NULL DEFAULT 0 CHECK (revoke_settled IN (0,1));
 CREATE INDEX outbox_unsettled ON outbox(approval_id) WHERE state = 'done' AND revoke_settled = 0;`,
 	// 26: a request in one line, ask (#243), and when the user last read a change's
-	// conversation (#246; openspec/changes/agent-watch design.md 6 章). agent_requests and
+	// conversation (#246; openspec/changes/archive/2026-12-22-agent-watch design.md 6 章). agent_requests and
 	// events are made again with 'ask' in their kinds, every column and row copied as it is
 	// (no table refers to either). events keeps its next seq: a seq deleted is never used
 	// again, and sqlite_sequence keeps one row for it. The messages before are taken as read.

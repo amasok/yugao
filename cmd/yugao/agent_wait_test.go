@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// yugao agent wait [<change>] --lane narrows the wait (openspec/changes/agent-watch
+// yugao agent wait [<change>] --lane narrows the wait (openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 3.1): it takes the change and the lane, refuses a change not there before
 // waiting and a lane not of its form with exit code 2; agent finish takes --result release
 // and refuses it without a note.

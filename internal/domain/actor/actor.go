@@ -195,7 +195,7 @@ const (
 	OpExcludeGroupItem Op = "exclude_group_item"
 	OpDiscardGroup     Op = "discard_group"
 	// OpReadConversation moves where the user has read a change's conversation to
-	// (openspec/changes/agent-watch design-status.md 11.2): the user's only, the TUI's (a
+	// (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2): the user's only, the TUI's (a
 	// mark of what a person read, no agent's).
 	OpReadConversation Op = "read_conversation"
 )

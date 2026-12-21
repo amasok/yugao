@@ -50,7 +50,7 @@ type Overview struct {
 	PREdit *PREditState `json:"pr_edit,omitempty"`
 	// Unread and AwaitingSince are the conversation's marks (ConvMarksOf), ReadAt where the
 	// user read it (zero for none): the agent tab's line under its title and when it marks
-	// what it shows read (openspec/changes/agent-watch design-status.md 11.2・11.3). Out of
+	// what it shows read (openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2・11.3). Out of
 	// JSON: a mark of what a person read, the TUI's.
 	Unread        int        `json:"-"`
 	AwaitingSince *time.Time `json:"-"`

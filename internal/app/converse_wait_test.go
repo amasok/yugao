@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The wait for the user's message (list_messages' wait_sec, openspec/changes/agent-watch
+// The wait for the user's message (list_messages' wait_sec, openspec/changes/archive/2026-12-22-agent-watch
 // design-wait.md 2 章, #241).
 
 func (f *sendFix) say(t *testing.T, by string, body string) review.Message {

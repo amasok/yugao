@@ -25,7 +25,7 @@ const (
 	RequestReply  RequestKind = "reply"
 	RequestFix    RequestKind = "fix"
 	RequestReview RequestKind = "review"
-	// RequestAsk is a request in one line (@a, #243; openspec/changes/agent-watch
+	// RequestAsk is a request in one line (@a, #243; openspec/changes/archive/2026-12-22-agent-watch
 	// design-ask.md 5 章): any open change, before a pull request too, no threads, a note.
 	RequestAsk RequestKind = "ask"
 )
@@ -260,7 +260,7 @@ const (
 	FinishFailed   FinishResult = "failed"
 	FinishWithdraw FinishResult = "withdraw"
 	// FinishRelease puts the request back in the queue for another agent (TakenBy stays, as
-	// who released it; openspec/changes/agent-watch design-wait.md 4 章).
+	// who released it; openspec/changes/archive/2026-12-22-agent-watch design-wait.md 4 章).
 	FinishRelease FinishResult = "release"
 )
 

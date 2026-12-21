@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/actor"
 )
 
-// A request in one line (ask, #243; openspec/changes/agent-watch design-ask.md 5.1): any
+// A request in one line (ask, #243; openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5.1): any
 // open change, before a pull request too, one's own or another person's; no threads; a
 // note of 1 byte to 2 KiB.
 func TestNewRequestAsk(t *testing.T) {

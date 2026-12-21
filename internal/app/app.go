@@ -152,7 +152,7 @@ type ReadTx interface {
 	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
 	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
 	// ConversationMarks are the change's unread words of the agents, since when the user
-	// waits for an answer and where the user read (openspec/changes/agent-watch
+	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.1).
 	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
 

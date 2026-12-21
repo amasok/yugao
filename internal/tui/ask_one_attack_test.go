@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The request in one line (a, #243; openspec/changes/agent-watch design-ask.md 5.2) on the
+// The request in one line (a, #243; openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5.2) on the
 // screen of asking: the kinds each case offers, the keys that move between them, and the
 // threads' field that a is not part of.
 

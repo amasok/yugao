@@ -327,7 +327,7 @@ worktree で作業していて、まだ yugao のレビューを始めていな�
 
 ### 見張っているエージェント (`見張り中`)
 
-会話や頼みごとを待っているエージェント (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と、CLI の `agent wait`・`review wait`・`agent messages --wait`) がいるかを出します (#244。設計は `openspec/changes/agent-watch/design-status.md` 10 章)。
+会話や頼みごとを待っているエージェント (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec` と、CLI の `agent wait`・`review wait`・`agent messages --wait`) がいるかを出します (#244。設計は `openspec/changes/archive/2026-12-22-agent-watch/design-status.md` 10 章)。
 
 ```
  5 agent ・ acme/api #42 limiter を足す

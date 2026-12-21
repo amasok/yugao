@@ -71,13 +71,13 @@ var parity = []parityRow{
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
 		tui: "4 → enter (review screen: openspec tab)"},
 	{useCase: "read the conversation with the agent (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",
-		tui: "5 (review screen: agent tab), A (diff: the conversation beside it); waiting for the user is the agents' (openspec/changes/agent-watch design-wait.md 2 章)"},
+		tui: "5 (review screen: agent tab), A (diff: the conversation beside it); waiting for the user is the agents' (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 2 章)"},
 	{useCase: "say something in the conversation", cli: "agent say", mcp: "post_message",
 		tui: "i (agent tab, or the diff's conversation: pointing at the line)"},
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
 		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
 	{useCase: "wait for what the user asked the agents (of a change, of a lane)", cli: "agent wait", mcp: "wait_for_request",
-		why: "TUI: the user asks (@; a lane TUI puts its lane on a change with none); waiting for it, narrowed by the change (CLI <change>, MCP change) and the lane (CLI --lane, MCP lane), is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1, openspec/changes/agent-watch design-wait.md 3 章)"},
+		why: "TUI: the user asks (@; a lane TUI puts its lane on a change with none); waiting for it, narrowed by the change (CLI <change>, MCP change) and the lane (CLI --lane, MCP lane), is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1, openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3 章)"},
 	{useCase: "list what the user asked the agents", cli: "agent requests",
 		why: "MCP: wait_for_request lists those waiting, take_request and finish_request answer the one moved; TUI: the dashboard's 4 (stage 10)"},
 	{useCase: "take a request the user queued", cli: "agent take", mcp: "take_request",
@@ -104,7 +104,7 @@ var parity = []parityRow{
 		why: "MCP: the MCP client is the agent itself; the CLI only prints the text to pass to one"},
 	// Not a row: the unread words and the wait for the agent's answer (#246, ✉N ⏳ and the
 	// agent tab marking it read) are a mark of what a person read, shown in the TUI only.
-	// status --json and get_status leave it out (openspec/changes/agent-watch
+	// status --json and get_status leave it out (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.5), and every row needs the CLI or MCP.
 }
 

@@ -74,7 +74,7 @@ type SeenMarker interface {
 	MarkSeen(ctx context.Context, by actor.Actor, threadRef string) error
 	MarkHeadSeen(ctx context.Context, by actor.Actor, changeRef string) (string, error)
 	// ReadConversation marks the change's conversation read up to upTo, forward only
-	// (conv_read.go, openspec/changes/agent-watch design-status.md 11.2).
+	// (conv_read.go, openspec/changes/archive/2026-12-22-agent-watch design-status.md 11.2).
 	ReadConversation(ctx context.Context, by actor.Actor, changeRef string, upTo time.Time) (bool, error)
 }
 

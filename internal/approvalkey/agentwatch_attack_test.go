@@ -12,7 +12,7 @@ import (
 	"time"
 )
 
-// Attacks on the record of the agents' waits (openspec/changes/agent-watch design-status.md
+// Attacks on the record of the agents' waits (openspec/changes/archive/2026-12-22-agent-watch design-status.md
 // 10.2, 10.6): swapped, linked and oversized files, thinning at its edge, ends of a key
 // another took, and many writers.
 

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The record of the agents' waits (openspec/changes/agent-watch design-status.md 10 章).
+// The record of the agents' waits (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10 章).
 
 // memWatchLog is a WatchLog in memory: skip answers false to the starts, fail fails.
 type memWatchLog struct {

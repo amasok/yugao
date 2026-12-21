@@ -329,7 +329,7 @@ Whether you have not read what the agent said yet, or are waiting for its answer
 
 ### Agents watching (`watching`)
 
-Shows whether an agent waits for the conversation or the requests (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`, and the commands `agent wait`, `review wait`, `agent messages --wait`) (#244; the design is `openspec/changes/agent-watch/design-status.md` section 10).
+Shows whether an agent waits for the conversation or the requests (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`, and the commands `agent wait`, `review wait`, `agent messages --wait`) (#244; the design is `openspec/changes/archive/2026-12-22-agent-watch/design-status.md` section 10).
 
 ```
  5 agent · acme/api #42 Add the limiter

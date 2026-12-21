@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// wait_for_request's change and lane (openspec/changes/agent-watch design-wait.md 3.1):
+// wait_for_request's change and lane (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3.1):
 // they narrow, the server's --lane does not, and a change not there or a lane not of its
 // form is refused; finish_request takes release (4 章).
 func TestRequestMCPWaitNarrowed(t *testing.T) {
