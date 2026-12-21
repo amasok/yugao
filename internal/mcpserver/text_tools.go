@@ -228,16 +228,12 @@ var (
 		"このリポジトリの変更か PR だけ (target の owner/name が違えば reason: refused・detail: not_allowed)。"+
 		"approvals: true なら変更の代わりに 4 承認待ちを、approvals_lane (省くと起動のレーン) で絞って開く。store に書かず、書き込みに数えない。"+
 		"答えは yugao tui open --json と同じ形: 届けば delivered: true・state (held など)、届かなければ delivered: false と reason (not_running・not_answering・refused) と detail。"+
-		"届かなくてもエラーにはしない。TUI が動いていなければ、利用者に yugao tui を起動してもらう。",
+		"届かなくてもエラーにはしない。TUI が動いていなければ、利用者に yugao tui を起動してもらう。"+
+		"web: true なら、TUI の代わりに、動いている yugao web が target (承認を待っている <owner/name>:<change>) の承認の画面を利用者のブラウザで開く。1 分に 1 回まで。動いていなければ delivered: false。承認はできない。",
 		"Tell the user's yugao tui a place to open. The screen moves only when the user presses ctrl+o. It cannot approve. "+
 			"Only a change or pull request of this repository (another owner/name in target: reason: refused, detail: not_allowed). "+
 			"With approvals: true, section 4 (the approvals) is opened instead of a change, filtered by approvals_lane (left out, the server's lane). Nothing is written to the store and no write is counted. "+
 			"The answer has the shape of yugao tui open --json: delivered, delivered: true and state (held and so on); not delivered, delivered: false with reason (not_running, not_answering, refused) and detail. "+
-			"Not delivered is no error. If no TUI is running, ask the user to start yugao tui.")
-	dOpenApprovalPage = i18n.New("利用者のブラウザで、このリポジトリの変更の承認の画面を開くだけ (動いている yugao web に頼む。web を起こさない)。承認はできない: 利用者が画面で押して Touch ID を通す。"+
-		"開いたことを利用者に伝え、承認を待つ (wait_for_review)。URL は返さない。承認を待っている変更 (list_approvals に web_path があるもの) だけ。1 分に 1 回まで。"+
-		"yugao web が動いていなければ、利用者に yugao web を起動してもらう。",
-		"Only opens the approval screen of a change of this repository in the user's browser (asks the running yugao web; it does not start the web). It cannot approve: the user presses on the screen and passes Touch ID. "+
-			"Tell the user it was opened, and wait for the approval (wait_for_review). No URL is returned. Only a change waiting for approval (one with web_path in list_approvals). At most once a minute. "+
-			"If yugao web is not running, ask the user to start it.")
+			"Not delivered is no error. If no TUI is running, ask the user to start yugao tui. "+
+			"With web: true, the running yugao web opens the approval screen of target (<owner/name>:<change> waiting for approval) in the user's browser instead; at most once a minute; not running: delivered: false. It cannot approve.")
 )

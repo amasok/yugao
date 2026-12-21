@@ -249,7 +249,7 @@ func writingCalls(repo, change string) map[string]map[string]any {
 		"draft_reply":        {"repo": repo, "thread": "x", "body": "x"},
 		"propose_reviewers":  {"repo": repo, "change": change, "reviewers": []string{"octocat"}},
 		"sync_reviews":       {"repo": repo, "change": change},
-		"open_approval_page": {"repo": repo, "change": change},
+		"open_in_tui":        {"repo": repo, "web": true, "target": "acme/web:" + change},
 		"wait_for_review":    {"repo": repo, "change": change, "timeout_sec": 1},
 	}
 }

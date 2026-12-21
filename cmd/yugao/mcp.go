@@ -19,13 +19,10 @@ import (
 	"github.com/spf13/cobra"
 )
 
-// errWebNotRunning is open_approval_page's words when no cross-repo web runs: it does not
-// start one (openspec/changes/archive/2026-12-15-web-anywhere design-open.md 5 章).
-var errWebNotRunning = i18n.Errorf(tWebNotRunning)
-
-// mcpOpenPage is open_approval_page's way to the running cross-repo web: its socket's open
-// only (the web's process opens the browser, no URL comes back). nil when the settings'
-// [web_approval] is not enabled.
+// mcpOpenPage is open_in_tui's way (web: true) to the running cross-repo web: its socket's
+// open only (the web's process opens the browser, no URL comes back). It does not start a
+// web: when none runs, it returns mcpserver.ErrWebNotRunning (openspec/changes/
+// mcp-tool-groups design-text.md 1.2). nil when the settings' [web_approval] is not enabled.
 func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 	cfg, err := config.Load(e)
 	if err != nil || !cfg.WebApproval.Enabled {
@@ -34,7 +31,7 @@ func mcpOpenPage(e env.Env) func(ctx context.Context, webPath string) error {
 	return func(ctx context.Context, webPath string) error {
 		err := webui.RequestOpen(ctx, e, webPath)
 		if webui.ErrorCode(err) == webui.CodeNotRunning {
-			return errWebNotRunning
+			return mcpserver.ErrWebNotRunning
 		}
 		return err
 	}

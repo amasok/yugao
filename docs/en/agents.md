@@ -101,7 +101,7 @@ yugao approval group --file - <<'JSON'
 JSON
 ```
 
-- **Only the user approves.** An agent only makes the group; excluding, restoring, discarding and approving are the user's, in the TUI or `yugao web`.
+- **Only the user approves.** An agent only makes the group; excluding, restoring, discarding and approving are the user's, in the TUI or `yugao web`. MCP's `open_in_tui` with `web: true` and `target` (`<owner/name>:<change>`) has the running `yugao web` open an item's approval screen in the user's browser (once a minute at most; it cannot approve).
 - Take 1 to 10 items from `list_approvals` (`yugao approval list`). `group` is an optional label: items with the same label are excluded together.
 - Write **only why you ask for this approval**, up to 500 characters and 20 lines. It is not an approval of a plan. Control characters are refused, and invisible characters are shown to the user in a visible form such as `⟨U+202E⟩`. It cannot be changed afterwards.
 - A group is bound to its screens' current contents. An item whose contents change afterwards leaves the group: make it again.

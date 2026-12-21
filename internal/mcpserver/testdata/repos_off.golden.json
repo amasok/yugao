@@ -401,22 +401,6 @@
       }
     },
     {
-      "name": "open_approval_page",
-      "input": {
-        "additionalProperties": false,
-        "properties": {
-          "change": {
-            "description": "変更の id (list_approvals の change_id)。このリポジトリの承認を待っている変更だけ",
-            "type": "string"
-          }
-        },
-        "required": [
-          "change"
-        ],
-        "type": "object"
-      }
-    },
-    {
       "name": "open_in_tui",
       "input": {
         "additionalProperties": false,
@@ -444,6 +428,10 @@
           "to_pid": {
             "description": "この pid の TUI か、親がこの pid の TUI に渡す (多重化ツールのペインのシェル)。lane と一緒には使えない",
             "type": "integer"
+          },
+          "web": {
+            "description": "true: TUI の代わりに、動いている yugao web が利用者のブラウザで target (\u003cowner/name\u003e:\u003cchange\u003e、承認を待っている変更) の承認の画面を開く。target・repo とだけ使える",
+            "type": "boolean"
           }
         },
         "type": "object"

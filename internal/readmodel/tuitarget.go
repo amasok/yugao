@@ -174,6 +174,10 @@ type TUIOpened struct {
 	ChosenBy   string   `json:"chosen_by,omitempty"` // lane, to, only, repo, recent
 	Candidates int      `json:"candidates"`
 	TUI        *TUIInfo `json:"tui,omitempty"`
+	// Via is where it was opened when not the TUI: "web" for MCP's open_in_tui with
+	// web: true only (openspec/changes/mcp-tool-groups design-text.md 1.3). The CLI leaves
+	// it empty.
+	Via string `json:"via,omitempty"`
 }
 
 // TUIList is `yugao tui open --list --json`: the running TUIs, the last used first.

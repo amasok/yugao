@@ -2,7 +2,10 @@ package mcpserver
 
 import (
 	"context"
+	"errors"
 	"strings"
+	"sync"
+	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
@@ -31,6 +34,49 @@ type OpenInTUIInput struct {
 	ApprovalsLane string `json:"approvals_lane,omitempty" jsonschema:"approvals_lane"`
 	Lane          string `json:"lane,omitempty" jsonschema:"tui_lane"`
 	ToPID         int    `json:"to_pid,omitempty" jsonschema:"to_pid"`
+	// Web opens target's approval screen in the user's browser through the running
+	// cross-repo `yugao web` instead (openspec/changes/mcp-tool-groups design-text.md 1 章).
+	Web bool `json:"web,omitempty" jsonschema:"web"`
+}
+
+// With web: true (design-text.md 1 章, formerly open_approval_page): the screen of a
+// change waiting for approval of the server's repository (or repo's), opened in the
+// user's browser by the running cross-repo `yugao web` itself, through its socket. The
+// server never gets the URL or its token; the agent cannot approve (the user's Touch ID
+// is needed). It does not start a web, and is not counted as a write.
+
+// OpenPageGap is the least time between two pages opened by one server.
+const OpenPageGap = time.Minute
+
+// ErrWebNotRunning is what Server.OpenPage returns when no cross-repo web runs:
+// open_in_tui answers it as reason: not_running (design-text.md 1.2), not as an error.
+var ErrWebNotRunning = i18n.Errorf(tWebNotRunning)
+
+// pageGate is the time of the last page opened (across the server's repositories).
+type pageGate struct {
+	mu         sync.Mutex
+	last, prev time.Time
+}
+
+// take counts a page opened now: false within OpenPageGap of the last.
+func (g *pageGate) take(now time.Time) bool {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if d := now.Sub(g.last); !g.last.IsZero() && d >= 0 && d < OpenPageGap {
+		return false
+	}
+	g.prev, g.last = g.last, now
+	return true
+}
+
+// giveBack undoes the take of now (the web was not running: design.md D13), so that the
+// agent may ask again as soon as the user starts yugao web.
+func (g *pageGate) giveBack(now time.Time) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.last.Equal(now) {
+		g.last = g.prev
+	}
 }
 
 // TUIOpenRequest is a place given to a running TUI by open_in_tui (Server.OpenInTUI): a
@@ -57,6 +103,17 @@ var (
 	tOpenLaneOnlyWith = i18n.New("approvals_lane は approvals とだけ使えます", "approvals_lane goes with approvals only")
 	tOpenBadApprLane  = i18n.New("approvals_lane は英数字で始まり、英数字と - _ . の 64 字までです",
 		"approvals_lane is a letter or digit first, then letters, digits and - _ . up to 64")
+	tOpenWebWith   = i18n.New("web は target・repo とだけ使えます", "web goes with target and repo only")
+	tOpenWebTarget = i18n.New("web: true の target は <owner/name>:<change> です",
+		"web: true takes a target of <owner/name>:<change>")
+	tOpenPageSoon = i18n.New("承認の画面を開くのは 1 分に 1 回までです。少し待ってください",
+		"An approval screen can be opened at most once a minute. Wait a little")
+	tNotWaiting = i18n.New("その変更は、このリポジトリで承認を待っていません (list_approvals の change_id で、web_path のあるものを渡してください)",
+		"That change is not waiting for approval in this repository (pass a change_id of list_approvals that has a web_path)")
+	tWebNotRunning = i18n.New("yugao web が動いていません", "yugao web is not running")
+
+	errOpenPageSoon = i18n.Errorf(tOpenPageSoon)
+	errNotWaiting   = i18n.Errorf(tNotWaiting)
 )
 
 func (s *Server) addOpenInTUI(srv *mcp.Server) {
@@ -70,6 +127,9 @@ func (s *Server) addOpenInTUI(srv *mcp.Server) {
 // approval list reads), then gives it to the running TUI as `yugao tui open` does.
 // Section 4 (approvals) is given with no such check: it names no repository.
 func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInput) (readmodel.TUIOpened, error) {
+	if in.Web {
+		return s.openInWeb(ctx, in)
+	}
 	switch {
 	case in.Lane != "" && in.ToPID != 0:
 		return readmodel.TUIOpened{}, i18n.Errorf(tOpenLaneAndTo)
@@ -123,6 +183,70 @@ func (s *Server) openInTUI(ctx context.Context, by actor.Actor, in OpenInTUIInpu
 	out, err := s.OpenInTUI(ctx, TUIOpenRequest{Target: in.Target, Approval: in.Approval, Lane: in.Lane, ToPID: in.ToPID,
 		From: from})
 	return s.narrowOpened(ctx, out, err)
+}
+
+// openInWeb is open_in_tui with web: true (design-text.md 1.2): it looks the change up
+// among the approvals waiting of the server's repository, or of the one the user allowed
+// that repo names (its web_path, of the registration's scope), then asks the running web
+// to open it. Not running is an answer, not an error, and gives the minute back.
+func (s *Server) openInWeb(ctx context.Context, in OpenInTUIInput) (readmodel.TUIOpened, error) {
+	if in.Approval || in.Approvals || in.ApprovalsLane != "" || in.Lane != "" || in.ToPID != 0 {
+		return readmodel.TUIOpened{}, i18n.Errorf(tOpenWebWith)
+	}
+	t, err := readmodel.ParseRemoteTarget(in.Target)
+	if err != nil {
+		return readmodel.TUIOpened{}, err
+	}
+	if t.Change == "" {
+		return readmodel.TUIOpened{}, i18n.Errorf(tOpenWebTarget)
+	}
+	refused := func(detail string) (readmodel.TUIOpened, error) {
+		return readmodel.TUIOpened{V: 1, Reason: "refused", Detail: detail, Via: "web"}, nil
+	}
+	f, err := s.readFace(ctx, in.Repo)
+	if err != nil {
+		return readmodel.TUIOpened{}, err
+	}
+	if f.ApprovalList == nil {
+		return refused("not_allowed")
+	}
+	list, err := f.ApprovalList.List(ctx, "")
+	if err != nil {
+		return readmodel.TUIOpened{}, err
+	}
+	if len(list.Repos) == 0 || list.Unscoped > 0 || list.Repos[0].Scope == "" || !strings.EqualFold(list.Repos[0].Scope, t.Scope) {
+		return refused("not_allowed")
+	}
+	found, path := false, ""
+	for _, it := range list.Approvals {
+		if it.ChangeID == t.Change {
+			found = true
+			if it.WebPath != "" {
+				path = it.WebPath
+				break
+			}
+		}
+	}
+	switch {
+	case !found:
+		return readmodel.TUIOpened{}, errNotWaiting
+	case path == "":
+		return refused("no_web_path")
+	case s.OpenPage == nil:
+		return refused("off")
+	}
+	now := s.Now()
+	if !s.pages.take(now) {
+		return readmodel.TUIOpened{}, errOpenPageSoon
+	}
+	if err := s.OpenPage(ctx, path); err != nil {
+		if errors.Is(err, ErrWebNotRunning) {
+			s.pages.giveBack(now)
+			return readmodel.TUIOpened{V: 1, Reason: "not_running", Via: "web"}, nil
+		}
+		return readmodel.TUIOpened{}, err
+	}
+	return readmodel.TUIOpened{V: 1, Delivered: true, State: "opened", Via: "web"}, nil
 }
 
 // narrowOpened keeps an agent from reading more than the server reads (approval-lane

@@ -239,6 +239,7 @@ func TestResultsInServerLang(t *testing.T) {
 		{"list_events", map[string]any{"wait_sec": 9999}},
 		{"list_events", map[string]any{"limit": 0}},
 		{"list_events", map[string]any{"since": "nope"}},
+		{"open_in_tui", map[string]any{"web": true, "target": "acme/api#1"}},
 		{"open_approval_page", map[string]any{"change": "chg_1"}},
 		{"draft_reply", map[string]any{"thread": "th_1", "path": "a.go", "body": "b"}},
 		{"update_description", map[string]any{"discard": true, "title": "t"}},

@@ -7,7 +7,7 @@ import (
 	"time"
 )
 
-// The page gate of open_approval_page: one a minute, however many ask at once.
+// The page gate of open_in_tui's web: true: one a minute, however many ask at once.
 func TestOpenPageAttackGateConcurrent(t *testing.T) {
 	t.Parallel()
 	var g pageGate

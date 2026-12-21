@@ -255,7 +255,7 @@ func (SetRefsInput) fixInputSchema(s *jsonschema.Schema) {
 var ToolNames = []string{
 	"start_review", "get_review", "list_threads", "get_diff", "add_comment",
 	"reply", "mark_addressed", "request_review", "wait_for_review", "update_description", "draft_reply", "sync_reviews",
-	"get_status", "propose_reviewers", "get_approval", "list_approvals", "open_approval_page", "propose_review",
+	"get_status", "propose_reviewers", "get_approval", "list_approvals", "propose_review",
 	"get_openspec", "list_messages", "post_message", "list_drafts", "wait_for_request", "take_request", "finish_request",
 	"list_events", "set_change_refs", "open_in_tui", "group_approvals",
 }
@@ -365,7 +365,6 @@ func (s *Server) addTools(srv *mcp.Server) {
 	addTool(s, srv, &mcp.Tool{Name: "propose_reviewers", Annotations: write, Description: dProposeReviewers.F(l)}, true, s.proposeReviewers)
 	addTool(s, srv, &mcp.Tool{Name: "get_approval", Annotations: read, Description: dGetApproval.F(l)}, false, s.getApproval)
 	addTool(s, srv, &mcp.Tool{Name: "list_approvals", Annotations: read, Description: dListApprovals.F(l)}, false, s.listApprovals)
-	s.addOpenPage(srv)
 	addTool(s, srv, &mcp.Tool{Name: "propose_review", Annotations: write, Description: dProposeReview.F(l)}, true, s.proposeReview)
 	addTool(s, srv, &mcp.Tool{Name: "get_openspec", Annotations: read, Description: dGetOpenspec.F(l, trust)}, false, s.getOpenspec)
 	addTool(s, srv, &mcp.Tool{Name: "list_messages", Annotations: read, Description: dListMessages.F(l, trust)}, false, s.listMessages)
