@@ -97,13 +97,13 @@ taken --(受け取った書き手の release)--> queued   (taken_by は戻した
 - `note` が要る (1 バイト〜4 KiB。空は引数のエラー `note`)。なぜ戻すかを人に見せるため。
 - `commit` と一緒は断る (引数のエラー `commit`)。
 - **受け取ってから何かを置いた頼みごとは断る**: `draft_reply`・`propose_review` (本文なしを含む) に `request` を付けると `touchRequest` が `updated_at` を進めるので、`updated_at > taken_at` なら「作ったものがある頼みごとは戻せません (done か failed で終える)」で断る (列は要らない。`gh_replies` だけを見ると、本文なしの `propose_review` を見落とすため)。次のエージェントの下書き・提案とぶつからないように、また、作ったものを人が見失わないように。
-- **戻した書き手には返さない**: `queued` で `taken_by` が残っているのは「その書き手が戻した」印。`wait_for_request` (絞りの有無によらず) は、呼んだ書き手が戻した頼みごとを返さない (2 つのエージェントのあいだで受け取りと戻しが続かないように)。`take_request` で id を名指しすれば受け取れる。ほかの書き手には今と同じく返る。`TakeRequest` は `taken_by` を受け取った書き手で上書きする。
+- **戻された頼みごとは、絞らない待ちに返さない**: `queued` で `taken_by` が残っているのは「戻された」印 (`taken_by` は最後に戻した書き手)。絞らない `wait_for_request` は、戻された頼みごとを誰にも返さない。返すのは `change` か `lane` で絞った待ち (その変更・レーンの担当のエージェント) と、`take_request` で id を名指ししたときだけ。これで、絞らずに待つエージェントのあいだで受け取りと戻しが続かない (記録が最後の 1 人だけでも止まる)。担当の無い頼みごとは、人が 4 承認待ちで「戻されました」を見て取り消すか、担当のエージェントを置く。`TakeRequest` は `taken_by` を受け取った書き手で上書きする。
 - `fix` の worktree はそのまま残す (yugao が頼んだときに作ったもの)。戻す前のコミットも残り、次のエージェントはそこから続ける。結果を確かめるのは今と同じく `finish_request` の `done` のとき (spec `local-review`「指摘を直した結果を確かめる」)。
 - 戻すときは `updated_at` を進める。`Stale` (30 分動かない) の数え直しになる。
 
 ### 4.2 見え方
 
-- `wait_for_request`・`agent requests`: `state: queued` で、`taken_by` に戻した書き手、`result_note` に戻した理由が出る (今の欄のまま。「agent の申告」として termsafe を通す)。次に受け取られて終わると、`result_note` は終えたときの `note` で上書きされる。
+- `wait_for_request`・`agent requests`: `state: queued` で、`taken_by` ではなく `released_by` (readmodel の新しい欄。`queued` のときは `taken_by` を出さず、こちらに写す) に戻した書き手、`result_note` に戻した理由が出る。TUI も `queued` の行に「受け取り: X」とは出さず「戻した: X」と出す (今の欄のまま。「agent の申告」として termsafe を通す)。次に受け取られて終わると、`result_note` は終えたときの `note` で上書きされる。
 - TUI (4 承認待ちの頼みごとの行と、概要の `@` の箱の「前回」): `queued` で `result_note` があれば「戻されました (agent の申告: …)」と出す。
 
 ```
@@ -121,4 +121,4 @@ taken --(受け取った書き手の release)--> queued   (taken_by は戻した
 
 ### 4.5 テスト
 
-`queued` に戻り、ほかのエージェントが受け取れる・`note` が要る・下書きを結んだあと・本文なしの `propose_review` のあとは断る・戻した書き手の `wait_for_request` には返らずほかの書き手には返る・受け取っていない書き手は断る・取り消し済みは断る・`commit` と一緒は断る・出来事が増えない・待っている `wait_for_request` が拾う・TUI の「戻されました」・CLI `agent finish --result release`。
+`queued` に戻り、ほかのエージェントが受け取れる・`note` が要る・下書きを結んだあと・本文なしの `propose_review` のあとは断る・戻された頼みごとは絞らない `wait_for_request` に返らず、`change`・`lane` で絞った待ちと名指しの `take_request` には返る・A と B が絞らずに待って交互に戻しても、1 回戻したあとはどちらにも返らない・受け取っていない書き手は断る・取り消し済みは断る・`commit` と一緒は断る・出来事が増えない・待っている `wait_for_request` が拾う・TUI の「戻されました」・CLI `agent finish --result release`。

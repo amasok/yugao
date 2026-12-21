@@ -123,7 +123,7 @@ INSERT INTO message_reads (change_id, read_at)
 
 ## 8. 信用できない入力
 
-- エージェントから: `wait_sec`・`change`・`after`・`lane`・`note`・`result`・`tab`。数は範囲を確かめてから待つ。`after` は `msg_` の id の形、`lane` は `ValidLane`、`tab` は決まった値だけ。`note` は今と同じく大きさと UTF-8 を確かめ、出すときは termsafe を通して「agent の申告」と添える。
+- エージェントから: `wait_sec`・`change`・`after`・`lane`・`note`・`result`・`tab`。数は範囲を確かめてから待つ。`after` は `msg_` の id の形か `start`、`lane` は `ValidLane`、`tab` は決まった値だけ。`note` は今と同じく大きさと UTF-8 を確かめ、出すときは termsafe を通して「agent の申告」と添える。
 - 待つ呼び出しで資源を使い切らない: 同時 4 つ、1 秒ごとの `data_version` の読み、Tx を持たずに待つ。
 - `release` で出来事を出さない (4.3)。戻しをくり返しても、ほかの記録は消えない。
 - 見張りの記録の書き手の名前 (`agent:mcp:<クライアントの名前>`) はエージェントが決める文: 128 バイトで切り、TUI では termsafe を通して 1 行に畳む。ファイルは 0600・ロックつき・`safefile` で読み、64 KiB を超える・形の違うファイルは「見張りなし」として読み、書くときに作り直す。記録は表示だけに使い、どの判断 (受け取り・承認) にも使わない (10.3)。

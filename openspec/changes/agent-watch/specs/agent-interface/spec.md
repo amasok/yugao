@@ -37,12 +37,16 @@
 - **THEN** `prj-a` の変更の頼みごとだけがすぐ返る
 
 ### Requirement: 受け取った頼みごとを戻す
-`finish_request` (と `yugao agent finish`) は `result: "release"` を受け、受け取った書き手の `taken` の頼みごとを `queued` に戻し、受け取った`note` を戻した理由として残さなければならない (MUST)。戻した書き手の `wait_for_request` にはその頼みごとを返さない。`note` が空・`commit` と一緒・受け取ってから下書きか提案を置いたときは断る。戻しても出来事は出さない。`fix` の worktree とそのコミットは残す。
+`finish_request` (と `yugao agent finish`) は `result: "release"` を受け、受け取った書き手の `taken` の頼みごとを `queued` に戻し、受け取った時刻を消し、`note` を戻した理由として残さなければならない (MUST)。戻された頼みごとは、`change`・`lane` で絞らない `wait_for_request` には返さない。`note` が空・`commit` と一緒・受け取ってから下書きか提案を置いたときは断る。戻しても出来事は出さない。`fix` の worktree とそのコミットは残す。
 根拠: Issue #242 (agent-watch の design-wait.md 4 章、決めること Q3)
 
 #### Scenario: 担当でない頼みごとを戻す
 - **WHEN** agent A が受け取った頼みごとを `result: "release"`・`note: "prj-b の担当です"` で終え、そのあと agent B が `take_request` を呼ぶ
 - **THEN** B が受け取れ、`events` の行は増えていない
+
+#### Scenario: 絞らない待ちには返らない
+- **WHEN** 頼みごとが戻されたあと、agent が絞らずに `wait_for_request` を `timeout_sec: 5` で呼ぶ
+- **THEN** その頼みごとは返らず `timeout` になり、`change` を付けて呼ぶと返る
 
 #### Scenario: 下書きを結んだあと
 - **WHEN** agent が `draft_reply` を `request` 付きで置いたあとで `release` する
