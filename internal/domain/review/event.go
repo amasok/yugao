@@ -61,9 +61,10 @@ const (
 const MaxEventCount = 100000
 
 // EventByOf is the kind of writer a; false for one that is neither the user nor an agent.
+// What yugao asks by the user's setting (actor.UserAuto) is told as the user's.
 func EventByOf(a actor.Actor) (EventBy, bool) {
 	switch {
-	case a.IsUser():
+	case a.IsUser(), a == actor.UserAuto:
 		return EventByUser, true
 	case a.IsAgent():
 		return EventByAgent, true

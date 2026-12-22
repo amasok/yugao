@@ -99,6 +99,8 @@ type Sync struct {
 	// (nil: they are not read).
 	agentOthers OthersPRs
 	agentGate   OthersGate
+	// auto is the user's setting [agent] auto_request (WithAutoRequest; nil: off).
+	auto AutoRequests
 	// beforeApply runs after GitHub was read and before the write transaction (nil: nothing;
 	// only a test sets it, WithBeforeApplyForTests).
 	beforeApply func()
@@ -361,6 +363,9 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	s.mu.Unlock()
 
 	link := review.LinkOf(c, m)
+	// Since when yugao asks an agent by itself is read before GitHub is: the comments this
+	// very sync brings are after it, also when the setting is seen for the first time.
+	auto := s.autoSince(c)
 	began := s.now()
 	read, rate, err := s.reader.ReadPR(ctx, link)
 	read.LocalStart = began
@@ -389,6 +394,9 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	}
 	if err == nil && c.IsTheirs() && !run.noPlace {
 		s.keepTheirs(ctx, c.ID, &res)
+	}
+	if err == nil {
+		s.autoRequest(ctx, c.ID, auto, &res)
 	}
 	return res, &read, err
 }

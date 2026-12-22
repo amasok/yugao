@@ -70,6 +70,9 @@ func TestCrossSummaryRequests(t *testing.T) {
 	if n := len([]rune(older.Note)); n != review.MaxCrossText {
 		t.Errorf("note of %d characters, want it cut to %d in the SQL", n, review.MaxCrossText)
 	}
+	if older.CreatedBy != "user:tui" {
+		t.Errorf("made by %q", older.CreatedBy)
+	}
 	if older.UpdatedAt.IsZero() || older.CreatedAt.IsZero() {
 		t.Errorf("times not read: %+v", older)
 	}

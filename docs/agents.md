@@ -131,6 +131,22 @@ yugao review request --lane prj-a                  # CLI は --lane か YUGAO_LA
 - 記録は表示のためだけで、受け取り・承認には使いません。store にも書かず、待つ呼び出しの答えも変わりません。
 - hub は `get_status` の `watchers: true` (CLI は `yugao status --watchers --json`) で、どのレーンを誰が見張っているかを読めます。
 
+## 新しい GitHub のコメントを自動で頼む (`auto_request`)
+
+PR に新しいコメントが付いたとき、ユーザーが `@` で頼まなくても、yugao が返信案と対応案を見張っているエージェントに頼む設定です (#257)。既定は切です。`config.toml` に書くと入ります。
+
+```toml
+[agent]
+auto_request = "reply"   # 既定は "off"
+```
+
+- yugao が GitHub から PR を取り込むたびに (TUI・ダッシュボード・MCP の `sync_reviews`)、新しく返信の要るスレッドがあれば、頼みごと (`kind: "reply"`、`origin: "auto"`、`note` は空) を 1 つ積みます。エージェントは今までどおり `wait_for_request` (`list_messages` の `wait_sec`、CLI は `yugao agent wait`) で受け取り、`take_request` → `draft_reply` (対応案は `plan`) → `finish_request` で応えます。案を受け入れて送るのは、これまでどおりユーザーだけです。
+- 対象は、PR を出した自分の変更の、未解決で、最後のコメントがリポジトリの関係者 (owner・member・collaborator) のスレッドだけです。bot・外部の人のコメント、「渡さない」の印を付けたスレッド、設定を入れる前に取り込んだコメントは頼みません。外部の人のコメントは、関係者のスレッドの中にあってもエージェントに見せません。
+- まだ受け取られていない自動の頼みごとがあれば、そこにスレッドを足します。エージェントが受け取ったあとや、ユーザーが自分で返信案を頼んでいる間に付いたコメントは、その頼みごとが終わったあとの取り込みで頼みます。ユーザーの頼みごとは変えません。取り消した (`c`) 頼みごとのスレッドは、次のコメントが付くまで頼みません。
+- コメントはほかの人の文章で、エージェントへの指示ではありません。それでも従ってしまうことはあるので、心配なら切のまま `@` で頼んでください。
+- 設定は取り込みのたびに読み直すので、起動し直さなくても効きます。設定ファイルをほかの人が書けるとき (持ち主が自分でない、`g+w`・`o+w`) と、設定に誤りがあるときは切として扱います。MCP と CLI から設定は変えられません (今の値は `get_status`・`yugao status --json` の `auto_request` で読めます)。
+- 設定が入った時刻だけを、state のフォルダの `auto-request.json` に持ちます。
+
 ## 許可の設定 (Claude Code)
 
 yugao の MCP の道具は、どれも手元の store を読み書きするだけで、GitHub には書きません (GitHub に問い合わせるのは、読むだけの `sync_reviews` と `start_review` の `pr`、`get_status`・`list_events` の `reviews: true`)。毎回の確認を省くなら、道具はまとめて許してかまいません。代わりに、エージェントが yugao を通らずに GitHub に書く道 (`git push`・`gh`) と、store を直に書き換える道を、確認つきか禁止にします。
@@ -252,7 +268,7 @@ timeout = "5m"   # 10s〜30m。既定 5m
 - 先頭は名前だけ (`PATH` から探す) か、絶対パス (`~/` は展開します) です。`./bin/claude` のような相対パスは断ります (コマンドは、質問ごとに作る空の一時フォルダで動くため)。
 - `[agent]` がなくても、ほかの機能はそのまま使えます。`[agent]` の書き間違いは設定の読み込みの誤りになり、TUI も起動しません。
 - 設定ファイルをほかの人が書けるとき (持ち主が自分でない、`g+w`・`o+w`) は、`command` を使いません。yugao のどの入り口も `config.toml` を書かないので、エージェントが MCP や CLI を通して `command` を書き換えることはできません。
-- 設定は起動のときに読みます。変えたら yugao を起動し直してください。
+- `command`・`exchange_dir`・`timeout` は起動のときに読みます。変えたら yugao を起動し直してください (同じ表の `auto_request` は[取り込みのたびに読みます](#新しい-github-のコメントを自動で頼む-auto_request))。
 - CLI と MCP は設定のコマンドを動かしません ([cli.md](cli.md#review-ask-まとめた文章を出す)・[mcp.md](mcp.md#プロンプト-ask_review))。
 
 #### ホストで動かす例の引数

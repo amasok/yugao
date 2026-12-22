@@ -153,8 +153,11 @@ func firstSay(th readmodel.Thread) *readmodel.Message {
 
 // sayWriter is who said m, from its author column (never from its body).
 func sayWriter(l i18n.Lang, m readmodel.Message) string {
-	if m.AuthorKind == "user" {
+	switch m.AuthorKind {
+	case "user":
 		return tRoleYou.In(l)
+	case kindAuto:
+		return tAutoWriter.In(l)
 	}
 	return oneLine(m.Author.String())
 }

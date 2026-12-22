@@ -143,16 +143,28 @@ func (m *Model) replying() *readmodel.Watcher {
 	return nil
 }
 
-// crossWatchMsg is the watches read for the dashboard.
-type crossWatchMsg struct{ ws []app.Watch }
+// crossWatchMsg is the watches read for the dashboard, and whether yugao asks the agents by
+// itself.
+type crossWatchMsg struct {
+	ws   []app.Watch
+	auto bool
+}
 
-// readWatches reads the watches (CrossOptions.Watches), each tick.
+// readWatches reads the watches (CrossOptions.Watches) and CrossOptions.AutoRequest, each
+// tick.
 func (c *CrossModel) readWatches() tea.Cmd {
-	read := c.opt.Watches
-	if read == nil {
+	read, auto := c.opt.Watches, c.opt.AutoRequest
+	if read == nil && auto == nil {
 		return nil
 	}
-	return func() tea.Msg { return crossWatchMsg{ws: read()} }
+	return func() tea.Msg {
+		var msg crossWatchMsg
+		if read != nil {
+			msg.ws = read()
+		}
+		msg.auto = auto != nil && auto()
+		return msg
+	}
 }
 
 // watchedLanes are the lanes watched now, as the dashboard's top line says them

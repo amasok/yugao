@@ -202,7 +202,7 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 		if q.Stale(now) {
 			talk = "⚠ " + talk
 		}
-		return gl().Agent + " " + reqKindWord(l, q.Kind) + " " + oneLine(r.Title), talk
+		return gl().Agent + " " + crossKindWord(l, *q) + " " + oneLine(r.Title), talk
 	}
 	switch ch := r.Change; {
 	case ch == nil:
@@ -226,7 +226,7 @@ func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time)
 	}
 	l := c.lang
 	line := func(s string) string { return " " + cut(s, w-1) }
-	head := tDashReqAsked.F(l, ago(l, now, q.CreatedAt), reqKindWord(l, q.Kind)) + tSep.In(l) + reqStateWord(l, q.State)
+	head := tDashReqAsked.F(l, ago(l, now, q.CreatedAt), crossKindWord(l, *q)) + tSep.In(l) + reqStateWord(l, q.State)
 	if q.Threads > 0 {
 		head += tSep.In(l) + tDashReqThreads.F(l, q.Threads)
 	}

@@ -28,6 +28,11 @@ func TestWebCan(t *testing.T) {
 			if err != nil {
 				t.Errorf("Check(user:web, %s) = %v", op, err)
 			}
+		case op == OpAutoRequest:
+			if !errors.Is(err, ErrAutoOnly) {
+				t.Errorf("Check(user:web, %s) = %v, want ErrAutoOnly", op, err)
+			}
+			continue // no user's
 		case agentOnly[op]:
 			if !errors.Is(err, ErrAgentOnly) {
 				t.Errorf("Check(user:web, %s) = %v, want ErrAgentOnly", op, err)

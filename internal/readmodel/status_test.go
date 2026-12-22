@@ -20,7 +20,7 @@ import (
 
 // statusKeys are the keys of a status, nested ones as parent.key.
 var statusKeys = []string{
-	"mode", "note", "read_at", "repos", "schema_version", "totals",
+	"auto_request", "mode", "note", "read_at", "repos", "schema_version", "totals",
 	"repos.bare", "repos.more", "repos.name", "repos.read_at", "repos.reason", "repos.rows", "repos.scope", "repos.status", "repos.version",
 	"repos.rows.approval", "repos.rows.awaiting", "repos.rows.base", "repos.rows.change_id", "repos.rows.checks",
 	"repos.rows.handed_off_at", "repos.rows.head", "repos.rows.mark", "repos.rows.ops_failed", "repos.rows.ops_held",

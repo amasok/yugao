@@ -707,7 +707,8 @@ func (m *Model) askBox(w int, now time.Time) []string {
 	}
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]
-		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))
+		kind := crossKindWord(l, readmodel.CrossRequest{Kind: r.Kind, Origin: r.Origin})
+		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), kind, reqStateWord(l, r.State)), w))
 		if rel := reqReleasedWord(l, r.State, r.ResultNote.String()); rel != "" {
 			out = append(out, cut(gl().Square.Left+" "+rel, w))
 		}

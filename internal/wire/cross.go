@@ -50,6 +50,8 @@ type CrossServices struct {
 	here *hereEntry
 	// watch is the record of the agents' waits, only read here (nil: none).
 	watch app.WatchLog
+	// autoRequest is the user's setting [agent] auto_request as it is now (auto_request.go).
+	autoRequest func() string
 }
 
 // Watches are the agents' waits of every repository (agent_watch.go), for the dashboard:
@@ -93,13 +95,13 @@ func openCross(folder string, o options, here *Services) (*CrossServices, error)
 	clock := app.SystemClock{}
 	reg := registryAdapter{book: book, places: &placeChecker{o: o}, here: h}
 	peeker := registryPeeker{book: book, clock: clock, here: h}
-	syncers := registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply}
+	syncers := registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply, o: o}
 	cross := app.NewCross(reg, peeker, othersReader{reader}, syncers, clock)
 	// The search of an owner's repositories (the registration screen) shares the view's
 	// pause after GitHub's rate limit (design-github.md 1 章).
 	search := app.NewRepoSearch(reader, clock, cross.GitHubGate())
 	cs := &CrossServices{Cross: cross, Search: search, Folder: f.Path(), Home: o.home, folder: f, book: book, configDir: cfg,
-		env: o.env, here: h, watch: watchLogOf(o, approvalkey.NoRepo())}
+		env: o.env, here: h, watch: watchLogOf(o, approvalkey.NoRepo()), autoRequest: autoRequestMode(o)}
 	if h != nil {
 		cs.Here = &HereCross{hereView: hereView{cross}, key: h.key,
 			// The syncs of the user's own pull requests leave this repository to its screen
@@ -407,6 +409,7 @@ type registrySyncers struct {
 	reader *ghsync.Importer
 	// beforeApply is the test's hook for the syncs (options.beforeApply).
 	beforeApply func()
+	o           options // for the setting [agent] auto_request
 }
 
 func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, func(), error) {
@@ -430,8 +433,10 @@ func (a registrySyncers) Open(ctx context.Context, key, _ string) (*app.Sync, fu
 	}
 	// The key may be in neither the repository's work tree nor its git folder (a sandbox
 	// can write them).
-	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, approvalkey.Inside{Top: f.Dir, Common: f.Common.String()}))}
-	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply)
+	inside := approvalkey.Inside{Top: f.Dir, Common: f.Common.String()}
+	verify := linkVerifier{approvalkey.NewLinkVerifier(approvalkey.New(a.key, inside))}
+	s := hooked(app.NewSync(storeAdapter{st}, app.NoGit{}, app.SystemClock{}, a.reader, verify), a.beforeApply).
+		WithAutoRequest(autoRequests{o: a.o, in: []approvalkey.Inside{inside}})
 	return s, func() { st.Close() }, nil
 }
 

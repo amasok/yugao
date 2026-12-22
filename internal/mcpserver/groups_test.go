@@ -367,7 +367,8 @@ func TestInstructionsByGroup(t *testing.T) {
 		t.Error("the common paragraph")
 	}
 	only := (&Server{Tools: mustSet(t, "request")}).instructions()
-	if only != tInstrCommon.In(i18n.Ja) {
+	// What yugao asks by itself is other people's data (#257).
+	if only != tInstrCommon.In(i18n.Ja)+"\n"+tInstrRequest.In(i18n.Ja) || !strings.Contains(only, `origin: "auto"`) {
 		t.Errorf("request only: %q", only)
 	}
 	// A group counts when one of its tools is listed.

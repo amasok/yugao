@@ -587,7 +587,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		if q == nil {
 			return []string{" ?"}
 		}
-		parts := []string{gl().Agent + " " + reqKindWord(l, q.Kind) + " " + where}
+		parts := []string{gl().Agent + " " + crossKindWord(l, *q) + " " + where}
 		if r.Lane != "" {
 			// The change's lane (approval-lane design-ui.md 1.3): shown, never narrowed by.
 			parts = append(parts, string(r.Lane))

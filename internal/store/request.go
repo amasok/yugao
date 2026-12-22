@@ -94,7 +94,7 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 		r.CreatedBy = actor.Actor(createdBy)
 		cid, err := changeID(chg)
 		if err != nil || !review.ValidID(review.PrefixRequest, r.ID) ||
-			!review.ValidRequestKind(r.Kind) || !review.ValidRequestState(r.State) || !r.CreatedBy.IsUser() {
+			!review.ValidRequestKind(r.Kind) || !review.ValidRequestState(r.State) || !requester(r.CreatedBy, r.Kind) {
 			continue
 		}
 		r.ChangeID = cid
@@ -116,6 +116,27 @@ func (t *ReadTx) requests(q string, args ...any) ([]review.Request, error) {
 		out = append(out, r)
 	}
 	return out, rows.Err()
+}
+
+// requester reports whether a may have made a request of kind: the user, or yugao by the
+// user's setting (replies only, review.NewAutoRequest).
+func requester(a actor.Actor, kind review.RequestKind) bool {
+	return a.IsUser() || a == actor.UserAuto && kind == review.RequestReply
+}
+
+// AddRequestThreads makes threads those of request id, one yugao asked by itself
+// (actor.UserAuto) that no agent took yet: false when it is not so (taken meanwhile,
+// canceled, or the user's own). threads are all of the request's, those it has included.
+func (t *Tx) AddRequestThreads(id string, threads []review.ThreadID, now time.Time) (bool, error) {
+	if len(threads) == 0 || len(threads) > review.MaxRequestThreads {
+		return false, review.ErrRequestThreads
+	}
+	b, err := json.Marshal(threads)
+	if err != nil {
+		return false, err
+	}
+	return t.moveRequest(`UPDATE agent_requests SET threads = ?, updated_at = ?
+  WHERE id = ? AND state = 'queued' AND kind = 'reply' AND created_by = ?`, string(b), fmtTime(now), id, string(actor.UserAuto))
 }
 
 // TakeRequest makes request id taken by `by` when it is queued: false when it is not (another

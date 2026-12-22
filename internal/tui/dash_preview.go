@@ -136,6 +136,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
 	tab := c.dashTabFor(r)
 	if tab == tabOverview && r.Imported() && !r.Closed && r.Section != readmodel.DashApprovals {
+		if minePreview(r) {
+			out = append(out, c.mineAgentLines(r, w, now)...)
+		}
 		out = append(out, c.dashAskBox(r, w)...)
 	}
 	// The tab's body as the review screen's (dash_peek.go), when the change can be read:

@@ -160,20 +160,22 @@ var (
 			"kind is thread_reply (an answer in a GitHub thread), line (a line comment on another person's pull request), review_body (the review's body), memo or plan (the thread's plan). version is the proposal's version. "+
 			"Only the drafts of the threads the user handed over, of the conversation and of lines are shown; the others are only counted in hidden. Only the user accepts or discards.%s")
 	dWaitForRequest = i18n.New("ユーザーが TUI であなたたち agent に頼んだこと (スレッドへの返信案・指摘の修正・レビュー・一言の ask。返信案のほかは PR の前の変更にも来る) が来るまで待つ (timeout_sec、既定 300、1〜600)。"+
-		"来たら status: queued と、待っている頼みごとの一覧 (id・kind (種類)・pr・note (ユーザーの一言)・threads) を返す。時間切れは timeout。"+
+		"来たら status: queued と、待っている頼みごとの一覧 (id・kind (種類)・origin・pr・note (ユーザーの一言)・threads) を返す。時間切れは timeout。"+
+		"origin は user (ユーザーが頼んだ) か auto (ユーザーの設定で、新しい GitHub のコメントに yugao が頼んだ。note は空)。"+
 		"受け取るのは take_request で。返事は draft_reply・propose_review に request を付けて置き、終わったら finish_request。"+
 		"change・lane: その変更・そのレーンの変更の頼みごとだけ (自分の変更だけを見張るなら change を渡す。戻された頼みごとは絞ったときだけ返る)。",
 		"Wait until the user asks the agents something in the TUI (a draft reply in a thread, a fix of feedback, a review, ask: one line; all but the draft reply come before the pull request too) (timeout_sec, default 300, 1 to 600). "+
-			"Then returns status: queued and the list of the requests waiting (id, kind, pr, note (the user's note), threads). timeout when the time runs out. "+
+			"Then returns status: queued and the list of the requests waiting (id, kind, origin, pr, note (the user's note), threads). timeout when the time runs out. "+
+			"origin is user (the user asked) or auto (yugao asked on new GitHub comments, by the user's setting; note is empty). "+
 			"Take one with take_request. Put the answer with draft_reply or propose_review given request, and when done, call finish_request. "+
 			"change, lane: only the requests of that change / of changes with that lane (to watch only your change, pass change; released requests come only then).")
 	dTakeRequest = i18n.New("待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る (1 つだけが受け取る)。"+
-		"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ)。書き手はこのサーバーで、引数では選べない。"+
+		"返すのは頼みごとと、対象のスレッド (ユーザーが渡したコメントだけ。origin: auto では、リポジトリの関係者とユーザーのコメントだけ)。書き手はこのサーバーで、引数では選べない。"+
 		"修正 (kind: fix) は yugao が作った worktree (worktree) とブランチ (branch) で直してコミットし、finish_request の commit に渡す (push はしない。push するのはユーザーの承認のあと yugao)。"+
 		"worktree の無い修正 (PR の前) は、変更のブランチ branch の上で直接コミットし、コミットごとに Yugao-Thread: <スレッドの id> の行を書き、commit なしで終える。"+
 		"messages のあるスレッドは、直す前に list_messages の thread で指摘を読む。review はスレッドなし (PR の前なら get_diff を読み、気づいたことを add_comment で)。ask もスレッドなし。%s",
 		"Take a request waiting. Refused if another agent took it first (only one takes it). "+
-			"Returns the request and its threads (only the comments the user handed over). The writer is this server, not chosen by an argument. "+
+			"Returns the request and its threads (only the comments the user handed over; with origin: auto, only those of the repository's people and the user). The writer is this server, not chosen by an argument. "+
 			"For a fix (kind: fix), fix and commit in the worktree (worktree) and branch (branch) yugao made, then pass the commit to finish_request's commit (do not push: yugao pushes after the user approves). "+
 			"A fix with no worktree (before the pull request): commit directly on the change's branch, branch, with a Yugao-Thread: <thread id> line in each commit, and finish without commit. "+
 			"For a thread with messages, read what was pointed out with list_messages' thread before fixing. review: no threads (before the pull request, read get_diff and write what you find with add_comment). ask: no threads.%s")
