@@ -35,6 +35,43 @@ type cleanGit struct {
 	failing error    // RemoveWorktree fails so
 	during  func()   // called by RemoveWorktree before it removes
 	half    func()   // called by RemoveWorktree, which then leaves half of it
+
+	// The base's fast-forward (cleanup_remote_test.go): without base there is no local base.
+	base    bool
+	runs    []outbox.PushRun
+	state   error // WorktreeState's
+	ff      []outbox.FFRequest
+	ffErr   error
+	ffCalls func() // called by FastForward
+}
+
+func (g *cleanGit) BranchOID(ctx context.Context, name string) (string, error) {
+	if name == "main" && !g.base {
+		return "", errors.New("no branch main")
+	}
+	return g.hubGit.BranchOID(ctx, name)
+}
+
+func (g *cleanGit) FastForwardRuns(context.Context, outbox.FFWorktree) ([]outbox.PushRun, error) {
+	return g.runs, nil
+}
+
+func (g *cleanGit) WorktreeState(context.Context, outbox.FFWorktree, []outbox.PushRun) error {
+	return g.state
+}
+
+func (g *cleanGit) FastForward(_ context.Context, req outbox.FFRequest) error {
+	if g.ffCalls != nil {
+		g.ffCalls()
+	}
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.ffErr != nil {
+		return g.ffErr
+	}
+	g.ff = append(g.ff, req)
+	g.removed = append(g.removed, "ff:"+req.Branch)
+	return nil
 }
 
 func (g *cleanGit) FixTop() (string, error) { return "/src/hello", nil }
@@ -311,7 +348,7 @@ func TestCleanupOfADiscardedApproval(t *testing.T) {
 		f.hub.edit(1, func(p *hubPR) { p.state = review.PRMerged })
 		f.exec(t, `UPDATE outbox SET state='done' WHERE approval_id='`+id+`'`)
 		f.pendingRows(t, id)
-		f.proofs.add(id, f.git.oid("feat/x"))
+		f.proofs.add(id, f.git.oid("feat/x"), "")
 		f.run(t, f.c)
 		if g := f.g.gone(); g != "" {
 			t.Errorf("again=%v: removed %s", again, g)
@@ -327,7 +364,7 @@ func TestCleanupReadsTheSignedPayloadOnly(t *testing.T) {
 		t.Parallel()
 		f := cleanable(t)
 		pv := f.plan(t)
-		pv.Cleanup.Toggle(2) // not @f's
+		pv.Cleanup.Toggle(4) // not @f's
 		pv.Cleanup.Toggle(0) // nor the worktree, so nor the branch
 		ops, err := f.publish.ApproveMerge(context.Background(), pubUser, pv)
 		if err != nil {
@@ -582,11 +619,11 @@ func TestCleanupHere(t *testing.T) {
 	}
 }
 
-func TestCleanupUserAtTheTUIOnly(t *testing.T) {
+func TestCleanupUserOnly(t *testing.T) {
 	t.Parallel()
 	f := cleanable(t)
 	f.merged(t)
-	for _, by := range []actor.Actor{pubAgent, pubMCP, actor.UserWeb} {
+	for _, by := range []actor.Actor{pubAgent, pubMCP} {
 		if _, err := f.c.Run(context.Background(), by); err == nil {
 			t.Errorf("%s ran it", by)
 		}
@@ -597,6 +634,10 @@ func TestCleanupUserAtTheTUIOnly(t *testing.T) {
 	if f.g.gone() != "" {
 		t.Errorf("removed %s", f.g.gone())
 	}
+	// The user on the page of yugao web does what an approval signed, as at the TUI.
+	if _, err := f.c.Run(context.Background(), actor.UserWeb); err != nil || f.g.gone() != allGone {
+		t.Errorf("web: %v, removed %s", err, f.g.gone())
+	}
 }
 
 // The screen: what may go, what the settings choose, and the branch with its worktree.
@@ -605,7 +646,7 @@ func TestCleanupPlan(t *testing.T) {
 	f := cleanable(t)
 	pv := f.plan(t)
 	p := pv.Cleanup
-	if len(p.Items) != 3 || !p.Chosen(0) || !p.Chosen(1) || !p.Chosen(2) || !p.Any() {
+	if len(p.Items) != 5 || !p.Chosen(0) || !p.Chosen(1) || !p.Items[2].None || !p.Items[3].None || !p.Chosen(4) || !p.Any() {
 		t.Fatalf("plan = %+v", p)
 	}
 	p.Toggle(0)
@@ -625,7 +666,7 @@ func TestCleanupPlan(t *testing.T) {
 	f.g.check = review.WorktreeCheck{}
 	f.g.trees = map[string]string{"feat/x": "/src/hello"}
 	p = f.plan(t).Cleanup
-	if !p.Items[2].None || p.Items[0].Can || p.Selectable(1) || p.Items[0].Why == "" {
+	if !p.Items[4].None || p.Items[0].Can || p.Selectable(1) || p.Items[0].Why == "" {
 		t.Errorf("in the main work tree: %+v", p)
 	}
 	f.g.trees = map[string]string{}

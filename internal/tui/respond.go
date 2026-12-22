@@ -151,6 +151,8 @@ func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 		return tOpAsk.In(l)
 	case "merge_pr":
 		return "merge"
+	case "delete_branch":
+		return tOpDeleteBranch.In(l)
 	case "submit_review":
 		return tOpReview.In(l)
 	case "review_thread":

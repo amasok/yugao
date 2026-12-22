@@ -188,6 +188,8 @@ func TestOwedRevokes(t *testing.T) {
 		op("apv_all", P, 1, outbox.KindPush, d), op("apv_all", P, 2, outbox.KindCreatePR, d),
 		op("apv_legacy", "", 1, outbox.KindPush, d), op("apv_legacy", "", 2, outbox.KindCreatePR, d),
 		op("apv_merge", M, 1, outbox.KindMerge, d),
+		op("apv_mergedel", M, 1, outbox.KindMerge, d), op("apv_mergedel", M, 2, outbox.KindDeleteBranch, d),
+		op("apv_mergefail", M, 1, outbox.KindMerge, d), op("apv_mergefail", M, 2, outbox.KindDeleteBranch, outbox.Failed),
 		op("apv_ask", P, 1, outbox.KindPush, d), op("apv_ask", P, 2, outbox.KindCreatePR, d),
 		op("apv_ask", P, 3, outbox.KindRequest, outbox.Failed),
 		op("apv_pushed", P, 1, outbox.KindPush, d), op("apv_pushed", P, 2, outbox.KindCreatePR, outbox.Pending),
@@ -196,7 +198,7 @@ func TestOwedRevokes(t *testing.T) {
 		op("apv_resp", R, 1, outbox.KindReply, d), op("apv_resp", R, 2, outbox.KindResolve, outbox.Sending),
 		op("apv_gone", R, 1, outbox.KindReply, d), op("apv_gone", R, 2, outbox.KindResolve, outbox.Discarded),
 	}
-	want := []string{"apv_all", "apv_legacy", "apv_merge", "apv_ask#1", "apv_ask#2"}
+	want := []string{"apv_all", "apv_legacy", "apv_merge", "apv_mergedel", "apv_mergefail#1", "apv_ask#1", "apv_ask#2"}
 	if got := owedRevokes(ops); !reflect.DeepEqual(got, want) {
 		t.Errorf("owedRevokes = %v, want %v", got, want)
 	}

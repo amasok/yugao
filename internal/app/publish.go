@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -147,6 +148,7 @@ type Publish struct {
 	sync   *Sync        // reads the pull request for the screen to respond (nil: none)
 	fix    FixGit       // reads the accepted fix the screen to respond pushes (nil: none)
 	merged *MergeProofs // the merges this process made, for the cleanup (nil: not kept)
+	tidy   CleanupPlans // what the browser's screen to merge offers to clean up (nil: nothing)
 	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
 	// (WithScope; "": the store's repo_meta).
 	scope string
@@ -874,7 +876,15 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 				if o.State.Finished() || o.State == outbox.Sending {
 					continue
 				}
-				for _, id := range discardRevokes(o) {
+				revokes := discardRevokes(o)
+				branchOnly := o.Kind == outbox.KindDeleteBranch && !slices.ContainsFunc(s.byApprov[st.ApprovalID],
+					func(x outbox.Op) bool { return x.Kind == outbox.KindMerge && x.State != outbox.Done })
+				if branchOnly && o.Merge != nil && p.merged.has(o.ApprovalID, o.Merge.HeadOID) {
+					// Only GitHub's branch is given up, of a merge this process made: what is
+					// cleaned up here goes on. The store's word for the merge is not enough.
+					revokes = []string{o.ApprovalID}
+				}
+				for _, id := range revokes {
 					if err := p.signer.Revoke(id); err != nil {
 						return err
 					}
@@ -884,6 +894,13 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 				}
 				if err := tx.UpdateOp(o); err != nil {
 					return err
+				}
+				if branchOnly {
+					// The merge was made: its approval was not thrown away.
+					if _, err := putGHBranch(tx, o, review.FailedStep, true, now); err != nil {
+						return err
+					}
+					continue
 				}
 				// One event an approval thrown away, however many of its operations.
 				if !rejected[o.ApprovalID] {

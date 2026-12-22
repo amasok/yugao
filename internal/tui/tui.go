@@ -199,6 +199,8 @@ type Model struct {
 	// the work tree open is to be removed, and the view leaves it (merge_cleanup.go);
 	// holdClean: not run on opening.
 	cleaning, cleanMore, moveOut, holdClean bool
+	// branches: how GitHub's branches of the merges just made went, said with the cleanup.
+	branches []readmodel.CleanupChange
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int

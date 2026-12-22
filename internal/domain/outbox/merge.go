@@ -9,14 +9,15 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
 // The approval to merge a published change's pull request (openspec/changes/archive/2026-12-04-review-response
 // design.md 5.5, 6.6): one operation, mergePullRequest with the approved head as
-// expectedHeadOid. Its fingerprint has the head and the base, the branch and the
-// repository (6.2), so that a pull request whose head or base moved after the approval is
-// not merged.
+// expectedHeadOid, and a second, when chosen, that deletes GitHub's branch after it (#258).
+// Its fingerprint has the head and the base, the branch and the repository (6.2), so that a
+// pull request whose head or base moved after the approval is not merged.
 
 // The merge methods GitHub takes (PullRequestMergeMethod).
 const (
@@ -91,6 +92,7 @@ type MergeApproval struct {
 	ChangeID   string
 	ApprovalID string
 	ID         string // the operation's id
+	DeleteID   string // the id of the operation that deletes GitHub's branch (used when it is chosen)
 	By         actor.Actor
 	At         time.Time
 	Viewer     Viewer
@@ -112,14 +114,55 @@ func NewMergeApproval(a MergeApproval) ([]Op, error) {
 	if !ValidMethod(a.Merge.Method) {
 		return nil, ErrBadMethod
 	}
-	if !a.Merge.Cleanup.Valid(a.Merge.Branch) {
+	if !a.Merge.Cleanup.Valid(a.Merge.Branch, a.Merge.BaseBranch) {
 		return nil, ErrBadCleanup
 	}
 	p := a.Merge
 	o := Op{ID: a.ID, ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalMerge, Seq: 1, Kind: KindMerge,
 		Merge: &p, ApprovedBy: a.By, ApprovedAt: a.At, Viewer: a.Viewer, State: Pending, CreatedAt: a.At, UpdatedAt: a.At}
 	o.Digest = MergeDigest(p, a.Viewer.ID)
-	return []Op{o}, nil
+	if p.Cleanup == nil || !p.Cleanup.GHBranch {
+		return []Op{o}, nil
+	}
+	if a.DeleteID == "" || a.DeleteID == a.ID {
+		return nil, ErrBadCleanup
+	}
+	// GitHub's branch goes by an operation of its own, sent once the merge is done.
+	d, dp := o, p
+	dp.Cleanup = nil // no local path in it
+	d.ID, d.Seq, d.Kind, d.Merge = a.DeleteID, 2, KindDeleteBranch, &dp
+	d.Digest = DeleteBranchDigest(dp, a.Viewer.ID)
+	return []Op{o, d}, nil
+}
+
+// DeleteBranchDigest is the fingerprint of the deletion of GitHub's branch after merge p
+// (openspec/changes/pr-followup design-merge.md 4.1): the branch, the head merged, and the
+// pull request and base they are of.
+func DeleteBranchDigest(p MergePayload, viewerID string) string {
+	b, err := json.Marshal([]any{"delete_branch", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID,
+		p.Branch, p.HeadOID, p.BaseBranch, strings.ToLower(p.BaseRepo), viewerID})
+	if err != nil {
+		panic("outbox: " + err.Error())
+	}
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// DeleteBranchCheck is what GitHub's branch b, read again right before it is deleted, says
+// of the deletion of merge p (4.1): done when it is gone already, or when it is kept (with
+// Report.Cleanup why: the approval did not fail); decided is false when it may be deleted.
+// The merge is not taken from the store: until GitHub says it was made, nothing is deleted.
+func DeleteBranchCheck(p MergePayload, b review.GHBranch, at time.Time) (r Report, decided bool) {
+	if b.Found && b.State != "MERGED" {
+		return Report{Outcome: Retryable, Message: tNotMergedYet.In(i18n.Default())}, true
+	}
+	if why := b.Kept(p.BaseRepo, p.Branch, p.BaseBranch, p.HeadOID); why != "" {
+		return Report{Outcome: Sent, Cleanup: why, Result: Result{At: at}}, true
+	}
+	if !b.There {
+		return Report{Outcome: Sent, Result: Result{At: at}}, true
+	}
+	return Report{}, false
 }
 
 // PRState is the pull request as a merge reads it again before it is sent (6.6 の 1).
@@ -131,7 +174,9 @@ type PRState struct {
 	HeadOID    string
 	BaseBranch string
 	BaseRepo   string // owner/name
-	At         time.Time
+	// MergeCommit is the commit the merge made on the base (merged only).
+	MergeCommit string
+	At          time.Time
 }
 
 // MergeCheck is what the read again of a merge's pull request says (6.6 の 1), before its
@@ -144,7 +189,7 @@ func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
 	case !s.Found || s.NodeID != p.PRNodeID:
 		return Report{Outcome: Moved, Message: tMergeGone.In(l)}, true
 	case s.State == "MERGED" && s.HeadOID == p.HeadOID:
-		return Report{Outcome: Sent, Result: Result{At: s.At}}, true
+		return Report{Outcome: Sent, MergeCommit: s.MergeCommit, Result: Result{At: s.At}}, true
 	case s.State == "MERGED":
 		return Report{Outcome: Sent, OtherHead: true, Result: Result{At: s.At,
 			Warning: tMergedOtherAt.F(l, ShortLabel(l, s.HeadOID))}}, true

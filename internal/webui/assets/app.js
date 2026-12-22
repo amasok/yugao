@@ -135,6 +135,31 @@
       event_kind: "種類",
       approve_warn: "承認 (Approve) として送ります。送ったら取り消せません",
       merge_method: "merge の方法",
+      cleanup: "merge したあとの片付け",
+      step_worktree: "worktree を消す",
+      step_branch: "ローカルのブランチを消す",
+      step_gh_branch: "GitHub のブランチを消す",
+      clean_base: "{0} を早送りする",
+      step_fix: "@f の worktree を消す",
+      clean_none: "ありません",
+      clean_nothing: "片付けるものはありません",
+      clean_unread: "片付けるものを読めなかったので、何も消しません: {0}",
+      clean_tree_ok: "きれい ・ 未 push のコミットなし ・ 作業中の頼みごとなし",
+      clean_fix_ok: "きれい ・ 作業中の頼みごとなし",
+      clean_branch_if: "{0} (merge した head のときだけ)",
+      clean_gh_if: "{0} (リポジトリの設定: 自動では消さない)",
+      clean_base_at: "{0} ({1} を開いている所、きれい)",
+      clean_base_no: "(開いている作業ツリーなし。ブランチだけ進めます)",
+      clean_from: "取り先 {0} ・ merge のコミットまで ・ フックは動かしません",
+      clean_run: "{0} = {1} ({2})",
+      clean_hidden: "(値は隠しています)",
+      clean_unused: " [使いません]",
+      clean_command: " [コマンドを動かす]",
+      clean_ignored: "⚠ 無視されたファイル {0} 個も消えます ({1})",
+      clean_note_open: "エディターやほかの端末がこの worktree を開いているかは確かめられません",
+      clean_note_when: "片付けは merge が GitHub で確かめられてから行います。片付けに失敗しても merge は戻しません",
+      rv_clean: "merge したあとの片付け:",
+      rv_no_clean: "片付けなし",
       draft_out: "draft で出す",
       task: "タスク",
       task_link: "Asana のリンクを本文の末尾に付ける",
@@ -329,6 +354,31 @@
       event_kind: "Kind",
       approve_warn: "Sent as Approve; it cannot be taken back once sent",
       merge_method: "Merge method",
+      cleanup: "Cleanup after the merge",
+      step_worktree: "remove the worktree",
+      step_branch: "delete the local branch",
+      step_gh_branch: "delete GitHub's branch",
+      clean_base: "fast-forward {0}",
+      step_fix: "remove @f's worktree",
+      clean_none: "none",
+      clean_nothing: "there is nothing to clean up",
+      clean_unread: "could not read what to clean up, so nothing is removed: {0}",
+      clean_tree_ok: "clean · no commit not pushed · no request being worked on",
+      clean_fix_ok: "clean · no request being worked on",
+      clean_branch_if: "{0} (only at the head merged)",
+      clean_gh_if: "{0} (the repository's setting: not deleted by itself)",
+      clean_base_at: "{0} (where {1} is open, clean)",
+      clean_base_no: "(not checked out: only the branch moves)",
+      clean_from: "from {0} · up to the merge's commit · no hooks run",
+      clean_run: "{0} = {1} ({2})",
+      clean_hidden: "(value hidden)",
+      clean_unused: " [not used]",
+      clean_command: " [runs a command]",
+      clean_ignored: "⚠ ignored files that go too: {0} ({1})",
+      clean_note_open: "whether an editor or another terminal has this worktree open cannot be told",
+      clean_note_when: "the cleanup runs once GitHub confirms the merge; if it fails, the merge is not undone",
+      rv_clean: "cleanup after the merge:",
+      rv_no_clean: "no cleanup",
       draft_out: "Publish as a draft",
       task: "Task",
       task_link: "Put the Asana link at the end of the body",
@@ -965,7 +1015,8 @@
     }
     const draft = firstOf(s, "draft");
     const task = s.choices && s.choices.task !== undefined && s.choices.task !== null ? s.choices.task : null;
-    return { send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
+    const cleanup = ((s.choices && s.choices.cleanup) || []).filter((c) => c.selected);
+    return { cleanup: cleanup, send_mode: firstOf(s, "send_mode") || "", method: firstOf(s, "method") || "", draft: draft === undefined ? null : draft,
       task: task, sends: sends, reviewers: reviewers, event: eventOf(s) || "" };
   }
   function sameAsPage(it, sc) {
@@ -974,7 +1025,65 @@
     const v = (x) => (x === undefined ? null : x);
     if (it.event && it.event !== e.event) return false;
     return (it.send_mode || "") === e.send_mode && (it.method || "") === e.method && v(it.draft) === e.draft &&
-      v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers);
+      v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers) &&
+      JSON.stringify(it.cleanup || []) === JSON.stringify(e.cleanup);
+  }
+
+  // cleanWords are a cleanup step's name and what it is done to (#258): the same in the
+  // screen's rows and in the dialog before the check.
+  function cleanWords(c) {
+    const name = c.key === "base" ? t("clean_base", c.branch) : word("step_", c.key);
+    if (c.none) return [name, t("clean_none")];
+    let what = c.place || "";
+    if (c.key === "branch") what = t("clean_branch_if", c.branch);
+    if (c.key === "gh_branch") what = t("clean_gh_if", c.branch);
+    if (c.key === "base") what = c.place ? t("clean_base_at", c.place, c.branch) : t("clean_base_no");
+    // What cannot be chosen is named only: the words above say it was looked at.
+    if (!c.can_pick) what = c.key === "worktree" || c.key === "fix" || c.key === "base" ? c.place || "" : c.branch;
+    return [name, what];
+  }
+
+  // cleanUnder are the lines under a step: what was looked at, the ignored files that go
+  // with a worktree, and the way the base is fetched.
+  function cleanUnder(c) {
+    const out = [];
+    if (c.none) return out;
+    if (c.can_pick && c.key === "worktree") out.push([t("clean_tree_ok"), "ext"]);
+    if (c.can_pick && c.key === "fix") out.push([t("clean_fix_ok"), "ext"]);
+    if (c.ignored) out.push([t("clean_ignored", c.ignored, (c.ignored_names || []).join(", ")), "warn-note"]);
+    if (c.url) out.push([t("clean_from", c.url), "ext"]);
+    for (const r of c.runs || []) {
+      out.push([t("clean_run", r.name, r.hidden ? t("clean_hidden") : r.value, r.origin || r.scope || "") + (r.in_repo ? t("in_repo") : "") +
+        (r.usual ? t("usual") : "") + (r.use === "unused" ? t("clean_unused") : r.command ? t("clean_command") : ""), "ext"]);
+    }
+    if (c.more_runs) out.push([t("n_items", "+" + c.more_runs), "ext"]);
+    return out;
+  }
+
+  function cleanBox(box, sc, c) {
+    const steps = c.cleanup || [];
+    if (c.cleanup_unread) {
+      row(box, t("cleanup")).appendChild(el("span", t("clean_unread", c.cleanup_unread), "why"));
+      return;
+    }
+    if (!steps.length) return;
+    const r = row(box, t("cleanup"));
+    if (!steps.some((x) => !x.none && (x.can_pick || x.key !== "branch"))) {
+      r.appendChild(el("span", t("clean_nothing")));
+      return;
+    }
+    const list = el("div", undefined, "pick-items");
+    for (const x of steps) {
+      const line = el("div");
+      const words = cleanWords(x);
+      checkbox(line, words[0] + "  " + words[1], x.selected, !x.can_pick, (on) => choose(sc, { what: "cleanup", key: x.key, on: on }));
+      if (x.why) line.appendChild(el("span", "  " + x.why, "why"));
+      for (const u of cleanUnder(x)) line.appendChild(el("div", u[0], u[1] + " clean-under"));
+      list.appendChild(line);
+    }
+    if (steps.some((x) => (x.key === "worktree" || x.key === "fix") && x.selected)) list.appendChild(el("div", t("clean_note_open"), "ext"));
+    list.appendChild(el("div", t("clean_note_when"), "ext"));
+    r.appendChild(list);
   }
 
   function replaceScreen(nsc) {
@@ -1077,6 +1186,7 @@
       sel.addEventListener("change", () => choose(sc, { what: "method", value: sel.value }));
       r.appendChild(sel);
     }
+    cleanBox(box, sc, c);
     if (c.draft !== undefined && c.draft !== null) {
       checkbox(row(box, "draft"), t("draft_out"), firstOf(s, "draft"), false, (on) => choose(sc, { what: "draft", on: on }));
     }
@@ -1314,6 +1424,16 @@
         for (const p of it.points) pts.appendChild(el("li", p));
         li.appendChild(pts);
       }
+      if (it.kind === "merge_pr") {
+        li.appendChild(el("div", (it.cleanup || []).length ? t("rv_clean") : t("rv_no_clean")));
+        const cl = el("ul", undefined, "points");
+        for (const c of it.cleanup || []) {
+          const cli = el("li", cleanWords(c).join("  "));
+          for (const u of cleanUnder(c)) cli.appendChild(el("div", u[0], u[1]));
+          cl.appendChild(cli);
+        }
+        li.appendChild(cl);
+      }
       if (it.event === "APPROVE") li.appendChild(el("div", t("approve_warn"), "warn-note"));
       if (!sameAsPage(it, byID.get(it.id))) {
         differs = true;
@@ -1391,8 +1511,10 @@
     clear(ul);
     for (const x of rs || []) {
       const mark = x.approved ? "✓ " : "✗ ";
-      ul.appendChild(el("li", mark + (x.scope ? x.scope + "  " : "") + x.head + "  " + word("kind_", x.kind) + "  " + x.message,
-        x.approved ? "ok" : "ng"));
+      const li = el("li", mark + (x.scope ? x.scope + "  " : "") + x.head + "  " + word("kind_", x.kind) + "  " + x.message,
+        x.approved ? "ok" : "ng");
+      if (x.cleanup) li.appendChild(el("div", x.cleanup));
+      ul.appendChild(li);
     }
     $("results-box").hidden = false;
     status("");

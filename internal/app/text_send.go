@@ -114,7 +114,6 @@ var (
 	tWhyReviewReq     = i18n.New("必須のレビューが残っています", "required reviews are still missing")
 	tWhyNoMethod      = i18n.New("このリポジトリで使える merge の方法がありません", "this repository allows no merge method")
 	tWhyBaseMoved     = i18n.New("PR の base が結び付けたときと違います", "the pull request's base differs from when it was linked")
-	tNoteBranchKept   = i18n.New("merge したあと、GitHub のブランチは消しません (GitHub の設定に任せます)", "GitHub's branch is not deleted after the merge (GitHub's setting decides)")
 	tChecksFailedOf   = i18n.New("必須でない check が失敗しています: %s", "checks that are not required failed: %s")
 	tChecksRunningOf  = i18n.New("必須でない check が実行中です: %s", "checks that are not required are running: %s")
 	tChecksRunning    = i18n.New("必須でない check が実行中です", "checks that are not required are running")

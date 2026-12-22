@@ -134,7 +134,8 @@ func (p *fakePub) approvedN() int {
 
 // fakeRepo is an opened repository.
 type fakeRepo struct {
-	pub *fakePub
+	pub   *fakePub
+	clean *fakeCleaner // (nil: nothing cleans up)
 
 	mu       sync.Mutex
 	closed   bool
@@ -145,6 +146,12 @@ type fakeRepo struct {
 
 func (r *fakeRepo) Publisher() Publisher { return r.pub }
 func (r *fakeRepo) Groups() GroupKeeper  { return nil }
+func (r *fakeRepo) Cleanup() Cleaner {
+	if r.clean == nil {
+		return nil
+	}
+	return r.clean
+}
 func (r *fakeRepo) Use() (func(), bool) {
 	r.mu.Lock()
 	defer r.mu.Unlock()

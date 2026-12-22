@@ -58,6 +58,7 @@ var (
 	tSendPush      = i18n.New("push", "push")
 	tSendPR        = i18n.New("PR", "PR")
 	tSendMerge     = i18n.New("merge", "merge")
+	tSendDelete    = i18n.New("GitHub のブランチの削除", "deletion of GitHub's branch")
 	sendNames      = map[string]i18n.Text{
 		"push_branch":     tSendPush,
 		"create_pr":       tSendPR,
@@ -66,6 +67,7 @@ var (
 		"resolve_thread":  tSendResolve,
 		"request_reviews": tSendReviewers,
 		"merge_pr":        tSendMerge,
+		"delete_branch":   tSendDelete,
 		"submit_review":   tSendReview,
 		"review_thread":   tSendLine,
 		"review_body":     tSendBody,

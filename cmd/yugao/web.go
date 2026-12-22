@@ -16,9 +16,12 @@ import (
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/localsock"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/tuiopen"
 	"github.com/amasok/yugao/internal/webui"
 	"github.com/amasok/yugao/internal/wire"
+	"github.com/amasok/yugao/internal/xdg"
 )
 
 // openLoopback opens the server's URL in the browser (the opener found from the
@@ -60,6 +63,18 @@ func webCommand(e env.Env) *cobra.Command {
 // refuseWeb is a start refused: nothing listened (exit code 2).
 func refuseWeb(err error) error { return &cli.ExitError{Code: 2, Err: err} }
 
+// webOptions are how every `yugao web` opens its repositories: the settings of the screens,
+// and the cleanup after a merge (#258), which keeps a work tree a TUI has open and the one
+// the web itself was started in. Made before anything changes the process's folder
+// (localsock.HomeMark).
+func webOptions(e env.Env, cfg config.Config) []wire.Option {
+	dir, home := tuiopen.Dir(xdg.StateDir(e)), localsock.HomeMark(e)
+	return []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
+		wire.WithCleanup(wire.CleanupSetup{Steps: cfg.Merge.Cleanup, Stay: true, OpenAt: func(ctx context.Context, path string) bool {
+			return tuiopen.OpenAt(ctx, dir, home, tuiopen.WorktreeMark(home, path))
+		}})}
+}
+
 func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	cfg, err := config.Load(e)
 	if err != nil {
@@ -77,7 +92,7 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	}
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	opts := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
+	opts := webOptions(e, cfg)
 	ws, err := wire.OpenWeb(ctx, dir, opts...)
 	if errors.Is(err, wire.ErrWebCross) {
 		return runCrossWeb(ctx, cmd, e, printURL, opts)
@@ -94,6 +109,9 @@ func runWeb(cmd *cobra.Command, e env.Env, printURL bool) error {
 	}
 	if ws.Groups != nil {
 		wopt.Groups = ws.Groups
+	}
+	if ws.Cleanup != nil {
+		wopt.Cleanup = ws.Cleanup
 	}
 	srv, err := webui.Start(ctx, wopt)
 	if err != nil {
@@ -216,6 +234,14 @@ func (r crossRepo) Publisher() webui.Publisher { return r.Publish() }
 func (r crossRepo) Groups() webui.GroupKeeper {
 	if g := r.WebRepo.Groups(); g != nil {
 		return g
+	}
+	return nil
+}
+
+// Cleanup does what is cleaned up after its merges (nil in the interface for nothing).
+func (r crossRepo) Cleanup() webui.Cleaner {
+	if c := r.WebRepo.Cleanup(); c != nil {
+		return c
 	}
 	return nil
 }

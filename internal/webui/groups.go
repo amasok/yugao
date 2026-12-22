@@ -427,7 +427,7 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 	}
 	// What the browser showed is stale now.
 	s.stale()
-	sent := false
+	var sent []int
 	for i, it := range sess.items {
 		results[i].Approved = true
 		if it.kind == readmodel.ScreenLink {
@@ -437,16 +437,10 @@ func (s *Server) approveGroup(ctx context.Context, sess *session, proof *app.Web
 			}
 			continue
 		}
-		sent = true
+		sent = append(sent, i)
 	}
-	if sent {
-		state, msg := s.send(ctx, repo)
-		for i, it := range sess.items {
-			if it.kind != readmodel.ScreenLink {
-				results[i].SentState = state
-				results[i].Message = tApprovedThen.F(l, msg)
-			}
-		}
+	if len(sent) > 0 {
+		s.sendAndClean(ctx, repo, sess.items, sent, results)
 	}
 	return results
 }

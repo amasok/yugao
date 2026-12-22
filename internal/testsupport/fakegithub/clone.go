@@ -105,6 +105,7 @@ func (p *Pulls) clone() *Pulls {
 		rateRemaining: p.rateRemaining,
 		locked:        maps.Clone(p.locked),
 		merges:        slices.Clone(p.merges),
+		deletions:     slices.Clone(p.deletions),
 		updates:       slices.Clone(p.updates), // the pointers' strings are not changed
 		// onUpdate: Clone refuses pulls that have one
 		users:            maps.Clone(p.users),

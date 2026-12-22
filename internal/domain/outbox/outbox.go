@@ -38,7 +38,7 @@ const (
 	KindRequest Kind = "request_reviews" // requestReviews (union)
 	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
 	// KindDeleteBranch removes GitHub's branch after the merge (openspec/changes/pr-followup
-	// design-merge.md 4 章). Nothing sends it yet (stage 5): the sender's table does not have it.
+	// design-merge.md 4 章), only while it is at the head merged.
 	KindDeleteBranch Kind = "delete_branch"
 	// The kinds that stack an approval to respond on the viewer's pending review
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章).
@@ -533,9 +533,13 @@ func Approved(ops []Op) Fingerprint {
 
 // SafeToResend reports whether an operation of kind k may be sent again when it is not
 // known whether it was done (design.md 6.1): a push may (it is checked on the remote
-// first), and so may a resolve and a review request (doing them twice does nothing more);
-// a create, a reply, a comment and a merge may not (they are looked for first).
-func SafeToResend(k Kind) bool { return k == KindPush || k == KindResolve || k == KindRequest }
+// first), and so may a resolve, a review request and the deletion of a branch (doing them
+// twice does nothing more; the branch is read before each send, and deleted only at the
+// approved head); a create, a reply, a comment and a merge may not (they are looked for
+// first).
+func SafeToResend(k Kind) bool {
+	return k == KindPush || k == KindResolve || k == KindRequest || k == KindDeleteBranch
+}
 
 // FoundSent records an operation found done on GitHub by a look made for another (design.md
 // 6.5 の 3: an earlier approval's reply whose marker is there): done, whatever state it was
@@ -700,6 +704,12 @@ type Report struct {
 	// OtherHead: Sent because the pull request was found merged at another head than the
 	// one approved (memory only): nothing is removed after it (#258).
 	OtherHead bool
+	// MergeCommit is the commit a merge made on the base, as GitHub answered ("" when it did
+	// not say; memory only: the cleanup of the same process goes to it, #258).
+	MergeCommit string
+	// Cleanup is why the deletion of GitHub's branch kept it: Sent, a check did not pass and
+	// nothing was sent; Refused, GitHub refused it for this (#258).
+	Cleanup review.CleanupReason
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).

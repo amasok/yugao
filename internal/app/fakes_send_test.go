@@ -82,6 +82,10 @@ type hubPR struct {
 	methods                         []string
 	checks                          review.Checks
 	mergeRefusal                    string
+	// branch is GitHub's branch when not simply there at the head; deleteRefusal refuses its
+	// deletion, and mergeCommit is what the merge made.
+	branch                     func(b *review.GHBranch)
+	deleteRefusal, mergeCommit string
 
 	latest    []hubLatest
 	requested []string // the logins asked
@@ -913,7 +917,62 @@ func (h *fakeHub) PullRequestState(_ context.Context, v outbox.Verified) outbox.
 	if repo == "" {
 		repo = testOwner + "/" + testName
 	}
-	return outbox.PRState{Found: true, NodeID: pr.id, State: pr.state, HeadOID: h.headOf(pr), BaseBranch: pr.base, BaseRepo: repo, At: h.Now()}
+	return outbox.PRState{Found: true, NodeID: pr.id, State: pr.state, HeadOID: h.headOf(pr), BaseBranch: pr.base, BaseRepo: repo, MergeCommit: pr.mergeCommit, At: h.Now()}
+}
+
+// ghBranch is GitHub's branch of pr (locked).
+func (h *fakeHub) ghBranch(pr *hubPR) review.GHBranch {
+	if pr == nil {
+		return review.GHBranch{}
+	}
+	b := review.GHBranch{Found: true, State: pr.state, HeadOID: h.headOf(pr), Head: pr.head, Base: pr.base, Repo: testOwner + "/" + testName,
+		RepoID: "R_1", Default: "main", There: true, OID: h.headOf(pr)}
+	if pr.branch != nil {
+		pr.branch(&b)
+	}
+	return b
+}
+
+// HeadBranch is BranchReader (ghsync.Importer).
+func (h *fakeHub) HeadBranch(_ context.Context, prID, _ string) (review.GHBranch, error) {
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	if h.readErr != nil {
+		return review.GHBranch{}, h.readErr
+	}
+	return h.ghBranch(h.byID(prID)), nil
+}
+
+// DeleteBranch answers as ghsync's.
+func (h *fakeHub) DeleteBranch(_ context.Context, v outbox.Verified) outbox.Report {
+	o := v.Op()
+	h.hmu.Lock()
+	defer h.hmu.Unlock()
+	p := o.Merge
+	if p == nil || o.Kind != outbox.KindDeleteBranch {
+		return outbox.Report{Outcome: outbox.Refused, Message: "no merge"}
+	}
+	if r, ok := h.readFails["DeleteBranch"]; ok {
+		return r
+	}
+	pr := h.byID(p.PRNodeID)
+	if r, decided := outbox.DeleteBranchCheck(*p, h.ghBranch(pr), h.Now()); decided {
+		return r
+	}
+	fail, lost := h.write(hubWrite{op: "DeleteBranch", target: p.Branch, commit: p.HeadOID})
+	switch {
+	case fail != nil:
+		return *fail
+	case pr.deleteRefusal != "":
+		r := refused(pr.deleteRefusal)
+		r.Cleanup = review.KeptProtected
+		return r
+	}
+	pr.branch = func(b *review.GHBranch) { b.There, b.OID = false, "" }
+	if lost {
+		return hubLost
+	}
+	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}}
 }
 
 func (h *fakeHub) Merge(_ context.Context, v outbox.Verified) outbox.Report {
@@ -946,7 +1005,7 @@ func (h *fakeHub) Merge(_ context.Context, v outbox.Verified) outbox.Report {
 	if lost {
 		return hubLost
 	}
-	return outbox.Report{Outcome: outbox.Sent, Result: outbox.Result{At: h.Now()}}
+	return outbox.Report{Outcome: outbox.Sent, MergeCommit: pr.mergeCommit, Result: outbox.Result{At: h.Now()}}
 }
 
 // PullRequestText answers as ghsync's: GitHub's title and body compared with the
@@ -1119,7 +1178,7 @@ func commentRead(c hubComment, kind string) review.GHCommentRead {
 // readOf is what a reading of pr gives (locked).
 func (h *fakeHub) readOf(pr *hubPR, theirs bool) review.PRRead {
 	v := h.viewerNow()
-	out := review.PRRead{ReadAt: h.Now(), Complete: true, RawTitle: pr.title, RawBody: pr.body}
+	out := review.PRRead{ReadAt: h.Now(), Complete: true, RawTitle: pr.title, RawBody: pr.body, MergeCommit: pr.mergeCommit}
 	s := &out.Snapshot
 	s.Number, s.NodeID, s.State, s.IsDraft, s.HeadOID, s.BaseBranch = pr.number, pr.id, pr.state, pr.draft, h.headOf(pr), pr.base
 	s.ReviewDecision = pr.decision

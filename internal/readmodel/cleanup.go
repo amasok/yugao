@@ -1,18 +1,22 @@
 package readmodel
 
 import (
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// CleanupPlan is the part of the screen to merge that says what is removed on this
-// computer afterwards (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's
-// only, never in JSON (it has local paths).
+// CleanupPlan is the part of the screen to merge that says what is cleaned up afterwards
+// (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's and the page's of
+// yugao web, never in JSON for others (it has local paths).
 type CleanupPlan struct {
 	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's
 	// payload has the order they are done in (outbox.MergeCleanup.Steps).
 	Items []CleanupItem
+	// Unread is why what may be cleaned up was not read (the page of yugao web's, which has
+	// no items then): nothing is removed.
+	Unread termsafe.Text
 }
 
 // CleanupItem is one step on the screen.
@@ -33,6 +37,12 @@ type CleanupItem struct {
 	// to show.
 	Ignored review.IgnoredFiles
 	Names   []termsafe.Text
+	// Base is the base's fast-forward as the approval signs it (that step only), and URL,
+	// Runs and MoreRuns the way to GitHub to show, as the fast-forward's screen does.
+	Base     *outbox.CleanupBase
+	URL      termsafe.Text
+	Runs     []FFRun
+	MoreRuns int
 }
 
 // item is p's item of step (nil when it has none).
@@ -132,7 +142,23 @@ var (
 	tKeptMoved       = i18n.New("merge した head と違います", "it is not at the head merged")
 	tKeptBase        = i18n.New("base か既定のブランチです", "it is a base or the default branch")
 	tCleanupFailed   = i18n.New("消せませんでした", "could not remove it")
+	tKeptBaseDirty   = i18n.New("開いている作業ツリーがきれいでないか、動かせない状態です", "the work tree it is open in is not clean, or cannot be moved")
+	tKeptBaseNotFF   = i18n.New("手元にだけあるコミットがあり、早送りできません", "it has commits only here, so it cannot be fast-forwarded")
+	tKeptBaseMoved   = i18n.New("手元のブランチかつなぎ方が、承認したときと違います", "the local branch, or the way to GitHub, is not as approved")
+	tKeptOtherPR     = i18n.New("ほかの開いた PR が使っています", "another open pull request uses it")
+	tKeptProtected   = i18n.New("GitHub の保護のルールがあります", "GitHub's protection rules keep it")
+	tKeptFork        = i18n.New("fork のブランチです", "it is a fork's branch")
+	tKeptGHAuto      = i18n.New("GitHub が消します (リポジトリの設定)", "GitHub deletes it (the repository's setting)")
+	tBaseFailed      = i18n.New("早送りできませんでした", "could not fast-forward it")
 )
+
+// StepWhy is CleanupWhy of step: what failed is said as the step's.
+func StepWhy(l i18n.Lang, step review.CleanupStep, reason review.CleanupReason, chk review.WorktreeCheck) termsafe.Text {
+	if step == review.CleanupBase && reason == review.FailedStep {
+		return termsafe.TextOf(tBaseFailed.In(l))
+	}
+	return CleanupWhy(l, reason, chk)
+}
 
 // CleanupWhy is reason in l, with what the check found of it (chk's names of files).
 func CleanupWhy(l i18n.Lang, reason review.CleanupReason, chk review.WorktreeCheck) termsafe.Text {
@@ -166,6 +192,20 @@ func CleanupWhy(l i18n.Lang, reason review.CleanupReason, chk review.WorktreeChe
 		return termsafe.TextOf(tKeptMoved.In(l))
 	case review.KeptBaseBranch:
 		return termsafe.TextOf(tKeptBase.In(l))
+	case review.KeptBaseDirty:
+		return termsafe.TextOf(tKeptBaseDirty.In(l))
+	case review.KeptBaseNotFF:
+		return termsafe.TextOf(tKeptBaseNotFF.In(l))
+	case review.KeptBaseMoved:
+		return termsafe.TextOf(tKeptBaseMoved.In(l))
+	case review.KeptOtherPR:
+		return termsafe.TextOf(tKeptOtherPR.In(l))
+	case review.KeptProtected:
+		return termsafe.TextOf(tKeptProtected.In(l))
+	case review.KeptFork:
+		return termsafe.TextOf(tKeptFork.In(l))
+	case review.KeptGHAuto:
+		return termsafe.TextOf(tKeptGHAuto.In(l))
 	}
 	return termsafe.TextOf(tCleanupFailed.In(l))
 }

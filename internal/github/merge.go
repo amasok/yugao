@@ -23,13 +23,29 @@ type PRState struct {
 	HeadOID    string
 	BaseBranch string
 	BaseRepo   string // owner/name
-	Date       time.Time
+	// MergeCommit is the commit the merge made on the base ("" when not merged, or GitHub did
+	// not say).
+	MergeCommit string
+	Date        time.Time
+}
+
+// commitRef is a commit in an answer.
+type commitRef struct {
+	OID string `json:"oid"`
+}
+
+// oid is the commit's id, "" when there is none or it is not of its form.
+func (c *commitRef) oid() string {
+	if c == nil || !ValidOID(c.OID) {
+		return ""
+	}
+	return c.OID
 }
 
 const prStateQuery = `query PullRequestState($id: ID!) {
   rateLimit { limit remaining resetAt cost }
   node(id: $id) { __typename ... on PullRequest {
-    id state merged headRefOid baseRefName baseRepository { nameWithOwner } } }
+    id state merged headRefOid baseRefName baseRepository { nameWithOwner } mergeCommit { oid } } }
 }`
 
 // oidRE is a whole commit id.
@@ -59,6 +75,7 @@ func (c *Client) PullRequestState(ctx context.Context, id string) (PRState, erro
 			BaseRepo    *struct {
 				NameWithOwner string `json:"nameWithOwner"`
 			} `json:"baseRepository"`
+			MergeCommit *commitRef `json:"mergeCommit"`
 		} `json:"node"`
 	}
 	if err := json.Unmarshal(r.Data, &d); err != nil {
@@ -75,14 +92,9 @@ func (c *Client) PullRequestState(ctx context.Context, id string) (PRState, erro
 	if n.Typename != "PullRequest" || n.ID != id {
 		return out, nil
 	}
-	out.Found, out.ID = true, n.ID
-	switch {
-	case n.Merged:
-		out.State = "MERGED"
-	case n.State == "OPEN" || n.State == "CLOSED" || n.State == "MERGED":
-		out.State = n.State
-	default:
-		out.State = "UNKNOWN"
+	out.Found, out.ID, out.State = true, n.ID, prStateOf(n.State, n.Merged)
+	if out.State == "MERGED" {
+		out.MergeCommit = n.MergeCommit.oid()
 	}
 	if ValidOID(n.HeadRefOID) {
 		out.HeadOID = n.HeadRefOID
@@ -99,30 +111,38 @@ func (c *Client) PullRequestState(ctx context.Context, id string) (PRState, erro
 }
 
 const mergeMutation = `mutation MergePullRequest($p: ID!, $h: GitObjectID!, $m: PullRequestMergeMethod!) {
-  mergePullRequest(input: {pullRequestId: $p, expectedHeadOid: $h, mergeMethod: $m}) { pullRequest { id merged } }
+  mergePullRequest(input: {pullRequestId: $p, expectedHeadOid: $h, mergeMethod: $m}) { pullRequest { id merged mergeCommit { oid } } }
 }`
+
+// MergedPull is a merge GitHub made: the commit on the base ("" when it did not say), and
+// when.
+type MergedPull struct {
+	Commit string
+	Date   time.Time
+}
 
 // MergePullRequest merges pull request prID by method (MERGE, SQUASH or REBASE), only
 // while its head is headOID (expectedHeadOid). GitHub's refusal is an *APIError, Refused.
-func (c *Client) MergePullRequest(ctx context.Context, prID, headOID, method string) (time.Time, error) {
+func (c *Client) MergePullRequest(ctx context.Context, prID, headOID, method string) (MergedPull, error) {
 	if !ValidNodeID(prID) || !ValidOID(headOID) || (method != "MERGE" && method != "SQUASH" && method != "REBASE") {
-		return time.Time{}, fmt.Errorf("%w: a merge", ErrInvalid)
+		return MergedPull{}, fmt.Errorf("%w: a merge", ErrInvalid)
 	}
 	r, err := c.Query(ctx, mergeMutation, map[string]any{"p": prID, "h": headOID, "m": method})
 	if err != nil {
-		return time.Time{}, err
+		return MergedPull{}, err
 	}
 	var d struct {
 		PR *struct {
-			ID     string `json:"id"`
-			Merged bool   `json:"merged"`
+			ID          string     `json:"id"`
+			Merged      bool       `json:"merged"`
+			MergeCommit *commitRef `json:"mergeCommit"`
 		} `json:"pullRequest"`
 	}
 	if err := mutationResult(r, "mergePullRequest", &d); err != nil {
-		return time.Time{}, err
+		return MergedPull{}, err
 	}
 	if d.PR == nil || d.PR.ID != prID || !d.PR.Merged {
-		return time.Time{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it was merged"}
+		return MergedPull{}, &APIError{Status: http.StatusOK, Message: "GitHub did not say it was merged"}
 	}
-	return r.Date, nil
+	return MergedPull{Commit: d.PR.MergeCommit.oid(), Date: r.Date}, nil
 }

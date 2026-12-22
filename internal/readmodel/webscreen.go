@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
@@ -35,6 +36,31 @@ type WebChoices struct {
 	Methods   []string            `json:"methods,omitempty"`    // merge_pr: the allowed only
 	Draft     *bool               `json:"draft,omitempty"`      // publish_pr
 	Task      *bool               `json:"task,omitempty"`       // publish_pr, nil without a link
+	// Cleanup is what is cleaned up after the merge (merge_pr; #258,
+	// openspec/changes/pr-followup design-merge.md 2 章), in the screen's order, and
+	// CleanupUnread why it was not read (nothing is removed then).
+	Cleanup       []WebChoiceCleanup `json:"cleanup,omitempty"`
+	CleanupUnread termsafe.Text      `json:"cleanup_unread,omitempty"`
+}
+
+// WebChoiceCleanup is one step of the cleanup after a merge. It has a local path (Place):
+// the page of yugao web is the user's own, on this computer.
+type WebChoiceCleanup struct {
+	Key    string        `json:"key"` // review.CleanupStep
+	Branch termsafe.Text `json:"branch"`
+	Place  termsafe.Text `json:"place,omitempty"` // the worktree's (the base's: where it is open)
+	// None: there is none to clean up.
+	None     bool          `json:"none,omitempty"`
+	Selected bool          `json:"selected"`
+	CanPick  bool          `json:"can_pick"`
+	Why      termsafe.Text `json:"why,omitempty"`
+	// Ignored are how many ignored files go with a worktree, and the first of them.
+	Ignored      int             `json:"ignored,omitempty"`
+	IgnoredNames []termsafe.Text `json:"ignored_names,omitempty"`
+	// URL is where the base is fetched from, and Runs the git settings of that way.
+	URL      termsafe.Text `json:"url,omitempty"`
+	Runs     []FFRun       `json:"runs,omitempty"`
+	MoreRuns int           `json:"more_runs,omitempty"`
 }
 
 // WebChoiceItem is one row of sends[] that may be picked.
@@ -241,6 +267,7 @@ func choicesOf(in ApprovalScreenIn, visible map[string]bool, sent int) *WebChoic
 				c.Methods = append(c.Methods, m)
 			}
 		}
+		c.Cleanup, c.CleanupUnread = webCleanup(in.Merge.Cleanup)
 	case in.Review != nil:
 		pv := in.Review
 		c.Events = []string{ReviewComment, ReviewRequestChanges, ReviewApprove}
@@ -258,6 +285,32 @@ func choicesOf(in ApprovalScreenIn, visible map[string]bool, sent int) *WebChoic
 		return nil
 	}
 	return c
+}
+
+var tWithWorktree = i18n.New("worktree を残すので、ブランチも残します", "it stays with its worktree")
+
+// webCleanup is the plan p for the browser: what is selected is what an approval of the
+// screen signs (CleanupPlan.Chosen).
+func webCleanup(p *CleanupPlan) (out []WebChoiceCleanup, unread termsafe.Text) {
+	if p == nil {
+		return nil, ""
+	}
+	for i, it := range p.Items {
+		w := WebChoiceCleanup{Key: string(it.Step), Branch: vis(it.Branch), None: it.None}
+		if !it.None {
+			if it.Path != "" {
+				w.Place = it.Shown
+			}
+			w.Selected, w.CanPick, w.Why = p.Chosen(i), p.Selectable(i), it.Why
+			if w.Why == "" && it.Can && p.WithWorktree(i) {
+				w.Why = termsafe.TextOf(tWithWorktree.In(i18n.Default()))
+			}
+			w.Ignored, w.IgnoredNames = it.Ignored.Count, it.Names
+			w.URL, w.Runs, w.MoreRuns = it.URL, it.Runs, it.MoreRuns
+		}
+		out = append(out, w)
+	}
+	return out, p.Unread
 }
 
 // maxWebEditLines bounds a rewrite's diff the browser is sent.
