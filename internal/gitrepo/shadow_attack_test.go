@@ -394,22 +394,29 @@ func TestAttackSettingsInjection(t *testing.T) {
 	}
 }
 
-// A change of the same size with the file's time put back to the index's is seen before a
-// fast-forward.
+// A change of the same size made in the moment the index was written (the file's time is
+// the index's, and nothing else of it tells) is seen before a fast-forward: the copy of
+// the index git reads has the index's time, so git reads the file again.
 func TestAttackFastForwardSeesRacyChange(t *testing.T) {
 	t.Parallel()
 	f := newFF(t)
 	gitIn(t, f.work, "switch", "-q", "feat/x")
+	gitIn(t, f.work, "config", "core.trustctime", "false")
+	gitIn(t, f.work, "config", "core.checkStat", "minimal")
 	r := f.req(t)
-	fi, err := os.Stat(filepath.Join(f.work, ".git", "index"))
-	if err != nil {
-		t.Fatal(err)
+	at := time.Date(2001, 2, 3, 4, 5, 6, 0, time.UTC)
+	p, index := filepath.Join(f.work, "a.txt"), filepath.Join(f.work, ".git", "index")
+	touch := func(path string) {
+		t.Helper()
+		if err := os.Chtimes(path, at, at); err != nil {
+			t.Fatal(err)
+		}
 	}
-	p := filepath.Join(f.work, "a.txt")
+	touch(p)
+	gitIn(t, f.work, "update-index", "-q", "--refresh")
 	writeFile(t, p, "b\n")
-	if err := os.Chtimes(p, fi.ModTime(), fi.ModTime()); err != nil {
-		t.Fatal(err)
-	}
+	touch(p)
+	touch(index)
 	if err := f.repo.FastForward(context.Background(), r); reason(err) != outbox.FFDirty {
 		t.Errorf("err = %v", err)
 	}
