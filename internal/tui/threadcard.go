@@ -1,8 +1,8 @@
 package tui
 
 // A thread drawn as its flow of frames (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2 章,
-// 5 章): each comment in a frame of its writer's tone (boxLines' frames), the draft to
-// GitHub or the agent's proposal last, a proposal waiting for the user in a heavy frame.
+// 5 章): each comment in a frame of its writer's tone (boxLines' frames), the plan where it
+// was written and the draft to GitHub last, a proposal waiting for the user in a heavy frame.
 // Under a diff's line the long threads are cut: the first comment, the last two, the last
 // one by someone other than the user, the proposal, and a line for the rest (D4).
 
@@ -78,9 +78,10 @@ type flowItem struct {
 	other bool
 	// line: drawn as one grey line, its heading alone (a record of a proposal).
 	line bool
-	// tail: what is to be decided now (its draft to GitHub, its plan): always at the bottom
-	// and never cut away.
+	// tail: its draft to GitHub, what is sent next: always at the bottom and never cut away.
 	tail bool
+	// keep: its plan: where it was written among the words, and never cut away.
+	keep bool
 	// picked: of a thread's two proposals the one a, e and x act on (its heading is marked).
 	picked bool
 	at     time.Time // when it was written (the order of the flow)
@@ -96,14 +97,14 @@ type flowNote struct {
 
 // threadFlow is th's flow (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.2): its
 // comments, the words said on it (and the words that pointed at its lines before they were
-// said on threads) and the records of its proposals, in the order written, then its draft to
-// GitHub and its plan (4 章). With both a proposal of the two is picked for a, e and x (tab):
+// said on threads), the records of its proposals and its plan (4 章), in the order written,
+// then its draft to GitHub. With both a proposal of the two is picked for a, e and x (tab):
 // its heading is marked.
 func threadFlow(m *Model, th readmodel.Thread) []flowItem {
-	out := flowOf(m, th)
+	out := flowOf(m, th, true)
 	want := m.pickedBlock(th)
 	for i := range out {
-		out[i].picked = want != "" && out[i].tail && out[i].id == want
+		out[i].picked = want != "" && out[i].id == want
 	}
 	return out
 }
@@ -143,8 +144,12 @@ func (m *Model) pickedLine(it flowItem, w int) string {
 }
 
 // flowOf is threadFlow with no proposal marked (the response screen's, where a, e and x are
-// the reply's keys).
-func flowOf(m *Model, th readmodel.Thread) []flowItem {
+// the reply's keys), without its plan when plan is false (a screen that has it apart).
+//
+// The plan is where its version of now was written (openspec/changes/local-canvas
+// design-review.md 2.1): after the words before it and those of the same time, before what
+// was said since. Accepting it does not move it; editing it does.
+func flowOf(m *Model, th readmodel.Thread, plan bool) []flowItem {
 	blocks := m.commentBlocks(th)
 	out := make([]flowItem, 0, len(blocks)+1)
 	var tail []flowItem
@@ -162,9 +167,6 @@ func flowOf(m *Model, th readmodel.Thread) []flowItem {
 		r := ghDraft(th)
 		tail = append(tail, flowItem{id: "draft", block: b, proposal: r != nil && r.Proposal == "waiting", tail: true})
 	}
-	if th.Plan != nil {
-		tail = append(tail, m.planItem(th))
-	}
 	if says := m.threadSays(th); len(says) > 0 {
 		for _, s := range says {
 			out = append(out, m.sayItem(th, s.msg, s.pointed))
@@ -172,7 +174,15 @@ func flowOf(m *Model, th readmodel.Thread) []flowItem {
 		// The comments and the words in the order written (each kind is in order already).
 		slices.SortStableFunc(out, func(a, b flowItem) int { return a.at.Compare(b.at) })
 	}
-	return append(out, tail...) // what is to be decided now is always at the bottom
+	if plan && th.Plan != nil {
+		it := m.planItem(th)
+		at := len(out)
+		for at > 0 && !it.at.IsZero() && out[at-1].at.After(it.at) {
+			at--
+		}
+		out = slices.Insert(out, at, it)
+	}
+	return append(out, tail...) // what is sent next is always at the bottom
 }
 
 // planItem is th's plan in its flow (design-thread.md 4 章): headed by its version and who
@@ -199,7 +209,7 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 		tone = toneYou
 	}
 	body := p.Body
-	return flowItem{id: "plan", tail: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
+	return flowItem{id: "plan", keep: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
 		notes: m.planNotes(th),
 		block: commentBlock{head: head, tone: tone, src: body, keep: true,
 			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
@@ -417,16 +427,19 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 		shown[i] = !opt.cut
 	}
 	if opt.cut {
-		// The draft and the plan are always last (threadFlow) and always shown.
-		n := len(flow)
-		for n > 0 && flow[n-1].tail {
-			shown[n-1] = true
-			n--
+		// The draft and the plan are always shown: the first, the last two and the last by
+		// another are of the rest.
+		var rest []int
+		for i, it := range flow {
+			shown[i] = it.tail || it.keep
+			if !shown[i] {
+				rest = append(rest, i)
+			}
 		}
-		for i := 0; i < n; i++ {
-			shown[i] = i == 0 || i >= n-2
+		for j, i := range rest {
+			shown[i] = j == 0 || j >= len(rest)-2
 		}
-		for i := n - 1; i >= 0; i-- {
+		for _, i := range slices.Backward(rest) {
 			if flow[i].other {
 				shown[i] = true
 				break
@@ -588,6 +601,9 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 		// Before the words that may be cut off: a proposal waits for the user.
 		head += tCardProposal.In(l) + sep
 	}
+	if th.Unread > 0 {
+		head += gl().New + " " + tConvUnread.F(l, th.Unread) + sep
+	}
 	rest := tCardCount.N(l, n, n) + sep + state
 	if first := firstLine(th); first != "" {
 		writer := ""
@@ -606,6 +622,9 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 			fixed := sep + tCardFixed.In(l)
 			head, rest = head+"+"+sep, strings.TrimSuffix(rest, fixed)
 			left += cellWidth(fixed) - cellWidth("+"+sep)
+		}
+		if left < 12 && th.Unread > 0 {
+			return head + rest // (what is not read, and its state, before the words quoted)
 		}
 		room := max(min(left, 30), 12)
 		return head + tCardQuote.F(l, writer, cut(first, room)) + sep + rest

@@ -259,8 +259,8 @@ type DashPlace struct {
 	Line int
 }
 
-// dashPlaceOf is p, its values checked.
-func dashPlaceOf(p review.ThreadPlace) DashPlace {
+// DashPlaceOf is p, its values checked.
+func DashPlaceOf(p review.ThreadPlace) DashPlace {
 	switch p.Kind {
 	case review.PlaceWhole, review.PlaceRequest:
 		return DashPlace{Kind: p.Kind}
@@ -273,8 +273,8 @@ func dashPlaceOf(p review.ThreadPlace) DashPlace {
 
 // localTalkOf is change c's, its values checked.
 func localTalkOf(c review.CrossChange) LocalTalk {
-	out := LocalTalk{Plans: count(c.Plans), AgentThreads: count(c.AgentThreads), UnreadAt: dashPlaceOf(c.UnreadAt),
-		AwaitingAt: dashPlaceOf(c.AwaitingAt)}
+	out := LocalTalk{Plans: count(c.Plans), AgentThreads: count(c.AgentThreads), UnreadAt: DashPlaceOf(c.UnreadAt),
+		AwaitingAt: DashPlaceOf(c.AwaitingAt)}
 	if !c.Wait.Since.IsZero() {
 		t := c.Wait.Since
 		out.LocalAwaiting = &t

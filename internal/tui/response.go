@@ -615,12 +615,15 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 		isLocal["c:"+c.ID] = true
 	}
 	var talk []flowItem
-	for _, it := range flowOf(m, th) {
-		// (and its plan, never sent: design-thread.md 4 章; not marked as the one a, e and x
-		// act on, which are the reply's keys here)
-		if isLocal[it.id] || strings.HasPrefix(it.id, "m:") || it.id == "plan" {
+	for _, it := range flowOf(m, th, false) {
+		if isLocal[it.id] || strings.HasPrefix(it.id, "m:") {
 			talk = append(talk, it)
 		}
+	}
+	if th.Plan != nil {
+		// And its plan last, never sent (design-thread.md 4 章): not marked as the one a, e
+		// and x act on, which are the reply's keys here.
+		talk = append(talk, m.planItem(th))
 	}
 	for _, cl := range cardLines(m, th, talk, cardOpt{width: w - 1}) {
 		out = append(out, cl.text)

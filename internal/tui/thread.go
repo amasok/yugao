@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -102,20 +103,34 @@ func (m *Model) gotVersions(msg versionsMsg) {
 }
 
 // screenFlow is th's flow on its screen: threadFlow with the versions kept of its proposals
-// before what is to be decided now (design-thread.md 3 章).
+// each before the version of now (design-thread.md 3 章).
 func (m *Model) screenFlow(th readmodel.Thread) []flowItem {
 	flow := threadFlow(m, th)
 	vs := m.versionItems(th)
 	if len(vs) == 0 {
 		return flow
 	}
-	n := len(flow)
-	for n > 0 && flow[n-1].tail {
-		n--
+	// The plan's before the plan, the others (and a plan's thrown away) before the draft.
+	plan := slices.ContainsFunc(flow, func(it flowItem) bool { return it.keep })
+	var plans, rest []flowItem
+	for _, v := range vs {
+		if plan && strings.HasPrefix(v.id, "v:"+kindPlan+":") {
+			plans = append(plans, v)
+		} else {
+			rest = append(rest, v)
+		}
 	}
 	out := make([]flowItem, 0, len(flow)+len(vs))
-	out = append(append(append(out, flow[:n]...), vs...), flow[n:]...)
-	return out
+	for _, it := range flow {
+		switch {
+		case it.keep:
+			out = append(out, plans...)
+		case it.tail:
+			out, rest = append(out, rest...), nil
+		}
+		out = append(out, it)
+	}
+	return append(out, rest...)
 }
 
 // toggleVersion opens or folds the version kept selected on th's screen (enter): false

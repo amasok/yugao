@@ -181,12 +181,14 @@ func (p ThreadPlan) checkSeen(seen int) error {
 }
 
 // AcceptPlan accepts plan p, of version seen as the user read it, as it is (the user's a):
-// ErrProposalMoved when the agent rewrote it since, and nothing changes. Its writer stays.
+// ErrProposalMoved when the agent rewrote it since, and nothing changes. Its writer stays,
+// and so does UpdatedAt, when its text was written: accepting it does not move it in the
+// thread's flow (openspec/changes/local-canvas design-review.md 2.1).
 func (p *ThreadPlan) AcceptPlan(by actor.Actor, seen int, now time.Time) error {
 	if err := p.checkSeen(seen); err != nil {
 		return err
 	}
-	p.State, p.AcceptedAt, p.AcceptedBy, p.UpdatedAt = PlanAccepted, now, by, now
+	p.State, p.AcceptedAt, p.AcceptedBy = PlanAccepted, now, by
 	return nil
 }
 

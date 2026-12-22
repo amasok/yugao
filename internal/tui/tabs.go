@@ -195,7 +195,13 @@ func (m *Model) tabCounts() [tabCount]int {
 	}
 	c[tabSpec] = m.specFound()
 	if m.convHere() {
-		c[tabAgent] = len(m.proposals())
+		// Those to accept, as the overview's and the dashboard's ◆ count them.
+		c[tabAgent] = 0
+		for _, p := range m.proposals() {
+			if p.Proposal == "waiting" {
+				c[tabAgent]++
+			}
+		}
 	}
 	return c
 }

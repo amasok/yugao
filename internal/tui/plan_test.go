@@ -26,7 +26,7 @@ func planOf(st string, v int, body string) *readmodel.Plan {
 // planThread is a local thread of one's own change on line 3 with plan p.
 func planThread(id string, p *readmodel.Plan) readmodel.Thread {
 	th := talkThread(id, "plan_waiting", fakeComment(id+"_c", me, "見て"))
-	th.Comments[0].Draft = false
+	th.Comments[0].Draft, th.Comments[0].At = false, time.Now().Add(-time.Hour)
 	th.Plan = p
 	return th
 }

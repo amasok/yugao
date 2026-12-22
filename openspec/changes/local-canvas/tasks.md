@@ -15,15 +15,15 @@
 
 ## 2. 概要・スレッドの流れ・agent タブ (design-review.md 1〜3 章)
 
-- [ ] 2.1 `internal/domain/review/review.go` `Commit.At`・`internal/gitrepo/objcheck.go` `verifiedSubjects` (時刻も返す)・`internal/gitrepo/repo.go` `Commits`・`internal/readmodel` `Commit.At` (JSON `at`)
-- [ ] 2.2 `internal/tui/overview.go`: `title`・`commitLines` (時刻・新しい順)・`reviewStatusLines` (新)・狭いときの順。今の下書きと提案の行をこの段に移す
-- [ ] 2.3 `internal/tui/threadcard.go` `flowOf`・`flowItem.keep`・`cardLines` の切り方 (対応案を時刻の場所に)。対応案を除く引数
-- [ ] 2.4 `internal/store/agent.go`・`internal/app/query.go`・`internal/readmodel` `Thread.Unread` (画面だけ)。畳んだ行と agent タブの行に出す
-- [ ] 2.5 `internal/tui/diff_tree.go` `threadHead` (ローカルの役を消す)・`tDiffPRWide` の PR の前の文・`internal/tui/diff.go` `title` の見張り
-- [ ] 2.6 `internal/tui/agent_list.go` `agentStage` の順・`threadEntry` の言葉・`flowLines` の見出し、`internal/tui/agent.go` `lines` の 1 行 (PR の前は `LocalAwaiting`)
-- [ ] 2.7 `internal/cli`・`internal/mcpserver` の golden (`commits[].at`)、`cmd/yugao/parity_test.go`
-- [ ] 2.8 文書: `docs/tui.md` (概要・差分・agent との会話)・`docs/cli.md`・`docs/mcp.md` と英語版
-- [ ] 2.9 テスト: design-review.md 6 章の段 2
+- [x] 2.1 `internal/domain/review/review.go` `Commit.At`・`internal/gitrepo/objcheck.go` `verifiedSubjects` (時刻も返す)・`internal/gitrepo/repo.go` `Commits`・`internal/readmodel` `Commit.At` (JSON `at`)
+- [x] 2.2 `internal/tui/overview.go`: `title`・`commitLines` (時刻・新しい順)・`reviewStatusLines` (新)・狭いときの順。今の下書きと提案の行をこの段に移す
+- [x] 2.3 `internal/tui/threadcard.go` `flowOf`・`flowItem.keep`・`cardLines` の切り方 (対応案を時刻の場所に)。対応案を除く引数
+- [x] 2.4 `internal/store/agent.go`・`internal/app/query.go`・`internal/readmodel` `Thread.Unread` (画面だけ)。畳んだ行と agent タブの行に出す
+- [x] 2.5 `internal/tui/diff_tree.go` `threadHead` (ローカルの役を消す)・`tDiffPRWide` の PR の前の文・`internal/tui/diff.go` `title` の見張り
+- [x] 2.6 `internal/tui/agent_list.go` `agentStage` の順・`threadEntry` の言葉・`flowLines` の見出し、`internal/tui/agent.go` `lines` の 1 行 (PR の前は `LocalAwaiting`)
+- [x] 2.7 `internal/cli`・`internal/mcpserver` の golden (`commits[].at`)、`cmd/yugao/parity_test.go`
+- [x] 2.8 文書: `docs/tui.md` (概要・差分・agent との会話)・`docs/cli.md`・`docs/mcp.md` と英語版
+- [x] 2.9 テスト: design-review.md 6 章の段 2
 
 ## 3. 差分の範囲の見出し (design-review.md 4・5 章)
 

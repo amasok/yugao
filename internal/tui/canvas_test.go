@@ -111,7 +111,7 @@ func TestAcceptedPlanOnce(t *testing.T) {
 	m, _ := planModel(t, th)
 	rec := func(id, kind, proposal string, v int) readmodel.Message {
 		return readmodel.Message{ID: id, Author: "agent:mcp:claude", AuthorKind: "agent", Kind: kind, Body: "文", Thread: th.ID,
-			ProposalKind: proposal, ProposalVersion: v, CreatedAt: time.Now()}
+			ProposalKind: proposal, ProposalVersion: v, CreatedAt: time.Now().Add(-10 * time.Minute)}
 	}
 	m.conv.change, m.conv.msgs = m.changeID, []readmodel.Message{rec("old", "accepted", "plan", 1), rec("gone", "discarded", "plan", 2),
 		rec("reply", "accepted", "reply", 3), rec("edited", "edited", "plan", 3), rec("now", "accepted", "plan", 3)}
