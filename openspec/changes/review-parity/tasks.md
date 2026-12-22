@@ -15,12 +15,12 @@
 
 ## 2. 送ったあとの表示 (#278 の 1〜3、design.md 3.1〜3.4)
 
-- [ ] 2.1 `internal/app/query.go`: `changeView.sentLine` と、`visible` の人が見るときだけの分け (design.md 3.2 の 4 つの条件)。`visibleToAnyAgent` は変えない。残したスレッドの印を `internal/readmodel` のスレッドに足し (`json:"-"`)、TUI の語「送った」(`internal/tui/render.go` の `stateWord`) にする。取り込めたかを数えるのは、yugao の印が付いたコメントだけにする (ブラウザで書いた同じ文のコメントで、先に外れないように)。テストも足す
-- [ ] 2.2 `internal/tui/github.go`・`overview.go`: `listsThreads(ov)`。`published` だけを見ている `ghThreadLines`・`selectable`・`ghOverviewKey` (`enter`/`n` の条件も)・`filesAndThreads`・`overviewLines`・`overviewView.lines`・概要の案内と `?` の文を `theirs` でも。選びは見えている行だけ (design.md 3.3)。見出しの数と「相手の返事待ち」
-- [ ] 2.3 `internal/readmodel` の `PublishOp`・`FromOps`: `Event`・`Lines`・`HasBody` (`json:"-"`)。`internal/tui/respond.go` の `opName`・`publish.go` の `overviewOutbox`: 種類と件数。`tOpBody` を「レビュー全体のコメント」に
-- [ ] 2.4 `internal/readmodel` の `SendResult.Review` (`json:"-"`) と `internal/app/sender.go` の `finishReview` (下書きのレビューに積んだときの終わりの処理も): 種類と件数。`internal/tui/publish.go` の `gotSend` (2 つ以上なら今の文)
-- [ ] 2.5 文書: `docs/tui.md` の概要とほかの人の PR のレビューの節・`docs/github.md` と英語版
-- [ ] 2.6 テスト: design.md 6 章の段 2
+- [x] 2.1 `internal/app/query.go`: `changeView.sentLine` と、`visible` の人が見るときだけの分け (design.md 3.2 の 4 つの条件)。`visibleToAnyAgent` は変えない。残したスレッドの印を `internal/readmodel` のスレッドに足し (`json:"-"`)、TUI の語「送った」(`internal/tui/render.go` の `stateWord`) にする。取り込めたかを数えるのは、yugao の印が付いたコメントだけにする (ブラウザで書いた同じ文のコメントで、先に外れないように)。テストも足す
+- [x] 2.2 `internal/tui/github.go`・`overview.go`: `listsThreads(ov)`。`published` だけを見ている `ghThreadLines`・`selectable`・`ghOverviewKey` (`enter`/`n` の条件も)・`filesAndThreads`・`overviewLines`・`overviewView.lines`・概要の案内と `?` の文を `theirs` でも。選びは見えている行だけ (design.md 3.3)。見出しの数と「相手の返事待ち」
+- [x] 2.3 `internal/readmodel` の `PublishOp`・`FromOps`: `Event`・`Lines`・`HasBody` (`json:"-"`)。`internal/tui/respond.go` の `opName`・`publish.go` の `overviewOutbox`: 種類と件数。`tOpBody` を「レビュー全体のコメント」に
+- [x] 2.4 `internal/readmodel` の `SendResult.Review` (`json:"-"`) と `internal/app/sender.go` の `finishReview` (下書きのレビューに積んだときの終わりの処理も): 種類と件数。`internal/tui/publish.go` の `gotSend` (2 つ以上なら今の文)
+- [x] 2.5 文書: `docs/tui.md` の概要とほかの人の PR のレビューの節・`docs/github.md` と英語版
+- [x] 2.6 テスト: design.md 6 章の段 2
 
 ## 3. 前の head への agent の全体コメント (#278 の 4、design.md 3.5)
 

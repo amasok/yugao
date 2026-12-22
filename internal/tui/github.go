@@ -311,15 +311,23 @@ func (m *Model) prClosed() bool {
 	return m.ov != nil && m.ov.State == "published" && m.ov.GH != nil && (m.ov.GH.State == "CLOSED" || m.ov.GH.State == "MERGED")
 }
 
-// ghThreads and localThreads split the overview's threads.
+// ghThreads and localThreads split the overview's threads. The conversation of another
+// person's pull request with nothing in it, made for the review's body (#41), is left out.
 func (m *Model) ghThreads() []readmodel.Thread {
+	theirs := isTheirs(m.ov.BoardItem)
 	var out []readmodel.Thread
 	for _, th := range m.ov.Threads {
-		if th.IsGitHub() {
-			out = append(out, th)
+		if !th.IsGitHub() || theirs && emptyConversation(th) {
+			continue
 		}
+		out = append(out, th)
 	}
 	return out
+}
+
+// emptyConversation reports whether th is the conversation with no comment and no draft.
+func emptyConversation(th readmodel.Thread) bool {
+	return th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) && len(th.Comments) == 0 && th.ReplyDraft == nil
 }
 
 func (m *Model) localThreads() []readmodel.Thread {
@@ -332,9 +340,10 @@ func (m *Model) localThreads() []readmodel.Thread {
 	return out
 }
 
-// selectable are the published overview's threads in the order j/k go through them.
+// selectable are the threads the overview lists (listsThreads) in the order j/k go through
+// them.
 func (m *Model) selectable() []readmodel.Thread {
-	if m.ov == nil || m.ov.State != "published" {
+	if !listsThreads(m.ov) {
 		return nil
 	}
 	return append(m.ghThreads(), m.localThreads()...)
@@ -377,10 +386,17 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 		parts = append(parts, tGhGone.In(l))
 	case g.Resolved:
 		parts = append(parts, ghResolvedWord(l, g))
-	case g.Awaiting && g.Theirs:
+	case g.Theirs:
 		// Another person's pull request: someone answered the viewer's thread
-		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
-		parts = append(parts, tGhAnswered.In(l))
+		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1), or the
+		// viewer spoke last. By the marks of the comments' tab, so that a thread the viewer
+		// has no part in has neither (openspec/changes/review-parity design.md 3.3).
+		switch {
+		case hasMark(th, review.StatusUnreplied):
+			parts = append(parts, tGhAnswered.In(l))
+		case hasMark(th, review.StatusWaiting):
+			parts = append(parts, tGhWaitsThem.In(l))
+		}
 	case g.Awaiting:
 		parts = append(parts, tGhAwaiting.In(l))
 	}
@@ -512,6 +528,15 @@ func ghResponseWords(l i18n.Lang, th readmodel.Thread) string {
 		parts = append(parts, tGhFixes.F(l, n))
 	}
 	if len(parts) == 0 {
+		if g := th.GitHub; g != nil && g.Theirs {
+			// Another person's pull request: whose turn it is is told by ghStateWord. Only
+			// the user's own choice of not handing it is told (every thread of the viewer's
+			// alone is kept from the agent by itself).
+			if g.Hold == string(review.HoldHold) && ghUserKind(th) == ghHeld {
+				return ghUserWord(l, ghHeld)
+			}
+			return ""
+		}
 		switch k := ghUserKind(th); k {
 		case ghNeedsAgent, ghHeld, ghAddressed:
 			return ghUserWord(l, k)
@@ -789,16 +814,19 @@ func (m *Model) nextLines(w int) []string {
 	return out
 }
 
-// ghThreadLines are the published overview's two thread lists, GitHub's and the local
-// ones, o's selected thread marked (selLine is its line in what is returned). They stay on
-// the overview until the comments' tab has them (tasks.md 3.5, stage 4).
-func (m *Model) ghThreadLines(o *overviewView, w int) []string {
-	var body []string
-	sel := o.sel
-	o.selLine = -1
-	gh := m.ghThreads()
+// ghThreadsTitle is the heading of the overview's list of GitHub's threads gh, with how many
+// there are of each state: on another person's pull request, the states the viewer sees
+// (openspec/changes/review-parity design.md 3.3).
+func (m *Model) ghThreadsTitle(gh []readmodel.Thread) string {
 	needs, picked, addressed, held, newN, resolved := 0, 0, 0, 0, 0, 0
+	answered, waiting := 0, 0
 	for _, th := range gh {
+		if hasMark(th, review.StatusUnreplied) {
+			answered++
+		}
+		if hasMark(th, review.StatusWaiting) {
+			waiting++
+		}
 		switch {
 		case th.State == "resolved" || (th.GitHub != nil && th.GitHub.Gone):
 			resolved++
@@ -816,14 +844,34 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 			newN++
 		}
 	}
-	body = append(body, rule(tGhThreadsRule.F(m.lang, needs, picked, addressed, held, newN, resolved), w))
-	for i, th := range gh {
-		line := cut(ghThreadLine(m.lang, th, w), w)
-		if i == sel {
+	if isTheirs(m.ov.BoardItem) {
+		return tGhTheirsRule.F(m.lang, answered, waiting, newN, resolved)
+	}
+	return tGhThreadsRule.F(m.lang, needs, picked, addressed, held, newN, resolved)
+}
+
+// ghThreadLines are the overview's two thread lists (listsThreads), GitHub's and the local
+// ones, o's selected thread marked: selLine is its line in what is returned, rowAt every
+// row's. On another person's pull request overviewView.lines marks it, once it knows
+// whether the row is on the screen.
+func (m *Model) ghThreadLines(o *overviewView, w int) []string {
+	var body []string
+	o.selLine, o.rowAt = -1, nil
+	theirs := isTheirs(m.ov.BoardItem)
+	gh := m.ghThreads()
+	row := func(line string) {
+		if len(o.rowAt) == o.sel {
 			o.selLine = len(body)
-			line = selLine(line, w, true)
+			if !theirs {
+				line = selLine(line, w, true)
+			}
 		}
+		o.rowAt = append(o.rowAt, len(body))
 		body = append(body, line)
+	}
+	body = append(body, rule(m.ghThreadsTitle(gh), w))
+	for _, th := range gh {
+		row(cut(ghThreadLine(m.lang, th, w), w))
 	}
 	if len(gh) == 0 {
 		body = append(body, stDim.Render(tPubNone.In(m.lang)))
@@ -836,13 +884,8 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		}
 	}
 	body = append(body, rule(tGhLocalRule.F(m.lang, unresolved), w))
-	for i, th := range local {
-		line := cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w)
-		if len(gh)+i == sel {
-			o.selLine = len(body)
-			line = selLine(line, w, true)
-		}
-		body = append(body, line)
+	for _, th := range local {
+		row(cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w))
 	}
 	if len(local) == 0 {
 		body = append(body, stDim.Render(tPubNone.In(m.lang)))
@@ -855,10 +898,14 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	ov := m.ov
 	published := ov.State == "published"
+	theirs := isTheirs(ov.BoardItem)
 	switch s {
 	case "j", "down", "k", "up":
 		rows := m.selectable()
 		down := s == "j" || s == "down"
+		if theirs {
+			return nil, o.pickSeen(down, len(rows))
+		}
 		// Past the last thread (or before the first), the keys scroll the overview.
 		if len(rows) == 0 || (down && o.sel >= len(rows)-1) || (!down && o.sel == 0) {
 			return nil, false
@@ -872,13 +919,13 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		return nil, true
 	case "enter":
 		rows := m.selectable()
-		if o.sel >= len(rows) {
-			return nil, published
+		if o.sel >= len(rows) || theirs && !o.selOn {
+			return nil, listsThreads(ov)
 		}
 		return m.openThread(rows[o.sel].ID), true
 	case "n":
 		rows := m.selectable()
-		if !published || o.sel >= len(rows) || !rows[o.sel].IsGitHub() {
+		if o.sel >= len(rows) || !rows[o.sel].IsGitHub() || theirs && !o.selOn {
 			return nil, false
 		}
 		th := rows[o.sel]

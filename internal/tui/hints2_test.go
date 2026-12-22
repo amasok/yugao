@@ -84,6 +84,12 @@ func hintCases2() []hintCase {
 		{"overview, the PR closed", ov(published(func(m *Model) { m.ov.GH.State = "CLOSED" })), []string{"X", "d", "t", "o", "?"}, nil},
 		{"overview, the link unverified", ov(published(func(m *Model) { m.ov.GH.LinkUnverified = true })), []string{"X", "B", "d", "t", "o", "?"}, nil},
 		{"overview, another's PR", ov(func(m *Model) { theirs(m); sync(m) }), []string{"d", "t", "C", "s", "F", "?"}, []i18n.Text{tKeyNewPush}},
+		{"overview, another's PR with threads", ov(func(m *Model) { theirs(m); sync(m); m.ov.Threads = sentThreads() }), []string{"d", "t", "C", "s", "enter", "?"}, []i18n.Text{tKeyOpenThread}},
+		{"overview, another's PR with threads and a new push", ov(func(m *Model) {
+			theirs(m)
+			sync(m)
+			m.ov.Threads, m.ov.GH = sentThreads(), &readmodel.GHBoard{FetchNeeded: true}
+		}), []string{"d", "t", "C", "s", "F", "?"}, []i18n.Text{tKeyNewPush}},
 		{"overview, another's PR, the agent's", ov(func(m *Model) { theirs(m); m.ov.Turn = "agent" }), []string{"d", "t", "C", "T", "?"}, nil},
 		{"overview, closed", ov(func(m *Model) { m.ov.State = "closed" }), []string{"d", "t", "m", "?"}, nil},
 		{"overview, merged, GitHub's branch stuck", ov(func(m *Model) {

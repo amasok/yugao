@@ -267,6 +267,59 @@ type PublishOp struct {
 	Draft    bool          `json:"draft,omitempty"`
 	// Reviewers are who a review request asks (logins and "<org>/<slug>").
 	Reviewers []termsafe.Text `json:"reviewers,omitempty"`
+	// Event, Lines and HasBody are what a submit_review sends (openspec/changes/review-parity
+	// design.md 3.4): its event ("" when not one of GitHub's), how many line comments, and
+	// whether it has a comment on the whole review. The TUI's, not in JSON.
+	Event   string `json:"-"`
+	Lines   int    `json:"-"`
+	HasBody bool   `json:"-"`
+}
+
+// ReviewSent is what one approval to review another person's pull request sent
+// (openspec/changes/review-parity design.md 3.4).
+type ReviewSent struct {
+	Event   string // the review's ("" when it was stacked, or not one of GitHub's)
+	Body    bool   // a comment on the whole review
+	Lines   int    // line comments
+	Replies int
+	// Resolves are the threads resolved, at once even when the rest was stacked.
+	Resolves int
+	Stacked  bool // on the viewer's pending review, not submitted
+}
+
+// ReviewSentOf counts ops, the operations of an approval to review.
+func ReviewSentOf(ops []outbox.Op) ReviewSent {
+	var out ReviewSent
+	for _, o := range ops {
+		switch o.Kind {
+		case outbox.KindSubmitReview:
+			event, lines, body := submitParts(o)
+			out.Event, out.Lines, out.Body = event, out.Lines+lines, out.Body || body
+		case outbox.KindPendingReview:
+			out.Stacked = true
+		case outbox.KindReviewBody:
+			out.Body = true
+		case outbox.KindReviewThread:
+			out.Lines++
+		case outbox.KindReply:
+			out.Replies++
+		case outbox.KindResolve:
+			out.Resolves++
+		}
+	}
+	return out
+}
+
+// submitParts are the event, the number of line comments and whether there is a body of o, a
+// submit_review.
+func submitParts(o outbox.Op) (event string, lines int, body bool) {
+	if o.Review == nil {
+		return "", 0, false
+	}
+	if outbox.ValidEvent(o.Review.Event) {
+		event = o.Review.Event
+	}
+	return event, len(o.Review.Lines), o.Review.Body != ""
 }
 
 // FromOps shows the operations of an approval.
@@ -282,6 +335,9 @@ func FromOps(ops []outbox.Op) []PublishOp {
 			PRNumber: o.Result.Number, PRURL: termsafe.TextOf(o.Result.URL)}
 		if o.Create != nil {
 			p.Draft = o.Create.Draft
+		}
+		if o.Kind == outbox.KindSubmitReview {
+			p.Event, p.Lines, p.HasBody = submitParts(o)
 		}
 		for _, n := range outbox.RequestNames(o) {
 			p.Reviewers = append(p.Reviewers, termsafe.TextOf(n))
@@ -316,6 +372,8 @@ type SendResult struct {
 	// syncs them at once, openspec/changes/archive/2026-12-06-review-others design-review.md 3.4); Stacked
 	// tells when it was stacked on the pending review.
 	Reviewed []string `json:"reviewed,omitempty"`
+	// Review is what the last of Reviewed sent (the TUI's, not in JSON).
+	Review *ReviewSent `json:"-"`
 	// Edited are the changes whose pull request's title and body a rewrite rewrote (or
 	// found rewritten, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2).
 	Edited []string `json:"edited,omitempty"`

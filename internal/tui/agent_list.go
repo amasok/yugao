@@ -114,8 +114,15 @@ func agentEntries(m *Model) []agentEntry {
 	talk := m.threadTalkMsgs()
 	var out []agentEntry
 	seen := map[string]bool{}
+	ths := make([]*readmodel.Thread, 0, len(m.ov.Threads)+len(m.ov.SentLines))
 	for i := range m.ov.Threads {
-		th := &m.ov.Threads[i]
+		ths = append(ths, &m.ov.Threads[i])
+	}
+	for i := range m.ov.SentLines {
+		// (in no other list: the texts of its proposals edited or thrown away are read here)
+		ths = append(ths, &m.ov.SentLines[i])
+	}
+	for _, th := range ths {
 		tp, ms := m.asDrawn(*th, props[th.ID]), talk[th.ID]
 		if len(tp) == 0 && len(ms) == 0 && (m.reqFilter != "" || th.Messages == 0) {
 			continue // no proposal nor talk: the comments' tab shows it

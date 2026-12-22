@@ -95,6 +95,12 @@ func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualF
 // copied from GitHub is viewer's. Only the one who started a thread resolves it (design.md
 // 5.3); the store's copy decides what the screens offer, GitHub's reading what is sent.
 func StartedBy(comments []Comment, viewer string) bool {
+	first := FirstOnGitHub(comments)
+	return first != nil && isViewer(LoginOf(first.Author), viewer)
+}
+
+// FirstOnGitHub is the oldest of comments copied from GitHub (nil: none).
+func FirstOnGitHub(comments []Comment) *Comment {
 	var first *Comment
 	for i := range comments {
 		c := &comments[i]
@@ -102,7 +108,7 @@ func StartedBy(comments []Comment, viewer string) bool {
 			first = c
 		}
 	}
-	return first != nil && isViewer(LoginOf(first.Author), viewer)
+	return first
 }
 
 // ResolvesOnSend reports whether the user's choice to resolve the thread on sending holds:

@@ -104,6 +104,13 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			t.SetFixes(v.links[th.ID], nil)
 			out.Threads = append(out.Threads, t)
 		}
+		if viewer.IsUser() {
+			for _, th := range v.threads {
+				if v.sentLine(th) {
+					out.SentLines = append(out.SentLines, v.thread(th, viewer))
+				}
+			}
+		}
 		// The pull request's URL is made again from checked parts (design.md 2.3).
 		if m, _, err := tx.RepoMeta(); err != nil {
 			return err
