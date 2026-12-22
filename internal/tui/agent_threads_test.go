@@ -368,6 +368,7 @@ func TestAgentTabThreadKeysLine(t *testing.T) {
 func TestAgentTabThreadActs(t *testing.T) {
 	t.Parallel()
 	m, _, w := agentThreadsModel(t)
+	screenOf(m) // (a accepts what was drawn whole)
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_plan" {
 		t.Fatalf("a: %q", got)

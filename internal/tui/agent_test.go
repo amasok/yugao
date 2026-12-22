@@ -154,6 +154,7 @@ func TestAgentTabShowsConversationAndProposals(t *testing.T) {
 func TestAgentTabKeysWriteAsTheUser(t *testing.T) {
 	t.Parallel()
 	m, w := agentTabModel(t)
+	screenOf(m) // (a accepts what was drawn whole)
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_wait" {
 		t.Fatalf("a: %q", got)

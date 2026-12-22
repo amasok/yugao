@@ -357,6 +357,7 @@ func TestPlanActsOnTheOneDrawn(t *testing.T) {
 			t.Fatalf("top %T", m.top())
 		}
 		tv.agent.sel = "th_loc"
+		screenOf(m)
 		runCmd(m, tv.agent.key(m, "a"))
 		if got := w.got(); got != c.want {
 			t.Errorf("drawn %+v: a wrote %q, want %q (status %q)", c.drawn, got, c.want, m.status)

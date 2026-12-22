@@ -161,6 +161,31 @@ type agentTab struct {
 	// convRoom is how many lines of the flow were last shown: ctrl+d/ctrl+u move half of it
 	// (#247).
 	convRoom int
+	// flow is what of the flow was last drawn, toProp the proposal (propKey) a opened, whose
+	// first line the next drawing scrolls to ("" none).
+	flow   flowDrawn
+	toProp string
+}
+
+// flowDrawn is what flowLines drew: its lines, and for each proposal waiting shown whole
+// (by propKey) the line after its last one.
+type flowDrawn struct {
+	lines int
+	whole map[string]int
+}
+
+// readFirst is a on proposal p of the row picked: not shown whole (cut, or not all of it on
+// the screen) and not opened yet, it is only opened from its first line, and true is
+// returned: a never accepts a text not shown.
+func (t *agentTab) readFirst(m *Model, p readmodel.DraftItem) bool {
+	key := propKey(p)
+	if _, ok := t.flow.whole[key]; ok || p.Proposal != "waiting" || m.propOpen[key] {
+		return false
+	}
+	m.openProp(p)
+	t.toProp = key
+	m.setStatus(tPropOpened.In(m.lang))
+	return true
 }
 
 // current is the list's rows and the one picked (the first when none or a gone one is; -1
@@ -243,6 +268,7 @@ func (t *agentTab) keys(m *Model) string {
 func (*agentTab) help(m *Model) []string { return strings.Split(tConvHelp.In(m.lang), "\n") }
 
 func (t *agentTab) lines(m *Model, w, room int) []string {
+	t.flow = flowDrawn{}
 	if !m.convHere() {
 		return []string{" " + tConvLoading.In(m.lang)}
 	}
@@ -283,13 +309,13 @@ func (t *agentTab) listAndFlow(m *Model, w, room int) []string {
 	if w < navWide {
 		list := t.threadListLines(m, es, at, w-1, max(room/3, 4))
 		t.convRoom = max(room-len(list)-1, 3)
-		flow := m.flowLines(es[at], w-1, t.convRoom, &t.back)
+		flow := t.flowLines(m, es[at], w-1, t.convRoom)
 		return append(append(list, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), flow...)
 	}
 	lw := max(w*2/5, 30)
 	rw := w - lw - 3
 	t.convRoom = room
-	return sideBySide(t.threadListLines(m, es, at, lw, room), m.flowLines(es[at], rw, room, &t.back), lw, rw, room)
+	return sideBySide(t.threadListLines(m, es, at, lw, room), t.flowLines(m, es[at], rw, room), lw, rw, room)
 }
 
 // agentPointed are the lines (of the head's side) of file path the agents' messages and
@@ -405,7 +431,7 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 		}
 		next = min(max(next, 0), len(es)-1)
 		if es[next].id != t.sel {
-			t.sel, t.back = es[next].id, 0
+			t.sel, t.back, t.toProp = es[next].id, 0, ""
 			t.wantCode(m, es[next])
 		}
 		return nil
@@ -447,6 +473,9 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 	case "a", "e", "x":
 		switch p := e.prop; {
 		case p != nil && (p.Proposal == "waiting" || e.th == nil || s == "x"):
+			if s == "a" && t.readFirst(m, *p) {
+				return nil
+			}
 			return m.actOnProposal(s, *p)
 		case e.th != nil:
 			cmd, _ := m.threadKey(*e.th, s)
@@ -720,7 +749,7 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tConvNotShown.In(m.lang))
 			return nil, true
 		}
-		if m.unfoldFirst(*th) {
+		if m.unfoldFirst(*th) || s == "a" && m.readFirst(*th, p) {
 			return nil, true
 		}
 		return m.actOnProposal(s, p), true

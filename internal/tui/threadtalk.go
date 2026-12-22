@@ -10,6 +10,7 @@ package tui
 
 import (
 	"context"
+	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -34,6 +35,9 @@ var (
 	// tThreadUnfolded: a, e or x on a folded thread only opened it.
 	tThreadUnfolded = i18n.New("畳んでいたスレッドを開きました。読んでから、もう一度押してください",
 		"opened the folded thread: read it, then press the key again")
+	// tPropOpened: a on a proposal not shown whole only opened it.
+	tPropOpened = i18n.New("案の全文です。読んでから、もう一度 a を押すと受け入れます",
+		"the whole proposal: read it, then press a again to accept it")
 	tThreadToPlan  = i18n.New("a/e/x → 対応案", "a/e/x → the plan")
 	tThreadToReply = i18n.New("a/e/x → 返信案", "a/e/x → the reply proposal")
 	// The keys' line of a thread in the diff after review-layout's stage 3 (openspec
@@ -190,6 +194,9 @@ func (m *Model) unfoldFirst(th readmodel.Thread) bool {
 		return false
 	}
 	d.setOpen(m, th.ID, true)
+	if p, ok := m.threadProposal(th); ok && p.Proposal == "waiting" {
+		m.openProp(p) // (read whole at once: the next press acts on it)
+	}
 	d.anchor = -1
 	if m.shown() != nil {
 		d.build(m)
@@ -198,6 +205,66 @@ func (m *Model) unfoldFirst(th readmodel.Thread) bool {
 		}
 	}
 	m.setStatus(tThreadUnfolded.In(m.lang))
+	return true
+}
+
+// propKey tells proposal p from the others and from its other versions: one rewritten is to
+// be read again.
+func propKey(p readmodel.DraftItem) string {
+	kind := "reply"
+	if isPlan(p) {
+		kind = kindPlan
+	}
+	return p.Thread + "\x00" + kind + "\x00" + itoa(max(p.Version, 1)) + "\x00" + p.Body.String()
+}
+
+// propBlock is the element of its thread's flow proposal p is drawn as (flowItem.id).
+func propBlock(p readmodel.DraftItem) string {
+	if isPlan(p) {
+		return "plan"
+	}
+	return "draft"
+}
+
+// openProp has proposal p drawn whole from now on.
+func (m *Model) openProp(p readmodel.DraftItem) {
+	if m.propOpen == nil {
+		m.propOpen = map[string]bool{}
+	}
+	m.propOpen[propKey(p)] = true
+}
+
+// propOpened reports whether the proposal drawn as element block of th's flow was opened.
+func (m *Model) propOpened(th readmodel.Thread, block string) bool {
+	if len(m.propOpen) == 0 {
+		return false
+	}
+	for _, p := range threadProposals(th) {
+		if propBlock(p) == block {
+			return m.propOpen[propKey(p)]
+		}
+	}
+	return false
+}
+
+// readFirst is a on proposal p of th in the diff: cut there, it is only opened whole, the
+// cursor on its heading, and true is returned: a never accepts a text not shown.
+func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
+	d := m.dview
+	block := propBlock(p)
+	if p.Proposal != "waiting" || !slices.ContainsFunc(d.rows, func(r row) bool {
+		return r.kind == rowCard && r.thread == th.ID && r.block == block && r.cut
+	}) {
+		return false
+	}
+	m.openProp(p)
+	d.foldGen++
+	d.anchor = -1
+	d.build(m)
+	if i := d.find(rowID{kind: rowCard, thread: th.ID, block: block}); i >= 0 {
+		d.cursor = i
+	}
+	m.setStatus(tPropOpened.In(m.lang))
 	return true
 }
 

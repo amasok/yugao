@@ -134,6 +134,9 @@ type Model struct {
 	// propPick is, by thread, the kind of proposal tab picked for a, e and x ("plan" or
 	// "reply"; none: the first waiting, threadtalk.go's pickOf).
 	propPick map[string]string
+	// propOpen are the proposals opened whole (propKey), drawn uncut: a on one that is cut
+	// only opens it (threadtalk.go's openProp).
+	propOpen map[string]bool
 	// versions are the versions kept of a thread's proposals (Query.ProposalVersions), read
 	// when its screen opens, and verOpen the ones opened with enter (threadcard.go).
 	versions map[string][]readmodel.ProposalVersion

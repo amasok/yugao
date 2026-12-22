@@ -46,6 +46,7 @@ type row struct {
 	// again (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
 	block string
 	nth   int
+	cut   bool // of a proposal waiting whose body is not drawn whole (cardLine.cut)
 	// picked is text with its heading marked as the proposal a, e and x act on: the first
 	// row of a proposal of a thread that has two ("" for the others).
 	picked string
@@ -620,7 +621,7 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 		}
 	}
 	for _, l := range cardLines(m, th, flow, cardOpt{width: cardW, cut: true, fixKey: true}) {
-		r := row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text}
+		r := row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text, cut: l.cut}
 		if l.nth == 0 {
 			r.picked = picks[l.block]
 		}
@@ -1166,6 +1167,9 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		switch s {
 		case "a", "e", "x":
 			if m.unfoldFirst(*at) {
+				return nil
+			}
+			if p, ok := m.threadProposal(*at); ok && s == "a" && m.readFirst(*at, p) {
 				return nil
 			}
 		}

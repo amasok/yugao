@@ -49,6 +49,9 @@ type dashPeek struct {
 	err, errKey string
 	stamp       string // the store's stamp when the change was read
 	rowMark     string // the row's counts then (peekRowMark)
+	// whole are the proposals waiting the dashboard last drew whole in the preview, by
+	// propKey, with the line of the preview after their last one (renderDash).
+	whole map[string]int
 }
 
 type (
@@ -386,7 +389,50 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	pm.reqFilter = rowRequest(r)
+	if s == "a" {
+		if p, _, ok := t.agent.picked(pm); ok && p.Proposal == "waiting" {
+			if _, whole := c.peek.whole[propKey(p)]; !whole {
+				return c.dashOpenProposal(r, p), true
+			}
+			// (shown whole here, by what the preview drew)
+			return c.peekWrapStatus(pm.actOnProposal(s, p)), true
+		}
+	}
 	return c.peekWrapStatus(t.agent.key(pm, s)), true
+}
+
+// dashOpenProposal is a on proposal p of row r's change, not shown whole on the dashboard
+// (the preview is not scrolled): nothing is accepted, its change is opened on the agent
+// tab with the whole proposal, where a accepts it.
+func (c *CrossModel) dashOpenProposal(r readmodel.DashRow, p readmodel.DraftItem) tea.Cmd {
+	under, ok := c.dashRowOf(r)
+	if !ok {
+		c.setStatus(tDashReqNoRow.In(c.lang))
+		return nil
+	}
+	c.enterThen = func(m *Model) tea.Cmd {
+		t, ok := topAs[*tabsView](m)
+		if !ok {
+			return nil
+		}
+		if m.propPick == nil {
+			m.propPick = map[string]string{}
+		}
+		m.propPick[p.Thread] = "reply"
+		if isPlan(p) {
+			m.propPick[p.Thread] = kindPlan
+		}
+		m.openProp(p)
+		t.agent.sel, t.agent.toProp = p.Thread, propKey(p)
+		m.setStatus(tPropOpened.In(m.lang))
+		return nil
+	}
+	cmd := c.dashEnterOn(under, tabAgent)
+	c.dash.sel[c.dash.sec] = r.ID()
+	if cmd == nil {
+		c.enterThen = nil
+	}
+	return cmd
 }
 
 // peekWrapStatus is peekWrap, with what the screen said or asked put on the dashboard's line.
@@ -461,7 +507,16 @@ func (c *CrossModel) peekBody(r readmodel.DashRow, k tabKind, w, room int) []str
 	case tabSpec:
 		out = t.spec.lines(pm, w, room)
 	case tabAgent:
-		out = append(t.agent.lines(pm, w, max(room-1, 3)), stDim.Render(" "+cut(tPeekAgent.In(l), w-1)))
+		out = t.agent.lines(pm, w, max(room-1, 3))
+		// The flow is the last of them (narrow: under the list).
+		top := len(out) - t.agent.flow.lines
+		c.peek.whole = map[string]int{}
+		for k, end := range t.agent.flow.whole {
+			if w < navWide && top+end <= room {
+				c.peek.whole[k] = top + end
+			}
+		}
+		out = append(out, stDim.Render(" "+cut(tPeekAgent.In(l), w-1)))
 	}
 	if len(out) > room {
 		out = out[:room]

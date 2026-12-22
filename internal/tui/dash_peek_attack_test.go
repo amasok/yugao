@@ -413,11 +413,14 @@ func TestPeekAttackPickProposal(t *testing.T) {
 	r.c.dash.tab = tabAgent
 	peekPress(r.c, "k", "j")
 	peekPress(r.c, "]", "p")
+	crossScreen(r.c) // (a accepts what was drawn whole)
 	peekPress(r.c, "a")
 	if got := r.wr.got(); got != "accept user:tui th_two" {
 		t.Errorf("]p then a: %q", got)
 	}
-	peekPress(r.c, "[", "p", "a")
+	peekPress(r.c, "[", "p")
+	crossScreen(r.c)
+	peekPress(r.c, "a")
 	if got := r.wr.got(); !strings.HasSuffix(got, "accept user:tui th_wait") {
 		t.Errorf("[p then a: %q", got)
 	}
