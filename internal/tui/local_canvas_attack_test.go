@@ -63,8 +63,9 @@ func TestLocalOverviewEveryWidthAttack(t *testing.T) {
 						bad = append(bad, itoa(w)+" body: "+l)
 					}
 				}
-				if !strings.Contains(body, "sort.go:41") {
-					bad = append(bad, itoa(w)+" no sort.go:41")
+				// (in the parentheses of what is not read, not the list of threads)
+				if !strings.Contains(body, "sort.go:41)") {
+					bad = append(bad, itoa(w)+" no sort.go:41)")
 				}
 				if !strings.Contains(body, "sort_test.go:30") {
 					bad = append(bad, itoa(w)+" no sort_test.go:30")
@@ -85,7 +86,12 @@ func TestAgentListEveryWidthAttack(t *testing.T) {
 		for _, h := range []int{14, 60} {
 			m := canvasModel(t, 120, h)
 			m.lang = lang
-			longPaths(m)
+			// The open thread (not the one picked: its heading has its line too) on a file
+			// of a long name: a row shows the name alone.
+			a := *m.ov.Threads[3].Anchor
+			a.Path = "a_very_long_file_name_for_the_sorting_of_the_tasks.go"
+			a.Current = nil
+			m.ov.Threads[3].Anchor = &a
 			m.ov.Threads[3].Unread = 100000
 			m.top().(*tabsView).cur = tabAgent
 			var bad []string
@@ -97,8 +103,8 @@ func TestAgentListEveryWidthAttack(t *testing.T) {
 						bad = append(bad, itoa(w)+" over: "+l)
 					}
 				}
-				if h == 60 && !strings.Contains(out, "sort.go:41") {
-					bad = append(bad, itoa(w)+" no sort.go:41")
+				if h == 60 && !strings.Contains(out, ".go:41") {
+					bad = append(bad, itoa(w)+" no .go:41")
 				}
 			}
 			if len(bad) > 0 {
