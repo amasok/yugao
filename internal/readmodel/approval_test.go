@@ -58,7 +58,8 @@ var previewFields = map[string]map[string]string{
 		"PRNodeID": fieldScreen, "Viewer": fieldGitHub, "ViewerID": fieldGitHub, "Head": fieldWeb, "HeadOID": fieldWeb,
 		"Base": fieldWeb, "BaseRepo": fieldScreen, "Approvers": fieldWeb, "ReviewDecision": fieldWeb,
 		"ChecksState": fieldWeb, "FailedChecks": fieldWeb, "MergeState": fieldWeb, "Mergeable": fieldWeb,
-		"Methods": fieldScreen, "Method": fieldOut, "Warnings": fieldOut, "Notes": fieldOut, "Reapprove": fieldOut},
+		"Methods": fieldScreen, "Method": fieldOut, "Warnings": fieldOut, "Notes": fieldOut, "Reapprove": fieldOut,
+		"Cleanup": fieldScreen},
 	"ReviewPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,
@@ -266,7 +267,7 @@ func TestApprovalKeys(t *testing.T) {
 		reflect.TypeFor[ApprovalText]():       "body,body_external,body_omitted,bytes,hidden,title,title_external,truncated",
 		reflect.TypeFor[ApprovalReviewer]():   "name,requested,selected,source,team",
 		reflect.TypeFor[ApprovalRecorded]():   "approved_at,approved_by,fingerprint,hidden_ops,kind,lang,more_ops,ops,signature_checked",
-		reflect.TypeFor[ApprovalRecordedOp](): "attempts,draft,edit,fingerprint,message,op,pending,reviewers,state,url,verify,warning",
+		reflect.TypeFor[ApprovalRecordedOp](): "attempts,cleanup,draft,edit,fingerprint,message,op,pending,reviewers,state,url,verify,warning",
 	} {
 		if got := keys(typ); got != want {
 			t.Errorf("%s keys = %s, want %s", typ.Name(), got, want)

@@ -616,6 +616,7 @@ var serialTests = map[string]map[string]string{
 		"TestMigration23AddsGroups":                         storeMigrations,
 		"TestMigration24AddsTheLanes":                       storeMigrations,
 		"TestMigration26KeepsRows":                          storeMigrations,
+		"TestMigration29KeepsOutboxAndEvents":               storeMigrations,
 		"TestMigration26EmptyEventsKeepNextSeq":             storeMigrations,
 		"TestMigration26NoEventsEver":                       storeMigrations,
 		"TestMigration27KeepsTheRows":                       storeMigrations,

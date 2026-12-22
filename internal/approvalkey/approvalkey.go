@@ -292,10 +292,11 @@ func (k *Key) revokedLines() (_ []string, err error) {
 }
 
 // validID: an approval's id (apv_ and letters, digits), or one of its operations, the
-// approval's id and "#<seq>" (openspec/changes/archive/2026-12-05-request-reviewers design.md 5.2).
+// approval's id and "#<seq>" (openspec/changes/archive/2026-12-05-request-reviewers design.md 5.2),
+// or the cleanup after its merge, "#cleanup" (outbox.RevokeCleanupID).
 func validID(id string) bool {
 	if a, seq, ok := strings.Cut(id, "#"); ok {
-		if seq == "" || len(seq) > 2 || seq[0] == '0' || strings.Trim(seq, "0123456789") != "" {
+		if seq != "cleanup" && (seq == "" || len(seq) > 2 || seq[0] == '0' || strings.Trim(seq, "0123456789") != "") {
 			return false
 		}
 		id = a

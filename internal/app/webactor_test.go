@@ -41,6 +41,9 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"StartTheirsOf":      func() error { _, _, err := sy.StartTheirsOf(ctx, by, "", 1, "o/n", nil); return err },
 		"MarkAddressed":      func() error { _, err := rv.MarkAddressed(ctx, by, "t", nil, "b"); return err },
 		"PrepareFastForward": func() error { _, err := ff.PrepareFastForward(ctx, by, "c"); return err },
+		// The cleanup after a merge: the TUI's (Prepare shares its name with the publishing's).
+		"Run":                func() error { _, err := (&Cleanup{}).Run(ctx, by); return err },
+		"PrepareCleanup":     func() error { _, err := (&Cleanup{}).Prepare(ctx, by, readmodel.MergePreview{}); return err },
 		"RunFastForward":     func() error { _, err := ff.RunFastForward(ctx, by, readmodel.FFPreview{}); return err },
 		"MarkSeen":           func() error { return sy.MarkSeen(ctx, by, "t") },
 		"Register":           func() error { return cr.Register(ctx, by, nil) },

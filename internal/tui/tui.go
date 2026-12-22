@@ -48,6 +48,9 @@ type Options struct {
 	SyncPoll time.Duration
 	// FastForward takes in the commits only GitHub's branch has (nil: no F).
 	FastForward FastForwarder
+	// Cleanup removes the worktree and the branch of a pull request merged (nil: the screen
+	// to merge offers none; merge_cleanup.go, #258).
+	Cleanup Cleaner
 	// Seen records the threads opened and the head a review screen was opened on (nil:
 	// nothing is recorded; the response screen marks the GitHub comments through Sync).
 	Seen SeenMarker
@@ -192,6 +195,10 @@ type Model struct {
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
+	// cleaning: the cleanup after a merge runs, and cleanMore: again after that; moveOut:
+	// the work tree open is to be removed, and the view leaves it (merge_cleanup.go);
+	// holdClean: not run on opening.
+	cleaning, cleanMore, moveOut, holdClean bool
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -347,10 +354,15 @@ type (
 // The approved operations not sent yet are sent too (design.md 7.4 の 3).
 func (m *Model) Init() tea.Cmd {
 	m.gh.init()
-	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
-		return tea.Batch(m.loadBoard(), m.send(), m.syncTick())
+	var clean tea.Cmd
+	if !m.holdClean {
+		clean = m.clean() // what a process that stopped left to clean up
 	}
-	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send(), m.syncTick())
+	clean = tea.Batch(clean, m.cleanTick())
+	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
+		return tea.Batch(m.loadBoard(), m.send(), m.syncTick(), clean)
+	}
+	return tea.Batch(tea.Sequence(m.readDV(), m.loadBoard()), m.send(), m.syncTick(), clean)
 }
 
 func (m *Model) tick() tea.Cmd {
@@ -700,6 +712,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.gotApproved(msg)
 	case sendMsg:
 		return m, m.gotSend(msg)
+	case cleanedMsg:
+		return m, m.gotCleaned(msg)
+	case cleanTickMsg:
+		return m, tea.Batch(m.clean(), m.cleanTick())
 	case respPrepMsg:
 		return m, m.gotRespPrep(msg)
 	case revLookupMsg:

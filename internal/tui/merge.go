@@ -22,6 +22,11 @@ type mergeView struct {
 	pv   readmodel.MergePreview
 	busy bool // approving
 	off  int
+	// The cleanup's part (merge_cleanup.go): why pv has none, the row under the cursor (-1
+	// none), and whether to scroll to it.
+	cleanErr error
+	cur      int
+	follow   bool
 }
 
 type (
@@ -29,6 +34,8 @@ type (
 		id  string
 		pv  readmodel.MergePreview
 		err error
+		// cleanErr is why what may be cleaned up was not read: the merge goes on without.
+		cleanErr error
 	}
 	mergeApprovedMsg struct {
 		id  string
@@ -52,7 +59,11 @@ func (m *Model) prepareMerge() tea.Cmd {
 	m.setStatus(tPullingGitHub.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareMerge(m.ctx, me, id)
-		return mergePrepMsg{id: id, pv: pv, err: err}
+		msg := mergePrepMsg{id: id, pv: pv, err: err}
+		if err == nil {
+			msg.pv.Cleanup, msg.cleanErr = m.prepareClean(m.ctx, pv)
+		}
+		return msg
 	}
 }
 
@@ -67,10 +78,12 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 		m.setErr(msg.err)
 		return m.reload()
 	}
+	ms := &mergeView{pv: msg.pv, cleanErr: msg.cleanErr}
+	ms.firstClean()
 	if onTop[*mergeView](m) {
-		m.stack[len(m.stack)-1] = &mergeView{pv: msg.pv} // read again: the screen starts over
+		m.stack[len(m.stack)-1] = ms // read again: the screen starts over
 	} else {
-		m.pushView(&mergeView{pv: msg.pv})
+		m.pushView(ms)
 	}
 	m.status = ""
 	return m.reload()
@@ -78,29 +91,44 @@ func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 
 func (ms *mergeView) title(m *Model) string {
 	pv := ms.pv
+	head := own("merge ─ ")
 	if pv.Reapprove {
-		return tMergeTitleAgain.In(m.lang) + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
+		head = tMergeTitleAgain.In(m.lang)
 	}
-	return own("merge ─ ") + pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
+	head += pv.Repo + " PR #" + itoa(pv.Number)
+	what := "  " + pv.Head + own(" → ") + pv.Base
+	// Where what it shows comes from, when the line has the room (the lane goes after it).
+	if whole := what + tMergeTitleRead.In(m.lang); cellWidth(m.laneTitle(ms, head+whole))+2 <= m.width {
+		what = whole
+	}
+	return head + stDim.Render(what)
 }
 
-func (*mergeView) keys(m *Model) string {
+func (ms *mergeView) keys(m *Model) string {
+	if ms.pv.Cleanup.Any() {
+		return tMergeKeysClean.In(m.lang)
+	}
 	return tMergeKeys.In(m.lang)
 }
 
 func (*mergeView) help(m *Model) []string { return helpOf(m, tMergeHelp) }
 
 func (ms *mergeView) lines(m *Model, w, room int) []string {
-	return scrolled(ms.all(m.lang, w), &ms.off, room)
+	all, at := ms.all(m.lang, w)
+	if ms.follow && at >= 0 {
+		ms.off, ms.follow = scrollSpan(ms.off, at, at+1, room, len(all)), false
+	}
+	return scrolled(all, &ms.off, room)
 }
 
-// all are the screen's lines, unscrolled.
-func (ms *mergeView) all(l i18n.Lang, w int) []string {
+// all are the screen's lines, unscrolled, and the line of the cleanup's row under the
+// cursor (-1 none).
+func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	pv := ms.pv
-	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
+	label := func(k, v string) string { return " " + stDim.Render(fit(k, 10)) + " " + cut(v, w-12) }
 	out := []string{
 		label("GitHub", tMergeAs.F(l, pv.Viewer)),
-		label("head", tMergeHead.F(l, shortOID(pv.HeadOID))),
+		label("head", shortOID(pv.HeadOID)+" "+stDim.Render(tMergeHead.In(l))),
 		label("base", pv.Base+" ("+pv.BaseRepo+")"),
 	}
 	review := decisionWord(l, pv.ReviewDecision)
@@ -110,39 +138,52 @@ func (ms *mergeView) all(l i18n.Lang, w int) []string {
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
-			who = append(who, gl().Other+" github:"+a)
+			who = append(who, "✓ github:"+a)
 		}
 		review += " (" + strings.Join(who, tMergeWhoSep.In(l)) + ")"
+	}
+	// Green is what is as it should be, and nothing else.
+	good := func(ok bool, s string) string {
+		if ok {
+			return stAdd.Render(s)
+		}
+		return s
 	}
 	judge := tMergeCan.In(l)
 	if pv.MergeState != "" {
 		judge += " (" + pv.MergeState + ")"
 	}
-	out = append(out, cut(label(tMergeReview.In(l), review+"    CI "+ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})+
-		"    "+judge), w))
+	ci := ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})
+	out = append(out, label(tMergeReview.In(l), good(pv.ReviewDecision == "APPROVED", review)+stDim.Render("    CI ")+
+		good(pv.ChecksState == "SUCCESS", ci)+"    "+good(pv.MergeState == "" || pv.MergeState == "CLEAN" || pv.MergeState == "HAS_HOOKS", judge)))
 	var methods []string
 	for _, x := range mergeMethods {
 		if !pv.Allows(x.method) {
 			continue
 		}
-		mark := "( )"
 		if pv.Method == x.method {
-			mark = "(" + gl().New + ")"
+			methods = append(methods, stTreeFocus.Render("("+gl().New+") "+x.word))
+			continue
 		}
-		methods = append(methods, mark+" "+x.word)
+		methods = append(methods, "( ) "+x.word)
 	}
-	out = append(out, spread(label(tMergeMethod.In(l), strings.Join(methods, "   ")), tMergeChoose.In(l), w))
-	notes := append([]string{}, pv.Warnings...)
-	if len(notes)+len(pv.Notes) > 0 {
+	out = append(out, label(tMergeMethod.In(l), strings.Join(methods, "   ")+stDim.Render("        "+tMergeChoose.In(l))))
+	clean, at := ms.cleanLines(l, w)
+	if at >= 0 {
+		at += len(out)
+	}
+	out = append(out, clean...)
+	notes := append(ms.cleanNotes(l), pv.Notes...)
+	if len(pv.Warnings)+len(notes) > 0 {
 		out = append(out, rule(tPubNotesRule.In(l), w))
-		for _, n := range notes {
+		for _, n := range pv.Warnings {
 			out = append(out, wrap(stWarn.Render("⚠ "+n), "   ", w)...)
 		}
-		for _, n := range pv.Notes {
-			out = append(out, wrap(n, "   ", w)...)
+		for _, n := range notes {
+			out = append(out, wrap(stDim.Render(n), "   ", w)...)
 		}
 	}
-	return out
+	return out, at
 }
 
 func (ms *mergeView) key(m *Model, s string) tea.Cmd {
@@ -155,9 +196,22 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 		m.setStatus(tCancelled.In(m.lang))
 		return nil
 	case "j", "down":
-		ms.off++
+		// The cleanup's rows first, then the screen's lines past them.
+		if !ms.moveClean(1) {
+			ms.off++
+		}
 	case "k", "up":
-		ms.off = max(ms.off-1, 0)
+		if !ms.moveClean(-1) {
+			ms.off = max(ms.off-1, 0)
+		}
+	case "space", " ":
+		if !ms.pv.Cleanup.Selectable(ms.cur) {
+			if ms.pv.Cleanup.Any() {
+				m.setStatus(tCleanCannot.In(m.lang))
+			}
+			return nil
+		}
+		ms.pv.Cleanup.Toggle(ms.cur)
 	case "1", "2", "3":
 		for _, x := range mergeMethods {
 			if x.key != s {

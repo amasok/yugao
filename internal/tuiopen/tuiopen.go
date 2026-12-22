@@ -8,6 +8,7 @@
 package tuiopen
 
 import (
+	"crypto/hmac"
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
@@ -88,6 +89,9 @@ type Desk interface {
 	// Info is where the TUI started (inside a repository, its owner/name) and when the
 	// user last used it (zero: never).
 	Info() (inside bool, scope string, lastInput time.Time)
+	// Where are the real paths of the work trees the TUI has open (its repositories'
+	// screens and the folder it runs in). Only their marks (WorktreeMark) are answered.
+	Where() []string
 	// Remade says once that the lane's socket was replaced and made again; GaveUp that it
 	// could not be, and the lane was let go.
 	Remade(lane string)
@@ -138,8 +142,26 @@ type Info struct {
 // answer is the one line a TUI answers.
 type answer struct {
 	Info  *Info  `json:"info,omitempty"`
+	Where *where `json:"where,omitempty"`
 	State string `json:"state,omitempty"`
 	Error string `json:"error,omitempty"`
+}
+
+// where is a TUI's answer to where: the marks of the work trees it has open (#258,
+// openspec/changes/pr-followup design-merge.md 3.8), never their paths.
+type where struct {
+	Marks []string `json:"marks"`
+}
+
+// maxMarks bounds the marks one TUI answers.
+const maxMarks = 16
+
+// WorktreeMark is the mark of the work tree whose real path is top, for a caller that runs
+// with the same folders (home: localsock.HomeMark): an HMAC of the path with it.
+func WorktreeMark(home, top string) string {
+	h := hmac.New(sha256.New, []byte(home))
+	h.Write([]byte("yugao-worktree\x00" + top))
+	return hex.EncodeToString(h.Sum(nil)[:16])
 }
 
 // LaneKey is the key of a TUI's lane in its files' names: the first 16 bytes of the

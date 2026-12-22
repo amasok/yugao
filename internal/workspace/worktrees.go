@@ -118,6 +118,32 @@ func (r *Registry) RepoWorktrees(dir string, places Places) (Worktrees, error) {
 	return w, worktreesErr(err)
 }
 
+// PlaceDirs are the real folders the worktrees of the repository at dir are looked for in
+// (RepoWorktrees): what a merge's cleanup may remove one under (#258). A place left out
+// there (not there, a link, another's) is not among them.
+func (r *Registry) PlaceDirs(dir string, places Places) ([]string, error) {
+	f, err := r.p.findRepo(dir)
+	if err != nil {
+		return nil, worktreesErr(err)
+	}
+	list, _, err := r.p.places(f, dir, places, r.home, []string{r.dir, r.state})
+	if err != nil {
+		return nil, worktreesErr(err)
+	}
+	var out []string
+	for _, pl := range list {
+		real, err := filepath.EvalSymlinks(pl.dir)
+		if err != nil {
+			continue
+		}
+		// The folder looked at, not one put in its place meanwhile.
+		if fi, err := os.Lstat(real); err == nil && os.SameFile(fi, pl.fi) {
+			out = append(out, real)
+		}
+	}
+	return out, nil
+}
+
 // wtPlace is a place worktrees are looked for in.
 type wtPlace struct {
 	dir string // as spelt (absolute)

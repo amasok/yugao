@@ -17,6 +17,8 @@ import (
 type Config struct {
 	UI     UIConfig     `toml:"ui"`
 	Review ReviewConfig `toml:"review"`
+	// Merge is [merge]: what the screen to merge chooses at first (#258).
+	Merge MergeConfig `toml:"merge"`
 	// Agent is [agent]: the agent asked about a change, a diff range or a thread (Issue #35).
 	Agent AgentConfig `toml:"agent"`
 	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
@@ -208,6 +210,15 @@ var SendModes = []string{"", SendSubmit, SendPending}
 
 // Pending reports whether replies go to the pending review at first.
 func (r ReviewConfig) Pending() bool { return r.Send == SendPending }
+
+// MergeConfig is [merge].
+type MergeConfig struct {
+	// Cleanup are the steps of the cleanup after a merge chosen when the screen to merge
+	// opens (review.CleanupSteps: gh_branch, base, fix, worktree, branch;
+	// openspec/changes/pr-followup design-merge.md 2 章). nil when the key is not there: all
+	// of them. [] chooses none. The screen's space changes it for that merge only.
+	Cleanup []string `toml:"cleanup"`
+}
 
 // UIConfig is [ui]: how the TUI looks and what it starts.
 type UIConfig struct {

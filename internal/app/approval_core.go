@@ -88,8 +88,10 @@ func (a approvalCore) queueIn(ctx context.Context, tx Tx, by actor.Actor, pl app
 	for _, o := range s.all {
 		if o.State == outbox.Held || o.State == outbox.Failed || o.State == outbox.Pending {
 			// Revoked first: should the transaction fail, the approval is held, not sent.
-			if err := revoke(o.ApprovalID); err != nil {
-				return nil, err
+			for _, id := range discardRevokes(o) {
+				if err := revoke(id); err != nil {
+					return nil, err
+				}
 			}
 			if err := o.Discard(now); err != nil {
 				return nil, err
@@ -291,11 +293,51 @@ func (a approvalCore) verify(o outbox.Op, approval []outbox.Op) (outbox.Verified
 	return outbox.Verified{}, errNotInApproval
 }
 
-// signedApproval reports whether approval, every row of one approval as the store has it,
-// is the user's: each row carries the host's signature of itself. What a
-// send revokes again of what the store says is done (#231) is only ever such an approval,
-// so rows written to the store from elsewhere make no revocation.
-func (a approvalCore) signedApproval(approval []outbox.Op) (bool, error) {
+// discardRevokes are what throwing away operation o revokes: its approval, and for a merge
+// its cleanup too (#258): a merge done revokes its approval as well, so only this tells one
+// the user threw away from one done, should the store be written to say it is done.
+func discardRevokes(o outbox.Op) []string {
+	if o.ApprovalKind == outbox.ApprovalMerge {
+		return []string{outbox.RevokeCleanupID(o.ApprovalID), o.ApprovalID}
+	}
+	return []string{o.ApprovalID}
+}
+
+// cleanupPayload is the merge of approval (its rows as the store has them) with the cleanup
+// that may be done after it (#258, openspec/changes/pr-followup design-merge.md 3.1): every
+// row signed by the host, the merge the one the fingerprint is of, and the cleanup not
+// revoked (the approval was not thrown away). That the merge was made is the caller's to
+// check: the store's word that it is done is not enough.
+func (a approvalCore) cleanupPayload(approval []outbox.Op) (outbox.MergePayload, error) {
+	ok, err := a.verifySigned(approval)
+	if err != nil {
+		return outbox.MergePayload{}, err
+	}
+	i := slices.IndexFunc(approval, func(o outbox.Op) bool { return o.Kind == outbox.KindMerge })
+	if !ok || i < 0 {
+		return outbox.MergePayload{}, outbox.ErrBadSignature
+	}
+	o := approval[i]
+	if o.ApprovalKind != outbox.ApprovalMerge || o.Merge == nil || outbox.MergeDigest(*o.Merge, o.Viewer.ID) != o.Digest ||
+		!o.Merge.Cleanup.Valid(o.Merge.Branch) {
+		return outbox.MergePayload{}, outbox.ErrBadSignature
+	}
+	revoked, err := a.signer.Revoked(outbox.RevokeCleanupID(o.ApprovalID))
+	if err != nil {
+		return outbox.MergePayload{}, err
+	}
+	if revoked {
+		return outbox.MergePayload{}, outbox.ErrRevoked
+	}
+	return *o.Merge, nil
+}
+
+// verifySigned reports whether approval, every row of one approval as the store has it,
+// is the user's: each row carries the host's signature of itself; whether it was revoked is
+// not looked at. What a send revokes again of what the store says is done (#231) is only
+// ever such an approval, so rows written to the store from elsewhere make no revocation; nor
+// does a merge's cleanup read anything else (cleanupPayload).
+func (a approvalCore) verifySigned(approval []outbox.Op) (bool, error) {
 	if len(approval) == 0 {
 		return false, nil
 	}

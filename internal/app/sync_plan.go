@@ -32,6 +32,9 @@ type syncState struct {
 	// unfinished: the change has an operation still to be sent (read only when the pull
 	// request was read merged and the change is the viewer's own).
 	unfinished bool
+	// mergeOp: yugao was to merge the change (it has an operation of a merge; read as
+	// unfinished is).
+	mergeOp bool
 	// keepHold: a thread the user holds back stays so on a new comment (autoOn.keepHold).
 	keepHold bool
 	// touch is what the check of the threads' commits found (scanTouched), by node id; nil
@@ -57,6 +60,7 @@ const (
 	syncSetHeadRepo                            // Tx.SetHeadRepo(id, headRepo)
 	syncUpdateChange                           // Tx.UpdateChange(change)
 	syncPutTouched                             // Tx.PutTouched(thread.ID, touched, checked)
+	syncMerged                                 // mergedEvent(changeID, byYugao, at)
 )
 
 // syncOp is one write of the sync's plan: kind says which of its fields are used.
@@ -76,6 +80,7 @@ type syncOp struct {
 	change   review.Change
 	touched  string // the newest commit that changed the thread's lines ("" keeps the one written)
 	checked  string // the head the thread's commits were checked up to
+	byYugao  bool   // the merge was yugao's
 }
 
 // syncPlan is what a sync writes: before, then the marks of the threads that wait for an
@@ -253,7 +258,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 	}
 	read.Snapshot.ResolvedBy = resolvedBy(st.old, read, seenNodes)
 	read.Snapshot.Reviewers = withWithdrawn(st.old.Reviewers, read.Snapshot.Reviewers)
-	p.planAfter(c, m, read, st.unfinished, now)
+	p.planAfter(c, m, read, st, now)
 	return p, nil
 }
 
@@ -293,7 +298,7 @@ func withWithdrawn(old, read []review.Reviewer) []review.Reviewer {
 
 // planAfter is what is written after the awaiting marks: the reading, the end of the
 // pause, and what GitHub's pull request says of the change itself.
-func (p *syncPlan) planAfter(c review.Change, m review.RepoMeta, read review.PRRead, unfinished bool, now time.Time) {
+func (p *syncPlan) planAfter(c review.Change, m review.RepoMeta, read review.PRRead, st syncState, now time.Time) {
 	snap := read.Snapshot
 	snap.ChangeID, snap.ReadAt, snap.SyncedAt, snap.Complete = c.ID, read.ReadAt, now, p.res.Complete
 	// GitHub's title and body, NormalizeNL'd only and the body cut (#166, openspec/changes/archive/2026-12-15-pr-edit
@@ -327,10 +332,14 @@ func (p *syncPlan) planAfter(c review.Change, m review.RepoMeta, read review.PRR
 	// The pull request merged on GitHub closes the change, unless something is still to
 	// be sent (design.md 2.4 の 10). It copies GitHub's state, whoever synced.
 	if snap.State == review.PRMerged && !c.IsTheirs() {
-		if unfinished {
+		wasOpen := c.State != review.StateClosed
+		if st.unfinished {
 			p.res.Warnings = append(p.res.Warnings, tMergedUnfinished.In(i18n.Default()))
 		} else if c.CloseMerged(now) {
 			p.after = append(p.after, syncOp{kind: syncUpdateChange, change: c})
+			if wasOpen { // told once: by what closes it
+				p.after = append(p.after, syncOp{kind: syncMerged, changeID: c.ID, byYugao: st.mergeOp, at: now})
+			}
 			p.res.Closed = true
 		}
 	}

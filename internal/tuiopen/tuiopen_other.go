@@ -16,6 +16,9 @@ type Server struct{}
 // Serve refuses: ErrUnsupported.
 func Serve(context.Context, string, Self, Desk) (*Server, error) { return nil, ErrUnsupported }
 
+// SetFolder does nothing.
+func (*Server) SetFolder(string) {}
+
 // Close does nothing.
 func (*Server) Close() {}
 
@@ -26,6 +29,9 @@ func List(context.Context, string, string) []Running { return nil }
 func ByLane(context.Context, string, string, string) (Running, error) {
 	return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
 }
+
+// OpenAt cannot ask: the work tree may be open.
+func OpenAt(context.Context, string, string, string) bool { return true }
 
 // Send refuses: ErrUnsupported.
 func Send(context.Context, Running, Place, string) (string, error) { return "", ErrUnsupported }

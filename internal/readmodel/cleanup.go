@@ -1,0 +1,185 @@
+package readmodel
+
+import (
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+// CleanupPlan is the part of the screen to merge that says what is removed on this
+// computer afterwards (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's
+// only, never in JSON (it has local paths).
+type CleanupPlan struct {
+	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's
+	// payload has the order they are done in (outbox.MergeCleanup.Steps).
+	Items []CleanupItem
+}
+
+// CleanupItem is one step on the screen.
+type CleanupItem struct {
+	Step review.CleanupStep
+	// Path is the worktree's real path, as the approval signs it ("" for the branch), and
+	// Shown the same to show (under ~, terminal-safe).
+	Path  string
+	Shown termsafe.Text
+	// Branch is the branch as git has it (what the approval signs).
+	Branch string
+	None   bool // there is none to remove
+	Can    bool // it may be chosen
+	On     bool // chosen
+	// Why is why it may not be.
+	Why termsafe.Text
+	// Ignored are the ignored files that go with the worktree, and Names the first of them
+	// to show.
+	Ignored review.IgnoredFiles
+	Names   []termsafe.Text
+}
+
+// item is p's item of step (nil when it has none).
+func (p *CleanupPlan) item(step review.CleanupStep) *CleanupItem {
+	if p == nil {
+		return nil
+	}
+	for i := range p.Items {
+		if p.Items[i].Step == step {
+			return &p.Items[i]
+		}
+	}
+	return nil
+}
+
+// Selectable reports whether item i may be chosen now: the branch waits for its worktree,
+// which stays checked out on it unless it goes too.
+func (p *CleanupPlan) Selectable(i int) bool {
+	return p != nil && i >= 0 && i < len(p.Items) && p.Items[i].Can && !p.WithWorktree(i)
+}
+
+// WithWorktree reports whether item i is the branch of a worktree that is not to be
+// removed: it stays with it.
+func (p *CleanupPlan) WithWorktree(i int) bool {
+	if p.Items[i].Step != review.CleanupBranch {
+		return false
+	}
+	w := p.item(review.CleanupWorktree)
+	return w != nil && !w.None && !(w.Can && w.On)
+}
+
+// Any reports whether an item may be chosen (the branch too, once its worktree is).
+func (p *CleanupPlan) Any() bool {
+	if p == nil {
+		return false
+	}
+	w := p.item(review.CleanupWorktree)
+	for _, it := range p.Items {
+		if it.Can && (it.Step != review.CleanupBranch || w == nil || w.None || w.Can) {
+			return true
+		}
+	}
+	return false
+}
+
+// Toggle chooses item i, or no longer.
+func (p *CleanupPlan) Toggle(i int) {
+	if p.Selectable(i) {
+		p.Items[i].On = !p.Items[i].On
+	}
+}
+
+// Chosen reports whether item i is to be done.
+func (p *CleanupPlan) Chosen(i int) bool { return p.Selectable(i) && p.Items[i].On }
+
+// CleanupResult is what a run of the cleanup did.
+type CleanupResult struct {
+	Changes []CleanupChange
+	// Move: the work tree this process has open is to be removed; it is not until the
+	// process has left it (app.Cleanup.Left).
+	Move bool
+	// Left: something is still to be done, and may be tried again by itself.
+	Left bool
+}
+
+// CleanupChange is a change's part of a run: the steps that ended in it.
+type CleanupChange struct {
+	ChangeID review.ChangeID
+	Number   int
+	Steps    []CleanupDone
+}
+
+// CleanupDone is a step that ended.
+type CleanupDone struct {
+	Step   review.CleanupStep
+	State  review.CleanupState
+	Reason review.CleanupReason
+	// Shown is the worktree's path or the branch's name, to show.
+	Shown termsafe.Text
+	// Why is the reason in words ("" when done).
+	Why termsafe.Text
+	// Half: a worktree of which a part was removed before it failed.
+	Half bool
+}
+
+var (
+	tKeptOutside     = i18n.New("yugao が片付ける置き場所の worktree ではありません", "not a worktree in the places yugao cleans up")
+	tKeptUnpushed    = i18n.New("merge に入っていないコミットか、別のブランチがあります", "it has commits not in the merge, or is on another branch")
+	tKeptDirty       = i18n.NewN("まだコミットしていない変更が %d ファイル (%s)", "%d file with changes not committed (%s)", "%d files with changes not committed (%s)")
+	tKeptDirtyAny    = i18n.New("まだコミットしていない変更があります", "it has changes not committed")
+	tKeptNoAccess    = i18n.New("読めないか書けないフォルダがあります (%s)", "it has a folder that cannot be read or written (%s)")
+	tKeptIgnored     = i18n.New("無視されたファイルが、承認したときと違います", "its ignored files are not those approved")
+	tKeptIgnoredMany = i18n.New("無視されたファイルが多すぎるか、中に別のリポジトリがあります", "it has too many ignored files, or another repository in it")
+	tKeptLocked      = i18n.New("ロックされているか、サブモジュールがあります", "it is locked, or has submodules")
+	tKeptBusy        = i18n.New("使っているものがあります (agent の頼みごと・見張り・ほかの yugao)", "in use (an agent's request or watch, or another yugao)")
+	tKeptSettings    = i18n.New("リポジトリの git の設定がコマンドを動かします", "the repository's git settings run a command")
+	tKeptMoved       = i18n.New("merge した head と違います", "it is not at the head merged")
+	tKeptBase        = i18n.New("base か既定のブランチです", "it is a base or the default branch")
+	tCleanupFailed   = i18n.New("消せませんでした", "could not remove it")
+)
+
+// CleanupWhy is reason in l, with what the check found of it (chk's names of files).
+func CleanupWhy(l i18n.Lang, reason review.CleanupReason, chk review.WorktreeCheck) termsafe.Text {
+	switch reason {
+	case "":
+		return ""
+	case review.KeptOutside:
+		return termsafe.TextOf(tKeptOutside.In(l))
+	case review.KeptUnpushed:
+		return termsafe.TextOf(tKeptUnpushed.In(l))
+	case review.KeptDirty:
+		if chk.NoAccess {
+			return termsafe.TextOf(tKeptNoAccess.F(l, CleanupNames(l, chk.Names, chk.Count)))
+		}
+		if chk.Count == 0 || len(chk.Names) == 0 {
+			return termsafe.TextOf(tKeptDirtyAny.In(l))
+		}
+		return termsafe.TextOf(tKeptDirty.N(l, chk.Count, chk.Count, CleanupNames(l, chk.Names, chk.Count)))
+	case review.KeptIgnored:
+		if chk.Ignored.TooMany {
+			return termsafe.TextOf(tKeptIgnoredMany.In(l))
+		}
+		return termsafe.TextOf(tKeptIgnored.In(l))
+	case review.KeptLocked:
+		return termsafe.TextOf(tKeptLocked.In(l))
+	case review.KeptBusy:
+		return termsafe.TextOf(tKeptBusy.In(l))
+	case review.KeptSettings:
+		return termsafe.TextOf(tKeptSettings.In(l))
+	case review.KeptMoved:
+		return termsafe.TextOf(tKeptMoved.In(l))
+	case review.KeptBaseBranch:
+		return termsafe.TextOf(tKeptBase.In(l))
+	}
+	return termsafe.TextOf(tCleanupFailed.In(l))
+}
+
+var tNamesMore = i18n.New("%s ほか", "%s, and others")
+
+// CleanupNames is the first of names of count files, on one line.
+func CleanupNames(l i18n.Lang, names []string, count int) string {
+	if len(names) == 0 {
+		return ""
+	}
+	first := termsafe.Path(names[0])
+	if count > 1 {
+		return tNamesMore.F(l, first)
+	}
+	return first
+}

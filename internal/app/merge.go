@@ -375,33 +375,40 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	if again {
 		out.Warnings = append(out.Warnings, tMergeAgainWarn.In(i18n.Default()))
 	}
-	n, err := p.openLocalThreads(ctx, c.ID)
+	n, open, err := p.localThreads(ctx, c.ID)
 	if err != nil {
 		return out, err
 	}
-	if n > 0 {
-		out.Notes = append(out.Notes, tOpenLocalThreads.N(i18n.Default(), n, n))
+	switch {
+	case open > 0:
+		out.Notes = append(out.Notes, tLocalThreadsOpen.N(i18n.Default(), n, n, open))
+	case n > 0:
+		out.Notes = append(out.Notes, tLocalThreads.N(i18n.Default(), n, n))
 	}
 	out.Notes = append(out.Notes, tNoteBranchKept.In(i18n.Default()))
 	return out, nil
 }
 
-// openLocalThreads counts the change's local threads not resolved.
-func (p approvalLocal) openLocalThreads(ctx context.Context, id review.ChangeID) (int, error) {
-	n := 0
-	err := p.store.View(ctx, func(tx ReadTx) error {
+// localThreads counts the change's local threads, and those of them not resolved.
+func (p approvalLocal) localThreads(ctx context.Context, id review.ChangeID) (n, open int, err error) {
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		n, open = 0, 0
 		ths, err := tx.Threads(id)
 		if err != nil {
 			return err
 		}
 		for _, th := range ths {
-			if !th.IsGitHub() && th.State != review.ThreadResolved {
-				n++
+			if th.IsGitHub() {
+				continue
+			}
+			n++
+			if th.State != review.ThreadResolved {
+				open++
 			}
 		}
 		return nil
 	})
-	return n, err
+	return n, open, err
 }
 
 // ApproveMerge records the user's approval to merge what the screen shows (pv, with the
@@ -498,7 +505,8 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
-			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method}})
+			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method,
+			Cleanup: cleanupOf(pv)}})
 	return ops, s, err
 }
 
@@ -570,7 +578,20 @@ func recordMerged(tx Tx, stored string, now time.Time) error {
 		return nil
 	}
 	if c.CloseMerged(now) {
-		return tx.UpdateChange(c)
+		if err := tx.UpdateChange(c); err != nil {
+			return err
+		}
+		return mergedEvent(tx, c.ID, true, now)
 	}
 	return nil
+}
+
+// mergedEvent tells that change id was merged and closed (#258): written by whoever closes
+// it, so once. byYugao: the merge was yugao's.
+func mergedEvent(tx Tx, id review.ChangeID, byYugao bool, now time.Time) error {
+	e := review.Event{Kind: review.EventMerged, ChangeID: id, By: review.EventByUser, At: now}
+	if byYugao {
+		e.Approval = review.EventMergePR
+	}
+	return tx.AddEvent(e)
 }

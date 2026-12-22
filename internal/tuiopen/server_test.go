@@ -47,7 +47,10 @@ type fakeDesk struct {
 	last    time.Time
 	remade  int
 	gaveUp  int
+	tops    []string
 }
+
+func (d *fakeDesk) Where() []string { d.mu.Lock(); defer d.mu.Unlock(); return d.tops }
 
 func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string) {
 	d.mu.Lock()

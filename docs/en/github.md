@@ -132,7 +132,7 @@ A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](t
   - Closed: `failed`.
 - Next it checks that the local head, the PR link signature and the GitHub account are the same as at approval, and sends with the approved head as `expectedHeadOid`. GitHub does not merge if the head differs, so an unapproved head is never merged.
 - If the response is cut off, it reads again the next time it sends: if merged, it counts as done; if open with the same head, it sends again. If refused because of protection rules, conflicts, CI or permissions, it becomes `failed` with GitHub's text.
-- Once merged, the change is closed. The branch is not deleted (left to GitHub's settings).
+- Once merged, the change is closed. The branch on GitHub is not deleted (left to GitHub's settings). The worktree and branch on this computer are removed by the TUI, as chosen on the confirmation screen, once the merge is confirmed on GitHub ([Cleanup after the merge](tui.md#cleanup-after-the-merge)). The choice is part of the approval's fingerprint: a rewritten store cannot remove what was not approved.
 
 ## States
 

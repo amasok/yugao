@@ -43,6 +43,10 @@ func TestSenderTableIsKindOf(t *testing.T) {
 	if len(opHandlers) == 0 {
 		t.Fatal("no table")
 	}
+	// GitHub's branch: the store takes the kind, and nothing sends it yet (#258, stage 5).
+	if _, ok := opHandlers[opKey{outbox.ApprovalMerge, outbox.KindDeleteBranch}]; ok {
+		t.Error("delete_branch is sent: put it in allKinds")
+	}
 }
 
 // An operation of a kind the table does not have is refused before anything is looked

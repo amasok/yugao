@@ -132,7 +132,7 @@ TUI の `M` で承認した merge は、`mergePullRequest` で送ります ([tui
   - 閉じられている: `失敗` にします。
 - 次に、手元の head・PR の結び付きの署名・GitHub のアカウントが承認のときと同じかを確かめ、`expectedHeadOid` に承認した head を付けて送ります。GitHub は head が違えば merge しないので、承認していない head を merge することはありません。
 - 応答が切れたら、次に送るときに読み直して、merge されていれば済んだものにし、開いていて head が同じなら送り直します。保護のルール・conflict・CI・権限で断られたら、GitHub の文を添えて `失敗` にします。
-- merge できたら、変更を閉じます。ブランチは消しません (GitHub の設定に任せます)。
+- merge できたら、変更を閉じます。GitHub のブランチは消しません (GitHub の設定に任せます)。手元の worktree とブランチは、確認の画面で選んだ分だけを、GitHub で merge を確かめてから TUI が片付けます ([merge したあとの片付け](tui.md#merge-したあとの片付け))。選びは承認の指紋に入り、store を書き換えられても、承認していないものは消しません。
 
 ## 状態
 

@@ -41,16 +41,16 @@ review-layout の段 3・6 を取り込んだ後に始める。
 
 ## 4. merge の片付け (手元) (#258、design-merge.md 2・3・6・7 章)
 
-- [ ] 4.1 `internal/store/schema.go` の末尾: outbox の作り直し (`merge_pr` に `delete_branch`)・`events` の作り直し (`merged`。先に入る `user-message-event` の種類 `user_message` と列 `message` を引き継ぐ)・`merge_cleanups` (design-merge.md 7 章)。`internal/store/cleanup.go` (新): 行の書き・読み
-- [ ] 4.2 `internal/domain/outbox`: `merge_pr` の payload の `cleanup` (指紋に入れる)、`delete_branch` の種類 (送るのは段 5)。`internal/domain/review`: 片付けの段・状態・わけの型
-- [ ] 4.3 `internal/gitrepo/cleanup.go` (新): `CheckRemovable` (design-merge.md 3.2 の表)・`RemoveWorktree` (`git worktree remove`、フックと設定のコマンドなし)・`DeleteBranchIf` (条件付きの `update-ref -d`)。`@f` は今の `RemoveFixWorktree`
-- [ ] 4.4 `internal/app/approval_core.go`: `verifySigned` (署名と鍵だけ)。merge の承認を捨てるところで取り消し `RevokeID(approval, "cleanup")` も入れる。`internal/app/cleanup.go` (新): 片付けてよいかの 3 つの確かめ (design-merge.md 3.1、やり直しと `X` は GitHub で PR を読む)・`running` の取り合い・片付けの順と記録・`pending` のやり直し (その変更のリポジトリを開いた TUI・Web のプロセスだけ、merge から 10 分)。`internal/app/merge.go`: 確認の画面の片付けの候補と確かめ、承認の payload、`recordMerged` で `merge_cleanups` の `pending` と出来事 `merged`。`internal/app/sync_plan.go`: 外の merge で `merged`
-- [ ] 4.5 `internal/settings`: `[merge] cleanup`
-- [ ] 4.6 `internal/tui/merge*.go`: 片付けの段 (`space`・灰色の行・無視されたファイルの警告・注意)。TUI を移す (`cmd/yugao` のポート `Relocate`: wire で開き直す・裏の読みの始め直し・`tuiopen` の印・作業フォルダ。bare はダッシュボードへ)
-- [ ] 4.6b `internal/tuiopen`: 問い合わせ `where` (作業ツリーの実のパスの HMAC の印を返す)・呼ぶ側の `OpenAt(mark)`。`internal/app/cleanup.go` の `busy` の確かめに使う
-- [ ] 4.7 `internal/readmodel`・`internal/app/events.go`: `merged` の行。`approval show` の片付けの種類 (パスなし)
-- [ ] 4.8 文書: `docs/tui.md` の「merge」・`docs/github.md`・`docs/workflow.md` (「ブランチは消しません」) と英語版
-- [ ] 4.9 テスト: design-merge.md 8 章の段 4
+- [x] 4.1 `internal/store/schema.go` の末尾: outbox の作り直し (`merge_pr` に `delete_branch`)・`events` の作り直し (`merged`。先に入る `user-message-event` の種類 `user_message` と列 `message` を引き継ぐ)・`merge_cleanups` (design-merge.md 7 章)。`internal/store/cleanup.go` (新): 行の書き・読み
+- [x] 4.2 `internal/domain/outbox`: `merge_pr` の payload の `cleanup` (指紋に入れる)、`delete_branch` の種類 (送るのは段 5)。`internal/domain/review`: 片付けの段・状態・わけの型
+- [x] 4.3 `internal/gitrepo/cleanup.go` (新): `CheckRemovable` (design-merge.md 3.2 の表)・`RemoveWorktree` (`git worktree remove`、フックと設定のコマンドなし)・`DeleteBranchIf` (条件付きの `update-ref -d`)。`@f` は今の `RemoveFixWorktree`
+- [x] 4.4 `internal/app/approval_core.go`: `verifySigned` (署名と鍵だけ)。merge の承認を捨てるところで取り消し `RevokeID(approval, "cleanup")` も入れる。`internal/app/cleanup.go` (新): 片付けてよいかの 3 つの確かめ (design-merge.md 3.1、やり直しと `X` は GitHub で PR を読む)・`running` の取り合い・片付けの順と記録・`pending` のやり直し (その変更のリポジトリを開いた TUI・Web のプロセスだけ、merge から 10 分)。`internal/app/merge.go`: 確認の画面の片付けの候補と確かめ、承認の payload、`recordMerged` で `merge_cleanups` の `pending` と出来事 `merged`。`internal/app/sync_plan.go`: 外の merge で `merged`
+- [x] 4.5 `internal/settings`: `[merge] cleanup`
+- [x] 4.6 `internal/tui/merge*.go`: 片付けの段 (`space`・灰色の行・無視されたファイルの警告・注意)。TUI を移す (`cmd/yugao` のポート `Relocate`: wire で開き直す・裏の読みの始め直し・`tuiopen` の印・作業フォルダ。bare はダッシュボードへ)
+- [x] 4.6b `internal/tuiopen`: 問い合わせ `where` (作業ツリーの実のパスの HMAC の印を返す)・呼ぶ側の `OpenAt(mark)`。`internal/app/cleanup.go` の `busy` の確かめに使う
+- [x] 4.7 `internal/readmodel`・`internal/app/events.go`: `merged` の行。`approval show` の片付けの種類 (パスなし)
+- [x] 4.8 文書: `docs/tui.md` の「merge」・`docs/github.md`・`docs/workflow.md` (「ブランチは消しません」) と英語版
+- [x] 4.9 テスト: design-merge.md 8 章の段 4
 
 ## 5. GitHub のブランチ・base の早送り・Web (#258、design-merge.md 3.6・4 章)
 
