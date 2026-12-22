@@ -55,6 +55,19 @@ func TestAttackCleanupRevocationIsTheApprovals(t *testing.T) {
 	}
 }
 
+// Merged at another head than the one approved: the steps are kept as soon as the merge is
+// recorded, so no later run has anything to do, readable GitHub or not.
+func TestAttackCleanupOtherHeadKeptAtOnce(t *testing.T) {
+	t.Parallel()
+	f := cleanable(t)
+	f.approveClean(t)
+	f.hub.edit(1, func(p *hubPR) { p.headOID, p.state = strings.Repeat("c", 40), review.PRMerged })
+	f.send(t)
+	if got := f.rows(t); got != "fix:kept/moved worktree:kept/moved branch:kept/moved" {
+		t.Errorf("rows = %s", got)
+	}
+}
+
 // git takes longer than the lease and another process takes the step over: what the slow
 // one says at the end does not overwrite it, and nothing is removed twice.
 func TestAttackCleanupLeaseOvertaken(t *testing.T) {
