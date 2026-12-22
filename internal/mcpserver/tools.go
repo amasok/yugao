@@ -74,6 +74,8 @@ type ListThreadsInput struct {
 	State      string `json:"state,omitempty" jsonschema:"state"`
 	NeedsAgent *bool  `json:"needs_agent,omitempty" jsonschema:"needs_agent"`
 	Origin     string `json:"origin,omitempty" jsonschema:"origin"`
+	// Thread reads that thread alone, whatever its state unless state is given (#259).
+	Thread string `json:"thread,omitempty" jsonschema:"only_thread"`
 }
 
 type GetDiffInput struct {
@@ -829,14 +831,25 @@ func (s *Server) getReview(ctx context.Context, by actor.Actor, in ChangeInput) 
 	return readmodel.DetailResult{Change: d, NextAction: nextAction(d.ChangeSummary)}, err
 }
 
+// listThreads lists the threads. Past the result's limit, the largest plans' bodies are left
+// out (fitThreads); with thread, the way to read those, none is: it is refused instead.
 func (s *Server) listThreads(ctx context.Context, by actor.Actor, in ListThreadsInput) (readmodel.ThreadsResult, error) {
-	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change}, false)
+	f, release, err := s.face(ctx, in.Repo, Target{Change: in.Change, Thread: in.Thread}, false)
 	if err != nil {
 		return readmodel.ThreadsResult{}, err
 	}
 	defer release()
-	ths, err := f.Agent.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent, Origin: in.Origin})
-	return readmodel.ThreadsResult{Threads: ths}, err
+	ths, err := f.Agent.Query.Threads(ctx, by, in.Change, app.ThreadFilter{State: in.State, NeedsAgent: in.NeedsAgent, Origin: in.Origin, Thread: in.Thread})
+	if err != nil {
+		return readmodel.ThreadsResult{}, err
+	}
+	out := readmodel.ThreadsResult{Threads: ths}
+	if in.Thread == "" {
+		out.Threads = fitThreads(ths, maxOutput)
+	} else if _, err := result(out, maxOutput); errors.Is(err, errTooLarge) {
+		return readmodel.ThreadsResult{}, errTooLargeThread
+	}
+	return out, nil
 }
 
 func (s *Server) addComment(ctx context.Context, by actor.Actor, in AddCommentInput) (readmodel.ThreadResult, error) {

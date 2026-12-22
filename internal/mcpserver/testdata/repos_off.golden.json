@@ -381,6 +381,10 @@
           "state": {
             "description": "open (既定: 未解決と対応済み)・addressed・resolved・all のどれか、またはユーザーから見た状態 new・unreplied・waiting・fixed・resolved・others を , で並べたもの (どれかを持つスレッドを出す)",
             "type": "string"
+          },
+          "thread": {
+            "description": "このスレッド 1 件だけを読む (スレッドの id)。change は省ける。state を省けば解決済みでも返し、state・needs_agent・origin を渡せばそれにも合うときだけ返す (合わなければ空)",
+            "type": "string"
           }
         },
         "type": "object"

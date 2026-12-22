@@ -479,9 +479,12 @@ var (
 
 	// The errors of a result over its limit, with what the agent can call instead.
 	tTooLargeReview  = i18n.New("結果が大きすぎます (512 KiB まで)。差分のファイルは get_diff を path で読んでください", "The result is too large (up to 512 KiB). Read the diff's files with get_diff and path")
-	tTooLargeThreads = i18n.New("結果が大きすぎます (512 KiB まで)。state と needs_agent で絞ってください", "The result is too large (up to 512 KiB). Narrow it with state and needs_agent")
+	tTooLargeThreads = i18n.New("結果が大きすぎます (512 KiB まで)。state と needs_agent で絞るか、thread で 1 件ずつ読んでください", "The result is too large (up to 512 KiB). Narrow it with state and needs_agent, or read one thread at a time with thread")
+	tTooLargeThread  = i18n.New("このスレッドだけで結果が大きすぎます (512 KiB まで)。対応案は list_drafts で読めます", "This thread alone is too large a result (up to 512 KiB). Its plan can be read with list_drafts")
 	tTooLargeDiff    = i18n.New("結果が大きすぎます (256 KiB まで)。path で絞ってください", "The result is too large (up to 256 KiB). Narrow it with path")
 	tTooLargeOther   = i18n.New("結果が大きすぎます (512 KiB まで)", "The result is too large (up to 512 KiB)")
+
+	errTooLargeThread = i18n.Errorf(tTooLargeThread)
 )
 
 // by is the writer of the call: agent:mcp:<the client's name>.
