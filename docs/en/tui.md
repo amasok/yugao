@@ -786,19 +786,48 @@ When an agent is given the number of your own PR opened outside yugao with `star
 - Even on a draft PR, GitHub may return `CLEAN` rather than `DRAFT` for `mergeStateStatus`. So whether the PR is a draft is checked apart from the verdict, with the PR's `isDraft` ("not a draft" above)
 
 ```
- merge ─ octo/hello PR #12  feat/anchor-map → main
+ merge ─ octo/hello PR #12  feat/anchor-map → main · read from GitHub on opening
  GitHub     merged as @me
  head       9f8e7d6 (GitHub and here agree; merged only at this head)
  base       main (octo/hello)
  review     approved (○ github:octocat)    CI ✓ passed    mergeable (CLEAN)
- method     ( ) merge commit   (●) squash   ( ) rebase                (1, 2, 3 to choose)
+ method     ( ) merge commit   (●) squash   ( ) rebase        1, 2, 3 to choose
+ ─ cleanup after the merge ─ space in/out ─────────
+ [✓] remove the worktree       ~/src/hello/.worktrees/feat-anchor-map
+       clean · no commit not pushed · no request being worked on
+ [✓] delete the local branch   feat/anchor-map (only at the head merged)
+ [ ] remove @f's worktree      ─ none
  ─ note ──────────────────────────────────
-   1 local thread is not resolved (it stays here only)
-   the branch is not deleted after the merge (GitHub's setting decides)
+   whether an editor or another terminal has this worktree open cannot be told
+   a shell in it stays in a folder that is gone
+   the cleanup runs once GitHub confirms the merge; if it fails, the merge is not undone
+   4 local conversations can still be read after the change is closed (1 not resolved)
+   GitHub's branch is not deleted after the merge (GitHub's setting decides)
 ```
 
 - Only methods the repository allows can be chosen. The default is squash (if it is not allowed, the first allowed one). The commit message is GitHub's default.
 - Approving with `y` sends right away. Once merged, the change is closed and it says "merged". How it is sent is in [github.md](github.md#merge).
+
+### Cleanup after the merge
+
+The merged change's worktree, its local branch and `@f`'s worktree are removed, as chosen on the confirmation screen. The branch on GitHub is not touched.
+
+- Pick a row with `↑` and `↓` (`j`, `k`), and put it in or take it out with `space`. A `[-]` row cannot be chosen; why is under it. The branch stays when its worktree does.
+- Only worktrees right under the folders the registration keeps them in can be removed (`p` in the repositories, or `[planned] worktrees` for the normal form with none set). The main work tree, another repository's worktree and symbolic links never are.
+- A worktree is kept when any of these holds: a change not committed or a file not tracked, a commit that is not in the merged head, `git worktree lock`, a request being worked on, a watch narrowed to this change, another yugao TUI that has it open, or git settings that run a command when files are read.
+- When there are ignored files (such as `.env`), their number and names are shown and the row is not chosen at first; they go only when you put it in. If they grew or changed after the approval, the worktree is kept.
+- Removal comes after the merge is confirmed on GitHub. Everything is checked again right before, and `--force` is never used. The branch is deleted only while it is at the commit that was checked. Only an **ignored file** made in the very short time between the check and the removal goes too, as git does not refuse it.
+- If the TUI is open in the worktree to remove, it first moves to the main work tree (the dashboard for a bare repository), after whatever you are typing or confirming. If it cannot move, the worktree is kept.
+- The result is one line (for example `#12 cleaned up: worktree ✓ … → local branch ✓ …`). What was kept has ⚠ and why. A cleanup that fails does not undo the merge.
+- If the TUI closes midway, the next TUI that opens the repository goes on within 10 minutes of the merge (looking again every minute). After that nothing is removed by itself; run `git worktree remove` yourself.
+- The browser's confirmation screen (`yugao web`) and the approval of a group have no cleanup. Agents (MCP, CLI) can neither ask for one nor do one.
+
+What is chosen at first can be set.
+
+```toml
+[merge]
+cleanup = ["worktree", "branch"]   # from "worktree", "branch" and "fix"; [] chooses nothing; all when not written
+```
 
 ## Rewriting the title and body (`E`)
 
