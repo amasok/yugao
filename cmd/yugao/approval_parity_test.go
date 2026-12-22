@@ -108,7 +108,7 @@ func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 	if _, err := agent.Review.DraftReplyFor(ctx, "agent:mcp:x", id, "", "三を直す", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := user.Review.AcceptPlan(ctx, actor.UserTUI, "", id, 1); err != nil {
+	if _, err := user.Review.AcceptPlan(ctx, actor.UserTUI, "", id, "三を直す", 1); err != nil {
 		t.Fatal(err)
 	}
 	if err := user.Review.TakeBack(ctx, actor.UserTUI, ""); err != nil {

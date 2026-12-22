@@ -33,7 +33,7 @@ func TestEventsOfMessageAndPlan(t *testing.T) {
 	if _, err := f.s.Review.DraftReplyFor(ctx, agent, string(th.ID), "", "こう直す xxx", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.AcceptPlan(ctx, user, "prj-b", string(th.ID), 1); err != nil {
+	if _, err := f.s.Review.AcceptPlan(ctx, user, "prj-b", string(th.ID), "こう直す xxx", 1); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := f.s.Query.Messages(ctx, agent, f.change, m.ID)

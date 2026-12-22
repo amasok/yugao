@@ -46,7 +46,7 @@ func TestDeletedReplyVersionGoesOn(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		if err := f.review.DeleteReply(ctx, pubUser, id); err != nil {
+		if err := deleteReplyNow(f.review, ctx, pubUser, id); err != nil {
 			t.Fatal(err)
 		}
 		if _, err := f.review.DraftReply(ctx, pubMCP, id, "別の案"); err != nil {

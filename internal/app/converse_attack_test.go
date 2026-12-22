@@ -310,7 +310,7 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "上書き"); !errors.Is(err, review.ErrUserReply) {
 		t.Errorf("agent over the user's draft: %v", err)
 	}
-	if err := f.review.DeleteReply(ctx, pubUser, line.ID); err != nil {
+	if err := deleteReplyNow(f.review, ctx, pubUser, line.ID); err != nil {
 		t.Fatal(err)
 	}
 
@@ -538,7 +538,7 @@ func TestDraftsHandedOnlyAttack(t *testing.T) {
 		t.Errorf("user: %+v %v", ds, err)
 	}
 	// Handed over: shown, with who wrote it and that it is no proposal.
-	if err := f.review.DeleteReply(ctx, pubUser, line.ID); err != nil {
+	if err := deleteReplyNow(f.review, ctx, pubUser, line.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {

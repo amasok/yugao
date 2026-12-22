@@ -59,7 +59,7 @@ func TestAttackEventWriteFailsNothingStays(t *testing.T) {
 			return err
 		},
 		"accept": func(r *Review, f *sendFix, id string) error {
-			_, err := r.AcceptPlan(ctx, pubUser, "prj-a", id, 1)
+			_, err := r.AcceptPlan(ctx, pubUser, "prj-a", id, "案", 1)
 			return err
 		},
 		"edit": func(r *Review, f *sendFix, id string) error {
@@ -93,7 +93,7 @@ func TestAttackAcceptRefusedLeavesNothing(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	accept := func(f *sendFix, id string, lane review.Lane) error {
-		_, err := f.review.AcceptPlan(ctx, pubUser, lane, id, 1)
+		_, err := acceptPlanV(f.review, ctx, pubUser, lane, id, 1)
 		return err
 	}
 	edit := func(f *sendFix, id string, lane review.Lane) error {
@@ -186,7 +186,7 @@ func TestAttackAgentAndDiscardNoEvent(t *testing.T) {
 		if _, _, err := f.review.StartThread(ctx, by, CommentInput{Change: f.change, Body: "a", Lane: "prj-x"}); err == nil {
 			t.Errorf("%s started a thread with a lane", by)
 		}
-		if _, err := f.review.AcceptPlan(ctx, by, "prj-x", id, 1); err == nil {
+		if _, err := acceptPlanV(f.review, ctx, by, "prj-x", id, 1); err == nil {
 			t.Errorf("%s accepted", by)
 		}
 		if _, err := f.review.EditPlan(ctx, by, "prj-x", id, 1, "y"); err == nil {
@@ -229,7 +229,7 @@ func TestAttackConcurrentAccepts(t *testing.T) {
 		wg.Go(func() {
 			<-start
 			if i%2 == 0 {
-				_, errs[i] = f.review.AcceptPlan(ctx, pubUser, lanes[i], id, 1)
+				_, errs[i] = acceptPlanV(f.review, ctx, pubUser, lanes[i], id, 1)
 			} else {
 				_, errs[i] = f.review.EditPlan(ctx, pubUser, lanes[i], id, 1, "人の案")
 			}

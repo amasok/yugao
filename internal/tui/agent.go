@@ -513,7 +513,7 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		return m.write(ok.In(m.lang), func(ctx context.Context) error {
 			// As it was read: a proposal rewritten since is refused (the screen reads it again).
 			if isPlan(p) {
-				_, err := rv.AcceptPlan(ctx, me, lane, p.Thread, p.Version)
+				_, err := rv.AcceptPlan(ctx, me, lane, p.Thread, p.Body.String(), p.Version)
 				return err
 			}
 			_, err := rv.AcceptSeen(ctx, me, p.Thread, p.Body.String(), p.Version)

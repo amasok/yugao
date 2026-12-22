@@ -43,7 +43,7 @@ func (f *sendFix) acceptPlan(t *testing.T, id string) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.AcceptPlan(context.Background(), pubUser, "", id, th.Plan.Version); err != nil {
+	if _, err := acceptPlanV(f.review, context.Background(), pubUser, "", id, th.Plan.Version); err != nil {
 		t.Fatal(err)
 	}
 }

@@ -217,7 +217,7 @@ func TestGitHubThreadTalk(t *testing.T) {
 	}
 	ch := f.waitAsync(ms.Cursor, 10*time.Second)
 	time.Sleep(200 * time.Millisecond)
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); err != nil {
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, "こう直します", 1); err != nil {
 		t.Fatal(err)
 	}
 	a := <-ch

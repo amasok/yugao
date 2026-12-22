@@ -121,10 +121,10 @@ func TestReplyUserDraftIsKept(t *testing.T) {
 		t.Errorf("thread = %+v (%+v)", got, got.ReplyDraft)
 	}
 	// The agent cannot delete it either.
-	if err := f.review.DeleteReply(ctx, pubAgent, line.ID); !errors.Is(err, actor.ErrUserOnly) {
+	if err := deleteReplyNow(f.review, ctx, pubAgent, line.ID); !errors.Is(err, actor.ErrUserOnly) {
 		t.Errorf("agent deleted: %v", err)
 	}
-	if err := f.review.DeleteReply(ctx, pubUser, line.ID); err != nil {
+	if err := deleteReplyNow(f.review, ctx, pubUser, line.ID); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.thread(t, line.ID); got.ReplyDraft != nil || !got.NeedsAgent {

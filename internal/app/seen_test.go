@@ -3,92 +3,106 @@ package app
 import (
 	"context"
 	"errors"
-	"slices"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Opening a thread (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 3.3, tasks.md 4.3) takes
-// its new mark off, and only the user may: an agent, the browser and the CLI are refused.
-func TestMarkSeenTakesNewOff(t *testing.T) {
+// The user's a and D act on the text the user read only (#273, #274).
+
+// acceptPlanV accepts the plan of thread id as version seen, with the text it has now (a
+// screen just read), for the tests that are not of the text.
+func acceptPlanV(r *Review, ctx context.Context, by actor.Actor, lane review.Lane, id string, seen int) (review.ThreadPlan, error) {
+	var p review.ThreadPlan
+	if err := r.store.View(ctx, func(tx ReadTx) (err error) {
+		p, _, err = tx.Plan(review.ThreadID(id))
+		return err
+	}); err != nil {
+		return p, err
+	}
+	return r.AcceptPlan(ctx, by, lane, id, p.Body, seen)
+}
+
+// deleteReplyNow deletes the reply draft of thread id as it is now.
+func deleteReplyNow(r *Review, ctx context.Context, by actor.Actor, id string) error {
+	var cur review.GHReply
+	if err := r.store.View(ctx, func(tx ReadTx) (err error) {
+		cur, _, err = tx.LiveReply(review.ThreadID(id))
+		return err
+	}); err != nil {
+		return err
+	}
+	return r.DeleteReply(ctx, by, id, cur.Body, cur.Version)
+}
+
+// A plan is accepted only with the text read: another under the same version is refused and
+// waits on.
+func TestAcceptPlanOtherText(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	f := publishedReviewed(t, false)
-	line := f.lineThread(t)
-	if !slices.Contains(statusOfThread(t, f, pubUser, line.ID).Status, string(review.StatusNew)) {
-		t.Fatalf("not new before it is opened: %v", line.Status)
-	}
-	for _, by := range []actor.Actor{pubAgent, actor.AgentCLI, actor.UserWeb} {
-		if err := f.review.MarkSeen(ctx, by, line.ID); err == nil {
-			t.Errorf("%s marked the thread seen", by)
-		}
-	}
-	if !slices.Contains(statusOfThread(t, f, pubUser, line.ID).Status, string(review.StatusNew)) {
-		t.Fatal("a refused mark took the new mark off")
-	}
-	if err := f.review.MarkSeen(ctx, pubUser, line.ID); err != nil {
+	f, id := localTalk(t)
+	if err := f.putPlan(t, pubMCP, id, "こう直す"); err != nil {
 		t.Fatal(err)
 	}
-	if got := statusOfThread(t, f, pubUser, line.ID).Status; slices.Contains(got, string(review.StatusNew)) {
-		t.Fatalf("still new after it was opened: %v", got)
+	records := f.countRows(t, `SELECT count(*) FROM agent_messages`)
+	for _, seen := range []string{"別の文", "", "こう直す "} {
+		if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, seen, 1); !errors.Is(err, review.ErrProposalChanged) {
+			t.Errorf("accept with %q read: %v", seen, err)
+		}
 	}
-	if n := f.countRows(t, `SELECT count(*) FROM thread_marks WHERE thread_id = ? AND seen_at IS NOT NULL AND touched_seen = 1`, line.ID); n != 1 {
-		t.Fatalf("thread_marks rows = %d, want the seen_at written", n)
+	// Another version is told as such, whatever the text.
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, "こう直す", 2); !errors.Is(err, review.ErrProposalMoved) {
+		t.Errorf("accept of another version: %v", err)
 	}
-	if err := f.review.MarkSeen(ctx, pubUser, "t_nothere"); err == nil {
-		t.Fatal("a thread not there was marked")
+	if p := f.plan(t, id); p == nil || p.State != string(review.PlanWaiting) {
+		t.Fatalf("after the refusals: %+v", p)
+	}
+	if n := f.countRows(t, `SELECT count(*) FROM agent_messages`); n != records {
+		t.Errorf("%d records written by refused accepts", n-records)
+	}
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, "こう直す", 1); err != nil {
+		t.Fatal(err)
 	}
 }
 
-// Opening the review screen records the head; the head recorded before comes back (what
-// the screen shows as the head seen last), and only the user may write it.
-func TestMarkHeadSeen(t *testing.T) {
+// D deletes only the draft on show when it was asked: one written over it, or put in its
+// place, stays.
+func TestDeleteReplyOtherDraft(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f := publishedReviewed(t, false)
-	for _, by := range []actor.Actor{pubAgent, actor.AgentCLI, actor.UserWeb} {
-		if _, err := f.review.MarkHeadSeen(ctx, by, f.change); err == nil {
-			t.Errorf("%s recorded the head seen", by)
+	id := f.lineThread(t).ID
+	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	put := func(by actor.Actor, body string) int {
+		t.Helper()
+		if _, err := f.review.DraftReply(ctx, by, id, body); err != nil {
+			t.Fatal(err)
+		}
+		return f.thread(t, id).Draft().Version
+	}
+	stays := func(when, body string) {
+		t.Helper()
+		if d := f.thread(t, id).Draft(); d == nil || d.Body.String() != body {
+			t.Errorf("%s: the draft is %+v, want %q", when, d, body)
 		}
 	}
-	prev, err := f.review.MarkHeadSeen(ctx, pubUser, f.change)
-	if err != nil || prev != "" {
-		t.Fatalf("first = %q, %v; want none recorded before", prev, err)
+	v := put(pubUser, "私の下書き")
+	put(pubUser, "ほかの画面で直した") // (the user's own edit keeps the version)
+	if err := f.review.DeleteReply(ctx, pubUser, id, "私の下書き", v); !errors.Is(err, review.ErrProposalMoved) {
+		t.Errorf("deleted as the text before: %v", err)
 	}
-	ov, err := f.query.Overview(ctx, pubUser, f.change)
-	if err != nil {
-		t.Fatal(err)
-	}
-	head := ov.HeadOID
-	prev, err = f.review.MarkHeadSeen(ctx, pubUser, f.change)
-	if err != nil || prev != head {
-		t.Fatalf("second = %q, %v; want the head %s", prev, err, head)
-	}
-	if _, err := f.db(t).Exec(`UPDATE changes SET seen_head_oid = 'not an oid'`); err != nil {
-		t.Fatal(err)
-	}
-	if prev, err = f.review.MarkHeadSeen(ctx, pubUser, f.change); err != nil || prev != "" {
-		t.Fatalf("a value of no oid's form = %q, %v; want none", prev, err)
-	}
-}
+	stays("written over", "ほかの画面で直した")
 
-// A thread with no commit that changed its lines gives a note, no files; a thread the
-// viewer may not read is not found.
-func TestTouchedDiffNone(t *testing.T) {
-	t.Parallel()
-	ctx := context.Background()
-	f := publishedReviewed(t, false)
-	line := f.lineThread(t)
-	d, err := f.query.TouchedDiff(ctx, pubUser, line.ID)
-	if err != nil {
+	if err := f.review.DeleteReply(ctx, pubUser, id, "ほかの画面で直した", v); err != nil {
 		t.Fatal(err)
 	}
-	if d.OID != "" || len(d.Diff.Files) != 0 || d.Diff.Note == "" {
-		t.Fatalf("TouchedDiff = %+v, want a note only", d)
+	// An agent's proposal of the same text in its place: another version.
+	put(pubMCP, "ほかの画面で直した")
+	if err := f.review.DeleteReply(ctx, pubUser, id, "ほかの画面で直した", v); !errors.Is(err, review.ErrProposalMoved) {
+		t.Errorf("deleted the next draft: %v", err)
 	}
-	if _, err := f.query.TouchedDiff(ctx, pubAgent, line.ID); !errors.Is(err, ErrThreadNotFound) {
-		t.Fatalf("an agent not handed the thread read it: %v", err)
-	}
+	stays("put in its place", "ほかの画面で直した")
 }

@@ -696,7 +696,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// writes one thing at a time, so a failed write clears the marks.
 			clear(m.tookBack)
 			m.setErr(msg.err)
-			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan} {
+			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply} {
 				if errors.Is(msg.err, gone) {
 					return m, m.reload() // (the proposal as it is now, to choose on again)
 				}

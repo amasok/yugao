@@ -22,7 +22,7 @@ type convWrites struct {
 	mu    sync.Mutex
 	calls []string
 	says  []app.SayInput
-	seen  []string // the bodies AcceptSeen was given (the proposal as read)
+	seen  []string // the bodies AcceptSeen and AcceptPlan were given (the proposal as read)
 	lanes []review.Lane
 }
 
@@ -71,8 +71,11 @@ func (w *convWrites) lane(l review.Lane) {
 	w.lanes = append(w.lanes, l)
 }
 
-func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, lane review.Lane, th string, v int) (review.ThreadPlan, error) {
+func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, lane review.Lane, th, seen string, v int) (review.ThreadPlan, error) {
 	w.lane(lane)
+	w.mu.Lock()
+	w.seen = append(w.seen, seen)
+	w.mu.Unlock()
 	w.rec(fmt.Sprintf("accept-plan %s %s v%d", by, th, v))
 	return review.ThreadPlan{}, nil
 }
