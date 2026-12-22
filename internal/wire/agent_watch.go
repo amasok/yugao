@@ -68,7 +68,7 @@ func (l agentWatchLog) Mark(w app.Watch) (bool, error) {
 		now = w.Ended
 	}
 	return l.a.Mark(approvalkey.WatchRecord{Scope: w.Scope, Writer: w.Writer, Via: w.Via, Lane: string(w.Lane),
-		Change: string(w.Change), ServerLane: string(w.ServerLane), Since: w.Since, Until: w.Until, Ended: w.Ended}, now)
+		Change: string(w.Change), ServerLane: string(w.ServerLane), Since: w.Since, Until: w.Until, Ended: w.Ended, Idle: w.Idle}, now)
 }
 
 func (l agentWatchLog) Watches() []app.Watch {
@@ -76,7 +76,7 @@ func (l agentWatchLog) Watches() []app.Watch {
 	out := make([]app.Watch, 0, len(rs))
 	for _, r := range rs {
 		w := app.Watch{Scope: r.Scope, Writer: r.Writer, Via: r.Via, Lane: review.Lane(r.Lane),
-			ServerLane: review.Lane(r.ServerLane), Since: r.Since, Until: r.Until, Ended: r.Ended}
+			ServerLane: review.Lane(r.ServerLane), Since: r.Since, Until: r.Until, Ended: r.Ended, Idle: r.Idle}
 		if r.Change != "" {
 			id, err := review.ParseChangeID(r.Change)
 			if err != nil {

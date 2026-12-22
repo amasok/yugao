@@ -23,6 +23,8 @@ var (
 	tWatchLaneFor  = i18n.New("lane: %s・%s前から", "lane: %s, for %s")
 	tWatchFor      = i18n.New("%s前から", "for %s")
 	tWatchReplying = i18n.New("返事を書いています・%s前", "replying, %s ago")
+	tWatchIdle     = i18n.New("待ちを終えました・%s前", "its wait ended %s ago")
+	tWatchIdleOn   = i18n.New("待ちを終えました: %s (%s前)", "its wait ended: %s (%s ago)")
 	tWatchMore     = i18n.New(" ほか %d", " and %d more")
 	tWatchNone     = i18n.New("見張っているエージェントはいません", "no agent is watching")
 	tWatchLast     = i18n.New("見張っているエージェントはいません (最後: %s前)", "no agent is watching (last: %s ago)")
@@ -38,6 +40,8 @@ var (
 	tAgentOn        = i18n.New("agent: つながっている (%s前)", "agent: connected (%s ago)")
 	tAgentWritesVia = i18n.New("agent: つながっている (%s、返事を書いています)", "agent: connected (%s, writing its answer)")
 	tAgentWrites    = i18n.New("agent: つながっている (返事を書いています)", "agent: connected (writing its answer)")
+	tAgentIdleVia   = i18n.New("agent: 待ちを終えた (%s、%s前)", "agent: its wait ended (%s, %s ago)")
+	tAgentIdle      = i18n.New("agent: 待ちを終えた (%s前)", "agent: its wait ended (%s ago)")
 )
 
 // watchMark is the mark of a lane watched.
@@ -58,6 +62,15 @@ func watchFor(l i18n.Lang, d time.Duration) string {
 	return tWatchHours.F(l, int(d/time.Hour))
 }
 
+// endedText is the words of a wait that ended ago: the agent writes its answer, or was given
+// nothing to answer (idle).
+func endedText(l i18n.Lang, idle bool, ago time.Duration) string {
+	if idle {
+		return tWatchIdle.F(l, watchFor(l, ago))
+	}
+	return tWatchReplying.F(l, watchFor(l, ago))
+}
+
 // watchLine is the agent tab's line of the watchers w at now.
 func watchLine(l i18n.Lang, w readmodel.ChangeWatchers, now time.Time) string {
 	if len(w.Watchers) == 0 {
@@ -67,16 +80,18 @@ func watchLine(l i18n.Lang, w readmodel.ChangeWatchers, now time.Time) string {
 		return tWatchNone.In(l)
 	}
 	x := w.Watchers[0]
-	var how string
+	on, how := tWatchOn, ""
 	switch {
+	case x.State == readmodel.WatchStateReplying && x.Ended != nil && x.Idle:
+		on, how = tWatchIdleOn, watchFor(l, now.Sub(*x.Ended))
 	case x.State == readmodel.WatchStateReplying && x.Ended != nil:
-		how = tWatchReplying.F(l, watchFor(l, now.Sub(*x.Ended)))
+		how = endedText(l, false, now.Sub(*x.Ended))
 	case x.Lane != "":
 		how = tWatchLaneFor.F(l, oneLine(termsafe.Visible(x.Lane)), watchFor(l, now.Sub(x.Since)))
 	default:
 		how = tWatchFor.F(l, watchFor(l, now.Sub(x.Since)))
 	}
-	s := tWatchOn.F(l, oneLine(termsafe.Visible(x.Writer)), how)
+	s := on.F(l, oneLine(termsafe.Visible(x.Writer)), how)
 	if n := len(w.Watchers) - 1; n > 0 {
 		s += tWatchMore.F(l, n)
 	}
@@ -130,13 +145,14 @@ func (m *Model) watchShown() string {
 func (m *Model) unwatched() bool { return m.watchShown() != "" && len(m.watch.Watchers) == 0 }
 
 // replying is the agent whose wait on the open change ended a moment ago and that has not
-// waited again (it writes its answer), the newest, as last read (nil: none).
+// waited again (it writes its answer), the newest, as last read (nil: none). One given
+// nothing to answer is not (Idle).
 func (m *Model) replying() *readmodel.Watcher {
 	if m.watchShown() == "" {
 		return nil
 	}
 	for i, w := range m.watch.Watchers {
-		if w.State == readmodel.WatchStateReplying && w.Ended != nil {
+		if w.State == readmodel.WatchStateReplying && w.Ended != nil && !w.Idle {
 			return &m.watch.Watchers[i]
 		}
 	}
@@ -218,6 +234,11 @@ func (c *CrossModel) watchesHere() []app.Watch {
 			scopes = append(scopes, s)
 		}
 	}
+	for k, r := range c.repos {
+		if r.LocalWatch != "" && (one == "" || k == one) {
+			scopes = append(scopes, r.LocalWatch)
+		}
+	}
 	now := c.opt.Now()
 	ws := slices.DeleteFunc(slices.Clone(c.watches), func(w app.Watch) bool {
 		return app.WatchState(w, now) == "" || !slices.ContainsFunc(scopes, func(s string) bool { return app.SameScope(s, w.Scope) })
@@ -226,9 +247,16 @@ func (c *CrossModel) watchesHere() []app.Watch {
 	return ws
 }
 
+// watchOn reports whether w is on the repository key: written with its owner/name, or with
+// its store's own scope (CrossRepo.LocalWatch).
+func (c *CrossModel) watchOn(w app.Watch, key string) bool {
+	return app.SameScope(c.scopeOf(key), w.Scope) || app.SameScope(c.repos[key].LocalWatch, w.Scope)
+}
+
 // agentText is the dashboard's word of an agent connected (openspec/changes/local-canvas
 // design-dash.md 3): the newest wait on now, else the newest ended a moment ago (the agent
-// writes its answer); "" for none, which says nothing of an agent that does not wait.
+// writes its answer, or was given nothing); "" for none, which says nothing of an agent that
+// does not wait.
 func (c *CrossModel) agentText() string {
 	ws := c.watchesHere()
 	if len(ws) == 0 {
@@ -256,6 +284,10 @@ func (c *CrossModel) agentText() string {
 		return tAgentOnVia.F(c.lang, via, since)
 	case on:
 		return tAgentOn.F(c.lang, since)
+	case w.Idle && via != "":
+		return tAgentIdleVia.F(c.lang, via, watchFor(c.lang, now.Sub(w.Ended)))
+	case w.Idle:
+		return tAgentIdle.F(c.lang, watchFor(c.lang, now.Sub(w.Ended)))
 	case via != "":
 		return tAgentWritesVia.F(c.lang, via)
 	}
@@ -272,11 +304,11 @@ func (c *CrossModel) rowWatch(r readmodel.DashRow) (w app.Watch, ok bool) {
 	if err != nil {
 		return w, false
 	}
-	scope, now := c.scopeOf(r.Key), c.opt.Now()
+	now := c.opt.Now()
 	best := ""
 	for _, x := range c.watches {
 		st := app.WatchState(x, now)
-		if st == "" || !app.SameScope(scope, x.Scope) || !app.WatchCovers(x, id, r.Change.Lane) {
+		if st == "" || !c.watchOn(x, r.Key) || !app.WatchCovers(x, id, r.Change.Lane) {
 			continue
 		}
 		on, was := st == readmodel.WatchStateWatching, best == readmodel.WatchStateWatching
@@ -292,7 +324,7 @@ func (c *CrossModel) rowWatch(r readmodel.DashRow) (w app.Watch, ok bool) {
 func (c *CrossModel) changeLane(w app.Watch) string {
 	for _, rows := range c.dashAll() {
 		for _, r := range rows {
-			if r.ChangeID == string(w.Change) && r.Change != nil && app.SameScope(c.scopeOf(r.Key), w.Scope) {
+			if r.ChangeID == string(w.Change) && r.Change != nil && c.watchOn(w, r.Key) {
 				return string(r.Change.Lane)
 			}
 		}

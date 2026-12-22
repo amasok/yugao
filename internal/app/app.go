@@ -82,6 +82,8 @@ type Store interface {
 // review.ErrNotFound.
 type ReadTx interface {
 	RepoMeta() (review.RepoMeta, bool, error)
+	// EventEpoch is the store's epoch, made with it: 12 hexadecimal digits.
+	EventEpoch() (string, error)
 
 	Change(id review.ChangeID) (review.Change, error)
 	LiveChangeByHead(branch string) (review.Change, bool, error) // one's own only

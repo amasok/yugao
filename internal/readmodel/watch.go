@@ -28,6 +28,9 @@ type Watcher struct {
 	Since      time.Time  `json:"since"`
 	Until      time.Time  `json:"until"`
 	Ended      *time.Time `json:"ended,omitempty"`
+	// Idle: it ended its wait with nothing given to it, so it answers nothing (the TUI's
+	// words only: not in the JSON).
+	Idle bool `json:"-"`
 }
 
 // ChangeWatchers are the watchers of one change (the TUI's agent tab): those watching or

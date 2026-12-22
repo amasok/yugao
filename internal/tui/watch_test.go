@@ -39,6 +39,10 @@ func TestAgentTabWatchLine(t *testing.T) {
 		{"replying", readmodel.ChangeWatchers{Watchers: []readmodel.Watcher{
 			{Writer: "agent:cli", State: readmodel.WatchStateReplying, Since: now.Add(-time.Minute), Ended: &ended}}},
 			"見張り中: agent:cli (返事を書いています・30 秒前)"},
+		// Given nothing: it writes no answer (#260).
+		{"idle", readmodel.ChangeWatchers{Watchers: []readmodel.Watcher{
+			{Writer: "agent:cli", State: readmodel.WatchStateReplying, Since: now.Add(-time.Minute), Ended: &ended, Idle: true}}},
+			"待ちを終えました: agent:cli (30 秒前)"},
 		{"none", readmodel.ChangeWatchers{}, "見張っているエージェントはいません"},
 		{"none lately", readmodel.ChangeWatchers{Last: now.Add(-5 * time.Minute)}, "見張っているエージェントはいません (最後: 5 分前)"},
 	} {

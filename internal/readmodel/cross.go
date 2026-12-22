@@ -74,6 +74,9 @@ type CrossRepo struct {
 	// GitHub is the registered owner/name when known (""): clones of the same
 	// repository share their Linked in UnlinkedMine.
 	GitHub string `json:"-"`
+	// LocalWatch is the scope the agents' waits are written with while the store has no
+	// GitHub owner/name (app.LocalWatchScope), "" when it has one.
+	LocalWatch string `json:"-"`
 	// Summary is the counts of screen 1 of the cross-repo view (SummarizeRepos), there only
 	// in a status (openspec/changes/archive/2026-12-15-cross-repo-first design.md 6).
 	Summary *RepoSummary `json:"summary,omitempty"`
