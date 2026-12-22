@@ -203,8 +203,8 @@ func TestHealRevokesReturnsTheEndOfCtx(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 	var res readmodel.SendResult
-	if err := f.publish.sender().healRevokes(ctx, &res); !errors.Is(err, context.Canceled) {
-		t.Errorf("healRevokes = %v", err)
+	if err := f.publish.sender().healRevokes(ctx, &res); !errors.Is(err, context.Canceled) || res.RevokeFailed != 0 {
+		t.Errorf("healRevokes = %v, %+v", err, res)
 	}
 }
 

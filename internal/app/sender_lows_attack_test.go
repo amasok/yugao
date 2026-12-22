@@ -190,7 +190,7 @@ func TestAttackSettleEndOfCtx(t *testing.T) {
 }
 
 // The second read (the rows of those owed) fails: each owed is counted and none is revoked
-// unchecked; a ctx that ended there is returned (#239).
+// unchecked; a ctx that ended there is returned, and nothing counted (#239).
 func TestAttackSecondReadOfRevokesFails(t *testing.T) {
 	t.Parallel()
 	for _, ended := range []bool{false, true} {
@@ -214,7 +214,11 @@ func TestAttackSecondReadOfRevokesFails(t *testing.T) {
 		if ended && !errors.Is(err, context.Canceled) || !ended && err != nil {
 			t.Errorf("ended %v: healRevokes = %v", ended, err)
 		}
-		if res.RevokeFailed != 2 || f.signer.revokes != 0 {
+		want := 2
+		if ended {
+			want = 0
+		}
+		if res.RevokeFailed != want || f.signer.revokes != 0 {
 			t.Errorf("ended %v: res = %+v, revokes %d", ended, res, f.signer.revokes)
 		}
 	}

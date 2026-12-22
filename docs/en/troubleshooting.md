@@ -197,7 +197,7 @@ If you delete `approval.key`, a new one is created at the next approval. Approva
 
 ### "the list of revocations (revoked-approvals) nears its limit"
 
-The list of the approvals done or discarded is past nine tenths of its limit (4 MiB, some 100,000 approvals). At the limit, the revocation of an approval done can no longer be recorded, and an approval can no longer be discarded or approved again. Stop every yugao, then delete **both** `approval.key` and `revoked-approvals`. **Do not delete `revoked-approvals` alone** (a discarded approval could become one that can be sent again). Since the key is deleted, as in "Recreating the approval key" above, approve again what has not been sent and link the PRs again. Register the Web approval keys (passkeys) again too, with `W` in the TUI.
+The list of the approvals done or discarded is past nine tenths of its limit (4 MiB, some 100,000 approvals). At the limit, the revocation of an approval done can no longer be recorded, and an approval can no longer be discarded or approved again. Stop every yugao, then delete **both** `approval.key` and `revoked-approvals`. **Do not delete `revoked-approvals` alone** (a discarded approval could become one that can be sent again). The key and the list are shared by every repository you use yugao in, so this affects all of them. As in "Recreating the approval key" above, approve again what has not been sent and link the PRs again. Register the Web approval keys (passkeys) again too, with `W` in the TUI.
 
 ### Redoing the cross-repository screen registrations
 

@@ -22,15 +22,33 @@ func attackKey(t *testing.T) (*Key, string) {
 	return k, filepath.Join(filepath.Dir(k.Path()), RevokedFile)
 }
 
-// Another process keeps the lock past the wait: the revocation is written all the same,
-// after having waited for it (#239).
+// Another process keeps the lock past the wait: the revocations are written all the same,
+// after having waited for it once, not once each; and once it is free, the lock is waited
+// for again (#239).
 func TestAttackRevokeWithTheLockHeld(t *testing.T) {
 	k, path := attackKey(t)
 	unlock, err := filelock.Lock(path+".lock", time.Second, "busy")
 	if err != nil {
 		t.Fatal(err)
 	}
-	defer unlock()
+	defer func() {
+		start := time.Now()
+		for i := range 20 {
+			if err := k.Revoke("apv_more" + strconv.Itoa(i)); err != nil {
+				t.Error(err)
+			}
+		}
+		if d := time.Since(start); d >= lockWait {
+			t.Errorf("20 more waited %v again", d)
+		}
+		unlock()
+		if err := k.Revoke("apv_free"); err != nil || k.noLock.Load() {
+			t.Errorf("with the lock free: %v, without the lock %v", err, k.noLock.Load())
+		}
+		if ids, err := k.RevokedIDs(); err != nil || len(ids) != 22 {
+			t.Errorf("%d revoked, %v", len(ids), err)
+		}
+	}()
 	start := time.Now()
 	if err := k.Revoke("apv_a"); err != nil {
 		t.Fatal(err)

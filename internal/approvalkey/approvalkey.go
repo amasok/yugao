@@ -14,6 +14,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
 	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/i18n"
@@ -35,6 +36,8 @@ type Key struct {
 	// write writes a new key to its temporary file (nil: writeKey). A test looks at the
 	// key's place while it is being written.
 	write func(f *os.File, key []byte) error
+	// noLock: the last Revoke did not have the list's lock.
+	noLock atomic.Bool
 }
 
 // Inside is the repository a file must not be in: a sandboxed agent can write it.
@@ -232,8 +235,15 @@ func (k *Key) Revoke(id string) (err error) {
 	// The size is checked and the id written under a lock, so that processes revoking at
 	// once do not go past maxRevoked together (#239). A lock not had (a file system without
 	// flock) does not stop the revocation: one not written is worse than a list a few ids
-	// too long.
-	if unlock, err := filelock.Lock(path+".lock", lockWait, "busy"); err == nil {
+	// too long. After one not had, the next are tried without waiting until one is: a send
+	// that revokes many waits lockWait once.
+	wait := lockWait
+	if k.noLock.Load() {
+		wait = 0
+	}
+	unlock, lerr := filelock.Lock(path+".lock", wait, "busy")
+	k.noLock.Store(lerr != nil)
+	if lerr == nil {
 		defer unlock()
 	}
 	if fi, err := os.Lstat(path); err == nil {

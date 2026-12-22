@@ -46,9 +46,12 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		ops, err = tx.OpStatesOfDone()
 		return err
 	}); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		// How many are owed is not known: counted as one.
 		res.RevokeFailed++
-		return ctx.Err()
+		return nil
 	}
 	owed := owedRevokes(ops)
 	var have map[string]bool
@@ -102,8 +105,11 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		}
 		return nil
 	}); err != nil {
+		if ctx.Err() != nil {
+			return ctx.Err()
+		}
 		res.RevokeFailed += len(missing)
-		return ctx.Err()
+		return nil
 	}
 	p.revoke(res, signed...)
 	return nil
