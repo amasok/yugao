@@ -935,15 +935,12 @@ func (p *Publish) UnreviewedDiff(ctx context.Context, changeRef, from string) (r
 	return readmodel.Diff{BaseOID: since, HeadOID: c.HeadOID, Files: readmodel.FromDiff(files)}, nil
 }
 
-// OpsOf are the operations of a change's latest approval (the overview's progress), and
-// the approval's fingerprint (approval show's recorded.fingerprint, design.md 5 章).
-func (q *Query) opsOf(tx ReadTx, changeID review.ChangeID) ([]readmodel.PublishOp, string, bool, error) {
-	s, err := readOps(tx, changeID)
-	if err != nil {
-		return nil, "", false, err
-	}
+// latestOps are the operations of a change's latest approval (the overview's progress), the
+// approval's fingerprint (approval show's recorded.fingerprint, design.md 5 章), and whether
+// it was made in the browser.
+func latestOps(s opsState) ([]readmodel.PublishOp, string, bool) {
 	if len(s.latest) == 0 {
-		return nil, "", false, nil
+		return nil, "", false
 	}
-	return readmodel.FromOps(s.latest), readmodel.ApprovalFingerprint(s.latest), s.latest[0].ApprovedBy == actor.UserWeb, nil
+	return readmodel.FromOps(s.latest), readmodel.ApprovalFingerprint(s.latest), s.latest[0].ApprovedBy == actor.UserWeb
 }

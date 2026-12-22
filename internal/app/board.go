@@ -65,13 +65,16 @@ func (q *Query) Board(ctx context.Context, viewer actor.Actor) ([]readmodel.Boar
 
 // Overview is one change with its description, the agent's last summary and all the
 // threads viewer may read, in the order they were made, with their fix commits (without
-// the subjects). It reads only the store.
+// the subjects). It reads the store and, of one's own pull request only, git: the fix
+// commits of its rounds (kept once read) and, when the heads differ, how. What git does not
+// read is left out.
 func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Overview, error) {
 	id, err := q.changeID(ctx, changeRef)
 	if err != nil {
 		return readmodel.Overview{}, err
 	}
 	var out readmodel.Overview
+	var withGit func() // what is read from git, outside the transaction
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		c, err := tx.Change(id)
 		if err != nil {
@@ -143,9 +146,43 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if err := overviewTalk(tx, v, marks, &out); err != nil {
 			return err
 		}
-		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb, err = q.opsOf(tx, c.ID)
-		return err
+		s, err := readOps(tx, c.ID)
+		if err != nil {
+			return err
+		}
+		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb = latestOps(s)
+		if c.IsTheirs() || c.PRNumber == 0 {
+			return nil
+		}
+		sends := sendingsOf(s.all)
+		if len(sends) > 0 {
+			last := sends[len(sends)-1]
+			out.LastSent = &readmodel.Sending{Ops: readmodel.FromOps(last.ops), At: last.at}
+			out.SentOID = sentHead(sends)
+		}
+		rounds, err := readRounds(tx, v, sends)
+		if err != nil {
+			return err
+		}
+		m, _, err := tx.RepoMeta()
+		if err != nil {
+			return err
+		}
+		snap, read, err := tx.PRSnapshot(c.ID)
+		if err != nil {
+			return err
+		}
+		withGit = func() {
+			out.Rounds = q.withRoundFixes(ctx, rounds, v.links)
+			if read {
+				out.Merge = q.mergeState(ctx, c, m, snap, s)
+			}
+		}
+		return nil
 	})
+	if err == nil && withGit != nil {
+		withGit()
+	}
 	return out, err
 }
 

@@ -112,22 +112,22 @@ func canMergeChange(c review.Change) error {
 }
 
 // headWhy is why the local head and GitHub's are not the same (nil when they are).
-func (p approvalLocal) headWhy(ctx context.Context, local, gh string) (error, error) {
+func headWhy(ctx context.Context, git Git, local, gh string) (error, error) {
 	switch {
 	case gh == "":
 		return whyNoHead, nil
 	case gh == local:
 		return nil, nil
 	}
-	have, err := p.git.HasCommit(ctx, gh)
+	have, err := git.HasCommit(ctx, gh)
 	if err != nil {
 		return nil, err
 	}
 	if have {
-		if ok, err := p.git.IsAncestor(ctx, gh, local); err != nil || ok {
+		if ok, err := git.IsAncestor(ctx, gh, local); err != nil || ok {
 			return whyUnpushed, err
 		}
-		if ok, err := p.git.IsAncestor(ctx, local, gh); err != nil || ok {
+		if ok, err := git.IsAncestor(ctx, local, gh); err != nil || ok {
 			return whyGitHubAhead, err
 		}
 		return whyHeadsDiffer, nil
@@ -260,45 +260,40 @@ func (p *Publish) PrepareMerge(ctx context.Context, by actor.Actor, changeRef st
 	return out, nil
 }
 
-// localMerge is the local stage of the screen to merge change c (PrepareMerge), from the
-// pull request as read (snap): a *MergeBlockedError with what is not as it must be, or the
-// screen but the viewer.
-func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review.RepoMeta, s opsState,
-	snap review.PRSnapshot) (readmodel.MergePreview, error) {
-	var out readmodel.MergePreview
-	if err := canMergeChange(c); err != nil {
-		return out, err
+// mergeHeadWhy is headWhy as the merge says it, with s the change's operations.
+func mergeHeadWhy(ctx context.Context, git Git, s opsState, local, gh string) (error, error) {
+	w, err := headWhy(ctx, git, local, gh)
+	if err != nil {
+		return nil, err
 	}
-	link := review.LinkOf(c, m)
-	var why []error
+	if again, _ := mergeOps(s); w == whyGitHubAhead && again {
+		// F refuses while the held or failed merge is there: x first (#24).
+		if g := s.stuckGuide(); g != nil {
+			w = i18n.Errorf(tGitHubAheadStuck, g)
+		}
+	}
+	return w, nil
+}
+
+// mergeReady is what keeps the pull request snap of change c from being merged (none: the
+// screen to merge opens), and a warning it opens with: the rules of M, which the overview
+// shows too (openspec/changes/pr-followup design-respond.md 4.1). s are the change's
+// operations, and head is why the local head and GitHub's are not the same (mergeHeadWhy,
+// nil when they are).
+func mergeReady(snap review.PRSnapshot, c review.Change, s opsState, head error) (why []error, warn string) {
 	if snap.IsDraft {
 		why = append(why, whyDraft)
 	}
 	if c.Turn != review.TurnUser {
 		why = append(why, whyAgentTurn)
 	}
-	local, err := p.git.BranchOID(ctx, c.HeadBranch)
-	if err != nil {
-		return out, err
-	}
-	w, err := p.headWhy(ctx, local, snap.HeadOID)
-	if err != nil {
-		return out, err
-	}
-	again, blocked := mergeOps(s)
-	if w == whyGitHubAhead && again {
-		// F refuses while the held or failed merge is there: x first (#24).
-		if g := s.stuckGuide(); g != nil {
-			w = i18n.Errorf(tGitHubAheadStuck, g)
-		}
-	}
-	if w != nil {
-		why = append(why, w)
+	if head != nil {
+		why = append(why, head)
 	}
 	if snap.BaseBranch != c.BaseBranch {
 		why = append(why, whyBaseMoved)
 	}
-	if blocked {
+	if _, blocked := mergeOps(s); blocked {
 		why = append(why, whyUnfinished)
 	}
 	if snap.ReviewDecision == "CHANGES_REQUESTED" {
@@ -310,13 +305,56 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 			why = append(why, j)
 		}
 	}
-	methods, method := mergeMethods(snap.MergeMethods)
-	if len(methods) == 0 {
+	if methods, _ := mergeMethods(snap.MergeMethods); len(methods) == 0 {
 		why = append(why, whyNoMethod)
 	}
+	return why, warn
+}
+
+// mergeState is mergeReady of a change as the last sync read its pull request, for the
+// overview (nil: nothing to merge, or a link that does not check out): it asks GitHub
+// nothing, and M reads it again. git tells the heads apart when they differ; when it does
+// not read, they are only said to differ.
+func (q *Query) mergeState(ctx context.Context, c review.Change, m review.RepoMeta, snap review.PRSnapshot, s opsState) *readmodel.MergeState {
+	if c.IsTheirs() || canMergeChange(c) != nil || snap.State != review.PROpen || !linkVerified(q.verify, c, m) {
+		return nil
+	}
+	head, err := mergeHeadWhy(ctx, q.git, s, c.HeadOID, snap.HeadOID)
+	if err != nil {
+		head = whyHeadsDiffer
+	}
+	why, warn := mergeReady(snap, c, s, head)
+	out := &readmodel.MergeState{Ready: len(why) == 0, State: termsafe.String(snap.MergeState), Warning: termsafe.TextOf(warn)}
+	for _, w := range why {
+		out.Why = append(out.Why, termsafe.TextOf(i18n.Message(i18n.Default(), w)))
+	}
+	return out
+}
+
+// localMerge is the local stage of the screen to merge change c (PrepareMerge), from the
+// pull request as read (snap): a *MergeBlockedError with what is not as it must be, or the
+// screen but the viewer.
+func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review.RepoMeta, s opsState,
+	snap review.PRSnapshot) (readmodel.MergePreview, error) {
+	var out readmodel.MergePreview
+	if err := canMergeChange(c); err != nil {
+		return out, err
+	}
+	link := review.LinkOf(c, m)
+	local, err := p.git.BranchOID(ctx, c.HeadBranch)
+	if err != nil {
+		return out, err
+	}
+	w, err := mergeHeadWhy(ctx, p.git, s, local, snap.HeadOID)
+	if err != nil {
+		return out, err
+	}
+	why, warn := mergeReady(snap, c, s, w)
 	if len(why) > 0 {
 		return out, mergeBlocked(why)
 	}
+	methods, method := mergeMethods(snap.MergeMethods)
+	again, _ := mergeOps(s)
 	out = readmodel.MergePreview{ChangeID: string(c.ID), Repo: termsafe.String(m.Repo()), Owner: m.Owner, Name: m.Name,
 		Number: link.Number, PRNodeID: link.NodeID,
 		Head: c.HeadBranch, HeadOID: local, Base: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name,

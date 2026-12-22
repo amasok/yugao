@@ -381,7 +381,7 @@ func (c *commands) diff() *cobra.Command {
 	var in app.DiffInput
 	var asJSON bool
 	cmd := hDiff.set(&cobra.Command{
-		Use: "diff [<change>] [--range all|since_review|thread] [--thread <id>] [--path P]",
+		Use: "diff [<change>] [--range all|since_review|sent|thread] [--thread <id>] [--path P]",
 		Example: `  yugao diff
   yugao diff --range since_review --json
   yugao diff --range thread --thread K7W2QX

@@ -118,6 +118,14 @@ const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, bas
   merge_methods, checks, reviewers, viewer_id, viewer_login, complete, read_at, synced_at, author,
   title, body, body_cut, text_read`
 
+// checksCol is the JSON of the column checks: the checks' summary, and who resolved each
+// thread (openspec/changes/pr-followup design-respond.md 4.3), which is only of the last
+// reading as the checks are and so is kept with them, without a column of its own.
+type checksCol struct {
+	review.Checks
+	ResolvedBy map[string]string `json:"resolved_by,omitempty"`
+}
+
 // PRSnapshot is the change's pull request as last read, if it was.
 func (t *ReadTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error) {
 	var s review.PRSnapshot
@@ -142,7 +150,16 @@ func (t *ReadTx) PRSnapshot(id review.ChangeID) (review.PRSnapshot, bool, error)
 	// only once decoded). A column that does not decode is left empty: the next sync
 	// writes it again.
 	_ = termsafe.Unmarshal([]byte(methods), &s.MergeMethods)
-	_ = termsafe.Unmarshal([]byte(checks), &s.Checks)
+	var col checksCol
+	if termsafe.Unmarshal([]byte(checks), &col) == nil {
+		s.Checks = col.Checks
+		for id, login := range col.ResolvedBy {
+			if !review.ValidLogin(login) {
+				delete(col.ResolvedBy, id)
+			}
+		}
+		s.ResolvedBy = col.ResolvedBy
+	}
 	_ = termsafe.Unmarshal([]byte(reviewers), &s.Reviewers)
 	if author != "" {
 		var a review.PRAuthor
@@ -165,7 +182,7 @@ func (t *Tx) PutPRSnapshot(s review.PRSnapshot) error {
 	if s.Checks.Items == nil {
 		s.Checks.Items = []review.CheckItem{}
 	}
-	checks, err := json.Marshal(s.Checks)
+	checks, err := json.Marshal(checksCol{Checks: s.Checks, ResolvedBy: s.ResolvedBy})
 	if err != nil {
 		return err
 	}

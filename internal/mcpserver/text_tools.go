@@ -21,9 +21,11 @@ var (
 			"With the number of a pull request of your own, a proposal to link it is made (linked after the user approves; the head branch must be local; forks and pull requests over 1,000 commits are refused). "+
 			"While the proposal is there, change.link_proposal is shown, and sync_reviews and the screen to publish cannot be used.")
 	dGetReview = i18n.New("変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。"+
-		"pr.send_mode は、ユーザーが承認したときの返信の初めの送り方 (submit: すぐ送る、pending: GitHub の下書きのレビューに積む。ユーザーが確認の画面で変えられる)。%s",
+		"pr.send_mode は、ユーザーが承認したときの返信の初めの送り方 (submit: すぐ送る、pending: GitHub の下書きのレビューに積む。ユーザーが確認の画面で変えられる)。"+
+		"rounds は、自分の PR でユーザーが返信を送ったところまでの回ごとの数 (comments: 前に送ってから来たほかの人のコメント、talk: スレッドでの会話、fixes: push した修正コミット、replies: 送った返信、pending: 下書きのレビューに積んだ)。%s",
 		"The change's overview (description, commits, files, turn, number of threads) and next_action. "+
-			"pr.send_mode is how the replies are first sent when the user approves (submit: at once, pending: added to a pending review on GitHub; the user can change it on the confirmation screen).%s")
+			"pr.send_mode is how the replies are first sent when the user approves (submit: at once, pending: added to a pending review on GitHub; the user can change it on the confirmation screen). "+
+			"rounds are, on the user's own pull request, the numbers of each round the user ended by sending answers (comments: others' that came since the sending before, talk: said on the threads, fixes: the fix commits pushed, replies: the answers sent, pending: added to a pending review).%s")
 	dListThreads = i18n.New("変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。"+
 		"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。"+
 		"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。"+
@@ -32,11 +34,11 @@ var (
 			"Threads with origin: github are copies of GitHub's reviews: only those the user handed over are shown, with the comments up to when they were handed over. reply_draft is the draft reply to GitHub (the user's too). "+
 			"reply_draft with state: posted and on_pending: true is an answer the user added to a pending review on GitHub (not submitted yet; answered). "+
 			"status is the thread's state as the user sees it (new: an answer came after the user last opened it, unreplied: waits for the user's answer, waiting: waits for the other side's answer, fixed: a later commit changed the line (touched_oid), resolved, others: the user is not involved), decided only from the comments handed to you. role is who started the thread (author, you, reviewer, bot, agent). messages counts what was said on the thread: read it with list_messages' thread.%s")
-	dGetDiff = i18n.New("変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・thread (thread の修正コミットをまとめた 1 つの差分: "+
-		"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット。ほかの人の PR の GitHub のスレッドでは、スレッドを立てたコミットから今の head までの、そのファイルだけの差分)。note があれば、頼んだ範囲の代わりに何を出したか。since_review と thread (修正コミット) の files[].commit {oid, subject} は、その範囲でファイルを最後に変えたコミット (読めなければ無い)。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。"+
+	dGetDiff = i18n.New("変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、ユーザーが前に GitHub に送ったときの head から)・thread (thread の修正コミットをまとめた 1 つの差分: "+
+		"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット。ほかの人の PR の GitHub のスレッドでは、スレッドを立てたコミットから今の head までの、そのファイルだけの差分)。note があれば、頼んだ範囲の代わりに何を出したか。since_review・sent と thread (修正コミット) の files[].commit {oid, subject} は、その範囲でファイルを最後に変えたコミット (読めなければ無い)。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。"+
 		"差分が変わったあとの cursor は断る。%s",
-		"The change's diff. range is all (from the merge-base to head), since_review (from the head the user last saw) or thread (the thread's fix commits as one diff: "+
-			"base_oid is the parent of the first fix commit, head_oid the last fix commit; for a GitHub thread of another person's pull request, that file's diff alone, from the commit the thread was started on to the current head). note, when there, says what was given instead of the range asked for. With since_review and thread (fix commits), files[].commit {oid, subject} is the commit that last changed the file in the range (absent when it cannot be read). Up to 256 KiB a call. With truncated: true, call again with the cursor returned to read on. "+
+		"The change's diff. range is all (from the merge-base to head), since_review (from the head the user last saw), sent (on the user's own pull request, from the head of the last sending to GitHub) or thread (the thread's fix commits as one diff: "+
+			"base_oid is the parent of the first fix commit, head_oid the last fix commit; for a GitHub thread of another person's pull request, that file's diff alone, from the commit the thread was started on to the current head). note, when there, says what was given instead of the range asked for. With since_review, sent and thread (fix commits), files[].commit {oid, subject} is the commit that last changed the file in the range (absent when it cannot be read). Up to 256 KiB a call. With truncated: true, call again with the cursor returned to read on. "+
 			"A cursor is refused after the diff changed.%s")
 	dAddComment = i18n.New("行 (path と line を付けたとき) か変更の全体に、スレッドを作る。行は今の head の差分の中だけ。",
 		"Start a thread on a line (with path and line) or on the whole change. Only a line in the current head's diff.")

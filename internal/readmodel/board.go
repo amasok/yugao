@@ -41,8 +41,15 @@ type Overview struct {
 	// show prints it: the overview shows its first 12 digits.
 	OutboxFingerprint string `json:"outbox_fingerprint,omitempty"`
 	// OutboxByWeb: that approval was made in the browser (user:web): the overview marks it.
-	OutboxByWeb bool          `json:"outbox_by_web,omitempty"`
-	PRURL       termsafe.Text `json:"pr_url,omitempty"`
+	OutboxByWeb bool `json:"outbox_by_web,omitempty"`
+	// Of one's own pull request (openspec/changes/pr-followup design-respond.md 4・6・7 章), the
+	// TUI's only: the rounds sent, the last sending (nil: none), the head it left on GitHub
+	// ("" none) and whether it can be merged (nil: nothing to merge).
+	Rounds   []Round       `json:"-"`
+	LastSent *Sending      `json:"-"`
+	SentOID  string        `json:"-"`
+	Merge    *MergeState   `json:"-"`
+	PRURL    termsafe.Text `json:"pr_url,omitempty"`
 	// PR is the pull request as the last sync read it (nil before the first).
 	PR *PRState `json:"pr,omitempty"`
 	// PREdit is the proposal of rewriting one's own published pull request's title and body

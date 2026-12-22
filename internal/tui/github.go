@@ -376,7 +376,7 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 	case g.Gone:
 		parts = append(parts, tGhGone.In(l))
 	case g.Resolved:
-		parts = append(parts, tStateResolved.In(l))
+		parts = append(parts, ghResolvedWord(l, g))
 	case g.Awaiting && g.Theirs:
 		// Another person's pull request: someone answered the viewer's thread
 		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1).
@@ -581,9 +581,17 @@ func ciMark(state string) string {
 	return ""
 }
 
+// ciWords is the head's checks in words, with how many succeeded when that is known.
 func ciWords(l i18n.Lang, c readmodel.PRChecks) string {
+	too := ""
+	if c.Passed > 0 {
+		too = tCIPassedToo.F(l, c.Passed)
+	}
 	switch c.State {
 	case "SUCCESS":
+		if c.Passed > 0 {
+			return tCISuccess.In(l) + tCIPassedN.F(l, c.Passed)
+		}
 		return tCISuccess.In(l)
 	case "FAILURE", "ERROR":
 		s := tCIFailed.F(l, len(c.Failing))
@@ -597,9 +605,9 @@ func ciWords(l i18n.Lang, c readmodel.PRChecks) string {
 			}
 			s += ": " + strings.Join(names, tCIListSep.In(l))
 		}
-		return s
+		return s + too
 	case "PENDING", "EXPECTED":
-		return tCIRunning.In(l)
+		return tCIRunning.In(l) + too
 	case "":
 		return tCINone.In(l)
 	}
@@ -648,7 +656,7 @@ func (m *Model) headWords() (string, string) {
 }
 
 // ghLines are the published overview's GitHub part: the pull request's state, CI, the
-// reviewers and the head (its thread lists are ghThreadLines).
+// reviewers, the head, what was sent last and whether it can be merged (its thread lists are ghThreadLines).
 func (m *Model) ghLines(w int) []string {
 	ov, l := m.ov, m.lang
 	var body []string
@@ -677,7 +685,8 @@ func (m *Model) ghLines(w int) []string {
 		body = append(body, stErr.Render(cut(s, w)))
 	}
 	if ov.PR == nil {
-		body = append(append(body, tGhNotYet.In(l)), m.ghLocalLines(w)...)
+		body = append(append(body, tGhNotYet.In(l)), m.sentLines(w)...)
+		body = append(body, m.ghLocalLines(w)...)
 	} else {
 		pr := ov.PR
 		state := tGhState.F(l, prStateWord(l, pr))
@@ -688,7 +697,10 @@ func (m *Model) ghLines(w int) []string {
 				state += tGhRequested.F(l, oneLine(r.Login))
 			}
 		}
-		body = append(body, cut(state, w), cut("   CI       "+ciWords(l, pr.Checks), w))
+		if withdrawn(pr) {
+			state += tGhWithdrawn.In(l)
+		}
+		body = append(body, cut(state, w), cut("   CI     "+ciWords(l, pr.Checks), w))
 		if hl, todo := m.headWords(); hl != "" {
 			body = append(body, cut("   head     "+hl, w))
 			if todo != "" {
@@ -697,6 +709,7 @@ func (m *Model) ghLines(w int) []string {
 				}
 			}
 		}
+		body = append(append(body, m.sentLines(w)...), m.mergeLines(w)...)
 		body = append(body, m.ghLocalLines(w)...)
 		if !pr.Complete {
 			body = append(body, stWarn.Render(cut(tGhPartial.In(l), w)))

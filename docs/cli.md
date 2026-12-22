@@ -34,6 +34,7 @@ PR を出した自分の変更では、`review describe` は GitHub の題と本
 - ユーザーが TUI で書いた案は、置き換えることも消すこともできません。ほかの人の PR の変更では断ります (終了コード 1)。
 - `review show --json` の `commits[]` は `oid`・`subject`・`at` (コミットした時刻。committer の時刻を UTC で。読めないとき・今より先の時刻のときは欄がありません) です。
 - `review show --json` の `pr` に、GitHub の `title`・`body` (yugao の印を除いた形)・`markers`・`read_at`・`external`・`body_truncated`、上に `pr_edit` (今の案) が出ます。
+- `review show --json` の `rounds[]` は、自分の PR に返信を送った回ごとの記録です。`n` (番号)・`sent_at`・`comments` (前に送ってから届いた他者のコメントの数)・`talk` (GitHub のスレッドでの agent との会話の数)・`fixes` (push した修正コミットの短い oid。3 つまで)・`replies` (返信の数)・`pending` (下書きのレビューに積んだか)。コメントや会話の文は出しません。まだ返信を送っていなければ欄がありません。
 
 ダッシュボードから本文の末尾に 1 行足す例:
 
@@ -91,13 +92,14 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## diff
 
-`yugao diff [<change>] [--range all|since_review|thread] [--thread <id>] [--path P]`
+`yugao diff [<change>] [--range all|since_review|sent|thread] [--thread <id>] [--path P]`
 
 - `all`: merge-base から head まで (既定)
 - `since_review`: ユーザーが前回見た head から
+- `sent`: 最後に GitHub に送った head から (PR を出したか、返信を送ったことのある自分の PR だけ。まだ送っていなければエラー)。その head が今の head の履歴になければ (履歴を書き換えた)、全体の差分を出して `note` にそう書きます
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
 
-`--json` の `since_review` と `thread` (修正コミット) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid`・`subject`) が付きます。範囲の新しい 200 コミットより前にだけ変わったファイル、マージのコミットだけで変わったファイル (衝突の解決など)、読めなかったときは付きません。`all` と、ほかの人の PR のスレッドの差分には付きません。
+`--json` の `since_review`・`sent`・`thread` (修正コミット) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid`・`subject`) が付きます。範囲の新しい 200 コミットより前にだけ変わったファイル、マージのコミットだけで変わったファイル (衝突の解決など)、読めなかったときは付きません。`all` と、ほかの人の PR のスレッドの差分には付きません。
 
 ## agent (会話)
 

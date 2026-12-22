@@ -214,7 +214,7 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 // overviewLines are the overview's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 2 章):
 // on the left the PR's description, on the right the rest (GitHub, CI, the reviewers, the
 // approval, the files), folded to its width. Under a width of 100 the right comes below the
-// left. Below both, the whole width: a published change's thread lists, which stay here
+// left. Below both, the whole width: a published change's rounds and thread lists, which stay here
 // until the comments' tab has them (tasks.md 3.5), and the commits. o's selected thread
 // line (selLine) is where it is in what is returned.
 func (m *Model) overviewLines(o *overviewView, w int) []string {
@@ -261,6 +261,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		return body // (its commits are above)
 	}
 	if m.ov.State == "published" {
+		body = append(body, m.roundLines(w)...)
 		at := len(body)
 		body = append(body, m.ghThreadLines(o, w)...)
 		if o.selLine >= 0 {
@@ -624,6 +625,9 @@ func (*overviewView) title(m *Model) string {
 	}
 	if beforePR(ov) {
 		return m.localTitle(head, w-1)
+	}
+	if ov.State == "published" && !isTheirs(ov.BoardItem) {
+		return m.publishedTitle(head, w-1)
 	}
 	return spread(head, m.turnText(ov.BoardItem), w-1)
 }

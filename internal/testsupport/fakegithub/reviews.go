@@ -68,6 +68,7 @@ type Check struct {
 type Thread struct {
 	ID                              string
 	Resolved, Outdated              bool
+	ResolvedBy                      string // the login of who resolved it ("" null)
 	Path                            string
 	Side, StartSide                 string // RIGHT by default
 	Line, StartLine                 int
@@ -288,7 +289,11 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 		if cs == nil {
 			cs = []any{}
 		}
-		threads = append(threads, map[string]any{"id": t.ID, "isResolved": t.Resolved, "isOutdated": t.Outdated,
+		var by any
+		if t.ResolvedBy != "" {
+			by = map[string]any{"login": t.ResolvedBy}
+		}
+		threads = append(threads, map[string]any{"id": t.ID, "isResolved": t.Resolved, "resolvedBy": by, "isOutdated": t.Outdated,
 			"path": t.Path, "diffSide": or(t.Side, "RIGHT"), "startDiffSide": startSide(t), "line": line(t.Line),
 			"startLine": line(t.StartLine), "originalLine": line(or0(t.OriginalLine, t.Line)),
 			"originalStartLine": line(or0(t.OriginalStartLine, t.StartLine)), "subjectType": or(t.Subject, "LINE"),

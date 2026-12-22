@@ -14,6 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 )
 
 // fakeQuery is the store and git as the screens read them, made in the test (#147 段 6b),
@@ -74,6 +75,9 @@ type fakeChange struct {
 	chg    *review.Change
 	dom    []*fakeThread
 	rounds []review.Round
+
+	// synced is the pull request on fakeHub as the last sync read it (nil before).
+	synced *fakegithub.ReviewData
 }
 
 func (q *fakeQuery) find(ref string) (*fakeChange, error) {
@@ -109,6 +113,13 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 		return readmodel.Overview{}, err
 	}
 	ov := withCounts(c.current())
+	if c.synced != nil && ov.State == string(review.StatePublished) {
+		why, warn, _ := c.mergeWhy(*c.synced)
+		ov.Merge = &readmodel.MergeState{Ready: len(why) == 0, State: termsafe.String(mergeState(*c.synced)), Warning: termsafe.TextOf(warn)}
+		for _, w := range why {
+			ov.Merge.Why = append(ov.Merge.Why, termsafe.TextOf(w))
+		}
+	}
 	for i := range ov.Threads {
 		if ov.Threads[i].Stage == "" {
 			ov.Threads[i].Stage = c.stage(ov.Threads[i])
