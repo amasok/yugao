@@ -414,7 +414,9 @@ func ghMark(th readmodel.Thread) string {
 	return gl().Other
 }
 
-// ghThreadLine is one GitHub thread in the overview's list.
+// ghThreadLine is one GitHub thread in the overview's list, in w cells. With no room for all
+// its words, the plan and then what the agent does are told by their marks alone, then the
+// comment's text gives way, and last the words are cut: the mark of a new one always stays.
 func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	login := ""
 	if len(th.Comments) > 0 {
@@ -423,25 +425,39 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 			login += " (bot)"
 		}
 	}
-	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
-		" "
-	rest := func(words ...string) string {
-		words = slices.DeleteFunc(words, func(s string) bool { return s == "" })
-		s := ""
-		if len(words) > 0 {
-			s = " " + strings.Join(words, tSep.In(l))
-		}
-		if ghNew(th) {
-			s += tGhNewMark.In(l)
-		}
-		return s
+	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " "
+	text, isNew := max(w-84, 12), ""
+	if ghNew(th) {
+		isNew = tGhNewMark.In(l)
 	}
-	full := line + rest(ghResponseWords(l, th), ghPlanWord(l, th), ghTalkWord(l, th), ghStateWord(l, th))
-	if cellWidth(full) <= w || th.Plan == nil || th.Plan.State != "waiting" {
-		return full
+	join := func(words ...string) string {
+		return strings.Join(slices.DeleteFunc(words, func(s string) bool { return s == "" }), tSep.In(l))
 	}
-	// No room for all: the mark alone that a plan waits, first so that it is not cut off.
-	return line + rest(gl().Agent, ghResponseWords(l, th), ghTalkWord(l, th), ghStateWord(l, th))
+	resp, plan, talk, state := ghResponseWords(l, th), ghPlanWord(l, th), ghTalkWord(l, th), ghStateWord(l, th)
+	planMark, talkMark := "", ""
+	if plan != "" {
+		planMark = "✓"
+		if th.Plan.State == "waiting" {
+			planMark = gl().Agent
+		}
+	}
+	if talk != "" {
+		talkMark = gl().Waiting
+	}
+	room := w - cellWidth(line) - cellWidth(isNew) - 2 // (the two spaces before the words)
+	words := join(resp, plan, talk, state)
+	for _, shorter := range []string{join(planMark, resp, talk, state), join(strings.TrimSpace(planMark+" "+talkMark), resp, state)} {
+		if cellWidth(words) <= room-text {
+			break
+		}
+		words = shorter
+	}
+	text = max(min(text, room-cellWidth(words)), min(text, 4))
+	out := line + fit(firstLine(th), text) + " "
+	if words != "" {
+		out += " " + cut(words, room-text)
+	}
+	return out + isNew
 }
 
 // ghPlanWord is a GitHub thread's plan in the overview's list (openspec/changes/pr-followup

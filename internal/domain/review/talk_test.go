@@ -91,6 +91,8 @@ func TestGHAskedAt(t *testing.T) {
 		{"a reply proposed", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)}, Reply: reply(ReplyDraft, agent, at(2), none)}, none},
 		{"a word after the reply proposed", gh, GHSide{Talk: ThreadTalk{UserAt: at(3)}, Reply: reply(ReplyDraft, agent, at(2), none)}, at(3)},
 		{"the user's own draft", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)}, Reply: reply(ReplyDraft, actor.UserTUI, at(2), none)}, at(1)},
+		{"a proposal sent or thrown away since", gh, GHSide{Talk: ThreadTalk{UserAt: at(1), ProposedAt: at(2)}}, none},
+		{"a word after the proposal thrown away", gh, GHSide{Talk: ThreadTalk{UserAt: at(3), ProposedAt: at(2)}}, at(3)},
 	}
 	for _, c := range cases {
 		if got := GHAskedAt(c.th, c.side); !got.Equal(c.want) {

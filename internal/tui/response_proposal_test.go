@@ -29,11 +29,15 @@ var respPropNow = time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)
 type respWrites struct {
 	convWrites
 	moved bool
+	gone  error // AcceptPlan's refusal
 }
 
 func (w *respWrites) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, th string, v int) (review.ThreadPlan, error) {
 	if w.moved {
 		return review.ThreadPlan{}, review.ErrProposalMoved
+	}
+	if w.gone != nil {
+		return review.ThreadPlan{}, w.gone
 	}
 	return w.convWrites.AcceptPlan(ctx, by, lane, th, v)
 }
@@ -301,6 +305,57 @@ func TestResponsePlanMoved(t *testing.T) {
 	}
 }
 
+// A plan decided or thrown away elsewhere since it was read is read again too.
+func TestResponsePlanDecidedElsewhere(t *testing.T) {
+	t.Parallel()
+	for _, gone := range []error{review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan} {
+		var fc *fakeChange
+		m, w, rv := respPropModel(t, 130, nil, respPlan("waiting", "案", 1), func(_ *fakeQuery, c *fakeChange) { fc = c })
+		w.gone = gone
+		toSec(t, m, rv, secPlan)
+		fc.ov.Threads[0].Plan = respPlan("accepted", "ほかの画面で直した案", 1)
+		navPump(m, keyCmd(m, "a"))
+		if out := screenOf(m); !strings.Contains(out, "ほかの画面で直した案") {
+			t.Errorf("%v: not read again:\n%s", gone, out)
+		}
+	}
+}
+
+// failingDiffs fails the first readings of a versions' diff.
+type failingDiffs struct {
+	*fakeQuery
+	fails int
+}
+
+func (q *failingDiffs) VersionDiff(ctx context.Context, viewer actor.Actor, ref string, kind review.ProposalKind, version int) (readmodel.VersionDiff, error) {
+	if q.fails > 0 {
+		q.fails--
+		return readmodel.VersionDiff{}, fmt.Errorf("database is locked")
+	}
+	return q.fakeQuery.VersionDiff(ctx, viewer, ref, kind, version)
+}
+
+// A diff whose reading failed is read again by the next V that shows it.
+func TestResponseVersionDiffReadAgain(t *testing.T) {
+	t.Parallel()
+	var fq *fakeQuery
+	m, _, rv := respPropModel(t, 130, nil, respPlan("waiting", "二", 2), func(q *fakeQuery, _ *fakeChange) {
+		fq = q
+		q.versions = map[string][]readmodel.ProposalVersion{respPropID: {planVersion(1, "一")}}
+	})
+	m.opt.Query, rv.diffs = &failingDiffs{fakeQuery: fq, fails: 1}, nil
+	toSec(t, m, rv, secPlan)
+	navPump(m, keyCmd(m, "V"))
+	if out := screenOf(m); !strings.Contains(out, "database is locked") {
+		t.Fatalf("the failure is not told:\n%s", out)
+	}
+	navPump(m, keyCmd(m, "V")) // closed
+	navPump(m, keyCmd(m, "V"))
+	if out := screenOf(m); strings.Contains(out, "database is locked") || !strings.Contains(out, "− 一") {
+		t.Errorf("not read again:\n%s", out)
+	}
+}
+
 // V shows what changed since the version before, each press one version back, then closes
 // (3.5); with no version before it says so.
 func TestResponseVersionDiff(t *testing.T) {
@@ -447,8 +502,34 @@ func TestOverviewGitHubThreadMarks(t *testing.T) {
 	}
 	th.ReplyDraft = respReply("waiting", "返信", 1)
 	th.AskedAt = respPropNow
-	if s := row(th, 80); cellWidth(s) > 80 && !strings.Contains(cut(s, 80), "◆ ・") || strings.Contains(s, "対応案") {
-		t.Errorf("no room: %s", s)
+	// No room: the marks alone, and the state and the mark of a new comment are not cut off.
+	th.GitHub.Awaiting = true
+	for _, w := range []int{80, 100, 120} {
+		for _, isNew := range []bool{false, true} {
+			th.Comments[0].New = isNew
+			s := row(th, w)
+			if cellWidth(s) > w || !strings.Contains(s, "◆ … ・ ◆ 返信の下書き ・ 返事がまだ") && !strings.Contains(s, "◆ ・ ◆ 返信の下書き") ||
+				!strings.Contains(s, "返事がまだ") || strings.HasSuffix(s, "  新") != isNew {
+				t.Errorf("no room in %d (%d cells), new %v: %s", w, cellWidth(s), isNew, s)
+			}
+		}
+	}
+	// Even with more words than the row has.
+	full := th
+	full.ReplyDraft = respReply("waiting", "返信", 1)
+	full.ReplyDraft.Picked = true
+	gh := *th.GitHub
+	gh.NewPush, gh.Outdated, gh.ResolveOnSend = true, true, true
+	full.GitHub, full.FixCommits = &gh, make([]readmodel.FixCommit, 2)
+	for w := 60; w <= 160; w++ {
+		if s := row(full, w); cellWidth(s) > w || !strings.HasSuffix(s, "  新") || !strings.Contains(s, "◆") {
+			t.Errorf("all the words in %d (%d cells): %s", w, cellWidth(s), s)
+		}
+	}
+	th = base()
+	th.Plan, th.AskedAt, th.Comments[0].New = respPlan("accepted", "案", 1), respPropNow, true
+	if s := row(th, 80); !strings.Contains(s, "✓ …") && !strings.Contains(s, "✓ ・") || !strings.HasSuffix(s, "  新") {
+		t.Errorf("accepted, no room: %s", s)
 	}
 	th = base()
 	th.Plan = respPlan("accepted", "案", 1)

@@ -229,3 +229,61 @@ func TestGitHubThreadTalk(t *testing.T) {
 	}
 	want("accepted", false, false)
 }
+
+// A proposal answers the user's word for good (3.6): thrown away, edited or sent, the word
+// before it does not read as awaited again; a word after it does.
+func TestGitHubThreadTalkProposalGone(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	f.clock.tick = time.Second
+	id := f.lineThread(t).ID
+	must := func(_ any, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, asked bool) {
+		t.Helper()
+		if th := f.thread(t, id); th.AskedAt.IsZero() == asked {
+			t.Errorf("%s: asked at %v, want asked %v", when, th.AskedAt, asked)
+		}
+	}
+	ask := func() {
+		t.Helper()
+		must(f.review.Say(ctx, pubUser, SayInput{Change: f.change, Thread: id, Body: "どう直す?", Show: true}))
+		want("asked", true)
+	}
+	must(f.review.HandOff(ctx, pubUser, f.change))
+
+	ask()
+	must(nil, f.putPlan(t, pubMCP, id, "こう直します"))
+	must(nil, f.review.DiscardPlan(ctx, pubUser, id, 1))
+	want("the plan thrown away", false)
+
+	ask()
+	must(nil, f.putPlan(t, pubMCP, id, "別の直し方"))
+	must(f.review.EditPlan(ctx, pubUser, "", id, 2, "直した案"))
+	want("the plan edited", false)
+	must(nil, f.review.DiscardAcceptedPlan(ctx, pubUser, id, 2))
+	want("the plan edited thrown away", false)
+
+	ask()
+	must(f.review.DraftReply(ctx, pubMCP, id, "捨てる返信"))
+	must(nil, f.review.Discard(ctx, pubUser, id, 1))
+	want("the reply thrown away", false)
+
+	ask()
+	must(f.review.DraftReply(ctx, pubMCP, id, "直しました"))
+	must(f.review.AcceptSeen(ctx, pubUser, id, "直しました", 2))
+	want("the reply accepted", false)
+	must(nil, f.review.TakeBack(ctx, pubUser, f.change))
+	f.approveRespond(t, false)
+	f.send(t)
+	if th := f.thread(t, id); th.Draft() != nil || mineIn(th) != 1 {
+		t.Fatalf("setup: not sent: %+v", th)
+	}
+	want("the reply sent", false)
+	ask()
+}

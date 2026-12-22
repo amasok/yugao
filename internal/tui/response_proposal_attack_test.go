@@ -305,8 +305,9 @@ func TestResponseTabScrollsToSection(t *testing.T) {
 	}
 }
 
-// The diff of versions at its limits: drawing it again (each key, each tick) stays quick.
+// The diff of versions at its limits is drawn; the times of a frame are logged only (-v).
 func TestResponseVersionDiffCost(t *testing.T) {
+	t.Parallel()
 	var a, b []string
 	for i := range 1999 {
 		s := fmt.Sprintf("line %d %s", i, strings.Repeat("x", 20))

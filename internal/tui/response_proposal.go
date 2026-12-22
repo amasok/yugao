@@ -66,9 +66,9 @@ func (m *Model) propVersions(th readmodel.Thread, kind string) []verKey {
 	return all[:len(all)-1]
 }
 
-// loadVerDiff reads the diff of k when it is not read yet.
+// loadVerDiff reads the diff of k when it is not read yet, or its reading failed.
 func (rv *responseView) loadVerDiff(m *Model, k verKey) tea.Cmd {
-	if _, ok := rv.diffs[k]; ok || rv.diffBusy[k] || m.opt.Query == nil {
+	if v, ok := rv.diffs[k]; ok && v.err == "" || rv.diffBusy[k] || m.opt.Query == nil {
 		return nil
 	}
 	if rv.diffBusy == nil {

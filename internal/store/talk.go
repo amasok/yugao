@@ -21,8 +21,8 @@ func (t *ReadTx) ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]revi
 
 // threadTalks reads the talks of the threads of changes ids: the says on each thread (the
 // user's and the agents' times and counts, and the user's first), the open requests (reply
-// or fix, queued or taken) that name it, when an agent last ended a fix that names it, and
-// when a fix was last linked to it.
+// or fix, queued or taken) that name it, when an agent last ended a fix that names it, when
+// a fix was last linked to it, its plan's times and the last of the agents' proposals.
 func threadTalks(ctx context.Context, q querier, ids []string) (map[review.ThreadID]review.ThreadTalk, error) {
 	out := map[review.ThreadID]review.ThreadTalk{}
 	if len(ids) == 0 {
@@ -185,6 +185,43 @@ WHERE p.change_id IN `+inIDs, string(list))
 			continue
 		}
 		out[id] = tk
+	}
+	if err := rows.Err(); err != nil {
+		return nil, err
+	}
+	rows.Close()
+
+	// The agents' proposals that may be no more (ProposedAt): the versions kept, those the
+	// user edited, and the replies taken, sent since or not.
+	const ofAgent = `, 1, 6) = 'agent:'`
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("v.thread_id", "64")+`, `+txt("v.created_at", "64")+`
+FROM proposal_versions v JOIN threads th ON th.id = v.thread_id
+WHERE th.change_id IN `+inIDs+` AND substr(CAST(v.written_by AS TEXT)`+ofAgent+`
+UNION ALL
+SELECT `+txt("m.thread_id", "64")+`, `+txt("m.created_at", "64")+`
+FROM agent_messages m JOIN threads th ON th.id = m.thread_id AND th.change_id = m.change_id
+WHERE m.change_id IN `+inIDs+` AND m.kind = 'edited' AND substr(CAST(m.author AS TEXT)`+ofAgent+`
+UNION ALL
+SELECT `+txt("r.thread_id", "64")+`, `+txt("r.accepted_at", "64")+`
+FROM gh_replies r JOIN threads th ON th.id = r.thread_id AND th.change_id = r.change_id
+WHERE r.change_id IN `+inIDs+` AND r.accepted_at IS NOT NULL`, string(list))
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var tid, when string
+		if err := rows.Scan(&tid, &when); err != nil {
+			return nil, err
+		}
+		id, err := threadID(tid)
+		if err != nil {
+			continue
+		}
+		if tk, at := get(id), parseTime(when); at.After(tk.ProposedAt) {
+			tk.ProposedAt = at
+			out[id] = tk
+		}
 	}
 	return out, rows.Err()
 }

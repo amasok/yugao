@@ -49,6 +49,11 @@ type ThreadTalk struct {
 	// rewritten (zero: no plan waits): an agent's move. PlanAcceptedAt is when its plan
 	// was accepted (zero: none accepted): the user's move (design-local.md 6.1).
 	PlanWaitingAt, PlanAcceptedAt time.Time
+	// ProposedAt is the last time known of an agent's proposal on the thread that may be no
+	// more (zero: none): one rewritten or thrown away, when it was written; one the user
+	// edited or a reply taken (sent since too), when the user took it. Only GHAskedAt reads
+	// it: the states of the talk are of the proposals there are.
+	ProposedAt time.Time
 }
 
 // Says is how many times the user and the agents said something on the thread.
@@ -183,12 +188,13 @@ func later(a, b time.Time) time.Time {
 // not read as awaited. The agents' answers are their words, a proposal put or rewritten and a
 // fix linked; the same time counts as the user's (as TalkStateOf). Of a reply proposal
 // accepted and of a plan edited only when the user took it is kept: it was put before that.
+// A proposal sent or thrown away since did answer (ThreadTalk.ProposedAt).
 func GHAskedAt(th Thread, side GHSide) time.Time {
 	t := side.Talk
 	if !th.IsGitHub() || th.State == ThreadResolved || t.UserAt.IsZero() {
 		return time.Time{}
 	}
-	agentAt := later(later(t.AgentAt, t.FixedAt), t.PlanWaitingAt)
+	agentAt := later(later(t.AgentAt, t.FixedAt), later(t.PlanWaitingAt, t.ProposedAt))
 	if p := side.Plan; p != nil {
 		if p.WrittenBy.IsAgent() {
 			agentAt = later(agentAt, p.UpdatedAt) // (accepting it does not move it)
