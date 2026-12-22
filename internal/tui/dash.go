@@ -86,8 +86,8 @@ var (
 	tDashByUpdate = i18n.New("更新の新しい順", "newest update")
 	tDashByReply  = i18n.New("返事待ちの多い順", "most awaiting your reply")
 	tDashByTurn   = i18n.New("あなたの番が上", "your turn first")
-	tDashLegend   = i18n.New("●新しい返事 !自分の返事待ち …相手の返事待ち +修正が入った ✓解決 ✎下書き ◆提案",
-		"●new reply !awaiting you …awaiting them +fixed ✓resolved ✎draft ◆proposal")
+	tDashLegend   = i18n.New("●新しい返事 !自分の返事待ち …相手の返事待ち +修正が入った ✓解決 ✎下書き ◆提案 ◉見張り中",
+		"●new reply !awaiting you …awaiting them +fixed ✓resolved ✎draft ◆proposal ◉watched")
 	tDashEmpty   = i18n.New("  このセクションに行はありません", "  nothing in this section")
 	tDashMany    = i18n.New("多数", "many")
 	tDashOthers  = i18n.New("ほか%d", "others %d")
@@ -741,6 +741,9 @@ func (c *CrossModel) dashColumns(rows []readmodel.DashRow, w int) dashCols {
 	k := dashCols{repo: cellWidth(tDashColRepo.In(c.lang)), num: 5, who: 10, when: 8, ci: 2, talk: 14, local: 6}
 	for _, r := range rows {
 		k.repo = max(k.repo, cellWidth(c.repoLabel(r.Key, r.Repo)))
+		if s := dashLocal(r); c.watchedLocal(r, s) != s {
+			k.local = max(k.local, min(cellWidth(c.watchedLocal(r, s)), 10)) // room for ◉
+		}
 	}
 	k.repo = min(k.repo, 12)
 	if c.dash != nil && c.dash.sec == readmodel.DashApprovals {
@@ -807,7 +810,7 @@ func (k dashCols) line(c *CrossModel, r readmodel.DashRow, now time.Time) string
 	if k.who > 0 {
 		s += fit(r.Author, k.who) + " "
 	}
-	local := dashLocal(r)
+	local := c.watchedLocal(r, dashLocal(r))
 	if m := c.dashMark(r); m != "" {
 		local = m
 	}
@@ -827,7 +830,7 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Section == readmodel.DashApprovals {
 		title, talk = c.dashApprovalCols(r, now)
 	}
-	local := dashLocal(r)
+	local := c.watchedLocal(r, dashLocal(r))
 	if m := c.dashMark(r); m != "" {
 		local = m
 	}

@@ -73,6 +73,10 @@ type CrossOptions struct {
 	// Watches reads the agents' waits of every repository (wire.CrossServices.Watches; nil:
 	// the dashboard says none), each Poll (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.4).
 	Watches func() []app.Watch
+	// AutoRequest reads whether yugao asks the watching agents about new GitHub comments by
+	// itself ([agent] auto_request, wire.CrossServices.AutoRequest; nil: the preview says
+	// nothing of it), with Watches.
+	AutoRequest func() bool
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
 	// StartPlanned builds the screen of the registered repository name to start the
@@ -184,22 +188,24 @@ type CrossModel struct {
 	bgCancel context.CancelFunc
 
 	// What was read.
-	watches   []app.Watch // the agents' waits (watch.go)
-	reg       app.Registration
-	regOK     bool
-	regErr    string
-	labels    map[string]string
-	labelsFor []app.RegisteredRepo
-	repos     map[string]readmodel.CrossRepo // the last reading of each repository
-	stamps    map[string]string
-	queue     []string        // repositories to read
-	peeking   map[string]bool // repositories being read
-	others    *readmodel.Others
-	othErr    string
-	othBusy   bool
-	othWait   bool // the last reading of the others' pull requests met GitHub's limit
-	othAgain  bool // the registration changed while the others' pull requests were read
-	syncBusy  bool
+	watches []app.Watch // the agents' waits (watch.go)
+	// autoRequest is CrossOptions.AutoRequest as last read, with watches.
+	autoRequest bool
+	reg         app.Registration
+	regOK       bool
+	regErr      string
+	labels      map[string]string
+	labelsFor   []app.RegisteredRepo
+	repos       map[string]readmodel.CrossRepo // the last reading of each repository
+	stamps      map[string]string
+	queue       []string        // repositories to read
+	peeking     map[string]bool // repositories being read
+	others      *readmodel.Others
+	othErr      string
+	othBusy     bool
+	othWait     bool // the last reading of the others' pull requests met GitHub's limit
+	othAgain    bool // the registration changed while the others' pull requests were read
+	syncBusy    bool
 	// The planned branches (cross_planned.go): nil before the first reading and when the
 	// folder has no worktrees' place.
 	planned   *readmodel.StatusPlanned
@@ -725,7 +731,7 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case crossTickMsg:
 		return c, tea.Batch(c.watch(), c.readWatches(), c.tick())
 	case crossWatchMsg:
-		c.watches = msg.ws
+		c.watches, c.autoRequest = msg.ws, msg.auto
 		return c, nil
 	case crossAutoMsg:
 		var cmd tea.Cmd

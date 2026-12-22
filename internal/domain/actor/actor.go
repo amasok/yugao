@@ -25,6 +25,11 @@ const (
 	UserWeb Actor = "user:web"
 	// AgentCLI is an agent (or a script) writing through the CLI.
 	AgentCLI Actor = "agent:cli"
+	// UserAuto is yugao itself, asking an agent for reply drafts because the user's setting
+	// [agent] auto_request says so (#257, openspec/changes/pr-followup design-respond.md
+	// 2.3). It is not the user: IsUser is false, and it may do OpAutoRequest only. Only
+	// internal/app writes as it, after a sync; no entry point does.
+	UserAuto Actor = "user:auto"
 )
 
 const (
@@ -64,6 +69,8 @@ const (
 	KindUser   Kind = "user"
 	KindAgent  Kind = "agent"
 	KindGitHub Kind = "github"
+	// KindAuto is yugao asking by the user's setting (UserAuto only).
+	KindAuto Kind = "auto"
 	// KindUnknown is a value that is none of the known forms (never written by yugao).
 	KindUnknown Kind = "unknown"
 )
@@ -74,6 +81,8 @@ func (a Actor) Kind() Kind {
 	switch {
 	case a == UserTUI, a == UserWeb:
 		return KindUser
+	case a == UserAuto:
+		return KindAuto
 	case a == AgentCLI:
 		return KindAgent
 	case strings.HasPrefix(s, mcpPrefix) && len(s) > len(mcpPrefix) && CleanName(s[len(mcpPrefix):]) == s[len(mcpPrefix):]:
@@ -208,6 +217,9 @@ const (
 	// OpDraftReply's.
 	OpAcceptPlan  Op = "accept_plan"
 	OpDiscardPlan Op = "discard_plan"
+	// OpAutoRequest asks an agent for replies to the new comments of a sync, by the user's
+	// setting (#257, openspec/changes/pr-followup design-respond.md 2.3): UserAuto's only.
+	OpAutoRequest Op = "auto_request"
 )
 
 // Ops are all the operations, for the tests of the table.
@@ -219,7 +231,7 @@ var Ops = []Op{
 	OpProposeLink, OpApproveLink, OpProposeReview, OpMarkHeadSeen, OpSay, OpAcceptProposal,
 	OpDiscardProposal, OpRequest, OpCancelRequest, OpTakeRequest, OpFinishRequest, OpSetRefs,
 	OpGroupApprovals, OpExcludeGroupItem, OpDiscardGroup, OpReadConversation, OpStartThread,
-	OpAcceptPlan, OpDiscardPlan,
+	OpAcceptPlan, OpDiscardPlan, OpAutoRequest,
 }
 
 // table is ADR 0101's: which kinds may do each operation. Drafts are the user's only in
@@ -271,6 +283,7 @@ var table = map[Op][]Kind{
 	OpStartThread:       {KindUser},
 	OpAcceptPlan:        {KindUser},
 	OpDiscardPlan:       {KindUser},
+	OpAutoRequest:       {KindAuto},
 }
 
 // webOps are all user:web may do (ADR 0112, openspec/changes/archive/2026-12-07-web-approval design.md 2 章):
@@ -309,6 +322,7 @@ var mineOnly = map[Op]bool{
 	OpApproveEdit:       true,
 	OpProposeLink:       true,
 	OpApproveLink:       true,
+	OpAutoRequest:       true,
 }
 
 // MineOnly reports whether op is an operation of one's own pull request only (the domain's
@@ -355,6 +369,9 @@ var (
 	// ErrTUIOnly is why the browser (user:web) may not do an operation of the user's that is
 	// no approval nor its preparation (ADR 0112).
 	ErrTUIOnly = i18n.Errorf(tTUIOnly)
+	// ErrAutoOnly is why no one but yugao itself, by the user's setting, may do an operation
+	// of UserAuto's.
+	ErrAutoOnly = i18n.Errorf(tAutoOnly)
 	// ErrUnknownActor is why a writer of no known kind may do nothing.
 	ErrUnknownActor = i18n.Errorf(tUnknownActor)
 )
@@ -368,6 +385,9 @@ func Check(a Actor, op Op) error {
 		return ErrNoSyncFromCLI
 	}
 	kinds := table[op]
+	if len(kinds) == 1 && kinds[0] == KindAuto {
+		return ErrAutoOnly
+	}
 	agentOnly := len(kinds) == 1 && kinds[0] == KindAgent
 	if a == UserWeb && !agentOnly {
 		return ErrTUIOnly

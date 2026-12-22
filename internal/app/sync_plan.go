@@ -30,6 +30,8 @@ type syncState struct {
 	// unfinished: the change has an operation still to be sent (read only when the pull
 	// request was read merged and the change is the viewer's own).
 	unfinished bool
+	// keepHold: a thread the user holds back stays so on a new comment (autoOn.keepHold).
+	keepHold bool
 	// touch is what the check of the threads' commits found (scanTouched), by node id; nil
 	// when it was not run.
 	touch map[string]touchResult
@@ -193,7 +195,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 			th.SyncState(t.Resolved, newOthers, read.ReadAt, now)
 			th.UpdatedAt = now
 			p.write(syncOp{kind: syncUpdateGHThread, thread: *th})
-			p.unhold(th, newOthers)
+			p.unhold(th, newOthers && !st.keepHold)
 		}
 		if r, ok := st.touch[t.NodeID]; ok && r.checked != "" {
 			p.write(syncOp{kind: syncPutTouched, thread: *th, touched: r.touched, checked: r.checked})
@@ -236,7 +238,7 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 		}
 		conv.UpdatedAt = now
 		p.write(syncOp{kind: syncUpdateGHThread, thread: *conv})
-		p.unhold(conv, newOthers)
+		p.unhold(conv, newOthers && !st.keepHold)
 	}
 	p.planPending(st.threads, st.replies, read, now)
 	if p.res.Complete {

@@ -12,7 +12,8 @@ import (
 // MCP tools list_messages・post_message・list_drafts show these.
 
 // Message is one message of the conversation. Author is the writer the entry point
-// recorded; AuthorKind is user or agent.
+// recorded; AuthorKind is user, agent or auto (a request yugao made by the user's setting
+// [agent] auto_request).
 type Message struct {
 	ID         string        `json:"id"`
 	Author     termsafe.Text `json:"author"`

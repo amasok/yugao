@@ -29,6 +29,7 @@ var (
 	tAgentSaid         = i18n.New("agent の申告:", "the agent says:")
 	tRequestReleasedBy = i18n.New("戻した: %s", "released by %s")
 	tMoreRequests      = i18n.New("ほかにもあります (省きました)", "there are more (left out)")
+	tRequestAuto       = i18n.New("(自動)", "(automatic)")
 	tWaitRequestNext   = i18n.New("yugao agent wait で頼みごとを読み、yugao agent take で受け取ります",
 		"read the request with yugao agent wait and take it with yugao agent take")
 	tWaitRequest = i18n.New("ユーザーが agent に頼みました (yugao agent wait で読み、yugao agent take で受け取ります)",
@@ -46,8 +47,11 @@ func writeRequests(w io.Writer, l i18n.Lang, rs []readmodel.Request, more bool) 
 	}
 	for _, r := range rs {
 		stale := ""
+		if r.Origin == readmodel.OriginAuto {
+			stale = " " + tRequestAuto.In(l) // asked by the setting, not by the user's hand (#257)
+		}
 		if r.Stale {
-			stale = " " + tRequestStale.In(l)
+			stale += " " + tRequestStale.In(l)
 		}
 		// A change before its PR (a request in one line, #243) is named by its id.
 		where := r.ChangeID

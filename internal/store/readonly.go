@@ -184,7 +184,7 @@ var crossColumns = map[string][]string{
 	"pr_edits":     {"change_id"},
 	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
 	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
-		"updated_at"},
+		"updated_at", "created_by"},
 	// The conversation's marks (conversationMarks): no body is read.
 	"agent_messages": {"change_id", "author", "kind", "created_at", "thread_id"},
 	"message_reads":  {"change_id", "read_at"},
@@ -441,7 +441,7 @@ func crossRequests(ctx context.Context, tx *sql.Tx) ([]review.CrossRequest, erro
   `+txt("r.created_at", "64")+`, `+txt("r.updated_at", "64")+`,
   (SELECT count(*) FROM gh_replies g WHERE g.request_id = r.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
     AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
-    AND g.accepted_at IS NULL)
+    AND g.accepted_at IS NULL), `+txt("r.created_by", "16")+`
 FROM agent_requests r JOIN changes c ON c.id = r.change_id ORDER BY r.rowid DESC LIMIT ?2`, maxCrossText, review.MaxCrossRequests)
 	if err != nil {
 		return nil, err
@@ -452,7 +452,7 @@ FROM agent_requests r JOIN changes c ON c.id = r.change_id ORDER BY r.rowid DESC
 		var r review.CrossRequest
 		var created, updated string
 		if err := rows.Scan(&r.ID, &r.ChangeID, &r.PRNumber, &r.Title, &r.Kind, &r.State, &r.Note, &r.ResultNote,
-			&r.Threads, &created, &updated, &r.Waiting); err != nil {
+			&r.Threads, &created, &updated, &r.Waiting, &r.CreatedBy); err != nil {
 			return nil, err
 		}
 		r.CreatedAt, r.UpdatedAt = parseTime(created), parseTime(updated)

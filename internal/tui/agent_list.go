@@ -324,6 +324,8 @@ func (m *Model) lastMove(th *readmodel.Thread, last *readmodel.Message) string {
 		return tAgentAcceptAgo.F(l, when)
 	case last.Kind == "discarded":
 		return tAgentDropAgo.F(l, when)
+	case last.AuthorKind == kindAuto:
+		return tAgentAsked.In(l) // yugao's own request: no agent answered
 	case last.AuthorKind == "user":
 		return tAgentWrote.F(l, when)
 	}

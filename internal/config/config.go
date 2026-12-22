@@ -65,6 +65,7 @@ func LoadFile(path string) (Config, error) {
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
+		cfg.Agent.AutoRequest = settings.AutoRequestOff
 		cfg.WebApproval.Enabled = false
 		cfg.MCP.Repos = nil // no other repository from settings that were refused
 		return cfg, err
@@ -74,6 +75,11 @@ func LoadFile(path string) (Config, error) {
 	// file that was read.
 	if len(cfg.Agent.Command) > 0 && writableByOthers(fi) {
 		cfg.Agent.Command, cfg.AgentRefused = nil, tAgentRefused.In(i18n.Default())
+	}
+	// [agent] auto_request hands other people's comments to an agent without the user asking
+	// (#257): the same.
+	if cfg.Agent.AutoRequestMode() != settings.AutoRequestOff && writableByOthers(fi) {
+		cfg.Agent.AutoRequest, cfg.AutoRequestRefused = settings.AutoRequestOff, tAutoRequestRefused.In(i18n.Default())
 	}
 	// [web_approval] enabled lets the browser approve (openspec/changes/archive/2026-12-07-web-approval
 	// design.md 1 章): it is on only from a config.toml that a sandbox or another user

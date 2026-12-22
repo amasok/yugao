@@ -38,6 +38,9 @@ func TestKind(t *testing.T) {
 		{AgentCLI, KindAgent},
 		{AgentMCP("x"), KindAgent},
 		{"github:octocat", KindGitHub},
+		{UserAuto, KindAuto},
+		{"user:auto ", KindUnknown},
+		{"user:autox", KindUnknown},
 		{"user:cli", KindUnknown},
 		{"user:tui ", KindUnknown},
 		{"agent:mcp:", KindUnknown},
@@ -63,14 +66,16 @@ func TestCan(t *testing.T) {
 		OpProposeLink: true, OpProposeReview: true, OpTakeRequest: true, OpFinishRequest: true,
 		OpGroupApprovals: true}
 	for _, op := range Ops {
-		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody"} {
+		for _, a := range []Actor{UserTUI, AgentCLI, AgentMCP("claude-code"), "github:octocat", "nobody", UserAuto} {
 			want := false
 			switch a.Kind() {
 			case KindUser:
-				want = !agentOnly[op]
+				want = !agentOnly[op] && op != OpAutoRequest
 			case KindAgent:
 				// The CLI runs inside the sandbox without a token: it does not sync.
-				want = !userOnly[op] && !(op == OpSync && a == AgentCLI)
+				want = !userOnly[op] && !(op == OpSync && a == AgentCLI) && op != OpAutoRequest
+			case KindAuto:
+				want = op == OpAutoRequest // what the user's setting lets yugao do, and nothing else
 			}
 			if got := a.Can(op); got != want {
 				t.Errorf("%q.Can(%s) = %v, want %v", a, op, got, want)
@@ -88,7 +93,13 @@ func TestCan(t *testing.T) {
 			if a.Kind() == KindUser && agentOnly[op] && !errors.Is(err, ErrAgentOnly) {
 				t.Errorf("Check(%q, %s) = %v, want ErrAgentOnly", a, op, err)
 			}
+			if a != UserAuto && op == OpAutoRequest && !errors.Is(err, ErrAutoOnly) {
+				t.Errorf("Check(%q, %s) = %v, want ErrAutoOnly", a, op, err)
+			}
 		}
+	}
+	if UserAuto.IsUser() || UserAuto.IsAgent() || !MineOnly(OpAutoRequest) {
+		t.Error("user:auto passes for the user or an agent, or asks on another person's pull request")
 	}
 }
 

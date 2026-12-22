@@ -40,7 +40,16 @@ type Status struct {
 	// agents waiting on the repositories read (openspec/changes/archive/2026-12-22-agent-watch design-status.md
 	// 10.5), an empty list when none.
 	Watchers []Watcher `json:"watchers,omitzero"`
+	// AutoRequest is the user's setting [agent] auto_request (#257): AutoRequestReply, yugao
+	// asks the watching agent for replies to new comments by itself, or AutoRequestOff.
+	AutoRequest string `json:"auto_request"`
 }
+
+// The values of Status.AutoRequest, the setting's.
+const (
+	AutoRequestOff   = "off"
+	AutoRequestReply = "reply"
+)
 
 // StatusTotals are the rows read counted by their marks.
 type StatusTotals struct {
@@ -63,7 +72,8 @@ func StatusOf(mode string, repos []CrossRepo, readAt time.Time, note string) Sta
 	if repos == nil {
 		repos = []CrossRepo{}
 	}
-	s := Status{SchemaVersion: StatusSchemaVersion, Mode: mode, ReadAt: readAt.UTC(), Note: termsafe.TextOf(note), Repos: repos}
+	s := Status{SchemaVersion: StatusSchemaVersion, Mode: mode, ReadAt: readAt.UTC(), Note: termsafe.TextOf(note), Repos: repos,
+		AutoRequest: AutoRequestOff}
 	t := &s.Totals
 	for i := range repos {
 		r := &repos[i]

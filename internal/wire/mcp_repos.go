@@ -695,7 +695,7 @@ func (m *MCPRepos) ReadOnly(ctx context.Context, repo string) (*app.Status, *app
 	// (openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 4.1).
 	bare := f.Form.Bare()
 	list := RepoApprovalList(f.Common, func(context.Context) repoScoped { return repoScoped{scope: e.GitHub, bare: bare} })
-	st.WithWatchers(watchReaderOf(m.o), nil) // read only when asked
+	st.WithWatchers(watchReaderOf(m.o), nil).WithAutoRequest(autoRequestMode(m.o)) // the watchers: only when asked
 	return st, list, nil
 }
 
@@ -762,7 +762,7 @@ func (m *MCPRepos) FolderStatus(ctx context.Context) (*app.Status, error) {
 	st.WithPlanned(app.PlannedReaderFunc(func(ctx context.Context) readmodel.StatusPlanned {
 		return reads.Read(ctx, registryAdapter{book: book}, fixedHeads{registryPeeker{book: book, clock: clock}})
 	}))
-	st.WithWatchers(watchReaderOf(m.o), nil) // read only when asked
+	st.WithWatchers(watchReaderOf(m.o), nil).WithAutoRequest(autoRequestMode(m.o)) // the watchers: only when asked
 	return st, nil
 }
 

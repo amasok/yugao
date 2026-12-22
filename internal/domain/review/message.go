@@ -87,9 +87,11 @@ type Message struct {
 }
 
 // NewMessage is a message by `by` (who must be a user or an agent) with a body checked as a
-// comment's (1 to 64 KiB of UTF-8, not only white space).
+// comment's (1 to 64 KiB of UTF-8, not only white space). yugao's own (actor.UserAuto) is
+// the record of its request only.
 func NewMessage(id string, c ChangeID, by actor.Actor, kind MessageKind, body string, now time.Time) (Message, error) {
-	if !by.IsUser() && !by.IsAgent() {
+	auto := by == actor.UserAuto && kind == MessageRequest
+	if !by.IsUser() && !by.IsAgent() && !auto {
 		return Message{}, actor.ErrUnknownActor
 	}
 	if !ValidMessageKind(kind) {
@@ -102,4 +104,6 @@ func NewMessage(id string, c ChangeID, by actor.Actor, kind MessageKind, body st
 }
 
 // Removable reports whether m may go to make room for a new message: said by an agent.
-func (m Message) Removable() bool { return m.Kind == MessageSay && !m.Author.IsUser() }
+func (m Message) Removable() bool {
+	return m.Kind == MessageSay && !m.Author.IsUser() && m.Author != actor.UserAuto
+}

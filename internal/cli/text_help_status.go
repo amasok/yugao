@@ -26,6 +26,8 @@ totals.needs_you は、ユーザーを待つ変更 (user + held + failed) の数
 スレッドがいくつかに数えられることがある)。数えきれないほどスレッドの多いリポジトリには
 threads がありません (0 ではない)。どの行も repo・change_id・head・base・title・turn・
 state・round・pr_number・unresolved・awaiting・pr_state・checks・mark などを持ちます。
+いちばん外の auto_request は、新しい GitHub のコメントを yugao が自動でエージェントに頼む
+設定 ([agent] auto_request) の今の値です ("off" か "reply")。
 bare は、登録したリポジトリが bare のとき true です (ほかは省く)。status は、登録した
 GitHub のリポジトリがまだ手元に clone されていないとき "missing" です。schema_version が
 1 の間は、キーを消さず、名前も意味も変えません。キーは増えることがあります (知らない
@@ -89,7 +91,9 @@ requests under review there by their state as the user sees them: {new, unreplie
 waiting, fixed, resolved, others} (a thread may count in several); a repository with
 too many threads to count has no threads (not 0). Each row has repo,
 change_id, head, base, title, turn, state, round, pr_number, unresolved, awaiting,
-pr_state, checks and mark, among others. bare is true (omitted otherwise) when the
+pr_state, checks and mark, among others. auto_request, at the top, is the setting by
+which yugao asks the agents about new GitHub comments by itself ([agent] auto_request):
+"off" or "reply". bare is true (omitted otherwise) when the
 registered repository is bare; status is "missing" when a registered GitHub repository
 has not been cloned locally yet. While schema_version stays 1, no key is removed or
 renamed and no meaning changes; keys may be added (ignore the ones you do not know).

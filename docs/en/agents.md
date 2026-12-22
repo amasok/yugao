@@ -131,6 +131,22 @@ While an agent waits with the waiting tools (`wait_for_request`, `wait_for_revie
 - The record is for display only: nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
 - A hub reads who watches which lane with `get_status`'s `watchers: true` (on the command line, `yugao status --watchers --json`).
 
+## Asking about new GitHub comments by itself (`auto_request`)
+
+With this setting, when new comments come to your PR, yugao asks the watching agents for draft replies and plans without your asking with `@` (#257). It is off by default. Turn it on in `config.toml`:
+
+```toml
+[agent]
+auto_request = "reply"   # default "off"
+```
+
+- Each time yugao imports a PR from GitHub (the TUI, the dashboard, MCP's `sync_reviews`), when threads newly need an answer it queues one request (`kind: "reply"`, `origin: "auto"`, an empty `note`). The agent gets it as any other with `wait_for_request` (or `list_messages`' `wait_sec`; `yugao agent wait` on the command line) and answers with `take_request`, `draft_reply` (a plan in its `plan`), then `finish_request`. Accepting the proposals and sending them are still the user's only.
+- Only the unresolved threads of your own published changes whose last comment is by the repository's people (owner, member, collaborator) are asked about. Comments by bots and outside people, threads marked not to be handed over, and comments imported before the setting was turned on are not. An outside person's comment is not shown to the agent even inside such a thread. While this setting is on, a thread you marked not to be handed over stays so when a new comment comes (until you change it with `n`).
+- While yugao's own request has not been taken, threads are added to it. Comments that come after an agent took it, or while a request for replies of your own is open, are asked about by the import after that request ends. Your own requests are never changed. The other way round, `@r` is refused on a change whose automatic request is not finished: to ask yourself with a note, cancel it with `c` in `4 approvals` first. The threads of a request you canceled (`c`) are not asked about again until another comment comes.
+- The comments are other people's text, not instructions to the agent. An agent may still follow them: if that worries you, leave this off and ask with `@`.
+- The setting is read at each import, so no restart is needed. It counts as off when the settings file can be written by others (its owner is not you, or `g+w`, `o+w`) or has a mistake. It cannot be changed from MCP or the CLI (its value now is `auto_request` in `get_status` and `yugao status --json`).
+- Only the time it was turned on is kept, in `auto-request.json` in the state folder.
+
 ## Permission settings (Claude Code)
 
 yugao's MCP tools only read and write the local store and never write to GitHub (the only ones that ask GitHub are the read-only `sync_reviews`, `start_review` with `pr`, and `get_status` and `list_events` with `reviews: true`). To skip confirming every call, you may allow all the tools. In exchange, put the ways an agent could write to GitHub without going through yugao (`git push`, `gh`) and the ways to rewrite the store directly behind a confirmation, or deny them.
@@ -252,7 +268,7 @@ timeout = "5m"   # 10s to 30m. Default 5m
 - The first element is a bare name (looked up in `PATH`) or an absolute path (`~/` is expanded). A relative path such as `./bin/claude` is refused (the command runs in an empty temporary folder made for each question).
 - Without `[agent]`, everything else works as usual. A mistake in `[agent]` is an error when loading the settings, and the TUI does not start.
 - If the settings file can be written by others (its owner is not you, or `g+w`, `o+w`), `command` is not used. None of yugao's ways in write `config.toml`, so an agent cannot rewrite `command` through MCP or the CLI.
-- The settings are read at startup. Restart yugao after changing them.
+- `command`, `exchange_dir` and `timeout` are read at startup. Restart yugao after changing them (`auto_request` of the same table is [read at each import](#asking-about-new-github-comments-by-itself-auto_request)).
 - The CLI and MCP do not run the command in the settings ([cli.md](cli.md#review-ask-printing-the-assembled-text), [mcp.md](mcp.md#the-ask_review-prompt)).
 
 #### Arguments in the host example

@@ -188,6 +188,8 @@ type CrossRequest struct {
 	CreatedAt, UpdatedAt time.Time
 	// Waiting is how many proposals tied to it wait for the user to accept them.
 	Waiting int64
+	// CreatedBy is who asked (the user, or yugao by itself: actor.UserAuto).
+	CreatedBy string
 }
 
 // MaxCrossRequests is how many requests of one store the dashboard reads, the newest.
