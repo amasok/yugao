@@ -105,12 +105,16 @@ var (
 	tEventAskFix    = i18n.NewN("agent に修正を頼みました (スレッド %d)", "asked the agent for a fix (%d thread)", "asked the agent for a fix (%d threads)")
 	tEventAskReview = i18n.New("agent にレビューを頼みました", "asked the agent for a review")
 	tEventAskOne    = i18n.New("agent に一言で頼みました", "asked the agent in one line")
-	tEventPublish   = i18n.New("PR を出す", "publish PR")
-	tEventRespond   = i18n.New("返信を送る", "send replies")
-	tEventMerge     = i18n.New("merge", "merge")
-	tEventReview    = i18n.New("レビューを送る", "send review")
-	tEventEdit      = i18n.New("題と本文の書き換え", "rewrite title and body")
-	tEventLink      = i18n.New("PR の取り込み", "link PR")
+	tEventSaid      = i18n.New("ユーザーが会話に書きました", "the user wrote in the conversation")
+	// tEventPlanAccepted is a thread's plan accepted, as it is or edited.
+	tEventPlanAccepted = i18n.New("対応案が受け入れられました", "the plan was accepted")
+
+	tEventPublish = i18n.New("PR を出す", "publish PR")
+	tEventRespond = i18n.New("返信を送る", "send replies")
+	tEventMerge   = i18n.New("merge", "merge")
+	tEventReview  = i18n.New("レビューを送る", "send review")
+	tEventEdit    = i18n.New("題と本文の書き換え", "rewrite title and body")
+	tEventLink    = i18n.New("PR の取り込み", "link PR")
 	// The lines of GitHub's (events --follow --reviews, #197 design-reviews.md).
 	tEventAskedMe   = i18n.New("レビューを頼まれました", "your review was requested")
 	tEventAskedTeam = i18n.New("レビューを頼まれました (チーム)", "your team's review was requested")

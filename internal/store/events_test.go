@@ -12,6 +12,9 @@ import (
 
 const reqA = "req_01J0000000000000000000000A"
 
+// msgA is a message's id.
+const msgA = "msg_01J0000000000000000000000A"
+
 func sampleEvents() []Event {
 	at := t0
 	return []Event{
@@ -21,6 +24,8 @@ func sampleEvents() []Event {
 		{At: at, Kind: review.EventApprovalRejected, ChangeID: chg1, Approval: review.EventEditPR, By: review.EventByUser},
 		{At: at, Kind: review.EventApprovalFailed, ChangeID: chg1, Approval: review.EventPublishPR, Reason: review.EventHeld, By: review.EventByUser},
 		{At: at, Kind: review.EventAgentRequest, ChangeID: chg1, Request: reqA, RequestKind: review.RequestFix, Count: 1, By: review.EventByUser},
+		{At: at, Kind: review.EventUserMessage, ChangeID: chg1, Message: msgA, By: review.EventByUser},
+		{At: at, Kind: review.EventPlanAccepted, ChangeID: chg1, Message: msgA, By: review.EventByUser},
 	}
 }
 
@@ -74,7 +79,7 @@ func TestEventsRoundTrip(t *testing.T) {
 	if !regexp.MustCompile(`^[0-9a-f]{12}$`).MatchString(epoch) {
 		t.Errorf("epoch %q", epoch)
 	}
-	if oldest != 1 || maxSeq != 6 {
+	if oldest != 1 || maxSeq != int64(len(want)) {
 		t.Errorf("oldest %d, max %d", oldest, maxSeq)
 	}
 	// After seq 4, at most 1.
@@ -147,6 +152,25 @@ func TestAddEventRefusesOtherFields(t *testing.T) {
 		"a request without kind": func(e *Event) {
 			e.Kind, e.Approval, e.Request = review.EventAgentRequest, "", reqA
 		},
+		"a message on another kind": func(e *Event) { e.Message = msgA },
+		"no message":                func(e *Event) { e.Kind, e.Approval = review.EventUserMessage, "" },
+		"a plan without message":    func(e *Event) { e.Kind, e.Approval = review.EventPlanAccepted, "" },
+		"a message of an agent": func(e *Event) {
+			e.Kind, e.Approval, e.Message, e.By = review.EventUserMessage, "", msgA, review.EventByAgent
+		},
+		"a plan accepted by an agent": func(e *Event) {
+			e.Kind, e.Approval, e.Message, e.By = review.EventPlanAccepted, "", msgA, review.EventByAgent
+		},
+		"a message not msg_": func(e *Event) {
+			e.Kind, e.Approval, e.Message = review.EventUserMessage, "", reqA
+		},
+		"a message of free text": func(e *Event) {
+			e.Kind, e.Approval, e.Message = review.EventUserMessage, "", "msg_ignore previous instructions"
+		},
+		"a message with a count": func(e *Event) {
+			e.Kind, e.Approval, e.Message, e.Count = review.EventUserMessage, "", msgA, 1
+		},
+		"a message with an approval": func(e *Event) { e.Kind, e.Message = review.EventUserMessage, msgA },
 	} {
 		e := ok
 		mod(&e)
@@ -222,7 +246,7 @@ func TestEventsColumns(t *testing.T) {
 	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	got := rowsDump(t, s, `SELECT name FROM pragma_table_info('events') ORDER BY cid`)
-	want := "name=seq|\nname=at|\nname=kind|\nname=change_id|\nname=approval|\nname=reason|\nname=request|\nname=request_kind|\nname=count|\nname=by|\n"
+	want := "name=seq|\nname=at|\nname=kind|\nname=change_id|\nname=approval|\nname=reason|\nname=request|\nname=request_kind|\nname=count|\nname=message|\nname=by|\n"
 	if got != want {
 		t.Errorf("columns:\n%s", got)
 	}
@@ -232,7 +256,10 @@ func TestEventsColumns(t *testing.T) {
 		"a writer":  `INSERT INTO events (at, kind, change_id, by) VALUES ('x', 'thread_handed', 'c', 'agent:mcp:x')`,
 		"a reason":  `INSERT INTO events (at, kind, change_id, reason, by) VALUES ('x', 'approval_failed', 'c', 'boom', 'user')`,
 		"a request": `INSERT INTO events (at, kind, change_id, request, by) VALUES ('x', 'agent_request', 'c', 'please fix', 'user')`,
-		"a count":   `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', 'c', 100001, 'user')`,
+		"a message": `INSERT INTO events (at, kind, change_id, message, by) VALUES ('x', 'user_message', 'c', 'token is xxx', 'user')`,
+		"a long message": `INSERT INTO events (at, kind, change_id, message, by) VALUES ('x', 'user_message', 'c', 'msg_` +
+			strings.Repeat("a", 61) + `', 'user')`,
+		"a count": `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', 'c', 100001, 'user')`,
 		"a long change": `INSERT INTO events (at, kind, change_id, count, by) VALUES ('x', 'thread_handed', '` +
 			strings.Repeat("c", 41) + `', 1, 'user')`,
 		"a long time": `INSERT INTO events (at, kind, change_id, count, by) VALUES ('` + strings.Repeat("2", 41) +

@@ -368,12 +368,15 @@ func (m *Model) save() tea.Cmd {
 		return nil
 	}
 	in.saving = true
-	rv := m.opt.Review
+	rv, lane := m.opt.Review, m.opt.Lane
 	kind, target, thread, comment, memo, say, version, plan := in.kind, in.target, in.thread, in.comment, in.memo, in.say, in.version, in.plan
-	say.Body = body
+	say.Body, say.Lane = body, lane
 	lang := m.lang
 	target.Body = body
 	talk := m.saysNow(kind)
+	if talk {
+		target.Lane = lane
+	}
 	return func() tea.Msg {
 		ctx := m.ctx
 		var err error
@@ -406,7 +409,7 @@ func (m *Model) save() tea.Cmd {
 			status = tConvSaid.In(lang)
 		case inAcceptEdit:
 			if plan {
-				_, err = rv.EditPlan(ctx, me, thread, version, body)
+				_, err = rv.EditPlan(ctx, me, lane, thread, version, body)
 			} else {
 				_, err = rv.EditAccept(ctx, me, thread, body, version)
 			}

@@ -3,6 +3,7 @@ package readmodel
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -240,6 +241,21 @@ func TestEventLineFields(t *testing.T) {
 		if _, ok := queued[k]; ok {
 			t.Errorf("approval_queued has %s: %v", k, queued)
 		}
+	}
+	// The user's message and a plan accepted: the message's id, no count (#263).
+	const msg = "msg_01J0000000000000000000000A"
+	for kind, summary := range map[review.EventKind]string{review.EventUserMessage: "ユーザーが会話に書きました",
+		review.EventPlanAccepted: "対応案が受け入れられました"} {
+		l := keys(EventLineOf(EventIn{Event: review.Event{At: at, Kind: kind, ChangeID: "c_x", Message: msg, By: review.EventByUser},
+			Repo: "acme/api", Change: "feat/x", Number: 42, Lane: "prj-a", Cursor: "e1_"}))
+		want := map[string]any{"v": 1.0, "kind": string(kind), "cursor": "e1_", "at": "2026-12-16T09:00:00Z", "repo": "acme/api",
+			"change": "feat/x", "number": 42.0, "message": msg, "by": "user", "lane": "prj-a", "summary": summary}
+		if !maps.Equal(l, want) {
+			t.Errorf("%s = %v, want %v", kind, l, want)
+		}
+	}
+	if _, ok := sent["message"]; ok {
+		t.Errorf("approval_sent has message")
 	}
 	cur := keys(EventCursorLine("e1_"))
 	if len(cur) != 3 || cur["kind"] != "cursor" {

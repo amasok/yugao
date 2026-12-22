@@ -41,6 +41,54 @@ func laneNow(tx Tx, c *review.Change) error {
 	return nil
 }
 
+// checkUserLane is checkLane of a lane only the user's screen may give (the TUI's): another
+// writer's is refused.
+func checkUserLane(by actor.Actor, lane review.Lane) error {
+	if lane != "" && !by.IsUser() {
+		return actor.ErrUserOnly
+	}
+	return checkLane(lane)
+}
+
+// fillLane puts lane on change id when the change has none: the lane of the TUI the user
+// acted from never changes one an agent put (#242, #263). "" changes nothing.
+func fillLane(tx Tx, id review.ChangeID, lane review.Lane) error {
+	if lane == "" {
+		return nil
+	}
+	c, err := tx.Change(id)
+	if err != nil {
+		return err
+	}
+	if c.Lane != "" {
+		return nil
+	}
+	return tx.SetChangeLane(id, lane)
+}
+
+// userSaid writes that the user said m, and puts lane on m's change when it has none (#263):
+// only for a word of the user's own (say). An agent's word, a request's and a proposal's
+// record write none.
+func userSaid(tx Tx, by actor.Actor, lane review.Lane, now time.Time, m review.Message) error {
+	if !by.IsUser() || m.Kind != review.MessageSay {
+		return nil
+	}
+	if err := fillLane(tx, m.ChangeID, lane); err != nil {
+		return err
+	}
+	return addEvent(tx, by, now, m.ChangeID, review.Event{Kind: review.EventUserMessage, Message: m.ID})
+}
+
+// planAccepted writes that the user by accepted a plan of change id, msgID the record of it
+// in the conversation (whose author is the plan's writer, not by), and puts lane on the
+// change when it has none (#263).
+func planAccepted(tx Tx, by actor.Actor, lane review.Lane, now time.Time, id review.ChangeID, msgID string) error {
+	if err := fillLane(tx, id, lane); err != nil {
+		return err
+	}
+	return addEvent(tx, by, now, id, review.Event{Kind: review.EventPlanAccepted, Message: msgID})
+}
+
 // approvalQueued writes that a confirmation screen of kind a waits on change id, and the
 // call's lane on the change (#221, openspec/changes/archive/2026-12-19-approval-lane design.md 4.2): an agent's
 // lane replaces the change's; the user's is put only when the change has none (an agent's
@@ -52,18 +100,12 @@ func approvalQueued(tx Tx, by actor.Actor, lane review.Lane, now time.Time, id r
 		if !review.ValidLane(string(lane)) {
 			return review.ErrBadLane
 		}
-		put := by.IsAgent()
-		if !put {
-			c, err := tx.Change(id)
-			if err != nil {
-				return err
-			}
-			put = c.Lane == ""
+		put := fillLane
+		if by.IsAgent() {
+			put = Tx.SetChangeLane
 		}
-		if put {
-			if err := tx.SetChangeLane(id, lane); err != nil {
-				return err
-			}
+		if err := put(tx, id, lane); err != nil {
+			return err
 		}
 	}
 	return addEvent(tx, by, now, id, review.Event{Kind: review.EventApprovalQueued, Approval: a})

@@ -114,10 +114,8 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		if err := tx.InsertRequest(req); err != nil {
 			return err
 		}
-		if in.Lane != "" && c.Lane == "" {
-			if err := tx.SetChangeLane(id, in.Lane); err != nil {
-				return err
-			}
+		if err := fillLane(tx, id, in.Lane); err != nil {
+			return err
 		}
 		if worktree != "" {
 			// The head the worktree was made at is the one asked on (the change read again).

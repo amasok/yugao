@@ -23,7 +23,7 @@ func (f *refFix) planOn(t *testing.T, plan string, accept bool) {
 		return
 	}
 	p := f.thread(t, string(f.th.ID)).Plan
-	if _, err := f.review.AcceptPlan(ctx, pubUser, string(f.th.ID), p.Version); err != nil {
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", string(f.th.ID), p.Version); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -53,7 +53,7 @@ func TestPlanFixes(t *testing.T) {
 	if p := f.thread(t, id).Plan; p == nil || len(p.Fixes) != 0 {
 		t.Fatalf("a waiting plan's fixes: %+v", p)
 	}
-	if _, err := f.review.AcceptPlan(ctx, pubUser, id, 1); err != nil {
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); err != nil {
 		t.Fatal(err)
 	}
 	trailer := f.fix("fix: after", id)
@@ -121,7 +121,7 @@ func TestPlanFixesSameTime(t *testing.T) {
 	f.clock.mu.Lock()
 	f.clock.tick = 0
 	f.clock.mu.Unlock()
-	if _, err := f.review.AcceptPlan(context.Background(), pubUser, id, 1); err != nil {
+	if _, err := f.review.AcceptPlan(context.Background(), pubUser, "", id, 1); err != nil {
 		t.Fatal(err)
 	}
 	f.fix("fix: at once", id)

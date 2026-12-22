@@ -81,7 +81,7 @@ func TestOverviewTalkAsTheDashboard(t *testing.T) {
 
 	// Accepting the plan leaves when it was written.
 	before := ov.Threads[0].Plan
-	if _, err := f.s.Review.AcceptPlan(ctx, user, string(th.ID), 1); err != nil {
+	if _, err := f.s.Review.AcceptPlan(ctx, user, "", string(th.ID), 1); err != nil {
 		t.Fatal(err)
 	}
 	ov, _ = both("accepted")

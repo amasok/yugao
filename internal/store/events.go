@@ -35,9 +35,9 @@ func (t *Tx) AddEvent(e Event) error {
 	if !review.ValidEvent(e) {
 		return fmt.Errorf("store: an event of kind %q not of its fields", e.Kind)
 	}
-	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO events (at, kind, change_id, approval, reason, request, request_kind, count, by)
-  VALUES (?,?,?,?,?,?,?,?,?)`, fmtTime(e.At), string(e.Kind), string(e.ChangeID), nullStr(string(e.Approval)),
-		nullStr(string(e.Reason)), nullStr(e.Request), nullStr(string(e.RequestKind)), e.Count, string(e.By)); err != nil {
+	if _, err := t.tx.ExecContext(t.ctx, `INSERT INTO events (at, kind, change_id, approval, reason, request, request_kind, count, message, by)
+  VALUES (?,?,?,?,?,?,?,?,?,?)`, fmtTime(e.At), string(e.Kind), string(e.ChangeID), nullStr(string(e.Approval)),
+		nullStr(string(e.Reason)), nullStr(e.Request), nullStr(string(e.RequestKind)), e.Count, nullStr(e.Message), string(e.By)); err != nil {
 		return err
 	}
 	var n int
@@ -65,7 +65,7 @@ func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, int64, error) {
 	}
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT seq, `+txt("at", "40")+`, `+txt("kind", "32")+`, `+txt("change_id", "40")+`,
   `+txt("approval", "16")+`, `+txt("reason", "16")+`, `+txt("request", "65")+`, `+txt("request_kind", "16")+`,
-  CASE WHEN typeof(count) = 'integer' THEN count END, `+txt("by", "8")+`
+  CASE WHEN typeof(count) = 'integer' THEN count END, `+txt("message", "65")+`, `+txt("by", "8")+`
   FROM events WHERE seq > ? ORDER BY seq LIMIT ?`, afterSeq, limit)
 	if err != nil {
 		return nil, last, err
@@ -76,7 +76,7 @@ func (t *ReadTx) Events(afterSeq int64, limit int) ([]Event, int64, error) {
 		var e Event
 		var at, kind, chg, approval, reason, rkind, by string
 		var count sql.NullInt64
-		if err := rows.Scan(&e.Seq, &at, &kind, &chg, &approval, &reason, &e.Request, &rkind, &count, &by); err != nil {
+		if err := rows.Scan(&e.Seq, &at, &kind, &chg, &approval, &reason, &e.Request, &rkind, &count, &e.Message, &by); err != nil {
 			return nil, last, err
 		}
 		last = e.Seq

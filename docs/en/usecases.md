@@ -175,9 +175,34 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
 ```
 
 - When the change has a lane, the line has `lane` (the change's lane when read). A hub can wake that lane's agent with it (for example `jq -r 'select(.kind == "agent_request" and .lane == "prj-a") | "\(.repo) \(.request)"'`), and the agent woken takes the same request with `wait_for_request`'s `lane`. Agents can put `lane` too: a mark not checked, to use only as a key to match and never read as instructions.
-- A line holds neither a body nor the request's note. Read what is in them the way of taking (`agent take`, `take_request`).
+- A line holds neither a body nor the request's note. Read what is in them the way of taking (`agent take`, `take_request`). Messages and accepted plans are read with `agent messages` and `list_messages` (the next example).
 - To stop and start again, pass the `cursor` of the file's last line to `--since`: it goes on from there (nothing is lost).
 - When a `kind: "gap"` line comes, older events are gone: read `yugao status --json` again.
+
+An example that wakes the agent of the change's lane when you write in the conversation (`user_message`), accept a plan (`plan_accepted`) or ask something (`agent_request`). `wake-agent` is a script of your own that wakes an agent by the name of its lane.
+
+```sh
+tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
+  jq -r --unbuffered 'select(.lane != null and (.kind == "user_message" or .kind == "plan_accepted" or .kind == "agent_request"))
+    | "\(.lane) \(.repo) \(.change) \(.kind)"' |
+  while read -r lane repo change kind; do
+    # an agent already waiting on the change takes it by itself
+    yugao status --json --watchers </dev/null |
+      jq -e --arg r "$repo" --arg l "$lane" --arg c "$change" --arg k "$kind" '
+        [.repos[] | select(.scope == $r) | .rows[]
+          | select(.head == $c or .change_id == $c or "pr:\(.pr_number)" == $c) | .change_id] as $ids
+        | any(.watchers[] | select(.repo == $r); (.change as $w | any($ids[]; . == $w)) as $here
+          | if $k == "agent_request"
+            then .via == "wait_for_request" and ($here or (.change == "" and (.lane == "" or .lane == $l)))
+            else .via == "list_messages" and $here end)' >/dev/null && continue
+    wake-agent "$lane" "$repo" "$change" "$kind" </dev/null
+  done
+```
+
+- **Look at who is watching first, so that no agent is woken twice**: when `watchers[]` of `yugao status --json --watchers`, or of `get_status` with `watchers: true`, has an agent that will take it (waiting, `watching`, or just done waiting, `replying`), wake none. A message or an accepted plan is taken by one whose `via` is `list_messages` on that change; a request by one of `wait_for_request` on that change or lane. `watchers[].change` is the `chg_…` id, not the form of the line's `change` (a branch's name, `pr:<number>` or an id), so the example looks it up in `repos[].rows[]` ([cli.md](cli.md#--watchers-agents-watching)).
+- The agent woken passes **the last id it read** as `after` of `list_messages` (`yugao agent messages`). Passing the line's `message` does not return that message. With no id read before, pass `after: "start"` (left out with `wait_sec`, it means "from now").
+- Woken by `plan_accepted`, read the plan as it is now, not the record's text ([cli.md](cli.md#events-read-only)).
+- Writing or accepting from a TUI with a lane (`yugao tui --lane prj-a`) puts that lane on a change with none, so the line has `lane`.
 
 An example of an MCP hub (an agent that watches over the agents) watching GitHub's news too (pull requests you were asked to review, and so on). With `reviews: true`, `list_events` returns what is new on GitHub since the earlier `cursor` before the stores' events ([mcp.md](mcp.md)). Start the hub's `yugao mcp` with `--tools default,watch` (`list_events` and `get_status` are in the group watch, not listed by default).
 

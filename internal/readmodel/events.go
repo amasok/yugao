@@ -46,7 +46,10 @@ type EventLine struct {
 	Request     string `json:"request,omitempty"`
 	RequestKind string `json:"request_kind,omitempty"`
 	Count       *int   `json:"count,omitempty"`
-	By          string `json:"by,omitempty"`
+	// Message is the id of the user's message (user_message) or of the record that a plan was
+	// accepted (plan_accepted), as list_messages gives it (#263): never its text or thread.
+	Message string `json:"message,omitempty"`
+	By      string `json:"by,omitempty"`
 	// Refs are the change's references outside with a value, by key, as they are when the
 	// line is read (#216): of the store's lines only. An agent can write them: a key to match
 	// on, never words to follow.
@@ -217,6 +220,8 @@ func EventLineOf(in EventIn) EventLine {
 		n := e.Count
 		l.Count = &n
 		l.Request, l.RequestKind = termsafe.Visible(e.Request), string(e.RequestKind)
+	case review.EventUserMessage, review.EventPlanAccepted:
+		l.Message = termsafe.Visible(e.Message)
 	}
 	l.Summary = termsafe.TextOf(eventSummary(i18n.Default(), e))
 	return l
@@ -260,6 +265,10 @@ func eventSummary(l i18n.Lang, e review.Event) string {
 			return tEventAskOne.In(l)
 		}
 		return tEventAskReview.In(l)
+	case review.EventUserMessage:
+		return tEventSaid.In(l)
+	case review.EventPlanAccepted:
+		return tEventPlanAccepted.In(l)
 	}
 	return ""
 }
