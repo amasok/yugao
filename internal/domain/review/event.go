@@ -26,6 +26,9 @@ const (
 	// it is or edited (#263).
 	EventUserMessage  EventKind = "user_message"
 	EventPlanAccepted EventKind = "plan_accepted"
+	// The change's pull request was merged and the change closed (#258): once a change. Its
+	// approval is merge_pr when yugao merged it, none when it was merged elsewhere.
+	EventMerged EventKind = "merged"
 )
 
 // EventApproval is the kind of the approval an event is of, as approval list names it.
@@ -118,6 +121,9 @@ func ValidEvent(e Event) bool {
 		return approval && (e.Reason == EventFailed || e.Reason == EventHeld) && e.Request == "" && e.RequestKind == "" && e.Count == 0
 	case EventAgentRequest:
 		return e.Approval == "" && e.Reason == "" && request
+	case EventMerged:
+		return (e.Approval == "" || e.Approval == EventMergePR) && e.Reason == "" && e.Request == "" && e.RequestKind == "" &&
+			e.Count == 0 && e.By == EventByUser
 	}
 	return false
 }

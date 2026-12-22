@@ -4,6 +4,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"reflect"
 	"strings"
 	"time"
 
@@ -39,13 +40,21 @@ type MergePayload struct {
 	BaseBranch string `json:"base_branch"` // the base branch
 	BaseRepo   string `json:"base_repo"`   // the base's repository, owner/name
 	Method     string `json:"method"`      // MERGE, SQUASH or REBASE
+	// Cleanup is what is removed on this computer once it is merged (nil: nothing).
+	Cleanup *MergeCleanup `json:"cleanup,omitempty"`
 }
 
 // MergeDigest is the fingerprint of a merge: the SHA-256 of what the approval may not
-// change, in a fixed order (6.2; a merge has nothing of its own besides).
+// change, in a fixed order (6.2; a merge has nothing of its own besides). The cleanup is in
+// it only when there is one: an approval without it, every one before #258 among them,
+// keeps the fingerprint it had.
 func MergeDigest(p MergePayload, viewerID string) string {
-	b, err := json.Marshal([]any{"merge_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID,
-		p.Branch, p.HeadOID, p.BaseBranch, strings.ToLower(p.BaseRepo), p.Method, viewerID})
+	of := []any{"merge_pr", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID,
+		p.Branch, p.HeadOID, p.BaseBranch, strings.ToLower(p.BaseRepo), p.Method, viewerID}
+	if p.Cleanup != nil {
+		of = append(of, p.Cleanup)
+	}
+	b, err := json.Marshal(of)
 	if err != nil {
 		panic("outbox: " + err.Error())
 	}
@@ -71,6 +80,9 @@ func MergeChangesIn(l i18n.Lang, a, b MergePayload) []string {
 	if a.Method != b.Method {
 		out = append(out, tChMergeMethod.In(l))
 	}
+	if !reflect.DeepEqual(a.Cleanup, b.Cleanup) {
+		out = append(out, tChCleanup.In(l))
+	}
 	return out
 }
 
@@ -88,6 +100,9 @@ type MergeApproval struct {
 // ErrBadMethod is a merge method GitHub does not take.
 var ErrBadMethod = i18n.Errorf(tBadMethod)
 
+// ErrBadCleanup is a cleanup not of its form (MergeCleanup.Valid).
+var ErrBadCleanup = i18n.Errorf(tBadCleanup)
+
 // NewMergeApproval is the operation of an approval to merge, pending. Only the user
 // approves (ADR 0101).
 func NewMergeApproval(a MergeApproval) ([]Op, error) {
@@ -96,6 +111,9 @@ func NewMergeApproval(a MergeApproval) ([]Op, error) {
 	}
 	if !ValidMethod(a.Merge.Method) {
 		return nil, ErrBadMethod
+	}
+	if !a.Merge.Cleanup.Valid(a.Merge.Branch) {
+		return nil, ErrBadCleanup
 	}
 	p := a.Merge
 	o := Op{ID: a.ID, ChangeID: a.ChangeID, ApprovalID: a.ApprovalID, ApprovalKind: ApprovalMerge, Seq: 1, Kind: KindMerge,

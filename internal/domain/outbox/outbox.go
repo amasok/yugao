@@ -37,6 +37,9 @@ const (
 	KindResolve Kind = "resolve_thread"  // resolveReviewThread
 	KindRequest Kind = "request_reviews" // requestReviews (union)
 	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
+	// KindDeleteBranch removes GitHub's branch after the merge (openspec/changes/pr-followup
+	// design-merge.md 4 章). Nothing sends it yet (stage 5): the sender's table does not have it.
+	KindDeleteBranch Kind = "delete_branch"
 	// The kinds that stack an approval to respond on the viewer's pending review
 	// (openspec/changes/archive/2026-12-06-review-others design-pending.md 2・3 章).
 	KindPendingReview Kind = "pending_review" // find the viewer's pending review, or addPullRequestReview without an event
@@ -65,7 +68,7 @@ func KindOf(a ApprovalKind, k Kind) bool {
 		return k == KindPush || k == KindReply || k == KindComment || k == KindResolve || k == KindRequest ||
 			k == KindPendingReview || k == KindReviewBody
 	case ApprovalMerge:
-		return k == KindMerge
+		return k == KindMerge || k == KindDeleteBranch
 	case ApprovalReview:
 		// openspec/changes/archive/2026-12-06-review-others design.md 3.1, design-review.md 3.1・4.3.
 		return k == KindReply || k == KindResolve || k == KindSubmitReview || k == KindPendingReview ||
