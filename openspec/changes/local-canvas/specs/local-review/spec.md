@@ -2,7 +2,7 @@
 
 ### Requirement: agent に頼みごとをする
 yugao は、人が自分の PR では返信案 (`reply`) と指摘を直す (`fix`)、PR の前の自分の変更では `fix` とレビュー (`review`)、他人の PR では `review`、どの変更でも `ask` を、対象のスレッドと 2 KiB までの一言を添えて頼めるようにし、`agent_requests` に積む (MUST)。頼めるのは書き手 `user:*` だけで、1 つの変更に開いた頼みごと (`queued`・`taken`) は 3 つまで。対象は agent に渡したことにする。agent は受け取り (`taken`)、終えたこと (`done`・`failed`・`withdrawn`) と 4 KiB までの申告を書け、理由を添えて `queued` に戻せるが、頼みごとを作れない。結果の文と戻した理由は申告として出す。
-根拠: design-agent.md 3・4 章、#242・#243 (agent-watch の design-wait.md・design-ask.md)、#262 (local-canvas の design-ask.md)
+根拠: design-agent.md 3・4 章、#242・#243 (agent-watch)、#262 (local-canvas)
 
 #### Scenario: 返信案を頼んで受け取る
 - **WHEN** 人が自分の PR で `@r` を選び、未返信のスレッド 2 つと一言を添えて頼み、MCP の agent が `take_request` のあとに `draft_reply` を 2 つ置いて `finish_request` を呼ぶ
