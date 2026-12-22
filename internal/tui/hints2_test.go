@@ -117,7 +117,7 @@ func hintCases2() []hintCase {
 		// 2.9
 		{"ask, one's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, published(nil)), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
 		{"ask, another's PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, func(m *Model) { theirs(m); m.ov.PRNumber = 9 }), []string{"tab", "v/a", "space", "ctrl+s", "esc"}, nil},
-		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "a", "ctrl+s", "esc"}, nil},
+		{"ask, before the PR", push(func() view { return &askView{change: "chg_x", ta: newTextarea()} }, nil), []string{"tab", "r/f/a", "space", "ctrl+s", "esc"}, nil},
 	}
 }
 
