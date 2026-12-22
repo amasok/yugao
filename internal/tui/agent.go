@@ -478,6 +478,9 @@ func (t *agentTab) key(m *Model, s string) tea.Cmd {
 			}
 			return m.actOnProposal(s, *p)
 		case e.th != nil:
+			if q, ok := m.threadProposal(*e.th); ok && q.Proposal == "waiting" {
+				break // not among the row's: of no request the list is narrowed to (reqFilter)
+			}
 			cmd, _ := m.threadKey(*e.th, s)
 			return cmd
 		}

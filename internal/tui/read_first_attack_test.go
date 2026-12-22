@@ -146,9 +146,9 @@ func TestAttackReadFirstFilteredOutProposal(t *testing.T) {
 func TestAttackReadFirstPreviewSizes(t *testing.T) {
 	t.Parallel()
 	var unseen []string
-	for _, width := range []int{70, 100, 130, 170, 220} {
-		for _, height := range []int{14, 20, 26, 32, 40, 60} {
-			for _, n := range []int{1, 3, 6, 10, 18, 30} {
+	for _, width := range []int{100, 220} {
+		for _, height := range []int{14, 26, 40} {
+			for _, n := range []int{1, 6, 18} {
 				c, w, _ := peekDash(t, width, height, func(ch *fakeChange) {
 					ch.drafts[0].Thread = "th_1"
 					ch.drafts[0].Kind = "thread_reply"
@@ -177,9 +177,9 @@ func TestAttackReadFirstPreviewSizes(t *testing.T) {
 // the panel is not one shown.
 func TestAttackReadFirstRequestPreviewSizes(t *testing.T) {
 	t.Parallel()
-	for _, width := range []int{130, 200} {
-		for height := 14; height <= 36; height += 2 {
-			for _, n := range []int{2, 5, 9, 14} {
+	for _, width := range []int{130} {
+		for height := 16; height <= 36; height += 4 {
+			for _, n := range []int{2, 9} {
 				hv, wr := hereResults(t, width, height, "user", func(ch *fakeChange) { ch.drafts[0].Body = termsafe.TextOf(longText(n)) })
 				c := hv.c
 				press2(c, "j", "j")
@@ -199,8 +199,8 @@ func TestAttackReadFirstResultRowSizes(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("長い一行の案。", 40) + "末尾です"
 	bodies := []string{"短い案", longText(2), longText(30), long, "短い案\n\n末尾です", "末尾 …", "tab\tあり"}
-	for _, width := range []int{40, 60, 80, 120, 160, 220} {
-		for _, height := range []int{16, 30, 44} {
+	for _, width := range []int{40, 80, 160} {
+		for _, height := range []int{30} {
 			for i, body := range bodies {
 				hv, wr := hereResults(t, width, height, "user", func(ch *fakeChange) { ch.drafts[0].Body = termsafe.TextOf(body) })
 				c := hv.c

@@ -209,10 +209,19 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 		tone = toneYou
 	}
 	body := p.Body
+	// What the drawing leaves out is told, as on a reply (m shows it raw). Such a frame is not
+	// kept: a comment of the same text has the same key, and no warning.
+	hid := review.HiddenParts(body.String())
 	return flowItem{id: "plan", keep: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
 		notes: m.planNotes(th),
-		block: commentBlock{head: head, tone: tone, src: body, keep: true,
-			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
+		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0,
+			body: func(indent string, width int) []string {
+				lines := mdLines(m, body, indent, width, m.raw)
+				if len(hid) > 0 {
+					lines = append([]string{stWarn.Render(cut(indent+hiddenPartsWarn(l, hid), width))}, lines...)
+				}
+				return lines
+			}}}
 }
 
 // planNotes are the lines under th's accepted plan (design-thread.md 4.3): the fix commits

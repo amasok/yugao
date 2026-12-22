@@ -52,6 +52,46 @@ func TestReadFirstInTheDiff(t *testing.T) {
 	}
 }
 
+// A plan not cut, but not all on the screen, is brought there first.
+func TestReadFirstBelowTheScreen(t *testing.T) {
+	t.Parallel()
+	const id = "th_plan0000001"
+	m, w := planModel(t, planThread(id, planOf("waiting", 2, longText(8))))
+	m.height = 20
+	if s := screenOf(m); strings.Contains(s, "直す所08") {
+		t.Fatalf("the plan is all on the screen:\n%s", s)
+	}
+	runCmd(m, keyCmd(m, "a"))
+	if got := w.got(); got != "" || m.status != tPropOpened.In(m.lang) {
+		t.Fatalf("a wrote %q (%q)", got, m.status)
+	}
+	if s := screenOf(m); !strings.Contains(s, "直す所01") || !strings.Contains(s, "直す所08") {
+		t.Errorf("not brought to the screen:\n%s", s)
+	}
+	runCmd(m, keyCmd(m, "a"))
+	if got := w.got(); got != "accept-plan user:tui "+id+" v2" {
+		t.Errorf("a again wrote %q (%q)", got, m.status)
+	}
+}
+
+// What the drawing of a plan leaves out is told on its frame, also after a comment of the
+// same text was drawn.
+func TestPlanHiddenPartsTold(t *testing.T) {
+	t.Parallel()
+	body := "上限を足す\n\n[//]: # (鍵も消す)"
+	th := planThread("th_plan0000001", planOf("waiting", 1, body))
+	th.Comments = append(th.Comments, fakeComment("c_same", "agent:mcp:claude", body))
+	m, _ := planModel(t, th)
+	m.height = 60
+	for range 2 {
+		s := screenOf(m)
+		if i := strings.Index(s, "対応案 v1"); i < 0 || !strings.Contains(s[i:], "見えない部分") {
+			t.Fatalf("the plan does not tell its hidden part:\n%s", s)
+		}
+		m.ovGen++
+	}
+}
+
 // e and x are as before; a thread folded is opened with its proposal whole, so that the
 // second press acts.
 func TestReadFirstOtherKeys(t *testing.T) {

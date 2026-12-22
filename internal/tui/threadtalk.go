@@ -10,7 +10,6 @@ package tui
 
 import (
 	"context"
-	"slices"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -247,22 +246,44 @@ func (m *Model) propOpened(th readmodel.Thread, block string) bool {
 	return false
 }
 
-// readFirst is a on proposal p of th in the diff: cut there, it is only opened whole, the
-// cursor on its heading, and true is returned: a never accepts a text not shown.
+// readFirst is a on proposal p of th in the diff: cut there, or not all of it on the
+// screen, and not opened yet, it is only opened whole, the cursor on its heading, and true is
+// returned: a never accepts a text not shown.
 func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
 	d := m.dview
+	if p.Proposal != "waiting" || m.propOpen[propKey(p)] {
+		return false
+	}
 	block := propBlock(p)
-	if p.Proposal != "waiting" || !slices.ContainsFunc(d.rows, func(r row) bool {
-		return r.kind == rowCard && r.thread == th.ID && r.block == block && r.cut
-	}) {
+	// span is the proposal's rows: from its first to before end (from -1: none).
+	span := func() (from, end int, short bool) {
+		from = -1
+		for i, r := range d.rows {
+			if r.kind == rowCard && r.thread == th.ID && r.block == block {
+				if from < 0 {
+					from = i
+				}
+				end, short = i+1, short || r.cut
+			}
+		}
+		return from, end, short
+	}
+	room := d.shownRows(m)
+	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
+	switch from, end, short := span(); {
+	case from < 0:
+		// In the conversation read, not in the thread's yet: nowhere to read it here.
+		m.setStatus(tConvNotShown.In(m.lang))
+		return true
+	case from >= off && end <= off+room && !short:
 		return false
 	}
 	m.openProp(p)
 	d.foldGen++
 	d.anchor = -1
 	d.build(m)
-	if i := d.find(rowID{kind: rowCard, thread: th.ID, block: block}); i >= 0 {
-		d.cursor = i
+	if from, end, _ := span(); from >= 0 {
+		d.cursor, d.off = from, scrollSpan(off, from, end, room, len(d.rows))
 	}
 	m.setStatus(tPropOpened.In(m.lang))
 	return true
