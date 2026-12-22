@@ -286,7 +286,7 @@ var (
 )
 
 // ValidateReplyBody checks a reply's body: 1 to 65,000 bytes of valid UTF-8, not only
-// white space.
+// white space and characters not seen (blankText).
 func ValidateReplyBody(s string) error {
 	if len(s) > MaxReplyBytes {
 		return ErrReplyTooLong
@@ -294,7 +294,7 @@ func ValidateReplyBody(s string) error {
 	if !utf8.ValidString(s) {
 		return ErrNotUTF8
 	}
-	if strings.TrimSpace(s) == "" {
+	if blankText(s) {
 		return ErrBodyEmpty
 	}
 	return nil

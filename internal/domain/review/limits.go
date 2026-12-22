@@ -30,6 +30,16 @@ var (
 	ErrTooManyComments = i18n.Errorf(tTooManyComments)
 )
 
+// blankText reports whether nothing of s is seen: only white space, controls and invisible
+// characters (format characters, variation selectors, fillers; the joiners too, which join
+// nothing here). The screens and the store drop them, so that such a text reads as empty.
+func blankText(s string) bool {
+	return !strings.ContainsFunc(s, func(r rune) bool {
+		return !unicode.IsSpace(r) && !unicode.IsControl(r) &&
+			!unicode.In(r, unicode.Cf, unicode.Variation_Selector, unicode.Other_Default_Ignorable_Code_Point)
+	})
+}
+
 // ValidateCommentBody checks a comment's body: 1 to 65,536 bytes of valid UTF-8, not only
 // white space.
 func ValidateCommentBody(s string) error {
