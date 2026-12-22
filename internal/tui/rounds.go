@@ -110,9 +110,9 @@ func (m *Model) mergeLines(w int) []string {
 	return out
 }
 
-// approvers are the reviewers whose latest review approves one's own pull request, when it
-// counts as approved: GitHub says so or, where no review is required (GitHub then says
-// nothing), nobody asks for changes.
+// approvers are the repository's people (anyone can approve a public one's) whose latest
+// review approves one's own pull request, when it counts as approved: GitHub says so or,
+// where no review is required (GitHub then says nothing), nobody asks for changes.
 func (m *Model) approvers() []readmodel.PRReviewer {
 	ov := m.ov
 	if ov.PR == nil || isTheirs(ov.BoardItem) || ov.PR.ReviewDecision != "" && ov.PR.ReviewDecision != "APPROVED" {
@@ -121,7 +121,7 @@ func (m *Model) approvers() []readmodel.PRReviewer {
 	var out []readmodel.PRReviewer
 	for _, r := range ov.PR.Reviewers {
 		switch {
-		case r.State == "APPROVED":
+		case r.State == "APPROVED" && r.Insider:
 			out = append(out, r)
 		case r.State == "CHANGES_REQUESTED" && ov.PR.ReviewDecision == "":
 			return nil
@@ -249,9 +249,15 @@ func roundWords(l i18n.Lang, r readmodel.Round) string {
 	return strings.Join(steps, own(" → "))
 }
 
-// withdrawn reports whether a reviewer's request for changes was dismissed on GitHub.
-func withdrawn(pr *readmodel.PRState) bool {
-	return slices.ContainsFunc(pr.Reviewers, func(r readmodel.PRReviewer) bool { return r.Withdrawn })
+// withdrawnLines are whose requests for changes were dismissed on GitHub, under the state.
+func withdrawnLines(l i18n.Lang, pr *readmodel.PRState, w int) []string {
+	var out []string
+	for _, r := range pr.Reviewers {
+		if r.Withdrawn {
+			out = append(out, cut(strings.Repeat(" ", 12)+tGhWithdrawn.F(l, oneLine(r.Login)), w))
+		}
+	}
+	return out
 }
 
 // sinceSent reports whether the diff screen shows what changed since the last sending (and

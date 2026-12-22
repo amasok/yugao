@@ -243,14 +243,14 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, terms
 }
 
 // sinceSent is where "since the last sending" starts on one's own pull request
-// (openspec/changes/pr-followup design-respond.md 7 章): the head GitHub got by it
-// (sentHead), or the merge-base, with a note, when that is not in the head's history.
+// (openspec/changes/pr-followup design-respond.md 7 章): the head last sent to
+// GitHub (sentHead), or the merge-base, with a note, when that is not in the head's history.
 func (q *Query) sinceSent(ctx context.Context, c review.Change) (string, termsafe.Text, error) {
 	sent := ""
-	if !c.IsTheirs() {
+	if !c.IsTheirs() && c.PRNumber != 0 {
 		if err := q.store.View(ctx, func(tx ReadTx) error {
 			ops, err := tx.OpsOfChange(c.ID)
-			sent = sentHead(sendingsOf(ops))
+			sent = sentHead(ops)
 			return err
 		}); err != nil {
 			return "", "", err

@@ -56,49 +56,70 @@ func sendingsOf(ops []outbox.Op) []sending {
 	return all
 }
 
-// pushed is the commit s pushed, and what GitHub's head was before it ("" when s opened the
-// pull request). ok is false when it pushed nothing.
-func (s sending) pushed() (from, to string, ok bool) {
-	for _, o := range s.ops {
-		switch {
-		case o.Kind != outbox.KindPush:
-		case o.Respond != nil:
-			return o.Respond.GitHubOID, o.Respond.HeadOID, true
-		case o.Push != nil:
-			return "", o.Push.OID, true
-		}
-	}
-	return "", "", false
+// headSent is GitHub's head once an operation was done, and what it was before it (the same
+// when the operation opened the pull request).
+type headSent struct {
+	at          time.Time
+	before, oid string
 }
 
-// sentHead is the head GitHub got by the last of sends or, when that pushed nothing, by the
-// newest before it that did ("" for none). With none that pushed (the branch was pushed by
-// hand), it is GitHub's head as the last sending was approved on.
-func sentHead(sends []sending) string {
-	for _, s := range slices.Backward(sends) {
-		if _, to, ok := s.pushed(); ok && review.ValidOID(to) {
-			return to
+// headsSent are the heads GitHub had by what was done of the approvals that opened the pull
+// request or answered on it, the earliest first. An operation counts by itself: a push done
+// reached GitHub though the rest of its approval was discarded, and an answer that pushed
+// nothing (the branch was pushed by hand) went on GitHub's head as approved.
+func headsSent(ops []outbox.Op) []headSent {
+	var out []headSent
+	for _, o := range ops {
+		if o.State != outbox.Done {
+			continue
+		}
+		h := headSent{at: o.UpdatedAt}
+		switch p := o.Respond; {
+		case o.ApprovalKind == outbox.ApprovalRespond && p != nil:
+			h.before, h.oid = p.GitHubOID, p.GitHubOID
+			if p.Push {
+				h.oid = p.HeadOID
+			}
+		case o.ApprovalKind != outbox.ApprovalPublish && o.ApprovalKind != "":
+		case o.Push != nil:
+			h.before, h.oid = o.Push.OID, o.Push.OID
+		case o.Create != nil:
+			h.before, h.oid = o.Create.HeadOID, o.Create.HeadOID
+		}
+		if review.ValidOID(h.oid) {
+			out = append(out, h)
 		}
 	}
-	for _, s := range slices.Backward(sends) {
-		for _, o := range s.ops {
-			oid := ""
-			switch {
-			case o.Respond != nil:
-				oid = o.Respond.GitHubOID
-			case o.Create != nil:
-				oid = o.Create.HeadOID
-			}
-			if review.ValidOID(oid) {
-				return oid
-			}
+	slices.SortStableFunc(out, func(a, b headSent) int { return a.at.Compare(b.at) })
+	return out
+}
+
+// headAt is GitHub's head at t by heads: before all of them, what the first came on ("" for
+// no heads).
+func headAt(heads []headSent, t time.Time) string {
+	oid := ""
+	if len(heads) > 0 {
+		oid = heads[0].before
+	}
+	for _, h := range heads {
+		if !h.at.After(t) {
+			oid = h.oid
 		}
 	}
-	return ""
+	return oid
+}
+
+// sentHead is the head last sent to GitHub by ops ("" for none).
+func sentHead(ops []outbox.Op) string {
+	heads := headsSent(ops)
+	if len(heads) == 0 {
+		return ""
+	}
+	return heads[len(heads)-1].oid
 }
 
 // round is one round as the store has it: its fix commits are those of from..to that are
-// linked (none when to is "").
+// linked, GitHub's heads by the sending before and by this one (none when to is "").
 type round struct {
 	readmodel.Round
 	from, to string
@@ -107,6 +128,7 @@ type round struct {
 // roundsIn is what planRounds reads of a change.
 type roundsIn struct {
 	sends    []sending
+	heads    []headSent
 	threads  []review.Thread
 	comments map[review.ThreadID][]review.Comment
 	messages []review.Message
@@ -153,7 +175,7 @@ func planRounds(in roundsIn) []round {
 			}
 			r.Pending = r.Pending || outbox.Stacked(o)
 		}
-		if from, to, ok := s.pushed(); ok {
+		if from, to := headAt(in.heads, start), headAt(in.heads, s.at); from != to {
 			r.from, r.to = from, to
 		}
 		out = append(out, r)
@@ -176,8 +198,9 @@ func cameAt(c review.Comment) time.Time {
 }
 
 // readRounds reads the rounds of v's change (none on another person's pull request) that
-// sends ended.
-func readRounds(tx ReadTx, v *changeView, sends []sending) ([]round, error) {
+// the sendings of ops ended.
+func readRounds(tx ReadTx, v *changeView, ops []outbox.Op) ([]round, error) {
+	sends := sendingsOf(ops)
 	if v.change.IsTheirs() || !slices.ContainsFunc(sends, func(s sending) bool { return !s.publish }) {
 		return nil, nil
 	}
@@ -185,7 +208,7 @@ func readRounds(tx ReadTx, v *changeView, sends []sending) ([]round, error) {
 	if err != nil {
 		return nil, err
 	}
-	return planRounds(roundsIn{sends: sends, threads: v.threads, comments: v.comments, messages: msgs, viewer: v.viewer}), nil
+	return planRounds(roundsIn{sends: sends, heads: headsSent(ops), threads: v.threads, comments: v.comments, messages: msgs, viewer: v.viewer}), nil
 }
 
 // withRoundFixes gives rs their fix commits, read from git outside any transaction: the
@@ -217,13 +240,14 @@ func (q *Query) withRoundFixes(ctx context.Context, rs []round, links map[review
 }
 
 // pushedCommits are the commits from..to, the oldest first (none when git does not read
-// them). What two full object ids have between them does not change, so it is kept.
+// them). What two full object ids have between them does not change, so it is kept; so is
+// that git does not read them (gone with a rewritten history), not to ask it each time.
 func (q *Query) pushedCommits(ctx context.Context, from, to string) []string {
 	if oids, ok := q.pushes.get(from, to); ok {
 		return oids
 	}
 	cs, err := q.git.Commits(ctx, from, to)
-	if err != nil {
+	if err != nil && ctx.Err() != nil {
 		return nil
 	}
 	oids := make([]string, len(cs))
@@ -256,7 +280,7 @@ func (q *Query) Rounds(ctx context.Context, changeRef string) ([]readmodel.Round
 		if err != nil {
 			return err
 		}
-		rs, err = readRounds(tx, v, sendingsOf(ops))
+		rs, err = readRounds(tx, v, ops)
 		return err
 	}); err != nil {
 		return nil, err

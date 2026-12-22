@@ -158,9 +158,9 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		if len(sends) > 0 {
 			last := sends[len(sends)-1]
 			out.LastSent = &readmodel.Sending{Ops: readmodel.FromOps(last.ops), At: last.at}
-			out.SentOID = sentHead(sends)
 		}
-		rounds, err := readRounds(tx, v, sends)
+		out.SentOID = sentHead(s.all)
+		rounds, err := readRounds(tx, v, s.all)
 		if err != nil {
 			return err
 		}

@@ -61,7 +61,7 @@ func TestAttackRoundsFromRewrittenRows(t *testing.T) {
 	f, _, _ := fixed(t)
 	f.approveRespond(t, false)
 	f.send(t)
-	f.exec(t, `UPDATE outbox SET payload = replace(payload, '"head_oid":"', '"head_oid":"--upload-pack=x') WHERE kind = 'push_branch'`)
+	f.exec(t, `UPDATE outbox SET payload = replace(payload, '"head_oid":"', '"head_oid":"--upload-pack=x')`)
 	ov := f.overview(t)
 	if strings.Contains(ov.SentOID, "--") {
 		t.Errorf("the head sent = %q", ov.SentOID)

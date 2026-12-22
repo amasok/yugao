@@ -70,7 +70,7 @@ var (
 	// design-respond.md 4・6 章).
 	tCIPassedN       = i18n.New(" %d", " %d")
 	tCIPassedToo     = i18n.New(" ・ 成功 %d", " · passed %d")
-	tGhWithdrawn     = i18n.New(" ・ 変更の依頼は取り下げられた", " · the request for changes was dismissed")
+	tGhWithdrawn     = i18n.New("%s の変更の依頼は取り下げられた", "%s's request for changes was dismissed")
 	tGhResolvedBy    = i18n.New("%s が解決", "resolved by %s")
 	tGhSent          = i18n.New("   送った   ", "   sent     ")
 	tGhMerge         = i18n.New("   merge    ", "   merge    ")

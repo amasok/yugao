@@ -697,10 +697,8 @@ func (m *Model) ghLines(w int) []string {
 				state += tGhRequested.F(l, oneLine(r.Login))
 			}
 		}
-		if withdrawn(pr) {
-			state += tGhWithdrawn.In(l)
-		}
-		body = append(body, cut(state, w), cut("   CI     "+ciWords(l, pr.Checks), w))
+		body = append(append(body, cut(state, w)), withdrawnLines(l, pr, w)...)
+		body = append(body, cut("   CI       "+ciWords(l, pr.Checks), w))
 		if hl, todo := m.headWords(); hl != "" {
 			body = append(body, cut("   head     "+hl, w))
 			if todo != "" {

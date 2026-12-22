@@ -123,14 +123,90 @@ func TestPlanRounds(t *testing.T) {
 			t.Errorf("%s: %q, want %q", tc.name, got, tc.want)
 		}
 	}
-	if got := sentHead([]sending{pub, one, two}); got != strings.Repeat("b", 40) {
-		t.Errorf("the head sent = %q", got) // two pushed nothing: one's
+}
+
+// The head sent is by the operations done, each by itself: a push of an approval discarded
+// after it did reach GitHub, and an answer that pushed nothing went on GitHub's head.
+func TestSentHead(t *testing.T) {
+	t.Parallel()
+	oid := func(c string) string { return strings.Repeat(c, 40) }
+	pub := op("p", outbox.ApprovalPublish, outbox.KindPush, outbox.Done, 1)
+	pub.Push = &outbox.PushPayload{OID: oid("a")}
+	asked := op("p", outbox.ApprovalPublish, outbox.KindRequest, outbox.Discarded, 2)
+	answer := func(id string, kind outbox.Kind, st outbox.State, min int, github, head string) outbox.Op {
+		o := op(id, outbox.ApprovalRespond, kind, st, min)
+		o.Respond = &outbox.RespondPayload{GitHubOID: oid(github), HeadOID: oid(head), Push: github != head}
+		return o
 	}
-	if got := sentHead([]sending{pub}); got != strings.Repeat("a", 40) {
-		t.Errorf("published only: %q", got)
+	pushed := answer("r", outbox.KindPush, outbox.Done, 5, "a", "b")
+	lost := answer("r", outbox.KindReply, outbox.Discarded, 6, "a", "b")
+	again := answer("s", outbox.KindReply, outbox.Done, 9, "b", "b")
+	byHand := answer("h", outbox.KindReply, outbox.Done, 9, "c", "c")
+	refused := answer("r", outbox.KindPush, outbox.Failed, 5, "a", "b")
+	merged := op("m", outbox.ApprovalMerge, outbox.KindMerge, outbox.Done, 20)
+	for _, tc := range []struct {
+		name       string
+		ops        []outbox.Op
+		sent, from string // from: before minute 4
+	}{
+		{"none", nil, "", ""},
+		{"published", []outbox.Op{pub, merged}, oid("a"), oid("a")},
+		{"published, the request discarded", []outbox.Op{pub, asked}, oid("a"), oid("a")},
+		{"pushed, the rest discarded", []outbox.Op{pub, pushed, lost}, oid("b"), oid("a")},
+		{"approved again", []outbox.Op{pub, pushed, lost, again}, oid("b"), oid("a")},
+		{"no row of the publish", []outbox.Op{pushed, lost, again}, oid("b"), oid("a")},
+		{"the push failed", []outbox.Op{pub, refused}, oid("a"), oid("a")},
+		{"pushed by hand", []outbox.Op{pub, byHand}, oid("c"), oid("a")},
+	} {
+		if got := sentHead(tc.ops); got != tc.sent {
+			t.Errorf("%s: sent %.7s, want %.7s", tc.name, got, tc.sent)
+		}
+		if got := headAt(headsSent(tc.ops), minuteAt(4)); got != tc.from {
+			t.Errorf("%s: before, %.7s, want %.7s", tc.name, got, tc.from)
+		}
 	}
-	if got := sentHead([]sending{two}); got != "" {
-		t.Errorf("nothing pushed: %q", got)
+}
+
+// A push of an approval discarded after it did reach GitHub: the range since the last
+// sending starts at it, and the round it came in names its fix.
+func TestPushOfADiscardedSendingCounts(t *testing.T) {
+	t.Parallel()
+	f, _, fix := fixed(t)
+	f.approveRespond(t, false)
+	f.hub.edit(1, func(p *hubPR) { p.locked = true })
+	f.send(t)
+	f.hub.edit(1, func(p *hubPR) { p.locked = false })
+	if got, _ := f.remote.remoteOID("feat/x"); got != fix {
+		t.Fatalf("not pushed: %s (%s)", got, f.states(t))
+	}
+	if err := f.publish.Discard(context.Background(), pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	if ov := f.overview(t); ov.SentOID != fix || len(ov.Rounds) != 0 {
+		t.Errorf("pushed, not answered: sent %.7s, rounds %+v", ov.SentOID, ov.Rounds)
+	}
+	f.clock.add(time.Minute)
+	f.approveRespond(t, false)
+	f.send(t)
+	if rs := f.rounds(t); len(rs) != 1 || !slices.Equal(rs[0].Fixes, []string{fix[:7]}) {
+		t.Errorf("rounds = %+v (%s)", rs, f.states(t))
+	}
+	if ov := f.overview(t); ov.SentOID != fix {
+		t.Errorf("the head sent = %.7s, GitHub's is %.7s", ov.SentOID, fix)
+	}
+}
+
+// The request for reviews refused at the publish and discarded: the pull request was made
+// with yugao, so there is a head sent.
+func TestDiffRangeSentAfterADiscardedRequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := failedRequest(t)
+	if err := f.publish.Discard(ctx, pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.query.DiffRange(ctx, pubUser, DiffInput{Change: f.change, Range: RangeSent}); err != nil {
+		t.Errorf("range sent: %v (%s)", err, f.rows(t))
 	}
 }
 

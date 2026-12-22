@@ -86,7 +86,7 @@ func TestOverviewAfterAnAnswer(t *testing.T) {
 	t.Parallel()
 	m := answered(t, 120, 60)
 	s := screenOf(m)
-	hasAll(t, "answered", s, "ラウンド 2 ・ ● 新しい返事 2 ・ 前に送ったのは 25 分前", "✓ 成功 2", "変更の依頼は取り下げられた",
+	hasAll(t, "answered", s, "ラウンド 2 ・ ● 新しい返事 2 ・ 前に送ったのは 25 分前", "   CI       ✓ 成功 2", "            octocat の変更の依頼は取り下げられた",
 		"送った   push ✓ → 返信 1/2 ✓ → 返信 2/2 ✓ →", "25 分前", "指紋 0123456789ab", "merge    まだ: push していない", "この PR のやりとり",
 		"ラウンド 1   コメント 2 → agent と相談 4 → 修正 5555555 ・ 返信 2   ✓ 送った 25 分前", "octocat が解決")
 	if strings.Contains(s, "─ 返信を送る") || strings.Contains(s, "承認   ") {
@@ -98,6 +98,16 @@ func TestOverviewAfterAnAnswer(t *testing.T) {
 	m.lang = i18n.En
 	hasAll(t, "approved, English", screenOf(m), "✓ approved · can be merged", "can be merged (CLEAN) · M to check and merge",
 		"round 1    2 comments → talk with the agent 4 → fixes 5555555 · 2 replies   ✓ sent 25m ago", "approved   ✓ octocat · 3m ago")
+
+	// Where no review is required GitHub decides nothing: one of the repository's people
+	// approves, anyone else does not.
+	m = approvedPR(t, 120, 60)
+	m.ov.PR.ReviewDecision = ""
+	hasAll(t, "no decision", screenOf(m), "✓ 承認された", "✓ octocat")
+	m.ov.PR.Reviewers[0].Insider = false
+	if s := screenOf(m); strings.Contains(s, "✓ 承認された") || strings.Contains(s, "✓ octocat") {
+		t.Errorf("approved by an outsider:\n%s", s)
+	}
 
 	// Stacked on the pending review; a request for changes keeps the approval from the title.
 	m = approvedPR(t, 120, 60)
