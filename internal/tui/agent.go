@@ -259,8 +259,11 @@ func (t *agentTab) keys(m *Model) string {
 			items = append(items, tKeyReplyIt)
 		}
 	}
-	if entryThreadPath(th) != "" {
+	switch {
+	case entryThreadPath(th) != "":
 		items = append(items, tAgentKeyDiff)
+	case th.About != nil:
+		items = append(items, tBodyKeyOpen)
 	}
 	return hintJoin(m.lang, items...)
 }
@@ -499,8 +502,13 @@ func (t *agentTab) wantCode(m *Model, e agentEntry) {
 
 // threadToDiff goes to thread th in the diff's tab (design-agent.md 3 章): the cursor on its
 // heading, the thread opened when it was folded; an outdated thread and one outside the
-// hunks too, where the diff shows them.
+// hunks too, where the diff shows them. One about the title or the body is on their own
+// screen, opened over the tab (esc comes back to it).
 func (m *Model) threadToDiff(th readmodel.Thread) tea.Cmd {
+	if th.About != nil {
+		m.openBody(th.ID)
+		return nil
+	}
 	path := entryThreadPath(th)
 	if path == "" {
 		m.setStatus(tAgentNotInDiff.In(m.lang))

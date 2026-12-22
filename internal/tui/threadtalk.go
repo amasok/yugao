@@ -191,20 +191,26 @@ func proposalWord(l i18n.Lang, p readmodel.DraftItem) string {
 // unfoldFirst opens th when it is folded in the diff, the cursor on its heading, and reports
 // whether it was: a, e and x never act on a proposal or a draft whose text is not shown.
 func (m *Model) unfoldFirst(th readmodel.Thread) bool {
-	d := m.dview
-	if d.threadOpen(m, th) {
+	return m.unfoldIn(&m.dview.rowList, func() {
+		if m.shown() != nil {
+			m.dview.build(m)
+		}
+	}, th)
+}
+
+// unfoldIn is unfoldFirst on the rows d of a screen, build making them again.
+func (m *Model) unfoldIn(d *rowList, build func(), th readmodel.Thread) bool {
+	if m.dview.threadOpen(m, th) {
 		return false
 	}
-	d.setOpen(m, th.ID, true)
+	m.dview.setOpen(m, th.ID, true)
 	if p, ok := m.threadProposal(th); ok && p.Proposal == "waiting" {
 		m.openProp(p) // (read whole at once: the next press acts on it)
 	}
 	d.anchor = -1
-	if m.shown() != nil {
-		d.build(m)
-		if i := d.find(rowID{kind: rowThread, thread: th.ID}); i >= 0 {
-			d.cursor = i
-		}
+	build()
+	if i := d.find(rowID{kind: rowThread, thread: th.ID}); i >= 0 {
+		d.cursor = i
 	}
 	m.setStatus(tThreadUnfolded.In(m.lang))
 	return true
@@ -253,7 +259,12 @@ func (m *Model) propOpened(th readmodel.Thread, block string) bool {
 // screen, and not opened yet, it is only opened whole, the cursor on its heading, and true is
 // returned: a never accepts a text not shown.
 func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
-	d := m.dview
+	return m.readIn(&m.dview.rowList, m.dview.shownRows(m), func() { m.dview.build(m) }, th, p)
+}
+
+// readIn is readFirst on the rows d of a screen that shows room of them, build making them
+// again.
+func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, p readmodel.DraftItem) bool {
 	if p.Proposal != "waiting" || m.propOpen[propKey(p)] {
 		return false
 	}
@@ -271,7 +282,6 @@ func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
 		}
 		return from, end, short
 	}
-	room := d.shownRows(m)
 	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	switch from, end, short := span(); {
 	case from < 0:
@@ -282,9 +292,9 @@ func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
 		return false
 	}
 	m.openProp(p)
-	d.foldGen++
+	m.dview.foldGen++
 	d.anchor = -1
-	d.build(m)
+	build()
 	if from, end, _ := span(); from >= 0 {
 		d.cursor, d.off = from, scrollSpan(off, from, end, room, len(d.rows))
 	}
@@ -363,9 +373,9 @@ func (m *Model) pickDraft(id string, r readmodel.ReplyDraft) tea.Cmd {
 }
 
 // underThread draws the input cmd opened (if it did) under thread id's frames in the diff
-// (design-diff.md 4 章).
+// (design-diff.md 4 章) and on the title and body's screen.
 func (m *Model) underThread(id string, cmd tea.Cmd) tea.Cmd {
-	if in := m.input; in != nil && onTop[*diffView](m) {
+	if in := m.input; in != nil && onTop[rowsView](m) {
 		in.thread = id
 		if in.under == "" {
 			in.under = in.title

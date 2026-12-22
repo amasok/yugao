@@ -42,23 +42,27 @@ func (m *Model) openThread(id string) tea.Cmd {
 }
 
 // seeCard marks seen the thread an agent started on one's own change (a local one) once the
-// cursor of the diff is on it open: its frames there have all of its words, so that it
-// was read (openspec/changes/local-canvas design-dash.md 2.1). A folded one is not. Update
-// runs it after every message; each thread is written once.
+// cursor of the diff (or of the title and body's screen) is on it open: its frames there have
+// all of its words, so that it was read (openspec/changes/local-canvas design-dash.md 2.1).
+// A folded one is not. Update runs it after every message; each thread is written once.
 func (m *Model) seeCard() tea.Cmd {
-	if m.opt.Seen == nil || m.ov == nil || m.input != nil || m.confirm != nil || m.help || !onTop[*diffView](m) {
+	if m.opt.Seen == nil || m.ov == nil || m.input != nil || m.confirm != nil || m.help {
 		return nil
 	}
-	d := m.dview
-	if d.treeFocus {
+	v, ok := topAs[rowsView](m)
+	if !ok {
 		return nil
 	}
-	d.build(m) // (made only when what they show changed)
+	if _, diff := v.(*diffView); diff && m.dview.treeFocus {
+		return nil
+	}
+	v.build(m) // (made only when what they show changed)
+	d := v.list()
 	if d.cursor < 0 || d.cursor >= len(d.rows) || !d.rows[d.cursor].inThread() {
 		return nil
 	}
 	th := m.findThread(d.rows[d.cursor].thread)
-	if th == nil || !th.Unseen || th.Talk == nil || th.Role != string(review.RoleAgent) || !d.threadOpen(m, *th) {
+	if th == nil || !th.Unseen || th.Talk == nil || th.Role != string(review.RoleAgent) || !m.dview.threadOpen(m, *th) {
 		return nil
 	}
 	k := m.changeID + "|" + th.ID
@@ -414,6 +418,8 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 				s += "  " + tThNow.F(m.lang, p, a.Current.Line)
 			}
 		}
+	} else if a := th.About; a != nil {
+		s += aboutWhere(m.lang, a)
 	} else {
 		s += tThWhole.In(m.lang)
 	}

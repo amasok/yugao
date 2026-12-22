@@ -302,8 +302,11 @@ func hasDraft(th readmodel.Thread) bool {
 }
 
 // where is a thread's place in words: "map.go:42", "map.go:40-42", "map.go:7 (LEFT)" (the
-// old side is told, #42), "全体".
+// old side is told, #42), "本文 3 行目" (aboutWhere), "全体".
 func where(l i18n.Lang, th readmodel.Thread) string {
+	if th.About != nil {
+		return aboutWhere(l, th.About)
+	}
 	a := th.Anchor
 	if a == nil {
 		return tWhereWhole.In(l)

@@ -406,13 +406,28 @@ func (m *Model) overviewDesc(w int) []string {
 	if m.raw {
 		hint = tOvRawHint.In(m.lang)
 	}
+	var threads []string
 	if beforePR(ov) {
-		head = tOvDraftBody.In(m.lang)
-		if cellWidth(head+hint)+3 > w-1 {
-			hint = "" // (what the text is comes first; m is in ?)
+		// What the text is and c, which writes on it, come first: with little room m's hint
+		// goes, then what the draft is of (both keys are in ?).
+		long, short, write := tOvDraftBody.In(m.lang), tOvDraftShort.In(m.lang), tOvWriteHint.In(m.lang)
+		drawn := hint
+		head, hint = short, ""
+		for _, s := range []string{long + write + drawn, long + write, short + write} {
+			if cellWidth(s)+3 <= w-1 {
+				head = s
+				break
+			}
+		}
+		if open, waiting := m.bodyThreads(); open > 0 {
+			line := tOvBodyThreads.F(m.lang, open)
+			if waiting > 0 {
+				line = tOvBodyThreadsProp.F(m.lang, open, gl().Agent, waiting)
+			}
+			threads = []string{cut(line, w-1)}
 		}
 	}
-	body := []string{rule(head+hint, w-1)}
+	body := append([]string{rule(head+hint, w-1)}, threads...)
 	switch {
 	case !read:
 		body = append(body, stDim.Render(cut(tOvNotRead.In(m.lang), w-1)))

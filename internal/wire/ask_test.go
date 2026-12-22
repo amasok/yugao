@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 )
 
 // The text that asks an agent (Issue #35, openspec/changes/archive/2026-12-06-ask-agent design.md 3 章), read
@@ -96,6 +97,46 @@ func TestAskThread(t *testing.T) {
 	if _, err := s.Query.AskText(ctx, user, app.AskInput{Target: app.AskTarget{Change: "nosuch", Thread: string(th.ID)}, Question: "q"}); err == nil {
 		t.Error("a change that is not there was taken")
 	}
+}
+
+// A thread about the title or the body is asked on with its part, lines and text (#253).
+func TestAskThreadAboutTheBody(t *testing.T) {
+	t.Parallel()
+	_, s := setup(t)
+	c, err := s.Review.StartReview(ctx, agent, app.StartInput{Title: "X を足す", Body: "一行目\n二行目\n三行目"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	about := func(part review.BodyPart, from, to int) string {
+		t.Helper()
+		ov, err := s.Query.Overview(ctx, user, string(c.ID))
+		if err != nil {
+			t.Fatal(err)
+		}
+		th, _, err := s.Review.StartThread(ctx, user, app.CommentInput{Change: string(c.ID), Body: "長い", About: part, StartLine: from, Line: to, Base: ov.TextBase})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(th.ID)
+	}
+	want := func(id string, words ...string) {
+		t.Helper()
+		text := askText(t, s, app.AskInput{Target: app.AskTarget{Thread: id}, Question: "短くすると？"})
+		checkFenced(t, text, "短くすると？")
+		for _, w := range words {
+			if !strings.Contains(text, w) {
+				t.Errorf("no %q in %s", w, text)
+			}
+		}
+	}
+	lines, title := about(review.PartBody, 2, 3), about(review.PartTitle, 0, 0)
+	want(lines, "位置: PR の本文 / 行: 2〜3\n", "> 二行目\n> 三行目\n")
+	want(title, "位置: PR の題\n", "> X を足す\n")
+	other := "別の本文"
+	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), nil, &other); err != nil {
+		t.Fatal(err)
+	}
+	want(lines, "元の文は書き換わった", "> 二行目\n> 三行目\n")
 }
 
 // The CLI reads only what has been handed to the agents (design.md 3 章).

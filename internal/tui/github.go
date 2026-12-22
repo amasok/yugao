@@ -891,8 +891,14 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 		}
 	}
 	body = append(body, rule(tGhLocalRule.F(m.lang, unresolved), w))
+	place := 14 // (wider for the lines of the body: their numbers are at the end)
 	for _, th := range local {
-		row(cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w))
+		if th.About != nil {
+			place = max(place, min(cellWidth(where(m.lang, th)), 24))
+		}
+	}
+	for _, th := range local {
+		row(cut("   "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th), w))
 	}
 	if len(local) == 0 {
 		body = append(body, stDim.Render(tPubNone.In(m.lang)))
@@ -942,8 +948,18 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			return err
 		}, nil), true
 	case "c":
+		// Before the pull request: its title and body to be, to write on (body-threads
+		// design-screens.md 3 章). After it, the line to paste.
+		if beforePR(ov) {
+			m.openBody("")
+			return nil, true
+		}
 		line := m.paste[ov.ID]
 		if line == "" {
+			if published && !isTheirs(ov.BoardItem) {
+				m.setStatus(tBodyFromE.In(m.lang))
+				return nil, true
+			}
 			return nil, false
 		}
 		m.setStatus(tGhCopied.In(m.lang))

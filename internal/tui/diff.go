@@ -28,6 +28,7 @@ const (
 	rowThread                // a thread's heading (▾ open, ▸ folded) put in the diff
 	rowLarge                 // the folded big file (enter opens it)
 	rowCard                  // a line of a thread's frames (threadcard.go), drawn already
+	rowBody                  // a line of a pull request's title or body (bodyview.go)
 )
 
 // row is one line of the diff screen.
@@ -66,13 +67,26 @@ type row struct {
 // inThread reports whether r is a thread's row: its heading or a line of its frames.
 func (r row) inThread() bool { return r.kind == rowThread || r.kind == rowCard }
 
-// diffState is the diff screen's place.
-type diffState struct {
-	file   int
+// rowList is the rows of a screen that puts threads between its lines (the diff, and the
+// title and body's, bodyview.go) and its place in them.
+type rowList struct {
 	cursor int
 	off    int
-	anchor int  // where the range V started (-1: no range)
-	tree   bool // t: the file tree shown under a width of 100 (diff_tree.go)
+	anchor int // where the range V started (-1: no range)
+	// mdJobs are the frames' bodies drawn raw for want of their drawing: asked for again each
+	// time the rows are drawn, and the rows are made again when a drawing ends (Model.md.gen).
+	// cards: the rows have frames (showsMD).
+	mdJobs []mdJob
+	cards  bool
+	rows   []row
+	built  string // what rows were made for
+}
+
+// diffState is the diff screen's place.
+type diffState struct {
+	rowList
+	file int
+	tree bool // t: the file tree shown under a width of 100 (diff_tree.go)
 	// treeFocus: the keys go to the file tree left of the diff (h, ctrl+w h; #205), where
 	// treeCur is the file under its cursor. treeW is the tree's width when the diff was last
 	// drawn (0: not shown), so that h and f go to it only when it is on the screen.
@@ -92,15 +106,8 @@ type diffState struct {
 	codes     map[string]*codeRead
 	codeWants []codeWant
 	codeGen   int
-	// mdJobs are the frames' bodies drawn raw for want of their drawing: asked for again each
-	// time the diff is drawn, and the rows are made again when a drawing ends (Model.md.gen).
-	// cards: the rows have frames (showsMD).
-	mdJobs   []mdJob
-	cards    bool
-	rows     []row
-	built    string // what rows were made for
-	rowsPath string // the file rows were made of
-	rowsDiff *readmodel.Diff
+	rowsPath  string // the file rows were made of
+	rowsDiff  *readmodel.Diff
 }
 
 // diffView is the diff screen (a view, an underView and an agentView, view.go): its place and the
@@ -117,9 +124,13 @@ type diffView struct {
 	fromSend *sendJump
 }
 
-func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}} }
+func newDiffView() *diffView {
+	return &diffView{diffState: diffState{rowList: rowList{anchor: -1}}}
+}
 
 func (*diffView) asksAgent() {}
+
+func (d *diffView) list() *rowList { return &d.rowList }
 
 // showsMD: the threads' frames under the lines draw their comments as Markdown
 // (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
@@ -130,7 +141,7 @@ func (d *diffView) showsMD(m *Model) bool {
 
 // askMD asks again for the frames' bodies not drawn yet (build asked for them once; the
 // drawing command collects what a drawing of the screen asks for).
-func (d *diffState) askMD(m *Model) {
+func (d *rowList) askMD(m *Model) {
 	for _, j := range d.mdJobs {
 		m.mdWant(j.body, j.width)
 	}
@@ -157,6 +168,8 @@ func idOf(r row) rowID {
 		return rowID{kind: rowThread, thread: r.thread}
 	case rowCard:
 		return rowID{kind: rowCard, thread: r.thread, block: r.block, nth: r.nth}
+	case rowBody:
+		return rowID{kind: rowBody, new: r.line.New, nth: r.nth}
 	case rowInfo:
 		if r.block != "" { // a band (build)
 			return rowID{kind: rowInfo, block: r.block}
@@ -165,8 +178,25 @@ func idOf(r row) rowID {
 	return rowID{kind: r.kind, text: r.text}
 }
 
+// keepCursor puts the cursor back on cur, the row it was on, once the rows are made again:
+// where that is gone, on its thread's heading.
+func (d *rowList) keepCursor(cur rowID) {
+	d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
+	if i := d.find(cur); i >= 0 {
+		d.cursor = i
+	} else if last := d.lastCard(cur.thread); last >= 0 && (cur.block == noteReplying || cur.block == notePlanUnwatched) {
+		// A line that goes with the agents watching: to the thread's last row, near it.
+		d.cursor = last
+	} else if cur.kind == rowCard {
+		// Its frame is gone (folded, or the comment deleted): to the thread's heading.
+		if i := d.find(rowID{kind: rowThread, thread: cur.thread}); i >= 0 {
+			d.cursor = i
+		}
+	}
+}
+
 // find is the first row that is id (-1 when none is).
-func (d *diffState) find(id rowID) int {
+func (d *rowList) find(id rowID) int {
 	for i, r := range d.rows {
 		if idOf(r) == id {
 			return i
@@ -176,7 +206,7 @@ func (d *diffState) find(id rowID) int {
 }
 
 // lastCard is the last row of thread's frames (-1 when it has none: folded, or gone).
-func (d *diffState) lastCard(thread string) int {
+func (d *rowList) lastCard(thread string) int {
 	for i := len(d.rows) - 1; i >= 0; i-- {
 		if d.rows[i].kind == rowCard && d.rows[i].thread == thread {
 			return i
@@ -232,6 +262,27 @@ type place struct {
 	line int
 }
 
+// cardsKey is what the threads' frames put between a screen's lines are made for: the rows
+// are made again when it changes.
+func (m *Model) cardsKey() string {
+	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
+	// the overview; whether an agent watches is said under the accepted plans (planNotes), and
+	// that one replies at the end of the threads awaiting it: how long ago is drawn with the
+	// row (drawnRow), so that the clock does not make the rows again.
+	took := int64(0) // (when its wait ended: it moves only when another wait ends)
+	if x := m.replying(); x != nil {
+		took = x.Ended.UnixNano()
+	}
+	unread := 0 // (marked read in place, with no overview read again: gotRead)
+	if m.ov != nil {
+		for _, t := range m.ov.Threads {
+			unread += t.Unread
+		}
+	}
+	return fmt.Sprintf("%d/%d/%v/%v/%p/%s/%d/%v/%d/%d", m.ovGen, m.dview.foldGen, m.raw, gl().ascii, th(),
+		m.conv.key, len(m.conv.msgs), m.unwatched(), took, unread)
+}
+
 // build makes the rows of the file on the screen, when what they show changed.
 func (d *diffState) build(m *Model) {
 	f := m.diffFile()
@@ -247,22 +298,7 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
-	// the overview; whether an agent watches is said under the accepted plans (planNotes), and
-	// that one replies at the end of the threads awaiting it: how long ago is drawn with the
-	// row (drawnRow), so that the clock does not make the rows again.
-	took := int64(0) // (when its wait ended: it moves only when another wait ends)
-	if x := m.replying(); x != nil {
-		took = x.Ended.UnixNano()
-	}
-	unread := 0 // (marked read in place, with no overview read again: gotRead)
-	if m.ov != nil {
-		for _, t := range m.ov.Threads {
-			unread += t.Unread
-		}
-	}
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took, unread)
+	key := fmt.Sprintf("%p/%s/%d/%v/%d/%d/%d/%s", sd, m.dview.rng.mode, d.file, d.open[m.rowsKey(f)], w, mdGen, d.codeGen, m.cardsKey())
 	if key == d.built {
 		return
 	}
@@ -300,18 +336,7 @@ func (d *diffState) build(m *Model) {
 			}
 			return
 		}
-		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
-		if i := d.find(cur); i >= 0 {
-			d.cursor = i
-		} else if last := d.lastCard(cur.thread); last >= 0 && (cur.block == noteReplying || cur.block == notePlanUnwatched) {
-			// A line that goes with the agents watching: to the thread's last row, near it.
-			d.cursor = last
-		} else if cur.kind == rowCard {
-			// Its frame is gone (folded, or the comment deleted): to the thread's heading.
-			if i := d.find(rowID{kind: rowThread, thread: cur.thread}); i >= 0 {
-				d.cursor = i
-			}
-		}
+		d.keepCursor(cur)
 		if d.anchor < 0 {
 			return
 		}
@@ -339,6 +364,8 @@ func (d *diffState) build(m *Model) {
 				if th.GitHub.Path == f.Path {
 					fileThs = append(fileThs, th)
 				}
+			case th.About != nil:
+				// The title's and the body's are on their own screen (bodyview.go).
 			default:
 				wide += commentCount(th)
 			}
@@ -379,7 +406,7 @@ func (d *diffState) build(m *Model) {
 	if f.OldPath != "" {
 		rows = append(rows, row{kind: rowInfo, text: statusLetter(f.Status) + " " + oneLine(f.OldPath) + " " + gl().RightArrow + " " + oneLine(f.Path)})
 	}
-	thread := func(th readmodel.Thread) []row { return d.threadCard(m, th, col, cardW) }
+	thread := func(th readmodel.Thread) []row { return d.threadCard(m, th, col, col, cardW) }
 	// A band's row is told by its id (block), not by its text of counts and rules, so that
 	// the cursor on it stays there when the rows are made again.
 	group := func(id, title string, ths []readmodel.Thread) []row {
@@ -592,19 +619,26 @@ func (d *diffState) setOpen(m *Model, id string, open bool) {
 }
 
 // threadCard is th's rows in the diff: its heading (▾ open, ▸ folded) and, open, its frames
-// (threadcard.go) col cells in, cardW wide, and its fix commits.
-func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []row {
+// (threadcard.go) col cells in, cardW wide, and its fix commits. The heading is headCol cells
+// in: as the frames in the diff, one more on the title and body's screen (bodyview.go).
+func (d *diffState) threadCard(m *Model, th readmodel.Thread, headCol, col, cardW int) []row {
 	open := d.threadOpen(m, th)
 	shape := threadShape(th)
-	head := gl().Folded + " " + cardFolded(m.lang, th, cardW-2)
+	headW := cardW - 2 - (headCol - col)
+	head := gl().Folded + " " + cardFolded(m.lang, th, headW)
 	if open {
-		head = gl().Unfold + " " + threadHead(m.lang, th, cardW-2)
+		head = gl().Unfold + " " + threadHead(m.lang, th, headW)
 	}
-	rows := []row{{kind: rowThread, thread: th.ID, head: true, shape: shape, indent: col, text: head}}
+	rows := []row{{kind: rowThread, thread: th.ID, head: true, shape: shape, indent: headCol, text: head}}
 	if !open {
 		return rows
 	}
 	pad := strings.Repeat(" ", col)
+	if a := th.About; a != nil && a.Changed {
+		// The text it was made on, rewritten since (body-threads design-screens.md 1.2).
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "origin",
+			text: strings.Repeat(" ", headCol) + stDim.Render(cut(tBodyWas.F(m.lang, oneLine(a.Quote)), headW+2))})
+	}
 	if isOutdated(th) {
 		// Where it was made, before its frames (design-diff.md 2.6).
 		rows = append(rows, d.originRows(m, th, col, cardW)...)
@@ -967,6 +1001,12 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 		return nil, nil
 	}
 	d.build(m)
+	return d.around(m, room, func(i int, cursor bool) string { return renderRow(d.drawnRow(m, i), cursor, false, w) })
+}
+
+// around are the rows drawn by draw above and below the input written under the cursor's
+// row, room in all.
+func (d *rowList) around(m *Model, room int, draw func(i int, cursor bool) string) (above, below []string) {
 	n := min(3, room/3)
 	top := max(room-n, 1)
 	// Written on a thread: under its last row (its frames, design-diff.md 4 章).
@@ -980,10 +1020,10 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 	}
 	from := max(end-top+1, 0)
 	for i := from; i <= end && i < len(d.rows); i++ {
-		above = append(above, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
+		above = append(above, draw(i, i == d.cursor))
 	}
 	for i := end + 1; i < len(d.rows) && i <= end+n; i++ {
-		below = append(below, renderRow(d.drawnRow(m, i), false, false, w))
+		below = append(below, draw(i, false))
 	}
 	return above, below
 }
@@ -997,7 +1037,7 @@ func (d *diffView) sentRow(r row) bool {
 // drawnRow is row i as it is drawn now: a proposal's heading marked when it is the one a, e
 // and x act on (tab moves the mark with no row made again), and how long ago the agent
 // replying took it, now.
-func (d *diffView) drawnRow(m *Model, i int) row {
+func (d *rowList) drawnRow(m *Model, i int) row {
 	r := d.rows[i]
 	if r.cardW > 0 {
 		if th := m.findThread(r.thread); th != nil {

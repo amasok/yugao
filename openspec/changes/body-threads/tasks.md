@@ -14,14 +14,14 @@
 
 ## 2. 本文の画面と概要の `c` (design-screens.md 1〜3・6 章)
 
-- [ ] 2.1 `internal/tui/bodyview.go` (新): `bodyView` (`title`・`keys`・`help`・`lines`・`under`・`key`)。行と枠の並び、カーソル・`V`・`}`/`{`・`z`/`Z`。枠は `threadcard.go` の `cardLines`、スレッドの上のキーは `threadtalk.go` の `threadKey`・`threadHints`。`a` のための「全部見えているか」はこの画面の行で決める (今の `readFirst` は差分の画面の行を見るので使えない)
-- [ ] 2.2 `internal/tui/input.go`: 題・本文の新しいスレッドの入力欄 (`openLineComment` の隣、`save` の `StartThread`)。断られたら打った文を残す
-- [ ] 2.3 `internal/tui/overview.go` の `overviewDesc`: 見出しの「c で書く」と「スレッド」の行。`internal/tui/github.go` の `ghOverviewKey` の `c`: PR の前は本文の画面、PR のあとは今のまま (貼る 1 行が無ければ案内)
-- [ ] 2.4 場所の欄: `threadcard.go` の `cardWhere`、`comments.go`・`agent_list.go`・`github.go`・`ask_agent.go` (`@f` の一覧から外す)。`d` の行き先: `agent.go` の `threadToDiff` と `comments.go` の `key`
-- [ ] 2.4b `internal/app/ask.go` の `askThread`: 題・本文のスレッドでは、題か本文のどの行の話か (部分・行・元の文) を質問の材料に入れる
-- [ ] 2.5 文: `internal/tui/text_body.go` (新)、`help_screens_text.go` の `tOverviewHelp` と本文の画面の help
-- [ ] 2.6 文書: `docs/tui.md` と `docs/en/tui.md` (キーの表と「本文の画面」)
-- [ ] 2.7 テスト: design-screens.md 7 章の描画・キー・概要の `c`
+- [x] 2.1 `internal/tui/bodyview.go` (新): `bodyView` (`title`・`keys`・`help`・`lines`・`under`・`key`)。行と枠の並び、カーソル・`V`・`}`/`{`・`z`/`Z`。枠は `threadcard.go` の `cardLines`、スレッドの上のキーは `threadtalk.go` の `threadKey`・`threadHints`。`a` のための「全部見えているか」はこの画面の行で決める (今の `readFirst` は差分の画面の行を見るので使えない)
+- [x] 2.2 `internal/tui/input.go`: 題・本文の新しいスレッドの入力欄 (`openLineComment` の隣、`save` の `StartThread`)。断られたら打った文を残す
+- [x] 2.3 `internal/tui/overview.go` の `overviewDesc`: 見出しの「c で書く」と「スレッド」の行。`internal/tui/github.go` の `ghOverviewKey` の `c`: PR の前は本文の画面、PR のあとは今のまま (貼る 1 行が無ければ案内)
+- [x] 2.4 場所の欄: `threadcard.go` の `cardWhere`、`comments.go`・`agent_list.go`・`github.go`・`ask_agent.go` (`@f` の一覧から外す)。`d` の行き先: `agent.go` の `threadToDiff` と `comments.go` の `key`
+- [x] 2.4b `internal/app/ask.go` の `askThread`: 題・本文のスレッドでは、題か本文のどの行の話か (部分・行・元の文) を質問の材料に入れる
+- [x] 2.5 文: `internal/tui/text_body.go` (新)、`help_screens_text.go` の `tOverviewHelp` と本文の画面の help
+- [x] 2.6 文書: `docs/tui.md` と `docs/en/tui.md` (キーの表と「本文の画面」)
+- [x] 2.7 テスト: design-screens.md 7 章の描画・キー・概要の `c`
 
 ## 3. 書き換え案 (design.md 4・5 章)
 
