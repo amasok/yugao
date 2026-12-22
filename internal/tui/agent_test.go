@@ -211,7 +211,7 @@ func TestAgentTabHidesAnotherChangesConversation(t *testing.T) {
 func TestDiffConversationPane(t *testing.T) {
 	t.Parallel()
 	w := &convWrites{}
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, talkThread("th_wait", "plan_waiting", fakeComment("c_wait", me, "見て")))
 	m.opt.Review = w
 	m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{
 		{Thread: "th_wait", Kind: "line", Path: "a.go", Line: 3, Body: "止める側に倒す", AuthorKind: "agent", Proposal: "waiting"}}}

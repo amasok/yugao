@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -57,5 +58,37 @@ func TestPaneOpensFoldedThreadFirst(t *testing.T) {
 	runCmd(m, keyCmd(m, "x"))
 	if got := w.got(); got != "discard-plan user:tui "+id+" v2" {
 		t.Errorf("x again wrote %q (%q)", got, m.status)
+	}
+}
+
+// On the fix commits' diff (F), which draws no thread, the pane's keys act on nothing however
+// often they are pressed, the thread folded or open: its proposal can not be read there.
+func TestPaneActsOnNoThreadNotDrawn(t *testing.T) {
+	t.Parallel()
+	const id = "th_plan0000001"
+	for _, open := range []bool{false, true} {
+		for _, k := range []string{"a", "e", "x"} {
+			th := planThread(id, planOf("waiting", 2, "直します"))
+			th.Stage = "plan_waiting"
+			m, w := planModel(t, th)
+			m.convPane = true
+			m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{{Thread: id, Kind: "plan", Path: "a.go", Line: 3,
+				Body: "直します", AuthorKind: "agent", Proposal: "waiting", Version: 2}}}
+			m.dview.setOpen(m, id, open)
+			m.dview.rng.mode, m.dview.rng.thread, m.dview.rng.diff = app.RangeThread, id, m.diff
+			m.dview.build(m)
+			if _, ok := m.paneProposal(); !ok {
+				t.Fatal("the pane lists no proposal")
+			}
+			for range 3 {
+				runCmd(m, keyCmd(m, k))
+				if got := w.got(); got != "" || m.input != nil || m.confirm != nil || m.status != tConvNotShown.In(m.lang) {
+					t.Fatalf("%s (open %v): wrote %q, input %v, confirm %v, status %q", k, open, got, m.input != nil, m.confirm != nil, m.status)
+				}
+			}
+			if m.dview.threadOpen(m, *m.findThread(id)) != open {
+				t.Errorf("%s (open %v) folded or opened a thread not drawn", k, open)
+			}
+		}
 	}
 }

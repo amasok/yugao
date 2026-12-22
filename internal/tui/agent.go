@@ -45,7 +45,10 @@ var (
 		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
 			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
 			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
-	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
+	tConvNoneHere = i18n.New("選んだ提案はありません", "no proposal is picked")
+	// tConvNotShown: a, e or x on the pane's proposal, whose thread the diff on show has not.
+	tConvNotShown = i18n.New("この差分には提案のスレッドが出ていません。agent タブで読んでから押してください",
+		"the proposal's thread is not in this diff: read it on the agent tab first")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
 	tConvDiscardOK  = i18n.New("提案を捨てました (文は会話に残ります)", "threw the proposal away (its text stays in the conversation)")
@@ -684,7 +687,14 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tConvNoneHere.In(m.lang))
 			return nil, true
 		}
-		if th := m.findThread(p.Thread); th != nil && m.unfoldFirst(*th) {
+		// A thread the diff has no rows for (the fix commits' diff has none, a narrowed one
+		// not all) can not be read here: its proposal is not acted on however often pressed.
+		th := m.findThread(p.Thread)
+		if th == nil || m.dview.find(rowID{kind: rowThread, thread: th.ID}) < 0 {
+			m.setStatus(tConvNotShown.In(m.lang))
+			return nil, true
+		}
+		if m.unfoldFirst(*th) {
 			return nil, true
 		}
 		return m.actOnProposal(s, p), true
