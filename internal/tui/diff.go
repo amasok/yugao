@@ -360,19 +360,12 @@ func (d *diffState) build(m *Model) {
 		}
 		rows = append(rows, row{kind: rowInfo, dim: true, text: text})
 	}
-	if m.dview.rng.mode == app.RangeThread {
-		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
-		th := m.findThread(m.dview.rng.thread)
-		n := len(sd.FixCommits) // those in the diff: not the lost ones, nor those out of the range
-		text := tDiffFixOne.F(m.lang, shortOID(sd.HeadOID), m.commitSubject(sd.HeadOID))
-		switch {
-		case th != nil && theirsThread(*th):
-			// openspec/changes/archive/2026-12-06-review-others design-review.md 4.2.
-			text = tDiffSinceThread.F(m.lang, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
-		case n > 1:
-			text = tDiffFixMany.F(m.lang, n, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
-		}
-		if th != nil {
+	if m.dview.rng.mode == app.RangeThread && !m.ownFixRange() {
+		// Since a thread on another person's pull request (openspec/changes/archive/
+		// 2026-12-06-review-others design-review.md 4.2). The fix commits' diff of one's own
+		// change says what it is around it (rangeTitle, rangeNotes, fixSideLines).
+		text := tDiffSinceThread.F(m.lang, shortOID(sd.BaseOID), shortOID(sd.HeadOID))
+		if th := m.findThread(m.dview.rng.thread); th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
 		}
 		rows = append(rows, row{kind: rowInfo, text: text}, row{kind: rowInfo, dim: true, text: tDiffFixNote.In(m.lang)})
@@ -851,23 +844,30 @@ func hintJoin(l i18n.Lang, items ...i18n.Text) string {
 func (d *diffView) title(m *Model) string {
 	head := ""
 	if m.ov != nil {
-		head = oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  " + m.rangeTitle()
+		head = oneLine(m.ov.Head) + " " + gl().RightArrow + " " + oneLine(m.ov.Base) + "  "
 	}
 	if j := d.fromSend; j != nil {
 		head = tSendBack.F(m.lang, j.nth, j.of) + "  " + head
 	}
-	f := m.diffFile()
-	if f == nil {
-		return head
-	}
 	w := max(m.width, 20) - 1
-	right := oneLine(f.Path) + " (" + itoa(d.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
-	// Who watches, when there is much room between the two (local-canvas design-review.md
-	// 2.4): whole or not at all.
+	f, right := m.diffFile(), ""
+	if f != nil {
+		right = oneLine(f.Path) + " (" + itoa(d.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
+	}
 	free := w - cellWidth(head) - cellWidth(right)
 	if c := m.opt.Crumb; c != "" {
 		free -= cellWidth(c) + 1
 	}
+	if m.ov != nil {
+		s := m.rangeTitle(free - 1) // (a space before the file)
+		head += s
+		free -= cellWidth(s)
+	}
+	if f == nil {
+		return head
+	}
+	// Who watches, when there is much room between the two (local-canvas design-review.md
+	// 2.4): whole or not at all.
 	if free >= diffWatchRoom {
 		if s := m.watchShort(free - 4); s != "" {
 			right = s + "  " + right
@@ -899,7 +899,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 		return m.diffPanels([]string{msg}, w, room)
 	}
 	d.noteTree(m.treeWidth(w))
-	rows := room
+	rows := room               // all the lines: the panels' and the notes' around them
 	room = m.diffRoom(w, room) // the rows inside the diff's panel (#209)
 	d.build(m)
 	d.askMD(m)

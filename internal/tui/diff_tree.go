@@ -15,6 +15,7 @@ import (
 	"charm.land/lipgloss/v2"
 	"github.com/charmbracelet/x/ansi"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -243,19 +244,74 @@ func (m *Model) diffWidth(w int) int {
 func diffFramed(w, tw int) bool { return w-tw >= panelLeastW }
 
 // diffRoom is how many of the diff's rows show in room lines of a screen of w cells: the
-// panel's frame takes 2 of them.
+// range's notes and the panel's frame take some of them.
 func (m *Model) diffRoom(w, room int) int {
+	above, under := m.rangeNotes(w, room)
+	room -= noteLines(above, under)
 	if diffFramed(w, m.treeWidth(w)) && room >= panelLeastH {
 		return room - 2
 	}
 	return room
 }
 
-// diffPanels is the diff's rows (body) in its panel, titled with the file and its number,
-// and the file tree in a panel of the tree's width left of it when it is shown (#209): the
-// frame of the part the keys are on in the accent. Too narrow or too low for frames: the
-// tree beside the rows as before.
+// noteLines is how many lines the range's notes take (rangeNotes).
+func noteLines(notes ...string) int {
+	n := 0
+	for _, s := range notes {
+		if s != "" {
+			n++
+		}
+	}
+	return n
+}
+
+// diffPanels is the diff's rows (body) in its panels (framedDiff), the range's notes above
+// and under them.
 func (m *Model) diffPanels(body []string, w, room int) []string {
+	above, under := m.rangeNotes(w, room)
+	out := m.framedDiff(body, w, room-noteLines(above, under))
+	if above != "" {
+		out = append([]string{above}, out...)
+	}
+	if under != "" {
+		out = append(out, under)
+	}
+	return out
+}
+
+// diffPanelTitle is the title of the diff's panel in w cells: the file and its number, and
+// the commit that last changed it in the range: with its subject when all of it, or 20
+// cells of it, fit, else its id alone, else not at all (openspec/changes/local-canvas
+// design-review.md 4 章).
+func (m *Model) diffPanelTitle(w int) string {
+	f := m.diffFile()
+	if f == nil {
+		return ""
+	}
+	title := oneLine(f.Path) + " (" + itoa(m.dview.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
+	if f.Commit == nil {
+		return title
+	}
+	withID := title + tSep.In(m.lang) + shortOID(f.Commit.OID)
+	subject := oneLine(f.Commit.Subject)
+	room := w - cellWidth(withID) - 1
+	switch {
+	case room < 0:
+		if room == -1 {
+			return withID
+		}
+		return title
+	case subject != "" && (room >= 20 || cellWidth(subject) <= room):
+		return withID + " " + cut(subject, room)
+	}
+	return withID
+}
+
+// framedDiff is the diff's rows (body) in its panel, titled with the file, and the file
+// tree in a panel of the tree's width left of it when it is shown (#209): the frame of the
+// part the keys are on in the accent. Too narrow or too low for frames: the tree beside the
+// rows as before.
+func (m *Model) framedDiff(body []string, w, room int) []string {
 	tw := m.dview.treeW
 	if !diffFramed(w, tw) || room < panelLeastH {
 		if tw > 0 {
@@ -264,11 +320,7 @@ func (m *Model) diffPanels(body []string, w, room int) []string {
 		return body
 	}
 	h := room
-	title := ""
-	if f := m.diffFile(); f != nil {
-		title = oneLine(f.Path) + " (" + itoa(m.dview.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
-	}
-	diff := panel(title, body, w-tw, h, !m.dview.treeFocus)
+	diff := panel(m.diffPanelTitle(w-tw-6), body, w-tw, h, !m.dview.treeFocus) // (6: what frameRows leaves of the edge)
 	if tw == 0 {
 		return diff
 	}
@@ -370,6 +422,12 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 	}
 	dir := ""
 	cur := 0
+	// The fix commits' diff has no threads: its files have the lines added and removed.
+	fixes := m.ownFixRange()
+	var stats []string
+	if fixes {
+		stats = m.fixStats()
+	}
 	for i, f := range sd.Files {
 		d, base := path.Split(oneLine(f.Path))
 		if d != dir {
@@ -383,14 +441,20 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		if i == at {
 			cur = len(rows)
 		}
-		rows = append(rows, treeRow{text: spread(indent+statusLetter(f.Status)+" "+base, m.fileMarks(f), w), file: i})
+		name := indent + statusLetter(f.Status) + " " + base
+		if fixes {
+			// The name is cut, never the numbers.
+			rows = append(rows, treeRow{text: spreadCut(name, stats[i], w), file: i})
+			continue
+		}
+		rows = append(rows, treeRow{text: spread(name, m.fileMarks(f), w), file: i})
 	}
 	if len(rows) == 0 {
 		return nil
 	}
 	// The tree keeps 1 line a row; the cursor's is marked as in the other lists (#206).
 	off := 0
-	return uniformView(len(rows), 1, &off, cur, room, w, rows[cur].file == at, func(i int) []string {
+	out := uniformView(len(rows), 1, &off, cur, room, w, rows[cur].file == at, func(i int) []string {
 		r := rows[i]
 		switch {
 		case i == cur && r.file == at:
@@ -404,6 +468,123 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		}
 		return []string{fit(r.text, w)}
 	})
+	if fixes {
+		out = append(out, m.fixSideLines(w, room-len(rows))...)
+	}
+	return out
+}
+
+// fixStats are the lines added and removed of each file of the fix commits' diff, a side
+// with none left out, all as wide as the widest.
+func (m *Model) fixStats() []string {
+	sd := m.shown()
+	out := make([]string, len(sd.Files))
+	widest := 0
+	for i, f := range sd.Files {
+		var add, del int
+		if st := m.dview.rng.stats; len(st) == len(sd.Files) {
+			add, del = st[i][0], st[i][1]
+		} else {
+			add, del = fileStats(f)
+		}
+		var parts []string
+		if f.Binary {
+			parts = append(parts, tBinary.In(m.lang))
+		}
+		if add > 0 {
+			parts = append(parts, "+"+itoa(add))
+		}
+		if del > 0 {
+			parts = append(parts, "−"+itoa(del))
+		}
+		out[i] = strings.Join(parts, " ")
+		widest = max(widest, cellWidth(out[i]))
+	}
+	for i, s := range out {
+		out[i] = padCells(s, widest)
+	}
+	return out
+}
+
+const (
+	// fixSideLeast is the least room under the file tree fixSideLines are shown in.
+	fixSideLeast = 6
+	// fixSideCommits is the most commits they have.
+	fixSideCommits = 3
+)
+
+// fixSideLines are what is under the file tree of the fix commits' diff, in w cells and
+// room lines (openspec/changes/local-canvas design-review.md 5 章): the thread fixed, its
+// plan accepted, and the commits, the newest first. None under fixSideLeast lines. They are
+// no rows: the keys do not stop on them.
+func (m *Model) fixSideLines(w, room int) []string {
+	sd := m.shown()
+	if sd == nil || room < fixSideLeast {
+		return nil
+	}
+	l := m.lang
+	var top []string
+	source := map[string]string{}
+	if th := m.findThread(m.dview.rng.thread); th != nil {
+		top = append(top, stDim.Render(cut(" "+tFixSideThread.In(l), w)))
+		id := " " + short(th.ID) + " "
+		top = append(top, id+cutFront(where(l, *th), w-cellWidth(id)))
+		if p := th.Plan; p != nil && p.State == "accepted" {
+			top = append(top, cut(" "+gl().Agent+" "+proposalWord(l, readmodel.DraftItem{Kind: kindPlan, Version: p.Version})+" ✓", w))
+		}
+		for _, fc := range th.FixCommits {
+			source[fc.OID] = fc.Source
+		}
+	}
+	oids := slices.Clone(sd.FixCommits)
+	slices.Reverse(oids)
+	if len(oids) == 0 {
+		return append([]string{""}, top...)
+	}
+	top = append(top, stDim.Render(cut(" "+tFixSideCommits.In(l), w)))
+	left := room - len(top)
+	commits := m.fixSideCommits(oids, source, w, left-1, true)
+	if commits == nil {
+		commits = m.fixSideCommits(oids, source, w, left-1, false)
+	}
+	if commits == nil { // no room for the blank line
+		return append(top, m.fixSideCommits(oids, source, w, left, false)...)
+	}
+	return append(append([]string{""}, top...), commits...)
+}
+
+// fixSideCommits are the lines of the fix commits oids in room lines: at most
+// fixSideCommits of them, with when each was made and (trailers) those linked by their
+// trailer marked, then how many more there are. It is nil when not one commit fits, or with
+// trailers not all it would show.
+func (m *Model) fixSideCommits(oids []string, source map[string]string, w, room int, trailers bool) []string {
+	l, now := m.lang, m.opt.Now()
+	at := map[string]string{}
+	for _, c := range m.commits {
+		at[c.OID] = ago(l, now, c.At)
+	}
+	want := min(len(oids), fixSideCommits)
+	var out, best []string
+	for i, oid := range oids[:want] {
+		s := strings.TrimRight(" "+shortOID(oid)+" "+at[oid], " ")
+		switch one := s + " " + review.TrailerKey; {
+		case !trailers || source[oid] != string(review.LinkTrailer):
+			out = append(out, cut(s, w))
+		case cellWidth(one) <= w:
+			out = append(out, one)
+		default:
+			out = append(out, cut(s, w), cut("   "+review.TrailerKey, w))
+		}
+		shown := slices.Clone(out)
+		if n := len(oids) - i - 1; n > 0 {
+			shown = append(shown, cut(" "+tOvMoreCommits.F(l, n), w))
+		}
+		// The most commits that fit, with the line of how many more there are.
+		if len(shown) <= room && (!trailers || i == want-1) {
+			best = shown
+		}
+	}
+	return best
 }
 
 // noteTree keeps the width of the file tree drawn beside the diff (0: none), and gives the

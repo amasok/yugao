@@ -27,13 +27,13 @@
 
 ## 3. 差分の範囲の見出し (design-review.md 4・5 章)
 
-- [ ] 3.1 `internal/gitrepo/touched.go` (新): `LastTouched` (上限つき)。`internal/app/ports.go` の git のポート
-- [ ] 3.2 `internal/app/diff.go` `DiffRange`・`fixDiff`・`diffMemo` (鍵に範囲の種類)。`internal/readmodel` `DiffFile.Commit`。`get_diff` の大きさの数え方
-- [ ] 3.3 `internal/tui/rangeview.go` `rangeTitle`・`internal/tui/text_frame.go`、`internal/tui/diff_tree.go` `diffPanels` の題・足もとの 1 行
-- [ ] 3.4 `internal/tui/diff_tree.go` `treeRows` (`F` の行数)・`fixSideLines` (新)。`tDiffShowingFixes` の文
-- [ ] 3.5 `internal/cli`・`internal/mcpserver` の golden と説明 (`files[].commit`)、`cmd/yugao/parity_test.go`
-- [ ] 3.6 文書: `docs/tui.md` の「読み直す・差分の範囲・修正コミット」・`docs/cli.md`・`docs/mcp.md` と英語版
-- [ ] 3.7 テスト: design-review.md 6 章の段 3
+- [x] 3.1 `internal/gitrepo/touched.go` (新): `LastTouched` (上限つき)。`internal/app/ports.go` の git のポート
+- [x] 3.2 `internal/app/diff.go` `DiffRange`・`fixDiff`・`diffMemo` (鍵に範囲の種類)。`internal/readmodel` `DiffFile.Commit`。`get_diff` の大きさの数え方
+- [x] 3.3 `internal/tui/rangeview.go` `rangeTitle`・`internal/tui/text_frame.go`、`internal/tui/diff_tree.go` `diffPanels` の題・足もとの 1 行
+- [x] 3.4 `internal/tui/diff_tree.go` `treeRows` (`F` の行数)・`fixSideLines` (新)。`tDiffShowingFixes` の文
+- [x] 3.5 `internal/cli`・`internal/mcpserver` の golden と説明 (`files[].commit`)、`cmd/yugao/parity_test.go`
+- [x] 3.6 文書: `docs/tui.md` の「読み直す・差分の範囲・修正コミット」・`docs/cli.md`・`docs/mcp.md` と英語版
+- [x] 3.7 テスト: design-review.md 6 章の段 3
 
 ## 4. PR の前の `@` のレビューと直す (design-ask.md)
 

@@ -16,8 +16,9 @@ type rangeState struct {
 	thread string     // RangeThread: the thread whose fix commits are shown
 	back   *rangeBack // RangeThread: where esc goes back to
 	diff   *readmodel.Diff
-	key    string // what diff was read for
-	busy   string // what is being read
+	stats  [][2]int // RangeThread: each file's added and removed lines, counted when it was read
+	key    string   // what diff was read for
+	busy   string   // what is being read
 	err    string
 	want   string // the file to stay on once the range's diff is read (fileKey)
 }
@@ -116,6 +117,14 @@ func (m *Model) gotRange(msg rangeMsg) tea.Cmd {
 		want = fileKey(m.diffFile())
 	}
 	m.dview.rng.diff, m.dview.rng.err, m.dview.rng.want = &d, "", ""
+	m.dview.rng.stats = nil
+	if m.dview.rng.mode == app.RangeThread {
+		m.dview.rng.stats = make([][2]int, len(d.Files))
+		for i, f := range d.Files {
+			add, del := fileStats(f)
+			m.dview.rng.stats[i] = [2]int{add, del}
+		}
+	}
 	m.dview.file = 0
 	for i := range d.Files {
 		if fileKey(&d.Files[i]) == want {
@@ -223,23 +232,109 @@ func (m *Model) leaveFixes() tea.Cmd {
 	return m.loadRange(false)
 }
 
-// rangeTitle is the range in the diff screen's header.
-func (m *Model) rangeTitle() string {
-	ov := m.ov
+// rangeTitle is the range in the diff screen's header, in w cells: what it says less of
+// where it does not fit goes from the end (openspec/changes/local-canvas design-review.md
+// 4 章), and the shortest is given when none fits.
+func (m *Model) rangeTitle(w int) string {
+	forms := m.rangeTitles()
+	for _, s := range forms {
+		if cellWidth(s) <= w {
+			return s
+		}
+	}
+	return forms[len(forms)-1]
+}
+
+// rangeTitles are the forms of the range's title, the longest first.
+func (m *Model) rangeTitles() []string {
+	l, ov, d := m.lang, m.ov, m.dview.rng.diff
 	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		from := ov.ReviewedOID
-		if d := m.dview.rng.diff; d != nil {
+		if d != nil {
 			from = d.BaseOID
 		}
-		return tRangeTitleSince.F(m.lang, shortOID(from), shortOID(ov.HeadOID))
-	case app.RangeThread:
-		if th := m.findThread(m.dview.rng.thread); th != nil && theirsThread(*th) {
-			return tRangeTitleAfter.F(m.lang, short(m.dview.rng.thread))
+		forms := []string{tRangeTitleSince.F(l, shortOID(from), shortOID(ov.HeadOID)), tRangeTitleSinceShort.In(l)}
+		if n, ok := m.commitsSinceReview(); ok && n > 0 {
+			counted := forms[0] + tSep.In(l) + tRangeCommits.N(l, n, n)
+			forms = append([]string{counted}, forms...)
+			if m.fixedSince(n) {
+				forms = append([]string{counted + tSep.In(l) + tCardFixed.In(l)}, forms...)
+			}
 		}
-		return tRangeTitleFix.F(m.lang, short(m.dview.rng.thread))
+		return forms
+	case app.RangeThread:
+		id := short(m.dview.rng.thread)
+		if !m.ownFixRange() {
+			return []string{tRangeTitleAfter.F(l, id)}
+		}
+		forms := []string{tRangeTitleFixShort.F(l, id)}
+		if d != nil && len(d.FixCommits) > 0 {
+			from, to := shortOID(d.BaseOID), shortOID(d.HeadOID)
+			forms = append([]string{tRangeTitleFixCount.F(l, id, from, to, len(d.FixCommits)), tRangeTitleFix.F(l, id, from, to)}, forms...)
+		}
+		return forms
 	}
-	return tRangeTitleAll.F(m.lang, shortOID(ov.BaseOID), shortOID(ov.HeadOID))
+	return []string{tRangeTitleAll.F(l, oneLine(ov.Base)), tRangeAll.In(l)}
+}
+
+// fixedSince reports whether one of the change's newest n commits is a thread's fix commit.
+func (m *Model) fixedSince(n int) bool {
+	since := map[string]bool{}
+	for _, c := range m.commits[max(len(m.commits)-n, 0):] {
+		since[c.OID] = true
+	}
+	for _, th := range m.ov.Threads {
+		for _, fc := range th.FixCommits {
+			if !fc.Lost && since[fc.OID] {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// ownFixRange reports whether the diff screen shows the fix commits of a thread of one's
+// own change (F), not what changed since a thread on another person's pull request.
+func (m *Model) ownFixRange() bool {
+	if m.dview.rng.mode != app.RangeThread {
+		return false
+	}
+	th := m.findThread(m.dview.rng.thread)
+	return th == nil || !theirsThread(*th)
+}
+
+// rangeNoteLeast is the least room the line under the diff on its range is shown in.
+const rangeNoteLeast = 12
+
+// rangeNotes are the lines around the diff of a screen of w cells and room lines ("" none):
+// above it, on the fix commits' diff, what it is and that it takes no comments; under it,
+// since the last hand-off, what the range is.
+func (m *Model) rangeNotes(w, room int) (above, under string) {
+	l, d := m.lang, m.shown()
+	switch {
+	case m.ownFixRange() && room >= 2:
+		note := tDiffFixNote.In(l)
+		forms := []string{tDiffShowingFixes.In(l) + tSep.In(l) + note, tDiffShowingFixesShort.In(l) + tSep.In(l) + note, note}
+		if th := m.findThread(m.dview.rng.thread); th != nil && m.treeWidth(w) == 0 {
+			// No tree, so nothing under it that says where the thread is (fixSideLines).
+			for i := range forms {
+				forms[i] += tSep.In(l) + where(l, *th)
+			}
+		}
+		for _, s := range append(forms, note) {
+			if above = " " + s; cellWidth(above) <= w {
+				break
+			}
+		}
+		above = stDim.Render(cut(above, w))
+	case m.dview.rng.mode == app.RangeSinceReview && room >= rangeNoteLeast && d != nil && len(d.Files) > 0:
+		// Not when the whole change is shown instead (the head handed off is gone).
+		if _, ok := m.commitsSinceReview(); ok {
+			under = stDim.Render(cut(" "+tRangeSinceNote.F(l, len(d.Files)), w))
+		}
+	}
+	return above, under
 }
 
 // sinceNarrowed reports whether the diff screen shows less than the whole change on the
@@ -286,16 +381,6 @@ func (m *Model) fixedBy() map[string][]readmodel.Thread {
 		}
 	}
 	return out
-}
-
-// commitSubject is the subject of the change's commit oid ("" when it is not one).
-func (m *Model) commitSubject(oid string) string {
-	for _, c := range m.commits {
-		if c.OID == oid {
-			return oneLine(c.Subject)
-		}
-	}
-	return ""
 }
 
 // Refresh.

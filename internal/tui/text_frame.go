@@ -38,12 +38,20 @@ var (
 	tRangeNoFix      = i18n.New("このスレッドには修正コミットがありません", "this thread has no fix commit")
 	tRangeTitleSince = i18n.New("範囲: [前回から] %s…%s", "range: [since last time] %s…%s")
 	tRangeTitleAfter = i18n.New("範囲: [スレッドのあと %s] (esc で戻る)", "range: [after the thread %s] (esc goes back)")
-	tRangeTitleFix   = i18n.New("範囲: [修正コミット %s] (esc で戻る)", "range: [fix commits %s] (esc goes back)")
-	tRangeTitleAll   = i18n.New("範囲: [全体] %s…%s", "range: [whole] %s…%s")
-	tReloaded        = i18n.New("読み直しました", "reloaded")
-	tReloading       = i18n.New("読み直しています…", "reloading…")
-	tReloadedWarn    = i18n.New("読み直しました ─ ⚠ %s", "reloaded ─ ⚠ %s")
-	tReloadedWarns   = i18n.New("読み直しました ─ ⚠ %s (ほか %d 件)", "reloaded ─ ⚠ %s (%d more)")
+	tRangeTitleFix   = i18n.New("範囲: [%s の修正コミット] %s…%s", "range: [fix commits of %s] %s…%s")
+	tRangeTitleAll   = i18n.New("範囲: 全体 (%s から)", "range: whole (from %s)")
+	// The forms of the titles with more, and with less room.
+	tRangeTitleSinceShort = i18n.New("範囲: [前回から]", "range: [since last time]")
+	tRangeTitleFixCount   = i18n.New("範囲: [%s の修正コミット] %s…%s (%d 件)", "range: [fix commits of %s] %s…%s (%d)")
+	tRangeTitleFixShort   = i18n.New("範囲: [%s の修正コミット]", "range: [fix commits of %s]")
+	tRangeCommits         = i18n.NewN("%d コミット", "%d commit", "%d commits")
+	// tRangeSinceNote is under the diff since the last hand-off.
+	tRangeSinceNote = i18n.New("[前回から] は、渡したあとの全部のコミットです ・ この範囲のファイル %d",
+		"[since last time] is every commit after you handed it over · files in this range: %d")
+	tReloaded      = i18n.New("読み直しました", "reloaded")
+	tReloading     = i18n.New("読み直しています…", "reloading…")
+	tReloadedWarn  = i18n.New("読み直しました ─ ⚠ %s", "reloaded ─ ⚠ %s")
+	tReloadedWarns = i18n.New("読み直しました ─ ⚠ %s (ほか %d 件)", "reloaded ─ ⚠ %s (%d more)")
 
 	// tSep is put between the parts of a line.
 	tSep = i18n.New(" ・ ", " · ")

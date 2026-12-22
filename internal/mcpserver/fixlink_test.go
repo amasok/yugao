@@ -51,6 +51,14 @@ func TestFixCommitsOverMCP(t *testing.T) {
 	if d.Range != "since_review" || d.Note != "" || len(d.Files) != 1 || len(d.Files[0].Hunks) != 1 {
 		t.Fatalf("since review: %+v", d)
 	}
+	if c := d.Files[0].Commit; c == nil || c.OID != explicit || c.Subject != "fix: 一" {
+		t.Errorf("since review: the file's commit = %+v", c)
+	}
+	d = readmodel.Diff{}
+	mustCall(t, f.cs, "get_diff", map[string]any{"change": id}, &d)
+	if len(d.Files) != 1 || d.Files[0].Commit != nil {
+		t.Errorf("the whole change: %+v", d.Files)
+	}
 	for _, args := range []map[string]any{
 		{"change": id, "thread": th},
 		{"change": id, "range": "thread", "thread": "th_bogus"},

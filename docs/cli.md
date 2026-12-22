@@ -97,6 +97,8 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 - `since_review`: ユーザーが前回見た head から
 - `thread`: `--thread` のスレッドの修正コミットをまとめた差分 (いちばん古いものの最初の親から、いちばん新しいものまで)。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分
 
+`--json` の `since_review` と `thread` (修正コミット) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid`・`subject`) が付きます。範囲の新しい 200 コミットより前にだけ変わったファイルや、読めなかったときは付きません。`all` と、ほかの人の PR のスレッドの差分には付きません。
+
 ## agent (会話)
 
 `yugao agent messages [<change>] [--thread <id>] [--after <id>] [--wait <秒>] [--json]` はユーザーとの会話 (変更ごと、言った順) を読み、`yugao agent say <文> [--change <change>] [--path P --line N | --thread <id>] [--json]` は発言します (書き手は `agent:cli`。MCP の `list_messages`・`post_message`)。`--thread` はスレッドの会話だけを読む・そのスレッドで答えます (`say` の `--thread` は `--path`・`--line` と一緒に使えず、スレッドの今の位置が入ります)。エージェントに渡されていないスレッドの発言は出さず、数 (`hidden`) だけを出します。渡されていないスレッドの `--thread` は、無いスレッドと同じ答えです。長い会話は途中で切って `more` を付けるので、最後の id を `--after` に渡して続きを読みます。`--after start` は初めからです。`--wait` はユーザーの発言・頼みごとと、対応案の受け入れ (直して受け入れるも) で返ります。案の記録には `proposal_kind`・`proposal_version` が付きます。会話は GitHub に送りません。

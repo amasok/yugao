@@ -97,6 +97,8 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `since_review`: from the head the user last looked at
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
 
+With `--json`, the files of `since_review` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits, and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
+
 ## agent (the conversation)
 
 `yugao agent messages [<change>] [--thread <id>] [--after <id>] [--wait <seconds>] [--json]` reads the conversation with the user (per change, in the order said), and `yugao agent say <text> [--change <change>] [--path P --line N | --thread <id>] [--json]` says something (the writer is `agent:cli`; MCP's `list_messages` and `post_message`). `--thread` reads only a thread's talk, or answers on that thread (`say`'s `--thread` is not used with `--path` and `--line`: the thread's place now is used). What was said on threads not handed to the agent is not shown, only counted (`hidden`). A `--thread` not handed over answers as a thread that is not there. A long conversation is cut with `more`: pass the last id to `--after` to read on. `--after start` reads from the start. `--wait` returns on the user's messages and requests, and on a plan accepted (or edited and accepted). The records of proposals carry `proposal_kind` and `proposal_version`. The conversation is never sent to GitHub.
