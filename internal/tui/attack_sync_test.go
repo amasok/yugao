@@ -108,7 +108,6 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	q, c := fakeFixture()
 	opt := q.writeOptions()
 	reads := countReads(&opt)
-	ovs := countOverviews(&opt)
 	r := start(t, opt)
 	r.waitFor("● あなたの番")
 	r.key("enter")
@@ -121,7 +120,7 @@ func TestOtherWriteWhileInputOpen(t *testing.T) {
 	// not times (#149).
 	r.polled(reads, 1)
 	q.agentComment(c.ov.ID, "割り込み")
-	r.readAfter(ovs, ovs.mark())
+	r.readAfterNow()
 	if !strings.Contains(r.screen(), "書いている最中") {
 		t.Fatalf("the input lost its text:\n%s", r.screen())
 	}
