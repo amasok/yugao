@@ -907,7 +907,10 @@ type fakeSigner struct {
 	// revokeErr is what Revoke fails with (nil: none); revokes counts the calls.
 	revokeErr error
 	revokes   int
+	nearFull  bool // RevokedNearFull's answer
 }
+
+func (s *fakeSigner) RevokedNearFull() bool { return s.nearFull }
 
 var (
 	testApprovalKey = []byte("the approvals' key of the tests")

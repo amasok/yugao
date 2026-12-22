@@ -35,6 +35,10 @@ const maxHealRevokes = maxSendSteps
 // written from a sandbox, so only an approval whose every row the host signed
 // (approvalCore.verifySigned) is revoked, and at most maxHealRevokes in one send: rows
 // written to the store make no revocation, and cannot fill the list.
+//
+// Only ctx's end is returned. A store that cannot be read here (a broken row) is counted
+// in res and the send goes on (#239): what is sent is still verified against the
+// signatures and the list of the revoked, each operation on its own (approvalCore.verify).
 func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) error {
 	var ops []outbox.Op
 	if err := p.store.View(ctx, func(tx ReadTx) error {
@@ -42,7 +46,9 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		ops, err = tx.OpStatesOfDone()
 		return err
 	}); err != nil {
-		return err
+		// How many are owed is not known: counted as one.
+		res.RevokeFailed++
+		return ctx.Err()
 	}
 	owed := owedRevokes(ops)
 	var have map[string]bool
@@ -55,10 +61,11 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 			return nil
 		}
 	}
-	// What owes nothing more is not read again by the next sends (#237).
+	// What owes nothing more is not read again by the next sends (#237). A mark that cannot
+	// be written is no revocation that failed: the next send reads them again and marks them.
 	if settled := settledApprovals(ops, have); len(settled) > 0 {
-		if err := p.store.Update(ctx, func(tx Tx) error { return tx.SettleRevokes(settled...) }); err != nil {
-			return err
+		if err := p.store.Update(ctx, func(tx Tx) error { return tx.SettleRevokes(settled...) }); err != nil && ctx.Err() != nil {
+			return ctx.Err()
 		}
 	}
 	if len(owed) == 0 {
@@ -95,7 +102,8 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 		}
 		return nil
 	}); err != nil {
-		return err
+		res.RevokeFailed += len(missing)
+		return ctx.Err()
 	}
 	p.revoke(res, signed...)
 	return nil

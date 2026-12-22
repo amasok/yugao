@@ -378,6 +378,10 @@ type SendResult struct {
 	// found rewritten, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2).
 	Edited []string `json:"edited,omitempty"`
 	// RevokeFailed counts the approvals (or operations) done whose revocation could not be
-	// written (#231): each is revoked again at the start of a later send.
+	// written (#231): each is revoked again at the start of a later send. A store in which
+	// those owed could not be read counts as one (#239).
 	RevokeFailed int `json:"revoke_failed,omitempty"`
+	// RevokesNearFull is the list of the revoked near its limit, past which every
+	// revocation fails (#239; the TUI's and the web's log, not in JSON).
+	RevokesNearFull bool `json:"-"`
 }
