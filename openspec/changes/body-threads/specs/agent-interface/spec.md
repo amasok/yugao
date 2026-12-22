@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: 題と本文のスレッドを読む
-`list_threads` と `yugao thread list`・`thread show` は、題か本文を指すスレッドに `about` (`part`・`start_line`・`line`・`changed`・`quote`) を付けて返す (MUST)。スレッドを 1 件だけ読むときは、同じ読みで取った今の `title`・`body` とその指紋 `base`、書き換え案の `new_title`・`new_body` も付ける。一覧では題と本文と案の文を省き、`plan.rewrite` に、変える欄と、もとの本文が変わったか (`stale`) だけを付ける。
+`list_threads` と `yugao thread list` は、題か本文を指すスレッドに `about` (`part`・`start_line`・`line`・`changed`・`quote`) を付けて返す (MUST)。スレッドを 1 件だけ読むときは、同じ読みで取った今の `title`・`body` とその指紋 `base`、書き換え案の `new_title`・`new_body` も付ける。一覧では題と本文と案の文を省き、`plan.rewrite` に、変える欄と、もとの本文が変わったか (`stale`) だけを付ける。
 根拠: body-threads の design.md 5 章 (#253)
 
 #### Scenario: 1 件だけ読む

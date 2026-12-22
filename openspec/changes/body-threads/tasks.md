@@ -18,6 +18,7 @@
 - [ ] 2.2 `internal/tui/input.go`: 題・本文の新しいスレッドの入力欄 (`openLineComment` の隣、`save` の `StartThread`)。断られたら打った文を残す
 - [ ] 2.3 `internal/tui/overview.go` の `overviewDesc`: 見出しの「c で書く」と「スレッド」の行。`internal/tui/github.go` の `ghOverviewKey` の `c`: PR の前は本文の画面、PR のあとは今のまま (貼る 1 行が無ければ案内)
 - [ ] 2.4 場所の欄: `threadcard.go` の `cardWhere`、`comments.go`・`agent_list.go`・`github.go`・`ask_agent.go` (`@f` の一覧から外す)。`d` の行き先: `agent.go` の `threadToDiff` と `comments.go` の `key`
+- [ ] 2.4b `internal/app/ask.go` の `askThread`: 題・本文のスレッドでは、題か本文のどの行の話か (部分・行・元の文) を質問の材料に入れる
 - [ ] 2.5 文: `internal/tui/text_body.go` (新)、`help_screens_text.go` の `tOverviewHelp` と本文の画面の help
 - [ ] 2.6 文書: `docs/tui.md` と `docs/en/tui.md` (キーの表と「本文の画面」)
 - [ ] 2.7 テスト: design-screens.md 7 章の描画・キー・概要の `c`

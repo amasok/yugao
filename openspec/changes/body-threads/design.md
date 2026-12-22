@@ -142,7 +142,7 @@ ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
 
 | 道具 / CLI | 足すもの |
 |---|---|
-| `list_threads` / `yugao thread list`・`thread show` | スレッドに `about`: `part` (`title`・`body`)・`start_line`・`line`・`changed`・`quote`。1 件だけ読むとき (`thread`) は、同じ読みで取った今の `title`・`body`・`base` も付く |
+| `list_threads` / `yugao thread list` | スレッドに `about`: `part` (`title`・`body`)・`start_line`・`line`・`changed`・`quote`。1 件だけ読むとき (`thread`) は、同じ読みで取った今の `title`・`body`・`base` も付く |
 | 同 | `plan` に `rewrite`: `title`・`body` (変えるか)・`stale`。1 件だけ読むときは `new_title`・`new_body` も付く |
 | `draft_reply` / `yugao thread draft-reply` | `new_title`・`new_body`・`base` (`--new-title`・`--new-body-file`・`--base`)。`plan` (説明) と `base` が要る。`body` (GitHub への返信) や位置と一緒は断る |
 | `list_drafts` / `yugao draft list` | `kind: "plan"` の行に同じ `rewrite` (文は無し) |
@@ -152,7 +152,7 @@ ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
 - 題と本文と `base` を同じ答えで渡すのは、別々に読むと、古い本文に新しい `base` を付けて置けてしまうため。
 - 一覧では文を省く。スレッドの数だけ本文が付くと、512 KiB の上限をすぐ超える。
 - TUI も同じ読みから描く。`readmodel` の `Overview` に今の題・本文・指紋、`Plan` に案の全文を、JSON に出さない欄 (`json:"-"`) で持つ。JSON の欄に写すのは 1 件だけ読むときだけなので、一覧には漏れない。
-- 1 件だけの答えが 512 KiB を超えるとき (文字のエスケープで膨らんだとき) は、今の `list_threads` と同じエラーで CLI の `thread show` を案内する。
+- 1 件だけの答えが 512 KiB を超えるとき (文字のエスケープで膨らんだとき) は、今の `list_threads` と同じエラーで CLI の `thread list --thread <id>` を案内する。
 - 「未解決」は、開いているものと agent が対応済みにしたものの両方 (今の `localPublish` の数え方)。agent が `mark_addressed` で Q3 の問いや Q4 の断りを外すことはできない。
 - 受け入れる・捨てる・立てるは人だけで、MCP にも CLI にも口を出さない (今の対応案と同じ)。TUI にだけある操作はこの 3 つ。
 - instructions は既定の組の上限 (3,000 字) の中で 1 行足す: 「`about` のあるスレッドは PR の題・本文のこと。直すなら `draft_reply` の `new_title`・`new_body`・`base` で全文の案を置き、`rewrite.stale` なら読み直して置き直す。受け入れられた時点で題・本文に入っているので、コミットも `update_description` もしない」。今の「受け入れられたら直して Yugao-Thread で結ぶ」と逆になるので、`draft_reply` の `plan` の説明と `list_events` の `plan_accepted` の説明にも、この例外を書く。
