@@ -254,8 +254,9 @@ func plannedRepo(ctx context.Context, reads *PlannedReads, regPort PlannedRegist
 	defer cancel()
 	ch := make(chan readmodel.PlannedRepo, 1)
 	go func() {
-		defer reads.end(rk)
-		ch <- readPlannedRepo(ctx, regPort, peeker, r, dir)
+		got := readPlannedRepo(ctx, regPort, peeker, r, dir)
+		reads.end(rk) // before the answer: who has it may read again at once
+		ch <- got
 	}()
 	select {
 	case got := <-ch:
