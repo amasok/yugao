@@ -48,7 +48,7 @@ func TestCrossOpensRefuseKeyInsideTheRepository(t *testing.T) {
 			s    app.Syncers
 			name string
 		}{
-			"registry": {registrySyncers{book: cs.book, key: keyPath, reader: reader}, entryKey},
+			"registry": {registrySyncers{book: cs.book, key: keyPath, reader: reader, o: o}, entryKey},
 		} {
 			s, closeFn, err := o.s.Open(ctx, o.name, "")
 			if err != nil {
