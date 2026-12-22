@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -26,6 +27,8 @@ type bodyView struct {
 	// base is the digest of the texts the rows were made of: a range started on others is
 	// dropped, as its lines may be other ones now.
 	base string
+	// texts are those the rows were made of: the cursor follows its line to the next ones.
+	texts review.BodyTexts
 	// frame is the cells before the cursor's mark on a thread's rows.
 	frame int
 }
@@ -249,7 +252,22 @@ func (b *bodyView) build(m *Model) {
 	}
 	was := b.base
 	b.base = m.ov.TextBase
+	before := b.texts
+	b.texts = review.BodyTexts{Title: m.ov.TextTitle.String(), Body: review.NormalizeNL(m.ov.TextBody.String())}
 	if keep {
+		if cur.kind == rowBody && was != b.base {
+			// The cursor stays on its line, not on its number: c would write on another one.
+			changed := before.Title != b.texts.Title
+			if cur.new > 0 {
+				p := review.FollowBody(review.BodyPlace{Part: review.PartBody, StartLine: cur.new, Line: cur.new},
+					anchor.TextHunks(before.Body, b.texts.Body), b.texts)
+				cur.new, changed = p.Line, p.Changed
+			}
+			if changed {
+				cur.nth = 0
+				m.setStatus(tBodyLineRewritten.In(m.lang))
+			}
+		}
 		if cur.kind == rowBody && b.find(cur) < 0 {
 			cur.nth = 0 // (a line broken into fewer rows now)
 		}

@@ -1018,6 +1018,10 @@ func (d *rowList) around(m *Model, room int, draw func(i int, cursor bool) strin
 			}
 		}
 	}
+	// A line of the body broken into rows: under its last one.
+	for end >= 0 && end+1 < len(d.rows) && d.rows[end].kind == rowBody && d.rows[end+1].kind == rowBody && d.rows[end+1].line.New == d.rows[end].line.New {
+		end++
+	}
 	from := max(end-top+1, 0)
 	for i := from; i <= end && i < len(d.rows); i++ {
 		above = append(above, draw(i, i == d.cursor))

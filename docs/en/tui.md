@@ -306,14 +306,14 @@ title and body ─ feat/due-date → main · before the PR · threads: 1 unresol
    1   ## Background
    2
  ▌ 3   The list is sorted by due date, but tasks with none come first.
-     ▾ th_K7W2QX · body line 3 · ● unresolved · 1
+      ▾ th_K7W2QX · body line 3 · ● unresolved · 1 comment
      ╭─ ● You · 6 min ago ────────────────────────────────────────────────────────╮
      │ Too long. Make it one line.                                                │
      ╰────────────────────────────────────────────────────────────────────────────╯
 ```
 
 - The cursor starts on the first unresolved thread (on the title when there is none).
-- `c` writes on the cursor's line, on the range chosen with `V`, or on the title. A range stays within the body. When the title or body changes while you choose a range, the range is dropped and you are told. When it changes while you write, the save is refused and your text stays in the input.
+- `c` writes on the cursor's line, on the range chosen with `V`, or on the title. A range stays within the body. When the title or body changes while you choose a range, the range is dropped and you are told. With no range, the cursor stays on its line, and you are told when that line was rewritten. When it changes while you write, the save is refused and your text stays in the input.
 - The continuation of a wrapped line has no number. `m` (rendered) does nothing on this screen.
 - Threads follow their lines when the body is rewritten. One whose line is gone says "rewritten line", and shows the line it was made on when open.
 - These threads are on the comments' tab and the agent's tab too, where `d` opens them on this screen. They are not in the diff, and `@f` (asking for a fix) does not take them.

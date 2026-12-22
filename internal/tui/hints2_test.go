@@ -80,7 +80,7 @@ func hintCases2() []hintCase {
 	about := []readmodel.Thread{aboutThread("th_b", review.PartBody, 2, 2, "長い")}
 	done := []readmodel.Thread{resolvedThread(about[0])}
 	return []hintCase{
-		// body-threads design-screens.md 1.4
+		// body-threads design-screens.md 2 章
 		{"body, the title", body(0, nil), []string{"c", "?"}, []i18n.Text{tBodyKeyTitle}},
 		{"body, a line", body(1, about), []string{"c", "V", "}", "?"}, []i18n.Text{tBodyKeyLine}},
 		{"body, a range", body(1, about, "V"), []string{"j/k", "c", "esc", "?"}, []i18n.Text{tBodyKeyRange}},

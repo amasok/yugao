@@ -241,6 +241,63 @@ func TestBodyScreenTextsMove(t *testing.T) {
 	}
 }
 
+// The body rewritten while it is read: the cursor stays on its line, and is said to be on
+// another text when that line itself was rewritten.
+func TestBodyScreenCursorFollowsItsLine(t *testing.T) {
+	t.Parallel()
+	m, rec := bodyModel(t, 80, 30, bodyExample)
+	press(m, "c")
+	onBody(t, m, 7)
+	setTexts(m, "期限のないタスクを最後に並べる", "前に足した行\n二行目\n"+bodyExample)
+	b := theBody(t, m)
+	if r, _ := b.at(); r.line.New != 9 || r.text != "## 確かめ方" || m.status == tBodyLineRewritten.In(m.lang) {
+		t.Errorf("the cursor is on line %d %q, %q", r.line.New, r.text, m.status)
+	}
+	press(m, "c")
+	saveInput(t, m, "ここ")
+	if len(rec.started) != 1 || rec.started[0].Line != 9 || rec.started[0].Base != m.ov.TextBase {
+		t.Errorf("started %+v", rec.started)
+	}
+	onBody(t, m, 9)
+	setTexts(m, "期限のないタスクを最後に並べる", strings.Replace(m.ov.TextBody.String(), "## 確かめ方", "## 試し方", 1))
+	if r, _ := theBody(t, m).at(); r.line.New != 9 || m.status != tBodyLineRewritten.In(m.lang) {
+		t.Errorf("rewritten under the cursor: line %d, %q", r.line.New, m.status)
+	}
+	m.status = ""
+	onBody(t, m, 0)
+	setTexts(m, "別の題", m.ov.TextBody.String())
+	if r, _ := theBody(t, m).at(); r.line.New != 0 || m.status != tBodyLineRewritten.In(m.lang) {
+		t.Errorf("another title: line %d, %q", r.line.New, m.status)
+	}
+}
+
+// The input on a line broken into rows opens under its last one.
+func TestBodyScreenInputUnderTheWholeLine(t *testing.T) {
+	t.Parallel()
+	m, _ := bodyModel(t, 50, 40, bodyExample)
+	press(m, "c")
+	onBody(t, m, 3)
+	press(m, "c")
+	out := screenOf(m)
+	if rest, in := strings.Index(out, "クが先頭に来ます。"), strings.Index(out, "本文の 3 行目に付けます"); rest < 0 || in < rest {
+		t.Errorf("the input is in the middle of the line:\n%s", out)
+	}
+}
+
+// The unread words of a thread about the body are said to be there.
+func TestOverviewUnreadOnTheBody(t *testing.T) {
+	t.Parallel()
+	m, _ := bodyModel(t, 100, 40, bodyExample, aboutThread("th_1", review.PartBody, 3, 3, "ここ"))
+	m.ov.Unread, m.ov.UnreadAt, m.ov.Threads[0].Unread = 1, readmodel.DashPlace{Kind: review.PlaceWhole}, 1
+	if got := strings.Join(m.unreadStatus(100, canvasNow), "\n"); !strings.Contains(got, "本文 3 行目") {
+		t.Errorf("unread: %q", got)
+	}
+	m.ov.Unread = 2 // (one of them on the whole change)
+	if got := strings.Join(m.unreadStatus(100, canvasNow), "\n"); !strings.Contains(got, "変更全体") {
+		t.Errorf("unread elsewhere too: %q", got)
+	}
+}
+
 // The table of design-screens.md 2 章: what each key does on a line and on a thread.
 func TestBodyScreenKeys(t *testing.T) {
 	t.Parallel()
@@ -396,6 +453,12 @@ func TestOverviewC(t *testing.T) {
 	if m.status != tBodyFromE.In(m.lang) || !onTop[*overviewView](m) {
 		t.Errorf("published with nothing to paste: %q on %T", m.status, m.top())
 	}
+	m.status, m.ov.GH = "", &readmodel.GHBoard{State: "MERGED"}
+	press(m, "c")
+	if m.status == tBodyFromE.In(m.lang) {
+		t.Error("a merged pull request's title and body are said to be opened from E")
+	}
+	m.ov.GH = nil
 	m.paste = map[string]string{m.ov.ID: "貼る 1 行"}
 	if cmd := keyCmd(m, "c"); cmd == nil || m.status != tGhCopied.In(m.lang) {
 		t.Errorf("published: %q", m.status)

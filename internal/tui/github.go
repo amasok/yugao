@@ -956,7 +956,7 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 		}
 		line := m.paste[ov.ID]
 		if line == "" {
-			if published && !isTheirs(ov.BoardItem) {
+			if published && !isTheirs(ov.BoardItem) && !m.prClosed() {
 				m.setStatus(tBodyFromE.In(m.lang))
 				return nil, true
 			}

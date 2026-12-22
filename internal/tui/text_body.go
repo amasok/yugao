@@ -33,13 +33,15 @@ var (
 	tBodyKeyTitle = i18n.New("c 題に書く", "c write on the title")
 	tBodyKeyRange = i18n.New("c 範囲に書く", "c write on it")
 	tBodyKeyNext  = i18n.New("} 次のスレッド", "} next thread")
-	tBodyKeyOpen  = i18n.New("d 本文のこの行", "d that line of the body")
+	tBodyKeyOpen  = i18n.New("d 題と本文へ", "d title and body")
 
 	tBodyOnLine       = i18n.New("行の上で押します", "press it on a line")
 	tBodyVOnLine      = i18n.New("範囲は本文の行の上で選びます", "a range starts on a line of the body")
 	tBodyRangeStarted = i18n.New("範囲: j/k で広げて c で書く。esc でやめる", "range: j/k widens it, c writes on it; esc cancels")
 	tBodyRangeDropped = i18n.New("題か本文が変わったので、範囲をやめました", "the title or the body changed, so the range was dropped")
-	tBodyRawOnly      = i18n.New("この画面は原文だけです", "this screen shows the raw text only")
+	// tBodyLineRewritten: the line the cursor was on is rewritten, so c would write on another.
+	tBodyLineRewritten = i18n.New("カーソルの行が書き換わりました", "the line the cursor was on was rewritten")
+	tBodyRawOnly       = i18n.New("この画面は原文だけです", "this screen shows the raw text only")
 	// tBodyFromE: c on the overview of a published change with no line to paste.
 	tBodyFromE = i18n.New("題と本文は E で開いてから c です", "the title and body: open them with E, then c")
 

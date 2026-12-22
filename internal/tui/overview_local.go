@@ -210,6 +210,12 @@ func (m *Model) unreadStatus(w int, now time.Time) []string {
 			if ov.Unread == 0 && th.About != nil {
 				place = aboutWhere(l, th.About)
 			}
+			for _, th := range ov.Threads {
+				// (the store's place knows no title nor body: said when all of them are there)
+				if ov.Unread > 0 && th.About != nil && th.Unread == ov.Unread {
+					place = aboutWhere(l, th.About)
+				}
+			}
 			s = tOvStUnreadAt.F(l, unreadCount(n), place)
 		case review.PlaceLine:
 			room := w - cellWidth(tOvStUnreadAt.F(l, unreadCount(n), ""))
