@@ -247,14 +247,21 @@ func TestAcceptedPlanNotRewritten(t *testing.T) {
 			// never an agent; its text is kept as a version, and the agent may put a new one,
 			// the next version.
 			for _, by := range []actor.Actor{pubMCP, pubAgent} {
-				if err := f.review.DiscardPlan(ctx, by, id, 1); err == nil {
-					t.Errorf("%s discarded an accepted plan", by)
+				if err := f.review.DiscardAcceptedPlan(ctx, by, id, 1); !errors.Is(err, actor.ErrUserOnly) {
+					t.Errorf("%s discarded an accepted plan: %v", by, err)
 				}
 			}
-			if err := f.review.DiscardPlan(ctx, pubUser, id, 2); !errors.Is(err, review.ErrProposalMoved) {
+			if err := f.review.DiscardAcceptedPlan(ctx, pubUser, id, 2); !errors.Is(err, review.ErrProposalMoved) {
 				t.Errorf("discarded an accepted plan of another version: %v", err)
 			}
-			if err := f.review.DiscardPlan(ctx, pubUser, id, 1); err != nil {
+			// As one waiting (a screen read before it was accepted): refused, nothing changed.
+			if err := f.review.DiscardPlan(ctx, pubUser, id, 1); !errors.Is(err, review.ErrPlanDecided) {
+				t.Errorf("discarded an accepted plan without asking: %v", err)
+			}
+			if p := f.plan(t, id); p == nil || p.State != "accepted" {
+				t.Fatalf("plan after the refusal = %+v", p)
+			}
+			if err := f.review.DiscardAcceptedPlan(ctx, pubUser, id, 1); err != nil {
 				t.Fatalf("the user's discard of an accepted plan: %v", err)
 			}
 			if p := f.plan(t, id); p != nil {

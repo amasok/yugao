@@ -351,7 +351,7 @@ func TestPeekAttackPlanAsk(t *testing.T) {
 		t.Parallel()
 		r := open(t)
 		peekPress(r.c, "y")
-		if got := r.wr.got(); got != "discard-plan user:tui th_1 v2" {
+		if got := r.wr.got(); got != "discard-accepted-plan user:tui th_1 v2" {
 			t.Errorf("y: %q", got)
 		}
 	})

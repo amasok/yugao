@@ -22,7 +22,7 @@ func TestAttackPlanAskKeepsVersion(t *testing.T) {
 	m.ov.Threads[0].Plan = planOf("accepted", 3, "別の案")
 	m.ovGen++
 	runCmd(m, keyCmd(m, "y"))
-	if got := w.got(); got != "discard-plan user:tui th_plan0000001 v1" {
+	if got := w.got(); got != "discard-accepted-plan user:tui th_plan0000001 v1" {
 		t.Errorf("wrote %q", got)
 	}
 }
@@ -49,7 +49,7 @@ func TestAttackPlanAskAgentTab(t *testing.T) {
 		t.Fatalf("x wrote %q without asking (%+v, %q)", got, m.confirm, m.status)
 	}
 	runCmd(m, keyCmd(m, "y"))
-	if got := w.got(); got != "discard-plan user:tui th_loc v2" {
+	if got := w.got(); got != "discard-accepted-plan user:tui th_loc v2" {
 		t.Errorf("x, y wrote %q (%q)", got, m.status)
 	}
 }

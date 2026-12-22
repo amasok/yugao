@@ -129,7 +129,7 @@ func TestPlanAttackAcceptDiscardCycle(t *testing.T) {
 		if _, err := f.review.AcceptPlan(ctx, pubUser, id, i); err != nil {
 			t.Fatalf("round %d accept: %v", i, err)
 		}
-		if err := f.review.DiscardPlan(ctx, pubUser, id, i); err != nil {
+		if err := f.review.DiscardAcceptedPlan(ctx, pubUser, id, i); err != nil {
 			t.Fatalf("round %d discard: %v", i, err)
 		}
 	}

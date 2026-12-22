@@ -520,7 +520,11 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		}
 		drop := func() tea.Cmd {
 			return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-				if isPlan(p) {
+				switch {
+				case isPlan(p) && p.Proposal == "accepted":
+					return rv.DiscardAcceptedPlan(ctx, me, p.Thread, p.Version) // (asked below)
+				case isPlan(p):
+					// Refused when it was accepted since this screen was read (a, then x at once).
 					return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
 				}
 				return rv.Discard(ctx, me, p.Thread, p.Version)

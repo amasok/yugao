@@ -89,7 +89,7 @@ func TestAttackPlanBothAcceptedHintsTab(t *testing.T) {
 	runCmd(m, keyCmd(m, "tab"))
 	runCmd(m, keyCmd(m, "x"))
 	runCmd(m, keyCmd(m, "y")) // (asked first)
-	if got := w.got(); got != "discard-plan user:tui th_gh00000001 v2" {
+	if got := w.got(); got != "discard-accepted-plan user:tui th_gh00000001 v2" {
 		t.Errorf("tab, x wrote %q (%q)", got, m.status)
 	}
 }
