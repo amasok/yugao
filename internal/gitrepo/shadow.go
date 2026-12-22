@@ -67,6 +67,7 @@ func (r *Repo) readSettings(ctx context.Context, gitDir, w string) (*settings, e
 	if w != "" {
 		dirs = append(dirs, w)
 	}
+	dirs = append(dirs, r.linkedTrees()...)
 	s := &settings{gitDir: gitDir}
 	inRepo := map[string]bool{}
 	for i := 0; i < len(f); i += 3 {
@@ -87,6 +88,20 @@ func (r *Repo) readSettings(ctx context.Context, gitDir, w string) (*settings, e
 		s.list = append(s.list, x)
 	}
 	return s, nil
+}
+
+// linkedTrees are the places of the repository's linked worktrees, as its record of them
+// says: a file in one is the repository's.
+func (r *Repo) linkedTrees() []string {
+	es, _ := os.ReadDir(filepath.Join(r.common, "worktrees"))
+	var out []string
+	for _, e := range es {
+		p, err := readPointer(filepath.Join(r.common, "worktrees", e.Name(), "gitdir"))
+		if err == nil && filepath.IsAbs(p) && filepath.Base(p) == ".git" {
+			out = append(out, filepath.Dir(p))
+		}
+	}
+	return out
 }
 
 // commandSetting reports whether a setting runs a command in a work tree: a filter, lfs, a
@@ -147,16 +162,41 @@ func (s *settings) get(key string) string {
 	return v
 }
 
-// forNewWorktree are the settings a worktree made now has: without those of the main work
-// tree's own config.worktree, for git directory gitDir.
+// forNewWorktree are the settings a worktree made now has, for its git directory gitDir:
+// git worktree add gives it the config.worktree of where it runs, but for what says where
+// the work tree is.
 func (s *settings) forNewWorktree(gitDir string) *settings {
 	out := &settings{gitDir: gitDir}
 	for _, x := range s.list {
-		if x.scope != "worktree" {
+		if k := strings.ToLower(x.key); x.scope != "worktree" || k != "core.bare" && k != "core.worktree" {
 			out.list = append(out.list, x)
 		}
 	}
 	return out
+}
+
+// worktreeText is the config.worktree of s (every setting of it, those it includes in
+// their place), "" for none.
+func (s *settings) worktreeText() string {
+	var b strings.Builder
+	for _, x := range s.list {
+		if x.scope == "worktree" && !notCopied.MatchString(strings.ToLower(x.key)) {
+			writeSetting(&b, x)
+		}
+	}
+	return b.String()
+}
+
+// outsideText is a config file of the user's settings alone: none of the repository's, nor
+// of a file in it that the user's include.
+func (s *settings) outsideText() string {
+	var b strings.Builder
+	for _, x := range s.list {
+		if !x.inRepo && !notCopied.MatchString(strings.ToLower(x.key)) {
+			writeSetting(&b, x)
+		}
+	}
+	return b.String()
 }
 
 // repoKeys are the settings of the repository's own that git is given (lowercase): how files
@@ -174,24 +214,27 @@ var repoKeys = regexp.MustCompile(`^(` +
 // directory than the one yugao makes.
 var notCopied = regexp.MustCompile(`^(include\.|includeif\.|extensions\.|core\.(repositoryformatversion|worktree)$)`)
 
+// writeSetting writes x as a config file has it.
+func writeSetting(b *strings.Builder, x setting) {
+	first, last := strings.IndexByte(x.key, '.'), strings.LastIndexByte(x.key, '.')
+	if first < 0 {
+		return
+	}
+	b.WriteString("[" + x.key[:first])
+	if first != last {
+		b.WriteString(` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(x.key[first+1:last]) + `"`)
+	}
+	b.WriteString("]\n\t" + x.key[last+1:])
+	if x.valued {
+		b.WriteString(` = "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(x.value) + `"`)
+	}
+	b.WriteString("\n")
+}
+
 // text is the config file git is given. common is the repository's common directory.
 func (s *settings) text(common string) string {
 	var b strings.Builder
-	line := func(x setting) {
-		first, last := strings.IndexByte(x.key, '.'), strings.LastIndexByte(x.key, '.')
-		if first < 0 {
-			return
-		}
-		b.WriteString("[" + x.key[:first])
-		if first != last {
-			b.WriteString(` "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`).Replace(x.key[first+1:last]) + `"`)
-		}
-		b.WriteString("]\n\t" + x.key[last+1:])
-		if x.valued {
-			b.WriteString(` = "` + strings.NewReplacer(`\`, `\\`, `"`, `\"`, "\n", `\n`).Replace(x.value) + `"`)
-		}
-		b.WriteString("\n")
-	}
+	line := func(x setting) { writeSetting(&b, x) }
 	version := "0"
 	for _, x := range []struct{ key, value string }{{"extensions.objectformat", "sha256"}, {"extensions.refstorage", "reftable"}} {
 		if strings.EqualFold(s.get(x.key), x.value) {
@@ -259,11 +302,16 @@ func (f *ffRun) newGitDir(s *settings, head string) (string, error) {
 	if err := os.WriteFile(filepath.Join(dir, "HEAD"), []byte(head+"\n"), 0o600); err != nil {
 		return "", err
 	}
+	f.setVars(dir, onlyItsConfig(filepath.Join(f.r.common, "objects"), empty))
+	return dir, nil
+}
+
+// setVars gives vars to every git on git directory dir from now on.
+func (f *ffRun) setVars(dir string, vars []string) {
 	if f.vars == nil {
 		f.vars = map[string][]string{}
 	}
-	f.vars[dir] = onlyItsConfig(filepath.Join(f.r.common, "objects"), empty)
-	return dir, nil
+	f.vars[dir] = vars
 }
 
 // tree makes the git directory for a git on a work tree whose git directory is s.gitDir,

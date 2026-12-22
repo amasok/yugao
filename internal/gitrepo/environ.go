@@ -109,6 +109,13 @@ func onlyItsConfig(objects, empty string) []string {
 	return []string{"GIT_OBJECT_DIRECTORY=" + objects, "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + empty}
 }
 
+// onlyUsersConfig are the extra variables of a git on the temporary repository of a fetch:
+// besides that repository's own config, the one file of settings read is user, which yugao
+// wrote.
+func onlyUsersConfig(user string) []string {
+	return []string{"GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=" + user}
+}
+
 // indexAt is the extra variable of a git that uses the index at path.
 func indexAt(path string) string { return "GIT_INDEX_FILE=" + path }
 

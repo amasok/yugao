@@ -215,6 +215,45 @@ func TestAttackCleanupShallow(t *testing.T) {
 	}
 }
 
+// A shallow repository is not fast-forwarded (the temporary repository of the fetch does
+// not have the commits it cut): it stops with nothing changed.
+func TestAttackFastForwardShallow(t *testing.T) {
+	t.Parallel()
+	isolate(t)
+	ctx := context.Background()
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	f := &ffFixture{root: root, work: filepath.Join(root, "work"), gh: filepath.Join(root, "gh.git")}
+	seed := filepath.Join(root, "seed")
+	gitIn(t, root, "init", "-q", "--bare", f.gh)
+	gitIn(t, root, "init", "-q", seed)
+	writeFile(t, filepath.Join(seed, "a.txt"), "a\n")
+	gitIn(t, seed, "add", ".")
+	commit(t, seed, "first")
+	f.local = commit(t, seed, "second")
+	gitIn(t, seed, "push", "-q", f.gh, "HEAD:refs/heads/feat/x")
+	gitIn(t, root, "clone", "-q", "--depth=1", "-b", "feat/x", "file://"+f.gh, f.work)
+	writeFile(t, filepath.Join(seed, "added.txt"), "suggested\n")
+	gitIn(t, seed, "add", ".")
+	f.remote = commit(t, seed, "third")
+	gitIn(t, seed, "push", "-q", f.gh, "HEAD:refs/heads/feat/x")
+	RedirectRepoForTests(t, f.work, ffURL, f.gh)
+	if f.repo, err = Open(ctx, osEnv, f.work); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.repo.FastForward(ctx, f.req(t)); reason(err) == "" {
+		t.Errorf("err = %v", err)
+	}
+	if got := f.branch(t); got != f.local {
+		t.Errorf("feat/x = %s", got)
+	}
+	if st := gitIn(t, f.work, "status", "--porcelain"); st != "" {
+		t.Errorf("status: %s", st)
+	}
+}
+
 // A fix's worktree takes the main work tree's sparse checkout from its config.worktree,
 // as git worktree add does.
 func TestAttackFixWorktreeSparseFromWorktreeConfig(t *testing.T) {
@@ -319,7 +358,11 @@ func TestAttackFastForwardRollbackKeepsFiles(t *testing.T) {
 			}
 		}
 		err := f.repo.FastForward(context.Background(), r)
-		if reason(err) != outbox.FFFailed {
+		want := outbox.FFFailed
+		if changed {
+			want = outbox.FFHalfMoved
+		}
+		if reason(err) != want {
 			t.Fatalf("err = %v", err)
 		}
 		if got := f.branch(t); got != f.local {
@@ -334,7 +377,7 @@ func TestAttackFastForwardRollbackKeepsFiles(t *testing.T) {
 			if b, _ := os.ReadFile(filepath.Join(f.work, "added.txt")); string(b) != "mine\n" {
 				t.Errorf("added.txt = %q", b)
 			}
-			if !strings.Contains(err.Error(), "git status") {
+			if !strings.Contains(err.Error(), "added.txt, dir/new.txt") {
 				t.Errorf("the files left are not told: %v", err)
 			}
 		} else if there(filepath.Join(f.work, "added.txt")) || there(filepath.Join(f.work, "dir", "new.txt")) {
@@ -502,8 +545,8 @@ func TestAttackReftable(t *testing.T) {
 }
 
 // A filter of the user's that fails partway stops the fast-forward with git's words: the
-// branch, the index and the tracked files stay. (A file already written that the commits
-// add is left, as with git merge itself.)
+// branch, the index and the tracked files stay. A file already written that the commits
+// add is left, as with git merge itself, and is named.
 func TestAttackFastForwardFailingUsersFilter(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -523,7 +566,7 @@ func TestAttackFastForwardFailingUsersFilter(t *testing.T) {
 	}
 	f.repo = r
 	err = r.FastForward(ctx, f.req(t))
-	if reason(err) != outbox.FFFailed {
+	if reason(err) != outbox.FFHalfMoved || !strings.Contains(err.Error(), "added.txt") {
 		t.Fatalf("err = %v", err)
 	}
 	if got := f.branch(t); got != f.local {

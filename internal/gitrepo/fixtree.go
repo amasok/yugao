@@ -261,7 +261,16 @@ func (f *ffRun) checkoutFix(ctx context.Context, s *settings, path, oid string) 
 	if err != nil {
 		return err
 	}
-	dir, err := f.tree(s.forNewWorktree(g), oid)
+	s = s.forNewWorktree(g)
+	// The git that made the worktree did not see the repository's config.worktree (refs).
+	if own := s.worktreeText(); own != "" {
+		if _, err := os.Lstat(filepath.Join(g, "config.worktree")); errors.Is(err, os.ErrNotExist) {
+			if err := putLine(g, filepath.Join(g, "config.worktree"), strings.TrimSuffix(own, "\n")); err != nil {
+				return err
+			}
+		}
+	}
+	dir, err := f.tree(s, oid)
 	if err != nil {
 		return err
 	}

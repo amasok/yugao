@@ -45,7 +45,7 @@ func TestAttackPublishNotesPlural(t *testing.T) {
 func TestAttackGuideForInBothLanguages(t *testing.T) {
 	reasons := []outbox.FFReason{outbox.FFDiverged, outbox.FFDirty, outbox.FFInProgress, outbox.FFSettings,
 		outbox.FFPathExists, outbox.FFUnsafeWorktree, outbox.FFTooMany, outbox.FFNotTheRepository,
-		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, "", "unknown"}
+		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, outbox.FFHalfMoved, "", "unknown"}
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 		i18n.SetDefaultForTests(t, l)
 		for _, r := range reasons {
