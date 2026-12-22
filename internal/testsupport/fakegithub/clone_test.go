@@ -14,7 +14,7 @@ func TestCloneCopiesEveryField(t *testing.T) {
 		reflect.TypeOf(Pulls{}):       31,
 		reflect.TypeOf(Update{}):      3,
 		reflect.TypeOf(ReviewData{}):  30,
-		reflect.TypeOf(Thread{}):      14,
+		reflect.TypeOf(Thread{}):      15,
 		reflect.TypeOf(Write{}):       6,
 		reflect.TypeOf(ReviewWrite{}): 6,
 		reflect.TypeOf(Server{}):      9,
