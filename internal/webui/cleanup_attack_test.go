@@ -140,13 +140,15 @@ func TestCleanupWhileStopping(t *testing.T) {
 		t.Skip("stopped before the merge")
 	}
 	// Whatever was left, another run of the same process finishes it.
-	if _, err := f.s.Publish.Send(bg); err != nil {
+	sent, err := f.s.Publish.Send(bg)
+	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Cleanup.Run(bg, web); err != nil {
+	cleaned, err := f.s.Cleanup.Run(bg, web)
+	if err != nil {
 		t.Fatal(err)
 	}
 	if f.repo.OID("main") != made {
-		t.Error("main was not fast-forwarded")
+		t.Errorf("main was not fast-forwarded: sent %+v, cleaned %+v", sent, cleaned)
 	}
 }

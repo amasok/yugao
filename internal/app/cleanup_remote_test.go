@@ -294,6 +294,26 @@ func TestBaseWaitsForGitHubsBranch(t *testing.T) {
 	}
 }
 
+// A run stopped while the base is moved: git, stopped, says that the branch moved. The step
+// is to be done, not kept, and the next run does it.
+func TestBaseStopped(t *testing.T) {
+	t.Parallel()
+	f := cleanableAll(t)
+	f.approveClean(t)
+	f.send(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	defer cancel()
+	f.g.ffErr, f.g.ffCalls = &outbox.FFStop{Reason: outbox.FFLocalMoved}, cancel
+	_, _ = f.c.Run(ctx, pubUser)
+	if got := f.rows(t); !strings.Contains(got, "base:pending") {
+		t.Fatalf("rows %s", got)
+	}
+	f.g.ffErr, f.g.ffCalls = nil, nil
+	if r := f.run(t, f.c); r.Left || f.rows(t) != "gh_branch:done base:done "+allDone {
+		t.Errorf("%+v, rows %s", r, f.rows(t))
+	}
+}
+
 // Without the merge's commit the base waits, and the rest does not.
 func TestBaseWaitsForTheMergesCommit(t *testing.T) {
 	t.Parallel()

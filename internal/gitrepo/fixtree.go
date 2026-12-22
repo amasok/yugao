@@ -220,6 +220,21 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 // the record and the worktree's .git, and no file of the commit.
 func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
 	common := f.r.common
+	// git gives the new worktree a copy of this file: only the repository's own. One that is
+	// not a plain file there stops it, before anything is made: without the patterns every
+	// file of the commit would be written, which a sparse checkout is there to avoid.
+	const sparse = "info/sparse-checkout"
+	patterns, _, err := readOwn(common, sparse, maxInfoFile)
+	if errors.Is(err, os.ErrNotExist) {
+		patterns = nil
+	} else if err != nil {
+		return fmt.Errorf("the repository's %s is not a plain file in it: %w", "./"+sparse, err)
+	}
+	// The same for its config.worktree (worktreeText), which git copies itself where refs
+	// makes no git directory.
+	if _, _, err := readOwn(common, "config.worktree", maxOutput); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("the repository's %s is not a plain file in it: %w", "./config.worktree", err)
+	}
 	dir, err := f.refs(ctx, common)
 	if err != nil {
 		return err
@@ -235,10 +250,10 @@ func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
 		if err := os.Symlink(trees, filepath.Join(dir, "worktrees")); err != nil {
 			return err
 		}
-		// git gives it to the new worktree.
-		sparse := filepath.Join("info", "sparse-checkout")
-		if err := copyIn(filepath.Join(common, sparse), filepath.Join(dir, sparse), maxInfoFile); err != nil {
-			return err
+		if patterns != nil {
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(sparse)), patterns, 0o600); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err = f.git(ctx, fixAddTimeout, dir, "", true, nil, args...); err != nil || dir == common {
@@ -262,13 +277,19 @@ func (f *ffRun) checkoutFix(ctx context.Context, s *settings, path, oid string) 
 		return err
 	}
 	s = s.forNewWorktree(g)
-	// The git that made the worktree did not see the repository's config.worktree (refs).
-	if own := s.worktreeText(); own != "" {
-		if _, err := os.Lstat(filepath.Join(g, "config.worktree")); errors.Is(err, os.ErrNotExist) {
-			if err := putLine(g, filepath.Join(g, "config.worktree"), strings.TrimSuffix(own, "\n")); err != nil {
-				return err
-			}
-		}
+	// The git that made the worktree did not see the repository's config.worktree (refs), or
+	// copied it whole (where refs makes no git directory): this is what it has.
+	own, err := f.worktreeText(ctx, s)
+	if err != nil {
+		return err
+	}
+	if p := filepath.Join(g, "config.worktree"); own != "" {
+		err = putLine(g, p, strings.TrimSuffix(own, "\n"))
+	} else if err = os.Remove(p); errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		return err
 	}
 	dir, err := f.tree(s, oid)
 	if err != nil {
@@ -369,7 +390,9 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepB
 // FixDirty reports whether the fix's worktree path has changes not committed. git runs
 // there only after the place and the settings (the worktree's own included) are checked
 // again: a setting that runs a command is review.ErrFixSettingsMoved, and git is not run.
-func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
+// An error does not have git's words (withoutWords): agents see it on the approval.
+func (r *Repo) FixDirty(ctx context.Context, path string) (dirty bool, err error) {
+	defer func() { err = withoutWords(err) }()
 	if err := r.fixPath(path); err != nil {
 		return false, err
 	}
@@ -381,6 +404,10 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
 	if err != nil {
 		return false, err
 	} else if key := s.anyStop(); key != "" {
+		// The rest of the key is a name of the file's it is set in: not said here.
+		if section, _, _ := strings.Cut(key, "."); !strings.EqualFold(section, "core") {
+			key = section + ".*"
+		}
 		return false, review.ErrFixSettingsMoved(key)
 	}
 	f, done, err := r.newFFRun()
@@ -410,9 +437,11 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
 // FixState checks the fix's commit (design-agent.md 5.2) from the common directory's
 // objects only: commit is where branch is, comes after head, has 1 to review.MaxFixCommits
 // commits over it and a diff within the limits, and each new object hashes to its id. It
-// gives the commits, the files and the marks.
-func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (review.FixInfo, error) {
-	info := review.FixInfo{Head: head, OID: commit}
+// gives the commits, the files and the marks. An error does not have git's words
+// (withoutWords): it is the answer to the agent, and the request keeps it.
+func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (info review.FixInfo, err error) {
+	defer func() { err = withoutWords(err) }()
+	info = review.FixInfo{Head: head, OID: commit}
 	if !validOID(head) || !validOID(commit) || !validRef(branch) {
 		return info, fmt.Errorf("%w: the fix's commit", ErrInvalid)
 	}

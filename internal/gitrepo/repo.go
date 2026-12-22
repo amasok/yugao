@@ -50,6 +50,8 @@ type Repo struct {
 	beforeGit func(args []string)
 	// moveTimeout, when set (a test), is how long a fast-forward's git merge may take.
 	moveTimeout time.Duration
+	// noLinks (a test): refs makes no links, as on Windows.
+	noLinks bool
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse
