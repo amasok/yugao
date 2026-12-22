@@ -68,9 +68,14 @@ func TestPreviewCommentShowsOnTheDiff(t *testing.T) {
 	}
 
 	r.key("p")
-	r.waitFor("docs/design.md (1/1)")
-	r.waitFor("あなた ・ ")
-	lines := strings.Split(r.screen(), "\n")
+	// The heading of the thread says あなた too, and the preview shows the comment: wait for
+	// the comment's frame on the diff, and look at the screen that has it.
+	var shown string
+	r.waitUntil("the comment's frame on the diff", screenWait, func(s string) bool {
+		shown = s
+		return strings.Contains(s, "docs/design.md (1/1)") && strings.Contains(s, "╭─ あなた ・ ")
+	})
+	lines := strings.Split(shown, "\n")
 	found := false
 	for i, l := range lines {
 		if strings.Contains(l, "+ 足した段落の二行目。") {
