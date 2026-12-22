@@ -118,6 +118,52 @@ func hasConversation(pv readmodel.RespondPreview) bool {
 	return false
 }
 
+// reviewParts are the words of what a review sent: its event and how many of each, none for
+// 0 (openspec/changes/review-parity design.md 3.4).
+func reviewParts(l i18n.Lang, r readmodel.ReviewSent) []string {
+	var parts []string
+	switch r.Event {
+	case readmodel.ReviewApprove:
+		parts = append(parts, tSentApprove.In(l))
+	case readmodel.ReviewRequestChanges:
+		parts = append(parts, tSentRequest.In(l))
+	case readmodel.ReviewComment:
+		parts = append(parts, tSentComment.In(l))
+	}
+	if r.Body {
+		parts = append(parts, tSentBodyN.F(l, 1))
+	}
+	if r.Lines > 0 {
+		parts = append(parts, tSentLines.N(l, r.Lines, r.Lines))
+	}
+	if r.Replies > 0 {
+		parts = append(parts, tSentReplies.N(l, r.Replies, r.Replies))
+	}
+	if r.Resolves > 0 {
+		parts = append(parts, tSentResolves.F(l, r.Resolves))
+	}
+	return parts
+}
+
+// reviewSentLine is the line said once review r was sent through. What was stacked on the
+// pending review has no event (it is chosen on GitHub's Submit), and the threads resolved
+// are told apart: those reached at once.
+func reviewSentLine(l i18n.Lang, r readmodel.ReviewSent) string {
+	if !r.Stacked {
+		return tPubReviewedOf.F(l, strings.Join(reviewParts(l, r), tSep.In(l)))
+	}
+	n := r.Resolves
+	r.Event, r.Resolves = "", 0
+	what := strings.Join(reviewParts(l, r), tSep.In(l))
+	switch {
+	case what == "":
+		return tPubStacked.In(l)
+	case n > 0:
+		return tPubStackedRes.F(l, what, n)
+	}
+	return tPubStackedOf.F(l, what)
+}
+
 // opName is an operation's name in the progress (design.md 5.4).
 func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 	switch o.Kind {
@@ -154,6 +200,10 @@ func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 	case "delete_branch":
 		return tOpDeleteBranch.In(l)
 	case "submit_review":
+		// Its event and how many comments (openspec/changes/review-parity design.md 3.4).
+		if parts := reviewParts(l, readmodel.ReviewSent{Event: o.Event, Body: o.HasBody, Lines: o.Lines}); len(parts) > 0 {
+			return tOpReviewOf.F(l, strings.Join(parts, tSep.In(l)))
+		}
 		return tOpReview.In(l)
 	case "review_thread":
 		if of > 1 {

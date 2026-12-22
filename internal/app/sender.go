@@ -663,10 +663,12 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 		stacked = stacked || x.Kind == outbox.KindPendingReview
 		made = made || x.Kind == outbox.KindPendingReview || x.Kind == outbox.KindSubmitReview
 	}
+	did := readmodel.ReviewSentOf(ops)
 	return func(res *readmodel.SendResult) {
 		p.revoke(res, cur.ApprovalID)
 		if made {
 			res.Reviewed = append(res.Reviewed, cur.ChangeID)
+			res.Review = &did
 			res.Stacked = res.Stacked || stacked
 			return
 		}

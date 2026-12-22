@@ -190,7 +190,9 @@ func TestCloseAsks(t *testing.T) {
 	r := start(t, q.writeOptions())
 	r.waitFor("● あなたの番")
 	r.key("enter")
-	r.waitFor("t コメント") // (X is in ?: openspec key-hints design-screens.md 2.4)
+	// (X is in ?: openspec key-hints design-screens.md 2.4.) Not "t コメント": that is there
+	// before the change is read, and X does nothing then.
+	r.waitFor("s 渡す")
 	r.key("X")
 	r.waitFor("この変更を閉じます。スレッドは残りますが、編集できなくなります (y/N)")
 	r.key("n")

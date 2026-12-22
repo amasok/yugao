@@ -33,6 +33,7 @@ type changeView struct {
 	talks    map[review.ThreadID]review.ThreadTalk // each thread's talk with the agent, Local set (every thread's)
 	plans    map[review.ThreadID]review.ThreadPlan // each thread's plan (design-thread.md 4 章)
 	resolved map[string]string                     // who resolved GitHub's threads, by node id (PRSnapshot.ResolvedBy)
+	arrived  map[string]bool                       // the texts of the line drafts sent that GitHub gave back (arrivedLines)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -166,6 +167,11 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	if viewer.IsUser() || draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
 		out.Messages = v.talks[th.ID].Says()
 	}
+	if viewer.IsUser() && v.lineSent(th) {
+		// Told as sent, not as resolved: no person resolved it.
+		out.Sent = true
+		out.Status = slices.DeleteFunc(out.Status, func(s string) bool { return s == string(review.StatusResolved) })
+	}
 	if out.GitHub != nil && out.GitHub.Resolved {
 		out.GitHub.ResolvedBy = termsafe.TextOf(v.resolved[th.GH.NodeID])
 	}
@@ -173,10 +179,14 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 }
 
 // visible are the threads viewer reaches (agentReaches), and those every viewer reads
-// (draftOnly).
+// (draftOnly). The user's are without the line drafts' sent and copied back (sentLine); an
+// agent, which does not see GitHub's copy until it is handed, keeps them.
 func (v *changeView) visible(viewer actor.Actor) []review.Thread {
 	var out []review.Thread
 	for _, th := range v.threads {
+		if viewer.IsUser() && v.sentLine(th) {
+			continue
+		}
 		if agentReaches(th, v.comments[th.ID], v.talks[th.ID], viewer) || draftOnly(th, v.comments[th.ID]) {
 			out = append(out, th)
 		}
@@ -319,6 +329,13 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	if ok {
 		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
 		v.resolved = snap.ResolvedBy
+	}
+	if c.IsTheirs() && len(v.posted) > 0 {
+		ops, err := tx.OpsOfChange(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		v.arrived = arrivedLines(c, ths, v.comments, rps, ops, v.viewer)
 	}
 	return v, nil
 }

@@ -231,6 +231,9 @@ func stateWord(l i18n.Lang, th readmodel.Thread) string {
 		}
 		return tTalkOpen.In(l)
 	}
+	if th.Sent {
+		return tStateSent.In(l) // (sending resolved it, not a person)
+	}
 	switch th.State {
 	case "open":
 		return tStateOpen.In(l)
@@ -332,6 +335,8 @@ func firstLine(th readmodel.Thread) string {
 		// A local thread made by a line draft of the review of another person's pull
 		// request has no comment: its draft is what it says (#81).
 		body = ghDraft(th).Body
+	case lineSent(th) != nil:
+		body = lineSent(th).Body
 	case th.Talk != nil && th.Talk.First != nil:
 		// A thread made by a say (design-local.md 6.1): the user's first say.
 		body = th.Talk.First.Body
@@ -351,6 +356,15 @@ func ghDraft(th readmodel.Thread) *readmodel.ReplyDraft {
 		return r
 	}
 	return th.Lost()
+}
+
+// lineSent is the line comment that was sent from th, a line draft's thread shown until
+// GitHub's copy of it is here (Thread.Sent; nil: another thread).
+func lineSent(th readmodel.Thread) *readmodel.ReplyDraft {
+	if !th.Sent {
+		return nil
+	}
+	return th.ReplyDraft
 }
 
 // onlyGHDraft reports whether th is a local thread with no comment and only its draft to

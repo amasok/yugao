@@ -119,13 +119,24 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 			return b
 		}})
 	}
+	// What a line draft's thread sent, while GitHub's copy of it is not here
+	// (openspec/changes/review-parity design.md 3.2).
+	if r := lineSent(th); r != nil {
+		tone := toneYou
+		if r.AuthorKind == "agent" {
+			tone = toneAgent
+		}
+		out = append(out, commentBlock{head: tLineSent.In(m.lang), tone: tone, body: func(indent string, width int) []string {
+			return mdLines(m, r.Body, indent, width, m.raw)
+		}})
+	}
 	return out
 }
 
 // commentCount is how many blocks commentBlocks gives for th.
 func commentCount(th readmodel.Thread) int {
 	n := len(th.Comments)
-	if ghDraft(th) != nil { // (ghDraftHead is not "")
+	if ghDraft(th) != nil || lineSent(th) != nil { // (ghDraftHead is not "")
 		n++
 	}
 	return n
@@ -193,6 +204,8 @@ func tabCommentCount(th readmodel.Thread) int {
 		}
 	}
 	if r := ghDraft(th); r != nil {
+		add(len(r.Body))
+	} else if r := lineSent(th); r != nil {
 		add(len(r.Body))
 	}
 	return n

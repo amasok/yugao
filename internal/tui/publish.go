@@ -254,6 +254,9 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 		m.setStatus(tPubBusy.In(m.lang))
 	case len(msg.res.Merged) > 0:
 		m.setStatus(tPubMerged.In(m.lang))
+	case len(msg.res.Reviewed) == 1 && msg.res.Review != nil:
+		// With what it sent; of more than one review, only that they were sent.
+		m.setStatus(reviewSentLine(m.lang, *msg.res.Review))
 	case len(msg.res.Reviewed) > 0 && msg.res.Stacked:
 		// openspec/changes/archive/2026-12-06-review-others design-review.md 2 章.
 		m.setStatus(tPubStacked.In(m.lang))
