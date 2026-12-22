@@ -15,7 +15,6 @@ import (
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/env"
-	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/testguard"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 	"github.com/amasok/yugao/internal/testsupport/testenv"
@@ -89,12 +88,14 @@ type probe struct {
 	screen *atomic.Value   // the screen without colors
 	raw    *atomic.Value   // the screen as drawn
 	cmds   *sync.WaitGroup // the commands the model returned that have not finished
+	ovRead *atomic.Int64   // when the reading of the overview shown began (Model.ovRead)
 }
 
 func (p probe) Init() tea.Cmd { return p.m.Init() }
 
 func (p probe) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := p.m.Update(msg)
+	p.ovRead.Store(p.m.ovRead.seq)
 	if cmd == nil {
 		return p, nil
 	}
@@ -122,7 +123,7 @@ type run struct {
 func start(t *testing.T, opt Options) *run {
 	t.Helper()
 	ctx, cancel := context.WithCancel(context.Background())
-	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}}
+	p := probe{m: New(ctx, opt), screen: &atomic.Value{}, raw: &atomic.Value{}, cmds: &sync.WaitGroup{}, ovRead: &atomic.Int64{}}
 	// The tests that count reads of data_version (shownSoon) bound the time by it only if
 	// the TUI reads it every second, as it does by default (design.md: 1 秒ごとに見て).
 	if opt.Poll == 0 && p.m.opt.Poll != time.Second {
@@ -184,36 +185,14 @@ func countReads(opt *Options) *atomic.Int64 {
 	return &n
 }
 
-// overviewReads counts the overviews opt reads (Options.Query.Overview), the screens'
-// reading of the change again, so that a test waits for a reading begun after what it
-// wrote instead of a time (#149).
-type overviewReads struct {
-	Reads
-	begun atomic.Int64 // readings begun, numbered from 1
-	done  atomic.Int64 // the highest number of a reading that returned
-}
-
-func (o *overviewReads) Overview(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Overview, error) {
-	n := o.begun.Add(1)
-	defer func() {
-		for d := o.done.Load(); d < n && !o.done.CompareAndSwap(d, n); d = o.done.Load() {
-		}
-	}()
-	return o.Reads.Overview(ctx, viewer, changeRef)
-}
-
-func countOverviews(opt *Options) *overviewReads {
-	o := &overviewReads{Reads: opt.Query}
-	opt.Query = o
-	return o
-}
-
-// mark is taken right after a write: readAfter waits until a reading begun after it returned.
-func (o *overviewReads) mark() int64 { return o.begun.Load() }
-
-func (r *run) readAfter(o *overviewReads, mark int64) {
+// readAfterNow, called right after a write, waits until the model shows an overview whose
+// reading began after the call, instead of a time (#149). A reading that only returned is
+// not enough: the model may not have it yet, or drop it to read again (readSpan.overlaps),
+// and a key pressed then would act on the overview before.
+func (r *run) readAfterNow() {
 	r.t.Helper()
-	r.waitUntil("the overview read again", screenWait, func(string) bool { return o.done.Load() > mark })
+	mark := r.p.m.seq.Load()
+	r.waitUntil("the overview read again", screenWait, func(string) bool { return r.p.ovRead.Load() > mark })
 }
 
 // polled waits until reads (countReads) has at least n reads of data_version that returned:

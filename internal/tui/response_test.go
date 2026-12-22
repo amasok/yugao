@@ -146,9 +146,7 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
-	opt := f.syncOptions()
-	reads := countOverviews(&opt)
-	r := start(t, opt)
+	r := start(t, f.syncOptions())
 	reviewedOnScreen(t, f, r)
 	db := f.rawStore(t)
 	if _, err := db.Exec(`UPDATE threads SET resolve_on_send = 1 WHERE origin = 'github' AND gh_subject <> 'conversation'`); err != nil {
@@ -156,7 +154,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	}
 	// The overview reads the store again (another process's write) and shows nothing of it.
 	// (A reading begun after the write, not a time: #149.)
-	r.readAfter(reads, reads.mark())
+	r.readAfterNow()
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
 	if s := r.screen(); strings.Contains(s, "解決も") {
@@ -169,7 +167,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 		err := db.QueryRow(`SELECT COUNT(*) FROM threads WHERE resolve_on_send = 1`).Scan(&n)
 		return err == nil && n == 0
 	})
-	r.readAfter(reads, reads.mark()) // the screen reads the thread again
+	r.readAfterNow() // the screen reads the thread again
 	r.key("t")
 	r.waitFor("解決はスレッドを立てた人が行います")
 }
