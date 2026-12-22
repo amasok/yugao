@@ -110,6 +110,11 @@ func (r sendRow) proposal() bool {
 	return false
 }
 
+// resolvesToo: the reply's thread is resolved once the reply is sent (t).
+func (r sendRow) resolvesToo() bool {
+	return r.kind == sendReply && r.resp != nil && r.resp.Resolve
+}
+
 func (r sendRow) canSend() (bool, string) {
 	switch {
 	case r.item != nil:
@@ -516,9 +521,14 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			mark = "⚠"
 		}
 		left := " " + box + " " + m.kindName(r.kind) + "  " + place
+		// t's choice is kept when a long place is cut.
+		also := ""
+		if r.resolvesToo() {
+			also = tSep.In(m.lang) + tGhResolveToo.In(m.lang)
+		}
 		var item itemLines
 		if tall {
-			head := cut(left, w)
+			head := cut(cut(left, max(w-cellWidth(also), 1))+also, w)
 			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				head = stDim.Render(head)
 			}
@@ -528,7 +538,11 @@ func (ss *sendAllView) listLines(m *Model, w int, tall bool) ([]string, int, int
 			}
 			item.add(head, metaLine("       ", w, who, size))
 		} else {
-			s := spread(left, mark+" "+m.sendWho(r)+" "+size, w)
+			right := mark + " " + m.sendWho(r) + " " + size
+			if also != "" {
+				left = cut(left, max(w-cellWidth(right)-cellWidth(also)-1, 1)) + also
+			}
+			s := spread(left, right, w)
 			if i != ss.sel && (ss.blocked(m.lang, r) != "" || r.proposal() && !r.selected()) {
 				s = stDim.Render(s)
 			}
@@ -691,7 +705,9 @@ func (ss *sendAllView) textLines(m *Model, w, h int) []string {
 	if why := ss.blocked(m.lang, r); why != "" {
 		head = append(head, stDim.Render(cut(" [-] "+why, w)))
 	}
-	if g := m.ghName(r.kind); g != "" {
+	if r.resolvesToo() {
+		head = append(head, wrap(stDim.Render(tGHReplyDone.In(m.lang)), " ", w)...)
+	} else if g := m.ghName(r.kind); g != "" {
 		head = append(head, stDim.Render(cut(" "+g, w)))
 	}
 	if ss.rev != nil && r.kind == sendLine {

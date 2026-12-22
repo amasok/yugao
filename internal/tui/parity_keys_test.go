@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The keys made one over the screens (openspec/changes/review-parity design.md 1・2 章): what
+// The keys made one over the screens (openspec/changes/archive/2026-12-23-review-parity design.md 1・2 章): what
 // the hands used to the old keys do here, and what the new ones do.
 
 // parityWrites also records the choice to resolve on sending.

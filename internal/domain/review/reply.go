@@ -244,9 +244,17 @@ type GHReply struct {
 	OnPending PendingState
 	// Version is the draft's version (from 1; openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3 章): an agent's rewrite of its proposal makes the next one.
-	Version              int
+	Version int
+	// HeadOID is the change's head when the text was last written (WriteDraft), "" when not
+	// known; taking, picking and putting it aside keep it (openspec/changes/archive/2026-12-23-review-parity
+	// design.md 3.5).
+	HeadOID              string
 	CreatedAt, UpdatedAt time.Time
 }
+
+// OfOldHead reports whether r's text was written at another head than change c's. A draft
+// whose head is not known is not.
+func (r GHReply) OfOldHead(c Change) bool { return ValidOID(r.HeadOID) && r.HeadOID != c.HeadOID }
 
 // PendingState is where a reply sent to the viewer's pending review is (design-pending.md
 // 5 章, the store's gh_replies.on_pending).
@@ -388,18 +396,21 @@ func NewLineDraftThread(id ThreadID, c Change, a anchor.Anchor, by actor.Actor, 
 }
 
 // WriteDraft writes body as the draft to GitHub of thread t of change c (CheckDraftable),
-// as WriteReply does; a local line thread stays open (it has nothing to answer).
+// as WriteReply does; a local line thread stays open (it has nothing to answer). The draft
+// is of c's head, written again too.
 func WriteDraft(t *Thread, c Change, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {
 	if err := t.CheckDraftable(c); err != nil {
 		return GHReply{}, err
 	}
+	state := t.State
+	r, err := writeDraft(t, cur, by, body, inFlight, id, now)
 	if !t.IsGitHub() {
-		state := t.State
-		r, err := writeDraft(t, cur, by, body, inFlight, id, now)
 		t.State = state
-		return r, err
 	}
-	return writeDraft(t, cur, by, body, inFlight, id, now)
+	if err == nil {
+		r.HeadOID = c.HeadOID
+	}
+	return r, err
 }
 
 func writeDraft(t *Thread, cur *GHReply, by actor.Actor, body string, inFlight bool, id string, now time.Time) (GHReply, error) {

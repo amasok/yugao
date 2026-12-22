@@ -397,7 +397,7 @@ func ghStateWord(l i18n.Lang, th readmodel.Thread) string {
 		// Another person's pull request: someone answered the viewer's thread
 		// (openspec/changes/archive/2026-12-06-review-others design-review.md 4.1), or the
 		// viewer spoke last. By the marks of the comments' tab, so that a thread the viewer
-		// has no part in has neither (openspec/changes/review-parity design.md 3.3).
+		// has no part in has neither (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 		switch {
 		case hasMark(th, review.StatusUnreplied):
 			parts = append(parts, tGhAnswered.In(l))
@@ -823,7 +823,7 @@ func (m *Model) nextLines(w int) []string {
 
 // ghThreadsTitle is the heading of the overview's list of GitHub's threads gh, with how many
 // there are of each state: on another person's pull request, the states the viewer sees
-// (openspec/changes/review-parity design.md 3.3).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 func (m *Model) ghThreadsTitle(gh []readmodel.Thread) string {
 	needs, picked, addressed, held, newN, resolved := 0, 0, 0, 0, 0, 0
 	answered, waiting := 0, 0

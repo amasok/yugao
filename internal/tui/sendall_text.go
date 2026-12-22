@@ -49,6 +49,7 @@ var (
 	tGHBody       = i18n.New("GitHub では review の body: 行に付かず、レビューに 1 つ", "on GitHub the review's body: on no line, one a review")
 	tGHConv       = i18n.New("GitHub では PR の会話のコメント (issue comment): レビューとは別", "on GitHub a comment of the conversation (issue comment), apart from a review")
 	tGHReply      = i18n.New("GitHub ではスレッドへの reply (review comment)", "on GitHub a reply to the thread (review comment)")
+	tGHReplyDone  = i18n.New("GitHub ではスレッドへの reply (review comment)。送ったあと解決します", "on GitHub a reply to the thread (review comment), resolved once sent")
 	tGHLine       = i18n.New("GitHub では行の review comment: 新しいスレッドになる", "on GitHub a review comment on the lines: a new thread")
 	tGHResolve    = i18n.New("GitHub ではスレッドの resolve", "on GitHub the thread's resolve")
 
