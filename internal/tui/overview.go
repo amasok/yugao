@@ -311,6 +311,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
+	for i := range body {
+		body[i] = strings.ReplaceAll(body[i], nbsp, " ") // (keepWords': the lines are folded)
+	}
 	o.selLine, o.rowAt = -1, nil
 	if local {
 		return body // (its commits are above)

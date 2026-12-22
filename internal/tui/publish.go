@@ -877,6 +877,16 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	}
 }
 
+// nbsp is a space wrap does not break a line at.
+const nbsp = "\u00a0"
+
+// keepWords is s with its spaces such that wrap and reflow break it only after a sep
+// (" ・ "): overviewLines turns nbsp back into spaces once the lines are folded.
+func keepWords(s, sep string) string {
+	keep := func(s string) string { return strings.ReplaceAll(s, " ", nbsp) }
+	return strings.ReplaceAll(keep(s), keep(sep), keep(strings.TrimSuffix(sep, " "))+" ")
+}
+
 // overviewOutbox are the overview's lines of the latest approval: the progress, and what
 // the user can do with a held or failed operation. An answer all sent is told by the GitHub
 // part (sentLines).
@@ -916,7 +926,11 @@ func (m *Model) overviewOutbox(w int) []string {
 		case "discarded":
 			mark = tOutboxDropped.In(l)
 		}
-		parts = append(parts, name+mark)
+		part := name + mark
+		if sep := tSep.In(l); o.Kind == "submit_review" && strings.Contains(part, sep) {
+			part = keepWords(part, sep)
+		}
+		parts = append(parts, part)
 		// What the progress line says already, or a note said once, is not said again.
 		if msg := o.Message.String(); msg != "" && o.State != "done" && msg != said && !slices.Contains(notes, msg) {
 			notes = append(notes, msg)
