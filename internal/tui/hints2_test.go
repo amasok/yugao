@@ -10,6 +10,7 @@ import (
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -63,7 +64,28 @@ func hintCases2() []hintCase {
 	sync := func(m *Model) { m.opt.Sync = &app.Sync{} }
 	plain := readmodel.PublishPreview{ChangeID: "chg_x", Repo: "octo/hello", Base: "main", Head: "feat/x", Title: "題"}
 	theirs := func(m *Model) { m.ov.Role = "theirs" }
+	// body is the title and body's screen, on line n (0: the title) after keys.
+	body := func(n int, ths []readmodel.Thread, keys ...string) func(t *testing.T, l i18n.Lang, w, h int) *Model {
+		return func(t *testing.T, l i18n.Lang, w, h int) *Model {
+			m := base(l, w, h, func(m *Model) { m.ov.Threads = ths })
+			setTexts(m, "題", "a\nb\nc")
+			m.openBody("")
+			if n >= 0 {
+				onBody(t, m, n)
+			}
+			press(m, keys...)
+			return m
+		}
+	}
+	about := []readmodel.Thread{aboutThread("th_b", review.PartBody, 2, 2, "長い")}
+	done := []readmodel.Thread{resolvedThread(about[0])}
 	return []hintCase{
+		// body-threads design-screens.md 2 章
+		{"body, the title", body(0, nil), []string{"c", "?"}, []i18n.Text{tBodyKeyTitle}},
+		{"body, a line", body(1, about), []string{"c", "V", "}", "?"}, []i18n.Text{tBodyKeyLine}},
+		{"body, a range", body(1, about, "V"), []string{"j/k", "c", "esc", "?"}, []i18n.Text{tBodyKeyRange}},
+		{"body, a thread", body(-1, about), []string{"r", "X", "z", "enter", "}/{", "?"}, nil},
+		{"body, a folded thread", body(1, done, "}"), []string{"z", "enter", "}/{", "?"}, []i18n.Text{tKeyUnfold}},
 		// 2.3
 		{"list, pulling in", only(func() view { return &listView{} }, sync), []string{"enter", "N", "O", "r", "/", "?"}, nil},
 		{"list", only(func() view { return &listView{} }, nil), []string{"enter", "/", "?"}, nil},

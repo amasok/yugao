@@ -45,6 +45,7 @@ var (
 	tOverviewHelp = i18n.New(" 概要       d 差分  t コメント  C 全体のコメント  s エージェントに渡す  T 取り戻す  X 変更を閉じる  m 説明の整形 / 生\n"+
 		"            P PR を出す (保留・失敗のときは承認し直す)  r 送る / もう一度  x 保留・失敗を捨てる  o PR をブラウザで開く\n"+
 		"            B 既にある PR を結ぶ (開いた変更・結び付きの確かめられない PR)  R 参照 (外のキーと値)  @ agent に頼む\n"+
+		"            c 題と本文を行の番号つきで開き、その行について agent と話す (PR を出す前)\n"+
 		" PR を出した変更  enter スレッドを開く  n 渡さない  ctrl+r 取り込む  s 渡す  T 取り戻す  c 貼る 1 行を写す\n"+
 		"            S 返信を送る (保留・失敗のときは承認し直す)  M merge (条件がそろったとき)\n"+
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
@@ -55,6 +56,7 @@ var (
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
 			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
+			"            c the title and body by line, to talk with the agent (no PR yet)\n"+
 			" With a PR  enter open thread  n do not hand  ctrl+r pull in  s hand  T take back  c copy the paste line\n"+
 			"            S send replies (held/failed: approve again)  M merge (when it may)\n"+
 			"            o open the PR  X close the change (PR closed)\n"+

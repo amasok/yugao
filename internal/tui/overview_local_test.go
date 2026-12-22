@@ -135,7 +135,7 @@ func TestLocalOverview(t *testing.T) {
 	out := screenOf(m)
 	t.Logf("\n%s", out)
 	for _, want := range []string{"head 9999999 ・ ✎ 下書き 1 ・ あなたの番 (ラウンド 2)", "PR の前 ・ feat/due-date → main ・ +2 −1",
-		"説明 (下書き ・ PR を出すときの本文)", "コミット (3)", "4 分前", "→ th_9F2A 期限のないタスク", "レビューの状況",
+		"説明 (下書き) ・ c で書く", "コミット (3)", "4 分前", "→ th_9F2A 期限のないタスク", "レビューの状況",
 		"ローカル  ✎ 下書き 1 ・ ◆ 案 2 ・ … 返事待ち 1 ・ 未解決 1 ・", "✓ 解決 2", "agent     見張り中 claude-code ・ 12 秒前",
 		"未読 1 (sort.go:41) ・ 返事待ち 3 分", "sort_test.go:30"} {
 		if !strings.Contains(out, want) {

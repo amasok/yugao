@@ -322,11 +322,15 @@ func (v *askView) cutThreads() {
 // askLocalThreads are the threads a fix before the pull request can be asked on
 // (local-canvas design-ask.md 4.2): the local ones not resolved, the oldest first, those of
 // drafts alone left out (the agent sees none of them). One whose plan waits to be accepted
-// is not put in at first: the user decides on the plan before.
+// is not put in at first: the user decides on the plan before. Those about the title and
+// the body are left out: no commit fixes them (body-threads design-screens.md 6 章).
 func (m *Model) askLocalThreads() []askThread {
 	l := m.lang
 	var out []askThread
 	for _, th := range m.ov.Threads {
+		if th.About != nil {
+			continue
+		}
 		if th.Talk == nil || th.Talk.State == string(review.TalkResolved) || (onlyDrafts(th) && th.Talk.Says == 0) {
 			continue
 		}

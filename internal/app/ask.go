@@ -334,6 +334,28 @@ func pickHunk(h readmodel.DiffHunk, side string, start, end int) ([]string, bool
 	return out, true
 }
 
+// askAbout is where a thread about the title or the body is (#253): the part, the body's
+// lines now, and the text it was made on, each line marked as the code a thread points at.
+func askAbout(l i18n.Lang, a *readmodel.ThreadAbout) string {
+	var b strings.Builder
+	switch {
+	case a.Part == string(review.PartTitle):
+		b.WriteString(tAskAboutTitle.In(l))
+	case a.Line > 0:
+		b.WriteString(tAskAboutLines.F(l, lineSpan(l, a.StartLine, a.Line)))
+	default:
+		b.WriteString(tAskAboutBody.In(l))
+	}
+	if a.Changed {
+		b.WriteString(tAskAboutChanged.In(l))
+	}
+	b.WriteString("\n" + tAskAboutQuote.In(l))
+	for _, s := range strings.Split(a.Quote.String(), "\n") {
+		b.WriteString("> " + s + "\n")
+	}
+	return b.String()
+}
+
 // askThread puts thread th into m: its position, the code it was made on, its comments
 // (oldest first), its reply draft and its fix commits' diff.
 func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.Thread, m *askMaterial) error {
@@ -371,6 +393,8 @@ func (q *Query) askThread(ctx context.Context, viewer actor.Actor, th readmodel.
 				fmt.Fprintf(&b, "%s%d: %s\n", mark, l.N, l.Text)
 			}
 		}
+	} else if th.About != nil {
+		b.WriteString(askAbout(l, th.About))
 	} else if th.GitHub != nil && th.GitHub.Path != "" {
 		b.WriteString(tAskFile.F(l, oneLine(th.GitHub.Path)))
 	}

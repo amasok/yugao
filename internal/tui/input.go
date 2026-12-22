@@ -137,6 +137,33 @@ func (m *Model) openLineComment() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// openBodyThread opens the textarea for a new thread on the title, or on lines start..line of
+// the body (#253, body-threads design-screens.md 2 章), as they are read now: written on an
+// older text, it is refused when it is saved and stays open.
+func (m *Model) openBodyThread(part review.BodyPart, start, line int) tea.Cmd {
+	if !m.canBodyThread() {
+		m.setStatus(tPrevNotOpen.In(m.lang))
+		return nil
+	}
+	title := tBodyPutTitle.In(m.lang)
+	switch {
+	case part == review.PartTitle:
+		start, line = 0, 0
+	case start != line:
+		title = tBodyPutLines.F(m.lang, start, line)
+	default:
+		title = tBodyPutLine.F(m.lang, line)
+	}
+	return m.openInput(inputState{kind: inLine, title: title, under: title,
+		target: app.CommentInput{Change: m.ov.ID, About: part, StartLine: start, Line: line, Base: m.ov.TextBase}})
+}
+
+// canBodyThread reports whether c may start a thread on the title and the body: on one's own
+// change, open or published with its pull request not closed.
+func (m *Model) canBodyThread() bool {
+	return m.ov != nil && !isTheirs(m.ov.BoardItem) && m.localWritable()
+}
+
 // canWholeComment reports whether C (a comment on the whole change) may be written: an open
 // change, or one's own published pull request not closed, where it is a talk with the agent
 // as any local thread of one's own change (openspec/changes/archive/2026-12-22-review-layout design-local.md
@@ -258,10 +285,10 @@ func (m *Model) renderInput() string {
 	// The screen under the textarea stays: the diff, the preview or the thread being answered.
 	var under, after []string
 	room := max(m.height-in.ta.Height()-9, 1) // (the input's panel takes 2 lines, #209)
-	if d := viewOf[*diffView](m); in.under != "" && d != nil && onTop[*diffView](m) {
-		// Under the line it is written on (design-send.md 1.3): the diff's rows to the
-		// cursor above, the rest below.
-		under, after = d.underAt(m, w, room)
+	if v, ok := topAs[rowsView](m); in.under != "" && ok {
+		// Under the line it is written on (design-send.md 1.3): the rows to the cursor
+		// above, the rest below.
+		under, after = v.underAt(m, w, room)
 	} else if u, ok := m.top().(underView); ok {
 		under = u.under(m, w, room)
 	}
@@ -432,10 +459,11 @@ func (m *Model) save() tea.Cmd {
 		}
 		done := doneMsg{status: status, err: err, after: func(m *Model) {
 			m.input = nil
-			if kind == inSay && say.Thread != "" && onTop[*diffView](m) {
+			if v, ok := topAs[rowsView](m); ok && kind == inSay && say.Thread != "" {
 				// The cursor stays on the thread's heading (design-diff.md 4 章).
-				if i := m.dview.find(rowID{kind: rowThread, thread: say.Thread}); i >= 0 {
-					m.dview.cursor = i
+				d := v.list()
+				if i := d.find(rowID{kind: rowThread, thread: say.Thread}); i >= 0 {
+					d.cursor = i
 				}
 			}
 		}, saved: true}

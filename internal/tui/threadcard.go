@@ -578,8 +578,12 @@ func (m *Model) cardBlock(it flowItem, w, limit int, selected bool) (lines []str
 }
 
 // cardWhere is the line a thread is on, in words: "7 行目", "41〜42 行目", "5246227 の 7 行目"
-// for an outdated one (where it was commented), "ファイル" for a file's.
+// for an outdated one (where it was commented), "ファイル" for a file's, "本文 3 行目" for one
+// about the body (aboutWhere).
 func cardWhere(l i18n.Lang, th readmodel.Thread) string {
+	if th.About != nil {
+		return aboutWhere(l, th.About)
+	}
 	a := th.Anchor
 	if a == nil {
 		return tCardFile.In(l)

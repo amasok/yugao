@@ -51,6 +51,18 @@ type underView interface {
 	under(m *Model, w, room int) []string
 }
 
+// rowsView is a screen of lines with threads between them (the diff, and the title and
+// body's): what is written on a line or a thread of it is put under that row.
+type rowsView interface {
+	underView
+	// list is its rows and its place in them.
+	list() *rowList
+	// build makes the rows again when what they show changed.
+	build(m *Model)
+	// underAt are the rows above and below the input, in room lines of w cells.
+	underAt(m *Model, w, room int) (above, below []string)
+}
+
 // grabView is a screen that takes keys before the keys of every screen (? and ctrl+r) while
 // it says so: the list while its filter is typed. took is false for a key it leaves to the
 // rest.
@@ -154,7 +166,7 @@ func (m *Model) laneTitle(v view, title string) string {
 // that frame their parts themselves and those whose comments are each in a box.
 func (m *Model) bodyOf(v view, w, room int) []string {
 	switch v.(type) {
-	case *tabsView, *diffView, *commentsTab, *threadView, *responseView:
+	case *tabsView, *diffView, *commentsTab, *threadView, *responseView, *bodyView:
 		lines := v.lines(m, w, room)
 		return lines[:min(len(lines), room)]
 	}
