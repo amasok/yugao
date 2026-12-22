@@ -140,6 +140,9 @@ type FFRequest struct {
 	// work tree's path; "" when none, or when its place did not check out).
 	CheckedOut bool
 	Worktree   string
+	// Within: RemoteOID is a commit GitHub's branch has, not its head: the merge the base is
+	// moved to, and no further (#258). It may be any number of commits ahead.
+	Within bool
 }
 
 // FFHead is a pull request read again from GitHub for the fast-forward's screen: whether

@@ -73,6 +73,9 @@ var (
 	tSendStopped      = i18n.New("途中で止まりました: %s", "stopped partway: %s")
 	tSentPR           = i18n.New("送りました (PR #%d)", "sent (PR #%d)")
 	tSent             = i18n.New("送りました", "sent")
+	tCleanFailed      = i18n.New("片付けを終えられませんでした: %s", "the cleanup did not end: %s")
+	tCleanLeft        = i18n.New("残った片付けは、yugao web か TUI を開いている間 (merge から 10 分まで) にやり直します",
+		"what is left of the cleanup is tried again while yugao web or the TUI is open (until ten minutes after the merge)")
 )
 
 // The gist of a screen in the confirmation (beginItem.Points).
@@ -113,6 +116,7 @@ var (
 	tLogNotApproved  = i18n.New("yugao web: 承認していません (%s %s): %v", "yugao web: not approved (%s %s): %v")
 	tLogLinkedSync   = i18n.New("yugao web: 結んだ後に取り込めません (%s %s): %v", "yugao web: cannot sync after linking (%s %s): %v")
 	tLogSend         = i18n.New("yugao web: 送れません: %v", "yugao web: cannot send: %v")
+	tLogCleanup      = i18n.New("yugao web: merge のあとの片付けを終えられません: %v", "yugao web: the cleanup after a merge did not end: %v")
 	tLogRevoke       = i18n.NewN("yugao web: 済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"yugao web: could not record the revocation of %d approval done; it is recorded again at the next send",
 		"yugao web: could not record the revocation of %d approvals done; they are recorded again at the next send")

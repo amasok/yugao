@@ -470,9 +470,10 @@ func failed(err error) error {
 }
 
 // FastForward moves the local branch req.Branch from req.LocalOID to req.RemoteOID, the
-// head of GitHub's branch the user saw, fetching its commits from req.URL (design.md 5.7
-// の 4 と 5). It stops with an *outbox.FFStop, the branch and the work tree as they were,
-// when anything is not as the screen showed it or cannot be done safely.
+// head of GitHub's branch the user saw (req.Within: a commit that branch has), fetching its
+// commits from req.URL (design.md 5.7 の 4 と 5). It stops with an *outbox.FFStop, the branch
+// and the work tree as they were, when anything is not as the screen showed it or cannot be
+// done safely.
 func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 	if err := checkFFRequest(req); err != nil {
 		return err
@@ -568,6 +569,8 @@ func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 			return failed(err)
 		}
 	}
+	// Moved: seen to its end though the caller stopped waiting meanwhile.
+	ctx = context.WithoutCancel(ctx)
 	if oid, err := r.BranchOID(ctx, req.Branch); err != nil || oid != req.RemoteOID {
 		return stop(outbox.FFFailed, "the branch did not move to the commit")
 	}
@@ -594,7 +597,8 @@ func checkFFRequest(req outbox.FFRequest) error {
 
 // fetch makes the temporary repository (borrowing the local objects), checks where git
 // would go for req.URL, and fetches GitHub's branch into refs/incoming, which must be
-// req.RemoteOID, with req.LocalOID among its ancestors and at most MaxFFCommits new.
+// req.RemoteOID, with req.LocalOID among its ancestors and at most MaxFFCommits new. For a
+// req Within, GitHub's branch only has to have req.RemoteOID, however many are new.
 func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []string) error {
 	if err := f.prepare(ctx, req.URL, req.Allowed, pinArgs); err != nil {
 		return err
@@ -605,15 +609,27 @@ func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []strin
 		return err
 	}
 	in, err := f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "rev-parse", "-q", "--verify", "--end-of-options", "refs/incoming^{commit}")
-	if err != nil || strings.TrimSpace(in) != req.RemoteOID {
+	var ge *gitErr
+	if req.Within && err == nil {
+		// The commit wanted, which GitHub's branch has at its head or before it (1: it has
+		// not; 128: there is no such commit).
+		_, err = f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "merge-base", "--is-ancestor", "--end-of-options", req.RemoteOID, strings.TrimSpace(in))
+		if errors.As(err, &ge) && (ge.exit == 1 || ge.exit == 128) {
+			return stop(outbox.FFRemoteMoved, "")
+		} else if err != nil {
+			return err
+		}
+	} else if err != nil || strings.TrimSpace(in) != req.RemoteOID {
 		return stop(outbox.FFRemoteMoved, "")
 	}
 	_, err = f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "merge-base", "--is-ancestor", "--end-of-options", req.LocalOID, req.RemoteOID)
-	var ge *gitErr
 	if errors.As(err, &ge) && ge.exit == 1 {
 		return stop(outbox.FFDiverged, "")
 	} else if err != nil {
 		return err
+	}
+	if req.Within {
+		return nil
 	}
 	n, err := f.git(ctx, ffLocalTimeout, f.tmp, "", true, nil, "rev-list", "--count", "--end-of-options", req.RemoteOID, "^"+req.LocalOID)
 	if err != nil {
@@ -827,7 +843,12 @@ func (f *ffRun) moveWorktree(ctx context.Context, wt outbox.FFWorktree, req outb
 	}
 	args := append(append(credentialArgs(req.Runs), pinArgs...), "merge", "--ff-only", "--no-stat", "--no-edit",
 		"--no-verify-signatures", "--no-autostash", "--end-of-options", req.RemoteOID)
-	_, err = f.git(ctx, ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	// Once begun it is not stopped by the caller: git killed while it writes the files would
+	// leave the work tree half moved.
+	_, err = f.git(context.WithoutCancel(ctx), ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
 	return err
 }
 

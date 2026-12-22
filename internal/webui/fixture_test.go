@@ -77,6 +77,12 @@ func (c *clock) add(d time.Duration) {
 
 func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	t.Helper()
+	return newFixtureOf(t, nil, opts...)
+}
+
+// newFixtureOf is newFixture with the services opened with more too.
+func newFixtureOf(t *testing.T, more []wire.Option, opts ...func(*Options)) *fixture {
+	t.Helper()
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")
 	r.Commit("base")
@@ -92,9 +98,9 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	gitrepo.RedirectRepoForTests(t, r.Dir, originURL, bare)
 	f := &fixture{t: t, repo: r, bare: bare, fake: fakegithub.New(t), now: &clock{t: time.Now()}}
 	f.pulls = f.fake.ServePulls("octo", "hello")
-	s, err := wire.Open(bg, r.Dir, wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
+	s, err := wire.Open(bg, r.Dir, append([]wire.Option{wire.WithGitHubClient(func(context.Context) (*github.Client, error) {
 		return github.New("gho_test", github.WithEndpoint(f.fake.URL+"/graphql"), github.WithHTTPClient(f.fake.Client()))
-	}), wire.WithWriteGap(time.Millisecond), wire.WithEnv(testenv.New(t)))
+	}), wire.WithWriteGap(time.Millisecond), wire.WithEnv(testenv.New(t))}, more...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -108,6 +114,9 @@ func newFixture(t *testing.T, opts ...func(*Options)) *fixture {
 	f.key = newSoftKey(t)
 	f.creds = &memCreds{counts: map[string]uint32{}, list: []webauthn.Credential{f.key.cred()}}
 	o := Options{Publish: s.Publish, Groups: s.Groups, Credentials: f.creds, Now: f.now.Now}
+	if s.Cleanup != nil {
+		o.Cleanup = s.Cleanup
+	}
 	for _, fn := range opts {
 		fn(&o)
 	}

@@ -44,3 +44,4 @@ pre { white-space: pre-wrap; word-break: break-word; background: #f8f8f8; paddin
 .lane { color: #363; font-family: ui-monospace, monospace; }
 #lane-box { border: 1px solid #9a9; background: #f4faf4; padding: .25rem .75rem .5rem; margin: .5rem 0; }
 #lane-band { font-weight: bold; margin: .25rem 0; }
+.clean-under { margin-left: 1.6em; }

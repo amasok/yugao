@@ -100,7 +100,7 @@ func TestPageWordTables(t *testing.T) {
 		js, html string
 		prefixes []string // keys looked up as prefix + a value (word())
 	}{
-		{"app.js", "index.html", []string{"kind_", "st_", "ev_", "mode_", "prop_"}},
+		{"app.js", "index.html", []string{"kind_", "st_", "ev_", "mode_", "prop_", "step_"}},
 		{"register.js", "register.html", nil},
 	} {
 		t.Run(c.js, func(t *testing.T) {

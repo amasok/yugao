@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"slices"
-	"strings"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -37,6 +36,14 @@ var (
 	tCleanIgnored  = i18n.NewN("無視されたファイル %d 個も消えます (%s)", "%d ignored file goes too (%s)", "%d ignored files go too (%s)")
 	tCleanCannot   = i18n.New("この行は選べません", "this row cannot be chosen")
 
+	tCleanGH      = i18n.New("GitHub のブランチを消す", "delete GitHub's branch")
+	tCleanGHIf    = i18n.New("%s (リポジトリの設定: 自動では消さない)", "%s (the repository's setting: not deleted by itself)")
+	tCleanBase    = i18n.New("%s を早送りする", "fast-forward %s")
+	tCleanBaseAny = i18n.New("base を早送りする", "fast-forward the base")
+	tCleanBaseAt  = i18n.New("%s (%s を開いている所、きれい)", "%s (where %s is open, clean)")
+	tCleanBaseNo  = i18n.New("(開いている作業ツリーなし。ブランチだけ進めます)", "(not checked out: only the branch moves)")
+	tCleanFrom    = i18n.New("取り先 %s ・ merge のコミットまで ・ フックは動かしません", "from %s · up to the merge's commit · no hooks run")
+
 	tCleanNoteOpen = i18n.New("エディターやほかの端末がこの worktree を開いているかは確かめられません",
 		"whether an editor or another terminal has this worktree open cannot be told")
 	tCleanNoteShell = i18n.New("消したあとも、その中にいたシェルは消えたフォルダに残ります",
@@ -45,14 +52,6 @@ var (
 		"the cleanup runs once GitHub confirms the merge; if it fails, the merge is not undone")
 
 	// After the merge.
-	tCleaned         = i18n.New("#%d の片付け: %s", "#%d cleaned up: %s")
-	tCleanedTree     = i18n.New("worktree", "worktree")
-	tCleanedBranch   = i18n.New("ローカルのブランチ", "local branch")
-	tCleanedFix      = i18n.New("@f の worktree", "@f's worktree")
-	tCleanedOK       = i18n.New("%s ✓ %s", "%s ✓ %s")
-	tCleanedKept     = i18n.New("⚠ %s を残しました: %s", "⚠ kept the %s: %s")
-	tCleanedFailed   = i18n.New("⚠ %s を消せませんでした", "⚠ could not remove the %s")
-	tCleanedHalf     = i18n.New("⚠ %s は途中まで消えて残りました。中を確かめて、手で消してください (%s)", "⚠ the %s was removed only in part; look in it and remove it yourself (%s)")
 	tCleanMoving     = i18n.New("片付けのため、この画面を消す worktree から移します", "leaving the worktree that is to be removed")
 	tCleanMovedMain  = i18n.New("この画面はメインの作業ツリーに移りました", "this screen moved to the main work tree")
 	tCleanMovedDash  = i18n.New("この画面はダッシュボードに戻りました", "this screen went back to the dashboard")
@@ -107,16 +106,18 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 	if m.cleanMore {
 		more = m.clean()
 	}
-	switch {
-	case msg.err != nil:
+	res := msg.res.WithBranches(m.branches)
+	m.branches = nil
+	if len(res.Changes) > 0 {
+		line, bad := res.Line(m.lang)
+		m.setStatus(line)
+		m.isErr = bad
+	}
+	if msg.err != nil {
 		if m.ctx.Err() == nil {
 			m.setErr(msg.err)
 		}
 		return more
-	case len(msg.res.Changes) > 0:
-		line, bad := cleanedLine(m.lang, msg.res)
-		m.setStatus(line)
-		m.isErr = bad
 	}
 	if msg.res.Move {
 		// The cross-repo view leaves once nothing is being typed or sent (moveDue).
@@ -135,35 +136,6 @@ func (m *Model) cleanTick() tea.Cmd {
 		return nil
 	}
 	return tea.Tick(cleanAgain, func(time.Time) tea.Msg { return cleanTickMsg{} })
-}
-
-// cleanedLine is what a run of the cleanup did, on one line; bad when something was not
-// removed.
-func cleanedLine(l i18n.Lang, res readmodel.CleanupResult) (line string, bad bool) {
-	var out []string
-	for _, c := range res.Changes {
-		var parts []string
-		for _, s := range c.Steps {
-			word := map[review.CleanupStep]i18n.Text{review.CleanupWorktree: tCleanedTree, review.CleanupBranch: tCleanedBranch,
-				review.CleanupFix: tCleanedFix}[s.Step].In(l)
-			switch s.State {
-			case review.CleanupDone:
-				parts = append(parts, tCleanedOK.F(l, word, s.Shown.String()))
-			case review.CleanupKept:
-				bad = true
-				parts = append(parts, tCleanedKept.F(l, word, s.Why.String()))
-			default:
-				bad = true
-				if s.Half {
-					parts = append(parts, tCleanedHalf.F(l, word, s.Shown.String()))
-					continue
-				}
-				parts = append(parts, tCleanedFailed.F(l, word))
-			}
-		}
-		out = append(out, tCleaned.F(l, c.Number, strings.Join(parts, own(" → "))))
-	}
-	return strings.Join(out, tSep.In(l)), bad
 }
 
 // cleanLines are the part of the screen to merge that chooses the cleanup, and the line of
@@ -199,22 +171,40 @@ func (ms *mergeView) cleanLines(l i18n.Lang, w int) (out []string, at int) {
 func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 	p := ms.pv.Cleanup
 	it := p.Items[i]
-	word, ok := tCleanTree, tCleanTreeOK
+	word, ok := tCleanTree.In(l), tCleanTreeOK
+	what, shown := it.Shown.String(), it.Shown.String()
 	switch it.Step {
 	case review.CleanupBranch:
-		word = tCleanBranch
+		word, what = tCleanBranch.In(l), tCleanBranchIf.F(l, what)
+	case review.CleanupGHBranch:
+		word, what = tCleanGH.In(l), tCleanGHIf.F(l, what)
+	case review.CleanupBase:
+		base := oneLine(termsafe.VisibleText(it.Branch))
+		if word = tCleanBase.F(l, base); cellWidth(word) > 25 {
+			word = tCleanBaseAny.In(l) // (the screen has its name above)
+		}
+		if what = tCleanBaseAt.F(l, what, base); it.Path == "" {
+			what = tCleanBaseNo.In(l)
+		}
 	case review.CleanupFix:
-		word, ok = tCleanFix, tCleanFixOK
+		word, ok = tCleanFix.In(l), tCleanFixOK
 	}
 	if it.None {
-		return []string{stDim.Render(cut(" [ ] "+fit(word.In(l), 26)+tCleanNone.In(l), w))}
-	}
-	what := it.Shown.String()
-	if it.Step == review.CleanupBranch {
-		what = tCleanBranchIf.F(l, what)
+		return []string{stDim.Render(cut(" [ ] "+fit(word, 26)+tCleanNone.In(l), w))}
 	}
 	var under []string
-	if it.Can && it.Step != review.CleanupBranch {
+	if it.Step == review.CleanupBase {
+		if it.URL != "" {
+			under = append(under, stDim.Render(cut("       "+tCleanFrom.F(l, oneLine(it.URL)), w)))
+		}
+		for _, r := range it.Runs {
+			under = append(under, "    "+ffRunLine(l, r, w-4))
+		}
+		if it.MoreRuns > 0 {
+			under = append(under, stDim.Render(cut("    "+tPubMore.F(l, it.MoreRuns), w)))
+		}
+	}
+	if it.Can && (it.Step == review.CleanupWorktree || it.Step == review.CleanupFix) {
 		under = append(under, stDim.Render(cut("       "+ok.In(l), w)))
 		if n := it.Ignored.Count; n > 0 {
 			under = append(under, stWarn.Render(cut("       ⚠ "+tCleanIgnored.N(l, n, n, cleanNames(l, it.Names, n)), w)))
@@ -225,13 +215,13 @@ func (ms *mergeView) cleanRow(l i18n.Lang, i, w int) []string {
 		if it.Can {
 			why = tCleanBranchWT.In(l)
 		}
-		return append([]string{stDim.Render(cut(" [-] "+fit(word.In(l), 26)+it.Shown.String(), w)), stDim.Render(cut("       "+why, w))}, under...)
+		return append([]string{stDim.Render(cut(" [-] "+fit(word, 26)+shown, w)), stDim.Render(cut("       "+why, w))}, under...)
 	}
 	box := "[ ] "
 	if it.On {
 		box = "[✓] "
 	}
-	return append([]string{" " + box + fit(word.In(l), 26) + stDim.Render(cut(what, w-31))}, under...)
+	return append([]string{" " + box + fit(word, 26) + stDim.Render(cut(what, w-31))}, under...)
 }
 
 // cleanNames are the first of the ignored files' names.
@@ -251,7 +241,7 @@ func (ms *mergeView) cleanNotes(l i18n.Lang) []string {
 	}
 	var out []string
 	for _, it := range p.Items {
-		if it.Can && it.Step != review.CleanupBranch {
+		if it.Can && (it.Step == review.CleanupWorktree || it.Step == review.CleanupFix) {
 			out = append(out, tCleanNoteOpen.In(l), tCleanNoteShell.In(l))
 			break
 		}
@@ -351,7 +341,7 @@ func (c *CrossModel) goOn() tea.Cmd {
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 	c.moved = nil
-	if line, bad := cleanedLine(c.lang, msg.res); line != "" {
+	if line, bad := msg.res.Line(c.lang); line != "" {
 		c.moved = append(c.moved, movedLine{line, bad})
 	}
 	c.moved = append(c.moved, movedLine{msg.where, msg.stayed})

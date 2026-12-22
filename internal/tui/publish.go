@@ -242,6 +242,11 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 			did = tPubFound
 		}
 		m.setStatus(did.F(m.lang, msg.res.PRNumber, oneLine(msg.res.PRURL)))
+	case len(msg.res.Branches) > 0 && len(msg.res.Merged) == 0 && msg.res.Stopped == "":
+		// GitHub's branch of a merge made before, sent again (#258).
+		line, bad := readmodel.CleanupResult{Changes: msg.res.Branches}.Line(m.lang)
+		m.setStatus(line)
+		m.isErr = bad
 	case msg.res.Stopped != "":
 		m.setErr(errors.New(msg.res.Stopped))
 	case msg.res.Busy:
@@ -265,7 +270,9 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	}
 	// What was sent is read back from GitHub at once (design.md 6.4).
 	cmds := []tea.Cmd{m.reload()}
-	if len(msg.res.Merged) > 0 {
+	if len(msg.res.Merged) > 0 && m.opt.Cleanup != nil {
+		// How GitHub's branch went is said with what is cleaned up here.
+		m.branches = append(m.branches, msg.res.Branches...)
 		cmds = append(cmds, m.clean())
 	}
 	for _, id := range append(append([]string{}, msg.res.Responded...), msg.res.Reviewed...) {
@@ -927,7 +934,10 @@ func (m *Model) overviewOutbox(w int) []string {
 	if m.publishSent() {
 		out = append(out, wrap(tOutboxRecorded.In(l), "   ", w)...)
 	}
-	if m.stuck() {
+	switch {
+	case m.stuck() && m.merging() && ov.State == "closed":
+		out = append(out, stWarn.Render(cut(tOutboxStuckMerged.In(l), w)))
+	case m.stuck():
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))
 	}
 	return out

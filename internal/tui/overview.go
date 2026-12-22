@@ -81,6 +81,10 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		return items
 	}
 	retry := func(t i18n.Text) []i18n.Text { return append([]i18n.Text{t, tKeyRetry, tKeyDiscard}, diff...) }
+	if ov != nil && ov.State == "closed" && m.opt.Publish != nil && m.merging() && m.stuck() {
+		// Merged, with GitHub's branch not deleted (#258).
+		return append(append([]i18n.Text{tKeyRetry, tKeyDiscard}, diff...), tKeyRaw)
+	}
 	if ov == nil || (ov.State != "open" && ov.State != "published") {
 		return append(diff, tKeyRaw)
 	}

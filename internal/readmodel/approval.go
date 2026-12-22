@@ -437,7 +437,7 @@ var (
 		string(outbox.KindPendingReview)}
 	// approvalOps and approvalKinds are version 1's sets; approvalOpsV2 and screenKinds
 	// version 2's.
-	approvalOpsV2  = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR))
+	approvalOpsV2  = append(slices.Clone(approvalOps), string(outbox.KindUpdatePR), string(outbox.KindDeleteBranch))
 	approvalStates = []string{string(outbox.Pending), string(outbox.Sending), string(outbox.Done), string(outbox.Held),
 		string(outbox.Failed), string(outbox.Discarded)}
 	approvalKinds = []string{ScreenPublish, ScreenRespond, ScreenMerge, ScreenReview}

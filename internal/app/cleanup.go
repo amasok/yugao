@@ -40,34 +40,49 @@ type CleanupGit interface {
 	RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.WorktreeCheck, error)
 	BranchMerged(ctx context.Context, branch, head string) (oid string, ok bool, err error)
 	DeleteBranchIf(ctx context.Context, branch, oid string) (review.CleanupReason, error)
+	// The base's fast-forward (cleanup_remote.go), as F's (FFGit).
+	PushURL(ctx context.Context, remote, owner, name string) (string, error)
+	FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]outbox.PushRun, error)
+	WorktreeState(ctx context.Context, wt outbox.FFWorktree, runs []outbox.PushRun) error
+	FastForward(ctx context.Context, req outbox.FFRequest) error
 }
 
-// MergeProofs are the merges this process made, by approval: the head merged, as GitHub
-// answered. In memory only: what the store says of a merge is not a proof.
+// MergeProofs are the merges this process made, by approval: the head merged and the commit
+// the merge made on the base ("" when GitHub did not say), as GitHub answered. In memory
+// only: what the store says of a merge is not a proof.
 type MergeProofs struct {
-	mu    sync.Mutex
-	heads map[string]string
+	mu   sync.Mutex
+	made map[string]mergeMade
 }
 
-func (m *MergeProofs) add(approvalID, head string) {
+type mergeMade struct{ head, commit string }
+
+func (m *MergeProofs) add(approvalID, head, commit string) {
 	if m == nil {
 		return
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	if m.heads == nil {
-		m.heads = map[string]string{}
+	if m.made == nil {
+		m.made = map[string]mergeMade{}
 	}
-	m.heads[approvalID] = head
+	m.made[approvalID] = mergeMade{head: head, commit: commit}
 }
 
 func (m *MergeProofs) has(approvalID, head string) bool {
+	_, ok := m.of(approvalID, head)
+	return ok
+}
+
+// of is the commit of approvalID's merge, made at head; ok: this process made it.
+func (m *MergeProofs) of(approvalID, head string) (commit string, ok bool) {
 	if m == nil {
-		return false
+		return "", false
 	}
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	return head != "" && m.heads[approvalID] == head
+	x := m.made[approvalID]
+	return x.commit, head != "" && x.head == head
 }
 
 // WithMergeProofs makes the merges p sends known to the cleanup of the same process.
@@ -94,6 +109,8 @@ type CleanupOptions struct {
 	// Steps are the steps chosen at first ([merge] cleanup; nil: all).
 	Steps []string
 	Home  string // the user's home folder, shown as ~
+	// GitHub reads the branch on GitHub for its row (nil: the row has nothing to choose).
+	GitHub BranchReader
 }
 
 // Cleanup is the use cases of the cleanup.
@@ -153,12 +170,10 @@ func (u *Cleanup) here(path string) bool {
 	return !u.left && u.opt.Here != "" && u.opt.Here == path
 }
 
-// checkCleanup is who may see and do the cleanup: the user at the TUI.
+// checkCleanup is who may see and do the cleanup: the user, at the TUI or on the page of
+// yugao web. Seeing and doing approve nothing: what is done is only what an approval signed.
 func checkCleanup(by actor.Actor) error {
-	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
-		return err
-	}
-	return tuiOnly(by)
+	return actor.Check(by, actor.OpApproveMerge)
 }
 
 // Prepare is what may be removed after the merge pv shows, looked at now, with the settings'
@@ -201,7 +216,7 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 	} else {
 		branch.Can, branch.On = true, u.chosen(review.CleanupBranch)
 	}
-	plan := &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{tree, branch, fix}}
+	plan := &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{tree, branch, u.ghBranchItem(ctx, pv), u.baseItem(ctx, at), fix}}
 	for i := range plan.Items {
 		if it := &plan.Items[i]; it.Path != "" {
 			it.Shown = termsafe.PathText(tildePath(it.Path, u.opt.Home))
@@ -274,6 +289,10 @@ func cleanupOf(pv readmodel.MergePreview) *outbox.MergeCleanup {
 			out.Worktree = t
 		case review.CleanupBranch:
 			out.Branch = it.Branch
+		case review.CleanupGHBranch:
+			out.GHBranch = true
+		case review.CleanupBase:
+			out.Base = it.Base
 		}
 	}
 	if len(out.Steps()) == 0 {
@@ -450,6 +469,12 @@ func (u *Cleanup) Wait() {
 // change does the waiting steps rows of one approval.
 func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *readmodel.CleanupResult) error {
 	id, apID := rows[0].ChangeID, rows[0].ApprovalID
+	todo := func(step review.CleanupStep) bool {
+		return slices.ContainsFunc(rows, func(r review.CleanupRow) bool { return r.Step == step })
+	}
+	if len(rows) == 1 && todo(review.CleanupGHBranch) {
+		return nil // GitHub's branch goes by the outbox (sendDeleteBranch)
+	}
 	var ops []outbox.Op
 	if err := u.store.View(ctx, func(tx ReadTx) error {
 		var err error
@@ -477,18 +502,25 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 		return nil
 	}
 	otherHead := false
-	if !u.proofs.has(apID, p.HeadOID) {
-		head, merged, err := u.sync.mergedHead(ctx, id, p)
-		if err != nil || !merged {
+	commit, proven := u.proofs.of(apID, p.HeadOID)
+	if !proven || commit == "" && todo(review.CleanupBase) {
+		made, merged, err := u.sync.mergedHead(ctx, id, p)
+		if !proven && (err != nil || !merged) {
 			res.Left = true
 			return ctx.Err()
 		}
-		otherHead = head != p.HeadOID
+		if err == nil && merged {
+			otherHead, commit = made.head != p.HeadOID, made.commit
+		}
 	}
 	out := readmodel.CleanupChange{ChangeID: id, Number: p.Number}
 	for _, step := range p.Cleanup.Steps() {
-		if !slices.ContainsFunc(rows, func(r review.CleanupRow) bool { return r.Step == step }) {
-			continue // done, or another process's
+		if step == review.CleanupGHBranch || !todo(step) {
+			continue // the outbox's; or done, or another process's
+		}
+		if step == review.CleanupBase && !otherHead && commit == "" {
+			res.Left = true // GitHub has not said yet where to
+			continue
 		}
 		if step == review.CleanupWorktree && !otherHead && u.here(p.Cleanup.Worktree.Path) {
 			if u.moveFirst(ctx, p, at) {
@@ -496,12 +528,15 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 				break
 			}
 		}
-		done, waits, err := u.step(ctx, id, apID, step, p, otherHead)
+		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead)
 		if err != nil {
 			return err
 		}
 		if waits {
 			res.Left = true
+			if step == review.CleanupBase && ctx.Err() == nil {
+				continue // nothing else waits for the base
+			}
 			break
 		}
 		if done != nil {
@@ -539,8 +574,8 @@ func ignoredAsApproved(now review.IgnoredFiles, t *outbox.CleanupTree) bool {
 
 // step takes one step, does it and records how it went. nil: another process has it, or did
 // it. waits: another process is doing it or what it waits for (the worktree), or the run
-// was stopped.
-func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, otherHead bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
+// was stopped. commit is the merge's on the base.
+func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, commit string, otherHead bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
 	taken, tree := false, review.CleanupRow{}
 	now := u.now()
 	if err := u.store.Update(ctx, func(tx Tx) error {
@@ -579,11 +614,11 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	case tree.State == review.CleanupKept || tree.State == review.CleanupFailed:
 		row.Reason = tree.Reason // the branch stays with its worktree
 	default:
-		row.Reason, chk, err = u.do(ctx, id, step, p)
+		row.Reason, chk, err = u.do(ctx, id, step, p, commit)
 	}
 	row.State = review.CleanupDone
 	switch {
-	case ctx.Err() != nil && err != nil && !chk.Half:
+	case errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half:
 		row.State, row.Reason = review.CleanupPending, "" // stopped, not failed: again later
 	case err != nil:
 		row.State, row.Reason = review.CleanupFailed, review.FailedStep
@@ -603,7 +638,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	if row.State == review.CleanupPending {
 		return nil, true, nil
 	}
-	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: why(row.Reason, chk), Half: chk.Half}, false, nil
+	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: stepWhy(step, row.Reason, chk), Half: chk.Half}, false, nil
 }
 
 func (u *Cleanup) shown(step review.CleanupStep, p outbox.MergePayload) termsafe.Text {
@@ -612,12 +647,14 @@ func (u *Cleanup) shown(step review.CleanupStep, p outbox.MergePayload) termsafe
 		return termsafe.PathText(tildePath(p.Cleanup.Fix.Path, u.opt.Home))
 	case review.CleanupWorktree:
 		return termsafe.PathText(tildePath(p.Cleanup.Worktree.Path, u.opt.Home))
+	case review.CleanupBase:
+		return termsafe.VisibleText(p.BaseBranch)
 	}
 	return termsafe.VisibleText(p.Branch)
 }
 
 // do does step, a step this process has taken. A reason: it was kept.
-func (u *Cleanup) do(ctx context.Context, id review.ChangeID, step review.CleanupStep, p outbox.MergePayload) (review.CleanupReason, review.WorktreeCheck, error) {
+func (u *Cleanup) do(ctx context.Context, id review.ChangeID, step review.CleanupStep, p outbox.MergePayload, commit string) (review.CleanupReason, review.WorktreeCheck, error) {
 	var chk review.WorktreeCheck
 	at, err := u.around(ctx, id)
 	if err != nil {
@@ -625,6 +662,9 @@ func (u *Cleanup) do(ctx context.Context, id review.ChangeID, step review.Cleanu
 	}
 	at.keep = append(at.keep, p.BaseBranch)
 	switch step {
+	case review.CleanupBase:
+		r, err := u.forwardBase(ctx, id, p, commit, at)
+		return r, chk, err
 	case review.CleanupFix:
 		t := p.Cleanup.Fix
 		if t.Branch != review.FixBranch(p.Number) {
@@ -679,10 +719,10 @@ func (u *Cleanup) remove(ctx context.Context, step review.CleanupStep, t *outbox
 }
 
 // mergedHead reads the pull request p merged on GitHub again, for the cleanup of its closed
-// change id (a sync refuses it): the head it was merged at. merged is false while it is not
-// merged. The link's signature, the number and the node id are the ones approved, and the
-// pause after GitHub's limit is kept to.
-func (s *Sync) mergedHead(ctx context.Context, id review.ChangeID, p outbox.MergePayload) (head string, merged bool, err error) {
+// change id (a sync refuses it): the head it was merged at, and the merge's commit. merged is
+// false while it is not merged. The link's signature, the number and the node id are the ones
+// approved, and the pause after GitHub's limit is kept to.
+func (s *Sync) mergedHead(ctx context.Context, id review.ChangeID, p outbox.MergePayload) (made mergeMade, merged bool, err error) {
 	var c review.Change
 	var m review.RepoMeta
 	var paused time.Duration
@@ -697,25 +737,25 @@ func (s *Sync) mergedHead(ctx context.Context, id review.ChangeID, p outbox.Merg
 		paused, err = s.pause(tx, s.now())
 		return err
 	}); err != nil {
-		return "", false, err
+		return made, false, err
 	}
 	link := review.LinkOf(c, m)
 	if !s.linkOK(c, m) || link.NodeID != p.PRNodeID || link.Number != p.Number || !SameScope(link.Owner+"/"+link.Name, p.Owner+"/"+p.Name) {
-		return "", false, review.ErrLinkUnverified
+		return made, false, review.ErrLinkUnverified
 	}
 	if paused > 0 {
-		return "", false, &BackoffError{RetryAfter: paused}
+		return made, false, &BackoffError{RetryAfter: paused}
 	}
 	read, _, err := s.reader.ReadPR(ctx, link)
 	var rl *review.RateLimitedError
 	if errors.As(err, &rl) {
-		return "", false, s.paused(ctx, rl.Until)
+		return made, false, s.paused(ctx, rl.Until)
 	}
 	if err != nil {
-		return "", false, err
+		return made, false, err
 	}
 	if read.Snapshot.NodeID != p.PRNodeID || read.Snapshot.Number != p.Number {
-		return "", false, review.ErrLinkUnverified
+		return made, false, review.ErrLinkUnverified
 	}
-	return read.Snapshot.HeadOID, read.Snapshot.State == review.PRMerged, nil
+	return mergeMade{head: read.Snapshot.HeadOID, commit: read.MergeCommit}, read.Snapshot.State == review.PRMerged, nil
 }

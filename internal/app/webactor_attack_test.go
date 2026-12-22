@@ -33,6 +33,9 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// design.md 3 章): the browser's too, as they only narrow what is approved
 		// (Groups.Discard shares its name with Publish.Discard, which is listed).
 		"Exclude": true, "Restore": true,
+		// The cleanup after a merge (#258 stage 5): it does only what an approval signed, and
+		// the page's approval is one (Prepare shares its name with the publishing's).
+		"Run": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {

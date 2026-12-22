@@ -11,6 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The screens `yugao web` shows (openspec/changes/archive/2026-12-07-web-approval design.md 4.1・6 章): the
@@ -152,8 +153,11 @@ func (p *Publish) WebScreenPicked(ctx context.Context, by actor.Actor, base WebS
 // shownPicks checks that every key of picks is among the screen's choices.
 func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
 	items, reviewers := map[string]bool{}, map[string]bool{}
-	resolves := map[string]bool{}
+	resolves, steps := map[string]bool{}, map[string]bool{}
 	if c != nil {
+		for _, s := range c.Cleanup {
+			steps[s.Key] = !s.None
+		}
 		for _, it := range c.Items {
 			items[it.Key] = true
 			if strings.HasPrefix(it.Key, KeyReply) {
@@ -167,7 +171,7 @@ func shownPicks(c *readmodel.WebChoices, picks WebPicks) error {
 	for _, set := range []struct {
 		picks map[string]bool
 		shown map[string]bool
-	}{{picks.Items, items}, {picks.Resolve, resolves}, {picks.Reviewers, reviewers}} {
+	}{{picks.Items, items}, {picks.Resolve, resolves}, {picks.Reviewers, reviewers}, {picks.Cleanup, steps}} {
 		for k := range set.picks {
 			if !set.shown[k] {
 				return badPick(k)
@@ -374,6 +378,7 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 	case readmodel.ScreenMerge:
 		var pv readmodel.MergePreview
 		if pv, perr = p.PrepareMerge(ctx, by, change); perr == nil {
+			pv.Cleanup = p.webCleanup(ctx, by, pv)
 			in.Merge, out.Preview = &pv, pv
 		}
 	case readmodel.ScreenReview:
@@ -414,6 +419,43 @@ func (p *Publish) webScreen(ctx context.Context, by actor.Actor, id review.Chang
 		out.Preview, out.Base = nil, nil
 	}
 	return out, nil
+}
+
+// CleanupPlans makes the part of the screen to merge that chooses the cleanup (Cleanup).
+type CleanupPlans interface {
+	Prepare(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) (*readmodel.CleanupPlan, error)
+}
+
+// WithCleanup has the browser's screen to merge offer the cleanup c plans (#258,
+// openspec/changes/pr-followup design-merge.md 2 章). The TUI asks for it itself.
+func (p *Publish) WithCleanup(c CleanupPlans) *Publish {
+	p.tidy = c
+	return p
+}
+
+var tWebBaseSettings = i18n.New("リポジトリの中の git の設定を使うので、TUI で選んでください",
+	"it uses git settings set inside the repository; choose it in the TUI")
+
+// webCleanup is what may be cleaned up after the merge pv, on the browser's screen: nil
+// where nothing cleans up. One that does not read says so and offers nothing: the merge
+// itself may be approved.
+func (p *Publish) webCleanup(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) *readmodel.CleanupPlan {
+	if p.tidy == nil {
+		return nil
+	}
+	plan, err := p.tidy.Prepare(ctx, by, pv)
+	if err != nil {
+		return &readmodel.CleanupPlan{Unread: termsafe.ErrorText(err)}
+	}
+	for i := range plan.Items {
+		it := &plan.Items[i]
+		// As a push (whyNotWeb): what runs by a setting made inside the repository, which an
+		// agent in a sandbox may write, is approved in the TUI only.
+		if it.Can && it.ByRepoSettings() {
+			it.Can, it.On, it.Why = false, false, termsafe.TextOf(tWebBaseSettings.In(i18n.Default()))
+		}
+	}
+	return plan
 }
 
 // webScreenOf writes screen in of change id for the browser, showing the threads every

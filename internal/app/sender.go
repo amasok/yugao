@@ -267,6 +267,11 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 				return err
 			}
 		}
+		if cur.State == outbox.Failed && h.failed != nil {
+			if after, err = h.failed(tx, o, r, now); err != nil {
+				return err
+			}
+		}
 		o = cur
 		return sendEvent(tx, now, cur)
 	})
@@ -282,6 +287,9 @@ func (p *sender) finish(ctx context.Context, o outbox.Op, r outbox.Report, res *
 			after(res)
 		}
 		return true, "", nil
+	}
+	if after != nil {
+		after(res)
 	}
 	return false, termsafe.String(o.Result.Message), nil
 }
@@ -319,6 +327,9 @@ type opHandler struct {
 	// with its new state; cur: the row), what the operation and its approval made, and
 	// returns what is told and revoked after the transaction (nil: nothing more).
 	finish func(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error)
+	// failed records, in the transaction that records o failed, what else says so, and
+	// returns what is told after it.
+	failed func(tx Tx, o outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error)
 }
 
 // opKey is an operation's kind in the kind of its approval.
@@ -392,6 +403,9 @@ func newOpHandlers() map[opKey]opHandler {
 
 		{outbox.ApprovalMerge, outbox.KindMerge}: {send: (*sender).sendMerge, first: true, write: mergeWrite,
 			finish: finishMerge},
+		// GitHub's branch after it (#258, openspec/changes/pr-followup design-merge.md 4 章).
+		{outbox.ApprovalMerge, outbox.KindDeleteBranch}: {send: (*sender).sendDeleteBranch, write: deleteBranchWrite,
+			finish: finishDeleteBranch, failed: failedDeleteBranch},
 
 		// openspec/changes/archive/2026-12-15-pr-edit design.md 6 章.
 		{outbox.ApprovalEdit, outbox.KindUpdatePR}: {send: (*sender).sendEdit, first: true, write: editWrite, finish: finishEdit},
@@ -493,6 +507,12 @@ func pendingWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, err
 func mergeWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, error) {
 	var r MergeRemote = p.remote
 	return r.Merge(ctx, j.v), nil
+}
+
+// deleteBranchWrite deletes GitHub's branch, which the Remote looks at again right before.
+func deleteBranchWrite(p *sender, ctx context.Context, j sendJob) (outbox.Report, error) {
+	var r MergeRemote = p.remote
+	return r.DeleteBranch(ctx, j.v), nil
 }
 
 // The collations (design.md 6.5, design-pending.md 3 章, design-review.md 3.3).
@@ -656,7 +676,8 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 
 // finishMerge records the merge (design.md 6.6 の 3) and what is to be removed after it, as
 // the payload sent says (whose signature was checked); the approval is revoked, its cleanup
-// is not (outbox.RevokeCleanupID).
+// is not (outbox.RevokeCleanupID). With GitHub's branch still to delete, only the merge is
+// (as finishCreate), the approval when that is done.
 func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
 	if err := recordMerged(tx, cur.ChangeID, now); err != nil {
 		return nil, err
@@ -664,12 +685,69 @@ func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r out
 	if err := recordCleanup(tx, sent, r.OtherHead, now); err != nil {
 		return nil, err
 	}
+	through, err := approvalDone(tx, cur.ApprovalID)
+	if err != nil {
+		return nil, err
+	}
 	return func(res *readmodel.SendResult) {
 		if sent.Merge != nil && !r.OtherHead {
-			p.merged.add(sent.ApprovalID, sent.Merge.HeadOID)
+			p.merged.add(sent.ApprovalID, sent.Merge.HeadOID, r.MergeCommit)
 		}
-		p.revoke(res, cur.ApprovalID)
+		if through {
+			p.revoke(res, cur.ApprovalID)
+		} else {
+			p.revoke(res, revokeID(cur.ApprovalID, cur.Seq))
+		}
 		res.Merged = append(res.Merged, cur.ChangeID)
+	}, nil
+}
+
+// finishDeleteBranch records how the deletion of GitHub's branch ended (deleted, or kept and
+// why); the approval to merge is through.
+func finishDeleteBranch(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
+	tell, err := putGHBranch(tx, sent, r.Cleanup, false, now)
+	if err != nil {
+		return nil, err
+	}
+	return func(res *readmodel.SendResult) {
+		p.revoke(res, cur.ApprovalID)
+		tell(res)
+	}, nil
+}
+
+// failedDeleteBranch records that GitHub's branch could not be deleted; the operation stays
+// for the user to send again or discard, and the merge as it is.
+func failedDeleteBranch(tx Tx, o outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
+	why := r.Cleanup
+	if why == "" {
+		why = review.FailedStep
+	}
+	return putGHBranch(tx, o, why, true, now)
+}
+
+// putGHBranch writes the cleanup's step of GitHub's branch as o, its deletion, ended.
+func putGHBranch(tx Tx, o outbox.Op, why review.CleanupReason, failed bool, now time.Time) (func(*readmodel.SendResult), error) {
+	id, err := storedChange(o.ChangeID)
+	if err != nil {
+		return nil, err
+	}
+	row := review.CleanupRow{ChangeID: id, ApprovalID: o.ApprovalID, Step: review.CleanupGHBranch, State: review.CleanupDone, Reason: why, UpdatedAt: now}
+	switch {
+	case failed:
+		row.State = review.CleanupFailed
+	case why != "":
+		row.State = review.CleanupKept
+	}
+	if err := tx.PutCleanup(row); err != nil {
+		return nil, err
+	}
+	return func(res *readmodel.SendResult) {
+		if o.Merge == nil {
+			return
+		}
+		res.Branches = append(res.Branches, readmodel.CleanupChange{ChangeID: id, Number: o.Merge.Number, Steps: []readmodel.CleanupDone{{
+			Step: row.Step, State: row.State, Reason: why, Shown: termsafe.VisibleText(o.Merge.Branch),
+			Why: readmodel.StepWhy(i18n.Default(), row.Step, why, review.WorktreeCheck{})}}})
 	}, nil
 }
 

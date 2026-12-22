@@ -14,8 +14,8 @@ import (
 type CleanupStep string
 
 const (
-	CleanupGHBranch CleanupStep = "gh_branch" // GitHub's branch (stage 5)
-	CleanupBase     CleanupStep = "base"      // the base's fast-forward (stage 5)
+	CleanupGHBranch CleanupStep = "gh_branch" // GitHub's branch (the operation delete_branch)
+	CleanupBase     CleanupStep = "base"      // the base's fast-forward
 	CleanupFix      CleanupStep = "fix"       // the worktree of @f
 	CleanupWorktree CleanupStep = "worktree"  // the change's worktree
 	CleanupBranch   CleanupStep = "branch"    // the change's local branch
@@ -52,12 +52,21 @@ const (
 	KeptSettings   CleanupReason = "settings"
 	KeptMoved      CleanupReason = "moved" // the branch, or the head merged, is not the one approved
 	KeptBaseBranch CleanupReason = "base_branch"
-	FailedStep     CleanupReason = "failed"
+	// The base's fast-forward (3.6).
+	KeptBaseDirty CleanupReason = "base_dirty"  // its work tree is not clean, or cannot be moved
+	KeptBaseNotFF CleanupReason = "base_not_ff" // the local base has commits the merge has not
+	KeptBaseMoved CleanupReason = "base_moved"  // the local base, its work tree or the way to GitHub changed
+	// GitHub's branch (4.1).
+	KeptOtherPR   CleanupReason = "other_pr_base" // another open pull request is on it
+	KeptProtected CleanupReason = "protected"
+	KeptFork      CleanupReason = "fork"
+	KeptGHAuto    CleanupReason = "gh_auto" // GitHub deletes it by itself
+	FailedStep    CleanupReason = "failed"
 )
 
-// cleanupReasons are every reason the table takes (stage 5's too).
+// cleanupReasons are every reason the table takes.
 var cleanupReasons = []CleanupReason{KeptOutside, KeptUnpushed, KeptDirty, KeptIgnored, KeptLocked, KeptBusy, KeptSettings,
-	KeptMoved, "base_dirty", "base_not_ff", "base_moved", "other_pr_base", "protected", "fork", KeptBaseBranch, "gh_auto", FailedStep}
+	KeptMoved, KeptBaseDirty, KeptBaseNotFF, KeptBaseMoved, KeptOtherPR, KeptProtected, KeptFork, KeptBaseBranch, KeptGHAuto, FailedStep}
 
 // The bounds of a cleanup's run (3.7).
 const (

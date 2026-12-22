@@ -5,12 +5,14 @@ import (
 	"os"
 	osexec "os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/gitrepo"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/testsupport/fakegithub"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
@@ -22,13 +24,17 @@ import (
 type treeFixture struct {
 	*pubFixture
 	tree *gitfixture.Repo
-	busy bool // another TUI has the worktree open
+	busy bool   // another TUI has the worktree open
+	made string // the merge's commit on GitHub's main
 }
 
 func cleanableTree(t *testing.T, register bool) *treeFixture {
 	t.Helper()
 	f := &treeFixture{pubFixture: mergeable(t)}
 	f.repo.Git("checkout", "-q", "main")
+	f.made = strings.TrimSpace(f.repo.Git("commit-tree", "-p", "main", "-p", "feat/x", "-m", "merge", "feat/x^{tree}"))
+	f.repo.Git("push", "-q", f.bare, f.made+":refs/heads/main")
+	f.pulls.EditReview(1, func(r *fakegithub.ReviewData) { r.MergeCommit = f.made })
 	dir := filepath.Join(realDir(t, f.repo.Dir), ".worktrees", "feat-x")
 	f.repo.Git("worktree", "add", "-q", dir, "feat/x")
 	gitrepo.RedirectRepoForTests(t, dir, originURL, f.bare)
@@ -67,14 +73,22 @@ func (f *treeFixture) merge(t *testing.T, s *Services) {
 	if pv.Cleanup, err = s.Cleanup.Prepare(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
-	if !pv.Cleanup.Chosen(0) || !pv.Cleanup.Chosen(1) {
-		t.Fatalf("plan = %+v", pv.Cleanup.Items)
+	for i := range 4 { // the worktree, the branch, GitHub's, and main
+		if !pv.Cleanup.Chosen(i) {
+			t.Fatalf("plan = %+v", pv.Cleanup.Items)
+		}
 	}
 	if _, err := s.Publish.ApproveMerge(ctx, user, pv); err != nil {
 		t.Fatal(err)
 	}
-	if r, err := s.Publish.Send(ctx); err != nil || len(r.Merged) != 1 {
+	if n := len(f.pulls.Deletions()); n != 0 {
+		t.Fatalf("%d deletions before the merge", n)
+	}
+	if r, err := s.Publish.Send(ctx); err != nil || len(r.Merged) != 1 || len(r.Branches) != 1 {
 		t.Fatalf("send = %+v, %v", r, err)
+	}
+	if d := f.pulls.Deletions(); len(d) != 1 || d[0].Ref != "refs/heads/feat/x" || d[0].BeforeOID != pv.HeadOID {
+		t.Fatalf("deletions = %+v", d)
 	}
 }
 
@@ -101,7 +115,8 @@ func run(t *testing.T, s *Services) readmodel.CleanupResult {
 }
 
 // The TUI in the worktree merges: nothing is removed while it is there; once it has gone to
-// the main work tree, the worktree and the branch go, and the branch on GitHub stays.
+// the main work tree, the worktree and the branch go. GitHub's branch went right after the
+// merge, and main moved to its commit.
 func TestCleanupFromTheWorktree(t *testing.T) {
 	t.Parallel()
 	f := cleanableTree(t, true)
@@ -110,7 +125,7 @@ func TestCleanupFromTheWorktree(t *testing.T) {
 		t.Fatalf("top %q, elsewhere %q", s.Top(), s.Elsewhere())
 	}
 	f.merge(t, s)
-	if r := run(t, s); !r.Move || f.left(t) != "worktree branch" {
+	if r := run(t, s); !r.Move || f.left(t) != "worktree branch" || f.repo.OID("main") != f.made {
 		t.Fatalf("still in it: %+v, left %q", r, f.left(t))
 	}
 	main := f.openIn(t, s.Elsewhere())
@@ -124,10 +139,7 @@ func TestCleanupFromTheWorktree(t *testing.T) {
 			t.Errorf("step %+v", d)
 		}
 	}
-	if _, ok := f.remoteOID("feat/x"); !ok {
-		t.Error("the branch on GitHub was deleted")
-	}
-	if b, err := os.ReadFile(filepath.Join(f.repo.Dir, "a.go")); err != nil || string(b) != "1\n2\n3\n" {
+	if b, err := os.ReadFile(filepath.Join(f.repo.Dir, "a.go")); err != nil || string(b) != f.repo.Git("show", f.made+":a.go") {
 		t.Errorf("the main work tree: %q, %v", b, err)
 	}
 	// Done once: another run, in another process, has nothing.
@@ -193,7 +205,7 @@ func TestCleanupNotRegistered(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, err := s.Cleanup.Prepare(ctx, user, pv)
-	if err != nil || p.Any() || p.Items[0].Why == "" {
+	if err != nil || p.Chosen(0) || p.Chosen(1) || p.Items[0].Why == "" { // (the branch goes with it only)
 		t.Errorf("plan = %+v, %v", p, err)
 	}
 }

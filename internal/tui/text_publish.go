@@ -96,6 +96,8 @@ var (
 	tOutboxPrint   = i18n.New("  指紋 %s", "  fingerprint %s")
 	tOutboxByWeb   = i18n.New("  Web で承認", "  approved on the web")
 	tOutboxStuck   = i18n.New("   %s 承認し直す  r もう一度 (失敗したとき)  x 捨てる", "   %s approve again  r retry (when it failed)  x discard")
+	// Merged, with GitHub's branch still there: there is no screen to approve again on.
+	tOutboxStuckMerged = i18n.New("   r もう一度 (失敗したとき)  x 捨てる (merge はそのままです)", "   r retry (when it failed)  x discard (the merge stays)")
 	// Once the pull request is made (local-canvas design-publish.md 2 章).
 	tOutboxRecorded = i18n.New("承認した内容と GitHub の答えは記録に残りました ・ yugao approval show で見られます",
 		"what you approved and GitHub's answers are recorded · yugao approval show prints them")
@@ -136,6 +138,8 @@ var (
 	tOpLineN       = i18n.New("行のコメント %d/%d", "line comment %d/%d")
 	tOpLine        = i18n.New("行のコメント", "line comment")
 	tOpEdit        = i18n.New("題と本文の書き換え", "edit title and body")
+	// GitHub's branch after a merge (#258).
+	tOpDeleteBranch = i18n.New("GitHub のブランチを消す", "delete GitHub's branch")
 
 	// The screen to merge.
 	tMergeTitleAgain = i18n.New("merge (承認し直す) ─ ", "merge (approve again) ─ ")

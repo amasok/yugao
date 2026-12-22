@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -243,6 +244,69 @@ func TestFastForwardStops(t *testing.T) {
 	})
 	// The stop by an insteadOf outside the repository sets the process's environment:
 	// TestFastForwardStopsInsteadOfOutsideTheRepository (processenv_test.go).
+}
+
+// Within (the base after a merge, #258): the branch goes to the commit wanted, which GitHub's
+// branch has gone past, and no further; to a commit GitHub's branch has not, it does not.
+func TestFastForwardWithin(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for _, open := range []bool{false, true} {
+		f := newFF(t)
+		if open {
+			gitIn(t, f.work, "switch", "-q", "feat/x")
+			hook := filepath.Join(f.work, ".git", "hooks", "post-merge")
+			writeFile(t, hook, "#!/bin/sh\ntouch '"+filepath.Join(f.root, "hooked")+"'\n")
+			if err := os.Chmod(hook, 0o755); err != nil {
+				t.Fatal(err)
+			}
+		}
+		other := filepath.Join(f.root, "other")
+		past := commit(t, other, "after the merge")
+		gitIn(t, other, "push", "-q", "origin", "feat/x")
+		r := f.req(t)
+		r.Within = true
+		if err := f.repo.FastForward(ctx, r); err != nil {
+			t.Fatalf("open=%v: %v", open, err)
+		}
+		if got := f.branch(t); got != f.remote || got == past {
+			t.Errorf("open=%v: the branch is at %s, want the commit wanted", open, got)
+		}
+		if _, err := os.Stat(filepath.Join(f.root, "hooked")); err == nil {
+			t.Error("the repository's hook ran")
+		}
+		if _, err := os.Stat(filepath.Join(f.work, "added.txt")); open != (err == nil) {
+			t.Errorf("open=%v: added.txt: %v", open, err)
+		}
+		f.noIncoming(t)
+	}
+
+	f := newFF(t)
+	elsewhere := commit(t, filepath.Join(f.root, "other"), "never pushed")
+	for name, oid := range map[string]string{"never pushed": elsewhere, "none": strings.Repeat("d", 40)} {
+		r := f.req(t)
+		r.Within, r.RemoteOID = true, oid
+		if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFRemoteMoved {
+			t.Errorf("%s: %v", name, err)
+		}
+	}
+	gitIn(t, f.work, "switch", "-q", "feat/x")
+	writeFile(t, filepath.Join(f.work, "a.txt"), "changed\n")
+	r := f.req(t)
+	r.Within = true
+	if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFDirty {
+		t.Errorf("dirty: %v", err)
+	}
+	gitIn(t, f.work, "commit", "-qam", "here only")
+	f.local = f.branch(t)
+	r = f.req(t)
+	r.Within = true
+	if err := f.repo.FastForward(ctx, r); reason(err) != outbox.FFDiverged {
+		t.Errorf("diverged: %v", err)
+	}
+	if f.branch(t) != f.local {
+		t.Error("the branch moved")
+	}
 }
 
 // The settings in the repository: one of one value is pinned and marked, one of many is

@@ -319,7 +319,7 @@ func (a approvalCore) cleanupPayload(approval []outbox.Op) (outbox.MergePayload,
 	}
 	o := approval[i]
 	if o.ApprovalKind != outbox.ApprovalMerge || o.Merge == nil || outbox.MergeDigest(*o.Merge, o.Viewer.ID) != o.Digest ||
-		!o.Merge.Cleanup.Valid(o.Merge.Branch) {
+		!o.Merge.Cleanup.Valid(o.Merge.Branch, o.Merge.BaseBranch) {
 		return outbox.MergePayload{}, outbox.ErrBadSignature
 	}
 	revoked, err := a.signer.Revoked(outbox.RevokeCleanupID(o.ApprovalID))

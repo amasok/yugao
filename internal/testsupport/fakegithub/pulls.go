@@ -42,6 +42,7 @@ type Pulls struct {
 	reviewWrites          []ReviewWrite // reviewsend.go
 	locked                map[int]bool  // respond.go
 	merges                []Merge       // merge.go
+	deletions             []Deletion    // merge.go
 	updates               []Update      // edit.go
 	onUpdate              func(pr *PR)  // edit.go
 	// The reviewers' lookups and requests (respond.go, openspec/changes/archive/2026-12-05-request-reviewers).

@@ -108,6 +108,9 @@ type beginItem struct {
 	// 2.3): what each row sent says (a title, a reply's first line, a rewrite's title
 	// before and after), safe and cut.
 	Points []string `json:"points,omitempty"`
+	// Cleanup are the steps of the cleanup after the merge chosen (merge_pr): what the
+	// approval signs.
+	Cleanup []readmodel.WebChoiceCleanup `json:"cleanup,omitempty"`
 }
 
 // maxPoints and maxPointChars bound a screen's gist.
@@ -211,6 +214,13 @@ func (it beginItem) withSends(sc readmodel.WebScreen) beginItem {
 	}
 	if c := sc.Choices; c != nil && c.Task != nil {
 		it.Task = new(*c.Task)
+	}
+	if c := sc.Choices; c != nil {
+		for _, step := range c.Cleanup {
+			if step.Selected {
+				it.Cleanup = append(it.Cleanup, step)
+			}
+		}
 	}
 	return it
 }
@@ -549,6 +559,8 @@ type result struct {
 	Approved  bool   `json:"approved"`
 	SentState string `json:"sent_state,omitempty"` // sent, queued, stopped
 	Message   string `json:"message"`
+	// Cleanup is how the cleanup after a merge went (merge_pr, "" for none).
+	Cleanup string `json:"cleanup,omitempty"`
 }
 
 // outcome is a session's results, filled on the server's context.
@@ -751,11 +763,7 @@ func (s *Server) approve(ctx context.Context, sess *session, proof *app.WebProof
 		results[i].Message = s.syncLinked(ctx, it)
 	}
 	for _, repo := range sendOrder {
-		state, msg := s.send(ctx, repo)
-		for _, i := range approved[repo] {
-			results[i].SentState = state
-			results[i].Message = tApprovedThen.F(l, msg)
-		}
+		s.sendAndClean(ctx, repo, sess.items, approved[repo], results)
 	}
 	out.results = results
 }
@@ -797,12 +805,13 @@ func (s *Server) syncLinked(ctx context.Context, it sessionItem) string {
 	return tLinkedSynced.In(l)
 }
 
-// send sends what is queued in repo: how it went, in words.
-func (s *Server) send(ctx context.Context, repo Repo) (string, string) {
+// send sends what is queued in repo: how it went, in words, and how GitHub's branches of
+// the merges went.
+func (s *Server) send(ctx context.Context, repo Repo) (state, msg string, branches []readmodel.CleanupChange) {
 	l := s.opt.Lang
 	release, ok := repo.Use()
 	if !ok {
-		return "queued", tQueuedClosed.In(l)
+		return "queued", tQueuedClosed.In(l), nil
 	}
 	defer release()
 	res, err := repo.Publisher().Send(ctx)
@@ -811,16 +820,16 @@ func (s *Server) send(ctx context.Context, repo Repo) (string, string) {
 	}
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
-		return "queued", tSendBusy.In(l)
+		return "queued", tSendBusy.In(l), res.Branches
 	case err != nil:
 		s.logT(tLogSend, err)
-		return "queued", tQueuedFailed.F(l, errWords(l, err))
+		return "queued", tQueuedFailed.F(l, errWords(l, err)), res.Branches
 	case res.Stopped != "":
-		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped))
+		return "stopped", tSendStopped.F(l, termsafe.String(res.Stopped)), res.Branches
 	case res.PRNumber > 0:
-		return "sent", tSentPR.F(l, res.PRNumber)
+		return "sent", tSentPR.F(l, res.PRNumber), res.Branches
 	}
-	return "sent", tSent.In(l)
+	return "sent", tSent.In(l), res.Branches
 }
 
 // approveWords is why a screen was not approved, in the page's words in l.

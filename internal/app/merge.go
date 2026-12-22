@@ -24,6 +24,10 @@ import (
 type MergeRemote interface {
 	PullRequestState(ctx context.Context, v outbox.Verified) outbox.PRState
 	Merge(ctx context.Context, v outbox.Verified) outbox.Report
+	// DeleteBranch deletes GitHub's branch of a merge: it reads the pull request and the
+	// branch again first, and deletes only one merged at the approved head that nothing
+	// keeps (outbox.DeleteBranchCheck).
+	DeleteBranch(ctx context.Context, v outbox.Verified) outbox.Report
 }
 
 // MergeBlockedError is the merge screen refused: what is not as it must be, in words.
@@ -385,7 +389,6 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	case n > 0:
 		out.Notes = append(out.Notes, tLocalThreads.N(i18n.Default(), n, n))
 	}
-	out.Notes = append(out.Notes, tNoteBranchKept.In(i18n.Default()))
 	return out, nil
 }
 
@@ -432,11 +435,11 @@ func (p *Publish) ApproveMerge(ctx context.Context, by actor.Actor, pv readmodel
 
 // mergePlan is an approval to merge, checked before its transaction.
 type mergePlan struct {
-	p          *Publish
-	pv         readmodel.MergePreview
-	id         review.ChangeID
-	apID, opID string
-	now        time.Time
+	p                 *Publish
+	pv                readmodel.MergePreview
+	id                review.ChangeID
+	apID, opID, delID string
+	now               time.Time
 }
 
 func (pl *mergePlan) at() time.Time { return pl.now }
@@ -463,7 +466,11 @@ func (p *Publish) planMerge(ctx context.Context, pv readmodel.MergePreview) (*me
 	if err != nil {
 		return nil, err
 	}
-	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, now: p.now()}, nil
+	delID, err := p.newID(outbox.PrefixOp)
+	if err != nil {
+		return nil, err
+	}
+	return &mergePlan{p: p, pv: pv, id: id, apID: apID, opID: opID, delID: delID, now: p.now()}, nil
 }
 
 // build compares the screen's values with the change and git as they are now and makes
@@ -502,7 +509,7 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	if err != nil || local != pv.HeadOID {
 		return nil, opsState{}, ErrChanged
 	}
-	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
+	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, DeleteID: pl.delID, By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
 			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method,
@@ -549,6 +556,33 @@ func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error)
 		return done, msg, err
 	}
 	// 3. The merge, with the approved head as expectedHeadOid (mergeWrite).
+	return p.sendNow(ctx, j, o)
+}
+
+// sendDeleteBranch sends j's operation, the deletion of GitHub's branch after the merge of
+// its approval (#258, openspec/changes/pr-followup design-merge.md 4 章), verified by
+// sendOne. The approval's operations go in order, so the merge is done; the Remote asks
+// GitHub all the same.
+func (p *sender) sendDeleteBranch(ctx context.Context, j sendJob) (bool, string, error) {
+	o, c, m, res := j.v.Op(), j.c, j.m, j.res
+	ap := o.Merge
+	if ap == nil {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Refused, Message: tNoMergePayload.In(i18n.Default())}, res)
+	}
+	if !linkVerified(p.linker, c, m) {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved, Message: tLinkChanged.In(i18n.Default())}, res)
+	}
+	link := review.LinkOf(c, m)
+	cur := *ap
+	cur.Owner, cur.Name, cur.Number, cur.PRNodeID = link.Owner, link.Name, link.Number, link.NodeID
+	cur.Branch, cur.BaseBranch, cur.BaseRepo = c.HeadBranch, c.BaseBranch, m.Owner+"/"+m.Name
+	if outbox.DeleteBranchDigest(cur, o.Viewer.ID) != o.Digest || outbox.DeleteBranchDigest(*ap, o.Viewer.ID) != o.Digest {
+		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
+			Message: changedAfter(joined(outbox.MergeChanges(*ap, cur)))}, res)
+	}
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
+		return done, msg, err
+	}
 	return p.sendNow(ctx, j, o)
 }
 

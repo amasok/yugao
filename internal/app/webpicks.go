@@ -26,19 +26,21 @@ type WebPicks struct {
 	Resolve map[string]bool
 	// Reviewers: "rv:<GitHub's node id>" → ask them.
 	Reviewers map[string]bool
-	Event     string // review_pr
-	SendMode  string // respond_pr・review_pr
-	Method    string // merge_pr
-	Draft     *bool  // publish_pr
-	Task      *bool  // publish_pr: the Asana task's link at the body's end
+	// Cleanup: a review.CleanupStep → do it after the merge (merge_pr).
+	Cleanup  map[string]bool
+	Event    string // review_pr
+	SendMode string // respond_pr・review_pr
+	Method   string // merge_pr
+	Draft    *bool  // publish_pr
+	Task     *bool  // publish_pr: the Asana task's link at the body's end
 }
 
 // WebPick is one change of the picks (POST /api/screens/pick, design-web.md 5 章).
 type WebPick struct {
 	What  string // PickItem, PickResolve, ...
-	Key   string // item・resolve・reviewer
+	Key   string // item・resolve・reviewer・cleanup
 	Value string // event・send_mode・method
-	On    bool   // item・resolve・reviewer・draft・task
+	On    bool   // item・resolve・reviewer・cleanup・draft・task
 }
 
 // The kinds of a WebPick.
@@ -51,6 +53,7 @@ const (
 	PickMethod   = "method"
 	PickDraft    = "draft"
 	PickTask     = "task"
+	PickCleanup  = "cleanup"
 )
 
 // The prefixes of the picks' keys: readmodel.WebChoices'.
@@ -124,6 +127,13 @@ func CheckWebPick(c *readmodel.WebChoices, p WebPick) error {
 			}
 		}
 		return badPick(p.Key)
+	case PickCleanup:
+		for _, s := range c.Cleanup {
+			if s.Key == p.Key && !s.None && (s.CanPick || !p.On) {
+				return nil
+			}
+		}
+		return badPick(p.Key)
 	case PickEvent:
 		return oneOfPick(c.Events, p.Value)
 	case PickSendMode:
@@ -157,6 +167,7 @@ func oneOfPick(values []string, v string) error {
 func (w WebPicks) With(p WebPick) (WebPicks, error) {
 	out := w
 	out.Items, out.Resolve, out.Reviewers = maps.Clone(w.Items), maps.Clone(w.Resolve), maps.Clone(w.Reviewers)
+	out.Cleanup = maps.Clone(w.Cleanup)
 	set := func(m *map[string]bool, prefixes ...string) error {
 		if len(p.Key) > maxPickKey || p.Value != "" || !hasPrefix(p.Key, prefixes...) {
 			return badPick(p.Key)
@@ -192,6 +203,15 @@ func (w WebPicks) With(p WebPick) (WebPicks, error) {
 		err = set(&out.Resolve, KeyReply)
 	case PickReviewer:
 		err = set(&out.Reviewers, KeyReviewer)
+	case PickCleanup:
+		if !slices.Contains(cleanupSteps, review.CleanupStep(p.Key)) || p.Value != "" {
+			err = badPick(p.Key)
+			break
+		}
+		if out.Cleanup == nil {
+			out.Cleanup = map[string]bool{}
+		}
+		out.Cleanup[p.Key] = p.On
 	case PickEvent:
 		err = value(&out.Event, review.EventComment, review.EventRequestChanges, review.EventApprove)
 	case PickSendMode:
@@ -211,9 +231,13 @@ func (w WebPicks) With(p WebPick) (WebPicks, error) {
 	return out, nil
 }
 
+// cleanupSteps are the steps a pick may name.
+var cleanupSteps = []review.CleanupStep{review.CleanupWorktree, review.CleanupBranch, review.CleanupGHBranch, review.CleanupBase,
+	review.CleanupFix}
+
 // Empty reports whether w picks nothing (the screen as it opened).
 func (w WebPicks) Empty() bool {
-	return len(w.Items) == 0 && len(w.Resolve) == 0 && len(w.Reviewers) == 0 && w.Event == "" && w.SendMode == "" &&
+	return len(w.Cleanup) == 0 && len(w.Items) == 0 && len(w.Resolve) == 0 && len(w.Reviewers) == 0 && w.Event == "" && w.SendMode == "" &&
 		w.Method == "" && w.Draft == nil && w.Task == nil
 }
 
@@ -236,6 +260,9 @@ func hasPrefix(key string, prefixes ...string) bool {
 func ApplyWebPicks(preview any, w WebPicks) (any, error) {
 	if w.Empty() {
 		return preview, nil
+	}
+	if _, merge := preview.(readmodel.MergePreview); !merge && len(w.Cleanup) > 0 {
+		return nil, badPick(PickCleanup)
 	}
 	switch pv := preview.(type) {
 	case readmodel.PublishPreview:
@@ -331,6 +358,24 @@ func applyMerge(pv readmodel.MergePreview, w WebPicks) (any, error) {
 			return nil, badPick(w.Method)
 		}
 		pv.Method = w.Method
+	}
+	if len(w.Cleanup) == 0 {
+		return pv, nil
+	}
+	if pv.Cleanup == nil {
+		return nil, badPick(PickCleanup)
+	}
+	plan := *pv.Cleanup // preview's own is never changed
+	plan.Items = slices.Clone(plan.Items)
+	pv.Cleanup = &plan
+	for key, on := range w.Cleanup {
+		i := slices.IndexFunc(plan.Items, func(it readmodel.CleanupItem) bool { return string(it.Step) == key })
+		if i < 0 || on && !plan.Items[i].Can {
+			return nil, badPick(key)
+		}
+		// The branch of a worktree put out is not chosen whatever is picked here
+		// (CleanupPlan.Chosen), and comes back with it, as the TUI's space does.
+		plan.Items[i].On = on
 	}
 	return pv, nil
 }
