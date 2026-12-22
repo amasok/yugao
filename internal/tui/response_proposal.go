@@ -388,6 +388,11 @@ func (rv *responseView) footer(m *Model, th *readmodel.Thread) string {
 	case rv.sec == secLocal && myDraft(*th) != nil:
 		// (e and D are the local draft's here)
 		items = append(items, tThKeyEditDraft, tThKeyDelDraft, tKeyAsk)
+	case rv.sec == secLocal && waits && canReply:
+		// (a and x act on the reply proposal from here too; e is the local draft's)
+		items = append(items, tKeyAccept, tRespKeyDrop, tKeyAsk)
+	case rv.sec == secFix && waits && canReply:
+		items = append(items, tKeyAccept, tKeyEditIt, tRespKeyDrop, tKeyAsk)
 	default:
 		return m.respKeys(th)
 	}

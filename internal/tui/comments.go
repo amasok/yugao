@@ -860,7 +860,7 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	case "C":
 		return m.openWholeComment()
 	case "c":
-		m.setStatus(tComMovedWhole.In(m.lang)) // (what C is, before; c is a line's comment on the diff)
+		m.keyMoved(tComMovedWhole, "C") // (what C is, before; c is a line's comment on the diff)
 		return nil
 	case "m":
 		toggleRaw(m)

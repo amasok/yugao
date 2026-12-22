@@ -584,7 +584,7 @@ func (ps *pubView) revKey(m *Model, s string) tea.Cmd {
 	case "a":
 		ps.add = &nameInput{}
 	case "+":
-		m.setStatus(tPubMovedAdd.In(m.lang))
+		m.keyMoved(tPubMovedAdd, "a")
 	}
 	return nil
 }
@@ -770,7 +770,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	case "+":
 		// (what a is, before: + on the screen to send puts everything in)
 		if !ps.showDiff {
-			m.setStatus(tPubMovedAdd.In(m.lang))
+			m.keyMoved(tPubMovedAdd, "a")
 		}
 	case "e":
 		return ps.openDescription(m)

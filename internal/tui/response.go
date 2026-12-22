@@ -1115,7 +1115,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		// way as the diff's i).
 		return m.writeOn(*th, true)
 	case "Q":
-		m.setStatus(tRespMovedAsk.In(l)) // (what i is, before)
+		m.keyMoved(tRespMovedAsk, "i") // (what i is, before)
 		return nil
 	case "e":
 		if rv.sec == secPlan {

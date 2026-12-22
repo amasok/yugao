@@ -488,6 +488,97 @@ func lastLines(s string, n int) string {
 	return strings.Join(ls[max(0, len(ls)-n):], "\n")
 }
 
+// The words typed on after +, Q and c, which opened something to type in before, are not
+// keys: nothing is approved, picked, accepted or left until a second without a key.
+func TestParityTypedOn(t *testing.T) {
+	t.Parallel()
+	clock := func(m *Model) *time.Time {
+		now := reposNow
+		m.opt.Now = func() time.Time { return now }
+		return &now
+	}
+	typeOn := func(m *Model, now *time.Time, word string) {
+		for _, r := range word {
+			*now = now.Add(900 * time.Millisecond) // (slow hands: the wait goes on with each)
+			pumpKeys(m, string(r))
+		}
+	}
+	for _, revOn := range []bool{false, true} {
+		m, _ := viewModel(t, nil)
+		pub := &fakePublisher{}
+		m.opt.Publish = pub
+		now := clock(m)
+		v := &pubView{pv: pubPV("chg_x"), revOn: revOn}
+		m.pushView(v)
+		pumpKeys(m, "+")
+		before := fmt.Sprintf("%+v", *v)
+		typeOn(m, now, "yDtred q?Hoctoct")
+		pumpKeys(m, "enter")
+		if got := fmt.Sprintf("%+v", *v); got != before || len(pub.approvals()) != 0 || m.top() != view(v) || m.help || m.input != nil {
+			t.Errorf("section %v: the name typed after + did something: approved %d, top %T\n%s\n%s", revOn, len(pub.approvals()), m.top(), before, got)
+		}
+		if m.status != "レビュアーを足すのは a です" {
+			t.Errorf("section %v: said %q", revOn, m.status)
+		}
+		// esc closed the line before: here it ends the wait, and the screen stays.
+		pumpKeys(m, "esc")
+		if m.top() != view(v) || m.typingOn() {
+			t.Errorf("section %v: esc left %T, waiting %v", revOn, m.top(), m.typingOn())
+		}
+		pumpKeys(m, "+", "a")
+		if v.add == nil {
+			t.Errorf("section %v: a right after + opened no line", revOn)
+		}
+	}
+
+	m, _ := viewModel(t, nil)
+	now := clock(m)
+	v := &pubView{pv: pubPV("chg_x")}
+	m.pushView(v)
+	pumpKeys(m, "+")
+	*now = now.Add(movedWait)
+	pumpKeys(m, "D")
+	if !v.draft {
+		t.Error("D a second after + did not work")
+	}
+
+	m, wr, rv := parityModel(t, 120, respReply("waiting", "案", 2), respPlan("waiting", "対応", 3), mine)
+	now = clock(m)
+	pumpKeys(m, "Q")
+	typeOn(m, now, "can we sort nXt")
+	if got := wr.got(); got != "" || m.top() != view(rv) || m.confirm != nil || m.input != nil {
+		t.Errorf("the words after Q: wrote %q, top %T", got, m.top())
+	}
+
+	m = localThreadModel()
+	now = clock(m)
+	cw := &parityWrites{}
+	m.opt.Review = cw
+	com := &commentsTab{}
+	m.pushView(com)
+	pumpKeys(m, "c")
+	typeOn(m, now, "fix sXdq")
+	if cw.got() != "" || m.top() != view(com) || m.confirm != nil || m.input != nil || com.filter != "" {
+		t.Errorf("the words after c: wrote %q, top %T, filter %q", cw.got(), m.top(), com.filter)
+	}
+}
+
+// With a reply proposal waiting, the keys' line says what a and x do from each section.
+func TestParityFooterOfWaiting(t *testing.T) {
+	t.Parallel()
+	for sec, want := range map[int]string{
+		secReview: "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
+		secLocal:  "a 受け入れる  x 捨てる  i 質問  d 差分へ",
+		secFix:    "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
+	} {
+		m, _, rv := parityModel(t, 120, respReply("waiting", "案", 2), nil, mine)
+		toSec(t, m, rv, sec)
+		if got := rv.keys(m); got != want {
+			t.Errorf("section %d: %q, want %q", sec, got, want)
+		}
+	}
+}
+
 // The keys kept only to say the new one are not in their screen's key list; the new ones
 // are.
 func TestMovedKeysNotInHelp(t *testing.T) {
