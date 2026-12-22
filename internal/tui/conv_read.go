@@ -98,6 +98,31 @@ func lastAgentSay(msgs []readmodel.Message) time.Time {
 	return last
 }
 
+// markShown marks read what is on show, nil when nothing is to be: the conversation on the
+// agent tab, read (gotConv) or come to (a tab, a screen closed; agent-watch
+// design-status.md 11.2), the thread the diff's cursor is on (seeCard), and the head of a
+// change opened from outside. Update runs it after every message; opened from outside, it
+// marks nothing till the user's first key (#255).
+func (m *Model) markShown() tea.Cmd {
+	if m.unlooked {
+		return nil
+	}
+	var cmds []tea.Cmd
+	if id := m.headLater; id != "" {
+		m.headLater = ""
+		if id == m.changeID {
+			cmds = append(cmds, m.markHeadSeen(id))
+		}
+	}
+	if c := m.readConv(); c != nil {
+		cmds = append(cmds, c)
+	}
+	if c := m.seeCard(); c != nil {
+		cmds = append(cmds, c)
+	}
+	return tea.Batch(cmds...)
+}
+
 // readConv marks the open change's conversation read up to the last of the agents' words,
 // when the agent tab is on show with the whole conversation read (not a request's part on
 // the dashboard's preview) and those words are later than where the user read
