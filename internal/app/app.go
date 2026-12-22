@@ -47,6 +47,9 @@ type Git interface {
 	File(ctx context.Context, oid, path string, limit int) ([]byte, error)
 	// Log is base..head with the parents and the Yugao-Thread trailers of each commit.
 	Log(ctx context.Context, base, head string) ([]review.LogCommit, error)
+	// LastTouched is the newest commit of base..head that changed each file, by its path as
+	// git keeps it. It reads a limited number of commits: a file may be left out.
+	LastTouched(ctx context.Context, base, head string) (map[string]review.Commit, error)
 	IsAncestor(ctx context.Context, a, b string) (bool, error)
 	HasCommit(ctx context.Context, oid string) (bool, error)
 	// ResolveCommit is the whole oid of a commit named by a whole oid or its start.

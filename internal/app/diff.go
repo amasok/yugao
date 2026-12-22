@@ -68,7 +68,7 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 		}
 		return out, nil
 	case rng == RangeThread:
-		if err := q.fixDiff(ctx, c, links, keep, &out); err != nil {
+		if err := q.fixDiff(ctx, c, links, in.Path, keep, &out); err != nil {
 			return readmodel.Diff{}, err
 		}
 		return out, nil
@@ -77,28 +77,51 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 			return readmodel.Diff{}, err
 		}
 	}
-	// The diff of the same base and head (and path) as the last one read is the one kept
-	// (diffMemo): the change and the range were read again above.
-	files, ok := q.diffs.get(out.BaseOID, c.HeadOID, in.Path)
-	if !ok {
-		all, err := q.git.Diff(ctx, out.BaseOID, c.HeadOID)
-		if err != nil {
-			return readmodel.Diff{}, err
-		}
-		kept := all[:0]
-		for _, f := range all {
-			if keep(f) {
-				kept = append(kept, f)
-			}
-		}
-		files = readmodel.FromDiff(kept)
-		q.diffs.put(out.BaseOID, c.HeadOID, in.Path, files)
+	files, err := q.rangeFiles(ctx, rng, out.BaseOID, c.HeadOID, in.Path, keep)
+	if err != nil {
+		return readmodel.Diff{}, err
 	}
 	if in.Path != "" && len(files) == 0 && out.BaseOID == c.BaseOID {
 		return readmodel.Diff{}, inputErr("path", errPathNotInDiff)
 	}
 	out.Files = files
 	return out, nil
+}
+
+// rangeFiles are the files of the diff base head that keep keeps (those of path), read for
+// the range rng. But for the whole change, each has the newest commit of the range that
+// changed it, when it reads (openspec/changes/local-canvas design-review.md 4.1): the diff
+// is given without what does not. The diff of the same range, base, head and path as the
+// last one read is the one kept (diffMemo).
+func (q *Query) rangeFiles(ctx context.Context, rng, base, head, path string, keep func(anchor.File) bool) ([]readmodel.DiffFile, error) {
+	if files, ok := q.diffs.get(rng, base, head, path); ok {
+		return files, nil
+	}
+	all, err := q.git.Diff(ctx, base, head)
+	if err != nil {
+		return nil, err
+	}
+	kept := all[:0]
+	for _, f := range all {
+		if keep(f) {
+			kept = append(kept, f)
+		}
+	}
+	files := readmodel.FromDiff(kept)
+	if rng != RangeAll && len(kept) > 0 {
+		touched, err := q.git.LastTouched(ctx, base, head)
+		if err != nil && ctx.Err() != nil {
+			return files, nil // not kept: the commits were not read for want of time
+		}
+		for i, f := range kept {
+			// By the path itself, not the one shown.
+			if c, ok := touched[f.Path]; ok {
+				files[i].Commit = readmodel.FileCommitOf(c)
+			}
+		}
+	}
+	q.diffs.put(rng, base, head, path, files)
+	return files, nil
 }
 
 // diffSubject is the change in.Change names, or with the range thread the change of the
@@ -229,7 +252,8 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, terms
 // when the newest does not have the oldest). It writes into out that base and head, the
 // fix commits it has, the files, and a note of the fix commits left out and of the commits
 // and merges in between that are not the thread's fixes (their changes are in it too).
-func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, keep func(anchor.File) bool, out *readmodel.Diff) error {
+func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.FixLink, path string, keep func(anchor.File) bool,
+	out *readmodel.Diff) error {
 	if len(links) == 0 {
 		out.Note = termsafe.TextOf(tNoteNoFixes.In(i18n.Default()))
 		return nil
@@ -300,16 +324,10 @@ func (q *Query) fixDiff(ctx context.Context, c review.Change, links []review.Fix
 		head = c.HeadOID
 		notes = append(notes, tNoteNotLinear.In(i18n.Default()))
 	}
-	all, err := q.git.Diff(ctx, base, head)
+	files, err := q.rangeFiles(ctx, RangeThread, base, head, path, keep)
 	if err != nil {
 		return err
 	}
-	kept := all[:0]
-	for _, f := range all {
-		if keep(f) {
-			kept = append(kept, f)
-		}
-	}
-	out.BaseOID, out.HeadOID, out.Files = base, head, readmodel.FromDiff(kept)
+	out.BaseOID, out.HeadOID, out.Files = base, head, files
 	return nil
 }

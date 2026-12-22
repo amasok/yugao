@@ -96,6 +96,9 @@ func randomFiles(r *rand.Rand) []readmodel.DiffFile {
 		if r.IntN(6) == 0 {
 			f.Binary = true
 		}
+		if r.IntN(2) == 0 { // the ranges since_review and thread (local-canvas design-review.md 4.1)
+			f.Commit = &readmodel.FileCommit{OID: strings.Repeat("a", 40), Subject: termsafe.Text(strings.Repeat("<題>", r.IntN(10)))}
+		}
 		for range r.IntN(4) {
 			h := readmodel.DiffHunk{OldStart: r.IntN(1000), NewStart: r.IntN(100000), NewLines: r.IntN(50)}
 			n := r.IntN(30)
@@ -120,7 +123,7 @@ func TestPageSameAsMarshalingHunks(t *testing.T) {
 	for range 3000 {
 		files := randomFiles(r)
 		// At least what a file and a hunk with no lines take (a page of less is not made).
-		budget := 300 + r.IntN(6000)
+		budget := 500 + r.IntN(6000)
 		var start pos
 		for steps := 0; ; steps++ {
 			if steps > 10000 {

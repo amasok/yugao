@@ -76,6 +76,9 @@ func TestPageEveryBudget(t *testing.T) {
 		"unicode":             {fileOf("a", readmodel.DiffHunk{Lines: lines(3, func(int) string { return "  é日" })})},
 		"one hunk many files": {fileOf("a", readmodel.DiffHunk{Lines: lines(1, func(int) string { return "x" })}), fileOf("b", readmodel.DiffHunk{Lines: lines(1, func(int) string { return "y" })}), fileOf("c", readmodel.DiffHunk{})},
 	}
+	withCommit := fileOf("a", readmodel.DiffHunk{Lines: lines(3, func(int) string { return "x" })})
+	withCommit.Commit = &readmodel.FileCommit{OID: strings.Repeat("a", 40), Subject: "<長い題>"}
+	diffs["commits"] = []readmodel.DiffFile{withCommit, fileOf("b"), withCommit}
 	for name, files := range diffs {
 		total := 0
 		for _, f := range files {

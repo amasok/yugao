@@ -21,7 +21,7 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | `start_review` | 書く | ブランチのレビューを始める。`pr` (番号) を渡すと、ほかの人の PR を GitHub から取ってきて (チェックアウトしない) レビューを始める (下の「ほかの人の PR」) |
 | `get_review` | 読む | 変更の概要と `next_action` (`commits[].at` はコミットした時刻。分からなければ欄がない) |
 | `list_threads` | 読む | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`origin` で `local` (yugao の中のスレッド)・`github` (GitHub のレビューの写し。ユーザーが渡したものだけ) に絞る。`status` はユーザーから見た状態 (`new`・`unreplied`・`waiting`・`fixed`・`resolved`・`others`、[cli.md](cli.md) の `thread list`) で、渡されたコメントだけから決める。`state` に状態を `,` で並べると、どれかを持つスレッドだけを出す。`messages` はスレッドでの会話 (ユーザーと agent の発言) の数で、`list_messages` の `thread` で読む (0 なら出さない)。コメントが無く会話だけのローカルのスレッドも出る |
-| `get_diff` | 読む | 差分 (`range` は `all`・`since_review`・`thread`)。256 KiB ずつ `cursor` で続きを読む |
+| `get_diff` | 読む | 差分 (`range` は `all`・`since_review`・`thread`)。`since_review` と `thread` (修正コミット) のファイルには、その範囲で最後に変えたコミット `commit` (`oid`・`subject`) が付く。256 KiB ずつ `cursor` で続きを読む |
 | `add_comment` | 書く | 行か変更の全体にスレッドを作る |
 | `reply` | 書く | 返信する |
 | `mark_addressed` | 書く | 対応済みにする (`commits` か `body` が要る) |

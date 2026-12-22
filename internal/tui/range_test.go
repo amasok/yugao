@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -83,7 +84,7 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 	r.waitFor("outdated ・")
 
 	r.key("d")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	r.waitFor("+ three")
 	r.key("R")
 	r.waitFor("範囲: [前回から]")
@@ -104,8 +105,8 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 
 	// F on the outdated thread: the fix commit's own diff, then back with esc.
 	r.key("}", "F")
-	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
-	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
+	r.waitFor("範囲: [" + short(f.th15) + " の修正コミット]")
+	r.waitFor("a.go (1/1) ・ " + shortOID(f.fix) + " fix fifteen")
 	// The keys name one way back: esc to the range before F (key-hints design-screens.md 1.2).
 	r.waitFor("esc 元の範囲に戻る")
 	if s := r.screen(); strings.Count(s, "esc 元の範囲に戻る") != 1 || strings.Contains(s, "q 戻る") {
@@ -115,7 +116,7 @@ func TestRangeSinceReviewAfterFix(t *testing.T) {
 	r.waitFor("範囲: [前回から]")
 
 	r.key("R")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	r.waitFor("三はこれでいい?")
 }
 
@@ -159,7 +160,7 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 	r.waitFor("F 修正コミット  m 整形/生")
 	r.waitFor("修正コミット: " + shortOID(f.fix) + " fix fifteen")
 	r.key("F")
-	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.waitFor("範囲: [" + short(f.th15) + " の修正コミット]")
 	r.waitFor("+ FIFTEEN")
 	r.key("esc")
 	r.waitFor("F 修正コミット  m 整形/生")
@@ -168,7 +169,7 @@ func TestFixCommitsFromThreadScreen(t *testing.T) {
 	}
 	// The diff screen opens on the whole change again.
 	r.key("q", "3") // the comments' tab, then the diff's
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 }
 
 // The fix commits' diff seen again in the review screen's diff tab (F, then H back, esc,
@@ -187,7 +188,7 @@ func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
 	r.key("j", "enter")
 	r.waitFor("F 修正コミット  m 整形/生")
 	r.key("F")
-	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.waitFor("範囲: [" + short(f.th15) + " の修正コミット]")
 	// H after the fix commits' diff is read (the place F recorded had no file then):
 	// it still goes back to the thread, not to the same diff once more.
 	r.waitFor("+ FIFTEEN")
@@ -196,19 +197,20 @@ func TestFixCommitsLeftInTheDiffTab(t *testing.T) {
 	r.key("esc")
 	r.waitFor("1 概要")
 	r.key("3")
-	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
+	r.waitFor("範囲: [" + short(f.th15) + " の修正コミット]")
 	r.key("esc")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	if s := r.screen(); !strings.Contains(s, "1 概要") {
 		t.Fatalf("esc on the fix commits in the diff tab left the review screen:\n%s", s)
 	}
 }
 
-// The fix commit's subject shows on the fix commits' diff when the commits are read after
-// that diff (review L1): the rows are made again then.
-func TestFixSubjectAfterCommitsRead(t *testing.T) {
+// When the fix commit was made shows under the file tree of the fix commits' diff also when
+// the commits are read after that diff (review L1).
+func TestFixTimeAfterCommitsRead(t *testing.T) {
 	t.Parallel()
-	m := New(context.Background(), Options{Poll: -1})
+	m := New(context.Background(), Options{Poll: -1, Now: func() time.Time { return canvasNow }})
+	m.width, m.height = 120, 30
 	fix := strings.Repeat("f", 40)
 	m.changeID = "chg_1"
 	m.ov = &readmodel.Overview{Threads: []readmodel.Thread{{ID: "th_1", State: "open",
@@ -217,13 +219,14 @@ func TestFixSubjectAfterCommitsRead(t *testing.T) {
 	m.pushView(m.oview)
 	m.pushView(m.dview)
 	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
-		BaseOID: strings.Repeat("b", 40), HeadOID: fix, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
-	m.dview.build(m)
-	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen"}},
+		BaseOID: strings.Repeat("b", 40), HeadOID: fix, FixCommits: []string{fix}, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
+	if s := screenOf(m); !strings.Contains(s, " "+shortOID(fix)) || strings.Contains(s, "2 分前") {
+		t.Fatalf("before the commits are read:\n%s", s)
+	}
+	m.Update(gitMsg{key: m.ov.BaseOID + ".." + m.ov.HeadOID, commits: []readmodel.Commit{{OID: fix, Subject: "fix fifteen", At: canvasNow.Add(-2 * time.Minute)}},
 		diff: readmodel.Diff{Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}})
-	m.dview.build(m)
-	if len(m.dview.rows) == 0 || !strings.Contains(m.dview.rows[0].text, "fix fifteen") {
-		t.Fatalf("the rows were not made again with the subject: %+v", m.dview.rows)
+	if s := screenOf(m); !strings.Contains(s, " "+shortOID(fix)+" 2 分前") {
+		t.Fatalf("the time is not shown:\n%s", s)
 	}
 }
 
@@ -255,9 +258,9 @@ func TestOverviewCommitsSinceReview(t *testing.T) {
 	}
 }
 
-// With more than one fix commit, the head row of the fix commits' diff says it is one diff
-// from the first one's parent to the last (design.md 3.3). It counts the fix commits the
-// diff has, not the thread's (a lost one is not in the diff).
+// With more than one fix commit, the heading of the fix commits' diff says from the first
+// one's parent to the last (design.md 3.3). It counts the fix commits the diff has, not the
+// thread's (a lost one is not in the diff).
 func TestFixDiffOfManyCommits(t *testing.T) {
 	t.Parallel()
 	m := New(context.Background(), Options{Poll: -1})
@@ -270,10 +273,10 @@ func TestFixDiffOfManyCommits(t *testing.T) {
 	m.pushView(m.dview)
 	m.dview.rng = rangeState{mode: app.RangeThread, thread: "th_1", diff: &readmodel.Diff{Range: app.RangeThread,
 		BaseOID: base, HeadOID: fix2, FixCommits: []string{fix1, fix2}, Files: []readmodel.DiffFile{{Path: "a.go", Status: "modified"}}}}
-	m.dview.build(m)
-	want := "修正コミット 2 個 " + shortOID(base) + "…" + shortOID(fix2) + " (最初の親から最後まで)"
-	if len(m.dview.rows) == 0 || !strings.Contains(m.dview.rows[0].text, want) {
-		t.Fatalf("head row = %+v, want %q", m.dview.rows, want)
+	m.width, m.height = 120, 30
+	want := "範囲: [th_1 の修正コミット] " + shortOID(base) + "…" + shortOID(fix2) + " (2 件)"
+	if got := m.dview.title(m); !strings.Contains(got, want) {
+		t.Fatalf("title = %q, want %q", got, want)
 	}
 }
 
@@ -292,7 +295,7 @@ func TestRangeLimits(t *testing.T) {
 	r.waitFor("+ three")
 	r.key("R")
 	r.waitFor("まだエージェントに渡していないので")
-	if !strings.Contains(r.screen(), "範囲: [全体]") {
+	if !strings.Contains(r.screen(), "範囲: 全体 (main から)") {
 		t.Fatalf("R left the whole change:\n%s", r.screen())
 	}
 
@@ -307,7 +310,7 @@ func TestRangeLimits(t *testing.T) {
 	// the range's rows (its outdated thread among them) are drawn, missed on a busy
 	// machine (the package under -race).
 	r2.key("d")
-	r2.waitFor("範囲: [全体]")
+	r2.waitFor("範囲: 全体 (main から)")
 	r2.waitFor("+ three")
 	r2.key("R")
 	r2.waitFor("範囲: [前回から]")

@@ -408,6 +408,24 @@ type DiffFile struct {
 	// changed it: a control, a direction control, invalid UTF-8): the path shown is not the
 	// file's, so it takes no comment and no preview.
 	PathAltered bool `json:"path_altered,omitempty"`
+	// Commit is, in the diff since the last review and of a thread's fix commits, the
+	// newest commit of the range that changed the file (left out when it was not read).
+	Commit *FileCommit `json:"commit,omitempty"`
+}
+
+// FileCommit is the commit a diff's file was last changed by.
+type FileCommit struct {
+	OID     string        `json:"oid"`
+	Subject termsafe.Text `json:"subject"`
+}
+
+// maxFileSubject is the most characters of a FileCommit's subject: it is written once for
+// each file, so a long one would take the room of the diff itself.
+const maxFileSubject = 200
+
+// FileCommitOf is c as a diff's file shows it: its subject on one line, cut.
+func FileCommitOf(c review.Commit) *FileCommit {
+	return &FileCommit{OID: c.OID, Subject: termsafe.TextOf(termsafe.Clip(c.Subject, maxFileSubject))}
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the

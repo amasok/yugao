@@ -96,13 +96,13 @@ func TestDiffRangeKeepsTheLastDiff(t *testing.T) {
 func TestDiffMemoOnlyFullOIDs(t *testing.T) {
 	t.Parallel()
 	var m diffMemo
-	m.put("main", "feat/x", "", nil)
-	if _, ok := m.get("main", "feat/x", ""); ok {
+	m.put(RangeAll, "main", "feat/x", "", nil)
+	if _, ok := m.get(RangeAll, "main", "feat/x", ""); ok {
 		t.Error("a diff of branch names was kept")
 	}
 	var nilMemo *diffMemo
-	nilMemo.put("a", "b", "", nil)
-	if _, ok := nilMemo.get("a", "b", ""); ok {
+	nilMemo.put(RangeAll, "a", "b", "", nil)
+	if _, ok := nilMemo.get(RangeAll, "a", "b", ""); ok {
 		t.Error("a nil memo kept a diff")
 	}
 }
