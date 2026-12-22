@@ -88,6 +88,7 @@ var (
 	tFFRemote     = i18n.New("GitHub のブランチが進みました。もう一度 F を", "The branch on GitHub moved on. Press F again")
 	tFFLocal      = i18n.New("手元のブランチが動きました。もう一度 F を", "The local branch moved. Press F again")
 	tFFRuns       = i18n.New("設定が変わりました。確かめ直してください", "The settings changed. Check them again")
+	tFFHalfMoved  = i18n.New("取り込みが途中で止まりました。ブランチは動いていませんが、%s に書きかけが残っています: %s。`git status` で確かめ、残ったファイルを片付けてから F を", "The move stopped partway. The branch did not move, but in %s this is left: %s. Look at `git status`, clean up what is left, then press F")
 	tFFFailed     = i18n.New("取り込めませんでした (%s)。%s で手で `git pull --ff-only` を", "Could not take them in (%s). Run `git pull --ff-only` by hand in %s")
 )
 

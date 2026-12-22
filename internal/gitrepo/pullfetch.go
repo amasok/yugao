@@ -126,7 +126,7 @@ func (r *Repo) FetchPR(ctx context.Context, req outbox.PRFetchRequest) error {
 	// The refs' values now are not trusted (a sandbox may have written them): they are
 	// written over without checking the old ones.
 	for _, x := range []struct{ ref, oid string }{{prRef(req.Number, "head"), req.HeadOID}, {prRef(req.Number, "base"), req.BaseOID}} {
-		if _, err := f.local(ctx, r.common, "update-ref", "-m", "yugao: pull request", "--", x.ref, x.oid); err != nil {
+		if err := f.updateRef(ctx, r.common, "-m", "yugao: pull request", "--", x.ref, x.oid); err != nil {
 			return failed(err)
 		}
 	}
@@ -181,12 +181,12 @@ func (r *Repo) KeepPRRefs(ctx context.Context, number int, oids []string) error 
 	}
 	defer done()
 	for _, ref := range del {
-		if _, err := f.local(ctx, r.common, "update-ref", "-d", "--", ref); err != nil {
+		if err := f.updateRef(ctx, r.common, "-d", "--", ref); err != nil {
 			return err
 		}
 	}
 	for _, o := range add {
-		if _, err := f.local(ctx, r.common, "update-ref", "-m", "yugao: keep", "--", prefix+o, o); err != nil {
+		if err := f.updateRef(ctx, r.common, "-m", "yugao: keep", "--", prefix+o, o); err != nil {
 			return err
 		}
 	}
@@ -247,7 +247,7 @@ func (r *Repo) DropPRRefs(ctx context.Context, number int) error {
 	}
 	defer done()
 	for _, ref := range refs {
-		if _, err := f.local(ctx, r.common, "update-ref", "-d", "--", ref); err != nil {
+		if err := f.updateRef(ctx, r.common, "-d", "--", ref); err != nil {
 			return err
 		}
 	}

@@ -412,6 +412,14 @@ yugao は、PR のある変更の `fix` の頼みごとで、自分の PR (head 
 - **WHEN** リポジトリの設定に `filter.lfs.smudge` がある状態で `@f` を頼む
 - **THEN** worktree を作らずに断り、わけを出す
 
+### Requirement: 指摘を直す worktree は確かめた設定だけで扱う
+`fix` の worktree のファイルを読み書きする git には、1 回だけ読んで確かめた設定だけを渡し、確かめたあとに書き足されたものを読ませない (MUST)。
+根拠: ADR 0118 (#258)
+
+#### Scenario: 作っている間に書き足された設定
+- **WHEN** worktree を作っている間に、リポジトリの設定か属性に filter が書き足される
+- **THEN** その filter は動かない
+
 ### Requirement: 指摘を直した結果を確かめる
 yugao は、worktree を作った `fix` の頼みごとを agent が終えたとき、ブランチの先が頼んだときの head の子孫で、コミットが 20 まで、差分が 200 ファイル・2 MiB までであることを、メインの共通ディレクトリの git のオブジェクトで確かめてから結果にし、合わなければ `failed` にする (MUST)。
 根拠: 実装で書く (design-agent.md 5.2)
