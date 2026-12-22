@@ -74,8 +74,11 @@ type Services struct {
 // expected (WithCommonDir).
 var ErrOtherCommonDir = i18n.Errorf(tOtherCommonDir)
 
-// Close closes the store.
+// Close closes the store, once what is moving or removing a work tree has ended.
 func (s *Services) Close() error {
+	if s.FastForward != nil {
+		s.FastForward.Stop()
+	}
 	if s.Cleanup != nil {
 		s.Cleanup.Wait() // a worktree being removed is not left half gone
 	}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"strings"
+	"sync"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -71,12 +72,26 @@ type FastForward struct {
 	links  PRLinks
 	lock   SendLock
 	home   string
+	// run is held by a RunFastForward under way, whose ctx ends with quit (Stop).
+	run  sync.Mutex
+	quit context.Context
+	end  context.CancelFunc
+}
+
+// Stop stops a RunFastForward that has not begun to move the work tree and waits for one
+// that has: before the store is closed and the process ends, so that the branch, the index
+// and the files are not left apart. None runs after it.
+func (f *FastForward) Stop() {
+	f.end()
+	f.run.Lock()
+	defer f.run.Unlock()
 }
 
 // NewFastForward makes the fast-forward's use cases. home: paths under it are shown as ~.
 func NewFastForward(store Store, git Git, ffGit FFGit, clock Clock, remote FFRemote, links PRLinks, lock SendLock, home string) *FastForward {
 	mustHave("NewFastForward", "the send lock", lock)
-	return &FastForward{deps: newDeps(store, git, clock), git: ffGit, remote: remote, links: links, lock: lock, home: home}
+	quit, end := context.WithCancel(context.Background())
+	return &FastForward{deps: newDeps(store, git, clock), git: ffGit, remote: remote, links: links, lock: lock, home: home, quit: quit, end: end}
 }
 
 // PrepareFastForward is the fast-forward's confirmation screen (design.md 5.7 の 1〜3), or
@@ -296,6 +311,14 @@ func (f *FastForward) RunFastForward(ctx context.Context, by actor.Actor, p read
 	}
 	if p.Guide != nil || p.MoreRuns > 0 || p.Request.ChangeID == "" || p.Request.ChangeID != p.ChangeID {
 		return res, i18n.Errorf(tNotFFScreen)
+	}
+	f.run.Lock()
+	defer f.run.Unlock()
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+	defer context.AfterFunc(f.quit, cancel)()
+	if err := f.quit.Err(); err != nil {
+		return res, err
 	}
 	unlock, err := f.lock.LockSend(ctx)
 	if err != nil {

@@ -96,8 +96,12 @@ func (r *Repo) linkedTrees() []string {
 	es, _ := os.ReadDir(filepath.Join(r.common, "worktrees"))
 	var out []string
 	for _, e := range es {
-		p, err := readPointer(filepath.Join(r.common, "worktrees", e.Name(), "gitdir"))
-		if err == nil && filepath.IsAbs(p) && filepath.Base(p) == ".git" {
+		g := filepath.Join(r.common, "worktrees", e.Name())
+		p, err := readPointer(filepath.Join(g, "gitdir"))
+		if err == nil && !filepath.IsAbs(p) {
+			p = filepath.Join(g, p) // worktree.useRelativePaths (git 2.48)
+		}
+		if err == nil && filepath.Base(p) == ".git" {
 			out = append(out, filepath.Dir(p))
 		}
 	}
