@@ -383,7 +383,9 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepB
 // FixDirty reports whether the fix's worktree path has changes not committed. git runs
 // there only after the place and the settings (the worktree's own included) are checked
 // again: a setting that runs a command is review.ErrFixSettingsMoved, and git is not run.
-func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
+// An error does not have git's words (withoutWords): agents see it on the approval.
+func (r *Repo) FixDirty(ctx context.Context, path string) (dirty bool, err error) {
+	defer func() { err = withoutWords(err) }()
 	if err := r.fixPath(path); err != nil {
 		return false, err
 	}
@@ -424,9 +426,11 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
 // FixState checks the fix's commit (design-agent.md 5.2) from the common directory's
 // objects only: commit is where branch is, comes after head, has 1 to review.MaxFixCommits
 // commits over it and a diff within the limits, and each new object hashes to its id. It
-// gives the commits, the files and the marks.
-func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (review.FixInfo, error) {
-	info := review.FixInfo{Head: head, OID: commit}
+// gives the commits, the files and the marks. An error does not have git's words
+// (withoutWords): it is the answer to the agent, and the request keeps it.
+func (r *Repo) FixState(ctx context.Context, head, commit, branch string) (info review.FixInfo, err error) {
+	defer func() { err = withoutWords(err) }()
+	info = review.FixInfo{Head: head, OID: commit}
 	if !validOID(head) || !validOID(commit) || !validRef(branch) {
 		return info, fmt.Errorf("%w: the fix's commit", ErrInvalid)
 	}

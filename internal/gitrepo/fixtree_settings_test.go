@@ -172,6 +172,28 @@ func TestFixWorktreeSparsePatternsMustBeTheRepositorys(t *testing.T) {
 	}
 }
 
+// When git fails on a fix's commit, the error says which command and its exit code, and
+// has nothing of what git wrote.
+func TestFixStateErrorHasNoWordsOfGit(t *testing.T) {
+	t.Parallel()
+	const word = "made+up/word"
+	f := newFixRepo(t, nil)
+	f.add(t)
+	oid := f.commitIn(t, map[string]string{"a.txt": "b\n"}, "Fix it")
+	attrs := filepath.Join(filepath.Dir(f.work), "attributes")
+	writeFile(t, attrs, "x "+word+"\n")
+	gitIn(t, f.work, "config", "core.attributesFile", attrs)
+	gitIn(t, f.work, "config", "diff.x.xfuncname", "[")
+	writeFile(t, filepath.Join(f.work, ".git", "info", "attributes"), "* diff=x\n")
+	_, err := f.repo.FixState(context.Background(), f.head, oid, review.FixBranch(61))
+	if err == nil {
+		t.Fatal("git did not fail")
+	}
+	if strings.Contains(err.Error(), word) || !strings.HasPrefix(err.Error(), "git diff: ") {
+		t.Errorf("err = %v", err)
+	}
+}
+
 // The git directory made for a split index has the one shared index it is over, not the
 // others git keeps.
 func TestTreeCopiesTheSharedIndexInUse(t *testing.T) {
