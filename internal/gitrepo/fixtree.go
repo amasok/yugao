@@ -20,8 +20,9 @@ import (
 //
 //   - git runs in the worktree only to make it and to see whether it has changes not
 //     committed, each time after the settings that would run a command (filters, lfs, the
-//     hooks of the configuration; the same keys as the fast-forward's, global and system
-//     included) are read again: with one of them, git is not run.
+//     hooks of the configuration; global and system included) are read again: with one of
+//     them, git is not run. git runs with the settings that were checked, on a git
+//     directory of yugao's (shadow.go, ADR 0118).
 //   - No hook runs (core.hooksPath is an empty folder of yugao's) and ffFixed is given.
 //   - The fix's commits are checked from the common directory's objects only: that they
 //     come after the head asked on, how many and how large, the marks (⚠), and that each
@@ -32,37 +33,6 @@ import (
 
 const fixAddTimeout = 120 * time.Second
 
-// fixConfig are the settings read before git runs on a fix's worktree: ffConfig's and
-// core.fsmonitor.
-const fixConfig = `^(` + ffKeys + `|core\.fsmonitor)$`
-
-// fixStop is the first setting of out (git config --show-scope -z --get-regexp fixConfig)
-// that runs a command in a work tree, wherever it is set: a filter, lfs, a hook of the
-// configuration, or an fsmonitor that is a command. "" when none.
-func fixStop(out string) (string, error) {
-	f := strings.Split(out, "\x00")
-	if n := len(f); n > 0 && f[n-1] == "" {
-		f = f[:n-1]
-	}
-	if len(f)%2 != 0 {
-		return "", errors.New("cannot read the output of git config")
-	}
-	for i := 0; i < len(f); i += 2 {
-		key, value, _ := strings.Cut(f[i+1], "\n")
-		k := strings.ToLower(key)
-		switch {
-		case strings.HasPrefix(k, "filter."), strings.HasPrefix(k, "lfs."), strings.HasPrefix(k, "hook."):
-			return key, nil
-		case k == "core.fsmonitor":
-			if _, err := strconv.ParseBool(strings.TrimSpace(value)); err != nil && value != "" &&
-				!slicesHas([]string{"yes", "no", "on", "off"}, strings.ToLower(strings.TrimSpace(value))) {
-				return key, nil
-			}
-		}
-	}
-	return "", nil
-}
-
 func slicesHas(xs []string, s string) bool {
 	for _, x := range xs {
 		if x == s {
@@ -70,20 +40,6 @@ func slicesHas(xs []string, s string) bool {
 		}
 	}
 	return false
-}
-
-// fixSettings is the first setting read for git directory gitDir (the common directory, or
-// a worktree's, whose config.worktree is read too) that keeps git from running there.
-func (r *Repo) fixSettings(ctx context.Context, gitDir string) (string, error) {
-	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "-z", "--get-regexp", fixConfig)
-	var ge *Error
-	switch {
-	case errors.As(err, &ge) && ge.Exit == 1:
-		return "", nil
-	case err != nil:
-		return "", err
-	}
-	return fixStop(string(out))
 }
 
 // FixTop is the main work tree, under which the fixes' worktrees are made
@@ -187,9 +143,10 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	if err := r.fixPath(path); err != nil {
 		return false, err
 	}
-	if key, err := r.fixSettings(ctx, r.common); err != nil {
+	s, err := r.readSettings(ctx, r.common, "")
+	if err != nil {
 		return false, err
-	} else if key != "" {
+	} else if key := s.anyStop(); key != "" {
 		return false, review.ErrFixSettings(key)
 	}
 	if _, err := os.Lstat(path); err == nil {
@@ -222,13 +179,13 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	// git worktree add -b refuses a branch already there: made is true only when git made it.
 	// Absolute paths in the worktree's .git and git's record whatever the user's
 	// worktree.useRelativePaths (git 2.48), as checkFixPlace and the undo compare them.
-	add := []string{"-c", "worktree.useRelativePaths=false", "worktree", "add", "--quiet"}
-	args, made := append(slices.Clip(add), "-b", branch, "--", path, oid), true
+	add := []string{"-c", "worktree.useRelativePaths=false", "worktree", "add", "--quiet", "--no-checkout"}
+	args, made, at := append(slices.Clip(add), "-b", branch, "--", path, oid), true, oid
 	if cur, err := r.BranchOID(ctx, branch); err == nil {
 		if cur != oid && !again {
 			return false, review.ErrFixBranchMoved(branch)
 		}
-		args, made = append(slices.Clip(add), "--", path, branch), false
+		args, made, at = append(slices.Clip(add), "--", path, branch), false, cur
 	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
 		return false, err
@@ -236,14 +193,18 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 	if err := r.fixPath(path); err != nil {
 		return false, err
 	}
-	if _, err := f.git(ctx, fixAddTimeout, r.common, "", true, nil, args...); err != nil {
+	if err := f.addWorktree(ctx, args); err != nil {
 		return false, err
 	}
-	check := (*Repo).checkFixPlace
-	if r.checkAdded != nil {
-		check = r.checkAdded
+	err = f.checkoutFix(ctx, s, path, at)
+	if err == nil {
+		check := (*Repo).checkFixPlace
+		if r.checkAdded != nil {
+			check = r.checkAdded
+		}
+		_, err = check(r, path)
 	}
-	if _, err := check(r, path); err != nil {
+	if err != nil {
 		// Nothing is recorded for a place refused here: what was made now goes (#200),
 		// even when ctx is done by now.
 		uctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 2*ffLocalTimeout)
@@ -252,6 +213,61 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 		return false, err
 	}
 	return made, nil
+}
+
+// addWorktree runs git worktree add (args, with --no-checkout) on the git directory made
+// for the refs (refs), with the repository's record of its worktrees: git makes the branch,
+// the record and the worktree's .git, and no file of the commit.
+func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
+	common := f.r.common
+	dir, err := f.refs(ctx, common)
+	if err != nil {
+		return err
+	}
+	if dir != common {
+		trees := filepath.Join(common, "worktrees")
+		if err := os.Mkdir(trees, 0o777); err != nil && !errors.Is(err, os.ErrExist) {
+			return err
+		}
+		if !plainDir(trees) {
+			return errors.New("the repository's ./worktrees is not a plain folder of the user's")
+		}
+		if err := os.Symlink(trees, filepath.Join(dir, "worktrees")); err != nil {
+			return err
+		}
+		// git gives it to the new worktree.
+		sparse := filepath.Join("info", "sparse-checkout")
+		if err := copyIn(filepath.Join(common, sparse), filepath.Join(dir, sparse), maxInfoFile); err != nil {
+			return err
+		}
+	}
+	if _, err = f.git(ctx, fixAddTimeout, dir, "", true, nil, args...); err != nil || dir == common {
+		return err
+	}
+	// An older git (2.42) names the record through the git directory it ran on in the
+	// worktree's .git, which goes with it: the repository's own is put there.
+	path := args[len(args)-2]
+	name := filepath.Join("worktrees", filepath.Base(path))
+	if s, err := readPointer(filepath.Join(path, ".git")); err != nil || s != "gitdir: "+filepath.Join(dir, name) {
+		return nil // as it is to be, or not git's: checkFixPlace tells
+	}
+	return putLine(filepath.Join(common, name), filepath.Join(path, ".git"), "gitdir: "+filepath.Join(common, name))
+}
+
+// checkoutFix writes the files of commit oid in the worktree path, just made without any,
+// as git worktree add does (git reset --hard), with the settings s, which were checked.
+func (f *ffRun) checkoutFix(ctx context.Context, s *settings, path, oid string) error {
+	g, err := f.r.checkFixPlace(path)
+	if err != nil {
+		return err
+	}
+	dir, err := f.tree(s.forNewWorktree(g), oid)
+	if err != nil {
+		return err
+	}
+	f.useIndex(dir, filepath.Join(g, "index"))
+	_, err = f.git(ctx, fixAddTimeout, dir, path, true, nil, "reset", "--hard", "--quiet", "--no-recurse-submodules")
+	return err
 }
 
 // undoFixAdd throws away what AddFixWorktree made at path when the place is then
@@ -280,7 +296,7 @@ func (r *Repo) undoFixAdd(ctx context.Context, f *ffRun, path, branch, oid strin
 	if cur, err := r.BranchOID(ctx, branch); err != nil || cur != oid {
 		return
 	}
-	_, _ = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, oid)
+	_ = f.updateRef(ctx, r.common, "-d", "--", "refs/heads/"+branch, oid)
 }
 
 // RemoveFixWorktree throws away the fix's worktree path and, unless keepBranch, its
@@ -312,9 +328,9 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepB
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return err
 	}
-	if key, err := r.fixSettings(ctx, r.common); err != nil {
+	if s, err := r.readSettings(ctx, r.common, ""); err != nil {
 		return err
-	} else if key != "" {
+	} else if key := s.anyStop(); key != "" {
 		return review.ErrFixSettings(key)
 	}
 	if err := r.forgetFix(path); err != nil {
@@ -333,14 +349,12 @@ func (r *Repo) RemoveFixWorktree(ctx context.Context, path, branch string, keepB
 		return nil // gone already
 	}
 	if madeAt == "" {
-		_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch)
-		return err
+		return f.updateRef(ctx, r.common, "-d", "--", "refs/heads/"+branch)
 	}
 	if cur != madeAt {
 		return nil // moved since it was made: not yugao's alone any more, it stays
 	}
-	_, err = f.local(ctx, r.common, "update-ref", "-d", "--", "refs/heads/"+branch, madeAt)
-	return err
+	return f.updateRef(ctx, r.common, "-d", "--", "refs/heads/"+branch, madeAt)
 }
 
 // FixDirty reports whether the fix's worktree path has changes not committed. git runs
@@ -354,9 +368,10 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
 	if err != nil {
 		return false, err
 	}
-	if key, err := r.fixSettings(ctx, g); err != nil {
+	s, err := r.readSettings(ctx, g, path)
+	if err != nil {
 		return false, err
-	} else if key != "" {
+	} else if key := s.anyStop(); key != "" {
 		return false, review.ErrFixSettingsMoved(key)
 	}
 	f, done, err := r.newFFRun()
@@ -368,8 +383,15 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (bool, error) {
 	if again, err := r.checkFixPlace(path); err != nil || again != g {
 		return false, review.ErrFixPlaceTaken(path)
 	}
-	st, err := f.git(ctx, ffLocalTimeout, g, path, true, nil, "-c", "credential.helper=",
-		"status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=all")
+	head, err := f.local(ctx, g, "rev-parse", "--verify", "-q", "--end-of-options", "HEAD^{commit}")
+	if err != nil {
+		return false, err
+	}
+	dir, err := f.tree(s, strings.TrimSpace(head))
+	if err != nil {
+		return false, err
+	}
+	st, err := f.git(ctx, ffLocalTimeout, dir, path, true, nil, "status", "--porcelain=v2", "-z", "--untracked-files=normal", "--ignore-submodules=all")
 	if err != nil {
 		return false, err
 	}
