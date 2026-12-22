@@ -54,7 +54,7 @@ func TestTalkMarksAndHead(t *testing.T) {
 	if strings.Contains(folded, "!") {
 		t.Errorf("folded shows the user's turn: %q", folded)
 	}
-	if got := threadHead(l, th); !strings.Contains(got, tCardCount.N(l, 3, 3)) || strings.Contains(got, "!") {
+	if got := threadHead(l, th, 120); !strings.Contains(got, tCardCount.N(l, 3, 3)) || strings.Contains(got, "!") {
 		t.Errorf("head = %q", got)
 	}
 }

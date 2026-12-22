@@ -74,7 +74,7 @@ func TestHeadSaysFixed(t *testing.T) {
 	} {
 		th := saidThread("th_x", tc.state)
 		th.FixCommits = tc.fixes
-		for _, s := range []string{threadHead(i18n.Ja, th), cardFolded(i18n.Ja, th, 120)} {
+		for _, s := range []string{threadHead(i18n.Ja, th, 120), cardFolded(i18n.Ja, th, 120)} {
 			if got := strings.Contains(s, "● 未解決 ・ + 修正が入った"); got != tc.want {
 				t.Errorf("%s: %q", tc.name, s)
 			}
@@ -83,6 +83,50 @@ func TestHeadSaysFixed(t *testing.T) {
 			}
 		}
 	}
+}
+
+// Open in little room, its line goes first (it is right under it), then the words of the
+// fix, then the count: the state and the fix's mark stay (#260).
+func TestOpenHeadFits(t *testing.T) {
+	t.Parallel()
+	th := saidThread("th_x", string(review.TalkAwaitingAgent))
+	th.FixCommits = []readmodel.FixCommit{{OID: strings.Repeat("a", 40)}}
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		n := wordCount(th)
+		state, count := threadState(l, th), tCardCount.N(l, n, n)
+		whole := threadHead(l, th, 1000)
+		wantOrder(t, whole, short(th.ID), cardWhere(l, th), state, tCardFixed.In(l), count)
+		at := cellWidth(whole)
+		noLine := threadHead(l, th, at-1)
+		if strings.Contains(noLine, cardWhere(l, th)) || !strings.Contains(noLine, tCardFixed.In(l)) || !strings.HasSuffix(noLine, count) {
+			t.Errorf("a cell short: %q", noLine)
+		}
+		brief := threadHead(l, th, cellWidth(noLine)-1)
+		if strings.Contains(brief, tCardFixed.In(l)) || !strings.Contains(brief, state+tSep.In(l)+"+"+tSep.In(l)+count) {
+			t.Errorf("no room for the fix's words: %q", brief)
+		}
+		if s := threadHead(l, th, cellWidth(brief)-1); !strings.HasSuffix(s, state+tSep.In(l)+"+") {
+			t.Errorf("no room for the count: %q", s)
+		}
+	}
+}
+
+// At a width of 100, with the file tree beside it, a thread awaiting the agent with a fix
+// linked keeps its state, its fix and its count on the screen.
+func TestOpenHeadOnNarrowDiff(t *testing.T) {
+	t.Parallel()
+	th := saidThread("th_talk0000001", string(review.TalkAwaitingAgent))
+	th.FixCommits = []readmodel.FixCommit{{OID: strings.Repeat("a", 40)}}
+	m, _ := talkModel(th)
+	m.width, m.height = 100, 60
+	n := wordCount(th)
+	for _, l := range strings.Split(screenOf(m), "\n") {
+		if strings.Contains(l, gl().Unfold+" "+short(th.ID)) {
+			wantOrder(t, l, threadState(m.lang, th), "+", tCardCount.N(m.lang, n, n))
+			return
+		}
+	}
+	t.Fatalf("no heading:\n%s", screenOf(m))
 }
 
 // Folded in little room, the words of the first comment give way to the state and the fix.
@@ -207,6 +251,13 @@ func TestReplyingLine(t *testing.T) {
 		t.Error("the word it took: no line")
 	}
 	m.conv.msgs = nil
+	// A wait that ended with nothing given to the agent: it writes no answer (#260).
+	idle := by("agent:mcp:claude-code")
+	idle.Watchers[1].Idle = true
+	watchAt(m, idle)
+	if s := m.replyingLine(th, 80); s != "" {
+		t.Errorf("an agent given nothing: %q", s)
+	}
 	// A name with an escape and a line break is cleaned to one line.
 	watchAt(m, by("agent:mcp:x\x1b[2J\ny"))
 	if s := m.replyingLine(th, 80); strings.Contains(s, "\x1b[2J") || strings.Contains(s, "\n") {

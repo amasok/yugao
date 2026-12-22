@@ -598,7 +598,7 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 	shape := threadShape(th)
 	head := gl().Folded + " " + cardFolded(m.lang, th, cardW-2)
 	if open {
-		head = gl().Unfold + " " + threadHead(m.lang, th)
+		head = gl().Unfold + " " + threadHead(m.lang, th, cardW-2)
 	}
 	rows := []row{{kind: rowThread, thread: th.ID, head: true, shape: shape, indent: col, text: head}}
 	if !open {
