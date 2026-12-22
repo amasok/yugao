@@ -477,8 +477,14 @@ func reflow(lines []string, w int) []string {
 		for i, p := range strings.Split(wrapped, "\n") {
 			if i > 0 {
 				p = "   " + strings.TrimLeft(p, " ")
-				for _, q := range strings.Split(hardwrapCells(p, w, true), "\n") {
-					out = append(out, q)
+				// Put in, it may be too long again: folded between words where it can be.
+				for j, q := range strings.Split(wrapCells(p, w), "\n") {
+					if j > 0 {
+						q = "   " + strings.TrimLeft(q, " ")
+					}
+					if strings.TrimSpace(ansi.Strip(q)) != "" {
+						out = append(out, strings.Split(hardwrapCells(q, w, true), "\n")...)
+					}
 				}
 				continue
 			}

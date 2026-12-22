@@ -926,11 +926,11 @@ func (m *Model) overviewOutbox(w int) []string {
 		case "discarded":
 			mark = tOutboxDropped.In(l)
 		}
-		part := name + mark
-		if sep := tSep.In(l); o.Kind == "submit_review" && strings.Contains(part, sep) {
-			part = keepWords(part, sep)
+		if sep := tSep.In(l); o.Kind == "submit_review" && strings.Contains(name, sep) {
+			// The mark's sign stays with the counts; the words of a long mark may fold.
+			name, mark = keepWords(name, sep), strings.Replace(mark, " ", nbsp, 2)
 		}
-		parts = append(parts, part)
+		parts = append(parts, name+mark)
 		// What the progress line says already, or a note said once, is not said again.
 		if msg := o.Message.String(); msg != "" && o.State != "done" && msg != said && !slices.Contains(notes, msg) {
 			notes = append(notes, msg)
