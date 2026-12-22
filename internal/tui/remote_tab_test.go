@@ -88,8 +88,9 @@ func TestRemoteTabRefused(t *testing.T) {
 	}{
 		{remoteMsg{target: remoteChange, tab: "spec"}, remoteBadTab},
 		{remoteMsg{target: remoteChange, tab: "Agent"}, remoteBadTab},
-		{remoteMsg{target: remoteChange, tab: "agent", approval: true}, remoteBadTarget},
-		{remoteMsg{approvals: true, tab: "agent"}, remoteBadTarget},
+		// (the socket's server's word for them: tuiopen.RefBadRequest)
+		{remoteMsg{target: remoteChange, tab: "agent", approval: true}, "bad request"},
+		{remoteMsg{approvals: true, tab: "agent"}, "bad request"},
 	} {
 		reply := make(chan remoteReply, 1)
 		m := tc.msg
