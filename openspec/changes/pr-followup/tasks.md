@@ -54,13 +54,13 @@ review-layout の段 3・6 を取り込んだ後に始める。
 
 ## 5. GitHub のブランチ・base の早送り・Web (#258、design-merge.md 3.6・4 章)
 
-- [ ] 5.1 `internal/github`: ブランチの oid とそれを base にする開いた PR の読み、ref の削除 (条件付きの更新が使えるかを確かめる)、`deleteBranchOnMerge` の読み。`internal/ghsync`: `Remote` の実装
-- [ ] 5.2 `internal/app/sender.go` の `opHandlers` に (`merge_pr`, `delete_branch`)。`internal/app/merge.go`: 確認の画面の行と payload
-- [ ] 5.3 `internal/gitrepo`: base の早送り (今の `F` の取ってき方と早送りを使う)。`internal/app/cleanup.go` の `base`
-- [ ] 5.4 `internal/webui`: merge の承認の画面の片付けの段 (`picks.go` の選び、`rev` に結ぶ)。Web のプロセスで片付けを行う (wire がポートを渡す。`webui` は `workspace`・`store` を import しない)
-- [ ] 5.5 `internal/tui/merge*.go`: GitHub のブランチと base の行
-- [ ] 5.6 文書: `docs/tui.md`・`docs/github.md`・`docs/web.md` と英語版
-- [ ] 5.7 テスト: design-merge.md 8 章の段 5
+- [x] 5.1 `internal/github`: ブランチの oid とそれを base にする開いた PR の読み、ref の削除 (条件付きの更新が使えるかを確かめる)、`deleteBranchOnMerge` の読み。`internal/ghsync`: `Remote` の実装
+- [x] 5.2 `internal/app/sender.go` の `opHandlers` に (`merge_pr`, `delete_branch`)。`internal/app/merge.go`: 確認の画面の行と payload
+- [x] 5.3 `internal/gitrepo`: base の早送り (今の `F` の取ってき方と早送りを使う)。`internal/app/cleanup.go` の `base`
+- [x] 5.4 `internal/webui`: merge の承認の画面の片付けの段 (`picks.go` の選び、`rev` に結ぶ)。Web のプロセスで片付けを行う (wire がポートを渡す。`webui` は `workspace`・`store` を import しない)
+- [x] 5.5 `internal/tui/merge*.go`: GitHub のブランチと base の行
+- [x] 5.6 文書: `docs/tui.md`・`docs/github.md`・`docs/web.md` と英語版
+- [x] 5.7 テスト: design-merge.md 8 章の段 5
 
 ## 6. merge のあと (#258、design-merge.md 5・6 章)
 

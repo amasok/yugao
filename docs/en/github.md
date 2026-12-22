@@ -2,7 +2,7 @@
 
 [日本語](../github.md)
 
-yugao writes to GitHub only what the user approves on a confirmation screen in the TUI: **pushing the branch**, **creating the PR**, **replies and comments on the PR**, **resolving threads**, **re-requesting reviews**, and **merging**. Local threads and comments from before the PR stay only on your machine and are not put on the PR.
+yugao writes to GitHub only what the user approves on a confirmation screen in the TUI: **pushing the branch**, **creating the PR**, **replies and comments on the PR**, **resolving threads**, **re-requesting reviews**, **merging**, and **deleting a merged PR's branch**. Local threads and comments from before the PR stay only on your machine and are not put on the PR.
 
 Reading from GitHub (**pulling in**) is done by the TUI and by the agent's `sync_reviews` (MCP). It only reads and writes nothing to GitHub.
 
@@ -14,7 +14,7 @@ What to look at when something is held or failed is also in [Troubleshooting](tr
 - The token is sent only to `https://api.github.com/graphql`. Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
 - Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git.
 - The token is borrowed by the host's TUI and by the host's MCP server (`yugao mcp`) when pulling in with `sync_reviews`. The MCP server uses it only for read queries, and never shows the token in tool output or errors. The CLI does not borrow the token. The token never enters an sbx sandbox.
-- Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews and merging. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
+- Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews, merging and deleting a branch. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
 
 ## Pulling in (reading GitHub)
 
@@ -132,7 +132,11 @@ A merge approved with `M` in the TUI is sent with `mergePullRequest` ([tui.md](t
   - Closed: `failed`.
 - Next it checks that the local head, the PR link signature and the GitHub account are the same as at approval, and sends with the approved head as `expectedHeadOid`. GitHub does not merge if the head differs, so an unapproved head is never merged.
 - If the response is cut off, it reads again the next time it sends: if merged, it counts as done; if open with the same head, it sends again. If refused because of protection rules, conflicts, CI or permissions, it becomes `failed` with GitHub's text.
-- Once merged, the change is closed. The branch on GitHub is not deleted (left to GitHub's settings). The worktree and branch on this computer are removed by the TUI, as chosen on the confirmation screen, once the merge is confirmed on GitHub ([Cleanup after the merge](tui.md#cleanup-after-the-merge)). The choice is part of the approval's fingerprint: a rewritten store cannot remove what was not approved.
+- Once merged, the change is closed. If deleting GitHub's branch was chosen on the confirmation screen, it is deleted with `updateRefs` after the merge is done.
+  - Right before, the PR and the branch are read again, and the deletion is sent only when the PR is merged and the branch is still at the approved head. The update carries that head too (`beforeOid`), so GitHub refuses it if something is pushed in between.
+  - The default branch, the base branch, a branch with a protection rule or a ruleset that forbids deletion, a branch another open PR has as its base or head, and a fork's branch are not deleted. Anything that cannot be read keeps the branch. A branch kept still counts as done.
+  - If GitHub refuses, it is `failed`. The merge stays done: `r` on the overview sends only the deletion again, and `x` discards it.
+- The worktree and branch on this computer, and the base's fast-forward, are done by the TUI or `yugao web` that approved, as chosen on the confirmation screen, once the merge is confirmed on GitHub ([Cleanup after the merge](tui.md#cleanup-after-the-merge)). The choice is part of the approval's fingerprint: a rewritten store cannot remove what was not approved.
 
 ## States
 

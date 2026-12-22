@@ -18,11 +18,11 @@ design.md の続き。今の merge の確認の画面 (`M`) は docs/tui.md の�
  レビュー   承認済み (✓ github:octocat)    CI ✓ 成功    merge できる (CLEAN)
  方法       ( ) merge commit   (●) squash   ( ) rebase        1・2・3 で選ぶ
  ─ merge したあとの片付け ─ space 入れる/外す ───────────────────────────
-▌[✓] GitHub のブランチを消す   feat/due-date (リポジトリの設定: 自動では消さない)
- [✓] main を早送りする         ~/src/tasknote (main を開いている所、きれい)
- [✓] worktree を消す           ~/src/tasknote/.worktrees/feat-due-date
+▌[✓] worktree を消す           ~/src/tasknote/.worktrees/feat-due-date
        きれい ・ 未 push のコミットなし ・ 作業中の頼みごとなし
  [✓] ローカルのブランチを消す  feat/due-date (merge した head のときだけ)
+ [✓] GitHub のブランチを消す   feat/due-date (リポジトリの設定: 自動では消さない)
+ [✓] main を早送りする         ~/src/tasknote (main を開いている所、きれい)
  [ ] @f の worktree を消す     ─ ありません
  ─ 注意 ─────────────────────────────────────────────────────
    エディターやほかの端末がこの worktree を開いているかは確かめられません
@@ -31,7 +31,7 @@ design.md の続き。今の merge の確認の画面 (`M`) は docs/tui.md の�
  y承認して merge   1-3方法   space片付けを入れる/外す   escやめる
 ```
 
-- 行の順は、行う順 (3.7)。初めの選びは設定 `[merge] cleanup` (既定は全部、Q7) で、下の確かめで消せないものは灰色の `[-]` で選べず、わけを 1 行出す (例: `[-] worktree を消す … まだコミットしていない変更が 1 ファイル (notes.md)`)。
+- 行の順は、デザインカンプに合わせて worktree → ローカルのブランチ → GitHub のブランチ → base の早送り → `@f` の worktree (Web も同じ)。行う順は 3.7 のまま。初めの選びは設定 `[merge] cleanup` (既定は全部、Q7) で、下の確かめで消せないものは灰色の `[-]` で選べず、わけを 1 行出す (例: `[-] worktree を消す … まだコミットしていない変更が 1 ファイル (notes.md)`)。
 - 無視されたファイル (`.gitignore` に合うファイル) がある worktree は初めに外し、`⚠ 無視されたファイル 3 個も消えます (.env ほか)` と出す。`space` で入れたときだけ消す (Q9)。
 - 片付けの選びは画面の中だけで、承認したときに payload に入る (D6)。
 - 選べる行が 1 つも無いときは段を「片付けるものはありません」の 1 行にする。

@@ -796,13 +796,15 @@ When an agent is given the number of your own PR opened outside yugao with `star
  [✓] remove the worktree       ~/src/hello/.worktrees/feat-anchor-map
        clean · no commit not pushed · no request being worked on
  [✓] delete the local branch   feat/anchor-map (only at the head merged)
+ [✓] delete GitHub's branch    feat/anchor-map (the repository's setting: not deleted by itself)
+ [✓] fast-forward main         ~/src/hello (where main is open, clean)
+       from https://github.com/octo/hello.git · up to the merge's commit · no hooks run
  [ ] remove @f's worktree      ─ none
  ─ note ──────────────────────────────────
    whether an editor or another terminal has this worktree open cannot be told
    a shell in it stays in a folder that is gone
    the cleanup runs once GitHub confirms the merge; if it fails, the merge is not undone
    4 local conversations can still be read after the change is closed (1 not resolved)
-   GitHub's branch is not deleted after the merge (GitHub's setting decides)
 ```
 
 - Only methods the repository allows can be chosen. The default is squash (if it is not allowed, the first allowed one). The commit message is GitHub's default.
@@ -810,23 +812,26 @@ When an agent is given the number of your own PR opened outside yugao with `star
 
 ### Cleanup after the merge
 
-The merged change's worktree, its local branch and `@f`'s worktree are removed, as chosen on the confirmation screen. The branch on GitHub is not touched.
+The merged change's worktree, its local branch, its branch on GitHub and `@f`'s worktree are removed, and the local base branch is fast-forwarded to the merge's commit, as chosen on the confirmation screen.
 
 - Pick a row with `↑` and `↓` (`j`, `k`), and put it in or take it out with `space`. A `[-]` row cannot be chosen; why is under it. The branch stays when its worktree does.
 - Only worktrees right under the folders the registration keeps them in can be removed (`p` in the repositories, or `[planned] worktrees` for the normal form with none set). The main work tree, another repository's worktree and symbolic links never are.
 - A worktree is kept when any of these holds: a change not committed or a file not tracked, a commit that is not in the merged head, `git worktree lock`, a request being worked on, a watch narrowed to this change, another yugao TUI that has it open, the repository's git settings that run a command, or a folder that cannot be read or written.
+- GitHub's branch is deleted once GitHub confirms the merge, and only while it is at the merged head: it is read again right before. It is kept when something was pushed to it, when it is the default branch, when a protection rule (a ruleset too) is of it, when another open PR uses it, when it is a fork's, and when any of this cannot be told. When the repository's setting has GitHub delete it by itself, the row cannot be chosen. More in [github.md](github.md#merge).
+- If deleting GitHub's branch fails, the merge stays done: on the change's overview, `r` sends the deletion again and `x` discards it. The rest of the cleanup goes on.
+- The base is fast-forwarded the way `F` does, up to the merge's commit. It is not moved when the work tree it is open in is not clean, when it has commits only here, or when the local branch or git's way to GitHub is not as approved. The rest of the cleanup goes on without it.
 - When there are ignored files (such as `.env`), their number and names are shown and the row is not chosen at first; they go only when you put it in. If their number or names changed after the approval, the worktree is kept (changes in their contents are not seen).
 - Removal comes after the merge is confirmed on GitHub. Everything is checked again right before, and `--force` is never used. The branch is deleted only while it is at the commit that was checked. Only an **ignored file** made in the very short time between the check and the removal goes too, as git does not refuse it.
 - If the TUI is open in the worktree to remove, it first moves to the main work tree (the dashboard for a bare repository), after whatever you are typing or confirming. If it cannot move, the worktree is kept.
-- The result is one line (for example `#12 cleaned up: worktree ✓ … → local branch ✓ …`). What was kept has ⚠ and why. A cleanup that fails does not undo the merge.
+- The result is one line (for example `#12 cleaned up: GitHub's branch ✓ → main fast-forwarded ✓ → worktree ✓ → local branch ✓`, in the order they are done). What was kept has ⚠ and why. A cleanup that fails does not undo the merge.
 - If you close the TUI while a worktree is being removed, it ends after that worktree is gone. The rest is done, within 10 minutes of the merge, by a TUI that has the repository open or opens it next (looking again every minute). After that nothing is removed by itself; run `git worktree remove` yourself.
-- The browser's confirmation screen (`yugao web`) and the approval of a group have no cleanup. Agents (MCP, CLI) can neither ask for one nor do one.
+- The browser's confirmation screen (`yugao web`) offers the same choices ([web.md](web.md)). The TUI's approval of a group has no cleanup. Agents (MCP, CLI) can neither ask for one nor do one.
 
 What is chosen at first can be set.
 
 ```toml
 [merge]
-cleanup = ["worktree", "branch"]   # from "worktree", "branch" and "fix"; [] chooses nothing; all when not written
+cleanup = ["worktree", "branch"]   # from "worktree", "branch", "gh_branch", "base" and "fix"; [] chooses nothing; all when not written
 ```
 
 ## Rewriting the title and body (`E`)
