@@ -72,7 +72,7 @@ func TestDiffColorsDoNotLeak(t *testing.T) {
 	t.Parallel()
 	long := strings.Repeat("Q", 300)
 	for name, body := range map[string]string{
-		"plain":      "ppp\n\n```diff\n+QQ\nkk\n-ZZ\nkk\n```\n\nppp",
+		"plain":      "ppp\n\n```diff\n+QQ\nk-k\n-ZZ\n k+k\n```\n\nppp",
 		"crlf":       "ppp\r\n\r\n```diff\r\n+QQ\r\nkk\r\n-ZZ\r\nkk\r\n```\r\n\r\nppp",
 		"unclosed":   "```diff\n+QQ\nkk\n-ZZ",
 		"unclosed+":  "```diff\nkk\n+QQ",
