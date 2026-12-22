@@ -43,6 +43,11 @@ type autoOn struct {
 	err   error
 }
 
+// keepHold reports whether a sync leaves the threads the user holds back held though a new
+// comment came: with auto they would be asked about, and shown to an agent, with no word of
+// the user's. So too when the setting could not be read.
+func (a autoOn) keepHold() bool { return a.on || a.err != nil }
+
 // autoSince reads the setting for a sync of change c (off for another person's).
 func (s *Sync) autoSince(c review.Change) autoOn {
 	if s.auto == nil || c.IsTheirs() {
@@ -75,9 +80,9 @@ type autoPlan struct {
 // last word is a new one of the repository's people (review.AutoAsk), and the thread is in
 // no open request. New is by this computer's clock only: copied here after the setting was
 // turned on, and after the last request with the thread was made, whoever made it and
-// however it ended; and the agent was not shown it yet. They are asked in a new request of replies when none is open, added to
-// yugao's own that no agent took yet, and else left for a later sync, as are those past
-// the bounds.
+// however it ended; and the agent was not shown it yet. They are asked in a new request of
+// replies when none is open, added to yugao's own that no agent took yet, and else left for
+// a later sync, as are those past the bounds.
 func planAutoRequest(st autoState) autoPlan {
 	c := st.change
 	if !st.open || c.IsTheirs() || c.PRNumber <= 0 || c.State != review.StatePublished {
@@ -215,7 +220,14 @@ func readAutoState(tx ReadTx, id review.ChangeID, since time.Time) (autoState, e
 // agent; and the event. errAutoSkip when there is nothing to ask, or it may not be now.
 func writeAutoRequest(tx Tx, st autoState, reqID, msgID string, now time.Time) error {
 	plan := planAutoRequest(st)
-	if len(plan.Threads) == 0 || checkLocal(tx, st.change) != nil {
+	if len(plan.Threads) == 0 {
+		return errAutoSkip
+	}
+	pr, err := prStateOf(tx, st.change)
+	if err != nil {
+		return err
+	}
+	if st.change.CheckLocal(pr) != nil {
 		return errAutoSkip
 	}
 	for _, th := range st.threads {

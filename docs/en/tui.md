@@ -679,7 +679,7 @@ When an agent is given the number of your own PR opened outside yugao with `star
 - Comments on the whole PR and review bodies are gathered into one "conversation" (`conversation`) thread. Line comments are answered with a reply to their thread; the conversation is answered with a comment on the PR.
 - The right of a thread also shows its plan (`◆ plan` waiting to be accepted, `✓ plan` accepted) and `… agent working` (it is in a request the agent took) or `… awaiting the agent` (your question is not answered yet). When there is no room, the plan shows its mark (`◆`, `✓`) only, and then the agent's words `…` only. `new` stays however narrow the row is.
 - "New" (`new`) marks threads with comments from others you have not opened yet (newly arrived or edited). It disappears when you open the response screen (so does `●` on the comments' tab).
-- Threads from bots, outside people, and approvals with no body start as "don't hand over". `n` cycles auto → don't hand over → hand over. A thread set to "don't hand over" goes back to auto when a new comment from others arrives.
+- Threads from bots, outside people, and approvals with no body start as "don't hand over". `n` cycles auto → don't hand over → hand over. A thread set to "don't hand over" goes back to auto when a new comment from others arrives (not with the setting `[agent] auto_request = "reply"`: it would then be handed over with nobody checking).
 - Handing over with `s` shows one line at the top of the screen to paste to the agent (`c` copies it). Paste it to an agent in a new session ([agents.md](agents.md#after-opening-a-pr-responding-to-reviews)).
 
 ### Response screen

@@ -458,6 +458,103 @@ func TestAddRequestThreadsOnlyQueuedAuto(t *testing.T) {
 	}
 }
 
+// A thread the user holds back stays held when a new comment comes while the setting is on
+// or is not known, however often it is synced: nothing of it is asked nor shown. Off, it goes
+// back to auto as before, which hands nothing over.
+func TestAutoRequestKeepsHeldThreads(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newAutoFix(t)
+	f.auto.on = false
+	f.syncAuto(t)
+	hold := func() string {
+		t.Helper()
+		var h string
+		if err := f.db(t).QueryRow(`SELECT hold FROM threads WHERE id = ?`, f.line(t).ID).Scan(&h); err != nil {
+			t.Fatal(err)
+		}
+		return h
+	}
+	f.sqlExec(t, `UPDATE threads SET hold = 'hold' WHERE origin = 'github'`)
+	f.auto.on = true
+	for i, node := range []string{"PRRC_2", "PRRC_3"} {
+		f.says(node, "rev", true, 5+i)
+		f.syncAuto(t)
+		f.syncAuto(t)
+	}
+	f.auto.on, f.auto.err = false, errors.New("not read")
+	f.says("PRRC_4", "rev", true, 8)
+	f.syncAuto(t)
+	if h := hold(); h != "hold" || len(f.requests(t)) != 0 {
+		t.Errorf("hold = %q, requests %+v", h, f.requests(t))
+	}
+	if ths, err := f.query.Threads(ctx, pubMCP, f.change, ThreadFilter{State: "all"}); err != nil || len(ths) != 0 {
+		t.Errorf("shown: %+v, %v", ths, err)
+	}
+	f.auto.err = nil
+	f.says("PRRC_5", "rev", true, 9)
+	f.syncAuto(t)
+	if h := hold(); h != "auto" || len(f.requests(t)) != 0 {
+		t.Errorf("off: hold = %q, requests %+v", h, f.requests(t))
+	}
+}
+
+// yugao's own request that an agent released is as new again when threads are added: an
+// agent that waits for any request gets it.
+func TestAutoRequestAddedToReleased(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newAutoFix(t)
+	f.syncAuto(t)
+	id := f.requests(t)[0].ID
+	if _, err := f.review.Take(ctx, pubMCP, id); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Finish(ctx, pubMCP, FinishInput{Request: id, Result: "release", Note: "not mine"}); err != nil {
+		t.Fatal(err)
+	}
+	wait := func() readmodel.RequestWait {
+		t.Helper()
+		w, err := f.query.WaitRequests(ctx, pubMCP, RequestFilter{}, time.Second)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return w
+	}
+	if w := wait(); len(w.Requests) != 0 {
+		t.Fatalf("released: %+v", w)
+	}
+	head := f.git.oid("feat/x")
+	f.edit(1, func(r *review.PRRead) {
+		r.Threads = append(slices.Clone(r.Threads), ghLine("PRRT_b", 1, head, ghComment("PRRC_b", "and this?")))
+	})
+	f.syncAuto(t)
+	w := wait()
+	if len(w.Requests) != 1 || w.Requests[0].ID != id || len(w.Requests[0].Threads) != 2 || w.Requests[0].ReleasedBy != "" || w.Requests[0].ResultNote != "" {
+		t.Errorf("with a thread added: %+v", w)
+	}
+}
+
+// The user's own @r is refused while yugao's is open, in words that say whose it is, and
+// may be asked once it is canceled.
+func TestUserAsksOverAutoRequest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newAutoFix(t)
+	f.syncAuto(t)
+	r := f.requests(t)[0]
+	in := RequestInput{Change: f.change, Kind: "reply", Threads: r.Threads, Note: "short"}
+	if _, err := f.review.Request(ctx, pubUser, in); !errors.Is(err, review.ErrRequestAutoOpen) {
+		t.Errorf("over yugao's: %v", err)
+	}
+	if _, err := f.review.Cancel(ctx, pubUser, r.ID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.review.Request(ctx, pubUser, in); err != nil {
+		t.Errorf("after it was canceled: %v", err)
+	}
+}
+
 // A bot's and an outsider's comments of a thread are not shown to the agent by yugao, even
 // on a thread the user gave it.
 func TestAutoRequestShowsInsidersOnly(t *testing.T) {

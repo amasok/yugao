@@ -126,7 +126,9 @@ func requester(a actor.Actor, kind review.RequestKind) bool {
 
 // AddRequestThreads makes threads those of request id, one yugao asked by itself
 // (actor.UserAuto) that no agent took yet: false when it is not so (taken meanwhile,
-// canceled, or the user's own). threads are all of the request's, those it has included.
+// canceled, or the user's own). threads are all of the request's, those it has included. One
+// an agent released is as new again (who released it and why go): the agents that wait for
+// any request are told of it, as they are not of one released.
 func (t *Tx) AddRequestThreads(id string, threads []review.ThreadID, now time.Time) (bool, error) {
 	if len(threads) == 0 || len(threads) > review.MaxRequestThreads {
 		return false, review.ErrRequestThreads
@@ -135,7 +137,7 @@ func (t *Tx) AddRequestThreads(id string, threads []review.ThreadID, now time.Ti
 	if err != nil {
 		return false, err
 	}
-	return t.moveRequest(`UPDATE agent_requests SET threads = ?, updated_at = ?
+	return t.moveRequest(`UPDATE agent_requests SET threads = ?, updated_at = ?, taken_by = NULL, result_note = NULL
   WHERE id = ? AND state = 'queued' AND kind = 'reply' AND created_by = ?`, string(b), fmtTime(now), id, string(actor.UserAuto))
 }
 

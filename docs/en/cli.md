@@ -465,7 +465,7 @@ The kinds of events (`kind`):
 | `approval_sent` | All the operations of one approval were sent | `approval`, `count` (the operations sent) |
 | `approval_rejected` | You discarded what waited for approval | `approval` |
 | `approval_failed` | Sending failed or was held | `approval`, `reason` (`failed`, `held`) |
-| `agent_request` | You asked the agents something | `request` (`req_…`), `request_kind` (`reply`, `fix`, `review`), `count` (the threads it is about) |
+| `agent_request` | You asked the agents something. Also when yugao asked by the setting `[agent] auto_request`, and when it added threads to that request before an agent took it (one more line with the same `request`) | `request` (`req_…`), `request_kind` (`reply`, `fix`, `review`), `count` (the threads it is about) |
 | `user_message` | You wrote in the conversation (the agent tab, a line of the diff, a thread; the first message of a new thread of talk too). An `@` request is `agent_request` only, never this | `message` (the message's id, `msg_…`) |
 | `plan_accepted` | You accepted a thread's plan, as it is or edited. Accepting a reply proposal and discarding a proposal print nothing | `message` (the id of the record of accepting, `msg_…`) |
 | `gap` | Events were lost (the store was made again, old ones deleted, or restored from a copy) | `repo`. Read status again |

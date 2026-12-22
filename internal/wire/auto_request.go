@@ -1,6 +1,7 @@
 package wire
 
 import (
+	"errors"
 	"path/filepath"
 	"time"
 
@@ -27,18 +28,30 @@ func (a autoRequests) Since(now time.Time) (time.Time, bool, error) {
 	cfg, err := config.Load(a.o.env)
 	if err != nil {
 		// Not known: nothing is asked, and since when it is on is kept (a file half written is
-		// not the user turning it off).
-		return time.Time{}, false, nil
+		// not the user turning it off). The error says it is not known, not off.
+		return time.Time{}, false, err
 	}
+	on := cfg.Agent.AutoRequestMode() == settings.AutoRequestReply
 	state, err := stateDirOf(a.o)
 	if err != nil {
+		if !on {
+			return time.Time{}, false, nil
+		}
 		return time.Time{}, false, err
 	}
 	g := approvalkey.NewOthersGate(filepath.Join(state, approvalkey.AutoRequestFile), a.in)
-	if cfg.Agent.AutoRequestMode() != settings.AutoRequestReply {
-		return time.Time{}, false, approvalkey.ClearAutoRequest(g)
+	if !on {
+		// Off is off, whatever the file is: a time that could not be forgotten is no failure to
+		// ask.
+		_ = approvalkey.ClearAutoRequest(g)
+		return time.Time{}, false, nil
 	}
 	since, err := approvalkey.AutoRequestSince(g, now)
+	if errors.Is(err, approvalkey.ErrOthersReadBroken) {
+		// The broken file was emptied: from now, before this sync reads GitHub, so that what it
+		// brings is asked about.
+		since, err = approvalkey.AutoRequestSince(g, now)
+	}
 	return since, err == nil, err
 }
 

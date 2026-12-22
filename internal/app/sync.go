@@ -191,6 +191,8 @@ type syncRun struct {
 	// fetched is the head and base the TUI's F has just fetched with the user's
 	// confirmation (#138): the follow does not fetch them again.
 	fetched *fetchedPR
+	// keepHold is autoOn.keepHold of this sync.
+	keepHold bool
 }
 
 // repoOK reports whether m is the repository expect names ("" expects none).
@@ -366,6 +368,7 @@ func (s *Sync) syncRead(ctx context.Context, by actor.Actor, id review.ChangeID,
 	// Since when yugao asks an agent by itself is read before GitHub is: the comments this
 	// very sync brings are after it, also when the setting is seen for the first time.
 	auto := s.autoSince(c)
+	run.keepHold = auto.keepHold()
 	began := s.now()
 	read, rate, err := s.reader.ReadPR(ctx, link)
 	read.LocalStart = began
@@ -550,7 +553,7 @@ func (s *Sync) write(ctx context.Context, by actor.Actor, c review.Change, link 
 		var res readmodel.SyncResult
 		err = s.store.Update(ctx, func(tx Tx) error {
 			var err error
-			res, err = s.apply(tx, c, link, read, pos, touch, run.expect)
+			res, err = s.apply(tx, c, link, read, pos, touch, run)
 			return err
 		})
 		if errors.Is(err, errStaleHead) {
@@ -580,10 +583,10 @@ func (s *Sync) WithBeforeApplyForTests(f func()) *Sync {
 	return s
 }
 
-// apply is the transaction of a sync (design.md 2.4 の 3-12). expect is the repository
-// the change must be of ("" for any).
+// apply is the transaction of a sync (design.md 2.4 の 3-12), of the run run: the repository
+// the change must be of (expect), and whether held threads stay so (keepHold).
 func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PRRead, pos map[string]placed,
-	touch map[string]touchResult, expect string) (readmodel.SyncResult, error) {
+	touch map[string]touchResult, run syncRun) (readmodel.SyncResult, error) {
 	res := readmodel.SyncResult{Fresh: true, Complete: read.Complete, Dropped: read.Dropped}
 	now := s.now()
 	c, err := tx.Change(c0.ID)
@@ -594,7 +597,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	if err := syncGuard(c0, c, m, link, expect); err != nil {
+	if err := syncGuard(c0, c, m, link, run.expect); err != nil {
 		return res, err
 	}
 	if old, ok, err := tx.PRSnapshot(c.ID); err != nil {
@@ -607,7 +610,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	st.touch = touch
+	st.touch, st.keepHold = touch, run.keepHold
 	plan, err := planSync(st, read, pos, now, s.newID)
 	if err != nil {
 		return plan.res, err

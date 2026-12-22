@@ -465,7 +465,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `approval_sent` | 1 つの承認の操作が全部送れた | `approval`・`count` (送った操作の数) |
 | `approval_rejected` | 人が承認待ちを捨てた | `approval` |
 | `approval_failed` | 送れなかった・保留になった | `approval`・`reason` (`failed`・`held`) |
-| `agent_request` | 人が agent に頼んだ | `request` (`req_…`)・`request_kind` (`reply`・`fix`・`review`)・`count` (対象のスレッドの数) |
+| `agent_request` | 人が agent に頼んだ。設定 `[agent] auto_request` で yugao が頼んだときと、そのまだ受け取られていない頼みごとにスレッドを足したとき (同じ `request` でもう 1 行) も | `request` (`req_…`)・`request_kind` (`reply`・`fix`・`review`)・`count` (対象のスレッドの数) |
 | `user_message` | 人が会話に書いた (agent のタブ・差分の行・スレッド。新しい会話のスレッドの初めの発言も)。`@` の頼みごとは `agent_request` だけで、これは出ない | `message` (発言の id `msg_…`) |
 | `plan_accepted` | 人がスレッドの対応案を受け入れた (直して受け入れたときも)。返信案の受け入れと、案を捨てたことは出ない | `message` (受け入れの記録の id `msg_…`) |
 | `gap` | 出来事が消えた (store を作り直した・古いものを消した・写しから戻した) | `repo`。`status` を読み直してください |

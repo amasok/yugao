@@ -73,6 +73,42 @@ func TestAutoRequestSettingAtEachSync(t *testing.T) {
 	}
 }
 
+// A state file that is broken is made anew before the sync reads GitHub, so that what it
+// brings is asked about; off, whatever the file is, there is nothing to warn of.
+func TestAutoRequestStateFileBroken(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{"reply", "off"} {
+		t.Run(mode, func(t *testing.T) {
+			f := published(t)
+			writeAutoRequest(t, mode)
+			path := filepath.Join(xdg.StateDir(tenv(t)), approvalkey.AutoRequestFile)
+			if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+				t.Fatal(err)
+			}
+			perm := os.FileMode(0o600)
+			if mode == "off" {
+				perm = 0o644 // refused, not only broken
+			}
+			if err := os.WriteFile(path, []byte("{"), perm); err != nil {
+				t.Fatal(err)
+			}
+			f.reviewed(t)
+			s := f.open(t)
+			res, err := s.Sync.SyncPR(ctx, user, f.change, app.SyncOptions{})
+			if err != nil || len(res.Warnings) != 0 {
+				t.Errorf("sync = %q, %v", res.Warnings, err)
+			}
+			want := 0
+			if mode == "reply" {
+				want = 1
+			}
+			if n := len(autoAsked(t, f, s)); n != want {
+				t.Errorf("asked %d, want %d", n, want)
+			}
+		})
+	}
+}
+
 // The MCP server's and the registry's syncs ask too, and the request says who asked.
 func TestAutoRequestFromEverySync(t *testing.T) {
 	t.Parallel()
