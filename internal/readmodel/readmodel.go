@@ -106,6 +106,12 @@ type Thread struct {
 	// are the proposals (openspec/changes/archive/2026-12-22-review-layout design-agent.md 1.2). The screens'
 	// only.
 	Stage string `json:"-"`
+	// AskedAt is when the user last said something on a GitHub thread that no agent has
+	// answered yet (zero: none awaited, review.GHAskedAt), and AgentWorking that an agent took
+	// a request that names the thread and has not ended it (openspec/changes/pr-followup
+	// design-respond.md 3.6). The screens' only.
+	AskedAt      time.Time `json:"-"`
+	AgentWorking bool      `json:"-"`
 	// Reached: the agents reach the thread, so that the user's question on it is written
 	// without showing it first (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.3). The
 	// screens' only.
@@ -211,6 +217,20 @@ type ProposalVersion struct {
 	WrittenBy  termsafe.Text `json:"written_by"`
 	AuthorKind string        `json:"author_kind"`
 	At         time.Time     `json:"at"`
+}
+
+// VersionDiff is what changed in version To of a thread's proposal against From, the version
+// kept before it (openspec/changes/pr-followup design-respond.md 3.5). The user's screens'
+// only, as ProposalVersion.
+type VersionDiff struct {
+	Kind     string
+	From, To int
+	Lines    []EditLine
+	// Changed is how many lines were removed and added; TooBig: past the limits, no Lines.
+	Changed int
+	TooBig  bool
+	// Older: there is a version before From too.
+	Older bool
 }
 
 // ProposalVersionOf is v as shown.
@@ -572,6 +592,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	out.Unseen = side.Mark.SeenAt.IsZero()
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
 	out.Stage = string(review.AgentStateOf(th, comments, side))
+	out.AskedAt, out.AgentWorking = review.GHAskedAt(th, side), side.Talk.Taken
 	if side.Talk.Local && !th.IsGitHub() {
 		out.Talk = &ThreadTalk{State: string(review.TalkStateOf(th, comments, side.Talk)), Says: side.Talk.Says()}
 		if f := side.Talk.First; f != nil {

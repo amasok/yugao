@@ -6,15 +6,15 @@
 
 review-layout の段 3・6 を取り込んだ後に始める。
 
-- [ ] 1.1 `internal/domain/review`: `TalkState` に GitHub のスレッドの会話の状態 (agent の返事待ち) を受ける形を足す (design-respond.md 3.6)。`internal/app/query.go` のスレッドの読みに、そのスレッドを含む `taken` の頼みごとがあるか (`Thread.AgentWorking`) を足す
-- [ ] 1.2 `internal/app/proposal_diff.go` (新): 前の版との行の差 (`VersionDiff(thread, kind, version)`、人だけ、`proposal_versions` から。上限つきの Myers の差分: 両方 2,000 行・差 500 行まで)
-- [ ] 1.3 `internal/tui/response.go`: 左を `threadcard.go` の流れ (指摘・会話・返信の下書き)、右を対応案の枠と前の版の畳んだ行と修正の差分にする。幅 120 未満は縦。見出しに会話の状態と秒
-- [ ] 1.4 `internal/tui/response.go` の `key`: 返信の下書きと対応案の段の `a`/`e`/`D` をその段の案に (返信案・対応案は review-layout の `actOnProposal` と読んだ版を使う。`D` は y/N。自分の下書きとやりとりの段の `e`/`D` は今のまま)。`i` と `Q` を同じ口に (review-layout 段 3 で済んでいれば確かめるだけ)。`V` (押すたびに前の版へ、計算は `tea.Cmd`)。足もとのキーの行を段で替える
-- [ ] 1.5 `internal/tui/overview*.go`: GitHub のスレッドの一覧の右に `◆ 対応案`・`✓ 対応案`・`… agent が対応中`・`… agent の返事待ち`
-- [ ] 1.6 `internal/mdrender`: ```` ```diff ```` のブロックの `+`/`-` の行の色 (glamour の色で足りなければ)。`internal/mcpserver` の instructions に「対応案のコードは diff のブロックで」(英日、既定の組の上限の中)
-- [ ] 1.7 文: `internal/tui/text_*.go` と `help_screens_text.go` の対応の画面のキー
-- [ ] 1.8 文書: `docs/tui.md` の「対応の画面」と `docs/en/tui.md`、`docs/agents.md` と英語版 (対応案の diff のブロック)
-- [ ] 1.9 テスト: design-respond.md 8 章の段 1
+- [x] 1.1 `internal/domain/review`: `TalkState` に GitHub のスレッドの会話の状態 (agent の返事待ち) を受ける形を足す (design-respond.md 3.6)。`internal/app/query.go` のスレッドの読みに、そのスレッドを含む `taken` の頼みごとがあるか (`Thread.AgentWorking`) を足す
+- [x] 1.2 `internal/app/proposal_diff.go` (新): 前の版との行の差 (`VersionDiff(thread, kind, version)`、人だけ、`proposal_versions` から。上限つきの Myers の差分: 両方 2,000 行・差 500 行まで)
+- [x] 1.3 `internal/tui/response.go`: 左を `threadcard.go` の流れ (指摘・会話・返信の下書き)、右を対応案の枠と前の版の畳んだ行と修正の差分にする。幅 120 未満は縦。見出しに会話の状態と秒
+- [x] 1.4 `internal/tui/response.go` の `key`: 返信の下書きと対応案の段の `a`/`e`/`D` をその段の案に (返信案・対応案は review-layout の `actOnProposal` と読んだ版を使う。`D` は y/N。自分の下書きとやりとりの段の `e`/`D` は今のまま)。`i` と `Q` を同じ口に (review-layout 段 3 で済んでいれば確かめるだけ)。`V` (押すたびに前の版へ、計算は `tea.Cmd`)。足もとのキーの行を段で替える
+- [x] 1.5 `internal/tui/overview*.go`: GitHub のスレッドの一覧の右に `◆ 対応案`・`✓ 対応案`・`… agent が対応中`・`… agent の返事待ち`
+- [x] 1.6 `internal/mdrender`: ```` ```diff ```` のブロックの `+`/`-` の行の色 (glamour の色で足りなければ)。`internal/mcpserver` の instructions に「対応案のコードは diff のブロックで」(英日、既定の組の上限の中)
+- [x] 1.7 文: `internal/tui/text_*.go` と `help_screens_text.go` の対応の画面のキー
+- [x] 1.8 文書: `docs/tui.md` の「対応の画面」と `docs/en/tui.md`、`docs/agents.md` と英語版 (対応案の diff のブロック)
+- [x] 1.9 テスト: design-respond.md 8 章の段 1
 
 ## 2. 新しいコメントを見張りの agent に自動で頼む (#257、design-respond.md 2 章)
 

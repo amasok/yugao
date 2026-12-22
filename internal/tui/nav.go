@@ -336,7 +336,8 @@ func (m *Model) responseReads() tea.Cmd {
 		} else if ok && !rv.waitOv {
 			// The thread read again: its fix's diff and the commit that changed its lines
 			// when they moved (each is read once for what it is read for).
-			cmds = append(cmds, rv.loadFix(m), rv.loadTouched(m))
+			// The versions kept of its proposals too: an agent may have rewritten one.
+			cmds = append(cmds, rv.loadFix(m), rv.loadTouched(m), m.readVersions(rv.thread))
 		}
 	}
 	return tea.Batch(cmds...)

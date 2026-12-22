@@ -306,7 +306,7 @@ func TestAttackResponseStepAndTabEdges(t *testing.T) {
 	rv = m.top().(*responseView)
 	start := rv.sec
 	seen := map[int]bool{}
-	for i := 0; i < secCount*2; i++ {
+	for i := 0; i < (secCount-1)*2; i++ { // (no plan: its section is skipped)
 		keyCmd(m, "tab")
 		seen[rv.sec] = true
 		screenOf(m)

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -413,7 +414,9 @@ func ghMark(th readmodel.Thread) string {
 	return gl().Other
 }
 
-// ghThreadLine is one GitHub thread in the overview's list.
+// ghThreadLine is one GitHub thread in the overview's list, in w cells. With no room for all
+// its words, the plan and then what the agent does are told by their marks alone, then the
+// comment's text gives way, and last the words are cut: the mark of a new one always stays.
 func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	login := ""
 	if len(th.Comments) > 0 {
@@ -422,21 +425,63 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 			login += " (bot)"
 		}
 	}
-	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
-		" "
-	var words []string
-	for _, s := range []string{ghResponseWords(l, th), ghStateWord(l, th)} {
-		if s != "" {
-			words = append(words, s)
+	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " "
+	text, isNew := max(w-84, 12), ""
+	if ghNew(th) {
+		isNew = tGhNewMark.In(l)
+	}
+	join := func(words ...string) string {
+		return strings.Join(slices.DeleteFunc(words, func(s string) bool { return s == "" }), tSep.In(l))
+	}
+	resp, plan, talk, state := ghResponseWords(l, th), ghPlanWord(l, th), ghTalkWord(l, th), ghStateWord(l, th)
+	planMark, talkMark := "", ""
+	if plan != "" {
+		planMark = "✓"
+		if th.Plan.State == "waiting" {
+			planMark = gl().Agent
 		}
 	}
-	if len(words) > 0 {
-		line += " " + strings.Join(words, tSep.In(l))
+	if talk != "" {
+		talkMark = gl().Waiting
 	}
-	if ghNew(th) {
-		line += tGhNewMark.In(l)
+	room := w - cellWidth(line) - cellWidth(isNew) - 2 // (the two spaces before the words)
+	words := join(resp, plan, talk, state)
+	for _, shorter := range []string{join(planMark, resp, talk, state), join(strings.TrimSpace(planMark+" "+talkMark), resp, state)} {
+		if cellWidth(words) <= room-text {
+			break
+		}
+		words = shorter
 	}
-	return line
+	text = max(min(text, room-cellWidth(words)), min(text, 4))
+	out := line + fit(firstLine(th), text) + " "
+	if words != "" {
+		out += " " + cut(words, room-text)
+	}
+	return out + isNew
+}
+
+// ghPlanWord is a GitHub thread's plan in the overview's list (openspec/changes/pr-followup
+// design-respond.md 4.3): waiting for the user, accepted, or "".
+func ghPlanWord(l i18n.Lang, th readmodel.Thread) string {
+	switch {
+	case th.Plan == nil:
+		return ""
+	case th.Plan.State == "waiting":
+		return tCardPlan.In(l)
+	}
+	return tGhPlanAccepted.In(l)
+}
+
+// ghTalkWord is what the agent does on a GitHub thread: it took a request that names it, or
+// the user's last word on it is not answered ("" neither).
+func ghTalkWord(l i18n.Lang, th readmodel.Thread) string {
+	switch {
+	case th.AgentWorking:
+		return tGhAgentWorking.F(l, gl().Waiting)
+	case !th.AskedAt.IsZero():
+		return tGhAwaitsAgent.F(l, gl().Waiting)
+	}
+	return ""
 }
 
 // ghResponseWords is what is done about a GitHub thread: its reply draft, whether it is

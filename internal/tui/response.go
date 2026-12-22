@@ -24,6 +24,7 @@ const (
 	secReview = iota // 指摘 (GitHub)
 	secLocal         // ローカルのやりとり
 	secReply         // 返信の下書き
+	secPlan          // 対応案 (skipped on a thread without one)
 	secFix           // 修正
 	secCount
 )
@@ -64,6 +65,15 @@ type responseView struct {
 	touchedBusy string
 	touchedErr  string
 	roff        int
+	// The versions' diffs (response_proposal.go): those read and being read, the version of
+	// the proposal of kind diffKind V shows ("": none), the line it was drawn at, and that
+	// the side is to scroll to it (V was pressed).
+	diffs    map[verKey]verDiff
+	diffBusy map[verKey]bool
+	diffKind string
+	diffVer  int
+	diffAt   int
+	toDiff   bool
 }
 
 // respWide is the width from which the fix is put beside the thread (under it below).
@@ -131,14 +141,14 @@ func (m *Model) gotTouched(msg touchedMsg) tea.Cmd {
 
 // reads are what the response screen reads for its thread, and the mark that it was seen.
 func (rv *responseView) reads(m *Model) tea.Cmd {
-	return tea.Batch(m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m), rv.loadTouched(m))
+	return tea.Batch(m.markSeen(rv.thread), rv.loadFix(m), rv.loadOrigin(m), rv.loadTouched(m), m.readVersions(rv.thread))
 }
 
 func (*responseView) asksAgent() {}
 
 func (*responseView) showsMD(*Model) bool { return true }
 
-func (rv *responseView) keys(m *Model) string { return m.respKeys(m.findThread(rv.thread)) }
+func (rv *responseView) keys(m *Model) string { return rv.footer(m, m.findThread(rv.thread)) }
 
 func (*responseView) help(m *Model) []string { return helpOf(m, tResponseHelp) }
 
@@ -156,21 +166,45 @@ func (rv *responseView) lines(m *Model, w, room int) []string {
 		return []string{tRespGone.In(m.lang)}
 	}
 	// The conversation has no fix: it takes the whole width.
-	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
-	if w < respWide || conv {
-		return scrolled(rv.respLines(m, *th, w), &rv.off, room)
+	if w < respWide || conversation(*th) {
+		all := rv.respLines(m, *th, w)
+		rv.scrollToDiff(&rv.off)
+		return scrolled(all, &rv.off, room)
 	}
-	// Wide: the thread on the left, the fix on the right, each scrolled on its own.
+	// Wide: the thread on the left, the plan and the fix on the right, each scrolled on its
+	// own.
 	rw := (w - 3) * 2 / 5
-	lw := w - 3 - rw
-	left := scrolled(rv.threadSide(m, *th, lw+1, false), &rv.off, room)
-	title, pane := rv.fixPane(m, *th, rw+1)
-	head := rule(title, rw)
-	if rv.sec == secFix {
-		head = stHeader.Render(gl().Here + strings.TrimPrefix(ansi.Strip(head), gl().Rule))
+	if th.Plan != nil {
+		rw = (w - 3) / 2 // (a text to read, not the fix alone)
 	}
-	right := append([]string{head}, scrolled(pane, &rv.roff, max(room-1, 1))...)
-	return sideBySide(left, right, lw, rw, room)
+	lw := w - 3 - rw
+	leftAll := rv.threadSide(m, *th, lw+1)
+	if th.Plan == nil {
+		rv.scrollToDiff(&rv.off)
+		title, pane := rv.fixPane(m, *th, rw+1)
+		right := append([]string{rv.secHead(nil, secFix, title, rw+1)[0]}, scrolled(pane, &rv.roff, max(room-1, 1))...)
+		return sideBySide(scrolled(leftAll, &rv.off, room), right, lw, rw, room)
+	}
+	rightAll := rv.fixSide(m, *th, rw+1, rv.planSide(m, *th, rw+1, nil))
+	if rv.diffKind == kindPlan {
+		rv.scrollToDiff(&rv.roff)
+	} else {
+		rv.scrollToDiff(&rv.off)
+	}
+	return sideBySide(scrolled(leftAll, &rv.off, room), scrolled(rightAll, &rv.roff, room), lw, rw, room)
+}
+
+// scrollToDiff puts the scroll off on the diff V just showed.
+func (rv *responseView) scrollToDiff(off *int) {
+	if rv.toDiff && rv.diffKind != "" {
+		*off = rv.diffAt
+	}
+	rv.toDiff = false
+}
+
+// conversation reports whether th is a pull request's conversation, which has no fix.
+func conversation(th readmodel.Thread) bool {
+	return th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
 }
 
 // under are the lines of the section e and D act on, shown above the input of e or r.
@@ -455,7 +489,14 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 			pos = itoa(i+1) + "/" + itoa(len(gh)) + "   "
 		}
 	}
-	return spread(s, pos+ghUserWord(m.lang, ghUserKind(th)), max(m.width, 20)-1)
+	right := pos + ghUserWord(m.lang, ghUserKind(th))
+	if !th.AskedAt.IsZero() {
+		// The talk's state beside GitHub's (openspec/changes/pr-followup design-respond.md 3.6): its
+		// seconds go on with each poll. The place is cut for it, not it.
+		right += tSep.In(m.lang) + tRespAwaiting.F(m.lang, gl().Waiting, watchFor(m.lang, m.opt.Now().Sub(th.AskedAt)))
+	}
+	w := max(m.width, 20) - 1
+	return spread(cut(oneLine(s), max(w-cellWidth(right)-1, 12)), right, w)
 }
 
 // ghUser is a GitHub thread's state for the user (ghUserKind).
@@ -534,39 +575,62 @@ func box(on bool) string {
 
 // respLines are the response screen's body; it notes where each section starts.
 func (rv *responseView) respLines(m *Model, th readmodel.Thread, w int) []string {
-	return rv.threadSide(m, th, w, true)
+	out := rv.threadSide(m, th, w)
+	if th.Plan != nil {
+		out = rv.planSide(m, th, w, out)
+	}
+	if conversation(th) {
+		rv.starts[secFix] = len(out)
+		return out
+	}
+	return rv.fixSide(m, th, w, out)
 }
 
-// threadSide is the thread's side of the response screen (the review, the local exchange,
-// the reply), with the fix's side under it when withFix.
-func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix bool) []string {
-	var out []string
-	raw := m.raw
-	head := func(sec int, title string) {
-		rv.starts[sec] = len(out)
-		mark := gl().Rule
-		if rv.sec == sec {
-			mark = gl().Here
-		}
-		// A title wider than the side (the reply's, with who wrote it and the boxes, on the
-		// wide screen's left) goes on two lines, so that the boxes are not cut off.
-		var rest string
-		if cellWidth(title) > w-4 {
-			if a, b, ok := strings.Cut(title, " "+gl().Rule+" "); ok {
-				title, rest = a, b
-			}
-		}
-		line := rule(title, w-1)
-		line = mark + strings.TrimPrefix(line, gl().Rule)
-		if rv.sec == sec {
-			line = stHeader.Render(line)
-		}
-		out = append(out, line)
-		if rest != "" {
-			out = append(out, cut("   "+rest, w-1))
+// secHead puts section sec's heading after out, where the section starts.
+func (rv *responseView) secHead(out []string, sec int, title string, w int) []string {
+	rv.starts[sec] = len(out)
+	mark := gl().Rule
+	if rv.sec == sec {
+		mark = gl().Here
+	}
+	// A title wider than the side (the reply's, with who wrote it and the boxes, on the
+	// wide screen's left) goes on two lines, so that the boxes are not cut off.
+	var rest string
+	if cellWidth(title) > w-4 {
+		if a, b, ok := strings.Cut(title, " "+gl().Rule+" "); ok {
+			title, rest = a, b
 		}
 	}
-	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
+	st := stDim
+	if rv.sec == sec {
+		st = stHeader
+	}
+	out = append(out, st.Render(mark+strings.TrimPrefix(ansi.Strip(rule(title, w-1)), gl().Rule)))
+	if rest != "" {
+		out = append(out, cut("   "+rest, w-1))
+	}
+	return out
+}
+
+// planSide puts the plan's section after out (openspec/changes/pr-followup design-respond.md 3.1).
+func (rv *responseView) planSide(m *Model, th readmodel.Thread, w int, out []string) []string {
+	out = rv.secHead(out, secPlan, tRespSecPlan.In(m.lang), w)
+	return append(out, rv.planRows(m, th, w, len(out))...)
+}
+
+// fixSide puts the fix's section after out.
+func (rv *responseView) fixSide(m *Model, th readmodel.Thread, w int, out []string) []string {
+	title, pane := rv.fixPane(m, th, w)
+	return append(rv.secHead(out, secFix, title, w), pane...)
+}
+
+// threadSide is the thread's side of the response screen: the review, the local exchange,
+// the reply.
+func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int) []string {
+	var out []string
+	raw := m.raw
+	head := func(sec int, title string) { out = rv.secHead(out, sec, title, w) }
+	conv := conversation(th)
 	gh, local := ghComments(th)
 
 	l := m.lang
@@ -620,11 +684,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 			talk = append(talk, it)
 		}
 	}
-	if th.Plan != nil {
-		// And its plan last, never sent (design-thread.md 4 章): not marked as the one a, e
-		// and x act on, which are the reply's keys here.
-		talk = append(talk, m.planItem(th))
-	}
+	// (its plan has its own section, planSide)
 	for _, cl := range cardLines(m, th, talk, cardOpt{width: w - 1}) {
 		out = append(out, cl.text)
 	}
@@ -651,7 +711,8 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(l, parts), w-1)))
 		}
-		out = append(out, mdLines(m, r.Body, "   ", w-1, raw)...)
+		out = append(out, m.cardBlockLines(rv.replyFrame(m, th, r), w-1, 0, false)...)
+		out = append(out, rv.diffRows(m, th, kindReply, w, len(out))...)
 		for _, f := range th.FixCommits {
 			if !f.Lost {
 				// The heading the approval puts in, in the language it is approved in
@@ -673,16 +734,7 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	if th.GitHub != nil {
 		out = append(out, stDim.Render(cut(tRespHand.F(l, holdWord(l, th.GitHub)), w-1)))
 	}
-	if !withFix {
-		return out
-	}
-	if conv {
-		rv.starts[secFix] = len(out)
-		return out
-	}
-	title, pane := rv.fixPane(m, th, w)
-	head(secFix, title)
-	return append(out, pane...)
+	return out
 }
 
 // fixPane is the fix's side (design-review.md 5 章): its heading and lines. The commit that
@@ -885,7 +937,9 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 		}
 		sec := rv.sec
 		*rv = *m.newResponse(gh[j].ID)
-		rv.sec = sec
+		if sec != secPlan || gh[j].Plan != nil {
+			rv.sec = sec
+		}
 		return rv.reads(m)
 	}
 	return nil
@@ -893,12 +947,14 @@ func (rv *responseView) step(m *Model, d int) tea.Cmd {
 
 func (rv *responseView) key(m *Model, s string) tea.Cmd {
 	th := m.findThread(rv.thread)
-	page := m.frameRoom(m.respKeys(th))
+	page := m.frameRoom(rv.footer(m, th))
 	half := max(page/2, 1)
-	// Side by side, the fix's side scrolls on its own when it is the section chosen.
-	wide := max(m.width, 20) >= respWide
+	// Side by side, the right side (the plan, the fix) scrolls on its own when one of its
+	// sections is chosen.
+	wide := max(m.width, 20) >= respWide && (th == nil || !conversation(*th))
+	onRight := func() bool { return wide && (rv.sec == secFix || rv.sec == secPlan) }
 	off := &rv.off
-	if wide && rv.sec == secFix {
+	if onRight() {
 		off = &rv.roff
 	}
 	switch s {
@@ -933,6 +989,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		// The fix's side: the commit that changed the lines ↔ what changed since the
 		// comment (design-review.md 5 章).
 		rv.since, rv.roff = !rv.since, 0
+		if wide && th != nil && th.Plan != nil {
+			rv.roff = rv.starts[secFix] // (under the plan)
+		}
 		return tea.Batch(rv.loadTouched(m), rv.loadFix(m))
 	case "m":
 		toggleRaw(m)
@@ -948,8 +1007,10 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	id, l := th.ID, m.lang
-	conv := th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation)
+	conv := conversation(*th)
 	switch s {
+	case "V":
+		return rv.stepDiff(m, *th)
 	case "A":
 		return m.askThread(id)
 	case "tab", "shift+tab":
@@ -959,28 +1020,44 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		}
 		for {
 			rv.sec = (rv.sec + d) % secCount
-			if !(conv && rv.sec == secFix) {
+			if !(conv && rv.sec == secFix) && !(th.Plan == nil && rv.sec == secPlan) {
 				break
 			}
 		}
-		if !(wide && rv.sec == secFix) {
+		switch {
+		case !onRight():
 			rv.off = rv.starts[rv.sec]
+		case th.Plan != nil:
+			rv.roff = rv.starts[rv.sec]
 		}
 		return nil
 	case "enter":
+		if rv.sec == secPlan && rv.stepVersions(m, *th) {
+			return nil
+		}
 		// The diff's tab on the thread's line.
 		return m.diffAtThread(*th)
 	case "X":
 		return m.resolveThread(*th)
 	case "a":
+		if rv.sec == secPlan {
+			return rv.planKey(m, *th, s)
+		}
 		r := th.Draft()
 		if r == nil {
+			if th.Plan != nil && th.Plan.State == "waiting" {
+				m.setStatus(tRespPlanThere.In(l))
+				return nil
+			}
 			m.setStatus(tRespNoDraft.In(l))
 			return nil
 		}
 		if th.GitHub != nil && !th.GitHub.CanReply {
 			m.setErr(review.ErrCannotReply)
 			return nil
+		}
+		if p, ok := waitingReply(*th); ok {
+			return m.actOnProposal(s, p) // (accepted as it was read, and so put in to send)
 		}
 		on := !r.Picked
 		status := tRespPutIn.In(l)
@@ -1033,6 +1110,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		// way as the diff's i; Q stays for the hands used to it).
 		return m.writeOn(*th, true)
 	case "e":
+		if rv.sec == secPlan {
+			return rv.planKey(m, *th, s)
+		}
 		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
@@ -1046,6 +1126,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			m.setErr(review.ErrCannotReply)
 			return nil
 		}
+		if p, ok := waitingReply(*th); ok {
+			return m.actOnProposal(s, p)
+		}
 		initial := ""
 		if d := th.Draft(); d != nil {
 			initial = d.Body.String()
@@ -1053,6 +1136,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		return m.openInput(inputState{kind: inGHReply, thread: id, title: tRespReplyTitle.F(l, short(id)), initial: initial,
 			header: tRespReplyHeader.In(l)})
 	case "D":
+		if rv.sec == secPlan {
+			return rv.planKey(m, *th, s)
+		}
 		if rv.sec == secLocal {
 			d := myDraft(*th)
 			if d == nil {
@@ -1070,6 +1156,10 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		}
 		if th.Draft() == nil {
 			m.setStatus(tRespNoReplyDel.In(l))
+			return nil
+		}
+		if p, ok := waitingReply(*th); ok {
+			m.dropProposal(p)
 			return nil
 		}
 		m.ask(tRespDelReplyAsk.In(l), func() tea.Cmd {
