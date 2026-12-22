@@ -59,6 +59,12 @@ func writeRequests(w io.Writer, l i18n.Lang, rs []readmodel.Request, more bool) 
 		if r.Note != "" {
 			writeBody(w, r.Note.String())
 		}
+		if r.Worktree != "" {
+			fmt.Fprintf(w, "    worktree: %s\n", r.Worktree)
+		}
+		if r.Branch != "" {
+			fmt.Fprintf(w, "    branch: %s\n", r.Branch) // (alone: the change's own, no worktree)
+		}
 		if r.ReleasedBy != "" {
 			fmt.Fprintf(w, "    %s\n", tRequestReleasedBy.F(l, r.ReleasedBy.String()))
 		}
@@ -194,7 +200,7 @@ func (c *commands) agentFinish() *cobra.Command {
 				if err != nil {
 					return err
 				}
-				res := readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, review.Refs{}, time.Now())}
+				res := readmodel.RequestUpdate{Request: readmodel.RequestOf(r, 0, "", review.Refs{}, time.Now())}
 				if asJSON {
 					return writeJSON(cmd, res)
 				}

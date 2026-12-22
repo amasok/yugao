@@ -125,8 +125,8 @@ var (
 		"Wait only for the requests of changes whose lane is exactly this. Left out, all (yugao mcp --lane is not the default)")
 	sNote = i18n.New("ユーザーへの一言 (4 KiB まで)。テストの結果などは、確かめていない申告として出る",
 		"A note to the user (up to 4 KiB). Test results and the like are shown as unverified claims")
-	sCommit = i18n.New("修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
-		"Only for a fix request: the oid of the tip commit of the worktree's branch (branch). yugao checks that it descends from head_oid and is within 20 commits, 200 files and 2 MiB; otherwise the request is failed")
+	sCommit = i18n.New("worktree のある修正 (fix) の頼みごとだけ: worktree のブランチ (branch) の先のコミットの oid。yugao が head_oid の子孫か・20 コミット・200 ファイル・2 MiB までかを確かめ、合わなければ failed にする",
+		"Only for a fix request with a worktree: the oid of the tip commit of the worktree's branch (branch). yugao checks that it descends from head_oid and is within 20 commits, 200 files and 2 MiB; otherwise the request is failed")
 
 	sRefs = i18n.New("付ける参照 {キー: 値} (1〜16 個)。キーは英小文字で始まる英小文字・数字・_・- の 32 字まで、値は空白を含まない ASCII の印字できる字の 200 字まで (ASCII の外の字は %% で符号化。URL も可)。値 \"\" はそのキーを外す。欄の無いキーは触らない",
 		"The references to put, {key: value} (1 to 16). A key is lowercase letters, digits, _ and - up to 32 characters, starting with a lowercase letter; a value is up to 200 printable ASCII characters without spaces (percent-encode characters outside ASCII; a URL is fine). The value \"\" removes the key. Keys not given are left as they are")

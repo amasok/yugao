@@ -52,7 +52,7 @@ func TestNewRequestAsk(t *testing.T) {
 	if _, err := NewRequest("req_1", mine, actor.UserTUI, RequestAsk, nil, strings.Repeat("a", MaxRequestNoteBytes), now); err != nil {
 		t.Errorf("2 KiB: %v", err)
 	}
-	// The other kinds still need a pull request.
+	// Replies still need a pull request (the other kinds: request_local_test.go).
 	if _, err := NewRequest("req_1", mine, actor.UserTUI, RequestReply, []ThreadID{"th_1"}, "", now); !errors.Is(err, ErrRequestNoPR) {
 		t.Errorf("reply before a PR: %v", err)
 	}

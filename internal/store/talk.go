@@ -21,7 +21,8 @@ func (t *ReadTx) ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]revi
 
 // threadTalks reads the talks of the threads of changes ids: the says on each thread (the
 // user's and the agents' times and counts, and the user's first), the open requests (reply
-// or fix, queued or taken) that name it, and when a fix was last linked to it.
+// or fix, queued or taken) that name it, when an agent last ended a fix that names it, and
+// when a fix was last linked to it.
 func threadTalks(ctx context.Context, q querier, ids []string) (map[review.ThreadID]review.ThreadTalk, error) {
 	out := map[review.ThreadID]review.ThreadTalk{}
 	if len(ids) == 0 {
@@ -105,11 +106,14 @@ WHERE m.change_id IN `+inIDs+` AND m.kind = 'say' ORDER BY m.rowid`, string(list
 		return nil, err
 	}
 
-	// The open requests that name a thread, and the fix links' last time.
-	rows, err = q.QueryContext(ctx, `SELECT `+txt("th.id", "64")+`, 1, '' FROM agent_requests r,
+	// The requests that name a thread: the open ones (1), and the fixes an agent ended (2),
+	// with when; and the fix links' last time (0).
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("th.id", "64")+`, iif(r.state IN ('queued', 'taken'), 1, 2), `+txt("r.updated_at", "64")+`
+FROM agent_requests r,
   json_each(CASE WHEN json_valid(r.threads) AND json_type(r.threads) = 'array' THEN r.threads ELSE '[]' END) j
   JOIN threads th ON th.id = CAST(j.value AS TEXT) AND th.change_id = r.change_id
-WHERE r.change_id IN `+inIDs+` AND r.state IN ('queued', 'taken') AND r.kind IN ('reply', 'fix')
+WHERE r.change_id IN `+inIDs+` AND (r.state IN ('queued', 'taken') AND r.kind IN ('reply', 'fix')
+  OR r.state IN ('done', 'failed', 'withdrawn') AND r.kind = 'fix')
 UNION ALL
 SELECT `+txt("f.thread_id", "64")+`, 0, max(`+txt("f.linked_at", "64")+`) FROM fix_links f JOIN threads th ON th.id = f.thread_id
 WHERE th.change_id IN `+inIDs+` GROUP BY f.thread_id`, string(list))
@@ -118,20 +122,27 @@ WHERE th.change_id IN `+inIDs+` GROUP BY f.thread_id`, string(list))
 	}
 	defer rows.Close()
 	for rows.Next() {
-		var tid, linked string
-		var requested bool
-		if err := rows.Scan(&tid, &requested, &linked); err != nil {
+		var tid, when string
+		var what int
+		if err := rows.Scan(&tid, &what, &when); err != nil {
 			return nil, err
 		}
 		id, err := threadID(tid)
 		if err != nil {
 			continue
 		}
-		tk := get(id)
-		if requested {
+		tk, at := get(id), parseTime(when)
+		switch what {
+		case 1:
 			tk.Requested = true
-		} else if at := parseTime(linked); at.After(tk.FixedAt) {
-			tk.FixedAt = at
+		case 2:
+			if at.After(tk.FinishedAt) {
+				tk.FinishedAt = at
+			}
+		default:
+			if at.After(tk.FixedAt) {
+				tk.FixedAt = at
+			}
 		}
 		out[id] = tk
 	}

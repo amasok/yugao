@@ -258,7 +258,9 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		}
 		add(m.Request, it)
 	}
-	// A fix's commit yugao checked, while its worktree is there (thrown away, it goes).
+	// A fix's commit yugao checked, while its worktree is there (thrown away, it goes). One
+	// asked before the pull request has no worktree and no result to accept: its commits are
+	// on the change's branch (local-canvas design-ask.md 4.4).
 	rs, err := q.Requests(ctx, me, id)
 	if err != nil {
 		return nil, nil, err
@@ -596,7 +598,7 @@ func (c *CrossModel) dashApprovalRow(r readmodel.DashRow, w int, now time.Time) 
 		if q.Note != "" {
 			parts = append(parts, tDashReqNote.F(l, oneLine(q.Note)))
 		}
-		st := reqStateWord(l, q.State)
+		st := crossStateWord(l, *q)
 		if q.Stale(now) {
 			st = "⚠ " + st
 		}

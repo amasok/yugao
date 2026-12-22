@@ -37,13 +37,13 @@
 
 ## 4. PR の前の `@` のレビューと直す (design-ask.md)
 
-- [ ] 4.1 `internal/domain/review/request.go` `NewRequest`・`ErrRequestNoPR` の文。`internal/domain/review/talk.go` `ThreadTalk.FinishedAt`・`TalkStateOf` と `internal/store/talk.go` `threadTalks`
-- [ ] 4.2 `internal/app/requests.go`: `Request` (worktree を作る条件)・`handRequestThreads` (ローカルのスレッドと下書きの確かめ)・`Finish` (worktree の無い `fix` の `commit` を断る)・`RequestTaken`。`internal/readmodel/request.go` `RequestOf` の `branch`
-- [ ] 4.3 `internal/tui/ask_agent.go`: `fill`・`lines`・`press`・`keys`・`submit` (下書きの y/N)。PR の前は `.worktrees/` の確かめをしない
-- [ ] 4.4 `internal/tui/dash_approvals.go` `dashAskBox`、`internal/tui/overview.go` の `askBox`、`internal/tui/dash_results.go` (worktree の無い `fix` の結果)
-- [ ] 4.5 `internal/mcpserver/text_tools.go`・`internal/cli/text_help_agent.go` の説明 (`budget_test.go` の上限の中)、golden
-- [ ] 4.6 文書: `docs/tui.md` の「agent に頼む」・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md` と英語版
-- [ ] 4.7 テスト: design-ask.md 6 章
+- [x] 4.1 `internal/domain/review/request.go` `NewRequest`・`ErrRequestNoPR` の文。`internal/domain/review/talk.go` `ThreadTalk.FinishedAt`・`TalkStateOf` と `internal/store/talk.go` `threadTalks`
+- [x] 4.2 `internal/app/requests.go`: `Request` (worktree を作る条件)・`handRequestThreads` (ローカルのスレッドと下書きの確かめ)・`Finish` (worktree の無い `fix` の `commit` を断る)・`RequestTaken`。`internal/readmodel/request.go` `RequestOf` の `branch`
+- [x] 4.3 `internal/tui/ask_agent.go`: `fill`・`lines`・`press`・`keys`・`submit` (下書きの y/N)。PR の前は `.worktrees/` の確かめをしない
+- [x] 4.4 `internal/tui/dash_approvals.go` `dashAskBox`、`internal/tui/overview.go` の `askBox`、`internal/tui/dash_results.go` (worktree の無い `fix` の結果)
+- [x] 4.5 `internal/mcpserver/text_tools.go`・`internal/cli/text_help_agent.go` の説明 (`budget_test.go` の上限の中)、golden
+- [x] 4.6 文書: `docs/tui.md` の「agent に頼む」・`docs/agents.md`・`docs/mcp.md`・`docs/cli.md` と英語版
+- [x] 4.7 テスト: design-ask.md 6 章
 
 ## 5. PR を出す確認と送ったあと (design-publish.md)
 
