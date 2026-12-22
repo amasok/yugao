@@ -159,7 +159,11 @@ func TestBodyThreadStartsRaceRewritings(t *testing.T) {
 	if len(made) == 0 {
 		t.Fatal("none made")
 	}
+	// Whatever the timing was: one more rewriting and one more thread write all the places.
 	_, body, _ := f.texts(t)
+	f.setBody(t, pubUser, "zero\n"+body)
+	f.aboutBody(t, 0, 1)
+	_, body, _ = f.texts(t)
 	ls := strings.Split(body, "\n")
 	for id, on := range made {
 		a := f.place(t, id)
@@ -170,7 +174,7 @@ func TestBodyThreadStartsRaceRewritings(t *testing.T) {
 		if strings.HasPrefix(on, "l") && (ls[a.Line-1] != on || a.Changed) {
 			t.Errorf("made on %q, now on %q (changed %v)", on, ls[a.Line-1], a.Changed)
 		}
-		if strings.HasPrefix(on, "top") && on != ls[0] && !a.Changed {
+		if strings.HasPrefix(on, "top") && on != ls[1] && !a.Changed {
 			t.Errorf("made on %q, rewritten, not marked", on)
 		}
 	}
