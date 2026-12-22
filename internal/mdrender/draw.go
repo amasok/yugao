@@ -2,7 +2,9 @@ package mdrender
 
 import (
 	"bytes"
+	"fmt"
 	"html"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -88,7 +90,7 @@ func draw(text string, width int, theme Theme) Result {
 	if tooMuch(doc, clampWidth(width)) {
 		return Result{Text: text, Reason: TooMuch}
 	}
-	ext := makeSafe(doc, src)
+	ext := colorDiffs(doc, src, makeSafe(doc, src), theme)
 	r := renderer.NewRenderer(renderer.WithNodeRenderers(
 		util.Prioritized(ansi.NewRenderer(ansi.Options{WordWrap: width, Styles: styleFor(theme)}), 1000),
 	))
@@ -291,6 +293,65 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 		}
 	}
 	return ext.buf
+}
+
+// colorDiffs colors the lines added and removed in the ```diff blocks of doc
+// (openspec/changes/pr-followup design-respond.md 3.3), with the colors of glamour's own diff
+// style: code is not colored otherwise (fixStyle), as chroma would work on every block. Only
+// sequences made here are put in: src has been through termsafe. It returns ext, the source
+// makeSafe returned, with the colored lines after it.
+func colorDiffs(doc ast.Node, src, ext []byte, theme Theme) []byte {
+	full := glamourstyles.DarkStyleConfig
+	if theme.normal()&^asciiTheme == Light {
+		full = glamourstyles.LightStyleConfig
+	}
+	if full.CodeBlock.Chroma == nil {
+		return ext
+	}
+	added, removed := sgrOf(full.CodeBlock.Chroma.GenericInserted.Color), sgrOf(full.CodeBlock.Chroma.GenericDeleted.Color)
+	back := sgrOf(styleFor(theme).CodeBlock.Color) // the code's own color, for the lines after
+	_ = ast.Walk(doc, func(n ast.Node, entering bool) (ast.WalkStatus, error) {
+		v, ok := n.(*ast.FencedCodeBlock)
+		if !ok || !entering || !strings.EqualFold(string(v.Language(src)), "diff") {
+			return ast.WalkContinue, nil
+		}
+		lines := v.Lines()
+		for i := range lines.Len() {
+			seg := lines.At(i)
+			text := string(seg.Value(src))
+			color := ""
+			switch {
+			case strings.HasPrefix(text, "+"):
+				color = added
+			case strings.HasPrefix(text, "-"):
+				color = removed
+			}
+			if color == "" {
+				continue
+			}
+			body := strings.TrimRight(text, "\r\n")
+			start := len(ext)
+			ext = append(ext, color+body+back+text[len(body):]...)
+			lines.Set(i, gtext.NewSegment(start, len(ext)))
+		}
+		return ast.WalkSkipChildren, nil
+	})
+	return ext
+}
+
+// sgrOf is the sequence that sets the foreground to c, a color of a style (the default
+// foreground for none).
+func sgrOf(c *string) string {
+	if c != nil {
+		if hex, ok := strings.CutPrefix(*c, "#"); ok {
+			if n, err := strconv.ParseUint(hex, 16, 24); err == nil && len(hex) == 6 {
+				return fmt.Sprintf("\x1b[38;2;%d;%d;%dm", n>>16, n>>8&0xff, n&0xff)
+			}
+		} else if n, err := strconv.ParseUint(*c, 10, 8); err == nil {
+			return fmt.Sprintf("\x1b[38;5;%dm", n)
+		}
+	}
+	return "\x1b[39m"
 }
 
 // plainText is the text of n's children, unescaped and through termsafe.

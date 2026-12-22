@@ -113,6 +113,11 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 		if ov.Threads[i].Stage == "" {
 			ov.Threads[i].Stage = c.stage(ov.Threads[i])
 		}
+		th, side := c.talkSide(ov.Threads[i])
+		if ov.Threads[i].AskedAt.IsZero() {
+			ov.Threads[i].AskedAt = review.GHAskedAt(th, side)
+		}
+		ov.Threads[i].AgentWorking = ov.Threads[i].AgentWorking || side.Talk.Taken
 	}
 	return ov, nil
 }
@@ -121,6 +126,12 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 // its talk from the conversation's says on it and the open requests naming it, its reply
 // proposal and its plan as the proposals.
 func (c *fakeChange) stage(th readmodel.Thread) string {
+	th2, side := c.talkSide(th)
+	return string(review.AgentStateOf(th2, nil, side))
+}
+
+// talkSide is what the talk's states are told from, of a fake thread.
+func (c *fakeChange) talkSide(th readmodel.Thread) (review.Thread, review.GHSide) {
 	var t review.ThreadTalk
 	for _, m := range c.msgs {
 		if m.Thread != th.ID || m.Kind != "say" {
@@ -134,7 +145,7 @@ func (c *fakeChange) stage(th readmodel.Thread) string {
 	}
 	for _, r := range c.reqs {
 		if (r.State == "queued" || r.State == "taken") && slices.Contains(r.Threads, th.ID) {
-			t.Requested = true
+			t.Requested, t.Taken = true, t.Taken || r.State == "taken"
 		}
 	}
 	if p := th.Plan; p != nil {
@@ -147,6 +158,12 @@ func (c *fakeChange) stage(th readmodel.Thread) string {
 	}
 	var side review.GHSide
 	side.Talk = t
+	if p := th.Plan; p != nil {
+		side.Plan = &review.ThreadPlan{WrittenBy: actor.Actor(p.WrittenBy), UpdatedAt: p.At}
+		if p.AcceptedAt != nil {
+			side.Plan.AcceptedAt = *p.AcceptedAt
+		}
+	}
 	if r := th.Draft(); r != nil && r.Proposal != "" {
 		// The agent's proposal: waiting, or accepted (when: AcceptedAt, else its time).
 		side.Reply = &review.GHReply{State: review.ReplyDraft, WrittenBy: actor.AgentCLI, UpdatedAt: r.At}
@@ -158,7 +175,7 @@ func (c *fakeChange) stage(th readmodel.Thread) string {
 	if th.GitHub != nil {
 		th2.Origin = review.OriginGitHub
 	}
-	return string(review.AgentStateOf(th2, nil, side))
+	return th2, side
 }
 
 func (q *fakeQuery) Commits(_ context.Context, ref string) ([]readmodel.Commit, error) {
@@ -243,6 +260,53 @@ func (q *fakeQuery) ProposalVersions(_ context.Context, viewer actor.Actor, ref 
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	return append([]readmodel.ProposalVersion(nil), q.versions[ref]...), nil
+}
+
+// VersionDiff is the diff of the versions the test put and the thread's proposal of now
+// (TestFakeVersionDiffMatchesApp keeps it to app's), the user's only.
+func (q *fakeQuery) VersionDiff(_ context.Context, viewer actor.Actor, ref string, kind review.ProposalKind, version int) (readmodel.VersionDiff, error) {
+	if viewer != me {
+		return readmodel.VersionDiff{}, fmt.Errorf("a version's diff read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	texts := map[int]string{}
+	for _, v := range q.versions[ref] {
+		if v.Kind == string(kind) {
+			texts[v.Version] = v.Body.String()
+		}
+	}
+	for _, c := range q.changes {
+		for _, th := range c.ov.Threads {
+			if th.ID != ref {
+				continue
+			}
+			if r := th.Draft(); r != nil && kind == review.ProposalReply {
+				texts[max(r.Version, 1)] = r.Body.String()
+			}
+			if p := th.Plan; p != nil && kind == review.ProposalPlan {
+				texts[p.Version] = p.Body.String()
+			}
+		}
+	}
+	out := readmodel.VersionDiff{Kind: string(kind), To: version}
+	for v := range texts {
+		if v < version {
+			out.Older = out.Older || out.From > 0
+			out.From = max(out.From, v)
+		}
+	}
+	if _, ok := texts[version]; !ok || out.From == 0 {
+		return readmodel.VersionDiff{}, app.ErrNoVersionBefore
+	}
+	if strings.Count(texts[version], "\n") >= 2000 {
+		out.TooBig = true
+		return out, nil
+	}
+	added, removed := 0, 0
+	out.Lines, added, removed = app.EditDiff(texts[out.From], texts[version])
+	out.Changed = added + removed
+	return out, nil
 }
 
 func (q *fakeQuery) Requests(_ context.Context, viewer actor.Actor, ref string) (readmodel.Requests, error) {
