@@ -4,10 +4,10 @@
 
 ## 1. ダッシュボードの「3 ローカルの変更」 (design-dash.md)
 
-- [ ] 1.1 `internal/domain/review/board.go`: `DashCount.Plans`、`DashCount.AgentThreads`・`WaitingAt` とそのスレッド、`ConversationMarks` の `UnreadThread`・`WholeUserAt`・`WholeAgentAt`、`LocalAwaiting` (新、純粋。design-dash.md 2.4)
+- [ ] 1.1 `internal/domain/review/board.go`: `DashCount.Plans`、`DashCount.AgentThreads`・`OpenRequestAt`・`WaitingAt` とそのスレッド、`ConversationMarks` の `UnreadThread`・`WholeUserAt`・`WholeAgentAt`、`LocalAwaiting` (新、純粋。design-dash.md 2.4)
 - [ ] 1.2 `internal/store/readonly_states.go` `dashCounts` (返信案と対応案を分ける)、`internal/store/agent.go` `conversationMarks`、`internal/store/readonly.go` `crossColumns`。50 変更・1,000 発言の読みの時間を測り、コミットメッセージに書く
 - [ ] 1.3 `internal/readmodel/cross.go` `CrossRow`・`internal/readmodel/dash.go` `DashRow` (`Plans`・`UnreadAt`・`AwaitingAt`、画面だけ)、`SortDash` の `DashLocal` の初めの並び
-- [ ] 1.4 `internal/tui/dash_local.go` (新): `localCols` (幅・見出し・行)・`agentCol`・`rowWatch`。`internal/tui/dash.go` `renderDash`・`dashPage` (3 は 1 件 1 行)・凡例・並びの言葉、`dashJump` (3 の `]u`)
+- [ ] 1.4 `internal/tui/dash_local.go` (新): `localCols` (幅・見出し・行)・`agentCol`・`rowWatch`。`internal/tui/dash.go` `renderDash`・`dashPage` (3 は 1 件 1 行)・凡例・並びの言葉、`dashJump` (3 の `]u`)。`internal/tui/diff.go` (枠にカーソルが乗ったときの `markSeen`、`internal/tui/thread.go`)
 - [ ] 1.5 `internal/tui/dash.go` `dashHeader`: 見張りと `agent:`。セクションの行から `watchDashText` を外す (`internal/tui/watch.go`)
 - [ ] 1.6 `internal/tui/dash_preview.go` `dashPreview`・`dashTabBar`: 3 の概要の行 (`previewAgentLines`)・タブの数。`internal/tui/dash_peek.go` `peekRow`・`peekStat` (新)
 - [ ] 1.7 `internal/tui/hints_test.go`・ヘルプの `s` の説明。文書: `docs/tui.md` の「横断の画面」「未読と返事待ち」「見張っているエージェント」と英語版

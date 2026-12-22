@@ -86,7 +86,7 @@ PR のあとの `fix` は、`.worktrees/yugao-fix-…` を作り、結果のコ�
 ### 4.3 agent に渡すもの
 
 - `take_request` の答えの `branch` に変更のブランチを入れ、`worktree` は空。スレッドは今と同じ `threads` (場所・状態・`messages` の数)。
-- ローカルのスレッドの指摘は会話の発言で、`threads` には数しか入らない。中身は今の `list_messages` の `thread` (CLI は `agent messages --thread`) で読む。`list_threads` と同じ読み方なので、答えの形は変えず、説明の文に「`messages` のあるスレッドは、直す前に `list_messages` の `thread` で読む」と書く。対象のスレッドは人の発言があるので、受け取った agent に必ず届く。
+- ローカルのスレッドの指摘は会話の発言で、`threads` には数しか入らない。中身は今の `list_messages` の `thread` (CLI は `agent messages --thread`) で読む。`list_threads` と同じ読み方なので、答えの形は変えず、説明の文に「`messages` のあるスレッドは、直す前に `list_messages` の `thread` で読む」と書く。対象のスレッドは人の発言があるので、受け取った agent に必ず届く。`take_request` は request の組、`list_messages` は conversation の組なので、`--tools` で絞るときは両方要る (既定では両方出る)。`docs/mcp.md` に書く。
 - 説明の文 (`mcpserver/text_tools.go` の `dTakeRequest`・`dFinishRequest`・`dWaitForRequest`、CLI の `text_help_agent.go`): 「worktree の無い修正は、`branch` の上で直接コミットし、コミットごとに `Yugao-Thread` の行を書いて、commit なしで終える」。説明の上限 (`budget_test.go`) に収める。
 - 受け取った agent がそのブランチにいるかを yugao は確かめない。違うブランチのコミットは変更の head に入らないので、結び付かない。
 
@@ -94,7 +94,7 @@ PR のあとの `fix` は、`.worktrees/yugao-fix-…` を作り、結果のコ�
 
 - 4 承認待ちの頼みごとの行は、`done` で「終わりました (agent の申告: …)」。受け入れる結果は無いので、`a`・`x` は出さない (`dash_results.go`。`Worktree` の無い `fix` は結果の行を作らない)。
 - agent が終えたこと (`done`・`failed`・`withdrawn`) を、対象のローカルのスレッドの agent の動きに数える。今の `TalkStateOf` では、人が書いただけのスレッドは、コミットも答えも無く終わると「agent の返事待ち」のまま残り、誰も動いていないのに待って見えるため。`review.ThreadTalk` に `FinishedAt` を足し、`store/talk.go` の `threadTalks` で、開いている頼みごとと同じ問い合わせから、終わった `fix` の `updated_at` を取る。人が取り消した (`canceled`) ものは数えない。
-- 1 つもコミットを結ばずに `done` にしたときも、申告のまま出す。対象のスレッドは「未解決」になる。終えたあとに人が書けば「agent の返事待ち」に戻る。
+- 1 つもコミットを結ばずに `done` にしたときも、申告のまま出す。対象のスレッドは「未解決」になる。終えたあとに人が書けば「agent の返事待ち」に戻る。agent が受け取ったあと、終える前に人が書いたものは、答えが無くても「未解決」になる (修正コミットの結び付けと同じ)。
 - 古い頼みごとは 200 を超えると消える (今の決まり)。消えると動きも消えるが、そのときは新しい動きがあるか、解決しているのがふつうなので、手当てしない。
 - PR を出したあとも、開いたままの PR の前の `fix` はそのまま終えられる (`Worktree` が空かどうかで分ける。PR の番号では分けない)。PR を出すことは止めない。同じ種類の開いた頼みごとは 1 つまでなので、残っている間は PR の `fix` を頼めない。今の「前に頼んだものが終わっていません (c で取り消す)」で取り消せる。
 
@@ -109,7 +109,7 @@ PR のあとの `fix` は、`.worktrees/yugao-fix-…` を作り、結果のコ�
 
 - `NewRequest` の表: 4 種類 × (PR の前・自分の PR・ほかの人の PR・閉じた変更)。
 - PR の前の `fix` で worktree もブランチもできない。フックも git の書き込みも動かない。
-- 状態: 何も結ばずに `done`・`failed`・`withdrawn`・`canceled`・`release`、終えたあとに人が書く。
+- 状態: 受け取ったあとに人が書いて終える、何も結ばずに `done`・`failed`・`withdrawn`・`canceled`・`release`、終えたあとに人が書く。
 - 積むのと同時に PR が結ばれる・スレッドが解決される。
 - `commit` を付けた `finish_request` が断られ、付けずに終えられる。`release` も今と同じ。
 - PR の前の `fix` を受け取ったあとに PR を出し、そのあとで終える。
