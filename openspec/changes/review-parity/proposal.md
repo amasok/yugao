@@ -16,7 +16,7 @@
    - 対応の画面でも `d` で差分のその行へ (`enter` も残す)。`Q` はなくす。
    - 前のキーを押したら、新しいキーを 1 行で案内する。
 2. **送ったあとの表示を直す** (#278、design.md 3 章)
-   - 送り終えて GitHub から取り込めた行の下書きのスレッドを出さない (store からは消さない)。
+   - 送り終えて GitHub から取り込めた行の下書きのスレッドを TUI に出さない (store からは消さない)。
    - ほかの人の PR の概要に、GitHub のスレッドと返事待ちを出す。
    - 送った結果に、種類と件数を出す。
    - 前の head への agent の全体コメントを、送る前の確認の一覧から外して ⚠ の 1 行で知らせる。
@@ -31,6 +31,6 @@
 ## 影響
 
 - 段 1: `internal/tui` と文書だけ。
-- 段 2: `internal/app` (読みと、送った結果)、`internal/readmodel`、`internal/tui`。agent の `list_threads` と `yugao thread list` からも、送り終えた空のスレッドが消える。
+- 段 2: `internal/app` (読みと、送った結果)、`internal/readmodel`、`internal/tui`。agent の `list_threads`・`yugao thread list` と `approval show` の記録は変わらない。
 - 段 3: `internal/store` (列を 1 つ足すマイグレーション)、`internal/domain/review`、`internal/app`、`internal/tui`。TUI・`approval show`・Web が同じ一覧になる。
 - 実装は `pr-followup` の全段と archive のあと (tasks.md)。
