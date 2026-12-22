@@ -41,7 +41,7 @@ type WaitOptions struct {
 // and addressed threads viewer may read, timeout when no one handed it over, and
 // published (the user's turn on a published change, unless opt.AfterPublish) or closed.
 // It holds no transaction while it waits, starts no goroutine, and stops when ctx is done.
-func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (readmodel.WaitResult, error) {
+func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, timeout time.Duration, opt WaitOptions) (out readmodel.WaitResult, err error) {
 	if timeout < MinWait || timeout > MaxWait {
 		return readmodel.WaitResult{}, inputErr("timeout_sec", errWaitRange)
 	}
@@ -49,7 +49,11 @@ func (q *Query) Wait(ctx context.Context, viewer actor.Actor, changeRef string, 
 	if err != nil {
 		return readmodel.WaitResult{}, err
 	}
-	defer q.watchStart(ctx, viewer, WatchViaReview, "", id, timeout)()
+	end := q.watchStart(ctx, viewer, WatchViaReview, "", id, timeout)
+	defer func() {
+		// (published and closed tell it nothing to answer)
+		end(err != nil || out.Status != readmodel.WaitYourTurn && out.Status != readmodel.WaitRequest)
+	}()
 	deadline := time.NewTimer(timeout)
 	defer deadline.Stop()
 	poll := q.waitPoll

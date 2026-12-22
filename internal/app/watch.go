@@ -28,9 +28,10 @@ const WatchReplying = 2 * time.Minute
 const WatchLastShown = time.Hour
 
 // Watch is one agent's wait (openspec/changes/archive/2026-12-22-agent-watch design-status.md 10.2): who waits
-// (Writer), on what (Scope, the repository's owner/name; Lane and Change narrow it, "" for
-// none), through what (Via) and when. ServerLane is the MCP server's lane, a hint for the
-// screens. Ended is zero while it waits. It is shown only: nothing is decided by it.
+// (Writer), on what (Scope, the repository's owner/name or LocalWatchScope; Lane and Change
+// narrow it, "" for none), through what (Via) and when. ServerLane is the MCP server's lane,
+// a hint for the screens. Ended is zero while it waits; Idle is an end with nothing given to
+// the agent (its time ran out, or it was stopped). It is shown only: nothing is decided by it.
 type Watch struct {
 	Scope, Writer, Via string
 	Lane               review.Lane
@@ -38,6 +39,26 @@ type Watch struct {
 	ServerLane         review.Lane
 	Since, Until       time.Time
 	Ended              time.Time
+	Idle               bool
+}
+
+// LocalWatchScope is the Watch.Scope of a repository without GitHub's owner/name, by its
+// store's epoch ("" for none): of an owner/name's form, but no owner of GitHub's has a dot.
+func LocalWatchScope(epoch string) string {
+	if epoch == "" {
+		return ""
+	}
+	return ".local/" + epoch
+}
+
+// repoWatchScope is the Watch.Scope of the repository tx reads ("" when it is not known).
+func repoWatchScope(tx ReadTx) (string, error) {
+	m, _, err := tx.RepoMeta()
+	if err != nil || m.Repo() != "" {
+		return m.Repo(), err
+	}
+	epoch, err := tx.EventEpoch()
+	return LocalWatchScope(epoch), err
 }
 
 // WatchLog keeps the watches outside the stores (the state folder's agent-watch.json;
@@ -79,7 +100,7 @@ func SameScope(a, b string) bool { return a != "" && strings.EqualFold(a, b) }
 func WatcherOf(w Watch, state string) readmodel.Watcher {
 	out := readmodel.Watcher{Repo: termsafe.Visible(w.Scope), Writer: termsafe.Visible(w.Writer), Via: w.Via,
 		Lane: string(w.Lane), Change: string(w.Change), ServerLane: string(w.ServerLane), State: state,
-		Since: w.Since.UTC(), Until: w.Until.UTC()}
+		Since: w.Since.UTC(), Until: w.Until.UTC(), Idle: w.Idle}
 	if !w.Ended.IsZero() {
 		e := w.Ended.UTC()
 		out.Ended = &e
@@ -87,14 +108,23 @@ func WatcherOf(w Watch, state string) readmodel.Watcher {
 	return out
 }
 
-// sortWatchers puts the watching first, then the newest.
+// WatchRank orders the watchers on the screens, the least first: watching, writing an
+// answer, given nothing (idle).
+func WatchRank(state string, idle bool) int {
+	switch {
+	case state == readmodel.WatchStateWatching:
+		return 0
+	case !idle:
+		return 1
+	}
+	return 2
+}
+
+// sortWatchers puts them by WatchRank, then the newest first.
 func sortWatchers(ws []readmodel.Watcher) {
 	slices.SortStableFunc(ws, func(a, b readmodel.Watcher) int {
-		if (a.State == readmodel.WatchStateWatching) != (b.State == readmodel.WatchStateWatching) {
-			if a.State == readmodel.WatchStateWatching {
-				return -1
-			}
-			return 1
+		if d := WatchRank(a.State, a.Idle) - WatchRank(b.State, b.Idle); d != 0 {
+			return d
 		}
 		return b.Since.Compare(a.Since)
 	})
@@ -108,29 +138,28 @@ func (q *Query) WithWatch(log WatchLog, serverLane review.Lane) *Query {
 }
 
 // watchStart writes that viewer waits, through via, on the change c (or the lane) for
-// timeout, and returns what writes its end. Nothing is written for a writer not an agent,
-// without a log or a repository's owner/name, and a failure is let be: the wait's answer is
-// the same (design-status.md 10.2).
-func (q *Query) watchStart(ctx context.Context, viewer actor.Actor, via string, lane review.Lane, c review.ChangeID, timeout time.Duration) func() {
+// timeout, and returns what writes its end (idle: with nothing given to viewer). Nothing is
+// written for a writer not an agent, without a log or a repository's scope, and a failure is
+// let be: the wait's answer is the same (design-status.md 10.2).
+func (q *Query) watchStart(ctx context.Context, viewer actor.Actor, via string, lane review.Lane, c review.ChangeID, timeout time.Duration) func(idle bool) {
 	if q.watch == nil || !viewer.IsAgent() {
-		return func() {}
+		return func(bool) {}
 	}
 	var scope string
-	if err := q.store.View(ctx, func(tx ReadTx) error {
-		m, _, err := tx.RepoMeta()
-		scope = m.Repo()
+	if err := q.store.View(ctx, func(tx ReadTx) (err error) {
+		scope, err = repoWatchScope(tx)
 		return err
 	}); err != nil || scope == "" {
-		return func() {}
+		return func(bool) {}
 	}
 	now := q.now()
 	w := Watch{Scope: scope, Writer: string(viewer), Via: via, Lane: lane, Change: c, ServerLane: q.watchLane,
 		Since: now, Until: now.Add(timeout)}
 	if ok, err := q.watch.Mark(w); err != nil || !ok {
-		return func() {}
+		return func(bool) {}
 	}
-	return func() {
-		w.Ended = q.now()
+	return func(idle bool) {
+		w.Ended, w.Idle = q.now(), idle
 		if w.Ended.Before(w.Since) {
 			w.Ended = w.Since
 		}
@@ -140,7 +169,7 @@ func (q *Query) watchStart(ctx context.Context, viewer actor.Actor, via string, 
 
 // ChangeWatchers are the agents watching the change changeRef names, or answering after
 // they did (design-status.md 10.3; the TUI's agent tab): none without a log or a
-// repository's owner/name. It writes nothing.
+// repository's scope. It writes nothing.
 func (q *Query) ChangeWatchers(ctx context.Context, changeRef string) (readmodel.ChangeWatchers, error) {
 	out := readmodel.ChangeWatchers{Watchers: []readmodel.Watcher{}}
 	if q.watch == nil {
@@ -153,11 +182,10 @@ func (q *Query) ChangeWatchers(ctx context.Context, changeRef string) (readmodel
 	var scope string
 	var lane review.Lane
 	err = q.store.View(ctx, func(tx ReadTx) error {
-		m, _, err := tx.RepoMeta()
-		if err != nil {
+		var err error
+		if scope, err = repoWatchScope(tx); err != nil {
 			return err
 		}
-		scope = m.Repo()
 		c, err := tx.Change(id)
 		lane = review.LaneOf(string(c.Lane))
 		return err

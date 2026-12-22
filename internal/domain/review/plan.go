@@ -104,7 +104,7 @@ var (
 )
 
 // ValidatePlanBody checks a plan: 1 to MaxPlanBytes bytes of valid UTF-8, not only white
-// space and without NUL.
+// space and characters not seen (blankText), and without NUL.
 func ValidatePlanBody(s string) error {
 	if len(s) > MaxPlanBytes {
 		return ErrPlanTooLong
@@ -112,7 +112,7 @@ func ValidatePlanBody(s string) error {
 	if !utf8.ValidString(s) || strings.ContainsRune(s, 0) {
 		return ErrNotUTF8
 	}
-	if strings.TrimSpace(s) == "" {
+	if blankText(s) {
 		return ErrBodyEmpty
 	}
 	return nil

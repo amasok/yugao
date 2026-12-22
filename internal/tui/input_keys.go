@@ -17,7 +17,10 @@ import (
 var (
 	tInputKeySave = i18n.New("%s 下書きとして保存", "%s save as a draft")
 	// tInputKeySay is tInputKeySave where the agent sees what is saved at once (Model.saysNow).
-	tInputKeySay     = i18n.New("%s 会話に置く (すぐ見えます)", "%s tell the agent now")
+	tInputKeySay = i18n.New("%s 会話に置く (すぐ見えます)", "%s tell the agent now")
+	// tInputKeyAccept is tInputKeySave where saving accepts an agent's proposal as edited
+	// (Model.saveAccepts).
+	tInputKeyAccept  = i18n.New("%s 保存して受け入れる", "%s save and accept")
 	tInputKeyEditor  = i18n.New("%s $EDITOR", "%s $EDITOR")
 	tInputKeyPreview = i18n.New("%s 整形の確認", "%s see it formatted")
 	tInputKeyBack    = i18n.New("%s 入力に戻る", "%s back to typing")
@@ -190,8 +193,12 @@ func (m *Model) inputKeysLine(preview bool) string {
 		}
 	}
 	save := tInputKeySave
-	if m.input != nil && m.saysNow(m.input.kind) {
+	switch {
+	case m.input == nil:
+	case m.saysNow(m.input.kind):
 		save = tInputKeySay
+	case m.saveAccepts(m.input):
+		save = tInputKeyAccept
 	}
 	if preview {
 		add(tInputKeyBack, settings.InputPreview)

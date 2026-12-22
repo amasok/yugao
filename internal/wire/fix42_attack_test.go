@@ -22,7 +22,7 @@ func TestAttackRespondBodyChangedAfterApprovalSaysSo(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+	if err := pickNow(f.s, user, conv.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.approvePending(t, false)
@@ -53,7 +53,7 @@ func TestAttackRespondBodyUnchangedKeepsOldReason(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+	if err := pickNow(f.s, user, conv.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.approvePending(t, false)
@@ -74,7 +74,7 @@ func TestAttackMixedReviewAndReplyStaysReviewed(t *testing.T) {
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
+	if err := pickNow(w.s, user, mine.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.draftAt(t, w.id, app.DraftAtInput{Path: "b.go", Line: 1, Body: "ここも"}); err != nil {

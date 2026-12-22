@@ -46,12 +46,12 @@ func TestAgentWatchStartEndAndThin(t *testing.T) {
 	}
 	// The end of the first is written over it.
 	end := w
-	end.Ended = watchT0.Add(time.Minute)
+	end.Ended, end.Idle = watchT0.Add(time.Minute), true
 	if ok, err := a.Mark(end, end.Ended); !ok || err != nil {
 		t.Errorf("end: %v %v", ok, err)
 	}
 	got := a.Read()
-	if len(got) != 1 || !got[0].Ended.Equal(end.Ended) || got[0].Via != WatchViaRequest || got[0].Lane != "prj-a" {
+	if len(got) != 1 || !got[0].Idle || !got[0].Ended.Equal(end.Ended) || got[0].Via != WatchViaRequest || got[0].Lane != "prj-a" {
 		t.Fatalf("read = %+v", got)
 	}
 	// After an end, a start is written at once.

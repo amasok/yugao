@@ -273,9 +273,14 @@ func (rv *responseView) planRows(m *Model, th readmodel.Thread, w, n int) []stri
 		it.block.head += changed
 	}
 	var out []string
+	end := 0
 	for _, cl := range cardLines(m, th, append([]flowItem{it}, rv.planVersions(m, th)...), cardOpt{width: w - 1, fixKey: true}) {
 		out = append(out, cl.text)
+		if cl.block == it.id {
+			end = len(out)
+		}
 	}
+	rv.placeProp(kindPlan, n, n+end)
 	return append(out, rv.diffRows(m, th, kindPlan, w, n+len(out))...)
 }
 
@@ -361,6 +366,8 @@ func (rv *responseView) planKey(m *Model, th readmodel.Thread, s string) tea.Cmd
 		return nil
 	case s == "D":
 		m.setStatus(tRespMovedDrop.In(m.lang))
+		return nil
+	case s == "a" && rv.readFirst(m, th, p):
 		return nil
 	}
 	return m.actOnProposal(s, p)

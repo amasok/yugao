@@ -504,7 +504,24 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 	for i := range out.Merged {
 		out.Merged[i].Key = out.Key
 	}
+	out.LocalWatch = localWatchOf(ctx, ro)
 	return out, sum.MineHeads, nil
+}
+
+// localWatchOf is the scope of the agents' waits on the store ro, which sends to no GitHub
+// repository ("" for one that does, and when it is not known: the waits are shown only).
+func localWatchOf(ctx context.Context, ro *store.ReadOnly) string {
+	var out string
+	_ = ro.View(ctx, func(t *store.ReadTx) error {
+		m, _, err := t.RepoMeta()
+		if err != nil || m.Repo() != "" {
+			return err
+		}
+		epoch, err := t.EventEpoch()
+		out = app.LocalWatchScope(epoch)
+		return err
+	})
+	return out
 }
 
 // storeFailed is the status row of a store that could not be read; busy and out of time

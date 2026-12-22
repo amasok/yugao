@@ -37,7 +37,7 @@ func TestApprovalAttackHiddenThreadsNotShown(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, secret); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+	if err := pickNow(f.s, user, line.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	if _, err := f.s.Review.SetResolveOnSend(ctx, user, line.ID, true); err != nil {

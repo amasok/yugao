@@ -286,7 +286,7 @@ func (c *CrossModel) previewWatch(r readmodel.DashRow, now time.Time) string {
 	since := watchFor(l, now.Sub(x.Since))
 	switch {
 	case !x.Ended.IsZero():
-		return tPrevWrites.F(l, name, tWatchReplying.F(l, watchFor(l, now.Sub(x.Ended))))
+		return tPrevWrites.F(l, name, endedText(l, x.Idle, now.Sub(x.Ended)))
 	case x.Lane != "":
 		return tPrevWatching.F(l, name, tPrevForLane.F(l, cut(termsafe.Visible(string(x.Lane)), maxLaneShown), since))
 	}

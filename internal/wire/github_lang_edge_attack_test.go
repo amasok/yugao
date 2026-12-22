@@ -70,7 +70,7 @@ func TestAttackGitHubLangLegacyWithoutTaskLinkAndPendingEnToJa(t *testing.T) {
 		if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "overall look"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+		if err := pickNow(f.s, user, conv.ID, true); err != nil {
 			t.Fatal(err)
 		}
 		pv := f.preparePending(t, false)
@@ -119,7 +119,7 @@ func TestAttackGitHubLangPendingRespondJaToEnAndCollate(t *testing.T) {
 		if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体コメント"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+		if err := pickNow(f.s, user, conv.ID, true); err != nil {
 			t.Fatal(err)
 		}
 		pv := f.preparePending(t, false)
@@ -330,7 +330,7 @@ func TestAttackGitHubLangTamperedEdgeValuesInDBAndShow(t *testing.T) {
 	t.Run("respond_resolve_tab", func(t *testing.T) {
 		f, line, _ := fixed(t)
 		// Remove reply draft so only push + resolve + request remain; tamper resolve_thread's lang.
-		if _, err := f.s.Review.PickReply(ctx, user, line.ID, false); err != nil {
+		if err := pickNow(f.s, user, line.ID, false); err != nil {
 			t.Fatal(err)
 		}
 		f.approveRespond(t, false)
@@ -372,7 +372,7 @@ func TestAttackGitHubLangMaxFixLinksAndExistingHeadingInDraft(t *testing.T) {
 		if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "done"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+		if err := pickNow(f.s, user, line.ID, true); err != nil {
 			t.Fatal(err)
 		}
 		pv := f.prepareRespond(t)

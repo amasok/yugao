@@ -41,13 +41,15 @@ const (
 // WatchRecord is one agent's wait: who waits (Writer), on what (Scope, the repository's
 // owner/name; Lane and Change, the narrowing, "" for none), through what (Via), and when.
 // ServerLane is the MCP server's lane (`yugao mcp --lane`), a hint for the screens only.
-// Ended is zero while it waits.
+// Ended is zero while it waits. Idle: it ended with nothing given to the agent (false in a
+// record of an earlier yugao, which did not tell).
 type WatchRecord struct {
 	Scope, Writer, Via string
 	Lane, Change       string
 	ServerLane         string
 	Since, Until       time.Time
 	Ended              time.Time
+	Idle               bool
 }
 
 // key is what makes two records the same: a newer one is written over the older.
@@ -69,13 +71,14 @@ type watchLine struct {
 	Since      string `json:"since"`
 	Until      string `json:"until"`
 	Ended      string `json:"ended"`
+	Idle       bool   `json:"idle,omitempty"`
 }
 
 func lineOf(r WatchRecord) watchLine {
 	l := watchLine{Scope: r.Scope, Writer: r.Writer, Via: r.Via, Lane: r.Lane, Change: r.Change, ServerLane: r.ServerLane,
 		Since: r.Since.UTC().Format(time.RFC3339Nano), Until: r.Until.UTC().Format(time.RFC3339Nano)}
 	if !r.Ended.IsZero() {
-		l.Ended = r.Ended.UTC().Format(time.RFC3339Nano)
+		l.Ended, l.Idle = r.Ended.UTC().Format(time.RFC3339Nano), r.Idle
 	}
 	return l
 }
@@ -94,6 +97,7 @@ func (l watchLine) record() (WatchRecord, bool) {
 		if r.Ended, err = time.Parse(time.RFC3339Nano, l.Ended); err != nil {
 			return WatchRecord{}, false
 		}
+		r.Idle = l.Idle
 	}
 	return r, r.valid()
 }

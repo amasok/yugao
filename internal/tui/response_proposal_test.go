@@ -42,8 +42,11 @@ func (w *respWrites) AcceptPlan(ctx context.Context, by actor.Actor, lane review
 	return w.convWrites.AcceptPlan(ctx, by, lane, th, seen, v)
 }
 
-func (w *respWrites) PickReply(_ context.Context, by actor.Actor, th string, on bool) (review.GHReply, error) {
-	w.rec(fmt.Sprintf("pick %s %s %v", by, th, on))
+func (w *respWrites) PickSeen(_ context.Context, by actor.Actor, th, seen string, v int, on bool) (review.GHReply, error) {
+	if w.moved {
+		return review.GHReply{}, review.ErrProposalMoved
+	}
+	w.rec(fmt.Sprintf("pick %s %s %v v%d %s", by, th, on, v, seen))
 	return review.GHReply{}, nil
 }
 
@@ -221,8 +224,8 @@ func TestResponseKeysOnTheSectionsProposal(t *testing.T) {
 		{"a on the review", respReply("waiting", "返信の文", 3), plan(), secReview, []string{"a"}, "accept user:tui th_prop"},
 		{"a on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"a"}, "accept-plan user:tui th_prop v2"},
 		{"a without a reply", nil, plan(), secReply, []string{"a"}, ""},
-		{"a on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"a"}, "pick user:tui th_prop true"},
-		{"a on the reply accepted", respReply("accepted", "返信の文", 3), nil, secReply, []string{"a"}, "pick user:tui th_prop true"},
+		{"a on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"a"}, "pick user:tui th_prop true v1 私の文"},
+		{"a on the reply accepted", respReply("accepted", "返信の文", 3), nil, secReply, []string{"a"}, "pick user:tui th_prop true v3 返信の文"},
 		{"x y on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"x", "y"}, "discard user:tui th_prop"},
 		{"x n on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"x", "n"}, ""},
 		{"x y on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"x", "y"}, "discard-plan user:tui th_prop v2"},

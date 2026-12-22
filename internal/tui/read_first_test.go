@@ -142,6 +142,45 @@ func TestReadFirstInThePane(t *testing.T) {
 	}
 }
 
+// With the plan picked and accepted, a does not put the reply proposal waiting in the send
+// (which would accept it, not read): it says to pick it (#260).
+func TestReadFirstReplyBesideAcceptedPlan(t *testing.T) {
+	t.Parallel()
+	check := func(where string, m *Model, press func(string)) {
+		t.Helper()
+		w := &convWrites{}
+		rec := &pickRec{}
+		m.opt.Review = &planPick{convWrites: w, pick: rec}
+		w.Threads = rec
+		press("tab")
+		press("a")
+		if w.got() != "" || len(rec.picks) != 0 || m.status != tPickWaiting.In(m.lang) {
+			t.Errorf("%s: a wrote %q, picks %v (%q)", where, w.got(), rec.picks, m.status)
+		}
+		press("tab")
+		press("a")
+		if w.got() != "" || m.status != tPropOpened.In(m.lang) {
+			t.Errorf("%s: a on the reply proposal cut wrote %q (%q)", where, w.got(), m.status)
+		}
+	}
+	th := bothThread("waiting", "accepted")
+	th.ReplyDraft.Body = termsafe.TextOf(longText(40))
+	m, _ := planModel(t, th)
+	m.height, m.propPick = 60, map[string]string{th.ID: "reply"}
+	check("diff", m, func(s string) { runCmd(m, keyCmd(m, s)) })
+
+	am, _, _ := agentThreadsModel(t)
+	for i := range am.ov.Threads {
+		if x := &am.ov.Threads[i]; x.ID == "th_plan" {
+			x.ReplyDraft.Body, x.Plan = termsafe.TextOf(longText(40)), planOf("accepted", 2, "直します")
+		}
+	}
+	am.width, am.height, am.propPick = 140, 60, map[string]string{"th_plan": "reply"}
+	am.top().(*tabsView).agent.sel = "th_plan"
+	screenOf(am)
+	check("agent tab", am, func(s string) { typ(am, s) })
+}
+
 // The agent tab: a proposal cut, and one that is not but whose first lines are above the
 // screen, are opened from their first line.
 func TestReadFirstOnTheAgentTab(t *testing.T) {
