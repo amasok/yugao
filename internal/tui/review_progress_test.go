@@ -97,6 +97,17 @@ func TestSendTellsRevokeFailed(t *testing.T) {
 	if m.status != "could not record the revocation of 1 approval done; it is recorded again at the next send" || !m.isErr {
 		t.Errorf("status = %q (err %v)", m.status, m.isErr)
 	}
+	// The list of the revoked near its limit (#239), told in the same place.
+	m = &Model{}
+	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 2, Responded: []string{"c1"}, RevokesNearFull: true}})
+	if m.status != "返信を送りました。取り消しの一覧 (revoked-approvals) が上限に近づいています。docs/troubleshooting.md を見てください" || m.isErr {
+		t.Errorf("status = %q (err %v)", m.status, m.isErr)
+	}
+	m = &Model{lang: i18n.En}
+	m.gotSend(sendMsg{res: readmodel.SendResult{RevokesNearFull: true}})
+	if m.status != "the list of revocations (revoked-approvals) nears its limit; see docs/en/troubleshooting.md" || !m.isErr {
+		t.Errorf("status = %q (err %v)", m.status, m.isErr)
+	}
 	m = &Model{}
 	m.gotSend(sendMsg{res: readmodel.SendResult{Sent: 1, Reviewed: []string{"c1"}}})
 	if strings.Contains(m.status, "取り消し") {

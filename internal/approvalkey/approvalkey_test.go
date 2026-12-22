@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"runtime"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 
 	"github.com/amasok/yugao/internal/testguard"
@@ -91,6 +93,88 @@ func TestRevokeStopsAtTheLimit(t *testing.T) {
 	}
 	if err := k.Revoke("apv_b"); err != nil {
 		t.Errorf("one that fits: %v", err)
+	}
+}
+
+// The list is told to near its limit from nearRevoked on, while it still takes ids (#239).
+func TestRevokedNearFull(t *testing.T) {
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
+	if k.RevokedNearFull() {
+		t.Error("near full without a list")
+	}
+	if err := k.Revoke("apv_a"); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(k.Path()), RevokedFile)
+	for size, want := range map[int]bool{6: false, nearRevoked - 1: false, nearRevoked: true, maxRevoked: true} {
+		if err := os.WriteFile(path, []byte(strings.Repeat("\n", size)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		if got := k.RevokedNearFull(); got != want {
+			t.Errorf("%d bytes: near full = %v, want %v", size, got, want)
+		}
+	}
+	if err := os.WriteFile(path, []byte(strings.Repeat("\n", nearRevoked)), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Revoke("apv_b"); err != nil {
+		t.Errorf("a list near its limit takes no id: %v", err)
+	}
+}
+
+// Many revoking at once near the limit do not write past it together (#239), and leave no
+// lock behind.
+func TestRevokeAtOnceStaysInTheLimit(t *testing.T) {
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
+	if _, err := k.Sign([]byte("m")); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(filepath.Dir(k.Path()), RevokedFile)
+	const id = "apv_abcde" // 10 bytes with its newline
+	for range 20 {
+		if err := os.WriteFile(path, []byte(strings.Repeat("\n", maxRevoked-15)), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		var wg sync.WaitGroup
+		var wrote atomic.Int32
+		start := make(chan struct{})
+		for range 8 {
+			wg.Go(func() {
+				<-start
+				if NewOutsideRepo(k.Path()).Revoke(id) == nil {
+					wrote.Add(1)
+				}
+			})
+		}
+		close(start)
+		wg.Wait()
+		fi, err := os.Stat(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if wrote.Load() != 1 || fi.Size() > maxRevoked {
+			t.Fatalf("%d wrote; %d bytes, the limit is %d", wrote.Load(), fi.Size(), maxRevoked)
+		}
+	}
+	if _, err := os.Lstat(path + ".lock"); err == nil {
+		t.Error("the lock was left")
+	}
+}
+
+// Without the lock (something odd in its place) an approval is revoked all the same.
+func TestRevokeWithoutTheLock(t *testing.T) {
+	k := NewOutsideRepo(filepath.Join(t.TempDir(), "yugao", FileName))
+	if _, err := k.Sign([]byte("m")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Mkdir(filepath.Join(filepath.Dir(k.Path()), RevokedFile+".lock"), 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if err := k.Revoke("apv_a"); err != nil {
+		t.Fatal(err)
+	}
+	if got, err := k.Revoked("apv_a"); err != nil || !got {
+		t.Errorf("revoked = %v, %v", got, err)
 	}
 }
 

@@ -578,6 +578,7 @@ func (a keyAdapter) Sign(msg []byte) (string, error) { return a.k.Sign(msg) }
 func (a keyAdapter) Revoke(id string) error               { return a.k.Revoke(id) }
 func (a keyAdapter) Revoked(id string) (bool, error)      { return a.k.Revoked(id) }
 func (a keyAdapter) RevokedIDs() (map[string]bool, error) { return a.k.RevokedIDs() }
+func (a keyAdapter) RevokedNearFull() bool                { return a.k.RevokedNearFull() }
 
 func (a keyAdapter) Verify(msg []byte, sig string) (bool, error) {
 	ok, err := a.k.Verify(msg, sig)

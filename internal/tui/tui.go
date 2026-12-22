@@ -11,6 +11,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"sync/atomic"
 	"time"
 
 	tea "charm.land/bubbletea/v2"
@@ -252,10 +253,10 @@ type Model struct {
 
 	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
 
-	seq      int // numbers the reads of the store
-	boardSeq int // the newest list read shown
-	ovSeq    int // the newest overview read shown
-	stats    [][2]int
+	seq       *atomic.Int64 // numbers the reads of the store as they begin and end (readSpan)
+	boardRead readSpan      // the list's read shown
+	ovRead    readSpan      // the overview's read shown
+	stats     [][2]int
 
 	dv      int64
 	dvKnown bool
@@ -284,7 +285,7 @@ func New(ctx context.Context, opt Options) *Model {
 	if mdr == nil {
 		mdr = mdrender.New()
 	}
-	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}},
+	m := &Model{opt: opt, lang: opt.Lang, ctx: ctx, width: 80, height: 24, stack: []view{&listView{}}, seq: new(atomic.Int64),
 		lastTurn: map[string]string{}, tookBack: map[string]bool{}, oview: newOverviewView(), dview: newDiffView(), pview: &previewView{}, mdr: mdr}
 	m.inKeys = newInputKeys(opt.InputKeys)
 	if s := withStartNotes(opt.Lang, opt.LocalBase, opt.StartNotes); s != "" {
@@ -332,15 +333,18 @@ func (m *Model) pop() {
 
 // Messages.
 type (
-	// boardMsg and overviewMsg carry the number of the read, so that an older read that
-	// ends after a newer one does not put the screen back.
+	// readSpan is when a read of the store ran, in the numbers Model.seq gives as reads
+	// begin (seq) and end (end): not when it was asked for, as a command may start late.
+	readSpan struct{ seq, end int64 }
+	// boardMsg and overviewMsg carry the span of the read, so that an older read that
+	// comes back after a newer one does not put the screen back.
 	boardMsg struct {
-		seq   int
+		readSpan
 		items []readmodel.BoardItem
 		err   error
 	}
 	overviewMsg struct {
-		seq int
+		readSpan
 		id  string
 		ov  readmodel.Overview
 		err error
@@ -396,12 +400,21 @@ func (m *Model) readDV() tea.Cmd {
 	}
 }
 
+// after reports whether the read r began once the read shown had ended: what it read is as
+// new or newer.
+func (r readSpan) after(shown readSpan) bool { return r.seq >= shown.end }
+
+// overlaps reports whether r and the read shown ran at the same time: which of them read
+// the store last is not known, so the store is read again instead of showing r. That read
+// begins after the one shown ended.
+func (r readSpan) overlaps(shown readSpan) bool { return !r.after(shown) && r.end > shown.seq }
+
 func (m *Model) loadBoard() tea.Cmd {
-	m.seq++
-	q, seq := m.opt.Query, m.seq
+	q := m.opt.Query
 	return func() tea.Msg {
+		seq := m.seq.Add(1)
 		items, err := q.Board(m.ctx, me)
-		return boardMsg{seq: seq, items: items, err: err}
+		return boardMsg{readSpan: readSpan{seq, m.seq.Add(1)}, items: items, err: err}
 	}
 }
 
@@ -410,11 +423,10 @@ func (m *Model) loadOverview() tea.Cmd {
 	if id == "" {
 		return nil
 	}
-	m.seq++
-	seq := m.seq
 	return func() tea.Msg {
+		seq := m.seq.Add(1)
 		ov, err := q.Overview(m.ctx, me, id)
-		return overviewMsg{seq: seq, id: id, ov: ov, err: err}
+		return overviewMsg{readSpan: readSpan{seq, m.seq.Add(1)}, id: id, ov: ov, err: err}
 	}
 }
 
@@ -556,10 +568,13 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case boardMsg:
-		if msg.seq < m.boardSeq {
+		if msg.overlaps(m.boardRead) {
+			return m, m.loadBoard()
+		}
+		if !msg.after(m.boardRead) {
 			return m, nil
 		}
-		m.boardSeq = msg.seq
+		m.boardRead = msg.readSpan
 		if msg.err != nil {
 			m.setErr(msg.err)
 			return m, nil
@@ -572,10 +587,18 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case overviewMsg:
-		if msg.id != m.changeID || msg.seq < m.ovSeq {
+		if msg.id != m.changeID {
 			return m, nil
 		}
-		m.ovSeq = msg.seq
+		// With no overview shown (the change just opened) any read of it is shown: the last
+		// one was of another change.
+		if m.ov != nil && msg.overlaps(m.ovRead) {
+			return m, m.loadOverview()
+		}
+		if m.ov != nil && !msg.after(m.ovRead) {
+			return m, nil
+		}
+		m.ovRead = msg.readSpan
 		if msg.err != nil {
 			// What was to be done once it is read is dropped: a later reading of it is no
 			// longer what the dashboard asked for.

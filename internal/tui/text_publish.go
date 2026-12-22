@@ -31,6 +31,8 @@ var (
 	tPubRevokeFailed = i18n.NewN("済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"could not record the revocation of %d approval done; it is recorded again at the next send",
 		"could not record the revocation of %d approvals done; they are recorded again at the next send")
+	tPubRevokesNearFull = i18n.New("取り消しの一覧 (revoked-approvals) が上限に近づいています。docs/troubleshooting.md を見てください",
+		"the list of revocations (revoked-approvals) nears its limit; see docs/en/troubleshooting.md")
 	// The keys' lines of the screen (openspec key-hints design-screens.md 2.6).
 	tPubKeysRev       = i18n.New("space 入れる/外す  a 足す  r 段から出る", "space in/out  a add  r leave the section")
 	tPubKeysDiff      = i18n.New("d 本文に戻る  esc やめる", "d back to the body  esc cancel")

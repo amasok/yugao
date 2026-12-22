@@ -818,6 +818,9 @@ func (s *Server) send(ctx context.Context, repo Repo) (state, msg string, branch
 	if res.RevokeFailed > 0 {
 		s.logf("%s", tLogRevoke.N(s.opt.Lang, res.RevokeFailed, res.RevokeFailed))
 	}
+	if res.RevokesNearFull {
+		s.logf("%s", tLogRevokesFull.In(s.opt.Lang))
+	}
 	switch {
 	case errors.Is(err, app.ErrSendBusy) || (err == nil && res.Busy):
 		return "queued", tSendBusy.In(l), res.Branches

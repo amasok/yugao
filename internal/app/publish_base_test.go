@@ -139,6 +139,30 @@ func TestSendHoldsPushOffGitHubBase(t *testing.T) {
 	}
 }
 
+// gh switched after the approval, to an account that does not see the base on GitHub: the
+// push is held for the account, not for the base, which is not even asked (#239).
+func TestSendTellsTheAccountBeforeTheBase(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	in := pubApproveInput(f.prepare(t))
+	in.BaseOID = localBaseAhead(f)
+	if _, err := f.publish.Approve(context.Background(), pubUser, in); err != nil {
+		t.Fatal(err)
+	}
+	f.remote.setViewer("U_other", "other")
+	asked := f.remote.calls["CommitExists"]
+	r := f.send(t)
+	if r.Sent != 0 || r.Stopped != viewerChanged("me", "other") {
+		t.Errorf("send = %+v", r)
+	}
+	if got := f.states(t); got != "held,pending" {
+		t.Errorf("ops = %s", got)
+	}
+	if n := f.remote.calls["CommitExists"]; n != asked || f.remote.writes() != 0 {
+		t.Errorf("GitHub was asked for the base (%d, was %d) or written to", n, asked)
+	}
+}
+
 // GitHub not read when sending (offline): the push is not sent and stays pending, and
 // goes once GitHub answers.
 func TestSendGitHubBaseNotRead(t *testing.T) {
