@@ -27,6 +27,7 @@ const (
 	navSpec                    // a change's openspec tab, on a file
 	navSend                    // the screen to send (sendall.go), kept as Model.sendKept when left
 	navAgent                   // a change's agent tab (agent.go), on a proposal
+	navBody                    // a change's title and body (bodyview.go)
 )
 
 // navPlace is a place in the history: the screen, what it shows, and where its cursor and
@@ -117,6 +118,8 @@ func (m *Model) here() (navPlace, bool) {
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, scroll: v.off}, true
 		case *responseView:
 			return navPlace{kind: navThread, change: m.changeID, thread: v.thread, github: true, scroll: v.off}, true
+		case *bodyView:
+			return navPlace{kind: navBody, change: m.changeID, cursor: v.cursor, scroll: v.off}, true
 		case *diffView:
 			if v.want != nil {
 				// Gone back to, the diff not read yet: the place is the one it will show.
@@ -299,6 +302,10 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 		} else {
 			m.pushView(&threadView{thread: p.thread, off: p.scroll})
 		}
+	case navBody:
+		b := newBodyView()
+		b.cursor, b.off = p.cursor, p.scroll
+		m.pushView(b)
 	case navDiff, navPreview:
 		tabs.cur = tabDiff
 		d := m.dview
@@ -415,6 +422,8 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 		if !brief && p.file != "" {
 			return word + " " + oneLine(p.file)
 		}
+	case navBody:
+		word = tPlaceBody.In(m.lang)
 	case navSend:
 		word = tPlaceSend.In(m.lang)
 	case navAgent:

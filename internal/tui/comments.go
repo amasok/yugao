@@ -270,8 +270,11 @@ func (c *commentsTab) keys(m *Model) string {
 	if canResolve(th) {
 		items = append(items, tKeyResolveIt)
 	}
-	if th.Anchor != nil {
+	switch {
+	case th.Anchor != nil:
 		items = append(items, tKeyToDiff)
+	case th.About != nil:
+		items = append(items, tBodyKeyOpen)
 	}
 	return hintJoin(m.lang, append(items, filter)...)
 }
@@ -573,7 +576,7 @@ func markCols(th readmodel.Thread) string {
 
 // threadPlace is where a thread is, as its row says it.
 func threadPlace(m *Model, th readmodel.Thread) string {
-	if th.Anchor != nil {
+	if th.Anchor != nil || th.About != nil {
 		return where(m.lang, th)
 	}
 	if th.GitHub != nil && th.GitHub.Subject == string(review.SubjectConversation) {
@@ -874,6 +877,10 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 	case "enter":
 		return m.openThread(th.ID)
 	case "d":
+		if th.About != nil {
+			m.openBody(th.ID) // (its lines are the body's; esc comes back here)
+			return nil
+		}
 		return m.diffAtThread(th)
 	case "r":
 		return m.writeOn(th, false) // a local thread's talk, or the reply

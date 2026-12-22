@@ -14,6 +14,7 @@ var (
 	tPlaceThreads  = i18n.New("コメント", "comments")
 	tPlaceThread   = i18n.New("スレッド", "thread")
 	tPlaceDiff     = i18n.New("差分", "diff")
+	tPlaceBody     = i18n.New("題と本文", "title and body")
 	tPlacePreview  = i18n.New("プレビュー", "preview")
 	tPlaceSend     = i18n.New("送る前の確認", "before sending")
 
