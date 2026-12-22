@@ -74,7 +74,7 @@ func TestPubViewLines(t *testing.T) {
 	if got := v.title(m); got != "PR を出す ─ octo/hello" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "y 承認して送る  e 題と本文を直す  D draft  t Asana  r レビュアー  + 足す  d 未レビューの差分  m 整形 / 生  j/k スクロール  esc やめる" {
+	if got := v.keys(m); got != "y 承認して送る  e 直す  d 未レビュー  r レビュアー  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	all := strings.Join(v.lines(m, 100, 100), "\n")
@@ -93,7 +93,7 @@ func TestPubViewLines(t *testing.T) {
 
 	// The other states: the reviewers' section, the + line, the unreviewed diff.
 	v.revOn = true
-	if got := v.keys(m); got != "j/k 動く  space 入れる / 外す  + 足す  r/esc 段から出る" {
+	if got := v.keys(m); got != "space 入れる/外す  + 足す  r 段から出る" {
 		t.Errorf("keys in the reviewers = %q", got)
 	}
 	v.revOn, v.add = false, &nameInput{}
@@ -101,7 +101,7 @@ func TestPubViewLines(t *testing.T) {
 		t.Errorf("keys on + = %q", got)
 	}
 	v.add, v.showDiff = nil, true
-	if got := v.keys(m); got != "d 本文に戻る  j/k スクロール  esc やめる" {
+	if got := v.keys(m); got != "d 本文に戻る  esc やめる" {
 		t.Errorf("keys on the diff = %q", got)
 	}
 	if v.showsMD(m) {
@@ -113,7 +113,7 @@ func TestPubViewLines(t *testing.T) {
 
 	// No task's link and nothing unreviewed: their keys go; approving again says so.
 	v = &pubView{pv: readmodel.PublishPreview{ChangeID: "c1", Repo: "octo/hello", Reapprove: true}}
-	if got := v.keys(m); got != "y 承認して送る  e 題と本文を直す  D draft  r レビュアー  + 足す  m 整形 / 生  j/k スクロール  esc やめる" {
+	if got := v.keys(m); got != "y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	if got := v.title(m); got != "承認し直す ─ octo/hello" {

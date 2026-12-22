@@ -27,7 +27,7 @@ func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *
 	r.waitFor("P PR を出す")
 	// The pull request made (P, y: TestPublishFlow on wire), read through data_version.
 	h.publish(id)
-	r.waitFor("M merge")
+	r.waitFor("S 返信を送る") // (M is in ?: openspec key-hints design-screens.md 2.4)
 	h.editReview(id, func(d *fakegithub.ReviewData) {
 		d.HeadOID = fakeHeadOID
 		d.ReviewDecision = "APPROVED"
@@ -40,7 +40,7 @@ func mergeableOnScreen(t *testing.T, edit func(*fakegithub.ReviewData)) (*run, *
 	r.waitFor("まだ取り込んでいません (ctrl+r で取り込む)")
 	r.key("ctrl+r")
 	r.waitFor("取り込みました")
-	r.waitFor("M merge")
+	r.waitFor("S 返信を送る") // (M is in ?: openspec key-hints design-screens.md 2.4)
 	return r, h, id
 }
 
@@ -89,7 +89,7 @@ func TestMergeScreenBlocked(t *testing.T) {
 	r, _, _ := mergeableOnScreen(t, func(d *fakegithub.ReviewData) { d.MergeState = "BLOCKED" })
 	r.key("M")
 	r.waitFor("保護のルールで止まっています")
-	if strings.Contains(r.screen(), "y 承認して merge する") {
+	if strings.Contains(r.screen(), "y 承認して merge") {
 		t.Error("the screen opened")
 	}
 }

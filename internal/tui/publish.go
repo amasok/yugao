@@ -296,15 +296,11 @@ func (ps *pubView) keys(m *Model) string {
 	if ps.showDiff {
 		return tPubKeysDiff.In(l)
 	}
-	s := tPubKeysY.In(l)
-	if ps.pv.TaskLink != "" {
-		s += "  t Asana"
-	}
-	s += tPubKeysRevAdd.In(l)
+	// t Asana, + add, m drawn/raw are in ? (design-screens.md 2.6).
 	if ps.pv.Unreviewed > 0 {
-		s += tPubKeysUnrev.In(l)
+		return tPubKeysUnrev.In(l)
 	}
-	return s + tPubKeysEnd.In(l)
+	return tPubKeys.In(l)
 }
 
 func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
@@ -385,7 +381,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
 	}
 	// The same words approval show prints (readmodel.ApprovalOf).
-	notes := readmodel.PublishNotes(pv.Unresolved, pv.Unreviewed)
+	notes := readmodel.PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)
 	if len(notes) > 0 {
 		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range notes {

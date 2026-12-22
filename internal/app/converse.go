@@ -32,21 +32,62 @@ var (
 )
 
 // SayInput is a message: its change, its body and the line of the diff it points at (Path
-// and Line, both or neither; the head's side, in the diff only).
+// and Line, both or neither; the head's side, in the diff only), or the thread it is said
+// on (Thread; not with Path and Line, which yugao takes from the thread's place now).
 type SayInput struct {
 	Change string
 	Body   string
 	Path   string
 	Line   int
+	// Thread is the thread the message is said on ("": the change's conversation,
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1).
+	Thread string
+	// Show is the user's yes to what saying on Thread needs first (the user's only): on a
+	// thread no agent reaches, its GitHub comments are shown to the agent and its mark of
+	// not handing it taken off (ErrThreadNotShown without it); on a local thread with drafts
+	// of the user's, they are handed to the agent (ErrThreadHasDrafts without it). Neither
+	// moves the turn nor the round.
+	Show bool
 }
 
-// Say writes by's message in the change's conversation.
+var (
+	tThreadWithLine = i18n.New("スレッドを指すときは、パスと行は付けません (スレッドの今の位置から入ります)",
+		"a thread takes no path and line (they come from the thread's place now)")
+	errThreadWithLine = i18n.Errorf(tThreadWithLine)
+	tThreadNotShown   = i18n.New("このスレッドは agent に渡していません (見せてから書きます)",
+		"this thread is not handed to the agent (show it first)")
+	// ErrThreadNotShown is why the user's message on a thread no agent reaches is not
+	// written without SayInput.Show (design-thread.md 2.3): the TUI asks first.
+	ErrThreadNotShown = i18n.Errorf(tThreadNotShown)
+	tThreadHasDrafts  = i18n.New("このスレッドには agent に渡していない下書きがあります (渡してから書きます)",
+		"this thread has drafts not handed to the agent (hand them first)")
+	// ErrThreadHasDrafts is why the user's message on a local thread with drafts of the
+	// user's not handed off is not written without SayInput.Show (design-local.md 5 章).
+	ErrThreadHasDrafts  = i18n.Errorf(tThreadHasDrafts)
+	tThreadNotReachable = i18n.New("このスレッドは agent に見せられるコメントがないので、ここでは書けません",
+		"this thread has no comment the agent may be shown, so nothing is said on it")
+	// ErrThreadNotReachable is why the user's message is not written on a thread the agent
+	// does not reach even once shown (only outsiders' comments, a memo of another person's
+	// pull request): nothing is written.
+	ErrThreadNotReachable = i18n.Errorf(tThreadNotReachable)
+)
+
+// Say writes by's message in the change's conversation, or on a thread (in.Thread).
 func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error) {
 	if err := actor.Check(by, actor.OpSay); err != nil {
 		return review.Message{}, err
 	}
 	if err := review.ValidateCommentBody(in.Body); err != nil {
 		return review.Message{}, inputErr("body", err)
+	}
+	if in.Show && !by.IsUser() {
+		return review.Message{}, actor.ErrUserOnly
+	}
+	if in.Thread != "" {
+		if in.Path != "" || in.Line != 0 {
+			return review.Message{}, inputErr("thread", errThreadWithLine)
+		}
+		return r.sayOnThread(ctx, by, in)
 	}
 	if in.Path != "" || in.Line != 0 {
 		if in.Path == "" || in.Line <= 0 {
@@ -113,6 +154,141 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 	return m, nil
 }
 
+// anyAgent stands for every agent when the user asks whether a thread reaches the agents:
+// an agent of no comment's own reads what every agent reads (a comment sent, a GitHub
+// comment handed). A draft comment of agent:cli's own would count as read too; an agent's
+// comment is sent as it is written, so there is none.
+const anyAgent = actor.AgentCLI
+
+// sayOnThread writes by's message on thread in.Thread (design-thread.md 2.1, design-local.md
+// 3・5 章), in one transaction with what it needs: the message's path and line are the
+// thread's place now (none when outdated or on the whole change). An agent says only on a
+// thread it reaches (draftReachable; another is not found to it). On a local thread of one's
+// own change, the user's word reaches the agent at once: drafts of the user's on it are
+// handed with it (in.Show, else ErrThreadHasDrafts), and a resolved or addressed thread is
+// opened again; it is refused on a change whose round trip is over (checkLocal). On another
+// thread the user writes only once the agent reaches it: with in.Show its GitHub comments
+// are shown to the agent and its mark of not handing it is taken off, as a request does
+// (else ErrThreadNotShown). The turn and the round never move.
+func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error) {
+	var want review.ChangeID
+	if in.Change != "" {
+		var err error
+		if want, err = r.changeID(ctx, in.Change); err != nil {
+			return review.Message{}, err
+		}
+	}
+	msgID, err := r.newID(review.PrefixMessage)
+	if err != nil {
+		return review.Message{}, err
+	}
+	var m review.Message
+	err = r.store.Update(ctx, func(tx Tx) error {
+		th, c, err := loadThread(tx, in.Thread)
+		if err != nil {
+			return err
+		}
+		if want != "" && th.ChangeID != want {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		cms, err := tx.Comments(th.ID)
+		if err != nil {
+			return err
+		}
+		side, err := sideOf(tx, c, th)
+		if err != nil {
+			return err
+		}
+		if !by.IsUser() && !draftReachable(th, c, cms, side.Talk, by) {
+			return inputErr("thread", ErrThreadNotFound)
+		}
+		if c.State == review.StateClosed {
+			return review.ErrChangeClosed
+		}
+		now := r.now()
+		if th.IsTalkThread(c) {
+			if err := checkLocal(tx, c); err != nil {
+				return err
+			}
+			if by.IsUser() {
+				if err := r.handDrafts(tx, &th, c, cms, in.Show, now); err != nil {
+					return err
+				}
+			}
+		} else if by.IsUser() && !draftReachable(th, c, cms, side.Talk, anyAgent) {
+			if !in.Show {
+				return ErrThreadNotShown
+			}
+			if err := showThread(tx, th, cms, side.Viewer); err != nil {
+				return err
+			}
+			// Shown, it must reach the agents now: a thread with nothing to show (only
+			// outsiders' comments, a memo of another person's pull request) takes no word
+			// the agent could not read nor answer.
+			if cms, err = tx.Comments(th.ID); err != nil {
+				return err
+			}
+			if !draftReachable(th, c, cms, side.Talk, anyAgent) {
+				return ErrThreadNotReachable
+			}
+		}
+		if m, err = review.NewMessage(msgID, th.ChangeID, by, review.MessageSay, in.Body, now); err != nil {
+			return inputErr("body", err)
+		}
+		m.ThreadID = th.ID
+		if p := th.Current; p != nil && !th.Outdated {
+			m.Path, m.Line = p.Path, p.Line
+		}
+		return tx.InsertMessage(m)
+	})
+	if err != nil {
+		return review.Message{}, err
+	}
+	return m, nil
+}
+
+// handDrafts makes ready local thread th (of change c, with its comments cms) for a word of
+// the user's: its drafts of the user's are handed to the agent in the change's round now when
+// show says so (ErrThreadHasDrafts when there are some and it does not), and it is opened
+// again when it was resolved or addressed (the user did not take it as settled).
+func (r *Review) handDrafts(tx Tx, th *review.Thread, c review.Change, cms []review.Comment, show bool, now time.Time) error {
+	var drafts []review.Comment
+	for _, cm := range cms {
+		if cm.State == review.Draft && cm.Author.IsUser() {
+			drafts = append(drafts, cm)
+		}
+	}
+	if len(drafts) > 0 && !show {
+		return ErrThreadHasDrafts
+	}
+	for _, cm := range drafts {
+		cm.Send(c.Round, now)
+		if err := tx.UpdateComment(cm); err != nil {
+			return err
+		}
+	}
+	if th.ReopenForUserReply(now) {
+		return tx.UpdateThread(*th)
+	}
+	return nil
+}
+
+// showThread shows GitHub thread th's comments (cms) to the agent, as a request does
+// (review.HandedComments, of viewer: the pull request's viewer), and takes its mark of not
+// handing it off (design-thread.md 2.3). Another thread has nothing to show.
+func showThread(tx Tx, th review.Thread, cms []review.Comment, viewer string) error {
+	if !th.IsGitHub() {
+		return nil
+	}
+	if th.Hold == review.HoldHold {
+		th.Hold = review.HoldAuto
+		if err := tx.SetThreadChoices(th); err != nil {
+			return err
+		}
+	}
+	return tx.ShowGitHubComments(th.ID, review.HandedComments(th, cms, viewer))
+}
+
 // ReadConversation moves where the user has read the change's conversation to upTo (the
 // time of the last of the agents' words read; openspec/changes/archive/2026-12-22-agent-watch design-status.md
 // 11.2): the user's only, the TUI's. It is only moved forward, and written only then: false
@@ -158,23 +334,16 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 	if th.Anchor != nil {
 		m.Path, m.Line = th.Anchor.Path, th.Anchor.Line
 	}
+	m.ProposalKind, m.ProposalVersion = review.ProposalReply, max(cur.Version, 1)
 	return tx.InsertMessage(m)
 }
 
-// Accept takes the agent's proposal on the thread threadRef names as it is: accepted and
-// put in what to send, its writer kept (the user's a).
-func (r *Review) Accept(ctx context.Context, by actor.Actor, threadRef string) (review.GHReply, error) {
-	return r.accept(ctx, by, threadRef, nil)
-}
-
-// AcceptSeen is Accept of the proposal only as the user saw it: when the agent rewrote it
-// since (its body is not seen), it is refused (review.ErrProposalChanged) and nothing is
-// accepted, so that what the user did not read is never taken (the TUI's a).
-func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error) {
-	return r.accept(ctx, by, threadRef, &seen)
-}
-
-func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, seen *string) (review.GHReply, error) {
+// AcceptSeen takes the agent's proposal on the thread threadRef names as it is (accepted and
+// put in what to send, its writer kept), only as the user saw it, of body seen and version
+// seenVersion: when the agent rewrote it since, it is refused (review.ErrProposalChanged
+// for another body, review.ErrProposalMoved for another version) and nothing is accepted,
+// so that what the user did not read is never taken (the TUI's a).
+func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
@@ -188,7 +357,10 @@ func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, s
 		if err != nil {
 			return err
 		}
-		if seen != nil && cur.Body != *seen {
+		if cur.Version != seenVersion {
+			return review.ErrProposalMoved
+		}
+		if cur.Body != seen {
 			return review.ErrProposalChanged
 		}
 		if err := cur.Accept(th, c, busy, r.now()); err != nil {
@@ -200,20 +372,22 @@ func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, s
 	return out, err
 }
 
-// EditAccept writes body over the agent's proposal on the thread threadRef names and so
-// accepts it (the user's e): the writer becomes the user, and the agent's text stays in the
+// EditAccept writes body over the agent's proposal on the thread threadRef names, of
+// version seenVersion as the user read it (else review.ErrProposalMoved), and so accepts it
+// (the user's e): the writer becomes the user, and the agent's text stays in the
 // conversation (edited).
-func (r *Review) EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error) {
+func (r *Review) EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, true, "")
+	return r.draftReply(ctx, by, threadRef, body, &seenVersion, "")
 }
 
-// Discard throws the agent's proposal on the thread threadRef names away (the user's x):
-// its text goes to the conversation (discarded) and the draft is removed, so that the
-// thread may have a new one.
-func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string) error {
+// Discard throws the agent's proposal on the thread threadRef names away, of version
+// seenVersion as the user read it (else review.ErrProposalMoved, and nothing changes; the
+// user's x): its text goes to the conversation (discarded) and to the versions kept, and
+// the draft is removed, so that the thread may have a new one, of the next version.
+func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error {
 	if err := actor.Check(by, actor.OpDiscardProposal); err != nil {
 		return err
 	}
@@ -229,7 +403,13 @@ func (r *Review) Discard(ctx context.Context, by actor.Actor, threadRef string) 
 		if err := cur.CheckDiscardable(busy); err != nil {
 			return err
 		}
+		if cur.Version != seenVersion {
+			return review.ErrProposalMoved
+		}
 		if err := r.keepProposal(tx, cur, th, review.MessageDiscarded, r.now()); err != nil {
+			return err
+		}
+		if err := tx.KeepVersion(review.ReplyVersionOf(cur)); err != nil {
 			return err
 		}
 		return tx.DeleteReply(cur.ID)
@@ -254,9 +434,18 @@ func conversationThread(tx ReadTx, id review.ChangeID) (review.Thread, error) {
 // Messages are the change's conversation in the order said (after: those after the message
 // of that id). An agent (any viewer but the user) is shown only what a user or an agent
 // wrote: not a configured command's answer (agent:ask), which may carry text not handed to
-// it, nor a writer of no known kind.
+// it, nor a writer of no known kind; and nothing said on a thread it does not reach
+// (draftReachable), only counted (Hidden; openspec/changes/archive/2026-12-22-review-layout design-thread.md
+// 2.1).
 func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error) {
-	id, err := q.changeID(ctx, changeRef)
+	return q.ThreadMessages(ctx, viewer, changeRef, "", after)
+}
+
+// ThreadMessages are Messages, of thread threadRef only when it is not "" (those said on
+// it; design-thread.md 5 章). A thread not of the change, or one an agent does not reach,
+// is not found.
+func (q *Query) ThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string) (readmodel.Messages, error) {
+	id, err := q.messagesChange(ctx, changeRef, threadRef)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
@@ -264,8 +453,12 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 		after = ""
 	}
 	var ms []review.Message
+	var sc messageScope
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		var err error
+		if sc, err = scopeOf(tx, viewer, id, threadRef); err != nil {
+			return err
+		}
 		ms, err = tx.Messages(id, after)
 		return err
 	})
@@ -276,28 +469,124 @@ func (q *Query) Messages(ctx context.Context, viewer actor.Actor, changeRef, aft
 		return readmodel.Messages{}, err
 	}
 	out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id)}
-	out.Messages, out.More = shownMessages(viewer, ms)
+	out.Messages, out.More, out.Hidden = sc.shownMessages(ms)
 	return out, nil
 }
 
-// shownMessages are ms as viewer is shown them (Messages), and whether some were left out
-// to keep an agent's answer small.
-func shownMessages(viewer actor.Actor, ms []review.Message) ([]readmodel.Message, bool) {
-	out := []readmodel.Message{}
-	size := 0
+// messagesChange is the change whose messages are read: changeRef's, or (changeRef "" and
+// a thread named) the thread's, so that the thread alone names it.
+func (q *Query) messagesChange(ctx context.Context, changeRef, threadRef string) (review.ChangeID, error) {
+	if changeRef != "" || threadRef == "" {
+		return q.changeID(ctx, changeRef)
+	}
+	var id review.ChangeID
+	err := q.store.View(ctx, func(tx ReadTx) error {
+		th, err := loadThreadOnly(tx, threadRef)
+		id = th.ChangeID
+		return err
+	})
+	return id, err
+}
+
+// messageScope is which messages of a change viewer is shown: those of writers it is shown
+// (shownTo), on thread only when it is not "", and for an agent none said on a thread it
+// does not reach (reach, nil for the user).
+type messageScope struct {
+	viewer actor.Actor
+	thread review.ThreadID
+	reach  map[review.ThreadID]bool
+}
+
+// scopeOf reads viewer's messageScope of change id, on thread threadRef ("" for all): a
+// thread not of the change, or one an agent does not reach, is not found.
+func scopeOf(tx ReadTx, viewer actor.Actor, id review.ChangeID, threadRef string) (messageScope, error) {
+	sc := messageScope{viewer: viewer}
+	if threadRef != "" {
+		th, err := loadThreadOnly(tx, threadRef)
+		if err != nil {
+			return sc, err
+		}
+		if th.ChangeID != id {
+			return sc, inputErr("thread", ErrThreadNotFound)
+		}
+		sc.thread = th.ID
+	}
+	if viewer.IsUser() {
+		return sc, nil
+	}
+	c, err := tx.Change(id)
+	if err != nil {
+		return sc, err
+	}
+	v, err := loadView(tx, c)
+	if err != nil {
+		return sc, err
+	}
+	sc.reach = make(map[review.ThreadID]bool, len(v.threads))
+	for _, th := range v.threads {
+		if draftReachable(th, c, v.comments[th.ID], v.talks[th.ID], viewer) {
+			sc.reach[th.ID] = true
+		}
+	}
+	if sc.thread != "" && !sc.reach[sc.thread] {
+		return sc, inputErr("thread", ErrThreadNotFound)
+	}
+	return sc, nil
+}
+
+// in reports whether a message of author on thread th is of the scope, and whether it is
+// left out only for being on a thread the agent does not reach (hidden).
+func (sc messageScope) in(author actor.Actor, th review.ThreadID) (shown, hidden bool) {
+	if !shownTo(sc.viewer, author) {
+		return false, false
+	}
+	if sc.thread != "" && th != sc.thread {
+		return false, false
+	}
+	if sc.reach != nil && th != "" && !sc.reach[th] {
+		return false, true
+	}
+	return true, false
+}
+
+// of are ms of the scope (the order kept), and how many were hidden.
+func (sc messageScope) of(ms []review.Message) ([]review.Message, int) {
+	var out []review.Message
+	hidden := 0
 	for _, m := range ms {
-		if !shownTo(viewer, m.Author) {
+		ok, h := sc.in(m.Author, m.ThreadID)
+		if h {
+			hidden++
+		}
+		if ok {
+			out = append(out, m)
+		}
+	}
+	return out, hidden
+}
+
+// shownMessages are ms as the scope's viewer is shown them (Messages), whether some were
+// left out to keep an agent's answer small, and how many were hidden before that.
+func (sc messageScope) shownMessages(ms []review.Message) ([]readmodel.Message, bool, int) {
+	out := []readmodel.Message{}
+	size, hidden := 0, 0
+	for _, m := range ms {
+		ok, h := sc.in(m.Author, m.ThreadID)
+		if h {
+			hidden++
+		}
+		if !ok {
 			continue
 		}
 		// An agent's answer is kept within the MCP tool's limit: the rest is read with after.
 		// The user's screen reads them all (it shows the last ones).
 		size += listedBytes(m.Body, m.Path)
-		if !viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
-			return out, true
+		if !sc.viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
+			return out, true, hidden
 		}
 		out = append(out, readmodel.MessageOf(m))
 	}
-	return out, false
+	return out, false, hidden
 }
 
 // shownTo reports whether viewer is shown a message of author: the user all, an agent only a
@@ -321,25 +610,41 @@ var (
 // the last message when called (from now), MessagesFromStart the conversation's start. An
 // agent's message (the waiting agent's own included) does not end the wait. It reads on
 // from the position after had when it started, so a message removed meanwhile does not stop
-// it; it holds no transaction while it waits and stops when ctx is done.
+// it; it holds no transaction while it waits and stops when ctx is done. A user's word on a
+// thread an agent does not reach does not end the agent's wait (it is not shown to it).
 func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error) {
+	return q.WaitThreadMessages(ctx, viewer, changeRef, "", after, timeout)
+}
+
+// WaitThreadMessages is WaitMessages, of thread threadRef only when it is not "": it ends on
+// the user's word on that thread, and returns what was said on it (design-thread.md 5 章).
+// Which threads an agent reaches is read again at each look.
+func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (readmodel.Messages, error) {
 	if timeout < MinWait || timeout > MaxMessageWait {
 		return readmodel.Messages{}, inputErr("timeout", errMessageWaitRange)
 	}
-	id, err := q.changeID(ctx, changeRef)
+	id, err := q.messagesChange(ctx, changeRef, threadRef)
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
 	var row int64
 	cursor := after
 	err = q.store.View(ctx, func(tx ReadTx) error {
-		var err error
+		sc, err := scopeOf(tx, viewer, id, threadRef)
+		if err != nil {
+			return err
+		}
+		// The thread as its id, so that each look needs not resolve the reference again.
+		threadRef = string(sc.thread)
 		switch after {
 		case readmodel.MessagesFromStart:
 		case "":
 			// From the last row; the cursor is the last message viewer is shown (not an
-			// agent:ask it is not to see), or the start.
-			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor) bool { return shownTo(viewer, a) })
+			// agent:ask it is not to see, nor one on a thread it does not reach), or the start.
+			row, cursor, err = tx.LastMessageRow(id, func(a actor.Actor, th review.ThreadID) bool {
+				ok, _ := sc.in(a, th)
+				return ok
+			})
 			if cursor == "" {
 				cursor = readmodel.MessagesFromStart
 			}
@@ -359,26 +664,40 @@ func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef,
 		out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{},
 			Status: readmodel.MessagesTimeout, Cursor: cursor}
 		var ms []review.Message
+		var sc messageScope
 		err := q.store.View(ctx, func(tx ReadTx) error {
 			var err error
+			if sc, err = scopeOf(tx, viewer, id, threadRef); err != nil {
+				return err
+			}
 			ms, err = tx.MessagesAfterRow(id, row)
 			return err
 		})
-		if err != nil || !userSpoke(ms) {
+		if err != nil {
 			return out, false, err
 		}
-		out.Messages, out.More = shownMessages(viewer, ms)
+		// Only a word the viewer is shown ends the wait: one on another thread, or on a
+		// thread an agent does not reach, does not.
+		if mine, _ := sc.of(ms); !userSpoke(mine) {
+			return out, false, nil
+		}
+		out.Messages, out.More, out.Hidden = sc.shownMessages(ms)
 		out.Status, out.Cursor = readmodel.MessagesSaid, out.Messages[len(out.Messages)-1].ID
 		return out, true, nil
 	}
 	return pollUntil(ctx, q, timeout, look)
 }
 
-// userSpoke reports whether a user said or asked something in ms (not a proposal's record,
-// which is its agent's).
+// userSpoke reports whether a user said or asked something in ms, or accepted a plan (as it
+// is or edited; openspec/changes/archive/2026-12-22-review-layout design-local.md 4 章): the record of a plan
+// accepted is the user's doing though its writer is the plan's. The other records of
+// proposals (a plan thrown away, a reply draft's) are not.
 func userSpoke(ms []review.Message) bool {
 	for _, m := range ms {
-		if m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest) {
+		switch {
+		case m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest):
+			return true
+		case m.ProposalKind == review.ProposalPlan && (m.Kind == review.MessageAccepted || m.Kind == review.MessageEdited):
 			return true
 		}
 	}
@@ -437,41 +756,106 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 	if err != nil {
 		return readmodel.Drafts{}, err
 	}
+	subjects := q.planFixSubjects(ctx, v)
 	out := readmodel.Drafts{SchemaVersion: 1, ChangeID: string(v.change.ID), Drafts: []readmodel.DraftItem{}}
 	size := 0
-	for _, th := range v.threads {
-		rp := v.replies[th.ID]
-		if rp == nil {
-			continue
-		}
-		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], viewer) {
-			out.Hidden++
-			continue
-		}
-		it := readmodel.DraftItem{Thread: string(th.ID), ReplyID: rp.ID, Body: termsafe.TextOf(rp.Body),
-			WrittenBy: termsafe.TextOf(string(rp.WrittenBy)), AuthorKind: string(rp.WrittenBy.Kind()),
-			Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo, Request: reqs[rp.ID]}
-		switch {
-		case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
-			it.Kind = "review_body"
-		case th.IsGitHub():
-			it.Kind = "thread_reply"
-			it.Path = termsafe.PathText(th.GH.Path)
-		case th.IsOwnLineThread(v.change):
-			it.Kind = "memo"
-		default:
-			it.Kind = "line"
-		}
-		if th.Anchor != nil {
-			it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
-		}
+	add := func(it readmodel.DraftItem, body string) {
 		if viewer != actor.UserTUI {
-			// The first is shown whole (one draft is within the tool's limit).
-			if size += listedBytes(rp.Body, it.Path.String()); size > listBodyBudget && len(out.Drafts) > 0 {
-				it.Body, it.BodyOmitted = termsafe.TextOf(""), true
+			size += listedBytes(body, it.Path.String())
+			for _, f := range it.Fixes {
+				size += listedBytes(f.Subject.String(), f.OID)
+			}
+			switch {
+			case size <= listBodyBudget:
+			case len(out.Drafts) > 0:
+				it.Body, it.BodyOmitted, it.Fixes = termsafe.TextOf(""), true, nil
+			default:
+				// The first keeps its body (one is within the tool's limit), and its fixes
+				// without their subjects, whose length nothing bounds.
+				for i := range it.Fixes {
+					it.Fixes[i].Subject = termsafe.TextOf("")
+				}
 			}
 		}
 		out.Drafts = append(out.Drafts, it)
 	}
+	for _, th := range v.threads {
+		rp := v.replies[th.ID]
+		plan, hasPlan := v.plans[th.ID]
+		if rp == nil && !hasPlan {
+			continue
+		}
+		if viewer != actor.UserTUI && !draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
+			out.Hidden++
+			if rp != nil && hasPlan {
+				out.Hidden++
+			}
+			continue
+		}
+		if rp != nil {
+			add(draftItemOf(th, v.change, *rp, reqs[rp.ID]), rp.Body)
+		}
+		if hasPlan {
+			// The plan (design-thread.md 4.2), after the thread's reply draft.
+			it := readmodel.DraftItem{Thread: string(th.ID), Kind: "plan", Version: plan.Version, Body: termsafe.TextOf(plan.Body),
+				WrittenBy: termsafe.TextOf(string(plan.WrittenBy)), AuthorKind: string(plan.WrittenBy.Kind()),
+				Proposal: string(plan.State), Request: plan.RequestID}
+			if !plan.AcceptedAt.IsZero() {
+				at := plan.AcceptedAt.UTC()
+				it.AcceptedAt = &at
+			}
+			it.SetPlanFixes(v.links[th.ID], subjects)
+			if th.Anchor != nil {
+				it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
+			}
+			add(it, plan.Body)
+		}
+	}
 	return out, nil
+}
+
+// planFixSubjects are the subjects of the commits linked after v's plans were accepted, read
+// from git outside any transaction (git is not asked when there are none). The drafts are
+// listed without them when git does not read.
+func (q *Query) planFixSubjects(ctx context.Context, v *changeView) map[string]string {
+	var oids []string
+	seen := map[string]bool{}
+	for id, p := range v.plans {
+		for _, l := range review.FixesSince(v.links[id], p.AcceptedAt) {
+			if !seen[l.OID] {
+				seen[l.OID] = true
+				oids = append(oids, l.OID)
+			}
+		}
+	}
+	if len(oids) == 0 {
+		return nil
+	}
+	subjects, err := q.git.Subjects(ctx, oids)
+	if err != nil {
+		return nil
+	}
+	return subjects
+}
+
+// draftItemOf is reply draft rp of thread th of change c as listed, tied to request req.
+func draftItemOf(th review.Thread, c review.Change, rp review.GHReply, req string) readmodel.DraftItem {
+	it := readmodel.DraftItem{Thread: string(th.ID), ReplyID: rp.ID, Body: termsafe.TextOf(rp.Body),
+		WrittenBy: termsafe.TextOf(string(rp.WrittenBy)), AuthorKind: string(rp.WrittenBy.Kind()),
+		Proposal: string(rp.ProposalState()), Picked: rp.Picked, Memo: rp.Memo, Request: req, Version: max(rp.Version, 1)}
+	switch {
+	case th.IsGitHub() && th.GH.Subject == review.SubjectConversation:
+		it.Kind = "review_body"
+	case th.IsGitHub():
+		it.Kind = "thread_reply"
+		it.Path = termsafe.PathText(th.GH.Path)
+	case th.IsOwnLineThread(c):
+		it.Kind = "memo"
+	default:
+		it.Kind = "line"
+	}
+	if th.Anchor != nil {
+		it.Path, it.Line = termsafe.PathText(th.Anchor.Path), th.Anchor.Line
+	}
+	return it
 }

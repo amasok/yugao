@@ -326,13 +326,13 @@ func TestMessagesRowTrustAttack(t *testing.T) {
 		if _, err := tx.MessageRow(chg1, msgID(8)); err != review.ErrNoMessage {
 			t.Errorf("the row of another change's id: %v", err)
 		}
-		all := func(actor.Actor) bool { return true }
+		all := func(actor.Actor, review.ThreadID) bool { return true }
 		last, id, err := tx.LastMessageRow(chg1, all)
 		if err != nil || id != msgID(6) || last <= 0 {
 			t.Errorf("last of chg1: %d %q %v", last, id, err)
 		}
 		// A writer not shown: the position stays the last, the id names none.
-		if r, id, err := tx.LastMessageRow(chg1, func(actor.Actor) bool { return false }); err != nil || id != "" || r != last {
+		if r, id, err := tx.LastMessageRow(chg1, func(actor.Actor, review.ThreadID) bool { return false }); err != nil || id != "" || r != last {
 			t.Errorf("none shown: %d %q %v", r, id, err)
 		}
 		if r, id, err := tx.LastMessageRow("chg_none", all); err != nil || id != "" || r != 0 {

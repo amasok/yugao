@@ -50,7 +50,7 @@ func TestAskAgentEndToEndOnScreen(t *testing.T) {
 	if _, err := f.other.Review.Take(ctx, agent, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.other.Review.DraftReplyFor(ctx, agent, th, "3 にしました", id); err != nil {
+	if _, err := f.other.Review.DraftReplyFor(ctx, agent, th, "3 にしました", "", id); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.other.Review.Finish(ctx, agent, app.FinishInput{Request: id, Result: "done", Note: "終わりました"}); err != nil {
@@ -58,7 +58,7 @@ func TestAskAgentEndToEndOnScreen(t *testing.T) {
 	}
 	r.waitFor("終わった")
 	// The user accepts what the agent proposed, then the agent hands the turn back.
-	if _, err := f.tui.Review.AcceptSeen(ctx, me, th, "3 にしました"); err != nil {
+	if _, err := f.tui.Review.AcceptSeen(ctx, me, th, "3 にしました", 1); err != nil {
 		t.Fatal(err)
 	}
 	if _, _, err := f.other.Review.RequestReview(ctx, agent, "", f.change, "返信を書きました"); err != nil {

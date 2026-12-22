@@ -1,0 +1,183 @@
+package review
+
+import "time"
+
+// A local thread as a talk with the agent (openspec/changes/archive/2026-12-22-review-layout design-local.md
+// 3・6 章): on one's own change, every word the user writes on a thread not of GitHub is said
+// to the agent (agent_messages, kind say, thread_id), and the thread's state is one of four
+// worked out from who moved last. Pure: no store, no git, no clock.
+
+// TalkState is a local thread's state as the user sees it (design-local.md 6.1).
+type TalkState string
+
+const (
+	// TalkResolved: the thread is resolved.
+	TalkResolved TalkState = "resolved"
+	// TalkAwaitingAgent: the user moved last (or asked the agent about it): the agent's
+	// answer is awaited.
+	TalkAwaitingAgent TalkState = "awaiting_agent"
+	// TalkPlanWaiting: a plan of the agent's waits to be accepted.
+	TalkPlanWaiting TalkState = "plan_waiting"
+	// TalkOpen: none of the others (open or addressed).
+	TalkOpen TalkState = "open"
+)
+
+// ThreadTalk is what a thread's talk with the agent reads besides its comments. The store
+// fills the times and counts; Local is the caller's (IsTalkThread).
+type ThreadTalk struct {
+	// Local: the thread is a local thread of one's own change (IsTalkThread). The others
+	// keep the rules of their comments.
+	Local bool
+	// UserAt and AgentAt are when the user and an agent last said something on the
+	// thread (zero: never), and UserSays and AgentSays how many times.
+	UserAt, AgentAt     time.Time
+	UserSays, AgentSays int
+	// First is the user's first say on the thread (nil: none): what a thread made by a say
+	// is about.
+	First *Message
+	// Requested: an open request (reply or fix, queued or taken) names the thread.
+	Requested bool
+	// FixedAt is when the latest fix commit was linked to the thread (zero: none).
+	FixedAt time.Time
+	// PlanWaitingAt is when the thread's plan waiting for the user was last put or
+	// rewritten (zero: no plan waits): an agent's move. PlanAcceptedAt is when its plan
+	// was accepted (zero: none accepted): the user's move (design-local.md 6.1).
+	PlanWaitingAt, PlanAcceptedAt time.Time
+}
+
+// Says is how many times the user and the agents said something on the thread.
+func (t ThreadTalk) Says() int { return t.UserSays + t.AgentSays }
+
+// IsTalkThread reports whether t is a local thread of change c in the talk's sense: on
+// one's own change, not GitHub's (the memos' threads of a published pull request too). A
+// local line thread of another person's pull request is a draft's, not a talk.
+func (t Thread) IsTalkThread(c Change) bool {
+	return !c.IsTheirs() && !t.IsGitHub() && t.ChangeID == c.ID
+}
+
+// TalkStateOf is local thread th's state (design-local.md 6.1), from its comments (all of
+// them) and its talk, the first that holds: resolved; awaiting the agent when a request
+// names it or when the user moved last (the same time counts as the user's, so that the
+// user never misses that the agent is to answer); a plan waiting when one waits; open
+// otherwise. The user's moves are its says, its comments sent and accepting the plan; the
+// agents' their says, their comments sent, a plan put or rewritten, a fix linked and
+// marking it addressed (the thread's last change while addressed). Throwing a plan away is
+// no one's move.
+func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
+	if th.State == ThreadResolved {
+		return TalkResolved
+	}
+	if t.Requested {
+		return TalkAwaitingAgent
+	}
+	userAt, agentAt := t.UserAt, t.AgentAt
+	for _, c := range comments {
+		if c.State != SentLocal {
+			continue // a draft is not a word yet
+		}
+		at := writtenAt(c)
+		switch {
+		case c.Author.IsUser() && at.After(userAt):
+			userAt = at
+		case c.Author.IsAgent() && at.After(agentAt):
+			agentAt = at
+		}
+	}
+	if t.PlanAcceptedAt.After(userAt) {
+		userAt = t.PlanAcceptedAt
+	}
+	for _, at := range []time.Time{t.FixedAt, t.PlanWaitingAt} {
+		if at.After(agentAt) {
+			agentAt = at
+		}
+	}
+	if th.State == ThreadAddressed && th.UpdatedAt.After(agentAt) {
+		agentAt = th.UpdatedAt
+	}
+	if !userAt.IsZero() && !userAt.Before(agentAt) {
+		return TalkAwaitingAgent
+	}
+	if !t.PlanWaitingAt.IsZero() {
+		return TalkPlanWaiting
+	}
+	return TalkOpen
+}
+
+// talkStatus is a local talk thread's state as the marks show it: resolved, waiting (the
+// agent's answer is awaited), a fix and a new word of the agent's; never the user's turn
+// (!): a local thread has no turn of its own (design-local.md 6.1).
+func talkStatus(th Thread, comments []Comment, mark ThreadMark, t ThreadTalk) Status {
+	var s Status
+	st := TalkStateOf(th, comments, t)
+	s.Resolved = st == TalkResolved
+	s.Waiting = st == TalkAwaitingAgent
+	if mark.TouchedOID != "" && !s.Resolved {
+		s.Fixed, s.FixedSeen, s.TouchedOID = true, mark.TouchedSeen, mark.TouchedOID
+	}
+	if mark.SeenAt.IsZero() {
+		// Never opened: the agent's word (or plan put) after the user's last one is the new
+		// one.
+		userAt, agentAt := later(t.UserAt, t.PlanAcceptedAt), later(t.AgentAt, t.PlanWaitingAt)
+		for _, c := range comments {
+			if c.State == Draft {
+				continue
+			}
+			switch at := writtenAt(c); {
+			case c.Author.IsUser() && at.After(userAt):
+				userAt = at
+			case c.Author.IsAgent() && at.After(agentAt):
+				agentAt = at
+			}
+		}
+		s.New = agentAt.After(userAt)
+	} else {
+		for _, c := range comments {
+			if c.State != Draft && c.Author.IsAgent() && newSince(c, mark) {
+				s.New = true
+			}
+		}
+		// A word said or a plan put or rewritten since it was opened.
+		if t.AgentAt.After(mark.SeenAt) || t.PlanWaitingAt.After(mark.SeenAt) {
+			s.New = true
+		}
+	}
+	return s
+}
+
+// later is the later of a and b.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// AgentStateOf is thread th's state in the agent tab (openspec/changes/archive/2026-12-22-review-layout
+// design-agent.md 1.2): TalkStateOf for every thread, a GitHub thread's and another
+// person's pull request's too, its reply proposal counted as its plan is (waiting: the
+// agent's move and a proposal waiting; accepted: the user's move). A GitHub thread's
+// comments are no moves (the replies to GitHub are not the talk).
+func AgentStateOf(th Thread, comments []Comment, side GHSide) TalkState {
+	t := side.Talk
+	if r := side.Reply; r != nil && r.State == ReplyDraft {
+		switch {
+		case r.ProposalState() == ProposalWaiting:
+			t.PlanWaitingAt = later(t.PlanWaitingAt, r.UpdatedAt)
+			if t.PlanWaitingAt.IsZero() {
+				t.PlanWaitingAt = time.Unix(0, 1) // (a time not read: still a proposal waiting)
+			}
+		case !r.AcceptedAt.IsZero():
+			// Accepted as it was or edited (the user's text now): the user's move.
+			t.PlanAcceptedAt = later(t.PlanAcceptedAt, r.AcceptedAt)
+		}
+	}
+	if th.IsGitHub() {
+		comments = nil // (resolved on GitHub: its state, SyncState)
+		if th.State == ThreadAddressed {
+			// Its last change is no agent's move: each sync writes it, and so do the user's
+			// hold and pick to resolve. The agent's moves are its words, proposals and fixes.
+			th.State = ThreadOpen
+		}
+	}
+	return TalkStateOf(th, comments, t)
+}

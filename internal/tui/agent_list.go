@@ -1,0 +1,538 @@
+package tui
+
+// The agent tab as the list of the threads talked over with the agent (openspec/changes/
+// archive/2026-12-22-review-layout design-agent.md 1・2 章, Issue #249): on the left the threads in four
+// sections of their state (review.TalkState's names: a proposal waiting, open, awaiting
+// the agent, resolved) and the change's whole talk last; on the right the thread picked,
+// its lines and its flow of frames (threadcard.go), the proposal at the bottom.
+
+import (
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
+)
+
+var (
+	// The sections (design-agent.md 1.2), people's decisions first.
+	tAgentSecPlan     = i18n.New("案が受け入れ待ち %d", "proposals waiting %d")
+	tAgentSecOpen     = i18n.New("未解決 %d", "open %d")
+	tAgentSecAwaiting = i18n.New("agent の返事待ち %d", "awaiting the agent %d")
+	tAgentSecResolved = i18n.New("解決 %d", "resolved %d")
+	tAgentSecWhole    = i18n.New("変更全体", "the whole change")
+	// The right of a thread's row: what waits, or the last move.
+	tAgentReplyProp = i18n.New("返信案", "reply proposal")
+	tAgentPlanProp  = i18n.New("対応案", "plan")
+	tAgentAccPlan   = i18n.New("対応案を受け入れた", "plan accepted")
+	tAgentAnswered  = i18n.New("答え %s", "answered %s")
+	tAgentWrote     = i18n.New("書いて %s", "written %s")
+	tAgentAcceptAgo = i18n.New("受け入れて %s", "accepted %s")
+	tAgentDropAgo   = i18n.New("捨てて %s", "thrown away %s")
+	tAgentAsked     = i18n.New("頼んだ", "asked")
+	tAgentAccReply  = i18n.New("返信案を受け入れた", "reply proposal accepted")
+	tAgentResolved  = i18n.New("解決", "resolved")
+	tAgentLocal     = i18n.New("ローカル", "local")
+	// The change's whole talk: its row and its flow's heading.
+	tAgentWholeTalk = i18n.New("変更全体の会話", "the change's talk")
+	tAgentWholeN    = i18n.New("(%d)", "(%d)")
+	tAgentWholeLast = i18n.New("(%d) ・ 最後 %s", "(%d), last %s")
+	tAgentNoThread  = i18n.New("案や会話のあるスレッドはありません", "no thread with a proposal or a talk")
+	tAgentAccBody   = i18n.New("✓ 受け入れた", "✓ accepted")
+)
+
+// agentWholeID is the agent tab's pick of the change's whole talk (a thread's id is never it).
+const agentWholeID = "-"
+
+// agentStage is a section of the agent tab's list, in the order shown.
+type agentStage int
+
+const (
+	stagePlan     agentStage = iota // a proposal waits for the user
+	stageOpen                       // neither of the others: the user is to decide
+	stageAwaiting                   // the user moved last: the agent is to answer
+	stageResolved                   // the thread is resolved
+	stageWhole                      // the change's whole talk
+)
+
+// agentEntry is a row of the agent tab's list.
+type agentEntry struct {
+	id    string // the thread's (or the proposal's) id; agentWholeID for the whole talk
+	stage agentStage
+	th    *readmodel.Thread    // nil: no thread read (the review's body, the whole talk)
+	prop  *readmodel.DraftItem // the proposal on it a, e and x act on (pickOf), nil: none
+	// props are all its proposals: its reply proposal and its plan (design-thread.md 4 章).
+	props []readmodel.DraftItem
+	at    time.Time // its last move (the order in its section: newest first)
+	right string    // the right of its first line
+}
+
+// threadTalkMsgs are the conversation's words said on each thread (the requests are not
+// words), of the request filtered on when there is one.
+func (m *Model) threadTalkMsgs() map[string][]readmodel.Message {
+	out := map[string][]readmodel.Message{}
+	for _, msg := range m.conv.msgs {
+		if msg.Thread == "" || msg.Kind == "request" || (m.reqFilter != "" && msg.Request != m.reqFilter) {
+			continue
+		}
+		out[msg.Thread] = append(out[msg.Thread], msg)
+	}
+	return out
+}
+
+// requested reports whether an open request (queued or taken) names thread id.
+func (m *Model) requested(id string) bool {
+	for _, r := range m.conv.reqs {
+		if (r.State == "queued" || r.State == "taken") && slices.Contains(r.Threads, id) {
+			return true
+		}
+	}
+	return false
+}
+
+// agentEntries are the agent tab's rows (design-agent.md 1.2): the threads with a proposal
+// or a talk, by section and newest first in each, then the change's whole talk. A proposal
+// whose thread is not read (the review's body) has a row of its own while it waits.
+func agentEntries(m *Model) []agentEntry {
+	if !m.convHere() || m.ov == nil {
+		return nil
+	}
+	// A thread's proposals, both when it has a reply proposal and a plan (design-thread.md 4
+	// 章): the reply proposal first, as threadProposals orders them.
+	props := map[string][]readmodel.DraftItem{}
+	ps := m.proposals()
+	for _, p := range ps {
+		props[p.Thread] = append(props[p.Thread], p)
+	}
+	for id := range props {
+		slices.SortStableFunc(props[id], func(a, b readmodel.DraftItem) int { return cmpBool(isPlan(a), isPlan(b)) })
+	}
+	talk := m.threadTalkMsgs()
+	var out []agentEntry
+	seen := map[string]bool{}
+	for i := range m.ov.Threads {
+		th := &m.ov.Threads[i]
+		tp, ms := m.asDrawn(*th, props[th.ID]), talk[th.ID]
+		if len(tp) == 0 && len(ms) == 0 && (m.reqFilter != "" || th.Messages == 0) {
+			continue // no proposal nor talk: the comments' tab shows it
+		}
+		seen[th.ID] = true
+		out = append(out, m.threadEntry(th, tp, ms))
+	}
+	for i := range ps {
+		p := &ps[i]
+		if seen[p.Thread] || (p.Kind == "review_body" && p.Proposal != "waiting") {
+			continue // (an accepted review's body is in the whole talk's flow)
+		}
+		e := agentEntry{id: p.Thread, stage: stagePlan, prop: p, props: []readmodel.DraftItem{*p}, right: proposalWord(m.lang, *p)}
+		if p.Proposal != "waiting" {
+			e.stage, e.right = stageResolved, acceptedWord(m.lang, *p)
+		}
+		out = append(out, e)
+	}
+	slices.SortStableFunc(out, func(a, b agentEntry) int {
+		if a.stage != b.stage {
+			return int(a.stage) - int(b.stage)
+		}
+		return b.at.Compare(a.at)
+	})
+	return append(out, m.wholeEntry())
+}
+
+// asDrawn are th's proposals as its flow draws them (th's own, threadProposals), with the
+// place and the request of the drafts read, ds. The overview and the conversation are two
+// readings: a proposal rewritten between them must be acted on in the version shown (the
+// store then refuses it as moved), never in one the user has not seen. A draft its thread
+// does not show yet is left out until the overview is read again; with a request's filter,
+// so is a proposal not among the request's.
+func (m *Model) asDrawn(th readmodel.Thread, ds []readmodel.DraftItem) []readmodel.DraftItem {
+	var out []readmodel.DraftItem
+	for _, p := range threadProposals(th) {
+		i := slices.IndexFunc(ds, func(d readmodel.DraftItem) bool { return isPlan(d) == isPlan(p) })
+		switch {
+		case i >= 0:
+			p.Kind, p.Path, p.Line, p.Request = ds[i].Kind, ds[i].Path, ds[i].Line, ds[i].Request
+		case m.reqFilter != "":
+			continue
+		}
+		out = append(out, p)
+	}
+	return out
+}
+
+// threadEntry is th's row: its section (th.Stage, review.AgentStateOf: the same rule for
+// every thread, design-agent.md 1.2), its proposals ps (threadProposals' order; the one a,
+// e and x act on picked) and the words on its right.
+func (m *Model) threadEntry(th *readmodel.Thread, ps []readmodel.DraftItem, ms []readmodel.Message) agentEntry {
+	l := m.lang
+	e := agentEntry{id: th.ID, th: th, props: ps}
+	if p, ok := m.pickOf(th.ID, ps); ok {
+		e.prop = &p
+	}
+	// The last moves, for the order in the section and the words on the right: the user's
+	// (a word, a proposal accepted: its time on the draft or the plan, or the record of the
+	// agent's text when it was edited) and the agents' (a word, a proposal waiting). A
+	// proposal thrown away is not a move (design-agent.md 1.2).
+	var userAt, agentAt, acceptedAt time.Time
+	var last *readmodel.Message
+	for i := range ms {
+		msg := &ms[i]
+		if last == nil || !msg.CreatedAt.Before(last.CreatedAt) {
+			last = msg
+		}
+		switch {
+		case msg.Kind == "edited" || msg.Kind == "accepted":
+			// (kept as the agent's text, by the agent: the user's move all the same)
+			acceptedAt = later(acceptedAt, msg.CreatedAt)
+		case msg.Kind == "say" && msg.AuthorKind == "user":
+			userAt = later(userAt, msg.CreatedAt)
+		case msg.Kind == "say":
+			agentAt = later(agentAt, msg.CreatedAt)
+		}
+	}
+	if r := th.ReplyDraft; r != nil {
+		switch r.Proposal {
+		case "waiting":
+			agentAt = later(agentAt, r.At)
+		case "accepted":
+			acceptedAt = later(acceptedAt, r.AcceptedAt)
+		}
+	}
+	if pl := th.Plan; pl != nil {
+		switch {
+		case pl.State == "waiting":
+			agentAt = later(agentAt, pl.At)
+		case pl.AcceptedAt != nil:
+			acceptedAt = later(acceptedAt, *pl.AcceptedAt)
+		}
+	}
+	userAt = later(userAt, acceptedAt)
+	e.at = later(userAt, agentAt)
+	for _, c := range th.Comments {
+		e.at = later(e.at, c.At)
+	}
+	e.stage = stageOf(th.Stage)
+	switch e.stage {
+	case stagePlan:
+		var words []string
+		for _, p := range ps {
+			if p.Proposal == "waiting" {
+				words = append(words, proposalWord(l, p))
+			}
+		}
+		if len(words) == 0 { // (the drafts not read yet, or read before the thread)
+			words = append(words, tAgentReplyProp.In(l))
+		}
+		e.right = strings.Join(words, tSep.In(l))
+	case stageResolved:
+		e.right = tAgentResolved.In(l)
+		for _, p := range ps {
+			if p.Proposal == "accepted" {
+				e.right = acceptedWord(l, p)
+				break
+			}
+		}
+	default:
+		if !acceptedAt.IsZero() && (last == nil || acceptedAt.After(last.CreatedAt)) {
+			e.right = tAgentAcceptAgo.F(l, ago(l, m.opt.Now(), acceptedAt))
+			break
+		}
+		e.right = m.lastMove(th, last)
+	}
+	return e
+}
+
+// stageOf is the section of a thread's state of four (review.TalkState's names).
+func stageOf(state string) agentStage {
+	switch state {
+	case "resolved":
+		return stageResolved
+	case "awaiting_agent":
+		return stageAwaiting
+	case "plan_waiting":
+		return stagePlan
+	}
+	return stageOpen
+}
+
+// acceptedWord is the words of proposal p accepted: "返信案を受け入れた", "対応案を受け入れた".
+func acceptedWord(l i18n.Lang, p readmodel.DraftItem) string {
+	if isPlan(p) {
+		return tAgentAccPlan.In(l)
+	}
+	return tAgentAccReply.In(l)
+}
+
+// cmpBool orders false before true.
+func cmpBool(a, b bool) int {
+	switch {
+	case a == b:
+		return 0
+	case a:
+		return 1
+	}
+	return -1
+}
+
+// later is the later of a and b.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+// lastMove is a thread's last move in words: "答え 3 分前", "書いて 1 分前"; its state's
+// words when nothing was said on it.
+func (m *Model) lastMove(th *readmodel.Thread, last *readmodel.Message) string {
+	l := m.lang
+	if last == nil {
+		if m.requested(th.ID) {
+			return tAgentAsked.In(l)
+		}
+		return threadState(l, *th)
+	}
+	when := ago(l, m.opt.Now(), last.CreatedAt)
+	switch {
+	case last.Kind == "accepted" || last.Kind == "edited":
+		return tAgentAcceptAgo.F(l, when)
+	case last.Kind == "discarded":
+		return tAgentDropAgo.F(l, when)
+	case last.AuthorKind == "user":
+		return tAgentWrote.F(l, when)
+	}
+	return tAgentAnswered.F(l, when)
+}
+
+// wholeMsgs are the words said on no thread (of the request filtered on).
+func (m *Model) wholeMsgs() []readmodel.Message {
+	var out []readmodel.Message
+	for _, msg := range m.conv.msgs {
+		if msg.Thread == "" && (m.reqFilter == "" || msg.Request == m.reqFilter) {
+			out = append(out, msg)
+		}
+	}
+	return out
+}
+
+// wholeEntry is the row of the change's whole talk: how many words, and when the last.
+func (m *Model) wholeEntry() agentEntry {
+	ms := m.wholeMsgs()
+	e := agentEntry{id: agentWholeID, stage: stageWhole, right: tAgentWholeN.F(m.lang, len(ms))}
+	if n := len(ms); n > 0 {
+		e.at = ms[n-1].CreatedAt
+		e.right = tAgentWholeLast.F(m.lang, n, ago(m.lang, m.opt.Now(), e.at))
+	}
+	return e
+}
+
+// agentMark is the mark of a row's section.
+func agentMark(s agentStage) string {
+	switch s {
+	case stagePlan:
+		return gl().Agent
+	case stageOpen:
+		return gl().New
+	case stageAwaiting:
+		return gl().Waiting
+	case stageResolved:
+		return "✓"
+	}
+	return " "
+}
+
+// sectionTitle is a section's heading's words.
+func sectionTitle(l i18n.Lang, s agentStage, n int) string {
+	switch s {
+	case stagePlan:
+		return tAgentSecPlan.F(l, n)
+	case stageOpen:
+		return tAgentSecOpen.F(l, n)
+	case stageAwaiting:
+		return tAgentSecAwaiting.F(l, n)
+	case stageResolved:
+		return tAgentSecResolved.F(l, n)
+	}
+	return tAgentSecWhole.In(l)
+}
+
+// entryWhere is a row's place: the thread's line, or what it is.
+func (m *Model) entryWhere(e agentEntry) string {
+	switch {
+	case e.stage == stageWhole:
+		return tAgentWholeTalk.In(m.lang)
+	case e.th != nil && fileThread(*e.th):
+		return oneLine(e.th.GitHub.Path)
+	case e.th != nil:
+		return where(m.lang, *e.th)
+	case e.prop != nil:
+		return proposalWhere(m, *e.prop)
+	}
+	return ""
+}
+
+// entrySecond is a row's second line: who started the thread and the head of what they
+// wrote first (a proposal's: its text's first line), and a local thread told.
+func (m *Model) entrySecond(e agentEntry) []string {
+	l := m.lang
+	th := e.th
+	if th == nil {
+		if e.prop != nil {
+			return []string{firstBodyLine(string(e.prop.Body))}
+		}
+		return nil
+	}
+	writer := ""
+	if len(th.Comments) > 0 {
+		writer = cardWriter(l, th.Comments[0])
+	} else if f := firstSay(*th); f != nil {
+		writer = sayWriter(l, *f)
+	}
+	var out []string
+	if first := firstLine(*th); first != "" {
+		out = append(out, tCardQuote.F(l, writer, first))
+	}
+	if th.Talk != nil {
+		out = append(out, tAgentLocal.In(l))
+	}
+	return out
+}
+
+// threadListLines are the list of room lines w cells wide: its heading, then each section's
+// heading and rows, the row picked (at in es) marked. A row takes 2 lines with room for it.
+func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) []string {
+	threads := len(es) - 1 // (the whole talk's row is not a thread)
+	out := []string{stHeader.Render(cut(" "+tConvProposals.N(m.lang, threads, threads), w))}
+	if threads == 0 {
+		out = append(out, " "+stDim.Render(cut(tAgentNoThread.In(m.lang), w-2)))
+	}
+	listRoom := max(room-len(out), 1)
+	heads := 0
+	for i := range es {
+		if i == 0 || es[i].stage != es[i-1].stage {
+			heads++
+		}
+	}
+	tall := 2*len(es)+heads <= listRoom || tallRows(listRoom)
+	var items itemLines
+	cur := -1
+	for i, e := range es {
+		if i == 0 || e.stage != es[i-1].stage {
+			n := 0
+			for _, o := range es {
+				if o.stage == e.stage {
+					n++
+				}
+			}
+			items.add(stDim.Render(cut(" "+band(sectionTitle(m.lang, e.stage, n), max(w-2, 1)), w)))
+		}
+		if i == at {
+			cur = len(items.starts)
+		}
+		head := " " + agentMark(e.stage) + " " + m.entryWhere(e)
+		first := spread(cut(head, max(w-cellWidth(e.right)-2, 4)), e.right, w)
+		if tall {
+			items.add(first, metaLine("   ", w, m.entrySecond(e)...))
+			continue
+		}
+		items.add(first)
+	}
+	return append(out, items.view(&t.listOff, cur, listRoom, w)...)
+}
+
+// flowLines are the right of the row picked, w cells wide: its heading, the lines it points
+// at (an outdated thread's where it was made) and its flow of frames, the proposal last; the
+// whole talk's words. room and *back scroll it from its end.
+func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
+	l := m.lang
+	sep := tSep.In(l)
+	switch {
+	case e.stage == stageWhole:
+		head := []string{stHeader.Render(cut(" "+tAgentWholeTalk.In(l), w))}
+		for _, p := range m.proposals() {
+			if p.Kind == "review_body" && p.Proposal == "accepted" {
+				head = append(head, stDim.Render(cut(" "+tAgentAccBody.In(l)+sep+tConvWhole.In(l)+" "+tCardQuote.F(l, "", oneLine(p.Body)), w)))
+			}
+		}
+		return append(head, m.msgLines(m.wholeMsgs(), w, max(room-len(head), 1), back)...)
+	case e.th == nil && e.prop != nil:
+		// A proposal of no thread read (the review's body): its text whole.
+		head := []string{stHeader.Render(cut(" "+proposalWhere(m, *e.prop), w))}
+		return append(head, scrollEnd(wrap(e.prop.Body, "  ", w), max(room-1, 1), back)...)
+	case e.th == nil:
+		return nil
+	}
+	th := *e.th
+	parts := []string{m.entryWhere(e), short(th.ID)}
+	if r := roleWord(l, th.Role); r != "" {
+		parts = append(parts, r)
+	}
+	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, headState(l, th)), sep), w))}
+	var body []string
+	if isOutdated(th) && th.Anchor != nil {
+		body = m.originLines(th, w)
+	} else {
+		body = m.codeLines(th, w)
+	}
+	for _, c := range cardLines(m, th, threadFlow(m, th), cardOpt{width: max(w-1, 1), cut: true}) {
+		body = append(body, " "+c.text)
+	}
+	if s := m.replyingLine(th, max(w-1, 1)); s != "" {
+		body = append(body, " "+s)
+	}
+	return append(head, scrollEnd(body, max(room-1, 1), back)...)
+}
+
+// scrollEnd is the last room of lines, back lines up from their end (back is brought down
+// to the first line when it goes past it).
+func scrollEnd(lines []string, room int, back *int) []string {
+	b := 0
+	if back != nil {
+		b = min(max(*back, 0), max(len(lines)-room, 0))
+		*back = b
+	}
+	end := len(lines) - b
+	return lines[max(end-room, 0):end]
+}
+
+// originLines are an outdated thread's lines where it was made (design-diff.md 2.6, read
+// as the diff reads them: diffCodeCmd starts the read).
+func (m *Model) originLines(th readmodel.Thread, w int) []string {
+	a := th.Anchor
+	if m.opt.Query == nil || a == nil {
+		return nil
+	}
+	l := m.lang
+	out := []string{stDim.Render(cut(" "+tDiffOriginTitle.F(l, shortOID(a.CommitOID), oneLine(a.Path)), w))}
+	code := m.dview.codeOf(m, codeOrigin, th.ID)
+	switch {
+	case code == nil:
+		return append(out, stDim.Render(cut(" "+tDiffOriginReading.In(l), w)))
+	case code.Missing != "":
+		return append(out, stDim.Render(cut(" "+tDiffOriginMissing.F(l, code.Missing), w)))
+	}
+	bar := threadShape(th).style().Render(gl().RangeBar)
+	for _, c := range code.Lines {
+		text := cut(fmtNum(c.N)+"   "+expandTabs(c.Text), max(w-2, 1))
+		if c.Target {
+			out = append(out, " "+bar+text)
+		} else {
+			out = append(out, "  "+stDim.Render(text))
+		}
+	}
+	return out
+}
+
+// entryThreadPath is where in the diff thread th is: its file ("" for none: a comment on
+// the whole pull request).
+func entryThreadPath(th readmodel.Thread) termsafe.Text {
+	switch {
+	case th.Anchor != nil:
+		return threadPath(th)
+	case fileThread(th):
+		return th.GitHub.Path
+	}
+	return ""
+}

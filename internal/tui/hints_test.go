@@ -65,6 +65,10 @@ type hintCase struct {
 	has []i18n.Text
 }
 
+// notKeyHeads are the heads of items that are no key ("文字 絞り込む": type to filter), in
+// English.
+var notKeyHeads = map[string]string{"文字": "type"}
+
 // onRow puts the diff's cursor on the first row ok takes.
 func onRow(t *testing.T, m *Model, ok func(r row) bool) {
 	t.Helper()
@@ -99,7 +103,8 @@ func hintDiff(l i18n.Lang, w, h int, files []readmodel.DiffFile, mod func(m *Mod
 
 func hintThread(id string, fixes int) readmodel.Thread {
 	th := fakeLineThread(id, "a.go", "RIGHT", 3, 3, fakeComment("cm_"+id, me, "見て"))
-	th.Comments[0].Draft = false // (handed to the agent)
+	th.Comments[0].Draft = false                                             // (handed to the agent)
+	th.Talk = &readmodel.ThreadTalk{State: string(review.TalkAwaitingAgent)} // (one's own change's)
 	for i := range fixes {
 		th.FixCommits = append(th.FixCommits, readmodel.FixCommit{OID: fmt.Sprintf("%040d", i+1)})
 	}
@@ -108,7 +113,7 @@ func hintThread(id string, fixes int) readmodel.Thread {
 
 func hintGHThread(id string, draft, mine bool) readmodel.Thread {
 	th := hintThread(id, 0)
-	th.Origin = string(review.OriginGitHub)
+	th.Origin, th.Talk, th.Reached = string(review.OriginGitHub), nil, true
 	th.GitHub = &readmodel.ThreadGitHub{Subject: "line", CanReply: true, CanResolve: true, Mine: mine}
 	if draft {
 		th.ReplyDraft = &readmodel.ReplyDraft{ID: "rp_1", Body: "直しました", WrittenBy: "agent:cli", AuthorKind: "agent"}
@@ -166,6 +171,20 @@ func hintCases() []hintCase {
 	withDraft := hintThread("th_wd", 1)
 	withDraft.Comments = append(withDraft.Comments, fakeComment("cm_d2", me, "下書き"))
 	withDraft.Comments[1].Draft = true
+	resolvedThread := hintThread("th_rs", 0)
+	resolvedThread.State, resolvedThread.Talk.State = "resolved", string(review.TalkResolved)
+	planned := func(fixes int, state string) readmodel.Thread {
+		th := hintThread("th_pl", fixes)
+		th.State, th.Talk.State, th.Plan = state, state, planOf("accepted", 1, "直します")
+		th.Plan.Fixes = th.FixCommits
+		return th
+	}
+	fixedBefore := planned(1, "open") // (a fix linked before the plan was accepted)
+	fixedBefore.Plan.Fixes = nil
+	ghWaiting := hintGHThread("th_gw", true, false)
+	ghWaiting.ReplyDraft.Proposal = "waiting"
+	ghMine := hintGHThread("th_gm", true, true)
+	ghMine.ReplyDraft.WrittenBy, ghMine.ReplyDraft.AuthorKind = "user:tui", "user"
 	return []hintCase{
 		// 1.1
 		{"line", line(nil), []string{"c", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeySince}},
@@ -209,8 +228,29 @@ func hintCases() []hintCase {
 		{"file list", push(&filesView{}), []string{"enter", "?"}, nil},
 		{"preview", push(&previewView{}), []string{"c", "}/{", "enter", "p", "m", "?"}, nil},
 		// 1.4
-		{"thread open, fix commits", thread(hintThread("th_f", 1), false), []string{"enter", "z", "}/{", "F", "?"}, nil},
-		{"thread open", thread(hintThread("th_o", 0), false), []string{"enter", "z", "}/{", "?"}, nil},
+		// 1.4 after review-layout's stage 3
+		{"thread open, fix commits", thread(hintThread("th_f", 1), false), []string{"r", "X", "z", "enter", "?"}, []i18n.Text{tKeyTalk}},
+		{"thread open", thread(hintThread("th_o", 0), false), []string{"r", "X", "z", "enter", "?"}, []i18n.Text{tKeyTalk, tKeyResolveX}},
+		{"thread open, resolved", func(t *testing.T, l i18n.Lang, w, h int) *Model {
+			m := hintDiff(l, w, h, sample, nil, resolvedThread)
+			m.dview.setOpen(m, resolvedThread.ID, true) // (folded at first)
+			onRow(t, m, func(r row) bool { return r.kind == rowThread && r.thread == resolvedThread.ID })
+			return m
+		}, []string{"r", "X", "z", "enter", "?"}, []i18n.Text{tKeyReopenX}},
+		{"thread open, drafts of before", thread(withDraft, false), []string{"e", "r", "X", "z", "?"}, []i18n.Text{tKeyEditDraft}},
+		{"thread open, plan accepted", thread(planned(0, "open"), false), []string{"x", "r", "X", "z", "?"}, []i18n.Text{tKeyDropProposal, tKeyFold}},
+		{"thread open, plan accepted after a fix", thread(fixedBefore, false), []string{"x", "r", "X", "z", "?"}, []i18n.Text{tKeyDropProposal}},
+		{"thread open, plan accepted and fixed", thread(planned(1, "open"), false), []string{"X", "r", "F", "z", "x", "?"}, []i18n.Text{tKeyThisFix}},
+		{"thread open, plan accepted, fixed and resolved", func(t *testing.T, l i18n.Lang, w, h int) *Model {
+			th := planned(1, "resolved")
+			m := hintDiff(l, w, h, sample, nil, th)
+			m.dview.setOpen(m, th.ID, true)
+			onRow(t, m, func(r row) bool { return r.kind == rowThread && r.thread == th.ID })
+			return m
+		}, []string{"X", "r", "F", "z", "?"}, []i18n.Text{tKeyReopenX}},
+		{"GitHub thread open", thread(hintGHThread("th_gn", false, true), false), []string{"r", "i", "X", "z", "enter", "?"}, []i18n.Text{tKeyReplyIt, tKeyAsk}},
+		{"GitHub thread, a proposal waiting", thread(ghWaiting, false), []string{"a", "e", "x", "i", "r", "?"}, []i18n.Text{tKeyDropProposal}},
+		{"GitHub thread, one's draft", thread(ghMine, false), []string{"a", "e", "r", "i", "X", "?"}, []i18n.Text{tRespKeysPick}},
 		{"thread folded", thread(hintThread("th_z", 0), true), []string{"z", "enter", "}/{", "?"}, nil},
 		// 1.5
 		{"comments", tab(tabComments, nil, hintThread("th_c", 0)), []string{"enter", "r", "X", "d", "f", "?"}, nil},
@@ -224,13 +264,14 @@ func hintCases() []hintCase {
 		{"comments, none", tab(tabComments, nil), []string{"c", "?"}, nil},
 		// 1.6
 		{"response, draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, true)), []string{"a", "e", "x", "r", "enter", "?"}, nil},
-		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "Q", "s", "enter", "?"}, nil},
+		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "i", "s", "enter", "?"}, nil},
 		// 1.7
-		{"thread screen, draft", push(&threadView{thread: "th_wd"}, withDraft), []string{"r", "e", "D", "x", "F", "?"}, nil},
-		{"thread screen", push(&threadView{thread: "th_f"}, hintThread("th_f", 1)), []string{"r", "x", "F", "m", "?"}, nil},
-		{"thread screen, drafts only", push(&threadView{thread: "th_d"}, draftOnly), []string{"e", "D", "m", "?"}, nil},
+		// 1.7 after review-layout's stage 3
+		{"thread screen, draft", push(&threadView{thread: "th_wd"}, withDraft), []string{"r", "e", "D", "X", "F", "?"}, []i18n.Text{tKeyTalk}},
+		{"thread screen", push(&threadView{thread: "th_f"}, hintThread("th_f", 1)), []string{"r", "X", "F", "m", "?"}, []i18n.Text{tKeyTalk}},
+		{"thread screen, drafts only", push(&threadView{thread: "th_d"}, draftOnly), []string{"e", "D", "r", "m", "?"}, []i18n.Text{tKeyTalk}},
 		// 1.8
-		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "d", "?"}, nil},
+		{"agent tab, waiting", tab(tabAgent, pane(waiting)), []string{"a", "e", "x", "i", "enter", "?"}, nil},
 		{"agent tab, none", tab(tabAgent, pane()), []string{"i", "?"}, nil},
 	}
 }
@@ -240,7 +281,7 @@ func hintCases() []hintCase {
 // on it is in the screen's part of the key list (?).
 func TestKeyHintsTable(t *testing.T) {
 	t.Parallel()
-	for _, tc := range hintCases() {
+	for _, tc := range append(hintCases(), hintCases2()...) {
 		for _, sz := range [][2]int{{80, 24}, {100, 30}} {
 			for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 				label := fmt.Sprintf("%s %dx%d %v", tc.name, sz[0], sz[1], l)
@@ -269,15 +310,23 @@ func TestKeyHintsTable(t *testing.T) {
 					t.Errorf("%s: the frame's last line %q, not %q", label, got, line)
 				}
 				keys := hintKeys(line)
-				if len(keys) > hintMax || !slices.Equal(keys, tc.keys) {
-					t.Errorf("%s: keys %q, want %q (%q)", label, keys, tc.keys, line)
+				want := slices.Clone(tc.keys)
+				for i, k := range want {
+					if en, ok := notKeyHeads[k]; ok && l == i18n.En {
+						want[i] = en
+					}
+				}
+				if len(keys) > hintMax || !slices.Equal(keys, want) {
+					t.Errorf("%s: keys %q, want %q (%q)", label, keys, want, line)
 				}
 				for _, h := range tc.has {
 					if !strings.Contains(line, h.In(l)) {
 						t.Errorf("%s: no %q in %q", label, h.In(l), line)
 					}
 				}
-				if l != i18n.Ja {
+				// Where ? does not open the key list (K7: typing, a name, @), the line has
+				// every key there is: none is left to the list.
+				if l != i18n.Ja || !m.helpReachable() {
 					continue
 				}
 				for _, k := range keys {

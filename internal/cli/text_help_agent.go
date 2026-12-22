@@ -19,6 +19,9 @@ order said. It is never sent to GitHub. The user reads it in the TUI's agent tab
 --after を省くと今から待ちます。エージェントの発言では返りません。返ったら status said と
 cursor (次の --after に渡す id) を出します。時間切れは終了コード 3 で、cursor は進みません。
 
+--thread <id> は、そのスレッドの発言だけを読みます (--wait と一緒なら、そのスレッドのユーザーの
+発言で返ります)。渡されていないスレッドの発言は出さず、数だけを出します。
+
 %s
 
 --json は MCP の道具 list_messages と同じ形を出します。`,
@@ -30,23 +33,29 @@ request) after --after; without --after it waits from now. An agent's message do
 end it. It returns status said and cursor (the id to pass as the next --after). When the
 time is up it exits with 3 and the cursor does not move.
 
+--thread <id> reads only what was said on that thread (with --wait, it returns on the
+user's message on it). What was said on threads not handed over is only counted.
+
 %s
 
 --json prints the same shape as the MCP tool list_messages.`)
-	hfMessagesAfter = i18n.New("この発言の id よりあとだけを読む (start は初めから)", "read only what came after this message's id (start: from the start)")
-	hfMessagesWait  = i18n.New("ユーザーの発言をこの秒数まで待つ (1〜600。0 は待たない)", "wait up to this many seconds for the user's message (1 to 600; 0 does not wait)")
+	hfMessagesAfter  = i18n.New("この発言の id よりあとだけを読む (start は初めから)", "read only what came after this message's id (start: from the start)")
+	hfMessagesThread = i18n.New("このスレッドの発言だけを読む (スレッドの id)", "read only what was said on this thread (its id)")
+	hfMessagesWait   = i18n.New("ユーザーの発言をこの秒数まで待つ (1〜600。0 は待たない)", "wait up to this many seconds for the user's message (1 to 600; 0 does not wait)")
 
 	hAgentSayShort = i18n.New("ユーザーに言う (GitHub には送らない)", "Say something to the user (never sent to GitHub)")
 	hAgentSayLong  = i18n.New(`ユーザーとの会話で発言します (64 KiB まで)。--path と --line は差分の行を指します
 (head の側の、hunk の中の行だけ)。書き手は agent:cli です。1 つの変更の会話は 2,000 件
-までで、超えるとエージェントの古い発言から消えます。
+までで、超えるとエージェントの古い発言から消えます。--thread はスレッドで答えます (--path・
+--line とは一緒に使えず、スレッドの今の位置が入ります)。
 
 --change は変更 (id・ブランチ・pr:<番号>) を名指します。省くと今のブランチの変更です。
 
 --json は MCP の道具 post_message と同じ形を出します。`,
 		`Say something in the conversation with the user (up to 64 KiB). --path and --line point
 at a line of the diff (the head's side, a line in a hunk only). The writer is agent:cli.
-A change keeps 2,000 messages: past it, the agents' oldest go.
+A change keeps 2,000 messages: past it, the agents' oldest go. --thread answers on a
+thread (not with --path and --line: the thread's place now is used).
 
 --change names the change (its id, its branch or pr:<number>); without it, the change
 of the current branch.
@@ -55,6 +64,7 @@ of the current branch.
 	hfSayChange = i18n.New("変更 (id・ブランチ・pr:<番号>)", "the change (id, branch or pr:<number>)")
 	hfSayPath   = i18n.New("指す行のファイル", "the file of the line pointed at")
 	hfSayLine   = i18n.New("指す行 (差分の head の側)", "the line pointed at (the head's side, in the diff)")
+	hfSayThread = i18n.New("答えるスレッドの id", "the id of the thread to answer on")
 
 	hDraftShort = i18n.New("GitHub への下書きとエージェントの提案を読む", "Read the drafts to GitHub and the agents' proposals")
 	hDraftLong  = i18n.New(`送っていない GitHub への下書きとエージェントの提案を、ユーザーが受け入れたかとともに

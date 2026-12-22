@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The lines the diff reads for its threads (openspec/changes/review-layout design-diff.md
+// The lines the diff reads for its threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md
 // 2.5・2.6): an outdated thread's lines where it was made (Query.OriginCode, when it is
 // opened), and the head's lines of a thread outside the hunks (Query.HeadCode, under its
 // band). Each is read once a thread and an overview read (ovGen), in the background.
@@ -66,11 +66,17 @@ func (d *diffState) codeOf(m *Model, kind codeKind, id string) *readmodel.Origin
 // diffCodeCmd starts the reads the diff on the screen wants and are not running.
 func (m *Model) diffCodeCmd() tea.Cmd {
 	q := m.opt.Query
-	if q == nil || !onTop[*diffView](m) {
+	// The agent tab reads an outdated thread's lines for its flow too (agent_list.go).
+	agent := onTop[*agentTab](m)
+	if q == nil || (!onTop[*diffView](m) && !agent) {
 		return nil
 	}
 	d := m.dview
-	d.build(m)
+	if agent {
+		defer func() { d.codeWants = nil }() // (asked again each time the tab is drawn)
+	} else {
+		d.build(m)
+	}
 	var cmds []tea.Cmd
 	for _, w := range d.codeWants {
 		if d.codes == nil {

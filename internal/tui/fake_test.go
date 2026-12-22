@@ -50,6 +50,8 @@ type fakeQuery struct {
 	codes     map[string]readmodel.OriginCode
 	codeErr   error
 	codeReads map[string]int
+	// versions are, by thread, what ProposalVersions gives.
+	versions map[string][]readmodel.ProposalVersion
 }
 
 // fakeChange is one change in a fakeQuery.
@@ -106,7 +108,57 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 	if err != nil {
 		return readmodel.Overview{}, err
 	}
-	return withCounts(c.current()), nil
+	ov := withCounts(c.current())
+	for i := range ov.Threads {
+		if ov.Threads[i].Stage == "" {
+			ov.Threads[i].Stage = c.stage(ov.Threads[i])
+		}
+	}
+	return ov, nil
+}
+
+// stage is a fake thread's state in the agent tab as app gives it (review.AgentStateOf):
+// its talk from the conversation's says on it and the open requests naming it, its reply
+// proposal and its plan as the proposals.
+func (c *fakeChange) stage(th readmodel.Thread) string {
+	var t review.ThreadTalk
+	for _, m := range c.msgs {
+		if m.Thread != th.ID || m.Kind != "say" {
+			continue
+		}
+		if m.AuthorKind == string(actor.KindUser) {
+			t.UserAt = later(t.UserAt, m.CreatedAt)
+		} else {
+			t.AgentAt = later(t.AgentAt, m.CreatedAt)
+		}
+	}
+	for _, r := range c.reqs {
+		if (r.State == "queued" || r.State == "taken") && slices.Contains(r.Threads, th.ID) {
+			t.Requested = true
+		}
+	}
+	if p := th.Plan; p != nil {
+		switch {
+		case p.State == string(review.PlanWaiting):
+			t.PlanWaitingAt = later(p.At, time.Unix(0, 1))
+		case p.AcceptedAt != nil:
+			t.PlanAcceptedAt = *p.AcceptedAt
+		}
+	}
+	var side review.GHSide
+	side.Talk = t
+	if r := th.Draft(); r != nil && r.Proposal != "" {
+		// The agent's proposal: waiting, or accepted (when: AcceptedAt, else its time).
+		side.Reply = &review.GHReply{State: review.ReplyDraft, WrittenBy: actor.AgentCLI, UpdatedAt: r.At}
+		if r.Proposal == "accepted" {
+			side.Reply.AcceptedAt = later(r.AcceptedAt, later(r.At, time.Unix(0, 1)))
+		}
+	}
+	th2 := review.Thread{State: review.ThreadState(th.State)}
+	if th.GitHub != nil {
+		th2.Origin = review.OriginGitHub
+	}
+	return string(review.AgentStateOf(th2, nil, side))
 }
 
 func (q *fakeQuery) Commits(_ context.Context, ref string) ([]readmodel.Commit, error) {
@@ -181,6 +233,16 @@ func (q *fakeQuery) Drafts(_ context.Context, viewer actor.Actor, ref string) (r
 		return readmodel.Drafts{}, err
 	}
 	return readmodel.Drafts{SchemaVersion: 1, ChangeID: ref, Drafts: append([]readmodel.DraftItem{}, c.drafts...)}, nil
+}
+
+// ProposalVersions are the versions the test put (fakeQuery.versions), the user's only.
+func (q *fakeQuery) ProposalVersions(_ context.Context, viewer actor.Actor, ref string) ([]readmodel.ProposalVersion, error) {
+	if viewer != me {
+		return nil, fmt.Errorf("versions read as %s", viewer)
+	}
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return append([]readmodel.ProposalVersion(nil), q.versions[ref]...), nil
 }
 
 func (q *fakeQuery) Requests(_ context.Context, viewer actor.Actor, ref string) (readmodel.Requests, error) {
@@ -345,6 +407,9 @@ func withCounts(ov readmodel.Overview) readmodel.Overview {
 	for i, th := range ov.Threads {
 		if th.Status == nil {
 			th.Status, th.Role = fakeStatus(th)
+			if th.GitHub == nil && ov.Role != string(review.RoleTheirs) {
+				th.Status, th.Talk = fakeTalk(th, th.Status)
+			}
 			ov.Threads[i] = th
 		}
 		for _, s := range th.Status {
@@ -404,6 +469,26 @@ func fakeStatus(th readmodel.Thread) ([]string, string) {
 		}
 	}
 	return status, role
+}
+
+// fakeTalk is a fake local thread of one's own change as a talk (review.TalkStateOf, with
+// no says): resolved; awaiting the agent when its last comment sent is the user's; else
+// open. Its marks (status, as fakeStatus made them) lose the user's turn (!), which a talk
+// has not.
+func fakeTalk(th readmodel.Thread, status []string) ([]string, *readmodel.ThreadTalk) {
+	talk := &readmodel.ThreadTalk{State: string(review.TalkOpen)}
+	if th.State == string(review.ThreadResolved) {
+		talk.State = string(review.TalkResolved)
+	} else if last := lastWord(th); last != nil && last.AuthorKind == string(actor.KindUser) {
+		talk.State = string(review.TalkAwaitingAgent)
+	}
+	out := []string{}
+	for _, s := range status {
+		if s != string(review.StatusUnreplied) {
+			out = append(out, s)
+		}
+	}
+	return out, talk
 }
 
 // fakeComment is a comment by by as the store gives it back (readmodel.FromComment: the

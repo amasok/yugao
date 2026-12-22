@@ -122,7 +122,7 @@ func (fs *ffView) title(m *Model) string {
 
 func (fs *ffView) keys(m *Model) string {
 	if fs.pv.Guide != nil {
-		return tFFKeysGuide.In(m.lang)
+		return "" // only esc back and the scroll (K3): "? all keys" alone
 	}
 	return tFFKeys.In(m.lang)
 }

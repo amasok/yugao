@@ -79,16 +79,16 @@ func TestRequestRoundTrip(t *testing.T) {
 	if err != nil || len(got.Threads) != 1 || got.Threads[0].ID != line.ID || len(got.Threads[0].Comments) == 0 {
 		t.Fatalf("what was taken: %+v %v", got, err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, loser, line.ID, "横取り", req.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, loser, line.ID, "横取り", "", req.ID); err == nil {
 		t.Error("another agent drafted for the request")
 	}
 	if _, err := f.review.Finish(ctx, loser, FinishInput{Request: req.ID, Result: "done"}); !errors.Is(err, review.ErrRequestNotYours) {
 		t.Errorf("another agent finished it: %v", err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, taker, line.ID, "上限は 5 分にしました", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, taker, line.ID, "上限は 5 分にしました", "", req.ID); err != nil {
 		t.Fatalf("draft for the request: %v", err)
 	}
-	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "上限は 5 分にしました"); err != nil {
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "上限は 5 分にしました", 1); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	if d := f.thread(t, line.ID).ReplyDraft; d == nil || !d.Picked || d.Proposal != "accepted" {
@@ -142,7 +142,7 @@ func TestRequestCancelAndStale(t *testing.T) {
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); !errors.Is(err, review.ErrRequestCanceled) {
 		t.Errorf("take after canceling: %v", err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "x", req.ID); err == nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "x", "", req.ID); err == nil {
 		t.Error("a draft for a canceled request")
 	}
 	// Canceled, the kind may be asked again.
@@ -168,14 +168,14 @@ func TestRequestResultsTied(t *testing.T) {
 	if _, err := f.review.Take(ctx, pubMCP, req.ID); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "上限を 5 分に", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "上限を 5 分に", "", req.ID); err != nil {
 		t.Fatal(err)
 	}
 	ds, err := f.query.Drafts(ctx, pubUser, f.change)
 	if err != nil || len(ds.Drafts) != 1 || ds.Drafts[0].Request != req.ID || ds.Drafts[0].Proposal != "waiting" {
 		t.Fatalf("drafts = %+v %v", ds, err)
 	}
-	if err := f.review.Discard(ctx, pubUser, line.ID); err != nil {
+	if err := f.review.Discard(ctx, pubUser, line.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	ms, err := f.query.Messages(ctx, pubUser, f.change, "")

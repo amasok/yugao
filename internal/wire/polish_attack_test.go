@@ -100,7 +100,7 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	r.Switch("feat/x")
 	r.Git("merge", "--no-ff", "-q", "-m", "merge side\n\nYugao-Thread: "+string(th.ID), "side")
 	_ = feat
-	handBack(t, s, c)
+	handBack(t, s, c, th)
 	request(t, s, c)
 	d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID)})
 	if err != nil || d.HeadOID != fix || d.BaseOID != before {
@@ -111,7 +111,7 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	r.Git("mv", "a.go", "moved.go")
 	r.Write("moved.go", lines(60, with(map[int]string{50: "f50", 57: "f57"})))
 	fix2 := r.Commit("fix 2\n\nYugao-Thread: " + string(th.ID))
-	handBack(t, s, c)
+	handBack(t, s, c, th)
 	request(t, s, c)
 	for _, p := range []string{"a.go", "moved.go"} {
 		d, err = s.Query.DiffRange(ctx, user, app.DiffInput{Range: app.RangeThread, Thread: string(th.ID), Path: p})
@@ -126,9 +126,14 @@ func TestAttackThreadDiffSingleMergeAndRename(t *testing.T) {
 	}
 }
 
-// handBack gives the turn to the agent again (the user hands off).
-func handBack(t *testing.T, s *Services, c review.Change) {
+// handBack gives the turn to the agent again: the user says something on thread th, then
+// hands off. A fix linked to a local thread is the agent's move (openspec/changes/
+// archive/2026-12-22-review-layout design-local.md 6.1), so the thread needs the user's word to be handed.
+func handBack(t *testing.T, s *Services, c review.Change, th review.Thread) {
 	t.Helper()
+	if _, err := s.Review.Say(ctx, user, app.SayInput{Change: string(c.ID), Thread: string(th.ID), Body: "まだです"}); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := s.Review.HandOff(ctx, user, string(c.ID)); err != nil {
 		t.Fatal(err)
 	}

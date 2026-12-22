@@ -1,6 +1,6 @@
 package app
 
-// OriginCode and HeadCode on a real repository (openspec/changes/review-layout
+// OriginCode and HeadCode on a real repository (openspec/changes/archive/2026-12-22-review-layout
 // design-diff.md 2.5・2.6): the lines a thread was made on, and the head's lines of a thread
 // outside the diff, read through the same checks.
 

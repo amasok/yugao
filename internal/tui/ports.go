@@ -21,6 +21,9 @@ import (
 // ThreadOps writes a thread's comments and states (the thread and input screens).
 type ThreadOps interface {
 	AddComment(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, error)
+	// StartThread makes a local thread of one's own change whose first word is said to the
+	// agent (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章).
+	StartThread(ctx context.Context, by actor.Actor, in app.CommentInput) (review.Thread, review.Message, error)
 	Reply(ctx context.Context, by actor.Actor, threadRef, body string) (review.Comment, error)
 	EditDraft(ctx context.Context, by actor.Actor, commentRef, body string) (review.Comment, error)
 	DraftReply(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
@@ -35,9 +38,15 @@ type ThreadOps interface {
 	// The conversation with the agent and its proposals (agent.go, openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1・2 章).
 	Say(ctx context.Context, by actor.Actor, in app.SayInput) (review.Message, error)
-	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string) (review.GHReply, error)
-	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
-	Discard(ctx context.Context, by actor.Actor, threadRef string) error
+	AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error)
+	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error)
+	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
+	// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3), as the
+	// version read.
+	AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error)
+	EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error)
+	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
+	DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).
 	Request(ctx context.Context, by actor.Actor, in app.RequestInput) (review.Request, error)
 	Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error)
@@ -95,6 +104,9 @@ type Reads interface {
 	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)
+	// ProposalVersions are the versions kept of a thread's proposals (the thread screen's,
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
+	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

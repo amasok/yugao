@@ -140,6 +140,14 @@ type ReadTx interface {
 	PostedReplyNodes(changeID review.ChangeID) (map[string]bool, error)
 	Reply(id string) (review.GHReply, bool, error)
 
+	// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
+	// a thread had of a kind (0: none; a reply sent too) and those it keeps, the oldest first.
+	Plan(threadID review.ThreadID) (review.ThreadPlan, bool, error)
+	PlansOfChange(changeID review.ChangeID) (map[review.ThreadID]review.ThreadPlan, error)
+	LastVersion(threadID review.ThreadID, kind review.ProposalKind) (int, error)
+	ProposalVersions(threadID review.ThreadID, kind review.ProposalKind) ([]review.ProposalVersion, error)
+
 	// Messages are the change's conversation with the agent in the order said (after: only
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
@@ -149,12 +157,16 @@ type ReadTx interface {
 	// for none; the id is the last of a writer shown says yes to), and the messages after a
 	// position (all for 0).
 	MessageRow(changeID review.ChangeID, id string) (int64, error)
-	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error)
+	LastMessageRow(changeID review.ChangeID, shown func(actor.Actor, review.ThreadID) bool) (int64, string, error)
 	MessagesAfterRow(changeID review.ChangeID, row int64) ([]review.Message, error)
 	// ConversationMarks are the change's unread words of the agents, since when the user
 	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.1).
 	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
+	// ThreadTalks are the talks with the agent of the change's threads, by thread (the says,
+	// the open requests that name a thread, the fixes' times; Local is left to the caller,
+	// openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章).
+	ThreadTalks(changeID review.ChangeID) (map[review.ThreadID]review.ThreadTalk, error)
 
 	// What the user asked the agents (openspec/changes/archive/2026-12-17-tui-redesign design-store.md 4 章):
 	// one (review.ErrNoRequest when there is none), a change's or all ("") in the order
@@ -250,6 +262,12 @@ type Tx interface {
 	InsertReply(r review.GHReply) error
 	UpdateReply(r review.GHReply) error
 	DeleteReply(id string) error
+	// A thread's plan put, written over and removed, and a version of a proposal kept (the
+	// oldest past review.MaxProposalVersions go).
+	InsertPlan(p review.ThreadPlan) error
+	UpdatePlan(p review.ThreadPlan) error
+	DeletePlan(threadID review.ThreadID) error
+	KeepVersion(v review.ProposalVersion) error
 	// InsertMessage adds a message to the conversation (the oldest an agent said goes past
 	// the limit; review.ErrTooManyMessages when none can).
 	InsertMessage(m review.Message) error

@@ -45,10 +45,12 @@ type AgentReview interface {
 	// Say writes in the conversation with the user (openspec/changes/archive/2026-12-17-tui-redesign
 	// design-agent.md 1 章). Accepting and discarding proposals are not here: the user's.
 	Say(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error)
-	// DraftReplyFor is DraftReply tied to a request the agent took; Take and Finish take a
-	// request the user queued and end it (design-agent.md 3.1). Asking and canceling are
-	// not here: the user's.
-	DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, request string) (review.GHReply, error)
+	// DraftReplyFor is DraftReply with the thread's plan (body or plan, or both in one
+	// transaction; openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.2), tied to a request
+	// the agent took ("" for none); Take and Finish take a request the user queued and end
+	// it (design-agent.md 3.1). Asking and canceling, and accepting and discarding a plan,
+	// are not here: the user's.
+	DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, plan, request string) (review.GHReply, error)
 	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)
 	Finish(ctx context.Context, by actor.Actor, in FinishInput) (review.Request, error)
 	// GroupApprovals puts a group of screens to approve together with the reason the agent
@@ -77,10 +79,11 @@ type AgentQuery interface {
 	FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error)
 	OpenspecFile(ctx context.Context, viewer actor.Actor, changeRef, name, file string) (readmodel.OpenspecContent, error)
 	// Messages and Drafts read the conversation and the drafts (without what is not the
-	// agent's to see, converse.go).
-	Messages(ctx context.Context, viewer actor.Actor, changeRef, after string) (readmodel.Messages, error)
-	// WaitMessages waits for the user's message (list_messages' wait_sec, design-wait.md 2 章).
-	WaitMessages(ctx context.Context, viewer actor.Actor, changeRef, after string, timeout time.Duration) (readmodel.Messages, error)
+	// agent's to see, converse.go); the messages of one thread with threadRef.
+	ThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string) (readmodel.Messages, error)
+	// WaitThreadMessages waits for the user's message (list_messages' wait_sec, design-wait.md
+	// 2 章), on thread threadRef when it is not "".
+	WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (readmodel.Messages, error)
 	Drafts(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Drafts, error)
 	// Requests, RequestTaken and WaitRequests read what the user asked (requests.go).
 	Requests(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Requests, error)

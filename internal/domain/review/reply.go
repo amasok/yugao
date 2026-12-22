@@ -67,11 +67,26 @@ type GHSide struct {
 	// thread's state as the viewer sees it is read from (ThreadStatus).
 	Mark     ThreadMark
 	PRAuthor string
+	// Talk is the thread's talk with the agent (Talk.Local: a local thread of one's own
+	// change, whose state is TalkStateOf's; openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章).
+	Talk ThreadTalk
+	// Plan is the thread's plan (nil: none; design-thread.md 4 章).
+	Plan *ThreadPlan
 }
 
-// StatusOf is thread th's state as side's viewer sees it.
+// StatusOf is thread th's state as side's viewer sees it: a local talk thread's from its
+// talk (TalkStateOf), the others' from their comments (ThreadStatus).
 func (s GHSide) StatusOf(th Thread, comments []Comment) Status {
-	return ThreadStatus(th, comments, s.Mark, s.Viewer, s.PRAuthor)
+	return StatusWithTalk(th, comments, s.Mark, s.Viewer, s.PRAuthor, s.Talk)
+}
+
+// StatusWithTalk is ThreadStatus, or for a local talk thread (talk.Local) its state worked
+// out from its talk: the one place both are chosen (the store's counts use it too).
+func StatusWithTalk(th Thread, comments []Comment, mark ThreadMark, viewer, prAuthor string, talk ThreadTalk) Status {
+	if talk.Local && !th.IsGitHub() {
+		return talkStatus(th, comments, mark, talk)
+	}
+	return ThreadStatus(th, comments, mark, viewer, prAuthor)
 }
 
 func isViewer(login, viewer string) bool { return viewer != "" && strings.EqualFold(login, viewer) }
@@ -220,7 +235,10 @@ type GHReply struct {
 	// pending review's node id, design-pending.md 5 章).
 	PostedNodeID, PostedURL string
 	// OnPending is where a posted reply is on the viewer's pending review.
-	OnPending            PendingState
+	OnPending PendingState
+	// Version is the draft's version (from 1; openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 3 章): an agent's rewrite of its proposal makes the next one.
+	Version              int
 	CreatedAt, UpdatedAt time.Time
 }
 

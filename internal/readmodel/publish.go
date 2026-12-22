@@ -21,25 +21,29 @@ type PublishCommit struct {
 // PublishPreview is what the confirmation screen shows (design.md 3.7): the values the
 // user approves, and what to know before.
 type PublishPreview struct {
-	ChangeID     string          `json:"change_id"`
-	Repo         termsafe.Text   `json:"repo"` // owner/name
-	RepoID       string          `json:"repo_id"`
-	Viewer       termsafe.Text   `json:"viewer"` // login
-	ViewerID     string          `json:"viewer_id"`
-	Remote       termsafe.Text   `json:"remote"`
-	PushURL      termsafe.Text   `json:"push_url"`
-	RemoteHas    bool            `json:"remote_has_branch"` // the head branch is on the remote (the push moves it on)
-	RemoteOID    string          `json:"remote_oid,omitempty"`
-	Base         termsafe.Text   `json:"base"`
-	BaseOID      string          `json:"base_oid"` // refs/remotes/<remote>/<base>
-	BaseRef      termsafe.Text   `json:"base_ref"` // <remote>/<base>
-	Head         termsafe.Text   `json:"head"`
-	HeadOID      string          `json:"head_oid"`
-	Title        termsafe.Text   `json:"title"`
-	Body         termsafe.Text   `json:"body"`
-	Draft        bool            `json:"draft"`
-	Commits      []PublishCommit `json:"commits"`
-	Unresolved   int             `json:"unresolved"`
+	ChangeID   string          `json:"change_id"`
+	Repo       termsafe.Text   `json:"repo"` // owner/name
+	RepoID     string          `json:"repo_id"`
+	Viewer     termsafe.Text   `json:"viewer"` // login
+	ViewerID   string          `json:"viewer_id"`
+	Remote     termsafe.Text   `json:"remote"`
+	PushURL    termsafe.Text   `json:"push_url"`
+	RemoteHas  bool            `json:"remote_has_branch"` // the head branch is on the remote (the push moves it on)
+	RemoteOID  string          `json:"remote_oid,omitempty"`
+	Base       termsafe.Text   `json:"base"`
+	BaseOID    string          `json:"base_oid"` // refs/remotes/<remote>/<base>
+	BaseRef    termsafe.Text   `json:"base_ref"` // <remote>/<base>
+	Head       termsafe.Text   `json:"head"`
+	HeadOID    string          `json:"head_oid"`
+	Title      termsafe.Text   `json:"title"`
+	Body       termsafe.Text   `json:"body"`
+	Draft      bool            `json:"draft"`
+	Commits    []PublishCommit `json:"commits"`
+	Unresolved int             `json:"unresolved"`
+	// Local is how many local threads (and their talks with the agent) stay off the pull
+	// request, resolved or not (openspec/changes/archive/2026-12-22-review-layout design-local.md 7 章). The
+	// screens' only.
+	Local        int             `json:"-"`
 	Unreviewed   int             `json:"unreviewed"`
 	UnreviewedOf string          `json:"unreviewed_of"` // the head last asked to review (or the start)
 	Warnings     []termsafe.Text `json:"warnings"`      // the base's, and what else to know

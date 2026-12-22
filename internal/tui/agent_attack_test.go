@@ -60,7 +60,7 @@ func TestAgentTabProposalCursorAttack(t *testing.T) {
 		t.Errorf("[p at the start: %q", tabs.agent.sel)
 	}
 	typ(m, "]", "p", "]", "p", "]", "p")
-	if tabs.agent.sel != "th_done" {
+	if tabs.agent.sel != agentWholeID {
 		t.Errorf("]p past the end: %q", tabs.agent.sel)
 	}
 	// A picked thread that is gone falls back to the first, not to a stale one.

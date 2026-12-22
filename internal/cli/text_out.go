@@ -7,10 +7,13 @@ import "github.com/amasok/yugao/internal/i18n"
 // errors in the language of whoever shows them (i18n.Message).
 var (
 	// cli.go
-	tJSONFailed      = i18n.New("JSON を作れませんでした", "could not make the JSON")
-	tBodyTooLong     = i18n.New("本文が長すぎます", "the body is too long")
-	tBodyBoth        = i18n.New("--body と --body-file は一緒に使えません", "--body and --body-file cannot be used together")
-	tBodyNeeded      = i18n.New("--body か --body-file が要ります", "--body or --body-file is needed")
+	tJSONFailed       = i18n.New("JSON を作れませんでした", "could not make the JSON")
+	tBodyTooLong      = i18n.New("本文が長すぎます", "the body is too long")
+	tBodyBoth         = i18n.New("--body と --body-file は一緒に使えません", "--body and --body-file cannot be used together")
+	tBodyNeeded       = i18n.New("--body か --body-file が要ります", "--body or --body-file is needed")
+	tBodyOrPlanNeeded = i18n.New("--body・--body-file か --plan-file が要ります", "--body, --body-file or --plan-file is needed")
+	tPlanAndPlace     = i18n.New("--plan-file はスレッドに置きます。--path・--line とは一緒に使えません",
+		"--plan-file is put on a thread: not with --path and --line")
 	tTurnAgent       = i18n.New("エージェントの番", "agent's turn")
 	tTurnUser        = i18n.New("ユーザーの番", "user's turn")
 	tStatePublished  = i18n.New("PR を出した", "published")
@@ -55,12 +58,17 @@ var (
 	tReplyDraft      = i18n.New("GitHub への返信の下書き", "draft reply to GitHub")
 	tReplyStacked    = i18n.New("GitHub の下書きのレビューに積んだ返信 (未提出)", "reply stacked on the pending GitHub review (not submitted)")
 	tReplyLost       = i18n.New("GitHub の下書きのレビューから消えた返信 (届いていない)", "reply gone from the pending GitHub review (not delivered)")
-	tThreadOrPlace   = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
-	tReplyDrafted    = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
-	tThreadMade      = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
-	tReplied         = i18n.New("返信しました: %s", "Replied: %s")
-	tDiffFixCommits  = i18n.New("# 修正コミット %s..%s", "# fix commits %s..%s")
-	tDiffBinary      = i18n.New("(バイナリ)", "(binary)")
+	// The thread's plan (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): its version,
+	// its writer and whether the user accepted it.
+	tPlanWaiting    = i18n.New("対応案 v%d (%s) [受け入れ待ち]", "plan v%d (%s) [waiting to be accepted]")
+	tPlanAccepted   = i18n.New("対応案 v%d (%s) [受け入れた]", "plan v%d (%s) [accepted]")
+	tPlanFix        = i18n.New("     この案のあとの修正: %s %s (%s)%s", "     fix linked after this plan: %s %s (%s)%s")
+	tThreadOrPlace  = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
+	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")
+	tThreadMade     = i18n.New("スレッドを作りました: %s", "Made a thread: %s")
+	tReplied        = i18n.New("返信しました: %s", "Replied: %s")
+	tDiffFixCommits = i18n.New("# 修正コミット %s..%s", "# fix commits %s..%s")
+	tDiffBinary     = i18n.New("(バイナリ)", "(binary)")
 
 	// review.go
 	tReviewerBoth     = i18n.New("--reviewer と --clear は一緒に使えません", "--reviewer and --clear cannot be used together")

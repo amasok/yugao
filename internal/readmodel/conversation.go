@@ -19,20 +19,26 @@ type Message struct {
 	AuthorKind string        `json:"author_kind"`
 	// Kind is say, discarded (a proposal the user threw away), accepted, edited (a proposal
 	// the user edited and so accepted: the agent's text) or request.
-	Kind      string        `json:"kind"`
-	Body      termsafe.Text `json:"body"`
-	Path      termsafe.Text `json:"path,omitempty"`
-	Line      int           `json:"line,omitempty"`
-	Thread    string        `json:"thread,omitempty"`
-	Request   string        `json:"request,omitempty"`
-	CreatedAt time.Time     `json:"created_at"`
+	Kind    string        `json:"kind"`
+	Body    termsafe.Text `json:"body"`
+	Path    termsafe.Text `json:"path,omitempty"`
+	Line    int           `json:"line,omitempty"`
+	Thread  string        `json:"thread,omitempty"`
+	Request string        `json:"request,omitempty"`
+	// ProposalKind and ProposalVersion are, of a proposal's record, which proposal (reply
+	// or plan) and its version (none for the records kept before them; openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 3 章).
+	ProposalKind    string    `json:"proposal_kind,omitempty"`
+	ProposalVersion int       `json:"proposal_version,omitempty"`
+	CreatedAt       time.Time `json:"created_at"`
 }
 
 // MessageOf is m as shown.
 func MessageOf(m review.Message) Message {
 	return Message{ID: m.ID, Author: termsafe.TextOf(string(m.Author)), AuthorKind: string(m.Author.Kind()),
 		Kind: string(m.Kind), Body: termsafe.TextOf(m.Body), Path: termsafe.PathText(m.Path), Line: m.Line,
-		Thread: string(m.ThreadID), Request: m.RequestID, CreatedAt: m.CreatedAt.UTC()}
+		Thread: string(m.ThreadID), Request: m.RequestID, ProposalKind: string(m.ProposalKind),
+		ProposalVersion: m.ProposalVersion, CreatedAt: m.CreatedAt.UTC()}
 }
 
 // Messages is a change's conversation in the order said.
@@ -43,6 +49,10 @@ type Messages struct {
 	// More: there are more after the last one, left out to keep the answer small; read them
 	// with after = the last one's id.
 	More bool `json:"more,omitempty"`
+	// Hidden counts the messages left out for being on a thread the agent does not reach
+	// (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.1), in the range this read went
+	// through: one after the last message shown is counted again by a next read from it.
+	Hidden int `json:"hidden,omitempty"`
 	// Status is how a wait for the user ended (MessagesSaid or MessagesTimeout); none when
 	// the read did not wait (design-wait.md 2.3).
 	Status string `json:"status,omitempty"`
@@ -65,17 +75,22 @@ type MessageResult struct {
 	Message  Message `json:"message"`
 }
 
-// DraftItem is a draft to GitHub not sent, the user's or an agent's.
+// DraftItem is a draft to GitHub not sent, the user's or an agent's, or a thread's plan.
 type DraftItem struct {
-	Thread  string `json:"thread"`
+	Thread string `json:"thread"`
+	// ReplyID is the reply draft's id ("" for a plan, which is the thread's).
 	ReplyID string `json:"reply_id"`
 	// Kind is thread_reply (to a GitHub thread), line (a line comment of the review of another
-	// person's pull request), review_body (the conversation's: the review's body) or memo
-	// (a line memo of one's own pull request).
-	Kind string        `json:"kind"`
-	Path termsafe.Text `json:"path,omitempty"`
-	Line int           `json:"line,omitempty"`
-	Body termsafe.Text `json:"body"`
+	// person's pull request), review_body (the conversation's: the review's body), memo
+	// (a line memo of one's own pull request) or plan (the thread's plan, never sent;
+	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章).
+	Kind string `json:"kind"`
+	// Version is the draft's or the plan's version (from 1): an agent's rewrite of its
+	// proposal makes the next (design-thread.md 3 章).
+	Version int           `json:"version"`
+	Path    termsafe.Text `json:"path,omitempty"`
+	Line    int           `json:"line,omitempty"`
+	Body    termsafe.Text `json:"body"`
 	// BodyOmitted: the body is left out to keep the answer small; the thread's reply_draft
 	// (get_thread, yugao thread show) has it.
 	BodyOmitted bool          `json:"body_omitted,omitempty"`
@@ -86,8 +101,18 @@ type DraftItem struct {
 	Proposal string `json:"proposal,omitempty"`
 	Picked   bool   `json:"picked"`
 	Memo     bool   `json:"memo,omitempty"`
+	// AcceptedAt is when the user accepted the plan, and Fixes are the thread's fix commits
+	// linked after it (a plan's only; design-thread.md 4.3). Fixes are left out with the body
+	// (BodyOmitted).
+	AcceptedAt *time.Time  `json:"accepted_at,omitempty"`
+	Fixes      []FixCommit `json:"fixes,omitempty"`
 	// Request is the request to the agents the draft answers ("" none).
 	Request string `json:"request,omitempty"`
+}
+
+// SetPlanFixes shows of links (the thread's) those made after plan d was accepted.
+func (d *DraftItem) SetPlanFixes(links []review.FixLink, subjects map[string]string) {
+	d.Fixes = planFixes(d.Proposal, d.AcceptedAt, links, subjects)
 }
 
 // Drafts are a change's drafts. Hidden counts the drafts of threads an agent was not handed,

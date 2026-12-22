@@ -21,10 +21,10 @@ review-layout の段 3 より前に入れる。
 
 段 1 と agent-watch の段 3 (`ask_agent.go`・`dash_approvals.go`) の後に始める。#252 を閉じる。
 
-- [ ] 2.1 `internal/tui/dash_approvals.go` の `dashKeys`、`internal/tui/cross_render.go` の `viewKeys` (2.1・2.2)。頼める行の判定は `dashAsk` と同じものを使う
-- [ ] 2.2 `internal/tui/list.go` の `keys` (2.3)、`internal/tui/overview.go` の `overviewKeys`・`overviewKeysBody` (2.4)、`internal/tui/openspec.go` の `keys` (2.5)
-- [ ] 2.3 `internal/tui/publish.go`・`sendall.go`・`edit.go`・`link.go`・`merge.go`・`fastforward.go` の `keys`、Web の鍵の画面 (2.6)、`group.go` の `keys` (2.7)、`history.go` (2.8)、`ask_agent.go` の `keys` (2.9)
-- [ ] 2.4 `internal/tui/cross_register.go` の `ghKeys` と見出しの行、`dash_filter.go` の選ぶ窓 (2.10)
-- [ ] 2.5 文: `dash.go`・`dash_approvals.go` (`tDashKeys`・`tDashKeys4`・`tDashKeys4Group`)、`cross_repos_text.go` (`tReposKeys`)、`text_read.go` (`tListKeys*`・`tOvKeys*`・`tKey*`)、`openspec_text.go` (`tSpecKeysShort` を消す)、`text_publish.go`・`text_respond.go` (`tSendKeys*`)・`text_edit.go`・`group.go`・`ask_agent.go`・`cross_registry_text.go`・`dash_filter.go`。`?` に無いキーを `help_screens_text.go`・`dash.go` の `tDashHelp*`・`cross_repos_text.go` の `tReposHelp*` に足す
-- [ ] 2.6 テスト: T1・T2 に design-screens.md 2 章の各行。T3 の表に段 2 の画面。T4 の `allow` を別名と理由のあるものだけに
-- [ ] 2.7 文書: `docs/tui.md` のキーの表で、案内の説明が変わるところと `docs/en/tui.md`。`docs/images/` のほかの絵と `demo.gif` を撮り直す
+- [x] 2.1 `internal/tui/dash_approvals.go` の `dashKeys`、`internal/tui/cross_render.go` の `viewKeys` (2.1・2.2)。頼める行の判定は `dashAsk` と同じものを使う
+- [x] 2.2 `internal/tui/list.go` の `keys` (2.3)、`internal/tui/overview.go` の `overviewKeys`・`overviewKeysBody` (2.4)、`internal/tui/openspec.go` の `keys` (2.5)
+- [x] 2.3 `internal/tui/publish.go`・`sendall.go`・`edit.go`・`link.go`・`merge.go`・`fastforward.go` の `keys`、Web の鍵の画面 (2.6)、`group.go` の `keys` (2.7)、`history.go` (2.8)、`ask_agent.go` の `keys` (2.9)
+- [x] 2.4 `internal/tui/cross_register.go` の `ghKeys` と見出しの行、`dash_filter.go` の選ぶ窓 (2.10)
+- [x] 2.5 文: `dash.go`・`dash_approvals.go` (`tDashKeys`・`tDashKeys4`・`tDashKeys4Group`)、`cross_repos_text.go` (`tReposKeys`)、`text_read.go` (`tListKeys*`・`tOvKeys*`・`tKey*`)、`openspec_text.go` (`tSpecKeysShort` を消す)、`text_publish.go`・`text_respond.go` (`tSendKeys*`)・`text_edit.go`・`group.go`・`ask_agent.go`・`cross_registry_text.go`・`dash_filter.go`。`?` に無いキーを `help_screens_text.go`・`dash.go` の `tDashHelp*`・`cross_repos_text.go` の `tReposHelp*` に足す
+- [x] 2.6 テスト: T1・T2 に design-screens.md 2 章の各行。T3 の表に段 2 の画面。T4 の `allow` を別名と理由のあるものだけに
+- [x] 2.7 文書: `docs/tui.md` のキーの表で、案内の説明が変わるところと `docs/en/tui.md`。`docs/images/` のほかの絵と `demo.gif` を撮り直す

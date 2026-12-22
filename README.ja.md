@@ -6,7 +6,7 @@
 
 [English](README.md)
 
-![yugao の TUI: エージェントが直して戻した変更の概要を開き、差分の行にコメントを下書きし、「前回から」の差分で直したところだけを読み、エージェントに渡す](docs/images/demo.gif)
+![yugao の TUI: エージェントが直して戻した変更の概要を開き、差分の行にコメントを書き、「前回から」の差分で直したところだけを読み、エージェントに渡す](docs/images/demo.gif)
 
 <sub>録画のリポジトリ・ブランチ・コメントは架空のものです ([scripts/demodata](scripts/demodata/try.sh))。</sub>
 
@@ -38,7 +38,7 @@ sequenceDiagram
     participant U as あなた (TUI)
     participant G as GitHub
     A->>Y: ブランチでコミットして start_review
-    U->>Y: 差分にコメント (下書き) → s で渡す
+    U->>Y: 差分にコメント (すぐ見える) → s で渡す
     A->>Y: wait_for_review で受け取り、直して request_review
     U->>Y: 「前回から」の差分を読んで解決
     U->>G: P → 確認の画面で y (push と PR の作成)
@@ -78,7 +78,7 @@ yugao
 
 | あなた (TUI) | エージェント (CLI / MCP) |
 |---|---|
-| 一覧で `enter` → `d` で差分 → 行で `c`、`ctrl+s` で下書き | |
+| 一覧で `enter` → `d` で差分 → 行で `c`、`ctrl+s` で保存 (すぐ見える) | |
 | 概要で `s` → `y` で渡す | `yugao review wait` (`wait_for_review`) で受け取り、直して `yugao review request` (`request_review`) |
 | 差分の `R` で「前回から」を読み、良ければ概要で `P` → 確認の画面で `y` | |
 

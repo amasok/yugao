@@ -1,6 +1,6 @@
 package tui
 
-// The lines the diff reads for its threads (openspec/changes/review-layout design-diff.md
+// The lines the diff reads for its threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md
 // 2.5・2.6, stage 2): an outdated thread's lines where it was made once it is opened, the
 // head's lines under the band of a thread outside the hunks, read once an overview.
 

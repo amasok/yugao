@@ -57,6 +57,8 @@ type inputState struct {
 	under   string
 	memo    bool         // inLineDraft: a local memo of one's own pull request (not sent, decision 7)
 	say     app.SayInput // inSay: the change and the line it is said on
+	version int          // inAcceptEdit: the proposal's version read
+	plan    bool         // inAcceptEdit: the proposal is the thread's plan
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -113,7 +115,9 @@ func (m *Model) openInput(in inputState) tea.Cmd {
 
 // openLineComment opens the textarea for the line or range under the cursor.
 func (m *Model) openLineComment() tea.Cmd {
-	if m.ov == nil || m.ov.State != "open" {
+	// One's own published pull request's new line too: a talk with the agent (design-local.md
+	// 3 章, Q13).
+	if m.ov == nil || !(m.ov.State == "open" || m.ov.State == "published" && !isTheirs(m.ov.BoardItem)) {
 		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
@@ -133,9 +137,20 @@ func (m *Model) openLineComment() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// canWholeComment reports whether C (a comment on the whole change) may be written: an open
+// change, or one's own published pull request not closed, where it is a talk with the agent
+// as any local thread of one's own change (openspec/changes/archive/2026-12-22-review-layout design-local.md
+// 2・3 章).
+func (m *Model) canWholeComment() bool {
+	if m.ov == nil {
+		return false
+	}
+	return m.ov.State == "open" || (!isTheirs(m.ov.BoardItem) && m.localWritable())
+}
+
 // openWholeComment opens the textarea for a comment on the whole change.
 func (m *Model) openWholeComment() tea.Cmd {
-	if m.ov == nil || m.ov.State != "open" {
+	if !m.canWholeComment() {
 		m.setStatus(tPrevNotOpen.In(m.lang))
 		return nil
 	}
@@ -166,7 +181,9 @@ func (m *Model) openLineDraft() tea.Cmd {
 		return nil
 	}
 	theirs := isTheirs(m.ov.BoardItem)
-	if !theirs && m.ov.State != "published" {
+	if !theirs {
+		// One's own, before or after the pull request: a thread of talk with the agent
+		// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章; the memos of before stay).
 		return m.openLineComment()
 	}
 	if theirs && m.ov.State != "open" {
@@ -199,6 +216,20 @@ func (m *Model) openLineDraft() tea.Cmd {
 	return m.openInput(inputState{kind: inLineDraft, title: m.linePlace(path, side, start, line, false), under: head,
 		header: header, memo: !theirs,
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
+}
+
+// saysNow reports whether what an input of kind saves is the agent's to read at once, not a
+// draft: a word said, and a new thread on one's own change, a talk with the agent from its
+// first word (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章; on another
+// person's pull request it is a comment, a draft until handed over).
+func (m *Model) saysNow(kind inputKind) bool {
+	switch kind {
+	case inSay:
+		return true
+	case inLine, inWhole:
+		return m.ov != nil && !isTheirs(m.ov.BoardItem)
+	}
+	return false
 }
 
 // inputKeys is the input's line of keys, with the keys that work ([keys], input_keys.go).
@@ -241,6 +272,8 @@ func (m *Model) renderInput() string {
 	switch {
 	case in.header != "":
 		header, where = in.header, in.header
+	case m.saysNow(in.kind):
+		header, where = tConvSayHead.In(m.lang), tConvSayHead.In(m.lang)
 	case in.kind != inDescription && m.ov != nil && m.ov.State == "published":
 		header, where = tInputLocal.In(m.lang), tInputLocal.In(m.lang)
 	}
@@ -336,16 +369,22 @@ func (m *Model) save() tea.Cmd {
 	}
 	in.saving = true
 	rv := m.opt.Review
-	kind, target, thread, comment, memo, say := in.kind, in.target, in.thread, in.comment, in.memo, in.say
+	kind, target, thread, comment, memo, say, version, plan := in.kind, in.target, in.thread, in.comment, in.memo, in.say, in.version, in.plan
 	say.Body = body
 	lang := m.lang
 	target.Body = body
+	talk := m.saysNow(kind)
 	return func() tea.Msg {
 		ctx := m.ctx
 		var err error
 		status := tInputSaved.In(lang)
 		switch kind {
 		case inLine, inWhole:
+			if talk {
+				_, _, err = rv.StartThread(ctx, me, target)
+				status = tConvSaid.In(lang)
+				break
+			}
 			_, err = rv.AddComment(ctx, me, target)
 		case inReply:
 			_, err = rv.Reply(ctx, me, thread, body)
@@ -366,10 +405,22 @@ func (m *Model) save() tea.Cmd {
 			_, err = rv.Say(ctx, me, say)
 			status = tConvSaid.In(lang)
 		case inAcceptEdit:
-			_, err = rv.EditAccept(ctx, me, thread, body)
+			if plan {
+				_, err = rv.EditPlan(ctx, me, thread, version, body)
+			} else {
+				_, err = rv.EditAccept(ctx, me, thread, body, version)
+			}
 			status = tConvEditOK.In(lang)
 		}
-		done := doneMsg{status: status, err: err, after: func(m *Model) { m.input = nil }, saved: true}
+		done := doneMsg{status: status, err: err, after: func(m *Model) {
+			m.input = nil
+			if kind == inSay && say.Thread != "" && onTop[*diffView](m) {
+				// The cursor stays on the thread's heading (design-diff.md 4 章).
+				if i := m.dview.find(rowID{kind: rowThread, thread: say.Thread}); i >= 0 {
+					m.dview.cursor = i
+				}
+			}
+		}, saved: true}
 		if kind == inGHReply {
 			// Written from the screen to send: the screen is read again with the new body.
 			done.then = func(m *Model) tea.Cmd {

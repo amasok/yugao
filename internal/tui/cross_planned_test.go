@@ -142,7 +142,7 @@ func TestCrossPlannedSetStartAndTakeAway(t *testing.T) {
 	t.Cleanup(func() { _ = cf.cs.Cross.SetWorktrees(context.Background(), me, "") })
 	r := startCross(t, opt)
 	r.waitFor("● 1")
-	if strings.Contains(r.screen(), "PR 予定") && !strings.Contains(r.screen(), "p・P PR 予定の場所") {
+	if strings.Contains(r.screen(), "PR 予定") && !strings.Contains(r.screen(), "p PR 予定の場所") {
 		t.Fatalf("the section shows without a place:\n%s", r.screen())
 	}
 

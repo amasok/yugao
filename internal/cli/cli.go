@@ -124,25 +124,32 @@ func (b *bodyFlags) read(cmd *cobra.Command) (string, bool, error) {
 	case !fileSet:
 		return "", false, nil
 	}
+	s, err := readTextFile(cmd, "--body-file", b.file)
+	return s, err == nil, err
+}
+
+// readTextFile reads the text of flag (e.g. --body-file) from file path ("-": the standard
+// input), at most maxBodyInput bytes.
+func readTextFile(cmd *cobra.Command, flag, path string) (string, error) {
 	var r io.Reader
-	if b.file == "-" {
+	if path == "-" {
 		r = cmd.InOrStdin()
 	} else {
-		f, err := os.Open(b.file)
+		f, err := os.Open(path)
 		if err != nil {
-			return "", false, fmt.Errorf("--body-file: %w", err)
+			return "", fmt.Errorf("%s: %w", flag, err)
 		}
 		defer f.Close()
 		r = f
 	}
 	data, err := io.ReadAll(io.LimitReader(r, maxBodyInput+1))
 	if err != nil {
-		return "", false, fmt.Errorf("--body-file: %w", err)
+		return "", fmt.Errorf("%s: %w", flag, err)
 	}
 	if len(data) > maxBodyInput {
-		return "", false, fmt.Errorf("--body-file: %w", errBodyTooLong)
+		return "", fmt.Errorf("%s: %w", flag, errBodyTooLong)
 	}
-	return string(data), true, nil
+	return string(data), nil
 }
 
 // argOr is args[0], or "" when there is none.

@@ -43,13 +43,19 @@ type row struct {
 	dim    bool      // an info row in grey: a band, the line of the whole PR's comments
 	// block is the element of a thread's flow a card row is of (threadcard.go's flowItem
 	// id), nth its line in that element: the cursor stays on it when the rows are made
-	// again (openspec/changes/review-layout design-diff.md 5 章).
+	// again (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
 	block string
 	nth   int
+	// picked is text with its heading marked as the proposal a, e and x act on: the first
+	// row of a proposal of a thread that has two ("" for the others).
+	picked string
 	// indent is how far a thread's heading is put in, numW the cells of a line's numbers
 	// (4, or 5 in a file of 10000 lines and more).
 	indent int
 	numW   int
+	// cardW is the width of the line of an agent replying, which is drawn again with the
+	// clock (drawnRow), indent cells in; 0 for the other rows.
+	cardW int
 	// ranged: a line of a range thread (start_line to line), its bar in rangeShape's color
 	// (design-diff.md 2.3).
 	ranged     bool
@@ -115,7 +121,7 @@ func newDiffView() *diffView { return &diffView{diffState: diffState{anchor: -1}
 func (*diffView) asksAgent() {}
 
 // showsMD: the threads' frames under the lines draw their comments as Markdown
-// (openspec/changes/review-layout design-diff.md 5 章).
+// (openspec/changes/archive/2026-12-22-review-layout design-diff.md 5 章).
 func (d *diffView) showsMD(m *Model) bool {
 	d.build(m) // (made only when what they show changed)
 	return d.cards
@@ -162,6 +168,16 @@ func idOf(r row) rowID {
 func (d *diffState) find(id rowID) int {
 	for i, r := range d.rows {
 		if idOf(r) == id {
+			return i
+		}
+	}
+	return -1
+}
+
+// lastCard is the last row of thread's frames (-1 when it has none: folded, or gone).
+func (d *diffState) lastCard(thread string) int {
+	for i := len(d.rows) - 1; i >= 0; i-- {
+		if d.rows[i].kind == rowCard && d.rows[i].thread == thread {
 			return i
 		}
 	}
@@ -230,8 +246,16 @@ func (d *diffState) build(m *Model) {
 	if len(d.mdJobs) > 0 {
 		mdGen = m.md.gen
 	}
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen)
+	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
+	// the overview; whether an agent watches is said under the accepted plans (planNotes), and
+	// that one replies at the end of the threads awaiting it: how long ago is drawn with the
+	// row (drawnRow), so that the clock does not make the rows again.
+	took := int64(0) // (when its wait ended: it moves only when another wait ends)
+	if x := m.replying(); x != nil {
+		took = x.Ended.UnixNano()
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took)
 	if key == d.built {
 		return
 	}
@@ -272,6 +296,9 @@ func (d *diffState) build(m *Model) {
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
 		if i := d.find(cur); i >= 0 {
 			d.cursor = i
+		} else if last := d.lastCard(cur.thread); last >= 0 && (cur.block == noteReplying || cur.block == notePlanUnwatched) {
+			// A line that goes with the agents watching: to the thread's last row, near it.
+			d.cursor = last
 		} else if cur.kind == rowCard {
 			// Its frame is gone (folded, or the comment deleted): to the thread's heading.
 			if i := d.find(rowID{kind: rowThread, thread: cur.thread}); i >= 0 {
@@ -338,7 +365,7 @@ func (d *diffState) build(m *Model) {
 		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
 		}
-		rows = append(rows, row{kind: rowInfo, text: text})
+		rows = append(rows, row{kind: rowInfo, text: text}, row{kind: rowInfo, dim: true, text: tDiffFixNote.In(m.lang)})
 	}
 	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
 	// that has that text written in it is not warned of.
@@ -578,12 +605,30 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 		// Where it was made, before its frames (design-diff.md 2.6).
 		rows = append(rows, d.originRows(m, th, col, cardW)...)
 	}
-	for _, l := range cardLines(m, th, threadFlow(m, th), cardOpt{width: cardW, cut: true}) {
-		rows = append(rows, row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text})
+	// The proposal tab picked is marked when the rows are drawn (drawnRow), not here: the
+	// rows are not made again for it.
+	flow := flowOf(m, th)
+	picks := map[string]string{}
+	if m.pickedBlock(th) != "" {
+		for _, it := range flow {
+			if it.tail {
+				picks[it.id] = pad + m.pickedLine(it, cardW)
+			}
+		}
 	}
-	for _, fc := range th.FixCommits {
+	for _, l := range cardLines(m, th, flow, cardOpt{width: cardW, cut: true, fixKey: true}) {
+		r := row{kind: rowCard, thread: th.ID, block: l.block, nth: l.nth, text: pad + l.text}
+		if l.nth == 0 {
+			r.picked = picks[l.block]
+		}
+		rows = append(rows, r)
+	}
+	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
 			text: pad + stDim.Render(cut(" + "+fixLine(m.lang, fc)+tFixLineKey.In(m.lang), cardW))})
+	}
+	if s := m.replyingLine(th, cardW); s != "" {
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: noteReplying, text: pad + s, indent: col, cardW: cardW})
 	}
 	return rows
 }
@@ -616,7 +661,11 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	if fold || (len(th.Comments) == 0 && draft == "") {
 		shape := threadShape(th)
 		bar := threadIndent + shape.bar()
-		what := tFoldCount.N(l, len(th.Comments), len(th.Comments))
+		n := len(th.Comments)
+		if th.Talk != nil {
+			n += th.Talk.Says // (a talk's words are in its flow too)
+		}
+		what := tFoldCount.N(l, n, n)
 		if onlyGHDraft(th) {
 			what = tFoldUnsent.In(l)
 			if th.Lost() != nil {
@@ -705,11 +754,9 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 			if !d.threadOpen(m, *th) {
 				return []i18n.Text{tKeyUnfold, tKeyReadAll, tKeyThreads}
 			}
-			out := []i18n.Text{tKeyReadAll, tKeyFold, tKeyThreads}
-			if m.fixKey(*th) != "" {
-				out = append(out, tKeyFixCommits)
-			}
-			return out
+			// After review-layout's stage 3 (design-screens.md 1.4): what is written on it
+			// first; F, }/{, Z and m wait in ?.
+			return m.threadHints(*th)
 		}
 	}
 	f := m.diffFile()
@@ -755,7 +802,7 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 		out = append(out, tKeyComment, tKeyRange)
 	}
 	out = append(out, tKeyThreads, files)
-	if len(rk) == 0 && m.ov != nil && m.ov.State == "open" {
+	if len(rk) == 0 && m.canWholeComment() {
 		// No last review: R is refused, so the comment on the whole takes its place.
 		return append(out, tKeyWholeComment)
 	}
@@ -848,7 +895,7 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		r := d.rows[i]
+		r := d.drawnRow(m, i)
 		sel := d.anchor >= 0 && i >= lo && i <= hi
 		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
 			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
@@ -876,7 +923,7 @@ func (d *diffView) under(m *Model, w, room int) []string {
 	var out []string
 	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	for i := off; i < len(d.rows) && i < off+room; i++ {
-		out = append(out, renderRow(d.rows[i], i == d.cursor, false, w))
+		out = append(out, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
 	}
 	return out
 }
@@ -890,12 +937,21 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 	d.build(m)
 	n := min(3, room/3)
 	top := max(room-n, 1)
-	from := max(d.cursor-top+1, 0)
-	for i := from; i <= d.cursor && i < len(d.rows); i++ {
-		above = append(above, renderRow(d.rows[i], i == d.cursor, false, w))
+	// Written on a thread: under its last row (its frames, design-diff.md 4 章).
+	end := d.cursor
+	if in := m.input; in != nil && in.thread != "" {
+		for i, r := range d.rows {
+			if r.inThread() && r.thread == in.thread {
+				end = i
+			}
+		}
 	}
-	for i := d.cursor + 1; i < len(d.rows) && i <= d.cursor+n; i++ {
-		below = append(below, renderRow(d.rows[i], false, false, w))
+	from := max(end-top+1, 0)
+	for i := from; i <= end && i < len(d.rows); i++ {
+		above = append(above, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
+	}
+	for i := end + 1; i < len(d.rows) && i <= end+n; i++ {
+		below = append(below, renderRow(d.drawnRow(m, i), false, false, w))
 	}
 	return above, below
 }
@@ -904,6 +960,28 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 // diff opened from it (R6-2).
 func (d *diffView) sentRow(r row) bool {
 	return d.fromSend != nil && r.inThread() && d.fromSend.threads[r.thread]
+}
+
+// drawnRow is row i as it is drawn now: a proposal's heading marked when it is the one a, e
+// and x act on (tab moves the mark with no row made again), and how long ago the agent
+// replying took it, now.
+func (d *diffView) drawnRow(m *Model, i int) row {
+	r := d.rows[i]
+	if r.cardW > 0 {
+		if th := m.findThread(r.thread); th != nil {
+			if s := m.replyingLine(*th, r.cardW); s != "" {
+				r.text = strings.Repeat(" ", r.indent) + s
+			}
+		}
+		return r
+	}
+	if r.picked == "" {
+		return r
+	}
+	if th := m.findThread(r.thread); th != nil && m.pickedBlock(*th) == r.block {
+		r.text = r.picked
+	}
+	return r
 }
 
 func renderRow(r row, cursor, selected bool, w int) string {
@@ -1026,7 +1104,30 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	if s == "A" {
 		return m.askFromDiff()
 	}
-	if cmd, took := m.paneKey(s); took {
+	if s == "m" {
+		toggleRaw(m) // the frames' Markdown drawn or raw
+		return nil
+	}
+	if sd != nil {
+		d.build(m)
+	}
+	// The keys of the thread the cursor is in come first; the conversation's pane takes its
+	// keys outside the threads only (design-diff.md 4 章).
+	var at *readmodel.Thread
+	if sd != nil && d.anchor < 0 && d.cursor < len(d.rows) && d.rows[d.cursor].inThread() && d.rng.mode != app.RangeThread {
+		at = m.findThread(d.rows[d.cursor].thread)
+	}
+	if at != nil {
+		switch s {
+		case "a", "e", "x":
+			if m.unfoldFirst(*at) {
+				return nil
+			}
+		}
+		if cmd, took := m.threadKey(*at, s); took {
+			return cmd
+		}
+	} else if cmd, took := m.paneKey(s); took {
 		return cmd
 	}
 	if sd == nil {
@@ -1035,7 +1136,13 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	}
-	d.build(m)
+	switch s {
+	case "r", "i", "a", "e", "x", "X", "tab":
+		if d.anchor < 0 && d.rng.mode != app.RangeThread {
+			m.setStatus(tThreadKeysOn.In(m.lang))
+			return nil
+		}
+	}
 	room := m.diffRoom(max(m.width, 20), m.frameRoom(d.keys(m)))
 	switch s {
 	case "q":

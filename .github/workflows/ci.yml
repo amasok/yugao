@@ -36,14 +36,30 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
         with:
           go-version-file: go.mod
+          # setup-go keys its cache on go.mod alone, and the quick vuln job saved it first:
+          # this job never got its own compiled packages back. Use the one main builds.
+          cache: false
+      # Only restored here. ci-cache.yml saves it on main, the one place every PR can read.
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-ci-${{ runner.os }}-
       # The release's goreleaser hook stops on an untidy go.mod; find it here first.
       - run: go mod tidy -diff
       - run: go vet ./...
       # The Windows files (the locks among them) are built nowhere else; vet them too.
       - run: GOOS=windows go vet ./...
-      # On macos-latest internal/wire alone took more than go test's default 10 minutes
-      # (run 48022314267: every test passed, the package timed out), so allow 25.
-      - run: go test -timeout 25m ./...
+      # This is the only full run before a merge (scripts/land.sh pr only builds and vets),
+      # so it runs with -race. macOS goes without: internal/wire alone took more than
+      # 10 minutes there even so (run 48022314267).
+      # Keep the timeout equal to GOFLAGS in .claude/settings.json (scripts/land_test.sh).
+      - run: go test ${{ matrix.os == 'ubuntu-latest' && '-race' || '' }} -timeout 40m ./...
 
   # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる。
   # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は

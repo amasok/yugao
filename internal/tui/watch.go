@@ -116,6 +116,24 @@ func (m *Model) watchShown() string {
 	return watchLine(m.lang, m.watch, m.opt.Now())
 }
 
+// unwatched reports whether no agent watches the open change nor replies, as last read
+// (false when none was read).
+func (m *Model) unwatched() bool { return m.watchShown() != "" && len(m.watch.Watchers) == 0 }
+
+// replying is the agent whose wait on the open change ended a moment ago and that has not
+// waited again (it writes its answer), the newest, as last read (nil: none).
+func (m *Model) replying() *readmodel.Watcher {
+	if m.watchShown() == "" {
+		return nil
+	}
+	for i, w := range m.watch.Watchers {
+		if w.State == readmodel.WatchStateReplying && w.Ended != nil {
+			return &m.watch.Watchers[i]
+		}
+	}
+	return nil
+}
+
 // crossWatchMsg is the watches read for the dashboard.
 type crossWatchMsg struct{ ws []app.Watch }
 

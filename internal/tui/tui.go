@@ -128,6 +128,13 @@ type Model struct {
 	// reqFilter is the request whose results the agent tab shows alone ("" all): the
 	// dashboard's preview of a request's row (dash_results.go).
 	reqFilter string
+	// propPick is, by thread, the kind of proposal tab picked for a, e and x ("plan" or
+	// "reply"; none: the first waiting, threadtalk.go's pickOf).
+	propPick map[string]string
+	// versions are the versions kept of a thread's proposals (Query.ProposalVersions), read
+	// when its screen opens, and verOpen the ones opened with enter (threadcard.go).
+	versions map[string][]readmodel.ProposalVersion
+	verOpen  map[string]bool
 	// afterOv is run once when change afterOvID's overview is read (the dashboard's enter
 	// on a request's result, S: dash_results.go).
 	afterOv   func(*Model) tea.Cmd
@@ -548,7 +555,11 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.afterOv, m.afterOvID = nil, ""
 			then = f(m)
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), then)
+		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(),
+			m.loadVersions(), then)
+	case versionsMsg:
+		m.gotVersions(msg)
+		return m, nil
 	case specMsg:
 		return m, m.gotSpec(msg)
 	case specFileMsg:

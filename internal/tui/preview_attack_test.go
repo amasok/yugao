@@ -139,7 +139,7 @@ func TestMarkdownHostileBodies(t *testing.T) {
 	}
 	r.key("m")
 	assertTermSafe(t, "overview raw", r.raw())
-	const threadsKeys, threadKeys = "f 絞る  ? すべて", "r 返信"
+	const threadsKeys, threadKeys = "f 絞る  ? すべて", "r 書く"
 	r.key("t")
 	r.waitFor(threadsKeys)
 	for i := 0; i < 2; i++ {
@@ -305,7 +305,7 @@ func TestPreviewHeadMoves(t *testing.T) {
 	r.waitFor("docs/d.md の 9 行 (RIGHT) に付けます")
 	r.typeText("新しい head に")
 	r.key("ctrl+s")
-	r.waitFor("下書きを保存しました")
+	r.waitFor("会話に置きました") // (one's own change: a talk with the agent)
 	ths, err := f.tui.Query.Threads(ctx, me, f.change, app.ThreadFilter{State: "all"})
 	if err != nil {
 		t.Fatal(err)

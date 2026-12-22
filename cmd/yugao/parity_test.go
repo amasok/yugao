@@ -48,7 +48,9 @@ var parity = []parityRow{
 		why: "TUI: the user does not wait; the TUI shows other processes' writes by watching data_version"},
 	{useCase: "change the title and description (after the PR is made: propose a rewrite, --discard / discard to take it away)",
 		cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen)"},
-	{useCase: "draft a reply to GitHub", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
+	// A thread's plan (--plan-file / plan) is put the same way; only the user accepts, edits
+	// or throws it away, with a / e / x on the agent tab (review-layout design-thread.md 4 章).
+	{useCase: "draft a reply to GitHub, or put a plan for the thread", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
 	{useCase: "propose reviewers", cli: "review reviewers", mcp: "propose_reviewers", tui: "+ (confirmation screen)"},
 	{useCase: "propose the kind and the way of sending of another person's PR's review (--discard / discard to take it away)",
 		cli: "review propose", mcp: "propose_review",
@@ -70,10 +72,12 @@ var parity = []parityRow{
 		why: "MCP: get_openspec without name is the list (the row below)"},
 	{useCase: "read an openspec change or one of its files (MCP: without name, the list)", cli: "openspec show", mcp: "get_openspec",
 		tui: "4 → enter (review screen: openspec tab)"},
-	{useCase: "read the conversation with the agent (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",
+	// A thread's talk alone: CLI --thread, MCP thread (openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 5 章); the TUI shows it in the thread's flow.
+	{useCase: "read the conversation with the agent, or one thread's (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",
 		tui: "5 (review screen: agent tab), A (diff: the conversation beside it); waiting for the user is the agents' (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 2 章)"},
-	{useCase: "say something in the conversation", cli: "agent say", mcp: "post_message",
-		tui: "i (agent tab, or the diff's conversation: pointing at the line)"},
+	{useCase: "say something in the conversation, or on a thread (CLI --thread, MCP thread)", cli: "agent say", mcp: "post_message",
+		tui: "i (agent tab, or the diff's conversation: pointing at the line), r / i (a thread)"},
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
 		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
 	{useCase: "wait for what the user asked the agents (of a change, of a lane)", cli: "agent wait", mcp: "wait_for_request",

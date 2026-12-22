@@ -86,9 +86,9 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("エージェントに渡す: 渡す (外部の人・bot でも)")
 	r.key("n")
 	r.waitFor("エージェントに渡す: 自動 (n で変える)")
-	// Q writes to the agent, locally; e writes the reply to send.
+	// Q (as i) asks the agent on the thread, locally; e writes the reply to send.
 	r.key("Q")
-	r.waitFor("エージェントへの質問 (ローカル。GitHub には送りません)")
+	r.waitFor("について agent に質問 (送りません)")
 	r.key("esc")
 	r.waitFor("a 送るに入れる")
 	r.key("e")

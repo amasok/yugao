@@ -607,11 +607,25 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int, withFix
 	}
 
 	head(secLocal, tRespSecLocal.In(l))
+	// The local exchange: the local comments of before and the words said on the thread with
+	// the agent (i, the question not sent), in the order written (openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 2.5). GitHub's comments are the review's above, the reply below.
+	isLocal := make(map[string]bool, len(local))
 	for _, c := range local {
-		out = append(out, m.blockLines(commentBlock{head: m.boxHead(c), tone: m.boxTone(c), src: c.Body, keep: true,
-			body: func(indent string, width int) []string { return commentLines(m, c.Body, indent, width) }}, w-1, false)...)
+		isLocal["c:"+c.ID] = true
 	}
-	if len(local) == 0 {
+	var talk []flowItem
+	for _, it := range flowOf(m, th) {
+		// (and its plan, never sent: design-thread.md 4 章; not marked as the one a, e and x
+		// act on, which are the reply's keys here)
+		if isLocal[it.id] || strings.HasPrefix(it.id, "m:") || it.id == "plan" {
+			talk = append(talk, it)
+		}
+	}
+	for _, cl := range cardLines(m, th, talk, cardOpt{width: w - 1}) {
+		out = append(out, cl.text)
+	}
+	if len(talk) == 0 {
 		out = append(out, stDim.Render(tRespNoLocal.In(l)))
 	}
 
@@ -846,7 +860,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 		if reply {
 			items = append(items, tRespKeyWrite, tKeyReplyIt)
 		}
-		items = append(items, tRespKeyAsk, tRespKeyHand)
+		items = append(items, tKeyAsk, tRespKeyHand)
 	}
 	if th.Anchor != nil {
 		items = append(items, tRespKeyToDiff)
@@ -1008,12 +1022,13 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return err
 		}, nil)
 	case "r":
-		// The reply to send (design-review.md 5 章); the question to the agent is Q.
+		// The reply to send (design-review.md 5 章); the question to the agent is i.
 		rv.sec = secReply
 		return m.replyTo(*th)
-	case "Q":
-		return m.openInput(inputState{kind: inReply, thread: id, title: tRespAskTitle.F(l, short(id)),
-			header: tRespAskHeader.In(l)})
+	case "i", "Q":
+		// The question to the agent on this thread, never sent (design-thread.md 2.5: the same
+		// way as the diff's i; Q stays for the hands used to it).
+		return m.writeOn(*th, true)
 	case "e":
 		if rv.sec == secLocal {
 			d := myDraft(*th)

@@ -235,8 +235,14 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 			// The user's now: edited and so accepted.
 			st = "edited"
 		}
-		it := readmodel.DashResultItem{ID: d.Thread, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st}
-		if f, ok := first[d.Thread]; ok && d.Kind == "thread_reply" {
+		// A thread's plan has an id of its own: the thread may have a reply proposal too
+		// (design-agent.md 4 章).
+		rid := d.Thread
+		if isPlan(d) {
+			rid = "p" + d.Thread
+		}
+		it := readmodel.DashResultItem{ID: rid, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st}
+		if f, ok := first[d.Thread]; ok && (d.Kind == "thread_reply" || isPlan(d)) {
 			it.Author, it.Said = f.Author, f.Body
 		}
 		add(d.Request, it)
@@ -245,8 +251,12 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		if m.Kind != "discarded" || m.Request == "" {
 			continue
 		}
-		add(m.Request, readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
-			State: "discarded"})
+		it := readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
+			State: "discarded"}
+		if m.ProposalKind == kindPlan {
+			it.Kind = kindPlan // (a plan thrown away: told as one)
+		}
+		add(m.Request, it)
 	}
 	// A fix's commit yugao checked, while its worktree is there (thrown away, it goes).
 	rs, err := q.Requests(ctx, me, id)
@@ -358,11 +368,30 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		return nil
 	}
 	pm.reqFilter, t.agent.sel = r.Request.ID, it.Thread
-	p, _, ok := t.agent.picked(pm)
+	// The row's kind is the one acted on: a thread's reply proposal or its plan (never the
+	// reply's Discard for a plan, design-agent.md 4 章).
+	// Found here and not kept as the thread's pick (propPick): the preview has no tab to
+	// take a pick back with, and would stay on this kind once it is decided.
+	var p readmodel.DraftItem
+	ok = false
+	if es, at := t.agent.current(pm); at >= 0 {
+		for _, x := range es[at].props {
+			if isPlan(x) == (it.Kind == kindPlan) {
+				p, ok = x, true
+				break
+			}
+		}
+	}
 	if !ok || p.Thread != it.Thread || p.Body != it.Body {
 		// Not read so on the preview's screen yet (or gone since), or rewritten since the
 		// row was read: what the row shows is what is acted on, never another text.
 		c.setStatus(tDashResReading.In(c.lang))
+		return nil
+	}
+	if p.Proposal != "waiting" {
+		// Accepted since the row was read: said here, as the row would be. (x on an accepted
+		// plan asks first, on the screens of its change only.)
+		c.setStatus(tConvAlready.In(c.lang))
 		return nil
 	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
@@ -469,22 +498,13 @@ func (c *CrossModel) dashSend(r readmodel.DashRow) tea.Cmd { return c.dashSendFr
 // dashSendFrom is dashSend; band ("" none) says on top of the confirmation screen that it
 // was opened from outside, whose keys wait a second (tui-open design-tui.md 5 章の 6).
 func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
-	under := r
-	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
-		var ok bool
-		if under, ok = c.dashRowOf(r); !ok {
-			c.setStatus(tDashReqNoRow.In(c.lang))
-			return nil
-		}
-	}
+	under, why, err := c.dashSendRow(r)
 	switch {
-	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
-		!under.Imported():
-		c.setStatus(tDashNoSend.In(c.lang))
+	case err != nil:
+		c.setErr(err)
 		return nil
-	case under.Turn == "agent":
-		// The agent's turn: not opened (a request does not change the turn).
-		c.setErr(app.ErrAgentTurnRespond)
+	case why != (i18n.Text{}):
+		c.setStatus(why.In(c.lang))
 		return nil
 	}
 	c.enterThen = func(m *Model) tea.Cmd {
@@ -502,6 +522,34 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 		c.enterThen = nil
 	}
 	return cmd
+}
+
+// dashSendRow is the row whose change S on row r opens with the confirmation to send, or
+// why it is refused: a status (why) or an error. dashSendFrom and the keys' line
+// (dashKeys) both ask it.
+func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, why i18n.Text, err error) {
+	under = r
+	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
+		var ok bool
+		if under, ok = c.dashRowOf(r); !ok {
+			return r, tDashReqNoRow, nil
+		}
+	}
+	switch {
+	case under.Kind != readmodel.DashChange && under.Kind != readmodel.DashApproval && under.Kind != readmodel.DashTheirs,
+		!under.Imported():
+		return under, tDashNoSend, nil
+	case under.Turn == "agent":
+		// The agent's turn: not opened (a request does not change the turn).
+		return under, why, app.ErrAgentTurnRespond
+	}
+	return under, why, nil
+}
+
+// dashCanSend reports whether S on row r opens the confirmation to send (dashSendRow).
+func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
+	_, why, err := c.dashSendRow(r)
+	return err == nil && why == (i18n.Text{})
 }
 
 // dashApprovalBody is section 4's table, w cells wide: the line saying what it is, then
@@ -654,6 +702,8 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 		what = tDashResReply.In(l)
 	case "review_body":
 		what = tDashResBody.In(l)
+	case kindPlan:
+		what = tAgentPlanProp.In(l)
 	}
 	var st string
 	switch it.State {

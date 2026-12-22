@@ -417,7 +417,7 @@ func TestAttackReposWithGroups(t *testing.T) {
 func TestAttackInstructionsParagraphs(t *testing.T) {
 	t.Parallel()
 	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
-		for _, g := range []string{"core", "review", "approval", "watch"} {
+		for _, g := range []string{"core", "review", "approval", "conversation", "watch"} {
 			text, ok := instrGroups[g]
 			if !ok {
 				t.Fatalf("no paragraph of %s", g)

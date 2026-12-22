@@ -1,0 +1,48 @@
+name: CI cache
+
+# main で Go のビルドキャッシュを作り、PR の CI (ci.yml の test) に使わせる。
+# - キャッシュは、作ったブランチと main のものしか読めない。PR で作っても次の PR では使えないので、main で作る。
+# - コンパイルだけで、テストは回さない (-run '^$')。テストの結果はキャッシュに入らず、PR では毎回全部回る。
+# - 新しい回が始まったら、前の回は止める (要るのは最新の 1 つだけ)。
+on:
+  push:
+    branches: [main]
+    paths:
+      - '**.go'
+      - 'go.mod'
+      - 'go.sum'
+      - '.github/workflows/ci-cache.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-cache-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      # path と key は ci.yml の test と同じにする。
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-ci-${{ runner.os }}-
+      # ci.yml の test と同じ組み合わせで回す (vet・Windows の vet・-race のテスト)。
+      - run: go vet ./...
+      - run: GOOS=windows go vet ./...
+      - run: go test -race -run '^$' ./...

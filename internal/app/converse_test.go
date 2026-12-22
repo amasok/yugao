@@ -134,10 +134,10 @@ func TestProposalsAreTheUsers(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "提案です"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.Accept(ctx, pubMCP, line.ID); err == nil {
+	if _, err := f.review.AcceptSeen(ctx, pubMCP, line.ID, "提案です", 1); !errors.Is(err, actor.ErrUserOnly) {
 		t.Error("an agent accepted")
 	}
-	if err := f.review.Discard(ctx, pubAgent, line.ID); err == nil {
+	if err := f.review.Discard(ctx, pubAgent, line.ID, 1); err == nil {
 		t.Error("an agent threw away")
 	}
 	ds, err := f.query.Drafts(ctx, pubAgent, f.change)
@@ -145,7 +145,7 @@ func TestProposalsAreTheUsers(t *testing.T) {
 		t.Fatalf("drafts: %+v %v", ds, err)
 	}
 	// Thrown away: gone from the drafts, kept in the conversation.
-	if err := f.review.Discard(ctx, pubUser, line.ID); err != nil {
+	if err := f.review.Discard(ctx, pubUser, line.ID, 1); err != nil {
 		t.Fatalf("discard: %v", err)
 	}
 	if got := f.thread(t, line.ID).ReplyDraft; got != nil {
@@ -160,13 +160,17 @@ func TestProposalsAreTheUsers(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Accepted as read: the agent's rewrite since the user read it is not taken.
-	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "前の版"); !errors.Is(err, review.ErrProposalChanged) {
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "前の版", 2); !errors.Is(err, review.ErrProposalChanged) {
 		t.Errorf("accept a rewritten proposal: %v", err)
 	}
 	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Proposal != "waiting" {
 		t.Errorf("after refusing: %+v", got)
 	}
-	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "提案です"); err != nil {
+	// Proposed again after a discard: the next version (design-thread.md 3 章).
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "提案です", 1); !errors.Is(err, review.ErrProposalMoved) {
+		t.Errorf("accept the version thrown away: %v", err)
+	}
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "提案です", 2); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "書き換え"); !errors.Is(err, review.ErrAcceptedReply) {
@@ -175,7 +179,7 @@ func TestProposalsAreTheUsers(t *testing.T) {
 	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Body != "提案です" || got.Proposal != "accepted" || !got.Picked {
 		t.Errorf("accepted draft = %+v", got)
 	}
-	if err := f.review.Discard(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
+	if err := f.review.Discard(ctx, pubUser, line.ID, 2); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("discard an accepted one: %v", err)
 	}
 }

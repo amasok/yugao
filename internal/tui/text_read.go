@@ -5,12 +5,12 @@ import "github.com/amasok/yugao/internal/i18n"
 // The texts of the screens that read a change: the list (list.go), the overview
 // (overview.go), the diff (diff.go, rangeview.go, preview.go) and the thread (thread.go).
 var (
-	tListFilterKeys = i18n.New("文字 絞り込む  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す",
-		"type to filter  ↑/↓ move  enter set the filter  esc clear the filter")
-	tListKeys     = i18n.New("enter 開く  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる", "enter open  / filter  ctrl+r reload  ? help  q quit")
-	tListKeysSync = i18n.New("enter 開く  N PR から始める  O ほかの人の PR  r 取り込む  / 絞り込み  ctrl+r 読み直す  ? ヘルプ  q 終わる",
-		"enter open  N start from a PR  O others' PRs  r pull in  / filter  ctrl+r reload  ? help  q quit")
-	tListKeysBack   = i18n.New("esc 横断に戻る  %s", "esc back to all repositories  %s")
+	// The items of the list's keys' line (openspec key-hints design-screens.md 2.3).
+	tListKeyType    = i18n.New("文字 絞り込む", "type to filter")
+	tListKeyStart   = i18n.New("N PR から始める", "N start from a PR")
+	tListKeyTheirs  = i18n.New("O ほかの人の PR", "O others' PRs")
+	tListKeyPull    = i18n.New("r 取り込む", "r pull in")
+	tListKeyFilter  = i18n.New("/ 絞り込み", "/ filter")
 	tListTitle      = i18n.New("レビュー", "reviews")
 	tListTurns      = i18n.New("あなたの番 %d ・ エージェントの番 %d", "your turn %d · agent's turn %d")
 	tListLoading    = i18n.New(" 読み込み中…", " reading…")
@@ -30,29 +30,25 @@ var (
 	tListNewPush    = i18n.New("新しい push", "new push")
 
 	// The overview's keys, put together by the change's state.
-	tOvKeysPublished = i18n.New("j/k 選ぶ  enter 開く  n 渡さない  ctrl+r 取り込む", "j/k choose  enter open  n don't hand over  ctrl+r pull in")
-	tOvKeysSend      = i18n.New("S 返信を送る  M merge  E 題と本文の書き換え", "S send replies  M merge  E edit title and body")
-	tOvKeysDrafts    = i18n.New(" (下書き %d)", " (drafts %d)")
+	// (openspec key-hints design-screens.md 2.4)
+	tKeySendReplies  = i18n.New("S 返信を送る", "S send replies")
+	tKeyDiffOnly     = i18n.New("d 差分", "d diff")
+	tKeyCommentsOnly = i18n.New("t コメント", "t comments")
+	tKeyNewPush      = i18n.New("F 新しい push", "F new push")
 	tKeyRetry        = i18n.New("r もう一度", "r retry")
 	tKeyDiscard      = i18n.New("x 捨てる", "x discard")
 	tKeyTakeBack     = i18n.New("T 取り戻す", "T take back")
 	tKeyHandShort    = i18n.New("s 渡す", "s hand over")
-	tKeyHand         = i18n.New("s エージェントに渡す", "s hand to the agent")
 	tKeyReapproveM   = i18n.New("M 承認し直す", "M approve again")
 	tKeyReapproveE   = i18n.New("E 承認し直す", "E approve again")
 	tKeyReapproveS   = i18n.New("S 承認し直す", "S approve again")
 	tKeyReapproveP   = i18n.New("P 承認し直す", "P approve again")
-	tKeyCopyPaste    = i18n.New("c 貼る 1 行を写す", "c copy the line to paste")
-	tKeyDiffComments = i18n.New("d 差分  t コメント", "d diff  t comments")
-	tKeyFastForward  = i18n.New("F 早送り", "F fast-forward")
+	tKeyCopyPaste    = i18n.New("c 貼る 1 行を写す", "c copy the line")
 	tKeyOpenPR       = i18n.New("o PR を開く", "o open the PR")
 	tKeyRelink       = i18n.New("B 結び直す", "B link again")
-	tKeyLinkPR       = i18n.New("B PR を結ぶ", "B link a PR")
 	tKeyClose        = i18n.New("X 閉じる", "X close")
 	tKeyBack         = i18n.New("q 戻る", "q back")
-	tKeyScroll       = i18n.New("m 整形 / 生  j/k スクロール", "m drawn / raw  j/k scroll")
-	tKeyWholeComment = i18n.New("C 全体のコメント", "C comment on the whole")
-	tKeySyncFetch    = i18n.New("ctrl+r 取り込む  F 新しい push を取ってくる", "ctrl+r pull in  F fetch the new push")
+	tKeyWholeComment = i18n.New("C 全体のコメント", "C whole comment")
 	tKeyPublish      = i18n.New("P PR を出す", "P open a PR")
 
 	// The overview's title and body.
@@ -105,15 +101,18 @@ var (
 	tDiffFixOne      = i18n.New("修正コミット %s %s", "fix commit %s %s")
 	tDiffSinceThread = i18n.New("スレッドを立てた %s から今の head %s まで (このファイルだけ)", "from %s, where the thread was started, to the head %s now (this file only)")
 	tDiffFixMany     = i18n.New("修正コミット %d 個 %s…%s (最初の親から最後まで)", "%d fix commits %s…%s (from the first's parent to the last)")
-	tFoldCount       = i18n.NewN("  (%d 件)", "  (%d comment)", "  (%d comments)")
-	tFoldUnsent      = i18n.New("  (下書き・未送信)", "  (draft, not sent)")
-	tFoldLost        = i18n.New("  (下書き・届いていません)", "  (draft, not reached)")
-	tRoundParen      = i18n.New(" (ラウンド %d)", " (round %d)")
-	tFixLineKey      = i18n.New("  (F で差分)", "  (F for its diff)")
-	tGroupFile       = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
-	tGroupOutdated   = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
-	tGroupLost       = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
-	// The diff's threads (openspec/changes/review-layout design-diff.md 2・3 章).
+	// tDiffFixNote is under the line of the fix commits' diff (and of the diff since a
+	// thread).
+	tDiffFixNote   = i18n.New("この差分にはコメントを付けられません", "no comments can be put on this diff")
+	tFoldCount     = i18n.NewN("  (%d 件)", "  (%d comment)", "  (%d comments)")
+	tFoldUnsent    = i18n.New("  (下書き・未送信)", "  (draft, not sent)")
+	tFoldLost      = i18n.New("  (下書き・届いていません)", "  (draft, not reached)")
+	tRoundParen    = i18n.New(" (ラウンド %d)", " (round %d)")
+	tFixLineKey    = i18n.New("  (F で差分)", "  (F for its diff)")
+	tGroupFile     = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
+	tGroupOutdated = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
+	tGroupLost     = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
+	// The diff's threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2・3 章).
 	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
 		"%d comments on the whole PR · 2 shows them")
 	tDiffOutside = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")
@@ -153,6 +152,7 @@ var (
 	tKeyFold              = i18n.New("z 畳む・開く", "z fold/open")
 	tKeyUnfold            = i18n.New("z 開く", "z open")
 	tKeyFixCommits        = i18n.New("F 修正コミット", "F fix commits")
+	tKeyVersions          = i18n.New("n/p・enter 前の版", "n/p, enter earlier version")
 	tKeyRaw               = i18n.New("m 整形/生", "m drawn/raw")
 	tDiffKeyPreview       = i18n.New("p プレビュー", "p preview")
 	tDiffLoading          = i18n.New(" 差分を読み込み中…", " reading the diff…")
@@ -212,6 +212,7 @@ var (
 	tThReplyTitle    = i18n.New("返信 (%s)", "reply (%s)")
 	tThEditTitle     = i18n.New("下書きを直す (%s)", "edit the draft (%s)")
 	tThNoDraftEdit   = i18n.New("直せる下書きがありません", "no draft to edit")
+	tThNoVersion     = i18n.New("n/p で前の版を選んで enter で開きます", "select an earlier version with n/p, enter opens it")
 	tThNoDraftDelete = i18n.New("消せる下書きがありません", "no draft to delete")
 	tThAskDelete     = i18n.New("下書きを消します。よろしいですか (y/N)", "delete the draft? (y/N)")
 	tThDeleted       = i18n.New("下書きを消しました", "draft deleted")

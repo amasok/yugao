@@ -32,7 +32,7 @@ func TestSendPendingOnScreen(t *testing.T) {
 	r.key("S")
 	r.waitFor("送る前の確認 ─ octo/hello PR #1")
 	r.waitFor("◉ すぐ送る")
-	r.waitFor("y 承認して送る  p 送り方")
+	r.waitFor("y 承認して送る  space 入れる/外す  p 送り方")
 	r.key("p")
 	r.waitFor("◉ 下書きのレビューに積む (pending)")
 	r.waitFor("GitHub の下書きのレビュー: なし (作ります)")

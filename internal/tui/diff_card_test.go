@@ -1,6 +1,6 @@
 package tui
 
-// The diff's threads framed under their lines (openspec/changes/review-layout design-diff.md
+// The diff's threads framed under their lines (openspec/changes/archive/2026-12-22-review-layout design-diff.md
 // 6 章, stage 1): the frames' place and width, long threads cut, how they fold, the bands,
 // and the cursor kept when the rows are made again.
 

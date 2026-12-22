@@ -98,7 +98,7 @@ func TestFFViewLines(t *testing.T) {
 			t.Errorf("lines lack %q:\n%s", want, all)
 		}
 	}
-	if v.keys(&Model{}) != "y 取り込む  j/k スクロール  esc やめる" {
+	if v.keys(&Model{}) != "y 取り込む  esc やめる" {
 		t.Errorf("keys = %q", v.keys(&Model{}))
 	}
 	n := len(v.lines(&Model{}, 100, 100))
@@ -107,7 +107,7 @@ func TestFFViewLines(t *testing.T) {
 		t.Errorf("scrolled past the end: %d lines from %d (of %d)", len(got), v.off, n)
 	}
 	v.pv.Guide = &readmodel.FFGuide{Text: "手で取り込んでください"}
-	if v.keys(&Model{}) != "j/k スクロール  esc 戻る" {
+	if v.keys(&Model{}) != "" { // (only K3's: "? all keys" alone)
 		t.Errorf("keys with a guide = %q", v.keys(&Model{}))
 	}
 	if !strings.Contains(v.lines(&Model{}, 100, 100)[0], "早送りできません") || !strings.Contains(strings.Join(v.lines(&Model{}, 100, 100), "\n"), "手で取り込んでください") {
@@ -205,7 +205,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge する  1/2/3 方法  esc やめる") {
+	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1/2/3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "3")

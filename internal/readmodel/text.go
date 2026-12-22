@@ -64,7 +64,14 @@ var (
 	tSchemaVersion = i18n.New("schema_version は 1 か 2 です", "schema_version is 1 or 2")
 	tNextEdit      = i18n.New("書き換えの案を置きました。GitHub にはまだ送っていません。ユーザーが TUI の E か yugao web で承認すると送られます",
 		"The proposal of the rewrite is put; nothing is sent to GitHub yet. It is sent when the user approves it with E in the TUI or in yugao web")
-	tNoteUnresolved = i18n.NewN("未解決のスレッドが %d 件あります (ローカルにだけ残り、PR には載りません)", "%d thread is unresolved (it stays local and is not put on the PR)", "%d threads are unresolved (they stay local and are not put on the PR)")
+	// The local threads, their talks with the agent with them (openspec/changes/archive/2026-12-22-review-layout
+	// design-local.md 7 章): how many, and how many of them are not resolved.
+	tNoteLocal = i18n.NewN("ローカルのスレッド %d 件 (agent との会話を含む) は PR に載りません",
+		"%d local thread (with its talk with the agent) is not put on the PR",
+		"%d local threads (with their talks with the agent) are not put on the PR")
+	tNoteUnresolved = i18n.NewN("ローカルのスレッド %d 件 (agent との会話を含む) は PR に載りません ・ 未解決 %d",
+		"%d local thread (with its talk with the agent) is not put on the PR · %d unresolved",
+		"%d local threads (with their talks with the agent) are not put on the PR · %d unresolved")
 	tNoteUnreviewed = i18n.NewN("レビューしていないコミットが %d 件あります", "%d commit is not reviewed", "%d commits are not reviewed")
 	tPendingHasBody = i18n.New("GitHub の下書きのレビューに本文があります", "the pending review on GitHub has a body")
 

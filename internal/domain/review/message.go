@@ -77,7 +77,13 @@ type Message struct {
 	// RequestID is the request it is about ("" for none). Not a foreign key either: a
 	// message stays when its request goes.
 	RequestID string
-	CreatedAt time.Time
+	// ProposalKind and ProposalVersion are, of a proposal's record (discarded, accepted,
+	// edited), which proposal it was and its version ("" and 0: none, or a record before
+	// they were kept, read as a reply draft's; openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 3 章).
+	ProposalKind    ProposalKind
+	ProposalVersion int
+	CreatedAt       time.Time
 }
 
 // NewMessage is a message by `by` (who must be a user or an agent) with a body checked as a

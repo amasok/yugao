@@ -116,7 +116,7 @@ func (ev *editView) keys(m *Model) string {
 	case ev.blocked != nil && ev.blocked.Moved:
 		return tEditKeysMoved.In(m.lang)
 	case ev.blocked != nil:
-		return tEditKeysBack.In(m.lang)
+		return "" // only esc back (K3): "? all keys" alone
 	}
 	return tEditKeys.In(m.lang)
 }

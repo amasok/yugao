@@ -64,7 +64,7 @@ func TestThreadViewLines(t *testing.T) {
 		t.Error("the thread screen draws Markdown")
 	}
 	help := strings.Join(helpLines(m, v, "A 相談"), "\n")
-	if !strings.Contains(help, " スレッド   r 返信") || !strings.Contains(help, " 相談       A 相談") {
+	if !strings.Contains(help, " スレッド   r 書く") || !strings.Contains(help, " 相談       A 相談") {
 		t.Errorf("help:\n%s", help)
 	}
 
@@ -145,7 +145,7 @@ func TestResponseViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go:3 (RIGHT)") || !strings.Contains(got, "1/2") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); got != "e 書く  r 返事  Q 質問  s 渡す  enter 差分へ" { // (no draft: design-screens.md 1.6)
+	if got := sv.keys(m); got != "e 書く  r 返事  i 質問  s 渡す  enter 差分へ" { // (no draft: design-screens.md 1.6, i after review-layout's stage 3)
 		t.Errorf("keys = %q", got)
 	}
 	ls := sv.lines(m, 80, 100)

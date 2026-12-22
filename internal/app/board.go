@@ -98,7 +98,7 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			t := v.thread(th, viewer)
 			// The fix commits come without their subjects, which are in git: the TUI
 			// has the change's commits to read them from.
-			t.FixCommits = readmodel.FromFixLinks(v.links[th.ID], nil)
+			t.SetFixes(v.links[th.ID], nil)
 			out.Threads = append(out.Threads, t)
 		}
 		// The pull request's URL is made again from checked parts (design.md 2.3).

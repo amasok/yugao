@@ -56,8 +56,8 @@ func peekPress(c *CrossModel, keys ...string) {
 
 // peekDash is the dashboard (dashModel) with the cursor on #52, whose change in api's
 // store the preview opens with the fake: a thread on a.go, the conversation and a
-// proposal waiting. opens counts the openings.
-func peekDash(t *testing.T, w, h int) (*CrossModel, *convWrites, *atomic.Int32) {
+// proposal waiting. opens counts the openings. edit (if any) changes the change first.
+func peekDash(t *testing.T, w, h int, edit ...func(*fakeChange)) (*CrossModel, *convWrites, *atomic.Int32) {
 	t.Helper()
 	q, ch := fakeFixture()
 	ch.ov.ID = theirID
@@ -65,6 +65,9 @@ func peekDash(t *testing.T, w, h int) (*CrossModel, *convWrites, *atomic.Int32) 
 	ch.msgs = []readmodel.Message{{ID: "msg_1", Author: "agent:mcp:claude", AuthorKind: "agent", Kind: "say", Body: "a.go を見ました", Path: "a.go", Line: 3}}
 	ch.drafts = []readmodel.DraftItem{{Thread: "th_wait", Kind: "line", Path: "a.go", Line: 3, Body: "止める側に倒す",
 		WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "waiting"}}
+	for _, f := range edit {
+		f(ch)
+	}
 	wr := &convWrites{}
 	opens := &atomic.Int32{}
 	c := dashModel(t, w, h)
@@ -102,7 +105,8 @@ func TestDashPeekTabsShowTheChange(t *testing.T) {
 	}
 	peekPress(c, "g", "t", "g", "t")
 	s = crossScreen(c)
-	for _, want := range []string{"止める側に倒す", "a.go を見ました", "a 受け入れる"} {
+	// (the words on no thread are the change's whole talk's, its row in the list)
+	for _, want := range []string{"止める側に倒す", "変更全体の会話", "(1)", "a 受け入れる"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("agent tab: no %q:\n%s", want, s)
 		}
@@ -232,7 +236,7 @@ func TestDashPeekReadsAgainOnNewCounts(t *testing.T) {
 	c.repos["api"] = api
 	_, cmd := c.Update(crossAutoMsg{}) // any message: the row's counts are looked at
 	peekPump(c, cmd, 0)
-	if s := crossScreen(c); !strings.Contains(s, "新しい提案") {
+	if s := crossScreen(c); !strings.Contains(s, "a.go:4") {
 		t.Errorf("not read again:\n%s", s)
 	}
 }

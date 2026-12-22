@@ -19,7 +19,9 @@ import (
 const messageCols = `ifnull(CAST(id AS TEXT), ''), ifnull(CAST(change_id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
   ifnull(CAST(kind AS TEXT), ''), ifnull(CAST(body AS TEXT), ''), ifnull(CAST(path AS TEXT), ''),
   CASE WHEN typeof(line) = 'integer' AND line > 0 THEN line ELSE 0 END, ifnull(CAST(thread_id AS TEXT), ''),
-  ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(request_id AS TEXT), '')`
+  ifnull(CAST(created_at AS TEXT), ''), ifnull(CAST(request_id AS TEXT), ''),
+  CASE WHEN proposal_kind IN ('reply', 'plan') THEN proposal_kind ELSE '' END,
+  CASE WHEN typeof(proposal_version) = 'integer' AND proposal_version BETWEEN 1 AND 1000000000 THEN proposal_version ELSE 0 END`
 
 // InsertMessage adds message m. Past review.MaxMessagesPerChange of its change, the oldest
 // an agent said goes first (review.Message.Removable); when there is none, it is refused
@@ -45,9 +47,16 @@ func (t *Tx) InsertMessage(m review.Message) error {
 	if m.Line > 0 {
 		line = m.Line
 	}
-	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO agent_messages (id, change_id, author, kind, body, path, line, thread_id, created_at, request_id)
-  VALUES (?,?,?,?,?,?,?,?,?,?)`, m.ID, m.ChangeID, string(m.Author), string(m.Kind), m.Body, nullString(m.Path), line,
-		nullString(string(m.ThreadID)), fmtTime(m.CreatedAt), nullString(m.RequestID))
+	var pkind, pversion any
+	if review.ValidProposalKind(m.ProposalKind) {
+		pkind = string(m.ProposalKind)
+		if m.ProposalVersion > 0 {
+			pversion = m.ProposalVersion
+		}
+	}
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO agent_messages (id, change_id, author, kind, body, path, line, thread_id, created_at, request_id,
+  proposal_kind, proposal_version) VALUES (?,?,?,?,?,?,?,?,?,?,?,?)`, m.ID, m.ChangeID, string(m.Author), string(m.Kind), m.Body,
+		nullString(m.Path), line, nullString(string(m.ThreadID)), fmtTime(m.CreatedAt), nullString(m.RequestID), pkind, pversion)
 	return err
 }
 
@@ -79,11 +88,12 @@ func (t *ReadTx) MessageRow(changeID review.ChangeID, id string) (int64, error) 
 
 // LastMessageRow is the position of change changeID's last message of an id that reads (0
 // when it has none): where a wait from now starts. The id is that of the last such message
-// whose writer shown says yes to ("" for none): the cursor of a wait from now, which names
-// no message its reader is not shown. Only the ids and the writers are read.
-func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor) bool) (int64, string, error) {
+// whose writer and thread ("" for none) shown says yes to ("" for none): the cursor of a
+// wait from now, which names no message its reader is not shown. Only the ids, the writers
+// and the threads are read.
+func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor, review.ThreadID) bool) (int64, string, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT rowid, ifnull(CAST(id AS TEXT), ''), ifnull(CAST(author AS TEXT), ''),
-  ifnull(CAST(kind AS TEXT), '') FROM agent_messages WHERE change_id = ? ORDER BY rowid DESC`, changeID)
+  ifnull(CAST(kind AS TEXT), ''), ifnull(CAST(thread_id AS TEXT), '') FROM agent_messages WHERE change_id = ? ORDER BY rowid DESC`, changeID)
 	if err != nil {
 		return 0, "", err
 	}
@@ -91,8 +101,8 @@ func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor
 	var row int64
 	for rows.Next() {
 		var r int64
-		var id, author, kind string
-		if err := rows.Scan(&r, &id, &author, &kind); err != nil {
+		var id, author, kind, th string
+		if err := rows.Scan(&r, &id, &author, &kind, &th); err != nil {
 			return 0, "", err
 		}
 		if !review.ValidID(review.PrefixMessage, id) || !review.ValidMessageKind(review.MessageKind(kind)) {
@@ -101,7 +111,9 @@ func (t *ReadTx) LastMessageRow(changeID review.ChangeID, shown func(actor.Actor
 		if row == 0 {
 			row = r
 		}
-		if shown(actor.Actor(author)) {
+		// The thread as scanMessage reads it (none when of no id's form).
+		tid, _ := threadID(th)
+		if shown(actor.Actor(author), tid) {
 			return row, id, nil
 		}
 	}
@@ -124,29 +136,46 @@ func (t *ReadTx) MessagesAfterRow(changeID review.ChangeID, row int64) ([]review
 	defer rows.Close()
 	var out []review.Message
 	for rows.Next() {
-		var m review.Message
-		var chg, author, kind, th, created, req string
-		if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created, &req); err != nil {
+		m, ok, err := scanMessage(rows)
+		if err != nil {
 			return nil, err
 		}
-		m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
-		if !review.ValidID(review.PrefixMessage, m.ID) || chg != string(changeID) || !review.ValidMessageKind(m.Kind) {
+		if !ok || m.ChangeID != changeID {
 			continue
 		}
-		m.ChangeID = changeID
-		if id, err := threadID(th); err == nil {
-			m.ThreadID = id
-		}
-		if review.ValidID(review.PrefixRequest, req) {
-			m.RequestID = req
-		}
-		if m.Path == "" {
-			m.Line = 0
-		}
-		m.CreatedAt = parseTime(created)
 		out = append(out, m)
 	}
 	return out, rows.Err()
+}
+
+// scanMessage reads a row of messageCols: false when it is of no message's form (its id,
+// change or kind does not read).
+func scanMessage(rows *sql.Rows) (review.Message, bool, error) {
+	var m review.Message
+	var chg, author, kind, th, created, req, pkind string
+	if err := rows.Scan(&m.ID, &chg, &author, &kind, &m.Body, &m.Path, &m.Line, &th, &created, &req, &pkind, &m.ProposalVersion); err != nil {
+		return m, false, err
+	}
+	if m.ProposalKind = review.ProposalKind(pkind); m.ProposalKind == "" {
+		m.ProposalVersion = 0
+	}
+	m.Kind, m.Author = review.MessageKind(kind), actor.Actor(author)
+	cid, err := changeID(chg)
+	if err != nil || !review.ValidID(review.PrefixMessage, m.ID) || !review.ValidMessageKind(m.Kind) {
+		return m, false, nil
+	}
+	m.ChangeID = cid
+	if id, err := threadID(th); err == nil {
+		m.ThreadID = id
+	}
+	if review.ValidID(review.PrefixRequest, req) {
+		m.RequestID = req
+	}
+	if m.Path == "" {
+		m.Line = 0
+	}
+	m.CreatedAt = parseTime(created)
+	return m, true, nil
 }
 
 // ReadConversation moves where the user has read change changeID's conversation to upTo

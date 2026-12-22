@@ -42,8 +42,9 @@ func fakeID(prefix string) string { return fmt.Sprintf("%s%012d", prefix, fakeID
 // fakeThread is a thread the writes made: the domain's thread and its comments, oldest
 // first.
 type fakeThread struct {
-	th  review.Thread
-	cms []review.Comment
+	th   review.Thread
+	cms  []review.Comment
+	says []review.Message // the words said on it (StartThread, Say)
 }
 
 // writes are the fake's writes on q.
@@ -52,7 +53,7 @@ func (q *fakeQuery) writes() *fakeReview { return &fakeReview{q: q} }
 // change is c as the domain has it (made from its overview on the first write).
 func (c *fakeChange) change() *review.Change {
 	if c.chg == nil {
-		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
+		c.chg = &review.Change{ID: review.ChangeID(c.ov.ID), Role: review.Role(c.ov.Role), BaseBranch: string(c.ov.Base), HeadBranch: string(c.ov.Head), BaseOID: c.ov.BaseOID,
 			HeadOID: c.ov.HeadOID, ReviewedOID: c.ov.ReviewedOID, Turn: review.Turn(c.ov.Turn), Round: c.ov.Round,
 			State: review.State(c.ov.State), Title: string(c.ov.Title), Body: string(c.ov.Body), CreatedBy: actor.Actor(c.ov.CreatedBy),
 			UpdatedAt: c.ov.UpdatedAt, Refs: refsOfSummary(c.ov.ChangeSummary)}
@@ -73,7 +74,11 @@ func (c *fakeChange) current() readmodel.Overview {
 				cms[i].Seen = true
 			}
 		}
-		ov.Threads = append(ov.Threads, readmodel.FromThread(ft.th, cms, me, review.GHSide{}))
+		side := c.side(ft)
+		th := readmodel.FromThread(ft.th, cms, me, side)
+		th.Reached = c.reaches(ft.th, cms, side.Talk)
+		th.Messages = side.Talk.Says() // the user reads the count of every thread (app's changeView.thread)
+		ov.Threads = append(ov.Threads, th)
 	}
 	if ch := c.chg; ch != nil {
 		ov.Turn, ov.Round, ov.ReviewedOID, ov.UpdatedAt = string(ch.Turn), ch.Round, ch.ReviewedOID, ch.UpdatedAt.UTC()
@@ -99,6 +104,42 @@ func (c *fakeChange) current() readmodel.Overview {
 		}
 	}
 	return ov
+}
+
+// side is what the rules of thread ft read besides it, as app's loadView gives it: on one's
+// own change a local thread is a talk (no says: the fake writes none).
+func (c *fakeChange) side(ft *fakeThread) review.GHSide {
+	t := review.ThreadTalk{Local: ft.th.IsTalkThread(*c.change())}
+	for i, m := range ft.says {
+		if m.Author.IsUser() {
+			t.UserSays, t.UserAt = t.UserSays+1, m.CreatedAt
+			if t.First == nil {
+				t.First = &ft.says[i]
+			}
+		} else {
+			t.AgentSays, t.AgentAt = t.AgentSays+1, m.CreatedAt
+		}
+	}
+	return review.GHSide{Talk: t}
+}
+
+// reaches is app's draftReachable for any agent (agent:cli): whether the agents reach
+// thread th of c, with comments cms and talk. A comment sent (or the agent's own draft), a
+// GitHub one handed to it, or a local talk thread the user said a word on; on another
+// person's pull request, not its conversation nor a line draft's empty thread.
+func (c *fakeChange) reaches(th review.Thread, cms []review.Comment, talk review.ThreadTalk) bool {
+	ch := c.change()
+	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
+	if ch.IsTheirs() && (conv || !th.IsGitHub() && len(cms) == 0) {
+		return true
+	}
+	reach := talk.Local && !th.IsGitHub() && talk.UserSays > 0
+	handed := false
+	for i := range cms {
+		reach = reach || cms[i].VisibleTo(actor.AgentCLI)
+		handed = handed || cms[i].IsGitHub() && cms[i].AgentVisible
+	}
+	return reach && (!th.IsGitHub() || handed)
 }
 
 // open is c's open round (nil: none).
@@ -157,12 +198,128 @@ func (w *fakeReview) AddComment(_ context.Context, by actor.Actor, in app.Commen
 		if err != nil {
 			return err
 		}
-		ch := c.change()
-		if err := ch.CheckLocal(""); err != nil {
+		now := time.Now()
+		if th, err = c.newThread(by, in, now); err != nil {
+			return err
+		}
+		cm, err := review.NewComment(review.CommentID(fakeID("cm_")), th.ID, by, in.Body, c.change().Round, now)
+		if err != nil {
+			return &app.InputError{Field: "body", Err: err}
+		}
+		c.dom = append(c.dom, &fakeThread{th: th, cms: []review.Comment{cm}})
+		return nil
+	})
+	return th, err
+}
+
+// StartThread is app's: a local thread of one's own change and its first say, no comment
+// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章).
+func (w *fakeReview) StartThread(_ context.Context, by actor.Actor, in app.CommentInput) (th review.Thread, m review.Message, err error) {
+	err = w.update(by, actor.OpStartThread, func() error {
+		c, err := w.q.find(in.Change)
+		if err != nil {
 			return err
 		}
 		now := time.Now()
-		th = review.Thread{ID: review.ThreadID(fakeID("th_")), ChangeID: ch.ID, State: review.ThreadOpen, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+		if th, err = c.newThread(by, in, now); err != nil {
+			return err
+		}
+		if c.change().IsTheirs() {
+			return &app.InputError{Field: "change", Err: errors.New("theirs")}
+		}
+		if m, err = review.NewMessage(fakeID("ms_"), th.ChangeID, by, review.MessageSay, in.Body, now); err != nil {
+			return &app.InputError{Field: "body", Err: err}
+		}
+		m.ThreadID = th.ID
+		if p := th.Current; p != nil {
+			m.Path, m.Line = p.Path, p.Line
+		}
+		c.dom = append(c.dom, &fakeThread{th: th, says: []review.Message{m}})
+		c.msgs = append(c.msgs, readmodel.MessageOf(m))
+		return nil
+	})
+	return th, m, err
+}
+
+// Say is app's on a thread only (the change's conversation is convWrites', agent_test.go):
+// on a local thread of one's own change the user's word is written at once (its drafts
+// handed with Show, else ErrThreadHasDrafts); on another the agent must reach it (Show:
+// it is shown first, else ErrThreadNotShown).
+func (w *fakeReview) Say(_ context.Context, by actor.Actor, in app.SayInput) (m review.Message, err error) {
+	err = w.update(by, actor.OpSay, func() error {
+		c, i, err := w.q.thread(in.Thread)
+		if err != nil {
+			return err
+		}
+		if err := review.ValidateCommentBody(in.Body); err != nil {
+			return &app.InputError{Field: "body", Err: err}
+		}
+		if in.Show && !by.IsUser() {
+			return actor.ErrUserOnly
+		}
+		ft := c.dom[i]
+		ch := c.change()
+		if ch.State == review.StateClosed {
+			return review.ErrChangeClosed
+		}
+		if ft.th.IsTalkThread(*ch) {
+			if err := ch.CheckLocal(""); err != nil {
+				return err
+			}
+			drafts := false
+			for j := range ft.cms {
+				drafts = drafts || ft.cms[j].State == review.Draft && ft.cms[j].Author.IsUser()
+			}
+			if drafts && !in.Show {
+				return app.ErrThreadHasDrafts
+			}
+			for j := range ft.cms {
+				if ft.cms[j].State == review.Draft && ft.cms[j].Author.IsUser() {
+					ft.cms[j].Send(ch.Round, time.Now())
+				}
+			}
+			ft.th.ReopenForUserReply(time.Now())
+		} else if by.IsUser() && !c.reaches(ft.th, ft.cms, c.side(ft).Talk) {
+			if !in.Show {
+				return app.ErrThreadNotShown
+			}
+			// Shown as app's showThread: the GitHub comments handed to the agent.
+			if ft.th.IsGitHub() {
+				for _, id := range review.HandedComments(ft.th, ft.cms, "") {
+					for j := range ft.cms {
+						if ft.cms[j].ID == id {
+							ft.cms[j].AgentVisible = true
+						}
+					}
+				}
+			}
+			if !c.reaches(ft.th, ft.cms, c.side(ft).Talk) {
+				return app.ErrThreadNotReachable
+			}
+		}
+		if m, err = review.NewMessage(fakeID("ms_"), ch.ID, by, review.MessageSay, in.Body, time.Now()); err != nil {
+			return &app.InputError{Field: "body", Err: err}
+		}
+		m.ThreadID = ft.th.ID
+		if p := ft.th.Current; p != nil && !ft.th.Outdated {
+			m.Path, m.Line = p.Path, p.Line
+		}
+		ft.says = append(ft.says, m)
+		c.msgs = append(c.msgs, readmodel.MessageOf(m))
+		return nil
+	})
+	return m, err
+}
+
+// newThread is a thread on c as in says (its place checked as app's prepareThread does),
+// with room on the change and the round trip going on (c.mu held).
+func (c *fakeChange) newThread(by actor.Actor, in app.CommentInput, now time.Time) (th review.Thread, err error) {
+	ch := c.change()
+	if err := ch.CheckLocal(""); err != nil {
+		return th, err
+	}
+	th = review.Thread{ID: review.ThreadID(fakeID("th_")), ChangeID: ch.ID, State: review.ThreadOpen, CreatedBy: by, CreatedAt: now, UpdatedAt: now}
+	err = func() error {
 		switch {
 		case in.Path != "":
 			if in.Line == 0 {
@@ -196,13 +353,8 @@ func (w *fakeReview) AddComment(_ context.Context, by actor.Actor, in app.Commen
 		if len(c.ov.Threads)+len(c.dom) >= review.MaxThreadsPerChange {
 			return review.ErrTooManyThreads
 		}
-		cm, err := review.NewComment(review.CommentID(fakeID("cm_")), th.ID, by, in.Body, ch.Round, now)
-		if err != nil {
-			return &app.InputError{Field: "body", Err: err}
-		}
-		c.dom = append(c.dom, &fakeThread{th: th, cms: []review.Comment{cm}})
 		return nil
-	})
+	}()
 	return th, err
 }
 
@@ -345,7 +497,7 @@ func (w *fakeReview) HandOff(_ context.Context, by actor.Actor, ref string) (rou
 			for _, cm := range ft.cms {
 				work = work || cm.State == review.Draft && cm.Author.IsUser()
 			}
-			work = work || review.NeedsAgent(ft.th, ft.cms, review.GHSide{})
+			work = work || review.NeedsAgent(ft.th, ft.cms, c.side(ft))
 		}
 		next := *ch
 		now := time.Now()

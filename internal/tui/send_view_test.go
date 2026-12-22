@@ -112,8 +112,7 @@ func TestSendViewLines(t *testing.T) {
 	if got := v.title(m); got != "送る前の確認 ─ octo/hello PR #7" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); !strings.HasPrefix(got, "y 承認して送る  p 送り方  space 入れる/外す  + 全部  - 全部外す  a レビュアーを足す") ||
-		!strings.Contains(got, "enter 差分のその行へ") {
+	if got := v.keys(m); got != "y 承認して送る  space 入れる/外す  p 送り方  e 直す  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	// The raw text's marks are grey (rawStyle): the words are compared without the colors.
@@ -131,7 +130,7 @@ func TestSendViewLines(t *testing.T) {
 		t.Error("m: no Markdown drawn")
 	}
 	v.resp.Unreviewed, v.showDiff = 1, true
-	if v.showsMD(m) || v.keys(m) != "d 戻る  j/k スクロール  esc やめる" {
+	if v.showsMD(m) || v.keys(m) != "d 戻る  esc やめる" {
 		t.Errorf("the unreviewed diff: showsMD %v keys %q", v.showsMD(m), v.keys(m))
 	}
 	v.showDiff, v.add = false, &nameInput{}
@@ -229,7 +228,7 @@ func TestReviewSendViewLines(t *testing.T) {
 	if got := v.title(m); !strings.HasPrefix(got, "送る前の確認 ─ octo/hello ") || !strings.Contains(got, "#2") {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); !strings.HasPrefix(got, "y 承認して送る  p 送り方  v 種類  space 入れる/外す  + 全部  - 全部外す") {
+	if got := v.keys(m); got != "y 承認して送る  space 入れる/外す  p 送り方  v 種類  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	all := ansiStrip(strings.Join(v.lines(m, 100, 30), "\n"))

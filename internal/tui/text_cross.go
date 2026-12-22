@@ -27,7 +27,7 @@ var (
 	tCrossHdrFailed   = i18n.New("失敗 %d", "failed %d")
 	tCrossHdrAsked    = i18n.New("あなたに依頼 %d", "asked of you %d")
 	tCrossHdrPlanned  = i18n.New("PR 予定 %s", "planned PRs %s")
-	tCrossKeysEmpty   = i18n.New("a 登録  ? ヘルプ  q 終わる", "a register  ? help  q quit")
+	tCrossKeysEmpty   = i18n.New("a 登録", "a register")
 
 	// The screen to register repositories directly under the folder (cross_pick.go).
 	tPickFilterKeys = i18n.New("文字 絞り込む  space 選ぶ  ↑/↓ 動く  enter 絞り込みを決める  esc 絞り込みを消す",

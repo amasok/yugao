@@ -99,6 +99,10 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
       エージェントの前の下書きを置き換える。ユーザーが書いた下書きは置き換えない。
       開いたスレッドは対応済みになり、ユーザーが選んだ「下書きを送る」と「スレッドを
       解決する」は取り消される。
+  draft-reply <thread> --plan-file P
+      スレッドの対応案 (直し方の方針、GitHub に送らない)。ローカルのスレッドにも置ける。
+      --body-file と一緒なら両方を一度に置く。受け入れ待ちの前の案を書き直すと版が上がる。
+      ユーザーが受け入れた案は書き換えない。
   draft-reply pr:<番号> --path P --line N ... --body-file F
       ほかの人の PR へのあなたのレビューの、行のコメント。差分の hunk の中の行に付く。
       pr:<番号> (か変更の id) を渡す: 省くと今のブランチの変更になり、それはほかの人の
@@ -116,6 +120,10 @@ TUI's confirmation screen.
       replaces the agent's earlier draft of that thread; a draft the user wrote is not
       replaced. An open thread becomes addressed, and the user's choices to send the
       draft and to resolve the thread are taken back.
+  draft-reply <thread> --plan-file P
+      the thread's plan (how to fix it, never sent to GitHub), on a local thread too.
+      With --body-file, both are put at once. Rewriting the earlier plan while it waits
+      makes its next version; a plan the user accepted is not rewritten.
   draft-reply pr:<number> --path P --line N ... --body-file F
       a line comment in your review of another person's pull request, on lines inside
       a hunk of the diff. Give pr:<number> (or the change's id): without it, the change
@@ -125,10 +133,12 @@ TUI's confirmation screen.
 
 --json prints {"thread": {...}}, the thread as thread list --json has it, with the draft
 in reply_draft.`)
-	hbDraftReplyBody    = i18n.New("GitHub に送る文", "the text to send to GitHub")
-	hfDraftReplyPath    = i18n.New("ほかの人の PR への行のコメント: 差分のファイルのパス", "a line comment on another person's PR: the file's path in the diff")
-	hfDraftReplySide    = i18n.New("RIGHT (新しい側。既定) か LEFT (消した行)", "RIGHT (the new side, the default) or LEFT (removed lines)")
-	hfDraftReplyRequest = i18n.New("下書きが答える頼みごと (yugao agent take で受け取ったもの)", "the request (taken with yugao agent take) the draft answers")
+	hbDraftReplyBody     = i18n.New("GitHub に送る文", "the text to send to GitHub")
+	hfDraftReplyPath     = i18n.New("ほかの人の PR への行のコメント: 差分のファイルのパス", "a line comment on another person's PR: the file's path in the diff")
+	hfDraftReplySide     = i18n.New("RIGHT (新しい側。既定) か LEFT (消した行)", "RIGHT (the new side, the default) or LEFT (removed lines)")
+	hfDraftReplyRequest  = i18n.New("下書きが答える頼みごと (yugao agent take で受け取ったもの)", "the request (taken with yugao agent take) the draft answers")
+	hfDraftReplyPlanFile = i18n.New("スレッドの対応案 (直し方の方針、GitHub に送らない。16 KiB まで) をこのファイルから読む (- で標準入力)",
+		"read the thread's plan (how to fix it, never sent to GitHub; up to 16 KiB) from this file (- for stdin)")
 
 	hThreadCommentShort = i18n.New("差分の行 (--path のとき) か変更の全体にスレッドを始める", "Start a thread on lines of the diff (with --path) or on the whole change")
 	hThreadCommentLong  = i18n.New(`最初のコメントとともに、ローカルのスレッドを始めます。--path と --line を渡すと差分の

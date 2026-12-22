@@ -36,18 +36,6 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 - **WHEN** agent が `body` も `plan` も付けずに `draft_reply` を呼ぶ
 - **THEN** 引数のエラーで断り、何も書かない
 
-### Requirement: 対応案の受け入れで待っている agent が起きる
-`list_messages` の `wait_sec` (CLI の `yugao agent messages --wait`) は、書き手がユーザーの `say`・`request` に加えて、人が対応案を受け入れた・直して受け入れた記録 (`proposal_kind` が `plan`) でも返る (MUST)。対応案を捨てた記録と、返信案の記録では返らない。
-根拠: review-layout の design-local.md 4 章 (2026-12-21 の見直し、Q16)
-
-#### Scenario: 受け入れで起きる
-- **WHEN** agent が `list_messages` を `wait_sec: 60` で待っている間に、人がローカルのスレッドの対応案を `a` で受け入れる
-- **THEN** 待ちが `status: "said"` で返り、`messages` に `thread` と `proposal_kind: "plan"` の付いた受け入れの記録が入る
-
-#### Scenario: 捨てても起きない
-- **WHEN** agent が `list_messages` を `wait_sec: 2` で待っている間に、人が対応案を `x` で捨てる
-- **THEN** 待ちは `timeout` で返る
-
 ### Requirement: 会話だけのローカルのスレッドを読める
 `list_threads` (CLI の `yugao thread list`) は、コメントが無く会話の発言だけのローカルのスレッドも出し、各スレッドの agent に見える発言の数を `messages` (0 なら出さない) に入れる (MUST)。
 根拠: review-layout の design-local.md 4 章 (2026-12-21 の見直し)
@@ -55,3 +43,37 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 #### Scenario: 会話だけのローカルのスレッド
 - **WHEN** 人が PR を出す前の自分の変更で行に `c` で書き、agent が `list_threads` を呼ぶ
 - **THEN** そのスレッドがコメント 0・`messages: 1` で出て、`list_messages` の `thread` でその発言を読める
+
+## MODIFIED Requirements
+
+### Requirement: 会話の発言を待つ
+`list_messages` (と `yugao agent messages`) は `wait_sec` (CLI は `--wait`、0〜600) が 0 より大きいとき、`after` (省けば呼んだ時点の最後、`"start"` は頭) より後に、ユーザー (`user:*`) の `say`・`request` か、人が対応案を受け入れた・直して受け入れた記録 (`proposal_kind` が `plan`) が来るまで待たなければならない (MUST)。来たら `status: "said"`・その後の発言・次の `cursor`、時間切れは `status: "timeout"`・`messages: []`・進めない `cursor` (空なら `start`) を返す。範囲の外・無い `after` は引数のエラー。待つ数は `wait_for_review` と同じ枠 (4 つ)。
+根拠: Issue #241 (agent-watch の design-wait.md 2 章)、review-layout の design-local.md 4 章
+
+#### Scenario: ユーザーの発言で返る
+- **WHEN** agent が `list_messages` を `wait_sec: 300` で呼び、10 秒後に人が TUI の agent タブで `i` から発言する
+- **THEN** 2 秒以内に `status: "said"` でその発言が返り、`cursor` はその発言の id
+
+#### Scenario: 頼みごとでも返る
+- **WHEN** 待っている間に、人がその変更に `@` で頼む
+- **THEN** `kind: "request"` の発言が返る
+
+#### Scenario: エージェントの発言では返らない
+- **WHEN** 待っている間に、別の agent が `post_message` で書き、そのまま時間切れになる
+- **THEN** `status: "timeout"`・`messages: []` が返り、`cursor` は呼んだときの位置のまま
+
+#### Scenario: 待たない呼び方は今のまま
+- **WHEN** `wait_sec` なしで `list_messages` を呼ぶ
+- **THEN** 答えに `status`・`cursor` は無く、今と同じ形
+
+#### Scenario: 範囲の外
+- **WHEN** `wait_sec: 601` か、無い `after` で呼ぶ
+- **THEN** 待たずに引数のエラーになる
+
+#### Scenario: 対応案の受け入れで起きる
+- **WHEN** agent が `list_messages` を `wait_sec: 60` で待っている間に、人がローカルのスレッドの対応案を `a` で受け入れる
+- **THEN** 待ちが `status: "said"` で返り、`messages` に `thread` と `proposal_kind: "plan"` の付いた受け入れの記録が入る
+
+#### Scenario: 対応案を捨てても起きない
+- **WHEN** agent が `list_messages` を `wait_sec: 2` で待っている間に、人が対応案を `x` で捨てる
+- **THEN** 待ちは `timeout` で返る

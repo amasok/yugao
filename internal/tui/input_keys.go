@@ -15,7 +15,9 @@ import (
 // design.md 3〜5 章).
 
 var (
-	tInputKeySave    = i18n.New("%s 下書きとして保存", "%s save as a draft")
+	tInputKeySave = i18n.New("%s 下書きとして保存", "%s save as a draft")
+	// tInputKeySay is tInputKeySave where the agent sees what is saved at once (Model.saysNow).
+	tInputKeySay     = i18n.New("%s 会話に置く (すぐ見えます)", "%s tell the agent now")
 	tInputKeyEditor  = i18n.New("%s $EDITOR", "%s $EDITOR")
 	tInputKeyPreview = i18n.New("%s 整形の確認", "%s see it formatted")
 	tInputKeyBack    = i18n.New("%s 入力に戻る", "%s back to typing")
@@ -187,11 +189,15 @@ func (m *Model) inputKeysLine(preview bool) string {
 			parts = append(parts, tr.F(l, k))
 		}
 	}
+	save := tInputKeySave
+	if m.input != nil && m.saysNow(m.input.kind) {
+		save = tInputKeySay
+	}
 	if preview {
 		add(tInputKeyBack, settings.InputPreview)
-		add(tInputKeySave, settings.InputSave)
+		add(save, settings.InputSave)
 	} else {
-		add(tInputKeySave, settings.InputSave)
+		add(save, settings.InputSave)
 		if m.opt.RunEditor != nil {
 			add(tInputKeyEditor, settings.InputEditor)
 		}

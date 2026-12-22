@@ -149,8 +149,9 @@ var (
 	tDashPickSearch = i18n.New("/ で探す", "/ search")
 	tDashPickRows   = i18n.NewN("この条件で %d 件:", "%d row now:", "%d rows now:")
 	tDashPickText   = i18n.New("文字で書くと: %s", "as words: %s")
-	tDashPickKeys   = i18n.New("tab 欄  j/k  space 入れる/外す  / 欄の中を探す  x この欄を全部外す  enter 決める  esc やめる",
-		"tab column  j/k  space toggle  / search the column  x clear the column  enter apply  esc cancel")
+	// openspec key-hints design-screens.md 2.10 (? does not open the key list here).
+	tDashPickKeys = i18n.New("tab 欄  space 入れる/外す  / 探す  x 欄を全部外す  enter 決める  esc やめる",
+		"tab column  space toggle  / search  x clear the column  enter apply  esc cancel")
 )
 
 var stUnder = lipgloss.NewStyle().Underline(true)

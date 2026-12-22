@@ -134,7 +134,7 @@ func TestRequestReleaseRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.later(time.Second)
-	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "下書き", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line, "下書き", "", req.ID); err != nil {
 		t.Fatal(err)
 	}
 	rel := FinishInput{Request: req.ID, Result: "release", Note: "担当外"}
@@ -200,7 +200,7 @@ func TestRequestReleaseAfterwards(t *testing.T) {
 		t.Errorf("the next taker carries the releaser's word: %+v %v", got, err)
 	}
 	// Tied at the time it was taken (the clock stands still): not released.
-	if _, err := f.review.DraftReplyFor(ctx, other, line, "下書き", req.ID); err != nil {
+	if _, err := f.review.DraftReplyFor(ctx, other, line, "下書き", "", req.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.review.Finish(ctx, other, FinishInput{Request: req.ID, Result: "release", Note: "x"}); !errors.Is(err, review.ErrRequestReleaseMade) {

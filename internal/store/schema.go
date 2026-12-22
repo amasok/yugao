@@ -753,6 +753,36 @@ INSERT INTO message_reads (change_id, read_at)
 SELECT change_id, max(created_at) FROM agent_messages
 WHERE typeof(created_at) = 'text' AND length(created_at) BETWEEN 1 AND 40
 GROUP BY change_id;`,
+	// 27: the threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
+	// design-thread.md 3・4・6 章). A plan is a thread's (one at most); a proposal rewritten
+	// or thrown away keeps its text in proposal_versions. gh_replies keeps its draft's
+	// version (1 for the rows before), and the records of the proposals which proposal they
+	// were and its version (none for the rows before: read as a reply draft's). No table is
+	// made again.
+	`CREATE TABLE thread_plans (
+  thread_id   TEXT PRIMARY KEY REFERENCES threads(id),
+  change_id   TEXT NOT NULL REFERENCES changes(id),
+  body        TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 16384),
+  written_by  TEXT NOT NULL,
+  version     INTEGER NOT NULL CHECK (version >= 1),
+  state       TEXT NOT NULL CHECK (state IN ('waiting','accepted')),
+  request_id  TEXT,
+  created_at  TEXT NOT NULL, updated_at TEXT NOT NULL,
+  accepted_at TEXT, accepted_by TEXT
+);
+CREATE INDEX thread_plans_change ON thread_plans(change_id);
+CREATE TABLE proposal_versions (
+  thread_id  TEXT NOT NULL REFERENCES threads(id),
+  kind       TEXT NOT NULL CHECK (kind IN ('reply','plan')),
+  version    INTEGER NOT NULL CHECK (version >= 1),
+  body       TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) BETWEEN 1 AND 65536),
+  written_by TEXT NOT NULL,
+  created_at TEXT NOT NULL,
+  PRIMARY KEY (thread_id, kind, version)
+);
+ALTER TABLE gh_replies ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE agent_messages ADD COLUMN proposal_kind TEXT CHECK (proposal_kind IN ('reply','plan'));
+ALTER TABLE agent_messages ADD COLUMN proposal_version INTEGER;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

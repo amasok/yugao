@@ -71,7 +71,7 @@ More is in [Pulling in](github.md#pulling-in-reading-github) and [sync_reviews](
 
 ### The agent cannot see the comments I wrote
 
-Comments written in the TUI are drafts, and the agent cannot see them until you hand them over with `s` on the overview. After that, it is the agent's turn (`◆ agent` in the list). After a PR is opened, the agent likewise sees only the GitHub threads you handed over with `s`.
+Comments you write in the TUI on your own change are seen by the agent as soon as you save them (`list_threads`, `list_messages`), but an agent waiting with `wait_for_review` does not start until you hand over the turn with `s` on the overview. Comments you write with `C` on another person's PR are drafts, not seen until you hand them over with `s`. After that, it is the agent's turn (`◆ agent` in the list). After a PR is opened, the agent likewise sees only the GitHub threads you handed over with `s`.
 
 ### `P`, `S` or `M` says "it is the agent's turn"
 

@@ -8,6 +8,7 @@ package tui
 
 import (
 	"path"
+	"slices"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -83,7 +84,7 @@ func threadShape(th readmodel.Thread) lineShape {
 }
 
 // threadRowText is a thread's heading row of w cells (▾ open, ▸ folded) put in by its
-// indent, in the shape's color (openspec/changes/review-layout design-diff.md 2.1). A row
+// indent, in the shape's color (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2.1). A row
 // of the older form (the preview's threadRows) has the shape's line before its text: the
 // line in the shape's color, the text after it in the draft's and the proposal's color.
 func threadRowText(r row, w int) string {
@@ -107,6 +108,23 @@ func threadRowText(r row, w int) string {
 // statusMarks are the marks of a thread's state as the user sees it (design-review.md 3.1):
 // ● a new reply, ! awaiting you, … awaiting the other, + fixed, ✓ resolved.
 func statusMarks(th readmodel.Thread) string {
+	if th.Talk != nil {
+		// A local thread of one's own change: the mark of its state of four, never ! (no
+		// turn of its own, design-local.md 6.1). A thread of drafts alone is a draft (its
+		// state's word says so), no state yet.
+		if onlyDrafts(th) && th.Talk.Says == 0 {
+			return ""
+		}
+		switch th.Talk.State {
+		case "resolved":
+			return "✓"
+		case "awaiting_agent":
+			return gl().Waiting
+		case "plan_waiting":
+			return gl().Agent
+		}
+		return gl().New
+	}
 	var b strings.Builder
 	for _, s := range th.Status {
 		switch s {
@@ -156,19 +174,39 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 }
 
 // threadHead is the heading of an open thread under a diff's line (openspec/changes/
-// review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
+// archive/2026-12-22-review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
 // its marks and state, how many comments.
 func threadHead(l i18n.Lang, th readmodel.Thread) string {
 	parts := []string{short(th.ID), cardWhere(l, th)}
 	if r := roleWord(l, th.Role); r != "" {
 		parts = append(parts, r)
 	}
-	state := threadState(l, th)
-	if s := statusMarks(th); s != "" {
-		state = s + " " + state
+	n := wordCount(th)
+	return strings.Join(append(parts, headState(l, th), tCardCount.N(l, n, n)), tSep.In(l))
+}
+
+// headState is th's state in its heading: its marks, its state in words, and on a local
+// thread of one's own change not resolved that a fix commit is linked (its state is one of
+// four, which does not tell it).
+func headState(l i18n.Lang, th readmodel.Thread) string {
+	s := threadState(l, th)
+	if marks := statusMarks(th); marks != "" {
+		s = marks + " " + s
 	}
-	n := commentCount(th)
-	return strings.Join(append(parts, state, tCardCount.N(l, n, n)), tSep.In(l))
+	if saysFixed(th) {
+		s += tSep.In(l) + tCardFixed.In(l)
+	}
+	return s
+}
+
+// saysFixed reports whether th's heading says that a fix commit is linked (headState).
+func saysFixed(th readmodel.Thread) bool {
+	return th.Talk != nil && th.State != "resolved" && anyFix(th.FixCommits)
+}
+
+// anyFix reports whether fcs has a fix commit that is not lost.
+func anyFix(fcs []readmodel.FixCommit) bool {
+	return slices.ContainsFunc(fcs, func(fc readmodel.FixCommit) bool { return !fc.Lost })
 }
 
 // treeShown reports whether the file tree is beside the diff of w cells: always from a
@@ -249,24 +287,31 @@ func (m *Model) treeTitle() string {
 }
 
 // fileMarks are the marks of the threads on a file: ✎ the user's drafts, ● GitHub's
-// threads, ◆ the agent's proposals.
+// threads and the local ones not resolved, ◆ the agent's proposals (a reply proposal, a
+// plan waiting). A local thread whose plan waits is counted in ◆ only, as its state's mark
+// is ◆ (statusMarks); one of drafts alone in ✎ only.
 func (m *Model) fileMarks(f readmodel.DiffFile) string {
 	if m.ov == nil {
 		return ""
 	}
-	drafts, gh, props := 0, 0, 0
+	drafts, talks, props := 0, 0, 0
 	for _, th := range m.ov.Threads {
 		if th.Anchor == nil || threadPath(th) != f.Path {
 			continue
 		}
-		if th.IsGitHub() {
-			gh++
+		planWaits := th.Plan != nil && th.Plan.State == "waiting"
+		if th.IsGitHub() || !planWaits && openTalk(th) {
+			talks++
 		}
 		r := ghDraft(th)
-		switch {
-		case r != nil && draftShape(r) == shapeProposal:
+		reply := r != nil && draftShape(r) == shapeProposal
+		if reply {
 			props++
-		case r != nil || hasDraft(th):
+		}
+		if planWaits {
+			props++
+		}
+		if !reply && (r != nil || hasDraft(th)) {
 			drafts++
 		}
 	}
@@ -274,13 +319,22 @@ func (m *Model) fileMarks(f readmodel.DiffFile) string {
 	if drafts > 0 {
 		parts = append(parts, "✎"+itoa(drafts))
 	}
-	if gh > 0 {
-		parts = append(parts, gl().New+itoa(gh))
+	if talks > 0 {
+		parts = append(parts, gl().New+itoa(talks))
 	}
 	if props > 0 {
 		parts = append(parts, gl().Agent+itoa(props))
 	}
 	return strings.Join(parts, " ")
+}
+
+// openTalk reports whether th is a local thread not resolved with something said on it
+// (not of drafts alone).
+func openTalk(th readmodel.Thread) bool {
+	if th.IsGitHub() || th.State == "resolved" {
+		return false
+	}
+	return !onlyDrafts(th) && !onlyGHDraft(th) || th.Talk != nil && th.Talk.Says > 0
 }
 
 // treeLines are the file tree of w cells and room lines: the folders, and under each the

@@ -153,12 +153,9 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 		mark = tNeedsAgentMark.In(l)
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s%s\n", th.ID, threadStateText(l, th.State), where, mark)
-	for _, f := range th.FixCommits {
-		lost := ""
-		if f.Lost {
-			lost = tFixLost.In(l)
-		}
-		fmt.Fprintln(w, tFixCommit.F(l, shortOID(f.OID), f.Subject, f.Source, lost))
+	// Those linked after the plan was accepted are under it (writePlanFixes).
+	for _, f := range th.OtherFixes() {
+		fmt.Fprintln(w, tFixCommit.F(l, shortOID(f.OID), f.Subject, f.Source, fixLost(l, f)))
 	}
 	for _, cm := range th.Comments {
 		who := cm.Author.String()
@@ -193,15 +190,43 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
 	}
+	if p := th.Plan; p != nil {
+		head := tPlanWaiting
+		if p.State == string(review.PlanAccepted) {
+			head = tPlanAccepted
+		}
+		fmt.Fprintf(w, "  ── %s\n", head.F(l, p.Version, p.WrittenBy))
+		for _, line := range strings.Split(strings.TrimRight(p.Body.String(), "\n"), "\n") {
+			fmt.Fprintf(w, "     %s\n", line)
+		}
+		writePlanFixes(w, l, p.Fixes)
+	}
+}
+
+// writePlanFixes writes the fix commits linked after a plan was accepted, under the plan.
+func writePlanFixes(w io.Writer, l i18n.Lang, fixes []readmodel.FixCommit) {
+	for _, f := range fixes {
+		fmt.Fprintln(w, tPlanFix.F(l, shortOID(f.OID), f.Subject, f.Source, fixLost(l, f)))
+	}
+}
+
+// fixLost is the mark of a fix commit no longer in the change ("" for one that is).
+func fixLost(l i18n.Lang, f readmodel.FixCommit) string {
+	if f.Lost {
+		return tFixLost.In(l)
+	}
+	return ""
 }
 
 func (c *commands) threadDraftReply() *cobra.Command {
 	var body bodyFlags
+	var planFile string
 	var asJSON bool
 	var at app.DraftAtInput
 	cmd := hThreadDraftReply.set(&cobra.Command{
-		Use: "draft-reply <thread> --body-file F\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
 		Example: `  yugao thread draft-reply K7W2QX --body "Fixed in 3c9e1f2: it retries only on 503 now."
+  yugao thread draft-reply K7W2QX --plan-file plan.md
   yugao thread draft-reply pr:123 --path internal/app/wait.go --line 42 --body-file comment.md
   yugao thread draft-reply pr:123 --path README.md --start-line 3 --line 5 --side LEFT --body "Why remove this?"`,
 		Args: cobra.MaximumNArgs(1),
@@ -210,10 +235,24 @@ func (c *commands) threadDraftReply() *cobra.Command {
 			if err != nil {
 				return err
 			}
-			if !set {
-				return i18n.Errorf(tBodyNeeded)
+			plan := ""
+			if cmd.Flags().Changed("plan-file") {
+				if plan, err = readTextFile(cmd, "--plan-file", planFile); err != nil {
+					return err
+				}
+				if plan == "" {
+					return fmt.Errorf("--plan-file: %w", review.ErrBodyEmpty)
+				}
 			}
 			placed := at.Path != "" || at.Line != 0 || at.StartLine != 0 || at.Side != ""
+			switch {
+			case placed && cmd.Flags().Changed("plan-file"):
+				return i18n.Errorf(tPlanAndPlace)
+			case !set && !cmd.Flags().Changed("plan-file"):
+				return i18n.Errorf(tBodyOrPlanNeeded)
+			case placed && !set:
+				return i18n.Errorf(tBodyNeeded)
+			}
 			if !placed && len(args) == 0 {
 				return i18n.Errorf(tThreadOrPlace)
 			}
@@ -230,12 +269,9 @@ func (c *commands) threadDraftReply() *cobra.Command {
 						return err
 					}
 					thread = string(th.ID)
-				} else if thread = args[0]; at.Request != "" {
-					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, at.Request); err != nil {
-						return err
-					}
 				} else {
-					if _, err := s.Review.DraftReply(cmd.Context(), by, thread, b); err != nil {
+					thread = args[0]
+					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, plan, at.Request); err != nil {
 						return err
 					}
 				}
@@ -258,6 +294,7 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	cmd.Flags().IntVar(&at.StartLine, "start-line", 0, hl(hfRangeStart))
 	cmd.Flags().StringVar(&at.Side, "side", "", hl(hfDraftReplySide))
 	cmd.Flags().StringVar(&at.Request, "request", "", hl(hfDraftReplyRequest))
+	cmd.Flags().StringVar(&planFile, "plan-file", "", hl(hfDraftReplyPlanFile))
 	return cmd
 }
 

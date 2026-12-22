@@ -320,6 +320,66 @@ func TestPeekAttackDiscardAndEditInput(t *testing.T) {
 	}
 }
 
+// x on an accepted plan asks on the dashboard's own line: y throws it away, any other key
+// leaves it, and no question stays behind for the y typed in an input opened later.
+func TestPeekAttackPlanAsk(t *testing.T) {
+	t.Parallel()
+	open := func(t *testing.T) *peekRig {
+		r := peekRigOn(t, 120, 40, func(ch *fakeChange) {
+			plan := readmodel.DraftItem{Thread: "th_1", Kind: "plan", Path: "a.go", Line: 3, Body: "受け入れた案",
+				WrittenBy: "agent:mcp:claude", AuthorKind: "agent", Proposal: "accepted", Version: 2}
+			ch.ov.Threads[0].Plan = planOf("accepted", 2, "受け入れた案")
+			ch.drafts = append(ch.drafts, plan)
+		})
+		r.c.dash.tab = tabAgent
+		peekPress(r.c, "k", "j")
+		pm := r.c.peek.m
+		if pm == nil {
+			t.Fatal("no preview")
+		}
+		pm.stack[len(pm.stack)-1].(*tabsView).agent.sel = "th_1"
+		peekPress(r.c, "x")
+		if got := r.wr.got(); got != "" || pm.confirm != nil || r.c.confirm == nil {
+			t.Fatalf("x: wrote %q, the preview asks %v, the dashboard asks %v (%q)", got, pm.confirm != nil, r.c.confirm != nil, r.c.status)
+		}
+		if s := crossScreen(r.c); !strings.Contains(s, "受け入れた対応案を捨てます") {
+			t.Fatalf("the question is not drawn:\n%s", s)
+		}
+		return r
+	}
+	t.Run("y", func(t *testing.T) {
+		t.Parallel()
+		r := open(t)
+		peekPress(r.c, "y")
+		if got := r.wr.got(); got != "discard-accepted-plan user:tui th_1 v2" {
+			t.Errorf("y: %q", got)
+		}
+	})
+	t.Run("another key, then y in an input", func(t *testing.T) {
+		t.Parallel()
+		r := open(t)
+		peekPress(r.c, "n")
+		r.c.peek.m.stack[len(r.c.peek.m.stack)-1].(*tabsView).agent.sel = "th_wait"
+		peekPress(r.c, "e")
+		if !r.c.peekTyping() {
+			t.Fatalf("e: no input (%q)", r.c.status)
+		}
+		rpress(r.c, "y")
+		if got := r.wr.got(); got != "" || !r.c.peekTyping() {
+			t.Errorf("y in the input: wrote %q, typing %v", got, r.c.peekTyping())
+		}
+	})
+	t.Run("the preview closed under it", func(t *testing.T) {
+		t.Parallel()
+		r := open(t)
+		r.c.peekCloseNow()
+		peekPress(r.c, "y")
+		if got := r.wr.got(); got != "" {
+			t.Errorf("y: %q", got)
+		}
+	})
+}
+
 // gt and gT go round through the agent tab (it is not skipped).
 func TestPeekAttackGtVisitsAgentTab(t *testing.T) {
 	t.Parallel()
@@ -522,8 +582,8 @@ func TestPeekAttackAgentLineGround(t *testing.T) {
 	}
 }
 
-// The conversation beside the diff: the file on show's messages first, each message once,
-// then the others; with the file not named in any, only the others.
+// The conversation beside the diff: the words on no thread, each once, in the order said,
+// whichever file they point at.
 func TestPeekAttackSidePaneOrder(t *testing.T) {
 	t.Parallel()
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
@@ -545,7 +605,9 @@ func TestPeekAttackSidePaneOrder(t *testing.T) {
 	i1, i2, i3, i4 := strings.Index(s, "HEREONE"), strings.Index(s, "HERETWO"), strings.Index(s, "OTHERFIRST"), strings.Index(s, "NOPATH")
 	// The side pane is a column: compare by lines.
 	lineOf := func(w string) int { return strings.Count(s[:strings.Index(s, w)], "\n") }
-	if !(lineOf("HEREONE") < lineOf("HERETWO") && lineOf("HERETWO") < lineOf("OTHERFIRST") && lineOf("OTHERFIRST") < lineOf("NOPATH")) {
+	// The words on no thread are the change's whole talk, in the order said
+	// (openspec/changes/archive/2026-12-22-review-layout design-agent.md 5 章).
+	if !(lineOf("OTHERFIRST") < lineOf("HEREONE") && lineOf("HEREONE") < lineOf("NOPATH") && lineOf("NOPATH") < lineOf("HERETWO")) {
 		t.Errorf("order: here %d %d, others %d %d:\n%s", i1, i2, i3, i4, s)
 	}
 	// Narrow (under the diff): the same order.

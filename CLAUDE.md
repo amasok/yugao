@@ -50,13 +50,14 @@ GitHub の PR レビューを、エージェント (Claude Code など) とユ�
 
 ```sh
 gofmt -l ./cmd ./internal   # 何も出なければよい
-go build ./... && go vet ./... && go test -race ./...
+go build ./... && go vet ./...
+go test -race ./internal/<pkg>/ -run '<テスト名>'   # 変えた所だけ。全体は PR の CI で回す
 npm run -s spec:validate    # 仕様 (openspec/) を変えたとき
 ```
 
-`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 40 分 (`GOFLAGS=-timeout=40m`。`scripts/land.sh` の `-timeout` と同じ値) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
+`.claude/settings.json` の `env` で、Bash の既定の上限を 10 分 (`BASH_DEFAULT_TIMEOUT_MS`)、`go test` の上限を 40 分 (`GOFLAGS=-timeout=40m`。CI の `-timeout` と同じ値) にしてある。`-timeout` や Bash の `timeout` は付けなくてよい。
 
-CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
+CI は PR のときだけ ubuntu で `go vet`・`go test -race ./...` (全体のテスト)・govulncheck (依存の脆弱性)・仕様の検証 (design.md の大きさを含む)・`scripts/land_test.sh` とフックのテストを回す (文書だけの変更では回らない)。macOS は週に 1 回と手動 (`gh workflow run CI`) だけ。main への push では、PR の CI が使う Go のビルドキャッシュだけを作る (`ci-cache.yml`。テストは回さない)。出力を読むときは `| grep -v '^ok\|no test files'` で失敗だけに絞る。
 
 - **コミットの前に `gofmt -w` をかける。** CI は gofmt を検査しない。`gofmt -l ./cmd ./internal` が空になってからコミットする。
 
@@ -97,7 +98,7 @@ CI は PR のときだけ ubuntu で `go vet`・`go test`・govulncheck (依存�
 
 - 役割ごとの決まりは `.claude/agents/` にある (`yugao-coder` / `yugao-tester` / `yugao-reviewer`)。汎用の `coder` などより、こちらを使う。
 - テストとレビューの両方を呼ぶのは、`store` / マイグレーション / GitHub への書き込み / セキュリティ / 複数層の変更に絞る。
-- 全パッケージの `go test -race ./...` は、PR を出す直前の 1 回だけにする (`scripts/land.sh pr` が push の前に回す。`merge` は build と vet だけ)。PR に入れるブランチは先にすべて `merge` してから、`pr` を 1 回流す。実装担当とテスト担当は、変えたパッケージだけを回す。
+- 全パッケージの `go test -race ./...` は手元で回さず、PR の CI に任せる (`scripts/land.sh` は `merge` も `pr` も build と vet だけ)。PR に入れるブランチは先にすべて `merge` してから、`pr` を 1 回流す。実装担当とテスト担当は、変えたパッケージだけを回し、重い `internal/tui` と `internal/wire` は関係するテストに `-run` で絞る。
 - 同じ文書 (docs/*.md など) を書き換える作業を並行させない。並行するなら、文書は片方のブランチにまとめる。
 
 - `/land`: ブランチを取り込み、確認して PR を作る。`scripts/land.sh status` で worktree・origin との差・開いている PR と CI を 1 回で見る

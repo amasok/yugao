@@ -122,7 +122,9 @@ func (r *Review) addressable(tx ReadTx, by actor.Actor, ref string, comment bool
 	if err != nil {
 		return th, c, err
 	}
-	if !anyVisible(comments, by) {
+	if ok, err := reaches(tx, th, c, comments, by); err != nil {
+		return th, c, err
+	} else if !ok {
 		return th, c, inputErr("thread", ErrThreadNotFound)
 	}
 	if err := checkLocal(tx, c); err != nil {

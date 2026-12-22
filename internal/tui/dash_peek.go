@@ -320,7 +320,30 @@ func (c *CrossModel) peekForward(msg tea.Msg) tea.Cmd {
 		c.status, c.isErr = pm.status, pm.isErr
 		pm.status, pm.isErr = "", false
 	}
+	c.peekAsk()
 	return c.peekWrap(cmd)
+}
+
+// peekAsk makes what the preview's screen asks (y/N) the dashboard's own question: the
+// preview draws none and is given no key, so a question left on it would take the y typed
+// in an input opened later. An input's own question stays the input's (it is drawn whole).
+func (c *CrossModel) peekAsk() {
+	pm := c.peek.m
+	if pm.confirm == nil || pm.input != nil {
+		return
+	}
+	cf := *pm.confirm
+	pm.confirm = nil
+	yes := cf.yes
+	cf.yes = func() tea.Cmd {
+		if c.peek.m != pm {
+			// The preview was closed under the question: its store is gone.
+			c.setStatus(tCancelled.In(c.lang))
+			return nil
+		}
+		return c.peekWrapStatus(yes())
+	}
+	c.confirm = &cf
 }
 
 // peekShown is the preview's screen when it has row r's change open.
@@ -359,13 +382,14 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 	return c.peekWrapStatus(t.agent.key(pm, s)), true
 }
 
-// peekWrapStatus is peekWrap, with what the screen said put on the dashboard's line.
+// peekWrapStatus is peekWrap, with what the screen said or asked put on the dashboard's line.
 func (c *CrossModel) peekWrapStatus(cmd tea.Cmd) tea.Cmd {
 	pm := c.peek.m
 	if pm.status != "" {
 		c.status, c.isErr = pm.status, pm.isErr
 		pm.status, pm.isErr = "", false
 	}
+	c.peekAsk()
 	return c.peekWrap(cmd)
 }
 

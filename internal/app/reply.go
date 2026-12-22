@@ -28,7 +28,9 @@ func githubThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.
 		if err != nil {
 			return th, c, err
 		}
-		if !anyVisible(cms, by) {
+		if ok, err := reaches(tx, th, c, cms, by); err != nil {
+			return th, c, err
+		} else if !ok {
 			return th, c, inputErr("thread", ErrThreadNotFound)
 		}
 		if th.IsGitHub() && !handed(cms) {
@@ -220,7 +222,11 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 		if err != nil {
 			return th, c, err
 		}
-		if !draftReachable(th, c, cms, by) {
+		talk, err := threadTalk(tx, th, c)
+		if err != nil {
+			return th, c, err
+		}
+		if !draftReachable(th, c, cms, talk, by) {
 			return th, c, inputErr("thread", ErrThreadNotFound)
 		}
 	}
@@ -247,14 +253,15 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 
 // draftReachable reports whether by, a writer other than user:tui, reaches the drafts of
 // thread th of change c (with its comments cms): on another person's pull request the
-// conversation and a line draft's thread, else a thread with a comment by sees (a GitHub
-// one only once handed to the agent).
-func draftReachable(th review.Thread, c review.Change, cms []review.Comment, by actor.Actor) bool {
+// conversation and a line draft's thread, else a thread by reaches (agentReaches: a comment
+// by sees, or a local talk thread the user said something on; a GitHub one only once
+// handed to the agent).
+func draftReachable(th review.Thread, c review.Change, cms []review.Comment, talk review.ThreadTalk, by actor.Actor) bool {
 	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
 	switch {
 	case c.IsTheirs() && conv:
 	case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0: // a line draft's thread
-	case !anyVisible(cms, by), th.IsGitHub() && !handed(cms):
+	case !agentReaches(th, cms, talk, by), th.IsGitHub() && !handed(cms):
 		return false
 	}
 	return true
@@ -279,54 +286,94 @@ func (r *Review) DraftReply(ctx context.Context, by actor.Actor, threadRef, body
 	if err := actor.Check(by, actor.OpDraftReply); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, false, "")
+	return r.draftReply(ctx, by, threadRef, body, nil, "")
 }
 
-// DraftReplyFor is DraftReply of a draft that answers request (openspec/changes/archive/2026-12-17-tui-redesign
-// design-agent.md 3.1): the request must be of the thread's change and taken by `by`, and
-// the draft is tied to it.
-func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, request string) (review.GHReply, error) {
+// DraftReplyFor is DraftReply with the thread's plan (openspec/changes/archive/2026-12-22-review-layout
+// design-thread.md 4.2) and of what answers request (openspec/changes/archive/2026-12-17-tui-redesign
+// design-agent.md 3.1). Body and plan are each optional, but one is needed
+// (review.ErrNoProposalText); with both, both are written in one transaction or neither.
+// With request, the request must be of the thread's change and taken by `by`, and what is
+// written is tied to it. The reply draft written is returned (zero with no body).
+func (r *Review) DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, plan, request string) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpDraftReply); err != nil {
 		return review.GHReply{}, err
 	}
-	return r.draftReply(ctx, by, threadRef, body, false, request)
+	if body == "" && plan == "" {
+		return review.GHReply{}, inputErr("body", review.ErrNoProposalText)
+	}
+	if body != "" {
+		if err := review.ValidateReplyBody(body); err != nil {
+			return review.GHReply{}, inputErr("body", err)
+		}
+	}
+	if plan != "" {
+		if err := review.ValidatePlanBody(plan); err != nil {
+			return review.GHReply{}, inputErr("plan", err)
+		}
+	}
+	var out review.GHReply
+	err := r.store.Update(ctx, func(tx Tx) error {
+		if body != "" {
+			var err error
+			if out, err = r.draftReplyTx(tx, by, threadRef, body, nil, request); err != nil {
+				return err
+			}
+		}
+		if plan != "" {
+			return r.writePlanTx(tx, by, threadRef, plan, request)
+		}
+		return nil
+	})
+	return out, err
 }
 
-// draftReply is DraftReply; with proposal, the thread's draft must be an agent's proposal
-// waiting (EditAccept); with request, the draft is tied to it (DraftReplyFor).
-func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body string, proposal bool, request string) (review.GHReply, error) {
+// draftReply is DraftReply; with seen, the thread's draft must be an agent's proposal
+// waiting of that version (EditAccept); with request, the draft is tied to it.
+func (r *Review) draftReply(ctx context.Context, by actor.Actor, threadRef, body string, seen *int, request string) (review.GHReply, error) {
 	if err := review.ValidateReplyBody(body); err != nil {
 		return review.GHReply{}, inputErr("body", err)
 	}
 	var out review.GHReply
 	err := r.store.Update(ctx, func(tx Tx) error {
-		th, c, err := draftThread(tx, by, threadRef)
-		if err != nil {
-			return err
-		}
-		if proposal {
-			cur, busy, err := liveReply(tx, th)
-			if err != nil {
-				return err
-			}
-			if err := cur.CheckEditable(busy); err != nil {
-				return err
-			}
-		}
-		if out, err = r.writeDraftTx(tx, by, th, c, body); err != nil {
-			return err
-		}
-		if request != "" {
-			return r.tieToRequest(tx, by, request, c.ID, out.ID)
-		}
-		if !by.IsUser() {
-			// An agent's rewrite with no request answers none: it is no longer shown as a
-			// request's result (the user's edit keeps the tie: edited and accepted).
-			return tx.SetReplyRequest(out.ID, "")
-		}
-		return nil
+		var err error
+		out, err = r.draftReplyTx(tx, by, threadRef, body, seen, request)
+		return err
 	})
 	return out, err
+}
+
+// draftReplyTx is draftReply's write in tx.
+func (r *Review) draftReplyTx(tx Tx, by actor.Actor, threadRef, body string, seen *int, request string) (review.GHReply, error) {
+	th, c, err := draftThread(tx, by, threadRef)
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	if seen != nil {
+		cur, busy, err := liveReply(tx, th)
+		if err != nil {
+			return review.GHReply{}, err
+		}
+		if err := cur.CheckEditable(busy); err != nil {
+			return review.GHReply{}, err
+		}
+		if cur.Version != *seen {
+			return review.GHReply{}, review.ErrProposalMoved
+		}
+	}
+	out, err := r.writeDraftTx(tx, by, th, c, body)
+	if err != nil {
+		return review.GHReply{}, err
+	}
+	if request != "" {
+		return out, r.tieToRequest(tx, by, request, c.ID, out.ID)
+	}
+	if !by.IsUser() {
+		// An agent's rewrite with no request answers none: it is no longer shown as a
+		// request's result (the user's edit keeps the tie: edited and accepted).
+		return out, tx.SetReplyRequest(out.ID, "")
+	}
+	return out, nil
 }
 
 // writeDraftTx writes body as by's draft of thread th of change c in tx (DraftReply's
@@ -362,6 +409,25 @@ func (r *Review) writeDraftTx(tx Tx, by actor.Actor, th review.Thread, c review.
 	out, err := write(&th, c, curp, by, body, busy, id, now)
 	if err != nil {
 		return review.GHReply{}, err
+	}
+	// The versions (design-thread.md 3 章): a new draft goes on from the versions kept; an
+	// agent's rewrite of its proposal keeps the text before and makes the next version.
+	switch {
+	case !ok:
+		last, err := tx.LastVersion(th.ID, review.ProposalReply)
+		if err != nil {
+			return review.GHReply{}, err
+		}
+		out.Version = review.NextVersion(last, 0)
+	case !by.IsUser() && cur.IsProposal() && cur.Body != body:
+		last, err := tx.LastVersion(th.ID, review.ProposalReply)
+		if err != nil {
+			return review.GHReply{}, err
+		}
+		if err := tx.KeepVersion(review.ReplyVersionOf(cur)); err != nil {
+			return review.GHReply{}, err
+		}
+		out.Version = review.NextVersion(last, cur.Version)
 	}
 	if ok && by.IsUser() && cur.IsProposal() {
 		if err := r.keepProposal(tx, cur, th, review.MessageEdited, now); err != nil {
@@ -403,7 +469,9 @@ func liveReply(tx ReadTx, th review.Thread) (review.GHReply, bool, error) {
 	return cur, busy, err
 }
 
-// DeleteReply removes the reply draft of the thread threadRef names (the user's D).
+// DeleteReply removes the reply draft of the thread threadRef names (the user's D). Its
+// text goes to the versions kept, so that the next draft goes on from its version: a screen
+// that still shows this one never acts on the next (Discard, EditAccept).
 func (r *Review) DeleteReply(ctx context.Context, by actor.Actor, threadRef string) error {
 	if err := actor.Check(by, actor.OpPickReply); err != nil {
 		return err
@@ -418,6 +486,9 @@ func (r *Review) DeleteReply(ctx context.Context, by actor.Actor, threadRef stri
 			return err
 		}
 		if err := cur.CheckDeletable(busy); err != nil {
+			return err
+		}
+		if err := tx.KeepVersion(review.ReplyVersionOf(cur)); err != nil {
 			return err
 		}
 		return tx.DeleteReply(cur.ID)
