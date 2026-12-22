@@ -177,26 +177,52 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 // threadHead is the heading of an open thread under a diff's line (openspec/changes/
 // archive/2026-12-22-review-layout design-diff.md 2.1), read from the left: its id, its line, who started it
 // (not on a local thread of one's own change: its frames say it, local-canvas
-// design-review.md 2.2), its marks and state, how many comments.
-func threadHead(l i18n.Lang, th readmodel.Thread) string {
-	parts := []string{short(th.ID), cardWhere(l, th)}
-	if r := roleWord(l, th.Role); r != "" && th.Talk == nil {
-		parts = append(parts, r)
-	}
+// design-review.md 2.2), its marks and state, how many comments. In w cells, what matters
+// least goes first until it fits: its line (it is right under it, unless it is outdated), the
+// words of its fix (the + stays), how many comments.
+func threadHead(l i18n.Lang, th readmodel.Thread, w int) string {
 	n := wordCount(th)
-	return strings.Join(append(parts, headState(l, th), tCardCount.N(l, n, n)), tSep.In(l))
+	form := func(where, count bool, state string) string {
+		parts := []string{short(th.ID)}
+		if where || isOutdated(th) {
+			parts = append(parts, cardWhere(l, th))
+		}
+		if r := roleWord(l, th.Role); r != "" && th.Talk == nil {
+			parts = append(parts, r)
+		}
+		if parts = append(parts, state); count {
+			parts = append(parts, tCardCount.N(l, n, n))
+		}
+		return strings.Join(parts, tSep.In(l))
+	}
+	whole, brief := headState(l, th), headStateShort(l, th)
+	out := ""
+	for _, s := range []string{form(true, true, whole), form(false, true, whole), form(false, true, brief), form(false, false, brief)} {
+		if out = s; cellWidth(out) <= w {
+			break
+		}
+	}
+	return out
 }
 
 // headState is th's state in its heading: its marks, its state in words, and on a local
 // thread of one's own change not resolved that a fix commit is linked (its state is one of
 // four, which does not tell it).
 func headState(l i18n.Lang, th readmodel.Thread) string {
+	return headStateFixed(l, th, tCardFixed.In(l))
+}
+
+// headStateShort is headState with the mark of the fix alone, for a narrow heading.
+func headStateShort(l i18n.Lang, th readmodel.Thread) string { return headStateFixed(l, th, "+") }
+
+// headStateFixed is headState saying fixed of a fix linked.
+func headStateFixed(l i18n.Lang, th readmodel.Thread, fixed string) string {
 	s := threadState(l, th)
 	if marks := statusMarks(th); marks != "" {
 		s = marks + " " + s
 	}
 	if saysFixed(th) {
-		s += tSep.In(l) + tCardFixed.In(l)
+		s += tSep.In(l) + fixed
 	}
 	return s
 }

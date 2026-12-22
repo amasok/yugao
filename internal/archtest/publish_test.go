@@ -80,7 +80,7 @@ var selectorRules = []selectorRule{
 		why: "only the TUI links a pull request (the user signs the link)"},
 	{pkg: "", names: []string{"SyncPR"}, allowed: []string{"internal/tui", "internal/mcpserver", "internal/app"},
 		why: "only the TUI and the MCP server's sync_reviews sync (the CLI runs in the sandbox, with no token)"},
-	{pkg: "", names: []string{"PickReply", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
+	{pkg: "", names: []string{"PickSeen", "DeleteReply", "SetResolveOnSend", "SetHold"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/review"},
 		why: "only the user chooses what is sent, resolved or held back (design.md 4.4, 9 章)"},
 	// openspec/changes/archive/2026-12-07-web-approval design.md 4.3・7 章: the browser approves only through
 	// the passkey's check, and only the Web server makes that check's proof.

@@ -93,7 +93,7 @@ func TestTheirsReplyAndResolveWithoutReview(t *testing.T) {
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
 		t.Fatalf("draft: %v", err)
 	}
-	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
+	if err := pickNow(w.s, user, mine.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine.ID, true); err != nil {

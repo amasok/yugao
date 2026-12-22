@@ -36,6 +36,67 @@ func deleteReplyNow(r *Review, ctx context.Context, by actor.Actor, id string) e
 	return r.DeleteReply(ctx, by, id, cur.Body, cur.Version)
 }
 
+// PickReply is PickSeen of the thread's reply draft as it is now (a screen just read), for
+// the tests that are not of the text.
+func (r *Review) PickReply(ctx context.Context, by actor.Actor, id string, on bool) (review.GHReply, error) {
+	var cur review.GHReply
+	if err := r.store.View(ctx, func(tx ReadTx) (err error) {
+		cur, _, err = tx.LiveReply(review.ThreadID(id))
+		return err
+	}); err != nil {
+		return cur, err
+	}
+	return r.PickSeen(ctx, by, id, cur.Body, cur.Version, on)
+}
+
+// a puts in what to send only the draft on show: the user's own written over elsewhere, or an
+// agent's proposal put in the place of one deleted, is refused and not put in (#260).
+func TestPickReplyOtherDraft(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	id := f.lineThread(t).ID
+	if _, err := f.review.HandOff(ctx, pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	put := func(by actor.Actor, body string) int {
+		t.Helper()
+		if _, err := f.review.DraftReply(ctx, by, id, body); err != nil {
+			t.Fatal(err)
+		}
+		return f.thread(t, id).Draft().Version
+	}
+	refused := func(when, seen string, v int, on bool) {
+		t.Helper()
+		before := f.thread(t, id).Draft()
+		if _, err := f.review.PickSeen(ctx, pubUser, id, seen, v, on); !errors.Is(err, review.ErrProposalMoved) {
+			t.Errorf("%s: %v", when, err)
+		}
+		if d := f.thread(t, id).Draft(); d == nil || d.Picked != before.Picked || d.Body != before.Body {
+			t.Errorf("%s: the draft is %+v, was %+v", when, d, before)
+		}
+	}
+	v := put(pubUser, "私の下書き")
+	if _, err := f.review.PickSeen(ctx, pubUser, id, "私の下書き", v, false); err != nil {
+		t.Fatal(err)
+	}
+	put(pubUser, "ほかの画面で直した")
+	if _, err := f.review.PickSeen(ctx, pubUser, id, "ほかの画面で直した", v, false); err != nil {
+		t.Fatal(err)
+	}
+	refused("put in as the text before", "私の下書き", v, true)
+	if _, err := f.review.PickSeen(ctx, pubUser, id, "ほかの画面で直した", v, true); err != nil {
+		t.Fatal(err)
+	}
+	refused("taken out as the text before", "私の下書き", v, false)
+	if err := f.review.DeleteReply(ctx, pubUser, id, "ほかの画面で直した", v); err != nil {
+		t.Fatal(err)
+	}
+	put(pubMCP, "agent の案")
+	refused("the proposal in its place", "ほかの画面で直した", v, true)
+	refused("the proposal in its place, the same text", "agent の案", v, true)
+}
+
 // A plan is accepted only with the text read: another under the same version is refused and
 // waits on.
 func TestAcceptPlanOtherText(t *testing.T) {

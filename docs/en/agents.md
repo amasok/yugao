@@ -128,7 +128,7 @@ yugao review request --lane prj-a                  # the CLI takes --lane or YUG
 
 While an agent waits with the waiting tools (`wait_for_request`, `wait_for_review`, `list_messages`' `wait_sec`) or the commands `agent wait`, `review wait`, `agent messages --wait`, yugao keeps the writer, the repository, the narrowing (lane and change), and when the wait began and ends, in `agent-watch.json` in the state folder (the same writer and narrowing once in 10 seconds, up to 64). The user sees "watching" on the TUI's agent tab and dashboard, and knows whether an agent is there to take a request ([tui.md](tui.md#agents-watching-watching)).
 
-- An agent shows as watching while it waits, and for 2 minutes after a wait ended (replying). When you wait for requests, go back to the next wait soon after finishing.
+- An agent shows as watching while it waits, and for 2 minutes after a wait ended (replying, or "its wait ended" when nothing was given to it). The TUI shows it in a repository without a GitHub remote too. When you wait for requests, go back to the next wait soon after finishing.
 - The record is for display only: nothing is taken or approved by it. It is not written in the store, and the waiting calls answer the same.
 - A hub reads who watches which lane with `get_status`'s `watchers: true` (on the command line, `yugao status --watchers --json`).
 

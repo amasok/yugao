@@ -24,7 +24,7 @@ func othersReply(t *testing.T) (*pubFixture, readmodel.Thread) {
 	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "返信を書きました"); err != nil {
 		t.Fatalf("request: %v", err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+	if err := pickNow(f.s, user, line.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	return f, line

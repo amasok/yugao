@@ -631,7 +631,7 @@ func (q *Query) WaitMessages(ctx context.Context, viewer actor.Actor, changeRef,
 // WaitThreadMessages is WaitMessages, of thread threadRef only when it is not "": it ends on
 // the user's word on that thread, and returns what was said on it (design-thread.md 5 章).
 // Which threads an agent reaches is read again at each look.
-func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (readmodel.Messages, error) {
+func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, changeRef, threadRef, after string, timeout time.Duration) (res readmodel.Messages, err error) {
 	if timeout < MinWait || timeout > MaxMessageWait {
 		return readmodel.Messages{}, inputErr("timeout", errMessageWaitRange)
 	}
@@ -672,7 +672,8 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 	if err != nil {
 		return readmodel.Messages{}, err
 	}
-	defer q.watchStart(ctx, viewer, WatchViaMessages, "", id, timeout)()
+	end := q.watchStart(ctx, viewer, WatchViaMessages, "", id, timeout)
+	defer func() { end(err != nil || res.Status != readmodel.MessagesSaid) }()
 	look := func() (readmodel.Messages, bool, error) {
 		out := readmodel.Messages{SchemaVersion: 1, ChangeID: string(id), Messages: []readmodel.Message{},
 			Status: readmodel.MessagesTimeout, Cursor: cursor}

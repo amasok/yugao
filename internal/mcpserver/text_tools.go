@@ -31,11 +31,13 @@ var (
 	dListThreads = i18n.New("変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。"+
 		"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。"+
 		"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。"+
-		"status はユーザーから見たスレッドの状態 (new: ユーザーが前に開いたあとに返事が来た、unreplied: ユーザーの返事待ち、waiting: 相手の返事待ち、fixed: あとのコミットが行を変えた (touched_oid)、resolved、others: ユーザーが関わっていない)。あなたに渡されたコメントだけから決める。role はスレッドを始めた人 (author・you・reviewer・bot・agent)。messages はスレッドでの会話の数で、list_messages の thread で読む。%s",
-		"The change's threads (default: unresolved and addressed). needs_agent: true marks those waiting for you. The user's drafts are not shown. "+
-			"Threads with origin: github are copies of GitHub's reviews: only those the user handed over are shown, with the comments up to when they were handed over. reply_draft is the draft reply to GitHub (the user's too). "+
-			"reply_draft with state: posted and on_pending: true is an answer the user added to a pending review on GitHub (not submitted yet; answered). "+
-			"status is the thread's state as the user sees it (new: an answer came after the user last opened it, unreplied: waits for the user's answer, waiting: waits for the other side's answer, fixed: a later commit changed the line (touched_oid), resolved, others: the user is not involved), decided only from the comments handed to you. role is who started the thread (author, you, reviewer, bot, agent). messages counts what was said on the thread: read it with list_messages' thread.%s")
+		"status はユーザーから見たスレッドの状態 (new: ユーザーが前に開いたあとに返事が来た、unreplied: ユーザーの返事待ち、waiting: 相手の返事待ち、fixed: あとのコミットが行を変えた (touched_oid)、resolved、others: ユーザーが関わっていない)。あなたに渡されたコメントだけから決める。role はスレッドを始めた人 (author・you・reviewer・bot・agent)。messages はスレッドでの会話の数で、list_messages の thread で読む。"+
+		"plan.body_omitted: true は、結果が大きすぎて対応案の本文を省いた印: 従う前に thread にその id を渡して全文を読む。%s",
+		"The change's threads (default: unresolved and addressed). needs_agent: true: waiting for you. The user's drafts are not shown. "+
+			"origin: github is a copy of a GitHub thread: only those the user handed over, with the comments up to then. reply_draft is the draft reply to GitHub (the user's too); "+
+			"state: posted with on_pending: true is added to a pending review (answered, not submitted). "+
+			"status is as the user sees it (new: an answer since the user opened it, unreplied: the user's turn, waiting: the other side's, fixed: a later commit changed the line (touched_oid), resolved, others: the user is not in it), from the comments handed to you. role is who started it (author, you, reviewer, bot, agent). messages counts its talk: read with list_messages' thread. "+
+			"plan.body_omitted: true: the plan was left out, the result being too large; read it whole (its id as thread) before following it.%s")
 	dGetDiff = i18n.New("変更の差分。range は all (merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、ユーザーが前に GitHub に送ったときの head から)・thread (thread の修正コミットをまとめた 1 つの差分: "+
 		"base_oid は最初の修正コミットの親、head_oid は最後の修正コミット。ほかの人の PR の GitHub のスレッドでは、スレッドを立てたコミットから今の head までの、そのファイルだけの差分)。note があれば、頼んだ範囲の代わりに何を出したか。since_review・sent と thread (修正コミット) の files[].commit {oid, subject} は、その範囲でファイルを最後に変えたコミット (読めなければ無い)。1 回に 256 KiB まで。truncated: true なら、返った cursor でもう一度呼ぶと続きが返る。"+
 		"差分が変わったあとの cursor は断る。%s",

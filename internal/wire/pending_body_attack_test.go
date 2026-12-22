@@ -29,7 +29,7 @@ func (w *theirsFixture) draftBody(t *testing.T, id, text string) {
 			if _, err := w.s.Review.DraftReply(ctx, user, th.ID, text); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := w.s.Review.PickReply(ctx, user, th.ID, true); err != nil {
+			if err := pickNow(w.s, user, th.ID, true); err != nil {
 				t.Fatal(err)
 			}
 			return
@@ -218,7 +218,7 @@ func TestAttackTheirsReplyStackedByLatePending(t *testing.T) {
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
+	if err := pickNow(w.s, user, mine.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := w.s.Review.SetResolveOnSend(ctx, user, mine.ID, true); err != nil {
@@ -253,7 +253,7 @@ func TestAttackTheirsReplyRefusedWithPendingOnScreen(t *testing.T) {
 	if _, err := w.s.Review.DraftReply(ctx, user, mine.ID, "確認しました"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Review.PickReply(ctx, user, mine.ID, true); err != nil {
+	if err := pickNow(w.s, user, mine.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	w.pulls.SetPending(2, &fakegithub.Pending{ID: "PRR_b", Commit: w.head})

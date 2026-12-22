@@ -134,10 +134,10 @@ func TestReplyRoundTrip(t *testing.T) {
 		t.Fatalf("after the draft: %+v (%+v)", got, got.ReplyDraft)
 	}
 	// Only the user picks it; the agent cannot.
-	if _, err := f.s.Review.PickReply(ctx, agent, line.ID, true); !errors.Is(err, actor.ErrUserOnly) {
+	if err := pickNow(f.s, agent, line.ID, true); !errors.Is(err, actor.ErrUserOnly) {
 		t.Errorf("agent picked: %v", err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+	if err := pickNow(f.s, user, line.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	ov, err := f.s.Query.Overview(ctx, user, f.change)

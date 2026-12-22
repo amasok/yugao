@@ -81,13 +81,23 @@ func (c *commands) threadList() *cobra.Command {
 	var needsAgent bool
 	var asJSON bool
 	cmd := hThreadList.set(&cobra.Command{
-		Use: "list [<change>] [--state open|addressed|resolved|all|new,unreplied,waiting,fixed,resolved,others] [--needs-agent] [--origin all|local|github]",
+		Use: "list [<change>] [--state open|addressed|resolved|all|new,unreplied,waiting,fixed,resolved,others] [--needs-agent] [--origin all|local|github] [--thread <thread>]",
 		Example: `  yugao thread list --needs-agent --json
   yugao thread list feature/retry --state all
   yugao thread list pr:123 --state new,unreplied --json
-  yugao thread list pr:123 --origin github --json`,
+  yugao thread list pr:123 --origin github --json
+  yugao thread list --thread K7W2QX --json`,
 		Args: cobra.MaximumNArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
+			if cmd.Flags().Changed("thread") {
+				if f.Thread == "" {
+					return fmt.Errorf("--thread: %w", app.ErrThreadNotFound)
+				}
+				// One thread is read whatever its state, unless --state is given.
+				if !cmd.Flags().Changed("state") {
+					f.State = ""
+				}
+			}
 			if cmd.Flags().Changed("needs-agent") {
 				f.NeedsAgent = &needsAgent
 			}
@@ -113,6 +123,7 @@ func (c *commands) threadList() *cobra.Command {
 	cmd.Flags().StringVar(&f.State, "state", "open", hl(hfListState))
 	cmd.Flags().BoolVar(&needsAgent, "needs-agent", false, hl(hfListNeedsAgent))
 	cmd.Flags().StringVar(&f.Origin, "origin", "all", hl(hfListOrigin))
+	cmd.Flags().StringVar(&f.Thread, "thread", "", hl(hfListOnlyThread))
 	cmd.Flags().BoolVar(&asJSON, "json", false, hl(hJSON))
 	return cmd
 }

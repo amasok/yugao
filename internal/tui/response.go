@@ -74,6 +74,10 @@ type responseView struct {
 	diffVer  int
 	diffAt   int
 	toDiff   bool
+	// Where each kind's proposal waiting is on its side, as last laid out (response_read.go),
+	// and those a showed to be read (propKey): the next a accepts them.
+	propAt map[string]lineSpan
+	read   map[string]bool
 }
 
 // respWide is the width from which the fix is put beside the thread (under it below).
@@ -708,10 +712,12 @@ func (rv *responseView) threadSide(m *Model, th readmodel.Thread, w int) []strin
 	}
 	head(secReply, title)
 	if r != nil {
+		from := len(out)
 		if parts := review.HiddenParts(r.Body.String()); len(parts) > 0 {
 			out = append(out, stWarn.Render(cut("   "+hiddenPartsWarn(l, parts), w-1)))
 		}
 		out = append(out, m.cardBlockLines(rv.replyFrame(m, th, r), w-1, 0, false)...)
+		rv.placeProp(kindReply, from, len(out))
 		out = append(out, rv.diffRows(m, th, kindReply, w, len(out))...)
 		for _, f := range th.FixCommits {
 			if !f.Lost {
@@ -1060,17 +1066,12 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		if p, ok := waitingReply(*th); ok {
+			if rv.readFirst(m, *th, p) {
+				return nil
+			}
 			return m.actOnProposal(s, p) // (accepted as it was read, and so put in to send)
 		}
-		on := !r.Picked
-		status := tRespPutIn.In(l)
-		if !on {
-			status = tRespTakenOut.In(l)
-		}
-		return m.write(status, func(ctx context.Context) error {
-			_, err := m.opt.Review.PickReply(ctx, me, id, on)
-			return err
-		}, nil)
+		return m.pickDraft(id, *r)
 	case "x":
 		return rv.dropKey(m, *th)
 	case "t":

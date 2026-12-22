@@ -229,6 +229,36 @@ func TestLocalRowWatch(t *testing.T) {
 	if s := c.agentText(); s != "agent: つながっている (MCP、返事を書いています)" {
 		t.Errorf("agentText = %q", s)
 	}
+	// Ended with nothing given to it: it writes no answer (#260).
+	idle := ended
+	idle.Idle, idle.Ended = true, reposNow.Add(-5*time.Second)
+	c.watches = []app.Watch{idle}
+	if s := c.agentText(); s != "agent: 待ちを終えた (MCP、5 秒前)" {
+		t.Errorf("agentText = %q", s)
+	}
+	if s := c.previewWatch(r, reposNow); s != "late (待ちを終えました・5 秒前)" {
+		t.Errorf("previewWatch = %q", s)
+	}
+	// One writing its answer is told before one given nothing, though it began to wait before.
+	c.watches = []app.Watch{idle, w(func(x *app.Watch) { x.Ended = reposNow.Add(-20 * time.Second) })}
+	if s := c.agentText(); s != "agent: つながっている (CLI、返事を書いています)" {
+		t.Errorf("agentText = %q", s)
+	}
+	if got, ok := c.rowWatch(r); !ok || got.Writer != "agent:cli" {
+		t.Errorf("one given nothing is first: %+v %v", got, ok)
+	}
+	// A store without GitHub's owner/name: the waits have its own scope (#260).
+	cr := c.repos[r.Key]
+	cr.LocalWatch = app.LocalWatchScope("0123456789ab")
+	c.repos[r.Key] = cr
+	c.watches = []app.Watch{w(func(x *app.Watch) { x.Scope = ".local/0123456789ab" })}
+	if _, ok := c.rowWatch(r); !ok || c.agentText() == "" {
+		t.Errorf("a wait on the store's own scope is not the row's (%q)", c.agentText())
+	}
+	c.watches = []app.Watch{w(func(x *app.Watch) { x.Scope = ".local/ba9876543210" })}
+	if _, ok := c.rowWatch(r); ok || c.agentText() != "" {
+		t.Errorf("another store's wait is the row's (%q)", c.agentText())
+	}
 	for name, f := range map[string]func(*app.Watch){
 		"another repository": func(x *app.Watch) { x.Scope = "acme/api-gw" },
 		"another lane":       func(x *app.Watch) { x.Lane = "other" },

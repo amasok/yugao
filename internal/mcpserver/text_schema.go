@@ -43,6 +43,8 @@ var (
 		"true: only the threads waiting for you. false: only the others")
 	sOrigin = i18n.New("all (既定)・local (yugao の中のスレッド)・github (GitHub のレビューの写し。ユーザーが渡したものだけ)",
 		"all (default), local (threads in yugao) or github (copies of GitHub's reviews; only those the user handed over)")
+	sOnlyThread = i18n.New("このスレッド 1 件だけを読む (スレッドの id)。change は省ける。state を省けば解決済みでも返し、state・needs_agent・origin を渡せばそれにも合うときだけ返す (合わなければ空)",
+		"Read only this thread (its id). change may be left out. Without state it is returned even when resolved; state, needs_agent and origin, when given, must match too (else the list is empty)")
 
 	sRange = i18n.New("all (既定: merge-base から head まで)・since_review (ユーザーが前回見た head から)・sent (自分の PR で、前に GitHub に送ったときの head から)・thread (スレッドの修正コミットをまとめた差分。ほかの人の PR の GitHub のスレッドでは、立てたあとのそのファイルの差分)",
 		"all (default: from the merge-base to head), since_review (from the head the user last saw), sent (on the user's own pull request, from the head of the last sending to GitHub) or thread (the thread's fix commits as one diff; for a GitHub thread of another person's pull request, that file's diff since the thread was started)")
@@ -204,6 +206,7 @@ var schemaTexts = map[string]i18n.Text{
 	"state":                   sState,
 	"needs_agent":             sNeedsAgent,
 	"origin":                  sOrigin,
+	"only_thread":             sOnlyThread,
 	"range":                   sRange,
 	"range_thread":            sRangeThread,
 	"path_diff":               sPathDiff,

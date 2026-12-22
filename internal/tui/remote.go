@@ -39,6 +39,7 @@ const (
 	remoteOpened        = "opened"
 	remoteHeld          = "held"
 	remoteQueued        = "queued"
+	remoteBadRequest    = "bad request"
 	remoteBadTarget     = "bad target"
 	remoteOtherRepo     = "other repo"
 	remoteNotRegistered = "not registered"
@@ -274,8 +275,9 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 	var s StartAt
 	switch {
 	case msg.tab != "" && (msg.approvals || msg.approval):
-		// A tab goes with a target only (agent-watch design-status.md 12.2).
-		answer("", remoteBadTarget)
+		// A tab goes with a target only (agent-watch design-status.md 12.2); refused as the
+		// socket's server refuses it (tuiopen's placeOf).
+		answer("", remoteBadRequest)
 		return nil
 	case msg.tab != "" && msg.tab != remoteTabAgent:
 		answer("", remoteBadTab)
@@ -331,7 +333,34 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		return nil
 	}
 	answer(remoteOpened, "")
+	c.unlooked = true
 	return c.remoteGo(s, now)
+}
+
+// looked ends unlooked at the user's first key since the view went to a place given by
+// itself (#255): what the screen gone into has on show is marked read before the key is
+// handled (esc would leave it unread), and all that comes after as ever. A key that
+// may go to the place kept (ctrl+o, the answer of its y/N) starts no write: it would hold
+// the move, or meet the store closed. The screen, if it stays, marks it after.
+func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
+	k, key := msg.(tea.KeyPressMsg)
+	if !key || !c.unlooked {
+		return nil
+	}
+	c.unlooked = false
+	in := c.inner
+	if in == nil {
+		return nil
+	}
+	in.unlooked = false
+	if c.remoteAsk != nil || k.String() == "ctrl+o" && c.held(c.opt.Now()) != nil {
+		return nil
+	}
+	cmd := in.markShown()
+	if in == c.here {
+		return c.wrapHere(cmd)
+	}
+	return c.wrap(c.gen, cmd)
 }
 
 // remoteGo goes to s (design-tui.md 5 章): out of the repository's screen as esc goes, to

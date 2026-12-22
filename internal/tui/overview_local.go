@@ -35,6 +35,7 @@ var (
 	tOvWatchLane   = i18n.New("見張り中 %s ・ lane: %s ・ %s前", "%s is watching, lane: %s, %s ago")
 	tOvWatch       = i18n.New("見張り中 %s ・ %s前", "%s is watching, %s ago")
 	tOvReplying    = i18n.New("%s が返事を書いています ・ %s前", "%s is replying, %s ago")
+	tOvWatchIdle   = i18n.New("%s は待ちを終えました ・ %s前", "%s ended its wait %s ago")
 )
 
 // beforePR reports whether ov is one's own open change with no pull request yet.
@@ -254,7 +255,11 @@ func (m *Model) watchShort(w int) string {
 		short := tOvWatch.F(l, name, since)
 		switch {
 		case x.State == readmodel.WatchStateReplying && x.Ended != nil:
-			short = tOvReplying.F(l, name, watchFor(l, m.opt.Now().Sub(*x.Ended)))
+			ended := tOvReplying
+			if x.Idle {
+				ended = tOvWatchIdle
+			}
+			short = ended.F(l, name, watchFor(l, m.opt.Now().Sub(*x.Ended)))
 		case x.Lane != "":
 			lane := tOvWatchLane.F(l, name, cut(termsafe.Visible(x.Lane), maxLaneShown), since)
 			forms = append(forms, lane)

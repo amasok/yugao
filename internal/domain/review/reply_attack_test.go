@@ -112,6 +112,29 @@ func TestAttackReplyBodyEdges(t *testing.T) {
 	}
 }
 
+// A text of characters that are not seen alone is empty: the screens and the store drop them
+// (#260). One seen among them is enough.
+func TestAttackInvisibleBodyIsEmpty(t *testing.T) {
+	for name, s := range map[string]string{
+		"zero width space": "\u200b", "joiners": "\u200d\u200c", "word joiner": " \u2060\n", "bom": "\ufeff",
+		"direction": "\u202e\u202c", "isolates": "\u2066\u2069", "tags": "\U000e0041\U000e007f", "soft hyphen": "\u00ad",
+		"variation selectors": "\ufe0f\U000e0100", "hangul filler": "\u3164\u115f", "controls": "\x1b\x07\x00", "line separator": "\u2028\u2029",
+	} {
+		if err := ValidateReplyBody(s); err != ErrBodyEmpty {
+			t.Errorf("reply of %s: %v", name, err)
+		}
+		if err := ValidatePlanBody(s); err != ErrBodyEmpty && name != "controls" { // (a NUL is told first)
+			t.Errorf("plan of %s: %v", name, err)
+		}
+		if err := ValidateReplyBody(s + "あ"); err != nil {
+			t.Errorf("reply of %s and a letter: %v", name, err)
+		}
+	}
+	if err := ValidateReplyBody("👩\u200d💻\ufe0f"); err != nil {
+		t.Errorf("an emoji joined: %v", err)
+	}
+}
+
 // Holding and resolving: the choices of a thread that cannot take them.
 func TestAttackThreadChoices(t *testing.T) {
 	line := ghThread()

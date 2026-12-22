@@ -342,6 +342,9 @@ type CrossModel struct {
 	// way (enterMissing, migPeek), which a move waits for.
 	goneNow  bool
 	rowLooks int
+	// unlooked: the view went to a place given by itself, and no key was pressed since: the
+	// screen gone into marks nothing read (Model.unlooked, #255).
+	unlooked bool
 
 	// mu is held by Init, Update, View and Close: Close may be called on another goroutine
 	// than the program's, which may still be drawing the screen gone into (#97).
@@ -713,7 +716,8 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	}
 	c.remoteBefore(msg)
 	q0 := c.question()
-	cmd := c.update(msg)
+	seen := c.looked(msg)
+	cmd := tea.Batch(seen, c.update(msg))
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
 	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.moveDue(), c.cardDue())
@@ -1187,7 +1191,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 		opt.StartNotes, c.notesIn = c.opt.StartNotes, false
 	}
 	in := New(ictx, c.watchEditor(opt))
-	in.width, in.height = c.width, c.height
+	in.width, in.height, in.unlooked = c.width, c.height, c.unlooked
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
 	c.status, c.moved = "", nil
 	cmds := []tea.Cmd{in.Init()}

@@ -540,7 +540,11 @@ func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string)
 	if r := roleWord(l, th.Role); r != "" && th.Talk == nil { // (a local thread's frames say it)
 		parts = append(parts, r)
 	}
-	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, headState(l, th)), sep), w))}
+	title := " " + strings.Join(append(parts, headState(l, th)), sep)
+	if cellWidth(title) > w {
+		title = " " + strings.Join(append(parts, headStateShort(l, th)), sep)
+	}
+	head := []string{stHeader.Render(cut(title, w))}
 	var body []string
 	if isOutdated(th) && th.Anchor != nil {
 		body = m.originLines(th, w)

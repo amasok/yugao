@@ -609,7 +609,7 @@ func (f RequestFilter) narrows() bool { return f.Change != "" || f.Lane != "" }
 // in the repository (of the change and the lane f names), and returns those queued; timeout
 // when none came. A request released by an agent is returned only to a wait that narrows
 // (design-wait.md 4.1). It holds no transaction while it waits and stops when ctx is done.
-func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (readmodel.RequestWait, error) {
+func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, f RequestFilter, timeout time.Duration) (out readmodel.RequestWait, err error) {
 	if timeout < MinWait || timeout > MaxRequestWait {
 		return readmodel.RequestWait{}, inputErr("timeout", errRequestWaitRange)
 	}
@@ -634,7 +634,8 @@ func (q *Query) WaitRequests(ctx context.Context, viewer actor.Actor, f RequestF
 		}
 		return f.narrows() || !r.Released()
 	}
-	defer q.watchStart(ctx, viewer, WatchViaRequest, f.Lane, id, timeout)()
+	end := q.watchStart(ctx, viewer, WatchViaRequest, f.Lane, id, timeout)
+	defer func() { end(err != nil || out.Status != readmodel.RequestWaitQueued) }()
 	look := func() (readmodel.RequestWait, bool, error) {
 		res := readmodel.RequestWait{Status: readmodel.RequestWaitTimeout, Requests: []readmodel.Request{}}
 		err := q.store.View(ctx, func(tx ReadTx) error {

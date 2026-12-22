@@ -51,7 +51,7 @@ func TestWebIsRefusedAllButPreparing(t *testing.T) {
 		"DraftReplyAt":       func() error { _, _, err := rv.DraftReplyAt(ctx, by, DraftAtInput{}); return err },
 		"DraftReply":         func() error { _, err := rv.DraftReply(ctx, by, "t", "b"); return err },
 		"DeleteReply":        func() error { return rv.DeleteReply(ctx, by, "t", "b", 1) },
-		"PickReply":          func() error { _, err := rv.PickReply(ctx, by, "t", true); return err },
+		"PickSeen":           func() error { _, err := rv.PickSeen(ctx, by, "t", "b", 1, true); return err },
 		"SetResolveOnSend":   func() error { _, err := rv.SetResolveOnSend(ctx, by, "t", true); return err },
 		"SetHold":            func() error { _, err := rv.SetHold(ctx, by, "t", review.Hold("")); return err },
 		"FindLink":           func() error { _, err := sy.FindLink(ctx, by, "c"); return err },

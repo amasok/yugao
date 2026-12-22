@@ -84,7 +84,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 | コマンド | すること |
 |---|---|
-| `yugao thread list [<change>] [--state open\|addressed\|resolved\|all\|new,unreplied,waiting,fixed,resolved,others] [--needs-agent] [--origin all\|local\|github]` | スレッド (既定の `--state open` は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもので、`--needs-agent` でそれだけにする。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ)。各スレッドの `status` はユーザーから見た状態 (`new` 前に開いたあとに返事が来た・`unreplied` ユーザーの返事待ち・`waiting` 相手の返事待ち・`fixed` あとのコミットが行を変えた (`touched_oid`)・`resolved`・`others` ユーザーが関わっていない。渡されたコメントだけから決める)、`role` は始めた人 (`author`・`you`・`reviewer`・`bot`・`agent`)。`--state` に状態を `,` で並べると、どれかを持つスレッドだけを出す |
+| `yugao thread list [<change>] [--state open\|addressed\|resolved\|all\|new,unreplied,waiting,fixed,resolved,others] [--needs-agent] [--origin all\|local\|github] [--thread <thread>]` | スレッド (既定の `--state open` は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもので、`--needs-agent` でそれだけにする。`github` は GitHub のレビューの写し (ユーザーが渡したものだけ)。各スレッドの `status` はユーザーから見た状態 (`new` 前に開いたあとに返事が来た・`unreplied` ユーザーの返事待ち・`waiting` 相手の返事待ち・`fixed` あとのコミットが行を変えた (`touched_oid`)・`resolved`・`others` ユーザーが関わっていない。渡されたコメントだけから決める)、`role` は始めた人 (`author`・`you`・`reviewer`・`bot`・`agent`)。`--state` に状態を `,` で並べると、どれかを持つスレッドだけを出す。`--thread` (id か末尾の 6 字) は、その 1 件だけを同じ形で出す (MCP の `thread`)。`<change>` は省け、`--state` を省けば解決済みでも出す。ほかの絞りも渡すと、それにも合うときだけ出す。CLI の出力に大きさの上限はなく、対応案の本文は省かない |
 | `yugao thread comment [<change>] [--path P --line N [--start-line M] [--side LEFT\|RIGHT]] (--body B \| --body-file F)` | 行 (`--path` を付けたとき) か変更の全体にスレッドを作る (GitHub には送らない) |
 | `yugao thread reply <thread> (--body B \| --body-file F)` | yugao の中のスレッドに返信する (GitHub には送らない。GitHub のスレッドへの返信は `draft-reply`) |
 | `yugao thread addressed <thread> [--commit <oid>]... [--body B \| --body-file F]` | 対応済みにする (修正コミットか説明のどちらかが要る。trailer `Yugao-Thread:` を書いたコミットは `review request` のときに結び付くので、`--commit` は要らない) |
@@ -591,6 +591,7 @@ yugao tui open --list [--json]
 - 選ばれる TUI: `--lane` (ルートのフラグ。`YUGAO_LANE` は読まない) はそのレーンで起動した TUI だけ。`--to <pid>` は pid がそれか、親 (ペインのシェル) の pid がそれの TUI (レーンのある TUI も)。どちらも無ければ、レーンの無い TUI のうち、外から開くのを断っておらず、ほかのリポジトリの中で起動したものでないもの (`--approvals` はリポジトリを名指さないので、どこで起動したものでも) から: 1 つだけならそれ (`only`)、開く先のリポジトリの中で起動したものがあればその中で最後に操作したもの (`repo`)、ほかは最後に操作したもの (`recent`)。
 - `--approval` は、その変更の承認の確認画面を開きます。起動の `--approvals` (ダッシュボードのセクション 4) とは別のものです。
 - `--tab agent` は、その変更を概要の代わりに agent タブで開かせます (値は `agent` だけ。`--approval`・`--approvals`・`--approvals-lane`・`--list` とは一緒に使えず、終了コード 2)。`--tab` を知らない前の版の TUI は断り、`reason: refused`・`detail: old_tui` (終了コード 2) になります。
+- TUI がすぐに移ったときは、TUI でキーを 1 つ押すまで、会話の未読やスレッドの「新」などを既読にしません。`ctrl+o` などで自分で移ったときは、今までどおりすぐ既読になります。
 - `--approvals` は、開く先の代わりにダッシュボードのセクション 4 を開かせます (絞りはその TUI の今のまま)。`--approvals-lane <レーン>` は 4 の絞り込みを `lane:<レーン>` だけにして開かせます (単独でもよく、`--approvals` とみなす)。開く先の引数・`--approval` とは一緒に使えません (終了コード 2)。`--lane` (渡す TUI を選ぶ) とは別のものです。出力は `yugao tui (prj-security, pid 48213) の承認待ちを開きました` か `…に届けました。TUI で移るかを聞きます`。
 - `--list` は動いている TUI を、レーン・pid・範囲・起動したフォルダ・最後の操作の順に並べるだけで、何も渡しません。
 - 出力: `--json` なしは標準エラーに 1 行 (`yugao tui (prj-security, pid 48213) に開きました` など)。`--json` は標準出力に 1 行です。

@@ -500,9 +500,13 @@ func (r *Review) DeleteReply(ctx context.Context, by actor.Actor, threadRef, see
 	})
 }
 
-// PickReply puts the reply draft of the thread threadRef names in what to send, or takes it
-// out (the user's a, design.md 4.5). Nothing is sent until the user approves sending.
-func (r *Review) PickReply(ctx context.Context, by actor.Actor, threadRef string, on bool) (review.GHReply, error) {
+// PickSeen puts the reply draft of the thread threadRef names in what to send, or takes it
+// out (the user's a, design.md 4.5), only as the user saw it, of body seen and version
+// seenVersion: another draft in its place since (an agent's proposal after the user's was
+// deleted, say) is refused (review.ErrProposalMoved, as DeleteReply) and stays as it is, so
+// that what the user did not read is never put in (#260). Nothing is sent until the user
+// approves sending.
+func (r *Review) PickSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int, on bool) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpPickReply); err != nil {
 		return review.GHReply{}, err
 	}
@@ -515,6 +519,9 @@ func (r *Review) PickReply(ctx context.Context, by actor.Actor, threadRef string
 		cur, busy, err := liveReply(tx, th)
 		if err != nil {
 			return err
+		}
+		if cur.Version != seenVersion || cur.Body != seen {
+			return review.ErrProposalMoved
 		}
 		if err := cur.SetPickedDraft(th, c, on, busy, r.now()); err != nil {
 			return err

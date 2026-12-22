@@ -122,6 +122,7 @@ func (c *CrossModel) enterHere(req enterReq) tea.Cmd {
 		in.nav = navStack{}
 	}
 	in.width, in.height = c.width, c.height
+	in.unlooked, in.headLater = c.unlooked, "" // (what a former visit left is dropped)
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, func() {}, nil, false
 	c.status, c.hereNote, c.moved = "", "", nil
 	if c.notesIn {

@@ -542,7 +542,7 @@ func TestGitHubLangLengthLimitsInJapanese(t *testing.T) {
 			if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "done"); err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+			if err := pickNow(f.s, user, line.ID, true); err != nil {
 				t.Fatal(err)
 			}
 			pv := f.prepareRespond(t)

@@ -20,7 +20,7 @@ func TestPendingAttackForeignAuthorIgnored(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+	if err := pickNow(f.s, user, conv.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.pulls.SetPending(1, &fakegithub.Pending{ID: "PRR_stranger", Author: "stranger"})
@@ -97,7 +97,7 @@ func TestPendingAttackLostBodyAnswer(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+	if err := pickNow(f.s, user, conv.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.approvePending(t, false)
@@ -163,7 +163,7 @@ func TestPendingAttackSubmitBothThenNothing(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, conv.ID, "全体へのお返事"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, conv.ID, true); err != nil {
+	if err := pickNow(f.s, user, conv.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	f.approvePending(t, false)

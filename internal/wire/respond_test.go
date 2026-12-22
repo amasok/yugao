@@ -43,7 +43,7 @@ func buildFixed(t *testing.T) (*pubFixture, fixedExtra) {
 	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", f.change, "直しました"); err != nil {
 		t.Fatalf("request: %v", err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+	if err := pickNow(f.s, user, line.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	if _, err := f.s.Review.SetResolveOnSend(ctx, user, line.ID, true); err != nil {

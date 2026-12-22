@@ -162,6 +162,11 @@ type Model struct {
 	// seenHead is the head the user had seen the open change's review screen on before it
 	// was opened this time (Seen.MarkHeadSeen; "" none, or the change is another).
 	seenHead struct{ change, oid string }
+	// unlooked: opened from outside with no key of the user's since (CrossModel.looked):
+	// nothing is marked read or seen meanwhile. headLater is the change whose head is to be
+	// marked seen then ("" none).
+	unlooked  bool
+	headLater string
 	// spec is the open change's openspec changes and the file opened (openspec.go).
 	spec     specState
 	lastTurn map[string]string // change id → turn, to tell when the agent asks for a review
@@ -454,9 +459,15 @@ func (m *Model) open(id string) tea.Cmd {
 }
 
 // markHeadSeen records the head the user opened change id's review screen on, keeping the
-// one seen before for the tabs' heading (design-review.md 3.3).
+// one seen before for the tabs' heading (design-review.md 3.3). Opened from outside, it
+// waits for the user's first key (markShown).
 func (m *Model) markHeadSeen(id string) tea.Cmd {
+	m.headLater = ""
 	if m.opt.Seen == nil {
+		return nil
+	}
+	if m.unlooked {
+		m.headLater = id
 		return nil
 	}
 	sn := m.opt.Seen
@@ -515,12 +526,7 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if cc := m.diffCodeCmd(); cc != nil {
 		cmd = tea.Batch(cmd, cc)
 	}
-	// The conversation on show on the agent tab, read (gotConv) or come to (a tab, a
-	// screen closed), is marked read (conv_read.go, agent-watch design-status.md 11.2).
-	if rc := m.readConv(); rc != nil {
-		cmd = tea.Batch(cmd, rc)
-	}
-	if sc := m.seeCard(); sc != nil {
+	if sc := m.markShown(); sc != nil {
 		cmd = tea.Batch(cmd, sc)
 	}
 	return m, cmd

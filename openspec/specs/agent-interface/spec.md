@@ -846,7 +846,7 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 - **THEN** 2 つの出力は同じ JSON の形と値になる
 
 ### Requirement: 対応案を置く
-`draft_reply` (CLI の `yugao thread draft-reply <thread> --plan-file P`) は `plan` (1 バイト〜16 KiB) を受け、スレッドの対応案 (直し方の方針、GitHub に送らない) を置くか、受け入れ待ちの自分の対応案を書き直す (MUST)。`body` と `plan` のどちらかが要り、両方なら 1 つのトランザクションで置く。返信の下書きを置けないスレッドでも対応案は置ける。人が受け入れた対応案は書き換えられない。`list_drafts`・`list_threads` は対応案を種類 `plan` で、版の番号と一緒に返す。
+`draft_reply` (CLI の `yugao thread draft-reply <thread> --plan-file P`) は `plan` (1 バイト〜16 KiB) を受け、スレッドの対応案 (直し方の方針、GitHub に送らない) を置くか、受け入れ待ちの自分の対応案を書き直す (MUST)。`body` と `plan` のどちらかが要り、両方なら 1 つのトランザクションで置く。見えない文字 (空白・制御文字・幅 0 や向きを変える文字など) だけの返信案と対応案は、空として断る。返信の下書きを置けないスレッドでも対応案は置ける。人が受け入れた対応案は書き換えられない。`list_drafts`・`list_threads` は対応案を種類 `plan` で、版の番号と一緒に返す。
 根拠: review-layout の design-thread.md 4 章 (#248)
 
 #### Scenario: 返信案と対応案を一度に
@@ -868,6 +868,30 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 #### Scenario: 会話だけのローカルのスレッド
 - **WHEN** 人が PR を出す前の自分の変更で行に `c` で書き、agent が `list_threads` を呼ぶ
 - **THEN** そのスレッドがコメント 0・`messages: 1` で出て、`list_messages` の `thread` でその発言を読める
+
+### Requirement: スレッドを 1 件だけ読む
+`list_threads` は `thread` (CLI の `yugao thread list` は `--thread`) を受け、そのスレッドだけを一覧と同じ形 (1 件の `threads`) で返す (MUST)。`change` を省けばそのスレッドの変更を読み、`state` を省けば状態によらず返す。`state`・`needs_agent`・`origin` を一緒に渡したときは、それにも合うときだけ返し、合わなければ空の一覧を返す。エージェントに届かないスレッドと、渡した `change` のものでないスレッドは、無いスレッドと同じ「スレッドが見つかりません」で断り、あることを知らせない。
+根拠: #259
+
+#### Scenario: 解決済みのスレッドを id だけで読む
+- **WHEN** 解決済みのスレッドの id を `thread` に渡し、ほかの引数を省いて `list_threads` を呼ぶ
+- **THEN** `threads` はそのスレッドの 1 件
+
+#### Scenario: 渡していないスレッド
+- **WHEN** ユーザーの下書きだけのスレッドの id を `thread` に渡して `list_threads` を呼ぶ
+- **THEN** 無い id を渡したときと同じエラーで断る
+
+### Requirement: 大きすぎるスレッドの一覧は対応案の本文を省く
+`list_threads` は、`thread` の無い一覧が 512 KiB を超えるとき、対応案の本文を大きいものから順に、収まるまで丸ごと省き、省いた `plan` に `body_omitted: true` を付けて `body` を空にする (MUST)。本文を途中で切って返さない。対応案を省いても収まらないときは、`state`・`needs_agent` で絞るか `thread` で 1 件ずつ読む案内を付けたエラーで断る。`thread` で読む 1 件は対応案を省かず、それだけで超えればエラーで断る。CLI は大きさの上限が無く、省かない。
+根拠: #259
+
+#### Scenario: 大きな対応案の付いたスレッドが多い
+- **WHEN** 16 KiB の対応案の付いたスレッドが 40 件ある変更で `list_threads` を呼ぶ
+- **THEN** 40 件すべてが 512 KiB 以下で返り、一部の `plan` は `body_omitted: true` で `body` が空、ほかの `plan` の `body` は全文
+
+#### Scenario: 省いた対応案を読む
+- **WHEN** `body_omitted: true` だったスレッドの id を `thread` に渡して `list_threads` を呼ぶ
+- **THEN** `plan.body` は全文で、`body_omitted` は無い
 
 ### Requirement: コミットの時刻とファイルを変えたコミットを読む
 `get_review` と `yugao review show --json` のコミットには、コミットした時刻 `at` を付け、`get_diff` と `yugao diff --json` の範囲が `since_review` か `thread` (修正コミット。ほかの人の PR のスレッドのあとの差分は除く) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid` と `subject`) を付ける (MUST)。読めないときは欄を省く。`commit` の大きさも `get_diff` の 1 回の出力の上限に数える。
