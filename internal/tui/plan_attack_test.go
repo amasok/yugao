@@ -67,7 +67,7 @@ func TestAttackPlanAcceptedReplyWaitingPlan(t *testing.T) {
 	}
 }
 
-// planPick is convWrites with PickReply recorded by pickRec.
+// planPick is convWrites with PickSeen recorded by pickRec.
 type planPick struct {
 	*convWrites
 	pick *pickRec

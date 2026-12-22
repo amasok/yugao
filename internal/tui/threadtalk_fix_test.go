@@ -10,14 +10,15 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// pickRec is talkRec with PickReply recorded.
+// pickRec is talkRec with PickSeen recorded.
 type pickRec struct {
 	*talkRec
 	picks []bool
+	seen  []string // the text and version given with each
 }
 
-func (r *pickRec) PickReply(_ context.Context, _ actor.Actor, _ string, on bool) (review.GHReply, error) {
-	r.picks = append(r.picks, on)
+func (r *pickRec) PickSeen(_ context.Context, _ actor.Actor, _, seen string, v int, on bool) (review.GHReply, error) {
+	r.picks, r.seen = append(r.picks, on), append(r.seen, seen+" v"+itoa(v))
 	return review.GHReply{}, nil
 }
 
@@ -28,7 +29,7 @@ func TestThreadKeysOnAcceptedProposal(t *testing.T) {
 	accepted := func() readmodel.Thread {
 		th := hintGHThread("th_gh00000009", false, false)
 		th.ReplyDraft = &readmodel.ReplyDraft{ID: "rd_1", Body: "受けた案", WrittenBy: "agent:mcp:x", AuthorKind: "agent",
-			State: "draft", Proposal: "accepted", Picked: true}
+			State: "draft", Proposal: "accepted", Picked: true, Version: 2}
 		return th
 	}
 	m, tr := talkModel(accepted())
@@ -38,8 +39,8 @@ func TestThreadKeysOnAcceptedProposal(t *testing.T) {
 	for _, msg := range msgsOf(keyCmd(m, "a")) {
 		m.update(msg)
 	}
-	if len(rec.picks) != 1 || rec.picks[0] {
-		t.Fatalf("a: picks = %v, status %q", rec.picks, m.status)
+	if len(rec.picks) != 1 || rec.picks[0] || rec.seen[0] != "受けた案 v2" {
+		t.Fatalf("a: picks = %v of %q, status %q", rec.picks, rec.seen, m.status)
 	}
 	if m.status == tConvAlready.In(i18n.Ja) {
 		t.Fatalf("a: status %q", m.status)

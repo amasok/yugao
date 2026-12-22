@@ -97,7 +97,7 @@ func TestLinkWebAcceptance(t *testing.T) {
 	if _, _, err := f.s.Review.RequestReview(ctx, mcp, "", string(id), "直しました"); err != nil {
 		t.Fatalf("request review: %v", err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, th.ID, true); err != nil {
+	if err := pickNow(f.s, user, th.ID, true); err != nil {
 		t.Fatalf("pick: %v", err)
 	}
 	got := screensOf(t, f, readmodel.ScreenRespond)

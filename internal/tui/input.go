@@ -232,6 +232,21 @@ func (m *Model) saysNow(kind inputKind) bool {
 	return false
 }
 
+// saveAccepts reports whether saving in accepts an agent's proposal as edited: e on one, and
+// the reply to send (r) written over one waiting.
+func (m *Model) saveAccepts(in *inputState) bool {
+	switch in.kind {
+	case inAcceptEdit:
+		return true
+	case inGHReply:
+		if th := m.findThread(in.thread); th != nil {
+			_, ok := waitingReply(*th)
+			return ok
+		}
+	}
+	return false
+}
+
 // inputKeys is the input's line of keys, with the keys that work ([keys], input_keys.go).
 func (m *Model) inputKeys() string {
 	return m.inputKeysLine(m.input != nil && m.input.preview)

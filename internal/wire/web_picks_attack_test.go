@@ -160,7 +160,7 @@ func TestWebPicksHiddenThread(t *testing.T) {
 	if _, err := f.s.Review.DraftReply(ctx, user, line.ID, "hidden draft"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.s.Review.PickReply(ctx, user, line.ID, true); err != nil {
+	if err := pickNow(f.s, user, line.ID, true); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := f.s.Review.SetResolveOnSend(ctx, user, line.ID, true); err != nil {

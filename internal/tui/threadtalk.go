@@ -322,16 +322,7 @@ func (m *Model) threadKey(th readmodel.Thread, s string) (tea.Cmd, bool) {
 				m.setErr(review.ErrCannotReply)
 				return nil, true
 			}
-			r := th.Draft()
-			on, id := !r.Picked, th.ID
-			status := tRespPutIn.In(l)
-			if !on {
-				status = tRespTakenOut.In(l)
-			}
-			return m.write(status, func(ctx context.Context) error {
-				_, err := m.opt.Review.PickReply(ctx, me, id, on)
-				return err
-			}, nil), true
+			return m.pickDraft(th.ID, *th.Draft()), true
 		case s == "e":
 			// No proposal: the user's own draft (the thread screen's e).
 			if d := myDraft(th); d != nil {
@@ -348,6 +339,19 @@ func (m *Model) threadKey(th readmodel.Thread, s string) (tea.Cmd, bool) {
 		return nil, true
 	}
 	return nil, false
+}
+
+// pickDraft puts thread id's reply draft r in what to send, or takes it out, as it is on
+// the screen: another in its place since is refused.
+func (m *Model) pickDraft(id string, r readmodel.ReplyDraft) tea.Cmd {
+	on, status := !r.Picked, tRespPutIn.In(m.lang)
+	if !on {
+		status = tRespTakenOut.In(m.lang)
+	}
+	return m.write(status, func(ctx context.Context) error {
+		_, err := m.opt.Review.PickSeen(ctx, me, id, r.Body.String(), r.Version, on)
+		return err
+	}, nil)
 }
 
 // underThread draws the input cmd opened (if it did) under thread id's frames in the diff
