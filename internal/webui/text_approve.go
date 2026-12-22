@@ -120,6 +120,8 @@ var (
 	tLogRevoke       = i18n.NewN("yugao web: 済んだ承認 %d 件の取り消しを記録できませんでした。次に送るときに記録し直します",
 		"yugao web: could not record the revocation of %d approval done; it is recorded again at the next send",
 		"yugao web: could not record the revocation of %d approvals done; they are recorded again at the next send")
+	tLogRevokesFull = i18n.New("yugao web: 取り消しの一覧 (revoked-approvals) が上限に近づいています。docs/troubleshooting.md を見てください",
+		"yugao web: the list of revocations (revoked-approvals) nears its limit; see docs/en/troubleshooting.md")
 	tLogPick         = i18n.New("yugao web: 選びを当てられません (%s %s): %v", "yugao web: cannot put the pick on (%s %s): %v")
 	tLogOpen         = i18n.New("yugao web: 開けません: %v", "yugao web: cannot open: %v")
 	tLogSectionMoved = i18n.New("yugao web: %s の store の版が変わりました。この段を閉じます", "yugao web: the store of %s changed its version; its section is closed")

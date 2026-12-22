@@ -84,6 +84,7 @@ func (p *sender) drain(ctx context.Context) (readmodel.SendResult, error) {
 	if err := p.healRevokes(ctx, &res); err != nil {
 		return res, err
 	}
+	res.RevokesNearFull = p.signer.RevokedNearFull()
 	skip := map[string]bool{} // approvals that stopped in this send
 	for range maxSendSteps {
 		var next *outbox.Op
@@ -829,6 +830,11 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 		return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 			Message: changedAfter(joined(outbox.Changes(approved, cur)))}, res)
 	}
+	// The account first: the base is read as gh's account now, and what another account
+	// cannot see would be told as a base not on GitHub (#239).
+	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
+		return done, msg, err
+	}
 	// The push sends what the base has that GitHub has not, too: the base approved must
 	// be GitHub's, or one GitHub's has (ADR 0100).
 	if o.Kind == outbox.KindPush {
@@ -840,9 +846,6 @@ func (p *sender) sendPublish(ctx context.Context, j sendJob) (bool, string, erro
 			return p.finish(ctx, o, outbox.Report{Outcome: outbox.Moved,
 				Message: termsafe.String(i18n.Message(i18n.Default(), refuse))}, res)
 		}
-	}
-	if stop, done, msg, err := p.checkViewer(ctx, o, res); stop {
-		return done, msg, err
 	}
 	return p.sendNow(ctx, j, o)
 }

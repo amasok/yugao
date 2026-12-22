@@ -12,7 +12,9 @@ import (
 
 // recheckAfter is how long a kept client is used before gh's token is read again (a read
 // runs `gh auth token`): long enough that a sync's queries do not each run gh, short enough
-// that `gh auth switch` is seen without starting yugao again (#229).
+// that `gh auth switch` is seen without starting yugao again (#229). So a look (ghAs) may
+// read with the token of before a `gh auth logout` for as long: only reads, and only as the
+// account that approved, so it is left so (#239); a write reads the token again (fresh).
 const recheckAfter = 10 * time.Second
 
 // account is the GitHub client of the token gh gives now, kept with the account (viewer) of

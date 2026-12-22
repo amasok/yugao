@@ -271,9 +271,11 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	if m.card != nil && m.isErr && m.status != "" {
 		m.card.also = append(m.card.also, m.status)
 	}
-	m.sayRevokeFailed(msg.res.RevokeFailed)
-	if n := msg.res.RevokeFailed; m.card != nil && n > 0 {
-		m.card.also = append(m.card.also, tPubRevokeFailed.N(m.lang, n, n))
+	if n := msg.res.RevokeFailed; n > 0 {
+		m.sayOfRevokes(tPubRevokeFailed.N(m.lang, n, n))
+	}
+	if msg.res.RevokesNearFull {
+		m.sayOfRevokes(tPubRevokesNearFull.In(m.lang))
 	}
 	if m.status == "" {
 		m.status, m.isErr = prev, prevErr
@@ -291,14 +293,14 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	return tea.Batch(cmds...)
 }
 
-// sayRevokeFailed adds to the send's line the approvals done whose revocation could not be
-// recorded (SendResult.RevokeFailed, #237): they are recorded again at the next send. With
-// nothing else said, it is the line, as an error.
-func (m *Model) sayRevokeFailed(n int) {
-	if n <= 0 {
-		return
+// sayOfRevokes adds to the send's line (and the merge's card) a note of the list of the
+// revoked: the approvals done not recorded in it (SendResult.RevokeFailed, #237), or the
+// list near its limit (RevokesNearFull, #239). With nothing else said, it is the line, as
+// an error.
+func (m *Model) sayOfRevokes(note string) {
+	if m.card != nil {
+		m.card.also = append(m.card.also, note)
 	}
-	note := tPubRevokeFailed.N(m.lang, n, n)
 	if m.status == "" {
 		m.status, m.isErr = note, true
 		return

@@ -81,6 +81,9 @@ type Signer interface {
 	// RevokedIDs are every id revoked, read at once (a send looks at every approval done
 	// for one not revoked, #231).
 	RevokedIDs() (map[string]bool, error)
+	// RevokedNearFull is whether the list of the revoked nears the size past which
+	// nothing more is written to it (#239).
+	RevokedNearFull() bool
 }
 
 // ErrRevoked is why an operation of an approval that was discarded or done is held when

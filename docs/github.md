@@ -12,7 +12,7 @@ GitHub から読むこと (**取り込み**) は、TUI と、エージェント�
 
 - `gh auth token` のトークンを借ります。yugao は自分ではトークンを保存しません。ログインしていなければ「GitHub にログインしていません。`gh auth login` を実行してください」と出します。
 - トークンは `https://api.github.com/graphql` にだけ送ります。リダイレクトには従いません。GitHub に断られた (401) トークンは、次に gh から借り直します。
-- push は git に任せます。git の認証 (credential helper・SSH の鍵) をそのまま使い、yugao はトークンを git に渡しません。
+- push は git に任せます。git の認証 (credential helper・SSH の鍵) をそのまま使い、yugao はトークンを git に渡しません。そのため、push したアカウントは gh のログインではなく git の認証で決まります。アカウントを使い分けているときは、両方を同じアカウントにそろえてください (承認のときと送る前に yugao が確かめるのは、gh のアカウントだけです)。
 - トークンを借りるのは、ホストの TUI と、`sync_reviews` で取り込むホストの MCP サーバー (`yugao mcp`) です。MCP サーバーが使うのは読む問い合わせだけで、トークンを道具の出力やエラーに出しません。CLI はトークンを借りません。sbx の sandbox の中にトークンは入りません。
 - 使う権限: PR とレビューを読む、返信・PR へのコメント・スレッドの解決・レビューの再依頼・merge・ブランチの削除をする、の権限が要ります。`gh auth login` の既定のトークン (`repo` の scope) で足ります。merge は、GitHub の保護のルールとリポジトリの権限で断られることがあります (下の「merge」)。
 

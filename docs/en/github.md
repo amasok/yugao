@@ -12,7 +12,7 @@ What to look at when something is held or failed is also in [Troubleshooting](tr
 
 - yugao borrows the token from `gh auth token`. It never stores a token itself. If you are not logged in, it says "not logged in to GitHub; run `gh auth login`".
 - The token is sent only to `https://api.github.com/graphql`. Redirects are not followed. A token GitHub rejected (401) is borrowed again from gh the next time.
-- Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git.
+- Pushing is left to git. git's authentication (credential helper, SSH keys) is used as it is; yugao does not hand the token to git. So which account pushes is decided by git's authentication, not by the gh login. If you use more than one account, keep both on the same one (what yugao checks at the approval and before sending is only the gh account).
 - The token is borrowed by the host's TUI and by the host's MCP server (`yugao mcp`) when pulling in with `sync_reviews`. The MCP server uses it only for read queries, and never shows the token in tool output or errors. The CLI does not borrow the token. The token never enters an sbx sandbox.
 - Permissions needed: reading PRs and reviews, and replying, commenting on PRs, resolving threads, re-requesting reviews, merging and deleting a branch. The default token from `gh auth login` (the `repo` scope) is enough. A merge may be refused by GitHub's protection rules or your repository permissions ("merge" below).
 

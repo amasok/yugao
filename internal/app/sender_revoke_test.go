@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/store"
 )
 
@@ -106,6 +107,117 @@ func TestSendCountsRevocationsNotKnown(t *testing.T) {
 	f.signer.failRevokes(nil)
 	r := f.sendWith(t, revokedIDsErr{f.signer})
 	if r.RevokeFailed != 1 {
+		t.Errorf("send = %+v", r)
+	}
+}
+
+// breakRow puts a done row that cannot be read (its seq is not a number) in the store,
+// under an approval and a change of its own: what OpStatesOfDone reads fails.
+func (f *pubFix) breakRow(t *testing.T) {
+	t.Helper()
+	f.git.setBranch("feat/broken", f.git.commit("main", "broken's base"))
+	f.git.commit("feat/broken", "broken")
+	c, err := f.review.StartReview(context.Background(), pubAgent, StartInput{Head: "feat/broken", Title: "broken", Body: "b"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.execConn(t, `CREATE TEMP TABLE x AS SELECT * FROM outbox WHERE seq = 1 LIMIT 1`,
+		`UPDATE x SET id = 'op_broken', approval_id = 'apv_broken', state = 'done', change_id = '`+string(c.ID)+`'`,
+		`INSERT INTO outbox SELECT * FROM x`,
+		`UPDATE outbox SET seq = 'broken' WHERE id = 'op_broken'`)
+	if err := (testStore{f.st}).View(context.Background(), func(tx ReadTx) error {
+		_, err := tx.OpStatesOfDone()
+		return err
+	}); err == nil {
+		t.Fatal("the row broken is read")
+	}
+}
+
+// A row that cannot be read does not stop the sends (#239): it is counted, and the approval
+// that is good is sent.
+func TestSendGoesOnPastABrokenRow(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	f.approve(t)
+	f.breakRow(t)
+	r := f.send(t)
+	if r.Sent != 2 || r.PRNumber == 0 || r.RevokeFailed != 1 {
+		t.Errorf("send = %+v", r)
+	}
+}
+
+// With a row that cannot be read, nothing more is sent than without it (#239): not an
+// approval revoked and written back, not one whose signature is not the host's, not one
+// when the list of the revoked cannot be read.
+func TestSendPastABrokenRowIsStillVerified(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct {
+		spoil  func(t *testing.T, f *pubFix)
+		signer func(f *pubFix) Signer
+		want   string
+	}{
+		"revoked": {spoil: func(t *testing.T, f *pubFix) {
+			if err := f.signer.Revoke(f.pending(t)[0].ApprovalID); err != nil {
+				t.Fatal(err)
+			}
+		}, want: outbox.ErrRevoked.Error()},
+		"signature": {spoil: func(t *testing.T, f *pubFix) {
+			f.exec(t, `UPDATE outbox SET signature = 'bad' WHERE kind = 'push_branch' AND state = 'pending'`)
+		}, want: outbox.ErrBadSignature.Error()},
+		"list unread": {signer: func(f *pubFix) Signer { return revokedErr{f.signer} }, want: errRevokeDisk.Error()},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newPubFix(t)
+			f.approve(t)
+			f.breakRow(t)
+			if tc.spoil != nil {
+				tc.spoil(t, f)
+			}
+			var sg Signer = f.signer
+			if tc.signer != nil {
+				sg = tc.signer(f)
+			}
+			for i := range 2 {
+				r := f.sendWith(t, sg)
+				if r.Sent != 0 || r.RevokeFailed != 1 || (i == 0 && r.Stopped != tc.want) {
+					t.Errorf("send %d = %+v, want stopped with %q", i, r, tc.want)
+				}
+			}
+			if f.remote.writes() != 0 {
+				t.Error("something was sent")
+			}
+		})
+	}
+}
+
+// revokedErr is a Signer that cannot tell whether an approval was revoked.
+type revokedErr struct{ *fakeSigner }
+
+func (revokedErr) Revoked(string) (bool, error) { return false, errRevokeDisk }
+
+// The end of ctx while the revocations are read is returned, not counted (#239).
+func TestHealRevokesReturnsTheEndOfCtx(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	ctx, cancel := context.WithCancel(context.Background())
+	cancel()
+	var res readmodel.SendResult
+	if err := f.publish.sender().healRevokes(ctx, &res); !errors.Is(err, context.Canceled) || res.RevokeFailed != 0 {
+		t.Errorf("healRevokes = %v, %+v", err, res)
+	}
+}
+
+// The send tells that the list of the revoked nears its limit, with nothing to send too
+// (#239).
+func TestSendTellsRevokesNearFull(t *testing.T) {
+	t.Parallel()
+	f := newPubFix(t)
+	if r := f.send(t); r.RevokesNearFull {
+		t.Errorf("send = %+v", r)
+	}
+	f.signer.nearFull = true
+	if r := f.send(t); !r.RevokesNearFull {
 		t.Errorf("send = %+v", r)
 	}
 }

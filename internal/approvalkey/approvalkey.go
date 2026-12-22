@@ -14,7 +14,9 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync/atomic"
 
+	"github.com/amasok/yugao/internal/filelock"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/safefile"
 )
@@ -34,6 +36,8 @@ type Key struct {
 	// write writes a new key to its temporary file (nil: writeKey). A test looks at the
 	// key's place while it is being written.
 	write func(f *os.File, key []byte) error
+	// noLock: the last Revoke did not have the list's lock.
+	noLock atomic.Bool
 }
 
 // Inside is the repository a file must not be in: a sandboxed agent can write it.
@@ -203,6 +207,18 @@ const RevokedFile = "revoked-approvals"
 // maxRevoked bounds the list read (an id and a newline each: some 100,000 approvals).
 const maxRevoked = 4 << 20
 
+// nearRevoked is the size from which the user is told that the list nears maxRevoked
+// (#239): some 10,000 approvals before it.
+const nearRevoked = maxRevoked / 10 * 9
+
+// RevokedNearFull reports whether the list of the revoked nears the size past which Revoke
+// writes no more. A list that cannot be looked at is not near it: Revoked and Revoke tell
+// what is wrong with it.
+func (k *Key) RevokedNearFull() bool {
+	fi, err := os.Lstat(filepath.Join(filepath.Dir(k.path), RevokedFile))
+	return err == nil && fi.Mode().IsRegular() && fi.Size() >= nearRevoked
+}
+
 // Revoke adds approval id to the list of those not to send again.
 func (k *Key) Revoke(id string) (err error) {
 	defer func() { err = hidePath(err) }()
@@ -216,6 +232,20 @@ func (k *Key) Revoke(id string) (err error) {
 		return err // the folder is checked and made with the key
 	}
 	path := filepath.Join(filepath.Dir(k.path), RevokedFile)
+	// The size is checked and the id written under a lock, so that processes revoking at
+	// once do not go past maxRevoked together (#239). A lock not had (a file system without
+	// flock) does not stop the revocation: one not written is worse than a list a few ids
+	// too long. After one not had, the next are tried without waiting until one is: a send
+	// that revokes many waits lockWait once.
+	wait := lockWait
+	if k.noLock.Load() {
+		wait = 0
+	}
+	unlock, lerr := filelock.Lock(path+".lock", wait, "busy")
+	k.noLock.Store(lerr != nil)
+	if lerr == nil {
+		defer unlock()
+	}
 	if fi, err := os.Lstat(path); err == nil {
 		if err := checkFile(path, fi, k.uid); err != nil {
 			return err
