@@ -92,8 +92,8 @@ others are counted. Accepting and throwing away are the user's.
 --json prints the same shape as the MCP tool list_drafts.`)
 
 	hAgentWaitShort = i18n.New("ユーザーがエージェントに頼みごとをするまで待つ (時間切れは終了コード 3)", "Wait until the user asks the agents something (exit code 3 when the time is up)")
-	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、指摘の修正、ほかの人の PR の
-レビュー、一言の頼み ask。ask は PR の前の変更にも来ます) をするか、--timeout の秒数
+	hAgentWaitLong  = i18n.New(`ユーザーが TUI でエージェントに頼みごと (スレッドへの返信、指摘の修正、レビュー、
+一言の頼み ask。返信のほかは PR の前の変更にも来ます) をするか、--timeout の秒数
 (1〜600) が過ぎるまで待ちます。頼みごとがもう待っていれば、すぐに返ります。
 
 <change> (id・ブランチ・pr:<番号>) を渡すと、その変更の頼みごとだけを待ちます。--lane は、
@@ -105,8 +105,8 @@ others are counted. Accepting and throwing away are the user's.
 wait_for_request と同じ形を出します: {"status": "queued" | "timeout", "requests": [...]}。
 yugao agent take <id> で 1 つ受け取ります。`,
 		`Wait until the user asks the agents something in the TUI (answers to threads, a fix of
-feedback, a review of another person's pull request, or a request in one line, ask, which
-may come for a change before its pull request too), or --timeout seconds pass (1 to 600).
+feedback, a review, or a request in one line, ask; all but the answers may come for a change
+before its pull request too), or --timeout seconds pass (1 to 600).
 It returns at once when a request is already waiting.
 
 Given <change> (its id, its branch or pr:<number>), it waits only for that change's requests.
@@ -140,12 +140,25 @@ for 30 minutes is marked stale.
 draft-reply --request <id> で答え、yugao agent finish で終えます。一言の頼み (kind: ask)
 はスレッドを名指さず、PR の前の変更なら pr を出しません。一言のとおりに今の道具で応えます。
 
+修正 (kind: fix) は、worktree があればそこで直してコミットし、そのコミットを finish の
+--commit に渡します。worktree の無い修正 (PR の前の変更) は、branch の上で直接コミットし、
+コミットごとに Yugao-Thread: <スレッドの id> の行を書いて、--commit なしで終えます。
+messages のあるスレッドは、直す前に yugao agent messages --thread <id> で指摘を読みます。
+PR の前のレビュー (kind: review) は、気づいたことを yugao thread comment で書きます。
+
 --json は MCP の道具 take_request と同じ形を出します。`,
 		`Take a request the user queued. When another agent took it first, it is refused. It
 prints the request and the threads it names, with only the comments handed over.
 Answer with yugao thread draft-reply --request <id>, and end it with yugao agent finish.
 A request in one line (kind: ask) names no threads, and has no pr before a pull request:
 do what its note says with the commands there are.
+
+A fix (kind: fix) with a worktree is made and committed there, and its commit passed to
+finish's --commit. One with no worktree (a change before its pull request) is committed
+directly on branch, with a Yugao-Thread: <thread id> line in each commit, and ended without
+--commit. For a thread with messages, read what was pointed out with
+yugao agent messages --thread <id> before fixing. In a review (kind: review) before the
+pull request, write what you find with yugao thread comment.
 
 --json prints the same shape as the MCP tool take_request.`)
 
@@ -171,5 +184,5 @@ done or failed).
 --json prints the same shape as the MCP tool finish_request.`)
 	hfFinishResult = i18n.New("done・failed・withdraw・release のどれか", "done, failed, withdraw or release")
 	hfFinishNote   = i18n.New("ユーザーへのひとこと (4 KiB まで)", "a word to the user (up to 4 KiB)")
-	hfFinishCommit = i18n.New("頼みごとのブランチの、直したコミット (直しの頼みごとだけ)", "the fix's commit on the request's branch (fix requests only)")
+	hfFinishCommit = i18n.New("頼みごとのブランチの、直したコミット (worktree のある直しの頼みごとだけ)", "the fix's commit on the request's branch (fix requests with a worktree only)")
 )

@@ -103,6 +103,27 @@ func TestThreadTalks(t *testing.T) {
 	if _, ok := got[thOther]; ok {
 		t.Errorf("chg2's thread read as chg1's: %+v", got[thOther])
 	}
+	// The fixes an agent ended are its last move; the user's cancel, and a reply, are none.
+	if !a.FinishedAt.IsZero() || !b.FinishedAt.IsZero() {
+		t.Errorf("ended: thA %v, thB %v", a.FinishedAt, b.FinishedAt)
+	}
+	ended := func(n int, state string) {
+		t.Helper()
+		if _, err := s.db.Exec(`INSERT INTO agent_requests (id, change_id, kind, threads, head_oid, state, created_by, created_at, updated_at)
+  VALUES (?,?,'fix',?,?,?,'user:tui',?,?)`, "req_01J0000000000000000000001"+string(rune('A'+n)), chg1, `["`+thA+`"]`, oid("a"), state, fmtTime(t0), fmtTime(at(n))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for n, state := range []string{"canceled", "done", "failed", "withdrawn", "canceled"} {
+		ended(n, state)
+		want := at(min(n, 3))
+		if n == 0 {
+			want = time.Time{}
+		}
+		if got := talks(chg1)[thA]; !got.FinishedAt.Equal(want) || got.Requested {
+			t.Errorf("after %s: %+v, want finished at %v", state, got, want)
+		}
+	}
 	other := talks(chg2)[thOther]
 	if other.UserSays != 0 || other.AgentSays != 1 || other.Requested {
 		t.Errorf("chg2's thread = %+v", other)

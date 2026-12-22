@@ -731,6 +731,10 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		}
 		out = readmodel.FromThread(th, cms, viewer, side)
 		out.Reached = draftReachable(th, c, cms, side.Talk, anyAgent)
+		if viewer.IsUser() || draftReachable(th, c, cms, side.Talk, viewer) {
+			// (as changeView.thread: how many says there are to read with list_messages)
+			out.Messages = side.Talk.Says()
+		}
 		links, err = tx.FixLinks(th.ID)
 		return err
 	})

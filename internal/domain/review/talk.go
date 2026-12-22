@@ -39,6 +39,10 @@ type ThreadTalk struct {
 	Requested bool
 	// FixedAt is when the latest fix commit was linked to the thread (zero: none).
 	FixedAt time.Time
+	// FinishedAt is when an agent last ended a fix that names the thread (done, failed or
+	// withdrawn, not canceled by the user; zero: none): an agent's move on a local thread, so
+	// that one nothing was fixed on does not read as awaited (local-canvas design-ask.md 4.4).
+	FinishedAt time.Time
 	// PlanWaitingAt is when the thread's plan waiting for the user was last put or
 	// rewritten (zero: no plan waits): an agent's move. PlanAcceptedAt is when its plan
 	// was accepted (zero: none accepted): the user's move (design-local.md 6.1).
@@ -60,9 +64,9 @@ func (t Thread) IsTalkThread(c Change) bool {
 // names it or when the user moved last (the same time counts as the user's, so that the
 // user never misses that the agent is to answer); a plan waiting when one waits; open
 // otherwise. The user's moves are its says, its comments sent and accepting the plan; the
-// agents' their says, their comments sent, a plan put or rewritten, a fix linked and
-// marking it addressed (the thread's last change while addressed). Throwing a plan away is
-// no one's move.
+// agents' their says, their comments sent, a plan put or rewritten, a fix linked, a fix
+// request ended and marking it addressed (the thread's last change while addressed).
+// Throwing a plan away is no one's move.
 func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
 	if th.State == ThreadResolved {
 		return TalkResolved
@@ -110,7 +114,7 @@ func talkMoves(th Thread, comments []Comment, t ThreadTalk) (userAt, agentAt tim
 	if t.PlanAcceptedAt.After(userAt) {
 		userAt = t.PlanAcceptedAt
 	}
-	for _, at := range []time.Time{t.FixedAt, t.PlanWaitingAt} {
+	for _, at := range []time.Time{t.FixedAt, t.FinishedAt, t.PlanWaitingAt} {
 		if at.After(agentAt) {
 			agentAt = at
 		}
@@ -191,6 +195,9 @@ func AgentStateOf(th Thread, comments []Comment, side GHSide) TalkState {
 	}
 	if th.IsGitHub() {
 		comments = nil // (resolved on GitHub: its state, SyncState)
+		// A fix of a pull request brings a commit to accept or a word: ending it is no move,
+		// and its time is moved by accepting and pushing it too.
+		t.FinishedAt = time.Time{}
 		if th.State == ThreadAddressed {
 			// Its last change is no agent's move: each sync writes it, and so do the user's
 			// hold and pick to resolve. The agent's moves are its words, proposals and fixes.

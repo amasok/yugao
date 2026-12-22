@@ -195,7 +195,7 @@ func (c *CrossModel) dashRowOf(r readmodel.DashRow) (readmodel.DashRow, bool) {
 func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title, talk string) {
 	l := c.lang
 	if q := r.Request; q != nil {
-		talk = reqStateWord(l, q.State)
+		talk = crossStateWord(l, *q)
 		if rel := reqReleasedWord(l, q.State, q.ResultNote.String()); rel != "" {
 			talk += tSep.In(l) + rel
 		}
@@ -250,7 +250,7 @@ func (c *CrossModel) dashRequestLines(r readmodel.DashRow, w int, now time.Time)
 
 // dashAskBox is the preview's field of asking the agent (design-dashboard.md 4 章) of row
 // r of section 1 or 2, made of its counts, or of section 3 (a change before its pull
-// request: in one line only).
+// request: a review, a fix, in one line).
 func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
 	l := c.lang
 	out := []string{" " + stHeader.Render(cut(tAskBoxTitle.In(l), w-1))}
@@ -260,6 +260,10 @@ func (c *CrossModel) dashAskBox(r readmodel.DashRow, w int) []string {
 	case r.Section == readmodel.DashMine:
 		out = append(out, " "+cut(tAskBoxReply.F(l, r.States.Unreplied, r.States.New), w-1))
 	case r.Section == readmodel.DashLocal && r.Kind == readmodel.DashChange && r.Number <= 0:
+		for _, s := range askBoxLocal(l, tAskBoxLocalFix.In(l), w-1) {
+			out = append(out, " "+s)
+		}
+		return append(out, "")
 	default:
 		return nil
 	}
@@ -277,7 +281,7 @@ func (c *CrossModel) dashAskRow(r readmodel.DashRow) (under readmodel.DashRow, w
 		}
 		return o, why, true
 	// A change before its pull request (yours, or one waiting to be published) takes a
-	// request in one line (design-ask.md 5.2); a planned branch has no change.
+	// request too (local-canvas design-ask.md); a planned branch has no change.
 	case r.Kind == readmodel.DashPlanned || r.Kind == readmodel.DashGroup || r.Closed ||
 		(r.Number <= 0 && !r.Imported()) ||
 		(r.Section != readmodel.DashReview && r.Section != readmodel.DashMine && r.Section != readmodel.DashLocal &&
