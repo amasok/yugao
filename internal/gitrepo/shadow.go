@@ -260,16 +260,8 @@ func (f *ffRun) ownIdentity(ctx context.Context, s *settings, gitDir string) (*s
 // repository's settings, not s: it goes by these. One s does not say is given empty (git
 // takes the login name then, and no address).
 func (f *ffRun) committer(s *settings) []string {
-	var vars []string
-	for _, x := range []struct{ name, value string }{
-		{"GIT_COMMITTER_NAME", firstOf(s.get("committer.name"), s.get("user.name"))},
-		{"GIT_COMMITTER_EMAIL", firstOf(firstOf(s.get("committer.email"), s.get("user.email")), env.Get(f.env, "EMAIL"))},
-	} {
-		if _, ok := f.env.Lookup(x.name); !ok {
-			vars = append(vars, x.name+"="+x.value)
-		}
-	}
-	return vars
+	return committerVars(f.env, firstOf(s.get("committer.name"), s.get("user.name")),
+		firstOf(firstOf(s.get("committer.email"), s.get("user.email")), env.Get(f.env, "EMAIL")))
 }
 
 // outsideText is a config file of the user's settings alone: none of the repository's, nor

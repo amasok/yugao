@@ -119,6 +119,18 @@ func onlyUsersConfig(user string) []string {
 // indexAt is the extra variable of a git that uses the index at path.
 func indexAt(path string) string { return "GIT_INDEX_FILE=" + path }
 
+// committerVars are the extra variables of a git that writes refs: who their reflogs name,
+// but for a variable e has already.
+func committerVars(e env.Env, name, email string) []string {
+	var vars []string
+	for _, x := range [][2]string{{"GIT_COMMITTER_NAME", name}, {"GIT_COMMITTER_EMAIL", email}} {
+		if _, ok := e.Lookup(x[0]); !ok {
+			vars = append(vars, x[0]+"="+x[1])
+		}
+	}
+	return vars
+}
+
 // emptyTree is the id of the empty tree, which git knows without reading it.
 func emptyTree(sha256 bool) string {
 	if sha256 {

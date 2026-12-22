@@ -631,7 +631,9 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 		row.Reason, chk, err = u.do(ctx, id, step, p, commit)
 	}
 	row.State = review.CleanupDone
-	stopped := errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half
+	// A git stopped halfway may read as a reason to keep it (a branch that could not be read
+	// as one that moved): what a stopped run found is not gone by.
+	stopped := errors.Is(err, errStepLater) || ctx.Err() != nil && (err != nil || row.Reason != "") && !chk.Half
 	switch {
 	case stopped:
 		row.State, row.Reason = was.State, was.Reason // stopped, not failed: again later
