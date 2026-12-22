@@ -467,11 +467,14 @@ func netGitFor(ctx context.Context, e env.Env, repo, dir string, args ...string)
 	return out.buf.String(), errOut.buf.String(), nil
 }
 
-// subcommand is git's command in args, after the -c pins.
+// subcommand is git's command in args, after the -c pins and the likes of --git-dir=.
 func subcommand(args []string) string {
 	for i := 0; i < len(args); i++ {
 		if args[i] == "-c" {
 			i++
+			continue
+		}
+		if strings.HasPrefix(args[i], "--") {
 			continue
 		}
 		return args[i]

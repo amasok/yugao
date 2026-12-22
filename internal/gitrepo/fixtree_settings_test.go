@@ -4,6 +4,7 @@ package gitrepo
 
 import (
 	"context"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -11,6 +12,8 @@ import (
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
 // ownSettings are the settings of the new worktree's own config.worktree, one a line, ""
@@ -28,11 +31,25 @@ func ownSettings(t *testing.T, f *fixRepo) string {
 	return strings.TrimSpace(string(out))
 }
 
-// recordHas reports whether a file of git's record of the new worktree has word.
+// noCommitter is the tests' environment without the variables that say who commits: the
+// settings do.
+func noCommitter(t *testing.T) env.Env {
+	t.Helper()
+	m := gitfixture.Vars()
+	for k := range m {
+		if strings.HasPrefix(k, "GIT_COMMITTER_") || strings.HasPrefix(k, "GIT_AUTHOR_") {
+			delete(m, k)
+		}
+	}
+	m["PATH"], m["HOME"] = realGitDir(t), t.TempDir()
+	return env.Map(m)
+}
+
+// recordHas reports whether a plain file of the repository's git directory has word.
 func recordHas(t *testing.T, f *fixRepo, word string) bool {
 	t.Helper()
 	found := false
-	err := filepath.WalkDir(filepath.Join(f.work, ".git", "worktrees"), func(p string, d os.DirEntry, err error) error {
+	err := filepath.WalkDir(filepath.Join(f.work, ".git"), func(p string, d os.DirEntry, err error) error {
 		if err != nil || !d.Type().IsRegular() {
 			return err
 		}
@@ -50,7 +67,17 @@ func recordHas(t *testing.T, f *fixRepo, word string) bool {
 // (repoKeys), and they are in effect there.
 func TestFixWorktreeGetsTheRepositorysSettings(t *testing.T) {
 	t.Parallel()
-	f := newFixRepo(t, nil)
+	for name, noLinks := range map[string]bool{"links": false, "no links": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			getsTheRepositorysSettings(t, noLinks)
+		})
+	}
+}
+
+func getsTheRepositorysSettings(t *testing.T, noLinks bool) {
+	f := newFixRepo(t, noCommitter(t))
+	f.repo.noLinks = noLinks
 	gitIn(t, f.work, "config", "extensions.worktreeConfig", "true")
 	for _, kv := range [][2]string{
 		{"user.email", "made-up@example.com"}, {"user.name", "a \"b\" \\ c"}, {"core.autocrlf", "input"},
@@ -68,6 +95,10 @@ func TestFixWorktreeGetsTheRepositorysSettings(t *testing.T) {
 	}
 	if dirty, err := f.repo.FixDirty(context.Background(), f.path); err != nil || dirty {
 		t.Errorf("dirty %v %v", dirty, err)
+	}
+	log, err := os.ReadFile(filepath.Join(f.work, ".git", "logs", "refs", "heads", filepath.FromSlash(review.FixBranch(61))))
+	if err != nil || !strings.Contains(string(log), "<made-up@example.com>") {
+		t.Errorf("the branch's reflog: %q %v", log, err)
 	}
 }
 
@@ -95,15 +126,14 @@ func TestFixWorktreeSettingsOfOtherFilesStayThere(t *testing.T) {
 			}
 			writeFile(t, own, "[user]\n\temail = own@example.com\n[include]\n\tpath = "+in+"\n")
 		},
-		"a link itself": func(t *testing.T, own, out string) {
-			if err := os.Symlink(out, own); err != nil {
-				t.Fatal(err)
-			}
+		"include in the config of the repository": func(t *testing.T, own, out string) {
+			writeFile(t, own, "[user]\n\temail = own@example.com\n")
+			gitIn(t, filepath.Dir(own), "config", "include.path", out)
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			f := newFixRepo(t, nil)
+			f := newFixRepo(t, noCommitter(t))
 			out := filepath.Join(filepath.Dir(f.work), "outside")
 			writeFile(t, out, other)
 			gitIn(t, f.work, "config", "extensions.worktreeConfig", "true")
@@ -113,15 +143,40 @@ func TestFixWorktreeSettingsOfOtherFilesStayThere(t *testing.T) {
 				t.Fatalf("the test's setting is not read: %q", got)
 			}
 			f.add(t)
-			want := "user.email=own@example.com"
-			if name == "a link itself" {
-				want = ""
-			}
-			if got := ownSettings(t, f); got != want {
+			if got, want := ownSettings(t, f), "user.email=own@example.com"; got != want {
 				t.Errorf("config.worktree = %q, want %q", got, want)
 			}
 			if recordHas(t, f, word) {
-				t.Error("another file's value is in the worktree's record")
+				t.Error("another file's value is in the repository")
+			}
+			if !recordHas(t, f, "<own@example.com>") {
+				t.Error("the repository's own user.email is not in the reflog")
+			}
+		})
+	}
+}
+
+// A config.worktree that is not a plain file of the repository stops the making of a
+// worktree, with nothing made.
+func TestFixWorktreeConfigMustBeTheRepositorys(t *testing.T) {
+	t.Parallel()
+	for name, noLinks := range map[string]bool{"links": false, "no links": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixRepo(t, nil)
+			f.repo.noLinks = noLinks
+			out := filepath.Join(filepath.Dir(f.work), "outside")
+			writeFile(t, out, "[other]\n\tkey = made-up-value\n")
+			gitIn(t, f.work, "config", "extensions.worktreeConfig", "true")
+			if err := os.Symlink(out, filepath.Join(f.work, ".git", "config.worktree")); err != nil {
+				t.Fatal(err)
+			}
+			made, err := f.repo.AddFixWorktree(context.Background(), f.path, review.FixBranch(61), f.head, false, false)
+			if err == nil || made || !strings.Contains(err.Error(), "config.worktree") {
+				t.Errorf("made %v, err %v", made, err)
+			}
+			if there(f.path) || recordHas(t, f, "made-up-value") {
+				t.Error("something was made")
 			}
 		})
 	}
@@ -165,8 +220,8 @@ func TestFixWorktreeSparsePatternsMustBeTheRepositorys(t *testing.T) {
 			if _, err := f.repo.BranchOID(context.Background(), review.FixBranch(61)); err == nil {
 				t.Error("the branch was made")
 			}
-			if there(filepath.Join(f.work, ".git", "worktrees")) && recordHas(t, f, word) {
-				t.Error("another file's text is in the worktree's record")
+			if recordHas(t, f, word) {
+				t.Error("another file's text is in the repository")
 			}
 		})
 	}
@@ -190,6 +245,43 @@ func TestFixStateErrorHasNoWordsOfGit(t *testing.T) {
 		t.Fatal("git did not fail")
 	}
 	if strings.Contains(err.Error(), word) || !strings.HasPrefix(err.Error(), "git diff: ") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// The same when the check of the commit's objects fails.
+func TestFixStateObjectErrorHasNoWordsOfGit(t *testing.T) {
+	t.Parallel()
+	const word = "made-up-word"
+	f := newFixRepo(t, nil)
+	f.add(t)
+	oid := f.commitIn(t, map[string]string{"a.txt": "b\n"}, "Fix it")
+	blob := gitIn(t, f.work, "rev-parse", oid+":a.txt")
+	objects := filepath.Join(f.work, ".git", "objects")
+	if err := os.Remove(filepath.Join(objects, blob[:2], blob[2:])); err != nil {
+		t.Fatal(err)
+	}
+	writeFile(t, filepath.Join(objects, "info", "alternates"), word+"\n")
+	_, err := f.repo.FixState(context.Background(), f.head, oid, review.FixBranch(61))
+	var ge *Error
+	if !errors.As(err, &ge) {
+		t.Fatalf("err = %v", err)
+	}
+	if strings.Contains(err.Error(), word) || strings.Contains(err.Error(), f.work) || !strings.Contains(err.Error(), "exit status") {
+		t.Errorf("err = %v", err)
+	}
+}
+
+// A setting found in the worktree later is named by its section only.
+func TestFixDirtyNamesTheSectionOnly(t *testing.T) {
+	t.Parallel()
+	const word = "made-up-word"
+	f := newFixRepo(t, nil)
+	f.add(t)
+	gitIn(t, f.work, "config", "extensions.worktreeConfig", "true")
+	gitIn(t, f.path, "config", "--worktree", "filter."+word+".clean", "cat")
+	_, err := f.repo.FixDirty(context.Background(), f.path)
+	if err == nil || strings.Contains(err.Error(), word) || !strings.Contains(err.Error(), "filter.*") {
 		t.Errorf("err = %v", err)
 	}
 }

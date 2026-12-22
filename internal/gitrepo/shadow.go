@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -191,31 +192,84 @@ func (f *ffRun) worktreeText(ctx context.Context, s *settings) (string, error) {
 	if !slices.ContainsFunc(s.list, func(x setting) bool { return x.scope == "worktree" }) {
 		return "", nil // none, or git does not read the file (extensions.worktreeConfig)
 	}
-	raw, _, err := readOwn(f.r.common, "config.worktree", maxOutput)
-	if errors.Is(err, os.ErrNotExist) || errors.Is(err, safefile.ErrLink) {
-		return "", nil
-	} else if err != nil {
-		return "", fmt.Errorf("config.worktree: %w", err)
-	}
-	out, err := f.git(ctx, ffLocalTimeout, f.r.common, "", true, bytes.NewReader(raw), "config", "--file", "-", "--no-includes", "--list", "-z")
-	if err != nil {
-		return "", err
-	}
 	own := map[string]bool{}
-	for _, kv := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
-		own[kv] = true
+	if err := f.ownSettings(ctx, own, f.r.common, "config.worktree"); err != nil {
+		return "", err
 	}
 	var b strings.Builder
 	for _, x := range s.list {
-		kv := x.key
-		if x.valued {
-			kv += "\n" + x.value
-		}
-		if x.scope == "worktree" && own[kv] && repoKeys.MatchString(strings.ToLower(x.key)) {
+		if x.scope == "worktree" && own[x.listed()] && repoKeys.MatchString(strings.ToLower(x.key)) {
 			writeSetting(&b, x)
 		}
 	}
 	return b.String(), nil
+}
+
+// listed is x as git config --list -z has it.
+func (x setting) listed() string {
+	if x.valued {
+		return x.key + "\n" + x.value
+	}
+	return x.key
+}
+
+// ownSettings adds to own the settings (listed) that the config file name of git directory
+// dir says itself, those it includes left out: none when it is not there or is a link.
+func (f *ffRun) ownSettings(ctx context.Context, own map[string]bool, dir, name string) error {
+	raw, _, err := readOwn(dir, name, maxOutput)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, safefile.ErrLink) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	out, err := f.git(ctx, ffLocalTimeout, f.r.common, "", true, bytes.NewReader(raw), "config", "--file", "-", "--no-includes", "--list", "-z")
+	if err != nil {
+		return err
+	}
+	for _, kv := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		own[kv] = true
+	}
+	return nil
+}
+
+// identityKeys are the settings that say who the user is: git writes them in the reflogs.
+var identityKeys = regexp.MustCompile(`^(user|author|committer)\.`)
+
+// ownIdentity is s, read for git directory gitDir, with who the user is only as the user's
+// own settings or the repository's config files themselves say it, not a file those include.
+func (f *ffRun) ownIdentity(ctx context.Context, s *settings, gitDir string) (*settings, error) {
+	other := func(x setting) bool { return x.inRepo && identityKeys.MatchString(strings.ToLower(x.key)) }
+	if !slices.ContainsFunc(s.list, other) {
+		return s, nil
+	}
+	own := map[string]bool{}
+	if err := errors.Join(f.ownSettings(ctx, own, f.r.common, "config"), f.ownSettings(ctx, own, gitDir, "config.worktree")); err != nil {
+		return nil, err
+	}
+	out := &settings{gitDir: s.gitDir}
+	for _, x := range s.list {
+		if !other(x) || own[x.listed()] {
+			out.list = append(out.list, x)
+		}
+	}
+	return out, nil
+}
+
+// committer are the variables that say who s says commits, but for one the user's
+// environment has. A git that git worktree add runs in the new worktree reads the
+// repository's settings, not s: it goes by these. One s does not say is given empty (git
+// takes the login name then, and no address).
+func (f *ffRun) committer(s *settings) []string {
+	var vars []string
+	for _, x := range []struct{ name, value string }{
+		{"GIT_COMMITTER_NAME", firstOf(s.get("committer.name"), s.get("user.name"))},
+		{"GIT_COMMITTER_EMAIL", firstOf(firstOf(s.get("committer.email"), s.get("user.email")), env.Get(f.env, "EMAIL"))},
+	} {
+		if _, ok := f.env.Lookup(x.name); !ok {
+			vars = append(vars, x.name+"="+x.value)
+		}
+	}
+	return vars
 }
 
 // outsideText is a config file of the user's settings alone: none of the repository's, nor
@@ -455,7 +509,7 @@ func (f *ffRun) useIndex(dir, path string) {
 //
 // Windows lets only some users make links: git runs on gitDir itself there.
 func (f *ffRun) refs(ctx context.Context, gitDir string) (string, error) {
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || f.r.noLinks {
 		return gitDir, nil
 	}
 	head, err := readPointer(filepath.Join(gitDir, "HEAD"))
@@ -473,10 +527,14 @@ func (f *ffRun) refs(ctx context.Context, gitDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if s, err = f.ownIdentity(ctx, s, gitDir); err != nil {
+		return "", err
+	}
 	dir, err := f.newGitDir(s, head)
 	if err != nil {
 		return "", err
 	}
+	f.vars[dir] = append(f.vars[dir], f.committer(s)...)
 	common := f.r.common
 	for _, d := range []string{filepath.Join(common, "logs", "refs"), filepath.Join(gitDir, "logs"), filepath.Join(dir, "logs")} {
 		if err := os.MkdirAll(d, 0o777); err != nil {

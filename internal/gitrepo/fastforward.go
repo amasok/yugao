@@ -419,6 +419,10 @@ func withoutWords(err error) error {
 	if errors.As(err, &ge) && ge.short != "" {
 		return &gitErr{exit: ge.exit, msg: ge.short}
 	}
+	var e *Error
+	if errors.As(err, &e) {
+		return &Error{Args: firstOf(e.name, e.Args), Msg: fmt.Sprintf("exit status %d", e.Exit), Exit: e.Exit, NotFetched: e.NotFetched}
+	}
 	return err
 }
 

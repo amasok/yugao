@@ -230,6 +230,11 @@ func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
 	} else if err != nil {
 		return fmt.Errorf("the repository's %s is not a plain file in it: %w", "./"+sparse, err)
 	}
+	// The same for its config.worktree (worktreeText), which git copies itself where refs
+	// makes no git directory.
+	if _, _, err := readOwn(common, "config.worktree", maxOutput); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("the repository's %s is not a plain file in it: %w", "./config.worktree", err)
+	}
 	dir, err := f.refs(ctx, common)
 	if err != nil {
 		return err
@@ -272,17 +277,19 @@ func (f *ffRun) checkoutFix(ctx context.Context, s *settings, path, oid string) 
 		return err
 	}
 	s = s.forNewWorktree(g)
-	// The git that made the worktree did not see the repository's config.worktree (refs).
+	// The git that made the worktree did not see the repository's config.worktree (refs), or
+	// copied it whole (where refs makes no git directory): this is what it has.
 	own, err := f.worktreeText(ctx, s)
 	if err != nil {
 		return err
 	}
-	if own != "" {
-		if _, err := os.Lstat(filepath.Join(g, "config.worktree")); errors.Is(err, os.ErrNotExist) {
-			if err := putLine(g, filepath.Join(g, "config.worktree"), strings.TrimSuffix(own, "\n")); err != nil {
-				return err
-			}
-		}
+	if p := filepath.Join(g, "config.worktree"); own != "" {
+		err = putLine(g, p, strings.TrimSuffix(own, "\n"))
+	} else if err = os.Remove(p); errors.Is(err, os.ErrNotExist) {
+		err = nil
+	}
+	if err != nil {
+		return err
 	}
 	dir, err := f.tree(s, oid)
 	if err != nil {
@@ -397,6 +404,10 @@ func (r *Repo) FixDirty(ctx context.Context, path string) (dirty bool, err error
 	if err != nil {
 		return false, err
 	} else if key := s.anyStop(); key != "" {
+		// The rest of the key is a name of the file's it is set in: not said here.
+		if section, _, _ := strings.Cut(key, "."); !strings.EqualFold(section, "core") {
+			key = section + ".*"
+		}
 		return false, review.ErrFixSettingsMoved(key)
 	}
 	f, done, err := r.newFFRun()
