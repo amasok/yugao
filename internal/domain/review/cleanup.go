@@ -121,6 +121,16 @@ type WorktreeCheck struct {
 	Ignored IgnoredFiles
 }
 
+// RemoveAsk is a worktree to remove as it was approved: its path, the branch it is on, the
+// commit merged, which must have its commits ("": they stay on the branch), the branches a
+// worktree on which is never removed, and the ignored files that may go with it (0: none).
+type RemoveAsk struct {
+	Path, Branch, Head string
+	Keep               []string
+	IgnoredCount       int
+	IgnoredDigest      string
+}
+
 // MaxCleanupNames is how many names of files a check gives to show.
 const MaxCleanupNames = 3
 

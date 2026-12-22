@@ -1,0 +1,383 @@
+package gitrepo
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+
+	"github.com/amasok/yugao/internal/domain/review"
+)
+
+// Removing the worktree and the branch of a merged change (#258,
+// openspec/changes/pr-followup design-merge.md 3.2・3.4). An agent may have written
+// anything in the repository and the worktree, and there may be work of the user's in it,
+// so anything not certain keeps it:
+//
+//   - The place is a linked worktree of this repository (checkWorktree: no link, the
+//     user's, its .git and git's record naming each other), and it is looked at again right
+//     before git removes it.
+//   - git runs with no hook (core.hooksPath is an empty folder of yugao's), with ffFixed,
+//     and not at all when the repository's own settings name a command.
+//   - The removal is git worktree remove without --force: git looks for changes and
+//     untracked files itself once more, whatever status.showUntrackedFiles says.
+//   - A branch goes by update-ref -d with the commit it was checked at.
+//
+// What is left: an ignored file written between the last look and git's removal goes with
+// the worktree (docs/github.md).
+
+// removeFixed are the settings given besides ffFixed to the gits that look at a worktree
+// or remove it: git worktree remove runs git status, which would not see untracked files
+// (and git would delete them) with status.showUntrackedFiles=no.
+var removeFixed = []string{"-c", "credential.helper=", "-c", "status.showUntrackedFiles=all", "-c", "core.ignoreStat=false",
+	"-c", "diff.ignoreSubmodules=none"}
+
+// repoStop is the first setting of the repository's own (git config --show-scope: local,
+// worktree or command) in out that runs a command in a work tree, as fixStop finds one; ""
+// when none. The user's own (~/.gitconfig: git-lfs) are the user's word.
+func repoStop(out string) (string, error) {
+	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
+	var own []string
+	for i := 0; i+1 < len(f); i += 2 {
+		if f[i] != "global" && f[i] != "system" {
+			own = append(own, f[i], f[i+1])
+		}
+	}
+	if len(own) == 0 {
+		if out != "" && len(f)%2 != 0 {
+			return "", errors.New("cannot read the output of git config")
+		}
+		return "", nil
+	}
+	return fixStop(strings.Join(own, "\x00") + "\x00")
+}
+
+// cleanSettings is repoStop of git directory gitDir's settings.
+func (r *Repo) cleanSettings(ctx context.Context, gitDir string) (string, error) {
+	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "-z", "--get-regexp", fixConfig)
+	var ge *Error
+	switch {
+	case errors.As(err, &ge) && ge.Exit == 1:
+		return "", nil
+	case err != nil:
+		return "", err
+	}
+	return repoStop(string(out))
+}
+
+// removablePlace is the git directory of path when path is a linked worktree of this
+// repository.
+func (r *Repo) removablePlace(path string) (string, bool) {
+	wt, err := r.checkWorktree(path)
+	if err != nil || wt.Main {
+		return "", false
+	}
+	return wt.GitDir, true
+}
+
+// CheckRemovable looks at worktree path before it is removed (3.2; the screen asks it when
+// it opens, and RemoveWorktree right before removing). branch is the branch it must be on
+// and head the commit merged, which has its commits ("": they stay on the branch, and are
+// not looked at: @f's worktree). keep are branches a worktree on which is never removed
+// (the base). The first that does not pass is the Reason; the ignored files are counted
+// when the rest passed, and are the caller's to judge.
+func (r *Repo) CheckRemovable(ctx context.Context, path, branch, head string, keep ...string) (review.WorktreeCheck, error) {
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return review.WorktreeCheck{}, err
+	}
+	defer done()
+	c, _, err := r.checkRemovable(ctx, f, path, branch, head, keep)
+	return c, err
+}
+
+func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head string, keep []string) (review.WorktreeCheck, string, error) {
+	kept := func(why review.CleanupReason) (review.WorktreeCheck, string, error) {
+		return review.WorktreeCheck{Reason: why}, "", nil
+	}
+	if !validRef(branch) || head != "" && !validOID(head) {
+		return review.WorktreeCheck{}, "", fmt.Errorf("%w: the worktree to remove", ErrInvalid)
+	}
+	g, ok := r.removablePlace(path)
+	if !ok || slices.Contains(keep, branch) {
+		return kept(review.KeptOutside)
+	}
+	if key, err := r.cleanSettings(ctx, g); err != nil {
+		return review.WorktreeCheck{}, "", err
+	} else if key != "" {
+		return kept(review.KeptSettings)
+	}
+	if _, err := os.Lstat(filepath.Join(g, "locked")); !errors.Is(err, os.ErrNotExist) {
+		return kept(review.KeptLocked)
+	}
+	ref, err := f.local(ctx, g, "symbolic-ref", "-q", "HEAD")
+	if err != nil || strings.TrimSpace(ref) != "refs/heads/"+branch {
+		return kept(review.KeptUnpushed) // detached, or on another branch
+	}
+	oid, err := f.local(ctx, g, "rev-parse", "--verify", "-q", "--end-of-options", "HEAD^{commit}")
+	oid = strings.TrimSpace(oid)
+	if err != nil || !validOID(oid) {
+		return kept(review.KeptUnpushed)
+	}
+	if head != "" {
+		if _, err := f.local(ctx, r.common, "merge-base", "--is-ancestor", "--end-of-options", oid, head); err != nil {
+			var ge *gitErr
+			if errors.As(err, &ge) && (ge.exit == 1 || ge.exit == 128) {
+				return kept(review.KeptUnpushed)
+			}
+			return review.WorktreeCheck{}, "", err
+		}
+	}
+	// A repository in the worktree's git directory's modules, or a gitlink in its index:
+	// git worktree remove refuses these too.
+	if _, err := os.Lstat(filepath.Join(g, "modules")); !errors.Is(err, os.ErrNotExist) {
+		return kept(review.KeptLocked)
+	}
+	out := review.WorktreeCheck{OID: oid}
+	for _, name := range inProgress {
+		if _, err := os.Lstat(filepath.Join(g, name)); !errors.Is(err, os.ErrNotExist) {
+			out.Reason = review.KeptDirty
+			return out, "", nil
+		}
+	}
+	// The place once more, right before git opens it.
+	if again, ok := r.removablePlace(path); !ok || again != g {
+		return kept(review.KeptOutside)
+	}
+	hidden, links, err := f.indexMarks(ctx, g, path)
+	if err != nil {
+		return review.WorktreeCheck{}, "", err
+	}
+	if links {
+		return kept(review.KeptLocked)
+	}
+	st, err := f.git(ctx, ffLocalTimeout, g, path, true, nil, append(slices.Clone(removeFixed),
+		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")...)
+	if err != nil {
+		return review.WorktreeCheck{}, "", err
+	}
+	names := hidden
+	for _, rec := range strings.Split(st, "\x00") {
+		if len(rec) > 3 {
+			names = append(names, rec[3:])
+		}
+	}
+	if len(names) > 0 {
+		out.Reason, out.Count = review.KeptDirty, len(names)
+		out.Names = names[:min(len(names), review.MaxCleanupNames)]
+		return out, "", nil
+	}
+	if out.Ignored, err = f.ignoredFiles(ctx, g, path); err != nil {
+		return review.WorktreeCheck{}, "", err
+	}
+	return out, g, nil
+}
+
+// indexMarks reads the index of work tree w: the files git was told not to look at
+// (assume-unchanged, or skip-worktree and there all the same), whose changes git status
+// does not show, and whether there is a submodule (a gitlink).
+func (f *ffRun) indexMarks(ctx context.Context, g, w string) (hidden []string, links bool, err error) {
+	out, err := f.big(ctx, g, w, append(slices.Clone(removeFixed), "ls-files", "-v", "-s", "-z")...)
+	if err != nil {
+		return nil, false, err
+	}
+	for _, rec := range strings.Split(out, "\x00") {
+		meta, name, ok := strings.Cut(rec, "\t")
+		if !ok || len(meta) < 8 {
+			continue
+		}
+		tag, mode, _ := strings.Cut(meta, " ")
+		if strings.HasPrefix(mode, "160000 ") {
+			return nil, true, nil
+		}
+		switch {
+		case tag >= "a" && tag <= "z":
+			hidden = append(hidden, name)
+		case tag == "S":
+			if _, err := os.Lstat(filepath.Join(w, name)); !errors.Is(err, os.ErrNotExist) {
+				hidden = append(hidden, name)
+			}
+		}
+	}
+	return hidden, false, nil
+}
+
+// maxIndexList is the most bytes read of the list of a work tree's index.
+const maxIndexList = 64 << 20
+
+// big is f.git on a work tree with maxIndexList bytes of output.
+func (f *ffRun) big(ctx context.Context, g, w string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, ffLocalTimeout)
+	defer cancel()
+	c, err := f.cmd(ctx, g, w, true, args...)
+	if err != nil {
+		return "", &gitErr{exit: -1, msg: clipMsg(oneLine(err.Error()))}
+	}
+	out, errOut := &capped{max: maxIndexList}, &capped{max: maxNetStderr}
+	c.Stdout, c.Stderr = out, errOut
+	if err := c.Run(); err != nil || out.over {
+		return "", &gitErr{exit: exitCode(err), msg: clipMsg("git " + subcommand(args) + ": " + oneLine(errOut.buf.String()))}
+	}
+	return out.buf.String(), nil
+}
+
+// ignoredFiles are the ignored files of work tree w: every one by its name (git does not
+// list what is in a repository of its own: TooMany then, as with more than can be
+// approved).
+func (f *ffRun) ignoredFiles(ctx context.Context, g, w string) (review.IgnoredFiles, error) {
+	var out review.IgnoredFiles
+	s, err := f.git(ctx, ffLocalTimeout, g, w, true, nil, append(slices.Clone(removeFixed),
+		"ls-files", "--others", "--ignored", "--exclude-standard", "-z")...)
+	if err != nil {
+		var ge *gitErr
+		if errors.As(err, &ge) && strings.Contains(ge.msg, "more than") {
+			out.Count, out.TooMany = review.MaxCleanupIgnored+1, true
+			return out, nil
+		}
+		return out, err
+	}
+	var names []string
+	for _, n := range strings.Split(s, "\x00") {
+		if n == "" {
+			continue
+		}
+		names = append(names, n)
+		if strings.HasSuffix(n, "/") {
+			out.TooMany = true
+		}
+	}
+	if len(names) == 0 {
+		return out, nil
+	}
+	slices.Sort(names)
+	out.Count = len(names)
+	out.TooMany = out.TooMany || out.Count > review.MaxCleanupIgnored
+	out.Names = names[:min(len(names), review.MaxCleanupNames)]
+	sum := sha256.Sum256([]byte(strings.Join(names, "\x00")))
+	out.Digest = hex.EncodeToString(sum[:])
+	return out, nil
+}
+
+// RemoveWorktree looks at the worktree again as CheckRemovable, and removes it with git
+// worktree remove, without --force, only when everything passes and its ignored files are
+// none, or as many and of the names approved. A Reason is why it stays (nothing was
+// removed); on an error, what git left is as it is. A path not there any more is done.
+func (r *Repo) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.WorktreeCheck, error) {
+	if !validRef(a.Branch) || !filepath.IsAbs(a.Path) || filepath.Clean(a.Path) != a.Path {
+		return review.WorktreeCheck{}, fmt.Errorf("%w: the worktree to remove", ErrInvalid)
+	}
+	if _, err := os.Lstat(a.Path); errors.Is(err, os.ErrNotExist) {
+		return review.WorktreeCheck{}, nil
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return review.WorktreeCheck{}, err
+	}
+	defer done()
+	c, g, err := r.checkRemovable(ctx, f, a.Path, a.Branch, a.Head, a.Keep)
+	if err != nil || c.Reason != "" {
+		return c, err
+	}
+	if c.Ignored.Count > 0 && (c.Ignored.TooMany || c.Ignored.Count != a.IgnoredCount || c.Ignored.Digest != a.IgnoredDigest) {
+		c.Reason = review.KeptIgnored
+		return c, nil
+	}
+	if r.beforeRemove != nil {
+		r.beforeRemove()
+	}
+	// The place as the last thing before git removes it.
+	if again, ok := r.removablePlace(a.Path); !ok || again != g {
+		return review.WorktreeCheck{Reason: review.KeptOutside}, nil
+	}
+	if _, err := f.local(ctx, r.common, append(slices.Clone(removeFixed), "worktree", "remove", "--", a.Path)...); err != nil {
+		// git looked again itself and refused, most likely a change made since the check: said
+		// so when the check finds it now.
+		if now, _, cerr := r.checkRemovable(ctx, f, a.Path, a.Branch, a.Head, a.Keep); cerr == nil && now.Reason != "" {
+			return now, nil
+		}
+		return c, err
+	}
+	if _, err := os.Lstat(a.Path); !errors.Is(err, os.ErrNotExist) {
+		return c, errors.New("git worktree remove left the folder")
+	}
+	return c, nil
+}
+
+// BranchMerged is the commit of local branch when head has every commit of it ("" with ok
+// true: there is no such branch); ok is false when it has one head has not.
+func (r *Repo) BranchMerged(ctx context.Context, branch, head string) (oid string, ok bool, err error) {
+	if !validRef(branch) || !validOID(head) {
+		return "", false, fmt.Errorf("%w: the branch to remove", ErrInvalid)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return "", false, err
+	}
+	defer done()
+	// show-ref tells a branch not there (exit 1) from one that cannot be read.
+	out, err := f.local(ctx, r.common, "for-each-ref", "--format=%(objectname) %(refname)", "refs/heads/"+branch)
+	if err != nil {
+		return "", false, err
+	}
+	for _, line := range strings.Split(strings.TrimSpace(out), "\n") {
+		if o, name, _ := strings.Cut(line, " "); name == "refs/heads/"+branch {
+			oid = o
+		}
+	}
+	if oid == "" {
+		return "", true, nil
+	}
+	if _, err := f.local(ctx, r.common, "merge-base", "--is-ancestor", "--end-of-options", oid, head); err != nil {
+		var ge *gitErr
+		if errors.As(err, &ge) && (ge.exit == 1 || ge.exit == 128) {
+			return oid, false, nil
+		}
+		return "", false, err
+	}
+	return oid, true, nil
+}
+
+// DeleteBranchIf removes local branch while it is at oid and no worktree has it checked out
+// or is rebasing or bisecting it, by a conditional update-ref: a branch that moved stays
+// (KeptMoved), as does one in use (KeptBusy) and the one the repository's own HEAD names
+// (KeptBaseBranch). One not there any more is done.
+func (r *Repo) DeleteBranchIf(ctx context.Context, branch, oid string) (review.CleanupReason, error) {
+	if !validRef(branch) || !validOID(oid) {
+		return "", fmt.Errorf("%w: the branch to remove", ErrInvalid)
+	}
+	f, done, err := r.newFFRun()
+	if err != nil {
+		return "", err
+	}
+	defer done()
+	wt, err := r.BranchWorktree(ctx, branch)
+	if err != nil || wt.CheckedOut {
+		return review.KeptBusy, nil // in use, or a place not to be trusted
+	}
+	if ref, err := f.local(ctx, r.common, "symbolic-ref", "-q", "HEAD"); err == nil && strings.TrimSpace(ref) == "refs/heads/"+branch {
+		return review.KeptBaseBranch, nil
+	}
+	if r.beforeRemove != nil {
+		r.beforeRemove()
+	}
+	_, derr := f.local(ctx, r.common, "update-ref", "--no-deref", "-d", "--", "refs/heads/"+branch, oid)
+	if derr == nil {
+		return "", nil
+	}
+	cur, err := r.BranchOID(ctx, branch)
+	switch {
+	case err != nil:
+		if _, ok, merr := r.BranchMerged(ctx, branch, oid); merr == nil && ok {
+			return "", nil // gone already
+		}
+		return "", derr
+	case cur != oid:
+		return review.KeptMoved, nil
+	}
+	return "", derr
+}
