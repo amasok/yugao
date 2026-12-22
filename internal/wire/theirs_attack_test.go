@@ -223,7 +223,7 @@ func TestAttackGitHubSendsBadOIDs(t *testing.T) {
 		"head moved":   func(r *fakegithub.ReviewData) { r.HeadOID = strings.Repeat("a", 40) },
 	} {
 		t.Run(name, func(t *testing.T) {
-			s := w.refusedStart(t, edit)
+			s, _ := w.refusedStart(t, edit)
 			if _, err := s.Query.Detail(ctx, agent, "pr:2"); err == nil {
 				t.Error("a change was made")
 			}
@@ -248,8 +248,8 @@ func TestAttackHostileNamesFromGitHub(t *testing.T) {
 // refusedStart edits what GitHub says of pull request #2 and checks that starting its review
 // (from a newly opened store) is refused and writes no refs. Before, it checks that nothing
 // is left of an earlier case; after, it puts GitHub's answer back as newTheirs made it. It
-// gives the services it started with.
-func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.ReviewData)) *Services {
+// gives the services it started with and why the start was refused.
+func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.ReviewData)) (*Services, error) {
 	t.Helper()
 	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
 		t.Fatalf("refs left by an earlier case: %s", out)
@@ -261,13 +261,14 @@ func (w *theirsFixture) refusedStart(t *testing.T, edit func(r *fakegithub.Revie
 	made := w.pulls.ReviewOf(2)
 	t.Cleanup(func() { w.pulls.EditReview(2, func(r *fakegithub.ReviewData) { *r = made }) })
 	w.pulls.EditReview(2, edit)
-	if _, _, err := s.Sync.StartTheirs(ctx, user, "", 2, nil); err == nil {
+	_, _, err := s.Sync.StartTheirs(ctx, user, "", 2, nil)
+	if err == nil {
 		t.Error("started")
 	}
 	if out := gitRun(t, w.repo.Dir, "for-each-ref", "refs/yugao/pr/"); out != "" {
 		t.Errorf("refs written: %s", out)
 	}
-	return s
+	return s, err
 }
 
 // startsAsMade checks, after the refused cases, that GitHub's answer was put back: the
