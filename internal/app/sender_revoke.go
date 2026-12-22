@@ -33,7 +33,7 @@ const maxHealRevokes = maxSendSteps
 // healRevokes revokes again, holding the send lock, what the operations done should have
 // revoked (owedRevokes) and the list of the revoked does not have. The store can be
 // written from a sandbox, so only an approval whose every row the host signed
-// (approvalCore.signedApproval) is revoked, and at most maxHealRevokes in one send: rows
+// (approvalCore.verifySigned) is revoked, and at most maxHealRevokes in one send: rows
 // written to the store make no revocation, and cannot fill the list.
 func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) error {
 	var ops []outbox.Op
@@ -82,7 +82,7 @@ func (p *sender) healRevokes(ctx context.Context, res *readmodel.SendResult) err
 			if !seen {
 				// A row that cannot be read is not the user's approval: not revoked.
 				if approval, err := tx.OpsOfApproval(ap); err == nil {
-					yes, _ = p.core().signedApproval(approval)
+					yes, _ = p.core().verifySigned(approval)
 				}
 				ok[ap] = yes
 			}

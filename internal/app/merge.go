@@ -498,7 +498,8 @@ func (pl *mergePlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]ou
 	ops, err := outbox.NewMergeApproval(outbox.MergeApproval{ChangeID: string(c.ID), ApprovalID: pl.apID, ID: pl.opID, By: by, At: pl.now,
 		Viewer: outbox.Viewer{ID: pv.ViewerID, Login: pv.Viewer},
 		Merge: outbox.MergePayload{Owner: m.Owner, Name: m.Name, Number: link.Number, PRNodeID: link.NodeID,
-			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method}})
+			Branch: c.HeadBranch, HeadOID: local, BaseBranch: c.BaseBranch, BaseRepo: m.Owner + "/" + m.Name, Method: pv.Method,
+			Cleanup: cleanupOf(pv)}})
 	return ops, s, err
 }
 
@@ -570,7 +571,20 @@ func recordMerged(tx Tx, stored string, now time.Time) error {
 		return nil
 	}
 	if c.CloseMerged(now) {
-		return tx.UpdateChange(c)
+		if err := tx.UpdateChange(c); err != nil {
+			return err
+		}
+		return mergedEvent(tx, c.ID, true, now)
 	}
 	return nil
+}
+
+// mergedEvent tells that change id was merged and closed (#258): written by whoever closes
+// it, so once. byYugao: the merge was yugao's.
+func mergedEvent(tx Tx, id review.ChangeID, byYugao bool, now time.Time) error {
+	e := review.Event{Kind: review.EventMerged, ChangeID: id, By: review.EventByUser, At: now}
+	if byYugao {
+		e.Approval = review.EventMergePR
+	}
+	return tx.AddEvent(e)
 }

@@ -697,6 +697,9 @@ type Report struct {
 	// answered (memory only, never in the operation's result: the sender copies them as the
 	// sync does, openspec/changes/archive/2026-12-15-pr-edit design.md 6.2). nil: no answer read.
 	Edited *EditedText
+	// OtherHead: Sent because the pull request was found merged at another head than the
+	// one approved (memory only): nothing is removed after it (#258).
+	OtherHead bool
 }
 
 // Lookup is what a look for a create's pull request found (design.md 7.3 の 7).

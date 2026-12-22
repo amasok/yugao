@@ -146,7 +146,7 @@ func MergeCheck(p MergePayload, s PRState) (r Report, decided bool) {
 	case s.State == "MERGED" && s.HeadOID == p.HeadOID:
 		return Report{Outcome: Sent, Result: Result{At: s.At}}, true
 	case s.State == "MERGED":
-		return Report{Outcome: Sent, Result: Result{At: s.At,
+		return Report{Outcome: Sent, OtherHead: true, Result: Result{At: s.At,
 			Warning: tMergedOtherAt.F(l, ShortLabel(l, s.HeadOID))}}, true
 	case s.State != "OPEN":
 		return Report{Outcome: Refused, Message: tMergeClosed.In(l)}, true

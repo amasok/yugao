@@ -2,10 +2,11 @@ package outbox
 
 import (
 	"path/filepath"
+	"strings"
+	"unicode"
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/review"
-	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // What an approval to merge removes afterwards (openspec/changes/pr-followup
@@ -76,7 +77,8 @@ func (c *MergeCleanup) Valid(branch string) bool {
 // the same once written to the store and read again (JSON and termsafe change bytes not of
 // UTF-8 and control characters; such a path would name another place, or none).
 func CleanupPathOK(path string) bool {
-	return filepath.IsAbs(path) && filepath.Clean(path) == path && utf8.ValidString(path) && termsafe.String(path) == path
+	return filepath.IsAbs(path) && filepath.Clean(path) == path && utf8.ValidString(path) &&
+		!strings.ContainsFunc(path, func(r rune) bool { return r == utf8.RuneError || unicode.In(r, unicode.C, unicode.Zl, unicode.Zp) })
 }
 
 // RevokeCleanupID is what revokes the cleanup of merge approval approvalID: put when the

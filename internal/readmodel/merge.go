@@ -31,6 +31,9 @@ type MergePreview struct {
 	Warnings  []string `json:"warnings"`
 	Notes     []string `json:"notes"` // what to know (the local threads, the branch kept)
 	Reapprove bool     `json:"reapprove"`
+	// Cleanup is what is removed on this computer after the merge (the TUI's, #258; nil:
+	// nothing is). Never in JSON: it has local paths.
+	Cleanup *CleanupPlan `json:"-"`
 }
 
 // Allows reports whether the repository allows merge method m.

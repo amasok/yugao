@@ -93,6 +93,7 @@ func TestMigration29KeepsOutboxAndEvents(t *testing.T) {
 
 // A step is one process's: taken once until its lease ends, and ended only by its taker.
 func TestCleanupTakenByOne(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	defer s.Close()
 	now := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
