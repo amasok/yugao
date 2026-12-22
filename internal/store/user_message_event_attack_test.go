@@ -15,6 +15,7 @@ import (
 // Rows a sandbox may write past the CHECKs: only the one of its fields is read, so no text
 // put in message (or beside it) reaches a reader.
 func TestAttackMessageEventRowsTampered(t *testing.T) {
+	t.Parallel()
 	s := openNew(t, filepath.Join(t.TempDir(), "s.db"))
 	db := s.db
 	conn, err := db.Conn(ctx)

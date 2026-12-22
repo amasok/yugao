@@ -138,6 +138,10 @@ func TestAttackAcceptRefusedLeavesNothing(t *testing.T) {
 				}
 				if c.do != nil {
 					c.do(t, f, id)
+				} else {
+					// The change has a lane already, so that the store's own check of a lane it
+					// writes is not what refuses: the call's lane must be checked by itself.
+					f.updateStore(t, func(tx Tx) error { return tx.SetChangeLane(review.ChangeID(f.change), "prj-z") })
 				}
 				before := f.kept(t)
 				err := act(f, id, c.lane)
