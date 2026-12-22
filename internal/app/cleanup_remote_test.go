@@ -277,6 +277,23 @@ func TestBaseFastForwardKept(t *testing.T) {
 	}
 }
 
+// GitHub's base does not have the merge yet when it is fetched: the base alone waits, and is
+// moved the next time.
+func TestBaseWaitsForGitHubsBranch(t *testing.T) {
+	t.Parallel()
+	f := cleanableAll(t)
+	f.approveClean(t)
+	f.send(t)
+	f.g.ffErr = &outbox.FFStop{Reason: outbox.FFRemoteMoved}
+	if r := f.run(t, f.c); !r.Left || f.rows(t) != "gh_branch:done base:pending "+allDone {
+		t.Fatalf("%+v, rows %s", r, f.rows(t))
+	}
+	f.g.ffErr = nil
+	if r := f.run(t, f.c); r.Left || f.rows(t) != "gh_branch:done base:done "+allDone {
+		t.Errorf("%+v, rows %s", r, f.rows(t))
+	}
+}
+
 // Without the merge's commit the base waits, and the rest does not.
 func TestBaseWaitsForTheMergesCommit(t *testing.T) {
 	t.Parallel()

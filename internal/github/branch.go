@@ -47,7 +47,8 @@ const headBranchQuery = `query HeadBranch($id: ID!, $branch: String!, $ref: Stri
     id state merged headRefOid headRefName baseRefName isCrossRepository
     baseRepository { id nameWithOwner deleteBranchOnMerge defaultBranchRef { name }
       ref(qualifiedName: $ref) { target { oid } branchProtectionRule { id } refUpdateRule { allowsDeletions }
-        rules(first: $rules) { totalCount nodes { type } } }
+        rules(first: $rules) { totalCount nodes { type } }
+        associatedPullRequests(states: [OPEN], first: $pulls) { totalCount nodes { id } } }
       based: pullRequests(baseRefName: $branch, states: [OPEN], first: 1) { totalCount }
       from: pullRequests(headRefName: $branch, states: [OPEN], first: $pulls) { totalCount nodes { id isCrossRepository } } } } }
 }`
@@ -96,6 +97,13 @@ func (c *Client) HeadBranch(ctx context.Context, id, branch string) (BranchState
 							Type string `json:"type"`
 						} `json:"nodes"`
 					} `json:"rules"`
+					// Those of its head in any repository: one of a fork to its parent too.
+					Pulls *struct {
+						Total int `json:"totalCount"`
+						Nodes []struct {
+							ID string `json:"id"`
+						} `json:"nodes"`
+					} `json:"associatedPullRequests"`
 				} `json:"ref"`
 				Based *struct {
 					Total int `json:"totalCount"`
@@ -116,9 +124,12 @@ func (c *Client) HeadBranch(ctx context.Context, id, branch string) (BranchState
 	out := BranchState{Date: r.Date}
 	n := d.Node
 	// A branch protection rule only the repository's administrators may read is an error of
-	// its own field: GitHub then refuses the deletion itself, if the rule does.
+	// its own field: the branch is taken as protected.
+	hidden := false
 	errs := slices.DeleteFunc(slices.Clone(r.Errors), func(e GraphQLError) bool {
-		return n != nil && len(e.Path) > 0 && e.Path[len(e.Path)-1] == "branchProtectionRule"
+		rule := n != nil && len(e.Path) > 0 && e.Path[len(e.Path)-1] == "branchProtectionRule"
+		hidden = hidden || rule
+		return rule
 	})
 	if len(errs) > 0 && (n != nil || !notFound(errs)) {
 		return BranchState{}, &APIError{Status: http.StatusOK, Message: errs[0].Message, Type: errs[0].Type}
@@ -159,11 +170,17 @@ func (c *Client) HeadBranch(ctx context.Context, id, branch string) (BranchState
 		if ref.Target != nil && ValidOID(ref.Target.OID) {
 			out.OID = ref.Target.OID
 		}
-		out.Protected = ref.Protection != nil || ref.Update != nil && !ref.Update.Deletions ||
+		out.OtherPulls = out.OtherPulls || ref.Pulls == nil || ref.Pulls.Total > len(ref.Pulls.Nodes)
+		if ref.Pulls != nil {
+			for _, p := range ref.Pulls.Nodes {
+				out.OtherPulls = out.OtherPulls || p.ID != id
+			}
+		}
+		out.Protected = hidden || ref.Protection != nil || ref.Update != nil && !ref.Update.Deletions ||
 			ref.Rules == nil || ref.Rules.Total > len(ref.Rules.Nodes)
 		if ref.Rules != nil {
 			for _, x := range ref.Rules.Nodes {
-				out.Protected = out.Protected || x.Type == "DELETION"
+				out.Protected = out.Protected || x.Type == "DELETION" || x.Type == "" // (not said)
 			}
 		}
 	}

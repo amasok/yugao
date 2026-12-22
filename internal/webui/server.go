@@ -192,6 +192,10 @@ type Server struct {
 	// set) and finish (until it is busy) hold it too. Always taken before mu.
 	buildMu sync.Mutex
 	work    sync.WaitGroup // the approvals and sends running on ctx
+
+	// cleanMu: one cleanup after a merge at a time, an approval's from its send on (never
+	// taken with mu held).
+	cleanMu sync.Mutex
 }
 
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is

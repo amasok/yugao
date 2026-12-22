@@ -534,6 +534,9 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 		}
 		if waits {
 			res.Left = true
+			if step == review.CleanupBase && ctx.Err() == nil {
+				continue // nothing else waits for the base
+			}
 			break
 		}
 		if done != nil {
@@ -615,7 +618,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	}
 	row.State = review.CleanupDone
 	switch {
-	case ctx.Err() != nil && err != nil && !chk.Half:
+	case errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half:
 		row.State, row.Reason = review.CleanupPending, "" // stopped, not failed: again later
 	case err != nil:
 		row.State, row.Reason = review.CleanupFailed, review.FailedStep

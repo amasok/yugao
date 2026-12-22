@@ -91,7 +91,9 @@ func (u *Cleanup) baseItem(ctx context.Context, at cleanupAround) readmodel.Clea
 		return keep(ffKept(err))
 	}
 	it.Base = &outbox.CleanupBase{Branch: c.BaseBranch, OID: oid, Worktree: wt.Path, URL: url, Runs: outbox.PushRunsDigest(runs)}
-	it.Can, it.On = true, u.chosen(it.Step)
+	// A setting made inside the repository goes into it only when the user puts it in: the
+	// approval of a merge is no look at what runs.
+	it.Can, it.On = true, u.chosen(it.Step) && !it.ByRepoSettings()
 	return it
 }
 
@@ -136,11 +138,18 @@ func (u *Cleanup) forwardBase(ctx context.Context, id review.ChangeID, p outbox.
 		RemoteOID: commit, LocalOID: oid, Runs: runs, CheckedOut: wt.CheckedOut, Worktree: wt.Path, Within: true}))
 }
 
-// ffEnd is how a fast-forward that ended with err ended the step: kept (the reason), or
-// failed (an error).
+// errStepLater is a step that is tried again later, as one stopped.
+var errStepLater = errors.New("app: the cleanup's step waits")
+
+// ffEnd is how a fast-forward that ended with err ended the step: kept (the reason),
+// later (errStepLater), or failed (another error).
 func ffEnd(err error) (review.CleanupReason, error) {
 	if err == nil {
 		return "", nil
+	}
+	var s *outbox.FFStop
+	if errors.As(err, &s) && s.Reason == outbox.FFRemoteMoved {
+		return "", errStepLater // GitHub's branch does not have the merge yet
 	}
 	if r := ffKept(err); r != review.FailedStep {
 		return r, nil

@@ -3,6 +3,7 @@ package github
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -60,6 +61,8 @@ func TestHeadBranchKeepers(t *testing.T) {
 			func(s BranchState) bool { return s.Protected }},
 		"auto": {func(_ *fakegithub.Pulls, r *fakegithub.ReviewData) { r.Branch.AutoDelete = true }, nil,
 			func(s BranchState) bool { return s.DeleteOnMerge }},
+		"to the parent": {func(_ *fakegithub.Pulls, r *fakegithub.ReviewData) { r.Branch.Upstream = true }, nil,
+			func(s BranchState) bool { return s.OtherPulls }},
 		"base of another":   {nil, &fakegithub.PR{Head: "feat/y", Base: "feat/x"}, func(s BranchState) bool { return s.OtherPulls }},
 		"head of another":   {nil, &fakegithub.PR{Head: "feat/x", Base: "dev"}, func(s BranchState) bool { return s.OtherPulls }},
 		"another, closed":   {nil, &fakegithub.PR{Head: "feat/x", Base: "dev", State: "CLOSED"}, func(s BranchState) bool { return !s.OtherPulls }},
@@ -97,6 +100,19 @@ func TestHeadBranchNotSaid(t *testing.T) {
 	if s, err := c.HeadBranch(ctx, "PR_1", "feat/x"); err != nil || !s.There || !s.Protected || !s.OtherPulls || s.OID != "" || s.HeadOID != "" ||
 		s.HeadRef != "" || s.BaseRepo != "" || s.RepoID != "" {
 		t.Errorf("not of their form = %+v %v", s, err)
+	}
+	// A rule that is null, and a list of the branch's pull requests cut short.
+	const rest = `,"isCrossRepository":false,"baseRepository":{"id":"R_1","nameWithOwner":"a/b","based":{"totalCount":0},` +
+		`"from":{"totalCount":0,"nodes":[]},"ref":{"rules":{"totalCount":1,"nodes":[%s]},"associatedPullRequests":{"totalCount":%d,"nodes":[]}}}}}`
+	for _, a := range []struct {
+		rule            string
+		pulls           int
+		protected, used bool
+	}{{`{"type":"CREATION"}`, 0, false, false}, {`null`, 0, true, false}, {`{"type":"CREATION"}`, 1, false, true}} {
+		f.Answer("HeadBranch", node+fmt.Sprintf(rest, a.rule, a.pulls))
+		if s, err := c.HeadBranch(ctx, "PR_1", "feat/x"); err != nil || s.Protected != a.protected || s.OtherPulls != a.used {
+			t.Errorf("%+v = %+v %v", a, s, err)
+		}
 	}
 	f.Answer("HeadBranch", `{"node":{"__typename":"Issue","id":"PR_1"}}`)
 	if s, err := c.HeadBranch(ctx, "PR_1", "feat/x"); err != nil || s.Found {

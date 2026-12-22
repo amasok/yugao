@@ -37,6 +37,8 @@ type HeadBranch struct {
 	// and Default its default branch (main by default).
 	AutoDelete bool
 	Default    string
+	// Upstream: an open pull request of the branch is in the repository's parent.
+	Upstream bool
 	// Refusal makes GitHub refuse the deletion with this message.
 	Refusal string
 }
@@ -67,7 +69,7 @@ func (p *Pulls) headBranch(q Query) answer {
 	}
 	repo := p.owner + "/" + p.name
 	b := r.Branch
-	var ref any
+	var ref map[string]any
 	if !b.Gone && str(q, "ref") == "refs/heads/"+branch {
 		var rule any
 		if b.Protected {
@@ -80,7 +82,10 @@ func (p *Pulls) headBranch(q Query) answer {
 		ref = map[string]any{"target": map[string]any{"oid": or(b.OID, r.HeadOID)}, "branchProtectionRule": rule, "refUpdateRule": nil,
 			"rules": map[string]any{"totalCount": len(rules), "nodes": rules}}
 	}
-	based, from := 0, []any{}
+	based, from, of := 0, []any{}, []any{}
+	if b.Upstream {
+		of = append(of, map[string]any{"id": "PR_upstream"})
+	}
 	for i := range p.prs {
 		x, o := &p.prs[i], p.reviews[p.prs[i].Number]
 		if o == nil {
@@ -94,7 +99,13 @@ func (p *Pulls) headBranch(q Query) answer {
 		}
 		if or(o.HeadRef, x.Head) == branch {
 			from = append(from, map[string]any{"id": x.ID, "isCrossRepository": or(o.HeadRepo, repo) != repo})
+			if or(o.HeadRepo, repo) == repo {
+				of = append(of, map[string]any{"id": x.ID})
+			}
 		}
+	}
+	if ref != nil {
+		ref["associatedPullRequests"] = map[string]any{"totalCount": len(of), "nodes": of}
 	}
 	return p.data(map[string]any{"node": map[string]any{"__typename": "PullRequest", "id": pr.ID, "state": pr.State,
 		"merged": pr.State == "MERGED", "headRefOid": r.HeadOID, "headRefName": or(r.HeadRef, pr.Head), "baseRefName": or(r.BaseRef, pr.Base),

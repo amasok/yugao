@@ -1,6 +1,8 @@
 package readmodel
 
 import (
+	"slices"
+
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -43,6 +45,12 @@ type CleanupItem struct {
 	URL      termsafe.Text
 	Runs     []FFRun
 	MoreRuns int
+}
+
+// ByRepoSettings reports whether what it does goes by git settings set inside the
+// repository, which an agent in a sandbox may write.
+func (it CleanupItem) ByRepoSettings() bool {
+	return slices.ContainsFunc(it.Runs, func(r FFRun) bool { return r.InRepo && r.Use == string(outbox.FFPinned) })
 }
 
 // item is p's item of step (nil when it has none).
@@ -144,7 +152,7 @@ var (
 	tCleanupFailed   = i18n.New("消せませんでした", "could not remove it")
 	tKeptBaseDirty   = i18n.New("開いている作業ツリーがきれいでないか、動かせない状態です", "the work tree it is open in is not clean, or cannot be moved")
 	tKeptBaseNotFF   = i18n.New("手元にだけあるコミットがあり、早送りできません", "it has commits only here, so it cannot be fast-forwarded")
-	tKeptBaseMoved   = i18n.New("手元のブランチかつなぎ方が、承認したときと違います", "the local branch, or the way to GitHub, is not as approved")
+	tKeptBaseMoved   = i18n.New("手元のブランチか、GitHub へのつなぎ方が、承認したときと違います", "the local branch, or the way to GitHub, is not as approved")
 	tKeptOtherPR     = i18n.New("ほかの開いた PR が使っています", "another open pull request uses it")
 	tKeptProtected   = i18n.New("GitHub の保護のルールがあります", "GitHub's protection rules keep it")
 	tKeptFork        = i18n.New("fork のブランチです", "it is a fork's branch")

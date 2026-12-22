@@ -32,6 +32,7 @@ design.md の続き。今の merge の確認の画面 (`M`) は docs/tui.md の�
 ```
 
 - 行の順は、デザインカンプに合わせて worktree → ローカルのブランチ → GitHub のブランチ → base の早送り → `@f` の worktree (Web も同じ)。行う順は 3.7 のまま。初めの選びは設定 `[merge] cleanup` (既定は全部、Q7) で、下の確かめで消せないものは灰色の `[-]` で選べず、わけを 1 行出す (例: `[-] worktree を消す … まだコミットしていない変更が 1 ファイル (notes.md)`)。
+- base の早送りがリポジトリの中の git の設定 (sandbox の agent が書ける) を使うときは、初めは外す。`space` で入れたときだけ行い、Web では選べない。
 - 無視されたファイル (`.gitignore` に合うファイル) がある worktree は初めに外し、`⚠ 無視されたファイル 3 個も消えます (.env ほか)` と出す。`space` で入れたときだけ消す (Q9)。
 - 片付けの選びは画面の中だけで、承認したときに payload に入る (D6)。
 - 選べる行が 1 つも無いときは段を「片付けるものはありません」の 1 行にする。
@@ -124,11 +125,11 @@ yugao が確かめられるのは、yugao の TUI (自分とほか。3.8)・こ�
 ### 4.1 操作 `delete_branch`
 
 - merge の承認の 2 つ目の操作。payload は ref の名前と、merge した head の oid。merge の操作が `done` になってから送る (今の操作の順の決まり)。
-- 送る前に GitHub で確かめる: PR の head が同じリポジトリ (fork でない)・ブランチが base とリポジトリの既定のブランチでない・ブランチの今の oid が payload の oid と同じ・**そのブランチを base にする開いた PR が無い** (あれば消すとその PR が閉じるので消さない、`other_pr_base`)。
-- 消す: GraphQL の ref の削除。確かめと削除の間に push されうる隙間は、条件付きの更新 (`updateRefs` の `beforeOid`) が使えればそれで閉じる (実装で GitHub の今の API を確かめる。使えなければ確かめのすぐ後に消し、隙間を文書に書く)。
-- ブランチがもう無ければ `done`。保護のルールで断られたら `failed` (`protected`)。どちらも merge は戻さない。
+- 送る前に GitHub で確かめる: PR の head が同じリポジトリ (fork でない)・ブランチが base とリポジトリの既定のブランチでない・ブランチの今の oid が payload の oid と同じ・**そのブランチを base か head にする開いた PR がほかに無い** (あれば消すとその PR が閉じるので消さない、`other_pr_base`)・保護のルールや削除を禁じる ruleset が無い (`protected`)。読めないものがあれば残す。
+- 消す: GraphQL の ref の削除。確かめと削除の間に push されうる隙間は、条件付きの更新 (`updateRefs` の `beforeOid`) で閉じる。
+- ブランチがもう無ければ `done`。確かめで見えなかった保護のルールで断られたら `failed` (`protected`)。どちらも merge は戻さない。
 - 確かめの外れ: fork は `fork`、base・既定のブランチは `base_branch`、oid が違えば `moved`、ほかの PR の base は `other_pr_base`。外れたときは操作を `done` にして、わけを `merge_cleanups` に書く (承認を「失敗」にしない)。
-- GitHub のエラーで送れなかったときは、今の送り出しの決まりのまま承認が `failed` か `保留` で `4 承認待ち` に残る。承認し直すと、merge は `done` なので `delete_branch` だけを送り直す。
+- GitHub のエラーで送れなかったときは、操作が `failed` で残る。変更は閉じていて `M` は開かないので、概要の `r` で `delete_branch` だけを送り直し、`x` で捨てる。
 - リポジトリの設定 `deleteBranchOnMerge` が真なら、行は「GitHub が消します (リポジトリの設定)」で選べず、操作を積まない。
 
 ### 4.2 outbox

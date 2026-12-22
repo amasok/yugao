@@ -2,6 +2,7 @@ package webui
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/app"
@@ -30,12 +31,17 @@ const CleanupPoll = time.Minute
 // places idx, approved just now), and writes how both went in results.
 func (s *Server) sendAndClean(ctx context.Context, repo Repo, items []sessionItem, idx []int, results []result) {
 	l := s.opt.Lang
+	merges := slices.ContainsFunc(idx, func(i int) bool { return items[i].kind == readmodel.ScreenMerge })
+	if merges {
+		// From before the merge is made: the look each minute would take its steps, and how
+		// they went would not be said here.
+		s.cleanMu.Lock()
+		defer s.cleanMu.Unlock()
+	}
 	state, msg, branches := s.send(ctx, repo)
-	merges := false
 	for _, i := range idx {
 		results[i].SentState = state
 		results[i].Message = tApprovedThen.F(l, msg)
-		merges = merges || items[i].kind == readmodel.ScreenMerge
 	}
 	if !merges {
 		return
@@ -115,7 +121,12 @@ func (s *Server) cleanAgain() {
 		s.work.Add(1) // under mu: the stop waits for it
 		s.mu.Unlock()
 		for _, repo := range open {
-			if _, err := s.clean(s.ctx, repo); err != nil && s.ctx.Err() == nil {
+			if !s.cleanMu.TryLock() {
+				break // an approval's merge is being sent and cleaned up: the next time
+			}
+			_, err := s.clean(s.ctx, repo)
+			s.cleanMu.Unlock()
+			if err != nil && s.ctx.Err() == nil {
 				s.logT(tLogCleanup, err)
 			}
 		}

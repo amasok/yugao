@@ -26,7 +26,7 @@ func TestCloneCopiesEveryField(t *testing.T) {
 		reflect.TypeOf(Check{}):             5,
 		reflect.TypeOf(Person{}):            2,
 		reflect.TypeOf(Merge{}):             3,
-		reflect.TypeOf(HeadBranch{}):        7,
+		reflect.TypeOf(HeadBranch{}):        8,
 		reflect.TypeOf(Deletion{}):          4,
 		reflect.TypeOf(ReviewThreadWrite{}): 5,
 	} {

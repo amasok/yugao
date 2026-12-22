@@ -157,6 +157,7 @@
       clean_command: " [コマンドを動かす]",
       clean_ignored: "⚠ 無視されたファイル {0} 個も消えます ({1})",
       clean_note_open: "エディターやほかの端末がこの worktree を開いているかは確かめられません",
+      clean_note_shell: "消したあとも、その中にいたシェルは消えたフォルダに残ります",
       clean_note_when: "片付けは merge が GitHub で確かめられてから行います。片付けに失敗しても merge は戻しません",
       rv_clean: "merge したあとの片付け:",
       rv_no_clean: "片付けなし",
@@ -376,6 +377,7 @@
       clean_command: " [runs a command]",
       clean_ignored: "⚠ ignored files that go too: {0} ({1})",
       clean_note_open: "whether an editor or another terminal has this worktree open cannot be told",
+      clean_note_shell: "a shell in it stays in a folder that is gone",
       clean_note_when: "the cleanup runs once GitHub confirms the merge; if it fails, the merge is not undone",
       rv_clean: "cleanup after the merge:",
       rv_no_clean: "no cleanup",
@@ -1081,7 +1083,10 @@
       for (const u of cleanUnder(x)) line.appendChild(el("div", u[0], u[1] + " clean-under"));
       list.appendChild(line);
     }
-    if (steps.some((x) => (x.key === "worktree" || x.key === "fix") && x.selected)) list.appendChild(el("div", t("clean_note_open"), "ext"));
+    if (steps.some((x) => (x.key === "worktree" || x.key === "fix") && x.can_pick)) {
+      list.appendChild(el("div", t("clean_note_open"), "ext"));
+      list.appendChild(el("div", t("clean_note_shell"), "ext"));
+    }
     list.appendChild(el("div", t("clean_note_when"), "ext"));
     r.appendChild(list);
   }

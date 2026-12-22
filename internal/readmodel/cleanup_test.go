@@ -52,7 +52,7 @@ func TestCleanupResultLine(t *testing.T) {
 			"#31 cleaned up: GitHub's branch ✓ → main fast-forwarded ✓ → worktree ✓ → local branch ✓ · #32 cleaned up: local branch ✓ feat/b", false},
 		{CleanupResult{}.WithBranches(gh), "#31 の片付け: GitHub のブランチ ✓ feat/a", "#31 cleaned up: GitHub's branch ✓ feat/a", false},
 		{kept, "#31 の片付け: ⚠ main を早送りしませんでした: dirty → ⚠ GitHub のブランチ を消せませんでした: protected",
-			"#31 cleaned up: ⚠ did not fast-forward main: dirty → ⚠ could not remove the GitHub's branch: protected", true},
+			"#31 cleaned up: ⚠ did not fast-forward main: dirty → ⚠ GitHub's branch could not be removed: protected", true},
 		{CleanupResult{}, "", "", false},
 	} {
 		ja, bad := c.res.Line(i18n.Ja)

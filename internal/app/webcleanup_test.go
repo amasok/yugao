@@ -130,8 +130,8 @@ func TestCleanupTheBrowserMayNotChoose(t *testing.T) {
 	f.g.runs = []outbox.PushRun{run}
 	in := f.mergeScreen(t)
 	it := in.Preview.(readmodel.MergePreview).Cleanup.Items[3]
-	tui := f.plan(t).Cleanup.Items[3]
-	if !tui.Can || it.Can || it.On || it.Why == "" || len(it.Runs) != 1 {
+	tui := f.plan(t).Cleanup.Items[3] // there it is put in by hand only
+	if !tui.Can || tui.On || it.Can || it.On || it.Why == "" || len(it.Runs) != 1 {
 		t.Errorf("in the TUI %+v, in the browser %+v", tui, it)
 	}
 	f.publish.WithCleanup(plansNothing{})

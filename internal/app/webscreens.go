@@ -4,7 +4,6 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"slices"
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -452,9 +451,7 @@ func (p *Publish) webCleanup(ctx context.Context, by actor.Actor, pv readmodel.M
 		it := &plan.Items[i]
 		// As a push (whyNotWeb): what runs by a setting made inside the repository, which an
 		// agent in a sandbox may write, is approved in the TUI only.
-		if it.Can && slices.ContainsFunc(it.Runs, func(r readmodel.FFRun) bool {
-			return r.InRepo && !r.Usual && r.Use == string(outbox.FFPinned)
-		}) {
+		if it.Can && it.ByRepoSettings() {
 			it.Can, it.On, it.Why = false, false, termsafe.TextOf(tWebBaseSettings.In(i18n.Default()))
 		}
 	}

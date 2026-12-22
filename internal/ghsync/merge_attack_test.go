@@ -37,27 +37,27 @@ func TestDeleteBranchOnBadReads(t *testing.T) {
 		}},
 		"no rules": {why: review.KeptProtected, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":{"totalCount":0},"from":{"totalCount":0,"nodes":[]}`,
-				`{"target":{"oid":"`+head+`"}}`))
+				`{"target":{"oid":"`+head+`"},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 		"more rules than read": {why: review.KeptProtected, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":{"totalCount":0},"from":{"totalCount":0,"nodes":[]}`,
-				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":101,"nodes":[]}}`))
+				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":101,"nodes":[]},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 		"more pulls than read": {why: review.KeptOtherPR, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":{"totalCount":0},"from":{"totalCount":1000000,"nodes":[]}`,
-				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]}}`))
+				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 		"pulls not said": {why: review.KeptOtherPR, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":null,"from":null`,
-				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]}}`))
+				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 		"a pull whose repository is not said": {why: review.KeptOtherPR, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":{"totalCount":0},"from":{"totalCount":1,"nodes":[{"id":"PR_other"}]}`,
-				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]}}`))
+				`{"target":{"oid":"`+head+`"},"rules":{"totalCount":0,"nodes":[]},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 		"a head with control characters": {why: review.KeptMoved, set: func(s *fakegithub.Server, id string) {
 			s.Answer("HeadBranch", branchAnswer(id, head, `"based":{"totalCount":0},"from":{"totalCount":0,"nodes":[]}`,
-				`{"target":{"oid":"\u001b]0;x\u0007"},"rules":{"totalCount":0,"nodes":[]}}`))
+				`{"target":{"oid":"\u001b]0;x\u0007"},"rules":{"totalCount":0,"nodes":[]},"associatedPullRequests":{"totalCount":0,"nodes":[]}}`))
 		}},
 	} {
 		s, srv, p := senderWithServer(t)

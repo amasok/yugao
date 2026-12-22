@@ -218,6 +218,22 @@ func TestCleanupLookedAtAgain(t *testing.T) {
 	}
 }
 
+// The look each minute does not take the steps of a merge just approved: how they went is
+// said with the approval's result.
+func TestCleanupResultWhileLookedAtAgain(t *testing.T) {
+	t.Parallel()
+	f, _, _ := mergeableWeb(t)
+	f.srv.Close()
+	f.srv = f.start(Options{Publish: f.s.Publish, Groups: f.s.Groups, Credentials: f.creds, Now: f.now.Now,
+		Cleanup: f.s.Cleanup, CleanupPoll: 100 * time.Microsecond})
+	f.hc, f.csrf = f.login(f.srv)
+	_, b := f.begin(f.approvable(readmodel.ScreenMerge))
+	code, out := f.finish(b)
+	if code != http.StatusOK || !out.Results[0].Approved || !strings.Contains(out.Results[0].Cleanup, "main を早送り ✓") {
+		t.Fatalf("finish = %d %+v", code, out)
+	}
+}
+
 // The page draws the steps, their reasons and what the dialog's answer says is signed.
 func TestPageShowsTheCleanup(t *testing.T) {
 	t.Parallel()
@@ -226,7 +242,7 @@ func TestPageShowsTheCleanup(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, key := range []string{"cleanBox(box, sc, c)", `what: "cleanup"`, "c.cleanup_unread", "x.why", "c.ignored_names", "c.url", "c.runs",
-		"it.cleanup", "x.cleanup"} {
+		"it.cleanup", "x.cleanup", `t("clean_note_open")`, `t("clean_note_shell")`, `t("clean_note_when")`} {
 		if !strings.Contains(string(js), key) {
 			t.Errorf("the page does not have %s", key)
 		}
