@@ -133,7 +133,14 @@ func tryLockFile(ctx context.Context, path string) (unlock func(), junk fs.FileI
 		return nil, nil, err
 	}
 	db.SetMaxOpenConns(1)
-	tx, err := db.BeginTx(ctx, nil)
+	if err := ctx.Err(); err != nil {
+		db.Close()
+		return nil, nil, err
+	}
+	// Not ctx: the transaction would end with it, on its own time, so the lock would go while
+	// its holder, told to stop, still records what it sent, or stay a little after unlock. It
+	// does not wait (busy_timeout).
+	tx, err := db.BeginTx(context.WithoutCancel(ctx), nil)
 	if err != nil {
 		db.Close()
 		var se *sqlite.Error
