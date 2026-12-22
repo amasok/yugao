@@ -201,7 +201,7 @@ func TestAttackDiffMemoKey(t *testing.T) {
 	oid := func(c byte) string { return string(repeat(c, 40)) }
 	var m diffMemo
 	files := []readmodel.DiffFile{{Path: "a.go", Hunks: []readmodel.DiffHunk{{Lines: []readmodel.DiffLine{{Text: "x"}}}}}}
-	m.put(oid('a'), oid('b'), "p", files)
+	m.put(RangeAll, oid('a'), oid('b'), "p", files)
 	for name, k := range map[string][3]string{
 		"base":        {oid('c'), oid('b'), "p"},
 		"head":        {oid('a'), oid('c'), "p"},
@@ -211,24 +211,27 @@ func TestAttackDiffMemoKey(t *testing.T) {
 		"short base":  {oid('a')[:39], oid('b'), "p"},
 		"upper-cased": {"A" + oid('a')[1:], oid('b'), "p"},
 	} {
-		if _, ok := m.get(k[0], k[1], k[2]); ok {
+		if _, ok := m.get(RangeAll, k[0], k[1], k[2]); ok {
 			t.Errorf("a diff kept for %s was given for another %s", "a/b/p", name)
 		}
 	}
-	if _, ok := m.get(oid('a'), oid('b'), "p"); !ok {
+	if _, ok := m.get(RangeSinceReview, oid('a'), oid('b'), "p"); ok {
+		t.Error("the whole change's files were given for another range of the same commits")
+	}
+	if _, ok := m.get(RangeAll, oid('a'), oid('b'), "p"); !ok {
 		t.Fatal("the diff put is not kept")
 	}
 	// A put with a short head replaces nothing and keeps the old.
-	m.put(oid('a'), "feat/x", "p", nil)
-	if _, ok := m.get(oid('a'), oid('b'), "p"); !ok {
+	m.put(RangeAll, oid('a'), "feat/x", "p", nil)
+	if _, ok := m.get(RangeAll, oid('a'), oid('b'), "p"); !ok {
 		t.Error("a refused put dropped the kept diff")
 	}
-	if _, ok := m.get(oid('a'), "feat/x", "p"); ok {
+	if _, ok := m.get(RangeAll, oid('a'), "feat/x", "p"); ok {
 		t.Error("a diff of a branch name was kept")
 	}
 	// What was put is not changed by the caller that put it.
 	files[0].Hunks[0].Lines[0].Text = "mutated"
-	got, _ := m.get(oid('a'), oid('b'), "p")
+	got, _ := m.get(RangeAll, oid('a'), oid('b'), "p")
 	if got[0].Hunks[0].Lines[0].Text != "x" {
 		t.Error("the caller that put changed the kept diff")
 	}

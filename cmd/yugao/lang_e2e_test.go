@@ -440,14 +440,14 @@ func TestEnglishEndToEnd(t *testing.T) {
 	// The user reads the diff, the fix commit's diff and the list of keys.
 	r.waitFor("reply draft")
 	r.key("d")
-	r.waitFor("range: [whole]")
+	r.waitFor("range: whole (from main)")
 	r.waitFor("Use a digit here") // (the thread among the diff's rows, for })
 	// The fix commit's link is written by a refresh (the trailer), which may come after the
 	// reply draft is on the screen: F says "no fix commit" until the thread shows it.
 	r.waitFor("fix commit: " + fix[:7])
 	r.key("}", "F")
 	r.waitFor("range: [fix commits")
-	r.waitFor("fix commit " + fix[:7] + " fix: two to 2")
+	r.waitFor("a.go (1/1) · " + fix[:7] + " fix: two to 2")
 	// The hint row keeps six keys at most (#252): R whole is in the "?" list now.
 	r.waitFor("esc back to the range")
 	r.key("?")
@@ -455,7 +455,7 @@ func TestEnglishEndToEnd(t *testing.T) {
 	r.key("esc")
 	r.waitFor("esc back to the range")
 	r.key("esc")
-	r.waitFor("range: [whole]")
+	r.waitFor("range: whole (from main)")
 	r.key("1")
 
 	// The user approves the reply on the TUI and sends it.

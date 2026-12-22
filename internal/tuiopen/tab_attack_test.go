@@ -134,7 +134,9 @@ func answerTUI(t *testing.T, dir, answer string) Running {
 	if err != nil {
 		t.Fatal(err)
 	}
-	socks := localsock.Serve(context.Background(), []*localsock.Listener{ln}, 2, func(c *net.UnixConn) {
+	// More at once than a test sends in a row: a connection answered may still hold its place
+	// when the next one comes, and one over the most is closed without an answer.
+	socks := localsock.Serve(context.Background(), []*localsock.Listener{ln}, 8, func(c *net.UnixConn) {
 		defer c.Close()
 		_ = c.SetDeadline(time.Now().Add(5 * time.Second))
 		buf := make([]byte, 4096)

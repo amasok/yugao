@@ -47,6 +47,10 @@ func (NoGit) Log(context.Context, string, string) ([]review.LogCommit, error) {
 	return nil, ErrNoGit
 }
 
+func (NoGit) LastTouched(context.Context, string, string) (map[string]review.Commit, error) {
+	return nil, ErrNoGit
+}
+
 func (NoGit) Subjects(context.Context, []string) (map[string]string, error) {
 	return nil, ErrNoGit
 }

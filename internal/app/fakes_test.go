@@ -102,6 +102,10 @@ type fakeGit struct {
 	mergeBaseErr map[string]error
 	mergeBases   []string
 
+	touched     map[string]review.Commit // LastTouched
+	touchedErr  error
+	touchedRuns int
+
 	pushURL    string // the remote's push URL as PushURL checked it
 	pushURLErr error  // PushURL refuses (gitrepo.ErrNotTheRepository and the like)
 	runs       []outbox.PushRun
@@ -357,6 +361,15 @@ func (g *fakeGit) Log(_ context.Context, base, head string) ([]review.LogCommit,
 		out = append(out, review.LogCommit{OID: o, Parents: c.parents, Trailers: c.trailers, Subject: c.subject})
 	}
 	return out, nil
+}
+
+// LastTouched is what the test set (touched, touchedErr), counted.
+func (g *fakeGit) LastTouched(context.Context, string, string) (map[string]review.Commit, error) {
+	g.call()
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.touchedRuns++
+	return g.touched, g.touchedErr
 }
 
 func (g *fakeGit) Subjects(_ context.Context, oids []string) (map[string]string, error) {

@@ -1,7 +1,7 @@
 ## ADDED Requirements
 
 ### Requirement: コミットの時刻とファイルを変えたコミットを読む
-`get_review` と `yugao review show --json` のコミットには、コミットした時刻 `at` を付け、`get_diff` と `yugao diff --json` の範囲が `since_review` か `thread` のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid` と `subject`) を付ける (MUST)。読めないときは欄を省く。`commit` の大きさも `get_diff` の 1 回の出力の上限に数える。
+`get_review` と `yugao review show --json` のコミットには、コミットした時刻 `at` を付け、`get_diff` と `yugao diff --json` の範囲が `since_review` か `thread` (修正コミット。ほかの人の PR のスレッドのあとの差分は除く) のファイルには、その範囲でファイルを最後に変えたコミット `commit` (`oid` と `subject`) を付ける (MUST)。読めないときは欄を省く。`commit` の大きさも `get_diff` の 1 回の出力の上限に数える。
 根拠: #262、local-canvas の design-review.md 1.3・4.1
 
 #### Scenario: CLI と MCP で同じ

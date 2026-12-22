@@ -318,7 +318,7 @@ func TestDiffViewLines(t *testing.T) {
 	}
 	var sv view = v
 	var uv underView = v
-	if got := sv.title(m); !strings.Contains(got, "a.go (1/3)") || !strings.Contains(got, "範囲: [全体]") {
+	if got := sv.title(m); !strings.Contains(got, "a.go (1/3)") || !strings.Contains(got, "範囲: 全体 (") {
 		t.Errorf("title = %q", got)
 	}
 	if got := sv.keys(m); got != "}/{ スレッド  n/N ファイル" { // (on the hunk's heading: design-screens.md 1.1)

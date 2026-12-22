@@ -28,7 +28,7 @@ func readyRange(t *testing.T, f *rangeFixture) *run {
 // is still at line 15 below the one of line 3, and "]" "[" would end on line 3's.
 func toThread15(r *run) {
 	r.key("d")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	r.waitFor("古くなったスレッド")
 	r.waitFor("+ FIFTEEN")
 	// The outdated thread is folded at the file's end (review-layout): the second thread.
@@ -44,14 +44,15 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	r := readyRange(t, f)
 	toThread15(r)
 	r.key("F")
-	r.waitFor("範囲: [修正コミット " + short(f.th15) + "]")
-	r.waitFor("修正コミット " + shortOID(f.fix) + " fix fifteen")
+	r.waitFor("範囲: [" + short(f.th15) + " の修正コミット]")
+	r.waitFor("a.go (1/1) ・ " + shortOID(f.fix) + " fix fifteen")
 	r.waitFor("+ FIFTEEN")
 
 	f.repo.Write("a.go", lines20(map[int]string{3: "three", 15: "FIFTEEN2"}))
 	second := f.repo.Commit("fix again\n\nYugao-Thread: " + f.th15)
 	r.key("ctrl+r")
-	r.waitFor("修正コミット 2 個 " + shortOID(f.repo.OID(f.fix+"^")) + "…" + shortOID(second) + " (最初の親から最後まで)")
+	r.waitFor("の修正コミット] " + shortOID(f.repo.OID(f.fix+"^")) + "…" + shortOID(second))
+	r.waitFor("a.go (1/1) ・ " + shortOID(second) + " fix again")
 	r.waitFor("+ FIFTEEN2")
 	r.waitFor("(1/1)")
 	if strings.Contains(r.screen(), "+ FIFTEEN\n") || strings.Contains(r.screen(), "- FIFTEEN") {
@@ -64,12 +65,12 @@ func TestFixCommitsSameFileTwice(t *testing.T) {
 	r.key("f")
 	r.waitFor("▸ ファイル (1)")
 	r.key("esc", "esc")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	// Wait until the diff is read again after leaving, and check that it stays: a
 	// screen that showed the whole range only on its way out to the list (#208) does not pass.
 	r.waitFor("古くなったスレッド")
 	time.Sleep(200 * time.Millisecond)
-	if s := r.screen(); !strings.Contains(s, "範囲: [全体]") {
+	if s := r.screen(); !strings.Contains(s, "範囲: 全体 (main から)") {
 		t.Fatalf("esc on the fix commits did not stay on the diff:\n%s", s)
 	}
 }
@@ -81,7 +82,7 @@ func TestFixCommitsRefuseComments(t *testing.T) {
 	r := readyRange(t, f)
 	toThread15(r)
 	r.key("F")
-	r.waitFor("修正コミット " + shortOID(f.fix))
+	r.waitFor("a.go (1/1) ・ " + shortOID(f.fix))
 	r.key("j", "j", "j", "j", "c")
 	r.waitFor("修正コミットの差分にはコメントを付けられません")
 	if strings.Contains(r.screen(), "に付けます") {
@@ -189,7 +190,7 @@ func TestFixSubjectControlChars(t *testing.T) {
 	r.waitFor("⚠")
 	toThread15(r)
 	r.key("F")
-	r.waitFor("範囲: [修正コミット")
+	r.waitFor("の修正コミット]")
 	r.key("n")
 	time.Sleep(200 * time.Millisecond)
 	check("fix diff")
@@ -245,9 +246,9 @@ func TestFixCommitsEscRestoresPlace(t *testing.T) {
 		t.Fatalf("the cursor is not on the thread:\n%s", r.screen())
 	}
 	r.key("F")
-	r.waitFor("修正コミット " + shortOID(f.fix))
+	r.waitFor("a.go (1/1) ・ " + shortOID(f.fix))
 	r.key("esc")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	time.Sleep(200 * time.Millisecond)
 	if after := cursorLines(r.screen()); after != before {
 		t.Fatalf("the cursor moved: %q -> %q\n%s", before, after, r.screen())
@@ -282,7 +283,7 @@ func TestRangeNotKeptAcrossChanges(t *testing.T) {
 		}
 		return true
 	})
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 	r.key("R")
 	if first == "feat/x" { // the fixture hands feat/x off; feat/y has no hand-off yet
 		r.waitFor("範囲: [前回から]")
@@ -300,5 +301,5 @@ func TestRangeNotKeptAcrossChanges(t *testing.T) {
 	r.waitFor("コミット (")
 	r.key("d")
 	r.waitFor(other + " → ")
-	r.waitFor("範囲: [全体]")
+	r.waitFor("範囲: 全体 (main から)")
 }
