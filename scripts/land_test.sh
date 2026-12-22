@@ -280,7 +280,7 @@ run_land MOCK_GH_CASE=offline -- status
 assert_contains "$RUN_OUTPUT" "gh で取れませんでした" "Case 9 (status offline)"
 
 # Case 10: CI の全体のテストの上限は、.claude/settings.json の GOFLAGS の上限と同じ (#43)。
-ci_timeout=$(grep -o -- '-timeout [0-9]*m \./\.\.\.' "$script_dir/../.github/workflows/ci.yml" | awk '{print $2}')
+ci_timeout=$(grep -o -- 'go test .*-timeout [0-9]*m' "$script_dir/../.github/workflows/ci.yml" | awk '{print $NF}' | sort -u)
 settings_timeout=$(grep -o '"GOFLAGS": "-timeout=[0-9]*m"' "$script_dir/../.claude/settings.json" | sed 's/.*=\([0-9]*m\)"/\1/')
 [ -n "$ci_timeout" ] || fail "Case 10: ci.yml に go test の -timeout が見つかりません"
 [ "$ci_timeout" = "$settings_timeout" ] || fail "Case 10: ci.yml の上限 $ci_timeout と settings.json の上限 $settings_timeout が違います"

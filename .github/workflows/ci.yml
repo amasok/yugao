@@ -24,11 +24,16 @@ permissions:
   contents: read
 
 jobs:
+  # This is the only full run before a merge (scripts/land.sh pr only builds and vets), so
+  # it runs with -race. One job took about 30 minutes: the packages are split into shards
+  # run side by side (scripts/test_shard.sh; a package it does not name is in rest).
   test:
     strategy:
+      # A failure in one shard does not hide those of the others.
+      fail-fast: false
       matrix:
-        os: ${{ github.event_name == 'pull_request' && fromJSON('["ubuntu-latest"]') || fromJSON('["ubuntu-latest", "macos-latest"]') }}
-    runs-on: ${{ matrix.os }}
+        shard: [store, tui, wire, rest]
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -41,7 +46,30 @@ jobs:
           cache: false
       # Only restored here. ci-cache.yml saves it on main, the one place every PR can read.
       - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
-        if: runner.os == 'Linux'
+        with:
+          path: |
+            ~/go/pkg/mod
+            ~/.cache/go-build
+          key: go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-${{ github.sha }}
+          restore-keys: |
+            go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
+            go-ci-${{ runner.os }}-
+      # Keep the timeout equal to GOFLAGS in .claude/settings.json (scripts/land_test.sh).
+      - run: |
+          pkgs=$(bash scripts/test_shard.sh ${{ matrix.shard }})
+          go test -race -timeout 40m $pkgs
+
+  vet:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/go/pkg/mod
@@ -55,11 +83,23 @@ jobs:
       - run: go vet ./...
       # The Windows files (the locks among them) are built nowhere else; vet them too.
       - run: GOOS=windows go vet ./...
-      # This is the only full run before a merge (scripts/land.sh pr only builds and vets),
-      # so it runs with -race. macOS goes without: internal/wire alone took more than
-      # 10 minutes there even so (run 48022314267).
-      # Keep the timeout equal to GOFLAGS in .claude/settings.json (scripts/land_test.sh).
-      - run: go test ${{ matrix.os == 'ubuntu-latest' && '-race' || '' }} -timeout 40m ./...
+      - run: bash scripts/test_shard_test.sh
+
+  # Without -race: internal/wire alone took more than 10 minutes there even so
+  # (run 48022314267).
+  macos:
+    if: github.event_name != 'pull_request'
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: false
+      - run: go vet ./...
+      - run: go test -timeout 40m ./...
 
   # 依存と標準ライブラリの既知の脆弱性を、呼んでいるコードに絞って確かめる。
   # 手元で 10 秒ほどと軽いので、ubuntu だけで PR のたびに回す。新しく見つかった脆弱性は

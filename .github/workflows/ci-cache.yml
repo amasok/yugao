@@ -1,6 +1,6 @@
 name: CI cache
 
-# main で Go のビルドキャッシュを作り、PR の CI (ci.yml の test) に使わせる。
+# main で Go のビルドキャッシュを作り、PR の CI (ci.yml の test と vet) に使わせる。
 # - キャッシュは、作ったブランチと main のものしか読めない。PR で作っても次の PR では使えないので、main で作る。
 # - コンパイルだけで、テストは回さない (-run '^$')。テストの結果はキャッシュに入らず、PR では毎回全部回る。
 # - 新しい回が始まったら、前の回は止める (要るのは最新の 1 つだけ)。
@@ -32,7 +32,7 @@ jobs:
         with:
           go-version-file: go.mod
           cache: false
-      # path と key は ci.yml の test と同じにする。
+      # path と key は ci.yml の test・vet と同じにする。
       - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
@@ -42,7 +42,7 @@ jobs:
           restore-keys: |
             go-ci-${{ runner.os }}-${{ hashFiles('go.mod', 'go.sum') }}-
             go-ci-${{ runner.os }}-
-      # ci.yml の test と同じ組み合わせで回す (vet・Windows の vet・-race のテスト)。
+      # ci.yml の test・vet と同じ組み合わせで回す (vet・Windows の vet・-race のテスト)。
       - run: go vet ./...
       - run: GOOS=windows go vet ./...
       - run: go test -race -run '^$' ./...
