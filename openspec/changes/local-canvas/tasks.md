@@ -4,10 +4,10 @@
 
 ## 1. ダッシュボードの「3 ローカルの変更」 (design-dash.md)
 
-- [ ] 1.1 `internal/domain/review/board.go`: `DashCount.Plans`、`ConversationMarks` に `UnreadThread`・`AwaitingThread` と場所
-- [ ] 1.2 `internal/store/readonly_states.go` `dashCounts` (返信案と対応案を分ける)、`internal/store/agent.go` `conversationMarks` (`thread_id` と場所)、`internal/store/readonly.go` `crossColumns`。50 変更・1,000 発言の読みの時間を測り、コミットメッセージに書く
+- [ ] 1.1 `internal/domain/review/board.go`: `DashCount.Plans`、`DashCount.AgentThreads`・`WaitingAt` とそのスレッド、`ConversationMarks` の `UnreadThread`・`WholeUserAt`・`WholeAgentAt`、`LocalAwaiting` (新、純粋。design-dash.md 2.4)
+- [ ] 1.2 `internal/store/readonly_states.go` `dashCounts` (返信案と対応案を分ける)、`internal/store/agent.go` `conversationMarks`、`internal/store/readonly.go` `crossColumns`。50 変更・1,000 発言の読みの時間を測り、コミットメッセージに書く
 - [ ] 1.3 `internal/readmodel/cross.go` `CrossRow`・`internal/readmodel/dash.go` `DashRow` (`Plans`・`UnreadAt`・`AwaitingAt`、画面だけ)、`SortDash` の `DashLocal` の初めの並び
-- [ ] 1.4 `internal/tui/dash_local.go` (新): `localCols` (幅・見出し・行)・`agentCol`・`rowWatch`。`internal/tui/dash.go` `renderDash`・`dashPage` (3 は 1 件 1 行)・凡例・並びの言葉
+- [ ] 1.4 `internal/tui/dash_local.go` (新): `localCols` (幅・見出し・行)・`agentCol`・`rowWatch`。`internal/tui/dash.go` `renderDash`・`dashPage` (3 は 1 件 1 行)・凡例・並びの言葉、`dashJump` (3 の `]u`)
 - [ ] 1.5 `internal/tui/dash.go` `dashHeader`: 見張りと `agent:`。セクションの行から `watchDashText` を外す (`internal/tui/watch.go`)
 - [ ] 1.6 `internal/tui/dash_preview.go` `dashPreview`・`dashTabBar`: 3 の概要の行 (`previewAgentLines`)・タブの数。`internal/tui/dash_peek.go` `peekRow`・`peekStat` (新)
 - [ ] 1.7 `internal/tui/hints_test.go`・ヘルプの `s` の説明。文書: `docs/tui.md` の「横断の画面」「未読と返事待ち」「見張っているエージェント」と英語版
@@ -20,7 +20,7 @@
 - [ ] 2.3 `internal/tui/threadcard.go` `flowOf`・`flowItem.keep`・`cardLines` の切り方 (対応案を時刻の場所に)。対応案を除く引数
 - [ ] 2.4 `internal/store/agent.go`・`internal/app/query.go`・`internal/readmodel` `Thread.Unread` (画面だけ)。畳んだ行と agent タブの行に出す
 - [ ] 2.5 `internal/tui/diff_tree.go` `threadHead` (ローカルの役を消す)・`tDiffPRWide` の PR の前の文・`internal/tui/diff.go` `title` の見張り
-- [ ] 2.6 `internal/tui/agent_list.go` `agentStage` の順・`threadEntry` の言葉・`flowLines` の見出し、`internal/tui/agent.go` `lines` の 1 行
+- [ ] 2.6 `internal/tui/agent_list.go` `agentStage` の順・`threadEntry` の言葉・`flowLines` の見出し、`internal/tui/agent.go` `lines` の 1 行 (PR の前は `LocalAwaiting`)
 - [ ] 2.7 `internal/cli`・`internal/mcpserver` の golden (`commits[].at`)、`cmd/yugao/parity_test.go`
 - [ ] 2.8 文書: `docs/tui.md` (概要・差分・agent との会話)・`docs/cli.md`・`docs/mcp.md` と英語版
 - [ ] 2.9 テスト: design-review.md 6 章の段 2
@@ -37,7 +37,7 @@
 
 ## 4. PR の前の `@` のレビューと直す (design-ask.md)
 
-- [ ] 4.1 `internal/domain/review/request.go` `NewRequest`・`ErrRequestNoPR` の文
+- [ ] 4.1 `internal/domain/review/request.go` `NewRequest`・`ErrRequestNoPR` の文。`internal/domain/review/talk.go` `ThreadTalk.FinishedAt`・`TalkStateOf` と `internal/store/talk.go` `threadTalks`
 - [ ] 4.2 `internal/app/requests.go`: `Request` (worktree を作る条件)・`handRequestThreads` (ローカルのスレッドと下書きの確かめ)・`Finish` (worktree の無い `fix` の `commit` を断る)・`RequestTaken`。`internal/readmodel/request.go` `RequestOf` の `branch`
 - [ ] 4.3 `internal/tui/ask_agent.go`: `fill`・`lines`・`press`・`keys`・`submit` (下書きの y/N)。PR の前は `.worktrees/` の確かめをしない
 - [ ] 4.4 `internal/tui/dash_approvals.go` `dashAskBox`、`internal/tui/overview.go` の `askBox`、`internal/tui/dash_results.go` (worktree の無い `fix` の結果)

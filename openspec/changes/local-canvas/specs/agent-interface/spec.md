@@ -13,9 +13,9 @@
 - **THEN** ファイルに `commit` は無い
 
 ### Requirement: worktree の無い修正の頼みごとを受け取る
-`take_request` (CLI の `yugao agent take`) は、PR の前の変更の `fix` に、変更のブランチの名前 `branch` と対象のローカルのスレッドを返し、`worktree` を返さない (MUST)。道具の説明に、worktree の無い修正はそのブランチに直接コミットし、コミットごとに `Yugao-Thread` の行を書き、commit なしで終えることを書く。
+`take_request` (CLI の `yugao agent take`) は、PR の前の変更の `fix` に、変更のブランチの名前 `branch` と対象のローカルのスレッドを返し、`worktree` を返さない (MUST)。道具の説明に、worktree の無い修正はそのブランチに直接コミットし、コミットごとに `Yugao-Thread` の行を書き、commit なしで終えることと、ローカルのスレッドの指摘は `list_messages` の `thread` で読むことを書く。
 根拠: #262、local-canvas の design-ask.md 4.3
 
 #### Scenario: 受け取ったものから直す場所が分かる
 - **WHEN** ブランチ `feat/due-date` の PR の前の変更の `fix` を agent が受け取る
-- **THEN** 答えの `branch` は `feat/due-date` で、`worktree` は無く、対象のスレッドが人の発言と一緒に返る
+- **THEN** 答えの `branch` は `feat/due-date` で、`worktree` は無く、対象のスレッドが場所と発言の数 `messages` と一緒に返り、その id で `list_messages` を呼ぶと人の指摘が読める
