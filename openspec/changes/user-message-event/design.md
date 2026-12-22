@@ -63,7 +63,7 @@ Issue の「作業フォルダも探すことになる」は、気づくまで�
 
 ## 4. store
 
-種類は CHECK の値だけなので、表 `events` を作り直す (マイグレーション 1 つ。28 の見込みで、番号はリーダーが決める)。
+種類は CHECK の値だけなので、表 `events` を作り直す (マイグレーション 28。`pr-followup` より先に入れる)。
 
 - `kind` に `user_message`、列 `message TEXT CHECK (message IS NULL OR (length(message) <= 64 AND substr(message,1,4) = 'msg_'))` を足す。
 - 手順は 26 と同じ (列を名指しして写し、`sqlite_sequence` を引き継ぐ)。`seq` と epoch が変わらず、前のカーソルが使える。
