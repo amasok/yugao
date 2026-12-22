@@ -262,6 +262,11 @@ func (c *CrossModel) previewAgentLines(r readmodel.DashRow, w int, now time.Time
 		case review.PlaceRequest:
 			s += tSep.In(l) + tPrevRequest.In(l)
 		case review.PlaceLine:
+			at := placeText(r.AwaitingAt, 1<<16)
+			if cellWidth(s+tSep.In(l)+at) > room {
+				// The line's name says what is awaited: the time and the place are kept.
+				s = gl().Waiting + " " + waited(l, now, *r.LocalAwaiting)
+			}
 			s += tSep.In(l)
 			s += placeText(r.AwaitingAt, room-cellWidth(s))
 		}

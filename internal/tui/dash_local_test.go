@@ -71,7 +71,7 @@ func TestLocalSectionAsDesigned(t *testing.T) {
 		"GitHub: 2 分前に読んだ ・ 見張り: tasknote ◉ ・ agent: つながっている (MCP、12 秒前)",
 		"並び: 更新の新しい順", "tasknote ・ feat/due-date → main", "PR の前 (あなたの変更) ・ あなたの番",
 		"agent  見張り中 claude-code (lane: ", "案     ◆ 受け入れ待ち 2 (対応案)", "未読   ● 1 ・ sort.go:41 の agent の発言",
-		"待ち   … agent の返事待ち 3 分 ・ …n.go:12", "下書き ✎ 1", "@a 一言で", "◉見張り中",
+		"待ち   … 3 分 ・ main.go:12", "下書き ✎ 1", "@a 一言で", "◉見張り中",
 	} {
 		if !strings.Contains(s, want) {
 			t.Errorf("no %q", want)
