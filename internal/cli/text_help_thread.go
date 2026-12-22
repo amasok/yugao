@@ -89,6 +89,7 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
 	hfListState      = i18n.New("open (未解決と対応済み)・addressed・resolved・all のどれか。または new,unreplied,waiting,fixed,resolved,others の並び", "open (open and addressed), addressed, resolved or all; or a list of new,unreplied,waiting,fixed,resolved,others")
 	hfListNeedsAgent = i18n.New("エージェントを待つスレッド (needs_agent: true) だけ", "only the threads waiting for the agent (needs_agent: true)")
 	hfListOrigin     = i18n.New("all・local (yugao で作ったスレッド)・github (ユーザーが渡した GitHub のレビューのスレッドの写し) のどれか", "all, local (threads made in yugao) or github (copies of GitHub review threads the user handed over)")
+	hfListOnlyThread = i18n.New("このスレッド 1 件だけ (id か末尾の 6 字)。<change> は省ける。--state を省けば解決済みでも出し、ほかの絞りを渡せばそれにも合うときだけ出す", "only this thread (its id or last 6 characters); <change> may be left out; without --state it is listed even when resolved, and the other filters given must match too")
 
 	hThreadDraftReplyShort = i18n.New("GitHub のスレッドへの返信か、ほかの人の PR への行のコメントを下書きする (送るのはユーザー)", "Draft a reply to a GitHub thread, or a line comment on another person's PR (the user sends it)")
 	hThreadDraftReplyLong  = i18n.New(`GitHub に送る文を下書きします。何も送りません: ユーザーが TUI の確認の画面で承認して

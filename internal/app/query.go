@@ -642,6 +642,10 @@ type ThreadFilter struct {
 	NeedsAgent *bool
 	// Origin is "local", "github" or "all" ("" is all, design.md 7.1).
 	Origin string
+	// Thread, when set, reads that thread alone (its id or its last characters, #259): with
+	// no State it is kept whatever its state; the filters given still narrow. The change may
+	// then be left out: it is the thread's.
+	Thread string
 }
 
 var (
@@ -709,7 +713,8 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side rev
 }
 
 // Threads are a change's threads that viewer may read and f keeps, in the order they
-// were made. An agent never sees the user's drafts.
+// were made. An agent never sees the user's drafts. f.Thread, when it is not one of the
+// threads viewer may read of the change, is ErrThreadNotFound, whether there is one or not.
 func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
 	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}, viewer); err != nil {
 		return nil, err
@@ -719,12 +724,45 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 	default:
 		return nil, inputErr("origin", errBadOrigin)
 	}
+	var only review.ThreadID
+	if f.Thread != "" {
+		// The change given is looked up first: one that is not found answers the same whether
+		// the thread is there or not.
+		if changeRef != "" {
+			id, err := q.changeID(ctx, changeRef)
+			if err != nil {
+				return nil, err
+			}
+			changeRef = string(id)
+		}
+		var th review.Thread
+		if err := q.store.View(ctx, func(tx ReadTx) (err error) {
+			th, err = loadThreadOnly(tx, f.Thread)
+			return err
+		}); err != nil {
+			return nil, err
+		}
+		only = th.ID
+		if changeRef == "" {
+			changeRef = string(th.ChangeID)
+		}
+		if f.State == "" {
+			f.State = "all"
+		}
+	}
 	v, err := q.view(ctx, changeRef)
 	if err != nil {
 		return nil, err
 	}
+	ths := v.visible(viewer)
+	if only != "" {
+		ths = slices.DeleteFunc(ths, func(th review.Thread) bool { return th.ID != only })
+		if len(ths) == 0 {
+			return nil, inputErr("thread", ErrThreadNotFound)
+		}
+	}
 	out := []readmodel.Thread{}
-	for _, th := range v.visible(viewer) {
+	for _, th := range ths {
 		ok, err := f.keep(th, v.comments[th.ID], v.side(th.ID), viewer)
 		if err != nil {
 			return nil, err

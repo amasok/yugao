@@ -195,12 +195,15 @@ type ReplyDraft struct {
 // (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章). State is waiting (for the user
 // to accept it) or accepted.
 type Plan struct {
-	Body       termsafe.Text `json:"body"`
-	WrittenBy  termsafe.Text `json:"written_by"`
-	AuthorKind string        `json:"author_kind"`
-	State      string        `json:"state"`
-	Version    int           `json:"version"`
-	AcceptedAt *time.Time    `json:"accepted_at,omitempty"`
+	Body termsafe.Text `json:"body"`
+	// BodyOmitted: the body is left out, whole, to fit the threads in the MCP result;
+	// list_threads' thread reads it.
+	BodyOmitted bool          `json:"body_omitted,omitempty"`
+	WrittenBy   termsafe.Text `json:"written_by"`
+	AuthorKind  string        `json:"author_kind"`
+	State       string        `json:"state"`
+	Version     int           `json:"version"`
+	AcceptedAt  *time.Time    `json:"accepted_at,omitempty"`
 	// Fixes are the thread's fix commits linked after the plan was accepted (none while it
 	// waits; design-thread.md 4.3). They are in the thread's fix_commits too.
 	Fixes []FixCommit `json:"fixes,omitempty"`
