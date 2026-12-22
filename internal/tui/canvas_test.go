@@ -155,6 +155,7 @@ func TestReplyingLine(t *testing.T) {
 	t.Parallel()
 	th := saidThread("th_talk0000001", string(review.TalkAwaitingAgent))
 	th.Plan = planOf("waiting", 1, "案")
+	th.FixCommits = []readmodel.FixCommit{{OID: strings.Repeat("a", 40)}} // (its line is before the last)
 	m, _ := talkModel(th, saidThread("th_talk0000002", "open"))
 	m.width, m.height = 120, 60
 	now := time.Date(2026, 12, 22, 10, 0, 0, 0, time.UTC)
@@ -192,6 +193,16 @@ func TestReplyingLine(t *testing.T) {
 		t.Errorf("the thread's screen:\n%s", out)
 	}
 	m.pop()
+	// Written after the wait ended: that is not what the agent took.
+	m.conv.change, m.conv.msgs = m.changeID, []readmodel.Message{{ID: "ms", AuthorKind: "user", Kind: "say", Thread: th.ID, CreatedAt: ended.Add(time.Second)}}
+	if s := m.replyingLine(th, 80); s != "" {
+		t.Errorf("a word written since: %q", s)
+	}
+	m.conv.msgs[0].CreatedAt = ended.Add(-time.Second)
+	if s := m.replyingLine(th, 80); s == "" {
+		t.Error("the word it took: no line")
+	}
+	m.conv.msgs = nil
 	// A name with an escape and a line break is cleaned to one line.
 	watchAt(m, by("agent:mcp:x\x1b[2J\ny"))
 	if s := m.replyingLine(th, 80); strings.Contains(s, "\x1b[2J") || strings.Contains(s, "\n") {

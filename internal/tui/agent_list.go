@@ -479,6 +479,9 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	for _, c := range cardLines(m, th, threadFlow(m, th), cardOpt{width: max(w-1, 1), cut: true}) {
 		body = append(body, " "+c.text)
 	}
+	if s := m.replyingLine(th, max(w-1, 1)); s != "" {
+		body = append(body, " "+s)
+	}
 	return append(head, scrollEnd(body, max(room-1, 1), back)...)
 }
 

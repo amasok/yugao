@@ -29,7 +29,8 @@ var (
 	tCardFixed = i18n.New("+ 修正が入った", "+ fixed")
 	// tCardReplying: an agent took what the user wrote and has not answered yet
 	// (Model.replyingLine): its name, how long ago its wait returned.
-	tCardReplying = i18n.New("%s が返事を書いています ・ %s前に受け取った", "%s is replying · took it %s ago")
+	tCardReplying = i18n.New("%s が返事を書いています", "%s is replying")
+	tCardTook     = i18n.New("%s前に受け取った", "took it %s ago")
 	tCardMore     = i18n.NewN("⋯ ほか %d 件 (enter で全部)", "⋯ %d more (enter shows them all)", "⋯ %d more (enter shows them all)")
 	tCardCut      = i18n.NewN("… 続き %d 行 (enter)", "… %d more line (enter)", "… %d more lines (enter)")
 	// The words said on a thread (design-thread.md 2.2): a question and an answer on a thread
@@ -227,7 +228,7 @@ func (m *Model) planNotes(th readmodel.Thread) []flowNote {
 		out = append(out, flowNote{id: "planfix:" + fc.OID, text: "+ " + t.F(l, s), fix: true})
 	}
 	resolved := th.State == "resolved" || th.GitHub != nil && th.GitHub.Resolved
-	if len(p.Fixes) == 0 && !resolved && m.unwatched() {
+	if !anyFix(p.Fixes) && !resolved && m.unwatched() {
 		out = append(out, flowNote{id: notePlanUnwatched, text: tCardPlanUnwatched.In(l)})
 	}
 	return out
@@ -467,26 +468,45 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 		}
 	}
 	more("")
-	if s := m.replyingLine(th, opt.width); s != "" {
-		out = append(out, cardLine{text: s, block: noteReplying})
-	}
 	return out
 }
 
-// replyingLine is the last line of th's flow in w cells while an agent writes its answer: on
-// a local thread awaiting the agent, when an agent's wait on the change ended a moment ago
-// ("" otherwise). The watches do not name a thread, so every thread awaiting one has it.
+// lastUserMove is when the user last said something on th or accepted its plan, as far as
+// it is read (zero: not known).
+func (m *Model) lastUserMove(th readmodel.Thread) time.Time {
+	var at time.Time
+	if p := th.Plan; p != nil && p.AcceptedAt != nil {
+		at = *p.AcceptedAt
+	}
+	if m.convHere() {
+		for _, msg := range m.conv.msgs {
+			if msg.Thread == th.ID && msg.Kind == "say" && msg.AuthorKind == "user" && msg.CreatedAt.After(at) {
+				at = msg.CreatedAt
+			}
+		}
+	}
+	return at
+}
+
+// replyingLine is the last line under th in w cells while an agent writes its answer: on
+// a local thread awaiting the agent, when an agent's wait on the change ended a moment ago,
+// after the user's last move on the thread ("" otherwise). The watches do not name a thread,
+// so every thread awaiting one has it.
 func (m *Model) replyingLine(th readmodel.Thread, w int) string {
 	if th.Talk == nil || th.Talk.State != string(review.TalkAwaitingAgent) {
 		return ""
 	}
 	x := m.replying()
-	if x == nil {
-		return ""
+	if x == nil || m.lastUserMove(th).After(*x.Ended) {
+		return "" // (what was written since is not what it took)
 	}
 	name := oneLine(termsafe.Visible(strings.TrimPrefix(x.Writer, "agent:mcp:")))
-	s := " " + gl().Agent + " " + tCardReplying.F(m.lang, name, watchFor(m.lang, m.opt.Now().Sub(*x.Ended)))
-	return toneAgent.Render(cut(s, w))
+	s := cut(" "+gl().Agent+" "+tCardReplying.F(m.lang, name), w)
+	took := tSep.In(m.lang) + tCardTook.F(m.lang, watchFor(m.lang, m.opt.Now().Sub(*x.Ended)))
+	if room := w - cellWidth(s); room > 0 {
+		return toneAgent.Render(s) + stDim.Render(cut(took, room))
+	}
+	return toneAgent.Render(s)
 }
 
 // cardBlockLines is one element framed in w cells (a proposal waiting or the one selected:

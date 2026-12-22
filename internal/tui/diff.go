@@ -250,8 +250,12 @@ func (d *diffState) build(m *Model) {
 	// the overview; whether an agent watches is said under the accepted plans (planNotes), and
 	// that one replies at the end of the threads awaiting it: how long ago is drawn with the
 	// row (drawnRow), so that the clock does not make the rows again.
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%v", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), m.replying() != nil)
+	took := int64(0) // (when its wait ended: it moves only when another wait ends)
+	if x := m.replying(); x != nil {
+		took = x.Ended.UnixNano()
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took)
 	if key == d.built {
 		return
 	}
@@ -617,14 +621,14 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 		if l.nth == 0 {
 			r.picked = picks[l.block]
 		}
-		if l.block == noteReplying {
-			r.indent, r.cardW = col, cardW
-		}
 		rows = append(rows, r)
 	}
 	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
 			text: pad + stDim.Render(cut(" + "+fixLine(m.lang, fc)+tFixLineKey.In(m.lang), cardW))})
+	}
+	if s := m.replyingLine(th, cardW); s != "" {
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: noteReplying, text: pad + s, indent: col, cardW: cardW})
 	}
 	return rows
 }

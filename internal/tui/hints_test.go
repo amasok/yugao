@@ -176,8 +176,11 @@ func hintCases() []hintCase {
 	planned := func(fixes int, state string) readmodel.Thread {
 		th := hintThread("th_pl", fixes)
 		th.State, th.Talk.State, th.Plan = state, state, planOf("accepted", 1, "直します")
+		th.Plan.Fixes = th.FixCommits
 		return th
 	}
+	fixedBefore := planned(1, "open") // (a fix linked before the plan was accepted)
+	fixedBefore.Plan.Fixes = nil
 	ghWaiting := hintGHThread("th_gw", true, false)
 	ghWaiting.ReplyDraft.Proposal = "waiting"
 	ghMine := hintGHThread("th_gm", true, true)
@@ -236,6 +239,7 @@ func hintCases() []hintCase {
 		}, []string{"r", "X", "z", "enter", "?"}, []i18n.Text{tKeyReopenX}},
 		{"thread open, drafts of before", thread(withDraft, false), []string{"e", "r", "X", "z", "?"}, []i18n.Text{tKeyEditDraft}},
 		{"thread open, plan accepted", thread(planned(0, "open"), false), []string{"x", "r", "X", "z", "?"}, []i18n.Text{tKeyDropProposal, tKeyFold}},
+		{"thread open, plan accepted after a fix", thread(fixedBefore, false), []string{"x", "r", "X", "z", "?"}, []i18n.Text{tKeyDropProposal}},
 		{"thread open, plan accepted and fixed", thread(planned(1, "open"), false), []string{"X", "r", "F", "z", "x", "?"}, []i18n.Text{tKeyThisFix}},
 		{"thread open, plan accepted, fixed and resolved", func(t *testing.T, l i18n.Lang, w, h int) *Model {
 			th := planned(1, "resolved")

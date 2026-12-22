@@ -295,8 +295,9 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 	}
 	ps := threadProposals(th)
 	if p, ok := m.pickOf(th.ID, ps); ok && (p.Proposal == "waiting" || isPlan(p)) {
-		if local && p.Proposal != "waiting" && hasFix(th) {
-			// The plan accepted and fixed: the fix is looked at and the thread resolved.
+		if local && p.Proposal != "waiting" && th.Plan != nil && anyFix(th.Plan.Fixes) {
+			// The plan accepted and fixed since (not by a fix linked before it): the fix is
+			// looked at and the thread resolved.
 			out = append(out, x, tKeyTalk, tKeyThisFix, tKeyFold)
 			add(th.State != "resolved", tKeyDropProposal)
 			return out

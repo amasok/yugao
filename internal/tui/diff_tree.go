@@ -201,12 +201,12 @@ func headState(l i18n.Lang, th readmodel.Thread) string {
 
 // saysFixed reports whether th's heading says that a fix commit is linked (headState).
 func saysFixed(th readmodel.Thread) bool {
-	return th.Talk != nil && th.State != "resolved" && hasFix(th)
+	return th.Talk != nil && th.State != "resolved" && anyFix(th.FixCommits)
 }
 
-// hasFix reports whether th has a fix commit that is not lost.
-func hasFix(th readmodel.Thread) bool {
-	return slices.ContainsFunc(th.FixCommits, func(fc readmodel.FixCommit) bool { return !fc.Lost })
+// anyFix reports whether fcs has a fix commit that is not lost.
+func anyFix(fcs []readmodel.FixCommit) bool {
+	return slices.ContainsFunc(fcs, func(fc readmodel.FixCommit) bool { return !fc.Lost })
 }
 
 // treeShown reports whether the file tree is beside the diff of w cells: always from a
