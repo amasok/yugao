@@ -141,6 +141,9 @@ type openspecTab struct {
 	focus bool
 	off   int
 	coff  int
+	// bodyRoom is how many lines of the file were last shown, under its heading: the paging
+	// keys move half of it (#270).
+	bodyRoom int
 }
 
 func (t *openspecTab) rows(m *Model) []specRow {
@@ -369,9 +372,9 @@ func (t *openspecTab) fileLines(m *Model, w, room int) []string {
 		}
 	}
 	head = append(head, stDim.Render(strings.Repeat(gl().Rule, max(w, 1))))
-	bodyRoom := max(room-len(head), 1)
-	t.coff = max(min(t.coff, len(body)-bodyRoom), 0)
-	end := min(t.coff+bodyRoom, len(body))
+	t.bodyRoom = max(room-len(head), 1)
+	t.coff = max(min(t.coff, len(body)-t.bodyRoom), 0)
+	end := min(t.coff+t.bodyRoom, len(body))
 	return append(head, body[t.coff:end]...)
 }
 
@@ -454,7 +457,7 @@ func (t *openspecTab) key(m *Model, s string) tea.Cmd {
 		}
 	}
 	scroll := func(d int) { t.coff = max(t.coff+d, 0) }
-	page := max(m.room(t.keys(m))/2, 1)
+	page := max(t.bodyRoom/2, 1)
 	switch s {
 	case "q", "esc":
 		if t.focus {
