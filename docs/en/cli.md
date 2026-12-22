@@ -97,7 +97,7 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 - `since_review`: from the head the user last looked at
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
 
-With `--json`, the files of `since_review` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits, and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
+With `--json`, the files of `since_review` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits or only by a merge commit (a conflict resolved), and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
 
 ## agent (the conversation)
 

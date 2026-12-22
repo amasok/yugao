@@ -23,19 +23,21 @@ const (
 // design-review.md 4.1). A merge changes no file here; a file moved is its new path. Only
 // the newest maxTouchedCommits commits and maxTouchedOutput bytes are read, and callTimeout
 // at most in all: a file whose commit was not reached is left out, as is one whose commit
-// does not hash to its id (the subject is taken from the bytes checked, as Commits').
+// does not hash to its id (the subject is taken from the bytes checked, as Commits'). The
+// trees are not checked, so which file a commit changed is as git says: to show only, never
+// what an approval rests on.
 func (r *Repo) LastTouched(ctx context.Context, base, head string) (map[string]review.Commit, error) {
 	if !review.ValidOID(base) || !review.ValidOID(head) {
 		return nil, errBadOID
 	}
 	ctx, cancel := context.WithTimeout(ctx, callTimeout)
 	defer cancel()
-	list, err := r.git(ctx, "rev-list", "--no-merges", "--max-count="+strconv.Itoa(maxTouchedCommits),
+	list, err := r.git(ctx, "rev-list", "--topo-order", "--no-merges", "--max-count="+strconv.Itoa(maxTouchedCommits),
 		"--end-of-options", base+".."+head)
 	if err != nil {
 		return nil, err
 	}
-	oids := strings.Fields(list) // the newest first
+	oids := strings.Fields(list) // a child before its parents, whatever their clocks said
 	for _, oid := range oids {
 		if !review.ValidOID(oid) {
 			return nil, i18n.Errorf(tRevListOID)

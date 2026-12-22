@@ -94,6 +94,32 @@ func TestLastTouchedMergeAndRoot(t *testing.T) {
 	}
 }
 
+// The newest commit of a file is the one with the others in its history, whatever the
+// clocks said: here the child's is behind its parent's, in a history with a merge.
+func TestLastTouchedClockSkew(t *testing.T) {
+	t.Parallel()
+	r, repo := touchedRepo(t)
+	base := r.Head()
+	r.Branch("feat/x")
+	r.Date = "2021-05-01T00:00:00Z"
+	r.Write("f.go", "parent\n")
+	r.Commit("parent")
+	r.Branch("side")
+	r.Date = "2021-06-01T00:00:00Z"
+	r.Write("side.go", "side\n")
+	r.Commit("side")
+	r.Switch("feat/x")
+	r.Date = "2021-01-01T00:00:00Z"
+	r.Write("f.go", "child\n")
+	child := r.Commit("child")
+	r.Date = "2021-07-01T00:00:00Z"
+	r.Git("merge", "-q", "--no-ff", "-m", "merge", "side")
+	got, err := repo.LastTouched(ctx, base, r.Head())
+	if err != nil || got["f.go"].OID != child {
+		t.Errorf("f.go was last changed by %+v (%v), want the child %s", got["f.go"], err, child)
+	}
+}
+
 // Past the most commits read, a file changed only before them has none.
 func TestLastTouchedCommitLimit(t *testing.T) {
 	t.Parallel()

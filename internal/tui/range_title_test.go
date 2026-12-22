@@ -206,6 +206,11 @@ func TestFixTree(t *testing.T) {
 	if s := tree(20); strings.Contains(s, "対応案") || strings.Contains(s, "5555555") {
 		t.Errorf("no plan, one commit:\n%s", s)
 	}
+	// A binary file has no lines to count.
+	m.dview.rng.diff.Files[1].Binary, m.dview.rng.diff.Files[1].Hunks = true, nil
+	if s := tree(20); !strings.Contains(s, tBinary.In(m.lang)) {
+		t.Errorf("a binary file:\n%s", s)
+	}
 	// The other ranges have neither.
 	m = rangeModel(t, 120, 30, app.RangeSinceReview)
 	if s := tree(20); strings.Contains(s, "−1") || strings.Contains(s, "直したスレッド") {
