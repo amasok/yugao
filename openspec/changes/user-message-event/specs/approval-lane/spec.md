@@ -1,7 +1,7 @@
 ## MODIFIED Requirements
 
 ### Requirement: 承認待ちにする呼び出しで変更にレーンを付ける
-エージェントが変更を承認待ちにする呼び出し (`request_review`・`update_description`・`propose_review`・`start_review` の `pr`、CLI の `review request`・`review describe`・`review propose`) は、レーンを変更に記録しなければならない (MUST)。レーンは引数 `lane` (CLI は全体のフラグ `--lane`)、無ければ起動の `yugao mcp --lane` (CLI は環境変数 `YUGAO_LANE`) で決まる。決まったレーンが空でなければ変更のレーンをそれにし、空なら今のまま残す。人 (TUI・web) の操作は、レーンの付いた TUI から頼むか発言したときに空のレーンを埋めるほかは、変更のレーンを変えない。
+エージェントが変更を承認待ちにする呼び出し (`request_review`・`update_description`・`propose_review`・`start_review` の `pr`、CLI の `review request`・`review describe`・`review propose`) は、レーンを変更に記録しなければならない (MUST)。レーンは引数 `lane` (CLI は全体のフラグ `--lane`)、無ければ起動の `yugao mcp --lane` (CLI は環境変数 `YUGAO_LANE`) で決まる。決まったレーンが空でなければ変更のレーンをそれにし、空なら今のまま残す。人 (TUI・web) の操作は、レーンの付いた TUI から頼む・発言する・承認待ちにするときに空のレーンを埋めるほかは、変更のレーンを変えない。
 根拠: Issue #221 (approval-lane の design.md 3.2・3.3・4.2 章、決めること 1)・#242・#263
 
 #### Scenario: 起動のレーンで頼む
