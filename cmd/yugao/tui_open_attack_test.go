@@ -47,6 +47,7 @@ func (d *atDesk) Deliver(p tuiopen.Place, from string, _ time.Time) (string, str
 	return d.state, d.refusal
 }
 func (*atDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
+func (*atDesk) Where() []string                 { return nil }
 func (*atDesk) Remade(string)                   {}
 func (*atDesk) GaveUp(string)                   {}
 

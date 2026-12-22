@@ -27,5 +27,8 @@ func ByLane(context.Context, string, string, string) (Running, error) {
 	return Running{}, &Failure{Code: 3, Reason: ReasonNotRunning}
 }
 
+// OpenAt cannot ask: the work tree may be open.
+func OpenAt(context.Context, string, string, string) bool { return true }
+
 // Send refuses: ErrUnsupported.
 func Send(context.Context, Running, Place, string) (string, error) { return "", ErrUnsupported }

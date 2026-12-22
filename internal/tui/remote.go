@@ -2,6 +2,8 @@ package tui
 
 import (
 	"context"
+	"maps"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -85,6 +87,37 @@ type Remote struct {
 	inside bool
 	scope  string
 	last   time.Time
+	trees  map[string]int // the work trees open, by their real path (OpenTree)
+}
+
+// OpenTree notes that the TUI has the work tree of the real path top open till the
+// function it answers is called (once; again does nothing): what another process asks
+// before it removes a merged worktree (#258, pr-followup design-merge.md 3.8). A nil
+// Remote notes nothing.
+func (r *Remote) OpenTree(top string) (closed func()) {
+	if r == nil || top == "" {
+		return func() {}
+	}
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if r.trees == nil {
+		r.trees = map[string]int{}
+	}
+	r.trees[top]++
+	return sync.OnceFunc(func() {
+		r.mu.Lock()
+		defer r.mu.Unlock()
+		if r.trees[top]--; r.trees[top] <= 0 {
+			delete(r.trees, top)
+		}
+	})
+}
+
+// Where are the work trees the TUI has open (tuiopen's where).
+func (r *Remote) Where() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Sorted(maps.Keys(r.trees))
 }
 
 // NewRemote makes the TUI's side of its socket.

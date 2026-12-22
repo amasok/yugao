@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"io/fs"
 	"net"
 	"os"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -168,6 +170,57 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 		return answer{}, errBadAnswer
 	}
 	return a, nil
+}
+
+// OpenAt reports whether a TUI running with the sockets of dir may have the work tree of
+// mark (WorktreeMark) open (#258, openspec/changes/pr-followup design-merge.md 3.8), the
+// caller's own TUI among them. The answer keeps a worktree from being removed, so what
+// cannot be told is yes: a TUI that does not answer, one too old to know the question, one
+// of another home, and sockets more than are read. No is only when every socket with a TUI
+// behind it said which it has open.
+func OpenAt(ctx context.Context, dir, home, mark string) bool {
+	if err := localsock.CheckDir(dir); err != nil {
+		return !errors.Is(err, fs.ErrNotExist) // (no folder: no TUI ever made a socket)
+	}
+	ents, err := os.ReadDir(dir)
+	if err != nil {
+		return true
+	}
+	ctx, cancel := context.WithTimeout(ctx, openAtWait)
+	defer cancel()
+	n := 0
+	for _, e := range ents {
+		name := e.Name()
+		if !pidSockRE.MatchString(name) && !laneSockRE.MatchString(name) {
+			continue
+		}
+		if n++; n > listRead || openAt(ctx, dir, name, home, mark) {
+			return true
+		}
+	}
+	return ctx.Err() != nil
+}
+
+// openAtWait bounds the whole of OpenAt.
+const openAtWait = 5 * time.Second
+
+// openAt asks the TUI of socket name for the work trees it has open.
+func openAt(ctx context.Context, dir, name, home, mark string) bool {
+	conn, err := localsock.Dial(ctx, dir, filepath.Join(dir, name), dialWait)
+	if err != nil {
+		// Nobody behind it: refused, or the socket went meanwhile. A lane's TUI that is
+		// making its socket again holds its lock.
+		if _, serr := os.Lstat(filepath.Join(dir, name)); errors.Is(serr, fs.ErrNotExist) || errors.Is(err, syscall.ECONNREFUSED) {
+			return laneSockRE.MatchString(name) && lockHeld(filepath.Join(dir, strings.TrimSuffix(name, ".sock")+".lock"))
+		}
+		return true
+	}
+	defer conn.Close()
+	a, err := exchange(ctx, conn, request{V: 1, Op: "where", Home: home}, dialWait*3)
+	if err != nil || a.Where == nil || a.Error != "" {
+		return true
+	}
+	return slices.Contains(a.Where.Marks, mark)
 }
 
 // errTimeout: the TUI did not answer in time (exit code 1).
