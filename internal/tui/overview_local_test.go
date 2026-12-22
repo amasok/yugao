@@ -37,6 +37,7 @@ func canvasModel(t *testing.T, w, h int) *Model {
 	thread := func(id, state, path string, line int, body string) readmodel.Thread {
 		c := fakeComment(id+"_c", me, body)
 		c.Draft, c.At = false, old(2*time.Hour)
+		c.CreatedAt = c.At.Format(time.RFC3339)
 		th := fakeLineThread(id, path, "RIGHT", line, line, c)
 		th.Talk, th.Stage, th.Role = &readmodel.ThreadTalk{State: state}, state, "you"
 		if state == "resolved" {
