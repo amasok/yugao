@@ -13,9 +13,11 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/amasok/yugao/internal/wire"
 	"github.com/amasok/yugao/internal/workspace"
 	"github.com/amasok/yugao/internal/xdg"
@@ -103,6 +105,30 @@ func (w *webFix) open(t *testing.T, target string, more map[string]any) (*mcp.Ca
 		}
 	}
 	return res, out
+}
+
+// unreadRepo is a repository of the list whose store could not be read.
+type unreadRepo struct{}
+
+func (unreadRepo) Load(context.Context, string) (app.ApprovalListLoad, error) {
+	return app.ApprovalListLoad{Entries: []app.ApprovalListEntry{{Scope: "acme/api",
+		Status: readmodel.CrossUnreadable, Reason: termsafe.TextOf("busy")}}}, nil
+}
+
+// A store that could not be read is not told as a change that does not wait, and the web
+// is not asked.
+func TestOpenInWebStoreNotRead(t *testing.T) {
+	t.Parallel()
+	w := newWebFix(t)
+	w.srv.ApprovalList = app.NewApprovalList(readmodel.StatusRepo, unreadRepo{}, app.SystemClock{})
+	w.cs = connect(t, w.srv, "claude-code")
+	res, _ := w.open(t, "acme/api:"+w.id, nil)
+	if !res.IsError || !strings.Contains(text(res), "承認待ちを読めませんでした: busy") {
+		t.Errorf("answer: %s", text(res))
+	}
+	if got := w.spy.got(); len(got) != 0 {
+		t.Errorf("asked %q", got)
+	}
 }
 
 func TestOpenInWeb(t *testing.T) {

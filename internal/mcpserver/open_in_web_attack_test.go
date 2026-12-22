@@ -64,7 +64,8 @@ func TestOpenInWebAttackGateGiveBackKeepsOpened(t *testing.T) {
 
 // Many callers at once at the same clock, the web flipping between not running and
 // running: never more than one page opened in the minute, and the not running ones are
-// answered as not_running or "soon", never as an error of another kind.
+// answered as not_running or "soon", never as an error of another kind. On a slow machine
+// the store of so many callers may not be read in time, which is said as such.
 func TestOpenInWebAttackConcurrentNotRunning(t *testing.T) {
 	t.Parallel()
 	w := newWebFix(t)
@@ -87,7 +88,7 @@ func TestOpenInWebAttackConcurrentNotRunning(t *testing.T) {
 		wg.Go(func() {
 			res := call(t, cs, "open_in_tui", map[string]any{"web": true, "target": target}, nil)
 			if res.IsError {
-				if !strings.Contains(text(res), "1 分に 1 回") {
+				if !strings.Contains(text(res), "1 分に 1 回") && !strings.Contains(text(res), "承認待ちを読めませんでした") {
 					bad.Add(1)
 					t.Errorf("error: %s", text(res))
 				}

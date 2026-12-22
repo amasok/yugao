@@ -121,6 +121,7 @@ var (
 		"An approval screen can be opened at most once a minute. Wait a little")
 	tNotWaiting = i18n.New("その変更は、このリポジトリで承認を待っていません (list_approvals の change_id で、web_path のあるものを渡してください)",
 		"That change is not waiting for approval in this repository (pass a change_id of list_approvals that has a web_path)")
+	tWaitingUnread = i18n.New("このリポジトリの承認待ちを読めませんでした: %s", "The approvals waiting in this repository could not be read: %s")
 	tWebNotRunning = i18n.New("yugao web が動いていません", "yugao web is not running")
 
 	errOpenPageSoon = i18n.Errorf(tOpenPageSoon)
@@ -231,6 +232,10 @@ func (s *Server) openInWeb(ctx context.Context, in OpenInTUIInput) (readmodel.TU
 	}
 	if len(list.Repos) == 0 || list.Unscoped > 0 || list.Repos[0].Scope == "" || !strings.EqualFold(list.Repos[0].Scope, t.Scope) {
 		return refused("not_allowed")
+	}
+	// A store not read (busy, out of time) lists nothing: whether the change waits is not known.
+	if r := list.Repos[0]; r.Status != readmodel.CrossOK {
+		return readmodel.TUIOpened{}, i18n.Errorf(tWaitingUnread, r.Reason)
 	}
 	found, path := false, ""
 	for _, it := range list.Approvals {
