@@ -106,10 +106,20 @@ func TestAgentTabMarksLine(t *testing.T) {
 	m, _, _, _ := convReadModel(t, tabAgent)
 	m.width = 140
 	since := time.Now().Add(-3 * time.Minute)
-	m.ov.Unread, m.ov.AwaitingSince = 2, &since
+	m.ov.Unread, m.ov.LocalAwaiting = 2, &since
 	out := screenOf(m)
 	if !strings.Contains(out, "未読 2 ・ 返事待ち 3 分") && !strings.Contains(out, "未読 2 · 返事待ち 3 分") {
 		t.Errorf("no marks line:\n%s", out)
+	}
+	// Before the pull request it is the dashboard's rule that says how long; after it, the
+	// conversation's.
+	m.ov.LocalAwaiting, m.ov.AwaitingSince = nil, &since
+	if out := screenOf(m); strings.Contains(out, "返事待ち") {
+		t.Errorf("waits by the other rule before the PR:\n%s", out)
+	}
+	m.ov.PRNumber = 7
+	if out := screenOf(m); !strings.Contains(out, "未読 2 ・ 返事待ち 3 分") {
+		t.Errorf("no marks line with a PR:\n%s", out)
 	}
 	m.ov.Unread, m.ov.AwaitingSince = 0, nil
 	if out := screenOf(m); strings.Contains(out, "未読") || strings.Contains(out, "返事待ち") {

@@ -254,8 +254,14 @@ func (d *diffState) build(m *Model) {
 	if x := m.replying(); x != nil {
 		took = x.Ended.UnixNano()
 	}
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took)
+	unread := 0 // (marked read in place, with no overview read again: gotRead)
+	if m.ov != nil {
+		for _, t := range m.ov.Threads {
+			unread += t.Unread
+		}
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took, unread)
 	if key == d.built {
 		return
 	}
@@ -348,7 +354,11 @@ func (d *diffState) build(m *Model) {
 		rows = append(rows, row{kind: rowInfo, warn: true, text: "⚠ " + sd.Note.String()})
 	}
 	if wide > 0 {
-		rows = append(rows, row{kind: rowInfo, dim: true, text: tDiffPRWide.N(m.lang, wide, wide)})
+		text := tDiffPRWide.N(m.lang, wide, wide)
+		if beforePR(m.ov) {
+			text = tDiffChangeWide.N(m.lang, wide, wide)
+		}
+		rows = append(rows, row{kind: rowInfo, dim: true, text: text})
 	}
 	if m.dview.rng.mode == app.RangeThread {
 		// The fix commits as one diff: the oldest's first parent to the newest (design.md 3.3).
@@ -607,11 +617,11 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 	}
 	// The proposal tab picked is marked when the rows are drawn (drawnRow), not here: the
 	// rows are not made again for it.
-	flow := flowOf(m, th)
+	flow := flowOf(m, th, true)
 	picks := map[string]string{}
 	if m.pickedBlock(th) != "" {
 		for _, it := range flow {
-			if it.tail {
+			if it.tail || it.keep {
 				picks[it.id] = pad + m.pickedLine(it, cardW)
 			}
 		}
@@ -850,8 +860,24 @@ func (d *diffView) title(m *Model) string {
 	if f == nil {
 		return head
 	}
-	return spread(head, oneLine(f.Path)+" ("+itoa(d.file+1)+"/"+itoa(len(m.shown().Files))+")", max(m.width, 20)-1)
+	w := max(m.width, 20) - 1
+	right := oneLine(f.Path) + " (" + itoa(d.file+1) + "/" + itoa(len(m.shown().Files)) + ")"
+	// Who watches, when there is much room between the two (local-canvas design-review.md
+	// 2.4): whole or not at all.
+	free := w - cellWidth(head) - cellWidth(right)
+	if c := m.opt.Crumb; c != "" {
+		free -= cellWidth(c) + 1
+	}
+	if free >= diffWatchRoom {
+		if s := m.watchShort(free - 4); s != "" {
+			right = s + "  " + right
+		}
+	}
+	return spread(head, right, w)
 }
+
+// diffWatchRoom is the least room between the diff's heading and its file for who watches.
+const diffWatchRoom = 30
 
 func (d *diffView) lines(m *Model, w, room int) []string {
 	if m.diffFile() == nil {

@@ -249,7 +249,7 @@ func TestAttackPlanVersionsByKeys(t *testing.T) {
 	m.width, m.height = 100, 40
 	navPump(m, m.openThread(th.ID))
 	screenOf(m)
-	for range 6 {
+	for range len(m.screenFlow(th)) - 1 {
 		keyCmd(m, "n")
 		screenOf(m)
 		keyCmd(m, "enter")

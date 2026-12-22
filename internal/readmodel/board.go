@@ -55,6 +55,12 @@ type Overview struct {
 	Unread        int        `json:"-"`
 	AwaitingSince *time.Time `json:"-"`
 	ReadAt        time.Time  `json:"-"`
+	// UnreadAt is where the agents' newest word not read is (while Unread is not 0), and
+	// LocalAwaiting since when the user waits an agent on one's own change before its pull
+	// request (review.LocalAwaiting; nil: not waiting, or another change), as the dashboard's
+	// local changes have them (openspec/changes/local-canvas design-review.md 1.2).
+	UnreadAt      DashPlace  `json:"-"`
+	LocalAwaiting *time.Time `json:"-"`
 }
 
 // FromBoard shows c in the TUI's list.

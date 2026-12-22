@@ -95,6 +95,9 @@ type Change struct {
 type Commit struct {
 	OID     string
 	Subject string
+	// At is when it was committed (zero: not known). It is shown only: no approval's
+	// fingerprint has it.
+	At time.Time
 }
 
 var (

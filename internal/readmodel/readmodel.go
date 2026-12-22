@@ -113,6 +113,10 @@ type Thread struct {
 	// Unseen: the user has not opened the thread yet (review.ThreadMark.SeenAt;
 	// openspec/changes/local-canvas design-dash.md 2.1). The screens' only.
 	Unseen bool `json:"-"`
+	// Unread is how many of the agents' words on the thread came after where the user read
+	// the conversation (openspec/changes/local-canvas design-review.md 2.3). The screens'
+	// only: no agent is told what a person read.
+	Unread int `json:"-"`
 }
 
 // ThreadTalk is a local thread's talk with the agent as the screens show it: its state of
@@ -340,6 +344,9 @@ func FromLinkProposal(p review.LinkProposal) *LinkProposalView {
 type Commit struct {
 	OID     string        `json:"oid"`
 	Subject termsafe.Text `json:"subject"`
+	// At is when it was committed (left out when the commit's time does not read, or is ahead
+	// of now).
+	At time.Time `json:"at,omitzero"`
 }
 
 // FileSummary is one file of a change's diff.
@@ -630,7 +637,7 @@ func FromChange(c review.Change, repo string, counts ThreadCounts) ChangeSummary
 func FromCommits(cs []review.Commit) []Commit {
 	out := make([]Commit, 0, len(cs))
 	for _, c := range cs {
-		out = append(out, Commit{OID: c.OID, Subject: termsafe.TextOf(c.Subject)})
+		out = append(out, Commit{OID: c.OID, Subject: termsafe.TextOf(c.Subject), At: c.At.UTC()})
 	}
 	return out
 }

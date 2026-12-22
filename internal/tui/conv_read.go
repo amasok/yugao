@@ -17,7 +17,7 @@ import (
 // and MCP never do).
 
 var (
-	tConvUnread   = i18n.New("未読 %d", "%d unread")
+	tConvUnread   = i18n.New("未読 %s", "%s unread") // unreadCount's
 	tConvAwaiting = i18n.New("返事待ち %s", "waiting %s for the answer")
 	tWaitedNow    = i18n.New("1 分未満", "<1m")
 	tWaitedMins   = i18n.New("%d 分", "%dm")
@@ -69,12 +69,12 @@ func convMarks(l i18n.Lang, unread int, since *time.Time, now time.Time) string 
 func convMarksLine(l i18n.Lang, unread int, since *time.Time, now time.Time) string {
 	var parts []string
 	if unread > 0 {
-		parts = append(parts, tConvUnread.F(l, unread))
+		parts = append(parts, tConvUnread.F(l, unreadCount(unread)))
 	}
 	if since != nil {
 		parts = append(parts, tConvAwaiting.F(l, waited(l, now, *since)))
 	}
-	return strings.Join(parts, " "+gl().Dot+" ")
+	return strings.Join(parts, tSep.In(l))
 }
 
 // readMsg is the end of a ReadConversation: not a doneMsg, which reads everything again
@@ -155,13 +155,17 @@ func (m *Model) gotRead(msg readMsg) tea.Cmd {
 	}
 	m.ov.ReadAt = msg.upTo
 	if m.convHere() {
-		n := 0
+		n, by := 0, map[string]int{}
 		for _, c := range m.conv.msgs {
 			if c.Kind == "say" && strings.HasPrefix(string(c.Author), "agent:") && c.CreatedAt.After(msg.upTo) {
 				n++
+				by[c.Thread]++
 			}
 		}
 		m.ov.Unread = n
+		for i := range m.ov.Threads {
+			m.ov.Threads[i].Unread = by[m.ov.Threads[i].ID]
+		}
 	}
 	return nil
 }

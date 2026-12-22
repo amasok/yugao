@@ -115,6 +115,9 @@ var (
 	// The diff's threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2・3 章).
 	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
 		"%d comments on the whole PR · 2 shows them")
+	// The same on a change with no pull request yet.
+	tDiffChangeWide = i18n.NewN("変更全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole change · 2 shows it",
+		"%d comments on the whole change · 2 shows them")
 	tDiffOutside = i18n.New("⋯ %d 行目 (差分の外)", "⋯ line %d (outside the diff)")
 	// The lines read for a thread (design-diff.md 2.5・2.6): an outdated thread's lines where
 	// it was made, a thread outside the hunks' lines on the head.

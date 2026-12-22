@@ -163,6 +163,9 @@ type ReadTx interface {
 	// waits for an answer and where the user read (openspec/changes/archive/2026-12-22-agent-watch
 	// design-status.md 11.1).
 	ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error)
+	// UnreadByThread is how many of the unread words of the agents are on each thread (the
+	// user's screens only; a thread named may not be the change's).
+	UnreadByThread(changeID review.ChangeID) (map[review.ThreadID]int, error)
 	// ThreadTalks are the talks with the agent of the change's threads, by thread (the says,
 	// the open requests that name a thread, the fixes' times; Local is left to the caller,
 	// openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章).

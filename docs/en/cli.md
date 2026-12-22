@@ -32,6 +32,7 @@ It is sent when the user approves it with E in the TUI or in yugao web.
 
 - Only the fields given are replaced; a field back to GitHub's is taken out of the proposal. `--discard` takes the proposal away (not with `--title` or `--body`: exit code 2).
 - A proposal the user wrote in the TUI can be neither replaced nor taken away. Refused on someone else's PR (exit code 1).
+- `review show --json`'s `commits[]` have `oid`, `subject` and `at` (when it was committed: the committer's time, in UTC; left out when it does not read or is ahead of now).
 - `review show --json`'s `pr` has GitHub's `title`, `body` (without yugao's markers), `markers`, `read_at`, `external` and `body_truncated`, and above it `pr_edit` (the current proposal).
 
 Adding a line at the end of the body from a dashboard:

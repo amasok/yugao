@@ -32,6 +32,7 @@ PR を出した自分の変更では、`review describe` は GitHub の題と本
 
 - 渡した欄だけを置き換えます。GitHub と同じに戻った欄は案から外れます。`--discard` で案を消します (`--title`・`--body` と一緒には使えず、終了コード 2)。
 - ユーザーが TUI で書いた案は、置き換えることも消すこともできません。ほかの人の PR の変更では断ります (終了コード 1)。
+- `review show --json` の `commits[]` は `oid`・`subject`・`at` (コミットした時刻。committer の時刻を UTC で。読めないとき・今より先の時刻のときは欄がありません) です。
 - `review show --json` の `pr` に、GitHub の `title`・`body` (yugao の印を除いた形)・`markers`・`read_at`・`external`・`body_truncated`、上に `pr_edit` (今の案) が出ます。
 
 ダッシュボードから本文の末尾に 1 行足す例:
