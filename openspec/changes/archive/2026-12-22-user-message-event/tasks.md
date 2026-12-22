@@ -12,4 +12,4 @@
 - [x] 1.6 説明文: `internal/mcpserver/text_tools.go` の `dListEvents` (`testdata` の golden も)・`internal/cli/text_help_status.go` の `events`
 - [x] 1.7 文書: `docs/cli.md` (種類の表・欄・知らない `kind` は飛ばす・本文の読み方)、`docs/mcp.md` の `list_events`、受け入れた案の読み方 (design.md 3.1)、`docs/usecases.md` (発言・受け入れ・頼みごとを拾い `lane` で起こす例。`after` に渡す id と `start`。既に見張っているエージェントがいれば二重に起こさないよう、先に `yugao status --watchers` か `get_status` の `watchers` を見る)、`docs/en/`
 - [x] 1.8 テスト (design.md 6 章)
-- [ ] 1.9 archive して `npm run -s spec:validate`
+- [x] 1.9 archive して `npm run -s spec:validate`
