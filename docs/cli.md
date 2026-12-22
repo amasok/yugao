@@ -112,16 +112,18 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## agent (頼みごと)
 
-ユーザーが TUI で agent に頼んだこと (スレッドへの返信案 `reply`・ほかの人の PR のレビュー `review`) を受け取って終えます (書き手は `agent:cli`。MCP の `wait_for_request`・`take_request`・`finish_request`)。頼む・取り消すのはユーザーだけです。
+ユーザーが TUI で agent に頼んだこと (スレッドへの返信案 `reply`・指摘の修正 `fix`・レビュー `review`・一言の頼み `ask`。`reply` のほかは PR の前の変更にも来ます) を受け取って終えます (書き手は `agent:cli`。MCP の `wait_for_request`・`take_request`・`finish_request`)。頼む・取り消すのはユーザーだけです。
 
 | コマンド | すること |
 |---|---|
 | `yugao agent wait [<change>] [--lane <レーン>] [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。`<change>` でその変更の、`--lane` でレーンが完全に一致する変更の頼みごとだけを待つ (`YUGAO_LANE` は読まない)。ほかの agent が戻した頼みごとは、絞ったときだけ返る。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
 | `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true` |
 | `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
-| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <文>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる。`--result release` はほかの agent のために待ちに戻す (`--note` に理由が要る。受け取ってから下書き・提案を結んだものは戻せない) |
+| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <文>] [--commit <oid>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる。`--result release` はほかの agent のために待ちに戻す (`--note` に理由が要る。受け取ってから下書き・提案を結んだものは戻せない) |
 
 返信案は `yugao thread draft-reply <thread> --request <id>` で、レビューの案は `yugao review propose --request <id>` で、受け取った頼みごとに結びます。
+
+修正 (`fix`) は、`worktree` があればそこで直してコミットし、`yugao agent finish` の `--commit` に渡します。`worktree` の無い修正 (PR の前の変更) は、変更のブランチ (`branch`) の上で直接コミットし、コミットごとに `Yugao-Thread: <スレッドの id>` の行を書いて、`--commit` なしで終えます (付けると断り、頼みごとは作業中のまま)。`messages` のあるスレッドは、直す前に `yugao agent messages --thread <id>` で指摘を読みます。PR の前のレビュー (`review`) は、気づいたことを `yugao thread comment` で書きます。
 
 ## draft (下書きと提案)
 

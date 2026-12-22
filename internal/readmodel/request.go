@@ -20,7 +20,7 @@ type Request struct {
 	// none when there are none, nor in finish's answer).
 	Refs map[string]string `json:"refs,omitempty"`
 	// Kind is reply (answer the threads), fix (fix what the threads ask) or review (review
-	// the whole pull request).
+	// the whole change) or ask (what the note says).
 	Kind string `json:"kind"`
 	// State is queued, taken, done, failed, withdrawn or canceled.
 	State   string        `json:"state"`
@@ -34,7 +34,10 @@ type Request struct {
 	// TakenAt is when it was taken (nil before).
 	TakenAt *time.Time `json:"taken_at,omitempty"`
 	// Worktree and Branch are where a fix (@f) is made: the worktree yugao made at HeadOID,
-	// and its branch. The agent commits there; only the branch's commits are used.
+	// and its branch. The agent commits there; only the branch's commits are used. A fix
+	// asked before the pull request has no worktree: Branch is the change's own branch, which
+	// the agent commits on (openspec/changes/local-canvas design-ask.md 4.3; not in
+	// finish's answer).
 	Worktree termsafe.Text `json:"worktree,omitempty"`
 	Branch   string        `json:"branch,omitempty"`
 	// ResultOID is a fix's commit yugao checked when it was finished; Accepted: the user
@@ -51,9 +54,9 @@ type Request struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
-// RequestOf is r as shown at now (pr: its change's pull request's number; refs: its
-// change's references, checked again here).
-func RequestOf(r review.Request, pr int, refs review.Refs, now time.Time) Request {
+// RequestOf is r as shown at now (pr: its change's pull request's number; branch: its
+// change's branch; refs: its change's references, checked again here).
+func RequestOf(r review.Request, pr int, branch string, refs review.Refs, now time.Time) Request {
 	out := Request{ID: r.ID, ChangeID: string(r.ChangeID), PR: pr, Refs: checkedRefs(refs).Values(), Kind: string(r.Kind), State: string(r.State),
 		Note: termsafe.TextOf(r.Note), Threads: []string{}, HeadOID: termsafe.Visible(r.HeadOID),
 		TakenBy: termsafe.TextOf(string(r.TakenBy)), ResultNote: termsafe.TextOf(r.ResultNote),
@@ -66,11 +69,17 @@ func RequestOf(r review.Request, pr int, refs review.Refs, now time.Time) Reques
 	for _, id := range r.Threads {
 		out.Threads = append(out.Threads, string(id))
 	}
-	if r.Kind == review.RequestFix && r.Worktree != "" {
+	switch {
+	case r.Kind != review.RequestFix:
+	case r.Worktree != "":
 		out.Worktree = termsafe.PathText(r.Worktree)
 		if pr > 0 {
 			out.Branch = review.FixBranch(pr)
 		}
+	case pr <= 0 || r.State.Open():
+		// Asked before the pull request, which may be out since. (An ended one of a pull
+		// request with none had its worktree thrown away.)
+		out.Branch = termsafe.Visible(branch)
 	}
 	if review.ValidOID(r.ResultOID) {
 		out.ResultOID = r.ResultOID

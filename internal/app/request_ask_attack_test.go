@@ -59,8 +59,8 @@ func TestAskAttackBeforeThePR(t *testing.T) {
 	if askEvents(f.allEvents(t)) != 1 {
 		t.Error("the refused second ask left an event")
 	}
-	// The other kinds stay refused before a pull request.
-	for _, k := range []string{"reply", "fix", "review"} {
+	// Replies stay refused before a pull request, and a fix with no threads.
+	for _, k := range []string{"reply", "fix"} {
 		if _, err := f.review.Request(ctx, pubUser, RequestInput{Change: f.change, Kind: k, Note: "x"}); err == nil {
 			t.Errorf("%s before the PR", k)
 		}

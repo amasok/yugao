@@ -88,7 +88,7 @@ var (
 	ErrRequestThreads      = i18n.Errorf(tRequestThreads)
 	tRequestNeedsThreads   = i18n.New("返信案・修正は対象のスレッドが要ります", "answers and fixes need threads")
 	ErrRequestNeedsThreads = i18n.Errorf(tRequestNeedsThreads)
-	tRequestNoThreads      = i18n.New("レビューの頼みごとはスレッドを取りません (PR 全体)", "a review request takes no threads (the whole pull request)")
+	tRequestNoThreads      = i18n.New("レビューの頼みごとはスレッドを取りません (変更全体)", "a review request takes no threads (the whole change)")
 	ErrRequestNoThreads    = i18n.Errorf(tRequestNoThreads)
 	tTooManyRequests       = i18n.New("開いた頼みごとは 1 つの変更に 3 つまでです", "at most 3 open requests a change")
 	ErrTooManyRequests     = i18n.Errorf(tTooManyRequests)
@@ -108,11 +108,16 @@ var (
 	ErrRequestResultKind   = i18n.Errorf(tRequestResultKind)
 	tRequestCommit         = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
 	ErrRequestCommit       = i18n.Errorf(tRequestCommit)
-	tRequestNoPR           = i18n.New("PR の前の変更には一言 (a) で頼みます", "a change with no pull request takes a request in one line (a) only")
-	ErrRequestNoPR         = i18n.Errorf(tRequestNoPR)
-	tRequestKindRole       = i18n.New("自分の PR では返信案・修正、ほかの人の PR ではレビューだけを頼めます", "one's own pull request takes answers and fixes, another person's a review")
-	ErrRequestKindRole     = i18n.Errorf(tRequestKindRole)
-	tRequestReleaseNote    = i18n.New("戻すときは、なぜ戻すかを note に書きます", "releasing takes a note saying why")
+	tRequestCommitHere     = i18n.New("この修正は変更のブランチに直接コミットします。commit なしで終えてください", "this fix is committed directly on the change's branch: finish it without commit")
+	// ErrRequestCommitHere is a commit given on finishing a fix with no worktree (asked
+	// before the pull request): its commits are linked by their Yugao-Thread lines.
+	ErrRequestCommitHere = i18n.Errorf(tRequestCommitHere)
+	tRequestNoPR         = i18n.New("返信案は PR を出したあとに頼めます", "replies can be asked for once the pull request is out")
+	// ErrRequestNoPR is a request for replies on a change with no pull request.
+	ErrRequestNoPR      = i18n.Errorf(tRequestNoPR)
+	tRequestKindRole    = i18n.New("自分の PR では返信案・修正、ほかの人の PR ではレビューだけを頼めます", "one's own pull request takes answers and fixes, another person's a review")
+	ErrRequestKindRole  = i18n.Errorf(tRequestKindRole)
+	tRequestReleaseNote = i18n.New("戻すときは、なぜ戻すかを note に書きます", "releasing takes a note saying why")
 	// ErrRequestReleaseNote is a release with no note.
 	ErrRequestReleaseNote = i18n.Errorf(tRequestReleaseNote)
 	tRequestReleaseMade   = i18n.New("作ったものがある頼みごとは戻せません (done か failed で終える)", "a request something was made for cannot be released (finish it done or failed)")
@@ -174,7 +179,8 @@ func ValidateRequestResult(s string) error {
 
 // NewRequest is the user's request of kind on change c, queued: by must be the user; the
 // kind must fit the change (reply and fix on one's own pull request, review on another
-// person's, never before a pull request) and its threads (none for a review, 1 to 50 else).
+// person's; before one's own pull request, review and fix: local-canvas design-ask.md 2 章)
+// and its threads (none for a review, 1 to 50 else).
 // A request in one line (ask) fits any open change, takes no threads and needs a note.
 func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads []ThreadID, note string, now time.Time) (Request, error) {
 	if !by.IsUser() {
@@ -199,10 +205,11 @@ func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads [
 		return Request{ID: id, ChangeID: c.ID, Kind: kind, Note: note, HeadOID: c.HeadOID,
 			State: RequestQueued, CreatedBy: by, CreatedAt: now, UpdatedAt: now}, nil
 	}
-	if c.PRNumber <= 0 {
-		return Request{}, ErrRequestNoPR
-	}
-	if (kind == RequestReview) != c.IsTheirs() {
+	if c.PRNumber <= 0 && !c.IsTheirs() {
+		if kind == RequestReply {
+			return Request{}, ErrRequestNoPR
+		}
+	} else if (kind == RequestReview) != c.IsTheirs() {
 		return Request{}, ErrRequestKindRole
 	}
 	switch {

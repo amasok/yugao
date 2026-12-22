@@ -20,7 +20,9 @@ import (
 // picked. One's own pull request takes answers (r), another person's a review of the
 // whole (v); one's own also takes a fix (f, @f): asking it makes the worktree the agent
 // commits the fix in (design-agent.md 5 章, app's makeFixWorktree), and the screen says to
-// put .worktrees/ in .gitignore when it is not. The request is queued in the store
+// put .worktrees/ in .gitignore when it is not. Before the pull request (local-canvas
+// design-ask.md) r is a review of the whole change and f a fix of its local threads, which
+// the agent commits on the change's own branch: no worktree. The request is queued in the store
 // (agent_requests) as the user's; an agent connected over MCP or the CLI takes it. The
 // threads asked about are handed to the agent.
 
@@ -52,7 +54,19 @@ var (
 		"tab field  r/f/a what to ask  space put in/out  %s ask  esc cancel")
 	tAskKeysTheirs = i18n.New("tab 欄  v/a 何を頼むか  space 入れる/外す  %s 頼む  esc やめる",
 		"tab field  v/a what to ask  space put in/out  %s ask  esc cancel")
-	tAskKeysOne = i18n.New("tab 欄  a 何を頼むか  %s 頼む  esc やめる", "tab field  a what to ask  %s ask  esc cancel")
+	// Before the pull request (local-canvas design-ask.md 1 章): the kinds' names and, in a
+	// column after them, what each does.
+	tAskLocalReview     = i18n.New("r レビュー", "r review")
+	tAskLocalReviewNote = i18n.New("変更全体を見て、気づいたことをスレッドに", "looks at the whole change and starts threads on what it finds")
+	tAskLocalFix        = i18n.New("f 直す", "f fix")
+	tAskLocalFixNote    = i18n.NewN("未解決のスレッドを直してコミット (%d 件)", "fixes the unresolved threads and commits (%d thread)", "fixes the unresolved threads and commits (%d threads)")
+	tAskLocalThreads    = i18n.New("対象のスレッド", "the threads")
+	tAskNoneOpen        = i18n.New("未解決のスレッドがありません", "there are no unresolved threads")
+	tAskGiveDrafts      = i18n.NewN("下書き %d 件も agent に見せて頼みますか (y/N)", "show %d draft to the agent too and ask? (y/N)", "show %d drafts to the agent too and ask? (y/N)")
+	tAskBoxLocalReview  = i18n.New("@r レビュー", "@r review")
+	tAskBoxLocalFix     = i18n.New("@f 直す", "@f fix")
+	tAskBoxLocalFixN    = i18n.NewN("@f 直す (%d 件)", "@f fix (%d thread)", "@f fix (%d threads)")
+	tAskBoxLocalAsk     = i18n.New("@a 一言で頼む", "@a ask in one line")
 	// A request in one line (a, #243; openspec/changes/archive/2026-12-22-agent-watch design-ask.md 5.2).
 	tAskHeadNoPR  = i18n.New("agent に頼む ・ PR の前 (%s)", "ask the agent: before the PR (%s)")
 	tAskMineLocal = i18n.New("あなたの変更", "your change")
@@ -113,6 +127,18 @@ func reqReleasedWord(l i18n.Lang, state, resultNote string) string {
 		return ""
 	}
 	return tReqReleased.F(l, oneLine(resultNote))
+}
+
+var tReqDoneSaid = i18n.New("終わりました (agent の申告: %s)", "finished (the agent says: %s)")
+
+// crossStateWord is request q's state in words on its row of section 4: one before its pull
+// request brings back no result to accept, so that its end has the agent's own word
+// (local-canvas design-ask.md 4.4; termsafe already, made one line here).
+func crossStateWord(l i18n.Lang, q readmodel.CrossRequest) string {
+	if review.RequestState(q.State) == review.RequestDone && q.PR <= 0 && q.ResultNote != "" {
+		return tReqDoneSaid.F(l, oneLine(q.ResultNote))
+	}
+	return reqStateWord(l, q.State)
 }
 
 // reqStateWord is state in words.
@@ -189,9 +215,10 @@ func (v *askView) pick(m *Model, kind review.RequestKind) tea.Cmd {
 	return v.readIgnored(m)
 }
 
-// readIgnored reads once whether .worktrees/ is ignored (for a fix).
+// readIgnored reads once whether .worktrees/ is ignored (for a fix of a pull request:
+// before it no worktree is made).
 func (v *askView) readIgnored(m *Model) tea.Cmd {
-	if v.ignoreAsked || m.opt.Review == nil {
+	if v.ignoreAsked || m.opt.Review == nil || (m.ov != nil && askNoPR(m.ov)) {
 		return nil
 	}
 	v.ignoreAsked = true
@@ -200,7 +227,7 @@ func (v *askView) readIgnored(m *Model) tea.Cmd {
 }
 
 // askable is "" when change ov can be asked about, else why not: any open change, before
-// a pull request too (in one line only, design-ask.md 5.1).
+// a pull request too.
 func askable(l i18n.Lang, ov *readmodel.Overview) string {
 	if ov.State == string(review.StateClosed) {
 		return tAskClosed.In(l)
@@ -208,7 +235,8 @@ func askable(l i18n.Lang, ov *readmodel.Overview) string {
 	return ""
 }
 
-// askNoPR reports whether ov has no pull request yet: it takes a request in one line only.
+// askNoPR reports whether ov has no pull request yet: it takes a review, a fix on its own
+// branch and a request in one line.
 func askNoPR(ov *readmodel.Overview) bool { return ov.PRNumber <= 0 }
 
 // openAsk opens the screen of asking the agent about the open change, want the kind
@@ -243,6 +271,11 @@ func (v *askView) fill(m *Model) {
 	switch {
 	case askNoPR(m.ov):
 		v.kind = review.RequestAsk
+		v.ths = m.askLocalThreads()
+		v.cutThreads()
+		if v.want == review.RequestReview || (v.want == review.RequestFix && len(v.ths) > 0) {
+			v.kind = v.want
+		}
 		return
 	case isTheirs(m.ov.BoardItem):
 		v.kind = review.RequestReview
@@ -273,11 +306,64 @@ func (v *askView) fill(m *Model) {
 		v.ths = append(v.ths, askThread{id: th.ID, place: place, who: who, marks: statusMarks(th),
 			on: slices.Contains(th.Status, "unreplied")})
 	}
-	if len(v.ths) > review.MaxRequestThreads {
-		// One request takes MaxRequestThreads at most: the rest are left out, and said so.
-		v.cut = len(v.ths) - review.MaxRequestThreads
-		v.ths = v.ths[:review.MaxRequestThreads]
+	v.cutThreads()
+}
+
+// cutThreads leaves out the threads past review.MaxRequestThreads, the most one request
+// takes (the screen says so).
+func (v *askView) cutThreads() {
+	if n := len(v.ths) - review.MaxRequestThreads; n > 0 {
+		v.cut, v.ths = n, v.ths[:review.MaxRequestThreads]
 	}
+}
+
+// askLocalThreads are the threads a fix before the pull request can be asked on
+// (local-canvas design-ask.md 4.2): the local ones not resolved, the oldest first, those of
+// drafts alone left out (the agent sees none of them). One whose plan waits to be accepted
+// is not put in at first: the user decides on the plan before.
+func (m *Model) askLocalThreads() []askThread {
+	l := m.lang
+	var out []askThread
+	for _, th := range m.ov.Threads {
+		if th.Talk == nil || th.Talk.State == string(review.TalkResolved) || (onlyDrafts(th) && th.Talk.Says == 0) {
+			continue
+		}
+		place := tComNoLine.In(l)
+		if th.Anchor != nil {
+			place = placeText(placeOfThread(th), askPlaceW)
+		}
+		who := ""
+		if len(th.Comments) > 0 {
+			who = writerName(l, th.Comments[0])
+		} else if f := firstSay(th); f != nil {
+			who = sayWriter(l, *f)
+		}
+		t := askThread{id: th.ID, place: place, who: who, on: true}
+		switch review.TalkState(th.Talk.State) {
+		case review.TalkAwaitingAgent:
+			t.marks = gl().Waiting + " " + tTalkAwaiting.In(l)
+		case review.TalkPlanWaiting:
+			t.marks, t.on = gl().Agent+" "+tTalkPlan.In(l), false
+		default:
+			t.marks = tTalkOpen.In(l)
+		}
+		out = append(out, t)
+	}
+	return out
+}
+
+// askPlaceW is the width of a thread's place on the screen.
+const askPlaceW = 28
+
+// picked are the ids of the threads put in.
+func (v *askView) picked() []string {
+	var out []string
+	for _, t := range v.ths {
+		if t.on {
+			out = append(out, t.id)
+		}
+	}
+	return out
 }
 
 // counts are the unreplied and new threads of the change open.
@@ -300,9 +386,6 @@ func (*askView) title(m *Model) string { return tAskTitle.In(m.lang) }
 
 // keys has input_save's key ([keys], input_keys.go) as the key that asks.
 func (*askView) keys(m *Model) string {
-	if m.ov != nil && askNoPR(m.ov) {
-		return tAskKeysOne.F(m.lang, m.inKeys.shown(settings.InputSave))
-	}
 	if m.ov != nil && isTheirs(m.ov.BoardItem) {
 		return tAskKeysTheirs.F(m.lang, m.inKeys.shown(settings.InputSave))
 	}
@@ -350,7 +433,20 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	oneLineAsk := cut(dot(review.RequestAsk)+tAskOne.In(l)+"   "+tAskOneNote.In(l), w)
 	switch {
 	case askNoPR(m.ov):
-		out = append(out, oneLineAsk)
+		names := []string{tAskLocalReview.In(l), tAskLocalFix.In(l), tAskOne.In(l)}
+		col := 0
+		for _, s := range names {
+			col = max(col, cellWidth(s)+3)
+		}
+		row := func(k review.RequestKind, i int, note string) string {
+			return cut(dot(k)+fit(names[i], col)+note, w)
+		}
+		n := len(v.picked())
+		fix := row(review.RequestFix, 1, tAskLocalFixNote.N(l, n, n))
+		if len(v.ths) == 0 {
+			fix = stDim.Render(fix)
+		}
+		out = append(out, row(review.RequestReview, 0, tAskLocalReviewNote.In(l)), fix, row(review.RequestAsk, 2, tAskOneNote.In(l)))
 	case isTheirs(m.ov.BoardItem):
 		out = append(out, cut(dot(review.RequestReview)+tAskReview.In(l)+"   "+tAskReviewNote.In(l), w), oneLineAsk)
 	default:
@@ -364,7 +460,11 @@ func (v *askView) lines(m *Model, w, room int) []string {
 	}
 	if v.kind.TakesThreads() {
 		out = append(out, "")
-		head(tAskThreads, askThreads)
+		if askNoPR(m.ov) {
+			head(tAskLocalThreads, askThreads)
+		} else {
+			head(tAskThreads, askThreads)
+		}
 		if len(v.ths) == 0 {
 			out = append(out, stDim.Render(cut(tAskNoThreads.In(l), w)))
 		}
@@ -380,7 +480,7 @@ func (v *askView) lines(m *Model, w, room int) []string {
 			if t.on {
 				box = "[✓]"
 			}
-			items.add(cut("   "+box+" "+fit(t.place, 28)+" "+fit(t.who, 12)+" "+t.marks, w))
+			items.add(cut("   "+box+" "+fit(t.place, askPlaceW)+" "+fit(t.who, 12)+" "+t.marks, w))
 		}
 		off := 0
 		out = append(out, items.viewMarked(&off, v.cur, rows, w, v.field == askThreads)...)
@@ -443,8 +543,15 @@ func (v *askView) press(m *Model, k tea.KeyPressMsg) tea.Cmd {
 		switch {
 		case k == review.RequestAsk:
 		case askNoPR(m.ov):
-			m.setStatus(i18n.Message(m.lang, review.ErrRequestNoPR))
-			return nil
+			// r is the review here, there being no reply to draft; v, another person's pull
+			// request's, is taken too.
+			if s == "r" {
+				k = review.RequestReview
+			}
+			if k == review.RequestFix && len(v.ths) == 0 {
+				m.setStatus(tAskNoneOpen.In(m.lang))
+				return nil
+			}
 		case (k == review.RequestReview) != isTheirs(m.ov.BoardItem):
 			m.setStatus(i18n.Message(m.lang, review.ErrRequestKindRole))
 			return nil
@@ -510,16 +617,33 @@ func (v *askView) submit(m *Model) tea.Cmd {
 		return nil
 	}
 	if v.kind.TakesThreads() {
-		for _, t := range v.ths {
-			if t.on {
-				in.Threads = append(in.Threads, t.id)
-			}
-		}
-		if len(in.Threads) == 0 {
+		if in.Threads = v.picked(); len(in.Threads) == 0 {
 			m.setStatus(tAskNoneOn.In(m.lang))
 			return nil
 		}
 	}
+	if v.kind == review.RequestFix && askNoPR(m.ov) {
+		// The user's drafts on the threads are handed with the request, on the user's yes
+		// (design-ask.md 4.1).
+		n := 0
+		for _, id := range in.Threads {
+			if th := m.findThread(id); th != nil {
+				n += userDrafts(*th)
+			}
+		}
+		if n > 0 {
+			m.ask(tAskGiveDrafts.N(m.lang, n, n), func() tea.Cmd {
+				in.Show = true
+				return v.send(m, in)
+			})
+			return nil
+		}
+	}
+	return v.send(m, in)
+}
+
+// send queues request in as the user's.
+func (v *askView) send(m *Model, in app.RequestInput) tea.Cmd {
 	v.busy = true
 	m.setStatus(tAskSending.In(m.lang))
 	rv, ctx := m.opt.Review, m.ctx
@@ -553,13 +677,23 @@ func (m *Model) askBox(w int, now time.Time) []string {
 	out := []string{stHeader.Render(cut(tAskBoxTitle.In(l)+strings.Repeat(gl().Square.Top, 8), w))}
 	switch {
 	case askNoPR(ov):
+		fix := tAskBoxLocalFix.In(l)
+		n := 0
+		for _, t := range m.askLocalThreads() {
+			if t.on {
+				n++
+			}
+		}
+		if n > 0 {
+			fix = tAskBoxLocalFixN.N(l, n, n)
+		}
+		out = append(out, askBoxLocal(l, fix, w)...)
 	case isTheirs(ov.BoardItem):
-		out = append(out, cut(tAskBoxReview.In(l), w))
+		out = append(out, cut(tAskBoxReview.In(l), w), cut(tAskBoxAsk.In(l), w))
 	default:
 		u, n := m.askCounts()
-		out = append(out, cut(tAskBoxReply.F(l, u, n), w), cut(tAskBoxFix.In(l), w))
+		out = append(out, cut(tAskBoxReply.F(l, u, n), w), cut(tAskBoxFix.In(l), w), cut(tAskBoxAsk.In(l), w))
 	}
-	out = append(out, cut(tAskBoxAsk.In(l), w))
 	if m.convHere() && len(m.conv.reqs) > 0 {
 		r := m.conv.reqs[len(m.conv.reqs)-1]
 		out = append(out, cut(tAskBoxLast.F(l, ago(l, now, r.CreatedAt), reqKindWord(l, r.Kind), reqStateWord(l, r.State)), w))
@@ -571,6 +705,18 @@ func (m *Model) askBox(w int, now time.Time) []string {
 		}
 	}
 	return append(out, stDim.Render(cut(gl().Square.BottomLeft+strings.Repeat(gl().Square.Bottom, 20), w)))
+}
+
+// askBoxLocal are the lines of the field of asking of a change before its pull request, w
+// cells wide: what it takes on one line, or more where they do not fit.
+func askBoxLocal(l i18n.Lang, fix string, w int) []string {
+	side := gl().Square.Left + " "
+	parts := []string{tAskBoxLocalReview.In(l), fix, tAskBoxLocalAsk.In(l)}
+	out := joinWrapped(parts, tSep.In(l), max(w-cellWidth(side), 1))
+	for i, s := range out {
+		out[i] = cut(side+s, w)
+	}
+	return out
 }
 
 // askPicked is the mark of the kind picked on the ask screen.

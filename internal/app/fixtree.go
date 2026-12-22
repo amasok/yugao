@@ -170,6 +170,9 @@ func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.
 	if err != nil {
 		return "", fixMade{}, "", err
 	}
+	if c.PRNumber <= 0 {
+		return "", fixMade{}, "", ErrChanged // (its worktree is named by the pull request)
+	}
 	if err := checkFixChange(c, m); err != nil {
 		return "", fixMade{}, "", err
 	}
@@ -179,7 +182,9 @@ func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.
 	}
 	known, again := false, false
 	for _, q := range have {
-		if q.Kind == review.RequestFix {
+		if q.Kind == review.RequestFix && q.Worktree != "" {
+			// (One with no worktree, asked before the pull request, made no branch: a branch of
+			// the fix's name at another commit is then not yugao's to use.)
 			again = true
 			known = known || q.Worktree == path
 		}

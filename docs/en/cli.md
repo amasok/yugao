@@ -112,16 +112,18 @@ With `--json`, the files of `since_review` and `thread` (fix commits) have `comm
 
 ## agent (requests)
 
-Take and end what the user asked the agents in the TUI (answers to threads, `reply`, or a review of another person's pull request, `review`) (the writer is `agent:cli`; MCP's `wait_for_request`, `take_request` and `finish_request`). Only the user asks and cancels.
+Take and end what the user asked the agents in the TUI (answers to threads, `reply`, a fix of feedback, `fix`, a review, `review`, or a request in one line, `ask`; all but `reply` come for a change before its pull request too) (the writer is `agent:cli`; MCP's `wait_for_request`, `take_request` and `finish_request`). Only the user asks and cancels.
 
 | Command | What it does |
 |---|---|
 | `yugao agent wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. With `<change>` only that change's requests, with `--lane` only those of changes whose lane is exactly that (`YUGAO_LANE` is not read). A request another agent released comes back only to a narrowed wait. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
 | `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
 | `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
-| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <text>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word. `--result release` puts it back in the queue for another agent (`--note` must say why; one a draft or a proposal was tied to after it was taken cannot be released) |
+| `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <text>] [--commit <oid>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word. `--result release` puts it back in the queue for another agent (`--note` must say why; one a draft or a proposal was tied to after it was taken cannot be released) |
 
 Tie answers to the request taken with `yugao thread draft-reply <thread> --request <id>`, and a review's proposal with `yugao review propose --request <id>`.
+
+Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yugao agent finish`'s `--commit`. For a fix with no `worktree` (a change before its pull request), commit directly on the change's branch (`branch`), with a `Yugao-Thread: <thread id>` line in each commit, and finish without `--commit` (given, it is refused and the request stays taken). For a thread with `messages`, read what was pointed out with `yugao agent messages --thread <id>` before fixing. For a review (`review`) before the pull request, write what you find with `yugao thread comment`.
 
 ## draft (drafts and proposals)
 

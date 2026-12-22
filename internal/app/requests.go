@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"errors"
+	"slices"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
@@ -23,6 +24,10 @@ var (
 	errRequestThreadHeld      = i18n.Errorf(tRequestThreadHeld)
 	tRequestThreadNotGitHub   = i18n.New("対象にできるのは GitHub のスレッドだけです", "only GitHub threads can be asked about")
 	errRequestThreadNotGitHub = i18n.Errorf(tRequestThreadNotGitHub)
+	tRequestThreadNotLocal    = i18n.New("PR の前に直すのを頼めるのは、この変更のローカルのスレッドだけです", "before the pull request, a fix is asked on the change's local threads only")
+	errRequestThreadNotLocal  = i18n.Errorf(tRequestThreadNotLocal)
+	tRequestThreadResolved    = i18n.New("解決したスレッドは対象にできません", "a resolved thread cannot be asked about")
+	errRequestThreadResolved  = i18n.Errorf(tRequestThreadResolved)
 )
 
 // RequestInput is what the user asks: the change, the kind (reply, fix, review), the
@@ -32,6 +37,9 @@ type RequestInput struct {
 	Kind    string
 	Threads []string
 	Note    string
+	// Show is the user's yes to handing the drafts of the user's on the local threads of a
+	// fix before the pull request (ErrThreadHasDrafts without it, as SayInput.Show).
+	Show bool
 	// Lane is the lane of the TUI the user asked from: put on the change when it has none
 	// (an agent's lane is not changed; openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3.3).
 	Lane review.Lane
@@ -80,9 +88,21 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 	if err != nil {
 		return review.Request{}, err
 	}
-	// A fix asks in a worktree yugao makes first: not made, not asked (design-agent.md 3 章).
-	worktree, made, fixHead := "", fixMade{}, ""
+	// A fix of a pull request asks in a worktree yugao makes first: not made, not asked
+	// (design-agent.md 3 章). Before the pull request nothing is made: the agent commits on
+	// the change's own branch (local-canvas design-ask.md 4 章).
+	hasPR := false
 	if kind == review.RequestFix {
+		if err := r.store.View(ctx, func(tx ReadTx) error {
+			c, err := tx.Change(id)
+			hasPR = c.PRNumber > 0
+			return err
+		}); err != nil {
+			return review.Request{}, err
+		}
+	}
+	worktree, made, fixHead := "", fixMade{}, ""
+	if hasPR {
 		if worktree, made, fixHead, err = r.makeFixWorktree(ctx, by, id, ths, in.Note); err != nil {
 			return review.Request{}, err
 		}
@@ -92,6 +112,10 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		c, err := tx.Change(id)
 		if err != nil {
 			return err
+		}
+		if kind == review.RequestFix && (c.PRNumber > 0) != hasPR {
+			// Linked to a pull request meanwhile: its fix needs the worktree not made.
+			return ErrChanged
 		}
 		now := r.now()
 		req, err := review.NewRequest(reqID, c, by, kind, ths, in.Note, now)
@@ -108,7 +132,12 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		if err := review.CheckOpenRequests(have, kind); err != nil {
 			return err
 		}
-		if err := handRequestThreads(tx, c, ths); err != nil {
+		if kind == review.RequestFix && !hasPR {
+			err = r.handLocalThreads(tx, c, ths, in.Show, now)
+		} else {
+			err = handRequestThreads(tx, c, ths)
+		}
+		if err != nil {
 			return err
 		}
 		if err := tx.InsertRequest(req); err != nil {
@@ -198,6 +227,43 @@ func handRequestThreads(tx Tx, c review.Change, ths []review.ThreadID) error {
 		}
 		if err := tx.ShowGitHubComments(th.ID, review.HandedComments(th, v.comments[th.ID], v.viewer)); err != nil {
 			return err
+		}
+	}
+	return nil
+}
+
+// handLocalThreads checks the local threads ths a fix before the pull request of change c
+// names (local-canvas design-ask.md 4.1): of c, not GitHub's, not resolved, and reached by
+// the agents. The user's drafts on them are handed to the agent when show says so
+// (ErrThreadHasDrafts when it does not), as a word of the user's hands them.
+func (r *Review) handLocalThreads(tx Tx, c review.Change, ths []review.ThreadID, show bool, now time.Time) error {
+	v, err := loadView(tx, c)
+	if err != nil {
+		return err
+	}
+	byID := map[review.ThreadID]review.Thread{}
+	for _, th := range v.threads {
+		byID[th.ID] = th
+	}
+	for _, id := range ths {
+		th, ok := byID[id]
+		switch {
+		case !ok:
+			return inputErr("threads", ErrThreadNotFound)
+		case !th.IsTalkThread(c):
+			return inputErr("threads", errRequestThreadNotLocal)
+		case th.State == review.ThreadResolved:
+			return inputErr("threads", errRequestThreadResolved)
+		}
+		cms := v.comments[id]
+		if slices.ContainsFunc(cms, func(cm review.Comment) bool { return cm.State == review.Draft && cm.Author.IsUser() }) {
+			if err := r.handDrafts(tx, &th, c, cms, show, now); err != nil {
+				return err
+			}
+			continue
+		}
+		if !draftReachable(th, c, cms, v.talks[id], anyAgent) {
+			return inputErr("threads", ErrThreadNotReachable)
 		}
 	}
 	return nil
@@ -315,6 +381,11 @@ func (r *Review) Finish(ctx context.Context, by actor.Actor, in FinishInput) (re
 	if in.Commit != "" {
 		if before.Kind != review.RequestFix {
 			return review.Request{}, inputErr("commit", review.ErrRequestCommit)
+		}
+		if before.Worktree == "" {
+			// Asked before the pull request: no result to accept. Nothing is written, and the
+			// request stays taken (local-canvas design-ask.md 4 章).
+			return review.Request{}, inputErr("commit", review.ErrRequestCommitHere)
 		}
 		if state == review.RequestDone {
 			why, err := r.checkFinishFix(ctx, before, in.Commit)
@@ -451,7 +522,7 @@ func (q *Query) listRequests(tx ReadTx, rs []review.Request, keep func(review.Re
 		if size += listedBytes(r.Note, r.ResultNote); size > listBodyBudget && len(out) > 0 {
 			return out, true, nil
 		}
-		out = append(out, readmodel.RequestOf(r, ch.c.PRNumber, ch.c.Refs, now))
+		out = append(out, readmodel.RequestOf(r, ch.c.PRNumber, ch.c.HeadBranch, ch.c.Refs, now))
 	}
 	return out, false, nil
 }
@@ -497,7 +568,7 @@ func (q *Query) RequestTaken(ctx context.Context, viewer actor.Actor, id string)
 	if err != nil {
 		return readmodel.RequestTaken{}, err
 	}
-	out := readmodel.RequestTaken{Request: readmodel.RequestOf(req, c.PRNumber, c.Refs, q.now()), Threads: []readmodel.Thread{}}
+	out := readmodel.RequestTaken{Request: readmodel.RequestOf(req, c.PRNumber, c.HeadBranch, c.Refs, q.now()), Threads: []readmodel.Thread{}}
 	for _, th := range req.Threads {
 		t, err := q.Thread(ctx, viewer, string(th))
 		var ie *InputError

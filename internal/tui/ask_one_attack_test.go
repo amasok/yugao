@@ -159,8 +159,8 @@ func TestAskOneOnTheirs(t *testing.T) {
 	}
 }
 
-// A change before its PR: a only, headed as before the PR; r f v are refused; the whole
-// screen is one kind and the note; whitespace is no note; 2 KiB + 1 is refused.
+// A change before its PR: a first, headed as before the PR, with no threads' field;
+// whitespace is no note; 2 KiB + 1 is refused (r and f: ask_local_test.go).
 func TestAskOneBeforeThePR(t *testing.T) {
 	t.Parallel()
 	m, w, _ := askModel(t, false)
@@ -172,12 +172,6 @@ func TestAskOneBeforeThePR(t *testing.T) {
 		strings.Contains(s, "r 返信案を作る") || strings.Contains(s, "f 指摘を直す") || strings.Contains(s, "v PR 全体") ||
 		strings.Contains(s, "対象のスレッド") || strings.Contains(s, "#0") {
 		t.Errorf("before the PR:\n%s", s)
-	}
-	for _, k := range []string{"r", "f", "v"} {
-		keyCmd(m, k)
-		if v.kind != review.RequestAsk || !strings.Contains(m.status, "一言 (a)") {
-			t.Errorf("%s: kind %q status %q", k, v.kind, m.status)
-		}
 	}
 	keyCmd(m, "a")
 	if v.kind != review.RequestAsk {
@@ -229,8 +223,8 @@ func TestAskOneRefusals(t *testing.T) {
 	if _, ok := m.top().(*askView); !ok || m.status == "" {
 		t.Errorf("a refused ask: top %T status %q", m.top(), m.status)
 	}
-	// The keys' line differs: before the PR it names a only, never r/f/v.
-	if k := m.top().(*askView).keys(m); strings.Contains(k, "r/f/v") {
+	// The keys' line names the kinds taken before the PR.
+	if k := m.top().(*askView).keys(m); !strings.Contains(k, "r/f/a") {
 		t.Errorf("keys %q", k)
 	}
 }
@@ -249,7 +243,7 @@ func TestAskBoxOneKinds(t *testing.T) {
 	}{
 		"own":    {own, []string{"@r", "@f", "@a 一言で頼む"}, nil},
 		"theirs": {theirs, []string{"@a 一言で頼む", "レビュー"}, []string{"@r ", "@f "}},
-		"no PR":  {none, []string{"@a 一言で頼む"}, []string{"@r ", "@f "}},
+		"no PR":  {none, []string{"@r レビュー", "@f 直す", "@a 一言で頼む"}, []string{"@r 返信案", "@f 指摘"}},
 	} {
 		s := screenOf(c.m)
 		for _, w := range c.want {
@@ -352,14 +346,23 @@ func TestDashAskOnPublishRow(t *testing.T) {
 	}
 }
 
-// The preview's field on rows before the PR has @a only; a planned branch has none.
+// The preview's field on rows before the PR has @r, @f and @a; a planned branch has none.
 func TestDashAskBoxBeforeThePR(t *testing.T) {
 	t.Parallel()
 	c := approvalsModel(t, 120, 30)
 	local := readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashChange, ChangeID: "chg_x"}
 	got := strings.Join(c.dashAskBox(local, 80), "\n")
-	if !strings.Contains(got, "@a 一言で頼む") || strings.Contains(got, "@r") || strings.Contains(got, "@f") {
+	if !strings.Contains(got, "@r レビュー ・ @f 直す ・ @a 一言で頼む") {
 		t.Errorf("local change:\n%s", got)
+	}
+	narrow := c.dashAskBox(local, 24)
+	if s := strings.Join(narrow, "\n"); !strings.Contains(s, "@r レビュー") || !strings.Contains(s, "@a 一言で頼む") {
+		t.Errorf("narrow:\n%s", s)
+	}
+	for _, l := range narrow {
+		if ansi.StringWidth(l) > 24 {
+			t.Errorf("wide line %q", l)
+		}
 	}
 	if got := c.dashAskBox(readmodel.DashRow{Section: readmodel.DashLocal, Kind: readmodel.DashPlanned}, 80); got != nil {
 		t.Errorf("planned: %v", got)
