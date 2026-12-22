@@ -184,14 +184,15 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
 ```sh
 tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   jq -r --unbuffered 'select(.lane != null and (.kind == "user_message" or .kind == "plan_accepted" or .kind == "agent_request"))
-    | "\(.lane) \(.repo) \(.change) \(.kind)"' |
-  while read -r lane repo change kind; do
+    | "\(.lane) \(.repo) \(.change) \(.kind) \(.at)"' |
+  while read -r lane repo change kind at; do
     # 既にその変更を待っているエージェントがいれば、そのエージェントが自分で受け取る
     yugao status --json --watchers </dev/null |
-      jq -e --arg r "$repo" --arg l "$lane" --arg c "$change" --arg k "$kind" '
-        [.repos[] | select(.scope == $r) | .rows[]
-          | select(.head == $c or .change_id == $c or "pr:\(.pr_number)" == $c) | .change_id] as $ids
-        | any(.watchers[] | select(.repo == $r); (.change as $w | any($ids[]; . == $w)) as $here
+      jq -e --arg r "$repo" --arg l "$lane" --arg c "$change" --arg k "$kind" --arg at "$at" '
+        ($r | ascii_downcase) as $r
+        | [.repos[] | select((.scope // "" | ascii_downcase) == $r) | .rows[]
+          | select(.head == $c or .change_id == $c) | .change_id] as $ids
+        | any(.watchers[] | select((.repo | ascii_downcase) == $r and (.state == "watching" or .ended[:19] >= $at[:19])); (.change as $w | any($ids[]; . == $w)) as $here
           | if $k == "agent_request"
             then .via == "wait_for_request" and ($here or (.change == "" and (.lane == "" or .lane == $l)))
             else .via == "list_messages" and $here end)' >/dev/null && continue
@@ -199,7 +200,7 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   done
 ```
 
-- **二重に起こさないよう、先に見張りを確かめます**: `yugao status --json --watchers` か `get_status` の `watchers: true` の `watchers[]` に、受け取れるエージェント (待っている `watching` か、待ち終えたばかりの `replying`) がいれば起こしません。発言と対応案の受け入れを受け取れるのは `via` が `list_messages` でその変更を待つもの、頼みごとは `wait_for_request` でその変更かレーンを待つものです。`watchers[].change` は `chg_…` の id で、行の `change` (ブランチの名前か `pr:<番号>` か id) とは形が違うので、上の例は `repos[].rows[]` で引き直しています ([cli.md](cli.md#--watchers-見張っているエージェント))。
+- **二重に起こさないよう、先に見張りを確かめます**: `yugao status --json --watchers` か `get_status` の `watchers: true` の `watchers[]` に、受け取れるエージェント (待っている `watching` か、出来事のあとに待ち終えた `replying`) がいれば起こしません。発言と対応案の受け入れを受け取れるのは `via` が `list_messages` でその変更を待つもの、頼みごとは `wait_for_request` でその変更かレーンを待つものです。`watchers[].change` は `chg_…` の id で、行の `change` (ブランチの名前など) とは形が違うので、上の例は `repos[].rows[]` で引き直しています。ほかの人の PR (`pr:<番号>`) は `rows[]` に無く引き直せないので、その PR だけを待つエージェントがいても起こします。重なりを避けたいときは、起こす側のスクリプトで見てください ([cli.md](cli.md#--watchers-見張っているエージェント))。
 - 起こされたエージェントは、`list_messages` (`yugao agent messages`) の `after` に**前に読んだ最後の id** を渡して読みます。行の `message` を渡すと、その発言は返りません。前に読んだ id が無ければ `after: "start"` を渡します (`wait_sec` で省くと「今から」になります)。
 - `plan_accepted` で起こされたら、直す文は記録の本文ではなく今の案を読みます ([cli.md](cli.md#events-読むだけ))。
 - レーンの付いた TUI (`yugao tui --lane prj-a`) から書くか受け入れると、レーンの無い変更にはそのレーンが付くので、行に `lane` が出ます。

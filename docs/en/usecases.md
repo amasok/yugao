@@ -184,14 +184,15 @@ An example that wakes the agent of the change's lane when you write in the conve
 ```sh
 tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   jq -r --unbuffered 'select(.lane != null and (.kind == "user_message" or .kind == "plan_accepted" or .kind == "agent_request"))
-    | "\(.lane) \(.repo) \(.change) \(.kind)"' |
-  while read -r lane repo change kind; do
+    | "\(.lane) \(.repo) \(.change) \(.kind) \(.at)"' |
+  while read -r lane repo change kind at; do
     # an agent already waiting on the change takes it by itself
     yugao status --json --watchers </dev/null |
-      jq -e --arg r "$repo" --arg l "$lane" --arg c "$change" --arg k "$kind" '
-        [.repos[] | select(.scope == $r) | .rows[]
-          | select(.head == $c or .change_id == $c or "pr:\(.pr_number)" == $c) | .change_id] as $ids
-        | any(.watchers[] | select(.repo == $r); (.change as $w | any($ids[]; . == $w)) as $here
+      jq -e --arg r "$repo" --arg l "$lane" --arg c "$change" --arg k "$kind" --arg at "$at" '
+        ($r | ascii_downcase) as $r
+        | [.repos[] | select((.scope // "" | ascii_downcase) == $r) | .rows[]
+          | select(.head == $c or .change_id == $c) | .change_id] as $ids
+        | any(.watchers[] | select((.repo | ascii_downcase) == $r and (.state == "watching" or .ended[:19] >= $at[:19])); (.change as $w | any($ids[]; . == $w)) as $here
           | if $k == "agent_request"
             then .via == "wait_for_request" and ($here or (.change == "" and (.lane == "" or .lane == $l)))
             else .via == "list_messages" and $here end)' >/dev/null && continue
@@ -199,7 +200,7 @@ tail -n0 -F ~/.local/state/yugao-events/events.jsonl |
   done
 ```
 
-- **Look at who is watching first, so that no agent is woken twice**: when `watchers[]` of `yugao status --json --watchers`, or of `get_status` with `watchers: true`, has an agent that will take it (waiting, `watching`, or just done waiting, `replying`), wake none. A message or an accepted plan is taken by one whose `via` is `list_messages` on that change; a request by one of `wait_for_request` on that change or lane. `watchers[].change` is the `chg_…` id, not the form of the line's `change` (a branch's name, `pr:<number>` or an id), so the example looks it up in `repos[].rows[]` ([cli.md](cli.md#--watchers-agents-watching)).
+- **Look at who is watching first, so that no agent is woken twice**: when `watchers[]` of `yugao status --json --watchers`, or of `get_status` with `watchers: true`, has an agent that will take it (waiting, `watching`, or done waiting after the event, `replying`), wake none. A message or an accepted plan is taken by one whose `via` is `list_messages` on that change; a request by one of `wait_for_request` on that change or lane. `watchers[].change` is the `chg_…` id, not the form of the line's `change` (a branch's name and so on), so the example looks it up in `repos[].rows[]`. Another person's pull request (`pr:<number>`) is not in `rows[]` and cannot be looked up, so an agent is woken even when one waits on that pull request alone; to avoid the overlap, look at it in the script that wakes ([cli.md](cli.md#--watchers-agents-watching)).
 - The agent woken passes **the last id it read** as `after` of `list_messages` (`yugao agent messages`). Passing the line's `message` does not return that message. With no id read before, pass `after: "start"` (left out with `wait_sec`, it means "from now").
 - Woken by `plan_accepted`, read the plan as it is now, not the record's text ([cli.md](cli.md#events-read-only)).
 - Writing or accepting from a TUI with a lane (`yugao tui --lane prj-a`) puts that lane on a change with none, so the line has `lane`.
