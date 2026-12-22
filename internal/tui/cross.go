@@ -298,9 +298,8 @@ type CrossModel struct {
 
 	// The TUI leaves the work tree a merge's cleanup removes (merge_cleanup.go): the program
 	// ends for it; what is said after it.
-	moving   bool
-	moved    []string
-	movedBad bool
+	moving bool
+	moved  []movedLine
 
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek

@@ -52,10 +52,11 @@ var (
 	tCleanedOK       = i18n.New("%s ✓ %s", "%s ✓ %s")
 	tCleanedKept     = i18n.New("⚠ %s を残しました: %s", "⚠ kept the %s: %s")
 	tCleanedFailed   = i18n.New("⚠ %s を消せませんでした", "⚠ could not remove the %s")
+	tCleanedHalf     = i18n.New("⚠ %s は途中まで消えて残りました。中を確かめて、手で消してください (%s)", "⚠ the %s was removed only in part; look in it and remove it yourself (%s)")
 	tCleanMoving     = i18n.New("片付けのため、この画面を消す worktree から移します", "leaving the worktree that is to be removed")
 	tCleanMovedMain  = i18n.New("この画面はメインの作業ツリーに移りました", "this screen moved to the main work tree")
 	tCleanMovedDash  = i18n.New("この画面はダッシュボードに戻りました", "this screen went back to the dashboard")
-	tCleanMoveFailed = i18n.New("メインの作業ツリーに移れなかったので、worktree を残しました: %s", "could not move to the main work tree, so the worktree is kept: %s")
+	tCleanMoveFailed = i18n.New("⚠ メインの作業ツリーに移れなかったので、worktree を残しました: %s", "⚠ could not move to the main work tree, so the worktree is kept: %s")
 )
 
 // ErrMove is RunCross's end when the repository's work tree the TUI started in is to be
@@ -71,7 +72,7 @@ type Moved struct {
 	Failed error
 }
 
-// cleanAgain is how long after a run that left something the next one is.
+// cleanAgain is how often what is left to clean up is looked at again.
 const cleanAgain = time.Minute
 
 type (
@@ -84,10 +85,15 @@ type (
 
 // clean runs the cleanup of the merges just made (and of those a process that stopped left).
 func (m *Model) clean() tea.Cmd {
-	if m.opt.Cleanup == nil || m.cleaning {
+	if m.opt.Cleanup == nil {
+		return nil
+	}
+	if m.cleaning {
+		m.cleanMore = true // that run may have read the store before what is asked for now
 		return nil
 	}
 	m.cleaning = true
+	m.cleanMore = false
 	c := m.opt.Cleanup
 	return func() tea.Msg {
 		res, err := c.Run(m.ctx, me)
@@ -97,12 +103,16 @@ func (m *Model) clean() tea.Cmd {
 
 func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 	m.cleaning = false
+	var more tea.Cmd
+	if m.cleanMore {
+		more = m.clean()
+	}
 	switch {
 	case msg.err != nil:
 		if m.ctx.Err() == nil {
 			m.setErr(msg.err)
 		}
-		return nil
+		return more
 	case len(msg.res.Changes) > 0:
 		line, bad := cleanedLine(m.lang, msg.res)
 		m.setStatus(line)
@@ -114,12 +124,17 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 		if m.status == "" {
 			m.setStatus(tCleanMoving.In(m.lang))
 		}
+	}
+	return more
+}
+
+// cleanTick has the cleanup looked at again in a minute, as long as the repository is open:
+// what a run left, and what another process (one that stopped, the browser's) did (3.7).
+func (m *Model) cleanTick() tea.Cmd {
+	if m.opt.Cleanup == nil || m.opt.Poll < 0 {
 		return nil
 	}
-	if msg.res.Left {
-		return tea.Tick(cleanAgain, func(time.Time) tea.Msg { return cleanTickMsg{} })
-	}
-	return nil
+	return tea.Tick(cleanAgain, func(time.Time) tea.Msg { return cleanTickMsg{} })
 }
 
 // cleanedLine is what a run of the cleanup did, on one line; bad when something was not
@@ -139,6 +154,10 @@ func cleanedLine(l i18n.Lang, res readmodel.CleanupResult) (line string, bad boo
 				parts = append(parts, tCleanedKept.F(l, word, s.Why.String()))
 			default:
 				bad = true
+				if s.Half {
+					parts = append(parts, tCleanedHalf.F(l, word, s.Shown.String()))
+					continue
+				}
 				parts = append(parts, tCleanedFailed.F(l, word))
 			}
 		}
@@ -299,7 +318,15 @@ type movedMsg struct {
 	res   readmodel.CleanupResult
 	err   error
 	where string
-	here  bool // the TUI was opened again: its own screen's cleanup was held till now
+	// stayed: where says that it could not leave.
+	stayed bool
+	here   bool // the TUI was opened again: its own screen's cleanup was held till now
+}
+
+// movedLine is a line said after the TUI left a work tree; bad: something was kept.
+type movedLine struct {
+	text string
+	bad  bool
 }
 
 // goOn goes on with the cleanup of the screen the TUI came from (CrossOptions.Moved).
@@ -318,17 +345,16 @@ func (c *CrossModel) goOn() tea.Cmd {
 	ctx, cl := c.ctx, mv.Cleanup
 	return func() tea.Msg {
 		res, err := cl.Run(ctx, me)
-		return movedMsg{res: res, err: err, where: where, here: true}
+		return movedMsg{res: res, err: err, where: where, stayed: mv.Failed != nil, here: true}
 	}
 }
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 	c.moved = nil
-	line, bad := cleanedLine(c.lang, msg.res)
-	if line != "" {
-		c.moved = append(c.moved, line)
+	if line, bad := cleanedLine(c.lang, msg.res); line != "" {
+		c.moved = append(c.moved, movedLine{line, bad})
 	}
-	c.moved, c.movedBad = append(c.moved, msg.where), bad
+	c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
 	if msg.err != nil && c.ctx.Err() == nil {
 		c.setErr(msg.err)
 	}
@@ -342,12 +368,12 @@ func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 // repository is gone into.
 func (c *CrossModel) movedLines(w int) []string {
 	var out []string
-	for i, s := range c.moved {
-		st := stBanner
-		if i > 0 || !c.movedBad {
-			st = stAdd
+	for _, s := range c.moved {
+		st := stAdd
+		if s.bad {
+			st = stWarn
 		}
-		out = append(out, st.Render(cut(" "+oneLine(s), w)))
+		out = append(out, st.Render(cut(" "+oneLine(s.text), w)))
 	}
 	return out
 }

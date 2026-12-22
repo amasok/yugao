@@ -75,7 +75,12 @@ type Services struct {
 var ErrOtherCommonDir = i18n.Errorf(tOtherCommonDir)
 
 // Close closes the store.
-func (s *Services) Close() error { return s.store.Close() }
+func (s *Services) Close() error {
+	if s.Cleanup != nil {
+		s.Cleanup.Wait() // a worktree being removed is not left half gone
+	}
+	return s.store.Close()
+}
 
 // Agent is the agents' side of the use cases (#143), the only thing the agents' entry
 // points (internal/cli, internal/mcpserver) are given: the review's agent writes, the

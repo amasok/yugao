@@ -106,7 +106,8 @@ type Cleanup struct {
 	opt    CleanupOptions
 	owner  string
 
-	mu sync.Mutex
+	run sync.Mutex // held by Run
+	mu  sync.Mutex
 	// left: the process is no longer in opt.Here.
 	left bool
 }
@@ -416,6 +417,8 @@ func (u *Cleanup) Run(ctx context.Context, by actor.Actor) (readmodel.CleanupRes
 	if err := checkCleanup(by); err != nil {
 		return res, err
 	}
+	u.run.Lock()
+	defer u.run.Unlock()
 	var rows []review.CleanupRow
 	if err := u.store.View(ctx, func(tx ReadTx) error {
 		var err error
@@ -435,6 +438,13 @@ func (u *Cleanup) Run(ctx context.Context, by actor.Actor) (readmodel.CleanupRes
 		rows = rows[n:]
 	}
 	return res, nil
+}
+
+// Wait waits for a Run under way to end: before the store is closed and the process ends,
+// so that a worktree being removed goes whole and is recorded.
+func (u *Cleanup) Wait() {
+	u.run.Lock()
+	defer u.run.Unlock()
 }
 
 // change does the waiting steps rows of one approval.
@@ -527,14 +537,14 @@ func ignoredAsApproved(now review.IgnoredFiles, t *outbox.CleanupTree) bool {
 	return t.Ignored != nil && !now.TooMany && t.Ignored.Count == now.Count && t.Ignored.Digest == now.Digest
 }
 
-// step takes one step, does it and records how it went. nil: another process has it. waits:
-// what it waits for (the worktree another process removes) is not done yet, or the run was
-// stopped.
+// step takes one step, does it and records how it went. nil: another process has it, or did
+// it. waits: another process is doing it or what it waits for (the worktree), or the run
+// was stopped.
 func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, otherHead bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
 	taken, tree := false, review.CleanupRow{}
 	now := u.now()
 	if err := u.store.Update(ctx, func(tx Tx) error {
-		taken = false
+		taken, waits = false, false
 		if step == review.CleanupBranch && p.Cleanup.Worktree != nil {
 			rows, err := tx.Cleanups(id)
 			if err != nil {
@@ -548,7 +558,14 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 			tree = rows[i]
 		}
 		var err error
-		taken, err = tx.TakeCleanup(id, apID, step, u.owner, now, now.Add(review.CleanupLease))
+		if taken, err = tx.TakeCleanup(id, apID, step, u.owner, now, now.Add(review.CleanupLease)); err != nil || taken {
+			return err
+		}
+		// Another process has it: looked at again later, in case that one stopped.
+		rows, err := tx.Cleanups(id)
+		waits = slices.ContainsFunc(rows, func(r review.CleanupRow) bool {
+			return r.Step == step && r.ApprovalID == apID && r.State == review.CleanupRunning
+		})
 		return err
 	}); err != nil || !taken {
 		return nil, waits, err
@@ -566,7 +583,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	}
 	row.State = review.CleanupDone
 	switch {
-	case ctx.Err() != nil && err != nil:
+	case ctx.Err() != nil && err != nil && !chk.Half:
 		row.State, row.Reason = review.CleanupPending, "" // stopped, not failed: again later
 	case err != nil:
 		row.State, row.Reason = review.CleanupFailed, review.FailedStep
@@ -586,7 +603,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	if row.State == review.CleanupPending {
 		return nil, true, nil
 	}
-	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: why(row.Reason, chk)}, false, nil
+	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: why(row.Reason, chk), Half: chk.Half}, false, nil
 }
 
 func (u *Cleanup) shown(step review.CleanupStep, p outbox.MergePayload) termsafe.Text {

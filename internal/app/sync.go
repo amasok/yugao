@@ -664,7 +664,8 @@ func readSyncState(tx ReadTx, c review.Change, m review.RepoMeta, read review.PR
 		}
 		for _, o := range ops {
 			st.unfinished = st.unfinished || !o.State.Finished()
-			st.mergeOp = st.mergeOp || o.Kind == outbox.KindMerge
+			// (one thrown away before it was ever tried did not merge it)
+			st.mergeOp = st.mergeOp || o.Kind == outbox.KindMerge && (o.State != outbox.Discarded || o.Attempts > 0)
 		}
 	}
 	return st, nil

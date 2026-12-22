@@ -143,7 +143,7 @@ var (
 	tMergeKeys       = i18n.New("y 承認して merge  1-3 方法  esc やめる", "y approve and merge  1-3 method  esc cancel")
 	tMergeKeysClean  = i18n.New("y 承認して merge  1-3 方法  space 片付けを入れる/外す  esc やめる", "y approve and merge  1-3 method  space cleanup in/out  esc cancel")
 	tMergeAs         = i18n.New("@%s として merge する", "merged as @%s")
-	tMergeHead       = i18n.New("%s (GitHub と手元が同じ。この head のときだけ merge します)", "%s (GitHub and here agree; merged only at this head)")
+	tMergeHead       = i18n.New("(GitHub と手元が同じ。この head のときだけ merge します)", "(GitHub and here agree; merged only at this head)")
 	tMergeNoDecision = i18n.New("判定なし", "no decision")
 	tMergeWhoSep     = i18n.New("、", ", ")
 	tMergeCan        = i18n.New("merge できる", "mergeable")

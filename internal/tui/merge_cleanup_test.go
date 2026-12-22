@@ -250,15 +250,48 @@ func TestCleanupOnOpening(t *testing.T) {
 		t.Error("not run on opening")
 	}
 	m.cleaning = false
-	if cmd := m.gotCleaned(cleanedMsg{res: readmodel.CleanupResult{Left: true}}); cmd == nil {
-		t.Error("what is left is not tried again")
-	}
-	if cmd := m.gotCleaned(cleanedMsg{}); cmd != nil {
-		t.Error("tried again with nothing left")
-	}
-	m.update(cleanTickMsg{})
-	if !m.cleaning {
+	m.opt.Poll = 1
+	if _, cmd := m.update(cleanTickMsg{}); !m.cleaning || cmd == nil {
 		t.Error("the minute did not run it")
+	}
+	if m.cleanTick() == nil {
+		t.Error("not looked at again, though another process may have left something")
+	}
+	if m.opt.Cleanup = nil; m.cleanTick() != nil {
+		t.Error("a minute with no cleanup")
+	}
+}
+
+// A worktree gone in part is said so, not as kept.
+func TestCleanupHalfSaid(t *testing.T) {
+	t.Parallel()
+	r := readmodel.CleanupResult{Changes: []readmodel.CleanupChange{{Number: 31, Steps: []readmodel.CleanupDone{
+		{Step: review.CleanupWorktree, State: review.CleanupFailed, Half: true, Shown: "~/w"}}}}}
+	if s, bad := cleanedLine(i18n.Ja, r); !bad || s != "#31 の片付け: ⚠ worktree は途中まで消えて残りました。中を確かめて、手で消してください (~/w)" {
+		t.Errorf("%q %v", s, bad)
+	}
+}
+
+// The colors of the design's screen: green is what is as it should be only, the method
+// chosen stands out, and a worktree that stays is not green.
+func TestMergeCleanupColors(t *testing.T) {
+	t.Parallel()
+	ms := mergeCleaning("chg_x", nil)
+	all := func() string { s, _ := ms.all(i18n.Ja, 120); return strings.Join(s, "\n") }
+	for _, want := range []string{stAdd.Render("承認済み (✓ github:octocat)"), stAdd.Render("merge できる (CLEAN)"), stTreeFocus.Render("(●) squash"),
+		stDim.Render("(GitHub と手元が同じ。この head のときだけ merge します)")} {
+		if !strings.Contains(all(), want) {
+			t.Errorf("lacks %q", want)
+		}
+	}
+	ms.pv.ReviewDecision, ms.pv.ChecksState, ms.pv.MergeState, ms.pv.Approvers = "CHANGES_REQUESTED", "FAILURE", "UNSTABLE", nil
+	if green := stAdd.Render("x"); strings.Contains(all(), green[:strings.Index(green, "x")]) {
+		t.Errorf("green, with a change asked for and the checks failed:\n%q", all())
+	}
+	c := &CrossModel{lang: i18n.Ja}
+	c.gotMoved(movedMsg{where: tCleanMoveFailed.F(i18n.Ja, "x"), stayed: true})
+	if got := c.movedLines(120); len(got) != 1 || got[0] != stWarn.Render(" "+tCleanMoveFailed.F(i18n.Ja, "x")) {
+		t.Errorf("not moved: %q", got)
 	}
 }
 
@@ -316,7 +349,15 @@ func TestMovedGoesOnWithTheCleanup(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			old, own := &fakeCleaner{results: []readmodel.CleanupResult{cleanedResult()}}, &fakeCleaner{}
+			res, line := cleanedResult(), "#31 の片付け: worktree ✓ ~/src/tasknote/.worktrees/feat-due-date"
+			if tc.failed != nil {
+				busy := readmodel.CleanupWhy(i18n.Ja, review.KeptBusy, review.WorktreeCheck{})
+				for i := range res.Changes[0].Steps {
+					res.Changes[0].Steps[i].State, res.Changes[0].Steps[i].Why = review.CleanupKept, busy
+				}
+				line = "#31 の片付け: ⚠ worktree を残しました: " + busy.String()
+			}
+			old, own := &fakeCleaner{results: []readmodel.CleanupResult{res}}, &fakeCleaner{}
 			opt := newHere(t, true).c.opt
 			opt.Folder, opt.Moved = "/r/api", &Moved{Cleanup: old, Failed: tc.failed}
 			if tc.here {
@@ -338,7 +379,7 @@ func TestMovedGoesOnWithTheCleanup(t *testing.T) {
 			if old.said() != "run" || tc.here && own.said() != "run" {
 				t.Errorf("the one left %q, its own %q", old.said(), own.said())
 			}
-			for _, want := range []string{tc.want, "#31 の片付け: worktree ✓ ~/src/tasknote/.worktrees/feat-due-date"} {
+			for _, want := range []string{tc.want, line} {
 				if !strings.Contains(s, want) {
 					t.Errorf("lacks %q", want)
 				}

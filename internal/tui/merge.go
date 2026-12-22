@@ -95,12 +95,13 @@ func (ms *mergeView) title(m *Model) string {
 	if pv.Reapprove {
 		head = tMergeTitleAgain.In(m.lang)
 	}
-	head += pv.Repo + " PR #" + itoa(pv.Number) + "  " + pv.Head + own(" → ") + pv.Base
+	head += pv.Repo + " PR #" + itoa(pv.Number)
+	what := "  " + pv.Head + own(" → ") + pv.Base
 	// Where what it shows comes from, when the line has the room (the lane goes after it).
-	if whole := head + tMergeTitleRead.In(m.lang); cellWidth(m.laneTitle(ms, whole))+2 <= m.width {
-		return whole
+	if whole := what + tMergeTitleRead.In(m.lang); cellWidth(m.laneTitle(ms, head+whole))+2 <= m.width {
+		what = whole
 	}
-	return head
+	return head + stDim.Render(what)
 }
 
 func (ms *mergeView) keys(m *Model) string {
@@ -127,7 +128,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	label := func(k, v string) string { return " " + stDim.Render(fit(k, 10)) + " " + cut(v, w-12) }
 	out := []string{
 		label("GitHub", tMergeAs.F(l, pv.Viewer)),
-		label("head", tMergeHead.F(l, shortOID(pv.HeadOID))),
+		label("head", shortOID(pv.HeadOID)+" "+stDim.Render(tMergeHead.In(l))),
 		label("base", pv.Base+" ("+pv.BaseRepo+")"),
 	}
 	review := decisionWord(l, pv.ReviewDecision)
@@ -137,28 +138,36 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 	if len(pv.Approvers) > 0 {
 		var who []string
 		for _, a := range pv.Approvers {
-			who = append(who, gl().Other+" github:"+a)
+			who = append(who, "✓ github:"+a)
 		}
 		review += " (" + strings.Join(who, tMergeWhoSep.In(l)) + ")"
+	}
+	// Green is what is as it should be, and nothing else.
+	good := func(ok bool, s string) string {
+		if ok {
+			return stAdd.Render(s)
+		}
+		return s
 	}
 	judge := tMergeCan.In(l)
 	if pv.MergeState != "" {
 		judge += " (" + pv.MergeState + ")"
 	}
-	out = append(out, label(tMergeReview.In(l), review+"    CI "+ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})+
-		"    "+judge))
+	ci := ciWords(l, readmodel.PRChecks{State: pv.ChecksState, Failing: termsafe.TextsOf(pv.FailedChecks)})
+	out = append(out, label(tMergeReview.In(l), good(pv.ReviewDecision == "APPROVED", review)+stDim.Render("    CI ")+
+		good(pv.ChecksState == "SUCCESS", ci)+"    "+good(pv.MergeState == "" || pv.MergeState == "CLEAN" || pv.MergeState == "HAS_HOOKS", judge)))
 	var methods []string
 	for _, x := range mergeMethods {
 		if !pv.Allows(x.method) {
 			continue
 		}
-		mark := "( )"
 		if pv.Method == x.method {
-			mark = "(" + gl().New + ")"
+			methods = append(methods, stTreeFocus.Render("("+gl().New+") "+x.word))
+			continue
 		}
-		methods = append(methods, mark+" "+x.word)
+		methods = append(methods, "( ) "+x.word)
 	}
-	out = append(out, label(tMergeMethod.In(l), strings.Join(methods, "   ")+"        "+tMergeChoose.In(l)))
+	out = append(out, label(tMergeMethod.In(l), strings.Join(methods, "   ")+stDim.Render("        "+tMergeChoose.In(l))))
 	clean, at := ms.cleanLines(l, w)
 	if at >= 0 {
 		at += len(out)
@@ -171,7 +180,7 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 			out = append(out, wrap(stWarn.Render("⚠ "+n), "   ", w)...)
 		}
 		for _, n := range notes {
-			out = append(out, wrap(n, "   ", w)...)
+			out = append(out, wrap(stDim.Render(n), "   ", w)...)
 		}
 	}
 	return out, at

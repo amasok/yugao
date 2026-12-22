@@ -114,6 +114,8 @@ type CleanupDone struct {
 	Shown termsafe.Text
 	// Why is the reason in words ("" when done).
 	Why termsafe.Text
+	// Half: a worktree of which a part was removed before it failed.
+	Half bool
 }
 
 var (
@@ -121,6 +123,7 @@ var (
 	tKeptUnpushed    = i18n.New("merge に入っていないコミットか、別のブランチがあります", "it has commits not in the merge, or is on another branch")
 	tKeptDirty       = i18n.NewN("まだコミットしていない変更が %d ファイル (%s)", "%d file with changes not committed (%s)", "%d files with changes not committed (%s)")
 	tKeptDirtyAny    = i18n.New("まだコミットしていない変更があります", "it has changes not committed")
+	tKeptNoAccess    = i18n.New("読めないか書けないフォルダがあります (%s)", "it has a folder that cannot be read or written (%s)")
 	tKeptIgnored     = i18n.New("無視されたファイルが、承認したときと違います", "its ignored files are not those approved")
 	tKeptIgnoredMany = i18n.New("無視されたファイルが多すぎるか、中に別のリポジトリがあります", "it has too many ignored files, or another repository in it")
 	tKeptLocked      = i18n.New("ロックされているか、サブモジュールがあります", "it is locked, or has submodules")
@@ -141,6 +144,9 @@ func CleanupWhy(l i18n.Lang, reason review.CleanupReason, chk review.WorktreeChe
 	case review.KeptUnpushed:
 		return termsafe.TextOf(tKeptUnpushed.In(l))
 	case review.KeptDirty:
+		if chk.NoAccess {
+			return termsafe.TextOf(tKeptNoAccess.F(l, CleanupNames(l, chk.Names, chk.Count)))
+		}
 		if chk.Count == 0 || len(chk.Names) == 0 {
 			return termsafe.TextOf(tKeptDirtyAny.In(l))
 		}

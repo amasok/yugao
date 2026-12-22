@@ -195,9 +195,10 @@ type Model struct {
 	others  *othersPick       // O's list of the others' pull requests (theirs.go)
 	paste   map[string]string // change id → the line to paste to the agent after a hand-off
 	sending bool              // the outbox is being sent
-	// cleaning: the cleanup after a merge runs; moveOut: the work tree open is to be
-	// removed, and the view leaves it (merge_cleanup.go); holdClean: not run on opening.
-	cleaning, moveOut, holdClean bool
+	// cleaning: the cleanup after a merge runs, and cleanMore: again after that; moveOut:
+	// the work tree open is to be removed, and the view leaves it (merge_cleanup.go);
+	// holdClean: not run on opening.
+	cleaning, cleanMore, moveOut, holdClean bool
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int
@@ -357,6 +358,7 @@ func (m *Model) Init() tea.Cmd {
 	if !m.holdClean {
 		clean = m.clean() // what a process that stopped left to clean up
 	}
+	clean = tea.Batch(clean, m.cleanTick())
 	if m.opt.Poll < 0 || m.opt.DataVersion == nil {
 		return tea.Batch(m.loadBoard(), m.send(), m.syncTick(), clean)
 	}
@@ -713,7 +715,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanedMsg:
 		return m, m.gotCleaned(msg)
 	case cleanTickMsg:
-		return m, m.clean()
+		return m, tea.Batch(m.clean(), m.cleanTick())
 	case respPrepMsg:
 		return m, m.gotRespPrep(msg)
 	case revLookupMsg:

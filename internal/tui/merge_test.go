@@ -51,7 +51,7 @@ func TestMergeOnScreen(t *testing.T) {
 	r.waitFor("merge ─ octo/hello PR #1  feat/x → main")
 	r.waitFor("@me として merge する")
 	r.waitFor("GitHub と手元が同じ。この head のときだけ merge します")
-	r.waitFor("承認済み (○ github:octocat)")
+	r.waitFor("承認済み (✓ github:octocat)")
 	r.waitFor("CI ✓ 成功")
 	r.waitFor("merge できる (CLEAN)")
 	r.waitFor("( ) merge commit   (●) squash   ( ) rebase")

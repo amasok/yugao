@@ -115,6 +115,11 @@ type WorktreeCheck struct {
 	// many there are. They are as git gave them: the screen makes them safe to show.
 	Names []string
 	Count int
+	// NoAccess: the reason (dirty) is a folder that cannot be read or emptied (Names), in
+	// which git sees no changes.
+	NoAccess bool
+	// Half: the removal failed with a part of the worktree gone (with an error).
+	Half bool
 	// OID is the worktree's HEAD.
 	OID string
 	// Ignored are the ignored files in it.

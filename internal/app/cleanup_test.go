@@ -34,6 +34,7 @@ type cleanGit struct {
 	removed []string // worktrees and branches, in order
 	failing error    // RemoveWorktree fails so
 	during  func()   // called by RemoveWorktree before it removes
+	half    func()   // called by RemoveWorktree, which then leaves half of it
 }
 
 func (g *cleanGit) FixTop() (string, error) { return "/src/hello", nil }
@@ -60,6 +61,10 @@ func (g *cleanGit) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (revi
 	}
 	if g.failing != nil {
 		return review.WorktreeCheck{}, g.failing
+	}
+	if g.half != nil {
+		g.half()
+		return review.WorktreeCheck{Half: true}, errors.New("half")
 	}
 	c, err := g.CheckRemovable(ctx, a.Path, a.Branch, a.Head, a.Keep...)
 	if err != nil || c.Reason != "" {
@@ -397,13 +402,51 @@ func TestCleanupLeaseEnds(t *testing.T) {
 	f := cleanable(t)
 	f.merged(t)
 	f.exec(t, `UPDATE merge_cleanups SET state='running', owner='gone', lease_until='`+f.clock.Now().Add(time.Minute).Format(time.RFC3339Nano)+`' WHERE step='worktree'`)
-	if f.run(t, f.c); strings.Contains(f.g.gone(), cleanTree) || strings.Contains(f.g.gone(), "feat/x") {
-		t.Fatalf("removed %s while another has it", f.g.gone())
+	if r := f.run(t, f.c); strings.Contains(f.g.gone(), cleanTree) || strings.Contains(f.g.gone(), "feat/x") || !r.Left {
+		t.Fatalf("removed %s while another has it (left %v)", f.g.gone(), r.Left)
 	}
+	// The worktree alone, the last to do: looked at again too.
+	f.exec(t, `UPDATE merge_cleanups SET state='done' WHERE step='branch'`)
+	if r := f.run(t, f.c); !r.Left {
+		t.Error("not looked at again, though the process that has it may have stopped")
+	}
+	f.exec(t, `UPDATE merge_cleanups SET state='pending' WHERE step='branch'`)
 	f.clock.add(2 * time.Minute)
 	f.run(t, f.c)
 	if f.g.gone() != allGone {
 		t.Errorf("removed %s", f.g.gone())
+	}
+}
+
+// The run stopped and git left half a worktree: failed for good, not to be tried again as
+// one with changes of the user's; Wait returns only once it is recorded.
+func TestCleanupHalfRemoved(t *testing.T) {
+	t.Parallel()
+	f := cleanable(t)
+	f.merged(t)
+	ctx, stop := context.WithCancel(context.Background())
+	begun, waited := make(chan struct{}), make(chan struct{})
+	f.g.half = func() {
+		stop()
+		close(begun)
+		select {
+		case <-waited:
+			t.Error("Wait returned while the worktree was being removed")
+		case <-time.After(50 * time.Millisecond):
+		}
+	}
+	f.exec(t, `UPDATE merge_cleanups SET state='done' WHERE step='fix'`)
+	ended := make(chan struct{})
+	go func() {
+		defer close(ended)
+		_, _ = f.c.Run(ctx, pubUser)
+	}()
+	<-begun
+	f.c.Wait()
+	close(waited)
+	<-ended
+	if got := f.rows(t); !strings.Contains(got, "worktree:failed") {
+		t.Errorf("rows %s", got)
 	}
 }
 
@@ -623,5 +666,19 @@ func TestMergedEventOnce(t *testing.T) {
 	}
 	if got := count(f); got != "merged:" {
 		t.Errorf("merged elsewhere: %q", got)
+	}
+	// An approval held before GitHub was asked, and thrown away, did not merge it.
+	f = mergeable(t)
+	f.approveMerge(t, "")
+	f.hub.edit(1, func(p *hubPR) { p.base = "release" })
+	f.send(t)
+	f.hub.edit(1, func(p *hubPR) { p.base = "main" })
+	if err := f.publish.Discard(context.Background(), pubUser, f.change); err != nil {
+		t.Fatal(err)
+	}
+	f.hub.edit(1, func(p *hubPR) { p.state = review.PRMerged })
+	_, _ = f.sync.SyncPR(context.Background(), pubUser, f.change, SyncOptions{Force: true})
+	if got := count(f); got != "merged:" {
+		t.Errorf("merged elsewhere after an approval discarded: %q", got)
 	}
 }
