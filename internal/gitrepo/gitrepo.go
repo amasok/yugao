@@ -95,7 +95,7 @@ func runWith(ctx context.Context, e env.Env, dir string, limit int, extra []stri
 			return nil, i18n.Errorf(tTimedOut, cmd, callTimeout)
 		}
 		msg := strings.TrimSpace(stderr)
-		ge := &Error{Args: cmd, Exit: exitCode(err)}
+		ge := &Error{Args: cmd, Exit: exitCode(err), name: firstOf(subcommand(args), "command")}
 		// git said why (a missing object, for one): in a partial clone, what it did not
 		// fetch may be why.
 		ge.NotFetched = msg != "" && partialClone(ctx, e, dir, extra, args)
@@ -173,6 +173,7 @@ type Error struct {
 	// NotFetched: the repository is a partial clone, so git may have failed for what the
 	// clone left out (errors.Is(err, ErrNotFetched)).
 	NotFetched bool
+	name       string // git's command alone; "" when Args is no more than that
 }
 
 func (e *Error) Error() string {

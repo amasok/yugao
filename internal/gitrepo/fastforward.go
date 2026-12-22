@@ -406,9 +406,25 @@ func (r *Repo) newTempRun(prefix string) (*ffRun, func(), error) {
 type gitErr struct {
 	exit int
 	msg  string
+	// short says that git failed without its words, when msg has them.
+	short string
 }
 
 func (e *gitErr) Error() string { return e.msg }
+
+// withoutWords is err without what git wrote, for an error an agent is shown or the store
+// keeps: which command failed, and its exit code.
+func withoutWords(err error) error {
+	var ge *gitErr
+	if errors.As(err, &ge) && ge.short != "" {
+		return &gitErr{exit: ge.exit, msg: ge.short}
+	}
+	var e *Error
+	if errors.As(err, &e) {
+		return &Error{Args: firstOf(e.name, e.Args), Msg: fmt.Sprintf("exit status %d", e.Exit), Exit: e.Exit, NotFetched: e.NotFetched}
+	}
+	return err
+}
 
 // cmd is git run on gitDir (and work tree w, when not ""), from the temporary folder,
 // with the hooks folder emptied and ffFixed, in Environ(f.env, Net, …). local: the command needs no
@@ -470,13 +486,15 @@ func (f *ffRun) git(ctx context.Context, timeout time.Duration, gitDir, w string
 		return "", &gitErr{exit: -1, msg: clipMsg(fmt.Sprintf("git %s printed more than %d bytes", subcommand(args), maxNetStdout))}
 	}
 	if err != nil {
-		msg := oneLine(errOut.buf.String())
+		msg, short := oneLine(errOut.buf.String()), ""
 		if ctx.Err() != nil {
 			msg = ctx.Err().Error()
 		} else if msg == "" {
 			msg = err.Error()
+		} else {
+			short = clipMsg("git " + subcommand(args) + ": " + err.Error())
 		}
-		return out.buf.String(), &gitErr{exit: exitCode(err), msg: clipMsg("git " + subcommand(args) + ": " + msg)}
+		return out.buf.String(), &gitErr{exit: exitCode(err), msg: clipMsg("git " + subcommand(args) + ": " + msg), short: short}
 	}
 	return out.buf.String(), nil
 }

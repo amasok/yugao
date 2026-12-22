@@ -15,6 +15,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/safefile"
 )
 
 // What runs on push (design.md 7.5 の 3): with Docker Sandboxes the agent can write
@@ -183,7 +184,8 @@ func realPathOf(p string) string {
 	return p
 }
 
-// inAny reports whether p is in one of dirs (their real paths too).
+// inAny reports whether p is in one of dirs (their real paths too), by name or as a file: a
+// name of other case, where the file system has one file for both, is the same.
 func inAny(p string, dirs []string) bool {
 	ps := []string{p}
 	if r, err := filepath.EvalSymlinks(p); err == nil {
@@ -193,6 +195,9 @@ func inAny(p string, dirs []string) bool {
 		ps = append(ps, filepath.Join(r, filepath.Base(p)))
 	}
 	for _, d := range dirs {
+		if fi, err := os.Stat(d); err == nil && safefile.Under(p, fi) {
+			return true
+		}
 		ds := []string{d}
 		if r, err := filepath.EvalSymlinks(d); err == nil {
 			ds = append(ds, r)

@@ -2,7 +2,9 @@ package gitrepo
 
 import (
 	"bufio"
+	"bytes"
 	"context"
+	"encoding/hex"
 	"errors"
 	"fmt"
 	"io"
@@ -10,11 +12,13 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
+	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/safefile"
 )
 
@@ -179,16 +183,93 @@ func (s *settings) forNewWorktree(gitDir string) *settings {
 	return out
 }
 
-// worktreeText is the config.worktree of s (every setting of it, those it includes in
-// their place), "" for none.
-func (s *settings) worktreeText() string {
+// worktreeText is the config.worktree a worktree made now gets, "" for none: of the settings
+// of s, which were checked, those the repository's own config.worktree says itself, and of
+// them only the ones named in repoKeys. What it includes is not among them. The file is read
+// here, without following a link, and git reads the bytes read, so where a setting is from
+// does not rest on git's word for its file's name.
+func (f *ffRun) worktreeText(ctx context.Context, s *settings) (string, error) {
+	if !slices.ContainsFunc(s.list, func(x setting) bool { return x.scope == "worktree" }) {
+		return "", nil // none, or git does not read the file (extensions.worktreeConfig)
+	}
+	own := map[string]bool{}
+	if err := f.ownSettings(ctx, own, f.r.common, "config.worktree"); err != nil {
+		return "", err
+	}
 	var b strings.Builder
 	for _, x := range s.list {
-		if x.scope == "worktree" && !notCopied.MatchString(strings.ToLower(x.key)) {
+		if x.scope == "worktree" && own[x.listed()] && repoKeys.MatchString(strings.ToLower(x.key)) {
 			writeSetting(&b, x)
 		}
 	}
-	return b.String()
+	return b.String(), nil
+}
+
+// listed is x as git config --list -z has it.
+func (x setting) listed() string {
+	if x.valued {
+		return x.key + "\n" + x.value
+	}
+	return x.key
+}
+
+// ownSettings adds to own the settings (listed) that the config file name of git directory
+// dir says itself, those it includes left out: none when it is not there or is a link.
+func (f *ffRun) ownSettings(ctx context.Context, own map[string]bool, dir, name string) error {
+	raw, _, err := readOwn(dir, name, maxOutput)
+	if errors.Is(err, os.ErrNotExist) || errors.Is(err, safefile.ErrLink) {
+		return nil
+	} else if err != nil {
+		return fmt.Errorf("%s: %w", name, err)
+	}
+	out, err := f.git(ctx, ffLocalTimeout, f.r.common, "", true, bytes.NewReader(raw), "config", "--file", "-", "--no-includes", "--list", "-z")
+	if err != nil {
+		return err
+	}
+	for _, kv := range strings.Split(strings.TrimSuffix(out, "\x00"), "\x00") {
+		own[kv] = true
+	}
+	return nil
+}
+
+// identityKeys are the settings that say who the user is: git writes them in the reflogs.
+var identityKeys = regexp.MustCompile(`^(user|author|committer)\.`)
+
+// ownIdentity is s, read for git directory gitDir, with who the user is only as the user's
+// own settings or the repository's config files themselves say it, not a file those include.
+func (f *ffRun) ownIdentity(ctx context.Context, s *settings, gitDir string) (*settings, error) {
+	other := func(x setting) bool { return x.inRepo && identityKeys.MatchString(strings.ToLower(x.key)) }
+	if !slices.ContainsFunc(s.list, other) {
+		return s, nil
+	}
+	own := map[string]bool{}
+	if err := errors.Join(f.ownSettings(ctx, own, f.r.common, "config"), f.ownSettings(ctx, own, gitDir, "config.worktree")); err != nil {
+		return nil, err
+	}
+	out := &settings{gitDir: s.gitDir}
+	for _, x := range s.list {
+		if !other(x) || own[x.listed()] {
+			out.list = append(out.list, x)
+		}
+	}
+	return out, nil
+}
+
+// committer are the variables that say who s says commits, but for one the user's
+// environment has. A git that git worktree add runs in the new worktree reads the
+// repository's settings, not s: it goes by these. One s does not say is given empty (git
+// takes the login name then, and no address).
+func (f *ffRun) committer(s *settings) []string {
+	var vars []string
+	for _, x := range []struct{ name, value string }{
+		{"GIT_COMMITTER_NAME", firstOf(s.get("committer.name"), s.get("user.name"))},
+		{"GIT_COMMITTER_EMAIL", firstOf(firstOf(s.get("committer.email"), s.get("user.email")), env.Get(f.env, "EMAIL"))},
+	} {
+		if _, ok := f.env.Lookup(x.name); !ok {
+			vars = append(vars, x.name+"="+x.value)
+		}
+	}
+	return vars
 }
 
 // outsideText is a config file of the user's settings alone: none of the repository's, nor
@@ -273,18 +354,67 @@ const (
 )
 
 // copyIn copies the file at src, which may not be there, to dst with its time: git tells by
-// the index's time which files to read again. A link is followed as git does.
+// the index's time which files to read again. A link is followed as git does: dst is only
+// for a file in yugao's temporary folder that git does not copy on (readOwn is for the rest).
 func copyIn(src, dst string, limit int64) error {
+	_, err := copyRead(src, dst, limit)
+	return err
+}
+
+// copyRead is copyIn, and gives what was copied (nil when src is not there).
+func copyRead(src, dst string, limit int64) ([]byte, error) {
 	b, fi, err := safefile.Read(src, safefile.Policy{Max: limit, FollowLink: true, Retry: 2})
 	if errors.Is(err, os.ErrNotExist) {
-		return nil
+		return nil, nil
 	} else if err != nil {
-		return fmt.Errorf("%s: %w", filepath.Base(src), err)
+		return nil, fmt.Errorf("%s: %w", filepath.Base(src), err)
 	}
 	if err := os.WriteFile(dst, b, 0o600); err != nil {
-		return err
+		return nil, err
 	}
-	return os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+	return b, os.Chtimes(dst, fi.ModTime(), fi.ModTime())
+}
+
+// readOwn reads the file name (with slashes) of git directory dir when it is a plain file in
+// dir: a link is safefile.ErrLink, and a folder on the way that leads out of dir is an error
+// too. It is for what is written in the repository again.
+func readOwn(dir, name string, limit int64) ([]byte, os.FileInfo, error) {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return nil, nil, err
+	}
+	defer root.Close()
+	return safefile.ReadIn(root, filepath.FromSlash(name), safefile.Policy{Max: limit, Retry: 2})
+}
+
+// sharedIndexes are the names among es of the shared index that index, a split one, is over:
+// its "link" extension has the oid (four letters, the size, the oid's bytes). Those letters
+// may be in a file's name too: then nothing, or one more of the names, is found by it.
+func sharedIndexes(index []byte, es []os.DirEntry) []string {
+	there := map[string]bool{}
+	for _, e := range es {
+		if oid, ok := strings.CutPrefix(e.Name(), "sharedindex."); ok && validOID(oid) {
+			there[oid] = true
+		}
+	}
+	var out []string
+	for len(there) > 0 {
+		i := bytes.Index(index, []byte("link"))
+		if i < 0 {
+			break
+		}
+		index = index[i+4:]
+		for _, n := range []int{20, 32} {
+			if len(index) < 4+n {
+				continue
+			}
+			if oid := hex.EncodeToString(index[4 : 4+n]); there[oid] {
+				delete(there, oid)
+				out = append(out, "sharedindex."+oid)
+			}
+		}
+	}
+	return out
 }
 
 // newGitDir makes a git directory with s's config and HEAD head ("ref: refs/…" or an oid).
@@ -338,24 +468,30 @@ func (f *ffRun) tree(s *settings, head string) (string, error) {
 	}{
 		// The attributes choose only among the filters of the config made here.
 		{f.r.common, "info/exclude", maxInfoFile}, {f.r.common, "info/attributes", maxInfoFile}, {f.r.common, "shallow", maxInfoFile},
-		{s.gitDir, "info/sparse-checkout", maxInfoFile}, {s.gitDir, "index", maxIndexFile},
+		{s.gitDir, "info/sparse-checkout", maxInfoFile},
 	} {
 		name := filepath.FromSlash(x.name)
 		if err := copyIn(filepath.Join(x.from, name), filepath.Join(dir, name), x.limit); err != nil {
 			return "", err
 		}
 	}
-	// A split index's other half.
+	index, err := copyRead(filepath.Join(s.gitDir, "index"), filepath.Join(dir, "index"), maxIndexFile)
+	if err != nil {
+		return "", err
+	}
+	// A split index's other half: the one it names (git keeps older ones for two weeks), all
+	// that is copied within one bound.
 	es, err := os.ReadDir(s.gitDir)
 	if err != nil {
 		return "", err
 	}
-	for _, e := range es {
-		if oid, ok := strings.CutPrefix(e.Name(), "sharedindex."); ok && validOID(oid) {
-			if err := copyIn(filepath.Join(s.gitDir, e.Name()), filepath.Join(dir, e.Name()), maxIndexFile); err != nil {
-				return "", err
-			}
+	left := int64(maxIndexFile)
+	for _, name := range sharedIndexes(index, es) {
+		b, err := copyRead(filepath.Join(s.gitDir, name), filepath.Join(dir, name), max(left, 1))
+		if err != nil {
+			return "", err
 		}
+		left -= int64(len(b))
 	}
 	return dir, nil
 }
@@ -373,7 +509,7 @@ func (f *ffRun) useIndex(dir, path string) {
 //
 // Windows lets only some users make links: git runs on gitDir itself there.
 func (f *ffRun) refs(ctx context.Context, gitDir string) (string, error) {
-	if runtime.GOOS == "windows" {
+	if runtime.GOOS == "windows" || f.r.noLinks {
 		return gitDir, nil
 	}
 	head, err := readPointer(filepath.Join(gitDir, "HEAD"))
@@ -391,10 +527,14 @@ func (f *ffRun) refs(ctx context.Context, gitDir string) (string, error) {
 	if err != nil {
 		return "", err
 	}
+	if s, err = f.ownIdentity(ctx, s, gitDir); err != nil {
+		return "", err
+	}
 	dir, err := f.newGitDir(s, head)
 	if err != nil {
 		return "", err
 	}
+	f.vars[dir] = append(f.vars[dir], f.committer(s)...)
 	common := f.r.common
 	for _, d := range []string{filepath.Join(common, "logs", "refs"), filepath.Join(gitDir, "logs"), filepath.Join(dir, "logs")} {
 		if err := os.MkdirAll(d, 0o777); err != nil {
