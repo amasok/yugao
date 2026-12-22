@@ -32,7 +32,7 @@ func TestAttackResultsKeepTieAfterAccept(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	f, th, req := takenReply(t)
-	if _, err := f.review.Accept(ctx, pubUser, th); err != nil {
+	if _, err := f.review.AcceptSeen(ctx, pubUser, th, "上限を 5 分に", 1); err != nil {
 		t.Fatal(err)
 	}
 	ds, err := f.query.Drafts(ctx, pubUser, f.change)

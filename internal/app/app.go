@@ -142,7 +142,7 @@ type ReadTx interface {
 
 	// The threads' plans and the proposals' versions (openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3・4・6 章): a thread's plan, a change's by thread, the largest version
-	// a thread keeps of a kind (0: none) and those it keeps, the oldest first.
+	// a thread had of a kind (0: none; a reply sent too) and those it keeps, the oldest first.
 	Plan(threadID review.ThreadID) (review.ThreadPlan, bool, error)
 	PlansOfChange(changeID review.ChangeID) (map[review.ThreadID]review.ThreadPlan, error)
 	LastVersion(threadID review.ThreadID, kind review.ProposalKind) (int, error)

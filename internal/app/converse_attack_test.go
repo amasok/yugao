@@ -51,7 +51,7 @@ func TestConverseForgedWritersAttack(t *testing.T) {
 	}
 	// Accepting, editing and throwing away: no agent, and no forged user.
 	for _, by := range append([]actor.Actor{pubAgent, pubMCP, actor.AgentMCP("x"), actor.UserWeb}, forgedWriters...) {
-		if _, err := f.review.Accept(ctx, by, line.ID); err == nil {
+		if _, err := f.review.AcceptSeen(ctx, by, line.ID, "提案", 1); err == nil {
 			t.Errorf("%q accepted", by)
 		}
 		if _, err := f.review.EditAccept(ctx, by, line.ID, "乗っ取り", 1); err == nil {
@@ -285,7 +285,7 @@ func TestProposalLifecycleAttack(t *testing.T) {
 		t.Fatal(err)
 	}
 	// Nothing to take on a thread with no draft; a user's own draft is no proposal.
-	if _, err := f.review.Accept(ctx, pubUser, line.ID); err == nil {
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "x", 1); !errors.Is(err, review.ErrNoReply) {
 		t.Error("accepted where there is no draft")
 	}
 	if err := f.review.Discard(ctx, pubUser, line.ID, 1); err == nil {
@@ -294,7 +294,7 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubUser, line.ID, "私の下書き"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.Accept(ctx, pubUser, line.ID); !errors.Is(err, review.ErrNotProposal) {
+	if _, err := f.review.AcceptSeen(ctx, pubUser, line.ID, "私の下書き", 1); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("accepted the user's own draft: %v", err)
 	}
 	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "x", 1); !errors.Is(err, review.ErrNotProposal) {
@@ -318,17 +318,17 @@ func TestProposalLifecycleAttack(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "agent の案"); err != nil {
 		t.Fatal(err)
 	}
-	// A draft deleted (D) keeps no version: the new one is 1 again.
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "", 1); err == nil {
+	// The draft deleted (D) was version 1: the new one goes on from it.
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "", 2); err == nil {
 		t.Error("edit-accepted with an empty body")
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, strings.Repeat("a", review.MaxReplyBytes+1), 1); err == nil {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, strings.Repeat("a", review.MaxReplyBytes+1), 2); err == nil {
 		t.Error("edit-accepted with a body past the limit")
 	}
 	if got := f.thread(t, line.ID).ReplyDraft; got == nil || got.Proposal != "waiting" || got.Body != "agent の案" {
 		t.Fatalf("refused edits changed the proposal: %+v", got)
 	}
-	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "直した案", 1); err != nil {
+	if _, err := f.review.EditAccept(ctx, pubUser, line.ID, "直した案", 2); err != nil {
 		t.Fatalf("edit-accept: %v", err)
 	}
 	got := f.thread(t, line.ID).ReplyDraft
@@ -356,7 +356,10 @@ func TestAcceptedProposalNotRewrittenAttack(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	for name, accept := range map[string]func(f *sendFix, id string) error{
-		"accept": func(f *sendFix, id string) error { _, err := f.review.Accept(ctx, pubUser, id); return err },
+		"accept": func(f *sendFix, id string) error {
+			_, err := f.review.AcceptSeen(ctx, pubUser, id, "案", 1)
+			return err
+		},
 		"pick": func(f *sendFix, id string) error {
 			_, err := f.review.PickReply(ctx, pubUser, id, true)
 			return err
@@ -424,13 +427,20 @@ func TestAcceptRaceWithRewriteAttack(t *testing.T) {
 		var accepted review.GHReply
 		var accErr error
 		wg.Add(2)
-		go func() { defer wg.Done(); accepted, accErr = f.review.Accept(ctx, pubUser, line.ID) }()
+		go func() { defer wg.Done(); accepted, accErr = f.review.AcceptSeen(ctx, pubUser, line.ID, "v1", 1) }()
 		go func() { defer wg.Done(); _, _ = f.review.DraftReply(ctx, pubMCP, line.ID, "v2") }()
 		wg.Wait()
+		got := f.thread(t, line.ID).ReplyDraft
+		if errors.Is(accErr, review.ErrProposalMoved) {
+			// The rewrite came first: nothing accepted, the new text waits.
+			if got == nil || got.Proposal != "waiting" || got.Body != "v2" {
+				t.Fatalf("round %d: accept refused, stored %+v", i, got)
+			}
+			continue
+		}
 		if accErr != nil {
 			t.Fatalf("accept: %v", accErr)
 		}
-		got := f.thread(t, line.ID).ReplyDraft
 		if got == nil || got.Proposal != "accepted" || got.Body.String() != accepted.Body {
 			t.Fatalf("round %d: accepted %q, stored %+v", i, accepted.Body, got)
 		}
@@ -598,7 +608,7 @@ func TestProposeReviewBodyAttack(t *testing.T) {
 	}
 	// The user takes it.
 	conv := ds.Drafts[0].Thread
-	if _, err := w.review.Accept(ctx, pubUser, conv); err != nil {
+	if _, err := w.review.AcceptSeen(ctx, pubUser, conv, "全体として良いです。ただし 1 点", 2); err != nil {
 		t.Fatalf("accept: %v", err)
 	}
 	if _, ok := w.storedProposal(t, id); ok {
