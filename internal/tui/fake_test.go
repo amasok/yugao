@@ -130,6 +130,15 @@ func (q *fakeQuery) Overview(_ context.Context, viewer actor.Actor, ref string) 
 		}
 		ov.Threads[i].AgentWorking = ov.Threads[i].AgentWorking || side.Talk.Taken
 	}
+	if ov.Role == "mine" {
+		// The title and body the threads about them are on (app's bodyText): GitHub's once
+		// copied, else the change's.
+		ov.TextTitle, ov.TextBody = ov.Title, ov.Body
+		if ov.PR != nil && ov.PR.External {
+			ov.TextTitle, ov.TextBody = ov.PR.Title, ov.PR.Body
+		}
+		ov.TextBase = review.TextsDigest(review.BodyTexts{Title: ov.TextTitle.String(), Body: ov.TextBody.String()})
+	}
 	return ov, nil
 }
 
