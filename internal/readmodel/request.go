@@ -139,7 +139,7 @@ type RequestWait struct {
 
 // RequestTaken is a request taken, with what it is about: the threads it names, as the
 // agent may read them (only the comments handed to it). ThreadsOmitted: they were too many
-// to fit; read them with get_thread (yugao thread show).
+// to fit; read them with list_threads (yugao thread show).
 type RequestTaken struct {
 	Request        Request  `json:"request"`
 	Threads        []Thread `json:"threads"`

@@ -244,7 +244,7 @@ yugao は、store の出来事の行 (`yugao events --jsonl`・`list_events`) �
 
 #### Scenario: 直して受け入れる
 - **WHEN** 人が対応案を書き直して受け入れる
-- **THEN** `plan_accepted` の行が 1 つ出て、記録の `thread` を `get_thread` に渡すと `plan` は人の書いた文
+- **THEN** `plan_accepted` の行が 1 つ出て、`list_threads` (`state: "all"`) の、記録の `thread` のスレッドの `plan` は人の書いた文
 
 #### Scenario: 書き直された案
 - **WHEN** 人が読んだあとにエージェントが案を書き直し、人が前の版を受け入れようとして断られる

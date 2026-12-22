@@ -489,7 +489,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 
 **発言の本文を読む**: 行にあるのは id だけで、本文もスレッドも出ません。`yugao agent messages <change> --after <id> --json` か MCP の `list_messages` で読みます (リポジトリの外から読むなら、MCP の `list_messages` に行の `repo` と `change` を渡します。`[mcp] repos` で許したものだけ)。`after` は「その id より後」を返すので、**行の `message` をそのまま渡すと、その発言は返りません。** 前に読んだ最後の id を渡し、`more: true` なら続きを読みます。渡す id が無いか、消えていて断られたら `start` を渡します (待つ呼び方で `after` を省くと「今から」になり、起こされた発言が返りません)。読んでも id が見つからなければ、あとで agent に見えなくなった発言なので飛ばします。
 
-**受け入れた対応案を読む**: `plan_accepted` の `message` の記録 (`kind` は `accepted` か `edited`、`proposal_kind` は `plan`) の本文は、受け入れる**前の** agent の文です。直して受け入れたときは、ユーザーの文と違います。従うのは今の案で、記録の `thread` を MCP の `get_thread` に渡した `plan` (CLI は `yugao thread list <change> --state all --json` のそのスレッドの `plan`) か、`list_drafts` (`yugao draft list`) の `kind: "plan"` を読みます。案が無いか `accepted` でなければ、そのあとユーザーが捨てています。修正を始めないでください。
+**受け入れた対応案を読む**: `plan_accepted` の `message` の記録 (`kind` は `accepted` か `edited`、`proposal_kind` は `plan`) の本文は、受け入れる**前の** agent の文です。直して受け入れたときは、ユーザーの文と違います。従うのは今の案で、MCP の `list_threads` に行の `change` と `state: "all"` を渡し、`id` が記録の `thread` と同じスレッドの `plan` (CLI は `yugao thread list <change> --state all --json`) か、`list_drafts` (`yugao draft list`) の `kind: "plan"` を読みます。案が無いか `accepted` でなければ、そのあとユーザーが捨てています。修正を始めないでください。
 
 **カーソル**: 中を読まずに、そのまま次の `--since` に渡す文字列です。**残すのは、いつも最後に出た行の `cursor` です。** それを渡せば、同じ秒の出来事や時計のずれがあっても、取りこぼさず 2 度も出しません。あとで登録したリポジトリは、その時の終わりから読みます (過去は出しません)。リポジトリの名前やパスはカーソルに入りません。MCP の `list_events` が返したカーソル (最後に GitHub の部分 `_gh.<16 進 12 字>` があるもの) もそのまま `--since` に渡せます。GitHub の部分は捨て、出すカーソルには付けません。
 
