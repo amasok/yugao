@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/wire"
 )
 
-// The cleanup after a merge approved in the browser (#258, openspec/changes/pr-followup
+// The cleanup after a merge approved in the browser (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3・8 章).
 
 // fakeCleaner counts the runs asked of it.

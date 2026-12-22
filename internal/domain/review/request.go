@@ -194,7 +194,7 @@ func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads [
 }
 
 // NewAutoRequest is yugao's own request of replies to threads on change c, by the user's
-// setting [agent] auto_request (#257, openspec/changes/pr-followup design-respond.md 2.3):
+// setting [agent] auto_request (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.3):
 // by must be actor.UserAuto; the kind is reply and the note empty, whatever wrote the
 // comments. On one's own pull request only.
 func NewAutoRequest(id string, c Change, by actor.Actor, threads []ThreadID, now time.Time) (Request, error) {

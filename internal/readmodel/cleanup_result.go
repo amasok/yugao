@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// What a cleanup after a merge did, in words (#258, openspec/changes/pr-followup
+// What a cleanup after a merge did, in words (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 5.2): the TUI's status line and the result on the page of yugao web.
 
 var (
@@ -65,6 +65,50 @@ func (res CleanupResult) Line(l i18n.Lang) (line string, bad bool) {
 	return strings.Join(out, tCleanedSep.In(l)), bad
 }
 
+var (
+	tStepMerge   = i18n.New("merge ✓", "merge ✓")
+	tStepBase    = i18n.New("%s を早送り", "fast-forward %s")
+	tStepPending = i18n.New("%s …", "%s …")
+	tStepKept    = i18n.New("%s ─ 残した", "%s ─ kept")
+	tStepFailed  = i18n.New("%s ✗", "%s ✗")
+)
+
+// CleanupProgress is the merge and the steps after it, each with how it went or … while it
+// is to be done, on one line (design-merge.md 5.1); base is the base branch. mark draws a
+// step's words by its state.
+func CleanupProgress(l i18n.Lang, steps []CleanupDone, base string, mark func(review.CleanupState, string) string) string {
+	parts := []string{mark(review.CleanupDone, tStepMerge.In(l))}
+	for _, s := range steps {
+		word := stepWord[s.Step].In(l)
+		if s.Step == review.CleanupBase {
+			word = tStepBase.F(l, base)
+		}
+		t := tStepPending
+		switch s.State {
+		case review.CleanupDone:
+			t = tCleanedDone
+		case review.CleanupKept:
+			t = tStepKept
+		case review.CleanupFailed:
+			t = tStepFailed
+		}
+		parts = append(parts, mark(s.State, t.F(l, word)))
+	}
+	return strings.Join(parts, tCleanedThen.In(l))
+}
+
+// Trouble is what s left and why, on one line ("" when it was done, or is to be).
+func (s CleanupDone) Trouble(l i18n.Lang) string {
+	if s.State != review.CleanupKept && s.State != review.CleanupFailed {
+		return ""
+	}
+	out, _ := s.words(l, true)
+	return out
+}
+
+var stepWord = map[review.CleanupStep]i18n.Text{review.CleanupWorktree: tCleanedTree, review.CleanupBranch: tCleanedBranch,
+	review.CleanupFix: tCleanedFix, review.CleanupGHBranch: tCleanedGH}
+
 // words is how s went; ok when it was done. short leaves out its place.
 func (s CleanupDone) words(l i18n.Lang, short bool) (_ string, ok bool) {
 	if s.Step == review.CleanupBase {
@@ -76,8 +120,7 @@ func (s CleanupDone) words(l i18n.Lang, short bool) (_ string, ok bool) {
 		}
 		return tCleanedBaseFail.F(l, s.Shown.String()), false
 	}
-	word := map[review.CleanupStep]i18n.Text{review.CleanupWorktree: tCleanedTree, review.CleanupBranch: tCleanedBranch,
-		review.CleanupFix: tCleanedFix, review.CleanupGHBranch: tCleanedGH}[s.Step].In(l)
+	word := stepWord[s.Step].In(l)
 	switch {
 	case s.State == review.CleanupDone && short:
 		return tCleanedDone.F(l, word), true

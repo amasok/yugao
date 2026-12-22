@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the cleanup approved in the browser (#258, openspec/changes/pr-followup
+// Attacks on the cleanup approved in the browser (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3 章).
 
 func decodeBegin(t *testing.T, body []byte) (b beginOut) {

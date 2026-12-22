@@ -8,7 +8,7 @@ import (
 )
 
 // AutoRequestFile is the file, of an OthersGate's form, that keeps since when [agent]
-// auto_request is on (#257, openspec/changes/pr-followup design-respond.md 2.2): the
+// auto_request is on (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.2): the
 // comments read before are not asked by themselves. It is in yugao's state folder, outside
 // the repository, and keeps a time only.
 const AutoRequestFile = "auto-request.json"

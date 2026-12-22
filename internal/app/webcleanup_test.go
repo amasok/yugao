@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cleanup after a merge on the browser's screen (#258, openspec/changes/pr-followup
+// The cleanup after a merge on the browser's screen (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2 章): the picks, and what they sign.
 
 func pickClean() readmodel.MergePreview {

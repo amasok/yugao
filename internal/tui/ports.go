@@ -108,7 +108,7 @@ type Reads interface {
 	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)
 	// VersionDiff is what changed in a version of one against the version before it (the
-	// response screen's V, openspec/changes/pr-followup design-respond.md 3.5).
+	// response screen's V, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.5).
 	VersionDiff(ctx context.Context, viewer actor.Actor, threadRef string, kind review.ProposalKind, version int) (readmodel.VersionDiff, error)
 }
 
@@ -230,6 +230,10 @@ type Cleaner interface {
 	Run(ctx context.Context, by actor.Actor) (readmodel.CleanupResult, error)
 	// Left says that the TUI no longer has the repository's work tree open.
 	Left()
+	// PrepareRetry is what of a change's cleanup was left, by its signed approval, and
+	// RetryCleanup tries that again, everything looked at again (X, dash_merged.go).
+	PrepareRetry(ctx context.Context, by actor.Actor, change string) (readmodel.RetryPlan, error)
+	RetryCleanup(ctx context.Context, by actor.Actor, plan readmodel.RetryPlan) (readmodel.CleanupResult, error)
 }
 
 // CrossRegistry reads and writes the cross-repo view's registration (cross_pick.go,

@@ -37,7 +37,7 @@ const (
 	KindResolve Kind = "resolve_thread"  // resolveReviewThread
 	KindRequest Kind = "request_reviews" // requestReviews (union)
 	KindMerge   Kind = "merge_pr"        // mergePullRequest (stage 4)
-	// KindDeleteBranch removes GitHub's branch after the merge (openspec/changes/pr-followup
+	// KindDeleteBranch removes GitHub's branch after the merge (openspec/changes/archive/2026-12-23-pr-followup
 	// design-merge.md 4 章), only while it is at the head merged.
 	KindDeleteBranch Kind = "delete_branch"
 	// The kinds that stack an approval to respond on the viewer's pending review

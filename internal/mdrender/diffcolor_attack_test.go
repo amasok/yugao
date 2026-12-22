@@ -8,7 +8,7 @@ import (
 	"testing"
 )
 
-// The colors of a ```diff block (openspec/changes/pr-followup design-respond.md 3.3) on
+// The colors of a ```diff block (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.3) on
 // bodies made to break them.
 
 var anySGR = regexp.MustCompile("\x1b\\[([0-9;]*)m")

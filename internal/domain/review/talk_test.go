@@ -50,7 +50,7 @@ func TestTalkStateOf(t *testing.T) {
 	}
 }
 
-// When the user's word on a GitHub thread waits for an agent (openspec/changes/pr-followup
+// When the user's word on a GitHub thread waits for an agent (openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 3.6): until an agent says something, writes a proposal or links a fix.
 // Accepting and asking with a request are no words.
 func TestGHAskedAt(t *testing.T) {

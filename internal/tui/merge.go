@@ -240,6 +240,9 @@ func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
 	if ms := viewOf[*mergeView](m); ms != nil {
 		ms.busy = false
 		m.drop(ms)
+		if msg.err == nil {
+			m.merged = sentOf(ms.pv)
+		}
 	}
 	switch {
 	case errors.Is(msg.err, app.ErrChanged):

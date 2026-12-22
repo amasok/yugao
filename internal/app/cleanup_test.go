@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 3 章): what
+// The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3 章): what
 // may remove and what keeps, on the real store and a fake git that says what was removed.
 // What git itself looks at is gitrepo's tests; wire runs the whole on real repositories.
 
@@ -31,10 +31,11 @@ type cleanGit struct {
 	mu      sync.Mutex
 	trees   map[string]string // branch → worktree
 	check   review.WorktreeCheck
-	removed []string // worktrees and branches, in order
-	failing error    // RemoveWorktree fails so
-	during  func()   // called by RemoveWorktree before it removes
-	half    func()   // called by RemoveWorktree, which then leaves half of it
+	removed []string        // worktrees and branches, in order
+	failing error           // RemoveWorktree fails so
+	during  func()          // called by RemoveWorktree before it removes
+	half    func()          // called by RemoveWorktree, which then leaves half of it
+	lost    map[string]bool // worktrees and branches removed by hand
 
 	// The base's fast-forward (cleanup_remote_test.go): without base there is no local base.
 	base    bool
@@ -73,6 +74,8 @@ func (g *cleanGit) FastForward(_ context.Context, req outbox.FFRequest) error {
 	g.removed = append(g.removed, "ff:"+req.Branch)
 	return nil
 }
+
+func (g *cleanGit) WorktreeGone(path string) bool { return g.lost[path] }
 
 func (g *cleanGit) FixTop() (string, error) { return "/src/hello", nil }
 
@@ -119,6 +122,9 @@ func (g *cleanGit) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (revi
 }
 
 func (g *cleanGit) BranchMerged(ctx context.Context, branch, head string) (string, bool, error) {
+	if g.lost[branch] {
+		return "", true, nil
+	}
 	if branch != "feat/x" {
 		return head, true, nil
 	}

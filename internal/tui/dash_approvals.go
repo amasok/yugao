@@ -98,6 +98,9 @@ func (c *CrossModel) dashKeys() string {
 	if !d.filters[d.sec].empty() {
 		filter = tKeyUnfilter
 	}
+	if r.Kind == readmodel.DashLeft {
+		return hintJoin(c.lang, c.leftKeys(r, filter)...)
+	}
 	ask := func(items []i18n.Text) []i18n.Text {
 		if _, _, ok := c.dashAskRow(r); ok {
 			return append(items, tDashKeyAsk)

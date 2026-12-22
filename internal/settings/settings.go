@@ -113,7 +113,7 @@ type AgentConfig struct {
 	// Timeout is a duration ("5m"); "" is DefaultAgentTimeout.
 	Timeout string `toml:"timeout"`
 	// AutoRequest is what yugao asks the watching agent by itself when a sync brings a new
-	// comment of an insider to the user's pull request (#257, openspec/changes/pr-followup
+	// comment of an insider to the user's pull request (#257, openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 2 章): "off" (or "") nothing, "reply" for reply drafts.
 	AutoRequest string `toml:"auto_request"`
 }
@@ -215,7 +215,7 @@ func (r ReviewConfig) Pending() bool { return r.Send == SendPending }
 type MergeConfig struct {
 	// Cleanup are the steps of the cleanup after a merge chosen when the screen to merge
 	// opens (review.CleanupSteps: gh_branch, base, fix, worktree, branch;
-	// openspec/changes/pr-followup design-merge.md 2 章). nil when the key is not there: all
+	// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2 章). nil when the key is not there: all
 	// of them. [] chooses none. The screen's space changes it for that merge only.
 	Cleanup []string `toml:"cleanup"`
 }

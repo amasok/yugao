@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// What an approval to merge removes afterwards (openspec/changes/pr-followup
+// What an approval to merge removes afterwards (openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 3.1): part of the merge's payload, so in its fingerprint and its
 // signature. What to remove is read from here only, never from the store's rows of how it
 // went (merge_cleanups).

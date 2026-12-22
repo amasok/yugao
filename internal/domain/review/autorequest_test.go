@@ -9,7 +9,7 @@ import (
 )
 
 // What actor.UserAuto may make: a request of replies with no note on one's own open pull
-// request, and the message that records a request (#257, openspec/changes/pr-followup
+// request, and the message that records a request (#257, openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 2.3).
 func TestAutoRequestDomain(t *testing.T) {
 	now := time.Date(2026, 12, 22, 9, 0, 0, 0, time.UTC)

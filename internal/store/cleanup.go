@@ -8,7 +8,7 @@ import (
 )
 
 // How the steps of a cleanup after a merge went (merge_cleanups, migration 29, #258,
-// openspec/changes/pr-followup design-merge.md 3.7・7 章). Anyone who can write the .git
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.7・7 章). Anyone who can write the .git
 // directory can write the table: a row says neither what to remove nor that it may be (the
 // signed payload of the merge's approval does), and one that does not read as a step is
 // left out.
@@ -23,6 +23,12 @@ func (t *ReadTx) Cleanups(id review.ChangeID) ([]review.CleanupRow, error) {
 // CleanupsToDo are the steps pending or running, of every change (at most 1,000).
 func (t *ReadTx) CleanupsToDo() ([]review.CleanupRow, error) {
 	return t.cleanups(`WHERE state IN ('pending','running')`)
+}
+
+// CleanupsLeft are the steps on this computer kept or failed, of every change (at most
+// 1,000).
+func (t *ReadTx) CleanupsLeft() ([]review.CleanupRow, error) {
+	return t.cleanups(`WHERE state IN ('kept','failed') AND step IN ('fix','worktree','branch')`)
 }
 
 func (t *ReadTx) cleanups(where string, args ...any) ([]review.CleanupRow, error) {
@@ -76,6 +82,15 @@ func (t *Tx) TakeCleanup(id review.ChangeID, approvalID string, step review.Clea
 	return t.moveRequest(`UPDATE merge_cleanups SET state = 'running', reason = NULL, owner = ?, lease_until = ?, updated_at = ?
   WHERE change_id = ? AND approval_id = ? AND step = ?
     AND (state = 'pending' OR (state = 'running' AND (lease_until IS NULL OR lease_until <= ?)))`,
+		owner, fmtTime(lease), fmtTime(now), id, approvalID, string(step), fmtTime(now))
+}
+
+// RetakeCleanup is TakeCleanup for the user's own word to try the step again: one that was
+// kept or failed is taken too. One done, or another process's, is not.
+func (t *Tx) RetakeCleanup(id review.ChangeID, approvalID string, step review.CleanupStep, owner string, now, lease time.Time) (bool, error) {
+	return t.moveRequest(`UPDATE merge_cleanups SET state = 'running', reason = NULL, owner = ?, lease_until = ?, updated_at = ?
+  WHERE change_id = ? AND approval_id = ? AND step = ?
+    AND (state IN ('pending','kept','failed') OR (state = 'running' AND (lease_until IS NULL OR lease_until <= ?)))`,
 		owner, fmtTime(lease), fmtTime(now), id, approvalID, string(step), fmtTime(now))
 }
 

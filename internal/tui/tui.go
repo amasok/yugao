@@ -201,6 +201,11 @@ type Model struct {
 	cleaning, cleanMore, moveOut, holdClean bool
 	// branches: how GitHub's branches of the merges just made went, said with the cleanup.
 	branches []readmodel.CleanupChange
+	// merged is the merge approved here till it is sent, card its card then, and cleaned what
+	// the cleanups did, all for the dashboard to take (dash_merged.go).
+	merged  *mergeSent
+	card    *mergeCard
+	cleaned []readmodel.CleanupChange
 	// inflight counts the writes running (track): going back to the cross-repo view waits
 	// for them.
 	inflight int

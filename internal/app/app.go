@@ -130,6 +130,8 @@ type ReadTx interface {
 	// on (the signed payload of the merge says that).
 	Cleanups(changeID review.ChangeID) ([]review.CleanupRow, error)
 	CleanupsToDo() ([]review.CleanupRow, error)
+	// CleanupsLeft are the steps on this computer kept or failed, of every change.
+	CleanupsLeft() ([]review.CleanupRow, error)
 	// PREdit is the proposal of rewriting the pull request's title and body (#166).
 	PREdit(changeID review.ChangeID) (review.PREdit, bool, error)
 	// LinkProposal is the change's proposal of linking it to the user's own pull request
@@ -319,6 +321,8 @@ type Tx interface {
 	PutCleanup(r review.CleanupRow) error
 	TakeCleanup(changeID review.ChangeID, approvalID string, step review.CleanupStep, owner string, now, lease time.Time) (bool, error)
 	EndCleanup(r review.CleanupRow, owner string) (bool, error)
+	// RetakeCleanup is TakeCleanup of a step kept or failed too: the user's word only.
+	RetakeCleanup(changeID review.ChangeID, approvalID string, step review.CleanupStep, owner string, now, lease time.Time) (bool, error)
 
 	// An agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
 	// design-store.md 1 章): written whole when made; the user excludes, restores,

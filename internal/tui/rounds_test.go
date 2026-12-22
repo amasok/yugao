@@ -14,7 +14,7 @@ import (
 )
 
 // The overview and the diff of one's own pull request after an answer was sent
-// (openspec/changes/pr-followup design-respond.md 4・6・7 章).
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4・6・7 章).
 
 // answered is the overview of canvasModel's change published as #42, answered once 25
 // minutes ago, with two new replies since.

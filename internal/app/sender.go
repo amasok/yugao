@@ -403,7 +403,7 @@ func newOpHandlers() map[opKey]opHandler {
 
 		{outbox.ApprovalMerge, outbox.KindMerge}: {send: (*sender).sendMerge, first: true, write: mergeWrite,
 			finish: finishMerge},
-		// GitHub's branch after it (#258, openspec/changes/pr-followup design-merge.md 4 章).
+		// GitHub's branch after it (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4 章).
 		{outbox.ApprovalMerge, outbox.KindDeleteBranch}: {send: (*sender).sendDeleteBranch, write: deleteBranchWrite,
 			finish: finishDeleteBranch, failed: failedDeleteBranch},
 
@@ -699,6 +699,10 @@ func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r out
 			p.revoke(res, revokeID(cur.ApprovalID, cur.Seq))
 		}
 		res.Merged = append(res.Merged, cur.ChangeID)
+		if m := sent.Merge; m != nil {
+			res.Made = append(res.Made, readmodel.MergeMade{ChangeID: cur.ChangeID, Number: m.Number, Base: termsafe.VisibleText(m.BaseBranch),
+				Method: readmodel.MethodWord(m.Method), Commit: r.MergeCommit})
+		}
 	}, nil
 }
 

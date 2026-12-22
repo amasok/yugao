@@ -173,7 +173,7 @@ func exchange(ctx context.Context, conn *net.UnixConn, req request, wait time.Du
 }
 
 // OpenAt reports whether a TUI running with the sockets of dir may have the work tree of
-// mark (WorktreeMark) open (#258, openspec/changes/pr-followup design-merge.md 3.8), the
+// mark (WorktreeMark) open (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.8), the
 // caller's own TUI among them. The answer keeps a worktree from being removed, so what
 // cannot be told is yes: a TUI that does not answer, one too old to know the question, one
 // of another home, and sockets more than are read. No is only when every socket with a TUI

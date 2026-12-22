@@ -491,7 +491,7 @@ func (m *Model) respHeader(th readmodel.Thread) string {
 	}
 	right := pos + ghUserWord(m.lang, ghUserKind(th))
 	if !th.AskedAt.IsZero() {
-		// The talk's state beside GitHub's (openspec/changes/pr-followup design-respond.md 3.6): its
+		// The talk's state beside GitHub's (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.6): its
 		// seconds go on with each poll. The place is cut for it, not it.
 		right += tSep.In(m.lang) + tRespAwaiting.F(m.lang, gl().Waiting, watchFor(m.lang, m.opt.Now().Sub(th.AskedAt)))
 	}
@@ -612,7 +612,7 @@ func (rv *responseView) secHead(out []string, sec int, title string, w int) []st
 	return out
 }
 
-// planSide puts the plan's section after out (openspec/changes/pr-followup design-respond.md 3.1).
+// planSide puts the plan's section after out (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.1).
 func (rv *responseView) planSide(m *Model, th readmodel.Thread, w int, out []string) []string {
 	out = rv.secHead(out, secPlan, tRespSecPlan.In(m.lang), w)
 	return append(out, rv.planRows(m, th, w, len(out))...)

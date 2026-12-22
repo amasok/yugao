@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on what yugao asks by itself (#257, openspec/changes/pr-followup design-respond.md
+// Attacks on what yugao asks by itself (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md
 // 2 章): who wrote, what comes between the plan and its write, rows a sandbox wrote, bounds.
 
 // agentSees is all the agents' entry points read of the change, as one text.

@@ -16,7 +16,7 @@ import (
 )
 
 // The rounds of one's own pull request, the range since the last sending, and who resolved
-// a thread and withdrew a request for changes (openspec/changes/pr-followup
+// a thread and withdrew a request for changes (openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 4・6・7 章).
 
 func (f *sendFix) overview(t *testing.T) readmodel.Overview {

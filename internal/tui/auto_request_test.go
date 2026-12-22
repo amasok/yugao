@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The dashboard's words of what yugao asks by itself (#257, openspec/changes/pr-followup
+// The dashboard's words of what yugao asks by itself (#257, openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 2.5).
 
 // autoModel is the dashboard with two pull requests of the user's, an agent watching the

@@ -6,7 +6,7 @@ import (
 )
 
 // Attacks through the store on GitHub's branch and the base after a merge (#258, openspec/
-// changes/pr-followup design-merge.md 4 章).
+// changes/archive/2026-12-23-pr-followup design-merge.md 4 章).
 
 // A merge thrown away deletes nothing, even when the pull request is merged outside yugao
 // later and the store is written to say the deletion is still to be sent.

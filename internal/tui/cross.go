@@ -157,6 +157,10 @@ type HereRepo struct {
 	// Registered reports whether Key is registered now (nil: never), read with the
 	// registration.
 	Registered func() bool
+	// card is the merge's to show again elsewhere, set as RunCross ends with ErrMove.
+	card *mergeCard
+	// retry is what X was to remove, for the same (dash_merged.go).
+	retry *readmodel.RetryPlan
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -301,6 +305,16 @@ type CrossModel struct {
 	moving bool
 	moved  []movedLine
 
+	// After a merge (dash_merged.go): card is the one just made; leftWhy how the steps of
+	// the cleanups run here went, by change and step; leftSeq which X is waited for (a key
+	// ends it); leftBusy while what is left is removed, with leftRun held (Close waits for
+	// it, so that a worktree goes whole and is recorded).
+	card     *mergeCard
+	leftWhy  map[string]readmodel.CleanupDone
+	leftSeq  int
+	leftBusy bool
+	leftRun  sync.Mutex
+
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek
 
@@ -428,6 +442,10 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 // Close closes the repository gone into, if any, and stops the screen of the repository
 // started in (its store is the caller's to close).
 func (c *CrossModel) Close() {
+	defer func() {
+		c.leftRun.Lock()
+		defer c.leftRun.Unlock()
+	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.peekCloseNow()
@@ -698,7 +716,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.moveDue())
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.moveDue(), c.cardDue())
 	// (after startDue: a y/N its opening brings up is guarded at once)
 	c.remoteAfter(msg, q0)
 	c.notePlace()
@@ -747,6 +765,10 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotHere(msg)
 	case movedMsg:
 		return c, c.gotMoved(msg)
+	case leftAskMsg:
+		return c, c.gotLeftAsk(msg)
+	case leftDoneMsg:
+		return c, c.gotLeftDone(msg)
 	case crossTickMsg:
 		return c, tea.Batch(c.watch(), c.readWatches(), c.tick())
 	case crossWatchMsg:
@@ -1184,6 +1206,9 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 
 // leave closes the repository's screen and goes back to the view, read again.
 func (c *CrossModel) leave() tea.Cmd {
+	if c.takeCard(c.inner) {
+		defer c.toDashMine() // the merge just sent from it (dash_merged.go)
+	}
 	if c.inner == c.here {
 		return c.leaveHere()
 	}

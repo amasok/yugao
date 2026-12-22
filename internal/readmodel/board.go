@@ -42,7 +42,7 @@ type Overview struct {
 	OutboxFingerprint string `json:"outbox_fingerprint,omitempty"`
 	// OutboxByWeb: that approval was made in the browser (user:web): the overview marks it.
 	OutboxByWeb bool `json:"outbox_by_web,omitempty"`
-	// Of one's own pull request (openspec/changes/pr-followup design-respond.md 4・6・7 章), the
+	// Of one's own pull request (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4・6・7 章), the
 	// TUI's only: the rounds sent, the last sending (nil: none), the head it left on GitHub
 	// ("" none) and whether it can be merged (nil: nothing to merge).
 	Rounds   []Round       `json:"-"`

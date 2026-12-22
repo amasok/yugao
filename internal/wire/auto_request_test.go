@@ -13,7 +13,7 @@ import (
 )
 
 // [agent] auto_request through the real store, config.toml and state folder (#257,
-// openspec/changes/pr-followup design-respond.md 2 章).
+// openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2 章).
 
 func writeAutoRequest(t *testing.T, mode string) {
 	t.Helper()
