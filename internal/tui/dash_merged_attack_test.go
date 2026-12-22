@@ -33,7 +33,7 @@ func TestAttackDashCleanOnlyY(t *testing.T) {
 	}
 }
 
-// y twice removes once.
+// y twice removes once, and X while it runs asks nothing.
 func TestAttackDashCleanDoubleY(t *testing.T) {
 	t.Parallel()
 	cl := &fakeCleaner{retry: retryPlan()}
@@ -43,8 +43,12 @@ func TestAttackDashCleanDoubleY(t *testing.T) {
 	msg := pressMsg(t, c, "y")
 	_, cmd := c.Update(keyMsg("y"))
 	runAll(c, cmd)
+	if _, cmd = c.Update(keyMsg("X")); cmd != nil {
+		t.Error("X while it runs does something")
+		runAll(c, cmd)
+	}
 	c.Update(msg)
-	if n := strings.Count(cl.said(), "retry:"); n != 1 {
+	if n :=strings.Count(cl.said(), "retry:"); n != 1 {
 		t.Errorf("%d runs: %q", n, cl.said())
 	}
 }
