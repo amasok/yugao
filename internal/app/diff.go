@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
@@ -95,10 +96,15 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 	return out, nil
 }
 
+// touchedWaitMax is the longest a diff waits for its files' commits: they are a part of the
+// files' headings only, and the diff is not to wait for them as long as a git call may take
+// (#273).
+const touchedWaitMax = 3 * time.Second
+
 // rangeFiles are the files of the diff base head that keep keeps (those of path), read for
 // the range rng. But for the whole change, each has the newest commit of the range that
-// changed it, when it reads (openspec/changes/local-canvas design-review.md 4.1): the diff
-// is given without what does not. The diff of the same range, base, head and path as the
+// changed it, when it reads in time (openspec/changes/local-canvas design-review.md 4.1):
+// the diff is given without what does not. The diff of the same range, base, head and path as the
 // last one read is the one kept (diffMemo).
 func (q *Query) rangeFiles(ctx context.Context, rng, base, head, path string, keep func(anchor.File) bool) ([]readmodel.DiffFile, error) {
 	if files, ok := q.diffs.get(rng, base, head, path); ok {
@@ -116,8 +122,14 @@ func (q *Query) rangeFiles(ctx context.Context, rng, base, head, path string, ke
 	}
 	files := readmodel.FromDiff(kept)
 	if rng != RangeAll && len(kept) > 0 {
-		touched, err := q.git.LastTouched(ctx, base, head)
-		if err != nil && ctx.Err() != nil {
+		wait := q.touchedWait
+		if wait <= 0 {
+			wait = touchedWaitMax
+		}
+		tctx, cancel := context.WithTimeout(ctx, wait)
+		defer cancel()
+		touched, err := q.git.LastTouched(tctx, base, head)
+		if err != nil && tctx.Err() != nil {
 			return files, nil // not kept: the commits were not read for want of time
 		}
 		for i, f := range kept {

@@ -5,6 +5,7 @@ import (
 	"errors"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -116,6 +117,50 @@ func (g *cancelTouched) LastTouched(ctx context.Context, base, head string) (map
 		return nil, ctx.Err()
 	}
 	return g.refGit.LastTouched(ctx, base, head)
+}
+
+// slowTouched is refGit whose LastTouched answers only when it is given up.
+type slowTouched struct{ *refGit }
+
+func (g slowTouched) LastTouched(ctx context.Context, _, _ string) (map[string]review.Commit, error) {
+	select {
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	case <-time.After(20 * time.Second):
+		return nil, errors.New("not given up")
+	}
+}
+
+// The commits too slow to read do not hold the diff back: it is given without them, and is
+// not kept, so that the next reading has them (#273).
+func TestDiffDoesNotWaitForItsCommits(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newRefFix(t)
+	seen := f.git.oid("feat/x")
+	head := f.fix("two")
+	f.git.setDiff(seen, head, addedFile("b.go", 1))
+	f.git.touched = map[string]review.Commit{"b.go": {OID: head, Subject: "two"}}
+	f.request(t)
+	in := DiffInput{Change: string(f.c.ID), Range: RangeSinceReview}
+
+	q := &Query{deps: f.query.deps, diffs: &diffMemo{}, touchedWait: 50 * time.Millisecond}
+	q.git = slowTouched{f.git}
+	began := time.Now()
+	d, err := q.DiffRange(ctx, pubUser, in)
+	if err != nil || len(d.Files) != 1 || d.Files[0].Commit != nil {
+		t.Fatalf("slow commits: %+v %v", d, err)
+	}
+	if took := time.Since(began); took > 10*time.Second {
+		t.Errorf("the diff took %v", took)
+	}
+	q.git = f.git
+	if d, err := q.DiffRange(ctx, pubUser, in); err != nil || d.Files[0].Commit == nil {
+		t.Errorf("the diff without its commits was kept: %+v %v", d, err)
+	}
+	if touchedWaitMax < 2*time.Second || touchedWaitMax > 3*time.Second {
+		t.Errorf("touchedWaitMax = %v", touchedWaitMax)
+	}
 }
 
 // The diff is given without the commits when they do not read. A failure is kept with the
