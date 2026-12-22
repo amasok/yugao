@@ -396,7 +396,22 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		c.setStatus(tConvAlready.In(c.lang))
 		return nil
 	}
+	if _, whole := c.peek.whole[propKey(p)]; s == "a" && !whole && !c.dashResultWhole(it) {
+		return c.dashOpenProposal(r, p)
+	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
+}
+
+// dashResultWhole reports whether result it's row shows all that the agent wrote: a text of
+// one line, not cut.
+func (c *CrossModel) dashResultWhole(it *readmodel.DashResultItem) bool {
+	body := oneLine(it.Body)
+	if body == "" || body != strings.TrimSpace(it.Body.String()) {
+		return false
+	}
+	lines := c.dashResultLines(it, panelInner(max(c.width, 20)-c.dashPreviewW()))
+	l, ok := strings.CutSuffix(strings.TrimRight(lines[len(lines)-1], " "), tDashResWaiting.In(c.lang))
+	return ok && strings.HasSuffix(strings.TrimRight(l, " "), " "+body)
 }
 
 // dashFixKey is a (accept: a mark, pushed from the confirmation to send), x (throw the

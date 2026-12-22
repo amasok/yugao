@@ -123,6 +123,7 @@ func TestDashPeekAgentAccepts(t *testing.T) {
 	c, wr, _ := peekDash(t, 120, 40)
 	c.dash.tab = tabAgent
 	peekPress(c, "k", "j") // the cursor rests on #52 again
+	crossScreen(c)         // (a accepts what was drawn whole)
 	peekPress(c, "a")
 	if got := wr.got(); got != "accept user:tui th_wait" {
 		t.Fatalf("a: %q", got)

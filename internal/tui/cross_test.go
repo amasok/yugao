@@ -263,13 +263,12 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (undoneMigration: 30, the
-// head of a draft, review-parity design.md 3.5) added, so that one set to the version before
-// migrates again.
-const undoLastMigration = `ALTER TABLE gh_replies DROP COLUMN head_oid;`
+// undoLastMigration takes out of a store what the last migration (undoneMigration: 31, when
+// a proposal was written, #274) added, so that one set to the version before migrates again.
+const undoLastMigration = `ALTER TABLE threads DROP COLUMN proposed_at;`
 
 // undoneMigration is the migration undoLastMigration knows.
-const undoneMigration = 30
+const undoneMigration = 31
 
 // knowsLastMigration stops a test that makes an older store when a migration was added
 // since undoLastMigration was written (change-refs design.md 9.2): it would fail later

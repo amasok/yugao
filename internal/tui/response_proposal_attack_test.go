@@ -98,7 +98,7 @@ func TestResponseStaleDecisionsOnRealStore(t *testing.T) {
 	// x asked, the user accepts it on another screen, y: not thrown away.
 	r.key("x")
 	r.waitFor("対応案 v3 を捨てますか")
-	if _, err := f.other.Review.AcceptPlan(ctx, me, "", id, 3); err != nil {
+	if _, err := f.other.Review.AcceptPlan(ctx, me, "", id, "対応その三", 3); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("✓ 受け入れた")

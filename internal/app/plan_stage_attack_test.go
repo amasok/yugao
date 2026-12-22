@@ -82,7 +82,7 @@ func TestPlanAttackStageOfGitHubThread(t *testing.T) {
 		t.Fatal(err)
 	}
 	f.wantStage(t, id, "the agent said more", review.TalkPlanWaiting)
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 2); err != nil {
+	if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 2); err != nil {
 		t.Fatal(err)
 	}
 	f.wantStage(t, id, "plan accepted", review.TalkAwaitingAgent)
@@ -126,7 +126,7 @@ func TestPlanAttackAcceptDiscardCycle(t *testing.T) {
 		if err := f.putPlan(t, pubMCP, id, fmt.Sprintf("案 %d", i)); err != nil {
 			t.Fatalf("round %d: %v", i, err)
 		}
-		if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, i); err != nil {
+		if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, i); err != nil {
 			t.Fatalf("round %d accept: %v", i, err)
 		}
 		if err := f.review.DiscardAcceptedPlan(ctx, pubUser, id, i); err != nil {

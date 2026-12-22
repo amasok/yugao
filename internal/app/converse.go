@@ -640,6 +640,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 		return readmodel.Messages{}, err
 	}
 	var row int64
+	var thread review.ThreadID
 	cursor := after
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		sc, err := scopeOf(tx, viewer, id, threadRef)
@@ -647,7 +648,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 			return err
 		}
 		// The thread as its id, so that each look needs not resolve the reference again.
-		threadRef = string(sc.thread)
+		thread, threadRef = sc.thread, string(sc.thread)
 		switch after {
 		case readmodel.MessagesFromStart:
 		case "":
@@ -678,11 +679,17 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 		var ms []review.Message
 		var sc messageScope
 		err := q.store.View(ctx, func(tx ReadTx) error {
-			var err error
-			if sc, err = scopeOf(tx, viewer, id, threadRef); err != nil {
+			after, err := tx.MessagesAfterRow(id, row)
+			if err != nil {
 				return err
 			}
-			ms, err = tx.MessagesAfterRow(id, row)
+			// The whole change is read only when there is a word to end the wait with: most
+			// writes of the change are of something else (#273).
+			if said, err := saidTo(tx, viewer, id, thread, after); err != nil || !said {
+				return err
+			}
+			ms = after
+			sc, err = scopeOf(tx, viewer, id, threadRef)
 			return err
 		})
 		if err != nil {
@@ -698,6 +705,71 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 		return out, true, nil
 	}
 	return pollUntil(ctx, q, timeout, look)
+}
+
+// saidTo reports whether ms have a word that ends viewer's wait on change id (on thread only
+// when it is not ""), as scopeOf and userSpoke tell it, reading but the threads the words
+// are on. It is asked again on every write, so that a word on a thread an agent comes to
+// reach later ends its wait then. A thread gone, or one an agent no longer reaches, is not
+// found, as scopeOf has it.
+func saidTo(tx ReadTx, viewer actor.Actor, id review.ChangeID, thread review.ThreadID, ms []review.Message) (bool, error) {
+	c, err := tx.Change(id)
+	if err != nil {
+		return false, err
+	}
+	known := map[review.ThreadID]bool{}
+	reached := func(ref review.ThreadID) (bool, error) {
+		if ok, seen := known[ref]; seen {
+			return ok, nil
+		}
+		th, err := tx.Thread(ref)
+		if err != nil && !errors.Is(err, review.ErrNotFound) {
+			return false, err
+		}
+		ok := err == nil && th.ChangeID == id
+		if ok && !viewer.IsUser() {
+			if ok, err = draftReached(tx, th, c, viewer); err != nil {
+				return false, err
+			}
+		}
+		known[ref] = ok
+		return ok, nil
+	}
+	if thread != "" {
+		if ok, err := reached(thread); err != nil {
+			return false, err
+		} else if !ok {
+			return false, inputErr("thread", ErrThreadNotFound)
+		}
+	}
+	for _, m := range ms {
+		if !shownTo(viewer, m.Author) || thread != "" && m.ThreadID != thread || !userSpoke([]review.Message{m}) {
+			continue
+		}
+		if m.ThreadID == "" || viewer.IsUser() {
+			return true, nil
+		}
+		if ok, err := reached(m.ThreadID); err != nil || ok {
+			return ok, err
+		}
+	}
+	return false, nil
+}
+
+// draftReached is draftReachable of thread th of change c, read in tx. The change's talks are
+// read only for a local thread none of whose comments viewer sees: nothing else asks them.
+func draftReached(tx ReadTx, th review.Thread, c review.Change, viewer actor.Actor) (bool, error) {
+	cms, err := tx.Comments(th.ID)
+	if err != nil {
+		return false, err
+	}
+	var talk review.ThreadTalk
+	if !th.IsGitHub() && !anyVisible(cms, viewer) {
+		if talk, err = threadTalk(tx, th, c); err != nil {
+			return false, err
+		}
+	}
+	return draftReachable(th, c, cms, talk, viewer), nil
 }
 
 // userSpoke reports whether a user said or asked something in ms, or accepted a plan (as it

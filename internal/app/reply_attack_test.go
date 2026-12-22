@@ -34,7 +34,7 @@ func TestAttackReplyAgentsCannotChoose(t *testing.T) {
 		if _, err := f.review.PickReply(ctx, by, line.ID, false); !errors.Is(err, actor.ErrUserOnly) {
 			t.Errorf("%s unpicked: %v", by, err)
 		}
-		if err := f.review.DeleteReply(ctx, by, line.ID); !errors.Is(err, actor.ErrUserOnly) {
+		if err := deleteReplyNow(f.review, ctx, by, line.ID); !errors.Is(err, actor.ErrUserOnly) {
 			t.Errorf("%s deleted: %v", by, err)
 		}
 		if _, err := f.review.SetResolveOnSend(ctx, by, line.ID, true); !errors.Is(err, actor.ErrUserOnly) {

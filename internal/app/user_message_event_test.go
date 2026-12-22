@@ -221,7 +221,7 @@ func TestUserMessagePutsLane(t *testing.T) {
 			return err
 		},
 		"accept": func(f *sendFix, id string, l review.Lane) error {
-			_, err := f.review.AcceptPlan(ctx, pubUser, l, id, 1)
+			_, err := acceptPlanV(f.review, ctx, pubUser, l, id, 1)
 			return err
 		},
 		"edit": func(f *sendFix, id string, l review.Lane) error {
@@ -275,7 +275,7 @@ func TestPlanAcceptedEvents(t *testing.T) {
 				_, err := f.review.EditPlan(ctx, pubUser, lane, id, seen, "人の案")
 				return err
 			}
-			_, err := f.review.AcceptPlan(ctx, pubUser, lane, id, seen)
+			_, err := acceptPlanV(f.review, ctx, pubUser, lane, id, seen)
 			return err
 		}
 		if err := accept(1, "prj-a"); !errors.Is(err, review.ErrProposalMoved) {

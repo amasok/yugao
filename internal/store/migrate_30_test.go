@@ -38,7 +38,7 @@ func TestMigration30HeadOfADraft(t *testing.T) {
 	before := rowsOf(t, s.db, `SELECT * FROM gh_replies`)
 	s.Close()
 
-	migrations = all[:30]
+	migrations = all // (writing a draft needs the columns of now)
 	if s, err = Open(ctx, path); err != nil {
 		t.Fatal(err)
 	}

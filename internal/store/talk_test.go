@@ -146,8 +146,8 @@ func TestThreadTalks(t *testing.T) {
 		t.Errorf("chg2's thread = %+v", other)
 	}
 
-	// The agents' proposals that may be no more: the versions kept, those edited and the
-	// replies taken; not the user's texts, nor another change's.
+	// When an agent last wrote a proposal is the thread's own column (#274): not when the user
+	// took, edited or sent one, which the other rows tell; not another change's.
 	exec := func(q string, args ...any) {
 		t.Helper()
 		if _, err := s.db.Exec(q, args...); err != nil {
@@ -160,27 +160,22 @@ func TestThreadTalks(t *testing.T) {
 			t.Errorf("%s: proposed at %v, want %v", when, got.ProposedAt, want)
 		}
 	}
-	const version = `INSERT INTO proposal_versions (thread_id, kind, version, body, written_by, created_at) VALUES (?,?,?,'b',?,?)`
 	proposed("none", thA, time.Time{})
-	exec(version, thA, "plan", 1, string(user), fmtTime(at(9)))
-	proposed("the user's version", thA, time.Time{})
-	exec(version, thA, "plan", 2, string(agent), fmtTime(at(4)))
-	exec(version, thA, "reply", 1, string(agent), fmtTime(at(3)))
-	exec(version, thOther, "plan", 1, string(agent), fmtTime(at(9)))
-	proposed("versions kept", thA, at(4))
+	const at4 = `UPDATE threads SET proposed_at = ? WHERE id = ?`
+	exec(at4, fmtTime(at(4)), thA)
+	exec(at4, fmtTime(at(9)), thOther)
+	proposed("written", thA, at(4))
 	if _, ok := talks(chg1)[thOther]; ok {
-		t.Error("chg2's version read as chg1's")
+		t.Error("chg2's proposal read as chg1's")
 	}
-	const message = `INSERT INTO agent_messages (id, change_id, author, kind, body, thread_id, created_at) VALUES (?,?,?,?,'b',?,?)`
-	exec(message, msgID(20), chg1, string(agent), "discarded", thA, fmtTime(at(9)))
-	proposed("a record of one thrown away, whose version tells when", thA, at(4))
-	exec(message, msgID(21), chg1, string(agent), "edited", thA, fmtTime(at(5)))
-	proposed("edited", thA, at(5))
-	const reply = `INSERT INTO gh_replies (id, change_id, thread_id, body, written_by, state, created_at, updated_at, accepted_at) VALUES (?,?,?,'b',?,?,?,?,?)`
-	exec(reply, "rp_1", chg1, thA, string(user), "posted", fmtTime(at(9)), fmtTime(at(9)), nil)
-	proposed("the user's reply sent", thA, at(5))
-	exec(reply, "rp_2", chg1, thA, string(agent), "posted", fmtTime(at(6)), fmtTime(at(9)), fmtTime(at(7)))
-	proposed("the agent's reply sent", thA, at(7))
+	exec(`INSERT INTO agent_messages (id, change_id, author, kind, body, thread_id, created_at) VALUES (?,?,?,?,'b',?,?)`,
+		msgID(21), chg1, string(agent), "edited", thA, fmtTime(at(5)))
+	proposed("edited", thA, at(4))
+	exec(`INSERT INTO gh_replies (id, change_id, thread_id, body, written_by, state, created_at, updated_at, accepted_at) VALUES (?,?,?,'b',?,?,?,?,?)`,
+		"rp_2", chg1, thA, string(agent), "posted", fmtTime(at(3)), fmtTime(at(9)), fmtTime(at(7)))
+	proposed("the agent's reply taken and sent", thA, at(4))
+	exec(at4, "no time", thA)
+	proposed("no time", thA, time.Time{})
 }
 
 // The dashboard counts a local thread of one's own change by its talk, as the screens do

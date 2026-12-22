@@ -87,7 +87,10 @@ func (t *Tx) InsertPlan(p review.ThreadPlan) error {
   created_at, updated_at, accepted_at, accepted_by) VALUES (?,?,?,?,?,?,?,?,?,?,?)`, p.ThreadID, p.ChangeID, p.Body,
 		string(p.WrittenBy), p.Version, string(p.State), nullString(p.RequestID), fmtTime(p.CreatedAt), fmtTime(p.UpdatedAt),
 		nullTime(p.AcceptedAt), nullString(string(p.AcceptedBy)))
-	return err
+	if err != nil {
+		return err
+	}
+	return t.planProposed(p)
 }
 
 // UpdatePlan writes a thread's plan over the one there is.
@@ -95,7 +98,10 @@ func (t *Tx) UpdatePlan(p review.ThreadPlan) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE thread_plans SET body = ?, written_by = ?, version = ?, state = ?, request_id = ?,
   updated_at = ?, accepted_at = ?, accepted_by = ? WHERE thread_id = ?`, p.Body, string(p.WrittenBy), p.Version, string(p.State),
 		nullString(p.RequestID), fmtTime(p.UpdatedAt), nullTime(p.AcceptedAt), nullString(string(p.AcceptedBy)), p.ThreadID)
-	return affectedOne(res, err)
+	if err := affectedOne(res, err); err != nil {
+		return err
+	}
+	return t.planProposed(p)
 }
 
 // DeletePlan removes thread threadID's plan.

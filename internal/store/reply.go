@@ -80,7 +80,10 @@ func (t *Tx) InsertReply(r review.GHReply) error {
   created_at, updated_at, memo, accepted_at, version, head_oid) VALUES (?,?,?,?,?,?,'draft',?,?,?,?,?,?)`,
 		r.ID, r.ChangeID, r.ThreadID, r.Body, string(r.WrittenBy), r.Picked, fmtTime(r.CreatedAt), fmtTime(r.UpdatedAt), r.Memo,
 		nullTime(r.AcceptedAt), max(r.Version, 1), nullStr(r.HeadOID))
-	return err
+	if err != nil {
+		return err
+	}
+	return t.replyProposed(r)
 }
 
 // UpdateReply writes a draft's body, writer, pick, memo, acceptance, version and head (only
@@ -89,7 +92,10 @@ func (t *Tx) UpdateReply(r review.GHReply) error {
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE gh_replies SET body = ?, written_by = ?, picked = ?, memo = ?, updated_at = ?,
   accepted_at = ?, version = ?, head_oid = ? WHERE id = ? AND state = 'draft'`, r.Body, string(r.WrittenBy), r.Picked, r.Memo,
 		fmtTime(r.UpdatedAt), nullTime(r.AcceptedAt), max(r.Version, 1), nullStr(r.HeadOID), r.ID)
-	return affectedOne(res, err)
+	if err := affectedOne(res, err); err != nil {
+		return err
+	}
+	return t.replyProposed(r)
 }
 
 // DeleteReply removes a draft (a sent reply stays).

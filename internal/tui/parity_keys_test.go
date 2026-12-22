@@ -152,7 +152,7 @@ func TestParityRespondDOwnDraftOnly(t *testing.T) {
 		t.Fatalf("D: asking %v, wrote %q", m.confirm != nil, wr.got())
 	}
 	pumpKeys(m, "y")
-	if got := wr.got(); got != "delete user:tui th_prop" {
+	if got := wr.got(); got != "delete user:tui th_prop v0 自分の文" {
 		t.Errorf("D y: %q", got)
 	}
 

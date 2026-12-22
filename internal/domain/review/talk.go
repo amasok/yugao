@@ -49,10 +49,10 @@ type ThreadTalk struct {
 	// rewritten (zero: no plan waits): an agent's move. PlanAcceptedAt is when its plan
 	// was accepted (zero: none accepted): the user's move (design-local.md 6.1).
 	PlanWaitingAt, PlanAcceptedAt time.Time
-	// ProposedAt is the last time known of an agent's proposal on the thread that may be no
-	// more (zero: none): one rewritten or thrown away, when it was written; one the user
-	// edited or a reply taken (sent since too), when the user took it. Only GHAskedAt reads
-	// it: the states of the talk are of the proposals there are.
+	// ProposedAt is when an agent last wrote a proposal on the thread, a reply or a plan
+	// (zero: none), whatever became of it since: taking, editing, sending or throwing it
+	// away does not move it. Only GHAskedAt reads it: the states of the talk are of the
+	// proposals there are.
 	ProposedAt time.Time
 }
 
@@ -186,28 +186,20 @@ func later(a, b time.Time) time.Time {
 // GitHub is told apart. Narrower than AgentStateOf's awaiting: accepting a proposal and a
 // request are no words, so that a reply accepted, which waits for the user to send it, does
 // not read as awaited. The agents' answers are their words, a proposal put or rewritten and a
-// fix linked; the same time counts as the user's (as TalkStateOf). Of a reply proposal
-// accepted and of a plan edited only when the user took it is kept: it was put before that.
-// A proposal sent or thrown away since did answer (ThreadTalk.ProposedAt).
+// fix linked; the same time counts as the user's (as TalkStateOf). A proposal answers what
+// was said before it was written, never what was said before the user took it (#274); one
+// taken, sent or thrown away since did answer (ThreadTalk.ProposedAt).
 func GHAskedAt(th Thread, side GHSide) time.Time {
 	t := side.Talk
 	if !th.IsGitHub() || th.State == ThreadResolved || t.UserAt.IsZero() {
 		return time.Time{}
 	}
 	agentAt := later(later(t.AgentAt, t.FixedAt), later(t.PlanWaitingAt, t.ProposedAt))
-	if p := side.Plan; p != nil {
-		if p.WrittenBy.IsAgent() {
-			agentAt = later(agentAt, p.UpdatedAt) // (accepting it does not move it)
-		} else {
-			agentAt = later(agentAt, p.AcceptedAt)
-		}
+	if p := side.Plan; p != nil && p.WrittenBy.IsAgent() {
+		agentAt = later(agentAt, p.UpdatedAt) // (accepting it does not move it)
 	}
-	if r := side.Reply; r != nil && r.State == ReplyDraft {
-		if r.ProposalState() == ProposalWaiting {
-			agentAt = later(agentAt, r.UpdatedAt)
-		} else {
-			agentAt = later(agentAt, r.AcceptedAt)
-		}
+	if r := side.Reply; r != nil && r.ProposalState() == ProposalWaiting {
+		agentAt = later(agentAt, r.UpdatedAt)
 	}
 	if t.UserAt.Before(agentAt) {
 		return time.Time{}

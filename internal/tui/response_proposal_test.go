@@ -32,14 +32,14 @@ type respWrites struct {
 	gone  error // AcceptPlan's refusal
 }
 
-func (w *respWrites) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, th string, v int) (review.ThreadPlan, error) {
+func (w *respWrites) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, th, seen string, v int) (review.ThreadPlan, error) {
 	if w.moved {
 		return review.ThreadPlan{}, review.ErrProposalMoved
 	}
 	if w.gone != nil {
 		return review.ThreadPlan{}, w.gone
 	}
-	return w.convWrites.AcceptPlan(ctx, by, lane, th, v)
+	return w.convWrites.AcceptPlan(ctx, by, lane, th, seen, v)
 }
 
 func (w *respWrites) PickReply(_ context.Context, by actor.Actor, th string, on bool) (review.GHReply, error) {
@@ -47,8 +47,11 @@ func (w *respWrites) PickReply(_ context.Context, by actor.Actor, th string, on 
 	return review.GHReply{}, nil
 }
 
-func (w *respWrites) DeleteReply(_ context.Context, by actor.Actor, th string) error {
-	w.rec(fmt.Sprintf("delete %s %s", by, th))
+func (w *respWrites) DeleteReply(_ context.Context, by actor.Actor, th, seen string, v int) error {
+	if w.moved {
+		return review.ErrProposalMoved
+	}
+	w.rec(fmt.Sprintf("delete %s %s v%d %s", by, th, v, seen))
 	return nil
 }
 
@@ -226,8 +229,8 @@ func TestResponseKeysOnTheSectionsProposal(t *testing.T) {
 		{"x n on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"x", "n"}, ""},
 		{"x y on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"x", "y"}, "discard-accepted-plan user:tui th_prop v2"},
 		{"x n on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"x", "n"}, ""},
-		{"D y on the reply accepted", respReply("accepted", "返信の文", 3), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop"},
-		{"D y on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop"},
+		{"D y on the reply accepted", respReply("accepted", "返信の文", 3), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop v3 返信の文"},
+		{"D y on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop v1 私の文"},
 		{"D y on the local exchange", respReply("waiting", "返信の文", 3), plan(), secLocal, []string{"D", "y"}, "delete-draft user:tui cm_mine"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -303,6 +306,28 @@ func TestResponsePlanMoved(t *testing.T) {
 		if out := screenOf(m); !strings.Contains(out, "対応案はもうありません") || rv.sec != secReply {
 			t.Errorf("%s on a plan gone: section %d\n%s", k, rv.sec, out)
 		}
+	}
+}
+
+// D deletes the draft on show when it was asked (#274): the one read again meanwhile is not
+// what the user said yes to, and one refused is told so and read again.
+func TestResponseDeleteAsAsked(t *testing.T) {
+	t.Parallel()
+	var fc *fakeChange
+	m, w, rv := respPropModel(t, 130, respReply("", "私の文", 1), nil, func(_ *fakeQuery, c *fakeChange) { fc = c })
+	toSec(t, m, rv, secReply)
+	navPump(m, keyCmd(m, "D"))
+	m.ov.Threads[0].ReplyDraft = respReply("", "ほかの画面で直した文", 1)
+	navPump(m, keyCmd(m, "y"))
+	if got := w.got(); got != "delete user:tui th_prop v1 私の文" {
+		t.Errorf("deleted %q", got)
+	}
+	w.moved = true
+	fc.ov.Threads[0].ReplyDraft = respReply("", "読み直した文", 1)
+	navPump(m, keyCmd(m, "D"))
+	navPump(m, keyCmd(m, "y"))
+	if out := screenOf(m); !strings.Contains(out, "案が書き直されました") || !strings.Contains(out, "読み直した文") {
+		t.Errorf("not told, or not read again:\n%s", out)
 	}
 }
 

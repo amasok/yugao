@@ -22,7 +22,7 @@ type convWrites struct {
 	mu    sync.Mutex
 	calls []string
 	says  []app.SayInput
-	seen  []string // the bodies AcceptSeen was given (the proposal as read)
+	seen  []string // the bodies AcceptSeen and AcceptPlan were given (the proposal as read)
 	lanes []review.Lane
 }
 
@@ -71,8 +71,11 @@ func (w *convWrites) lane(l review.Lane) {
 	w.lanes = append(w.lanes, l)
 }
 
-func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, lane review.Lane, th string, v int) (review.ThreadPlan, error) {
+func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, lane review.Lane, th, seen string, v int) (review.ThreadPlan, error) {
 	w.lane(lane)
+	w.mu.Lock()
+	w.seen = append(w.seen, seen)
+	w.mu.Unlock()
 	w.rec(fmt.Sprintf("accept-plan %s %s v%d", by, th, v))
 	return review.ThreadPlan{}, nil
 }
@@ -151,6 +154,7 @@ func TestAgentTabShowsConversationAndProposals(t *testing.T) {
 func TestAgentTabKeysWriteAsTheUser(t *testing.T) {
 	t.Parallel()
 	m, w := agentTabModel(t)
+	screenOf(m) // (a accepts what was drawn whole)
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_wait" {
 		t.Fatalf("a: %q", got)
@@ -221,7 +225,11 @@ func TestAgentTabHidesAnotherChangesConversation(t *testing.T) {
 func TestDiffConversationPane(t *testing.T) {
 	t.Parallel()
 	w := &convWrites{}
-	m := diffModel([]readmodel.DiffFile{sampleFile()}, talkThread("th_wait", "plan_waiting", fakeComment("c_wait", me, "見て")))
+	th := talkThread("th_wait", "plan_waiting", fakeComment("c_wait", me, "見て"))
+	th.ReplyDraft = &readmodel.ReplyDraft{ID: "r_wait", Body: "止める側に倒す", WrittenBy: "agent:mcp:claude", AuthorKind: "agent",
+		Proposal: "waiting", State: "draft"}
+	th.Stage = "plan_waiting"
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, th)
 	m.opt.Review = w
 	m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{
 		{Thread: "th_wait", Kind: "line", Path: "a.go", Line: 3, Body: "止める側に倒す", AuthorKind: "agent", Proposal: "waiting"}}}

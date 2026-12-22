@@ -29,7 +29,7 @@ type ThreadOps interface {
 	DraftReply(ctx context.Context, by actor.Actor, threadRef, body string) (review.GHReply, error)
 	DraftReplyAt(ctx context.Context, by actor.Actor, in app.DraftAtInput) (review.Thread, review.GHReply, error)
 	DeleteDraft(ctx context.Context, by actor.Actor, commentRef string) (threadDeleted bool, err error)
-	DeleteReply(ctx context.Context, by actor.Actor, threadRef string) error
+	DeleteReply(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) error
 	Reopen(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error)
 	Resolve(ctx context.Context, by actor.Actor, threadRef string) (review.Thread, error)
 	SetHold(ctx context.Context, by actor.Actor, threadRef string, hold review.Hold) (review.Thread, error)
@@ -43,7 +43,7 @@ type ThreadOps interface {
 	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
 	// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3), as the
 	// version read, from the TUI's lane (Options.Lane).
-	AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int) (review.ThreadPlan, error)
+	AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef, seen string, seenVersion int) (review.ThreadPlan, error)
 	EditPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int, body string) (review.ThreadPlan, error)
 	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error

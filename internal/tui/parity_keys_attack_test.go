@@ -107,7 +107,7 @@ func TestParityDraftsAndProposalsOnRealStore(t *testing.T) {
 	r.waitFor("自分の下書き")
 	r.key("D")
 	r.waitFor("(y/N)")
-	if err := f.other.Review.DeleteReply(ctx, me, id); err != nil {
+	if err := f.other.Review.DeleteReply(ctx, me, id, "自分の下書き", draft().Version); err != nil {
 		t.Fatal(err)
 	}
 	propose("割り込みの案")

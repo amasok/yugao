@@ -368,6 +368,7 @@ func TestAgentTabThreadKeysLine(t *testing.T) {
 func TestAgentTabThreadActs(t *testing.T) {
 	t.Parallel()
 	m, _, w := agentThreadsModel(t)
+	screenOf(m) // (a accepts what was drawn whole)
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_plan" {
 		t.Fatalf("a: %q", got)
@@ -422,6 +423,13 @@ func TestDiffPaneActsOnItsRowsOnly(t *testing.T) {
 	}
 	m.conv.drafts = append(m.conv.drafts, readmodel.DraftItem{Thread: "th_a", Kind: "line", Path: "a.go", Line: 3, Body: "この案",
 		AuthorKind: "agent", Proposal: "waiting"})
+	if keyCmd(m, "a") != nil || m.status != tConvNotShown.In(m.lang) {
+		t.Errorf("a on a proposal its thread does not show yet: %q", m.status)
+	}
+	m.ov.Threads[0].ReplyDraft = &readmodel.ReplyDraft{ID: "r_a", Body: "この案", WrittenBy: "agent:mcp:claude", AuthorKind: "agent",
+		Proposal: "waiting", State: "draft"}
+	m.ov.Threads[0].Stage = "plan_waiting"
+	m.ovGen++
 	if s := ansi.Strip(strings.Join(m.paneLines(60, 20), "\n")); !strings.Contains(s, gl().Here+gl().Agent+" a.go:3") || strings.Contains(s, "b.go:3") {
 		t.Errorf("the pane's rows:\n%s", s)
 	}
