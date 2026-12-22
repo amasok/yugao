@@ -229,6 +229,7 @@ func (m *Model) send() tea.Cmd {
 
 func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	m.sending = false
+	m.cardOf(msg.res)
 	// Whether this send said something: the line before it is kept when it did not, and
 	// the revocations not recorded are never joined to it (#237).
 	prev, prevErr := m.status, m.isErr

@@ -738,17 +738,6 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 	return []string{spreadCut(s+" "+oneLine(it.Body), st, w)}
 }
 
-// dashShown is how many rows rows are, the requests' results not counted.
-func dashShown(rows []readmodel.DashRow) int {
-	n := 0
-	for _, r := range rows {
-		if r.Kind != readmodel.DashResult {
-			n++
-		}
-	}
-	return n
-}
-
 // spreadCut is l cut to leave room for r, and r flush right, on w cells.
 func spreadCut(l, r string, w int) string {
 	rw := cellWidth(r)

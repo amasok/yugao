@@ -93,8 +93,8 @@ var (
 - Answer with post_message's thread; propose fixes as draft_reply's plan (code in diff blocks); fix accepted ones with Yugao-Thread.
 - All the user writes on a local thread is to you. Woken by wait_for_review, end with request_review.`)
 
-	tInstrWatch = i18n.New(`- list_events は、返った cursor を次の since に渡すと、取りこぼさず 2 度も返しません。頼みごとの中身は take_request で読みます。`,
-		`- list_events: pass the cursor returned as the next since, and nothing is missed or returned twice. Read the contents of requests with take_request.`)
+	tInstrWatch = i18n.New(`- list_events は、返った cursor を次の since に渡すと、取りこぼさず 2 度も返しません。頼みごとの中身は take_request で読みます。merged の出来事が来たら、その変更の作業を終えます。worktree は人が片付けます。`,
+		`- list_events: pass the cursor returned as the next since, and nothing is missed or returned twice. Read the contents of requests with take_request. On a merged event, end the work on its change; the user cleans up the worktree.`)
 )
 
 // instrGroups are the groups that have a paragraph in the instructions.

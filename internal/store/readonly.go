@@ -178,11 +178,13 @@ var crossColumns = map[string][]string{
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
 		"created_at", "updated_at", "body"},
 	"thread_marks": {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},
-	"outbox":       {"change_id", "approval_id", "approval_kind", "state", "created_at"},
-	"pr_snapshots": {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
-	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
-	"pr_edits":     {"change_id"},
-	"gh_replies":   {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
+	"outbox":       {"id", "change_id", "approval_id", "approval_kind", "kind", "payload", "state", "created_at", "updated_at"},
+	// How the cleanup after a merge went (crossMerged).
+	"merge_cleanups": {"change_id", "approval_id", "step", "state", "reason", "owner", "lease_until", "updated_at"},
+	"pr_snapshots":   {"change_id", "state", "review_decision", "checks", "synced_at", "head_oid", "viewer_login", "author"},
+	"rounds":         {"change_id", "number", "handed_off_at", "closed_by"},
+	"pr_edits":       {"change_id"},
+	"gh_replies":     {"thread_id", "state", "memo", "picked", "written_by", "accepted_at", "request_id"},
 	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
 		"updated_at", "created_by"},
 	// The conversation's marks (conversationMarks): no body is read.
@@ -316,6 +318,9 @@ FROM changes WHERE role = 'mine' AND state = 'closed' ORDER BY updated_at DESC, 
 		return out, err
 	}
 	crows.Close()
+	if out.Merged, err = crossMerged(ctx, tx); err != nil {
+		return out, err
+	}
 	if err := crossRefsFill(ctx, tx, out.Changes, out.Closed); err != nil {
 		return out, err
 	}

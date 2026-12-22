@@ -453,6 +453,11 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		if ok && d.PR != nil {
 			d.PR.WithMine(snap)
 		}
+		if ok {
+			if d.Merge, err = mergedPR(tx, c, snap); err != nil {
+				return err
+			}
+		}
 		d.PREdit, err = editState(tx, c.ID, snap)
 		return err
 	})

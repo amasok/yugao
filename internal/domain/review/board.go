@@ -141,6 +141,9 @@ type CrossSummary struct {
 	// Closed are one's own closed changes, the newest first (at most MaxCrossClosed), with
 	// their values of the changes table only (no counts): the dashboard's is:closed.
 	Closed []CrossChange
+	// Merged are one's own closed changes whose pull request was merged, the newest first:
+	// at most MaxCrossMerged, and as many older ones whose cleanup left something.
+	Merged []CrossMerged
 	// Theirs are the pull requests of other people with an open change here, by number
 	// (at most MaxOpenTheirs): the cross-repo view marks their rows.
 	Theirs map[int]string

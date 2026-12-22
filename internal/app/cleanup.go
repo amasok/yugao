@@ -38,6 +38,7 @@ type CleanupGit interface {
 	BranchWorktree(ctx context.Context, branch string) (outbox.FFWorktree, error)
 	CheckRemovable(ctx context.Context, path, branch, head string, keep ...string) (review.WorktreeCheck, error)
 	RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.WorktreeCheck, error)
+	WorktreeGone(path string) bool
 	BranchMerged(ctx context.Context, branch, head string) (oid string, ok bool, err error)
 	DeleteBranchIf(ctx context.Context, branch, oid string) (review.CleanupReason, error)
 	// The base's fast-forward (cleanup_remote.go), as F's (FFGit).
@@ -456,7 +457,7 @@ func (u *Cleanup) Run(ctx context.Context, by actor.Actor) (readmodel.CleanupRes
 		}
 		rows = rows[n:]
 	}
-	return res, nil
+	return res, u.settle(ctx)
 }
 
 // Wait waits for a Run under way to end: before the store is closed and the process ends,
@@ -528,7 +529,7 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 				break
 			}
 		}
-		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead)
+		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead, false)
 		if err != nil {
 			return err
 		}
@@ -574,12 +575,27 @@ func ignoredAsApproved(now review.IgnoredFiles, t *outbox.CleanupTree) bool {
 
 // step takes one step, does it and records how it went. nil: another process has it, or did
 // it. waits: another process is doing it or what it waits for (the worktree), or the run
-// was stopped. commit is the merge's on the base.
-func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, commit string, otherHead bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
+// was stopped. commit is the merge's on the base. again: the user asked for it once more
+// (RetryCleanup), so one kept or failed is done too, and is as it was if the run is stopped.
+func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, commit string, otherHead, again bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
 	taken, tree := false, review.CleanupRow{}
+	was := review.CleanupRow{State: review.CleanupPending} // what a run stopped puts back
 	now := u.now()
 	if err := u.store.Update(ctx, func(tx Tx) error {
 		taken, waits = false, false
+		take := tx.TakeCleanup
+		if again {
+			take = tx.RetakeCleanup
+			rows, err := tx.Cleanups(id)
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				if r.Step == step && r.ApprovalID == apID && (r.State == review.CleanupKept || r.State == review.CleanupFailed) {
+					was = r
+				}
+			}
+		}
 		if step == review.CleanupBranch && p.Cleanup.Worktree != nil {
 			rows, err := tx.Cleanups(id)
 			if err != nil {
@@ -593,7 +609,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 			tree = rows[i]
 		}
 		var err error
-		if taken, err = tx.TakeCleanup(id, apID, step, u.owner, now, now.Add(review.CleanupLease)); err != nil || taken {
+		if taken, err = take(id, apID, step, u.owner, now, now.Add(review.CleanupLease)); err != nil || taken {
 			return err
 		}
 		// Another process has it: looked at again later, in case that one stopped.
@@ -617,9 +633,10 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 		row.Reason, chk, err = u.do(ctx, id, step, p, commit)
 	}
 	row.State = review.CleanupDone
+	stopped := errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half
 	switch {
-	case errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half:
-		row.State, row.Reason = review.CleanupPending, "" // stopped, not failed: again later
+	case stopped:
+		row.State, row.Reason = was.State, was.Reason // stopped, not failed: again later
 	case err != nil:
 		row.State, row.Reason = review.CleanupFailed, review.FailedStep
 	case row.Reason != "":
@@ -635,7 +652,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	}); err != nil {
 		return nil, false, err
 	}
-	if row.State == review.CleanupPending {
+	if stopped {
 		return nil, true, nil
 	}
 	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: stepWhy(step, row.Reason, chk), Half: chk.Half}, false, nil

@@ -61,6 +61,10 @@ type fakeCleaner struct {
 	planErr error
 	results []readmodel.CleanupResult
 	log     []string
+
+	retry    readmodel.RetryPlan
+	retryErr error
+	retried  readmodel.CleanupResult
 }
 
 func (f *fakeCleaner) note(s string) {
@@ -92,6 +96,16 @@ func (f *fakeCleaner) Run(context.Context, actor.Actor) (readmodel.CleanupResult
 }
 
 func (f *fakeCleaner) Left() { f.note("left") }
+
+func (f *fakeCleaner) PrepareRetry(_ context.Context, by actor.Actor, change string) (readmodel.RetryPlan, error) {
+	f.note("ask:" + string(by) + ":" + change)
+	return f.retry, f.retryErr
+}
+
+func (f *fakeCleaner) RetryCleanup(_ context.Context, by actor.Actor, plan readmodel.RetryPlan) (readmodel.CleanupResult, error) {
+	f.note("retry:" + string(by) + ":" + plan.ApprovalID)
+	return f.retried, nil
+}
 
 func cleanedResult() readmodel.CleanupResult {
 	return readmodel.CleanupResult{Changes: []readmodel.CleanupChange{{Number: 31, Steps: []readmodel.CleanupDone{

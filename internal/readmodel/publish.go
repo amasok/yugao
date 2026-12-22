@@ -307,6 +307,8 @@ type SendResult struct {
 	Stacked bool `json:"stacked,omitempty"`
 	// Merged are the changes whose pull request a merge merged (or found merged).
 	Merged []string `json:"merged,omitempty"`
+	// Made are the same merges with how they were made (the TUI's, not in JSON).
+	Made []MergeMade `json:"-"`
 	// Branches are how the deletion of GitHub's branch ended, of the merges that chose it
 	// (#258; the TUI's and the page's, not in JSON).
 	Branches []CleanupChange `json:"-"`

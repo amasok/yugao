@@ -85,7 +85,7 @@ func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	if r.Kind != readmodel.DashResult && (!c.dashPreviewOn() || max(c.width, 20) < 60) {
 		return readmodel.DashRow{}, false
 	}
-	if c.dashTabFor(r) == tabOverview && !localChange(r) || !r.Imported() || !c.peekable(r.Key) {
+	if r.Kind == readmodel.DashLeft || c.dashTabFor(r) == tabOverview && !localChange(r) || !r.Imported() || !c.peekable(r.Key) {
 		return readmodel.DashRow{}, false
 	}
 	return r, true

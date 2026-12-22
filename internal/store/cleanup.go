@@ -25,6 +25,12 @@ func (t *ReadTx) CleanupsToDo() ([]review.CleanupRow, error) {
 	return t.cleanups(`WHERE state IN ('pending','running')`)
 }
 
+// CleanupsLeft are the steps on this computer kept or failed, of every change (at most
+// 1,000).
+func (t *ReadTx) CleanupsLeft() ([]review.CleanupRow, error) {
+	return t.cleanups(`WHERE state IN ('kept','failed') AND step IN ('fix','worktree','branch')`)
+}
+
 func (t *ReadTx) cleanups(where string, args ...any) ([]review.CleanupRow, error) {
 	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+txt("change_id", "64")+`, `+txt("approval_id", "65")+`, `+txt("step", "16")+`, `+
 		txt("state", "16")+`, `+txt("reason", "16")+`, `+txt("owner", "65")+`, `+txt("lease_until", "40")+`, `+txt("updated_at", "40")+`
@@ -76,6 +82,15 @@ func (t *Tx) TakeCleanup(id review.ChangeID, approvalID string, step review.Clea
 	return t.moveRequest(`UPDATE merge_cleanups SET state = 'running', reason = NULL, owner = ?, lease_until = ?, updated_at = ?
   WHERE change_id = ? AND approval_id = ? AND step = ?
     AND (state = 'pending' OR (state = 'running' AND (lease_until IS NULL OR lease_until <= ?)))`,
+		owner, fmtTime(lease), fmtTime(now), id, approvalID, string(step), fmtTime(now))
+}
+
+// RetakeCleanup is TakeCleanup for the user's own word to try the step again: one that was
+// kept or failed is taken too. One done, or another process's, is not.
+func (t *Tx) RetakeCleanup(id review.ChangeID, approvalID string, step review.CleanupStep, owner string, now, lease time.Time) (bool, error) {
+	return t.moveRequest(`UPDATE merge_cleanups SET state = 'running', reason = NULL, owner = ?, lease_until = ?, updated_at = ?
+  WHERE change_id = ? AND approval_id = ? AND step = ?
+    AND (state IN ('pending','kept','failed') OR (state = 'running' AND (lease_until IS NULL OR lease_until <= ?)))`,
 		owner, fmtTime(lease), fmtTime(now), id, approvalID, string(step), fmtTime(now))
 }
 

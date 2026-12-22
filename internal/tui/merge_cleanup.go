@@ -69,7 +69,12 @@ type Moved struct {
 	Cleanup Cleaner
 	// Failed is why the TUI could not be opened elsewhere (nil: it was).
 	Failed error
+	// card is the merge's, shown on the dashboard again (dash_merged.go; nil: none).
+	card *mergeCard
 }
+
+// Leaving is what the TUI opened elsewhere goes on with, after RunCross ended with ErrMove.
+func (h *HereRepo) Leaving() *Moved { return &Moved{Cleanup: h.Options.Cleanup, card: h.card} }
 
 // cleanAgain is how often what is left to clean up is looked at again.
 const cleanAgain = time.Minute
@@ -108,6 +113,7 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 	}
 	res := msg.res.WithBranches(m.branches)
 	m.branches = nil
+	m.cleaned = append(m.cleaned, res.Changes...)
 	if len(res.Changes) > 0 {
 		line, bad := res.Line(m.lang)
 		m.setStatus(line)
@@ -297,6 +303,8 @@ func (c *CrossModel) moveDue() tea.Cmd {
 	}
 	if c.here != nil && c.here.moveOut && !c.here.typing() {
 		c.moving = true
+		c.takeCard(c.here)
+		c.opt.Here.card = c.card
 		return tea.Quit
 	}
 	return nil
@@ -332,6 +340,11 @@ func (c *CrossModel) goOn() tea.Cmd {
 	case c.opt.Here == nil:
 		where = tCleanMovedDash.In(c.lang)
 	}
+	if mv.card != nil {
+		mv.card.at = c.opt.Now()
+		c.card = mv.card
+		c.toDashMine()
+	}
 	ctx, cl := c.ctx, mv.Cleanup
 	return func() tea.Msg {
 		res, err := cl.Run(ctx, me)
@@ -341,10 +354,24 @@ func (c *CrossModel) goOn() tea.Cmd {
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 	c.moved = nil
-	if line, bad := msg.res.Line(c.lang); line != "" {
+	res, said := msg.res, false
+	res.Changes = nil
+	for _, ch := range msg.res.Changes {
+		c.noteLeft(ch)
+		if c.card.note(ch, c.opt.Now()) {
+			said = true // on the card
+		} else {
+			res.Changes = append(res.Changes, ch)
+		}
+	}
+	if line, bad := res.Line(c.lang); line != "" {
 		c.moved = append(c.moved, movedLine{line, bad})
 	}
-	c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
+	if said && !msg.stayed {
+		c.card.where = msg.where
+	} else {
+		c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
+	}
 	if msg.err != nil && c.ctx.Err() == nil {
 		c.setErr(msg.err)
 	}

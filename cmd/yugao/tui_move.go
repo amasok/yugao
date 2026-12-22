@@ -146,7 +146,7 @@ func (r *tuiRun) show(ctx context.Context, at *tuiPlace, notes []string, moved *
 // move opens the TUI elsewhere than in from's work tree, and leaves that. When it cannot,
 // the TUI stays, and so does the work tree.
 func (r *tuiRun) move(ctx context.Context, from tuiPlace) (tuiPlace, *tui.Moved) {
-	mv := &tui.Moved{Cleanup: from.here.Options.Cleanup}
+	mv := from.here.Leaving()
 	next, err := r.elsewhere(ctx, from.s.Elsewhere())
 	if err != nil {
 		from.s.Cleanup.Stay()

@@ -116,6 +116,16 @@ type CleanupResult struct {
 	Left bool
 }
 
+// RetryPlan is what of a change's cleanup is left and may be tried again, as the user is
+// asked about it (X on the dashboard, design-merge.md 5.3): the TUI's only (it has local
+// paths).
+type RetryPlan struct {
+	ChangeID   review.ChangeID
+	Number     int
+	ApprovalID string
+	Steps      []CleanupDone
+}
+
 // CleanupChange is a change's part of a run: the steps that ended in it.
 type CleanupChange struct {
 	ChangeID review.ChangeID

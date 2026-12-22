@@ -323,6 +323,13 @@ func (f *ffRun) ignoredFiles(ctx context.Context, g, w string) (review.IgnoredFi
 	return out, nil
 }
 
+// WorktreeGone reports whether nothing is at path any more. A place that cannot be looked
+// at is not gone.
+func (r *Repo) WorktreeGone(path string) bool {
+	_, err := os.Lstat(path)
+	return errors.Is(err, os.ErrNotExist)
+}
+
 // RemoveWorktree looks at the worktree again as CheckRemovable, and removes it with git
 // worktree remove, without --force, only when everything passes and its ignored files are
 // none, or as many and of the names approved. A Reason is why it stays (nothing was

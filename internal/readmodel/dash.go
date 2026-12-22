@@ -53,6 +53,9 @@ const (
 	// GroupItem; ChangeID its change). Neither of the group's rows takes the preview's a, e
 	// and x.
 	DashGroupItem DashKind = "group_item"
+	// DashLeft is what the cleanup after a merge left (Merged; #258, openspec/changes/
+	// pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
+	DashLeft DashKind = "left"
 )
 
 // DashResultItem is a result of a request to the agents: an agent's draft tied to it, or
@@ -99,6 +102,9 @@ type DashRow struct {
 	// Closed: a closed change, or one whose pull request was closed or merged; shown only
 	// with is:closed (design-dashboard.md 2 章).
 	Closed bool
+	// Merged is how a change merged was, of its row (Closed, and shown for a day all the
+	// same: MergedRow.Recent) and of what its cleanup left (DashLeft); nil else.
+	Merged *MergedRow
 
 	// ChangeID is yugao's change of the row ("" when there is none yet: まだ取り込んでいない).
 	ChangeID string
@@ -161,7 +167,7 @@ func (r DashRow) ID() string {
 		if r.Request != nil {
 			return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.Request.ID)
 		}
-	case DashChange, DashTheirs, DashApproval:
+	case DashChange, DashTheirs, DashApproval, DashLeft:
 		return fmt.Sprintf("%s\x00%s\x00%s", r.Kind, r.Key, r.ChangeID)
 	case DashPlanned:
 		if r.Plan != nil {
@@ -251,8 +257,29 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 		for _, c := range cr.Rows {
 			add(c, c.State == "published" && c.PRState != "" && c.PRState != review.PROpen)
 		}
-		for _, c := range cr.Closed {
+		merged := map[string]bool{}
+		for j := range cr.Merged {
+			m := &cr.Merged[j]
+			merged[m.ChangeID] = true
+			c := m.CrossRow
+			c.Updated = m.MergedAt
 			add(c, true)
+			// (in section 2 even with a number that does not read: it was a pull request)
+			rows := out[DashMine]
+			if c.PRNumber <= 0 || len(rows) == 0 {
+				continue
+			}
+			rows[len(rows)-1].Merged = m
+			if m.left() {
+				l := rows[len(rows)-1]
+				l.Kind = DashLeft
+				out[DashMine] = append(rows, l)
+			}
+		}
+		for _, c := range cr.Closed {
+			if !merged[c.ChangeID] {
+				add(c, true)
+			}
 		}
 		for j := range cr.Requests {
 			q := cr.Requests[j]
@@ -312,6 +339,8 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 	}
 	byTurn := func(a, b DashRow) int { return cmp.Compare(turnRank(a), turnRank(b)) }
 	byKind := func(a, b DashRow) int { return cmp.Compare(approvalRank(a), approvalRank(b)) }
+	// The changes merged go after the open ones, and what their cleanups left last.
+	byMerged := func(a, b DashRow) int { return cmp.Compare(mergedRank(a), mergedRank(b)) }
 	var keys []func(a, b DashRow) int
 	switch {
 	case sec == DashApprovals && !alt:
@@ -324,6 +353,9 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		keys = []func(a, b DashRow) int{byTurn, byUpdate}
 	default:
 		keys = []func(a, b DashRow) int{byReplies, byUpdate}
+	}
+	if sec == DashMine {
+		keys = slices.Insert(keys, 0, byMerged)
 	}
 	slices.SortStableFunc(rows, func(a, b DashRow) int {
 		for _, k := range keys {
@@ -396,6 +428,17 @@ func changeLane(cr *CrossRepo, id string) review.Lane {
 		}
 	}
 	return ""
+}
+
+// mergedRank is a row's place in section 2: the open ones, those closed, what is left.
+func mergedRank(r DashRow) int {
+	switch {
+	case r.Kind == DashLeft:
+		return 2
+	case r.Closed:
+		return 1
+	}
+	return 0
 }
 
 // approvalRank is a row's place in section 4: a request open, one with proposals waiting,

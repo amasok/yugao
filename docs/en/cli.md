@@ -35,6 +35,7 @@ It is sent when the user approves it with E in the TUI or in yugao web.
 - `review show --json`'s `commits[]` have `oid`, `subject` and `at` (when it was committed: the committer's time, in UTC; left out when it does not read or is ahead of now).
 - `review show --json`'s `pr` has GitHub's `title`, `body` (without yugao's markers), `markers`, `read_at`, `external` and `body_truncated`, and above it `pr_edit` (the current proposal).
 - `review show --json`'s `rounds[]` are the times you sent answers on your own PR: `n` (the number), `sent_at`, `comments` (how many comments of others came in since the sending before), `talk` (how many words were exchanged with the agent on GitHub's threads), `fixes` (the short oids of the fix commits pushed, 3 at most), `replies` (how many replies) and `pending` (whether they were added to the pending review). No text of a comment or of the talk is given. Left out while no answer was sent.
+- `review show --json`'s `merge` is how your own PR was merged: `state` (`merged`), `method` (`merge`, `squash` or `rebase`; left out for a merge made outside yugao), `merged_at`, `by_yugao` and `cleanup[]` (the steps of the cleanup the user chose: `step` is `gh_branch`, `base`, `fix`, `worktree` or `branch`, `state` is `pending`, `running`, `done`, `kept` or `failed`, and `reason` is the kind of reason something was left, such as `dirty`). No path, branch or file name is given. Left out when it is not merged.
 
 Adding a line at the end of the body from a dashboard:
 

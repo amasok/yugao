@@ -699,6 +699,10 @@ func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r out
 			p.revoke(res, revokeID(cur.ApprovalID, cur.Seq))
 		}
 		res.Merged = append(res.Merged, cur.ChangeID)
+		if m := sent.Merge; m != nil {
+			res.Made = append(res.Made, readmodel.MergeMade{ChangeID: cur.ChangeID, Number: m.Number, Base: termsafe.VisibleText(m.BaseBranch),
+				Method: readmodel.MethodWord(m.Method), Commit: r.MergeCommit})
+		}
 	}, nil
 }
 

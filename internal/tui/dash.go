@@ -331,6 +331,11 @@ func (c *CrossModel) dashKey(s string) tea.Cmd {
 		if len(rows) > 0 {
 			return c.dashCancel(rows[cur])
 		}
+	case "X":
+		// What a merge's cleanup left (dash_merged.go).
+		if len(rows) > 0 {
+			return c.dashClean(rows[cur])
+		}
 	case "@":
 		if len(rows) > 0 {
 			return c.dashAsk(rows[cur])
@@ -407,7 +412,7 @@ func (c *CrossModel) dashTo(sec readmodel.DashSection) {
 func (c *CrossModel) dashJump(rows []readmodel.DashRow, cur int, fwd, isNew bool) {
 	local := c.dash.sec == readmodel.DashLocal
 	has := func(r readmodel.DashRow) bool {
-		if r.Many {
+		if r.Many || r.Kind == readmodel.DashLeft {
 			return false
 		}
 		if isNew && local {
@@ -464,6 +469,8 @@ func (c *CrossModel) dashEnterOn(r readmodel.DashRow, want tabKind) tea.Cmd {
 		cmd := c.dashEnterOn(under, tabAgent)
 		c.dash.sel[c.dash.sec] = r.ID()
 		return cmd
+	case readmodel.DashLeft:
+		it.kind, it.row, want = itemChange, r.Change, tabOverview
 	case readmodel.DashChange, readmodel.DashApproval:
 		it.kind, it.row = itemChange, r.Change
 	case readmodel.DashMinePR:
@@ -525,7 +532,16 @@ func (c *CrossModel) dashPreviewOn() bool {
 
 // dashRoom is how many rows of the table fit.
 func (c *CrossModel) dashRoom() int {
-	return max(c.room(c.dashKeys())-dashChrome, 1)
+	room, _ := c.dashRooms()
+	return room
+}
+
+// dashRooms is how many rows of the table fit, and the lines of the merge's card over it
+// (dash_merged.go), which leave the table 3 rows.
+func (c *CrossModel) dashRooms() (int, []string) {
+	room := c.room(c.dashKeys()) - dashChrome
+	card := c.cardLines(max(c.width, 20), room-3)
+	return max(room-len(card), 1), card
 }
 
 // dashChrome is how many lines of the body are not the table's rows: the sections' line,
@@ -608,7 +624,7 @@ func (c *CrossModel) renderDash() string {
 	var tabs []string
 	for _, s := range readmodel.DashSections {
 		// The counts are those the sections' conditions pass (design-dashboard.md 2 章).
-		n := itoa(len(c.dashFiltered(all, s)))
+		n := itoa(dashCount(c.dashFiltered(all, s), d.filters[s]))
 		if s == readmodel.DashApprovals && d.filters[s].lane != "" {
 			// With lane:, shown / all of the approvals and groups (design-ui.md 1.3).
 			shown, of, _ := c.laneCounts(all)
@@ -624,13 +640,8 @@ func (c *CrossModel) renderDash() string {
 	if d.typing {
 		left = append(left, c.typedLine(lw))
 	} else {
-		of := 0
-		for _, r := range all[d.sec] {
-			if r.Closed == d.filters[d.sec].has("closed") {
-				of++
-			}
-		}
-		left = append(left, c.filterBar(dashShown(rows), of, lw))
+		f := d.filters[d.sec]
+		left = append(left, c.filterBar(dashCount(rows, f), dashCount(all[d.sec], f), lw))
 	}
 	cols := c.dashColumns(rows, lw)
 	local := d.sec == readmodel.DashLocal
@@ -638,9 +649,9 @@ func (c *CrossModel) renderDash() string {
 	if local {
 		lcols = c.localColumns(rows, lw)
 	}
-	room := c.dashRoom()
+	room, card := c.dashRooms()
 	now := c.opt.Now()
-	shown := dashShown(rows)
+	shown := dashCount(rows, d.filters[d.sec])
 	laneEmpty := ""
 	if d.sec == readmodel.DashApprovals && d.filters[d.sec].lane != "" {
 		switch shown, _, hidden := c.laneCounts(all); {
@@ -689,6 +700,10 @@ func (c *CrossModel) renderDash() string {
 		var items itemLines
 		for _, r := range rows {
 			switch {
+			case r.Kind == readmodel.DashLeft:
+				items.add(c.leftLines(r, now, lw, tall)...)
+			case c.mergedRow(r):
+				items.add(cols.mergedLine(c, r, now, lw, tall)...)
 			case tall:
 				items.add(cols.tallLines(c, r, now, lw)...)
 			case local:
@@ -727,7 +742,7 @@ func (c *CrossModel) renderDash() string {
 		}
 		body = append([]string{sections}, besides(body[1:], panel(tDashPreview.In(c.lang), prev, pw, h, false))...)
 	}
-	return c.frame(c.dashHeader(w), body, c.dashKeys())
+	return c.frame(c.dashHeader(w), slices.Insert(body, 1, card...), c.dashKeys())
 }
 
 // dashCols are the widths of the table's columns (0: not shown).
@@ -945,4 +960,4 @@ func (c *CrossModel) renderDashHelp() string {
 
 // dashHelpTexts are the dashboard's own part of its key list.
 var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs,
-	tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}
+	tDashHelpLeft, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}

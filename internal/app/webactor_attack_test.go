@@ -36,6 +36,9 @@ func TestWebEveryWriterMethodIsAccountedFor(t *testing.T) {
 		// The cleanup after a merge (#258 stage 5): it does only what an approval signed, and
 		// the page's approval is one (Prepare shares its name with the publishing's).
 		"Run": true,
+		// What it left, tried again: the same approval's, and a person's only
+		// (TestRetryCleanupRefuses).
+		"PrepareRetry": true, "RetryCleanup": true,
 	}
 	src, err := os.ReadFile("webactor_test.go")
 	if err != nil {

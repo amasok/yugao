@@ -398,6 +398,9 @@ type ChangeDetail struct {
 	// Rounds are the rounds of one's own pull request that were sent, the first first
 	// (openspec/changes/pr-followup design-respond.md 6.3).
 	Rounds []Round `json:"rounds,omitempty"`
+	// Merge is how one's own pull request was merged, and how the cleanup after it went
+	// (nil while it is not merged; openspec/changes/pr-followup design-merge.md 6 章).
+	Merge *MergedPR `json:"merge,omitempty"`
 }
 
 // DiffLine is one line of a hunk. Old and New are 0 (left out) on the side the line is not on.
