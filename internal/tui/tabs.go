@@ -94,6 +94,15 @@ const tabsHead = 2
 // tabRoom is how many of a screen's room lines the tab's view has under the heading.
 func tabRoom(room int) int { return max(room-tabsHead, 1) }
 
+// roomInTab is room for a view that may be a tab's: inside the panel under the tabs'
+// heading when the review screen is on show (tabsView.lines, #270).
+func (m *Model) roomInTab(keys string) int {
+	if _, ok := m.top().(*tabsView); ok {
+		return panelRoom(max(m.width, 20), tabRoom(m.frameRoom(keys)))
+	}
+	return m.room(keys)
+}
+
 func (t *tabsView) lines(m *Model, w, room int) []string {
 	room = tabRoom(room)
 	switch t.cur {
