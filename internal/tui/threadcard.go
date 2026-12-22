@@ -209,10 +209,19 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 		tone = toneYou
 	}
 	body := p.Body
+	// What the drawing leaves out is told, as on a reply (m shows it raw). Such a frame is not
+	// kept: a comment of the same text has the same key, and no warning.
+	hid := review.HiddenParts(body.String())
 	return flowItem{id: "plan", keep: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
 		notes: m.planNotes(th),
-		block: commentBlock{head: head, tone: tone, src: body, keep: true,
-			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
+		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0,
+			body: func(indent string, width int) []string {
+				lines := mdLines(m, body, indent, width, m.raw)
+				if len(hid) > 0 {
+					lines = append([]string{stWarn.Render(cut(indent+hiddenPartsWarn(l, hid), width))}, lines...)
+				}
+				return lines
+			}}}
 }
 
 // planNotes are the lines under th's accepted plan (design-thread.md 4.3): the fix commits
@@ -412,6 +421,8 @@ type cardLine struct {
 	text  string
 	block string
 	nth   int
+	// cut: of a proposal waiting whose body is not drawn whole.
+	cut bool
 }
 
 // cardLines are th's flow drawn as frames, one element after another.
@@ -464,10 +475,14 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 			limit = cardBodyLines
 			if it.proposal {
 				limit = cardProposalLines
+				if m.propOpened(th, it.id) {
+					limit = 0
+				}
 			}
 		}
-		for j, l := range m.cardBlockLines(it, opt.width, limit, it.id == opt.sel) {
-			out = append(out, cardLine{text: l, block: it.id, nth: j})
+		lines, short := m.cardBlock(it, opt.width, limit, it.id == opt.sel)
+		for j, l := range lines {
+			out = append(out, cardLine{text: l, block: it.id, nth: j, cut: short && it.proposal})
 		}
 		for _, n := range it.notes {
 			s := " " + n.text
@@ -523,13 +538,19 @@ func (m *Model) replyingLine(th readmodel.Thread, w int) string {
 // heavy), its body cut to limit lines (0: whole) with a line telling how many more. Below
 // boxMin: no frame, as blockLines. A record is one grey line.
 func (m *Model) cardBlockLines(it flowItem, w, limit int, selected bool) []string {
+	lines, _ := m.cardBlock(it, w, limit, selected)
+	return lines
+}
+
+// cardBlock is cardBlockLines, and whether the body was cut.
+func (m *Model) cardBlock(it flowItem, w, limit int, selected bool) (lines []string, short bool) {
 	b := it.block
 	if it.line {
 		mark := " "
 		if selected {
 			mark = gl().Here
 		}
-		return []string{stDim.Render(cut(mark+b.head, max(w-1, 1)))}
+		return []string{stDim.Render(cut(mark+b.head, max(w-1, 1)))}, false
 	}
 	if it.picked {
 		b.head = pickedHead(m.lang, b.head, w-6) // (the cells of a frame's heading: frameRows)
@@ -538,20 +559,22 @@ func (m *Model) cardBlockLines(it flowItem, w, limit int, selected bool) []strin
 		body := b.body("   ", w-1)
 		if limit > 0 && len(body) > limit {
 			rest := len(body) - limit
+			short = true
 			body = append(body[:limit:limit], stDim.Render(cut("   "+tCardCut.N(m.lang, rest, rest), w-1)))
 		}
-		return append([]string{" " + cut(b.head, w-2)}, body...)
+		return append([]string{" " + cut(b.head, w-2)}, body...), short
 	}
 	rows := m.framedBody(b, w)
 	if limit > 0 && len(rows) > limit {
 		rest := len(rows) - limit
+		short = true
 		rows = append(rows[:limit:limit], panelRow(stDim.Render(tCardCut.N(m.lang, rest, rest)), w, true))
 	}
 	e, tone := gl().Round, b.tone
 	if it.proposal || selected {
 		e, tone = gl().Heavy, tone.Bold(true)
 	}
-	return frameRows(e, tone, stHeader.Inherit(b.tone), b.head, rows, w, len(rows)+2, true)
+	return frameRows(e, tone, stHeader.Inherit(b.tone), b.head, rows, w, len(rows)+2, true), short
 }
 
 // cardWhere is the line a thread is on, in words: "7 行目", "41〜42 行目", "5246227 の 7 行目"

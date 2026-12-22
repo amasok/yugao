@@ -134,6 +134,9 @@ type Model struct {
 	// propPick is, by thread, the kind of proposal tab picked for a, e and x ("plan" or
 	// "reply"; none: the first waiting, threadtalk.go's pickOf).
 	propPick map[string]string
+	// propOpen are the proposals opened whole (propKey), drawn uncut: a on one that is cut
+	// only opens it (threadtalk.go's openProp).
+	propOpen map[string]bool
 	// versions are the versions kept of a thread's proposals (Query.ProposalVersions), read
 	// when its screen opens, and verOpen the ones opened with enter (threadcard.go).
 	versions map[string][]readmodel.ProposalVersion
@@ -696,7 +699,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// writes one thing at a time, so a failed write clears the marks.
 			clear(m.tookBack)
 			m.setErr(msg.err)
-			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan} {
+			for _, gone := range []error{review.ErrProposalMoved, review.ErrProposalChanged, review.ErrNotProposal, review.ErrPlanDecided, review.ErrNoPlan, review.ErrNoReply} {
 				if errors.Is(msg.err, gone) {
 					return m, m.reload() // (the proposal as it is now, to choose on again)
 				}

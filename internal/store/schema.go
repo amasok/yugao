@@ -900,6 +900,23 @@ CREATE TABLE merge_cleanups (
 	// 30: the head a draft's text was written at (#278, openspec/changes/archive/2026-12-23-review-parity
 	// design.md 3.5). NULL: not known (written before).
 	`ALTER TABLE gh_replies ADD COLUMN head_oid TEXT;`,
+
+	// 31: when an agent last wrote a proposal on a thread, its reply draft or its plan (#274).
+	// Editing, sending and throwing a proposal away leave no other trace of it: updated_at
+	// moves with each. The rows before get the last time known, which of a proposal taken is
+	// when it was taken (as they were read until now).
+	`ALTER TABLE threads ADD COLUMN proposed_at TEXT;
+UPDATE threads SET proposed_at = (SELECT max(t) FROM (
+  SELECT v.created_at AS t FROM proposal_versions v WHERE v.thread_id = threads.id AND substr(v.written_by, 1, 6) = 'agent:'
+  UNION ALL
+  SELECT m.created_at FROM agent_messages m WHERE m.thread_id = threads.id AND m.change_id = threads.change_id
+    AND m.kind = 'edited' AND substr(m.author, 1, 6) = 'agent:'
+  UNION ALL
+  SELECT ifnull(r.accepted_at, r.updated_at) FROM gh_replies r WHERE r.thread_id = threads.id AND r.change_id = threads.change_id
+    AND (r.accepted_at IS NOT NULL OR (r.state = 'draft' AND substr(r.written_by, 1, 6) = 'agent:'))
+  UNION ALL
+  SELECT CASE WHEN substr(p.written_by, 1, 6) = 'agent:' THEN p.updated_at ELSE p.accepted_at END FROM thread_plans p
+    WHERE p.thread_id = threads.id AND p.change_id = threads.change_id));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

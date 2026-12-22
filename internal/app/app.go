@@ -422,6 +422,8 @@ type Query struct {
 	waitPoll time.Duration
 	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
 	diffs *diffMemo
+	// touchedWait is the longest DiffRange waits for the files' commits (0: touchedWaitMax).
+	touchedWait time.Duration
 	// pushes keeps the commits of the pushes the rounds read (nil: none are kept).
 	pushes *pushMemo
 	// watch keeps who waits (WithWatch; nil: nothing is written), watchLane the MCP

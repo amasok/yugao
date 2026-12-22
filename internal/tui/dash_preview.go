@@ -151,6 +151,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	// the room left less the 2 lines of enter's, in the preview's panel (#209: its frame
 	// takes 2 lines more).
 	if body := c.peekBody(r, tab, w, max(c.dashRoom()-3, 3)); body != nil {
+		for k := range c.peek.whole {
+			c.peek.whole[k] += len(out)
+		}
 		out = append(out, body...)
 		return append(out, "", stDim.Render(" "+cut(tDashPrevOpenTab.In(l), w-1)))
 	}

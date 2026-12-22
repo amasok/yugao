@@ -65,6 +65,7 @@ func TestAgentTabProposalCursorAttack(t *testing.T) {
 	}
 	// A picked thread that is gone falls back to the first, not to a stale one.
 	tabs.agent.sel = "th_gone"
+	screenOf(m)
 	typ(m, "a")
 	if got := w.got(); got != "accept user:tui th_wait" {
 		t.Errorf("a with a gone pick: %q", got)

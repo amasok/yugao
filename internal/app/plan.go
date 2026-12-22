@@ -87,11 +87,12 @@ func (r *Review) writePlanTx(tx Tx, by actor.Actor, threadRef, plan, request str
 	return nil
 }
 
-// AcceptPlan accepts the plan of the thread threadRef names as it is, of version seen as the
-// user read it (the user's a): accepted now by by, its writer kept, and recorded in the
-// conversation (accepted), with the event plan_accepted of that record. lane is the lane of
-// the TUI it is accepted from ("" none), put on the change when it has none (#263).
-func (r *Review) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int) (review.ThreadPlan, error) {
+// AcceptPlan accepts the plan of the thread threadRef names as it is, only as the user read
+// it, of body seen and version seenVersion (the user's a; refused as AcceptSeen, #273):
+// accepted now by by, its writer kept, and recorded in the conversation (accepted), with the
+// event plan_accepted of that record. lane is the lane of the TUI it is accepted from (""
+// none), put on the change when it has none (#263).
+func (r *Review) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef, seen string, seenVersion int) (review.ThreadPlan, error) {
 	if err := actor.Check(by, actor.OpAcceptPlan); err != nil {
 		return review.ThreadPlan{}, err
 	}
@@ -99,7 +100,7 @@ func (r *Review) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lan
 		return review.ThreadPlan{}, err
 	}
 	return r.decidePlan(ctx, by, threadRef, func(tx Tx, th review.Thread, p *review.ThreadPlan, now time.Time) error {
-		if err := p.AcceptPlan(by, seen, now); err != nil {
+		if err := p.AcceptPlan(by, seen, seenVersion, now); err != nil {
 			return err
 		}
 		msgID, err := r.keepPlan(tx, *p, th, review.MessageAccepted, now)

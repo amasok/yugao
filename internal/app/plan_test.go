@@ -134,7 +134,7 @@ func TestPlanVersions(t *testing.T) {
 		t.Errorf("version 1 kept %d times", n)
 	}
 	// The version read was 1: refused, nothing moves.
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); !errors.Is(err, review.ErrProposalMoved) {
+	if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 1); !errors.Is(err, review.ErrProposalMoved) {
 		t.Errorf("accept of a version before: %v", err)
 	}
 	if _, err := f.review.EditPlan(ctx, pubUser, "", id, 1, "直した"); !errors.Is(err, review.ErrProposalMoved) {
@@ -201,7 +201,10 @@ func TestAcceptedPlanNotRewritten(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	for name, accept := range map[string]func(f *sendFix, id string) error{
-		"accept": func(f *sendFix, id string) error { _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); return err },
+		"accept": func(f *sendFix, id string) error {
+			_, err := acceptPlanV(f.review, ctx, pubUser, "", id, 1)
+			return err
+		},
 		"edit": func(f *sendFix, id string) error {
 			_, err := f.review.EditPlan(ctx, pubUser, "", id, 1, "人の案")
 			return err
@@ -214,7 +217,7 @@ func TestAcceptedPlanNotRewritten(t *testing.T) {
 				t.Fatal(err)
 			}
 			for _, by := range []actor.Actor{pubMCP, pubAgent, actor.AgentMCP("other"), actor.UserWeb} {
-				if _, err := f.review.AcceptPlan(ctx, by, "", id, 1); err == nil {
+				if _, err := acceptPlanV(f.review, ctx, by, "", id, 1); err == nil {
 					t.Errorf("%s accepted", by)
 				}
 				if _, err := f.review.EditPlan(ctx, by, "", id, 1, "x"); err == nil {
@@ -298,7 +301,7 @@ func TestPlanAcceptWakesWait(t *testing.T) {
 			if edit {
 				_, err = f.review.EditPlan(ctx, pubUser, "", id, 1, "直した案")
 			} else {
-				_, err = f.review.AcceptPlan(ctx, pubUser, "", id, 1)
+				_, err = acceptPlanV(f.review, ctx, pubUser, "", id, 1)
 			}
 			if err != nil {
 				t.Fatal(err)

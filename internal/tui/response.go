@@ -1170,6 +1170,8 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tRespMovedDrop.In(l)) // D is for the user's own draft only
 			return nil
 		}
+		// The draft on show as it is asked: another in its place by the yes is refused (#274).
+		seen, seenVersion := th.Draft().Body.String(), th.Draft().Version
 		m.ask(tRespDelReplyAsk.In(l), func() tea.Cmd {
 			// Read again while it was asked: an agent's proposal in the draft's place is not
 			// what the user said yes to.
@@ -1180,7 +1182,7 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 				}
 			}
 			return m.write(tRespDelReplyDone.In(l), func(ctx context.Context) error {
-				return m.opt.Review.DeleteReply(ctx, me, id)
+				return m.opt.Review.DeleteReply(ctx, me, id, seen, seenVersion)
 			}, nil)
 		})
 		return nil

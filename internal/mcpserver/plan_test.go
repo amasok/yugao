@@ -40,7 +40,7 @@ func TestDraftReplyPlan(t *testing.T) {
 	if len(ds.Drafts) != 1 || ds.Drafts[0].Kind != "plan" || ds.Drafts[0].Version != 2 || ds.Drafts[0].Proposal != "waiting" {
 		t.Fatalf("list_drafts = %+v", ds.Drafts)
 	}
-	if _, err := f.user.Review.AcceptPlan(context.Background(), actor.UserTUI, "", thread, 2); err != nil {
+	if _, err := f.user.Review.AcceptPlan(context.Background(), actor.UserTUI, "", thread, "三を 3 に戻し、テストを足す", 2); err != nil {
 		t.Fatal(err)
 	}
 	res = call(t, f.cs, "draft_reply", map[string]any{"thread": thread, "plan": "書き換え"}, nil)

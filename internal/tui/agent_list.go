@@ -510,9 +510,13 @@ func lastRunes(s string, n int) []rune {
 
 // flowLines are the right of the row picked, w cells wide: its heading, the lines it points
 // at (an outdated thread's where it was made) and its flow of frames, the proposal last; the
-// whole talk's words. room and *back scroll it from its end.
-func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
+// whole talk's words. room and t.back scroll it from its end; what is shown is kept in
+// t.flow.
+func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string) {
 	l := m.lang
+	back := &t.back
+	t.flow = flowDrawn{}
+	defer func() { t.flow.lines = len(out) }()
 	sep := tSep.In(l)
 	switch {
 	case e.stage == stageWhole:
@@ -526,7 +530,8 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	case e.th == nil && e.prop != nil:
 		// A proposal of no thread read (the review's body): its text whole.
 		head := []string{stHeader.Render(cut(" "+proposalWhere(m, *e.prop), w))}
-		return append(head, scrollEnd(wrap(e.prop.Body, "  ", w), max(room-1, 1), back)...)
+		body := wrap(e.prop.Body, "  ", w)
+		return append(head, t.scrollFlow(body, max(room-1, 1), len(head), []flowProp{{key: propKey(*e.prop), to: len(body)}})...)
 	case e.th == nil:
 		return nil
 	}
@@ -542,13 +547,57 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	} else {
 		body = m.codeLines(th, w)
 	}
+	var props []flowProp
+	for _, p := range threadProposals(th) {
+		if p.Proposal == "waiting" {
+			props = append(props, flowProp{key: propKey(p), block: propBlock(p), from: -1})
+		}
+	}
 	for _, c := range cardLines(m, th, threadFlow(m, th), cardOpt{width: max(w-1, 1), cut: true}) {
+		for i := range props {
+			if p := &props[i]; p.block == c.block {
+				if p.from < 0 {
+					p.from = len(body)
+				}
+				p.to, p.cut = len(body)+1, c.cut
+			}
+		}
 		body = append(body, " "+c.text)
 	}
 	if s := m.replyingLine(th, max(w-1, 1)); s != "" {
 		body = append(body, " "+s)
 	}
-	return append(head, scrollEnd(body, max(room-1, 1), back)...)
+	return append(head, t.scrollFlow(body, max(room-1, 1), len(head), props)...)
+}
+
+// flowProp is a proposal waiting among the lines of a flow: from its first to before to
+// (from -1: not drawn), cut when its body is not drawn whole.
+type flowProp struct {
+	key, block string
+	from, to   int
+	cut        bool
+}
+
+// scrollFlow is the room of body t.back scrolls to (scrollEnd), at the first line of the
+// proposal just opened (t.toProp) when there is one. The proposals props all of whose lines
+// are shown are kept in t.flow, under a heading of head lines.
+func (t *agentTab) scrollFlow(body []string, room, head int, props []flowProp) []string {
+	for _, p := range props {
+		if t.toProp != "" && p.key == t.toProp && p.from >= 0 {
+			t.back, t.toProp = max(len(body)-p.from-room, 0), ""
+		}
+	}
+	out := scrollEnd(body, room, &t.back)
+	top := len(body) - t.back - len(out)
+	for _, p := range props {
+		if !p.cut && p.from >= top && p.to <= top+len(out) {
+			if t.flow.whole == nil {
+				t.flow.whole = map[string]int{}
+			}
+			t.flow.whole[p.key] = head + p.to - top
+		}
+	}
+	return out
 }
 
 // scrollEnd is the last room of lines, back lines up from their end (back is brought down

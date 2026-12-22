@@ -3,6 +3,7 @@ package store
 import (
 	"context"
 	"encoding/json"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -191,20 +192,9 @@ WHERE p.change_id IN `+inIDs, string(list))
 	}
 	rows.Close()
 
-	// The agents' proposals that may be no more (ProposedAt): the versions kept, those the
-	// user edited, and the replies taken, sent since or not.
-	const ofAgent = `, 1, 6) = 'agent:'`
-	rows, err = q.QueryContext(ctx, `SELECT `+txt("v.thread_id", "64")+`, `+txt("v.created_at", "64")+`
-FROM proposal_versions v JOIN threads th ON th.id = v.thread_id
-WHERE th.change_id IN `+inIDs+` AND substr(CAST(v.written_by AS TEXT)`+ofAgent+`
-UNION ALL
-SELECT `+txt("m.thread_id", "64")+`, `+txt("m.created_at", "64")+`
-FROM agent_messages m JOIN threads th ON th.id = m.thread_id AND th.change_id = m.change_id
-WHERE m.change_id IN `+inIDs+` AND m.kind = 'edited' AND substr(CAST(m.author AS TEXT)`+ofAgent+`
-UNION ALL
-SELECT `+txt("r.thread_id", "64")+`, `+txt("r.accepted_at", "64")+`
-FROM gh_replies r JOIN threads th ON th.id = r.thread_id AND th.change_id = r.change_id
-WHERE r.change_id IN `+inIDs+` AND r.accepted_at IS NOT NULL`, string(list))
+	// When an agent last wrote a proposal on each (proposedAt), whatever became of it since.
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("id", "64")+`, `+txt("proposed_at", "64")+`
+FROM threads WHERE change_id IN `+inIDs+` AND proposed_at IS NOT NULL`, string(list))
 	if err != nil {
 		return nil, err
 	}
@@ -224,4 +214,29 @@ WHERE r.change_id IN `+inIDs+` AND r.accepted_at IS NOT NULL`, string(list))
 		}
 	}
 	return out, rows.Err()
+}
+
+// proposedAt writes that an agent wrote a proposal on thread id at at: the time stays when
+// the proposal is accepted, edited, sent or thrown away (ThreadTalk.ProposedAt, #274). It is
+// only moved forward.
+func (t *Tx) proposedAt(id review.ThreadID, at time.Time) error {
+	_, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET proposed_at = ?1 WHERE id = ?2 AND (proposed_at IS NULL OR proposed_at < ?1)`,
+		fmtTime(at), id)
+	return err
+}
+
+// planProposed is proposedAt of plan p written by an agent and waiting for the user.
+func (t *Tx) planProposed(p review.ThreadPlan) error {
+	if !p.Waiting() || !p.WrittenBy.IsAgent() {
+		return nil
+	}
+	return t.proposedAt(p.ThreadID, p.UpdatedAt)
+}
+
+// replyProposed is proposedAt of reply draft r written by an agent and waiting for the user.
+func (t *Tx) replyProposed(r review.GHReply) error {
+	if !r.IsProposal() || !r.WrittenBy.IsAgent() {
+		return nil
+	}
+	return t.proposedAt(r.ThreadID, r.UpdatedAt)
 }

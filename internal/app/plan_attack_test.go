@@ -92,7 +92,7 @@ func TestPlanAttackBodyAndPlanAtomic(t *testing.T) {
 	if _, err := f.review.DraftReplyFor(ctx, pubMCP, line.ID, "", "案", ""); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", line.ID, 1); err != nil {
+	if _, err := acceptPlanV(f.review, ctx, pubUser, "", line.ID, 1); err != nil {
 		t.Fatal(err)
 	}
 	// The plan is accepted: a body with another plan is refused as a whole.
@@ -163,7 +163,7 @@ func TestPlanAttackAcceptedPlanRoutes(t *testing.T) {
 		t.Errorf("after the user's rewrite: %+v", p)
 	}
 	// The user cannot accept, edit or discard what is accepted already.
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); !errors.Is(err, review.ErrNotProposal) {
+	if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 1); !errors.Is(err, review.ErrNotProposal) {
 		t.Errorf("accept of an accepted plan: %v", err)
 	}
 	if _, err := f.review.EditPlan(ctx, pubUser, "", id, 1, "x"); !errors.Is(err, review.ErrNotProposal) {
@@ -314,7 +314,7 @@ func TestPlanAttackSeenVersions(t *testing.T) {
 	}
 	before := f.countRows(t, `SELECT count(*) FROM agent_messages`)
 	for _, seen := range []int{0, -1, 2, 1 << 30} {
-		if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, seen); !errors.Is(err, review.ErrProposalMoved) {
+		if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, seen); !errors.Is(err, review.ErrProposalMoved) {
 			t.Errorf("accept seen=%d: %v", seen, err)
 		}
 		if _, err := f.review.EditPlan(ctx, pubUser, "", id, seen, "x"); !errors.Is(err, review.ErrProposalMoved) {
@@ -332,13 +332,13 @@ func TestPlanAttackSeenVersions(t *testing.T) {
 	}
 	// A thread without a plan.
 	f2, id2 := localTalk(t)
-	if _, err := f2.review.AcceptPlan(ctx, pubUser, "", id2, 1); !errors.Is(err, review.ErrNoPlan) {
+	if _, err := acceptPlanV(f2.review, ctx, pubUser, "", id2, 1); !errors.Is(err, review.ErrNoPlan) {
 		t.Errorf("accept without a plan: %v", err)
 	}
 	if err := f2.review.DiscardPlan(ctx, pubUser, id2, 1); !errors.Is(err, review.ErrNoPlan) {
 		t.Errorf("discard without a plan: %v", err)
 	}
-	if _, err := f2.review.AcceptPlan(ctx, pubUser, "", "thr_nope", 1); err == nil {
+	if _, err := acceptPlanV(f2.review, ctx, pubUser, "", "thr_nope", 1); err == nil {
 		t.Error("accept on a thread that is not there")
 	}
 }
@@ -412,7 +412,7 @@ func TestPlanAttackConcurrentAcceptAndRewrite(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start
-			_, aerr = f.review.AcceptPlan(ctx, pubUser, "", id, 1)
+			_, aerr = acceptPlanV(f.review, ctx, pubUser, "", id, 1)
 		}()
 		close(start)
 		wg.Wait()
@@ -477,7 +477,7 @@ func TestPlanAttackUnreachableThread(t *testing.T) {
 	if err := f2.putPlan(t, pubMCP, id2, "案"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f2.review.AcceptPlan(ctx, actor.AgentMCP("x"), "", id2, 1); err == nil {
+	if _, err := acceptPlanV(f2.review, ctx, actor.AgentMCP("x"), "", id2, 1); err == nil {
 		t.Error("an agent accepted")
 	}
 	// A thread ref of another change's thread through the other change's plan: unknown refs.
@@ -577,7 +577,7 @@ func TestPlanAttackUntrustedRows(t *testing.T) {
 		if p := f.plan(t, id); p == nil || p.Version != 1 {
 			t.Fatalf("plan = %+v", p)
 		}
-		if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); err != nil {
+		if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 1); err != nil {
 			t.Errorf("accept of a plan of a version that does not read: %v", err)
 		}
 	})
@@ -612,7 +612,7 @@ func TestPlanAttackUntrustedRows(t *testing.T) {
 		}
 		// Whatever the rows say, accepting must not put a record into a change the thread
 		// is not of.
-		_, _ = f.review.AcceptPlan(ctx, pubUser, "", id, 1)
+		_, _ = acceptPlanV(f.review, ctx, pubUser, "", id, 1)
 		if n := f.countRows(t, `SELECT count(*) FROM agent_messages WHERE change_id <> ?`, f.change); n != 0 {
 			t.Errorf("%d records written into another change", n)
 		}
@@ -649,7 +649,7 @@ func TestPlanAttackUntrustedRows(t *testing.T) {
 		if err := f.putPlan(t, pubMCP, id, "案"); err != nil {
 			t.Fatal(err)
 		}
-		if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); err != nil {
+		if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 1); err != nil {
 			t.Fatal(err)
 		}
 		db := f.sqlDB(t)
@@ -743,7 +743,7 @@ func TestPlanAttackTalkState(t *testing.T) {
 	if got := f.talkState(t, id); got != string(review.TalkPlanWaiting) {
 		t.Errorf("the plan again: %s", got)
 	}
-	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 2); err != nil {
+	if _, err := acceptPlanV(f.review, ctx, pubUser, "", id, 2); err != nil {
 		t.Fatal(err)
 	}
 	if got := f.talkState(t, id); got != string(review.TalkAwaitingAgent) {

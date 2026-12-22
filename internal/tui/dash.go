@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"maps"
 	"slices"
 	"strings"
 	"time"
@@ -589,9 +590,21 @@ func (c *CrossModel) dashHeader(w int) string {
 	return spread(title, strings.Join(parts, tSep.In(c.lang)), w-1)
 }
 
+// dashPreviewW is the width of the preview's panel (0: hidden). With it, the table keeps the
+// width it had before the panels (w - pw - 1, the preview of pw on its right after a rule):
+// the preview's panel gives up the cells of the frames.
+func (c *CrossModel) dashPreviewW() int {
+	w := max(c.width, 20)
+	if !c.dashPreviewOn() || w < 60 {
+		return 0
+	}
+	return min(max(w*2/5, 30), 56) - 2
+}
+
 // renderDash draws the dashboard.
 func (c *CrossModel) renderDash() string {
 	d := c.dash
+	c.peek.whole = nil
 	if d.pick != nil {
 		return c.renderDashPick()
 	}
@@ -611,13 +624,7 @@ func (c *CrossModel) renderDash() string {
 	}
 	// The sections' line, then the table and the preview each in a panel (#209): the
 	// table's frame in the accent (the keys are on it), its title the count and the order.
-	// With the preview, the table keeps the width it had before the panels (w - pw - 1, the
-	// preview of pw on its right after a rule): the preview's panel gives up the cells of
-	// the frames.
-	pw := 0
-	if c.dashPreviewOn() && w >= 60 {
-		pw = min(max(w*2/5, 30), 56) - 2
-	}
+	pw := c.dashPreviewW()
 	panelW := w - pw
 	lw := panelInner(panelW)
 	var left []string
@@ -739,6 +746,8 @@ func (c *CrossModel) renderDash() string {
 		var prev []string
 		if len(rows) > 0 {
 			prev = c.dashPreview(rows[cur], panelInner(pw), now)
+			// What the panel (its frame 2 lines) has no room for is not shown.
+			maps.DeleteFunc(c.peek.whole, func(_ string, end int) bool { return end > h-2 })
 		}
 		body = append([]string{sections}, besides(body[1:], panel(tDashPreview.In(c.lang), prev, pw, h, false))...)
 	}
