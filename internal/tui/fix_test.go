@@ -3,12 +3,17 @@ package tui
 import (
 	"context"
 	"errors"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
 
+	tea "charm.land/bubbletea/v2"
+
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // A line comment written on an older diff is refused when the head moved before it was
@@ -84,16 +89,99 @@ func TestOlderReadIsDropped(t *testing.T) {
 	m := New(context.Background(), Options{Poll: -1})
 	newer := item("chg_1", "feat/x", "user", "open", time.Now())
 	older := item("chg_1", "feat/x", "agent", "open", time.Now())
-	m.Update(boardMsg{seq: 2, items: []readmodel.BoardItem{newer}})
-	m.Update(boardMsg{seq: 1, items: []readmodel.BoardItem{older}})
+	m.Update(boardMsg{readSpan: readSpan{3, 4}, items: []readmodel.BoardItem{newer}})
+	m.Update(boardMsg{readSpan: readSpan{1, 2}, items: []readmodel.BoardItem{older}})
 	if m.board[0].Turn != "user" || m.banner != "" {
 		t.Fatalf("the older read won: turn %s, banner %q", m.board[0].Turn, m.banner)
 	}
 	m.changeID = "chg_1"
-	m.Update(overviewMsg{seq: 4, id: "chg_1", ov: readmodel.Overview{Body: "新しい"}})
-	m.Update(overviewMsg{seq: 3, id: "chg_1", ov: readmodel.Overview{Body: "古い"}})
+	m.Update(overviewMsg{readSpan: readSpan{7, 8}, id: "chg_1", ov: readmodel.Overview{Body: "新しい"}})
+	m.Update(overviewMsg{readSpan: readSpan{5, 6}, id: "chg_1", ov: readmodel.Overview{Body: "古い"}})
 	if m.ov.Body != "新しい" {
 		t.Fatalf("the older overview won: %q", m.ov.Body)
+	}
+}
+
+// movingReads gives the store as it is at each read: read n has the text "n".
+// The first read runs during, when there is one, before it reads.
+type movingReads struct {
+	Reads
+	n      int
+	during func()
+}
+
+func (q *movingReads) next() string {
+	if f := q.during; f != nil {
+		q.during = nil
+		f()
+	}
+	q.n++
+	return strconv.Itoa(q.n)
+}
+
+func (q *movingReads) Board(context.Context, actor.Actor) ([]readmodel.BoardItem, error) {
+	return []readmodel.BoardItem{item("chg_1", q.next(), "user", "open", time.Now())}, nil
+}
+
+func (q *movingReads) Overview(context.Context, actor.Actor, string) (readmodel.Overview, error) {
+	return readmodel.Overview{Body: termsafe.TextOf(q.next())}, nil
+}
+
+// Of two reads on their way, the one asked for first may read the store last (its command
+// started late on a busy machine): what it read is the newer, and the other one coming back
+// after it does not put the screen back. s right after a sync said there was nothing to
+// hand (TestSendPendingFromSettings on macOS).
+func TestReadStartedLateIsNewer(t *testing.T) {
+	t.Parallel()
+	m := New(context.Background(), Options{Poll: -1, SyncPoll: -1, Query: &movingReads{}})
+	first, second := m.loadBoard(), m.loadBoard()
+	old := second()
+	m.Update(first())
+	m.Update(old)
+	if got := string(m.board[0].Head); got != "2" {
+		t.Errorf("the list shows read %s, want 2", got)
+	}
+
+	m.opt.Query, m.changeID = &movingReads{}, "chg_1"
+	first, second = m.loadOverview(), m.loadOverview()
+	old = second()
+	m.Update(first())
+	m.Update(old)
+	if m.ov.Body != "2" {
+		t.Errorf("the overview shows read %s, want 2", m.ov.Body)
+	}
+}
+
+// A read that begins after another and reads the store before it (the other waited for a
+// connection), coming back last, does not put the screen back either: the store is read
+// again, and that read is shown.
+func TestReadsAtOnceAreReadAgain(t *testing.T) {
+	t.Parallel()
+	q := &movingReads{}
+	m := New(context.Background(), Options{Poll: -1, SyncPoll: -1, Query: q})
+	var old tea.Msg
+	q.during = func() { old = m.loadBoard()() }
+	m.Update(m.loadBoard()())
+	_, again := m.update(old)
+	if got := string(m.board[0].Head); got != "2" || again == nil {
+		t.Fatalf("the list shows read %s, want 2 (read again: %v)", got, again != nil)
+	}
+	m.Update(again())
+	if got := string(m.board[0].Head); got != "3" {
+		t.Errorf("the list shows read %s, want the one read again", got)
+	}
+
+	q = &movingReads{}
+	m.opt.Query, m.changeID = q, "chg_1"
+	q.during = func() { old = m.loadOverview()() }
+	m.Update(m.loadOverview()())
+	_, again = m.update(old)
+	if m.ov.Body != "2" || again == nil {
+		t.Fatalf("the overview shows read %s, want 2 (read again: %v)", m.ov.Body, again != nil)
+	}
+	m.Update(again())
+	if m.ov.Body != "3" {
+		t.Errorf("the overview shows read %s, want the one read again", m.ov.Body)
 	}
 }
 
