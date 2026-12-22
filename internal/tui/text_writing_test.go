@@ -57,6 +57,7 @@ func TestEnglishWritingScreens(t *testing.T) {
 			"publish":                  &pubView{pv: enPubPV("chg_x")},
 			"publish again":            &pubView{pv: func() readmodel.PublishPreview { p := enPubPV("chg_x"); p.Reapprove = true; return p }()},
 			"merge":                    &mergeView{pv: mergePreview("chg_x")},
+			"merge, the cleanup":       &mergeView{pv: readmodel.MergePreview{Repo: "acme/tasknote", Number: 31, Cleanup: cleanPlan(nil)}},
 			"fast-forward":             &ffView{pv: ffPreview("chg_x")},
 			"send the replies":         respSend(func() readmodel.RespondPreview { p := respPV("chg_x"); p.Replies[0].Body = "**fixed**"; return p }()),
 			"send the review":          reviewSend(reviewPV()),

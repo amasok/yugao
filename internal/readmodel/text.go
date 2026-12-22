@@ -108,6 +108,7 @@ var (
 	tEventSaid      = i18n.New("ユーザーが会話に書きました", "the user wrote in the conversation")
 	// tEventPlanAccepted is a thread's plan accepted, as it is or edited.
 	tEventPlanAccepted = i18n.New("対応案が受け入れられました", "the plan was accepted")
+	tEventMerged       = i18n.New("PR が merge され、変更を閉じました", "the PR was merged and the change closed")
 
 	tEventPublish = i18n.New("PR を出す", "publish PR")
 	tEventRespond = i18n.New("返信を送る", "send replies")

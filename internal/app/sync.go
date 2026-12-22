@@ -11,6 +11,7 @@ import (
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -657,8 +658,14 @@ func readSyncState(tx ReadTx, c review.Change, m review.RepoMeta, read review.PR
 		}
 	}
 	if read.Snapshot.State == review.PRMerged && !c.IsTheirs() {
-		if st.unfinished, err = unfinishedOps(tx, c.ID); err != nil {
+		ops, err := tx.OpsOfChange(c.ID)
+		if err != nil {
 			return st, err
+		}
+		for _, o := range ops {
+			st.unfinished = st.unfinished || !o.State.Finished()
+			// (one thrown away before it was ever tried did not merge it)
+			st.mergeOp = st.mergeOp || o.Kind == outbox.KindMerge && (o.State != outbox.Discarded || o.Attempts > 0)
 		}
 	}
 	return st, nil
@@ -700,6 +707,8 @@ func (s *Sync) writeOps(tx Tx, ops []syncOp) error {
 			err = tx.UpdateChange(op.change)
 		case syncPutTouched:
 			err = tx.PutTouched(op.thread.ID, op.touched, op.checked)
+		case syncMerged:
+			err = mergedEvent(tx, op.changeID, op.byYugao, op.at)
 		default:
 			err = fmt.Errorf("sync: unknown write %d", op.kind)
 		}

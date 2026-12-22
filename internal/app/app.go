@@ -125,6 +125,11 @@ type ReadTx interface {
 	LiveChangesOfPR(number int) ([]review.Change, error)
 	PRSnapshot(changeID review.ChangeID) (review.PRSnapshot, bool, error)
 	Backoff() (until time.Time, sec int, ok bool, err error)
+	// Cleanups are the steps of change changeID's cleanup after its merge, and CleanupsToDo
+	// those of every change pending or running (#258): how they went, never what they are
+	// on (the signed payload of the merge says that).
+	Cleanups(changeID review.ChangeID) ([]review.CleanupRow, error)
+	CleanupsToDo() ([]review.CleanupRow, error)
 	// PREdit is the proposal of rewriting the pull request's title and body (#166).
 	PREdit(changeID review.ChangeID) (review.PREdit, bool, error)
 	// LinkProposal is the change's proposal of linking it to the user's own pull request
@@ -309,6 +314,11 @@ type Tx interface {
 	// AddEvent writes an event for the tools outside (#197, events.go): in the transaction
 	// of the move it tells, so that a move rolled back leaves none.
 	AddEvent(e review.Event) error
+	// The cleanup after a merge (#258): a step written, taken by one process at a time
+	// (false: another has it, or it is done), and ended by the one that took it.
+	PutCleanup(r review.CleanupRow) error
+	TakeCleanup(changeID review.ChangeID, approvalID string, step review.CleanupStep, owner string, now, lease time.Time) (bool, error)
+	EndCleanup(r review.CleanupRow, owner string) (bool, error)
 
 	// An agent's groups of approvals (#213, openspec/changes/archive/2026-12-19-approval-groups
 	// design-store.md 1 章): written whole when made; the user excludes, restores,

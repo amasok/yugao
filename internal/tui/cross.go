@@ -135,6 +135,9 @@ type CrossOptions struct {
 	// Remote is the TUI's side of its socket (remote.go; nil: none): the places given
 	// through it are taken by the view.
 	Remote *Remote
+	// Moved is the cleanup the TUI goes on with, opened again after it left a work tree
+	// (RunCross's ErrMove; nil: it was not).
+	Moved *Moved
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): section 4 starts
 	// narrowed to it (approval-lane design-ui.md 1.2), the heading says it, and the
 	// screens gone into get it (Options.Lane).
@@ -157,11 +160,19 @@ type HereRepo struct {
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
+// ErrMove: the work tree it started in is to be removed after a merge, and the caller opens
+// the TUI again elsewhere.
 func RunCross(ctx context.Context, opt CrossOptions) error {
 	useColors(opt.Colors)
+	// Ended with the view: it may be run again in the process, on the same socket (Remote).
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
 	c := NewCross(ctx, opt)
 	_, err := tea.NewProgram(withGlyphs(c, opt.AmbiguousWidth), tea.WithContext(ctx)).Run()
 	c.Close()
+	if err == nil && c.moving {
+		return ErrMove
+	}
 	return err
 }
 
@@ -285,6 +296,11 @@ type CrossModel struct {
 	hereNote    string
 	hereNoteErr bool
 
+	// The TUI leaves the work tree a merge's cleanup removes (merge_cleanup.go): the program
+	// ends for it; what is said after it.
+	moving bool
+	moved  []movedLine
+
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek
 
@@ -385,6 +401,7 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 		// it (design-inrepo.md 1 章): repo:<it> in each section, which f, / and F change.
 		hctx, cancel := context.WithCancel(ctx)
 		c.here, c.hereCancel = New(hctx, c.watchEditor(opt.Here.Options)), cancel
+		c.here.holdClean = opt.Moved != nil // after the one gone on with (gotMoved)
 		c.dash.setRepoAll(opt.Here.Key)
 		c.startPending = false
 	}
@@ -496,7 +513,7 @@ type (
 func (c *CrossModel) Init() tea.Cmd {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches()}
+	cmds := []tea.Cmd{c.loadReg(), c.tick(), c.plannedTick(), c.remoteWait(), c.readWatches(), c.goOn()}
 	c.notePlace()
 	if c.here != nil {
 		// Its screen's sending and syncs run behind screen 2 (design-inrepo.md 2 章).
@@ -681,7 +698,7 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	cmd := c.update(msg)
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue())
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.moveDue())
 	// (after startDue: a y/N its opening brings up is guarded at once)
 	c.remoteAfter(msg, q0)
 	c.notePlace()
@@ -728,6 +745,8 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, nil
 	case hereMsg:
 		return c, c.gotHere(msg)
+	case movedMsg:
+		return c, c.gotMoved(msg)
 	case crossTickMsg:
 		return c, tea.Batch(c.watch(), c.readWatches(), c.tick())
 	case crossWatchMsg:
@@ -1148,7 +1167,7 @@ func (c *CrossModel) entered(msg enteredMsg) tea.Cmd {
 	in := New(ictx, c.watchEditor(opt))
 	in.width, in.height = c.width, c.height
 	c.inner, c.innerCancel, c.innerClose, c.leaving = in, cancel, msg.close, false
-	c.status = ""
+	c.status, c.moved = "", nil
 	cmds := []tea.Cmd{in.Init()}
 	switch {
 	case msg.req.change != "":
@@ -1196,6 +1215,9 @@ func (c *CrossModel) forward(msg tea.Msg) tea.Cmd {
 	}
 	_, cmd := c.inner.Update(msg)
 	cmd = c.wrap(c.gen, cmd)
+	if c.inner.moveOut {
+		c.leaving = false // moveDue goes back, and cleans up before the store is closed
+	}
 	if c.leaving && !c.inner.syncingNow() && !c.inner.sendingNow() && c.inner.inflight == 0 {
 		return tea.Batch(cmd, c.leave())
 	}
@@ -1280,7 +1302,7 @@ func (m *Model) sendingNow() bool {
 	ff, mrg := viewOf[*ffView](m), viewOf[*mergeView](m)
 	snd, pub := viewOf[*sendAllView](m), viewOf[*pubView](m)
 	ed := viewOf[*editView](m)
-	return m.sending || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
+	return m.sending || m.cleaning || (ff != nil && ff.busy) || (mrg != nil && mrg.busy) || (pub != nil && pub.busy) ||
 		(snd != nil && snd.busy) || (ed != nil && ed.busy)
 }
 

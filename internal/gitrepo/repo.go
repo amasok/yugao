@@ -42,6 +42,9 @@ type Repo struct {
 	// checkAdded, when set (a test), stands for checkFixPlace on the worktree
 	// AddFixWorktree has just made (#200).
 	checkAdded func(r *Repo, path string) (string, error)
+	// beforeRemove, when set (a test), runs between the last look at a worktree or a branch
+	// and its removal (cleanup.go).
+	beforeRemove func()
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse

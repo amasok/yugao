@@ -142,10 +142,11 @@ type Publish struct {
 	remote Remote
 	lock   SendLock
 	signer Signer
-	linker LinkSigner // signs the link to a pull request a create made (nil: none)
-	home   string     // the user's home folder, shown as ~
-	sync   *Sync      // reads the pull request for the screen to respond (nil: none)
-	fix    FixGit     // reads the accepted fix the screen to respond pushes (nil: none)
+	linker LinkSigner   // signs the link to a pull request a create made (nil: none)
+	home   string       // the user's home folder, shown as ~
+	sync   *Sync        // reads the pull request for the screen to respond (nil: none)
+	fix    FixGit       // reads the accepted fix the screen to respond pushes (nil: none)
+	merged *MergeProofs // the merges this process made, for the cleanup (nil: not kept)
 	// scope is the repository (owner/name) the cross-repo `yugao web` opened it for
 	// (WithScope; "": the store's repo_meta).
 	scope string
@@ -873,8 +874,10 @@ func (p *Publish) Discard(ctx context.Context, by actor.Actor, changeRef string)
 				if o.State.Finished() || o.State == outbox.Sending {
 					continue
 				}
-				if err := p.signer.Revoke(o.ApprovalID); err != nil {
-					return err
+				for _, id := range discardRevokes(o) {
+					if err := p.signer.Revoke(id); err != nil {
+						return err
+					}
 				}
 				if err := o.Discard(now); err != nil {
 					return err

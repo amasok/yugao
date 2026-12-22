@@ -347,6 +347,9 @@ type ApprovalRecordedOp struct {
 	// viewer's pending review and not yet submitted (1.3). At most one of them.
 	URL     string `json:"url,omitempty"`
 	Pending bool   `json:"pending,omitempty"`
+	// Cleanup are the steps a merge approved to do on this computer afterwards (#258):
+	// kinds only, never what they are on.
+	Cleanup []string `json:"cleanup,omitempty"`
 }
 
 // RecordedPlace is what approval show reads besides the record to place its operations
@@ -837,6 +840,11 @@ func recordedOf(ops []outbox.Op, visible map[string]bool, place RecordedPlace, v
 		}
 		if p := o.Edit; p != nil && version >= 2 && o.Kind == outbox.KindUpdatePR {
 			x.Edit = recordedEdit(*p)
+		}
+		if o.Merge != nil && o.Kind == outbox.KindMerge {
+			for _, s := range o.Merge.Cleanup.Steps() {
+				x.Cleanup = append(x.Cleanup, string(s))
+			}
 		}
 		x.URL, x.Pending = place.placeOf(o)
 		if len(r.Ops) == MaxApprovalItems {

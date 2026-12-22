@@ -48,6 +48,7 @@ var (
 	tChLines         = i18n.New("行のコメント", "line comments")
 	tChLineAt        = i18n.New("行のコメント (%s)", "line comment (%s)")
 	tChMergeMethod   = i18n.New("merge の方法", "merge method")
+	tChCleanup       = i18n.New("merge したあとの片付け", "cleanup after the merge")
 
 	// respond.go
 	tTooManyOps    = i18n.New("一度に送れるのは %d までです。いくつか外してください", "up to %d can be sent at once; remove some")
@@ -63,6 +64,7 @@ var (
 
 	// merge.go
 	tBadMethod     = i18n.New("merge の方法が正しくありません", "the merge method is not valid")
+	tBadCleanup    = i18n.New("merge したあとの片付けの中身が正しくありません", "the cleanup after the merge is not valid")
 	tMergeGone     = i18n.New("承認した PR が GitHub にありません", "the approved PR is not on GitHub")
 	tMergeClosed   = i18n.New("PR は閉じられています", "the PR is closed")
 	tMergeMoved    = i18n.New("承認したあとに PR の head / base が変わりました", "the PR's head or base changed after the approval")

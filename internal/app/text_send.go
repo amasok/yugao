@@ -114,14 +114,15 @@ var (
 	tWhyReviewReq     = i18n.New("必須のレビューが残っています", "required reviews are still missing")
 	tWhyNoMethod      = i18n.New("このリポジトリで使える merge の方法がありません", "this repository allows no merge method")
 	tWhyBaseMoved     = i18n.New("PR の base が結び付けたときと違います", "the pull request's base differs from when it was linked")
-	tNoteBranchKept   = i18n.New("merge したあと、ブランチは消しません (GitHub の設定に任せます)", "the branch is not deleted after the merge (GitHub's setting decides)")
+	tNoteBranchKept   = i18n.New("merge したあと、GitHub のブランチは消しません (GitHub の設定に任せます)", "GitHub's branch is not deleted after the merge (GitHub's setting decides)")
 	tChecksFailedOf   = i18n.New("必須でない check が失敗しています: %s", "checks that are not required failed: %s")
 	tChecksRunningOf  = i18n.New("必須でない check が実行中です: %s", "checks that are not required are running: %s")
 	tChecksRunning    = i18n.New("必須でない check が実行中です", "checks that are not required are running")
 	tChecksFailed     = i18n.New("必須でない check が失敗しています", "checks that are not required failed")
 	tNoMergeSender    = i18n.New("merge する仕組みがありません", "there is nothing to merge with")
 	tMergeAgainWarn   = i18n.New("保留・失敗した merge の操作は、承認し直すと捨てます", "approving again discards the held or failed merge")
-	tOpenLocalThreads = i18n.NewN("未解決のローカルのスレッドが %d 件あります (ローカルにだけ残ります)", "%d local thread is not resolved (it stays here only)", "%d local threads are not resolved (they stay here only)")
+	tLocalThreads     = i18n.NewN("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", "%d local conversation can still be read after the change is closed", "%d local conversations can still be read after the change is closed")
+	tLocalThreadsOpen = i18n.NewN("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", "%d local conversation can still be read after the change is closed (%d not resolved)", "%d local conversations can still be read after the change is closed (%d not resolved)")
 
 	// fastforward.go
 	tNoPRLink         = i18n.New("PR との結び付きの署名を確かめられません (B で結び直してください)", "the signature of the link to the pull request cannot be checked (link it again with B)")

@@ -78,6 +78,8 @@ func describe(ops []syncOp) []string {
 			s = fmt.Sprintf("update-change %s", op.change.State)
 		case syncPutTouched:
 			s = fmt.Sprintf("touched %s %s %s", short(op.thread.ID), op.touched, op.checked)
+		case syncMerged:
+			s = fmt.Sprintf("merged by-yugao=%v", op.byYugao)
 		default:
 			s = fmt.Sprintf("? %d", op.kind)
 		}
@@ -261,7 +263,13 @@ func TestPlanSync(t *testing.T) {
 			name: "merged on GitHub closes the change",
 			st:   syncState{change: own},
 			read: review.PRRead{Complete: true, Snapshot: review.PRSnapshot{State: review.PRMerged}},
-			want: want{after: append(slices.Clone(snapDone), "update-change closed"), complete: true, closed: true},
+			want: want{after: append(slices.Clone(snapDone), "update-change closed", "merged by-yugao=false"), complete: true, closed: true},
+		},
+		{
+			name: "a merge yugao made, learned of from GitHub, is told as its own",
+			st:   syncState{change: own, mergeOp: true},
+			read: review.PRRead{Complete: true, Snapshot: review.PRSnapshot{State: review.PRMerged}},
+			want: want{after: append(slices.Clone(snapDone), "update-change closed", "merged by-yugao=true"), complete: true, closed: true},
 		},
 		{
 			name: "merged with something still to send only warns",

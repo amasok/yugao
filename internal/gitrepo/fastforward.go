@@ -103,11 +103,13 @@ func (r *Repo) BranchWorktree(ctx context.Context, branch string) (outbox.FFWork
 	}
 	// -z (git 2.36): a path with a line break in it (a gitdir an agent wrote) cannot pass
 	// for another work tree's lines. An older git (which refuses the option) reads lines.
+	// Asked of the common directory, not from the directory yugao started in: that one may be
+	// the worktree a merge's cleanup has just removed (#258).
 	sep, field := "\x00\x00", "\x00"
-	out, err := git(ctx, r.env, r.dir, "worktree", "list", "--porcelain", "-z")
+	out, err := r.git(ctx, "worktree", "list", "--porcelain", "-z")
 	var ge *Error
 	if errors.As(err, &ge) && ge.Exit == 129 {
-		out, err = git(ctx, r.env, r.dir, "worktree", "list", "--porcelain")
+		out, err = r.git(ctx, "worktree", "list", "--porcelain")
 		sep, field = "\n\n", "\n"
 	}
 	if err != nil {

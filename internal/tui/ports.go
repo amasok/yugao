@@ -223,6 +223,15 @@ type FastForwarder interface {
 	RunFastForward(ctx context.Context, by actor.Actor, p readmodel.FFPreview) (readmodel.FFResult, error)
 }
 
+// Cleaner is Options.Cleanup (*app.Cleanup): what is removed on this computer after a merge
+// (merge_cleanup.go, #258).
+type Cleaner interface {
+	Prepare(ctx context.Context, by actor.Actor, pv readmodel.MergePreview) (*readmodel.CleanupPlan, error)
+	Run(ctx context.Context, by actor.Actor) (readmodel.CleanupResult, error)
+	// Left says that the TUI no longer has the repository's work tree open.
+	Left()
+}
+
 // CrossRegistry reads and writes the cross-repo view's registration (cross_pick.go,
 // cross_keys.go, cross_planned.go).
 type CrossRegistry interface {
@@ -278,6 +287,7 @@ var (
 	_ Publisher     = (*app.Publish)(nil)
 	_ Syncer        = (*app.Sync)(nil)
 	_ FastForwarder = (*app.FastForward)(nil)
+	_ Cleaner       = (*app.Cleanup)(nil)
 	_ CrossRepos    = (*app.Cross)(nil)
 	_ Groups        = (*app.Groups)(nil)
 )

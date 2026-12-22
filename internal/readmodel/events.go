@@ -269,6 +269,8 @@ func eventSummary(l i18n.Lang, e review.Event) string {
 		return tEventSaid.In(l)
 	case review.EventPlanAccepted:
 		return tEventPlanAccepted.In(l)
+	case review.EventMerged:
+		return tEventMerged.In(l)
 	}
 	return ""
 }

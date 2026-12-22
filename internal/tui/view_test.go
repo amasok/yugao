@@ -179,11 +179,11 @@ func mergePreview(id string) readmodel.MergePreview {
 func TestMergeViewLines(t *testing.T) {
 	t.Parallel()
 	v := &mergeView{pv: mergePreview("chg_x")}
-	if got := v.title(&Model{}); got != "merge ─ octo/hello PR #7  feat/x → main" {
+	if got := ansi.Strip(v.title(&Model{})); got != "merge ─ octo/hello PR #7  feat/x → main" {
 		t.Errorf("title = %q", got)
 	}
-	all := strings.Join(v.lines(&Model{}, 100, 100), "\n")
-	for _, want := range []string{"@me として merge する", "承認済み (○ github:octocat)", "merge できる (CLEAN)",
+	all := ansi.Strip(strings.Join(v.lines(&Model{}, 100, 100), "\n"))
+	for _, want := range []string{"@me として merge する", "承認済み (✓ github:octocat)", "merge できる (CLEAN)",
 		"( ) merge commit   (●) squash"} {
 		if !strings.Contains(all, want) {
 			t.Errorf("lines lack %q:\n%s", want, all)
@@ -193,7 +193,7 @@ func TestMergeViewLines(t *testing.T) {
 		t.Errorf("a method not allowed is shown:\n%s", all)
 	}
 	v.pv.Reapprove = true
-	if got := v.title(&Model{}); got != "merge (承認し直す) ─ octo/hello PR #7  feat/x → main" {
+	if got := ansi.Strip(v.title(&Model{})); got != "merge (承認し直す) ─ octo/hello PR #7  feat/x → main" {
 		t.Errorf("title = %q", got)
 	}
 }
@@ -205,7 +205,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1/2/3 方法  esc やめる") {
+	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1-3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "3")

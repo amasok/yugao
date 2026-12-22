@@ -115,7 +115,7 @@ func (p *Publish) WithFixTrees(g FixGit) *Publish {
 
 // fixPlace is the worktree of change c's fix: its path (made of the signed repository and
 // the pull request's number only) and its branch.
-func fixPlace(g FixGit, c review.Change, m review.RepoMeta) (path, branch string, err error) {
+func fixPlace(g interface{ FixTop() (string, error) }, c review.Change, m review.RepoMeta) (path, branch string, err error) {
 	top, err := g.FixTop()
 	if err != nil {
 		return "", "", err

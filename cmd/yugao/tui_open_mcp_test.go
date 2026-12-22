@@ -25,6 +25,7 @@ func (d *fromDesk) Deliver(_ tuiopen.Place, from string, _ time.Time) (string, s
 	return tuiopen.StateHeld, ""
 }
 func (*fromDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
+func (*fromDesk) Where() []string                 { return nil }
 func (*fromDesk) Remade(string)                   {}
 func (*fromDesk) GaveUp(string)                   {}
 

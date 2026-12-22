@@ -333,7 +333,7 @@ func TestPlanSyncAttackAfterStartsWithSnapshotThenBackoff(t *testing.T) {
 			t.Errorf("theirs=%v: after = %q", theirs, got)
 		}
 		for _, op := range append(slices.Clone(p.before), p.after...) {
-			if op.kind < syncInsertThread || op.kind > syncUpdateChange {
+			if op.kind < syncInsertThread || op.kind > syncMerged {
 				t.Errorf("unknown kind %d", op.kind)
 			}
 		}

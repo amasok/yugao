@@ -29,6 +29,7 @@ func (d openDesk) Deliver(tuiopen.Place, string, time.Time) (string, string) {
 	return d.state, d.refusal
 }
 func (openDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
+func (openDesk) Where() []string                 { return nil }
 func (openDesk) Remade(string)                   {}
 func (openDesk) GaveUp(string)                   {}
 

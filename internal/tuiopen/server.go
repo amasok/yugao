@@ -57,6 +57,8 @@ type Server struct {
 	socks *localsock.Sockets
 	ln    *localsock.Listener
 	rate  map[string][]time.Time
+	// folder is where the TUI runs now ("": self.Folder; SetFolder).
+	folder string
 
 	wake chan struct{}
 	done chan struct{}
@@ -284,6 +286,10 @@ func (s *Server) handle(conn *net.UnixConn) {
 		s.reply(conn, answer{Info: s.info()})
 		return
 	}
+	if req.Op == "where" {
+		s.reply(conn, s.where())
+		return
+	}
 	now := s.t.now()
 	if !s.count(fromKind(req.From), now) {
 		s.reply(conn, answer{Error: RefTooMany})
@@ -337,8 +343,8 @@ func placeOf(req request) (Place, string) {
 	return Place{Target: req.Target, Approval: req.Approval, Tab: req.Tab}, ""
 }
 
-// decodeRequest reads one request: no key not known, nothing after it, v 1, op info or
-// open, and open's from cli or mcp:<name>.
+// decodeRequest reads one request: no key not known, nothing after it, v 1, op info, where
+// or open, and open's from cli or mcp:<name>.
 func decodeRequest(line []byte) (request, bool) {
 	var req request
 	dec := json.NewDecoder(bytes.NewReader(line))
@@ -352,7 +358,7 @@ func decodeRequest(line []byte) (request, bool) {
 	switch {
 	case req.V != 1:
 		return request{}, false
-	case req.Op == "info":
+	case req.Op == "info", req.Op == "where":
 		return req, true
 	case req.Op == "open" && fromKind(req.From) != "":
 		return req, true
@@ -379,15 +385,43 @@ func (s *Server) count(kind string, now time.Time) bool {
 	return true
 }
 
+// SetFolder is the folder the TUI runs in from now on (its real path): it left the one it
+// started in, which a merge's cleanup removes (#258).
+func (s *Server) SetFolder(folder string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.folder = folder
+}
+
 // info is the TUI's answer to info (design.md 3.2).
 func (s *Server) info() *Info {
 	inside, scope, last := s.desk.Info()
+	s.mu.Lock()
+	folder := s.folder
+	s.mu.Unlock()
+	if folder == "" {
+		folder = s.self.Folder
+	}
 	if last.IsZero() || last.Before(s.self.Started) {
 		last = s.self.Started
 	}
 	return &Info{PID: s.self.PID, PPID: s.self.PPID, Lane: s.self.Lane, Accepts: s.self.Accepts, Home: s.self.Home,
-		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: s.self.Folder,
+		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: folder,
 		LastInputAt: last.Format(time.RFC3339)}
+}
+
+// where is the TUI's answer to where. With more work trees than maxMarks it refuses, which
+// the caller takes as one that may be open.
+func (s *Server) where() answer {
+	tops := s.desk.Where()
+	if len(tops) > maxMarks {
+		return answer{Error: RefTooMany}
+	}
+	marks := make([]string, len(tops))
+	for i, top := range tops {
+		marks[i] = WorktreeMark(s.self.Home, top)
+	}
+	return answer{Where: &where{Marks: marks}}
 }
 
 // reply writes the answer's one line.

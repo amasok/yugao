@@ -158,7 +158,7 @@ These are "no data", "another version" and "unreadable". See the table of [state
 | store copies | `<repository>/.git/yugao/backups/yugao-v<version>-<time>-<random>.db` | Copies made before migrating the store format |
 | sending lock | `<repository>/.git/yugao/send.lock` | So that only one process sends at a time |
 | other people's PRs | refs `refs/yugao/pr/<number>/` (see them with `git for-each-ref refs/yugao/`) | The fetched head and base, and previous heads (`keep/`) |
-| settings | `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`) | `[ui] theme`, `[ui] editor`, `[review] reviewers`, `[review] send`, `[agent]` |
+| settings | `$XDG_CONFIG_HOME/yugao/config.toml` (usually `~/.config/yugao/config.toml`) | `[ui] theme`, `[ui] editor`, `[review] reviewers`, `[review] send`, `[merge] cleanup`, `[agent]` |
 | cross-repository screen registrations | `$XDG_CONFIG_HOME/yugao/folders.toml` | Folders, and the names and `owner/name` of the repositories directly under them |
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |

@@ -395,7 +395,7 @@ const (
 	whyChecksJA      = "CI が成功していません"
 	whyReviewReqJA   = "必須のレビューが残っています"
 	whyNoMethodJA    = "このリポジトリで使える merge の方法がありません"
-	noteBranchKeptJA = "merge したあと、ブランチは消しません (GitHub の設定に任せます)"
+	noteBranchKeptJA = "merge したあと、GitHub のブランチは消しません (GitHub の設定に任せます)"
 	mergeAgainJA     = "保留・失敗した merge の操作は、承認し直すと捨てます"
 )
 
@@ -549,14 +549,21 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		if again {
 			out.Warnings = append(out.Warnings, mergeAgainJA)
 		}
-		open := 0
+		n, open := 0, 0
 		for _, th := range c.current().Threads {
-			if th.State != string(review.ThreadResolved) && th.Origin != "github" {
+			if th.Origin == "github" {
+				continue
+			}
+			n++
+			if th.State != string(review.ThreadResolved) {
 				open++
 			}
 		}
-		if open > 0 {
-			out.Notes = append(out.Notes, fmt.Sprintf("未解決のローカルのスレッドが %d 件あります (ローカルにだけ残ります)", open))
+		switch {
+		case open > 0:
+			out.Notes = append(out.Notes, fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", n, open))
+		case n > 0:
+			out.Notes = append(out.Notes, fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", n))
 		}
 		out.Notes = append(out.Notes, noteBranchKeptJA)
 		return nil

@@ -28,6 +28,7 @@ type sender struct {
 	signer Signer
 	linker LinkSigner    // signs the link to a pull request a create made (nil: none)
 	loc    approvalLocal // reads git and the store as the approval did
+	merged *MergeProofs  // the merges made, for the cleanup (nil: not kept)
 	// handlers is what is sent, and how (opHandlers).
 	handlers map[opKey]opHandler
 }
@@ -35,7 +36,7 @@ type sender struct {
 // sender is p's sending side.
 func (p *Publish) sender() *sender {
 	return &sender{deps: p.deps, git: p.git, remote: p.remote, lock: p.lock, signer: p.signer, linker: p.linker, loc: p.local(),
-		handlers: opHandlers}
+		merged: p.merged, handlers: opHandlers}
 }
 
 // core is the sender's approvalCore.
@@ -653,12 +654,20 @@ func finishReview(p *sender, ctx context.Context, tx Tx, sent, cur outbox.Op, _ 
 	}, nil
 }
 
-// finishMerge records the merge (design.md 6.6 の 3); the approval is revoked.
-func finishMerge(p *sender, _ context.Context, tx Tx, _, cur outbox.Op, _ outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
+// finishMerge records the merge (design.md 6.6 の 3) and what is to be removed after it, as
+// the payload sent says (whose signature was checked); the approval is revoked, its cleanup
+// is not (outbox.RevokeCleanupID).
+func finishMerge(p *sender, _ context.Context, tx Tx, sent, cur outbox.Op, r outbox.Report, now time.Time) (func(*readmodel.SendResult), error) {
 	if err := recordMerged(tx, cur.ChangeID, now); err != nil {
 		return nil, err
 	}
+	if err := recordCleanup(tx, sent, r.OtherHead, now); err != nil {
+		return nil, err
+	}
 	return func(res *readmodel.SendResult) {
+		if sent.Merge != nil && !r.OtherHead {
+			p.merged.add(sent.ApprovalID, sent.Merge.HeadOID)
+		}
 		p.revoke(res, cur.ApprovalID)
 		res.Merged = append(res.Merged, cur.ChangeID)
 	}, nil
