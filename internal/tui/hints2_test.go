@@ -109,7 +109,8 @@ func hintCases2() []hintCase {
 		{"edit, blocked", push(func() view { return &editView{blocked: &app.EditBlockedError{}} }, nil), []string{"?"}, nil},
 		{"link", push(func() view { return &linkView{} }, nil), []string{"y", "d", "?"}, nil},
 		{"link, cannot", push(func() view { return &linkView{reasons: []string{"x"}} }, nil), []string{"d", "?"}, nil},
-		{"merge", push(func() view { return &mergeView{pv: mergePreview("chg_x")} }, nil), []string{"y", "1/2/3", "esc", "?"}, nil},
+		{"merge", push(func() view { return &mergeView{pv: mergePreview("chg_x")} }, nil), []string{"y", "1-3", "esc", "?"}, nil},
+		{"merge, the cleanup", push(func() view { return mergeCleaning("chg_x", nil) }, nil), []string{"y", "1-3", "space", "esc", "?"}, nil},
 		{"fast-forward", push(func() view { return &ffView{pv: ffPreview("chg_x")} }, nil), []string{"y", "esc", "?"}, nil},
 		// 2.7・2.8
 		{"group", push(func() view { return &groupView{} }, nil), []string{"enter", "y", "x", "u", "d", "?"}, nil},

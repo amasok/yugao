@@ -10,7 +10,8 @@ import (
 // computer afterwards (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's
 // only, never in JSON (it has local paths).
 type CleanupPlan struct {
-	// Items are in the order they are done.
+	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's
+	// payload has the order they are done in (outbox.MergeCleanup.Steps).
 	Items []CleanupItem
 }
 
@@ -63,13 +64,14 @@ func (p *CleanupPlan) WithWorktree(i int) bool {
 	return w != nil && !w.None && !(w.Can && w.On)
 }
 
-// Any reports whether an item may be chosen.
+// Any reports whether an item may be chosen (the branch too, once its worktree is).
 func (p *CleanupPlan) Any() bool {
 	if p == nil {
 		return false
 	}
+	w := p.item(review.CleanupWorktree)
 	for _, it := range p.Items {
-		if it.Can {
+		if it.Can && (it.Step != review.CleanupBranch || w == nil || w.None || w.Can) {
 			return true
 		}
 	}

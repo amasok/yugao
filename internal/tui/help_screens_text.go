@@ -81,8 +81,12 @@ var (
 	tLinkHelp = i18n.New(" 取り込み   y 承認して結ぶ (GitHub には何も送りません)  d 案を捨てる  esc 戻る",
 		" Link       y approve and link (nothing is sent to GitHub)  d drop the proposal  esc back")
 
-	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3 方法 (merge commit・squash・rebase)  esc やめる",
-		" Merge      y approve and merge  1/2/3 how (merge commit, squash, rebase)  esc cancel")
+	tMergeHelp = i18n.New(" merge      y 承認して merge する  1/2/3・1-3 方法 (merge commit・squash・rebase)  esc やめる\n"+
+		"            ↑/↓ 片付けの行を選ぶ  space 片付けを入れる / 外す (初めの選びは設定 [merge] cleanup)\n"+
+		"            [-] は消さない行 (わけは下に出る)。無視されたファイル (.env など) がある worktree は、入れたときだけ消す",
+		" Merge      y approve and merge  1/2/3 or 1-3 how (merge commit, squash, rebase)  esc cancel\n"+
+			"            ↑/↓ pick a row of the cleanup  space put it in / take it out (chosen at first by [merge] cleanup of the settings)\n"+
+			"            [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in")
 
 	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
 		"            space レビュアーを入れる / 外す  + 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",

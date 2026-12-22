@@ -205,7 +205,7 @@ func TestMergeViewOnModel(t *testing.T) {
 	p := &fakeMerger{}
 	m, c := viewModel(t, func(o *Options) { o.Publish = p })
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1/2/3 方法  esc やめる") {
+	if !onTop[*mergeView](m) || !strings.Contains(ansi.Strip(m.render()), "y 承認して merge  1-3 方法  esc やめる") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
 	keyCmd(m, "3")

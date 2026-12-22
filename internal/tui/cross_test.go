@@ -263,14 +263,14 @@ func sumFile(t *testing.T, path string) string {
 	return hex.EncodeToString(s[:])
 }
 
-// undoLastMigration takes out of a store what the last migration (undoneMigration: 28, the
-// events' message, user-message-event design.md 4 章) added, so that one set to the version
-// before migrates again. The two kinds it added stay in the CHECK of events: the migration
-// makes the table again and does not read it.
-const undoLastMigration = `ALTER TABLE events DROP COLUMN message;`
+// undoLastMigration takes out of a store what the last migration (undoneMigration: 29, the
+// cleanup after a merge, pr-followup design-merge.md 7 章) added, so that one set to the
+// version before migrates again. What it added to the CHECKs of events and outbox stays: the
+// migration makes the tables again and does not read them.
+const undoLastMigration = `DROP TABLE merge_cleanups;`
 
 // undoneMigration is the migration undoLastMigration knows.
-const undoneMigration = 28
+const undoneMigration = 29
 
 // knowsLastMigration stops a test that makes an older store when a migration was added
 // since undoLastMigration was written (change-refs design.md 9.2): it would fail later

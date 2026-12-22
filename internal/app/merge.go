@@ -375,33 +375,40 @@ func (p approvalLocal) localMerge(ctx context.Context, c review.Change, m review
 	if again {
 		out.Warnings = append(out.Warnings, tMergeAgainWarn.In(i18n.Default()))
 	}
-	n, err := p.openLocalThreads(ctx, c.ID)
+	n, open, err := p.localThreads(ctx, c.ID)
 	if err != nil {
 		return out, err
 	}
-	if n > 0 {
-		out.Notes = append(out.Notes, tOpenLocalThreads.N(i18n.Default(), n, n))
+	switch {
+	case open > 0:
+		out.Notes = append(out.Notes, tLocalThreadsOpen.N(i18n.Default(), n, n, open))
+	case n > 0:
+		out.Notes = append(out.Notes, tLocalThreads.N(i18n.Default(), n, n))
 	}
 	out.Notes = append(out.Notes, tNoteBranchKept.In(i18n.Default()))
 	return out, nil
 }
 
-// openLocalThreads counts the change's local threads not resolved.
-func (p approvalLocal) openLocalThreads(ctx context.Context, id review.ChangeID) (int, error) {
-	n := 0
-	err := p.store.View(ctx, func(tx ReadTx) error {
+// localThreads counts the change's local threads, and those of them not resolved.
+func (p approvalLocal) localThreads(ctx context.Context, id review.ChangeID) (n, open int, err error) {
+	err = p.store.View(ctx, func(tx ReadTx) error {
+		n, open = 0, 0
 		ths, err := tx.Threads(id)
 		if err != nil {
 			return err
 		}
 		for _, th := range ths {
-			if !th.IsGitHub() && th.State != review.ThreadResolved {
-				n++
+			if th.IsGitHub() {
+				continue
+			}
+			n++
+			if th.State != review.ThreadResolved {
+				open++
 			}
 		}
 		return nil
 	})
-	return n, err
+	return n, open, err
 }
 
 // ApproveMerge records the user's approval to merge what the screen shows (pv, with the

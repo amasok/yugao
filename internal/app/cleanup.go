@@ -131,6 +131,20 @@ func (u *Cleanup) Left() {
 	u.left = true
 }
 
+// Stay tells the cleanup that the process cannot leave its work tree (Here): it is kept as
+// one in use.
+func (u *Cleanup) Stay() {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	u.opt.CanMove = false
+}
+
+func (u *Cleanup) canMove() bool {
+	u.mu.Lock()
+	defer u.mu.Unlock()
+	return u.opt.CanMove
+}
+
 // here reports whether path is the work tree this process is still in.
 func (u *Cleanup) here(path string) bool {
 	u.mu.Lock()
@@ -186,7 +200,7 @@ func (u *Cleanup) Prepare(ctx context.Context, by actor.Actor, pv readmodel.Merg
 	} else {
 		branch.Can, branch.On = true, u.chosen(review.CleanupBranch)
 	}
-	plan := &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{fix, tree, branch}}
+	plan := &readmodel.CleanupPlan{Items: []readmodel.CleanupItem{tree, branch, fix}}
 	for i := range plan.Items {
 		if it := &plan.Items[i]; it.Path != "" {
 			it.Shown = termsafe.PathText(tildePath(it.Path, u.opt.Home))
@@ -211,7 +225,7 @@ func (u *Cleanup) look(ctx context.Context, it *readmodel.CleanupItem, at cleanu
 	if r == "" && (!outbox.CleanupPathOK(it.Path) || termsafe.String(it.Path) != it.Path) { // the store would change it
 		r = review.KeptOutside
 	}
-	if r == "" && u.here(it.Path) && !u.opt.CanMove {
+	if r == "" && u.here(it.Path) && !u.canMove() {
 		r = review.KeptBusy
 	}
 	if r != "" {
@@ -498,7 +512,7 @@ func sameChange(at cleanupAround, p outbox.MergePayload) bool {
 // moveFirst reports whether this process has to leave its work tree, which is to be
 // removed: only when nothing else keeps it, so that it is not left for nothing.
 func (u *Cleanup) moveFirst(ctx context.Context, p outbox.MergePayload, at cleanupAround) bool {
-	if !u.opt.CanMove || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
+	if !u.canMove() || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
 		return false
 	}
 	t := p.Cleanup.Worktree

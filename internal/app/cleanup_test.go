@@ -322,8 +322,8 @@ func TestCleanupReadsTheSignedPayloadOnly(t *testing.T) {
 		t.Parallel()
 		f := cleanable(t)
 		pv := f.plan(t)
-		pv.Cleanup.Toggle(0) // not @f's
-		pv.Cleanup.Toggle(1) // nor the worktree, so nor the branch
+		pv.Cleanup.Toggle(2) // not @f's
+		pv.Cleanup.Toggle(0) // nor the worktree, so nor the branch
 		ops, err := f.publish.ApproveMerge(context.Background(), pubUser, pv)
 		if err != nil {
 			t.Fatal(err)
@@ -565,33 +565,33 @@ func TestCleanupPlan(t *testing.T) {
 	if len(p.Items) != 3 || !p.Chosen(0) || !p.Chosen(1) || !p.Chosen(2) || !p.Any() {
 		t.Fatalf("plan = %+v", p)
 	}
-	p.Toggle(1)
-	if p.Chosen(1) || p.Selectable(2) || p.Chosen(2) || cleanupOf(pv).Branch != "" {
+	p.Toggle(0)
+	if p.Chosen(0) || p.Selectable(1) || p.Chosen(1) || cleanupOf(pv).Branch != "" {
 		t.Errorf("the branch goes without its worktree: %+v", p)
 	}
 	f.g.check.Ignored = review.IgnoredFiles{Count: 3, Digest: strings.Repeat("a", 64), Names: []string{".env"}}
 	p = f.plan(t).Cleanup
-	if !p.Items[1].Can || p.Items[1].On || len(p.Items[1].Names) != 1 {
-		t.Errorf("ignored files: %+v", p.Items[1])
+	if !p.Items[0].Can || p.Items[0].On || len(p.Items[0].Names) != 1 {
+		t.Errorf("ignored files: %+v", p.Items[0])
 	}
 	f.g.check = review.WorktreeCheck{Reason: review.KeptDirty, Names: []string{"notes.md"}, Count: 1}
 	p = f.plan(t).Cleanup
-	if p.Any() && p.Items[1].Can || p.Selectable(2) || !strings.Contains(string(p.Items[1].Why), "1 ファイル (notes.md)") {
+	if p.Any() || p.Items[0].Can || p.Selectable(1) || !strings.Contains(string(p.Items[0].Why), "1 ファイル (notes.md)") {
 		t.Errorf("dirty: %+v", p)
 	}
 	f.g.check = review.WorktreeCheck{}
 	f.g.trees = map[string]string{"feat/x": "/src/hello"}
 	p = f.plan(t).Cleanup
-	if !p.Items[0].None || p.Items[1].Can || p.Selectable(2) || p.Items[1].Why == "" {
+	if !p.Items[2].None || p.Items[0].Can || p.Selectable(1) || p.Items[0].Why == "" {
 		t.Errorf("in the main work tree: %+v", p)
 	}
 	f.g.trees = map[string]string{}
 	p = f.plan(t).Cleanup
-	if !p.Items[1].None || !p.Chosen(2) {
+	if !p.Items[0].None || !p.Chosen(1) {
 		t.Errorf("no worktree: %+v", p)
 	}
 	f.c = f.cleanup(t, f.proofs, CleanupOptions{Steps: []string{}})
-	if p = f.plan(t).Cleanup; p.Chosen(2) || !p.Selectable(2) {
+	if p = f.plan(t).Cleanup; p.Chosen(1) || !p.Selectable(1) {
 		t.Errorf("nothing chosen by the settings: %+v", p)
 	}
 }

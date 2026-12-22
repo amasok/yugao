@@ -16,6 +16,9 @@ type Server struct{}
 // Serve refuses: ErrUnsupported.
 func Serve(context.Context, string, Self, Desk) (*Server, error) { return nil, ErrUnsupported }
 
+// SetFolder does nothing.
+func (*Server) SetFolder(string) {}
+
 // Close does nothing.
 func (*Server) Close() {}
 

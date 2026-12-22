@@ -121,7 +121,8 @@ var (
 	tChecksFailed     = i18n.New("必須でない check が失敗しています", "checks that are not required failed")
 	tNoMergeSender    = i18n.New("merge する仕組みがありません", "there is nothing to merge with")
 	tMergeAgainWarn   = i18n.New("保留・失敗した merge の操作は、承認し直すと捨てます", "approving again discards the held or failed merge")
-	tOpenLocalThreads = i18n.NewN("未解決のローカルのスレッドが %d 件あります (ローカルにだけ残ります)", "%d local thread is not resolved (it stays here only)", "%d local threads are not resolved (they stay here only)")
+	tLocalThreads     = i18n.NewN("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", "%d local conversation can still be read after the change is closed", "%d local conversations can still be read after the change is closed")
+	tLocalThreadsOpen = i18n.NewN("ローカルのやりとり %d 件は、変更を閉じたあとも読めます (未解決 %d 件)", "%d local conversation can still be read after the change is closed (%d not resolved)", "%d local conversations can still be read after the change is closed (%d not resolved)")
 
 	// fastforward.go
 	tNoPRLink         = i18n.New("PR との結び付きの署名を確かめられません (B で結び直してください)", "the signature of the link to the pull request cannot be checked (link it again with B)")

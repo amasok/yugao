@@ -139,7 +139,9 @@ var (
 
 	// The screen to merge.
 	tMergeTitleAgain = i18n.New("merge (承認し直す) ─ ", "merge (approve again) ─ ")
-	tMergeKeys       = i18n.New("y 承認して merge  1/2/3 方法  esc やめる", "y approve and merge  1/2/3 method  esc cancel")
+	tMergeTitleRead  = i18n.New(" ・ 開くときに GitHub から取り込みました", " · read from GitHub on opening")
+	tMergeKeys       = i18n.New("y 承認して merge  1-3 方法  esc やめる", "y approve and merge  1-3 method  esc cancel")
+	tMergeKeysClean  = i18n.New("y 承認して merge  1-3 方法  space 片付けを入れる/外す  esc やめる", "y approve and merge  1-3 method  space cleanup in/out  esc cancel")
 	tMergeAs         = i18n.New("@%s として merge する", "merged as @%s")
 	tMergeHead       = i18n.New("%s (GitHub と手元が同じ。この head のときだけ merge します)", "%s (GitHub and here agree; merged only at this head)")
 	tMergeNoDecision = i18n.New("判定なし", "no decision")
@@ -147,7 +149,7 @@ var (
 	tMergeCan        = i18n.New("merge できる", "mergeable")
 	tMergeReview     = i18n.New("レビュー", "review")
 	tMergeMethod     = i18n.New("方法", "method")
-	tMergeChoose     = i18n.New("(1・2・3 で選ぶ) ", "(1, 2, 3 to choose) ")
+	tMergeChoose     = i18n.New("1・2・3 で選ぶ", "1, 2, 3 to choose")
 	tMergeNotAllowed = i18n.New("%s はこのリポジトリで許されていません", "%s is not allowed in this repository")
 	tMergeChanged    = i18n.New("%s。M で開き直してください", "%s; open it again with M")
 	tMergeApproved   = i18n.New("承認しました。merge しています…", "approved; merging…")

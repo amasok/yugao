@@ -17,6 +17,9 @@ func TestRepoOptionsKeepNil(t *testing.T) {
 		t.Fatalf("a nil service is not nil in the options: %#v %#v %#v %#v %#v",
 			o.Review, o.Query, o.Publish, o.Sync, o.FastForward)
 	}
+	if o, _ := treeOptions(&wire.Services{}, screenOptions{}); o.Cleanup != nil {
+		t.Fatalf("a nil cleanup is not nil in the options: %#v", o.Cleanup)
+	}
 	s := &wire.Services{Review: &app.Review{}, Sync: &app.Sync{}}
 	o = repoOptions(s, screenOptions{})
 	if o.Review != s.Review || o.Sync != s.Sync || o.Publish != nil || o.FastForward != nil || o.Query != nil {

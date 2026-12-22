@@ -41,6 +41,9 @@ type Services struct {
 	// FastForward takes in the commits only GitHub's branch has (design.md 5.7; nil for
 	// the MCP server).
 	FastForward *app.FastForward
+	// Cleanup removes the worktree and the branch of a pull request merged (#258; nil but
+	// for the TUI: WithCleanup).
+	Cleanup *app.Cleanup
 	// Status is the MCP server's get_status: this repository only, read as `yugao status`
 	// reads it (nil but for the MCP server).
 	Status *app.Status
@@ -139,6 +142,9 @@ type options struct {
 
 	// mcpLog is where MCPRepos writes its lines for the user (WithMCPLog; nil: nowhere).
 	mcpLog io.Writer
+
+	// cleanup is the TUI's cleanup after a merge (WithCleanup; nil: none).
+	cleanup *CleanupSetup
 
 	// peek: OpenPeek's services, the reads and the answers to the proposals only.
 	peek bool
@@ -446,6 +452,13 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		links = o.links
 	}
 	s.FastForward = app.NewFastForward(sa, repo, repo, app.SystemClock{}, sender, links, sa, home)
+	if o.cleanup != nil {
+		s.Cleanup, err = newCleanup(o, s, repo, sa, key, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
+		if err != nil {
+			st.Close()
+			return nil, err
+		}
+	}
 	return s, nil
 }
 

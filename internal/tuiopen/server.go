@@ -57,6 +57,8 @@ type Server struct {
 	socks *localsock.Sockets
 	ln    *localsock.Listener
 	rate  map[string][]time.Time
+	// folder is where the TUI runs now ("": self.Folder; SetFolder).
+	folder string
 
 	wake chan struct{}
 	done chan struct{}
@@ -383,14 +385,28 @@ func (s *Server) count(kind string, now time.Time) bool {
 	return true
 }
 
+// SetFolder is the folder the TUI runs in from now on (its real path): it left the one it
+// started in, which a merge's cleanup removes (#258).
+func (s *Server) SetFolder(folder string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.folder = folder
+}
+
 // info is the TUI's answer to info (design.md 3.2).
 func (s *Server) info() *Info {
 	inside, scope, last := s.desk.Info()
+	s.mu.Lock()
+	folder := s.folder
+	s.mu.Unlock()
+	if folder == "" {
+		folder = s.self.Folder
+	}
 	if last.IsZero() || last.Before(s.self.Started) {
 		last = s.self.Started
 	}
 	return &Info{PID: s.self.PID, PPID: s.self.PPID, Lane: s.self.Lane, Accepts: s.self.Accepts, Home: s.self.Home,
-		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: s.self.Folder,
+		Inside: inside, Scope: scope, StartedAt: s.self.Started.Format(time.RFC3339), Folder: folder,
 		LastInputAt: last.Format(time.RFC3339)}
 }
 

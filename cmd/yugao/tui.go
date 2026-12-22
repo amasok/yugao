@@ -185,58 +185,32 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// (openspec/changes/archive/2026-12-05-request-reviewers design.md 2.2).
 	// The settings' send mode is the screen's at first (openspec/changes/archive/2026-12-06-review-others
 	// design-pending.md 1 章).
-	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
+	// The cleanup after a merge (#258): what [merge] cleanup chooses at first, and the work
+	// trees open in this and the other TUIs.
+	desk := newTreeDesk(e)
+	theme.desk = desk
+	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
+		wire.WithCleanup(wire.CleanupSetup{Steps: cfg.Merge.Cleanup, OpenAt: desk.openAt})}
+	r := &tuiRun{theme: theme, settings: settings}
+	defer r.close()
 	// The socket of the places given from outside (tui-open design.md 2.2), made before
 	// the terminal is taken by the cross-repo view only.
-	serve := func() (func(), error) {
+	r.serve = func() error {
 		remote, srv, notice, err := serveRemote(ctx, e, cfg, lang, lane, place.Folder)
 		if err != nil {
-			return nil, err
-		}
-		theme.remote, theme.remoteNotice = remote, notice
-		return func() {
-			if srv != nil {
-				srv.Close()
-			}
-		}, nil
-	}
-	if place.Cross {
-		cs, err := wire.OpenCross(ctx, place.Folder, wire.WithEnv(e))
-		if err != nil {
 			return err
 		}
-		stop, err := serve()
-		if err != nil {
-			return err
+		r.theme.remote, r.theme.remoteNotice, r.srv = remote, notice, srv
+		if remote != nil {
+			desk.trees = remote // (none is open yet)
 		}
-		defer stop()
-		return runCross(ctx, cs, place, theme, nil, notes, settings...)
+		return nil
 	}
-	// Inside a repository: its screen made in dir as before, run behind its screen 2
-	// (openspec/changes/archive/2026-12-15-cross-repo-first design-inrepo.md 1 章).
-	s, err := wire.Open(ctx, dir, settings...)
+	at, err := r.open(ctx, dir, place)
 	if err != nil {
 		return err
 	}
-	defer s.Close()
-	cs, err := wire.OpenCrossHere(ctx, place.Folder, s, wire.WithEnv(e))
-	if err != nil {
-		// Its folder may not be read as an entry (a link, another user's, a form not
-		// known): its screen as before, with no socket (--lane cannot be kept).
-		if lane != "" {
-			return &cli.ExitError{Code: 1, Err: i18n.Errorf(tTUILaneOneRepo)}
-		}
-		o := repoOptions(s, theme)
-		o.StartNotes = notes
-		return tui.Run(ctx, o)
-	}
-	stop, err := serve()
-	if err != nil {
-		return err
-	}
-	defer stop()
-	here := &tui.HereRepo{Key: cs.HereKey(), Options: repoOptions(s, theme), Registered: cs.HereRegistered}
-	return runCross(ctx, cs, place, theme, here, notes, settings...)
+	return r.run(ctx, at, notes)
 }
 
 // tuiSettings reads config.toml for the TUI, with the keys [keys] sets for the inputs: a
@@ -316,13 +290,16 @@ type screenOptions struct {
 	remoteNotice string
 	// lane is the TUI's lane (--lane, #221; "" none): every screen's (tui.Options.Lane).
 	lane review.Lane
+	// desk knows the work trees the TUIs have open (nil: none is noted).
+	desk *treeDesk
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view
 // design.md 2 章), with the way into one of its repositories (8.4, 8.5); here is the
 // repository the TUI started in (nil: none; cross-repo-first design-inrepo.md); notes are
-// the notes of [keys] to say when it opens (tui.InputKeyNotes).
-func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, notes []string, extra ...wire.Option) error {
+// the notes of [keys] to say when it opens (tui.InputKeyNotes); moved is the cleanup it goes
+// on with after leaving a work tree (nil: none, tui_move.go).
+func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, theme screenOptions, here *tui.HereRepo, notes []string, moved *tui.Moved, extra ...wire.Option) error {
 	web := theme.web
 	web.Credentials = cs.WebCredentials()
 	opt := tui.CrossOptions{
@@ -343,6 +320,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		Start:          theme.start,
 		InputKeys:      theme.inputKeys,
 		StartNotes:     notes,
+		Moved:          moved,
 		Lane:           theme.lane,
 		Watches:        cs.Watches,
 		AutoRequest:    cs.AutoRequest,
@@ -410,7 +388,8 @@ func worktreeFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Opt
 			}
 			return tui.Options{}, nil, errors.New(cs.EnterError(name, how.Migrate, err))
 		}
-		return repoOptions(s, theme), s.Close, nil
+		o, closing := treeOptions(s, theme)
+		return o, closing, nil
 	}
 }
 
@@ -438,7 +417,8 @@ func createFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Optio
 		if err != nil {
 			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
 		}
-		return repoOptions(s, theme), s.Close, nil
+		o, closing := treeOptions(s, theme)
+		return o, closing, nil
 	}
 }
 
@@ -451,7 +431,8 @@ func plannedFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Opti
 		if err != nil {
 			return tui.Options{}, nil, errors.New(cs.PlannedError(name, err))
 		}
-		return repoOptions(s, theme), s.Close, nil
+		o, closing := treeOptions(s, theme)
+		return o, closing, nil
 	}
 }
 
@@ -465,7 +446,8 @@ func mineFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option)
 		if err != nil {
 			return tui.Options{}, nil, errors.New(cs.MineError(name, err))
 		}
-		return repoOptions(s, theme), s.Close, nil
+		o, closing := treeOptions(s, theme)
+		return o, closing, nil
 	}
 }
 
@@ -489,7 +471,8 @@ func enterFunc(cs *wire.CrossServices, theme screenOptions, extra ...wire.Option
 		if err != nil {
 			return fail(err)
 		}
-		return repoOptions(s, theme), s.Close, nil
+		o, closing := treeOptions(s, theme)
+		return o, closing, nil
 	}
 }
 
