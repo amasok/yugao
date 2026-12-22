@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"reflect"
+	"slices"
 	"strings"
 	"testing"
 
@@ -96,6 +97,30 @@ func TestLoadReviewSend(t *testing.T) {
 	writeConfig(t, "[review]\nsend = \"submit\"\n")
 	if cfg, err = Load(env.OS()); err != nil || cfg.Review.Pending() {
 		t.Fatalf("cfg = %+v, %v", cfg.Review, err)
+	}
+}
+
+// [merge] cleanup: not there is nil (every step chosen), [] none, and a step not known is
+// refused (#258).
+func TestLoadMergeCleanup(t *testing.T) {
+	for body, want := range map[string][]string{
+		"[merge]\n":               nil,
+		"[merge]\ncleanup = []\n": {},
+		"[merge]\ncleanup = [\"worktree\", \"branch\", \"gh_branch\", \"base\", \"fix\"]\n": {"worktree", "branch", "gh_branch", "base", "fix"},
+	} {
+		writeConfig(t, body)
+		cfg, err := Load(env.OS())
+		if err != nil || (cfg.Merge.Cleanup == nil) != (want == nil) || !slices.Equal(cfg.Merge.Cleanup, want) {
+			t.Errorf("%q: %#v, %v", body, cfg.Merge.Cleanup, err)
+		}
+	}
+	writeConfig(t, "[merge]\ncleanup = [\"worktree\", \"home\x1b]52\"]\n")
+	if _, err := Load(env.OS()); err == nil {
+		t.Error("a step not known taken")
+	}
+	writeConfig(t, "[merge]\ncleanup = [\"worktree\", \"home\"]\n")
+	if _, err := Load(env.OS()); err == nil || !strings.Contains(err.Error(), "merge.cleanup") {
+		t.Errorf("err = %v", err)
 	}
 }
 

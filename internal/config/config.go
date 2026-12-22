@@ -126,6 +126,11 @@ func validate(c Config) error {
 	if !slices.Contains(settings.SendModes, c.Review.Send) {
 		return fmt.Errorf("review.send: unknown value %q (want submit or pending)", termsafe.String(c.Review.Send))
 	}
+	for _, s := range c.Merge.Cleanup {
+		if !review.ValidCleanupStep(review.CleanupStep(s)) {
+			return fmt.Errorf("merge.cleanup: unknown value %q (want gh_branch, base, worktree, branch or fix)", termsafe.Clip(s, 64))
+		}
+	}
 	if !slices.Contains(settings.GhqProtocols, c.Ghq.Protocol) {
 		return fmt.Errorf("ghq.protocol: unknown value %q (want https or ssh)", termsafe.String(c.Ghq.Protocol))
 	}
