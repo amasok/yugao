@@ -28,6 +28,7 @@
 ## 結果
 
 - 写すものにない設定は、yugao の早送りと片付けでは効かない。要るものが見つかったら、コマンドや場所を名指さないことを確かめて `repoKeys` に足す。
+- 新しい修正用の worktree の `config.worktree` に書くのは、リポジトリの `config.worktree` (リンクでない通常のファイル) 自身に書かれた、`repoKeys` にある設定だけ。include した先の設定と、一覧にない設定 (`commit.gpgSign`・`core.hooksPath` など) は、その worktree では効かない。`info/sparse-checkout` も、リポジトリの中の通常のファイルだけを写す。リンクなら、何も作らずに止める (sparse なしで続けると、利用者が絞っているファイルがすべて広がるため)。
 - 最後に見直してから git が消すまでに worktree に書かれたファイルは、一緒に消える。
 - TUI を終えるときは、書き始めた早送りが終わるのを待つ (`app.FastForward.Stop`)。まだなら取り消す。
 - 早送りの途中で yugao が強制終了されると `HEAD.lock` が残りうる。ほかの git のものと見分けられないので、yugao は消さず、次の早送りが名前を出して止まる。

@@ -220,6 +220,16 @@ func (r *Repo) AddFixWorktree(ctx context.Context, path, branch, oid string, kno
 // the record and the worktree's .git, and no file of the commit.
 func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
 	common := f.r.common
+	// git gives the new worktree a copy of this file: only the repository's own. One that is
+	// not a plain file there stops it, before anything is made: without the patterns every
+	// file of the commit would be written, which a sparse checkout is there to avoid.
+	const sparse = "info/sparse-checkout"
+	patterns, _, err := readOwn(common, sparse, maxInfoFile)
+	if errors.Is(err, os.ErrNotExist) {
+		patterns = nil
+	} else if err != nil {
+		return fmt.Errorf("the repository's %s is not a plain file in it: %w", "./"+sparse, err)
+	}
 	dir, err := f.refs(ctx, common)
 	if err != nil {
 		return err
@@ -235,10 +245,10 @@ func (f *ffRun) addWorktree(ctx context.Context, args []string) error {
 		if err := os.Symlink(trees, filepath.Join(dir, "worktrees")); err != nil {
 			return err
 		}
-		// git gives it to the new worktree.
-		sparse := filepath.Join("info", "sparse-checkout")
-		if err := copyIn(filepath.Join(common, sparse), filepath.Join(dir, sparse), maxInfoFile); err != nil {
-			return err
+		if patterns != nil {
+			if err := os.WriteFile(filepath.Join(dir, filepath.FromSlash(sparse)), patterns, 0o600); err != nil {
+				return err
+			}
 		}
 	}
 	if _, err = f.git(ctx, fixAddTimeout, dir, "", true, nil, args...); err != nil || dir == common {
@@ -263,7 +273,11 @@ func (f *ffRun) checkoutFix(ctx context.Context, s *settings, path, oid string) 
 	}
 	s = s.forNewWorktree(g)
 	// The git that made the worktree did not see the repository's config.worktree (refs).
-	if own := s.worktreeText(); own != "" {
+	own, err := f.worktreeText(ctx, s)
+	if err != nil {
+		return err
+	}
+	if own != "" {
 		if _, err := os.Lstat(filepath.Join(g, "config.worktree")); errors.Is(err, os.ErrNotExist) {
 			if err := putLine(g, filepath.Join(g, "config.worktree"), strings.TrimSuffix(own, "\n")); err != nil {
 				return err
