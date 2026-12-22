@@ -287,3 +287,43 @@ func TestGitHubThreadTalkProposalGone(t *testing.T) {
 	want("the reply sent", false)
 	ask()
 }
+
+// Taking a proposal of before the user's word does not answer it (#274): the thread waits for
+// the agent until the agent answers, whatever the user does to the proposal.
+func TestGitHubThreadTalkOldProposalTaken(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := publishedReviewed(t, false)
+	f.clock.tick = time.Second
+	id := f.lineThread(t).ID
+	must := func(_ any, err error) {
+		t.Helper()
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	want := func(when string, asked bool) {
+		t.Helper()
+		if th := f.thread(t, id); th.AskedAt.IsZero() == asked {
+			t.Errorf("%s: asked at %v, want asked %v", when, th.AskedAt, asked)
+		}
+	}
+	ask := func() {
+		t.Helper()
+		must(f.review.Say(ctx, pubUser, SayInput{Change: f.change, Thread: id, Body: "なぜ?", Show: true}))
+		want("asked", true)
+	}
+	must(f.review.HandOff(ctx, pubUser, f.change))
+
+	must(f.review.DraftReply(ctx, pubMCP, id, "直しました"))
+	ask()
+	must(f.review.AcceptSeen(ctx, pubUser, id, "直しました", 1))
+	want("the old reply accepted", true)
+	must(f.review.Say(ctx, pubMCP, SayInput{Change: f.change, Thread: id, Body: "こういう訳です"}))
+	want("the agent answered", false)
+
+	must(nil, f.putPlan(t, pubMCP, id, "こう直します"))
+	ask()
+	must(f.review.EditPlan(ctx, pubUser, "", id, 1, "直した案"))
+	want("the old plan edited", true)
+}
