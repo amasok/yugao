@@ -24,6 +24,8 @@ type syncState struct {
 	threads  []review.Thread  // the change's, in the order made
 	comments []review.Comment // of every thread of the change, in the order written
 	replies  []review.GHReply // the change's
+	// old is the pull request as the reading before wrote it (zero: none).
+	old review.PRSnapshot
 	// posted are the node ids of the change's replies sent to GitHub (read when the change
 	// has a thread: removeGone keeps those comments).
 	posted map[string]bool
@@ -249,8 +251,44 @@ func planSync(st syncState, read review.PRRead, pos map[string]placed, now time.
 	if read.Dropped > 0 {
 		p.res.Warnings = append(p.res.Warnings, tDroppedValues.N(i18n.Default(), read.Dropped, read.Dropped))
 	}
+	read.Snapshot.ResolvedBy = resolvedBy(st.old, read, seenNodes)
+	read.Snapshot.Reviewers = withWithdrawn(st.old.Reviewers, read.Snapshot.Reviewers)
 	p.planAfter(c, m, read, st.unfinished, now)
 	return p, nil
+}
+
+// resolvedBy is who resolved each thread, by its node id: as read, and for the threads a
+// partial reading did not reach (not in seen), as the reading before (old) had it.
+func resolvedBy(old review.PRSnapshot, read review.PRRead, seen map[string]bool) map[string]string {
+	out := map[string]string{}
+	if !read.Complete {
+		for id, login := range old.ResolvedBy {
+			if !seen[id] {
+				out[id] = login
+			}
+		}
+	}
+	for _, t := range read.Threads {
+		if t.Resolved && t.ResolvedBy != "" {
+			out[t.NodeID] = t.ResolvedBy
+		}
+	}
+	return out
+}
+
+// withWithdrawn is the reviewers read, each marked when their request for changes was
+// dismissed (review.Reviewer.WithdrawnFrom), told by old, those the reading before had.
+func withWithdrawn(old, read []review.Reviewer) []review.Reviewer {
+	before := map[string]review.Reviewer{}
+	for _, r := range old {
+		before[r.ID] = r
+	}
+	out := slices.Clone(read)
+	for i, r := range out {
+		o, ok := before[r.ID]
+		out[i].Withdrawn = r.WithdrawnFrom(o, ok)
+	}
+	return out
 }
 
 // planAfter is what is written after the awaiting marks: the reading, the end of the

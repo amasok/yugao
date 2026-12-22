@@ -64,6 +64,24 @@ func (f *sendFix) blockedBy(t *testing.T) string {
 	return strings.Join(be.Reasons, " / ")
 }
 
+// mergeShown is whether the overview says the pull request can be merged.
+func (f *sendFix) mergeShown(t *testing.T) *readmodel.MergeState {
+	t.Helper()
+	st := f.overview(t).Merge
+	if st == nil {
+		t.Fatal("the overview says nothing of merging")
+	}
+	return st
+}
+
+func whyShown(st *readmodel.MergeState) string {
+	var why []string
+	for _, w := range st.Why {
+		why = append(why, w.String())
+	}
+	return strings.Join(why, " / ")
+}
+
 func (f *sendFix) noMerge(t *testing.T) {
 	t.Helper()
 	if n := len(f.hub.mergesOf()); n != 0 {
@@ -158,13 +176,24 @@ func TestMergeScreenConditions(t *testing.T) {
 			t.Parallel()
 			f := mergeable(t)
 			f.hub.edit(1, tc.edit)
+			// The overview says the same before M reads GitHub again (openspec/changes/
+			// pr-followup design-respond.md 4.1).
+			f.syncPR(t)
+			st := f.mergeShown(t)
 			if tc.want != "" {
-				if got := f.blockedBy(t); !strings.Contains(got, tc.want) {
+				got := f.blockedBy(t)
+				if !strings.Contains(got, tc.want) {
 					t.Errorf("blocked by %q, want %q", got, tc.want)
+				}
+				if st.Ready || whyShown(st) != got {
+					t.Errorf("the overview: %+v, the screen: %q", st, got)
 				}
 				return
 			}
 			pv := f.prepareMerge(t)
+			if !st.Ready || len(st.Why) != 0 || st.Warning.String() != tc.warn || st.State != pv.MergeState {
+				t.Errorf("the overview: %+v, the screen: %+v", st, pv)
+			}
 			if got := strings.Join(pv.Warnings, " / "); got != tc.warn {
 				t.Errorf("warnings = %q, want %q", got, tc.warn)
 			}
@@ -180,8 +209,12 @@ func TestMergeScreenLocalConditions(t *testing.T) {
 		t.Parallel()
 		f := handedOff(t, false)
 		f.hub.edit(1, func(p *hubPR) { p.decision, p.checks = "APPROVED", review.Checks{State: "SUCCESS"} })
-		if got := f.blockedBy(t); !strings.Contains(got, "エージェントの番です") {
+		got := f.blockedBy(t)
+		if !strings.Contains(got, "エージェントの番です") {
 			t.Errorf("blocked by %q", got)
+		}
+		if st := f.mergeShown(t); st.Ready || whyShown(st) != got {
+			t.Errorf("the overview: %+v, the screen: %q", st, got)
 		}
 	})
 	t.Run("not pushed", func(t *testing.T) {

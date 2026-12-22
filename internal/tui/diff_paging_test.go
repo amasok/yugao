@@ -17,7 +17,7 @@ import (
 // own, with the conversation's pane and without, on every range, low screens too (#270).
 func TestDiffPagingIsTheRowsShown(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{app.RangeAll, app.RangeSinceReview, app.RangeThread} {
+	for _, mode := range []string{app.RangeAll, app.RangeSinceReview, app.RangeSent, app.RangeThread} {
 		for _, inTabs := range []bool{true, false} {
 			for _, pane := range []bool{false, true} {
 				t.Run(fmt.Sprintf("%s tabs=%v pane=%v", mode, inTabs, pane), func(t *testing.T) {

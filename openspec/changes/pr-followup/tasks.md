@@ -30,14 +30,14 @@ review-layout の段 3・6 を取り込んだ後に始める。
 
 ## 3. ラウンドの記録と前回の送信からの差分 (#257、design-respond.md 4・6・7 章)
 
-- [ ] 3.1 `internal/app/rounds.go` (新): `Query.Rounds(change)` (outbox の終わった `publish_pr`・`respond_pr`、窓ごとの数)。`internal/store` の読み (outbox を承認の id でまとめる・窓の中のコメントと会話の数)
-- [ ] 3.2 `internal/app/merge.go`: 開くかの決まりを純粋な `mergeReady(snapshot, change)` に出し、`M` と概要で同じ表を使う
-- [ ] 3.3 `internal/app/diff.go`: 範囲 `sent` (基準は最後の送信の `push_branch` の oid、祖先でなければ全体)
-- [ ] 3.4 `internal/readmodel`: `Round`・`Review.Rounds`。`internal/mcpserver/tools.go` (`get_review` の `rounds`・`get_diff` の `range: "sent"`)・`internal/cli` (`review show --json`・`diff --range sent`)。parity と golden
-- [ ] 3.4b `internal/github/review.go`: スレッドの `resolvedBy { login }` を読み、`internal/app` の取り込みで写す (termsafe)
-- [ ] 3.5 `internal/tui`: 概要の GitHub の段 (`送った`・`merge`・取り下げられた変更の依頼)・解決した人、見出し (ラウンド・承認された)、「この PR のやりとり」の段。差分の `R` の 3 つ目と見出し、変わっていないファイルの行
-- [ ] 3.6 文書: `docs/tui.md` (概要・差分の範囲)・`docs/mcp.md`・`docs/cli.md` と英語版
-- [ ] 3.7 テスト: design-respond.md 8 章の段 3
+- [x] 3.1 `internal/app/rounds.go` (新): `Query.Rounds(change)` (outbox の終わった `publish_pr`・`respond_pr`、窓ごとの数)。`internal/store` の読み (outbox を承認の id でまとめる・窓の中のコメントと会話の数)
+- [x] 3.2 `internal/app/merge.go`: 開くかの決まりを純粋な `mergeReady(snapshot, change)` に出し、`M` と概要で同じ表を使う
+- [x] 3.3 `internal/app/diff.go`: 範囲 `sent` (基準は最後の送信の `push_branch` の oid、祖先でなければ全体)
+- [x] 3.4 `internal/readmodel`: `Round`・`Review.Rounds`。`internal/mcpserver/tools.go` (`get_review` の `rounds`・`get_diff` の `range: "sent"`)・`internal/cli` (`review show --json`・`diff --range sent`)。parity と golden
+- [x] 3.4b `internal/github/review.go`: スレッドの `resolvedBy { login }` を読み、`internal/app` の取り込みで写す (termsafe)
+- [x] 3.5 `internal/tui`: 概要の GitHub の段 (`送った`・`merge`・取り下げられた変更の依頼)・解決した人、見出し (ラウンド・承認された)、「この PR のやりとり」の段。差分の `R` の 3 つ目と見出し、変わっていないファイルの行
+- [x] 3.6 文書: `docs/tui.md` (概要・差分の範囲)・`docs/mcp.md`・`docs/cli.md` と英語版
+- [x] 3.7 テスト: design-respond.md 8 章の段 3
 
 ## 4. merge の片付け (手元) (#258、design-merge.md 2・3・6・7 章)
 

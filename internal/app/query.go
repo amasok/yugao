@@ -32,6 +32,7 @@ type changeView struct {
 	prAuthor string                                // the pull request's author (the viewer, on one's own)
 	talks    map[review.ThreadID]review.ThreadTalk // each thread's talk with the agent, Local set (every thread's)
 	plans    map[review.ThreadID]review.ThreadPlan // each thread's plan (design-thread.md 4 章)
+	resolved map[string]string                     // who resolved GitHub's threads, by node id (PRSnapshot.ResolvedBy)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -164,6 +165,9 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	// 4 章): an agent counts them only on a thread whose messages it is shown.
 	if viewer.IsUser() || draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
 		out.Messages = v.talks[th.ID].Says()
+	}
+	if out.GitHub != nil && out.GitHub.Resolved {
+		out.GitHub.ResolvedBy = termsafe.TextOf(v.resolved[th.GH.NodeID])
 	}
 	return out
 }
@@ -314,6 +318,7 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	if ok {
 		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
+		v.resolved = snap.ResolvedBy
 	}
 	return v, nil
 }
@@ -414,6 +419,11 @@ func (q *Query) Detail(ctx context.Context, viewer actor.Actor, changeRef string
 		return d, err
 	}
 	d.Files = readmodel.FromFiles(files)
+	if !c.IsTheirs() && c.PRNumber > 0 {
+		if d.Rounds, err = q.Rounds(ctx, string(c.ID)); err != nil {
+			return d, err
+		}
+	}
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if ok && r.ClosedBy == review.ClosedByRequest {

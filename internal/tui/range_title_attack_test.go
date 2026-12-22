@@ -47,7 +47,7 @@ func attackRows(s string) []string {
 // no more than what shows.
 func TestAttackRangeScreenSizes(t *testing.T) {
 	t.Parallel()
-	for _, mode := range []string{app.RangeAll, app.RangeSinceReview, app.RangeThread} {
+	for _, mode := range []string{app.RangeAll, app.RangeSinceReview, app.RangeSent, app.RangeThread} {
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
 			t.Run(fmt.Sprintf("%s %v", mode, l), func(t *testing.T) {
 				t.Parallel()
@@ -116,7 +116,7 @@ func attackOneSize(t *testing.T, mode string, l i18n.Lang, w, h int) {
 func TestAttackRangeControlCharacters(t *testing.T) {
 	t.Parallel()
 	const bad = "x\x1b]52;c;QUFB\a\r\n\t‮⁦y"
-	for _, mode := range []string{app.RangeSinceReview, app.RangeThread} {
+	for _, mode := range []string{app.RangeSinceReview, app.RangeSent, app.RangeThread} {
 		for _, w := range []int{40, 80, 120, 200} {
 			m := attackRange(t, w, 30, mode, i18n.Ja)
 			safe := termsafe.VisibleText(bad) // (what the read model's strings have been through)

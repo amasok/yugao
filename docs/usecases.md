@@ -38,7 +38,7 @@ sequenceDiagram
 | 読んでコメントする | 一覧 `enter` → 差分 `d` → `c` / 全体は `C` | | |
 | 渡す・受け取る | 概要 `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
 | 直して戻す | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
-| 直したところだけ読む | 差分 `R` (前回から)・スレッドで `F` (修正コミットだけ) | `yugao diff --range since_review` | `get_diff` (`range: since_review`) |
+| 直したところだけ読む | 差分 `R` (前回から・前回の送信から)・スレッドで `F` (修正コミットだけ) | `yugao diff --range since_review` (`sent`) | `get_diff` (`range: since_review`・`sent`) |
 | PR を出す | 概要 `P` → 確認の画面で `y` | (できない) | (できない) |
 
 | 行にコメントする | 渡す前に確かめる | 修正コミットの付いたスレッド |

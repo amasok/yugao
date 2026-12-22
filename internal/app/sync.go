@@ -600,9 +600,11 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err := syncGuard(c0, c, m, link, run.expect); err != nil {
 		return res, err
 	}
-	if old, ok, err := tx.PRSnapshot(c.ID); err != nil {
+	old, ok, err := tx.PRSnapshot(c.ID)
+	if err != nil {
 		return res, err
-	} else if ok && newerReading(old, read) {
+	}
+	if ok && newerReading(old, read) {
 		res.Fresh = false
 		return res, nil
 	}
@@ -610,7 +612,7 @@ func (s *Sync) apply(tx Tx, c0 review.Change, link review.PRLink, read review.PR
 	if err != nil {
 		return res, err
 	}
-	st.touch, st.keepHold = touch, run.keepHold
+	st.old, st.touch, st.keepHold = old, touch, run.keepHold
 	plan, err := planSync(st, read, pos, now, s.newID)
 	if err != nil {
 		return plan.res, err

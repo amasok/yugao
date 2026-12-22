@@ -380,6 +380,9 @@ func threadOf(th github.ReviewThread, link review.PRLink) (review.GHThreadRead, 
 	}
 	t := review.GHThreadRead{NodeID: th.ID, Resolved: th.IsResolved, Outdated: th.IsOutdated, CanReply: th.ViewerCanReply,
 		CanResolve: th.ViewerCanResolve, Subject: review.SubjectLine}
+	if by := th.ResolvedBy; th.IsResolved && by != nil && review.ValidLogin(by.Login) {
+		t.ResolvedBy = by.Login
+	}
 	if th.SubjectType == "FILE" {
 		t.Subject = review.SubjectFile
 	}
@@ -499,13 +502,19 @@ func commentOf(id, url, body, association string, author *github.Author, created
 	return c, true, dropped
 }
 
-// checksOf is the summary of the head's checks: the rollup's state and the checks that did
-// not succeed (names terminal-safe, at most maxCheckName characters and maxChecks).
+// checksOf is the summary of the head's checks: the rollup's state, how many succeeded (not
+// the neutral and the skipped ones) and the checks that did not succeed (names
+// terminal-safe, at most maxCheckName characters and maxChecks).
 func checksOf(pr github.PRDetail) review.Checks {
 	out := review.Checks{State: enum(pr.ChecksState, "SUCCESS", "FAILURE", "ERROR", "PENDING", "EXPECTED")}
 	for _, ch := range pr.Checks {
+		if ch.Typename == "CheckRun" && ch.Status == "COMPLETED" && ch.Conclusion == "SUCCESS" ||
+			ch.Typename == "StatusContext" && ch.State == "SUCCESS" {
+			out.Passed++
+			continue
+		}
 		if len(out.Items) >= maxChecks {
-			break
+			continue
 		}
 		var name, state string
 		switch ch.Typename {
@@ -514,15 +523,12 @@ func checksOf(pr github.PRDetail) review.Checks {
 			switch {
 			case ch.Status != "COMPLETED":
 				state = word(ch.Status)
-			case ch.Conclusion == "SUCCESS" || ch.Conclusion == "NEUTRAL" || ch.Conclusion == "SKIPPED":
+			case ch.Conclusion == "NEUTRAL" || ch.Conclusion == "SKIPPED":
 				continue
 			default:
 				state = word(ch.Conclusion)
 			}
 		case "StatusContext":
-			if ch.State == "SUCCESS" {
-				continue
-			}
 			name, state = ch.Context, word(ch.State)
 		default:
 			continue

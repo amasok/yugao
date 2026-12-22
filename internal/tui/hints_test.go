@@ -192,6 +192,16 @@ func hintCases() []hintCase {
 		{"line, since the last review", line(func(m *Model) {
 			m.dview.rng.mode, m.dview.rng.diff = app.RangeSinceReview, m.diff
 		}), []string{"c", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeyWholeRange}},
+		{"line, since the last review, sent", line(func(m *Model) {
+			m.ov.SentOID = m.ov.ReviewedOID
+			m.dview.rng.mode, m.dview.rng.diff = app.RangeSinceReview, m.diff
+		}), []string{"c", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeySent}},
+		{"line, sent, no last review", line(func(m *Model) { m.ov.ReviewedOID, m.ov.SentOID = "", m.ov.ReviewedOID }),
+			[]string{"c", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeySent}},
+		{"line, since the last sending", line(func(m *Model) {
+			m.ov.SentOID = m.ov.ReviewedOID
+			m.dview.rng.mode, m.dview.rng.diff = app.RangeSent, m.diff
+		}), []string{"c", "V", "}/{", "n/N", "R", "?"}, []i18n.Text{tKeyWholeRange}},
 		{"Markdown", func(t *testing.T, l i18n.Lang, w, h int) *Model {
 			m := hintDiff(l, w, h, []readmodel.DiffFile{md}, nil)
 			onLine(t, m, "three")

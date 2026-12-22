@@ -851,10 +851,11 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 }
 
 // overviewOutbox are the overview's lines of the latest approval: the progress, and what
-// the user can do with a held or failed operation.
+// the user can do with a held or failed operation. An answer all sent is told by the GitHub
+// part (sentLines).
 func (m *Model) overviewOutbox(w int) []string {
 	ov, l := m.ov, m.lang
-	if len(ov.Outbox) == 0 {
+	if len(ov.Outbox) == 0 || m.respondSent() {
 		return nil
 	}
 	var parts []string
@@ -908,16 +909,7 @@ func (m *Model) overviewOutbox(w int) []string {
 	case m.editing():
 		title, again = tOutboxEdit.F(l, ov.PRNumber), "E"
 	}
-	progress := "" // (after the last operation)
-	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
-		// The same digits approval show prints (design-output.md 3 章).
-		progress += tOutboxPrint.F(l, fp[:12])
-	}
-	if ov.OutboxByWeb {
-		// Approved in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 7 章).
-		progress += tOutboxByWeb.In(l)
-	}
-	parts[len(parts)-1] += progress
+	parts[len(parts)-1] += m.approvalMark()
 	out := []string{rule(title, w)}
 	for i, s := range joinWrapped(parts, own(" → "), max(w-3, 1)) {
 		ls := wrap(s, "   ", w)

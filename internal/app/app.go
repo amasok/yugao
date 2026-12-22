@@ -408,6 +408,8 @@ type Query struct {
 	waitPoll time.Duration
 	// diffs keeps the last diff DiffRange read from git (nil: none is kept).
 	diffs *diffMemo
+	// pushes keeps the commits of the pushes the rounds read (nil: none are kept).
+	pushes *pushMemo
 	// watch keeps who waits (WithWatch; nil: nothing is written), watchLane the MCP
 	// server's lane written with it.
 	watch     WatchLog
@@ -425,7 +427,8 @@ func (q *Query) WithSendMode(mode string) *Query {
 func New(store Store, git Git, clock Clock, verify LinkVerifier) (*Review, *Query) {
 	mustHave("New", "the link verifier", verify)
 	d := newDeps(store, git, clock)
-	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second, diffs: &diffMemo{}}
+	return &Review{deps: d, verify: verify}, &Query{deps: d, verify: verify, waitPoll: time.Second, diffs: &diffMemo{},
+		pushes: &pushMemo{}}
 }
 
 func newDeps(store Store, git Git, clock Clock) deps {

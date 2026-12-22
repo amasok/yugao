@@ -38,7 +38,7 @@ sequenceDiagram
 | Read and comment | list `enter` → diff `d` → `c` / the whole change `C` | | |
 | Hand over, receive | overview `s` → `y` | `yugao review wait` → `yugao thread list --needs-agent` | `wait_for_review` → `list_threads` |
 | Fix and hand back | | `yugao thread addressed` → `yugao review request` | `mark_addressed` → `request_review` |
-| Read only what was fixed | diff `R` (since last time), `F` on a thread (its fix commits only) | `yugao diff --range since_review` | `get_diff` (`range: since_review`) |
+| Read only what was fixed | diff `R` (since last time, since last sent), `F` on a thread (its fix commits only) | `yugao diff --range since_review` (`sent`) | `get_diff` (`range: since_review`, `sent`) |
 | Open the PR | overview `P` → `y` on the confirmation screen | (cannot) | (cannot) |
 
 | Commenting on a line | Before handing over | A thread with its fix commit |

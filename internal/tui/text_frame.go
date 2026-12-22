@@ -48,6 +48,14 @@ var (
 	// tRangeSinceNote is under the diff since the last hand-off.
 	tRangeSinceNote = i18n.New("[前回から] は、渡したあとの全部のコミットです ・ この範囲のファイル %d",
 		"[since last time] is every commit after you handed it over · files in this range: %d")
+	// Since the last sending (openspec/changes/pr-followup design-respond.md 7 章).
+	tRangeSent           = i18n.New("範囲: 前回の送信から (%s のあと)", "range: since last sent (after %s)")
+	tRangeTitleSent      = i18n.New("範囲: [前回の送信から] %s…%s", "range: [since last sent] %s…%s")
+	tRangeTitleSentShort = i18n.New("範囲: [前回の送信から]", "range: [since last sent]")
+	tRangeUnpushed       = i18n.New("未 push %d", "not pushed %d")
+	tRangeSentNote       = i18n.New("[前回の送信から] は、GitHub に送ったあとの全部のコミットです ・ この範囲のファイル %d ・ 変わっていないファイル %d",
+		"[since last sent] is every commit after you last sent to GitHub · files in this range: %d · unchanged: %d")
+	tTreeUnchanged = i18n.New("前回の送信から変わっていません", "unchanged since last sent")
 	tReloaded      = i18n.New("読み直しました", "reloaded")
 	tReloading     = i18n.New("読み直しています…", "reloading…")
 	tReloadedWarn  = i18n.New("読み直しました ─ ⚠ %s", "reloaded ─ ⚠ %s")

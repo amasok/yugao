@@ -395,6 +395,9 @@ type ChangeDetail struct {
 	// (propose_reviewers): nothing is sent until the user approves them on a confirmation
 	// screen. Names stored not of their form are left out.
 	ProposedReviewers []string `json:"proposed_reviewers"`
+	// Rounds are the rounds of one's own pull request that were sent, the first first
+	// (openspec/changes/pr-followup design-respond.md 6.3).
+	Rounds []Round `json:"rounds,omitempty"`
 }
 
 // DiffLine is one line of a hunk. Old and New are 0 (left out) on the side the line is not on.
@@ -449,9 +452,10 @@ func FileCommitOf(c review.Commit) *FileCommit {
 }
 
 // Diff is a change's diff (get_diff). With the range since_review, BaseOID is the head the
-// user last saw; with thread, the diff is of the thread's fix commits as one, BaseOID the
-// first parent of the oldest and HeadOID the newest. Note says what was shown instead of
-// what was asked (the whole diff when the head last seen is not in the history, …).
+// user last saw; with sent, the head GitHub got by the last sending; with thread, the diff
+// is of the thread's fix commits as one, BaseOID the first parent of the oldest and HeadOID
+// the newest. Note says what was shown instead of what was asked (the whole diff when the
+// head last seen is not in the history, …).
 type Diff struct {
 	BaseOID string `json:"base_oid"`
 	HeadOID string `json:"head_oid"`

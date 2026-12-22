@@ -16,6 +16,7 @@ import (
 const (
 	RangeAll         = "all"          // the merge-base to the head
 	RangeSinceReview = "since_review" // the head the user last saw to the head
+	RangeSent        = "sent"         // the head GitHub got by the last sending to the head
 	RangeThread      = "thread"       // a thread's fix commits: the oldest's first parent to the newest
 )
 
@@ -33,11 +34,13 @@ var (
 	errThreadOnlyRange  = i18n.Errorf(tThreadOnlyRange)
 	errRangeNeedsThread = i18n.Errorf(tRangeNeedsThread)
 	errPathNotInDiff    = i18n.Errorf(tPathNotInDiff)
+	errNotSent          = i18n.Errorf(tNotSent)
 )
 
 // DiffRange is a change's diff in a range (spec local-review: 前回からの差分, review-tui: 修正
 // コミットを見る): the whole change, what changed since the user last handed it off (the
-// whole change, with a note, when that head is not in the head's history), or the fix
+// whole change, with a note, when that head is not in the head's history), what changed
+// since the user last sent to GitHub (likewise; refused before the first sending), or the fix
 // commits of a thread as one diff (one viewer may read).
 func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput) (readmodel.Diff, error) {
 	rng := in.Range
@@ -45,7 +48,7 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 		rng = RangeAll
 	}
 	switch rng {
-	case RangeAll, RangeSinceReview, RangeThread:
+	case RangeAll, RangeSinceReview, RangeSent, RangeThread:
 	default:
 		return readmodel.Diff{}, inputErr("range", errBadRange)
 	}
@@ -74,6 +77,10 @@ func (q *Query) DiffRange(ctx context.Context, viewer actor.Actor, in DiffInput)
 		return out, nil
 	case rng == RangeSinceReview:
 		if out.BaseOID, out.Note, err = q.sinceReview(ctx, c); err != nil {
+			return readmodel.Diff{}, err
+		}
+	case rng == RangeSent:
+		if out.BaseOID, out.Note, err = q.sinceSent(ctx, c); err != nil {
 			return readmodel.Diff{}, err
 		}
 	}
@@ -232,19 +239,45 @@ func (q *Query) sinceReview(ctx context.Context, c review.Change) (string, terms
 	if c.ReviewedOID == "" {
 		return c.BaseOID, termsafe.TextOf(tNoteNotHandedYet.In(i18n.Default())), nil
 	}
-	ok, err := q.git.HasCommit(ctx, c.ReviewedOID)
+	return q.rangeFrom(ctx, c, c.ReviewedOID, tNoteRewritten)
+}
+
+// sinceSent is where "since the last sending" starts on one's own pull request
+// (openspec/changes/pr-followup design-respond.md 7 章): the head last sent to
+// GitHub (sentHead), or the merge-base, with a note, when that is not in the head's history.
+func (q *Query) sinceSent(ctx context.Context, c review.Change) (string, termsafe.Text, error) {
+	sent := ""
+	if !c.IsTheirs() && c.PRNumber != 0 {
+		if err := q.store.View(ctx, func(tx ReadTx) error {
+			ops, err := tx.OpsOfChange(c.ID)
+			sent = sentHead(ops)
+			return err
+		}); err != nil {
+			return "", "", err
+		}
+	}
+	if sent == "" {
+		return "", "", inputErr("range", errNotSent)
+	}
+	return q.rangeFrom(ctx, c, sent, tNoteSentRewritten)
+}
+
+// rangeFrom is from when it is in the history of c's head, or c's merge-base with the note
+// gone (which takes from).
+func (q *Query) rangeFrom(ctx context.Context, c review.Change, from string, gone i18n.Text) (string, termsafe.Text, error) {
+	ok, err := q.git.HasCommit(ctx, from)
 	if err != nil {
 		return "", "", err
 	}
 	if ok {
-		if ok, err = q.git.IsAncestor(ctx, c.ReviewedOID, c.HeadOID); err != nil {
+		if ok, err = q.git.IsAncestor(ctx, from, c.HeadOID); err != nil {
 			return "", "", err
 		}
 	}
 	if !ok {
-		return c.BaseOID, termsafe.TextOf(tNoteRewritten.F(i18n.Default(), review.Short(c.ReviewedOID))), nil
+		return c.BaseOID, termsafe.TextOf(gone.F(i18n.Default(), review.Short(from))), nil
 	}
-	return c.ReviewedOID, "", nil
+	return from, "", nil
 }
 
 // fixDiff is the diff of the fix commits of links that are in the change's range, as one

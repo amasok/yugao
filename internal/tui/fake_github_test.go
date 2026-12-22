@@ -108,6 +108,7 @@ func (h *fakeHub) publish(id string) {
 				PRNumber: n, PRURL: termsafe.Text(fakePRURL(n))},
 		}
 		c.ov.OutboxFingerprint = fakeID("fp_")
+		c.ov.LastSent, c.ov.SentOID = &readmodel.Sending{Ops: c.ov.Outbox, At: time.Now().UTC()}, c.ov.HeadOID
 		c.ov.GH = &readmodel.GHBoard{}
 	})
 }
@@ -214,7 +215,7 @@ func (h *fakeHub) sync(c *fakeChange) (*readmodel.PRState, error) {
 	gh := *c.ov.GH
 	gh.State, gh.ReviewDecision, gh.ChecksState, gh.MergeState = ps.State, ps.ReviewDecision, ps.Checks.State, ps.MergeState
 	gh.SyncedAt = &now
-	c.ov.GH, c.ov.PR = &gh, ps
+	c.ov.GH, c.ov.PR, c.synced = &gh, ps, &d
 	cp := *ps
 	if pr.merged {
 		c.change().State, c.change().ClosedBy = review.StateClosed, review.ClosedByGitHub
@@ -452,6 +453,39 @@ func outboxState(c *fakeChange) (again, blocked bool) {
 	return again, false
 }
 
+// mergeWhy is what keeps c's pull request d from being merged, the warning of the screen
+// and the methods allowed: the screen's and the overview's.
+func (c *fakeChange) mergeWhy(d fakegithub.ReviewData) (why []string, warn string, methods []string) {
+	if c.change().Turn != review.TurnUser {
+		why = append(why, whyAgentTurnJA)
+	}
+	// The sync refused a head that is not an oid. GitHub's commits are never here
+	// before F (no fetch), so a head that is not the local one is GitHub's ahead.
+	if d.HeadOID != c.ov.HeadOID {
+		why = append(why, whyGitHubAheadJA)
+	}
+	if _, blocked := outboxState(c); blocked {
+		why = append(why, whyUnfinishedJA)
+	}
+	if d.ReviewDecision == "CHANGES_REQUESTED" {
+		why = append(why, whyChangesJA)
+	}
+	judged, warn := mergeJudgeJA(d)
+	why = append(why, judged...)
+	for _, m := range []struct {
+		name string
+		off  bool
+	}{{outbox.MethodMerge, d.NoMerge}, {outbox.MethodSquash, d.NoSquash}, {outbox.MethodRebase, d.NoRebase}} {
+		if !m.off {
+			methods = append(methods, m.name)
+		}
+	}
+	if len(methods) == 0 {
+		why = append(why, whyNoMethodJA)
+	}
+	return why, warn, methods
+}
+
 func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string) (readmodel.MergePreview, error) {
 	var out readmodel.MergePreview
 	if err := actor.Check(by, actor.OpApproveMerge); err != nil {
@@ -486,36 +520,8 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 			return app.ErrPRNotOpen
 		}
 		d := pr.data
-		var why []string
-		if c.change().Turn != review.TurnUser {
-			why = append(why, whyAgentTurnJA)
-		}
-		// The sync refused a head that is not an oid. GitHub's commits are never here
-		// before F (no fetch), so a head that is not the local one is GitHub's ahead.
-		if d.HeadOID != c.ov.HeadOID {
-			why = append(why, whyGitHubAheadJA)
-		}
-		again, blocked := outboxState(c)
-		if blocked {
-			why = append(why, whyUnfinishedJA)
-		}
-		if d.ReviewDecision == "CHANGES_REQUESTED" {
-			why = append(why, whyChangesJA)
-		}
-		judged, warn := mergeJudgeJA(d)
-		why = append(why, judged...)
-		var methods []string
-		for _, m := range []struct {
-			name string
-			off  bool
-		}{{outbox.MethodMerge, d.NoMerge}, {outbox.MethodSquash, d.NoSquash}, {outbox.MethodRebase, d.NoRebase}} {
-			if !m.off {
-				methods = append(methods, m.name)
-			}
-		}
-		if len(methods) == 0 {
-			why = append(why, whyNoMethodJA)
-		}
+		why, warn, methods := c.mergeWhy(d)
+		again, _ := outboxState(c)
 		if len(why) > 0 {
 			return &app.MergeBlockedError{Reasons: why}
 		}
