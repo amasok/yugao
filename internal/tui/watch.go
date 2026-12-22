@@ -247,6 +247,9 @@ func (c *CrossModel) watchesHere() []app.Watch {
 	return ws
 }
 
+// watchRank is app.WatchRank of w at now.
+func watchRank(w app.Watch, now time.Time) int { return app.WatchRank(app.WatchState(w, now), w.Idle) }
+
 // watchOn reports whether w is on the repository key: written with its owner/name, or with
 // its store's own scope (CrossRepo.LocalWatch).
 func (c *CrossModel) watchOn(w app.Watch, key string) bool {
@@ -263,14 +266,9 @@ func (c *CrossModel) agentText() string {
 		return ""
 	}
 	now := c.opt.Now()
-	w := ws[0]
-	on := false
-	for _, x := range ws {
-		if app.WatchState(x, now) == readmodel.WatchStateWatching {
-			w, on = x, true
-			break
-		}
-	}
+	// (the newest of the least rank)
+	w := slices.MinFunc(ws, func(a, b app.Watch) int { return watchRank(a, now) - watchRank(b, now) })
+	on := app.WatchState(w, now) == readmodel.WatchStateWatching
 	via := ""
 	switch {
 	case strings.HasPrefix(w.Writer, "agent:mcp:"):
@@ -294,7 +292,7 @@ func (c *CrossModel) agentText() string {
 	return tAgentWrites.In(c.lang)
 }
 
-// rowWatch is the watch that covers row r's change (app.WatchCovers): one on now first,
+// rowWatch is the watch that covers row r's change (app.WatchCovers): by app.WatchRank,
 // then the newest; ok false when no agent watches it.
 func (c *CrossModel) rowWatch(r readmodel.DashRow) (w app.Watch, ok bool) {
 	if r.Change == nil || len(c.watches) == 0 {
@@ -305,15 +303,12 @@ func (c *CrossModel) rowWatch(r readmodel.DashRow) (w app.Watch, ok bool) {
 		return w, false
 	}
 	now := c.opt.Now()
-	best := ""
 	for _, x := range c.watches {
-		st := app.WatchState(x, now)
-		if st == "" || !c.watchOn(x, r.Key) || !app.WatchCovers(x, id, r.Change.Lane) {
+		if app.WatchState(x, now) == "" || !c.watchOn(x, r.Key) || !app.WatchCovers(x, id, r.Change.Lane) {
 			continue
 		}
-		on, was := st == readmodel.WatchStateWatching, best == readmodel.WatchStateWatching
-		if !ok || on && !was || on == was && x.Since.After(w.Since) {
-			w, ok, best = x, true, st
+		if d := watchRank(x, now) - watchRank(w, now); !ok || d < 0 || d == 0 && x.Since.After(w.Since) {
+			w, ok = x, true
 		}
 	}
 	return w, ok

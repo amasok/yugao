@@ -37,6 +37,9 @@ var (
 	// tPropOpened: a on a proposal not shown whole only opened it.
 	tPropOpened = i18n.New("案の全文です。読んでから、もう一度 a を押すと受け入れます",
 		"the whole proposal: read it, then press a again to accept it")
+	// tPickWaiting: a on a thread whose plan is accepted, with a reply proposal waiting.
+	tPickWaiting = i18n.New("返信案は受け入れ待ちです。tab で返信案に替えて、読んでから a を押してください",
+		"the reply proposal waits: press tab to pick it, read it, then press a")
 	tThreadToPlan  = i18n.New("a/e/x → 対応案", "a/e/x → the plan")
 	tThreadToReply = i18n.New("a/e/x → 返信案", "a/e/x → the reply proposal")
 	// The keys' line of a thread in the diff after review-layout's stage 3 (openspec
@@ -342,8 +345,13 @@ func (m *Model) threadKey(th readmodel.Thread, s string) (tea.Cmd, bool) {
 }
 
 // pickDraft puts thread id's reply draft r in what to send, or takes it out, as it is on
-// the screen: another in its place since is refused.
+// the screen: another in its place since is refused. A proposal waiting is not put in here:
+// picking it would accept it, not read (readFirst).
 func (m *Model) pickDraft(id string, r readmodel.ReplyDraft) tea.Cmd {
+	if r.Proposal == "waiting" {
+		m.setStatus(tPickWaiting.In(m.lang))
+		return nil
+	}
 	on, status := !r.Picked, tRespPutIn.In(m.lang)
 	if !on {
 		status = tRespTakenOut.In(m.lang)

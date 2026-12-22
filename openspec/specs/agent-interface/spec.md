@@ -846,7 +846,7 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 - **THEN** 2 つの出力は同じ JSON の形と値になる
 
 ### Requirement: 対応案を置く
-`draft_reply` (CLI の `yugao thread draft-reply <thread> --plan-file P`) は `plan` (1 バイト〜16 KiB) を受け、スレッドの対応案 (直し方の方針、GitHub に送らない) を置くか、受け入れ待ちの自分の対応案を書き直す (MUST)。`body` と `plan` のどちらかが要り、両方なら 1 つのトランザクションで置く。返信の下書きを置けないスレッドでも対応案は置ける。人が受け入れた対応案は書き換えられない。`list_drafts`・`list_threads` は対応案を種類 `plan` で、版の番号と一緒に返す。
+`draft_reply` (CLI の `yugao thread draft-reply <thread> --plan-file P`) は `plan` (1 バイト〜16 KiB) を受け、スレッドの対応案 (直し方の方針、GitHub に送らない) を置くか、受け入れ待ちの自分の対応案を書き直す (MUST)。`body` と `plan` のどちらかが要り、両方なら 1 つのトランザクションで置く。見えない文字 (空白・制御文字・幅 0 や向きを変える文字など) だけの返信案と対応案は、空として断る。返信の下書きを置けないスレッドでも対応案は置ける。人が受け入れた対応案は書き換えられない。`list_drafts`・`list_threads` は対応案を種類 `plan` で、版の番号と一緒に返す。
 根拠: review-layout の design-thread.md 4 章 (#248)
 
 #### Scenario: 返信案と対応案を一度に

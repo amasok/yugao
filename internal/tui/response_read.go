@@ -11,10 +11,10 @@ import (
 
 var (
 	// The proposal is longer than the screen: which end of it a showed.
-	tRespReadEnd = i18n.New("画面より長い案の終わりです。全部読んでから、もう一度 a を押すと受け入れます",
-		"the end of a proposal longer than the screen: read all of it, then press a again to accept it")
-	tRespReadHead = i18n.New("画面より長い案の初めです。全部読んでから、もう一度 a を押すと受け入れます",
-		"the beginning of a proposal longer than the screen: read all of it, then press a again to accept it")
+	tRespReadEnd = i18n.New("長い案の終わりです。全部読んでから、もう一度 a で受け入れます",
+		"the end of a long proposal: read it all, then a again to accept")
+	tRespReadHead = i18n.New("長い案の初めです。全部読んでから、もう一度 a で受け入れます",
+		"the start of a long proposal: read it all, then a again to accept")
 )
 
 // lineSpan is lines from..end-1 of a side.

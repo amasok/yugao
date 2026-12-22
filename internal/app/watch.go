@@ -108,14 +108,23 @@ func WatcherOf(w Watch, state string) readmodel.Watcher {
 	return out
 }
 
-// sortWatchers puts the watching first, then the newest.
+// WatchRank orders the watchers on the screens, the least first: watching, writing an
+// answer, given nothing (idle).
+func WatchRank(state string, idle bool) int {
+	switch {
+	case state == readmodel.WatchStateWatching:
+		return 0
+	case !idle:
+		return 1
+	}
+	return 2
+}
+
+// sortWatchers puts them by WatchRank, then the newest first.
 func sortWatchers(ws []readmodel.Watcher) {
 	slices.SortStableFunc(ws, func(a, b readmodel.Watcher) int {
-		if (a.State == readmodel.WatchStateWatching) != (b.State == readmodel.WatchStateWatching) {
-			if a.State == readmodel.WatchStateWatching {
-				return -1
-			}
-			return 1
+		if d := WatchRank(a.State, a.Idle) - WatchRank(b.State, b.Idle); d != 0 {
+			return d
 		}
 		return b.Since.Compare(a.Since)
 	})
