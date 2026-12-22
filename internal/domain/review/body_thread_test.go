@@ -78,6 +78,7 @@ func TestFollowBody(t *testing.T) {
 		{"the line removed", five, strings.Replace(five, "line 3\n", "", 1), 3, 3, 2, 2, true},
 		{"the first line removed", five, strings.TrimPrefix(five, "line 1\n"), 1, 1, 1, 1, true},
 		{"the last lines removed", five, numbered(3), 4, 5, 3, 3, true},
+		{"both ends of the range rewritten", five, "line 1\n二\nline 3\nline 4\n五", 2, 5, 5, 5, true},
 		{"emptied", five, "", 2, 3, 0, 0, true},
 		{"the same line many times", "a\na\na\na", "x\na\na\na\na", 3, 3, 4, 4, false},
 		{"40 lines to 5", numbered(40), "1\n2\n3\n4\n5", 30, 35, 5, 5, true},

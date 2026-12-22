@@ -55,7 +55,7 @@ func bodyText(tx ReadTx, c review.Change) (t review.BodyTexts, cut bool, err err
 }
 
 // bodyFollow moves the threads about a change's title and body from the texts their stored
-// lines are of to the texts now. The diff is made once, when a thread is first moved.
+// lines are of to the texts now. The bodies' diff is made once, when a thread about the body is first moved.
 type bodyFollow struct {
 	from, now review.BodyTexts
 	hunks     []anchor.Hunk
@@ -91,7 +91,7 @@ func (f *bodyFollow) thread(th review.Thread) review.Thread {
 	if f == nil || th.About == nil {
 		return th
 	}
-	if !f.made {
+	if !f.made && th.About.Part == review.PartBody {
 		f.hunks, f.made = anchor.TextHunks(f.from.Body, f.now.Body), true
 	}
 	p := review.FollowBody(*th.About, f.hunks, f.now)
