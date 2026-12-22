@@ -469,11 +469,7 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	if r := roleWord(l, th.Role); r != "" {
 		parts = append(parts, r)
 	}
-	state := threadState(l, th)
-	if s := statusMarks(th); s != "" {
-		state = s + " " + state
-	}
-	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, state), sep), w))}
+	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, headState(l, th)), sep), w))}
 	var body []string
 	if isOutdated(th) && th.Anchor != nil {
 		body = m.originLines(th, w)

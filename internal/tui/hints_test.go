@@ -173,6 +173,11 @@ func hintCases() []hintCase {
 	withDraft.Comments[1].Draft = true
 	resolvedThread := hintThread("th_rs", 0)
 	resolvedThread.State, resolvedThread.Talk.State = "resolved", string(review.TalkResolved)
+	planned := func(fixes int, state string) readmodel.Thread {
+		th := hintThread("th_pl", fixes)
+		th.State, th.Talk.State, th.Plan = state, state, planOf("accepted", 1, "直します")
+		return th
+	}
 	ghWaiting := hintGHThread("th_gw", true, false)
 	ghWaiting.ReplyDraft.Proposal = "waiting"
 	ghMine := hintGHThread("th_gm", true, true)
@@ -230,6 +235,15 @@ func hintCases() []hintCase {
 			return m
 		}, []string{"r", "X", "z", "enter", "?"}, []i18n.Text{tKeyReopenX}},
 		{"thread open, drafts of before", thread(withDraft, false), []string{"e", "r", "X", "z", "?"}, []i18n.Text{tKeyEditDraft}},
+		{"thread open, plan accepted", thread(planned(0, "open"), false), []string{"x", "r", "X", "z", "?"}, []i18n.Text{tKeyDropProposal, tKeyFold}},
+		{"thread open, plan accepted and fixed", thread(planned(1, "open"), false), []string{"X", "r", "F", "z", "x", "?"}, []i18n.Text{tKeyThisFix}},
+		{"thread open, plan accepted, fixed and resolved", func(t *testing.T, l i18n.Lang, w, h int) *Model {
+			th := planned(1, "resolved")
+			m := hintDiff(l, w, h, sample, nil, th)
+			m.dview.setOpen(m, th.ID, true)
+			onRow(t, m, func(r row) bool { return r.kind == rowThread && r.thread == th.ID })
+			return m
+		}, []string{"X", "r", "F", "z", "?"}, []i18n.Text{tKeyReopenX}},
 		{"GitHub thread open", thread(hintGHThread("th_gn", false, true), false), []string{"r", "i", "X", "z", "enter", "?"}, []i18n.Text{tKeyReplyIt, tKeyAsk}},
 		{"GitHub thread, a proposal waiting", thread(ghWaiting, false), []string{"a", "e", "x", "i", "r", "?"}, []i18n.Text{tKeyDropProposal}},
 		{"GitHub thread, one's draft", thread(ghMine, false), []string{"a", "e", "r", "i", "X", "?"}, []i18n.Text{tRespKeysPick}},

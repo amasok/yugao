@@ -101,14 +101,17 @@ var (
 	tDiffFixOne      = i18n.New("修正コミット %s %s", "fix commit %s %s")
 	tDiffSinceThread = i18n.New("スレッドを立てた %s から今の head %s まで (このファイルだけ)", "from %s, where the thread was started, to the head %s now (this file only)")
 	tDiffFixMany     = i18n.New("修正コミット %d 個 %s…%s (最初の親から最後まで)", "%d fix commits %s…%s (from the first's parent to the last)")
-	tFoldCount       = i18n.NewN("  (%d 件)", "  (%d comment)", "  (%d comments)")
-	tFoldUnsent      = i18n.New("  (下書き・未送信)", "  (draft, not sent)")
-	tFoldLost        = i18n.New("  (下書き・届いていません)", "  (draft, not reached)")
-	tRoundParen      = i18n.New(" (ラウンド %d)", " (round %d)")
-	tFixLineKey      = i18n.New("  (F で差分)", "  (F for its diff)")
-	tGroupFile       = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
-	tGroupOutdated   = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
-	tGroupLost       = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
+	// tDiffFixNote is under the line of the fix commits' diff (and of the diff since a
+	// thread).
+	tDiffFixNote   = i18n.New("この差分にはコメントを付けられません", "no comments can be put on this diff")
+	tFoldCount     = i18n.NewN("  (%d 件)", "  (%d comment)", "  (%d comments)")
+	tFoldUnsent    = i18n.New("  (下書き・未送信)", "  (draft, not sent)")
+	tFoldLost      = i18n.New("  (下書き・届いていません)", "  (draft, not reached)")
+	tRoundParen    = i18n.New(" (ラウンド %d)", " (round %d)")
+	tFixLineKey    = i18n.New("  (F で差分)", "  (F for its diff)")
+	tGroupFile     = i18n.New("ファイルへのコメント (%d)", "comments on this file (%d)")
+	tGroupOutdated = i18n.New("古くなったスレッド (%d) ── 今の差分に元の行がありません", "outdated threads (%d) ── their lines are not in the diff now")
+	tGroupLost     = i18n.New("差分の外の行のスレッド (%d)", "threads on lines outside the diff (%d)")
 	// The diff's threads (openspec/changes/archive/2026-12-22-review-layout design-diff.md 2・3 章).
 	tDiffPRWide = i18n.NewN("PR 全体のコメント %d 件 ・ 2 で見る", "%d comment on the whole PR · 2 shows it",
 		"%d comments on the whole PR · 2 shows them")
