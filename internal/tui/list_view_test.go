@@ -196,7 +196,7 @@ func TestOverviewReadClampsSelection(t *testing.T) {
 	m.oview.sel, other.sel = 7, 9
 	ov := readmodel.Overview{BoardItem: readmodel.BoardItem{ChangeSummary: readmodel.ChangeSummary{ID: "chg_a", State: "published", Turn: "user"}}}
 	ov.Threads = []readmodel.Thread{{ID: "th_1", State: "open", GitHub: &readmodel.ThreadGitHub{}}, {ID: "th_2", State: "open"}}
-	m.update(overviewMsg{seq: m.seq, id: "chg_a", ov: ov})
+	m.update(overviewMsg{id: "chg_a", ov: ov})
 	n := len(m.selectable())
 	if n == 0 || m.oview.sel != n-1 || other.sel != n-1 {
 		t.Fatalf("sel %d / %d, want %d", m.oview.sel, other.sel, n-1)

@@ -326,7 +326,7 @@ func TestAttackReadClampsToZero(t *testing.T) {
 	m.oview.sel = 3
 	ov := *m.ov
 	ov.Threads = nil
-	m.update(overviewMsg{seq: m.seq, id: "chg_p", ov: ov})
+	m.update(overviewMsg{readSpan: m.ovRead, id: "chg_p", ov: ov})
 	if m.oview.sel != 0 {
 		t.Errorf("sel = %d", m.oview.sel)
 	}
