@@ -345,6 +345,7 @@ func runCross(ctx context.Context, cs *wire.CrossServices, place wire.Place, the
 		StartNotes:     notes,
 		Lane:           theme.lane,
 		Watches:        cs.Watches,
+		AutoRequest:    cs.AutoRequest,
 	}
 	if cs.Cross != nil { // (a nil *app.Cross in the interface would not be nil, #147)
 		opt.Cross = cs.Cross

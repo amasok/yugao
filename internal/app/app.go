@@ -283,6 +283,9 @@ type Tx interface {
 	// The requests' writes: each move is a conditional update, false when the request was
 	// not in the state expected (taken by another agent, canceled, ended).
 	InsertRequest(r review.Request) error
+	// AddRequestThreads gives a queued request of yugao's own (actor.UserAuto) the threads
+	// ths (all it has then): false when it is not queued, or not yugao's.
+	AddRequestThreads(id string, ths []review.ThreadID, now time.Time) (bool, error)
 	TakeRequest(id string, by actor.Actor, now time.Time) (bool, error)
 	FinishRequest(id string, by actor.Actor, state review.RequestState, note, resultOID string, now time.Time) (bool, error)
 	// ReleaseRequest puts a request taken by `by` back in the queue (false when it is not

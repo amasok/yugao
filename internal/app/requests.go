@@ -156,22 +156,8 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 			}
 			req.Worktree = worktree
 		}
-		body := in.Note
-		if body == "" {
-			body = "@" + string(kind)
-		}
-		m, err := review.NewMessage(msgID, id, by, review.MessageRequest, body, now)
-		if err != nil {
-			return err
-		}
-		m.RequestID = reqID
-		if err := tx.InsertMessage(m); err != nil {
-			return err
-		}
 		out = req
-		// The request's id and kind and how many threads: never its note (design.md 7.1).
-		return addEvent(tx, by, now, id, review.Event{Kind: review.EventAgentRequest, Request: reqID,
-			RequestKind: kind, Count: min(len(req.Threads), review.MaxEventCount)})
+		return recordRequest(tx, req, msgID, now)
 	})
 	if err != nil && made.tree {
 		// Not asked: the worktree made for it goes (nothing records it), and its branch only
@@ -184,6 +170,31 @@ func (r *Review) Request(ctx context.Context, by actor.Actor, in RequestInput) (
 		}
 	}
 	return out, err
+}
+
+// recordRequest keeps the new request req in its change's conversation, as message msgID of
+// who asked, and tells the event of it.
+func recordRequest(tx Tx, req review.Request, msgID string, now time.Time) error {
+	body := req.Note
+	if body == "" {
+		body = "@" + string(req.Kind)
+	}
+	m, err := review.NewMessage(msgID, req.ChangeID, req.CreatedBy, review.MessageRequest, body, now)
+	if err != nil {
+		return err
+	}
+	m.RequestID = req.ID
+	if err := tx.InsertMessage(m); err != nil {
+		return err
+	}
+	return requestEvent(tx, req, now)
+}
+
+// requestEvent tells that req was asked, or given more threads: its id and kind and how many
+// threads, never its note (openspec/changes/archive/2026-12-17-external-tools design.md 7.1).
+func requestEvent(tx Tx, req review.Request, now time.Time) error {
+	return addEvent(tx, req.CreatedBy, now, req.ChangeID, review.Event{Kind: review.EventAgentRequest, Request: req.ID,
+		RequestKind: req.Kind, Count: min(len(req.Threads), review.MaxEventCount)})
 }
 
 // changeAndMeta reads change id and the repository (false when they cannot be read).

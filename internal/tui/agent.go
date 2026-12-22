@@ -340,11 +340,7 @@ func (m *Model) msgLines(msgs []readmodel.Message, w, room int, backp *int) []st
 
 // messageLines is one message: who and when, what it is, then its text.
 func (m *Model) messageLines(msg readmodel.Message, w int) []string {
-	who := tConvYou.In(m.lang)
-	if msg.AuthorKind != "user" {
-		who = gl().Agent + " " + oneLine(msg.Author)
-	}
-	head := " " + who + " " + msg.CreatedAt.Local().Format("01/02 15:04")
+	head := " " + msgWriter(m.lang, msg) + " " + msg.CreatedAt.Local().Format("01/02 15:04")
 	switch msg.Kind {
 	case "discarded":
 		head += "  " + tConvDiscarded.In(m.lang)

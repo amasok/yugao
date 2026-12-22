@@ -3,6 +3,7 @@ package readmodel
 import (
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -22,6 +23,9 @@ type Request struct {
 	// Kind is reply (answer the threads), fix (fix what the threads ask) or review (review
 	// the whole change) or ask (what the note says).
 	Kind string `json:"kind"`
+	// Origin is who asked: OriginUser, the user, or OriginAuto, yugao by the user's setting
+	// [agent] auto_request (#257; the note is empty then).
+	Origin string `json:"origin"`
 	// State is queued, taken, done, failed, withdrawn or canceled.
 	State   string        `json:"state"`
 	Note    termsafe.Text `json:"note"`
@@ -54,10 +58,24 @@ type Request struct {
 	UpdatedAt time.Time `json:"updated_at"`
 }
 
+// The values of a request's Origin.
+const (
+	OriginUser = "user"
+	OriginAuto = "auto"
+)
+
+// originOf is the origin of a request made by a.
+func originOf(a actor.Actor) string {
+	if a == actor.UserAuto {
+		return OriginAuto
+	}
+	return OriginUser
+}
+
 // RequestOf is r as shown at now (pr: its change's pull request's number; branch: its
 // change's branch; refs: its change's references, checked again here).
 func RequestOf(r review.Request, pr int, branch string, refs review.Refs, now time.Time) Request {
-	out := Request{ID: r.ID, ChangeID: string(r.ChangeID), PR: pr, Refs: checkedRefs(refs).Values(), Kind: string(r.Kind), State: string(r.State),
+	out := Request{ID: r.ID, ChangeID: string(r.ChangeID), PR: pr, Refs: checkedRefs(refs).Values(), Kind: string(r.Kind), Origin: originOf(r.CreatedBy), State: string(r.State),
 		Note: termsafe.TextOf(r.Note), Threads: []string{}, HeadOID: termsafe.Visible(r.HeadOID),
 		TakenBy: termsafe.TextOf(string(r.TakenBy)), ResultNote: termsafe.TextOf(r.ResultNote),
 		Stale: r.Stale(now), CreatedAt: r.CreatedAt.UTC(), UpdatedAt: r.UpdatedAt.UTC()}
@@ -143,7 +161,12 @@ type CrossRequest struct {
 	CreatedAt, UpdatedAt time.Time
 	// Waiting is how many proposals tied to it wait for the user.
 	Waiting int
+	// Origin is who asked (Request.Origin).
+	Origin string
 }
+
+// Auto reports whether yugao asked r by the user's setting.
+func (r CrossRequest) Auto() bool { return r.Origin == OriginAuto }
 
 // Open reports whether r is not ended (queued or taken).
 func (r CrossRequest) Open() bool {
@@ -174,7 +197,8 @@ func CrossRequestsOf(rs []review.CrossRequest) []CrossRequest {
 				string(review.RequestFailed), string(review.RequestWithdrawn), string(review.RequestCanceled)),
 			Note:       termsafe.TextOf(r.Note).Clip(review.MaxCrossText),
 			ResultNote: termsafe.TextOf(r.ResultNote).Clip(review.MaxCrossText),
-			Threads:    count(r.Threads), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Waiting: count(r.Waiting)})
+			Threads:    count(r.Threads), CreatedAt: r.CreatedAt, UpdatedAt: r.UpdatedAt, Waiting: count(r.Waiting),
+			Origin: originOf(actor.Actor(r.CreatedBy))})
 	}
 	return out
 }

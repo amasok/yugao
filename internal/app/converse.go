@@ -602,9 +602,9 @@ func (sc messageScope) shownMessages(ms []review.Message) ([]readmodel.Message, 
 }
 
 // shownTo reports whether viewer is shown a message of author: the user all, an agent only a
-// user's or an agent's (not agent:ask's, nor a writer of no known kind).
+// user's, an agent's or yugao's own request (not agent:ask's, nor a writer of no known kind).
 func shownTo(viewer, author actor.Actor) bool {
-	return viewer.IsUser() || author.IsUser() || author.IsAgent()
+	return viewer.IsUser() || author.IsUser() || author.IsAgent() || author == actor.UserAuto
 }
 
 // MaxMessageWait is the longest WaitMessages waits (list_messages' wait_sec).
@@ -708,6 +708,10 @@ func userSpoke(ms []review.Message) bool {
 	for _, m := range ms {
 		switch {
 		case m.Author.IsUser() && (m.Kind == review.MessageSay || m.Kind == review.MessageRequest):
+			return true
+		case m.Author == actor.UserAuto && m.Kind == review.MessageRequest:
+			// yugao asked by the user's setting (#257): an agent that waits here, not for a
+			// request, wakes too.
 			return true
 		case m.ProposalKind == review.ProposalPlan && (m.Kind == review.MessageAccepted || m.Kind == review.MessageEdited):
 			return true

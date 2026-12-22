@@ -93,6 +93,9 @@ var bareReply = regexp.MustCompile("(^|[^A-Za-z0-9_`])reply([^A-Za-z0-9_`]|$)")
 // replyWords are the uses of the word reply that are not the tool, one per text.
 var replyWords = []string{
 	"Do not push or reply on GitHub",
+	// The value of [agent] auto_request in the help of yugao status (#257).
+	`("off" か "reply")`,
+	`"off" or "reply"`,
 	"the user has written a draft reply;",
 	"draft reply",
 	"yugao thread reply",

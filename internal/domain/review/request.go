@@ -94,21 +94,25 @@ var (
 	ErrTooManyRequests     = i18n.Errorf(tTooManyRequests)
 	tRequestKindOpen       = i18n.New("前に頼んだものが終わっていません (c で取り消す)", "the one asked before is not finished (c cancels it)")
 	ErrRequestKindOpen     = i18n.Errorf(tRequestKindOpen)
-	tNoRequest             = i18n.New("その頼みごとはありません", "no such request")
-	ErrNoRequest           = i18n.Errorf(tNoRequest)
-	tRequestTaken          = i18n.New("ほかの agent が受け取りました", "another agent took it")
-	ErrRequestTaken        = i18n.Errorf(tRequestTaken)
-	tRequestCanceled       = i18n.New("取り消された頼みごとです", "the request was canceled")
-	ErrRequestCanceled     = i18n.Errorf(tRequestCanceled)
-	tRequestNotYours       = i18n.New("あなたが受け取った頼みごとではありません", "you did not take that request")
-	ErrRequestNotYours     = i18n.Errorf(tRequestNotYours)
-	tRequestEnded          = i18n.New("終わった頼みごとです", "the request has ended")
-	ErrRequestEnded        = i18n.Errorf(tRequestEnded)
-	tRequestResultKind     = i18n.New("result は done・failed・withdraw・release のどれかです", "result is done, failed, withdraw or release")
-	ErrRequestResultKind   = i18n.Errorf(tRequestResultKind)
-	tRequestCommit         = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
-	ErrRequestCommit       = i18n.Errorf(tRequestCommit)
-	tRequestCommitHere     = i18n.New("この修正は変更のブランチに直接コミットします。commit なしで終えてください", "this fix is committed directly on the change's branch: finish it without commit")
+	tRequestAutoOpen       = i18n.New("yugao が設定 [agent] auto_request で自動で頼んだものが終わっていません (c で取り消すと、自分で頼めます)",
+		"the one yugao asked by itself (the setting [agent] auto_request) is not finished (cancel it with c to ask yourself)")
+	// ErrRequestAutoOpen is ErrRequestKindOpen of a request of actor.UserAuto's.
+	ErrRequestAutoOpen   = i18n.Errorf(tRequestAutoOpen)
+	tNoRequest           = i18n.New("その頼みごとはありません", "no such request")
+	ErrNoRequest         = i18n.Errorf(tNoRequest)
+	tRequestTaken        = i18n.New("ほかの agent が受け取りました", "another agent took it")
+	ErrRequestTaken      = i18n.Errorf(tRequestTaken)
+	tRequestCanceled     = i18n.New("取り消された頼みごとです", "the request was canceled")
+	ErrRequestCanceled   = i18n.Errorf(tRequestCanceled)
+	tRequestNotYours     = i18n.New("あなたが受け取った頼みごとではありません", "you did not take that request")
+	ErrRequestNotYours   = i18n.Errorf(tRequestNotYours)
+	tRequestEnded        = i18n.New("終わった頼みごとです", "the request has ended")
+	ErrRequestEnded      = i18n.Errorf(tRequestEnded)
+	tRequestResultKind   = i18n.New("result は done・failed・withdraw・release のどれかです", "result is done, failed, withdraw or release")
+	ErrRequestResultKind = i18n.Errorf(tRequestResultKind)
+	tRequestCommit       = i18n.New("commit は修正 (fix) の頼みごとだけです", "commit is for a fix request only")
+	ErrRequestCommit     = i18n.Errorf(tRequestCommit)
+	tRequestCommitHere   = i18n.New("この修正は変更のブランチに直接コミットします。commit なしで終えてください", "this fix is committed directly on the change's branch: finish it without commit")
 	// ErrRequestCommitHere is a commit given on finishing a fix with no worktree (asked
 	// before the pull request): its commits are linked by their Yugao-Thread lines.
 	ErrRequestCommitHere = i18n.Errorf(tRequestCommitHere)
@@ -186,6 +190,24 @@ func NewRequest(id string, c Change, by actor.Actor, kind RequestKind, threads [
 	if !by.IsUser() {
 		return Request{}, actor.ErrUserOnly
 	}
+	return newRequest(id, c, by, kind, threads, note, now)
+}
+
+// NewAutoRequest is yugao's own request of replies to threads on change c, by the user's
+// setting [agent] auto_request (#257, openspec/changes/pr-followup design-respond.md 2.3):
+// by must be actor.UserAuto; the kind is reply and the note empty, whatever wrote the
+// comments. On one's own pull request only.
+func NewAutoRequest(id string, c Change, by actor.Actor, threads []ThreadID, now time.Time) (Request, error) {
+	if err := actor.Check(by, actor.OpAutoRequest); err != nil {
+		return Request{}, err
+	}
+	if err := c.CheckOp(actor.OpAutoRequest); err != nil {
+		return Request{}, err
+	}
+	return newRequest(id, c, by, RequestReply, threads, "", now)
+}
+
+func newRequest(id string, c Change, by actor.Actor, kind RequestKind, threads []ThreadID, note string, now time.Time) (Request, error) {
 	if !ValidRequestKind(kind) {
 		return Request{}, ErrRequestKind
 	}
@@ -236,6 +258,9 @@ func CheckOpenRequests(open []Request, kind RequestKind) error {
 			continue
 		}
 		if r.Kind == kind {
+			if r.CreatedBy == actor.UserAuto {
+				return ErrRequestAutoOpen // not one the user remembers asking
+			}
 			return ErrRequestKindOpen
 		}
 		n++

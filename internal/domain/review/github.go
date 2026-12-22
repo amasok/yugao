@@ -590,3 +590,17 @@ func Awaiting(t Thread, comments []Comment, viewerLogin string) bool {
 	}
 	return false
 }
+
+// AutoAsk is the comment yugao may ask an agent to answer by itself (#257,
+// openspec/changes/pr-followup design-respond.md 2.2 の 1・2): the last word of GitHub thread
+// t (comments oldest first) when it waits for an answer, is of one of the repository's
+// people (never a bot nor an outsider, even on a thread the user gave the agent), and the
+// thread is not held back. False when there is none, or when the viewer is not known (whose
+// comment it is cannot be told).
+func AutoAsk(t Thread, comments []Comment, viewer string) (Comment, bool) {
+	if viewer == "" || !t.IsGitHub() || t.Hold == HoldHold || !Awaiting(t, comments, viewer) {
+		return Comment{}, false
+	}
+	last, ok := lastWord(comments)
+	return last, ok && last.GH.Insider && !last.GH.IsBot()
+}

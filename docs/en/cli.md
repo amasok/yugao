@@ -117,7 +117,7 @@ Take and end what the user asked the agents in the TUI (answers to threads, `rep
 | Command | What it does |
 |---|---|
 | `yugao agent wait [<change>] [--lane <lane>] [--timeout <seconds>] [--json]` | Wait until a request comes (1 to 600 seconds, default 300); at once when one is waiting. With `<change>` only that change's requests, with `--lane` only those of changes whose lane is exactly that (`YUGAO_LANE` is not read). A request another agent released comes back only to a narrowed wait. Exit code 3 when the time is up. `--json` prints `{"status": "queued" \| "timeout", "requests": [...]}` |
-| `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true` |
+| `yugao agent requests [<change>] [--json]` | List the requests (of the whole repository without a change). `state` is `queued`, `taken`, `done`, `failed`, `withdrawn` or `canceled`; a taken one that has not moved for 30 minutes has `stale: true`. `origin` is `user` or `auto` (asked by yugao by the setting; `(automatic)` without `--json`) |
 | `yugao agent take <request> [--json]` | Take a request waiting. Refused when another agent took it first. Prints the request and the threads it names (only the comments handed over) |
 | `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <text>] [--commit <oid>] [--json]` | End a request you took. Only the writer that took it, and only while it is taken (a canceled one is refused). `--note` (up to 4 KiB) is shown to the user as the agent's own word. `--result release` puts it back in the queue for another agent (`--note` must say why; one a draft or a proposal was tied to after it was taken cannot be released) |
 
@@ -157,6 +157,7 @@ While `schema_version` (currently 1) stays the same, the keys below are not remo
 | `mode` | `repo`, `folder` |
 | `read_at` | When it was read (RFC 3339, UTC) |
 | `note` | Why there is no registration or it cannot be used (`""` otherwise) |
+| `auto_request` | The value now of the setting `[agent] auto_request`, by which yugao asks about new GitHub comments by itself (`off` or `reply`; `off` when it cannot be read; [agents.md](agents.md#asking-about-new-github-comments-by-itself-auto_request)) |
 | `totals` | `changes` (number of rows, not counting `more`), `needs_you` (`user` + `held` + `failed`: what you open in the TUI to approve and so on), `user`, `agent`, `sending`, `held`, `failed`, `pr_closed`, `awaiting` (sum of the GitHub threads awaiting your reply), `more` (changes beyond 50 not made into rows), `repos_unread` (repositories whose `status` is not `ok`) |
 | `repos[]` | `name`, `scope` (the registration's `owner/name`; only when the repository matches one registered entry that is not duplicated), `status` (`ok`, `missing`, `nodata`, `unreadable`, `older`, `newer`), `reason` (why, when not `ok`), `version` (the store version for `older` and `newer`), `bare` (`true` only when the repository is bare), `rows`, `more`, `read_at` |
 | `repos[].threads` | The threads of the changes and of the other people's pull requests under review of a repository read, counted by their state as the user sees them: `{new, unreplied, waiting, fixed, resolved, others}` (a thread may count in several; `fixed` counts the fixes not looked at). Counted from the store alone, with no git and no GitHub. Absent for a repository not read, and for one with too many threads to count (not 0) |
@@ -464,7 +465,7 @@ The kinds of events (`kind`):
 | `approval_sent` | All the operations of one approval were sent | `approval`, `count` (the operations sent) |
 | `approval_rejected` | You discarded what waited for approval | `approval` |
 | `approval_failed` | Sending failed or was held | `approval`, `reason` (`failed`, `held`) |
-| `agent_request` | You asked the agents something | `request` (`req_…`), `request_kind` (`reply`, `fix`, `review`), `count` (the threads it is about) |
+| `agent_request` | You asked the agents something. Also when yugao asked by the setting `[agent] auto_request`, and when it added threads to that request before an agent took it (one more line with the same `request`) | `request` (`req_…`), `request_kind` (`reply`, `fix`, `review`), `count` (the threads it is about) |
 | `user_message` | You wrote in the conversation (the agent tab, a line of the diff, a thread; the first message of a new thread of talk too). An `@` request is `agent_request` only, never this | `message` (the message's id, `msg_…`) |
 | `plan_accepted` | You accepted a thread's plan, as it is or edited. Accepting a reply proposal and discarding a proposal print nothing | `message` (the id of the record of accepting, `msg_…`) |
 | `gap` | Events were lost (the store was made again, old ones deleted, or restored from a copy) | `repo`. Read status again |

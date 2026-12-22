@@ -117,7 +117,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | コマンド | すること |
 |---|---|
 | `yugao agent wait [<change>] [--lane <レーン>] [--timeout <秒>] [--json]` | 頼みごとが来るまで待つ (1〜600 秒、既定 300)。来ていればすぐ返す。`<change>` でその変更の、`--lane` でレーンが完全に一致する変更の頼みごとだけを待つ (`YUGAO_LANE` は読まない)。ほかの agent が戻した頼みごとは、絞ったときだけ返る。時間切れは終了コード 3。`--json` は `{"status": "queued" \| "timeout", "requests": [...]}` |
-| `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true` |
+| `yugao agent requests [<change>] [--json]` | 頼みごとの一覧 (変更を省くとリポジトリ全体)。`state` は `queued`・`taken`・`done`・`failed`・`withdrawn`・`canceled`。受け取ってから 30 分動きのないものは `stale: true`。`origin` は `user` か `auto` (設定で yugao が頼んだもの。`--json` なしでは `(自動)`) |
 | `yugao agent take <request> [--json]` | 待っている頼みごとを受け取る。ほかの agent が先に受け取っていれば断る。頼みごとと、対象のスレッド (渡されたコメントだけ) を出す |
 | `yugao agent finish <request> --result done\|failed\|withdraw\|release [--note <文>] [--commit <oid>] [--json]` | 受け取った頼みごとを終える。終えられるのは受け取った書き手だけで、作業中の間だけ (取り消されたものは断る)。`--note` (4 KiB まで) はユーザーに「agent の申告」として見せる。`--result release` はほかの agent のために待ちに戻す (`--note` に理由が要る。受け取ってから下書き・提案を結んだものは戻せない) |
 
@@ -157,6 +157,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `mode` | `repo`・`folder` |
 | `read_at` | 読んだ時刻 (RFC 3339、UTC) |
 | `note` | 登録がない・登録を使えないときのわけ (なければ `""`) |
+| `auto_request` | 新しい GitHub のコメントを yugao が自動で頼む設定 `[agent] auto_request` の今の値 (`off`・`reply`。読めないときは `off`。[agents.md](agents.md#新しい-github-のコメントを自動で頼む-auto_request)) |
 | `totals` | `changes` (行の数。`more` を含まない)・`needs_you` (`user` + `held` + `failed`: TUI で開いて承認などをするもの)・`user`・`agent`・`sending`・`held`・`failed`・`pr_closed`・`awaiting` (返事がまだの GitHub のスレッドの数の和)・`more` (50 件を超えて行にしなかった変更の数)・`repos_unread` (`status` が `ok` でないリポジトリの数) |
 | `repos[]` | `name`・`scope` (登録の `owner/name`。登録の 1 項目に当たり、重なっていないときだけ付く)・`status` (`ok`・`missing`・`nodata`・`unreadable`・`older`・`newer`)・`reason` (`ok` でないときのわけ)・`version` (`older`・`newer` の store の版)・`bare` (`true`: bare のリポジトリのときだけ)・`rows`・`more`・`read_at` |
 | `repos[].threads` | 読めたリポジトリの変更とレビュー中のほかの人の PR のスレッドを、ユーザーから見た状態で数えたもの `{new, unreplied, waiting, fixed, resolved, others}` (1 つのスレッドが複数に入る。`fixed` は見ていない修正だけ)。store だけから数え、git も GitHub も読まない。読めなかったリポジトリと、スレッドが多すぎて数えないリポジトリには無い (0 ではない) |
@@ -464,7 +465,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 | `approval_sent` | 1 つの承認の操作が全部送れた | `approval`・`count` (送った操作の数) |
 | `approval_rejected` | 人が承認待ちを捨てた | `approval` |
 | `approval_failed` | 送れなかった・保留になった | `approval`・`reason` (`failed`・`held`) |
-| `agent_request` | 人が agent に頼んだ | `request` (`req_…`)・`request_kind` (`reply`・`fix`・`review`)・`count` (対象のスレッドの数) |
+| `agent_request` | 人が agent に頼んだ。設定 `[agent] auto_request` で yugao が頼んだときと、そのまだ受け取られていない頼みごとにスレッドを足したとき (同じ `request` でもう 1 行) も | `request` (`req_…`)・`request_kind` (`reply`・`fix`・`review`)・`count` (対象のスレッドの数) |
 | `user_message` | 人が会話に書いた (agent のタブ・差分の行・スレッド。新しい会話のスレッドの初めの発言も)。`@` の頼みごとは `agent_request` だけで、これは出ない | `message` (発言の id `msg_…`) |
 | `plan_accepted` | 人がスレッドの対応案を受け入れた (直して受け入れたときも)。返信案の受け入れと、案を捨てたことは出ない | `message` (受け入れの記録の id `msg_…`) |
 | `gap` | 出来事が消えた (store を作り直した・古いものを消した・写しから戻した) | `repo`。`status` を読み直してください |

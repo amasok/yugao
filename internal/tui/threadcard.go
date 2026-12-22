@@ -346,10 +346,7 @@ func (m *Model) sayItem(th readmodel.Thread, msg readmodel.Message, pointed bool
 	sep := tSep.In(l)
 	when := ago(l, m.opt.Now(), msg.CreatedAt)
 	user := msg.AuthorKind == "user"
-	who := tConvYou.In(l)
-	if !user {
-		who = gl().Agent + " " + oneLine(msg.Author)
-	}
+	who := msgWriter(l, msg)
 	id := "m:" + msg.ID
 	switch msg.Kind {
 	case "discarded", "accepted", "edited":
@@ -375,7 +372,7 @@ func (m *Model) sayItem(th readmodel.Thread, msg readmodel.Message, pointed bool
 	}
 	head := who + sep + when
 	if th.Talk == nil {
-		if user {
+		if user || msg.AuthorKind == kindAuto {
 			head += sep + tCardAsked.In(l)
 		} else {
 			head += sep + tCardAnswered.In(l)

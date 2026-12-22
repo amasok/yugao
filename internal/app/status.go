@@ -38,6 +38,8 @@ type Status struct {
 	// (nil: none).
 	watch     WatchLog
 	watchHere func(context.Context) string
+	// autoRequest is the user's setting [agent] auto_request (WithAutoRequest; nil: off).
+	autoRequest func() string
 }
 
 // StatusAsk is what a status reads besides the stores.
@@ -195,8 +197,14 @@ func (s *Status) ReadWithReviews(ctx context.Context) (readmodel.Status, error) 
 // what was read before it is cut to its bounds: Filter says them.
 func (s *Status) ReadWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
 	out, err := s.readWith(ctx, ask)
-	if err != nil || !ask.Watchers {
+	if err != nil {
 		return out, err
+	}
+	if s.autoRequest != nil && s.autoRequest() == readmodel.AutoRequestReply {
+		out.AutoRequest = readmodel.AutoRequestReply
+	}
+	if !ask.Watchers {
+		return out, nil
 	}
 	// The watchers of the repositories read (design-status.md 10.5): only read, after them.
 	var scopes []string
@@ -227,7 +235,14 @@ func (s *Status) WithWatchers(log WatchLog, here func(context.Context) string) *
 	return s
 }
 
-// readWith is ReadWith without the watchers.
+// WithAutoRequest gives the status the user's setting [agent] auto_request, read at each
+// status (without it, it is off): the value only.
+func (s *Status) WithAutoRequest(mode func() string) *Status {
+	s.autoRequest = mode
+	return s
+}
+
+// readWith is ReadWith without the watchers and the setting.
 func (s *Status) readWith(ctx context.Context, ask StatusAsk) (readmodel.Status, error) {
 	if ask.Repo != "" && s.mode != readmodel.StatusFolder {
 		return readmodel.Status{}, ErrStatusRepoInRepo

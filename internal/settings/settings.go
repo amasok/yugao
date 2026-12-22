@@ -22,6 +22,10 @@ type Config struct {
 	// AgentRefused says why [agent] command is not used ("" when it is): config.toml can be
 	// written by someone else (internal/config sets it, and empties Agent.Command).
 	AgentRefused string `toml:"-"`
+	// AutoRequestRefused says why [agent] auto_request is not taken ("" when it is):
+	// internal/config sets it, and turns it off, when config.toml can be written by someone
+	// else.
+	AutoRequestRefused string `toml:"-"`
 	// WebApproval is [web_approval]: approving in the browser with `yugao web`
 	// (openspec/changes/archive/2026-12-07-web-approval design-web.md 6 章).
 	WebApproval WebApprovalConfig `toml:"web_approval"`
@@ -106,6 +110,28 @@ type AgentConfig struct {
 	ExchangeDir string   `toml:"exchange_dir"`
 	// Timeout is a duration ("5m"); "" is DefaultAgentTimeout.
 	Timeout string `toml:"timeout"`
+	// AutoRequest is what yugao asks the watching agent by itself when a sync brings a new
+	// comment of an insider to the user's pull request (#257, openspec/changes/pr-followup
+	// design-respond.md 2 章): "off" (or "") nothing, "reply" for reply drafts.
+	AutoRequest string `toml:"auto_request"`
+}
+
+// The values AgentConfig.AutoRequest may take ("" is AutoRequestOff).
+const (
+	AutoRequestOff   = "off"
+	AutoRequestReply = "reply"
+)
+
+// AutoRequestModes are the values AgentConfig.AutoRequest may take.
+var AutoRequestModes = []string{"", AutoRequestOff, AutoRequestReply}
+
+// AutoRequestMode is [agent] auto_request: AutoRequestReply only when it is just that, else
+// AutoRequestOff.
+func (c AgentConfig) AutoRequestMode() string {
+	if c.AutoRequest == AutoRequestReply {
+		return AutoRequestReply
+	}
+	return AutoRequestOff
 }
 
 // The bounds of [agent] timeout, and its default.
@@ -210,5 +236,6 @@ var Languages = []string{"", "auto", "ja", "en"}
 
 // Default is the settings when config.toml sets nothing.
 func Default() Config {
-	return Config{UI: UIConfig{Theme: "auto", Language: "auto"}, Review: ReviewConfig{Send: SendSubmit}}
+	return Config{UI: UIConfig{Theme: "auto", Language: "auto"}, Review: ReviewConfig{Send: SendSubmit},
+		Agent: AgentConfig{AutoRequest: AutoRequestOff}}
 }

@@ -4,13 +4,16 @@
 package config
 
 import (
+	"fmt"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
 
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/settings"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // validateAgent checks [agent] (Issue #35, design.md 2 章): one of command and exchange_dir,
@@ -32,6 +35,9 @@ func validateAgent(a settings.AgentConfig) error {
 		if !strings.HasPrefix(d, "~/") && !filepath.IsAbs(d) {
 			return i18n.Errorf(tExchangeNotAbs, d)
 		}
+	}
+	if !slices.Contains(settings.AutoRequestModes, a.AutoRequest) {
+		return fmt.Errorf("agent.auto_request: unknown value %q (want off or reply)", termsafe.String(a.AutoRequest))
 	}
 	if a.Timeout != "" {
 		d, err := time.ParseDuration(a.Timeout)

@@ -416,11 +416,12 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		count := agentCounter{approvalkey.NewAgentSyncs(filepath.Join(stateDir, approvalkey.AgentSyncFile), here)}
 		s.Sync = hooked(app.NewSync(sa, repo, app.SystemClock{}, reader, agentVerify), o.beforeApply).WithAgentCounter(count).
 			WithTheirs(repo, reader, agentVerify, sa).WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
-			WithAgentOthers(othersReader{reader}, othersGateOf(o, here))
+			WithAgentOthers(othersReader{reader}, othersGateOf(o, here)).WithAutoRequest(autoRequests{o: o, in: here})
 		s.agent.Sync = s.Sync
 		// get_status reads the reviews and the planned branches only when asked (ReadWith).
 		s.Status = RepoStatus(repo.CommonDir(), registeredScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})).WithReviews(agentReviews(s.Sync, repo.CommonDir())).
-			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt)).WithWatchers(watches, storeScopeOf(repo.CommonDir()))
+			WithPlanned(repoPlanned(o, registry, repo.CommonDir(), wt)).WithWatchers(watches, storeScopeOf(repo.CommonDir())).
+			WithAutoRequest(autoRequestMode(o))
 		s.Approval = RepoApproval(repo, o.env, o.home, registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
 		s.ApprovalList = RepoApprovalList(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
 		s.Events = RepoEvents(repo.CommonDir(), repoScope(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}))
@@ -434,7 +435,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithOthers(othersReader{reader}).
 		// link_pr reads only of the repository the user registered (openspec/changes/archive/2026-12-15-link-own-pr
 		// design.md 4.2): repo_meta and the proposal can be written from a sandbox.
-		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env})
+		WithRegisteredRepo(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}).
+		WithAutoRequest(autoRequests{o: o, in: []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}})
 	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
 		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo)
