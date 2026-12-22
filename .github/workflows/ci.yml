@@ -26,14 +26,21 @@ permissions:
 jobs:
   # This is the only full run before a merge (scripts/land.sh pr only builds and vets), so
   # it runs with -race. One job took about 30 minutes: the packages are split into shards
-  # run side by side (scripts/test_shard.sh; a package it does not name is in rest).
+  # run side by side (scripts/test_shard.sh; a package it does not name is in rest, and the
+  # tests of the longest packages are split too).
+  #
+  # Most of that time was -race checking SQLite itself (C turned into Go) and its libc. A PR
+  # leaves those two out: yugao's code and the driver (modernc.org/sqlite) are still checked.
+  # The weekly and manual runs check everything. ci-cache.yml builds with the same flags.
   test:
     strategy:
       # A failure in one shard does not hide those of the others.
       fail-fast: false
       matrix:
-        shard: [store, tui, wire, rest]
+        shard: [tui-1/3, tui-2/3, tui-3/3, wire-1/2, wire-2/2, store, app, mcp, rest]
     runs-on: ubuntu-latest
+    env:
+      RACE: ${{ github.event_name == 'pull_request' && '-race -gcflags=modernc.org/sqlite/lib=-race=false -gcflags=modernc.org/libc=-race=false' || '-race' }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -56,8 +63,8 @@ jobs:
             go-ci-${{ runner.os }}-
       # Keep the timeout equal to GOFLAGS in .claude/settings.json (scripts/land_test.sh).
       - run: |
-          pkgs=$(bash scripts/test_shard.sh ${{ matrix.shard }})
-          go test -race -timeout 40m $pkgs
+          args=$(bash scripts/test_shard.sh ${{ matrix.shard }})
+          go test $RACE -timeout 40m $args
 
   vet:
     runs-on: ubuntu-latest
