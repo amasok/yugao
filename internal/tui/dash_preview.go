@@ -121,6 +121,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	if localChange(r) && c.dashTabFor(r) == tabOverview {
 		return c.localPreview(r, w, now)
 	}
+	if r.Kind == readmodel.DashLeft {
+		return c.leftPreview(r, w, now)
+	}
 	l := c.lang
 	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
 	head := c.repoLabel(r.Key, r.Repo)
@@ -135,6 +138,9 @@ func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []st
 	out = append(out, c.dashTabBar(r, w), "")
 	line := func(s string) { out = append(out, " "+cut(s, w-1)) }
 	tab := c.dashTabFor(r)
+	if tab == tabOverview && c.mergedRow(r) {
+		out = append(out, c.mergedLines(r, w, now)...)
+	}
 	if tab == tabOverview && r.Imported() && !r.Closed && r.Section != readmodel.DashApprovals {
 		if minePreview(r) {
 			out = append(out, c.mineAgentLines(r, w, now)...)

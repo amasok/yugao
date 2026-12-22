@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The response screen's proposals (openspec/changes/pr-followup design-respond.md 3 章),
+// The response screen's proposals (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章),
 // pushed at: the store changing under a question or an input, late diffs, narrow screens and
 // hostile text.
 

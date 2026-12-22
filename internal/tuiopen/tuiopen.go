@@ -148,7 +148,7 @@ type answer struct {
 }
 
 // where is a TUI's answer to where: the marks of the work trees it has open (#258,
-// openspec/changes/pr-followup design-merge.md 3.8), never their paths.
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.8), never their paths.
 type where struct {
 	Marks []string `json:"marks"`
 }

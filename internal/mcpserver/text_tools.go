@@ -22,10 +22,12 @@ var (
 			"While the proposal is there, change.link_proposal is shown, and sync_reviews and the screen to publish cannot be used.")
 	dGetReview = i18n.New("変更の概要 (説明・コミット・ファイル・番・スレッドの数) と next_action。"+
 		"pr.send_mode は、ユーザーが承認したときの返信の初めの送り方 (submit: すぐ送る、pending: GitHub の下書きのレビューに積む。ユーザーが確認の画面で変えられる)。"+
-		"rounds は、自分の PR でユーザーが返信を送ったところまでの回ごとの数 (comments: 前に送ってから来たほかの人のコメント、talk: スレッドでの会話、fixes: push した修正コミット、replies: 送った返信、pending: 下書きのレビューに積んだ)。%s",
+		"rounds は、自分の PR でユーザーが返信を送ったところまでの回ごとの数 (comments: 前に送ってから来たほかの人のコメント、talk: スレッドでの会話、fixes: push した修正コミット、replies: 送った返信、pending: 下書きのレビューに積んだ)。"+
+		"merge は、merge された自分の PR の記録と、ユーザーが選んだ片付けの段ごとの結果 (パスは出ない)。%s",
 		"The change's overview (description, commits, files, turn, number of threads) and next_action. "+
 			"pr.send_mode is how the replies are first sent when the user approves (submit: at once, pending: added to a pending review on GitHub; the user can change it on the confirmation screen). "+
-			"rounds are, on the user's own pull request, the numbers of each round the user ended by sending answers (comments: others' that came since the sending before, talk: said on the threads, fixes: the fix commits pushed, replies: the answers sent, pending: added to a pending review).%s")
+			"rounds are, on the user's own pull request, the numbers of each round the user ended by sending answers (comments: others' that came since the sending before, talk: said on the threads, fixes: the fix commits pushed, replies: the answers sent, pending: added to a pending review). "+
+			"merge is how the user's own pull request was merged and how each step of the cleanup the user chose went (no paths).%s")
 	dListThreads = i18n.New("変更のスレッド (既定は未解決と対応済み)。needs_agent: true が、あなたの対応を待つもの。ユーザーの下書きは出ない。"+
 		"origin: github のスレッドは GitHub のレビューの写しで、ユーザーが渡したものだけが、渡したときまでのコメントで出る。reply_draft は GitHub への返信の下書き (ユーザーのものも出る)。"+
 		"reply_draft が state: posted・on_pending: true なら、ユーザーが GitHub の下書きのレビューに積んだ返信 (まだ Submit されていない。答えたもの)。"+

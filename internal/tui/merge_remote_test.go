@@ -14,7 +14,7 @@ import (
 )
 
 // GitHub's branch and the base's fast-forward on the screens (#258, openspec/changes/
-// pr-followup design-merge.md 2・3.6・4 章).
+// archive/2026-12-23-pr-followup design-merge.md 2・3.6・4 章).
 
 // mergeCleaningAll is the screen to merge with every row of the cleanup.
 func mergeCleaningAll(id string, edit func(gh, base *readmodel.CleanupItem)) *mergeView {

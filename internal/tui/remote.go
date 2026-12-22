@@ -477,6 +477,11 @@ func (c *CrossModel) watchEditor(opt Options) Options {
 // typing reports whether something is being written, asked or done on the view or the
 // screen gone into (design-tui.md 4 章): a place given is then only kept.
 func (c *CrossModel) typing() bool {
+	return c.asking() || c.inner != nil && c.inner.typing()
+}
+
+// asking is typing of the view itself.
+func (c *CrossModel) asking() bool {
 	switch {
 	case c.confirm != nil, c.mig != nil, c.wk != nil, c.planAsk != nil, c.mineAsk != nil, c.getAsk != nil,
 		c.wtPick != nil, c.place != nil, c.places != nil, c.ghReg != nil && !c.ghReg.away, c.pick != nil,
@@ -485,13 +490,18 @@ func (c *CrossModel) typing() bool {
 	case c.dash != nil && (c.dash.typing || c.dash.pick != nil):
 		return true
 	}
-	return c.inner != nil && c.inner.typing()
+	return false
 }
 
 // typing reports whether the screen takes letters as input, asks, or is in the middle of
 // something (design-tui.md 4 章): an input, a y/N, a screen that takes the keys, the
 // choices of N and O, a confirmation screen on the stack, a sending, a sync or a write.
 func (m *Model) typing() bool {
+	return m.asking() || m.sendingNow() || m.syncingNow() || m.inflight > 0
+}
+
+// asking is typing without the work going on by itself.
+func (m *Model) asking() bool {
 	if m.input != nil || m.confirm != nil || m.wk != nil || m.gh.pick != nil || m.others != nil {
 		return true
 	}
@@ -506,5 +516,5 @@ func (m *Model) typing() bool {
 			return true
 		}
 	}
-	return m.sendingNow() || m.syncingNow() || m.inflight > 0
+	return false
 }

@@ -10,7 +10,7 @@ import (
 )
 
 // CleanupPlan is the part of the screen to merge that says what is cleaned up afterwards
-// (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's and the page's of
+// (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2 章): the TUI's and the page's of
 // yugao web, never in JSON for others (it has local paths).
 type CleanupPlan struct {
 	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's
@@ -114,6 +114,16 @@ type CleanupResult struct {
 	Move bool
 	// Left: something is still to be done, and may be tried again by itself.
 	Left bool
+}
+
+// RetryPlan is what of a change's cleanup is left and may be tried again, as the user is
+// asked about it (X on the dashboard, design-merge.md 5.3): the TUI's only (it has local
+// paths).
+type RetryPlan struct {
+	ChangeID   review.ChangeID
+	Number     int
+	ApprovalID string
+	Steps      []CleanupDone
 }
 
 // CleanupChange is a change's part of a run: the steps that ended in it.

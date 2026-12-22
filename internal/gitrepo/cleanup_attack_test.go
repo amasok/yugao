@@ -13,7 +13,7 @@ import (
 )
 
 // Attacks on the removal of a merged change's worktree and branch (#258,
-// openspec/changes/pr-followup design-merge.md 3.2・3.4).
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.2・3.4).
 
 // A hook of the configuration (hook.<name>.command, git 2.54) is not stopped by
 // core.hooksPath: deleting the branch must not run it, also when no worktree was looked at

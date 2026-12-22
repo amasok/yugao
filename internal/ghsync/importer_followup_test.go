@@ -9,7 +9,7 @@ import (
 )
 
 // Who resolved a thread is read for a resolved one only, and only a login that is one
-// (openspec/changes/pr-followup design-respond.md 4.3).
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4.3).
 func TestImporterResolvedBy(t *testing.T) {
 	imp, _, pulls, link := newImporter(t)
 	thread := func(resolved bool, by string) fakegithub.Thread {

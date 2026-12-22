@@ -638,6 +638,8 @@ func (p *fakePublish) Send(context.Context) (readmodel.SendResult, error) {
 				}
 				res.Sent++
 				res.Merged = append(res.Merged, c.ov.ID)
+				res.Made = append(res.Made, readmodel.MergeMade{ChangeID: c.ov.ID, Number: m.Number, Base: termsafe.VisibleText(m.BaseBranch),
+					Method: readmodel.MethodWord(m.Method)})
 			}
 		}
 		return nil

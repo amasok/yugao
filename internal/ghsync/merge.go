@@ -64,7 +64,7 @@ func (s *Sender) Merge(ctx context.Context, v outbox.Verified) outbox.Report {
 	return outbox.Report{Outcome: outbox.Sent, MergeCommit: got.Commit, Result: outbox.Result{At: got.Date.UTC()}}
 }
 
-// DeleteBranch deletes GitHub's branch of the merge of o (#258, openspec/changes/pr-followup
+// DeleteBranch deletes GitHub's branch of the merge of o (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 4.1): GitHub is read right before, and the branch goes only while the pull
 // request is merged at the approved head and nothing keeps the branch
 // (outbox.DeleteBranchCheck); GitHub itself compares the branch with that head as it deletes

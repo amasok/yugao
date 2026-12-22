@@ -10,7 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cleanup after a merge approved in the browser (#258, openspec/changes/pr-followup
+// The cleanup after a merge approved in the browser (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3.7 章): what the screen chose is signed in the merge's approval, and
 // done by the server's process once GitHub said it merged, then again each minute while the
 // section is open for what was left (the use case stops trying ten minutes after the

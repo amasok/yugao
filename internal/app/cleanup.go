@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cleanup on this computer after a merge (#258, openspec/changes/pr-followup
+// The cleanup on this computer after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3 章). It removes a user's worktree and branch, so whatever is not
 // certain stays:
 //
@@ -38,6 +38,7 @@ type CleanupGit interface {
 	BranchWorktree(ctx context.Context, branch string) (outbox.FFWorktree, error)
 	CheckRemovable(ctx context.Context, path, branch, head string, keep ...string) (review.WorktreeCheck, error)
 	RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.WorktreeCheck, error)
+	WorktreeGone(path string) bool
 	BranchMerged(ctx context.Context, branch, head string) (oid string, ok bool, err error)
 	DeleteBranchIf(ctx context.Context, branch, oid string) (review.CleanupReason, error)
 	// The base's fast-forward (cleanup_remote.go), as F's (FFGit).
@@ -456,7 +457,7 @@ func (u *Cleanup) Run(ctx context.Context, by actor.Actor) (readmodel.CleanupRes
 		}
 		rows = rows[n:]
 	}
-	return res, nil
+	return res, u.settle(ctx)
 }
 
 // Wait waits for a Run under way to end: before the store is closed and the process ends,
@@ -522,13 +523,11 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 			res.Left = true // GitHub has not said yet where to
 			continue
 		}
-		if step == review.CleanupWorktree && !otherHead && u.here(p.Cleanup.Worktree.Path) {
-			if u.moveFirst(ctx, p, at) {
-				res.Move, res.Left = true, true
-				break
-			}
+		if step == review.CleanupWorktree && !otherHead && u.moveFirst(ctx, p, at) {
+			res.Move, res.Left = true, true
+			break
 		}
-		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead)
+		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead, false)
 		if err != nil {
 			return err
 		}
@@ -557,7 +556,7 @@ func sameChange(at cleanupAround, p outbox.MergePayload) bool {
 // moveFirst reports whether this process has to leave its work tree, which is to be
 // removed: only when nothing else keeps it, so that it is not left for nothing.
 func (u *Cleanup) moveFirst(ctx context.Context, p outbox.MergePayload, at cleanupAround) bool {
-	if !u.canMove() || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
+	if !u.here(p.Cleanup.Worktree.Path) || !u.canMove() || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
 		return false
 	}
 	t := p.Cleanup.Worktree
@@ -574,12 +573,27 @@ func ignoredAsApproved(now review.IgnoredFiles, t *outbox.CleanupTree) bool {
 
 // step takes one step, does it and records how it went. nil: another process has it, or did
 // it. waits: another process is doing it or what it waits for (the worktree), or the run
-// was stopped. commit is the merge's on the base.
-func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, commit string, otherHead bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
+// was stopped. commit is the merge's on the base. again: the user asked for it once more
+// (RetryCleanup), so one kept or failed is done too, and is as it was if the run is stopped.
+func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, step review.CleanupStep, p outbox.MergePayload, commit string, otherHead, again bool) (_ *readmodel.CleanupDone, waits bool, _ error) {
 	taken, tree := false, review.CleanupRow{}
+	was := review.CleanupRow{State: review.CleanupPending} // what a run stopped puts back
 	now := u.now()
 	if err := u.store.Update(ctx, func(tx Tx) error {
 		taken, waits = false, false
+		take := tx.TakeCleanup
+		if again {
+			take = tx.RetakeCleanup
+			rows, err := tx.Cleanups(id)
+			if err != nil {
+				return err
+			}
+			for _, r := range rows {
+				if r.Step == step && r.ApprovalID == apID && (r.State == review.CleanupKept || r.State == review.CleanupFailed) {
+					was = r
+				}
+			}
+		}
 		if step == review.CleanupBranch && p.Cleanup.Worktree != nil {
 			rows, err := tx.Cleanups(id)
 			if err != nil {
@@ -593,7 +607,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 			tree = rows[i]
 		}
 		var err error
-		if taken, err = tx.TakeCleanup(id, apID, step, u.owner, now, now.Add(review.CleanupLease)); err != nil || taken {
+		if taken, err = take(id, apID, step, u.owner, now, now.Add(review.CleanupLease)); err != nil || taken {
 			return err
 		}
 		// Another process has it: looked at again later, in case that one stopped.
@@ -617,9 +631,10 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 		row.Reason, chk, err = u.do(ctx, id, step, p, commit)
 	}
 	row.State = review.CleanupDone
+	stopped := errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half
 	switch {
-	case errors.Is(err, errStepLater) || ctx.Err() != nil && err != nil && !chk.Half:
-		row.State, row.Reason = review.CleanupPending, "" // stopped, not failed: again later
+	case stopped:
+		row.State, row.Reason = was.State, was.Reason // stopped, not failed: again later
 	case err != nil:
 		row.State, row.Reason = review.CleanupFailed, review.FailedStep
 	case row.Reason != "":
@@ -635,7 +650,7 @@ func (u *Cleanup) step(ctx context.Context, id review.ChangeID, apID string, ste
 	}); err != nil {
 		return nil, false, err
 	}
-	if row.State == review.CleanupPending {
+	if stopped {
 		return nil, true, nil
 	}
 	return &readmodel.CleanupDone{Step: step, State: row.State, Reason: row.Reason, Shown: u.shown(step, p), Why: stepWhy(step, row.Reason, chk), Half: chk.Half}, false, nil
@@ -704,11 +719,20 @@ func (u *Cleanup) do(ctx context.Context, id review.ChangeID, step review.Cleanu
 
 // remove removes worktree t when nothing uses it and gitrepo finds nothing lost.
 func (u *Cleanup) remove(ctx context.Context, step review.CleanupStep, t *outbox.CleanupTree, head string, at cleanupAround) (review.CleanupReason, review.WorktreeCheck, error) {
-	if u.here(t.Path) {
-		return review.KeptBusy, review.WorktreeCheck{}, nil // not left
-	}
 	if r := u.usable(ctx, step, t.Path, at); r != "" {
 		return r, review.WorktreeCheck{}, nil
+	}
+	if u.here(t.Path) { // not left: never removed, and kept for what the user can do about it
+		chk, err := u.git.CheckRemovable(ctx, t.Path, t.Branch, head, at.keep...)
+		switch {
+		case err != nil:
+			return "", chk, err
+		case chk.Reason != "":
+			return chk.Reason, chk, nil
+		case !ignoredAsApproved(chk.Ignored, t):
+			return review.KeptIgnored, chk, nil
+		}
+		return review.KeptBusy, review.WorktreeCheck{}, nil
 	}
 	ask := review.RemoveAsk{Path: t.Path, Branch: t.Branch, Head: head, Keep: at.keep}
 	if t.Ignored != nil {

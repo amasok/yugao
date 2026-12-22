@@ -64,8 +64,8 @@ review-layout の段 3・6 を取り込んだ後に始める。
 
 ## 6. merge のあと (#258、design-merge.md 5・6 章)
 
-- [ ] 6.1 `internal/app`: ダッシュボードの読みに merge 済みの行 (24 時間) と残したもの (`Lstat` で確かめて `done` に)。`Review.RetryCleanup(change)` (人だけ、署名した payload から)
-- [ ] 6.2 `internal/tui/dash_*.go`: 結果の 3 行・灰色の行・`⚠` の行・`X` (y/N)
-- [ ] 6.3 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `get_review`・`review show --json` の `merge`。instructions の watch の組に 1 文。parity と golden
-- [ ] 6.4 文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md` と英語版
-- [ ] 6.5 テスト: design-merge.md 8 章の段 6
+- [x] 6.1 `internal/app`: ダッシュボードの読みに merge 済みの行 (24 時間) と残したもの (`Lstat` で確かめて `done` に)。`Review.RetryCleanup(change)` (人だけ、署名した payload から)
+- [x] 6.2 `internal/tui/dash_*.go`: 結果の 3 行・灰色の行・`⚠` の行・`X` (y/N)
+- [x] 6.3 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `get_review`・`review show --json` の `merge`。instructions の watch の組に 1 文。parity と golden
+- [x] 6.4 文書: `docs/tui.md`・`docs/agents.md`・`docs/mcp.md` と英語版
+- [x] 6.5 テスト: design-merge.md 8 章の段 6

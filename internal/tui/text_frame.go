@@ -48,7 +48,7 @@ var (
 	// tRangeSinceNote is under the diff since the last hand-off.
 	tRangeSinceNote = i18n.New("[前回から] は、渡したあとの全部のコミットです ・ この範囲のファイル %d",
 		"[since last time] is every commit after you handed it over · files in this range: %d")
-	// Since the last sending (openspec/changes/pr-followup design-respond.md 7 章).
+	// Since the last sending (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 7 章).
 	tRangeSent           = i18n.New("範囲: 前回の送信から (%s のあと)", "range: since last sent (after %s)")
 	tRangeTitleSent      = i18n.New("範囲: [前回の送信から] %s…%s", "range: [since last sent] %s…%s")
 	tRangeTitleSentShort = i18n.New("範囲: [前回の送信から]", "range: [since last sent]")

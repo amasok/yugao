@@ -281,7 +281,7 @@ func mergeHeadWhy(ctx context.Context, git Git, s opsState, local, gh string) (e
 
 // mergeReady is what keeps the pull request snap of change c from being merged (none: the
 // screen to merge opens), and a warning it opens with: the rules of M, which the overview
-// shows too (openspec/changes/pr-followup design-respond.md 4.1). s are the change's
+// shows too (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4.1). s are the change's
 // operations, and head is why the local head and GitHub's are not the same (mergeHeadWhy,
 // nil when they are).
 func mergeReady(snap review.PRSnapshot, c review.Change, s opsState, head error) (why []error, warn string) {
@@ -560,7 +560,7 @@ func (p *sender) sendMerge(ctx context.Context, j sendJob) (bool, string, error)
 }
 
 // sendDeleteBranch sends j's operation, the deletion of GitHub's branch after the merge of
-// its approval (#258, openspec/changes/pr-followup design-merge.md 4 章), verified by
+// its approval (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4 章), verified by
 // sendOne. The approval's operations go in order, so the merge is done; the Remote asks
 // GitHub all the same.
 func (p *sender) sendDeleteBranch(ctx context.Context, j sendJob) (bool, string, error) {

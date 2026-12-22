@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The parts of a merge's cleanup that touch GitHub (#258, openspec/changes/pr-followup
+// The parts of a merge's cleanup that touch GitHub (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 3.6・4 章): the row of GitHub's branch, whose deletion is an operation of
 // the outbox (sendDeleteBranch), and the base's fast-forward to the merge, which fetches as
 // F does (ADR 0110) and moves the local base only.

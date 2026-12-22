@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Attacks on the cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md
+// Attacks on the cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md
 // 3 章).
 
 // The store says the change is another one than the payload merged (another repository,

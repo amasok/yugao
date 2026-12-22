@@ -3,7 +3,7 @@ package review
 import "strings"
 
 // GHBranch is what GitHub says of a pull request's head branch, for deleting it after the
-// merge (#258, openspec/changes/pr-followup design-merge.md 4 章): the pull request, its
+// merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4 章): the pull request, its
 // repository, and the branch of that name in it. A value not of its form is "".
 type GHBranch struct {
 	Found   bool   // the pull request is there

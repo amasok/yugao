@@ -500,6 +500,10 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 		row.Key, row.State = out.Key, "closed"
 		out.Closed = append(out.Closed, row)
 	}
+	out.Merged = mergedRows(out.Name, common, sum.Merged)
+	for i := range out.Merged {
+		out.Merged[i].Key = out.Key
+	}
 	return out, sum.MineHeads, nil
 }
 

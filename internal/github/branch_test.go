@@ -11,7 +11,7 @@ import (
 )
 
 // The read of a merged pull request's branch and its deletion (#258,
-// openspec/changes/pr-followup design-merge.md 4 章).
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4 章).
 func TestHeadBranchAndDelete(t *testing.T) {
 	f, p, c := fakePulls(t)
 	ctx := context.Background()

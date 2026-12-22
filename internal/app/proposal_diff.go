@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What an agent changed when it rewrote a proposal (openspec/changes/pr-followup
+// What an agent changed when it rewrote a proposal (openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 3.5): the lines of a version against the version before it, from the texts
 // kept (proposal_versions), without git.
 

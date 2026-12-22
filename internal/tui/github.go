@@ -460,7 +460,7 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	return out + isNew
 }
 
-// ghPlanWord is a GitHub thread's plan in the overview's list (openspec/changes/pr-followup
+// ghPlanWord is a GitHub thread's plan in the overview's list (openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 4.3): waiting for the user, accepted, or "".
 func ghPlanWord(l i18n.Lang, th readmodel.Thread) string {
 	switch {

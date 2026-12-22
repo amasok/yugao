@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 29 (#258, openspec/changes/pr-followup design-merge.md 7 章): outbox made again
+// Migration 29 (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 7 章): outbox made again
 // with delete_branch, events with merged, and merge_cleanups. Every row and column stays,
 // the marks of the revocations and the indexes too, and a cursor kept before reads on.
 func TestMigration29KeepsOutboxAndEvents(t *testing.T) {

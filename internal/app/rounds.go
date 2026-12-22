@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The rounds of one's own pull request (openspec/changes/pr-followup design-respond.md 6
+// The rounds of one's own pull request (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 6
 // 章): a round is what came between two sendings, counted by the sendings and not by the
 // hand-offs (review.Round). They are only read, from the outbox, the comments, the
 // conversation and the fix links: nothing is written for them.

@@ -7,7 +7,7 @@ import (
 )
 
 // The rounds of one's own pull request and whether it can be merged
-// (openspec/changes/pr-followup design-respond.md 4.1・6 章).
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4.1・6 章).
 
 // Round is one round of a pull request, ended by the user sending answers: numbers, commit
 // ids and times only, never anyone's text.

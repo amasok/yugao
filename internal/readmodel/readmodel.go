@@ -108,7 +108,7 @@ type Thread struct {
 	Stage string `json:"-"`
 	// AskedAt is when the user last said something on a GitHub thread that no agent has
 	// answered yet (zero: none awaited, review.GHAskedAt), and AgentWorking that an agent took
-	// a request that names the thread and has not ended it (openspec/changes/pr-followup
+	// a request that names the thread and has not ended it (openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 3.6). The screens' only.
 	AskedAt      time.Time `json:"-"`
 	AgentWorking bool      `json:"-"`
@@ -220,7 +220,7 @@ type ProposalVersion struct {
 }
 
 // VersionDiff is what changed in version To of a thread's proposal against From, the version
-// kept before it (openspec/changes/pr-followup design-respond.md 3.5). The user's screens'
+// kept before it (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.5). The user's screens'
 // only, as ProposalVersion.
 type VersionDiff struct {
 	Kind     string
@@ -396,8 +396,11 @@ type ChangeDetail struct {
 	// screen. Names stored not of their form are left out.
 	ProposedReviewers []string `json:"proposed_reviewers"`
 	// Rounds are the rounds of one's own pull request that were sent, the first first
-	// (openspec/changes/pr-followup design-respond.md 6.3).
+	// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 6.3).
 	Rounds []Round `json:"rounds,omitempty"`
+	// Merge is how one's own pull request was merged, and how the cleanup after it went
+	// (nil while it is not merged; openspec/changes/archive/2026-12-23-pr-followup design-merge.md 6 章).
+	Merge *MergedPR `json:"merge,omitempty"`
 }
 
 // DiffLine is one line of a hunk. Old and New are 0 (left out) on the side the line is not on.

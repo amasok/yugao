@@ -35,6 +35,7 @@ PR を出した自分の変更では、`review describe` は GitHub の題と本
 - `review show --json` の `commits[]` は `oid`・`subject`・`at` (コミットした時刻。committer の時刻を UTC で。読めないとき・今より先の時刻のときは欄がありません) です。
 - `review show --json` の `pr` に、GitHub の `title`・`body` (yugao の印を除いた形)・`markers`・`read_at`・`external`・`body_truncated`、上に `pr_edit` (今の案) が出ます。
 - `review show --json` の `rounds[]` は、自分の PR に返信を送った回ごとの記録です。`n` (番号)・`sent_at`・`comments` (前に送ってから届いた他者のコメントの数)・`talk` (GitHub のスレッドでの agent との会話の数)・`fixes` (push した修正コミットの短い oid。3 つまで)・`replies` (返信の数)・`pending` (下書きのレビューに積んだか)。コメントや会話の文は出しません。まだ返信を送っていなければ欄がありません。
+- `review show --json` の `merge` は、merge された自分の PR の記録です。`state` (`merged`)・`method` (`merge`・`squash`・`rebase`。yugao の外の merge では欄がない)・`merged_at`・`by_yugao`・`cleanup[]` (ユーザーが選んだ片付けの段。`step` は `gh_branch`・`base`・`fix`・`worktree`・`branch`、`state` は `pending`・`running`・`done`・`kept`・`failed`、`reason` は残したわけの種類で、`dirty` など)。パス・ブランチ・ファイルの名前は出しません。merge されていなければ欄がありません。
 
 ダッシュボードから本文の末尾に 1 行足す例:
 

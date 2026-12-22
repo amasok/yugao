@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The proposals on the response screen (openspec/changes/pr-followup design-respond.md 3 章):
+// The proposals on the response screen (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章):
 // the reply proposal in the reply's section and the plan in its own, the diff of a
 // version against the one before it (V), and the keys a, e and D on the section's proposal.
 

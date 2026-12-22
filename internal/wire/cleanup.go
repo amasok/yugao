@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 3 章), for
+// The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3 章), for
 // the TUI and `yugao web`: Services.Cleanup is there only when WithCleanup was given, and
 // never on the agents' services (OpenMCP) nor the dashboard's preview (OpenPeek).
 

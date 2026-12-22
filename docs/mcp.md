@@ -19,7 +19,7 @@ claude mcp add yugao -- yugao mcp --tool-prefix yugao_     # 道具名に接頭�
 | 道具 | 読む/書く | すること |
 |---|---|---|
 | `start_review` | 書く | ブランチのレビューを始める。`pr` (番号) を渡すと、ほかの人の PR を GitHub から取ってきて (チェックアウトしない) レビューを始める (下の「ほかの人の PR」) |
-| `get_review` | 読む | 変更の概要と `next_action` (`commits[].at` はコミットした時刻。分からなければ欄がない)。自分の PR に返信を送った回ごとの記録 `rounds` (数・短い oid・時刻だけ。欄は [cli.md](cli.md) の `review show --json` と同じ) |
+| `get_review` | 読む | 変更の概要と `next_action` (`commits[].at` はコミットした時刻。分からなければ欄がない)。自分の PR に返信を送った回ごとの記録 `rounds` (数・短い oid・時刻だけ) と、merge された自分の PR の記録 `merge` (方法・時刻・片付けの段ごとの結果。手元のパスとファイル名は出ない)。欄は [cli.md](cli.md) の `review show --json` と同じ |
 | `list_threads` | 読む | スレッド (既定は未解決と対応済み)。`needs_agent: true` があなたの対応を待つもの。`origin` で `local` (yugao の中のスレッド)・`github` (GitHub のレビューの写し。ユーザーが渡したものだけ) に絞る。`status` はユーザーから見た状態 (`new`・`unreplied`・`waiting`・`fixed`・`resolved`・`others`、[cli.md](cli.md) の `thread list`) で、渡されたコメントだけから決める。`state` に状態を `,` で並べると、どれかを持つスレッドだけを出す。`messages` はスレッドでの会話 (ユーザーと agent の発言) の数で、`list_messages` の `thread` で読む (0 なら出さない)。コメントが無く会話だけのローカルのスレッドも出る |
 | `get_diff` | 読む | 差分 (`range` は `all`・`since_review`・`sent` (最後に GitHub に送った head から)・`thread`)。`since_review`・`sent`・`thread` (修正コミット) のファイルには、その範囲で最後に変えたコミット `commit` (`oid`・`subject`) が付く。256 KiB ずつ `cursor` で続きを読む |
 | `add_comment` | 書く | 行か変更の全体にスレッドを作る |

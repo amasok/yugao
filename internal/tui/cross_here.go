@@ -99,6 +99,7 @@ func (c *CrossModel) forwardHere(msg tea.Msg) tea.Cmd {
 		switch {
 		case in.banner != "" && in.banner != banner:
 			c.hereNote, c.hereNoteErr = in.banner, false
+		case c.cardSays(msg):
 		case in.status != "" && in.status != status:
 			c.hereNote, c.hereNoteErr = in.status, in.isErr
 		}

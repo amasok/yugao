@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What is removed on this computer after a merge (#258, openspec/changes/pr-followup
+// What is removed on this computer after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3 章): the part of the screen to merge that chooses it, the run after
 // the merge (and again while something waits), and the TUI leaving a work tree that is to be
 // removed (3.8).
@@ -69,6 +69,18 @@ type Moved struct {
 	Cleanup Cleaner
 	// Failed is why the TUI could not be opened elsewhere (nil: it was).
 	Failed error
+	// card is the merge's, shown on the dashboard again (dash_merged.go; nil: none).
+	card *mergeCard
+	// retry is what the user said yes to (X) before it could go (nil: none).
+	retry *readmodel.RetryPlan
+}
+
+// Leaving is what the TUI opened elsewhere goes on with, after RunCross ended with ErrMove:
+// once, as the same place may be shown again when it could not be left.
+func (h *HereRepo) Leaving() *Moved {
+	mv := &Moved{Cleanup: h.Options.Cleanup, card: h.card, retry: h.retry}
+	h.card, h.retry = nil, nil
+	return mv
 }
 
 // cleanAgain is how often what is left to clean up is looked at again.
@@ -108,16 +120,11 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 	}
 	res := msg.res.WithBranches(m.branches)
 	m.branches = nil
+	m.cleaned = append(m.cleaned, res.Changes...)
 	if len(res.Changes) > 0 {
 		line, bad := res.Line(m.lang)
 		m.setStatus(line)
 		m.isErr = bad
-	}
-	if msg.err != nil {
-		if m.ctx.Err() == nil {
-			m.setErr(msg.err)
-		}
-		return more
 	}
 	if msg.res.Move {
 		// The cross-repo view leaves once nothing is being typed or sent (moveDue).
@@ -125,6 +132,9 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 		if m.status == "" {
 			m.setStatus(tCleanMoving.In(m.lang))
 		}
+	}
+	if msg.err != nil && m.ctx.Err() == nil {
+		m.setErr(msg.err)
 	}
 	return more
 }
@@ -297,6 +307,8 @@ func (c *CrossModel) moveDue() tea.Cmd {
 	}
 	if c.here != nil && c.here.moveOut && !c.here.typing() {
 		c.moving = true
+		c.takeCard(c.here)
+		c.opt.Here.card = c.card
 		return tea.Quit
 	}
 	return nil
@@ -332,19 +344,44 @@ func (c *CrossModel) goOn() tea.Cmd {
 	case c.opt.Here == nil:
 		where = tCleanMovedDash.In(c.lang)
 	}
+	if mv.card != nil {
+		mv.card.at = c.opt.Now()
+		c.card = mv.card
+	}
+	if mv.card != nil || mv.retry != nil {
+		c.toDashMine()
+	}
 	ctx, cl := c.ctx, mv.Cleanup
 	return func() tea.Msg {
 		res, err := cl.Run(ctx, me)
+		if mv.retry != nil && ctx.Err() == nil {
+			again, rerr := cl.RetryCleanup(ctx, me, *mv.retry)
+			res.Changes, err = append(res.Changes, again.Changes...), errors.Join(err, rerr)
+		}
 		return movedMsg{res: res, err: err, where: where, stayed: mv.Failed != nil, here: true}
 	}
 }
 
 func (c *CrossModel) gotMoved(msg movedMsg) tea.Cmd {
 	c.moved = nil
-	if line, bad := msg.res.Line(c.lang); line != "" {
+	res, said := msg.res, false
+	res.Changes = nil
+	for _, ch := range msg.res.Changes {
+		c.noteLeft(ch)
+		if c.card.note(ch, c.opt.Now()) {
+			said = true // on the card
+		} else {
+			res.Changes = append(res.Changes, ch)
+		}
+	}
+	if line, bad := res.Line(c.lang); line != "" {
 		c.moved = append(c.moved, movedLine{line, bad})
 	}
-	c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
+	if said && !msg.stayed {
+		c.card.where = msg.where
+	} else {
+		c.moved = append(c.moved, movedLine{msg.where, msg.stayed})
+	}
 	if msg.err != nil && c.ctx.Err() == nil {
 		c.setErr(msg.err)
 	}

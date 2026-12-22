@@ -20,7 +20,7 @@ func lineOf(t *testing.T, s, want string) string {
 
 // The lines added and removed in a ```diff block are colored, each its own way and not as the
 // line kept; another block's are not, and the text stays as it is written
-// (openspec/changes/pr-followup design-respond.md 3.3).
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.3).
 func TestDiffBlockColors(t *testing.T) {
 	t.Parallel()
 	const lines = "+ added &amp; \\* **x**\n- removed\n  kept\n"

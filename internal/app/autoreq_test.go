@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What yugao asks by itself (#257, openspec/changes/pr-followup design-respond.md 2 章, 8 章
+// What yugao asks by itself (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2 章, 8 章
 // の段 2).
 
 func autoThread(n int) review.ThreadID {

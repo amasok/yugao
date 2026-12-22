@@ -26,7 +26,7 @@ const (
 	// AgentCLI is an agent (or a script) writing through the CLI.
 	AgentCLI Actor = "agent:cli"
 	// UserAuto is yugao itself, asking an agent for reply drafts because the user's setting
-	// [agent] auto_request says so (#257, openspec/changes/pr-followup design-respond.md
+	// [agent] auto_request says so (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md
 	// 2.3). It is not the user: IsUser is false, and it may do OpAutoRequest only. Only
 	// internal/app writes as it, after a sync; no entry point does.
 	UserAuto Actor = "user:auto"
@@ -218,7 +218,7 @@ const (
 	OpAcceptPlan  Op = "accept_plan"
 	OpDiscardPlan Op = "discard_plan"
 	// OpAutoRequest asks an agent for replies to the new comments of a sync, by the user's
-	// setting (#257, openspec/changes/pr-followup design-respond.md 2.3): UserAuto's only.
+	// setting (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.3): UserAuto's only.
 	OpAutoRequest Op = "auto_request"
 )
 

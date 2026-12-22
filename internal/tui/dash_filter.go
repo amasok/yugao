@@ -210,7 +210,7 @@ func (d *DashModel) dropRepos(keep func(string) bool) (gone string) {
 
 // dashMatch reports whether row r passes condition f (design-dashboard.md 3 章).
 func (c *CrossModel) dashMatch(f dashFilter, r readmodel.DashRow) bool {
-	if r.Closed != f.has("closed") {
+	if !c.dashShows(f, r) {
 		return false
 	}
 	if len(f.repos) > 0 && !slices.Contains(f.repos, r.Key) {
@@ -282,7 +282,7 @@ func dashTeamsOf(r readmodel.DashRow) []string {
 // dashMine reports whether row r is one of yours.
 func dashMine(r readmodel.DashRow) bool {
 	switch r.Kind {
-	case readmodel.DashChange, readmodel.DashMinePR, readmodel.DashPlanned:
+	case readmodel.DashChange, readmodel.DashMinePR, readmodel.DashPlanned, readmodel.DashLeft:
 		return true
 	}
 	return false
@@ -614,7 +614,7 @@ func (c *CrossModel) pickOpts(p *dashPick, col int, base []readmodel.DashRow) []
 	count := func(g dashFilter) int {
 		n := 0
 		for _, r := range base {
-			if c.dashMatch(g, r) {
+			if dashCounted(g, r) && c.dashMatch(g, r) {
 				n++
 			}
 		}
@@ -947,7 +947,7 @@ func (c *CrossModel) renderDashPick() string {
 	}
 	var now []readmodel.DashRow
 	for _, r := range base {
-		if c.dashMatch(p.f, r) {
+		if dashCounted(p.f, r) && c.dashMatch(p.f, r) {
 			now = append(now, r)
 		}
 	}

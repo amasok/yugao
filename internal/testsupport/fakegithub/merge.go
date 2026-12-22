@@ -25,7 +25,7 @@ func (p *Pulls) serveMerge(s *Server) {
 }
 
 // HeadBranch is a pull request's head branch in the base's repository, and what of the
-// repository keeps it (#258, openspec/changes/pr-followup design-merge.md 4 章). The zero
+// repository keeps it (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4 章). The zero
 // value is a branch at the pull request's head that may be deleted.
 type HeadBranch struct {
 	OID  string // the commit it is at (ReviewData.HeadOID by default)

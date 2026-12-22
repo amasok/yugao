@@ -18,7 +18,7 @@ import (
 )
 
 // The TUI leaves a work tree that a merge's cleanup removes (#258, openspec/changes/
-// pr-followup design-merge.md 3.8): the view ends (tui.ErrMove), the repository is opened
+// archive/2026-12-23-pr-followup design-merge.md 3.8): the view ends (tui.ErrMove), the repository is opened
 // again in its main work tree (a bare one's dashboard), the process works there from then
 // on, and the view opens again and goes on with the cleanup.
 
@@ -146,7 +146,7 @@ func (r *tuiRun) show(ctx context.Context, at *tuiPlace, notes []string, moved *
 // move opens the TUI elsewhere than in from's work tree, and leaves that. When it cannot,
 // the TUI stays, and so does the work tree.
 func (r *tuiRun) move(ctx context.Context, from tuiPlace) (tuiPlace, *tui.Moved) {
-	mv := &tui.Moved{Cleanup: from.here.Options.Cleanup}
+	mv := from.here.Leaving()
 	next, err := r.elsewhere(ctx, from.s.Elsewhere())
 	if err != nil {
 		from.s.Cleanup.Stay()
