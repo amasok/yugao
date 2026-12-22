@@ -84,6 +84,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.ApprovalItem]("Summary"): true,
 	// Fixed values.
 	field[readmodel.EventLine]("Reason"):             true, // failed or held
+	field[readmodel.EventLine]("Message"):            true, // a message's id
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
 	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
 	field[readmodel.TUIOpened]("Reason"):             true, // open_in_tui: not_running and the like

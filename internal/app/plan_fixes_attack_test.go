@@ -83,7 +83,7 @@ func TestAttackPlanFixesJSON(t *testing.T) {
 	if s := draftsJSON(t, f.query, f); strings.Contains(s, `"fixes"`) || strings.Contains(s, `"accepted_at"`) {
 		t.Errorf("a waiting plan: %s", s)
 	}
-	if _, err := f.review.AcceptPlan(ctx, pubUser, id, 1); err != nil {
+	if _, err := f.review.AcceptPlan(ctx, pubUser, "", id, 1); err != nil {
 		t.Fatal(err)
 	}
 	if s := draftsJSON(t, f.query, f); strings.Contains(s, `"fixes"`) || !strings.Contains(s, `"accepted_at"`) {

@@ -23,6 +23,7 @@ type convWrites struct {
 	calls []string
 	says  []app.SayInput
 	seen  []string // the bodies AcceptSeen was given (the proposal as read)
+	lanes []review.Lane
 }
 
 func (w *convWrites) rec(s string) {
@@ -63,12 +64,21 @@ func (w *convWrites) Discard(_ context.Context, by actor.Actor, th string, _ int
 	return nil
 }
 
-func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, th string, v int) (review.ThreadPlan, error) {
+// lane records the lane a plan was accepted from.
+func (w *convWrites) lane(l review.Lane) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.lanes = append(w.lanes, l)
+}
+
+func (w *convWrites) AcceptPlan(_ context.Context, by actor.Actor, lane review.Lane, th string, v int) (review.ThreadPlan, error) {
+	w.lane(lane)
 	w.rec(fmt.Sprintf("accept-plan %s %s v%d", by, th, v))
 	return review.ThreadPlan{}, nil
 }
 
-func (w *convWrites) EditPlan(_ context.Context, by actor.Actor, th string, v int, body string) (review.ThreadPlan, error) {
+func (w *convWrites) EditPlan(_ context.Context, by actor.Actor, lane review.Lane, th string, v int, body string) (review.ThreadPlan, error) {
+	w.lane(lane)
 	w.rec(fmt.Sprintf("edit-plan %s %s v%d %s", by, th, v, body))
 	return review.ThreadPlan{}, nil
 }

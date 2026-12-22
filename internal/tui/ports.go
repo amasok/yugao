@@ -42,9 +42,9 @@ type ThreadOps interface {
 	EditAccept(ctx context.Context, by actor.Actor, threadRef, body string, seenVersion int) (review.GHReply, error)
 	Discard(ctx context.Context, by actor.Actor, threadRef string, seenVersion int) error
 	// The threads' plans (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.3), as the
-	// version read.
-	AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error)
-	EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error)
+	// version read, from the TUI's lane (Options.Lane).
+	AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int) (review.ThreadPlan, error)
+	EditPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int, body string) (review.ThreadPlan, error)
 	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).

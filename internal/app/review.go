@@ -192,6 +192,9 @@ type CommentInput struct {
 	// HeadOID, when given, is the head whose diff the lines were read on: a line thread
 	// is refused when the change's head has moved since (the TUI's input stays open).
 	HeadOID string
+	// Lane is the lane of the TUI the user starts a thread of talk from (StartThread, the
+	// user's only): put on the change when it has none (#263). A comment puts none.
+	Lane review.Lane
 }
 
 // ErrDiffMoved is why a line comment read on an older diff is refused.
@@ -278,7 +281,10 @@ func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInpu
 		if err := tx.InsertThread(th); err != nil {
 			return err
 		}
-		return tx.InsertMessage(m)
+		if err := tx.InsertMessage(m); err != nil {
+			return err
+		}
+		return userSaid(tx, by, in.Lane, m.CreatedAt, m)
 	})
 	if err != nil {
 		return review.Thread{}, review.Message{}, err
@@ -315,6 +321,9 @@ func checkNewThread(tx Tx, th review.Thread, c review.Change) (review.Change, er
 func (r *Review) prepareThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Change, error) {
 	if err := review.ValidateCommentBody(in.Body); err != nil {
 		return review.Thread{}, review.Change{}, inputErr("body", err)
+	}
+	if err := checkUserLane(by, in.Lane); err != nil {
+		return review.Thread{}, review.Change{}, err
 	}
 	th, c, err := r.threadPlace(ctx, in)
 	if err != nil {
