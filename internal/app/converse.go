@@ -48,6 +48,9 @@ type SayInput struct {
 	// of the user's, they are handed to the agent (ErrThreadHasDrafts without it). Neither
 	// moves the turn nor the round.
 	Show bool
+	// Lane is the lane of the TUI the user says it from (the user's only): put on the change
+	// when it has none (#263, as RequestInput.Lane).
+	Lane review.Lane
 }
 
 var (
@@ -82,6 +85,9 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 	}
 	if in.Show && !by.IsUser() {
 		return review.Message{}, actor.ErrUserOnly
+	}
+	if err := checkUserLane(by, in.Lane); err != nil {
+		return review.Message{}, err
 	}
 	if in.Thread != "" {
 		if in.Path != "" || in.Line != 0 {
@@ -146,7 +152,10 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 		if in.Path != "" && cur.HeadOID != c.HeadOID {
 			return ErrHeadMoved
 		}
-		return tx.InsertMessage(m)
+		if err := tx.InsertMessage(m); err != nil {
+			return err
+		}
+		return userSaid(tx, by, in.Lane, m.CreatedAt, m)
 	})
 	if err != nil {
 		return review.Message{}, err
@@ -239,7 +248,10 @@ func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (
 		if p := th.Current; p != nil && !th.Outdated {
 			m.Path, m.Line = p.Path, p.Line
 		}
-		return tx.InsertMessage(m)
+		if err := tx.InsertMessage(m); err != nil {
+			return err
+		}
+		return userSaid(tx, by, in.Lane, now, m)
 	})
 	if err != nil {
 		return review.Message{}, err

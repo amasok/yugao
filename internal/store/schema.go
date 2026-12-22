@@ -783,6 +783,35 @@ CREATE TABLE proposal_versions (
 ALTER TABLE gh_replies ADD COLUMN version INTEGER NOT NULL DEFAULT 1;
 ALTER TABLE agent_messages ADD COLUMN proposal_kind TEXT CHECK (proposal_kind IN ('reply','plan'));
 ALTER TABLE agent_messages ADD COLUMN proposal_version INTEGER;`,
+	// 28: the user's message and a plan accepted as events (#263, openspec/changes/archive/
+	// 2026-12-22-user-message-event design.md 4 章). events is made again as in 26, with the two
+	// kinds and message, the id of the message (never its text or thread): every row keeps its
+	// seq, the next seq goes on from the last one given, and event_meta (the epoch) is not
+	// touched, so that a cursor kept before reads on.
+	`CREATE TABLE events_v3 (
+  seq INTEGER PRIMARY KEY AUTOINCREMENT,
+  at TEXT NOT NULL CHECK (length(at) <= 40),
+  kind TEXT NOT NULL CHECK (kind IN ('thread_handed','approval_queued','approval_sent',
+                                     'approval_rejected','approval_failed','agent_request',
+                                     'user_message','plan_accepted')),
+  change_id TEXT NOT NULL CHECK (length(change_id) <= 40),
+  approval TEXT CHECK (approval IS NULL OR approval IN
+    ('publish_pr','respond_pr','merge_pr','review_pr','edit_pr','link_pr')),
+  reason TEXT CHECK (reason IS NULL OR reason IN ('failed','held')),
+  request TEXT CHECK (request IS NULL OR (length(request) <= 64 AND substr(request,1,4) = 'req_')),
+  request_kind TEXT CHECK (request_kind IS NULL OR request_kind IN ('reply','fix','review','ask')),
+  count INTEGER NOT NULL DEFAULT 0 CHECK (count BETWEEN 0 AND 100000),
+  message TEXT CHECK (message IS NULL OR (length(message) <= 64 AND substr(message,1,4) = 'msg_')),
+  by TEXT NOT NULL CHECK (by IN ('user','agent'))
+);
+INSERT INTO events_v3 (seq, at, kind, change_id, approval, reason, request, request_kind, count, by)
+SELECT seq, at, kind, change_id, approval, reason, request, request_kind, count, by FROM events;
+UPDATE sqlite_sequence SET seq = max(seq, (SELECT seq FROM sqlite_sequence WHERE name = 'events'))
+WHERE name = 'events_v3' AND EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events');
+INSERT INTO sqlite_sequence (name, seq) SELECT 'events_v3', seq FROM sqlite_sequence
+WHERE name = 'events' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events_v3');
+DROP TABLE events;
+ALTER TABLE events_v3 RENAME TO events;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

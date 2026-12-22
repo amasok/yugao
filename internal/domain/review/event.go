@@ -22,6 +22,10 @@ const (
 	EventApprovalRejected EventKind = "approval_rejected"
 	EventApprovalFailed   EventKind = "approval_failed"
 	EventAgentRequest     EventKind = "agent_request"
+	// The user's word in the conversation (say), and a thread's plan the user accepted, as
+	// it is or edited (#263).
+	EventUserMessage  EventKind = "user_message"
+	EventPlanAccepted EventKind = "plan_accepted"
 )
 
 // EventApproval is the kind of the approval an event is of, as approval list names it.
@@ -69,7 +73,8 @@ func EventByOf(a actor.Actor) (EventBy, bool) {
 
 // Event is one event. Which of the fields an event has depends on its kind (design.md 2.1):
 // Approval for the approvals' kinds, Reason for approval_failed, Request and RequestKind for
-// agent_request; Count for thread_handed, approval_sent and agent_request.
+// agent_request; Count for thread_handed, approval_sent and agent_request; Message for
+// user_message and plan_accepted.
 type Event struct {
 	Seq         int64 // the store's, when read; 0 to write
 	At          time.Time
@@ -80,12 +85,22 @@ type Event struct {
 	Request     string // req_…
 	RequestKind RequestKind
 	Count       int
-	By          EventBy
+	// Message is the id (msg_…) of the user's message, or of the record that the plan was
+	// accepted: never its thread, place or text.
+	Message string
+	By      EventBy
 }
 
 // ValidEvent reports whether e has its kind's fields and no others, each of its values.
 func ValidEvent(e Event) bool {
 	if e.ChangeID == "" || e.Count < 0 || e.Count > MaxEventCount || (e.By != EventByUser && e.By != EventByAgent) {
+		return false
+	}
+	if e.Kind == EventUserMessage || e.Kind == EventPlanAccepted {
+		return len(e.Message) <= 64 && ValidID(PrefixMessage, e.Message) && e.By == EventByUser &&
+			e.Approval == "" && e.Reason == "" && e.Request == "" && e.RequestKind == "" && e.Count == 0
+	}
+	if e.Message != "" {
 		return false
 	}
 	approval := validEventApproval(e.Approval)

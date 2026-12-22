@@ -103,8 +103,8 @@ type Options struct {
 	// view when it goes in: y and Y copy the pull request of it (copyref.go). "" none.
 	Scope string
 	// Lane is the TUI's lane (`yugao tui --lane`, #221; "" none): put on what the user's
-	// actions make wait for approval when its change has none (approval-lane design.md
-	// 3.4).
+	// actions make wait for approval, ask, say or accept as a plan when its change has none
+	// (approval-lane design.md 3.4, #242, #263).
 	Lane review.Lane
 }
 

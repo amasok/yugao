@@ -503,7 +503,7 @@ func (m *Model) lineToDiff(path termsafe.Text, line int) tea.Cmd {
 
 // actOnProposal accepts (a), edits (e) or throws away (x) proposal p: the user's only.
 func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
-	rv := m.opt.Review
+	rv, lane := m.opt.Review, m.opt.Lane
 	switch s {
 	case "a":
 		if p.Proposal == "accepted" {
@@ -517,7 +517,7 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		return m.write(ok.In(m.lang), func(ctx context.Context) error {
 			// As it was read: a proposal rewritten since is refused (the screen reads it again).
 			if isPlan(p) {
-				_, err := rv.AcceptPlan(ctx, me, p.Thread, p.Version)
+				_, err := rv.AcceptPlan(ctx, me, lane, p.Thread, p.Version)
 				return err
 			}
 			_, err := rv.AcceptSeen(ctx, me, p.Thread, p.Body.String(), p.Version)

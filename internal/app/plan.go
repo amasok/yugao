@@ -89,27 +89,39 @@ func (r *Review) writePlanTx(tx Tx, by actor.Actor, threadRef, plan, request str
 
 // AcceptPlan accepts the plan of the thread threadRef names as it is, of version seen as the
 // user read it (the user's a): accepted now by by, its writer kept, and recorded in the
-// conversation (accepted).
-func (r *Review) AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error) {
+// conversation (accepted), with the event plan_accepted of that record. lane is the lane of
+// the TUI it is accepted from ("" none), put on the change when it has none (#263).
+func (r *Review) AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int) (review.ThreadPlan, error) {
 	if err := actor.Check(by, actor.OpAcceptPlan); err != nil {
+		return review.ThreadPlan{}, err
+	}
+	if err := checkUserLane(by, lane); err != nil {
 		return review.ThreadPlan{}, err
 	}
 	return r.decidePlan(ctx, by, threadRef, func(tx Tx, th review.Thread, p *review.ThreadPlan, now time.Time) error {
 		if err := p.AcceptPlan(by, seen, now); err != nil {
 			return err
 		}
-		if err := r.keepPlan(tx, *p, th, review.MessageAccepted, now); err != nil {
+		msgID, err := r.keepPlan(tx, *p, th, review.MessageAccepted, now)
+		if err != nil {
 			return err
 		}
-		return tx.UpdatePlan(*p)
+		if err := tx.UpdatePlan(*p); err != nil {
+			return err
+		}
+		return planAccepted(tx, by, lane, now, th.ChangeID, msgID)
 	})
 }
 
 // EditPlan writes body over the plan of the thread threadRef names, of version seen as the
 // user read it, and so accepts it (the user's e): the writer becomes by, the version stays,
-// and the plan's text before is recorded in the conversation (edited).
-func (r *Review) EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error) {
+// and the plan's text before is recorded in the conversation (edited), with the event
+// plan_accepted of that record. lane is as AcceptPlan's.
+func (r *Review) EditPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int, body string) (review.ThreadPlan, error) {
 	if err := actor.Check(by, actor.OpAcceptPlan); err != nil {
+		return review.ThreadPlan{}, err
+	}
+	if err := checkUserLane(by, lane); err != nil {
 		return review.ThreadPlan{}, err
 	}
 	if err := review.ValidatePlanBody(body); err != nil {
@@ -120,10 +132,14 @@ func (r *Review) EditPlan(ctx context.Context, by actor.Actor, threadRef string,
 		if err := p.EditPlan(by, seen, body, now); err != nil {
 			return err
 		}
-		if err := r.keepPlan(tx, before, th, review.MessageEdited, now); err != nil {
+		msgID, err := r.keepPlan(tx, before, th, review.MessageEdited, now)
+		if err != nil {
 			return err
 		}
-		return tx.UpdatePlan(*p)
+		if err := tx.UpdatePlan(*p); err != nil {
+			return err
+		}
+		return planAccepted(tx, by, lane, now, th.ChangeID, msgID)
 	})
 }
 
@@ -150,7 +166,7 @@ func (r *Review) discardPlan(ctx context.Context, by actor.Actor, threadRef stri
 		if err != nil {
 			return err
 		}
-		if err := r.keepPlan(tx, *p, th, review.MessageDiscarded, now); err != nil {
+		if _, err := r.keepPlan(tx, *p, th, review.MessageDiscarded, now); err != nil {
 			return err
 		}
 		if err := tx.KeepVersion(v); err != nil {
@@ -215,22 +231,22 @@ func (q *Query) ProposalVersions(ctx context.Context, viewer actor.Actor, thread
 }
 
 // keepPlan records plan p of thread th in the conversation as kind, by its writer and with
-// its text and version, tied to the request it answers.
-func (r *Review) keepPlan(tx Tx, p review.ThreadPlan, th review.Thread, kind review.MessageKind, now time.Time) error {
+// its text and version, tied to the request it answers, and returns the record's id.
+func (r *Review) keepPlan(tx Tx, p review.ThreadPlan, th review.Thread, kind review.MessageKind, now time.Time) (string, error) {
 	id, err := r.newID(review.PrefixMessage)
 	if err != nil {
-		return err
+		return "", err
 	}
 	// The thread's change, not the row's: a row written over by hand cannot put the record
 	// in another change's conversation.
 	m, err := review.NewMessage(id, th.ChangeID, p.WrittenBy, kind, p.Body, now)
 	if err != nil {
-		return err
+		return "", err
 	}
 	m.ThreadID, m.RequestID = th.ID, p.RequestID
 	if th.Anchor != nil {
 		m.Path, m.Line = th.Anchor.Path, th.Anchor.Line
 	}
 	m.ProposalKind, m.ProposalVersion = review.ProposalPlan, p.Version
-	return tx.InsertMessage(m)
+	return id, tx.InsertMessage(m)
 }
