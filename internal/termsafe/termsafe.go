@@ -30,6 +30,7 @@ import (
 	"fmt"
 	"io"
 	"strings"
+	"sync"
 	"unicode"
 	"unicode/utf8"
 )
@@ -222,10 +223,12 @@ func PathMarked(s string) bool {
 }
 
 // Writer returns a writer that passes everything written to it through String. A multibyte
-// character split across two writes is kept whole.
+// character split across two writes is kept whole. It may be written to from several
+// goroutines at once (the web's log): each write goes to w whole, one after another.
 func Writer(w io.Writer) io.Writer { return &writer{w: w} }
 
 type writer struct {
+	mu      sync.Mutex // over all below, w's writes too
 	w       io.Writer
 	pending []byte // the start of a multibyte character whose rest has not been written yet
 	prev    rune   // the last character written before (noPrev at first)
@@ -233,6 +236,8 @@ type writer struct {
 }
 
 func (t *writer) Write(p []byte) (int, error) {
+	t.mu.Lock()
+	defer t.mu.Unlock()
 	buf := append(t.pending, p...)
 	cut := incompleteTail(buf)
 	t.pending = append([]byte(nil), buf[cut:]...)
