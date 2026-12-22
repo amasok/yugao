@@ -32,8 +32,11 @@ func rangeModel(t *testing.T, w, h int, mode string) *Model {
 	if mode == app.RangeThread {
 		d.FixCommits = []string{five, nine}
 		m.dview.rng = rangeState{mode: mode, thread: th.ID, diff: d, back: &rangeBack{}}
-	} else if mode == app.RangeSinceReview {
+	} else if mode != app.RangeAll {
 		m.dview.rng = rangeState{mode: mode, diff: d}
+	}
+	if mode == app.RangeSent {
+		m.ov.State, m.ov.PRNumber, m.ov.SentOID = "published", 42, one
 	}
 	return m
 }

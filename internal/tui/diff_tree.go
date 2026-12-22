@@ -449,6 +449,16 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		}
 		rows = append(rows, treeRow{text: spread(name, m.fileMarks(f), w), file: i})
 	}
+	// The change's other files, which the range does not have, after them (openspec/changes/
+	// pr-followup design-respond.md 7 章): to read, not to open.
+	if same := m.unchangedSinceSent(); len(same) > 0 {
+		for _, s := range wrap(tTreeUnchanged.In(m.lang), " ", w) {
+			rows = append(rows, treeRow{text: s, file: -1})
+		}
+		for _, p := range same {
+			rows = append(rows, treeRow{text: "   " + cutFront(oneLine(p), max(w-3, 1)), file: -1})
+		}
+	}
 	if len(rows) == 0 {
 		return nil
 	}

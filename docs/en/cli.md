@@ -34,6 +34,7 @@ It is sent when the user approves it with E in the TUI or in yugao web.
 - A proposal the user wrote in the TUI can be neither replaced nor taken away. Refused on someone else's PR (exit code 1).
 - `review show --json`'s `commits[]` have `oid`, `subject` and `at` (when it was committed: the committer's time, in UTC; left out when it does not read or is ahead of now).
 - `review show --json`'s `pr` has GitHub's `title`, `body` (without yugao's markers), `markers`, `read_at`, `external` and `body_truncated`, and above it `pr_edit` (the current proposal).
+- `review show --json`'s `rounds[]` are the times you sent answers on your own PR: `n` (the number), `sent_at`, `comments` (how many comments of others came in since the sending before), `talk` (how many words were exchanged with the agent on GitHub's threads), `fixes` (the short oids of the fix commits pushed, 3 at most), `replies` (how many replies) and `pending` (whether they were added to the pending review). No text of a comment or of the talk is given. Left out while no answer was sent.
 
 Adding a line at the end of the body from a dashboard:
 
@@ -91,13 +92,14 @@ Running `claude -p` with tools inside the repository removes, by your own hand, 
 
 ## diff
 
-`yugao diff [<change>] [--range all|since_review|thread] [--thread <id>] [--path P]`
+`yugao diff [<change>] [--range all|since_review|sent|thread] [--thread <id>] [--path P]`
 
 - `all`: from merge-base to head (the default)
 - `since_review`: from the head the user last looked at
+- `sent`: from the head last sent to GitHub (only your own PR that was opened or answered with yugao; an error when nothing was sent yet). If that head is not in the current head's history (the history was rewritten), it shows the whole diff and says so in `note`
 - `thread`: the combined diff of the fix commits of the `--thread` thread (from the first parent of the oldest to the newest). For a GitHub thread on someone else's PR, the diff of that file since the thread was started
 
-With `--json`, the files of `since_review` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits or only by a merge commit (a conflict resolved), and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
+With `--json`, the files of `since_review`, `sent` and `thread` (fix commits) have `commit` (`oid`, `subject`), the commit that last changed the file in the range. It is absent for a file changed only before the range's newest 200 commits or only by a merge commit (a conflict resolved), and when it cannot be read. `all`, and the diff of a thread on someone else's PR, do not have it.
 
 ## agent (the conversation)
 

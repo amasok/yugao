@@ -76,6 +76,7 @@ type pageInfo struct {
 type ReviewThread struct {
 	ID                string          `json:"id"`
 	IsResolved        bool            `json:"isResolved"`
+	ResolvedBy        *Author         `json:"resolvedBy"` // who resolved it (its login only)
 	IsOutdated        bool            `json:"isOutdated"`
 	Path              string          `json:"path"`
 	DiffSide          string          `json:"diffSide"`
@@ -212,7 +213,7 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
           ... on CheckRun { name status conclusion }
           ... on StatusContext { context state } } } } } } }
       reviewThreads(first: $nThreads, after: $threads) { pageInfo { hasNextPage endCursor } nodes {
-        id isResolved isOutdated path diffSide startDiffSide line startLine originalLine originalStartLine
+        id isResolved resolvedBy { login } isOutdated path diffSide startDiffSide line startLine originalLine originalStartLine
         subjectType viewerCanReply viewerCanResolve
         comments(first: $nComments) { pageInfo { hasNextPage endCursor } nodes {
           id url body createdAt lastEditedAt authorAssociation author { __typename login }

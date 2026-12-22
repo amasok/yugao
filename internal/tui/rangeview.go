@@ -9,10 +9,10 @@ import (
 )
 
 // rangeState is the range the diff screen shows (design.md 3.3): the whole change (the
-// diff the overview reads too, m.diff), what changed since the user last handed it off, or
-// the fix commits of one thread.
+// diff the overview reads too, m.diff), what changed since the user last handed it off or
+// last sent to GitHub, or the fix commits of one thread.
 type rangeState struct {
-	mode   string     // app.RangeAll, app.RangeSinceReview or app.RangeThread
+	mode   string     // app.RangeAll, app.RangeSinceReview, app.RangeSent or app.RangeThread
 	thread string     // RangeThread: the thread whose fix commits are shown
 	back   *rangeBack // RangeThread: where esc goes back to
 	diff   *readmodel.Diff
@@ -61,6 +61,8 @@ func (m *Model) rangeKey() string {
 	switch m.dview.rng.mode {
 	case app.RangeSinceReview:
 		k += "/" + m.ov.ReviewedOID
+	case app.RangeSent:
+		k += "/" + m.ov.SentOID
 	case app.RangeThread:
 		k += "/" + m.dview.rng.thread
 		if th := m.findThread(m.dview.rng.thread); th != nil {
@@ -161,22 +163,38 @@ func (m *Model) setRange(mode string) tea.Cmd {
 	return m.loadRange(true)
 }
 
-// cycleRange is R: the whole change → since the last hand-off → the whole change.
+// nextRange is the range R goes to: the whole change → since the last hand-off → since the
+// last sending → the whole change, without those the change has not.
+func (m *Model) nextRange() string {
+	mode := m.dview.rng.mode
+	switch {
+	case m.ov == nil || mode == app.RangeSent || mode == app.RangeThread:
+	case mode != app.RangeSinceReview && m.ov.ReviewedOID != "":
+		return app.RangeSinceReview
+	case m.ov.SentOID != "":
+		return app.RangeSent
+	}
+	return app.RangeAll
+}
+
+// cycleRange is R (nextRange).
 func (m *Model) cycleRange() tea.Cmd {
 	if m.ov == nil {
 		return nil
 	}
-	switch m.dview.rng.mode {
-	case app.RangeSinceReview, app.RangeThread:
-		m.setStatus(tRangeAll.In(m.lang))
-		return m.setRange(app.RangeAll)
-	}
-	if m.ov.ReviewedOID == "" {
+	next := m.nextRange()
+	switch {
+	case next == app.RangeSinceReview:
+		m.setStatus(tRangeSince.F(m.lang, shortOID(m.ov.ReviewedOID)))
+	case next == app.RangeSent:
+		m.setStatus(tRangeSent.F(m.lang, shortOID(m.ov.SentOID)))
+	case !m.inRange():
 		m.setStatus(tRangeNoSince.In(m.lang))
 		return nil
+	default:
+		m.setStatus(tRangeAll.In(m.lang))
 	}
-	m.setStatus(tRangeSince.F(m.lang, shortOID(m.ov.ReviewedOID)))
-	return m.setRange(app.RangeSinceReview)
+	return m.setRange(next)
 }
 
 // showFixes is F: the diff of the fix commits of thread id, until esc.
@@ -263,6 +281,8 @@ func (m *Model) rangeTitles() []string {
 			}
 		}
 		return forms
+	case app.RangeSent:
+		return m.sentTitles()
 	case app.RangeThread:
 		id := short(m.dview.rng.thread)
 		if !m.ownFixRange() {
@@ -333,6 +353,8 @@ func (m *Model) rangeNotes(w, room int) (above, under string) {
 		if _, ok := m.commitsSinceReview(); ok {
 			under = stDim.Render(cut(" "+tRangeSinceNote.F(l, len(d.Files)), w))
 		}
+	case m.sinceSent() && room >= rangeNoteLeast && len(d.Files) > 0:
+		under = stDim.Render(cut(" "+tRangeSentNote.F(l, len(d.Files), len(m.unchangedSinceSent())), w))
 	}
 	return above, under
 }

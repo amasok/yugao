@@ -173,8 +173,12 @@ type PRSnapshot struct {
 	MergeMethods   []string
 	Checks         Checks
 	Reviewers      []Reviewer
-	ViewerID       string
-	ViewerLogin    string
+	// ResolvedBy is who resolved each resolved thread on GitHub: a login by the thread's
+	// node id (openspec/changes/pr-followup design-respond.md 4.3). A thread whose resolver
+	// is not known is not in it.
+	ResolvedBy  map[string]string
+	ViewerID    string
+	ViewerLogin string
 	// Author is the pull request's author, kept for another person's pull request (nil
 	// for one's own).
 	Author   *PRAuthor
@@ -203,6 +207,9 @@ const (
 type Checks struct {
 	State string      `json:"state"` // SUCCESS, FAILURE, ERROR, PENDING, EXPECTED or ""
 	Items []CheckItem `json:"items"`
+	// Passed is how many of the checks read succeeded (0 in a row written before it was
+	// counted).
+	Passed int `json:"passed,omitempty"`
 }
 
 // CheckItem is one check that did not succeed.
@@ -250,6 +257,26 @@ type Reviewer struct {
 	State       string    `json:"state"` // the latest review's, "" when only asked
 	SubmittedAt time.Time `json:"submitted_at,omitzero"`
 	Requested   bool      `json:"requested"`
+	// Withdrawn: their request for changes was dismissed, and they neither approved nor
+	// asked for changes since (WithdrawnFrom).
+	Withdrawn bool `json:"withdrawn,omitempty"`
+}
+
+// WithdrawnFrom reports whether r's request for changes was dismissed, from what the sync
+// before read of the same person (old; ok false when it read none). GitHub's DISMISSED does
+// not say what was dismissed, an approval or a request for changes: it is told by the state
+// seen before, and only then.
+func (r Reviewer) WithdrawnFrom(old Reviewer, ok bool) bool {
+	if !ok {
+		return false
+	}
+	switch r.State {
+	case "APPROVED", "CHANGES_REQUESTED":
+		return false
+	case "DISMISSED":
+		return old.State == "CHANGES_REQUESTED" || old.Withdrawn
+	}
+	return old.Withdrawn
 }
 
 // PRLink is a change's link to its pull request, what the link's signature covers
@@ -483,6 +510,7 @@ type GHThreadRead struct {
 	HeadLine   int            // the line on GitHub's head (0: none, outdated)
 	HeadStart  int
 	Resolved   bool
+	ResolvedBy string // who resolved it: a login of its form ("" not resolved, or not known)
 	Outdated   bool
 	CanReply   bool
 	CanResolve bool

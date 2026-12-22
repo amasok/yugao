@@ -40,6 +40,9 @@ type ThreadGitHub struct {
 	NewPush bool `json:"new_push,omitempty"`
 	// Theirs: the thread is of another person's pull request (the TUI's only).
 	Theirs bool `json:"-"`
+	// ResolvedBy is who resolved it on GitHub, as the last sync read it ("" not resolved, or
+	// not known; the TUI's only).
+	ResolvedBy termsafe.Text `json:"-"`
 	// The TUI's only: the user's choices and why a thread is kept from the agent.
 	ResolveOnSend bool   `json:"-"`
 	Mine          bool   `json:"-"` // the viewer started it: only then may the user resolve it
@@ -53,6 +56,7 @@ type ThreadGitHub struct {
 type PRChecks struct {
 	State   string          `json:"state"`
 	Failing []termsafe.Text `json:"failing"`
+	Passed  int             `json:"-"` // how many succeeded (0 also when not counted; the TUI's only)
 }
 
 // PRReviewer is one person who reviewed or is asked to.
@@ -61,6 +65,10 @@ type PRReviewer struct {
 	Insider   bool          `json:"insider"`
 	State     string        `json:"state,omitempty"`
 	Requested bool          `json:"requested,omitempty"`
+	// The TUI's only: when their latest review was submitted (GitHub's time, zero for none),
+	// and whether their request for changes was dismissed (review.Reviewer.Withdrawn).
+	At        time.Time `json:"-"`
+	Withdrawn bool      `json:"-"`
 }
 
 // PRState is a change's pull request as the last sync read it.
@@ -201,7 +209,7 @@ func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
 		MergeState: termsafe.String(s.MergeState), GitHubHeadOID: termsafe.String(s.HeadOID),
 		ViewerLogin: termsafe.TextOf(s.ViewerLogin), ReadAt: timeText(s.ReadAt), SyncedAt: s.SyncedAt,
 		Complete: s.Complete, NotHanded: notHanded,
-		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []termsafe.Text{}}}
+		Checks: PRChecks{State: termsafe.String(s.Checks.State), Failing: []termsafe.Text{}, Passed: s.Checks.Passed}}
 	// Only those that failed: a check still running is not failing (GitHub's merge state is
 	// UNSTABLE meanwhile all the same).
 	for _, name := range s.Checks.Failed() {
@@ -209,7 +217,7 @@ func FromSnapshot(s review.PRSnapshot, url string, notHanded int) *PRState {
 	}
 	for _, r := range s.Reviewers {
 		out.Reviewers = append(out.Reviewers, PRReviewer{Login: termsafe.TextOf(r.Login), Insider: r.Insider,
-			State: termsafe.String(r.State), Requested: r.Requested})
+			State: termsafe.String(r.State), Requested: r.Requested, At: r.SubmittedAt, Withdrawn: r.Withdrawn})
 	}
 	return out
 }

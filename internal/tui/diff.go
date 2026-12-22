@@ -764,13 +764,16 @@ func (d *diffView) hintItems(m *Model) []i18n.Text {
 	}
 	f := m.diffFile()
 	line := r != nil && r.kind == rowLine
-	// R: since the last review and back; none when there is no last review (it is refused).
+	// R: since the last review, since the last sending and back; none when there is neither
+	// (it is refused).
 	var rk []i18n.Text
-	switch {
-	case d.rng.mode == app.RangeSinceReview:
-		rk = []i18n.Text{tKeyWholeRange}
-	case m.ov != nil && m.ov.ReviewedOID != "":
+	switch next := m.nextRange(); {
+	case next == app.RangeSinceReview:
 		rk = []i18n.Text{tKeySince}
+	case next == app.RangeSent:
+		rk = []i18n.Text{tKeySent}
+	case m.inRange():
+		rk = []i18n.Text{tKeyWholeRange}
 	}
 	comment := line && m.canLineComment()
 	// p works on any row of a Markdown file: it takes n/N's place.
@@ -892,6 +895,8 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 			msg = " " + sd.Note.String()
 		case sd != nil && d.rng.mode == app.RangeSinceReview:
 			msg = tDiffNoChangeSince.In(m.lang)
+		case sd != nil && d.rng.mode == app.RangeSent:
+			msg = tDiffNoChangeSent.In(m.lang)
 		case sd != nil:
 			msg = tDiffEmpty.In(m.lang)
 		}
