@@ -265,7 +265,7 @@ func (b *bodyView) build(m *Model) {
 			}
 			if changed {
 				cur.nth = 0
-				m.setStatus(tBodyLineRewritten.In(m.lang))
+				b.tell(m, tBodyLineRewritten)
 			}
 		}
 		if cur.kind == rowBody && b.find(cur) < 0 {
@@ -280,7 +280,15 @@ func (b *bodyView) build(m *Model) {
 	anc.nth = 0
 	if b.anchor = b.find(anc); b.anchor < 0 || was != b.base {
 		b.anchor = -1
-		m.setStatus(tBodyRangeDropped.In(m.lang))
+		b.tell(m, tBodyRangeDropped)
+	}
+}
+
+// tell says what another text did to the cursor or the range; not while an input is open:
+// that one's place is fixed, and why its save was refused must stay.
+func (b *bodyView) tell(m *Model, s i18n.Text) {
+	if m.input == nil {
+		m.setStatus(s.In(m.lang))
 	}
 }
 
