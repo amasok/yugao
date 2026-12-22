@@ -34,6 +34,30 @@ type CrossChange struct {
 	// Marks are what of the conversation the user has not read and since when the user
 	// waits for the agent's answer (ConversationMarks).
 	Marks ConversationMarks
+	// Plans and AgentThreads are DashCount's, and Wait what the user waits an agent for
+	// (LocalAwaiting). UnreadAt and AwaitingAt are where the agents' newest word not read
+	// and what is awaited are (local-canvas design-dash.md 4.1).
+	Plans, AgentThreads  int64
+	Wait                 AgentWait
+	UnreadAt, AwaitingAt ThreadPlace
+}
+
+// PlaceKind is what a ThreadPlace names.
+type PlaceKind string
+
+const (
+	PlaceNone    PlaceKind = ""        // not known (a thread gone or of another change), or nothing to name
+	PlaceWhole   PlaceKind = "whole"   // the change as a whole
+	PlaceLine    PlaceKind = "line"    // Path, at Line (0: the file)
+	PlaceRequest PlaceKind = "request" // a request to the agents, on no thread
+)
+
+// ThreadPlace is where a word or a wait of a change is. Path is as the store holds it:
+// checked when shown.
+type ThreadPlace struct {
+	Kind PlaceKind
+	Path string
+	Line int64
 }
 
 // ConversationMarks are a change's marks of the conversation with the agent
@@ -46,6 +70,14 @@ type ConversationMarks struct {
 	Unread        int64
 	AwaitingSince time.Time
 	ReadAt        time.Time
+	// UnreadThread is the thread of the agents' last say, the newest unread one when Unread
+	// is not 0 ("" for one on no thread; not checked to be a thread of the change).
+	// UnreadLost: that say names a thread by what is no thread's id.
+	UnreadThread ThreadID
+	UnreadLost   bool
+	// WholeUserAt or WholeAgentAt is the time of the last say on no thread, the user's or an
+	// agent's (local-canvas design-dash.md 2.4); the other is zero.
+	WholeUserAt, WholeAgentAt time.Time
 }
 
 // DashCount is what the dashboard counts of one change from its store alone
@@ -56,6 +88,45 @@ type ConversationMarks struct {
 type DashCount struct {
 	States            StatusCounts
 	Drafts, Proposals int64
+	// Plans are those of Proposals that are plans (対応案), the rest being replies.
+	Plans int64
+	// AgentThreads are the unresolved local threads of one's own change an agent started
+	// that the user has not opened (ThreadMark.SeenAt), AgentThread the newest of them.
+	AgentThreads int64
+	AgentThread  ThreadID
+	// WaitingAt is the user's last move on the local threads awaiting the agent
+	// (TalkWaitingSince), the latest, WaitingThread its thread; OpenRequestAt when the newest
+	// request queued or taken was made (zero: none).
+	WaitingAt     time.Time
+	WaitingThread ThreadID
+	OpenRequestAt time.Time
+}
+
+// AgentWait is what the user waits an agent for: since when (zero: nothing), and what: a
+// thread (Thread), a request on none, or the talk of the whole change.
+type AgentWait struct {
+	Since  time.Time
+	Thread ThreadID
+	On     PlaceKind // PlaceLine for a thread
+}
+
+// LocalAwaiting is what the user waits an agent for on one's own change before its pull
+// request (local-canvas design-dash.md 2.4), the newest of: the threads awaiting the agent,
+// an open request, and the user's say on no thread that no agent's say on no thread came
+// after. Unlike ConversationMarks.AwaitingSince, it ends when the request is finished, the
+// thread is resolved or a fix is linked to it.
+func LocalAwaiting(n DashCount, m ConversationMarks) AgentWait {
+	var out AgentWait
+	if !n.WaitingAt.IsZero() {
+		out = AgentWait{Since: n.WaitingAt, Thread: n.WaitingThread, On: PlaceLine}
+	}
+	if n.OpenRequestAt.After(out.Since) {
+		out = AgentWait{Since: n.OpenRequestAt, On: PlaceRequest}
+	}
+	if m.WholeUserAt.After(m.WholeAgentAt) && m.WholeUserAt.After(out.Since) {
+		out = AgentWait{Since: m.WholeUserAt, On: PlaceWhole}
+	}
+	return out
 }
 
 // MaxDashThreads is how many threads of one store the dashboard counts; past it, the

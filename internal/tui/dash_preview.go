@@ -96,6 +96,11 @@ func (c *CrossModel) dashTabBar(r readmodel.DashRow, w int) string {
 		if k == tabAgent && r.Imported() && !r.Many && r.Proposals > 0 {
 			t += " " + itoa(r.Proposals)
 		}
+		if st, ok := c.peekStat(r); ok && k == tabDiff {
+			t += " " + itoa(st.files)
+		} else if ok && k == tabSpec && st.specs >= 0 {
+			t += " " + itoa(st.specs)
+		}
 		if k == c.dashTabFor(r) {
 			t = stCursor.Render(t)
 		} else if !r.Imported() && k != tabOverview {
@@ -113,6 +118,9 @@ func dashThreads(n readmodel.ThreadStateCounts) int {
 
 // dashPreview is the preview of row r, w cells wide: its heading, the tabs and the tab shown.
 func (c *CrossModel) dashPreview(r readmodel.DashRow, w int, now time.Time) []string {
+	if localChange(r) && c.dashTabFor(r) == tabOverview {
+		return c.localPreview(r, w, now)
+	}
 	l := c.lang
 	out := []string{" " + stHeader.Render(cut(r.Title, w-1))}
 	head := c.repoLabel(r.Key, r.Repo)

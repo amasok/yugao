@@ -52,8 +52,12 @@ func TestDashRowsSections(t *testing.T) {
 	if s := ids(DashMine); s != "change:chg_pub:7,mine::3" {
 		t.Errorf("section 2 = %s", s)
 	}
-	if s := ids(DashLocal); s != "change:chg_mine:0,change:chg_open:0,planned::0" {
-		t.Errorf("section 3 = %s (your turn first)", s)
+	if s := ids(DashLocal); s != "change:chg_open:0,change:chg_mine:0,planned::0" {
+		t.Errorf("section 3 = %s (the newest update first)", s)
+	}
+	SortDash(got[DashLocal], DashLocal, true)
+	if first := got[DashLocal][0]; first.ChangeID != "chg_mine" {
+		t.Errorf("section 3 by s = %s first (your turn first)", first.ChangeID)
 	}
 	r := got[DashReview][0]
 	if r.States.New != 3 || r.Proposals != 1 || r.Author != "alice" || !r.Imported() {

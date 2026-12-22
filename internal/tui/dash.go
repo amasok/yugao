@@ -106,10 +106,10 @@ var (
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
 	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
-	tDashHelp3 = i18n.New("             s 並びを替える  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す",
-		"             s change the order  p show/hide the preview  enter open the review screen  ctrl+r read and sort again")
-	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す",
-		"             y copy the row's PR (acme/api#52)  Y copy its URL")
+	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く",
+		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review")
+	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す  ctrl+r 読み直して並べ直す",
+		"             y copy the row's PR (acme/api#52)  Y copy its URL  ctrl+r read and sort again")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
 	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
@@ -402,11 +402,16 @@ func (c *CrossModel) dashTo(sec readmodel.DashSection) {
 }
 
 // dashJump puts the cursor on the next (or, back, the previous) row from cur with a new
-// reply (isNew) or a thread awaiting your reply.
+// reply (isNew; in section 3, with a word of an agent not seen, its ●) or a thread awaiting
+// your reply.
 func (c *CrossModel) dashJump(rows []readmodel.DashRow, cur int, fwd, isNew bool) {
+	local := c.dash.sec == readmodel.DashLocal
 	has := func(r readmodel.DashRow) bool {
 		if r.Many {
 			return false
+		}
+		if isNew && local {
+			return !r.Closed && localUnread(r) > 0
 		}
 		if isNew {
 			return r.States.New > 0
@@ -424,9 +429,12 @@ func (c *CrossModel) dashJump(rows []readmodel.DashRow, cur int, fwd, isNew bool
 			return
 		}
 	}
-	if isNew {
+	switch {
+	case isNew && local:
+		c.setStatus(tLocalNoNew.In(c.lang))
+	case isNew:
 		c.setStatus(tDashNoNew.In(c.lang))
-	} else {
+	default:
 		c.setStatus(tDashNoUnreplied.In(c.lang))
 	}
 }
@@ -528,13 +536,15 @@ const dashChrome = 6
 // lines counted as 2 (#206).
 func (c *CrossModel) dashPage() int {
 	room := c.dashRoom()
-	if c.dash != nil && c.dash.sec != readmodel.DashApprovals && tallRows(room) {
+	if c.dash != nil && c.dash.sec != readmodel.DashApprovals && c.dash.sec != readmodel.DashLocal && tallRows(room) {
 		room /= 2
 	}
 	return max(room/2, 1)
 }
 
-// dashHeader is the dashboard's heading: when GitHub was read.
+// dashHeader is the dashboard's heading: when GitHub was read, the lanes the agents watch
+// (watch.go, agent-watch design-status.md 10.4) and the agent connected (local-canvas
+// design-dash.md 3). What has no room is left out from the right; GitHub's stays.
 func (c *CrossModel) dashHeader(w int) string {
 	right := tDashGHNot.In(c.lang)
 	switch {
@@ -551,7 +561,16 @@ func (c *CrossModel) dashHeader(w int) string {
 		// The TUI's lane (approval-lane design-ui.md 1.2).
 		title = tDashTitleLane.F(c.lang, title, string(c.opt.Lane))
 	}
-	return spread(title, right, w-1)
+	parts := []string{right}
+	for _, s := range []string{c.watchDashText(), c.agentText()} {
+		if s != "" {
+			parts = append(parts, s)
+		}
+	}
+	for len(parts) > 1 && cellWidth(title)+1+cellWidth(strings.Join(parts, tSep.In(c.lang))) > w-1 {
+		parts = parts[:len(parts)-1]
+	}
+	return spread(title, strings.Join(parts, tSep.In(c.lang)), w-1)
 }
 
 // renderDash draws the dashboard.
@@ -602,13 +621,6 @@ func (c *CrossModel) renderDash() string {
 		tabs = append(tabs, t)
 	}
 	sections := strings.Join(tabs, " ")
-	if s := c.watchDashText(); s != "" {
-		// The lanes the agents watch (watch.go, agent-watch design-status.md 10.4), cut to
-		// what is left of the line.
-		if room := w - 1 - cellWidth(sections) - 3; room >= 8 {
-			sections += "   " + stDim.Render(cut(s, room))
-		}
-	}
 	if d.typing {
 		left = append(left, c.typedLine(lw))
 	} else {
@@ -621,6 +633,11 @@ func (c *CrossModel) renderDash() string {
 		left = append(left, c.filterBar(dashShown(rows), of, lw))
 	}
 	cols := c.dashColumns(rows, lw)
+	local := d.sec == readmodel.DashLocal
+	var lcols localCols
+	if local {
+		lcols = c.localColumns(rows, lw)
+	}
 	room := c.dashRoom()
 	now := c.opt.Now()
 	shown := dashShown(rows)
@@ -640,12 +657,16 @@ func (c *CrossModel) renderDash() string {
 			left = append(left, stDim.Render(cut(laneEmpty, lw)))
 		}
 	} else {
-		tall := tallRows(room)
-		if tall {
+		// Section 3's rows are one line each whatever the room (local-canvas design-dash.md 2).
+		tall := tallRows(room) && !local
+		switch {
+		case tall:
 			// The rows of 2 lines say what their columns are: a line of room below the
 			// sections instead of the columns' names (#206).
 			left = append(left, "")
-		} else {
+		case local:
+			left = append(left, stDim.Render(cut(lcols.header(c.lang), lw)))
+		default:
 			left = append(left, stDim.Render(cols.header(c.lang)))
 		}
 		switch {
@@ -667,9 +688,12 @@ func (c *CrossModel) renderDash() string {
 		}
 		var items itemLines
 		for _, r := range rows {
-			if tall {
+			switch {
+			case tall:
 				items.add(cols.tallLines(c, r, now, lw)...)
-			} else {
+			case local:
+				items.add(lcols.line(c, r, now))
+			default:
 				items.add(cols.line(c, r, now))
 			}
 		}
@@ -683,12 +707,16 @@ func (c *CrossModel) renderDash() string {
 	switch {
 	case d.sec == readmodel.DashMine && !d.alt[d.sec], d.sec == readmodel.DashReview && d.alt[d.sec]:
 		order = tDashByReply
-	case d.sec == readmodel.DashLocal && !d.alt[d.sec]:
+	case local && d.alt[d.sec]:
 		order = tDashByTurn
 	case d.sec == readmodel.DashApprovals && !d.alt[d.sec]:
 		order = tDashByAsked
 	}
-	left = append(left, stDim.Render(" "+tDashLegend.In(c.lang)))
+	legend := tDashLegend
+	if local {
+		legend = tLocalLegend
+	}
+	left = append(left, stDim.Render(" "+legend.In(c.lang)))
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
 	body := append([]string{sections},
 		panel(tDashCount.N(c.lang, shown, shown, order.In(c.lang)), left, panelW, h, true)...)

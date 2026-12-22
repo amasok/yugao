@@ -173,7 +173,8 @@ func (r *ReadOnly) View(ctx context.Context, fn func(*ReadTx) error) error {
 var crossColumns = map[string][]string{
 	"changes":     {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane"},
 	"change_refs": {"change_id", "key", "value", "written_by"},
-	"threads":     {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by"},
+	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by",
+		"path", "line", "cur_path", "cur_line"},
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
 		"created_at", "updated_at", "body"},
 	"thread_marks": {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},
@@ -185,7 +186,7 @@ var crossColumns = map[string][]string{
 	"agent_requests": {"id", "change_id", "kind", "state", "note", "result_note", "threads", "created_at",
 		"updated_at"},
 	// The conversation's marks (conversationMarks): no body is read.
-	"agent_messages": {"change_id", "author", "kind", "created_at"},
+	"agent_messages": {"change_id", "author", "kind", "created_at", "thread_id"},
 	"message_reads":  {"change_id", "read_at"},
 	// The plans' states and times (threadTalks): no body is read.
 	"thread_plans": {"thread_id", "change_id", "state", "updated_at", "accepted_at"},
@@ -395,6 +396,11 @@ WHERE c.role = 'theirs' AND c.state = 'open' ORDER BY c.updated_at DESC, c.id LI
 	for i := range out.Changes {
 		n := counts[out.Changes[i].ID]
 		out.Changes[i].States, out.Changes[i].Drafts, out.Changes[i].Proposals = n.States, n.Drafts, n.Proposals
+	}
+	if !many {
+		if err := fillLocal(ctx, tx, out.Changes, counts); err != nil {
+			return out, err
+		}
 	}
 	for i := range out.TheirsOpen {
 		n := counts[out.TheirsOpen[i].ID]

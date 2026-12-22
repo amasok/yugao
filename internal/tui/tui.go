@@ -203,13 +203,19 @@ type Model struct {
 	watchOf   string
 	watchBusy bool
 	reading   readState // the conversation's read mark on its way (conv_read.go)
-	convPane  bool      // the conversation is shown beside the diff (A, agent.go)
-	confirm   *confirmState
-	wk        *webKeys // the key screen of the browser's approvals (W)
-	help      bool
-	status    string
-	isErr     bool
-	banner    string
+	// seenCards are the agents' threads marked seen from the diff (seeCard), by change and
+	// thread: each is written once.
+	seenCards map[string]bool
+	// statOnly: only the overview, the commits and the diff are read (the dashboard's
+	// preview on section 3's overview, peekStat): the rest once another tab is shown.
+	statOnly bool
+	convPane bool // the conversation is shown beside the diff (A, agent.go)
+	confirm  *confirmState
+	wk       *webKeys // the key screen of the browser's approvals (W)
+	help     bool
+	status   string
+	isErr    bool
+	banner   string
 
 	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
 	// mark and the y/N the view puts on the line below; what is said before a y/N's text
@@ -383,6 +389,12 @@ func (m *Model) loadOverview() tea.Cmd {
 	}
 }
 
+// readRest reads what the screens show of the overview just read besides its commits and
+// diff (loadGit): each only when what it is read for moved.
+func (m *Model) readRest() tea.Cmd {
+	return tea.Batch(m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(), m.loadVersions())
+}
+
 // loadGit reads the commits and the diff of the open change when its base or head moved
 // since they were read: reading again on another process's write runs no git otherwise.
 func (m *Model) loadGit(force bool) tea.Cmd {
@@ -484,6 +496,9 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if rc := m.readConv(); rc != nil {
 		cmd = tea.Batch(cmd, rc)
 	}
+	if sc := m.seeCard(); sc != nil {
+		cmd = tea.Batch(cmd, sc)
+	}
 	return m, cmd
 }
 
@@ -555,8 +570,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			m.afterOv, m.afterOvID = nil, ""
 			then = f(m)
 		}
-		return m, tea.Batch(m.loadGit(false), m.loadRange(false), m.loadHead(false), m.responseReads(), m.loadSpec(), m.loadConv(),
-			m.loadVersions(), then)
+		if m.statOnly {
+			return m, tea.Batch(m.loadGit(false), then)
+		}
+		return m, tea.Batch(m.loadGit(false), m.readRest(), then)
 	case versionsMsg:
 		m.gotVersions(msg)
 		return m, nil
