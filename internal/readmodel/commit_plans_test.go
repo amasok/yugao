@@ -27,6 +27,16 @@ func TestApprovalCommitPlans(t *testing.T) {
 		t.Errorf("commits = %s\nwant %s", b, want)
 	}
 
+	// The browser's screen, which does not draw them and is what its approval is bound to, has
+	// none.
+	w, err := json.Marshal(WebScreenOf(in, map[string]bool{"t_seen": true}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if s := string(w); !strings.Contains(s, `"subject":"one"`) || strings.Contains(s, `"plans"`) {
+		t.Errorf("web screen = %s", s)
+	}
+
 	// The JSON from before the plans reads as commits with none.
 	var old ApprovalCommit
 	if err := json.Unmarshal([]byte(`{"oid":"abc","subject":"s","unreviewed":true}`), &old); err != nil || old.Plans != nil || !old.Unreviewed {

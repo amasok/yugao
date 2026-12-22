@@ -425,7 +425,7 @@ const pubSubjectLeast = 20
 
 // pubCommitLine is a commit the push sends: ⚠ before one not reviewed, the accepted plan it
 // was linked after behind its subject (local-canvas design-publish.md 1.1). Without the
-// room, the plan's thread goes first, then the words of ⚠, then the subject's end.
+// room, the plan's thread goes first, then the subject's end, then the words of ⚠.
 func pubCommitLine(l i18n.Lang, c readmodel.PublishCommit, w int) string {
 	head := "   "
 	if c.Unreviewed {
@@ -455,11 +455,16 @@ func pubCommitLine(l i18n.Lang, c readmodel.PublishCommit, w int) string {
 		if why != "" {
 			s += stDim.Render(why)
 		}
-		return s + plan
+		if plan != "" {
+			// Never drawn as a subject is: the agent writes those, and could word one as the mark
+			// (faint, so that it shows without colors too).
+			s += stProposal.Faint(true).Render(plan)
+		}
+		return s
 	}
-	// The whole subject first, then one cut.
-	for _, least := range []int{cellWidth(subject), min(cellWidth(subject), pubSubjectLeast)} {
-		for _, why := range whys {
+	for _, why := range whys {
+		// The whole subject first, then one cut.
+		for _, least := range []int{cellWidth(subject), min(cellWidth(subject), pubSubjectLeast)} {
 			for _, plan := range plans {
 				if room := w - cellWidth(why) - cellWidth(plan); cellWidth(head)+least <= room {
 					return line(why, plan, room)

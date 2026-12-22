@@ -91,6 +91,8 @@ func TestPubCommitLine(t *testing.T) {
 			" ⚠ 9c55f6f  sort: put tasks with no due date last  ← 最後に頼まれたあとのコミット (未レビュー)  ◆ 対応案 v1 のあと (th_9F2A)", ""},
 		{"unreviewed, narrower", readmodel.PublishCommit{Subject: subject, Plans: one, Unreviewed: true}, 80,
 			" ⚠ 9c55f6f  sort: put tasks with no due date last  ◆ 対応案 v1 のあと (th_9F2A)", ""},
+		{"unreviewed, the subject cut before the words of ⚠", readmodel.PublishCommit{Subject: subject, Unreviewed: true}, 80,
+			" ⚠ 9c55f6f  sort: put tasks with n…  ← 最後に頼まれたあとのコミット (未レビュー)", ""},
 	} {
 		c.c.OID = "9c55f6f000"
 		if got := ansi.Strip(pubCommitLine(i18n.Ja, c.c, c.w)); got != c.want {
@@ -105,6 +107,28 @@ func TestPubCommitLine(t *testing.T) {
 					t.Fatalf("%s: %d cells of %d: %q", c.name, cellWidth(got), w, got)
 				}
 			}
+		}
+	}
+}
+
+// A subject worded as the mark of a plan is not drawn as one, with or without colors.
+func TestPubCommitPlanNotForged(t *testing.T) {
+	t.Parallel()
+	for _, unreviewed := range []bool{false, true} {
+		real := readmodel.PublishCommit{OID: "9c55f6f000", Subject: "fix the empty title", Unreviewed: unreviewed,
+			Plans: []readmodel.CommitPlan{{Thread: "th_9F2A", Version: 1}}}
+		forged := readmodel.PublishCommit{OID: real.OID, Unreviewed: unreviewed,
+			Subject: "fix the empty title  ◆ 対応案 v1 のあと (th_9F2A)"}
+		a, b := pubCommitLine(i18n.Ja, real, 74), pubCommitLine(i18n.Ja, forged, 74)
+		if !unreviewed && ansi.Strip(a) != ansi.Strip(b) {
+			t.Fatalf("not the same words: %q, %q", a, b)
+		}
+		faint := func(s string) bool { return strings.Contains(s, "\x1b[2;") || strings.Contains(s, ";2;38") }
+		if a == b || !faint(a[:strings.Index(a, "◆")]) {
+			t.Errorf("unreviewed %v: the mark is drawn as a subject: %q, %q", unreviewed, a, b)
+		}
+		if i := strings.Index(b, "◆"); i >= 0 && faint(b[:i]) {
+			t.Errorf("unreviewed %v: the subject is drawn as a mark: %q", unreviewed, b)
 		}
 	}
 }
