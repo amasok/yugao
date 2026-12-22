@@ -66,6 +66,39 @@ func TestReviewProposalApproveNotedWhenPending(t *testing.T) {
 	}
 }
 
+// A body of an earlier head (openspec/changes/review-parity design.md 3.5): the warning of
+// one left out says the earlier proposal of the kind too; the user's text's does not.
+func TestReviewOldBodyNotes(t *testing.T) {
+	t.Parallel()
+	const note = "前の head への agent の案があります"
+	for _, tc := range []struct {
+		name string
+		old  readmodel.OldBody
+		v    *readmodel.ReviewProposalView
+		note bool
+	}{
+		{"left out, with an earlier kind", readmodel.OldBodyUnused, &readmodel.ReviewProposalView{By: "agent:cli"}, false},
+		{"left out alone", readmodel.OldBodyUnused, nil, false},
+		{"kept, with an earlier kind", readmodel.OldBodyKept, &readmodel.ReviewProposalView{By: "agent:cli"}, true},
+		{"none, with an earlier kind", "", &readmodel.ReviewProposalView{By: "agent:cli"}, true},
+	} {
+		pv := reviewPV()
+		pv.OldBody, pv.Proposal, pv.Warnings = tc.old, tc.v, []string{"注意の文"}
+		m := reviewModel(pv)
+		out := m.renderView(reviewSendOf(m))
+		if strings.Contains(out, note) != tc.note || strings.Count(out, "⚠ 注意の文") != 1 {
+			t.Errorf("%s: %s", tc.name, out)
+		}
+	}
+	// A proposal of this head put before the review sent last is another thing to say.
+	pv := reviewPV()
+	pv.OldBody, pv.Proposal = readmodel.OldBodyUnused, &readmodel.ReviewProposalView{By: "agent:cli", Current: true, SentAfter: true}
+	m := reviewModel(pv)
+	if out := m.renderView(reviewSendOf(m)); !strings.Contains(out, "この案のあとに送ったレビューがあります") {
+		t.Errorf("sent after: %s", out)
+	}
+}
+
 func TestReviewProposalNotUsedIsANote(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {

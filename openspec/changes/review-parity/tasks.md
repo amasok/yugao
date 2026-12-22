@@ -24,12 +24,12 @@
 
 ## 3. 前の head への agent の全体コメント (#278 の 4、design.md 3.5)
 
-- [ ] 3.1 `internal/store/schema.go` の末尾: `gh_replies` に `head_oid TEXT` (NULL 可)。番号は `pr-followup` 段 4 のマイグレーションの次。`internal/store/reply.go`: `replyCols`・`scanReply`・`InsertReply`・`UpdateReply`
-- [ ] 3.2 `internal/domain/review/reply.go`: `GHReply.HeadOID`。`WriteDraft` が書くとき・書き直すときに変更の head を入れる。受け入れ・選び・メモの操作では変えない
-- [ ] 3.3 `internal/app/review_send.go` の `localReview`: 受け入れ待ちの前の head の案を一覧から外し、⚠ を足す。人の文は残して ⚠。oid は形を確かめて 7 字だけ出す
-- [ ] 3.4 `internal/tui/review_proposal_text.go` の `proposalNote`: 全体のコメントの ⚠ があるときは重ねない (値で分ける)。`internal/webui/approve.go` と `approval show` でも同じ
-- [ ] 3.5 文書: `docs/tui.md`・`docs/github.md`・`docs/agents.md` (前の head の全体コメントは書き直す) と英語版
-- [ ] 3.6 テスト: design.md 6 章の段 3
+- [x] 3.1 `internal/store/schema.go` の末尾: `gh_replies` に `head_oid TEXT` (NULL 可)。番号は `pr-followup` 段 4 のマイグレーションの次。`internal/store/reply.go`: `replyCols`・`scanReply`・`InsertReply`・`UpdateReply`
+- [x] 3.2 `internal/domain/review/reply.go`: `GHReply.HeadOID`。`WriteDraft` が書くとき・書き直すときに変更の head を入れる。受け入れ・選び・メモの操作では変えない
+- [x] 3.3 `internal/app/review_send.go` の `localReview`: 受け入れ待ちの前の head の案を一覧から外し、⚠ を足す。人の文は残して ⚠。oid は形を確かめて 7 字だけ出す
+- [x] 3.4 `internal/tui/review_proposal_text.go` の `proposalNote`: 全体のコメントの ⚠ があるときは重ねない (値で分ける)。`internal/webui/approve.go` と `approval show` でも同じ
+- [x] 3.5 文書: `docs/tui.md`・`docs/github.md`・`docs/agents.md` (前の head の全体コメントは書き直す) と英語版
+- [x] 3.6 テスト: design.md 6 章の段 3
 - [ ] 3.7 仕上げ: `openspec validate review-parity --strict` で「Archive would refuse」が出ないことを確かめて archive
 
 デザインカンプ (リポジトリの外) は、段 1・2 を取り込んだあとにリーダーが直す。

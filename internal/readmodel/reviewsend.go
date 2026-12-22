@@ -40,7 +40,18 @@ type ReviewPreview struct {
 	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 4 章), nil when there is none. It
 	// made SendMode and Event at first only when Used.
 	Proposal *ReviewProposalView `json:"proposal,omitempty"`
+	// OldBody is set when the conversation's draft was written at an earlier head
+	// (openspec/changes/review-parity design.md 3.5); Warnings says it in words.
+	OldBody OldBody `json:"-"`
 }
+
+// OldBody is what the screen did with a body draft of an earlier head ("": there is none).
+type OldBody string
+
+const (
+	OldBodyUnused OldBody = "unused" // an agent's proposal not taken: left out of the screen
+	OldBodyKept   OldBody = "kept"   // the user's text, or one the user took: Body as it is
+)
 
 // ReviewProposalView is an agent's proposal of the review as the screen shows it. Its
 // values are the agent's (not trusted): Reason went through termsafe.

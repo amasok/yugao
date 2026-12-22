@@ -896,6 +896,10 @@ CREATE TABLE merge_cleanups (
   updated_at  TEXT NOT NULL,
   PRIMARY KEY (change_id, step)
 );`,
+
+	// 30: the head a draft's text was written at (#278, openspec/changes/review-parity
+	// design.md 3.5). NULL: not known (written before).
+	`ALTER TABLE gh_replies ADD COLUMN head_oid TEXT;`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

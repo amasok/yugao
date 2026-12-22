@@ -91,6 +91,8 @@ var (
 	tBodyLabel      = i18n.New("本文", "body")
 	tTooManyLines   = i18n.New("行のコメントは一度に %d までです (下書きは %d)", "at most %d line comments at once (%d drafts)")
 	tPendingWarn    = i18n.NewN("GitHub に下書きのレビューがあります (コメント %d 件)", "there is a pending review on GitHub (%d comment)", "there is a pending review on GitHub (%d comments)")
+	tOldBodyUnused  = i18n.New("前の head (%s) への agent の案は使っていません。レビュー全体のコメントは 5 agent で (a / x)", "the agent's proposal for an earlier head (%s) is not used; its review comment is in 5 agent (a / x)")
+	tOldBodyKept    = i18n.New("レビュー全体のコメントは前の head (%s) のときの文です。今の版に合うか確かめてください", "the review comment was written at an earlier head (%s); check that it still fits the current version")
 	tReplyEmpty     = i18n.New("返信が空です", "the reply is empty")
 	tResolvedOnGH   = i18n.New("GitHub で解決済みです", "resolved on GitHub")
 	tReviewUnshown  = i18n.NewN("GitHub のこの PR に見つからないスレッドの返信・解決 %d 件は出していません", "%d reply or resolve of a thread not found on this pull request on GitHub is not shown", "%d replies and resolves of threads not found on this pull request on GitHub are not shown")

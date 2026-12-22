@@ -61,10 +61,11 @@ func proposalUnder(pv readmodel.ReviewPreview, l i18n.Lang) (warn, plain []strin
 	return nil, plain
 }
 
-// proposalNote is the screen's note of a proposal it did not use, "" when none.
+// proposalNote is the screen's note of a proposal it did not use, "" when none. The warning
+// of an agent's body left out (OldBodyUnused) says the same of an earlier head's proposal.
 func proposalNote(pv readmodel.ReviewPreview, l i18n.Lang) string {
 	switch v := pv.Proposal; {
-	case v == nil:
+	case v == nil, !v.Current && pv.OldBody == readmodel.OldBodyUnused:
 		return ""
 	case !v.Current:
 		return tProposalOld.In(l)

@@ -64,7 +64,9 @@ var previewFields = map[string]map[string]string{
 		"PRNodeID": fieldScreen, "Title": fieldOut, "Author": fieldOut, "Viewer": fieldGitHub, "ViewerID": fieldGitHub,
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,
 		"Lines": fieldOut, "Replies": fieldOut, "Resolves": fieldOut, "Warnings": fieldOut, "Reapprove": fieldOut,
-		"Proposal": fieldOut},
+		"Proposal": fieldOut,
+		// Said in Warnings, printed.
+		"OldBody": fieldScreen},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,
 		"Origin": fieldOut, "InRepo": fieldOut, "Usual": fieldOut, "Command": fieldOut},
 	"RespondItem": {"ThreadID": fieldScreen, "NodeID": fieldGitHub, "Kind": fieldOut, "Label": fieldOut, "ReplyID": fieldScreen,

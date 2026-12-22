@@ -210,6 +210,18 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
+				// A body of an earlier head (openspec/changes/review-parity design.md 3.5): an
+				// agent's proposal not taken is left out (the draft stays); the user's text is
+				// never put out, only noted.
+				if r.OfOldHead(c) {
+					if r.IsProposal() {
+						out.OldBody = readmodel.OldBodyUnused
+						out.Warnings = append(out.Warnings, tOldBodyUnused.F(i18n.Default(), review.ShortOID(r.HeadOID)))
+						continue
+					}
+					out.OldBody = readmodel.OldBodyKept
+					out.Warnings = append(out.Warnings, tOldBodyKept.F(i18n.Default(), review.ShortOID(r.HeadOID)))
+				}
 				item.Label = tBodyLabel.In(i18n.Default())
 				item.Selected = item.CanSend && r.Picked
 				b := item
