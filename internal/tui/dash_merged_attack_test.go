@@ -48,7 +48,7 @@ func TestAttackDashCleanDoubleY(t *testing.T) {
 		runAll(c, cmd)
 	}
 	c.Update(msg)
-	if n :=strings.Count(cl.said(), "retry:"); n != 1 {
+	if n := strings.Count(cl.said(), "retry:"); n != 1 {
 		t.Errorf("%d runs: %q", n, cl.said())
 	}
 }
