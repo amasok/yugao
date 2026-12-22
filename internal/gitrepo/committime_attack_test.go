@@ -25,7 +25,7 @@ func TestCommitsWithHostileCommitterAttack(t *testing.T) {
 		"no mail":       {"committer 1700000000 +0000\n", good},
 		"only >":        {"committer >>>>\n", time.Time{}},
 		"the future":    {"committer a <a@x> 99999999999 +0000\n", time.Time{}},
-		"negative":{"committer a <a@x> -1700000000 +0000\n", time.Time{}},
+		"negative":      {"committer a <a@x> -1700000000 +0000\n", time.Time{}},
 		"int64 max":     {"committer a <a@x> 9223372036854775807 +0000\n", time.Time{}},
 		"past 62 bits":  {"committer a <a@x> 18446744073709551615 +0000\n", time.Time{}},
 		"controls":      {"committer a\x1b[31m\x07 <a\u202e@x> 1700000000 +0000\n", good},
