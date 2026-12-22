@@ -88,6 +88,13 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 			return err
 		}
 		out.Body = termsafe.TextOf(c.Body)
+		if !c.IsTheirs() {
+			t, _, err := bodyText(tx, c)
+			if err != nil {
+				return err
+			}
+			out.TextTitle, out.TextBody, out.TextBase = termsafe.TextOf(t.Title), termsafe.TextOf(t.Body), review.TextsDigest(t)
+		}
 		r, ok, err := tx.LastClosedRound(c.ID)
 		if err != nil {
 			return err

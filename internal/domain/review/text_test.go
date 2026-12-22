@@ -38,6 +38,7 @@ func TestErrorsInEnglish(t *testing.T) {
 		ErrBodyTooLong, ErrNotUTF8, ErrTitle, ErrDescription, ErrDescriptionUTF8, ErrMessageTooLong,
 		ErrTooManyThreads, ErrTooManyComments, ErrReviewerForm, ErrReviewerOrg, ErrTooManyReviewers,
 		ErrTooManyFixCommits, ErrTooManyLinks, ErrBadCommit,
+		ErrBodyMoved, ErrBodyRange,
 		form, many, hold, linked,
 		&RateLimitedError{}, &BranchChangedError{Why: "head is x"},
 	}

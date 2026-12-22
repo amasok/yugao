@@ -8,6 +8,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
@@ -161,10 +162,6 @@ func editMatches(e *review.PREdit, p outbox.EditPayload) bool {
 	return true
 }
 
-// maxDiffCells bounds the table of a body's line diff; past it the lines between the
-// common start and end are shown removed, then added.
-const maxDiffCells = 1 << 20
-
 // EditDiff is the lines of before to after as a rewrite's screen shows them (the TUI's
 // writing again on GitHub's text, design-ui.md 1.2): kept, removed and added, with their
 // counts.
@@ -172,67 +169,35 @@ func EditDiff(before, after string) (lines []readmodel.EditLine, added, removed 
 	return lineDiff(before, after)
 }
 
-// lineDiff is the lines of before to after: kept, removed and added, with their counts.
+// lineDiff is the lines of before to after: kept, removed and added, with their counts
+// (anchor.TextHunks with the lines between its hunks).
 func lineDiff(before, after string) (out []readmodel.EditLine, added, removed int) {
-	a, b := strings.Split(before, "\n"), strings.Split(after, "\n")
-	line := func(op, s string) readmodel.EditLine { return readmodel.EditLine{Op: op, Text: termsafe.TextOf(s)} }
-	pre := 0
-	for pre < len(a) && pre < len(b) && a[pre] == b[pre] {
-		pre++
-	}
-	suf := 0
-	for suf < len(a)-pre && suf < len(b)-pre && a[len(a)-1-suf] == b[len(b)-1-suf] {
-		suf++
-	}
-	for _, s := range a[:pre] {
-		out = append(out, line(" ", s))
-	}
-	ma, mb := a[pre:len(a)-suf], b[pre:len(b)-suf]
-	if len(ma)*len(mb) > maxDiffCells {
-		for _, s := range ma {
-			out = append(out, line("-", s))
+	a := strings.Split(before, "\n")
+	line := func(op, s string) { out = append(out, readmodel.EditLine{Op: op, Text: termsafe.TextOf(s)}) }
+	next := 0 // the first line of before not shown yet
+	keep := func(to int) {
+		for _, s := range a[next:to] {
+			line(" ", s)
 		}
-		for _, s := range mb {
-			out = append(out, line("+", s))
+		next = to
+	}
+	for _, h := range anchor.TextHunks(before, after) {
+		if h.OldLines > 0 {
+			keep(h.OldStart - 1)
+		} else {
+			keep(h.OldStart) // lines put after OldStart
 		}
-		removed, added = len(ma), len(mb)
-	} else {
-		// The longest common lines (LCS), from the end.
-		n, m := len(ma), len(mb)
-		t := make([]int32, (n+1)*(m+1))
-		at := func(i, j int) *int32 { return &t[i*(m+1)+j] }
-		for i := n - 1; i >= 0; i-- {
-			for j := m - 1; j >= 0; j-- {
-				switch {
-				case ma[i] == mb[j]:
-					*at(i, j) = *at(i+1, j+1) + 1
-				case *at(i+1, j) >= *at(i, j+1):
-					*at(i, j) = *at(i+1, j)
-				default:
-					*at(i, j) = *at(i, j+1)
-				}
+		for _, l := range h.Lines {
+			if l.Kind == anchor.Del {
+				line("-", l.Text)
+			} else {
+				line("+", l.Text)
 			}
 		}
-		i, j := 0, 0
-		for i < n || j < m {
-			switch {
-			case i < n && j < m && ma[i] == mb[j]:
-				out = append(out, line(" ", ma[i]))
-				i, j = i+1, j+1
-			case j >= m || (i < n && *at(i+1, j) >= *at(i, j+1)):
-				out = append(out, line("-", ma[i]))
-				removed++
-				i++
-			default:
-				out = append(out, line("+", mb[j]))
-				added++
-				j++
-			}
-		}
+		next += h.OldLines
+		added, removed = added+h.NewLines, removed+h.OldLines
 	}
-	for _, s := range a[len(a)-suf:] {
-		out = append(out, line(" ", s))
-	}
+	keep(len(a))
 	return out, added, removed
 }
 

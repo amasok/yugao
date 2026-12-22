@@ -98,6 +98,10 @@ var (
 	tEditTooLong = i18n.New("GitHub の PR の本文が 65,536 バイトを超えていて、元の本文を読めないので、本文の案は置けません",
 		"the PR's body on GitHub is over 65,536 bytes and cannot be read whole, so a body cannot be proposed")
 
+	// body_thread.go (#253)
+	tBodyMoved = i18n.New("本文が変わりました。読み直してください", "the title or body changed; read it again")
+	tBodyRange = i18n.New("本文の行の範囲が正しくありません (1 から本文の行数まで。題には行を付けない)", "not lines of the body (from 1 to its number of lines; the title takes none)")
+
 	// link.go (#169)
 	tLinkBadValue          = i18n.New("GitHub から読んだ PR の値の形が違います", "the PR's values read from GitHub are not of their form")
 	tLinkFork              = i18n.New("fork からの PR は取り込めません", "a PR from a fork cannot be taken in")

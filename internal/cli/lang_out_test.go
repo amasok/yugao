@@ -87,6 +87,28 @@ func TestWriteThreadPlan(t *testing.T) {
 	}
 }
 
+// Where a thread about the pull request's title or body is, in both languages (#253).
+func TestWriteThreadAbout(t *testing.T) {
+	for _, c := range []struct {
+		about  readmodel.ThreadAbout
+		ja, en string
+	}{
+		{readmodel.ThreadAbout{Part: "title"}, "PR の題\n", "the PR's title\n"},
+		{readmodel.ThreadAbout{Part: "title", Changed: true}, "PR の題 (書き換わった)", "the PR's title (rewritten since)"},
+		{readmodel.ThreadAbout{Part: "body", StartLine: 3, Line: 3}, "PR の本文 3 行目\n", "the PR's body, line 3\n"},
+		{readmodel.ThreadAbout{Part: "body", StartLine: 3, Line: 5}, "PR の本文 3〜5 行目\n", "the PR's body, lines 3-5\n"},
+		{readmodel.ThreadAbout{Part: "body", Changed: true}, "PR の本文 (書き換わった)", "the PR's body (rewritten since)"},
+	} {
+		for l, want := range map[i18n.Lang]string{i18n.Ja: c.ja, i18n.En: c.en} {
+			var b bytes.Buffer
+			writeThread(&b, l, readmodel.Thread{ID: "thr_1", State: "open", About: &c.about})
+			if !strings.Contains(b.String(), want) {
+				t.Errorf("%+v %v:\n%s", c.about, l, b.String())
+			}
+		}
+	}
+}
+
 // approval show's text with screens that do not open, sends of each kind, a proposal of
 // a link and the record is written in the language given (#46 段 12).
 func TestWriteApprovalInEnglish(t *testing.T) {
