@@ -115,7 +115,7 @@ yugao thread addressed "$TH" --body "Added an exclamation mark"
 yugao review request --message "Added an exclamation mark"
 ```
 
-The TUI's overview shows the agent's summary and the fix commit (as `→ th_521MJ2`, the last six characters of the id). Press `R` on the diff screen to switch to the "since last time" range and read only what changed after you handed it over. Open the thread (`t` → `enter`) and press `x` to resolve it if it looks good.
+The TUI's overview shows the agent's summary and the fix commit (as `→ th_521MJ2`, the last six characters of the id). Press `R` on the diff screen to switch to the "since last time" range and read only what changed after you handed it over. Open the thread (`t` → `enter`) and press `X` to resolve it if it looks good.
 
 ## 5. Open a PR
 

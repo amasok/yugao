@@ -28,7 +28,7 @@ sequenceDiagram
     U->>Y: 差分の行に c でコメント (すぐエージェントに見える)
     U->>Y: s で渡す
     A->>Y: wait_for_review → 1 指摘 1 コミットで直す → request_review
-    U->>Y: 差分の R で「前回から」だけ読み、スレッドで x で解決
+    U->>Y: 差分の R で「前回から」だけ読み、スレッドで X で解決
     U->>G: P → 確認の画面で y (push と PR の作成)
 ```
 

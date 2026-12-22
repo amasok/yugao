@@ -268,7 +268,7 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 	f.propose(t, "alice", "ghost")
 	r := start(t, f.options())
 	openPublish(r)
-	r.key("+")
+	r.key("a")
 	r.waitFor("名前 (octocat か org/team)")
 	r.typeText("q")
 	r.waitFor("名前 (octocat か org/team): q▏")
@@ -278,7 +278,7 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 		t.Fatalf("esc closed the screen:\n%s", r.screen())
 	}
 	// A wrong form: the reason, no lookup (the next lookup is not "too soon").
-	r.key("+")
+	r.key("a")
 	r.typeText("a/b/c")
 	r.key("enter")
 	r.waitUntil("a reason", screenWait, func(s string) bool {
@@ -291,27 +291,27 @@ func TestPublishReviewersPlusLine(t *testing.T) {
 	r.waitUntil("another org", screenWait, func(s string) bool { return strings.Count(s, "other/team") >= 2 })
 	r.key("esc")
 	// A name already a row (any case): picked, no lookup.
-	r.key("+")
+	r.key("a")
 	r.typeText("CAROL")
 	r.key("enter")
 	r.waitFor("選びました: carol")
 	r.waitUntil("carol picked", screenWait, func(s string) bool { return picked(s, "carol") })
 	// A gray row: said, not picked.
-	r.key("+")
+	r.key("a")
 	r.typeText("ghost")
 	r.key("enter")
 	r.waitFor("選べない名前です")
 	r.key("esc")
 	if picked(r.screen(), "ghost") {
-		t.Error("ghost was picked by +")
+		t.Error("ghost was picked by a")
 	}
 	// A lookup: dave becomes a row, picked; erin right after is too soon.
-	r.key("+")
+	r.key("a")
 	r.typeText("dave")
 	r.key("enter")
 	r.waitFor("足しました: dave")
 	r.waitUntil("dave", screenWait, func(s string) bool { return picked(s, "dave") })
-	r.key("+")
+	r.key("a")
 	r.typeText("erin")
 	r.key("enter")
 	r.waitFor("1 秒に 1 回まで")
@@ -339,7 +339,7 @@ func TestPublishReviewersUnknownTypedName(t *testing.T) {
 	users(f)
 	r := start(t, f.options())
 	openPublish(r)
-	r.key("+")
+	r.key("a")
 	r.typeText("nobody")
 	r.key("enter")
 	r.waitUntil("a gray row", screenWait, func(s string) bool { return rowOf(s, "nobody") != "" })

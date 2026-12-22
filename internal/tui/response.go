@@ -903,8 +903,8 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 		if reply {
 			items = append(items, tRespKeysPick, tKeyEditIt)
 		}
-		// x is refused on another's thread and where GitHub would not resolve it, unless it
-		// takes off a choice already made (the x key).
+		// t is refused on another's thread and where GitHub would not resolve it, unless it
+		// takes off a choice already made (the t key).
 		if g := th.GitHub; g != nil && g.Subject != string(review.SubjectConversation) && (g.ResolveChosen || (g.Mine && g.CanResolve)) {
 			items = append(items, tRespKeyResolve)
 		}
@@ -918,7 +918,7 @@ func (m *Model) respKeys(th *readmodel.Thread) string {
 		items = append(items, tKeyAsk, tRespKeyHand)
 	}
 	if th.Anchor != nil {
-		items = append(items, tRespKeyToDiff)
+		items = append(items, tKeyToDiff)
 	}
 	return hintJoin(l, items...)
 }
@@ -1037,6 +1037,9 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		}
 		// The diff's tab on the thread's line.
 		return m.diffAtThread(*th)
+	case "d":
+		// The same from any section, the plan's too (where enter opens its versions).
+		return m.diffAtThread(*th)
 	case "X":
 		return m.resolveThread(*th)
 	case "a":
@@ -1069,6 +1072,8 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			return err
 		}, nil)
 	case "x":
+		return rv.dropKey(m, *th)
+	case "t":
 		if conv {
 			m.setStatus(tRespNoResolveConv.In(l))
 			return nil
@@ -1105,10 +1110,13 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 		// The reply to send (design-review.md 5 章); the question to the agent is i.
 		rv.sec = secReply
 		return m.replyTo(*th)
-	case "i", "Q":
+	case "i":
 		// The question to the agent on this thread, never sent (design-thread.md 2.5: the same
-		// way as the diff's i; Q stays for the hands used to it).
+		// way as the diff's i).
 		return m.writeOn(*th, true)
+	case "Q":
+		m.keyMoved(tRespMovedAsk, "i") // (what i is, before)
+		return nil
 	case "e":
 		if rv.sec == secPlan {
 			return rv.planKey(m, *th, s)
@@ -1158,11 +1166,19 @@ func (rv *responseView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tRespNoReplyDel.In(l))
 			return nil
 		}
-		if p, ok := waitingReply(*th); ok {
-			m.dropProposal(p)
+		if _, ok := waitingReply(*th); ok {
+			m.setStatus(tRespMovedDrop.In(l)) // D is for the user's own draft only
 			return nil
 		}
 		m.ask(tRespDelReplyAsk.In(l), func() tea.Cmd {
+			// Read again while it was asked: an agent's proposal in the draft's place is not
+			// what the user said yes to.
+			if now := m.findThread(id); now != nil {
+				if _, ok := waitingReply(*now); ok {
+					m.setStatus(tRespMovedDrop.In(l))
+					return nil
+				}
+			}
 			return m.write(tRespDelReplyDone.In(l), func(ctx context.Context) error {
 				return m.opt.Review.DeleteReply(ctx, me, id)
 			}, nil)

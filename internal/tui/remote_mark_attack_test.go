@@ -504,7 +504,7 @@ func TestRemoteAttackConfirmScreenKeys(t *testing.T) {
 		return o
 	}
 	before := rev()
-	for _, k := range []string{"space", " ", "-", "+", "a", "x", "y"} {
+	for _, k := range []string{"space", " ", "-", "+", "a", "t", "y"} {
 		now = reposNow.Add(999 * time.Millisecond)
 		m.status = ""
 		ss.sel = 0

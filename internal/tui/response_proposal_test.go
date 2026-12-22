@@ -201,8 +201,8 @@ func TestResponsePlanSection(t *testing.T) {
 	}
 }
 
-// a, e and D act on the proposal of the section: the reply's proposal, the plan; on the
-// user's own draft and in the local exchange they stay as they were (3.4).
+// a, e and x act on the proposal of the section: the reply's proposal, the plan; D on the
+// user's own draft and in the local exchange (openspec review-parity design.md 1・2.1).
 func TestResponseKeysOnTheSectionsProposal(t *testing.T) {
 	t.Parallel()
 	plan := func() *readmodel.Plan { return respPlan("waiting", "対応の文", 2) }
@@ -220,12 +220,13 @@ func TestResponseKeysOnTheSectionsProposal(t *testing.T) {
 		{"a without a reply", nil, plan(), secReply, []string{"a"}, ""},
 		{"a on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"a"}, "pick user:tui th_prop true"},
 		{"a on the reply accepted", respReply("accepted", "返信の文", 3), nil, secReply, []string{"a"}, "pick user:tui th_prop true"},
-		{"D y on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"D", "y"}, "discard user:tui th_prop"},
-		{"D n on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"D", "n"}, ""},
-		{"D y on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"D", "y"}, "discard-plan user:tui th_prop v2"},
-		{"D n on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"D", "n"}, ""},
-		{"D y on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"D", "y"}, "discard-accepted-plan user:tui th_prop v2"},
-		{"D n on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"D", "n"}, ""},
+		{"x y on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"x", "y"}, "discard user:tui th_prop"},
+		{"x n on the reply", respReply("waiting", "返信の文", 3), plan(), secReply, []string{"x", "n"}, ""},
+		{"x y on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"x", "y"}, "discard-plan user:tui th_prop v2"},
+		{"x n on the plan", respReply("waiting", "返信の文", 3), plan(), secPlan, []string{"x", "n"}, ""},
+		{"x y on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"x", "y"}, "discard-accepted-plan user:tui th_prop v2"},
+		{"x n on the plan accepted", nil, respPlan("accepted", "対応の文", 2), secPlan, []string{"x", "n"}, ""},
+		{"D y on the reply accepted", respReply("accepted", "返信の文", 3), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop"},
 		{"D y on the user's draft", respReply("", "私の文", 1), plan(), secReply, []string{"D", "y"}, "delete user:tui th_prop"},
 		{"D y on the local exchange", respReply("waiting", "返信の文", 3), plan(), secLocal, []string{"D", "y"}, "delete-draft user:tui cm_mine"},
 	} {
@@ -293,7 +294,7 @@ func TestResponsePlanMoved(t *testing.T) {
 	}
 	w.moved = false
 	fc.ov.Threads[0].Plan = nil
-	for _, k := range []string{"a", "e", "D"} {
+	for _, k := range []string{"a", "e", "x", "D"} {
 		m.ov.Threads[0].Plan, rv.sec = nil, secPlan
 		navPump(m, keyCmd(m, k))
 		if got := w.got(); got != "" || m.input != nil || m.confirm != nil {
@@ -554,9 +555,9 @@ func TestResponseFooter(t *testing.T) {
 		q.versions = map[string][]readmodel.ProposalVersion{respPropID: {planVersion(1, "前")}}
 	})
 	for sec, want := range map[int]string{
-		secReply:  "a 受け入れる  e 直す  D 捨てる  i 質問  enter 差分へ",
-		secReview: "a 受け入れる  e 直す  D 捨てる  i 質問  enter 差分へ",
-		secPlan:   "a 受け入れる  e 直す  D 捨てる  i 質問  V 前の版との差",
+		secReply:  "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
+		secReview: "a 受け入れる  e 直す  x 捨てる  i 質問  d 差分へ",
+		secPlan:   "a 受け入れる  e 直す  x 捨てる  i 質問  V 前の版との差",
 	} {
 		rv.sec = sec
 		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {

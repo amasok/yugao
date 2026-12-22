@@ -15,7 +15,8 @@ import (
 
 // The proposals on the response screen (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章):
 // the reply proposal in the reply's section and the plan in its own, the diff of a
-// version against the one before it (V), and the keys a, e and D on the section's proposal.
+// version against the one before it (V), and the keys a, e and x on the section's proposal
+// (D is the user's own draft's, openspec/changes/review-parity design.md 1 章).
 
 // kindReply is ProposalVersion.Kind of a reply proposal (kindPlan of a plan).
 const kindReply = string(review.ProposalReply)
@@ -214,7 +215,7 @@ func (rv *responseView) diffRows(m *Model, th readmodel.Thread, kind string, w, 
 	return append([]string{rule(head, w-1)}, editDiffLines(v.d.Lines, w)...)
 }
 
-// planOfThread is th's plan as a, e and D act on it (false: none).
+// planOfThread is th's plan as a, e and x act on it (false: none).
 func planOfThread(th readmodel.Thread) (readmodel.DraftItem, bool) {
 	for _, p := range threadProposals(th) {
 		if isPlan(p) {
@@ -314,17 +315,39 @@ func (rv *responseView) stepVersions(m *Model, th readmodel.Thread) bool {
 	return true
 }
 
-// dropProposal is D on proposal p waiting for the user: thrown away as the version it was
-// asked on, on the user's yes.
+// dropProposal is x on proposal p: thrown away as the version it was asked on, on the
+// user's yes. Always asked here, one waiting too: x was "resolve too" on this screen
+// (openspec/changes/review-parity design.md 2.1).
 func (m *Model) dropProposal(p readmodel.DraftItem) {
 	text := tRespDropReplyAsk
-	if isPlan(p) {
+	switch {
+	case isPlan(p) && p.Proposal == "accepted":
+		text = tRespDropAcceptedAsk
+	case isPlan(p):
 		text = tRespDropPlanAsk
 	}
-	m.ask(text.F(m.lang, max(p.Version, 1)), func() tea.Cmd { return m.actOnProposal("x", p) })
+	m.ask(text.F(m.lang, max(p.Version, 1)), func() tea.Cmd { return m.discardProposal(p) })
 }
 
-// planKey is a, e or D on the plan's section. Its plan gone since (an agent or another
+// dropKey is x: on the plan's section its plan, on the others the reply proposal waiting.
+// With none to throw away it says the keys of what x may have been pressed for.
+func (rv *responseView) dropKey(m *Model, th readmodel.Thread) tea.Cmd {
+	if rv.sec == secPlan {
+		return rv.planKey(m, th, "x")
+	}
+	if p, ok := waitingReply(th); ok {
+		m.dropProposal(p)
+		return nil
+	}
+	none := tRespNoProposal
+	if th.Plan != nil {
+		none = tRespNoReplyProp
+	}
+	m.setStatus(none.In(m.lang))
+	return nil
+}
+
+// planKey is a, e, x or D on the plan's section. Its plan gone since (an agent or another
 // screen of the user's took it away), nothing is done to the reply in its place.
 func (rv *responseView) planKey(m *Model, th readmodel.Thread, s string) tea.Cmd {
 	p, ok := planOfThread(th)
@@ -333,13 +356,14 @@ func (rv *responseView) planKey(m *Model, th readmodel.Thread, s string) tea.Cmd
 		rv.sec = secReply
 		m.setStatus(tRespPlanGone.In(m.lang))
 		return nil
-	case s != "D":
-		return m.actOnProposal(s, p)
-	case p.Proposal == "waiting":
+	case s == "x":
 		m.dropProposal(p)
 		return nil
+	case s == "D":
+		m.setStatus(tRespMovedDrop.In(m.lang))
+		return nil
 	}
-	return m.actOnProposal("x", p) // (accepted: it asks)
+	return m.actOnProposal(s, p)
 }
 
 // footer is the keys' line of the section chosen (design-respond.md 3.4).
@@ -364,6 +388,11 @@ func (rv *responseView) footer(m *Model, th *readmodel.Thread) string {
 	case rv.sec == secLocal && myDraft(*th) != nil:
 		// (e and D are the local draft's here)
 		items = append(items, tThKeyEditDraft, tThKeyDelDraft, tKeyAsk)
+	case rv.sec == secLocal && waits && canReply:
+		// (a and x act on the reply proposal from here too; e is the local draft's)
+		items = append(items, tKeyAccept, tRespKeyDrop, tKeyAsk)
+	case rv.sec == secFix && waits && canReply:
+		items = append(items, tKeyAccept, tKeyEditIt, tRespKeyDrop, tKeyAsk)
 	default:
 		return m.respKeys(th)
 	}
@@ -371,7 +400,7 @@ func (rv *responseView) footer(m *Model, th *readmodel.Thread) string {
 	case kind != "" && len(m.propVersions(*th, kind)) > 0:
 		items = append(items, tRespKeyVersions)
 	case th.Anchor != nil:
-		items = append(items, tRespKeyToDiff)
+		items = append(items, tKeyToDiff)
 	}
 	return hintJoin(m.lang, items...)
 }

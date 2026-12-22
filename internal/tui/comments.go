@@ -258,9 +258,9 @@ func (c *commentsTab) keys(m *Model) string {
 	}
 	if sel == nil {
 		if c.filter != "" {
-			return hintJoin(m.lang, tKeyUnfilter, tKeyWholeCmt)
+			return hintJoin(m.lang, tKeyUnfilter, tKeyWholeComment)
 		}
-		return hintJoin(m.lang, tKeyWholeCmt)
+		return hintJoin(m.lang, tKeyWholeComment)
 	}
 	th := *sel
 	items := []i18n.Text{tKeyOpenThread}
@@ -857,8 +857,11 @@ func (c *commentsTab) key(m *Model, s string) tea.Cmd {
 		c.filter, c.top, c.topLine = "", 0, 0
 		m.setStatus(tComUnfiltered.In(m.lang))
 		return nil
-	case "c":
+	case "C":
 		return m.openWholeComment()
+	case "c":
+		m.keyMoved(tComMovedWhole, "C") // (what C is, before; c is a line's comment on the diff)
+		return nil
 	case "m":
 		toggleRaw(m)
 		return nil

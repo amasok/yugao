@@ -4,14 +4,14 @@
 
 ## 1. キーをそろえる (#277、design.md 1・2 章)
 
-- [ ] 1.1 `internal/tui/response.go` の `key`: `x` → 案を捨てる、`t` → 今の `x` (`SetResolveOnSend`)、`d` → `diffAtThread` (どの段でも)、`Q` → 案内だけ、`D` → 自分の下書きだけ (案の上では案内)。`respKeys` の案内 (design.md 1.1)
-- [ ] 1.2 `internal/tui/response_proposal.go`: `dropProposal`・`planKey` を `x` に。受け入れ待ちの対応案も y/N で確かめる。問いに「送るときに解決は t」。受け入れた対応案は対応の画面用の問いを別に作る (共用の `tConvDropPlanAsk` は変えない)。捨てる案が無いときの 2 つの文 (design.md 2.1 の表)。`footer`
-- [ ] 1.3 `internal/tui/thread.go` の `key`・`keys`: 解決は `X` だけ、`x` は案内だけ。`internal/tui/comments.go` の `key`: `C` → `openWholeComment`、`c` は案内だけ
-- [ ] 1.4 `internal/tui/sendall.go` の `key`: `t` → 返信の行の「解決も」、`x` は案内だけ (ほかの人の PR)。`confirmHeld` の並びの `x` を `t` に
-- [ ] 1.5 文: `text_respond.go`・`text_read.go`・`comments_text.go`・`help_screens_text.go` のキーの語と `?` の一覧 (`tRespNoLocal` の `Q`、`tComHelp` の「`c` レビュー全体のコメント」は「`C` 全体のコメント」に)。前のキーの案内の文
-- [ ] 1.6 文書: `docs/tui.md` (`tui open --approval` の段落・ほかの人の PR のレビューの節・キーの表のコメントのタブ/スレッド/送る前の確認/対応の画面・「対応の画面」の節)・`docs/getting-started.md`・`docs/workflow.md`・`docs/usecases.md` (スレッドの `x` で解決) と英語版
-- [ ] 1.7 (design.md の Q1。2026-12-22 に「そろえる」と決定) `internal/tui/publish.go` の `key`・`revKey`: レビュアーを足すのを `a` に、`+` は案内だけ。`confirmHeld` の並び・`tPubHelp`・`docs/tui.md` の確認の画面の行と英語版。この変更の specs に、pr-publish の「PR を出す確認の画面でレビュアーを選ぶ」と「レビュアーの名前を確かめて id に直す」の MODIFIED (`+` → `a`) を足す
-- [ ] 1.8 テスト: design.md 6 章の段 1
+- [x] 1.1 `internal/tui/response.go` の `key`: `x` → 案を捨てる、`t` → 今の `x` (`SetResolveOnSend`)、`d` → `diffAtThread` (どの段でも)、`Q` → 案内だけ、`D` → 自分の下書きだけ (案の上では案内)。`respKeys` の案内 (design.md 1.1)
+- [x] 1.2 `internal/tui/response_proposal.go`: `dropProposal`・`planKey` を `x` に。受け入れ待ちの対応案も y/N で確かめる。問いに「送るときに解決は t」。受け入れた対応案は対応の画面用の問いを別に作る (共用の `tConvDropPlanAsk` は変えない)。捨てる案が無いときの 2 つの文 (design.md 2.1 の表)。`footer`
+- [x] 1.3 `internal/tui/thread.go` の `key`・`keys`: 解決は `X` だけ、`x` は案内だけ。`internal/tui/comments.go` の `key`: `C` → `openWholeComment`、`c` は案内だけ
+- [x] 1.4 `internal/tui/sendall.go` の `key`: `t` → 返信の行の「解決も」、`x` は案内だけ (ほかの人の PR)。`confirmHeld` の並びの `x` を `t` に
+- [x] 1.5 文: `text_respond.go`・`text_read.go`・`comments_text.go`・`help_screens_text.go` のキーの語と `?` の一覧 (`tRespNoLocal` の `Q`、`tComHelp` の「`c` レビュー全体のコメント」は「`C` 全体のコメント」に)。前のキーの案内の文
+- [x] 1.6 文書: `docs/tui.md` (`tui open --approval` の段落・ほかの人の PR のレビューの節・キーの表のコメントのタブ/スレッド/送る前の確認/対応の画面・「対応の画面」の節)・`docs/getting-started.md`・`docs/workflow.md`・`docs/usecases.md` (スレッドの `x` で解決) と英語版
+- [x] 1.7 (design.md の Q1。2026-12-22 に「そろえる」と決定) `internal/tui/publish.go` の `key`・`revKey`: レビュアーを足すのを `a` に、`+` は案内だけ。`confirmHeld` の並び・`tPubHelp`・`docs/tui.md` の確認の画面の行と英語版。この変更の specs に、pr-publish の「PR を出す確認の画面でレビュアーを選ぶ」と「レビュアーの名前を確かめて id に直す」の MODIFIED (`+` → `a`) を足す
+- [x] 1.8 テスト: design.md 6 章の段 1
 
 ## 2. 送ったあとの表示 (#278 の 1〜3、design.md 3.1〜3.4)
 

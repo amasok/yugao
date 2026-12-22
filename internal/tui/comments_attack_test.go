@@ -40,7 +40,7 @@ func checkScreen(t *testing.T, m *Model, what string) {
 func TestAttackCommentsEmpty(t *testing.T) {
 	t.Parallel()
 	keys := []string{"j", "k", "G", "g", "home", "end", "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b", "}", "{",
-		"s", "f", "F", "c", "m", "enter", "d", "r", "X", "]u", "[u", "]r", "[r", "x", "e", "a", "Q"}
+		"s", "f", "F", "c", "C", "esc", "m", "enter", "d", "r", "X", "]u", "[u", "]r", "[r", "x", "e", "a", "Q"}
 	for _, sz := range comSizes {
 		for _, kind := range []string{"none", "filtered"} {
 			t.Run(fmt.Sprintf("%dx%d/%s", sz[0], sz[1], kind), func(t *testing.T) {
@@ -273,7 +273,7 @@ func TestAttackResponseKeys(t *testing.T) {
 				if rv.off > 1<<20 || rv.roff > 1<<20 {
 					t.Errorf("offsets after G k: %d %d", rv.off, rv.roff)
 				}
-				for _, k := range []string{"r", "esc", "Q", "esc", "X", "enter"} {
+				for _, k := range []string{"r", "esc", "Q", "i", "esc", "x", "D", "t", "X", "enter"} {
 					press(m, k)
 					checkScreen(t, m, k)
 				}

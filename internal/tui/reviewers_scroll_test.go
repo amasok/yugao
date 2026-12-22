@@ -17,7 +17,7 @@ func TestPublishReviewersPlusLineShown(t *testing.T) {
 	r := start(t, f.options())
 	openPublish(r)
 	r.waitFor("someone0")
-	r.key("+")
+	r.key("a")
 	r.waitFor("名前 (octocat か org/team)")
 	r.typeText("a/b/c")
 	r.key("enter")

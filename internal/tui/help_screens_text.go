@@ -62,9 +62,9 @@ var (
 			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
 
 	tThreadHelp = i18n.New(" スレッド   r 書く (自分の変更のスレッドは agent との会話。ほかは返信)  i 同じ (ほかの人の PR では agent に質問)  e 下書きを直す  D 下書きを消す\n"+
-		"            X・x 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント  enter 前の版を開く / 畳む",
+		"            X 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント  enter 前の版を開く / 畳む",
 		" Thread     r write (your change: talk with the agent; else a reply)  i same (others' PRs: ask the agent)  e edit draft  D delete draft\n"+
-			"            X, x resolve/reopen  F fix diff  m drawn / raw  n/p next/prev comment  enter open/fold a past version")
+			"            X resolve/reopen  F fix diff  m drawn / raw  n/p next/prev comment  enter open/fold a past version")
 
 	tPreviewHelp = i18n.New(" プレビュー enter スレッド  c ブロックにコメント (差分と重なる行に付く)  C 全体のコメント  m 整形 / 生  p 差分に戻る\n"+
 		"            ┃+ 足した行がある  ┃~ 変えた行がある  ┃ 前後の行だけが差分にある (印のないブロックには行のコメントを付けられない)",
@@ -89,24 +89,24 @@ var (
 			"            [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in")
 
 	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
-		"            space レビュアーを入れる / 外す  + 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",
+		"            space レビュアーを入れる / 外す  a 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",
 		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r enter / leave the reviewers\n"+
-			"            space put a reviewer in / out  + add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
+			"            space put a reviewer in / out  a add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
 
-	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i・Q agent に質問 (送らない)  D 消す\n"+
-		"            受け入れ待ちの案では a 受け入れる (返信案は送るに入る)  e 直して受け入れる  D 捨てる (対応案は、対応案の段で)\n"+
+	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  t 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i agent に質問 (送らない)  D 自分の下書きを消す\n"+
+		"            受け入れ待ちの案では a 受け入れる (返信案は送るに入る)  e 直して受け入れる  x 捨てる (確かめる。対応案は、対応案の段で)\n"+
 		"            V 前の版との差 (押すたびに前の版へ)  enter 対応案の段では前の版を開く・畳む\n"+
-		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ\n"+
+		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決 (t と同じ)  d・enter 差分のこの行へ\n"+
 		"            F 修正の差分を全部  m 整形 / 生  o GitHub で開く",
-		" Responses  a put in / take out of the send  x resolve as well on sending (threads you started)  e edit (or write)  r reply  i, Q ask the agent (not sent)  D delete\n"+
-			"            on a proposal waiting: a accept (a reply is put in to send)  e edit and accept  D discard (a plan's: in the plan's section)\n"+
+		" Responses  a put in / take out of the send  t resolve as well on sending (threads you started)  e edit (or write)  r reply  i ask the agent (not sent)  D delete your draft\n"+
+			"            on a proposal waiting: a accept (a reply is put in to send)  e edit and accept  x discard (asked; a plan's: in the plan's section)\n"+
 			"            V diff of versions (each press one version back)  enter in the plan's section opens and folds the earlier versions\n"+
-			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve  enter to the line in the diff\n"+
+			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve (as t)  d, enter to the line in the diff\n"+
 			"            F all the fix diffs  m formatted / raw  o open on GitHub")
 
-	tSendAllHelp = i18n.New(" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  x 解決も\n"+
+	tSendAllHelp = i18n.New(" 送る前の確認 y 承認して送る (積む)  p 送り方  v 種類  space 入れる / 外す  + 全部 (提案は入れない)  - 全部外す  t 解決も (ほかの人の PR)\n"+
 		"            enter 差分のその行へ (H で戻る)  e 文を直す  a レビュアーを足す  d 未レビューの差分  m 原文 / 整形  tab 一覧と全文 (幅 100 未満)  esc やめる",
-		" Before sending  y approve and send (queued)  p how to send  v kind  space put in / take out  + all (not the proposals)  - take all out  x resolve as well\n"+
+		" Before sending  y approve and send (queued)  p how to send  v kind  space put in / take out  + all (not the proposals)  - take all out  t resolve as well (others' PRs)\n"+
 			"            enter to the line in the diff (H goes back)  e edit the text  a add reviewers  d the diff not reviewed  m raw / formatted  tab list and whole text (narrower than 100)  esc cancel")
 
 	// The agent's groups of approvals (#213, approval-groups design-ui.md 1.5).
