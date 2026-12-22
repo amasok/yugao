@@ -193,7 +193,7 @@ func TestOverviewDescriptionFromThePR(t *testing.T) {
 	m := diffModel([]readmodel.DiffFile{sampleFile()})
 	m.ov.Title, m.ov.Body = "手元の題", "手元の説明"
 	lines := func() string { return ansi.Strip(strings.Join(m.overviewLines(m.oview, 120), "\n")) }
-	if s := lines(); !strings.Contains(s, "手元の題") || !strings.Contains(s, "手元の説明") || !strings.Contains(s, "変更の説明") {
+	if s := lines(); !strings.Contains(s, "手元の題") || !strings.Contains(s, "手元の説明") || !strings.Contains(s, "説明 (下書き ・ PR を出すときの本文)") {
 		t.Errorf("before the PR:\n%s", s)
 	}
 	m.ov.State = "published"

@@ -295,15 +295,15 @@ func (r *Repo) Commits(ctx context.Context, base, head string) ([]review.Commit,
 	if err := r.revList(ctx, &s, "--reverse", base+".."+head, "--"); err != nil {
 		return nil, err
 	}
-	// Each commit is read and hashed again, and its subject taken from the bytes checked
-	// (ADR 0100): a copy of it elsewhere in .git cannot show another subject.
-	subjects, err := r.verifiedSubjects(ctx, s.list)
+	// Each commit is read and hashed again, and its subject and time taken from the bytes
+	// checked (ADR 0100): a copy of it elsewhere in .git cannot show another subject.
+	heads, err := r.verifiedSubjects(ctx, s.list)
 	if err != nil {
 		return nil, r.missing(ctx, err)
 	}
 	cs := make([]review.Commit, 0, len(s.list))
 	for i, oid := range s.list {
-		cs = append(cs, review.Commit{OID: oid, Subject: termsafe.String(subjects[i])})
+		cs = append(cs, review.Commit{OID: oid, Subject: termsafe.String(heads[i].subject), At: heads[i].at})
 	}
 	return cs, nil
 }

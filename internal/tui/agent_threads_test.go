@@ -116,14 +116,14 @@ func entryIDs(m *Model) []string {
 }
 
 // The sections (1.2): a proposal waiting first (newest first, the review's body by its
-// own row), then open, awaiting the agent (a local thread by its talk's state), resolved,
+// own row), then awaiting the agent (a local thread by its talk's state), open, resolved,
 // and the change's whole talk last; a thread with no proposal nor talk is not listed.
 func TestAgentTabSections(t *testing.T) {
 	t.Parallel()
 	m, _, _ := agentThreadsModel(t)
 	got := strings.Join(entryIDs(m), " ")
 	// (th_body has no time: after the others of its section)
-	want := "plan:th_plan plan:th_old plan:th_body open:th_open await:th_wait await:th_loc res:th_res whole:-"
+	want := "plan:th_plan plan:th_old plan:th_body await:th_wait await:th_loc open:th_open res:th_res whole:-"
 	if got != want {
 		t.Fatalf("rows:\n got %s\nwant %s", got, want)
 	}
@@ -288,7 +288,7 @@ func TestAgentTabThreadKeys(t *testing.T) {
 	tabs := m.top().(*tabsView)
 	screenOf(m)
 	steps := []struct{ key, want string }{
-		{"j", "th_old"}, {"j", "th_body"}, {"j", "th_open"}, {"j", "th_wait"}, {"k", "th_open"}, {"]p", "th_wait"}, {"[p", "th_open"},
+		{"j", "th_old"}, {"j", "th_body"}, {"j", "th_wait"}, {"j", "th_loc"}, {"k", "th_wait"}, {"]p", "th_loc"}, {"[p", "th_wait"},
 	}
 	for _, s := range steps {
 		if s.key == "]p" || s.key == "[p" {
@@ -312,7 +312,7 @@ func TestAgentTabThreadKeys(t *testing.T) {
 		t.Errorf("another thread: back %d", tabs.agent.back)
 	}
 	// enter: the diff's tab, the cursor on the thread's heading, a folded thread opened.
-	typ(m, "k")
+	tabs.agent.sel = "th_open"
 	m.dview.setOpen(m, "th_open", false)
 	typ(m, "enter")
 	if tabs.cur != tabDiff {
