@@ -106,10 +106,10 @@ var (
 	tDashHelpTitle = i18n.New("yugao ─ キー (ダッシュボード)", "yugao ─ keys (dashboard)")
 	tDashHelp1     = i18n.New(" ダッシュボード  @ agent に頼む  セクション: 1 レビュー待ち  2 自分の PR  3 ローカルの変更  4 承認待ち",
 		" Dashboard  @ ask the agent  sections: 1 to review  2 my PRs  3 local changes  4 approvals")
-	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く  ctrl+r 読み直して並べ直す",
-		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review screen  ctrl+r read and sort again")
-	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す",
-		"             y copy the row's PR (acme/api#52)  Y copy its URL")
+	tDashHelp3 = i18n.New("             s 並びを替える (3 は 更新順 / あなたの番が上)  p プレビューを出す・隠す  enter レビューの画面を開く",
+		"             s change the order (3: newest update / your turn first)  p show/hide the preview  enter open the review")
+	tDashHelpCopy = i18n.New("             y 行の PR を写す (acme/api#52)  Y その URL を写す  ctrl+r 読み直して並べ直す",
+		"             y copy the row's PR (acme/api#52)  Y copy its URL  ctrl+r read and sort again")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
 	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
