@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// A body drafted at an earlier head (openspec/changes/review-parity design.md 3.5): the
+// A body drafted at an earlier head (openspec/changes/archive/2026-12-23-review-parity design.md 3.5): the
 // TUI's screen, approval show (get_approval reads the same) and the browser's list the same
 // things to send and warn the same.
 func TestOldBodySameOnEveryScreen(t *testing.T) {

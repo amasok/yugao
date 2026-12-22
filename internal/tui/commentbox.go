@@ -120,7 +120,7 @@ func (m *Model) commentBlocks(th readmodel.Thread) []commentBlock {
 		}})
 	}
 	// What a line draft's thread sent, while GitHub's copy of it is not here
-	// (openspec/changes/review-parity design.md 3.2).
+	// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2).
 	if r := lineSent(th); r != nil {
 		tone := toneYou
 		if r.AuthorKind == "agent" {

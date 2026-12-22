@@ -15,7 +15,7 @@ import (
 )
 
 // The overview of another person's pull request after its review was sent
-// (openspec/changes/review-parity design.md 3.2〜3.4).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2〜3.4).
 
 var theirsNow = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 

@@ -8,7 +8,7 @@ import (
 )
 
 // The line drafts of the review of another person's pull request, once sent
-// (openspec/changes/review-parity design.md 3.2, #278): sending resolves their local
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2, #278): sending resolves their local
 // threads, which hold nothing but the draft sent. The user is not shown such a thread any
 // more once the comment it became was copied back from GitHub. What the agents read and the
 // records of the approvals keep it, and no row is deleted.

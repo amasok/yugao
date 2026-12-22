@@ -210,7 +210,7 @@ func (p approvalLocal) localReview(ctx context.Context, c review.Change, m revie
 			}
 			switch {
 			case th.IsGitHub() && th.GH.Subject == review.SubjectConversation && !th.GH.Gone:
-				// A body of an earlier head (openspec/changes/review-parity design.md 3.5): an
+				// A body of an earlier head (openspec/changes/archive/2026-12-23-review-parity design.md 3.5): an
 				// agent's proposal not taken is left out (the draft stays); the user's text is
 				// never put out, only noted.
 				if r.OfOldHead(c) {

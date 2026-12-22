@@ -13,7 +13,7 @@ import (
 )
 
 // Attacks on the sent line drafts of another person's pull request
-// (openspec/changes/review-parity design.md 3.2〜3.4).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2〜3.4).
 
 // draftedBody is drafted with the agent's line draft saying body.
 func draftedBody(t *testing.T, body string) (*theirsFix, string, string) {

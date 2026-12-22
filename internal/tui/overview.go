@@ -44,7 +44,7 @@ type overviewView struct {
 
 	// On another person's pull request the description, which may be long, is read with j and
 	// k: the selection takes the keys only while its row is on the screen (selOn), as the
-	// last drawing had it (openspec/changes/review-parity design.md 3.3).
+	// last drawing had it (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 	selOn bool
 	rowAt []int // the line of each row of the lists
 	from  int   // the lines on the screen: [from, to)

@@ -124,7 +124,7 @@ type Thread struct {
 	// only: no agent is told what a person read.
 	Unread int `json:"-"`
 	// Sent: a local thread of a line draft of another person's pull request that sending
-	// resolved (openspec/changes/review-parity design.md 3.2): what it shows is "sent", with
+	// resolved (openspec/changes/archive/2026-12-23-review-parity design.md 3.2): what it shows is "sent", with
 	// the draft posted (ReplyDraft). The screens' only.
 	Sent bool `json:"-"`
 }

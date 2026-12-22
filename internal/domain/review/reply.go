@@ -246,7 +246,7 @@ type GHReply struct {
 	// design-thread.md 3 章): an agent's rewrite of its proposal makes the next one.
 	Version int
 	// HeadOID is the change's head when the text was last written (WriteDraft), "" when not
-	// known; taking, picking and putting it aside keep it (openspec/changes/review-parity
+	// known; taking, picking and putting it aside keep it (openspec/changes/archive/2026-12-23-review-parity
 	// design.md 3.5).
 	HeadOID              string
 	CreatedAt, UpdatedAt time.Time

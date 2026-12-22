@@ -9,8 +9,8 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The second review of another person's pull request at 120 columns (openspec/changes/
-// review-parity design.md 3.5): the agent's body of the earlier head is not listed, its
+// The second review of another person's pull request at 120 columns (openspec/changes/archive/
+// 2026-12-23-review-parity design.md 3.5): the agent's body of the earlier head is not listed, its
 // warning is one line of its own, and the overview says what was sent. -v logs the screens.
 func TestSecondReviewScreens(t *testing.T) {
 	t.Parallel()

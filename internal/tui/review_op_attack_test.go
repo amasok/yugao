@@ -28,8 +28,8 @@ func TestReviewOpFoldsBetweenWords(t *testing.T) {
 	}
 }
 
-// The review's operation with the replies and the resolve after it (openspec/changes/
-// review-parity design.md 3.4), in every state and at every width: the counts are not
+// The review's operation with the replies and the resolve after it (openspec/changes/archive/
+// 2026-12-23-review-parity design.md 3.4), in every state and at every width: the counts are not
 // broken inside, the mark stays with them, and no line is wider than the screen.
 func TestReviewOpWithFollowers(t *testing.T) {
 	t.Parallel()

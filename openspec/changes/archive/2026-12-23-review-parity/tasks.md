@@ -30,6 +30,6 @@
 - [x] 3.4 `internal/tui/review_proposal_text.go` の `proposalNote`: 全体のコメントの ⚠ があるときは重ねない (値で分ける)。`internal/webui/approve.go` と `approval show` でも同じ
 - [x] 3.5 文書: `docs/tui.md`・`docs/github.md`・`docs/agents.md` (前の head の全体コメントは書き直す) と英語版
 - [x] 3.6 テスト: design.md 6 章の段 3
-- [ ] 3.7 仕上げ: `openspec validate review-parity --strict` で「Archive would refuse」が出ないことを確かめて archive
+- [x] 3.7 仕上げ: `openspec validate review-parity --strict` で「Archive would refuse」が出ないことを確かめて archive
 
 デザインカンプ (リポジトリの外) は、段 1・2 を取り込んだあとにリーダーが直す。

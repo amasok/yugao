@@ -16,7 +16,7 @@ import (
 // The proposals on the response screen (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章):
 // the reply proposal in the reply's section and the plan in its own, the diff of a
 // version against the one before it (V), and the keys a, e and x on the section's proposal
-// (D is the user's own draft's, openspec/changes/review-parity design.md 1 章).
+// (D is the user's own draft's, openspec/changes/archive/2026-12-23-review-parity design.md 1 章).
 
 // kindReply is ProposalVersion.Kind of a reply proposal (kindPlan of a plan).
 const kindReply = string(review.ProposalReply)
@@ -317,7 +317,7 @@ func (rv *responseView) stepVersions(m *Model, th readmodel.Thread) bool {
 
 // dropProposal is x on proposal p: thrown away as the version it was asked on, on the
 // user's yes. Always asked here, one waiting too: x was "resolve too" on this screen
-// (openspec/changes/review-parity design.md 2.1).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 2.1).
 func (m *Model) dropProposal(p readmodel.DraftItem) {
 	text := tRespDropReplyAsk
 	switch {

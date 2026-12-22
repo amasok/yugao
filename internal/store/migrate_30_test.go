@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// Migration 30 (#278, openspec/changes/review-parity design.md 3.5): the drafts keep their
+// Migration 30 (#278, openspec/changes/archive/2026-12-23-review-parity design.md 3.5): the drafts keep their
 // rows and get no head; a head written comes back, and what is no oid is read as none.
 func TestMigration30HeadOfADraft(t *testing.T) {
 	all := migrations

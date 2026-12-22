@@ -119,7 +119,7 @@ func hasConversation(pv readmodel.RespondPreview) bool {
 }
 
 // reviewParts are the words of what a review sent: its event and how many of each, none for
-// 0 (openspec/changes/review-parity design.md 3.4).
+// 0 (openspec/changes/archive/2026-12-23-review-parity design.md 3.4).
 func reviewParts(l i18n.Lang, r readmodel.ReviewSent) []string {
 	var parts []string
 	switch r.Event {
@@ -200,7 +200,7 @@ func opName(l i18n.Lang, o readmodel.PublishOp, nth, of int) string {
 	case "delete_branch":
 		return tOpDeleteBranch.In(l)
 	case "submit_review":
-		// Its event and how many comments (openspec/changes/review-parity design.md 3.4).
+		// Its event and how many comments (openspec/changes/archive/2026-12-23-review-parity design.md 3.4).
 		if parts := reviewParts(l, readmodel.ReviewSent{Event: o.Event, Body: o.HasBody, Lines: o.Lines}); len(parts) > 0 {
 			return tOpReviewOf.F(l, strings.Join(parts, tSep.In(l)))
 		}

@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The review's body drafted at an earlier head (openspec/changes/review-parity design.md
+// The review's body drafted at an earlier head (openspec/changes/archive/2026-12-23-review-parity design.md
 // 3.5, #278): an agent's proposal not taken is left out and noted; the user's text stays.
 
 const oldBodyText = "全体に良さそうです。空の入力だけ直してください。"

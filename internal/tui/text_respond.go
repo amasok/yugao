@@ -196,7 +196,7 @@ var (
 	tRespVerWhere  = i18n.New("前の版との差は、返信の下書きか対応案の段で見られます (tab で移る)", "the diff of versions is of the reply's or the plan's section (tab moves)")
 	tRespPlanGone  = i18n.New("対応案はもうありません", "the plan is no longer there")
 	tRespPlanThere = i18n.New("返信の下書きがありません (対応案は tab で段を移ってから a)", "no reply draft (for the plan, tab to its section first)")
-	// x asks each time, with the key of what x was before (openspec/changes/review-parity
+	// x asks each time, with the key of what x was before (openspec/changes/archive/2026-12-23-review-parity
 	// design.md 2.1), in a line of 80 cells.
 	tRespDropPlanAsk     = i18n.New("対応案 v%d を捨てますか? 文は会話に残ります (送るときに解決は t) (y/N)", "drop plan v%d? its text stays in the talk (resolve on sending: t) (y/N)")
 	tRespDropAcceptedAsk = i18n.New("受け入れた対応案 v%d を捨てますか? 文は残ります (送るときに解決は t) (y/N)", "drop accepted plan v%d? its text stays (resolve on sending: t) (y/N)")

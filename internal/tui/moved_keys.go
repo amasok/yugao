@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The keys of before that opened a line or an input to type in (openspec/changes/review-parity
+// The keys of before that opened a line or an input to type in (openspec/changes/archive/2026-12-23-review-parity
 // design.md 2 章: + on the screen to publish, Q on the response screen, c on the comments'
 // tab) open none now: the words typed after them would be keys, y and a among them.
 

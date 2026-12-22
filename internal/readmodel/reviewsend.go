@@ -41,7 +41,7 @@ type ReviewPreview struct {
 	// made SendMode and Event at first only when Used.
 	Proposal *ReviewProposalView `json:"proposal,omitempty"`
 	// OldBody is set when the conversation's draft was written at an earlier head
-	// (openspec/changes/review-parity design.md 3.5); Warnings says it in words.
+	// (openspec/changes/archive/2026-12-23-review-parity design.md 3.5); Warnings says it in words.
 	OldBody OldBody `json:"-"`
 }
 

@@ -35,7 +35,7 @@ type Overview struct {
 	LastRound        int           `json:"last_round,omitempty"` // the round LastRoundMessage closed
 	Threads          []Thread      `json:"threads"`
 	// SentLines are the user's threads left out of Threads and of every count: the line
-	// drafts sent whose comments were copied back from GitHub (openspec/changes/review-parity
+	// drafts sent whose comments were copied back from GitHub (openspec/changes/archive/2026-12-23-review-parity
 	// design.md 3.2). The agent tab still finds the records of their proposals by them.
 	SentLines []Thread `json:"-"`
 	// Outbox is the latest approval's operations (push, then the pull request), none

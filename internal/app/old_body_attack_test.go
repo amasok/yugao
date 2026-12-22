@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// Attacks on the body of an earlier head (openspec/changes/review-parity design.md 3.5):
+// Attacks on the body of an earlier head (openspec/changes/archive/2026-12-23-review-parity design.md 3.5):
 // the user's text must not drop out unseen, and a proposal left out must not be sent, turn
 // into a memo or go away.
 

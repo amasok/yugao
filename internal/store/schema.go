@@ -897,7 +897,7 @@ CREATE TABLE merge_cleanups (
   PRIMARY KEY (change_id, step)
 );`,
 
-	// 30: the head a draft's text was written at (#278, openspec/changes/review-parity
+	// 30: the head a draft's text was written at (#278, openspec/changes/archive/2026-12-23-review-parity
 	// design.md 3.5). NULL: not known (written before).
 	`ALTER TABLE gh_replies ADD COLUMN head_oid TEXT;`,
 }

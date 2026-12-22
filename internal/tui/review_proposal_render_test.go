@@ -66,7 +66,7 @@ func TestReviewProposalApproveNotedWhenPending(t *testing.T) {
 	}
 }
 
-// A body of an earlier head (openspec/changes/review-parity design.md 3.5): the warning of
+// A body of an earlier head (openspec/changes/archive/2026-12-23-review-parity design.md 3.5): the warning of
 // one left out says the earlier proposal of the kind too; the user's text's does not.
 func TestReviewOldBodyNotes(t *testing.T) {
 	t.Parallel()
