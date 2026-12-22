@@ -12,11 +12,14 @@ import (
 )
 
 // The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 3 章), for
-// the TUI only: Services.Cleanup is there only when WithCleanup was given, and never on the
-// agents' services (OpenMCP) nor the dashboard's preview (OpenPeek).
+// the TUI and `yugao web`: Services.Cleanup is there only when WithCleanup was given, and
+// never on the agents' services (OpenMCP) nor the dashboard's preview (OpenPeek).
 
-// CleanupSetup is what the TUI gives the cleanup.
+// CleanupSetup is what the TUI or `yugao web` gives the cleanup.
 type CleanupSetup struct {
+	// Stay: the program does not leave the work tree it was opened in, which is then kept
+	// as one in use (`yugao web`; the TUI moves, Elsewhere).
+	Stay bool
 	// Steps are the steps chosen at first ([merge] cleanup; nil: all).
 	Steps []string
 	// OpenAt reports whether a yugao TUI may have the work tree of the real path open.
@@ -29,20 +32,26 @@ func WithCleanup(c CleanupSetup) Option {
 }
 
 // newCleanup is s's cleanup of the repository repo opened in the work tree top, its merges
-// known through s.Publish.
-func newCleanup(o options, s *Services, repo *gitrepo.Repo, sa storeAdapter, key app.Signer, reg registeredRepo) (*app.Cleanup, error) {
+// known through s.Publish, whose browser's screens offer it. github reads a branch there.
+func newCleanup(o options, s *Services, repo *gitrepo.Repo, sa storeAdapter, key app.Signer, reg registeredRepo, github app.BranchReader) (*app.Cleanup, error) {
 	proofs := &app.MergeProofs{}
 	s.Publish.WithMergeProofs(proofs)
-	return app.NewCleanup(sa, repo, app.SystemClock{}, key, s.Sync, proofs, app.CleanupOptions{
+	c, err := app.NewCleanup(sa, repo, app.SystemClock{}, key, s.Sync, proofs, app.CleanupOptions{
 		Places: reg.worktreeDirs,
 		OpenAt: o.cleanup.OpenAt,
 		Watch:  watchLogOf(o, []approvalkey.Inside{{Top: reg.top.String(), Common: reg.common.String()}}),
 		Here:   reg.top.String(),
 		// The TUI goes to Elsewhere, or back to the dashboard.
-		CanMove: elsewhere(repo.CommonDir()) != "",
+		CanMove: !o.cleanup.Stay && elsewhere(repo.CommonDir()) != "",
 		Steps:   o.cleanup.Steps,
 		Home:    o.home,
+		GitHub:  github,
 	})
+	if err != nil {
+		return nil, err
+	}
+	s.Publish.WithCleanup(c)
+	return c, nil
 }
 
 // worktreeDirs are the real folders r's registration keeps the repository's worktrees in

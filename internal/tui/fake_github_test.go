@@ -395,7 +395,6 @@ const (
 	whyChecksJA      = "CI が成功していません"
 	whyReviewReqJA   = "必須のレビューが残っています"
 	whyNoMethodJA    = "このリポジトリで使える merge の方法がありません"
-	noteBranchKeptJA = "merge したあと、GitHub のブランチは消しません (GitHub の設定に任せます)"
 	mergeAgainJA     = "保留・失敗した merge の操作は、承認し直すと捨てます"
 )
 
@@ -565,7 +564,6 @@ func (p *fakePublish) PrepareMerge(_ context.Context, by actor.Actor, id string)
 		case n > 0:
 			out.Notes = append(out.Notes, fmt.Sprintf("ローカルのやりとり %d 件は、変更を閉じたあとも読めます", n))
 		}
-		out.Notes = append(out.Notes, noteBranchKeptJA)
 		return nil
 	})
 	if err != nil {

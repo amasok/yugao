@@ -55,6 +55,10 @@ type ReviewData struct {
 	MergeRefusal string
 	// NoMergeState gives mergeStateStatus as null (a preview GitHub may not answer).
 	NoMergeState bool
+	// MergeCommit is the commit a merge makes on the base (null when "").
+	MergeCommit string
+	// Branch is the head branch in the repository (merge.go).
+	Branch HeadBranch
 }
 
 // Check is one check of the head: a CheckRun (Name, Status, Conclusion) or, with Context
@@ -346,6 +350,7 @@ func (p *Pulls) pullRequestReview(q Query) answer {
 		"baseRepository": map[string]any{"nameWithOwner": or(r.BaseRepo, repo)},
 		"reviewDecision": nilIfEmpty(r.ReviewDecision), "mergeable": or(r.Mergeable, "MERGEABLE"),
 		"mergeStateStatus": or(r.MergeState, "CLEAN"),
+		"mergeCommit":      mergeCommit(pr, r),
 		"reviewRequests":   map[string]any{"nodes": nonNil(requested)},
 		"latestReviews":    map[string]any{"nodes": nonNil(latest)},
 		"commits":          map[string]any{"nodes": []any{map[string]any{"commit": map[string]any{"oid": r.HeadOID, "statusCheckRollup": rollup}}}},

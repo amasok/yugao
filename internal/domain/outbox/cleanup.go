@@ -31,12 +31,27 @@ type CleanupIgnored struct {
 	Digest string `json:"digest"`
 }
 
-// MergeCleanup is what is removed on this computer after the merge. nil in a payload:
-// nothing (as every approval before it).
+// CleanupBase is the local base branch to fast-forward to the merge, as the screen showed it
+// (3.6): the branch and its commit, the work tree it is checked out in ("": none), where the
+// commits are fetched from, and the digest of the settings of git's that go into it
+// (PushRunsDigest of FastForwardRuns).
+type CleanupBase struct {
+	Branch   string `json:"branch"`
+	OID      string `json:"oid"`
+	Worktree string `json:"worktree,omitempty"`
+	URL      string `json:"url"`
+	Runs     string `json:"runs"`
+}
+
+// MergeCleanup is what is cleaned up after the merge: GitHub's branch by an operation of its
+// own (KindDeleteBranch), the rest on this computer. nil in a payload: nothing (as every
+// approval before it).
 type MergeCleanup struct {
-	Fix      *CleanupTree `json:"fix,omitempty"`      // @f's worktree
-	Worktree *CleanupTree `json:"worktree,omitempty"` // the change's worktree
-	Branch   string       `json:"branch,omitempty"`   // the change's local branch
+	GHBranch bool         `json:"gh_branch,omitempty"` // GitHub's branch
+	Base     *CleanupBase `json:"base,omitempty"`      // the base's fast-forward
+	Fix      *CleanupTree `json:"fix,omitempty"`       // @f's worktree
+	Worktree *CleanupTree `json:"worktree,omitempty"`  // the change's worktree
+	Branch   string       `json:"branch,omitempty"`    // the change's local branch
 }
 
 // Steps are the steps chosen, in the order they are done (none for nil).
@@ -45,6 +60,12 @@ func (c *MergeCleanup) Steps() []review.CleanupStep {
 		return nil
 	}
 	var out []review.CleanupStep
+	if c.GHBranch {
+		out = append(out, review.CleanupGHBranch)
+	}
+	if c.Base != nil {
+		out = append(out, review.CleanupBase)
+	}
 	if c.Fix != nil {
 		out = append(out, review.CleanupFix)
 	}
@@ -57,11 +78,18 @@ func (c *MergeCleanup) Steps() []review.CleanupStep {
 	return out
 }
 
-// Valid reports whether c is of its form for a merge of branch: paths that stay as they
-// are when written and read again (CleanupPathOK), and the branch the merge's own.
-func (c *MergeCleanup) Valid(branch string) bool {
+// Valid reports whether c is of its form for a merge of branch into base: paths that stay
+// as they are when written and read again (CleanupPathOK), and the branches the merge's own.
+func (c *MergeCleanup) Valid(branch, base string) bool {
 	if c == nil {
 		return true
+	}
+	if b := c.Base; b != nil && (b.Branch == "" || b.Branch != base || b.Branch == branch || !review.ValidOID(b.OID) || b.URL == "" ||
+		len(b.Runs) != 64 || b.Worktree != "" && !CleanupPathOK(b.Worktree)) {
+		return false
+	}
+	if c.GHBranch && (branch == "" || branch == base) {
+		return false
 	}
 	ok := func(t *CleanupTree) bool {
 		return t == nil || CleanupPathOK(t.Path) && t.Branch != "" &&

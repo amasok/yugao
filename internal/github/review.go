@@ -169,6 +169,8 @@ type PRDetail struct {
 	Additions         int
 	Deletions         int
 	Commits           int
+	// MergeCommit is the commit the merge made on the base ("" when not merged).
+	MergeCommit string
 }
 
 // PRReview is what one reading of a pull request gave.
@@ -205,7 +207,7 @@ const pullRequestReviewQuery = `query PullRequestReview($owner: String!, $name: 
       author { __typename login } authorAssociation viewerDidAuthor title body
       changedFiles additions deletions commitCount: commits { totalCount }
       headRepository { nameWithOwner } baseRepository { nameWithOwner }
-      reviewDecision mergeable mergeStateStatus
+      reviewDecision mergeable mergeStateStatus mergeCommit { oid }
       reviewRequests(first: 50) { nodes { requestedReviewer { __typename ... on User { id login } ... on Team { id combinedSlug } } } }
       latestReviews(first: 50) { nodes { author { __typename login ... on User { id } } authorAssociation state submittedAt } }
       commits(last: 1) { nodes { commit { oid statusCheckRollup { state
@@ -262,14 +264,15 @@ type prPage struct {
 					OID string `json:"oid"`
 				} `json:"target"`
 			} `json:"baseRef"`
-			Author      *Author `json:"author"`
-			AuthorAssoc string  `json:"authorAssociation"`
-			ViewerDid   bool    `json:"viewerDidAuthor"`
-			Title       string  `json:"title"`
-			Body        string  `json:"body"`
-			Changed     int     `json:"changedFiles"`
-			Additions   int     `json:"additions"`
-			Deletions   int     `json:"deletions"`
+			MergeCommit *commitRef `json:"mergeCommit"`
+			Author      *Author    `json:"author"`
+			AuthorAssoc string     `json:"authorAssociation"`
+			ViewerDid   bool       `json:"viewerDidAuthor"`
+			Title       string     `json:"title"`
+			Body        string     `json:"body"`
+			Changed     int        `json:"changedFiles"`
+			Additions   int        `json:"additions"`
+			Deletions   int        `json:"deletions"`
 			CommitCount struct {
 				Total int `json:"totalCount"`
 			} `json:"commitCount"`
@@ -453,7 +456,7 @@ func (c *Client) readReview(ctx context.Context, owner, name string, number int)
 				ReviewDecision: pr.ReviewDecision, Mergeable: pr.Mergeable, MergeStateStatus: pr.MergeStateStatus,
 				BaseRefOID: pr.BaseRefOID, AuthorAssociation: pr.AuthorAssoc, ViewerDidAuthor: pr.ViewerDid,
 				Title: pr.Title, Body: pr.Body, ChangedFiles: pr.Changed, Additions: pr.Additions, Deletions: pr.Deletions,
-				Commits: pr.CommitCount.Total}
+				Commits: pr.CommitCount.Total, MergeCommit: pr.MergeCommit.oid()}
 			if pr.BaseRef != nil && pr.BaseRef.Target != nil {
 				out.PR.BaseHeadOID = pr.BaseRef.Target.OID
 			}

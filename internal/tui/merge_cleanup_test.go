@@ -267,7 +267,7 @@ func TestCleanupHalfSaid(t *testing.T) {
 	t.Parallel()
 	r := readmodel.CleanupResult{Changes: []readmodel.CleanupChange{{Number: 31, Steps: []readmodel.CleanupDone{
 		{Step: review.CleanupWorktree, State: review.CleanupFailed, Half: true, Shown: "~/w"}}}}}
-	if s, bad := cleanedLine(i18n.Ja, r); !bad || s != "#31 の片付け: ⚠ worktree は途中まで消えて残りました。中を確かめて、手で消してください (~/w)" {
+	if s, bad := r.Line(i18n.Ja); !bad || s != "#31 の片付け: ⚠ worktree は途中まで消えて残りました。中を確かめて、手で消してください (~/w)" {
 		t.Errorf("%q %v", s, bad)
 	}
 }

@@ -53,8 +53,7 @@ func runServe(cmd *cobra.Command, e env.Env) error {
 	}
 	ctx, stop := signal.NotifyContext(cmd.Context(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
-	opts := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send)}
-	cw, err := wire.OpenCrossWeb(ctx, opts...)
+	cw, err := wire.OpenCrossWeb(ctx, webOptions(e, cfg)...)
 	if err != nil {
 		return refuse(startCode(err), err)
 	}

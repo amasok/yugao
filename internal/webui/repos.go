@@ -50,6 +50,8 @@ type Repo interface {
 	Publisher() Publisher
 	// Groups are its agents' groups of approvals (#213), nil for none.
 	Groups() GroupKeeper
+	// Cleanup does what is cleaned up after its merges (#258), nil for nothing.
+	Cleanup() Cleaner
 	// Use marks an operation on it: false when it is being let go.
 	Use() (release func(), ok bool)
 	// Pin keeps it from being let go to make room for another while an approval needs it.
@@ -76,6 +78,7 @@ var _ Prover = (*app.WebProver)(nil)
 type oneRepo struct {
 	pub    Publisher
 	groups GroupKeeper
+	clean  Cleaner
 }
 
 func (o oneRepo) Sections(context.Context) (SectionList, error) {
@@ -84,6 +87,7 @@ func (o oneRepo) Sections(context.Context) (SectionList, error) {
 func (o oneRepo) Open(context.Context, string) (Repo, error) { return o, nil }
 func (o oneRepo) Publisher() Publisher                       { return o.pub }
 func (o oneRepo) Groups() GroupKeeper                        { return o.groups }
+func (o oneRepo) Cleanup() Cleaner                           { return o.clean }
 func (o oneRepo) Use() (func(), bool)                        { return func() {}, true }
 func (o oneRepo) Pin() func()                                { return func() {} }
 

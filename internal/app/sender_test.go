@@ -13,7 +13,7 @@ import (
 // allKinds are every kind of operation outbox knows.
 var allKinds = []outbox.Kind{outbox.KindPush, outbox.KindCreatePR, outbox.KindReply, outbox.KindComment, outbox.KindResolve,
 	outbox.KindRequest, outbox.KindMerge, outbox.KindPendingReview, outbox.KindReviewBody, outbox.KindSubmitReview,
-	outbox.KindReviewThread}
+	outbox.KindReviewThread, outbox.KindDeleteBranch}
 
 // The table sends exactly the pairs an approval may have (outbox.KindOf, the store's
 // CHECK), each with a way through and a write.
@@ -42,10 +42,6 @@ func TestSenderTableIsKindOf(t *testing.T) {
 	}
 	if len(opHandlers) == 0 {
 		t.Fatal("no table")
-	}
-	// GitHub's branch: the store takes the kind, and nothing sends it yet (#258, stage 5).
-	if _, ok := opHandlers[opKey{outbox.ApprovalMerge, outbox.KindDeleteBranch}]; ok {
-		t.Error("delete_branch is sent: put it in allKinds")
 	}
 }
 

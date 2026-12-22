@@ -55,7 +55,6 @@ func TestMergeOnScreen(t *testing.T) {
 	r.waitFor("CI ✓ 成功")
 	r.waitFor("merge できる (CLEAN)")
 	r.waitFor("( ) merge commit   (●) squash   ( ) rebase")
-	r.waitFor("merge したあと、GitHub のブランチは消しません")
 	r.key("3")
 	r.waitFor("( ) merge commit   ( ) squash   (●) rebase")
 	r.key("y")

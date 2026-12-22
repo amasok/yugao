@@ -475,6 +475,9 @@ type PRRead struct {
 	// compares them. The read models and the entry points never read them (archtest).
 	RawTitle string
 	RawBody  string
+	// MergeCommit is the commit the merge made on the base ("" when not merged; memory only:
+	// the cleanup after the merge goes to it, #258).
+	MergeCommit string
 }
 
 // PendingReview is the viewer's pending review as a reading saw it.

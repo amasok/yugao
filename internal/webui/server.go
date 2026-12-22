@@ -66,6 +66,11 @@ type Options struct {
 	// no group is shown (and a screen waiting in one is refused by its approval). Unset
 	// when Repos is (each Repo has its own).
 	Groups GroupKeeper
+	// Cleanup does what is cleaned up after the merges of Publish's one repository (#258):
+	// nil, nothing is. Unset when Repos is (each Repo has its own). CleanupPoll is how often
+	// what was left is looked at again: CleanupPoll unless set (the tests).
+	Cleanup     Cleaner
+	CleanupPoll time.Duration
 	// Prover makes the passkey's challenges and proofs, one for every section
 	// (app.NewWebProver of Credentials unless set).
 	Prover Prover
@@ -187,6 +192,10 @@ type Server struct {
 	// set) and finish (until it is busy) hold it too. Always taken before mu.
 	buildMu sync.Mutex
 	work    sync.WaitGroup // the approvals and sends running on ctx
+
+	// cleanMu: one cleanup after a merge at a time, an approval's from its send on (never
+	// taken with mu held).
+	cleanMu sync.Mutex
 }
 
 // Start listens on 127.0.0.1 and ::1, on a port the system picks, and serves until ctx is
@@ -197,7 +206,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	}
 	cross := opt.Repos != nil
 	if !cross {
-		opt.Repos = oneRepo{pub: opt.Publish, groups: opt.Groups}
+		opt.Repos = oneRepo{pub: opt.Publish, groups: opt.Groups, clean: opt.Cleanup}
 	}
 	if opt.Prover == nil {
 		opt.Prover = app.NewWebProver(opt.Credentials, rand.Reader)
@@ -218,7 +227,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	s := &Server{opt: opt, cross: cross, lns: lns, done: make(chan struct{}), results: map[string]*outcome{}}
 	if !cross {
 		// The one repository is the one section, open from the start.
-		s.sections = []*section{{status: readmodel.CrossOK, repo: oneRepo{pub: opt.Publish, groups: opt.Groups}}}
+		s.sections = []*section{{status: readmodel.CrossOK, repo: oneRepo{pub: opt.Publish, groups: opt.Groups, clean: opt.Cleanup}}}
 		s.sectionsRead = true
 	}
 	s.mergeLocked()
@@ -240,6 +249,7 @@ func Start(ctx context.Context, opt Options) (*Server, error) {
 	case opt.VersionChanged != nil:
 		go s.watchVersion()
 	}
+	go s.cleanAgain()
 	var wg sync.WaitGroup
 	for _, ln := range lns {
 		wg.Add(1)

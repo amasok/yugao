@@ -30,9 +30,11 @@ func TestPullRequestStateAndMerge(t *testing.T) {
 	if _, err := c.MergePullRequest(ctx, pr.ID, strings.Repeat("b", 40), "SQUASH"); DeliveryOf(err) != Refused {
 		t.Fatalf("merge at another head = %v", err)
 	}
-	date, err := c.MergePullRequest(ctx, pr.ID, head, "SQUASH")
-	if err != nil || !date.Equal(githubDate) {
-		t.Fatalf("merge = %v %v", date, err)
+	made := strings.Repeat("c", 40)
+	p.EditReview(pr.Number, func(r *fakegithub.ReviewData) { r.MergeCommit = made })
+	got, err := c.MergePullRequest(ctx, pr.ID, head, "SQUASH")
+	if err != nil || !got.Date.Equal(githubDate) || got.Commit != made {
+		t.Fatalf("merge = %+v %v", got, err)
 	}
 	ms := p.Merges()
 	if len(ms) != 2 || ms[1] != (fakegithub.Merge{PRID: pr.ID, HeadOID: head, Method: "SQUASH"}) {
@@ -43,7 +45,7 @@ func TestPullRequestStateAndMerge(t *testing.T) {
 			t.Errorf("the mutation does not take the head as a variable: %s", q.Query)
 		}
 	}
-	if st, err = c.PullRequestState(ctx, pr.ID); err != nil || st.State != "MERGED" {
+	if st, err = c.PullRequestState(ctx, pr.ID); err != nil || st.State != "MERGED" || st.MergeCommit != made {
 		t.Fatalf("after the merge: %+v %v", st, err)
 	}
 	// A refusal (a protection rule) is refused, with GitHub's words.

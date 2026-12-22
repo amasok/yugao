@@ -81,8 +81,8 @@ func TestEnglishMergeFlows(t *testing.T) {
 		pv := f.prepareMerge(t)
 		noJapanese(t, "warnings", pv.Warnings...)
 		noJapanese(t, "notes", pv.Notes...)
-		if len(pv.Warnings) == 0 || len(pv.Notes) == 0 {
-			t.Errorf("warnings %q notes %q", pv.Warnings, pv.Notes)
+		if len(pv.Warnings) == 0 { // (the notes are of the local threads, of which there are none)
+			t.Errorf("warnings %q", pv.Warnings)
 		}
 	})
 	t.Run("only running", func(t *testing.T) {

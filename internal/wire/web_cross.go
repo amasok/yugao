@@ -580,6 +580,9 @@ func (r *WebRepo) Publish() *app.Publish { return r.s.Publish }
 // discarded by the browser's user.
 func (r *WebRepo) Groups() *app.Groups { return r.s.Groups }
 
+// Cleanup does what is cleaned up after its merges (#258), nil without WithCleanup.
+func (r *WebRepo) Cleanup() *app.Cleanup { return r.s.Cleanup }
+
 // Use marks an operation on it (making screens, approving, sending): false once it is
 // being closed. release must be called when the operation ends.
 func (r *WebRepo) Use() (release func(), ok bool) {

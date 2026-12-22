@@ -23,7 +23,7 @@ func TestAttackWritesAllGoThroughGhAs(t *testing.T) {
 	writes := map[string]bool{
 		"MergePullRequest": true, "AddPendingReview": true, "CreatePullRequest": true, "UpdatePullRequest": true,
 		"AddThreadReply": true, "AddPRComment": true, "ResolveThread": true, "RequestReviews": true,
-		"SubmitReview": true, "AddReviewThread": true,
+		"SubmitReview": true, "AddReviewThread": true, "DeleteBranch": true,
 	}
 	fset := token.NewFileSet()
 	pkgs, err := parser.ParseDir(fset, ".", func(fi fs.FileInfo) bool {

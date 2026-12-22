@@ -86,6 +86,9 @@ func hintCases2() []hintCase {
 		{"overview, another's PR", ov(func(m *Model) { theirs(m); sync(m) }), []string{"d", "t", "C", "s", "F", "?"}, []i18n.Text{tKeyNewPush}},
 		{"overview, another's PR, the agent's", ov(func(m *Model) { theirs(m); m.ov.Turn = "agent" }), []string{"d", "t", "C", "T", "?"}, nil},
 		{"overview, closed", ov(func(m *Model) { m.ov.State = "closed" }), []string{"d", "t", "m", "?"}, nil},
+		{"overview, merged, GitHub's branch stuck", ov(func(m *Model) {
+			m.ov.State, m.ov.Outbox = "closed", failed(string(outbox.ApprovalMerge))
+		}), []string{"r", "x", "d", "t", "m", "?"}, nil},
 		// 2.5
 		{"openspec", func(t *testing.T, l i18n.Lang, w, h int) *Model {
 			m := base(l, w, h, nil)
