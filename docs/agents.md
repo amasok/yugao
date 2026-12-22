@@ -128,7 +128,7 @@ yugao review request --lane prj-a                  # CLI は --lane か YUGAO_LA
 
 待つ道具 (`wait_for_request`・`wait_for_review`・`list_messages` の `wait_sec`) と CLI の `agent wait`・`review wait`・`agent messages --wait` で待っている間、yugao は書き手・リポジトリ・絞り (レーンと変更)・待ち始めと期限を、state のフォルダの `agent-watch.json` に残します (同じ書き手と絞りは 10 秒に 1 回、64 件まで)。ユーザーは TUI の agent のタブとダッシュボードで「見張り中」を見て、頼みごとを受け取るエージェントがいるかを知ります ([tui.md](tui.md#見張っているエージェント-見張り中))。
 
-- 見張っていると見えるのは、待っている間と、待ち終えて 2 分の間 (返事を書いている) です。頼みごとを待つときは、終えたら次の待ちにすぐ戻ってください。
+- 見張っていると見えるのは、待っている間と、待ち終えて 2 分の間 (返事を書いている。何も受け取らずに終わったなら「待ちを終えました」) です。GitHub の remote がないリポジトリでも出ます。頼みごとを待つときは、終えたら次の待ちにすぐ戻ってください。
 - 記録は表示のためだけで、受け取り・承認には使いません。store にも書かず、待つ呼び出しの答えも変わりません。
 - hub は `get_status` の `watchers: true` (CLI は `yugao status --watchers --json`) で、どのレーンを誰が見張っているかを読めます。
 
