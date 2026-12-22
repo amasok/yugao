@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"slices"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -43,8 +44,8 @@ SELECT `+txt("th.change_id", "64")+`, `+txt("c.role", "16")+`, `+txt("s.viewer_l
     AND (substr(CAST(g.written_by AS TEXT), 1, 5) = 'user:' OR ifnull(g.picked = 1, 0) = 1 OR g.accepted_at IS NOT NULL)),
   (SELECT count(*) FROM gh_replies g WHERE g.thread_id = th.id AND g.state = 'draft' AND ifnull(g.memo = 1, 0) = 0
     AND ifnull(substr(CAST(g.written_by AS TEXT), 1, 5), '') <> 'user:' AND ifnull(g.picked = 1, 0) = 0
-    AND g.accepted_at IS NULL)
-    + (SELECT count(*) FROM thread_plans p WHERE p.thread_id = th.id AND p.change_id = th.change_id AND p.state = 'waiting'),
+    AND g.accepted_at IS NULL),
+  (SELECT count(*) FROM thread_plans p WHERE p.thread_id = th.id AND p.change_id = th.change_id AND p.state = 'waiting'),
   cm.rowid IS NOT NULL, `+txt("cm.id", "64")+`, `+txt("cm.author", "128")+`, `+txt("cm.origin", "16")+`,
   `+txt("cm.state", "16")+`, `+txt("cm.gh_kind", "32")+`, `+txt("cm.gh_review_state", "32")+`, `+txt("cm.gh_author_type", "32")+`,
   ifnull(cm.seen = 1, 0), `+txt("cm.imported_at", "64")+`, `+txt("cm.created_at", "64")+`, `+txt("cm.updated_at", "64")+`,
@@ -63,6 +64,7 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 		cms               []review.Comment
 		cmIDs             map[string]bool
 		drafts, proposals int64
+		plans             int64 // of proposals
 	}
 	type change struct {
 		viewer, prAuthor string
@@ -78,10 +80,10 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 		var cid, role, viewer, prAuthor, tid, state, origin, subject, by, thUpdated string
 		var gone, touchedSeen, hasComment, seen, blank bool
 		var seenAt, touched, checked sql.NullString
-		var drafts, proposals int64
+		var drafts, replies, plans int64
 		var cmID, author, cOrigin, cState, kind, reviewState, authorType, imported, created, updated string
 		if err := rows.Scan(&cid, &role, &viewer, &prAuthor, &tid, &state, &origin, &subject, &gone, &by, &thUpdated,
-			&seenAt, &touched, &touchedSeen, &checked, &drafts, &proposals,
+			&seenAt, &touched, &touchedSeen, &checked, &drafts, &replies, &plans,
 			&hasComment, &cmID, &author, &cOrigin, &cState, &kind, &reviewState, &authorType, &seen, &imported, &created, &updated,
 			&blank); err != nil {
 			return nil, false, err
@@ -114,7 +116,7 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 				continue // a row not of a thread's: not counted
 			}
 			t = &thread{th: review.Thread{ID: id, State: review.ThreadState(state), Origin: review.Origin(origin),
-				CreatedBy: actor.Actor(by), UpdatedAt: parseTime(thUpdated)}, cmIDs: map[string]bool{}, drafts: drafts, proposals: proposals}
+				CreatedBy: actor.Actor(by), UpdatedAt: parseTime(thUpdated)}, cmIDs: map[string]bool{}, drafts: drafts, proposals: replies + plans, plans: plans}
 			t.th.GH.Subject, t.th.GH.Gone = review.GHSubject(subject), gone
 			t.mark = review.ThreadMark{ThreadID: id}
 			if seenAt.Valid {
@@ -168,8 +170,194 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 			n.States.Add(review.StatusWithTalk(t.th, t.cms, t.mark, ch.viewer, ch.prAuthor, talk))
 			n.Drafts += t.drafts
 			n.Proposals += t.proposals
+			n.Plans += t.plans
+			if !talk.Local || t.th.State == review.ThreadResolved {
+				continue
+			}
+			if t.th.CreatedBy.IsAgent() && t.mark.SeenAt.IsZero() && anySent(t.cms) {
+				// What an agent started and the user has not opened (the threads are read in
+				// the order made: the last is the newest).
+				n.AgentThreads++
+				n.AgentThread = t.th.ID
+			}
+			if at := review.TalkWaitingSince(t.th, t.cms, talk); at.After(n.WaitingAt) {
+				n.WaitingAt, n.WaitingThread = at, t.th.ID
+			}
 		}
 		out[cid] = n
 	}
+	if err := openRequests(ctx, tx, string(list), out); err != nil {
+		return nil, false, err
+	}
 	return out, false, nil
+}
+
+// anySent reports whether one of cms was sent: a thread with an agent's draft only is not
+// shown to the user.
+func anySent(cms []review.Comment) bool {
+	return slices.ContainsFunc(cms, func(c review.Comment) bool { return c.State == review.SentLocal })
+}
+
+// openRequests puts in counts when the newest open request (queued or taken) of each of the
+// changes ids (a JSON array) was made: all of them, not only the newest requests of the
+// store that crossRequests lists.
+func openRequests(ctx context.Context, tx *sql.Tx, ids string, counts map[string]review.DashCount) error {
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("r.change_id", "64")+`, max(`+txt("r.created_at", "64")+`) FROM agent_requests r
+WHERE r.change_id IN (SELECT DISTINCT CAST(value AS TEXT) FROM json_each(?1)) AND r.state IN ('queued', 'taken') GROUP BY r.change_id`, ids)
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var cid, at string
+		if err := rows.Scan(&cid, &at); err != nil {
+			return err
+		}
+		n := counts[cid]
+		n.OpenRequestAt = parseTime(at)
+		counts[cid] = n
+	}
+	return rows.Err()
+}
+
+// wholeTalks puts in the marks of cs the time of the last say on no thread, the user's or
+// an agent's (of the same time, the agent's): the first met from the end of each change on
+// the index agent_messages(change_id, created_at), so that only a change with none on no
+// thread has every message looked at (no body read). One query for all of cs: preparing one
+// for each change took longer than reading the changes with no message.
+func wholeTalks(ctx context.Context, tx *sql.Tx, cs []review.CrossChange) error {
+	at := make(map[string]int, len(cs))
+	ids := make([]string, len(cs))
+	for i, c := range cs {
+		at[c.ID], ids[i] = i, c.ID
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT CAST(j.value AS TEXT), ifnull((SELECT
+    iif(substr(CAST(m.author AS TEXT), 1, 6) = 'agent:', 'a', 'u') || substr(m.created_at, 1, 64) FROM agent_messages m
+    WHERE m.change_id = CAST(j.value AS TEXT) AND typeof(m.created_at) = 'text' AND m.kind = 'say'
+    AND (substr(CAST(m.author AS TEXT), 1, 6) = 'agent:' OR substr(CAST(m.author AS TEXT), 1, 5) = 'user:')
+    AND ifnull(CAST(m.thread_id AS TEXT), '') = ''
+    ORDER BY m.created_at DESC, substr(CAST(m.author AS TEXT), 1, 6) = 'agent:' DESC LIMIT 1), '')
+FROM json_each(?1) j`, string(list))
+	if err != nil {
+		return err
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var id, last string
+		if err := rows.Scan(&id, &last); err != nil {
+			return err
+		}
+		i, ok := at[id]
+		if !ok || last == "" {
+			continue
+		}
+		if t := parseTime(last[1:]); last[0] == 'a' {
+			cs[i].Marks.WholeAgentAt = t
+		} else {
+			cs[i].Marks.WholeUserAt = t
+		}
+	}
+	return rows.Err()
+}
+
+// threadPlaces are where the threads ids of changes are now (cur_path, cur_line; where they
+// were made when they were not placed again), read by their primary key, each with its
+// change (local-canvas design-dash.md 4.1). A thread not in it is gone.
+func threadPlaces(ctx context.Context, tx *sql.Tx, ids []review.ThreadID) (map[review.ThreadID]placeOf, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	list, err := json.Marshal(ids)
+	if err != nil {
+		return nil, err
+	}
+	rows, err := tx.QueryContext(ctx, `SELECT `+txt("t.id", "64")+`, `+txt("t.change_id", "64")+`,
+  CASE WHEN ifnull(t.cur_path, '') <> '' THEN `+txt("t.cur_path", "?2")+` ELSE `+txt("t.path", "?2")+` END,
+  CASE WHEN ifnull(t.cur_path, '') <> '' THEN iif(typeof(t.cur_line) = 'integer', t.cur_line, 0)
+    ELSE iif(typeof(t.line) = 'integer', t.line, 0) END
+FROM threads t WHERE t.id IN (SELECT DISTINCT CAST(value AS TEXT) FROM json_each(?1))`, string(list), maxCrossText)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := make(map[review.ThreadID]placeOf, len(ids))
+	for rows.Next() {
+		var tid, cid, path string
+		var line int64
+		if err := rows.Scan(&tid, &cid, &path, &line); err != nil {
+			return nil, err
+		}
+		id, err := threadID(tid)
+		if err != nil {
+			continue
+		}
+		p := placeOf{change: cid, at: review.ThreadPlace{Kind: review.PlaceWhole}} // on no file
+		if path != "" {
+			p.at = review.ThreadPlace{Kind: review.PlaceLine, Path: cutRunes(path, maxCrossText), Line: max(line, 0)}
+		}
+		out[id] = p
+	}
+	return out, rows.Err()
+}
+
+// placeOf is where a thread is, and its change.
+type placeOf struct {
+	change string
+	at     review.ThreadPlace
+}
+
+// fillLocal puts in one's own changes cs what the dashboard's table of the local changes
+// shows of the talk with the agent (local-canvas design-dash.md 2.1, 4.1), from their counts.
+func fillLocal(ctx context.Context, tx *sql.Tx, cs []review.CrossChange, counts map[string]review.DashCount) error {
+	if len(cs) == 0 {
+		return nil
+	}
+	if err := wholeTalks(ctx, tx, cs); err != nil {
+		return err
+	}
+	unread := make([]review.ThreadID, len(cs))
+	var ids []review.ThreadID // the threads whose place is shown
+	for i := range cs {
+		c := &cs[i]
+		n := counts[c.ID]
+		c.Plans, c.AgentThreads, c.Wait = n.Plans, n.AgentThreads, review.LocalAwaiting(n, c.Marks)
+		if unread[i] = c.Marks.UnreadThread; c.Marks.Unread == 0 {
+			unread[i] = n.AgentThread // none said: what an agent started and was not opened
+		}
+		for _, id := range []review.ThreadID{unread[i], c.Wait.Thread} {
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	places, err := threadPlaces(ctx, tx, ids)
+	if err != nil {
+		return err
+	}
+	for i := range cs {
+		c := &cs[i]
+		// A thread gone, or that a message names though it is another change's, has no place.
+		at := func(id review.ThreadID) review.ThreadPlace {
+			if p := places[id]; p.change == c.ID {
+				return p.at
+			}
+			return review.ThreadPlace{}
+		}
+		switch {
+		case unread[i] != "":
+			c.UnreadAt = at(unread[i])
+		case c.Marks.Unread > 0 && !c.Marks.UnreadLost:
+			c.UnreadAt = review.ThreadPlace{Kind: review.PlaceWhole}
+		}
+		if c.Wait.On == review.PlaceLine {
+			c.AwaitingAt = at(c.Wait.Thread)
+		} else {
+			c.AwaitingAt = review.ThreadPlace{Kind: c.Wait.On}
+		}
+	}
+	return nil
 }

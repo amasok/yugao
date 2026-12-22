@@ -110,6 +110,9 @@ type Thread struct {
 	// without showing it first (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.3). The
 	// screens' only.
 	Reached bool `json:"-"`
+	// Unseen: the user has not opened the thread yet (review.ThreadMark.SeenAt;
+	// openspec/changes/local-canvas design-dash.md 2.1). The screens' only.
+	Unseen bool `json:"-"`
 }
 
 // ThreadTalk is a local thread's talk with the agent as the screens show it: its state of
@@ -541,6 +544,7 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 	if side.Plan != nil {
 		out.Plan = PlanOf(*side.Plan)
 	}
+	out.Unseen = side.Mark.SeenAt.IsZero()
 	out.NeedsAgent = review.NeedsAgent(th, comments, side)
 	out.Stage = string(review.AgentStateOf(th, comments, side))
 	if side.Talk.Local && !th.IsGitHub() {
