@@ -370,6 +370,68 @@ func TestMergeCardWaits(t *testing.T) {
 	mustHave(t, drawn(c), "を merge しました")
 }
 
+// What else went wrong in the send is on the card, which takes the place of the screen's
+// own line.
+func TestMergeCardSaysWhatWentWrong(t *testing.T) {
+	t.Parallel()
+	v, _ := approveHere(t, 120, 30)
+	msg := sent31()
+	send := msg.msg.(sendMsg)
+	send.res.Stopped, send.res.RevokeFailed = "GitHub につながりません", 1
+	msg.msg = send
+	v.c.Update(msg)
+	s := drawn(v.c)
+	t.Logf("\n%s", s)
+	mustHave(t, s, "✓ api #31 を merge しました", "GitHub につながりません", tPubRevokeFailed.N(i18n.Ja, 1, 1))
+}
+
+// On the repositories' page there is no card: the result is said as before, and the card
+// waits for the dashboard.
+func TestMergeCardWaitsForTheDashboard(t *testing.T) {
+	t.Parallel()
+	v, _ := approveHere(t, 120, 30)
+	c := v.c
+	c.leave()
+	c.toPage(pageRepos)
+	c.Update(sent31())
+	if c.card != nil || c.here.card == nil {
+		t.Fatal("the card was taken where it is not drawn")
+	}
+	c.Update(hereMsg{msg: cleanedMsg{res: cleaned31(review.CleanupKept, "notes.md")}})
+	if !strings.Contains(c.hereNote, "notes.md") {
+		t.Errorf("the result is not said: %q", c.hereNote)
+	}
+	c.toPage(pageDash)
+	c.Update(crossWatchMsg{})
+	mustHave(t, drawn(c), "✓ api #31 を merge しました", "notes.md")
+}
+
+// X on what is left in the very work tree the TUI is in: the TUI leaves it, and the place
+// opened elsewhere removes what the user said yes to, once.
+func TestDashCleanLeavesFirst(t *testing.T) {
+	t.Parallel()
+	h := newHere(t, true)
+	c, cl := h.c, &fakeCleaner{retried: cleaned31(review.CleanupDone, "")}
+	c.here.opt.Cleanup, c.opt.Here.Options.Cleanup = cl, cl
+	c.leftBusy = true
+	_, cmd := c.Update(leftDoneMsg{key: hereKeyAPI, plan: retryPlan(), res: readmodel.CleanupResult{Move: true, Left: true}})
+	if !c.moving || !quits(cmd) || cl.said() != "" {
+		t.Fatalf("moving %v, cleanup %q", c.moving, cl.said())
+	}
+	opt := newHere(t, true).c.opt
+	opt.Moved = c.opt.Here.Leaving()
+	if again := c.opt.Here.Leaving(); again.retry != nil {
+		t.Error("to be tried twice")
+	}
+	n := NewCross(context.Background(), opt)
+	n.width, n.height = 120, 30
+	runAll(n, n.Init())
+	if want := "run retry:user:tui:" + retryPlan().ApprovalID; cl.said() != want {
+		t.Errorf("cleanup %q, want %q", cl.said(), want)
+	}
+	mustHave(t, drawn(n), "worktree ✓", "この画面はメインの作業ツリーに移りました")
+}
+
 // The TUI leaves the work tree removed: the card is on the dashboard opened elsewhere, with
 // what the cleanup did and where the TUI is.
 func TestMergeCardMoves(t *testing.T) {

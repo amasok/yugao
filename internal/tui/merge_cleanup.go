@@ -71,10 +71,17 @@ type Moved struct {
 	Failed error
 	// card is the merge's, shown on the dashboard again (dash_merged.go; nil: none).
 	card *mergeCard
+	// retry is what the user said yes to (X) before it could go (nil: none).
+	retry *readmodel.RetryPlan
 }
 
-// Leaving is what the TUI opened elsewhere goes on with, after RunCross ended with ErrMove.
-func (h *HereRepo) Leaving() *Moved { return &Moved{Cleanup: h.Options.Cleanup, card: h.card} }
+// Leaving is what the TUI opened elsewhere goes on with, after RunCross ended with ErrMove:
+// once, as the same place may be shown again when it could not be left.
+func (h *HereRepo) Leaving() *Moved {
+	mv := &Moved{Cleanup: h.Options.Cleanup, card: h.card, retry: h.retry}
+	h.card, h.retry = nil, nil
+	return mv
+}
 
 // cleanAgain is how often what is left to clean up is looked at again.
 const cleanAgain = time.Minute
@@ -119,18 +126,15 @@ func (m *Model) gotCleaned(msg cleanedMsg) tea.Cmd {
 		m.setStatus(line)
 		m.isErr = bad
 	}
-	if msg.err != nil {
-		if m.ctx.Err() == nil {
-			m.setErr(msg.err)
-		}
-		return more
-	}
 	if msg.res.Move {
 		// The cross-repo view leaves once nothing is being typed or sent (moveDue).
 		m.moveOut = true
 		if m.status == "" {
 			m.setStatus(tCleanMoving.In(m.lang))
 		}
+	}
+	if msg.err != nil && m.ctx.Err() == nil {
+		m.setErr(msg.err)
 	}
 	return more
 }
@@ -343,11 +347,17 @@ func (c *CrossModel) goOn() tea.Cmd {
 	if mv.card != nil {
 		mv.card.at = c.opt.Now()
 		c.card = mv.card
+	}
+	if mv.card != nil || mv.retry != nil {
 		c.toDashMine()
 	}
 	ctx, cl := c.ctx, mv.Cleanup
 	return func() tea.Msg {
 		res, err := cl.Run(ctx, me)
+		if mv.retry != nil && ctx.Err() == nil {
+			again, rerr := cl.RetryCleanup(ctx, me, *mv.retry)
+			res.Changes, err = append(res.Changes, again.Changes...), errors.Join(err, rerr)
+		}
 		return movedMsg{res: res, err: err, where: where, stayed: mv.Failed != nil, here: true}
 	}
 }

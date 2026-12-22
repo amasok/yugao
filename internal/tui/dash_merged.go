@@ -26,15 +26,17 @@ var (
 	tCardGone    = i18n.New("消した worktree: %s", "worktree removed: %s")
 	tCardRunning = i18n.New("片付けています…", "cleaning up…")
 
-	tMergedAgo   = i18n.New("✓ merge 済み (%s)", "✓ merged (%s)")
-	tLeftRowOf   = i18n.New("⚠ %s", "⚠ %s")
-	tLeftHead    = i18n.New("片付けで残したもの", "left by the cleanup")
-	tLeftX       = i18n.New("確かめてから X で消せます", "look at it, then X removes it")
+	tMergedAgo = i18n.New("✓ merge 済み (%s)", "✓ merged (%s)")
+	tLeftRowOf = i18n.New("⚠ %s", "⚠ %s")
+	tLeftHead  = i18n.New("片付けで残したもの", "left by the cleanup")
+	tLeftX     = i18n.New("確かめてから X で消せます。場所は X を押すと出ます (y を押すまで消しません)",
+		"look at it, then X removes it: X shows where it is, and nothing is removed before y")
 	tLeftGHKeys  = i18n.New("enter で開いて、r で送り直すか x で捨てます", "enter opens it: r sends it again, x drops it")
 	tLeftNoUndo  = i18n.New("片付けに失敗しても merge は戻しません", "the merge is not undone when the cleanup fails")
 	tMergedStays = i18n.New("merge 済みの行は 24 時間だけ残ります", "a merged row stays for 24 hours")
 
 	tDashKeyLeft  = i18n.New("X 残った worktree を消す", "X remove what is left")
+	tDashKeyLeftB = i18n.New("X 残ったブランチを消す", "X remove the branch left")
 	tLeftNotHere  = i18n.New("X は、片付けで残したものがある ⚠ の行の上で使います", "X is for a ⚠ row, of what a cleanup left")
 	tLeftLooking  = i18n.New("残したものを確かめています…", "looking at what is left…")
 	tLeftBusy     = i18n.New("いま片付けています", "it is being cleaned up now")
@@ -47,8 +49,10 @@ var (
 	tLeftAnd      = i18n.New(" と", " and ")
 	tLeftRemoving = i18n.New("片付けています…", "cleaning up…")
 	tLeftAnother  = i18n.New("ほかの yugao が片付けています。少し待ってください", "another yugao is cleaning it up: wait a little")
-	tDashHelpLeft = i18n.New("             2 の灰色の行は merge 済み (24 時間だけ)、⚠ の行は片付けで残したもの  X 確かめ直して消す (y/N)  enter 閉じた変更を開く",
-		"             in 2, a grey row is merged (for 24 hours), a ⚠ row is what a cleanup left  X check again and remove it (y/N)  enter open the closed change")
+	tDashHelpLeft = i18n.New("             2 の灰色の行は merge 済み (24 時間だけ)、⚠ の行は片付けで残したもの",
+		"             in 2, a grey row is merged (for 24 hours), a ⚠ row is what a cleanup left")
+	tDashHelpLeftX = i18n.New("             ⚠ の行  X 確かめ直して消す (y/N)  enter 閉じた変更を開く",
+		"             a ⚠ row  X check again and remove it (y/N)  enter open the closed change")
 	errLeftNoOpen = i18n.Errorf(tLeftNoOpen)
 )
 
@@ -61,6 +65,7 @@ type mergeCard struct {
 	repo  string                  // the repository's name to show
 	steps []readmodel.CleanupDone // those chosen, in the order they are done
 	where string                  // where the TUI went, after leaving the worktree removed
+	also  []string                // what else the send said went wrong
 	at    time.Time               // shown since, or last changed
 }
 
@@ -133,7 +138,8 @@ func (c *CrossModel) cardDue() tea.Cmd {
 	in := c.inner
 	switch {
 	case in == nil:
-		if c.here != nil {
+		// (On the other page it waits for the dashboard, which it is drawn on.)
+		if c.here != nil && c.page == pageDash {
 			c.takeCard(c.here)
 		}
 	case in.card == nil, in.changeID != in.card.made.ChangeID, c.asking(), in.asking(), in != c.here && in.typing():
@@ -151,7 +157,11 @@ func (c *CrossModel) takeCard(m *Model) bool {
 	}
 	c.noteCleaned(m)
 	m.card = nil
-	k.repo = oneLine(c.repoLabel(c.cardRepo(k), m.repoShort()))
+	key := c.cardRepo(k)
+	if key == "" && m == c.here {
+		key = c.opt.Here.Key // (not read yet)
+	}
+	k.repo = oneLine(c.repoLabel(key, m.repoShort()))
 	k.at = c.opt.Now()
 	c.card = k
 	if m == c.here {
@@ -200,7 +210,7 @@ func (c *CrossModel) cardStored() {
 // cardSays reports whether the card says all of msg, a message of a screen's cleanup.
 func (c *CrossModel) cardSays(msg tea.Msg) bool {
 	d, ok := msg.(cleanedMsg)
-	if !ok || c.card == nil || d.err != nil {
+	if !ok || c.card == nil || d.err != nil || c.page != pageDash {
 		return false
 	}
 	for _, ch := range d.res.Changes {
@@ -282,6 +292,9 @@ func (c *CrossModel) cardLines(w, room int) []string {
 		how = tCardHow.F(l, k.made.Method, how)
 	}
 	lines := []string{stAdd.Bold(true).Render(tCardMerged.F(l, k.repo, k.made.Number, how)) + stDim.Render(tSep.In(l)+tCardClosed.In(l))}
+	for _, s := range k.also {
+		lines = append(lines, "  "+stErr.Render(oneLine(s)))
+	}
 	lines = append(lines, "  "+readmodel.CleanupProgress(l, k.steps, oneLine(k.made.Base), func(s review.CleanupState, t string) string {
 		switch s {
 		case review.CleanupDone:
@@ -372,16 +385,19 @@ func dashCounted(f dashFilter, r readmodel.DashRow) bool {
 // goes first, not to be dropped on a narrow screen.
 func (c *CrossModel) leftKeys(r readmodel.DashRow, filter i18n.Text) []i18n.Text {
 	items := []i18n.Text{tKeyOpenLarge, tDashKeyPreview, filter}
-	x := len(r.Merged.Left(c.opt.Now())) > 0
+	left, x := r.Merged.Left(c.opt.Now()), tDashKeyLeft
+	if len(left) == 1 && left[0].Step == review.CleanupBranch {
+		x = tDashKeyLeftB
+	}
 	if c.dashPreviewOn() {
 		items[1] = tDashKeyHide
-		if x {
-			items = append(items, tDashKeyLeft)
+		if len(left) > 0 {
+			items = append(items, x)
 		}
 		return items
 	}
-	if x {
-		items = []i18n.Text{tKeyOpenLarge, tDashKeyLeft, tDashKeyPreview, filter}
+	if len(left) > 0 {
+		items = []i18n.Text{tKeyOpenLarge, x, tDashKeyPreview, filter}
 	}
 	if max(c.width, 20) < 60 {
 		items = slices.DeleteFunc(items, func(t i18n.Text) bool { return t == tDashKeyPreview })
@@ -528,8 +544,10 @@ type (
 		err  error
 	}
 	leftDoneMsg struct {
-		res readmodel.CleanupResult
-		err error
+		key  string
+		plan readmodel.RetryPlan
+		res  readmodel.CleanupResult
+		err  error
 	}
 )
 
@@ -628,13 +646,15 @@ func (c *CrossModel) gotLeftAsk(msg leftAskMsg) tea.Cmd {
 	c.confirm = &confirmState{text: c.leftAsk(msg.plan, max(c.width, 20)-1-c.markWidth()), yes: func() tea.Cmd {
 		c.leftBusy = true
 		c.setStatus(tLeftRemoving.In(c.lang))
-		var done leftDoneMsg
+		done := leftDoneMsg{key: msg.key, plan: msg.plan}
 		run := c.withCleaner(msg.key, func(ctx context.Context, cl Cleaner) error {
 			var err error
 			done.res, err = cl.RetryCleanup(ctx, me, msg.plan)
 			return err
 		})
 		return func() tea.Msg {
+			c.leftRun.Lock()
+			defer c.leftRun.Unlock()
 			done.err = run()
 			return done
 		}
@@ -695,6 +715,13 @@ func (c *CrossModel) gotLeftDone(msg leftDoneMsg) tea.Cmd {
 		c.noteLeft(ch)
 	}
 	line, bad := msg.res.Line(c.lang)
+	if msg.res.Move && msg.err == nil && c.here != nil && c.isHere(msg.key) {
+		// It is the work tree the TUI is in: left first (moveDue), and removed from the
+		// place opened elsewhere (goOn), as the user said yes to.
+		c.opt.Here.retry, c.here.moveOut = &msg.plan, true
+		c.setStatus(tCleanMoving.In(c.lang))
+		return nil
+	}
 	switch {
 	case msg.err != nil:
 		if c.ctx.Err() == nil {

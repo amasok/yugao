@@ -960,4 +960,4 @@ func (c *CrossModel) renderDashHelp() string {
 
 // dashHelpTexts are the dashboard's own part of its key list.
 var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs,
-	tDashHelpLeft, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}
+	tDashHelpLeft, tDashHelpLeftX, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}

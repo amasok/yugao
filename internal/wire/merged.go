@@ -83,5 +83,5 @@ func (p *packedRefs) gone(branch string) bool {
 			p.bad = true
 		}
 	}
-	return !p.bad && !bytes.Contains(append([]byte("\n"), p.refs...), []byte(" refs/heads/"+branch+"\n"))
+	return !p.bad && !bytes.Contains(p.refs, []byte(" refs/heads/"+branch+"\n"))
 }

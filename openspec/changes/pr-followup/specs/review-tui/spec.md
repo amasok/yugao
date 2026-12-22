@@ -53,7 +53,7 @@ merge で閉じた自分の変更は、閉じてから 24 時間ダッシュボ�
 根拠: pr-followup の design-merge.md 5 章 (#258)
 
 #### Scenario: 残した worktree を片付け直す
-- **WHEN** 汚れていて残した worktree の変更をコミットしてから、`⚠` の行で `X`、`y` を押す
+- **WHEN** 汚れていて残した worktree の変更を捨てるか、よそに移してから、`⚠` の行で `X`、`y` を押す
 - **THEN** worktree とローカルのブランチが消え、`⚠` の行が消える
 
 #### Scenario: まだ汚れていれば消さない

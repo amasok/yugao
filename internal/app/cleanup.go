@@ -523,11 +523,9 @@ func (u *Cleanup) change(ctx context.Context, rows []review.CleanupRow, res *rea
 			res.Left = true // GitHub has not said yet where to
 			continue
 		}
-		if step == review.CleanupWorktree && !otherHead && u.here(p.Cleanup.Worktree.Path) {
-			if u.moveFirst(ctx, p, at) {
-				res.Move, res.Left = true, true
-				break
-			}
+		if step == review.CleanupWorktree && !otherHead && u.moveFirst(ctx, p, at) {
+			res.Move, res.Left = true, true
+			break
 		}
 		done, waits, err := u.step(ctx, id, apID, step, p, commit, otherHead, false)
 		if err != nil {
@@ -558,7 +556,7 @@ func sameChange(at cleanupAround, p outbox.MergePayload) bool {
 // moveFirst reports whether this process has to leave its work tree, which is to be
 // removed: only when nothing else keeps it, so that it is not left for nothing.
 func (u *Cleanup) moveFirst(ctx context.Context, p outbox.MergePayload, at cleanupAround) bool {
-	if !u.canMove() || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
+	if !u.here(p.Cleanup.Worktree.Path) || !u.canMove() || u.usable(ctx, review.CleanupWorktree, p.Cleanup.Worktree.Path, at) != "" {
 		return false
 	}
 	t := p.Cleanup.Worktree
@@ -721,11 +719,20 @@ func (u *Cleanup) do(ctx context.Context, id review.ChangeID, step review.Cleanu
 
 // remove removes worktree t when nothing uses it and gitrepo finds nothing lost.
 func (u *Cleanup) remove(ctx context.Context, step review.CleanupStep, t *outbox.CleanupTree, head string, at cleanupAround) (review.CleanupReason, review.WorktreeCheck, error) {
-	if u.here(t.Path) {
-		return review.KeptBusy, review.WorktreeCheck{}, nil // not left
-	}
 	if r := u.usable(ctx, step, t.Path, at); r != "" {
 		return r, review.WorktreeCheck{}, nil
+	}
+	if u.here(t.Path) { // not left: never removed, and kept for what the user can do about it
+		chk, err := u.git.CheckRemovable(ctx, t.Path, t.Branch, head, at.keep...)
+		switch {
+		case err != nil:
+			return "", chk, err
+		case chk.Reason != "":
+			return chk.Reason, chk, nil
+		case !ignoredAsApproved(chk.Ignored, t):
+			return review.KeptIgnored, chk, nil
+		}
+		return review.KeptBusy, review.WorktreeCheck{}, nil
 	}
 	ask := review.RemoveAsk{Path: t.Path, Branch: t.Branch, Head: head, Keep: at.keep}
 	if t.Ignored != nil {

@@ -265,7 +265,13 @@ func (m *Model) gotSend(msg sendMsg) tea.Cmd {
 	case len(msg.res.Responded) > 0:
 		m.setStatus(tPubResponded.In(m.lang))
 	}
+	if m.card != nil && m.isErr && m.status != "" {
+		m.card.also = append(m.card.also, m.status)
+	}
 	m.sayRevokeFailed(msg.res.RevokeFailed)
+	if n := msg.res.RevokeFailed; m.card != nil && n > 0 {
+		m.card.also = append(m.card.also, tPubRevokeFailed.N(m.lang, n, n))
+	}
 	if m.status == "" {
 		m.status, m.isErr = prev, prevErr
 	}

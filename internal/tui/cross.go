@@ -159,6 +159,8 @@ type HereRepo struct {
 	Registered func() bool
 	// card is the merge's to show again elsewhere, set as RunCross ends with ErrMove.
 	card *mergeCard
+	// retry is what X was to remove, for the same (dash_merged.go).
+	retry *readmodel.RetryPlan
 }
 
 // RunCross runs the cross-repo view on the terminal until the user quits.
@@ -305,11 +307,13 @@ type CrossModel struct {
 
 	// After a merge (dash_merged.go): card is the one just made; leftWhy how the steps of
 	// the cleanups run here went, by change and step; leftSeq which X is waited for (a key
-	// ends it); leftBusy while what is left is removed.
+	// ends it); leftBusy while what is left is removed, with leftRun held (Close waits for
+	// it, so that a worktree goes whole and is recorded).
 	card     *mergeCard
 	leftWhy  map[string]readmodel.CleanupDone
 	leftSeq  int
 	leftBusy bool
+	leftRun  sync.Mutex
 
 	// peek is the dashboard's preview's screen of the row picked (dash_peek.go).
 	peek dashPeek
@@ -438,6 +442,10 @@ func NewCross(ctx context.Context, opt CrossOptions) *CrossModel {
 // Close closes the repository gone into, if any, and stops the screen of the repository
 // started in (its store is the caller's to close).
 func (c *CrossModel) Close() {
+	defer func() {
+		c.leftRun.Lock()
+		defer c.leftRun.Unlock()
+	}()
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.peekCloseNow()

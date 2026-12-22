@@ -139,10 +139,18 @@ func (u *Cleanup) RetryCleanup(ctx context.Context, by actor.Actor, plan readmod
 		}
 		otherHead = made.head != p.HeadOID
 	}
+	at, err := u.around(ctx, plan.ChangeID)
+	if err != nil {
+		return res, err
+	}
 	out := readmodel.CleanupChange{ChangeID: plan.ChangeID, Number: p.Number}
 	for _, r := range rows {
 		if !slices.ContainsFunc(plan.Steps, func(s readmodel.CleanupDone) bool { return s.Step == r.Step }) {
 			continue
+		}
+		if r.Step == review.CleanupWorktree && !otherHead && u.moveFirst(ctx, p, at) {
+			res.Move, res.Left = true, true // the caller leaves it (Left), and asks again with plan
+			break
 		}
 		done, waits, err := u.step(ctx, plan.ChangeID, plan.ApprovalID, r.Step, p, "", otherHead, true)
 		if err != nil {
