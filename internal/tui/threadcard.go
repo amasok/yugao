@@ -602,7 +602,7 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 		head += tCardProposal.In(l) + sep
 	}
 	if th.Unread > 0 {
-		head += gl().New + " " + tConvUnread.F(l, th.Unread) + sep
+		head += gl().New + " " + tConvUnread.F(l, unreadCount(th.Unread)) + sep
 	}
 	rest := tCardCount.N(l, n, n) + sep + state
 	if first := firstLine(th); first != "" {
@@ -624,7 +624,11 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 			left += cellWidth(fixed) - cellWidth("+"+sep)
 		}
 		if left < 12 && th.Unread > 0 {
-			return head + rest // (what is not read, and its state, before the words quoted)
+			// What is not read, and its state, before the words quoted; then before their number.
+			if cellWidth(head)+cellWidth(rest) > w {
+				rest = strings.TrimPrefix(rest, tCardCount.N(l, n, n)+sep)
+			}
+			return head + rest
 		}
 		room := max(min(left, 30), 12)
 		return head + tCardQuote.F(l, writer, cut(first, room)) + sep + rest

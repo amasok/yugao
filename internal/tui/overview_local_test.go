@@ -162,6 +162,14 @@ func TestLocalOverview(t *testing.T) {
 			t.Errorf("80: %d cells: %q", cellWidth(l), l)
 		}
 	}
+	// A long file name loses its beginning in the threads' list, never its line.
+	m.ov.Threads[3].Anchor.Path = "a_very_long_name_of_a_file_in_the_change_test.go"
+	if m.ov.Threads[3].Anchor.Current != nil {
+		m.ov.Threads[3].Anchor.Current.Path = m.ov.Threads[3].Anchor.Path
+	}
+	if out := canvasOverview(m, 80); !strings.Contains(out, "change_test.go:41 ") {
+		t.Errorf("a long name:\n%s", out)
+	}
 	// With its pull request the overview is the other one, its commits below.
 	m.ov.State, m.ov.PRNumber = "published", 7
 	if out := canvasOverview(m, 120); strings.Contains(out, "レビューの状況") || strings.Contains(out, "PR の前") {
@@ -356,6 +364,13 @@ func TestThreadUnreadShown(t *testing.T) {
 		if s := cardFolded(i18n.Ja, th, w); !strings.Contains(cut(s, w), "● 未読 1") || !strings.Contains(cut(s, w), "未解決") {
 			t.Errorf("%d: %q", w, s)
 		}
+	}
+	// Too narrow for all of it, the number of comments goes before the state; past 99 no
+	// number is said as if it were exact.
+	wait := m.ov.Threads[2]
+	wait.Unread = 100
+	if s := cardFolded(i18n.Ja, wait, 56); !strings.Contains(s, "● 未読 99+") || !strings.HasSuffix(s, "agent の返事待ち") || cellWidth(s) > 56 {
+		t.Errorf("56, awaiting: %q", s)
 	}
 	m.top().(*tabsView).cur = tabAgent
 	out := screenOf(m)

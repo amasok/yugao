@@ -303,7 +303,7 @@ func placeText(p readmodel.DashPlace, w int) string {
 	if cellWidth(path+tail) <= w {
 		return path + tail
 	}
-	rs := []rune(path)
+	rs := lastRunes(path, max(w, 8))
 	for len(rs) > 1 && cellWidth(gl().Ellipsis+string(rs)+tail) > max(w, 8) {
 		rs = rs[1:]
 	}

@@ -459,7 +459,7 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 		right, second := e.right, m.entrySecond(e)
 		if e.th != nil && e.th.Unread > 0 {
 			// How many words are not read: after the last move, or on the second line.
-			unread := tConvUnread.F(m.lang, e.th.Unread)
+			unread := tConvUnread.F(m.lang, unreadCount(e.th.Unread))
 			if with := right + tSep.In(m.lang) + unread; !tall || cellWidth(mark+at)+2+cellWidth(with) <= w {
 				right = with
 			} else {
@@ -485,11 +485,18 @@ func cutFront(s string, w int) string {
 	if cellWidth(s) <= w {
 		return s
 	}
-	rs := []rune(s)
+	rs := lastRunes(s, w)
 	for len(rs) > 0 && cellWidth(gl().Ellipsis+string(rs)) > w {
 		rs = rs[1:]
 	}
 	return gl().Ellipsis + string(rs)
+}
+
+// lastRunes are the last n characters of s: what w cells can hold is found from them, not
+// from the whole of a long path measured again for each character left out.
+func lastRunes(s string, n int) []rune {
+	rs := []rune(s)
+	return rs[max(len(rs)-max(n, 0), 0):]
 }
 
 // flowLines are the right of the row picked, w cells wide: its heading, the lines it points

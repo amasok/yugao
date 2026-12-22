@@ -21,7 +21,7 @@ var (
 	tOvAgentTurn   = i18n.New("agent の番 (ラウンド %d)", "the agent's turn (round %d)")
 	tOvAgentSince  = i18n.New("agent の番 (%sに渡した ・ ラウンド %d)", "the agent's turn (handed over %s, round %d)")
 	tOvBeforePR    = i18n.New("PR の前", "before the PR")
-	tOvDraftBody   = i18n.New("説明 (下書き ・ PR を出すときの本文)", "The description (a draft: the PR's body when it opens)")
+	tOvDraftBody   = i18n.New("説明 (下書き ・ PR を出すときの本文)", "Description (draft of the PR's body)")
 
 	tOvStatus      = i18n.New("レビューの状況", "The review")
 	tOvStatusLocal = i18n.New("ローカル", "local")
@@ -31,7 +31,6 @@ var (
 	tOvStOpen      = i18n.New("未解決 %d", "open %d")
 	tOvStResolved  = i18n.New("✓ 解決 %d", "✓ resolved %d")
 	tOvStNone      = i18n.New("まだありません ・ 差分の行で c", "nothing yet: c on a line of the diff")
-	tOvStUnread    = i18n.New("未読 %s", "%s unread")
 	tOvStUnreadAt  = i18n.New("未読 %s (%s)", "%s unread (%s)")
 	tOvWatchLane   = i18n.New("見張り中 %s ・ lane: %s ・ %s前", "%s is watching, lane: %s, %s ago")
 	tOvWatch       = i18n.New("見張り中 %s ・ %s前", "%s is watching, %s ago")
@@ -203,7 +202,7 @@ func (m *Model) unreadStatus(w int, now time.Time) []string {
 		if ov.Unread == 0 {
 			at = placeOfThread(*th)
 		}
-		s := tOvStUnread.F(l, unreadCount(n))
+		s := tConvUnread.F(l, unreadCount(n))
 		switch at.Kind {
 		case review.PlaceWhole:
 			s = tOvStUnreadAt.F(l, unreadCount(n), tPrevAll.In(l))

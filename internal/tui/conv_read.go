@@ -17,7 +17,7 @@ import (
 // and MCP never do).
 
 var (
-	tConvUnread   = i18n.New("未読 %d", "%d unread")
+	tConvUnread   = i18n.New("未読 %s", "%s unread") // unreadCount's
 	tConvAwaiting = i18n.New("返事待ち %s", "waiting %s for the answer")
 	tWaitedNow    = i18n.New("1 分未満", "<1m")
 	tWaitedMins   = i18n.New("%d 分", "%dm")
@@ -69,7 +69,7 @@ func convMarks(l i18n.Lang, unread int, since *time.Time, now time.Time) string 
 func convMarksLine(l i18n.Lang, unread int, since *time.Time, now time.Time) string {
 	var parts []string
 	if unread > 0 {
-		parts = append(parts, tConvUnread.F(l, unread))
+		parts = append(parts, tConvUnread.F(l, unreadCount(unread)))
 	}
 	if since != nil {
 		parts = append(parts, tConvAwaiting.F(l, waited(l, now, *since)))

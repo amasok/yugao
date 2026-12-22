@@ -575,7 +575,7 @@ func (m *Model) filesAndThreads(w int) []string {
 		case th.State == "addressed":
 			addressed++
 		}
-		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th))
+		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(cutFront(where(m.lang, th), place), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th))
 	}
 	ftitle := tOvFilesTab.F(m.lang, nfiles)
 	ttitle := tOvThreads.F(m.lang, unresolved, len(threads))
