@@ -12,7 +12,7 @@ import (
 
 // MergedPR is how the pull request of one's own change was merged and how what the user
 // chose to clean up afterwards went (get_review's merge, #258,
-// openspec/changes/pr-followup design-merge.md 6 章): kinds and times only, no path, no
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 6 章): kinds and times only, no path, no
 // branch and no file's name.
 type MergedPR struct {
 	State string `json:"state"` // merged

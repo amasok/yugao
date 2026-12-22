@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What yugao asks the watching agent by itself (#257, openspec/changes/pr-followup
+// What yugao asks the watching agent by itself (#257, openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 2 章): with the user's setting [agent] auto_request = "reply", the
 // threads of the user's own pull request on which a sync brought a new comment of one of
 // the repository's people are asked about as the user's @r asks (a request of replies),

@@ -18,7 +18,7 @@ func deleteOp(pr fakegithub.PR, head string) outbox.Op {
 
 // GitHub's branch is deleted only when the pull request is merged at the approved head and
 // nothing keeps the branch; nothing is sent to GitHub otherwise (#258,
-// openspec/changes/pr-followup design-merge.md 4.1).
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4.1).
 func TestDeleteBranch(t *testing.T) {
 	head, other := strings.Repeat("a", 40), strings.Repeat("b", 40)
 	for name, tc := range map[string]struct {

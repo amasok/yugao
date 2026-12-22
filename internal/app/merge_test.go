@@ -177,7 +177,7 @@ func TestMergeScreenConditions(t *testing.T) {
 			f := mergeable(t)
 			f.hub.edit(1, tc.edit)
 			// The overview says the same before M reads GitHub again (openspec/changes/
-			// pr-followup design-respond.md 4.1).
+			// archive/2026-12-23-pr-followup design-respond.md 4.1).
 			f.syncPR(t)
 			st := f.mergeShown(t)
 			if tc.want != "" {

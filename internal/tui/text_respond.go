@@ -28,7 +28,7 @@ var (
 	tGhToSend        = i18n.New(" ✓送る", " ✓send")
 	tGhResolveToo    = i18n.New("解決も", "resolve too")
 	tGhFixes         = i18n.New("修正 %d", "fixes %d")
-	// The plan and the talk of a thread in the overview's list (openspec/changes/pr-followup
+	// The plan and the talk of a thread in the overview's list (openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 4.3).
 	tGhPlanAccepted  = i18n.New("✓ 対応案", "✓ plan")
 	tGhAgentWorking  = i18n.New("%s agent が対応中", "%s agent working")
@@ -66,7 +66,7 @@ var (
 	tGhUnverified    = i18n.New("   PR の結び付きが確かめられません。B で結び直してください", "   the pull request's link cannot be checked; link it again with B")
 	tGhSyncFail      = i18n.New("   取り込めませんでした: %s", "   could not pull in: %s")
 	tGhSyncFailLast  = i18n.New("   取り込めませんでした (前回 %s): %s", "   could not pull in (last %s): %s")
-	// What was sent and whether it can be merged (rounds.go, openspec/changes/pr-followup
+	// What was sent and whether it can be merged (rounds.go, openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 4・6 章).
 	tCIPassedN       = i18n.New(" %d", " %d")
 	tCIPassedToo     = i18n.New(" ・ 成功 %d", " · passed %d")
@@ -183,7 +183,7 @@ var (
 	tRespKeyWrite   = i18n.New("e 書く", "e write")
 	tRespKeyHand    = i18n.New("s 渡す", "s hand over")
 	tRespKeyToDiff  = i18n.New("enter 差分へ", "enter to the diff")
-	// The proposals (response_proposal.go, openspec/changes/pr-followup design-respond.md 3 章).
+	// The proposals (response_proposal.go, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章).
 	tRespSecPlan     = i18n.New("対応案 (GitHub には送りません)", "plan (not sent to GitHub)")
 	tRespReplyProp   = i18n.New("◆ 返信案 v%d", "◆ reply proposal v%d")
 	tRespChanged     = i18n.NewN("v%d から %d 行", "%[2]d line from v%[1]d", "%[2]d lines from v%[1]d")

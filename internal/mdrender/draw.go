@@ -296,7 +296,7 @@ func makeSafe(doc ast.Node, src []byte) []byte {
 }
 
 // colorDiffs colors the lines added and removed in the ```diff blocks of doc
-// (openspec/changes/pr-followup design-respond.md 3.3), with the colors of glamour's own diff
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.3), with the colors of glamour's own diff
 // style: code is not colored otherwise (fixStyle), as chroma would work on every block. Only
 // sequences made here are put in: src has been through termsafe. It returns ext, the source
 // makeSafe returned, with the colored lines after it.

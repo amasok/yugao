@@ -304,7 +304,7 @@ func discardRevokes(o outbox.Op) []string {
 }
 
 // cleanupPayload is the merge of approval (its rows as the store has them) with the cleanup
-// that may be done after it (#258, openspec/changes/pr-followup design-merge.md 3.1): every
+// that may be done after it (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.1): every
 // row signed by the host, the merge the one the fingerprint is of, and the cleanup not
 // revoked (the approval was not thrown away). That the merge was made is the caller's to
 // check: the store's word that it is done is not enough.

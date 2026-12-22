@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
 )
 
-// The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 3 章)
+// The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3 章)
 // through the real git, the store, the registration and the fake GitHub.
 
 // treeFixture is a mergeable change whose branch is open in a worktree of its own, in the

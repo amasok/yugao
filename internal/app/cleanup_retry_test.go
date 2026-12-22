@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// X on the dashboard (#258, openspec/changes/pr-followup design-merge.md 5.3): what a
+// X on the dashboard (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5.3): what a
 // cleanup left is tried again on the user's word, with every check made again.
 
 // keptDirty is a merge whose worktree had work in it: @f's went, the rest stays.

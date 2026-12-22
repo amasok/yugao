@@ -36,7 +36,7 @@ type ThreadTalk struct {
 	// is about.
 	First *Message
 	// Requested: an open request (reply or fix, queued or taken) names the thread. Taken: an
-	// agent took one of them and has not ended it (openspec/changes/pr-followup
+	// agent took one of them and has not ended it (openspec/changes/archive/2026-12-23-pr-followup
 	// design-respond.md 3.6).
 	Requested, Taken bool
 	// FixedAt is when the latest fix commit was linked to the thread (zero: none).
@@ -182,7 +182,7 @@ func later(a, b time.Time) time.Time {
 }
 
 // GHAskedAt is when the user last said something on GitHub thread th that no agent has
-// answered yet, else zero (openspec/changes/pr-followup design-respond.md 3.6): its state on
+// answered yet, else zero (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3.6): its state on
 // GitHub is told apart. Narrower than AgentStateOf's awaiting: accepting a proposal and a
 // request are no words, so that a reply accepted, which waits for the user to send it, does
 // not read as awaited. The agents' answers are their words, a proposal put or rewritten and a

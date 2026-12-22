@@ -13,7 +13,7 @@ import (
 )
 
 // What a cleanup left, on the dashboard and removed again by X (#258,
-// openspec/changes/pr-followup design-merge.md 5.3), through the real git and the store.
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5.3), through the real git and the store.
 
 // merged is the change's row as the dashboard reads it.
 func (f *treeFixture) merged(t *testing.T) *readmodel.MergedRow {

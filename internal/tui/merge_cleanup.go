@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// What is removed on this computer after a merge (#258, openspec/changes/pr-followup
+// What is removed on this computer after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3 章): the part of the screen to merge that chooses it, the run after
 // the merge (and again while something waits), and the TUI leaving a work tree that is to be
 // removed (3.8).

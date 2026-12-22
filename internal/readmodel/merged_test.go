@@ -9,7 +9,7 @@ import (
 )
 
 // A merged change is a row for a day after the open ones, and what its cleanup left is one
-// more row, the last, for as long as it is there (#258, openspec/changes/pr-followup
+// more row, the last, for as long as it is there (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 5 章).
 func TestDashRowsMerged(t *testing.T) {
 	t.Parallel()

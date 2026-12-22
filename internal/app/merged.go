@@ -7,7 +7,7 @@ import (
 )
 
 // mergedPR is how the pull request of one's own change c was merged and its cleanup went
-// (get_review's merge, #258, openspec/changes/pr-followup design-merge.md 6 章), nil while
+// (get_review's merge, #258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 6 章), nil while
 // the copy snap is not of a merged one. It is of the store's word only, and says neither a
 // path nor a branch.
 func mergedPR(tx ReadTx, c review.Change, snap review.PRSnapshot) (*readmodel.MergedPR, error) {

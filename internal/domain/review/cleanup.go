@@ -5,7 +5,7 @@ import (
 	"time"
 )
 
-// The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 2・3・7
+// The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2・3・7
 // 章): what the user chose to remove once the pull request is merged. What is removed is
 // read from the signed payload of the merge's approval only (outbox.MergeCleanup); a row
 // here says how each step went, never what it is on (no path is kept in the store).

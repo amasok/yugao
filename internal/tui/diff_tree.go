@@ -450,7 +450,7 @@ func (m *Model) treeRows(w, room int, titled bool) []string {
 		rows = append(rows, treeRow{text: spread(name, m.fileMarks(f), w), file: i})
 	}
 	// The change's other files, which the range does not have, after them (openspec/changes/
-	// pr-followup design-respond.md 7 章): to read, not to open.
+	// archive/2026-12-23-pr-followup design-respond.md 7 章): to read, not to open.
 	if same := m.unchangedSinceSent(); len(same) > 0 {
 		for _, s := range wrap(tTreeUnchanged.In(m.lang), " ", w) {
 			rows = append(rows, treeRow{text: s, file: -1})

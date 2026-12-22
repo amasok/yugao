@@ -812,7 +812,7 @@ INSERT INTO sqlite_sequence (name, seq) SELECT 'events_v3', seq FROM sqlite_sequ
 WHERE name = 'events' AND NOT EXISTS (SELECT 1 FROM sqlite_sequence WHERE name = 'events_v3');
 DROP TABLE events;
 ALTER TABLE events_v3 RENAME TO events;`,
-	// 29: the cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 7
+	// 29: the cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 7
 	// 章). outbox is made again as in 13, every row and column copied (revoke_settled of 25
 	// and its index too; no table refers to it), only its CHECK changed: an approval to merge
 	// may have delete_branch. events is made again as in 28, with merged. merge_cleanups is

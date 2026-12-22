@@ -12,7 +12,7 @@ import (
 )
 
 // GitHub's branch and the base's fast-forward after a merge (#258, openspec/changes/
-// pr-followup design-merge.md 3.6・4 章).
+// archive/2026-12-23-pr-followup design-merge.md 3.6・4 章).
 
 var cleanCommit = strings.Repeat("d", 40) // the merge's
 

@@ -16,7 +16,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The cleanup after a merge (#258, openspec/changes/pr-followup design-merge.md 3 章): what
+// The cleanup after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3 章): what
 // may remove and what keeps, on the real store and a fake git that says what was removed.
 // What git itself looks at is gitrepo's tests; wire runs the whole on real repositories.
 

@@ -136,7 +136,7 @@ func NewMergeApproval(a MergeApproval) ([]Op, error) {
 }
 
 // DeleteBranchDigest is the fingerprint of the deletion of GitHub's branch after merge p
-// (openspec/changes/pr-followup design-merge.md 4.1): the branch, the head merged, and the
+// (openspec/changes/archive/2026-12-23-pr-followup design-merge.md 4.1): the branch, the head merged, and the
 // pull request and base they are of.
 func DeleteBranchDigest(p MergePayload, viewerID string) string {
 	b, err := json.Marshal([]any{"delete_branch", strings.ToLower(p.Owner), strings.ToLower(p.Name), p.Number, p.PRNodeID,

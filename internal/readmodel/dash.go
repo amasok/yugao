@@ -54,7 +54,7 @@ const (
 	// and x.
 	DashGroupItem DashKind = "group_item"
 	// DashLeft is what the cleanup after a merge left (Merged; #258, openspec/changes/
-	// pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
+	// archive/2026-12-23-pr-followup design-merge.md 5.3), section 2: one row a change, after the others.
 	DashLeft DashKind = "left"
 )
 

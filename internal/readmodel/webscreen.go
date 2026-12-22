@@ -37,7 +37,7 @@ type WebChoices struct {
 	Draft     *bool               `json:"draft,omitempty"`      // publish_pr
 	Task      *bool               `json:"task,omitempty"`       // publish_pr, nil without a link
 	// Cleanup is what is cleaned up after the merge (merge_pr; #258,
-	// openspec/changes/pr-followup design-merge.md 2 章), in the screen's order, and
+	// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2 章), in the screen's order, and
 	// CleanupUnread why it was not read (nothing is removed then).
 	Cleanup       []WebChoiceCleanup `json:"cleanup,omitempty"`
 	CleanupUnread termsafe.Text      `json:"cleanup_unread,omitempty"`

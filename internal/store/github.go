@@ -119,7 +119,7 @@ const snapshotCols = `change_id, number, node_id, state, is_draft, head_oid, bas
   title, body, body_cut, text_read`
 
 // checksCol is the JSON of the column checks: the checks' summary, and who resolved each
-// thread (openspec/changes/pr-followup design-respond.md 4.3), which is only of the last
+// thread (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4.3), which is only of the last
 // reading as the checks are and so is kept with them, without a column of its own.
 type checksCol struct {
 	review.Checks

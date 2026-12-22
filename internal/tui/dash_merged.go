@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The dashboard after a merge (#258, openspec/changes/pr-followup design-merge.md 5 章):
+// The dashboard after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5 章):
 // the merge just made with its cleanup's progress on top of 2 自分の PR (mergeCard), the
 // changes merged in the last day in grey, and what a cleanup left (DashLeft), which X tries
 // to remove again.

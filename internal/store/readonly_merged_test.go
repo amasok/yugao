@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
-// The dashboard's merged changes (#258, openspec/changes/pr-followup design-merge.md 5 章).
+// The dashboard's merged changes (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5 章).
 
 const cleanupRow = `INSERT INTO merge_cleanups (change_id, approval_id, step, state, reason, updated_at) VALUES `
 

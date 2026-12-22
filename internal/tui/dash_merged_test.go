@@ -15,7 +15,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The dashboard after a merge (#258, openspec/changes/pr-followup design-merge.md 5 章).
+// The dashboard after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5 章).
 
 const mergedID = "chg_merged00000000000000001"
 

@@ -18,7 +18,7 @@ import (
 )
 
 // The TUI leaves a work tree that a merge's cleanup removes (#258, openspec/changes/
-// pr-followup design-merge.md 3.8): the view ends (tui.ErrMove), the repository is opened
+// archive/2026-12-23-pr-followup design-merge.md 3.8): the view ends (tui.ErrMove), the repository is opened
 // again in its main work tree (a bare one's dashboard), the process works there from then
 // on, and the view opens again and goes on with the cleanup.
 

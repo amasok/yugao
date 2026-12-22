@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// Deleting a merged pull request's head branch (#258, openspec/changes/pr-followup
+// Deleting a merged pull request's head branch (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 4 章): the read of all that may keep it, in one query, and the deletion,
 // which GitHub makes only while the branch is at the commit given (updateRefs' beforeOid).
 // Only internal/ghsync calls DeleteBranch (archtest).

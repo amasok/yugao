@@ -8,7 +8,7 @@ import (
 )
 
 // How the steps of a cleanup after a merge went (merge_cleanups, migration 29, #258,
-// openspec/changes/pr-followup design-merge.md 3.7・7 章). Anyone who can write the .git
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.7・7 章). Anyone who can write the .git
 // directory can write the table: a row says neither what to remove nor that it may be (the
 // signed payload of the merge's approval does), and one that does not read as a step is
 // left out.

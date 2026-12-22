@@ -17,7 +17,7 @@ import (
 )
 
 // Removing the worktree and the branch of a merged change (#258,
-// openspec/changes/pr-followup design-merge.md 3.2・3.4). An agent may have written
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 3.2・3.4). An agent may have written
 // anything in the repository and the worktree, and there may be work of the user's in it,
 // so anything not certain keeps it:
 //

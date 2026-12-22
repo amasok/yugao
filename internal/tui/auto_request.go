@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// What yugao asks the watching agents by itself (#257, openspec/changes/pr-followup
+// What yugao asks the watching agents by itself (#257, openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 2.5): the dashboard's mark of a pull request watched, its preview's words
 // of the agent and of the setting, and the writer of such a request.
 

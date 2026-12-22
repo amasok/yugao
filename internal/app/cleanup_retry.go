@@ -13,7 +13,7 @@ import (
 )
 
 // The user's own word to try again what a cleanup left (X on the dashboard, #258,
-// openspec/changes/pr-followup design-merge.md 5.3). It widens nothing but the time: what is
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5.3). It widens nothing but the time: what is
 // removed is still what the merge's approval signed and named, with everything of 3.2 to
 // 3.5 looked at again, and a worktree with work in it stays.
 

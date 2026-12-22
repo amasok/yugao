@@ -8,7 +8,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// What a cleanup after a merge did, in words (#258, openspec/changes/pr-followup
+// What a cleanup after a merge did, in words (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 5.2): the TUI's status line and the result on the page of yugao web.
 
 var (

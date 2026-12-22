@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// The user's setting [agent] auto_request (#257, openspec/changes/pr-followup
+// The user's setting [agent] auto_request (#257, openspec/changes/archive/2026-12-23-pr-followup
 // design-respond.md 2 章), read from config.toml at every sync and status, not when the
 // process started: a running TUI or MCP server follows the file, and none goes on asking
 // after the user turned it off. Settings that cannot be read ask nothing.

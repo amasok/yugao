@@ -427,7 +427,7 @@ type CleanupPlans interface {
 }
 
 // WithCleanup has the browser's screen to merge offer the cleanup c plans (#258,
-// openspec/changes/pr-followup design-merge.md 2 章). The TUI asks for it itself.
+// openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2 章). The TUI asks for it itself.
 func (p *Publish) WithCleanup(c CleanupPlans) *Publish {
 	p.tidy = c
 	return p

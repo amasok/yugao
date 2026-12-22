@@ -19,7 +19,7 @@ import (
 const maxPackedRefs = 8 << 20
 
 // mergedRows are the merged changes ms of the repository whose git folder is common, for the
-// dashboard (#258, openspec/changes/pr-followup design-merge.md 5.3): with which of what
+// dashboard (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5.3): with which of what
 // their cleanups left is there no more, by looking at the names only (no git, nothing
 // written). The names are the store's, not verified: they decide only whether a row is
 // shown, and are not shown themselves.

@@ -10,7 +10,7 @@ import (
 )
 
 // CleanupPlan is the part of the screen to merge that says what is cleaned up afterwards
-// (#258, openspec/changes/pr-followup design-merge.md 2 章): the TUI's and the page's of
+// (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 2 章): the TUI's and the page's of
 // yugao web, never in JSON for others (it has local paths).
 type CleanupPlan struct {
 	// Items are in the order the screen shows them (design-merge.md 2 章); the approval's

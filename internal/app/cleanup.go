@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cleanup on this computer after a merge (#258, openspec/changes/pr-followup
+// The cleanup on this computer after a merge (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3 章). It removes a user's worktree and branch, so whatever is not
 // certain stays:
 //

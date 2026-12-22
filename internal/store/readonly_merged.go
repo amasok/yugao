@@ -19,7 +19,7 @@ const leftMerged = `(EXISTS (SELECT 1 FROM merge_cleanups m WHERE m.change_id = 
   OR EXISTS (SELECT 1 FROM outbox o WHERE o.change_id = c.id AND o.kind = 'delete_branch' AND o.state IN ('failed','held')))`
 
 // crossMerged reads one's own changes closed with their pull request merged, for the
-// dashboard (#258, openspec/changes/pr-followup design-merge.md 5 章): the newest, then the
+// dashboard (#258, openspec/changes/archive/2026-12-23-pr-followup design-merge.md 5 章): the newest, then the
 // older ones whose cleanup left something.
 func crossMerged(ctx context.Context, tx *sql.Tx) ([]review.CrossMerged, error) {
 	const from = `FROM changes c JOIN pr_snapshots s ON s.change_id = c.id WHERE c.role = 'mine' AND c.state = 'closed' AND s.state = 'MERGED'`

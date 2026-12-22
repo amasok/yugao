@@ -11,7 +11,7 @@ import (
 )
 
 // [agent] auto_request is off by default, "reply" turns it on, and any other value is
-// refused (#257, openspec/changes/pr-followup design-respond.md 2.1).
+// refused (#257, openspec/changes/archive/2026-12-23-pr-followup design-respond.md 2.1).
 func TestAutoRequestValues(t *testing.T) {
 	if settings.Default().Agent.AutoRequestMode() != settings.AutoRequestOff {
 		t.Error("on by default")

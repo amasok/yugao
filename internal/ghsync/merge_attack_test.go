@@ -11,7 +11,7 @@ import (
 )
 
 // Attacks on the deletion of GitHub's branch after a merge (#258, openspec/changes/
-// pr-followup design-merge.md 4 章).
+// archive/2026-12-23-pr-followup design-merge.md 4 章).
 
 // A read that fails, or does not say what keeps the branch, sends no deletion.
 func TestDeleteBranchOnBadReads(t *testing.T) {

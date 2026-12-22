@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The cleanup after a merge on the screens (#258, openspec/changes/pr-followup
+// The cleanup after a merge on the screens (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3.8).
 
 // cleanPlan is a plan with a worktree and its branch, both to go, and no @f.

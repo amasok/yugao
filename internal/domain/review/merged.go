@@ -2,7 +2,7 @@ package review
 
 import "time"
 
-// One's own changes merged, as the dashboard shows them (#258, openspec/changes/pr-followup
+// One's own changes merged, as the dashboard shows them (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 5 章).
 
 const (

@@ -18,7 +18,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The response screen's proposals (openspec/changes/pr-followup design-respond.md 3 章, 8 章).
+// The response screen's proposals (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 3 章, 8 章).
 
 const respPropID = "th_prop"
 

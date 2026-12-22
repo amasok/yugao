@@ -95,7 +95,7 @@ type CrossRepo struct {
 	// design-ui.md 1.1).
 	Groups []ListedGroup `json:"-"`
 	// Merged are one's own changes merged, the newest first (review.CrossMerged): the
-	// dashboard's rows of a day and of what a cleanup left (#258, openspec/changes/pr-followup
+	// dashboard's rows of a day and of what a cleanup left (#258, openspec/changes/archive/2026-12-23-pr-followup
 	// design-merge.md 5 章).
 	Merged []MergedRow `json:"-"`
 }

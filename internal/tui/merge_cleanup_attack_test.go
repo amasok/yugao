@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// Attacks on the cleanup after a merge on the screens (#258, openspec/changes/pr-followup
+// Attacks on the cleanup after a merge on the screens (#258, openspec/changes/archive/2026-12-23-pr-followup
 // design-merge.md 2・3.8).
 
 // A merge sent while a run of the cleanup is under way (the one on opening, or an earlier

@@ -11,7 +11,7 @@ import (
 )
 
 // What the overview of one's own pull request says of the answers sent and of merging it
-// (openspec/changes/pr-followup design-respond.md 4・6 章).
+// (openspec/changes/archive/2026-12-23-pr-followup design-respond.md 4・6 章).
 
 // roundsShown is how many rounds the overview lists: the older ones are counted.
 const roundsShown = 8
