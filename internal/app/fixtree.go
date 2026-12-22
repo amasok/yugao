@@ -184,7 +184,8 @@ func (r *Review) makeFixWorktree(ctx context.Context, by actor.Actor, id review.
 	for _, q := range have {
 		if q.Kind == review.RequestFix && q.Worktree != "" {
 			// (One with no worktree, asked before the pull request, made no branch: a branch of
-			// the fix's name at another commit is then not yugao's to use.)
+			// the fix's name at another commit is then not yugao's to use. Nor does one whose worktree was
+			// thrown away, its branch with it.)
 			again = true
 			known = known || q.Worktree == path
 		}

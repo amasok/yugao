@@ -62,6 +62,7 @@ var (
 	tAskLocalFixNote    = i18n.NewN("未解決のスレッドを直してコミット (%d 件)", "fixes the unresolved threads and commits (%d thread)", "fixes the unresolved threads and commits (%d threads)")
 	tAskLocalThreads    = i18n.New("対象のスレッド", "the threads")
 	tAskNoneOpen        = i18n.New("未解決のスレッドがありません", "there are no unresolved threads")
+	tAskPRMade          = i18n.New("PR が結び付きました。何を頼むかを選び直してください", "the change has its pull request now: pick again what to ask")
 	tAskGiveDrafts      = i18n.NewN("下書き %d 件も agent に見せて頼みますか (y/N)", "show %d draft to the agent too and ask? (y/N)", "show %d drafts to the agent too and ask? (y/N)")
 	tAskBoxLocalReview  = i18n.New("@r レビュー", "@r review")
 	tAskBoxLocalFix     = i18n.New("@f 直す", "@f fix")
@@ -186,6 +187,7 @@ type askView struct {
 	ta     textarea.Model
 	busy   bool // the request is on its way
 	cut    int  // the threads left out past review.MaxRequestThreads
+	noPR   bool // filled before the pull request
 	// notIgnored: .worktrees/ is not ignored by the repository (read once a fix is picked,
 	// ignoreRead then).
 	notIgnored, ignoreRead, ignoreAsked bool
@@ -267,7 +269,7 @@ func (v *askView) fill(m *Model) {
 	if v.kind != "" || m.ov == nil || m.ov.ID != v.change {
 		return
 	}
-	v.kind = review.RequestReply
+	v.kind, v.noPR = review.RequestReply, askNoPR(m.ov)
 	switch {
 	case askNoPR(m.ov):
 		v.kind = review.RequestAsk
@@ -644,6 +646,15 @@ func (v *askView) submit(m *Model) tea.Cmd {
 
 // send queues request in as the user's.
 func (v *askView) send(m *Model, in app.RequestInput) tea.Cmd {
+	if m.ov != nil && v.noPR != askNoPR(m.ov) {
+		// The pull request was made while the screen was open: the kinds and the threads
+		// are others now. They are put in anew, the note kept, and nothing is asked.
+		v.kind, v.ths, v.cut, v.cur, v.field = "", nil, 0, 0, askKinds
+		v.ta.Blur()
+		v.fill(m)
+		m.setStatus(tAskPRMade.In(m.lang))
+		return nil
+	}
 	v.busy = true
 	m.setStatus(tAskSending.In(m.lang))
 	rv, ctx := m.opt.Review, m.ctx
@@ -684,7 +695,7 @@ func (m *Model) askBox(w int, now time.Time) []string {
 				n++
 			}
 		}
-		if n > 0 {
+		if n = min(n, review.MaxRequestThreads); n > 0 { // (as many as the screen lists)
 			fix = tAskBoxLocalFixN.N(l, n, n)
 		}
 		out = append(out, askBoxLocal(l, fix, w)...)

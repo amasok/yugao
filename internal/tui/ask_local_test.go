@@ -173,6 +173,9 @@ func TestAskLocalFixMany(t *testing.T) {
 		ths = append(ths, askTalkThread(fmt.Sprintf("th_%02d", i), 3, review.TalkOpen))
 	}
 	m, w := localAskModel(t, ths...)
+	if s := screenOf(m); !strings.Contains(s, "@f 直す (50 件)") {
+		t.Errorf("the overview's count:\n%s", s)
+	}
 	keyCmd(m, "@")
 	keyCmd(m, "f")
 	if v := askTop(t, m); len(v.ths) != review.MaxRequestThreads || v.cut != 1 {
@@ -181,6 +184,35 @@ func TestAskLocalFixMany(t *testing.T) {
 	askRun(m, keyCmd(m, "ctrl+s"))
 	if len(w.asked) != 1 || len(w.asked[0].Threads) != review.MaxRequestThreads || w.asked[0].Threads[0] != "th_00" {
 		t.Errorf("asked %+v", w.asked)
+	}
+}
+
+// The pull request made while the screen, or its y/N, is open: nothing is asked and the
+// kinds are the pull request's.
+func TestAskLocalPRMadeMeanwhile(t *testing.T) {
+	t.Parallel()
+	mixed := askTalkThread("th_mixed", 3, review.TalkOpen)
+	mixed.Comments = []readmodel.Comment{fakeComment("cm_1", me, "a")}
+	for _, th := range []readmodel.Thread{askTalkThread("th_open", 3, review.TalkOpen), mixed} {
+		m, w := localAskModel(t, th)
+		keyCmd(m, "@")
+		keyCmd(m, "f")
+		if th.ID == "th_mixed" {
+			keyCmd(m, "ctrl+s")
+			if m.confirm == nil {
+				t.Fatal("no confirmation")
+			}
+		}
+		m.ov.PRNumber, m.ov.State = 7, string(review.StatePublished)
+		if m.confirm != nil {
+			askRun(m, keyCmd(m, "y"))
+		} else {
+			askRun(m, keyCmd(m, "ctrl+s"))
+		}
+		v := askTop(t, m)
+		if len(w.asked) != 0 || v.busy || v.kind != review.RequestReply || len(v.ths) != 0 || !strings.Contains(m.status, "PR が結び付きました") {
+			t.Errorf("%s: asked %+v, kind %q, status %q", th.ID, w.asked, v.kind, m.status)
+		}
 	}
 }
 

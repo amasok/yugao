@@ -79,7 +79,11 @@ func RequestOf(r review.Request, pr int, branch string, refs review.Refs, now ti
 	case pr <= 0 || r.State.Open():
 		// Asked before the pull request, which may be out since. (An ended one of a pull
 		// request with none had its worktree thrown away.)
-		out.Branch = termsafe.Visible(branch)
+		// Only of a branch's form: the row may be written past yugao, and the agent is told
+		// to commit there.
+		if review.ValidRef(branch) {
+			out.Branch = termsafe.Visible(branch)
+		}
 	}
 	if review.ValidOID(r.ResultOID) {
 		out.ResultOID = r.ResultOID
