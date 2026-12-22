@@ -1110,6 +1110,20 @@ func (d *diffState) moveTo(step int) int {
 	return best
 }
 
+// shownRows is how many of the diff's rows show on the screen, as they are drawn: in the
+// review screen, under the tabs' heading and with the conversation's pane when it is open
+// (tabsView.lines), or on its own (#270).
+func (d *diffView) shownRows(m *Model) int {
+	w, room := max(m.width, 20), m.frameRoom(d.keys(m))
+	if _, ok := m.top().(*tabsView); ok {
+		room = tabRoom(room)
+		if m.convPane {
+			w, room = besideConvPane(w, room)
+		}
+	}
+	return m.diffRoom(w, room)
+}
+
 func (d *diffView) key(m *Model, s string) tea.Cmd {
 	sd := m.shown()
 	switch s { // vim's moves between windows (#205), given by Model.motion
@@ -1169,7 +1183,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 			return nil
 		}
 	}
-	room := m.diffRoom(max(m.width, 20), m.frameRoom(d.keys(m)))
+	room := d.shownRows(m)
 	switch s {
 	case "q":
 		m.pop()
@@ -1196,13 +1210,11 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	case "k", "up":
 		d.cursor = d.moveTo(-1)
 	case "ctrl+d", "pgdown":
-		d.cursor = d.moveTo(room / 2)
+		d.cursor = d.moveTo(pageStep(room, "ctrl+d"))
 	case "ctrl+u", "pgup":
-		d.cursor = d.moveTo(-room / 2)
-	case "ctrl+f":
-		d.cursor = d.moveTo(room)
-	case "ctrl+b":
-		d.cursor = d.moveTo(-room)
+		d.cursor = d.moveTo(pageStep(room, "ctrl+u"))
+	case "ctrl+f", "ctrl+b":
+		d.cursor = d.moveTo(pageStep(room, s))
 	case "home":
 		d.cursor = d.moveTo(-len(d.rows))
 	case "G", "end":

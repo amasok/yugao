@@ -100,7 +100,7 @@ Run `yugao` in a folder outside a repository, and the changes of all repositorie
 ```
 
 - **The dashboard** (the first screen; the design is `openspec/changes/archive/2026-12-17-tui-redesign/design-dashboard.md`): every registered repository's pull requests and changes in one table, in sections `1 to review` (other people's PRs asked of you or your team, and those under review), `2 my PRs` (published changes, and your PRs yugao has no change of yet) `3 local changes` (local changes before a PR, and planned branches) and `4 approvals` ( what the agents were asked, and the approvals waiting as in `approval list`; "Asking the agent" below). In 1, 2 and 4 a row takes 2 lines: the number, the title and the marks of threads and local, then dim, the repository, the author, updated, CI and the branch. The row under the cursor has a bar `▌` on the left and a grey ground on both lines. On a terminal too low (not room for 4 rows of 2 lines) the table takes 1 line a row, in these columns. The columns are the repository, number, title, author (left out when too narrow), updated, CI (`✓`, `✗`, `○`), threads (`●n` new reply, `!n` awaiting your reply, `…n` awaiting theirs, `+` fixed, `✓n` resolved, `others n` others' only; `-` for a PR not imported yet, `many` for a repository with more than 5,000 threads) and local (`✎n` drafts, `◆n` the agent's proposals; local memos are not counted). The counts come from the stores only: neither git nor GitHub is run. Section 1 is sorted by the newest update, 2 by the most threads awaiting your reply, 3 by the newest update; `s` switches (3: your turn first). Rows are sorted only on opening, on changing the section, on `s` and on `ctrl+r`: the readings every 2 seconds do not move them (new rows go at the bottom). At 100 columns or more a preview is on the right; `p` shows or hides it. The preview has the review screen's tabs (overview, comments, diff, openspec, agent): `gt`/`gT` switch them, and `enter` opens the review screen on the tab shown. The overview is made of the stores' counts only (for a row of section 3, the change under the resting cursor is read from git too, for its lines, commits and files changed). The tabs other than the overview show the change of the row the cursor rests on, read only from its repository's store and git (the store is neither made nor migrated; a store of another version is not opened, and the counts are shown). The diff shows the file list and the first hunk only. The agent tab shows the waiting proposals and the end of the conversation: `a` accept, `e` edit and accept, `x` throw away, `]p`/`[p` pick a proposal (accepting without leaving the table). A PR not imported yet shows its summary only. Keys: `1`-`4` and `h`/`l` sections, `j`/`k`, `@` open the screen of asking the agent about the row's PR, `]u`/`[u` next/previous PR with a new reply (in section 3, the rows with `●`), `]r`/`[r` next/previous PR awaiting your reply, `enter` open (as the rows of the screen of pull requests and changes; `esc` on the overview opened comes back to the dashboard), `g` read GitHub again, `R` the repositories. The lo column also marks the state of the line's repository, `?` (no data), `↓` (not here) and `!v` (another version), and `enter` on that line asks as the state line below does (a store of an older yugao is offered to be migrated; another person's pull request with no data or not here asks to make the data or fetch it, then starts). With nothing registered yet it says to press a on R, the repositories.
-- **The dashboard's `3 local changes`** (the design is `openspec/changes/local-canvas/design-dash.md`): the changes before their pull request, one line each whatever the height, in the columns `repo`, `branch`, `title` and `agent`. When the title would be narrower than 16 columns, the repository is left out, then the branch. The `agent` column says what is going on with the agent on the change.
+- **The dashboard's `3 local changes`** (the design is `openspec/changes/archive/2026-12-22-local-canvas/design-dash.md`): the changes before their pull request, one line each whatever the height, in the columns `repo`, `branch`, `title` and `agent`. When the title would be narrower than 16 columns, the repository is left out, then the branch. The `agent` column says what is going on with the agent on the change.
   - `◉` an agent watches the change. `◆n` proposals to accept. `●n` what an agent wrote and you have not seen (its words not read, and the unresolved threads it started that you have not opened; over 99 shows `99+`). `…3m` how long you have waited for the agent. When there is no room, `◉` goes first, then the time.
   - With none of `◆`, `●` and `…`: `open n` (threads not resolved), `✓ done` (every thread resolved) or `─` (no thread). A planned branch says `planned`, a repository with too many threads `many`, one whose store cannot be read `?`, `↓` or `!v`.
   - `…` is there only while a thread you moved last, an open request or the talk of the whole change awaits the agent. It goes when the agent answers, finishes the request or links a fix commit, or when the thread is resolved.
@@ -530,8 +530,9 @@ Pressing `P` on the overview asks GitHub, then shows everything that approval wi
   [✓] octo/core              ◆ agent's        team
   [ ] hubot                  settings
       ghost                  ◆ agent's               not on GitHub
-── commits to push (2) ────────────
+── commits to push (3) ────────────
    5d6e7f8  three and four
+   0c1d2e3  handle the empty title  ◆ after plan v1 (th_9F2A)
  ⚠ 9a8b7c6  after the request  ← after the last request (unreviewed)
 ── what runs on push (check before you approve) ──
    hook    .git/hooks/pre-push  (sha256:3f2a…, 412 バイト)
@@ -542,12 +543,17 @@ Pressing `P` on the overview asks GitHub, then shows everything that approval wi
    setting remote.origin.url = https://github.com/octo/hello.git  (local .git/config)
    setting remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
    setting includeif.gitdir:~/work/.path = ~/.gitconfig-work  (global ~/.gitconfig)
-── body (whole) ───────────────────
-   …
 ── note ───────────────────────────
-   1 thread is unresolved (it stays local and is not put on the PR)
+   3 local threads (with their talks with the agent) are not put on the PR · 1 unresolved
    1 commit is not reviewed
+── body (whole) - drawn (m for the raw text) ──
+   …
+── what is sent ───────────────────
+   push 3 commits · a pull request · 2 review requests
 ```
+
+- `◆ after plan v1 (th_9F2A)` on a commit marks a fix commit linked after an accepted plan (its version and thread). After two or more plans it counts them (`and 1 more`), and without the room the thread's id is left out. It is only shown: it is not part of the approval's fingerprint.
+- "what is sent" is the operations this approval sends. It follows the choices of `D` and `r`, and says `no push` when GitHub already has the same head. When the whole does not fit on the screen, it is kept at the foot as `sends: …`, so that it stays in sight while you scroll (on a terminal under 12 lines high it is only the last section).
 
 In the request for reviews, `◆ agent's` is proposed by the agent, `team` a team, `settings` from the settings, and `not on GitHub` a name GitHub does not know. In the commits, ⚠ marks a commit after the last request, not reviewed. The size of a hook (`412 バイト`) is written the same in both languages, as it is part of the approval's fingerprint.
 
@@ -607,7 +613,10 @@ After approval, the overview shows the sending progress.
 ```
 ── open a pull request ────────────
  push ✓ → create the pull request ✓ #13 https://github.com/octo/hello/pull/13 → review request (octocat, octo/core) ✓
+   what you approved and GitHub's answers are recorded · yugao approval show prints them
 ```
+
+Once every operation of the approval to open the PR is done, a line says how to read the record. The GitHub section has a `local` line (how many local threads, which are not on the PR, are unresolved and resolved). While there is no GitHub thread yet and nothing else was sent, "what happens next" is at the bottom of the overview (where the dashboard has it, where comments show once they come, how to send the replies).
 
 `⏸ held` (held; for example, the content changed after approval) and `✗ failed` (failed; GitHub refused, or it could not be sent in 5 tries) come with a reason. Approve the current content again with `P`, or discard it with `x`.
 
@@ -656,6 +665,7 @@ When an agent is given the number of your own PR opened outside yugao with `star
    state    open · changes requested (○ github:octocat)  · approved (○ github:hubot)
    CI       ✗ failed 2: test (ubuntu-latest) ✗, lint ✗
    head     GitHub 9f8e7d6 · here c4d5e6f (2 commits ahead, not pushed)
+   local    unresolved 1 (not on the pull request) · resolved 2
  ─ GitHub threads (open 1 / send 2 / addressed 1 / held 2 / resolved 4) ─────────
 ▌○ map.go:42       octocat  The end of the range is not…   ◆ reply draft ✓send · fixes 1   new
    ○ conversation  octocat  (changes requested) As a whole…  open                         new

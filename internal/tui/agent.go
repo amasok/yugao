@@ -611,14 +611,25 @@ const convPaneW = 120
 
 // withConvPane is the diff's lines with the conversation beside or below them.
 func (m *Model) withConvPane(d *diffView, w, room int) []string {
+	dw, dh := besideConvPane(w, room)
 	if w >= convPaneW {
 		rw := w / 3
-		lw := w - rw - 3
-		return sideBySide(d.lines(m, lw, room), m.paneLines(rw, room), lw, rw, room)
+		return sideBySide(d.lines(m, dw, dh), m.paneLines(rw, room), dw, rw, room)
 	}
-	ph := max(room/3, 4)
-	top := d.lines(m, w, max(room-ph-1, 3))
-	return append(append(top, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), m.paneLines(w-1, ph)...)
+	top := d.lines(m, dw, dh)
+	return append(append(top, stDim.Render(strings.Repeat(gl().Rule, max(w-1, 1)))), m.paneLines(w-1, convPaneH(room))...)
+}
+
+// convPaneH is how many lines the pane under the diff takes of room.
+func convPaneH(room int) int { return max(room/3, 4) }
+
+// besideConvPane is the width and the lines the pane leaves the diff of w cells and room
+// lines: no more than room, or the cursor's row could be drawn below the screen (#270).
+func besideConvPane(w, room int) (dw, dh int) {
+	if w >= convPaneW {
+		return w - w/3 - 3, room
+	}
+	return w, min(max(room-convPaneH(room)-1, 3), room)
 }
 
 // paneFile is the path of the diff's file on show ("" for none).

@@ -126,6 +126,13 @@ type WebPending struct {
 // none.
 func WebScreenOf(in ApprovalScreenIn, visible map[string]bool) WebScreen {
 	w := WebScreen{ApprovalScreen: screenOf(in, visible)}
+	if w.Push != nil {
+		// The page does not draw the plans, and an approval is bound to all the screen has: one
+		// changed must not drop it for what the user cannot see.
+		for i := range w.Push.Commits {
+			w.Push.Commits[i].Plans = nil
+		}
+	}
 	if !w.Opens {
 		return w
 	}

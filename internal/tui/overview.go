@@ -268,7 +268,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 	}
 	// The commits are as wide as the screen: a fix commit names its thread after it.
-	return append(body, m.commitLines(w, false)...)
+	return append(append(body, m.commitLines(w, false)...), m.nextLines(w)...)
 }
 
 // prDescription is the PR's title and description to show on the overview: the PR's as the
@@ -437,6 +437,10 @@ func (m *Model) overviewRight(w int) []string {
 		}
 		if l := m.editLine(w); l != "" {
 			body = append(body, l)
+		}
+		if m.publishSent() {
+			// What was just sent comes first (local-canvas design-publish.md 2 章).
+			return append(append(append(body, m.overviewSent(w)...), m.ghLines(w)...), m.filesAndThreads(w)...)
 		}
 		body = append(body, m.ghLines(w)...)
 	}
@@ -665,7 +669,7 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 		o.off = max(o.off-1, 0)
 		return nil
 	case "ctrl+d", "ctrl+u", "ctrl+f", "ctrl+b":
-		o.off = max(o.off+pageStep(m.room(o.keys(m)), s), 0)
+		o.off = max(o.off+pageStep(m.roomInTab(o.keys(m)), s), 0)
 		return nil
 	case "home":
 		o.off, o.selMoved = 0, false

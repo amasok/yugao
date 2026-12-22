@@ -28,6 +28,7 @@ func attackRange(t *testing.T, w, h int, mode string, l i18n.Lang) *Model {
 	if f.Commit != nil {
 		f.Commit.Subject = termsafe.TextOf("sort: 期限のないタスクを最後に並べる " + strings.Repeat("とても長い題", 20))
 	}
+	m.dview.built = "" // the whole change's rows were made of the file before (rangeModel)
 	return m
 }
 
@@ -81,8 +82,8 @@ func attackOneSize(t *testing.T, mode string, l i18n.Lang, w, h int) {
 	if n := len(strings.Split(strings.TrimSuffix(screenOf(whole), "\n"), "\n")); n != len(first) {
 		t.Errorf("%dx%d: %d lines, the whole change has %d\n%s", w, h, len(first), n, strings.Join(first, "\n"))
 	}
-	// Lower screens have no room for the cursor on any range, the whole change's too.
-	if m.diffFile() == nil || w < 40 || h < 17 {
+	// Lower screens have no room for a row of the diff under the tabs' heading.
+	if m.diffFile() == nil || w < 40 || h < 8 {
 		return
 	}
 	// The cursor's row shows after each way of moving.
@@ -100,11 +101,10 @@ func attackOneSize(t *testing.T, mode string, l i18n.Lang, w, h int) {
 		}
 	}
 	// The fix commits' diff has no threads among its rows: as many of its lines show as a
-	// page counts with, less the tabs' two (which the keys do not take off, on every range),
-	// so the note above it is counted.
+	// page counts with, so the note above it is counted.
 	if mode == app.RangeThread && w >= 80 {
 		press(m, "G")
-		want := m.diffRoom(w, m.frameRoom(m.dview.keys(m))-tabsHead)
+		want := m.dview.shownRows(m)
 		if got := len(attackRows(screenOf(m))); got != want {
 			t.Errorf("%v %dx%d: %d lines show, the room is %d\n%s", l, w, h, got, want, screenOf(m))
 		}
