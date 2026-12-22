@@ -37,7 +37,7 @@ func oidsOf(fcs []readmodel.FixCommit) string {
 }
 
 // Only the fixes linked after accepted_at are the plan's, by the trailer and by
-// mark_addressed, in every reading (get_thread, list_threads, list_drafts, the overview); the
+// mark_addressed, in every reading (thread show, list_threads, list_drafts, the overview); the
 // thread's fix_commits have them all. A plan waiting has none, and neither has one put after
 // the accepted one was thrown away.
 func TestPlanFixes(t *testing.T) {

@@ -93,7 +93,7 @@ type DraftItem struct {
 	Line    int           `json:"line,omitempty"`
 	Body    termsafe.Text `json:"body"`
 	// BodyOmitted: the body is left out to keep the answer small; the thread's reply_draft
-	// (get_thread, yugao thread show) has it.
+	// (list_threads, yugao thread show) has it.
 	BodyOmitted bool          `json:"body_omitted,omitempty"`
 	WrittenBy   termsafe.Text `json:"written_by"`
 	AuthorKind  string        `json:"author_kind"`
