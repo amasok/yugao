@@ -22,6 +22,8 @@ func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n4\n5\n")
 	r.Commit("base")
+	r.Git("remote", "add", "origin", e2eOrigin)
+	r.Git("update-ref", "refs/remotes/origin/main", r.OID("main"))
 	r.Feature("feat/x", "a.go", "1\n2\nthree\n4\n5\n")
 	t.Chdir(r.Dir)
 	var started struct{ Change struct{ ID string } }
@@ -33,7 +35,8 @@ func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer user.Close()
-	if _, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "読みました", Path: "a.go", Line: 3}); err != nil {
+	read, err := user.Review.AddComment(ctx, actor.UserTUI, app.CommentInput{Body: "読みました", Path: "a.go", Line: 3})
+	if err != nil {
 		t.Fatal(err)
 	}
 	if _, err := user.Review.HandOff(ctx, actor.UserTUI, ""); err != nil {
@@ -97,5 +100,41 @@ func TestApprovalShowAndGetApprovalAreTheSame(t *testing.T) {
 		if strings.Contains(text.String(), "まだ渡さない下書き") {
 			t.Errorf("%v shows the draft", tc.cliArgs)
 		}
+	}
+
+	// A commit linked after an accepted plan names it in both (openspec/changes/local-canvas
+	// design-publish.md 1.1), the one before it does not.
+	id := string(read.ID)
+	if _, err := agent.Review.DraftReplyFor(ctx, "agent:mcp:x", id, "", "三を直す", ""); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := user.Review.AcceptPlan(ctx, actor.UserTUI, "", id, 1); err != nil {
+		t.Fatal(err)
+	}
+	if err := user.Review.TakeBack(ctx, actor.UserTUI, ""); err != nil {
+		t.Fatal(err)
+	}
+	r.Write("a.go", "1\n2\nTHREE\n4\n5\n")
+	r.Commit("fix\n\nYugao-Thread: " + id)
+	type commits struct {
+		Screens []struct {
+			Push *struct{ Commits []map[string]any }
+		}
+	}
+	var fromCLI, fromMCP commits
+	cliJSON(t, "", &fromCLI, "approval", "show")
+	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "get_approval", Arguments: map[string]any{}})
+	if err != nil || res.IsError {
+		t.Fatalf("get_approval: %v %v", err, res)
+	}
+	if err := json.Unmarshal([]byte(res.Content[0].(*mcp.TextContent).Text), &fromMCP); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(fromCLI, fromMCP) || len(fromCLI.Screens) != 1 || fromCLI.Screens[0].Push == nil {
+		t.Fatalf("cli %+v\nmcp %+v", fromCLI, fromMCP)
+	}
+	cm := fromCLI.Screens[0].Push.Commits
+	if len(cm) != 2 || cm[0]["plans"] != nil || !reflect.DeepEqual(cm[1]["plans"], []any{map[string]any{"thread": id, "version": 1.0}}) {
+		t.Errorf("commits = %v", cm)
 	}
 }

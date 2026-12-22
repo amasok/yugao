@@ -528,8 +528,9 @@ input_preview = ["ctrl+o", "f2"]      # いくつでも (画面には効く 1 �
   [✓] octo/core              ◆ agent の案     チーム
   [ ] hubot                  設定
       ghost                  ◆ agent の案            GitHub にいません
-── push するコミット (2) ──────────
+── push するコミット (3) ──────────
    5d6e7f8  three と four
+   0c1d2e3  handle the empty title  ◆ 対応案 v1 のあと (th_9F2A)
  ⚠ 9a8b7c6  after the request  ← 最後に頼まれたあとのコミット (未レビュー)
 ── push のときに動くもの (承認の前に確かめてください) ──
    フック  .git/hooks/pre-push  (sha256:3f2a…, 412 バイト)
@@ -540,12 +541,17 @@ input_preview = ["ctrl+o", "f2"]      # いくつでも (画面には効く 1 �
    設定    remote.origin.url = https://github.com/octo/hello.git  (local .git/config)
    設定    remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
    設定    includeif.gitdir:~/work/.path = ~/.gitconfig-work  (global ~/.gitconfig)
-── 本文 (全文) ────────────────────
-   …
 ── 注意 ───────────────────────────
-   未解決のスレッドが 1 件あります (ローカルにだけ残り、PR には載りません)
+   ローカルのスレッド 3 件 (agent との会話を含む) は PR に載りません ・ 未解決 1
    レビューしていないコミットが 1 件あります
+── 本文 (全文) ・ 整えた表示 (m で原文) ──
+   …
+── 送るもの ───────────────────────
+   push 3 コミット ・ PR の作成 ・ レビューの依頼 2
 ```
+
+- コミットの `◆ 対応案 v1 のあと (th_9F2A)` は、受け入れた対応案のあとに結ばれた修正コミットです (版とスレッド)。2 つ以上の案のあとなら `ほか 1` のように数を出し、幅が足りなければスレッドの id を省きます。見せるだけのもので、承認の指紋には入りません。
+- 「送るもの」は、この承認で送る操作です。`D` と `r` の選びに合わせて変わり、もう同じ head が GitHub にあれば `push なし` になります。全体が画面に収まらないときは、スクロールしても見えるように画面の下に `送るもの: …` として固定します (端末の高さが 12 行未満なら固定せず、最後の段に出します)。
 
 | キー | すること |
 |---|---|
@@ -603,7 +609,10 @@ send = "pending"   # "submit" (既定、すぐ送る) か "pending" (GitHub の�
 ```
 ── PR を出す ──────────────────────
  push ✓ → PR の作成 ✓ #13 https://github.com/octo/hello/pull/13 → レビューの依頼 (octocat, octo/core) ✓
+   承認した内容と GitHub の答えは記録に残りました ・ yugao approval show で見られます
 ```
+
+PR を出す承認の操作がすべて済むと、記録の見方が 1 行出ます。GitHub の段には `ローカル` の行 (PR に載せていないローカルのスレッドの未解決と解決の数) が出ます。GitHub のスレッドがまだ 1 つも無く、ほかに何も送っていない間は、概要の一番下に「次に起きること」 (ダッシュボードのどこに出るか・コメントが届いたらどこに出るか・返事の送り方) を出します。
 
 `⏸ 保留` (承認したあとに内容が変わった、など) と `✗ 失敗` (GitHub が断った、5 回送れなかった) には、わけが添えられます。`P` で今の内容を承認し直すか、`x` で捨てます。
 
@@ -652,6 +661,7 @@ yugao の外 (ブラウザや `gh pr create`) で作った PR にも対応でき
    状態     開いている ・ 変更の依頼 (○ github:octocat)  ・ 承認 (○ github:hubot)
    CI       ✗ 失敗 2: test (ubuntu-latest) ✗、lint ✗
    head     GitHub 9f8e7d6 ・ 手元 c4d5e6f (2 コミット先、未 push)
+   ローカル 未解決 1 (PR には載せていません) ・ 解決 2
  ─ GitHub のスレッド (未対応 1 / 送る 2 / 対応済み 1 / 渡さない 2 / 解決 4) ─────────
 ▌○ map.go:42       octocat  範囲の端が含まれていない…   ◆ 返信の下書き ✓送る ・ 修正 1   新
    ○ 会話            octocat  (変更の依頼) 全体として…     未対応                          新

@@ -268,7 +268,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 	}
 	// The commits are as wide as the screen: a fix commit names its thread after it.
-	return append(body, m.commitLines(w, false)...)
+	return append(append(body, m.commitLines(w, false)...), m.nextLines(w)...)
 }
 
 // prDescription is the PR's title and description to show on the overview: the PR's as the
@@ -437,6 +437,10 @@ func (m *Model) overviewRight(w int) []string {
 		}
 		if l := m.editLine(w); l != "" {
 			body = append(body, l)
+		}
+		if m.publishSent() {
+			// What was just sent comes first (local-canvas design-publish.md 2 章).
+			return append(append(append(body, m.overviewSent(w)...), m.ghLines(w)...), m.filesAndThreads(w)...)
 		}
 		body = append(body, m.ghLines(w)...)
 	}

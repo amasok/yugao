@@ -16,6 +16,17 @@ type PublishCommit struct {
 	OID        string        `json:"oid"`
 	Subject    termsafe.Text `json:"subject"`
 	Unreviewed bool          `json:"unreviewed"`
+	// Plans are the accepted plans the commit was linked as a fix after (the screen to
+	// publish only). Only shown: they are in no approval's fingerprint.
+	Plans []CommitPlan `json:"plans,omitempty"`
+}
+
+// CommitPlan is an accepted plan a commit was linked as a fix after: its thread and its
+// version, which counts within the thread (openspec/changes/local-canvas design-publish.md
+// 1.1).
+type CommitPlan struct {
+	Thread  string `json:"thread"`
+	Version int    `json:"version"`
 }
 
 // PublishPreview is what the confirmation screen shows (design.md 3.7): the values the

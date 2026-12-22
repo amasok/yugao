@@ -200,6 +200,9 @@ type ApprovalCommit struct {
 	OID        string        `json:"oid"`
 	Subject    termsafe.Text `json:"subject"`
 	Unreviewed bool          `json:"unreviewed"`
+	// Plans are the accepted plans the commit was linked as a fix after (publish_pr only),
+	// those of the threads every agent may read.
+	Plans []CommitPlan `json:"plans,omitempty"`
 }
 
 // ApprovalPushRun is one thing that runs on push, without a setting's value nor its hash
@@ -545,7 +548,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		s.Repo = vis(pv.Repo)
 		s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: visURL(pv.PushURL.String()), Head: vis(pv.Head), HeadOID: code(pv.HeadOID),
 			Base: vis(pv.Base), BaseRef: vis(pv.BaseRef), BaseOID: code(pv.BaseOID), Unreviewed: max(pv.Unreviewed, 0)}
-		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
+		s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits, visible)
 		s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
 		s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
 		create := ApprovalSend{Op: string(outbox.KindCreatePR), Label: termsafe.TextOf("PR"), Draft: new(pv.Draft)}
@@ -572,7 +575,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		if pv.Push {
 			s.Push = &ApprovalPush{Remote: vis(pv.Remote), PushURL: visURL(string(pv.PushURL)), Head: vis(pv.Head),
 				HeadOID: code(pv.LocalOID), Estimated: true, Unreviewed: max(pv.Unreviewed, 0)}
-			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits)
+			s.Push.Commits, s.Push.MoreCommits = commitsOf(pv.Commits, visible)
 			s.Push.PushRuns, s.Push.MorePushRuns = pushRunsOf(pv.PushRuns, pv.MorePushRuns)
 			s.Sends = append(s.Sends, ApprovalSend{Op: string(outbox.KindPush), Label: vis(string(pv.Head) + " → " + string(pv.Remote))})
 		}
@@ -745,14 +748,21 @@ func RespondNotes(unreviewed int) []string {
 	return nil
 }
 
-// commitsOf are the commits, at most MaxApprovalCommits, and how many more.
-func commitsOf(cs []PublishCommit) ([]ApprovalCommit, int) {
+// commitsOf are the commits, at most MaxApprovalCommits, and how many more; of their plans,
+// those of a thread visible lists.
+func commitsOf(cs []PublishCommit, visible map[string]bool) ([]ApprovalCommit, int) {
 	out := []ApprovalCommit{}
 	for i, c := range cs {
 		if i == MaxApprovalCommits {
 			return out, len(cs) - i
 		}
-		out = append(out, ApprovalCommit{OID: code(c.OID), Subject: vis(c.Subject), Unreviewed: c.Unreviewed})
+		a := ApprovalCommit{OID: code(c.OID), Subject: vis(c.Subject), Unreviewed: c.Unreviewed}
+		for _, p := range c.Plans {
+			if visible[p.Thread] {
+				a.Plans = append(a.Plans, CommitPlan{Thread: code(p.Thread), Version: max(p.Version, 0)})
+			}
+		}
+		out = append(out, a)
 	}
 	return out, 0
 }
