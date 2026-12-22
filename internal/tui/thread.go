@@ -6,6 +6,7 @@ import (
 
 	tea "charm.land/bubbletea/v2"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -30,6 +31,37 @@ func (m *Model) openThread(id string) tea.Cmd {
 	}
 	m.pushView(&threadView{thread: id})
 	return tea.Batch(m.markSeen(id), m.loadVersions())
+}
+
+// seeCard marks seen the thread an agent started on one's own change (a local one) once the
+// cursor of the diff is on it open: its frames there have all of its words, so that it
+// was read (openspec/changes/local-canvas design-dash.md 2.1). A folded one is not. Update
+// runs it after every message; each thread is written once.
+func (m *Model) seeCard() tea.Cmd {
+	if m.opt.Seen == nil || m.ov == nil || m.input != nil || m.confirm != nil || m.help || !onTop[*diffView](m) {
+		return nil
+	}
+	d := m.dview
+	if d.treeFocus {
+		return nil
+	}
+	d.build(m) // (made only when what they show changed)
+	if d.cursor < 0 || d.cursor >= len(d.rows) || !d.rows[d.cursor].inThread() {
+		return nil
+	}
+	th := m.findThread(d.rows[d.cursor].thread)
+	if th == nil || !th.Unseen || th.Talk == nil || th.Role != string(review.RoleAgent) || !d.threadOpen(m, *th) {
+		return nil
+	}
+	k := m.changeID + "|" + th.ID
+	if m.seenCards[k] {
+		return nil
+	}
+	if m.seenCards == nil {
+		m.seenCards = map[string]bool{}
+	}
+	m.seenCards[k] = true
+	return m.markSeen(th.ID)
 }
 
 // versionsMsg is the versions kept of a thread's proposals as read.

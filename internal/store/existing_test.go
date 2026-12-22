@@ -23,7 +23,7 @@ var bg = context.Background()
 
 // gitDir is a stand-in for a plain clone's .git (common's checks), with a store of the
 // current version made by OpenInRepo when withStore.
-func gitDir(t *testing.T, withStore bool) string {
+func gitDir(t testing.TB, withStore bool) string {
 	t.Helper()
 	c := filepath.Join(common(t), ".git")
 	if err := os.Mkdir(c, 0o755); err != nil {
@@ -77,7 +77,7 @@ func itoa(n int) string {
 
 // rawExec runs stmts on the store at common through a plain connection (a sandbox's
 // writes).
-func rawExec(t *testing.T, c string, stmts ...string) {
+func rawExec(t testing.TB, c string, stmts ...string) {
 	t.Helper()
 	db, err := sql.Open("sqlite", "file:"+Path(c))
 	if err != nil {

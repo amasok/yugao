@@ -70,7 +70,31 @@ func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
 	if t.Requested {
 		return TalkAwaitingAgent
 	}
-	userAt, agentAt := t.UserAt, t.AgentAt
+	userAt, agentAt := talkMoves(th, comments, t)
+	if !userAt.IsZero() && !userAt.Before(agentAt) {
+		return TalkAwaitingAgent
+	}
+	if !t.PlanWaitingAt.IsZero() {
+		return TalkPlanWaiting
+	}
+	return TalkOpen
+}
+
+// TalkWaitingSince is the user's last move on local thread th when it awaits the agent
+// (TalkStateOf), else zero. It is zero too for one awaiting only a request that names it,
+// with no move of the user's.
+func TalkWaitingSince(th Thread, comments []Comment, t ThreadTalk) time.Time {
+	if TalkStateOf(th, comments, t) != TalkAwaitingAgent {
+		return time.Time{}
+	}
+	userAt, _ := talkMoves(th, comments, t)
+	return userAt
+}
+
+// talkMoves are the times of the user's and the agents' last moves on local thread th, as
+// TalkStateOf tells them (zero: none).
+func talkMoves(th Thread, comments []Comment, t ThreadTalk) (userAt, agentAt time.Time) {
+	userAt, agentAt = t.UserAt, t.AgentAt
 	for _, c := range comments {
 		if c.State != SentLocal {
 			continue // a draft is not a word yet
@@ -94,13 +118,7 @@ func TalkStateOf(th Thread, comments []Comment, t ThreadTalk) TalkState {
 	if th.State == ThreadAddressed && th.UpdatedAt.After(agentAt) {
 		agentAt = th.UpdatedAt
 	}
-	if !userAt.IsZero() && !userAt.Before(agentAt) {
-		return TalkAwaitingAgent
-	}
-	if !t.PlanWaitingAt.IsZero() {
-		return TalkPlanWaiting
-	}
-	return TalkOpen
+	return userAt, agentAt
 }
 
 // talkStatus is a local talk thread's state as the marks show it: resolved, waiting (the

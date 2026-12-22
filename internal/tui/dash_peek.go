@@ -68,7 +68,8 @@ type (
 )
 
 // peekRow is the row whose change the preview reads: the cursor's, when the preview shows
-// a tab other than the overview, of a change in a store that can be opened.
+// a tab other than the overview (or the overview of one's own change before its pull
+// request, which shows its peekStat), of a change in a store that can be opened.
 func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	d := c.dash
 	if d == nil || c.page != pageDash || c.inner != nil || c.opening != "" || d.pick != nil {
@@ -84,7 +85,7 @@ func (c *CrossModel) peekRow() (readmodel.DashRow, bool) {
 	if r.Kind != readmodel.DashResult && (!c.dashPreviewOn() || max(c.width, 20) < 60) {
 		return readmodel.DashRow{}, false
 	}
-	if c.dashTabFor(r) == tabOverview || !r.Imported() || !c.peekable(r.Key) {
+	if c.dashTabFor(r) == tabOverview && !localChange(r) || !r.Imported() || !c.peekable(r.Key) {
 		return readmodel.DashRow{}, false
 	}
 	return r, true
@@ -120,6 +121,11 @@ func (c *CrossModel) peekSync(tick bool) tea.Cmd {
 	pm := c.peekShown(r)
 	if pm == nil {
 		return nil
+	}
+	if pm.statOnly && c.dashTabFor(r) != tabOverview {
+		// Another tab than section 3's overview: what it shows is read now.
+		pm.statOnly = false
+		return c.peekWrap(pm.readRest())
 	}
 	// Read again when the row's counts changed (the repository started in is read by its
 	// own screen), or, every 2 seconds, when the store's stamp did (a message counts nothing).
@@ -233,6 +239,7 @@ func (c *CrossModel) peekLoad(id string) tea.Cmd {
 	}
 	if r, ok := c.peekRow(); ok && r.Key == p.key && r.ChangeID == id {
 		p.rowMark = peekRowMark(r)
+		p.m.statOnly = c.dashTabFor(r) == tabOverview
 	}
 	p.m.status, p.m.isErr = "", false
 	if t, ok := p.m.stack[len(p.m.stack)-1].(*tabsView); ok {
@@ -391,6 +398,28 @@ func (c *CrossModel) peekWrapStatus(cmd tea.Cmd) tea.Cmd {
 	}
 	c.peekAsk()
 	return c.peekWrap(cmd)
+}
+
+// peekStats are the numbers of a change that need git (local-canvas design-dash.md 4.2):
+// the lines added and removed, the commits, the files of the diff, and the openspec
+// changes found (-1: not looked for yet).
+type peekStats struct{ add, del, commits, files, specs int }
+
+// peekStat is row r's (localChange), of the preview's screen: ok false till its diff is
+// read, and when it cannot be. Nothing is read for it here.
+func (c *CrossModel) peekStat(r readmodel.DashRow) (peekStats, bool) {
+	if !localChange(r) {
+		return peekStats{}, false
+	}
+	pm := c.peekShown(r)
+	if pm == nil || pm.ov == nil || pm.diff == nil || pm.gitErr != "" {
+		return peekStats{}, false
+	}
+	st := peekStats{commits: len(pm.commits), files: len(pm.diff.Files), specs: pm.specFound()}
+	for _, s := range pm.stats {
+		st.add, st.del = st.add+s[0], st.del+s[1]
+	}
+	return st, true
 }
 
 // peekBody is the body of tab k of row r's preview, w cells wide and room lines high (nil:

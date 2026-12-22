@@ -11,7 +11,7 @@ import (
 )
 
 // common is a stand-in for a repository's common directory.
-func common(t *testing.T) string {
+func common(t testing.TB) string {
 	t.Helper()
 	d, err := filepath.EvalSymlinks(t.TempDir())
 	if err != nil {

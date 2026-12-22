@@ -112,6 +112,9 @@ type DashRow struct {
 	// design-status.md 11.3).
 	Unread        int
 	AwaitingSince *time.Time
+	// LocalTalk is the talk with the agent of one of your changes (sections 2 and 3; only 3
+	// shows it).
+	LocalTalk
 	// Lane is the lane section 4 narrows the row by (#221, approval-lane design.md 5.1,
 	// review.ItemLane): an approval's the change's, a group's band the group's, a group's
 	// item the group's while it waits in it (else the change's), a request's the change's
@@ -243,7 +246,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			out[sec] = append(out[sec], DashRow{Section: sec, Kind: DashChange, Key: k, Repo: cr.Name, Number: c.PRNumber,
 				Title: c.Title, Author: author, Head: c.Head, Updated: c.Updated, Checks: c.Checks, Turn: c.Turn,
 				ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals, Many: cr.DashMany,
-				Closed: closed, Unread: c.Unread, AwaitingSince: c.AwaitingSince, Change: &c})
+				Closed: closed, Unread: c.Unread, AwaitingSince: c.AwaitingSince, LocalTalk: c.LocalTalk, Change: &c})
 		}
 		for _, c := range cr.Rows {
 			add(c, c.State == "published" && c.PRState != "" && c.PRState != review.PROpen)
@@ -298,9 +301,10 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 }
 
 // SortDash puts the rows of section sec in their order (design-dashboard.md 2 章): 1 the
-// newest update first, 2 the most threads waiting for your reply first, 3 your turn
-// first; alt (the key s) swaps the update's order and the replies' (for 3, the update's).
-// Rows alike keep the order of their IDs.
+// newest update first, 2 the most threads waiting for your reply first, 3 the newest
+// update first (local-canvas design-dash.md 2.3; a planned branch has none, and is last);
+// alt (the key s) swaps the update's order and the replies' (for 3, your turn first). Rows
+// alike keep the order of their IDs.
 func SortDash(rows []DashRow, sec DashSection, alt bool) {
 	byUpdate := func(a, b DashRow) int { return b.Updated.Compare(a.Updated) }
 	byReplies := func(a, b DashRow) int {
@@ -314,7 +318,7 @@ func SortDash(rows []DashRow, sec DashSection, alt bool) {
 		keys = []func(a, b DashRow) int{byKind, byUpdate}
 	case sec == DashApprovals:
 		keys = []func(a, b DashRow) int{byUpdate}
-	case sec == DashReview && !alt, sec == DashMine && alt, sec == DashLocal && alt:
+	case sec == DashReview && !alt, sec == DashMine && alt, sec == DashLocal && !alt:
 		keys = []func(a, b DashRow) int{byUpdate}
 	case sec == DashLocal:
 		keys = []func(a, b DashRow) int{byTurn, byUpdate}
