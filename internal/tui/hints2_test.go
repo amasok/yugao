@@ -98,7 +98,7 @@ func hintCases2() []hintCase {
 		// 2.6
 		{"publish", push(func() view { return &pubView{pv: plain} }, nil), []string{"y", "e", "r", "D", "esc", "?"}, nil},
 		{"publish, unreviewed", push(func() view { p := plain; p.Unreviewed = 1; return &pubView{pv: p} }, nil), []string{"y", "e", "d", "r", "esc", "?"}, nil},
-		{"publish, reviewers", push(func() view { return &pubView{pv: plain, revOn: true} }, nil), []string{"space", "+", "r", "?"}, nil},
+		{"publish, reviewers", push(func() view { return &pubView{pv: plain, revOn: true} }, nil), []string{"space", "a", "r", "?"}, nil},
 		{"publish, a name", push(func() view { return &pubView{pv: plain, add: &nameInput{}} }, nil), []string{"enter", "esc"}, nil},
 		{"publish, the diff", push(func() view { return &pubView{pv: plain, showDiff: true} }, nil), []string{"d", "esc", "?"}, nil},
 		{"send, another's PR", push(func() view { return reviewSend(sendAllPV("chg_x")) }, nil), []string{"y", "space", "p", "v", "esc", "?"}, nil},

@@ -114,7 +114,7 @@ func TestMainFlow(t *testing.T) {
 	if strings.Contains(r.raw(), "\x1b[2J") {
 		t.Fatal("the escape of the body reached the screen")
 	}
-	r.key("x")
+	r.key("X")
 	r.waitFor("解決にしました")
 	got, err := f.tui.Query.Thread(ctx, me, ths[0].ID)
 	if err != nil || got.State != "resolved" {

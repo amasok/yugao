@@ -119,7 +119,7 @@ func TestPubReviewersAboveThePin(t *testing.T) {
 			}
 			keyCmd(m, "j")
 		}
-		keyCmd(m, "+")
+		keyCmd(m, "a")
 		for _, k := range []string{"z", "q", "z"} {
 			keyCmd(m, k)
 		}

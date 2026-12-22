@@ -271,10 +271,12 @@ func hintCases() []hintCase {
 			viewOf[*commentsTab](m).filter = review.StatusNew
 			return m
 		}, []string{"enter", "r", "X", "d", "F", "?"}, nil},
-		{"comments, none", tab(tabComments, nil), []string{"c", "?"}, nil},
+		{"comments, none", tab(tabComments, nil), []string{"C", "?"}, nil},
 		// 1.6
-		{"response, draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, true)), []string{"a", "e", "x", "r", "enter", "?"}, nil},
-		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "i", "s", "enter", "?"}, nil},
+		{"response, draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, true)), []string{"a", "e", "t", "r", "d", "?"}, []i18n.Text{tRespKeysPick, tRespKeyResolve, tKeyToDiff}},
+		{"response, draft on another's thread", push(&responseView{thread: "th_g"}, hintGHThread("th_g", true, false)), []string{"a", "e", "r", "d", "?"}, nil},
+		{"response, a proposal waiting", push(&responseView{thread: "th_gw", sec: secReply}, ghWaiting), []string{"a", "e", "x", "i", "d", "?"}, []i18n.Text{tRespKeyDrop}},
+		{"response, no draft", push(&responseView{thread: "th_g"}, hintGHThread("th_g", false, false)), []string{"e", "r", "i", "s", "d", "?"}, nil},
 		// 1.7
 		// 1.7 after review-layout's stage 3
 		{"thread screen, draft", push(&threadView{thread: "th_wd"}, withDraft), []string{"r", "e", "D", "X", "F", "?"}, []i18n.Text{tKeyTalk}},

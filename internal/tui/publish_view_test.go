@@ -93,7 +93,7 @@ func TestPubViewLines(t *testing.T) {
 
 	// The other states: the reviewers' section, the + line, the unreviewed diff.
 	v.revOn = true
-	if got := v.keys(m); got != "space 入れる/外す  + 足す  r 段から出る" {
+	if got := v.keys(m); got != "space 入れる/外す  a 足す  r 段から出る" {
 		t.Errorf("keys in the reviewers = %q", got)
 	}
 	v.revOn, v.add = false, &nameInput{}

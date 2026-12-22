@@ -41,7 +41,7 @@ func TestThreadViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go:3-4 (RIGHT)") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); got != "r 返信  x 解決  m 整形/生" { // (design-screens.md 1.7)
+	if got := sv.keys(m); got != "r 返信  X 解決  m 整形/生" { // (design-screens.md 1.7)
 		t.Errorf("keys = %q", got)
 	}
 	all := m.threadLines(*m.findThread(v.thread), 80)
@@ -145,7 +145,7 @@ func TestResponseViewLines(t *testing.T) {
 	if got := sv.title(m); !strings.Contains(got, "a.go:3 (RIGHT)") || !strings.Contains(got, "1/2") {
 		t.Errorf("title = %q", got)
 	}
-	if got := sv.keys(m); got != "e 書く  r 返事  i 質問  s 渡す  enter 差分へ" { // (no draft: design-screens.md 1.6, i after review-layout's stage 3)
+	if got := sv.keys(m); got != "e 書く  r 返事  i 質問  s 渡す  d 差分へ" { // (no draft: design-screens.md 1.6, i after review-layout's stage 3)
 		t.Errorf("keys = %q", got)
 	}
 	ls := sv.lines(m, 80, 100)

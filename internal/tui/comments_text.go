@@ -11,7 +11,8 @@ var (
 	tComAll        = i18n.New("全部 %d", "all %d")
 	tComSortState  = i18n.New("s 並び: 状態ごと", "s order: by state")
 	tComSortTime   = i18n.New("s 並び: 時刻の順", "s order: by time")
-	tComNoThreads  = i18n.New(" コメントはありません (差分の行で c、全体には c でコメントできます)", " no comments (c on a line of the diff, c here for the whole change)")
+	tComNoThreads  = i18n.New(" コメントはありません (差分の行で c、全体には C でコメントできます)", " no comments (c on a line of the diff, C for the whole change)")
+	tComMovedWhole = i18n.New("全体のコメントは C です", "C comments on the whole change")
 	tComNoneFilter = i18n.New(" この札のスレッドはありません (F で外す)", " no thread has this mark (F takes the filter off)")
 	tComNoLine     = i18n.New("行に付かないコメント", "Comments on no line")
 	tComRest       = i18n.New("そのほか", "Others")
@@ -25,10 +26,9 @@ var (
 	tKeyToDiff     = i18n.New("d 差分へ", "d to the diff")
 	tKeyFilter     = i18n.New("f 絞る", "f filter")
 	tKeyUnfilter   = i18n.New("F 絞りを外す", "F clear the filter")
-	tKeyWholeCmt   = i18n.New("c 全体のコメント", "c whole comment")
-	tComHelp       = i18n.New(" コメント   enter 開く  n/p 次・前のコメント (長いコメントは半画面ずつ送る)  d 差分のその行へ  r 返事  X 解決にする  c レビュー全体のコメント  f 状態の札で絞る  F 外す  s 状態ごと / 時刻の順\n"+
+	tComHelp       = i18n.New(" コメント   enter 開く  n/p 次・前のコメント (長いコメントは半画面ずつ送る)  d 差分のその行へ  r 返事  X 解決にする  C 全体のコメント  f 状態の札で絞る  F 外す  s 状態ごと / 時刻の順\n"+
 		"            m 整形 / 生  印: ●新しい返事  !自分の返事待ち  …相手の返事待ち  ✓解決  +修正が入った",
-		" Comments   enter open  n/p next/previous comment (a long one half a screen at a time)  d to its line in the diff  r reply  X resolve  c whole-review comment  f filter by a mark  F clear  s by state / by time\n"+
+		" Comments   enter open  n/p next/previous comment (a long one half a screen at a time)  d to its line in the diff  r reply  X resolve  C whole comment  f filter by a mark  F clear  s by state / by time\n"+
 			"            m drawn / raw  Marks: ●new reply  !awaiting you  …awaiting them  ✓resolved  +fixed")
 	tComFiltered    = i18n.New("絞り込み: %s", "filter: %s")
 	tComUnfiltered  = i18n.New("絞り込みを外しました", "the filter is off")

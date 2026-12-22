@@ -75,10 +75,10 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	if s := r.screen(); strings.Contains(s, "解決も") {
 		t.Errorf("rev's thread offers to resolve it:\n%s", s)
 	}
-	// a picks it; x does not resolve rev's thread (rev resolves it); n holds the thread back.
+	// a picks it; t does not resolve rev's thread (rev resolves it); n holds the thread back.
 	r.key("a")
 	r.waitFor("[✓ 送るに入れた]")
-	r.key("x")
+	r.key("t")
 	r.waitFor("解決はスレッドを立てた人が行います")
 	r.key("n")
 	r.waitFor("エージェントに渡す: 渡さない (n で変える)")
@@ -86,8 +86,8 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 	r.waitFor("エージェントに渡す: 渡す (外部の人・bot でも)")
 	r.key("n")
 	r.waitFor("エージェントに渡す: 自動 (n で変える)")
-	// Q (as i) asks the agent on the thread, locally; e writes the reply to send.
-	r.key("Q")
+	// i asks the agent on the thread, locally; e writes the reply to send.
+	r.key("i")
 	r.waitFor("について agent に質問 (送りません)")
 	r.key("esc")
 	r.waitFor("a 送るに入れる")
@@ -111,7 +111,7 @@ func TestResponseRoundTripOnScreen(t *testing.T) {
 }
 
 // The viewer's own thread (their note first, rev's answer after it) is resolved on sending
-// as before: x chooses it, and the overview says so (design.md 5.3).
+// as before: t chooses it, and the overview says so (design.md 5.3).
 func TestResolveOwnThreadOnScreen(t *testing.T) {
 	t.Parallel()
 	f := newPubFixture(t)
@@ -131,17 +131,17 @@ func TestResolveOwnThreadOnScreen(t *testing.T) {
 	r.key("enter")
 	r.waitFor("指摘 (GitHub)")
 	r.waitFor("[  解決も]")
-	r.key("x")
+	r.key("t")
 	r.waitFor("[✓ 解決も]")
 	r.key("q")
 	r.waitFor("解決も")
 	r.key("enter")
 	r.waitFor("[✓ 解決も]")
-	r.key("x")
+	r.key("t")
 	r.waitFor("[  解決も]")
 }
 
-// A resolve on sending left on rev's thread (written into the store) is not shown, and x
+// A resolve on sending left on rev's thread (written into the store) is not shown, and t
 // takes it off instead of refusing (design.md 5.3).
 func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	t.Parallel()
@@ -162,7 +162,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 	if s := r.screen(); strings.Contains(s, "解決も") {
 		t.Errorf("rev's thread shows a resolve:\n%s", s)
 	}
-	r.key("x")
+	r.key("t")
 	r.waitFor("送るときに解決しません")
 	r.waitUntil("the choice taken off", screenWait, func(string) bool {
 		var n int
@@ -170,7 +170,7 @@ func TestAttackResolveWrittenOnOthersThreadTakenOff(t *testing.T) {
 		return err == nil && n == 0
 	})
 	r.readAfter(reads, reads.mark()) // the screen reads the thread again
-	r.key("x")
+	r.key("t")
 	r.waitFor("解決はスレッドを立てた人が行います")
 }
 
@@ -265,7 +265,7 @@ func TestResponseStepsOnScreen(t *testing.T) {
 	r.waitFor("エージェントに渡す: 自動 (bot だけなので渡さない)")
 	r.key("]", "r")
 	r.waitFor("ここが端です")
-	r.key("x")
+	r.key("t")
 	r.waitFor("会話は解決できません")
 	r.key("[", "u")
 	r.waitFor("1/2")

@@ -51,6 +51,17 @@ var keyAllow = map[string]string{
 	"[p":        "the agent tab's previous proposal: told with j/k in its list (]p/[p)",
 }
 
+// keysMoved are the keys a screen takes only to say the key of now (openspec review-parity
+// design.md 2 章), by its key function: they are kept out of its key list
+// (TestMovedKeysNotInHelp).
+var keysMoved = map[string][]string{
+	"responseView.key": {"Q"},
+	"threadView.key":   {"x"},
+	"commentsTab.key":  {"c"},
+	"sendAllView.key":  {"x"},
+	"pubView.key":      {"+"},
+}
+
 // anywhereKeys mean the same on every screen (K3): looked for in the whole key list (the
 // anywhere and vim parts), not only the screen's part.
 var anywhereKeys = map[string]bool{
@@ -94,7 +105,7 @@ func TestKeysTakenAreInHelp(t *testing.T) {
 			if a, ok := keyAliases[k]; ok {
 				k = a
 			}
-			if _, ok := keyAllow[k]; ok {
+			if _, ok := keyAllow[k]; ok || slices.Contains(keysMoved[root.fn], k) {
 				continue
 			}
 			anywhere := anywhereKeys[k] && !slices.Contains(root.own, k)

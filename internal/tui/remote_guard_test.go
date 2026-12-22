@@ -27,8 +27,8 @@ func TestRemoteGuardsMoreQuestionsAndKeys(t *testing.T) {
 		mk   func() view
 		keys []string
 	}{
-		{"pub", func() view { return &pubView{} }, []string{"r", "+"}},
-		{"send", func() view { return reviewSend(sendAllPV("c1")) }, []string{"v", "p"}},
+		{"pub", func() view { return &pubView{} }, []string{"r", "a"}},
+		{"send", func() view { return reviewSend(sendAllPV("c1")) }, []string{"v", "p", "t"}},
 	} {
 		for _, key := range tc.keys {
 			v := tc.mk()

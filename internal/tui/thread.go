@@ -251,7 +251,7 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 		}
 		return hintJoin(l, items...)
 	}
-	// design-screens.md 1.7: a thread of drafts only takes neither r nor x.
+	// design-screens.md 1.7: a thread of drafts only takes neither r nor X.
 	if onlyDrafts(*th) {
 		return hintJoin(l, tThKeyEditDraft, tThKeyDelDraft, tKeyRaw)
 	}
@@ -260,9 +260,9 @@ func (m *Model) threadKeys(th *readmodel.Thread) string {
 		items = append(items, tThKeyEditDraft, tThKeyDelDraft)
 	}
 	if th.State == "resolved" {
-		items = append(items, tThKeyReopen)
+		items = append(items, tKeyReopenX)
 	} else {
-		items = append(items, tThKeyResolve)
+		items = append(items, tKeyResolveX)
 	}
 	if len(th.FixCommits) > 0 {
 		items = append(items, tKeyFixCommits)
@@ -503,10 +503,15 @@ func (tv *threadView) key(m *Model, s string) tea.Cmd {
 				}
 			})
 		})
-	case "x", "X":
-		// Resolved or opened again; X as on the diff (design-local.md 3 章: x never throws a
-		// proposal away here).
-		return m.resolveThread(*th)
+	case "X":
+		return m.resolveThread(*th) // resolved or opened again, as on the diff
+	case "x":
+		// Nothing: x throws a proposal away on the other screens, and was X here before.
+		moved := tThMovedResolve
+		if slices.ContainsFunc(threadProposals(*th), func(p readmodel.DraftItem) bool { return p.Proposal == "waiting" }) {
+			moved = tThMovedResolveProp
+		}
+		m.setStatus(moved.In(m.lang))
 	}
 	return nil
 }

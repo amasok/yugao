@@ -242,6 +242,8 @@ type Model struct {
 	remoteBand    string
 	confirmAfter  time.Time
 
+	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
+
 	seq      int // numbers the reads of the store
 	boardSeq int // the newest list read shown
 	ovSeq    int // the newest overview read shown
@@ -885,6 +887,9 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 		if cmd, took := v.grab(m, k); took {
 			return cmd
 		}
+	}
+	if m.movedHeld(s) {
+		return nil
 	}
 	m.banner = ""
 	m.status = ""

@@ -182,6 +182,18 @@ func TestPageWordTables(t *testing.T) {
 	}
 }
 
+// The page names the TUI's key that adds a reviewer: a (+ puts everything in on the screen to
+// send).
+func TestPageNamesTheTUIKeyToAdd(t *testing.T) {
+	t.Parallel()
+	tab := readTable(t, "app.js")
+	for lang, want := range map[string]string{"ja": "名前で足すのは TUI の a で行います", "en": "add by name with a in the TUI"} {
+		if got := tab.words[lang]["add_by_name"]; got != want {
+			t.Errorf("%s: %q, want %q", lang, got, want)
+		}
+	}
+}
+
 // The language is the one the server's first JSON names.
 func TestPagesTakeTheServersLanguage(t *testing.T) {
 	t.Parallel()
