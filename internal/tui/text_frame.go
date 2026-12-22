@@ -85,6 +85,7 @@ var (
 	tStateOpen      = i18n.New("未対応", "open")
 	tStateAddressed = i18n.New("対応済み", "addressed")
 	tStateResolved  = i18n.New("解決", "resolved")
+	tStateSent      = i18n.New("送った", "sent")
 	tStateOutdated  = i18n.New("outdated ・ %s", "outdated · %s")
 
 	// A local thread's four states (openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1).
@@ -102,4 +103,6 @@ var (
 	tDraftUnsentPicked = i18n.New("%s (未送信) ・ 送るに入れた", "%s (not sent) · put in to send")
 	tDraftStacked      = i18n.New("%s (未提出。GitHub の下書きのレビューに積んだ)", "%s (not submitted; stacked on the pending review on GitHub)")
 	tDraftGone         = i18n.New("%s (届いていません。GitHub の下書きのレビューから消えました)", "%s (not reached; gone from the pending review on GitHub)")
+	// A line comment sent, GitHub's copy of which is not here yet, changed or gone.
+	tLineSent = i18n.New("✓ 送った行のコメント", "✓ line comment sent")
 )

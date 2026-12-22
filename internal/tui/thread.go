@@ -22,6 +22,13 @@ func (m *Model) findThread(id string) *readmodel.Thread {
 			return &m.ov.Threads[i]
 		}
 	}
+	// A line comment sent and copied back: in no list, but its screen may be open and the
+	// agent tab has the records of its proposals.
+	for i := range m.ov.SentLines {
+		if m.ov.SentLines[i].ID == id {
+			return &m.ov.SentLines[i]
+		}
+	}
 	return nil
 }
 

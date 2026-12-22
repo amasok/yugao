@@ -263,7 +263,7 @@ func (m *Model) restore(p navPlace) tea.Cmd {
 	m.pushView(tabs)
 	switch p.kind {
 	case navOverview:
-		m.oview.off, m.oview.sel, m.oview.selMoved = p.scroll, p.cursor, false
+		m.oview.off, m.oview.sel, m.oview.selMoved, m.oview.selOn = p.scroll, p.cursor, false, true
 	case navSend:
 		// The screen left for the diff (R6-2) comes back as it was: its choices, the row
 		// and the text's scroll; it is read again for the drafts written meanwhile, keeping

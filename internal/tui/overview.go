@@ -37,10 +37,57 @@ func (m *Model) turnText(it readmodel.BoardItem) string {
 type overviewView struct {
 	off int // the scroll
 
-	// The published overview's selected thread (GitHub's first, then the local ones).
+	// The selected thread of the overview's lists (GitHub's first, then the local ones).
 	sel      int
 	selLine  int  // the line it was drawn on (-1: none)
 	selMoved bool // the selection moved: the overview scrolls to it
+
+	// On another person's pull request the description, which may be long, is read with j and
+	// k: the selection takes the keys only while its row is on the screen (selOn), as the
+	// last drawing had it (openspec/changes/review-parity design.md 3.3).
+	selOn bool
+	rowAt []int // the line of each row of the lists
+	from  int   // the lines on the screen: [from, to)
+	to    int
+}
+
+// listsThreads reports whether the overview of ov lists its threads over the whole width,
+// GitHub's and the local ones, to go through with j and k: a published change, and another
+// person's pull request while its change is open.
+func listsThreads(ov *readmodel.Overview) bool {
+	return ov != nil && (ov.State == "published" || ov.State == "open" && isTheirs(ov.BoardItem))
+}
+
+// onScreen reports whether the i-th row of the lists is on the screen.
+func (o *overviewView) onScreen(i int) bool {
+	return i >= 0 && i < len(o.rowAt) && o.rowAt[i] >= o.from && o.rowAt[i] < o.to
+}
+
+// pickSeen moves the selection among the n rows of another person's pull request, down or
+// up: from the row selected while it is on the screen, else to the first (up: the last) row
+// that is. false: none to go to, the key scrolls.
+func (o *overviewView) pickSeen(down bool, n int) bool {
+	if n == 0 {
+		return false
+	}
+	step, first, last := 1, 0, n-1
+	if !down {
+		step, first, last = -1, n-1, 0
+	}
+	if o.selOn {
+		if o.sel == last {
+			return false
+		}
+		o.sel, o.selMoved = o.sel+step, true
+		return true
+	}
+	for i := first; i >= 0 && i < n; i += step {
+		if o.onScreen(i) {
+			o.sel, o.selOn, o.selMoved = i, true, true
+			return true
+		}
+	}
+	return false
 }
 
 func newOverviewView() *overviewView { return &overviewView{selLine: -1} }
@@ -128,7 +175,11 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		} else {
 			items = append(items, tKeyHandShort)
 		}
-		if m.opt.Sync != nil {
+		newPush := ov.GH != nil && ov.GH.FetchNeeded
+		switch {
+		case !newPush && len(m.ghListed()) > 0:
+			items = append(items, tKeyOpenThread) // (F is in ?)
+		case m.opt.Sync != nil:
 			items = append(items, tKeyNewPush)
 		}
 		return items
@@ -218,9 +269,9 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 // overviewLines are the overview's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 2 章):
 // on the left the PR's description, on the right the rest (GitHub, CI, the reviewers, the
 // approval, the files), folded to its width. Under a width of 100 the right comes below the
-// left. Below both, the whole width: a published change's rounds and thread lists, which stay here
-// until the comments' tab has them (tasks.md 3.5), and the commits. o's selected thread
-// line (selLine) is where it is in what is returned.
+// left. Below both, the whole width: a published change's rounds, the thread lists
+// (listsThreads), and the commits. o's selected thread line (selLine) and the rows' lines
+// (rowAt) are where they are in what is returned.
 func (m *Model) overviewLines(o *overviewView, w int) []string {
 	var body []string
 	local := beforePR(m.ov)
@@ -260,16 +311,21 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
-	o.selLine = -1
+	o.selLine, o.rowAt = -1, nil
 	if local {
 		return body // (its commits are above)
 	}
 	if m.ov.State == "published" {
 		body = append(body, m.roundLines(w)...)
+	}
+	if listsThreads(m.ov) {
 		at := len(body)
 		body = append(body, m.ghThreadLines(o, w)...)
 		if o.selLine >= 0 {
 			o.selLine += at
+		}
+		for i := range o.rowAt {
+			o.rowAt[i] += at
 		}
 	}
 	// The commits are as wide as the screen: a fix commit names its thread after it.
@@ -547,11 +603,10 @@ func (m *Model) commitLines(w int, stacked bool) []string {
 	return body
 }
 
-// filesAndThreads are the overview's files (whose heading names the diff's tab) and, before
-// the PR, the local threads (a published change lists them in the GitHub part).
+// filesAndThreads are the overview's files (whose heading names the diff's tab) and, where
+// the overview has no lists of the threads below (listsThreads), the local threads.
 func (m *Model) filesAndThreads(w int) []string {
 	ov := m.ov
-	published := ov.State == "published"
 	var body, files, threads []string
 	nfiles := 0
 	if m.diff != nil {
@@ -591,8 +646,8 @@ func (m *Model) filesAndThreads(w int) []string {
 	if addressed > 0 {
 		ttitle = tOvThreadsAddressed.F(m.lang, unresolved, addressed, len(threads))
 	}
-	if published {
-		// The threads are listed above, GitHub's and the local ones apart.
+	if listsThreads(ov) {
+		// The threads are listed below, GitHub's and the local ones apart.
 		body = append(body, rule(ftitle, w))
 		for _, f := range files {
 			body = append(body, cut(f, w))
@@ -642,7 +697,7 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 	}
 	lines := m.overviewLines(o, w)
 	// The selected thread stays on the screen.
-	if l := o.selLine; m.ov.State == "published" && l >= 0 && o.selMoved {
+	if l := o.selLine; listsThreads(m.ov) && l >= 0 && o.selMoved {
 		o.selMoved = false
 		if l < o.off {
 			o.off = l
@@ -651,6 +706,16 @@ func (o *overviewView) lines(m *Model, w, room int) []string {
 		}
 	}
 	o.off = max(min(o.off, len(lines)-room), 0)
+	o.from, o.to = o.off, o.off+room
+	if listsThreads(m.ov) && isTheirs(m.ov.BoardItem) {
+		// The selection goes out with its row, and is there at first when the lists show
+		// without scrolling.
+		seen := o.onScreen(o.sel)
+		o.selOn = seen && (o.selOn || o.off == 0)
+		if o.selOn {
+			lines[o.selLine] = selLine(lines[o.selLine], w, true)
+		}
+	}
 	return lines[o.off:]
 }
 

@@ -50,7 +50,8 @@ var (
 		"            o PR を開く  X 変更を閉じる (PR が閉じられたとき)\n"+
 		"            E 題と本文の書き換え (案を確かめて承認する。保留・失敗のときは承認し直す)\n"+
 		"            F 早送り (GitHub のブランチにだけあるコミットを取り込む)\n"+
-		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる",
+		" ほかの人の PR  ctrl+r 取り込む  F 新しい push を取ってくる (チェックアウトしない)  s 渡す  T 取り戻す  X 閉じる\n"+
+		"            enter 選んだスレッドを開く  n 渡さない (どちらも一覧の行が見えているとき)",
 		" Overview   d diff  t comments  C whole comment  s hand to agent  T take back  X close change  m formatted / raw\n"+
 			"            P open the PR (held/failed: approve again)  r send / again  x drop held/failed  o PR in browser\n"+
 			"            B link an existing PR (open change, unchecked link)  R refs (outside keys)  @ ask the agent\n"+
@@ -59,7 +60,8 @@ var (
 			"            o open the PR  X close the change (PR closed)\n"+
 			"            E rewrite title and body (check, approve; held/failed: again)\n"+
 			"            F fast-forward (pull commits only on GitHub)\n"+
-			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close")
+			" Others' PRs  ctrl+r take in  F fetch the new push (no checkout)  s hand  T take back  X close\n"+
+			"            enter open the selected thread  n do not hand (both once its row shows)")
 
 	tThreadHelp = i18n.New(" スレッド   r 書く (自分の変更のスレッドは agent との会話。ほかは返信)  i 同じ (ほかの人の PR では agent に質問)  e 下書きを直す  D 下書きを消す\n"+
 		"            X 解決 / 開き直す  F 修正コミットの差分  m 整形 / 生  n/p 次・前のコメント  enter 前の版を開く / 畳む",

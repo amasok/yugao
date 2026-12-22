@@ -123,6 +123,10 @@ type Thread struct {
 	// the conversation (openspec/changes/local-canvas design-review.md 2.3). The screens'
 	// only: no agent is told what a person read.
 	Unread int `json:"-"`
+	// Sent: a local thread of a line draft of another person's pull request that sending
+	// resolved (openspec/changes/review-parity design.md 3.2): what it shows is "sent", with
+	// the draft posted (ReplyDraft). The screens' only.
+	Sent bool `json:"-"`
 }
 
 // ThreadTalk is a local thread's talk with the agent as the screens show it: its state of

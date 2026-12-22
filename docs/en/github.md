@@ -105,6 +105,7 @@ Behaviours confirmed on real GitHub, and how yugao handles them.
 - **Resolving a resolved thread**: `resolveReviewThread` succeeds even on a thread that is already resolved. So sending a resolution again without reconciling does not do it twice.
 - **Where line comments go**: when a line comment is added to a pending review with `addPullRequestReviewThread`, GitHub reads its line on the diff of the PR's current head, not on the pending review's commit. yugao checks before each operation that GitHub's head is still the one approved, and holds (`held`) when it is not, so a comment never lands on a line other than the approved diff's.
 - **A "comment" review with no body and no line comments**: GitHub refuses it with an error that `message` is empty. So when a review of another person's PR is of the comment kind and has no body and no line comments, yugao makes no review and sends only the replies and resolutions ([tui.md](tui.md#reviewing-other-peoples-prs)).
+- **Whether the line comments sent were pulled in**: GitHub makes a thread of each line comment sent in the review of another person's PR. yugao compares the text sent with your threads pulled in that carry a mark sent from this change (leaving out the mark, the kind of line breaks and the trailing spaces), and stops showing the local draft threads once as many with the same text are there as were sent. A comment with the same text written in the browser, or sent from another clone, does not count.
 
 ## When it is unclear whether it was sent (reconciling)
 
