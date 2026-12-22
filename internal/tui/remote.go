@@ -339,8 +339,9 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 
 // looked ends unlooked at the user's first key since the view went to a place given by
 // itself (#255): what the screen gone into has on show is marked read before the key is
-// handled (esc would leave it unread), and all that comes after as ever. ctrl+o goes to
-// the place kept, which a write running would hold: its screen, if it stays, marks it after.
+// handled (esc would leave it unread), and all that comes after as ever. A key that
+// may go to the place kept (ctrl+o, the answer of its y/N) starts no write: it would hold
+// the move, or meet the store closed. The screen, if it stays, marks it after.
 func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
 	k, key := msg.(tea.KeyPressMsg)
 	if !key || !c.unlooked {
@@ -352,7 +353,7 @@ func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
 		return nil
 	}
 	in.unlooked = false
-	if k.String() == "ctrl+o" {
+	if c.remoteAsk != nil || k.String() == "ctrl+o" && c.held(c.opt.Now()) != nil {
 		return nil
 	}
 	cmd := in.markShown()

@@ -180,6 +180,30 @@ func TestRemoteUnlookedCtrlO(t *testing.T) {
 	}
 }
 
+// ctrl+o with no place kept is a key as any other; the answer of the y/N asked of a place
+// starts no write on the screen it may leave.
+func TestRemoteUnlookedOtherKeys(t *testing.T) {
+	t.Parallel()
+	c, k, _, seen, _ := remoteReadModel(t)
+	openRead(t, c, "agent")
+	k.add(3 * time.Second)
+	_, cmd := c.Update(tea.KeyPressMsg{Code: 'o', Mod: tea.ModCtrl})
+	pumpCross(c, cmd)
+	if len(seen.reads) != 1 || len(seen.heads) != 1 {
+		t.Errorf("ctrl+o with nothing kept: read %v, heads %v", seen.reads, seen.heads)
+	}
+
+	c, k, _, _, _ = remoteReadModel(t)
+	openRead(t, c, "agent")
+	k.add(3 * time.Second)
+	in := c.inner
+	c.remoteAsk = &remoteAskState{a: remoteArrived{at: StartAt{Approvals: true}, when: k.Now()}, since: k.Now().Add(-time.Second)}
+	c.Update(keyMsg("y"))
+	if c.inner != nil || in.inflight != 0 {
+		t.Errorf("y: left %v with %d writes running", c.inner == nil, in.inflight)
+	}
+}
+
 // A place gone to by the user's ctrl+o, and a change the user opened, are read at once.
 func TestRemoteReadsAtOnceByUser(t *testing.T) {
 	t.Parallel()
