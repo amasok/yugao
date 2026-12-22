@@ -50,8 +50,10 @@ var (
 	tConvNotShown = i18n.New("この差分には提案のスレッドが出ていません。agent タブで読んでから押してください",
 		"the proposal's thread is not in this diff: read it on the agent tab first")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
-	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
-	tConvDiscardOK  = i18n.New("提案を捨てました (文は会話に残ります)", "threw the proposal away (its text stays in the conversation)")
+	// (true too while no agent watches: it reads it later)
+	tConvPlanAcceptedOK = i18n.New("対応案を受け入れました (agent が読んだら、直してコミットします)", "accepted the plan (once an agent reads it, it fixes and commits)")
+	tConvAlready        = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
+	tConvDiscardOK      = i18n.New("提案を捨てました (文は会話に残ります)", "threw the proposal away (its text stays in the conversation)")
 	// An accepted plan is thrown away only on the user's yes.
 	tConvDropPlanAsk = i18n.New("受け入れた対応案を捨てます。よろしいですか (y/N)", "throw the accepted plan away? (y/N)")
 	tConvSaid        = i18n.New("会話に置きました (agent は list_messages で読みます)", "said (the agent reads it with list_messages)")
@@ -499,7 +501,11 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
-		return m.write(tConvAcceptedOK.In(m.lang), func(ctx context.Context) error {
+		ok := tConvAcceptedOK
+		if isPlan(p) {
+			ok = tConvPlanAcceptedOK // (never sent to GitHub)
+		}
+		return m.write(ok.In(m.lang), func(ctx context.Context) error {
 			// As it was read: a proposal rewritten since is refused (the screen reads it again).
 			if isPlan(p) {
 				_, err := rv.AcceptPlan(ctx, me, p.Thread, p.Version)

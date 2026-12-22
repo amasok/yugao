@@ -53,6 +53,9 @@ type row struct {
 	// (4, or 5 in a file of 10000 lines and more).
 	indent int
 	numW   int
+	// cardW is the width of the line of an agent replying, which is drawn again with the
+	// clock (drawnRow), indent cells in; 0 for the other rows.
+	cardW int
 	// ranged: a line of a range thread (start_line to line), its bar in rangeShape's color
 	// (design-diff.md 2.3).
 	ranged     bool
@@ -171,6 +174,16 @@ func (d *diffState) find(id rowID) int {
 	return -1
 }
 
+// lastCard is the last row of thread's frames (-1 when it has none: folded, or gone).
+func (d *diffState) lastCard(thread string) int {
+	for i := len(d.rows) - 1; i >= 0; i-- {
+		if d.rows[i].kind == rowCard && d.rows[i].thread == thread {
+			return i
+		}
+	}
+	return -1
+}
+
 func (d *diffState) clamp(m *Model) {
 	sd := m.shown()
 	if sd == nil {
@@ -234,9 +247,15 @@ func (d *diffState) build(m *Model) {
 		mdGen = m.md.gen
 	}
 	// The conversation read (the words said on the threads, design-thread.md 2.2) comes after
-	// the overview; whether an agent watches is said under the accepted plans (planNotes).
-	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
-		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched())
+	// the overview; whether an agent watches is said under the accepted plans (planNotes), and
+	// that one replies at the end of the threads awaiting it: how long ago is drawn with the
+	// row (drawnRow), so that the clock does not make the rows again.
+	took := int64(0) // (when its wait ended: it moves only when another wait ends)
+	if x := m.replying(); x != nil {
+		took = x.Ended.UnixNano()
+	}
+	key := fmt.Sprintf("%p/%s/%d/%d/%d/%v/%d/%v/%v/%p/%d/%d/%s/%d/%v/%d", sd, m.dview.rng.mode, d.file, m.ovGen, d.foldGen, d.open[m.rowsKey(f)], w,
+		m.raw, gl().ascii, th(), mdGen, d.codeGen, m.conv.key, len(m.conv.msgs), m.unwatched(), took)
 	if key == d.built {
 		return
 	}
@@ -277,6 +296,9 @@ func (d *diffState) build(m *Model) {
 		d.cursor = min(d.cursor, max(len(d.rows)-1, 0))
 		if i := d.find(cur); i >= 0 {
 			d.cursor = i
+		} else if last := d.lastCard(cur.thread); last >= 0 && (cur.block == noteReplying || cur.block == notePlanUnwatched) {
+			// A line that goes with the agents watching: to the thread's last row, near it.
+			d.cursor = last
 		} else if cur.kind == rowCard {
 			// Its frame is gone (folded, or the comment deleted): to the thread's heading.
 			if i := d.find(rowID{kind: rowThread, thread: cur.thread}); i >= 0 {
@@ -343,7 +365,7 @@ func (d *diffState) build(m *Model) {
 		if th != nil {
 			text += "  (" + short(th.ID) + " " + firstLine(*th) + ")"
 		}
-		rows = append(rows, row{kind: rowInfo, text: text})
+		rows = append(rows, row{kind: rowInfo, text: text}, row{kind: rowInfo, dim: true, text: tDiffFixNote.In(m.lang)})
 	}
 	// Judged on the file's own characters (readmodel), not on the ⟨U+202E⟩ shown: a file
 	// that has that text written in it is not warned of.
@@ -604,6 +626,9 @@ func (d *diffState) threadCard(m *Model, th readmodel.Thread, col, cardW int) []
 	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		rows = append(rows, row{kind: rowCard, thread: th.ID, block: "fix:" + fc.OID,
 			text: pad + stDim.Render(cut(" + "+fixLine(m.lang, fc)+tFixLineKey.In(m.lang), cardW))})
+	}
+	if s := m.replyingLine(th, cardW); s != "" {
+		rows = append(rows, row{kind: rowCard, thread: th.ID, block: noteReplying, text: pad + s, indent: col, cardW: cardW})
 	}
 	return rows
 }
@@ -938,9 +963,18 @@ func (d *diffView) sentRow(r row) bool {
 }
 
 // drawnRow is row i as it is drawn now: a proposal's heading marked when it is the one a, e
-// and x act on (tab moves the mark with no row made again).
+// and x act on (tab moves the mark with no row made again), and how long ago the agent
+// replying took it, now.
 func (d *diffView) drawnRow(m *Model, i int) row {
 	r := d.rows[i]
+	if r.cardW > 0 {
+		if th := m.findThread(r.thread); th != nil {
+			if s := m.replyingLine(*th, r.cardW); s != "" {
+				r.text = strings.Repeat(" ", r.indent) + s
+			}
+		}
+		return r
+	}
 	if r.picked == "" {
 		return r
 	}

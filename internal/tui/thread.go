@@ -321,6 +321,9 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 	for _, fc := range th.OtherFixes() { // (those linked after its plan are under the plan)
 		out = append(out, cut(" "+fixLine(m.lang, fc)+" ("+fc.Source+")", w-1))
 	}
+	if s := m.replyingLine(th, w-2); s != "" {
+		out = append(out, " "+s)
+	}
 	return out, spans
 }
 

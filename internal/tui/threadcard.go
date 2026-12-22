@@ -8,10 +8,13 @@ package tui
 
 import (
 	"slices"
+	"strings"
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 var (
@@ -22,6 +25,12 @@ var (
 	tCardCount    = i18n.NewN("%d 件", "%d comment", "%d comments")
 	tCardQuote    = i18n.New("%s「%s」", "%s \"%s\"")
 	tCardProposal = i18n.New("◆ 案", "◆ proposal")
+	// tCardFixed: a fix commit is linked to a local thread not resolved (headState).
+	tCardFixed = i18n.New("+ 修正が入った", "+ fixed")
+	// tCardReplying: an agent took what the user wrote and has not answered yet
+	// (Model.replyingLine): its name, how long ago its wait returned.
+	tCardReplying = i18n.New("%s が返事を書いています", "%s is replying")
+	tCardTook     = i18n.New("%s前に受け取った", "took it %s ago")
 	tCardMore     = i18n.NewN("⋯ ほか %d 件 (enter で全部)", "⋯ %d more (enter shows them all)", "⋯ %d more (enter shows them all)")
 	tCardCut      = i18n.NewN("… 続き %d 行 (enter)", "… %d more line (enter)", "… %d more lines (enter)")
 	// The words said on a thread (design-thread.md 2.2): a question and an answer on a thread
@@ -191,16 +200,18 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 	}
 	body := p.Body
 	return flowItem{id: "plan", tail: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
-		notes: m.planNotes(p),
+		notes: m.planNotes(th),
 		block: commentBlock{head: head, tone: tone, src: body, keep: true,
 			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}}
 }
 
-// planNotes are the lines under accepted plan p (design-thread.md 4.3): the fix commits
+// planNotes are the lines under th's accepted plan (design-thread.md 4.3): the fix commits
 // linked after it was accepted (when yugao linked them, not when they were made), and that
-// no agent watches the change, so that none is told of it now.
-func (m *Model) planNotes(p *readmodel.Plan) []flowNote {
-	if p.State != "accepted" {
+// no agent watches the change, so that none is told of it now: not once a fix is linked
+// after it (an agent was told), nor on a resolved thread.
+func (m *Model) planNotes(th readmodel.Thread) []flowNote {
+	p := th.Plan
+	if p == nil || p.State != "accepted" {
 		return nil
 	}
 	l := m.lang
@@ -216,11 +227,18 @@ func (m *Model) planNotes(p *readmodel.Plan) []flowNote {
 		}
 		out = append(out, flowNote{id: "planfix:" + fc.OID, text: "+ " + t.F(l, s), fix: true})
 	}
-	if m.unwatched() {
-		out = append(out, flowNote{id: "plan-unwatched", text: tCardPlanUnwatched.In(l)})
+	resolved := th.State == "resolved" || th.GitHub != nil && th.GitHub.Resolved
+	if !anyFix(p.Fixes) && !resolved && m.unwatched() {
+		out = append(out, flowNote{id: notePlanUnwatched, text: tCardPlanUnwatched.In(l)})
 	}
 	return out
 }
+
+// The blocks of the lines that come and go with the agents watching.
+const (
+	notePlanUnwatched = "plan-unwatched"
+	noteReplying      = "replying"
+)
 
 // versionItems are the versions kept of th's proposals (Model.versions, read when its
 // screen opened), each folded to one grey line; enter on one opens it (Model.verOpen).
@@ -271,6 +289,7 @@ func (m *Model) threadSays(th readmodel.Thread) []threadSay {
 	for _, msg := range m.conv.msgs {
 		switch {
 		case msg.Kind == "request":
+		case acceptedNow(th, msg): // (the plan's frame says it)
 		case msg.Thread == th.ID:
 			out = append(out, threadSay{msg: msg})
 		case msg.Thread == "" && msg.Kind == "say" && msg.Path != "" && msg.Line > 0 && m.pointedThread(msg) == th.ID:
@@ -278,6 +297,15 @@ func (m *Model) threadSays(th readmodel.Thread) []threadSay {
 		}
 	}
 	return out
+}
+
+// acceptedNow reports whether msg is the record that th's plan of now was accepted as it
+// was: the plan's own frame shows the same version, text and time. The record of a plan
+// edited has the agent's text, which the frame has not, so it stays.
+func acceptedNow(th readmodel.Thread, msg readmodel.Message) bool {
+	p := th.Plan
+	return p != nil && p.State == "accepted" && msg.Thread == th.ID && msg.Kind == "accepted" &&
+		msg.ProposalKind == kindPlan && msg.ProposalVersion == p.Version
 }
 
 // pointedThread is the thread a word with no thread that points at a line shows in: the
@@ -443,6 +471,44 @@ func cardLines(m *Model, th readmodel.Thread, flow []flowItem, opt cardOpt) []ca
 	return out
 }
 
+// lastUserMove is when the user last said something on th or accepted its plan, as far as
+// it is read (zero: not known).
+func (m *Model) lastUserMove(th readmodel.Thread) time.Time {
+	var at time.Time
+	if p := th.Plan; p != nil && p.AcceptedAt != nil {
+		at = *p.AcceptedAt
+	}
+	if m.convHere() {
+		for _, msg := range m.conv.msgs {
+			if msg.Thread == th.ID && msg.Kind == "say" && msg.AuthorKind == "user" && msg.CreatedAt.After(at) {
+				at = msg.CreatedAt
+			}
+		}
+	}
+	return at
+}
+
+// replyingLine is the last line under th in w cells while an agent writes its answer: on
+// a local thread awaiting the agent, when an agent's wait on the change ended a moment ago,
+// after the user's last move on the thread ("" otherwise). The watches do not name a thread,
+// so every thread awaiting one has it.
+func (m *Model) replyingLine(th readmodel.Thread, w int) string {
+	if th.Talk == nil || th.Talk.State != string(review.TalkAwaitingAgent) {
+		return ""
+	}
+	x := m.replying()
+	if x == nil || m.lastUserMove(th).After(*x.Ended) {
+		return "" // (what was written since is not what it took)
+	}
+	name := oneLine(termsafe.Visible(strings.TrimPrefix(x.Writer, "agent:mcp:")))
+	s := cut(" "+gl().Agent+" "+tCardReplying.F(m.lang, name), w)
+	took := tSep.In(m.lang) + tCardTook.F(m.lang, watchFor(m.lang, m.opt.Now().Sub(*x.Ended)))
+	if room := w - cellWidth(s); room > 0 {
+		return toneAgent.Render(s) + stDim.Render(cut(took, room))
+	}
+	return toneAgent.Render(s)
+}
+
 // cardBlockLines is one element framed in w cells (a proposal waiting or the one selected:
 // heavy), its body cut to limit lines (0: whole) with a line telling how many more. Below
 // boxMin: no frame, as blockLines. A record is one grey line.
@@ -516,10 +582,7 @@ func waitingProposal(th readmodel.Thread) bool {
 func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 	sep := tSep.In(l)
 	n := wordCount(th)
-	state := threadState(l, th)
-	if s := statusMarks(th); s != "" {
-		state = s + " " + state
-	}
+	state := headState(l, th)
 	head := short(th.ID) + sep + cardWhere(l, th) + sep
 	if waitingProposal(th) {
 		// Before the words that may be cut off: a proposal waits for the user.
@@ -534,7 +597,11 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 			writer = sayWriter(l, *f)
 		}
 		// 12 cells at least: what the thread is about matters more than its state's words.
-		room := max(min(w-cellWidth(head)-cellWidth(rest)-cellWidth(sep)-cellWidth(tCardQuote.F(l, writer, "")), 30), 12)
+		left := w - cellWidth(head) - cellWidth(rest) - cellWidth(sep) - cellWidth(tCardQuote.F(l, writer, ""))
+		if left < 12 && saysFixed(th) {
+			return head + rest // (that it was fixed is not cut off; the words are read open)
+		}
+		room := max(min(left, 30), 12)
 		return head + tCardQuote.F(l, writer, cut(first, room)) + sep + rest
 	}
 	return head + rest

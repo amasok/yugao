@@ -42,6 +42,7 @@ var (
 	tKeyAsk       = i18n.New("i 質問", "i ask")
 	tKeyResolveX  = i18n.New("X 解決", "X resolve")
 	tKeyReopenX   = i18n.New("X 開き直す", "X reopen")
+	tKeyThisFix   = i18n.New("F このスレッドの修正だけ", "F its fixes only")
 	tKeyEditDraft = i18n.New("e 下書きを直す", "e edit draft")
 	// tab between a thread's reply proposal and its plan (design-thread.md 4 章).
 	tKeySwitchProp = i18n.New("tab 案を替える", "tab switch proposal")
@@ -294,6 +295,13 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 	}
 	ps := threadProposals(th)
 	if p, ok := m.pickOf(th.ID, ps); ok && (p.Proposal == "waiting" || isPlan(p)) {
+		if local && p.Proposal != "waiting" && th.Plan != nil && anyFix(th.Plan.Fixes) {
+			// The plan accepted and fixed since (not by a fix linked before it): the fix is
+			// looked at and the thread resolved.
+			out = append(out, x, tKeyTalk, tKeyThisFix, tKeyFold)
+			add(th.State != "resolved", tKeyDropProposal)
+			return out
+		}
 		if p.Proposal == "waiting" {
 			out = append(out, tKeyAccept, tKeyEditIt)
 		}
@@ -304,6 +312,7 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 		add(!local, tKeyAsk)
 		add(reply, write)
 		add(local, x)
+		add(p.Proposal != "waiting", tKeyFold)
 		return out
 	}
 	if !local && th.GitHub != nil && th.Draft() != nil {

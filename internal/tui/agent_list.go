@@ -469,11 +469,7 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	if r := roleWord(l, th.Role); r != "" {
 		parts = append(parts, r)
 	}
-	state := threadState(l, th)
-	if s := statusMarks(th); s != "" {
-		state = s + " " + state
-	}
-	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, state), sep), w))}
+	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, headState(l, th)), sep), w))}
 	var body []string
 	if isOutdated(th) && th.Anchor != nil {
 		body = m.originLines(th, w)
@@ -482,6 +478,9 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	}
 	for _, c := range cardLines(m, th, threadFlow(m, th), cardOpt{width: max(w-1, 1), cut: true}) {
 		body = append(body, " "+c.text)
+	}
+	if s := m.replyingLine(th, max(w-1, 1)); s != "" {
+		body = append(body, " "+s)
 	}
 	return append(head, scrollEnd(body, max(room-1, 1), back)...)
 }

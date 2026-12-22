@@ -156,13 +156,29 @@ func TestPlanNotes(t *testing.T) {
 		t.Error("said unwatched before the watchers were read")
 	}
 	watchAt(m, readmodel.ChangeWatchers{})
+	if n, _ := lines("agent は見張っていません"); n != 0 {
+		t.Error("said unwatched with a fix linked after the plan")
+	}
+	plan := m.ov.Threads[0].Plan
+	fixes := plan.Fixes
+	plan.Fixes = nil
+	m.ovGen++
 	if n, _ := lines("agent は見張っていません"); n != 1 {
 		t.Errorf("unwatched on %d lines:\n%s", n, screenOf(m))
 	}
+	m.ov.Threads[0].State, m.ov.Threads[0].Talk.State = "resolved", "resolved"
+	m.dview.setOpen(m, th.ID, true)
+	if n, _ := lines("agent は見張っていません"); n != 0 {
+		t.Error("said unwatched on a resolved thread")
+	}
+	m.ov.Threads[0].State, m.ov.Threads[0].Talk.State = "open", "open"
+	m.ovGen++
 	watchAt(m, readmodel.ChangeWatchers{Watchers: []readmodel.Watcher{{Writer: "agent:cli", State: readmodel.WatchStateWatching, Since: time.Now()}}})
 	if n, _ := lines("agent は見張っていません"); n != 0 {
 		t.Error("said unwatched while an agent watches")
 	}
+	plan.Fixes = fixes
+	m.ovGen++
 	m.pushView(&threadView{thread: th.ID})
 	m.height = 60
 	check("the thread's screen")
