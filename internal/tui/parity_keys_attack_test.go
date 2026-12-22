@@ -11,7 +11,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The moved keys pushed at (openspec/changes/review-parity design.md 1・2 章): the real
+// The moved keys pushed at (openspec/changes/archive/2026-12-23-review-parity design.md 1・2 章): the real
 // store, the screen changing under a question, and narrow screens.
 
 // With the real store: D never reaches a proposal (before the question or under it), x never

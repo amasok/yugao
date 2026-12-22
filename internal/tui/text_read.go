@@ -210,7 +210,7 @@ var (
 	tThKeyReply     = i18n.New("r 返信", "r reply")
 	tThKeyEditDraft = i18n.New("e 下書きを直す", "e edit draft")
 	tThKeyDelDraft  = i18n.New("D 下書きを消す", "D delete draft")
-	// x, which resolved here before, only says X (openspec/changes/review-parity design.md 2 章).
+	// x, which resolved here before, only says X (openspec/changes/archive/2026-12-23-review-parity design.md 2 章).
 	tThMovedResolve     = i18n.New("解決・開き直すのは X です", "X resolves and reopens")
 	tThMovedResolveProp = i18n.New("解決・開き直すのは X です (案を捨てるのは差分か 5 agent で x)", "X resolves and reopens (x discards the proposal on the diff or 5 agent)")
 	tThFrom             = i18n.New("元: %s", "from: %s")

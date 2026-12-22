@@ -43,13 +43,11 @@ func oldStore(t *testing.T) migRepo {
 	// The last migration is taken out too, so that migrating it again would succeed: a
 	// test that the store is not migrated cannot pass by an error of SQL (change-refs
 	// design.md 9.2).
-	if v := StoreVersion(); v != 29 {
-		t.Fatalf("the store's migrations are %d, oldStore knows 29: take out the last one again", v)
+	if v := StoreVersion(); v != 30 {
+		t.Fatalf("the store's migrations are %d, oldStore knows 30: take out the last one again", v)
 	}
-	// 29: the cleanup after a merge (pr-followup design-merge.md 7 章). What it added to the
-	// CHECKs of events and outbox stays: the migration makes the tables again and does not
-	// read them.
-	m.sql(t, `DROP TABLE merge_cleanups;`)
+	// 30: the head of a draft (review-parity design.md 3.5).
+	m.sql(t, `ALTER TABLE gh_replies DROP COLUMN head_oid;`)
 	m.sql(t, fmt.Sprintf("PRAGMA user_version = %d", StoreVersion()-1))
 	if err := os.RemoveAll(filepath.Join(common, "yugao", "backups")); err != nil {
 		t.Fatal(err)

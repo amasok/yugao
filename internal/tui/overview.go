@@ -44,7 +44,7 @@ type overviewView struct {
 
 	// On another person's pull request the description, which may be long, is read with j and
 	// k: the selection takes the keys only while its row is on the screen (selOn), as the
-	// last drawing had it (openspec/changes/review-parity design.md 3.3).
+	// last drawing had it (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 	selOn bool
 	rowAt []int // the line of each row of the lists
 	from  int   // the lines on the screen: [from, to)
@@ -311,6 +311,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 			body = append(body, fit(l, lw)+stDim.Render(gl().Sep)+cut(r, rw))
 		}
 	}
+	for i := range body {
+		body[i] = strings.ReplaceAll(body[i], nbsp, " ") // (keepWords': the lines are folded)
+	}
 	o.selLine, o.rowAt = -1, nil
 	if local {
 		return body // (its commits are above)
@@ -474,8 +477,14 @@ func reflow(lines []string, w int) []string {
 		for i, p := range strings.Split(wrapped, "\n") {
 			if i > 0 {
 				p = "   " + strings.TrimLeft(p, " ")
-				for _, q := range strings.Split(hardwrapCells(p, w, true), "\n") {
-					out = append(out, q)
+				// Put in, it may be too long again: folded between words where it can be.
+				for j, q := range strings.Split(wrapCells(p, w), "\n") {
+					if j > 0 {
+						q = "   " + strings.TrimLeft(q, " ")
+					}
+					if strings.TrimSpace(ansi.Strip(q)) != "" {
+						out = append(out, strings.Split(hardwrapCells(q, w, true), "\n")...)
+					}
 				}
 				continue
 			}

@@ -14,7 +14,7 @@ var (
 	tPubTaskDrop  = i18n.New("(t で外す) ", "(t to leave out) ")
 	tPubTaskFrom  = i18n.New("%s から", "from %s")
 	tPubLostTyped = i18n.New("a で足した名前は、もう一度 a で足してください", "add the names added with a again with a")
-	// + added a reviewer here before (openspec/changes/review-parity design.md 5 章).
+	// + added a reviewer here before (openspec/changes/archive/2026-12-23-review-parity design.md 5 章).
 	tPubMovedAdd     = i18n.New("レビュアーを足すのは a です", "a adds a reviewer")
 	tPubNoteJoin     = i18n.New("%s。%s", "%s; %s")
 	tPubMade         = i18n.New("PR #%d を作りました %s (o でブラウザで開く)", "made PR #%d %s (o opens it in the browser)")
@@ -141,7 +141,7 @@ var (
 	tOpAsk         = i18n.New("レビューの依頼", "review request")
 	tOpReview      = i18n.New("レビュー", "review")
 	tOpReviewOf    = i18n.New("レビュー (%s)", "review (%s)")
-	// What a review sent (openspec/changes/review-parity design.md 3.4).
+	// What a review sent (openspec/changes/archive/2026-12-23-review-parity design.md 3.4).
 	tSentApprove  = i18n.New("承認", "approve")
 	tSentRequest  = i18n.New("変更を求める", "request changes")
 	tSentComment  = i18n.New("コメント", "comment")

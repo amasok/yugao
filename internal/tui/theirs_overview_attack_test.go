@@ -9,7 +9,7 @@ import (
 )
 
 // Attacks on the lists of the overview of another person's pull request
-// (openspec/changes/review-parity design.md 3.3).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.3).
 
 func longDesc() string { return strings.Repeat("説明の行\n\n", 60) }
 

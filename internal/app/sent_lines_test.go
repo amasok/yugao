@@ -13,7 +13,7 @@ import (
 )
 
 // The line drafts of the review of another person's pull request, once sent
-// (openspec/changes/review-parity design.md 3.2, tasks 2.1・2.6): hidden from the user once
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2, tasks 2.1・2.6): hidden from the user once
 // their comments were copied back, and only then.
 
 const sentToken = "AAAAAAAAAAAAAAAAAAAAAA"

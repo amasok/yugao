@@ -45,7 +45,7 @@ func TestMigration17Memo(t *testing.T) {
 	}
 	defer s.Close()
 	after := rowsOf(t, s.db, `SELECT * FROM gh_replies ORDER BY id`)
-	if want := []string{before[0] + "|memo=0|accepted_at=NULL|request_id=NULL|version=1"}; !reflect.DeepEqual(after, want) {
+	if want := []string{before[0] + "|memo=0|accepted_at=NULL|request_id=NULL|version=1|head_oid=NULL"}; !reflect.DeepEqual(after, want) {
 		t.Errorf("replies = %v, want %v", after, want)
 	}
 	if _, err := s.db.Exec(`UPDATE gh_replies SET memo = 2 WHERE id = 'rp_1'`); err == nil {

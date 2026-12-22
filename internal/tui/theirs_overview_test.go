@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -13,7 +15,7 @@ import (
 )
 
 // The overview of another person's pull request after its review was sent
-// (openspec/changes/review-parity design.md 3.2〜3.4).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.2〜3.4).
 
 var theirsNow = time.Date(2026, 12, 23, 9, 0, 0, 0, time.UTC)
 
@@ -209,6 +211,33 @@ func TestSentLineShown(t *testing.T) {
 	m.ov.Threads, m.ov.SentLines = nil, []readmodel.Thread{th}
 	if m.findThread("th_L") == nil {
 		t.Error("the thread open is not found any more")
+	}
+}
+
+// The review's operation on narrow lines: broken only after a separator in its brackets, so
+// that the mark stays with the word before it.
+func TestReviewOpKeepsItsMark(t *testing.T) {
+	t.Parallel()
+	for _, lang := range []i18n.Lang{i18n.Ja, i18n.En} {
+		for state, mark := range map[string]string{"done": "✓", "failed": strings.TrimSpace(tOutboxFailed.In(lang)), "held": strings.TrimSpace(tOutboxHeld.In(lang))} {
+			for w := 40; w <= 200; w++ {
+				m := theirsModel(w, 40, "")
+				m.lang = lang
+				m.ov.Outbox = []readmodel.PublishOp{{Kind: "submit_review", State: state, Approval: "review_pr",
+					Event: "REQUEST_CHANGES", HasBody: true, Lines: 3}}
+				m.ov.OutboxFingerprint = strings.Repeat("3f9a", 16)
+				out := ansi.Strip(strings.Join(m.overviewLines(m.oview, w), "\n"))
+				if strings.Contains(out, nbsp) {
+					t.Errorf("%s %d: nbsp left", state, w)
+				}
+				// Each part is whole on a line, the last with the mark.
+				for _, s := range []string{"(" + tSentRequest.In(lang), tSentBodyN.F(lang, 1), tSentLines.N(lang, 3, 3) + ") " + mark} {
+					if !strings.Contains(out, s) {
+						t.Errorf("%s %d: %q is broken:\n%s", state, w, s, out)
+					}
+				}
+			}
+		}
 	}
 }
 

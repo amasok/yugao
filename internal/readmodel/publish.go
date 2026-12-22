@@ -267,7 +267,7 @@ type PublishOp struct {
 	Draft    bool          `json:"draft,omitempty"`
 	// Reviewers are who a review request asks (logins and "<org>/<slug>").
 	Reviewers []termsafe.Text `json:"reviewers,omitempty"`
-	// Event, Lines and HasBody are what a submit_review sends (openspec/changes/review-parity
+	// Event, Lines and HasBody are what a submit_review sends (openspec/changes/archive/2026-12-23-review-parity
 	// design.md 3.4): its event ("" when not one of GitHub's), how many line comments, and
 	// whether it has a comment on the whole review. The TUI's, not in JSON.
 	Event   string `json:"-"`
@@ -276,7 +276,7 @@ type PublishOp struct {
 }
 
 // ReviewSent is what one approval to review another person's pull request sent
-// (openspec/changes/review-parity design.md 3.4).
+// (openspec/changes/archive/2026-12-23-review-parity design.md 3.4).
 type ReviewSent struct {
 	Event   string // the review's ("" when it was stacked, or not one of GitHub's)
 	Body    bool   // a comment on the whole review
