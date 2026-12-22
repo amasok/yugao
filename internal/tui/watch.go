@@ -8,6 +8,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
 	"github.com/amasok/yugao/internal/termsafe"
@@ -32,10 +33,18 @@ var (
 	tWatchAll      = i18n.New("全体", "all")
 	tWatchAllOf    = i18n.New("全体 (%s)", "all (%s)")
 	tWatchDashMore = i18n.New("+%d", "+%d")
+
+	tAgentOnVia     = i18n.New("agent: つながっている (%s、%s前)", "agent: connected (%s, %s ago)")
+	tAgentOn        = i18n.New("agent: つながっている (%s前)", "agent: connected (%s ago)")
+	tAgentWritesVia = i18n.New("agent: つながっている (%s、返事を書いています)", "agent: connected (%s, writing its answer)")
+	tAgentWrites    = i18n.New("agent: つながっている (返事を書いています)", "agent: connected (writing its answer)")
 )
 
 // watchMark is the mark of a lane watched.
 const watchMark = "◉"
+
+// maxLaneShown is how many cells of a lane, or of an agent's name, the dashboard shows.
+const maxLaneShown = 24
 
 // watchFor is how long d is, in seconds, minutes or hours.
 func watchFor(l i18n.Lang, d time.Duration) string {
@@ -152,32 +161,8 @@ func (c *CrossModel) readWatches() tea.Cmd {
 // whole repository. Only the registered repositories' (the one of the dashboard, when it is
 // narrowed to one) are counted. The order is the newest watch's first.
 func (c *CrossModel) watchedLanes() []string {
-	if len(c.watches) == 0 {
-		return nil
-	}
-	var scopes []string
-	one := ""
-	if c.dash != nil {
-		one = c.dash.oneRepo()
-	}
-	for _, r := range c.reg.Repos {
-		if r.GitHub != "" && (one == "" || r.RepoKey() == one) {
-			scopes = append(scopes, r.GitHub)
-		}
-	}
-	if c.opt.Here != nil && (one == "" || one == c.opt.Here.Key) {
-		if s := c.scopeOf(c.opt.Here.Key); s != "" {
-			scopes = append(scopes, s)
-		}
-	}
-	now := c.opt.Now()
-	ws := slices.Clone(c.watches)
-	slices.SortStableFunc(ws, func(a, b app.Watch) int { return b.Since.Compare(a.Since) })
 	var out []string
-	for _, w := range ws {
-		if app.WatchState(w, now) == "" || !slices.ContainsFunc(scopes, func(s string) bool { return app.SameScope(s, w.Scope) }) {
-			continue
-		}
+	for _, w := range c.watchesHere() {
 		var lane string
 		switch {
 		case w.Lane != "":
@@ -197,6 +182,97 @@ func (c *CrossModel) watchedLanes() []string {
 		}
 	}
 	return out
+}
+
+// watchesHere are the watches on now, or ended a moment ago (app.WatchState), of the
+// registered repositories (the one of the dashboard, when it is narrowed to one), the
+// newest first.
+func (c *CrossModel) watchesHere() []app.Watch {
+	if len(c.watches) == 0 {
+		return nil
+	}
+	var scopes []string
+	one := ""
+	if c.dash != nil {
+		one = c.dash.oneRepo()
+	}
+	for _, r := range c.reg.Repos {
+		if r.GitHub != "" && (one == "" || r.RepoKey() == one) {
+			scopes = append(scopes, r.GitHub)
+		}
+	}
+	if c.opt.Here != nil && (one == "" || one == c.opt.Here.Key) {
+		if s := c.scopeOf(c.opt.Here.Key); s != "" {
+			scopes = append(scopes, s)
+		}
+	}
+	now := c.opt.Now()
+	ws := slices.DeleteFunc(slices.Clone(c.watches), func(w app.Watch) bool {
+		return app.WatchState(w, now) == "" || !slices.ContainsFunc(scopes, func(s string) bool { return app.SameScope(s, w.Scope) })
+	})
+	slices.SortStableFunc(ws, func(a, b app.Watch) int { return b.Since.Compare(a.Since) })
+	return ws
+}
+
+// agentText is the dashboard's word of an agent connected (openspec/changes/local-canvas
+// design-dash.md 3): the newest wait on now, else the newest ended a moment ago (the agent
+// writes its answer); "" for none, which says nothing of an agent that does not wait.
+func (c *CrossModel) agentText() string {
+	ws := c.watchesHere()
+	if len(ws) == 0 {
+		return ""
+	}
+	now := c.opt.Now()
+	w := ws[0]
+	on := false
+	for _, x := range ws {
+		if app.WatchState(x, now) == readmodel.WatchStateWatching {
+			w, on = x, true
+			break
+		}
+	}
+	via := ""
+	switch {
+	case strings.HasPrefix(w.Writer, "agent:mcp:"):
+		via = "MCP"
+	case w.Writer == "agent:cli":
+		via = "CLI"
+	}
+	since := watchFor(c.lang, now.Sub(w.Since))
+	switch {
+	case on && via != "":
+		return tAgentOnVia.F(c.lang, via, since)
+	case on:
+		return tAgentOn.F(c.lang, since)
+	case via != "":
+		return tAgentWritesVia.F(c.lang, via)
+	}
+	return tAgentWrites.In(c.lang)
+}
+
+// rowWatch is the watch that covers row r's change (app.WatchCovers): one on now first,
+// then the newest; ok false when no agent watches it.
+func (c *CrossModel) rowWatch(r readmodel.DashRow) (w app.Watch, ok bool) {
+	if r.Change == nil || len(c.watches) == 0 {
+		return w, false
+	}
+	id, err := review.ParseChangeID(r.ChangeID)
+	if err != nil {
+		return w, false
+	}
+	scope, now := c.scopeOf(r.Key), c.opt.Now()
+	best := ""
+	for _, x := range c.watches {
+		st := app.WatchState(x, now)
+		if st == "" || !app.SameScope(scope, x.Scope) || !app.WatchCovers(x, id, r.Change.Lane) {
+			continue
+		}
+		on, was := st == readmodel.WatchStateWatching, best == readmodel.WatchStateWatching
+		if !ok || on && !was || on == was && x.Since.After(w.Since) {
+			w, ok, best = x, true, st
+		}
+	}
+	return w, ok
 }
 
 // changeLane is the lane of the change w watches, from the dashboard's rows ("" when it is
@@ -227,7 +303,7 @@ func (c *CrossModel) watchDashText() string {
 	parts := make([]string, 0, len(shown)+2)
 	parts = append(parts, tWatchDash.In(c.lang))
 	for _, l := range shown {
-		parts = append(parts, oneLine(termsafe.Visible(l))+" "+watchMark)
+		parts = append(parts, cut(termsafe.Visible(l), maxLaneShown)+" "+watchMark)
 	}
 	if n := len(lanes) - len(shown); n > 0 {
 		parts = append(parts, tWatchDashMore.F(c.lang, n))

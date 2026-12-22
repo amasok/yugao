@@ -232,6 +232,54 @@ type CrossRow struct {
 	// ⏳. Out of JSON: a mark of what a person read (agent-watch design-status.md 11.5).
 	Unread        int        `json:"-"`
 	AwaitingSince *time.Time `json:"-"`
+	// LocalTalk is what the TUI's section 3 shows of the talk with the agent. Out of JSON.
+	LocalTalk
+}
+
+// LocalTalk is what of one's own change's talk with the agent the dashboard's section 3
+// shows (openspec/changes/local-canvas design-dash.md 2.1, 4.1).
+type LocalTalk struct {
+	// Plans are those of the proposals that are plans; AgentThreads the unresolved threads
+	// an agent started and the user has not opened (review.DashCount).
+	Plans        int `json:"-"`
+	AgentThreads int `json:"-"`
+	// LocalAwaiting is since when the user waits an agent (review.LocalAwaiting; nil: not
+	// waiting).
+	LocalAwaiting *time.Time `json:"-"`
+	// UnreadAt and AwaitingAt are where the agents' newest word not read, and what is
+	// awaited, are.
+	UnreadAt   DashPlace `json:"-"`
+	AwaitingAt DashPlace `json:"-"`
+}
+
+// DashPlace is a place of a change (review.ThreadPlace), its path made safe and on one line.
+type DashPlace struct {
+	Kind review.PlaceKind
+	Path termsafe.Text
+	Line int
+}
+
+// dashPlaceOf is p, its values checked.
+func dashPlaceOf(p review.ThreadPlace) DashPlace {
+	switch p.Kind {
+	case review.PlaceWhole, review.PlaceRequest:
+		return DashPlace{Kind: p.Kind}
+	case review.PlaceLine:
+		return DashPlace{Kind: p.Kind, Path: termsafe.TextOf(textfit.OneLine(termsafe.Path(p.Path))).Clip(review.MaxCrossText),
+			Line: int(min(max(p.Line, 0), 1<<31-1))}
+	}
+	return DashPlace{}
+}
+
+// localTalkOf is change c's, its values checked.
+func localTalkOf(c review.CrossChange) LocalTalk {
+	out := LocalTalk{Plans: count(c.Plans), AgentThreads: count(c.AgentThreads), UnreadAt: dashPlaceOf(c.UnreadAt),
+		AwaitingAt: dashPlaceOf(c.AwaitingAt)}
+	if !c.Wait.Since.IsZero() {
+		t := c.Wait.Since
+		out.LocalAwaiting = &t
+	}
+	return out
 }
 
 // ConvMarksOf are conversation marks m as a row shows them: the unread count bounded as
@@ -284,6 +332,7 @@ func CrossRowOf(repo string, c review.CrossChange) CrossRow {
 	r.Drafts, r.Proposals = count(c.Drafts), count(c.Proposals)
 	r.Lane = review.LaneOf(string(c.Lane))
 	r.Unread, r.AwaitingSince = ConvMarksOf(c.Marks)
+	r.LocalTalk = localTalkOf(c)
 	return r
 }
 

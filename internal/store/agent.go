@@ -210,11 +210,13 @@ const maxUnreadCounted = 100
 // another type is no message's time), on the index agent_messages(change_id, created_at):
 // the agents' last say is the first met from the end, the user's last only looked for
 // after it, and the unread counted up to maxUnreadCounted (a row shows 99+).
+// WholeUserAt and WholeAgentAt are not read here (wholeTalks).
 func conversationMarks(ctx context.Context, q querier, id string) (review.ConversationMarks, error) {
 	var out review.ConversationMarks
 	rows, err := q.QueryContext(ctx, `WITH
   r AS (SELECT CASE WHEN typeof(read_at) = 'text' THEN read_at ELSE '' END AS at FROM message_reads WHERE change_id = ?1),
-  a AS (SELECT created_at AS at FROM agent_messages WHERE change_id = ?1 AND typeof(created_at) = 'text'
+  a AS (SELECT created_at AS at, substr(CAST(thread_id AS TEXT), 1, 64) AS thread FROM agent_messages
+    WHERE change_id = ?1 AND typeof(created_at) = 'text'
     AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:' ORDER BY created_at DESC LIMIT 1)
 SELECT
   (SELECT count(*) FROM (SELECT 1 FROM agent_messages WHERE change_id = ?1 AND typeof(created_at) = 'text'
@@ -224,7 +226,8 @@ SELECT
     AND created_at > ifnull((SELECT at FROM a), '') AND kind IN ('say', 'request')
     AND substr(CAST(author AS TEXT), 1, 5) = 'user:' ORDER BY created_at DESC LIMIT 1), ''),
   ifnull((SELECT substr(at, 1, 64) FROM a), ''),
-  ifnull((SELECT substr(at, 1, 64) FROM r), '')`, id, maxUnreadCounted)
+  ifnull((SELECT substr(at, 1, 64) FROM r), ''),
+  ifnull((SELECT thread FROM a), '')`, id, maxUnreadCounted)
 	if err != nil {
 		return out, err
 	}
@@ -232,9 +235,13 @@ SELECT
 	if !rows.Next() {
 		return out, rows.Err()
 	}
-	var user, agent, read string
-	if err := rows.Scan(&out.Unread, &user, &agent, &read); err != nil {
+	var user, agent, read, thread string
+	if err := rows.Scan(&out.Unread, &user, &agent, &read, &thread); err != nil {
 		return out, err
+	}
+	if thread != "" {
+		id, err := threadID(thread)
+		out.UnreadThread, out.UnreadLost = id, err != nil
 	}
 	if u := parseTime(user); !u.IsZero() && (agent == "" || u.After(parseTime(agent))) {
 		out.AwaitingSince = u

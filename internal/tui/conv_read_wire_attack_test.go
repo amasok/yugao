@@ -74,20 +74,21 @@ func TestAttackConvMarksDashboardLiveWire(t *testing.T) {
 	r.waitFor("3 ローカルの変更 1")
 	r.key("3")
 	r.waitUntil("the change's row", slow(15*time.Second), func(s string) bool { return strings.Contains(s, "三と四を英語に") })
-	if s := r.screen(); strings.Contains(s, "✉") || strings.Contains(s, "⏳") {
+	// (section 3 shows the talk in its agent column, local-canvas design-dash.md 2.1: ● and …)
+	if s := r.screen(); strings.Contains(s, "●1") || strings.Contains(s, "…1分未満") {
 		t.Fatalf("marks before anything was said:\n%s", s)
 	}
 	if _, err := cf.f.other.Review.Say(ctx, agent, app.SayInput{Change: cf.f.change, Body: "見ました"}); err != nil {
 		t.Fatal(err)
 	}
-	r.waitFor("✉1")
+	r.waitFor("●1")
 	if _, err := cf.f.tui.Review.Say(ctx, me, app.SayInput{Change: cf.f.change, Body: "ありがとう"}); err != nil {
 		t.Fatal(err)
 	}
-	r.waitFor("⏳")
+	r.waitFor("…1分未満")
 	if _, err := cf.f.other.Review.Say(ctx, agent, app.SayInput{Change: cf.f.change, Body: "どういたしまして"}); err != nil {
 		t.Fatal(err)
 	}
-	r.waitFor("✉2")
-	r.waitUntil("the wait ended", slow(10*time.Second), func(s string) bool { return !strings.Contains(s, "⏳") })
+	r.waitFor("●2")
+	r.waitUntil("the wait ended", slow(10*time.Second), func(s string) bool { return !strings.Contains(s, "…1分未満") })
 }
