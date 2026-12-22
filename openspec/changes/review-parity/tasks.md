@@ -10,12 +10,12 @@
 - [ ] 1.4 `internal/tui/sendall.go` の `key`: `t` → 返信の行の「解決も」、`x` は案内だけ (ほかの人の PR)。`confirmHeld` の並びの `x` を `t` に
 - [ ] 1.5 文: `text_respond.go`・`text_read.go`・`comments_text.go`・`help_screens_text.go` のキーの語と `?` の一覧 (`tRespNoLocal` の `Q`、`tComHelp` の「`c` レビュー全体のコメント」は「`C` 全体のコメント」に)。前のキーの案内の文
 - [ ] 1.6 文書: `docs/tui.md` (`tui open --approval` の段落・ほかの人の PR のレビューの節・キーの表のコメントのタブ/スレッド/送る前の確認/対応の画面・「対応の画面」の節)・`docs/getting-started.md`・`docs/workflow.md`・`docs/usecases.md` (スレッドの `x` で解決) と英語版
-- [ ] 1.7 (design.md の Q1 で「そろえる」のとき) `internal/tui/publish.go` の `key`・`revKey`: レビュアーを足すのを `a` に、`+` は案内だけ。`confirmHeld` の並び・`tPubHelp`・`docs/tui.md` の確認の画面の行と英語版。この変更の specs に、pr-publish の「PR を出す確認の画面でレビュアーを選ぶ」と「レビュアーの名前を確かめて id に直す」の MODIFIED (`+` → `a`) を足す
+- [ ] 1.7 (design.md の Q1。2026-12-22 に「そろえる」と決定) `internal/tui/publish.go` の `key`・`revKey`: レビュアーを足すのを `a` に、`+` は案内だけ。`confirmHeld` の並び・`tPubHelp`・`docs/tui.md` の確認の画面の行と英語版。この変更の specs に、pr-publish の「PR を出す確認の画面でレビュアーを選ぶ」と「レビュアーの名前を確かめて id に直す」の MODIFIED (`+` → `a`) を足す
 - [ ] 1.8 テスト: design.md 6 章の段 1
 
 ## 2. 送ったあとの表示 (#278 の 1〜3、design.md 3.1〜3.4)
 
-- [ ] 2.1 `internal/app/query.go`: `changeView.sentLine` と、`visible` の人が見るときだけの分け (design.md 3.2 の 4 つの条件)。`visibleToAnyAgent` は変えない。残したスレッドの印を `internal/readmodel` のスレッドに足し (`json:"-"`)、TUI の語「送った」(`internal/tui/render.go` の `stateWord`) にする
+- [ ] 2.1 `internal/app/query.go`: `changeView.sentLine` と、`visible` の人が見るときだけの分け (design.md 3.2 の 4 つの条件)。`visibleToAnyAgent` は変えない。残したスレッドの印を `internal/readmodel` のスレッドに足し (`json:"-"`)、TUI の語「送った」(`internal/tui/render.go` の `stateWord`) にする。取り込めたかを数えるのは、yugao の印が付いたコメントだけにする (ブラウザで書いた同じ文のコメントで、先に外れないように)。テストも足す
 - [ ] 2.2 `internal/tui/github.go`・`overview.go`: `listsThreads(ov)`。`published` だけを見ている `ghThreadLines`・`selectable`・`ghOverviewKey` (`enter`/`n` の条件も)・`filesAndThreads`・`overviewLines`・`overviewView.lines`・概要の案内と `?` の文を `theirs` でも。選びは見えている行だけ (design.md 3.3)。見出しの数と「相手の返事待ち」
 - [ ] 2.3 `internal/readmodel` の `PublishOp`・`FromOps`: `Event`・`Lines`・`HasBody` (`json:"-"`)。`internal/tui/respond.go` の `opName`・`publish.go` の `overviewOutbox`: 種類と件数。`tOpBody` を「レビュー全体のコメント」に
 - [ ] 2.4 `internal/readmodel` の `SendResult.Review` (`json:"-"`) と `internal/app/sender.go` の `finishReview` (下書きのレビューに積んだときの終わりの処理も): 種類と件数。`internal/tui/publish.go` の `gotSend` (2 つ以上なら今の文)
