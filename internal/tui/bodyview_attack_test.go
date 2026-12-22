@@ -91,6 +91,20 @@ func TestAttackBodyScreenHostile(t *testing.T) {
 					if next != n+1 {
 						t.Fatalf("w %d: %d lines of %d", w, next-1, n)
 					}
+					// Each row as drawn, before the frame clips it: nothing of it is lost.
+					headings := map[string]bool{}
+					for i, r := range b.rows {
+						if r.kind == rowThread {
+							headings[r.thread] = true
+						}
+						if s := b.draw(m, i, true, false, false, w); cellWidth(s) > w {
+							t.Fatalf("w %d: a row of %d cells: %q", w, cellWidth(s), s)
+						}
+					}
+					// (a thread past the body's end is under its last line, not lost)
+					if len(headings) != len(m.ov.Threads) {
+						t.Fatalf("w %d: %d of %d threads shown", w, len(headings), len(m.ov.Threads))
+					}
 					step := 1
 					if bi > 0 {
 						step = len(b.rows)/7 + 1
