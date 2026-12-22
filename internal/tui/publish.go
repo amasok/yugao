@@ -26,6 +26,7 @@ type pubView struct {
 	draft    bool
 	taskOff  bool // t: the Asana task's link left out of the body
 	off      int  // the scroll
+	pin      int  // the lines kept at the foot as last drawn (what is sent)
 	busy     bool // approving
 	reads    int  // reads again on their way (after e): y waits for the last (#43)
 	showDiff bool // d: the unreviewed commits' diff in place of the body
@@ -315,8 +316,21 @@ func (ps *pubView) title(m *Model) string {
 	return tPubTitle.In(m.lang) + oneLine(ps.pv.Repo)
 }
 
+// pubPinHeight is the least height of the terminal at which what is sent is kept at the foot
+// (local-canvas design-publish.md 1.2): under it, it is only the last section.
+const pubPinHeight = 12
+
 func (ps *pubView) lines(m *Model, w, room int) []string {
 	lines := ps.all(m, w)
+	var pin []string
+	if !ps.showDiff && len(lines) > room && m.height >= pubPinHeight {
+		// What is sent stays at the foot, the rest scrolls above it.
+		if p := ps.sendPin(m.lang, w); len(p) < room {
+			pin, room = p, room-len(p)
+			lines = lines[:len(lines)-len(ps.sendSection(m.lang, w))]
+		}
+	}
+	ps.pin = len(pin)
 	if !ps.showDiff {
 		switch {
 		case ps.add != nil:
@@ -326,8 +340,19 @@ func (ps *pubView) lines(m *Model, w, room int) []string {
 			ps.off = showLines(ps.off, ps.revLine, 1, room)
 		}
 	}
-	return scrolled(lines, &ps.off, room)
+	lines = scrolled(lines, &ps.off, room)
+	if len(pin) == 0 {
+		return lines
+	}
+	out := append([]string{}, lines[:min(room, len(lines))]...)
+	for len(out) < room {
+		out = append(out, "")
+	}
+	return append(out, pin...)
 }
+
+// page is how many of the screen's lines scroll by at once.
+func (ps *pubView) page(m *Model) int { return max(m.room(ps.keys(m))-ps.pin, 1) }
 
 // all are the screen's lines, unscrolled (they note the lines of the reviewers' cursor and
 // of +).
@@ -366,27 +391,126 @@ func (ps *pubView) all(m *Model, w int) []string {
 	}
 	out = append(out, rule(tPubCommitsRule.F(l, len(pv.Commits)), w))
 	for _, c := range pv.Commits {
-		if c.Unreviewed {
-			out = append(out, stWarn.Render(cut(" ⚠ "+shortOID(c.OID)+"  "+oneLine(c.Subject), w-30))+stDim.Render(tPubUnrevCommit.In(l)))
-			continue
-		}
-		out = append(out, "   "+shortOID(c.OID)+"  "+oneLine(c.Subject))
+		out = append(out, pubCommitLine(l, c, w))
 	}
 	out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
-	out = append(out, rule(tPubBodyRule.In(l), w))
-	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
-		out = append(out, stDim.Render(tPubNoBody.In(l)))
-	} else {
-		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
-		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
-	}
-	// The same words approval show prints (readmodel.ApprovalOf).
+	// The notes come before the body, which may be long. The same words approval show prints
+	// (readmodel.ApprovalOf).
 	notes := readmodel.PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)
 	if len(notes) > 0 {
 		out = append(out, rule(tPubNotesRule.In(l), w))
 		for _, n := range notes {
-			out = append(out, stWarn.Render("   "+n))
+			for _, s := range wrap(n, "   ", w) {
+				out = append(out, stWarn.Render(s))
+			}
 		}
+	}
+	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
+		out = append(out, rule(tPubBodyRule.In(l), w), stDim.Render(tPubNoBody.In(l)))
+	} else {
+		// Drawn as GitHub will show it, or raw with m: what is approved is the raw text.
+		hint := tOvDrawnHint
+		if m.pubRaw {
+			hint = tOvRawHint
+		}
+		out = append(out, rule(tPubBodyRule.In(l)+hint.In(l), w))
+		out = append(out, mdLines(m, body, "   ", w, m.pubRaw)...)
+	}
+	return append(out, ps.sendSection(l, w)...)
+}
+
+// pubSubjectLeast is the least a commit's subject is cut to before what is said after it is
+// said shorter.
+const pubSubjectLeast = 20
+
+// pubCommitLine is a commit the push sends: ⚠ before one not reviewed, the accepted plan it
+// was linked after behind its subject (local-canvas design-publish.md 1.1). Without the
+// room, the plan's thread goes first, then the words of ⚠, then the subject's end.
+func pubCommitLine(l i18n.Lang, c readmodel.PublishCommit, w int) string {
+	head := "   "
+	if c.Unreviewed {
+		head = " ⚠ "
+	}
+	head += shortOID(c.OID) + "  "
+	subject := oneLine(c.Subject)
+	plans := []string{""}
+	if n := len(c.Plans); n > 0 {
+		p := c.Plans[0]
+		plans = []string{"  " + tPubAfterPlan.F(l, gl().Agent, p.Version)}
+		if n > 1 {
+			plans = []string{"  " + tPubAfterPlans.F(l, gl().Agent, p.Version, n-1)}
+		} else if p.Thread != "" {
+			plans = []string{"  " + tPubAfterPlanIn.F(l, gl().Agent, p.Version, short(oneLine(p.Thread))), plans[0]}
+		}
+	}
+	whys := []string{""}
+	if c.Unreviewed {
+		whys = []string{tPubUnrevCommit.In(l), ""}
+	}
+	line := func(why, plan string, room int) string {
+		s := cut(head+subject, room)
+		if c.Unreviewed {
+			s = stWarn.Render(s)
+		}
+		if why != "" {
+			s += stDim.Render(why)
+		}
+		return s + plan
+	}
+	// The whole subject first, then one cut.
+	for _, least := range []int{cellWidth(subject), min(cellWidth(subject), pubSubjectLeast)} {
+		for _, why := range whys {
+			for _, plan := range plans {
+				if room := w - cellWidth(why) - cellWidth(plan); cellWidth(head)+least <= room {
+					return line(why, plan, room)
+				}
+			}
+		}
+	}
+	plan := plans[len(plans)-1]
+	return cut(line("", plan, max(w-cellWidth(plan), cellWidth(head))), w)
+}
+
+// sends are what the approval sends, as the user's choices are now (the operations of
+// app.Publish.Approve): the push, the pull request, the reviews asked for.
+func (ps *pubView) sends(l i18n.Lang) []string {
+	pv := ps.pv
+	push := tPubSendPush.N(l, len(pv.Commits), len(pv.Commits))
+	if pv.RemoteHas && pv.RemoteOID == pv.HeadOID {
+		push = tPubSendNoPush.In(l) // (the branch is there already)
+	}
+	pr := tPubSendPR
+	if ps.draft {
+		pr = tPubSendDraft
+	}
+	out := []string{push, pr.In(l)}
+	if n := pickedCount(pv.Reviewers, func(r readmodel.PublishReviewer) bool { return r.Selected }); n > 0 {
+		out = append(out, tPubSendAsk.N(l, n, n))
+	}
+	return out
+}
+
+// sendSection is the screen's last section: what is sent.
+func (ps *pubView) sendSection(l i18n.Lang, w int) []string {
+	out := []string{rule(tPubSends.In(l), w)}
+	for _, s := range joinWrapped(ps.sends(l), tSep.In(l), max(w-3, 1)) {
+		out = append(out, "   "+s)
+	}
+	return out
+}
+
+// sendPin is sendSection kept at the foot of a screen that scrolls: named on its line, not
+// by a rule.
+func (ps *pubView) sendPin(l i18n.Lang, w int) []string {
+	head := tPubSendsPin.In(l)
+	pad := strings.Repeat(" ", cellWidth(head))
+	var out []string
+	for _, s := range joinWrapped(ps.sends(l), tSep.In(l), max(w-cellWidth(head), 1)) {
+		if len(out) == 0 {
+			out = append(out, stHeader.Render(head)+s)
+			continue
+		}
+		out = append(out, pad+s)
 	}
 	return out
 }
@@ -581,13 +705,13 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	case "k", "up":
 		ps.off = max(ps.off-1, 0)
 	case "ctrl+d":
-		ps.off += m.room(ps.keys(m)) / 2
+		ps.off += ps.page(m) / 2
 	case "ctrl+u":
-		ps.off = max(ps.off-m.room(ps.keys(m))/2, 0)
+		ps.off = max(ps.off-ps.page(m)/2, 0)
 	case "ctrl+f":
-		ps.off += m.room(ps.keys(m))
+		ps.off += ps.page(m)
 	case "ctrl+b":
-		ps.off = max(ps.off-m.room(ps.keys(m)), 0)
+		ps.off = max(ps.off-ps.page(m), 0)
 	case "D":
 		ps.draft = !ps.draft
 	case "t":
@@ -779,7 +903,7 @@ func (m *Model) overviewOutbox(w int) []string {
 	case m.editing():
 		title, again = tOutboxEdit.F(l, ov.PRNumber), "E"
 	}
-	progress := " " + strings.Join(parts, own(" → "))
+	progress := "" // (after the last operation)
 	if fp := ov.OutboxFingerprint; len(fp) >= 12 {
 		// The same digits approval show prints (design-output.md 3 章).
 		progress += tOutboxPrint.F(l, fp[:12])
@@ -788,9 +912,20 @@ func (m *Model) overviewOutbox(w int) []string {
 		// Approved in the browser (openspec/changes/archive/2026-12-07-web-approval design.md 7 章).
 		progress += tOutboxByWeb.In(l)
 	}
-	out := []string{rule(title, w), cut(progress, w)}
+	parts[len(parts)-1] += progress
+	out := []string{rule(title, w)}
+	for i, s := range joinWrapped(parts, own(" → "), max(w-3, 1)) {
+		ls := wrap(s, "   ", w)
+		if i == 0 {
+			ls[0] = strings.TrimPrefix(ls[0], "  ")
+		}
+		out = append(out, ls...)
+	}
 	for _, n := range notes {
 		out = append(out, wrap(n, "   ", w)...)
+	}
+	if m.publishSent() {
+		out = append(out, wrap(tOutboxRecorded.In(l), "   ", w)...)
 	}
 	if m.stuck() {
 		out = append(out, stWarn.Render(cut(tOutboxStuck.F(l, again), w)))

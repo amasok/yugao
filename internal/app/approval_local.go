@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"slices"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -145,6 +146,10 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		n := v.counts(by)
 		out.Unresolved = n.Open + n.Addressed
 		out.Local = n.Open + n.Addressed + n.Resolved
+		plans := p.commitPlans(v)
+		for i := range out.Commits {
+			out.Commits[i].Plans = plans[out.Commits[i].OID]
+		}
 		return nil
 	}); err != nil {
 		return l, err
@@ -162,6 +167,34 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 	out.Warnings = append(out.Warnings, termsafe.TextsOf(ws)...)
 	l.out, l.cur, l.cands = out, cur, cands
 	return l, nil
+}
+
+// commitPlans are the accepted plans of v each commit was linked as a fix after, by the
+// commit's oid, in the order of the threads (openspec/changes/local-canvas
+// design-publish.md 1.1): the fixes a thread's flow shows under its plan
+// (readmodel.Plan.Fixes), without those lost.
+func (p approvalLocal) commitPlans(v *changeView) map[string][]readmodel.CommitPlan {
+	out := map[string][]readmodel.CommitPlan{}
+	for _, th := range v.threads {
+		pl, ok := v.plans[th.ID]
+		if !ok || pl.State != review.PlanAccepted || pl.AcceptedAt.IsZero() {
+			continue
+		}
+		// Not written yet, the links the head read would make (approval show) have no time:
+		// they would be made now, after the plan was accepted.
+		links := slices.Clone(p.plan.linksOf(th.ID, v.links[th.ID]))
+		for i := range links {
+			if links[i].LinkedAt.IsZero() {
+				links[i].LinkedAt = pl.AcceptedAt.Add(1)
+			}
+		}
+		for _, l := range review.FixesSince(links, pl.AcceptedAt) {
+			if !l.Lost {
+				out[l.OID] = append(out[l.OID], readmodel.CommitPlan{Thread: string(th.ID), Version: pl.Version})
+			}
+		}
+	}
+	return out
 }
 
 // remoteHead is where the head branch is on the remote at pushURL (GitHub's, for the

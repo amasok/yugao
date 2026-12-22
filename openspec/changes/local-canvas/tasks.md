@@ -47,9 +47,9 @@
 
 ## 5. PR を出す確認と送ったあと (design-publish.md)
 
-- [ ] 5.1 `internal/readmodel/publish.go` `PublishCommit.Plans`・`internal/readmodel/approval.go` `ApprovalCommit.Plans`・`commitsOf`。`internal/app/approval_local.go` `localPublish`
-- [ ] 5.2 `internal/tui/publish.go` `pubView.all`・`lines`: 案の印・注意の場所・本文の題・「送るもの」(下に固定)
-- [ ] 5.3 `internal/tui/publish.go` `overviewOutbox` (記録の行)・`internal/tui/github.go` `ghLines` (ローカルの行)・`nextLines` (新、次に起きること)
-- [ ] 5.4 `approval show --json`・`get_approval` の golden、`cmd/yugao/parity_test.go`
-- [ ] 5.5 文書: `docs/tui.md` の「確認の画面 (PR を出す)」「送り出しの進み具合」・`docs/cli.md`・`docs/mcp.md` と英語版
-- [ ] 5.6 テスト: design-publish.md 3 章
+- [x] 5.1 `internal/readmodel/publish.go` `PublishCommit.Plans`・`internal/readmodel/approval.go` `ApprovalCommit.Plans`・`commitsOf`。`internal/app/approval_local.go` `localPublish`
+- [x] 5.2 `internal/tui/publish.go` `pubView.all`・`lines`: 案の印・注意の場所・本文の題・「送るもの」(下に固定)
+- [x] 5.3 `internal/tui/publish.go` `overviewOutbox` (記録の行)・`internal/tui/github.go` `ghLines` (ローカルの行)・`nextLines` (新、次に起きること)
+- [x] 5.4 `approval show --json`・`get_approval` の golden、`cmd/yugao/parity_test.go`
+- [x] 5.5 文書: `docs/tui.md` の「確認の画面 (PR を出す)」「送り出しの進み具合」・`docs/cli.md`・`docs/mcp.md` と英語版
+- [x] 5.6 テスト: design-publish.md 3 章

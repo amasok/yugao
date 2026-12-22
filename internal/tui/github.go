@@ -9,6 +9,7 @@ import (
 	tea "charm.land/bubbletea/v2"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
@@ -631,7 +632,7 @@ func (m *Model) ghLines(w int) []string {
 		body = append(body, stErr.Render(cut(s, w)))
 	}
 	if ov.PR == nil {
-		body = append(body, tGhNotYet.In(l))
+		body = append(append(body, tGhNotYet.In(l)), m.ghLocalLines(w)...)
 	} else {
 		pr := ov.PR
 		state := tGhState.F(l, prStateWord(l, pr))
@@ -651,6 +652,7 @@ func (m *Model) ghLines(w int) []string {
 				}
 			}
 		}
+		body = append(body, m.ghLocalLines(w)...)
 		if !pr.Complete {
 			body = append(body, stWarn.Render(cut(tGhPartial.In(l), w)))
 		}
@@ -659,6 +661,76 @@ func (m *Model) ghLines(w int) []string {
 		}
 	}
 	return body
+}
+
+// ghLocalLines are how many of one's own change's local threads are resolved or not, which
+// stay off its pull request (local-canvas design-publish.md 2 章), counted as the screen to
+// publish counted them: none without local threads.
+func (m *Model) ghLocalLines(w int) []string {
+	if isTheirs(m.ov.BoardItem) {
+		return nil
+	}
+	l := m.lang
+	unresolved, resolved := 0, 0
+	for _, th := range m.localThreads() {
+		if th.State == string(review.ThreadResolved) {
+			resolved++
+		} else {
+			unresolved++
+		}
+	}
+	var parts []string
+	switch {
+	case unresolved > 0:
+		parts = append(parts, tGhLocalOpen.F(l, unresolved))
+		if resolved > 0 {
+			parts = append(parts, tGhLocalResolved.F(l, resolved))
+		}
+	case resolved > 0:
+		parts = append(parts, tGhLocalOnlyDone.F(l, resolved))
+	default:
+		return nil
+	}
+	head := tGhLocal.In(l)
+	var out []string
+	pad := strings.Repeat(" ", cellWidth(head))
+	for _, s := range joinWrapped(parts, tSep.In(l), max(w-cellWidth(head), 1)) {
+		out = append(out, wrap(s, pad, w)...)
+	}
+	out[0] = head + strings.TrimPrefix(out[0], pad)
+	return out
+}
+
+// publishSent reports whether the last thing sent of one's own published change is the
+// approval that made its pull request, all of it done.
+func (m *Model) publishSent() bool {
+	ov := m.ov
+	if ov == nil || ov.State != string(review.StatePublished) || isTheirs(ov.BoardItem) || len(ov.Outbox) == 0 {
+		return false
+	}
+	for _, o := range ov.Outbox {
+		if o.Approval != string(outbox.ApprovalPublish) || o.State != string(outbox.Done) {
+			return false
+		}
+	}
+	return true
+}
+
+// nextLines are what happens next once the pull request is made (local-canvas
+// design-publish.md 2 章): while it is open, nothing came of it from GitHub and nothing
+// else was sent.
+func (m *Model) nextLines(w int) []string {
+	if !m.publishSent() || m.prClosed() || len(m.ghThreads()) > 0 {
+		return nil
+	}
+	if pr := m.ov.PR; pr != nil && (pr.State == "CLOSED" || pr.State == "MERGED") {
+		return nil
+	}
+	out := []string{rule(tNextRule.In(m.lang), w)}
+	for _, t := range []i18n.Text{tNextDash, tNextComment, tNextReply} {
+		out = append(out, wrap(t.In(m.lang), "   ", w)...)
+	}
+	return out
 }
 
 // ghThreadLines are the published overview's two thread lists, GitHub's and the local

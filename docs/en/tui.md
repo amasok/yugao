@@ -530,8 +530,9 @@ Pressing `P` on the overview asks GitHub, then shows everything that approval wi
   [✓] octo/core              ◆ agent's        team
   [ ] hubot                  settings
       ghost                  ◆ agent's               not on GitHub
-── commits to push (2) ────────────
+── commits to push (3) ────────────
    5d6e7f8  three and four
+   0c1d2e3  handle the empty title  ◆ after plan v1 (th_9F2A)
  ⚠ 9a8b7c6  after the request  ← after the last request (unreviewed)
 ── what runs on push (check before you approve) ──
    hook    .git/hooks/pre-push  (sha256:3f2a…, 412 バイト)
@@ -542,12 +543,17 @@ Pressing `P` on the overview asks GitHub, then shows everything that approval wi
    setting remote.origin.url = https://github.com/octo/hello.git  (local .git/config)
    setting remote.origin.fetch = +refs/heads/*:refs/remotes/origin/*  (local .git/config)
    setting includeif.gitdir:~/work/.path = ~/.gitconfig-work  (global ~/.gitconfig)
-── body (whole) ───────────────────
-   …
 ── note ───────────────────────────
-   1 thread is unresolved (it stays local and is not put on the PR)
+   3 local threads (with their talks with the agent) are not put on the PR · 1 unresolved
    1 commit is not reviewed
+── body (whole) - drawn (m for the raw text) ──
+   …
+── what is sent ───────────────────
+   push 3 commits · a pull request · 2 review requests
 ```
+
+- `◆ after plan v1 (th_9F2A)` on a commit marks a fix commit linked after an accepted plan (its version and thread). After two or more plans it counts them (`and 1 more`), and without the room the thread's id is left out. It is only shown: it is not part of the approval's fingerprint.
+- "what is sent" is the operations this approval sends. It follows the choices of `D` and `r`, and says `no push` when GitHub already has the same head. When the whole does not fit on the screen, it is kept at the foot as `sends: …`, so that it stays in sight while you scroll (on a terminal under 12 lines high it is only the last section).
 
 In the request for reviews, `◆ agent's` is proposed by the agent, `team` a team, `settings` from the settings, and `not on GitHub` a name GitHub does not know. In the commits, ⚠ marks a commit after the last request, not reviewed. The size of a hook (`412 バイト`) is written the same in both languages, as it is part of the approval's fingerprint.
 
@@ -607,7 +613,10 @@ After approval, the overview shows the sending progress.
 ```
 ── open a pull request ────────────
  push ✓ → create the pull request ✓ #13 https://github.com/octo/hello/pull/13 → review request (octocat, octo/core) ✓
+   what you approved and GitHub's answers are recorded · yugao approval show prints them
 ```
+
+Once every operation of the approval to open the PR is done, a line says how to read the record. The GitHub section has a `local` line (how many local threads, which are not on the PR, are unresolved and resolved). While there is no GitHub thread yet and nothing else was sent, "what happens next" is at the bottom of the overview (where the dashboard has it, where comments show once they come, how to send the replies).
 
 `⏸ held` (held; for example, the content changed after approval) and `✗ failed` (failed; GitHub refused, or it could not be sent in 5 tries) come with a reason. Approve the current content again with `P`, or discard it with `x`.
 
@@ -656,6 +665,7 @@ When an agent is given the number of your own PR opened outside yugao with `star
    state    open · changes requested (○ github:octocat)  · approved (○ github:hubot)
    CI       ✗ failed 2: test (ubuntu-latest) ✗, lint ✗
    head     GitHub 9f8e7d6 · here c4d5e6f (2 commits ahead, not pushed)
+   local    unresolved 1 (not on the pull request) · resolved 2
  ─ GitHub threads (open 1 / send 2 / addressed 1 / held 2 / resolved 4) ─────────
 ▌○ map.go:42       octocat  The end of the range is not…   ◆ reply draft ✓send · fixes 1   new
    ○ conversation  octocat  (changes requested) As a whole…  open                         new

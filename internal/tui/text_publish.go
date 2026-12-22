@@ -44,6 +44,19 @@ var (
 	tPubChangedRule   = i18n.New("承認したあとに変わった点", "what changed since the approval")
 	tPubCommitsRule   = i18n.New("push するコミット (%d)", "commits to push (%d)")
 	tPubUnrevCommit   = i18n.New("  ← 最後に頼まれたあとのコミット (未レビュー)", "  ← after the last request (unreviewed)")
+	// The accepted plan a commit was linked after (local-canvas design-publish.md 1.1): its
+	// thread named, not named (no room), and with more plans.
+	tPubAfterPlanIn = i18n.New("%s 対応案 v%d のあと (%s)", "%s after plan v%d (%s)")
+	tPubAfterPlan   = i18n.New("%s 対応案 v%d のあと", "%s after plan v%d")
+	tPubAfterPlans  = i18n.New("%s 対応案 v%d のあと ほか %d", "%s after plan v%d and %d more")
+	// What the approval sends, the screen's last section (1.2).
+	tPubSends         = i18n.New("送るもの", "what is sent")
+	tPubSendsPin      = i18n.New(" 送るもの: ", " sends: ")
+	tPubSendPush      = i18n.NewN("push %d コミット", "push %d commit", "push %d commits")
+	tPubSendNoPush    = i18n.New("push なし", "no push")
+	tPubSendPR        = i18n.New("PR の作成", "a pull request")
+	tPubSendDraft     = i18n.New("PR の作成 (draft)", "a pull request (draft)")
+	tPubSendAsk       = i18n.NewN("レビューの依頼 %d", "%d review request", "%d review requests")
 	tPubBodyRule      = i18n.New("本文 (全文)", "body (whole)")
 	tPubNoBody        = i18n.New("   (本文なし)", "   (no body)")
 	tPubNotesRule     = i18n.New("注意", "note")
@@ -83,6 +96,15 @@ var (
 	tOutboxPrint   = i18n.New("  指紋 %s", "  fingerprint %s")
 	tOutboxByWeb   = i18n.New("  Web で承認", "  approved on the web")
 	tOutboxStuck   = i18n.New("   %s 承認し直す  r もう一度 (失敗したとき)  x 捨てる", "   %s approve again  r retry (when it failed)  x discard")
+	// Once the pull request is made (local-canvas design-publish.md 2 章).
+	tOutboxRecorded = i18n.New("承認した内容と GitHub の答えは記録に残りました ・ yugao approval show で見られます",
+		"what you approved and GitHub's answers are recorded · yugao approval show prints them")
+	tNextRule    = i18n.New("次に起きること", "what happens next")
+	tNextDash    = i18n.New("ダッシュボードでは 2 自分の PR に出ます。", "The dashboard has it under 2 my PRs.")
+	tNextComment = i18n.New("レビューのコメントが届くと、2 コメントと、差分の行の下に出ます。",
+		"Review comments, once they come, show in 2 Comments and under the diff's lines.")
+	tNextReply = i18n.New("返事は agent と相談して決め、S (送る前の確認) でまとめて送ります。",
+		"Work the replies out with the agent, and send them together with S (the check before sending).")
 	tPubDone       = i18n.New("この変更は PR を出しました (o でブラウザで開く)", "this change has a pull request (o opens it in the browser)")
 	tPubNotOpen    = i18n.New("この変更は開いていません", "this change is not open")
 	tPubLinkWait   = i18n.New("取り込みの承認待ちです。B で確かめてください", "the pull-in awaits approval; check it with B")
