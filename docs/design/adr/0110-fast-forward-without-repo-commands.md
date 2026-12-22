@@ -1,6 +1,6 @@
 # ADR 0110: GitHub にだけあるコミットは yugao が早送りで取り込み、リポジトリの中の設定のコマンドを動かさない
 
-- 状態: 提案 (第 2 段階の設計のレビュー中)
+- 状態: 提案 (第 2 段階の設計のレビュー中)。5 の作業ツリーの動かし方と、ref を書く git の設定を [ADR 0118](0118-checked-settings-git-dir.md) で改めた
 - 日付: 2026-12-04
 - 関係: [ADR 0100](0100-local-first-approval-gate.md) (7・8 の sandbox)・[0102](0102-one-fix-one-commit.md)・[0103](0103-github-api.md)、第 2 段階の design (`openspec/changes/archive/2026-12-04-review-response/design.md`) の 5.7・8 章
 

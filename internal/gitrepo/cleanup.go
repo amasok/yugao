@@ -25,56 +25,26 @@ import (
 //     user's, its .git and git's record naming each other), and it is looked at again right
 //     before git removes it.
 //   - git runs with no hook (core.hooksPath is an empty folder of yugao's), with ffFixed,
-//     and not at all when the repository's own settings name a command.
-//   - The removal is git worktree remove without --force: git looks for changes and
-//     untracked files itself once more, whatever status.showUntrackedFiles says.
+//     and not at all when the repository's own settings name a command. The gits that look
+//     at the files run on a git directory of yugao's, with the settings that were checked
+//     (shadow.go, ADR 0118): what is written to the repository's after that is not read.
+//   - The removal is git worktree remove --force, once: without it git would run git status
+//     itself, with the repository's settings as they are by then. Given once, it still
+//     refuses a locked worktree. The changes and untracked files git would have looked for
+//     are looked for by yugao right before (look), whatever the settings say.
 //   - A branch goes by update-ref -d with the commit it was checked at.
 //
-// What is left: an ignored file written between the last look and git's removal goes with
-// the worktree (docs/github.md).
+// What is left: a file written between that last look and git's removal goes with the
+// worktree (docs/github.md).
 
-// removeFixed are the settings given besides ffFixed to the gits that look at a worktree
-// or remove it: git worktree remove runs git status, which would not see untracked files
-// (and git would delete them) with status.showUntrackedFiles=no.
-var removeFixed = []string{"-c", "credential.helper=", "-c", "status.showUntrackedFiles=all", "-c", "core.ignoreStat=false",
-	"-c", "diff.ignoreSubmodules=none"}
+// removeFixed are the settings given besides ffFixed to the gits that look at a worktree:
+// the user's own must not hide a change or an untracked file. The repository's credential
+// helpers need not be emptied: they are not among the settings those gits have (shadow.go).
+var removeFixed = []string{"-c", "status.showUntrackedFiles=all", "-c", "core.ignoreStat=false", "-c", "diff.ignoreSubmodules=none"}
 
 // removeTimeout bounds git worktree remove, which deletes every file (review.CleanupLease
 // is longer: no other process takes the step meanwhile).
 const removeTimeout = 90 * time.Second
-
-// repoStop is the first setting of the repository's own (git config --show-scope: local,
-// worktree or command) in out that runs a command in a work tree, as fixStop finds one; ""
-// when none. The user's own (~/.gitconfig: git-lfs) are the user's word.
-func repoStop(out string) (string, error) {
-	f := strings.Split(strings.TrimSuffix(out, "\x00"), "\x00")
-	var own []string
-	for i := 0; i+1 < len(f); i += 2 {
-		if f[i] != "global" && f[i] != "system" {
-			own = append(own, f[i], f[i+1])
-		}
-	}
-	if len(own) == 0 {
-		if out != "" && len(f)%2 != 0 {
-			return "", errors.New("cannot read the output of git config")
-		}
-		return "", nil
-	}
-	return fixStop(strings.Join(own, "\x00") + "\x00")
-}
-
-// cleanSettings is repoStop of git directory gitDir's settings.
-func (r *Repo) cleanSettings(ctx context.Context, gitDir string) (string, error) {
-	out, err := run(ctx, r.env, r.common, maxOutput, "--git-dir="+gitDir, "config", "--show-scope", "-z", "--get-regexp", fixConfig)
-	var ge *Error
-	switch {
-	case errors.As(err, &ge) && ge.Exit == 1:
-		return "", nil
-	case err != nil:
-		return "", err
-	}
-	return repoStop(string(out))
-}
 
 // removablePlace is the git directory of path when path is a linked worktree of this
 // repository.
@@ -102,20 +72,23 @@ func (r *Repo) CheckRemovable(ctx context.Context, path, branch, head string, ke
 	return c, err
 }
 
-func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head string, keep []string) (review.WorktreeCheck, string, error) {
-	kept := func(why review.CleanupReason) (review.WorktreeCheck, string, error) {
-		return review.WorktreeCheck{Reason: why}, "", nil
+// checkRemovable is CheckRemovable, with the settings it checked and looked with when the
+// worktree passed.
+func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head string, keep []string) (review.WorktreeCheck, *settings, error) {
+	kept := func(why review.CleanupReason) (review.WorktreeCheck, *settings, error) {
+		return review.WorktreeCheck{Reason: why}, nil, nil
 	}
 	if !validRef(branch) || head != "" && !validOID(head) {
-		return review.WorktreeCheck{}, "", fmt.Errorf("%w: the worktree to remove", ErrInvalid)
+		return review.WorktreeCheck{}, nil, fmt.Errorf("%w: the worktree to remove", ErrInvalid)
 	}
 	g, ok := r.removablePlace(path)
 	if !ok || slices.Contains(keep, branch) {
 		return kept(review.KeptOutside)
 	}
-	if key, err := r.cleanSettings(ctx, g); err != nil {
-		return review.WorktreeCheck{}, "", err
-	} else if key != "" {
+	s, err := r.readSettings(ctx, g, path)
+	if err != nil {
+		return review.WorktreeCheck{}, nil, err
+	} else if s.repoStop() != "" {
 		return kept(review.KeptSettings)
 	}
 	if _, err := os.Lstat(filepath.Join(g, "locked")); !errors.Is(err, os.ErrNotExist) {
@@ -136,11 +109,11 @@ func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head 
 			if errors.As(err, &ge) && (ge.exit == 1 || ge.exit == 128) {
 				return kept(review.KeptUnpushed)
 			}
-			return review.WorktreeCheck{}, "", err
+			return review.WorktreeCheck{}, nil, err
 		}
 	}
-	// A repository in the worktree's git directory's modules, or a gitlink in its index:
-	// git worktree remove refuses these too.
+	// A repository in the worktree's git directory's modules, or a gitlink in its index
+	// (look): git worktree remove refuses these too, without --force.
 	if _, err := os.Lstat(filepath.Join(g, "modules")); !errors.Is(err, os.ErrNotExist) {
 		return kept(review.KeptLocked)
 	}
@@ -148,30 +121,49 @@ func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head 
 	for _, name := range inProgress {
 		if _, err := os.Lstat(filepath.Join(g, name)); !errors.Is(err, os.ErrNotExist) {
 			out.Reason = review.KeptDirty
-			return out, "", nil
+			return out, nil, nil
 		}
+	}
+	// The whole tree is walked here, before the state of the files is read: as long as it
+	// takes, what follows it is as fresh.
+	if name, err := closedFolder(ctx, path); err != nil {
+		return review.WorktreeCheck{}, nil, err
+	} else if name != "" {
+		out.Reason, out.NoAccess, out.Count, out.Names = review.KeptDirty, true, 1, []string{name}
+		return out, nil, nil
 	}
 	// The place once more, right before git opens it.
 	if again, ok := r.removablePlace(path); !ok || again != g {
 		return kept(review.KeptOutside)
 	}
-	if name, err := closedFolder(ctx, path); err != nil {
-		return review.WorktreeCheck{}, "", err
-	} else if name != "" {
-		out.Reason, out.NoAccess, out.Count, out.Names = review.KeptDirty, true, 1, []string{name}
-		return out, "", nil
+	if out, err = f.look(ctx, s, path, oid); err != nil {
+		return review.WorktreeCheck{}, nil, err
 	}
+	return out, s, nil
+}
+
+// look is what is in worktree path, at commit oid, that its removal would lose: a change,
+// an untracked file or a file git was told not to look at (KeptDirty), a submodule
+// (KeptLocked), and the ignored files, which are the caller's to judge. The index is read
+// anew each time, and git runs with the settings s, which were checked.
+func (f *ffRun) look(ctx context.Context, s *settings, path, oid string) (review.WorktreeCheck, error) {
+	g, err := f.tree(s, oid)
+	if err != nil {
+		return review.WorktreeCheck{}, err
+	}
+	out := review.WorktreeCheck{OID: oid}
 	hidden, links, err := f.indexMarks(ctx, g, path)
 	if err != nil {
-		return review.WorktreeCheck{}, "", err
+		return review.WorktreeCheck{}, err
 	}
 	if links {
-		return kept(review.KeptLocked)
+		return review.WorktreeCheck{Reason: review.KeptLocked}, nil
 	}
+	// No submodule is in the index git reads here: git status runs no git in one.
 	st, err := f.git(ctx, ffLocalTimeout, g, path, true, nil, append(slices.Clone(removeFixed),
 		"status", "--porcelain", "-z", "--no-renames", "--untracked-files=all", "--ignore-submodules=none")...)
 	if err != nil {
-		return review.WorktreeCheck{}, "", err
+		return review.WorktreeCheck{}, err
 	}
 	names := hidden
 	for _, rec := range strings.Split(st, "\x00") {
@@ -182,12 +174,12 @@ func (r *Repo) checkRemovable(ctx context.Context, f *ffRun, path, branch, head 
 	if len(names) > 0 {
 		out.Reason, out.Count = review.KeptDirty, len(names)
 		out.Names = names[:min(len(names), review.MaxCleanupNames)]
-		return out, "", nil
+		return out, nil
 	}
 	if out.Ignored, err = f.ignoredFiles(ctx, g, path); err != nil {
-		return review.WorktreeCheck{}, "", err
+		return review.WorktreeCheck{}, err
 	}
-	return out, g, nil
+	return out, nil
 }
 
 // closedFolder is the first folder in work tree w (its name in w) that is another user's or
@@ -223,19 +215,23 @@ func closedFolder(ctx context.Context, w string) (string, error) {
 }
 
 // halfRemoved reports whether git worktree remove, which failed, had begun: the worktree at
-// path, clean before with the ignored files was, or git's record g of it is not whole.
-func (f *ffRun) halfRemoved(ctx context.Context, g, path string, was review.IgnoredFiles) bool {
-	for _, p := range []string{g, filepath.Join(path, ".git")} {
+// path, clean before as was says, or git's record of it (s.gitDir) is not whole.
+func (f *ffRun) halfRemoved(ctx context.Context, s *settings, path string, was review.WorktreeCheck) bool {
+	for _, p := range []string{s.gitDir, filepath.Join(path, ".git")} {
 		if _, err := os.Lstat(p); err != nil {
 			return true
 		}
+	}
+	g, err := f.tree(s, was.OID)
+	if err != nil {
+		return true
 	}
 	out, err := f.git(ctx, ffLocalTimeout, g, path, true, nil, append(slices.Clone(removeFixed), "ls-files", "--deleted", "-z")...)
 	if err != nil || out != "" {
 		return true
 	}
 	now, err := f.ignoredFiles(ctx, g, path)
-	return err != nil || now.Count < was.Count
+	return err != nil || now.Count < was.Ignored.Count
 }
 
 // indexMarks reads the index of work tree w: the files git was told not to look at
@@ -330,9 +326,11 @@ func (r *Repo) WorktreeGone(path string) bool {
 	return errors.Is(err, os.ErrNotExist)
 }
 
-// RemoveWorktree looks at the worktree again as CheckRemovable, and removes it with git
-// worktree remove, without --force, only when everything passes and its ignored files are
-// none, or as many and of the names approved. A Reason is why it stays (nothing was
+// RemoveWorktree looks at the worktree again as CheckRemovable, and once more at its files
+// right before removing it with git worktree remove --force, only when everything passes
+// and its ignored files are none, or as many and of the names approved. --force keeps git
+// from running git status there with the repository's settings, and is given once: a locked
+// worktree is refused. A Reason is why it stays (nothing was
 // removed); on an error, what git left is as it is. A path not there any more is done.
 func (r *Repo) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.WorktreeCheck, error) {
 	if !validRef(a.Branch) || !filepath.IsAbs(a.Path) || filepath.Clean(a.Path) != a.Path {
@@ -346,19 +344,35 @@ func (r *Repo) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.W
 		return review.WorktreeCheck{}, err
 	}
 	defer done()
-	c, g, err := r.checkRemovable(ctx, f, a.Path, a.Branch, a.Head, a.Keep)
+	c, s, err := r.checkRemovable(ctx, f, a.Path, a.Branch, a.Head, a.Keep)
 	if err != nil || c.Reason != "" {
 		return c, err
 	}
-	if c.Ignored.Count > 0 && (c.Ignored.TooMany || c.Ignored.Count != a.IgnoredCount || c.Ignored.Digest != a.IgnoredDigest) {
-		c.Reason = review.KeptIgnored
+	asApproved := func(c *review.WorktreeCheck) bool {
+		if c.Ignored.Count > 0 && (c.Ignored.TooMany || c.Ignored.Count != a.IgnoredCount || c.Ignored.Digest != a.IgnoredDigest) {
+			c.Reason = review.KeptIgnored
+		}
+		return c.Reason == ""
+	}
+	if !asApproved(&c) {
 		return c, nil
 	}
 	if r.beforeRemove != nil {
 		r.beforeRemove()
 	}
+	if again, ok := r.removablePlace(a.Path); !ok || again != s.gitDir {
+		return review.WorktreeCheck{Reason: review.KeptOutside}, nil
+	}
+	// The files as they are now: git removes them without looking (--force).
+	now, err := f.look(ctx, s, a.Path, c.OID)
+	if err != nil {
+		return c, err
+	}
+	if !asApproved(&now) {
+		return now, nil
+	}
 	// The place as the last thing before git removes it.
-	if again, ok := r.removablePlace(a.Path); !ok || again != g {
+	if again, ok := r.removablePlace(a.Path); !ok || again != s.gitDir {
 		return review.WorktreeCheck{Reason: review.KeptOutside}, nil
 	}
 	if err := ctx.Err(); err != nil {
@@ -366,13 +380,12 @@ func (r *Repo) RemoveWorktree(ctx context.Context, a review.RemoveAsk) (review.W
 	}
 	// Not stopped once begun: git killed in the middle leaves half a worktree.
 	ctx = context.WithoutCancel(ctx)
-	if _, err := f.git(ctx, removeTimeout, r.common, "", true, nil, append(slices.Clone(removeFixed), "worktree", "remove", "--", a.Path)...); err != nil {
-		if again, ok := r.removablePlace(a.Path); (!ok || again == g) && f.halfRemoved(ctx, g, a.Path, c.Ignored) {
+	if _, err := f.git(ctx, removeTimeout, r.common, "", true, nil, "worktree", "remove", "--force", "--", a.Path); err != nil {
+		if again, ok := r.removablePlace(a.Path); (!ok || again == s.gitDir) && f.halfRemoved(ctx, s, a.Path, c) {
 			c.Half = true
 			return c, err
 		}
-		// git looked again itself and refused, most likely a change made since the check: said
-		// so when the check finds it now.
+		// git refused (locked meanwhile, most likely): said so when the check finds it now.
 		if now, _, cerr := r.checkRemovable(ctx, f, a.Path, a.Branch, a.Head, a.Keep); cerr == nil && now.Reason != "" {
 			return now, nil
 		}
@@ -431,10 +444,11 @@ func (r *Repo) DeleteBranchIf(ctx context.Context, branch, oid string) (review.C
 		return "", err
 	}
 	defer done()
-	// A hook of the settings (hook.<name>.command) is not stopped by core.hooksPath.
-	if key, err := r.cleanSettings(ctx, r.common); err != nil {
+	// A hook of the settings (hook.<name>.command) is not stopped by core.hooksPath. One
+	// written after this look is not among the settings updateRef's git has.
+	if s, err := r.readSettings(ctx, r.common, ""); err != nil {
 		return "", err
-	} else if key != "" {
+	} else if s.repoStop() != "" {
 		return review.KeptSettings, nil
 	}
 	wt, err := r.BranchWorktree(ctx, branch)
@@ -447,7 +461,7 @@ func (r *Repo) DeleteBranchIf(ctx context.Context, branch, oid string) (review.C
 	if r.beforeRemove != nil {
 		r.beforeRemove()
 	}
-	_, derr := f.local(ctx, r.common, "update-ref", "--no-deref", "-d", "--", "refs/heads/"+branch, oid)
+	derr := f.updateRef(ctx, r.common, "--no-deref", "-d", "--", "refs/heads/"+branch, oid)
 	if derr == nil {
 		return "", nil
 	}

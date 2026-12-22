@@ -9,9 +9,11 @@ import (
 	"os/exec"
 	"path/filepath"
 	"regexp"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -37,12 +39,21 @@ import (
 //   - The work tree moves only when it is clean, nothing is under way, no path the
 //     commits add is already there, and no filter, lfs or hook setting is in the
 //     repository. Its place is checked (the .git file and gitdir pointing at each other,
-//     the owner, no links) and given to git with --git-dir and --work-tree.
+//     the owner, no links) and given to git with --work-tree.
+//   - The gits that look at the work tree, move it and write refs read the settings that
+//     were checked, not the repository's files again: they run on a git directory of
+//     yugao's own (shadow.go, ADR 0118).
 
 const (
 	ffFetchTimeout = 120 * time.Second
 	ffPackTimeout  = 120 * time.Second
 	ffLocalTimeout = 30 * time.Second
+	// ffMoveTimeout bounds git writing the files (a filter of the user's, git-lfs, may
+	// fetch them). It is at most what is left of the caller's time, and the move does not
+	// begin with less than ffLocalTimeout left: the cleanup's step (internal/app's
+	// baseMoveLimit, within review.CleanupLease) ends in time, putting the files back
+	// included.
+	ffMoveTimeout = 75 * time.Second
 	// maxFFPack is the most bytes of the pack moved to the local repository.
 	maxFFPack = 1 << 30
 	// maxPointer is the most bytes read of a .git file, gitdir or commondir.
@@ -59,10 +70,7 @@ const (
 // ffConfig matches the settings the confirmation screen shows (lowercase): those of the
 // connection, the filters and lfs (commands run when files are written), the hooks set in
 // the configuration, and the sparse checkout.
-const ffConfig = `^(` + ffKeys + `)$`
-
-// ffKeys are ffConfig's keys, shared with a fix's worktree (fixtree.go).
-const ffKeys = `core\.(sshcommand|askpass|sparsecheckout|sparsecheckoutcone)|credential\..*|url\..*\.insteadof|http\..*|ssh\..*|protocol\..*|filter\..*|lfs\..*|hook\..*`
+const ffConfig = `^(core\.(sshcommand|askpass|sparsecheckout|sparsecheckoutcone)|credential\..*|url\..*\.insteadof|http\..*|ssh\..*|protocol\..*|filter\..*|lfs\..*|hook\..*)$`
 
 // ffFixed are given to every git a fast-forward runs (after core.hooksPath): what would
 // run a command of the repository's, or reach out, is turned off.
@@ -302,7 +310,7 @@ func (r *Repo) FastForwardRuns(ctx context.Context, wt outbox.FFWorktree) ([]out
 		return nil, err
 	}
 	gitDir := r.common
-	repoDirs := []string{top, r.common}
+	repoDirs := append([]string{top, r.common}, r.linkedTrees()...)
 	if wt.CheckedOut && wt.GitDir != "" {
 		gitDir = wt.GitDir
 		repoDirs = append(repoDirs, wt.Path)
@@ -347,7 +355,8 @@ func (r *Repo) WorktreeState(ctx context.Context, wt outbox.FFWorktree, runs []o
 		return err
 	}
 	defer done()
-	return f.worktreeState(ctx, wt, runs)
+	_, _, err = f.worktreeState(ctx, wt, runs)
+	return err
 }
 
 // ffRun is one fast-forward's temporary folder: root (git's working directory, above
@@ -359,6 +368,10 @@ type ffRun struct {
 	root  string
 	hooks string
 	tmp   string
+	// vars are the variables given besides to a git on one of the git directories made here
+	// (shadow.go), and refDirs the one made for the refs of a git directory (refs).
+	vars    map[string][]string
+	refDirs map[string]string
 }
 
 func (r *Repo) newFFRun() (*ffRun, func(), error) { return r.newTempRun(ffTempPrefix) }
@@ -410,6 +423,9 @@ func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...s
 	repo := ""
 	if f.r != nil {
 		repo = f.r.dir
+		if f.r.beforeGit != nil {
+			f.r.beforeGit(args)
+		}
 	}
 	vars := append(testExtra(repo), "GIT_CEILING_DIRECTORIES="+filepath.Dir(f.root), "GIT_NO_LAZY_FETCH=1", "GIT_OPTIONAL_LOCKS=0")
 	if w != "" {
@@ -418,13 +434,22 @@ func (f *ffRun) cmd(ctx context.Context, gitDir, w string, local bool, args ...s
 	if local {
 		vars = append(vars, "GIT_ALLOW_PROTOCOL=none")
 	}
+	vars = append(vars, f.vars[gitDir]...)
 	c, err := gitCmd(ctx, f.env, Net, vars, full...)
 	if err != nil {
 		return nil, err
 	}
 	c.Dir = f.root
 	detach(c)
-	c.WaitDelay = time.Second
+	// Asked to end first: git takes its locks (index.lock) away then. Windows has no such
+	// signal.
+	c.Cancel = func() error {
+		if err := c.Process.Signal(syscall.SIGTERM); err != nil {
+			return c.Process.Kill()
+		}
+		return nil
+	}
+	c.WaitDelay = 2 * time.Second
 	return c, nil
 }
 
@@ -540,10 +565,10 @@ func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 		return failed(err)
 	}
 	ref := IncomingRefs + req.ChangeID
-	if _, err := f.local(ctx, r.common, "update-ref", "-m", "yugao: fast-forward", "--", ref, req.RemoteOID, ""); err != nil {
+	if err := f.updateRef(ctx, r.common, "-m", "yugao: fast-forward", "--", ref, req.RemoteOID, ""); err != nil {
 		return failed(err)
 	}
-	defer f.local(context.WithoutCancel(ctx), r.common, "update-ref", "-d", "--", ref, req.RemoteOID)
+	defer f.updateRef(context.WithoutCancel(ctx), r.common, "-d", "--", ref, req.RemoteOID)
 	if oid, err := r.BranchOID(ctx, req.Branch); err != nil || oid != req.LocalOID {
 		return stop(outbox.FFLocalMoved, "")
 	}
@@ -558,7 +583,7 @@ func (r *Repo) FastForward(ctx context.Context, req outbox.FFRequest) error {
 		return err
 	}
 	if !wt.CheckedOut {
-		if _, err := f.local(ctx, r.common, "update-ref", "-m", "yugao: fast-forward", "--", "refs/heads/"+req.Branch, req.RemoteOID, req.LocalOID); err != nil {
+		if err := f.updateRef(ctx, r.common, "-m", "yugao: fast-forward", "--", "refs/heads/"+req.Branch, req.RemoteOID, req.LocalOID); err != nil {
 			return failed(err)
 		}
 	} else {
@@ -600,6 +625,8 @@ func checkFFRequest(req outbox.FFRequest) error {
 // req.RemoteOID, with req.LocalOID among its ancestors and at most MaxFFCommits new. For a
 // req Within, GitHub's branch only has to have req.RemoteOID, however many are new.
 func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []string) error {
+	// The user's settings are read once more here (prepare); what was shown is compared with
+	// what the repository has after it.
 	if err := f.prepare(ctx, req.URL, req.Allowed, pinArgs); err != nil {
 		return err
 	}
@@ -643,9 +670,21 @@ func (f *ffRun) fetch(ctx context.Context, req outbox.FFRequest, pinArgs []strin
 
 // prepare makes the temporary bare repository, borrowing the local objects (alternates),
 // and checks that git would go for url to one of allowed (after the rewriting rules git
-// reads outside the repository, and those of pinArgs).
+// reads outside the repository, and those of pinArgs). The gits on it have the user's
+// settings as read here once, without those of a file in the repository that the user's
+// include (outsideText): they do not read the user's files again.
 func (f *ffRun) prepare(ctx context.Context, url string, allowed []string, pinArgs []string) error {
 	r := f.r
+	s, err := r.readSettings(ctx, r.common, "")
+	if err != nil {
+		return err
+	}
+	// It may hold a secret of the user's: 0600, in the temporary folder, gone with it.
+	user := filepath.Join(f.root, "user-config")
+	if err := os.WriteFile(user, []byte(s.outsideText()), 0o600); err != nil {
+		return err
+	}
+	f.setVars(f.tmp, onlyUsersConfig(user))
 	format, err := r.git(ctx, "rev-parse", "--show-object-format")
 	if err != nil {
 		return err
@@ -768,43 +807,57 @@ func (l *limitReader) Read(p []byte) (int, error) {
 	return k, err
 }
 
-// worktreeState: see WorktreeState.
-func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []outbox.PushRun) error {
+// worktreeState: see WorktreeState. It gives the git directory made from the settings it
+// checked (tree), for the move, and the commit the work tree is at.
+func (f *ffRun) worktreeState(ctx context.Context, wt outbox.FFWorktree, runs []outbox.PushRun) (dir, head string, err error) {
 	if _, w := outbox.FFStopped(runs); w != "" {
-		return stop(outbox.FFSettings, w)
+		return "", "", stop(outbox.FFSettings, w)
 	}
-	// The settings of that work tree itself (its config.worktree) are read again here.
-	out, err := run(ctx, f.env, f.r.common, maxOutput, "--git-dir="+wt.GitDir, "config", "--show-scope", "--show-origin", "-z", "--get-regexp", `^(filter|lfs|hook)\..*$`)
-	var ge *Error
-	if err == nil {
-		top, _ := TopLevel(ctx, f.env, f.r.dir)
-		cfg, perr := parseConfigZ(string(out), top, []string{top, f.r.common, wt.Path})
-		if perr != nil {
-			return perr
-		}
-		if all, w := outbox.FFStopped(cfg); all != "" || w != "" {
-			return stop(outbox.FFSettings, all+w)
-		}
-	} else if !errors.As(err, &ge) || ge.Exit != 1 {
-		return err
+	// The settings of that work tree itself (its config.worktree) are among those read here,
+	// and are the ones git runs with from now on.
+	s, err := f.r.readSettings(ctx, wt.GitDir, wt.Path)
+	if err != nil {
+		return "", "", err
+	}
+	if key := s.ffStop(); key != "" {
+		return "", "", stop(outbox.FFSettings, key)
 	}
 	for _, name := range inProgress {
 		if _, err := os.Lstat(filepath.Join(wt.GitDir, name)); err == nil {
-			return stop(outbox.FFInProgress, name)
+			return "", "", stop(outbox.FFInProgress, name)
 		}
 	}
-	args := append(credentialArgs(runs), "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=none")
-	st, err := f.git(ctx, ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
+	head, err = f.local(ctx, wt.GitDir, "rev-parse", "--verify", "-q", "--end-of-options", "HEAD^{commit}")
 	if err != nil {
-		return err
+		return "", "", err
+	}
+	head = strings.TrimSpace(head)
+	if dir, err = f.tree(s, head); err != nil {
+		return "", "", err
+	}
+	st, err := f.ffStatus(ctx, dir, wt.Path)
+	if err != nil {
+		return "", "", err
 	}
 	if st != "" {
-		return stop(outbox.FFDirty, "")
+		return "", "", stop(outbox.FFDirty, "")
 	}
-	return nil
+	return dir, head, nil
 }
 
-// moveWorktree fast-forwards the branch checked out in wt (design.md 5.7 の 5 の c).
+// ffStatus is what git status says of the tracked files of work tree w. A submodule is
+// looked at for its commit only (dirty): for the changes in it git would run git status in
+// the submodule, with the submodule's own settings, which are not checked. The fast-forward
+// does not write in a submodule.
+func (f *ffRun) ffStatus(ctx context.Context, dir, w string) (string, error) {
+	return f.git(ctx, ffLocalTimeout, dir, w, true, nil, "status", "--porcelain=v2", "-z", "--untracked-files=no", "--ignore-submodules=dirty")
+}
+
+// moveWorktree fast-forwards the branch checked out in wt (design.md 5.7 の 5 の c). git merge
+// runs on the git directory worktreeState made, with the repository's own index: it moves
+// the files and the index, and a branch of that directory's only. The repository's branch
+// is moved by yugao, its lock held from before the files are touched, so that a branch that
+// moved meanwhile stops it with nothing changed, and nothing moves the branch meanwhile.
 func (f *ffRun) moveWorktree(ctx context.Context, wt outbox.FFWorktree, req outbox.FFRequest, pinArgs []string) error {
 	// The place again, right before it is written.
 	again, err := f.r.checkWorktree(wt.Path)
@@ -814,12 +867,17 @@ func (f *ffRun) moveWorktree(ctx context.Context, wt outbox.FFWorktree, req outb
 	if again.GitDir != wt.GitDir {
 		return stop(outbox.FFUnsafeWorktree, "the work tree's git directory changed")
 	}
-	if err := f.worktreeState(ctx, wt, req.Runs); err != nil {
+	dir, at, err := f.worktreeState(ctx, wt, req.Runs)
+	if err != nil {
 		return err
 	}
+	branch := "refs/heads/" + req.Branch
 	head, err := f.local(ctx, wt.GitDir, "symbolic-ref", "-q", "HEAD")
-	if err != nil || strings.TrimSpace(head) != "refs/heads/"+req.Branch {
+	if err != nil || strings.TrimSpace(head) != branch {
 		return stop(outbox.FFUnsafeWorktree, "the work tree is not on the branch")
+	}
+	if at != req.LocalOID {
+		return stop(outbox.FFLocalMoved, "")
 	}
 	added, err := f.local(ctx, f.r.common, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames",
 		"--diff-filter=AT", "--end-of-options", req.LocalOID, req.RemoteOID)
@@ -841,47 +899,175 @@ func (f *ffRun) moveWorktree(ctx context.Context, wt outbox.FFWorktree, req outb
 	} else if again.GitDir != wt.GitDir {
 		return stop(outbox.FFUnsafeWorktree, "the work tree's git directory changed")
 	}
-	args := append(append(credentialArgs(req.Runs), pinArgs...), "merge", "--ff-only", "--no-stat", "--no-edit",
-		"--no-verify-signatures", "--no-autostash", "--end-of-options", req.RemoteOID)
+	if err := f.onBranch(dir, branch, req.LocalOID); err != nil {
+		return err
+	}
+	f.useIndex(dir, filepath.Join(wt.GitDir, "index"))
 	if err := ctx.Err(); err != nil {
 		return err
 	}
+	limit := ffMoveTimeout
+	if d, ok := ctx.Deadline(); ok {
+		if limit = min(limit, time.Until(d)); limit < ffLocalTimeout {
+			return context.DeadlineExceeded
+		}
+	}
+	if f.r.moveTimeout > 0 {
+		limit = f.r.moveTimeout
+	}
 	// Once begun it is not stopped by the caller: git killed while it writes the files would
 	// leave the work tree half moved.
-	_, err = f.git(context.WithoutCancel(ctx), ffLocalTimeout, wt.GitDir, wt.Path, true, nil, args...)
+	ctx = context.WithoutCancel(ctx)
+	// The reflog's words are git merge's own.
+	held, err := f.holdRef(ctx, limit+2*ffLocalTimeout, wt.GitDir, "merge "+req.RemoteOID+": Fast-forward", branch, req.RemoteOID, req.LocalOID)
+	if err != nil {
+		if oid, oerr := f.r.BranchOID(ctx, req.Branch); oerr != nil || oid != req.LocalOID {
+			return stop(outbox.FFLocalMoved, "")
+		}
+		return err
+	}
+	// The work tree stays on the branch: git merge looks at the HEAD of the directory made
+	// here, so the repository's is held too, and looked at once it is.
+	unlock, err := lockHead(wt.GitDir)
+	if err != nil {
+		held.drop()
+		return err
+	}
+	defer unlock()
+	onIt := func() bool {
+		head, err := f.local(ctx, wt.GitDir, "symbolic-ref", "-q", "HEAD")
+		return err == nil && strings.TrimSpace(head) == branch
+	}
+	if !onIt() {
+		held.drop()
+		return stop(outbox.FFUnsafeWorktree, "the work tree is not on the branch")
+	}
+	// The repository's credential helpers are not in the settings made for this git, and the
+	// user's are: a filter of ~/.gitconfig (git-lfs) that asks `git credential fill` gets only
+	// those.
+	args := append(slices.Clone(pinArgs), "merge", "--ff-only", "--no-stat", "--no-edit",
+		"--no-verify-signatures", "--no-autostash", "--end-of-options", req.RemoteOID)
+	if _, err := f.git(ctx, limit, dir, wt.Path, true, nil, args...); err != nil {
+		held.drop()
+		if left := f.leftBehind(ctx, dir, wt, strings.Split(added, "\x00"), err); left != "" {
+			return stop(outbox.FFHalfMoved, clipMsg(left+" ("+err.Error()+")"))
+		}
+		return err
+	}
+	if !onIt() { // only where lockHead does not hold it (Windows, reftable)
+		held.drop()
+		err = stop(outbox.FFUnsafeWorktree, "the work tree is not on the branch")
+	} else if err = held.commit(); err != nil {
+		if oid, oerr := f.r.BranchOID(ctx, req.Branch); oerr == nil && oid == req.RemoteOID {
+			err = nil
+		}
+	}
+	if err != nil {
+		// The branch is where it was: the files and the index go back to it.
+		if _, berr := f.git(ctx, ffLocalTimeout, dir, wt.Path, true, nil, "read-tree", "-m", "-u", req.RemoteOID, req.LocalOID); berr != nil {
+			names, _ := f.local(ctx, f.r.common, "diff", "--no-ext-diff", "--no-textconv", "--name-only", "-z", "--no-renames",
+				"--end-of-options", req.LocalOID, req.RemoteOID)
+			return stop(outbox.FFHalfMoved, clipMsg(someNames(strings.Split(names, "\x00"))+" ("+err.Error()+")"))
+		}
+		return err
+	}
+	// Where the branch was, as git merge leaves it for git reset ORIG_HEAD. Not being able to
+	// write it is no failure of the move.
+	_ = putLine(wt.GitDir, filepath.Join(wt.GitDir, "ORIG_HEAD"), req.LocalOID)
+	return nil
+}
+
+// lockHead takes git's lock on HEAD of git directory g (HEAD.lock), so that no git moves the
+// work tree to another branch till unlock. A lock already there, another git's or one left
+// by a program that was killed, is an operation under way: it is never taken away. On
+// Windows git itself holds it with the branch (refs), and a reftable repository does not
+// use it: HEAD is only looked at again there.
+func lockHead(g string) (unlock func(), err error) {
+	if runtime.GOOS == "windows" {
+		return func() {}, nil
+	}
+	p := filepath.Join(g, "HEAD.lock")
+	l, err := os.OpenFile(p, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	if errors.Is(err, os.ErrExist) {
+		return nil, stop(outbox.FFInProgress, "HEAD.lock")
+	} else if err != nil {
+		return nil, err
+	}
+	l.Close()
+	return func() { os.Remove(p) }, nil
+}
+
+// leftBehind names what a git merge that failed with err left in work tree wt: files of
+// the commits it wrote (added: those the commits add, none of which was there before),
+// files that differ from the branch, and its lock on the index when it was killed. ""
+// when nothing.
+func (f *ffRun) leftBehind(ctx context.Context, dir string, wt outbox.FFWorktree, added []string, err error) string {
+	var names []string
+	var ge *gitErr
+	if strings.Contains(err.Error(), "would be overwritten by merge") {
+		return "" // git's look before it writes: the files are the user's, and it wrote none
+	}
+	if lock := filepath.Join(wt.GitDir, "index.lock"); errors.As(err, &ge) && ge.exit < 0 {
+		if _, err := os.Lstat(lock); err == nil {
+			names = append(names, lock)
+		}
+	}
+	st, serr := f.ffStatus(ctx, dir, wt.Path)
+	if serr != nil {
+		names = append(names, "?")
+	}
+	for _, rec := range strings.Split(st, "\x00") {
+		// "1 XY sub mH mI mW hH hI path"
+		if x := strings.SplitN(rec, " ", 9); len(x) == 9 {
+			names = append(names, x[8])
+		}
+	}
+	for _, p := range added {
+		if _, err := os.Lstat(filepath.Join(wt.Path, filepath.FromSlash(p))); p != "" && err == nil && !slices.Contains(names, p) {
+			names = append(names, p)
+		}
+	}
+	return someNames(names)
+}
+
+// someNames are the first few of names, and how many more there are.
+func someNames(names []string) string {
+	names = slices.DeleteFunc(slices.Clone(names), func(s string) bool { return s == "" })
+	const most = 3
+	if len(names) <= most {
+		return strings.Join(names, ", ")
+	}
+	return strings.Join(names[:most], ", ") + fmt.Sprintf(" +%d", len(names)-most)
+}
+
+// onBranch puts HEAD of git directory dir (tree's) on ref, at oid: dir's own ref.
+func (f *ffRun) onBranch(dir, ref, oid string) error {
+	p := filepath.Join(dir, filepath.FromSlash(ref))
+	if err := os.MkdirAll(filepath.Dir(p), 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(p, []byte(oid+"\n"), 0o600); err != nil {
+		return err
+	}
+	return os.WriteFile(filepath.Join(dir, "HEAD"), []byte("ref: "+ref+"\n"), 0o600)
+}
+
+// putLine writes a file of one line at p, in the repository, by a new file in folder dir
+// (of the same disk) renamed over it: a link at p is replaced, not followed.
+func putLine(dir, p, line string) error {
+	t, err := os.CreateTemp(dir, "yugao-")
+	if err != nil {
+		return err
+	}
+	_, err = t.WriteString(line + "\n")
+	err = errors.Join(err, t.Chmod(0o644), t.Close())
+	if err == nil {
+		err = os.Rename(t.Name(), p)
+	}
+	if err != nil {
+		os.Remove(t.Name())
+	}
 	return err
-}
-
-// credentialArgs empty the credential helpers for the git run on the local work tree
-// (status, merge) and give back those set outside the repository, in order: a filter of
-// ~/.gitconfig (git-lfs) asks `git credential fill`, which would read the repository's
-// helpers (it gets the -c settings through GIT_CONFIG_PARAMETERS). An empty value resets
-// the list of a helper key; the generic key and every key runs show set in the
-// repository are reset.
-func credentialArgs(runs []outbox.PushRun) []string {
-	keys := []string{"credential.helper"}
-	for _, x := range runs {
-		k := x.Name
-		if x.Kind == outbox.RunConfig && x.InRepo && credentialHelperKey(k) && !slices.Contains(keys, k) {
-			keys = append(keys, k)
-		}
-	}
-	var args []string
-	for _, k := range keys {
-		args = append(args, "-c", k+"=")
-		for _, x := range runs {
-			if x.Kind == outbox.RunConfig && !x.InRepo && strings.EqualFold(x.Name, k) && !strings.ContainsAny(x.Value, "\x00\n") {
-				args = append(args, "-c", k+"="+x.Value)
-			}
-		}
-	}
-	return args
-}
-
-// credentialHelperKey: credential.helper or credential.<url>.helper.
-func credentialHelperKey(k string) bool {
-	lower := strings.ToLower(k)
-	return strings.HasPrefix(lower, "credential.") && strings.HasSuffix(lower, ".helper") && !strings.ContainsAny(k, "\x00\n=")
 }
 
 // checkAdded: path p, which the commits add (or change the kind of), is not in work tree
@@ -928,7 +1114,7 @@ func (r *Repo) CleanFastForward(ctx context.Context) error {
 		}
 		defer done()
 		for _, ref := range refs {
-			if _, err := f.local(ctx, r.common, "update-ref", "-d", "--", ref); err != nil {
+			if err := f.updateRef(ctx, r.common, "-d", "--", ref); err != nil {
 				return err
 			}
 		}

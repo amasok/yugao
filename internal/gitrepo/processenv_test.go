@@ -7,7 +7,6 @@ import (
 	"context"
 	"os"
 	"path/filepath"
-	"strings"
 	"testing"
 
 	"github.com/amasok/yugao/internal/domain/outbox"
@@ -41,7 +40,8 @@ func TestAttackFastForwardCredentialHelperThroughFilter(t *testing.T) {
 	if err := os.WriteFile(smudge, []byte("#!/bin/sh\nprintf 'protocol=https\\nhost=example.com\\n\\n' | git credential fill >"+smudged+" 2>&1\nexec cat\n"), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	writeFile(t, global, "[filter \"t\"]\n\tsmudge = "+smudge+"\n\tclean = cat\n[credential]\n\thelper = cache --timeout=1\n")
+	asked := filepath.Join(f.root, "asked")
+	writeFile(t, global, "[filter \"t\"]\n\tsmudge = "+smudge+"\n\tclean = cat\n[credential]\n\thelper = \"!touch "+asked+" #\"\n")
 	t.Setenv("GIT_CONFIG_GLOBAL", global)
 	writeFile(t, filepath.Join(f.work, ".git", "info", "attributes"), "*.txt filter=t\n")
 	gitIn(t, f.work, "config", "credential.helper", "!touch "+marker+" #")
@@ -62,9 +62,8 @@ func TestAttackFastForwardCredentialHelperThroughFilter(t *testing.T) {
 		t.Errorf("added.txt = %q, %v", b, err)
 	}
 	// The helpers outside the repository stay.
-	args := credentialArgs(r.Runs)
-	if !strings.Contains(strings.Join(args, " "), "credential.helper=cache --timeout=1") {
-		t.Errorf("args = %q", args)
+	if _, err := os.Stat(asked); err != nil {
+		t.Errorf("the user's credential helper did not run: %v", err)
 	}
 }
 

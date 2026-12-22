@@ -54,7 +54,7 @@ func TestTextsInEnglish(t *testing.T) {
 	}
 	reasons := []outbox.FFReason{outbox.FFDiverged, outbox.FFDirty, outbox.FFInProgress, outbox.FFSettings,
 		outbox.FFPathExists, outbox.FFUnsafeWorktree, outbox.FFTooMany, outbox.FFNotTheRepository,
-		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, "other"}
+		outbox.FFRemoteMoved, outbox.FFLocalMoved, outbox.FFRunsChanged, outbox.FFHalfMoved, "other"}
 	for _, r := range reasons {
 		for _, wt := range []string{"", "/work/tree"} {
 			g := GuideFor(r, wt, "main", "detail")

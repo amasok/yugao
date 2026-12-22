@@ -173,7 +173,7 @@ type FFWorktree struct {
 	Main       bool   // W is the repository's main work tree
 }
 
-// FFReason is why a fast-forward stopped without changing anything.
+// FFReason is why a fast-forward stopped, without changing anything but for FFHalfMoved.
 type FFReason string
 
 const (
@@ -189,6 +189,9 @@ const (
 	FFTooMany          FFReason = "too_many"           // more commits than MaxFFCommits
 	FFNotTheRepository FFReason = "not_the_repository" // git would fetch from elsewhere (insteadOf)
 	FFFailed           FFReason = "failed"             // git failed
+	// FFHalfMoved is the one that changed something: git failed while it wrote the files,
+	// and the ones Detail names are left. The branch did not move.
+	FFHalfMoved FFReason = "half_moved"
 	// FFNeedsConfirm: a setting of the repository's is needed for the connection, and no
 	// one confirmed it (fetching another person's pull request without the user,
 	// openspec/changes/archive/2026-12-06-review-others design-theirs.md 2 の 3).
@@ -223,7 +226,8 @@ func InRepoPins(runs []PushRun) []string {
 	return pins
 }
 
-// FFStop is a fast-forward that stopped with the branch and the work tree as they were.
+// FFStop is a fast-forward that stopped with the branch and the work tree as they were
+// (FFHalfMoved: the branch only).
 // Detail is terminal-safe, at most about 200 characters (git's words, a setting's key or a
 // path).
 type FFStop struct {

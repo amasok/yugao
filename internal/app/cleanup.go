@@ -27,7 +27,7 @@ import (
 //     made the merge (MergeProofs), or the pull request is read again. Not readable: the
 //     steps stay pending.
 //   - One process does a step (Tx.TakeCleanup).
-//   - gitrepo looks at the worktree right before it removes it, without --force.
+//   - gitrepo looks at the worktree right before it removes it (gitrepo/cleanup.go).
 //
 // Only the user's own programs do it (wire makes none for the MCP server and the CLI).
 

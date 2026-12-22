@@ -6,6 +6,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/env"
@@ -45,6 +46,10 @@ type Repo struct {
 	// beforeRemove, when set (a test), runs between the last look at a worktree or a branch
 	// and its removal (cleanup.go).
 	beforeRemove func()
+	// beforeGit, when set (a test), runs before each git of an ffRun, with its arguments.
+	beforeGit func(args []string)
+	// moveTimeout, when set (a test), is how long a fast-forward's git merge may take.
+	moveTimeout time.Duration
 }
 
 // Open finds the repository dir is in: its common directory (git rev-parse

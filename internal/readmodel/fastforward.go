@@ -125,6 +125,8 @@ func GuideFor(reason outbox.FFReason, worktree, branch, detail string) *FFGuide 
 		text = tFFLocal.In(l)
 	case outbox.FFRunsChanged:
 		text = tFFRuns.In(l)
+	case outbox.FFHalfMoved:
+		text = tFFHalfMoved.F(l, at, detail)
 	default:
 		text = tFFFailed.F(l, detail, at)
 	}
