@@ -338,27 +338,12 @@ func (r *Review) keepProposal(tx Tx, cur review.GHReply, th review.Thread, kind 
 	return tx.InsertMessage(m)
 }
 
-// Accept takes the agent's proposal on the thread threadRef names as it is: accepted and
-// put in what to send, its writer kept (the user's a).
-func (r *Review) Accept(ctx context.Context, by actor.Actor, threadRef string) (review.GHReply, error) {
-	return r.accept(ctx, by, threadRef, nil)
-}
-
-// seenProposal is a proposal as the user read it: its body and its version.
-type seenProposal struct {
-	body    string
-	version int
-}
-
-// AcceptSeen is Accept of the proposal only as the user saw it, of body seen and version
+// AcceptSeen takes the agent's proposal on the thread threadRef names as it is (accepted and
+// put in what to send, its writer kept), only as the user saw it, of body seen and version
 // seenVersion: when the agent rewrote it since, it is refused (review.ErrProposalChanged
 // for another body, review.ErrProposalMoved for another version) and nothing is accepted,
 // so that what the user did not read is never taken (the TUI's a).
 func (r *Review) AcceptSeen(ctx context.Context, by actor.Actor, threadRef, seen string, seenVersion int) (review.GHReply, error) {
-	return r.accept(ctx, by, threadRef, &seenProposal{body: seen, version: seenVersion})
-}
-
-func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, seen *seenProposal) (review.GHReply, error) {
 	if err := actor.Check(by, actor.OpAcceptProposal); err != nil {
 		return review.GHReply{}, err
 	}
@@ -372,10 +357,10 @@ func (r *Review) accept(ctx context.Context, by actor.Actor, threadRef string, s
 		if err != nil {
 			return err
 		}
-		if seen != nil && cur.Version != seen.version {
+		if cur.Version != seenVersion {
 			return review.ErrProposalMoved
 		}
-		if seen != nil && cur.Body != seen.body {
+		if cur.Body != seen {
 			return review.ErrProposalChanged
 		}
 		if err := cur.Accept(th, c, busy, r.now()); err != nil {

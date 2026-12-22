@@ -408,7 +408,7 @@ func TestAgentTabRequestFilter(t *testing.T) {
 func TestDiffPaneActsOnItsRowsOnly(t *testing.T) {
 	t.Parallel()
 	w := &convWrites{}
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, talkThread("th_a", "plan_waiting", fakeComment("c_a", me, "見て")))
 	m.opt.Review = w
 	m.width, m.height = 160, 30
 	m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{

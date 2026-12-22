@@ -134,7 +134,7 @@ func TestProposalsAreTheUsers(t *testing.T) {
 	if _, err := f.review.DraftReply(ctx, pubMCP, line.ID, "提案です"); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := f.review.Accept(ctx, pubMCP, line.ID); err == nil {
+	if _, err := f.review.AcceptSeen(ctx, pubMCP, line.ID, "提案です", 1); !errors.Is(err, actor.ErrUserOnly) {
 		t.Error("an agent accepted")
 	}
 	if err := f.review.Discard(ctx, pubAgent, line.ID, 1); err == nil {

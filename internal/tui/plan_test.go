@@ -92,7 +92,7 @@ func TestPlanKeys(t *testing.T) {
 	}
 	runCmd(m, keyCmd(m, "x"))
 	runCmd(m, keyCmd(m, "y"))
-	if got := w.got(); got != "discard-plan user:tui th_plan0000001 v1" {
+	if got := w.got(); got != "discard-accepted-plan user:tui th_plan0000001 v1" {
 		t.Errorf("x, y on an accepted plan wrote %q (status %q)", got, m.status)
 	}
 }

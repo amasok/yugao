@@ -6,7 +6,7 @@
 
 [日本語](README.ja.md)
 
-![yugao's TUI: opening the overview of a change the agent handed back, drafting a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/en/demo.gif)
+![yugao's TUI: opening the overview of a change the agent handed back, writing a comment on a line of the diff, reading only what changed "since last time", and handing it to the agent](docs/images/en/demo.gif)
 
 <sub>The repository, branches and comments in the recording are made up ([scripts/demodata](scripts/demodata/try.sh)).</sub>
 
@@ -38,7 +38,7 @@ sequenceDiagram
     participant U as You (TUI)
     participant G as GitHub
     A->>Y: commit on a branch, start_review
-    U->>Y: comment on the diff (drafts), hand over with s
+    U->>Y: comment on the diff (the agent sees it at once), hand over with s
     A->>Y: receive with wait_for_review, fix, request_review
     U->>Y: read the diff since last time, resolve
     U->>G: P → y on the confirmation screen (push and create the PR)
@@ -78,7 +78,7 @@ yugao
 
 | You (TUI) | The agent (CLI / MCP) |
 |---|---|
-| In the list `enter` → `d` for the diff → `c` on a line, `ctrl+s` to save a draft | |
+| In the list `enter` → `d` for the diff → `c` on a line, `ctrl+s` to save (the agent sees it at once) | |
 | `s` → `y` on the overview to hand it over | Receives it with `yugao review wait` (`wait_for_review`), fixes, then `yugao review request` (`request_review`) |
 | `R` in the diff to read "since last time"; when it looks good, `P` on the overview → `y` on the confirmation screen | |
 

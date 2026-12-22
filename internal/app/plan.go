@@ -129,13 +129,24 @@ func (r *Review) EditPlan(ctx context.Context, by actor.Actor, threadRef string,
 
 // DiscardPlan throws the plan of the thread threadRef names away, of version seen as the
 // user read it (the user's x): its text goes to the conversation (discarded) and to the
-// versions kept, and the plan is removed, so that the next one goes on from its version.
+// versions kept, and the plan is removed, so that the next one goes on from its version. Only
+// a plan waiting: one accepted since the user read it is refused (review.ErrPlanDecided).
 func (r *Review) DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error {
+	return r.discardPlan(ctx, by, threadRef, seen, false)
+}
+
+// DiscardAcceptedPlan is DiscardPlan of a plan the user read as accepted and said yes to
+// throwing away.
+func (r *Review) DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error {
+	return r.discardPlan(ctx, by, threadRef, seen, true)
+}
+
+func (r *Review) discardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, accepted bool) error {
 	if err := actor.Check(by, actor.OpDiscardPlan); err != nil {
 		return err
 	}
 	_, err := r.decidePlan(ctx, by, threadRef, func(tx Tx, th review.Thread, p *review.ThreadPlan, now time.Time) error {
-		v, err := p.DiscardPlan(seen)
+		v, err := p.DiscardPlan(seen, accepted)
 		if err != nil {
 			return err
 		}

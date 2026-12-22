@@ -104,7 +104,7 @@ func TestPlanFixes(t *testing.T) {
 	}
 
 	// Thrown away and put again: the fixes are the thread's alone.
-	if err := f.review.DiscardPlan(ctx, pubUser, id, 1); err != nil {
+	if err := f.review.DiscardAcceptedPlan(ctx, pubUser, id, 1); err != nil {
 		t.Fatal(err)
 	}
 	f.planOn(t, "別の案", true)

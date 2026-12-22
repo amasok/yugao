@@ -78,6 +78,11 @@ func (w *convWrites) DiscardPlan(_ context.Context, by actor.Actor, th string, v
 	return nil
 }
 
+func (w *convWrites) DiscardAcceptedPlan(_ context.Context, by actor.Actor, th string, v int) error {
+	w.rec(fmt.Sprintf("discard-accepted-plan %s %s v%d", by, th, v))
+	return nil
+}
+
 // agentTabModel is the fake change's review screen on its agent tab, with a conversation
 // and two proposals (one waiting, one accepted) and a draft of the user's.
 func agentTabModel(t *testing.T) (*Model, *convWrites) {
@@ -206,7 +211,7 @@ func TestAgentTabHidesAnotherChangesConversation(t *testing.T) {
 func TestDiffConversationPane(t *testing.T) {
 	t.Parallel()
 	w := &convWrites{}
-	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	m := diffModel([]readmodel.DiffFile{sampleFile()}, talkThread("th_wait", "plan_waiting", fakeComment("c_wait", me, "見て")))
 	m.opt.Review = w
 	m.conv = convState{key: "k", change: m.changeID, drafts: []readmodel.DraftItem{
 		{Thread: "th_wait", Kind: "line", Path: "a.go", Line: 3, Body: "止める側に倒す", AuthorKind: "agent", Proposal: "waiting"}}}

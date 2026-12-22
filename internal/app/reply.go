@@ -469,7 +469,9 @@ func liveReply(tx ReadTx, th review.Thread) (review.GHReply, bool, error) {
 	return cur, busy, err
 }
 
-// DeleteReply removes the reply draft of the thread threadRef names (the user's D).
+// DeleteReply removes the reply draft of the thread threadRef names (the user's D). Its
+// text goes to the versions kept, so that the next draft goes on from its version: a screen
+// that still shows this one never acts on the next (Discard, EditAccept).
 func (r *Review) DeleteReply(ctx context.Context, by actor.Actor, threadRef string) error {
 	if err := actor.Check(by, actor.OpPickReply); err != nil {
 		return err
@@ -484,6 +486,9 @@ func (r *Review) DeleteReply(ctx context.Context, by actor.Actor, threadRef stri
 			return err
 		}
 		if err := cur.CheckDeletable(busy); err != nil {
+			return err
+		}
+		if err := tx.KeepVersion(review.ReplyVersionOf(cur)); err != nil {
 			return err
 		}
 		return tx.DeleteReply(cur.ID)

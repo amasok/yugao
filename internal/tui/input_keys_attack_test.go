@@ -33,7 +33,7 @@ func TestInputKeysAttackAllOnOneKey(t *testing.T) {
 		}
 	}
 	m, edits := keysInput(t, i18n.En, b)
-	if s := screenOf(m); !strings.Contains(s, "ctrl+x save as a draft  esc cancel") || strings.Contains(s, "$EDITOR") || strings.Contains(s, "formatted") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+x tell the agent now  esc cancel") || strings.Contains(s, "$EDITOR") || strings.Contains(s, "formatted") {
 		t.Errorf("the line of keys:\n%s", s)
 	}
 	// ctrl+e / ctrl+p are the textarea's now: nothing runs.
@@ -174,7 +174,7 @@ func TestInputKeysAttackWaysOutKept(t *testing.T) {
 	m, _ := keysInput(t, i18n.En, map[string][]string{
 		settings.InputSave: {"esc", "ctrl+c"}, settings.InputPreview: {"enter", "tab", "backspace"},
 	})
-	if s := screenOf(m); !strings.Contains(s, "ctrl+s save as a draft") || !strings.Contains(s, "ctrl+p see it formatted") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+s tell the agent now") || !strings.Contains(s, "ctrl+p see it formatted") {
 		t.Errorf("defaults not back:\n%s", s)
 	}
 	keyCmd(m, "esc")

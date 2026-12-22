@@ -26,7 +26,7 @@ Sleep 1.5s
 Enter
 Sleep 2.5s
 
-# The whole diff, and a comment on byDue(tasks) in main.go (a draft: ctrl+s).
+# The whole diff, and a comment on byDue(tasks) in main.go (the agent sees it at once: ctrl+s).
 Type "d"
 Sleep 1.5s
 Type "j"

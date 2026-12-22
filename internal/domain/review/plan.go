@@ -81,6 +81,7 @@ var (
 	tPlanWaiting    = i18n.New("受け入れ待ちの対応案があります (受け入れるか捨ててから書きます)", "a plan waits to be accepted (accept or discard it first)")
 	tNoPlan         = i18n.New("このスレッドに対応案はありません", "this thread has no plan")
 	tProposalMoved  = i18n.New("案が書き直されました。読み直してから選んでください", "the proposal was rewritten: read it again before choosing")
+	tPlanDecided    = i18n.New("この対応案はもう受け入れてあります。読み直してから捨ててください", "this plan was accepted already: read it again before throwing it away")
 	tNoProposalText = i18n.New("body か plan のどちらかが要ります", "body or plan is needed")
 
 	// ErrPlanTooLong is a plan past MaxPlanBytes.
@@ -95,6 +96,9 @@ var (
 	// ErrProposalMoved is the user's choice on a proposal of another version than the one
 	// read (the agent rewrote it since): nothing changes.
 	ErrProposalMoved = i18n.Errorf(tProposalMoved)
+	// ErrPlanDecided is throwing away, as one waiting, a plan accepted since the screen was
+	// read: the user is asked first about an accepted one, so nothing changes.
+	ErrPlanDecided = i18n.Errorf(tPlanDecided)
 	// ErrNoProposalText is a draft_reply with neither a body nor a plan.
 	ErrNoProposalText = i18n.Errorf(tNoProposalText)
 )
@@ -202,11 +206,15 @@ func (p *ThreadPlan) EditPlan(by actor.Actor, seen int, body string, now time.Ti
 
 // DiscardPlan checks that plan p, of version seen, may be thrown away (the user's x) and
 // is the version to keep of it. An accepted plan may be thrown away too (the user's only:
-// actor.OpDiscardPlan), so that the agent can put a new one; the agent still never rewrites
-// an accepted plan (WritePlan).
-func (p ThreadPlan) DiscardPlan(seen int) (ProposalVersion, error) {
+// actor.OpDiscardPlan), so that the agent can put a new one, but only when the user was
+// asked about it as accepted (accepted; else ErrPlanDecided: the screen still showed it
+// waiting); the agent still never rewrites an accepted plan (WritePlan).
+func (p ThreadPlan) DiscardPlan(seen int, accepted bool) (ProposalVersion, error) {
 	if p.Version != seen {
 		return ProposalVersion{}, ErrProposalMoved
+	}
+	if !p.Waiting() && !accepted {
+		return ProposalVersion{}, ErrPlanDecided
 	}
 	return p.versionOf(), nil
 }

@@ -25,7 +25,7 @@ sequenceDiagram
     participant U as You (TUI)
     participant G as GitHub
     A->>Y: commit, start_review
-    U->>Y: c on lines of the diff (drafts)
+    U->>Y: c on lines of the diff (the agent sees it at once)
     U->>Y: hand over with s
     A->>Y: wait_for_review → one commit per comment → request_review
     U->>Y: R in the diff to read only "since last time", x on a thread to resolve
@@ -43,7 +43,7 @@ sequenceDiagram
 
 | Commenting on a line | Before handing over | A thread with its fix commit |
 |---|---|---|
-| ![Writing a comment on a line of the diff](../images/en/tui-comment.png) | ![Handing the draft to the agent](../images/en/tui-handoff.png) | ![A thread the agent fixed](../images/en/tui-thread.png) |
+| ![Writing a comment on a line of the diff](../images/en/tui-comment.png) | ![Handing the turn to the agent](../images/en/tui-handoff.png) | ![A thread the agent fixed](../images/en/tui-thread.png) |
 
 Threads and comments stay only in `.git/yugao/yugao.db` and never appear on the PR.
 

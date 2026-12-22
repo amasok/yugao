@@ -45,7 +45,10 @@ var (
 		" agent     j/k, ]p/[p next/previous thread (the sections' headings passed over)  enter/d this thread in the diff  i ask (write, on a local thread and the change's talk)  r write, reply\n"+
 			"           a accept the proposal  e edit and accept  x throw the proposal away (its text stays in the conversation)  tab switch proposals  X resolve / reopen a local thread\n"+
 			"           ctrl+d/ctrl+u, ctrl+f/ctrl+b scroll the flow on the right (gg to the start, G to the end)")
-	tConvNoneHere   = i18n.New("選んだ提案はありません", "no proposal is picked")
+	tConvNoneHere = i18n.New("選んだ提案はありません", "no proposal is picked")
+	// tConvNotShown: a, e or x on the pane's proposal, whose thread the diff on show has not.
+	tConvNotShown = i18n.New("この差分には提案のスレッドが出ていません。agent タブで読んでから押してください",
+		"the proposal's thread is not in this diff: read it on the agent tab first")
 	tConvAcceptedOK = i18n.New("提案を受け入れました (送るのは、確かめて承認したときだけです)", "accepted the proposal (sent only once you approve it)")
 	tConvAlready    = i18n.New("この提案は受け入れ済みです", "this proposal is accepted already")
 	tConvDiscardOK  = i18n.New("提案を捨てました (文は会話に残ります)", "threw the proposal away (its text stays in the conversation)")
@@ -53,7 +56,7 @@ var (
 	tConvDropPlanAsk = i18n.New("受け入れた対応案を捨てます。よろしいですか (y/N)", "throw the accepted plan away? (y/N)")
 	tConvSaid        = i18n.New("会話に置きました (agent は list_messages で読みます)", "said (the agent reads it with list_messages)")
 	tConvEditOK      = i18n.New("提案を直して受け入れました", "edited and accepted the proposal")
-	tConvSayHead     = i18n.New("agent に書く (会話に置くだけで、GitHub には送りません)", "write to the agent (kept in the conversation, never sent to GitHub)")
+	tConvSayHead     = i18n.New("agent に書く (保存するとすぐ agent に見えます。GitHub には送りません)", "write to the agent (seen by the agent once saved, never sent to GitHub)")
 	tConvEditHead    = i18n.New("提案を直す (保存すると受け入れたことになります)", "edit the proposal (saving accepts it)")
 	tConvNoLine      = i18n.New("この提案は差分の行を指していません", "this proposal points at no line of the diff")
 	tConvLeftSide    = i18n.New("指せるのは head の側 (右) の行だけです。行を指さずに書きます", "only a line of the head's side can be pointed at: written without a line")
@@ -520,7 +523,11 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 		}
 		drop := func() tea.Cmd {
 			return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-				if isPlan(p) {
+				switch {
+				case isPlan(p) && p.Proposal == "accepted":
+					return rv.DiscardAcceptedPlan(ctx, me, p.Thread, p.Version) // (asked below)
+				case isPlan(p):
+					// Refused when it was accepted since this screen was read (a, then x at once).
 					return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
 				}
 				return rv.Discard(ctx, me, p.Thread, p.Version)
@@ -678,6 +685,16 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 		p, ok := m.paneProposal()
 		if !ok {
 			m.setStatus(tConvNoneHere.In(m.lang))
+			return nil, true
+		}
+		// A thread the diff has no rows for (the fix commits' diff has none, a narrowed one
+		// not all) can not be read here: its proposal is not acted on however often pressed.
+		th := m.findThread(p.Thread)
+		if th == nil || m.dview.find(rowID{kind: rowThread, thread: th.ID}) < 0 {
+			m.setStatus(tConvNotShown.In(m.lang))
+			return nil, true
+		}
+		if m.unfoldFirst(*th) {
 			return nil, true
 		}
 		return m.actOnProposal(s, p), true

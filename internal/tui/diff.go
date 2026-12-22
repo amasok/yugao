@@ -1084,6 +1084,12 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		at = m.findThread(d.rows[d.cursor].thread)
 	}
 	if at != nil {
+		switch s {
+		case "a", "e", "x":
+			if m.unfoldFirst(*at) {
+				return nil
+			}
+		}
 		if cmd, took := m.threadKey(*at, s); took {
 			return cmd
 		}

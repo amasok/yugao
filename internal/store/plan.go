@@ -104,11 +104,16 @@ func (t *Tx) DeletePlan(threadID review.ThreadID) error {
 	return affectedOne(res, err)
 }
 
-// LastVersion is the largest version thread threadID keeps of proposal kind (0: none).
+// LastVersion is the largest version thread threadID had of proposal kind (0: none): of
+// those it keeps and, of a reply, of those sent too (their rows stay in gh_replies), so that
+// a draft after a sent one never has its number again.
 func (t *ReadTx) LastVersion(threadID review.ThreadID, kind review.ProposalKind) (int, error) {
 	var n int
 	err := t.tx.QueryRowContext(t.ctx, `SELECT ifnull(max(CASE WHEN typeof(version) = 'integer' AND version BETWEEN 1 AND 1000000000
-  THEN version ELSE 0 END), 0) FROM proposal_versions WHERE thread_id = ? AND kind = ?`, threadID, string(kind)).Scan(&n)
+  THEN version ELSE 0 END), 0) FROM (
+  SELECT version FROM proposal_versions WHERE thread_id = ?1 AND kind = ?2
+  UNION ALL SELECT version FROM gh_replies WHERE thread_id = ?1 AND state = 'posted' AND ?2 = ?3)`,
+		threadID, string(kind), string(review.ProposalReply)).Scan(&n)
 	return n, err
 }
 

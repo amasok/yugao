@@ -46,6 +46,7 @@ type ThreadOps interface {
 	AcceptPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) (review.ThreadPlan, error)
 	EditPlan(ctx context.Context, by actor.Actor, threadRef string, seen int, body string) (review.ThreadPlan, error)
 	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
+	DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).
 	Request(ctx context.Context, by actor.Actor, in app.RequestInput) (review.Request, error)
 	Cancel(ctx context.Context, by actor.Actor, id string) (review.Request, error)
