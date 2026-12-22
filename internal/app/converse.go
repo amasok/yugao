@@ -640,6 +640,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 		return readmodel.Messages{}, err
 	}
 	var row int64
+	var thread review.ThreadID
 	cursor := after
 	err = q.store.View(ctx, func(tx ReadTx) error {
 		sc, err := scopeOf(tx, viewer, id, threadRef)
@@ -647,7 +648,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 			return err
 		}
 		// The thread as its id, so that each look needs not resolve the reference again.
-		threadRef = string(sc.thread)
+		thread, threadRef = sc.thread, string(sc.thread)
 		switch after {
 		case readmodel.MessagesFromStart:
 		case "":
@@ -684,7 +685,7 @@ func (q *Query) WaitThreadMessages(ctx context.Context, viewer actor.Actor, chan
 			}
 			// The whole change is read only when there is a word to end the wait with: most
 			// writes of the change are of something else (#273).
-			if said, err := saidTo(tx, viewer, id, review.ThreadID(threadRef), after); err != nil || !said {
+			if said, err := saidTo(tx, viewer, id, thread, after); err != nil || !said {
 				return err
 			}
 			ms = after
