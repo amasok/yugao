@@ -543,11 +543,18 @@ func (r *Repo) verifiedFile(ctx context.Context, oid, path string, limit int) ([
 	return data, err
 }
 
-// verifiedSubjects are the subjects of commits oids (in their order), each commit read
-// and hashed again: the subject is taken from the bytes checked, as git's %s takes it
-// (the message's first paragraph, its lines joined by a space).
-func (r *Repo) verifiedSubjects(ctx context.Context, oids []string) ([]string, error) {
-	out := make([]string, 0, len(oids))
+// commitHead is what is shown of a commit's content: its subject, and when it was
+// committed (zero: it does not read).
+type commitHead struct {
+	subject string
+	at      time.Time
+}
+
+// verifiedSubjects are the subjects and the times of commits oids (in their order), each
+// commit read and hashed again: both are taken from the bytes checked, the subject as
+// git's %s takes it (the message's first paragraph, its lines joined by a space).
+func (r *Repo) verifiedSubjects(ctx context.Context, oids []string) ([]commitHead, error) {
+	out := make([]commitHead, 0, len(oids))
 	if len(oids) == 0 {
 		return out, nil
 	}
@@ -576,9 +583,41 @@ func (r *Repo) verifiedSubjects(ctx context.Context, oids []string) ([]string, e
 		}); err != nil {
 			return nil, err
 		}
-		out = append(out, commitSubject(buf.Bytes()))
+		out = append(out, commitHead{subject: commitSubject(buf.Bytes()), at: commitTime(buf.Bytes(), time.Now())})
 	}
 	return out, nil
+}
+
+// commitTime is when a commit's content says it was committed, from its committer line
+// ("committer <name> <<mail>> <seconds> <+hhmm>"; the zone does not move the time): zero for
+// a line that is not of that form, and for a time after now.
+func commitTime(data []byte, now time.Time) time.Time {
+	headers, _, _ := bytes.Cut(data, []byte("\n\n"))
+	for _, l := range bytes.Split(headers, []byte("\n")) {
+		who, ok := bytes.CutPrefix(l, []byte("committer "))
+		if !ok {
+			continue // (a signature's lines begin with a space)
+		}
+		f := bytes.Fields(who[bytes.LastIndexByte(who, '>')+1:])
+		if len(f) != 2 || !validZone(string(f[1])) {
+			return time.Time{}
+		}
+		sec, err := strconv.ParseUint(string(f[0]), 10, 62)
+		if err != nil || sec == 0 || int64(sec) > now.Unix() {
+			return time.Time{}
+		}
+		return time.Unix(int64(sec), 0).UTC()
+	}
+	return time.Time{}
+}
+
+// validZone reports whether s is a time zone as git writes one: +hhmm or -hhmm.
+func validZone(s string) bool {
+	if len(s) != 5 || s[0] != '+' && s[0] != '-' {
+		return false
+	}
+	_, err := strconv.ParseUint(s[1:], 10, 16)
+	return err == nil
 }
 
 // commitSubject is the subject of a commit's content: after the headers (up to the first

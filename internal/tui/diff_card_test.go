@@ -197,7 +197,7 @@ func TestCardBands(t *testing.T) {
 	if b := rowWith(rows, "⋯ 30 行目 (差分の外)"); b < twenty || rowWith(rows, "外の本文") > hunk2 {
 		t.Errorf("the band of line 30 is not after the last hunk:\n%s", s)
 	}
-	pr := rowWith(rows, "PR 全体のコメント 2 件 ・ 2 で見る")
+	pr := rowWith(rows, "変更全体のコメント 2 件 ・ 2 で見る")
 	fc := rowWith(rows, "ファイルへのコメント (1)")
 	if pr < 0 || fc < pr || fc > rowWith(rows, "@@ -1,5") || rowWith(rows, "ファイルの本文") > rowWith(rows, "@@ -1,5") {
 		t.Errorf("the whole PR's line and the file's comments are not at the top:\n%s", s)

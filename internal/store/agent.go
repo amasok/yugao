@@ -193,9 +193,42 @@ WHERE typeof(message_reads.read_at) <> 'text' OR excluded.read_at > message_read
 	return n > 0, err
 }
 
-// ConversationMarks are change changeID's marks of the conversation (design-status.md 11.1).
+// ConversationMarks are change changeID's marks of the conversation (design-status.md 11.1),
+// the times of the talk of the whole change among them (wholeTalks).
 func (t *ReadTx) ConversationMarks(changeID review.ChangeID) (review.ConversationMarks, error) {
-	return conversationMarks(t.ctx, t.tx, string(changeID))
+	m, err := conversationMarks(t.ctx, t.tx, string(changeID))
+	if err != nil {
+		return m, err
+	}
+	cs := []review.CrossChange{{ID: string(changeID), Marks: m}}
+	err = wholeTalks(t.ctx, t.tx, cs)
+	return cs[0].Marks, err
+}
+
+// UnreadByThread is how many of the agents' words not read are on each thread of change
+// changeID, of the newest maxUnreadCounted (openspec/changes/local-canvas design-review.md
+// 2.3): the words conversationMarks counts, on the same index. A thread named may be gone.
+func (t *ReadTx) UnreadByThread(changeID review.ChangeID) (map[review.ThreadID]int, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+txt("thread_id", "64")+` FROM agent_messages
+WHERE change_id = ?1 AND typeof(created_at) = 'text' AND created_at > ifnull((SELECT
+    CASE WHEN typeof(read_at) = 'text' THEN read_at ELSE '' END FROM message_reads WHERE change_id = ?1), '')
+  AND kind = 'say' AND substr(CAST(author AS TEXT), 1, 6) = 'agent:'
+ORDER BY created_at DESC LIMIT ?2`, changeID, maxUnreadCounted)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[review.ThreadID]int{}
+	for rows.Next() {
+		var th string
+		if err := rows.Scan(&th); err != nil {
+			return nil, err
+		}
+		if id, err := threadID(th); err == nil && id != "" {
+			out[id]++
+		}
+	}
+	return out, rows.Err()
 }
 
 // maxUnreadCounted is how many unread words of the agents conversationMarks counts at most.

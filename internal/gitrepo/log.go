@@ -244,7 +244,7 @@ func (r *Repo) verifyFound(ctx context.Context, found map[string]string) (map[st
 	out := make(map[string]string, len(oids))
 	if subj, err := r.verifiedSubjects(ctx, oids); err == nil {
 		for i, oid := range oids {
-			out[oid] = termsafe.String(subj[i])
+			out[oid] = termsafe.String(subj[i].subject)
 		}
 		return out, nil
 	}
@@ -257,7 +257,7 @@ func (r *Repo) verifyFound(ctx context.Context, found map[string]string) (map[st
 			}
 			continue
 		}
-		out[oid] = termsafe.String(subj[0])
+		out[oid] = termsafe.String(subj[0].subject)
 	}
 	return out, nil
 }

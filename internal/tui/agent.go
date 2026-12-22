@@ -250,13 +250,22 @@ func (t *agentTab) lines(m *Model, w, room int) []string {
 		return []string{" " + cut(m.conv.err, w-2)}
 	}
 	// Under the title: 見張り中: … (watch.go, design-status.md 10.4), then 未読 2 ・ 返事待ち
-	// 3 分 (conv_read.go, 11.3).
-	var head []string
-	if s := m.watchShown(); s != "" && room > 3 {
-		head = append(head, " "+stDim.Render(cut(s, w-2)))
+	// 3 分 (conv_read.go, 11.3), on one line when they fit it.
+	marks := ""
+	if m.ov != nil {
+		since := m.ov.AwaitingSince
+		if beforePR(m.ov) {
+			since = m.ov.LocalAwaiting // (as the dashboard and the overview have it)
+		}
+		marks = convMarksLine(m.lang, m.ov.Unread, since, m.opt.Now())
 	}
-	if m.ov != nil && room-len(head) > 3 {
-		if s := convMarksLine(m.lang, m.ov.Unread, m.ov.AwaitingSince, m.opt.Now()); s != "" {
+	said := []string{m.watchShown(), marks}
+	if one := said[0] + tSep.In(m.lang) + marks; said[0] != "" && marks != "" && cellWidth(one) <= w-2 {
+		said = []string{one}
+	}
+	var head []string
+	for _, s := range said {
+		if s != "" && room-len(head) > 3 {
 			head = append(head, " "+stDim.Render(cut(s, w-2)))
 		}
 	}

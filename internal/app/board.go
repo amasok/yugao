@@ -140,10 +140,77 @@ func (q *Query) Overview(ctx context.Context, viewer actor.Actor, changeRef stri
 		}
 		out.Unread, out.AwaitingSince = readmodel.ConvMarksOf(marks)
 		out.ReadAt = marks.ReadAt
+		if err := overviewTalk(tx, v, marks, &out); err != nil {
+			return err
+		}
 		out.Outbox, out.OutboxFingerprint, out.OutboxByWeb, err = q.opsOf(tx, c.ID)
 		return err
 	})
 	return out, err
+}
+
+// overviewTalk puts in out where the agents' words not read are, and since when the user
+// waits an agent on one's own change before its pull request, by the rules of the
+// dashboard's local changes (openspec/changes/local-canvas design-dash.md 2.4, design-review.md
+// 1.2・2.3).
+func overviewTalk(tx ReadTx, v *changeView, marks review.ConversationMarks, out *readmodel.Overview) error {
+	c := v.change
+	if marks.Unread > 0 {
+		by, err := tx.UnreadByThread(c.ID)
+		if err != nil {
+			return err
+		}
+		unread := map[string]int{}
+		for id, n := range by {
+			unread[string(id)] = n
+		}
+		for i := range out.Threads {
+			out.Threads[i].Unread = unread[out.Threads[i].ID]
+		}
+		if marks.UnreadThread == "" && !marks.UnreadLost {
+			out.UnreadAt = readmodel.DashPlaceOf(review.ThreadPlace{Kind: review.PlaceWhole})
+		}
+		for _, th := range v.threads {
+			if th.ID == marks.UnreadThread {
+				out.UnreadAt = readmodel.DashPlaceOf(placeOf(th))
+			}
+		}
+	}
+	if c.IsTheirs() || c.State != review.StateOpen || c.PRNumber > 0 {
+		return nil
+	}
+	var n review.DashCount
+	for _, th := range v.threads {
+		if talk := v.talks[th.ID]; talk.Local && !th.IsGitHub() {
+			if at := review.TalkWaitingSince(th, v.comments[th.ID], talk); at.After(n.WaitingAt) {
+				n.WaitingAt, n.WaitingThread = at, th.ID
+			}
+		}
+	}
+	reqs, err := tx.Requests(c.ID)
+	if err != nil {
+		return err
+	}
+	for _, r := range reqs {
+		if (r.State == review.RequestQueued || r.State == review.RequestTaken) && r.CreatedAt.After(n.OpenRequestAt) {
+			n.OpenRequestAt = r.CreatedAt
+		}
+	}
+	if w := review.LocalAwaiting(n, marks); !w.Since.IsZero() {
+		out.LocalAwaiting = &w.Since
+	}
+	return nil
+}
+
+// placeOf is where th is now, or where it was made when it was not placed again.
+func placeOf(th review.Thread) review.ThreadPlace {
+	switch {
+	case th.Current != nil && th.Current.Path != "":
+		return review.ThreadPlace{Kind: review.PlaceLine, Path: th.Current.Path, Line: int64(th.Current.Line)}
+	case th.Anchor != nil:
+		return review.ThreadPlace{Kind: review.PlaceLine, Path: th.Anchor.Path, Line: int64(th.Anchor.Line)}
+	}
+	return review.ThreadPlace{Kind: review.PlaceWhole}
 }
 
 // Commits are the commits of a change, from its merge-base to its head.

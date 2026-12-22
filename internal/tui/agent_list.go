@@ -17,7 +17,7 @@ import (
 )
 
 var (
-	// The sections (design-agent.md 1.2), people's decisions first.
+	// The sections (design-agent.md 1.2), in the order of local-canvas design-review.md 3 章.
 	tAgentSecPlan     = i18n.New("案が受け入れ待ち %d", "proposals waiting %d")
 	tAgentSecOpen     = i18n.New("未解決 %d", "open %d")
 	tAgentSecAwaiting = i18n.New("agent の返事待ち %d", "awaiting the agent %d")
@@ -27,6 +27,8 @@ var (
 	tAgentReplyProp = i18n.New("返信案", "reply proposal")
 	tAgentPlanProp  = i18n.New("対応案", "plan")
 	tAgentAccPlan   = i18n.New("対応案を受け入れた", "plan accepted")
+	tAgentFixed     = i18n.New("対応案を受け入れて直した", "plan accepted and fixed")
+	tAgentNotFixed  = i18n.New("直さないことにした", "decided not to fix")
 	tAgentAnswered  = i18n.New("答え %s", "answered %s")
 	tAgentWrote     = i18n.New("書いて %s", "written %s")
 	tAgentAcceptAgo = i18n.New("受け入れて %s", "accepted %s")
@@ -51,8 +53,8 @@ type agentStage int
 
 const (
 	stagePlan     agentStage = iota // a proposal waits for the user
-	stageOpen                       // neither of the others: the user is to decide
 	stageAwaiting                   // the user moved last: the agent is to answer
+	stageOpen                       // neither of the others: the user is to decide
 	stageResolved                   // the thread is resolved
 	stageWhole                      // the change's whole talk
 )
@@ -227,13 +229,7 @@ func (m *Model) threadEntry(th *readmodel.Thread, ps []readmodel.DraftItem, ms [
 		}
 		e.right = strings.Join(words, tSep.In(l))
 	case stageResolved:
-		e.right = tAgentResolved.In(l)
-		for _, p := range ps {
-			if p.Proposal == "accepted" {
-				e.right = acceptedWord(l, p)
-				break
-			}
-		}
+		e.right = m.resolvedWord(th, ps, ms)
 	default:
 		if !acceptedAt.IsZero() && (last == nil || acceptedAt.After(last.CreatedAt)) {
 			e.right = tAgentAcceptAgo.F(l, ago(l, m.opt.Now(), acceptedAt))
@@ -242,6 +238,34 @@ func (m *Model) threadEntry(th *readmodel.Thread, ps []readmodel.DraftItem, ms [
 		e.right = m.lastMove(th, last)
 	}
 	return e
+}
+
+// resolvedWord is how resolved thread th ended (local-canvas design-review.md 3 章): its plan
+// accepted and a fix commit linked after it; its plan thrown away, nothing decided on it
+// since and no fix commit; else the proposal accepted, or that it is resolved.
+func (m *Model) resolvedWord(th *readmodel.Thread, ps []readmodel.DraftItem, ms []readmodel.Message) string {
+	l := m.lang
+	if p := th.Plan; p != nil && p.State == "accepted" && anyFix(p.Fixes) {
+		return tAgentFixed.In(l)
+	}
+	for _, p := range ps {
+		if p.Proposal == "accepted" {
+			return acceptedWord(l, p)
+		}
+	}
+	var last *readmodel.Message // the last record of a proposal
+	for i := range ms {
+		switch ms[i].Kind {
+		case "accepted", "edited", "discarded":
+			if last == nil || !ms[i].CreatedAt.Before(last.CreatedAt) {
+				last = &ms[i]
+			}
+		}
+	}
+	if last != nil && last.Kind == "discarded" && last.ProposalKind == kindPlan && th.Plan == nil && !anyFix(th.FixCommits) {
+		return tAgentNotFixed.In(l)
+	}
+	return tAgentResolved.In(l)
 }
 
 // stageOf is the section of a thread's state of four (review.TalkState's names).
@@ -431,15 +455,48 @@ func (t *agentTab) threadListLines(m *Model, es []agentEntry, at, w, room int) [
 		if i == at {
 			cur = len(items.starts)
 		}
-		head := " " + agentMark(e.stage) + " " + m.entryWhere(e)
-		first := spread(cut(head, max(w-cellWidth(e.right)-2, 4)), e.right, w)
+		mark, at := " "+agentMark(e.stage)+" ", m.entryWhere(e)
+		right, second := e.right, m.entrySecond(e)
+		if e.th != nil && e.th.Unread > 0 {
+			// How many words are not read: after the last move, or on the second line.
+			unread := tConvUnread.F(m.lang, unreadCount(e.th.Unread))
+			if with := right + tSep.In(m.lang) + unread; !tall || cellWidth(mark+at)+2+cellWidth(with) <= w {
+				right = with
+			} else {
+				second = append([]string{unread}, second...)
+			}
+		}
+		room := max(w-cellWidth(right)-2, 4)
+		if e.th != nil && e.th.Anchor != nil {
+			at = cutFront(at, max(room-cellWidth(mark), 1)) // (the line's number is kept)
+		}
+		first := spread(cut(mark+at, room), right, w)
 		if tall {
-			items.add(first, metaLine("   ", w, m.entrySecond(e)...))
+			items.add(first, metaLine("   ", w, second...))
 			continue
 		}
 		items.add(first)
 	}
 	return append(out, items.view(&t.listOff, cur, listRoom, w)...)
+}
+
+// cutFront is s in w cells, its beginning cut: the end of a path tells it apart.
+func cutFront(s string, w int) string {
+	if cellWidth(s) <= w {
+		return s
+	}
+	rs := lastRunes(s, w)
+	for len(rs) > 0 && cellWidth(gl().Ellipsis+string(rs)) > w {
+		rs = rs[1:]
+	}
+	return gl().Ellipsis + string(rs)
+}
+
+// lastRunes are the last n characters of s: what w cells can hold is found from them, not
+// from the whole of a long path measured again for each character left out.
+func lastRunes(s string, n int) []rune {
+	rs := []rune(s)
+	return rs[max(len(rs)-max(n, 0), 0):]
 }
 
 // flowLines are the right of the row picked, w cells wide: its heading, the lines it points
@@ -466,7 +523,7 @@ func (m *Model) flowLines(e agentEntry, w, room int, back *int) []string {
 	}
 	th := *e.th
 	parts := []string{m.entryWhere(e), short(th.ID)}
-	if r := roleWord(l, th.Role); r != "" {
+	if r := roleWord(l, th.Role); r != "" && th.Talk == nil { // (a local thread's frames say it)
 		parts = append(parts, r)
 	}
 	head := []string{stHeader.Render(cut(" "+strings.Join(append(parts, headState(l, th)), sep), w))}

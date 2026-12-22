@@ -174,11 +174,12 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 }
 
 // threadHead is the heading of an open thread under a diff's line (openspec/changes/
-// archive/2026-12-22-review-layout design-diff.md 2.1), read from the left: its id, its line, who started it,
-// its marks and state, how many comments.
+// archive/2026-12-22-review-layout design-diff.md 2.1), read from the left: its id, its line, who started it
+// (not on a local thread of one's own change: its frames say it, local-canvas
+// design-review.md 2.2), its marks and state, how many comments.
 func threadHead(l i18n.Lang, th readmodel.Thread) string {
 	parts := []string{short(th.ID), cardWhere(l, th)}
-	if r := roleWord(l, th.Role); r != "" {
+	if r := roleWord(l, th.Role); r != "" && th.Talk == nil {
 		parts = append(parts, r)
 	}
 	n := wordCount(th)

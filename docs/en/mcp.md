@@ -19,7 +19,7 @@ The tool and field names are in English. The tools' descriptions, the instructio
 | Tool | Read / write | What it does |
 |---|---|---|
 | `start_review` | Write | Start a review of a branch. Given `pr` (a number), it fetches someone else's PR from GitHub (without checking it out) and starts reviewing it ("Other people's PRs" below) |
-| `get_review` | Read | The change's overview and `next_action` |
+| `get_review` | Read | The change's overview and `next_action` (`commits[].at` is when it was committed; left out when not known) |
 | `list_threads` | Read | Threads (unresolved and addressed by default). `needs_agent: true` marks those waiting for you. `origin` narrows to `local` (threads inside yugao) or `github` (the copy of GitHub reviews; only those the user handed over). `status` is the state as the user sees it (`new`, `unreplied`, `waiting`, `fixed`, `resolved`, `others`; see `thread list` in [cli.md](cli.md)), worked out from the comments handed to you only. A comma-separated list of states in `state` lists the threads with any of them. `messages` counts what was said on the thread (the user's and the agents' messages): read it with `list_messages`' `thread` (left out for 0). Local threads with no comment, only talk, are listed too |
 | `get_diff` | Read | The diff (`range` is `all`, `since_review` or `thread`). Read the rest in 256 KiB pieces with `cursor` |
 | `add_comment` | Write | Create a thread on a line or on the whole change |

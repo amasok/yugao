@@ -25,7 +25,7 @@ func TestMainFlow(t *testing.T) {
 	r.waitFor("● あなたの番")
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
+	r.waitFor("─ 説明 (下書き") // the title shows on the list's rows too (#206)
 	r.waitFor("◆ agent:mcp:claude-code が始めた")
 	r.waitFor("M a.go  +2 -2")
 
@@ -72,7 +72,7 @@ func TestMainFlow(t *testing.T) {
 	r.waitFor("エージェントの返事を待つスレッド 1 件を渡します。よろしいですか (y/N)")
 	r.key("y")
 	r.waitFor("エージェントに渡しました")
-	r.waitFor("番: エージェント")
+	r.waitFor("agent の番 (")
 	r.waitFor("T 取り戻す")
 
 	// The agent, in another process, answers with a body that pretends to be the user and
@@ -84,7 +84,7 @@ func TestMainFlow(t *testing.T) {
 		t.Fatal(err)
 	}
 	r.waitFor("エージェントがレビューを頼みました (ラウンド 1)")
-	r.waitFor("番: あなた")
+	r.waitFor("あなたの番 (ラウンド ")
 	r.waitFor("◆ エージェントのまとめ (ラウンド 1):")
 	r.waitFor("直しました")
 
@@ -173,7 +173,7 @@ func TestTakeBackIsNoRequest(t *testing.T) {
 	r.waitFor("T 取り戻す")
 	r.key("T")
 	r.waitFor("取り戻しました")
-	r.waitFor("番: あなた")
+	r.waitFor("あなたの番 (ラウンド ")
 	time.Sleep(300 * time.Millisecond)
 	if strings.Contains(r.screen(), "エージェントがレビューを頼みました") {
 		t.Fatalf("taking back showed the agent's request:\n%s", r.screen())

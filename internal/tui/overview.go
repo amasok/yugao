@@ -219,14 +219,32 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 // line (selLine) is where it is in what is returned.
 func (m *Model) overviewLines(o *overviewView, w int) []string {
 	var body []string
+	local := beforePR(m.ov)
 	if w < navWide {
-		body = append(m.overviewLeft(w), m.overviewRight(w)...)
+		if local {
+			// How the review goes before the description, which may be long (local-canvas
+			// design-review.md 1.1).
+			body = append(m.overviewHead(w), m.reviewStatusLines(w, m.opt.Now())...)
+			body = append(append(body, m.overviewDesc(w)...), m.overviewSent(w)...)
+			body = append(append(body, m.commitLines(w, true)...), m.askBox(w, m.opt.Now())...)
+			body = append(body, m.filesAndThreads(w)...)
+		} else {
+			body = append(m.overviewLeft(w), m.overviewRight(w)...)
+		}
 	} else {
 		// The right has the longer lines (what to do next, what was sent): it is the wider.
 		lw := w * 2 / 5
 		rw := w - lw - 1
 		left := m.overviewLeft(lw)
-		right := reflow(m.overviewRight(reflowWidth), rw)
+		var right []string
+		if local {
+			// The columns of the commits and of the review are made at the width they have.
+			right = append(reflow(m.overviewSent(reflowWidth), rw), m.commitLines(rw, true)...)
+			right = append(right, m.reviewStatusLines(rw, m.opt.Now())...)
+			right = append(right, reflow(append(m.askBox(reflowWidth, m.opt.Now()), m.filesAndThreads(reflowWidth)...), rw)...)
+		} else {
+			right = reflow(m.overviewRight(reflowWidth), rw)
+		}
 		for i := 0; i < max(len(left), len(right)); i++ {
 			var l, r string
 			if i < len(left) {
@@ -239,6 +257,9 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 	}
 	o.selLine = -1
+	if local {
+		return body // (its commits are above)
+	}
 	if m.ov.State == "published" {
 		at := len(body)
 		body = append(body, m.ghThreadLines(o, w)...)
@@ -247,7 +268,7 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		}
 	}
 	// The commits are as wide as the screen: a fix commit names its thread after it.
-	return append(body, m.commitLines(w)...)
+	return append(body, m.commitLines(w, false)...)
 }
 
 // prDescription is the PR's title and description to show on the overview: the PR's as the
@@ -279,8 +300,14 @@ func (m *Model) prDescription() (title, body termsafe.Text, from string, fromPR,
 // overviewLeft is the overview's left column of w cells: the title, the branches, the PR's
 // description (drawn, or raw with m) and the agent's summary.
 func (m *Model) overviewLeft(w int) []string {
+	return append(m.overviewHead(w), m.overviewDesc(w)...)
+}
+
+// overviewHead is the change's title, its branches and size, who started it and its
+// references.
+func (m *Model) overviewHead(w int) []string {
 	ov := m.ov
-	title, desc, from, fromPR, read := m.prDescription()
+	title, _, _, _, _ := m.prDescription()
 	add, del := 0, 0
 	for _, s := range m.stats {
 		add, del = add+s[0], del+s[1]
@@ -290,10 +317,20 @@ func (m *Model) overviewLeft(w int) []string {
 		state += tSep.In(m.lang) + "+" + itoa(add) + " −" + itoa(del)
 	}
 	head3 := []string{stHeader.Render(" " + oneLine(title)), " " + whoMade(m.lang, ov.BoardItem), state}
+	if beforePR(ov) {
+		head3[1], head3[2] = " "+tOvBeforePR.In(m.lang)+tSep.In(m.lang)+strings.TrimPrefix(state, " "), head3[1]
+	}
 	if refs := refsLine(m.lang, ov.ChangeSummary, w-1); refs != "" {
 		head3 = append(head3, refs) // (#216, design.md 6.1)
 	}
-	body := reflow(head3, w-1)
+	return reflow(head3, w-1)
+}
+
+// overviewDesc is the change's description under its heading (drawn, or raw with m) and the
+// agent's summary.
+func (m *Model) overviewDesc(w int) []string {
+	ov := m.ov
+	_, desc, from, fromPR, read := m.prDescription()
 	head := tOvChangeBody.In(m.lang)
 	if fromPR {
 		head = tOvDescription.In(m.lang)
@@ -301,12 +338,17 @@ func (m *Model) overviewLeft(w int) []string {
 			head = tOvDescOf.F(m.lang, from)
 		}
 	}
+	hint := tOvDrawnHint.In(m.lang)
 	if m.raw {
-		head += tOvRawHint.In(m.lang)
-	} else {
-		head += tOvDrawnHint.In(m.lang)
+		hint = tOvRawHint.In(m.lang)
 	}
-	body = append(body, rule(head, w-1))
+	if beforePR(ov) {
+		head = tOvDraftBody.In(m.lang)
+		if cellWidth(head+hint)+3 > w-1 {
+			hint = "" // (what the text is comes first; m is in ?)
+		}
+	}
+	body := []string{rule(head+hint, w-1)}
 	switch {
 	case !read:
 		body = append(body, stDim.Render(cut(tOvNotRead.In(m.lang), w-1)))
@@ -398,6 +440,14 @@ func (m *Model) overviewRight(w int) []string {
 		}
 		body = append(body, m.ghLines(w)...)
 	}
+	return append(append(body, m.overviewSent(w)...), m.filesAndThreads(w)...)
+}
+
+// overviewSent is what the overview says of a pull request linked, of what was sent and of
+// what is wrong with reading git.
+func (m *Model) overviewSent(w int) []string {
+	ov := m.ov
+	var body []string
 	if l := m.linkLine(w); l != "" {
 		body = append(body, l)
 	}
@@ -411,11 +461,15 @@ func (m *Model) overviewRight(w int) []string {
 	case m.diff == nil:
 		body = append(body, tOvLoadingDiff.In(m.lang))
 	}
-	return append(body, m.filesAndThreads(w)...)
+	return body
 }
 
-// commitLines are the overview's commits, each fix commit with its threads.
-func (m *Model) commitLines(w int) []string {
+// commitsShown is how many of the commits the overview lists: the older ones are counted.
+const commitsShown = 8
+
+// commitLines are the overview's commits, the newest first, each with when it was made and
+// a fix commit with its threads: after it, or (stacked: a narrow column) under it.
+func (m *Model) commitLines(w int, stacked bool) []string {
 	var body []string
 	title := tOvCommits.F(m.lang, len(m.commits))
 	if n, ok := m.commitsSinceReview(); ok {
@@ -423,20 +477,63 @@ func (m *Model) commitLines(w int) []string {
 	}
 	body = append(body, rule(title, w))
 	fixes := m.fixedBy()
-	for i, c := range m.commits {
-		if i == 8 && len(m.commits) > 9 {
-			body = append(body, stDim.Render("   "+gl().Ellipsis+" "+tOvMoreCommits.F(m.lang, len(m.commits)-8)))
-			break
+	cs := slices.Clone(m.commits)
+	slices.Reverse(cs)
+	older := 0
+	if len(cs) > commitsShown+1 {
+		cs, older = cs[:commitsShown], len(cs)-commitsShown
+	}
+	// The times are a column right of the subjects: as wide as the longest of each, the
+	// subjects cut to leave the times (and, after them, the fixed threads) their room.
+	now := m.opt.Now()
+	whens := make([]string, len(cs))
+	subject, when, fixed := 0, 0, false
+	for i, c := range cs {
+		if !c.At.After(now) {
+			whens[i] = ago(m.lang, now, c.At)
 		}
-		line := "   " + shortOID(c.OID) + "  " + oneLine(c.Subject)
+		subject, when = max(subject, cellWidth(oneLine(c.Subject))), max(when, cellWidth(whens[i]))
+		fixed = fixed || len(fixes[c.OID]) > 0
+	}
+	const before = 3 + 7 + 2 // the margin, the id, the gap
+	room := w - before
+	if fixed && !stacked {
+		room = max(w/2, 20) - before
+	}
+	if when > 0 {
+		room -= when + 2
+	}
+	subject = min(subject, max(room, 4))
+	for i, c := range cs {
+		line := "   " + shortOID(c.OID) + "  " + fit(c.Subject, subject)
+		if when > 0 {
+			line += "  " + fit(whens[i], when)
+		}
 		// A fix commit points at its threads (design.md 3.2).
+		to := ""
 		if ths := fixes[c.OID]; len(ths) > 0 {
-			line = fit(line, max(w/2, 20)) + "  " + gl().RightArrow + " " + short(ths[0].ID) + " " + firstLine(ths[0])
+			to = gl().RightArrow + " " + short(ths[0].ID) + " " + firstLine(ths[0])
 			if len(ths) > 1 {
-				line += " " + tOvMoreThreads.F(m.lang, len(ths)-1)
+				more := " " + tOvMoreThreads.F(m.lang, len(ths)-1)
+				if stacked {
+					to = cut(to, w-before-cellWidth(more))
+				}
+				to += more
 			}
 		}
+		switch {
+		case to == "":
+			line = strings.TrimRight(line, " ")
+		case !stacked:
+			line += "  " + to
+		}
 		body = append(body, cut(line, w))
+		if to != "" && stacked {
+			body = append(body, cut(strings.Repeat(" ", before)+to, w))
+		}
+	}
+	if older > 0 {
+		body = append(body, stDim.Render("   "+gl().Ellipsis+" "+tOvMoreCommits.F(m.lang, older)))
 	}
 	return body
 }
@@ -461,6 +558,12 @@ func (m *Model) filesAndThreads(w int) []string {
 	}
 	// Counted as the CLI counts them (review show): an addressed thread is not unresolved.
 	unresolved, addressed := 0, 0
+	place := 14 // the places' column: a file's name and its line are not cut
+	for _, th := range ov.Threads {
+		if !th.IsGitHub() {
+			place = max(place, min(cellWidth(where(m.lang, th)), 30))
+		}
+	}
 	for _, th := range ov.Threads {
 		if th.IsGitHub() {
 			continue // in the GitHub part
@@ -472,7 +575,7 @@ func (m *Model) filesAndThreads(w int) []string {
 		case th.State == "addressed":
 			addressed++
 		}
-		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(where(m.lang, th), 14)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th))
+		threads = append(threads, " "+threadMark(th)+" "+short(th.ID)+" "+fit(cutFront(where(m.lang, th), place), place)+" "+fit(firstLine(th), 16)+" "+threadState(m.lang, th))
 	}
 	ftitle := tOvFilesTab.F(m.lang, nfiles)
 	ttitle := tOvThreads.F(m.lang, unresolved, len(threads))
@@ -514,6 +617,9 @@ func (*overviewView) title(m *Model) string {
 	}
 	if ov.PR != nil && ov.PR.ViewerLogin != "" {
 		head += "  @" + oneLine(ov.PR.ViewerLogin)
+	}
+	if beforePR(ov) {
+		return m.localTitle(head, w-1)
 	}
 	return spread(head, m.turnText(ov.BoardItem), w-1)
 }

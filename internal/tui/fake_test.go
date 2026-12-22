@@ -542,11 +542,14 @@ func newFakeChange(id, head, title, body string, commits []readmodel.Commit, fil
 	}
 }
 
+// fakeCommitAt is when gitfixture's commits are made.
+var fakeCommitAt = time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+
 // fakeFixture is newFixture's change in the fakes: the agent's review of feat/x, whose
 // a.go has its lines 3 and 4 as "three" and "four" (one commit).
 func fakeFixture() (*fakeQuery, *fakeChange) {
 	c := newFakeChange("chg_fake0000001", "feat/x", "三と四を英語に", "a.go の 3 行と 4 行を変える",
-		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change a.go"}},
+		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change a.go", At: fakeCommitAt}},
 		[]readmodel.DiffFile{{Path: "a.go", Status: "modified", Hunks: []readmodel.DiffHunk{{
 			OldStart: 1, OldLines: 5, NewStart: 1, NewLines: 5,
 			Lines: []readmodel.DiffLine{
@@ -567,7 +570,7 @@ func fakeFixture() (*fakeQuery, *fakeChange) {
 // that removes them all and adds head's.
 func fakeMD(base, head string) (*fakeQuery, *fakeChange) {
 	c := newFakeChange("chg_fake0000001", "feat/x", "三と四を英語に", "a.go の 3 行と 4 行を変える",
-		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change docs/d.md"}},
+		[]readmodel.Commit{{OID: fakeHeadOID, Subject: "change docs/d.md", At: fakeCommitAt}},
 		[]readmodel.DiffFile{replaced("docs/d.md", base, head)},
 		map[string]string{"docs/d.md": head})
 	return &fakeQuery{changes: []*fakeChange{c}}, c

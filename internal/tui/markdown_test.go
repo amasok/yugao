@@ -20,7 +20,7 @@ func TestThreadMarkdownToggle(t *testing.T) {
 	r := start(t, q.options())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
+	r.waitFor("─ 説明 (下書き") // the title shows on the list's rows too (#206)
 	r.key("t")
 	r.waitFor("スレッド (1)")
 	r.key("enter")
@@ -44,7 +44,7 @@ func TestThreadMarkdownToggle(t *testing.T) {
 	// draws the thread again.
 	r.key("q", "1") // the comments' tab, then the overview's
 	r.waitFor("d 差分")
-	r.waitFor("原文 (m で整えた表示)")
+	r.waitFor("─ 説明 (下書き") // (no room there for the words of m: what m says tells it was raw)
 	r.key("m")
 	r.waitFor("Markdown を整えて出します")
 	r.key("t", "enter")
@@ -61,7 +61,7 @@ func TestInputPreviewCtrlP(t *testing.T) {
 	r := start(t, q.writeOptions())
 	r.waitFor("feat/x → main")
 	r.key("enter")
-	r.waitFor("─ 変更の説明") // the title shows on the list's rows too (#206)
+	r.waitFor("─ 説明 (下書き") // the title shows on the list's rows too (#206)
 	r.key("C")
 	r.waitFor("全体のコメント")
 	r.typeText("- x")
