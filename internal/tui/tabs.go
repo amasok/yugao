@@ -91,8 +91,11 @@ func (t *tabsView) help(m *Model) []string {
 // tabsHead is how many lines the tabs' heading takes above the tab's view.
 const tabsHead = 2
 
+// tabRoom is how many of a screen's room lines the tab's view has under the heading.
+func tabRoom(room int) int { return max(room-tabsHead, 1) }
+
 func (t *tabsView) lines(m *Model, w, room int) []string {
-	room = max(room-tabsHead, 1)
+	room = tabRoom(room)
 	switch t.cur {
 	case tabDiff:
 		if m.convPane {

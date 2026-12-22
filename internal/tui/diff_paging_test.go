@@ -1,0 +1,67 @@
+package tui
+
+import (
+	"fmt"
+	"slices"
+	"testing"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// A page of the diff is the rows that show, half a page half of them, and the cursor's row
+// shows after each move: in the review screen's tab (under the tabs' heading) and on its
+// own, with the conversation's pane and without, on every range, low screens too (#270).
+func TestDiffPagingIsTheRowsShown(t *testing.T) {
+	t.Parallel()
+	for _, mode := range []string{app.RangeAll, app.RangeSinceReview, app.RangeThread} {
+		for _, inTabs := range []bool{true, false} {
+			for _, pane := range []bool{false, true} {
+				t.Run(fmt.Sprintf("%s tabs=%v pane=%v", mode, inTabs, pane), func(t *testing.T) {
+					t.Parallel()
+					for _, w := range []int{50, 80, 120, 200} {
+						for _, h := range []int{8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 20, 30, 45} {
+							diffPagingAt(t, w, h, mode, inTabs, pane)
+						}
+					}
+				})
+			}
+		}
+	}
+}
+
+func diffPagingAt(t *testing.T, w, h int, mode string, inTabs, pane bool) {
+	t.Helper()
+	m := attackRange(t, w, h, mode, i18n.Ja)
+	if mode != app.RangeThread {
+		m.ov.Threads = nil // no thread among the rows: each is a line (the fix commits' has none)
+	}
+	if !inTabs {
+		m.stack[len(m.stack)-1] = m.dview
+	}
+	m.convPane = pane
+	name := fmt.Sprintf("%dx%d", w, h)
+	press(m, "home", "ctrl+f", "ctrl+f") // (far enough from both ends of the 200 lines for the keys below)
+	for _, k := range []string{"ctrl+f", "ctrl+d", "j", "ctrl+f", "ctrl+u", "ctrl+b", "k", "ctrl+d"} {
+		shown := attackRows(screenOf(m))
+		n := len(shown)
+		if n == 0 {
+			t.Errorf("%s: no row of the diff shows before %s\n%s", name, k, screenOf(m))
+			return
+		}
+		before := m.dview.cursor
+		press(m, k)
+		want := map[string]int{"ctrl+f": n, "ctrl+b": -n, "ctrl+d": max(n/2, 1), "ctrl+u": -max(n/2, 1), "j": 1, "k": -1}[k]
+		if got := m.dview.cursor - before; got != want {
+			t.Errorf("%s: %s moved %d, want %d (%d rows show)", name, k, got, want, n)
+		}
+		row := m.dview.rows[m.dview.cursor]
+		if row.kind != rowLine {
+			t.Fatalf("%s: after %s the cursor is on a row of kind %v", name, k, row.kind)
+		}
+		if at := fmt.Sprintf("%03d", row.line.New); !slices.Contains(attackRows(screenOf(m)), at) {
+			t.Errorf("%s: after %s the cursor's row r%s does not show\n%s", name, k, at, screenOf(m))
+			return
+		}
+	}
+}
