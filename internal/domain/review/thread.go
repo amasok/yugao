@@ -24,16 +24,19 @@ type Position struct {
 	Line      int
 }
 
-// Thread is a thread of comments on a change: on lines (Anchor) or on the whole change
-// (Anchor nil).
+// Thread is a thread of comments on a change: on lines (Anchor), about its title or body
+// (About) or on the whole change (both nil).
 type Thread struct {
-	ID        ThreadID
-	ChangeID  ChangeID
-	State     ThreadState
-	Anchor    *anchor.Anchor // the original position; nil for a thread on the whole change
-	BaseOID   string         // the merge-base the anchor was made against
-	Current   *Position      // where it points now (nil when outdated or on the whole change)
-	Outdated  bool
+	ID       ThreadID
+	ChangeID ChangeID
+	State    ThreadState
+	Anchor   *anchor.Anchor // the original position; nil for a thread on the whole change
+	BaseOID  string         // the merge-base the anchor was made against
+	Current  *Position      // where it points now (nil when outdated or on the whole change)
+	Outdated bool
+	// About is where a local thread about the pull request's title or body points (#253): nil
+	// for every other thread. It has no Anchor, so that nothing sent to GitHub takes it.
+	About     *BodyPlace
 	CreatedBy actor.Actor
 	CreatedAt time.Time
 	UpdatedAt time.Time

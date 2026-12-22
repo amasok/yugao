@@ -72,6 +72,13 @@ type Overview struct {
 	// local changes have them (openspec/changes/local-canvas design-review.md 1.2).
 	UnreadAt      DashPlace  `json:"-"`
 	LocalAwaiting *time.Time `json:"-"`
+	// TextTitle, TextBody and TextBase are, of one's own change, the title and body its
+	// threads about them are on (the proposal's of rewriting them, else GitHub's, else the
+	// change's; openspec/changes/body-threads design.md 3.1) and their digest, of the same
+	// reading as Threads. The TUI's only: the JSON has them where they come from.
+	TextTitle termsafe.Text `json:"-"`
+	TextBody  termsafe.Text `json:"-"`
+	TextBase  string        `json:"-"`
 }
 
 // FromBoard shows c in the TUI's list.

@@ -28,6 +28,9 @@ var (
 	errRequestThreadNotLocal  = i18n.Errorf(tRequestThreadNotLocal)
 	tRequestThreadResolved    = i18n.New("解決したスレッドは対象にできません", "a resolved thread cannot be asked about")
 	errRequestThreadResolved  = i18n.Errorf(tRequestThreadResolved)
+	tRequestThreadAbout       = i18n.New("題・本文のスレッドは、コミットで直すのを頼めません。スレッドの会話で頼んでください",
+		"a thread about the title or the body is not fixed by a commit; ask on the thread itself")
+	errRequestThreadAbout = i18n.Errorf(tRequestThreadAbout)
 )
 
 // RequestInput is what the user asks: the change, the kind (reply, fix, review), the
@@ -244,9 +247,10 @@ func handRequestThreads(tx Tx, c review.Change, ths []review.ThreadID) error {
 }
 
 // handLocalThreads checks the local threads ths a fix before the pull request of change c
-// names (local-canvas design-ask.md 4.1): of c, not GitHub's, not resolved, and reached by
-// the agents. The user's drafts on them are handed to the agent when show says so
-// (ErrThreadHasDrafts when it does not), as a word of the user's hands them.
+// names (local-canvas design-ask.md 4.1): of c, not GitHub's, not about the title or the
+// body (no commit fixes them), not resolved, and reached by the agents. The user's drafts on
+// them are handed to the agent when show says so (ErrThreadHasDrafts when it does not), as a
+// word of the user's hands them.
 func (r *Review) handLocalThreads(tx Tx, c review.Change, ths []review.ThreadID, show bool, now time.Time) error {
 	v, err := loadView(tx, c)
 	if err != nil {
@@ -263,6 +267,8 @@ func (r *Review) handLocalThreads(tx Tx, c review.Change, ths []review.ThreadID,
 			return inputErr("threads", ErrThreadNotFound)
 		case !th.IsTalkThread(c):
 			return inputErr("threads", errRequestThreadNotLocal)
+		case th.About != nil:
+			return inputErr("threads", errRequestThreadAbout)
 		case th.State == review.ThreadResolved:
 			return inputErr("threads", errRequestThreadResolved)
 		}

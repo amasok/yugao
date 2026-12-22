@@ -95,6 +95,9 @@ type ReadTx interface {
 
 	Thread(id review.ThreadID) (review.Thread, error)
 	Threads(changeID review.ChangeID) ([]review.Thread, error)
+	// BodyTexts are the title and body the stored lines of the change's threads about them
+	// are of (#253; false before its first such thread).
+	BodyTexts(changeID review.ChangeID) (review.BodyTexts, bool, error)
 
 	Comment(id review.CommentID) (review.Comment, error)
 	Comments(threadID review.ThreadID) ([]review.Comment, error)
@@ -225,6 +228,10 @@ type Tx interface {
 
 	InsertThread(th review.Thread) error
 	UpdateThread(th review.Thread) error
+	// MoveBodyThread and PutBodyTexts write, together, where the threads about the title and
+	// body point on the texts now, and those texts (moveBodyThreads).
+	MoveBodyThread(id review.ThreadID, p review.BodyPlace) error
+	PutBodyTexts(changeID review.ChangeID, t review.BodyTexts, now time.Time) error
 	DeleteThread(id review.ThreadID) error
 	// PutSeen records that the user opened the thread; PutTouched that its commits were
 	// checked up to checked, touched ("" keeps it) the newest that changed its lines.

@@ -149,6 +149,21 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 			}
 		}
 	}
+	if a := th.About; a != nil {
+		switch {
+		case a.Part == string(review.PartTitle):
+			where = tWhereTitle.In(l)
+		case a.Line == 0:
+			where = tWhereBody.In(l)
+		case a.StartLine == a.Line:
+			where = tWhereBodyLine.F(l, a.Line)
+		default:
+			where = tWhereBodyLines.F(l, a.StartLine, a.Line)
+		}
+		if a.Changed {
+			where += tWhereRewritten.In(l)
+		}
+	}
 	if g := th.GitHub; g != nil {
 		switch {
 		case g.Subject == "conversation":

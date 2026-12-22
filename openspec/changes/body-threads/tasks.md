@@ -4,13 +4,13 @@
 
 ## 1. 題・本文のスレッドを立てて読む (画面なし、design.md 3・5 章)
 
-- [ ] 1.1 `internal/store/schema.go` の末尾: マイグレーション 32 (design.md 3.2 の全部)。`internal/store/review.go`: `threadCols`・`threadSelect`・`scanThread`・`threadArgs`・`InsertThread` に `about`・`about_quote` (`path` が無くても `start_line`・`line`・`outdated` を読む)、題・本文のスレッドの行を書く `MoveBodyThread` (新)。`internal/store/body_text.go` (新): `BodyTexts`・`PutBodyTexts`。`internal/app/app.go` のポート
-- [ ] 1.2 `internal/domain/anchor/text_hunks.go` (新): `TextHunks(before, after)`。`internal/app/edit.go` の `lineDiff` の計算をここに移し、`lineDiff` はこれを使う (`maxDiffCells` も)
-- [ ] 1.3 `internal/domain/review/body_thread.go` (新): `BodyPlace`・`Thread.About`・`TextsDigest`・`FollowBody` (`anchor.Map` を使う純粋な関数。書き換わったときの置き場所は design.md 3.3)・`ErrBodyMoved`
-- [ ] 1.4 `internal/app/body_threads.go` (新): `bodyText`・`followBody`。`internal/app/query.go` の `loadView`・`Query.Thread`・`Query.Threads`: 読むときに写す。`internal/app/review.go` の `CommentInput` (`About`・`Base`)・`StartThread`・`threadPlace`・`checkNewThread`: 立てる
-- [ ] 1.5 `internal/readmodel/readmodel.go` の `Thread.About` と `FromThread`。1 件だけ読むときの今の `title`・`body`・`base`。`Overview` に同じ 3 つを `json:"-"` で (`internal/app/board.go`)。`internal/cli/thread.go` の場所の欄。`internal/mcpserver/text_tools.go` の `list_threads` の説明と `testdata/*.golden.json`
-- [ ] 1.6 `internal/app/requests.go` の `handLocalThreads`: 題・本文のスレッドを `fix` の対象にしない
-- [ ] 1.7 テスト: design.md 7 章の行の追随・マイグレーション・立てる・送らない
+- [x] 1.1 `internal/store/schema.go` の末尾: マイグレーション 32 (design.md 3.2 の全部)。`internal/store/review.go`: `threadCols`・`threadSelect`・`scanThread`・`threadArgs`・`InsertThread` に `about`・`about_quote` (`path` が無くても `start_line`・`line`・`outdated` を読む)、題・本文のスレッドの行を書く `MoveBodyThread` (新)。`internal/store/body_text.go` (新): `BodyTexts`・`PutBodyTexts`。`internal/app/app.go` のポート
+- [x] 1.2 `internal/domain/anchor/text_hunks.go` (新): `TextHunks(before, after)`。`internal/app/edit.go` の `lineDiff` の計算をここに移し、`lineDiff` はこれを使う (`maxDiffCells` も)
+- [x] 1.3 `internal/domain/review/body_thread.go` (新): `BodyPlace`・`Thread.About`・`TextsDigest`・`FollowBody` (`anchor.Map` を使う純粋な関数。書き換わったときの置き場所は design.md 3.3)・`ErrBodyMoved`
+- [x] 1.4 `internal/app/body_threads.go` (新): `bodyText`・`followBody`。`internal/app/query.go` の `loadView`・`Query.Thread`・`Query.Threads`: 読むときに写す。`internal/app/review.go` の `CommentInput` (`About`・`Base`)・`StartThread`・`threadPlace`・`checkNewThread`: 立てる
+- [x] 1.5 `internal/readmodel/readmodel.go` の `Thread.About` と `FromThread`。1 件だけ読むときの今の `title`・`body`・`base`。`Overview` に同じ 3 つを `json:"-"` で (`internal/app/board.go`)。`internal/cli/thread.go` の場所の欄。`internal/mcpserver/text_tools.go` の `list_threads` の説明と `testdata/*.golden.json`
+- [x] 1.6 `internal/app/requests.go` の `handLocalThreads`: 題・本文のスレッドを `fix` の対象にしない
+- [x] 1.7 テスト: design.md 7 章の行の追随・マイグレーション・立てる・送らない
 
 ## 2. 本文の画面と概要の `c` (design-screens.md 1〜3・6 章)
 
@@ -18,6 +18,7 @@
 - [ ] 2.2 `internal/tui/input.go`: 題・本文の新しいスレッドの入力欄 (`openLineComment` の隣、`save` の `StartThread`)。断られたら打った文を残す
 - [ ] 2.3 `internal/tui/overview.go` の `overviewDesc`: 見出しの「c で書く」と「スレッド」の行。`internal/tui/github.go` の `ghOverviewKey` の `c`: PR の前は本文の画面、PR のあとは今のまま (貼る 1 行が無ければ案内)
 - [ ] 2.4 場所の欄: `threadcard.go` の `cardWhere`、`comments.go`・`agent_list.go`・`github.go`・`ask_agent.go` (`@f` の一覧から外す)。`d` の行き先: `agent.go` の `threadToDiff` と `comments.go` の `key`
+- [ ] 2.4b `internal/app/ask.go` の `askThread`: 題・本文のスレッドでは、題か本文のどの行の話か (部分・行・元の文) を質問の材料に入れる
 - [ ] 2.5 文: `internal/tui/text_body.go` (新)、`help_screens_text.go` の `tOverviewHelp` と本文の画面の help
 - [ ] 2.6 文書: `docs/tui.md` と `docs/en/tui.md` (キーの表と「本文の画面」)
 - [ ] 2.7 テスト: design-screens.md 7 章の描画・キー・概要の `c`
