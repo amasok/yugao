@@ -173,6 +173,27 @@ func TestAttackReadFirstPreviewSizes(t *testing.T) {
 	}
 }
 
+// The preview of a request's row, under its head of more lines: a proposal past the end of
+// the panel is not one shown.
+func TestAttackReadFirstRequestPreviewSizes(t *testing.T) {
+	t.Parallel()
+	for _, width := range []int{130, 200} {
+		for height := 14; height <= 36; height += 2 {
+			for _, n := range []int{2, 5, 9, 14} {
+				hv, wr := hereResults(t, width, height, "user", func(ch *fakeChange) { ch.drafts[0].Body = termsafe.TextOf(longText(n)) })
+				c := hv.c
+				press2(c, "j", "j")
+				before := crossScreen(c)
+				press2(c, "a")
+				if wr.got() != "" && !allShown(before, n) {
+					t.Errorf("%dx%d/%d: accepted while not all on the screen: %q\n%s", width, height, n, wr.got(), before)
+					return
+				}
+			}
+		}
+	}
+}
+
 // The dashboard's result rows at many sizes: the same.
 func TestAttackReadFirstResultRowSizes(t *testing.T) {
 	t.Parallel()
