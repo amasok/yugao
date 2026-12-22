@@ -3,6 +3,7 @@ package app
 import (
 	"strings"
 
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -20,12 +21,20 @@ func sentText(body string) string {
 }
 
 // arrivedLines are the texts of the line drafts sent whose comments GitHub gave back, all of
-// them: as many of the GitHub threads that viewer started with a line comment of yugao's
-// (its marker on it) and that are still there have the text as line drafts were sent with
-// it. rps are all the replies of change c.
-func arrivedLines(c review.Change, ths []review.Thread, comments map[review.ThreadID][]review.Comment, rps []review.GHReply, viewer string) map[string]bool {
+// them: as many of the GitHub threads that viewer started with a line comment sent from
+// change c (it ends in the marker of one of ops, c's operations) and that are still there
+// have the text as line drafts were sent with it. A comment of the same text sent from
+// another clone, or from the change before this one, is not c's. rps are all the replies of
+// c.
+func arrivedLines(c review.Change, ths []review.Thread, comments map[review.ThreadID][]review.Comment, rps []review.GHReply, ops []outbox.Op, viewer string) map[string]bool {
 	if !c.IsTheirs() {
 		return nil
+	}
+	mine := map[string]bool{}
+	for i := range ops {
+		if k := ops[i].Kind; k == outbox.KindSubmitReview || k == outbox.KindReviewThread {
+			mine[ops[i].Marker] = true
+		}
 	}
 	line := map[review.ThreadID]bool{}
 	here := map[string]int{}
@@ -37,7 +46,8 @@ func arrivedLines(c review.Change, ths []review.Thread, comments map[review.Thre
 		if !th.IsGitHub() || th.GH.Gone || th.GH.Subject == review.SubjectConversation || !review.StartedBy(comments[th.ID], viewer) {
 			continue
 		}
-		if first := review.FirstOnGitHub(comments[th.ID]); len(review.OwnMarkers(first.Body)) > 0 {
+		first := review.FirstOnGitHub(comments[th.ID])
+		if token, ok := outbox.MarkerAtEnd(first.Body); ok && mine[token] {
 			here[sentText(first.Body)]++
 		}
 	}

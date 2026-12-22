@@ -67,6 +67,9 @@ func (o *overviewView) onScreen(i int) bool {
 // up: from the row selected while it is on the screen, else to the first (up: the last) row
 // that is. false: none to go to, the key scrolls.
 func (o *overviewView) pickSeen(down bool, n int) bool {
+	if n == 0 {
+		return false
+	}
 	step, first, last := 1, 0, n-1
 	if !down {
 		step, first, last = -1, n-1, 0
@@ -174,7 +177,7 @@ func (m *Model) overviewKeysBody() []i18n.Text {
 		}
 		newPush := ov.GH != nil && ov.GH.FetchNeeded
 		switch {
-		case !newPush && len(m.ghThreads()) > 0:
+		case !newPush && len(m.ghListed()) > 0:
 			items = append(items, tKeyOpenThread) // (F is in ?)
 		case m.opt.Sync != nil:
 			items = append(items, tKeyNewPush)

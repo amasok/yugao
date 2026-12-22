@@ -42,7 +42,8 @@ func (v *changeView) hides() bool {
 	for _, r := range v.posted {
 		rps = append(rps, *r)
 	}
-	v.arrived = arrivedLines(v.change, v.threads, v.comments, rps, v.viewer)
+	ops := []outbox.Op{{Kind: outbox.KindSubmitReview, Marker: sentToken}}
+	v.arrived = arrivedLines(v.change, v.threads, v.comments, rps, ops, v.viewer)
 	for _, th := range v.visible(pubUser) {
 		if th.ID == "th_line" {
 			return false
@@ -89,6 +90,9 @@ func TestSentLineHiddenOnlyWithAllOfIt(t *testing.T) {
 		{"gone on GitHub", func(v *changeView) { v.threads[1].GH.Gone = true }, false},
 		{"another's comment", func(v *changeView) { v.comments["gh_line"][0].Author = review.GitHubActor("eve") }, false},
 		{"written in the browser", func(v *changeView) { v.comments["gh_line"][0].Body = "直して" }, false},
+		{"sent from elsewhere", func(v *changeView) {
+			v.comments["gh_line"][0].Body = outbox.WithMarker("直して", "BBBBBBBBBBBBBBBBBBBBBB")
+		}, false},
 		{"another text", func(v *changeView) { v.comments["gh_line"][0].Body = outbox.WithMarker("直した", sentToken) }, false},
 		{"only the reply says it", func(v *changeView) {
 			v.comments["gh_line"] = []review.Comment{readBack("cm_0", "octocat", "どう?", now.Add(-time.Hour)), v.comments["gh_line"][0]}
@@ -162,7 +166,7 @@ func TestSentLineEndToEnd(t *testing.T) {
 			t.Errorf("review sent = %+v", res.Review)
 		}
 		ov := w.overview(t, id)
-		if th := threadIn(ov.Threads, line); th == nil || !th.Sent || th.ReplyDraft == nil || len(ov.SentLines) != 0 {
+		if th := threadIn(ov.Threads, line); th == nil || !th.Sent || len(th.Status) != 0 || th.ReplyDraft == nil || len(ov.SentLines) != 0 {
 			t.Fatalf("before the sync: %+v, sent lines %d", th, len(ov.SentLines))
 		}
 		agentHas := func() *readmodel.Thread {

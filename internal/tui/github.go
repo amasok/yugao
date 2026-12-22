@@ -311,18 +311,25 @@ func (m *Model) prClosed() bool {
 	return m.ov != nil && m.ov.State == "published" && m.ov.GH != nil && (m.ov.GH.State == "CLOSED" || m.ov.GH.State == "MERGED")
 }
 
-// ghThreads and localThreads split the overview's threads. The conversation of another
-// person's pull request with nothing in it, made for the review's body (#41), is left out.
+// ghThreads and localThreads split the overview's threads.
 func (m *Model) ghThreads() []readmodel.Thread {
-	theirs := isTheirs(m.ov.BoardItem)
 	var out []readmodel.Thread
 	for _, th := range m.ov.Threads {
-		if !th.IsGitHub() || theirs && emptyConversation(th) {
-			continue
+		if th.IsGitHub() {
+			out = append(out, th)
 		}
-		out = append(out, th)
 	}
 	return out
+}
+
+// ghListed are GitHub's threads the overview lists: the conversation of another person's
+// pull request with nothing in it, made for the review's body (#41), is left out.
+func (m *Model) ghListed() []readmodel.Thread {
+	ths := m.ghThreads()
+	if isTheirs(m.ov.BoardItem) {
+		ths = slices.DeleteFunc(ths, emptyConversation)
+	}
+	return ths
 }
 
 // emptyConversation reports whether th is the conversation with no comment and no draft.
@@ -346,7 +353,7 @@ func (m *Model) selectable() []readmodel.Thread {
 	if !listsThreads(m.ov) {
 		return nil
 	}
-	return append(m.ghThreads(), m.localThreads()...)
+	return append(m.ghListed(), m.localThreads()...)
 }
 
 // ghLogin is the login of a GitHub comment's writer ("github:octocat" → "octocat").
@@ -858,7 +865,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 	var body []string
 	o.selLine, o.rowAt = -1, nil
 	theirs := isTheirs(m.ov.BoardItem)
-	gh := m.ghThreads()
+	gh := m.ghListed()
 	row := func(line string) {
 		if len(o.rowAt) == o.sel {
 			o.selLine = len(body)
@@ -898,7 +905,7 @@ func (m *Model) ghThreadLines(o *overviewView, w int) []string {
 func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 	ov := m.ov
 	published := ov.State == "published"
-	theirs := isTheirs(ov.BoardItem)
+	theirs := isTheirs(ov.BoardItem) && listsThreads(ov) // (closed, it lists none)
 	switch s {
 	case "j", "down", "k", "up":
 		rows := m.selectable()

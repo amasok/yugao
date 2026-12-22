@@ -167,7 +167,11 @@ func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thre
 	if viewer.IsUser() || draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
 		out.Messages = v.talks[th.ID].Says()
 	}
-	out.Sent = viewer.IsUser() && v.lineSent(th)
+	if viewer.IsUser() && v.lineSent(th) {
+		// Told as sent, not as resolved: no person resolved it.
+		out.Sent = true
+		out.Status = slices.DeleteFunc(out.Status, func(s string) bool { return s == string(review.StatusResolved) })
+	}
 	if out.GitHub != nil && out.GitHub.Resolved {
 		out.GitHub.ResolvedBy = termsafe.TextOf(v.resolved[th.GH.NodeID])
 	}
@@ -326,7 +330,13 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 		v.viewer, v.prState, v.prAuthor = snap.ViewerLogin, snap.State, prAuthorOf(c, snap)
 		v.resolved = snap.ResolvedBy
 	}
-	v.arrived = arrivedLines(c, ths, v.comments, rps, v.viewer)
+	if c.IsTheirs() && len(v.posted) > 0 {
+		ops, err := tx.OpsOfChange(c.ID)
+		if err != nil {
+			return nil, err
+		}
+		v.arrived = arrivedLines(c, ths, v.comments, rps, ops, v.viewer)
+	}
 	return v, nil
 }
 
