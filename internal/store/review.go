@@ -381,7 +381,7 @@ func affectedOne(res sql.Result, err error) error {
 }
 
 const threadCols = `id, change_id, state, path, side, start_line, line, commit_oid, base_oid,
-  cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at`
+  cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at, about, about_quote`
 
 // threadSelect is threadCols with the columns of a GitHub thread (written only by the
 // sync, githubThreadCols).
@@ -390,11 +390,11 @@ const threadSelect = threadCols + `, origin, gh_node_id, gh_subject, gh_outdated
 
 func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var th review.Thread
-	var path, side, commit, base, curPath, origin, nodeID, subject, localAt, first sql.NullString
+	var path, side, commit, base, curPath, about, quote, origin, nodeID, subject, localAt, first sql.NullString
 	var start, line, curStart, curLine sql.NullInt64
 	var id, chg, state, by, created, updated, hold string
 	err := sc.Scan(&id, &chg, &state, &path, &side, &start, &line, &commit, &base,
-		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated,
+		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated, &about, &quote,
 		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt,
 		&th.ResolveOnSend, &hold, &first)
 	if err != nil {
@@ -414,13 +414,18 @@ func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 		th.GH.LocalAt = parseTime(localAt.String)
 	}
 	// A line thread has a path and a line; a GitHub thread on a whole file, or whose
-	// path was not used, has a path to show and no line.
-	switch {
+	// path was not used, has a path to show and no line. A local thread about the title or
+	// the body has no path: its lines are the body's, and outdated tells that its text was
+	// rewritten (About's alone, never th.Outdated).
+	switch part := review.BodyPart(about.String); {
 	case path.Valid && line.Valid:
 		th.Anchor = &anchor.Anchor{Path: path.String, Side: anchor.Side(side.String), StartLine: int(start.Int64),
 			Line: int(line.Int64), CommitOID: commit.String}
 	case path.Valid && th.IsGitHub():
 		th.GH.Path = path.String
+	case !path.Valid && !th.IsGitHub() && review.ValidBodyPart(part):
+		th.About = &review.BodyPlace{Part: part, StartLine: int(start.Int64), Line: int(line.Int64), Quote: quote.String, Changed: th.Outdated}
+		th.Outdated = false
 	}
 	if curPath.Valid {
 		th.Current = &review.Position{Path: curPath.String, StartLine: int(curStart.Int64), Line: int(curLine.Int64)}
@@ -442,9 +447,17 @@ func threadArgs(th review.Thread) (path, side, start, line, commit, curPath, cur
 // InsertThread adds th.
 func (t *Tx) InsertThread(th review.Thread) error {
 	path, side, start, line, commit, curPath, curStart, curLine := threadArgs(th)
-	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (`+threadCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	outdated := th.Outdated
+	var about, quote any
+	if p := th.About; p != nil {
+		if th.Anchor != nil || th.Current != nil {
+			return errors.New("store: a thread both on the diff and about the title or the body")
+		}
+		about, quote, start, line, outdated = string(p.Part), p.Quote, nullInt(p.StartLine), nullInt(p.Line), p.Changed
+	}
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (`+threadCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		th.ID, th.ChangeID, string(th.State), path, side, start, line, commit, nullStr(th.BaseOID),
-		curPath, curStart, curLine, th.Outdated, string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt))
+		curPath, curStart, curLine, outdated, string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt), about, quote)
 	return err
 }
 
@@ -474,14 +487,15 @@ func (t *ReadTx) Threads(changeID review.ChangeID) ([]review.Thread, error) {
 
 // UpdateThread writes the thread's state, current position and outdated mark (its
 // original position never changes). A GitHub thread's position and outdated are the
-// sync's (UpdateGHThread): only its state is written here.
+// sync's (UpdateGHThread), and those of a thread about the title or the body are
+// MoveBodyThread's: only its state is written here.
 func (t *Tx) UpdateThread(th review.Thread) error {
 	_, _, _, _, _, curPath, curStart, curLine := threadArgs(th)
 	res, err := t.tx.ExecContext(t.ctx, `UPDATE threads SET state = ?,
   cur_path = CASE WHEN origin = 'github' THEN cur_path ELSE ? END,
   cur_start_line = CASE WHEN origin = 'github' THEN cur_start_line ELSE ? END,
   cur_line = CASE WHEN origin = 'github' THEN cur_line ELSE ? END,
-  outdated = CASE WHEN origin = 'github' THEN outdated ELSE ? END, updated_at = ? WHERE id = ?`,
+  outdated = CASE WHEN origin = 'github' OR about IS NOT NULL THEN outdated ELSE ? END, updated_at = ? WHERE id = ?`,
 		string(th.State), curPath, curStart, curLine, th.Outdated, fmtTime(th.UpdatedAt), th.ID)
 	return affectedOne(res, err)
 }

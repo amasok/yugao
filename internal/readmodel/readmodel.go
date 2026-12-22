@@ -60,6 +60,30 @@ type Anchor struct {
 	Outdated  bool          `json:"outdated"`
 }
 
+// ThreadAbout is where a thread about the pull request's title or body points now (#253,
+// openspec/changes/body-threads design.md 5 章).
+type ThreadAbout struct {
+	Part string `json:"part"` // title or body
+	// StartLine and Line are the body's lines, from 1 (none for the title, and for a body
+	// that is empty now).
+	StartLine int `json:"start_line,omitempty"`
+	Line      int `json:"line,omitempty"`
+	// Changed: the text it was made on (Quote) was rewritten since; the lines are where the
+	// rewriting ends.
+	Changed bool          `json:"changed"`
+	Quote   termsafe.Text `json:"quote"`
+	// Title and Body are the texts now and Base their digest: only of a thread read alone.
+	// With Base and no Body, the body is empty.
+	Title termsafe.Text `json:"title,omitempty"`
+	Body  termsafe.Text `json:"body,omitempty"`
+	Base  string        `json:"base,omitempty"`
+}
+
+// WithTexts puts the title and body as they are now, and their digest, in a.
+func (a *ThreadAbout) WithTexts(t review.BodyTexts) {
+	a.Title, a.Body, a.Base = termsafe.TextOf(t.Title), termsafe.TextOf(t.Body), review.TextsDigest(t)
+}
+
 // FixCommit is a commit linked to a thread as its fix.
 type FixCommit struct {
 	OID     string        `json:"oid"`
@@ -70,12 +94,14 @@ type FixCommit struct {
 
 // Thread is a thread with the comments the viewer may read.
 type Thread struct {
-	ID         string      `json:"id"`
-	State      string      `json:"state"`
-	Anchor     *Anchor     `json:"anchor"`
-	Comments   []Comment   `json:"comments"`
-	FixCommits []FixCommit `json:"fix_commits"`
-	NeedsAgent bool        `json:"needs_agent"` // open, and its last sent comment is the user's
+	ID     string  `json:"id"`
+	State  string  `json:"state"`
+	Anchor *Anchor `json:"anchor"`
+	// About is set of a thread about the pull request's title or body (Anchor is null).
+	About      *ThreadAbout `json:"about,omitempty"`
+	Comments   []Comment    `json:"comments"`
+	FixCommits []FixCommit  `json:"fix_commits"`
+	NeedsAgent bool         `json:"needs_agent"` // open, and its last sent comment is the user's
 	// Origin is local or github.
 	Origin string        `json:"origin"`
 	GitHub *ThreadGitHub `json:"github,omitempty"`
@@ -620,6 +646,10 @@ func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor,
 		if c := th.Current; c != nil && !th.Outdated {
 			out.Anchor.Current = &Position{Path: termsafe.PathText(c.Path), StartLine: c.StartLine, Line: c.Line}
 		}
+	}
+	if p := th.About; p != nil {
+		out.About = &ThreadAbout{Part: string(p.Part), StartLine: p.StartLine, Line: p.Line, Changed: p.Changed,
+			Quote: termsafe.TextOf(p.Quote)}
 	}
 	return out
 }

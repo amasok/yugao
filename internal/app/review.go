@@ -192,6 +192,11 @@ type CommentInput struct {
 	// HeadOID, when given, is the head whose diff the lines were read on: a line thread
 	// is refused when the change's head has moved since (the TUI's input stays open).
 	HeadOID string
+	// About, when given, is the title or the body the thread is about (StartThread only,
+	// #253): StartLine and Line are then the body's lines (none for the title), with no Path
+	// and no Side, and Base is review.TextsDigest of the title and body they were read on.
+	About review.BodyPart
+	Base  string
 	// Lane is the lane of the TUI the user starts a thread of talk from (StartThread, the
 	// user's only): put on the change when it has none (#263). A comment puts none.
 	Lane review.Lane
@@ -212,6 +217,9 @@ var (
 func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, error) {
 	if err := actor.Check(by, actor.OpComment); err != nil {
 		return review.Thread{}, err
+	}
+	if in.About != "" {
+		return review.Thread{}, inputErr("about", errAboutComment)
 	}
 	th, c, err := r.prepareThread(ctx, by, in)
 	if err != nil {
@@ -250,7 +258,8 @@ var (
 // its first say (on the thread, at its place) in one transaction, no comment. The place is
 // checked as AddComment's, and the change's threads counted (review.MaxThreadsPerChange) in
 // the same transaction: a refusal leaves nothing. The user's only; the turn and the round do
-// not move.
+// not move. With in.About it is about the title or the body as the transaction reads them
+// (aboutPlace), and the change's other such threads are moved onto them.
 func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Message, error) {
 	if err := actor.Check(by, actor.OpStartThread); err != nil {
 		return review.Thread{}, review.Message{}, err
@@ -275,8 +284,19 @@ func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInpu
 		m.Path, m.Line = p.Path, p.Line
 	}
 	err = r.store.Update(ctx, func(tx Tx) error {
-		if _, err := checkNewThread(tx, th, c); err != nil {
+		cur, err := checkNewThread(tx, th, c)
+		if err != nil {
 			return err
+		}
+		if in.About != "" {
+			p, now, err := aboutPlace(tx, cur, in)
+			if err != nil {
+				return err
+			}
+			if err := moveBodyThreads(tx, cur, now, th.CreatedAt); err != nil {
+				return err
+			}
+			th.About = &p
 		}
 		if err := tx.InsertThread(th); err != nil {
 			return err
@@ -339,10 +359,15 @@ func (r *Review) prepareThread(ctx context.Context, by actor.Actor, in CommentIn
 }
 
 // threadPlace is where a new thread of in goes (its anchor, base and place now; none for the
-// whole change) and its change as read.
+// whole change) and its change as read. Of one about the title or the body only the form is
+// checked: its place is read in the transaction that writes it (aboutPlace).
 func (r *Review) threadPlace(ctx context.Context, in CommentInput) (review.Thread, review.Change, error) {
 	var a *anchor.Anchor
 	switch {
+	case in.About != "":
+		if err := checkAbout(in); err != nil {
+			return review.Thread{}, review.Change{}, err
+		}
 	case in.Path != "":
 		if len(in.Path) > review.MaxPathBytes || !termsafe.Safe(in.Path) || strings.ContainsAny(in.Path, "\n\t") {
 			return review.Thread{}, review.Change{}, inputErr("path", errUnsafePath)

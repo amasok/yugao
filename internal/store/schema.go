@@ -917,6 +917,27 @@ UPDATE threads SET proposed_at = (SELECT max(t) FROM (
   UNION ALL
   SELECT CASE WHEN substr(p.written_by, 1, 6) = 'agent:' THEN p.updated_at ELSE p.accepted_at END FROM thread_plans p
     WHERE p.thread_id = threads.id AND p.change_id = threads.change_id));`,
+
+	// 32: the threads about the title or the body (about, the text it was made on) with the
+	// texts their lines are of, and the proposals of rewriting them (#253,
+	// openspec/changes/body-threads design.md 3.2). Every row before has NULL, and means what
+	// it did.
+	`ALTER TABLE threads ADD COLUMN about TEXT CHECK (about IS NULL OR about IN ('title','body'));
+ALTER TABLE threads ADD COLUMN about_quote TEXT
+  CHECK (about_quote IS NULL OR length(CAST(about_quote AS BLOB)) <= 4096);
+CREATE TABLE body_texts (
+  change_id  TEXT PRIMARY KEY REFERENCES changes(id),
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL CHECK (length(CAST(body AS BLOB)) <= 65536),
+  updated_at TEXT NOT NULL
+);
+ALTER TABLE thread_plans ADD COLUMN new_title TEXT;
+ALTER TABLE thread_plans ADD COLUMN new_body TEXT
+  CHECK (new_body IS NULL OR length(CAST(new_body AS BLOB)) <= 65000);
+ALTER TABLE thread_plans ADD COLUMN base_digest TEXT CHECK (base_digest IS NULL OR length(base_digest) = 64);
+ALTER TABLE proposal_versions ADD COLUMN new_title TEXT;
+ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
+  CHECK (new_body IS NULL OR length(CAST(new_body AS BLOB)) <= 65000);`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

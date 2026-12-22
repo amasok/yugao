@@ -34,6 +34,7 @@ type changeView struct {
 	plans    map[review.ThreadID]review.ThreadPlan // each thread's plan (design-thread.md 4 章)
 	resolved map[string]string                     // who resolved GitHub's threads, by node id (PRSnapshot.ResolvedBy)
 	arrived  map[string]bool                       // the texts of the line drafts sent that GitHub gave back (arrivedLines)
+	body     *bodyFollow                           // where the threads about the title and body are now (nil: none)
 }
 
 // summary is the change as a list shows it to viewer, with its live link proposal.
@@ -160,7 +161,7 @@ func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
 
 // thread shows th as viewer sees it.
 func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
-	out := readmodel.FromThread(th, v.comments[th.ID], viewer, v.side(th.ID))
+	out := readmodel.FromThread(v.body.thread(th), v.comments[th.ID], viewer, v.side(th.ID))
 	out.Reached = draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], anyAgent)
 	// The says on it, for the agent to read them with list_messages' thread (design-local.md
 	// 4 章): an agent counts them only on a thread whose messages it is shown.
@@ -279,6 +280,9 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	}
 	v := &changeView{change: c, repo: m.Repo(), threads: ths, comments: map[review.ThreadID][]review.Comment{},
 		links: map[review.ThreadID][]review.FixLink{}, replies: map[review.ThreadID]*review.GHReply{}}
+	if v.body, err = followBody(tx, c, ths...); err != nil {
+		return nil, err
+	}
 	for _, cm := range cms {
 		v.comments[cm.ThreadID] = append(v.comments[cm.ThreadID], cm)
 	}
@@ -715,6 +719,9 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side rev
 // Threads are a change's threads that viewer may read and f keeps, in the order they
 // were made. An agent never sees the user's drafts. f.Thread, when it is not one of the
 // threads viewer may read of the change, is ErrThreadNotFound, whether there is one or not.
+// Read so, alone, a thread about the title or the body comes with them as they are now and
+// their digest, of the same reading (openspec/changes/body-threads design.md 5 章); a list
+// leaves them out.
 func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
 	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}, viewer); err != nil {
 		return nil, err
@@ -771,13 +778,19 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 			ok = false
 		}
 		if ok {
-			out = append(out, v.thread(th, viewer))
+			t := v.thread(th, viewer)
+			if only != "" && t.About != nil {
+				t.About.WithTexts(v.body.now)
+			}
+			out = append(out, t)
 		}
 	}
 	return out, q.withFixes(ctx, out, v.links)
 }
 
-// Thread is one thread as viewer sees it (not found when viewer may read none of it).
+// Thread is one thread as viewer sees it (not found when viewer may read none of it): what
+// the commands and tools that write on it answer with. The title and body a thread is about
+// are Threads' to give, not repeated after each write.
 func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string) (readmodel.Thread, error) {
 	var out readmodel.Thread
 	var links []review.FixLink
@@ -799,7 +812,11 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 		if !agentReaches(th, cms, side.Talk, viewer) && !draftOnly(th, cms) {
 			return inputErr("thread", ErrThreadNotFound)
 		}
-		out = readmodel.FromThread(th, cms, viewer, side)
+		body, err := followBody(tx, c, th)
+		if err != nil {
+			return err
+		}
+		out = readmodel.FromThread(body.thread(th), cms, viewer, side)
 		out.Reached = draftReachable(th, c, cms, side.Talk, anyAgent)
 		if viewer.IsUser() || draftReachable(th, c, cms, side.Talk, viewer) {
 			// (as changeView.thread: how many says there are to read with list_messages)
