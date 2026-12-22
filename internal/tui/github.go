@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings"
 	"time"
 
@@ -424,19 +425,47 @@ func ghThreadLine(l i18n.Lang, th readmodel.Thread, w int) string {
 	}
 	line := "   " + ghMark(th) + " " + fit(ghWhere(l, th), 16) + " " + fit(login, 12) + " " + fit(firstLine(th), max(w-84, 12)) +
 		" "
-	var words []string
-	for _, s := range []string{ghResponseWords(l, th), ghStateWord(l, th)} {
-		if s != "" {
-			words = append(words, s)
+	rest := func(words ...string) string {
+		words = slices.DeleteFunc(words, func(s string) bool { return s == "" })
+		s := ""
+		if len(words) > 0 {
+			s = " " + strings.Join(words, tSep.In(l))
 		}
+		if ghNew(th) {
+			s += tGhNewMark.In(l)
+		}
+		return s
 	}
-	if len(words) > 0 {
-		line += " " + strings.Join(words, tSep.In(l))
+	full := line + rest(ghResponseWords(l, th), ghPlanWord(l, th), ghTalkWord(l, th), ghStateWord(l, th))
+	if cellWidth(full) <= w || th.Plan == nil || th.Plan.State != "waiting" {
+		return full
 	}
-	if ghNew(th) {
-		line += tGhNewMark.In(l)
+	// No room for all: the mark alone that a plan waits, first so that it is not cut off.
+	return line + rest(gl().Agent, ghResponseWords(l, th), ghTalkWord(l, th), ghStateWord(l, th))
+}
+
+// ghPlanWord is a GitHub thread's plan in the overview's list (openspec/changes/pr-followup
+// design-respond.md 4.3): waiting for the user, accepted, or "".
+func ghPlanWord(l i18n.Lang, th readmodel.Thread) string {
+	switch {
+	case th.Plan == nil:
+		return ""
+	case th.Plan.State == "waiting":
+		return tCardPlan.In(l)
 	}
-	return line
+	return tGhPlanAccepted.In(l)
+}
+
+// ghTalkWord is what the agent does on a GitHub thread: it took a request that names it, or
+// the user's last word on it is not answered ("" neither).
+func ghTalkWord(l i18n.Lang, th readmodel.Thread) string {
+	switch {
+	case th.AgentWorking:
+		return tGhAgentWorking.F(l, gl().Waiting)
+	case !th.AskedAt.IsZero():
+		return tGhAwaitsAgent.F(l, gl().Waiting)
+	}
+	return ""
 }
 
 // ghResponseWords is what is done about a GitHub thread: its reply draft, whether it is

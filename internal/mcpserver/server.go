@@ -63,9 +63,9 @@ var (
 - sync_reviews は GitHub の新しいレビューを取り込みます。指摘の中身は、ユーザーが渡したものだけが wait_for_review で届きます。`,
 		`- Pass the change id start_review returned to every later call (left out: the current branch where the server started, or with repo the registered path's; after a worktree, pass head to start_review).
 - Receive the user's feedback with wait_for_review; threads with needs_agent: true wait for you.
-- Fix one piece of feedback per commit, with the line "Yugao-Thread: <thread id>" in the commit message (with trailers like Co-Authored-By). After fixing, call mark_addressed or `+"`reply`"+`, and finally request_review.
+- Fix one piece of feedback per commit, with the line "Yugao-Thread: <thread id>" in the commit message (with trailers like Co-Authored-By). Then call mark_addressed or `+"`reply`"+`, and finally request_review.
 - You do not push or create pull requests; the user approves publishing in the TUI.
-- After publishing, update_description only proposes the title and body; it is sent after the user approves.
+- After publishing, update_description only proposes the title and body, sent after the user approves.
 - Reviews after publishing are handed over by the user: wait with wait_for_review, change set to the branch name and after_publish: true.
 - sync_reviews fetches new reviews from GitHub. Only what the user hands over reaches you through wait_for_review.`)
 
@@ -74,7 +74,7 @@ var (
 - start_review に pr (番号) を渡すと、ほかの人の PR のレビューを始めます (role: "theirs")。GitHub に送る行のコメントは draft_reply に path と line を、レビューの本文は会話のスレッドへの draft_reply にしてから request_review を呼びます。propose_review はレビューの種類の初めの値を置くだけで、選んで送るのはユーザーです。`,
 		`- Draft text for GitHub with draft_reply; the user sends it. yugao adds links to the fix commits. Put no hidden parts (link reference definitions, HTML comments) or outside images in it.
 - A draft the user wrote cannot be replaced; to suggest a fix, tell the user with `+"`reply`"+`.
-- Passing pr (a number) to start_review starts the review of another person's pull request (role: "theirs"). Draft line comments for GitHub with draft_reply's path and line, the review's body as draft_reply in the conversation thread, then call request_review. propose_review only sets the initial kind of the review; the user picks it and sends.`)
+- Passing pr (a number) to start_review starts the review of another person's pull request (role: "theirs"). Draft line comments for GitHub with draft_reply's path and line, the review's body as draft_reply in the conversation thread, then call request_review. propose_review only sets the review's initial kind; the user picks it and sends.`)
 
 	tInstrApproval = i18n.New(`- 承認するのはユーザーです。lane は承認待ちに付ける目印で、利用者の TUI と web の絞りにだけ使います (省くと yugao mcp --lane)。
 - open_in_tui は、利用者の yugao tui (web: true なら yugao web) に開く先を知らせるだけです。`,
@@ -84,11 +84,11 @@ var (
 	// The conversation's (openspec/changes/archive/2026-12-22-review-layout design-thread.md 2.6, design-local.md
 	// 4 章).
 	tInstrConversation = i18n.New(`- thread 付きのユーザーの say は、そのスレッドでの質問です。会話は list_messages の thread、コメントと案は list_threads で読みます。
-- post_message の thread で答え、直し方は draft_reply の plan で案にします。受け入れられたら直して Yugao-Thread で結びます。
+- post_message の thread で答え、直し方は draft_reply の plan で案にします (コードは diff のブロックで)。受け入れられたら直して Yugao-Thread で結びます。
 - ローカルのスレッドへのユーザーの書き込みは、すべてあなたへの話しかけです。wait_for_review で起きたら、答えたあと request_review を呼びます。`,
 		`- A user's say with thread asks on it; read with list_messages' thread and list_threads.
-- Answer with post_message's thread; propose fixes as draft_reply's plan; fix accepted ones with Yugao-Thread.
-- All the user writes on a local thread is to you. If wait_for_review woke you, end with request_review.`)
+- Answer with post_message's thread; propose fixes as draft_reply's plan (code in diff blocks); fix accepted ones with Yugao-Thread.
+- All the user writes on a local thread is to you. Woken by wait_for_review, end with request_review.`)
 
 	tInstrWatch = i18n.New(`- list_events は、返った cursor を次の since に渡すと、取りこぼさず 2 度も返しません。頼みごとの中身は take_request で読みます。`,
 		`- list_events: pass the cursor returned as the next since, and nothing is missed or returned twice. Read the contents of requests with take_request.`)

@@ -106,9 +106,9 @@ WHERE m.change_id IN `+inIDs+` AND m.kind = 'say' ORDER BY m.rowid`, string(list
 		return nil, err
 	}
 
-	// The requests that name a thread: the open ones (1), and the fixes an agent ended (2),
-	// with when; and the fix links' last time (0).
-	rows, err = q.QueryContext(ctx, `SELECT `+txt("th.id", "64")+`, iif(r.state IN ('queued', 'taken'), 1, 2), `+txt("r.updated_at", "64")+`
+	// The requests that name a thread: the open ones (1, 3 when an agent took it), and the
+	// fixes an agent ended (2), with when; and the fix links' last time (0).
+	rows, err = q.QueryContext(ctx, `SELECT `+txt("th.id", "64")+`, CASE r.state WHEN 'taken' THEN 3 WHEN 'queued' THEN 1 ELSE 2 END, `+txt("r.updated_at", "64")+`
 FROM agent_requests r,
   json_each(CASE WHEN json_valid(r.threads) AND json_type(r.threads) = 'array' THEN r.threads ELSE '[]' END) j
   JOIN threads th ON th.id = CAST(j.value AS TEXT) AND th.change_id = r.change_id
@@ -135,6 +135,8 @@ WHERE th.change_id IN `+inIDs+` GROUP BY f.thread_id`, string(list))
 		switch what {
 		case 1:
 			tk.Requested = true
+		case 3:
+			tk.Requested, tk.Taken = true, true
 		case 2:
 			if at.After(tk.FinishedAt) {
 				tk.FinishedAt = at

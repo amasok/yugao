@@ -107,6 +107,9 @@ type Reads interface {
 	// ProposalVersions are the versions kept of a thread's proposals (the thread screen's,
 	// openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章).
 	ProposalVersions(ctx context.Context, viewer actor.Actor, threadRef string) ([]readmodel.ProposalVersion, error)
+	// VersionDiff is what changed in a version of one against the version before it (the
+	// response screen's V, openspec/changes/pr-followup design-respond.md 3.5).
+	VersionDiff(ctx context.Context, viewer actor.Actor, threadRef string, kind review.ProposalKind, version int) (readmodel.VersionDiff, error)
 }
 
 // PRPublisher is the pull request's confirmation screen (publish.go, reviewers.go) and

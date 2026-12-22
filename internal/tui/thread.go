@@ -75,11 +75,18 @@ type versionsMsg struct {
 // loadVersions reads the versions kept of the proposals of the thread whose screen is on
 // top (openspec/changes/archive/2026-12-22-review-layout design-thread.md 3 章); nil when none is.
 func (m *Model) loadVersions() tea.Cmd {
-	tv, ok := m.top().(*threadView)
-	if !ok || m.opt.Query == nil {
+	if tv, ok := m.top().(*threadView); ok {
+		return m.readVersions(tv.thread)
+	}
+	return nil
+}
+
+// readVersions reads the versions kept of thread id's proposals.
+func (m *Model) readVersions(id string) tea.Cmd {
+	if m.opt.Query == nil {
 		return nil
 	}
-	q, ctx, change, id := m.opt.Query, m.ctx, m.changeID, tv.thread
+	q, ctx, change := m.opt.Query, m.ctx, m.changeID
 	return func() tea.Msg {
 		vs, err := q.ProposalVersions(ctx, me, id)
 		return versionsMsg{change: change, thread: id, vs: vs, err: err}

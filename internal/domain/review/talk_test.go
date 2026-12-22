@@ -50,6 +50,55 @@ func TestTalkStateOf(t *testing.T) {
 	}
 }
 
+// When the user's word on a GitHub thread waits for an agent (openspec/changes/pr-followup
+// design-respond.md 3.6): until an agent says something, writes a proposal or links a fix.
+// Accepting and asking with a request are no words.
+func TestGHAskedAt(t *testing.T) {
+	t.Parallel()
+	t0 := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	at := func(n int) time.Time { return t0.Add(time.Duration(n) * time.Minute) }
+	agent := actor.AgentMCP("claude")
+	gh := Thread{Origin: OriginGitHub, State: ThreadOpen}
+	reply := func(st ReplyState, by actor.Actor, updated, accepted time.Time) *GHReply {
+		return &GHReply{State: st, WrittenBy: by, UpdatedAt: updated, AcceptedAt: accepted}
+	}
+	var none time.Time
+	cases := []struct {
+		name string
+		th   Thread
+		side GHSide
+		want time.Time
+	}{
+		{"nothing said", gh, GHSide{}, none},
+		{"asked", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)}}, at(1)},
+		{"addressed on GitHub, asked", Thread{Origin: OriginGitHub, State: ThreadAddressed}, GHSide{Talk: ThreadTalk{UserAt: at(1)}}, at(1)},
+		{"resolved", Thread{Origin: OriginGitHub, State: ThreadResolved}, GHSide{Talk: ThreadTalk{UserAt: at(1)}}, none},
+		{"a local thread", Thread{State: ThreadOpen}, GHSide{Talk: ThreadTalk{UserAt: at(1)}}, none},
+		{"answered", gh, GHSide{Talk: ThreadTalk{UserAt: at(1), AgentAt: at(2)}}, none},
+		{"asked again", gh, GHSide{Talk: ThreadTalk{UserAt: at(3), AgentAt: at(2)}}, at(3)},
+		{"the same time is the user's", gh, GHSide{Talk: ThreadTalk{UserAt: at(2), AgentAt: at(2)}}, at(2)},
+		{"a fix linked", gh, GHSide{Talk: ThreadTalk{UserAt: at(1), FixedAt: at(2)}}, none},
+		{"a request alone", gh, GHSide{Talk: ThreadTalk{Requested: true}}, none},
+		{"a plan put", gh, GHSide{Talk: ThreadTalk{UserAt: at(1), PlanWaitingAt: at(2)}}, none},
+		{"a plan put before the word", gh, GHSide{Talk: ThreadTalk{UserAt: at(3), PlanWaitingAt: at(2)},
+			Plan: &ThreadPlan{WrittenBy: agent, UpdatedAt: at(2)}}, at(3)},
+		{"the plan accepted", gh, GHSide{Talk: ThreadTalk{UserAt: at(1), PlanAcceptedAt: at(3)},
+			Plan: &ThreadPlan{WrittenBy: agent, UpdatedAt: at(2), AcceptedAt: at(3)}}, none},
+		{"a word before the plan's acceptance", gh, GHSide{Talk: ThreadTalk{UserAt: at(3), PlanAcceptedAt: at(4)},
+			Plan: &ThreadPlan{WrittenBy: agent, UpdatedAt: at(2), AcceptedAt: at(4)}}, at(3)},
+		{"the plan edited and accepted", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)},
+			Plan: &ThreadPlan{WrittenBy: actor.UserTUI, UpdatedAt: at(3), AcceptedAt: at(3)}}, none},
+		{"a reply proposed", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)}, Reply: reply(ReplyDraft, agent, at(2), none)}, none},
+		{"a word after the reply proposed", gh, GHSide{Talk: ThreadTalk{UserAt: at(3)}, Reply: reply(ReplyDraft, agent, at(2), none)}, at(3)},
+		{"the user's own draft", gh, GHSide{Talk: ThreadTalk{UserAt: at(1)}, Reply: reply(ReplyDraft, actor.UserTUI, at(2), none)}, at(1)},
+	}
+	for _, c := range cases {
+		if got := GHAskedAt(c.th, c.side); !got.Equal(c.want) {
+			t.Errorf("%s: %v, want %v", c.name, got, c.want)
+		}
+	}
+}
+
 // A local talk thread's marks and needs_agent come from its talk: waiting while the agent's
 // answer is awaited, never the user's turn (!); a thread of another person's pull request
 // (not Local) keeps the rules of its comments.

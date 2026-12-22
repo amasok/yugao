@@ -35,8 +35,10 @@ type ThreadTalk struct {
 	// First is the user's first say on the thread (nil: none): what a thread made by a say
 	// is about.
 	First *Message
-	// Requested: an open request (reply or fix, queued or taken) names the thread.
-	Requested bool
+	// Requested: an open request (reply or fix, queued or taken) names the thread. Taken: an
+	// agent took one of them and has not ended it (openspec/changes/pr-followup
+	// design-respond.md 3.6).
+	Requested, Taken bool
 	// FixedAt is when the latest fix commit was linked to the thread (zero: none).
 	FixedAt time.Time
 	// FinishedAt is when an agent last ended a fix that names the thread (done, failed or
@@ -172,6 +174,39 @@ func later(a, b time.Time) time.Time {
 		return b
 	}
 	return a
+}
+
+// GHAskedAt is when the user last said something on GitHub thread th that no agent has
+// answered yet, else zero (openspec/changes/pr-followup design-respond.md 3.6): its state on
+// GitHub is told apart. Narrower than AgentStateOf's awaiting: accepting a proposal and a
+// request are no words, so that a reply accepted, which waits for the user to send it, does
+// not read as awaited. The agents' answers are their words, a proposal put or rewritten and a
+// fix linked; the same time counts as the user's (as TalkStateOf). Of a reply proposal
+// accepted and of a plan edited only when the user took it is kept: it was put before that.
+func GHAskedAt(th Thread, side GHSide) time.Time {
+	t := side.Talk
+	if !th.IsGitHub() || th.State == ThreadResolved || t.UserAt.IsZero() {
+		return time.Time{}
+	}
+	agentAt := later(later(t.AgentAt, t.FixedAt), t.PlanWaitingAt)
+	if p := side.Plan; p != nil {
+		if p.WrittenBy.IsAgent() {
+			agentAt = later(agentAt, p.UpdatedAt) // (accepting it does not move it)
+		} else {
+			agentAt = later(agentAt, p.AcceptedAt)
+		}
+	}
+	if r := side.Reply; r != nil && r.State == ReplyDraft {
+		if r.ProposalState() == ProposalWaiting {
+			agentAt = later(agentAt, r.UpdatedAt)
+		} else {
+			agentAt = later(agentAt, r.AcceptedAt)
+		}
+	}
+	if t.UserAt.Before(agentAt) {
+		return time.Time{}
+	}
+	return t.UserAt
 }
 
 // AgentStateOf is thread th's state in the agent tab (openspec/changes/archive/2026-12-22-review-layout

@@ -90,9 +90,13 @@ var (
 			"            space put a reviewer in / out  + add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
 
 	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  x 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i・Q agent に質問 (送らない)  D 消す\n"+
+		"            受け入れ待ちの案では a 受け入れる (返信案は送るに入る)  e 直して受け入れる  D 捨てる (対応案は、対応案の段で)\n"+
+		"            V 前の版との差 (押すたびに前の版へ)  enter 対応案の段では前の版を開く・畳む\n"+
 		"            s 渡す  n 渡さない (自動 → 渡さない → 渡す)  tab 段 (幅 120 からは左右)  v この行を変えたコミット / コメントのときから今まで  X 解決  enter 差分のこの行へ\n"+
 		"            F 修正の差分を全部  m 整形 / 生  o GitHub で開く",
 		" Responses  a put in / take out of the send  x resolve as well on sending (threads you started)  e edit (or write)  r reply  i, Q ask the agent (not sent)  D delete\n"+
+			"            on a proposal waiting: a accept (a reply is put in to send)  e edit and accept  D discard (a plan's: in the plan's section)\n"+
+			"            V diff of versions (each press one version back)  enter in the plan's section opens and folds the earlier versions\n"+
 			"            s hand  n do not hand (auto → do not hand → hand)  tab sections (side by side from width 120)  v the commits that changed the line / since the comment  X resolve  enter to the line in the diff\n"+
 			"            F all the fix diffs  m formatted / raw  o open on GitHub")
 

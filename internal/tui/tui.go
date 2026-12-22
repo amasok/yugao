@@ -576,6 +576,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, tea.Batch(m.loadGit(false), m.readRest(), then)
 	case versionsMsg:
 		m.gotVersions(msg)
+		return m, m.versionDiffs(msg.thread)
+	case verDiffMsg:
+		m.gotVersionDiff(msg)
 		return m, nil
 	case specMsg:
 		return m, m.gotSpec(msg)
@@ -672,6 +675,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			// writes one thing at a time, so a failed write clears the marks.
 			clear(m.tookBack)
 			m.setErr(msg.err)
+			if errors.Is(msg.err, review.ErrProposalMoved) || errors.Is(msg.err, review.ErrProposalChanged) {
+				return m, m.reload() // (the proposal as the agent rewrote it, to choose on again)
+			}
 			return m, nil
 		}
 		// A write that tells nothing (marking a thread seen) ends behind the user's back:

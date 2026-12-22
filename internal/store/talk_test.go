@@ -100,6 +100,23 @@ func TestThreadTalks(t *testing.T) {
 	if b.Says() != 0 || b.First != nil || !b.Requested || !b.FixedAt.Equal(at(9)) {
 		t.Errorf("thB = %+v", b)
 	}
+	// Queued, no agent has it yet; taken, one works on it.
+	if b.Taken {
+		t.Errorf("a queued request counted as taken: %+v", b)
+	}
+	setState := func(state string) review.ThreadTalk {
+		t.Helper()
+		if _, err := s.db.Exec(`UPDATE agent_requests SET state = ? WHERE id = 'req_01J00000000000000000000001'`, state); err != nil {
+			t.Fatal(err)
+		}
+		return talks(chg1)[thB]
+	}
+	if x := setState("taken"); !x.Requested || !x.Taken {
+		t.Errorf("a request taken: %+v", x)
+	}
+	if x := setState("queued"); !x.Requested || x.Taken {
+		t.Errorf("queued again: %+v", x)
+	}
 	if _, ok := got[thOther]; ok {
 		t.Errorf("chg2's thread read as chg1's: %+v", got[thOther])
 	}
