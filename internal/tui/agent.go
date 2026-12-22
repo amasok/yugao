@@ -684,6 +684,9 @@ func (m *Model) paneKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tConvNoneHere.In(m.lang))
 			return nil, true
 		}
+		if th := m.findThread(p.Thread); th != nil && m.unfoldFirst(*th) {
+			return nil, true
+		}
 		return m.actOnProposal(s, p), true
 	}
 	return nil, false

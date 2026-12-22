@@ -31,6 +31,9 @@ var (
 	tConvAskTitle  = i18n.New("スレッド %s について agent に質問 (送りません)", "ask the agent about thread %s (not sent)")
 	tThreadKeysOn  = i18n.New("スレッドの上で押します", "press it on a thread")
 	tThreadNoOther = i18n.New("替える案はありません", "no other proposal to switch to")
+	// tThreadUnfolded: a, e or x on a folded thread only opened it.
+	tThreadUnfolded = i18n.New("畳んでいたスレッドを開きました。読んでから、もう一度押してください",
+		"opened the folded thread: read it, then press the key again")
 	tThreadToPlan  = i18n.New("a/e/x → 対応案", "a/e/x → the plan")
 	tThreadToReply = i18n.New("a/e/x → 返信案", "a/e/x → the reply proposal")
 	// The keys' line of a thread in the diff after review-layout's stage 3 (openspec
@@ -176,6 +179,25 @@ func proposalWord(l i18n.Lang, p readmodel.DraftItem) string {
 		w += " v" + itoa(p.Version)
 	}
 	return w
+}
+
+// unfoldFirst opens th when it is folded in the diff, the cursor on its heading, and reports
+// whether it was: a, e and x never act on a proposal or a draft whose text is not shown.
+func (m *Model) unfoldFirst(th readmodel.Thread) bool {
+	d := m.dview
+	if d.threadOpen(m, th) {
+		return false
+	}
+	d.setOpen(m, th.ID, true)
+	d.anchor = -1
+	if m.shown() != nil {
+		d.build(m)
+		if i := d.find(rowID{kind: rowThread, thread: th.ID}); i >= 0 {
+			d.cursor = i
+		}
+	}
+	m.setStatus(tThreadUnfolded.In(m.lang))
+	return true
 }
 
 // threadKey takes the keys of the thread at the diff's cursor (design-diff.md 4 章): r, i,
