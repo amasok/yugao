@@ -8,7 +8,8 @@ import (
 
 // T3 (openspec key-hints design.md 4 章): the keys' lines as they were before the line
 // was cut to six (the screens of stage 1), and every key on them is in the screen's key
-// list (?): a key left out of the line is never lost.
+// list (?): a key left out of the line is never lost. Those openspec review-parity gave
+// another key are here under the new one (keysMoved has the old).
 var keysBeforeHints = []struct {
 	name string
 	v    view
@@ -21,9 +22,9 @@ var keysBeforeHints = []struct {
 	{"file tree", &diffView{}, "j/k 動く  enter そのファイルへ  l/esc 差分へ戻る  q 戻る"},
 	{"files", &filesView{}, "j/k 動く  enter そのファイルへ  q 戻る"},
 	{"preview", &previewView{}, "j/k ブロック  c コメント  C 全体のコメント  enter スレッド  }/{ スレッド  p 差分に戻る  m 整形 / 生  q 戻る"},
-	{"comments", &commentsTab{}, "j/k スレッド  n/p コメント  enter 開く  d 差分へ  r 返事  X 解決  c 全体のコメント  f/F 絞る・外す  s 並び  ]u/]r 次の新しい返事・返事待ち  }/{ 次・前"},
-	{"response", &responseView{}, "a 送るに入れる / 外す  x 解決も  r 返事  e 直す (なければ書く)  Q エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段  v 修正の見方  enter 差分へ  F 修正の差分を全部  ]u/[u 次・前  m 整形 / 生  o GitHub で開く  A agent との会話  q 戻る"},
-	{"thread", &threadView{}, "r 返信  e 下書きを直す  D 下書きを消す  x 解決  x 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール  n/p 次・前のコメント  A agent との会話  q 戻る"},
+	{"comments", &commentsTab{}, "j/k スレッド  n/p コメント  enter 開く  d 差分へ  r 返事  X 解決  C 全体のコメント  f/F 絞る・外す  s 並び  ]u/]r 次の新しい返事・返事待ち  }/{ 次・前"},
+	{"response", &responseView{}, "a 送るに入れる / 外す  t 解決も  r 返事  e 直す (なければ書く)  x 案を捨てる  i エージェントに質問  D 消す  s 渡す  n 渡さない  tab 段  v 修正の見方  X 解決  d 差分へ  enter 差分へ  F 修正の差分を全部  ]u/[u 次・前  m 整形 / 生  o GitHub で開く  A agent との会話  q 戻る"},
+	{"thread", &threadView{}, "r 返信  e 下書きを直す  D 下書きを消す  X 解決  X 開き直す  F 修正コミットの差分  m 整形 / 生  j/k スクロール  n/p 次・前のコメント  A agent との会話  q 戻る"},
 	{"agent tab", &agentTab{}, "i 書く  a 受け入れる  e 直す  x 捨てる  d 差分のその行へ  j/k 次・前の提案  ctrl+d/ctrl+u 会話をスクロール  q 戻る"},
 }
 
@@ -50,7 +51,7 @@ func TestHelpHasKey(t *testing.T) {
 	}{
 		{&diffView{}, "V", true},
 		{&diffView{}, "H/esc", true},
-		{&diffView{}, "Q", false},       // (only in the response's)
+		{&diffView{}, "D", false},       // (only in the response's and the thread's)
 		{&previewView{}, "enter", true}, // (after the screen's name)
 		{&commentsTab{}, "f/F", true},
 		{&commentsTab{}, "a", false},

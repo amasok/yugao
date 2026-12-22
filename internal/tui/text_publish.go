@@ -8,12 +8,14 @@ import "github.com/amasok/yugao/internal/i18n"
 // the web approval (webkeys.go).
 var (
 	// The confirmation screen to publish.
-	tPubAsking       = i18n.New("GitHub に問い合わせています…", "asking GitHub…")
-	tPubTaskOff      = i18n.New("[ ] 外しました", "[ ] left out")
-	tPubTaskBack     = i18n.New("(t で戻す) ", "(t to put back) ")
-	tPubTaskDrop     = i18n.New("(t で外す) ", "(t to leave out) ")
-	tPubTaskFrom     = i18n.New("%s から", "from %s")
-	tPubLostTyped    = i18n.New("+ で足した名前は、もう一度 + で足してください", "add the names added with + again with +")
+	tPubAsking    = i18n.New("GitHub に問い合わせています…", "asking GitHub…")
+	tPubTaskOff   = i18n.New("[ ] 外しました", "[ ] left out")
+	tPubTaskBack  = i18n.New("(t で戻す) ", "(t to put back) ")
+	tPubTaskDrop  = i18n.New("(t で外す) ", "(t to leave out) ")
+	tPubTaskFrom  = i18n.New("%s から", "from %s")
+	tPubLostTyped = i18n.New("a で足した名前は、もう一度 a で足してください", "add the names added with a again with a")
+	// + added a reviewer here before (openspec/changes/review-parity design.md 5 章).
+	tPubMovedAdd     = i18n.New("レビュアーを足すのは a です", "a adds a reviewer")
 	tPubNoteJoin     = i18n.New("%s。%s", "%s; %s")
 	tPubMade         = i18n.New("PR #%d を作りました %s (o でブラウザで開く)", "made PR #%d %s (o opens it in the browser)")
 	tPubFound        = i18n.New("PR #%d を見つけて結び付けました %s (o でブラウザで開く)", "found PR #%d and linked it %s (o opens it in the browser)")
@@ -27,7 +29,7 @@ var (
 		"could not record the revocation of %d approval done; it is recorded again at the next send",
 		"could not record the revocation of %d approvals done; they are recorded again at the next send")
 	// The keys' lines of the screen (openspec key-hints design-screens.md 2.6).
-	tPubKeysRev       = i18n.New("space 入れる/外す  + 足す  r 段から出る", "space in/out  + add  r leave the section")
+	tPubKeysRev       = i18n.New("space 入れる/外す  a 足す  r 段から出る", "space in/out  a add  r leave the section")
 	tPubKeysDiff      = i18n.New("d 本文に戻る  esc やめる", "d back to the body  esc cancel")
 	tPubKeys          = i18n.New("y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる", "y approve and send  e edit  r reviewers  D draft  esc cancel")
 	tPubKeysUnrev     = i18n.New("y 承認して送る  e 直す  d 未レビュー  r レビュアー  esc やめる", "y approve and send  e edit  d unreviewed  r reviewers  esc cancel")
@@ -60,8 +62,8 @@ var (
 	tPubBodyRule      = i18n.New("本文 (全文)", "body (whole)")
 	tPubNoBody        = i18n.New("   (本文なし)", "   (no body)")
 	tPubNotesRule     = i18n.New("注意", "note")
-	tPubAskRule       = i18n.New("レビューを頼む (%d) ─ r で選ぶ ─ + で足す", "ask to review (%d) ─ r to choose ─ + to add")
-	tPubNoReviewers   = i18n.New("   (なし。+ で足せます)", "   (none; + adds one)")
+	tPubAskRule       = i18n.New("レビューを頼む (%d) ─ r で選ぶ ─ a で足す", "ask to review (%d) ─ r to choose ─ a to add")
+	tPubNoReviewers   = i18n.New("   (なし。a で足せます)", "   (none; a adds one)")
 	tPubCannotPick    = i18n.New("この行は選べません: %s", "this row cannot be chosen: %s")
 	tPubNameCannot    = i18n.New("選べない名前です: %s", "a name that cannot be chosen: %s")
 	tPubRunsRule      = i18n.New("push のときに動くもの (承認の前に確かめてください)", "what runs on push (check before you approve)")

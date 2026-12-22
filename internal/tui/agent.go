@@ -532,27 +532,31 @@ func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 			m.setStatus(tConvAlready.In(m.lang))
 			return nil
 		}
-		drop := func() tea.Cmd {
-			return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
-				switch {
-				case isPlan(p) && p.Proposal == "accepted":
-					return rv.DiscardAcceptedPlan(ctx, me, p.Thread, p.Version) // (asked below)
-				case isPlan(p):
-					// Refused when it was accepted since this screen was read (a, then x at once).
-					return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
-				}
-				return rv.Discard(ctx, me, p.Thread, p.Version)
-			}, nil)
-		}
 		if p.Proposal == "accepted" {
 			// An accepted plan is thrown away too, so that the agent can put another, but
 			// asked first: a second x after a reply proposal's comes here.
-			m.ask(tConvDropPlanAsk.In(m.lang), drop)
+			m.ask(tConvDropPlanAsk.In(m.lang), func() tea.Cmd { return m.discardProposal(p) })
 			return nil
 		}
-		return drop()
+		return m.discardProposal(p)
 	}
 	return nil
+}
+
+// discardProposal throws away proposal p as the version it was read: a reply proposal
+// waiting, or a plan (an accepted one only once the user said yes to it).
+func (m *Model) discardProposal(p readmodel.DraftItem) tea.Cmd {
+	rv := m.opt.Review
+	return m.write(tConvDiscardOK.In(m.lang), func(ctx context.Context) error {
+		switch {
+		case isPlan(p) && p.Proposal == "accepted":
+			return rv.DiscardAcceptedPlan(ctx, me, p.Thread, p.Version)
+		case isPlan(p):
+			// Refused when it was accepted since this screen was read (a, then x at once).
+			return rv.DiscardPlan(ctx, me, p.Thread, p.Version)
+		}
+		return rv.Discard(ctx, me, p.Thread, p.Version)
+	}, nil)
 }
 
 // openSay opens the input of what is said to the agent, on in's line (if any).

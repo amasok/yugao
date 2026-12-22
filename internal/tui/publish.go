@@ -103,8 +103,8 @@ func (ps *pubView) taskLines(l i18n.Lang, label func(k, v string) string, w int)
 // pubKeep are the user's choices on the confirmation screen, kept when it is read again.
 // hadLink: the screen had a task's link to leave in or out (only then is taskOff the
 // user's choice, over the screen's own).
-// picks: the reviewers' rows picked or not, by reviewerPick; typed: the names added with +
-// (looked up again only with +: the screen read again offers what it reads).
+// picks: the reviewers' rows picked or not, by reviewerPick; typed: the names added with a
+// (looked up again only with a: the screen read again offers what it reads).
 type pubKeep struct {
 	draft, taskOff, hadLink bool
 	picks                   map[string]bool
@@ -314,7 +314,7 @@ func (ps *pubView) keys(m *Model) string {
 	if ps.showDiff {
 		return tPubKeysDiff.In(l)
 	}
-	// t Asana, + add, m drawn/raw are in ? (design-screens.md 2.6).
+	// t Asana, a add, m drawn/raw are in ? (design-screens.md 2.6).
 	if ps.pv.Unreviewed > 0 {
 		return tPubKeysUnrev.In(l)
 	}
@@ -581,13 +581,15 @@ func (ps *pubView) revKey(m *Model, s string) tea.Cmd {
 			return nil
 		}
 		r.Selected = !r.Selected
-	case "+":
+	case "a":
 		ps.add = &nameInput{}
+	case "+":
+		m.setStatus(tPubMovedAdd.In(m.lang))
 	}
 	return nil
 }
 
-// nameKey handles a key on the + line of the screen to publish.
+// nameKey handles a key on the a line of the screen to publish.
 func (ps *pubView) nameKey(m *Model, s string) tea.Cmd {
 	return m.nameKey(&ps.add, s, ps.pv.ChangeID, false, func(n review.ReviewerName) (bool, string) {
 		for i := range ps.pv.Reviewers {
@@ -693,10 +695,10 @@ func unreviewedLines(l i18n.Lang, from string, d *readmodel.Diff, derr string, w
 	return out
 }
 
-// grabbing: a name is being typed on the + line.
+// grabbing: a name is being typed on the a line.
 func (ps *pubView) grabbing() bool { return ps.add != nil && !ps.busy }
 
-// grab takes the keys while a name is typed on the + line: its letters are not the keys
+// grab takes the keys while a name is typed on the a line: its letters are not the keys
 // that move (H, L, g, motion.go).
 func (ps *pubView) grab(m *Model, k tea.KeyPressMsg) (tea.Cmd, bool) {
 	if !ps.grabbing() {
@@ -712,7 +714,7 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 	if ps.add != nil {
 		return ps.nameKey(m, s)
 	}
-	if m.confirmHeld(s, "y", "D", "t", "r", "+", "space", " ") {
+	if m.confirmHeld(s, "y", "D", "t", "r", "a", "space", " ") {
 		return nil // opened from outside a moment ago (remote_keys.go)
 	}
 	if ps.revOn && !ps.showDiff {
@@ -761,9 +763,14 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		if !ps.showDiff {
 			ps.revOn = true
 		}
-	case "+":
+	case "a":
 		if !ps.showDiff {
 			ps.add = &nameInput{}
+		}
+	case "+":
+		// (what a is, before: + on the screen to send puts everything in)
+		if !ps.showDiff {
+			m.setStatus(tPubMovedAdd.In(m.lang))
 		}
 	case "e":
 		return ps.openDescription(m)

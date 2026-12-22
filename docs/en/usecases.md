@@ -28,7 +28,7 @@ sequenceDiagram
     U->>Y: c on lines of the diff (the agent sees it at once)
     U->>Y: hand over with s
     A->>Y: wait_for_review → one commit per comment → request_review
-    U->>Y: R in the diff to read only "since last time", x on a thread to resolve
+    U->>Y: R in the diff to read only "since last time", X on a thread to resolve
     U->>G: P → y on the confirmation screen (push and create the PR)
 ```
 

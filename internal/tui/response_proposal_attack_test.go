@@ -20,7 +20,7 @@ import (
 // pushed at: the store changing under a question or an input, late diffs, narrow screens and
 // hostile text.
 
-// With the real store: a yes to D, or an e saved, after the proposal was rewritten, accepted
+// With the real store: a yes to x, or an e saved, after the proposal was rewritten, accepted
 // or thrown away elsewhere changes nothing.
 func TestResponseStaleDecisionsOnRealStore(t *testing.T) {
 	t.Parallel()
@@ -75,14 +75,14 @@ func TestResponseStaleDecisionsOnRealStore(t *testing.T) {
 	r.key("tab")
 	r.waitFor(gl().Here + " 対応案")
 
-	// D asked, the agent rewrites, y.
-	r.key("D")
-	r.waitFor("対応案 v1 を捨てます")
+	// x asked, the agent rewrites, y.
+	r.key("x")
+	r.waitFor("対応案 v1 を捨てますか")
 	put("", "対応その二")
 	r.waitFor("対応その二")
 	r.key("y")
 	r.waitFor(moved)
-	planIs("D of v1 after a rewrite", "waiting", "対応その二", 2)
+	planIs("x of v1 after a rewrite", "waiting", "対応その二", 2)
 
 	// e opened, the agent rewrites, saved.
 	r.key("e")
@@ -92,31 +92,31 @@ func TestResponseStaleDecisionsOnRealStore(t *testing.T) {
 	r.waitFor(moved)
 	planIs("e of v2 after a rewrite", "waiting", "対応その三", 3)
 	r.key("esc")
-	r.waitFor("D 捨てる")
+	r.waitFor("x 捨てる")
 	r.waitFor("対応その三")
 
-	// D asked, the user accepts it on another screen, y: not thrown away.
-	r.key("D")
-	r.waitFor("対応案 v3 を捨てます")
+	// x asked, the user accepts it on another screen, y: not thrown away.
+	r.key("x")
+	r.waitFor("対応案 v3 を捨てますか")
 	if _, err := f.other.Review.AcceptPlan(ctx, me, "", id, 3); err != nil {
 		t.Fatal(err)
 	}
 	r.waitFor("✓ 受け入れた")
 	r.key("y")
 	r.waitFor(i18n.Message(i18n.Ja, review.ErrPlanDecided))
-	planIs("D of a plan accepted since", "accepted", "対応その三", 3)
+	planIs("x of a plan accepted since", "accepted", "対応その三", 3)
 
 	// The accepted one is thrown away only on a yes of its own (3.4).
-	r.key("D")
+	r.key("x")
 	r.waitFor("(y/N)")
 	r.key("n")
-	planIs("D then n", "accepted", "対応その三", 3)
+	planIs("x then n", "accepted", "対応その三", 3)
 
-	// The reply: D asked, accepted elsewhere, y.
+	// The reply: x asked, accepted elsewhere, y.
 	r.key("shift+tab")
 	r.waitFor("a 受け入れる")
-	r.key("D")
-	r.waitFor("返信案 v1 を捨てます")
+	r.key("x")
+	r.waitFor("返信案 v1 を捨てますか")
 	if _, err := f.other.Review.AcceptSeen(ctx, me, id, "返信その一", 1); err != nil {
 		t.Fatal(err)
 	}
@@ -136,7 +136,7 @@ func TestResponseStaleYesOnReplacedReply(t *testing.T) {
 	wr := &seenWrites{respWrites: base}
 	m.opt.Review = wr
 	toSec(t, m, rv, secReply)
-	press(m, "D")
+	press(m, "x")
 	// Another screen threw v1 away, the agent put v2; this screen read it under the question.
 	for i := range m.ov.Threads {
 		if m.ov.Threads[i].ID == respPropID {

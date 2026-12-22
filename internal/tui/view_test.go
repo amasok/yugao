@@ -549,9 +549,9 @@ func TestThreadsViewOnModel(t *testing.T) {
 	if !onTop[*commentsTab](m) || viewOf[*commentsTab](m).cur != 1 {
 		t.Fatalf("back: %v", m.stack)
 	}
-	keyCmd(m, "c")
+	keyCmd(m, "C")
 	if m.input == nil {
-		t.Fatal("c opened no input")
+		t.Fatal("C opened no input")
 	}
 }
 

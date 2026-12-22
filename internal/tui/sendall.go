@@ -337,7 +337,7 @@ func (ss *sendAllView) keys(m *Model) string {
 	if ss.showDiff {
 		return tSendKeysDiff.In(l)
 	}
-	// design-screens.md 2.6: + all, - none, a reviewer, enter its line, m, ctrl+d/u, x
+	// design-screens.md 2.6: + all, - none, a reviewer, enter its line, m, ctrl+d/u, t
 	// resolve too, d unreviewed and tab (narrow) are in ?.
 	items := []i18n.Text{tSendKeysY}
 	if ss.pending() {
@@ -832,7 +832,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return false, ""
 		})
 	}
-	if m.confirmHeld(s, "y", "space", " ", "x", "-", "+", "a", "v", "p") {
+	if m.confirmHeld(s, "y", "space", " ", "t", "-", "+", "a", "v", "p") {
 		return nil // opened from outside a moment ago (remote_keys.go)
 	}
 	rows := ss.rows()
@@ -905,6 +905,10 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		ss.rev.Event = readmodel.NextEvent(ss.rev.Event)
 		m.setStatus(tSendKindIs.F(l, eventText(l, ss.rev.Event)))
 	case "x":
+		if ss.rev != nil {
+			m.setStatus(tSendMovedResolve.In(l)) // (what t is, before)
+		}
+	case "t":
 		if len(rows) == 0 || ss.rev == nil {
 			return nil
 		}
