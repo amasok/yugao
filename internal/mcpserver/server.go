@@ -480,7 +480,7 @@ var (
 	// The errors of a result over its limit, with what the agent can call instead.
 	tTooLargeReview  = i18n.New("結果が大きすぎます (512 KiB まで)。差分のファイルは get_diff を path で読んでください", "The result is too large (up to 512 KiB). Read the diff's files with get_diff and path")
 	tTooLargeThreads = i18n.New("結果が大きすぎます (512 KiB まで)。state と needs_agent で絞るか、thread で 1 件ずつ読んでください", "The result is too large (up to 512 KiB). Narrow it with state and needs_agent, or read one thread at a time with thread")
-	tTooLargeThread  = i18n.New("このスレッドだけで結果が大きすぎます (512 KiB まで)。対応案は list_drafts で読めます", "This thread alone is too large a result (up to 512 KiB). Its plan can be read with list_drafts")
+	tTooLargeThread  = i18n.New("このスレッドだけで結果が大きすぎます (512 KiB まで)。上限の無い CLI の yugao thread list --thread <id> --json で全部を読めます。対応案だけなら、list_drafts で読めることもあります (下書きが多いと、そこでも本文を省きます)", "This thread alone is too large a result (up to 512 KiB). The CLI, which has no limit, reads it whole: yugao thread list --thread <id> --json. Its plan alone may be read with list_drafts (which leaves bodies out too when there are many drafts)")
 	tTooLargeDiff    = i18n.New("結果が大きすぎます (256 KiB まで)。path で絞ってください", "The result is too large (up to 256 KiB). Narrow it with path")
 	tTooLargeOther   = i18n.New("結果が大きすぎます (512 KiB まで)", "The result is too large (up to 512 KiB)")
 

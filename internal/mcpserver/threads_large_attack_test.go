@@ -193,8 +193,8 @@ func TestAttackListThreadsPrefixed(t *testing.T) {
 	}
 }
 
-// 1 件で大きすぎるときのエラーは「対応案は list_drafts で読めます」と案内するので、
-// list_drafts はその対応案の本文を実際に返せなければならない。
+// 1 件で大きすぎるときのエラーは、上限の無い CLI を案内する。list_drafts が本文を省く
+// ほど下書きが多くても、案内のとおりに読めば対応案は全文で返る。
 func TestAttackTooLargeThreadPlanReadableSomewhere(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, "claude", "1\n2\nthree\n4\n5\n")
@@ -212,18 +212,34 @@ func TestAttackTooLargeThreadPlanReadableSomewhere(t *testing.T) {
 	if !res.IsError {
 		t.Fatal("the thread is not too large")
 	}
-	var ds readmodel.Drafts
-	mustCall(t, f.cs, "list_drafts", map[string]any{"change": id}, &ds)
-	for _, d := range ds.Drafts {
-		if d.Thread == th && d.Kind == "plan" {
-			if d.BodyOmitted || d.Body.String() != plan {
-				t.Errorf("list_drafts leaves the plan out too (body_omitted %v): it cannot be read; list_threads says %q",
-					d.BodyOmitted, text(res))
-			}
-			return
-		}
+	if !strings.Contains(text(res), "yugao thread list --thread <id> --json") {
+		t.Errorf("the error does not name the CLI: %s", text(res))
 	}
-	t.Error("no plan row")
+	got := f.cliThreads(t, "--thread", th)
+	if len(got.Threads) != 1 || got.Threads[0].Plan == nil || got.Threads[0].Plan.BodyOmitted || got.Threads[0].Plan.Body.String() != plan {
+		t.Errorf("the CLI does not read the plan whole: %d threads", len(got.Threads))
+	}
+}
+
+// cliThreads is what yugao thread list --json with args reads of f.
+func (f *fixture) cliThreads(t *testing.T, args ...string) readmodel.ThreadsResult {
+	t.Helper()
+	root := &cobra.Command{Use: "yugao"}
+	root.AddCommand(cli.Commands(func(context.Context) (*cli.Services, error) {
+		return &cli.Services{Query: f.srv.Agent.Query, Close: func() error { return nil }}, nil
+	})...)
+	var out strings.Builder
+	root.SetArgs(append([]string{"thread", "list", "--json"}, args...))
+	root.SetOut(&out)
+	root.SetErr(new(strings.Builder))
+	if err := root.Execute(); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	var v readmodel.ThreadsResult
+	if err := json.Unmarshal([]byte(out.String()), &v); err != nil {
+		t.Fatalf("%v: %v", args, err)
+	}
+	return v
 }
 
 // MCP の list_threads と CLI の thread list --json は、同じ引数で同じ中身を返し、CLI は
@@ -236,24 +252,7 @@ func TestAttackListThreadsSameAsCLI(t *testing.T) {
 	for range 36 {
 		last = f.planned(t, id, strings.Repeat("x", review.MaxPlanBytes))
 	}
-	run := func(args ...string) readmodel.ThreadsResult {
-		root := &cobra.Command{Use: "yugao"}
-		root.AddCommand(cli.Commands(func(context.Context) (*cli.Services, error) {
-			return &cli.Services{Query: f.srv.Agent.Query, Close: func() error { return nil }}, nil
-		})...)
-		var out strings.Builder
-		root.SetArgs(append([]string{"thread", "list", "--json"}, args...))
-		root.SetOut(&out)
-		root.SetErr(new(strings.Builder))
-		if err := root.Execute(); err != nil {
-			t.Fatalf("%v: %v", args, err)
-		}
-		var v readmodel.ThreadsResult
-		if err := json.Unmarshal([]byte(out.String()), &v); err != nil {
-			t.Fatalf("%v: %v", args, err)
-		}
-		return v
-	}
+	run := func(args ...string) readmodel.ThreadsResult { return f.cliThreads(t, args...) }
 	all := run(id)
 	if len(all.Threads) != 36 || len(omittedPlans(all.Threads)) != 0 || threadsSize(t, all.Threads) <= maxOutput {
 		t.Errorf("CLI: %d threads, omitted %d", len(all.Threads), len(omittedPlans(all.Threads)))

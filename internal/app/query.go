@@ -726,6 +726,15 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 	}
 	var only review.ThreadID
 	if f.Thread != "" {
+		// The change given is looked up first: one that is not found answers the same whether
+		// the thread is there or not.
+		if changeRef != "" {
+			id, err := q.changeID(ctx, changeRef)
+			if err != nil {
+				return nil, err
+			}
+			changeRef = string(id)
+		}
 		var th review.Thread
 		if err := q.store.View(ctx, func(tx ReadTx) (err error) {
 			th, err = loadThreadOnly(tx, f.Thread)
