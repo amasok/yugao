@@ -83,13 +83,13 @@ yugao
 | `enter` | On a change's line, open its overview |
 | `d` | In the overview, open the diff |
 | `j`/`k` | Move between lines |
-| `c` | Write a comment on a diff line (`ctrl+s` saves it as a draft; `ctrl+e` opens `$EDITOR`) |
+| `c` | Write a comment on a diff line (`ctrl+s` saves it; on your own change the agent sees it at once; `ctrl+e` opens `$EDITOR`) |
 | `q` | Go back to the previous screen (quits on the dashboard) |
-| `s` | In the overview, hand your drafts to the agent (confirm with `y`) |
+| `s` | In the overview, hand the turn to the agent (confirm with `y`) |
 | `?` | The keys of the current screen |
 
 1. Press `3` to show the section `3 local changes`, press `enter` on the line of the change on `feat/greet`, then `d` in the overview.
-2. On the line `+ func main() …`, press `c`, write something like "add an exclamation mark too", and press `ctrl+s`. The agent cannot see a draft until you hand it over.
+2. On the line `+ func main() …`, press `c`, write something like "add an exclamation mark too", and press `ctrl+s`. What you write is a talk with the agent, and the agent sees it as soon as you save it.
 3. Press `q` to go back to the overview, then `s` → `y` to hand it to the agent. The turn moves to the agent.
 
 In another terminal, play the agent.

@@ -218,6 +218,20 @@ func (m *Model) openLineDraft() tea.Cmd {
 		target: app.CommentInput{Change: m.ov.ID, Path: path, Side: side, StartLine: start, Line: line, HeadOID: sd.HeadOID}})
 }
 
+// saysNow reports whether what an input of kind saves is the agent's to read at once, not a
+// draft: a word said, and a new thread on one's own change, a talk with the agent from its
+// first word (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章; on another
+// person's pull request it is a comment, a draft until handed over).
+func (m *Model) saysNow(kind inputKind) bool {
+	switch kind {
+	case inSay:
+		return true
+	case inLine, inWhole:
+		return m.ov != nil && !isTheirs(m.ov.BoardItem)
+	}
+	return false
+}
+
 // inputKeys is the input's line of keys, with the keys that work ([keys], input_keys.go).
 func (m *Model) inputKeys() string {
 	return m.inputKeysLine(m.input != nil && m.input.preview)
@@ -258,6 +272,8 @@ func (m *Model) renderInput() string {
 	switch {
 	case in.header != "":
 		header, where = in.header, in.header
+	case m.saysNow(in.kind):
+		header, where = tConvSayHead.In(m.lang), tConvSayHead.In(m.lang)
 	case in.kind != inDescription && m.ov != nil && m.ov.State == "published":
 		header, where = tInputLocal.In(m.lang), tInputLocal.In(m.lang)
 	}
@@ -357,10 +373,7 @@ func (m *Model) save() tea.Cmd {
 	say.Body = body
 	lang := m.lang
 	target.Body = body
-	// A thread on one's own change is a talk with the agent from its first word
-	// (openspec/changes/archive/2026-12-22-review-layout design-local.md 3 章); on another person's pull
-	// request, a comment.
-	talk := m.ov != nil && !isTheirs(m.ov.BoardItem)
+	talk := m.saysNow(kind)
 	return func() tea.Msg {
 		ctx := m.ctx
 		var err error

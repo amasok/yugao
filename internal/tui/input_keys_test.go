@@ -51,7 +51,7 @@ func TestInputKeysSet(t *testing.T) {
 		settings.InputEditor:  {"ctrl+o"},
 		settings.InputPreview: {"f2"},
 	})
-	if s := screenOf(m); !strings.Contains(s, "ctrl+x 下書きとして保存  ctrl+o $EDITOR  f2 整形の確認  esc やめる") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+x 会話に置く (すぐ見えます)  ctrl+o $EDITOR  f2 整形の確認  esc やめる") {
 		t.Errorf("the line of keys:\n%s", s)
 	}
 	// The defaults given up go to the textarea: nothing is saved, edited or shown formatted.
@@ -66,7 +66,7 @@ func TestInputKeysSet(t *testing.T) {
 		t.Fatal("f2 did not show it formatted")
 	}
 	s := screenOf(m)
-	for _, want := range []string{"整形の確認 (f2 で入力に戻る)", "f2 入力に戻る  ctrl+x 下書きとして保存  esc やめる"} {
+	for _, want := range []string{"整形の確認 (f2 で入力に戻る)", "f2 入力に戻る  ctrl+x 会話に置く (すぐ見えます)  esc やめる"} {
 		if !strings.Contains(s, want) {
 			t.Errorf("formatted: no %q:\n%s", want, s)
 		}
@@ -89,7 +89,7 @@ func TestInputKeysSet(t *testing.T) {
 func TestInputKeysDefault(t *testing.T) {
 	t.Parallel()
 	m, edits := keysInput(t, i18n.Ja, nil)
-	if s := screenOf(m); !strings.Contains(s, "ctrl+s 下書きとして保存  ctrl+e $EDITOR  ctrl+p 整形の確認  esc やめる") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+s 会話に置く (すぐ見えます)  ctrl+e $EDITOR  ctrl+p 整形の確認  esc やめる") {
 		t.Errorf("the line of keys:\n%s", s)
 	}
 	if keyCmd(m, "ctrl+p"); !m.input.preview {
@@ -113,7 +113,7 @@ func TestInputKeysDefault(t *testing.T) {
 func TestInputKeysOverlap(t *testing.T) {
 	t.Parallel()
 	m, _ := keysInput(t, i18n.Ja, map[string][]string{settings.InputSave: {"ctrl+p"}})
-	if s := screenOf(m); !strings.Contains(s, "ctrl+p 下書きとして保存  ctrl+e $EDITOR  esc やめる") || strings.Contains(s, "整形の確認") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+p 会話に置く (すぐ見えます)  ctrl+e $EDITOR  esc やめる") || strings.Contains(s, "整形の確認") {
 		t.Errorf("the line of keys:\n%s", s)
 	}
 	if keyCmd(m, "ctrl+p"); m.input.preview || !m.input.saving {
@@ -121,12 +121,12 @@ func TestInputKeysOverlap(t *testing.T) {
 	}
 
 	m, _ = keysInput(t, i18n.En, map[string][]string{settings.InputPreview: {"ctrl+s", "ctrl+t"}})
-	if s := screenOf(m); !strings.Contains(s, "ctrl+s save as a draft  ctrl+e $EDITOR  ctrl+t see it formatted  esc cancel") {
+	if s := screenOf(m); !strings.Contains(s, "ctrl+s tell the agent now  ctrl+e $EDITOR  ctrl+t see it formatted  esc cancel") {
 		t.Errorf("the line of keys (en):\n%s", s)
 	}
 	keyCmd(m, "ctrl+t")
 	if s := screenOf(m); !m.input.preview || !strings.Contains(s, "formatted (ctrl+t goes back to typing)") ||
-		!strings.Contains(s, "ctrl+t back to typing  ctrl+s save as a draft  esc cancel") {
+		!strings.Contains(s, "ctrl+t back to typing  ctrl+s tell the agent now  esc cancel") {
 		t.Errorf("formatted (en): preview %v\n%s", m.input.preview, s)
 	}
 }

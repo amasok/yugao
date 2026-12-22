@@ -53,7 +53,7 @@ var (
 	tConvDropPlanAsk = i18n.New("受け入れた対応案を捨てます。よろしいですか (y/N)", "throw the accepted plan away? (y/N)")
 	tConvSaid        = i18n.New("会話に置きました (agent は list_messages で読みます)", "said (the agent reads it with list_messages)")
 	tConvEditOK      = i18n.New("提案を直して受け入れました", "edited and accepted the proposal")
-	tConvSayHead     = i18n.New("agent に書く (会話に置くだけで、GitHub には送りません)", "write to the agent (kept in the conversation, never sent to GitHub)")
+	tConvSayHead     = i18n.New("agent に書く (保存するとすぐ agent に見えます。GitHub には送りません)", "write to the agent (seen by the agent once saved, never sent to GitHub)")
 	tConvEditHead    = i18n.New("提案を直す (保存すると受け入れたことになります)", "edit the proposal (saving accepts it)")
 	tConvNoLine      = i18n.New("この提案は差分の行を指していません", "this proposal points at no line of the diff")
 	tConvLeftSide    = i18n.New("指せるのは head の側 (右) の行だけです。行を指さずに書きます", "only a line of the head's side can be pointed at: written without a line")

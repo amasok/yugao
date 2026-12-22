@@ -21,7 +21,7 @@ sequenceDiagram
     participant U as You (TUI)
     participant G as GitHub
     A->>Y: start_review (turn goes to you)
-    U->>Y: comment on the diff (drafts)
+    U->>Y: comment on the diff (the agent sees it at once)
     U->>Y: hand over with s (turn goes to the agent)
     A->>Y: receive with wait_for_review
     A->>Y: fix and commit, mark_addressed, request_review
@@ -30,7 +30,7 @@ sequenceDiagram
 ```
 
 - **The agent's ways in cannot write to GitHub.** Pushes, creating PRs, replies, resolving, review requests and merges are sent only when you press `y` on a confirmation screen in the TUI. The most the agent can do is draft replies (`draft_reply`), propose reviewers (`propose_reviewers`), and propose the type and way to send of another person's PR's review (`propose_review`).
-- **The agent cannot see your drafts until you hand them over.** You can write several notes and hand them over together with `s`. `T` takes the turn back.
+- **What you write on your own change is seen by the agent as soon as you save it.** It is a talk with the agent. `s` hands over the turn, and an agent waiting with `wait_for_review` starts on `s`. What the agent cannot see until you hand it over is the drafts you write with `C` on another person's PR, and the GitHub threads not handed over yet. `T` takes the turn back.
 - If the content (commits, body, what runs on push, the GitHub account) changes after you approved, yugao does not send it and marks it `⏸ held`. Approve again with the current content, or discard it ([Troubleshooting](troubleshooting.md#held)).
 
 ## Stage 1: self-review and open a PR

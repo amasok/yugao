@@ -25,7 +25,7 @@ sequenceDiagram
     participant U as あなた (TUI)
     participant G as GitHub
     A->>Y: コミットして start_review
-    U->>Y: 差分の行に c でコメント (下書き)
+    U->>Y: 差分の行に c でコメント (すぐエージェントに見える)
     U->>Y: s で渡す
     A->>Y: wait_for_review → 1 指摘 1 コミットで直す → request_review
     U->>Y: 差分の R で「前回から」だけ読み、スレッドで x で解決
@@ -43,7 +43,7 @@ sequenceDiagram
 
 | 行にコメントする | 渡す前に確かめる | 修正コミットの付いたスレッド |
 |---|---|---|
-| ![差分の行にコメントを書く](images/tui-comment.png) | ![下書きをエージェントに渡す](images/tui-handoff.png) | ![エージェントが直したスレッド](images/tui-thread.png) |
+| ![差分の行にコメントを書く](images/tui-comment.png) | ![番をエージェントに渡す](images/tui-handoff.png) | ![エージェントが直したスレッド](images/tui-thread.png) |
 
 スレッドとコメントは `.git/yugao/yugao.db` にだけ残り、PR には載りません。
 

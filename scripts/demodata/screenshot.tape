@@ -78,7 +78,7 @@ Hide
 Escape
 Sleep 500ms
 
-# Handing the draft to the agent (s on the overview), before y.
+# Handing the turn to the agent (s on the overview), before y.
 Type "1"
 Sleep 800ms
 Type "s"
