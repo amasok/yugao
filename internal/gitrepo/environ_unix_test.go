@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/env"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // seenBy runs a git in the Env's PATH that writes its environment to a file, through run,
@@ -21,9 +22,7 @@ func seenBy(t *testing.T, more map[string]string, run func(ctx context.Context, 
 	bin := t.TempDir()
 	out := filepath.Join(t.TempDir(), "env")
 	script := "#!/bin/sh\nenv > '" + out + "'\n"
-	if err := os.WriteFile(filepath.Join(bin, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(bin, "git"), script)
 	m := map[string]string{"PATH": bin + ":/usr/bin:/bin", "HOME": t.TempDir()}
 	for k, v := range more {
 		m[k] = v

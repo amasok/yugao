@@ -13,6 +13,7 @@ import (
 
 	"github.com/amasok/yugao/internal/env"
 	"github.com/amasok/yugao/internal/testsupport/gitfixture"
+	"github.com/amasok/yugao/internal/testsupport/testenv"
 )
 
 // What git runs with is read from the Env it is given, never from the process
@@ -54,9 +55,7 @@ func fakeGit(t *testing.T, dir, mark string) {
 		t.Fatal(err)
 	}
 	script := "#!/bin/sh\necho ran > '" + mark + "'\necho fake\n"
-	if err := os.WriteFile(filepath.Join(dir, "git"), []byte(script), 0o755); err != nil {
-		t.Fatal(err)
-	}
+	testenv.WriteScript(t, filepath.Join(dir, "git"), script)
 }
 
 func ran(mark string) bool {
