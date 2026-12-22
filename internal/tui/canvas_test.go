@@ -97,6 +97,10 @@ func TestFoldedFixedNotCut(t *testing.T) {
 			t.Errorf("width %d: %d cells: %q", w, cellWidth(s), s)
 		}
 	}
+	// Too little room for the words of the fix too: its mark, before the comment's words.
+	if s := cardFolded(i18n.Ja, th, 40); !strings.Contains(s, " ・ + ・ あなた「期限") || strings.Contains(s, "修正が") {
+		t.Errorf("width 40: %q", s)
+	}
 }
 
 // The record that the plan of now was accepted is not drawn beside its frame; those of an

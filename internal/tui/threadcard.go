@@ -599,7 +599,13 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 		// 12 cells at least: what the thread is about matters more than its state's words.
 		left := w - cellWidth(head) - cellWidth(rest) - cellWidth(sep) - cellWidth(tCardQuote.F(l, writer, ""))
 		if left < 12 && saysFixed(th) {
-			return head + rest // (that it was fixed is not cut off; the words are read open)
+			if cellWidth(head)+cellWidth(rest) <= w {
+				return head + rest // (that it was fixed is not cut off; the words are read open)
+			}
+			// No room even without the words (an outdated line): the mark alone, before them.
+			fixed := sep + tCardFixed.In(l)
+			head, rest = head+"+"+sep, strings.TrimSuffix(rest, fixed)
+			left += cellWidth(fixed) - cellWidth("+"+sep)
 		}
 		room := max(min(left, 30), 12)
 		return head + tCardQuote.F(l, writer, cut(first, room)) + sep + rest
