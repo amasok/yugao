@@ -36,6 +36,7 @@ type row struct {
 	kind   rowKind
 	hunk   int // the hunk of a line row
 	line   readmodel.DiffLine
+	lineAt int       // the number of a line row in its hunk's lines
 	thread string    // the thread of a thread or card row
 	head   bool      // the first row of a thread
 	shape  lineShape // a thread row's line (diff_tree.go)
@@ -62,6 +63,12 @@ type row struct {
 	// (design-diff.md 2.3).
 	ranged     bool
 	rangeShape lineShape
+	// Put on when the row is drawn (diffView.searchRow): the matches of the search on a
+	// line, the number of the one gone to in them (outside them: none), and whether an agent
+	// pointed at the line.
+	found   []searchHit
+	foundAt int
+	pointed bool
 }
 
 // inThread reports whether r is a thread's row: its heading or a line of its frames.
@@ -122,6 +129,7 @@ type diffView struct {
 	// fromSend: the diff opened from the screen to send (R6-2): its threads sent are marked
 	// and } / { go over them only.
 	fromSend *sendJump
+	search   diffSearch // the search that is on (/, diff_search.go)
 }
 
 func newDiffView() *diffView {
@@ -427,11 +435,7 @@ func (d *diffState) build(m *Model) {
 		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
 	}
-	n := 0
-	for _, h := range f.Hunks {
-		n += len(h.Lines)
-	}
-	if n > largeLines && !d.open[m.rowsKey(f)] {
+	if n := lineCount(f); n > largeLines && !d.open[m.rowsKey(f)] {
 		rows = append(rows, row{kind: rowLarge, warn: true, text: tDiffLarge.F(m.lang, n)})
 		d.rows = append(rows, group("lines", tGroupFile.F(m.lang, len(ths)), ths)...)
 		return
@@ -487,8 +491,8 @@ func (d *diffState) build(m *Model) {
 	var body [][]row // each hunk's rows
 	for hi, h := range f.Hunks {
 		hr := []row{{kind: rowHunk, text: fmt.Sprintf("@@ -%d,%d +%d,%d @@", h.OldStart, h.OldLines, h.NewStart, h.NewLines)}}
-		for _, l := range h.Lines {
-			r := row{kind: rowLine, hunk: hi, line: l, numW: numW}
+		for li, l := range h.Lines {
+			r := row{kind: rowLine, hunk: hi, line: l, lineAt: li, numW: numW}
 			r.rangeShape, r.ranged = ranged(l)
 			hr = append(hr, r)
 			var here []readmodel.Thread
@@ -559,6 +563,27 @@ func (d *diffState) build(m *Model) {
 	rows = append(rows, outside(before[len(f.Hunks)])...)
 	// The outdated threads at the file's end (design-diff.md 2.6), folded at first.
 	d.rows = append(rows, group("outdated", tGroupOutdated.F(m.lang, len(outdated)), outdated)...)
+}
+
+// lineCount is how many lines f's diff has.
+func lineCount(f *readmodel.DiffFile) int {
+	n := 0
+	for _, h := range f.Hunks {
+		n += len(h.Lines)
+	}
+	return n
+}
+
+// openLarge opens the file on the screen when it is big enough to be folded.
+func (d *diffState) openLarge(m *Model) {
+	f := m.diffFile()
+	if f == nil || lineCount(f) <= largeLines {
+		return
+	}
+	if d.open == nil {
+		d.open = map[string]bool{}
+	}
+	d.open[m.rowsKey(f)] = true
 }
 
 // fileThread reports whether th is GitHub's thread on a whole file (no line).
@@ -763,7 +788,23 @@ func threadRows(l i18n.Lang, th readmodel.Thread, fold bool, w int) []row {
 	return rows
 }
 
-func (d *diffView) keys(m *Model) string { return hintJoin(m.lang, d.hintItems(m)...) }
+func (d *diffView) keys(m *Model) string {
+	if m.mo.slash {
+		return hintJoin(m.lang, tSearchKeyType, tSearchKeyGo, tKeyCancel)
+	}
+	items := d.hintItems(m)
+	if d.search.term != "" && !d.treeFocus && d.anchor < 0 {
+		// n, N and esc are the search's now: what they did before is not shown.
+		out := []i18n.Text{tSearchKeyNext, tSearchKeyEnd}
+		for _, t := range items {
+			if t != tKeyFiles && t != tKeyFixBack && t != tKeySendBack {
+				out = append(out, t)
+			}
+		}
+		items = out
+	}
+	return hintJoin(m.lang, items...)
+}
 
 func (*diffView) help(m *Model) []string { return helpOf(m, tDiffHelp) }
 
@@ -961,14 +1002,15 @@ func (d *diffView) lines(m *Model, w, room int) []string {
 	}
 	var body []string
 	for i := d.off; i < len(d.rows) && i < d.off+room; i++ {
-		r := d.drawnRow(m, i)
+		r := d.searchRow(m, i)
 		sel := d.anchor >= 0 && i >= lo && i <= hi
+		// A line an agent pointed at (design-agent.md): on a purple ground.
+		r.pointed = r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New]
 		inCard := !d.treeFocus && cur.kind == rowCard && cur.block != "" && !strings.HasPrefix(cur.block, cardGap) &&
 			r.kind == rowCard && r.thread == cur.thread && r.block == cur.block
 		// With the keys on the file tree, its cursor is the one shown (#205).
 		s := renderRowIn(r, i == d.cursor && !d.treeFocus, inCard, sel, dw)
-		if r.kind == rowLine && !sel && r.line.Kind != "del" && r.line.New > 0 && pointed[r.line.New] {
-			// A line an agent pointed at (design-agent.md): on a purple ground.
+		if r.pointed && len(r.found) == 0 { // (with matches, renderRowIn puts the ground around them)
 			s = stAgentLine.Render(fitStyled(ansi.Strip(s), dw))
 		}
 		if d.sentRow(d.rows[i]) {
@@ -989,7 +1031,7 @@ func (d *diffView) under(m *Model, w, room int) []string {
 	var out []string
 	off := scrollSpan(d.off, d.cursor, d.cursor+1, room, len(d.rows))
 	for i := off; i < len(d.rows) && i < off+room; i++ {
-		out = append(out, renderRow(d.drawnRow(m, i), i == d.cursor, false, w))
+		out = append(out, renderRow(d.searchRow(m, i), i == d.cursor, false, w))
 	}
 	return out
 }
@@ -1001,7 +1043,7 @@ func (d *diffView) underAt(m *Model, w, room int) (above, below []string) {
 		return nil, nil
 	}
 	d.build(m)
-	return d.around(m, room, func(i int, cursor bool) string { return renderRow(d.drawnRow(m, i), cursor, false, w) })
+	return d.around(m, room, func(i int, cursor bool) string { return renderRow(d.searchRow(m, i), cursor, false, w) })
 }
 
 // around are the rows drawn by draw above and below the input written under the cursor's
@@ -1092,6 +1134,8 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 			switch {
 			case selected:
 				return stSelect.Render(t)
+			case r.pointed:
+				return stAgentLine.Render(t)
 			case r.line.Kind == "add":
 				return stAdd.Render(t)
 			case r.line.Kind == "del":
@@ -1101,7 +1145,13 @@ func renderRowIn(r row, cursor, inCard, selected bool, w int) string {
 		}
 		nums := num(r.line.Old) + " " + num(r.line.New)
 		rest := sign + " " + expandTabs(r.line.Text)
-		if r.ranged && w-1 > cellWidth(nums)+1 {
+		if len(r.found) > 0 && w-1 > cellWidth(nums)+1 {
+			sep := style(" ")
+			if r.ranged {
+				sep = r.rangeShape.style().Render(gl().RangeBar)
+			}
+			s = style(nums) + sep + paintFound(sign+" ", string(r.line.Text), r.found, r.foundAt, w-2-cellWidth(nums), style)
+		} else if r.ranged && w-1 > cellWidth(nums)+1 {
 			// A range thread's line: its bar between the numbers and the sign (design-diff.md 2.3).
 			s = style(nums) + r.rangeShape.style().Render(gl().RangeBar) + style(fit(rest, w-2-cellWidth(nums)))
 		} else {
@@ -1184,6 +1234,19 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 	}
 	if cmd, took := d.treeKey(m, s); took {
 		return cmd
+	}
+	if d.search.term != "" {
+		switch {
+		case s == "esc" && d.anchor < 0: // (a range begun ends first)
+			d.search = diffSearch{}
+			return nil
+		case s == "n":
+			d.searchStep(m, 1)
+			return nil
+		case s == "N":
+			d.searchStep(m, -1)
+			return nil
+		}
 	}
 	if d.rng.mode == app.RangeThread && (s == "q" || s == "esc") {
 		return m.leaveFixes()
@@ -1397,10 +1460,7 @@ func (d *diffView) key(m *Model, s string) tea.Cmd {
 		case rowThread, rowCard:
 			return m.openThread(r.thread)
 		case rowLarge:
-			if d.open == nil {
-				d.open = map[string]bool{}
-			}
-			d.open[m.rowsKey(m.diffFile())] = true
+			d.openLarge(m)
 			d.build(m)
 		}
 	}

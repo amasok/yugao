@@ -25,7 +25,12 @@ type motionState struct {
 	seq    int       // numbers the first letters, so that an older one's end is dropped
 	colon  bool      // a line is typed after : (the diff)
 	digits string
+	slash  bool // a word is typed after / (the diff's search, diff_search.go)
+	word   string
 }
+
+// typing reports whether a line after : or / is being typed: every key is its own.
+func (s motionState) typing() bool { return s.colon || s.slash }
 
 // motionExpiredMsg ends the first letter seq once its second has waited enough.
 type motionExpiredMsg struct{ seq int }
@@ -53,6 +58,9 @@ func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
 	if m.mo.colon {
 		return m.colonKey(s), true
 	}
+	if m.mo.slash {
+		return m.slashKey(k), true
+	}
 	if m.approvingOnTop() {
 		// What was approved closes the screen: nothing moves the stack from under it.
 		m.mo.prefix = ""
@@ -76,6 +84,11 @@ func (m *Model) motion(k tea.KeyPressMsg) (cmd tea.Cmd, took bool) {
 	case ":":
 		if onTop[*diffView](m) {
 			m.mo.colon, m.mo.digits = true, ""
+			return nil, true
+		}
+	case "/":
+		if onTop[*diffView](m) {
+			m.mo.slash, m.mo.word = true, ""
 			return nil, true
 		}
 	case "ctrl+w":
@@ -137,7 +150,9 @@ func (m *Model) colonKey(s string) tea.Cmd {
 			return nil
 		}
 		if d, ok := topAs[*diffView](m); ok {
+			before, had := m.here()
 			d.gotoLine(m, n)
+			m.noteJump(before, had)
 		}
 	case s == "backspace":
 		if m.mo.digits == "" {

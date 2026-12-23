@@ -237,13 +237,13 @@ func TestNavRestoresFilterAndScroll(t *testing.T) {
 	if l := m.theList(); l.filter != "" || !onTop[*listView](m) {
 		t.Fatalf("filter %q top %T", l.filter, m.top())
 	}
-	typ(m, "H", "H", "H", "H") // the overview, the diff, the overview, the list
+	typ(m, "H", "H", "H", "H") // the diff, the diff before G, the overview, the list
 	if l := m.theList(); l.filter != "y" || l.sel != "chg_fake0000002" || !onTop[*listView](m) {
 		t.Fatalf("H×4: filter %q sel %q top %T", l.filter, l.sel, m.top())
 	}
-	typ(m, "L", "L")
+	typ(m, "L", "L", "L")
 	if !onTop[*diffView](m) || m.dview.off != off {
-		t.Errorf("L L: top %T off %d, want %d", m.top(), m.dview.off, off)
+		t.Errorf("L L L: top %T off %d, want %d", m.top(), m.dview.off, off)
 	}
 }
 

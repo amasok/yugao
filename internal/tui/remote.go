@@ -531,7 +531,7 @@ func (m *Model) typing() bool {
 
 // asking is typing without the work going on by itself.
 func (m *Model) asking() bool {
-	if m.input != nil || m.confirm != nil || m.wk != nil || m.gh.pick != nil || m.others != nil {
+	if m.input != nil || m.confirm != nil || m.wk != nil || m.gh.pick != nil || m.others != nil || m.mo.typing() {
 		return true
 	}
 	for _, v := range m.stack {

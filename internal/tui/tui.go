@@ -838,6 +838,10 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.Content = termsafe.String(msg.Content)
 			return m, m.input.update(msg)
 		}
+		if m.mo.slash && m.input == nil && m.wk == nil && m.confirm == nil && onTop[*diffView](m) {
+			m.slashText(msg.Content)
+			return m, nil
+		}
 		if v, ok := m.top().(*askView); ok && v.field == askNote {
 			msg.Content = termsafe.String(msg.Content)
 			var cmd tea.Cmd
@@ -896,7 +900,7 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 	}
 	if m.wk != nil || m.confirm != nil || m.input != nil || m.help || m.gh.pick != nil || m.others != nil {
 		// A dialog takes the key: a first letter begun under it does not wait past it.
-		m.mo.prefix, m.mo.colon = "", false
+		m.mo.prefix, m.mo.colon, m.mo.slash = "", false, false
 	}
 	if m.wk != nil {
 		cmd, closed := m.wk.key(s)
@@ -974,8 +978,13 @@ func (m *Model) key(k tea.KeyPressMsg) tea.Cmd {
 // screenKey hands s to the screen on show, and records in the history the place it moved to.
 func (m *Model) screenKey(s string) tea.Cmd {
 	before, had := m.here()
+	jump := jumpKeys[s] && onTop[*diffView](m)
 	cmd := m.top().key(m, s)
-	m.noteNav(before, had)
+	if jump {
+		m.noteJump(before, had)
+	} else {
+		m.noteNav(before, had)
+	}
 	return cmd
 }
 
