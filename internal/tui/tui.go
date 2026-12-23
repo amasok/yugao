@@ -143,9 +143,10 @@ type Model struct {
 	versions map[string][]readmodel.ProposalVersion
 	verOpen  map[string]bool
 	// afterOv is run once when change afterOvID's overview is read (the dashboard's enter
-	// on a request's result, S: dash_results.go).
+	// on a request's result, S: dash_results.go), afterAt where it was asked for.
 	afterOv   func(*Model) tea.Cmd
 	afterOvID string
+	afterAt   *asked
 	// cband is the agent's group the confirmation screen on show waits in (group_band.go).
 	cband confirmBand
 
@@ -240,22 +241,28 @@ type Model struct {
 	late     *lateAsk // a question waiting till the typing ends (late_ask.go)
 	lateNow  bool     // what is asked now came late (askLate, lateDue)
 	stay     int      // how many times the screen was left behind the view (leaveHere)
-	wk       *webKeys // the key screen of the browser's approvals (W)
-	help     bool
-	status   string
-	isErr    bool
-	banner   string
+	// The confirmation screens that open once their read ended (late_screen.go): the keys
+	// pressed so far, the screen waiting till the typing ends, where what is being asked for
+	// was (nil: here), and till when each screen takes no y (zero: not on show yet).
+	pressed int
+	lateScr *lateScreen
+	askFrom *asked
+	waits   map[view]time.Time
+	wk      *webKeys // the key screen of the browser's approvals (W)
+	help    bool
+	status  string
+	isErr   bool
+	banner  string
 
 	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
 	// mark and the y/N the view puts on the line below; what is said before a y/N's text
 	// (confirmNote); the band of the confirmation screen to open next from outside
-	// (remoteConfirm), the screen so opened, its band, and till when its keys wait.
+	// (remoteConfirm), the screen so opened, and its band.
 	remote        remoteLine
 	confirmNote   string
 	remoteConfirm string
 	remoteView    view
 	remoteBand    string
-	confirmAfter  time.Time
 
 	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
 
@@ -538,6 +545,10 @@ func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	if lc := m.lateDue(); lc != nil {
 		cmd = tea.Batch(cmd, lc)
 	}
+	if lc := m.lateScreenDue(); lc != nil {
+		cmd = tea.Batch(cmd, lc)
+	}
+	m.holdDue()
 	if rc := m.rereadCmd(); rc != nil {
 		cmd = tea.Batch(cmd, rc)
 	}
@@ -614,7 +625,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			// What was to be done once it is read is dropped: a later reading of it is no
 			// longer what the dashboard asked for.
-			m.afterOv, m.afterOvID = nil, ""
+			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
 			m.setErr(msg.err)
 			return m, nil
 		}
@@ -632,8 +643,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		var then tea.Cmd
 		if f := m.afterOv; f != nil && m.afterOvID == msg.id {
-			m.afterOv, m.afterOvID = nil, ""
-			then = f(m)
+			at := m.afterAt
+			m.afterOv, m.afterOvID, m.afterAt = nil, "", nil
+			then = m.openLate(at, func(at *asked) tea.Cmd { return m.askedFrom(at, f) })
 		}
 		if m.statOnly {
 			return m, tea.Batch(m.loadGit(false), then)
@@ -861,6 +873,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		}
 		return m, nil
 	case tea.KeyPressMsg:
+		m.pressed++
 		return m, m.key(msg)
 	}
 	if m.input != nil {

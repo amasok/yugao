@@ -124,7 +124,7 @@ func TestSendRepliesEditThenApprove(t *testing.T) {
 	r.waitUntil("the screen read again", screenWait, func(s string) bool {
 		return strings.Contains(s, "NAOSHITA") && strings.Contains(s, "@me として送る") && !strings.Contains(s, "取り込んでいます")
 	})
-	r.key("y")
+	r.yAgain()
 	r.waitFor("返信を送りました")
 	ws := f.pulls.Writes()
 	if len(ws) == 0 || ws[0].Op != "AddThreadReply" || !strings.Contains(ws[0].Body, "NAOSHITA") {

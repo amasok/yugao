@@ -228,10 +228,12 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 }
 
 // confirmHeld reports whether key s, one of keys (those that approve or change what is
-// approved), is pressed on the confirmation screen opened from outside before its second
-// passed (design-tui.md 5 章の 6): it is not taken, and why is said.
+// approved), is pressed on the confirmation screen on show before its second passed: one
+// opened from outside (design-tui.md 5 章の 6), or not at the key just pressed or read again
+// (late_screen.go's holdY). It is not taken, and why is said.
 func (m *Model) confirmHeld(s string, keys ...string) bool {
-	if m.remoteView == nil || m.top() != m.remoteView || !slices.Contains(keys, s) || !m.opt.Now().Before(m.confirmAfter) {
+	till, held := m.waits[m.top()]
+	if !held || !slices.Contains(keys, s) || !till.IsZero() && !m.opt.Now().Before(till) {
 		return false
 	}
 	m.setStatus(tConfirmWait.In(m.lang))
@@ -242,6 +244,10 @@ func (m *Model) confirmHeld(s string, keys ...string) bool {
 // none): when it was asked for from outside, its keys wait remoteWaitY and its band says
 // so; a screen read again in place of one so opened keeps both.
 func (m *Model) openedFromOutside(old, v view) {
+	if till, held := m.waits[old]; held && old != nil {
+		delete(m.waits, old)
+		m.waits[v] = till
+	}
 	if old != nil && m.remoteView != nil && old == m.remoteView {
 		m.remoteView = v
 	}
@@ -249,7 +255,7 @@ func (m *Model) openedFromOutside(old, v view) {
 		return
 	}
 	m.remoteView, m.remoteBand = v, m.remoteConfirm
-	m.confirmAfter = m.opt.Now().Add(remoteWaitY)
+	m.holdY(v)
 	m.remoteConfirm = ""
 }
 

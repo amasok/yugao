@@ -204,6 +204,10 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 	pressing(m, "c")
 	rec.pub.BodyThreads = 0
 	hand(m, pressing(m, "esc"))
+	if pressing(m, "y"); len(rec.sent) != 0 {
+		t.Fatalf("y as the screen changed was taken: %+v", rec.sent)
+	}
+	yWaited(m)
 	pressing(m, "y")
 	if len(rec.sent) != 1 || m.confirm != nil || rec.sent[0].Body != bodyShorter || !rec.sent[0].Draft {
 		t.Fatalf("approved %+v (asked %v)", rec.sent, m.confirm != nil)
@@ -235,6 +239,7 @@ func TestBodyConfirmWaitsForTheWrite(t *testing.T) {
 			if !m.isErr || !strings.Contains(m.status, "書けませんでした") {
 				t.Errorf("why the write failed was lost: %q", m.status)
 			}
+			yWaited(m)
 			if pressing(m, "y"); m.confirm == nil {
 				t.Errorf("y after the reading did not ask: %q", m.status)
 			}
@@ -314,6 +319,7 @@ func TestBodyConfirmEdit(t *testing.T) {
 				}
 			}
 			hand(m, got)
+			yWaited(m)
 			pressing(m, "y")
 			if len(rec.wrote) != 1 || m.confirm != nil || rec.wrote[0].AfterBody.String() != bodyShorter {
 				t.Fatalf("approved %+v", rec.wrote)

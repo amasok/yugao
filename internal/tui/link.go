@@ -30,6 +30,7 @@ type (
 		id  string
 		pv  readmodel.LinkPreview
 		err error
+		at  *asked // where it was asked for (late_screen.go)
 	}
 	linkApprovedMsg struct {
 		id  string
@@ -61,40 +62,40 @@ func (m *Model) prepareLink() tea.Cmd {
 	}
 	id, sy := m.ov.ID, m.opt.Sync
 	m.setStatus(tLinkReading.In(m.lang))
+	at := askedFor[*linkView](m)
 	return func() tea.Msg {
 		pv, err := sy.PrepareLink(m.ctx, me, id)
-		return linkPrepMsg{id: id, pv: pv, err: err}
+		return linkPrepMsg{id: id, pv: pv, err: err, at: at}
 	}
 }
 
 func (m *Model) gotLinkPrep(msg linkPrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
+		m.notOpened(msg.at)
 		return nil
 	}
-	old := viewOf[*linkView](m)
+	lv := &linkView{pv: msg.pv}
 	var lb *app.LinkBlockedError
 	switch {
 	case errors.As(msg.err, &lb):
-		reopen(m, old, &linkView{reasons: lb.Reasons})
-		m.status = ""
+		lv = &linkView{reasons: lb.Reasons}
 	case errors.Is(msg.err, app.ErrLinkUnregistered):
 		// Not to be fixed by waiting: the screen says why, and d discards.
-		reopen(m, old, &linkView{reasons: []string{termsafe.ErrorText(msg.err).String()}})
-		m.status = ""
+		lv = &linkView{reasons: []string{termsafe.ErrorText(msg.err).String()}}
 	case errors.Is(msg.err, context.Canceled):
 		m.status = ""
+		return nil
 	case msg.err != nil:
 		// Offline, GitHub's limit, a proposal gone: said only, not a reason to discard.
-		if old != nil {
-			m.drop(old)
-		}
 		m.setErr(msg.err)
 		return m.reload()
-	default:
-		reopen(m, old, &linkView{pv: msg.pv})
-		m.status = ""
 	}
-	return nil
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		reopen(m, confirmOn[*linkView](m, msg.id), lv)
+		m.opened(at, lv)
+		m.status = ""
+		return nil
+	})
 }
 
 func (lv *linkView) title(m *Model) string {
@@ -167,8 +168,8 @@ func (lv *linkView) blockedLines(m *Model, w int) []string {
 }
 
 func (lv *linkView) key(m *Model, s string) tea.Cmd {
-	if lv.busy {
-		return nil
+	if lv.busy || m.confirmHeld(s, "y", "d") {
+		return nil // (held: late_screen.go)
 	}
 	switch s {
 	case "esc", "q":

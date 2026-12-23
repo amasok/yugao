@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"reflect"
 	"slices"
 	"strings"
 
@@ -52,7 +53,9 @@ type (
 		err   error
 		note  string // what to say once it opened ("画面を開いたあとに内容が変わりました")
 		// reread: asked for by a screen open then. Closed meanwhile, it does not open again.
+		// Else at is where it was asked for (late_screen.go).
 		reread bool
+		at     *asked
 	}
 	approvedMsg struct {
 		id  string
@@ -162,53 +165,49 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	ps := viewOf[*pubView](m)
-	if ps != nil {
+	// Not on show and with no choices to keep, it is under the group's screen: the item's is
+	// opened anew.
+	reread := ps != nil && (m.top() == view(ps) || keep != nil)
+	if reread {
 		ps.reads++
 	}
 	m.setStatus(tPubAsking.In(m.lang))
+	at := askedFor[*pubView](m)
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
-		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note, reread: ps != nil}
+		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note, reread: reread, at: at}
 	}
 }
 
 func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
-	if msg.id != m.changeID {
-		m.remoteConfirm = "" // (not opened: the screen asked from outside is not this)
+	old := confirmOn[*pubView](m, msg.id)
+	reread := msg.reread || msg.at == nil && old != nil
+	switch {
+	case !reread && msg.id != m.changeID:
+		m.notOpened(msg.at)
 		return nil
-	}
-	// The screen read again: under another screen opened meanwhile, it closes there and the
-	// new one opens on top (it does not stay behind, waiting for a read already in).
-	old := viewOf[*pubView](m)
-	if msg.reread && old == nil || old != nil && old.stale {
-		// Closed meanwhile, or under the title and body's screen (c) and read again once
-		// back from it: it would come up over what is open now.
-		m.remoteConfirm = "" // (not opened)
-		if msg.reread && old != nil {
-			old.reads--
+	case reread && old == nil:
+		return nil // closed meanwhile
+	case reread && (old.stale || msg.reread && old.reads == 0):
+		// Under the title and body's screen (c), and read again once back from it.
+		if msg.reread {
+			old.reads = max(old.reads-1, 0)
 		}
 		return nil
-	}
-	if msg.err != nil {
-		m.remoteConfirm = "" // (not opened)
-		if old != nil {
+	case msg.err != nil:
+		if reread {
 			m.drop(old)
 		}
 		m.setErr(msg.err)
 		return nil
 	}
 	ps := &pubView{pv: msg.pv, draft: msg.pv.Draft, taskOff: msg.pv.TaskOff}
-	if old != nil {
-		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
-	}
 	if msg.keep != nil {
 		if msg.reread {
 			msg.keep = old.choices() // (with what was chosen while it was read)
 		}
 		msg.keep.put(ps)
 	}
-	reopen(m, old, ps)
-	m.openedFromOutside(viewOrNil(old), ps)
 	note := msg.note
 	if msg.keep != nil && ps.lostTyped(msg.keep.typed) {
 		lost := tPubLostTyped.In(m.lang)
@@ -218,8 +217,18 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 			note = tPubNoteJoin.F(m.lang, note, lost)
 		}
 	}
-	m.noteStatus(note)
-	return nil
+	if reread {
+		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
+		m.swap(old, ps, note == "" && ps.draft == old.draft && ps.taskOff == old.taskOff && reflect.DeepEqual(ps.pv, old.pv))
+		m.noteStatus(note)
+		return nil
+	}
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		reopen(m, confirmOn[*pubView](m, msg.id), ps)
+		m.opened(at, ps)
+		m.noteStatus(note)
+		return nil
+	})
 }
 
 // put puts the choices k on ps, a screen just read.
@@ -842,9 +851,8 @@ func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
 	if ps != nil {
 		ps.busy = false
 	}
-	if shownAgain(msg.err) {
-		again := ps != nil && ps.pv.Reapprove
-		return m.prepare(again, m.keepPub(), againNote(m.lang, msg.err))
+	if ps != nil && shownAgain(msg.err) {
+		return m.prepare(ps.pv.Reapprove, m.keepPub(), againNote(m.lang, msg.err))
 	}
 	if ps != nil {
 		m.drop(ps)
@@ -901,12 +909,14 @@ func (m *Model) saveDescription(text string) tea.Cmd {
 	keep := m.keepPub()
 	ps := viewOf[*pubView](m)
 	again := ps != nil && ps.pv.Reapprove
-	done := tPubEdited.In(m.lang)
+	done, at := tPubEdited.In(m.lang), m.askedHere()
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, lane, id, &title, &body)
 		return doneMsg{status: done, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
-			then:  func(m *Model) tea.Cmd { return m.prepare(again, keep, "") }}
+			then: func(m *Model) tea.Cmd {
+				return m.askedFrom(at, func(m *Model) tea.Cmd { return m.prepare(again, keep, "") })
+			}}
 	}
 }
 

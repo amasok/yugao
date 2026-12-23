@@ -1,0 +1,188 @@
+package tui
+
+import (
+	"reflect"
+	"slices"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/i18n"
+)
+
+// A confirmation screen opens once its read ended, not by the key just pressed (#299), so
+// a key typed meanwhile must not reach it as its y. Where it was asked for goes with the
+// read (asked): left since, it does not open; while the user types or answers something, it
+// waits till that is done; a key pressed since, it takes no y for remoteWaitY. The questions
+// (y/N) are late_ask.go's.
+
+var tLateNotOpened = i18n.New("ほかの画面に移ったので、開くのをやめました", "not opened: you went to another screen")
+
+// asked is where the user was when a screen was asked for, and what goes with it.
+type asked struct {
+	change  string
+	stay    int // Model.stay
+	top     view
+	tab     tabKind      // the tab of top when it is the review screen
+	pressed int          // Model.pressed then
+	typed   bool         // a key was pressed since, before there was a screen to count it
+	status  string       // what was said while it is read
+	band    string       // asked for from outside (Model.remoteConfirm, taken)
+	kind    reflect.Type // the screen asked for (askedFor)
+}
+
+// askedFor is askedHere for a confirmation screen T.
+func askedFor[T view](m *Model) *asked {
+	at := m.askedHere()
+	at.kind = reflect.TypeFor[T]()
+	return at
+}
+
+// lateScreen is what opens the screen asked for at at, waiting.
+type lateScreen struct {
+	at   *asked
+	open func(*asked) tea.Cmd
+}
+
+// askedHere is the place on show, for a read that opens a screen: that of askFrom while what
+// was asked for there goes on (askedFrom).
+func (m *Model) askedHere() *asked {
+	at := asked{change: m.changeID, stay: m.stay, top: m.top(), pressed: m.pressed}
+	if t, ok := at.top.(*tabsView); ok {
+		at.tab = t.cur
+	}
+	if m.askFrom != nil {
+		at = *m.askFrom
+	}
+	at.status, at.band = m.status, m.remoteConfirm
+	m.remoteConfirm = ""
+	return &at
+}
+
+// askedFrom runs f, which may ask for a screen, as asked for at at: the key was pressed
+// before what f needed was read.
+func (m *Model) askedFrom(at *asked, f func(*Model) tea.Cmd) tea.Cmd {
+	m.askFrom = at
+	defer func() { m.askFrom = nil }()
+	return f(m)
+}
+
+// isHere reports whether the place at is on show.
+func (m *Model) isHere(at *asked) bool {
+	if m.changeID != at.change || m.stay != at.stay || m.top() != at.top {
+		return false
+	}
+	t, ok := at.top.(*tabsView)
+	return !ok || t.cur == at.tab
+}
+
+// covered reports whether the keys go to something over the screen on show, or to
+// something typed in it.
+func (m *Model) covered() bool {
+	return m.lettersTaken() || m.confirm != nil || m.gh.pick != nil || m.others != nil
+}
+
+// openLate opens a screen asked for at at (nil: here, now) with open: at once, or once
+// nothing covers the place any more (the last one come wins). The place left, it does not.
+func (m *Model) openLate(at *asked, open func(*asked) tea.Cmd) tea.Cmd {
+	if at == nil {
+		at = m.askedHere()
+	}
+	if m.covered() {
+		m.lateScr = &lateScreen{at: at, open: open}
+		return nil
+	}
+	if !m.isHere(at) {
+		m.notOpened(at)
+		return nil
+	}
+	return open(at)
+}
+
+// lateScreenDue opens the screen waiting once nothing covers the place.
+func (m *Model) lateScreenDue() tea.Cmd {
+	l := m.lateScr
+	if l == nil || m.covered() {
+		return nil
+	}
+	m.lateScr = nil
+	return m.openLate(l.at, l.open)
+}
+
+// notOpened says that the screen asked for at at did not open, when nothing else is said:
+// not on the same screen, open already (its key pressed twice).
+func (m *Model) notOpened(at *asked) {
+	m.remoteConfirm = "" // (the screen asked for from outside is not the next one opened)
+	if at != nil && at.kind == reflect.TypeOf(m.top()) {
+		return
+	}
+	if m.status == "" || at != nil && m.status == at.status {
+		m.setStatus(tLateNotOpened.In(m.lang))
+	}
+}
+
+// opened follows the confirmation screen v, asked for at at, coming on top.
+func (m *Model) opened(at *asked, v view) {
+	if at.band != "" {
+		m.remoteConfirm = at.band
+	}
+	m.openedFromOutside(nil, v)
+	if at.typed || at.pressed != m.pressed {
+		m.holdY(v)
+	}
+}
+
+// swap puts v, the confirmation screen old read again, in its place on the stack: under
+// what was opened over it meanwhile, it stays there. same: it shows what old did; else a y
+// meant for old must not approve it.
+func (m *Model) swap(old, v view, same bool) {
+	if i := slices.Index(m.stack, old); i >= 0 {
+		m.stack[i] = v
+	}
+	m.openedFromOutside(old, v)
+	if !same {
+		m.holdY(v)
+	}
+}
+
+// holdY makes the confirmation screen v take no y (confirmHeld) for remoteWaitY, from when
+// it is on show with nothing over it.
+func (m *Model) holdY(v view) {
+	for old := range m.waits {
+		if !slices.Contains(m.stack, old) && old != viewOrNil(m.sendKept) {
+			delete(m.waits, old)
+		}
+	}
+	if m.waits == nil {
+		m.waits = map[view]time.Time{}
+	}
+	m.waits[v] = time.Time{}
+	m.holdDue()
+}
+
+// holdDue starts the wait of the screen on show when it has one not started.
+func (m *Model) holdDue() {
+	if len(m.waits) == 0 || m.covered() {
+		return
+	}
+	if t, ok := m.waits[m.top()]; ok && t.IsZero() {
+		m.waits[m.top()] = m.opt.Now().Add(remoteWaitY)
+	}
+}
+
+// confirmOn is the topmost confirmation screen T of change id on the stack (the zero T:
+// none).
+func confirmOn[T interface {
+	confirmScreen
+	comparable
+}](m *Model, id string) T {
+	for _, v := range slices.Backward(m.stack) {
+		if t, ok := v.(T); ok {
+			if change, _ := t.screenOf(); change == id || change == "" && id == m.changeID {
+				return t
+			}
+		}
+	}
+	var none T
+	return none
+}

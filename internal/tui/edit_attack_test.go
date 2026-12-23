@@ -418,7 +418,8 @@ func TestAttackEditEndToEnd(t *testing.T) {
 	r.key("ctrl+s")
 	r.waitFor("+ User line.")
 	r.waitFor("あなたの案です (エージェントは直せません)")
-	r.key("y", "y")
+	r.yAgain()
+	r.key("y")
 	r.waitFor("承認しました")
 	deadline := time.Now().Add(screenWait)
 	for len(f.pulls.Updates()) == 0 && time.Now().Before(deadline) {

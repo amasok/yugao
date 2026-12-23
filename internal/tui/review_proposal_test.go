@@ -35,6 +35,7 @@ func TestReviewProposalDoesNotUnpickTheUsersPicks(t *testing.T) {
 	}
 
 	// The user's own pending keeps them out after the screen is made again.
+	yWaited(m)
 	reviewSendOf(m).key(m, "p")
 	fresh2 := fresh
 	fresh2.Lines = []readmodel.ReviewItem{{ThreadID: "t1", Label: "b.go:1 (RIGHT)", Body: "x", CanSend: true, Selected: true}}

@@ -70,8 +70,13 @@ func approveGroup(t *testing.T, m *Model, pub *groupSend, clk *groupClock) any {
 	if !onTop[*groupView](m) {
 		t.Fatalf("on %T, not the group's screen", m.top())
 	}
+	g := m.top().(*groupView)
+	hand(m, msgsOf(g.load(m))) // (pressing does not hand the group's reading, nor hand what follows)
 	_, cmd := m.Update(keyMsg("y"))
 	hand(m, msgsOf(cmd))
+	if g.loading {
+		hand(m, msgsOf(g.load(m)))
+	}
 	clk.add(2 * time.Second)
 	_, cmd = m.Update(keyMsg("y"))
 	hand(m, msgsOf(cmd))
@@ -130,6 +135,7 @@ func TestGroupKeepsTheLinkLeftOut(t *testing.T) {
 		m, pub, clk := groupConfirm(t, readmodel.ScreenPublish)
 		pub.pub.TaskLink = "https://app.asana.com/0/0/1"
 		hand(m, msgsOf(m.prepare(false, m.keepPub(), "")))
+		clk.add(remoteWaitY) // (it reads another thing now)
 		pressing(m, "t")
 		if again { // closed while it is read again
 			pressing(m, "c", "esc")
