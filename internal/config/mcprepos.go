@@ -37,22 +37,53 @@ func checkMCPRepos(cfg *settings.Config, path string, fi fs.FileInfo) {
 		return
 	}
 	if writableByOthers(fi) {
-		refuse(tMCPReposWritable)
+		refuse(tConfigWritable)
 		return
 	}
-	chain, err := ReadChain(path)
-	if err != nil || len(chain) == 0 {
-		refuse(tMCPReposChain)
-		return
-	}
-	// The file read must be the one the way ends at: a link changed between the read and
-	// the walk is refused.
-	end, err := os.Lstat(chain[len(chain)-1])
-	if err != nil || !end.Mode().IsRegular() || !os.SameFile(end, fi) {
-		refuse(tMCPReposChain)
+	chain, ok := checkedChain(path, fi)
+	if !ok {
+		refuse(tConfigChain)
 		return
 	}
 	cfg.ReadChain = chain
+}
+
+// checkApproveProposal keeps [review] approve_proposal of cfg, read from path (the open
+// file fi), only from a file no one else can write whose way (ReadChain) is known;
+// otherwise it is off and ApproveProposalRefused says why. The way is kept whatever became
+// of [mcp] repos, whose refusal empties it: internal/wire refuses the setting without it.
+// Called after checkMCPRepos.
+func checkApproveProposal(cfg *settings.Config, path string, fi fs.FileInfo) {
+	if !cfg.Review.ApproveProposal {
+		return
+	}
+	refuse := func(t i18n.Text) {
+		cfg.Review.ApproveProposal, cfg.ApproveProposalRefused = false, t.In(i18n.Default())
+	}
+	if writableByOthers(fi) {
+		refuse(tConfigWritable)
+		return
+	}
+	chain, ok := checkedChain(path, fi)
+	if !ok {
+		refuse(tConfigChain)
+		return
+	}
+	cfg.ReadChain = chain
+}
+
+// checkedChain is the way to path (ReadChain), and whether it is known and ends at the
+// file that was read (fi): a link changed between the read and the walk is refused.
+func checkedChain(path string, fi fs.FileInfo) ([]string, bool) {
+	chain, err := ReadChain(path)
+	if err != nil || len(chain) == 0 {
+		return nil, false
+	}
+	end, err := os.Lstat(chain[len(chain)-1])
+	if err != nil || !end.Mode().IsRegular() || !os.SameFile(end, fi) {
+		return nil, false
+	}
+	return chain, true
 }
 
 // ReadChain is the way to path (design.md 6 章 の 1): its elements resolved one at a time

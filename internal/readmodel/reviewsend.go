@@ -6,7 +6,8 @@ import "time"
 // request shows (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章): GitHub's values as
 // the sync made when it opened read them (kept in memory), the body and the line comments
 // drafted here. The screen changes only SendMode, Event and the Selected marks; the rest is
-// what the approval is checked against. Only the user picks Event (the kind of review).
+// what the approval is checked against. Event (the kind of review) is the user's to pick; an
+// agent's proposal only makes the first choice.
 type ReviewPreview struct {
 	ChangeID string `json:"change_id"`
 	Repo     string `json:"repo"` // owner/name
@@ -43,6 +44,27 @@ type ReviewPreview struct {
 	// OldBody is set when the conversation's draft was written at an earlier head
 	// (openspec/changes/archive/2026-12-23-review-parity design.md 3.5); Warnings says it in words.
 	OldBody OldBody `json:"-"`
+	// FromProposal is set while Event is ReviewApprove because an agent proposed it and the
+	// user's setting [review] approve_proposal takes it (openspec/changes/approve-proposal
+	// design.md 2 章): the user has not picked the kind. Whatever lets the user pick Event
+	// clears it, also when the pick is ReviewApprove. While it is set, the approval goes
+	// through only if Proposal is still what the store has (3 章).
+	FromProposal bool `json:"-"`
+	// ApproveProposalRefused says why approve_proposal is not used though an agent's
+	// ReviewApprove is there to use ("" when it is used, or just not set). Only for the
+	// user's screens (the TUI and the browser): never in what an agent reads.
+	ApproveProposalRefused string `json:"-"`
+}
+
+// Same reports whether v and o are the same proposal, all its fields, as the screen shows
+// it (false when either is nil).
+func (v *ReviewProposalView) Same(o *ReviewProposalView) bool {
+	if v == nil || o == nil || !v.At.Equal(o.At) {
+		return false
+	}
+	a, b := *v, *o
+	a.At, b.At = time.Time{}, time.Time{}
+	return a == b
 }
 
 // OldBody is what the screen did with a body draft of an earlier head ("": there is none).

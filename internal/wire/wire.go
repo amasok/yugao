@@ -453,7 +453,8 @@ func Open(ctx context.Context, dir string, opts ...Option) (*Services, error) {
 		WithAutoRequest(autoRequests{o: o, in: []approvalkey.Inside{{Top: top, Common: repo.CommonDir().String()}}})
 	rv.WithPRRefs(repo, sa)
 	s.Publish = app.NewPublish(sa, repo, app.SystemClock{}, sender, sa, key).WithHome(home).WithLinkSigner(key).WithResponding(s.Sync).
-		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo)
+		WithReviewers(o.reviewers).WithSendMode(o.sendMode).WithFixTrees(repo).
+		WithApproveProposal(approveProposal(registeredRepo{common: repo.CommonDir(), top: wt, reg: registry, env: o.env}, home))
 	// The fast-forward reads the link only when its signature checks out (design.md 2.5).
 	var links app.PRLinks = s.Sync
 	if o.links != nil {

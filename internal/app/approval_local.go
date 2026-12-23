@@ -28,6 +28,8 @@ type approvalLocal struct {
 	settings []string
 	// sendMode is how the screens to respond and to review send at first ([review] send).
 	sendMode string
+	// approveProposal is the user's setting [review] approve_proposal (Publish's field).
+	approveProposal func() (on bool, refused string)
 	// plan is the head read again and not written (approval show, design.md 3.1): the
 	// screen reads the change and its fix links as the plan would leave them. nil when
 	// the plan was written first (the TUI).
@@ -38,7 +40,8 @@ type approvalLocal struct {
 
 // local is p's local stage.
 func (p *Publish) local() approvalLocal {
-	return approvalLocal{store: p.store, git: p.git, home: p.home, settings: p.settings, sendMode: p.sendMode, fix: p.fix}
+	return approvalLocal{store: p.store, git: p.git, home: p.home, settings: p.settings, sendMode: p.sendMode,
+		approveProposal: p.approveProposal, fix: p.fix}
 }
 
 // publishLocal is the local stage of the confirmation screen to publish: the screen but

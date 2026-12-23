@@ -42,8 +42,11 @@ var agentFace = map[string][]string{
 		"WaitThreadMessages"},
 	"AgentSync": {"StartTheirs", "SyncPR"},
 	// The readers of get_status / `yugao status` and get_approval / `yugao approval show`.
-	"Status":       {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithAutoRequest", "WithPlanned", "WithReviews", "WithWatchers"},
-	"ApprovalShow": {"Show", "ShowAt", "WithRegisteredRepo"},
+	"Status": {"Read", "ReadReviews", "ReadWith", "ReadWithReviews", "WithAutoRequest", "WithPlanned", "WithReviews", "WithWatchers"},
+	// WithApproveProposal gives the reader the user's setting [review] approve_proposal to
+	// read (#303): it changes what is shown, never the setting
+	// (TestAgentEntryPointsNeverNameApproveProposal).
+	"ApprovalShow": {"Show", "ShowAt", "WithApproveProposal", "WithRegisteredRepo"},
 	// The reader of `yugao approval list` (and list_approvals): it only reads.
 	"ApprovalList": {"List", "ListAt"},
 	// The reader of `yugao events` (and list_events, #197): it only reads the stores.

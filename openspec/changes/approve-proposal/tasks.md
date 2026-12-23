@@ -4,11 +4,11 @@
 
 ## 1. 設定と組み立て (design.md 1・2・3・5 章)
 
-- [ ] 1.1 `internal/settings/settings.go`: `ReviewConfig.ApproveProposal`・`Config.ApproveProposalRefused`。`internal/config/config.go`・`mcprepos.go`: 書ける権限・`ReadChain`。`internal/wire/places.go` の `placeChecker.check` は `MCP.Repos` を見る
-- [ ] 1.2 `internal/wire`: `MCPRepos.allowed` の道筋の判定を関数に取り出し、設定を読む関数を作って `Publish` と `RepoApproval` に渡す
-- [ ] 1.3 `internal/app/review_send.go`: `applyProposal`・`FromProposal`・`planReview` と `build` の比べ直し。`webpicks.go` の `applyReview`。`approval_show.go`
-- [ ] 1.4 `internal/mcpserver` (`text_tools.go` の `dProposeReview`・`text_schema.go` の `sEvent`)・`internal/cli/text_help_review.go`: 説明の文
-- [ ] 1.5 テスト: design.md 6 章の設定・初めの値・比べ直し
+- [x] 1.1 `internal/settings/settings.go`: `ReviewConfig.ApproveProposal`・`Config.ApproveProposalRefused`。`internal/config/config.go`・`mcprepos.go`: 書ける権限・`ReadChain`。`internal/wire/places.go` の `placeChecker.check` は `MCP.Repos` を見る
+- [x] 1.2 `internal/wire`: `MCPRepos.allowed` の道筋の判定を関数に取り出し、設定を読む関数を作って `Publish` と `RepoApproval` に渡す
+- [x] 1.3 `internal/app/review_send.go`: `applyProposal`・`FromProposal`・`planReview` と `build` の比べ直し。`webpicks.go` の `applyReview`。`approval_show.go`
+- [x] 1.4 `internal/mcpserver` (`text_tools.go` の `dProposeReview`・`text_schema.go` の `sEvent`)・`internal/cli/text_help_review.go`: 説明の文
+- [x] 1.5 テスト: design.md 6 章の設定・初めの値・比べ直し
 
 ## 2. TUI と Web (4 章)
 
