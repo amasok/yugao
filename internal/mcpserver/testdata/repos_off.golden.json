@@ -529,7 +529,7 @@
             "type": "boolean"
           },
           "event": {
-            "description": "レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)",
+            "description": "レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は、ユーザーが自分の設定で許したときだけ初めの値になる)",
             "type": "string"
           },
           "lane": {

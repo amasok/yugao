@@ -81,9 +81,10 @@ refs_by: the same as the MCP tool set_change_refs.`)
 提案として書く。このときは --event と --send-mode を省いてよい) の案を、理由 (--reason、
 1,024 バイトまで) とともに置きます。--event と --send-mode のどちらかは要ります。
 何も送らず、GitHub に何も頼みません: 案はレビューの確認の画面 (TUI の S、yugao web) の
-初めの値になるだけで、ユーザーが選んで承認します。APPROVE の案は初めの値になりません
-(ユーザーが自分で選ぶ)。案は head に結び付きます: 作者が push したあと・ユーザーが
-レビューを承認したあとは使われません (使うなら置き直す)。
+初めの値になるだけで、ユーザーが選んで承認します。APPROVE の案は、ユーザーが自分の設定で
+許したときだけ初めの値になります。どちらでも承認するのはユーザーです。案は head に
+結び付きます: 作者が push したあと・ユーザーがレビューを承認したあとは使われません
+(使うなら置き直す)。
 
 案は渡したものだけで、今の案を置き換えます。--discard で案を消します (ほかと一緒には
 使えない)。自分の PR と閉じた変更には使えません。
@@ -99,9 +100,10 @@ then --event and --send-mode may be left out),
 with why (--reason, up to 1,024 bytes). Give at least one of --event and --send-mode.
 Nothing is sent and nothing is asked of GitHub: the proposal is only the first choice of
 the review's confirmation screen (S in the TUI, yugao web), where the user picks and
-approves. An APPROVE proposal is never the first choice; the user picks it alone. The
-proposal is bound to the head: after the author pushes, or after the user approves a
-review, it is not used (put it again to use it).
+approves. An APPROVE proposal is the first choice only when the user allows it in their
+own settings; either way it is the user who approves. The proposal is bound to the head:
+after the author pushes, or after the user approves a review, it is not used (put it
+again to use it).
 
 Only what is given is in the proposal: it replaces the one there was. --discard takes
 it away (not with the others). Not for one's own pull request nor a closed change.

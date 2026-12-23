@@ -4,15 +4,16 @@
 
 ## 1. 設定と組み立て (design.md 1・2・3・5 章)
 
-- [ ] 1.1 `internal/settings/settings.go`: `ReviewConfig.ApproveProposal`・`Config.ApproveProposalRefused`。`internal/config/config.go`・`mcprepos.go`: 書ける権限・`ReadChain`。`internal/wire/places.go` の `placeChecker.check` は `MCP.Repos` を見る
-- [ ] 1.2 `internal/wire`: `MCPRepos.allowed` の道筋の判定を関数に取り出し、設定を読む関数を作って `Publish` と `RepoApproval` に渡す
-- [ ] 1.3 `internal/app/review_send.go`: `applyProposal`・`FromProposal`・`planReview` と `build` の比べ直し。`webpicks.go` の `applyReview`。`approval_show.go`
-- [ ] 1.4 `internal/mcpserver` (`text_tools.go` の `dProposeReview`・`text_schema.go` の `sEvent`)・`internal/cli/text_help_review.go`: 説明の文
-- [ ] 1.5 テスト: design.md 6 章の設定・初めの値・比べ直し
+- [x] 1.1 `internal/settings/settings.go`: `ReviewConfig.ApproveProposal`・`Config.ApproveProposalRefused`。`internal/config/config.go`・`mcprepos.go`: 書ける権限・`ReadChain`。`internal/wire/places.go` の `placeChecker.check` は `MCP.Repos` を見る
+- [x] 1.2 `internal/wire`: `MCPRepos.allowed` の道筋の判定を関数に取り出し、設定を読む関数を作って `Publish` と `RepoApproval` に渡す
+- [x] 1.3 `internal/app/review_send.go`: `applyProposal`・`FromProposal`・`planReview` と `build` の比べ直し。`webpicks.go` の `applyReview`。`approval_show.go`
+- [x] 1.4 `internal/mcpserver` (`text_tools.go` の `dProposeReview`・`text_schema.go` の `sEvent`)・`internal/cli/text_help_review.go`: 説明の文
+- [x] 1.5 テスト: design.md 6 章の設定・初めの値・比べ直し
+- [x] 1.6 `internal/tui/review_send.go` の持ち越しの決まり (`carryEvent`) と、`v` で `FromProposal` を偽にすること。設定は段 1 で効き始めるので、断られたあとの 2 回目の `y` で古い案の `APPROVE` が送られないよう先に入れる (戻した知らせは 2.1)
 
 ## 2. TUI と Web (4 章)
 
-- [ ] 2.1 `internal/tui/review_send.go` の `gotReviewPrep`、`sendall.go` の `header`・`key` (`v`、`y` の 1 秒の待ち)・`lines` (低い画面)、`review_proposal_text.go`
+- [ ] 2.1 `internal/tui/review_send.go` の `gotReviewPrep` (種類を戻した知らせ)、`sendall.go` の `header`・`key` (`y` の 1 秒の待ち)・`lines` (低い画面)、`review_proposal_text.go`
 - [ ] 2.2 `internal/tui/group.go` の `groupGist`・`lines`
 - [ ] 2.3 `internal/webui/approve.go` の `beginItem` (理由)、`assets/app.js` の判定の行と `<dialog>`
 - [ ] 2.4 `internal/tui` の `4 承認待ち` の下の文

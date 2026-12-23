@@ -63,7 +63,8 @@ func TestProposeReviewIsTheFirstChoice(t *testing.T) {
 	}
 }
 
-// APPROVE is never the first choice: the kind stays COMMENT, the proposal is shown.
+// Without the setting approve_proposal, APPROVE is not the first choice: the kind stays
+// COMMENT, the proposal is shown.
 func TestProposeReviewApproveIsNotTheFirstChoice(t *testing.T) {
 	t.Parallel()
 	w, id, _ := drafted(t)

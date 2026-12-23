@@ -17,6 +17,12 @@ import (
 type Config struct {
 	UI     UIConfig     `toml:"ui"`
 	Review ReviewConfig `toml:"review"`
+	// ApproveProposalRefused says why [review] approve_proposal is not taken ("" when it
+	// is, or is not set): internal/config sets it, and clears Review.ApproveProposal, when
+	// the settings have a mistake, config.toml can be written by someone else, or the way to
+	// it cannot be checked. Where the file is (not inside a repository) is internal/wire's to
+	// check, with ReadChain.
+	ApproveProposalRefused string `toml:"-"`
 	// Merge is [merge]: what the screen to merge chooses at first (#258).
 	Merge MergeConfig `toml:"merge"`
 	// Agent is [agent]: the agent asked about a change, a diff range or a thread (Issue #35).
@@ -55,7 +61,8 @@ type Config struct {
 	Keys map[string]any `toml:"keys"`
 	// ReadChain is the way config.toml was reached (design.md 6 章): every link passed (the
 	// link's own place, a file's or a folder's) and the real file at the end, in order.
-	// Set only when [mcp] repos is used.
+	// Set only when [mcp] repos or [review] approve_proposal is used: that it is set says
+	// nothing of which.
 	ReadChain []string `toml:"-"`
 }
 
@@ -197,6 +204,10 @@ type ReviewConfig struct {
 	// stacked on the viewer's pending review ("" is "submit"). The screen's p changes it
 	// for that approval only.
 	Send string `toml:"send"`
+	// ApproveProposal is whether an agent's proposal of APPROVE is the first choice of the
+	// screen to send a review, as the other kinds are (#303, openspec/changes/approve-proposal
+	// design.md 1 章). Off by default. The user approves what the screen shows either way.
+	ApproveProposal bool `toml:"approve_proposal"`
 }
 
 // The values ReviewConfig.Send may take ("" is SendSubmit).

@@ -394,7 +394,8 @@ func applyReview(pv readmodel.ReviewPreview, w WebPicks) (any, error) {
 		if !review.ValidReviewEvent(w.Event) {
 			return nil, badPick(w.Event)
 		}
-		pv.Event = w.Event
+		// Picked by the user, also when it is the proposal's kind.
+		pv.Event, pv.FromProposal = w.Event, false
 	}
 	// The lines and the body.
 	for key, on := range w.Items {

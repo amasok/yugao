@@ -68,6 +68,9 @@ func LoadFile(path string) (Config, error) {
 		cfg.Agent.AutoRequest = settings.AutoRequestOff
 		cfg.WebApproval.Enabled = false
 		cfg.MCP.Repos = nil // no other repository from settings that were refused
+		if cfg.Review.ApproveProposal {
+			cfg.Review.ApproveProposal, cfg.ApproveProposalRefused = false, tConfigInvalid.In(i18n.Default())
+		}
 		return cfg, err
 	}
 	// [agent] command is run by yugao: only from a config.toml that no one else can have
@@ -97,6 +100,10 @@ func LoadFile(path string) (Config, error) {
 	// way from its place is known (the MCP server checks it is not inside a registered
 	// repository).
 	checkMCPRepos(&cfg, path, fi)
+	// [review] approve_proposal lets an agent's APPROVE be a screen's first choice
+	// (openspec/changes/approve-proposal design.md 1 章): the same guards, whatever became of
+	// [mcp] repos.
+	checkApproveProposal(&cfg, path, fi)
 	return cfg, nil
 }
 

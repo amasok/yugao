@@ -172,6 +172,9 @@ type Publish struct {
 	settings []string
 	// sendMode is how the screen to respond sends the replies at first ([review] send).
 	sendMode string
+	// approveProposal is the user's setting [review] approve_proposal (WithApproveProposal;
+	// nil: off).
+	approveProposal func() (on bool, refused string)
 }
 
 // keepMine remembers the threads read started by the viewer, for change id: GitHub's first
