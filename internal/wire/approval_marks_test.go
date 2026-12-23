@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"math/rand"
+	"path/filepath"
 	"strings"
 	"testing"
 	"time"
@@ -12,8 +13,10 @@ import (
 	mcpsdk "github.com/modelcontextprotocol/go-sdk/mcp"
 
 	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/mcpserver"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/store"
 )
 
 // The marks of a review_pr item (openspec/changes/approval-marks design.md 2・5・7・8 章),
@@ -226,6 +229,50 @@ func TestApprovalMarksProposal(t *testing.T) {
 			t.Errorf("approved at %s: %+v", tc.at, m)
 		}
 	}
+}
+
+// A draft an agent wrote stays the agent's (AgentDrafts) once the user edits it, which names
+// the user as its writer; one the user wrote is not.
+func TestApprovalMarksAgentDrafts(t *testing.T) {
+	t.Parallel()
+	w := newThreadsFixture(t)
+	mustExec(t, w.rawDB(t), `DELETE FROM gh_replies`)
+	th := w.thread(t, "PRRT_mine")
+	mustExec(t, w.rawDB(t), `UPDATE comments SET agent_visible = 1 WHERE origin = 'github'`)
+	check := func(when string, want bool) {
+		t.Helper()
+		ro, err := store.OpenReadOnly(ctx, foundCommon(filepath.Join(w.repo.Dir, ".git")))
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer ro.Close()
+		got, err := ro.ApprovalCandidates(ctx, review.MaxApprovalCandidates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, c := range got.Changes {
+			if c.ID == w.id {
+				if c.AgentDrafts != want || c.Drafts.Waiting+c.Drafts.Accepted != 1 {
+					t.Errorf("%s: %v %+v, want %v", when, c.AgentDrafts, c.Drafts, want)
+				}
+				return
+			}
+		}
+		t.Fatalf("%s: no candidate", when)
+	}
+	if _, err := w.s.Review.DraftReply(ctx, agent, th.ID, "エージェントの案"); err != nil {
+		t.Fatal(err)
+	}
+	check("proposed", true)
+	if r, err := w.s.Review.DraftReply(ctx, user, th.ID, "直した案"); err != nil || !r.WrittenBy.IsUser() {
+		t.Fatalf("%+v, %v", r, err)
+	}
+	check("edited by the user", true)
+	mustExec(t, w.rawDB(t), `DELETE FROM gh_replies`)
+	if _, err := w.s.Review.DraftReply(ctx, user, th.ID, "自分の返信"); err != nil {
+		t.Fatal(err)
+	}
+	check("the user's own", false)
 }
 
 // An agent asking list_approvals learns of a draft of the user's on a GitHub thread not

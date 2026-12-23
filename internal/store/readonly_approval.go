@@ -39,8 +39,9 @@ var approvalColumns = map[string][]string{
 // waiting first (the open round's hand-off, else when the change was made), at most max
 // of them, and how many more there are; with each, the values its screens are judged on
 // (approval show's store stage) and nothing else. No body is read whole (the first line
-// stands in for an empty title, cut in the SQL), no thread, no comment. A change whose id
-// is not of the form of one is ErrShape.
+// stands in for an empty title, cut in the SQL); threads and comments are read only to
+// count the drafts of a review (reviewDraftsSQL). A change whose id is not of the form of
+// one is ErrShape.
 func (r *ReadOnly) ApprovalCandidates(ctx context.Context, max int) (review.ApprovalCandidates, error) {
 	if max < 1 || max > review.MaxApprovalCandidates {
 		max = review.MaxApprovalCandidates
