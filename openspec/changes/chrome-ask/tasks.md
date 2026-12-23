@@ -8,13 +8,13 @@
 
 ## 1. 質問だけのスレッドと `user:chrome` (design.md 3 章)
 
-- [ ] 1.1 `internal/domain/actor`: `UserChrome`・`chromeOps`・`Can` の表。`internal/archtest`: 使ってよいパッケージ
-- [ ] 1.2 `internal/store`: マイグレーション 33 (`threads.question`)、読み書き
-- [ ] 1.3 `internal/domain/review`・`internal/app`: `question` の印、`IsLineDraftThread`・`IsTalkThread`・`draftReachable`、`StartThread` を `theirs` の行に広げる、`ErrQuestionThread` の断り、送り出しで飛ばす、`Show` の断り、PR の番号から変更を引く (3.3)、送信の印から発言の id を決める (2.5)
-- [ ] 1.4 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `question: true`・`side: "LEFT"` と説明の文、`cmd/yugao` の parity の行
-- [ ] 1.5 `internal/tui`: 見出し「質問だけ (送りません)」・「あなた (Chrome)」、質問だけのスレッドの上の `r`・`i`、4 つの状態
-- [ ] 1.6 文書: `docs/tui.md`・`docs/mcp.md`・`docs/agents.md`
-- [ ] 1.7 テスト: design.md 6 章の domain・app・store
+- [x] 1.1 `internal/domain/actor`: `UserChrome`・`chromeOps`・`Can` の表。`internal/archtest`: 使ってよいパッケージ
+- [x] 1.2 `internal/store`: マイグレーション 33 (`threads.question`)、読み書き
+- [x] 1.3 `internal/domain/review`・`internal/app`: `question` の印、`IsLineDraftThread`・`IsTalkThread`・`draftReachable`、`StartThread` を `theirs` の行に広げる、`ErrQuestionThread` の断り、送り出しで飛ばす、`Show` の断り、PR の番号から変更を引く (3.3)、送信の印から発言の id を決める (2.5)
+- [x] 1.4 `internal/readmodel`・`internal/mcpserver`・`internal/cli`: `question: true`・`side: "LEFT"` と説明の文、`cmd/yugao` の parity の行
+- [x] 1.5 `internal/tui`: 見出し「質問だけ (送りません)」・「あなた (Chrome)」、質問だけのスレッドの上の `r`・`i`、4 つの状態
+- [x] 1.6 文書: `docs/tui.md`・`docs/mcp.md`・`docs/agents.md`
+- [x] 1.7 テスト: design.md 6 章の domain・app・store
 
 ## 2. 受け口と `yugao chrome install` (design-bridge.md 2〜4 章)
 

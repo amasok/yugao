@@ -166,6 +166,9 @@ func firstSay(th readmodel.Thread) *readmodel.Message {
 func sayWriter(l i18n.Lang, m readmodel.Message) string {
 	switch m.AuthorKind {
 	case "user":
+		if m.FromChrome() {
+			return tRoleYouChrome.In(l)
+		}
 		return tRoleYou.In(l)
 	case kindAuto:
 		return tAutoWriter.In(l)

@@ -402,6 +402,9 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 
 func (m *Model) threadHeader(th readmodel.Thread) string {
 	s := short(th.ID) + "  "
+	if th.Question {
+		s += tQuestionOnly.In(m.lang) + "  " // (first: the end is what is cut in little room)
+	}
 	if a := th.Anchor; a != nil {
 		s += oneLine(a.Path) + ":" + itoa(a.StartLine)
 		if a.Line != a.StartLine {
