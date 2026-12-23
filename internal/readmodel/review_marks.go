@@ -3,6 +3,7 @@ package readmodel
 import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/termsafe"
 )
 
 // The words of a review's marks (openspec/changes/approval-marks design.md 4 章), the same on
@@ -30,15 +31,16 @@ type ReviewMark struct {
 	// Waiting and Accepted are the drafts the confirmation screen lists, but the memos: an
 	// agent's to accept, and the others.
 	Waiting, Accepted int
-	Agent             bool   // an agent wrote one of them first
-	Mark              string // the change's (MarkOf)
-	Listed            bool   // approval list has its review_pr item
+	Agent             bool          // an agent wrote one of them first
+	Mark              string        // the change's (MarkOf)
+	Listed            bool          // approval list has its review_pr item
+	Head              termsafe.Text // the pull request's branch
 }
 
 // ReviewMarkOf is in as the dashboard's mark, its values checked as approval list's are.
-func ReviewMarkOf(in ReviewMarksIn, agent bool, mark string, listed bool) ReviewMark {
+func ReviewMarkOf(in ReviewMarksIn, head string, agent bool, mark string, listed bool) ReviewMark {
 	m := reviewMarksOf(in)
-	return ReviewMark{Event: m.ProposedEvent, Old: m.ProposalOld, Waiting: count(in.Drafts.Waiting),
+	return ReviewMark{Head: termsafe.VisibleText(head).Clip(256), Event: m.ProposedEvent, Old: m.ProposalOld, Waiting: count(in.Drafts.Waiting),
 		Accepted: count(in.Drafts.Accepted), Agent: agent, Mark: mark, Listed: listed}
 }
 

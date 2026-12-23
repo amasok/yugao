@@ -266,7 +266,7 @@ func ListedReviews(cands review.ApprovalCandidates) (map[string]readmodel.Review
 			continue
 		}
 		mark := candidateMark(cd)
-		out[cd.ID] = readmodel.ReviewMarkOf(reviewMarks(cv.c, cd), cd.AgentDrafts, mark, readmodel.NeedsYou(mark))
+		out[cd.ID] = readmodel.ReviewMarkOf(reviewMarks(cv.c, cd), cd.HeadBranch, cd.AgentDrafts, mark, readmodel.NeedsYou(mark))
 	}
 	return out, nil
 }

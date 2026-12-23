@@ -326,7 +326,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				continue
 			}
 			r := dashTheirsRow(cr, k, &t)
-			r.Section, r.Lane, r.Author = DashApprovals, review.ItemLane("", false, t.Lane), authorOf(others, k, t.Number)
+			r.Section, r.Lane, r.Author, r.Head = DashApprovals, review.ItemLane("", false, t.Lane), authorOf(others, k, t.Number), m.Head
 			out[DashApprovals] = append(out[DashApprovals], r)
 		}
 	}

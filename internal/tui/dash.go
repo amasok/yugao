@@ -114,8 +114,10 @@ var (
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
 	// tDashHelpMarks is proposal: and is:reviewed (approval-marks design.md 3 章).
-	tDashHelpMarks = i18n.New("             proposal:approve/comment/changes/none・is:reviewed (1 レビュー待ちと 4 承認待ちだけ。agent の種類の案で・agent が案か下書きを置いてまだ送っていない PR だけに絞る)",
-		"             proposal:approve/comment/changes/none, is:reviewed (sections 1 and 4 only; by the kind an agent proposed, and the PRs an agent left a proposal or a draft on, not sent yet)")
+	tDashHelpMarks = i18n.New("             proposal:approve/comment/changes/none (1 と 4 だけ。agent が置いた種類の案で絞る)",
+		"             proposal:approve/comment/changes/none (sections 1 and 4 only; by the kind an agent proposed)")
+	tDashHelpReviewed = i18n.New("             is:reviewed (1 と 4 だけ。agent が案か下書きを置いて、まだ送っていない PR に絞る)",
+		"             is:reviewed (sections 1 and 4 only; an agent left a proposal or a draft, not sent yet)")
 	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
 	tDashHelpLane = i18n.New("             lane:<レーン>・lane:- (4 承認待ちだけ。レーンは確かめていない目印。頼んだことの行は絞らない)",
 		"             lane:<lane>, lane:- (section 4 only; a lane is a mark not checked; the requests' rows are not narrowed)")
@@ -556,7 +558,8 @@ const dashChrome = 6
 // lines counted as 2 (#206).
 func (c *CrossModel) dashPage() int {
 	room := c.dashRoom()
-	if c.dash != nil && c.dash.sec != readmodel.DashApprovals && c.dash.sec != readmodel.DashLocal && tallRows(room) {
+	if c.dash != nil && c.dash.sec != readmodel.DashLocal && tallRows(room) &&
+		(c.dash.sec != readmodel.DashApprovals || hasMarksLine(c.dashRows())) {
 		room /= 2
 	}
 	return max(room/2, 1)
@@ -980,5 +983,5 @@ func (c *CrossModel) renderDashHelp() string {
 }
 
 // dashHelpTexts are the dashboard's own part of its key list.
-var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpLane, tDashHelpTabs,
+var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpReviewed, tDashHelpLane, tDashHelpTabs,
 	tDashHelpLeft, tDashHelpLeftX, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}

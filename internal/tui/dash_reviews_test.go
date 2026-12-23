@@ -43,9 +43,9 @@ func marksRepos() map[string]readmodel.CrossRepo {
 	note := okRepo("tasknote", own)
 	note.TheirsOpen = []readmodel.TheirsRow{th(42, mark42, "絞り込みで大文字と小文字を区別しない", time.Hour),
 		th(17, mark17, "README の手順を直す", 5*time.Hour), th(5, mark5, "読むだけ", 8*time.Hour)}
-	old := mk(review.EventComment, 1, 0, true)
-	old.Old = true
-	note.Reviews = map[string]readmodel.ReviewMark{mark42: mk(review.EventApprove, 0, 2, false), mark17: old, mark5: mk("", 0, 0, false)}
+	old, ok42 := mk(review.EventComment, 1, 0, true), mk(review.EventApprove, 0, 2, false)
+	old.Old, ok42.Head = true, "filter-ignore-case"
+	note.Reviews = map[string]readmodel.ReviewMark{mark42: ok42, mark17: old, mark5: mk("", 0, 0, false)}
 	gw := okRepo("api-gw")
 	gw.TheirsOpen = []readmodel.TheirsRow{th(90, mark90, "ログインの失敗を数える", 2*time.Hour)}
 	gw.TheirsOpen[0].ThreadStates.Unreplied = 1
@@ -125,6 +125,24 @@ func TestDashReviewsSection4(t *testing.T) {
 			t.Errorf("author %q", a)
 		}
 	}
+}
+
+// The preview of section 4's review has its branch, which / finds too; section 1's rows are
+// without it. ctrl+d moves half of the rows that show, as in section 1.
+func TestDashReviewsBranchAndPage(t *testing.T) {
+	t.Parallel()
+	c := marksModel(t, 120, 24, marksRepos())
+	if s := crossScreen(c); strings.Contains(s, "filter-ignore-case") {
+		t.Errorf("section 1:\n%s", s)
+	}
+	page := c.dashPage()
+	rpress(c, "4")
+	hasLines(t, crossScreen(c), "ブランチ filter-ignore-case")
+	if got := c.dashPage(); got != page {
+		t.Errorf("a page of %d rows, %d in section 1", got, page)
+	}
+	slash(c, "ignore-case")
+	wantPRs(t, "by the branch", c, 42)
 }
 
 // The line below stays the threads' when no row has marks; a screen too low draws one line

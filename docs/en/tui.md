@@ -470,7 +470,7 @@ The dashboard's `4 approvals` also has the reviews of other people's PRs with so
 - The filter words `proposal:approve`, `proposal:comment`, `proposal:changes` and `proposal:none` narrow by the kind proposed. Joined with `,` (`proposal:approve,comment`) or written twice, they show what matches any of them.
 - `is:reviewed` shows only the PRs an agent left a kind or a draft on that is not sent yet. Accepting the drafts keeps the PR there, sending takes it out. A PR with only drafts of your own does not match.
 - Both work in `1 to review` and `4 approvals` only, and are refused in the other sections. A PR not imported yet never matches. In section 4, the rows that are not reviews (your changes, requests, results) are not shown, and a group is shown whole when any of its items matches.
-- A repository whose marks could not be read is said above the table (`<repository>  the reviews waiting for approval could not be read`), and one with more than 200 changes waiting as `only some of the reviews waiting for approval are shown`.
+- A repository whose marks could not be read is said above the table (`<repository>  the reviews waiting for approval could not be read`), and one with more than 200 live changes (yours included) as `only some of the reviews waiting for approval are shown`.
 
 ### Lanes (`lane:`)
 

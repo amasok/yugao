@@ -63,6 +63,30 @@ func TestPeekStoreReviews(t *testing.T) {
 	}
 }
 
+// The dashboard as opened reads the marks; the readings yugao status and the others make
+// of a registration (registryPeeker without reviews) do not, nor the planned branches'.
+func TestCrossReadsReviewsForTheDashboardOnly(t *testing.T) {
+	t.Parallel()
+	w, _ := drafted(t)
+	id := w.reviewID(t)
+	cs, err := OpenCrossHere(ctx, w.repo.Dir, w.s, WithEnv(tenv(t)), w.client())
+	if err != nil {
+		t.Fatal(err)
+	}
+	r := cs.Cross.Peek(ctx, cs.here.key)
+	if m, ok := r.Reviews[id]; !ok || m.Waiting != 1 || m.Head != "fix" {
+		t.Errorf("the dashboard: %+v (%s %s)", r.Reviews, r.Status, r.Reason)
+	}
+	p := registryPeeker{book: cs.book, clock: app.SystemClock{}, here: cs.here}
+	if r, err := p.Peek(ctx, cs.here.key); err != nil || len(r.TheirsOpen) != 1 || r.Reviews != nil {
+		t.Errorf("status: %+v, %v", r, err)
+	}
+	p.reviews = true
+	if r, _, err := p.PeekHeads(ctx, cs.here.key, []string{"x"}); err != nil || len(r.TheirsOpen) != 1 || r.Reviews != nil {
+		t.Errorf("the planned branches: %+v, %v", r, err)
+	}
+}
+
 // Marks that cannot be read are said (ReviewsFailed), and the rest of the store is still
 // shown.
 func TestPeekStoreReviewsFailed(t *testing.T) {

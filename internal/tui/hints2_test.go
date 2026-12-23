@@ -317,9 +317,6 @@ func TestDashKeysFollowTheKeys(t *testing.T) {
 	for _, a := range []*CrossModel{approvalsModel(t, 100, 30), groupMarksModel(t, 100)} {
 		for _, r := range a.dashRows() {
 			a.dash.sel[a.dash.sec] = r.ID()
-			if r.Kind == readmodel.DashGroup || r.Kind == readmodel.DashGroupItem {
-				continue // (their line is the group's: tDashKeyItem)
-			}
 			if got := slices.Contains(hintKeys(a.dashKeys()), "S"); got != a.dashCanSend(r) {
 				t.Errorf("section 4 %s: S on the line %v, dashCanSend %v", r.ID(), got, a.dashCanSend(r))
 			}
