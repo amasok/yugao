@@ -73,11 +73,14 @@ type ApprovalCandidate struct {
 	// Of another person's pull request only (openspec/changes/approval-marks design.md 7 章):
 	// the agent's proposal of its review, its reason left out (HasProposal false for none, or
 	// a row not of a proposal's form), when a review of it was last approved (zero: never),
-	// and its drafts not sent.
+	// and its drafts not sent. AgentDrafts is whether an agent wrote any of the drafts
+	// counted first, taken or edited by the user since or not; the TUI narrows by it, and
+	// approval list and list_approvals do not tell it.
 	HasProposal      bool
 	Proposal         ReviewProposal
 	ReviewApprovedAt time.Time
 	Drafts           ReviewDrafts
+	AgentDrafts      bool
 }
 
 // ReviewDrafts counts the drafts of a review the confirmation screen lists, but the memos

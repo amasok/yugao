@@ -234,11 +234,12 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 	return each(reviewDraftsSQL(in), func(rows *sql.Rows) error {
 		var id string
 		var n review.ReviewDrafts
-		if err := rows.Scan(&id, &n.Waiting, &n.Accepted, &n.WaitingSeen, &n.AcceptedSeen); err != nil {
+		var byAgent bool
+		if err := rows.Scan(&id, &n.Waiting, &n.Accepted, &n.WaitingSeen, &n.AcceptedSeen, &byAgent); err != nil {
 			return err
 		}
 		if i, ok := at[id]; ok {
-			cs[i].Drafts = n
+			cs[i].Drafts, cs[i].AgentDrafts = n, byAgent
 		}
 		return nil
 	})
@@ -248,23 +249,26 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 // screen to send the review lists (app's localReview: the conversation's, a line's not
 // resolved, a review thread's reply), but the memos. waits is review.GHReply.IsProposal and
 // seen is app's draftReachable of an agent, for another person's pull request
-// (openspec/changes/approval-marks design.md 2.2, 7.2); the tests compare them.
+// (openspec/changes/approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
+// a draft an agent wrote first: the user's edit of a proposal names the user as its writer
+// but takes it (accepted_at), which no draft of the user's own has.
 func reviewDraftsSQL(in string) string {
 	return `WITH d AS (
   SELECT change_id, thread_id, ifnull(memo = 1, 0) AS memo, head_oid,
     ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web')
       AND ifnull(picked = 1, 0) = 0 AND NOT ` + sqlTime("accepted_at") + ` AS waits,
+    ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web') OR ` + sqlTime("accepted_at") + ` AS by_agent,
     row_number() OVER (PARTITION BY change_id, thread_id ORDER BY rowid DESC) AS n
   FROM gh_replies WHERE change_id IN ` + in + ` AND state = 'draft'),
 t AS (
-  SELECT d.change_id, d.waits, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
+  SELECT d.change_id, d.waits, d.by_agent, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
     ifnull(th.origin = 'github' AND th.gh_subject = 'conversation', 0) AS conv,
     ifnull(th.gh_gone = 1, 0) AS gone, ifnull(th.gh_node_id, '') <> '' AS node,
     th.path IS NOT NULL AND th.line IS NOT NULL AND th.state <> 'resolved' AS live_line
   FROM d JOIN threads th ON th.id = d.thread_id AND th.change_id = d.change_id JOIN changes c ON c.id = d.change_id
   WHERE d.n = 1 AND d.memo = 0),
 k AS (
-  SELECT change_id, waits, CASE
+  SELECT change_id, waits, by_agent, CASE
     WHEN conv THEN 1
     WHEN gh THEN EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND ` + agentSees + `)
       AND EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND m.origin = 'github' AND m.agent_visible = 1)
@@ -275,7 +279,7 @@ k AS (
       AND head_oid NOT GLOB '*[^0-9a-f]*' AND head_oid <> head, 0))
     WHEN gh THEN NOT gone AND node
     ELSE live_line END)
-SELECT ` + txt("change_id", "64") + `, sum(waits), sum(NOT waits), sum(waits AND seen), sum(NOT waits AND seen)
+SELECT ` + txt("change_id", "64") + `, sum(waits), sum(NOT waits), sum(waits AND seen), sum(NOT waits AND seen), max(by_agent)
 FROM k GROUP BY change_id`
 }
 

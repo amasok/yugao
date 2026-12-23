@@ -135,6 +135,42 @@ func TestApprovalCandidatesReviewRowsNotTrusted(t *testing.T) {
 	}
 }
 
+// AgentDrafts is whether an agent first wrote a draft counted: one waiting, taken, or edited
+// by the user (which takes it), but not the user's own, a memo, one sent, nor one on a line
+// resolved.
+func TestApprovalCandidatesAgentDrafts(t *testing.T) {
+	t.Parallel()
+	c := gitDir(t, true)
+	rawExec(t, c, theirsStmt(apC1, "42"),
+		`INSERT INTO threads (id, change_id, state, path, side, start_line, line, commit_oid, created_by, created_at, updated_at)
+  VALUES ('`+apThread+`','`+apC1+`','open','a.go','RIGHT',1,1,'o','agent:cli','`+apAt+`','`+apAt+`'),
+         ('th_01J0000000000000000000AP02','`+apC1+`','open','a.go','RIGHT',2,2,'o','user:tui','`+apAt+`','`+apAt+`')`,
+		`INSERT INTO gh_replies (id, change_id, thread_id, body, written_by, picked, state, created_at, updated_at)
+  VALUES ('rp1','`+apC1+`','`+apThread+`','b','agent:cli',0,'draft','`+apAt+`','`+apAt+`'),
+         ('rp2','`+apC1+`','th_01J0000000000000000000AP02','b','user:tui',1,'draft','`+apAt+`','`+apAt+`')`)
+	const taken = `accepted_at = '` + apAt + `'`
+	for _, tc := range []struct {
+		name, set, thread string
+		want              bool
+	}{
+		{"waiting", `written_by = 'agent:mcp:x'`, "open", true},
+		{"taken", `written_by = 'agent:mcp:x', picked = 1, ` + taken, "open", true},
+		{"edited by the user", `written_by = 'user:tui', picked = 1, ` + taken, "open", true},
+		{"the user's own", `written_by = 'user:web', picked = 1, accepted_at = NULL`, "open", false},
+		{"a time not of its form", `written_by = 'user:tui', accepted_at = 'zzzz'`, "open", false},
+		{"a memo", `written_by = 'agent:cli', memo = 1, picked = 0, ` + taken, "open", false},
+		{"sent", `written_by = 'agent:cli', memo = 0, picked = 1, state = 'posted', ` + taken, "open", false},
+		{"on a line resolved", `written_by = 'agent:cli', state = 'draft'`, "resolved", false},
+	} {
+		rawExec(t, c, `UPDATE gh_replies SET `+tc.set+` WHERE id = 'rp1'`,
+			`UPDATE threads SET state = '`+tc.thread+`' WHERE id = '`+apThread+`'`)
+		got := readCandidates(t, c)[apC1]
+		if got.AgentDrafts != tc.want || got.Drafts.Waiting+got.Drafts.Accepted == 0 {
+			t.Errorf("%s: %v, want %v (%+v)", tc.name, got.AgentDrafts, tc.want, got.Drafts)
+		}
+	}
+}
+
 type countingQuerier struct {
 	querier
 	n int

@@ -144,7 +144,7 @@ acme/api
 ### 7.1 まとめて読む
 
 - `store.ReadOnly.ApprovalCandidates` の同じ読みのトランザクションの中で、読んだ変更 (1 つの store で 200 まで) のうちほかの人のものについて、`approvalReviews` が 3 つの問い合わせを 1 回ずつ流す: 案の行、最後にレビューを承認した時刻 (`outbox` の `review_pr`)、下書きの数 (`gh_replies` と `threads` を変更ごとに集計)。件ごとの問い合わせはしない。`pr_number` は今の変更の問い合わせに列を足す。索引は `gh_replies_change`・`outbox_change` を使う。**マイグレーションは要らない。**
-- 時間の上限は今と同じ (1 つの store に `CrossTimeout`、一覧全体で 20 秒)。数は SQL の中で集計するので、下書きを大量に書かれた store でも結果は変更ごとに 1 行。下書きとコメントの本文は読まない。
+- 時間の上限は今と同じ (1 つの store に `CrossTimeout`、一覧全体で 20 秒)。数は SQL の中で集計するので、下書きを大量に書かれた store でも結果は変更ごとに 1 行。下書きとコメントの本文は読まない。同じ集計で、数えた下書きにもとの書き手がエージェントのもの (受け入れた・直して受け入れたものも含む) があるかも真偽で持つ (`ApprovalCandidate.AgentDrafts`。TUI の絞り込みのためで、`--json`・`list_approvals`・人向けの表示には出さない)。
 - `approvalColumns` に `review_proposals`・`gh_replies`・`threads`・`comments` の使う列を足す。
 - TUI: `wire` の `peekStoreHeads` は、今は組があるときだけ `ApprovalCandidates` を読む。ダッシュボードのための読みでは、開いているほかの人の変更があるときも読む。同じ関数を通る `yugao status` などでは増やさない (呼ぶ側が印で選ぶ)。
 - `app.ListedReviews` は、読んだほかの人の変更**すべて**の印 (変更の id・種類・古いか・件数・`Mark`・レビューの件があるか) を `CrossRepo.Reviews` に置く (`json:"-"`)。1 章の条件と、組で待つものを除くことは `DashRows` で掛ける (組の件は条件に外れたものの印も使うため)。
