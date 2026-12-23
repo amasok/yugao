@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The number and the review's marks of an item (openspec/changes/approval-marks design.md 5.1).
+// The number and the review's marks of an item (openspec/changes/archive/2026-12-23-approval-marks design.md 5.1).
 func TestApprovalItemReview(t *testing.T) {
 	marks := ReviewMarksIn{Event: review.EventRequestChanges, Old: true,
 		Drafts: review.ReviewDrafts{Waiting: 4, WaitingSeen: 3, Accepted: 1, AcceptedSeen: 1}}

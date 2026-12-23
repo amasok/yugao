@@ -462,7 +462,7 @@ The agent can put the items it wants approved together (opening a PR, sending re
 
 ### Reviews waiting for approval (`proposal:`, `is:reviewed`)
 
-The dashboard's `4 approvals` also has the reviews of other people's PRs with something prepared to send (the design is `openspec/changes/approval-marks/`): those an agent proposed a kind for (`propose_review`), those with drafts to accept or ready, and those whose sending is held or failed. A PR only imported is not listed (`approval list` has it).
+The dashboard's `4 approvals` also has the reviews of other people's PRs with something prepared to send (the design is `openspec/changes/archive/2026-12-23-approval-marks/`): those an agent proposed a kind for (`propose_review`), those with drafts to accept or ready, and those whose sending is held or failed. A PR only imported is not listed (`approval list` has it).
 
 - The second line reads `proposed: approve · 0 to accept · 2 ready`. `proposed` is the kind an agent put (`approve`, `comment` or `request changes`; `no proposal` with none), `to accept` counts the agent's drafts you have not accepted, and `ready` the accepted ones and your own (local memos are not counted). `⚠ outdated proposal` is added when the PR's head moved after the proposal. Without the width, `ready` goes first, then `to accept`; on a terminal too low the second line is not drawn.
 - The kind proposed is a mark and sends nothing by itself: `S` opens the confirmation to send, where you pick the kind yourself and approve.

@@ -13,7 +13,7 @@ import (
 )
 
 // ReadOnly.ApprovalCandidates of another person's pull request: the proposal, the last
-// approval and the drafts counted (openspec/changes/approval-marks design.md 7・8 章). That
+// approval and the drafts counted (openspec/changes/archive/2026-12-23-approval-marks design.md 7・8 章). That
 // the counts are those of the screen is tested in wire (approval_marks_test.go).
 
 const (

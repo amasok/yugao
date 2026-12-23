@@ -17,7 +17,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The reviews' marks on the dashboard (openspec/changes/approval-marks design.md 1〜4 章).
+// The reviews' marks on the dashboard (openspec/changes/archive/2026-12-23-approval-marks design.md 1〜4 章).
 
 const (
 	mark42 = "chg_mark4200000000000000000042"

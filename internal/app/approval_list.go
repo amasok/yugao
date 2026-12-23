@@ -254,7 +254,7 @@ func ListedGroups(scope string, cands review.ApprovalCandidates) ([]readmodel.Li
 
 // ListedReviews are the marks of the reviews of every other person's open change among the
 // candidates cands, by the change's id (the TUI's dashboard, openspec/changes/
-// approval-marks design.md 7.1): as approval list marks them, those with no item there too.
+// archive/2026-12-23-approval-marks design.md 7.1): as approval list marks them, those with no item there too.
 func ListedReviews(cands review.ApprovalCandidates) (map[string]readmodel.ReviewMark, error) {
 	out := map[string]readmodel.ReviewMark{}
 	for _, cd := range cands.Changes {
@@ -361,7 +361,7 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 }
 
 // reviewMarks are the marks of the review of c (candidate cd), another person's pull request
-// (openspec/changes/approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
 // was approved after it, whether it is of another head than the pull request's as last
 // synced, and the drafts counted.
 func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {

@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The words of a review's marks (openspec/changes/approval-marks design.md 4 章), the same on
+// The words of a review's marks (openspec/changes/archive/2026-12-23-approval-marks design.md 4 章), the same on
 // `yugao approval list` and on the TUI's dashboard. They are fixed: no value of the store is
 // put in them but the counts.
 var (
@@ -23,7 +23,7 @@ var (
 )
 
 // ReviewMark is the review of another person's open change as the dashboard marks it
-// (openspec/changes/approval-marks design.md 1, 2 and 7.1 章). Every draft is counted: the
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 1, 2 and 7.1 章). Every draft is counted: the
 // screen is a person's only.
 type ReviewMark struct {
 	Event string // the kind proposed ("" for no proposal)

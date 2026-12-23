@@ -12,7 +12,7 @@ import (
 
 // The dashboard's reading of a store has the marks of the reviews, through the life of one:
 // the agent's drafts (is:reviewed) while they wait, once taken, and gone once sent
-// (openspec/changes/approval-marks design.md 3.1・7.1); the other readings of a store
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 3.1・7.1); the other readings of a store
 // (yugao status, the planned branches) do not read them.
 func TestPeekStoreReviews(t *testing.T) {
 	t.Parallel()

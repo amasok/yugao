@@ -551,7 +551,7 @@ func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, 
 	under = r
 	if it := r.GroupItem; r.Kind == readmodel.DashGroupItem && it != nil && it.Kind == readmodel.ScreenReview && r.Theirs != nil {
 		// A review of a group: its change's own row, not the one of GitHub's search, which has
-		// no confirmation (openspec/changes/approval-marks design.md 2.3).
+		// no confirmation (openspec/changes/archive/2026-12-23-approval-marks design.md 2.3).
 		under.Kind = readmodel.DashTheirs
 	} else if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
 		var ok bool

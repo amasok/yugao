@@ -21,6 +21,6 @@
 - [x] 2.4b `dash_filter.go` の `is:reviewed` と、1 での `proposal:`、`internal/readmodel/dash.go` の 1 の行の印、`dash.go` の `tallLines` の 2 行目 (design.md 3.1 章)
 - [x] 2.5 テスト: design.md 8 章の TUI の分と、3.1 章
 - [x] 2.6 文書: `docs/tui.md` (ダッシュボードの 4 の節・絞り込み・「4 は 1 件 1 行」の文) と英語版
-- [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
+- [x] 2.7 仕上げ: archive と `npm run -s spec:validate`
 
 デザインカンプ (リポジトリの外) は、取り込んだあとにリーダーが直す。

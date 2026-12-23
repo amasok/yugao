@@ -9,7 +9,7 @@ import (
 )
 
 // Section 4 has the reviews of other people's changes with something prepared, or held or
-// failed, that approval list has (openspec/changes/approval-marks design.md 1 章): not one
+// failed, that approval list has (openspec/changes/archive/2026-12-23-approval-marks design.md 1 章): not one
 // only imported, one that waits in a group (unless stuck), nor one of whose change or marks
 // there is only the other half.
 func TestDashRowsReviews(t *testing.T) {

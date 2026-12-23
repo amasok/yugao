@@ -462,7 +462,7 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 type peekOpt struct {
 	heads []string // peekStoreHeads'
 	// reviews: the marks of the reviews of other people's open changes (CrossRepo.Reviews,
-	// openspec/changes/approval-marks design.md 7.1).
+	// openspec/changes/archive/2026-12-23-approval-marks design.md 7.1).
 	reviews bool
 }
 

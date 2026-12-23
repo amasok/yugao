@@ -13,7 +13,7 @@ import (
 )
 
 // The marks of the reviews of other people's pull requests on the dashboard
-// (openspec/changes/approval-marks): the kind an agent proposed, how many drafts wait to be
+// (openspec/changes/archive/2026-12-23-approval-marks): the kind an agent proposed, how many drafts wait to be
 // accepted and are ready, and an old proposal, on the second line of section 4's rows and of
 // the groups' items, and the kind on section 1's; the words proposal: and is:reviewed that
 // narrow by them. The marks only show: the kind sent is the user's pick on the confirmation

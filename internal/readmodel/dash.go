@@ -148,7 +148,7 @@ type DashRow struct {
 	// GroupItems are a group's band's item rows (DashGroupItem), put under it in order.
 	GroupItems []DashRow
 	// Review are the marks of another person's change's review (DashOther, DashTheirs, and
-	// the item of a group that sends one and still waits; openspec/changes/approval-marks
+	// the item of a group that sends one and still waits; openspec/changes/archive/2026-12-23-approval-marks
 	// design.md 2・3.1 章): nil when there is no change, or its marks were not read.
 	Review *ReviewMark
 }
@@ -319,7 +319,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 		}
 		for j := range cr.TheirsOpen {
 			// The reviews of approval list with something prepared, or held or failed
-			// (openspec/changes/approval-marks design.md 1 章), the same under a group.
+			// (openspec/changes/archive/2026-12-23-approval-marks design.md 1 章), the same under a group.
 			t := cr.TheirsOpen[j]
 			m := cr.reviewOf(t.ChangeID)
 			if m == nil || !m.waits() || (grouped[t.ChangeID] && !m.stuck()) {
@@ -449,7 +449,7 @@ func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bo
 			}
 		}
 		if it.Kind == ScreenReview && ir.Theirs != nil && (waiting || it.State == string(review.GroupChanged)) {
-			// (one excluded or sent shows no marks: openspec/changes/approval-marks design.md 2.3)
+			// (one excluded or sent shows no marks: openspec/changes/archive/2026-12-23-approval-marks design.md 2.3)
 			ir.Review = cr.reviewOf(it.ChangeID)
 		}
 		if waiting {
