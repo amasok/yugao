@@ -19,7 +19,7 @@ import (
 	"github.com/amasok/yugao/internal/store"
 )
 
-// The marks of a review_pr item (openspec/changes/approval-marks design.md 2・5・7・8 章),
+// The marks of a review_pr item (openspec/changes/archive/2026-12-23-approval-marks design.md 2・5・7・8 章),
 // against the screens that decide them.
 
 // reviewItem is the change's review_pr item of the list read inside the repository.

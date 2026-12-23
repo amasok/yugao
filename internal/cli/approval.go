@@ -166,7 +166,7 @@ func numberTag(n int) string {
 }
 
 // reviewMarksLine is the second line of a review_pr item
-// (openspec/changes/approval-marks design.md 5.2).
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2).
 func reviewMarksLine(l i18n.Lang, m readmodel.ReviewMarks) string {
 	parts := []string{readmodel.ProposedText(l, m.ProposedEvent), readmodel.TextToAccept.F(l, m.Drafts.Waiting),
 		readmodel.TextReady.F(l, m.Drafts.Accepted)}

@@ -175,7 +175,7 @@ func sqlTime(col string) string {
 
 // approvalReviews reads, of the other people's pull requests among changes cs, what an
 // agent proposed for the review, when a review was last approved and how many drafts wait
-// (openspec/changes/approval-marks design.md 7.1), in three queries for all of them. No
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 7.1), in three queries for all of them. No
 // body is read, and a proposal's reason is only checked (scanProposal).
 func approvalReviews(ctx context.Context, q querier, cs []review.ApprovalCandidate) error {
 	at := map[string]int{}
@@ -250,7 +250,7 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 // screen to send the review lists (app's localReview: the conversation's, a line's not
 // resolved, a review thread's reply), but the memos. waits is review.GHReply.IsProposal and
 // seen is app's draftReachable of an agent, for another person's pull request
-// (openspec/changes/approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
 // a draft an agent wrote first: the user's edit of a proposal names the user as its writer
 // but takes it (accepted_at), which no draft of the user's own has.
 func reviewDraftsSQL(in string) string {

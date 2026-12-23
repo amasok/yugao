@@ -31,6 +31,9 @@ type dashFilter struct {
 	// (its case kept), or dashNoLane for the rows with none. The requests' rows and their
 	// results are not narrowed by it.
 	lane string
+	// proposals narrow sections 1 and 4 to the reviews of those kinds proposed (of
+	// dashProposals, in the order typed; dash_reviews.go).
+	proposals []string
 }
 
 // dashNoLane is lane:- , the rows with no lane.
@@ -39,8 +42,8 @@ const dashNoLane = "-"
 // laneOK reports whether v is a value of lane: (a lane, or - for none).
 func laneOK(v string) bool { return v == dashNoLane || review.ValidLane(v) }
 
-// dashIs are the values of is:.
-var dashIs = []string{"new", "unreplied", "waiting", "fixed", "draft", "closed"}
+// dashIs are the values of is: (dashReviewed in sections 1 and 4 only).
+var dashIs = []string{"new", "unreplied", "waiting", "fixed", "draft", "closed", dashReviewed}
 
 // dashLoginRe is a GitHub login; dashTeamRe a team as @org/team.
 var (
@@ -53,14 +56,15 @@ var (
 const maxDashInput = 200
 
 func (f dashFilter) empty() bool {
-	return len(f.repos) == 0 && f.to == "" && len(f.authors) == 0 && len(f.is) == 0 && len(f.words) == 0 && f.lane == ""
+	return len(f.repos) == 0 && f.to == "" && len(f.authors) == 0 && len(f.is) == 0 && len(f.words) == 0 && f.lane == "" &&
+		len(f.proposals) == 0
 }
 
 func (f dashFilter) has(is string) bool { return slices.Contains(f.is, is) }
 
 func (f dashFilter) clone() dashFilter {
 	return dashFilter{repos: slices.Clone(f.repos), to: f.to, authors: slices.Clone(f.authors), is: slices.Clone(f.is),
-		words: slices.Clone(f.words), lane: f.lane}
+		words: slices.Clone(f.words), lane: f.lane, proposals: slices.Clone(f.proposals)}
 }
 
 // laneMatch reports whether row r passes lane: lane (design-ui.md 1.1): a row of section 4
@@ -135,10 +139,11 @@ var (
 	tDashLaneNoneAll = i18n.New("  %s の承認待ちはありません (F で外す)", "  no approvals of %s (F: off)")
 	tDashPickLane    = i18n.New("レーン (1 つ)", "lane (one)")
 	tDashFilterOff   = i18n.New("絞り込みを外しました", "the filter is off")
-	tDashTypeHelp    = i18n.New("repo: to: author: is: lane: (4 だけ) と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
-		"repo: to: author: is: lane: (4 only) and words of the title, number or branch (enter apply, esc cancel)")
-	tDashTypeBad = i18n.New("下線の語は分かりません。repo: to: author: is: lane: が使えます", "the underlined words are not known: repo: to: author: is: lane: can be used")
-	tDashTypeOn  = i18n.New("/ ", "/ ")
+	tDashTypeHelp    = i18n.New("repo: to: author: is: proposal: (1 と 4) lane: (4 だけ) と、題・番号・ブランチの字が使えます (enter 決める・esc やめる)",
+		"repo: to: author: is: proposal: (1 and 4) lane: (4 only) and words of the title, number or branch (enter apply, esc cancel)")
+	tDashTypeBad = i18n.New("下線の語は分かりません。repo: to: author: is: proposal: lane: が使えます",
+		"the underlined words are not known: repo: to: author: is: proposal: lane: can be used")
+	tDashTypeOn = i18n.New("/ ", "/ ")
 	// The f screen.
 	tDashPickTitle  = i18n.New("yugao ─ 絞り込みを選ぶ (%s の %d 件から)", "yugao ─ pick a filter (of the %[2]d rows of %[1]s)")
 	tDashPickRepo   = i18n.New("リポジトリ (いくつでも)", "repositories (any)")
@@ -216,7 +221,7 @@ func (c *CrossModel) dashMatch(f dashFilter, r readmodel.DashRow) bool {
 	if len(f.repos) > 0 && !slices.Contains(f.repos, r.Key) {
 		return false
 	}
-	if !laneMatch(f.lane, r) {
+	if !laneMatch(f.lane, r) || !marksMatch(f, r) {
 		return false
 	}
 	if !dashToMatch(f.to, r) {
@@ -310,6 +315,8 @@ func dashIsMatch(is string, r readmodel.DashRow) bool {
 		return r.GHDraft || (!r.Many && r.Drafts > 0)
 	case "closed":
 		return r.Closed
+	case dashReviewed:
+		return true // marksMatch's, with proposal: (a group's one item passes both)
 	}
 	return false
 }
@@ -359,6 +366,9 @@ func (c *CrossModel) filterWords(f dashFilter) string {
 	}
 	for _, is := range f.is {
 		parts = append(parts, "is:"+is)
+	}
+	if len(f.proposals) > 0 {
+		parts = append(parts, "proposal:"+strings.Join(f.proposals, ","))
 	}
 	if f.lane != "" {
 		parts = append(parts, "lane:"+f.lane)
@@ -455,10 +465,21 @@ func (c *CrossModel) parseFilter(s string) (dashFilter, []int) {
 			}
 		case "is":
 			v := strings.ToLower(val)
-			if !slices.Contains(dashIs, v) {
+			if !slices.Contains(dashIs, v) || (v == dashReviewed && !c.onMarks()) {
 				good = false
 			} else if !f.has(v) {
 				f.is = append(f.is, v)
+			}
+		case "proposal":
+			good = good && c.onMarks()
+			for _, v := range strings.Split(strings.ToLower(val), ",") {
+				if _, ok := dashProposals[v]; !ok {
+					good = false
+					break
+				}
+				if !slices.Contains(f.proposals, v) {
+					f.proposals = append(f.proposals, v)
+				}
 			}
 		case "lane":
 			// Section 4 only, one lane, its case kept (design-ui.md 1.1): a second lane:
@@ -511,15 +532,26 @@ func (c *CrossModel) dashTypeKey(k tea.KeyPressMsg) tea.Cmd {
 	return nil
 }
 
+// onMarks reports whether the section shown takes proposal: and is:reviewed.
+func (c *CrossModel) onMarks() bool { return c.dash != nil && marksSection(c.dash.sec) }
+
 // badWordsText is why the words bad of input were not taken: lane:'s own when one of them
-// is a lane: (design-ui.md 1.1), else the words that can be used.
+// is a lane: (design-ui.md 1.1), proposal:'s and is:reviewed's likewise (the first of
+// them), else the words that can be used.
 func (c *CrossModel) badWordsText(input string, bad []int) string {
 	words := strings.Fields(input)
 	for _, i := range bad {
 		if i >= len(words) {
 			continue
 		}
-		if key, val, ok := strings.Cut(words[i], ":"); ok && strings.EqualFold(key, "lane") {
+		key, val, ok := strings.Cut(words[i], ":")
+		switch {
+		case !ok:
+		case strings.EqualFold(key, "proposal") && c.onMarks():
+			return tDashProposalBad.In(c.lang)
+		case strings.EqualFold(key, "proposal"), strings.EqualFold(key, "is") && strings.EqualFold(val, dashReviewed):
+			return tDashMarksOnly.In(c.lang)
+		case strings.EqualFold(key, "lane"):
 			if c.dash.sec != readmodel.DashApprovals {
 				return tDashLaneOnly4.In(c.lang)
 			}

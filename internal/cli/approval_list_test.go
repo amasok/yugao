@@ -87,7 +87,7 @@ func TestApprovalListText(t *testing.T) {
 	}
 }
 
-// The number and the second line of a review (openspec/changes/approval-marks design.md 5.2).
+// The number and the second line of a review (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2).
 func TestApprovalListTextReview(t *testing.T) {
 	at := time.Date(2026, 12, 23, 1, 0, 0, 0, time.Local)
 	head := strings.Repeat("a", 40)

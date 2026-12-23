@@ -94,7 +94,7 @@ type ApprovalItem struct {
 	Lane string `json:"lane"`
 	// PRNumber is the pull request's number (left out when there is none), and Review the
 	// marks of a review_pr item, always there on one and never on another
-	// (openspec/changes/approval-marks design.md 5.1).
+	// (openspec/changes/archive/2026-12-23-approval-marks design.md 5.1).
 	PRNumber int          `json:"pr_number,omitempty"`
 	Review   *ReviewMarks `json:"review,omitempty"`
 }

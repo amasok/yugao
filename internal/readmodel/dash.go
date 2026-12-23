@@ -34,8 +34,10 @@ var DashSections = []DashSection{DashReview, DashMine, DashLocal, DashApprovals}
 type DashKind string
 
 const (
-	DashOther   DashKind = "other"   // another person's pull request of GitHub's search (Other)
-	DashTheirs  DashKind = "theirs"  // another person's pull request under review that the search has not (Theirs)
+	DashOther DashKind = "other" // another person's pull request of GitHub's search (Other)
+	// DashTheirs is another person's pull request under review (Theirs): in section 1 one
+	// that the search has not, in section 4 one whose review waits for approval.
+	DashTheirs  DashKind = "theirs"
 	DashChange  DashKind = "change"  // one of your changes (Change)
 	DashMinePR  DashKind = "mine"    // one of your pull requests yugao has no change of (Mine)
 	DashPlanned DashKind = "planned" // a planned branch (Plan)
@@ -145,6 +147,10 @@ type DashRow struct {
 	GroupItem *GroupItemView
 	// GroupItems are a group's band's item rows (DashGroupItem), put under it in order.
 	GroupItems []DashRow
+	// Review are the marks of another person's change's review (DashOther, DashTheirs, and
+	// the item of a group that sends one and still waits; openspec/changes/archive/2026-12-23-approval-marks
+	// design.md 2・3.1 章): nil when there is no change, or its marks were not read.
+	Review *ReviewMark
 }
 
 // IsGroup reports whether r is a row of an agent's group of approvals (its band or an
@@ -224,6 +230,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 					r.ChangeID, r.Turn = t.ChangeID, t.Turn
 					r.States, r.Drafts, r.Proposals, r.Many = t.ThreadStates, t.Drafts, t.Proposals, cr.DashMany
 					r.Unread, r.AwaitingSince = t.Unread, t.AwaitingSince
+					r.Review = cr.reviewOf(t.ChangeID)
 				}
 			}
 			out[DashReview] = append(out[DashReview], r)
@@ -237,9 +244,7 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			if listed[fmt.Sprintf("%s\x00%d", k, t.Number)] {
 				continue
 			}
-			out[DashReview] = append(out[DashReview], DashRow{Section: DashReview, Kind: DashTheirs, Key: k, Repo: cr.Name,
-				Number: t.Number, Title: t.Title, Updated: t.Updated, ChangeID: t.ChangeID, Turn: t.Turn,
-				States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Unread: t.Unread, AwaitingSince: t.AwaitingSince, Theirs: &t})
+			out[DashReview] = append(out[DashReview], dashTheirsRow(cr, k, &t))
 		}
 		add := func(c CrossRow, closed bool) {
 			sec := DashLocal
@@ -312,6 +317,18 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 				Turn: c.Turn, ChangeID: c.ChangeID, States: c.ThreadStates, Drafts: c.Drafts, Proposals: c.Proposals,
 				Many: cr.DashMany, Change: &c, Lane: review.ItemLane("", false, c.Lane)})
 		}
+		for j := range cr.TheirsOpen {
+			// The reviews of approval list with something prepared, or held or failed
+			// (openspec/changes/archive/2026-12-23-approval-marks design.md 1 章), the same under a group.
+			t := cr.TheirsOpen[j]
+			m := cr.reviewOf(t.ChangeID)
+			if m == nil || !m.waits() || (grouped[t.ChangeID] && !m.stuck()) {
+				continue
+			}
+			r := dashTheirsRow(cr, k, &t)
+			r.Section, r.Lane, r.Author, r.Head = DashApprovals, review.ItemLane("", false, t.Lane), authorOf(others, k, t.Number), m.Head
+			out[DashApprovals] = append(out[DashApprovals], r)
+		}
 	}
 	for i := range mine {
 		p := mine[i]
@@ -328,6 +345,36 @@ func DashRows(repos []CrossRepo, others *Others, mine []MinePR, planned []Planne
 			Title: p.Branch, Head: p.Branch, Plan: &p})
 	}
 	return out
+}
+
+// dashTheirsRow is the open change t of another person's pull request, of repository cr (of
+// key k), as a row of section 1.
+func dashTheirsRow(cr *CrossRepo, k string, t *TheirsRow) DashRow {
+	return DashRow{Section: DashReview, Kind: DashTheirs, Key: k, Repo: cr.Name,
+		Number: t.Number, Title: t.Title, Updated: t.Updated, ChangeID: t.ChangeID, Turn: t.Turn,
+		States: t.ThreadStates, Drafts: t.Drafts, Proposals: t.Proposals, Many: cr.DashMany, Unread: t.Unread,
+		AwaitingSince: t.AwaitingSince, Theirs: t, Review: cr.reviewOf(t.ChangeID)}
+}
+
+// reviewOf are the marks of change id's review, nil when they were not read.
+func (r *CrossRepo) reviewOf(id string) *ReviewMark {
+	if m, ok := r.Reviews[id]; ok {
+		return &m
+	}
+	return nil
+}
+
+// authorOf is the author of pull request n of the repository of key k as GitHub's search
+// has it ("" when it has not).
+func authorOf(others *Others, k string, n int) termsafe.Text {
+	if others != nil {
+		for i := range others.PRs {
+			if p := &others.PRs[i]; p.Number == n && p.RepoKey() == k {
+				return p.Author
+			}
+		}
+	}
+	return ""
 }
 
 // SortDash puts the rows of section sec in their order (design-dashboard.md 2 章): 1 the
@@ -396,10 +443,14 @@ func dashGroupRow(cr *CrossRepo, k string, g *ListedGroup, grouped map[string]bo
 		if ir.Change == nil {
 			for _, t := range cr.TheirsOpen {
 				if t.ChangeID == it.ChangeID {
-					ir.Number, ir.Title, ir.Turn = t.Number, t.Title, t.Turn
+					ir.Number, ir.Title, ir.Turn, ir.Theirs = t.Number, t.Title, t.Turn, &t
 					break
 				}
 			}
+		}
+		if it.Kind == ScreenReview && ir.Theirs != nil && (waiting || it.State == string(review.GroupChanged)) {
+			// (one excluded or sent shows no marks: openspec/changes/archive/2026-12-23-approval-marks design.md 2.3)
+			ir.Review = cr.reviewOf(it.ChangeID)
 		}
 		if waiting {
 			grouped[it.ChangeID] = true
