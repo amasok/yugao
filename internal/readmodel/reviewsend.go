@@ -108,10 +108,22 @@ func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.Se
 // spaces (also those that only look like one) that would push what follows onto a line of
 // its own, and none of the marks, so that it cannot close them and go on as yugao's words.
 func (v *ReviewProposalView) ReasonToQuote() string {
-	return strings.Join(strings.FieldsFunc(quoteMarks.Replace(v.Reason), blank), " ")
+	return strings.Join(strings.FieldsFunc(strings.Map(otherMark, v.Reason), blank), " ")
 }
 
-var quoteMarks = strings.NewReplacer("「", "『", "」", "』", "｢", "『", "｣", "』", `"`, "'", "“", "'", "”", "'", "＂", "'")
+// otherMark is r, a mark of a quotation (the corner brackets, the double quotes, and their
+// half and full width forms) as one that does not close it.
+func otherMark(r rune) rune {
+	switch r {
+	case '\u300c', '\uff62':
+		return '\u300e'
+	case '\u300d', '\uff63':
+		return '\u300f'
+	case '"', '\u201c', '\u201d', '\uff02':
+		return '\''
+	}
+	return r
+}
 
 // blank reports whether r is a space or is drawn as one.
 func blank(r rune) bool {
