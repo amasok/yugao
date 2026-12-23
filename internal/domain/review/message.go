@@ -4,6 +4,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/i18n"
 )
 
@@ -71,6 +72,10 @@ type Message struct {
 	// Path and Line are the line of the diff it points at ("" and 0 for none).
 	Path string
 	Line int
+	// Left: the line is of the file before the change (a line deleted), as its thread's is.
+	// Not kept with the message: the use cases put it from the thread (OnSideOf), so that a
+	// question on old line 9 does not read as one on new line 9.
+	Left bool
 	// ThreadID is the thread it is about ("" for none). Not a foreign key: a message
 	// stays when its thread is removed.
 	ThreadID ThreadID
@@ -101,6 +106,11 @@ func NewMessage(id string, c ChangeID, by actor.Actor, kind MessageKind, body st
 		return Message{}, err
 	}
 	return Message{ID: id, ChangeID: c, Author: by, Kind: kind, Body: body, CreatedAt: now}, nil
+}
+
+// OnSideOf puts in m which side of the diff its line is of: its thread th's.
+func (m *Message) OnSideOf(th Thread) {
+	m.Left = m.Line > 0 && m.ThreadID == th.ID && th.Anchor != nil && th.Anchor.Side == anchor.Left
 }
 
 // Removable reports whether m may go to make room for a new message: said by an agent.

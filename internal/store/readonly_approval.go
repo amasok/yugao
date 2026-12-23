@@ -21,7 +21,7 @@ var approvalColumns = map[string][]string{
 	"outbox":           {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at", "approved_at"},
 	"review_proposals": {"change_id", "event", "send_mode", "reason", "head_oid", "proposed_by", "proposed_at"},
 	"gh_replies":       {"change_id", "thread_id", "state", "written_by", "picked", "memo", "accepted_at", "head_oid"},
-	"threads":          {"id", "change_id", "state", "path", "line", "origin", "gh_node_id", "gh_subject", "gh_gone"},
+	"threads":          {"id", "change_id", "state", "path", "line", "origin", "gh_node_id", "gh_subject", "gh_gone", "question"},
 	"comments":         {"thread_id", "state", "origin", "agent_visible"},
 	"pr_snapshots":     {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
 	"pr_edits":         {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
@@ -248,7 +248,8 @@ WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`
 
 // reviewDraftsSQL counts the drafts of the changes in (theirs): one a thread, of those the
 // screen to send the review lists (app's localReview: the conversation's, a line's not
-// resolved, a review thread's reply), but the memos. waits is review.GHReply.IsProposal and
+// resolved, a review thread's reply), but the memos and what an older yugao wrote on a
+// question only thread (never sent: review.Thread.Question). waits is review.GHReply.IsProposal and
 // seen is app's draftReachable of an agent, for another person's pull request
 // (openspec/changes/archive/2026-12-23-approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
 // a draft an agent wrote first: the user's edit of a proposal names the user as its writer
@@ -265,7 +266,7 @@ t AS (
   SELECT d.change_id, d.waits, d.by_agent, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
     ifnull(th.origin = 'github' AND th.gh_subject = 'conversation', 0) AS conv,
     ifnull(th.gh_gone = 1, 0) AS gone, ifnull(th.gh_node_id, '') <> '' AS node,
-    th.path IS NOT NULL AND th.line IS NOT NULL AND th.state <> 'resolved' AS live_line
+    th.path IS NOT NULL AND th.line IS NOT NULL AND th.state <> 'resolved' AND th.question = 0 AS live_line
   FROM d JOIN threads th ON th.id = d.thread_id AND th.change_id = d.change_id JOIN changes c ON c.id = d.change_id
   WHERE d.n = 1 AND d.memo = 0),
 k AS (

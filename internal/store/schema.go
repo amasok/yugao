@@ -938,6 +938,11 @@ ALTER TABLE thread_plans ADD COLUMN base_digest TEXT CHECK (base_digest IS NULL 
 ALTER TABLE proposal_versions ADD COLUMN new_title TEXT;
 ALTER TABLE proposal_versions ADD COLUMN new_body TEXT
   CHECK (new_body IS NULL OR length(CAST(new_body AS BLOB)) <= 65000);`,
+
+	// 33: a thread made to ask the agent about a line of another person's pull request
+	// (openspec/changes/chrome-ask design.md 3.2): never sent to GitHub, and never changed
+	// after it is made. Every row before is 0, and means what it did.
+	`ALTER TABLE threads ADD COLUMN question INTEGER NOT NULL DEFAULT 0 CHECK (question IN (0,1));`,
 }
 
 // fkOff starts a migration that makes a table others refer to again: it runs with the

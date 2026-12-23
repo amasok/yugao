@@ -75,8 +75,9 @@ func postedOf(rps []review.GHReply) map[review.ThreadID]*review.GHReply {
 // (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章), which every viewer reads (its
 // draft is shown as a GitHub thread's is), or the conversation with nothing in it yet,
 // made on another person's pull request for the review's body (#41).
+// A question only thread is neither: it is read by what was said on it (agentReaches).
 func draftOnly(th review.Thread, comments []review.Comment) bool {
-	if len(comments) != 0 {
+	if len(comments) != 0 || th.Question {
 		return false
 	}
 	return !th.IsGitHub() && th.Anchor != nil || th.IsGitHub() && th.GH.Subject == review.SubjectConversation
@@ -115,6 +116,9 @@ func sideOf(tx ReadTx, c review.Change, th review.Thread) (review.GHSide, error)
 	side.Mark = marks[th.ID]
 	if side.Talk, err = threadTalk(tx, th, c); err != nil {
 		return side, err
+	}
+	if th.Question {
+		return side, nil // no draft and no plan: what an older yugao wrote on it is not read
 	}
 	if p, ok, err := tx.Plan(th.ID); err != nil {
 		return side, err
@@ -307,6 +311,15 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 	if v.plans, err = tx.PlansOfChange(c.ID); err != nil {
 		return nil, err
 	}
+	// A question only thread takes no draft and no plan. An older yugao, which does not know
+	// it, may have written one: not shown, not counted, never sent (IsLineDraftThread).
+	question := map[review.ThreadID]bool{}
+	for _, th := range ths {
+		if th.Question {
+			question[th.ID] = true
+			delete(v.plans, th.ID)
+		}
+	}
 	if c.State == review.StateOpen && !c.IsTheirs() {
 		p, ok, err := tx.LinkProposal(c.ID)
 		if err != nil {
@@ -324,7 +337,7 @@ func loadView(tx ReadTx, c review.Change) (*changeView, error) {
 		return nil, err
 	}
 	for i := range rps {
-		if rps[i].State == review.ReplyDraft {
+		if rps[i].State == review.ReplyDraft && !question[rps[i].ThreadID] {
 			v.replies[rps[i].ThreadID] = &rps[i]
 		}
 	}

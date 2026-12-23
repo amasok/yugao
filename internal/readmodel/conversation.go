@@ -3,6 +3,8 @@ package readmodel
 import (
 	"time"
 
+	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/termsafe"
 )
@@ -20,12 +22,15 @@ type Message struct {
 	AuthorKind string        `json:"author_kind"`
 	// Kind is say, discarded (a proposal the user threw away), accepted, edited (a proposal
 	// the user edited and so accepted: the agent's text) or request.
-	Kind    string        `json:"kind"`
-	Body    termsafe.Text `json:"body"`
-	Path    termsafe.Text `json:"path,omitempty"`
-	Line    int           `json:"line,omitempty"`
-	Thread  string        `json:"thread,omitempty"`
-	Request string        `json:"request,omitempty"`
+	Kind string        `json:"kind"`
+	Body termsafe.Text `json:"body"`
+	Path termsafe.Text `json:"path,omitempty"`
+	Line int           `json:"line,omitempty"`
+	// Side is LEFT when Line is of the file before the change (a question on a line
+	// deleted), and not there otherwise (openspec/changes/chrome-ask design.md 3.1).
+	Side    string `json:"side,omitempty"`
+	Thread  string `json:"thread,omitempty"`
+	Request string `json:"request,omitempty"`
 	// ProposalKind and ProposalVersion are, of a proposal's record, which proposal (reply
 	// or plan) and its version (none for the records kept before them; openspec/changes/archive/2026-12-22-review-layout
 	// design-thread.md 3 章).
@@ -36,11 +41,22 @@ type Message struct {
 
 // MessageOf is m as shown.
 func MessageOf(m review.Message) Message {
-	return Message{ID: m.ID, Author: termsafe.TextOf(string(m.Author)), AuthorKind: string(m.Author.Kind()),
+	out := Message{ID: m.ID, Author: termsafe.TextOf(string(m.Author)), AuthorKind: string(m.Author.Kind()),
 		Kind: string(m.Kind), Body: termsafe.TextOf(m.Body), Path: termsafe.PathText(m.Path), Line: m.Line,
 		Thread: string(m.ThreadID), Request: m.RequestID, ProposalKind: string(m.ProposalKind),
 		ProposalVersion: m.ProposalVersion, CreatedAt: m.CreatedAt.UTC()}
+	if m.Left {
+		out.Side = string(anchor.Left)
+	}
+	return out
 }
+
+// OnLeft reports whether the message's line is of the file before the change.
+func (m Message) OnLeft() bool { return m.Side == string(anchor.Left) }
+
+// FromChrome reports whether the user wrote it from the Chrome extension: the screens tell
+// it from what was written in the TUI.
+func (m Message) FromChrome() bool { return actor.Actor(m.Author.String()).IsChrome() }
 
 // Messages is a change's conversation in the order said.
 type Messages struct {

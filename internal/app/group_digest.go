@@ -157,7 +157,8 @@ func groupDrafts(tx ReadTx, c review.Change) ([]any, error) {
 	}
 	var drafts []review.GHReply
 	for _, r := range replies {
-		if r.State == review.ReplyDraft && r.ChangeID == c.ID {
+		// (one an older yugao wrote on a question only thread is never sent)
+		if r.State == review.ReplyDraft && r.ChangeID == c.ID && !byID[r.ThreadID].Question {
 			drafts = append(drafts, r)
 		}
 	}

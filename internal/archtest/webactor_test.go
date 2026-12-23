@@ -23,6 +23,9 @@ var userActorRules = []selectorRule{
 		why: "only the browser's entry point writes as user:web"},
 	{pkg: "internal/domain/actor", names: []string{"UserTUI"}, allowed: []string{"internal/tui", "internal/app", "internal/domain/actor", "scripts/demodata"},
 		why: "only the TUI writes as user:tui"},
+	// The Chrome extension's other end (openspec/changes/chrome-ask design.md 3.4).
+	{pkg: "internal/domain/actor", names: []string{"UserChrome"}, allowed: []string{"internal/chromehost", "internal/app", "internal/domain/actor"},
+		why: "only the Chrome extension's host writes as user:chrome"},
 }
 
 func TestOnlyTheirEntryPointsNameTheUser(t *testing.T) {
@@ -87,7 +90,7 @@ func userActorSpellings(fset *token.FileSet, f *ast.File, dir, rel string) []str
 	}
 	ast.Inspect(f, func(n ast.Node) bool {
 		if l, ok := n.(*ast.BasicLit); ok && l.Kind == token.STRING {
-			if s, err := strconv.Unquote(l.Value); err == nil && (s == string(actor.UserTUI) || s == string(actor.UserWeb)) {
+			if s, err := strconv.Unquote(l.Value); err == nil && (s == string(actor.UserTUI) || s == string(actor.UserWeb) || s == string(actor.UserChrome)) {
 				bad = append(bad, rel+":"+strconv.Itoa(fset.Position(l.Pos()).Line)+": "+s+" spelled out")
 			}
 		}
@@ -102,6 +105,7 @@ func TestUserActorSpellingsCatchViolations(t *testing.T) {
 		want           int
 	}{
 		{"cli by string", "internal/cli", "package cli\nvar a = Actor(\"user:web\")", 1},
+		{"tui as chrome by string", "internal/tui", "package tui\nvar a = Actor(\"user:chrome\")", 1},
 		{"mcp raw string", "internal/mcpserver", "package mcpserver\nvar a = `user:tui`", 1},
 		{"dot import", "internal/cli", "package cli\nimport . \"github.com/amasok/yugao/internal/domain/actor\"\nvar a = UserWeb", 1},
 		{"actor itself", "internal/domain/actor", "package actor\nconst UserWeb = \"user:web\"", 0},
@@ -131,6 +135,9 @@ func TestUserActorRulesCatchViolations(t *testing.T) {
 		{"renamed import", "internal/wire", "package wire\nimport ac \"github.com/amasok/yugao/internal/domain/actor\"\nvar a = ac.UserTUI", 1},
 		{"tui as web", "internal/tui", "package tui\n" + imp + "var a, b = actor.UserTUI, actor.UserWeb", 1},
 		{"webui as tui", "internal/webui", "package webui\n" + imp + "var a, b = actor.UserTUI, actor.UserWeb", 1},
+		{"mcp as chrome", "internal/mcpserver", "package mcpserver\n" + imp + "var a = actor.UserChrome", 1},
+		{"tui and webui as chrome", "internal/tui", "package tui\n" + imp + "var a = actor.UserChrome", 1},
+		{"the host as chrome", "internal/chromehost", "package chromehost\n" + imp + "var a, b = actor.UserChrome, actor.UserTUI", 1},
 		{"app", "internal/app", "package app\n" + imp + "var a, b = actor.UserTUI, actor.UserWeb", 0},
 		{"review domain", "internal/domain/review", "package review\n" + imp + "var a = actor.UserTUI", 1},
 		{"no import", "internal/cli", "package cli\nvar a = x.UserWeb", 0},

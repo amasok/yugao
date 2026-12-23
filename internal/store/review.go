@@ -381,7 +381,7 @@ func affectedOne(res sql.Result, err error) error {
 }
 
 const threadCols = `id, change_id, state, path, side, start_line, line, commit_oid, base_oid,
-  cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at, about, about_quote`
+  cur_path, cur_start_line, cur_line, outdated, created_by, created_at, updated_at, about, about_quote, question`
 
 // threadSelect is threadCols with the columns of a GitHub thread (written only by the
 // sync, githubThreadCols).
@@ -394,7 +394,7 @@ func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	var start, line, curStart, curLine sql.NullInt64
 	var id, chg, state, by, created, updated, hold string
 	err := sc.Scan(&id, &chg, &state, &path, &side, &start, &line, &commit, &base,
-		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated, &about, &quote,
+		&curPath, &curStart, &curLine, &th.Outdated, &by, &created, &updated, &about, &quote, &th.Question,
 		&origin, &nodeID, &subject, &th.GH.OutdatedLocal, &th.GH.CanReply, &th.GH.CanResolve, &th.GH.Gone, &th.GH.Awaiting, &localAt,
 		&th.ResolveOnSend, &hold, &first)
 	if err != nil {
@@ -455,9 +455,9 @@ func (t *Tx) InsertThread(th review.Thread) error {
 		}
 		about, quote, start, line, outdated = string(p.Part), p.Quote, nullInt(p.StartLine), nullInt(p.Line), p.Changed
 	}
-	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (`+threadCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
+	_, err := t.tx.ExecContext(t.ctx, `INSERT INTO threads (`+threadCols+`) VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,
 		th.ID, th.ChangeID, string(th.State), path, side, start, line, commit, nullStr(th.BaseOID),
-		curPath, curStart, curLine, outdated, string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt), about, quote)
+		curPath, curStart, curLine, outdated, string(th.CreatedBy), fmtTime(th.CreatedAt), fmtTime(th.UpdatedAt), about, quote, th.Question)
 	return err
 }
 
@@ -486,7 +486,7 @@ func (t *ReadTx) Threads(changeID review.ChangeID) ([]review.Thread, error) {
 }
 
 // UpdateThread writes the thread's state, current position and outdated mark (its
-// original position never changes). A GitHub thread's position and outdated are the
+// original position and whether it is a question never change). A GitHub thread's position and outdated are the
 // sync's (UpdateGHThread), and those of a thread about the title or the body are
 // MoveBodyThread's: only its state is written here.
 func (t *Tx) UpdateThread(th review.Thread) error {

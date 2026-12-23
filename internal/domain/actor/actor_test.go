@@ -39,6 +39,9 @@ func TestKind(t *testing.T) {
 		{AgentMCP("x"), KindAgent},
 		{"github:octocat", KindGitHub},
 		{UserAuto, KindAuto},
+		{UserChrome, KindUser},
+		{"user:chrome ", KindUnknown},
+		{"user:chromehost", KindUnknown},
 		{"user:auto ", KindUnknown},
 		{"user:autox", KindUnknown},
 		{"user:cli", KindUnknown},
@@ -100,6 +103,36 @@ func TestCan(t *testing.T) {
 	}
 	if UserAuto.IsUser() || UserAuto.IsAgent() || !MineOnly(OpAutoRequest) {
 		t.Error("user:auto passes for the user or an agent, or asks on another person's pull request")
+	}
+}
+
+// The Chrome extension's user (openspec/changes/chrome-ask design.md 3.4) asks and says, and
+// does nothing else of all the operations.
+func TestChromeOps(t *testing.T) {
+	for _, op := range Ops {
+		want := op == OpStartThread || op == OpSay
+		err := Check(UserChrome, op)
+		if got := UserChrome.Can(op); got != want || (err == nil) != want {
+			t.Errorf("user:chrome.Can(%s) = %v, Check = %v, want %v", op, got, err, want)
+		}
+		if want {
+			continue
+		}
+		var why error
+		switch {
+		case op == OpAutoRequest:
+			why = ErrAutoOnly
+		case UserTUI.Can(op):
+			why = ErrNotFromChrome
+		default:
+			why = ErrAgentOnly
+		}
+		if !errors.Is(err, why) {
+			t.Errorf("Check(user:chrome, %s) = %v, want %v", op, err, why)
+		}
+	}
+	if !UserChrome.IsUser() || !UserChrome.IsChrome() || UserTUI.IsChrome() || UserWeb.IsChrome() {
+		t.Error("user:chrome is not told from the other users")
 	}
 }
 

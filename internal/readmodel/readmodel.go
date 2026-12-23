@@ -126,8 +126,12 @@ type Thread struct {
 	// none for 0: its talk is read with list_messages' thread (openspec/changes/archive/2026-12-22-review-layout
 	// design-local.md 4 章).
 	Messages int `json:"messages,omitempty"`
-	// Talk is a local thread's talk with the agent, on one's own change (nil for another
-	// thread; openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章). The screens' only: the
+	// Question: a question only thread, on a line of another person's pull request: a talk
+	// that takes no draft and is never sent, answered with post_message's thread
+	// (openspec/changes/chrome-ask design.md 3.2). Not there for any other thread.
+	Question bool `json:"question,omitempty"`
+	// Talk is a local thread's talk with the agent, on one's own change or question only
+	// (nil for another thread; openspec/changes/archive/2026-12-22-review-layout design-local.md 6 章). The screens' only: the
 	// agent's way to it comes with the thread's messages (stage 4).
 	Talk *ThreadTalk `json:"-"`
 	// Stage is the thread's state of four in the agent tab (review.AgentStateOf: resolved,
@@ -616,7 +620,8 @@ func FromComment(c review.Comment) Comment {
 // are all of the thread's: needs_agent is decided on the sent ones, whoever looks. side is
 // a GitHub thread's reply draft and the viewer's login.
 func FromThread(th review.Thread, comments []review.Comment, viewer actor.Actor, side review.GHSide) Thread {
-	out := Thread{ID: string(th.ID), State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal)}
+	out := Thread{ID: string(th.ID), State: string(th.State), Comments: []Comment{}, FixCommits: []FixCommit{}, Origin: string(review.OriginLocal),
+		Question: th.Question}
 	// The state is worked out from the comments viewer may read only: an agent learns
 	// nothing (not even that one came in) of a comment the user did not hand it.
 	var readable []review.Comment

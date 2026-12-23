@@ -166,6 +166,9 @@ type ReadTx interface {
 	// Messages are the change's conversation with the agent in the order said (after: only
 	// those after the message of that id; review.ErrNoMessage when there is none of it).
 	Messages(changeID review.ChangeID, after string) ([]review.Message, error)
+	// Message is the message of that id, of whichever change (review.ErrNoMessage when there
+	// is none that reads).
+	Message(id string) (review.Message, error)
 	// The same read from a position (rowid), for a wait that reads on though the message it
 	// started after is removed (design-wait.md 2.4): the position of a message
 	// (review.ErrNoMessage when there is none), the last message's position and id (0 and ""
@@ -491,6 +494,11 @@ func (d *deps) newID(prefix string) (string, error) {
 	if _, err := io.ReadFull(d.rand, b[6:]); err != nil {
 		return "", err
 	}
+	return prefix + encodeULID(b), nil
+}
+
+// encodeULID is the 128 bits b written as a ULID's 26 characters.
+func encodeULID(b [16]byte) string {
 	hi, lo := uint64(0), uint64(0)
 	for i := 0; i < 8; i++ {
 		hi = hi<<8 | uint64(b[i])
@@ -511,7 +519,7 @@ func (d *deps) newID(prefix string) (string, error) {
 		}
 		out[i] = crockford[v&31]
 	}
-	return prefix + string(out), nil
+	return string(out)
 }
 
 // idGen makes a new id with a prefix (deps.newID).
