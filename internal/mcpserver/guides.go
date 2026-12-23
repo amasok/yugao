@@ -88,6 +88,7 @@ var keepFields = map[fieldKey]bool{
 	field[readmodel.StatusReviews]("DirectNoteKind"): true,
 	field[readmodel.StatusReviews]("TeamNoteKind"):   true,
 	field[readmodel.TUIOpened]("Reason"):             true, // open_in_tui: not_running and the like
+	field[readmodel.TUIOpened]("HeldReason"):         true, // a word of the CLI's; always empty here
 	field[readmodel.GroupCreated]("ReasonKept"):      true, // whether the agent's reason was kept
 	field[readmodel.MergedStep]("Reason"):            true, // the kind of why a cleanup left something: dirty and the like
 	// Arrays of objects, whose fields are above.

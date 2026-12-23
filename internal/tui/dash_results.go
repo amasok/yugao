@@ -527,6 +527,7 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 		c.setStatus(why.In(c.lang))
 		return nil
 	}
+	c.enterBand = band
 	c.enterThen = func(m *Model) tea.Cmd {
 		m.remoteConfirm = band
 		cmd := m.oview.key(m, "S")

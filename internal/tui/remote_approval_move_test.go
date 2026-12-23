@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -400,6 +401,77 @@ func TestRemoteApprovalWaits(t *testing.T) {
 	}
 	if c.arrived == nil || c.arrived.at.Change != moveOther {
 		t.Errorf("the next is not kept: %+v", c.arrived)
+	}
+}
+
+// The change gone into and its confirmation still being read, more than a second after the
+// move: at each step the next place is kept (busy) and the first opens; a reading that
+// failed ends the wait.
+func TestRemoteApprovalReadsInside(t *testing.T) {
+	t.Parallel()
+	const next = "acme/api:" + moveOther
+	for _, fails := range []bool{false, true} {
+		c, k := moveModel(t)
+		_, cmd := approve(c, moveTarget, "cli")
+		overview, prep := 0, 0
+		var run func(cmd tea.Cmd, depth int)
+		run = func(cmd tea.Cmd, depth int) {
+			if cmd == nil || depth > 40 {
+				return
+			}
+			msg := cmd()
+			if b, ok := msg.(tea.BatchMsg); ok {
+				for _, x := range b {
+					run(x, depth+1)
+				}
+				return
+			}
+			if in, ok := msg.(innerMsg); ok {
+				kind := &overview
+				p, isPrep := in.msg.(respPrepMsg)
+				if isPrep {
+					kind = &prep
+				}
+				if _, isOv := in.msg.(overviewMsg); (isPrep || isOv) && *kind == 0 {
+					*kind++
+					k.add(2 * time.Second)
+					for _, approval := range []bool{true, false} {
+						got, _ := approve(c, next, "cli")
+						if !approval {
+							got, _ = giveTab(c, next, "", "cli")
+						}
+						if got.state != remoteHeld || got.why != remoteWhyBusy {
+							t.Errorf("%T, approval %v: %+v, want held busy", in.msg, approval, got)
+						}
+					}
+				}
+				if isPrep && fails {
+					p.err = errors.New("no answer")
+					msg = innerMsg{gen: in.gen, msg: p}
+				}
+			}
+			_, more := c.Update(msg)
+			run(more, depth+1)
+		}
+		run(cmd, 0)
+		if overview != 1 || prep != 1 {
+			t.Fatalf("overview read %d, confirmation read %d", overview, prep)
+		}
+		if c.inner == nil || c.inner.changeID != readChange || onTop[*sendAllView](c.inner) == fails {
+			t.Errorf("fails %v: the first is not the one gone to:\n%s", fails, crossScreen(c))
+		}
+		if c.arrived == nil || c.arrived.at.Change != moveOther {
+			t.Errorf("the next is not kept: %+v", c.arrived)
+		}
+		if c.inner.outsideDue() {
+			t.Errorf("fails %v: still on its way", fails)
+		}
+		if fails {
+			k.add(2 * time.Second)
+			if got, _ := approve(c, next, "cli"); got.state != remoteOpened {
+				t.Errorf("after the reading failed: %+v", got)
+			}
+		}
 	}
 }
 

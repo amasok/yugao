@@ -359,6 +359,7 @@ func (c *CrossModel) remoteHeldFor(msg remoteMsg, now time.Time) (why string, he
 	case c.unfinished(), in != nil && in.asking(), list && c.help:
 		return remoteWhyUnfinished, true
 	case c.onTheWay(), in != nil && in.working(), list && c.peek.m != nil && c.peek.m.working(), c.approvalDue(),
+		in != nil && in.outsideDue(),
 		now.Sub(msg.at) > remoteLate: // (late: the server answered queued already)
 		return remoteWhyBusy, true
 	case !c.lastKey.IsZero() && now.Sub(c.lastKey) < remoteBusy:
@@ -373,6 +374,30 @@ func (c *CrossModel) remoteHeldFor(msg remoteMsg, now time.Time) (why string, he
 // dashboard's reading to open (startDue).
 func (c *CrossModel) approvalDue() bool {
 	return c.start != nil && c.start.remote && c.start.Approval
+}
+
+// outsideDue reports whether a confirmation screen asked for from outside is on its way:
+// its change's overview is to be read, or the screen itself, or it waits for what is typed
+// or asked over its place to end. (Read, failed or not to open: no longer.)
+func (m *Model) outsideDue() bool {
+	a := m.outside
+	switch l := m.lateScr; {
+	case l != nil && (l.at.band != "" || a != nil && l.at == a):
+		return true
+	case a == nil:
+		return false
+	case a == m.afterAt:
+		return m.afterOvID == m.changeID
+	}
+	return a.band != "" // (outsideRead ends it)
+}
+
+// outsideRead ends the wait for the confirmation screen asked for at at, whose reading came
+// in: it opens now, waits (lateScr) or does not open.
+func (m *Model) outsideRead(at *asked) {
+	if at != nil && at == m.outside {
+		m.outside = nil
+	}
 }
 
 // looked ends unlooked at the user's first key since the view went to a place given by

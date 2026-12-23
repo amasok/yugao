@@ -45,12 +45,17 @@ func (c *CrossModel) openAt(in *Model, id string) tea.Cmd {
 	if c.enterThen == nil {
 		in.afterOvID = ""
 	}
-	c.enterThen = nil
+	out := c.enterThen != nil && c.enterBand != ""
+	c.enterThen, c.enterBand = nil, ""
 	if t, ok := in.top().(*tabsView); ok && k != tabOverview {
 		cmd = tea.Batch(cmd, t.switchTo(in, k))
 	}
 	in.afterAt = in.askedHere()
 	in.afterAt.typed = c.pressed != c.enterPressed
+	in.outside = nil
+	if out {
+		in.outside = in.afterAt
+	}
 	if ask {
 		// @ on the dashboard's row (design-dashboard.md 1 章): the screen of asking the
 		// agent, on top of the change's.
