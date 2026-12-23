@@ -252,6 +252,31 @@ func ListedGroups(scope string, cands review.ApprovalCandidates) ([]readmodel.Li
 	return out, nil
 }
 
+// ListedReviews are the marks of the reviews of every other person's open change among the
+// candidates cands, by the change's id (the TUI's dashboard, openspec/changes/
+// approval-marks design.md 7.1): as approval list marks them, those with no item there too.
+func ListedReviews(cands review.ApprovalCandidates) (map[string]readmodel.ReviewMark, error) {
+	out := map[string]readmodel.ReviewMark{}
+	for _, cd := range cands.Changes {
+		cv, ok, err := candidateOf("", cd) // (the repository is of the link proposals of one's own)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || !cv.c.IsTheirs() {
+			continue
+		}
+		mark := candidateMark(cd)
+		out[cd.ID] = readmodel.ReviewMarkOf(reviewMarks(cv.c, cd), cd.AgentDrafts, mark, readmodel.NeedsYou(mark))
+	}
+	return out, nil
+}
+
+// candidateMark is the mark of cd's row in the cross-repo view.
+func candidateMark(cd review.ApprovalCandidate) string {
+	return readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
+		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
+}
+
 // groupKey is a screen: a change and the kind of its screen.
 type groupKey struct{ change, kind string }
 
@@ -282,9 +307,7 @@ func listedItemState(it review.ApprovalGroupItemCandidate, gates map[string][]ga
 func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView,
 	grouped map[groupKey]groupMark) ([]readmodel.ApprovalItem, error) {
 	c, s, es, ls, pr := cv.c, cv.s, cv.es, cv.ls, cv.pr
-	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
-		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
-	needs := readmodel.NeedsYou(mark)
+	needs := readmodel.NeedsYou(candidateMark(cd))
 	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
 	// a proposal, or with a rewrite held or failed (editShown).
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)

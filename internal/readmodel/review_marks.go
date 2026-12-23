@@ -21,6 +21,40 @@ var (
 		review.EventComment: tProposedComment, review.EventRequestChanges: tProposedChanges}
 )
 
+// ReviewMark is the review of another person's open change as the dashboard marks it
+// (openspec/changes/approval-marks design.md 1, 2 and 7.1 章). Every draft is counted: the
+// screen is a person's only.
+type ReviewMark struct {
+	Event string // the kind proposed ("" for no proposal)
+	Old   bool   // the proposal is not of the pull request's head (never with no kind)
+	// Waiting and Accepted are the drafts the confirmation screen lists, but the memos: an
+	// agent's to accept, and the others.
+	Waiting, Accepted int
+	Agent             bool   // an agent wrote one of them first
+	Mark              string // the change's (MarkOf)
+	Listed            bool   // approval list has its review_pr item
+}
+
+// ReviewMarkOf is in as the dashboard's mark, its values checked as approval list's are.
+func ReviewMarkOf(in ReviewMarksIn, agent bool, mark string, listed bool) ReviewMark {
+	m := reviewMarksOf(in)
+	return ReviewMark{Event: m.ProposedEvent, Old: m.ProposalOld, Waiting: count(in.Drafts.Waiting),
+		Accepted: count(in.Drafts.Accepted), Agent: agent, Mark: mark, Listed: listed}
+}
+
+// Reviewed reports whether an agent put something in the review not sent yet: a kind or a
+// draft (is:reviewed, design.md 3.1).
+func (m ReviewMark) Reviewed() bool { return m.Event != "" || m.Agent }
+
+// stuck reports whether the sending is held or failed.
+func (m ReviewMark) stuck() bool { return m.Mark == MarkHeld || m.Mark == MarkFailed }
+
+// waits reports whether section 4 has a row of the review: on approval list, with something
+// prepared, or its sending held or failed (design.md 1 章).
+func (m ReviewMark) waits() bool {
+	return m.Listed && (m.Event != "" || m.Waiting > 0 || m.Accepted > 0 || m.stuck())
+}
+
 // ProposedText is the kind an agent proposed for a review, in words (no proposal for "" and
 // for a value that is no kind).
 func ProposedText(l i18n.Lang, event string) string {

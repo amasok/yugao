@@ -212,6 +212,9 @@ func (c *CrossModel) othersRead() bool { return c.others != nil }
 // startMatches reports whether the dashboard's row r is what s points at: a change by its
 // id or its branch, a pull request by its number.
 func startMatches(r readmodel.DashRow, s StartAt) bool {
+	if r.Section == readmodel.DashApprovals {
+		return false // the change's row of section 1 is the one opened
+	}
 	switch r.Kind {
 	case readmodel.DashOther, readmodel.DashTheirs, readmodel.DashChange, readmodel.DashMinePR:
 	default:

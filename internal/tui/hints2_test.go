@@ -233,6 +233,13 @@ func crossCases() []crossCase {
 		}), []string{"F", "R", "g", "?"}, []i18n.Text{tKeyUnfilter}, dashHelpTexts}, // the filter left none
 		{"section 4, a request", sec4(readmodel.DashRequest), []string{"c", "}/{", "enter", "S", "?"}, []i18n.Text{tDashKeySend}, dashHelpTexts},
 		{"section 4, an approval", sec4(readmodel.DashApproval), []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
+		{"section 4, a review", func(t *testing.T, w, h int) *CrossModel {
+			c := marksModel(t, w, h, marksRepos())
+			rpress(c, "4")
+			noPreview(t, c)
+			onRow(t, c, func(r readmodel.DashRow) bool { return r.Kind == readmodel.DashTheirs })
+			return c
+		}, []string{"enter", "S", "?"}, []i18n.Text{tDashKeyPlace}, dashHelpTexts},
 		// 2.2
 		{"repositories", repos(nil), []string{"enter", "/", "a", "x", "p", "?"}, nil, tReposHelp},
 		{"repositories, typing", repos(func(c *CrossModel) { rpress(c, "/") }), []string{"enter", "esc"}, []i18n.Text{tKeyClearIt}, nil},
@@ -307,11 +314,15 @@ func TestDashKeysFollowTheKeys(t *testing.T) {
 			}
 		}
 	}
-	a := approvalsModel(t, 100, 30)
-	for _, r := range a.dashRows() {
-		a.dash.sel[a.dash.sec] = r.ID()
-		if got := slices.Contains(hintKeys(a.dashKeys()), "S"); got != a.dashCanSend(r) {
-			t.Errorf("section 4 %s: S on the line %v, dashCanSend %v", r.ID(), got, a.dashCanSend(r))
+	for _, a := range []*CrossModel{approvalsModel(t, 100, 30), groupMarksModel(t, 100)} {
+		for _, r := range a.dashRows() {
+			a.dash.sel[a.dash.sec] = r.ID()
+			if r.Kind == readmodel.DashGroup || r.Kind == readmodel.DashGroupItem {
+				continue // (their line is the group's: tDashKeyItem)
+			}
+			if got := slices.Contains(hintKeys(a.dashKeys()), "S"); got != a.dashCanSend(r) {
+				t.Errorf("section 4 %s: S on the line %v, dashCanSend %v", r.ID(), got, a.dashCanSend(r))
+			}
 		}
 	}
 }

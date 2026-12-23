@@ -94,7 +94,7 @@ func openCross(folder string, o options, here *Services) (*CrossServices, error)
 	reader := ghsync.NewImporter(ghsync.ImportWith(o.newClient()))
 	clock := app.SystemClock{}
 	reg := registryAdapter{book: book, places: &placeChecker{o: o}, here: h}
-	peeker := registryPeeker{book: book, clock: clock, here: h}
+	peeker := registryPeeker{book: book, clock: clock, here: h, reviews: true}
 	syncers := registrySyncers{book: book, key: filepath.Join(cfg, approvalkey.FileName), reader: reader, beforeApply: o.beforeApply, o: o}
 	cross := app.NewCross(reg, peeker, othersReader{reader}, syncers, clock)
 	// The search of an owner's repositories (the registration screen) shares the view's
@@ -320,10 +320,12 @@ type registryPeeker struct {
 	// here is the repository the TUI started in (nil: none), read by its temporary entry
 	// while it is not registered.
 	here *hereEntry
+	// reviews has Peek read the marks of the reviews too (peekOpt): the dashboard's only.
+	reviews bool
 }
 
 func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRepo, error) {
-	r, _, err := a.PeekHeads(ctx, key, nil)
+	r, _, err := a.peek(ctx, key, peekOpt{reviews: a.reviews})
 	return r, err
 }
 
@@ -331,6 +333,10 @@ func (a registryPeeker) Peek(ctx context.Context, key string) (readmodel.CrossRe
 // same transaction which of heads one's own changes have as their head
 // (openspec/changes/cross-planned design.md 3 章, app.HeadsPeeker).
 func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+	return a.peek(ctx, key, peekOpt{heads: heads})
+}
+
+func (a registryPeeker) peek(ctx context.Context, key string, opt peekOpt) (readmodel.CrossRepo, map[string]bool, error) {
 	e, ok := a.book.Lookup(key)
 	if !ok {
 		e, ok = a.here.lookup(key)
@@ -380,7 +386,7 @@ func (a registryPeeker) PeekHeads(ctx context.Context, key string, heads []strin
 			out.Worktrees = len(w.List)
 		}
 	}
-	return peekStoreHeads(ctx, out, f.Common, heads)
+	return peekStoreWith(ctx, out, f.Common, opt)
 }
 
 // entryScope is e's scope (its owner/name) when it is e's alone in book's registration
@@ -449,6 +455,20 @@ func peekStore(ctx context.Context, out readmodel.CrossRepo, common repopath.Com
 
 // peekStoreHeads is peekStore with which of heads one's own changes have as their head.
 func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopath.Common, heads []string) (readmodel.CrossRepo, map[string]bool, error) {
+	return peekStoreWith(ctx, out, common, peekOpt{heads: heads})
+}
+
+// peekOpt is what a reading of a store reads beside the rows.
+type peekOpt struct {
+	heads []string // peekStoreHeads'
+	// reviews: the marks of the reviews of other people's open changes (CrossRepo.Reviews,
+	// openspec/changes/approval-marks design.md 7.1).
+	reviews bool
+}
+
+// peekStoreWith is peekStore with what opt asks for.
+func peekStoreWith(ctx context.Context, out readmodel.CrossRepo, common repopath.Common, opt peekOpt) (readmodel.CrossRepo, map[string]bool, error) {
+	heads := opt.heads
 	ro, err := store.OpenReadOnly(ctx, common)
 	if err != nil {
 		r, err := storeFailed(out, err)
@@ -488,12 +508,19 @@ func peekStoreHeads(ctx context.Context, out readmodel.CrossRepo, common repopat
 	out.LinkedFull = sum.LinkedFull
 	out.DashMany = sum.DashMany
 	out.Requests = readmodel.CrossRequestsOf(sum.Requests)
-	if sum.HasGroups {
-		// The agents' groups of approvals (#213, approval-groups design-ui.md 1.1), judged as
-		// approval list judges them: one that cannot be read is not shown.
-		if cands, err := ro.ApprovalCandidates(ctx, review.MaxApprovalCandidates); err == nil {
+	if reviews := opt.reviews && len(sum.TheirsOpen) > 0; sum.HasGroups || reviews {
+		// The agents' groups of approvals (#213, approval-groups design-ui.md 1.1) and the
+		// reviews' marks, judged as approval list judges them: a group that cannot be read is
+		// not shown, and reviews not read are said (ReviewsFailed).
+		cands, err := ro.ApprovalCandidates(ctx, review.MaxApprovalCandidates)
+		if err == nil && sum.HasGroups {
 			out.Groups, _ = app.ListedGroups(out.Scope, cands)
 		}
+		if err == nil && reviews {
+			out.Reviews, err = app.ListedReviews(cands)
+			out.ReviewsMore = cands.More > 0
+		}
+		out.ReviewsFailed = reviews && err != nil
 	}
 	for _, c := range sum.Closed {
 		row := readmodel.CrossRowOf(out.Name, c)

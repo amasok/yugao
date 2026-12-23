@@ -113,6 +113,9 @@ var (
 		"             y copy the row's PR (acme/api#52)  Y copy its URL  ctrl+r read and sort again")
 	tDashHelpFilter = i18n.New("             f 絞り込みを選ぶ  / 文字で絞る (repo:・to:・author:・is:new/unreplied/waiting/fixed/draft/closed)  F 外す (セクションごと)",
 		"             f pick a filter  / type one (repo:, to:, author:, is:new/unreplied/waiting/fixed/draft/closed)  F off (each section's own)")
+	// tDashHelpMarks is proposal: and is:reviewed (approval-marks design.md 3 章).
+	tDashHelpMarks = i18n.New("             proposal:approve/comment/changes/none・is:reviewed (1 レビュー待ちと 4 承認待ちだけ。agent の種類の案で・agent が案か下書きを置いてまだ送っていない PR だけに絞る)",
+		"             proposal:approve/comment/changes/none, is:reviewed (sections 1 and 4 only; by the kind an agent proposed, and the PRs an agent left a proposal or a draft on, not sent yet)")
 	// tDashHelpLane is lane: in the keys' screen (approval-lane design-ui.md 1.6).
 	tDashHelpLane = i18n.New("             lane:<レーン>・lane:- (4 承認待ちだけ。レーンは確かめていない目印。頼んだことの行は絞らない)",
 		"             lane:<lane>, lane:- (section 4 only; a lane is a mark not checked; the requests' rows are not narrowed)")
@@ -668,9 +671,16 @@ func (c *CrossModel) renderDash() string {
 			laneEmpty = tDashLaneNoneAll.F(c.lang, c.laneWord(d.filters[d.sec].lane))
 		}
 	}
+	// Why some rows or marks are not shown: one line each, taking at most half of the rows'
+	// lines (#199, dash_reviews.go).
+	dnotes := c.dashReviewNotes()
+	if d.sec == readmodel.DashMine {
+		dnotes = c.dashMineNotes()
+	}
+	notes := c.dashNoteLines(dnotes, lw, room/2)
 	if d.sec == readmodel.DashApprovals && len(rows) > 0 {
 		// The requests' 段 with their results, and approval list's rows (dash_results.go).
-		left = append(left, c.dashApprovalBody(rows, cur, lw, room, now)...)
+		left = append(left, c.dashApprovalBody(rows, cur, lw, room, tallRows(room), notes, now)...)
 		if laneEmpty != "" {
 			left = append(left, stDim.Render(cut(laneEmpty, lw)))
 		}
@@ -696,14 +706,8 @@ func (c *CrossModel) renderDash() string {
 		default:
 			left = append(left, stDim.Render(tDashEmpty.In(c.lang)))
 		}
-		rowRoom := room
-		if d.sec == readmodel.DashMine {
-			// Why some of your pull requests are not shown, and why the syncs did not
-			// write: one line each, taking at most half of the rows' lines (#199).
-			notes := c.dashNoteLines(c.dashMineNotes(), lw, room/2)
-			left = append(left, notes...)
-			rowRoom = max(room-len(notes), 1)
-		}
+		left = append(left, notes...)
+		rowRoom := max(room-len(notes), 1)
 		var items itemLines
 		for _, r := range rows {
 			switch {
@@ -737,6 +741,10 @@ func (c *CrossModel) renderDash() string {
 	legend := tDashLegend
 	if local {
 		legend = tLocalLegend
+	}
+	if d.sec == readmodel.DashApprovals && tallRows(room) && hasMarksLine(rows) {
+		// The rows have no threads' marks but the reviews' (approval-marks design.md 2.5).
+		legend = tDashMarksLegend
 	}
 	left = append(left, stDim.Render(" "+legend.In(c.lang)))
 	h := room + dashChrome - 1 // the panels: all of the body but the sections' line
@@ -889,8 +897,12 @@ func (k dashCols) tallLines(c *CrossModel, r readmodel.DashRow, now time.Time, w
 	if r.Head != "" {
 		meta = append(meta, oneLine(r.Head))
 	}
-	line2 := strings.Repeat(" ", cellWidth(head)) + strings.Join(meta, " "+gl().Dot+" ")
-	return []string{cut(line1, w), stDim.Render(cut(line2, w))}
+	sep := " " + gl().Dot + " "
+	indent, rest := strings.Repeat(" ", cellWidth(head)), strings.Join(meta, sep)
+	if p := c.proposedHead(r, sep); p != "" {
+		return []string{cut(line1, w), fitStyled(indent+p+stDim.Render(rest), w)}
+	}
+	return []string{cut(line1, w), stDim.Render(cut(indent+rest, w))}
 }
 
 // dashCI is the CI column of checks (○ for pending: … is a thread awaiting them).
@@ -968,5 +980,5 @@ func (c *CrossModel) renderDashHelp() string {
 }
 
 // dashHelpTexts are the dashboard's own part of its key list.
-var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpLane, tDashHelpTabs,
+var dashHelpTexts = []i18n.Text{tDashHelp1, tDashHelp3, tDashHelpCopy, tDashHelpFilter, tDashHelpMarks, tDashHelpLane, tDashHelpTabs,
 	tDashHelpLeft, tDashHelpLeftX, tDashHelpSec4, tDashHelpSec4Keys, tDashHelpSec4Group, tDashHelp5, tDashHelp4, tDashHelp6}

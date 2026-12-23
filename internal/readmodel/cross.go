@@ -101,6 +101,13 @@ type CrossRepo struct {
 	// dashboard's rows of a day and of what a cleanup left (#258, openspec/changes/archive/2026-12-23-pr-followup
 	// design-merge.md 5 章).
 	Merged []MergedRow `json:"-"`
+	// Reviews are the marks of the reviews of other people's open changes, by the change's
+	// id (openspec/changes/approval-marks design.md 7.1), read for the dashboard only.
+	// ReviewsFailed: they could not be read; ReviewsMore: some changes of the store were
+	// not read (review.MaxApprovalCandidates).
+	Reviews       map[string]ReviewMark `json:"-"`
+	ReviewsFailed bool                  `json:"-"`
+	ReviewsMore   bool                  `json:"-"`
 }
 
 // RepoKey returns r.Key when set, falling back to r.Name.
