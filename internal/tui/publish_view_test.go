@@ -203,8 +203,8 @@ func TestPubViewOnModel(t *testing.T) {
 }
 
 // An approval that ends while another screen opened on top closes the screen all the same;
-// one refused for a change seen reads it again, and the screen read again does not stay
-// under the other one waiting for a read already in: y goes through on the new one.
+// one refused for a change seen reads it again in its place, under the other one (#299): y
+// goes through on it once the other is closed, and a second passed.
 func TestPubViewDoneUnderAnother(t *testing.T) {
 	t.Parallel()
 	p := &fakePublisher{}
@@ -234,15 +234,20 @@ func TestPubViewDoneUnderAnother(t *testing.T) {
 			pubs++
 		}
 	}
-	if pubs != 1 || !onTop[*pubView](m) || len(m.stack) != 4 || pubOf(m).reads != 0 || !pubOf(m).draft {
+	if pubs != 1 || !onTop[*mergeView](m) || len(m.stack) != 4 || pubOf(m).reads != 0 || !pubOf(m).draft {
 		t.Fatalf("read again under the merge: %v %+v", m.stack, pubOf(m))
 	}
 	p.fail = nil
+	keyCmd(m, "esc")
+	if approve = keyCmd(m, "y"); approve != nil {
+		t.Fatal("y as the screen read again came on show was taken")
+	}
+	yWaited(m)
 	if approve = keyCmd(m, "y"); approve == nil {
 		t.Fatalf("y on the screen read again: status %q", m.status)
 	}
 	m.update(approve())
-	if pubOf(m) != nil || !onTop[*mergeView](m) {
+	if pubOf(m) != nil || !onTop[*overviewView](m) {
 		t.Fatalf("approved again: %v", m.stack)
 	}
 }

@@ -68,7 +68,7 @@ func TestRemoteBugStaleConfirmBand(t *testing.T) {
 	m.changeID = "chg_here"
 	m.remoteConfirm = "外から開きました"
 	m.gotPrep(prepMsg{id: "chg_other", pv: readmodel.PublishPreview{ChangeID: "chg_other"}})
-	m.gotSendPrep("chg_other", reviewSend(sendAllPV("chg_other")), nil, "")
+	m.gotSendPrep("chg_other", reviewSend(sendAllPV("chg_other")), nil, "", false, nil)
 	m.gotPrep(prepMsg{id: "chg_here", pv: pubPV("chg_here")})
 	if viewOf[*pubView](m) == nil {
 		t.Fatal("no screen")

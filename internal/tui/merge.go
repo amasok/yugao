@@ -36,6 +36,7 @@ type (
 		err error
 		// cleanErr is why what may be cleaned up was not read: the merge goes on without.
 		cleanErr error
+		at       *asked // where it was asked for (late_screen.go)
 	}
 	mergeApprovedMsg struct {
 		id  string
@@ -57,9 +58,10 @@ func (m *Model) prepareMerge() tea.Cmd {
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	m.setStatus(tPullingGitHub.In(m.lang))
+	at := askedFor[*mergeView](m)
 	return func() tea.Msg {
 		pv, err := p.PrepareMerge(m.ctx, me, id)
-		msg := mergePrepMsg{id: id, pv: pv, err: err}
+		msg := mergePrepMsg{id: id, pv: pv, err: err, at: at}
 		if err == nil {
 			msg.pv.Cleanup, msg.cleanErr = m.prepareClean(m.ctx, pv)
 		}
@@ -69,24 +71,21 @@ func (m *Model) prepareMerge() tea.Cmd {
 
 func (m *Model) gotMergePrep(msg mergePrepMsg) tea.Cmd {
 	if msg.id != m.changeID {
+		m.notOpened(msg.at)
 		return nil
 	}
 	if msg.err != nil {
-		if onTop[*mergeView](m) {
-			m.pop()
-		}
 		m.setErr(msg.err)
 		return m.reload()
 	}
-	ms := &mergeView{pv: msg.pv, cleanErr: msg.cleanErr}
-	ms.firstClean()
-	if onTop[*mergeView](m) {
-		m.stack[len(m.stack)-1] = ms // read again: the screen starts over
-	} else {
-		m.pushView(ms)
-	}
-	m.status = ""
-	return m.reload()
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		ms := &mergeView{pv: msg.pv, cleanErr: msg.cleanErr}
+		ms.firstClean()
+		reopen(m, confirmOn[*mergeView](m, msg.id), ms)
+		m.opened(at, ms)
+		m.status = ""
+		return m.reload()
+	})
 }
 
 func (ms *mergeView) title(m *Model) string {
@@ -187,8 +186,8 @@ func (ms *mergeView) all(l i18n.Lang, w int) ([]string, int) {
 }
 
 func (ms *mergeView) key(m *Model, s string) tea.Cmd {
-	if ms.busy {
-		return nil
+	if ms.busy || m.confirmHeld(s, "y", "1", "2", "3", "space", " ") {
+		return nil // (held: late_screen.go)
 	}
 	switch s {
 	case "esc", "q":

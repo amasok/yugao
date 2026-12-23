@@ -4,6 +4,7 @@ import (
 	"context"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/amasok/yugao/internal/readmodel"
 )
@@ -14,9 +15,16 @@ import (
 // submit over a pending review before anything is approved.
 
 func reviewModel(pv readmodel.ReviewPreview) *Model {
-	m := &Model{ctx: context.Background(), width: 100, height: 40}
+	m := &Model{ctx: context.Background(), width: 100, height: 40, opt: Options{Now: time.Now}}
 	m.stack = []view{newOverviewView(), reviewSend(pv)}
 	return m
+}
+
+// yWaited lets the second a confirmation screen waits before its y (holdY) pass.
+func yWaited(m *Model) {
+	m.Update(nil)
+	now := m.opt.Now().Add(remoteWaitY)
+	m.opt.Now = func() time.Time { return now }
 }
 
 func reviewPV() readmodel.ReviewPreview {

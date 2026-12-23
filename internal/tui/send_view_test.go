@@ -66,7 +66,7 @@ func (f *fakeSender) PrepareReview(_ context.Context, _ actor.Actor, id string, 
 	f.mu.Lock()
 	defer f.mu.Unlock()
 	f.again = append(f.again, again)
-	return reviewPV(), nil
+	return reviewPVOf(id), nil
 }
 
 func (f *fakeSender) ApproveReview(_ context.Context, _ actor.Actor, pv readmodel.ReviewPreview) ([]outbox.Op, error) {
@@ -94,6 +94,13 @@ func (d *draftsSaved) DraftReply(_ context.Context, _ actor.Actor, _, body strin
 	defer d.mu.Unlock()
 	d.bodies = append(d.bodies, body)
 	return review.GHReply{}, nil
+}
+
+// reviewPVOf is reviewPV of change id.
+func reviewPVOf(id string) readmodel.ReviewPreview {
+	pv := reviewPV()
+	pv.ChangeID = id
+	return pv
 }
 
 func respPV(id string) readmodel.RespondPreview {
@@ -199,6 +206,7 @@ func TestSendViewOnModel(t *testing.T) {
 		t.Errorf("read again with again %v", got)
 	}
 
+	yWaited(m)
 	cmd := keyCmd(m, "y")
 	if cmd == nil || !m.sendingNow() {
 		t.Fatalf("y: nothing approved (status %q)", m.status)
@@ -259,7 +267,7 @@ func TestReviewSendViewOnModel(t *testing.T) {
 	t.Parallel()
 	p, rv := &fakeSender{}, &draftsSaved{}
 	m, c := viewModel(t, func(o *Options) { o.Publish, o.Review = p, rv })
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	if !onTop[*sendAllView](m) || !strings.Contains(m.render(), "送る前の確認 ─ octo/hello") {
 		t.Fatalf("not opened: %v\n%s", m.stack, m.render())
 	}
@@ -278,7 +286,7 @@ func TestReviewSendViewOnModel(t *testing.T) {
 	if rs := reviewSendOf(m); len(rv.bodies) != 1 || rs == nil || !rs.loading {
 		t.Fatalf("not read again: saved %q, %+v", rv.bodies, rs)
 	}
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	if rs := reviewSendOf(m); rs == nil || rs.loading || !rs.drawn || rs.rev.Event != readmodel.ReviewApprove || len(m.stack) != 3 {
 		t.Fatalf("read again: %v %+v", m.stack, rs)
 	}
@@ -292,7 +300,7 @@ func TestReviewSendViewOnModel(t *testing.T) {
 		t.Fatalf("approved %+v: screen %T", p.reviews, m.top())
 	}
 
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	keyCmd(m, "esc")
 	if !onTop[*overviewView](m) || m.status != "やめました" || reviewSendOf(m) != nil {
 		t.Fatalf("esc: screen %T status %q", m.top(), m.status)
@@ -314,7 +322,7 @@ func TestSendViewsDoneUnderAnother(t *testing.T) {
 	}
 	keyCmd(m, "esc")
 
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	approve = keyCmd(m, "y")
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(approve())
@@ -333,7 +341,7 @@ func TestSendViewsDoneUnderAnother(t *testing.T) {
 		t.Fatalf("replies failed: %v status %q", m.stack, m.status)
 	}
 	keyCmd(m, "esc")
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	approve = keyCmd(m, "y")
 	m.update(approve())
 	if reviewSendOf(m) != nil || !onTop[*overviewView](m) || !m.isErr || m.status != "送れません" {
@@ -342,9 +350,8 @@ func TestSendViewsDoneUnderAnother(t *testing.T) {
 }
 
 // An approval refused for a change seen while another screen opened on top reads the
-// screen to send again: the new one opens on top and the old one, left under the other
-// screen waiting for a read already in, goes. Going back does not find it, and y on the
-// new one approves.
+// screen to send again in its place, under the other one (#299): y approves on it once back
+// there, a second later.
 func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 	t.Parallel()
 	count := func(m *Model, of func(view) bool) int {
@@ -368,21 +375,25 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 	}
 	m.update(read())
 	sends := count(m, func(v view) bool { _, ok := v.(*sendAllView); return ok })
-	if sends != 1 || !onTop[*sendAllView](m) || sendOf(m).loading || len(m.stack) != 4 {
+	if sends != 1 || !onTop[*mergeView](m) || sendOf(m).loading || len(m.stack) != 4 {
 		t.Fatalf("replies read again under the merge: %v (%d screens to send)", m.stack, sends)
 	}
 	p.fail = nil
+	keyCmd(m, "esc")
+	if keyCmd(m, "y") != nil {
+		t.Fatal("y as the replies read again came on show was taken")
+	}
+	yWaited(m)
 	if approve = keyCmd(m, "y"); approve == nil {
 		t.Fatalf("y on the screen read again: status %q", m.status)
 	}
 	m.update(approve())
-	keyCmd(m, "esc")
 	if !onTop[*overviewView](m) || sendOf(m) != nil {
 		t.Fatalf("back from the merge: %v", m.stack)
 	}
 
 	p.fail = app.ErrChanged
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	approve = keyCmd(m, "y")
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	_, read = m.update(approve())
@@ -391,22 +402,26 @@ func TestSendViewsReadAgainUnderAnother(t *testing.T) {
 	}
 	m.update(read())
 	reviews := count(m, func(v view) bool { _, ok := v.(*sendAllView); return ok })
-	if reviews != 1 || !onTop[*sendAllView](m) || reviewSendOf(m).loading || len(m.stack) != 4 {
+	if reviews != 1 || !onTop[*mergeView](m) || reviewSendOf(m).loading || len(m.stack) != 4 {
 		t.Fatalf("review read again under the merge: %v (%d screens to send)", m.stack, reviews)
 	}
 	p.fail = nil
+	keyCmd(m, "esc")
+	if keyCmd(m, "y") != nil {
+		t.Fatal("y as the review read again came on show was taken")
+	}
+	yWaited(m)
 	if approve = keyCmd(m, "y"); approve == nil {
 		t.Fatalf("y on the review read again: status %q", m.status)
 	}
 	m.update(approve())
-	keyCmd(m, "esc")
 	if !onTop[*overviewView](m) || reviewSendOf(m) != nil {
 		t.Fatalf("back from the merge: %v", m.stack)
 	}
 }
 
 // A screen to send read again while another screen opened on top carries over, to the new
-// one opened on top, the reads again still on their way (two asked, one in: still
+// one in its place, the reads again still on their way (two asked, one in: still
 // loading, and one left) and the way to send chosen with p (#153 e).
 func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
 	t.Parallel()
@@ -429,8 +444,8 @@ func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
 	old.resp.SendMode, old.reads = readmodel.SendPending, 2
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
 	m.update(respPrepMsg{id: c.ov.ID, pv: respPV(c.ov.ID)})
-	ss, ok := m.top().(*sendAllView)
-	if !ok || !gone(old) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
+	ss := sendOf(m)
+	if ss == nil || !gone(old) || len(m.stack) != 4 || !onTop[*mergeView](m) {
 		t.Fatalf("replies read again: %v", m.stack)
 	}
 	if ss.reads != 1 || !ss.loading || ss.resp.SendMode != readmodel.SendPending {
@@ -438,16 +453,16 @@ func TestSendViewsReopenUnderAnotherCarry(t *testing.T) {
 	}
 	m.stack = m.stack[:2]
 
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
 	rold := reviewSendOf(m)
 	if rold == nil || reviewPV().SendMode == readmodel.SendPending {
 		t.Fatalf("review: %v", m.stack)
 	}
 	rold.rev.SendMode, rold.reads = readmodel.SendPending, 3
 	m.update(mergePrepMsg{id: c.ov.ID, pv: mergePreview(c.ov.ID)})
-	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPV()})
-	rs, ok := m.top().(*sendAllView)
-	if !ok || !gone(rold) || len(m.stack) != 4 || viewOf[*mergeView](m) == nil {
+	m.update(reviewPrepMsg{id: c.ov.ID, pv: reviewPVOf(c.ov.ID)})
+	rs := reviewSendOf(m)
+	if rs == nil || !gone(rold) || len(m.stack) != 4 || !onTop[*mergeView](m) {
 		t.Fatalf("review read again: %v", m.stack)
 	}
 	if rs.reads != 2 || !rs.loading || rs.rev.SendMode != readmodel.SendPending {

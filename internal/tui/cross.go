@@ -264,6 +264,10 @@ type CrossModel struct {
 	enterAsk bool
 	// enterThen is run on the change opened next once its overview is read (dash_results.go).
 	enterThen func(*Model) tea.Cmd
+	// pressed counts the keys pressed, and enterPressed is it when the change was entered
+	// (late_screen.go).
+	pressed, enterPressed int
+
 	help      bool
 	pick      *regPickState
 	mig       *migState
@@ -713,6 +717,16 @@ func (c *CrossModel) setErr(err error) { c.status, c.isErr = termsafe.ErrorText(
 func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if _, key := msg.(tea.KeyPressMsg); key {
+		// Also one dropped or taken before the screen gone into sees it.
+		c.pressed++
+		if c.inner != nil {
+			c.inner.pressed++
+		}
+	}
+	if c.inner != nil {
+		c.inner.outAsk = c.remoteAsk != nil
+	}
 	if c.noteInput(msg) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil
@@ -1039,6 +1053,7 @@ func (c *CrossModel) watch() tea.Cmd {
 // (design.md 5.4 の「同じプロセス」): the readings and the sync are stopped first, and
 // waited for.
 func (c *CrossModel) enter(req enterReq) tea.Cmd {
+	c.enterPressed = c.pressed
 	// The preview's screen is closed first: the screen gone into opens its own store.
 	c.peekCloseNow()
 	if c.isHere(req.name) {

@@ -1,7 +1,6 @@
 package tui
 
 import (
-	"errors"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -21,6 +20,8 @@ type ffView struct {
 	pv   readmodel.FFPreview
 	off  int
 	busy bool // taking the commits in
+	// reading: read again (what runs changed): y waits for it.
+	reading bool
 }
 
 type (
@@ -29,6 +30,10 @@ type (
 		pv   readmodel.FFPreview
 		err  error
 		note string // what to say once it opened ("設定が変わりました")
+		// again is the screen that asked to be read again; nil, at is where it was asked for
+		// (late_screen.go).
+		again *ffView
+		at    *asked
 	}
 	ffDoneMsg struct {
 		id  string
@@ -37,16 +42,21 @@ type (
 	}
 )
 
-// openFastForward reads the fast-forward's screen of the open change (F in the overview).
-func (m *Model) openFastForward(note string) tea.Cmd {
+// openFastForward reads the fast-forward's screen of the open change: anew (F in the
+// overview; again nil), or again's, saying note.
+func (m *Model) openFastForward(again *ffView, note string) tea.Cmd {
 	if m.opt.FastForward == nil || m.ov == nil {
 		return nil
 	}
 	id, f := m.ov.ID, m.opt.FastForward
+	if again != nil {
+		again.reading = true
+	}
 	m.setStatus(tPubAsking.In(m.lang))
+	at := askedFor[*ffView](m)
 	return func() tea.Msg {
 		pv, err := f.PrepareFastForward(m.ctx, me, id)
-		return ffPrepMsg{id: id, pv: pv, err: err, note: note}
+		return ffPrepMsg{id: id, pv: pv, err: err, note: note, again: again, at: at}
 	}
 }
 
@@ -59,31 +69,38 @@ func (m *Model) ffOverviewKey(s string) (tea.Cmd, bool) {
 		m.setStatus(tFFOnlyPublished.In(m.lang))
 		return nil, true
 	}
-	return m.openFastForward(""), true
+	return m.openFastForward(nil, ""), true
 }
 
 func (m *Model) gotFFPrep(msg ffPrepMsg) tea.Cmd {
+	fs := &ffView{pv: msg.pv}
+	if msg.again != nil {
+		if !containsView(m.stack, msg.again) {
+			return nil // closed meanwhile
+		}
+		if msg.err != nil {
+			m.drop(msg.again)
+			m.setErr(msg.err)
+			return nil
+		}
+		m.swap(msg.again, fs, false) // (what runs changed)
+		m.noteStatus(msg.note)
+		return nil
+	}
 	if msg.id != m.changeID {
+		m.notOpened(msg.at)
 		return nil
 	}
 	if msg.err != nil {
-		if onTop[*ffView](m) {
-			m.pop()
-		}
 		m.setErr(msg.err)
 		return nil
 	}
-	if onTop[*ffView](m) {
-		m.stack[len(m.stack)-1] = &ffView{pv: msg.pv} // read again: the screen starts over
-	} else {
-		m.pushView(&ffView{pv: msg.pv})
-	}
-	if msg.note != "" {
-		m.setErr(errors.New(msg.note))
-	} else {
-		m.status = ""
-	}
-	return nil
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		m.pushView(fs)
+		m.opened(at, fs)
+		m.noteStatus(msg.note)
+		return nil
+	})
 }
 
 func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
@@ -106,7 +123,7 @@ func (m *Model) gotFFDone(msg ffDoneMsg) tea.Cmd {
 		m.setStatus(status)
 		return m.reload()
 	case msg.res.Guide != nil && msg.res.Guide.Reason == string(outbox.FFRunsChanged):
-		return m.openFastForward(msg.res.Guide.Text.String())
+		return m.openFastForward(ff, msg.res.Guide.Text.String())
 	case msg.res.Guide != nil:
 		ff.pv.Guide = msg.res.Guide
 		ff.off = 0
@@ -133,6 +150,9 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 	if fs.busy {
 		return nil // taking them in: what comes of it closes the screen
 	}
+	if m.confirmHeld(s, "y") {
+		return nil // (late_screen.go)
+	}
 	switch s {
 	case "esc", "q":
 		m.pop()
@@ -145,6 +165,10 @@ func (fs *ffView) key(m *Model, s string) tea.Cmd {
 		return nil
 	case "y":
 		if fs.pv.Guide != nil || m.opt.FastForward == nil {
+			return nil
+		}
+		if fs.reading {
+			m.setStatus(tReadingAgain.In(m.lang))
 			return nil
 		}
 		fs.busy = true

@@ -78,7 +78,7 @@ func TestSendPendingKeptWhenMadeAgain(t *testing.T) {
 	r.waitFor("新しい内容で出し直しました")
 	r.waitFor("4 にしました")
 	r.waitFor("◉ 下書きのレビューに積む (pending)")
-	r.key("y")
+	r.yAgain()
 	r.waitFor("GitHub の下書きのレビューに積みました")
 	if got := writeOps(f.pulls.Writes()); got != "AddPendingReview,AddThreadReply" {
 		t.Fatalf("writes = %s", got)

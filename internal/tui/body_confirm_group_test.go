@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -70,8 +71,13 @@ func approveGroup(t *testing.T, m *Model, pub *groupSend, clk *groupClock) any {
 	if !onTop[*groupView](m) {
 		t.Fatalf("on %T, not the group's screen", m.top())
 	}
+	g := m.top().(*groupView)
+	hand(m, msgsOf(g.load(m))) // (pressing does not hand the group's reading, nor hand what follows)
 	_, cmd := m.Update(keyMsg("y"))
 	hand(m, msgsOf(cmd))
+	if g.loading {
+		hand(m, msgsOf(g.load(m)))
+	}
 	clk.add(2 * time.Second)
 	_, cmd = m.Update(keyMsg("y"))
 	hand(m, msgsOf(cmd))
@@ -103,6 +109,32 @@ func TestGroupKeepsChoicesOfAScreenClosedWhileRead(t *testing.T) {
 	}
 }
 
+// The item's screen closed as reading it again failed: the group keeps its choices, and
+// approves them on the title and body as they are then.
+func TestGroupKeepsChoicesOfAScreenNotReadAgain(t *testing.T) {
+	t.Parallel()
+	for _, naming := range []bool{false, true} {
+		m, pub, clk := groupConfirm(t, readmodel.ScreenPublish)
+		pressing(m, "D", "c")
+		theBody(t, m)
+		pub.pub.Body, pub.pub.BodyThreads = bodyShorter, 0
+		pub.err = errors.New("offline")
+		got := pressing(m, "esc")
+		if naming {
+			pressing(m, "r", "a", "k")
+		}
+		hand(m, got)
+		if naming {
+			pressing(m, "esc")
+		}
+		pub.err = nil
+		pv, ok := approveGroup(t, m, pub, clk).(readmodel.PublishPreview)
+		if !ok || !pv.Draft || pv.Body != bodyShorter {
+			t.Errorf("naming %v: approved draft %v, %q (%q)", naming, pv.Draft, pv.Body, m.status)
+		}
+	}
+}
+
 // A name typed with a is not in what is read again: the group does not approve without it
 // unsaid, and does once the item's screen was opened again.
 func TestGroupTypedReviewerLostIsSaid(t *testing.T) {
@@ -130,6 +162,7 @@ func TestGroupKeepsTheLinkLeftOut(t *testing.T) {
 		m, pub, clk := groupConfirm(t, readmodel.ScreenPublish)
 		pub.pub.TaskLink = "https://app.asana.com/0/0/1"
 		hand(m, msgsOf(m.prepare(false, m.keepPub(), "")))
+		clk.add(remoteWaitY) // (it reads another thing now)
 		pressing(m, "t")
 		if again { // closed while it is read again
 			pressing(m, "c", "esc")

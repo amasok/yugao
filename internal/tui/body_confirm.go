@@ -29,8 +29,8 @@ var (
 var errGroupLostTyped = i18n.Errorf(tGroupLostTyped)
 
 // rereading reports whether what the screen shows is about to be replaced: it is read again,
-// or will be as the title and body's screen was opened from it.
-func (ps *pubView) rereading() bool  { return ps.stale || ps.reads > 0 }
+// or will be as the title and body's screen was opened from it, or could not be (unread).
+func (ps *pubView) rereading() bool  { return ps.stale || ps.reads > 0 || ps.unread }
 func (ev *editView) rereading() bool { return ev.stale || ev.reads > 0 }
 
 // rereadCmd reads the confirmation screen on show again once it is back from the title and

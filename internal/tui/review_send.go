@@ -18,6 +18,9 @@ type (
 		pv   readmodel.ReviewPreview
 		err  error
 		note string
+		// As respPrepMsg's.
+		reread bool
+		at     *asked
 	}
 	reviewApprovedMsg struct {
 		id  string
@@ -31,14 +34,12 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if ss := viewOf[*sendAllView](m); ss != nil {
-		ss.loading = true
-		ss.reads++
-	}
+	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
+	at := askedFor[*sendAllView](m)
 	return func() tea.Msg {
 		pv, err := p.PrepareReview(m.ctx, me, id, again)
-		return reviewPrepMsg{id: id, pv: pv, err: err, note: note}
+		return reviewPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
 	}
 }
 
@@ -57,7 +58,7 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		}
 	}
 	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv}, msg.err, msg.note)
+	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv}, msg.err, msg.note, msg.reread, msg.at)
 }
 
 func eventText(l i18n.Lang, e string) string {

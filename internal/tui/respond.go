@@ -22,6 +22,10 @@ type (
 		pv   readmodel.RespondPreview
 		err  error
 		note string
+		// reread: asked for by the screen to send, open then; else at is where it was asked
+		// for (late_screen.go).
+		reread bool
+		at     *asked
 	}
 	respApprovedMsg struct {
 		id  string
@@ -39,15 +43,26 @@ func (m *Model) prepareRespond(again bool, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if ss := viewOf[*sendAllView](m); ss != nil {
-		ss.loading = true
-		ss.reads++
-	}
+	reread := m.sendRereads(note)
 	m.setStatus(tPullingGitHub.In(m.lang))
+	at := askedFor[*sendAllView](m)
 	return func() tea.Msg {
 		pv, err := p.PrepareRespond(m.ctx, me, id, again)
-		return respPrepMsg{id: id, pv: pv, err: err, note: note}
+		return respPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
 	}
+}
+
+// sendRereads reports whether the screen to send about to be read is the one open (on show,
+// or read again for note), which then waits for it; else one is opened anew, over another
+// change's or the group's screen say.
+func (m *Model) sendRereads(note string) bool {
+	ss := viewOf[*sendAllView](m)
+	if ss == nil || m.top() != view(ss) && note == "" {
+		return false
+	}
+	ss.loading = true
+	ss.reads++
+	return true
 }
 
 func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
@@ -58,7 +73,7 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 		pv.SendMode = old.resp.SendMode
 	}
 	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.id, &sendAllView{resp: &pv}, msg.err, msg.note)
+	return m.gotSendPrep(msg.id, &sendAllView{resp: &pv}, msg.err, msg.note, msg.reread, msg.at)
 }
 
 func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd { return m.gotSendApproved(msg.err) }
