@@ -272,12 +272,19 @@ func proposalView(p review.ReviewProposal, c review.Change, s opsState) *readmod
 	v := &readmodel.ReviewProposalView{Event: p.Event, SendMode: p.SendMode, Reason: termsafe.String(p.Reason),
 		By: termsafe.String(string(p.ProposedBy)), At: p.ProposedAt, Current: p.Current(c)}
 	for _, o := range s.all {
-		if o.ApprovalKind == outbox.ApprovalReview && o.ApprovedAt.After(p.ProposedAt) {
+		if o.ApprovalKind == outbox.ApprovalReview && sentAfter(p, o.ApprovedAt) {
 			v.SentAfter = true
 			break
 		}
 	}
 	return v
+}
+
+// sentAfter reports whether a review approved at approvedAt was approved after proposal p
+// was put: p is not used any more. The one rule of the screen (proposalView) and of the
+// list of approvals (reviewMarks).
+func sentAfter(p review.ReviewProposal, approvedAt time.Time) bool {
+	return approvedAt.After(p.ProposedAt)
 }
 
 // applyProposal makes the screen's first choice the proposal's when it is used
