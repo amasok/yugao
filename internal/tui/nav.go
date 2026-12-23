@@ -2,8 +2,9 @@ package tui
 
 // The history of the places moved to (openspec/changes/archive/2026-12-17-tui-redesign design.md 3.1): H goes
 // back (ctrl+o goes to a place given, tui-open), L goes forward, gh lists them (history.go). A place is recorded when the
-// screen, the change, the file or the thread on show changes; j/k and the scroll only
-// rewrite the place's cursor. The history lives in the process: it is not saved.
+// screen, the change, the file or the thread on show changes, and when a key jumps in the
+// diff's file (jumpKeys, :<line>, the search: noteJump); j/k and the scroll only rewrite the
+// place's cursor. The history lives in the process: it is not saved.
 
 import (
 	tea "charm.land/bubbletea/v2"
@@ -44,6 +45,12 @@ type navPlace struct {
 	scroll  int
 	sel     string // the list's change under the cursor
 	filter  string // the list's filter
+	// The diff's: what the row under the cursor is, so that it is found again when rows were
+	// put in or taken out above it, and the line it is on (the row's or the one above it, 0:
+	// none; left: a removed line, by its old number).
+	row  rowID
+	num  int
+	left bool
 }
 
 // sameSpot reports whether a and b are the same place, apart from the cursor and the scroll.
@@ -76,6 +83,11 @@ func (n *navStack) visit(p navPlace) {
 		n.places[n.pos] = p
 		return
 	}
+	n.push(p)
+}
+
+// push records p as a new place after the one on show, the ones gone back over dropped.
+func (n *navStack) push(p navPlace) {
 	if len(n.places) > 0 {
 		n.places = n.places[:n.pos+1]
 	}
@@ -129,6 +141,18 @@ func (m *Model) here() (navPlace, bool) {
 			if f := m.diffFile(); f != nil {
 				p.file = f.Path
 			}
+			if v.cursor < len(v.rows) {
+				p.row = idOf(v.rows[v.cursor])
+				for i := v.cursor; i >= 0; i-- {
+					if r := v.rows[i]; r.kind == rowLine {
+						p.num, p.left = r.line.New, r.line.New == 0
+						if p.left {
+							p.num = r.line.Old
+						}
+						break
+					}
+				}
+			}
 			return p, true
 		case *previewView:
 			p := navPlace{kind: navPreview, change: m.changeID, file: v.path, scroll: v.off, line: v.wantLine}
@@ -153,6 +177,23 @@ func (m *Model) noteNav(before navPlace, hadBefore bool) {
 	if after, ok := m.here(); ok {
 		m.nav.visit(after)
 	}
+}
+
+// jumpKeys are the keys of the diff that jump: the place before one is kept when the cursor
+// moved, even in the same file. (n and N are the search's here; on files, the file changes.)
+var jumpKeys = map[string]bool{"home": true, "G": true, "end": true, "}": true, "{": true,
+	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true}
+
+// noteJump is noteNav after a jump on the diff: before is a place of its own when the
+// cursor moved in the same file.
+func (m *Model) noteJump(before navPlace, hadBefore bool) {
+	after, ok := m.here()
+	if !ok || !hadBefore || after.kind != navDiff || !sameSpot(before, after) || before.cursor == after.cursor {
+		m.noteNav(before, hadBefore)
+		return
+	}
+	m.nav.visit(before)
+	m.nav.push(after)
 }
 
 // syncNav makes the place on show the history's own before moving in it: its cursor and
@@ -386,10 +427,39 @@ func (m *Model) applyDiffWant() {
 		d.gotoLine(m, p.line)
 		return
 	}
-	if p.cursor < len(d.rows) {
-		d.cursor = p.cursor
+	if p.row.kind == rowLine {
+		d.openLarge(m) // (the change opened again since: its big files are folded)
+		d.build(m)
 	}
-	d.off = p.scroll
+	d.cursor, d.off = 0, p.scroll
+	if i := d.placeRow(*p); i >= 0 {
+		d.cursor, d.off = i, max(p.scroll+i-p.cursor, 0)
+	}
+}
+
+// placeRow is where the row p was on is now: found by what it is, where it was first (two
+// commits of a fix's diff may have the same line); a line whose kind changed (another range)
+// by its number, a frame gone by its thread's heading, else the row of that number (-1: none).
+func (d *diffView) placeRow(p navPlace) int {
+	in := p.cursor < len(d.rows)
+	if p.row != (rowID{}) {
+		if in && idOf(d.rows[p.cursor]) == p.row {
+			return p.cursor
+		}
+		if i := d.find(p.row); i >= 0 {
+			return i
+		}
+		for i, r := range d.rows {
+			if p.row.kind == rowLine && p.row.new > 0 && r.kind == rowLine && r.line.New == p.row.new ||
+				p.row.kind == rowCard && r.kind == rowThread && r.thread == p.row.thread {
+				return i
+			}
+		}
+	}
+	if in {
+		return p.cursor
+	}
+	return -1
 }
 
 // navLabel is how a place is named in the footer and in gh's list: brief is the kind
@@ -415,7 +485,14 @@ func (m *Model) navLabel(p navPlace, brief bool) string {
 	case navDiff:
 		word = tPlaceDiff.In(m.lang)
 		if !brief && p.file != "" {
-			return word + " " + oneLine(p.file)
+			word += " " + oneLine(p.file)
+			if p.num > 0 { // (two places of a file are told apart by the line)
+				word += ":" + itoa(p.num)
+			}
+			if p.left {
+				word += " (LEFT)"
+			}
+			return word
 		}
 	case navPreview:
 		word = tPlacePreview.In(m.lang)

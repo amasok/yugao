@@ -310,6 +310,9 @@ func (c *CrossModel) innerKey(k tea.KeyPressMsg) tea.Cmd {
 	if in.typingOn() {
 		return c.forward(k) // (a q typed on after a moved key goes nowhere: moved_keys.go)
 	}
+	if in.mo.typing() || s == "esc" && in.searching() {
+		return c.forward(k) // (the line typed after : or / takes it, or the diff's search ends)
+	}
 	if (s == "esc" && in.atTop()) || ((s == "esc" || s == "q") && in.opt.BackFromOverview && in.atOverview()) {
 		return c.backOut()
 	}

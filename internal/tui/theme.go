@@ -155,6 +155,12 @@ func useColors(c Colors) {
 	setStyles(t)
 }
 
+// foundStyles are a search's match and the one gone to (stFound, stFoundOn), in p's colours.
+func foundStyles(p palette) (found, on lipgloss.Style) {
+	return lipgloss.NewStyle().Foreground(p.Warn).Background(p.Select).Underline(true),
+		lipgloss.NewStyle().Foreground(p.Warn).Background(p.Panel).Bold(true).Reverse(true)
+}
+
 // setStyles makes the screens' styles (render.go, rowlist.go) from t.
 func setStyles(t *theme) {
 	p := t.pal
@@ -163,6 +169,7 @@ func setStyles(t *theme) {
 	stHunk = lipgloss.NewStyle().Foreground(p.Hunk)
 	stThread = lipgloss.NewStyle().Foreground(p.Warn)
 	stSelect = lipgloss.NewStyle().Background(p.Select)
+	stFound, stFoundOn = foundStyles(p)
 	stWarn = lipgloss.NewStyle().Foreground(p.Warn).Bold(true)
 	stErr = lipgloss.NewStyle().Foreground(p.Del).Bold(true)
 	stRowBar = lipgloss.NewStyle().Foreground(p.Mark).Bold(true)

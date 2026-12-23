@@ -29,6 +29,9 @@ var (
 	// (rowlist.go, #206).
 	stCursor = lipgloss.NewStyle().Reverse(true)
 	stSelect = lipgloss.NewStyle().Background(darkPalette.Select)
+	// stFound is a match of the diff's search, stFoundOn the one gone to: told apart with no
+	// colour too, by the line under it and by the letters reversed (diff_search.go).
+	stFound, stFoundOn = foundStyles(darkPalette)
 	// stSendMark is the ground of the comments the screen to send had selected (R6-2).
 	stSendMark = lipgloss.NewStyle().Background(darkPalette.Sent)
 	stWarn     = lipgloss.NewStyle().Foreground(darkPalette.Warn).Bold(true)
@@ -469,10 +472,17 @@ func (m *Model) frame(header string, body []string, keys string) string {
 		left = stWarn.Render(cut(" "+m.confirmNote+"  "+m.confirm.text, lw))
 	case m.confirm != nil:
 		left = stWarn.Render(cut(" "+m.confirm.text, lw))
+	case m.mo.slash:
+		left = stWarn.Render(cut(" "+m.typedLine(lw-1), lw))
 	case m.motionLine() != "":
 		left = stWarn.Render(cut(" "+m.motionLine(), lw))
 	case m.status != "" && m.isErr:
 		left = stErr.Render(cut(" "+m.status, lw))
+	case m.searchLine(lw-1) != "":
+		left = stWarn.Render(cut(" "+m.searchLine(lw-1), lw))
+		if m.status != "" {
+			left += cut(tSep.In(m.lang)+m.status, lw-cellWidth(left))
+		}
 	case m.status != "":
 		left = cut(" "+m.status, lw)
 	}
@@ -518,6 +528,9 @@ func (m *Model) keyLines(keys string) []string {
 func (m *Model) helpReachable() bool {
 	if m.help || m.wk != nil || m.confirm != nil || m.input != nil || m.gh.pick != nil || m.others != nil {
 		return false
+	}
+	if m.mo.slash {
+		return false // (? is a letter of the word)
 	}
 	if len(m.stack) == 0 {
 		return true
