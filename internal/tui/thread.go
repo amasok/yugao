@@ -401,7 +401,7 @@ func (m *Model) threadBody(th readmodel.Thread, w, sel int) (out []string, spans
 }
 
 func (m *Model) threadHeader(th readmodel.Thread) string {
-	s := short(th.ID) + "  "
+	id, s := short(th.ID)+"  ", ""
 	if a := th.Anchor; a != nil {
 		s += oneLine(a.Path) + ":" + itoa(a.StartLine)
 		if a.Line != a.StartLine {
@@ -431,7 +431,16 @@ func (m *Model) threadHeader(th readmodel.Thread) string {
 	} else {
 		s += tThWhole.In(m.lang)
 	}
-	return spread(s, threadState(m.lang, th), max(m.width, 20)-1)
+	state, w := threadState(m.lang, th), max(m.width, 20)-1
+	if !th.Question {
+		return spread(id+s, state, w)
+	}
+	// Its mark, in short in little room, and its state stay: where it was made is cut.
+	mark := tQuestionOnly.In(m.lang) + "  "
+	if cellWidth(id+mark+s)+2+cellWidth(state) > w && w < navWide {
+		mark = tQuestionOnlyShort.In(m.lang) + "  "
+	}
+	return spreadCut(id+mark+s, state, w)
 }
 
 // myDraft is the user's last draft in th.

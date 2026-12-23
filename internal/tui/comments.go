@@ -264,7 +264,10 @@ func (c *commentsTab) keys(m *Model) string {
 	}
 	th := *sel
 	items := []i18n.Text{tKeyOpenThread}
-	if canReply(th) {
+	switch {
+	case th.Question:
+		items = append(items, tKeyTalk) // (never a reply to GitHub)
+	case canReply(th):
 		items = append(items, tKeyReplyIt)
 	}
 	if canResolve(th) {
@@ -598,6 +601,9 @@ func threadWho(m *Model, th readmodel.Thread) string {
 	}
 	if last := lastWord(th); last != nil && len(th.Comments) > 1 {
 		who += " " + gl().RightArrow + " " + writerName(m.lang, *last)
+	}
+	if th.Question {
+		who += tSep.In(m.lang) + tQuestionOnlyShort.In(m.lang)
 	}
 	return who
 }

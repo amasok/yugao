@@ -200,6 +200,24 @@ type CommentInput struct {
 	// Lane is the lane of the TUI the user starts a thread of talk from (StartThread, the
 	// user's only): put on the change when it has none (#263). A comment puts none.
 	Lane review.Lane
+	// Mark is the mark of the sending (StartThread, the user's only): the same input sent
+	// again with it makes one thread (send_mark.go). "" sends without one.
+	Mark string
+}
+
+// lines are the lines in names, with the defaults (nil for none): not checked, of no commit.
+func (in CommentInput) lines() *anchor.Anchor {
+	if in.Path == "" {
+		return nil
+	}
+	a := &anchor.Anchor{Path: in.Path, Side: anchor.Side(in.Side), StartLine: in.StartLine, Line: in.Line}
+	if a.Side == "" {
+		a.Side = anchor.Right
+	}
+	if a.StartLine == 0 {
+		a.StartLine = a.Line
+	}
+	return a
 }
 
 // ErrDiffMoved is why a line comment read on an older diff is refused.
@@ -247,8 +265,8 @@ func (r *Review) AddComment(ctx context.Context, by actor.Actor, in CommentInput
 }
 
 var (
-	tStartThreadTheirs = i18n.New("ほかの人の PR では、agent との会話のスレッドを立てられません",
-		"a thread of talk with the agent is not made on another person's pull request")
+	tStartThreadTheirs = i18n.New("ほかの人の PR では、agent との会話のスレッドは差分の行にだけ立てられます",
+		"on another person's pull request, a thread of talk with the agent is made only on lines of the diff")
 	errStartThreadTheirs = i18n.Errorf(tStartThreadTheirs)
 )
 
@@ -260,20 +278,33 @@ var (
 // the same transaction: a refusal leaves nothing. The user's only; the turn and the round do
 // not move. With in.About it is about the title or the body as the transaction reads them
 // (aboutPlace), and the change's other such threads are moved onto them.
+//
+// On another person's pull request it makes a question only thread (review.Thread.Question,
+// openspec/changes/chrome-ask design.md 3.2), on lines of the diff only, always a new one:
+// a line draft's thread there is what is sent, and no question goes in it.
 func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInput) (review.Thread, review.Message, error) {
 	if err := actor.Check(by, actor.OpStartThread); err != nil {
 		return review.Thread{}, review.Message{}, err
+	}
+	msgID, err := r.messageID(by, in.Mark)
+	if err != nil {
+		return review.Thread{}, review.Message{}, err
+	}
+	if in.Mark != "" {
+		// Sent before, whatever became of the change's head since.
+		if th, m, ok, err := r.startedBefore(ctx, msgID, by, in); err != nil || ok {
+			return th, m, err
+		}
 	}
 	th, c, err := r.prepareThread(ctx, by, in)
 	if err != nil {
 		return review.Thread{}, review.Message{}, err
 	}
 	if c.IsTheirs() {
-		return review.Thread{}, review.Message{}, inputErr("change", errStartThreadTheirs)
-	}
-	msgID, err := r.newID(review.PrefixMessage)
-	if err != nil {
-		return review.Thread{}, review.Message{}, err
+		if th.Anchor == nil {
+			return review.Thread{}, review.Message{}, inputErr("change", errStartThreadTheirs)
+		}
+		th.Question = true
 	}
 	m, err := review.NewMessage(msgID, th.ChangeID, by, review.MessageSay, in.Body, th.CreatedAt)
 	if err != nil {
@@ -283,7 +314,14 @@ func (r *Review) StartThread(ctx context.Context, by actor.Actor, in CommentInpu
 	if p := th.Current; p != nil {
 		m.Path, m.Line = p.Path, p.Line
 	}
+	m.OnSideOf(th)
 	err = r.store.Update(ctx, func(tx Tx) error {
+		if in.Mark != "" { // written meanwhile by the same sending
+			if was, wasM, ok, err := startedBefore(tx, msgID, by, th.ChangeID, in); err != nil || ok {
+				th, m = was, wasM
+				return err
+			}
+		}
 		cur, err := checkNewThread(tx, th, c)
 		if err != nil {
 			return err
@@ -375,15 +413,7 @@ func (r *Review) threadPlace(ctx context.Context, in CommentInput) (review.Threa
 		if in.Line == 0 {
 			return review.Thread{}, review.Change{}, inputErr("line", errNoLine)
 		}
-		side := anchor.Side(in.Side)
-		if in.Side == "" {
-			side = anchor.Right
-		}
-		start := in.StartLine
-		if start == 0 {
-			start = in.Line
-		}
-		a = &anchor.Anchor{Path: in.Path, Side: side, StartLine: start, Line: in.Line}
+		a = in.lines()
 	case in.Line != 0 || in.StartLine != 0 || in.Side != "":
 		return review.Thread{}, review.Change{}, inputErr("path", errLineNoPath)
 	}
@@ -456,6 +486,9 @@ func (r *Review) Reply(ctx context.Context, by actor.Actor, threadRef, body stri
 			return err
 		} else if !ok {
 			return inputErr("thread", ErrThreadNotFound)
+		}
+		if th.Question { // it has says only
+			return inputErr("thread", review.ErrQuestionThread)
 		}
 		if err := checkLocal(tx, c); err != nil {
 			return err

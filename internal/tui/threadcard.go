@@ -677,6 +677,22 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 		}
 		// 12 cells at least: what the thread is about matters more than its state's words.
 		left := w - cellWidth(head) - cellWidth(rest) - cellWidth(sep) - cellWidth(tCardQuote.F(l, writer, ""))
+		if th.Question {
+			// That it is never sent, in short when the words quoted would have no room.
+			mark := tQuestionOnly.In(l) + sep
+			if left-cellWidth(mark) < 12 {
+				mark = tQuestionOnlyShort.In(l) + sep
+			}
+			head, left = head+mark, left-cellWidth(mark)
+			if left < 12 {
+				// Then without its number, and at last without the words: its state is not cut.
+				number := tCardCount.N(l, n, n) + sep
+				rest, left = strings.TrimPrefix(rest, number), left+cellWidth(number)
+			}
+			if left < 12 {
+				return head + rest
+			}
+		}
 		if left < 12 && saysFixed(th) {
 			if cellWidth(head)+cellWidth(rest) <= w {
 				return head + rest // (that it was fixed is not cut off; the words are read open)

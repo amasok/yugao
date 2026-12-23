@@ -45,11 +45,14 @@ var (
 	tTreeNotShown = i18n.New("ファイルの木が出ていません (t で出す・f でファイル一覧)", "the file tree is not shown (t shows it, f lists the files)")
 	tKeyTreeBack  = i18n.New("l/esc 差分へ", "l/esc to the diff")
 
-	tRoleAuthor   = i18n.New("作成者", "author")
-	tRoleYou      = i18n.New("あなた", "you")
-	tRoleReviewer = i18n.New("レビュアー", "reviewer")
-	tRoleBot      = i18n.New("bot", "bot")
-	tRoleAgent    = i18n.New("agent", "agent")
+	tRoleAuthor = i18n.New("作成者", "author")
+	tRoleYou    = i18n.New("あなた", "you")
+	// tRoleYouChrome is the user in the Chrome extension (openspec/changes/chrome-ask
+	// design.md 3.5).
+	tRoleYouChrome = i18n.New("あなた (Chrome)", "you (Chrome)")
+	tRoleReviewer  = i18n.New("レビュアー", "reviewer")
+	tRoleBot       = i18n.New("bot", "bot")
+	tRoleAgent     = i18n.New("agent", "agent")
 
 	tRawOn  = i18n.New("原文で出します (m で整えた表示に戻る)", "the raw Markdown is shown (m draws it again)")
 	tRawOff = i18n.New("Markdown を整えて出します (m で原文に戻る)", "the Markdown is drawn (m shows the raw text)")

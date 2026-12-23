@@ -624,6 +624,7 @@ var serialTests = map[string]map[string]string{
 		"TestMigration30HeadOfADraft":                       storeMigrations,
 		"TestMigration31ProposedAt":                         storeMigrations,
 		"TestMigration32BodyThreads":                        storeMigrations,
+		"TestMigration33Question":                           storeMigrations,
 		"TestMigration32FailsWhole":                         storeMigrations,
 		"TestMigration26EmptyEventsKeepNextSeq":             storeMigrations,
 		"TestMigration26NoEventsEver":                       storeMigrations,

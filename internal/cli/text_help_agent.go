@@ -21,6 +21,7 @@ cursor (次の --after に渡す id) を出します。時間切れは終了コ�
 
 --thread <id> は、そのスレッドの発言だけを読みます (--wait と一緒なら、そのスレッドのユーザーの
 発言で返ります)。渡されていないスレッドの発言は出さず、数だけを出します。
+行に (LEFT) (--json では side) が付く発言は、変更前のファイルのその行のことです。
 
 %s
 
@@ -35,6 +36,7 @@ time is up it exits with 3 and the cursor does not move.
 
 --thread <id> reads only what was said on that thread (with --wait, it returns on the
 user's message on it). What was said on threads not handed over is only counted.
+A line with (LEFT) (side in --json) is of the file before the change.
 
 %s
 

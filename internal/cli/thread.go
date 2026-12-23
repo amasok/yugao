@@ -176,8 +176,11 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 		}
 	}
 	mark := ""
+	if th.Question {
+		mark = tQuestionMark.In(l)
+	}
 	if th.NeedsAgent {
-		mark = tNeedsAgentMark.In(l)
+		mark += tNeedsAgentMark.In(l)
 	}
 	fmt.Fprintf(w, "%s  [%s]  %s%s\n", th.ID, threadStateText(l, th.State), where, mark)
 	// Those linked after the plan was accepted are under it (writePlanFixes).

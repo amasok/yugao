@@ -171,7 +171,26 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 	if s := statusMarks(th); s != "" {
 		parts = append(parts, s)
 	}
-	return strings.Join(append(parts, threadState(l, th)), " ")
+	return strings.Join(append(parts, threadState(l, th)), " ") + questionMark(l, th, false)
+}
+
+// tQuestionOnly is in the headings of a question only thread (openspec/changes/chrome-ask
+// design.md 3.5): a talk with the agent on another person's pull request, never sent.
+var (
+	tQuestionOnly      = i18n.New("質問だけ (送りません)", "question only (never sent)")
+	tQuestionOnlyShort = i18n.New("質問だけ", "question only")
+)
+
+// questionMark is what follows a heading's state on a question only thread, whole or in
+// short ("" on any other).
+func questionMark(l i18n.Lang, th readmodel.Thread, whole bool) string {
+	switch {
+	case !th.Question:
+		return ""
+	case whole:
+		return tSep.In(l) + tQuestionOnly.In(l)
+	}
+	return tSep.In(l) + tQuestionOnlyShort.In(l)
 }
 
 // threadHead is the heading of an open thread under a diff's line (openspec/changes/
@@ -179,7 +198,8 @@ func threadHeadShort(l i18n.Lang, th readmodel.Thread) string {
 // (not on a local thread of one's own change: its frames say it, local-canvas
 // design-review.md 2.2), its marks and state, how many comments. In w cells, what matters
 // least goes first until it fits: its line (it is right under it, unless it is outdated), the
-// words of its fix (the + stays), how many comments.
+// words of its fix (the + stays), how many comments, and the end of the words that tell a
+// question only thread.
 func threadHead(l i18n.Lang, th readmodel.Thread, w int) string {
 	n := wordCount(th)
 	form := func(where, count bool, state string) string {
@@ -195,9 +215,11 @@ func threadHead(l i18n.Lang, th readmodel.Thread, w int) string {
 		}
 		return strings.Join(parts, tSep.In(l))
 	}
-	whole, brief := headState(l, th), headStateShort(l, th)
+	mark := questionMark(l, th, true)
+	whole, brief := headState(l, th)+mark, headStateShort(l, th)+mark
+	least := headStateShort(l, th) + questionMark(l, th, false)
 	out := ""
-	for _, s := range []string{form(true, true, whole), form(false, true, whole), form(false, true, brief), form(false, false, brief)} {
+	for _, s := range []string{form(true, true, whole), form(false, true, whole), form(false, true, brief), form(false, false, brief), form(false, false, least)} {
 		if out = s; cellWidth(out) <= w {
 			break
 		}

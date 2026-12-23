@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/anchor"
 )
 
 // A local thread's four states (openspec/changes/archive/2026-12-22-review-layout design-local.md 6.1), the
@@ -232,5 +233,55 @@ func TestIsTalkThread(t *testing.T) {
 	}
 	if (Thread{ChangeID: "chg_2"}).IsTalkThread(mine) {
 		t.Error("another change's thread")
+	}
+}
+
+// A question only thread is a talk on another person's pull request and takes no line draft;
+// a line thread there without the mark is the other way round (openspec/changes/chrome-ask
+// design.md 3.2).
+func TestQuestionThread(t *testing.T) {
+	t.Parallel()
+	theirs := Change{ID: "chg_1", Role: RoleTheirs, State: StateOpen}
+	line := &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 1, Line: 1}
+	asked := Thread{ChangeID: "chg_1", State: ThreadOpen, Anchor: line, Question: true}
+	if !asked.IsTalkThread(theirs) || asked.IsLineDraftThread(theirs) {
+		t.Error("a question is not a talk, or takes a draft")
+	}
+	if err := asked.CheckDraftable(theirs); err == nil {
+		t.Error("a draft on a question")
+	}
+	if asked.IsTalkThread(Change{ID: "chg_2", Role: RoleTheirs}) {
+		t.Error("another change's question")
+	}
+	draft := asked
+	draft.Question = false
+	if draft.IsTalkThread(theirs) || !draft.IsLineDraftThread(theirs) || draft.CheckDraftable(theirs) != nil {
+		t.Error("a line draft's thread")
+	}
+	at := time.Date(2026, 12, 22, 1, 0, 0, 0, time.UTC)
+	talk := ThreadTalk{UserAt: at, UserSays: 1, PlanWaitingAt: at.Add(time.Hour), PlanAcceptedAt: at.Add(time.Hour), ProposedAt: at}
+	if got := talk.WithoutPlan(); !got.PlanWaitingAt.IsZero() || !got.PlanAcceptedAt.IsZero() || got.UserAt != at || got.UserSays != 1 {
+		t.Errorf("without a plan = %+v", got)
+	}
+}
+
+// A message is on the left when its thread's line is, and says so only with a line.
+func TestMessageOnSideOf(t *testing.T) {
+	t.Parallel()
+	left := Thread{Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Left, StartLine: 9, Line: 9}}
+	right := Thread{Anchor: &anchor.Anchor{Path: "a.go", Side: anchor.Right, StartLine: 9, Line: 9}}
+	for name, tc := range map[string]struct {
+		m    Message
+		th   Thread
+		want bool
+	}{
+		"left":        {Message{Path: "a.go", Line: 9}, left, true},
+		"right":       {Message{Path: "a.go", Line: 9}, right, false},
+		"no line":     {Message{}, left, false},
+		"on no lines": {Message{Path: "a.go", Line: 9}, Thread{}, false},
+	} {
+		if tc.m.OnSideOf(tc.th); tc.m.Left != tc.want {
+			t.Errorf("%s: left = %v", name, tc.m.Left)
+		}
 	}
 }

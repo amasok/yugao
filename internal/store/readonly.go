@@ -174,7 +174,7 @@ var crossColumns = map[string][]string{
 	"changes":     {"id", "role", "head_branch", "base_branch", "title", "turn", "round", "state", "pr_number", "updated_at", "head_oid", "lane"},
 	"change_refs": {"change_id", "key", "value", "written_by"},
 	"threads": {"id", "change_id", "origin", "state", "gh_awaiting", "hold", "gh_subject", "gh_gone", "created_by",
-		"path", "line", "cur_path", "cur_line", "proposed_at"},
+		"path", "line", "cur_path", "cur_line", "proposed_at", "question"},
 	"comments": {"thread_id", "author", "origin", "state", "gh_kind", "gh_review_state", "gh_author_type", "seen", "imported_at",
 		"created_at", "updated_at", "body"},
 	"thread_marks": {"thread_id", "seen_at", "touched_oid", "touched_seen", "checked_oid"},

@@ -127,6 +127,9 @@ func (r *Review) addressable(tx ReadTx, by actor.Actor, ref string, comment bool
 	} else if !ok {
 		return th, c, inputErr("thread", ErrThreadNotFound)
 	}
+	if th.Question { // a talk only: nothing on it is dealt with by a commit
+		return th, c, inputErr("thread", review.ErrQuestionThread)
+	}
 	if err := checkLocal(tx, c); err != nil {
 		return th, c, err
 	}

@@ -32,6 +32,9 @@ const kindAuto = "auto"
 func msgWriter(l i18n.Lang, msg readmodel.Message) string {
 	switch msg.AuthorKind {
 	case "user":
+		if msg.FromChrome() {
+			return tRoleYouChrome.In(l)
+		}
 		return tConvYou.In(l)
 	case kindAuto:
 		return tAutoWriter.In(l)
