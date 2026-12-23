@@ -30,6 +30,17 @@ type ApprovalShow struct {
 	// owner/name the record's URLs are made with (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2;
 	// nil: none are).
 	registered RepoRegistry
+	// approveProposal is the user's setting [review] approve_proposal (nil: off). Why it is
+	// not used is not known here, so that it cannot be in what an agent reads.
+	approveProposal func() bool
+}
+
+// WithApproveProposal lets an agent's proposal of APPROVE be the kind shown, as on the
+// TUI's screen, while on says so (openspec/changes/archive/2026-12-23-approve-proposal design.md 5 章). on is
+// called only when there is such a proposal in use.
+func (a *ApprovalShow) WithApproveProposal(on func() bool) *ApprovalShow {
+	a.approveProposal = on
+	return a
 }
 
 // WithRegisteredRepo lets the record's operations show their places on GitHub
@@ -173,6 +184,9 @@ func (a *ApprovalShow) show(ctx context.Context, st ReadStore, changeRef string,
 			return err
 		}
 		l := approvalLocal{store: one, git: a.git, home: a.home, settings: reviewers, sendMode: sendMode}
+		if a.approveProposal != nil {
+			l.approveProposal = func() (bool, string) { return a.approveProposal(), "" }
+		}
 		c, m, s, err := l.load(ctx, id)
 		if err != nil {
 			return err

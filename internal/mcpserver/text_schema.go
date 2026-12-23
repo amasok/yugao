@@ -97,8 +97,8 @@ var (
 	sReviewers = i18n.New("GitHub でレビューを頼みたいユーザーのログイン名か、リポジトリの持ち主の組織のチーム (<組織>/<チーム>)。15 まで。今の案を丸ごと置き換え、[] で消す",
 		"GitHub logins of users, or teams of the organization that owns the repository (<org>/<team>), to request reviews from. Up to 15. Replaces the whole current proposal; [] removes it")
 
-	sEvent = i18n.New("レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は初めの値にならず、ユーザーが自分で選ぶ)",
-		"The proposed kind of review: COMMENT, APPROVE or REQUEST_CHANGES (may be left out; APPROVE is never the initial value, the user picks it)")
+	sEvent = i18n.New("レビューの種類の案: COMMENT・APPROVE・REQUEST_CHANGES (省いてよい。APPROVE は、ユーザーが自分の設定で許したときだけ初めの値になる)",
+		"The proposed kind of review: COMMENT, APPROVE or REQUEST_CHANGES (may be left out; APPROVE is the initial value only when the user allows it in their own settings)")
 	sSendMode = i18n.New("送り方の案: submit (すぐ送る)・pending (GitHub の下書きのレビューに積む)。省いてよいが、event・body のどれかは要る",
 		"The proposed way to send: submit (send at once) or pending (add to a pending review on GitHub). May be left out, but event or body is needed")
 	sReason = i18n.New("案の理由 (1,024 バイトまで)。確認の画面でユーザーに見せる",

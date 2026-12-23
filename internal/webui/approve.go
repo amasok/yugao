@@ -94,6 +94,12 @@ type beginItem struct {
 	Event    string   `json:"event,omitempty"`
 	SendMode string   `json:"send_mode,omitempty"`
 	Proposed []string `json:"proposed,omitempty"`
+	// AsProposed is set when an APPROVE is sent as an agent proposed it, not picked by the
+	// user (#303, openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章); Reason is then the
+	// agent's reason, on one line and cut, and ReasonBy its writer.
+	AsProposed bool   `json:"as_proposed,omitempty"`
+	Reason     string `json:"reason,omitempty"`
+	ReasonBy   string `json:"reason_by,omitempty"`
 	// What the screen made again with the picks sends (#168 design-web.md 3 章の 2・6 章):
 	// the dialog draws these, never the page's own state. Method is merge_pr's; Draft and
 	// Task (the Asana task's link at the body's end, nil without a link) publish_pr's;
@@ -169,8 +175,11 @@ func (it beginItem) withReview(preview any) beginItem {
 		it.Event = pv.Event
 	}
 	if v := pv.Proposal; v.Used() {
-		if it.Event != "" && v.Event == it.Event {
+		if it.Event != "" && v.Event == it.Event && (it.Event != readmodel.ReviewApprove || pv.FromProposal) {
 			it.Proposed = append(it.Proposed, "event")
+		}
+		if pv.AsProposed() {
+			it.AsProposed, it.Reason, it.ReasonBy = true, textfit.Clip(v.ReasonToQuote(), maxPointChars), textfit.OneLine(v.By)
 		}
 		if v.SendMode != "" && v.SendMode == it.SendMode {
 			it.Proposed = append(it.Proposed, "send_mode")

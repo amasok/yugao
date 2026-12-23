@@ -34,8 +34,8 @@
 - **THEN** 偽の GitHub には何も届かず、`next_action` は `draft_reply` で下書きして `request_review` を呼ぶよう案内する
 
 ### Requirement: MCP と CLI の出力の形をそろえる
-yugao は、CLI の `--json` の出力を、同じ操作の MCP の道具の出力と同じ JSON の型にする (MUST)。道具の `change` (CLI の `<change>`) には、変更の id か、ブランチの名前 (その head の開いた・`published` の変更) を渡せる。省いたときは、起動したディレクトリのリポジトリの、今のブランチの開いた・`published` の変更を使い、なければ「このブランチのレビューがありません」で断る。
-根拠: 実装で書く (第 1 段階の design 5・6 章、第 2 段階の design 4.6)
+yugao は、CLI の `--json` の出力を、同じ操作の MCP の道具の出力と同じ JSON の型にする (MUST)。例外は `yugao tui open --json` の `held_reason` で、`open_in_tui` は出さない。道具の `change` (CLI の `<change>`) には、変更の id か、ブランチの名前 (その head の開いた・`published` の変更) を渡せる。省いたときは、起動したディレクトリのリポジトリの、今のブランチの開いた・`published` の変更を使い、なければ「このブランチのレビューがありません」で断る。
+根拠: 実装で書く (第 1 段階の design 5・6 章、第 2 段階の design 4.6)、Issue #305
 
 #### Scenario: 同じスレッドを 2 つの入り口で読む
 - **WHEN** 同じ変更について、MCP の `list_threads` と `yugao thread list --json` を呼ぶ
@@ -602,8 +602,8 @@ yugao は、`finish_request` の申告 (`note`、4 KiB まで) を termsafe を�
 - **THEN** 引数のエラーで、store を読まない
 
 ### Requirement: TUI に開く先を届ける道具
-MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` の `<owner/name>:<change>` か `<owner/name>#<番号>`、または `approvals: true` の 4 承認待ち) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じで、`lane` はそのレーンの TUI だけに渡す (起動のレーンは選び方に使わない)。`target` がサーバーの扱ってよいリポジトリの外なら、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形。承認・書き込み・送り出しをしない (`web: true` は別の要件)。
-根拠: Issue #217 (tui-open の design.md 6 章)・#221 (approval-lane の design-ui.md 2.2)・#240
+MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` の `<owner/name>:<change>` か `<owner/name>#<番号>`、または `approvals: true` の 4 承認待ち) を届けるだけにする (MUST)。選び方は `yugao tui open` と同じで、`lane` はそのレーンの TUI だけに渡す (起動のレーンは選び方に使わない)。`target` がサーバーの扱ってよいリポジトリの外なら、どの TUI にもつながずに断る。届いた TUI は表示を移さず、人が `ctrl+o` で移る。答えは `yugao tui open --json` と同じ形で、`held_reason` だけは出さない。承認・書き込み・送り出しをしない (`web: true` は別の要件)。
+根拠: Issue #217 (tui-open の design.md 6 章)・#221 (approval-lane の design-ui.md 2.2)・#240・#305
 
 #### Scenario: 名前の TUI に届ける
 - **WHEN** `prj-security` の TUI がダッシュボードを見ているときに、エージェントが `open_in_tui` を `lane: "prj-security"`・`target: "acme/api:add-limiter"` で呼ぶ
@@ -628,6 +628,10 @@ MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` �
 #### Scenario: 範囲の外の TUI の答え
 - **WHEN** `acme/api` の中で起動した MCP サーバー (`[mcp]` なし) で `open_in_tui` を `approvals: true` で呼び、選ばれた TUI が `acme/web` の中で起動したものだった
 - **THEN** 答えは `delivered`・`state`・`pid`・`lane` (と届かなかったわけ) だけで、`scope`・`tui`・`chosen_by`・`candidates` を載せない
+
+#### Scenario: 覚えるだけになったわけは出ない
+- **WHEN** 人が返信を書いている TUI に、エージェントが `open_in_tui` で開く先を届ける
+- **THEN** 答えは `state: "held"` で、`held_reason` は無い
 
 ### Requirement: 道具を組に分けて出す
 `yugao mcp` の道具は、どれもちょうど 1 つの組 (`core`・`review`・`approval`・`request`・`conversation`・`watch`・`openspec`。中身は Scenario「組の中身」) に入る (MUST)。既定で出すのは `core`・`review`・`approval`・`request`・`conversation` で、`watch` と `openspec` は設定したときだけ出す。`list_repos` は `[mcp] repos` があれば、どの組を選んでも出す。prompt (`ask_review`) は組に関係なくいつも出す。
@@ -984,3 +988,11 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 #### Scenario: 解決したあと
 - **WHEN** 人がそのスレッドを解決したあと、エージェントが `update_description` に本文を渡す
 - **THEN** PR の前の変更なら本文が書き換わる
+
+### Requirement: 承認の案を初めの値にする設定をエージェントに触らせない
+MCP の道具と CLI のコマンドは、`[review] approve_proposal` を変える口を持ってはならない (MUST NOT)。`propose_review` と `yugao review propose` の説明は、`APPROVE` の案がユーザーの設定で許したときだけ初めの値になり、どちらでも承認するのはユーザーであることを書く。案の結果に設定の値は出さない。
+根拠: Issue #303 (approve-proposal の design.md 1・5 章)
+
+#### Scenario: 設定によらず同じ結果
+- **WHEN** 設定が有効なときと無効なときに、同じ `APPROVE` の案を `propose_review` で置く
+- **THEN** 時刻のほかは同じ結果が返り、設定の値はどこにも出ない

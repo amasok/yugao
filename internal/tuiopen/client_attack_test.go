@@ -132,7 +132,7 @@ func TestAttackSendAnswers(t *testing.T) {
 		dir := sockDir(t)
 		path := filepath.Join(dir, "l-"+LaneKey("x")+".sock")
 		atListen(t, dir, path, atSay(c.answer))
-		state, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
+		state, _, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
 		var f *Failure
 		switch {
 		case c.bad:
@@ -163,7 +163,7 @@ func TestAttackSendMute(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 400*time.Millisecond)
 	defer cancel()
 	start := time.Now()
-	_, err := Send(ctx, atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
+	_, _, err := Send(ctx, atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli")
 	var f *Failure
 	if err == nil || errors.As(err, &f) {
 		t.Errorf("= %v", err)
@@ -190,11 +190,11 @@ func TestAttackSendToLink(t *testing.T) {
 	if err := os.Symlink(real, path); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
+	if _, _, err := Send(context.Background(), atRunning(dir, path), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
 		t.Error("sent through a link")
 	}
 	// A path outside the folder is not used either.
-	if _, err := Send(context.Background(), atRunning(dir, real), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
+	if _, _, err := Send(context.Background(), atRunning(dir, real), Place{Target: "acme/api#1", Approval: false}, "cli"); err == nil {
 		t.Error("sent to a path outside the folder")
 	}
 	time.Sleep(50 * time.Millisecond)

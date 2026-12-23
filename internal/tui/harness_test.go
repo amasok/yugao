@@ -235,8 +235,9 @@ func (r *run) key(keys ...string) {
 	}
 }
 
-// yAgain presses y on a confirmation screen read again with something else on it, once the
-// second it takes no y for (holdY) passed.
+// yAgain presses y on a confirmation screen read again with something else on it, or on a
+// question that came late, once the second it takes no y for (holdY, confirmState.after)
+// passed.
 func (r *run) yAgain() {
 	time.Sleep(remoteWaitY + 100*time.Millisecond)
 	r.key("y")

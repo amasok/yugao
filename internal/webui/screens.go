@@ -67,6 +67,11 @@ type screenJSON struct {
 	// Picked names the values the user picked (not the screen's first ones): "event",
 	// "send_mode". An agent's proposal is not marked on them.
 	Picked []string `json:"picked,omitempty"`
+	// AsProposed is beginItem's: an APPROVE as an agent proposed it. SettingUnused is why the
+	// user's setting approve_proposal is not used though it is set ("" otherwise). Neither is
+	// in Screen, which an agent reads too.
+	AsProposed    bool   `json:"as_proposed,omitempty"`
+	SettingUnused string `json:"setting_unused,omitempty"`
 	// GroupID is the agent's group the screen waits in (#213): it is approved only with
 	// the group, not chosen alone.
 	GroupID string `json:"group_id,omitempty"`
@@ -405,6 +410,9 @@ func screenJSONOf(b *bound, set *screenSet) screenJSON {
 	sj := screenJSON{ID: b.id, Change: b.in.Change, Head: b.in.Head, Rev: b.rev, WebApprovable: b.approvable,
 		WhyNotWeb: b.whyNotWeb, Screen: b.in.Screen, Picked: pickedOf(b.picks), GroupID: groupID,
 		Lane: string(review.ItemLane(set.groupLane(groupID), groupID != "", b.in.Lane))}
+	if pv, ok := b.in.Preview.(readmodel.ReviewPreview); ok {
+		sj.AsProposed, sj.SettingUnused = pv.AsProposed(), pv.ApproveProposalRefused
+	}
 	if b.sec != nil {
 		sj.Scope = b.sec.scope
 	}

@@ -34,4 +34,6 @@ func ByLane(context.Context, string, string, string) (Running, error) {
 func OpenAt(context.Context, string, string, string) bool { return true }
 
 // Send refuses: ErrUnsupported.
-func Send(context.Context, Running, Place, string) (string, error) { return "", ErrUnsupported }
+func Send(context.Context, Running, Place, string) (state, why string, err error) {
+	return "", "", ErrUnsupported
+}

@@ -54,7 +54,7 @@ func (pc *placeChecker) check(e workspace.Entry, places []string) (app.PlaceChec
 		return out, nil
 	}
 	cfg, err := config.Load(pc.o.env)
-	if err != nil || len(cfg.ReadChain) == 0 {
+	if err != nil || len(cfg.MCP.Repos) == 0 {
 		return out, nil // [mcp] repos is not used now: nothing changes for it
 	}
 	dirs, ok := placeDirs(e.Path, places, pc.o.home)

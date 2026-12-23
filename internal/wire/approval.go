@@ -67,10 +67,16 @@ func OpenApproval(ctx context.Context, dir string, opts ...Option) (*app.Approva
 // CLI's through OpenApproval. The settings (their file found from e) are read again on
 // every reading. home is the user's home folder ("": none). reg is the registration the
 // record's URLs take their owner/name from (openspec/changes/archive/2026-12-18-hub-feed design.md 1.2): the
-// same as get_status's.
+// same as get_status's. [review] approve_proposal is read as the TUI's screen reads it, but
+// why it is not used is not handed on: an agent is not told (openspec/changes/archive/2026-12-23-approve-proposal
+// design.md 5 章).
 func RepoApproval(repo *gitrepo.Repo, e env.Env, home string, reg registeredRepo) *app.ApprovalShow {
+	approve := approveProposal(reg, home)
 	return app.NewApprovalShow(readOnly{common: repo.CommonDir()}, repo, app.SystemClock{}, home, approvalSettings(e)).
-		WithRegisteredRepo(reg)
+		WithRegisteredRepo(reg).WithApproveProposal(func() bool {
+		on, _ := approve()
+		return on
+	})
 }
 
 // approvalSettings reads [review] reviewers and send from the settings of e; settings

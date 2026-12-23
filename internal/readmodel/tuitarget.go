@@ -162,8 +162,12 @@ type TUIInfo struct {
 type TUIOpened struct {
 	V         int    `json:"v"`
 	Delivered bool   `json:"delivered"`
-	State     string `json:"state,omitempty"`  // opened, held, queued
-	Reason    string `json:"reason,omitempty"` // not_running, not_answering, refused, lane_mismatch, other_home
+	State     string `json:"state,omitempty"` // opened, held, queued
+	// HeldReason is why the TUI only kept it (held): approval, unfinished, busy, recent_key,
+	// just_moved; "" of a TUI that does not say. MCP leaves it empty
+	// (openspec/changes/archive/2026-12-23-open-approval-move design.md 4 章).
+	HeldReason string `json:"held_reason,omitempty"`
+	Reason     string `json:"reason,omitempty"` // not_running, not_answering, refused, lane_mismatch, other_home
 	// Detail is the TUI's refusal in snake_case (off, too_many, bad_target, other_repo,
 	// not_registered; not_allowed from MCP).
 	Detail string `json:"detail,omitempty"`

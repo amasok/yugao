@@ -14,7 +14,7 @@
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
 | `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」)。題・本文に未解決のスレッドがある間は断る (そのスレッドに書き換え案を置く) |
-| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
+| `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は、ユーザーが自分の設定 ([`approve_proposal`](tui.md#エージェントの承認の案を初めの値にする-approve_proposal)) で許したときだけ初めの値になる。どちらでも承認するのはユーザー。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
 | `yugao review request [<change>]` | 直し終えて、ユーザーにレビューを頼む (エージェントの番のときだけ) |
@@ -610,11 +610,23 @@ yugao tui open --list [--json]
 ```json
 {"v":1,"delivered":true,"state":"opened","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,
  "tui":{"pid":48213,"ppid":48190,"lane":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":true,"state":"held","held_reason":"approval","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,"tui":{…}}
 {"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}
 {"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"lane":"","scope":"","candidates":1}
 ```
 
-  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `state`: `opened` (移り始めた。`--approval` では、TUI の読み込みを待つ間に利用者がキーを押すと、開かずに印になる)・`held` (覚えた。わけは下の `held_reason`)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `held_reason` (`held` のとき): 移らずに覚えたわけ。終了コードは 0 のままです。キーが無いとき (前の版の TUI) と知らない値のときは、ただの `held` として扱ってください。MCP の `open_in_tui` は出しません。
+
+    | 値 | 意味 | 利用者への案内の例 |
+    |---|---|---|
+    | `approval` | 承認の確認画面か組の画面を開いている | 今の承認を終えるか閉じてから、下の「移り方」 |
+    | `unfinished` | 入力・問い・選択・キーの一覧など、閉じるものが開いている | 開いているものを閉じてから、下の「移り方」 |
+    | `busy` | 送信・取り込み・書き込み・画面の移動の途中 | 終わるのを待ってから、下の「移り方」 |
+    | `recent_key` | 最後のキーから 2 秒以内 | TUI で `ctrl+o`。または 2 秒あけて渡し直す |
+    | `just_moved` | 前の開く先へ移ってから 1 秒以内 | TUI で `ctrl+o`。または 1 秒あけて渡し直す (前の先が確認画面なら、次は `approval` になる) |
+
+    移り方: TUI の下の行に「…へ移りますか (y/N)」が出て、名前が渡した先なら `y`。名前が違えば `n` のあと `ctrl+o`。問いが出なければ `ctrl+o` です (問いが出ている間の `ctrl+o` は「移らない」の答えになります)。
   - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`・`bad_tab` (TUI が知らないタブ)・`old_tui` (`--tab` を知らない前の版の TUI)、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
   - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
   - 前の版の `name`・`chosen_by: "name"`・`name_mismatch` は、`lane`・`chosen_by: "lane"`・`lane_mismatch` になりました (`v` は 1 のまま)。外のツールで使っていれば直してください。

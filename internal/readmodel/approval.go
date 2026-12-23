@@ -250,8 +250,9 @@ type ApprovalSend struct {
 	Edit *ApprovalEdit `json:"edit,omitempty"`
 	// The proposal of an agent the submit_review's first choice came from (#168,
 	// openspec/changes/archive/2026-12-15-review-proposal-web-picks design.md 6 章): only while it is used
-	// (ReviewProposalView.Used). ProposedEvent may be APPROVE, which Event never is from
-	// it. ProposedBy is the store's column; ProposedReason the agent's text.
+	// (ReviewProposalView.Used). ProposedEvent may be APPROVE, which Event is from it only
+	// when the user's setting takes it (#303). ProposedBy is the store's column;
+	// ProposedReason the agent's text.
 	ProposedEvent    string        `json:"proposed_event,omitempty"`
 	ProposedSendMode string        `json:"proposed_send_mode,omitempty"`
 	ProposedBy       termsafe.Text `json:"proposed_by,omitempty"`

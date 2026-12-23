@@ -61,13 +61,20 @@ func LoadFile(path string) (Config, error) {
 		return cfg, err
 	}
 	if err := toml.Unmarshal(b, &cfg); err != nil {
-		return settings.Default(), fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
+		out := settings.Default()
+		if approveProposalSet.Match(b) {
+			out.ApproveProposalRefused = tConfigInvalid.In(i18n.Default())
+		}
+		return out, fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
 		cfg.Agent.AutoRequest = settings.AutoRequestOff
 		cfg.WebApproval.Enabled = false
 		cfg.MCP.Repos = nil // no other repository from settings that were refused
+		if cfg.Review.ApproveProposal {
+			cfg.Review.ApproveProposal, cfg.ApproveProposalRefused = false, tConfigInvalid.In(i18n.Default())
+		}
 		return cfg, err
 	}
 	// [agent] command is run by yugao: only from a config.toml that no one else can have
@@ -97,6 +104,10 @@ func LoadFile(path string) (Config, error) {
 	// way from its place is known (the MCP server checks it is not inside a registered
 	// repository).
 	checkMCPRepos(&cfg, path, fi)
+	// [review] approve_proposal lets an agent's APPROVE be a screen's first choice
+	// (openspec/changes/archive/2026-12-23-approve-proposal design.md 1 章): the same guards, whatever became of
+	// [mcp] repos.
+	checkApproveProposal(&cfg, path, fi)
 	return cfg, nil
 }
 

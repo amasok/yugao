@@ -121,6 +121,15 @@ var (
 	tRepoUnavailable = i18n.New("このリポジトリは今使えません。利用者が TUI で開いて確かめてください", "This repository cannot be used now. The user can open it in the TUI to check")
 )
 
+// approve_proposal.go: why [review] approve_proposal is not used, after the words that name
+// it (internal/config has the others). No path.
+var (
+	tApproveNoWay      = i18n.New("config.toml までの道筋を確かめられません", "the way to config.toml cannot be checked")
+	tApproveNoRegistry = i18n.New("リポジトリの登録を読めません", "the registration of the repositories cannot be read")
+	tApproveNoPlaces   = i18n.New("リポジトリの worktree の場所を確かめられません", "the places of the repositories' worktrees cannot be checked")
+	tApproveInRepo     = i18n.New("config.toml がリポジトリの中にあります", "config.toml is inside a repository")
+)
+
 // mcp_repos.go: the lines for the user in the MCP client's log (design.md 8 章). No path.
 var (
 	tMCPLogUnregistered = i18n.New("yugao mcp: [mcp] repos: 登録が無いので使いません: %s", "yugao mcp: [mcp] repos: not registered, so not used: %s")

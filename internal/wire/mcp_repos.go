@@ -190,19 +190,11 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	}
 	// 6 章 の 1・3: the way to config.toml is inside no registered repository, nor the
 	// server's own.
-	var dirs []string
-	for _, e := range es.Repos {
-		d, ok := m.entryDirs(e, es.Planned)
-		if !ok {
-			return none, []string{tMCPLogNoHome.In(l)}
-		}
-		dirs = append(dirs, d...)
-	}
-	dirs = append(dirs, m.homeDirs()...)
-	for _, p := range cfg.ReadChain {
-		if pathInside(p, dirs) {
-			return none, []string{tMCPLogConfigInRepo.In(l)}
-		}
+	switch inside, ok := chainInRepos(cfg.ReadChain, es, m.homeDirs(), m.o.home); {
+	case !ok:
+		return none, []string{tMCPLogNoHome.In(l)}
+	case inside:
+		return none, []string{tMCPLogConfigInRepo.In(l)}
 	}
 	sc := es.Scopes()
 	out := MCPAllowed{ByScope: map[string]workspace.Entry{}, listed: true}
@@ -221,9 +213,9 @@ func (m *MCPRepos) allowed(ctx context.Context) (MCPAllowed, []string) {
 	}
 	// 6 章 の 2: the settings' and the state's folders are in none of the repositories
 	// allowed (nor the server's own).
-	dirs = m.homeDirs()
+	dirs := m.homeDirs()
 	for _, e := range out.ByScope {
-		d, ok := m.entryDirs(e, "")
+		d, ok := entryDirs(e, "", m.o.home)
 		if !ok {
 			return none, []string{tMCPLogNoHome.In(l)}
 		}
@@ -272,9 +264,9 @@ func (m *MCPRepos) homeDirs() []string {
 // の 1): its folder, the common directory found there, and the places of its worktrees
 // (all its own, and planned, the registration's [planned] worktrees;
 // openspec/changes/archive/2026-12-15-mcp-repos-bare design.md 3.1). ok is false when a place is under ~/
-// and the home folder is not known: the place cannot be checked, so the caller allows
-// none.
-func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, ok bool) {
+// and the home folder (home) is not known: the place cannot be checked, so the caller
+// allows none.
+func entryDirs(e workspace.Entry, planned, home string) (dirs []string, ok bool) {
 	if e.Path == "" {
 		return nil, true
 	}
@@ -282,11 +274,27 @@ func (m *MCPRepos) entryDirs(e workspace.Entry, planned string) (dirs []string, 
 	if f, err := workspace.FindRepo(e.Path); err == nil {
 		dirs = append(dirs, f.Common.String())
 	}
-	more, ok := placeDirs(e.Path, append(slices.Clone(e.Worktrees), planned), m.o.home)
+	more, ok := placeDirs(e.Path, append(slices.Clone(e.Worktrees), planned), home)
 	if !ok {
 		return nil, false
 	}
 	return append(dirs, more...), true
+}
+
+// chainInRepos reports whether the way to config.toml (chain, config.Load's ReadChain)
+// passes a place a sandbox may write: one of a registered repository of es (entryDirs), or
+// of here, the places of the repository yugao runs in. ok is false when a place cannot be
+// checked (entryDirs).
+func chainInRepos(chain []string, es workspace.Entries, here []string, home string) (inside, ok bool) {
+	dirs := slices.Clone(here)
+	for _, e := range es.Repos {
+		d, ok := entryDirs(e, es.Planned, home)
+		if !ok {
+			return false, false
+		}
+		dirs = append(dirs, d...)
+	}
+	return slices.ContainsFunc(chain, func(p string) bool { return pathInside(p, dirs) }), true
 }
 
 // pathInside reports whether p (a link's own place, or a file or folder) is one of dirs

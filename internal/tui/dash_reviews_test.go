@@ -107,7 +107,7 @@ func TestDashReviewsSection4(t *testing.T) {
 		hasLines(t, s, "4 承認待ち 5", "▌   案: 承認 ・ 受け入れ待ち 0 ・ 済み 2", "    案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1",
 			"    案: コメント ・ 受け入れ待ち 1 ・ 済み 0 ・ ⚠ 案が古い", "    案なし ・ 受け入れ待ち 0 ・ 済み 4",
 			"送り出し api-gw #90 ログインの失敗を数える ・ ● あなたの番", "agent に頼んだことの結果。まだ GitHub には何も送っていません。",
-			" 案: agent が置いた種類の案。種類は S の確認で自分で選びます", "enter その場所へ  S 送る前の確認  ? すべて")
+			" 案: agent が置いた種類の案。送る種類は S の確認で確かめます", "enter その場所へ  S 送る前の確認  ? すべて")
 		if strings.Contains(s, "読むだけ") || strings.Contains(s, "●新しい返事") {
 			t.Errorf("%d: the one only imported, or the threads' legend:\n%s", w, s)
 		}
@@ -167,7 +167,7 @@ func TestDashReviewsLowAndEnglish(t *testing.T) {
 	c.lang = i18n.En
 	rpress(c, "4")
 	hasLines(t, crossScreen(c), "proposed: comment", "1 to accept", "0 ready", "⚠ outdated proposal", "no proposal",
-		"proposed: the kind an agent put; you pick the kind yourself on S")
+		"proposed: the kind an agent put; check the kind to send on S")
 }
 
 // With no room the ready count goes first, then the waiting; the kind and the old mark stay.

@@ -240,7 +240,7 @@ func (c *CrossModel) dashKeyMsg(k tea.KeyPressMsg) tea.Cmd {
 // dashKey handles a key of the dashboard.
 func (c *CrossModel) dashKey(s string) tea.Cmd {
 	d := c.dash
-	c.enterTab, c.enterAsk, c.enterThen = tabOverview, false, nil
+	c.enterTab, c.enterAsk, c.enterThen, c.enterBand = tabOverview, false, nil, ""
 	rows := c.dashRows()
 	cur := d.cursor(rows)
 	if p := d.pending; p != "" {

@@ -140,10 +140,8 @@ func (m *Model) theirsLines(w int) []string {
 		if p.HiddenHTML {
 			out = append(out, stWarn.Render(cut(tTheirsHidden.In(l), w)))
 		}
-		if p.FetchNeeded {
-			out = append(out, stWarn.Render(cut(tTheirsNewPush.In(l), w)))
-		}
 	}
+	out = append(out, m.newPushLine(w)...)
 	if g := ov.GH; g != nil && g.Awaiting > 0 {
 		// design-review.md 4.1: someone answered the threads the viewer started.
 		out = append(out, stWarn.Render(cut(tTheirsAnswered.F(l, g.Awaiting), w)))

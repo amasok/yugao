@@ -149,9 +149,10 @@ TUI の選び方: --lane (root のもの: yugao tui --lane で始めたもの。
 使えない。--tab を知らない古い TUI は断り、detail は old_tui)。--list は動いている TUI を
 一覧にし、何も渡しません。
 
-標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (MCP の
-open_in_tui と同じ): v、delivered、state、reason、detail、pid、lane、scope、chosen_by、
-candidates、tui。
+標準エラーに 1 行を出します。--json では標準出力に JSON を 1 行出します (held_reason の
+ほかは MCP の open_in_tui と同じ): v、delivered、state、held_reason、reason、detail、pid、
+lane、scope、chosen_by、candidates、tui。held_reason は取っておかれた (held) わけです:
+approval・unfinished・busy・recent_key・just_moved (古い TUI では出ません)。
 
 終了コード: 0 開いた・渡した (取っておかれた、並んだ)。2 TUI が断った (切ってある、多すぎる、
 指すものが悪い、ほかのリポジトリ、登録されていない、--tab を知らない)、レーンの TUI が答えない、
@@ -176,8 +177,10 @@ change on its agent tab (not with --approval or --approvals; a TUI too old to kn
 refuses, detail old_tui). --list lists the running TUIs and gives nothing.
 
 One line goes to the standard error; with --json one line of JSON to the standard
-output (the same as MCP's open_in_tui): v, delivered, state, reason, detail, pid, lane,
-scope, chosen_by, candidates, tui.
+output (but for held_reason, the same as MCP's open_in_tui): v, delivered, state,
+held_reason, reason, detail, pid, lane, scope, chosen_by, candidates, tui. held_reason is
+why the TUI only kept the place (held): approval, unfinished, busy, recent_key or
+just_moved (an older TUI does not say).
 
 Exit codes: 0 opened or given (held, queued); 2 refused by the TUI (off, too many, bad
 target, other repo, not registered, not knowing --tab), the TUI of the lane not

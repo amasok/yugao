@@ -76,25 +76,27 @@ func (m *Model) gotRespPrep(msg respPrepMsg) tea.Cmd {
 	return m.gotSendPrep(msg.id, &sendAllView{resp: &pv}, msg.err, msg.note, msg.reread, msg.at)
 }
 
-func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd { return m.gotSendApproved(msg.err) }
+func (m *Model) gotRespApproved(msg respApprovedMsg) tea.Cmd {
+	return m.gotSendApproved(msg.id, msg.err)
+}
 
-// gotSendApproved closes the screen to send once its approval is in (or reads it again when
-// what it showed changed).
-func (m *Model) gotSendApproved(err error) tea.Cmd {
-	ss := viewOf[*sendAllView](m)
+// gotSendApproved closes the screen to send of the change id once its approval is in (or
+// reads it again when what it showed changed). Another change's screen, on show or kept, is
+// left as it is.
+func (m *Model) gotSendApproved(id string, err error) tea.Cmd {
+	ss := confirmOn[*sendAllView](m, id)
 	if ss != nil {
 		ss.busy = false
 	}
-	if shownAgain(err) {
-		if ss == nil {
-			return nil
-		}
+	if ss != nil && id == m.changeID && shownAgain(err) {
 		return ss.again(m, againNote(m.lang, err))
 	}
 	if ss != nil {
 		m.drop(ss)
 	}
-	m.sendKept = nil
+	if k := m.sendKept; k != nil && k.changeID() == id {
+		m.sendKept = nil
+	}
 	if err != nil {
 		m.setErr(err)
 		return m.reload()

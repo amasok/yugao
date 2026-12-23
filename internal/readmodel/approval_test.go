@@ -67,6 +67,9 @@ var previewFields = map[string]map[string]string{
 		"HeadOID": fieldWeb, "SendMode": fieldOut, "Event": fieldOut, "PendingReview": fieldWeb, "Body": fieldOut,
 		"Lines": fieldOut, "Replies": fieldOut, "Resolves": fieldOut, "Warnings": fieldOut, "Reapprove": fieldOut,
 		"Proposal": fieldOut,
+		// Whether the kind is the proposal's (the kind itself is printed), and why the user's
+		// setting is not used: the user's own setting is not told to the agents (#303).
+		"FromProposal": fieldScreen, "ApproveProposalRefused": fieldSecret,
 		// Said in Warnings, printed.
 		"OldBody": fieldScreen},
 	"PushRun": {"Kind": fieldOut, "Name": fieldOut, "Value": fieldSecret, "Hidden": fieldOut, "Scope": fieldOut,

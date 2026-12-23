@@ -16,12 +16,12 @@ import (
 // (openspec/changes/archive/2026-12-23-approval-marks): the kind an agent proposed, how many drafts wait to be
 // accepted and are ready, and an old proposal, on the second line of section 4's rows and of
 // the groups' items, and the kind on section 1's; the words proposal: and is:reviewed that
-// narrow by them. The marks only show: the kind sent is the user's pick on the confirmation
+// narrow by them. The marks only show: the kind sent is what the user approves on the confirmation
 // screen.
 
 var (
-	tDashMarksLegend = i18n.New("案: agent が置いた種類の案。種類は S の確認で自分で選びます",
-		"proposed: the kind an agent put; you pick the kind yourself on S")
+	tDashMarksLegend = i18n.New("案: agent が置いた種類の案。送る種類は S の確認で確かめます",
+		"proposed: the kind an agent put; check the kind to send on S")
 	tDashMarksOnly = i18n.New("proposal: と is:reviewed は 1 レビュー待ちと 4 承認待ちで使えます",
 		"proposal: and is:reviewed work in sections 1 and 4 only")
 	tDashProposalBad = i18n.New("proposal: は approve・comment・changes・none (, で並べられます)",

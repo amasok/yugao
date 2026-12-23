@@ -82,12 +82,15 @@ func (c *CrossModel) remotePrefix(s StartAt, text string) string {
 	return tRemoteOpened.F(c.lang, text)
 }
 
-// remoteBand is the band on top of the confirmation screen opened from outside.
+// remoteBand is the band on top of the confirmation screen opened from outside: it names
+// the place opened, so that a screen come in place of another is noticed
+// (openspec/changes/archive/2026-12-23-open-approval-move design.md 3.2).
 func (c *CrossModel) remoteBand(s StartAt) string {
+	band := tRemoteOpened.F(c.lang, startTyped(s.Typed))
 	if s.by != "" {
-		return tRemoteOpenedBy.F(c.lang, s.by, tRemoteBand.In(c.lang))
+		return tRemoteOpenedBy.F(c.lang, s.by, band)
 	}
-	return tRemoteBand.In(c.lang)
+	return band
 }
 
 // question is the y/N (or the choice) on show, nil none: what a move through the socket
