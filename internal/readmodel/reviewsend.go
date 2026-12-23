@@ -1,6 +1,10 @@
 package readmodel
 
-import "time"
+import (
+	"strings"
+	"time"
+	"unicode"
+)
 
 // ReviewPreview is what the confirmation screen to send the review of another person's pull
 // request shows (openspec/changes/archive/2026-12-06-review-others design-review.md 2 章): GitHub's values as
@@ -99,6 +103,24 @@ type ReviewProposalView struct {
 // Used reports whether the proposal is the screen's first choice: of the head, and no
 // review was approved after it.
 func (v *ReviewProposalView) Used() bool { return v != nil && v.Current && !v.SentAfter }
+
+// ReasonToQuote is the reason as one line to put between quotation marks: no run of
+// spaces (also those that only look like one) that would push what follows onto a line of
+// its own, and none of the marks, so that it cannot close them and go on as yugao's words.
+func (v *ReviewProposalView) ReasonToQuote() string {
+	return strings.Join(strings.FieldsFunc(quoteMarks.Replace(v.Reason), blank), " ")
+}
+
+var quoteMarks = strings.NewReplacer("「", "『", "」", "』", "｢", "『", "｣", "』", `"`, "'", "“", "'", "”", "'", "＂", "'")
+
+// blank reports whether r is a space or is drawn as one.
+func blank(r rune) bool {
+	switch r {
+	case '\u2800', '\u3164', '\uffa0', '\u115f', '\u1160':
+		return true
+	}
+	return unicode.IsSpace(r)
+}
 
 // UnpickBlocked puts out what cannot be stacked on the pending review as it is (the lines
 // when the viewer's pending review is of another commit, the body when there is one). The

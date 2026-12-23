@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
@@ -49,11 +50,15 @@ func TestBeginItemAsProposed(t *testing.T) {
 // Why the setting is not used is in the page's screens only, not in what an agent reads.
 func TestSettingUnusedOnlyOnThePage(t *testing.T) {
 	t.Parallel()
-	b, err := json.Marshal(screenJSON{SettingUnused: "わけ", AsProposed: true})
-	if err != nil || !strings.Contains(string(b), `"setting_unused":"わけ"`) || !strings.Contains(string(b), `"as_proposed":true`) {
-		t.Errorf("%s, %v", b, err)
+	pv := readmodel.ReviewPreview{Event: readmodel.ReviewApprove, FromProposal: true, SendMode: readmodel.SendSubmit}
+	if sj := screenJSONOf(&bound{in: app.WebScreenIn{Preview: pv}}, &screenSet{}); !sj.AsProposed || sj.SettingUnused != "" {
+		t.Errorf("as proposed: %+v", sj)
 	}
-	b, err = json.Marshal(readmodel.WebScreen{})
+	pv.Event, pv.FromProposal, pv.ApproveProposalRefused = readmodel.ReviewComment, false, "わけ"
+	if sj := screenJSONOf(&bound{in: app.WebScreenIn{Preview: pv}}, &screenSet{}); sj.AsProposed || sj.SettingUnused != "わけ" {
+		t.Errorf("not used: %+v", sj)
+	}
+	b, err := json.Marshal(readmodel.WebScreen{})
 	if err != nil || strings.Contains(string(b), "setting_unused") || strings.Contains(string(b), "as_proposed") {
 		t.Errorf("%s, %v", b, err)
 	}

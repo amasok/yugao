@@ -84,6 +84,7 @@ var (
 	tGroupApproves  = i18n.New("⚠ APPROVE で送る: %d 件 (うち agent の案のまま %d 件)", "⚠ sent as APPROVE: %d (%d as the agent proposed)")
 	tGroupMoreGists = i18n.NewN("%s ほか %d 件", "%s %d more", "%s %d more")
 	tGroupSumReason = i18n.New("理由「%s」", "reason \"%s\"")
+	tGroupNoRoom    = i18n.New("画面が小さく、agent の案のまま承認する件を出しきれないので承認しません。画面を広げてください", "not approved: the screen is too small to show what is approved as the agent proposed; make it larger")
 	tGroupSumStack  = i18n.New("下書きのレビューに積む (pending)", "stack on the pending review")
 	tGroupNotOpened = i18n.New("この件は開けません", "this item cannot be opened")
 )
@@ -129,6 +130,7 @@ type groupView struct {
 	// The first y's screens, and when the second y may come.
 	prepared  []groupPrepared
 	readyAt   time.Time
+	cramped   bool // as last drawn, no room to say that an APPROVE is as proposed
 	preparing bool
 	busy      bool
 }
@@ -349,10 +351,11 @@ func (g *groupView) preparedLines(l i18n.Lang, w, room int) []string {
 		last = append(last, stWarn.Render(cut(" "+tGroupApproves.F(l, len(approves), asProposed)+" "+strings.Join(approves, " "), w)))
 	}
 	ask := " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns, " "), len(ns))
-	if cellWidth(ask) > w && len(ns) > 2 {
-		ask = " " + tGroupApproveAsk.N(l, len(ns), ns[0]+gl().Ellipsis+ns[len(ns)-1], len(ns))
+	for n := len(ns) - 1; n > 0 && cellWidth(ask) > w; n-- {
+		ask = " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns[:n], " ")+" "+gl().Ellipsis, len(ns))
 	}
 	last = append(last, stWarn.Render(cut(ask, w)))
+	g.cramped = asProposed > 0 && room < len(last)
 
 	// The heading and some of the items keep a third of the screen, and an empty line.
 	most := max(room-room/3-1-len(last), 0)
@@ -690,6 +693,11 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 			m.setStatus(tConfirmWait.In(l))
 			return nil
 		}
+		drawn := g.cramped
+		if m.renderView(g); drawn || g.cramped {
+			m.setStatus(tGroupNoRoom.In(l))
+			return nil
+		}
 		return g.approveNow(m)
 	}
 	if len(g.scr.Approvable) == 0 {
@@ -844,8 +852,8 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 		}
 		s := head + " #" + itoa(v.Number) + " " + kind + tSep.In(l) + tGroupSumLines.N(l, lines, lines) +
 			tSep.In(l) + respondGist(l, v.Number, v.Replies, v.Resolves)
-		if v.AsProposed() && v.Proposal.Reason != "" {
-			s += tSep.In(l) + tGroupSumReason.F(l, oneLine(v.Proposal.Reason))
+		if v.AsProposed() && v.Proposal.ReasonToQuote() != "" {
+			s += tSep.In(l) + tGroupSumReason.F(l, v.Proposal.ReasonToQuote())
 		}
 		return s
 	case readmodel.MergePreview:

@@ -22,6 +22,8 @@ var (
 	tProposalAsIs     = i18n.New("⚠ agent の案のまま承認します。違うなら v で選び直してください", "⚠ approving as the agent proposed; press v to pick another kind")
 	tProposalQuoted   = i18n.New("%s の理由: 「%s」", "%s's reason: \"%s\"")
 	tProposalKindBack = i18n.New("agent の案が変わったので、種類をコメントに戻しました", "the agent's proposal changed; the kind is back to Comment")
+	tProposalNoRoom   = i18n.New("画面が小さく、agent の案のまま承認することを出しきれないので承認しません。画面を広げるか、v で種類を選んでください",
+		"not approved: the screen is too small to show that it is approved as the agent proposed; make it larger, or pick the kind with v")
 	tProposalNotTaken = i18n.New("設定 approve_proposal を使っていません: %s", "the approve_proposal setting is not used: %s")
 )
 
@@ -51,13 +53,16 @@ func eventProposed(pv readmodel.ReviewPreview) bool {
 }
 
 // asIsReason is the reason of an APPROVE sent as proposed, in at most n lines of w cells:
-// between marks and after its writer, so that it does not read as yugao's words.
+// between marks and after its writer, the lines after the first with a bar, so that it does
+// not read as yugao's words.
 func asIsReason(l i18n.Lang, v *readmodel.ReviewProposalView, w, n int) []string {
-	reason := textfit.OneLine(v.Reason)
-	if strings.TrimSpace(reason) == "" || n <= 0 {
+	reason := v.ReasonToQuote()
+	if reason == "" || n <= 0 {
 		return nil
 	}
-	s := tProposalQuoted.F(l, v.By, reason)
+	bar := gl().Sep + " "
+	w = max(w-cellWidth(bar), 1)
+	s := tProposalQuoted.F(l, oneLine(v.By), reason)
 	lines := strings.Split(wrapCells(s, w), "\n")
 	if cellWidth(lines[0]) < w/2 {
 		// Words without spaces (Japanese): broken anywhere, not after the writer.
@@ -65,6 +70,9 @@ func asIsReason(l i18n.Lang, v *readmodel.ReviewProposalView, w, n int) []string
 	}
 	if len(lines) > n {
 		lines = append(lines[:n-1], cut(strings.Join(lines[n-1:], " "), w))
+	}
+	for i := 1; i < len(lines); i++ {
+		lines[i] = stDim.Render(bar) + lines[i]
 	}
 	return lines
 }

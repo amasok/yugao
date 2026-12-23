@@ -38,6 +38,8 @@ type sendAllView struct {
 	// kindBack: the kind went back to Comment as the agent's proposal changed (carryEvent);
 	// said until v. yOnly: only y waits (holdAsIs), not the keys that change what is sent.
 	kindBack, yOnly bool
+	// cramped: the lines as last drawn do not show the kind of an APPROVE as proposed.
+	cramped bool
 	// One's own pull request's: the unreviewed commits' diff (d) and the reviewer typed (a).
 	showDiff bool
 	diff     *readmodel.Diff
@@ -790,17 +792,33 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 		return scrolled(append(head, unreviewedLines(m.lang, from, ss.diff, ss.diffErr, w)...), &ss.off, room)
 	}
 	notes := ss.noteLines(m, w)
-	if len(notes) > room/3 {
-		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ "+gl().Ellipsis))
-	}
-	const least = 3 // lines of the list
-	if ss.rev != nil && ss.rev.AsProposed() {
+	least := 3 // lines of the list
+	most := room / 3
+	ss.cramped = false
+	if ss.asProposed() {
 		// On a low screen the reason gives way before the notes under the list.
 		for _, n := range []int{1, 0} {
 			if len(head)+len(notes)+least > room {
 				head = ss.header(m, w, n)
 			}
 		}
+		most = max(most, room-len(head)-least)
+	}
+	if len(notes) > most {
+		notes = append(notes[:max(most-1, 0)], stWarn.Render(" ⚠ "+gl().Ellipsis))
+	}
+	if ss.asProposed() {
+		// Then the lead and the way of sending: the kind and that it is the agent's stay.
+		for range 2 {
+			if len(head)+len(notes)+least > room {
+				head = head[1:]
+			}
+		}
+		if len(head)+len(notes)+least > room {
+			least = 1
+		}
+		kind := "◉ " + eventText(m.lang, ss.rev.Event) + "   " + tProposalMark.In(m.lang)
+		ss.cramped = len(head)+len(notes)+least > room || w < 12+cellWidth(kind)
 	}
 	h := max(room-len(head)-len(notes), least)
 	if w < navWide {
@@ -873,11 +891,13 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		})
 	}
 	held := []string{"y", "space", " ", "t", "-", "+", "a", "v", "p"}
-	if ss.yOnly {
+	switch {
+	case ss.asProposed() && (ss.yOnly || s == "v" || s == "p"):
+		// v and p leave the agent's APPROVE: swallowed, the next y would send it to one who
+		// thinks to have left it.
+		held = []string{"y"}
+	case ss.yOnly:
 		held = nil
-		if ss.asProposed() {
-			held = []string{"y"}
-		}
 	}
 	if m.confirmHeld(s, held...) {
 		return nil // opened from outside a moment ago (remote_keys.go), or holdAsIs
@@ -1083,6 +1103,13 @@ func (ss *sendAllView) approve(m *Model) tea.Cmd {
 		case !pv.HasReview() && (replies+resolves == 0 || (!pv.IsPending() && pv.Event != readmodel.ReviewComment)):
 			m.setErr(outbox.ErrReviewEmpty)
 			return nil
+		}
+		if ss.asProposed() {
+			drawn := ss.cramped // as the user saw it; then as it is now
+			if m.renderView(ss); drawn || ss.cramped {
+				m.setStatus(tProposalNoRoom.In(m.lang))
+				return nil
+			}
 		}
 		v := *pv
 		ss.busy = true

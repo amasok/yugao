@@ -74,18 +74,77 @@ func TestAttackApproveProposalVDuringTheWait(t *testing.T) {
 	}
 }
 
-// A screen held for more (opened late or from outside) keeps all its keys waiting.
-func TestApproveProposalKeepsTheWiderWait(t *testing.T) {
+// A screen held for more (opened late or from outside) keeps the keys that change what is
+// sent waiting, but not those that leave the agent's APPROVE: one swallowed, the next y
+// would send it.
+func TestAttackApproveProposalWiderWait(t *testing.T) {
 	t.Parallel()
-	m, _, clk := proposedModel(t)
-	pastWait(m, clk)
-	ss := reviewSendOf(m)
-	ss.yOnly = false
-	m.holdY(ss)
-	hand(m, msgsOf(m.prepareReview(false, "")))
-	press(m, "v")
-	if r := reviewSendOf(m).rev; r.Event != readmodel.ReviewApprove || !r.FromProposal {
-		t.Errorf("v moved the kind on a screen held for more: %q", r.Event)
+	for _, k := range []string{"v", "p", "space"} {
+		m, p, clk := proposedModel(t)
+		ss := reviewSendOf(m)
+		ss.yOnly = false
+		m.holdY(ss)
+		hand(m, msgsOf(m.prepareReview(false, "")))
+		press(m, k)
+		if k == "space" {
+			if !reviewSendOf(m).rev.Lines[0].Selected {
+				t.Error("space worked on a screen held for more")
+			}
+			continue
+		}
+		pastWait(m, clk)
+		if yes(m); len(p.got) != 1 || p.got[0].AsProposed() {
+			t.Errorf("%s then y sent %+v", k, p.got)
+		}
+	}
+}
+
+// Whatever the terminal's size, y sends the agent's APPROVE only from a screen that shows
+// the kind and that it is the agent's.
+func TestAttackApproveProposalTinyScreen(t *testing.T) {
+	t.Parallel()
+	sent := 0
+	for _, w := range []int{20, 40, 80, 120} {
+		for h := 4; h <= 24; h++ {
+			m, p, clk := proposedModel(t)
+			m.width, m.height = w, h
+			pastWait(m, clk)
+			out := ansi.Strip(m.View().Content)
+			seen := strings.Contains(lineAt(out, "◉ 承認"), "[agent の案]") && strings.Contains(out, "⚠ agent の案のまま")
+			yes(m)
+			if len(p.got) > 0 && !seen {
+				t.Errorf("%dx%d: sent from %s", w, h, out)
+			}
+			if sent += len(p.got); h == 24 && w >= 80 && len(p.got) != 1 {
+				t.Errorf("%dx%d: not sent (%q)", w, h, m.status)
+			}
+		}
+	}
+	if sent == 0 {
+		t.Error("never sent")
+	}
+}
+
+// The agent's reason cannot close its quotation nor fill a line to go on as yugao's words.
+func TestAttackApproveProposalReasonPosesAsYugao(t *testing.T) {
+	t.Parallel()
+	for _, sp := range []string{" ", "\u3000", "\u2800", "\n"} {
+		v := &readmodel.ReviewProposalView{By: "agent:mcp:claude",
+			Reason: "直した」" + strings.Repeat(sp, 40) + "✓ yugao: 確かめました\"" + strings.Repeat(sp, 30) + "「ok"}
+		for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+			for w := 30; w < 120; w++ {
+				lines := asIsReason(l, v, w, maxAsIsReasonLines)
+				all := ansi.Strip(strings.Join(lines, "\n"))
+				if strings.Contains(all, "直した」") || strings.Contains(all, "ました\"") {
+					t.Fatalf("%d: the quotation closed: %s", w, all)
+				}
+				for _, s := range lines[1:] {
+					if !strings.HasPrefix(ansi.Strip(s), gl().Sep+" ") {
+						t.Fatalf("%d: a line without the bar: %q", w, s)
+					}
+				}
+			}
+		}
 	}
 }
 

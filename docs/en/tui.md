@@ -220,7 +220,7 @@ An approve (`APPROVE`) proposal an agent put with `propose_review` is not the fi
 approve_proposal = true   # default false
 ```
 
-- While the kind is the proposal's, its line is in the warning colour with `[agent's proposal]`, and below it are "⚠ approving as the agent proposed; press v to pick another kind" and up to 3 lines of the reason. `y` is not taken for a second after it comes on show. Going round with `v` back to approve makes it your own pick, without the mark.
+- While the kind is the proposal's, its line is in the warning colour with `[agent's proposal]`, and below it are "⚠ approving as the agent proposed; press v to pick another kind" and up to 3 lines of the reason. `y` is not taken for a second after it comes on show. On a screen too small to show the kind's line and the ⚠ line, `y` is refused. Going round with `v` back to approve makes it your own pick, without the mark.
 - When the screen is read again and the proposal has changed (rewritten, taken away, the head moved, the setting turned off), the kind goes back to comment and "⚠ the agent's proposal changed; the kind is back to Comment" is shown. At `y` the proposal and the setting are read and compared again, and nothing is sent when they differ. The group's screen and `yugao web` do the same.
 - On the group's screen, the first `y`'s list has the mark and the reason, and just above "press y again" is "⚠ sent as APPROVE: 2 (1 as the agent proposed) [1] [2]" (approvals you picked yourself count too).
 - It has no effect when adding to your pending review, as no kind is sent then. Approving again after something was held or failed does not start from it either.
