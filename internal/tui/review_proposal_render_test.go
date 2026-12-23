@@ -9,7 +9,8 @@ import (
 
 // The agent's proposal on the review's screen (#168 design.md 5.1): the mark only while
 // the choice is the proposal's, the reason on one line cut to 120 characters with its
-// writer, APPROVE as a note (never the first choice), and a proposal not used as a note.
+// writer, APPROVE as a note (not the first choice without approve_proposal), and a proposal
+// not used as a note.
 func TestReviewProposalMarks(t *testing.T) {
 	t.Parallel()
 	pv := reviewPV()
@@ -38,7 +39,7 @@ func TestReviewProposalMarks(t *testing.T) {
 
 func TestReviewProposalApproveIsANote(t *testing.T) {
 	t.Parallel()
-	pv := reviewPV() // COMMENT: APPROVE is never the first choice
+	pv := reviewPV() // COMMENT: approve_proposal is not set
 	pv.Proposal = &readmodel.ReviewProposalView{Event: readmodel.ReviewApprove, Reason: "直っている", By: "agent:mcp:claude", Current: true}
 	m := reviewModel(pv)
 	out := m.renderView(reviewSendOf(m))

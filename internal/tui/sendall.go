@@ -918,7 +918,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tSendKindPending.In(l))
 			return nil
 		}
-		ss.rev.Event = readmodel.NextEvent(ss.rev.Event)
+		ss.rev.Event, ss.rev.FromProposal = readmodel.NextEvent(ss.rev.Event), false
 		m.setStatus(tSendKindIs.F(l, eventText(l, ss.rev.Event)))
 	case "x":
 		if ss.rev != nil {

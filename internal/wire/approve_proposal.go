@@ -10,6 +10,7 @@ import (
 	"github.com/amasok/yugao/internal/config"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/safefile"
+	"github.com/amasok/yugao/internal/workspace"
 )
 
 // The user's setting [review] approve_proposal (#303, openspec/changes/approve-proposal
@@ -45,11 +46,15 @@ func approveProposal(r registeredRepo, home string) func() (on bool, refused str
 		if err != nil || es.Refused != "" || es.Skipped > 0 || u.Unusable != "" || u.Over+u.Bad > 0 {
 			return no(tApproveNoRegistry)
 		}
-		here, ok := hereDirs(r)
+		dirs, ok := hereDirs(r)
 		if !ok {
 			return no(tApproveNoPlaces)
 		}
-		switch inside, ok := chainInRepos(cfg.ReadChain, es, here, home); {
+		linked, ok := registeredWorktrees(es)
+		if !ok {
+			return no(tApproveNoPlaces)
+		}
+		switch inside, ok := chainInRepos(cfg.ReadChain, es, append(dirs, linked...), home); {
 		case !ok:
 			return no(tApproveNoPlaces)
 		case inside:
@@ -76,15 +81,50 @@ func hereDirs(r registeredRepo) (dirs []string, ok bool) {
 	if filepath.Base(common) == ".git" {
 		dirs = append(dirs, filepath.Dir(common))
 	}
+	linked, ok := recordedWorktrees(common)
+	return append(dirs, linked...), ok
+}
+
+// registeredWorktrees are the linked worktrees git records in the registered repositories
+// es, wherever they are (chainInRepos looks only at the places registered). ok is false
+// when a repository there cannot be looked at: a sandbox can make its .git one that is
+// refused (writable by others).
+func registeredWorktrees(es workspace.Entries) (dirs []string, ok bool) {
+	for _, e := range es.Repos {
+		if e.Path == "" {
+			continue
+		}
+		f, err := workspace.FindRepo(e.Path)
+		if errors.Is(err, workspace.ErrMissing) {
+			continue // not here (a disk not mounted, a folder removed)
+		}
+		if err != nil {
+			return nil, false
+		}
+		linked, ok := recordedWorktrees(f.Common.String())
+		if !ok {
+			return nil, false
+		}
+		dirs = append(dirs, linked...)
+	}
+	return dirs, true
+}
+
+// recordedWorktrees are the linked worktrees git records in the common directory common.
+// ok is false when a record cannot be read.
+func recordedWorktrees(common string) (dirs []string, ok bool) {
 	records := filepath.Join(common, "worktrees")
 	es, err := os.ReadDir(records)
 	if errors.Is(err, fs.ErrNotExist) {
-		return dirs, true
+		return nil, true
 	}
 	if err != nil {
 		return nil, false
 	}
 	for _, e := range es {
+		if e.Type()&fs.ModeSymlink != 0 {
+			return nil, false // git makes none: where it leads is not looked at
+		}
 		if !e.IsDir() {
 			continue // no record of git's (a .DS_Store)
 		}

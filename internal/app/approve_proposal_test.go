@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"maps"
 	"strings"
 	"testing"
 	"time"
@@ -248,7 +249,10 @@ func TestAttackApproveProposalChangedSinceTheScreen(t *testing.T) {
 func TestAttackApproveProposalGroupRewritten(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
-	for name, change := range changedSince {
+	cases := maps.Clone(changedSince)
+	const control = "nothing" // approved
+	cases[control] = func(*testing.T, *theirsFix, string, *approveSetting) {}
+	for name, change := range cases {
 		t.Run(name, func(t *testing.T) {
 			w, id, _ := drafted(t)
 			w.published(t)
@@ -280,6 +284,12 @@ func TestAttackApproveProposalGroupRewritten(t *testing.T) {
 			}
 			if err := w.exec(t, `UPDATE approval_group_items SET digest = ? WHERE change_id = ?`, digest, id); err != nil {
 				t.Fatal(err)
+			}
+			if name == control {
+				if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, rpv}); err != nil {
+					t.Errorf("nothing changed: %v", err)
+				}
+				return
 			}
 			before := w.dumpDB(t)
 			if _, err := w.publish.ApproveGroup(ctx, pubUser, out.GroupID, 0, []any{epv, rpv}); !errors.Is(err, ErrChanged) {

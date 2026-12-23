@@ -125,6 +125,34 @@ func TestAttackApproveProposalSetting(t *testing.T) {
 			linkConfig(t, filepath.Join(web, "config.toml"))
 			return api
 		},
+		"in a linked work tree of a registered repository": func(t *testing.T, base, api string) string {
+			web, wt := filepath.Join(base, "web"), filepath.Join(base, "web-wt")
+			mkRepo(t, web)
+			gitRun(t, web, "worktree", "add", "-q", "-b", "side", wt)
+			registerMCP(t, workspace.Entry{GitHub: "acme/web", Path: web})
+			linkConfig(t, filepath.Join(wt, "config.toml"))
+			return api
+		},
+		"a registered repository that cannot be looked at": func(t *testing.T, base, api string) string {
+			web := filepath.Join(base, "web")
+			mkRepo(t, web)
+			registerMCP(t, workspace.Entry{GitHub: "acme/web", Path: web})
+			if err := os.Chmod(filepath.Join(web, ".git"), 0o770); err != nil {
+				t.Fatal(err)
+			}
+			return api
+		},
+		"a record of a work tree that is a link": func(t *testing.T, base, api string) string {
+			gitRun(t, api, "worktree", "add", "-q", "-b", "side", filepath.Join(base, "wt"))
+			rec, moved := filepath.Join(api, ".git", "worktrees", "wt"), filepath.Join(base, "rec")
+			if err := os.Rename(rec, moved); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Symlink(moved, rec); err != nil {
+				t.Fatal(err)
+			}
+			return api
+		},
 		"in a registered place of worktrees": func(t *testing.T, base, api string) string {
 			web := filepath.Join(base, "web")
 			mkRepo(t, web)
@@ -341,8 +369,8 @@ func TestAttackApproveProposalRewrittenAfterTheProof(t *testing.T) {
 	if _, err := w.rawDB(t).Exec(`UPDATE review_proposals SET reason = 'すり替え' WHERE change_id = ?`, id); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := w.s.Publish.ApproveVerified(ctx, web, pv, proof); err == nil {
-		t.Error("approved")
+	if _, err := w.s.Publish.ApproveVerified(ctx, web, pv, proof); !errors.Is(err, app.ErrChanged) {
+		t.Errorf("approve: %v", err)
 	}
 	w.send(t)
 	if ws := w.pulls.ReviewWrites(); len(ws) != 0 {
