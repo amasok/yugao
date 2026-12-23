@@ -447,7 +447,7 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 }
 
 func (m *Model) gotEditApproved(msg editApprovedMsg) tea.Cmd {
-	if ev := viewOf[*editView](m); ev != nil {
+	if ev := confirmOn[*editView](m, msg.id); ev != nil {
 		ev.busy = false
 		m.drop(ev)
 	}

@@ -74,7 +74,12 @@ func press2(c *CrossModel, keys ...string) {
 
 // secondPassed is the second a question that came late waits before it takes a y, passed
 // (late_ask_test.go tests the second itself).
-func secondPassed(c *CrossModel) { c.askAfter = time.Time{} }
+func secondPassed(c *CrossModel) {
+	c.askAfter = time.Time{}
+	if c.inner != nil && c.inner.confirm != nil {
+		c.inner.confirm.after = time.Time{}
+	}
+}
 
 // toRow puts the cursor on the row of R's screen 1 whose key starts with prefix.
 func toRow(t *testing.T, c *CrossModel, prefix string) {
