@@ -191,7 +191,7 @@ func TestBodyConfirmPublishReadAgain(t *testing.T) {
 			t.Fatalf("%s was taken while the screen is read again (on %T)", k, m.top())
 		}
 	}
-	if pubOf(m).screenPreview() != nil {
+	if _, ok := pubOf(m).screenPreview().(pickAgain); !ok {
 		t.Error("a group would take the screen that is read again")
 	}
 	hand(m, got)
@@ -364,12 +364,14 @@ func TestBodyConfirmGroupGist(t *testing.T) {
 	t.Parallel()
 	m, rec := pubConfirm(t, 100, 40, 2)
 	e, _ := editConfirm(t, 100, 40, 2)
-	for name, pv := range map[string]any{"publish": rec.pub, "edit": editOf(e).pv} {
-		if got := bodyGist(m.lang, pv); got != " ・ 題・本文に未解決 2" {
-			t.Errorf("%s: %q", name, got)
+	ev := editOf(e).pv
+	for pre, pv := range map[string]any{"[1] 題・本文に未解決 2 ・ PR「": rec.pub, "[1] #13 題・本文に未解決 2 ・ 「": ev} {
+		if got := groupGist(m.lang, 1, pv); !strings.HasPrefix(got, pre) {
+			t.Errorf("%q, want %q first", got, pre)
 		}
 	}
-	if got := bodyGist(m.lang, readmodel.EditPreview{}); got != "" {
+	ev.BodyThreads = 0
+	if got := groupGist(m.lang, 1, ev); strings.Contains(got, "未解決") {
 		t.Errorf("without one: %q", got)
 	}
 }

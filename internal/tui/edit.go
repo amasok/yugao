@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"strings"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -80,8 +81,13 @@ func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
 		return nil
 	}
 	old := viewOf[*editView](m)
-	if msg.reread && old == nil {
-		return m.reload() // (closed: it would come up over what is open now)
+	if msg.reread && old == nil || old != nil && old.stale {
+		// Closed meanwhile, or under the title and body's screen (c) and read again once
+		// back from it: it would come up over what is open now.
+		if msg.reread && old != nil {
+			old.reads--
+		}
+		return m.reload()
 	}
 	reads := 0
 	if old != nil {
@@ -182,7 +188,10 @@ func (ev *editView) all(m *Model, w int) []string {
 			out = append(out, stAdd.Render(s))
 		}
 	} else {
-		out = append(out, wrap(label(tEditTitleLabel.In(l), tEditKeep.F(l, oneLine(pv.BeforeTitle))), "            ", w)...)
+		const pad = "            "
+		kept := wrap(label(tEditTitleLabel.In(l), tEditKeep.F(l, oneLine(pv.BeforeTitle))), pad, w)
+		kept[0] = strings.TrimPrefix(kept[0], pad) // (the lines after the first are under it)
+		out = append(out, kept...)
 	}
 	out = append(out, "")
 	if notes := readmodel.BodyNotes(pv.BodyThreads); len(notes) > 0 {

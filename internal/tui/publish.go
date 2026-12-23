@@ -138,6 +138,11 @@ func (m *Model) keepPub() *pubKeep {
 	if ps == nil {
 		return &pubKeep{}
 	}
+	return ps.choices()
+}
+
+// choices is what the user chose on ps.
+func (ps *pubView) choices() *pubKeep {
 	k := &pubKeep{draft: ps.draft, taskOff: ps.taskOff, hadLink: ps.pv.TaskLink != "", picks: map[string]bool{}}
 	for _, r := range ps.pv.Reviewers {
 		if r.CanPick() {
@@ -175,8 +180,14 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	// The screen read again: under another screen opened meanwhile, it closes there and the
 	// new one opens on top (it does not stay behind, waiting for a read already in).
 	old := viewOf[*pubView](m)
-	if msg.reread && old == nil {
-		return nil // (closed: it would come up over what is open now, the title and body's screen say)
+	if msg.reread && old == nil || old != nil && old.stale {
+		// Closed meanwhile, or under the title and body's screen (c) and read again once
+		// back from it: it would come up over what is open now.
+		m.remoteConfirm = "" // (not opened)
+		if msg.reread && old != nil {
+			old.reads--
+		}
+		return nil
 	}
 	if msg.err != nil {
 		m.remoteConfirm = "" // (not opened)
@@ -191,16 +202,10 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	}
 	if msg.keep != nil {
-		ps.draft = msg.keep.draft
-		if msg.keep.hadLink {
-			ps.taskOff = msg.keep.taskOff
+		if msg.reread {
+			msg.keep = old.choices() // (with what was chosen while it was read)
 		}
-		for i := range ps.pv.Reviewers {
-			r := &ps.pv.Reviewers[i]
-			if on, ok := msg.keep.picks[reviewerPick(r.Team, r.Name.String())]; ok && r.CanPick() {
-				r.Selected = on
-			}
-		}
+		msg.keep.put(ps)
 	}
 	reopen(m, old, ps)
 	m.openedFromOutside(viewOrNil(old), ps)
@@ -215,6 +220,20 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	}
 	m.noteStatus(note)
 	return nil
+}
+
+// put puts the choices k on ps, a screen just read.
+func (k *pubKeep) put(ps *pubView) {
+	ps.draft = k.draft
+	if k.hadLink {
+		ps.taskOff = k.taskOff
+	}
+	for i := range ps.pv.Reviewers {
+		r := &ps.pv.Reviewers[i]
+		if on, ok := k.picks[reviewerPick(r.Team, r.Name.String())]; ok && r.CanPick() {
+			r.Selected = on
+		}
+	}
 }
 
 // send sends the outbox (on start, ctrl+r, after an approval, r).

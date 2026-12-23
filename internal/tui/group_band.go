@@ -50,15 +50,18 @@ type confirmScreen interface {
 func (v *pubView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenPublish }
 func (v *pubView) screenPreview() any {
 	if v.rereading() {
-		return nil // (not what is there now: the group makes its own)
+		return pickAgain{keep: v.choices()} // (not what is there now)
 	}
 	pv := v.pv
-	pv.Draft = v.draft
+	pv.Draft, pv.TaskOff = v.draft, v.taskOff
 	return pv
 }
 func (v *editView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenEdit }
 func (v *editView) screenPreview() any {
-	if v.blocked != nil || v.rereading() {
+	switch {
+	case v.rereading():
+		return pickAgain{}
+	case v.blocked != nil:
 		return nil
 	}
 	return v.pv

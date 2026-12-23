@@ -646,9 +646,13 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 		var failed error
 		for _, j := range jobs {
 			pv := j.pick
-			if pv == nil {
+			choices, again := pv.(pickAgain)
+			if pv == nil || again {
 				var err error
-				if pv, err = m.prepareItem(ctx, j.kind, j.change); err != nil {
+				if pv, err = m.prepareItem(ctx, j.kind, j.change); err == nil {
+					pv, err = choices.on(pv)
+				}
+				if err != nil {
 					failed = i18n.Errorf(tGroupPrepFailed, j.n, i18n.Message(l, err))
 					break
 				}
@@ -746,7 +750,7 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 	head := "[" + itoa(n) + "]"
 	switch v := pv.(type) {
 	case readmodel.PublishPreview:
-		return head + " " + tGroupSumPR.F(l, oneLine(v.Title)) + bodyGist(l, v)
+		return head + " " + bodyGist(l, v.BodyThreads) + tGroupSumPR.F(l, oneLine(v.Title))
 	case readmodel.RespondPreview:
 		return head + " " + respondGist(l, v.Number, v.Replies, v.Resolves)
 	case readmodel.ReviewPreview:
@@ -761,7 +765,7 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 	case readmodel.MergePreview:
 		return head + " #" + itoa(v.Number) + " " + tGroupSumMerge.F(l, v.Method)
 	case readmodel.EditPreview:
-		return head + " #" + itoa(v.Number) + " " + tGroupSumEdit.F(l, oneLine(v.BeforeTitle), oneLine(v.AfterTitle)) + bodyGist(l, v)
+		return head + " #" + itoa(v.Number) + " " + bodyGist(l, v.BodyThreads) + tGroupSumEdit.F(l, oneLine(v.BeforeTitle), oneLine(v.AfterTitle))
 	case readmodel.LinkPreview:
 		return head + " " + tGroupSumLink.F(l, v.Number, oneLine(v.Title))
 	}
