@@ -138,19 +138,20 @@ at another repository or settings; yugao gives it no token (your git's own crede
 are used). Something already where it would go is refused. When ghq get fails, the
 registration is kept and nothing is removed. It runs only on a terminal.`)
 
-	hOpenspecShort = i18n.New("レビューの説明とコメントが名指す openspec の変更を読む", "Read the openspec changes the review's description and comments name")
-	hOpenspecLong  = i18n.New(`PR の説明と GitHub のコメントが名指す openspec の変更 (openspec/changes/<名前>/、
-openspec/changes/archive/<名前>/、またはリポジトリにあるバッククォートの中の名前) を読み
-ます。ファイルは git のオブジェクトからだけ読みます: PR の差分にあるファイルは head から
-(消したものは merge-base から)、ほかは既定のブランチの remote-tracking の ref から読みます。
-シンボリックリンクと submodule は一覧に出すだけで、読みません。8 つの変更、1 つの変更に
-64 ファイル、1 つのファイルに 256 KiB までです。`,
+	hOpenspecShort = i18n.New("レビューの説明・コメント・差分にある openspec の変更を読む", "Read the openspec changes in the review's description, comments and diff")
+	hOpenspecLong  = i18n.New(`PR の説明と GitHub のコメントが名指す openspec の変更 (openspec/changes/<名前>、
+openspec/changes/archive/<名前>、またはリポジトリにあるバッククォートの中の名前) と、
+PR の差分にファイルがある openspec の変更を読みます。ファイルは git のオブジェクトから
+だけ読みます: PR の差分にあるファイルは head から (消したものは merge-base から)、ほかは
+既定のブランチの remote-tracking の ref から読みます。シンボリックリンクと submodule は
+一覧に出すだけで、読みません。8 つの変更、1 つの変更に 64 ファイル、1 つのファイルに
+256 KiB までです。`,
 		`Read the openspec changes named in the pull request's description and its GitHub
-comments (openspec/changes/<name>/, openspec/changes/archive/<name>/, or a name in
-backquotes that the repository has). Files are read from git's objects only: a file the
-pull request's diff has from its head (a deleted one from the merge-base), the others
-from the default branch's remote-tracking ref. Symbolic links and submodules are listed,
-not read. Up to 8 changes, 64 files a change, 256 KiB a file.`)
+comments (openspec/changes/<name>, openspec/changes/archive/<name>, or a name in
+backquotes that the repository has), and those its diff has files of. Files are read from git's
+objects only: a file the pull request's diff has from its head (a deleted one from the
+merge-base), the others from the default branch's remote-tracking ref. Symbolic links
+and submodules are listed, not read. Up to 8 changes, 64 files a change, 256 KiB a file.`)
 
 	hOpenspecListShort = i18n.New("見つけた openspec の変更を、ファイルとともに出す", "List the openspec changes found, with their files")
 	hOpenspecListLong  = i18n.New(`見つけた openspec の変更を、ファイルとともに出します。
@@ -165,13 +166,13 @@ not read. Up to 8 changes, 64 files a change, 256 KiB a file.`)
 --json prints the same shape as the MCP tool get_openspec without name.`)
 
 	hOpenspecShowShort = i18n.New("1 つの openspec の変更か、そのファイルの 1 つを出す", "Show one openspec change, or one of its files")
-	hOpenspecShowLong  = i18n.New(`見つけた openspec の変更の 1 つ (ファイルと、名指された場所) を出します。--file を渡すと、
+	hOpenspecShowLong  = i18n.New(`見つけた openspec の変更の 1 つ (ファイルと、見つけた所) を出します。--file を渡すと、
 そのファイルの 1 つ (変更のフォルダの下のパス。list が出すもの) を出します。
 
 %s
 
 --json は、name (と file) 付きの MCP の道具 get_openspec と同じ形を出します。`,
-		`Show one openspec change found (its files and where it was named), or with --file
+		`Show one openspec change found (its files and where it was found), or with --file
 one of its files (a path under the change's folder, as list prints it).
 
 %s

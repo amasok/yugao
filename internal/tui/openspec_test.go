@@ -193,6 +193,33 @@ func TestOpenspecTabReadAgainOnEditedText(t *testing.T) {
 	}
 }
 
+// A change found by the diff says so where the places are (#300); with the head's commit
+// gone and nothing found, the tab says the head is missing too.
+func TestOpenspecTabDiffPlace(t *testing.T) {
+	t.Parallel()
+	for _, sz := range comSizes {
+		q, c := specFixture()
+		c.spec.Changes[0].Places = []readmodel.OpenspecPlace{{Kind: readmodel.SpecPlaceDiff}}
+		m, _ := navModel(t, q)
+		m.width, m.height = sz[0], sz[1]
+		typ(m, "enter", "4")
+		if s := comScreen(m); !strings.Contains(s, "  PR の差分") || strings.Contains(s, "0 行目") {
+			t.Errorf("%v: the diff is not a place:\n%s", sz, s)
+		}
+		checkWidth(t, m.render(), sz[0])
+
+		q, c = specFixture()
+		c.spec.Changes, c.spec.HeadMissing, c.spec.DiffUnread = nil, true, true
+		m, _ = navModel(t, q)
+		m.width, m.height = sz[0], sz[1]
+		typ(m, "enter", "4")
+		if s := comScreen(m); !strings.Contains(s, "openspec の変更は見つかりません") || !strings.Contains(s, "head のコミットが手元にありません") ||
+			!strings.Contains(s, "差分を読めません") {
+			t.Errorf("%v: head missing, nothing found:\n%s", sz, s)
+		}
+	}
+}
+
 // With no change found the tab is grey, says so, and gt passes it over.
 func TestOpenspecTabNone(t *testing.T) {
 	t.Parallel()

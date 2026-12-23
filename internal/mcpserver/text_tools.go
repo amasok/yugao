@@ -145,11 +145,11 @@ var (
 			"The proposal is only the initial value of the confirmation screen: the user picks and approves. A proposal of APPROVE is never the initial value; the user picks it. "+
 			"The proposal is tied to the current head and is not used once the author pushes, nor once the user approves a review after it (put it again to have it used). "+
 			"Not for your own pull request or a closed change. discard: true removes it. Returns {change_id, proposal} (proposal: null when removed).")
-	dGetOpenspec = i18n.New("PR の説明と GitHub のコメントに書かれた openspec の変更 (openspec/changes/<名前>/・archive/<名前>/・バッククォートの中の名前でリポジトリにあるもの。8 件まで) を読む。"+
+	dGetOpenspec = i18n.New("PR の説明と GitHub のコメントに書かれた openspec の変更 (openspec/changes/<名前>・archive/<名前>・バッククォートの中の名前でリポジトリにあるもの) と、PR の差分にファイルがある変更 (places の kind: diff) を読む。8 件まで。"+
 		"name を省くと一覧 (変更ごとのファイル・読んだコミット (from: head は PR の差分にあるもの、default は既定のブランチ、base は差分で消したもの)・tasks.md の数・見つけた所)。"+
 		"name と file で、そのファイルの中身 (256 KiB まで。tasks.md はこの PR で付けたチェック ticked_here も)。シンボリックリンクと submodule は読まない。"+
 		"渡していないコメントで見つけた変更は、名前と数 (hidden_places) だけで、どこにあったかは出さない。%s",
-		"Read the openspec changes named in the pull request's description and GitHub comments (openspec/changes/<name>/, archive/<name>/, or a name in backquotes that is in the repository; up to 8). "+
+		"Read the openspec changes named in the pull request's description and GitHub comments (openspec/changes/<name>, archive/<name>, or a name in backquotes that is in the repository), and those the pull request's diff has files of (kind: diff in places); up to 8. "+
 			"Without name, the list (per change: the files, the commit read (from: head is in the pull request's diff, default the default branch, base deleted by the diff), the counts of tasks.md and where it was found). "+
 			"With name and file, that file's contents (up to 256 KiB; for tasks.md, also the checks ticked in this pull request, ticked_here). Symbolic links and submodules are not read. "+
 			"A change found in comments not handed over has only its name and count (hidden_places), never where it was.%s")

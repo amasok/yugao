@@ -14,14 +14,16 @@ import (
 
 // The texts of yugao openspec (openspec/changes/archive/2026-12-17-tui-redesign design.md 6 章).
 var (
-	tSpecNone      = i18n.New("openspec の変更は見つかりません (PR の説明とコメントに openspec/changes/<名前>/ がありません)", "no openspec change found (the PR's description and comments have no openspec/changes/<name>/)")
+	tSpecNone      = i18n.New("openspec の変更は見つかりません (PR の説明・コメント・差分のどこにも openspec/changes/<名前> がありません)", "no openspec change found (no openspec/changes/<name> in the PR's description, comments or diff)")
 	tSpecNotInTree = i18n.New("見つかりません (どちらの木にもありません)", "not found (in neither tree)")
 	tSpecMore      = i18n.New("ほかに %d 件 (8 件まで出します)", "%d more (up to 8 are shown)")
 	tSpecNoDefault = i18n.New("既定のブランチが手元にないので、差分にあるファイルだけを読みます", "the default branch is not here: only the files in the diff are read")
 	tSpecHeadGone  = i18n.New("head のコミットが手元にありません", "the head's commit is not here")
+	tSpecNoDiff    = i18n.New("差分を読めないので、説明とコメントだけから探しました", "the diff cannot be read: only the description and the comments were looked at")
 	tSpecHidden    = i18n.New("渡していないコメントでも %d か所", "%d more places in comments not handed over")
 	tSpecLine      = i18n.New("PR の説明の %d 行目", "line %d of the PR's description")
 	tSpecComment   = i18n.New("%s のコメントの %d 行目 (%s)", "%s's comment, line %d (%s)")
+	tSpecDiff      = i18n.New("PR の差分", "the PR's diff")
 	tSpecTruncated = i18n.New("64 ファイルまでを出しています", "showing up to 64 files")
 	tSpecTicked    = i18n.New("この PR で付けたもの:", "ticked in this PR:")
 )
@@ -99,12 +101,15 @@ func (c *commands) openspecShow() *cobra.Command {
 
 // writeSpecs prints the changes found, one block each.
 func writeSpecs(w io.Writer, l i18n.Lang, o readmodel.Openspec) {
+	if o.HeadMissing {
+		fmt.Fprintln(w, "# "+tSpecHeadGone.In(l))
+	}
+	if o.DiffUnread {
+		fmt.Fprintln(w, "# "+tSpecNoDiff.In(l))
+	}
 	if len(o.Changes) == 0 {
 		fmt.Fprintln(w, tSpecNone.In(l))
 		return
-	}
-	if o.HeadMissing {
-		fmt.Fprintln(w, "# "+tSpecHeadGone.In(l))
 	}
 	if o.NoDefault {
 		fmt.Fprintln(w, "# "+tSpecNoDefault.In(l))
@@ -148,10 +153,13 @@ func specFileLine(f readmodel.OpenspecFile) string {
 	return strings.Join(parts, "  ")
 }
 
-// specPlace is where a change was named.
+// specPlace is where a change was found.
 func specPlace(l i18n.Lang, p readmodel.OpenspecPlace) string {
-	if p.Kind == readmodel.SpecPlaceDescription {
+	switch p.Kind {
+	case readmodel.SpecPlaceDescription:
 		return tSpecLine.F(l, p.Line)
+	case readmodel.SpecPlaceDiff:
+		return tSpecDiff.In(l)
 	}
 	return tSpecComment.F(l, p.Author.String(), p.Line, p.At)
 }

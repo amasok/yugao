@@ -135,13 +135,13 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 
 ## openspec (read-only)
 
-`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>/` paths (including those under `archive/`) written in the PR's description and GitHub comments (the newest 200), and from change names in backquotes (only those in the repository). They write nothing.
+`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>` paths (including those under `archive/`; the `/` at the end may be left out) written in the PR's description and GitHub comments (the newest 200), from change names in backquotes (only those in the repository), and from the paths of the files in the PR's diff. They write nothing.
 
 - `list` prints the changes found (up to 8) and their files (`.md` only, depth 4, up to 64 files). For each file it prints the commit it is read from (`from`: `head` when in the diff, `base` when deleted in the diff, otherwise `default`, the default branch), the diff's status, its kind (`file`, `symlink`, `submodule`) and the counts of the boxes in `tasks.md`.
 - `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
 - A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
-- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
+- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`); up to 3 places in the texts a change, and the diff besides. When the diff cannot be read (too large, for example), `diff_unread: true` is set and only what is written is looked at.
 
 ## status (read-only)
 
