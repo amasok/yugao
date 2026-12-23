@@ -21,7 +21,7 @@ import (
 )
 
 // [review] approve_proposal through the real config.toml, registration and store (#303,
-// openspec/changes/approve-proposal design.md 1・5 章).
+// openspec/changes/archive/2026-12-23-approve-proposal design.md 1・5 章).
 
 const approveOn = "[review]\napprove_proposal = true\n"
 
@@ -86,9 +86,12 @@ func TestApproveProposalSetting(t *testing.T) {
 	if on, why := settingOf(t, dir); !on || why != "" {
 		t.Errorf("linked: %v %q", on, why)
 	}
-	writeConfig(t, "[review]\napprove_proposal = false\n")
-	if on, why := settingOf(t, dir); on || why != "" {
-		t.Errorf("off: %v %q", on, why)
+	// Not set: nothing is said of it, whatever is wrong with the file.
+	for _, body := range []string{"[review]\napprove_proposal = false\n", "[ui\n", "[ui]\ntheme = \"pink\"\n"} {
+		writeConfig(t, body)
+		if on, why := settingOf(t, dir); on || why != "" {
+			t.Errorf("%q: %v %q", body, on, why)
+		}
 	}
 }
 

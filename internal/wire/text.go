@@ -124,7 +124,6 @@ var (
 // approve_proposal.go: why [review] approve_proposal is not used, after the words that name
 // it (internal/config has the others). No path.
 var (
-	tApproveUnreadable = i18n.New("config.toml を読めません", "config.toml cannot be read")
 	tApproveNoWay      = i18n.New("config.toml までの道筋を確かめられません", "the way to config.toml cannot be checked")
 	tApproveNoRegistry = i18n.New("リポジトリの登録を読めません", "the registration of the repositories cannot be read")
 	tApproveNoPlaces   = i18n.New("リポジトリの worktree の場所を確かめられません", "the places of the repositories' worktrees cannot be checked")

@@ -45,6 +45,7 @@ func (m *Model) prepareReview(again bool, note string) tea.Cmd {
 
 func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 	pv := msg.pv
+	back := false
 	// The mode and the kind chosen hold while the screen is open (also when it is made again).
 	if old := m.sendShown(msg.id); old != nil && old.rev != nil {
 		// What the screen's first choice (an agent's proposal of pending, #168) put out is
@@ -53,26 +54,28 @@ func (m *Model) gotReviewPrep(msg reviewPrepMsg) tea.Cmd {
 		if old.rev.SendMode != "" {
 			pv.SendMode = old.rev.SendMode
 		}
-		carryEvent(&pv, old.rev)
+		back = carryEvent(&pv, old.rev) || old.kindBack
 	}
 	pv.UnpickBlocked()
-	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv}, msg.err, msg.note, msg.reread, msg.at)
+	return m.gotSendPrep(msg.id, &sendAllView{rev: &pv, kindBack: back}, msg.err, msg.note, msg.reread, msg.at)
 }
 
 // carryEvent keeps on pv, the screen made again, the kind old had
-// (openspec/changes/approve-proposal design.md 2 章). An APPROVE the user did not pick
+// (openspec/changes/archive/2026-12-23-approve-proposal design.md 2 章). An APPROVE the user did not pick
 // stays only while the same proposal still gives it; else the kind is back to Comment, so
 // that an old proposal's APPROVE is never left as if the user had picked it. A kind the
-// user picked is kept as the user's.
-func carryEvent(pv, old *readmodel.ReviewPreview) {
+// user picked is kept as the user's. back is set when the kind went back.
+func carryEvent(pv, old *readmodel.ReviewPreview) (back bool) {
 	switch {
 	case old.FromProposal:
 		if !pv.FromProposal || !pv.Proposal.Same(old.Proposal) {
 			pv.Event, pv.FromProposal = readmodel.ReviewComment, false
+			return true
 		}
 	case old.Event != "":
 		pv.Event, pv.FromProposal = old.Event, false
 	}
+	return false
 }
 
 func eventText(l i18n.Lang, e string) string {

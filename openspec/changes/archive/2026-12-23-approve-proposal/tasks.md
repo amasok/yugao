@@ -13,12 +13,12 @@
 
 ## 2. TUI と Web (4 章)
 
-- [ ] 2.1 `internal/tui/review_send.go` の `gotReviewPrep` (種類を戻した知らせ)、`sendall.go` の `header`・`key` (`y` の 1 秒の待ち)・`lines` (低い画面)、`review_proposal_text.go`
-- [ ] 2.2 `internal/tui/group.go` の `groupGist`・`lines`
-- [ ] 2.3 `internal/webui/approve.go` の `beginItem` (理由)、`assets/app.js` の判定の行と `<dialog>`
-- [ ] 2.4 `internal/tui` の `4 承認待ち` の下の文
-- [ ] 2.5 テスト: 6 章の持ち越しと画面
-- [ ] 2.6 文書 (`docs/tui.md`・`web.md`・`mcp.md`・`cli.md`・`agents.md`・`workflow.md` と英語版)、`CLAUDE.md` の mcpserver の行、新しい ADR、ADR 0116 からの参照
-- [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
+- [x] 2.1 `internal/tui/review_send.go` の `gotReviewPrep` (種類を戻した知らせ)、`sendall.go` の `header`・`key` (`y` の 1 秒の待ち)・`lines` (低い画面)、`review_proposal_text.go`
+- [x] 2.2 `internal/tui/group.go` の `groupGist`・`lines`
+- [x] 2.3 `internal/webui/approve.go` の `beginItem` (理由)、`assets/app.js` の判定の行と `<dialog>`
+- [x] 2.4 `internal/tui` の `4 承認待ち` の下の文
+- [x] 2.5 テスト: 6 章の持ち越しと画面
+- [x] 2.6 文書 (`docs/tui.md`・`web.md`・`mcp.md`・`cli.md`・`agents.md`・`workflow.md` と英語版)、新しい ADR (0119)、ADR 0116 からの参照。`CLAUDE.md` の mcpserver の行は、入れたい行をリーダーに報告し、ユーザーに確かめてから入れる (この変更では書き換えない)
+- [x] 2.7 仕上げ: archive と `npm run -s spec:validate`
 
 取り込んだあとに、リーダーがデザインカンプ (リポジトリの外) を直す。

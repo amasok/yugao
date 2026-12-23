@@ -5,6 +5,7 @@ import (
 	"io/fs"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 
 	"github.com/amasok/yugao/internal/i18n"
@@ -47,6 +48,10 @@ func checkMCPRepos(cfg *settings.Config, path string, fi fs.FileInfo) {
 	}
 	cfg.ReadChain = chain
 }
+
+// approveProposalSet finds, in settings that cannot be parsed, a line that turns [review]
+// approve_proposal on: only who wrote it is told that it is not used. It turns nothing on.
+var approveProposalSet = regexp.MustCompile(`(?m)^[^#\n]*\bapprove_proposal["']?[ \t]*=[ \t]*["']?true\b`)
 
 // checkApproveProposal keeps [review] approve_proposal of cfg, read from path (the open
 // file fi), only from a file no one else can write whose way (ReadChain) is known;

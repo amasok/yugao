@@ -80,7 +80,12 @@ var (
 	tGroupSumEdit     = i18n.New("「%s」→「%s」", "%q to %q")
 	tGroupSumMerge    = i18n.New("%s でマージ", "merge by %s")
 	tGroupSumLink     = i18n.New("PR #%d「%s」を取り込む", "link PR #%d %q")
-	tGroupNotOpened   = i18n.New("この件は開けません", "this item cannot be opened")
+	// #303 (openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章).
+	tGroupApproves  = i18n.New("⚠ APPROVE で送る: %d 件 (うち agent の案のまま %d 件)", "⚠ sent as APPROVE: %d (%d as the agent proposed)")
+	tGroupMoreGists = i18n.NewN("%s ほか %d 件", "%s %d more", "%s %d more")
+	tGroupSumReason = i18n.New("理由「%s」", "reason \"%s\"")
+	tGroupSumStack  = i18n.New("下書きのレビューに積む (pending)", "stack on the pending review")
+	tGroupNotOpened = i18n.New("この件は開けません", "this item cannot be opened")
 )
 
 // groupWaitY is how long the second y waits after the first's list is shown (the
@@ -267,12 +272,7 @@ func (g *groupView) lines(m *Model, w, room int) []string {
 		foot = append(foot, stDim.Render(" "+tGroupPreparing.In(l)))
 	}
 	if len(g.prepared) > 0 {
-		var ns []string
-		for _, p := range g.prepared {
-			foot = append(foot, cut(" "+p.gist, w))
-			ns = append(ns, "["+itoa(p.n)+"]")
-		}
-		foot = append(foot, stWarn.Render(cut(" "+tGroupApproveAsk.N(l, len(ns), strings.Join(ns, " "), len(ns)), w)))
+		foot = append(foot, g.preparedLines(l, w, room)...)
 	}
 	// The reason's frame takes what the header, the items, the notes and the footer
 	// leave (at least a line of it), unless t asked for it whole.
@@ -310,14 +310,79 @@ func (g *groupView) lines(m *Model, w, room int) []string {
 		}
 	}
 	if len(foot) > 0 {
-		keep := room - len(foot) - 1
-		if keep > 0 && len(out) > keep {
+		if keep := max(room-len(foot)-1, 0); len(out) > keep {
 			out = out[:keep]
 		}
 		out = append(out, "")
 		out = append(out, foot...)
+		// The last lines are what the second y is asked with: they are never cut off.
+		g.off = max(len(out)-room, 0)
 	}
 	return scrolled(out, &g.off, room)
+}
+
+// asApprove reports whether p sends an APPROVE at once, and whether as an agent proposed it.
+func (p groupPrepared) asApprove() (approve, asProposed bool) {
+	pv, ok := p.pv.(readmodel.ReviewPreview)
+	return ok && !pv.IsPending() && pv.Event == readmodel.ReviewApprove, ok && pv.AsProposed()
+}
+
+// preparedLines are the first y's list: each item's gist, how many are sent as APPROVE and
+// what the second y does (openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章). On a low screen
+// the gists give way, those not sent as APPROVE first, never the last two lines.
+func (g *groupView) preparedLines(l i18n.Lang, w, room int) []string {
+	var ns, approves []string
+	asProposed := 0
+	for _, p := range g.prepared {
+		n := "[" + itoa(p.n) + "]"
+		ns = append(ns, n)
+		approve, proposed := p.asApprove()
+		if approve {
+			approves = append(approves, n)
+		}
+		if proposed {
+			asProposed++
+		}
+	}
+	var last []string
+	if len(approves) > 0 {
+		last = append(last, stWarn.Render(cut(" "+tGroupApproves.F(l, len(approves), asProposed)+" "+strings.Join(approves, " "), w)))
+	}
+	ask := " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns, " "), len(ns))
+	if cellWidth(ask) > w && len(ns) > 2 {
+		ask = " " + tGroupApproveAsk.N(l, len(ns), ns[0]+gl().Ellipsis+ns[len(ns)-1], len(ns))
+	}
+	last = append(last, stWarn.Render(cut(ask, w)))
+
+	// The heading and some of the items keep a third of the screen, and an empty line.
+	most := max(room-room/3-1-len(last), 0)
+	left := map[int]bool{}
+	if len(g.prepared) > most {
+		most = max(most-1, 0) // the line of those left out
+		for pass := range 3 {
+			for i := len(g.prepared) - 1; i >= 0 && len(g.prepared)-len(left) > most; i-- {
+				approve, proposed := g.prepared[i].asApprove()
+				if pass == 2 || pass == 1 && !proposed || !approve {
+					left[i] = true
+				}
+			}
+		}
+	}
+	var out []string
+	for i, p := range g.prepared {
+		if left[i] {
+			continue
+		}
+		line := cut(" "+p.gist, w)
+		if approve, _ := p.asApprove(); approve {
+			line = strings.Replace(line, readmodel.ReviewApprove, stWarn.Render(readmodel.ReviewApprove), 1)
+		}
+		out = append(out, line)
+	}
+	if n := len(left); n > 0 {
+		out = append(out, stDim.Render(cut(" "+tGroupMoreGists.N(l, n, gl().Ellipsis, n), w)))
+	}
+	return append(out, last...)
 }
 
 // itemLine is item it's line: its number, the cursor, its pull request (its change's id
@@ -770,8 +835,19 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 				lines++
 			}
 		}
-		s := head + " #" + itoa(v.Number) + " " + v.Event + tSep.In(l) + tGroupSumLines.N(l, lines, lines)
-		return s + tSep.In(l) + respondGist(l, v.Number, v.Replies, v.Resolves)
+		kind := v.Event
+		switch {
+		case v.IsPending():
+			kind = tGroupSumStack.In(l) // no kind is sent
+		case eventProposed(v):
+			kind += " " + tProposalMark.In(l)
+		}
+		s := head + " #" + itoa(v.Number) + " " + kind + tSep.In(l) + tGroupSumLines.N(l, lines, lines) +
+			tSep.In(l) + respondGist(l, v.Number, v.Replies, v.Resolves)
+		if v.AsProposed() && v.Proposal.Reason != "" {
+			s += tSep.In(l) + tGroupSumReason.F(l, oneLine(v.Proposal.Reason))
+		}
+		return s
 	case readmodel.MergePreview:
 		return head + " #" + itoa(v.Number) + " " + tGroupSumMerge.F(l, v.Method)
 	case readmodel.EditPreview:

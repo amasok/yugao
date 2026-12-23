@@ -205,7 +205,7 @@ type ReviewConfig struct {
 	// for that approval only.
 	Send string `toml:"send"`
 	// ApproveProposal is whether an agent's proposal of APPROVE is the first choice of the
-	// screen to send a review, as the other kinds are (#303, openspec/changes/approve-proposal
+	// screen to send a review, as the other kinds are (#303, openspec/changes/archive/2026-12-23-approve-proposal
 	// design.md 1 章). Off by default. The user approves what the screen shows either way.
 	ApproveProposal bool `toml:"approve_proposal"`
 }

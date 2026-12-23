@@ -1,0 +1,276 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/charmbracelet/x/ansi"
+
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+)
+
+// The screens while the user's setting approve_proposal gives an agent's APPROVE (#303,
+// openspec/changes/archive/2026-12-23-approve-proposal design.md 4 章).
+
+const (
+	asIsText     = "⚠ agent の案のまま承認します。違うなら v で選び直してください"
+	kindBackText = "⚠ agent の案が変わったので、種類をコメントに戻しました"
+)
+
+// pastWait passes the second y waits.
+func pastWait(m *Model, clk *groupClock) {
+	clk.add(remoteWaitY)
+	m.Update(nil)
+}
+
+func plainScreen(m *Model) string { return ansi.Strip(m.renderView(reviewSendOf(m))) }
+
+func TestApproveProposalYWaits(t *testing.T) {
+	t.Parallel()
+	again := func(m *Model) { hand(m, msgsOf(m.prepareReview(false, ""))) }
+	for name, do := range map[string]func(m *Model, clk *groupClock){
+		"opened": func(*Model, *groupClock) {},
+		"p twice": func(m *Model, clk *groupClock) {
+			pastWait(m, clk)
+			press(m, "p", "p")
+		},
+		"read again": func(m *Model, clk *groupClock) {
+			pastWait(m, clk)
+			again(m)
+		},
+		"read again within the second": func(m *Model, clk *groupClock) {
+			clk.add(remoteWaitY / 2)
+			again(m)
+			clk.add(remoteWaitY / 2)
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			m, p, clk := proposedModel(t)
+			do(m, clk)
+			if yes(m); len(p.got) != 0 {
+				t.Fatal("y sent the proposal's APPROVE at once")
+			}
+			pastWait(m, clk)
+			if yes(m); len(p.got) != 1 || !p.got[0].AsProposed() {
+				t.Errorf("after the second: %+v (%q)", p.got, m.status)
+			}
+		})
+	}
+}
+
+// v is not swallowed by the wait: a v then a y never sends the APPROVE the user meant to
+// leave, and what v picked needs no wait of its own.
+func TestAttackApproveProposalVDuringTheWait(t *testing.T) {
+	t.Parallel()
+	m, p, _ := proposedModel(t)
+	press(m, "v")
+	if r := reviewSendOf(m).rev; r.Event != readmodel.ReviewRequestChanges || r.FromProposal {
+		t.Fatalf("v during the wait: %q, %v", r.Event, r.FromProposal)
+	}
+	if yes(m); len(p.got) != 1 || p.got[0].Event != readmodel.ReviewRequestChanges || p.got[0].FromProposal {
+		t.Errorf("sent %+v", p.got)
+	}
+}
+
+// A screen held for more (opened late or from outside) keeps all its keys waiting.
+func TestApproveProposalKeepsTheWiderWait(t *testing.T) {
+	t.Parallel()
+	m, _, clk := proposedModel(t)
+	pastWait(m, clk)
+	ss := reviewSendOf(m)
+	ss.yOnly = false
+	m.holdY(ss)
+	hand(m, msgsOf(m.prepareReview(false, "")))
+	press(m, "v")
+	if r := reviewSendOf(m).rev; r.Event != readmodel.ReviewApprove || !r.FromProposal {
+		t.Errorf("v moved the kind on a screen held for more: %q", r.Event)
+	}
+}
+
+func TestApproveProposalKindBackIsSaid(t *testing.T) {
+	t.Parallel()
+	m, p, clk := proposedModel(t)
+	if strings.Contains(plainScreen(m), kindBackText) {
+		t.Error("said before the proposal changed")
+	}
+	p.pv = proposedPV("別のわけ")
+	for range 2 { // it stays through another read again
+		hand(m, msgsOf(m.prepareReview(false, "")))
+		out := plainScreen(m)
+		if !strings.Contains(out, kindBackText) || strings.Contains(out, asIsText) {
+			t.Errorf("screen = %s", out)
+		}
+	}
+	pastWait(m, clk) // the screen changed: every key waits
+	press(m, "v")
+	if strings.Contains(plainScreen(m), kindBackText) {
+		t.Error("still said after v")
+	}
+}
+
+func TestApproveProposalScreen(t *testing.T) {
+	t.Parallel()
+	for _, w := range []int{80, 120, 150} {
+		m, p, _ := proposedModel(t)
+		m.width, m.height = w, 40
+		out := plainScreen(m)
+		kind := lineAt(out, "◉ 承認")
+		if !strings.Contains(kind, "[agent の案]") || !strings.Contains(kind, "v ") {
+			t.Errorf("%d: the kind's line %q", w, kind)
+		}
+		if !strings.Contains(out, asIsText) || !strings.Contains(out, "agent:mcp:claude の理由: 「直っている」") ||
+			strings.Contains(out, "勧めています") {
+			t.Errorf("%d: %s", w, out)
+		}
+		// A long reason of many lines and with controls: three lines at most, none too wide.
+		p.pv = proposedPV("一行目\n二行目\x1b[31m\t" + strings.Repeat("長いわけです。", 300))
+		reviewSendOf(m).rev.Proposal = p.pv.Proposal
+		head := reviewSendOf(m).header(m, w, maxAsIsReasonLines)
+		if n := len(head); n != len(reviewSendOf(m).header(m, w, 0))+maxAsIsReasonLines {
+			t.Errorf("%d: %d lines of the header", w, n)
+		}
+		for _, l := range head {
+			if strings.ContainsAny(l, "\n\t") || cellWidth(l) > w {
+				t.Errorf("%d: a line of %d cells: %q", w, cellWidth(l), l)
+			}
+		}
+		if last := ansi.Strip(head[len(head)-1]); !strings.Contains(last, gl().Ellipsis) {
+			t.Errorf("%d: the reason cut without a mark: %q", w, last)
+		}
+	}
+	m, _, _ := proposedModel(t)
+	m.lang = i18n.En
+	if out := plainScreen(m); !strings.Contains(out, "⚠ approving as the agent proposed; press v to pick another kind") ||
+		!strings.Contains(out, `agent:mcp:claude's reason: "直っている"`) {
+		t.Errorf("English: %s", out)
+	}
+}
+
+// lineAt is s's first line that holds sub.
+func lineAt(s, sub string) string {
+	for _, l := range strings.Split(s, "\n") {
+		if strings.Contains(l, sub) {
+			return l
+		}
+	}
+	return ""
+}
+
+// On a low screen the reason gives way; the warning that it is the agent's stays.
+func TestApproveProposalLowScreen(t *testing.T) {
+	t.Parallel()
+	m, _, _ := proposedModel(t)
+	ss := reviewSendOf(m)
+	ss.rev.Proposal.Reason = strings.Repeat("長いわけです。", 100)
+	ss.rev.Warnings = []string{"注意の文"}
+	for room, reason := range map[int]int{9: 0, 10: 1, 11: 1, 12: 3, 40: 3} {
+		lines := ss.lines(m, 100, room)
+		out := ansi.Strip(strings.Join(lines, "\n"))
+		if len(lines) > room || !strings.Contains(out, asIsText) || !strings.Contains(out, "注意の文") {
+			t.Errorf("%d lines: %s", room, out)
+		}
+		n := 0
+		for _, l := range lines {
+			if strings.Contains(l, "長いわけです") {
+				n++
+			}
+		}
+		if n != reason {
+			t.Errorf("%d lines: %d of the reason, want %d: %s", room, n, reason, out)
+		}
+	}
+}
+
+func TestApproveProposalPendingScreen(t *testing.T) {
+	t.Parallel()
+	m, _, _ := proposedModel(t)
+	press(m, "p")
+	if out := plainScreen(m); strings.Contains(out, asIsText) || !strings.Contains(out, "勧めています") {
+		t.Errorf("pending: %s", out)
+	}
+}
+
+func TestApproveProposalRefusedIsSaid(t *testing.T) {
+	t.Parallel()
+	pv := proposedPV("直っている")
+	pv.Event, pv.FromProposal = readmodel.ReviewComment, false
+	m := reviewModel(pv)
+	if out := plainScreen(m); strings.Contains(out, "approve_proposal") {
+		t.Errorf("not set: %s", out)
+	}
+	pv.ApproveProposalRefused = "わけ"
+	m = reviewModel(pv)
+	if out := plainScreen(m); !strings.Contains(out, "設定 approve_proposal を使っていません: わけ") {
+		t.Errorf("set and not used: %s", out)
+	}
+}
+
+// groupOf is the group's screen with pvs listed by the first y.
+func groupOf(t *testing.T, w, h int, pvs ...readmodel.ReviewPreview) (*Model, *groupView) {
+	t.Helper()
+	m, _, _, _ := groupModel(t, "")
+	m.width, m.height = w, h
+	g := m.top().(*groupView)
+	for i, pv := range pvs {
+		pv.Number = 40 + i
+		g.prepared = append(g.prepared, groupPrepared{n: i + 1, pv: pv, gist: groupGist(m.lang, i+1, pv)})
+	}
+	return m, g
+}
+
+func TestApproveProposalGroupList(t *testing.T) {
+	t.Parallel()
+	picked := proposedPV("x")
+	picked.FromProposal = false
+	pending := proposedPV("x")
+	pending.SendMode = readmodel.SendPending
+	m, g := groupOf(t, 120, 50, proposedPV("直っている"), picked, pending, reviewPV())
+	out := ansi.Strip(strings.Join(g.lines(m, 120, 45), "\n"))
+	for _, want := range []string{"⚠ APPROVE で送る: 2 件 (うち agent の案のまま 1 件) [1] [2]", "理由「直っている」",
+		"下書きのレビューに積む (pending)"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("no %q in %s", want, out)
+		}
+	}
+	if n := strings.Count(out, "[agent の案]"); n != 1 {
+		t.Errorf("marks = %d: %s", n, out)
+	}
+	if l := lineAt(out, "#42"); strings.Contains(l, "APPROVE") {
+		t.Errorf("a pending one: %q", l)
+	}
+	m, g = groupOf(t, 120, 50, reviewPV())
+	if out := strings.Join(g.lines(m, 120, 45), "\n"); strings.Contains(out, "APPROVE で送る") {
+		t.Errorf("no APPROVE: %s", out)
+	}
+}
+
+// Ten items on a low screen: the count and what the second y does stay, and the items sent
+// as the agent proposed are the last to give way.
+func TestApproveProposalGroupLowScreen(t *testing.T) {
+	t.Parallel()
+	pvs := make([]readmodel.ReviewPreview, 10)
+	for i := range pvs {
+		pvs[i] = reviewPV()
+	}
+	pvs[9] = proposedPV(strings.Repeat("わけ", 100))
+	for _, w := range []int{80, 120} {
+		for _, room := range []int{4, 8, 16, 30} {
+			m, g := groupOf(t, w, room+4, pvs...)
+			lines := g.lines(m, w, room)
+			out := ansi.Strip(strings.Join(lines, "\n"))
+			if len(lines) > room || !strings.Contains(out, "APPROVE で送る: 1 件") || !strings.Contains(out, "もう一度 y") {
+				t.Errorf("%dx%d (%d lines): %s", w, room, len(lines), out)
+			}
+			if room >= 8 && !strings.Contains(out, "#49 APPROVE [agent の案]") {
+				t.Errorf("%dx%d: the proposed one left out: %s", w, room, out)
+			}
+			for _, l := range lines {
+				if cellWidth(l) > w {
+					t.Errorf("%dx%d: %d cells: %q", w, room, cellWidth(l), l)
+				}
+			}
+		}
+	}
+}

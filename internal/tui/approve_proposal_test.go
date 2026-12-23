@@ -12,7 +12,7 @@ import (
 )
 
 // The kind on a review's screen read again while the user's setting approve_proposal gave
-// an agent's APPROVE (#303, openspec/changes/approve-proposal design.md 2 章).
+// an agent's APPROVE (#303, openspec/changes/archive/2026-12-23-approve-proposal design.md 2 章).
 
 // proposedApprovals gives pv as the review's screen; approving gives fail and is recorded.
 type proposedApprovals struct {

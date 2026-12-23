@@ -35,6 +35,9 @@ type sendAllView struct {
 	busy    bool // approving
 	loading bool // read again (after e): y waits for the new values (#43)
 	reads   int  // the reads again on their way
+	// kindBack: the kind went back to Comment as the agent's proposal changed (carryEvent);
+	// said until v. yOnly: only y waits (holdAsIs), not the keys that change what is sent.
+	kindBack, yOnly bool
 	// One's own pull request's: the unreviewed commits' diff (d) and the reviewer typed (a).
 	showDiff bool
 	diff     *readmodel.Diff
@@ -361,8 +364,8 @@ func (ss *sendAllView) keys(m *Model) string {
 func (*sendAllView) help(m *Model) []string { return helpOf(m, tSendAllHelp) }
 
 // header are the lines above the list and the text: the lead, the way of sending, the kind,
-// the push.
-func (ss *sendAllView) header(m *Model, w int) []string {
+// the push. The reason of an APPROVE sent as proposed takes at most reason lines.
+func (ss *sendAllView) header(m *Model, w, reason int) []string {
 	l := m.lang
 	label := func(k, v string) string { return " " + fit(k, 10) + " " + v }
 	out := []string{" " + tSendLead.In(l)}
@@ -387,7 +390,19 @@ func (ss *sendAllView) header(m *Model, w int) []string {
 			out = append(out, label("", pendingLine(pv.PendingReview, tSendPendingAdd)), label(tPubKind.In(l), tSendKindOnSubmit.In(l)))
 		} else {
 			out = append(out, label(tSendWay.In(l), mark(tSendWayNow.In(l), sendModeProposed(*pv))))
-			out = append(out, label(tPubKind.In(l), mark("◉ "+eventText(l, pv.Event), eventProposed(*pv))+tSendKindToggle.In(l)))
+			kind := mark("◉ "+eventText(l, pv.Event), eventProposed(*pv))
+			if pv.AsProposed() {
+				out = append(out, label(tPubKind.In(l), stWarn.Render(kind)+tSendKindToggle.In(l)),
+					label("", stWarn.Render(cut(tProposalAsIs.In(l), max(w-12, 1)))))
+				for _, s := range asIsReason(l, pv.Proposal, max(w-12, 1), reason) {
+					out = append(out, label("", s))
+				}
+				return out
+			}
+			out = append(out, label(tPubKind.In(l), kind+tSendKindToggle.In(l)))
+			if ss.kindBack {
+				out = append(out, label("", stWarn.Render(cut("⚠ "+tProposalKindBack.In(l), max(w-12, 1)))))
+			}
 		}
 		warn, plain := proposalUnder(*pv, m.lang)
 		for _, s := range warn {
@@ -766,7 +781,7 @@ func fitStyled(s string, w int) string {
 }
 
 func (ss *sendAllView) lines(m *Model, w, room int) []string {
-	head := ss.header(m, w)
+	head := ss.header(m, w, maxAsIsReasonLines)
 	if ss.showDiff && ss.resp != nil {
 		from := ss.resp.UnreviewedOf
 		if ss.resp.Fix != nil {
@@ -778,7 +793,16 @@ func (ss *sendAllView) lines(m *Model, w, room int) []string {
 	if len(notes) > room/3 {
 		notes = append(notes[:max(room/3-1, 0)], stWarn.Render(" ⚠ "+gl().Ellipsis))
 	}
-	h := max(room-len(head)-len(notes), 3)
+	const least = 3 // lines of the list
+	if ss.rev != nil && ss.rev.AsProposed() {
+		// On a low screen the reason gives way before the notes under the list.
+		for _, n := range []int{1, 0} {
+			if len(head)+len(notes)+least > room {
+				head = ss.header(m, w, n)
+			}
+		}
+	}
+	h := max(room-len(head)-len(notes), least)
 	if w < navWide {
 		var body []string
 		if ss.text {
@@ -848,8 +872,15 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			return false, ""
 		})
 	}
-	if m.confirmHeld(s, "y", "space", " ", "t", "-", "+", "a", "v", "p") {
-		return nil // opened from outside a moment ago (remote_keys.go)
+	held := []string{"y", "space", " ", "t", "-", "+", "a", "v", "p"}
+	if ss.yOnly {
+		held = nil
+		if ss.asProposed() {
+			held = []string{"y"}
+		}
+	}
+	if m.confirmHeld(s, held...) {
+		return nil // opened from outside a moment ago (remote_keys.go), or holdAsIs
 	}
 	rows := ss.rows()
 	room := m.room(ss.keys(m))
@@ -895,6 +926,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			if ss.rev.IsPending() {
 				ss.rev.SendMode = readmodel.SendSubmit
 				m.setStatus(tSendNowKind.In(l))
+				ss.holdAsIs(m)
 				return nil
 			}
 			ss.rev.SendMode = readmodel.SendPending
@@ -918,7 +950,7 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 			m.setStatus(tSendKindPending.In(l))
 			return nil
 		}
-		ss.rev.Event, ss.rev.FromProposal = readmodel.NextEvent(ss.rev.Event), false
+		ss.rev.Event, ss.rev.FromProposal, ss.kindBack = readmodel.NextEvent(ss.rev.Event), false, false
 		m.setStatus(tSendKindIs.F(l, eventText(l, ss.rev.Event)))
 	case "x":
 		if ss.rev != nil {
@@ -1014,6 +1046,20 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		return ss.approve(m)
 	}
 	return nil
+}
+
+func (ss *sendAllView) asProposed() bool { return ss.rev != nil && ss.rev.AsProposed() }
+
+// holdAsIs makes y wait remoteWaitY (holdY) from when an APPROVE as the agent proposed it
+// is on show (openspec/changes/archive/2026-12-23-approve-proposal design.md 4・7 章): opened, read again, or
+// sent at once after p. The other keys wait only when the screen is held for more.
+func (ss *sendAllView) holdAsIs(m *Model) {
+	if !ss.asProposed() {
+		return
+	}
+	till, held := m.waits[ss]
+	ss.yOnly = ss.yOnly || !held || !till.IsZero() && !m.opt.Now().Before(till)
+	m.holdY(ss)
 }
 
 // approve approves what the screen shows (the checks before are those of the screens it
@@ -1205,7 +1251,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 		nv.loading = nv.reads > 0
 		nv.carry(m.lang, kept)
 		m.sendKept = nv
-		m.swap(kept, nv, nv.shows(kept))
+		m.swapSend(kept, nv, nv.shows(kept))
 		return nil
 	}
 	if old == nil || reread && old.reads == 0 {
@@ -1220,10 +1266,17 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 	nv.reads = max(old.reads-1, 0) // another read again still on its way (#43)
 	nv.loading = nv.reads > 0
 	nv.carry(m.lang, old)
-	m.swap(old, nv, note == "" && nv.shows(old))
+	m.swapSend(old, nv, note == "" && nv.shows(old))
 	m.sendKept = nil
 	m.noteStatus(note)
 	return m.reload()
+}
+
+// swapSend is swap for the screen to send.
+func (m *Model) swapSend(old, nv *sendAllView, same bool) {
+	nv.yOnly = same && old.yOnly
+	m.swap(old, nv, same)
+	nv.holdAsIs(m)
 }
 
 // openSend opens the screen to send nv, just read, asked for at at.
@@ -1240,6 +1293,7 @@ func (m *Model) openSend(id string, nv *sendAllView, err error, note string, at 
 		nv.carry(m.lang, m.sendShown(id))
 		reopen(m, confirmOn[*sendAllView](m, id), nv)
 		m.opened(at, nv)
+		nv.holdAsIs(m)
 		m.sendKept = nil
 		m.noteStatus(note)
 		return m.reload()
