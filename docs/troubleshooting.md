@@ -160,6 +160,7 @@ yugao のフォルダ (`$XDG_CONFIG_HOME/yugao`・`$XDG_STATE_HOME/yugao`) が�
 | 横断の画面の登録 | `$XDG_CONFIG_HOME/yugao/folders.toml` | フォルダと、直下のリポジトリの名前と `owner/name` |
 | 承認の鍵 | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) と隣の `revoked-approvals` | 承認と PR の結び付きの署名。初めて承認するときに作る |
 | エージェントの取り込みの数 | `$XDG_STATE_HOME/yugao/agent-sync.json` (ふつうは `~/.local/state/yugao/`) | `sync_reviews` の 1 時間 30 回を数える |
+| 概要の左右の幅 | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | TUI の概要の左の割合 (20〜80) 1 つだけ。消すと元の 40% に戻る |
 
 `XDG_CONFIG_HOME`・`XDG_DATA_HOME`・`XDG_CACHE_HOME`・`XDG_STATE_HOME` と `HOME` は、絶対パスのときだけ使います。XDG の変数が相対パスなら無視して `HOME` の下の既定を使い、`HOME` が空か相対パスなら、yugao は動かずに終了コード 2 で止まります (`version` を除く)。
 

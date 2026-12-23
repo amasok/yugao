@@ -91,6 +91,8 @@ type Options struct {
 	BackFromOverview bool
 	// WebKeys is the key screen of the browser's approvals (W, webkeys.go).
 	WebKeys WebKeys
+	// Layout keeps how wide the overview's left is (nil: in this screen's memory only).
+	Layout Layout
 	// LocalBase is said once on the status line when the screen opens, and
 	// LocalBaseMark is put by the base on the overview: a bare repository without
 	// remote-tracking refs, whose base is the local branch (wire.Services.LocalBase,
@@ -514,7 +516,7 @@ func (m *Model) enter(id string) tea.Cmd {
 		// In place: a diff screen still on the stack (opened while a start was on its way) is
 		// the open change's one all the same.
 		*m.dview = *newDiffView()
-		m.oview.off, m.oview.sel = 0, 0
+		m.oview.off, m.oview.sel, m.oview.side, m.oview.kept = 0, 0, ovBoth, nil
 		m.pview.clear()
 		m.spec = specState{}
 	}
@@ -842,6 +844,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, nil
 	case readMsg:
 		return m, m.gotRead(msg)
+	case layoutMsg:
+		m.setErr(i18n.Errorf(tOvSplitUnkept, msg.err))
+		return m, nil
 	case refsDoneMsg:
 		return m, m.gotRefs(msg)
 	case askDoneMsg:
