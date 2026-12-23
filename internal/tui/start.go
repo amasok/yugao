@@ -88,9 +88,10 @@ func (c *CrossModel) startDue() tea.Cmd {
 		}
 		return nil
 	}
-	if !c.settled() {
-		return nil
+	if !c.settled() || c.lettersTaken() {
+		return nil // (what is being typed or asked is done first: late_ask.go)
 	}
+	c.lateNow = true
 	cmd, done := c.resolveStart(*s)
 	if done {
 		c.start = nil

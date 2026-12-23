@@ -331,17 +331,19 @@ type CrossModel struct {
 	editorOpen  bool
 	remoteGone  string
 	// The y/N asked once what was being written closed (design-tui.md 3 章); what is said
-	// before a y/N's text (a key refused); while a move through the socket goes on
-	// (remoteChain), the y/N it brought up takes no y till askAfter (5 章の 7).
+	// before a y/N's text (a key refused); a y/N not brought up at once by a key of the
+	// user's takes no y till askAfter (guardAsk; 5 章の 7).
 	remoteAsk   *remoteAskState
 	confirmNote string
-	remoteChain bool
 	askAfter    time.Time
-	// goneNow: the message being handled went to a place given (remoteGo); rowLooks: the
-	// looks for a repository not here and the reads before a migration's question on their
-	// way (enterMissing, migPeek), which a move waits for.
-	goneNow  bool
-	rowLooks int
+	// goneNow: the message being handled went to a place given (remoteGo); lateNow: it
+	// brought up what waited (lateDue, startDue).
+	goneNow, lateNow bool
+	// late is the question waiting till the typing ends; lateQ is the one on show that came
+	// late, and lateKey the repository it is about (late_ask.go).
+	late    *crossLate
+	lateQ   any
+	lateKey string
 	// unlooked: the view went to a place given by itself, and no key was pressed since: the
 	// screen gone into marks nothing read (Model.unlooked, #255).
 	unlooked bool
@@ -510,6 +512,7 @@ type (
 		err error
 	}
 	migPeekMsg struct {
+		at   *crossSpot
 		gen  int
 		name string
 		repo readmodel.CrossRepo
@@ -714,15 +717,16 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil
 	}
-	c.remoteBefore(msg)
+	c.goneNow, c.lateNow = false, false
 	q0 := c.question()
 	seen := c.looked(msg)
 	cmd := tea.Batch(seen, c.update(msg))
 	c.afterUpdate()
 	_, tick := msg.(crossTickMsg)
-	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.moveDue(), c.cardDue())
-	// (after startDue: a y/N its opening brings up is guarded at once)
-	c.remoteAfter(msg, q0)
+	cmd = tea.Batch(cmd, c.peekSync(tick), c.dashResSync(tick), c.startDue(), c.lateDue(), c.moveDue(), c.cardDue())
+	// (after startDue and lateDue: a y/N they bring up is guarded at once)
+	c.guardAsk(msg, q0)
+	c.remoteAfter()
 	c.notePlace()
 	return c, cmd
 }
@@ -941,14 +945,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case regWrittenMsg:
 		return c, c.gotRegWritten(msg)
 	case rowLookMsg:
-		c.rowLooks = max(c.rowLooks-1, 0)
-		return c, c.gotRowLook(msg)
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotRowLook(msg) })
 	case getRanMsg:
 		return c, c.gotGetRan(msg)
 	case fetchedMsg:
 		return c, c.gotFetched(msg)
 	case fetchPeekMsg:
-		return c, c.gotFetchPeek(msg)
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotFetchPeek(msg) })
 	case crossWriteMsg:
 		switch {
 		case msg.closePick && c.ghReg != nil && len(c.ghReg.chosen) > 0:
@@ -976,12 +979,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotPick(msg)
 	case migPeekMsg:
 		delete(c.peeking, msg.name)
-		c.rowLooks = max(c.rowLooks-1, 0)
-		return c, tea.Batch(c.gotMigPeek(msg), c.next())
+		return c, tea.Batch(c.askLate(msg.name, msg.at, func() tea.Cmd { return c.gotMigPeek(msg) }), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
 	case wtListMsg:
-		return c, c.gotWorktrees(msg)
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotWorktrees(msg) })
 	case wkMsg:
 		if c.wk == nil || msg.owner() != c.wk {
 			if c.inner != nil {

@@ -318,6 +318,7 @@ func TestCrossMigratesAfterConfirming(t *testing.T) {
 	}
 	r.key("enter")
 	r.waitFor("今の版")
+	time.Sleep(remoteWaitY) // (it came after a reading: no y is taken for a second)
 	r.key("y")
 	r.waitFor("yugao ─ レビュー")
 	if v := cf.version(t); v != want {

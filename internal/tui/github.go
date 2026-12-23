@@ -73,10 +73,12 @@ type (
 		err error
 	}
 	findLinkMsg struct {
+		at   *lateSpot
 		cand app.LinkCandidate
 		err  error
 	}
 	candidatesMsg struct {
+		at  *lateSpot
 		prs []review.OpenPR
 		err error
 	}
@@ -978,10 +980,10 @@ func (m *Model) ghOverviewKey(o *overviewView, s string) (tea.Cmd, bool) {
 			return nil, true
 		}
 		m.setStatus(tGhSearching.In(m.lang))
-		id, sy := ov.ID, m.opt.Sync
+		id, sy, at := ov.ID, m.opt.Sync, m.spot()
 		return func() tea.Msg {
 			cand, err := sy.FindLink(m.ctx, me, id)
-			return findLinkMsg{cand: cand, err: err}
+			return findLinkMsg{at: at, cand: cand, err: err}
 		}, true
 	case "X":
 		if !published {
@@ -1060,10 +1062,10 @@ func (m *Model) startFromPR() tea.Cmd {
 		return nil
 	}
 	m.setStatus(tGhSearching.In(m.lang))
-	sy := m.opt.Sync
+	sy, at := m.opt.Sync, m.spot()
 	return func() tea.Msg {
 		prs, err := sy.StartCandidates(m.ctx, me)
-		return candidatesMsg{prs: prs, err: err}
+		return candidatesMsg{at: at, prs: prs, err: err}
 	}
 }
 

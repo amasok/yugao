@@ -72,6 +72,7 @@ type wtPick struct {
 
 // wtListMsg is the worktrees of key read.
 type wtListMsg struct {
+	at     *crossSpot
 	gen    int
 	key    string
 	list   readmodel.RepoWorktrees
@@ -86,10 +87,10 @@ func (c *CrossModel) toWorktree(key string, f wtFollow) tea.Cmd {
 		return nil
 	}
 	c.setStatus(tWtReading.F(c.lang, c.repoLabel(key, "")))
-	gen, ctx, read := c.gen, c.bg, c.opt.Worktrees
+	at, gen, ctx, read := c.spot(), c.gen, c.bg, c.opt.Worktrees
 	return func() tea.Msg {
 		l, err := read(ctx, key)
-		return wtListMsg{gen: gen, key: key, list: l, err: err, follow: f}
+		return wtListMsg{at: at, gen: gen, key: key, list: l, err: err, follow: f}
 	}
 }
 

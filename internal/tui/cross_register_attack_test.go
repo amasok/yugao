@@ -313,7 +313,9 @@ func TestAttackRegisterFailureStopsTheQueue(t *testing.T) {
 	c := regModel(f, &ran, errors.New("exit status 7"))
 	typeKeys(c, "a")
 	typeText(c, "acme")
-	typeKeys(c, "enter", " ", "j", " ", "enter", "y")
+	typeKeys(c, "enter", " ", "j", " ", "enter")
+	secondPassed(c)
+	typeKeys(c, "y")
 	if len(ran) != 1 {
 		t.Fatalf("ran %v: a failure did not stop the rest", ran)
 	}
@@ -333,7 +335,9 @@ func TestAttackRegisterTwoFetchedInTurn(t *testing.T) {
 	c := regModel(f, &ran, nil)
 	typeKeys(c, "a")
 	typeText(c, "acme")
-	typeKeys(c, "enter", " ", "j", " ", "enter", "y")
+	typeKeys(c, "enter", " ", "j", " ", "enter")
+	secondPassed(c)
+	typeKeys(c, "y")
 	if strings.Join(ran, ",") != "acme/a,acme/b" {
 		t.Fatalf("ran %v", ran)
 	}
@@ -350,7 +354,9 @@ func TestAttackRegisterFetchedNotFound(t *testing.T) {
 	c := regModel(f, &ran, nil)
 	typeKeys(c, "a")
 	typeText(c, "acme")
-	typeKeys(c, "enter", " ", "enter", "y")
+	typeKeys(c, "enter", " ", "enter")
+	secondPassed(c)
+	typeKeys(c, "y")
 	if !c.isErr || !strings.Contains(c.status, "見つかりません") || len(f.written) != 1 {
 		t.Fatalf("isErr %v status %q written %v", c.isErr, c.status, f.written)
 	}
@@ -365,7 +371,9 @@ func TestAttackRegisterYWithoutRunnerRunsNothing(t *testing.T) {
 	c.opt.RunGet = nil
 	typeKeys(c, "a")
 	typeText(c, "acme")
-	typeKeys(c, "enter", " ", "enter", "y")
+	typeKeys(c, "enter", " ", "enter")
+	secondPassed(c)
+	typeKeys(c, "y")
 	if len(ran) != 0 || !c.isErr {
 		t.Fatalf("ran %v isErr %v status %q", ran, c.isErr, c.status)
 	}
@@ -407,6 +415,7 @@ func enterOnStatus(t *testing.T, c *CrossModel) {
 			c.cursor = i
 			_, cmd := c.Update(keyMsg("enter"))
 			drive(c, cmd)
+			secondPassed(c)
 			return
 		}
 	}
