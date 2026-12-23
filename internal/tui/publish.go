@@ -218,6 +218,8 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		}
 	}
 	if reread {
+		// The reviewers' section and a name being typed go on: its letters are not keys here.
+		ps.revOn, ps.revSel, ps.add = old.revOn, min(old.revSel, max(len(ps.pv.Reviewers)-1, 0)), old.add
 		ps.reads = max(old.reads-1, 0) // another read again still on its way (#43)
 		m.swap(old, ps, note == "" && ps.draft == old.draft && ps.taskOff == old.taskOff && reflect.DeepEqual(ps.pv, old.pv))
 		m.noteStatus(note)

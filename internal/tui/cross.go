@@ -724,6 +724,9 @@ func (c *CrossModel) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			c.inner.pressed++
 		}
 	}
+	if c.inner != nil {
+		c.inner.outAsk = c.remoteAsk != nil
+	}
 	if c.noteInput(msg) {
 		// Just gone to a place given (remote.go): the keys typed meanwhile are dropped.
 		return c, nil

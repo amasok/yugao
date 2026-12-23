@@ -455,6 +455,7 @@ func (g *groupView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "esc", "q":
 		m.drop(g)
+		m.afterOv, m.afterOvID, m.afterAt = nil, "", nil // (enter's item, not read yet)
 		if g.orig != "" && m.changeID != g.orig {
 			return m.enter(g.orig)
 		}

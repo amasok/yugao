@@ -1074,6 +1074,9 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 		return
 	}
 	nv.drawn, nv.text, nv.sel, nv.off, nv.toff = old.drawn, old.text, old.sel, old.off, old.toff
+	if nv.resp != nil {
+		nv.add = old.add // a name being typed goes on: its letters are not keys here
+	}
 	key := func(r sendRow) string {
 		switch {
 		case r.item != nil:

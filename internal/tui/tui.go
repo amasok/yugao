@@ -248,6 +248,7 @@ type Model struct {
 	lateScr *lateScreen
 	askFrom *asked
 	waits   map[view]time.Time
+	outAsk  bool     // the view asks over this screen whether to go to a place given (remoteAsk)
 	wk      *webKeys // the key screen of the browser's approvals (W)
 	help    bool
 	status  string

@@ -393,6 +393,68 @@ func TestLateScreenReadAgainUnder(t *testing.T) {
 	})
 }
 
+// Read again while a reviewer's name is typed on it: the letters go on with the name, and
+// what changed takes no y for a second once the name was given up.
+func TestLateScreenReadAgainWhileNaming(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"P", "S mine"} {
+		for _, changed := range []bool{true, false} {
+			k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
+			m, p, clk := lateModel(t)
+			hand(m, msgsOf(k.ask(m)))
+			if name == "P" {
+				press(m, "r")
+			}
+			press(m, "a", "k")
+			if g, ok := m.top().(grabView); !ok || !g.grabbing() {
+				t.Fatalf("%s: a is no input", name)
+			}
+			if changed {
+				p.local = 9
+			}
+			hand(m, msgsOf(lateAgain()[name](m)))
+			clk.add(time.Hour)
+			yes(m)
+			press(m, "-")
+			g, ok := m.top().(grabView)
+			if p.n != 0 || !ok || !g.grabbing() {
+				t.Fatalf("%s, changed %v: the name typed went, approved %d", name, changed, p.n)
+			}
+			press(m, "esc")
+			if name == "P" {
+				press(m, "r")
+			}
+			if yes(m); (p.n == 0) != changed {
+				t.Errorf("%s, changed %v: y after the name approved %d", name, changed, p.n)
+			}
+			clk.add(remoteWaitY)
+			if name == "P" && changed {
+				press(m, "r") // (held above)
+			}
+			if yes(m); p.n == 0 {
+				t.Errorf("%s, changed %v: y never works (%q)", name, changed, m.status)
+			}
+		}
+	}
+}
+
+// Under the view's question whether to go to a place given, it waits as under a question.
+func TestLateScreenWaitsForTheViewsQuestion(t *testing.T) {
+	t.Parallel()
+	m, _, _ := lateModel(t)
+	got := msgsOf(m.prepare(false, nil, ""))
+	m.outAsk = true
+	hand(m, got)
+	if pubOf(m) != nil {
+		t.Fatal("opened under the question")
+	}
+	m.outAsk = false
+	m.Update(tickMsg{})
+	if pubOf(m) == nil {
+		t.Error("not opened once it was answered")
+	}
+}
+
 // newRefsOver opens another screen over the one on show.
 func newRefsOver(m *Model) view {
 	m.openBody("")
