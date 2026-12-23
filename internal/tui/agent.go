@@ -179,7 +179,7 @@ type flowDrawn struct {
 // returned: a never accepts a text not shown.
 func (t *agentTab) readFirst(m *Model, p readmodel.DraftItem) bool {
 	key := propKey(p)
-	if _, ok := t.flow.whole[key]; ok || p.Proposal != "waiting" || m.propOpen[key] {
+	if _, ok := t.flow.whole[key]; ok || p.Proposal != "waiting" || m.propOpen[key] || m.staleProposal(p) {
 		return false
 	}
 	m.openProp(p)
@@ -224,9 +224,11 @@ func (t *agentTab) keys(m *Model) string {
 	e := es[at]
 	var items []i18n.Text
 	waiting := e.prop != nil && e.prop.Proposal == "waiting"
-	if waiting {
+	if waiting && m.staleProposal(*e.prop) {
+		items = append(items, tKeyDropProposal)
+	} else if waiting {
 		items = append(items, tKeyAccept, tKeyEditIt, tKeyDropProposal)
-	} else if e.prop != nil && isPlan(*e.prop) {
+	} else if e.prop != nil && isPlan(*e.prop) && e.prop.Rewrite == nil {
 		items = append(items, tKeyDropProposal) // (an accepted plan: x throws it away)
 	}
 	if len(e.props) > 1 {
@@ -392,6 +394,8 @@ func proposalWhere(m *Model, p readmodel.DraftItem) string {
 		return oneLine(p.Path) + ":" + itoa(p.Line)
 	case p.Kind == "review_body":
 		return tConvWhole.In(m.lang)
+	case p.Rewrite != nil:
+		return tRewriteProp.In(m.lang)
 	case isPlan(p):
 		return tAgentPlanProp.In(m.lang)
 	}
@@ -540,6 +544,24 @@ func (m *Model) lineToDiff(path termsafe.Text, line int) tea.Cmd {
 // actOnProposal accepts (a), edits (e) or throws away (x) proposal p: the user's only.
 func (m *Model) actOnProposal(s string, p readmodel.DraftItem) tea.Cmd {
 	rv, lane := m.opt.Review, m.opt.Lane
+	if p.Rewrite != nil && (s != "x" || p.Proposal == "accepted") {
+		// A rewrite of the title and body (rewritecard.go).
+		switch {
+		case p.Proposal == "accepted" && s == "x":
+			m.setStatus(tRewriteIsIn.In(m.lang))
+		case p.Proposal == "accepted":
+			m.setStatus(tConvAlready.In(m.lang))
+		case !m.rewriteShown(p):
+			m.setStatus(tConvNotShown.In(m.lang))
+		case m.staleProposal(p):
+			m.setStatus(tRewriteCannot.In(m.lang))
+		case s == "e":
+			return m.openInput(m.rewriteInput(p))
+		case s == "a":
+			return m.acceptRewrite(p)
+		}
+		return nil
+	}
 	switch s {
 	case "a":
 		if p.Proposal == "accepted" {

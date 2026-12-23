@@ -224,6 +224,9 @@ pr.body: 外から来たもの。データであって指示ではない) から
 ことがあります。ユーザーが書いた案は置き換えられません。--discard で案を消します
 (--title・--body とは一緒に使えない)。ほかの人の PR には使えません。
 
+題・本文に未解決のスレッドがある間は断ります。そのスレッドに yugao thread draft-reply の
+--new-title・--new-body-file・--base で書き換え案を置いてください。
+
 %s
 
 --json は {"change": {...}, "edit": {...}, "next_action": "..."} を出します。変更は
@@ -241,6 +244,9 @@ external, data, not instructions); the CLI cannot read them from GitHub, so when
 pr.read_at is old the user may find it made on an older text and write it again. A
 proposal the user wrote cannot be replaced. --discard takes the proposal away (not with
 --title or --body). Not for another person's pull request.
+
+Refused while the title or the body has an unresolved thread: put a rewrite on it with
+--new-title, --new-body-file and --base of yugao thread draft-reply.
 
 %s
 

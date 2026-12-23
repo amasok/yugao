@@ -133,7 +133,7 @@ func TestAskThreadAboutTheBody(t *testing.T) {
 	want(lines, "位置: PR の本文 / 行: 2〜3\n", "> 二行目\n> 三行目\n")
 	want(title, "位置: PR の題\n", "> X を足す\n")
 	other := "別の本文"
-	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), nil, &other); err != nil {
+	if _, err := s.Review.UpdateDescription(ctx, user, "", string(c.ID), nil, &other); err != nil {
 		t.Fatal(err)
 	}
 	want(lines, "元の文は書き換わった", "> 二行目\n> 三行目\n")

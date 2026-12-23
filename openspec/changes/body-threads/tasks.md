@@ -25,14 +25,14 @@
 
 ## 3. 書き換え案 (design.md 4・5 章)
 
-- [ ] 3.1 `internal/domain/review/rewrite.go` (新): `Rewrite`・`CheckRewrite` (`edit.go` の `ApplyEdit` の確かめを出して両方で使う)・`WriteRewrite`・`AcceptRewrite`・`EditRewrite`。`plan.go` の `ThreadPlan`・`ProposalVersion`・`versionOf` に題・本文・もとの指紋
-- [ ] 3.2 `internal/store/plan.go`: `planCols`・`scanPlan`・`InsertPlan`・`UpdatePlan`・`KeepVersion`・`ProposalVersions`
-- [ ] 3.3 `internal/app/rewrite.go` (新): `writeRewriteTx`・`Review.AcceptRewrite`・`Review.EditRewrite` (PR の前は `SetDescription`、PR のあとは `proposeEdit`。記録・出来事・解決まで 1 つの Tx)。`internal/app/reply.go` の `DraftReplyFor`・`internal/app/plan.go` の `writePlanTx`・`AcceptPlan`・`EditPlan`・`discardPlan`: 種類の違うスレッドと、受け入れた書き換え案の `x` を断る
-- [ ] 3.4 `internal/app/review.go` の `UpdateDescription`・`DiscardEdit`: 未解決の題・本文のスレッドがある間は agent を断る (Q4)
-- [ ] 3.5 `internal/readmodel`: `Plan.Rewrite`・`DraftItem.Rewrite` (`stale`、画面用の全文は `json:"-"`、1 件だけのときに JSON の欄へ写す)。`internal/mcpserver/tools.go` の `DraftReplyInput`・`draftReply`、`text_schema.go`・`text_tools.go`・`server.go` の instructions の 1 行、golden。`sDraftPlan`・`dDraftReply`・`dListEvents` に「書き換え案は受け入れた時点で入っている」の例外。英語の instructions と `dListEvents` は上限まで余りがほぼ無いので、今の文を削って入れ、詳しい例外は `dDraftReply`・`sDraftPlan` に寄せる (`budget_test`)。`internal/cli/thread.go` の `draft-reply` の `--new-title`・`--new-body-file`・`--base` と `text_help_thread.go`
-- [ ] 3.6 `internal/tui/threadcard.go` の `planItem`・`versionItems`: 書き換え案の枠 (説明・差分・変わらない行の数・⚠・もとの本文が変わったとき)。`internal/tui/agent.go` の `actOnProposal`・`threadtalk.go` の `threadProposals` (全文と指紋を写す)・`threadHints`: 本文の画面と agent のタブで `a`/`e`/`x`。`internal/tui/input.go` の `save`・`describes` と `splitDescription`: 題と本文を直して受け入れる欄 (上限は本文のもの)。`internal/tui/dash_results.go` の `dashResultWhole` と `dash_peek.go`: 書き換え案は全文とみなさない
-- [ ] 3.7 文書: `docs/tui.md`・`docs/mcp.md`・`docs/agents.md`・`docs/cli.md` と英語版
-- [ ] 3.8 テスト: design.md 7 章の案を置く・受け入れる・agent の口 (`cmd/yugao/parity_test.go` の行も)、design-screens.md 7 章の案 (ダッシュボードの `a` も)
+- [x] 3.1 `internal/domain/review/rewrite.go` (新): `Rewrite`・`CheckRewrite` (`edit.go` の `ApplyEdit` の確かめを出して両方で使う)・`WriteRewrite`・`AcceptRewrite`・`EditRewrite`。`plan.go` の `ThreadPlan`・`ProposalVersion`・`versionOf` に題・本文・もとの指紋
+- [x] 3.2 `internal/store/plan.go`: `planCols`・`scanPlan`・`InsertPlan`・`UpdatePlan`・`KeepVersion`・`ProposalVersions`
+- [x] 3.3 `internal/app/rewrite.go` (新): `writeRewriteTx`・`Review.AcceptRewrite`・`Review.EditRewrite` (PR の前は `SetDescription`、PR のあとは `proposeEdit`。記録・出来事・解決まで 1 つの Tx)。`internal/app/reply.go` の `DraftReplyFor`・`internal/app/plan.go` の `writePlanTx`・`AcceptPlan`・`EditPlan`・`discardPlan`: 種類の違うスレッドと、受け入れた書き換え案の `x` を断る
+- [x] 3.4 `internal/app/review.go` の `UpdateDescription`・`DiscardEdit`: 未解決の題・本文のスレッドがある間は agent を断る (Q4)
+- [x] 3.5 `internal/readmodel`: `Plan.Rewrite`・`DraftItem.Rewrite` (`stale`、画面用の全文は `json:"-"`、1 件だけのときに JSON の欄へ写す)。`internal/mcpserver/tools.go` の `DraftReplyInput`・`draftReply`、`text_schema.go`・`text_tools.go`・`server.go` の instructions の 1 行、golden。`sDraftPlan`・`dDraftReply`・`dListEvents` に「書き換え案は受け入れた時点で入っている」の例外。英語の instructions と `dListEvents` は上限まで余りがほぼ無いので、今の文を削って入れ、詳しい例外は `dDraftReply`・`sDraftPlan` に寄せる (`budget_test`)。`internal/cli/thread.go` の `draft-reply` の `--new-title`・`--new-body-file`・`--base` と `text_help_thread.go`
+- [x] 3.6 `internal/tui/threadcard.go` の `planItem`・`versionItems`: 書き換え案の枠 (説明・差分・変わらない行の数・⚠・もとの本文が変わったとき)。`internal/tui/agent.go` の `actOnProposal`・`threadtalk.go` の `threadProposals` (全文と指紋を写す)・`threadHints`: 本文の画面と agent のタブで `a`/`e`/`x`。`internal/tui/input.go` の `save`・`describes` と `splitDescription`: 題と本文を直して受け入れる欄 (上限は本文のもの)。`internal/tui/dash_results.go` の `dashResultWhole` と `dash_peek.go`: 書き換え案は全文とみなさない
+- [x] 3.7 文書: `docs/tui.md`・`docs/mcp.md`・`docs/agents.md`・`docs/cli.md` と英語版
+- [x] 3.8 テスト: design.md 7 章の案を置く・受け入れる・agent の口 (`cmd/yugao/parity_test.go` の行も)、design-screens.md 7 章の案 (ダッシュボードの `a` も)
 
 ## 4. 確認の画面と `E` (design.md 4.5、design-screens.md 4・5 章)
 

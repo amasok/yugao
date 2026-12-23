@@ -91,7 +91,14 @@ func TestMigration31ProposedAt(t *testing.T) {
 		}
 	}
 
-	// From now on the agents' writing alone moves it, and only forward.
+	// From now on the agents' writing alone moves it, and only forward (on the schema the
+	// writing is of).
+	s.Close()
+	migrations = all
+	if s, err = Open(ctx, path); err != nil {
+		t.Fatal(err)
+	}
+	defer s.Close()
 	r := review.GHReply{ID: "rp_a", ChangeID: chg1, ThreadID: review.ThreadID(ids[0]), Body: "案", WrittenBy: actor.AgentCLI,
 		State: review.ReplyDraft, Version: 1, CreatedAt: at(10), UpdatedAt: at(10)}
 	p := review.ThreadPlan{ThreadID: r.ThreadID, ChangeID: chg1, Body: "対応案", WrittenBy: actor.AgentCLI, Version: 1,

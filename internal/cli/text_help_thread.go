@@ -104,6 +104,11 @@ one of open, addressed, resolved and all, or a comma-separated list of the state
       スレッドの対応案 (直し方の方針、GitHub に送らない)。ローカルのスレッドにも置ける。
       --body-file と一緒なら両方を一度に置く。受け入れ待ちの前の案を書き直すと版が上がる。
       ユーザーが受け入れた案は書き換えない。
+  draft-reply <thread> --plan-file P [--new-title T] [--new-body-file F] --base B
+      PR の題・本文のスレッド (about) への書き換え案。P は何をどう直したか、T と F は
+      題と本文の全文 (変えないものは渡さない)、B は thread list --thread <id> --json で
+      もとの title・body と一緒に読んだ about.base。受け入れた時点で題・本文に入るので、
+      コミットも review describe もしない。rewrite.stale: true なら読み直して置き直す。
   draft-reply pr:<番号> --path P --line N ... --body-file F
       ほかの人の PR へのあなたのレビューの、行のコメント。差分の hunk の中の行に付く。
       pr:<番号> (か変更の id) を渡す: 省くと今のブランチの変更になり、それはほかの人の
@@ -125,6 +130,12 @@ TUI's confirmation screen.
       the thread's plan (how to fix it, never sent to GitHub), on a local thread too.
       With --body-file, both are put at once. Rewriting the earlier plan while it waits
       makes its next version; a plan the user accepted is not rewritten.
+  draft-reply <thread> --plan-file P [--new-title T] [--new-body-file F] --base B
+      a rewrite, on a thread about the PR's title or body (about). P tells what it
+      changes, T and F are the whole title and body (leave out what stays), and B is
+      about.base as read with the title and body it is made on, with thread list
+      --thread <id> --json. Accepted, it is in them already: make no commit and no
+      review describe. With rewrite.stale: true, read again and put it anew.
   draft-reply pr:<number> --path P --line N ... --body-file F
       a line comment in your review of another person's pull request, on lines inside
       a hunk of the diff. Give pr:<number> (or the change's id): without it, the change
@@ -140,6 +151,11 @@ in reply_draft.`)
 	hfDraftReplyRequest  = i18n.New("下書きが答える頼みごと (yugao agent take で受け取ったもの)", "the request (taken with yugao agent take) the draft answers")
 	hfDraftReplyPlanFile = i18n.New("スレッドの対応案 (直し方の方針、GitHub に送らない。16 KiB まで) をこのファイルから読む (- で標準入力)",
 		"read the thread's plan (how to fix it, never sent to GitHub; up to 16 KiB) from this file (- for stdin)")
+	hfDraftReplyNewTitle = i18n.New("書き換え案の題 (1 行・256 字まで)", "the title a rewrite puts (one line, up to 256 characters)")
+	hfDraftReplyNewBody  = i18n.New("書き換え案の本文の全文 (65,000 バイトまで) をこのファイルから読む (- で標準入力)",
+		"read the whole body a rewrite puts (up to 65,000 bytes) from this file (- for stdin)")
+	hfDraftReplyBase = i18n.New("書き換え案のもとにした題と本文の指紋 (thread list --thread <id> --json の about.base)",
+		"the digest of the title and body the rewrite is made on (about.base of thread list --thread <id> --json)")
 
 	hThreadCommentShort = i18n.New("差分の行 (--path のとき) か変更の全体にスレッドを始める", "Start a thread on lines of the diff (with --path) or on the whole change")
 	hThreadCommentLong  = i18n.New(`最初のコメントとともに、ローカルのスレッドを始めます。--path と --line を渡すと差分の

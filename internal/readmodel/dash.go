@@ -67,8 +67,11 @@ type DashResultItem struct {
 	Thread string
 	// Kind is the draft's (DraftItem.Kind), "" for one thrown away.
 	Kind string
-	Path termsafe.Text
-	Line int
+	// Rewrite: a plan that rewrites the pull request's title or body (#253). Body is its note
+	// alone, so it is never accepted from the row.
+	Rewrite bool
+	Path    termsafe.Text
+	Line    int
 	// Author and Said are the thread's first comment's writer and text ("" none).
 	Author, Said termsafe.Text
 	Body         termsafe.Text

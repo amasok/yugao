@@ -50,7 +50,11 @@ var parity = []parityRow{
 		cli: "review describe", mcp: "update_description", tui: "e (PR confirmation screen), E → e / x (overview: the rewrite's screen)"},
 	// A thread's plan (--plan-file / plan) is put the same way; only the user accepts, edits
 	// or throws it away, with a / e / x on the agent tab (review-layout design-thread.md 4 章).
-	{useCase: "draft a reply to GitHub, or put a plan for the thread", cli: "thread draft-reply", mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
+	// On a thread about the title or the body it is a rewrite of them (--new-title,
+	// --new-body-file, --base / new_title, new_body, base; body-threads design.md 5 章), with
+	// the same a / e / x on the title and body's screen and the agent tab.
+	{useCase: "draft a reply to GitHub, or put a plan (on the title and body: a rewrite of them) for the thread", cli: "thread draft-reply",
+		mcp: "draft_reply", tui: "e (response screen), W (diff, others' PRs)"},
 	{useCase: "propose reviewers", cli: "review reviewers", mcp: "propose_reviewers", tui: "+ (confirmation screen)"},
 	{useCase: "propose the kind and the way of sending of another person's PR's review (--discard / discard to take it away)",
 		cli: "review propose", mcp: "propose_review",
@@ -79,7 +83,7 @@ var parity = []parityRow{
 	{useCase: "say something in the conversation, or on a thread (CLI --thread, MCP thread)", cli: "agent say", mcp: "post_message",
 		tui: "i (agent tab, or the diff's conversation: pointing at the line), r / i (a thread)"},
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",
-		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard)"},
+		tui: "5 (agent tab: the proposals, a / e / x accept, edit, discard), c (overview: the title and body, the rewrites of them)"},
 	{useCase: "wait for what the user asked the agents (of a change, of a lane)", cli: "agent wait", mcp: "wait_for_request",
 		why: "TUI: the user asks (@; a lane TUI puts its lane on a change with none); waiting for it, narrowed by the change (CLI <change>, MCP change) and the lane (CLI --lane, MCP lane), is the agents' (openspec/changes/archive/2026-12-17-tui-redesign design-agent.md 3.1, openspec/changes/archive/2026-12-22-agent-watch design-wait.md 3 章)"},
 	{useCase: "list what the user asked the agents", cli: "agent requests",

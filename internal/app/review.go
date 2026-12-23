@@ -995,6 +995,9 @@ func (r *Review) UpdateDescription(ctx context.Context, by actor.Actor, lane rev
 		if c, err = tx.Change(id); err != nil {
 			return err
 		}
+		if err := checkTalked(tx, by, c.ID); err != nil {
+			return err
+		}
 		if !c.IsTheirs() && c.State == review.StatePublished {
 			// After the pull request is opened, a proposal (openspec/changes/archive/2026-12-15-pr-edit
 			// design.md 3.2): nothing is sent, the change is not changed.
@@ -1078,6 +1081,9 @@ func discardEditTx(tx Tx, by actor.Actor, now time.Time, id review.ChangeID) err
 		if errors.Is(err, review.ErrNotPublished) {
 			return inputErr("change", i18n.Errorf(tEditNotPublished))
 		}
+		return err
+	}
+	if err := checkTalked(tx, by, id); err != nil {
 		return err
 	}
 	s, err := readOps(tx, id)

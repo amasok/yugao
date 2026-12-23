@@ -187,16 +187,27 @@ func flowOf(m *Model, th readmodel.Thread, plan bool) []flowItem {
 
 // planItem is th's plan in its flow (design-thread.md 4 章): headed by its version and who
 // wrote it, waiting for the user (a heavy frame) or accepted and when.
-func (m *Model) planItem(th readmodel.Thread) flowItem {
+func (m *Model) planItem(th readmodel.Thread) flowItem { return m.planItemOf(th, false) }
+
+// planItemOf is planItem; whole: a rewrite of the title and body with the texts it puts, not
+// what it changes of those of now (the thread's own screen).
+func (m *Model) planItemOf(th readmodel.Thread, whole bool) flowItem {
 	l := m.lang
 	p := th.Plan
 	sep := tSep.In(l)
-	head := tCardPlan.In(l) + " v" + itoa(max(p.Version, 1))
+	name, yours, waits := tCardPlan, tCardPlanYours, tCardPlanWaiting
+	if p.Rewrite != nil {
+		name, yours = tCardRewrite, tCardRewriteYours
+		if m.staleRewrite(p.Rewrite) {
+			waits = tCardRewriteStale
+		}
+	}
+	head := name.In(l) + " v" + itoa(max(p.Version, 1))
 	switch {
 	case p.State == "waiting":
-		head += sep + gl().Agent + " " + oneLine(p.WrittenBy) + sep + tCardPlanWaiting.In(l)
+		head += sep + gl().Agent + " " + oneLine(p.WrittenBy) + sep + waits.In(l)
 	case p.AuthorKind == "user" && p.AcceptedAt == nil:
-		head += sep + tCardPlanYours.In(l)
+		head += sep + yours.In(l)
 	default:
 		when := ""
 		if p.AcceptedAt != nil {
@@ -214,11 +225,22 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 	hid := review.HiddenParts(body.String())
 	return flowItem{id: "plan", keep: true, proposal: p.State == "waiting", other: p.AuthorKind != "user", at: p.At,
 		notes: m.planNotes(th),
-		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0,
+		block: commentBlock{head: head, tone: tone, src: body, keep: len(hid) == 0 && p.Rewrite == nil,
 			body: func(indent string, width int) []string {
 				lines := mdLines(m, body, indent, width, m.raw)
 				if len(hid) > 0 {
 					lines = append([]string{stWarn.Render(cut(indent+hiddenPartsWarn(l, hid), width))}, lines...)
+				}
+				if p.Rewrite != nil {
+					warn, rows := m.planRewriteLines(th, max(width-cellWidth(indent), 1), whole)
+					var head []string
+					for _, s := range warn {
+						head = append(head, stWarn.Render(cut(indent+s, width)))
+					}
+					lines = append(head, lines...)
+					for _, s := range rows {
+						lines = append(lines, indent+s)
+					}
 				}
 				return lines
 			}}}
@@ -230,7 +252,7 @@ func (m *Model) planItem(th readmodel.Thread) flowItem {
 // after it (an agent was told), nor on a resolved thread.
 func (m *Model) planNotes(th readmodel.Thread) []flowNote {
 	p := th.Plan
-	if p == nil || p.State != "accepted" {
+	if p == nil || p.State != "accepted" || p.Rewrite != nil { // (a rewrite is in already)
 		return nil
 	}
 	l := m.lang
@@ -271,6 +293,9 @@ func (m *Model) versionItems(th readmodel.Thread) []flowItem {
 		if v.Kind == kindPlan {
 			word = tCardVerPlan
 		}
+		if v.Rewrite != nil {
+			word = tCardVerRewrite
+		}
 		id := "v:" + v.Kind + ":" + itoa(v.Version)
 		who := tConvYou.In(l)
 		if v.AuthorKind != "user" {
@@ -282,9 +307,17 @@ func (m *Model) versionItems(th readmodel.Thread) []flowItem {
 				block: commentBlock{head: gl().Folded + " " + head + " " + tCardQuote.F(l, "", oneLine(v.Body)), tone: stDim}})
 			continue
 		}
-		body := v.Body
-		out = append(out, flowItem{id: id, at: v.At, block: commentBlock{head: gl().Unfold + " " + head, tone: stDim, src: body, keep: true,
-			body: func(indent string, width int) []string { return mdLines(m, body, indent, width, m.raw) }}})
+		body, rw := v.Body, v.Rewrite
+		out = append(out, flowItem{id: id, at: v.At, block: commentBlock{head: gl().Unfold + " " + head, tone: stDim, src: body, keep: rw == nil,
+			body: func(indent string, width int) []string {
+				lines := mdLines(m, body, indent, width, m.raw)
+				if rw != nil {
+					for _, s := range m.rewriteTexts(rw, tRewriteChange, max(width-cellWidth(indent), 1), true) {
+						lines = append(lines, indent+s)
+					}
+				}
+				return lines
+			}}})
 	}
 	return out
 }
@@ -360,7 +393,13 @@ func (m *Model) sayItem(th readmodel.Thread, msg readmodel.Message, pointed bool
 	switch msg.Kind {
 	case "discarded", "accepted", "edited":
 		word := tCardRecDiscarded
-		switch {
+		switch rewrite := th.About != nil && msg.ProposalKind == kindPlan; {
+		case rewrite && msg.Kind == "accepted":
+			word = tCardRecRewriteAccepted
+		case rewrite && msg.Kind == "edited":
+			word = tCardRecRewriteEdited
+		case rewrite:
+			word = tCardRecRewriteDiscarded
 		case msg.Kind == "accepted" && msg.ProposalKind == kindPlan:
 			word = tCardRecPlanAccepted
 		case msg.Kind == "edited" && msg.ProposalKind == kindPlan:

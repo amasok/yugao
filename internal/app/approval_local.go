@@ -172,12 +172,13 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 // commitPlans are the accepted plans of v each commit was linked as a fix after, by the
 // commit's oid, in the order of the threads (openspec/changes/local-canvas
 // design-publish.md 1.1): the fixes a thread's flow shows under its plan
-// (readmodel.Plan.Fixes), without those lost.
+// (readmodel.Plan.Fixes), without those lost. A rewrite of the title or body (#253) has no
+// commit to fix it: accepting it wrote them.
 func (p approvalLocal) commitPlans(v *changeView) map[string][]readmodel.CommitPlan {
 	out := map[string][]readmodel.CommitPlan{}
 	for _, th := range v.threads {
 		pl, ok := v.plans[th.ID]
-		if !ok || pl.State != review.PlanAccepted || pl.AcceptedAt.IsZero() {
+		if !ok || pl.State != review.PlanAccepted || pl.AcceptedAt.IsZero() || pl.Rewrite != nil {
 			continue
 		}
 		// Not written yet, the links the head read would make (approval show) have no time:

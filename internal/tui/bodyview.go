@@ -147,9 +147,8 @@ func (*bodyView) whose(m *Model) string {
 	return tBodyAfterPR.In(l) + tSep.In(l) + tBodyOfGitHub.In(l)
 }
 
-// keys are the most used of where the cursor is. a, e and x, which act on an agent's
-// proposal, are not among them until the proposals of rewriting are there (body-threads
-// stage 3).
+// keys are the most used of where the cursor is: on a thread with a rewrite waiting, a, e
+// and x first.
 func (b *bodyView) keys(m *Model) string {
 	b.build(m)
 	var items []i18n.Text
@@ -171,6 +170,9 @@ func (b *bodyView) keys(m *Model) string {
 		}
 		if !m.dview.threadOpen(m, *th) {
 			return hintJoin(m.lang, tKeyUnfold, tKeyReadAll, tKeyThreads)
+		}
+		if waitingProposal(*th) {
+			return hintJoin(m.lang, m.threadHints(*th)...)
 		}
 		items = append(items, tKeyTalk)
 		if canResolve(*th) {

@@ -290,6 +290,9 @@ func stageOf(state string) agentStage {
 
 // acceptedWord is the words of proposal p accepted: "返信案を受け入れた", "対応案を受け入れた".
 func acceptedWord(l i18n.Lang, p readmodel.DraftItem) string {
+	if p.Rewrite != nil {
+		return tRewriteAccepted.In(l)
+	}
 	if isPlan(p) {
 		return tAgentAccPlan.In(l)
 	}
