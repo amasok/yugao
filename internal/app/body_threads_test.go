@@ -343,6 +343,49 @@ func TestBodyThreadIsNeverSent(t *testing.T) {
 	}
 }
 
+// Once the pull request is opened its title and body may be others' on GitHub: every reading
+// of a thread about them says so, as get_review does.
+func TestBodyThreadTellsExternal(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newSendFix(t)
+	id := f.aboutBody(t, 0, 1)
+	check := func(step string, want bool) {
+		t.Helper()
+		all, err := f.query.Threads(ctx, pubMCP, f.change, ThreadFilter{State: "all"})
+		if err != nil {
+			t.Fatal(err)
+		}
+		alone, err := f.query.Threads(ctx, pubMCP, "", ThreadFilter{Thread: id})
+		if err != nil {
+			t.Fatal(err)
+		}
+		one, err := f.query.Thread(ctx, pubMCP, id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		n := 0
+		for _, th := range append(append(all, alone...), one) {
+			if th.About == nil {
+				continue
+			}
+			if n++; th.About.External != want {
+				t.Errorf("%s: external %v, want %v", step, th.About.External, want)
+			}
+			if b, err := json.Marshal(th.About); err != nil || strings.Contains(string(b), `"external":true`) != want {
+				t.Errorf("%s: JSON = %s, %v", step, b, err)
+			}
+		}
+		if n != 3 {
+			t.Errorf("%s: %d readings of the thread", step, n)
+		}
+	}
+	check("before the pull request", false)
+	f.published(t)
+	f.syncPR(t)
+	check("after it", true)
+}
+
 // The words of GitHub's title and body come out safe for the terminal.
 func TestBodyThreadIsTerminalSafe(t *testing.T) {
 	t.Parallel()

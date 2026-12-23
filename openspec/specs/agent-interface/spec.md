@@ -946,7 +946,7 @@ MCP の `post_message`・`list_messages` と CLI の `yugao agent say`・`yugao 
 - **THEN** 7d13b90 で変えたファイルだけが出る
 
 ### Requirement: 題と本文のスレッドを読む
-`list_threads` と `yugao thread list` は、題か本文を指すスレッドに `about` (`part`・`start_line`・`line`・`changed`・`quote`) を付けて返す (MUST)。スレッドを 1 件だけ読むときは、同じ読みで取った今の `title`・`body` とその指紋 `base`、書き換え案の `new_title`・`new_body` も付ける。一覧では題と本文と案の文を省き、`plan.rewrite` に、変える欄と、もとの本文が変わったか (`stale`) だけを付ける。
+`list_threads` と `yugao thread list` は、題か本文を指すスレッドに `about` (`part`・`start_line`・`line`・`changed`・`quote`、PR を出したあとは `external: true`) を付けて返す (MUST)。スレッドを 1 件だけ読むときは、同じ読みで取った今の `title`・`body` とその指紋 `base`、書き換え案の `new_title`・`new_body` も付ける。一覧では題と本文と案の文を省き、`plan.rewrite` に、変える欄と、もとの本文が変わったか (`stale`) だけを付ける。
 根拠: body-threads の design.md 5 章 (#253)
 
 #### Scenario: 1 件だけ読む

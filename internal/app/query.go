@@ -162,6 +162,7 @@ func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
 // thread shows th as viewer sees it.
 func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
 	out := readmodel.FromThread(v.body.thread(th), v.comments[th.ID], viewer, v.side(th.ID))
+	v.body.mark(out.About)
 	out.Reached = draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], anyAgent)
 	if out.Plan != nil {
 		out.Plan.Rewrite = planRewrite(v.plans[th.ID], v.body)
@@ -823,6 +824,7 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 			return err
 		}
 		out = readmodel.FromThread(body.thread(th), cms, viewer, side)
+		body.mark(out.About)
 		if out.Plan != nil && side.Plan != nil {
 			out.Plan.Rewrite = planRewrite(*side.Plan, body)
 		}
