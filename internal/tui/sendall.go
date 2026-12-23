@@ -40,6 +40,7 @@ type sendAllView struct {
 	kindBack, yOnly bool
 	// cramped: the lines as last drawn do not show the kind of an APPROVE as proposed.
 	cramped bool
+	leaving bool // v or p was pressed on the agent's APPROVE: they wait no more
 	// One's own pull request's: the unreviewed commits' diff (d) and the reviewer typed (a).
 	showDiff bool
 	diff     *readmodel.Diff
@@ -891,10 +892,12 @@ func (ss *sendAllView) key(m *Model, s string) tea.Cmd {
 		})
 	}
 	held := []string{"y", "space", " ", "t", "-", "+", "a", "v", "p"}
+	// v and p leave the agent's APPROVE: swallowed, the next y would send it to one who
+	// thinks to have left it. Once one was taken so are those after it (v twice is Comment).
+	picks := s == "v" || s == "p"
+	ss.leaving = ss.leaving || picks && ss.asProposed()
 	switch {
-	case ss.asProposed() && (ss.yOnly || s == "v" || s == "p"):
-		// v and p leave the agent's APPROVE: swallowed, the next y would send it to one who
-		// thinks to have left it.
+	case ss.asProposed() && ss.yOnly, picks && ss.leaving:
 		held = []string{"y"}
 	case ss.yOnly:
 		held = nil
@@ -1301,7 +1304,7 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 
 // swapSend is swap for the screen to send.
 func (m *Model) swapSend(old, nv *sendAllView, same bool) {
-	nv.yOnly = same && old.yOnly
+	nv.yOnly, nv.leaving = same && old.yOnly, same && old.leaving
 	m.swap(old, nv, same)
 	nv.holdAsIs(m)
 }

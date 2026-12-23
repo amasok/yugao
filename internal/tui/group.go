@@ -355,7 +355,7 @@ func (g *groupView) preparedLines(l i18n.Lang, w, room int) []string {
 		ask = " " + tGroupApproveAsk.N(l, len(ns), strings.Join(ns[:n], " ")+" "+gl().Ellipsis, len(ns))
 	}
 	last = append(last, stWarn.Render(cut(ask, w)))
-	g.cramped = asProposed > 0 && room < len(last)
+	g.cramped = asProposed > 0 && (room < len(last) || w < 1+cellWidth(tGroupApproves.F(l, len(approves), asProposed)))
 
 	// The heading and some of the items keep a third of the screen, and an empty line.
 	most := max(room-room/3-1-len(last), 0)

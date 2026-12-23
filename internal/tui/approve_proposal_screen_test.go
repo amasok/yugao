@@ -79,13 +79,17 @@ func TestAttackApproveProposalVDuringTheWait(t *testing.T) {
 // would send it.
 func TestAttackApproveProposalWiderWait(t *testing.T) {
 	t.Parallel()
-	for _, k := range []string{"v", "p", "space"} {
+	for k, event := range map[string]string{"v": readmodel.ReviewRequestChanges, "v v": readmodel.ReviewComment,
+		"p": readmodel.ReviewApprove, "space": ""} {
 		m, p, clk := proposedModel(t)
 		ss := reviewSendOf(m)
 		ss.yOnly = false
 		m.holdY(ss)
 		hand(m, msgsOf(m.prepareReview(false, "")))
-		press(m, k)
+		press(m, strings.Fields(k)...)
+		if yes(m); len(p.got) != 0 {
+			t.Errorf("%s then y at once sent %+v", k, p.got)
+		}
 		if k == "space" {
 			if !reviewSendOf(m).rev.Lines[0].Selected {
 				t.Error("space worked on a screen held for more")
@@ -93,7 +97,7 @@ func TestAttackApproveProposalWiderWait(t *testing.T) {
 			continue
 		}
 		pastWait(m, clk)
-		if yes(m); len(p.got) != 1 || p.got[0].AsProposed() {
+		if yes(m); len(p.got) != 1 || p.got[0].AsProposed() || p.got[0].Event != event {
 			t.Errorf("%s then y sent %+v", k, p.got)
 		}
 	}
@@ -302,6 +306,22 @@ func TestApproveProposalGroupList(t *testing.T) {
 	m, g = groupOf(t, 120, 50, reviewPV())
 	if out := strings.Join(g.lines(m, 120, 45), "\n"); strings.Contains(out, "APPROVE で送る") {
 		t.Errorf("no APPROVE: %s", out)
+	}
+}
+
+// The group's second y is refused on a screen too small to say what is the agent's.
+func TestAttackApproveProposalGroupTinyScreen(t *testing.T) {
+	t.Parallel()
+	for size, sent := range map[[2]int]bool{{100, 50}: true, {80, 6}: false, {24, 20}: false} {
+		m, _, pub, clk := groupModel(t, "")
+		g := m.top().(*groupView)
+		pv := proposedPV("x")
+		g.prepared = []groupPrepared{{n: 1, pv: pv, gist: groupGist(m.lang, 1, pv)}}
+		m.width, m.height = size[0], size[1]
+		clk.add(groupWaitY)
+		if yes(m); (len(pub.approved) == 1) != sent {
+			t.Errorf("%v: approved %d (%q)", size, len(pub.approved), m.status)
+		}
 	}
 }
 
