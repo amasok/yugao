@@ -92,6 +92,48 @@ type ApprovalItem struct {
 	// Lane is the lane the item shows (#221, design.md 5.1: the group's when it waits in
 	// one, else the change's; "" for none). A mark the agent named, never checked.
 	Lane string `json:"lane"`
+	// PRNumber is the pull request's number (left out when there is none), and Review the
+	// marks of a review_pr item, always there on one and never on another
+	// (openspec/changes/approval-marks design.md 5.1).
+	PRNumber int          `json:"pr_number,omitempty"`
+	Review   *ReviewMarks `json:"review,omitempty"`
+}
+
+// ReviewMarks are what waits in the review of another person's pull request: the kind an
+// agent proposed ("" for none; it is not the kind the user picked), whether that proposal
+// is of an older head, and the drafts counted.
+type ReviewMarks struct {
+	ProposedEvent string       `json:"proposed_event"`
+	ProposalOld   bool         `json:"proposal_old"`
+	Drafts        ReviewDrafts `json:"drafts"`
+}
+
+// ReviewDrafts counts the drafts an agent reaches, those waiting for the user to take them
+// and the others (taken, or the user's own); and, not told apart, those on threads not
+// handed to it (Hidden: only that they are there; design.md 7.2).
+type ReviewDrafts struct {
+	Waiting  int `json:"waiting"`
+	Accepted int `json:"accepted"`
+	Hidden   int `json:"hidden,omitempty"`
+}
+
+// ReviewMarksIn are the marks as the app judged them, their values not checked yet.
+type ReviewMarksIn struct {
+	Event  string
+	Old    bool
+	Drafts review.ReviewDrafts
+}
+
+// reviewMarksOf is in, its values checked: the kind of the review's kinds ("" else, and
+// then never old), the counts within bounds.
+func reviewMarksOf(in ReviewMarksIn) *ReviewMarks {
+	d := in.Drafts
+	m := &ReviewMarks{Drafts: ReviewDrafts{Waiting: count(d.WaitingSeen), Accepted: count(d.AcceptedSeen),
+		Hidden: count(d.Waiting - d.WaitingSeen + d.Accepted - d.AcceptedSeen)}}
+	if review.ValidReviewEvent(in.Event) {
+		m.ProposedEvent, m.ProposalOld = in.Event, in.Old
+	}
+	return m
 }
 
 // ApprovalListRepo is one repository of the list.
@@ -200,7 +242,9 @@ type ApprovalItemIn struct {
 	GroupID      string
 	GroupLabel   string
 	HasRationale bool
-	Lane         review.Lane // review.ItemLane's
+	Lane         review.Lane   // review.ItemLane's
+	PRNumber     int           // 0 for none
+	Review       ReviewMarksIn // of a review_pr screen
 }
 
 // ApprovalItemOf is in, its values checked: texts made safe and cut, the kind of a known
@@ -220,6 +264,12 @@ func ApprovalItemOf(in ApprovalItemIn) ApprovalItem {
 		ChangeID:  id,
 		Opens:     len(in.WhyNot) == 0,
 		Lane:      string(review.LaneOf(string(in.Lane))),
+	}
+	if review.ValidPRNumber(in.PRNumber) {
+		it.PRNumber = in.PRNumber
+	}
+	if kind == ScreenReview {
+		it.Review = reviewMarksOf(in.Review)
 	}
 	if !in.Bare {
 		it.WebPath = WebPath(scope, id)

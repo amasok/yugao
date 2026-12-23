@@ -4,13 +4,13 @@
 
 ## 1. 読みと `approval list`・`list_approvals` (design.md 2.1・2.2・5・7 章)
 
-- [ ] 1.1 `internal/domain/review/approvals.go`: `ApprovalCandidate` に `PRNumber` と、案 (理由なし)・最後にレビューを承認した時刻・下書きの数 (受け入れ待ちと済み、それぞれ全部と見える分)
-- [ ] 1.2 `internal/store/proposal.go`: 案の行の読みと検査を、`ReadTx.ReviewProposal` とまとめて読む側で使う 1 つの関数に。`internal/store/readonly_approval.go`: `approvalColumns`・`pr_number`・`approvalReviews`
-- [ ] 1.3 `internal/app/review_send.go` の `proposalView` と一覧で、「あとに送った」の決まりを 1 つの関数に。`internal/app/approval_list.go` の `approvalItems`: `review_pr` の件に印、全部の件に番号
-- [ ] 1.4 `internal/readmodel/approval_list.go`: `ApprovalItem` に `pr_number` と `review`、`ApprovalItemIn`・`ApprovalItemOf` の検査
-- [ ] 1.5 `internal/cli/approval.go` の `writeApprovalList`: 番号の欄と 2 行目。`internal/mcpserver/text_tools.go` の `dListApprovals`: 欄の意味と、案は選ばれた種類ではないこと
-- [ ] 1.6 テスト: design.md 8 章の読みと出力の分
-- [ ] 1.7 文書: `docs/cli.md` (`approval list` の `--json` の表)・`docs/mcp.md`・`docs/agents.md` と英語版
+- [x] 1.1 `internal/domain/review/approvals.go`: `ApprovalCandidate` に `PRNumber` と、案 (理由なし)・最後にレビューを承認した時刻・下書きの数 (受け入れ待ちと済み、それぞれ全部と見える分)
+- [x] 1.2 `internal/store/proposal.go`: 案の行の読みと検査を、`ReadTx.ReviewProposal` とまとめて読む側で使う 1 つの関数に。`internal/store/readonly_approval.go`: `approvalColumns`・`pr_number`・`approvalReviews`
+- [x] 1.3 `internal/app/review_send.go` の `proposalView` と一覧で、「あとに送った」の決まりを 1 つの関数に。`internal/app/approval_list.go` の `approvalItems`: `review_pr` の件に印、全部の件に番号
+- [x] 1.4 `internal/readmodel/approval_list.go`: `ApprovalItem` に `pr_number` と `review`、`ApprovalItemIn`・`ApprovalItemOf` の検査
+- [x] 1.5 `internal/cli/approval.go` の `writeApprovalList`: 番号の欄と 2 行目。`internal/mcpserver/text_tools.go` の `dListApprovals`: 欄の意味と、案は選ばれた種類ではないこと
+- [x] 1.6 テスト: design.md 8 章の読みと出力の分
+- [x] 1.7 文書: `docs/cli.md` (`approval list` の `--json` の表)・`docs/mcp.md`・`docs/agents.md` と英語版
 
 ## 2. TUI (design.md 1〜4 章、design-screens.md)
 

@@ -303,7 +303,10 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			continue
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
-			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
+			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf, PRNumber: cd.PRNumber}
+		if g.kind == readmodel.ScreenReview {
+			in.Review = reviewMarks(c, cd)
+		}
 		m, inGroup := grouped[groupKey{cd.ID, g.kind}]
 		if inGroup {
 			in.GroupID, in.GroupLabel, in.HasRationale = m.id, m.label, m.rationale
@@ -317,6 +320,7 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			// "PR #42 を取り込む", by the proposal's writer when it was proposed.
 			in.Summary = tLinkItem.F(i18n.Default(), ls.number)
 			in.CreatedBy, in.CreatedAt = ls.by, ls.at
+			in.PRNumber = ls.number
 		}
 		if g.err != nil {
 			why, err := whyNot(g.err)
@@ -331,6 +335,19 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 		out = append(out, readmodel.ApprovalItemOf(in))
 	}
 	return out, nil
+}
+
+// reviewMarks are the marks of the review of c (candidate cd), another person's pull request
+// (openspec/changes/approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
+// was approved after it, whether it is of another head than the pull request's as last
+// synced, and the drafts counted.
+func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {
+	in := readmodel.ReviewMarksIn{Drafts: cd.Drafts}
+	if p := cd.Proposal; cd.HasProposal && !sentAfter(p, cd.ReviewApprovedAt) {
+		in.Event = p.Event
+		in.Old = !p.Current(c) || review.FetchNeeded(cd.PRState, cd.PRHeadOID, c.HeadOID)
+	}
+	return in
 }
 
 // candView is a candidate as the gates look at it.
