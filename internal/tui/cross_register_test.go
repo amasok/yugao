@@ -213,6 +213,7 @@ func chooseMissing(t *testing.T, ran *[]string, runErr error, plans map[string]a
 	if c.getAsk == nil {
 		t.Fatalf("no confirmation before ghq get:\n%s", c.render())
 	}
+	secondPassed(c)
 	return c, f
 }
 
@@ -299,6 +300,7 @@ func TestRegisterAlreadyThereIsNotFetched(t *testing.T) {
 	if !strings.Contains(c.render(), "既に") {
 		t.Fatalf("why it cannot be fetched is not shown:\n%s", c.render())
 	}
+	secondPassed(c)
 	typeKeys(c, "y")
 	if len(f.written) != 0 || len(ran) != 0 || !c.isErr {
 		t.Fatalf("y with one not fetchable: written %v ran %v", f.written, ran)
@@ -475,6 +477,7 @@ func TestCrossMissingRowFoundWritesPlace(t *testing.T) {
 		if yes {
 			k = "y"
 		}
+		secondPassed(c)
 		_, cmd := c.Update(keyMsg(k))
 		if cmd != nil {
 			if m, ok := cmd().(crossWriteMsg); ok && m.err != nil {

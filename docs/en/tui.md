@@ -80,6 +80,7 @@ On a dashboard row with a PR (1 to review, 2 my PRs; in 3 local changes the chan
 - The string is made of the registered `owner/name` and the PR's number only: never of a title or a branch's name.
 - On a row with no PR (a change before its PR, a planned branch) it says "there is no pull request" and copies nothing.
 - In an input it is typed as a letter. On screens such as the confirmation before sending, `y` still approves, and on a y/N question on the bottom line (including "fetch the head" right after `yugao tui acme/api#52` starts) `y` and `Y` mean yes: nothing is copied.
+- A y/N question that comes once a reading in the background ends, not at the key you pressed (linking a PR, starting a review, `ghq get`, migrating a store and so on), is not shown while you type in an input, after `/` or `:` on the diff, or in a filter: it is shown once you finish or give up typing. When the change or the screen changed meanwhile, it is not shown. For a second after it is shown it takes no `y` ("wait a second, then press y to approve"). A question your own key brings up at once works at once.
 
 ## Cross-repository screen
 

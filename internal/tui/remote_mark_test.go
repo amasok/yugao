@@ -166,11 +166,10 @@ func TestRemoteApprovalSends(t *testing.T) {
 func TestRemoteQuestionWaits(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
-	c.remoteChain = true
 	yes := 0
 	q0 := c.question()
 	c.confirm = &confirmState{text: "始めますか (y/N)", yes: func() tea.Cmd { yes++; return nil }}
-	c.remoteAfter(nil, q0)
+	c.guardAsk(nil, q0)
 	k.add(500 * time.Millisecond)
 	press2(c, "y")
 	if yes != 0 || c.confirm == nil || !strings.Contains(bottomLine(c), "1 秒待ってから y で承認してください") {

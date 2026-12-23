@@ -237,6 +237,8 @@ type Model struct {
 	statOnly bool
 	convPane bool // the conversation is shown beside the diff (A, agent.go)
 	confirm  *confirmState
+	late     *lateAsk // a question waiting till the typing ends (late_ask.go)
+	lateNow  bool     // what is asked now came late (askLate, lateDue)
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
 	status   string
@@ -532,6 +534,9 @@ func (m *Model) setErr(err error) {
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
+	if lc := m.lateDue(); lc != nil {
+		cmd = tea.Batch(cmd, lc)
+	}
 	if rc := m.rereadCmd(); rc != nil {
 		cmd = tea.Batch(cmd, rc)
 	}
@@ -652,9 +657,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotHead(msg)
 		return m, nil
 	case findLinkMsg:
-		return m, m.gotFindLink(msg)
+		return m, m.askLate(func() tea.Cmd { return m.gotFindLink(msg) })
 	case candidatesMsg:
-		return m, m.gotCandidates(msg)
+		return m, m.askLate(func() tea.Cmd { return m.gotCandidates(msg) })
 	case startedMsg:
 		return m, m.gotStarted(msg)
 	case plannedStartedMsg:
@@ -662,9 +667,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mineStartedMsg:
 		return m, m.gotMineStarted(msg)
 	case othersReadMsg:
-		return m, m.gotOthers(msg)
+		return m, m.askLate(func() tea.Cmd { return m.gotOthers(msg) })
 	case theirsSettingsMsg:
-		return m, m.gotTheirsSettings(msg)
+		return m, m.askLate(func() tea.Cmd { return m.gotTheirsSettings(msg) })
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:
@@ -994,9 +999,13 @@ type confirmState struct {
 	yes  func() tea.Cmd
 	// keys are other keys than y that do something (the cross-repo view's p: e).
 	keys map[string]func() tea.Cmd
+	// late: it came once work behind the screen ended (late_ask.go).
+	late bool
 }
 
-func (m *Model) ask(text string, yes func() tea.Cmd) { m.confirm = &confirmState{text: text, yes: yes} }
+func (m *Model) ask(text string, yes func() tea.Cmd) {
+	m.confirm = &confirmState{text: text, yes: yes, late: m.lateNow}
+}
 
 func (m *Model) confirmKey(s string) tea.Cmd {
 	c := m.confirm

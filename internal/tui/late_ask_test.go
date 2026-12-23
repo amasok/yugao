@@ -1,0 +1,232 @@
+package tui
+
+import (
+	"strings"
+	"testing"
+	"time"
+
+	tea "charm.land/bubbletea/v2"
+
+	"github.com/amasok/yugao/internal/app"
+	"github.com/amasok/yugao/internal/domain/review"
+	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/settings"
+)
+
+// The questions that come once work behind the screen ended (#299, late_ask.go).
+
+func lateMsgs() map[string]tea.Msg {
+	return map[string]tea.Msg{
+		"link":     findLinkMsg{cand: app.LinkCandidate{Repo: "acme/web", PR: review.OpenPR{Number: 12, Title: "t"}}},
+		"start":    candidatesMsg{prs: []review.OpenPR{{Number: 12, Title: "t"}}},
+		"settings": theirsSettingsMsg{number: 12, shown: []string{"core.hooksPath"}},
+	}
+}
+
+// While an input, the diff's search or the line after : is typed, the question waits: the y
+// typed is a letter. It comes once the typing ended.
+func TestLateAskWaitsForTyping(t *testing.T) {
+	t.Parallel()
+	for name, msg := range lateMsgs() {
+		m, _ := keysInput(t, i18n.Ja, nil)
+		m.Update(msg)
+		press(m, "y")
+		if m.confirm != nil || m.input == nil || !strings.Contains(m.input.ta.Value(), "aby") {
+			t.Fatalf("%s: over the input: confirm %v", name, m.confirm)
+		}
+		m.input = nil // (closed)
+		m.Update(tickMsg{})
+		if m.confirm == nil || m.late != nil {
+			t.Errorf("%s: not asked once the input closed", name)
+		}
+
+		for _, keys := range [][2]string{{"/", "enter"}, {"/", "esc"}, {":", "esc"}} {
+			m = diffModel([]readmodel.DiffFile{sampleFile()})
+			press(m, keys[0])
+			m.Update(msg)
+			if m.confirm != nil || !m.mo.typing() {
+				t.Fatalf("%s: asked over %s", name, keys[0])
+			}
+			if keys[0] == "/" {
+				press(m, "y")
+				if m.mo.word != "y" {
+					t.Fatalf("%s: y did not go to the search: %q", name, m.mo.word)
+				}
+			}
+			press(m, keys[1])
+			if m.confirm == nil || !m.confirm.late {
+				t.Errorf("%s: %s %s: not asked", name, keys[0], keys[1])
+			}
+		}
+	}
+}
+
+// A screen that takes letters itself (the list's filter) holds the question as well.
+func TestLateAskWaitsForFilter(t *testing.T) {
+	t.Parallel()
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	for len(m.stack) > 1 {
+		m.pop()
+	}
+	press(m, "/")
+	if !m.lettersTaken() {
+		t.Fatal("/ on the list is no filter")
+	}
+	m.Update(lateMsgs()["start"])
+	press(m, "y")
+	if m.confirm != nil {
+		t.Fatal("asked over the filter")
+	}
+	press(m, "enter")
+	if m.confirm == nil {
+		t.Error("not asked once the filter was typed")
+	}
+}
+
+// A question for a change or a screen left while it waited is dropped.
+func TestLateAskDropped(t *testing.T) {
+	t.Parallel()
+	for name, leave := range map[string]func(*Model){
+		"another change": func(m *Model) { m.changeID = "chg_other" },
+		"another screen": func(m *Model) { m.pop() },
+	} {
+		m := diffModel([]readmodel.DiffFile{sampleFile()})
+		press(m, "/")
+		m.Update(lateMsgs()["link"])
+		leave(m)
+		press(m, "esc")
+		m.Update(tickMsg{})
+		if m.confirm != nil || m.late != nil {
+			t.Errorf("%s: asked: %+v", name, m.confirm)
+		}
+	}
+}
+
+// A question the user's own key asked is not replaced by one that comes late.
+func TestLateAskWaitsForOwnQuestion(t *testing.T) {
+	t.Parallel()
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	yes := 0
+	m.ask("own (y/N)", func() tea.Cmd { yes++; return nil })
+	m.Update(lateMsgs()["link"])
+	press(m, "y")
+	if yes != 1 || m.confirm == nil || !m.confirm.late {
+		t.Errorf("yes %d, then %+v", yes, m.confirm)
+	}
+}
+
+// On show, a question that came late takes no y for a second, also when a key ended what it
+// waited for; one the user's own key asked takes it at once.
+func TestLateAskTakesNoYForASecond(t *testing.T) {
+	t.Parallel()
+	for _, typed := range []bool{false, true} {
+		c, _, k, m, _ := innerInput(t, settings.InputPreview)
+		m.input = nil
+		if typed {
+			m.pushView(m.dview)
+			m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{sampleFile()}}
+			c.Update(keyMsg("/"))
+		}
+		k.add(time.Minute)
+		c.Update(innerMsg{gen: c.gen, msg: lateMsgs()["link"]})
+		if typed {
+			c.Update(keyMsg("y"))
+			k.add(time.Minute)
+			c.Update(keyMsg("esc"))
+		}
+		if m.confirm == nil {
+			t.Fatalf("typed %v: not asked", typed)
+		}
+		k.add(remoteWaitY - time.Millisecond)
+		c.Update(keyMsg("y"))
+		if m.confirm == nil || m.inflight != 0 || !strings.Contains(markLine(c), "1 秒待ってから y で承認してください") {
+			t.Fatalf("typed %v: y before the second: inflight %d\n%s", typed, m.inflight, markLine(c))
+		}
+		k.add(time.Millisecond)
+		c.Update(keyMsg("y"))
+		if m.confirm != nil || m.inflight != 1 {
+			t.Errorf("typed %v: y after the second: confirm %v inflight %d", typed, m.confirm, m.inflight)
+		}
+	}
+
+	// The user's own, right after a late one was declined.
+	c, _, _, m, _ := innerInput(t, settings.InputPreview)
+	m.input = nil
+	c.Update(innerMsg{gen: c.gen, msg: lateMsgs()["link"]})
+	c.Update(keyMsg("n"))
+	c.Update(keyMsg("X"))
+	if m.confirm == nil {
+		t.Fatalf("X asked nothing: %q", m.status)
+	}
+	c.Update(keyMsg("y"))
+	if m.confirm != nil || m.inflight != 1 {
+		t.Errorf("y on the user's own question was refused: %q", m.status)
+	}
+}
+
+// The view's own questions: held while a filter is typed, dropped on another page, and no y
+// for a second.
+func TestLateAskOnTheView(t *testing.T) {
+	t.Parallel()
+	msgs := func(c *CrossModel) map[string]tea.Msg {
+		return map[string]tea.Msg{
+			"row":     rowLookMsg{gen: c.gen, key: "/r/web", gh: "acme/web", look: app.RepoLook{GitHub: "acme/web", Places: []app.RepoPlace{{Path: "/r/web", Shown: "~/r/web"}}}},
+			"get":     rowLookMsg{gen: c.gen, key: "/r/web", gh: "acme/web", plan: &getPlan{row: true}},
+			"fetched": fetchPeekMsg{key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: &fetchFollow{}},
+			"migrate": migPeekMsg{gen: c.gen, name: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossOlder}},
+			"worktree": wtListMsg{gen: c.gen, key: "web", list: readmodel.RepoWorktrees{Name: "web",
+				Store: readmodel.CrossRepo{Status: readmodel.CrossNoData}, Rows: []readmodel.WorktreeRow{{}}}},
+		}
+	}
+	names := []string{"row", "get", "fetched", "migrate", "worktree"}
+	for _, name := range names {
+		c, log, k := remoteModel(t, nil)
+		c.Update(keyMsg("/"))
+		if !c.lettersTaken() {
+			t.Fatal("/ opened no filter")
+		}
+		c.Update(msgs(c)[name])
+		c.Update(keyMsg("y"))
+		if c.question() != nil {
+			t.Fatalf("%s: asked over the filter", name)
+		}
+		c.Update(keyMsg("esc"))
+		q := c.question()
+		if q == nil {
+			t.Fatalf("%s: not asked once the filter closed (%q)", name, c.status)
+		}
+		c.Update(keyMsg("y"))
+		if c.question() != q || len(log.got()) != 0 || !strings.Contains(c.status, "1 秒待ってから") {
+			t.Errorf("%s: y at once: question %v status %q", name, c.question(), c.status)
+		}
+		k.add(remoteWaitY)
+		c.Update(keyMsg("y"))
+		if c.question() == q {
+			t.Errorf("%s: y after the second was refused: %q", name, c.status)
+		}
+
+		// Not typing: asked at once, the second waited all the same; twice asks once.
+		c, _, _ = remoteModel(t, nil)
+		c.Update(msgs(c)[name])
+		q = c.question()
+		c.Update(msgs(c)[name])
+		if q == nil || c.question() != q || c.late != nil {
+			t.Errorf("%s: asked twice", name)
+		}
+		c.Update(keyMsg("y"))
+		if c.question() != q {
+			t.Errorf("%s: y at once was taken", name)
+		}
+
+		// Left for another page while it waited.
+		c, _, _ = remoteModel(t, nil)
+		c.Update(keyMsg("/"))
+		c.Update(msgs(c)[name])
+		c.toPage(pageRepos)
+		c.Update(crossWatchMsg{})
+		if c.question() != nil || c.late != nil {
+			t.Errorf("%s: asked on another page", name)
+		}
+	}
+}

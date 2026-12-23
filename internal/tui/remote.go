@@ -367,7 +367,7 @@ func (c *CrossModel) looked(msg tea.Msg) tea.Cmd {
 // the dashboard's page, and s opened there as `yugao tui <where>` opens it.
 func (c *CrossModel) remoteGo(s StartAt, now time.Time) tea.Cmd {
 	c.movedAt, c.settleUntil = now, now.Add(remoteSettle)
-	c.arrived, c.remoteAsk, c.remoteChain, c.goneNow = nil, nil, true, true
+	c.arrived, c.remoteAsk, c.goneNow = nil, nil, true
 	var cmd tea.Cmd
 	if c.inner != nil {
 		cmd = c.leave()

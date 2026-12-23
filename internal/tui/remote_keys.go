@@ -115,33 +115,13 @@ func (c *CrossModel) question() any {
 	return nil
 }
 
-// remoteBefore comes before a message: a key of the user's own once nothing of the move
-// through the socket is opened, waited for nor asked ends the move (what it brings up is
-// the user's).
-func (c *CrossModel) remoteBefore(msg tea.Msg) {
-	c.goneNow = false
-	if _, key := msg.(tea.KeyPressMsg); !key || !c.remoteChain {
-		return
-	}
-	if c.question() == nil && c.start == nil && c.opening == "" && c.waitIn == nil && c.rowLooks == 0 && !c.opt.Now().Before(c.settleUntil) {
-		c.remoteChain = false
-	}
-}
-
-// remoteAfter follows a message: a y/N brought up while a move through the socket goes on
-// (not by a key of the user's, unless that key went to the place) takes no y for
-// remoteWaitY; the place kept is asked of once what was being written closed.
-func (c *CrossModel) remoteAfter(msg tea.Msg, q0 any) {
-	if !c.remoteChain && c.arrived == nil {
+// remoteAfter follows a message: the place kept is asked of once what was being written
+// closed.
+func (c *CrossModel) remoteAfter() {
+	if c.arrived == nil {
 		return
 	}
 	now := c.opt.Now()
-	if c.remoteChain {
-		_, key := msg.(tea.KeyPressMsg)
-		if q := c.question(); q != nil && q != q0 && (!key || c.goneNow) {
-			c.askAfter = now.Add(remoteWaitY)
-		}
-	}
 	a := c.held(now)
 	if a == nil || !a.ask || c.remoteAsk != nil || c.typing() {
 		return
