@@ -157,7 +157,11 @@ func TestRewriteStale(t *testing.T) {
 		},
 		"whether": func(m *Model) { setTexts(m, "別の題", bodyExample) },
 	} {
-		m, rec := rewriteModel(t, 80, 44, bodyExample, nil, strPtr(bodyShorter))
+		w := 80
+		if name == "marked" {
+			w = 120
+		}
+		m, rec := rewriteModel(t, w, 44, bodyExample, nil, strPtr(bodyShorter))
 		move(m)
 		m.ovGen++
 		out := screenOf(m)

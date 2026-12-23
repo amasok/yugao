@@ -329,7 +329,9 @@ The agent can put what you agreed on as a **rewrite** on the same thread. It sho
      ┃ − The list is in the order of due dates, but tasks without one come first.┃
      ┃ …                                                                         ┃
      ┃ + Tasks without a due date no longer come first.                          ┃
-     ┃   … 4 unchanged lines                                                     ┃
+     ┃                                                                           ┃
+     ┃   ## How to check                                                         ┃
+     ┃   … 2 unchanged lines                                                     ┃
      ┗━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━┛
 ```
 

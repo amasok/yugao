@@ -78,7 +78,8 @@ func checkRewriteTexts(title, body *string) error {
 		return inputErr("new_title", err)
 	}
 	if body != nil {
-		if err := review.ValidateDescription(*body); err != nil {
+		// (of the text as it is written, with LF: design.md 4.2 の 4)
+		if err := review.ValidateDescription(review.NormalizeNL(*body)); err != nil {
 			return inputErr("new_body", err)
 		}
 	}

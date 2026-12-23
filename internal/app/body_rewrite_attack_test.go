@@ -216,6 +216,8 @@ func TestAttackRewriteCRLF(t *testing.T) {
 	if !errors.Is(err, review.ErrRewriteSame) {
 		t.Errorf("only the line ends: %v", err)
 	}
+	// The size is of what is written: past the limit only by its CRs, it goes in.
+	f.draftBody(t, id, "p", strings.Repeat("a\r\n", review.MaxDescriptionBytes/2-1))
 	f.draftBody(t, id, "p", other)
 	if _, err := f.review.AcceptRewrite(ctx, pubUser, "", id, f.seenRewrite(t, id)); err != nil {
 		t.Fatal(err)
