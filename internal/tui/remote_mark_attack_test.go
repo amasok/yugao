@@ -593,21 +593,24 @@ func TestRemoteAttackHandOpenedAfterOutside(t *testing.T) {
 	}
 }
 
-// --approval: a place whose confirmation screen is asked for while the screen on show is
-// an approval (a confirmation, section 4) is kept, not gone to.
+// --approval: a place whose confirmation screen is asked for while one is on the stack is
+// kept, not gone to; from section 4 only looked at, it goes.
 func TestRemoteAttackApprovalHeldOnApproval(t *testing.T) {
 	t.Parallel()
-	c, log, _ := remoteModel(t, nil)
-	c.dash.sec = readmodel.DashApprovals
-	got := give(c, remoteChange, "cli", true, time.Time{})
-	if got.state != remoteHeld || len(log.got()) != 0 || c.arrived == nil {
-		t.Errorf("%+v went %v", got, log.got())
+	for name, v := range map[string]view{"sendAll": reviewSend(sendAllPV("c1")), "publish": &pubView{}} {
+		c, log, _ := remoteModel(t, nil)
+		c.inner = New(context.Background(), Options{})
+		c.inner.pushView(v)
+		got := give(c, remoteChange, "cli", true, time.Time{})
+		if got.state != remoteHeld || got.why != remoteWhyApproval || len(log.got()) != 0 || c.arrived == nil {
+			t.Errorf("%s: %+v went %v", name, got, log.got())
+		}
 	}
-	// Without --approval from section 4: it goes.
-	c, log, _ = remoteModel(t, nil)
-	c.dash.sec = readmodel.DashApprovals
-	if got := give(c, remoteChange, "cli", false, time.Time{}); got.state != remoteOpened {
-		t.Errorf("%+v", got)
+	for _, approval := range []bool{true, false} {
+		c, log, _ := remoteModel(t, nil)
+		c.dash.sec = readmodel.DashApprovals
+		if got := give(c, remoteChange, "cli", approval, time.Time{}); got.state != remoteOpened || len(log.got()) != 1 {
+			t.Errorf("approval %v from section 4: %+v went %v", approval, got, log.got())
+		}
 	}
-	_ = log
 }

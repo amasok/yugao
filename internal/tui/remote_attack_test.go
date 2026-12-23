@@ -179,18 +179,15 @@ func TestAttackRemoteKept(t *testing.T) {
 	}
 }
 
-// An approval place is kept while an approval is on show, a plain place is not; and both
-// are gone to otherwise.
+// Section 4 only looked at keeps no place, an approval's neither (open-approval-move
+// design.md 2.1).
 func TestAttackRemoteApprovalOnShow(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct {
-		approval bool
-		want     string
-	}{{true, remoteHeld}, {false, remoteOpened}} {
+	for _, approval := range []bool{true, false} {
 		c, _, _ := remoteModel(t, nil)
 		c.dashTo(readmodel.DashApprovals)
-		if got := give(c, remoteChange, "cli", tc.approval, time.Time{}); got.state != tc.want {
-			t.Errorf("approval %v on section 4 = %q, want %s", tc.approval, got.state, tc.want)
+		if got := give(c, remoteChange, "cli", approval, time.Time{}); got.state != remoteOpened {
+			t.Errorf("approval %v on section 4 = %+v", approval, got)
 		}
 	}
 	c, _, _ := remoteModel(t, nil)
@@ -259,7 +256,7 @@ func TestAttackRemoteDeliverConcurrent(t *testing.T) {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			st, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: i%2 == 0}, "cli", time.Now())
+			st, _, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: i%2 == 0}, "cli", time.Now())
 			switch {
 			case st == remoteOpened && ref == "":
 				opened.Add(1)
@@ -291,7 +288,7 @@ func TestAttackRemoteLateReply(t *testing.T) {
 	r := NewRemote()
 	r.wait = 20 * time.Millisecond
 	c, log, k := remoteModel(t, nil)
-	if st, _ := r.Deliver(RemotePlace{Target: remoteChange, Approval: false}, "cli", k.Now()); st != remoteQueued {
+	if st, _, _ := r.Deliver(RemotePlace{Target: remoteChange, Approval: false}, "cli", k.Now()); st != remoteQueued {
 		t.Fatalf("no view yet: %q", st)
 	}
 	m := <-r.ch

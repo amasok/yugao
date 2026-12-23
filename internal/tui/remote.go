@@ -46,6 +46,16 @@ const (
 	remoteBadTab        = "bad tab"
 )
 
+// Why a place was only kept (tuiopen's Why words; openspec/changes/archive/2026-12-23-open-approval-move
+// design.md 2.1), in the order they are looked at. An agent's place has none.
+const (
+	remoteWhyApproval   = "approval"
+	remoteWhyUnfinished = "unfinished"
+	remoteWhyBusy       = "busy"
+	remoteWhyKey        = "recent_key"
+	remoteWhyMoved      = "just_moved"
+)
+
 // remoteTabAgent is the one tab a place may be opened on (agent-watch design-status.md 12 章).
 const remoteTabAgent = "agent"
 
@@ -59,7 +69,6 @@ var (
 		"a place to open arrived: open the approval screen of %s? (y/N)")
 	tRemoteCloseFirst = i18n.New("書きかけを閉じてから ctrl+o で移ります", "close what you are writing, then press ctrl+o")
 	tRemoteOpenedBy   = i18n.New("%s から: %s", "from %s: %s")
-	tRemoteBand       = i18n.New("外から開きました", "opened from outside")
 	tRemoteOtherRepo  = i18n.New("%s はこの TUI のリポジトリではありません", "%s is not the repository of this TUI")
 	tConfirmWait      = i18n.New("1 秒待ってから y で承認してください", "wait a second, then press y to approve")
 
@@ -152,7 +161,9 @@ type remoteMsg struct {
 	reply         chan remoteReply
 }
 
-type remoteReply struct{ state, refusal string }
+// remoteReply is the view's answer: what it did (why it only kept the place, one of the
+// remoteWhy words), or why it refused.
+type remoteReply struct{ state, why, refusal string }
 
 // remoteNoteMsg says that the lane's socket was made again, or that the lane was let go.
 type remoteNoteMsg struct {
@@ -162,8 +173,8 @@ type remoteNoteMsg struct {
 
 // Deliver hands the place to the view and waits for what it did, remoteAnswer at most
 // (then queued: the view keeps it when it comes). A place not yet taken by the view is
-// replaced: only the last given reaches it.
-func (r *Remote) Deliver(p RemotePlace, from string, at time.Time) (state, refusal string) {
+// replaced: only the last given reaches it. why is why a place was held ("" an agent's).
+func (r *Remote) Deliver(p RemotePlace, from string, at time.Time) (state, why, refusal string) {
 	reply := make(chan remoteReply, 1)
 	r.mu.Lock()
 	select {
@@ -178,9 +189,9 @@ func (r *Remote) Deliver(p RemotePlace, from string, at time.Time) (state, refus
 	defer t.Stop()
 	select {
 	case a := <-reply:
-		return a.state, a.refusal
+		return a.state, a.why, a.refusal
 	case <-t.C:
-		return remoteQueued, ""
+		return remoteQueued, "", ""
 	}
 }
 
@@ -262,16 +273,17 @@ func (c *CrossModel) remoteWait() tea.Cmd {
 	return c.opt.Remote.next(c.ctx)
 }
 
-// remote decides what a place given does (design-tui.md 1 章): refused (1〜3), kept
-// (4〜8) or gone to (9); the server is answered.
+// remote decides what a place given does (design-tui.md 1 章): refused, kept
+// (remoteHeldFor) or gone to; the server is answered.
 func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 	now := c.opt.Now()
-	answer := func(state, refusal string) {
+	reply := func(r remoteReply) {
 		select {
-		case msg.reply <- remoteReply{state: state, refusal: refusal}:
+		case msg.reply <- r:
 		default:
 		}
 	}
+	answer := func(state, refusal string) { reply(remoteReply{state: state, refusal: refusal}) }
 	var s StartAt
 	switch {
 	case msg.tab != "" && (msg.approvals || msg.approval):
@@ -309,7 +321,7 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		s.agentTab = msg.tab == remoteTabAgent
 	}
 	s.remote = true
-	agent := strings.HasPrefix(msg.from, "mcp:")
+	agent := msg.byAgent()
 	if agent {
 		s.by = termsafe.Clip(strings.TrimPrefix(msg.from, "mcp:"), remoteByMax)
 	}
@@ -317,24 +329,50 @@ func (c *CrossModel) remote(msg remoteMsg) tea.Cmd {
 		answer("", remoteNotRegistered)
 		return nil
 	}
-	switch {
-	case now.Sub(msg.at) > remoteLate, // (the server answered queued already)
-		agent,
-		c.typing(),
-		!c.lastKey.IsZero() && now.Sub(c.lastKey) < remoteBusy,
-		msg.approval && c.approvalOnShow(),
-		!c.movedAt.IsZero() && now.Sub(c.movedAt) < remoteAgain:
+	if why, held := c.remoteHeldFor(msg, now); held {
 		// Only kept: the mark and ctrl+o; and once what is being written closes, the y/N
-		// (not of an agent's, nor of 7・8's; a place given while it is asked replaces the
-		// mark only).
+		// (not of an agent's, nor of one kept for another reason; a place given while it is
+		// asked replaces the mark only).
 		ask := !agent && c.remoteAsk == nil && c.typing()
 		c.arrived = &remoteArrived{at: s, from: msg.from, when: now, ask: ask}
-		answer(remoteHeld, "")
+		reply(remoteReply{state: remoteHeld, why: why})
 		return nil
 	}
 	answer(remoteOpened, "")
 	c.unlooked = true
 	return c.remoteGo(s, now)
+}
+
+// byAgent reports whether an agent gave the place (from mcp:<name>).
+func (msg remoteMsg) byAgent() bool { return strings.HasPrefix(msg.from, "mcp:") }
+
+// remoteHeldFor decides whether a place given is only kept, and why
+// (openspec/changes/archive/2026-12-23-open-approval-move design.md 2.1: the first that holds, in this order).
+func (c *CrossModel) remoteHeldFor(msg remoteMsg, now time.Time) (why string, held bool) {
+	in := c.inner
+	list := msg.approval && c.approvalsOnShow()
+	switch {
+	case msg.byAgent():
+		return "", true
+	case in != nil && in.approvalOpen(msg.approval):
+		return remoteWhyApproval, true
+	case c.unfinished(), in != nil && in.asking(), list && c.help:
+		return remoteWhyUnfinished, true
+	case c.onTheWay(), in != nil && in.working(), list && c.peek.m != nil && c.peek.m.working(), c.approvalDue(),
+		now.Sub(msg.at) > remoteLate: // (late: the server answered queued already)
+		return remoteWhyBusy, true
+	case !c.lastKey.IsZero() && now.Sub(c.lastKey) < remoteBusy:
+		return remoteWhyKey, true
+	case !c.movedAt.IsZero() && now.Sub(c.movedAt) < remoteAgain:
+		return remoteWhyMoved, true
+	}
+	return "", false
+}
+
+// approvalDue reports whether an approval's screen asked for from outside waits for the
+// dashboard's reading to open (startDue).
+func (c *CrossModel) approvalDue() bool {
+	return c.start != nil && c.start.remote && c.start.Approval
 }
 
 // looked ends unlooked at the user's first key since the view went to a place given by
@@ -464,15 +502,26 @@ func (c *CrossModel) noteInput(msg tea.Msg) (drop bool) {
 	return false
 }
 
-// approvalOnShow reports whether an approval is being looked at: a confirmation screen,
-// or the dashboard's section 4 (design-tui.md 1 の 7).
-func (c *CrossModel) approvalOnShow() bool {
-	if in := c.inner; in != nil {
-		_, busy := in.top().(busyView)
-		_, all := in.top().(*sendAllView)
-		return busy || all
+// approvalsOnShow reports whether the dashboard's section 4 is on show.
+func (c *CrossModel) approvalsOnShow() bool {
+	return c.inner == nil && c.page == pageDash && c.dash != nil && c.dash.sec == readmodel.DashApprovals
+}
+
+// approvalOpen reports whether a confirmation screen is on the stack, or, with group, the
+// screen of a group (it keeps what was chosen for its items: open-approval-move design.md
+// 2.3).
+func (m *Model) approvalOpen(group bool) bool {
+	for _, v := range m.stack {
+		switch v.(type) {
+		case busyView, *sendAllView:
+			return true
+		case *groupView:
+			if group {
+				return true
+			}
+		}
 	}
-	return c.page == pageDash && c.dash != nil && c.dash.sec == readmodel.DashApprovals
+	return false
 }
 
 // editorClosedMsg is the end of $EDITOR run for a screen of the view (msg: the screen's
@@ -510,11 +559,18 @@ func (c *CrossModel) typing() bool {
 }
 
 // asking is typing of the view itself.
-func (c *CrossModel) asking() bool {
+func (c *CrossModel) asking() bool { return c.unfinished() || c.onTheWay() }
+
+// onTheWay reports whether the view is going into a repository's screen or out of it.
+func (c *CrossModel) onTheWay() bool { return c.opening != "" || c.waitIn != nil || c.leaving }
+
+// unfinished reports whether something the user has to close is open on the view: an
+// input, a question or a choice.
+func (c *CrossModel) unfinished() bool {
 	switch {
 	case c.confirm != nil, c.mig != nil, c.wk != nil, c.planAsk != nil, c.mineAsk != nil, c.getAsk != nil,
 		c.wtPick != nil, c.place != nil, c.places != nil, c.ghReg != nil && !c.ghReg.away, c.pick != nil,
-		c.filtering, c.opening != "", c.waitIn != nil, c.leaving, c.editorOpen, c.peekTyping(), c.remoteAsk != nil:
+		c.filtering, c.editorOpen, c.peekTyping(), c.remoteAsk != nil:
 		return true
 	case c.dash != nil && (c.dash.typing || c.dash.pick != nil):
 		return true
@@ -525,9 +581,10 @@ func (c *CrossModel) asking() bool {
 // typing reports whether the screen takes letters as input, asks, or is in the middle of
 // something (design-tui.md 4 章): an input, a y/N, a screen that takes the keys, the
 // choices of N and O, a confirmation screen on the stack, a sending, a sync or a write.
-func (m *Model) typing() bool {
-	return m.asking() || m.sendingNow() || m.syncingNow() || m.inflight > 0
-}
+func (m *Model) typing() bool { return m.asking() || m.working() }
+
+// working reports whether a sending, a sync or a write runs.
+func (m *Model) working() bool { return m.sendingNow() || m.syncingNow() || m.inflight > 0 }
 
 // asking is typing without the work going on by itself.
 func (m *Model) asking() bool {
@@ -538,12 +595,6 @@ func (m *Model) asking() bool {
 		if g, ok := v.(grabView); ok && g.grabbing() {
 			return true
 		}
-		if _, ok := v.(busyView); ok {
-			return true
-		}
-		if _, ok := v.(*sendAllView); ok {
-			return true
-		}
 	}
-	return false
+	return m.approvalOpen(false)
 }

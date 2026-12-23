@@ -80,6 +80,20 @@ func (c *CrossModel) startDue() tea.Cmd {
 	if s == nil {
 		return nil
 	}
+	if c.approvalDue() && c.lastKey.After(c.movedAt) {
+		// A key since the view set out for an approval's screen: the user is doing something
+		// (a write of the preview's, maybe), so it is only kept (open-approval-move design.md
+		// 3.1). One kept meanwhile is newer, and stays.
+		c.start = nil
+		if now := c.opt.Now(); c.held(now) == nil {
+			from := "cli"
+			if s.by != "" {
+				from = "mcp:" + s.by
+			}
+			c.arrived = &remoteArrived{at: *s, from: from, when: now}
+		}
+		return nil
+	}
 	if c.inner != nil || c.opening != "" || c.waitIn != nil || c.page != pageDash || c.dash == nil {
 		// Left for another screen meanwhile: the user chose.
 		c.start = nil
@@ -230,14 +244,20 @@ func startMatches(r readmodel.DashRow, s StartAt) bool {
 // startOpen opens row r as its enter would, the dashboard's place left on it first: its
 // section, the cursor on it (the section's first row when a filter hides it), so that
 // coming back (esc, H) is there. With s.Approval, the change's confirmation screen is
-// opened as the dashboard's s does (dashSend; tui-open design-tui.md 5 章の 4).
+// opened as the dashboard's S does (dashSend; tui-open design-tui.md 5 章の 4), and
+// section 4, when on show, is what is come back to (open-approval-move design.md 3.3).
 func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	d := c.dash
-	if d.sec != r.Section {
-		c.dashTo(r.Section)
+	if s.Approval && d.sec == readmodel.DashApprovals {
+		d.live = false
+		c.approvalsCursor(r)
+	} else {
+		if d.sec != r.Section {
+			c.dashTo(r.Section)
+		}
+		d.live = false
+		d.sel[d.sec] = r.ID()
 	}
-	d.live = false
-	d.sel[d.sec] = r.ID()
 	if !s.Approval {
 		if s.agentTab {
 			return c.dashEnterOn(r, tabAgent)
@@ -248,11 +268,56 @@ func (c *CrossModel) startOpen(r readmodel.DashRow, s StartAt) tea.Cmd {
 	if s.remote {
 		band = c.remoteBand(s)
 	}
-	cmd := c.dashSendFrom(r, band)
+	cmd := c.dashSendFrom(c.ownRow(r), band)
 	if cmd == nil && s.remote && c.status != "" {
 		c.status = c.remotePrefix(s, c.status)
 	}
 	return cmd
+}
+
+// ownRow is r, or, of a row of GitHub's search (which has no confirmation) whose pull
+// request is in the store, its change's own row.
+func (c *CrossModel) ownRow(r readmodel.DashRow) readmodel.DashRow {
+	if r.Kind != readmodel.DashOther || !r.Imported() {
+		return r
+	}
+	for _, t := range c.repos[r.Key].TheirsOpen {
+		if t.ChangeID == r.ChangeID {
+			r.Kind, r.Theirs = readmodel.DashTheirs, &t
+			break
+		}
+	}
+	return r
+}
+
+// approvalsCursor puts section 4's cursor on a row of r's change: where it is when it is on
+// one, else the change's approval, its item of a group, or another row of it, the first
+// shown. With none shown it stays.
+func (c *CrossModel) approvalsCursor(r readmodel.DashRow) {
+	d := c.dash
+	rows := c.dashRows()
+	of := func(x readmodel.DashRow) bool { return x.Imported() && x.Key == r.Key && x.ChangeID == r.ChangeID }
+	rank := func(x readmodel.DashRow) int {
+		switch x.Kind {
+		case readmodel.DashApproval, readmodel.DashTheirs:
+			return 0
+		case readmodel.DashGroupItem:
+			return 1
+		}
+		return 2
+	}
+	if len(rows) == 0 || of(rows[d.cursor(rows)]) {
+		return
+	}
+	best := -1
+	for i, x := range rows {
+		if of(x) && (best < 0 || rank(x) < rank(rows[best])) {
+			best = i
+		}
+	}
+	if best >= 0 {
+		d.sel[d.sec] = rows[best].ID()
+	}
 }
 
 // startErr shows text, made safe, as an error on the line below: after "外から開きました: "

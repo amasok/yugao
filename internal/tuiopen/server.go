@@ -304,12 +304,16 @@ func (s *Server) handle(conn *net.UnixConn) {
 		s.reply(conn, answer{Error: refusal})
 		return
 	}
-	state, refusal := s.desk.Deliver(p, req.From, now)
+	state, why, refusal := s.desk.Deliver(p, req.From, now)
 	if refusal != "" {
 		s.reply(conn, answer{Error: refusal})
 		return
 	}
-	s.reply(conn, answer{State: state})
+	a := answer{State: state}
+	if state == StateHeld && req.Why && fromKind(req.From) == "cli" {
+		a.Why = knownWhy(why)
+	}
+	s.reply(conn, a)
 }
 
 // placeOf is the place an open asks for, its forms checked (approval-lane design-ui.md

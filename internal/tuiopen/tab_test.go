@@ -69,7 +69,7 @@ func TestSendTab(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if state, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "mcp:claude"); err != nil || state != StateHeld {
+	if state, _, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "mcp:claude"); err != nil || state != StateHeld {
 		t.Fatalf("Send = %q, %v", state, err)
 	}
 	d.mu.Lock()
@@ -78,7 +78,7 @@ func TestSendTab(t *testing.T) {
 	if len(got) != 1 || got[0] != "mcp:claude acme/api:add tab:agent" {
 		t.Errorf("delivered %q", got)
 	}
-	_, err = Send(ctx, r, Place{Target: "acme/api:add", Tab: "spec"}, "cli")
+	_, _, err = Send(ctx, r, Place{Target: "acme/api:add", Tab: "spec"}, "cli")
 	var f *Failure
 	if !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonRefused || f.Detail != "bad_tab" {
 		t.Errorf("bad tab = %v", err)
@@ -135,12 +135,12 @@ func TestSendTabOldTUI(t *testing.T) {
 	t.Parallel()
 	r := oldTUI(t, sockDir(t))
 	ctx := context.Background()
-	_, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "cli")
+	_, _, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "cli")
 	var f *Failure
 	if !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonRefused || f.Detail != DetailOldTUI || f.Running == nil {
 		t.Errorf("old TUI = %#v", err)
 	}
-	if state, err := Send(ctx, r, Place{Target: "acme/api:add"}, "cli"); err != nil || state != StateOpened {
+	if state, _, err := Send(ctx, r, Place{Target: "acme/api:add"}, "cli"); err != nil || state != StateOpened {
 		t.Errorf("no tab = %q, %v", state, err)
 	}
 }

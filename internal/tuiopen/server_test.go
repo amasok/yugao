@@ -39,6 +39,7 @@ func sockDir(t *testing.T) string {
 type fakeDesk struct {
 	mu      sync.Mutex
 	state   string
+	why     string
 	refusal string
 	delay   time.Duration
 	got     []string
@@ -52,7 +53,7 @@ type fakeDesk struct {
 
 func (d *fakeDesk) Where() []string { d.mu.Lock(); defer d.mu.Unlock(); return d.tops }
 
-func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string) {
+func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string, string) {
 	d.mu.Lock()
 	target := p.Target
 	if p.Approvals {
@@ -62,13 +63,13 @@ func (d *fakeDesk) Deliver(p Place, from string, at time.Time) (string, string) 
 		target += " tab:" + p.Tab
 	}
 	d.got = append(d.got, from+" "+target)
-	state, ref, delay := d.state, d.refusal, d.delay
+	state, why, ref, delay := d.state, d.why, d.refusal, d.delay
 	d.mu.Unlock()
 	time.Sleep(delay)
 	if state == "" && ref == "" {
 		state = StateOpened
 	}
-	return state, ref
+	return state, why, ref
 }
 
 func (d *fakeDesk) Info() (bool, string, time.Time) {

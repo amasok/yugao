@@ -610,11 +610,23 @@ yugao tui open --list [--json]
 ```json
 {"v":1,"delivered":true,"state":"opened","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,
  "tui":{"pid":48213,"ppid":48190,"lane":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":true,"state":"held","held_reason":"approval","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,"tui":{…}}
 {"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}
 {"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"lane":"","scope":"","candidates":1}
 ```
 
-  - `state`: `opened` (移った)・`held` (覚えた)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `state`: `opened` (移り始めた。`--approval` では、TUI の読み込みを待つ間に利用者がキーを押すと、開かずに印になる)・`held` (覚えた。わけは下の `held_reason`)・`queued` (TUI が忙しく、あとで覚える。TUI が受け取る前に次の先が届くと、次の先に置き換わる)。
+  - `held_reason` (`held` のとき): 移らずに覚えたわけ。終了コードは 0 のままです。キーが無いとき (前の版の TUI) と知らない値のときは、ただの `held` として扱ってください。MCP の `open_in_tui` は出しません。
+
+    | 値 | 意味 | 利用者への案内の例 |
+    |---|---|---|
+    | `approval` | 承認の確認画面か組の画面を開いている | 今の承認を終えるか閉じてから、下の「移り方」 |
+    | `unfinished` | 入力・問い・選択・キーの一覧など、閉じるものが開いている | 開いているものを閉じてから、下の「移り方」 |
+    | `busy` | 送信・取り込み・書き込み・画面の移動の途中 | 終わるのを待ってから、下の「移り方」 |
+    | `recent_key` | 最後のキーから 2 秒以内 | TUI で `ctrl+o`。または 2 秒あけて渡し直す |
+    | `just_moved` | 前の開く先へ移ってから 1 秒以内 | TUI で `ctrl+o`。または 1 秒あけて渡し直す (前の先が確認画面なら、次は `approval` になる) |
+
+    移り方: TUI の下の行に「…へ移りますか (y/N)」が出て、名前が渡した先なら `y`。名前が違えば `n` のあと `ctrl+o`。問いが出なければ `ctrl+o` です (問いが出ている間の `ctrl+o` は「移らない」の答えになります)。
   - `reason`: `not_running`・`not_answering`・`refused`・`lane_mismatch`・`other_home`。`detail` (`refused` のとき): `off`・`too_many`・`bad_target`・`other_repo`・`not_registered`・`bad_tab` (TUI が知らないタブ)・`old_tui` (`--tab` を知らない前の版の TUI)、ほかに `bad_request`・`other_home` (版か設定の違う TUI)。
   - `--list --json`: `{"v":1,"tuis":[<上の tui と同じ形>, …]}` (最後に操作した順。無ければ `[]`)。
   - 前の版の `name`・`chosen_by: "name"`・`name_mismatch` は、`lane`・`chosen_by: "lane"`・`lane_mismatch` になりました (`v` は 1 のまま)。外のツールで使っていれば直してください。

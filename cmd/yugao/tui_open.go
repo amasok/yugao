@@ -182,13 +182,13 @@ func giveTUI(ctx context.Context, dir, home string, p tuiopen.Place, lane string
 	if err != nil {
 		return out, r, cands, err
 	}
-	state, err := tuiopen.Send(ctx, r, p, from)
+	state, why, err := tuiopen.Send(ctx, r, p, from) // (why: from cli only)
 	if err != nil {
 		return out, r, cands, err
 	}
 	view := r.View()
 	scope := r.Scope
-	return readmodel.TUIOpened{V: 1, Delivered: true, State: state, PID: r.PID, Lane: r.Lane,
+	return readmodel.TUIOpened{V: 1, Delivered: true, State: state, HeldReason: why, PID: r.PID, Lane: r.Lane,
 		Scope: &scope, ChosenBy: by, Candidates: cands, TUI: &view}, r, cands, nil
 }
 

@@ -23,10 +23,10 @@ import (
 // `yugao tui open` (tui-open design.md 5 章): its exit codes and its --json.
 
 // openDesk is a running TUI's side: it answers state, or refusal.
-type openDesk struct{ state, refusal string }
+type openDesk struct{ state, why, refusal string }
 
-func (d openDesk) Deliver(tuiopen.Place, string, time.Time) (string, string) {
-	return d.state, d.refusal
+func (d openDesk) Deliver(tuiopen.Place, string, time.Time) (string, string, string) {
+	return d.state, d.why, d.refusal
 }
 func (openDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (openDesk) Where() []string                 { return nil }
@@ -134,9 +134,30 @@ type slowDesk struct {
 	wait time.Duration
 }
 
-func (d slowDesk) Deliver(tuiopen.Place, string, time.Time) (string, string) {
+func (d slowDesk) Deliver(tuiopen.Place, string, time.Time) (string, string, string) {
 	time.Sleep(d.wait)
-	return tuiopen.StateOpened, ""
+	return tuiopen.StateOpened, "", ""
+}
+
+// --json says why the TUI only kept the place (held_reason, after state; exit code 0), and
+// has no key when the TUI does not say or opened it (open-approval-move design.md 4.1).
+func TestTUIOpenHeldReason(t *testing.T) {
+	t.Parallel()
+	e := tuiOpenEnv(t)
+	runningTUI(t, e, "why", openDesk{state: tuiopen.StateHeld, why: tuiopen.WhyApproval})
+	runningTUI(t, e, "silent", openDesk{state: tuiopen.StateHeld})
+	runningTUI(t, e, "odd", openDesk{state: tuiopen.StateHeld, why: "confirm of acme/api"})
+	runningTUI(t, e, "opened", openDesk{state: tuiopen.StateOpened, why: tuiopen.WhyApproval})
+	out, _, code := runTUIOpen(t, e, "--json", "--lane", "why", "--approval", "acme/api#1")
+	if code != 0 || !strings.HasPrefix(out, `{"v":1,"delivered":true,"state":"held","held_reason":"approval","pid":`) {
+		t.Errorf("held: %d %s", code, out)
+	}
+	for _, lane := range []string{"silent", "odd", "opened"} {
+		if out, _, code := runTUIOpen(t, e, "--json", "--lane", lane, "acme/api#1"); code != 0 || strings.Contains(out, "held_reason") ||
+			!strings.Contains(out, `"delivered":true`) {
+			t.Errorf("%s: %d %s", lane, code, out)
+		}
+	}
 }
 
 // An answer not of the form, and no answer in 5 seconds: 1.

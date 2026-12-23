@@ -18,11 +18,11 @@ type fromDesk struct {
 	from []string
 }
 
-func (d *fromDesk) Deliver(_ tuiopen.Place, from string, _ time.Time) (string, string) {
+func (d *fromDesk) Deliver(_ tuiopen.Place, from string, _ time.Time) (string, string, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.from = append(d.from, from)
-	return tuiopen.StateHeld, ""
+	return tuiopen.StateHeld, tuiopen.WhyApproval, ""
 }
 func (*fromDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (*fromDesk) Where() []string                 { return nil }
@@ -48,6 +48,10 @@ func TestMCPOpenInTUI(t *testing.T) {
 	out, err = open(context.Background(), mcpserver.TUIOpenRequest{Target: "acme/api#1", From: "mcp:claude"})
 	if err != nil || !out.Delivered || out.State != "held" {
 		t.Errorf("given: %+v %v", out, err)
+	}
+	// (why it was held is not the agent's to know: open-approval-move design.md 4.4)
+	if out.HeldReason != "" {
+		t.Errorf("held_reason %q told to an agent", out.HeldReason)
 	}
 	d.mu.Lock()
 	defer d.mu.Unlock()

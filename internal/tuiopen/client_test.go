@@ -34,7 +34,7 @@ func TestListByNameSend(t *testing.T) {
 	if err != nil || r.Lane != "prj" {
 		t.Fatalf("ByName = %+v, %v", r, err)
 	}
-	state, err := Send(ctx, r, Place{Target: "acme/api#42", Approval: true}, "mcp:claude")
+	state, _, err := Send(ctx, r, Place{Target: "acme/api#42", Approval: true}, "mcp:claude")
 	if err != nil || state != StateHeld {
 		t.Errorf("Send = %q, %v", state, err)
 	}
@@ -45,7 +45,7 @@ func TestListByNameSend(t *testing.T) {
 	d.mu.Lock()
 	d.refusal = RefOtherRepo
 	d.mu.Unlock()
-	_, err = Send(ctx, r, Place{Target: "acme/api#42", Approval: false}, "cli")
+	_, _, err = Send(ctx, r, Place{Target: "acme/api#42", Approval: false}, "cli")
 	var f *Failure
 	if !errors.As(err, &f) || f.Code != 2 || f.Reason != ReasonRefused || f.Detail != "other_repo" || f.Running == nil {
 		t.Errorf("refused = %v", err)

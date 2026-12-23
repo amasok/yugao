@@ -85,7 +85,7 @@ func runTUI(e env.Env) func(cmd *cobra.Command, _ []string) error {
 type remoteDesk struct{ *tui.Remote }
 
 // Deliver gives the place p to the view (tui.Remote.Deliver).
-func (d remoteDesk) Deliver(p tuiopen.Place, from string, at time.Time) (string, string) {
+func (d remoteDesk) Deliver(p tuiopen.Place, from string, at time.Time) (state, why, refusal string) {
 	return d.Remote.Deliver(tui.RemotePlace{Target: p.Target, Approval: p.Approval, Approvals: p.Approvals,
 		ApprovalsLane: p.ApprovalsLane, Tab: p.Tab}, from, at)
 }
