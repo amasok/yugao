@@ -182,6 +182,51 @@ func TestSearchTyping(t *testing.T) {
 	}
 }
 
+// A terminal pastes a line break as \r: the first line is the word.
+func TestSearchPasteFirstLine(t *testing.T) {
+	t.Parallel()
+	for _, s := range []string{"foo\rbar\r", "foo\r\nbar", "\r\nfoo\r\n", "foo\nbar"} {
+		m := searchModel()
+		press(m, "/")
+		m.Update(tea.PasteMsg{Content: s})
+		if m.mo.word != "foo" {
+			t.Errorf("%q: the word %q", s, m.mo.word)
+		}
+	}
+}
+
+// That the matches went round is said however long the word is.
+func TestSearchLongWordLeavesTheStatus(t *testing.T) {
+	t.Parallel()
+	word := strings.Repeat("a", 200)
+	m := diffModel([]readmodel.DiffFile{linesFile("a.go", word)})
+	search(m, word)
+	press(m, "n")
+	if s := screenOf(m); !strings.Contains(s, "1/1 件") || !strings.Contains(s, "先頭へ") {
+		t.Errorf("the footer:\n%s", s)
+	}
+}
+
+// On the diff opened from the screen to send, H and esc go back to it after any jump.
+func TestSearchAndJumpsFromSending(t *testing.T) {
+	t.Parallel()
+	for _, keys := range [][]string{{"G", "esc"}, {"G", "g", "g", "H"}, {"G", "{", "esc"}, {":", "1", "enter", "esc"},
+		{"/", "e", "enter", "n", "esc", "esc"}} {
+		m, c := viewModel(t, func(o *Options) { o.Publish = &fakeSender{} })
+		m.update(reviewPrepMsg{id: c.ov.ID, pv: sendAllPV(c.ov.ID)})
+		typ(m, "enter")
+		was := m.dview.cursor
+		typ(m, keys[0])
+		if keys[0] == "G" && m.dview.cursor == was {
+			t.Fatal("G did not move")
+		}
+		typ(m, keys[1:]...)
+		if !onTop[*sendAllView](m) {
+			t.Errorf("%q: on %T", keys, m.top())
+		}
+	}
+}
+
 // esc ends the range, then the search, then does as before.
 func TestSearchEscOrder(t *testing.T) {
 	t.Parallel()

@@ -268,8 +268,22 @@ func paintFound(lead, text string, hits []searchHit, at, w int, base func(string
 	for kept < len(s) && kept < len(full) && s[kept] == full[kept] {
 		kept++
 	}
-	// place is where byte n of text is in full.
-	place := func(n int) int { return len(lead) + len(oneLine(expandTabs(text[:n]))) }
+	// place is where byte n of text is in full, its tabs spread as expandTabs does; the
+	// matches come in order, so that the text is gone over once.
+	pos, col, to := 0, 0, len(lead)
+	place := func(n int) int {
+		for pos < n {
+			r, size := utf8.DecodeRuneInString(text[pos:])
+			pos += size
+			if r == '\t' {
+				size = 4 - col%4
+				col += size - 1
+			}
+			col++
+			to += size
+		}
+		return to
+	}
 	type span struct{ from, to, mark int }
 	var spans []span
 	for i, h := range hits {
@@ -386,8 +400,9 @@ func (m *Model) slashKey(k tea.KeyPressMsg) tea.Cmd {
 }
 
 // slashText adds what was typed or pasted to the word: its first line (a line of the diff
-// has no line break).
+// has no line break; many terminals paste one as \r, which termsafe drops).
 func (m *Model) slashText(s string) {
+	s = strings.ReplaceAll(s, "\r", "\n")
 	s, _, _ = strings.Cut(strings.Trim(termsafe.String(s), "\n"), "\n")
 	rs := []rune(m.mo.word + s)
 	m.mo.word = string(rs[:min(len(rs), searchMax)])

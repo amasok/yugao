@@ -479,10 +479,12 @@ func (m *Model) frame(header string, body []string, keys string) string {
 	case m.status != "" && m.isErr:
 		left = stErr.Render(cut(" "+m.status, lw))
 	case m.searchLine(lw-1) != "":
-		left = stWarn.Render(cut(" "+m.searchLine(lw-1), lw))
+		says := ""
 		if m.status != "" {
-			left += cut(tSep.In(m.lang)+m.status, lw-cellWidth(left))
+			says = cut(tSep.In(m.lang)+m.status, lw*2/3) // (a long word gives way to it)
 		}
+		left = stWarn.Render(cut(" "+m.searchLine(lw-1-cellWidth(says)), lw))
+		left += cut(says, lw-cellWidth(left))
 	case m.status != "":
 		left = cut(" "+m.status, lw)
 	}

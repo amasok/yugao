@@ -180,15 +180,17 @@ func (m *Model) noteNav(before navPlace, hadBefore bool) {
 }
 
 // jumpKeys are the keys of the diff that jump: the place before one is kept when the cursor
-// moved, even in the same file. (n and N are the search's here; on files, the file changes.)
+// moved, even in the same file. (n and N are the search's here; on files, the file changes.
+// ]u, [u, ]r and [r do nothing on the diff now; they are here for when they do.)
 var jumpKeys = map[string]bool{"home": true, "G": true, "end": true, "}": true, "{": true,
 	"]u": true, "[u": true, "]r": true, "[r": true, "n": true, "N": true}
 
 // noteJump is noteNav after a jump on the diff: before is a place of its own when the
-// cursor moved in the same file.
+// cursor moved in the same file. On the diff opened from the screen to send it is not: H and
+// esc go back to that screen (R6-2), however many of its comments were gone over.
 func (m *Model) noteJump(before navPlace, hadBefore bool) {
 	after, ok := m.here()
-	if !ok || !hadBefore || after.kind != navDiff || !sameSpot(before, after) || before.cursor == after.cursor {
+	if !ok || !hadBefore || m.dview.fromSend != nil || after.kind != navDiff || !sameSpot(before, after) || before.cursor == after.cursor {
 		m.noteNav(before, hadBefore)
 		return
 	}
