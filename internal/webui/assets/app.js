@@ -1309,7 +1309,7 @@
         if (sc.as_proposed) d.lastElementChild.classList.add("warn-note");
       }
       if (sd.send_mode) dl(d, t("send_mode"), mark(sd.send_mode, sd.proposed_send_mode, "send_mode"));
-      if (sd.proposed_event === "APPROVE" && !approves(s)) {
+      if (sd.proposed_event === "APPROVE" && eventOf(s) !== "APPROVE") {
         dl(d, t("agent_prop"), t("agent_recommends", sd.proposed_by || "?"));
         if (sc.setting_unused) dl(d, t("note"), t("setting_unused", sc.setting_unused));
       }
