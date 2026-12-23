@@ -6,7 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The two columns of the overview (openspec/changes/overview-split design.md 1・2 章): how
+// The two columns of the overview (openspec/changes/archive/2026-12-23-overview-split design.md 1・2 章): how
 // wide the left is, kept by Options.Layout for every change, and one of them shown alone.
 
 var (

@@ -13,7 +13,7 @@ import (
 )
 
 // TUILayoutFile is the file, in yugao's state folder, that keeps how wide the left of the
-// TUI's overview is (openspec/changes/overview-split design.md 3 章): one number for every
+// TUI's overview is (openspec/changes/archive/2026-12-23-overview-split design.md 3 章): one number for every
 // repository. It has nothing of the approvals: here only for the checks of the state
 // folder's files.
 const TUILayoutFile = "tui-layout.json"

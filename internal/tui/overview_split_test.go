@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The overview's split moved and one column alone (openspec/changes/overview-split).
+// The overview's split moved and one column alone (openspec/changes/archive/2026-12-23-overview-split).
 
 // fakeLayout is a Layout whose writes are counted.
 type fakeLayout struct {

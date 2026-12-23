@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The layout's file (openspec/changes/overview-split design.md 3 章).
+// The layout's file (openspec/changes/archive/2026-12-23-overview-split design.md 3 章).
 
 func layoutPath(t *testing.T) string {
 	t.Helper()

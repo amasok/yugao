@@ -14,7 +14,7 @@ import (
 )
 
 // The overview's split is one for every screen of the TUI and the next one's
-// (openspec/changes/overview-split design.md 3 章): what the screens set is written on
+// (openspec/changes/archive/2026-12-23-overview-split design.md 3 章): what the screens set is written on
 // closing even when their own writes never ran.
 func TestLayoutSharedAndSavedOnClose(t *testing.T) {
 	e := testenv.New(t)
