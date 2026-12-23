@@ -54,6 +54,7 @@ var (
 	tWhereBodyLines  = i18n.New("PR の本文 %d〜%d 行目", "the PR's body, lines %d-%d")
 	tWhereRewritten  = i18n.New(" (書き換わった)", " (rewritten since)")
 	tWhereGitHubTalk = i18n.New("GitHub の会話", "GitHub conversation")
+	tQuestionMark    = i18n.New("  [質問だけ: agent say --thread で答える]", "  [question only: answer with agent say --thread]")
 	tNeedsAgentMark  = i18n.New("  ← エージェントの対応待ち", "  ← waiting for the agent")
 	tFixLost         = i18n.New(" [見失った]", " [lost]")
 	tWhoUser         = i18n.New("ユーザー (%s)", "user (%s)")

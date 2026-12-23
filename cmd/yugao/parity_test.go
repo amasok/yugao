@@ -80,6 +80,9 @@ var parity = []parityRow{
 	// design-thread.md 5 章); the TUI shows it in the thread's flow.
 	{useCase: "read the conversation with the agent, or one thread's (and wait for the user's message: CLI --wait, MCP wait_sec)", cli: "agent messages", mcp: "list_messages",
 		tui: "5 (review screen: agent tab), A (diff: the conversation beside it); waiting for the user is the agents' (openspec/changes/archive/2026-12-22-agent-watch design-wait.md 2 章)"},
+	// A question only thread (question: true, openspec/changes/chrome-ask design.md 3 章) is
+	// listed, read and answered with the rows of any thread; only the user starts one, in the
+	// browser (the TUI has no key for it yet).
 	{useCase: "say something in the conversation, or on a thread (CLI --thread, MCP thread)", cli: "agent say", mcp: "post_message",
 		tui: "i (agent tab, or the diff's conversation: pointing at the line), r / i (a thread)"},
 	{useCase: "read the drafts and the agents' proposals", cli: "draft list", mcp: "list_drafts",

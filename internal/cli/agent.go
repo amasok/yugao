@@ -109,6 +109,9 @@ func (c *commands) agentMessages() *cobra.Command {
 					}
 					if m.Path != "" {
 						where += fmt.Sprintf(" %s:%d", m.Path, m.Line)
+						if m.OnLeft() {
+							where += " (LEFT)"
+						}
 					}
 					fmt.Fprintf(w, "%s %s %s [%s]%s\n", m.ID, m.CreatedAt.Local().Format(time.DateTime), m.Author, m.Kind, where)
 					writeBody(w, m.Body.String())
