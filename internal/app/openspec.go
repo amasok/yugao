@@ -2,9 +2,9 @@ package app
 
 // The openspec changes of a review (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 7.1,
 // design.md 7.2): found by name in the pull request's description and its GitHub comments,
-// read from git's objects only (never the working tree), from the two commits yugao
-// decides: the head (the files of the diff) and the default branch's remote-tracking ref
-// (the others). The text never picks an oid.
+// and by the paths of its diff (#300), read from git's objects only (never the working
+// tree), from the two commits yugao decides: the head (the files of the diff) and the
+// default branch's remote-tracking ref (the others). The text never picks an oid.
 
 import (
 	"context"
@@ -14,6 +14,8 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/anchor"
@@ -39,8 +41,11 @@ const (
 var (
 	// specNameForm is what a change's name may be: no ".", "..", "/" or capital.
 	specNameForm = regexp.MustCompile(`^[a-z0-9][a-z0-9._-]{0,99}$`)
-	// specPathForm finds openspec/changes/<name>/ and openspec/changes/archive/<name>/.
-	specPathForm = regexp.MustCompile("openspec/changes/(?:(archive)/)?([^/\\s`]+)/")
+	// specPathForm finds openspec/changes/<name> and openspec/changes/archive/<name>, as
+	// far as a name's characters go (specPaths looks at what follows).
+	specPathForm = regexp.MustCompile(`openspec/changes/(?:(archive)/)?([a-z0-9._-]+)`)
+	// specDateForm is the date openspec puts before an archived change's name.
+	specDateForm = regexp.MustCompile(`^[0-9]{4}-[0-9]{2}-[0-9]{2}-`)
 	// specTickForm finds a word in backquotes.
 	specTickForm = regexp.MustCompile("`([^`\n]{1,100})`")
 )
@@ -71,11 +76,17 @@ func (k specKey) dir() string {
 	return specRoot + "/" + k.name
 }
 
-// specCand is a name found in the text: by its path (sure) or only in backquotes (a change
-// only when a tree has it), and where.
+// How a change was found, in the order the changes are shown (each in the order found).
+const (
+	specByPath = iota // its path in a text
+	specByDiff        // a file of the diff
+	specByTick        // only a word in backquotes: a change only when a tree has it
+)
+
+// specCand is a change found: how, and where.
 type specCand struct {
 	key    specKey
-	byPath bool
+	rank   int
 	places []specPlace
 }
 
@@ -92,19 +103,52 @@ type specText struct {
 	shown bool
 }
 
-// specCands are the names texts give, in the order found: the paths first, then the
-// words in backquotes (which may be any word; only those a tree has are kept later).
+// specPaths are the changes line names by their paths. With a / after it the name is what
+// is before the /. Without one (#300) it ends at the line's end, a space, a backquote or
+// punctuation, less the dots of the sentence's end; one cut short (add-* or add-{a,b}) and
+// a file (notes.md) are not names.
+func specPaths(line string) []specKey {
+	var out []specKey
+	for _, m := range specPathForm.FindAllStringSubmatchIndex(line, -1) {
+		k := specKey{name: line[m[4]:m[5]], archived: m[2] >= 0}
+		if rest := line[m[5]:]; !strings.HasPrefix(rest, "/") {
+			k.name = strings.TrimRight(k.name, ".")
+			if !specNameEnds(rest) || strings.HasSuffix(k.name, "-") || strings.HasSuffix(k.name, "_") ||
+				strings.HasSuffix(k.name, ".md") {
+				continue
+			}
+		}
+		if validSpecName(k.name) && (k.archived || k.name != specArchive) {
+			out = append(out, k)
+		}
+	}
+	return out
+}
+
+// specNameEnds reports whether a name with rest after it has ended there: a letter, or a
+// sign that joins words or stands for some (add*, add{a,b}), means that what was read is
+// only the head of something else. ** ends one in bold.
+func specNameEnds(rest string) bool {
+	if rest == "" || strings.HasPrefix(rest, "**") {
+		return true
+	}
+	r, _ := utf8.DecodeRuneInString(rest)
+	return unicode.IsSpace(r) || strings.ContainsRune("`<>|", r) || unicode.IsPunct(r) && !strings.ContainsRune(`\%@&*{`, r)
+}
+
+// specCands are the names texts give, in the order found, by their paths and by words in
+// backquotes (which may be any word; only those a tree has are kept later).
 func specCands(texts []specText) []*specCand {
 	var out []*specCand
 	at := map[specKey]*specCand{}
-	add := func(k specKey, byPath bool, t specText, line int) {
+	add := func(k specKey, rank int, t specText, line int) {
 		c := at[k]
 		if c == nil {
-			c = &specCand{key: k}
+			c = &specCand{key: k, rank: rank}
 			at[k] = c
 			out = append(out, c)
 		}
-		c.byPath = c.byPath || byPath
+		c.rank = min(c.rank, rank)
 		p := t.place
 		p.Line = line
 		if n := len(c.places); n == 0 || c.places[n-1].OpenspecPlace != p {
@@ -113,16 +157,12 @@ func specCands(texts []specText) []*specCand {
 	}
 	for _, t := range texts {
 		for i, line := range strings.Split(t.body, "\n") {
-			for _, m := range specPathForm.FindAllStringSubmatch(line, -1) {
-				k := specKey{name: m[2], archived: m[1] != ""}
-				if !validSpecName(k.name) || !k.archived && k.name == specArchive {
-					continue
-				}
-				add(k, true, t, i+1)
+			for _, k := range specPaths(line) {
+				add(k, specByPath, t, i+1)
 			}
 			for _, m := range specTickForm.FindAllStringSubmatch(line, -1) {
 				if w := m[1]; validSpecName(w) && w != specArchive {
-					add(specKey{name: w}, false, t, i+1)
+					add(specKey{name: w}, specByTick, t, i+1)
 				}
 			}
 		}
@@ -246,8 +286,9 @@ func (q *Query) defaultOID(ctx context.Context, m review.RepoMeta) (branch, oid 
 }
 
 // FindOpenspec is the openspec changes change changeRef's description and GitHub comments
-// name (design-review.md 7.1), as viewer may see them: an agent is not told where in a
-// comment not handed to it a change was named (only that it was, Hidden).
+// name or its diff has files of (design-review.md 7.1, #300), as viewer may see them: an
+// agent is not told where in a comment not handed to it a change was named (only that it
+// was, Hidden). A diff that cannot be read finds none (DiffUnread).
 func (q *Query) FindOpenspec(ctx context.Context, viewer actor.Actor, changeRef string) (readmodel.Openspec, error) {
 	f, err := q.findSpecs(ctx, viewer, changeRef)
 	return f.out, err
@@ -267,19 +308,33 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 	c := src.change
 	out := readmodel.Openspec{ChangeID: string(c.ID), HeadOID: c.HeadOID, Changes: []readmodel.OpenspecEntry{}}
 	cands := specCands(src.texts)
-	if len(cands) == 0 {
-		return specFound{out: out, change: c}, nil
-	}
 	head := q.listSpecs(ctx, c.HeadOID)
 	out.HeadMissing = head.missing
+	var diff []anchor.File
+	// Without the head there is no diff: every file is read from the default branch. A
+	// repository with no change's folder on either side is spared the diff when the texts
+	// name nothing.
+	need := len(cands) > 0 || len(head.names) > 0
+	if !need && !head.missing {
+		base := q.listSpecs(ctx, c.BaseOID)
+		need = base.missing || len(base.names) > 0
+	}
+	if need && !head.missing {
+		diff, err = q.git.Diff(ctx, c.BaseOID, c.HeadOID)
+		out.DiffUnread = err != nil // too large, or an object not here: the texts still count
+	}
+	fromDiff := specDiffKeys(diff, head)
+	if len(cands) == 0 && len(fromDiff) == 0 {
+		return specFound{out: out, change: c}, nil
+	}
 	branch, def := q.defaultOID(ctx, src.meta)
 	out.DefaultBranch, out.DefaultOID, out.NoDefault = branch, def, def == ""
 	deft := q.listSpecs(ctx, def)
 	has := func(k specKey) bool { return head.names[k] || deft.names[k] }
 	var keep []*specCand
-	seen := map[specKey]bool{}
+	seen := map[specKey]*specCand{}
 	for _, cd := range cands {
-		if !cd.byPath {
+		if cd.rank != specByPath {
 			// A word in backquotes is a change only when a tree has it (archived or not).
 			switch {
 			case has(cd.key):
@@ -289,22 +344,26 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 				continue
 			}
 		}
-		if seen[cd.key] {
+		if seen[cd.key] != nil {
 			continue
 		}
-		seen[cd.key] = true
+		seen[cd.key] = cd
 		keep = append(keep, cd)
 	}
-	// The paths before the words in backquotes, each in the order found.
-	sort.SliceStable(keep, func(i, j int) bool { return keep[i].byPath && !keep[j].byPath })
+	for _, k := range fromDiff {
+		cd := seen[k]
+		if cd == nil {
+			cd = &specCand{key: k, rank: specByDiff}
+			keep = append(keep, cd)
+		}
+		cd.rank = min(cd.rank, specByDiff)
+		// Anyone who sees the review sees its diff.
+		cd.places = append(cd.places, specPlace{OpenspecPlace: readmodel.OpenspecPlace{Kind: readmodel.SpecPlaceDiff}, shown: true})
+	}
+	sort.SliceStable(keep, func(i, j int) bool { return keep[i].rank < keep[j].rank })
 	if len(keep) > maxSpecChanges {
 		out.More = len(keep) - maxSpecChanges
 		keep = keep[:maxSpecChanges]
-	}
-	var diff []anchor.File
-	if !head.missing {
-		// Without the diff every file is read from the default branch.
-		diff, _ = q.git.Diff(ctx, c.BaseOID, c.HeadOID)
 	}
 	for _, cd := range keep {
 		e := readmodel.OpenspecEntry{Name: cd.key.name, Archived: cd.key.archived, Dir: cd.key.dir(),
@@ -313,7 +372,7 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 			switch {
 			case !p.shown:
 				e.Hidden++
-			case len(e.Places) < maxSpecPlaces:
+			case p.Kind == readmodel.SpecPlaceDiff || len(e.Places) < maxSpecPlaces: // the diff is told besides
 				e.Places = append(e.Places, p.OpenspecPlace)
 			}
 		}
@@ -324,6 +383,45 @@ func (q *Query) findSpecs(ctx context.Context, viewer actor.Actor, changeRef str
 		out.Changes = append(out.Changes, e)
 	}
 	return specFound{out: out, change: c}, nil
+}
+
+// specDiffPath splits a path of the diff into the change it is under and its path there.
+func specDiffPath(p string) (k specKey, rel string, ok bool) {
+	p, ok = strings.CutPrefix(p, specRoot+"/")
+	if !ok {
+		return k, "", false
+	}
+	p, k.archived = strings.CutPrefix(p, specArchive+"/")
+	k.name, rel, ok = strings.Cut(p, "/")
+	return k, rel, ok && validSpecName(k.name)
+}
+
+// specDiffKeys are the changes the diff has files of, in the diff's order. A change the
+// head no longer has counts only by a deleted file that is listed (one read from the
+// merge-base), and not at all when the diff moves it to archive/ (as it is, or with a date
+// before its name): the archived one stands for it. A renamed file counts where it is now.
+func specDiffKeys(diff []anchor.File, head specTree) []specKey {
+	archived := map[string]bool{}
+	for _, f := range diff {
+		if k, _, ok := specDiffPath(f.Path); ok && k.archived && (f.Status == anchor.Added || f.Status == anchor.Renamed) {
+			archived[k.name] = true
+			archived[specDateForm.ReplaceAllString(k.name, "")] = true
+		}
+	}
+	var out []specKey
+	seen := map[specKey]bool{}
+	for _, f := range diff {
+		k, rel, ok := specDiffPath(f.Path)
+		if !ok || seen[k] {
+			continue
+		}
+		if f.Status == anchor.Deleted && !head.names[k] && (!specFilePath(rel) || !k.archived && archived[k.name]) {
+			continue
+		}
+		seen[k] = true
+		out = append(out, k)
+	}
+	return out
 }
 
 // diffUnder reports whether the diff has a file under dir.

@@ -87,6 +87,7 @@ type (
 	}
 	// rowLookMsg is where a registered repository not here is (the enter on its row).
 	rowLookMsg struct {
+		at     *crossSpot
 		gen    int
 		key    string
 		gh     string
@@ -107,6 +108,7 @@ type (
 		err  error
 	}
 	fetchPeekMsg struct {
+		at     *crossSpot
 		key    string
 		repo   readmodel.CrossRepo
 		follow *fetchFollow
@@ -662,9 +664,9 @@ func (c *CrossModel) gotFetched(msg fetchedMsg) tea.Cmd {
 	follow := c.fetchFollow
 	cmd := c.endFetch(nil)
 	if follow != nil {
-		key, ctx, cross := msg.path, c.bg, c.opt.Cross
+		at, key, ctx, cross := c.spot(), msg.path, c.bg, c.opt.Cross
 		return tea.Batch(cmd, func() tea.Msg {
-			return fetchPeekMsg{key: key, repo: cross.Peek(ctx, key), follow: follow}
+			return fetchPeekMsg{at: at, key: key, repo: cross.Peek(ctx, key), follow: follow}
 		})
 	}
 	return cmd
@@ -748,10 +750,9 @@ func (c *CrossModel) enterMissing(key string, follow *fetchFollow) tea.Cmd {
 		return nil
 	}
 	c.setStatus(tRowLooking.F(c.lang, name))
-	c.rowLooks++ // (a move through the socket waits for it: remote_keys.go)
-	gen, ctx, repos := c.gen, c.bg, c.opt.Repos
+	at, gen, ctx, repos := c.spot(), c.gen, c.bg, c.opt.Repos
 	return func() tea.Msg {
-		msg := rowLookMsg{gen: gen, key: key, gh: gh, follow: follow, unmov: repos.Unmovable()}
+		msg := rowLookMsg{at: at, gen: gen, key: key, gh: gh, follow: follow, unmov: repos.Unmovable()}
 		looks, err := repos.Look(ctx, []string{gh})
 		if err != nil || len(looks) != 1 {
 			msg.err = err

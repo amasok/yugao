@@ -16,7 +16,7 @@ func TestRemoteGuardsMoreQuestionsAndKeys(t *testing.T) {
 	give(c, remoteChange, "cli", false, time.Time{})
 	q0 := c.question()
 	c.getAsk = &getPlan{}
-	c.remoteAfter(remoteMsg{}, q0)
+	c.guardAsk(remoteMsg{}, q0)
 	if c.question() == nil || c.askAfter.IsZero() || !k.Now().Before(c.askAfter) {
 		t.Errorf("ghq get's question not guarded: %v", c.askAfter)
 	}

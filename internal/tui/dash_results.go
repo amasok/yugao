@@ -26,8 +26,8 @@ import (
 // send as the review screen's S does.
 
 var (
-	tDashResIntro = i18n.New("agent に頼んだことの結果。どれも store の中だけにあり、まだ GitHub には何も送っていません。",
-		"what the agents were asked brought back: all of it is in the store only, nothing is sent to GitHub yet.")
+	tDashResIntro = i18n.New("agent に頼んだことの結果。まだ GitHub には何も送っていません。",
+		"what the agents were asked brought back: nothing is sent to GitHub yet.")
 	tDashResWaiting   = i18n.New("受け入れ待ち", "waiting")
 	tDashResAccepted  = i18n.New("受け入れた", "accepted")
 	tDashResEdited    = i18n.New("直して受け入れた", "edited and accepted")
@@ -549,7 +549,11 @@ func (c *CrossModel) dashSendFrom(r readmodel.DashRow, band string) tea.Cmd {
 // (dashKeys) both ask it.
 func (c *CrossModel) dashSendRow(r readmodel.DashRow) (under readmodel.DashRow, why i18n.Text, err error) {
 	under = r
-	if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
+	if it := r.GroupItem; r.Kind == readmodel.DashGroupItem && it != nil && it.Kind == readmodel.ScreenReview && r.Theirs != nil {
+		// A review of a group: its change's own row, not the one of GitHub's search, which has
+		// no confirmation (openspec/changes/archive/2026-12-23-approval-marks design.md 2.3).
+		under.Kind = readmodel.DashTheirs
+	} else if r.Kind == readmodel.DashRequest || r.Kind == readmodel.DashResult || r.Kind == readmodel.DashGroupItem {
 		var ok bool
 		if under, ok = c.dashRowOf(r); !ok {
 			return r, tDashReqNoRow, nil
@@ -572,16 +576,25 @@ func (c *CrossModel) dashCanSend(r readmodel.DashRow) bool {
 	return err == nil && why == (i18n.Text{})
 }
 
-// dashApprovalBody is section 4's table, w cells wide: the line saying what it is, then
-// room lines of the rows (a result of a reply 2 lines), the cursor's kept in sight.
-func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int, now time.Time) []string {
-	out := []string{stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))}
+// dashApprovalBody is section 4's table, w cells wide: the line saying what it is, notes,
+// then room lines of notes and rows (a result of a reply 2 lines, and with tall a review),
+// the cursor's kept in sight.
+func (c *CrossModel) dashApprovalBody(rows []readmodel.DashRow, cur, w, room int, tall bool, notes []string, now time.Time) []string {
+	out := append([]string{stDim.Render(cut(" "+tDashResIntro.In(c.lang), w))}, notes...)
 	var items itemLines
 	c.dash.laneCol = laneColumn(c.dash.filters[readmodel.DashApprovals].lane, rows)
 	for _, r := range rows {
-		items.add(c.dashApprovalRow(r, w, now)...)
+		lines := c.dashApprovalRow(r, w, now)
+		if tall && r.Review != nil {
+			indent := "    "
+			if r.Kind == readmodel.DashGroupItem {
+				indent += " "
+			}
+			lines = append(lines, c.reviewMarksLine(r.Review, indent, w))
+		}
+		items.add(lines...)
 	}
-	return append(out, items.view(&c.dash.off, cur, room, w)...)
+	return append(out, items.view(&c.dash.off, cur, max(room-len(notes), 1), w)...)
 }
 
 // dashApprovalRow is row r of section 4 as its lines: a request's 段, a result, or an

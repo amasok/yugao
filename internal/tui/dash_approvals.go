@@ -40,8 +40,8 @@ var (
 	tDashKeyGroup     = i18n.New("enter 組を開く", "enter open the group")
 	tDashKeyItem      = i18n.New("S 件の確認", "S confirm the item")
 	tKeySet           = i18n.New("enter 決める", "enter set")
-	tDashHelpSec4     = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)。下に approval list の承認待ち",
-		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting as in approval list")
+	tDashHelpSec4     = i18n.New("             4 承認待ち: agent に頼んだことの段と、その下の結果の行 (a 受け入れる・e 直す・x 捨てる・enter PR のその場所へ)。下に承認待ち (ほかの人の PR は、案か下書きのあるもの)",
+		"             4 approvals: the requests to the agents and their results below them (a accept, e edit, x throw away, enter its place in the PR); below, the approvals waiting (other people's PRs: those with a proposal or a draft)")
 	tDashHelpSec4Keys = i18n.New("               a 受け入れる  e 直す  x 捨てる  enter PR のその場所へ  }/{ 次・前の頼んだこと  S 送る前の確認  c 頼みごとを取り消す",
 		"               a accept  e edit  x throw away  enter its place in the PR  }/{ next/previous request  S confirm to send  c cancel the request")
 	tDashHelpSec4Group = i18n.New("               組の帯と件 (◆ 組: agent がまとめて承認を頼んだもの。enter 組の画面、件の S 送る前の確認。a・e・x は効かない)",
@@ -207,13 +207,19 @@ func (c *CrossModel) dashApprovalCols(r readmodel.DashRow, now time.Time) (title
 		}
 		return gl().Agent + " " + crossKindWord(l, *q) + " " + oneLine(r.Title), talk
 	}
-	switch ch := r.Change; {
-	case ch == nil:
-	case ch.Mark == readmodel.MarkFailed:
+	mark := ""
+	switch {
+	case r.Change != nil:
+		mark = r.Change.Mark
+	case r.Review != nil:
+		mark = r.Review.Mark
+	}
+	switch mark {
+	case readmodel.MarkFailed:
 		talk = "✗ " + tDashSendFailed.In(l)
-	case ch.Mark == readmodel.MarkHeld:
+	case readmodel.MarkHeld:
 		talk = "⏸ " + tDashSendHeld.In(l)
-	case ch.Mark == readmodel.MarkUser:
+	case readmodel.MarkUser:
 		talk = gl().New + " " + tDashSendYours.In(l)
 	}
 	return tDashSendPrefix.In(l) + " " + oneLine(r.Title), talk

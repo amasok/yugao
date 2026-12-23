@@ -51,7 +51,7 @@ func TestRemoteBugFirstKeyAfterMoveOpensQuestion(t *testing.T) {
 	yes := 0
 	q0 := c.question()
 	c.confirm = &confirmState{text: "消しますか (y/N)", yes: func() tea.Cmd { yes++; return nil }}
-	c.remoteAfter(keyMsg("d"), q0) // the very key that asked
+	c.guardAsk(keyMsg("d"), q0) // the very key that asked
 	press2(c, "y")
 	if yes != 1 {
 		t.Errorf("y on a y/N the user's own key brought up was refused: yes %d", yes)
@@ -68,7 +68,7 @@ func TestRemoteBugStaleConfirmBand(t *testing.T) {
 	m.changeID = "chg_here"
 	m.remoteConfirm = "外から開きました"
 	m.gotPrep(prepMsg{id: "chg_other", pv: readmodel.PublishPreview{ChangeID: "chg_other"}})
-	m.gotSendPrep("chg_other", reviewSend(sendAllPV("chg_other")), nil, "")
+	m.gotSendPrep("chg_other", reviewSend(sendAllPV("chg_other")), nil, "", false, nil)
 	m.gotPrep(prepMsg{id: "chg_here", pv: pubPV("chg_here")})
 	if viewOf[*pubView](m) == nil {
 		t.Fatal("no screen")

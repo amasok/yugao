@@ -135,13 +135,13 @@ Make a fix (`fix`) with a `worktree` there, commit, and pass the commit to `yuga
 
 ## openspec (read-only)
 
-`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>/` paths (including those under `archive/`) written in the PR's description and GitHub comments (the newest 200), and from change names in backquotes (only those in the repository). They write nothing.
+`yugao openspec list [<change>] [--json]` and `yugao openspec show <name> [<change>] [--file F] [--json]` print the openspec changes found from the `openspec/changes/<name>` paths (including those under `archive/`; the `/` at the end may be left out) written in the PR's description and GitHub comments (the newest 200), from change names in backquotes (only those in the repository), and from the paths of the files in the PR's diff. They write nothing.
 
 - `list` prints the changes found (up to 8) and their files (`.md` only, depth 4, up to 64 files). For each file it prints the commit it is read from (`from`: `head` when in the diff, `base` when deleted in the diff, otherwise `default`, the default branch), the diff's status, its kind (`file`, `symlink`, `submodule`) and the counts of the boxes in `tasks.md`.
 - `show <name>` prints that change only; with `--file`, that file's content (up to 256 KiB). For `tasks.md` it also prints the boxes ticked in this PR (`ticked_here`). Symbolic links and submodules are not read.
 - A name is up to 100 characters of `a-z`, `0-9`, `.`, `_`, `-`; one with `..` is refused, and so are names not found and files not in the list.
 - Files are read from git's objects, not from the work tree, and what is not here is not fetched.
-- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`.
+- `--json` has the same shape as MCP's `get_openspec` (`get_openspec` is in the group openspec, not listed by default; `yugao mcp --tools default,openspec` lists it. See [Groups of tools](mcp.md#groups-of-tools---tools)). The places found (`places`) are only those in comments handed to the agent; the rest are counted in `hidden_places`. The `kind` of a place is `description` (the PR's description), `comment` (a GitHub comment) or `diff` (the PR's diff has files of the change; it has no `line`); up to 3 places in the texts a change, and the diff besides. When the diff cannot be read (too large, for example), `diff_unread: true` is set and only what is written is looked at.
 
 ## status (read-only)
 
@@ -366,7 +366,7 @@ The same promise as `status`: while `schema_version` (currently 2) stays the sam
 | Which changes | Your own changes: the same as the cross-repository screen's ● (your turn), ⏸ (held) and ✗ (failed) rows. Your own published change with a proposal of rewriting the PR's title and body gives an `edit_pr` item whoever's turn it is. Someone else's PR: open, and the user's turn or with held or failed operations. One item per screen of a change (a published change can give both `respond_pr` and `merge_pr`) |
 | Time | 2 seconds per store, 20 seconds in all. What is left over is `unreadable` |
 | Exit code | 0 when printed (also when a registration or a store cannot be read; see `repos[].status`). 1 when git fails to find where it runs. 2 when `--repo` is refused |
-| Without `--json` | A heading with the counts, then per repository a line per screen: the TUI key (`P`, `S`, `M`, `E`), the kind, the title, the author and the time. Items that do not open show the first reason. An agent's group is a `◆ group` line (the writer, the time, the items, the counts by state and `(with a reason)`) with its items indented under it (never the reason's text). Last, the registrations not read |
+| Without `--json` | A heading with the counts, then per repository a line per screen: the TUI key (`P`, `S`, `M`, `E`), the kind, the PR's number (when an item has one), the title, the author and the time. Under a review, the proposed kind and the drafts counted (`proposed: request changes · 3 to accept · 1 ready · 1 other draft`, an old proposal ending in `⚠ outdated proposal`). Items that do not open show the first reason. An agent's group is a `◆ group` line (the writer, the time, the items, the counts by state and `(with a reason)`) with its items indented under it (never the reason's text). Last, the registrations not read |
 
 **`checked_git: false`: whether a screen opens is decided by the screen itself when it opens.** The list judges from the store only, so a screen with `opens: true` may still be refused when it opens, by git's or GitHub's values (nothing to send, the head cannot be read, and so on). Conversely, with `opens: false` the same screen of `approval show` does not open either, and the first `why_not` is the same. **Do not decide an approval by what an outside screen shows.** Only the TUI and `yugao web` can approve.
 
@@ -389,9 +389,19 @@ The same contract as `status`: while `schema_version` (now 2) stays the same, th
 | Key | Values |
 |---|---|
 | Top level | `schema_version`, `mode` (`folder`, `repo`), `read_at`, `note` (about the registration; empty if none), `approvals[]`, `more`, `repos[]`, `unscoped`, `hidden` (items left out in version 1), `groups[]` and `groups_more` (only when there are groups; in version 1 too) |
-| `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr`, `review_pr` and `edit_pr` only: when the PR was last pulled in), `checked_git` (always `false`), `group_id`, `group`, `has_rationale` (only while it waits in an agent's group: not for an item excluded, approved, or whose head moved) |
+| `approvals[]` | `tool` (always `yugao`), `scope`, `id` (`<change_id>/<kind>`), `kind` (`publish_pr`, `respond_pr`, `merge_pr`, `review_pr`, `edit_pr`), `summary` (the title, up to 60 characters), `created_by`, `created_at` (when it started waiting for approval, UTC), `state` (`awaiting_approval`, `blocked`), `web_path`, `change_id`, `opens`, `why_not` (only when it does not open; up to 5 sentences), `as_of` (`respond_pr`, `merge_pr`, `review_pr` and `edit_pr` only: when the PR was last pulled in), `checked_git` (always `false`), `group_id`, `group`, `has_rationale` (only while it waits in an agent's group: not for an item excluded, approved, or whose head moved), `pr_number` (only when there is a PR number; of any `kind`), `review` (always on a `review_pr` item, on no other; the table below) |
 | `groups[]` | The agents' groups ([approval group](#approval-group-making-a-group-of-approvals)): `scope`, `id`, `created_by`, `created_at`, `has_rationale`, `items`, `waiting`, `excluded`, `approved` (sending, sent, held or failed), `sent`, `failed` (held or failed). Counts only, never the reason's text. Up to 50 groups; how many more in the top level's `groups_more` |
 | `repos[]` | `scope`, `status` (`ok`, `nodata`, `older`, `newer`, `missing`, `unreadable`, `duplicate`, `mismatch`), `reason` (only when not `ok`; a fixed sentence), `bare`, `approvals` (the number of items of this repository, before `--lane` narrows them), `more` |
+
+`review` (in version 1 too):
+
+| Field | Meaning |
+|---|---|
+| `proposed_event` | The kind an agent **proposed** with `propose_review` (`yugao review propose`): `APPROVE`, `COMMENT` or `REQUEST_CHANGES`. It is neither the kind the user picked nor a review's result on GitHub. `""` when there is no proposal, when it has no kind, and once a review was approved after it |
+| `proposal_old` | The proposed kind is not of the current head (also when GitHub's head had moved at the last sync). The confirmation screen does not use it |
+| `drafts.waiting` | Of the drafts not sent that the confirmation screen lists (line comments, the review's body, replies), those an agent wrote that wait for the user to accept them |
+| `drafts.accepted` | The other drafts (accepted, or the user's own). Local memos are not counted |
+| `drafts.hidden` | How many drafts are on threads not handed to the agent (not told which of the two). Left out when 0 |
 
 - Order: `awaiting_approval` first, then the oldest `created_at` first, then by `scope` and `id`. What is unique is the pair (`scope`, `id`) (another store may have the same change id).
 - **The two `more`s count different things.** `repos[].more` is the number of **changes** over 200 in that repository, not read. The top-level `more` is the number of **items** (screens) dropped from the end of the order to stay within 500 items and 512 KiB of JSON.

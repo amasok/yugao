@@ -87,6 +87,43 @@ func TestApprovalListText(t *testing.T) {
 	}
 }
 
+// The number and the second line of a review (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2).
+func TestApprovalListTextReview(t *testing.T) {
+	at := time.Date(2026, 12, 23, 1, 0, 0, 0, time.Local)
+	head := strings.Repeat("a", 40)
+	id := review.ChangeID("chg_01J00000000000000000000AP1")
+	repos := fakeListRepos{load: app.ApprovalListLoad{Entries: []app.ApprovalListEntry{
+		{Scope: "acme/api", Store: fakeCands{review.ApprovalCandidates{Changes: []review.ApprovalCandidate{
+			{ID: string(id), Role: "theirs", State: "open", Turn: "user", Title: "ログインの失敗を数える", CreatedBy: "agent:cli", CreatedAt: at,
+				HeadOID: head, PRNumber: 90, HasProposal: true, Proposal: review.ReviewProposal{ChangeID: id, Event: review.EventRequestChanges,
+					HeadOID: strings.Repeat("b", 40), ProposedAt: at},
+				Drafts: review.ReviewDrafts{Waiting: 4, WaitingSeen: 3, Accepted: 1, AcceptedSeen: 1}},
+			{ID: "chg_01J00000000000000000000AP2", Role: "mine", State: "open", Turn: "user", Title: "並び順を覚える", CreatedBy: "agent:cli",
+				CreatedAt: at.Add(time.Minute)},
+		}}}},
+	}}}
+	out, err := runList(t, listOf(readmodel.StatusFolder, repos))
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := "\n" +
+		"  S  レビューを送る  #90  ログインの失敗を数える  agent:cli  12/23 01:00\n" +
+		"     案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1 ・ ほかの下書き 1 ・ ⚠ 案が古い\n"
+	if !strings.Contains(out, want) || !strings.Contains(out, "  P  PR を出す            並び順を覚える          agent:cli  12/23 01:01\n") {
+		t.Errorf("out:\n%s\nwant:\n%s", out, want)
+	}
+	var b bytes.Buffer
+	l := readmodel.ApprovalListOf(readmodel.StatusRepo, at, "", []readmodel.ApprovalItem{readmodel.ApprovalItemOf(readmodel.ApprovalItemIn{
+		ChangeID: string(id), Kind: readmodel.ScreenReview, Summary: "T", CreatedBy: "agent:cli", CreatedAt: at, Lane: "prj-a",
+		Review: readmodel.ReviewMarksIn{Drafts: review.ReviewDrafts{Waiting: 2}}})},
+		[]readmodel.ApprovalListRepo{{Status: readmodel.CrossOK, Approvals: 1}}, 0)
+	writeApprovalList(&b, i18n.En, l, "")
+	if !strings.Contains(b.String(), "\n  [prj-a]  S  send review  T  agent:cli  12/23 01:00\n"+
+		"              no proposal · 0 to accept · 0 ready · 2 other drafts\n") {
+		t.Errorf("en:\n%s", b.String())
+	}
+}
+
 func TestApprovalListTextEnglishAndNone(t *testing.T) {
 	var b bytes.Buffer
 	writeApprovalList(&b, i18n.En, readmodel.ApprovalListOf(readmodel.StatusFolder, time.Now(), "", nil,

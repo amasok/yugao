@@ -5,6 +5,8 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
+	"strconv"
+	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -17,17 +19,28 @@ import (
 // that does not read, a writer that is no agent, a head that is no oid) is read as none:
 // the review's screen still opens.
 
-// ReviewProposal is change id's proposal of the review, if it has one of a proposal's form.
-func (t *ReadTx) ReviewProposal(id review.ChangeID) (review.ReviewProposal, bool, error) {
-	var p review.ReviewProposal
+// proposalCols are the columns scanProposal reads, each cut in the SQL to a byte more than
+// a proposal's form has (so that a longer value is told, and none is read whole).
+var proposalCols = strings.Join([]string{cutBytes("change_id", 65), cutBytes("event", 32), cutBytes("send_mode", 32),
+	cutBytes("reason", review.MaxProposalReason+1), "ifnull(length(CAST(reason AS BLOB)), 0)", cutBytes("head_oid", 65),
+	cutBytes("proposed_by", 129), "hex(substr(CAST(proposed_by AS BLOB), 1, 129))", cutBytes("proposed_at", 65)}, ", ")
+
+// cutBytes is the SQL of column col as text of at most n bytes ("" when NULL).
+func cutBytes(col string, n int) string {
+	return "ifnull(CAST(substr(CAST(" + col + " AS BLOB), 1, " + strconv.Itoa(n) + ") AS TEXT), '')"
+}
+
+// scanProposal reads a row of proposalCols: the one reading of a proposal, for its change's
+// screen and for the lists. ok is false for a row not of a proposal's form.
+func scanProposal(sc interface{ Scan(...any) error }) (p review.ReviewProposal, ok bool, err error) {
 	var chg, by, byHex, at string
-	err := t.tx.QueryRowContext(t.ctx, `SELECT change_id, event, send_mode, reason, head_oid, proposed_by, hex(proposed_by), proposed_at
-  FROM review_proposals WHERE change_id = ?`, id).Scan(&chg, &p.Event, &p.SendMode, &p.Reason, &p.HeadOID, &by, &byHex, &at)
-	if errors.Is(err, sql.ErrNoRows) {
-		return review.ReviewProposal{}, false, nil
-	}
-	if err != nil {
+	var reasonBytes int64
+	if err := sc.Scan(&chg, &p.Event, &p.SendMode, &p.Reason, &reasonBytes, &p.HeadOID, &by, &byHex, &at); err != nil {
 		return review.ReviewProposal{}, false, err
+	}
+	id, err := changeID(chg)
+	if err != nil {
+		return review.ReviewProposal{}, false, nil
 	}
 	p.ChangeID, p.ProposedBy, p.ProposedAt = id, actor.Actor(by), parseTime(at)
 	// The driver drops control characters from the writer, which can leave another agent's
@@ -36,8 +49,20 @@ func (t *ReadTx) ReviewProposal(id review.ChangeID) (review.ReviewProposal, bool
 	if raw, err := hex.DecodeString(byHex); err != nil || string(raw) != by {
 		return review.ReviewProposal{}, false, nil
 	}
-	if chg != string(id) || !p.Valid() {
+	if reasonBytes > review.MaxProposalReason || !p.Valid() {
 		return review.ReviewProposal{}, false, nil
+	}
+	return p, true, nil
+}
+
+// ReviewProposal is change id's proposal of the review, if it has one of a proposal's form.
+func (t *ReadTx) ReviewProposal(id review.ChangeID) (review.ReviewProposal, bool, error) {
+	p, ok, err := scanProposal(t.tx.QueryRowContext(t.ctx, `SELECT `+proposalCols+` FROM review_proposals WHERE change_id = ?`, id))
+	if errors.Is(err, sql.ErrNoRows) {
+		return review.ReviewProposal{}, false, nil
+	}
+	if err != nil || !ok || p.ChangeID != id {
+		return review.ReviewProposal{}, false, err
 	}
 	return p, true, nil
 }

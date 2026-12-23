@@ -157,6 +157,30 @@ func laneTag(lane string) string {
 	return "[" + lane + "]"
 }
 
+// numberTag is a pull request's number as the text lines show it, "" for none.
+func numberTag(n int) string {
+	if n <= 0 {
+		return ""
+	}
+	return fmt.Sprintf("#%d", n)
+}
+
+// reviewMarksLine is the second line of a review_pr item
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 5.2).
+func reviewMarksLine(l i18n.Lang, m readmodel.ReviewMarks) string {
+	parts := []string{readmodel.ProposedText(l, m.ProposedEvent), readmodel.TextToAccept.F(l, m.Drafts.Waiting),
+		readmodel.TextReady.F(l, m.Drafts.Accepted)}
+	if m.Drafts.Hidden > 0 {
+		parts = append(parts, tListOtherDrafts.N(l, m.Drafts.Hidden, m.Drafts.Hidden))
+	}
+	if m.ProposalOld {
+		parts = append(parts, readmodel.TextProposalOld.In(l))
+	}
+	return strings.Join(parts, readmodel.TextMarkSep.In(l))
+}
+
+var tListOtherDrafts = i18n.NewN("ほかの下書き %d", "%d other draft", "%d other drafts")
+
 var tShowLane = i18n.New("レーン %s", "lane %s")
 
 // listScreenName is the name of screen kind in l.
@@ -209,8 +233,9 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList, la
 	default:
 		fmt.Fprintln(w, tListHeadRepo.F(l, awaiting, blocked))
 	}
-	nameW, byW, laneW := 0, 0, 0
+	nameW, byW, laneW, numW := 0, 0, 0, 0
 	for _, it := range list.Approvals {
+		numW = max(numW, len(numberTag(it.PRNumber)))
 		nameW = max(nameW, ansi.StringWidth(listScreenName(l, it.Kind)))
 		byW = max(byW, ansi.StringWidth(oneLine(it.CreatedBy)))
 		laneW = max(laneW, ansi.StringWidth(laneTag(it.Lane)))
@@ -249,12 +274,20 @@ func writeApprovalList(w io.Writer, l i18n.Lang, list readmodel.ApprovalList, la
 				// The lane first (#221 design.md 5.2), only when an item has one.
 				indent += pad(laneTag(it.Lane), laneW) + "  "
 			}
-			s := fmt.Sprintf("%s%s  %s  %s  %s  %s", indent, readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
-				pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format("01/02 15:04"))
+			number := ""
+			if numW > 0 {
+				// Only when an item has one.
+				number = pad(numberTag(it.PRNumber), numW) + "  "
+			}
+			s := fmt.Sprintf("%s%s  %s  %s%s  %s  %s", indent, readmodel.ScreenKey(it.Kind), pad(listScreenName(l, it.Kind), nameW),
+				number, pad(oneLine(it.Summary), titleW), pad(oneLine(it.CreatedBy), byW), it.CreatedAt.Local().Format("01/02 15:04"))
 			if it.GroupID != "" && it.Group != "" {
 				s += "  (" + it.Group + ")"
 			}
 			fmt.Fprintln(w, s)
+			if it.Review != nil {
+				fmt.Fprintln(w, strings.Repeat(" ", ansi.StringWidth(indent))+"   "+reviewMarksLine(l, *it.Review))
+			}
 			if !it.Opens && len(it.WhyNot) > 0 {
 				fmt.Fprintln(w, indent+"   "+tListWhyNot.F(l, oneLine(it.WhyNot[0])))
 			}

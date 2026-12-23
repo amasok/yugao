@@ -455,6 +455,7 @@ func (g *groupView) key(m *Model, s string) tea.Cmd {
 	switch s {
 	case "esc", "q":
 		m.drop(g)
+		m.afterOv, m.afterOvID, m.afterAt = nil, "", nil // (enter's item, not read yet)
 		if g.orig != "" && m.changeID != g.orig {
 			return m.enter(g.orig)
 		}
@@ -599,8 +600,9 @@ func (g *groupView) enterItem(m *Model) tea.Cmd {
 	if m.changeID == it.ChangeID && m.ov != nil && m.ov.ID == it.ChangeID {
 		return open(m)
 	}
-	m.afterOv, m.afterOvID = open, it.ChangeID
-	return m.enter(it.ChangeID)
+	cmd := m.enter(it.ChangeID)
+	m.afterOv, m.afterOvID, m.afterAt = open, it.ChangeID, m.askedHere()
+	return cmd
 }
 
 // approve is y: the first makes every item's screen the approval takes and lists them;
@@ -612,6 +614,10 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 	}
 	if m.opt.Publish == nil {
 		m.setStatus(tGroupNoApprover.In(l))
+		return nil
+	}
+	if g.loading {
+		m.setStatus(tReadingAgain.In(l)) // (the items on show may not be those there now)
 		return nil
 	}
 	if len(g.prepared) > 0 {
@@ -640,7 +646,7 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 	}
 	g.preparing = true
 	m.setStatus(tGroupPreparing.In(l))
-	ctx, seq := m.ctx, g.seq
+	ctx, seq, at := m.ctx, g.seq, m.askedHere()
 	return m.track(func() tea.Msg {
 		var out []groupPrepared
 		var failed error
@@ -665,12 +671,16 @@ func (g *groupView) approve(m *Model) tea.Cmd {
 				m.setErr(failed)
 				return g.load(m)
 			}
-			if seq != g.seq {
-				return nil // read again meanwhile: y again
-			}
-			g.prepared, g.readyAt = out, m.opt.Now().Add(groupWaitY)
-			m.setStatus("")
-			return nil
+			// Listed only on the group's screen with nothing over it (late_screen.go): the second
+			// y waits from when the list is seen.
+			return m.openLate(at, func(*asked) tea.Cmd {
+				if seq != g.seq {
+					return nil // read again meanwhile: y again
+				}
+				g.prepared, g.readyAt = out, m.opt.Now().Add(groupWaitY)
+				m.setStatus("")
+				return nil
+			})
 		}}
 	})
 }

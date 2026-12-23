@@ -235,6 +235,13 @@ func (r *run) key(keys ...string) {
 	}
 }
 
+// yAgain presses y on a confirmation screen read again with something else on it, once the
+// second it takes no y for (holdY) passed.
+func (r *run) yAgain() {
+	time.Sleep(remoteWaitY + 100*time.Millisecond)
+	r.key("y")
+}
+
 func (r *run) typeText(s string) { r.tm.Type(s) }
 
 // keyMsg is the key press k ("j", "V", "enter", "esc", "ctrl+s").

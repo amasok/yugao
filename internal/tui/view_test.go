@@ -158,7 +158,7 @@ func TestFFViewEscAndReopen(t *testing.T) {
 	m, c := viewModel(t, func(o *Options) { o.FastForward = ff })
 	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID)})
 	keyCmd(m, "j")
-	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID), note: "設定が変わりました"})
+	m.update(ffPrepMsg{id: c.ov.ID, pv: ffPreview(c.ov.ID), note: "設定が変わりました", again: viewOf[*ffView](m)})
 	if len(m.stack) != 3 || viewOf[*ffView](m).off != 0 || m.status != "設定が変わりました" || !m.isErr {
 		t.Fatalf("reopened: %v off %d status %q", m.stack, viewOf[*ffView](m).off, m.status)
 	}
@@ -236,7 +236,8 @@ func TestMergeViewOnModel(t *testing.T) {
 	}
 }
 
-// While approving, the merge's view takes no key; a preview that fails closes it.
+// While approving, the merge's view takes no key; another preview that fails (M pressed
+// twice) is said, and leaves it.
 func TestMergeViewBusyAndFailed(t *testing.T) {
 	t.Parallel()
 	p := &fakeMerger{}
@@ -252,7 +253,7 @@ func TestMergeViewBusyAndFailed(t *testing.T) {
 		t.Fatal("y approved twice")
 	}
 	m.update(mergePrepMsg{id: c.ov.ID, err: errors.New("読めません")})
-	if !onTop[*overviewView](m) || m.status != "読めません" || !m.isErr {
+	if !onTop[*mergeView](m) || !m.sendingNow() || m.status != "読めません" || !m.isErr {
 		t.Fatalf("failed: screen %T status %q", m.top(), m.status)
 	}
 }

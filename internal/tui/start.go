@@ -88,9 +88,10 @@ func (c *CrossModel) startDue() tea.Cmd {
 		}
 		return nil
 	}
-	if !c.settled() {
-		return nil
+	if !c.settled() || c.lettersTaken() {
+		return nil // (what is being typed or asked is done first: late_ask.go)
 	}
+	c.lateNow = true
 	cmd, done := c.resolveStart(*s)
 	if done {
 		c.start = nil
@@ -212,6 +213,9 @@ func (c *CrossModel) othersRead() bool { return c.others != nil }
 // startMatches reports whether the dashboard's row r is what s points at: a change by its
 // id or its branch, a pull request by its number.
 func startMatches(r readmodel.DashRow, s StartAt) bool {
+	if r.Section == readmodel.DashApprovals {
+		return false // the change's row of section 1 is the one opened
+	}
 	switch r.Kind {
 	case readmodel.DashOther, readmodel.DashTheirs, readmodel.DashChange, readmodel.DashMinePR:
 	default:

@@ -46,7 +46,7 @@ func TestSendRepliesChangedAfterOpening(t *testing.T) {
 	if n := len(f.pulls.Writes()); n != 0 {
 		t.Fatalf("sent before the user saw the new text: %+v", f.pulls.Writes())
 	}
-	r.key("y")
+	r.yAgain()
 	r.waitFor("返信を送りました")
 	ws := f.pulls.Writes()
 	if len(ws) == 0 || ws[0].Op != "AddThreadReply" || !strings.HasPrefix(ws[0].Body, "全然違う本文") {

@@ -1,7 +1,7 @@
 package tui
 
 import (
-	"errors"
+	"reflect"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -1074,6 +1074,9 @@ func (nv *sendAllView) carry(l i18n.Lang, old *sendAllView) {
 		return
 	}
 	nv.drawn, nv.text, nv.sel, nv.off, nv.toff = old.drawn, old.text, old.sel, old.off, old.toff
+	if nv.resp != nil {
+		nv.add = old.add // a name being typed goes on: its letters are not keys here
+	}
 	key := func(r sendRow) string {
 		switch {
 		case r.item != nil:
@@ -1145,7 +1148,7 @@ type sendJump struct {
 // sendShown is the screen to send on the stack, or the one left for the diff (R6-2) of
 // change id: the one a read again replaces.
 func (m *Model) sendShown(id string) *sendAllView {
-	if v := viewOf[*sendAllView](m); v != nil {
+	if v := confirmOn[*sendAllView](m, id); v != nil {
 		return v
 	}
 	if k := m.sendKept; k != nil && k.changeID() == id {
@@ -1154,15 +1157,21 @@ func (m *Model) sendShown(id string) *sendAllView {
 	return nil
 }
 
-// gotSendPrep puts the screen read in place of the one on show (or open it).
-func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) tea.Cmd {
-	if id != m.changeID {
-		m.remoteConfirm = "" // (not opened: the screen asked from outside is not this)
-		return nil
+// gotSendPrep puts the screen read in place of the one open (reread, or one there with no at),
+// or opens it, asked for at at (late_screen.go).
+func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, reread bool, at *asked) tea.Cmd {
+	old := confirmOn[*sendAllView](m, id)
+	kept := m.sendKept
+	if kept != nil && kept.changeID() != id {
+		kept = nil
 	}
-	old := viewOf[*sendAllView](m)
-	if kept := m.sendKept; old == nil && kept != nil && kept.changeID() == id {
-		m.remoteConfirm = "" // (it stays left: not opened)
+	if !reread && (at != nil || old == nil && kept == nil) {
+		return m.openSend(id, nv, err, note, at)
+	}
+	if old == nil && kept != nil {
+		if reread && kept.reads == 0 {
+			return nil // (an older one's)
+		}
 		// A read that comes in while the screen is left for the diff (R6-2): it stays left,
 		// as read now, with the choices made on it; H brings it back.
 		if err != nil {
@@ -1173,28 +1182,48 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string) 
 		nv.loading = nv.reads > 0
 		nv.carry(m.lang, kept)
 		m.sendKept = nv
+		m.swap(kept, nv, nv.shows(kept))
+		return nil
+	}
+	if old == nil || reread && old.reads == 0 {
+		return m.reload() // closed meanwhile: it does not open again
+	}
+	if err != nil {
+		old.reads = max(old.reads-1, 0)
+		old.loading = old.reads > 0
+		m.dropFailed(old, err)
+		return m.reload()
+	}
+	nv.reads = max(old.reads-1, 0) // another read again still on its way (#43)
+	nv.loading = nv.reads > 0
+	nv.carry(m.lang, old)
+	m.swap(old, nv, note == "" && nv.shows(old))
+	m.sendKept = nil
+	m.noteStatus(note)
+	return m.reload()
+}
+
+// openSend opens the screen to send nv, just read, asked for at at.
+func (m *Model) openSend(id string, nv *sendAllView, err error, note string, at *asked) tea.Cmd {
+	if id != m.changeID {
+		m.notOpened(at)
 		return nil
 	}
 	if err != nil {
-		m.remoteConfirm = "" // (not opened)
-		if old != nil {
-			m.drop(old)
-		}
 		m.setErr(err)
 		return m.reload()
 	}
-	if old != nil {
-		nv.reads = max(old.reads-1, 0) // another read again still on its way (#43)
-		nv.loading = nv.reads > 0
-	}
-	nv.carry(m.lang, old)
-	reopen(m, old, nv)
-	m.openedFromOutside(viewOrNil(old), nv)
-	m.sendKept = nil
-	if note != "" {
-		m.setErr(errors.New(note))
-	} else {
-		m.status = ""
-	}
-	return m.reload()
+	return m.openLate(at, func(at *asked) tea.Cmd {
+		nv.carry(m.lang, m.sendShown(id))
+		reopen(m, confirmOn[*sendAllView](m, id), nv)
+		m.opened(at, nv)
+		m.sendKept = nil
+		m.noteStatus(note)
+		return m.reload()
+	})
+}
+
+// shows reports whether nv sends what old did.
+func (nv *sendAllView) shows(old *sendAllView) bool {
+	return reflect.DeepEqual(nv.rev, old.rev) && reflect.DeepEqual(nv.resp, old.resp)
 }

@@ -135,13 +135,13 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## openspec (読むだけ)
 
-`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>/` (`archive/` の下を含む) と、バッククォートの中の変更名 (リポジトリにあるものだけ) から見つけた openspec の変更を出します。何も書きません。
+`yugao openspec list [<change>] [--json]` と `yugao openspec show <name> [<change>] [--file F] [--json]` は、PR の説明と GitHub のコメント (新しい順に 200 件まで) に書かれた `openspec/changes/<名前>` (`archive/` の下を含む。末尾の `/` は無くてもよい) と、バッククォートの中の変更名 (リポジトリにあるものだけ) と、PR の差分のファイルのパスから見つけた openspec の変更を出します。何も書きません。
 
 - `list` は見つけた変更 (8 件まで) と、それぞれのファイル (`.md` だけ、深さ 4・64 ファイルまで) です。ファイルごとに、どのコミットから読むか (`from`: 差分にあれば `head`、差分で消したものは `base`、ほかは既定のブランチ `default`)・差分の状態・種類 (`file`・`symlink`・`submodule`)・`tasks.md` のチェックの数を出します。
 - `show <name>` はその変更だけ、`--file` を足すとそのファイルの中身 (256 KiB まで) です。`tasks.md` は、この PR で付けたチェック (`ticked_here`) も出します。シンボリックリンクと submodule は読みません。
 - 名前は `a-z`・`0-9`・`.`・`_`・`-` の 100 字までで、`..` を含むものは断ります。見つけていない名前・一覧にないファイルも断ります。
 - ファイルは作業ツリーではなく git のオブジェクトから読み、手元に無いものは取りにいきません。
-- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。
+- `--json` は MCP の `get_openspec` と同じ形です (`get_openspec` は既定では出ない組 openspec にあり、`yugao mcp --tools default,openspec` で出ます。[道具の組](mcp.md#道具の組---tools))。見つけた所 (`places`) は渡されたコメントのものだけで、ほかは `hidden_places` に数えます。`places` の `kind` は `description` (PR の説明)・`comment` (GitHub のコメント)・`diff` (PR の差分にファイルがある。`line` は付きません) で、書かれた所は変更ごとに 3 つまで、差分はそれとは別に付きます。差分が大きすぎるなどで読めないときは `diff_unread: true` が付き、書かれたものだけから探します。
 
 ## status (読むだけ)
 
@@ -366,7 +366,7 @@ sequenceDiagram
 | 出す変更 | 自分の変更は、横断の画面の ● (あなたの番)・⏸ (保留)・✗ (失敗) の行と同じ。PR の題と本文の書き換えの案がある自分の公開した変更は、番を問わず `edit_pr` の件を出す。ほかの人の PR の変更は、開いていてユーザーの番か、保留・失敗の操作があるもの。1 つの変更から画面ごとに 1 件 (公開した変更は `respond_pr` と `merge_pr` の 2 件になりうる) |
 | 時間 | 1 つの store に 2 秒、全体で 20 秒まで。超えた分は `unreadable` |
 | 終了コード | 出せたら 0 (読めない登録や store があっても 0 で、`repos[].status` で分かる)。場所を決める git の失敗は 1。`--repo` を断ったときは 2 |
-| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・題・書き手・時刻の行。開けない件には、わけの 1 つ目。エージェントの組は `◆ 組` の行 (書き手・時刻・件数・状態ごとの数・`(理由あり)`) の下に、その件を字下げして並べる (理由の文は出さない)。最後に読まなかった登録 |
+| `--json` なし | 件数の見出しと、リポジトリごとに画面のキー (`P`・`S`・`M`・`E`)・種類・PR の番号 (番号のある件があるとき)・題・書き手・時刻の行。レビューの件の下に、種類の案と下書きの数 (`案: 変更の依頼 ・ 受け入れ待ち 3 ・ 済み 1 ・ ほかの下書き 1`、古い案は終わりに `⚠ 案が古い`)。開けない件には、わけの 1 つ目。エージェントの組は `◆ 組` の行 (書き手・時刻・件数・状態ごとの数・`(理由あり)`) の下に、その件を字下げして並べる (理由の文は出さない)。最後に読まなかった登録 |
 
 **`checked_git: false`: 画面が開くかは、開いたときの画面が正です。** 一覧は store だけで判定するので、`opens: true` でも、開いたときに git や GitHub の値で断ることがあります (送るものがない・head が読めない など)。逆に `opens: false` なら、`approval show` の同じ画面も開かず、`why_not` の 1 つ目は同じです。**外の画面の内容で承認を決めないでください。** 承認できるのは TUI と `yugao web` だけです。
 
@@ -389,9 +389,19 @@ sequenceDiagram
 | キー | 値 |
 |---|---|
 | 外側 | `schema_version`・`mode` (`folder`・`repo`)・`read_at`・`note` (登録の注意。無ければ空)・`approvals[]`・`more`・`repos[]`・`unscoped`・`hidden` (版 1 で出さなかった件)・`groups[]`・`groups_more` (組があるときだけ。版 1 でも出る) |
-| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない) |
+| `approvals[]` | `tool` (いつも `yugao`)・`scope`・`id` (`<change_id>/<kind>`)・`kind` (`publish_pr`・`respond_pr`・`merge_pr`・`review_pr`・`edit_pr`)・`summary` (題、60 文字まで)・`created_by`・`created_at` (承認を待ちはじめた時刻、UTC)・`state` (`awaiting_approval`・`blocked`)・`web_path`・`change_id`・`opens`・`why_not` (開けないときだけ、5 文まで)・`as_of` (`respond_pr`・`merge_pr`・`review_pr`・`edit_pr` だけ。取り込んだ PR の時刻)・`checked_git` (いつも `false`)・`group_id`・`group`・`has_rationale` (エージェントの組で承認を待っているときだけ。外した・承認した・head が変わった件には付かない)・`pr_number` (PR の番号があるときだけ。どの `kind` でも)・`review` (`review_pr` の件にだけ、いつも出る。下の表) |
 | `groups[]` | エージェントの組 ([approval group](#approval-group-承認の組を作る))。`scope`・`id`・`created_by`・`created_at`・`has_rationale`・`items`・`waiting`・`excluded`・`approved` (送っている・送った・保留・失敗)・`sent`・`failed` (保留と失敗)。数だけで、理由の文は出さない。50 組まで、超えた数は外側の `groups_more` |
 | `repos[]` | `scope`・`status` (`ok`・`nodata`・`older`・`newer`・`missing`・`unreadable`・`duplicate`・`mismatch`)・`reason` (`ok` でないときだけ、決まった文)・`bare`・`approvals` (このリポジトリの件数。`--lane` で絞る前の数)・`more` |
+
+`review` (版 1 でも出ます):
+
+| 欄 | 意味 |
+|---|---|
+| `proposed_event` | エージェントが `propose_review` (`yugao review propose`) で置いた種類の **案** (`APPROVE`・`COMMENT`・`REQUEST_CHANGES`)。ユーザーが選んだ種類でも、GitHub のレビューの結果でもない。案が無い・種類の無い案・案のあとにレビューを承認したときは `""` |
+| `proposal_old` | 種類の案が今の head のものでない (最後の同期で、GitHub の head が進んでいるときも)。確認の画面では使わない |
+| `drafts.waiting` | 確認の画面に並ぶ送る前の下書き (行のコメント・レビュー全体のコメント・返信) のうち、エージェントが書いてユーザーの受け入れを待つもの |
+| `drafts.accepted` | ほかの下書き (受け入れたもの・ユーザーが書いたもの)。ローカルのメモは数えない |
+| `drafts.hidden` | エージェントに渡していないスレッドの下書きの数 (どちらかは分けない)。0 なら出ない |
 
 - 並び: `awaiting_approval` が先、その中は `created_at` の古い順、同じなら `scope`・`id` の順。重ならないのは (`scope`, `id`) の組です (ほかの store に同じ変更の id がありえます)。
 - **2 つの `more` は単位が違います。** `repos[].more` は、そのリポジトリで 200 件を超えて読まなかった**変更**の数です。外側の `more` は、全体の 500 件か JSON の 512 KiB を超えないよう、並びの後ろから落とした**件** (画面) の数です。

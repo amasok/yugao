@@ -208,6 +208,7 @@ func TestStartAttackTheirsAsksUntilY(t *testing.T) {
 	_, cmd := c.Update(othersMsg{gen: c.gen, others: readmodel.Others{ReadAt: reposNow, Viewer: "me", PRs: []readmodel.OtherPR{
 		otherPR("web", 318, "Fix", "direct")}}})
 	runAll(c, cmd)
+	secondPassed(c)
 	press2(c, "y")
 	if got := log.got(); len(got) != 1 || got[0] != "web" {
 		t.Errorf("after y: went into %v", got)
@@ -407,6 +408,7 @@ func TestStartAttackHereOtherRepoPR(t *testing.T) {
 	if c.dash.oneRepo() != hereKeyAPI {
 		t.Errorf("the filter was changed to %q", c.dash.oneRepo())
 	}
+	secondPassed(c)
 	press2(c, "y")
 	if len(sh.log.got()) != 1 {
 		t.Errorf("after y: %v", sh.log.got())

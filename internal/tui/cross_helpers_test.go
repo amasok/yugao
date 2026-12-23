@@ -7,6 +7,7 @@ import (
 	"sync"
 	"sync/atomic"
 	"testing"
+	"time"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -70,6 +71,10 @@ func press2(c *CrossModel, keys ...string) {
 		runAll(c, cmd)
 	}
 }
+
+// secondPassed is the second a question that came late waits before it takes a y, passed
+// (late_ask_test.go tests the second itself).
+func secondPassed(c *CrossModel) { c.askAfter = time.Time{} }
 
 // toRow puts the cursor on the row of R's screen 1 whose key starts with prefix.
 func toRow(t *testing.T, c *CrossModel, prefix string) {

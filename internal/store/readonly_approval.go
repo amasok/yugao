@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/amasok/yugao/internal/domain/actor"
+	"github.com/amasok/yugao/internal/domain/outbox"
 	"github.com/amasok/yugao/internal/domain/review"
 )
 
@@ -15,11 +16,15 @@ import (
 var approvalColumns = map[string][]string{
 	"repo_meta": {"id", "owner", "name"},
 	"changes": {"id", "role", "state", "turn", "head_oid", "title", "body", "created_by", "created_at", "head_branch",
-		"base_branch", "lane"},
-	"rounds":       {"change_id", "number", "handed_off_at", "closed_by"},
-	"outbox":       {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at"},
-	"pr_snapshots": {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
-	"pr_edits":     {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
+		"base_branch", "lane", "pr_number"},
+	"rounds":           {"change_id", "number", "handed_off_at", "closed_by"},
+	"outbox":           {"change_id", "approval_id", "approval_kind", "seq", "state", "created_at", "approved_at"},
+	"review_proposals": {"change_id", "event", "send_mode", "reason", "head_oid", "proposed_by", "proposed_at"},
+	"gh_replies":       {"change_id", "thread_id", "state", "written_by", "picked", "memo", "accepted_at", "head_oid"},
+	"threads":          {"id", "change_id", "state", "path", "line", "origin", "gh_node_id", "gh_subject", "gh_gone"},
+	"comments":         {"thread_id", "state", "origin", "agent_visible"},
+	"pr_snapshots":     {"change_id", "state", "head_oid", "synced_at", "title", "body", "body_cut", "text_read"},
+	"pr_edits":         {"change_id", "title", "body", "seen_title", "seen_body", "created_by", "updated_at"},
 	"link_proposals": {"change_id", "repo", "pr_number", "head_branch", "base_branch", "proposed_by", "proposed_at",
 		"approved_at"},
 	"approval_groups": {"id", "reason", "created_by", "created_at", "discarded_at", "lane"},
@@ -34,8 +39,9 @@ var approvalColumns = map[string][]string{
 // waiting first (the open round's hand-off, else when the change was made), at most max
 // of them, and how many more there are; with each, the values its screens are judged on
 // (approval show's store stage) and nothing else. No body is read whole (the first line
-// stands in for an empty title, cut in the SQL), no thread, no comment. A change whose id
-// is not of the form of one is ErrShape.
+// stands in for an empty title, cut in the SQL); threads and comments are read only to
+// count the drafts of a review (reviewDraftsSQL). A change whose id is not of the form of
+// one is ErrShape.
 func (r *ReadOnly) ApprovalCandidates(ctx context.Context, max int) (review.ApprovalCandidates, error) {
 	if max < 1 || max > review.MaxApprovalCandidates {
 		max = review.MaxApprovalCandidates
@@ -93,7 +99,8 @@ func (r *ReadOnly) approvalCandidates(ctx context.Context, max int) (review.Appr
   ifnull((SELECT substr(CAST(r.handed_off_at AS TEXT), 1, 64) FROM rounds r
     WHERE r.change_id = c.id AND r.closed_by IS NULL ORDER BY r.number DESC LIMIT 1), '') AS handed,
   p.change_id IS NOT NULL, `+txt("p.state", "16")+`, `+txt("p.head_oid", "64")+`, `+txt("p.synced_at", "64")+`,
-  `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`, `+txt("c.lane", "128")+`
+  `+txt("c.head_branch", "256")+`, `+txt("c.base_branch", "256")+`, `+txt("c.lane", "128")+`,
+  CASE WHEN typeof(c.pr_number) = 'integer' AND c.pr_number BETWEEN 1 AND `+strconv.Itoa(review.MaxPRNumber)+` THEN c.pr_number ELSE 0 END
 FROM changes c LEFT JOIN pr_snapshots p ON p.change_id = c.id
 WHERE c.role IN ('mine', 'theirs') AND c.state IN ('open', 'published')
 ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` END, c.id LIMIT ?2`, maxCrossText, max+1)
@@ -104,7 +111,8 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 		var c review.ApprovalCandidate
 		var created, handed, synced, lane string
 		if err := rows.Scan(&c.ID, &c.Role, &c.State, &c.Turn, &c.HeadOID, &c.Title, &c.CreatedBy, &created, &handed,
-			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch, &lane); err != nil {
+			&c.PRSynced, &c.PRState, &c.PRHeadOID, &synced, &c.HeadBranch, &c.BaseBranch, &lane,
+			&c.PRNumber); err != nil {
 			rows.Close()
 			return out, err
 		}
@@ -149,11 +157,136 @@ ORDER BY CASE WHEN handed <> '' THEN handed ELSE `+txt("c.created_at", "64")+` E
 	if err := approvalLinks(ctx, tx, out.Changes); err != nil {
 		return out, err
 	}
+	if err := approvalReviews(ctx, tx, out.Changes); err != nil {
+		return out, err
+	}
 	if err := approvalGroups(ctx, tx, &out); err != nil {
 		return out, err
 	}
 	return out, nil
 }
+
+// sqlTime is the SQL of whether column col holds a time as the store writes one: another
+// value is not compared (it could sort after every time).
+func sqlTime(col string) string {
+	return `(typeof(` + col + `) = 'text' AND length(` + col + `) <= 40 AND ` + col +
+		` GLOB '[0-9][0-9][0-9][0-9]-[0-9][0-9]-[0-9][0-9]T*Z' AND julianday(` + col + `) IS NOT NULL)`
+}
+
+// approvalReviews reads, of the other people's pull requests among changes cs, what an
+// agent proposed for the review, when a review was last approved and how many drafts wait
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 7.1), in three queries for all of them. No
+// body is read, and a proposal's reason is only checked (scanProposal).
+func approvalReviews(ctx context.Context, q querier, cs []review.ApprovalCandidate) error {
+	at := map[string]int{}
+	var args []any
+	for i, c := range cs {
+		if c.Role == string(review.RoleTheirs) {
+			at[c.ID] = i
+			args = append(args, c.ID)
+		}
+	}
+	if len(args) == 0 {
+		return nil
+	}
+	in := "(" + marks(len(args)) + ")"
+	each := func(query string, row func(*sql.Rows) error) error {
+		rows, err := q.QueryContext(ctx, query, args...)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
+		for rows.Next() {
+			if err := row(rows); err != nil {
+				return err
+			}
+		}
+		return rows.Err()
+	}
+	err := each(`SELECT `+proposalCols+` FROM review_proposals WHERE change_id IN `+in, func(rows *sql.Rows) error {
+		p, ok, err := scanProposal(rows)
+		if err != nil {
+			return err
+		}
+		if i, known := at[string(p.ChangeID)]; ok && known {
+			p.Reason = ""
+			cs[i].HasProposal, cs[i].Proposal = true, p
+		}
+		return nil
+	})
+	if err != nil {
+		return err
+	}
+	err = each(`SELECT `+txt("change_id", "64")+`, max(approved_at) FROM outbox
+WHERE change_id IN `+in+` AND approval_kind = '`+string(outbox.ApprovalReview)+`' AND `+sqlTime("approved_at")+` GROUP BY change_id`,
+		func(rows *sql.Rows) error {
+			var id, approved string
+			if err := rows.Scan(&id, &approved); err != nil {
+				return err
+			}
+			if i, ok := at[id]; ok {
+				cs[i].ReviewApprovedAt = parseTime(approved)
+			}
+			return nil
+		})
+	if err != nil {
+		return err
+	}
+	return each(reviewDraftsSQL(in), func(rows *sql.Rows) error {
+		var id string
+		var n review.ReviewDrafts
+		var byAgent bool
+		if err := rows.Scan(&id, &n.Waiting, &n.Accepted, &n.WaitingSeen, &n.AcceptedSeen, &byAgent); err != nil {
+			return err
+		}
+		if i, ok := at[id]; ok {
+			cs[i].Drafts, cs[i].AgentDrafts = n, byAgent
+		}
+		return nil
+	})
+}
+
+// reviewDraftsSQL counts the drafts of the changes in (theirs): one a thread, of those the
+// screen to send the review lists (app's localReview: the conversation's, a line's not
+// resolved, a review thread's reply), but the memos. waits is review.GHReply.IsProposal and
+// seen is app's draftReachable of an agent, for another person's pull request
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 2.2, 7.2); the tests compare them. by_agent is
+// a draft an agent wrote first: the user's edit of a proposal names the user as its writer
+// but takes it (accepted_at), which no draft of the user's own has.
+func reviewDraftsSQL(in string) string {
+	return `WITH d AS (
+  SELECT change_id, thread_id, ifnull(memo = 1, 0) AS memo, head_oid,
+    ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web')
+      AND ifnull(picked = 1, 0) = 0 AND NOT ` + sqlTime("accepted_at") + ` AS waits,
+    ifnull(CAST(written_by AS TEXT), '') NOT IN ('user:tui', 'user:web') OR ` + sqlTime("accepted_at") + ` AS by_agent,
+    row_number() OVER (PARTITION BY change_id, thread_id ORDER BY rowid DESC) AS n
+  FROM gh_replies WHERE change_id IN ` + in + ` AND state = 'draft'),
+t AS (
+  SELECT d.change_id, d.waits, d.by_agent, d.head_oid, th.id AS thread_id, c.head_oid AS head, ifnull(th.origin = 'github', 0) AS gh,
+    ifnull(th.origin = 'github' AND th.gh_subject = 'conversation', 0) AS conv,
+    ifnull(th.gh_gone = 1, 0) AS gone, ifnull(th.gh_node_id, '') <> '' AS node,
+    th.path IS NOT NULL AND th.line IS NOT NULL AND th.state <> 'resolved' AS live_line
+  FROM d JOIN threads th ON th.id = d.thread_id AND th.change_id = d.change_id JOIN changes c ON c.id = d.change_id
+  WHERE d.n = 1 AND d.memo = 0),
+k AS (
+  SELECT change_id, waits, by_agent, CASE
+    WHEN conv THEN 1
+    WHEN gh THEN EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND ` + agentSees + `)
+      AND EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND m.origin = 'github' AND m.agent_visible = 1)
+    ELSE NOT EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id)
+      OR EXISTS (SELECT 1 FROM comments m WHERE m.thread_id = t.thread_id AND ` + agentSees + `) END AS seen
+  FROM t WHERE CASE
+    WHEN conv THEN NOT gone AND NOT (waits AND ifnull(typeof(head_oid) = 'text' AND length(head_oid) IN (40, 64)
+      AND head_oid NOT GLOB '*[^0-9a-f]*' AND head_oid <> head, 0))
+    WHEN gh THEN NOT gone AND node
+    ELSE live_line END)
+SELECT ` + txt("change_id", "64") + `, sum(waits), sum(NOT waits), sum(waits AND seen), sum(NOT waits AND seen), max(by_agent)
+FROM k GROUP BY change_id`
+}
+
+// agentSees is the SQL of whether an agent reads comment m (review.Comment.VisibleTo): one
+// sent, and one of GitHub's only once handed to it.
+const agentSees = `m.state = 'sent_local' AND (m.origin <> 'github' OR m.agent_visible = 1)`
 
 // listedGroup is a group the list reads (#213, openspec/changes/archive/2026-12-19-approval-groups
 // design-ui.md 4.1): not discarded, with an item that waits (neither excluded nor

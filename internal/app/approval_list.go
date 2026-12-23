@@ -252,6 +252,31 @@ func ListedGroups(scope string, cands review.ApprovalCandidates) ([]readmodel.Li
 	return out, nil
 }
 
+// ListedReviews are the marks of the reviews of every other person's open change among the
+// candidates cands, by the change's id (the TUI's dashboard, openspec/changes/
+// archive/2026-12-23-approval-marks design.md 7.1): as approval list marks them, those with no item there too.
+func ListedReviews(cands review.ApprovalCandidates) (map[string]readmodel.ReviewMark, error) {
+	out := map[string]readmodel.ReviewMark{}
+	for _, cd := range cands.Changes {
+		cv, ok, err := candidateOf("", cd) // (the repository is of the link proposals of one's own)
+		if err != nil {
+			return nil, err
+		}
+		if !ok || !cv.c.IsTheirs() {
+			continue
+		}
+		mark := candidateMark(cd)
+		out[cd.ID] = readmodel.ReviewMarkOf(reviewMarks(cv.c, cd), cd.HeadBranch, cd.AgentDrafts, mark, readmodel.NeedsYou(mark))
+	}
+	return out, nil
+}
+
+// candidateMark is the mark of cd's row in the cross-repo view.
+func candidateMark(cd review.ApprovalCandidate) string {
+	return readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
+		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
+}
+
 // groupKey is a screen: a change and the kind of its screen.
 type groupKey struct{ change, kind string }
 
@@ -282,9 +307,7 @@ func listedItemState(it review.ApprovalGroupItemCandidate, gates map[string][]ga
 func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView,
 	grouped map[groupKey]groupMark) ([]readmodel.ApprovalItem, error) {
 	c, s, es, ls, pr := cv.c, cv.s, cv.es, cv.ls, cv.pr
-	mark := readmodel.MarkOf(review.CrossChange{ID: cd.ID, Turn: cd.Turn, State: cd.State, PRState: cd.PRState,
-		OpsPending: cd.OpsPending, OpsHeld: cd.OpsHeld, OpsFailed: cd.OpsFailed})
-	needs := readmodel.NeedsYou(mark)
+	needs := readmodel.NeedsYou(candidateMark(cd))
 	// The rewrite's item shows whatever the row's mark, as approval show's screen does: with
 	// a proposal, or with a rewrite held or failed (editShown).
 	edited := c.Role == review.RoleMine && c.State == review.StatePublished && editShown(es, s)
@@ -303,7 +326,10 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			continue
 		}
 		in := readmodel.ApprovalItemIn{Scope: e.Scope, Bare: e.Bare, ChangeID: cd.ID, Kind: g.kind, Summary: cd.Title,
-			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf}
+			CreatedBy: cd.CreatedBy, CreatedAt: since, AsOf: g.asOf, PRNumber: cd.PRNumber}
+		if g.kind == readmodel.ScreenReview {
+			in.Review = reviewMarks(c, cd)
+		}
 		m, inGroup := grouped[groupKey{cd.ID, g.kind}]
 		if inGroup {
 			in.GroupID, in.GroupLabel, in.HasRationale = m.id, m.label, m.rationale
@@ -317,6 +343,7 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 			// "PR #42 を取り込む", by the proposal's writer when it was proposed.
 			in.Summary = tLinkItem.F(i18n.Default(), ls.number)
 			in.CreatedBy, in.CreatedAt = ls.by, ls.at
+			in.PRNumber = ls.number
 		}
 		if g.err != nil {
 			why, err := whyNot(g.err)
@@ -331,6 +358,19 @@ func approvalItems(e ApprovalListEntry, cd review.ApprovalCandidate, cv candView
 		out = append(out, readmodel.ApprovalItemOf(in))
 	}
 	return out, nil
+}
+
+// reviewMarks are the marks of the review of c (candidate cd), another person's pull request
+// (openspec/changes/archive/2026-12-23-approval-marks design.md 2.1, 2.2): the kind proposed, unless a review
+// was approved after it, whether it is of another head than the pull request's as last
+// synced, and the drafts counted.
+func reviewMarks(c review.Change, cd review.ApprovalCandidate) readmodel.ReviewMarksIn {
+	in := readmodel.ReviewMarksIn{Drafts: cd.Drafts}
+	if p := cd.Proposal; cd.HasProposal && !sentAfter(p, cd.ReviewApprovedAt) {
+		in.Event = p.Event
+		in.Old = !p.Current(c) || review.FetchNeeded(cd.PRState, cd.PRHeadOID, c.HeadOID)
+	}
+	return in
 }
 
 // candView is a candidate as the gates look at it.

@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 
 	tea "charm.land/bubbletea/v2"
@@ -39,9 +40,11 @@ type (
 		pv  readmodel.EditPreview
 		err error
 		// note is what to say once it opened; reread: asked for by a screen open then, which
-		// does not open again when it was closed meanwhile.
+		// does not open again when it was closed meanwhile. Else at is where it was asked for
+		// (late_screen.go).
 		note   string
 		reread bool
+		at     *asked
 	}
 	editApprovedMsg struct {
 		id  string
@@ -65,49 +68,60 @@ func (m *Model) prepareEdit(note string) tea.Cmd {
 		return nil
 	}
 	ev := viewOf[*editView](m)
-	if ev != nil {
+	// Not on show, it is under the group's screen: the item's is opened anew.
+	reread := ev != nil && (m.top() == view(ev) || ev.stale)
+	if reread {
 		ev.reads++
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	m.setStatus(tEditReading.In(m.lang))
+	at := askedFor[*editView](m)
 	return func() tea.Msg {
 		pv, err := p.PrepareEdit(m.ctx, me, id)
-		return editPrepMsg{id: id, pv: pv, err: err, note: note, reread: ev != nil}
+		return editPrepMsg{id: id, pv: pv, err: err, note: note, reread: reread, at: at}
 	}
 }
 
 func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
-	if msg.id != m.changeID {
+	old := confirmOn[*editView](m, msg.id)
+	reread := msg.reread || msg.at == nil && old != nil
+	switch {
+	case !reread && msg.id != m.changeID:
+		m.notOpened(msg.at)
 		return nil
-	}
-	old := viewOf[*editView](m)
-	if msg.reread && old == nil || old != nil && old.stale {
-		// Closed meanwhile, or under the title and body's screen (c) and read again once
-		// back from it: it would come up over what is open now.
-		if msg.reread && old != nil {
-			old.reads--
+	case reread && old == nil:
+		return m.reload() // closed meanwhile
+	case reread && (old.stale || msg.reread && old.reads == 0):
+		// Under the title and body's screen (c), and read again once back from it.
+		if msg.reread {
+			old.reads = max(old.reads-1, 0)
 		}
 		return m.reload()
 	}
-	reads := 0
-	if old != nil {
-		reads = max(old.reads-1, 0) // another read again still on its way
-	}
+	ev := &editView{pv: msg.pv}
 	var eb *app.EditBlockedError
 	switch {
 	case errors.As(msg.err, &eb):
-		reopen(m, old, &editView{blocked: eb, reads: reads})
-		m.noteStatus(msg.note)
+		ev = &editView{blocked: eb}
 	case msg.err != nil:
-		if old != nil {
+		if reread {
 			m.drop(old)
 		}
 		m.setErr(msg.err)
-	default:
-		reopen(m, old, &editView{pv: msg.pv, reads: reads})
-		m.noteStatus(msg.note)
+		return m.reload()
 	}
-	return m.reload()
+	if reread {
+		ev.reads = max(old.reads-1, 0) // another read again still on its way
+		m.swap(old, ev, msg.note == "" && ev.blocked == nil && reflect.DeepEqual(ev.pv, old.pv))
+		m.noteStatus(msg.note)
+		return m.reload()
+	}
+	return m.openLate(msg.at, func(at *asked) tea.Cmd {
+		reopen(m, confirmOn[*editView](m, msg.id), ev)
+		m.opened(at, ev)
+		m.noteStatus(msg.note)
+		return m.reload()
+	})
 }
 
 func (ev *editView) title(m *Model) string {
@@ -305,6 +319,9 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 		}
 		return nil
 	}
+	if m.confirmHeld(s, "y", "x") {
+		return nil // (late_screen.go)
+	}
 	pv := ev.pv
 	if ev.rereading() && (s == "e" || s == "c" || s == "x") {
 		// The proposal shown may not be the one there now: accepted on c's screen, say.
@@ -418,11 +435,14 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 	}
 	m.input.saving = true
 	id, rv, lane, written := m.input.change, m.opt.Review, m.opt.Lane, tEditWritten.In(m.lang)
+	at := m.askedHere()
 	return func() tea.Msg {
 		_, err := rv.UpdateDescription(m.ctx, me, lane, id, tp, bp)
 		return doneMsg{status: written, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
-			then:  func(m *Model) tea.Cmd { return m.prepareEdit("") }}
+			then: func(m *Model) tea.Cmd {
+				return m.askedFrom(at, func(m *Model) tea.Cmd { return m.prepareEdit("") })
+			}}
 	}
 }
 

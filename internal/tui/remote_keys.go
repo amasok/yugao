@@ -115,33 +115,13 @@ func (c *CrossModel) question() any {
 	return nil
 }
 
-// remoteBefore comes before a message: a key of the user's own once nothing of the move
-// through the socket is opened, waited for nor asked ends the move (what it brings up is
-// the user's).
-func (c *CrossModel) remoteBefore(msg tea.Msg) {
-	c.goneNow = false
-	if _, key := msg.(tea.KeyPressMsg); !key || !c.remoteChain {
-		return
-	}
-	if c.question() == nil && c.start == nil && c.opening == "" && c.waitIn == nil && c.rowLooks == 0 && !c.opt.Now().Before(c.settleUntil) {
-		c.remoteChain = false
-	}
-}
-
-// remoteAfter follows a message: a y/N brought up while a move through the socket goes on
-// (not by a key of the user's, unless that key went to the place) takes no y for
-// remoteWaitY; the place kept is asked of once what was being written closed.
-func (c *CrossModel) remoteAfter(msg tea.Msg, q0 any) {
-	if !c.remoteChain && c.arrived == nil {
+// remoteAfter follows a message: the place kept is asked of once what was being written
+// closed.
+func (c *CrossModel) remoteAfter() {
+	if c.arrived == nil {
 		return
 	}
 	now := c.opt.Now()
-	if c.remoteChain {
-		_, key := msg.(tea.KeyPressMsg)
-		if q := c.question(); q != nil && q != q0 && (!key || c.goneNow) {
-			c.askAfter = now.Add(remoteWaitY)
-		}
-	}
 	a := c.held(now)
 	if a == nil || !a.ask || c.remoteAsk != nil || c.typing() {
 		return
@@ -248,10 +228,12 @@ func (c *CrossModel) goArrived(a remoteArrived, now time.Time) tea.Cmd {
 }
 
 // confirmHeld reports whether key s, one of keys (those that approve or change what is
-// approved), is pressed on the confirmation screen opened from outside before its second
-// passed (design-tui.md 5 章の 6): it is not taken, and why is said.
+// approved), is pressed on the confirmation screen on show before its second passed: one
+// opened from outside (design-tui.md 5 章の 6), or not at the key just pressed or read again
+// (late_screen.go's holdY). It is not taken, and why is said.
 func (m *Model) confirmHeld(s string, keys ...string) bool {
-	if m.remoteView == nil || m.top() != m.remoteView || !slices.Contains(keys, s) || !m.opt.Now().Before(m.confirmAfter) {
+	till, held := m.waits[m.top()]
+	if !held || !slices.Contains(keys, s) || !till.IsZero() && !m.opt.Now().Before(till) {
 		return false
 	}
 	m.setStatus(tConfirmWait.In(m.lang))
@@ -262,6 +244,10 @@ func (m *Model) confirmHeld(s string, keys ...string) bool {
 // none): when it was asked for from outside, its keys wait remoteWaitY and its band says
 // so; a screen read again in place of one so opened keeps both.
 func (m *Model) openedFromOutside(old, v view) {
+	if till, held := m.waits[old]; held && old != nil {
+		delete(m.waits, old)
+		m.waits[v] = till
+	}
 	if old != nil && m.remoteView != nil && old == m.remoteView {
 		m.remoteView = v
 	}
@@ -269,7 +255,7 @@ func (m *Model) openedFromOutside(old, v view) {
 		return
 	}
 	m.remoteView, m.remoteBand = v, m.remoteConfirm
-	m.confirmAfter = m.opt.Now().Add(remoteWaitY)
+	m.holdY(v)
 	m.remoteConfirm = ""
 }
 

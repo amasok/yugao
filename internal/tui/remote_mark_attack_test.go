@@ -412,11 +412,10 @@ func TestRemoteAttackMarkWidth(t *testing.T) {
 func TestRemoteAttackQuestionKinds(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
-	c.remoteChain = true
 	q0 := c.question()
 	yes := 0
 	c.mig = &migState{}
-	c.remoteAfter(nil, q0)
+	c.guardAsk(nil, q0)
 	if !c.askAfter.After(c.opt.Now()) {
 		t.Fatalf("c.mig was not guarded")
 	}
@@ -429,10 +428,9 @@ func TestRemoteAttackQuestionKinds(t *testing.T) {
 	// The screen's own y/N.
 	c, _, k, m, _ := innerInput(t, settings.InputPreview)
 	m.input = nil
-	c.remoteChain = true
 	q0 = c.question()
 	m.confirm = &confirmState{text: "移しますか (y/N)", yes: func() tea.Cmd { yes++; return nil }}
-	c.remoteAfter(nil, q0)
+	c.guardAsk(nil, q0)
 	k.add(500 * time.Millisecond)
 	press2(c, "y")
 	if yes != 0 || m.confirm == nil {
@@ -449,9 +447,8 @@ func TestRemoteAttackQuestionKinds(t *testing.T) {
 	// Exactly 1 second: taken.
 	c, _, k, m, _ = innerInput(t, settings.InputPreview)
 	m.input = nil
-	c.remoteChain = true
 	m.confirm = &confirmState{text: "移しますか (y/N)", yes: func() tea.Cmd { yes++; return nil }}
-	c.remoteAfter(nil, nil)
+	c.guardAsk(nil, nil)
 	k.add(remoteWaitY)
 	press2(c, "Y")
 	if yes != 2 {
@@ -464,18 +461,12 @@ func TestRemoteAttackChainEndsAtUsersKey(t *testing.T) {
 	t.Parallel()
 	c, _, k := remoteModel(t, nil)
 	give(c, remoteChange, "cli", false, time.Time{})
-	if !c.remoteChain {
-		t.Fatal("no chain after going")
-	}
 	k.add(5 * time.Second)
 	press2(c, "j") // the user's own key, nothing asked
-	if c.remoteChain {
-		t.Fatal("the chain did not end at the user's key")
-	}
 	yes := 0
 	q0 := c.question()
 	c.confirm = &confirmState{text: "消しますか (y/N)", yes: func() tea.Cmd { yes++; return nil }}
-	c.remoteAfter(keyMsg("d"), q0)
+	c.guardAsk(keyMsg("d"), q0)
 	press2(c, "y")
 	if yes != 1 {
 		t.Errorf("the user's own y/N was guarded: yes %d", yes)
