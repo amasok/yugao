@@ -189,6 +189,8 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	// trees open in this and the other TUIs.
 	desk := newTreeDesk(e)
 	theme.desk = desk
+	// How wide the overview's left is: one for every screen, read now.
+	theme.layout = wire.TUILayout(wire.WithEnv(e))
 	settings := []wire.Option{wire.WithEnv(e), wire.WithReviewers(cfg.Review.Reviewers), wire.WithSendMode(cfg.Review.Send),
 		wire.WithCleanup(wire.CleanupSetup{Steps: cfg.Merge.Cleanup, OpenAt: desk.openAt})}
 	r := &tuiRun{theme: theme, settings: settings}
@@ -210,7 +212,23 @@ func runTUIEnv(cmd *cobra.Command, e env.Env, start tui.StartAt, lane review.Lan
 	if err != nil {
 		return err
 	}
-	return r.run(ctx, at, notes)
+	err = r.run(ctx, at, notes)
+	saveLayout(theme.layout, time.Second)
+	return err
+}
+
+// saveLayout writes what the screens did not get to (their last tea.Cmd may not have run),
+// waiting for it no longer than wait. The screens are closed: a failure is not said.
+func saveLayout(l tui.Layout, wait time.Duration) {
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		l.Save()
+	}()
+	select {
+	case <-done:
+	case <-time.After(wait):
+	}
 }
 
 // tuiSettings reads config.toml for the TUI, with the keys [keys] sets for the inputs: a
@@ -247,6 +265,7 @@ func repoOptions(s *wire.Services, theme screenOptions) tui.Options {
 		Colors:         tui.ColorsFor(theme.theme, theme.env),
 		InputKeys:      theme.inputKeys,
 		Lane:           theme.lane,
+		Layout:         theme.layout,
 	}
 	// The use cases go in only when there is one: a nil *app.X put in the field's
 	// interface would not be nil, and the screen would offer what is not there (#147).
@@ -292,6 +311,8 @@ type screenOptions struct {
 	lane review.Lane
 	// desk knows the work trees the TUIs have open (nil: none is noted).
 	desk *treeDesk
+	// layout is every screen's (tui.Options.Layout; nil: each its own, not kept).
+	layout tui.Layout
 }
 
 // runCross runs the cross-repo view cs of the folder (openspec/changes/archive/2026-12-05-cross-repo-view

@@ -42,6 +42,7 @@ var keyRoots = []struct {
 var keyAliases = map[string]string{
 	"down": "j", "up": "k", "pgdown": "ctrl+d", "pgup": "ctrl+u", "home": "gg", "end": "G",
 	"ctrl+w h": "h", "ctrl+w l": "l", "shift+tab": "tab", " ": "space", "ctrl+h": "backspace",
+	">": "<", // (the overview's "< >")
 }
 
 // keyAllow are the keys taken without being in the list, with why.

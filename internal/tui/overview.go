@@ -49,6 +49,8 @@ type overviewView struct {
 	rowAt []int // the line of each row of the lists
 	from  int   // the lines on the screen: [from, to)
 	to    int
+
+	side ovSide // the columns shown (z, overview_split.go)
 }
 
 // listsThreads reports whether the overview of ov lists its threads over the whole width,
@@ -268,14 +270,16 @@ func (m *Model) commitsSinceReview() (n int, ok bool) {
 
 // overviewLines are the overview's tab (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 2 章):
 // on the left the PR's description, on the right the rest (GitHub, CI, the reviewers, the
-// approval, the files), folded to its width. Under a width of 100 the right comes below the
-// left. Below both, the whole width: a published change's rounds, the thread lists
-// (listsThreads), and the commits. o's selected thread line (selLine) and the rows' lines
-// (rowAt) are where they are in what is returned.
+// approval, the files), folded to its width; the split is moved, or one of the two shown
+// alone, in overview_split.go. Under a width of 100 the right comes below the left. Below
+// both, the whole width: a published change's rounds, the thread lists (listsThreads), and
+// the commits. o's selected thread line (selLine) and the rows' lines (rowAt) are where they
+// are in what is returned.
 func (m *Model) overviewLines(o *overviewView, w int) []string {
 	var body []string
 	local := beforePR(m.ov)
-	if w < navWide {
+	switch {
+	case w < navWide:
 		if local {
 			// How the review goes before the description, which may be long (local-canvas
 			// design-review.md 1.1).
@@ -286,20 +290,11 @@ func (m *Model) overviewLines(o *overviewView, w int) []string {
 		} else {
 			body = append(m.overviewLeft(w), m.overviewRight(w)...)
 		}
-	} else {
-		// The right has the longer lines (what to do next, what was sent): it is the wider.
-		lw := w * 2 / 5
-		rw := w - lw - 1
-		left := m.overviewLeft(lw)
-		var right []string
-		if local {
-			// The columns of the commits and of the review are made at the width they have.
-			right = append(reflow(m.overviewSent(reflowWidth), rw), m.commitLines(rw, true)...)
-			right = append(right, m.reviewStatusLines(rw, m.opt.Now())...)
-			right = append(right, reflow(append(m.askBox(reflowWidth, m.opt.Now()), m.filesAndThreads(reflowWidth)...), rw)...)
-		} else {
-			right = reflow(m.overviewRight(reflowWidth), rw)
-		}
+	case o.side != ovBoth:
+		body = m.overviewAlone(o.side, w)
+	default:
+		lw, rw := splitWidths(w, m.splitAt(w))
+		left, right := m.overviewLeft(lw), m.rightColumn(rw)
 		for i := 0; i < max(len(left), len(right)); i++ {
 			var l, r string
 			if i < len(left) {
@@ -546,7 +541,7 @@ func (m *Model) overviewSent(w int) []string {
 	body = append(body, m.overviewOutbox(w)...)
 	switch {
 	case m.gitErr != "":
-		body = append(body, stErr.Render(cut(tOvGitErr.F(m.lang, m.gitErr), w)))
+		body = append(body, m.gitErrLine(w)...)
 	case m.diff == nil:
 		body = append(body, tOvLoadingDiff.In(m.lang))
 	}
@@ -777,6 +772,8 @@ func (o *overviewView) key(m *Model, s string) tea.Cmd {
 	case "m":
 		toggleRaw(m)
 		return nil
+	case "<", ">", "=", "z":
+		return o.splitKey(m, s)
 	}
 	ov := m.ov
 	if ov == nil {

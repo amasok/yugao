@@ -162,6 +162,7 @@ These are "no data", "another version" and "unreadable". See the table of [state
 | cross-repository screen registrations | `$XDG_CONFIG_HOME/yugao/folders.toml` | Folders, and the names and `owner/name` of the repositories directly under them |
 | approval key | `$XDG_CONFIG_HOME/yugao/approval.key` (0600) and `revoked-approvals` next to it | Signatures for approvals and PR links. Created at the first approval |
 | agent pull-in count | `$XDG_STATE_HOME/yugao/agent-sync.json` (usually `~/.local/state/yugao/`) | Counts the 30 an hour for `sync_reviews` |
+| the overview's split | `$XDG_STATE_HOME/yugao/tui-layout.json` (0600) | Only how wide the left of the TUI's overview is (20–80, in percent). Deleting it brings back 40% |
 
 `XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME` and `HOME` are used only when they are absolute paths. A relative XDG variable is ignored and the default under `HOME` is used; when `HOME` is empty or relative, yugao does not run and stops with exit code 2 (except `version`).
 
