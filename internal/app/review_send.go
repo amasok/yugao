@@ -291,7 +291,7 @@ func sentAfter(p review.ReviewProposal, approvedAt time.Time) bool {
 // (ReviewProposalView.Used): its way of sending, and its kind. APPROVE only when the user's
 // setting [review] approve_proposal takes it, and never on a screen to approve again (a
 // proposal put after a send failed is Used): the user picks it alone then
-// (openspec/changes/approve-proposal design.md 2 章). Then what cannot be stacked on the
+// (openspec/changes/archive/2026-12-23-approve-proposal design.md 2 章). Then what cannot be stacked on the
 // pending review as it is is put out, as the TUI does, so that the TUI, approval show and
 // the browser begin alike.
 func (p approvalLocal) applyProposal(out *readmodel.ReviewPreview) {
@@ -319,7 +319,7 @@ func (p approvalLocal) applyProposal(out *readmodel.ReviewPreview) {
 
 // WithApproveProposal lets an agent's proposal of APPROVE be the first choice of the screen
 // to review while the user's setting says so ([review] approve_proposal,
-// openspec/changes/approve-proposal design.md 1 章): setting gives whether it is on, and why
+// openspec/changes/archive/2026-12-23-approve-proposal design.md 1 章): setting gives whether it is on, and why
 // it is not used though it is set ("" otherwise). It is called every time a screen with
 // such a proposal is made, and again when the user approves it.
 func (p *Publish) WithApproveProposal(setting func() (on bool, refused string)) *Publish {
@@ -327,15 +327,9 @@ func (p *Publish) WithApproveProposal(setting func() (on bool, refused string)) 
 	return p
 }
 
-// asProposed reports whether approving pv would send at once an APPROVE that an agent
-// proposed and the user has not picked.
-func asProposed(pv readmodel.ReviewPreview) bool {
-	return pv.FromProposal && !pv.IsPending() && pv.Event == readmodel.ReviewApprove
-}
-
 // proposalStands is nil when the proposal pv's APPROVE came from is still the store's,
 // every field as shown, and still used; ErrChanged when it was rewritten, taken away or is
-// no longer used (openspec/changes/approve-proposal design.md 3 章). c and s are the change
+// no longer used (openspec/changes/archive/2026-12-23-approve-proposal design.md 3 章). c and s are the change
 // and its operations as they are in tx.
 func proposalStands(tx ReadTx, pv readmodel.ReviewPreview, c review.Change, s opsState) error {
 	prop, ok, err := tx.ReviewProposal(c.ID)
@@ -521,7 +515,7 @@ func (p *Publish) planReview(ctx context.Context, pv readmodel.ReviewPreview) (*
 	}
 	// An agent's APPROVE the user did not pick: only while the setting takes it (read again),
 	// and never when approving again. build compares the proposal.
-	if asProposed(pv) {
+	if pv.AsProposed() {
 		if pv.Reapprove || p.approveProposal == nil {
 			return nil, ErrChanged
 		}
@@ -679,7 +673,7 @@ func (pl *reviewPlan) build(ctx context.Context, tx ReadTx, by actor.Actor) ([]o
 			link.Number != pv.Number || link.NodeID != pv.PRNodeID || c.HeadOID != pv.HeadOID || c.BaseOID != c0.BaseOID {
 			return ErrChanged
 		}
-		if asProposed(pv) {
+		if pv.AsProposed() {
 			if err := proposalStands(tx, pv, c, s); err != nil {
 				return err
 			}

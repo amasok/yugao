@@ -36,7 +36,7 @@ type ApprovalShow struct {
 }
 
 // WithApproveProposal lets an agent's proposal of APPROVE be the kind shown, as on the
-// TUI's screen, while on says so (openspec/changes/approve-proposal design.md 5 章). on is
+// TUI's screen, while on says so (openspec/changes/archive/2026-12-23-approve-proposal design.md 5 章). on is
 // called only when there is such a proposal in use.
 func (a *ApprovalShow) WithApproveProposal(on func() bool) *ApprovalShow {
 	a.approveProposal = on

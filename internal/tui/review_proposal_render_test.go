@@ -49,7 +49,7 @@ func TestReviewProposalApproveIsANote(t *testing.T) {
 	}
 	reviewSendOf(m).key(m, "v") // COMMENT → APPROVE: the user picked it
 	out = m.renderView(reviewSendOf(m))
-	if strings.Contains(out, "勧めています") || strings.Count(out, "[agent の案]") != 1 {
+	if strings.Contains(out, "勧めています") || strings.Contains(out, "[agent の案]") || strings.Contains(out, "案のまま") {
 		t.Errorf("after picking APPROVE = %s", out)
 	}
 }

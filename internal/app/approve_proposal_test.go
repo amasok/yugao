@@ -14,7 +14,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The user's setting [review] approve_proposal (#303, openspec/changes/approve-proposal
+// The user's setting [review] approve_proposal (#303, openspec/changes/archive/2026-12-23-approve-proposal
 // design.md 2・3 章) on the ports' fakes: when an agent's APPROVE is the first choice, and
 // that one the user did not pick is sent only as it was shown.
 

@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/workspace"
 )
 
-// The user's setting [review] approve_proposal (#303, openspec/changes/approve-proposal
+// The user's setting [review] approve_proposal (#303, openspec/changes/archive/2026-12-23-approve-proposal
 // design.md 1 章), read from config.toml every time a screen with an agent's proposal of
 // APPROVE is made or approved: a running TUI follows the file, and turning it off stops it
 // at once. It is taken only from a file no sandbox can have written: internal/config
@@ -30,7 +30,8 @@ func approveProposal(r registeredRepo, home string) func() (on bool, refused str
 		case cfg.ApproveProposalRefused != "":
 			return false, cfg.ApproveProposalRefused
 		case err != nil:
-			return no(tApproveUnreadable)
+			// Whether it is set is not known: who did not set it is not told of it.
+			return false, ""
 		case !cfg.Review.ApproveProposal:
 			return false, ""
 		case len(cfg.ReadChain) == 0:

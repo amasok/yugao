@@ -61,7 +61,11 @@ func LoadFile(path string) (Config, error) {
 		return cfg, err
 	}
 	if err := toml.Unmarshal(b, &cfg); err != nil {
-		return settings.Default(), fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
+		out := settings.Default()
+		if approveProposalSet.Match(b) {
+			out.ApproveProposalRefused = tConfigInvalid.In(i18n.Default())
+		}
+		return out, fmt.Errorf("parse %s: %s", path, termsafe.ErrorText(err))
 	}
 	if err := validate(cfg); err != nil {
 		cfg.Agent.Command = nil // not run from settings that were refused
@@ -101,7 +105,7 @@ func LoadFile(path string) (Config, error) {
 	// repository).
 	checkMCPRepos(&cfg, path, fi)
 	// [review] approve_proposal lets an agent's APPROVE be a screen's first choice
-	// (openspec/changes/approve-proposal design.md 1 章): the same guards, whatever became of
+	// (openspec/changes/archive/2026-12-23-approve-proposal design.md 1 章): the same guards, whatever became of
 	// [mcp] repos.
 	checkApproveProposal(&cfg, path, fi)
 	return cfg, nil

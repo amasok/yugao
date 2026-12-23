@@ -8,7 +8,7 @@ import (
 )
 
 // The agents' entry points neither read nor change the user's setting [review]
-// approve_proposal (#303, openspec/changes/approve-proposal design.md 1・5 章): their code
+// approve_proposal (#303, openspec/changes/archive/2026-12-23-approve-proposal design.md 1・5 章): their code
 // does not name it, nor why it is not used, nor that a screen's kind is an agent's.
 func TestAgentEntryPointsNeverNameApproveProposal(t *testing.T) {
 	seen := 0

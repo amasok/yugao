@@ -13,7 +13,7 @@ import (
 	"github.com/amasok/yugao/internal/settings"
 )
 
-// [review] approve_proposal (#303, openspec/changes/approve-proposal design.md 1 章): off by
+// [review] approve_proposal (#303, openspec/changes/archive/2026-12-23-approve-proposal design.md 1 章): off by
 // default, taken only from a file no one else can write whose way is known.
 
 func TestApproveProposalRead(t *testing.T) {
@@ -70,14 +70,18 @@ func TestAttackApproveProposalFromBadSettings(t *testing.T) {
 	path := filepath.Join(realDir(t), "config.toml")
 	const on = "[review]\napprove_proposal = true\n"
 	for body, refused := range map[string]bool{
-		on + "[ui]\ntheme = \"pink\"\n":             true, // a check fails
-		on + "send = \"later\"\n":                   true,
-		on + "[ui\n":                                false, // not TOML: nothing is known of it
-		"[review]\napprove_proposal = \"true\"\n":   false,
-		"[review]\napprove_proposal = 1\n":          false,
-		on + "approve_proposal = true\n":            false, // twice
-		on + "[mcp]\nrepos = \"acme/api\"\n":        false,
-		on + strings.Repeat("# x\n", MaxFileSize/4): false,
+		on + "[ui]\ntheme = \"pink\"\n": true, // a check fails
+		on + "send = \"later\"\n":       true,
+		// Not TOML: said only to who wrote that it is on.
+		on + "[ui\n": true,
+		"[review]\napprove_proposal = \"true\"\n":    true,
+		"[review]\napprove_proposal = 1\n":           false,
+		on + "approve_proposal = true\n":             true, // twice
+		on + "[mcp]\nrepos = \"acme/api\"\n":         true,
+		"[ui\n":                                      false,
+		"[review]\napprove_proposal = false\n[ui\n":  false,
+		"[review]\n# approve_proposal = true\n[ui\n": false,
+		on + strings.Repeat("# x\n", MaxFileSize/4):  false,
 	} {
 		writeAt(t, path, body)
 		cfg, err := LoadFile(path)

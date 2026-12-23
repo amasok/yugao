@@ -197,6 +197,10 @@
       agent_prop: "agent の案",
       agent_recommends: "agent ({0}) は承認を勧めています。承認するなら、上の種類で自分で選んでください",
       agent_reason: "agent の案の理由 ({0})",
+      agent_as_is: "agent の案のまま承認します",
+      setting_unused: "設定 approve_proposal を使っていません: {0}",
+      confirm_approve: "⚠ APPROVE で送る: {0} 件 (うち agent の案のまま {1} 件)",
+      rv_reason: "案の理由 ({0}):「{1}」",
       place: "場所",
       head_oid: "head の oid",
       github_head: "GitHub の head",
@@ -417,6 +421,10 @@
       agent_prop: "Agent's proposal",
       agent_recommends: "the agent ({0}) recommends Approve; to approve, pick it yourself in the kind above",
       agent_reason: "Agent's reason ({0})",
+      agent_as_is: "approving as the agent proposed",
+      setting_unused: "the approve_proposal setting is not used: {0}",
+      confirm_approve: "⚠ sent as APPROVE: {0} ({1} as the agent proposed)",
+      rv_reason: "The proposal's reason ({0}): \"{1}\"",
       place: "Place",
       head_oid: "head oid",
       github_head: "GitHub's head",
@@ -1003,6 +1011,9 @@
     return undefined;
   }
   function eventOf(s) { return firstOf(s, "event"); }
+  // approves is whether a review's screen is sent as APPROVE: stacked on the pending review
+  // no kind is sent.
+  function approves(s) { return eventOf(s) === "APPROVE" && firstOf(s, "send_mode") !== "pending"; }
 
   // expectOf is what the page shows a screen sends, as the server's begin item has it
   // (beginItem.withSends): the dialog is drawn from the server's, and a screen whose values
@@ -1026,6 +1037,7 @@
     const e = expectOf(sc);
     const v = (x) => (x === undefined ? null : x);
     if (it.event && it.event !== e.event) return false;
+    if (!!it.as_proposed !== !!sc.as_proposed) return false;
     return (it.send_mode || "") === e.send_mode && (it.method || "") === e.method && v(it.draft) === e.draft &&
       v(it.task) === e.task && it.sends === e.sends && JSON.stringify(it.reviewers || []) === JSON.stringify(e.reviewers) &&
       JSON.stringify(it.cleanup || []) === JSON.stringify(e.cleanup);
@@ -1174,8 +1186,8 @@
       }
       sel.addEventListener("change", () => choose(sc, { what: "event", value: sel.value }));
       r.appendChild(sel);
-      r.appendChild(el("span", agentMark("event", now, firstOf(s, "proposed_event")), "ext"));
-      if (now === "APPROVE") box.appendChild(el("p", t("approve_warn"), "warn-note"));
+      r.appendChild(el("span", now === "APPROVE" && !sc.as_proposed ? "" : agentMark("event", now, firstOf(s, "proposed_event")), "ext"));
+      if (approves(s)) box.appendChild(el("p", t("approve_warn"), "warn-note"));
     }
     if ((c.methods || []).length) {
       const r = row(box, t("merge_method"));
@@ -1241,7 +1253,7 @@
     if (byUser && own && location.pathname !== own) history.pushState({ lane: lane }, "", own);
     const s = sc.screen;
     // APPROVE picked: the screen's frame in the warning's colour (as the TUI's note).
-    $("detail").classList.toggle("warn", eventOf(s) === "APPROVE");
+    $("detail").classList.toggle("warn", approves(s));
     $("detail-title").textContent = (sc.scope ? sc.scope + "  " : "") + sc.head + " · " + word("kind_", s.kind) +
       (sc.lane ? t("lane_in_title", sc.lane) : "") + (sc.approval_fp ? "  fp " + sc.approval_fp : "");
     groupBand(sc);
@@ -1286,15 +1298,20 @@
       if (sd.task_link) dl(d, t("task"), sd.task_link);
       for (const r of sd.reviewers || []) if (r.selected) dl(d, t("reviewers"), "@" + r.name + " (" + r.source + ")");
       // An agent's proposal (#168): marked where the first choice is it; an APPROVE one is
-      // never the first choice. The writer is the store's column, the reason the agent's
-      // text (data, by textContent only).
+      // the first choice only by the user's setting (#303), and then drawn as a warning. The
+      // writer is the store's column, the reason the agent's text (data, by textContent only).
       // A value the user picked (sc.picked) is theirs: not marked even when the same.
       const userPicked = new Set(sc.picked || []);
       const mark = (v, p, what) => v + (p && v === p && !userPicked.has(what) ? t("agent_mark") : "");
-      if (sd.event) dl(d, t("verdict"), mark(sd.event, sd.proposed_event, "event"));
+      if (sd.event) {
+        const v = sd.event === "APPROVE" && !sc.as_proposed ? sd.event : mark(sd.event, sd.proposed_event, "event");
+        dl(d, t("verdict"), sc.as_proposed ? v + "  ⚠ " + t("agent_as_is") : v);
+        if (sc.as_proposed) d.lastElementChild.classList.add("warn-note");
+      }
       if (sd.send_mode) dl(d, t("send_mode"), mark(sd.send_mode, sd.proposed_send_mode, "send_mode"));
-      if (sd.proposed_event === "APPROVE" && sd.event !== "APPROVE") {
+      if (sd.proposed_event === "APPROVE" && !approves(s)) {
         dl(d, t("agent_prop"), t("agent_recommends", sd.proposed_by || "?"));
+        if (sc.setting_unused) dl(d, t("note"), t("setting_unused", sc.setting_unused));
       }
       if (sd.proposed_reason) dl(d, t("agent_reason", sd.proposed_by || "?"), sd.proposed_reason + "\n");
       if (sd.method) dl(d, t("merge_method"), sd.method);
@@ -1407,6 +1424,9 @@
     $("confirm-merge").hidden = !r.merge;
     $("confirm-repos").hidden = !(r.repos > 1);
     $("confirm-repos").textContent = t("confirm_repos", r.repos);
+    const asApprove = (r.items || []).filter((it) => it.event === "APPROVE");
+    $("confirm-approve").hidden = !asApprove.length;
+    $("confirm-approve").textContent = asApprove.length ? t("confirm_approve", asApprove.length, asApprove.filter((it) => it.as_proposed).length) : "";
     const list = $("confirm-list"), ex = $("confirm-excluded");
     clear(list); clear(ex);
     let differs = false;
@@ -1439,6 +1459,7 @@
         }
         li.appendChild(cl);
       }
+      if (it.as_proposed && it.reason) li.appendChild(el("div", t("rv_reason", it.reason_by || "?", it.reason)));
       if (it.event === "APPROVE") li.appendChild(el("div", t("approve_warn"), "warn-note"));
       if (!sameAsPage(it, byID.get(it.id))) {
         differs = true;
