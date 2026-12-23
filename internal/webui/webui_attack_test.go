@@ -557,11 +557,17 @@ func TestAttackConcurrentFinish(t *testing.T) {
 	if f.createsCount() != 1 {
 		t.Errorf("created %d pull requests", f.createsCount())
 	}
-	f.srv.mu.Lock()
-	busy := f.srv.busy
-	f.srv.mu.Unlock()
-	if busy {
-		t.Error("still busy after the approval")
+	// The answer is written before the approval's goroutine lets go: busy ends soon after it.
+	for end := time.Now().Add(10 * time.Second); ; time.Sleep(time.Millisecond) {
+		f.srv.mu.Lock()
+		busy := f.srv.busy
+		f.srv.mu.Unlock()
+		if !busy {
+			return
+		}
+		if time.Now().After(end) {
+			t.Fatal("still busy after the approval")
+		}
 	}
 }
 
