@@ -18,7 +18,8 @@
 - [ ] 2.2 `internal/readmodel/dash.go` の `DashRows`・`dashGroupRow`: レビューの行 (`TheirsOpen` と印を結ぶ。1 章の条件) と、行の印
 - [ ] 2.3 `internal/tui/dash_results.go` の `dashApprovalRow`・`dashApprovalBody`、`dash_approvals.go` の `dashApprovalCols`、`dash_groups.go` の `dashGroupItemLines`: 2 行目。`dashSendRow`: 組の `review_pr` の件の `S`。`dash.go` の `renderDash`: 下の文
 - [ ] 2.4 `internal/tui/dash_filter.go`: `proposal:` (`dashFilter`・`empty`・`clone`・`dashMatch`・`filterWords`・`parseFilter`・`badWordsText`) と案内の文、`?` の `tDashHelpSec4`
-- [ ] 2.5 テスト: design.md 8 章の TUI の分
+- [ ] 2.4b `dash_filter.go` の `is:reviewed` と、1 での `proposal:`、`internal/readmodel/dash.go` の 1 の行の印、`dash.go` の `tallLines` の 2 行目 (design.md 3.1 章)
+- [ ] 2.5 テスト: design.md 8 章の TUI の分と、3.1 章
 - [ ] 2.6 文書: `docs/tui.md` (ダッシュボードの 4 の節・絞り込み・「4 は 1 件 1 行」の文) と英語版
 - [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
 

@@ -1,0 +1,23 @@
+# タスク
+
+設計のレビューと利用者の確認 (`APPROVED`) のあとに始める。#302 (`approval-marks`) を取り込み、archive したあとのブランチから切る (`proposalView`・`4 承認待ち` の文・`review-dashboard` の要件が重なるため。要件の文が変わっていれば、この変更の写しも合わせる)。文言は `internal/i18n` の組で、文書は日本語版と英語版を同じコミットで。
+
+## 1. 設定と組み立て (design.md 1・2・3・5 章)
+
+- [ ] 1.1 `internal/settings/settings.go`: `ReviewConfig.ApproveProposal`・`Config.ApproveProposalRefused`。`internal/config/config.go`・`mcprepos.go`: 書ける権限・`ReadChain`。`internal/wire/places.go` の `placeChecker.check` は `MCP.Repos` を見る
+- [ ] 1.2 `internal/wire`: `MCPRepos.allowed` の道筋の判定を関数に取り出し、設定を読む関数を作って `Publish` と `RepoApproval` に渡す
+- [ ] 1.3 `internal/app/review_send.go`: `applyProposal`・`FromProposal`・`planReview` と `build` の比べ直し。`webpicks.go` の `applyReview`。`approval_show.go`
+- [ ] 1.4 `internal/mcpserver` (`text_tools.go` の `dProposeReview`・`text_schema.go` の `sEvent`)・`internal/cli/text_help_review.go`: 説明の文
+- [ ] 1.5 テスト: design.md 6 章の設定・初めの値・比べ直し
+
+## 2. TUI と Web (4 章)
+
+- [ ] 2.1 `internal/tui/review_send.go` の `gotReviewPrep`、`sendall.go` の `header`・`key` (`v`、`y` の 1 秒の待ち)・`lines` (低い画面)、`review_proposal_text.go`
+- [ ] 2.2 `internal/tui/group.go` の `groupGist`・`lines`
+- [ ] 2.3 `internal/webui/approve.go` の `beginItem` (理由)、`assets/app.js` の判定の行と `<dialog>`
+- [ ] 2.4 `internal/tui` の `4 承認待ち` の下の文
+- [ ] 2.5 テスト: 6 章の持ち越しと画面
+- [ ] 2.6 文書 (`docs/tui.md`・`web.md`・`mcp.md`・`cli.md`・`agents.md`・`workflow.md` と英語版)、`CLAUDE.md` の mcpserver の行、新しい ADR、ADR 0116 からの参照
+- [ ] 2.7 仕上げ: archive と `npm run -s spec:validate`
+
+取り込んだあとに、リーダーがデザインカンプ (リポジトリの外) を直す。
