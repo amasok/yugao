@@ -851,12 +851,14 @@ func (ps *pubView) approve(m *Model) tea.Cmd {
 	}
 }
 
+// gotApproved closes the screen of the change approved (or reads it again). The user may be
+// on another change by now: its screen is left as it is.
 func (m *Model) gotApproved(msg approvedMsg) tea.Cmd {
-	ps := viewOf[*pubView](m)
+	ps := confirmOn[*pubView](m, msg.id)
 	if ps != nil {
 		ps.busy = false
 	}
-	if ps != nil && shownAgain(msg.err) {
+	if ps != nil && ps == viewOf[*pubView](m) && msg.id == m.changeID && shownAgain(msg.err) {
 		return m.prepare(ps.pv.Reapprove, m.keepPub(), againNote(m.lang, msg.err))
 	}
 	if ps != nil {

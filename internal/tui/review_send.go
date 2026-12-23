@@ -88,4 +88,6 @@ func eventText(l i18n.Lang, e string) string {
 	return tEventComment.In(l)
 }
 
-func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd { return m.gotSendApproved(msg.err) }
+func (m *Model) gotReviewApproved(msg reviewApprovedMsg) tea.Cmd {
+	return m.gotSendApproved(msg.id, msg.err)
+}

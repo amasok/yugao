@@ -236,7 +236,7 @@ func (ms *mergeView) key(m *Model, s string) tea.Cmd {
 }
 
 func (m *Model) gotMergeApproved(msg mergeApprovedMsg) tea.Cmd {
-	if ms := viewOf[*mergeView](m); ms != nil {
+	if ms := confirmOn[*mergeView](m, msg.id); ms != nil {
 		ms.busy = false
 		m.drop(ms)
 		if msg.err == nil {

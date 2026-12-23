@@ -212,7 +212,7 @@ func (m *Model) discardLink(lv *linkView) tea.Cmd {
 }
 
 func (m *Model) gotLinkApproved(msg linkApprovedMsg) tea.Cmd {
-	if lv := viewOf[*linkView](m); lv != nil {
+	if lv := confirmOn[*linkView](m, msg.id); lv != nil {
 		lv.busy = false
 		m.drop(lv)
 	}

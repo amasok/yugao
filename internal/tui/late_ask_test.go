@@ -197,13 +197,110 @@ func TestLateAskWaitsForOwnQuestion(t *testing.T) {
 	}
 }
 
+// The screen run without the view (tui.Run) makes a question that came late wait as well.
+func TestLateAskWaitsWithoutTheView(t *testing.T) {
+	t.Parallel()
+	for _, typed := range []bool{false, true} {
+		m := diffModel([]readmodel.DiffFile{sampleFile()})
+		now := time.Date(2026, 12, 23, 0, 0, 0, 0, time.UTC)
+		m.opt.Now = func() time.Time { return now }
+		if typed {
+			press(m, "/")
+		}
+		yes := 0
+		m.askLate(nil, nil, func() tea.Cmd {
+			m.ask("late (y/N)", func() tea.Cmd { yes++; return nil })
+			return nil
+		})
+		if typed {
+			now = now.Add(time.Minute)
+			press(m, "esc")
+		}
+		now = now.Add(remoteWaitY - time.Millisecond)
+		press(m, "y")
+		if yes != 0 || m.confirm == nil || !strings.Contains(m.View().Content, tConfirmWait.In(m.lang)) {
+			t.Fatalf("typed %v: y before the second: yes %d, confirm %v", typed, yes, m.confirm)
+		}
+		now = now.Add(time.Millisecond)
+		press(m, "y")
+		if yes != 1 || m.confirm != nil || m.confirmNote != "" {
+			t.Errorf("typed %v: y after the second: yes %d, confirm %v", typed, yes, m.confirm)
+		}
+
+		// The user's own takes it at once; n on a late one needs no wait.
+		m.ask("own (y/N)", func() tea.Cmd { yes++; return nil })
+		press(m, "y")
+		if yes != 2 {
+			t.Errorf("typed %v: the user's own question waited", typed)
+		}
+		m.Update(lateMsgs()["link"])
+		press(m, "n")
+		if m.confirm != nil {
+			t.Errorf("typed %v: n waited", typed)
+		}
+	}
+}
+
+// The result of an approval leaves the screen of another change as it is, whatever it says;
+// the change's own closes.
+func TestApprovalResultOfAnotherChange(t *testing.T) {
+	t.Parallel()
+	screens := map[string]struct {
+		v    func() view
+		got  func(m *Model, id string, err error)
+		busy func(v view) bool
+	}{
+		"publish": {func() view { return &pubView{busy: true, pv: readmodel.PublishPreview{ChangeID: "chg_x"}} },
+			func(m *Model, id string, err error) { m.gotApproved(approvedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*pubView).busy }},
+		"review": {func() view { return &sendAllView{busy: true, rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}} },
+			func(m *Model, id string, err error) { m.gotReviewApproved(reviewApprovedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*sendAllView).busy }},
+		"respond": {func() view { return &sendAllView{busy: true, resp: &readmodel.RespondPreview{ChangeID: "chg_x"}} },
+			func(m *Model, id string, err error) { m.gotRespApproved(respApprovedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*sendAllView).busy }},
+		"edit": {func() view { ev := &editView{busy: true}; ev.pv.ChangeID = "chg_x"; return ev },
+			func(m *Model, id string, err error) { m.gotEditApproved(editApprovedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*editView).busy }},
+		"merge": {func() view { ms := &mergeView{busy: true}; ms.pv.ChangeID = "chg_x"; return ms },
+			func(m *Model, id string, err error) { m.gotMergeApproved(mergeApprovedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*mergeView).busy }},
+		"link": {func() view { lv := &linkView{busy: true}; lv.pv.ChangeID = "chg_x"; return lv },
+			func(m *Model, id string, err error) { m.gotLinkApproved(linkApprovedMsg{id: id, err: err}) },
+			func(v view) bool { return v.(*linkView).busy }},
+	}
+	for name, s := range screens {
+		for _, err := range []error{nil, app.ErrChanged, errors.New("offline")} {
+			m := diffModel([]readmodel.DiffFile{sampleFile()})
+			v := s.v()
+			m.pushView(v)
+			kept := &sendAllView{rev: &readmodel.ReviewPreview{ChangeID: "chg_x"}}
+			m.sendKept = kept
+			s.got(m, "chg_other", err)
+			if m.top() != v || !s.busy(v) || m.sendKept != kept || m.merged != nil {
+				t.Errorf("%s, %v: the result of another change touched the screen", name, err)
+			}
+			if err != nil && !m.isErr {
+				t.Errorf("%s, %v: not said: %q", name, err, m.status)
+			}
+			if err == app.ErrChanged {
+				continue // (publish and send read the screen again)
+			}
+			s.got(m, "chg_x", err)
+			if m.top() == v {
+				t.Errorf("%s, %v: its own result left the screen open", name, err)
+			}
+		}
+	}
+}
+
 // On show, a question that came late takes no y for a second, also when a key ended what it
 // waited for; one the user's own key asked takes it at once.
 func TestLateAskTakesNoYForASecond(t *testing.T) {
 	t.Parallel()
 	for _, typed := range []bool{false, true} {
 		c, _, k, m, _ := innerInput(t, settings.InputPreview)
-		m.input = nil
+		m.input, m.opt.Now = nil, c.opt.Now
 		if typed {
 			m.pushView(m.dview)
 			m.diff = &readmodel.Diff{Files: []readmodel.DiffFile{sampleFile()}}

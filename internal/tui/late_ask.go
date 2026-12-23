@@ -11,8 +11,9 @@ import (
 // A question (y/N) that comes once work behind the screen ended, not by the key just
 // pressed (#299). While the user types it waits till that is done or given up, and is
 // dropped when the place it was for is no longer on show; on show, it takes no y for
-// remoteWaitY (CrossModel.guardAsk, as one brought up from outside). A question the user's
-// own key brings up at once works at once.
+// remoteWaitY (CrossModel.guardAsk, as one brought up from outside; confirmState.after on
+// the screen run without the view). A question the user's own key brings up at once works at
+// once.
 
 // lateAsk is what brings the question up, waiting, and where the screen was when it came.
 type lateAsk struct {

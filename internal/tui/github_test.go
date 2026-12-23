@@ -154,7 +154,7 @@ func TestLinkOnScreen(t *testing.T) {
 	r.key("B")
 	r.waitFor("made in the browser")
 	r.waitFor("octo/hello の PR #1") // the repository it signs a link to (design.md 2.5)
-	r.key("y")
+	r.yAgain()                      // (it came after a reading: no y is taken for a second)
 	r.waitFor("取り込みました")
 	r.waitFor("GitHub ─ 取り込んだ")
 	if len(f.pulls.Creates()) != 0 {
@@ -173,7 +173,7 @@ func TestStartFromPROnScreen(t *testing.T) {
 	r.waitFor("feat/x → main")
 	r.key("N")
 	r.waitFor("y の PR")
-	r.key("y")
+	r.yAgain()
 	r.waitFor("PR #1 から始めました")
 	r.waitFor("feat/y → main")
 	r.waitFor("GitHub ─ 取り込んだ")

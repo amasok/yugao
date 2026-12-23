@@ -1023,14 +1023,24 @@ type confirmState struct {
 	keys map[string]func() tea.Cmd
 	// late: it came once work behind the screen ended (late_ask.go).
 	late bool
+	// after is when a late one of the screen takes a y (zero: at once).
+	after time.Time
 }
 
 func (m *Model) ask(text string, yes func() tea.Cmd) {
 	m.confirm = &confirmState{text: text, yes: yes, late: m.lateNow}
+	if m.lateNow {
+		m.confirm.after = m.opt.Now().Add(remoteWaitY)
+	}
 }
 
 func (m *Model) confirmKey(s string) tea.Cmd {
 	c := m.confirm
+	m.confirmNote = ""
+	if (s == "y" || s == "Y") && !c.after.IsZero() && m.opt.Now().Before(c.after) {
+		m.confirmNote = tConfirmWait.In(m.lang)
+		return nil
+	}
 	m.confirm = nil
 	if s == "y" || s == "Y" {
 		return c.yes()
