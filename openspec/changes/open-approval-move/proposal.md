@@ -11,7 +11,8 @@
 1. CLI からの `--approval` は、TUI が「4 承認待ち」の一覧を見ているだけなら、その確認画面へ移る。「見ているだけ」に当たらない場合は design.md 2 章に並べる。
 2. 4 から移ったときは、戻った先も 4 にする (3 章)。
 3. 組の画面を開いているときの `--approval` は、確認画面と同じく覚えるだけにする (2.3)。
-4. `held` のとき、`--json` に `held_reason` を出す。値は `approval`・`unfinished`・`busy`・`recent_key`・`just_moved` の 5 つ (4 章)。
+4. 開くまでに読み直しを待つ間に人がキーを押したら、移らず印にする。確認画面の帯に、開いた先の名前を出す (3.1・3.2)。
+5. `held` のとき、`--json` に `held_reason` を出す。値は `approval`・`unfinished`・`busy`・`recent_key`・`just_moved` の 5 つ (4 章)。
 
 ## やらないこと
 
@@ -23,5 +24,5 @@
 
 ## 影響
 
-- `internal/tui` (`remote.go`・`start.go`)・`internal/tuiopen` (`tuiopen.go`・`server.go`・`client.go`)・`internal/readmodel` (`tuitarget.go`)・`cmd/yugao` (`tui.go`・`tui_open.go`)
+- `internal/tui` (`remote.go`・`remote_keys.go`・`start.go`)・`internal/tuiopen` (`tuiopen.go`・`server.go`・`client.go`)・`internal/readmodel` (`tuitarget.go`)・`cmd/yugao` (`tui.go`・`tui_open.go`・`text_help.go`)
 - 文書 `docs/tui.md`・`docs/cli.md`・`docs/mcp.md` と英語版

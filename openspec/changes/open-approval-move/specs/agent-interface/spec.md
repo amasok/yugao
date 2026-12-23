@@ -31,3 +31,15 @@ MCP の `open_in_tui` は、動いている `yugao tui` に開く先 (`target` �
 #### Scenario: 覚えるだけになったわけは出ない
 - **WHEN** 人が返信を書いている TUI に、エージェントが `open_in_tui` で開く先を届ける
 - **THEN** 答えは `state: "held"` で、`held_reason` は無い
+
+### Requirement: MCP と CLI の出力の形をそろえる
+yugao は、CLI の `--json` の出力を、同じ操作の MCP の道具の出力と同じ JSON の型にする (MUST)。例外は `yugao tui open --json` の `held_reason` で、`open_in_tui` は出さない。道具の `change` (CLI の `<change>`) には、変更の id か、ブランチの名前 (その head の開いた・`published` の変更) を渡せる。省いたときは、起動したディレクトリのリポジトリの、今のブランチの開いた・`published` の変更を使い、なければ「このブランチのレビューがありません」で断る。
+根拠: 実装で書く (第 1 段階の design 5・6 章、第 2 段階の design 4.6)、Issue #305
+
+#### Scenario: 同じスレッドを 2 つの入り口で読む
+- **WHEN** 同じ変更について、MCP の `list_threads` と `yugao thread list --json` を呼ぶ
+- **THEN** 2 つの出力の `threads` は同じキーと同じ値を持つ
+
+#### Scenario: ルートで起動した新しいセッション
+- **WHEN** main のディレクトリで起動した MCP サーバーで、`change: "feat/x"` を付けて `wait_for_review` を呼ぶ
+- **THEN** `feat/x` の `published` の変更を待つ

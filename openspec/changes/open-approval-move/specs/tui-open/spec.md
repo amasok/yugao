@@ -1,12 +1,12 @@
 ## ADDED Requirements
 
 ### Requirement: 「4 承認待ち」を見ているだけなら `--approval` で移る
-`cli` から `--approval` の開く先が届いたとき、TUI がダッシュボードの「4 承認待ち」の一覧を見ているだけなら、覚えるだけにせず、その変更の承認の確認画面へ移る (MUST)。絞り込みの入力・選択の画面・y/N の問い・キーの一覧・プレビューの入力が開いているとき、変更に入る途中、プレビューの書き込みの途中は「見ているだけ」に当たらず、覚えるだけにする。最後のキーから 2 秒以内と、移ってから 1 秒以内も同じ。移った先の確認画面は、開いてから 1 秒たつまで `y` を受けない。4 から移ったときは、`esc` で 4 の一覧に戻る。
+`cli` から `--approval` の開く先が届いたとき、TUI がダッシュボードの「4 承認待ち」の一覧を見ているだけなら、覚えるだけにせず、その変更の承認の確認画面へ移る (MUST)。絞り込みの入力・選択の画面・y/N の問い・キーの一覧・プレビューの入力が開いているとき、変更に入る途中、プレビューの書き込みの途中は「見ているだけ」に当たらず、覚えるだけにする。最後のキーから 2 秒以内と、移ってから 1 秒以内も同じ。読み直しを待つ間にキーが押されたら、開かずに印を出す。確認画面は帯に開いた先の名前を出し、開いてから 1 秒たつまで `y` を受けない。4 から移ったときは、`esc` で 4 の一覧に戻る。
 根拠: Issue #305 (open-approval-move の design.md 2・3 章)
 
 #### Scenario: 一覧を見ているだけ
 - **WHEN** 「4 承認待ち」を出して 3 秒キーを押していない TUI に `yugao tui open --approval --json acme/api:add-limiter` を送る
-- **THEN** add-limiter の承認の確認画面が「外から開きました」の帯付きで開き、答えは `"state":"opened"` で `held_reason` は無い
+- **THEN** add-limiter の承認の確認画面が「外から開きました: acme/api:add-limiter」の帯付きで開き、答えは `"state":"opened"` で `held_reason` は無い
 
 #### Scenario: 移った直後の y
 - **WHEN** 4 から移って開いた確認画面で、開いてから 0.5 秒後に `y` を押す
@@ -24,12 +24,20 @@
 - **WHEN** 4 で `?` のキーの一覧を出して 3 秒置いた TUI に `cli` から `--approval` の開く先が届く
 - **THEN** キーの一覧は閉じず、印が出て、呼ぶ側は `held` を受ける
 
+#### Scenario: プレビューの書き込みの途中
+- **WHEN** 4 のプレビューで案を受け入れる書き込みが終わっていない TUI に、最後のキーから 3 秒後、`cli` から `--approval` の開く先が届く
+- **THEN** 書き込みは止まらずに終わり、印が出て、呼ぶ側は `held` を受ける
+
+#### Scenario: 読み直しを待つ間に押したキー
+- **WHEN** ダッシュボードの読み直しの途中に届いた `--approval` に TUI が `opened` と答え、読み終わる前に人が `j` を押す
+- **THEN** 読み終わっても確認画面は開かず、印が出て、`ctrl+o` で開ける
+
 #### Scenario: エージェントから
 - **WHEN** 「4 承認待ち」を見ているだけの TUI に `from: "mcp:claude"` の `--approval` の開く先が届く
 - **THEN** 画面は移らず、印が出る
 
 ### Requirement: `held` のわけを `held_reason` に出す
-`yugao tui open --json` は、`state` が `held` のとき、わけを `held_reason` に次の語で出す (MUST): `approval` (承認の確認画面か組の画面)・`unfinished` (入力・問い・選択などが開いている)・`busy` (途中の作業)・`recent_key` (最後のキーから 2 秒以内)・`just_moved` (移ってから 1 秒以内)。重なればこの順の先のものにする。画面・リポジトリ・書いている中身は出さない。TUI は、`cli` からの要求が `why: true` を持つときだけ語を答える。`why` を知らない TUI に `bad request` で断られたら `why` なしで 1 回だけ送り直し、`held_reason` を出さない。
+`yugao tui open --json` は、`state` が `held` のとき、わけを `held_reason` に次の語で出す (MUST): `approval` (承認の確認画面か組の画面)・`unfinished` (入力・問い・選択・キーの一覧などが開いている)・`busy` (途中の作業)・`recent_key` (最後のキーから 2 秒以内)・`just_moved` (移ってから 1 秒以内)。重なればこの順の先のものにする。画面・リポジトリ・書いている中身は出さない。TUI は、`cli` からの要求が `why: true` を持つときだけ語を答える。`why` を知らない TUI に `bad request` で断られたら `why` なしで 1 回だけ送り直し、`held_reason` を出さない。
 根拠: Issue #305 (open-approval-move の design.md 4 章)
 
 #### Scenario: 確認画面を開いている
@@ -71,7 +79,7 @@
 - **THEN** 標準出力は `{"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
 
 ### Requirement: 受けた TUI は移るか届けるだけにする
-開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認の確認画面か組の画面を開いているときの `--approval`、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
+開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認の確認画面か組の画面を開いているときの `--approval`、4 承認待ちを出していて見ているだけでないときの `--approval` (別の要件)、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
 根拠: Issue #217 (合意の 5・6、asagao#297 とそろえる。tui-open の design-tui.md 1・4・5 章)、Issue #221 (approval-lane の design-ui.md 2.1)、Issue #305
 
 #### Scenario: 返信を書いている間に届く
