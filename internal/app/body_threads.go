@@ -6,6 +6,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/anchor"
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
+	"github.com/amasok/yugao/internal/readmodel"
 )
 
 // The threads on a pull request's title and body (#253, openspec/changes/archive/2026-12-23-body-threads
@@ -61,6 +62,14 @@ type bodyFollow struct {
 	hunks     []anchor.Hunk
 	made      bool
 	base      string // now's digest, once asked for
+	external  bool   // the pull request is opened: others may have written the texts on GitHub
+}
+
+// mark tells on a thread shown (nil about: not on the title or body) whose texts they may be.
+func (f *bodyFollow) mark(about *readmodel.ThreadAbout) {
+	if f != nil && about != nil {
+		about.External = f.external
+	}
 }
 
 // digest is review.TextsDigest of the texts now.
@@ -89,7 +98,7 @@ func followBody(tx ReadTx, c review.Change, ths ...review.Thread) (*bodyFollow, 
 		if !ok {
 			from = now
 		}
-		return &bodyFollow{from: from, now: now}, nil
+		return &bodyFollow{from: from, now: now, external: c.PRNumber != 0}, nil
 	}
 	return nil, nil
 }

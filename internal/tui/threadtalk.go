@@ -214,8 +214,10 @@ func (m *Model) unfoldIn(d *rowList, build func(), th readmodel.Thread) bool {
 		return false
 	}
 	m.dview.setOpen(m, th.ID, true)
-	if p, ok := m.threadProposal(th); ok && p.Proposal == "waiting" {
-		m.openProp(p) // (read whole at once: the next press acts on it)
+	if p, ok := m.threadProposal(th); ok && p.Proposal == "waiting" && !m.staleProposal(p) {
+		// Read whole at once: the next press acts on it. One made on other texts is drawn
+		// without its lines, so it is not read yet should they come back.
+		m.openProp(p)
 	}
 	d.anchor = -1
 	build()
