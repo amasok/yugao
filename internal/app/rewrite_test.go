@@ -13,7 +13,7 @@ import (
 )
 
 // The rewrites proposed on the threads about the title and body (#253,
-// openspec/changes/body-threads design.md 4・5・7 章) on the real store and the hub's fake
+// openspec/changes/archive/2026-12-23-body-threads design.md 4・5・7 章) on the real store and the hub's fake
 // GitHub.
 
 // rewriteFix is an open change with the body 一・二・三 and a thread on its second line.

@@ -52,7 +52,7 @@ type AgentReview interface {
 	// are not here: the user's.
 	DraftReplyFor(ctx context.Context, by actor.Actor, threadRef, body, plan, request string) (review.GHReply, error)
 	// DraftRewrite puts a rewrite of the pull request's title and body on a thread about them
-	// (#253, openspec/changes/body-threads design.md 4 章): it waits for the user, who alone
+	// (#253, openspec/changes/archive/2026-12-23-body-threads design.md 4 章): it waits for the user, who alone
 	// accepts it. It writes neither.
 	DraftRewrite(ctx context.Context, by actor.Actor, in RewriteInput) error
 	Take(ctx context.Context, by actor.Actor, id string) (review.Request, error)

@@ -133,7 +133,7 @@ type DraftReplyInput struct {
 	// or plan is needed, both are written together.
 	Plan string `json:"plan,omitempty" jsonschema:"draft_plan"`
 	// NewTitle, NewBody and Base make plan a rewrite of the pull request's title and body, on
-	// a thread about them (#253, openspec/changes/body-threads design.md 5 章).
+	// a thread about them (#253, openspec/changes/archive/2026-12-23-body-threads design.md 5 章).
 	NewTitle *string `json:"new_title,omitempty" jsonschema:"rewrite_title"`
 	NewBody  *string `json:"new_body,omitempty" jsonschema:"rewrite_body"`
 	Base     string  `json:"base,omitempty" jsonschema:"rewrite_base"`

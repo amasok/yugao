@@ -146,6 +146,7 @@ func (p approvalLocal) localPublish(ctx context.Context, by actor.Actor, c revie
 		n := v.counts(by)
 		out.Unresolved = n.Open + n.Addressed
 		out.Local = n.Open + n.Addressed + n.Resolved
+		out.BodyThreads = unresolvedBody(v.threads)
 		plans := p.commitPlans(v)
 		for i := range out.Commits {
 			out.Commits[i].Plans = plans[out.Commits[i].OID]

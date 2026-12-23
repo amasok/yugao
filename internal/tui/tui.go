@@ -532,6 +532,9 @@ func (m *Model) setErr(err error) {
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
+	if rc := m.rereadCmd(); rc != nil {
+		cmd = tea.Batch(cmd, rc)
+	}
 	if md := m.mdCmd(); md != nil {
 		cmd = tea.Batch(cmd, md)
 	}

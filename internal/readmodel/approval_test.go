@@ -43,6 +43,8 @@ var previewFields = map[string]map[string]string{
 		"Base": fieldOut, "BaseOID": fieldOut, "BaseRef": fieldOut, "Head": fieldOut, "HeadOID": fieldOut, "Title": fieldOut,
 		"Body": fieldOut, "Draft": fieldOut, "Commits": fieldOut, "Unresolved": fieldOut, "Local": fieldOut, "Unreviewed": fieldOut,
 		"UnreviewedOf": fieldScreen, "Warnings": fieldOut, "Reapprove": fieldOut, "Changed": fieldOut, "PushRuns": fieldOut,
+		// Said in Warnings, printed.
+		"BodyThreads":  fieldScreen,
 		"MorePushRuns": fieldOut, "PushRunsOf": fieldSecret, "TaskLink": fieldOut, "TaskFrom": fieldScreen,
 		"TaskNote": fieldScreen, "TaskOff": fieldOut, "BodyWithTask": fieldScreen, "Reviewers": fieldOut},
 	"RespondPreview": {"ChangeID": fieldScreen, "Repo": fieldOut, "Owner": fieldScreen, "Name": fieldScreen, "Number": fieldOut,

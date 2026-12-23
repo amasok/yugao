@@ -36,12 +36,12 @@
 
 ## 4. 確認の画面と `E` (design.md 4.5、design-screens.md 4・5 章)
 
-- [ ] 4.1 `internal/readmodel`: `PublishPreview`・`EditPreview` に未解決の題・本文のスレッドの数、`PublishNotes` の 1 行と `approval.go` の `ApprovalOf`。`internal/app/approval_local.go` の `localPublish`・`internal/app/edit.go` の `editPreview`・`PrepareEdit` で数える
-- [ ] 4.2 `internal/tui/publish.go` の `key`・`keys`・`all`: `c`・戻ったときの `prepare` (`keepPub`)・`y` の確かめ。`text_publish.go` の案内の行
-- [ ] 4.3 `internal/tui/edit.go` の `key`・`all`: 同じ (`prepareEdit`)。開けない画面には出さない。`text_edit.go`。`internal/tui/group.go` の `groupGist`: 未解決の数
-- [ ] 4.4 `internal/webui`: 注意の 1 行が出ることだけを確かめる (口は足さない)
-- [ ] 4.5 文書: `docs/tui.md`・`docs/github.md`・`docs/workflow.md`・`docs/web.md` (注意の 1 行) と英語版
-- [ ] 4.6 テスト: design.md 7 章の PR のあと、design-screens.md 7 章の確認の画面と `E`、承認の指紋が変わらないこと
-- [ ] 4.7 仕上げ: `openspec validate body-threads --strict` で「Archive would refuse」が出ないことを確かめて archive
+- [x] 4.1 `internal/readmodel`: `PublishPreview`・`EditPreview` に未解決の題・本文のスレッドの数、`PublishNotes` の 1 行と `approval.go` の `ApprovalOf`。`internal/app/approval_local.go` の `localPublish`・`internal/app/edit.go` の `editPreview`・`PrepareEdit` で数える
+- [x] 4.2 `internal/tui/publish.go` の `key`・`keys`・`all`: `c`・戻ったときの `prepare` (`keepPub`)・`y` の確かめ。`text_publish.go` の案内の行
+- [x] 4.3 `internal/tui/edit.go` の `key`・`all`: 同じ (`prepareEdit`)。開けない画面には出さない。`text_edit.go`。`internal/tui/group.go` の `groupGist`: 未解決の数
+- [x] 4.4 `internal/webui`: 注意の 1 行が出ることだけを確かめる (口は足さない)
+- [x] 4.5 文書: `docs/tui.md`・`docs/github.md`・`docs/workflow.md`・`docs/web.md` (注意の 1 行) と英語版
+- [x] 4.6 テスト: design.md 7 章の PR のあと、design-screens.md 7 章の確認の画面と `E`、承認の指紋が変わらないこと
+- [x] 4.7 仕上げ: `openspec validate body-threads --strict` で「Archive would refuse」が出ないことを確かめて archive
 
 デザインカンプ (リポジトリの外) は、段 4 を取り込んだあとにリーダーが直す。

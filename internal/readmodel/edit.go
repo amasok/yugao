@@ -48,6 +48,9 @@ type EditPreview struct {
 	Warnings  []termsafe.Text `json:"warnings"`
 	// Reapprove: an earlier rewrite is held or failed (this approval discards it).
 	Reapprove bool `json:"reapprove"`
+	// BodyThreads is how many threads about the title or the body are not resolved, as
+	// PublishPreview's: only told, never in what is approved.
+	BodyThreads int `json:"-"`
 }
 
 // EditLine is one line of a body's diff: Op is " " (kept), "+" (added) or "-" (removed).

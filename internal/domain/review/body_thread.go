@@ -9,7 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/i18n"
 )
 
-// The threads on a pull request's title and body (#253, openspec/changes/body-threads
+// The threads on a pull request's title and body (#253, openspec/changes/archive/2026-12-23-body-threads
 // design.md 3 章): local threads of talk on one's own change, never sent to GitHub, whose
 // lines follow the body as it is rewritten.
 

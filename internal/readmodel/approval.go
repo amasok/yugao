@@ -569,7 +569,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 			}
 			s.Sends = append(s.Sends, req)
 		}
-		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)...)
+		warnings = append(textStrings(pv.Warnings), PublishNotes(pv.BodyThreads, pv.Local, pv.Unresolved, pv.Unreviewed)...)
 	case in.Respond != nil:
 		pv := in.Respond
 		s.Reapprove = new(pv.Reapprove)
@@ -621,7 +621,7 @@ func screenOf(in ApprovalScreenIn, visible map[string]bool) ApprovalScreen {
 		// GitHub's, marked in before and after.
 		trust(&x, pv.ProposedBy, pv.ProposerKind, false, false)
 		s.Sends = append(s.Sends, x)
-		warnings = append(textStrings(pv.Warnings), tEditInTUI.In(i18n.Default()))
+		warnings = append(append(textStrings(pv.Warnings), BodyNotes(pv.BodyThreads)...), tEditInTUI.In(i18n.Default()))
 	case in.Link != nil:
 		// The proposal's row (openspec/changes/archive/2026-12-15-link-own-pr design-ui.md 3 章): what the
 		// screen reads again on GitHub is left to the TUI.
@@ -729,10 +729,20 @@ func trust(x *ApprovalSend, author, kind string, external, labelExternal bool) {
 	x.External, x.LabelExternal = new(external), new(labelExternal)
 }
 
-// PublishNotes are what the screen to publish says of the local threads (local of them,
-// unresolved of those not resolved) and the commits not reviewed (the TUI's words).
-func PublishNotes(local, unresolved, unreviewed int) []string {
-	var out []string
+// BodyNotes are what the screens that send the title and the body say of the threads about
+// them not resolved (body of them; #253).
+func BodyNotes(body int) []string {
+	if body > 0 {
+		return []string{tNoteBody.N(i18n.Default(), body, body)}
+	}
+	return nil
+}
+
+// PublishNotes are what the screen to publish says of the threads about the title and the
+// body not resolved (body of them, first), the local threads (local of them, unresolved of
+// those not resolved) and the commits not reviewed (the TUI's words).
+func PublishNotes(body, local, unresolved, unreviewed int) []string {
+	out := BodyNotes(body)
 	local = max(local, unresolved)
 	switch {
 	case unresolved > 0:

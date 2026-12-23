@@ -75,9 +75,11 @@ var (
 		" Preview    enter thread  c block comment (on diff lines)  C whole comment  m formatted / raw  p back to diff\n"+
 			"            ┃+ added lines  ┃~ changed lines  ┃ only lines near the diff (unmarked blocks take no line comment)")
 
-	tEditHelp = i18n.New(" 書き換え   y 承認して送る  e 題と本文を直す (あなたの案になります)  d 差分 / 全文  x 案を捨てる  esc 戻る\n"+
+	tEditHelp = i18n.New(" 書き換え   y 承認して送る (題・本文に未解決のスレッドがあれば 1 回聞く)  e 題と本文を直す (あなたの案になります)\n"+
+		"            c 題と本文の画面 (行に書いて agent と話す。戻ると読み直す)  d 差分 / 全文  x 案を捨てる  esc 戻る\n"+
 		"            開けないとき (案の後に GitHub で変わった): e 今の GitHub の題と本文で書き直す",
-		" Rewrite    y approve and send  e edit the title and body (it becomes your proposal)  d diff / whole text  x drop the proposal  esc back\n"+
+		" Rewrite    y approve and send (asks once while a thread on the title or body is not resolved)  e edit the title and body (it becomes your proposal)\n"+
+			"            c the title and body's screen (write on a line to the agent; back, it is read again)  d diff / whole text  x drop the proposal  esc back\n"+
 			"            When it cannot open (GitHub changed after the proposal): e write it again from GitHub's title and body")
 
 	tFFHelp = i18n.New(" 早送り     y 取り込む  esc やめる", " Fast-forward  y take in  esc cancel")
@@ -92,9 +94,11 @@ var (
 			"            ↑/↓ pick a row of the cleanup  space put it in / take it out (chosen at first by [merge] cleanup of the settings)\n"+
 			"            [-] is not removed (why is under it). A worktree with ignored files (.env, …) is removed only when put in")
 
-	tPubHelp = i18n.New(" 確認の画面 y 承認して送る  e 題と本文を直す  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
+	tPubHelp = i18n.New(" 確認の画面 y 承認して送る (題・本文に未解決のスレッドがあれば 1 回聞く)  e 題と本文を直す\n"+
+		"            c 題と本文の画面 (行に書いて agent と話す。戻ると読み直す)  D draft にする / しない  t Asana  r レビュアーの段に入る・出る\n"+
 		"            space レビュアーを入れる / 外す  a 足す  enter 打った名前を足す  d 未レビューの差分  m 本文の整形 / 生  esc やめる",
-		" Confirm    y approve and send  e edit the title and body  D draft or not  t Asana  r enter / leave the reviewers\n"+
+		" Confirm    y approve and send (asks once while a thread on the title or body is not resolved)  e edit the title and body\n"+
+			"            c the title and body's screen (write on a line to the agent; back, it is read again)  D draft or not  t Asana  r enter / leave the reviewers\n"+
 			"            space put a reviewer in / out  a add  enter add the typed name  d the diff not reviewed  m body formatted / raw  esc cancel")
 
 	tResponseHelp = i18n.New(" 対応の画面 a 送るに入れる / 外す  t 送るときに解決も (自分が立てたスレッド)  e 直す (なければ書く)  r 返事  i agent に質問 (送らない)  D 自分の下書きを消す\n"+

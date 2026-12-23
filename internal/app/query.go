@@ -723,7 +723,7 @@ func (f ThreadFilter) keep(th review.Thread, comments []review.Comment, side rev
 // were made. An agent never sees the user's drafts. f.Thread, when it is not one of the
 // threads viewer may read of the change, is ErrThreadNotFound, whether there is one or not.
 // Read so, alone, a thread about the title or the body comes with them as they are now and
-// their digest, of the same reading (openspec/changes/body-threads design.md 5 章); a list
+// their digest, of the same reading (openspec/changes/archive/2026-12-23-body-threads design.md 5 章); a list
 // leaves them out.
 func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef string, f ThreadFilter) ([]readmodel.Thread, error) {
 	if _, err := f.keep(review.Thread{}, nil, review.GHSide{}, viewer); err != nil {
