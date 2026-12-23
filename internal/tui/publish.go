@@ -31,6 +31,7 @@ type pubView struct {
 	busy     bool // approving
 	reads    int  // reads again on their way (after e and c): y waits for the last (#43)
 	stale    bool // the title and body's screen was opened from it (c): read again once back
+	unread   bool // reading it again failed: a group keeps its choices only (screenPreview)
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string
@@ -196,7 +197,7 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		return nil
 	case msg.err != nil:
 		if reread {
-			old.reads = max(old.reads-1, 0)
+			old.reads, old.unread = max(old.reads-1, 0), true
 			m.dropFailed(old, msg.err)
 			return nil
 		}

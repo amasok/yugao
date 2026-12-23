@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -104,6 +105,32 @@ func TestGroupKeepsChoicesOfAScreenClosedWhileRead(t *testing.T) {
 		pv, ok := approveGroup(t, m, pub, clk).(readmodel.PublishPreview)
 		if !ok || !pv.Draft || pv.Reviewers[0].Selected || !pv.Reviewers[1].Selected || pv.Body != bodyShorter {
 			t.Errorf("waited %v: approved draft %v, %+v, %q (%q)", wait, pv.Draft, pv.Reviewers, pv.Body, m.status)
+		}
+	}
+}
+
+// The item's screen closed as reading it again failed: the group keeps its choices, and
+// approves them on the title and body as they are then.
+func TestGroupKeepsChoicesOfAScreenNotReadAgain(t *testing.T) {
+	t.Parallel()
+	for _, naming := range []bool{false, true} {
+		m, pub, clk := groupConfirm(t, readmodel.ScreenPublish)
+		pressing(m, "D", "c")
+		theBody(t, m)
+		pub.pub.Body, pub.pub.BodyThreads = bodyShorter, 0
+		pub.err = errors.New("offline")
+		got := pressing(m, "esc")
+		if naming {
+			pressing(m, "r", "a", "k")
+		}
+		hand(m, got)
+		if naming {
+			pressing(m, "esc")
+		}
+		pub.err = nil
+		pv, ok := approveGroup(t, m, pub, clk).(readmodel.PublishPreview)
+		if !ok || !pv.Draft || pv.Body != bodyShorter {
+			t.Errorf("naming %v: approved draft %v, %q (%q)", naming, pv.Draft, pv.Body, m.status)
 		}
 	}
 }
