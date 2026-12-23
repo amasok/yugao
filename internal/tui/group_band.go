@@ -49,13 +49,16 @@ type confirmScreen interface {
 
 func (v *pubView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenPublish }
 func (v *pubView) screenPreview() any {
+	if v.rereading() {
+		return nil // (not what is there now: the group makes its own)
+	}
 	pv := v.pv
 	pv.Draft = v.draft
 	return pv
 }
 func (v *editView) screenOf() (string, string) { return v.pv.ChangeID, readmodel.ScreenEdit }
 func (v *editView) screenPreview() any {
-	if v.blocked != nil {
+	if v.blocked != nil || v.rereading() {
 		return nil
 	}
 	return v.pv

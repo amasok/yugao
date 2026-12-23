@@ -297,12 +297,22 @@ func checkTalked(tx ReadTx, by actor.Actor, id review.ChangeID) error {
 	if err != nil {
 		return err
 	}
-	for _, th := range ths {
-		if th.About != nil && th.State != review.ThreadResolved {
-			return ErrDescribeTalked
-		}
+	if unresolvedBody(ths) > 0 {
+		return ErrDescribeTalked
 	}
 	return nil
+}
+
+// unresolvedBody is how many of ths are about the title or the body and not resolved: open,
+// or only marked addressed.
+func unresolvedBody(ths []review.Thread) int {
+	n := 0
+	for _, th := range ths {
+		if th.About != nil && th.State != review.ThreadResolved {
+			n++
+		}
+	}
+	return n
 }
 
 // planRewrite is plan p's rewrite as shown (nil: none), its staleness told against the texts

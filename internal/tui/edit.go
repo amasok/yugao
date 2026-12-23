@@ -28,6 +28,7 @@ type editView struct {
 	full    bool                  // d: the after's body whole, not the diff
 	busy    bool                  // approving
 	reads   int                   // the reads again on their way: y waits until the last is in
+	stale   bool                  // the title and body's screen was opened from it (c): read again once back
 	off     int
 }
 
@@ -36,6 +37,10 @@ type (
 		id  string
 		pv  readmodel.EditPreview
 		err error
+		// note is what to say once it opened; reread: asked for by a screen open then, which
+		// does not open again when it was closed meanwhile.
+		note   string
+		reread bool
 	}
 	editApprovedMsg struct {
 		id  string
@@ -52,19 +57,21 @@ type editBase struct {
 	setTitle, setBody bool
 }
 
-// prepareEdit opens (or reads again) the screen of a rewrite of the open change.
-func (m *Model) prepareEdit() tea.Cmd {
+// prepareEdit opens (or reads again) the screen of a rewrite of the open change; note is
+// said once it opened.
+func (m *Model) prepareEdit(note string) tea.Cmd {
 	if m.opt.Publish == nil || m.ov == nil {
 		return nil
 	}
-	if ev, ok := m.top().(*editView); ok {
+	ev := viewOf[*editView](m)
+	if ev != nil {
 		ev.reads++
 	}
 	id, p := m.ov.ID, m.opt.Publish
 	m.setStatus(tEditReading.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.PrepareEdit(m.ctx, me, id)
-		return editPrepMsg{id: id, pv: pv, err: err}
+		return editPrepMsg{id: id, pv: pv, err: err, note: note, reread: ev != nil}
 	}
 }
 
@@ -73,6 +80,9 @@ func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
 		return nil
 	}
 	old := viewOf[*editView](m)
+	if msg.reread && old == nil {
+		return m.reload() // (closed: it would come up over what is open now)
+	}
 	reads := 0
 	if old != nil {
 		reads = max(old.reads-1, 0) // another read again still on its way
@@ -81,7 +91,7 @@ func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
 	switch {
 	case errors.As(msg.err, &eb):
 		reopen(m, old, &editView{blocked: eb, reads: reads})
-		m.status = ""
+		m.noteStatus(msg.note)
 	case msg.err != nil:
 		if old != nil {
 			m.drop(old)
@@ -89,7 +99,7 @@ func (m *Model) gotEditPrep(msg editPrepMsg) tea.Cmd {
 		m.setErr(msg.err)
 	default:
 		reopen(m, old, &editView{pv: msg.pv, reads: reads})
-		m.status = ""
+		m.noteStatus(msg.note)
 	}
 	return m.reload()
 }
@@ -175,6 +185,10 @@ func (ev *editView) all(m *Model, w int) []string {
 		out = append(out, wrap(label(tEditTitleLabel.In(l), tEditKeep.F(l, oneLine(pv.BeforeTitle))), "            ", w)...)
 	}
 	out = append(out, "")
+	if notes := readmodel.BodyNotes(pv.BodyThreads); len(notes) > 0 {
+		// Before the body, which may be long, as on the screen to publish.
+		out = append(append(out, confirmNoteLines(l, notes, pv.BodyThreads, w)...), "")
+	}
 	switch {
 	case ev.full:
 		out = append(out, rule(tEditBodyWhole.In(l), w))
@@ -283,10 +297,18 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 		return nil
 	}
 	pv := ev.pv
+	if ev.rereading() && (s == "e" || s == "c" || s == "x") {
+		// The proposal shown may not be the one there now: accepted on c's screen, say.
+		m.setStatus(tBodyReading.In(m.lang))
+		return nil
+	}
 	switch s {
 	case "d":
 		ev.full = !ev.full
 		ev.off = 0
+	case "c":
+		ev.stale = true
+		m.openBody("")
 	case "e":
 		return m.openPREdit(pv.ChangeID, pv.AfterTitle.String()+"\n\n"+review.CanonBody(pv.AfterBody.String()),
 			editBase{title: pv.BeforeTitle.String(), body: review.CanonBody(pv.BeforeBody.String()),
@@ -309,7 +331,7 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 				})
 		})
 	case "y":
-		if ev.reads > 0 {
+		if ev.rereading() {
 			m.setStatus(tReadingAgain.In(m.lang))
 			return nil
 		}
@@ -317,15 +339,20 @@ func (ev *editView) key(m *Model, s string) tea.Cmd {
 			m.setErr(outbox.ErrEditUnchanged)
 			return nil
 		}
-		ev.busy = true
-		m.setStatus(tApproving.In(m.lang))
-		p := m.opt.Publish
-		return func() tea.Msg {
-			_, err := p.ApproveEdit(m.ctx, me, pv)
-			return editApprovedMsg{id: pv.ChangeID, err: err}
-		}
+		return m.askUnresolved(pv.BodyThreads, ev, func() tea.Cmd { return ev.approve(m) })
 	}
 	return nil
+}
+
+// approve approves the rewrite the screen shows, and sends it.
+func (ev *editView) approve(m *Model) tea.Cmd {
+	pv, p := ev.pv, m.opt.Publish
+	ev.busy = true
+	m.setStatus(tApproving.In(m.lang))
+	return func() tea.Msg {
+		_, err := p.ApproveEdit(m.ctx, me, pv)
+		return editApprovedMsg{id: pv.ChangeID, err: err}
+	}
 }
 
 // rewriteOnGitHub opens the input of a proposal on GitHub's title and body as the last
@@ -386,7 +413,7 @@ func (m *Model) savePREdit(text string) tea.Cmd {
 		_, err := rv.UpdateDescription(m.ctx, me, lane, id, tp, bp)
 		return doneMsg{status: written, err: err, saved: true,
 			after: func(m *Model) { m.input = nil },
-			then:  func(m *Model) tea.Cmd { return m.prepareEdit() }}
+			then:  func(m *Model) tea.Cmd { return m.prepareEdit("") }}
 	}
 }
 

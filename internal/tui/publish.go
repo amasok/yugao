@@ -28,7 +28,8 @@ type pubView struct {
 	off      int  // the scroll
 	pin      int  // the lines kept at the foot as last drawn (what is sent)
 	busy     bool // approving
-	reads    int  // reads again on their way (after e): y waits for the last (#43)
+	reads    int  // reads again on their way (after e and c): y waits for the last (#43)
+	stale    bool // the title and body's screen was opened from it (c): read again once back
 	showDiff bool // d: the unreviewed commits' diff in place of the body
 	diff     *readmodel.Diff
 	diffErr  string
@@ -50,6 +51,8 @@ type (
 		pv    readmodel.PublishPreview
 		err   error
 		note  string // what to say once it opened ("画面を開いたあとに内容が変わりました")
+		// reread: asked for by a screen open then. Closed meanwhile, it does not open again.
+		reread bool
 	}
 	approvedMsg struct {
 		id  string
@@ -153,13 +156,14 @@ func (m *Model) prepare(again bool, keep *pubKeep, note string) tea.Cmd {
 		return nil
 	}
 	id, p := m.ov.ID, m.opt.Publish
-	if ps := viewOf[*pubView](m); ps != nil {
+	ps := viewOf[*pubView](m)
+	if ps != nil {
 		ps.reads++
 	}
 	m.setStatus(tPubAsking.In(m.lang))
 	return func() tea.Msg {
 		pv, err := p.Prepare(m.ctx, me, id, again)
-		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note}
+		return prepMsg{id: id, again: again, keep: keep, pv: pv, err: err, note: note, reread: ps != nil}
 	}
 }
 
@@ -171,6 +175,9 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 	// The screen read again: under another screen opened meanwhile, it closes there and the
 	// new one opens on top (it does not stay behind, waiting for a read already in).
 	old := viewOf[*pubView](m)
+	if msg.reread && old == nil {
+		return nil // (closed: it would come up over what is open now, the title and body's screen say)
+	}
 	if msg.err != nil {
 		m.remoteConfirm = "" // (not opened)
 		if old != nil {
@@ -206,11 +213,7 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 			note = tPubNoteJoin.F(m.lang, note, lost)
 		}
 	}
-	if note != "" {
-		m.setErr(errors.New(note))
-	} else {
-		m.status = ""
-	}
+	m.noteStatus(note)
 	return nil
 }
 
@@ -319,12 +322,19 @@ func (ps *pubView) keys(m *Model) string {
 	if ps.showDiff {
 		return tPubKeysDiff.In(l)
 	}
-	// t Asana, a add, m drawn/raw are in ? (design-screens.md 2.6).
-	if ps.pv.Unreviewed > 0 {
+	// t Asana, a add, m drawn/raw are in ? (design-screens.md 2.6), and D, which its own
+	// line tells.
+	switch {
+	case ps.pv.Unreviewed > 0:
 		return tPubKeysUnrev.In(l)
+	case m.width < pubKeysWide:
+		return tPubKeysNarrow.In(l)
 	}
 	return tPubKeys.In(l)
 }
+
+// pubKeysWide is the width from which tPubKeys fits on the keys' line.
+const pubKeysWide = 84
 
 func (*pubView) help(m *Model) []string { return helpOf(m, tPubHelp) }
 
@@ -418,15 +428,7 @@ func (ps *pubView) all(m *Model, w int) []string {
 	out = append(out, pushRunLines(l, pv.PushRuns, pv.MorePushRuns, w)...)
 	// The notes come before the body, which may be long. The same words approval show prints
 	// (readmodel.ApprovalOf).
-	notes := readmodel.PublishNotes(pv.Local, pv.Unresolved, pv.Unreviewed)
-	if len(notes) > 0 {
-		out = append(out, rule(tPubNotesRule.In(l), w))
-		for _, n := range notes {
-			for _, s := range wrap(n, "   ", w) {
-				out = append(out, stWarn.Render(s))
-			}
-		}
-	}
+	out = append(out, confirmNoteLines(l, readmodel.PublishNotes(pv.BodyThreads, pv.Local, pv.Unresolved, pv.Unreviewed), pv.BodyThreads, w)...)
 	if body := ps.body(); strings.TrimSpace(body.String()) == "" {
 		out = append(out, rule(tPubBodyRule.In(l), w), stDim.Render(tPubNoBody.In(l)))
 	} else {
@@ -777,14 +779,24 @@ func (ps *pubView) key(m *Model, s string) tea.Cmd {
 		if !ps.showDiff {
 			m.keyMoved(tPubMovedAdd, "a")
 		}
-	case "e":
-		return ps.openDescription(m)
+	case "e", "c":
+		if ps.rereading() {
+			// e would open on the texts before what was accepted on c's screen, and c's screen
+			// would be under this one read again.
+			m.setStatus(tBodyReading.In(m.lang))
+			return nil
+		}
+		if s == "e" {
+			return ps.openDescription(m)
+		}
+		ps.stale = true
+		m.openBody("")
 	case "y":
-		if ps.reads > 0 {
+		if ps.rereading() {
 			m.setStatus(tReadingAgain.In(m.lang))
 			return nil
 		}
-		return ps.approve(m)
+		return m.askUnresolved(ps.pv.BodyThreads, ps, func() tea.Cmd { return ps.approve(m) })
 	}
 	return nil
 }
@@ -1062,7 +1074,7 @@ func (m *Model) publishOverviewKey(s string) (tea.Cmd, bool) {
 			m.setStatus(tSendingWait.In(l))
 			return nil, true
 		}
-		return m.prepareEdit(), true
+		return m.prepareEdit(""), true
 	case "r":
 		if m.opt.Publish == nil {
 			return nil, true

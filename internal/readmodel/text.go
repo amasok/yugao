@@ -72,6 +72,10 @@ var (
 	tNoteUnresolved = i18n.NewN("ローカルのスレッド %d 件 (agent との会話を含む) は PR に載りません ・ 未解決 %d",
 		"%d local thread (with its talk with the agent) is not put on the PR · %d unresolved",
 		"%d local threads (with their talks with the agent) are not put on the PR · %d unresolved")
+	// The threads about the title or the body not resolved (openspec/changes/body-threads
+	// design-screens.md 4 章).
+	tNoteBody = i18n.NewN("題・本文に未解決のスレッドが %d 件あります",
+		"%d thread on the title or body is not resolved", "%d threads on the title or body are not resolved")
 	tNoteUnreviewed = i18n.NewN("レビューしていないコミットが %d 件あります", "%d commit is not reviewed", "%d commits are not reviewed")
 	tPendingHasBody = i18n.New("GitHub の下書きのレビューに本文があります", "the pending review on GitHub has a body")
 

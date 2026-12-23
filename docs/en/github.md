@@ -41,7 +41,7 @@ The [cross-repository screen](tui.md#cross-repository-screen), opened in a folde
 ## Opening a PR
 
 1. `P` on the overview. yugao asks GitHub about you (the viewer) and the repository, looks at the remote branch with `git ls-remote`, and shows the confirmation screen.
-2. When you approve with `y`, the values on the screen (the push target URL, base and head oids, title, body, draft, viewer, what runs on push) become a fingerprint, and two operations, push and PR creation, are queued locally.
+2. When you approve with `y`, the values on the screen (the push target URL, base and head oids, title, body, draft, viewer, what runs on push) become a fingerprint, and two operations, push and PR creation, are queued locally. While a thread on the title or body is not resolved, it asks once before that. The threads' text and their count are neither in the fingerprint nor in what is sent.
 3. They are sent right away. Before each operation, the fingerprint is read again from git and the local DB and compared. If it differs, the operation is not sent and becomes `held` (commits after approval, a rewritten push target, changes to what runs on push, a different GitHub account, and so on). Before that, the approval's signature is checked ("Protecting against an agent inside a sandbox" below).
 4. Push: `git push --porcelain --no-follow-tags -- <push target> <oid>:refs/heads/<branch>`. If the remote already has the approved oid, nothing is sent.
 5. Creating the PR: first it checks that the remote branch is still at the approved oid (if not, `held`). The PR is created with the mark `<!-- yugao:op=<22 characters> -->` at the end of the body. Once created, the change becomes `published`, and the PR's number and URL are recorded.

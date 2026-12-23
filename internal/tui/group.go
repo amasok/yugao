@@ -746,7 +746,7 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 	head := "[" + itoa(n) + "]"
 	switch v := pv.(type) {
 	case readmodel.PublishPreview:
-		return head + " " + tGroupSumPR.F(l, oneLine(v.Title))
+		return head + " " + tGroupSumPR.F(l, oneLine(v.Title)) + bodyGist(l, v)
 	case readmodel.RespondPreview:
 		return head + " " + respondGist(l, v.Number, v.Replies, v.Resolves)
 	case readmodel.ReviewPreview:
@@ -761,7 +761,7 @@ func groupGist(l i18n.Lang, n int, pv any) string {
 	case readmodel.MergePreview:
 		return head + " #" + itoa(v.Number) + " " + tGroupSumMerge.F(l, v.Method)
 	case readmodel.EditPreview:
-		return head + " #" + itoa(v.Number) + " " + tGroupSumEdit.F(l, oneLine(v.BeforeTitle), oneLine(v.AfterTitle))
+		return head + " #" + itoa(v.Number) + " " + tGroupSumEdit.F(l, oneLine(v.BeforeTitle), oneLine(v.AfterTitle)) + bodyGist(l, v)
 	case readmodel.LinkPreview:
 		return head + " " + tGroupSumLink.F(l, v.Number, oneLine(v.Title))
 	}

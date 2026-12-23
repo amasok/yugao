@@ -124,8 +124,8 @@ func hintCases2() []hintCase {
 			return m
 		}, []string{"enter", "tab", "m", "d", "?"}, nil},
 		// 2.6
-		{"publish", push(func() view { return &pubView{pv: plain} }, nil), []string{"y", "e", "r", "D", "esc", "?"}, nil},
-		{"publish, unreviewed", push(func() view { p := plain; p.Unreviewed = 1; return &pubView{pv: p} }, nil), []string{"y", "e", "d", "r", "esc", "?"}, nil},
+		{"publish", push(func() view { return &pubView{pv: plain} }, nil), []string{"y", "e", "c", "r", "esc", "?"}, nil},
+		{"publish, unreviewed", push(func() view { p := plain; p.Unreviewed = 1; return &pubView{pv: p} }, nil), []string{"y", "e", "c", "d", "esc", "?"}, nil},
 		{"publish, reviewers", push(func() view { return &pubView{pv: plain, revOn: true} }, nil), []string{"space", "a", "r", "?"}, nil},
 		{"publish, a name", push(func() view { return &pubView{pv: plain, add: &nameInput{}} }, nil), []string{"enter", "esc"}, nil},
 		{"publish, the diff", push(func() view { return &pubView{pv: plain, showDiff: true} }, nil), []string{"d", "esc", "?"}, nil},
@@ -135,7 +135,7 @@ func hintCases2() []hintCase {
 			[]string{"y", "space", "p", "esc", "?"}, []i18n.Text{tSendKeysYStack}},
 		{"send, the diff", push(func() view { v := respSend(respPV("chg_x")); v.showDiff = true; return v }, nil), []string{"d", "esc", "?"}, nil},
 		{"send, a name", push(func() view { v := respSend(respPV("chg_x")); v.add = &nameInput{}; return v }, nil), []string{"enter", "esc"}, nil},
-		{"edit", push(func() view { return &editView{} }, nil), []string{"y", "e", "d", "x", "?"}, nil},
+		{"edit", push(func() view { return &editView{} }, nil), []string{"y", "e", "c", "d", "x", "?"}, nil},
 		{"edit, moved on GitHub", push(func() view { return &editView{blocked: &app.EditBlockedError{Moved: true}} }, nil), []string{"e", "?"}, nil},
 		{"edit, blocked", push(func() view { return &editView{blocked: &app.EditBlockedError{}} }, nil), []string{"?"}, nil},
 		{"link", push(func() view { return &linkView{} }, nil), []string{"y", "d", "?"}, nil},

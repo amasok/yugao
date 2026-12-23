@@ -268,16 +268,21 @@ func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef str
 		return out, ErrPRNotOpen
 	}
 	var edit *review.PREdit
+	var ths []review.Thread
 	if err := p.store.View(ctx, func(tx ReadTx) error {
 		e, ok, err := tx.PREdit(id)
+		if err != nil {
+			return err
+		}
 		if ok {
 			edit = &e
 		}
+		ths, err = tx.Threads(id)
 		return err
 	}); err != nil {
 		return out, err
 	}
-	if out, err = editPreview(c, m, s, edit, read.RawTitle, read.RawBody, read.ReadAt); err != nil {
+	if out, err = editPreview(c, m, s, edit, ths, read.RawTitle, read.RawBody, read.ReadAt); err != nil {
 		return out, err
 	}
 	viewer, err := p.remote.Viewer(ctx)
@@ -290,8 +295,9 @@ func (p *Publish) PrepareEdit(ctx context.Context, by actor.Actor, changeRef str
 
 // editPreview is the screen of a rewrite of change c (PrepareEdit's local stage) from
 // GitHub's title and body as read (raw), by proposal edit (nil: none): a *EditBlockedError
-// with what is not as it must be (design.md 4.2), or the screen but the viewer.
-func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PREdit, rawTitle, rawBody string,
+// with what is not as it must be (design.md 4.2), or the screen but the viewer. ths are c's
+// threads: those about the title or the body not resolved are only counted.
+func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PREdit, ths []review.Thread, rawTitle, rawBody string,
 	readAt time.Time) (readmodel.EditPreview, error) {
 	var out readmodel.EditPreview
 	if err := c.CheckEditable(); err != nil {
@@ -340,7 +346,8 @@ func editPreview(c review.Change, m review.RepoMeta, s opsState, edit *review.PR
 		Number: link.Number, PRNodeID: link.NodeID, ReadAt: readAt.UTC(),
 		BeforeTitle: termsafe.TextOf(beforeTitle), AfterTitle: termsafe.TextOf(afterTitle),
 		BeforeBody: termsafe.TextOf(beforeBody), AfterBody: termsafe.TextOf(afterBody),
-		BodyDiff: []readmodel.EditLine{}, Warnings: []termsafe.Text{}, Reapprove: again}
+		BodyDiff: []readmodel.EditLine{}, Warnings: []termsafe.Text{}, Reapprove: again,
+		BodyThreads: unresolvedBody(ths)}
 	if edit != nil {
 		out.HasProposal, out.ProposedBy, out.ProposedAt = true, termsafe.String(string(edit.CreatedBy)), edit.UpdatedAt.UTC()
 		out.ProposerKind = string(edit.CreatedBy.Kind())

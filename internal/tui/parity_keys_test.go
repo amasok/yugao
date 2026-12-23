@@ -471,7 +471,7 @@ func TestParityKeyLinesAt120(t *testing.T) {
 		{"agent tab", hint("agent tab, waiting"), "a 受け入れる  e 直す  x 案を捨てる  i 書く  enter 差分へ  ? すべて"},
 		{"send, one's PR", hint("send, one's PR"), "y 承認して送る  space 入れる/外す  p 送り方  e 直す  esc やめる  ? すべて"},
 		{"send, another's PR", hint("send, another's PR"), "y 承認して送る  space 入れる/外す  p 送り方  v 種類  esc やめる  ? すべて"},
-		{"publish", hint("publish"), "y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる  ? すべて"},
+		{"publish", hint("publish"), "y 承認して送る  e 題と本文を直す  c 本文に書く  r レビュアー  esc やめる  ? すべて"},
 		{"publish, reviewers", hint("publish, reviewers"), "space 入れる/外す  a 足す  r 段から出る  ? すべて"},
 	} {
 		s := screenOf(tc.make(t))

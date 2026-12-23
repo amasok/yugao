@@ -67,10 +67,10 @@ func TestTextsInEnglish(t *testing.T) {
 	if g := GuideFor(outbox.FFDirty, "", "main", ""); g.Reason != jaGuide.Reason || g.Text == jaGuide.Text {
 		t.Errorf("guide = %+v, Japanese %+v", g, jaGuide)
 	}
-	noJapanese(t, "notes", PublishNotes(1, 1, 1)...)
-	noJapanese(t, "notes", PublishNotes(3, 2, 3)...)
-	noJapanese(t, "notes", PublishNotes(3, 0, 0)...)
-	if got := PublishNotes(1, 1, 2); got[0] != "1 local thread (with its talk with the agent) is not put on the PR · 1 unresolved" ||
+	noJapanese(t, "notes", PublishNotes(1, 1, 1, 1)...)
+	noJapanese(t, "notes", PublishNotes(2, 3, 2, 3)...)
+	noJapanese(t, "notes", PublishNotes(0, 3, 0, 0)...)
+	if got := PublishNotes(0, 1, 1, 2); got[0] != "1 local thread (with its talk with the agent) is not put on the PR · 1 unresolved" ||
 		got[1] != "2 commits are not reviewed" {
 		t.Errorf("notes = %q", got)
 	}
@@ -80,13 +80,17 @@ func TestTextsInEnglish(t *testing.T) {
 
 // In Japanese the texts are as they were before they were made pairs.
 func TestTextsInJapanese(t *testing.T) {
-	if got := PublishNotes(3, 1, 0); len(got) != 1 || got[0] != "ローカルのスレッド 3 件 (agent との会話を含む) は PR に載りません ・ 未解決 1" {
+	if got := PublishNotes(1, 4, 2, 0); len(got) != 2 || got[0] != "題・本文に未解決のスレッドが 1 件あります" ||
+		got[1] != "ローカルのスレッド 4 件 (agent との会話を含む) は PR に載りません ・ 未解決 2" {
 		t.Errorf("notes = %q", got)
 	}
-	if got := PublishNotes(2, 0, 0); len(got) != 1 || got[0] != "ローカルのスレッド 2 件 (agent との会話を含む) は PR に載りません" {
+	if got := PublishNotes(0, 3, 1, 0); len(got) != 1 || got[0] != "ローカルのスレッド 3 件 (agent との会話を含む) は PR に載りません ・ 未解決 1" {
 		t.Errorf("notes = %q", got)
 	}
-	if got := PublishNotes(2, 2, 1); len(got) != 2 || got[0] != "ローカルのスレッド 2 件 (agent との会話を含む) は PR に載りません ・ 未解決 2" ||
+	if got := PublishNotes(0, 2, 0, 0); len(got) != 1 || got[0] != "ローカルのスレッド 2 件 (agent との会話を含む) は PR に載りません" {
+		t.Errorf("notes = %q", got)
+	}
+	if got := PublishNotes(0, 2, 2, 1); len(got) != 2 || got[0] != "ローカルのスレッド 2 件 (agent との会話を含む) は PR に載りません ・ 未解決 2" ||
 		got[1] != "レビューしていないコミットが 1 件あります" {
 		t.Errorf("notes = %q", got)
 	}
