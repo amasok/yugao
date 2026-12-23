@@ -159,7 +159,7 @@ func TestSendOldTUIOnlyWithTab(t *testing.T) {
 		{Approvals: true},
 		{Approvals: true, ApprovalsLane: "prj"},
 	} {
-		_, err := Send(ctx, r, p, "cli")
+		_, _, err := Send(ctx, r, p, "cli")
 		var f *Failure
 		if !errors.As(err, &f) || f.Detail != "bad_request" {
 			t.Errorf("%+v = %#v, want bad_request", p, err)
@@ -174,7 +174,7 @@ func TestSendOldTUIOnlyWithTab(t *testing.T) {
 		{`{"error":"bad tab"}`, "bad_tab"},
 	} {
 		r := answerTUI(t, sockDir(t), c.ans)
-		_, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "cli")
+		_, _, err := Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent}, "cli")
 		var f *Failure
 		if !errors.As(err, &f) || f.Detail != c.detail || f.Reason != ReasonRefused {
 			t.Errorf("%s = %#v, want %s", c.ans, err, c.detail)
@@ -193,7 +193,7 @@ func TestSendTabApprovalNotOld(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	_, err = Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent, Approval: true}, "cli")
+	_, _, err = Send(ctx, r, Place{Target: "acme/api:add", Tab: TabAgent, Approval: true}, "cli")
 	var f *Failure
 	if !errors.As(err, &f) {
 		t.Fatalf("err = %v", err)

@@ -267,6 +267,9 @@ type Model struct {
 	remoteConfirm string
 	remoteView    view
 	remoteBand    string
+	// outside is where a confirmation screen was last asked for from outside: its change's
+	// overview to be read, then the screen itself (outsideDue).
+	outside *asked
 
 	moved movedKey // the words typed after a key of before are not keys (moved_keys.go)
 
@@ -787,6 +790,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case cleanTickMsg:
 		return m, tea.Batch(m.clean(), m.cleanTick())
 	case respPrepMsg:
+		m.outsideRead(msg.at)
 		return m, m.gotRespPrep(msg)
 	case revLookupMsg:
 		m.gotLookup(msg)
@@ -794,6 +798,7 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case respApprovedMsg:
 		return m, m.gotRespApproved(msg)
 	case reviewPrepMsg:
+		m.outsideRead(msg.at)
 		return m, m.gotReviewPrep(msg)
 	case reviewApprovedMsg:
 		return m, m.gotReviewApproved(msg)

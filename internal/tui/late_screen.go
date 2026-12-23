@@ -56,6 +56,9 @@ func (m *Model) askedHere() *asked {
 	}
 	at.status, at.band = m.status, m.remoteConfirm
 	m.remoteConfirm = ""
+	if at.band != "" {
+		m.outside = &at
+	}
 	return &at
 }
 

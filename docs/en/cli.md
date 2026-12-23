@@ -610,11 +610,23 @@ It gives a running `yugao tui` a place to open, through its socket. The TUI goes
 ```json
 {"v":1,"delivered":true,"state":"opened","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,
  "tui":{"pid":48213,"ppid":48190,"lane":"prj-security","scope":"","started_at":"…","folder":"/Users/me/prj/security","last_input_at":"…"}}
+{"v":1,"delivered":true,"state":"held","held_reason":"approval","pid":48213,"lane":"prj-security","scope":"","chosen_by":"lane","candidates":1,"tui":{…}}
 {"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}
 {"v":1,"delivered":false,"reason":"refused","detail":"off","pid":48213,"lane":"","scope":"","candidates":1}
 ```
 
-  - `state`: `opened` (it went there), `held` (it kept it), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
+  - `state`: `opened` (it set out for it; with `--approval`, a key the user presses while the TUI finishes reading leaves it as the mark instead), `held` (it kept it; why is in `held_reason` below), `queued` (the TUI was busy and keeps it later; a next place given before the TUI takes it replaces it).
+  - `held_reason` (with `held`): why it only kept the place. The exit code stays 0. Take a missing key (a TUI of a former version) and a value you do not know as a plain `held`. MCP's `open_in_tui` does not give it.
+
+    | Value | Meaning | What to tell the user, for example |
+    |---|---|---|
+    | `approval` | An approval's confirmation screen or a group's screen is open | Finish or close that approval, then "going there" below |
+    | `unfinished` | Something to close is open: an input, a question, a choice, the key list | Close what is open, then "going there" below |
+    | `busy` | Something is being sent, synced or written, or a screen is being opened | Wait for it to end, then "going there" below |
+    | `recent_key` | A key was pressed in the last 2 seconds | `ctrl+o` in the TUI; or give it again after 2 seconds |
+    | `just_moved` | It went to another place less than a second ago | `ctrl+o` in the TUI; or give it again after a second (`approval` next, when that place was a confirmation screen) |
+
+    Going there: when the TUI's bottom line asks "…? (y/N)" and names the place given, `y`. When it names another, `n` and then `ctrl+o`. When it asks nothing, `ctrl+o` (while it asks, `ctrl+o` answers "do not go").
   - `reason`: `not_running`, `not_answering`, `refused`, `lane_mismatch`, `other_home`. `detail` (with `refused`): `off`, `too_many`, `bad_target`, `other_repo`, `not_registered`, `bad_tab` (a tab the TUI does not know), `old_tui` (a TUI of a former version that does not know `--tab`), and `bad_request`, `other_home` (a TUI of another version or settings).
   - `--list --json`: `{"v":1,"tuis":[<the same shape as tui above>, …]}` (the last used first; `[]` when none).
   - The `name`, `chosen_by: "name"` and `name_mismatch` of before are now `lane`, `chosen_by: "lane"` and `lane_mismatch` (`v` stays 1). An outside tool that uses them changes them.

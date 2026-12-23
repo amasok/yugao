@@ -36,15 +36,15 @@ type atDesk struct {
 	places         []tuiopen.Place
 }
 
-func (d *atDesk) Deliver(p tuiopen.Place, from string, _ time.Time) (string, string) {
+func (d *atDesk) Deliver(p tuiopen.Place, from string, _ time.Time) (string, string, string) {
 	d.mu.Lock()
 	defer d.mu.Unlock()
 	d.targets, d.froms, d.approvals = append(d.targets, p.Target), append(d.froms, from), append(d.approvals, p.Approval)
 	d.places = append(d.places, p)
 	if d.state == "" && d.refusal == "" {
-		return tuiopen.StateOpened, ""
+		return tuiopen.StateOpened, "", ""
 	}
-	return d.state, d.refusal
+	return d.state, "", d.refusal
 }
 func (*atDesk) Info() (bool, string, time.Time) { return false, "", time.Time{} }
 func (*atDesk) Where() []string                 { return nil }

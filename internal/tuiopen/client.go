@@ -316,18 +316,42 @@ func lockHeld(path string) bool {
 
 // Send gives r the place p (design.md 3 章) and waits sendWait for what it did: its
 // state, or a Failure (refused, exit code 2) with the refusal in snake_case. from is cli
-// or mcp:<client>.
-func Send(ctx context.Context, r Running, p Place, from string) (string, error) {
+// or mcp:<client>. why is why the TUI only kept it (one of the Why words; "" when it is
+// not held, and of a TUI that does not say): asked from cli only, since an agent's place is
+// always held and what the user is doing is not the agent's to know (open-approval-move
+// design.md 4.4).
+func Send(ctx context.Context, r Running, p Place, from string) (state, why string, err error) {
+	req := request{V: 1, Op: "open", Home: r.home, From: from, Target: p.Target,
+		Approval: p.Approval, Approvals: p.Approvals, ApprovalsLane: p.ApprovalsLane, Tab: p.Tab, Why: from == "cli"}
+	a, err := sendOpen(ctx, r, req)
+	if err == nil && req.Why && a.Error == RefBadRequest && a.State == "" {
+		// A TUI too old to know why refused the request's form and took nothing: once more
+		// without it (open-approval-move design.md 4.3).
+		req.Why = false
+		a, err = sendOpen(ctx, r, req)
+	}
+	if err != nil {
+		return "", "", err
+	}
+	state, err = openState(a, r, p)
+	if state == StateHeld && req.Why {
+		why = knownWhy(a.Why)
+	}
+	return state, why, err
+}
+
+// sendOpen gives r one request on a connection of its own.
+func sendOpen(ctx context.Context, r Running, req request) (answer, error) {
 	conn, err := localsock.Dial(ctx, r.dir, r.path, dialWait)
 	if err != nil {
-		return "", err
+		return answer{}, err
 	}
 	defer conn.Close()
-	a, err := exchange(ctx, conn, request{V: 1, Op: "open", Home: r.home, From: from, Target: p.Target,
-		Approval: p.Approval, Approvals: p.Approvals, ApprovalsLane: p.ApprovalsLane, Tab: p.Tab}, sendWait)
-	if err != nil {
-		return "", err
-	}
+	return exchange(ctx, conn, req, sendWait)
+}
+
+// openState is the state r answered of the place p, or why it did not take it.
+func openState(a answer, r Running, p Place) (string, error) {
 	switch {
 	case a.Info != nil:
 		return "", errBadAnswer

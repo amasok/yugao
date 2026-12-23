@@ -67,6 +67,26 @@ const (
 	StateQueued = "queued"
 )
 
+// Why the TUI only kept a place (held), told to a caller that asks (request.Why): these
+// words only, never what is on the TUI's screen (openspec/changes/archive/2026-12-23-open-approval-move
+// design.md 4 章).
+const (
+	WhyApproval   = "approval"   // a confirmation screen, or a group's, is open
+	WhyUnfinished = "unfinished" // an input, a question, a choice or the keys' list is open
+	WhyBusy       = "busy"       // something is being sent, synced, written or gone to
+	WhyRecentKey  = "recent_key" // a key was pressed just before
+	WhyJustMoved  = "just_moved" // it went to another place just before
+)
+
+// knownWhy is why when it is one of the Why words, else "".
+func knownWhy(why string) string {
+	switch why {
+	case WhyApproval, WhyUnfinished, WhyBusy, WhyRecentKey, WhyJustMoved:
+		return why
+	}
+	return ""
+}
+
 // Place is what a caller asks the TUI to open (approval-lane design-ui.md 2.1): a target
 // (with Approval, its approval's screen), or section 4 (Approvals), narrowed to
 // ApprovalsLane when it is not "". Exactly one of Target and Approvals. Tab is the tab the
@@ -84,8 +104,9 @@ type Place struct {
 type Desk interface {
 	// Deliver gives the TUI a place to open, received at at, and waits for what it did
 	// (state) or why it refused (refusal, one of the Ref marks); queued when it did not
-	// answer in time. The place's forms were checked by the server.
-	Deliver(p Place, from string, at time.Time) (state, refusal string)
+	// answer in time. why is why it was only kept (held), one of the Why words. The
+	// place's forms were checked by the server.
+	Deliver(p Place, from string, at time.Time) (state, why, refusal string)
 	// Info is where the TUI started (inside a repository, its owner/name) and when the
 	// user last used it (zero: never).
 	Info() (inside bool, scope string, lastInput time.Time)
@@ -123,6 +144,9 @@ type request struct {
 	// Tab opens the target on a tab (agent only; design-status.md 12.3). A TUI too old to
 	// know it refuses the request (bad request: an unknown key).
 	Tab string `json:"tab,omitempty"`
+	// Why asks why the place was only kept (open-approval-move design.md 4.3); it means
+	// something from cli only. A TUI too old to know it refuses the request as with Tab.
+	Why bool `json:"why,omitempty"`
 }
 
 // Info is what a TUI answers to info (design.md 3.2).
@@ -144,6 +168,9 @@ type answer struct {
 	Info  *Info  `json:"info,omitempty"`
 	Where *where `json:"where,omitempty"`
 	State string `json:"state,omitempty"`
+	// Why is written only to a caller that asked: one of a former version refuses an answer
+	// with a key it does not know.
+	Why   string `json:"why,omitempty"`
 	Error string `json:"error,omitempty"`
 }
 

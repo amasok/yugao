@@ -146,10 +146,6 @@ func TestRemoteHeld(t *testing.T) {
 			k.add(1900 * time.Millisecond)
 			return "cli", false, time.Time{}
 		},
-		"approval on section 4": func(c *CrossModel, _ *remoteClock) (string, bool, time.Time) {
-			c.dashTo(readmodel.DashApprovals)
-			return "cli", true, time.Time{}
-		},
 		"$EDITOR open": func(c *CrossModel, _ *remoteClock) (string, bool, time.Time) {
 			c.editorOpen = true
 			return "cli", false, time.Time{}
@@ -310,10 +306,32 @@ func TestRemoteBeforeFirstReading(t *testing.T) {
 }
 
 // Every field that means something is being written makes typing() true (design-tui.md 4
-// 章). A new field that takes letters or asks belongs here.
+// 章), and keeps an approval's place for its reason (words; openspec/changes/archive/2026-12-23-open-approval-move
+// design.md 2.2), section 4 on show. A new field that takes letters or asks belongs here,
+// with its word.
 func TestRemoteTypingFields(t *testing.T) {
 	t.Parallel()
+	const un, bz, ap = remoteWhyUnfinished, remoteWhyBusy, remoteWhyApproval
+	words := map[string]string{
+		"confirm": un, "mig": un, "wk": un, "planAsk": un, "mineAsk": un, "getAsk": un, "wtPick": un, "place": un,
+		"places": un, "ghReg": un, "pick": un, "filtering": un, "opening": bz, "waitIn": bz, "leaving": bz, "editor": un,
+		"dash /": un, "dash f": un, "peek e": un, "remoteAsk": un,
+	}
+	inner := map[string]string{
+		"input": un, "confirm": un, "wk": un, "N": un, "O": un, "filter": un, "ask": un, "refs": un, "publish": ap,
+		"sendAll": ap, "merge": ap, "sending": bz, "syncing": bz, "inflight": bz,
+	}
+	heldFor := func(c *CrossModel, name, want string) {
+		t.Helper()
+		if want == "" {
+			t.Errorf("%s: no word", name)
+		}
+		if got := give(c, remoteChange, "cli", true, time.Time{}); got.state != remoteHeld || got.why != want || c.arrived == nil {
+			t.Errorf("%s: %+v (kept %v), want held %s", name, got, c.arrived != nil, want)
+		}
+	}
 	cross := map[string]func(c *CrossModel){
+		"remoteAsk": func(c *CrossModel) { c.remoteAsk = &remoteAskState{} },
 		"confirm":   func(c *CrossModel) { c.confirm = &confirmState{} },
 		"mig":       func(c *CrossModel) { c.mig = &migState{} },
 		"wk":        func(c *CrossModel) { c.wk = &webKeys{} },
@@ -346,6 +364,8 @@ func TestRemoteTypingFields(t *testing.T) {
 		if !c.typing() {
 			t.Errorf("%s: not typing", name)
 		}
+		c.dash.sec = readmodel.DashApprovals
+		heldFor(c, name, words[name])
 	}
 	model := map[string]func(m *Model){
 		"input":    func(m *Model) { m.input = &inputState{} },
@@ -372,6 +392,9 @@ func TestRemoteTypingFields(t *testing.T) {
 		if !m.typing() {
 			t.Errorf("model %s: not typing", name)
 		}
+		c, _, _ := remoteModel(t, nil)
+		c.inner = m
+		heldFor(c, "model "+name, inner[name])
 	}
 }
 
@@ -381,22 +404,22 @@ func TestRemoteDeliver(t *testing.T) {
 	t.Parallel()
 	r := NewRemote()
 	r.wait = 50 * time.Millisecond
-	if st, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: false}, "cli", time.Now()); st != remoteQueued || ref != "" {
-		t.Errorf("no view: %q %q", st, ref)
+	if st, why, ref := r.Deliver(RemotePlace{Target: "acme/api#1", Approval: false}, "cli", time.Now()); st != remoteQueued || why != "" || ref != "" {
+		t.Errorf("no view: %q %q %q", st, why, ref)
 	}
 	// The first is still in the channel: the second replaces it.
 	done := make(chan string, 1)
 	go func() {
-		st, _ := r.Deliver(RemotePlace{Target: "acme/api#2", Approval: false}, "cli", time.Now())
-		done <- st
+		st, why, _ := r.Deliver(RemotePlace{Target: "acme/api#2", Approval: false}, "cli", time.Now())
+		done <- st + " " + why
 	}()
 	time.Sleep(10 * time.Millisecond)
 	m := <-r.ch
 	if m.target != "acme/api#2" {
 		t.Errorf("taken %q", m.target)
 	}
-	m.reply <- remoteReply{state: remoteOpened}
-	if st := <-done; st != remoteOpened {
+	m.reply <- remoteReply{state: remoteHeld, why: remoteWhyBusy}
+	if st := <-done; st != "held busy" {
 		t.Errorf("answered %q", st)
 	}
 	r.input(reposNow)
