@@ -45,7 +45,7 @@ func (q *Query) VersionDiff(ctx context.Context, viewer actor.Actor, threadRef s
 			return err
 		}
 		for _, v := range vs {
-			texts[v.Version] = v.Body
+			texts[v.Version] = versionText(v.Body, v.Rewrite)
 		}
 		// The version of now, which is not among those kept.
 		switch kind {
@@ -55,7 +55,7 @@ func (q *Query) VersionDiff(ctx context.Context, viewer actor.Actor, threadRef s
 				return err
 			}
 			if ok {
-				texts[p.Version] = p.Body
+				texts[p.Version] = versionText(p.Body, p.Rewrite)
 			}
 		case review.ProposalReply:
 			r, ok, err := tx.LiveReply(th.ID)
@@ -88,6 +88,20 @@ func (q *Query) VersionDiff(ctx context.Context, viewer actor.Actor, threadRef s
 	out := readmodel.VersionDiff{Kind: string(kind), From: from, To: version, Older: older}
 	out.Lines, out.Changed, out.TooBig = versionLines(texts[from], after)
 	return out, nil
+}
+
+// versionText is what a version said: its text and, of a rewrite of the title or body
+// (#253), the title and the body it proposed, so that a change in them is never left out.
+func versionText(body string, rw *review.Rewrite) string {
+	if rw == nil {
+		return body
+	}
+	for _, s := range []*string{rw.Title, rw.Body} {
+		if s != nil {
+			body += "\n\n" + *s
+		}
+	}
+	return body
 }
 
 // versionLines are the lines of before to after, kept, removed and added, and how many of

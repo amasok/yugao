@@ -45,6 +45,9 @@ type ThreadOps interface {
 	// version read, from the TUI's lane (Options.Lane).
 	AcceptPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef, seen string, seenVersion int) (review.ThreadPlan, error)
 	EditPlan(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen int, body string) (review.ThreadPlan, error)
+	// The rewrites of the title and body (#253), as the screen showed them.
+	AcceptRewrite(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen review.RewriteSeen) (review.ThreadPlan, error)
+	EditRewrite(ctx context.Context, by actor.Actor, lane review.Lane, threadRef string, seen review.RewriteSeen, title, body string) (review.ThreadPlan, error)
 	DiscardPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	DiscardAcceptedPlan(ctx context.Context, by actor.Actor, threadRef string, seen int) error
 	// What the user asks the agents (ask_agent.go, dash_approvals.go, design-agent.md 3・4 章).

@@ -13,7 +13,7 @@
 | `yugao review start` | ブランチのレビューを始める (head の既定は今のブランチ、`--title`・`--body`)。`--pr` (ほかの人の PR) は「GitHub から取ってくるのは TUI か MCP で」で断る (CLI は sandbox で動き、GitHub に届かない) |
 | `yugao review list` | このリポジトリの変更の一覧 |
 | `yugao review show [<change>]` | 変更の概要と、次にすること |
-| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」) |
+| `yugao review describe [<change>] [--title T] [--body B \| --body-file F] [--discard]` | 題と説明を直す。PR を出したあとは、GitHub の題と本文の書き換えの案を置くだけで送らない (`--discard` で案を消す。下の「review describe (PR を出したあと)」)。題・本文に未解決のスレッドがある間は断る (そのスレッドに書き換え案を置く) |
 | `yugao review propose [<change>] [--event <種類>] [--send-mode <送り方>] [--reason R] [--body B] \| --discard` | ほかの人の PR のレビューの種類 (`COMMENT`・`APPROVE`・`REQUEST_CHANGES`) と送り方 (`submit`・`pending`) の案を、理由 (1,024 バイトまで) とともに置く (MCP の `propose_review`)。`--event`・`--send-mode`・`--body` のどれかは要る。`--body` はレビュー全体のコメント (本文) の案で、会話のスレッドの下書き (受け入れ待ちの提案) になる (65,000 バイトまで。`--json` に `body_drafted: true`)。渡したものだけで今の案を丸ごと置き換え、`--discard` で消す。送らない: 案は確認の画面 (TUI の `S`・`yugao web`) の初めの値になるだけで、`APPROVE` は初めの値にならない。作者が push したあと・案のあとにユーザーがレビューを承認したあとは使われない。自分の PR・閉じた変更は断る。`--json` は `{"change_id": …, "proposal": {event, send_mode, reason, proposed_by, proposed_at, head_oid}}` (消したときは `"proposal": null`) |
 | `yugao review reviewers [<change>] (--reviewer <名前>... \| --clear)` | GitHub でレビューを頼みたい人 (`octocat`) かチーム (`<組織>/<チーム>`) の案を置く。15 まで、今の案を丸ごと置き換え、`--clear` で消す。送らない (頼むのは、ユーザーが TUI の確認の画面で選んで承認したとき)。形の違う名前・16 以上・ほかの組織のチーム・閉じた変更は全部断り、何も書かない |
 | `yugao review refs [<change>] [--set <キー>=<値>]... [--unset <キー>]...` | 変更に外の参照 (照合の鍵のキーと値) を付ける・外す。GitHub には送らない (下の「review refs (外の参照)」) |
@@ -89,6 +89,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 | `yugao thread reply <thread> (--body B \| --body-file F)` | yugao の中のスレッドに返信する (GitHub には送らない。GitHub のスレッドへの返信は `draft-reply`) |
 | `yugao thread addressed <thread> [--commit <oid>]... [--body B \| --body-file F]` | 対応済みにする (修正コミットか説明のどちらかが要る。trailer `Yugao-Thread:` を書いたコミットは `review request` のときに結び付くので、`--commit` は要らない) |
 | `yugao thread draft-reply <thread> [--body B \| --body-file F] [--plan-file F]` | GitHub のスレッド (と会話のスレッド) に返信を下書きする。渡されたスレッドだけ。送るのはユーザーが承認したとき。ユーザーが書いた返信の下書きは置き換えられない。開いたスレッドは対応済みになる。`--plan-file` (`-` で標準入力、16 KiB まで) はスレッドの直し方の対応案 (受け入れ待ち) を置く (MCP の `draft_reply` の `plan`)。返信と対応案はどちらか一方でも両方でもよく、`--plan-file` だけならローカルのスレッドにも置ける。位置 (`--path` など) とは使えない。受け入れられた対応案は書き換えられない (ユーザーが捨てたあとは新しい対応案を置ける)。置いた対応案は `yugao thread list` の文の出力に版と状態つきで出る (`--json` は `plan`) |
+| `yugao thread draft-reply <thread> --plan-file F [--new-title T] [--new-body-file F] --base B` | 題・本文のスレッドに書き換え案を置く (MCP の `draft_reply` の `new_title`・`new_body`・`base`、[mcp.md](mcp.md#題本文のスレッドへの書き換え案))。`--plan-file` は何をどう直したか、`--new-title`・`--new-body-file` は全文 (変えないものは付けない)、`--base` は `yugao thread list --thread <thread> --json` の `about.base`。`--body`・`--path` とは使えず、標準入力 (`-`) はどちらか一方だけ。ユーザーが受け入れた時点で題・本文に入る |
 | `yugao thread draft-reply pr:<番号> --path P --line N [--start-line M] [--side LEFT\|RIGHT] (--body B \| --body-file F)` | ほかの人の PR の差分の行に、レビューの行のコメントを下書きする。`pr:<番号>` (か変更の id) を渡す (省くと今のブランチの自分の変更になる)。行は差分の hunk の中だけ。送るのはユーザーが承認したとき |
 
 ## diff
@@ -130,7 +131,7 @@ yugao review ask --thread K7W2QX -q "返し方の案は？" | (cd "$(mktemp -d)"
 
 ## draft (下書きと提案)
 
-`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、受け入れたあとに結ばれた修正コミットが `fixes` に付きます。`version` は案の版です。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread list --state all --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
+`yugao draft list [<change>] [--json]` は、GitHub に送る前の下書きと agent の提案の状態を出します (MCP の `list_drafts`)。`proposal` は `waiting` (ユーザーの受け入れ待ち)・`accepted` (受け入れ済み。agent は書き換えられない)・空 (ユーザーの下書き)。対応案は `kind: plan` の行で、受け入れたあとに結ばれた修正コミットが `fixes` に付きます。`version` は案の版です。題・本文の書き換え案の行には `rewrite` が付きます。渡されたスレッドと会話・行の下書きだけを出し、ほかは `hidden` に数だけ出します。長いときは後ろの下書きの本文を省きます (`body_omitted`。本文は `yugao thread list --state all --json` の `reply_draft`・`plan`)。受け入れる・直す・捨てるのはユーザーだけです (TUI の agent のタブ)。
 
 ## openspec (読むだけ)
 
@@ -490,7 +491,7 @@ yugao events --follow --reviews [--interval 5m] --jsonl  # GitHub の新着も�
 
 **発言の本文を読む**: 行にあるのは id だけで、本文もスレッドも出ません。`yugao agent messages <change> --after <id> --json` か MCP の `list_messages` で読みます (リポジトリの外から読むなら、MCP の `list_messages` に行の `repo` と `change` を渡します。`[mcp] repos` で許したものだけ)。`after` は「その id より後」を返すので、**行の `message` をそのまま渡すと、その発言は返りません。** 前に読んだ最後の id を渡し、`more: true` なら続きを読みます。渡す id が無いか、消えていて断られたら `start` を渡します (待つ呼び方で `after` を省くと「今から」になり、起こされた発言が返りません)。読んでも id が見つからなければ、あとで agent に見えなくなった発言なので飛ばします。
 
-**受け入れた対応案を読む**: `plan_accepted` の `message` の記録 (`kind` は `accepted` か `edited`、`proposal_kind` は `plan`) の本文は、受け入れる**前の** agent の文です。直して受け入れたときは、ユーザーの文と違います。従うのは今の案で、MCP の `list_threads` に行の `change` と `state: "all"` を渡し、`id` が記録の `thread` と同じスレッドの `plan` (CLI は `yugao thread list <change> --state all --json`) か、`list_drafts` (`yugao draft list`) の `kind: "plan"` を読みます。案が無いか `accepted` でなければ、そのあとユーザーが捨てています。修正を始めないでください。
+**受け入れた対応案を読む**: `plan_accepted` の `message` の記録 (`kind` は `accepted` か `edited`、`proposal_kind` は `plan`) の本文は、受け入れる**前の** agent の文です。直して受け入れたときは、ユーザーの文と違います。従うのは今の案で、MCP の `list_threads` に行の `change` と `state: "all"` を渡し、`id` が記録の `thread` と同じスレッドの `plan` (CLI は `yugao thread list <change> --state all --json`) か、`list_drafts` (`yugao draft list`) の `kind: "plan"` を読みます。案が無いか `accepted` でなければ、そのあとユーザーが捨てています。修正を始めないでください。`plan.rewrite` があれば題・本文の書き換え案で、もう入っています。コミットも `review describe` も要りません。
 
 **カーソル**: 中を読まずに、そのまま次の `--since` に渡す文字列です。**残すのは、いつも最後に出た行の `cursor` です。** それを渡せば、同じ秒の出来事や時計のずれがあっても、取りこぼさず 2 度も出しません。あとで登録したリポジトリは、その時の終わりから読みます (過去は出しません)。リポジトリの名前やパスはカーソルに入りません。MCP の `list_events` が返したカーソル (最後に GitHub の部分 `_gh.<16 進 12 字>` があるもの) もそのまま `--since` に渡せます。GitHub の部分は捨て、出すカーソルには付けません。
 

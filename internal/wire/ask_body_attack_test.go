@@ -46,7 +46,7 @@ func TestAttackAskThreadAboutHostileBody(t *testing.T) {
 		}
 	}
 	other := "別の題"
-	if _, err := s.Review.UpdateDescription(ctx, agent, "", string(c.ID), &other, nil); err != nil {
+	if _, err := s.Review.UpdateDescription(ctx, user, "", string(c.ID), &other, nil); err != nil {
 		t.Fatal(err)
 	}
 	text = askText(t, s, app.AskInput{Target: app.AskTarget{Thread: title}, Question: "q"})

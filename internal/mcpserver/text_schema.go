@@ -69,8 +69,15 @@ var (
 
 	sDraftThread = i18n.New("GitHub のスレッド (origin: github)、ほかの人の PR では会話か行のローカルのスレッドの id。plan だけならローカルのスレッドも。位置 (path・line) とは一緒に渡さない",
 		"The id of a GitHub thread (origin: github), or in another person's pull request, of the conversation or a local line thread; with plan only, a local thread too. Not with a place (path, line)")
-	sDraftPlan = i18n.New("スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ",
-		"The thread's plan (how to fix it, Markdown, up to 16 KiB), never sent to GitHub. Once the user accepts it, fix and link the commit with Yugao-Thread")
+	sDraftPlan = i18n.New("スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ。new_title・new_body と一緒なら書き換えの説明 (何をどう直したか) で、受け入れた時点で題・本文に入るのでコミットは要らない",
+		"The thread's plan (how to fix it, Markdown, up to 16 KiB), never sent to GitHub. Once the user accepts it, fix and link the commit with Yugao-Thread. "+
+			"With new_title or new_body, the note of what the rewrite changes: accepted, it is in the title and body already, with no commit to make")
+	sRewriteTitle = i18n.New("題・本文のスレッドの書き換え案の題 (1 行・256 字まで)。変えないなら渡さない",
+		"The title of a rewrite, on a thread about the title or the body (one line, up to 256 characters). Leave out to keep it")
+	sRewriteBody = i18n.New("書き換え案の本文の全文 (Markdown・65,000 バイトまで)。一部だけでなく全文を渡す。変えないなら渡さない",
+		"The whole body of the rewrite (Markdown, up to 65,000 bytes), not a part of it. Leave out to keep it")
+	sRewriteBase = i18n.New("list_threads の thread で、もとにした title・body と一緒に読んだ about.base。違えば断る (読み直す)",
+		"about.base as read with the title and body it is made on (list_threads' thread). Refused when they changed since (read again)")
 	sDraftBody = i18n.New("GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない",
 		"The text to send to GitHub (Markdown, up to 65,000 bytes). Do not write links to the fix commits: yugao adds them. No hidden parts (link reference definitions, HTML comments) and no outside images")
 	sDraftPath = i18n.New("ほかの人の PR の行のコメント: 差分のファイルのパス",
@@ -225,6 +232,9 @@ var schemaTexts = map[string]i18n.Text{
 	"draft_thread":            sDraftThread,
 	"draft_body":              sDraftBody,
 	"draft_plan":              sDraftPlan,
+	"rewrite_title":           sRewriteTitle,
+	"rewrite_body":            sRewriteBody,
+	"rewrite_base":            sRewriteBase,
 	"draft_path":              sDraftPath,
 	"draft_line":              sDraftLine,
 	"draft_start_line":        sDraftStartLine,

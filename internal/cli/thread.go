@@ -9,6 +9,7 @@ import (
 	"github.com/amasok/yugao/internal/domain/review"
 	"github.com/amasok/yugao/internal/i18n"
 	"github.com/amasok/yugao/internal/readmodel"
+	"github.com/amasok/yugao/internal/termsafe"
 	"github.com/spf13/cobra"
 )
 
@@ -221,11 +222,44 @@ func writeThread(w io.Writer, l i18n.Lang, th readmodel.Thread) {
 		if p.State == string(review.PlanAccepted) {
 			head = tPlanAccepted
 		}
+		if p.Rewrite != nil {
+			head = rewriteHead(*p)
+		}
 		fmt.Fprintf(w, "  ── %s\n", head.F(l, p.Version, p.WrittenBy))
 		for _, line := range strings.Split(strings.TrimRight(p.Body.String(), "\n"), "\n") {
 			fmt.Fprintf(w, "     %s\n", line)
 		}
+		if rw := p.Rewrite; rw != nil {
+			writeRewritten(w, tRewriteTitle.In(l), rw.Title, rw.NewTitle)
+			writeRewritten(w, tRewriteBody.In(l), rw.Body, rw.NewBody)
+		}
 		writePlanFixes(w, l, p.Fixes)
+	}
+}
+
+// rewriteHead is the head of plan p, a rewrite of the title and body (#253).
+func rewriteHead(p readmodel.Plan) i18n.Text {
+	switch {
+	case p.State == string(review.PlanAccepted):
+		return tRewriteAccepted
+	case p.Rewrite.Stale:
+		return tRewriteStale
+	}
+	return tRewriteWaiting
+}
+
+// writeRewritten writes that a rewrite changes the text what names, when it does (changed),
+// and the text it puts, when it is there (a thread read alone).
+func writeRewritten(w io.Writer, what string, changed bool, text termsafe.Text) {
+	if !changed {
+		return
+	}
+	fmt.Fprintf(w, "     ── %s\n", what)
+	if text == "" {
+		return
+	}
+	for _, line := range strings.Split(text.String(), "\n") {
+		fmt.Fprintf(w, "     │ %s\n", line)
 	}
 }
 
@@ -246,13 +280,14 @@ func fixLost(l i18n.Lang, f readmodel.FixCommit) string {
 
 func (c *commands) threadDraftReply() *cobra.Command {
 	var body bodyFlags
-	var planFile string
+	var planFile, newTitle, newBodyFile, base string
 	var asJSON bool
 	var at app.DraftAtInput
 	cmd := hThreadDraftReply.set(&cobra.Command{
-		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
+		Use: "draft-reply <thread> [--body-file F] [--plan-file P]\n  yugao thread draft-reply <thread> --plan-file P [--new-title T] [--new-body-file F] --base B\n  yugao thread draft-reply pr:<number> --path P --line N [--start-line M] [--side LEFT|RIGHT] --body-file F",
 		Example: `  yugao thread draft-reply K7W2QX --body "Fixed in 3c9e1f2: it retries only on 503 now."
   yugao thread draft-reply K7W2QX --plan-file plan.md
+  yugao thread draft-reply K7W2QX --plan-file note.md --new-body-file body.md --base <about.base>
   yugao thread draft-reply pr:123 --path internal/app/wait.go --line 42 --body-file comment.md
   yugao thread draft-reply pr:123 --path README.md --start-line 3 --line 5 --side LEFT --body "Why remove this?"`,
 		Args: cobra.MaximumNArgs(1),
@@ -271,6 +306,26 @@ func (c *commands) threadDraftReply() *cobra.Command {
 				}
 			}
 			placed := at.Path != "" || at.Line != 0 || at.StartLine != 0 || at.Side != ""
+			rw := app.RewriteInput{Plan: plan, Base: base, Request: at.Request}
+			rewrite := cmd.Flags().Changed("new-title") || cmd.Flags().Changed("new-body-file") || cmd.Flags().Changed("base")
+			switch {
+			case rewrite && (placed || set):
+				return i18n.Errorf(tRewriteAlone)
+			case rewrite && (plan == "" || base == "" || len(args) == 0 || !cmd.Flags().Changed("new-title") && !cmd.Flags().Changed("new-body-file")):
+				return i18n.Errorf(tRewriteNeeds)
+			case planFile == "-" && newBodyFile == "-":
+				return i18n.Errorf(tRewriteStdin) // (the second would read as empty)
+			}
+			if cmd.Flags().Changed("new-title") {
+				rw.NewTitle = &newTitle
+			}
+			if cmd.Flags().Changed("new-body-file") {
+				s, err := readTextFile(cmd, "--new-body-file", newBodyFile)
+				if err != nil {
+					return err
+				}
+				rw.NewBody = &s
+			}
 			switch {
 			case placed && cmd.Flags().Changed("plan-file"):
 				return i18n.Errorf(tPlanAndPlace)
@@ -295,6 +350,12 @@ func (c *commands) threadDraftReply() *cobra.Command {
 						return err
 					}
 					thread = string(th.ID)
+				} else if rewrite {
+					thread = args[0]
+					rw.Thread = thread
+					if err := s.Review.DraftRewrite(cmd.Context(), by, rw); err != nil {
+						return err
+					}
 				} else {
 					thread = args[0]
 					if _, err := s.Review.DraftReplyFor(cmd.Context(), by, thread, b, plan, at.Request); err != nil {
@@ -308,7 +369,11 @@ func (c *commands) threadDraftReply() *cobra.Command {
 				if asJSON {
 					return writeJSON(cmd, readmodel.ThreadResult{Thread: view})
 				}
-				fmt.Fprintln(out(cmd), tReplyDrafted.F(Lang(cmd), view.ID))
+				done := tReplyDrafted
+				if rewrite {
+					done = tRewritePut
+				}
+				fmt.Fprintln(out(cmd), done.F(Lang(cmd), view.ID))
 				return nil
 			})
 		},
@@ -321,6 +386,9 @@ func (c *commands) threadDraftReply() *cobra.Command {
 	cmd.Flags().StringVar(&at.Side, "side", "", hl(hfDraftReplySide))
 	cmd.Flags().StringVar(&at.Request, "request", "", hl(hfDraftReplyRequest))
 	cmd.Flags().StringVar(&planFile, "plan-file", "", hl(hfDraftReplyPlanFile))
+	cmd.Flags().StringVar(&newTitle, "new-title", "", hl(hfDraftReplyNewTitle))
+	cmd.Flags().StringVar(&newBodyFile, "new-body-file", "", hl(hfDraftReplyNewBody))
+	cmd.Flags().StringVar(&base, "base", "", hl(hfDraftReplyBase))
 	return cmd
 }
 

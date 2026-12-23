@@ -25,10 +25,13 @@ var (
 	tProposalWaiting  = i18n.New("受け入れ待ち", "waiting")
 	tProposalAccepted = i18n.New("受け入れ済み", "accepted")
 	tDraftUsers       = i18n.New("ユーザー", "the user's")
-	tMessagesHidden   = i18n.NewN("渡されていないスレッドの発言が %d 件", "%d message on threads not handed over", "%d messages on threads not handed over")
-	tMoreMessages     = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
-	tBodyOmitted      = i18n.New("(本文は省きました: yugao thread list --state all の %s で読みます)", "(body left out: read %s in yugao thread list --state all)")
-	tMessagesTimeout  = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
+	// A rewrite of the PR's title and body (#253), after the plan's writer.
+	tDraftRewrite      = i18n.New(" 題・本文の書き換え案", " a rewrite of the title or body")
+	tDraftRewriteStale = i18n.New(" 題・本文の書き換え案 (もとの題か本文が変わった)", " a rewrite of the title or body (they changed since)")
+	tMessagesHidden    = i18n.NewN("渡されていないスレッドの発言が %d 件", "%d message on threads not handed over", "%d messages on threads not handed over")
+	tMoreMessages      = i18n.New("続きがあります: --after %s で読みます", "there is more: read it with --after %s")
+	tBodyOmitted       = i18n.New("(本文は省きました: yugao thread list --state all の %s で読みます)", "(body left out: read %s in yugao thread list --state all)")
+	tMessagesTimeout   = i18n.New("時間内にユーザーの発言がありませんでした (次は --after %s で待ちます)",
 		"the user said nothing in time (wait again with --after %s)")
 	tMessagesSaid        = i18n.New("status: said (次は --after %s で待ちます)", "status: said (wait again with --after %s)")
 	tMessagesWaitRange   = i18n.New("0〜600 秒です", "0 to 600 seconds")
@@ -200,6 +203,11 @@ func (c *commands) draftList() *cobra.Command {
 					where := ""
 					if d.Path != "" {
 						where = fmt.Sprintf(" %s:%d", d.Path, d.Line)
+					}
+					if rw := d.Rewrite; rw != nil {
+						if where = tDraftRewrite.In(l); rw.Stale {
+							where = tDraftRewriteStale.In(l)
+						}
 					}
 					fmt.Fprintf(w, "%s %s [%s] %s%s\n", d.Thread, d.Kind, state, d.WrittenBy, where)
 					writePlanFixes(w, l, d.Fixes)

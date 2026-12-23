@@ -65,8 +65,20 @@ var (
 	tReplyLost       = i18n.New("GitHub の下書きのレビューから消えた返信 (届いていない)", "reply gone from the pending GitHub review (not delivered)")
 	// The thread's plan (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4 章): its version,
 	// its writer and whether the user accepted it.
-	tPlanWaiting    = i18n.New("対応案 v%d (%s) [受け入れ待ち]", "plan v%d (%s) [waiting to be accepted]")
-	tPlanAccepted   = i18n.New("対応案 v%d (%s) [受け入れた]", "plan v%d (%s) [accepted]")
+	tPlanWaiting  = i18n.New("対応案 v%d (%s) [受け入れ待ち]", "plan v%d (%s) [waiting to be accepted]")
+	tPlanAccepted = i18n.New("対応案 v%d (%s) [受け入れた]", "plan v%d (%s) [accepted]")
+	// A rewrite of the PR's title and body (#253).
+	tRewriteWaiting  = i18n.New("書き換え案 v%d (%s) [受け入れ待ち]", "rewrite v%d (%s) [waiting to be accepted]")
+	tRewriteStale    = i18n.New("書き換え案 v%d (%s) [もとの題か本文が変わった。読み直して置き直す]", "rewrite v%d (%s) [the title or body changed since: read again and put it anew]")
+	tRewriteAccepted = i18n.New("書き換え案 v%d (%s) [受け入れた。もう題・本文に入っている]", "rewrite v%d (%s) [accepted: in the title and body already]")
+	tRewriteTitle    = i18n.New("題を変える", "changes the title")
+	tRewriteBody     = i18n.New("本文を変える", "changes the body")
+	tRewritePut      = i18n.New("書き換え案を置きました: %s (題・本文に入るのは、ユーザーが受け入れたときです)", "Put a rewrite: %s (it goes in the title and body when the user accepts it)")
+	tRewriteAlone    = i18n.New("--new-title・--new-body-file・--base は、題・本文のスレッドに --plan-file と一緒に渡します。--body・--body-file・--path・--line とは一緒に使えません",
+		"--new-title, --new-body-file and --base go with --plan-file on a thread about the title or the body: not with --body, --body-file, --path or --line")
+	tRewriteNeeds = i18n.New("書き換え案には、スレッドの id・--plan-file (何をどう直したか)・--base と、--new-title か --new-body-file が要ります",
+		"a rewrite needs a thread's id, --plan-file (what it changes), --base, and --new-title or --new-body-file")
+	tRewriteStdin   = i18n.New("--plan-file と --new-body-file の両方を標準入力から読むことはできません", "--plan-file and --new-body-file cannot both be read from stdin")
 	tPlanFix        = i18n.New("     この案のあとの修正: %s %s (%s)%s", "     fix linked after this plan: %s %s (%s)%s")
 	tThreadOrPlace  = i18n.New("スレッドの id か、--path と --line が要ります", "a thread's id, or --path and --line, is needed")
 	tReplyDrafted   = i18n.New("返信を下書きしました: %s (GitHub に送るのはユーザーが承認したときです)", "Drafted a reply: %s (it is sent to GitHub when the user approves it)")

@@ -124,6 +124,14 @@ func (m *Model) gotVersions(msg versionsMsg) {
 // each before the version of now (design-thread.md 3 章).
 func (m *Model) screenFlow(th readmodel.Thread) []flowItem {
 	flow := threadFlow(m, th)
+	if th.Plan != nil && th.Plan.Rewrite != nil {
+		// The texts it puts, whole (body-threads design-screens.md 6 章).
+		for i := range flow {
+			if flow[i].keep {
+				flow[i] = m.planItemOf(th, true)
+			}
+		}
+	}
 	vs := m.versionItems(th)
 	if len(vs) == 0 {
 		return flow

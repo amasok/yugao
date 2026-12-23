@@ -107,6 +107,9 @@ type DraftItem struct {
 	// (BodyOmitted).
 	AcceptedAt *time.Time  `json:"accepted_at,omitempty"`
 	Fixes      []FixCommit `json:"fixes,omitempty"`
+	// Rewrite is what a plan on a thread about the title or the body changes of them (nil:
+	// nothing, a plan of a note alone), without the texts.
+	Rewrite *PlanRewrite `json:"rewrite,omitempty"`
 	// Request is the request to the agents the draft answers ("" none).
 	Request string `json:"request,omitempty"`
 }

@@ -10,6 +10,7 @@ package tui
 
 import (
 	"context"
+	"fmt"
 
 	tea "charm.land/bubbletea/v2"
 
@@ -116,11 +117,17 @@ func threadProposals(th readmodel.Thread) []readmodel.DraftItem {
 		out = append(out, readmodel.DraftItem{Thread: th.ID, ReplyID: r.ID, Kind: "thread_reply", Body: r.Body, WrittenBy: r.WrittenBy,
 			AuthorKind: r.AuthorKind, Proposal: r.Proposal, Picked: r.Picked, Memo: r.Memo, Version: r.Version})
 	}
-	if p := th.Plan; p != nil {
-		out = append(out, readmodel.DraftItem{Thread: th.ID, Kind: kindPlan, Body: p.Body, WrittenBy: p.WrittenBy,
-			AuthorKind: p.AuthorKind, Proposal: p.State, Version: p.Version, Request: p.Request})
+	if th.Plan != nil {
+		out = append(out, planProposal(th))
 	}
 	return out
+}
+
+// planProposal is th's plan (there is one) as a proposal, with the title and body it puts.
+func planProposal(th readmodel.Thread) readmodel.DraftItem {
+	p := th.Plan
+	return readmodel.DraftItem{Thread: th.ID, Kind: kindPlan, Body: p.Body, WrittenBy: p.WrittenBy,
+		AuthorKind: p.AuthorKind, Proposal: p.State, Version: p.Version, Request: p.Request, Rewrite: p.Rewrite}
 }
 
 // kindPlan is DraftItem.Kind of a thread's plan.
@@ -179,7 +186,10 @@ func (m *Model) switchProposal(thread string, ps []readmodel.DraftItem) {
 // proposalWord is what proposal p is, with its version: "返信案 v2", "対応案 v1".
 func proposalWord(l i18n.Lang, p readmodel.DraftItem) string {
 	w := tAgentReplyProp.In(l)
-	if isPlan(p) {
+	switch {
+	case p.Rewrite != nil:
+		w = tRewriteProp.In(l)
+	case isPlan(p):
 		w = tAgentPlanProp.In(l)
 	}
 	if p.Version > 0 {
@@ -223,7 +233,12 @@ func propKey(p readmodel.DraftItem) string {
 	if isPlan(p) {
 		kind = kindPlan
 	}
-	return p.Thread + "\x00" + kind + "\x00" + itoa(max(p.Version, 1)) + "\x00" + p.Body.String()
+	key := p.Thread + "\x00" + kind + "\x00" + itoa(max(p.Version, 1)) + "\x00" + p.Body.String()
+	if rw := p.Rewrite; rw != nil {
+		// What it puts, and on what: the lines it changes are drawn from both.
+		key += fmt.Sprintf("\x00%s\x00%t=%s\x00%t=%s", rw.Base, rw.Title, rw.ToTitle.String(), rw.Body, rw.ToBody.String())
+	}
+	return key
 }
 
 // propBlock is the element of its thread's flow proposal p is drawn as (flowItem.id).
@@ -265,8 +280,8 @@ func (m *Model) readFirst(th readmodel.Thread, p readmodel.DraftItem) bool {
 // readIn is readFirst on the rows d of a screen that shows room of them, build making them
 // again.
 func (m *Model) readIn(d *rowList, room int, build func(), th readmodel.Thread, p readmodel.DraftItem) bool {
-	if p.Proposal != "waiting" || m.propOpen[propKey(p)] {
-		return false
+	if p.Proposal != "waiting" || m.propOpen[propKey(p)] || m.staleProposal(p) {
+		return false // (one made on other texts is refused, not read)
 	}
 	block := propBlock(p)
 	// span is the proposal's rows: from its first to before end (from -1: none).
@@ -404,7 +419,10 @@ func (m *Model) threadHints(th readmodel.Thread) []i18n.Text {
 		x = tKeyReopenX
 	}
 	ps := threadProposals(th)
-	if p, ok := m.pickOf(th.ID, ps); ok && (p.Proposal == "waiting" || isPlan(p)) {
+	if p, ok := m.pickOf(th.ID, ps); ok && (p.Proposal == "waiting" || isPlan(p) && p.Rewrite == nil) {
+		if m.staleProposal(p) {
+			return append(out, tKeyDropProposal, write, x, tKeyFold) // (a rewrite: on a local thread)
+		}
 		if local && p.Proposal != "waiting" && th.Plan != nil && anyFix(th.Plan.Fixes) {
 			// The plan accepted and fixed since (not by a fix linked before it): the fix is
 			// looked at and the thread resolved.

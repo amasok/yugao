@@ -213,7 +213,9 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		return nil, nil, err
 	}
 	first := map[string]readmodel.Comment{}
+	about := map[string]bool{} // the threads on the title and body
 	for _, th := range ov.Threads {
+		about[th.ID] = th.About != nil
 		if len(th.Comments) > 0 {
 			first[th.ID] = th.Comments[0]
 		}
@@ -241,7 +243,7 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		if isPlan(d) {
 			rid = "p" + d.Thread
 		}
-		it := readmodel.DashResultItem{ID: rid, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st}
+		it := readmodel.DashResultItem{ID: rid, Thread: d.Thread, Kind: d.Kind, Path: d.Path, Line: d.Line, Body: d.Body, State: st, Rewrite: d.Rewrite != nil}
 		if f, ok := first[d.Thread]; ok && (d.Kind == "thread_reply" || isPlan(d)) {
 			it.Author, it.Said = f.Author, f.Body
 		}
@@ -254,7 +256,7 @@ func dashReadResults(ctx context.Context, q Reads, id string) (map[string][]read
 		it := readmodel.DashResultItem{ID: "m" + m.ID, Thread: m.Thread, Path: m.Path, Line: m.Line, Body: m.Body,
 			State: "discarded"}
 		if m.ProposalKind == kindPlan {
-			it.Kind = kindPlan // (a plan thrown away: told as one)
+			it.Kind, it.Rewrite = kindPlan, about[m.Thread] // (a plan thrown away: told as one)
 		}
 		add(m.Request, it)
 	}
@@ -396,7 +398,8 @@ func (c *CrossModel) dashResultKey(r readmodel.DashRow, s string) tea.Cmd {
 		c.setStatus(tConvAlready.In(c.lang))
 		return nil
 	}
-	if _, whole := c.peek.whole[propKey(p)]; s == "a" && !whole && !c.dashResultWhole(it) {
+	// (a rewrite of the title and body never from here: the row has its note alone)
+	if _, whole := c.peek.whole[propKey(p)]; s == "a" && (p.Rewrite != nil || !whole && !c.dashResultWhole(it)) {
 		return c.dashOpenProposal(r, p)
 	}
 	return c.peekWrapStatus(pm.actOnProposal(s, p))
@@ -720,7 +723,9 @@ func (c *CrossModel) dashResultLines(it *readmodel.DashResultItem, w int) []stri
 	case "review_body":
 		what = tDashResBody.In(l)
 	case kindPlan:
-		what = tAgentPlanProp.In(l)
+		if what = tAgentPlanProp.In(l); it.Rewrite {
+			what = tRewriteProp.In(l)
+		}
 	}
 	var st string
 	switch it.State {

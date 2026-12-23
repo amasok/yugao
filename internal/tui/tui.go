@@ -194,6 +194,9 @@ type Model struct {
 	// boxes are comments' bodies as drawn in their frames (commentbox.go), kept so that a
 	// long comment is not wrapped and padded again on every frame.
 	boxes boxCache
+	// rewrites are the rows of the rewrites proposed as last drawn (rewritecard.go): what GitHub
+	// would not show, and what changes.
+	rewrites map[rewriteKey][2][]string
 	// raw: the screens show the raw Markdown (m), one choice in the process for every tab
 	// and preview (openspec/changes/archive/2026-12-17-tui-redesign design-review.md 8 章). pubRaw is the PR's
 	// confirmation's own (a confirmation keeps its own choice).

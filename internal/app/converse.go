@@ -888,7 +888,7 @@ func (q *Query) Drafts(ctx context.Context, viewer actor.Actor, changeRef string
 			// The plan (design-thread.md 4.2), after the thread's reply draft.
 			it := readmodel.DraftItem{Thread: string(th.ID), Kind: "plan", Version: plan.Version, Body: termsafe.TextOf(plan.Body),
 				WrittenBy: termsafe.TextOf(string(plan.WrittenBy)), AuthorKind: string(plan.WrittenBy.Kind()),
-				Proposal: string(plan.State), Request: plan.RequestID}
+				Proposal: string(plan.State), Request: plan.RequestID, Rewrite: planRewrite(plan, v.body)}
 			if !plan.AcceptedAt.IsZero() {
 				at := plan.AcceptedAt.UTC()
 				it.AcceptedAt = &at

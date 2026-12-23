@@ -132,6 +132,11 @@ type DraftReplyInput struct {
 	// Plan is the thread's plan (openspec/changes/archive/2026-12-22-review-layout design-thread.md 4.2): body
 	// or plan is needed, both are written together.
 	Plan string `json:"plan,omitempty" jsonschema:"draft_plan"`
+	// NewTitle, NewBody and Base make plan a rewrite of the pull request's title and body, on
+	// a thread about them (#253, openspec/changes/body-threads design.md 5 章).
+	NewTitle *string `json:"new_title,omitempty" jsonschema:"rewrite_title"`
+	NewBody  *string `json:"new_body,omitempty" jsonschema:"rewrite_body"`
+	Base     string  `json:"base,omitempty" jsonschema:"rewrite_base"`
 	// The place of a line comment of the review of another person's pull request
 	// (openspec/changes/archive/2026-12-06-review-others design-review.md 1 章): a local thread is made there.
 	Change    string `json:"change,omitempty" jsonschema:"change_place"`
@@ -149,6 +154,9 @@ var (
 	tPlanAndPlace     = i18n.New("plan はスレッドに置きます。位置 (path・line) とは一緒に渡せません",
 		"plan is put on a thread: it cannot be given with a place (path, line)")
 	errPlanAndPlace = i18n.Errorf(tPlanAndPlace)
+	tRewriteAlone   = i18n.New("new_title・new_body・base は、題・本文のスレッドに plan と一緒に渡します。body や位置 (path・line) とは一緒に渡せません",
+		"new_title, new_body and base go with plan on a thread about the title or the body: not with body or a place (path, line)")
+	errRewriteAlone = i18n.Errorf(tRewriteAlone)
 )
 
 type UpdateDescriptionInput struct {
@@ -738,6 +746,10 @@ func nextAction(c readmodel.ChangeSummary) string {
 
 func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyInput) (readmodel.ThreadResult, error) {
 	placed := in.Path != "" || in.Line != 0 || in.StartLine != 0 || in.Side != ""
+	rewrite := in.NewTitle != nil || in.NewBody != nil || in.Base != ""
+	if rewrite && (placed || in.Body != "") {
+		return readmodel.ThreadResult{}, errRewriteAlone
+	}
 	if placed && in.Thread != "" {
 		return readmodel.ThreadResult{}, errThreadAndPlace
 	}
@@ -758,6 +770,11 @@ func (s *Server) draftReply(ctx context.Context, by actor.Actor, in DraftReplyIn
 			return readmodel.ThreadResult{}, err
 		}
 		thread = string(th.ID)
+	} else if rewrite {
+		if err := f.Agent.Review.DraftRewrite(ctx, by, app.RewriteInput{Thread: in.Thread, Plan: in.Plan, NewTitle: in.NewTitle,
+			NewBody: in.NewBody, Base: in.Base, Request: in.Request}); err != nil {
+			return readmodel.ThreadResult{}, err
+		}
 	} else if _, err := f.Agent.Review.DraftReplyFor(ctx, by, in.Thread, in.Body, in.Plan, in.Request); err != nil {
 		return readmodel.ThreadResult{}, err
 	}

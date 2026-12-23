@@ -187,30 +187,20 @@ func ApplyEdit(cur *PREdit, title, body *string, by actor.Actor, snap PRSnapshot
 		out.ChangeID = snap.ChangeID
 	}
 	out.CreatedBy, out.UpdatedAt = by, now
-	if title != nil {
-		t := *title
-		if err := ValidateTitle(t); err != nil {
-			return PREdit{}, err
-		}
-		if safe == nil || !safe(t) {
-			return PREdit{}, ErrEditUnsafe
-		}
+	t, b, err := CheckRewrite(title, body, safe)
+	if err != nil {
+		return PREdit{}, err
+	}
+	if t != nil {
 		out.Title, out.SeenTitle = nil, ""
-		if t != snap.Title {
-			out.Title, out.SeenTitle = &t, TextDigest(snap.Title)
+		if *t != snap.Title {
+			out.Title, out.SeenTitle = t, TextDigest(snap.Title)
 		}
 	}
-	if body != nil {
-		b, canon := CanonBodyOK(NormalizeNL(*body))
-		if err := ValidateDescription(b); err != nil {
-			return PREdit{}, err
-		}
-		if !canon || safe == nil || !safe(b) {
-			return PREdit{}, ErrEditUnsafe
-		}
+	if b != nil {
 		out.Body, out.SeenBody = nil, ""
-		if b != CanonBody(snap.Body) {
-			out.Body, out.SeenBody = &b, TextDigest(snap.Body)
+		if *b != CanonBody(snap.Body) {
+			out.Body, out.SeenBody = b, TextDigest(snap.Body)
 		}
 	}
 	return out, nil

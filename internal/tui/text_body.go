@@ -55,10 +55,12 @@ var (
 
 	tBodyHelp = i18n.New(" 題と本文   c その行 (題の上なら題) に agent と話すスレッドを立てる  V 範囲 (本文の中だけ)  esc 範囲をやめる・元の画面へ\n"+
 		"            スレッドの上  r 書く (agent との会話。i も同じ)  X 解決 / 開き直す  z 畳む / 開く  enter スレッドの画面\n"+
+		"            書き換え案の上  a 受け入れる (全部が見えていなければ、まず開く)  e 直して受け入れる  x 案を捨てる\n"+
 		"            }/{ 次・前のスレッド  Z 全部を畳む / 開く (1 つでも開いていれば畳む)\n"+
 		"            この画面は原文だけを出す (m は効かない)。書いたことは GitHub に送らない",
 		" Title/body c start a thread with the agent on the line (or the title)  V range (body only)  esc drop range / back\n"+
 			"            On a thread: r, i write (to the agent)  X resolve / reopen  z fold / open  enter its screen\n"+
+			"            On a rewrite: a accept (opened first if not all shown)  e edit and accept  x throw away\n"+
 			"            }/{ next / previous thread  Z fold/open all (folds if any is open)\n"+
 			"            The raw text only (no m). What is written is never sent to GitHub")
 )

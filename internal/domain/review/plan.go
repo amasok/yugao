@@ -59,6 +59,9 @@ type ThreadPlan struct {
 	// AcceptedAt and AcceptedBy are when and by whom it was accepted (zero while waiting).
 	AcceptedAt time.Time
 	AcceptedBy actor.Actor
+	// Rewrite is the title and body it proposes, on a thread about them (nil: a plan of a
+	// note alone). It is never written through: a changed one is another *Rewrite.
+	Rewrite *Rewrite
 }
 
 // Waiting reports whether p waits for the user.
@@ -73,6 +76,8 @@ type ProposalVersion struct {
 	Body      string
 	WrittenBy actor.Actor
 	CreatedAt time.Time
+	// Rewrite is the title and body it proposed, without Base (nil: none).
+	Rewrite *Rewrite
 }
 
 var (
@@ -133,6 +138,9 @@ func WritePlan(t Thread, cur *ThreadPlan, by actor.Actor, body string, next int,
 	if !by.IsUser() && !by.IsAgent() {
 		return ThreadPlan{}, nil, actor.ErrUnknownActor
 	}
+	if t.About != nil {
+		return ThreadPlan{}, nil, ErrRewriteOnly
+	}
 	if err := ValidatePlanBody(body); err != nil {
 		return ThreadPlan{}, nil, err
 	}
@@ -165,8 +173,12 @@ func WritePlan(t Thread, cur *ThreadPlan, by actor.Actor, body string, next int,
 
 // versionOf is p's text as a version to keep.
 func (p ThreadPlan) versionOf() ProposalVersion {
-	return ProposalVersion{ThreadID: p.ThreadID, Kind: ProposalPlan, Version: p.Version, Body: p.Body, WrittenBy: p.WrittenBy,
+	v := ProposalVersion{ThreadID: p.ThreadID, Kind: ProposalPlan, Version: p.Version, Body: p.Body, WrittenBy: p.WrittenBy,
 		CreatedAt: p.UpdatedAt}
+	if p.Rewrite != nil {
+		v.Rewrite = &Rewrite{Title: p.Rewrite.Title, Body: p.Rewrite.Body}
+	}
+	return v
 }
 
 // checkSeen is nil when p waits for the user and is of the version the user read.
@@ -189,6 +201,9 @@ func (p *ThreadPlan) AcceptPlan(by actor.Actor, seen string, seenVersion int, no
 	if err := p.checkSeen(seenVersion); err != nil {
 		return err
 	}
+	if p.Rewrite != nil {
+		return ErrNotPlainPlan
+	}
 	if p.Body != seen {
 		return ErrProposalChanged
 	}
@@ -201,6 +216,9 @@ func (p *ThreadPlan) AcceptPlan(by actor.Actor, seen string, seenVersion int, no
 func (p *ThreadPlan) EditPlan(by actor.Actor, seen int, body string, now time.Time) error {
 	if err := p.checkSeen(seen); err != nil {
 		return err
+	}
+	if p.Rewrite != nil {
+		return ErrNotPlainPlan
 	}
 	if err := ValidatePlanBody(body); err != nil {
 		return err
@@ -218,6 +236,9 @@ func (p *ThreadPlan) EditPlan(by actor.Actor, seen int, body string, now time.Ti
 func (p ThreadPlan) DiscardPlan(seen int, accepted bool) (ProposalVersion, error) {
 	if p.Version != seen {
 		return ProposalVersion{}, ErrProposalMoved
+	}
+	if !p.Waiting() && p.Rewrite != nil {
+		return ProposalVersion{}, ErrRewriteIn
 	}
 	if !p.Waiting() && !accepted {
 		return ProposalVersion{}, ErrPlanDecided

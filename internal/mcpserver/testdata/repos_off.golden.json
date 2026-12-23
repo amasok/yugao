@@ -41,6 +41,10 @@
       "input": {
         "additionalProperties": false,
         "properties": {
+          "base": {
+            "description": "list_threads の thread で、もとにした title・body と一緒に読んだ about.base。違えば断る (読み直す)",
+            "type": "string"
+          },
           "body": {
             "description": "GitHub に送る文 (Markdown・65,000 バイトまで)。修正コミットへのリンクは yugao が足すので書かない。見えない部分 (リンクの参照の定義・HTML のコメント) や外の画像を入れない",
             "type": "string"
@@ -53,12 +57,26 @@
             "description": "行のコメントの行 (範囲の最後)。差分の hunk の中の行だけ",
             "type": "integer"
           },
+          "new_body": {
+            "description": "書き換え案の本文の全文 (Markdown・65,000 バイトまで)。一部だけでなく全文を渡す。変えないなら渡さない",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
+          "new_title": {
+            "description": "題・本文のスレッドの書き換え案の題 (1 行・256 字まで)。変えないなら渡さない",
+            "type": [
+              "null",
+              "string"
+            ]
+          },
           "path": {
             "description": "ほかの人の PR の行のコメント: 差分のファイルのパス",
             "type": "string"
           },
           "plan": {
-            "description": "スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ",
+            "description": "スレッドの対応案 (直し方の方針、Markdown・16 KiB まで)。GitHub に送らない。ユーザーが受け入れたら直してコミットを Yugao-Thread で結ぶ。new_title・new_body と一緒なら書き換えの説明 (何をどう直したか) で、受け入れた時点で題・本文に入るのでコミットは要らない",
             "type": "string"
           },
           "request": {
