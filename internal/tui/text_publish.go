@@ -36,8 +36,9 @@ var (
 	// The keys' lines of the screen (openspec key-hints design-screens.md 2.6).
 	tPubKeysRev       = i18n.New("space 入れる/外す  a 足す  r 段から出る", "space in/out  a add  r leave the section")
 	tPubKeysDiff      = i18n.New("d 本文に戻る  esc やめる", "d back to the body  esc cancel")
-	tPubKeys          = i18n.New("y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる", "y approve and send  e edit  r reviewers  D draft  esc cancel")
-	tPubKeysUnrev     = i18n.New("y 承認して送る  e 直す  d 未レビュー  r レビュアー  esc やめる", "y approve and send  e edit  d unreviewed  r reviewers  esc cancel")
+	tPubKeys          = i18n.New("y 承認して送る  e 題と本文を直す  c 本文に書く  r レビュアー  esc やめる", "y approve and send  e edit  c comment  r reviewers  esc cancel")
+	tPubKeysNarrow    = i18n.New("y 承認して送る  e 直す  c 本文に書く  r レビュアー  esc やめる", "y approve and send  e edit  c comment  r reviewers  esc cancel")
+	tPubKeysUnrev     = i18n.New("y 承認して送る  e 直す  c 本文に書く  d 未レビュー  esc やめる", "y approve and send  e edit  c comment  d unreviewed  esc cancel")
 	tPubTitleAgain    = i18n.New("承認し直す ─ ", "approve again ─ ")
 	tPubTitle         = i18n.New("PR を出す ─ ", "open a pull request ─ ")
 	tPubAs            = i18n.New("@%s として作る", "made as @%s")

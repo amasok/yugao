@@ -8,7 +8,7 @@ import (
 )
 
 // The plans of the threads on a pull request's title and body (#253,
-// openspec/changes/body-threads design.md 4 章): a plan with the whole title and body it
+// openspec/changes/archive/2026-12-23-body-threads design.md 4 章): a plan with the whole title and body it
 // proposes. Accepting one rewrites them at once, so only what the user was shown may be
 // accepted, and only on the very texts it was made on.
 

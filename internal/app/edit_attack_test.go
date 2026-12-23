@@ -595,7 +595,7 @@ func TestAttackEditScreenWithOtherOps(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			_, err := editPreview(c, m, opsStateOf(tc.ops), e, "T", "a", time.Now())
+			_, err := editPreview(c, m, opsStateOf(tc.ops), e, nil, "T", "a", time.Now())
 			if (err == nil) != tc.ok {
 				t.Fatalf("editPreview = %v, want ok=%v", err, tc.ok)
 			}
@@ -648,7 +648,7 @@ func TestAttackEditGitHubText(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			pv, err := editPreview(c, m, opsStateOf(nil), tc.edit, tc.title, tc.body, time.Now())
+			pv, err := editPreview(c, m, opsStateOf(nil), tc.edit, nil, tc.title, tc.body, time.Now())
 			if tc.wantNoReason {
 				if err != nil {
 					t.Fatalf("blocked: %v", err)

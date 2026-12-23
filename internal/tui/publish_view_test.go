@@ -74,7 +74,7 @@ func TestPubViewLines(t *testing.T) {
 	if got := v.title(m); got != "PR を出す ─ octo/hello" {
 		t.Errorf("title = %q", got)
 	}
-	if got := v.keys(m); got != "y 承認して送る  e 直す  d 未レビュー  r レビュアー  esc やめる" {
+	if got := v.keys(m); got != "y 承認して送る  e 直す  c 本文に書く  d 未レビュー  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	all := strings.Join(v.lines(m, 100, 100), "\n")
@@ -113,7 +113,7 @@ func TestPubViewLines(t *testing.T) {
 
 	// No task's link and nothing unreviewed: their keys go; approving again says so.
 	v = &pubView{pv: readmodel.PublishPreview{ChangeID: "c1", Repo: "octo/hello", Reapprove: true}}
-	if got := v.keys(m); got != "y 承認して送る  e 題と本文を直す  r レビュアー  D draft  esc やめる" {
+	if got := v.keys(m); got != "y 承認して送る  e 題と本文を直す  c 本文に書く  r レビュアー  esc やめる" {
 		t.Errorf("keys = %q", got)
 	}
 	if got := v.title(m); got != "承認し直す ─ octo/hello" {

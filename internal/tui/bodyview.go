@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The title and body's screen (#253, openspec/changes/body-threads design-screens.md 1・2 章):
+// The title and body's screen (#253, openspec/changes/archive/2026-12-23-body-threads design-screens.md 1・2 章):
 // one's own change's title and body as they are now, raw and by their lines, with the threads
 // of talk about them framed under the lines they are on, as the diff frames its own
 // (threadCard). It is put on the screen it is opened from, and esc goes back there.

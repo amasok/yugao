@@ -61,7 +61,7 @@ type Anchor struct {
 }
 
 // ThreadAbout is where a thread about the pull request's title or body points now (#253,
-// openspec/changes/body-threads design.md 5 章).
+// openspec/changes/archive/2026-12-23-body-threads design.md 5 章).
 type ThreadAbout struct {
 	Part string `json:"part"` // title or body
 	// StartLine and Line are the body's lines, from 1 (none for the title, and for a body
@@ -243,7 +243,7 @@ type Plan struct {
 }
 
 // PlanRewrite is a rewrite of the pull request's title and body a plan proposes (#253,
-// openspec/changes/body-threads design.md 5 章). Accepted, it is in them already: there is
+// openspec/changes/archive/2026-12-23-body-threads design.md 5 章). Accepted, it is in them already: there is
 // nothing to fix by a commit.
 type PlanRewrite struct {
 	// Title and Body tell which it changes.

@@ -2,7 +2,7 @@ package tui
 
 import "github.com/amasok/yugao/internal/i18n"
 
-// The texts of the title and body's screen (bodyview.go; #253, openspec/changes/body-threads
+// The texts of the title and body's screen (bodyview.go; #253, openspec/changes/archive/2026-12-23-body-threads
 // design-screens.md 1〜3 章) and of where its threads are.
 var (
 	tBodyAfterPR    = i18n.New("PR のあと", "after the PR")

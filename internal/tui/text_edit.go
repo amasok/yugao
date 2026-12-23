@@ -10,7 +10,7 @@ var (
 	tEditTitle        = i18n.New("題と本文の書き換え ─ %s", "rewrite of the title and body ─ %s")
 	// The keys' lines (openspec key-hints design-screens.md 2.6).
 	tEditKeysMoved   = i18n.New("e 今の GitHub で書き直す", "e rewrite from GitHub")
-	tEditKeys        = i18n.New("y 承認して送る  e 直す  d 差分/全文  x 案を捨てる", "y approve and send  e edit  d diff/whole  x drop proposal")
+	tEditKeys        = i18n.New("y 承認して送る  e 直す  c 本文に書く  d 差分/全文  x 案を捨てる", "y approve and send  e edit  c comment  d diff/whole  x drop it")
 	tEditNoProposal  = i18n.New("なし (e で書けます)", "none (e writes one)")
 	tEditYours       = i18n.New("  あなたの案です (エージェントは直せません)", "  your proposal (the agent cannot change it)")
 	tEditProposal    = i18n.New("案", "proposal")

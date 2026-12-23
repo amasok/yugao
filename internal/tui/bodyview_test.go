@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/termsafe"
 )
 
-// The title and body's screen (#253, openspec/changes/body-threads design-screens.md 1・2・7
+// The title and body's screen (#253, openspec/changes/archive/2026-12-23-body-threads design-screens.md 1・2・7
 // 章), on the design's own example.
 
 const bodyExample = "## 背景\n\n今の一覧は期限の順に並びますが、期限のないタスクが先頭に来ます。\n" +

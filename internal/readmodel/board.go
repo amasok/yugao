@@ -74,7 +74,7 @@ type Overview struct {
 	LocalAwaiting *time.Time `json:"-"`
 	// TextTitle, TextBody and TextBase are, of one's own change, the title and body its
 	// threads about them are on (the proposal's of rewriting them, else GitHub's, else the
-	// change's; openspec/changes/body-threads design.md 3.1) and their digest, of the same
+	// change's; openspec/changes/archive/2026-12-23-body-threads design.md 3.1) and their digest, of the same
 	// reading as Threads. The TUI's only: the JSON has them where they come from.
 	TextTitle termsafe.Text `json:"-"`
 	TextBody  termsafe.Text `json:"-"`

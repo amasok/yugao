@@ -12,7 +12,7 @@ import (
 	"github.com/amasok/yugao/internal/readmodel"
 )
 
-// The threads about a pull request's title and body (#253, openspec/changes/body-threads
+// The threads about a pull request's title and body (#253, openspec/changes/archive/2026-12-23-body-threads
 // design.md 3・5・7 章) on the real store and the hub's fake GitHub.
 
 const bodyTalk = "この言い方で伝わりますか"

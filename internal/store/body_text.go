@@ -9,7 +9,7 @@ import (
 )
 
 // The title and body the lines of a change's threads about them are of (body_texts, #253,
-// openspec/changes/body-threads design.md 3.2): one row a change, made with its first such
+// openspec/changes/archive/2026-12-23-body-threads design.md 3.2): one row a change, made with its first such
 // thread.
 
 // BodyTexts are the texts the stored lines of change id's threads are of, if it has any.

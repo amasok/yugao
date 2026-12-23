@@ -54,7 +54,11 @@ type PublishPreview struct {
 	// Local is how many local threads (and their talks with the agent) stay off the pull
 	// request, resolved or not (openspec/changes/archive/2026-12-22-review-layout design-local.md 7 章). The
 	// screens' only.
-	Local        int             `json:"-"`
+	Local int `json:"-"`
+	// BodyThreads is how many threads about the title or the body are not resolved (#253,
+	// openspec/changes/archive/2026-12-23-body-threads design-screens.md 4 章): only told on the screens, never
+	// in what is approved.
+	BodyThreads  int             `json:"-"`
 	Unreviewed   int             `json:"unreviewed"`
 	UnreviewedOf string          `json:"unreviewed_of"` // the head last asked to review (or the start)
 	Warnings     []termsafe.Text `json:"warnings"`      // the base's, and what else to know

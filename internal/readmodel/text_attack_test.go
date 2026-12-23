@@ -26,7 +26,7 @@ func TestAttackPublishNotesPlural(t *testing.T) {
 		{-1, -1, -1, nil},
 	}
 	for _, c := range cases {
-		got := PublishNotes(c.local, c.unresolved, c.unreviewed)
+		got := PublishNotes(0, c.local, c.unresolved, c.unreviewed)
 		if strings.Join(got, "|") != strings.Join(c.want, "|") {
 			t.Errorf("PublishNotes(%d, %d, %d) = %q, want %q", c.local, c.unresolved, c.unreviewed, got, c.want)
 		}

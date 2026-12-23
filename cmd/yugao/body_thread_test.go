@@ -19,7 +19,7 @@ import (
 
 // A thread about the body is given the same by `yugao thread list --json` and MCP's
 // list_threads: in the list without the title and body, read alone with them and their
-// digest (#253, openspec/changes/body-threads design.md 5 章).
+// digest (#253, openspec/changes/archive/2026-12-23-body-threads design.md 5 章).
 func TestBodyThreadIsTheSameInCLIAndMCP(t *testing.T) {
 	r := gitfixture.New(t)
 	r.Write("a.go", "1\n2\n3\n")

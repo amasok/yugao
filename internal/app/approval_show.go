@@ -464,7 +464,11 @@ func (a *ApprovalShow) edit(tx ReadTx, c review.Change, m review.RepoMeta, s ops
 	if err := editStoreGate(c, s, pr, es); err != nil {
 		return in, true, err
 	}
-	pv, err := editPreview(c, m, s, e, snap.Title, snap.Body, snap.ReadAt)
+	ths, err := tx.Threads(c.ID)
+	if err != nil {
+		return in, true, err
+	}
+	pv, err := editPreview(c, m, s, e, ths, snap.Title, snap.Body, snap.ReadAt)
 	if err != nil {
 		return in, true, err
 	}
