@@ -87,7 +87,7 @@ func (c *CrossModel) lettersTaken() bool {
 		c.filtering, c.peekTyping():
 		return true
 	}
-	return c.dash != nil && (c.dash.typing || c.dash.pick != nil)
+	return c.page == pageDash && c.dash != nil && (c.dash.typing || c.dash.pick != nil)
 }
 
 // askLate is Model.askLate of the view itself, for a question about the repository key. A
@@ -109,13 +109,16 @@ func (c *CrossModel) askLate(key string, run func() tea.Cmd) tea.Cmd {
 // gone into).
 func (c *CrossModel) lateDue() tea.Cmd {
 	l := c.late
-	if l == nil || c.inner == nil && c.lettersTaken() {
+	switch {
+	case l == nil:
+		return nil
+	case c.inner != nil, c.page != l.page, c.dashSec() != l.sec:
+		c.late = nil
+		return nil
+	case c.lettersTaken():
 		return nil
 	}
 	c.late = nil
-	if c.inner != nil || c.page != l.page || c.dashSec() != l.sec {
-		return nil
-	}
 	c.lateNow, c.lateKey = true, l.key
 	return l.run()
 }

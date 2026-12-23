@@ -400,6 +400,7 @@ func enterRow(t *testing.T, c *CrossModel, key string) {
 			c.cursor = i
 			_, cmd := c.Update(keyMsg("enter"))
 			drive(c, cmd)
+			secondPassed(c)
 			return
 		}
 	}
@@ -477,7 +478,6 @@ func TestCrossMissingRowFoundWritesPlace(t *testing.T) {
 		if yes {
 			k = "y"
 		}
-		secondPassed(c)
 		_, cmd := c.Update(keyMsg(k))
 		if cmd != nil {
 			if m, ok := cmd().(crossWriteMsg); ok && m.err != nil {
