@@ -156,6 +156,7 @@ func (c *CrossModel) leaveHere() tea.Cmd {
 	// What the dashboard asked of the change once read is not done after leaving it.
 	in.afterOv, in.afterOvID = nil, ""
 	in.late = nil
+	in.stay++
 	c.inner, c.innerClose, c.leaving = nil, nil, false
 	c.gen++
 	c.resumeBG()

@@ -512,6 +512,7 @@ type (
 		err error
 	}
 	migPeekMsg struct {
+		at   *crossSpot
 		gen  int
 		name string
 		repo readmodel.CrossRepo
@@ -944,13 +945,13 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case regWrittenMsg:
 		return c, c.gotRegWritten(msg)
 	case rowLookMsg:
-		return c, c.askLate(msg.key, func() tea.Cmd { return c.gotRowLook(msg) })
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotRowLook(msg) })
 	case getRanMsg:
 		return c, c.gotGetRan(msg)
 	case fetchedMsg:
 		return c, c.gotFetched(msg)
 	case fetchPeekMsg:
-		return c, c.askLate(msg.key, func() tea.Cmd { return c.gotFetchPeek(msg) })
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotFetchPeek(msg) })
 	case crossWriteMsg:
 		switch {
 		case msg.closePick && c.ghReg != nil && len(c.ghReg.chosen) > 0:
@@ -978,11 +979,11 @@ func (c *CrossModel) updateMsg(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return c, c.gotPick(msg)
 	case migPeekMsg:
 		delete(c.peeking, msg.name)
-		return c, tea.Batch(c.askLate(msg.name, func() tea.Cmd { return c.gotMigPeek(msg) }), c.next())
+		return c, tea.Batch(c.askLate(msg.name, msg.at, func() tea.Cmd { return c.gotMigPeek(msg) }), c.next())
 	case enteredMsg:
 		return c, c.entered(msg)
 	case wtListMsg:
-		return c, c.askLate(msg.key, func() tea.Cmd { return c.gotWorktrees(msg) })
+		return c, c.askLate(msg.key, msg.at, func() tea.Cmd { return c.gotWorktrees(msg) })
 	case wkMsg:
 		if c.wk == nil || msg.owner() != c.wk {
 			if c.inner != nil {

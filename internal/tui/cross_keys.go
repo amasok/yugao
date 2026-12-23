@@ -289,8 +289,8 @@ func (c *CrossModel) migPeek(key string) tea.Cmd {
 		return nil
 	}
 	c.peeking[key] = true
-	gen, ctx, cross := c.gen, c.bg, c.opt.Cross
-	return func() tea.Msg { return migPeekMsg{gen: gen, name: key, repo: cross.Peek(ctx, key)} }
+	at, gen, ctx, cross := c.spot(), c.gen, c.bg, c.opt.Cross
+	return func() tea.Msg { return migPeekMsg{at: at, gen: gen, name: key, repo: cross.Peek(ctx, key)} }
 }
 
 // innerKey gives a key to the screen gone into; esc on its list (with no filter) goes

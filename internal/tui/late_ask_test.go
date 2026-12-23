@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"errors"
 	"strings"
 	"testing"
 	"time"
@@ -100,6 +101,86 @@ func TestLateAskDropped(t *testing.T) {
 		if m.confirm != nil || m.late != nil {
 			t.Errorf("%s: asked: %+v", name, m.confirm)
 		}
+	}
+}
+
+// A question whose answer comes after the change, or the screen behind the view, was left is
+// dropped, typing or not; an error is said at once.
+func TestLateAskLeftBeforeItCame(t *testing.T) {
+	t.Parallel()
+	for _, typed := range []bool{false, true} {
+		for name, leave := range map[string]func(*Model){
+			"another change": func(m *Model) { m.changeID = "chg_other" },
+			"left behind":    func(m *Model) { m.stay++ },
+		} {
+			m := diffModel([]readmodel.DiffFile{sampleFile()})
+			at := m.spot()
+			leave(m)
+			if typed {
+				press(m, "/")
+			}
+			m.Update(findLinkMsg{at: at})
+			m.Update(candidatesMsg{at: at, prs: []review.OpenPR{{Number: 1}}})
+			m.Update(theirsSettingsMsg{at: at, shown: []string{"x"}})
+			m.Update(othersReadMsg{at: at, o: readmodel.Others{PRs: []readmodel.OtherPR{{Number: 1}}}})
+			if typed {
+				press(m, "esc")
+			}
+			if m.confirm != nil || m.others != nil || m.late != nil {
+				t.Errorf("typed %v, %s: asked", typed, name)
+			}
+		}
+	}
+	m := diffModel([]readmodel.DiffFile{sampleFile()})
+	press(m, "/")
+	m.Update(findLinkMsg{at: m.spot(), err: errors.New("offline")})
+	if !m.isErr || m.late != nil {
+		t.Error("the error waited")
+	}
+
+	// Of the view: another page or section, or gone into a repository meanwhile.
+	for name, leave := range map[string]func(*CrossModel){
+		"page":    func(c *CrossModel) { c.toPage(pageRepos) },
+		"section": func(c *CrossModel) { c.Update(keyMsg("2")) },
+		"gen":     func(c *CrossModel) { c.gen++ },
+	} {
+		for _, typed := range []bool{false, true} {
+			c, _, _ := remoteModel(t, nil)
+			msg := fetchPeekMsg{at: c.spot(), key: "web", repo: readmodel.CrossRepo{Name: "web", Status: readmodel.CrossNoData}, follow: &fetchFollow{}}
+			if typed {
+				c.mig = &migState{name: "api"}
+				c.Update(msg)
+				c.mig = nil
+			}
+			before := *c.spot()
+			leave(c)
+			if before == *c.spot() {
+				t.Fatalf("%s: not left", name)
+			}
+			if !typed {
+				c.Update(msg)
+			}
+			c.Update(crossWatchMsg{})
+			if c.question() != nil || c.late != nil {
+				t.Errorf("%s, waiting %v: asked", name, typed)
+			}
+		}
+	}
+}
+
+// The screen of the repository started in, left while the answer was on its way, asks
+// nothing when it is gone into again.
+func TestLateAskHereLeft(t *testing.T) {
+	t.Parallel()
+	h := newHere(t, true)
+	c := h.c
+	in := c.here
+	c.inner = in
+	at := in.spot()
+	c.leaveHere()
+	c.Update(hereMsg{msg: candidatesMsg{at: at, prs: []review.OpenPR{{Number: 1}}}})
+	if in.confirm != nil || in.late != nil {
+		t.Error("asked behind the view")
 	}
 }
 

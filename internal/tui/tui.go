@@ -239,6 +239,7 @@ type Model struct {
 	confirm  *confirmState
 	late     *lateAsk // a question waiting till the typing ends (late_ask.go)
 	lateNow  bool     // what is asked now came late (askLate, lateDue)
+	stay     int      // how many times the screen was left behind the view (leaveHere)
 	wk       *webKeys // the key screen of the browser's approvals (W)
 	help     bool
 	status   string
@@ -657,9 +658,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.gotHead(msg)
 		return m, nil
 	case findLinkMsg:
-		return m, m.askLate(func() tea.Cmd { return m.gotFindLink(msg) })
+		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotFindLink(msg) })
 	case candidatesMsg:
-		return m, m.askLate(func() tea.Cmd { return m.gotCandidates(msg) })
+		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotCandidates(msg) })
 	case startedMsg:
 		return m, m.gotStarted(msg)
 	case plannedStartedMsg:
@@ -667,9 +668,9 @@ func (m *Model) update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case mineStartedMsg:
 		return m, m.gotMineStarted(msg)
 	case othersReadMsg:
-		return m, m.askLate(func() tea.Cmd { return m.gotOthers(msg) })
+		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotOthers(msg) })
 	case theirsSettingsMsg:
-		return m, m.askLate(func() tea.Cmd { return m.gotTheirsSettings(msg) })
+		return m, m.askLate(msg.at, msg.err, func() tea.Cmd { return m.gotTheirsSettings(msg) })
 	case rangeMsg:
 		return m, m.gotRange(msg)
 	case refreshedMsg:

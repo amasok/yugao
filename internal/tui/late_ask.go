@@ -33,9 +33,25 @@ func (m *Model) lettersTaken() bool {
 	return ok && g.grabbing()
 }
 
+// lateSpot is where the user was when the work behind a question was asked for: the change
+// open, and the stay on the screen (one kept behind the view is left and gone into again).
+type lateSpot struct {
+	change string
+	stay   int
+}
+
+func (m *Model) spot() *lateSpot { return &lateSpot{change: m.changeID, stay: m.stay} }
+
 // askLate runs run, which may bring up a question: at once, or once the typing ended (the
-// last one come wins, as on the screen).
-func (m *Model) askLate(run func() tea.Cmd) tea.Cmd {
+// last one come wins, as on the screen). at is where it was asked for (nil: here): left
+// since, it is dropped. err is said at once.
+func (m *Model) askLate(at *lateSpot, err error, run func() tea.Cmd) tea.Cmd {
+	if err != nil {
+		return run()
+	}
+	if at != nil && *at != *m.spot() {
+		return nil
+	}
 	if !m.lettersTaken() {
 		m.late = nil
 		return m.runLate(run)
@@ -72,12 +88,27 @@ func (m *Model) runLate(run func() tea.Cmd) tea.Cmd {
 	return run()
 }
 
-// crossLate is lateAsk of the view itself: the page and the section it was on.
+// crossLate is lateAsk of the view itself.
 type crossLate struct {
-	run  func() tea.Cmd
-	key  string // the repository asked about
+	run func() tea.Cmd
+	key string // the repository asked about
+	at  crossSpot
+}
+
+// crossSpot is lateSpot of the view itself: its page, the dashboard's section, and gen
+// (going into a repository is another).
+type crossSpot struct {
+	gen  int
 	page crossPage
 	sec  readmodel.DashSection
+}
+
+func (c *CrossModel) spot() *crossSpot {
+	s := &crossSpot{gen: c.gen, page: c.page}
+	if c.dash != nil {
+		s.sec = c.dash.sec
+	}
+	return s
 }
 
 // lettersTaken is Model.lettersTaken of the view itself.
@@ -93,12 +124,15 @@ func (c *CrossModel) lettersTaken() bool {
 // askLate is Model.askLate of the view itself, for a question about the repository key. A
 // second one about the repository whose late question is on show is dropped (enter pressed
 // twice asks once).
-func (c *CrossModel) askLate(key string, run func() tea.Cmd) tea.Cmd {
+func (c *CrossModel) askLate(key string, at *crossSpot, run func() tea.Cmd) tea.Cmd {
+	if c.inner != nil || at != nil && *at != *c.spot() {
+		return nil
+	}
 	if q := c.question(); q != nil && q == c.lateQ && key == c.lateKey {
 		return nil
 	}
 	if c.lettersTaken() {
-		c.late = &crossLate{run: run, key: key, page: c.page, sec: c.dashSec()}
+		c.late = &crossLate{run: run, key: key, at: *c.spot()}
 		return nil
 	}
 	c.late, c.lateKey = nil, key
@@ -112,7 +146,7 @@ func (c *CrossModel) lateDue() tea.Cmd {
 	switch {
 	case l == nil:
 		return nil
-	case c.inner != nil, c.page != l.page, c.dashSec() != l.sec:
+	case c.inner != nil, *c.spot() != l.at:
 		c.late = nil
 		return nil
 	case c.lettersTaken():
@@ -121,14 +155,6 @@ func (c *CrossModel) lateDue() tea.Cmd {
 	c.late = nil
 	c.lateNow, c.lateKey = true, l.key
 	return l.run()
-}
-
-func (c *CrossModel) dashSec() readmodel.DashSection {
-	var none readmodel.DashSection
-	if c.dash == nil {
-		return none
-	}
-	return c.dash.sec
 }
 
 // guardAsk follows a message: a question it brought up (q0: the one on show before) takes

@@ -23,12 +23,14 @@ type othersPick struct {
 
 type (
 	othersReadMsg struct {
+		at  *lateSpot
 		o   readmodel.Others
 		err error
 	}
 	// theirsSettingsMsg is what the fetch would use of the repository's settings, read
 	// before starting (number) or fetching (change) another person's pull request.
 	theirsSettingsMsg struct {
+		at     *lateSpot
 		number int
 		change string
 		label  string
@@ -45,10 +47,10 @@ func (m *Model) readOthers() tea.Cmd {
 		return nil
 	}
 	m.setStatus(tTheirsReading.In(m.lang))
-	sy := m.opt.Sync
+	sy, at := m.opt.Sync, m.spot()
 	return func() tea.Msg {
 		o, err := sy.Others(m.ctx)
-		return othersReadMsg{o: o, err: err}
+		return othersReadMsg{at: at, o: o, err: err}
 	}
 }
 
@@ -182,14 +184,14 @@ func (m *Model) startTheirs(number int, label, expect string) tea.Cmd {
 		return nil
 	}
 	m.setStatus(tTheirsFetching.F(m.lang, label))
-	sy := m.opt.Sync
+	sy, at := m.opt.Sync, m.spot()
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
 		if err == nil && len(shown) == 0 {
 			c, res, err := sy.StartTheirsOf(m.ctx, me, m.opt.Lane, number, expect, nil)
 			return startedMsg{c: c, res: res, err: err}
 		}
-		return theirsSettingsMsg{number: number, label: label, expect: expect, shown: shown, runs: runs, err: err}
+		return theirsSettingsMsg{at: at, number: number, label: label, expect: expect, shown: shown, runs: runs, err: err}
 	})
 }
 
@@ -200,14 +202,14 @@ func (m *Model) fetchTheirs(id string) tea.Cmd {
 		return nil
 	}
 	m.setStatus(tTheirsFetchPush.In(m.lang))
-	sy := m.opt.Sync
+	sy, at := m.opt.Sync, m.spot()
 	return m.track(func() tea.Msg {
 		shown, runs, err := sy.TheirsSettings(m.ctx)
 		if err == nil && len(shown) == 0 {
 			res, err := sy.FetchTheirs(m.ctx, me, id, nil)
 			return syncMsg{id: id, res: res, err: err, manual: true}
 		}
-		return theirsSettingsMsg{change: id, shown: shown, runs: runs, err: err}
+		return theirsSettingsMsg{at: at, change: id, shown: shown, runs: runs, err: err}
 	})
 }
 
