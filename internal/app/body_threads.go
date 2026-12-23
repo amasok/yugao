@@ -60,6 +60,15 @@ type bodyFollow struct {
 	from, now review.BodyTexts
 	hunks     []anchor.Hunk
 	made      bool
+	base      string // now's digest, once asked for
+}
+
+// digest is review.TextsDigest of the texts now.
+func (f *bodyFollow) digest() string {
+	if f.base == "" {
+		f.base = review.TextsDigest(f.now)
+	}
+	return f.base
 }
 
 // followBody is the bodyFollow of change c, whose threads are ths (nil when none is about

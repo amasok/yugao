@@ -391,7 +391,7 @@ func (c *CrossModel) peekKey(r readmodel.DashRow, s string) (tea.Cmd, bool) {
 	pm.reqFilter = rowRequest(r)
 	if s == "a" {
 		if p, _, ok := t.agent.picked(pm); ok && p.Proposal == "waiting" {
-			if _, whole := c.peek.whole[propKey(p)]; !whole {
+			if _, whole := c.peek.whole[propKey(p)]; !whole || p.Rewrite != nil {
 				return c.dashOpenProposal(r, p), true
 			}
 			// (shown whole here, by what the preview drew)
@@ -421,6 +421,10 @@ func (c *CrossModel) dashOpenProposal(r readmodel.DashRow, p readmodel.DraftItem
 		m.propPick[p.Thread] = "reply"
 		if isPlan(p) {
 			m.propPick[p.Thread] = kindPlan
+		}
+		if m.staleProposal(p) {
+			t.agent.sel = p.Thread // (its frame tells that it cannot be accepted)
+			return nil
 		}
 		m.openProp(p)
 		t.agent.sel, t.agent.toProp = p.Thread, propKey(p)

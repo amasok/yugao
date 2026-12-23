@@ -59,6 +59,8 @@ type inputState struct {
 	say     app.SayInput // inSay: the change and the line it is said on
 	version int          // inAcceptEdit: the proposal's version read
 	plan    bool         // inAcceptEdit: the proposal is the thread's plan
+	// rewrite: inAcceptEdit of a rewrite of the title and body, as it was shown (#253).
+	rewrite *review.RewriteSeen
 	ta      textarea.Model
 	asking  bool // "書きかけを捨てますか" is shown
 	quit    bool // asking before quitting the TUI
@@ -87,7 +89,9 @@ func (in *inputState) body() string {
 
 // describes reports whether the input is a title and a body (the first line, a blank line,
 // the body).
-func (in *inputState) describes() bool { return in.kind == inDescription || in.kind == inPREdit }
+func (in *inputState) describes() bool {
+	return in.kind == inDescription || in.kind == inPREdit || in.rewrite != nil
+}
 
 // changed reports whether something was written since the input opened.
 func (in *inputState) changed() bool { return in.body() != in.initial }
@@ -400,6 +404,9 @@ func (m *Model) save() tea.Cmd {
 	}
 	if in.kind == inPREdit {
 		return m.savePREdit(body)
+	}
+	if in.rewrite != nil {
+		return m.saveRewrite(body)
 	}
 	validate := review.ValidateCommentBody
 	if in.kind == inGHReply || in.kind == inLineDraft || in.kind == inAcceptEdit {

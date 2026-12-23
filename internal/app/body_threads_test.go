@@ -207,6 +207,10 @@ func TestBodyThreadFollowsEachRewriting(t *testing.T) {
 	f.at(t, "made", id, "二", false)
 	f.setBody(t, pubUser, "零\n一\n二\n三")
 	f.at(t, "the user's e", id, "二", false)
+	// (the agent's update_description is refused while the thread is open: resolved)
+	if _, err := f.review.Resolve(ctx, pubUser, id); err != nil {
+		t.Fatal(err)
+	}
 	f.setBody(t, pubMCP, "零\n一\n一と半\n二\n三")
 	f.at(t, "update_description", id, "二", false)
 	if got := f.query1(t, `SELECT line FROM threads`); got != "2" {
@@ -227,9 +231,9 @@ func TestBodyThreadFollowsEachRewriting(t *testing.T) {
 	f.setGH("二を英語に", "GitHub で足した行\n零\n一\n一と半\n二\n三\n\n"+marker)
 	f.syncPR(t)
 	f.at(t, "rewritten on GitHub", id, "二", false)
-	f.proposeAdding(t, pubAgent, "末尾")
+	f.proposeAdding(t, pubUser, "末尾")
 	b := "案の行\n" + review.CanonBody(f.ghBody())
-	f.setBody(t, pubAgent, b)
+	f.setBody(t, pubUser, b)
 	f.at(t, "a proposal", id, "二", false)
 	third := f.aboutBody(t, 0, 1)
 	f.at(t, "a thread on a proposal", third, "案の行", false)
@@ -238,7 +242,7 @@ func TestBodyThreadFollowsEachRewriting(t *testing.T) {
 	}
 	f.at(t, "the proposal thrown away", id, "二", false)
 	f.at(t, "the proposal thrown away", third, "GitHub で足した行", true)
-	f.setBody(t, pubAgent, strings.Replace(review.CanonBody(f.ghBody()), "二", "弐", 1))
+	f.setBody(t, pubUser, strings.Replace(review.CanonBody(f.ghBody()), "二", "弐", 1))
 	f.at(t, "its line proposed anew", id, "弐", true)
 	f.approveEdit(t)
 	f.at(t, "the rewriting approved", id, "弐", true)

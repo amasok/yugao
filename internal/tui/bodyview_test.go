@@ -413,8 +413,8 @@ func TestBodyScreenReadsBeforeAccept(t *testing.T) {
 	if keyCmd(m, "a") != nil || m.status != tPropOpened.In(m.lang) || m.inflight != 0 {
 		t.Fatalf("the first a: %q, %d writes", m.status, m.inflight)
 	}
-	if keys := ansi.Strip(m.top().keys(m)); strings.Contains(keys, "a ") || strings.Contains(keys, "x ") {
-		t.Errorf("the keys of a rewrite are shown before stage 3: %q", keys)
+	if keys := ansi.Strip(m.top().keys(m)); !strings.Contains(keys, "a 受け入れる") || !strings.Contains(keys, "x 案を捨てる") {
+		t.Errorf("the keys of a proposal are not shown: %q", keys)
 	}
 	press(m, "z")
 	if keyCmd(m, "a") != nil || m.status != tThreadUnfolded.In(m.lang) || m.inflight != 0 {

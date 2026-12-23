@@ -163,6 +163,9 @@ func prAuthorOf(c review.Change, snap review.PRSnapshot) string {
 func (v *changeView) thread(th review.Thread, viewer actor.Actor) readmodel.Thread {
 	out := readmodel.FromThread(v.body.thread(th), v.comments[th.ID], viewer, v.side(th.ID))
 	out.Reached = draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], anyAgent)
+	if out.Plan != nil {
+		out.Plan.Rewrite = planRewrite(v.plans[th.ID], v.body)
+	}
 	// The says on it, for the agent to read them with list_messages' thread (design-local.md
 	// 4 章): an agent counts them only on a thread whose messages it is shown.
 	if viewer.IsUser() || draftReachable(th, v.change, v.comments[th.ID], v.talks[th.ID], viewer) {
@@ -781,6 +784,9 @@ func (q *Query) Threads(ctx context.Context, viewer actor.Actor, changeRef strin
 			t := v.thread(th, viewer)
 			if only != "" && t.About != nil {
 				t.About.WithTexts(v.body.now)
+				if t.Plan != nil && t.Plan.Rewrite != nil {
+					t.Plan.Rewrite.WithTexts()
+				}
 			}
 			out = append(out, t)
 		}
@@ -817,6 +823,9 @@ func (q *Query) Thread(ctx context.Context, viewer actor.Actor, threadRef string
 			return err
 		}
 		out = readmodel.FromThread(body.thread(th), cms, viewer, side)
+		if out.Plan != nil && side.Plan != nil {
+			out.Plan.Rewrite = planRewrite(*side.Plan, body)
+		}
 		out.Reached = draftReachable(th, c, cms, side.Talk, anyAgent)
 		if viewer.IsUser() || draftReachable(th, c, cms, side.Talk, viewer) {
 			// (as changeView.thread: how many says there are to read with list_messages)

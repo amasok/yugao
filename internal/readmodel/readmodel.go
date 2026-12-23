@@ -233,10 +233,61 @@ type Plan struct {
 	// Fixes are the thread's fix commits linked after the plan was accepted (none while it
 	// waits; design-thread.md 4.3). They are in the thread's fix_commits too.
 	Fixes []FixCommit `json:"fixes,omitempty"`
+	// Rewrite is the rewrite of the title and body it proposes, on a thread about them (nil:
+	// a plan of a note alone).
+	Rewrite *PlanRewrite `json:"rewrite,omitempty"`
 	// Request is the request to the agents it answers ("" none).
 	Request string `json:"request,omitempty"`
 	// At is when it was last written. The screens' only.
 	At time.Time `json:"-"`
+}
+
+// PlanRewrite is a rewrite of the pull request's title and body a plan proposes (#253,
+// openspec/changes/body-threads design.md 5 章). Accepted, it is in them already: there is
+// nothing to fix by a commit.
+type PlanRewrite struct {
+	// Title and Body tell which it changes.
+	Title bool `json:"title"`
+	Body  bool `json:"body"`
+	// Stale: it waits, and the title or body changed since it was made: it cannot be
+	// accepted.
+	Stale bool `json:"stale"`
+	// NewTitle and NewBody are the texts, whole: only of a thread read alone (WithTexts).
+	// With Body and no NewBody there, it empties the body.
+	NewTitle termsafe.Text `json:"new_title,omitempty"`
+	NewBody  termsafe.Text `json:"new_body,omitempty"`
+	// ToTitle and ToBody are the same texts (of those Title and Body tell changed) and Base
+	// the digest of those they were made on: the screens' only.
+	ToTitle termsafe.Text `json:"-"`
+	ToBody  termsafe.Text `json:"-"`
+	Base    string        `json:"-"`
+}
+
+// PlanRewriteOf is rw as shown, without the texts in the JSON; Stale is the caller's to tell.
+func PlanRewriteOf(rw review.Rewrite) *PlanRewrite {
+	text := func(s *string) termsafe.Text {
+		if s == nil {
+			return termsafe.TextOf("")
+		}
+		return termsafe.TextOf(*s)
+	}
+	return &PlanRewrite{Title: rw.Title != nil, Body: rw.Body != nil, ToTitle: text(rw.Title), ToBody: text(rw.Body), Base: rw.Base}
+}
+
+// WithTexts puts the texts in the JSON.
+func (r *PlanRewrite) WithTexts() { r.NewTitle, r.NewBody = r.ToTitle, r.ToBody }
+
+// Seen is r with the note and version it was shown with, as the user takes it.
+func (r PlanRewrite) Seen(note termsafe.Text, version int) review.RewriteSeen {
+	text := func(changed bool, t termsafe.Text) *string {
+		if !changed {
+			return nil
+		}
+		s := t.String()
+		return &s
+	}
+	return review.RewriteSeen{Version: version, Note: note.String(),
+		Rewrite: review.Rewrite{Title: text(r.Title, r.ToTitle), Body: text(r.Body, r.ToBody), Base: r.Base}}
 }
 
 // ProposalVersion is a version kept of a thread's proposal (its reply proposal or its plan)
@@ -250,6 +301,8 @@ type ProposalVersion struct {
 	WrittenBy  termsafe.Text `json:"written_by"`
 	AuthorKind string        `json:"author_kind"`
 	At         time.Time     `json:"at"`
+	// Rewrite is the title and body it proposed (nil: none).
+	Rewrite *PlanRewrite `json:"-"`
 }
 
 // VersionDiff is what changed in version To of a thread's proposal against From, the version
@@ -268,8 +321,12 @@ type VersionDiff struct {
 
 // ProposalVersionOf is v as shown.
 func ProposalVersionOf(v review.ProposalVersion) ProposalVersion {
-	return ProposalVersion{Kind: string(v.Kind), Version: v.Version, Body: termsafe.TextOf(v.Body),
+	out := ProposalVersion{Kind: string(v.Kind), Version: v.Version, Body: termsafe.TextOf(v.Body),
 		WrittenBy: termsafe.TextOf(string(v.WrittenBy)), AuthorKind: string(v.WrittenBy.Kind()), At: v.CreatedAt}
+	if v.Rewrite != nil {
+		out.Rewrite = PlanRewriteOf(*v.Rewrite)
+	}
+	return out
 }
 
 // PlanOf is p as shown.

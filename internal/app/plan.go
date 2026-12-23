@@ -52,15 +52,17 @@ func (r *Review) writePlanTx(tx Tx, by actor.Actor, threadRef, plan, request str
 	if err != nil {
 		return err
 	}
+	if th.About != nil {
+		return inputErr("plan", review.ErrRewriteOnly)
+	}
 	var curp *review.ThreadPlan
 	if ok {
 		curp = &cur
 	}
-	last, err := tx.LastVersion(th.ID, review.ProposalPlan)
+	next, err := nextPlan(tx, th.ID, cur.Version)
 	if err != nil {
 		return err
 	}
-	next := review.NextVersion(last, cur.Version)
 	p, kept, err := review.WritePlan(th, curp, by, plan, next, r.now())
 	if err != nil {
 		return err
