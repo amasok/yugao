@@ -79,7 +79,7 @@
 - **THEN** 標準出力は `{"v":1,"delivered":false,"reason":"not_running","lane":"prj-security","candidates":0}` で、終了コードは 3
 
 ### Requirement: 受けた TUI は移るか届けるだけにする
-開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、承認の確認画面か組の画面を開いているときの `--approval`、4 承認待ちを出していて見ているだけでないときの `--approval` (別の要件)、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
+開く先を受けた TUI は、形と範囲を確かめ直し (`target` は登録したリポジトリだけ、`approvals_lane` は `ValidLane`)、次のときは移らずに届けるだけにする (MUST): 1.5 秒より遅れて届いた、エージェントから、書きかけがある、最後のキーから 2 秒以内、確認画面か組の画面があるか、4 承認待ちを見ているだけでない (別の要件) ときの `--approval`、移ってから 1 秒以内。ほかのときは、ダッシュボードに戻って `yugao tui <target>` と同じに開き (`approvals` は 4 承認待ちを `approvals_lane` の絞りで)、`H` で戻れる。移った直後 0.4 秒はキーを捨てる。画面には termsafe を通して 80 字までで出す。
 根拠: Issue #217 (合意の 5・6、asagao#297 とそろえる。tui-open の design-tui.md 1・4・5 章)、Issue #221 (approval-lane の design-ui.md 2.1)、Issue #305
 
 #### Scenario: 返信を書いている間に届く
