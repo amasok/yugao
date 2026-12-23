@@ -118,7 +118,7 @@ ORDER BY th.r, cm.rowid LIMIT ?3`, string(list), review.MaxDashThreads+1, maxDas
 			t = &thread{th: review.Thread{ID: id, State: review.ThreadState(state), Origin: review.Origin(origin),
 				CreatedBy: actor.Actor(by), UpdatedAt: parseTime(thUpdated)}, cmIDs: map[string]bool{}, drafts: drafts, proposals: replies + plans, plans: plans}
 			t.th.GH.Subject, t.th.GH.Gone = review.GHSubject(subject), gone
-			if t.th.Question = question; question {
+			if t.th.Question = question && !t.th.IsGitHub(); t.th.Question { // (as scanThread)
 				// Neither takes a draft nor a plan: what an older yugao wrote is not
 				// shown (app's loadView) nor counted.
 				t.drafts, t.proposals, t.plans = 0, 0, 0

@@ -684,6 +684,14 @@ func cardFolded(l i18n.Lang, th readmodel.Thread, w int) string {
 				mark = tQuestionOnlyShort.In(l) + sep
 			}
 			head, left = head+mark, left-cellWidth(mark)
+			if left < 12 {
+				// Then without its number, and at last without the words: its state is not cut.
+				number := tCardCount.N(l, n, n) + sep
+				rest, left = strings.TrimPrefix(rest, number), left+cellWidth(number)
+			}
+			if left < 12 {
+				return head + rest
+			}
 		}
 		if left < 12 && saysFixed(th) {
 			if cellWidth(head)+cellWidth(rest) <= w {

@@ -6,6 +6,8 @@ import (
 	"testing"
 	"time"
 
+	"github.com/charmbracelet/x/ansi"
+
 	"github.com/amasok/yugao/internal/app"
 	"github.com/amasok/yugao/internal/domain/actor"
 	"github.com/amasok/yugao/internal/domain/review"
@@ -49,6 +51,32 @@ func TestQuestionHeadings(t *testing.T) {
 			for _, s := range []string{threadHead(l, th, 1000), cardFolded(l, th, 120), threadHeadShort(l, th)} {
 				if strings.Contains(s, tQuestionOnlyShort.In(l)) {
 					t.Errorf("not a question: %q", s)
+				}
+			}
+		}
+	}
+}
+
+// On the thread's screen its mark and its state are both on the line, whatever the width, and
+// folded in the diff its state is not cut away.
+func TestQuestionHeadingsFit(t *testing.T) {
+	t.Parallel()
+	for _, l := range []i18n.Lang{i18n.Ja, i18n.En} {
+		for _, state := range []review.TalkState{review.TalkAwaitingAgent, review.TalkOpen, review.TalkResolved} {
+			th := questionThread("th_q0000000001", string(state))
+			th.Talk.First.Body = "ここは nil で良い? もし nil なら呼ぶ側で落ちるのでは"
+			m, _ := talkModel(th)
+			m.lang = l
+			for _, w := range []int{60, 80, 100, 150} {
+				m.width = w
+				s := ansi.Strip(m.threadHeader(th))
+				if cellWidth(s) >= w || !strings.Contains(s, tQuestionOnlyShort.In(l)) || !strings.HasSuffix(strings.TrimRight(s, " "), threadState(l, th)) {
+					t.Errorf("the thread's screen in %d: %q", w, s)
+				}
+			}
+			for w := 70; w <= 120; w++ {
+				if s := cardFolded(l, th, w); cellWidth(s) > w || !strings.HasSuffix(s, threadState(l, th)) || !strings.Contains(s, tQuestionOnlyShort.In(l)) {
+					t.Fatalf("folded in %d: %d cells %q", w, cellWidth(s), s)
 				}
 			}
 		}
@@ -128,7 +156,8 @@ func TestQuestionOnScreens(t *testing.T) {
 	r.key("1")
 	r.waitFor("t コメント")
 	r.key("t")
-	r.waitFor("あなた (Chrome)")
+	r.waitFor("あなた (Chrome) ・ 質問だけ")
+	r.waitFor("r 書く")
 	r.key("enter")
 	r.waitFor("質問だけ (送りません)")
 	r.key("r")

@@ -117,4 +117,17 @@ func TestQuestionRoundTrip(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	// A GitHub thread is never one, whatever its row says.
+	if _, err := s.db.Exec(`UPDATE threads SET origin = 'github', gh_node_id = 'PRRT_1', gh_subject = 'line' WHERE id = ?`, th1); err != nil {
+		t.Fatal(err)
+	}
+	if err := s.View(ctx, func(tx *Tx) error {
+		th, err := tx.Thread(th1)
+		if th.Question {
+			t.Error("a GitHub thread read as a question")
+		}
+		return err
+	}); err != nil {
+		t.Fatal(err)
+	}
 }

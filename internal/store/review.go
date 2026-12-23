@@ -409,6 +409,7 @@ func scanThread(sc interface{ Scan(...any) error }) (review.Thread, error) {
 	th.State, th.CreatedBy, th.Hold = review.ThreadState(state), actor.Actor(by), review.Hold(hold)
 	th.BaseOID = base.String
 	th.Origin = review.Origin(origin.String)
+	th.Question = th.Question && !th.IsGitHub() // (yugao makes none on GitHub's: the row was rewritten)
 	th.GH.NodeID, th.GH.Subject, th.GH.FirstComment = nodeID.String, review.GHSubject(subject.String), first.String
 	if localAt.Valid {
 		th.GH.LocalAt = parseTime(localAt.String)

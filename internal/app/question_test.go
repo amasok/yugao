@@ -264,6 +264,42 @@ func (w *theirsFix) strayDraft(t *testing.T, id, thread string) {
 	}
 }
 
+// Nor is it in the digest of a group's review, which the line draft beside it is in.
+func TestQuestionStrayDraftNotInGroupDigest(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	w, id, draft := drafted(t)
+	th, _, err := w.review.StartThread(ctx, actor.UserChrome, CommentInput{Change: id, Path: "b.go", Line: 1, Body: "なぜ?"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	digest := func() (d string) {
+		t.Helper()
+		if err := (testStore{w.st}).View(ctx, func(tx ReadTx) error {
+			c, err := tx.Change(review.ChangeID(id))
+			if err != nil {
+				return err
+			}
+			d, err = GroupDigest(ctx, tx, w.hgit, c, readmodel.ScreenReview)
+			return err
+		}); err != nil {
+			t.Fatal(err)
+		}
+		return d
+	}
+	before := digest()
+	w.strayDraft(t, id, string(th.ID))
+	if after := digest(); after != before {
+		t.Error("the question's stray draft moved the digest")
+	}
+	if err := w.exec(t, `UPDATE gh_replies SET body = 'x' WHERE thread_id = ?`, draft); err != nil {
+		t.Fatal(err)
+	}
+	if after := digest(); after == before {
+		t.Error("the line draft is not in the digest")
+	}
+}
+
 // What an older yugao wrote on a question is on no screen, in no count and never sent, even
 // when a screen made by hand names it.
 func TestQuestionStrayDraftNotSent(t *testing.T) {
