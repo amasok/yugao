@@ -244,16 +244,17 @@ type Model struct {
 	// The confirmation screens that open once their read ended (late_screen.go): the keys
 	// pressed so far, the screen waiting till the typing ends, where what is being asked for
 	// was (nil: here), and till when each screen takes no y (zero: not on show yet).
-	pressed int
-	lateScr *lateScreen
-	askFrom *asked
-	waits   map[view]time.Time
-	outAsk  bool     // the view asks over this screen whether to go to a place given (remoteAsk)
-	wk      *webKeys // the key screen of the browser's approvals (W)
-	help    bool
-	status  string
-	isErr   bool
-	banner  string
+	pressed   int
+	lateScr   *lateScreen
+	askFrom   *asked
+	waits     map[view]time.Time
+	failedScr *failedScreen // the screen to close once the name typed on it is done
+	outAsk    bool          // the view asks over this screen whether to go to a place given (remoteAsk)
+	wk        *webKeys      // the key screen of the browser's approvals (W)
+	help      bool
+	status    string
+	isErr     bool
+	banner    string
 
 	// The places given through the socket (remote.go, tui-open design-tui.md 5・6 章): the
 	// mark and the y/N the view puts on the line below; what is said before a y/N's text
@@ -543,6 +544,7 @@ func (m *Model) setErr(err error) {
 // Update handles a message, then starts drawing the Markdown the screen wants.
 func (m *Model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	_, cmd := m.update(msg)
+	m.failedDue()
 	if lc := m.lateDue(); lc != nil {
 		cmd = tea.Batch(cmd, lc)
 	}

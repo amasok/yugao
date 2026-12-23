@@ -438,6 +438,37 @@ func TestLateScreenReadAgainWhileNaming(t *testing.T) {
 	}
 }
 
+// Its reading again failed while a name is typed: said at once, but the letters still go to
+// the name, and the screen closes once that ended, approving nothing.
+func TestLateScreenReadAgainFailsWhileNaming(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"P", "S mine"} {
+		k := lateKinds()[map[string]int{"P": 0, "S mine": 1}[name]]
+		m, p, _ := lateModel(t)
+		hand(m, msgsOf(k.ask(m)))
+		if name == "P" {
+			press(m, "r")
+		}
+		press(m, "a", "k")
+		p.err = errors.New("offline")
+		hand(m, msgsOf(lateAgain()[name](m)))
+		if !m.isErr || m.status != "offline" {
+			t.Errorf("%s: not said: %q", name, m.status)
+		}
+		press(m, "X")
+		if yes(m); !k.top(m) || m.confirm != nil || p.n != 0 {
+			t.Fatalf("%s: the letters left the name: on %T, approved %d", name, m.top(), p.n)
+		}
+		press(m, "esc")
+		if k.on(m) || !m.isErr || m.status != "offline" {
+			t.Errorf("%s: not closed once the name ended: %q", name, m.status)
+		}
+		if yes(m); p.n != 0 {
+			t.Errorf("%s: approved what could not be read again", name)
+		}
+	}
+}
+
 // Under the view's question whether to go to a place given, it waits as under a question.
 func TestLateScreenWaitsForTheViewsQuestion(t *testing.T) {
 	t.Parallel()

@@ -196,7 +196,9 @@ func (m *Model) gotPrep(msg prepMsg) tea.Cmd {
 		return nil
 	case msg.err != nil:
 		if reread {
-			m.drop(old)
+			old.reads = max(old.reads-1, 0)
+			m.dropFailed(old, msg.err)
+			return nil
 		}
 		m.setErr(msg.err)
 		return nil

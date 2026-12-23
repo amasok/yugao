@@ -145,6 +145,36 @@ func (m *Model) swap(old, v view, same bool) {
 	}
 }
 
+// failedScreen is a confirmation screen to close, its reading again having failed with err.
+type failedScreen struct {
+	v   grabView
+	err error
+}
+
+// dropFailed closes v, whose reading again failed with err, and says so: while a name is
+// typed on it, once that ended (its letters are not the keys of the screen under it).
+func (m *Model) dropFailed(v grabView, err error) {
+	m.setErr(err)
+	if v.grabbing() {
+		m.failedScr = &failedScreen{v: v, err: err}
+		return
+	}
+	m.drop(v)
+}
+
+// failedDue closes the screen dropFailed left, unless another reading took its place.
+func (m *Model) failedDue() {
+	f := m.failedScr
+	if f == nil || containsView(m.stack, f.v) && f.v.grabbing() {
+		return
+	}
+	m.failedScr = nil
+	if containsView(m.stack, f.v) {
+		m.drop(f.v)
+		m.setErr(f.err)
+	}
+}
+
 // holdY makes the confirmation screen v take no y (confirmHeld) for remoteWaitY, from when
 // it is on show with nothing over it.
 func (m *Model) holdY(v view) {

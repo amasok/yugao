@@ -1189,8 +1189,9 @@ func (m *Model) gotSendPrep(id string, nv *sendAllView, err error, note string, 
 		return m.reload() // closed meanwhile: it does not open again
 	}
 	if err != nil {
-		m.drop(old)
-		m.setErr(err)
+		old.reads = max(old.reads-1, 0)
+		old.loading = old.reads > 0
+		m.dropFailed(old, err)
 		return m.reload()
 	}
 	nv.reads = max(old.reads-1, 0) // another read again still on its way (#43)
