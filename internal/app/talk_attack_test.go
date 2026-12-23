@@ -108,16 +108,14 @@ func TestAttackSayOnOneThreadOpensOnlyThatOne(t *testing.T) {
 	}
 }
 
-// Another person's pull request: a local thread there is a draft's, not a talk. StartThread is
-// refused and leaves nothing; the user's say on it does not make it the agent's.
+// Another person's pull request: a local thread there with the user's memo is not a talk.
+// StartThread on the whole change is refused and leaves nothing (on lines it makes a question
+// only thread: question_test.go); the user's say on a memo does not make it the agent's.
 func TestAttackTheirsThreadIsNotATalk(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	w := newTheirsFix(t)
 	id := w.start(t)
-	if _, _, err := w.review.StartThread(ctx, pubUser, CommentInput{Change: id, Body: "x", Path: "b.go", Line: 1}); err == nil {
-		t.Fatal("started a talk thread on another person's pull request")
-	}
 	if _, _, err := w.review.StartThread(ctx, pubUser, CommentInput{Change: id, Body: "x"}); err == nil {
 		t.Fatal("started a whole thread on another person's pull request")
 	}

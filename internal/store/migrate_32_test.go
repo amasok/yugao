@@ -44,7 +44,7 @@ func TestMigration32BodyThreads(t *testing.T) {
 	}
 	s.Close()
 
-	migrations = all[:32]
+	migrations = all // (this build reads the columns added after 32 too)
 	if s, err = Open(ctx, path); err != nil {
 		t.Fatal(err)
 	}

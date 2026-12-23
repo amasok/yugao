@@ -51,6 +51,10 @@ type Thread struct {
 	// Hold is the user's choice of handing the GitHub thread to the agent (design.md 4.2).
 	// "" is HoldAuto.
 	Hold Hold
+	// Question: the thread was made to ask the agent about a line of another person's pull
+	// request (openspec/changes/chrome-ask design.md 3.2): a talk only, which takes no draft
+	// or plan and is never sent to GitHub. Set when it is made, never changed after.
+	Question bool
 }
 
 // IsGitHub reports whether the thread was copied from GitHub.

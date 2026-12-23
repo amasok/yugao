@@ -27,6 +27,7 @@ var (
 	tConvEmpty      = i18n.New("まだ何も話していません (i で書く)", "nothing said yet (i writes)")
 	tConvYou        = i18n.New("あなた", "you")
 	tConvPoints     = i18n.New("%s:%d を指す", "points at %s:%d")
+	tConvPointsLeft = i18n.New("%s:%d (LEFT) を指す", "points at %s:%d (LEFT)")
 	tConvDiscarded  = i18n.New("✗ 捨てた提案", "✗ a proposal thrown away")
 	tConvEdited     = i18n.New("直して受け入れた提案 (もとの文)", "a proposal edited and accepted (the agent's text)")
 	tConvRequested  = i18n.New("@ agent に頼んだ", "@ asked the agent")
@@ -331,7 +332,7 @@ func (m *Model) agentPointed(path termsafe.Text) map[int]bool {
 	}
 	out := map[int]bool{}
 	for _, msg := range m.conv.msgs {
-		if msg.AuthorKind != "user" && msg.Path == path && msg.Line > 0 {
+		if msg.AuthorKind != "user" && msg.Path == path && msg.Line > 0 && !msg.OnLeft() {
 			out[msg.Line] = true
 		}
 	}
@@ -382,7 +383,11 @@ func (m *Model) messageLines(msg readmodel.Message, w int) []string {
 	}
 	out := []string{stHeader.Render(cut(head, w))}
 	if msg.Path != "" && msg.Line > 0 {
-		out = append(out, stDim.Render(cut("   "+tConvPoints.F(m.lang, oneLine(msg.Path), msg.Line), w)))
+		points := tConvPoints
+		if msg.OnLeft() {
+			points = tConvPointsLeft
+		}
+		out = append(out, stDim.Render(cut("   "+points.F(m.lang, oneLine(msg.Path), msg.Line), w)))
 	}
 	return append(out, wrap(msg.Body, "   ", w)...)
 }

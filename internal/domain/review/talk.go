@@ -25,8 +25,8 @@ const (
 // ThreadTalk is what a thread's talk with the agent reads besides its comments. The store
 // fills the times and counts; Local is the caller's (IsTalkThread).
 type ThreadTalk struct {
-	// Local: the thread is a local thread of one's own change (IsTalkThread). The others
-	// keep the rules of their comments.
+	// Local: the thread is a local thread of one's own change, or a question only one
+	// (IsTalkThread). The others keep the rules of their comments.
 	Local bool
 	// UserAt and AgentAt are when the user and an agent last said something on the
 	// thread (zero: never), and UserSays and AgentSays how many times.
@@ -56,14 +56,22 @@ type ThreadTalk struct {
 	ProposedAt time.Time
 }
 
+// WithoutPlan is t with no plan's times: a question only thread takes none
+// (Thread.Question), and what an older yugao put is not read.
+func (t ThreadTalk) WithoutPlan() ThreadTalk {
+	t.PlanWaitingAt, t.PlanAcceptedAt = time.Time{}, time.Time{}
+	return t
+}
+
 // Says is how many times the user and the agents said something on the thread.
 func (t ThreadTalk) Says() int { return t.UserSays + t.AgentSays }
 
 // IsTalkThread reports whether t is a local thread of change c in the talk's sense: on
-// one's own change, not GitHub's (the memos' threads of a published pull request too). A
-// local line thread of another person's pull request is a draft's, not a talk.
+// one's own change, not GitHub's (the memos' threads of a published pull request too), or a
+// question only thread of another person's pull request (Question). Another local line
+// thread of theirs is a draft's, not a talk.
 func (t Thread) IsTalkThread(c Change) bool {
-	return !c.IsTheirs() && !t.IsGitHub() && t.ChangeID == c.ID
+	return !t.IsGitHub() && t.ChangeID == c.ID && (!c.IsTheirs() || t.Question)
 }
 
 // TalkStateOf is local thread th's state (design-local.md 6.1), from its comments (all of

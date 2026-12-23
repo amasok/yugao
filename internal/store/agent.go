@@ -74,6 +74,30 @@ func (t *ReadTx) Messages(changeID review.ChangeID, after string) ([]review.Mess
 	return t.MessagesAfterRow(changeID, row)
 }
 
+// Message is the message of id, of whichever change (review.ErrNoMessage when there is none,
+// or its row is of no message's form).
+func (t *ReadTx) Message(id string) (review.Message, error) {
+	rows, err := t.tx.QueryContext(t.ctx, `SELECT `+messageCols+` FROM agent_messages WHERE id = ?`, id)
+	if err != nil {
+		return review.Message{}, err
+	}
+	defer rows.Close()
+	if !rows.Next() {
+		if err := rows.Err(); err != nil {
+			return review.Message{}, err
+		}
+		return review.Message{}, review.ErrNoMessage
+	}
+	m, ok, err := scanMessage(rows)
+	if err != nil {
+		return review.Message{}, err
+	}
+	if !ok {
+		return review.Message{}, review.ErrNoMessage
+	}
+	return m, nil
+}
+
 // MessageRow is the position (rowid) of change changeID's message id, review.ErrNoMessage
 // when the change has none of it. A wait reads on from the position, so a message removed
 // meanwhile (review.MaxMessagesPerChange) does not stop it (design-wait.md 2.4).

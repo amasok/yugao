@@ -18,7 +18,8 @@ import (
 
 // planThread loads the thread ref names for by's plan: an agent reaches only a thread it
 // may draft on (draftReachable: a local thread it reaches too; another is not found to
-// it). The change's round trip must go on (checkLocal).
+// it). A question only thread takes none, whoever writes. The change's round trip must go on
+// (checkLocal).
 func planThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.Change, error) {
 	th, c, err := loadThread(tx, ref)
 	if err != nil {
@@ -36,6 +37,9 @@ func planThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.Ch
 		if !draftReachable(th, c, cms, talk, by) {
 			return th, c, inputErr("thread", ErrThreadNotFound)
 		}
+	}
+	if th.Question {
+		return th, c, inputErr("thread", review.ErrQuestionThread)
 	}
 	return th, c, checkLocal(tx, c)
 }

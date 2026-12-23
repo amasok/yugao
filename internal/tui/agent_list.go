@@ -430,7 +430,10 @@ func (m *Model) entrySecond(e agentEntry) []string {
 	if first := firstLine(*th); first != "" {
 		out = append(out, tCardQuote.F(l, writer, first))
 	}
-	if th.Talk != nil {
+	switch {
+	case th.Question:
+		out = append(out, tQuestionOnly.In(l))
+	case th.Talk != nil:
 		out = append(out, tAgentLocal.In(l))
 	}
 	return out
@@ -543,9 +546,10 @@ func (t *agentTab) flowLines(m *Model, e agentEntry, w, room int) (out []string)
 	if r := roleWord(l, th.Role); r != "" && th.Talk == nil { // (a local thread's frames say it)
 		parts = append(parts, r)
 	}
-	title := " " + strings.Join(append(parts, headState(l, th)), sep)
+	// (a question only thread's mark last, in short before it would be cut away)
+	title := " " + strings.Join(append(parts, headState(l, th)), sep) + questionMark(l, th, true)
 	if cellWidth(title) > w {
-		title = " " + strings.Join(append(parts, headStateShort(l, th)), sep)
+		title = " " + strings.Join(append(parts, headStateShort(l, th)), sep) + questionMark(l, th, false)
 	}
 	head := []string{stHeader.Render(cut(title, w))}
 	var body []string

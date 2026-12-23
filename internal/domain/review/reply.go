@@ -345,10 +345,14 @@ var (
 
 // IsLineDraftThread reports whether t is a local line thread of change c whose draft goes
 // to GitHub as a line comment of the review: on another person's pull request, with a
-// position.
+// position, and not made to ask the agent (Question: nothing of it is ever sent).
 func (t Thread) IsLineDraftThread(c Change) bool {
-	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID
+	return c.IsTheirs() && !t.IsGitHub() && t.Anchor != nil && t.ChangeID == c.ID && !t.Question
 }
+
+// ErrQuestionThread is why a question only thread takes no draft, plan, comment nor mark of
+// being dealt with, whoever writes: it is a talk with the agent and never sent.
+var ErrQuestionThread = i18n.Errorf(tQuestionThread)
 
 // IsOwnLineThread reports whether t is a local line thread of change c, one's own published
 // pull request: its draft is a local memo that is never sent (openspec/changes/archive/2026-12-17-tui-redesign

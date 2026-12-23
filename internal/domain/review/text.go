@@ -63,6 +63,7 @@ var (
 	tStarterUnknown       = i18n.New("スレッドの最初のコメントが、前に読んだときと違うか記録がないため、解決しません", "not resolved: the thread's first comment differs from when it was read, or was not recorded")
 	tTooManyLineDrafts    = i18n.New("行の下書きは 1 つの変更に 100 までです (ローカルのメモも数えます。要らないメモを D で消してください)", "a change can have up to 100 line drafts, local memos included (delete the memos you no longer need with D)")
 	tNotDraftable         = i18n.New("このスレッドには GitHub に送る下書きを書けません", "this thread cannot take a draft to send to GitHub")
+	tQuestionThread       = i18n.New("質問だけのスレッドです (GitHub には送りません)。post_message の thread (CLI は yugao agent say --thread) で答えてください", "a question only thread (never sent to GitHub): answer it with post_message's thread (in the CLI, yugao agent say --thread)")
 	tBadHold              = i18n.New("渡さないの選びは auto・hold・give のどれかです", "the hold choice is one of auto, hold and give")
 	tBodyEmpty            = i18n.New("本文が空です", "the body is empty")
 	tBodyTooLong          = i18n.New("本文が長すぎます (65,536 バイトまで)", "the body is too long (up to 65,536 bytes)")

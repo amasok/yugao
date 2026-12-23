@@ -51,6 +51,9 @@ type SayInput struct {
 	// Lane is the lane of the TUI the user says it from (the user's only): put on the change
 	// when it has none (#263, as RequestInput.Lane).
 	Lane review.Lane
+	// Mark is the mark of the sending (the user's only): the same message sent again with it
+	// is one message (send_mark.go). "" sends without one.
+	Mark string
 }
 
 var (
@@ -86,14 +89,23 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 	if in.Show && !by.IsUser() {
 		return review.Message{}, actor.ErrUserOnly
 	}
+	if in.Show && by.IsChrome() {
+		// What a page of GitHub's asks for shows no comment and hands no draft to the agent
+		// (openspec/changes/chrome-ask design.md 3.4): the TUI does.
+		return review.Message{}, actor.ErrNotFromChrome
+	}
 	if err := checkUserLane(by, in.Lane); err != nil {
+		return review.Message{}, err
+	}
+	msgID, err := r.messageID(by, in.Mark)
+	if err != nil {
 		return review.Message{}, err
 	}
 	if in.Thread != "" {
 		if in.Path != "" || in.Line != 0 {
 			return review.Message{}, inputErr("thread", errThreadWithLine)
 		}
-		return r.sayOnThread(ctx, by, in)
+		return r.sayOnThread(ctx, by, in, msgID)
 	}
 	if in.Path != "" || in.Line != 0 {
 		if in.Path == "" || in.Line <= 0 {
@@ -107,13 +119,29 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 	if err != nil {
 		return review.Message{}, err
 	}
+	// before is the same message sent before with in.Mark.
+	before := func(tx ReadTx) (review.Message, bool, error) {
+		if in.Mark == "" {
+			return review.Message{}, false, nil
+		}
+		m, ok, err := saidBefore(tx, msgID, by, id, in.Body)
+		if ok && (m.ThreadID != "" || m.Path != in.Path || m.Line != in.Line) {
+			return review.Message{}, false, inputErr("mark", ErrSendMarkUsed)
+		}
+		return m, ok, err
+	}
 	var c review.Change
+	var m review.Message
+	sent := false
 	if err := r.store.View(ctx, func(tx ReadTx) error {
 		var err error
+		if m, sent, err = before(tx); err != nil || sent {
+			return err
+		}
 		c, err = tx.Change(id)
 		return err
-	}); err != nil {
-		return review.Message{}, err
+	}); err != nil || sent {
+		return m, err
 	}
 	if c.State == review.StateClosed {
 		return review.Message{}, review.ErrChangeClosed
@@ -132,16 +160,15 @@ func (r *Review) Say(ctx context.Context, by actor.Actor, in SayInput) (review.M
 			return review.Message{}, inputErr(field, err)
 		}
 	}
-	msgID, err := r.newID(review.PrefixMessage)
-	if err != nil {
-		return review.Message{}, err
-	}
-	m, err := review.NewMessage(msgID, id, by, review.MessageSay, in.Body, r.now())
-	if err != nil {
+	if m, err = review.NewMessage(msgID, id, by, review.MessageSay, in.Body, r.now()); err != nil {
 		return review.Message{}, err
 	}
 	m.Path, m.Line = in.Path, in.Line
 	err = r.store.Update(ctx, func(tx Tx) error {
+		if was, ok, err := before(tx); err != nil || ok {
+			m = was
+			return err
+		}
 		cur, err := tx.Change(id)
 		if err != nil {
 			return err
@@ -173,13 +200,16 @@ const anyAgent = actor.AgentCLI
 // 3・5 章), in one transaction with what it needs: the message's path and line are the
 // thread's place now (none when outdated or on the whole change). An agent says only on a
 // thread it reaches (draftReachable; another is not found to it). On a local thread of one's
-// own change, the user's word reaches the agent at once: drafts of the user's on it are
-// handed with it (in.Show, else ErrThreadHasDrafts), and a resolved or addressed thread is
-// opened again; it is refused on a change whose round trip is over (checkLocal). On another
-// thread the user writes only once the agent reaches it: with in.Show its GitHub comments
+// own change, and a question only one of another person's, the user's word reaches the agent
+// at once: drafts of the user's on it are handed with it (in.Show, else ErrThreadHasDrafts),
+// and a resolved or addressed thread is opened again; it is refused on a change whose round
+// trip is over (checkLocal). On another thread the user writes only once the agent reaches it: with in.Show its GitHub comments
 // are shown to the agent and its mark of not handing it is taken off, as a request does
 // (else ErrThreadNotShown). The turn and the round never move.
-func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (review.Message, error) {
+//
+// msgID is the message's id: of in.Mark when there is one, and the message sent with it
+// before is the answer then, whatever became of the thread since.
+func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput, msgID string) (review.Message, error) {
 	var want review.ChangeID
 	if in.Change != "" {
 		var err error
@@ -187,18 +217,28 @@ func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (
 			return review.Message{}, err
 		}
 	}
-	msgID, err := r.newID(review.PrefixMessage)
-	if err != nil {
-		return review.Message{}, err
-	}
 	var m review.Message
-	err = r.store.Update(ctx, func(tx Tx) error {
+	err := r.store.Update(ctx, func(tx Tx) error {
 		th, c, err := loadThread(tx, in.Thread)
 		if err != nil {
 			return err
 		}
 		if want != "" && th.ChangeID != want {
 			return inputErr("thread", ErrThreadNotFound)
+		}
+		if in.Mark != "" {
+			was, ok, err := saidBefore(tx, msgID, by, th.ChangeID, in.Body)
+			if err == nil && ok && was.ThreadID != th.ID {
+				err = inputErr("mark", ErrSendMarkUsed)
+			}
+			if err != nil {
+				return err
+			}
+			if ok {
+				m = was
+				m.OnSideOf(th)
+				return nil
+			}
 		}
 		cms, err := tx.Comments(th.ID)
 		if err != nil {
@@ -248,6 +288,7 @@ func (r *Review) sayOnThread(ctx context.Context, by actor.Actor, in SayInput) (
 		if p := th.Current; p != nil && !th.Outdated {
 			m.Path, m.Line = p.Path, p.Line
 		}
+		m.OnSideOf(th)
 		if err := tx.InsertMessage(m); err != nil {
 			return err
 		}
@@ -502,11 +543,24 @@ func (q *Query) messagesChange(ctx context.Context, changeRef, threadRef string)
 
 // messageScope is which messages of a change viewer is shown: those of writers it is shown
 // (shownTo), on thread only when it is not "", and for an agent none said on a thread it
-// does not reach (reach, nil for the user).
+// does not reach (reach, nil for the user). left are the change's threads on lines before the
+// change (LEFT), by id: a message said on one is shown with its side.
 type messageScope struct {
 	viewer actor.Actor
 	thread review.ThreadID
 	reach  map[review.ThreadID]bool
+	left   map[review.ThreadID]review.Thread
+}
+
+// leftThreads are those of ths on lines before the change.
+func leftThreads(ths []review.Thread) map[review.ThreadID]review.Thread {
+	out := map[review.ThreadID]review.Thread{}
+	for _, th := range ths {
+		if th.Anchor != nil && th.Anchor.Side == anchor.Left {
+			out[th.ID] = th
+		}
+	}
+	return out
 }
 
 // scopeOf reads viewer's messageScope of change id, on thread threadRef ("" for all): a
@@ -524,7 +578,9 @@ func scopeOf(tx ReadTx, viewer actor.Actor, id review.ChangeID, threadRef string
 		sc.thread = th.ID
 	}
 	if viewer.IsUser() {
-		return sc, nil
+		ths, err := tx.Threads(id)
+		sc.left = leftThreads(ths)
+		return sc, err
 	}
 	c, err := tx.Change(id)
 	if err != nil {
@@ -534,6 +590,7 @@ func scopeOf(tx ReadTx, viewer actor.Actor, id review.ChangeID, threadRef string
 	if err != nil {
 		return sc, err
 	}
+	sc.left = leftThreads(v.threads)
 	sc.reach = make(map[review.ThreadID]bool, len(v.threads))
 	for _, th := range v.threads {
 		if draftReachable(th, c, v.comments[th.ID], v.talks[th.ID], viewer) {
@@ -595,6 +652,9 @@ func (sc messageScope) shownMessages(ms []review.Message) ([]readmodel.Message, 
 		size += listedBytes(m.Body, m.Path)
 		if !sc.viewer.IsUser() && size > listBodyBudget && len(out) > 0 {
 			return out, true, hidden
+		}
+		if th, ok := sc.left[m.ThreadID]; ok {
+			m.OnSideOf(th)
 		}
 		out = append(out, readmodel.MessageOf(m))
 	}

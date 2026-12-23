@@ -231,6 +231,8 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 		}
 	}
 	switch {
+	case th.Question: // made to ask the agent: nothing of it is sent, whoever writes
+		return th, c, inputErr("thread", review.ErrQuestionThread)
 	case !th.IsGitHub() && th.IsOwnLineThread(c):
 		// A local memo of one's own pull request (decision 7 A): only the user's, and only
 		// on a thread that has one (the local threads of the rounds before have none).
@@ -254,13 +256,13 @@ func draftThread(tx ReadTx, by actor.Actor, ref string) (review.Thread, review.C
 // draftReachable reports whether by, a writer other than user:tui, reaches the drafts of
 // thread th of change c (with its comments cms): on another person's pull request the
 // conversation and a line draft's thread, else a thread by reaches (agentReaches: a comment
-// by sees, or a local talk thread the user said something on; a GitHub one only once
-// handed to the agent).
+// by sees, or a local talk thread, a question only one too, the user said something on; a
+// GitHub one only once handed to the agent).
 func draftReachable(th review.Thread, c review.Change, cms []review.Comment, talk review.ThreadTalk, by actor.Actor) bool {
 	conv := th.IsGitHub() && th.GH.Subject == review.SubjectConversation
 	switch {
 	case c.IsTheirs() && conv:
-	case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0: // a line draft's thread
+	case c.IsTheirs() && !th.IsGitHub() && len(cms) == 0 && !th.Question: // a line draft's thread
 	case !agentReaches(th, cms, talk, by), th.IsGitHub() && !handed(cms):
 		return false
 	}

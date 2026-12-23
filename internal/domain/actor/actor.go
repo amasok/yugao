@@ -23,6 +23,10 @@ const (
 	// UserWeb is the user, approving in the browser with a passkey (`yugao web`, ADR 0112).
 	// Only internal/webui may use it, and it may do only webOps.
 	UserWeb Actor = "user:web"
+	// UserChrome is the user, asking the agent from the Chrome extension
+	// (openspec/changes/chrome-ask design.md 3.4). Only internal/chromehost may use it, and it
+	// may do only chromeOps.
+	UserChrome Actor = "user:chrome"
 	// AgentCLI is an agent (or a script) writing through the CLI.
 	AgentCLI Actor = "agent:cli"
 	// UserAuto is yugao itself, asking an agent for reply drafts because the user's setting
@@ -75,11 +79,11 @@ const (
 	KindUnknown Kind = "unknown"
 )
 
-// Kind is the kind of a: user only for exactly UserTUI or UserWeb.
+// Kind is the kind of a: user only for exactly UserTUI, UserWeb or UserChrome.
 func (a Actor) Kind() Kind {
 	s := string(a)
 	switch {
-	case a == UserTUI, a == UserWeb:
+	case a == UserTUI, a == UserWeb, a == UserChrome:
 		return KindUser
 	case a == UserAuto:
 		return KindAuto
@@ -93,9 +97,14 @@ func (a Actor) Kind() Kind {
 	return KindUnknown
 }
 
-// IsUser reports whether a is the user (user:tui or user:web). It is a writer's kind, for
-// reading records; what user:web may do is Can's (webOps), not this.
+// IsUser reports whether a is the user (user:tui, user:web or user:chrome). It is a writer's
+// kind, for reading records; what user:web and user:chrome may do is Can's (webOps,
+// chromeOps), not this.
 func (a Actor) IsUser() bool { return a.Kind() == KindUser }
+
+// IsChrome reports whether a is the user writing from the Chrome extension, for the entry
+// points that show who wrote (they may not name UserChrome: archtest).
+func (a Actor) IsChrome() bool { return a == UserChrome }
 
 // IsAgent reports whether a is an agent (agent:cli or agent:mcp:<name>).
 func (a Actor) IsAgent() bool { return a.Kind() == KindAgent }
@@ -306,6 +315,14 @@ var webOps = map[Op]bool{
 	OpDiscardGroup:     true,
 }
 
+// chromeOps are all user:chrome may do (openspec/changes/chrome-ask design.md 3.4): ask the
+// agent on a line, and go on with the conversation. It approves, sends, accepts, resolves
+// and syncs nothing, and shows no comment to the agent (app's Say refuses its Show).
+var chromeOps = map[Op]bool{
+	OpStartThread: true,
+	OpSay:         true,
+}
+
 // mineOnly are the operations of one's own pull request: they are refused on another
 // person's (a change of role theirs, openspec/changes/archive/2026-12-06-review-others design-theirs.md 1.1),
 // whoever the writer is. The drafts to GitHub and the user's picks of them are not: on
@@ -352,6 +369,9 @@ func (a Actor) Can(op Op) bool {
 	if a == UserWeb && !webOps[op] {
 		return false
 	}
+	if a == UserChrome && !chromeOps[op] {
+		return false
+	}
 	k := a.Kind()
 	for _, ok := range table[op] {
 		if ok == k {
@@ -369,6 +389,9 @@ var (
 	// ErrTUIOnly is why the browser (user:web) may not do an operation of the user's that is
 	// no approval nor its preparation (ADR 0112).
 	ErrTUIOnly = i18n.Errorf(tTUIOnly)
+	// ErrNotFromChrome is why the Chrome extension (user:chrome) may not do an operation of
+	// the user's besides asking the agent.
+	ErrNotFromChrome = i18n.Errorf(tNotFromChrome)
 	// ErrAutoOnly is why no one but yugao itself, by the user's setting, may do an operation
 	// of UserAuto's.
 	ErrAutoOnly = i18n.Errorf(tAutoOnly)
@@ -391,6 +414,9 @@ func Check(a Actor, op Op) error {
 	agentOnly := len(kinds) == 1 && kinds[0] == KindAgent
 	if a == UserWeb && !agentOnly {
 		return ErrTUIOnly
+	}
+	if a == UserChrome && !agentOnly {
+		return ErrNotFromChrome
 	}
 	switch {
 	case len(kinds) == 1 && kinds[0] == KindUser:
