@@ -28,8 +28,8 @@ var (
 		" j/k one  gg/G top/end  ctrl+d/ctrl+u half page  ctrl+f/ctrl+b page")
 	tHelpVimJump = i18n.New(" 1〜5・gt/gT タブ  ]u/[u 次・前の新しい返事  ]r/[r 次・前の自分の返事待ち  }/{ 次・前のコメント",
 		" 1-5 gt/gT tabs  ]u/[u next/prev new reply  ]r/[r next/prev awaiting you  }/{ next/prev comment")
-	tHelpVimDiff = i18n.New(" n/N 次・前のファイル (差分)  :42 差分の右の 42 行 (無ければ近い行)",
-		" n/N next/prev file (diff)  :42 line 42 on the right (or nearest)")
+	tHelpVimDiff = i18n.New(" n/N 次・前のファイル (差分。検索中は一致)  :42 差分の右の 42 行 (無ければ近い行)",
+		" n/N next/prev file (diff) or search match  :42 line 42 on the right (or nearest)")
 
 	// The cross-repository screen's (the dashboard and R, the repositories).
 	tCrossHelpAnywhere = i18n.New(" ? キーの一覧  ctrl+r 読み直す  g GitHub から読み直す (60 秒に 1 回)  q 終わる  ctrl+c 終わる",
