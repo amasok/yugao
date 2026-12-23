@@ -22,7 +22,7 @@ github.com で PR を読んでいて分からない行があっても、手元�
 - 拡張のために agent を起動すること。`[agent]` の設定のコマンドも動かさない。
 - 拡張と、拡張が動かす yugao から GitHub (API を含む) に問い合わせること。PR の取り込みは今までどおり TUI か MCP。
 - ストアでの配布、Firefox・ほかの Chromium 系のブラウザ・GitHub Enterprise・Windows。
-- GitHub の画面を読めないときに、パネルで手元の差分から行を選んで新しく聞くこと (design.md 1 章の Q2。おすすめは後回し)。
+- GitHub の画面を読めないときに、パネルで手元の差分から行を選んで新しく聞くこと (design.md 1 章の Q2。後回しと決めた)。
 - ログイン中の GitHub の画面を CI で確かめること。
 
 ## 影響
